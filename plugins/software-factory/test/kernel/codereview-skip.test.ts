@@ -432,7 +432,7 @@ describe("codereview skip rule", () => {
           `no task landing since ${row.since}`,
         );
       });
-    }, 120_000);
+    });
   }
 
   for (const row of runs) {
@@ -441,7 +441,7 @@ describe("codereview skip rule", () => {
         expect(stepCalls(fx, "codereview")).toBe(1);
         expect(await skipRecords(fx)).toHaveLength(0);
       });
-    }, 120_000);
+    });
   }
 
   it("skips the consult after the one that reviewed a landing", async () => {
@@ -459,5 +459,5 @@ describe("codereview skip rule", () => {
     } finally {
       cleanupFlowRepo(fx.repo);
     }
-  }, 120_000);
+  });
 });

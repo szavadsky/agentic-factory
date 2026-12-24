@@ -138,7 +138,7 @@ describe("parked predecessors, ready-started tasks, and baseline advances", () =
     } finally {
       cleanupFlowRepo(fixture.repo);
     }
-  }, 300_000);
+  });
 
   it("milestone drift alone does not re-derive a ready task with prior turns; a bullet amendment is retained", async () => {
     const oldPlan =
@@ -187,7 +187,7 @@ describe("parked predecessors, ready-started tasks, and baseline advances", () =
     } finally {
       cleanupFlowRepo(fixture.repo);
     }
-  }, 300_000);
+  });
 
   it("a deps-only application advances the baseline once; a real edit after still reports", async () => {
     const oldPlan =
@@ -262,7 +262,7 @@ describe("parked predecessors, ready-started tasks, and baseline advances", () =
     } finally {
       cleanupFlowRepo(fixture.repo);
     }
-  }, 300_000);
+  });
 });
 
 describe("baseline advances, folds, and stall rollback", () => {
@@ -355,7 +355,7 @@ describe("baseline advances, folds, and stall rollback", () => {
     } finally {
       cleanupFlowRepo(fixture.repo);
     }
-  }, 300_000);
+  });
 
   it("an unrelated concern fold does not consume a pending plan edit", async () => {
     const oldPlan =
@@ -428,7 +428,7 @@ describe("baseline advances, folds, and stall rollback", () => {
     } finally {
       cleanupFlowRepo(fixture.repo);
     }
-  }, 300_000);
+  });
 
   it("a stall rollback preserves derive work without asking the stall turn to redo it", async () => {
     const fixture = await fixtureWith({
@@ -491,5 +491,5 @@ describe("baseline advances, folds, and stall rollback", () => {
     } finally {
       cleanupFlowRepo(fixture.repo);
     }
-  }, 300_000);
+  });
 });

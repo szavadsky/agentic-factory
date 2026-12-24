@@ -85,7 +85,7 @@ describe("red slow gate raises a tester concern with no slow prompt", () => {
     } finally {
       cleanup(goal);
     }
-  }, 60_000);
+  });
 
   it("holds a feature task in mode separate", async () => {
     const goal = await launchGatesOnly("separate", "exit 1");
@@ -123,7 +123,7 @@ describe("red slow gate raises a tester concern with no slow prompt", () => {
     } finally {
       cleanup(goal);
     }
-  }, 60_000);
+  });
 
   it("posts one steer naming a gate concern and an agent concern alike", async () => {
     const goal = makeGoal({
@@ -167,7 +167,7 @@ describe("red slow gate raises a tester concern with no slow prompt", () => {
     } finally {
       cleanup(goal);
     }
-  }, 60_000);
+  });
 
   it("raises no concern when a launch reuses a green verdict", async () => {
     const goal = makeGoal({
@@ -194,7 +194,7 @@ describe("red slow gate raises a tester concern with no slow prompt", () => {
     } finally {
       cleanup(goal);
     }
-  }, 90_000);
+  });
 
   it.skipIf(process.platform === "win32")(
     "posts nothing when a gates-only tester is skipped at drain",
@@ -223,7 +223,6 @@ describe("red slow gate raises a tester concern with no slow prompt", () => {
         cleanup(goal);
       }
     },
-    60_000,
   );
 
   it.each(["steer", "separate"])(
@@ -237,7 +236,6 @@ describe("red slow gate raises a tester concern with no slow prompt", () => {
         cleanup(goal);
       }
     },
-    60_000,
   );
 });
 
@@ -261,7 +259,6 @@ describe("gate concern shape", () => {
         cleanup(goal);
       }
     },
-    60_000,
   );
 
   it.each(["steer", "separate"])(
@@ -275,7 +272,6 @@ describe("gate concern shape", () => {
         cleanup(goal);
       }
     },
-    60_000,
   );
 
   const junit = (testCase: string) =>
@@ -351,7 +347,6 @@ describe("gate concern shape", () => {
         cleanup(goal);
       }
     },
-    90_000,
   );
 
   it.skipIf(process.platform === "win32")(
@@ -443,7 +438,6 @@ describe("gate concern shape", () => {
         cleanup(goal);
       }
     },
-    90_000,
   );
 
   it.skipIf(process.platform === "win32")(
@@ -486,6 +480,5 @@ describe("gate concern shape", () => {
         cleanup(goal);
       }
     },
-    90_000,
   );
 });

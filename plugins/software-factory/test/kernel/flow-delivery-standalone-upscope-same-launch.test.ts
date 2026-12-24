@@ -96,7 +96,7 @@ function registerImplementerUpscopeInSameLaunch(): void {
     } finally {
       cleanupGoal(goal);
     }
-  }, 90_000);
+  });
 }
 
 describe("standalone implementer upscope", () => {
@@ -212,7 +212,6 @@ function registerSameLaunchUpscope(): void {
         cleanupGoal(goal);
       }
     },
-    90_000,
   );
 }
 

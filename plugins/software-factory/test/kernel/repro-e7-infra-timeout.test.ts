@@ -33,7 +33,7 @@ describe("E7 inverted — infra timeouts and crashes count as turn repeats", () 
       } finally {
         cleanupFlowRepo(repo);
       }
-    }, 60_000);
+    });
   }
 
   it("defers a quota stop without spending the turn budget", async () => {
@@ -44,7 +44,7 @@ describe("E7 inverted — infra timeouts and crashes count as turn repeats", () 
     } finally {
       cleanupFlowRepo(repo);
     }
-  }, 60_000);
+  });
 });
 
 async function parksInfraRepeatPart1(

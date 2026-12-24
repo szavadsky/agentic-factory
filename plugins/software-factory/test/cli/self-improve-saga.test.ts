@@ -4,7 +4,7 @@
  * and a fake-harness launch of the fixture reaches hierarchy depth 2 — one
  * subarchitect consult per layer the intent names.
  */
-import { describe, expect, it, setDefaultTimeout } from "bun:test";
+import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -27,10 +27,6 @@ import { outcome } from "../kernel/test-env.js";
 import { scriptKernelRoleFallbacks } from "../kernel/fake-defaults.js";
 import { captured } from "./capture-helpers.js";
 import { writeTbdDeliveryStatus } from "./self-improve-launch.js";
-
-// The fixture launches the kernel with Git spawns; heavy host load can exceed
-// the runner's 60 s per-test budget.
-setDefaultTimeout(180_000);
 
 interface FixtureFiles {
   dir: string;
@@ -451,6 +447,6 @@ function depthTwoTest(): void {
 describe("saga live-proof fixture", () => {
   it("prepares the shipped fixture and validates both layers at depth 2", async () => {
     await preparesAndValidatesFixture();
-  }, 60_000);
+  });
   depthTwoTest();
 });

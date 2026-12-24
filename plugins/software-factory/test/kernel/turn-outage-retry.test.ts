@@ -78,7 +78,7 @@ describe("plan checker outage", () => {
       (record) => record.step === PLAN_CHECK_STEP && record.actor === "agent",
     );
     expectOutageAttemptsThenDone(checks);
-  }, 180_000);
+  });
 
   it("an exhausted outage stops the boundary as infra, never as checked", async () => {
     const { repo, goal } = setupFlowRepo({ aliases: ALIASES });
@@ -105,7 +105,7 @@ describe("plan checker outage", () => {
     } finally {
       cleanupFlowRepo(repo);
     }
-  }, 180_000);
+  });
 
   it("a drain signal during the wait ends it without rerunning", async () => {
     const { repo, goal } = setupFlowRepo({ aliases: ALIASES });
@@ -144,7 +144,7 @@ describe("plan checker outage", () => {
     } finally {
       cleanupFlowRepo(repo);
     }
-  }, 180_000);
+  });
 });
 
 describe("epic checker outage", () => {
@@ -170,7 +170,6 @@ describe("epic checker outage", () => {
         cleanupFlowRepo(ctx.repo);
       }
     },
-    180_000,
   );
 });
 
@@ -223,7 +222,7 @@ describe("dispatch-side checker outage", () => {
     } finally {
       cleanupFlowRepo(repo);
     }
-  }, 180_000);
+  });
 
   it.skipIf(process.platform === "win32")(
     "an exhausted epic checker ends the wave as a resumable infra stop",
@@ -297,6 +296,5 @@ describe("dispatch-side checker outage", () => {
         cleanupFlowRepo(repo);
       }
     },
-    180_000,
   );
 });

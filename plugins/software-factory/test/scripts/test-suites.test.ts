@@ -2,19 +2,14 @@ import { describe, expect, it } from "bun:test";
 import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
-import {
-  listTestFiles,
-  loadSuites,
-  suiteProblems,
-  type TestSuite,
-} from "../../scripts/test-suites.js";
+import { suiteProblems, type TestSuite } from "../../scripts/test-suites.js";
 import { makeTmp } from "../helpers/tmp.js";
 
 const PKG = path.resolve(import.meta.dir, "../..");
 const RUNNER = path.join(PKG, "scripts/run-tests.ts");
 
 function suite(name: string, files: string[]): TestSuite {
-  return { name, description: `${name} behaviour`, files };
+  return { name, description: `${name} behaviour`, hangBoundSec: 60, files };
 }
 
 describe("suiteProblems", () => {
@@ -67,12 +62,6 @@ describe("suiteProblems", () => {
   });
 });
 
-describe("config/test-suites.json", () => {
-  it("partitions every test file on disk", () => {
-    expect(suiteProblems(loadSuites(PKG), listTestFiles(PKG))).toEqual([]);
-  });
-});
-
 describe("check-test-suites.ts", () => {
   it("exits 1 naming an orphan test file", () => {
     const dir = makeTmp("check-suites-");
@@ -91,6 +80,33 @@ describe("check-test-suites.ts", () => {
     );
     expect(result.status).toBe(1);
     expect(result.stderr).toContain("test/b.test.ts: in no suite");
+  });
+
+  it("exits 1 naming a suite whose hang bound is missing or not a positive whole number", () => {
+    const dir = makeTmp("check-suites-");
+    fs.mkdirSync(path.join(dir, "config"));
+    fs.mkdirSync(path.join(dir, "test"));
+    const names = ["fast", "zero", "fraction"];
+    for (const name of names)
+      fs.writeFileSync(path.join(dir, `test/${name}.test.ts`), "");
+    const bounds = [undefined, 0, 1.5];
+    fs.writeFileSync(
+      path.join(dir, "config/test-suites.json"),
+      JSON.stringify({
+        suites: names.map((name, index) => ({
+          ...suite(name, [`test/${name}.test.ts`]),
+          hangBoundSec: bounds[index],
+        })),
+      }),
+    );
+    const result = spawnSync(
+      process.execPath,
+      [path.join(PKG, "scripts/check-test-suites.ts"), dir],
+      { encoding: "utf8" },
+    );
+    expect(result.status).toBe(1);
+    for (const name of names)
+      expect(result.stderr).toContain(`suite ${name}: hangBoundSec`);
   });
 });
 

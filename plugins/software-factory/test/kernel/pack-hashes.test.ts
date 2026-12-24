@@ -280,5 +280,5 @@ describe("boundary pack hashes", () => {
     } finally {
       cleanupFlowRepo(scope.repo);
     }
-  }, 60_000);
+  });
 });

@@ -153,7 +153,7 @@ describe("Windows gate wall override", () => {
     } finally {
       fs.rmSync(root, { recursive: true, force: true });
     }
-  }, 120_000);
+  });
 
   it("exports a gate deadline for the effective wall on each platform", () => {
     const now = 1_700_000_000_000;
@@ -276,7 +276,7 @@ describe("Windows gate wall override", () => {
       }
       fs.rmSync(root, { recursive: true, force: true });
     }
-  }, 60_000);
+  });
 });
 
 describe("injected gate platform propagation", () => {
@@ -322,7 +322,7 @@ describe("injected gate platform propagation", () => {
     } finally {
       cleanupFlowRepo(flowRepo.repo);
     }
-  }, 120_000);
+  });
 
   it("re-runs the declared tests gate under the injected platform when no runner exists", async () => {
     const flowRepo = setupFlowRepo({
@@ -385,7 +385,7 @@ describe("injected gate platform propagation", () => {
     } finally {
       cleanupFlowRepo(flowRepo.repo);
     }
-  }, 120_000);
+  });
 
   it("distinguishes injected platforms on one warm store for baseline and judged-tree reuse", async () => {
     const flowRepo = setupFlowRepo({
@@ -468,7 +468,7 @@ describe("injected gate platform propagation", () => {
     } finally {
       cleanupFlowRepo(flowRepo.repo);
     }
-  }, 120_000);
+  });
 
   it("keys in-flight base checks by effective platform", () => {
     const key = (platform?: "windows" | "linux" | "darwin") =>

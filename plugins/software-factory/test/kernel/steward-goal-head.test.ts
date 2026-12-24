@@ -104,7 +104,7 @@ function registerReuse(): void {
     } finally {
       cleanupFlowRepo(repo);
     }
-  }, 60_000);
+  });
 }
 
 function registerRedReuse(): void {
@@ -139,7 +139,7 @@ function registerRedReuse(): void {
     } finally {
       cleanupFlowRepo(repo);
     }
-  }, 60_000);
+  });
 }
 
 function registerInfra(): void {
@@ -185,7 +185,7 @@ function registerInfra(): void {
     } finally {
       cleanupFlowRepo(repo);
     }
-  }, 60_000);
+  });
 }
 
 describe("goal head gates", () => {

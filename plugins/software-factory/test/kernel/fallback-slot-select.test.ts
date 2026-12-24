@@ -431,36 +431,29 @@ describe("fallback slot selection edge cases", () => {
   it(
     "keeps a snapshotted turn bound when a reload renames the overall semaphore",
     reloadKeepsSnapshotBounds,
-    60_000,
   );
   it(
     "switches overlapping step and tier semaphores without circular wait",
     overlappingNamesDoNotDeadlock,
-    60_000,
   );
   it(
     "skips a fallback whose pool latches while its slot is awaited",
     skipsPoolLatchedWhileWaiting,
-    60_000,
   );
   it(
     "tries a later live fallback before queueing on a capped one",
     triesLaterFallbackBeforeWaiting,
-    60_000,
   );
   it(
     "honors STOP and settles probes while a fallback slot is awaited",
     stopDuringFallbackWaitSettlesProbes,
-    60_000,
   );
   it(
     "does not pin a dispatch candidate to an unreserved fallback tier",
     dispatchDoesNotPinUnreservedFallback,
-    60_000,
   );
   it(
     "tries a later live semaphore fallback before waiting on a capped one",
     triesLaterSemaphoreFallbackBeforeWaiting,
-    60_000,
   );
 });

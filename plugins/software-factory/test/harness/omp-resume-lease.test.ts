@@ -76,7 +76,7 @@ function registerOmpResumePart7(): void {
     } finally {
       fake.cleanup();
     }
-  }, 20_000);
+  });
 }
 
 function registerOmpResumePart8(): void {
@@ -140,7 +140,7 @@ function registerOmpResumePart8(): void {
     } finally {
       fake.cleanup();
     }
-  }, 20_000);
+  });
 }
 
 function registerOmpResumePart9(): void {
@@ -174,5 +174,5 @@ function registerOmpResumePart9(): void {
     } finally {
       fake.cleanup();
     }
-  }, 20_000);
+  });
 }

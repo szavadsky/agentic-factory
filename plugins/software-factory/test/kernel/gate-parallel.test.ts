@@ -134,7 +134,7 @@ function gateRunsAcrossWorktreesPart1() {
       cleanupFlowRepo(repo);
       fs.rmSync(shared, { recursive: true, force: true });
     }
-  }, 180_000);
+  });
 }
 
 function gateRunsAcrossWorktreesPart2() {
@@ -181,7 +181,7 @@ function gateRunsAcrossWorktreesPart2() {
       cleanupFlowRepo(repo);
       fs.rmSync(shared, { recursive: true, force: true });
     }
-  }, 180_000);
+  });
 }
 
 function gateRunsAcrossWorktreesPart3() {
@@ -224,7 +224,6 @@ function gateRunsAcrossWorktreesPart3() {
         cleanupFlowRepo(repo);
       }
     },
-    180_000,
   );
 }
 
@@ -259,7 +258,7 @@ function gateRunsAcrossWorktreesPart4() {
     } finally {
       cleanupFlowRepo(repo);
     }
-  }, 180_000);
+  });
 }
 
 function gateRunsAcrossWorktreesPart5() {
@@ -304,7 +303,7 @@ function gateRunsAcrossWorktreesPart5() {
       cleanupFlowRepo(repo);
       fs.rmSync(shared, { recursive: true, force: true });
     }
-  }, 180_000);
+  });
 }
 
 function gateRunsAcrossWorktreesPart6() {
@@ -361,7 +360,7 @@ function gateRunsAcrossWorktreesPart6() {
       cleanupFlowRepo(second.repo);
       fs.rmSync(shared, { recursive: true, force: true });
     }
-  }, 180_000);
+  });
 }
 
 function gateRunsAcrossWorktreesPart7() {
@@ -411,5 +410,5 @@ function gateRunsAcrossWorktreesPart7() {
     } finally {
       cleanupFlowRepo(repo);
     }
-  }, 180_000);
+  });
 }

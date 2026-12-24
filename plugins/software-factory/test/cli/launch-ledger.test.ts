@@ -151,7 +151,7 @@ describe("launch ledger reap", () => {
         // Already gone.
       }
     }
-  }, 30_000);
+  });
 
   it("leaves a reused pid with a different start time untouched on takeover", async () => {
     const task = "ledger-reused-pid-task";
@@ -417,6 +417,5 @@ describe("launch ledger reap", () => {
         }
       }
     },
-    30_000,
   );
 });

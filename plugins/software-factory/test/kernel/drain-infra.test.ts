@@ -71,5 +71,5 @@ describe("infra-aware drain", () => {
         ).toBe(false);
       },
     });
-  }, 60_000);
+  });
 });

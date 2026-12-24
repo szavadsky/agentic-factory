@@ -323,16 +323,13 @@ describe("primary failure latch — resumed rounds", () => {
   it(
     "keeps the session-owning harness on a resumed round in the same launch",
     resumedRoundSameLaunchKeepsSessionHarness,
-    180_000,
   );
   it(
     "keeps the session-owning harness when a pre-resolved target enters callChain after the primary latched",
     preResolvedTargetKeepsSessionAfterConcurrentLatch,
-    180_000,
   );
   it(
     "keeps a resumed round on its fallback session leg in a fresh launch",
     resumedRoundAcrossFreshLaunch,
-    180_000,
   );
 });

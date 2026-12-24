@@ -107,7 +107,6 @@ describe("epic drain from a wave-end steer", () => {
         cleanupFlowRepo(ctx.repo);
       }
     },
-    60_000,
   );
 
   it("sets one drain per attributed urgent steer from a scan, so the wave-end scan drains every epic", async () => {
@@ -131,7 +130,7 @@ describe("epic drain from a wave-end steer", () => {
     } finally {
       cleanupFlowRepo(ctx.repo);
     }
-  }, 60_000);
+  });
 
   it("does not re-drain an epic on a held steer at the wave-end scan", async () => {
     const ctx = await sagaGoal(FLAG_ON);
@@ -150,7 +149,7 @@ describe("epic drain from a wave-end steer", () => {
     } finally {
       cleanupFlowRepo(ctx.repo);
     }
-  }, 60_000);
+  });
 
   it.skipIf(process.platform === "win32")(
     "keeps the goal drain when a wave-end scan finds a goal-wide urgent steer after an epic one",
@@ -166,6 +165,5 @@ describe("epic drain from a wave-end steer", () => {
         cleanupFlowRepo(ctx.repo);
       }
     },
-    60_000,
   );
 });

@@ -58,7 +58,7 @@ describe("seam reap rule — non-trapping leaders and concurrency", () => {
       fs.rmSync(outside, { recursive: true, force: true });
       fs.rmSync(dir, { recursive: true, force: true });
     }
-  }, 30_000);
+  });
 
   it.skipIf(process.platform === "win32")(
     "kills an aborted non-trapping gate's re-grouped descendant outside the worktree",
@@ -102,7 +102,6 @@ describe("seam reap rule — non-trapping leaders and concurrency", () => {
         fs.rmSync(dir, { recursive: true, force: true });
       }
     },
-    30_000,
   );
 
   it.skipIf(process.platform === "win32")(
@@ -158,7 +157,6 @@ process.exit(res.signal === "SIGTERM" ? 0 : 2);
         fs.rmSync(dir, { recursive: true, force: true });
       }
     },
-    30_000,
   );
 
   it.skipIf(process.platform === "win32")(
@@ -226,7 +224,6 @@ process.exit(res.signal === "SIGTERM" ? 0 : 2);
         fs.rmSync(dir, { recursive: true, force: true });
       }
     },
-    180_000,
   );
 
   it.skipIf(!BWRAP)(
@@ -287,7 +284,6 @@ process.exit(res.signal === "SIGTERM" ? 0 : 2);
         fs.rmSync(dir, { recursive: true, force: true });
       }
     },
-    180_000,
   );
 
   it.skipIf(process.platform === "win32")(
@@ -305,6 +301,5 @@ process.exit(res.signal === "SIGTERM" ? 0 : 2);
         fs.rmSync(dir, { recursive: true, force: true });
       }
     },
-    30_000,
   );
 });

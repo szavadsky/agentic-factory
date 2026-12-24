@@ -297,7 +297,7 @@ function registerMidRunSteerHoldsPart6(): void {
         expect(harness.calls).toHaveLength(3);
       },
     });
-  }, 60_000);
+  });
 }
 
 function registerMidRunSteerHoldsPart7(): void {
@@ -351,7 +351,7 @@ function registerMidRunSteerHoldsPart7(): void {
     } finally {
       cleanupFlowRepo(repo);
     }
-  }, 60_000);
+  });
 }
 
 function registerMidRunSteerHoldsPart8(): void {
@@ -398,7 +398,7 @@ function registerMidRunSteerHoldsPart8(): void {
     } finally {
       cleanupFlowRepo(repo);
     }
-  }, 60_000);
+  });
 }
 
 function registerMidRunSteerHoldsPart10(): void {
@@ -413,7 +413,7 @@ function registerMidRunSteerHoldsPart10(): void {
     } finally {
       cleanupFlowRepo(repo);
     }
-  }, 60_000);
+  });
 
   it("expires a hold that names its own steer's spike and dispatches the spike", async () => {
     const { repo, goal } = setupFlowRepo({});
@@ -424,7 +424,7 @@ function registerMidRunSteerHoldsPart10(): void {
     } finally {
       cleanupFlowRepo(repo);
     }
-  }, 60_000);
+  });
 }
 
 describe("mid-run steer holds", () => {

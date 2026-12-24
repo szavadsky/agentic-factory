@@ -96,7 +96,7 @@ describe("separate hold on a tester concern", () => {
     } finally {
       cleanupFlowRepo(repo);
     }
-  }, 60_000);
+  });
 
   it("holds a task that fixes a different concern, so only the named fix dispatches", async () => {
     const { repo, runtime, harness } = await separateHoldFixture();
@@ -144,7 +144,7 @@ describe("separate hold on a tester concern", () => {
     } finally {
       cleanupFlowRepo(repo);
     }
-  }, 60_000);
+  });
 
   it("releases and removes the hold file once the concern resolves", async () => {
     const { repo, runtime, harness } = await separateHoldFixture();
@@ -171,7 +171,7 @@ describe("separate hold on a tester concern", () => {
     } finally {
       cleanupFlowRepo(repo);
     }
-  }, 60_000);
+  });
 
   it("ends an iteration whose only ready work is held at the boundary with the concern as cause", async () => {
     const { repo, runtime } = await separateHoldFixture();
@@ -194,7 +194,7 @@ describe("separate hold on a tester concern", () => {
     } finally {
       cleanupFlowRepo(repo);
     }
-  }, 60_000);
+  });
 
   it("opens the hold after a task has merged and leaves that task out of it", async () => {
     const { repo, goal } = setupFlowRepo({});
@@ -258,7 +258,7 @@ describe("separate hold on a tester concern", () => {
     } finally {
       cleanupFlowRepo(repo);
     }
-  }, 60_000);
+  });
 
   it("lifts the hold at the cap and raises an architect concern once", async () => {
     const { repo, runtime, harness } = await separateHoldFixture(2);
@@ -309,7 +309,7 @@ describe("separate hold on a tester concern", () => {
     } finally {
       cleanupFlowRepo(repo);
     }
-  }, 60_000);
+  });
 
   it("applies the default cap of three iterations", async () => {
     // maxSeparateIterations is left unset, so the default cap applies.
@@ -352,7 +352,7 @@ describe("separate hold on a tester concern", () => {
     } finally {
       cleanupFlowRepo(repo);
     }
-  }, 60_000);
+  });
 
   it("starts no tester while the hold is open, and one once it is released", async () => {
     const { repo, runtime, harness } = await separateHoldFixture();
@@ -373,5 +373,5 @@ describe("separate hold on a tester concern", () => {
     } finally {
       cleanupFlowRepo(repo);
     }
-  }, 60_000);
+  });
 });

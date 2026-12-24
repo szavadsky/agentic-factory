@@ -69,7 +69,7 @@ describe("tester beside the iteration loop", () => {
     } finally {
       cleanup(goal);
     }
-  }, 60_000);
+  });
 
   it.skipIf(process.platform === "win32")(
     "leaves no gate process behind when the tester outlives the launch",
@@ -102,7 +102,6 @@ describe("tester beside the iteration loop", () => {
         cleanup(goal);
       }
     },
-    60_000,
   );
 
   it.skipIf(process.platform === "win32")(
@@ -129,7 +128,6 @@ describe("tester beside the iteration loop", () => {
         cleanup(goal);
       }
     },
-    60_000,
   );
 
   it("starts no tester when the mode is on but no slow work is configured", async () => {
@@ -148,7 +146,7 @@ describe("tester beside the iteration loop", () => {
     } finally {
       cleanup(goal);
     }
-  }, 60_000);
+  });
 
   it.skipIf(process.platform === "win32")(
     "runs a prompt-only slow tier as one tester turn with no gate run",
@@ -187,7 +185,6 @@ describe("tester beside the iteration loop", () => {
         cleanup(goal);
       }
     },
-    60_000,
   );
 
   it("runs the slow gates before the slow prompt and hands the turn their results", async () => {
@@ -217,7 +214,7 @@ describe("tester beside the iteration loop", () => {
     } finally {
       cleanup(goal);
     }
-  }, 60_000);
+  });
 
   it.skipIf(process.platform === "win32")(
     "reuses the slow gate verdict on an unchanged goal head across launches",
@@ -255,7 +252,6 @@ describe("tester beside the iteration loop", () => {
         cleanup(goal);
       }
     },
-    90_000,
   );
 });
 
@@ -422,6 +418,5 @@ describe("tester verdict reuse", () => {
         cleanup(goal);
       }
     },
-    90_000,
   );
 });

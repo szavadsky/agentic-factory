@@ -97,7 +97,7 @@ describe("CI/CD unblock turn: skip list and one repair task", () => {
     expect(state.tasks["dev-blocked"]?.status).toBe("merged");
     expect(state.tasks["cicd-repair-1"]?.status).toBe("merged");
     expect(readSkips(runtime.store.goalDir)).toEqual([]);
-  }, 60_000);
+  });
 
   it("a second concern while the repair is open opens no second task and adds its skip to the open repair", async () => {
     const { runtime } = await flakyScenario();

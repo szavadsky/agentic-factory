@@ -119,7 +119,7 @@ describe("epic drain from an urgent steer", () => {
     } finally {
       cleanupFlowRepo(ctx.repo);
     }
-  }, 60_000);
+  });
 
   it("keeps the goal drain for the same steer when the flag is off", async () => {
     const { ctx, dispatched } = await urgentEpicSteer(FLAG_OFF);
@@ -133,7 +133,7 @@ describe("epic drain from an urgent steer", () => {
     } finally {
       cleanupFlowRepo(ctx.repo);
     }
-  }, 60_000);
+  });
 
   it("drains each epic whose urgent steer is in the same batch, and not the goal", async () => {
     const { ctx, dispatched } = await urgentEpicSteer(FLAG_ON, [
@@ -158,7 +158,7 @@ describe("epic drain from an urgent steer", () => {
     } finally {
       cleanupFlowRepo(ctx.repo);
     }
-  }, 60_000);
+  });
 
   it("keeps the goal drain when a goal-wide urgent steer follows an epic one in the same batch", async () => {
     const { ctx, dispatched } = await urgentEpicSteer(FLAG_ON, [
@@ -174,5 +174,5 @@ describe("epic drain from an urgent steer", () => {
     } finally {
       cleanupFlowRepo(ctx.repo);
     }
-  }, 60_000);
+  });
 });

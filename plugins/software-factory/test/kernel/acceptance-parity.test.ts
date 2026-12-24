@@ -141,7 +141,7 @@ describe("one step acceptance shared by kernel and factory validate", () => {
     } finally {
       fs.rmSync(root, { recursive: true, force: true });
     }
-  }, 60_000);
+  });
 
   it("pm: findings against the turn's task snapshot survive the folder facts", async () => {
     const { root, runtime } = await setupAgentRuntime("factory-accept-pm-");
@@ -189,7 +189,7 @@ describe("one step acceptance shared by kernel and factory validate", () => {
     } finally {
       fs.rmSync(root, { recursive: true, force: true });
     }
-  }, 60_000);
+  });
 
   it("plan-checker: plan-bullet findings match between the acceptance check and factory validate", async () => {
     const { root, runtime } = await setupAgentRuntime(
@@ -230,7 +230,7 @@ describe("one step acceptance shared by kernel and factory validate", () => {
     } finally {
       fs.rmSync(root, { recursive: true, force: true });
     }
-  }, 60_000);
+  });
 
   it("narrowing: reported by kernel and folder validate as advisory and rejects nothing", async () => {
     const { root, fake, runtime } = await setupAgentRuntime(
@@ -296,7 +296,7 @@ describe("one step acceptance shared by kernel and factory validate", () => {
     } finally {
       fs.rmSync(root, { recursive: true, force: true });
     }
-  }, 60_000);
+  });
 
   it("ignores a tampered folder facts copy in the kernel's post-turn read", async () => {
     const { root, fake, runtime } = await setupAgentRuntime(
@@ -346,7 +346,7 @@ describe("one step acceptance shared by kernel and factory validate", () => {
     } finally {
       fs.rmSync(root, { recursive: true, force: true });
     }
-  }, 60_000);
+  });
 });
 
 describe("PM turns judged from a launch folder's facts", () => {
@@ -394,7 +394,7 @@ describe("PM turns judged from a launch folder's facts", () => {
     } finally {
       fs.rmSync(root, { recursive: true, force: true });
     }
-  }, 60_000);
+  });
 
   it("pm: later checks read the pre-turn plan after a turn edited it", async () => {
     const { root, runtime } = await setupAgentRuntime(
@@ -462,7 +462,7 @@ describe("PM turns judged from a launch folder's facts", () => {
     } finally {
       fs.rmSync(root, { recursive: true, force: true });
     }
-  }, 60_000);
+  });
 
   it("a config-only PM flow step's outcome passes its folder check as it passes the kernel", async () => {
     const { root, fake, runtime } = await setupAgentRuntime(
@@ -496,5 +496,5 @@ describe("PM turns judged from a launch folder's facts", () => {
     } finally {
       fs.rmSync(root, { recursive: true, force: true });
     }
-  }, 60_000);
+  });
 });

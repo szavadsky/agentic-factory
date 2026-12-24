@@ -391,21 +391,17 @@ describe("intent-change steer", () => {
   it(
     "carries the steer into the intent and shows the architect the diff and the steer",
     carriesSteerIntoIntent,
-    180_000,
   );
   it(
     "restores the intent and hands the steer to the architect when the agent carries nothing",
     restoresIntentWhenAgentCarriesNothing,
-    180_000,
   );
   it(
     "applies a carried steer once: a second consult reads its record instead of editing again",
     appliesCarriedSteerOnce,
-    180_000,
   );
   it(
     "does not blame a concurrent task turn for the intent edit",
     doesNotBlameConcurrentTurn,
-    180_000,
   );
 });

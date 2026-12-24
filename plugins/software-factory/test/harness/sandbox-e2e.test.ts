@@ -332,7 +332,6 @@ describe("sandboxed run leaves git and gates unwrapped", () => {
         fs.rmSync(wrapperDir, { recursive: true, force: true });
       }
     },
-    180_000,
   );
 
   it("runs the same goal without a sandbox block", async () => {
@@ -379,7 +378,7 @@ describe("sandboxed run leaves git and gates unwrapped", () => {
     } finally {
       cleanup(goal);
     }
-  }, 180_000);
+  });
 });
 
 describe("sandbox pre-flight", () => {

@@ -223,7 +223,7 @@ function registerStallPMZeroMergeStallInTheRunningIterationPart7(): void {
     } finally {
       cleanupFlowRepo(repo);
     }
-  }, 60_000);
+  });
 }
 
 function registerStallPMValidationPart1(): void {
@@ -253,7 +253,7 @@ function registerStallPMValidationPart1(): void {
     } finally {
       cleanupFlowRepo(repo);
     }
-  }, 60_000);
+  });
 }
 
 function registerStallPMValidationPart2(): void {
@@ -281,7 +281,7 @@ function registerStallPMValidationPart2(): void {
     } finally {
       cleanupFlowRepo(repo);
     }
-  }, 60_000);
+  });
 
   it("rejects a base-less fresh task whose done-when differs", async () => {
     const { repo, runtime, harness, state } = await stallFixture(["alpha"]);
@@ -315,7 +315,7 @@ function registerStallPMValidationPart2(): void {
     } finally {
       cleanupFlowRepo(repo);
     }
-  }, 60_000);
+  });
 
   it("accepts an amend that restates the done-when and reruns the task", async () => {
     const { repo, runtime, harness, state } = await stallFixture(
@@ -361,7 +361,7 @@ function registerStallPMValidationPart2(): void {
     } finally {
       cleanupFlowRepo(repo);
     }
-  }, 60_000);
+  });
 }
 
 function writeAlpha2(runtime: KernelRuntime, extra: { base?: string }): void {
@@ -432,7 +432,7 @@ function registerStallPMValidationPart3(): void {
     } finally {
       cleanupFlowRepo(repo);
     }
-  }, 60_000);
+  });
 }
 
 function registerStallPMValidationPart4(): void {
@@ -445,7 +445,7 @@ function registerStallPMValidationPart4(): void {
     } finally {
       cleanupFlowRepo(repo);
     }
-  }, 60_000);
+  });
 }
 
 describe("stall PM — zero-merge stall in the running iteration", () => {

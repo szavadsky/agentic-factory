@@ -210,7 +210,7 @@ function registerInjectedSteerPart1(): void {
     } finally {
       cleanupFlowRepo(repo);
     }
-  }, 60_000);
+  });
 }
 
 /**
@@ -267,7 +267,7 @@ function registerSlowDeliveryPart1(): void {
     } finally {
       cleanupFlowRepo(repo);
     }
-  }, 60_000);
+  });
 }
 
 /**
@@ -335,7 +335,6 @@ function registerQueuedSteerPart1(): void {
         cleanupFlowRepo(repo);
       }
     },
-    60_000,
   );
 }
 
@@ -446,7 +445,7 @@ function registerRefusedSteerPart1(): void {
       console.warn = originalWarn;
       cleanupFlowRepo(repo);
     }
-  }, 60_000);
+  });
 }
 describe("steer injected into a running PM", () => {
   registerInjectedSteerPart1();

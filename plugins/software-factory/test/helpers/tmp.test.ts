@@ -103,7 +103,7 @@ describe("makeTmp", () => {
     const dir = fs.readFileSync(reported, "utf8");
     expect(path.basename(dir).startsWith("tmp-helper-leak-")).toBe(true);
     expect(fs.existsSync(dir)).toBe(false);
-  }, 60_000);
+  });
 });
 
 describe("makeTmpPath", () => {
@@ -184,7 +184,7 @@ describe("removeStubTree", () => {
     } finally {
       holder.stop();
     }
-  }, 20_000);
+  });
 
   test("spares a pid whose host start token belongs to another process", async () => {
     const holder = await spawnHolder();
@@ -208,7 +208,7 @@ describe("removeStubTree", () => {
       holder.stop();
       other.stop();
     }
-  }, 20_000);
+  });
 
   test("refuses to kill a live pid whose record has no start token", async () => {
     const holder = await spawnHolder();
@@ -220,7 +220,7 @@ describe("removeStubTree", () => {
       holder.stop();
       fs.rmSync(dir, { recursive: true, force: true });
     }
-  }, 20_000);
+  });
 
   test("refuses to kill a live pid whose start token the host cannot report", async () => {
     const holder = await spawnHolder();
@@ -238,7 +238,7 @@ describe("removeStubTree", () => {
       holder.stop();
       fs.rmSync(dir, { recursive: true, force: true });
     }
-  }, 20_000);
+  });
 
   test("surfaces a stub that survives the kill instead of removing its tree", async () => {
     const holder = await spawnHolder();
@@ -260,7 +260,7 @@ describe("removeStubTree", () => {
       holder.stop();
       fs.rmSync(dir, { recursive: true, force: true });
     }
-  }, 20_000);
+  });
 
   test("removes the dir without signalling when the recorded pid is gone", () => {
     const exited = spawnSync(process.execPath, ["-e", ""], {
@@ -276,5 +276,5 @@ describe("removeStubTree", () => {
     removeStubTree(dir);
 
     expect(fs.existsSync(dir)).toBe(false);
-  }, 20_000);
+  });
 });

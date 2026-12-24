@@ -145,5 +145,5 @@ describe("boundary drained epic plan checks", () => {
     } finally {
       cleanupFlowRepo(repo);
     }
-  }, 60_000);
+  });
 });

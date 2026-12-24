@@ -76,7 +76,7 @@ describe("harness settlement", () => {
       await seam.end();
       removeTree(dir);
     }
-  }, 60_000);
+  });
 
   it("carries a missing binary's spawn failure in result stderr", async () => {
     const dir = makeTmp("acpx-missing-binary-");
@@ -109,7 +109,7 @@ describe("harness settlement", () => {
     } finally {
       removeTree(dir);
     }
-  }, 60_000);
+  });
 
   it("does not signal a prompt child whose live identity no longer matches", async () => {
     const dir = makeTmp("acpx-identity-");
@@ -167,7 +167,7 @@ setInterval(() => {}, 1000);
       await seam.end();
       removeTree(dir);
     }
-  }, 60_000);
+  });
 
   it.skipIf(process.platform !== "win32")(
     "settles an owned seam's job when its first launch fails",
@@ -209,7 +209,6 @@ setInterval(() => {}, 1000);
         removeTree(dir);
       }
     },
-    20_000,
   );
 
   it.skipIf(process.platform !== "win32")(
@@ -253,6 +252,5 @@ setInterval(() => {}, 1000);
         removeTree(dir);
       }
     },
-    20_000,
   );
 });

@@ -341,7 +341,7 @@ describe("gates direct run scratch ownership", () => {
     expect(fs.existsSync(uncertain)).toBe(true);
     expect(run.stderr).toContain(uncertain);
     expect(run.stderr).toContain("uncertain");
-  }, 180_000);
+  });
 });
 
 describe("tests runner scratch reclamation", () => {
@@ -388,5 +388,5 @@ describe("tests runner scratch reclamation", () => {
 
     expect(run.status).toBe(0);
     expect(fs.existsSync(abandoned)).toBe(false);
-  }, 180_000);
+  });
 });

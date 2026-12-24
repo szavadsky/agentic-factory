@@ -80,7 +80,7 @@ describe("steered subarchitect consult self-check", () => {
     } finally {
       cleanupFlowRepo(repo);
     }
-  }, 60_000);
+  });
 });
 
 describe("factory validate on a record's upscope status", () => {

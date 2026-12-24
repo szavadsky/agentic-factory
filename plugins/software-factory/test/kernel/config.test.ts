@@ -3,14 +3,12 @@ import fs from "node:fs";
 import path from "node:path";
 import yaml from "yaml";
 import {
-  ConfigError,
   loadConfigs,
   resolveGoalPaths,
   toLimits,
 } from "../../src/kernel/config.js";
 import { FIXTURE_PROCESS_DEFAULT } from "../helpers/fixture-process.js";
 import { makeTmp } from "../helpers/tmp.js";
-import { SHIPPED_TASK_TYPE_GROUPS, SHIPPED_TASK_TYPES } from "./helpers.js";
 
 function tmpRepo(): string {
   return makeTmp("factory-config-");
@@ -23,18 +21,6 @@ function threeConfigLayersPart1() {
     expect(configs.repo.baseBranch).toBe("main");
     expect(configs.repo.artifactRoot).toBe(".factory/artifacts");
     expect(configs.run.limits.iterations).toBe(3);
-    expect(
-      configs.process.flows["implement-review"]!.steps[1]!.changeRequests,
-    ).toBe(2);
-    expect(configs.process.reminders).toBe(1);
-    expect(configs.process.taskTypes).toEqual(SHIPPED_TASK_TYPES);
-    expect(configs.process.taskTypeGroups).toEqual(SHIPPED_TASK_TYPE_GROUPS);
-    expect(Object.keys(configs.process.taskTypeGroups ?? {})).toEqual([
-      "delivery",
-      "knowledge",
-      "barrier",
-    ]);
-    expect(configs.process.hierarchy?.depth).toBe(2);
     const paths = resolveGoalPaths(configs, root, "demo");
     expect(paths.goalDir).toBe(path.join(root, ".factory/artifacts/demo"));
     expect(paths.goalCheckout.startsWith(root)).toBe(false);
@@ -44,7 +30,7 @@ function threeConfigLayersPart1() {
 }
 
 function threeConfigLayersPart2() {
-  it("keeps declared portability edges and refuses an unknown edge key", () => {
+  it("keeps declared portability edges", () => {
     const root = tmpRepo();
     fs.mkdirSync(path.join(root, ".factory"), { recursive: true });
     const run = path.join(root, ".factory/run.yaml");
@@ -53,11 +39,6 @@ function threeConfigLayersPart2() {
     expect(loadConfigs(root).run.portability).toEqual([
       { from: "agent-c", to: "omp" },
     ]);
-    fs.writeFileSync(
-      run,
-      "portability: [{ from: agent-c, to: omp, how: quota }]\n",
-    );
-    expect(() => loadConfigs(root)).toThrow(ConfigError);
     fs.rmSync(root, { recursive: true, force: true });
   });
 
@@ -78,24 +59,11 @@ function threeConfigLayersPart2() {
       maxResetMinutes: 600,
       perSubscription: {},
     });
-    fs.writeFileSync(run, "quota: { resetMinutes: 45, capMinutes: 600 }\n");
-    expect(() => loadConfigs(root)).toThrow(ConfigError);
     fs.rmSync(root, { recursive: true, force: true });
   });
 }
 
 function threeConfigLayersPart3() {
-  it("refuses a task type kind outside spike and development", () => {
-    const root = tmpRepo();
-    fs.mkdirSync(path.join(root, ".factory"), { recursive: true });
-    fs.writeFileSync(
-      path.join(root, ".factory/process.yaml"),
-      "taskTypes:\n  odd: { flow: implement-review, kind: task, schema: outcome }\n",
-    );
-    expect(() => loadConfigs(root)).toThrow(/taskTypes/);
-    fs.rmSync(root, { recursive: true, force: true });
-  });
-
   it("refuses a task type naming an undeclared group and names both", () => {
     const root = tmpRepo();
     fs.mkdirSync(path.join(root, ".factory"), { recursive: true });
@@ -108,42 +76,9 @@ function threeConfigLayersPart3() {
     );
     fs.rmSync(root, { recursive: true, force: true });
   });
-
-  it("refuses a task type with no group", () => {
-    const root = tmpRepo();
-    fs.mkdirSync(path.join(root, ".factory"), { recursive: true });
-    fs.writeFileSync(
-      path.join(root, ".factory/process.yaml"),
-      "taskTypes:\n  loose: { flow: implement-review, kind: development, schema: outcome, useWhen: loose work }\n",
-    );
-    expect(() => loadConfigs(root)).toThrow(/taskTypes\.loose\.group/);
-    fs.rmSync(root, { recursive: true, force: true });
-  });
-
-  it("refuses a task type without a use-when", () => {
-    const root = tmpRepo();
-    fs.mkdirSync(path.join(root, ".factory"), { recursive: true });
-    fs.writeFileSync(
-      path.join(root, ".factory/process.yaml"),
-      "taskTypes:\n  vague: { flow: implement-review, kind: development, schema: outcome }\n",
-    );
-    expect(() => loadConfigs(root)).toThrow(/taskTypes\.vague\.useWhen/);
-    fs.rmSync(root, { recursive: true, force: true });
-  });
 }
 
 function nogitTaskTypes(): void {
-  it("refuses a non-boolean nogit marker", () => {
-    const root = tmpRepo();
-    fs.mkdirSync(path.join(root, ".factory"), { recursive: true });
-    fs.writeFileSync(
-      path.join(root, ".factory/process.yaml"),
-      "taskTypes:\n  odd: { flow: implement-review, kind: spike, schema: outcome, group: delivery, nogit: yes, useWhen: odd work }\n",
-    );
-    expect(() => loadConfigs(root)).toThrow(/taskTypes\.odd\.nogit/);
-    fs.rmSync(root, { recursive: true, force: true });
-  });
-
   it("accepts a nogit development type", () => {
     const root = tmpRepo();
     fs.mkdirSync(path.join(root, ".factory"), { recursive: true });
@@ -289,20 +224,6 @@ function threeConfigLayersPart7() {
     );
     fs.rmSync(root, { recursive: true, force: true });
   });
-
-  it("switches the development implementer on retry", () => {
-    const root = tmpRepo();
-    const configs = loadConfigs(root);
-    // Both development flows name the same second alias: a failed implement
-    // turn moves to another model instead of repeating the one that failed.
-    for (const flow of ["implement-review", "just-implement"] as const)
-      expect(configs.process.flows[flow]!.steps[0]).toMatchObject({
-        id: "implement",
-        alias: "implementer",
-        alternates: ["implementer-b"],
-      });
-    fs.rmSync(root, { recursive: true, force: true });
-  });
 }
 
 function threeConfigLayersPart9() {
@@ -317,7 +238,9 @@ function threeConfigLayersPart9() {
       path.join(root, ".factory/run.yaml"),
       "aliases:\n  boss: { harness: fake, model: big }\nlimits: { iterations: 2 }\n",
     );
-    const configs = loadConfigs(root);
+    const configs = loadConfigs(root, {
+      processDefaultPath: FIXTURE_PROCESS_DEFAULT,
+    });
     expect(
       configs.process.flows["implement-review"]!.steps[1]!.changeRequests,
     ).toBe(4);
@@ -327,7 +250,6 @@ function threeConfigLayersPart9() {
     // A boundary override retargets one step; the package default fills the rest.
     expect(configs.process.boundary.pm).toEqual({
       prompt: "pm",
-      role: "pm",
       alias: "pm",
       deliverable: "task files",
     });

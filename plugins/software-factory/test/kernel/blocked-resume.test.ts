@@ -74,7 +74,7 @@ describe("blocked goal resumes on an operator steer", () => {
     } finally {
       cleanup(goal);
     }
-  }, 90_000);
+  });
 
   it("resumes a goal blocked with a routed steer the architect never answered", async () => {
     const goal = makeGoal();
@@ -119,5 +119,5 @@ describe("blocked goal resumes on an operator steer", () => {
     } finally {
       cleanup(goal);
     }
-  }, 90_000);
+  });
 });

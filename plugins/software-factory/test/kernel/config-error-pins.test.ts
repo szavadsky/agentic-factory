@@ -167,7 +167,7 @@ describe("findLaunchRoot GIT_CEILING_DIRECTORIES", () => {
       }
       removeTree(leakedWorktrees);
     }
-  }, 60_000);
+  });
 });
 
 describe("manifest XML rejections", () => {

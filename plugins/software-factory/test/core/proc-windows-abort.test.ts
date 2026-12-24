@@ -6,10 +6,7 @@ import { runProcess } from "../../src/core/proc.js";
 import { terminateAllChildGroups } from "../../src/core/shutdown.js";
 import { waitDead, waitForCondition } from "../helpers/process.js";
 import { makeTmp, removeTree } from "../helpers/tmp.js";
-import {
-  DEATH_WAIT_MS,
-  TEST_TIMEOUT_MS,
-} from "./proc-windows-abort-helpers.js";
+import { DEATH_WAIT_MS } from "./proc-windows-abort-helpers.js";
 
 describe("runProcess abort immediacy (Windows)", () => {
   it.skipIf(process.platform !== "win32")(
@@ -51,7 +48,6 @@ describe("runProcess abort immediacy (Windows)", () => {
         }
       }
     },
-    TEST_TIMEOUT_MS,
   );
 });
 
@@ -101,6 +97,5 @@ describe("runProcess unverified termination recovery (real host)", () => {
         removeTree(dir);
       }
     },
-    TEST_TIMEOUT_MS,
   );
 });

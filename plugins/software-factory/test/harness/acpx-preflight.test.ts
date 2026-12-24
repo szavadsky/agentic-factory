@@ -1,4 +1,4 @@
-import { describe, expect, it, setDefaultTimeout } from "bun:test";
+import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
 import {
@@ -20,10 +20,6 @@ const LIVE_MODELS: AcpxStubModel[] = [
   { id: "model-a", effort: ["none", "high", "default"] },
   { id: "model-b", effort: ["low", "medium"] },
 ];
-
-// Live pre-flight probes each alias with a stub process; heavy host load can
-// exceed the runner's 60 s per-test budget.
-setDefaultTimeout(180_000);
 
 interface RunSpec {
   pmModel?: string;

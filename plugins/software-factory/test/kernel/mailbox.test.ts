@@ -1,4 +1,4 @@
-import { describe, expect, it, setDefaultTimeout, spyOn } from "bun:test";
+import { describe, expect, it, spyOn } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
 import { hostOs } from "../../src/core/os/index.js";
@@ -20,8 +20,6 @@ import {
 import { createFolderStore } from "../../src/kernel/store.js";
 import { makeTmp, removeTree } from "../helpers/tmp.js";
 import { runtimeFor } from "./agent-runtime-fixtures.js";
-
-if (process.platform === "win32") setDefaultTimeout(120_000);
 
 async function setup(): Promise<{
   root: string;

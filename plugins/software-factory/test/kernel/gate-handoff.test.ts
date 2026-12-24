@@ -91,5 +91,5 @@ describe("gate-handoff-log", () => {
         expect(prompts[0]).toContain("step: checks");
       },
     });
-  }, 60_000);
+  });
 });

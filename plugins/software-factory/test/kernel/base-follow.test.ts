@@ -176,7 +176,6 @@ function registerLaunchFollowsBaseAdvancesIntoTheIntegrationBranchPart1(): void 
         cleanupFlowRepo(repo);
       }
     },
-    60_000,
   );
 }
 
@@ -210,7 +209,6 @@ function registerLaunchFollowsBaseAdvancesIntoTheIntegrationBranchPart2(): void 
         cleanupFlowRepo(repo);
       }
     },
-    60_000,
   );
 }
 
@@ -248,7 +246,6 @@ function registerLaunchFollowsBaseAdvancesIntoTheIntegrationBranchPart3(): void 
         cleanupFlowRepo(repo);
       }
     },
-    60_000,
   );
 }
 
@@ -278,7 +275,7 @@ function registerLaunchFollowsBaseAdvancesIntoTheIntegrationBranchPart4(): void 
     } finally {
       cleanupFlowRepo(repo);
     }
-  }, 60_000);
+  });
 }
 
 function registerLaunchFollowsBaseAdvancesIntoTheIntegrationBranchPart5(): void {
@@ -313,7 +310,6 @@ function registerLaunchFollowsBaseAdvancesIntoTheIntegrationBranchPart5(): void 
         cleanupFlowRepo(repo);
       }
     },
-    60_000,
   );
 }
 
@@ -373,7 +369,6 @@ function registerLaunchFollowsBaseAdvancesIntoTheIntegrationBranchPart6(): void 
         cleanupFlowRepo(repo);
       }
     },
-    60_000,
   );
 }
 
@@ -389,6 +384,5 @@ function registerLaunchFollowsBaseAdvancesIntoTheIntegrationBranchPart7(): void 
         cleanupFlowRepo(repo);
       }
     },
-    60_000,
   );
 }

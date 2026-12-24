@@ -210,7 +210,7 @@ describe("CLI stop-file scenario", () => {
       expect(records.some((r) => r.step === "park")).toBe(false);
       expect(records.some((r) => r.step === "containment")).toBe(false);
     }
-  }, 180_000);
+  });
 
   it("stops at the iteration-2 plan check before launching more role turns", async () => {
     const goalDir = makeGoal("stop-check");
@@ -282,7 +282,7 @@ describe("CLI stop-file scenario", () => {
         "plancheck",
       ]);
     }
-  }, 180_000);
+  });
 });
 
 describe("CLI wait-and-retry infra mode", () => {
@@ -388,7 +388,7 @@ describe("CLI wait-and-retry infra mode", () => {
       expect(res.out).toContain("stop=done");
       expect(sleeps.length).toBeGreaterThanOrEqual(1);
     }
-  }, 180_000);
+  });
 
   it("waits and retries on boundary infra failure and stops cleanly if STOP appears while waiting", async () => {
     const goalDir = makeGoal("infra-wait");
@@ -432,5 +432,5 @@ describe("CLI wait-and-retry infra mode", () => {
       expect(res.out).toContain("stop=stop-file");
       expect(sleeps).toHaveLength(1);
     }
-  }, 180_000);
+  });
 });

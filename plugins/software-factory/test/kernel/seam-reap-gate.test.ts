@@ -166,7 +166,7 @@ describe("seam reap at removal", () => {
       removeTree(otherDir);
       removeTree(dir);
     }
-  }, 120_000);
+  });
 
   it("reapGateProcesses reports a seam job that does not drain as unresolved", async () => {
     const dir = makeTmp("seam-reap-job-drain-");
@@ -208,5 +208,5 @@ describe("seam reap at removal", () => {
       await reapGateProcesses(dir);
       fs.rmSync(dir, { recursive: true, force: true });
     }
-  }, 60_000);
+  });
 });

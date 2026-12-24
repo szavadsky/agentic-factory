@@ -206,10 +206,11 @@ You are the scout: map a goal that needs a plan. Read the intent `INTENT`, then 
 {%- comment -%}enddefinitions{%- endcomment -%}
 ```
 
-`src/kernel/prompt-var-registry.ts` keeps each variable's level and sample
-(and its meaning). The lint gate fails a template that references an
-undeclared or unregistered variable, and a registry entry no template
-references (`bun scripts/lint.ts`).
+`src/kernel/prompt-var-registry.ts` keeps each variable's level and sample;
+what a variable means is written only in the templates that render it.
+The lint gate fails a template that references an undeclared or
+unregistered variable, and a registry entry no template references
+(`bun scripts/lint.ts`).
 
 Two variables point at the JSON Schemas the kernel writes into
 `<goal>/schemas` before the first turn: `schemas_dir` (goal level, the

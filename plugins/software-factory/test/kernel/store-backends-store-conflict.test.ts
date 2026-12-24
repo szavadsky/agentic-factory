@@ -97,7 +97,6 @@ describe("KERNEL0 scenario over every artifact backend", () => {
     it.skipIf(process.platform === "win32")(
       "starts two consecutive launches when a store commit conflicts and keeps it for repair",
       () => startsTwoLaunchesOverStoreConflict(),
-      300_000,
     );
   });
 });

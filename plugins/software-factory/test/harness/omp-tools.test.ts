@@ -126,7 +126,7 @@ describe("omp launch tools", () => {
     } finally {
       fake.cleanup();
     }
-  }, 20_000);
+  });
 
   it("keeps an opted-in opaque tool list untouched", async () => {
     const fake = createFakeOmp();
@@ -144,5 +144,5 @@ describe("omp launch tools", () => {
     } finally {
       fake.cleanup();
     }
-  }, 20_000);
+  });
 });

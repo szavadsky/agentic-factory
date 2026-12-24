@@ -199,7 +199,7 @@ describe("gate concern exits", () => {
     } finally {
       cleanupFlowRepo(repo);
     }
-  }, 60_000);
+  });
 
   it.each(["routed", "no-entry", "none"] as const)(
     "dismisses the concern and releases its hold on a PM close with a reason (ledger: %s)",
@@ -247,7 +247,6 @@ describe("gate concern exits", () => {
         cleanupFlowRepo(repo);
       }
     },
-    60_000,
   );
 
   it("reopens a PM-closed gate concern after a green and a new red, and re-holds non-fix work", async () => {
@@ -289,7 +288,7 @@ describe("gate concern exits", () => {
     } finally {
       cleanupFlowRepo(repo);
     }
-  }, 60_000);
+  });
 
   it("keeps a PM-closed gate concern dismissed on a red with no green between", async () => {
     const f = await fixture();
@@ -324,7 +323,7 @@ describe("gate concern exits", () => {
     } finally {
       cleanupFlowRepo(repo);
     }
-  }, 60_000);
+  });
 
   it("ends a PM close on a green recorded after the close even when a red lands before the next sync", async () => {
     const f = await fixture();
@@ -350,7 +349,7 @@ describe("gate concern exits", () => {
     } finally {
       cleanupFlowRepo(repo);
     }
-  }, 60_000);
+  });
 
   it("does not let a green recorded before a PM close end that close", async () => {
     const f = await fixture();
@@ -393,7 +392,7 @@ describe("gate concern exits", () => {
     } finally {
       cleanupFlowRepo(repo);
     }
-  }, 60_000);
+  });
 });
 
 describe("gate concern exits: cleanup-unresolved pass", () => {
@@ -421,7 +420,7 @@ describe("gate concern exits: cleanup-unresolved pass", () => {
     } finally {
       cleanupFlowRepo(repo);
     }
-  }, 120_000);
+  });
 });
 
 describe("gate concern exits", () => {
@@ -454,7 +453,7 @@ describe("gate concern exits", () => {
     } finally {
       cleanupFlowRepo(repo);
     }
-  }, 60_000);
+  });
 
   it("lifts the hold at the cap with its architect concern while leaving the gate concern open", async () => {
     const { repo, runtime, gateIdentity, holdPath } = await fixture({
@@ -491,5 +490,5 @@ describe("gate concern exits", () => {
     } finally {
       cleanupFlowRepo(repo);
     }
-  }, 60_000);
+  });
 });

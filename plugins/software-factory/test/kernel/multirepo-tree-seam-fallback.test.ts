@@ -104,7 +104,6 @@ describe("repo-xml continuation base fallback", () => {
         for (const repo of projects) cleanupFlowRepo(repo);
       }
     },
-    90_000,
   );
 
   it.skipIf(process.platform === "win32")(
@@ -155,7 +154,6 @@ describe("repo-xml continuation base fallback", () => {
         for (const repo of projects) cleanupFlowRepo(repo);
       }
     },
-    90_000,
   );
 
   it("checks every repo before creating any branch or tree", async () => {
@@ -218,7 +216,7 @@ describe("repo-xml continuation base fallback", () => {
     } finally {
       for (const repo of projects) cleanupFlowRepo(repo);
     }
-  }, 90_000);
+  });
 
   it.skipIf(process.platform === "win32")(
     "applies the same fallback on the plain worktree path",
@@ -260,7 +258,6 @@ describe("repo-xml continuation base fallback", () => {
         for (const repo of projects) cleanupFlowRepo(repo);
       }
     },
-    90_000,
   );
 
   it.skipIf(process.platform === "win32")(
@@ -321,7 +318,6 @@ describe("repo-xml continuation base fallback", () => {
         for (const repo of projects) cleanupFlowRepo(repo);
       }
     },
-    90_000,
   );
 
   it.skipIf(process.platform === "win32")(
@@ -368,6 +364,5 @@ describe("repo-xml continuation base fallback", () => {
         for (const repo of projects) cleanupFlowRepo(repo);
       }
     },
-    90_000,
   );
 });

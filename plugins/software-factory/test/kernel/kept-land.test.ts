@@ -158,7 +158,7 @@ describe("kept-land", () => {
     } finally {
       cleanupFlowRepo(repo);
     }
-  }, 60_000);
+  });
 
   it("finishes a kept branch already on the head without a merge", async () => {
     const { repo, goal } = setupFlowRepo();
@@ -200,7 +200,7 @@ describe("kept-land", () => {
     } finally {
       cleanupFlowRepo(repo);
     }
-  }, 90_000);
+  });
 
   it("skips a red that already proved deterministic on the tip", async () => {
     const { repo, goal } = setupFlowRepo();
@@ -219,7 +219,7 @@ describe("kept-land", () => {
     } finally {
       cleanupFlowRepo(repo);
     }
-  }, 90_000);
+  });
 
   it("hands a conflicting kept branch to the steward at wave end", async () => {
     const { repo, goal } = setupFlowRepo();
@@ -241,7 +241,7 @@ describe("kept-land", () => {
     } finally {
       cleanupFlowRepo(repo);
     }
-  }, 120_000);
+  });
 
   it("lands two kept candidates in one pass", async () => {
     const { repo, goal } = setupFlowRepo();
@@ -298,7 +298,7 @@ describe("kept-land", () => {
     } finally {
       cleanupFlowRepo(repo);
     }
-  }, 180_000);
+  });
 
   it("refuses a parked branch whose approving review moved the tree", async () => {
     const { repo, goal } = setupFlowRepo();
@@ -376,7 +376,7 @@ describe("kept-land", () => {
     } finally {
       cleanupFlowRepo(repo);
     }
-  }, 120_000);
+  });
 });
 
 /** The steward turn that resolves the shared file's conflict. */

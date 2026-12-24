@@ -118,7 +118,7 @@ describe("CLI crash retry bound", () => {
       expect(res.out).toContain("stop=infra");
       expect(sleeps).toHaveLength(0);
     }
-  }, 180_000);
+  });
 
   it("stops without waiting when the front ends on a crash", async () => {
     makeGoal("infra-front-crash", false);
@@ -151,7 +151,7 @@ describe("CLI crash retry bound", () => {
         harness.calls.some((call) => fakeTurnIdentity(call).step === "front"),
       ).toBe(true);
     }
-  }, 180_000);
+  });
 
   it("still waits when an ingestion step ends on auth and stops cleanly if STOP appears while waiting", async () => {
     const goalDir = makeGoal("infra-ingestion-auth", true);
@@ -185,7 +185,7 @@ describe("CLI crash retry bound", () => {
         harness.calls.some((call) => fakeTurnIdentity(call).step === "infra"),
       ).toBe(true);
     }
-  }, 180_000);
+  });
 
   it("still waits when the front ends on auth and stops cleanly if STOP appears while waiting", async () => {
     const goalDir = makeGoal("infra-front-auth", false);
@@ -216,5 +216,5 @@ describe("CLI crash retry bound", () => {
       expect(res.out).toContain("stop=stop-file");
       expect(sleeps).toHaveLength(1);
     }
-  }, 180_000);
+  });
 });

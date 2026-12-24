@@ -53,7 +53,7 @@ function repairConfigPart1() {
     } finally {
       cleanup(goal);
     }
-  }, 60_000);
+  });
 }
 
 function repairConfigPart2() {
@@ -80,5 +80,5 @@ function repairConfigPart2() {
     } finally {
       cleanup(goal);
     }
-  }, 60_000);
+  });
 }

@@ -323,13 +323,6 @@ function registeredVariables(
       });
     }
     registered.set(entry.name, entry.level);
-    if (!entry.meaning.trim()) {
-      pushFinding(findings, seen, {
-        file: registryFile,
-        rule: "registry",
-        message: `variable "${entry.name}" has an empty meaning`,
-      });
-    }
   }
   return registered;
 }

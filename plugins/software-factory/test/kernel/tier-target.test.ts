@@ -191,7 +191,7 @@ function registerTaskTierResolutionPart1(): void {
     } finally {
       cleanupFlowRepo(repo);
     }
-  }, 60_000);
+  });
 
   it("admits and runs the escalated implement turn on the escalation alias", async () => {
     const { repo, goal } = setupFlowRepo({ aliases });
@@ -201,7 +201,7 @@ function registerTaskTierResolutionPart1(): void {
     } finally {
       cleanupFlowRepo(repo);
     }
-  }, 60_000);
+  });
 }
 
 function registerTaskTierResolutionPart2(): void {
@@ -272,5 +272,5 @@ function registerTaskTierResolutionPart2(): void {
     } finally {
       cleanupFlowRepo(repo);
     }
-  }, 60_000);
+  });
 }

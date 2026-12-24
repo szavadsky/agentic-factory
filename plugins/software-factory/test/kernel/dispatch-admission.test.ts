@@ -120,7 +120,7 @@ function registerDispatchAdmissionPart5(): void {
       console.warn = originalWarn;
       cleanupFlowRepo(repo);
     }
-  }, 60_000);
+  });
 }
 
 function registerDispatchAdmissionPart6(): void {
@@ -171,7 +171,7 @@ function registerDispatchAdmissionPart6(): void {
       console.warn = originalWarn;
       cleanupFlowRepo(repo);
     }
-  }, 60_000);
+  });
 }
 
 function registerScriptCrashBudgetPart1(): void {
@@ -183,7 +183,7 @@ function registerScriptCrashBudgetPart1(): void {
     } finally {
       cleanupFlowRepo(repo);
     }
-  }, 60_000);
+  });
 }
 
 async function scriptCrashBudgetFirstLaunch(
@@ -311,7 +311,7 @@ function registerScriptCrashBudgetPart2(): void {
     } finally {
       console.warn = originalWarn;
     }
-  }, 60_000);
+  });
 }
 
 function registerScriptCrashBudgetPart3(): void {
@@ -356,7 +356,7 @@ function registerScriptCrashBudgetPart3(): void {
     } finally {
       console.warn = originalWarn;
     }
-  }, 60_000);
+  });
 }
 
 /** One real implement turn behind a task: started work with its own branch. */
@@ -448,12 +448,10 @@ describe("dispatch admission", () => {
   it(
     "dispatches a started task before an unstarted one when one slot is free",
     dispatchesStartedTaskFirst,
-    60_000,
   );
   it(
     "dispatches the unstarted task that unblocks the most dependents first",
     dispatchesMostDependentsFirst,
-    300_000,
   );
 
   registerDispatchAdmissionPart5();

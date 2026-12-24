@@ -78,6 +78,5 @@ describe("advisory merge gates", () => {
         },
       });
     },
-    180_000,
   );
 });

@@ -369,7 +369,7 @@ function registerPlanCheckerPart2(): void {
     } finally {
       cleanupFlowRepo(repo);
     }
-  }, 90_000);
+  });
 
   it("discards whatever the checker writes outside its outcome", async () => {
     const { repo, goal } = setupFlowRepo({ aliases: ALIASES });
@@ -379,7 +379,7 @@ function registerPlanCheckerPart2(): void {
     } finally {
       cleanupFlowRepo(repo);
     }
-  }, 60_000);
+  });
 
   it("unblocks a task waiting on a dead dep through the PM", async () => {
     const { repo, goal } = setupFlowRepo({ aliases: ALIASES });
@@ -390,7 +390,7 @@ function registerPlanCheckerPart2(): void {
     } finally {
       cleanupFlowRepo(repo);
     }
-  }, 60_000);
+  });
 }
 
 describe("plan checker", () => {

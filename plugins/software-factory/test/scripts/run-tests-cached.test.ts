@@ -162,9 +162,6 @@ describe("run-tests-cached", () => {
   const TREE_READS = [
     ".gitignore",
     ".github/workflows/ci.yml",
-    "INTENT.md",
-    "docs/DESIGN.md",
-    "docs/intent/dogfooding.md",
     "bootstrap/shakedown/run.sh",
     "plugins/self-improve/fixtures/saga/intent.md",
   ];
@@ -249,7 +246,7 @@ describe("run-tests-cached forced miss", () => {
     expect(fresh.code).toBe(1);
     expect(fresh.output).toMatch(MISS);
     expect(fs.readFileSync(junit, "utf8")).toContain("<failure");
-  }, 300_000);
+  });
 });
 
 describe("purgeStaleEntries", () => {

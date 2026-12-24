@@ -252,5 +252,5 @@ describe("merged fixture runtime retention", () => {
       cleanupFlowRepo(repo);
       fs.rmSync(baseWork, { recursive: true, force: true });
     }
-  }, 60_000);
+  });
 });

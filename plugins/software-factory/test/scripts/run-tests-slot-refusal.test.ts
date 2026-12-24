@@ -114,7 +114,7 @@ describe("slot refusal record", () => {
     } finally {
       release();
     }
-  }, 60_000);
+  });
 
   it("a forced miss against occupied slots records infra through turbo despite absent JUnit", async () => {
     const cache = makeTmp("turbo-cache-");
@@ -135,7 +135,7 @@ describe("slot refusal record", () => {
     } finally {
       release();
     }
-  }, 300_000);
+  });
 
   it("stale refusal evidence cannot impersonate admission failure on a green run", () => {
     const cache = makeTmp("turbo-cache-");
@@ -147,7 +147,7 @@ describe("slot refusal record", () => {
     const result = cached(pkg, "fast", cache, junit);
     expect(result.code).toBe(0);
     expect(result.output).not.toContain("host test slot refusal (infra)");
-  }, 300_000);
+  });
 
   it("a red test that forges a refusal record beside its report stays a red run", () => {
     const cache = makeTmp("turbo-cache-");
@@ -172,5 +172,5 @@ describe("slot refusal record", () => {
     expect(result.code).toBe(1);
     expect(result.output).not.toContain("host test slot refusal (infra)");
     expect(fs.readFileSync(junit, "utf8")).toContain("<failure");
-  }, 300_000);
+  });
 });

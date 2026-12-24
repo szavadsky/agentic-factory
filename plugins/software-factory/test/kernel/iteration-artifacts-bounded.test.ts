@@ -40,12 +40,12 @@ describe("scale fixture: closed history does not grow the bounded artifacts", ()
   beforeAll(async () => {
     base = await buildScaleFixture();
     doubled = await buildScaleFixture({ doubleHistory: true });
-  }, 120_000);
+  });
 
   afterAll(() => {
     base?.cleanup();
     doubled?.cleanup();
-  }, 120_000);
+  });
 
   it("keeps context-data.json identical under doubled closed history", () => {
     expect(
@@ -298,7 +298,7 @@ describe("plan bullet baseline carries open bullets only", () => {
     } finally {
       cleanupFlowRepo(repo);
     }
-  }, 60_000);
+  });
 
   it("prunes a legacy baseline's closed entries on the next store", async () => {
     const { repo, goal } = setupFlowRepo();
@@ -336,5 +336,5 @@ describe("plan bullet baseline carries open bullets only", () => {
     } finally {
       cleanupFlowRepo(repo);
     }
-  }, 60_000);
+  });
 });

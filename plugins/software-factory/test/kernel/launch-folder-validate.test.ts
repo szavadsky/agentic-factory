@@ -56,7 +56,7 @@ describe("launch folder validate script and mid-session loss", () => {
     } finally {
       await cleanup(root);
     }
-  }, 60_000);
+  });
 
   it("checks the outcome and every deliverable in one CLI call", async () => {
     const root = makeTmp("factory-launch-one-call-");

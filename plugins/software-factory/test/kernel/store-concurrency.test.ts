@@ -31,5 +31,5 @@ describe("record store under concurrent dispatch", () => {
     } finally {
       fs.rmSync(goalDir, { recursive: true, force: true });
     }
-  }, 20_000);
+  });
 });

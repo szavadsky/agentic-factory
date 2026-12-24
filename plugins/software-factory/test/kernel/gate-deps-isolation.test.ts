@@ -172,7 +172,7 @@ describe("gates.sh dependency isolation", () => {
     const later = runGate(fixture);
     expect(later.code).toBe(0);
     expect(later.output).toContain("dep=v1 src=src-v1");
-  }, 180_000);
+  });
 
   it("still exports the current tree: a dirty source file reaches the next run", () => {
     const fixture = makeFixture();
@@ -181,7 +181,7 @@ describe("gates.sh dependency isolation", () => {
     const dirty = runGate(fixture);
     expect(dirty.code).toBe(0);
     expect(dirty.output).toContain("dep=v1 src=src-v2");
-  }, 180_000);
+  });
 
   it("installs the changed dependency after a lockfile change", () => {
     const fixture = makeFixture();
@@ -208,7 +208,7 @@ describe("gates.sh dependency isolation", () => {
     const changed = runGate(fixture);
     expect(changed.code).toBe(0);
     expect(changed.output).toContain("dep=v2");
-  }, 180_000);
+  });
 
   it("fails the install when the file: dep vanishes and recovers once restored", () => {
     const fixture = makeFixture();
@@ -227,5 +227,5 @@ describe("gates.sh dependency isolation", () => {
     const restored = runGate(fixture);
     expect(restored.code).toBe(0);
     expect(restored.output).toContain("dep=v1");
-  }, 180_000);
+  });
 });

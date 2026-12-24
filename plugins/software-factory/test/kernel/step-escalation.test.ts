@@ -97,7 +97,7 @@ describe("per-step escalation alias", () => {
     } finally {
       cleanupFlowRepo(repo);
     }
-  }, 60_000);
+  });
 
   it("parses escalation and rejects it without a step alias", () => {
     expect(

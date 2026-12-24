@@ -279,7 +279,6 @@ describe("plan-check prompt paths", () => {
         cleanupFlowRepo(repo);
       }
     },
-    90_000,
   );
 
   it.skipIf(process.platform === "win32")(
@@ -303,7 +302,6 @@ describe("plan-check prompt paths", () => {
         cleanupFlowRepo(repo);
       }
     },
-    90_000,
   );
 
   it.skipIf(process.platform === "win32")(
@@ -325,7 +323,6 @@ describe("plan-check prompt paths", () => {
         cleanupFlowRepo(repo);
       }
     },
-    90_000,
   );
 
   it.skipIf(process.platform === "win32")(
@@ -347,7 +344,6 @@ describe("plan-check prompt paths", () => {
         cleanupFlowRepo(repo);
       }
     },
-    90_000,
   );
 
   it("mid-iteration names the current pack for the checker and its PM rung", async () => {
@@ -382,7 +378,7 @@ describe("plan-check prompt paths", () => {
         }
       },
     });
-  }, 90_000);
+  });
 
   it("mid-iteration with no pack written names no pack for the checker and its PM rung", async () => {
     const checker: Captured = { prompt: "", missing: [] };
@@ -414,7 +410,7 @@ describe("plan-check prompt paths", () => {
         }
       },
     });
-  }, 90_000);
+  });
 
   it.skipIf(process.platform === "win32")(
     "mid-iteration epic checker names the written epic pack",
@@ -445,7 +441,6 @@ describe("plan-check prompt paths", () => {
         cleanupFlowRepo(ctx.repo);
       }
     },
-    90_000,
   );
 
   it.skipIf(process.platform === "win32")(
@@ -467,6 +462,5 @@ describe("plan-check prompt paths", () => {
         cleanupFlowRepo(ctx.repo);
       }
     },
-    90_000,
   );
 });

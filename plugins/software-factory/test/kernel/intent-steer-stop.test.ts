@@ -157,6 +157,5 @@ describe("STOP during steer PM intent carry", () => {
   it(
     "retries the STOP-cancelled intent carry on the relaunch boundary",
     relaunchCarriesStopCancelledIntent,
-    60_000,
   );
 });

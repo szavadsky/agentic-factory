@@ -101,7 +101,7 @@ describe("fold into an in-flight task", () => {
     } finally {
       cleanupFlowRepo(repo);
     }
-  }, 60_000);
+  });
 });
 
 describe("explicit concern disposition", () => {
@@ -126,7 +126,7 @@ describe("explicit concern disposition", () => {
     } finally {
       cleanupFlowRepo(repo);
     }
-  }, 60_000);
+  });
 });
 
 describe("concern turn batch", () => {
@@ -199,7 +199,7 @@ describe("concern turn batch", () => {
     } finally {
       cleanupFlowRepo(repo);
     }
-  }, 60_000);
+  });
 });
 
 describe("single flight", () => {
@@ -243,7 +243,7 @@ describe("single flight", () => {
       expect(await first).toMatchObject({ ran: true });
       expect(pmCalls).toBe(1);
     });
-  }, 60_000);
+  });
 });
 
 describe("design-carrying task folds", () => {
@@ -314,5 +314,5 @@ describe("design-carrying task folds", () => {
         after.body.indexOf(`## Concern ${CONCERN_ID}`),
       );
     });
-  }, 60_000);
+  });
 });

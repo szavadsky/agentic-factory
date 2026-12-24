@@ -1,13 +1,9 @@
-import { describe, expect, it, setDefaultTimeout } from "bun:test";
+import { describe, expect, it } from "bun:test";
 import path from "node:path";
 import type { AcpxConfig } from "../../src/harness/acpx/config.js";
 import { AcpxHarness } from "../../src/harness/acpx/harness.js";
 import { acpxRequest } from "./acpx-request.js";
 import { createAcpxStub } from "./acpx-stub.js";
-
-// Multi-spawn raw ACP stub turns hit 118.3s under load 22 on Linux (and spawn
-// even slower on Windows); match the 180s budget across platforms.
-setDefaultTimeout(180_000);
 
 /**
  * A run config binds a harness via acpx's built-in route, which resolves

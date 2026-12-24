@@ -99,7 +99,7 @@ function registerDispatchPassSignalsPart1(): void {
         expect(dispatch.taskTurnsStarted).toBe(3);
       },
     });
-  }, 60_000);
+  });
 
   it("counts only implement, QA and review turns: checks, merge, finish, plancheck and boundary work do not count", async () => {
     await runDispatchScenario({
@@ -146,7 +146,7 @@ function registerDispatchPassSignalsPart1(): void {
         );
       },
     });
-  }, 60_000);
+  });
 }
 
 function registerDispatchPassSignalsPart2(): void {
@@ -162,7 +162,7 @@ function registerDispatchPassSignalsPart2(): void {
         expect(dispatch.planCheck).toBeUndefined();
       },
     });
-  }, 60_000);
+  });
 }
 
 function registerDispatchPassSignalsPart3(): void {
@@ -208,7 +208,7 @@ function registerDispatchPassSignalsPart3(): void {
         ]);
       },
     });
-  }, 60_000);
+  });
 }
 
 function registerDispatchPassSignalsPart4(): void {
@@ -223,7 +223,7 @@ function registerDispatchPassSignalsPart4(): void {
         expect(harness.calls).toHaveLength(0);
       },
     });
-  }, 60_000);
+  });
 }
 
 function registerDispatchPassSignalsPart5(): void {
@@ -262,7 +262,7 @@ function registerDispatchPassSignalsPart5(): void {
         expect(dispatch.planCheck).toBe("progress");
       },
     });
-  }, 60_000);
+  });
 }
 
 function registerDispatchPassSignalsPart6(): void {
@@ -311,7 +311,7 @@ function registerDispatchPassSignalsPart6(): void {
     } finally {
       cleanupFlowRepo(held.repo);
     }
-  }, 60_000);
+  });
 }
 
 function registerDispatchPassSignalsPart7(): void {
@@ -352,7 +352,7 @@ function registerDispatchPassSignalsPart7(): void {
     } finally {
       cleanupFlowRepo(repo);
     }
-  }, 60_000);
+  });
 }
 
 describe("dispatch pass signals", () => {

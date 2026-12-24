@@ -119,7 +119,7 @@ describe("front slug triage", () => {
     } finally {
       cleanup(goal);
     }
-  }, 90_000);
+  });
 
   it("annotates the unannotated slice of a partly annotated intent, keeping the prose", async () => {
     const goal = makeGoal({ classYaml: null });
@@ -158,7 +158,7 @@ describe("front slug triage", () => {
     } finally {
       cleanup(goal);
     }
-  }, 90_000);
+  });
 
   it.each([
     {
@@ -209,7 +209,6 @@ describe("front slug triage", () => {
         cleanupFlowRepo(repo);
       }
     },
-    90_000,
   );
 
   it("runs no triage turn for an annotated slice beside unannotated context", async () => {
@@ -234,7 +233,7 @@ describe("front slug triage", () => {
     } finally {
       cleanup(goal);
     }
-  }, 90_000);
+  });
 });
 
 describe("slug triage turn", () => {
@@ -258,7 +257,7 @@ describe("slug triage turn", () => {
     } finally {
       cleanupFlowRepo(repo);
     }
-  }, 60_000);
+  });
 
   it("adds annotations in place, then skips the annotated intent on a relaunch", async () => {
     const { repo, goalDir } = setupFlowRepo();
@@ -287,7 +286,7 @@ describe("slug triage turn", () => {
     } finally {
       cleanupFlowRepo(repo);
     }
-  }, 60_000);
+  });
 
   it("retries triage on a relaunch that already carries the front's class", async () => {
     const { repo, goalDir } = setupFlowRepo({ classYaml: "class: bigger\n" });
@@ -319,7 +318,7 @@ describe("slug triage turn", () => {
     } finally {
       cleanupFlowRepo(repo);
     }
-  }, 60_000);
+  });
 
   it("retries triage on a relaunch whose front turn crashed before sealing its record", async () => {
     const { repo, goalDir } = setupFlowRepo({ classYaml: "class: bigger\n" });
@@ -354,7 +353,7 @@ describe("slug triage turn", () => {
     } finally {
       cleanupFlowRepo(repo);
     }
-  }, 60_000);
+  });
 
   it("stops the front as blocked with step intent when triage returns blocked", async () => {
     const { repo, goalDir } = setupFlowRepo({ classYaml: "class: bigger\n" });
@@ -394,7 +393,7 @@ describe("slug triage turn", () => {
     } finally {
       cleanupFlowRepo(repo);
     }
-  }, 60_000);
+  });
 
   it("stops the front as infra with step intent and restores the intent when prose repair fails twice", async () => {
     const { repo, goalDir } = setupFlowRepo({ classYaml: "class: bigger\n" });
@@ -441,7 +440,7 @@ describe("slug triage turn", () => {
     } finally {
       cleanupFlowRepo(repo);
     }
-  }, 60_000);
+  });
 
   it("does nothing when the goal has no intent file", async () => {
     const { repo, goalDir } = setupFlowRepo();
@@ -455,7 +454,7 @@ describe("slug triage turn", () => {
     } finally {
       cleanupFlowRepo(repo);
     }
-  }, 60_000);
+  });
 
   it("repairs an edit that rewrites the intent, keeping the wording", async () => {
     const { repo, goalDir } = setupFlowRepo();
@@ -496,5 +495,5 @@ describe("slug triage turn", () => {
     } finally {
       cleanupFlowRepo(repo);
     }
-  }, 60_000);
+  });
 });

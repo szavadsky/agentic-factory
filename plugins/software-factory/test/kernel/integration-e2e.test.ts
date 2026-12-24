@@ -387,7 +387,6 @@ function registerCrossSliceE2EInitSteerAndThreeLaunchesThroughS2S3S4Part1(): voi
         cleanup(ctx.goal);
       }
     },
-    90_000,
   );
   it.skipIf(process.platform === "win32")(
     "inits the goal scaffold a launch needs",
@@ -420,6 +419,5 @@ function registerCrossSliceE2EInitSteerAndThreeLaunchesThroughS2S3S4Part1(): voi
         cleanup(ctx.goal);
       }
     },
-    90_000,
   );
 }

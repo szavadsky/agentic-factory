@@ -166,7 +166,7 @@ describe("PM publication isolation", () => {
         alphaGate.release();
       }
     });
-  }, 240_000);
+  });
 
   it("rejects a fold into a task started during the flight without losing the raise or the started work", async () => {
     await withFlow(
@@ -252,7 +252,7 @@ describe("PM publication isolation", () => {
         }
       },
     );
-  }, 240_000);
+  });
 
   it("rolls back a failed rung's fold, accepts the repair rung, and starts the task only after acceptance", async () => {
     await withFlow(POOL_ONE, async ({ harness, runtime }) => {
@@ -346,7 +346,7 @@ describe("PM publication isolation", () => {
         alphaGate.release();
       }
     });
-  }, 240_000);
+  });
 
   it("leaves no tentative files behind when the PM turn is interrupted by a throw", async () => {
     await withFlow(POOL_ONE, async ({ harness, runtime }) => {
@@ -417,7 +417,7 @@ describe("PM publication isolation", () => {
         alphaGate.release();
       }
     });
-  }, 240_000);
+  });
 });
 
 describe("PM publication alias batch", () => {
@@ -463,5 +463,5 @@ describe("PM publication alias batch", () => {
     // still listed for judgement, the pointer itself is not repeated.
     expect(listed(new Set([forwardId]))).toContain(RISK_ID);
     expect(listed(new Set([forwardId]))).not.toContain(forwardId);
-  }, 30_000);
+  });
 });

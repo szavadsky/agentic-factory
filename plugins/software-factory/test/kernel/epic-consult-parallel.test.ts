@@ -79,7 +79,7 @@ describe("parallel epic consult", () => {
     } finally {
       cleanupFlowRepo(ctx.repo);
     }
-  }, 60_000);
+  });
 
   it("holds the merge until the consult ends", async () => {
     const ctx = await goal();
@@ -114,7 +114,7 @@ describe("parallel epic consult", () => {
     } finally {
       cleanupFlowRepo(ctx.repo);
     }
-  }, 60_000);
+  });
 
   it("rolls back a top-plan write and owns only the epic's plan", async () => {
     const ctx = await goal();
@@ -156,7 +156,7 @@ describe("parallel epic consult", () => {
     } finally {
       cleanupFlowRepo(ctx.repo);
     }
-  }, 60_000);
+  });
 
   it("spawns a drained epic's consult at the dispatch wave end", async () => {
     const ctx = await goal({ tasks: false });
@@ -174,7 +174,7 @@ describe("parallel epic consult", () => {
     } finally {
       cleanupFlowRepo(ctx.repo);
     }
-  }, 60_000);
+  });
 
   it("consults each drained epic once and none that is not drained", async () => {
     const ctx = await goal();
@@ -191,7 +191,7 @@ describe("parallel epic consult", () => {
     } finally {
       cleanupFlowRepo(ctx.repo);
     }
-  }, 60_000);
+  });
 
   it("bounds each epic separately, so spawn order cannot starve a later epic", async () => {
     const ctx = await goal();
@@ -212,7 +212,7 @@ describe("parallel epic consult", () => {
     } finally {
       cleanupFlowRepo(ctx.repo);
     }
-  }, 60_000);
+  });
 
   it("refuses a consult at the wave end with a zero per-epic bound and leaves the epic drained", async () => {
     const ctx = await goal({ tasks: false });
@@ -240,7 +240,7 @@ describe("parallel epic consult", () => {
     } finally {
       cleanupFlowRepo(ctx.repo);
     }
-  }, 60_000);
+  });
 
   it("counts a consult that starts and fails against its epic's bound, and starts no second one", async () => {
     const ctx = await goal({ tasks: false });
@@ -264,7 +264,7 @@ describe("parallel epic consult", () => {
     } finally {
       cleanupFlowRepo(ctx.repo);
     }
-  }, 60_000);
+  });
 
   it("stays out of the turn budget, inside the spend, and off the overall semaphore", async () => {
     const ctx = await goal({ semaphores: true });
@@ -302,7 +302,7 @@ describe("parallel epic consult", () => {
     } finally {
       cleanupFlowRepo(ctx.repo);
     }
-  }, 60_000);
+  });
 
   it("shares the harness semaphore with task turns", async () => {
     const ctx = await goal({ semaphores: true });
@@ -324,5 +324,5 @@ describe("parallel epic consult", () => {
     } finally {
       cleanupFlowRepo(ctx.repo);
     }
-  }, 60_000);
+  });
 });

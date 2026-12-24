@@ -177,7 +177,7 @@ describe("the acceptance range judges only the task's own changes", () => {
     } finally {
       cleanupFlowRepo(repo);
     }
-  }, 60_000);
+  });
 
   it("leaves a sibling's merged file out of a resumed review's delta", async () => {
     const { repo, goal } = setupFlowRepo({ identity: KERNEL });
@@ -256,7 +256,7 @@ describe("the acceptance range judges only the task's own changes", () => {
     } finally {
       cleanupFlowRepo(repo);
     }
-  }, 60_000);
+  });
 
   it("keeps a resumed review's delta while the goal head stayed put", async () => {
     const { repo, goal } = setupFlowRepo({ identity: KERNEL });
@@ -322,5 +322,5 @@ describe("the acceptance range judges only the task's own changes", () => {
     } finally {
       cleanupFlowRepo(repo);
     }
-  }, 60_000);
+  });
 });

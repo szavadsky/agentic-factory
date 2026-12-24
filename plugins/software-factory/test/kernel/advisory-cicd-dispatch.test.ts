@@ -50,7 +50,7 @@ describe("advisory CI/CD concerns hold only their raising task while the pipelin
     expect(devLaneAllows(task("dev", { type: "cicd-repair" }), advisory)).toBe(
       true,
     );
-  }, 30_000);
+  });
 
   const reposToClean: ReturnType<typeof setupFlowRepo>["repo"][] = [];
 
@@ -137,6 +137,5 @@ printf 'outcome: fixed\\nsummary: repaired CI workflow\\n'`,
       expect(state.tasks["dev-1"]?.status).toBe("merged");
       expect(state.tasks["dev-2"]?.status).toBe("merged");
     },
-    60_000,
   );
 });

@@ -48,5 +48,5 @@ describe("crashed iteration", () => {
     } finally {
       cleanup(goal);
     }
-  }, 60_000);
+  });
 });

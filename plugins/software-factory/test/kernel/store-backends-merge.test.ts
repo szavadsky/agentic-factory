@@ -187,8 +187,7 @@ describe("KERNEL0 scenario over every artifact backend", () => {
       } finally {
         removeGoal(goal);
       }
-      // Full KERNEL0 launch with git repo and worktree can exceed 60 s under load.
-    }, 180_000);
+    });
 
     it("keeps folder artifacts untracked and readable without a launch", async () => {
       const goal = await makeBackendGoal("folder");
@@ -197,7 +196,7 @@ describe("KERNEL0 scenario over every artifact backend", () => {
       } finally {
         removeGoal(goal);
       }
-    }, 60_000);
+    });
 
     it("keeps git-repo artifacts in its own repo and remote without a launch", async () => {
       const goal = await makeBackendGoal("git-repo");
@@ -206,6 +205,6 @@ describe("KERNEL0 scenario over every artifact backend", () => {
       } finally {
         removeGoal(goal);
       }
-    }, 60_000);
+    });
   });
 });

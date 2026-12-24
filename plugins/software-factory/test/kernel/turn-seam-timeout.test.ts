@@ -152,7 +152,7 @@ describe("turn seam reap on wall timeout", () => {
       await reapGateProcesses(dir).catch(() => undefined);
       fs.rmSync(root, { recursive: true, force: true });
     }
-  }, 30_000);
+  });
 
   it("keeps the worker live at settle when the applicable reap is disabled", async () => {
     const tracked = new TrackedTimeoutHarness({ reap: false });
@@ -196,7 +196,7 @@ describe("turn seam reap on wall timeout", () => {
       await reapGateProcesses(dir).catch(() => undefined);
       fs.rmSync(root, { recursive: true, force: true });
     }
-  }, 30_000);
+  });
 
   it("spares a replacement process and removes an owned survivor", async () => {
     const owned = await spawnHolder();
@@ -232,7 +232,7 @@ describe("turn seam reap on wall timeout", () => {
       killPids([replacement.pid]);
       await waitDead([replacement.pid]);
     }
-  }, 20_000);
+  });
 
   it("refuses to signal an alive pid the host cannot vouch for", async () => {
     const holder = await spawnHolder();
@@ -252,7 +252,7 @@ describe("turn seam reap on wall timeout", () => {
       killPids([holder.pid]);
       await waitDead([holder.pid]);
     }
-  }, 20_000);
+  });
 
   it("delayed abort spares a replaced leader pid and removes the owned worker", async () => {
     const tracked = new TrackedTimeoutHarness({ abortDelayMs: 100 });
@@ -283,7 +283,7 @@ describe("turn seam reap on wall timeout", () => {
       await reapGateProcesses(dir).catch(() => undefined);
       removeTree(dir);
     }
-  }, 20_000);
+  });
 
   it("failure cleanup proves current ownership of leader and worker", async () => {
     const tracked = new TrackedTimeoutHarness();
@@ -314,7 +314,7 @@ describe("turn seam reap on wall timeout", () => {
       await reapGateProcesses(dir).catch(() => undefined);
       removeTree(dir);
     }
-  }, 20_000);
+  });
 
   it("failure cleanup spares a replaced worker pid and retires the dead leader", async () => {
     const tracked = new TrackedTimeoutHarness({ reap: false });
@@ -349,7 +349,7 @@ describe("turn seam reap on wall timeout", () => {
       await reapGateProcesses(dir).catch(() => undefined);
       removeTree(dir);
     }
-  }, 20_000);
+  });
 
   it("fails the case when the detached worker never records a live identity", async () => {
     const tracked = new TrackedTimeoutHarness({ failWorkerStartup: true });
@@ -373,5 +373,5 @@ describe("turn seam reap on wall timeout", () => {
       await reapGateProcesses(dir).catch(() => undefined);
       fs.rmSync(root, { recursive: true, force: true });
     }
-  }, 30_000);
+  });
 });

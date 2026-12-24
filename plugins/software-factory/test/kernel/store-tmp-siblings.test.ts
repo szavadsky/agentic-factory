@@ -51,5 +51,5 @@ describe("artifact store atomic-write tmp siblings", () => {
     } finally {
       removeGoal(goal);
     }
-  }, 60_000);
+  });
 });

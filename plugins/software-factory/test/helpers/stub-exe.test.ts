@@ -59,7 +59,7 @@ describe("writeStubExecutable", () => {
     expect(result.code).toBe(3);
     expect(result.stdout).toBe("");
     expect(result.stderr.trim()).toBe('err:a b,c"d');
-  }, 20_000);
+  });
 
   it("runs a bare name found through PATH", async () => {
     const dir = makeTmp("stub-exe-path-");
@@ -69,7 +69,7 @@ describe("writeStubExecutable", () => {
     const result = await run(["path-tool", "a b", 'c"d'], bin, dir);
     expect(result.code).toBe(0);
     expect(result.stdout.trim()).toBe('a b|c"d');
-  }, 20_000);
+  });
 
   it("runs the extensionless node_modules/.bin path a config names", async () => {
     const dir = makeTmp("stub-exe-bin-");
@@ -79,7 +79,7 @@ describe("writeStubExecutable", () => {
     const result = await run([path.join(bin, "tool"), "a b", 'c"d'], bin, dir);
     expect(result.code).toBe(0);
     expect(result.stdout.trim()).toBe('a b|c"d');
-  }, 20_000);
+  });
 
   it.skipIf(process.platform !== "win32")(
     "runs two different scripts from one cached runner, compiling nothing for the second",
@@ -180,7 +180,6 @@ describe("writeStubExecutable", () => {
       expect(orphan.code).toBe(127);
       expect(orphan.stderr).toContain("no script beside executable");
     },
-    20_000,
   );
 
   it.skipIf(process.platform !== "win32")(
@@ -259,7 +258,6 @@ describe("writeStubExecutable", () => {
         fs.rmSync(release, { force: true });
       }
     },
-    30_000,
   );
 
   it.skipIf(process.platform !== "win32")(
@@ -317,7 +315,6 @@ describe("writeStubExecutable", () => {
       expect(b.code).toBe(0);
       expect(b.stdout.trim()).toBe("beta");
     },
-    60_000,
   );
 
   it.skipIf(process.platform !== "win32")(
@@ -349,7 +346,6 @@ describe("writeStubExecutable", () => {
       expect(fs.existsSync(staleFile)).toBe(false);
       expect(fs.readdirSync(cache).sort()).toEqual(current);
     },
-    20_000,
   );
 
   it.skipIf(process.platform === "win32")(
@@ -412,7 +408,6 @@ describe("writeStubExecutable bun shims", () => {
         expect(path.resolve(calls[0]!.execPath)).not.toBe(path.resolve(stub));
       }
     },
-    20_000,
   );
 
   it.skipIf(process.platform === "win32")(
@@ -467,6 +462,5 @@ describe("writeStubExecutable bun shims", () => {
         fs.rmSync(dir, { recursive: true, force: true });
       }
     },
-    20_000,
   );
 });

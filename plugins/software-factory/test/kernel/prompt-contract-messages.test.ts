@@ -1,4 +1,4 @@
-import { describe, expect, it, setDefaultTimeout } from "bun:test";
+import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
 import {
   preflightFixture,
@@ -6,8 +6,6 @@ import {
   promptFindings,
   writeOverlay,
 } from "./preflight-helpers.js";
-
-setDefaultTimeout(60_000);
 
 describe("kernel message templates in launch preflight", () => {
   const canDropRead = process.platform !== "win32" && process.getuid?.() !== 0;

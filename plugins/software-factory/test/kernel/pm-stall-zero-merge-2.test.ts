@@ -266,7 +266,7 @@ function registerStallPMZeroMergeStallInTheRunningIterationPart4(): void {
     } finally {
       cleanupFlowRepo(repo);
     }
-  }, 60_000);
+  });
 
   it("splits a parked park into one task per outcome, each on its kept branch", async () => {
     const { repo, goal, harness } = stallSetup();
@@ -282,7 +282,7 @@ function registerStallPMZeroMergeStallInTheRunningIterationPart4(): void {
     } finally {
       cleanupFlowRepo(repo);
     }
-  }, 60_000);
+  });
 }
 
 function registerStallPMZeroMergeStallInTheRunningIterationPart5(): void {
@@ -312,7 +312,7 @@ function registerStallPMZeroMergeStallInTheRunningIterationPart5(): void {
         expect(state.tasks.alpha!.status).toBe("parked");
       },
     });
-  }, 60_000);
+  });
 }
 
 function registerStallPMZeroMergeStallInTheRunningIterationPart6(): void {
@@ -352,7 +352,7 @@ function registerStallPMZeroMergeStallInTheRunningIterationPart6(): void {
         expect(files).toEqual(["alpha.md"]);
       },
     });
-  }, 60_000);
+  });
 }
 
 describe("stall PM — zero-merge stall in the running iteration", () => {

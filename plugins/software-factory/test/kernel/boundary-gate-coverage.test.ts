@@ -134,7 +134,7 @@ function registerSkipAndDispatchabilityTests(): void {
     } finally {
       cleanupFlowRepo(fx.repo);
     }
-  }, 120_000);
+  });
 
   it("skips at the gate when pending work depends on a milestone with a cancelled member and a ready member", async () => {
     const fx = await boundaryFixture({
@@ -157,7 +157,7 @@ function registerSkipAndDispatchabilityTests(): void {
     } finally {
       cleanupFlowRepo(fx.repo);
     }
-  }, 120_000);
+  });
 
   it("consults at the gate when an open concern holds the only ready task with productive pending work", async () => {
     const fx = await boundaryFixture({
@@ -181,7 +181,7 @@ function registerSkipAndDispatchabilityTests(): void {
     } finally {
       cleanupFlowRepo(fx.repo);
     }
-  }, 120_000);
+  });
 
   it("consults at the gate when the only ready task is type-blocked with productive pending work", async () => {
     const fx = await boundaryFixture({
@@ -212,7 +212,7 @@ function registerSkipAndDispatchabilityTests(): void {
     } finally {
       cleanupFlowRepo(fx.repo);
     }
-  }, 120_000);
+  });
 
   it("consults when a pending steer names an epic architect", async () => {
     const fx = await boundaryFixture({
@@ -231,7 +231,7 @@ function registerSkipAndDispatchabilityTests(): void {
     } finally {
       cleanupFlowRepo(fx.repo);
     }
-  }, 120_000);
+  });
 
   it("consults when the holds read fails", async () => {
     const fx = await boundaryFixture({
@@ -248,7 +248,7 @@ function registerSkipAndDispatchabilityTests(): void {
     } finally {
       cleanupFlowRepo(fx.repo);
     }
-  }, 120_000);
+  });
 }
 
 function registerCheckerRoutingTests(): void {
@@ -267,7 +267,7 @@ function registerCheckerRoutingTests(): void {
     } finally {
       cleanupFlowRepo(fx.repo);
     }
-  }, 120_000);
+  });
 
   it("consults when the checker's PM exhausts on productive ready and pending work", async () => {
     const fx = await boundaryFixture({
@@ -303,7 +303,7 @@ function registerCheckerRoutingTests(): void {
     } finally {
       cleanupFlowRepo(fx.repo);
     }
-  }, 120_000);
+  });
 
   it("consults on the next boundary when the spent checker round's PM left a follow-up", async () => {
     const fx = await boundaryFixture({
@@ -349,7 +349,7 @@ function registerCheckerRoutingTests(): void {
     } finally {
       cleanupFlowRepo(fx.repo);
     }
-  }, 120_000);
+  });
 
   it("consults when a spent checker budget's last check returned an architect verdict", async () => {
     const fx = await boundaryFixture({
@@ -392,7 +392,7 @@ function registerCheckerRoutingTests(): void {
     } finally {
       cleanupFlowRepo(fx.repo);
     }
-  }, 120_000);
+  });
 
   it("consults when a spent checker budget's last check left uncommitted follow-ups", async () => {
     const fx = await boundaryFixture({
@@ -441,7 +441,7 @@ function registerCheckerRoutingTests(): void {
     } finally {
       cleanupFlowRepo(fx.repo);
     }
-  }, 120_000);
+  });
 }
 
 describe("boundary consult gate branch coverage", () => {

@@ -205,7 +205,7 @@ describe("runGateCommand scratch preflight", () => {
     expect(scratchPaths(runs[0]!.result.stdout).native).not.toBe(
       hostOs().nativeTempRoot(),
     );
-  }, 30_000);
+  });
 });
 
 describe.skipIf(process.platform !== "win32")(
@@ -232,7 +232,7 @@ describe.skipIf(process.platform !== "win32")(
         await removeHolder(pid, token);
         removeTree(root);
       }
-    }, 60_000);
+    });
 
     it("reaps the holder when the gate shell exits 3, and the next gate still passes", async () => {
       const root = makeTmp("gate-holder-fail-");
@@ -265,7 +265,7 @@ describe.skipIf(process.platform !== "win32")(
         await removeHolder(pid, token);
         removeTree(root);
       }
-    }, 60_000);
+    });
 
     it("control: bare runProcess without the seam walk leaves the holder alive", async () => {
       const root = makeTmp("gate-holder-control-");
@@ -302,7 +302,7 @@ describe.skipIf(process.platform !== "win32")(
         await removeHolder(pid, token);
         removeTree(root);
       }
-    }, 60_000);
+    });
   },
 );
 

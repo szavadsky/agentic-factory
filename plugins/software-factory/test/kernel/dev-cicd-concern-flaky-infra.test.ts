@@ -37,7 +37,7 @@ describe("dev CI/CD concern infrastructure classification", () => {
     expect(readSkips(runtime.store.goalDir)).toEqual([]);
     const tasks = await runtime.store.listTasks();
     expect(tasks.filter((t) => t.type === CICD_REPAIR_TYPE)).toHaveLength(0);
-  }, 60_000);
+  });
 
   it("classifies a launch failure as advisory infrastructure without retrying as red", async () => {
     const { runtime, res, runnerLog, summary } = await runDeadlineScenario({
@@ -59,7 +59,7 @@ describe("dev CI/CD concern infrastructure classification", () => {
     expect(readSkips(runtime.store.goalDir)).toEqual([]);
     const tasks = await runtime.store.listTasks();
     expect(tasks.filter((t) => t.type === CICD_REPAIR_TYPE)).toHaveLength(0);
-  }, 60_000);
+  });
 
   it("surfaces sweep settlement after the slow threshold as infrastructure, with the actual red separately", async () => {
     const { runtime, runnerLog } = await setup({
@@ -97,7 +97,7 @@ describe("dev CI/CD concern infrastructure classification", () => {
       );
     }
     expect(readLines(runnerLog)).toHaveLength(1);
-  }, 60_000);
+  });
 
   it.skipIf(process.platform === "win32")(
     "classifies an unverified termination after the slow threshold as infrastructure",
@@ -133,7 +133,6 @@ describe("dev CI/CD concern infrastructure classification", () => {
 
       await Bun.sleep(2_000);
     },
-    60_000,
   );
 
   it("keeps a settled actual red as a temporary workaround with a skip and a repair task", async () => {
@@ -150,7 +149,7 @@ describe("dev CI/CD concern infrastructure classification", () => {
     expect(readSkips(runtime.store.goalDir)).toHaveLength(1);
     const tasks = await runtime.store.listTasks();
     expect(tasks.filter((t) => t.type === CICD_REPAIR_TYPE)).toHaveLength(1);
-  }, 60_000);
+  });
 });
 
 describe("runDeclaredTestsGate infra cause append", () => {
@@ -178,7 +177,7 @@ describe("runDeclaredTestsGate infra cause append", () => {
         'tests gate "tests" could not run: exit 127; turbo: command not found',
       );
     }
-  }, 60_000);
+  });
 
   it("does not duplicate a cause the summary already includes", async () => {
     const { runtime } = await setup({ gateExit: 127, gateStderr: "" });
@@ -189,7 +188,7 @@ describe("runDeclaredTestsGate infra cause append", () => {
       expect(res.couldNotStart).toBe(true);
       expect(res.error).toBe('tests gate "tests" could not run: exit 127');
     }
-  }, 60_000);
+  });
 
   it("appends the unresolved cleanup cause ahead of the start cause", async () => {
     const { runtime } = await setup({
@@ -209,5 +208,5 @@ describe("runDeclaredTestsGate infra cause append", () => {
     } finally {
       spy.mockRestore();
     }
-  }, 60_000);
+  });
 });

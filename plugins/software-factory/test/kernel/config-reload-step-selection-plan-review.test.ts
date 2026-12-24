@@ -85,14 +85,14 @@ describe("config reload before plan-review selection", () => {
     expect(pass.config).toEqual(["plan-reviewer", "plan-reviewer-b"]);
     expect(pass.reviewers).toEqual(["plan-reviewer", "plan-reviewer-b"]);
     expect(pass.aliases).toEqual(["plan-reviewer", "plan-reviewer-b"]);
-  }, 60_000);
+  });
 
   it("skips a reviewer removed mid-pass", async () => {
     const pass = await midPassReviewers((reviewers) => reviewers.slice(0, 1));
     expect(pass.config).toEqual(["plan-reviewer"]);
     expect(pass.reviewers).toEqual(["plan-reviewer"]);
     expect(pass.aliases).toEqual(["plan-reviewer"]);
-  }, 60_000);
+  });
 
   it("ignores a reviewer added mid-pass", async () => {
     const pass = await midPassReviewers((reviewers) => [
@@ -106,5 +106,5 @@ describe("config reload before plan-review selection", () => {
     ]);
     expect(pass.reviewers).toEqual(["plan-reviewer", "plan-reviewer"]);
     expect(pass.aliases).toEqual(["plan-reviewer", "plan-reviewer"]);
-  }, 60_000);
+  });
 });

@@ -1,19 +1,9 @@
-import {
-  afterEach,
-  beforeEach,
-  describe,
-  expect,
-  it,
-  setDefaultTimeout,
-} from "bun:test";
+import { afterEach, beforeEach, describe, expect, it } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
-import { packageRoot } from "../../src/core/package-root.js";
 import { promptContractProblems } from "../../src/kernel/prompt-contract.js";
 import { makeTmp, writeTmpFile } from "../helpers/tmp.js";
 import { analyzePromptTree, defs } from "./prompt-contract-helpers.js";
-
-setDefaultTimeout(30_000);
 
 let root: string;
 
@@ -193,9 +183,5 @@ describe("prompt contract: backticked names", () => {
     ).toEqual([]);
     write("config/prompt-literal-names.json", '["TODO", "YAML", "CSV"]');
     expect(nameProblems(root)).toEqual([]);
-  });
-
-  it("passes the shipped prompt trees", () => {
-    expect(nameProblems(packageRoot)).toEqual([]);
   });
 });

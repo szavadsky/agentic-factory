@@ -26,7 +26,7 @@ function coveredTree(repo: TmpRepo): string {
       'import { workflowProblems } from "../../scripts/ci-workflow-lint.js";',
       'import path, { resolve } from "node:path";',
       'tf("bootstrap/dispatch.sh");',
-      'tree.treeFile("INTENT.md");',
+      'tree.treeFile(".github/workflows/ci.yml");',
       "workflowProblems({}, treeFile);",
       "type Resolver = typeof treeFile;",
       "const prev = process.env.FACTORY_TREE_ROOT;",
@@ -34,17 +34,8 @@ function coveredTree(repo: TmpRepo): string {
       "else process.env.FACTORY_TREE_ROOT = prev;",
       "const { FACTORY_TREE_ROOT: root } = process.env;",
       'if (root) path.join(root, "plugins", "self-improve");',
-      'resolve(process.env.FACTORY_TREE_ROOT!, "docs/intent");',
+      'resolve(process.env.FACTORY_TREE_ROOT!, "plugins/self-improve");',
       "const quoted = 'path.join(process.env.FACTORY_TREE_ROOT, \"tools\")';",
-      "",
-    ].join("\n"),
-  );
-  repo.writeFile(
-    "INTENT.md",
-    [
-      "[Design](./docs/DESIGN.md#top) [Area](docs/intent/area.md)",
-      "[Site](https://example.com/a.md) `[code](tools/code.md)`",
-      "[Outside](../elsewhere.md)",
       "",
     ].join("\n"),
   );
@@ -104,8 +95,8 @@ describe("tree inputs lint", () => {
           'treeFile(".factory/repo.yaml");',
           // A name that only extends a covered one, and a climb out of one.
           'treeFile("bootstrapped/run.sh");',
-          'treeFile("docs/intent/../other.md");',
-          'treeFile("docs");',
+          'treeFile("bootstrap/../other.md");',
+          'treeFile(".github");',
           "treeFile(`bootstrap/${name}`);",
           "",
         ].join("\n"),
@@ -114,8 +105,8 @@ describe("tree inputs lint", () => {
       expect(problems.slice(0, 4)).toEqual([
         "test/cli/new.test.ts:1 reads .factory/repo.yaml",
         "test/cli/new.test.ts:2 reads bootstrapped/run.sh",
-        "test/cli/new.test.ts:3 reads docs/intent/../other.md",
-        "test/cli/new.test.ts:4 reads docs",
+        "test/cli/new.test.ts:3 reads bootstrap/../other.md",
+        "test/cli/new.test.ts:4 reads .github",
       ]);
       expect(problems[4]).toStartWith("test/cli/new.test.ts:5 passes");
       expect(problems).toHaveLength(5);
@@ -204,7 +195,9 @@ describe("tree inputs lint", () => {
       `15 ${unchecked}`,
     ]);
   });
+});
 
+describe("tree inputs lint env trace", () => {
   it("fails a read through an environment however it is reached", () => {
     expect(
       addedSource([
@@ -259,6 +252,122 @@ describe("tree inputs lint", () => {
     ).toEqual([`2 ${unchecked}`, `3 ${unchecked}`]);
   });
 
+  it("fails a read through a global, runtime or assigned alias", () => {
+    expect(
+      addedSource([
+        'import { join } from "node:path";',
+        "const g = globalThis;",
+        'join(g.process.env.FACTORY_TREE_ROOT!, "tools/global");',
+        "const b = Bun;",
+        'join(b.env.FACTORY_TREE_ROOT!, "tools/bun");',
+        "const m = import.meta;",
+        'join(m.env.FACTORY_TREE_ROOT!, "tools/meta");',
+        "let p, e, d, c;",
+        "p = process;",
+        'join(p.env.FACTORY_TREE_ROOT!, "tools/assigned");',
+        "e ??= process.env;",
+        'join(e.FACTORY_TREE_ROOT!, "tools/logical");',
+        'join((c = process).env.FACTORY_TREE_ROOT!, "tools/inline");',
+        "({ env: d } = process);",
+        'join(d.FACTORY_TREE_ROOT!, "tools/pattern");',
+        'const f = (a = process.env) => join(a.FACTORY_TREE_ROOT!, "tools/default");',
+        "let early, late, x = process;",
+        'const read = () => join(early.FACTORY_TREE_ROOT!, "tools/order");',
+        "const copy = () => { early = late; };",
+        "late = g.process.env;",
+        "x = x.env;",
+        'join(x.FACTORY_TREE_ROOT!, "tools/reused");',
+      ]),
+    ).toEqual([
+      "3 reads tools/global",
+      "5 reads tools/bun",
+      "7 reads tools/meta",
+      "10 reads tools/assigned",
+      "12 reads tools/logical",
+      "13 reads tools/inline",
+      "15 reads tools/pattern",
+      "16 reads tools/default",
+      "18 reads tools/order",
+      "22 reads tools/reused",
+    ]);
+  });
+
+  it("fails a root assigned or defaulted out of an environment", () => {
+    const unchecked =
+      "uses FACTORY_TREE_ROOT other than to join literal segments onto it (unchecked)";
+    expect(
+      addedSource([
+        "let r, s;",
+        "r = process.env.FACTORY_TREE_ROOT;",
+        "({ FACTORY_TREE_ROOT: s } = process.env);",
+        "const f = ({ FACTORY_TREE_ROOT: t } = process.env) => t;",
+      ]),
+    ).toEqual([`2 ${unchecked}`, `3 ${unchecked}`, `4 ${unchecked}`]);
+  });
+
+  it("fails a read through a fallback, rest, property or argument", () => {
+    expect(
+      addedSource([
+        'import { join } from "node:path";',
+        "const p = injected ?? process;",
+        'join(p.env.FACTORY_TREE_ROOT!, "tools/fallback");',
+        "const c = flag ? process.env : injected;",
+        'join(c.FACTORY_TREE_ROOT!, "tools/conditional");',
+        "const { ...r } = process.env;",
+        'join(r.FACTORY_TREE_ROOT!, "tools/rest");',
+        "const copy = { ...process.env };",
+        'join(copy.FACTORY_TREE_ROOT!, "tools/spread");',
+        "const o = { p: process };",
+        'join(o.p.env.FACTORY_TREE_ROOT!, "tools/property");',
+        'const deep = { "a": { process } };',
+        "const { a } = deep;",
+        'join(a.process.env.FACTORY_TREE_ROOT!, "tools/nested");',
+        "const late = {};",
+        "late.self = late;",
+        "late.e = process.env;",
+        'join(late.self.e.FACTORY_TREE_ROOT!, "tools/written");',
+        'const f = (q) => join(q.env.FACTORY_TREE_ROOT!, "tools/argument");',
+        "f(process);",
+        "function g({ env }, [skip], z = config) {",
+        '  join(env.FACTORY_TREE_ROOT!, "tools/declared");',
+        '  join(z.FACTORY_TREE_ROOT!, "tools/second");',
+        "}",
+        "const run = g;",
+        "run(o.p, [], process.env);",
+        'const box = { read(m) { join(m.FACTORY_TREE_ROOT!, "tools/method"); } };',
+        "box.read(process.env);",
+        '((n) => join(n.FACTORY_TREE_ROOT!, "tools/immediate"))(process.env);',
+      ]),
+    ).toEqual([
+      "3 reads tools/fallback",
+      "5 reads tools/conditional",
+      "7 reads tools/rest",
+      "9 reads tools/spread",
+      "11 reads tools/property",
+      "14 reads tools/nested",
+      "18 reads tools/written",
+      "19 reads tools/argument",
+      "22 reads tools/declared",
+      "23 reads tools/second",
+      "27 reads tools/method",
+      "29 reads tools/immediate",
+    ]);
+  });
+
+  it("fails a root it cannot follow out of a property or argument", () => {
+    const unchecked =
+      "uses FACTORY_TREE_ROOT other than to join literal segments onto it (unchecked)";
+    expect(
+      addedSource([
+        "const o = { p: process };",
+        "fs.readdirSync(o.p.env.FACTORY_TREE_ROOT!);",
+        "const f = (q) => fs.readdirSync(q.env.FACTORY_TREE_ROOT!);",
+        "f(injected || process);",
+        "({ FACTORY_TREE_ROOT: o.r } = process.env);",
+      ]),
+    ).toEqual([`2 ${unchecked}`, `3 ${unchecked}`, `5 ${unchecked}`]);
+  });
+
   it("passes a tree root held by something other than the environment", () => {
     expect(
       addedSource([
@@ -267,25 +376,23 @@ describe("tree inputs lint", () => {
         'join(env.FACTORY_TREE_ROOT, "tools");',
         'join(config.process.env.FACTORY_TREE_ROOT, "tools");',
         'join(process.FACTORY_TREE_ROOT, "tools");',
+        "const g = config;",
+        'join(g.process.env.FACTORY_TREE_ROOT, "tools");',
+        "let p;",
+        "p = config;",
+        'join(p.env.FACTORY_TREE_ROOT, "tools");',
+        "const q = process && config;",
+        'join(q.env.FACTORY_TREE_ROOT, "tools");',
+        "const o = { own: process, other: config };",
+        'join(o.other.env.FACTORY_TREE_ROOT, "tools");',
+        'const f = (a, b) => join(b.env.FACTORY_TREE_ROOT, "tools");',
+        "f(process, config);",
       ]),
     ).toEqual([]);
   });
+});
 
-  it("fails an INTENT.md link outside the covered trees, present or not", () => {
-    withRepo((repo) => {
-      const pkg = coveredTree(repo);
-      repo.writeFile("docs/other.md", "# Other\n");
-      repo.writeFile(
-        "INTENT.md",
-        `[Other](docs/other.md) [Readme](${PKG}/README.md)\n`,
-      );
-      expect(uncovered(pkg, repo.dir)).toEqual([
-        "INTENT.md links docs/other.md",
-        `INTENT.md links ${PKG}/README.md`,
-      ]);
-    });
-  });
-
+describe("tree inputs lint beyond test sources", () => {
   it("fails a tracked .sh file outside the covered trees and the package", () => {
     withRepo((repo) => {
       const pkg = coveredTree(repo);
@@ -323,5 +430,5 @@ describe("tree inputs lint", () => {
         else process.env.FACTORY_TREE_ROOT = prev;
       }
     });
-  }, 20_000);
+  });
 });

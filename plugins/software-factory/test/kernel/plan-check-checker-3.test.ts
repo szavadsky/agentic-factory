@@ -126,7 +126,7 @@ function registerPlanCheckerPart8(): void {
         );
       },
     });
-  }, 60_000);
+  });
 }
 
 /** Scripts the architect turn and asserts the finding reached summary and pack. */
@@ -195,7 +195,7 @@ function registerPlanCheckerPart9(): void {
     } finally {
       cleanupFlowRepo(repo);
     }
-  }, 90_000);
+  });
 }
 
 describe("plan checker", () => {

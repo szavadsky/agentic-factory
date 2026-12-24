@@ -53,7 +53,7 @@ describe("capacity scheduling", () => {
       ).toMatchObject({ ran: true });
       expect(pmCalls).toBe(1);
     });
-  }, 60_000);
+  });
 
   it("runs at once when ready work is gated and cannot fill capacity", async () => {
     await withFlow({}, async ({ harness, runtime }) => {
@@ -85,7 +85,7 @@ describe("capacity scheduling", () => {
       ).toMatchObject({ ran: true });
       expect(pmCalls).toBe(1);
     });
-  }, 60_000);
+  });
 
   it("runs when the iteration turn budget is spent and cannot fill capacity", async () => {
     await withFlow({ limits: { turns: 1 } }, async ({ harness, runtime }) => {
@@ -136,7 +136,7 @@ describe("capacity scheduling", () => {
       ).toMatchObject({ ran: true });
       expect(pmCalls).toBe(1);
     });
-  }, 60_000);
+  });
 
   it("runs when every ready successor is held", async () => {
     await withFlow({}, async ({ harness, runtime }) => {
@@ -178,7 +178,7 @@ describe("capacity scheduling", () => {
       ).toMatchObject({ ran: true });
       expect(pmCalls).toBe(1);
     });
-  }, 60_000);
+  });
 
   it("join dependent keeps ordinary concern off fast path until other deps land", async () => {
     await withFlow({}, async ({ harness, runtime }) => {
@@ -220,7 +220,7 @@ describe("capacity scheduling", () => {
       ).toMatchObject({ ran: true });
       expect(pmCalls).toBe(1);
     });
-  }, 60_000);
+  });
 });
 
 describe("capacity scheduling: refusals that cannot fill capacity", () => {
@@ -265,7 +265,7 @@ describe("capacity scheduling: refusals that cannot fill capacity", () => {
       ).toMatchObject({ ran: true });
       expect(pmCalls).toBe(1);
     });
-  }, 60_000);
+  });
 
   it("does not retry a failed batch", async () => {
     await withFlow({}, async ({ harness, runtime }) => {
@@ -308,7 +308,7 @@ describe("capacity scheduling: refusals that cannot fill capacity", () => {
       ).toMatchObject({ ran: false });
       expect(pmCalls).toBe(callsAfterFirst);
     });
-  }, 60_000);
+  });
 
   it("retries a failed batch from before this launch, not one failed during it", async () => {
     await withFlow({}, async ({ harness, runtime }) => {
@@ -356,7 +356,7 @@ describe("capacity scheduling: refusals that cannot fill capacity", () => {
       ).toMatchObject({ ran: true });
       expect(pmCalls).toBe(1);
     });
-  }, 60_000);
+  });
 
   it("runs when every ready successor is frozen by an infra fault", async () => {
     await withFlow({}, async ({ harness, runtime }) => {
@@ -395,7 +395,7 @@ describe("capacity scheduling: refusals that cannot fill capacity", () => {
       ).toMatchObject({ ran: true });
       expect(pmCalls).toBe(1);
     });
-  }, 60_000);
+  });
 
   it("runs when every ready successor's task type is blocked", async () => {
     await withFlow({}, async ({ harness, runtime }) => {
@@ -433,7 +433,7 @@ describe("capacity scheduling: refusals that cannot fill capacity", () => {
       ).toMatchObject({ ran: true });
       expect(pmCalls).toBe(1);
     });
-  }, 60_000);
+  });
 
   it("runs when every ready successor is epic-drained", async () => {
     await withFlow({}, async ({ harness, runtime }) => {
@@ -473,5 +473,5 @@ describe("capacity scheduling: refusals that cannot fill capacity", () => {
       ).toMatchObject({ ran: true });
       expect(pmCalls).toBe(1);
     });
-  }, 60_000);
+  });
 });

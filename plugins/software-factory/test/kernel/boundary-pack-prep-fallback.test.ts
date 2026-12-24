@@ -434,23 +434,14 @@ describe("collapsed pack pointers", () => {
 });
 
 describe("pack-preparer fallback chain and single script index", () => {
-  it(
-    "tries fallback chain when primary fails and keeps backup pack",
-    () => runFallbackSuccessTest(),
-    90_000,
-  );
+  it("tries fallback chain when primary fails and keeps backup pack", () =>
+    runFallbackSuccessTest());
 
-  it(
-    "collapses every section when every preparer fails",
-    () => runAllAliasesFailTest(),
-    90_000,
-  );
+  it("collapses every section when every preparer fails", () =>
+    runAllAliasesFailTest());
 
-  it(
-    "asserts script pack carries no pasted bodies for large files",
-    () => runNoPastedBodiesTest(),
-    90_000,
-  );
+  it("asserts script pack carries no pasted bodies for large files", () =>
+    runNoPastedBodiesTest());
 
   it("renders pointers and zero counts when pack has no derived status", () =>
     testEmptyDerivedStatusPack());

@@ -1,4 +1,4 @@
-import { describe, expect, it, setDefaultTimeout } from "bun:test";
+import { describe, expect, it } from "bun:test";
 import path from "node:path";
 import type { AcpxConfig } from "../../src/harness/acpx/config.js";
 import { AcpxHarness } from "../../src/harness/acpx/harness.js";
@@ -14,10 +14,6 @@ import { installFakeClock } from "../helpers/fake-clock.js";
 import { request } from "./acpx-request.js";
 import { createAcpxStub } from "./acpx-stub.js";
 import type { AcpxStub } from "./acpx-stub-types.js";
-
-// Above the shared 30s wall and the runner's 60s cap: a stuck acpx command
-// still fails here instead of flaking under multi-worktree parallel load.
-setDefaultTimeout(180_000);
 
 const AGENT_A_ACPX: AcpxConfig = {
   agent: "agent-a",

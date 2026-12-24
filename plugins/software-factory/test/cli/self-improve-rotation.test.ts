@@ -51,11 +51,8 @@ function readStarted(recordsDir: string): Started[] {
 }
 
 function flowRotationTest(): void {
-  it(
-    "rotates the flows by iteration parity and adjudicates the odd review",
-    async () => runsRotatingFlows(),
-    150_000,
-  );
+  it("rotates the flows by iteration parity and adjudicates the odd review", async () =>
+    runsRotatingFlows());
 }
 
 /**

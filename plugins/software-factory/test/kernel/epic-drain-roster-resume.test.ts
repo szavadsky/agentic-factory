@@ -249,7 +249,6 @@ describe("drained-epic roster across a resume", () => {
         cleanup(goal);
       }
     },
-    90_000,
   );
 
   // Runs unconditionally on win32 (no skipIf) — the fixture is win32-applicable
@@ -361,7 +360,7 @@ describe("drained-epic roster across a resume", () => {
     } finally {
       cleanup(goal);
     }
-  }, 120_000);
+  });
 
   it("keeps a work-phase resume on its own iteration's roster", async () => {
     const { repo, goal } = setupFlowRepo({ process: FLAG_ON, limits: {} });
@@ -418,5 +417,5 @@ describe("drained-epic roster across a resume", () => {
     } finally {
       cleanupFlowRepo(repo);
     }
-  }, 60_000);
+  });
 });

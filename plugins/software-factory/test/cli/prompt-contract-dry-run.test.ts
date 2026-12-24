@@ -115,5 +115,5 @@ describe("factory prompts --dry-run contract report", () => {
       .find((line) => line.startsWith("superset:"));
     expect(intersection).not.toContain("X");
     expect(superset).toContain("X");
-  }, 60_000);
+  });
 });

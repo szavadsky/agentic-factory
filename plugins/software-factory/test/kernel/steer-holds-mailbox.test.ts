@@ -139,7 +139,7 @@ function registerMidRunSteerHoldsPart1(): void {
     } finally {
       cleanupFlowRepo(repo);
     }
-  }, 60_000);
+  });
 }
 
 function registerMidRunSteerHoldsPart2(): void {
@@ -183,7 +183,7 @@ function registerMidRunSteerHoldsPart2(): void {
     } finally {
       cleanupFlowRepo(repo);
     }
-  }, 60_000);
+  });
 }
 
 async function leavesTaskAloneWhenSteerIdEqualsPart1(
@@ -338,7 +338,7 @@ function registerMidRunSteerHoldsPart5(): void {
     } finally {
       cleanupFlowRepo(repo);
     }
-  }, 60_000);
+  });
 }
 
 function registerMidRunSteerHoldsPart6(): void {
@@ -350,7 +350,7 @@ function registerMidRunSteerHoldsPart6(): void {
     } finally {
       cleanupFlowRepo(repo);
     }
-  }, 60_000);
+  });
 }
 
 describe("mid-run steer holds", () => {

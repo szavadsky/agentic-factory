@@ -71,11 +71,11 @@ describe("QA slow overlay reaches the launch's QA turn", () => {
     expect(prompt).toContain("- gate-slow-a — alpha browser sweep");
     expect(prompt).toContain("- gate-slow-b — beta load profile");
     expect(prompt).not.toContain("- fast —");
-  }, 90_000);
+  });
 
   it("renders no overlay under off", async () => {
     const prompt = await qaPromptUnder("off");
     expect(prompt).not.toContain("alpha browser sweep");
     expect(prompt).not.toContain("beta load profile");
-  }, 90_000);
+  });
 });

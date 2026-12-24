@@ -210,7 +210,7 @@ describe("bounded pack previews carry and retire exactly the exposed concerns", 
     } finally {
       cleanupFlowRepo(repo);
     }
-  }, 300_000);
+  });
 
   it("hands the preparer the written collapsed index and keeps its preview on failure", async () => {
     const { repo, goal } = setupFlowRepo({ commitConfig: false });
@@ -286,7 +286,7 @@ describe("bounded pack previews carry and retire exactly the exposed concerns", 
     } finally {
       cleanupFlowRepo(repo);
     }
-  }, 300_000);
+  });
 
   it("bounds an epic pack and retires only its carried subset", async () => {
     const { repo, goal } = setupFlowRepo({ commitConfig: false });
@@ -364,7 +364,7 @@ describe("bounded pack previews carry and retire exactly the exposed concerns", 
     } finally {
       cleanupFlowRepo(repo);
     }
-  }, 300_000);
+  });
 
   it("consumes nothing when the architect retry dies without an outcome", async () => {
     const { repo, goal } = setupFlowRepo({ commitConfig: false });
@@ -439,5 +439,5 @@ describe("bounded pack previews carry and retire exactly the exposed concerns", 
     } finally {
       cleanupFlowRepo(repo);
     }
-  }, 300_000);
+  });
 });

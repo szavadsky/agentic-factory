@@ -101,17 +101,6 @@ function threeConfigLayersPart15() {
     );
     fs.rmSync(root, { recursive: true, force: true });
   });
-
-  it("refuses a flow-level follow-up: the mode belongs to each step", () => {
-    const root = tmpRepo();
-    fs.mkdirSync(path.join(root, ".factory"), { recursive: true });
-    fs.writeFileSync(
-      path.join(root, ".factory/process.yaml"),
-      "flows:\n  custom:\n    followUp: { mode: de-novo }\n    steps:\n      - id: implement\n        prompt: implementer\n        alias: implementer\n",
-    );
-    expect(() => loadConfigs(root)).toThrow(ConfigError);
-    fs.rmSync(root, { recursive: true, force: true });
-  });
 }
 
 function threeConfigLayersPart16() {
@@ -258,7 +247,7 @@ function threeConfigLayersPart19() {
 }
 
 function threeConfigLayersPart20() {
-  it("parses run semaphores and overallSemaphore, and refuses the retired concurrency block", () => {
+  it("parses run semaphores and overallSemaphore", () => {
     const root = tmpRepo();
     expect(loadConfigs(root).run.limits.overallSemaphore).toBeUndefined();
     fs.mkdirSync(path.join(root, ".factory"), { recursive: true });
@@ -270,11 +259,6 @@ function threeConfigLayersPart20() {
     const configs = loadConfigs(root);
     expect(configs.run.semaphores).toEqual([{ name: "all-turns", max: 3 }]);
     expect(configs.run.limits.overallSemaphore).toBe("all-turns");
-    fs.writeFileSync(
-      runYaml,
-      "limits: { iterations: 1, concurrency: { overall: 3 } }\n",
-    );
-    expect(() => loadConfigs(root)).toThrow(/concurrency/);
     fs.rmSync(root, { recursive: true, force: true });
   });
 }

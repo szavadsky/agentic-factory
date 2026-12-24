@@ -1,4 +1,4 @@
-import { describe, expect, it, setDefaultTimeout } from "bun:test";
+import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
 import { packageRoot } from "../../src/core/package-root.js";
@@ -12,8 +12,6 @@ import {
 import { makeTmp } from "../helpers/tmp.js";
 import { request } from "./acpx-request.js";
 import { createAcpxStub } from "./acpx-stub.js";
-
-if (process.platform === "win32") setDefaultTimeout(60_000);
 
 const LIST_VAR = "FACTORY_TEST_PLUGIN_DIRS";
 const AGENT_USAGE = { totalTokens: 120, inputTokens: 100, outputTokens: 20 };

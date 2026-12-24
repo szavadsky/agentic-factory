@@ -41,5 +41,5 @@ describe("omp seam ancestry reap", () => {
       if (rpc !== undefined) killPids([rpc.pid]);
       fs.rmSync(dir, { recursive: true, force: true });
     }
-  }, 60_000);
+  });
 });

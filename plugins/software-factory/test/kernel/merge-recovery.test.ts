@@ -77,7 +77,7 @@ describe("merge queue crash recovery", () => {
     } finally {
       cleanupFlowRepo(repo);
     }
-  }, 60_000);
+  });
 
   it("moves the integration ref to a planned commit recorded before the crash", async () => {
     const { repo, goal } = setupFlowRepo({
@@ -122,7 +122,7 @@ describe("merge queue crash recovery", () => {
     } finally {
       cleanupFlowRepo(repo);
     }
-  }, 60_000);
+  });
 });
 
 async function completesRecordedMergeAfterCrashPart1(
@@ -228,7 +228,7 @@ describe("merge plan staleness", () => {
     } finally {
       cleanupFlowRepo(repo);
     }
-  }, 60_000);
+  });
 });
 
 function posixPath(...parts: string[]): string {
@@ -331,7 +331,7 @@ describe("merge stale re-preparation", () => {
       cleanupFlowRepo(repo);
       cleanupProbe(probe);
     }
-  }, 120_000);
+  });
 
   it("goes infra after three preparations lose the integration head", async () => {
     const probe = makeGateProbe("merge-stale-");
@@ -382,7 +382,7 @@ describe("merge stale re-preparation", () => {
       cleanupFlowRepo(repo);
       cleanupProbe(probe);
     }
-  }, 120_000);
+  });
 
   it("kept-land clears the steward's dead infra fault once the branch lands", async () => {
     const probe = makeGateProbe("merge-stale-");
@@ -437,7 +437,7 @@ describe("merge stale re-preparation", () => {
       cleanupFlowRepo(repo);
       cleanupProbe(probe);
     }
-  }, 120_000);
+  });
 
   it("a direct-ready approved task goes infra after three preparations lose the integration head", async () => {
     const probe = makeGateProbe("merge-stale-");
@@ -476,5 +476,5 @@ describe("merge stale re-preparation", () => {
       cleanupFlowRepo(repo);
       cleanupProbe(probe);
     }
-  }, 120_000);
+  });
 });

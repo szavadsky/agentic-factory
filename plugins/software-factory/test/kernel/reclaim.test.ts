@@ -157,7 +157,6 @@ describe("reclaim at the terminal fact", () => {
         fs.rmSync(root, { recursive: true, force: true });
       }
     },
-    90_000,
   );
 
   it.skipIf(process.platform === "win32")(
@@ -188,7 +187,6 @@ describe("reclaim at the terminal fact", () => {
         fs.rmSync(root, { recursive: true, force: true });
       }
     },
-    90_000,
   );
 
   const posixOnly = process.platform !== "win32" ? it : it.skip;
@@ -249,7 +247,6 @@ describe("reclaim at the terminal fact", () => {
         }
       }
     },
-    90_000,
   );
 
   it("cancels a routed task and reclaims its tree", async () => {
@@ -271,7 +268,7 @@ describe("reclaim at the terminal fact", () => {
       cleanupFlowRepo(repo);
       fs.rmSync(root, { recursive: true, force: true });
     }
-  }, 90_000);
+  });
 
   it("cancels a plan-named task and reclaims its tree", async () => {
     const { repo, goal } = setupFlowRepo({ goal: "reclaim-demo" });
@@ -301,7 +298,7 @@ describe("reclaim at the terminal fact", () => {
       cleanupFlowRepo(repo);
       fs.rmSync(root, { recursive: true, force: true });
     }
-  }, 90_000);
+  });
 });
 
 describe("per-launch kernel scratch root", () => {
@@ -478,5 +475,5 @@ describe("mid-run reclaim in a multi-iteration launch", () => {
     } finally {
       cleanup(goal);
     }
-  }, 90_000);
+  });
 });

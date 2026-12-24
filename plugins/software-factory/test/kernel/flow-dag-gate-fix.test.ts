@@ -136,5 +136,5 @@ describe("fix-turn no-progress debounce in DAG flows", () => {
         expect(onFixTree[0]!.seq).toBeLessThan(reviews[0]!.seq);
       },
     });
-  }, 60_000);
+  });
 });

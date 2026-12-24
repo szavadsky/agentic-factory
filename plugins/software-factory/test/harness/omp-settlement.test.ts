@@ -101,7 +101,7 @@ describe("omp seam settlement", () => {
       if (rpc !== undefined) killPids([rpc.pid]);
       removeTree(dir);
     }
-  }, 60_000);
+  });
 
   it("reports an unavailable process table as infra beside the turn's result", async () => {
     const dir = makeTmp("omp-settlement-");
@@ -139,7 +139,7 @@ describe("omp seam settlement", () => {
       await reapGateProcesses(dir);
       removeTree(dir);
     }
-  }, 60_000);
+  });
 
   it.skipIf(process.platform !== "win32")(
     "closes the seam job when enrollment fails at launch",
@@ -177,7 +177,6 @@ describe("omp seam settlement", () => {
         removeTree(dir);
       }
     },
-    20_000,
   );
 
   it.skipIf(process.platform !== "win32")(
@@ -218,7 +217,6 @@ describe("omp seam settlement", () => {
         removeTree(dir);
       }
     },
-    20_000,
   );
 
   it("does not signal an rpc child whose live identity no longer matches", async () => {
@@ -271,5 +269,5 @@ describe("omp seam settlement", () => {
       }
       removeTree(dir);
     }
-  }, 60_000);
+  });
 });

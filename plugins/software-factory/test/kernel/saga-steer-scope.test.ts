@@ -207,7 +207,7 @@ function registerLiveSteerScope(): void {
     } finally {
       cleanupFlowRepo(ctx.repo);
     }
-  }, 60_000);
+  });
 }
 
 async function steerFrom(runtime: KernelRuntime, id: string) {
@@ -268,7 +268,7 @@ function registerForeignClaimRefusal(): void {
     } finally {
       cleanupFlowRepo(ctx.repo);
     }
-  }, 60_000);
+  });
 }
 
 function registerSteerAttribution(): void {
@@ -361,7 +361,7 @@ function registerSteerAttribution(): void {
     } finally {
       cleanupFlowRepo(ctx.repo);
     }
-  }, 60_000);
+  });
 
   it("rejects an attribution to an unregistered epic", async () => {
     const ctx = await scopeCtx(false);
@@ -411,7 +411,7 @@ function registerSteerAttribution(): void {
     } finally {
       cleanupFlowRepo(ctx.repo);
     }
-  }, 60_000);
+  });
 
   it("rejects attribution from an epic PM", async () => {
     const ctx = await scopeCtx(false);
@@ -451,7 +451,7 @@ function registerSteerAttribution(): void {
     } finally {
       cleanupFlowRepo(ctx.repo);
     }
-  }, 60_000);
+  });
 }
 
 describe("epic steer scope at the live PM", () => {

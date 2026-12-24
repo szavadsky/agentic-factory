@@ -131,7 +131,7 @@ function registerSteerArchitectRoutingPart1(): void {
     } finally {
       cleanupFlowRepo(repo);
     }
-  }, 60_000);
+  });
 }
 
 function registerSteerArchitectRoutingPart2(): void {
@@ -181,7 +181,7 @@ function registerSteerArchitectRoutingPart2(): void {
         expect(hold).toEqual({ slugs: [], goal: false });
       },
     });
-  }, 60_000);
+  });
 }
 
 describe("steer architect routing", () => {

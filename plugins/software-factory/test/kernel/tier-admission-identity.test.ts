@@ -363,7 +363,7 @@ function registerAdmitStepEndToEnd(): void {
     } finally {
       cleanupFlowRepo(repo);
     }
-  }, 60_000);
+  });
 }
 
 describe("admitted tier identity", () => {

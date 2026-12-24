@@ -1,4 +1,4 @@
-import { describe, expect, it, setDefaultTimeout } from "bun:test";
+import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
 import { createRealModelCatalog } from "../src/cli/harnesses.js";
@@ -12,8 +12,6 @@ import { OmpRpc } from "../src/harness/omp/rpc.js";
 import { createAcpxStub } from "./harness/acpx-stub.js";
 import { writeStubExecutable } from "./helpers/stub-exe.js";
 import { makeTmp, removeTree } from "./helpers/tmp.js";
-
-if (process.platform === "win32") setDefaultTimeout(60_000);
 
 /** Planted in the factory's own environment; children inherit it unless a caller deletes or overrides it. */
 const PLANTED = "FACTORY_PLANTED_SECRET";

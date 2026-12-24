@@ -149,7 +149,7 @@ function registersLaunchRefusal(): void {
     } finally {
       cleanup(goal);
     }
-  }, 90_000);
+  });
 }
 
 function registersPendingSteerRefusal(): void {
@@ -198,7 +198,7 @@ function registersPendingSteerRefusal(): void {
     } finally {
       cleanup(goal);
     }
-  }, 90_000);
+  });
 }
 
 function registersPlanPresentRefusal(): void {
@@ -245,7 +245,7 @@ function registersPlanPresentRefusal(): void {
     } finally {
       cleanup(goal);
     }
-  }, 90_000);
+  });
 }
 
 describe("the gate a launch needs after ingestion", () => {

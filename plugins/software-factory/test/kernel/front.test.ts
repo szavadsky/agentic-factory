@@ -277,12 +277,12 @@ function registerFrontLadderPart1(): void {
     } finally {
       cleanup(goal);
     }
-  }, 90_000);
+  });
 
   it("runs a trivial task's implement turn in the front's session, on the front alias, with the pack variable", async () => {
     const scope1 = await runsTrivialTaskSImplementTurnFrontPart1();
     await runsTrivialTaskSImplementTurnFrontPart2(scope1);
-  }, 90_000);
+  });
 
   it("derives a landed front goal as done and prints it in the status line", async () => {
     const goal = makeGoal({ classYaml: null });
@@ -305,7 +305,7 @@ function registerFrontLadderPart1(): void {
     } finally {
       cleanup(goal);
     }
-  }, 90_000);
+  });
 }
 
 function registerFrontLadderPart2(): void {
@@ -338,7 +338,7 @@ function registerFrontLadderPart2(): void {
     } finally {
       cleanup(goal);
     }
-  }, 90_000);
+  });
 
   it("resumes a blocked front goal on a waiting steer and lets the architect decide", async () => {
     const goal = makeGoal({ classYaml: null });
@@ -348,7 +348,7 @@ function registerFrontLadderPart2(): void {
     } finally {
       cleanup(goal);
     }
-  }, 90_000);
+  });
 }
 
 describe("front ladder", () => {

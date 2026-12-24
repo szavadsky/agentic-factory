@@ -125,7 +125,7 @@ function registerCanaryFactory(): void {
     } finally {
       repo.cleanup();
     }
-  }, 30_000);
+  });
 }
 
 function effortCalls(harness: FakeHarness): (string | undefined)[] {
@@ -167,7 +167,7 @@ function registerCanaryEfforts(): void {
     } finally {
       repo.cleanup();
     }
-  }, 30_000);
+  });
 
   it("fails the probe naming the combination and effort when a bound set is refused", async () => {
     const repo = canaryRepo([
@@ -197,7 +197,7 @@ function registerCanaryEfforts(): void {
     } finally {
       repo.cleanup();
     }
-  }, 30_000);
+  });
 }
 
 function registerCanaryBigger(): void {
@@ -444,7 +444,7 @@ function registerCanaryCleanup(): void {
     } finally {
       repo.cleanup();
     }
-  }, 30_000);
+  });
 
   it("fails the probe naming a temp dir a surviving holder keeps", async () => {
     const repo = canaryRepo();
@@ -488,5 +488,5 @@ function registerCanaryCleanup(): void {
     } finally {
       repo.cleanup();
     }
-  }, 30_000);
+  });
 }

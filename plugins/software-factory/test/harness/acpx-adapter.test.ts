@@ -1,4 +1,4 @@
-import { describe, expect, it, setDefaultTimeout, spyOn } from "bun:test";
+import { describe, expect, it, spyOn } from "bun:test";
 import { logger } from "../../src/core/logger.js";
 import { hostOs } from "../../src/core/os/index.js";
 import { reapGateProcesses } from "../../src/core/seam-processes.js";
@@ -8,7 +8,6 @@ import type { AcpxConfig } from "../../src/harness/acpx/config.js";
 import { AcpxHarness } from "../../src/harness/acpx/harness.js";
 import { request } from "./acpx-request.js";
 import { createAcpxStub } from "./acpx-stub.js";
-if (process.platform === "win32") setDefaultTimeout(60_000);
 
 const AGENT_BANNER = "agent-a v1.5.2\n---\n\n## Skills\n";
 
@@ -433,5 +432,5 @@ describe("AcpxHarness seam settlement", () => {
       await reapGateProcesses(path.dirname(stub.binary));
       stub.cleanup();
     }
-  }, 20_000);
+  });
 });

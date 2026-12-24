@@ -440,7 +440,6 @@ function registerBoundaryContextPackPart1(): void {
         cleanup(goal);
       }
     },
-    90_000,
   );
 }
 
@@ -454,7 +453,7 @@ function registerBoundaryContextPackPart2(): void {
     } finally {
       cleanupFlowRepo(repo);
     }
-  }, 90_000);
+  });
 
   it("falls back to the script render and records a glitch when the preparer fails", async () => {
     const { repo, goal } = setupFlowRepo();
@@ -464,7 +463,7 @@ function registerBoundaryContextPackPart2(): void {
     } finally {
       cleanupFlowRepo(repo);
     }
-  }, 90_000);
+  });
 
   it("never truncates the status table with a hundred parked tasks", async () => {
     const goal = makeGoal();
@@ -474,7 +473,7 @@ function registerBoundaryContextPackPart2(): void {
     } finally {
       cleanup(goal);
     }
-  }, 90_000);
+  });
 
   it("lists started-without-end records as open and names the run config", async () => {
     const { repo, goal } = setupFlowRepo();
@@ -484,7 +483,7 @@ function registerBoundaryContextPackPart2(): void {
     } finally {
       cleanupFlowRepo(repo);
     }
-  }, 90_000);
+  });
 }
 
 describe("boundary context pack", () => {

@@ -211,7 +211,7 @@ describe("resume repair budget", () => {
       restoreWarn();
       repo.cleanup();
     }
-  }, 180_000);
+  });
 
   it("keeps another quarantined task broken when one replacement is filed", async () => {
     const { repo, goalDir, taskDir } = await interruptedAfterAlpha();
@@ -243,7 +243,7 @@ describe("resume repair budget", () => {
       restoreWarn();
       repo.cleanup();
     }
-  }, 180_000);
+  });
 
   it("leaves a quarantined task broken when a prefix-named replacement omits replaces", async () => {
     const { repo, goalDir, taskDir } = await interruptedAfterAlpha();
@@ -271,7 +271,7 @@ describe("resume repair budget", () => {
       restoreWarn();
       repo.cleanup();
     }
-  }, 180_000);
+  });
 
   it("stops at the default budget with artifact and cause, and a relaunch gets a fresh budget", async () => {
     const { repo, goalDir, taskDir } = await interruptedAfterAlpha();
@@ -300,7 +300,7 @@ describe("resume repair budget", () => {
       restoreWarn();
       repo.cleanup();
     }
-  }, 180_000);
+  });
 
   it("runs consecutive turns and stops at budget when an overlay renders identical text", async () => {
     const { repo, goalDir, taskDir } = await interruptedAfterAlpha();
@@ -334,7 +334,7 @@ describe("resume repair budget", () => {
       restoreWarn();
       repo.cleanup();
     }
-  }, 180_000);
+  });
 
   it("stops with the holds named when the repair leaves them unreadable", async () => {
     const { repo, goalDir } = await interruptedAfterAlpha();
@@ -356,7 +356,7 @@ describe("resume repair budget", () => {
       restoreWarn();
       repo.cleanup();
     }
-  }, 180_000);
+  });
 
   it("spends no further turn on a filed replacement, in this launch or the next", async () => {
     const { repo, goalDir, taskDir } = await interruptedAfterAlpha();
@@ -398,7 +398,7 @@ describe("resume repair budget", () => {
       restoreWarn();
       repo.cleanup();
     }
-  }, 180_000);
+  });
 
   it("ends the repair turns when the PM hands the artifact to the architect", async () => {
     const { repo, goalDir, taskDir } = await interruptedAfterAlpha();
@@ -435,5 +435,5 @@ describe("resume repair budget", () => {
       restoreWarn();
       repo.cleanup();
     }
-  }, 180_000);
+  });
 });

@@ -150,7 +150,7 @@ describe("a killed launch", () => {
     } finally {
       fs.rmSync(root, { recursive: true, force: true });
     }
-  }, 20_000);
+  });
 });
 
 interface KilledLaunch {
@@ -315,7 +315,7 @@ describe("launch run log", () => {
       cleanup(goal);
       fs.rmSync(root, { recursive: true, force: true });
     }
-  }, 120_000);
+  });
 });
 
 describe("turn boundaries", () => {
@@ -448,5 +448,5 @@ describe("launch turn boundaries and heartbeat", () => {
       cleanup(goal);
       fs.rmSync(root, { recursive: true, force: true });
     }
-  }, 120_000);
+  });
 });

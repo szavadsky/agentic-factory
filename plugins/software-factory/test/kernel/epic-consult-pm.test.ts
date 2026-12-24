@@ -110,7 +110,7 @@ describe("parallel epic consult PM derive", () => {
     } finally {
       cleanupFlowRepo(ctx.repo);
     }
-  }, 60_000);
+  });
 
   it("records a failed consult, keeps the epic drained and drops a second trigger", async () => {
     const ctx = await goal();
@@ -143,5 +143,5 @@ describe("parallel epic consult PM derive", () => {
     } finally {
       cleanupFlowRepo(ctx.repo);
     }
-  }, 60_000);
+  });
 });

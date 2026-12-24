@@ -391,7 +391,7 @@ function steerPMRoutingPart1() {
     } finally {
       cleanupFlowRepo(repo);
     }
-  }, 60_000);
+  });
 
   it("does not fail a steer turn on a finding the graph already had", async () => {
     await runDispatchScenario({
@@ -450,7 +450,7 @@ function steerPMRoutingPart1() {
         expect(records.some((r) => r.step === "pm-validate")).toBe(false);
       },
     });
-  }, 60_000);
+  });
 
   it("spike: answers its steer when the linked task settles, without a boundary", async () => {
     const { repo, goal } = setupFlowRepo({});
@@ -463,7 +463,7 @@ function steerPMRoutingPart1() {
     } finally {
       cleanupFlowRepo(repo);
     }
-  }, 60_000);
+  });
 
   it("spike: answers a settled steer on a terminal resume, without a boundary", async () => {
     const { repo, goal } = setupFlowRepo({});
@@ -473,7 +473,7 @@ function steerPMRoutingPart1() {
     } finally {
       cleanupFlowRepo(repo);
     }
-  }, 60_000);
+  });
 
   it("task redo: writes a rework task with base and the next reconcile keeps it", async () => {
     const { repo, goal } = setupFlowRepo({});
@@ -484,7 +484,7 @@ function steerPMRoutingPart1() {
     } finally {
       cleanupFlowRepo(repo);
     }
-  }, 60_000);
+  });
 }
 
 describe("steer PM routing", () => {

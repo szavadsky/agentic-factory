@@ -215,7 +215,7 @@ describe("settlement record", () => {
     expect(settlementFailureMessage(raw, "invocation-token")).toBeDefined();
     expect(settlementFailureMessage(raw, "another-token")).toBeUndefined();
     expect(fs.readFileSync(log, "utf8").trim().split("\n")).toHaveLength(1);
-  }, 300_000);
+  });
 });
 
 describe("sweep settlement through turbo", () => {
@@ -237,7 +237,7 @@ describe("sweep settlement through turbo", () => {
       "suite fast: sweep settlement unresolved (infra):",
     );
     expect(fs.readFileSync(junit, "utf8")).toContain("<failure");
-  }, 300_000);
+  });
 
   it("reports a forced settlement miss as infra with a green report", () => {
     const pkg = forcedPackage();
@@ -249,7 +249,7 @@ describe("sweep settlement through turbo", () => {
       "suite fast: sweep settlement unresolved (infra):",
     );
     expect(fs.readFileSync(junit, "utf8")).not.toContain("<failure");
-  }, 300_000);
+  });
 
   it("reports a forced settlement miss as infra without any report", async () => {
     const pkg = forcedPackage();
@@ -294,7 +294,7 @@ describe("sweep settlement through turbo", () => {
     );
     expect(fs.existsSync(junit)).toBe(false);
     expect(fs.readFileSync(log, "utf8").trim().split("\n")).toHaveLength(1);
-  }, 300_000);
+  });
 
   it("stale settlement evidence cannot impersonate a settlement failure on a green run", () => {
     const pkg = miniPackage();
@@ -313,7 +313,7 @@ describe("sweep settlement through turbo", () => {
     const result = cached(pkg, "fast", cache, junit);
     expect(result.code).toBe(0);
     expect(result.output).not.toContain("sweep settlement unresolved (infra)");
-  }, 300_000);
+  });
 
   it("does not let a forged settlement record impersonate infra on a red run", () => {
     const pkg = miniPackage();
@@ -336,7 +336,7 @@ describe("sweep settlement through turbo", () => {
     expect(result.code).toBe(1);
     expect(result.output).not.toContain("sweep settlement unresolved (infra)");
     expect(fs.readFileSync(junit, "utf8")).toContain("<failure");
-  }, 300_000);
+  });
 
   it("reports an unspawnable turbo binary as infra with no report", () => {
     const pkg = miniPackage({ turbo: false });
@@ -351,5 +351,5 @@ describe("sweep settlement through turbo", () => {
     expect(result.code).toBe(126);
     expect(result.output).toContain("turbo could not be started (infra):");
     expect(fs.existsSync(junit)).toBe(false);
-  }, 300_000);
+  });
 });

@@ -112,7 +112,7 @@ describe("explicit concern disposition", () => {
     } finally {
       cleanupFlowRepo(repo);
     }
-  }, 60_000);
+  });
 
   it("keeps a judged concern when a listed debt is left unjudged, then judges the debt next turn", async () => {
     const { repo, runtime, harness, state } = await stallWithConcern();
@@ -196,7 +196,7 @@ describe("explicit concern disposition", () => {
     } finally {
       cleanupFlowRepo(repo);
     }
-  }, 60_000);
+  });
 
   it("records a stall failure when a turn judges nothing, so dispatch does not retry the batch", async () => {
     const { repo, runtime, harness, state } = await stallWithConcern();
@@ -250,7 +250,7 @@ describe("explicit concern disposition", () => {
     } finally {
       cleanupFlowRepo(repo);
     }
-  }, 60_000);
+  });
 
   it("still rejects a rung with an invalid stall route even when a concern is also unjudged", async () => {
     const { repo, runtime, harness, state } = await stallWithConcern();
@@ -307,7 +307,7 @@ describe("explicit concern disposition", () => {
     } finally {
       cleanupFlowRepo(repo);
     }
-  }, 60_000);
+  });
 
   it("still rejects a rung whose task write is invalid", async () => {
     const { repo, runtime, harness, state } = await stallWithConcern();
@@ -371,7 +371,7 @@ describe("explicit concern disposition", () => {
     } finally {
       cleanupFlowRepo(repo);
     }
-  }, 60_000);
+  });
 });
 
 describe("concern turn batch", () => {

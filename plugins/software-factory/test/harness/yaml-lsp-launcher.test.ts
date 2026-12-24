@@ -1,4 +1,4 @@
-import { describe, expect, it, setDefaultTimeout } from "bun:test";
+import { describe, expect, it } from "bun:test";
 import type { Subprocess } from "bun";
 import crypto from "node:crypto";
 import fs from "node:fs";
@@ -6,8 +6,6 @@ import path from "node:path";
 import zlib from "node:zlib";
 import { resolveYamlLspLaunch } from "../../src/harness/lsp/yaml-server.js";
 import { makeTmp } from "../helpers/tmp.js";
-
-setDefaultTimeout(60_000);
 
 const SPEC = "yaml-language-server@2.0.0";
 

@@ -41,11 +41,13 @@ export function miniPackage(options: { turbo?: boolean } = {}): string {
         {
           name: "fast",
           description: "fast behaviour",
+          hangBoundSec: 60,
           files: ["test/a.test.ts"],
         },
         {
           name: "other",
           description: "other behaviour",
+          hangBoundSec: 60,
           files: ["test/b.test.ts"],
         },
       ],
@@ -75,11 +77,13 @@ export function manifestSuites(): TestSuite[] {
         {
           name: "fast",
           description: "fast behaviour",
+          hangBoundSec: 60,
           files: ["test/a.test.ts"],
         },
         {
           name: "other",
           description: "other behaviour",
+          hangBoundSec: 60,
           files: ["test/b.test.ts"],
         },
       ],

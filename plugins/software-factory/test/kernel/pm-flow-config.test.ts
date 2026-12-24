@@ -160,7 +160,7 @@ function runsConfiguredPmFlow(): void {
     } finally {
       cleanupFlowRepo(repo);
     }
-  }, 90_000);
+  });
 }
 
 function appendsPmModeToConfiguredPmPrompt(): void {
@@ -198,7 +198,7 @@ function appendsPmModeToConfiguredPmPrompt(): void {
     } finally {
       cleanupFlowRepo(repo);
     }
-  }, 90_000);
+  });
 }
 
 function runsConfigOnlyStepOnRole(): void {
@@ -242,7 +242,7 @@ function runsConfigOnlyStepOnRole(): void {
     } finally {
       cleanupFlowRepo(repo);
     }
-  }, 90_000);
+  });
 }
 
 function runsPmDeriveAlone(): void {
@@ -268,7 +268,7 @@ function runsPmDeriveAlone(): void {
     } finally {
       cleanupFlowRepo(repo);
     }
-  }, 90_000);
+  });
 }
 
 function blocksAtInfraPmStep(): void {
@@ -296,7 +296,7 @@ function blocksAtInfraPmStep(): void {
     } finally {
       cleanupFlowRepo(repo);
     }
-  }, 90_000);
+  });
 }
 
 function runsPmStepsInsideStage(): void {
@@ -325,7 +325,7 @@ function runsPmStepsInsideStage(): void {
     } finally {
       cleanupFlowRepo(repo);
     }
-  }, 90_000);
+  });
 }
 
 function blocksBoundaryAtInfraPmStep(): void {
@@ -365,7 +365,7 @@ function blocksBoundaryAtInfraPmStep(): void {
     } finally {
       cleanupFlowRepo(repo);
     }
-  }, 90_000);
+  });
 }
 
 function refusesPmFlowShape(): void {

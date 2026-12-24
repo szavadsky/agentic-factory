@@ -47,7 +47,7 @@ function registerDispatchPassSignalsPart8(): void {
     } finally {
       cleanupFlowRepo(repo);
     }
-  }, 60_000);
+  });
 }
 
 describe("dispatch pass signals", () => {

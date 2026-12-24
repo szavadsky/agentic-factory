@@ -194,7 +194,7 @@ function registerDoneGoalSweep(): void {
       cleanup(goal);
       fs.rmSync(root, { recursive: true, force: true });
     }
-  }, 90_000);
+  });
 }
 
 async function record(
@@ -359,7 +359,7 @@ function registerAllRootsSweep(): void {
       for (const root of roots)
         fs.rmSync(root, { recursive: true, force: true });
     }
-  }, 90_000);
+  });
 }
 
 function stoppedGoalHarness(goal: E2EGoal): FakeHarness {
@@ -404,7 +404,7 @@ function registerStoppedGoalSweeps(): void {
     } finally {
       cleanup(goal);
     }
-  }, 90_000);
+  });
 }
 
 function registerTesterScratchSweep(): void {
@@ -433,7 +433,7 @@ function registerTesterScratchSweep(): void {
     } finally {
       cleanupFlowRepo(repo);
     }
-  }, 90_000);
+  });
 }
 
 describe("worktree sweep at launch and goal end", () => {

@@ -80,7 +80,7 @@ function registerFrontLadderPart11(): void {
     } finally {
       cleanup(goal);
     }
-  }, 90_000);
+  });
 }
 
 function registerFrontLadderPart12(): void {
@@ -115,7 +115,7 @@ function registerFrontLadderPart12(): void {
     } finally {
       cleanup(goal);
     }
-  }, 90_000);
+  });
 }
 
 function registerFrontLadderPart13(): void {
@@ -148,7 +148,7 @@ function registerFrontLadderPart13(): void {
     } finally {
       cleanup(goal);
     }
-  }, 90_000);
+  });
 }
 
 function registerFrontLadderPart14(): void {
@@ -177,7 +177,7 @@ function registerFrontLadderPart14(): void {
     } finally {
       cleanup(goal);
     }
-  }, 90_000);
+  });
 }
 
 function registerFrontLadderPart15(): void {
@@ -216,7 +216,7 @@ function registerFrontLadderPart15(): void {
     } finally {
       cleanup(goal);
     }
-  }, 90_000);
+  });
 }
 
 function registerFrontLadderPart16(): void {
@@ -251,7 +251,7 @@ function registerFrontLadderPart16(): void {
     } finally {
       cleanup(goal);
     }
-  }, 90_000);
+  });
 }
 
 function registerFrontLadderPart17(): void {
@@ -280,7 +280,7 @@ function registerFrontLadderPart17(): void {
     } finally {
       cleanup(goal);
     }
-  }, 90_000);
+  });
 }
 
 function registerFrontLadderPart18(): void {
@@ -315,7 +315,7 @@ function registerFrontLadderPart18(): void {
     } finally {
       cleanup(goal);
     }
-  }, 90_000);
+  });
 }
 
 describe("front ladder", () => {

@@ -4,14 +4,11 @@ import path from "node:path";
 import { flowPromptFindings } from "../../src/cli/commands/validate-prompt-findings.js";
 import { schemaFindings } from "../../src/cli/commands/validate-files.js";
 import {
-  asLaunchTarget,
-  loadConfigs,
   loadProcessConfig,
   processOverrideSchema,
 } from "../../src/kernel/config.js";
 import { requiredAliases } from "../../src/kernel/preflight/required-aliases.js";
 import { architectureFlowForReason } from "../../src/kernel/architect-flow.js";
-import { loadPrompts } from "../../src/kernel/prompts.js";
 import type { ArchitectureFlow } from "../../src/kernel/types.js";
 import {
   MANIFEST,
@@ -125,34 +122,10 @@ function overlayTest(): void {
   });
 }
 
-function authorPromptTest(): void {
-  it("renders one Output section with one outcome contract in the adjudicator and both reviewers", () => {
-    const repo = createTmpRepo();
-    try {
-      installPlugin(repo.dir);
-      const { process, run, repo: repoConfig } = loadConfigs(repo.dir);
-      const library = loadPrompts(process, asLaunchTarget(repo.dir), {
-        aliases: run.aliases,
-        run,
-        repo: repoConfig,
-      });
-      for (const name of ["adjudicator", "status-review", "codebase-review"]) {
-        const vars = library.placeholders(name).map((k) => [k, `x ${k}`]);
-        const text = library.render(name, Object.fromEntries(vars));
-        expect(text.match(/^## Output$/gm), name).toHaveLength(1);
-        expect(text.match(/^### Secondary — outcome$/gm), name).toHaveLength(1);
-        expect(text.match(/^## Outcome$/gm), name).toBeNull();
-      }
-    } finally {
-      repo.cleanup();
-    }
-  });
-}
-
 describe("self-improve plugin", () => {
   installTest();
 });
 
 describe("self-improve flows", () => {
-  overlayTest(), authorPromptTest();
+  overlayTest();
 });

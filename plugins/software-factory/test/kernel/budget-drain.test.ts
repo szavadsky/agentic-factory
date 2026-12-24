@@ -115,7 +115,7 @@ function registerIterationUSDBrakePart1(): void {
         expect(text).not.toContain("boundary: budget");
       },
     });
-  }, 60_000);
+  });
 
   it("counts every reported attempt toward the USD brake, equal to the metrics figure", async () => {
     await runDispatchScenario({
@@ -182,7 +182,7 @@ function registerIterationUSDBrakePart1(): void {
         );
       },
     });
-  }, 60_000);
+  });
 }
 
 function registerIterationUSDBrakePart2(): void {
@@ -248,7 +248,7 @@ function registerIterationUSDBrakePart2(): void {
         expect(state.tasks.b!.status).toBe("merged");
       },
     });
-  }, 60_000);
+  });
 }
 
 function registerIterationUSDBrakePart3(): void {
@@ -309,7 +309,7 @@ function registerIterationUSDBrakePart3(): void {
         );
       },
     });
-  }, 60_000);
+  });
 }
 
 function registerIterationUSDBrakePart4(): void {
@@ -346,7 +346,7 @@ function registerIterationUSDBrakePart4(): void {
         expect(state.tasks.task!.status).toBe("merged");
       },
     });
-  }, 60_000);
+  });
 }
 
 function registerIterationUSDBrakePart5(): void {
@@ -389,5 +389,5 @@ function registerIterationUSDBrakePart5(): void {
         expect(state.tasks.b!.status).toBe("merged");
       },
     });
-  }, 60_000);
+  });
 }

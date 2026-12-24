@@ -451,7 +451,7 @@ function registerConcernsInCheckTurn(): void {
     } finally {
       cleanupFlowRepo(repo);
     }
-  }, 60_000);
+  });
 
   it("carries the PM's blocking hold mark on open_concerns and omits empty pass marks", async () => {
     const { repo, goal } = setupFlowRepo({ aliases: ALIASES });
@@ -484,7 +484,7 @@ function registerConcernsInCheckTurn(): void {
     } finally {
       cleanupFlowRepo(repo);
     }
-  }, 60_000);
+  });
 }
 
 describe("plan checker: concerns", () => {

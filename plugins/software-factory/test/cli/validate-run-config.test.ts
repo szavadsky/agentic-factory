@@ -1,4 +1,4 @@
-import { describe, expect, it, setDefaultTimeout } from "bun:test";
+import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
 import { resolveHarnessBinaries } from "../../src/cli/harnesses.js";
@@ -23,10 +23,6 @@ import {
   writeFile,
 } from "../helpers/validate.js";
 import { captureConsole } from "../helpers/console-capture.js";
-
-// Pre-flight and Git fixtures spawn processes; heavy host load can exceed
-// the runner's 60 s per-test budget.
-setDefaultTimeout(180_000);
 
 const MISSING_ARCHITECT =
   'aliases.architect: required by boundary step "architect" but missing';

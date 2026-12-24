@@ -156,7 +156,7 @@ describe("KERNEL0 scenario 2 — last-call review decisions", () => {
         );
       },
     });
-  }, 60_000);
+  });
 
   it("merges a last-call approve with concerns and records them as debt", async () => {
     await runDispatchScenario({
@@ -256,5 +256,5 @@ describe("KERNEL0 scenario 2 — last-call review decisions", () => {
         expect(summary).toContain("last concern");
       },
     });
-  }, 60_000);
+  });
 });

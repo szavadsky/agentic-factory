@@ -195,7 +195,7 @@ describe("drained-epic roster carry composition", () => {
     } finally {
       cleanupFlowRepo(repo);
     }
-  }, 120_000);
+  });
 });
 
 describe("drained-epic roster escalated boundary", () => {
@@ -279,5 +279,5 @@ describe("drained-epic roster escalated boundary", () => {
     } finally {
       cleanup(goal);
     }
-  }, 120_000);
+  });
 });

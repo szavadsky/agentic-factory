@@ -142,5 +142,5 @@ describe("two folder-backend goals on one repository", () => {
     } finally {
       cleanupFlowRepo(repo);
     }
-  }, 120_000);
+  });
 });

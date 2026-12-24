@@ -1,18 +1,16 @@
 /**
  * Cache-key coverage of what tests read above the package: every path a test
- * reads through `treeFile` or `FACTORY_TREE_ROOT` (`tree-reads.ts`),
- * `INTENT.md` link target and tracked `.sh` file (the shell lint test scans
- * them all) must fall under `TREE_INPUTS`, or a cached suite replays green
- * over an edit to it. A lint pass, not a test: a new `.sh` file moves no
- * cache key, so a cached test would not run to see it.
+ * reads through `treeFile` or `FACTORY_TREE_ROOT` (`tree-reads.ts`) and
+ * tracked `.sh` file (the shell lint test scans them all) must fall under
+ * `TREE_INPUTS`, or a cached suite replays green over an edit to it. A lint
+ * pass, not a test: a new `.sh` file moves no cache key, so a cached test
+ * would not run to see it.
  */
 
 import fs from "node:fs";
 import path from "node:path";
 import { walkFiles } from "../src/core/files.js";
 import { hostOs } from "../src/core/os/index.js";
-import { intentLinkTargets } from "../src/kernel/intent-links.js";
-import { repoRel } from "../src/kernel/intent-slugs.js";
 import { TREE_INPUTS } from "./run-tests-cached-core.js";
 import { trackedShellFiles } from "./shell-lint.js";
 import { treeReads } from "./tree-reads.js";
@@ -51,20 +49,6 @@ function uncoveredReads(root: string, file: string): string[] {
   });
 }
 
-/** `INTENT.md` link targets in the tree that no tree input covers. */
-function intentLinks(treeRoot: string): string[] {
-  const intent = path.join(treeRoot, "INTENT.md");
-  if (!fs.existsSync(intent)) return [];
-  return intentLinkTargets(fs.readFileSync(intent, "utf8")).flatMap(
-    (target) => {
-      const rel = repoRel(treeRoot, path.resolve(treeRoot, target));
-      return rel === undefined || isTreeInput(rel)
-        ? []
-        : [`INTENT.md links ${rel}`];
-    },
-  );
-}
-
 /** Tracked `.sh` files outside the package that no tree input covers. */
 function shellFiles(treeRoot: string): string[] {
   return trackedShellFiles(treeRoot)
@@ -81,11 +65,7 @@ export function treeInputsProblems(root: string, treeRoot: string): string[] {
   if (!fs.existsSync(path.join(treeRoot, PACKAGE_PATH, "package.json"))) {
     return [];
   }
-  return [
-    ...testReads(root),
-    ...intentLinks(treeRoot),
-    ...shellFiles(treeRoot),
-  ].map(
+  return [...testReads(root), ...shellFiles(treeRoot)].map(
     (problem) =>
       `tree inputs lint: ${problem}; cover it in TREE_INPUTS (scripts/run-tests-cached-core.ts)`,
   );

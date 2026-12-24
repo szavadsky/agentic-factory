@@ -108,7 +108,7 @@ describe("harness exit ownership", () => {
       await killSurvivor(dir);
       await removeDir(dir);
     }
-  }, 120_000);
+  });
 
   it("a leader that exits during the term grace is not SIGKILLed", async () => {
     let exited = false;
@@ -193,5 +193,5 @@ setTimeout(() => process.exit(0), 100);
       await killSurvivor(dir);
       await removeDir(dir);
     }
-  }, 120_000);
+  });
 });

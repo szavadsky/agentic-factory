@@ -165,7 +165,7 @@ describe("steer attribution edges", () => {
     } finally {
       cleanupFlowRepo(ctx.repo);
     }
-  }, 60_000);
+  });
 
   it("keeps both architects when one epic PM first routes a shared steer as spike", async () => {
     const ctx = await makeCtx(2);
@@ -194,7 +194,7 @@ describe("steer attribution edges", () => {
     } finally {
       cleanupFlowRepo(ctx.repo);
     }
-  }, 60_000);
+  });
 
   it("answers an epic-attributed steer from that epic's PM", async () => {
     const ctx = await makeCtx(2);
@@ -213,7 +213,7 @@ describe("steer attribution edges", () => {
     } finally {
       cleanupFlowRepo(ctx.repo);
     }
-  }, 60_000);
+  });
 
   it("writes an epic-attributed spike task under that epic", async () => {
     const ctx = await makeCtx(2);
@@ -233,7 +233,7 @@ describe("steer attribution edges", () => {
     } finally {
       cleanupFlowRepo(ctx.repo);
     }
-  }, 60_000);
+  });
 
   it("refuses an attribution at depth 1, where no epic PM exists", async () => {
     const ctx = await makeCtx(1);
@@ -255,7 +255,7 @@ describe("steer attribution edges", () => {
     } finally {
       cleanupFlowRepo(ctx.repo);
     }
-  }, 60_000);
+  });
 
   it("names both attributed epics in each epic PM's steer turn", async () => {
     const ctx = await makeCtx(2);
@@ -287,5 +287,5 @@ describe("steer attribution edges", () => {
     } finally {
       cleanupFlowRepo(ctx.repo);
     }
-  }, 60_000);
+  });
 });

@@ -119,7 +119,6 @@ describe("boundary turns run beside a merge gate scratch slot", () => {
         fs.rmSync(shared, { recursive: true, force: true });
       }
     },
-    300_000,
   );
 });
 
@@ -152,7 +151,7 @@ describe("boundary turn writes", () => {
     } finally {
       cleanup(goal);
     }
-  }, 180_000);
+  });
 
   it("does not fail a boundary turn when the goal branch moves during it", async () => {
     const goal = makeGoal();
@@ -195,7 +194,7 @@ describe("boundary turn writes", () => {
     } finally {
       cleanup(goal);
     }
-  }, 180_000);
+  });
 });
 
 async function holdsSteerPMTurnUntilMergeReleasesPart1(

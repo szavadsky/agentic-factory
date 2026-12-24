@@ -62,7 +62,7 @@ describe("cut baseline evidence rechecks", () => {
     } finally {
       cleanupFlowRepo(repo);
     }
-  }, 240_000);
+  });
 
   it("keeps the original tuple when an infra recheck ends infra again, then recovers", async () => {
     const { repo, goal } = setupFlowRepo({
@@ -116,7 +116,7 @@ describe("cut baseline evidence rechecks", () => {
     } finally {
       cleanupFlowRepo(repo);
     }
-  }, 240_000);
+  });
 
   it("preserves the original tuple across a failed scratch setup and rechecks it after", async () => {
     const { repo, goal } = setupFlowRepo({
@@ -172,5 +172,5 @@ describe("cut baseline evidence rechecks", () => {
     } finally {
       cleanupFlowRepo(repo);
     }
-  }, 240_000);
+  });
 });

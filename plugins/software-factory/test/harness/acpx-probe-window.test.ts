@@ -1,4 +1,4 @@
-import { describe, expect, it, setDefaultTimeout } from "bun:test";
+import { describe, expect, it } from "bun:test";
 import path from "node:path";
 import { createWindowObserver } from "../../src/core/os/window-observer.js";
 import type { AcpxConfig } from "../../src/harness/acpx/config.js";
@@ -17,8 +17,6 @@ const ACPX: AcpxConfig = {
   effort: { configId: "thought_level" },
   usage: { cache: true, command: "/session" },
 };
-
-if (process.platform === "win32") setDefaultTimeout(180_000);
 
 describe.skipIf(process.platform !== "win32")(
   "acpx /session capture windows",

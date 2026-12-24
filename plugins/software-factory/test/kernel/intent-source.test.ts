@@ -238,21 +238,17 @@ describe("intent source steer", () => {
   it.skipIf(process.platform === "win32")(
     "edits the repo file a pointer note names, commits it on the goal branch and leaves the note untouched",
     carriesSteerIntoRepoIntent,
-    60_000,
   );
   it.skipIf(process.platform === "win32")(
     "edits only the repo file a central intent index links, commits it on the goal branch and leaves the index untouched",
     carriesSteerIntoLinkedRepoIntent,
-    60_000,
   );
   it.skipIf(process.platform === "win32")(
     "restores a half-edited repo intent and hands the steer to the architect",
     restoresRepoIntentWhenAgentCarriesNothing,
-    60_000,
   );
   it.skipIf(process.platform === "win32")(
     "keeps the pointer note out of the intent turn even when the agent edits it",
     keepsPointerNoteWhenAgentEditsIt,
-    60_000,
   );
 });

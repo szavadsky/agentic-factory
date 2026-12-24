@@ -55,7 +55,7 @@ describe("droppedImplementDiff", () => {
       "goal first\nmid\nimplement tail\n",
     );
     expect(repo!.readFile("ledger.test.ts")).toBe("implement ledger\n");
-  }, 300_000);
+  });
 });
 
 const KERNEL = "plugins/software-factory/test/kernel";
@@ -205,7 +205,7 @@ describe("droppedImplementDiff on the named ledger suites", () => {
       LEDGER_TIMESTAMPS,
       LEDGER,
     ]);
-  }, 300_000);
+  });
 
   it("flags nothing when the goal and implement changes land in one clean merge", async () => {
     const { head, branch } = namedHistory();
@@ -223,7 +223,7 @@ describe("droppedImplementDiff on the named ledger suites", () => {
     expect(repo!.readFile(DIGEST_FIXTURES)).toContain("fixtureRoot");
     expect(repo!.readFile(LEDGER)).toContain("gate-identity-ledger-timestamps");
     expect(repo!.readFile(LEDGER)).toContain("// fmt");
-  }, 300_000);
+  });
 });
 
 /** Base, goal and implement histories over one renamable file. */
@@ -274,7 +274,7 @@ describe("droppedImplementDiff across renames", () => {
       [],
     );
     expect(repo!.readFile("goal-name.txt")).toContain("implement line 12");
-  }, 300_000);
+  });
 
   it("keeps an implement rename the goal head's edit blends into", async () => {
     const { head, branch } = renameHistory({
@@ -293,7 +293,7 @@ describe("droppedImplementDiff across renames", () => {
     );
     expect(repo!.readFile("branch-name.txt")).toContain("goal line 1");
     expect(repo!.readFile("branch-name.txt")).toContain("implement line 12");
-  }, 300_000);
+  });
 });
 
 /** Base, a goal head that edits contents, and an implement branch that only renames. */
@@ -319,7 +319,7 @@ describe("droppedImplementDiff on a pure implement rename", () => {
     expect(await droppedImplementDiff(repo!.dir, head, branch, head)).toEqual([
       "branch-name.txt",
     ]);
-  }, 300_000);
+  });
 
   it("flags nothing when the clean merge carries the goal edit at the new name", async () => {
     const { head, branch } = pureRenameHistory();
@@ -332,7 +332,7 @@ describe("droppedImplementDiff on a pure implement rename", () => {
     );
     expect(repo!.readFile("branch-name.txt")).toContain("goal line 1");
     expect(repo!.readFile("branch-name.txt")).toContain("line 12");
-  }, 300_000);
+  });
 });
 
 /**
@@ -403,7 +403,7 @@ describe("failOnDroppedDiff on incomplete evidence and bounded display", () => {
     expect(recorded[0]!.cause.detail).toContain(
       "preservation evidence incomplete",
     );
-  }, 300_000);
+  });
 
   it("bounds the recorded detail display while the record keeps every dropped path", async () => {
     repo = createTmpRepo();
@@ -453,5 +453,5 @@ describe("failOnDroppedDiff on incomplete evidence and bounded display", () => {
     expect(recorded[0]!.cause.detail).not.toContain("f21.txt");
     expect(recorded[0]!.droppedDiff).toEqual(expected);
     expect(recorded[0]!.droppedDiff).toHaveLength(25);
-  }, 300_000);
+  });
 });

@@ -447,5 +447,5 @@ describe("a cleanliness rule flagging every changed file", () => {
         ).toBe(true);
       },
     });
-  }, 60_000);
+  });
 });

@@ -108,7 +108,7 @@ describe("resume boundary — architect routing has an outlet", () => {
       restoreWarn();
       repo.cleanup();
     }
-  }, 120_000);
+  });
 
   it("variant B: an underivable live finding runs the architect boundary in the same launch", async () => {
     const { repo, goalDir, taskDir, store } = await deltaI5Goal(true);
@@ -125,7 +125,7 @@ describe("resume boundary — architect routing has an outlet", () => {
       restoreWarn();
       repo.cleanup();
     }
-  }, 120_000);
+  });
 });
 
 async function variantCleanFrozenBaseResumePart1(

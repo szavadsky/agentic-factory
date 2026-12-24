@@ -1,4 +1,4 @@
-import { describe, expect, it, setDefaultTimeout } from "bun:test";
+import { describe, expect, it } from "bun:test";
 import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
@@ -6,8 +6,6 @@ import { SCRATCH_OWNER_FILE } from "../../src/core/scratch-owner.js";
 import { waitDead, waitForCondition } from "../helpers/process.js";
 import { STUB_OWNERS, type StubOwner } from "../helpers/stub-owner.js";
 import { createAcpxStub } from "./acpx-stub.js";
-
-if (process.platform === "win32") setDefaultTimeout(60_000);
 
 /** Ownership records the stub has appended so far. */
 function readOwners(file: string): StubOwner[] {
@@ -69,7 +67,7 @@ describe("acpx stub cleanup", () => {
     } finally {
       stub.cleanup();
     }
-  }, 60_000);
+  });
 
   it("stamps the stub dir with the current process pid", () => {
     const stub = createAcpxStub();

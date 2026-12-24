@@ -97,7 +97,7 @@ describe("plan review session hygiene", () => {
     } finally {
       cleanupFlowRepo(repo);
     }
-  }, 90_000);
+  });
 });
 
 async function startsEveryPlanReviewFreshDiscardsPart1(
@@ -243,7 +243,7 @@ function deliveryGuardPart1() {
     } finally {
       cleanup(goal);
     }
-  }, 60_000);
+  });
 }
 
 function deliveryGuardPart2() {
@@ -279,7 +279,7 @@ function deliveryGuardPart2() {
     } finally {
       cleanup(goal);
     }
-  }, 60_000);
+  });
 }
 
 function deliveryGuardPart3() {
@@ -303,7 +303,7 @@ function deliveryGuardPart3() {
     } finally {
       cleanup(goal);
     }
-  }, 60_000);
+  });
 }
 
 async function storesCompactedRefReDerivesAfterPart1(
@@ -390,7 +390,6 @@ function registerArchitectSessionContinuityPart1(): void {
         cleanup(goal);
       }
     },
-    90_000,
   );
 
   it("does not resume when the harness says it cannot", async () => {
@@ -419,7 +418,7 @@ function registerArchitectSessionContinuityPart1(): void {
     } finally {
       cleanup(goal);
     }
-  }, 60_000);
+  });
 }
 
 async function launchFirstCrossHarnessArchitect(
@@ -482,5 +481,5 @@ function registerArchitectSessionContinuityPart2(): void {
     } finally {
       cleanup(goal);
     }
-  }, 90_000);
+  });
 }

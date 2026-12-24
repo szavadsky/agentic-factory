@@ -52,7 +52,7 @@ function registerEndOfTurnCompactionPart1(): void {
         expect(record.session?.compacted).toBe(false);
       },
     });
-  }, 60_000);
+  });
 }
 
 function registerEndOfTurnCompactionPart2(): void {
@@ -73,7 +73,7 @@ function registerEndOfTurnCompactionPart2(): void {
         expect(record.session?.compacted).toBe(false);
       },
     });
-  }, 60_000);
+  });
 }
 
 function registerEndOfTurnCompactionPart3(): void {
@@ -110,7 +110,7 @@ function registerEndOfTurnCompactionPart3(): void {
     } finally {
       cleanupFlowRepo(repo);
     }
-  }, 60_000);
+  });
 }
 
 function registerEndOfTurnCompactionPart4(): void {
@@ -139,7 +139,7 @@ function registerEndOfTurnCompactionPart4(): void {
     } finally {
       cleanupFlowRepo(repo);
     }
-  }, 60_000);
+  });
 }
 
 function registerEndOfTurnCompactionPart5(): void {
@@ -204,7 +204,7 @@ function registerEndOfTurnCompactionPart5(): void {
     } finally {
       cleanupFlowRepo(repo);
     }
-  }, 60_000);
+  });
 }
 
 function registerSessionPortabilityPart1(): void {
@@ -337,7 +337,7 @@ function registerSessionPortabilityPart2(): void {
   it("resumes the recording harness and refuses a session the alias no longer routes to", async () => {
     const scope1 = await resumesRecordingHarnessPart1();
     await resumesRecordingHarnessPart2(scope1);
-  }, 60_000);
+  });
 }
 
 describe("session portability", () => {

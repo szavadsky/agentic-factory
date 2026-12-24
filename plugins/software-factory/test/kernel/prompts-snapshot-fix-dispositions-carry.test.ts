@@ -56,7 +56,7 @@ function registerFixDispositionsCarryPart1(): void {
     } finally {
       cleanupFlowRepo(repo);
     }
-  }, 60_000);
+  });
 }
 
 function registerFixDispositionsCarryPart2(): void {
@@ -115,7 +115,7 @@ function registerFixDispositionsCarryPart3(): void {
     } finally {
       cleanupFlowRepo(repo);
     }
-  }, 60_000);
+  });
 }
 
 function registerFixDispositionsCarryPart4(): void {
@@ -183,7 +183,7 @@ function registerFixDispositionsCarryPart4(): void {
     } finally {
       cleanupFlowRepo(repo);
     }
-  }, 60_000);
+  });
 }
 
 describe("fix dispositions carry", () => {

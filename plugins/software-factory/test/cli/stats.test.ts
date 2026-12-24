@@ -125,7 +125,7 @@ describe("factory stats", () => {
     } finally {
       cleanupFlowRepo(goal.repo);
     }
-  }, 30_000);
+  });
 
   it("fails loudly for a goal with no artifact directory", async () => {
     const goal = setupFlowRepo({ goal: "demo" });
@@ -142,7 +142,7 @@ describe("factory stats", () => {
     } finally {
       cleanupFlowRepo(goal.repo);
     }
-  }, 30_000);
+  });
 
   it("prints an empty report when the artifact root holds no goal", async () => {
     const goal = setupFlowRepo({ goal: "demo" });
@@ -154,5 +154,5 @@ describe("factory stats", () => {
     } finally {
       cleanupFlowRepo(goal.repo);
     }
-  }, 30_000);
+  });
 });

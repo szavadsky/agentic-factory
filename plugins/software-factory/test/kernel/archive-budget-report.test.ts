@@ -376,7 +376,7 @@ describe("archive budget at the boundary", () => {
     } finally {
       cleanupFlowRepo(repo);
     }
-  }, 60_000);
+  });
 
   it("records accept for an in-envelope turn and stays silent in the pack", async () => {
     const { repo, goal } = setupFlowRepo({ goal: "demo" });
@@ -399,7 +399,7 @@ describe("archive budget at the boundary", () => {
     } finally {
       cleanupFlowRepo(repo);
     }
-  }, 60_000);
+  });
 
   it("records no baseline turn on a first boundary", async () => {
     const { repo, goal } = setupFlowRepo({ goal: "demo" });
@@ -420,5 +420,5 @@ describe("archive budget at the boundary", () => {
     } finally {
       cleanupFlowRepo(repo);
     }
-  }, 60_000);
+  });
 });

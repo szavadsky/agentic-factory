@@ -440,7 +440,6 @@ describe("real backend end-to-end across git and repo-xml", () => {
         cleanupFixture(fixture);
       }
     },
-    180_000,
   );
 });
 
@@ -455,6 +454,5 @@ describe("nested workspace layout in repo-xml task trees", () => {
         cleanupFixture(fixture);
       }
     },
-    180_000,
   );
 });

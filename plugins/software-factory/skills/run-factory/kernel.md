@@ -45,7 +45,7 @@ bun bin/factory.ts prompts  --dry-run --repo <path> [--out <dir>]
 | `schemas` | Writes every kernel schema as JSON Schema (`task`, `outcome`, `qa`, `hold`, `class`, `infra`, `repo`, `run`, `process`, `gate`, `status`, `record`) for editors and the artifact LSP. |
 | `prompts --dry-run` | Renders every turn prompt exactly as a run would send it: the role instruction with prepared file path references, the launch-folder block and its prepared file bodies, the raw messages, any partials and the rendered subagent definition, plus the launch-folder template itself. Prints to stdout, or writes one file per render under `--out`, so prompt shadows and config edits can be inspected before a run. |
 
-Prompt variables are defined once in `src/kernel/prompt-var-registry.ts` and the lint gate fails on unregistered references or unused entries. Prompts live in the mirrored `top/` + `include/` tree and overlay per mirrored file (see config.md prompt overrides).
+Prompt variables are registered once, with level and sample, in `src/kernel/prompt-var-registry.ts` and the lint gate fails on unregistered references or unused entries. Prompts live in the mirrored `top/` + `include/` tree and overlay per mirrored file (see config.md prompt overrides).
 
 A launch from a pin also reads that pin's `gate.yaml`: an absent or invalid
 record refuses the run before any goal write, and a red one warns in `status`.

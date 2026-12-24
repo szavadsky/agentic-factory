@@ -121,7 +121,7 @@ function registerTurnFailuresOutcomeCrashAndWallClockHandlingPart1(): void {
     } finally {
       cleanupFlowRepo(repo);
     }
-  }, 60_000);
+  });
 }
 
 function registerTurnFailuresOutcomeCrashAndWallClockHandlingPart2(): void {
@@ -177,7 +177,7 @@ function registerTurnFailuresOutcomeCrashAndWallClockHandlingPart2(): void {
     } finally {
       cleanupFlowRepo(repo);
     }
-  }, 60_000);
+  });
 }
 
 function registerTurnFailuresOutcomeCrashAndWallClockHandlingPart3(): void {
@@ -218,7 +218,7 @@ function registerTurnFailuresOutcomeCrashAndWallClockHandlingPart3(): void {
         expect(state.tasks.a!.status).not.toBe("merged");
       },
     });
-  }, 60_000);
+  });
 }
 
 function registerTurnFailuresOutcomeCrashAndWallClockHandlingPart4(): void {
@@ -271,7 +271,7 @@ function registerTurnFailuresOutcomeCrashAndWallClockHandlingPart4(): void {
         ).toHaveLength(0);
       },
     });
-  }, 60_000);
+  });
 }
 
 function registerTurnFailuresOutcomeCrashAndWallClockHandlingPart5(): void {
@@ -286,7 +286,7 @@ function registerTurnFailuresOutcomeCrashAndWallClockHandlingPart5(): void {
     } finally {
       cleanupFlowRepo(repo);
     }
-  }, 60_000);
+  });
 }
 
 function registerTurnFailuresOutcomeCrashAndWallClockHandlingPart6(): void {
@@ -319,7 +319,7 @@ function registerTurnFailuresOutcomeCrashAndWallClockHandlingPart6(): void {
         });
       },
     });
-  }, 60_000);
+  });
 }
 
 function registerTurnFailuresOutcomeCrashAndWallClockHandlingPart7(): void {
@@ -346,7 +346,7 @@ function registerTurnFailuresOutcomeCrashAndWallClockHandlingPart7(): void {
         expect(state.tasks.a!.turns).toBe(1);
       },
     });
-  }, 60_000);
+  });
 }
 
 function registerTurnFailuresOutcomeCrashAndWallClockHandlingPart8(): void {
@@ -417,7 +417,6 @@ function registerTurnFailuresOutcomeCrashAndWallClockHandlingPart8(): void {
         cleanupFlowRepo(repo);
       }
     },
-    60_000,
   );
 }
 
@@ -469,5 +468,5 @@ function registerTurnFailuresOutcomeCrashAndWallClockHandlingPart9(): void {
     } finally {
       cleanupFlowRepo(repo);
     }
-  }, 60_000);
+  });
 }

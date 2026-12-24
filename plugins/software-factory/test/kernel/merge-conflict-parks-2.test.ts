@@ -170,7 +170,7 @@ function registerStewardOutage(): void {
     } finally {
       cleanupFlowRepo(repo);
     }
-  }, 240_000);
+  });
 }
 
 function registerAmendedConflict(): void {
@@ -183,7 +183,7 @@ function registerAmendedConflict(): void {
     } finally {
       cleanupFlowRepo(repo);
     }
-  }, 60_000);
+  });
 }
 
 describe("merge-conflict-parks", () => {

@@ -32,11 +32,7 @@ async function relaunchesOverOperatorEdit(): Promise<void> {
 
 describe("KERNEL0 scenario over every artifact backend", () => {
   describe("same-repo landing", () => {
-    // Two full launches: over 60 s on a loaded host.
-    it(
-      "relaunches over an artifact changed after the first launch",
-      () => relaunchesOverOperatorEdit(),
-      300_000,
-    );
+    it("relaunches over an artifact changed after the first launch", () =>
+      relaunchesOverOperatorEdit());
   });
 });

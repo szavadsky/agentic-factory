@@ -208,7 +208,7 @@ describe("the pre-existing mark reaches the checks", () => {
       ["js", "inherited"],
       ["lint", "new"],
     ]);
-  }, 60_000);
+  });
 });
 
 describe("the pre-existing mark reaches the reviewer's input", () => {

@@ -102,7 +102,6 @@ describe("multi-repo landing", () => {
         cleanupProbe(probe);
       }
     },
-    90_000,
   );
 
   it("never touches a repo whose tree did not change", async () => {
@@ -146,7 +145,7 @@ describe("multi-repo landing", () => {
     } finally {
       for (const repo of projects) cleanupFlowRepo(repo);
     }
-  }, 90_000);
+  });
 
   it("zero-ahead task finishes and unblocks its dependent", async () => {
     const { projects, goal } = makeWorkspace(2, [
@@ -203,7 +202,7 @@ describe("multi-repo landing", () => {
     } finally {
       for (const repo of projects) cleanupFlowRepo(repo);
     }
-  }, 90_000);
+  });
 
   it("empty-squash task finishes without advancing any repo", async () => {
     const { projects, goal } = makeWorkspace(2, [
@@ -263,7 +262,7 @@ describe("multi-repo landing", () => {
     } finally {
       for (const repo of projects) cleanupFlowRepo(repo);
     }
-  }, 90_000);
+  });
 
   it("partial zero-ahead repo is skipped while the changed repo lands", async () => {
     const { projects, goal } = makeWorkspace(2, [
@@ -303,7 +302,7 @@ describe("multi-repo landing", () => {
     } finally {
       for (const repo of projects) cleanupFlowRepo(repo);
     }
-  }, 90_000);
+  });
 
   it("missing task branch routes to the decider", async () => {
     const { projects, goal } = makeWorkspace(2, [
@@ -347,7 +346,7 @@ describe("multi-repo landing", () => {
     } finally {
       for (const repo of projects) cleanupFlowRepo(repo);
     }
-  }, 90_000);
+  });
 });
 
 describe("squash failure classification", () => {
@@ -403,7 +402,7 @@ describe("squash failure classification", () => {
     } finally {
       cleanupFlowRepo(repo);
     }
-  }, 90_000);
+  });
 
   it("classifies a failed squash without unmerged paths as merge-failed and never dispatches resolve", async () => {
     const { repo, goal } = setupFlowRepo({
@@ -464,5 +463,5 @@ describe("squash failure classification", () => {
     } finally {
       cleanupFlowRepo(repo);
     }
-  }, 90_000);
+  });
 });

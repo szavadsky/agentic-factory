@@ -96,7 +96,7 @@ describe("run-tests-cached gate deadline", () => {
     const hit = runWithDeadline(pkg, cache, junit, deadlineEnv(2_500_000));
     expect(hit.code).toBe(0);
     expect(hit.output).toMatch(HIT);
-  }, 300_000);
+  });
 
   it("honors a tighter suite timeout over the gate deadline through turbo", () => {
     const pkg = observerPackage();
@@ -109,7 +109,7 @@ describe("run-tests-cached gate deadline", () => {
     expect(run.code).toBe(0);
     expect(observedTimeout(pkg)).toBeGreaterThan(400);
     expect(observedTimeout(pkg)).toBeLessThanOrEqual(500);
-  }, 300_000);
+  });
 
   it("expires at once on an already-passed gate deadline instead of the runner default", () => {
     const pkg = observerPackage();
@@ -121,5 +121,5 @@ describe("run-tests-cached gate deadline", () => {
     expect(run.code).not.toBe(0);
     expect(run.output).toContain("suite deadline 0.001s exceeded");
     expect(elapsedMs).toBeLessThan(120_000);
-  }, 300_000);
+  });
 });

@@ -83,7 +83,7 @@ describe("dev CI/CD concern dispatch ordering", () => {
     const contIdx = records.findIndex((r) => r.slug === "cont");
     expect(pipelineIdx).toBeGreaterThan(-1);
     expect(contIdx).toBeGreaterThan(pipelineIdx);
-  }, 60_000);
+  });
 });
 
 async function runAdvisoryDispatch(opts: {
@@ -185,7 +185,7 @@ function staysLoudAsInfra(
     expect(state.cicdConcern?.repairSlug).toBeUndefined();
     expect(state.cicdConcern?.pipelineSeq).toBeUndefined();
     expect(state.cicdConcern?.blocking).toBeUndefined();
-  }, 60_000);
+  });
 }
 
 describe("dev CI/CD concern architect and failure dispatch", () => {
@@ -269,7 +269,7 @@ describe("dev CI/CD concern architect and failure dispatch", () => {
     expect(finalState.tasks["dev-blocked"]?.status).toBe("merged");
     expect(finalState.tasks["cicd-repair-1"]?.status).toBe("merged");
     expect(finalState.tasks.spk?.status).toBe("finished");
-  }, 60_000);
+  });
 
   it("a failing cannot-close concern blocks development while its emergency repair runs, then resumes after it lands", async () => {
     const flowRepo = setupFlowRepo({
@@ -345,7 +345,7 @@ describe("dev CI/CD concern architect and failure dispatch", () => {
     expect(finalState.cicdConcern).toBeUndefined();
     expect(finalState.tasks["dev-2"]?.status).toBe("merged");
     expect(finalState.tasks["cicd-repair-1"]?.status).toBe("merged");
-  }, 60_000);
+  });
 
   for (const kind of ["failing", "too-slow"] as const) {
     it.skipIf(process.platform === "win32" && kind === "failing")(
@@ -375,7 +375,6 @@ describe("dev CI/CD concern architect and failure dispatch", () => {
         expect(state.cicdConcern?.pipelineSeq).toBe(pipeline?.seq);
         expect(state.tasks["dev-2"]?.status).toBe("merged");
       },
-      60_000,
     );
   }
 
@@ -406,7 +405,7 @@ describe("dev CI/CD concern architect and failure dispatch", () => {
     expect(state.cicdConcern?.repairSlug).toBeUndefined();
     expect(state.cicdConcern?.pipelineSeq).toBe(pipeline?.seq);
     expect(state.tasks["dev-2"]?.status).toBe("merged");
-  }, 60_000);
+  });
 
   it("defers a failing concern as advisory when the configured devPipeline command cannot start", async () => {
     const { res, state, pipeline, dev2Started } = await runAdvisoryDispatch({
@@ -426,7 +425,7 @@ describe("dev CI/CD concern architect and failure dispatch", () => {
     expect(state.cicdConcern?.repairSlug).toBeUndefined();
     expect(state.cicdConcern?.pipelineSeq).toBe(pipeline?.seq);
     expect(state.tasks["dev-2"]?.status).toBe("merged");
-  }, 60_000);
+  });
 
   it("defers a failing concern as advisory when the configured devPipeline outlives the tests gate bound", async () => {
     const { res, state, atPipeline, pipeline, dev2Started } =
@@ -453,7 +452,7 @@ describe("dev CI/CD concern architect and failure dispatch", () => {
     // incident's evidence lifetime; already-dispatched dev-2 still merges.
     expect(state.cicdConcern).toBeUndefined();
     expect(state.tasks["dev-2"]?.status).toBe("merged");
-  }, 120_000);
+  });
 
   staysLoudAsInfra(reposToClean);
 });

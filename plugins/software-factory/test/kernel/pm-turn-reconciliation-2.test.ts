@@ -148,7 +148,7 @@ function registerPMTurnReconciliationPart6(): void {
     } finally {
       cleanup(goal);
     }
-  }, 60_000);
+  });
 }
 
 function registerPMTurnReconciliationPart7(): void {

@@ -78,7 +78,7 @@ describe("implicit subscription semaphores", () => {
     } finally {
       cleanupFlowRepo(repo);
     }
-  }, 60_000);
+  });
 
   it("lets an explicit declaration override the implicit max-1 subscription semaphore", async () => {
     const { repo, goal } = setupFlowRepo({
@@ -127,5 +127,5 @@ describe("implicit subscription semaphores", () => {
     } finally {
       cleanupFlowRepo(repo);
     }
-  }, 60_000);
+  });
 });

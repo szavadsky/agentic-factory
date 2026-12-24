@@ -104,7 +104,7 @@ describe("dev CI/CD concern kernel flaky recovery", () => {
     );
     expect(state.cicdConcern).toBeUndefined();
     expect(state.tasks["dev-blocked"]?.status).toBe("merged");
-  }, 60_000);
+  });
 
   it("bounds a red named-file re-run at two attempts and opens an emergency repair", async () => {
     const flowRepo = setupFlowRepo({
@@ -175,7 +175,7 @@ describe("dev CI/CD concern kernel flaky recovery", () => {
     expect(state.cicdConcern).toBeUndefined();
     expect(state.tasks["dev-blocked"]?.status).toBe("merged");
     expect(state.tasks["cicd-repair-1"]?.status).toBe("merged");
-  }, 60_000);
+  });
 
   it("re-runs the full tests gate once when the concern names no test file", async () => {
     const flowRepo = setupFlowRepo({
@@ -230,7 +230,7 @@ describe("dev CI/CD concern kernel flaky recovery", () => {
     );
     expect(state.cicdConcern).toBeUndefined();
     expect(state.tasks["dev-1"]?.status).toBe("merged");
-  }, 60_000);
+  });
 });
 describe("dev CI/CD concern advisory derivation", () => {
   it("derives blocking:false only for a pipeline that could not start; a failing cannot-close run stays blocking", () => {

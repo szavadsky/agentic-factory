@@ -62,7 +62,6 @@ describe("seam reap rule — env marker identity", () => {
         fs.rmSync(dir, { recursive: true, force: true });
       }
     },
-    180_000,
   );
 
   it.skipIf(process.platform === "win32")(
@@ -92,7 +91,6 @@ describe("seam reap rule — env marker identity", () => {
         fs.rmSync(dir, { recursive: true, force: true });
       }
     },
-    180_000,
   );
 
   it.skipIf(process.platform === "win32")(
@@ -131,7 +129,6 @@ describe("seam reap rule — env marker identity", () => {
         fs.rmSync(dir, { recursive: true, force: true });
       }
     },
-    180_000,
   );
 
   it("passes the marker through bwrap unchanged", async () => {
@@ -156,5 +153,5 @@ describe("seam reap rule — env marker identity", () => {
     } finally {
       fs.rmSync(dir, { recursive: true, force: true });
     }
-  }, 180_000);
+  });
 });

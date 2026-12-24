@@ -76,7 +76,7 @@ describe("config reload per turn", () => {
     } finally {
       cleanupFlowRepo(repo);
     }
-  }, 60_000);
+  });
 
   it("keeps the running config and records a warning on an invalid edit", async () => {
     const { repo, goal } = setupFlowRepo();
@@ -132,7 +132,7 @@ describe("config reload per turn", () => {
     } finally {
       cleanupFlowRepo(repo);
     }
-  }, 60_000);
+  });
 
   it("runs the next architect turn on a mid-launch alias edit", async () => {
     const { repo, goal } = setupFlowRepo();
@@ -221,7 +221,7 @@ describe("config reload per turn", () => {
     } finally {
       cleanupFlowRepo(repo);
     }
-  }, 60_000);
+  });
 
   it("reloads on a mid-launch repo-layer edit", async () => {
     const { repo, goal } = setupFlowRepo();
@@ -263,7 +263,7 @@ describe("config reload per turn", () => {
     } finally {
       cleanupFlowRepo(repo);
     }
-  }, 60_000);
+  });
 
   it("reloads on a mid-launch run extends-parent edit", async () => {
     const { repo, goal } = setupFlowRepo();
@@ -330,5 +330,5 @@ describe("config reload per turn", () => {
     } finally {
       cleanupFlowRepo(repo);
     }
-  }, 60_000);
+  });
 });

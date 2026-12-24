@@ -74,7 +74,7 @@ try {
       const detail = failures.map(describe).join("; ");
       throw new AggregateError(failures, `temp cleanup failed: ${detail}`);
     }
-  }, 120_000);
+  });
 } catch (err) {
   if (
     !(err instanceof Error) ||

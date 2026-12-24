@@ -95,7 +95,7 @@ function registerCheckerPrecedesArchitect(): void {
     } finally {
       cleanupFlowRepo(repo);
     }
-  }, 90_000);
+  });
 }
 
 function registerInfraCheckerReason(): void {
@@ -141,7 +141,7 @@ function registerInfraCheckerReason(): void {
     } finally {
       cleanupFlowRepo(repo);
     }
-  }, 90_000);
+  });
 }
 
 function registerCleanCheckerRecord(): void {
@@ -169,7 +169,7 @@ function registerCleanCheckerRecord(): void {
     } finally {
       cleanupFlowRepo(repo);
     }
-  }, 90_000);
+  });
 }
 
 describe("plan checker every consult", () => {

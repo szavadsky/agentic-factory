@@ -74,7 +74,7 @@ describe("analysis task type", () => {
       fs.rmSync(delivered.dir, { recursive: true, force: true });
       cleanup(goal);
     }
-  }, 90_000);
+  });
 
   it("reviews and merges an analysis that changed the tree", async () => {
     const goal = makeGoal();
@@ -98,5 +98,5 @@ describe("analysis task type", () => {
     } finally {
       cleanup(goal);
     }
-  }, 90_000);
+  });
 });

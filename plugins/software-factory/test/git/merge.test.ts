@@ -66,7 +66,7 @@ describe("Merge conflict detection (§7)", () => {
     ).stdout.trim();
     expect(headAfter).toBe(headBefore);
     expect(await unmergedFiles(child.path)).toEqual(["conflict.txt"]);
-  }, 60_000);
+  });
 
   it("commitAll refuses staged conflict markers and commits a clean resolution", async () => {
     const { child } = await conflictedChild(repo, wtRoot);
@@ -104,7 +104,7 @@ describe("Merge conflict detection (§7)", () => {
     expect(sha).not.toBeNull();
     expect(await unmergedFiles(child.path)).toEqual([]);
     expect(await hasConflictMarkers(child.path)).toEqual([]);
-  }, 60_000);
+  });
 
   it("mergeRef refuses a conflicted worktree instead of merging", async () => {
     const { parent, child } = await conflictedChild(repo, wtRoot);
@@ -126,7 +126,7 @@ describe("Merge conflict detection (§7)", () => {
       await git(child.path, ["rev-parse", "HEAD"])
     ).stdout.trim();
     expect(headAfter).toBe(headBefore);
-  }, 60_000);
+  });
 });
 
 async function addWorktree(

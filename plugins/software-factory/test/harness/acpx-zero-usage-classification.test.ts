@@ -1,4 +1,4 @@
-import { describe, expect, it, setDefaultTimeout } from "bun:test";
+import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
 import type { AcpxConfig } from "../../src/harness/acpx/config.js";
@@ -6,7 +6,7 @@ import { AcpxHarness } from "../../src/harness/acpx/harness.js";
 import { isRetryableInfra } from "../../src/harness/fallback.js";
 import { acpxRequest } from "./acpx-request.js";
 import { createAcpxStub } from "./acpx-stub.js";
-if (process.platform === "win32") setDefaultTimeout(60_000);
+
 // Zero backoff keeps the retries (same attempts) with no wait at all.
 const FAST_RETRY = { baseDelayMs: 0, maxDelayMs: 0 };
 

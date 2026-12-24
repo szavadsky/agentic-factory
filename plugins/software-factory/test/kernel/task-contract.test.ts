@@ -83,7 +83,7 @@ describe("task contract", () => {
         );
       },
     });
-  }, 60_000);
+  });
 
   it("delivers a task reporting a limit deviation and routes its concern to the PM concerns turn, not the architect pack", async () => {
     const deviationId = recordedConcernId({
@@ -213,5 +213,5 @@ describe("task contract", () => {
         );
       },
     });
-  }, 60_000);
+  });
 });

@@ -6,13 +6,11 @@ import { FakeHarness, fakeTurnResult } from "../../src/harness/fake/index.js";
 import { loadConfigs } from "../../src/kernel/config.js";
 import { contextPackRelPath } from "../../src/kernel/context-pack.js";
 import {
-  KERNEL_TURN_STEPS,
   parseOutcome,
   processStepOutcomeContract,
 } from "../../src/kernel/outcome.js";
 import { validateExpectation } from "../../src/kernel/outcome-expectation.js";
 import {
-  kernelStepOutcomeSchema,
   OUTCOME_SCHEMAS,
   outcomeSchemaNames,
   planReturnOutcomeSchema,
@@ -62,54 +60,30 @@ describe("per-role outcome schemas", () => {
       expect(covered.has(key), `unmapped outcome field: ${key}`).toBe(true);
     }
 
-    expect(() =>
-      parseOutcome(
-        "status: done\nsummary: ok\nverdict: approve\n",
-        OUTCOME_SCHEMAS.implement,
-      ),
-    ).toThrow(/verdict/);
-    expect(() =>
-      parseOutcome(
-        "status: done\nsummary: ok\nverdict: approve\nreplies:\n  - finding: 1\n    reply: fixed\n",
-        OUTCOME_SCHEMAS.review,
-      ),
-    ).toThrow(/replies/);
-    expect(() =>
-      parseOutcome(
-        "status: done\nsummary: ok\nverdict: approve\ndecision: continue\n",
-        OUTCOME_SCHEMAS.adjudication,
-      ),
-    ).toThrow(/decision/);
-    expect(() =>
-      parseOutcome(
-        "status: done\nsummary: ok\nqa:\n  verdict: accept\n  findings: []\nverdict: approve\n",
-        OUTCOME_SCHEMAS.qa,
-      ),
-    ).toThrow(/verdict/);
-    expect(() =>
-      parseOutcome(
-        "status: done\nsummary: ok\ndecision: continue\nverdict: approve\n",
-        OUTCOME_SCHEMAS.architect,
-      ),
-    ).toThrow(/verdict/);
-    expect(() =>
-      parseOutcome(
-        "status: done\nsummary: ok\nplanCheck:\n  verdict: progress\n",
-        OUTCOME_SCHEMAS.pm,
-      ),
-    ).toThrow(/planCheck/);
-    expect(() =>
-      parseOutcome(
-        "status: done\nsummary: ok\nsteerRoutes: []\n",
-        OUTCOME_SCHEMAS["plan-checker"],
-      ),
-    ).toThrow(/steerRoutes/);
-    expect(() =>
-      parseOutcome(
-        "status: done\nsummary: ok\nplanCheck:\n  verdict: progress\n",
-        OUTCOME_SCHEMAS["plan-review"],
-      ),
-    ).toThrow(/planCheck/);
+    const adjudications =
+      "gateAdjudications:\n  - gate: tests\n    test: suite/a.test.ts\n    disposition: flaky\n    evidence: passed on retry";
+    for (const [role, body, field] of [
+      ["implement", "verdict: approve", "verdict"],
+      ["implement", adjudications, "gateAdjudications"],
+      ["review", "verdict: approve\nreplies: []", "replies"],
+      ["adjudication", "verdict: approve\ndecision: continue", "decision"],
+      ["qa", "verdict: approve", "verdict"],
+      ["architect", "decision: continue\nverdict: approve", "verdict"],
+      [
+        "architect",
+        `decision: continue\n${adjudications}`,
+        "gateAdjudications",
+      ],
+      ["pm", "planCheck:\n  verdict: progress", "planCheck"],
+      ["plan-checker", "steerRoutes: []", "steerRoutes"],
+      ["plan-review", "planCheck:\n  verdict: progress", "planCheck"],
+    ] as const) {
+      const text = `status: done\nsummary: ok\n${body}\n`;
+      expect(
+        () => parseOutcome(text, OUTCOME_SCHEMAS[role]),
+        `${role} ${field}`,
+      ).toThrow(field);
+    }
   });
 
   it("still requires changeSummary on completed implement, review, and adjudicate steps", async () => {
@@ -158,7 +132,7 @@ describe("per-role outcome schemas", () => {
     }
   });
 
-  it("accepts gateAdjudications on review and adjudication steps and rejects them on implement and architect steps", () => {
+  it("accepts gateAdjudications on review and adjudication outcomes", () => {
     const adjudications = [
       "gateAdjudications:",
       "  - gate: tests",
@@ -184,19 +158,6 @@ describe("per-role outcome schemas", () => {
       OUTCOME_SCHEMAS.adjudication,
     );
     expect(adjudication.gateAdjudications?.[0]?.disposition).toBe("flaky");
-    expect(() =>
-      parseOutcome(
-        `status: done\nsummary: ok\nchangeSummary: ok\n${adjudications}\n`,
-        OUTCOME_SCHEMAS.implement,
-      ),
-    ).toThrow(/gateAdjudications/);
-
-    expect(() =>
-      parseOutcome(
-        `status: done\nsummary: ok\ndecision: continue\n${adjudications}\n`,
-        OUTCOME_SCHEMAS.architect,
-      ),
-    ).toThrow(/gateAdjudications/);
   });
 
   it("validates one current-shape fixture per any kernel step and unflagged configured step", async () => {
@@ -254,62 +215,28 @@ describe("per-role outcome schemas", () => {
         const validated = await validateFile(file, { step, repo: root });
         expect(validated.findings, step).toEqual([]);
       }
-      expect(
-        Object.keys(KERNEL_TURN_STEPS).filter(
-          (k) =>
-            KERNEL_TURN_STEPS[k as keyof typeof KERNEL_TURN_STEPS] === "any" &&
-            k !== "pm" &&
-            k !== "plancheck" &&
-            k !== "planreview",
-        ).length,
-      ).toBe(8);
+      // The strict kernel steps refuse another role's field.
+      for (const [step, body, field] of [
+        ["packprep", "verdict: approve", "verdict"],
+        [
+          "planreturn",
+          "decision: continue\nplanReviewMarks:\n  - finding: 1\n    mark: helpful",
+          "decision",
+        ],
+      ] as const) {
+        const yamlText = `status: done\nsummary: ok\n${body}\n`;
+        const { schema } = processStepOutcomeContract(step, configs.process);
+        expect(() => parseOutcome(yamlText, schema), step).toThrow(field);
+        const file = writeFile(root, `bad-${step}/outcome.yaml`, yamlText);
+        const validated = await validateFile(file, { step, repo: root });
+        expect(validated.findings.join("\n"), step).toContain(field);
+      }
     } finally {
       fs.rmSync(root, { recursive: true, force: true });
     }
   });
 
-  it("resolves a schema in factory validate for every shipped flow step and checks step.schema in preflight", async () => {
-    const root = makeTmp("all-flow-steps-validate-");
-    try {
-      const configs = loadConfigs(root);
-      const sampleBySchema = new Map<unknown, string>([
-        [
-          OUTCOME_SCHEMAS.implement,
-          "status: done\nsummary: impl\nchangeSummary: add change\n",
-        ],
-        [
-          OUTCOME_SCHEMAS.qa,
-          "status: done\nsummary: qa\nqa:\n  verdict: accept\n  findings: []\n",
-        ],
-        [
-          OUTCOME_SCHEMAS.review,
-          "status: done\nsummary: rev\nverdict: approve\nchangeSummary: ok\n",
-        ],
-        [
-          OUTCOME_SCHEMAS.adjudication,
-          "status: done\nsummary: adj\nverdict: approve\nchangeSummary: ok\n",
-        ],
-        [OUTCOME_SCHEMAS.general, "status: done\nsummary: resolved\n"],
-      ]);
-
-      for (const [flowName, flow] of Object.entries(configs.process.flows)) {
-        for (const step of flow.steps) {
-          const contract = processStepOutcomeContract(step.id, configs.process);
-          const body = sampleBySchema.get(contract.schema);
-          expect(body, `${flowName}.${step.id}`).toBeDefined();
-          const file = writeFile(
-            root,
-            `${flowName}-${step.id}/outcome.yaml`,
-            body!,
-          );
-          const res = await validateFile(file, { step: step.id, repo: root });
-          expect(res.findings, `${flowName}.${step.id}`).toEqual([]);
-        }
-      }
-    } finally {
-      fs.rmSync(root, { recursive: true, force: true });
-    }
-
+  it("refuses an unknown step.schema in preflight", async () => {
     const f = await preflightFixture(
       [
         "aliases:",
@@ -354,59 +281,6 @@ describe("per-role outcome schemas", () => {
 });
 
 describe("kernel step role schemas", () => {
-  it("rejects a packprep verdict and a planreturn decision in validate and live delivery", async () => {
-    const root = makeTmp("kernel-role-reject-");
-    try {
-      const configs = loadConfigs(root);
-      for (const step of ["packprep", "planreturn"] as const) {
-        const contract = processStepOutcomeContract(step, configs.process);
-        expect(contract.schema, step).toBe(kernelStepOutcomeSchema(step));
-      }
-      expect(kernelStepOutcomeSchema("packprep")).toBe(
-        packPreparerOutcomeSchema,
-      );
-      expect(kernelStepOutcomeSchema("planreturn")).toBe(
-        planReturnOutcomeSchema,
-      );
-
-      const packprepBad = "status: done\nsummary: prepared\nverdict: approve\n";
-      expect(() =>
-        parseOutcome(packprepBad, kernelStepOutcomeSchema("packprep")),
-      ).toThrow(/verdict/);
-      const packprepFile = writeFile(
-        root,
-        "bad-packprep/outcome.yaml",
-        packprepBad,
-      );
-      expect(
-        (
-          await validateFile(packprepFile, { step: "packprep", repo: root })
-        ).findings.join("\n"),
-      ).toContain("verdict");
-
-      const planreturnBad =
-        "status: done\nsummary: marked\ndecision: continue\nplanReviewMarks:\n  - finding: 1\n    mark: helpful\n";
-      expect(() =>
-        parseOutcome(planreturnBad, kernelStepOutcomeSchema("planreturn")),
-      ).toThrow(/decision/);
-      const planreturnFile = writeFile(
-        root,
-        "bad-planreturn/outcome.yaml",
-        planreturnBad,
-      );
-      expect(
-        (
-          await validateFile(planreturnFile, {
-            step: "planreturn",
-            repo: root,
-          })
-        ).findings.join("\n"),
-      ).toContain("decision");
-    } finally {
-      fs.rmSync(root, { recursive: true, force: true });
-    }
-  });
-
   it("refuses a live planreturn outcome carrying a cross-role field", async () => {
     const { repo, goal } = setupFlowRepo();
     const harness = new FakeHarness({ id: "fake" });

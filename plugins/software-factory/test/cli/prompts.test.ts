@@ -77,7 +77,7 @@ describe("factory prompts --dry-run", () => {
     expect(result.out).toContain("shadowed implementer for ");
     expect(result.out).not.toContain("{%");
     expect(result.out).not.toContain("{{");
-  }, 60_000);
+  });
 
   it("writes one file per render under --out", async () => {
     shadowImplementer();
@@ -106,9 +106,14 @@ describe("factory prompts --dry-run", () => {
     expect(result.out).toContain(
       `prompts: ${inventory.names.length} render(s)`,
     );
-  }, 60_000);
+  });
 
-  it("wraps turn prompts in the launch-folder block and renders raw messages, partials and the subagent definition as-is", async () => {
+  it("wraps turn prompts in the overlaid launch-folder block, leaving raw messages bare and writing no folder", async () => {
+    write(
+      ".factory/prompts/top/messages/launch-folder.md",
+      "CUSTOM-LAUNCH-FOLDER `{{launch_folder}}`\n",
+    );
+
     const result = await runPrompts(["--dry-run", "--repo", root]);
 
     expect(result.code).toBe(0);
@@ -119,10 +124,9 @@ describe("factory prompts --dry-run", () => {
       "subarchitect-host",
       "top/resumed/decider",
       "top/resumed/implementer",
+      "launch-folder",
     ]) {
-      const mapped = render(result.out, name);
-      expect(mapped).toContain("Prepared for this turn:");
-      expect(mapped).toContain("## Context folder");
+      expect(render(result.out, name)).toContain("CUSTOM-LAUNCH-FOLDER");
     }
     for (const name of [
       "architect-subarchitects",
@@ -138,41 +142,19 @@ describe("factory prompts --dry-run", () => {
       "standalone-upscope",
       "subarchitect-agent",
     ]) {
-      const raw = render(result.out, name);
-      expect(raw).not.toContain("Prepared for this turn:");
-      expect(raw).not.toContain("## Context folder");
+      expect(render(result.out, name)).not.toContain("CUSTOM-LAUNCH-FOLDER");
     }
-    const launchFolder = render(result.out, "launch-folder");
-    expect(launchFolder).toContain("## Context folder");
-    expect(launchFolder).toContain("Prepared for this turn:");
-  }, 60_000);
-
-  it("honours an overlay on the launch-folder block without writing a folder", async () => {
-    write(
-      ".factory/prompts/top/messages/launch-folder.md",
-      "Prepared for this turn: `{{launch_folder}}`\nCUSTOM-LAUNCH-FOLDER\n",
-    );
-
-    const result = await runPrompts(["--dry-run", "--repo", root]);
-
-    expect(result.code).toBe(0);
-    const implementer = render(result.out, "implementer");
-    expect(implementer).toContain("CUSTOM-LAUNCH-FOLDER");
-    expect(implementer).toContain("Prepared for this turn:");
-    expect(render(result.out, "launch-folder")).toContain(
-      "CUSTOM-LAUNCH-FOLDER",
-    );
     expect(fs.existsSync(path.join(root, ".factory/artifacts/dry-run"))).toBe(
       false,
     );
-  }, 60_000);
+  });
 
   it("requires --dry-run", async () => {
     const result = await runPrompts(["--repo", root]);
 
     expect(result.code).toBe(1);
     expect(result.err).toContain("prompts requires --dry-run");
-  }, 60_000);
+  });
 });
 
 describe("factory prompts records paths", () => {
@@ -184,7 +166,7 @@ describe("factory prompts records paths", () => {
     const records = resolveRoots(loadConfigs(root), root).recordsRoot;
     expect(render(result.out, "digest")).not.toContain(records);
     expect(render(result.out, "digest")).toContain("<records root withheld>");
-  }, 60_000);
+  });
 
   it("keeps the dry-run's records outside the artifact tree", async () => {
     write(".factory/process.yaml", "recordsGrant: [digest, plancheck]\n");
@@ -202,7 +184,7 @@ describe("factory prompts records paths", () => {
 
     const gate = path.join(records, "dry-run-checks");
     expect(render(result.out, "plan-checker")).toContain(gate);
-  }, 60_000);
+  });
 
   it("renders a records-granted step against the records root", async () => {
     write(
@@ -244,7 +226,7 @@ describe("factory prompts records paths", () => {
       path.join(resolveRoots(loadConfigs(root), root).recordsRoot, "dry-run"),
     );
     expect(assessRun).not.toContain("`records/");
-  }, 60_000);
+  });
 });
 
 describe("factory prompts custom templates", () => {
@@ -258,78 +240,26 @@ describe("factory prompts custom templates", () => {
 
     expect(result.code).toBe(0);
     expect(result.out).toContain("custom dry-run custom_value");
-  }, 60_000);
+  });
 });
 
-/** The documented prompts commands, hardcoded: stdout render and `--out` render. */
-function configGuideArgv(repo: string): string[][] {
-  return [
-    ["bun", "bin/factory.ts", "prompts", "--dry-run", "--repo", repo],
-    [
-      "bun",
-      "bin/factory.ts",
-      "prompts",
-      "--dry-run",
-      "--repo",
-      repo,
-      "--out",
-      `${repo}/.factory/prompt-renders`,
-    ],
-  ];
-}
-
-/** Runs the documented prompts commands. */
-async function runConfigGuide(repo: string): Promise<string[]> {
-  const renders: string[] = [];
-  for (const argv of configGuideArgv(repo)) {
-    expect(argv.slice(0, 3)).toEqual(["bun", "bin/factory.ts", "prompts"]);
-    const result = await runPrompts(argv.slice(3));
-    expect(result.code).toBe(0);
-    expect(result.err).toBe("");
-    renders.push(result.out);
-  }
-  return renders;
-}
-
-describe("factory prompts config guide", () => {
+describe("factory prompts layer precedence", () => {
   const PROCESS_SHADOW = "process dir implementer for {{task_path}}\n";
   const REPO_SHADOW = "repo shadow implementer for {{task_path}}\n";
-  const RENDERS = ".factory/prompt-renders";
 
-  it("runs each documented command and prefers the repo shadow over the process promptsDir", async () => {
+  it("prefers the repo shadow over the process promptsDir", async () => {
     write(".factory/process.yaml", "promptsDir: custom-prompts\n");
     write("custom-prompts/top/initial/implementer.md", PROCESS_SHADOW);
     write(".factory/prompts/top/initial/implementer.md", REPO_SHADOW);
 
-    const inventory = renderInventory();
-    const [stdoutRenders, writtenRenders] = await runConfigGuide(root);
+    const result = await runPrompts(["--dry-run", "--repo", root]);
 
-    expect(stdoutRenders).toContain("===== implementer =====");
-    expect(stdoutRenders).toContain("repo shadow implementer for ");
-    expect(stdoutRenders).not.toContain("process dir implementer for ");
-    expect(writtenRenders).toContain(
-      `prompts: ${inventory.names.length} render(s)`,
-    );
-    const out = path.join(root, RENDERS);
-    expect(fs.readdirSync(out).sort()).toEqual(
-      [...inventory.files, "top"].sort(),
-    );
-    expect(fs.readFileSync(path.join(out, "implementer.md"), "utf8")).toContain(
+    expect(result.code, result.err).toBe(0);
+    expect(render(result.out, "implementer")).toContain(
       "repo shadow implementer for ",
     );
-  }, 60_000);
-
-  it("uses the automatic .factory/prompts shadow when no promptsDir is configured", async () => {
-    write(".factory/prompts/top/initial/implementer.md", REPO_SHADOW);
-
-    const [stdoutRenders] = await runConfigGuide(root);
-
-    expect(stdoutRenders).toContain("===== implementer =====");
-    expect(stdoutRenders).toContain("repo shadow implementer for ");
-    expect(
-      fs.readFileSync(path.join(root, RENDERS, "implementer.md"), "utf8"),
-    ).toContain("repo shadow implementer for ");
-  }, 60_000);
+    expect(result.out).not.toContain("process dir implementer for ");
+  });
 
   it("renders the repo codingRules over promptsDir and .factory/prompts clean-code shadows", async () => {
     const CODING_RULES = "CUSTOM REPO CODING RULES MARKER\n";
@@ -348,18 +278,13 @@ describe("factory prompts config guide", () => {
       "repo shadow clean-code\n",
     );
 
-    const [stdoutRenders] = await runConfigGuide(root);
+    const result = await runPrompts(["--dry-run", "--repo", root]);
 
-    expect(stdoutRenders).toContain("===== implementer =====");
-    expect(stdoutRenders).toContain(CODING_RULES);
-    expect(stdoutRenders).not.toContain("process dir clean-code");
-    expect(stdoutRenders).not.toContain("repo shadow clean-code");
-    const renderedImplementer = fs.readFileSync(
-      path.join(root, RENDERS, "implementer.md"),
-      "utf8",
-    );
-    expect(renderedImplementer).toContain(CODING_RULES);
-  }, 60_000);
+    expect(result.code, result.err).toBe(0);
+    expect(render(result.out, "implementer")).toContain(CODING_RULES);
+    expect(result.out).not.toContain("process dir clean-code");
+    expect(result.out).not.toContain("repo shadow clean-code");
+  });
 });
 
 /** The harness-facing subarchitect prompts, rendered by one dry-run. */
@@ -419,7 +344,7 @@ harnesses:
       runConfig("acpx.yaml", ACPX),
     );
     expect(architect).toContain("architect subagents=none");
-  }, 60_000);
+  });
 
   it("renders the subarchitects section into the host prompt and not the architect", async () => {
     const { architect, host } = await dryRunSubarchitects(
@@ -427,5 +352,5 @@ harnesses:
     );
     expect(architect).toContain("architect subagents=steer");
     expect(host).toContain("host subagents=steer");
-  }, 60_000);
+  });
 });

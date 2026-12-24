@@ -117,7 +117,6 @@ describe("dev CI/CD concern flaky declared tests gate", () => {
       expect(state.tasks["dev-blocked"]?.status).toBe("merged");
       expect(state.tasks["cicd-repair-1"]?.status).toBe("merged");
     },
-    60_000,
   );
 });
 
@@ -141,7 +140,7 @@ describe("dev CI/CD concern flaky runner lookup and fallback", () => {
       },
     ]);
     expect(readLines(gateLog)).toEqual([]);
-  }, 60_000);
+  });
 
   it("re-runs the nested runner once more and opens a cannot-close emergency repair for a persistent red", async () => {
     const { runtime, runnerLog } = await setup({ runnerExit: 1 });
@@ -161,7 +160,7 @@ describe("dev CI/CD concern flaky runner lookup and fallback", () => {
     expect(tasks.filter((t) => t.type === CICD_REPAIR_TYPE)).toHaveLength(1);
     expect(readSkips(runtime.store.goalDir)).toEqual([]);
     expect(readLines(runnerLog)).toHaveLength(2);
-  }, 60_000);
+  });
 
   it.skipIf(process.platform === "win32")(
     "falls back to the declared tests gate when no runner exists",
@@ -180,7 +179,6 @@ describe("dev CI/CD concern flaky runner lookup and fallback", () => {
       );
       expect(readLines(gateLog)).toEqual([taskWorktreePath(runtime, "dev-1")]);
     },
-    60_000,
   );
 
   it("closes a red advisory fallback gate as red, never green", async () => {
@@ -198,7 +196,7 @@ describe("dev CI/CD concern flaky runner lookup and fallback", () => {
     expect(summary).toContain("still red");
     expect(summary).toContain("advisory");
     expect(summary).not.toContain(": green");
-  }, 60_000);
+  });
 
   it("derives an advisory concern when the repo has neither a runner nor a tests gate", async () => {
     const flowRepo = setupFlowRepo({});
@@ -221,7 +219,7 @@ describe("dev CI/CD concern flaky runner lookup and fallback", () => {
     expect(res.record.cicdPipeline?.summary).toContain(
       "repo declares no tests gate",
     );
-  }, 60_000);
+  });
 
   it("stops with an infra error when the raising turn's worktree was removed", async () => {
     const { runtime } = await setup({ runnerExit: 0 });
@@ -240,7 +238,7 @@ describe("dev CI/CD concern flaky runner lookup and fallback", () => {
     expect(res.error).toContain(
       'raising turn worktree does not exist for "dev-1"',
     );
-  }, 60_000);
+  });
 
   it("derives an advisory verdict when the re-run times out", async () => {
     const { runtime } = await setup({ runnerExit: 0, runnerSleep: true });
@@ -261,5 +259,5 @@ describe("dev CI/CD concern flaky runner lookup and fallback", () => {
 
     // the killed runner's worktree releases a moment after the wall on Windows, so cleanup must not race the lock
     await Bun.sleep(2_000);
-  }, 60_000);
+  });
 });

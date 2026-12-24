@@ -120,7 +120,7 @@ describe("KERNEL0 scenario 7 — plan edit between iterations", () => {
     } finally {
       cleanup(goal);
     }
-  }, 90_000);
+  });
 });
 
 function scriptSecondIterationPart1(harness: FakeHarness, goalDir: string) {

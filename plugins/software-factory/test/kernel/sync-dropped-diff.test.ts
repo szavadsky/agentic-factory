@@ -36,7 +36,7 @@ describe("lostGoalChanges on a resolution merge that contains the goal head", ()
       commit: resolution,
       lost: ["f.txt"],
     });
-  }, 300_000);
+  });
 
   it("stays current when the resolution kept the goal change", async () => {
     const { wt, goalHead, resolution } = resolvedMerge("goal\n");
@@ -46,7 +46,7 @@ describe("lostGoalChanges on a resolution merge that contains the goal head", ()
       commit: resolution,
       lost: [],
     });
-  }, 300_000);
+  });
 
   it("stays current when the resolution blends both sides", async () => {
     repo.writeFile("f.txt", "a\nmid\nc\n");
@@ -72,7 +72,7 @@ describe("lostGoalChanges on a resolution merge that contains the goal head", ()
       commit: resolution,
       lost: [],
     });
-  }, 300_000);
+  });
 
   it("stays current when a clean auto-merge keeps a goal change beside the conflict", async () => {
     repo.writeFile("f.txt", "a\nmid\nc\n");
@@ -101,7 +101,7 @@ describe("lostGoalChanges on a resolution merge that contains the goal head", ()
       commit: resolution,
       lost: [],
     });
-  }, 300_000);
+  });
 
   it("still flags a dropped resolution merge followed by another commit", async () => {
     const { wt, goalHead } = resolvedMerge("task\n");
@@ -111,7 +111,7 @@ describe("lostGoalChanges on a resolution merge that contains the goal head", ()
     const sync = await syncAndListLost(repo.dir, wt);
     expect(sync.head).toBe(goalHead);
     expect(sync.lost).toEqual(["f.txt"]);
-  }, 300_000);
+  });
 
   it("stays current once a later commit restores the dropped goal change", async () => {
     const { wt, goalHead } = resolvedMerge("task\n");
@@ -125,7 +125,7 @@ describe("lostGoalChanges on a resolution merge that contains the goal head", ()
       commit: restore,
       lost: [],
     });
-  }, 300_000);
+  });
 
   it("still flags a dropped resolution merge followed by a merge that already contains the goal head", async () => {
     const { wt, goalHead, resolution } = resolvedMerge("task\n");
@@ -146,7 +146,7 @@ describe("lostGoalChanges on a resolution merge that contains the goal head", ()
     const sync = await syncAndListLost(repo.dir, wt);
     expect(sync.head).toBe(goalHead);
     expect(sync.lost).toEqual(["f.txt"]);
-  }, 300_000);
+  });
 
   it("still flags an earlier dropped resolution merge after a later clean goal head", async () => {
     const { wt } = resolvedMerge("task\n");
@@ -157,7 +157,7 @@ describe("lostGoalChanges on a resolution merge that contains the goal head", ()
     const sync = await syncAndListLost(repo.dir, wt);
     expect(sync.head).toBe(goalHead);
     expect(sync.lost).toEqual(["f.txt"]);
-  }, 300_000);
+  });
 
   it("stays current when a later goal head supersedes the dropped change with the task entry", async () => {
     const { wt } = resolvedMerge("task\n");
@@ -168,7 +168,7 @@ describe("lostGoalChanges on a resolution merge that contains the goal head", ()
     const sync = await syncAndListLost(repo.dir, wt);
     expect(sync.lost).toEqual([]);
     expect(sync.head).toBe(goalHead);
-  }, 300_000);
+  });
 
   it("stays current when a later goal head supersedes a dropped goal-added path with the task entry", async () => {
     repo.writeFile("seed.txt", "seed\n");
@@ -192,7 +192,7 @@ describe("lostGoalChanges on a resolution merge that contains the goal head", ()
     const sync = await syncAndListLost(repo.dir, wt);
     expect(sync.lost).toEqual([]);
     expect(sync.head).toBe(goalHead);
-  }, 300_000);
+  });
 
   it("flags a goal-added path the resolution dropped", async () => {
     repo.writeFile("f.txt", "base\n");
@@ -220,7 +220,7 @@ describe("lostGoalChanges on a resolution merge that contains the goal head", ()
       commit: resolution,
       lost: ["new.txt"],
     });
-  }, 300_000);
+  });
 
   it("stays current when both sides added the same path", async () => {
     repo.writeFile("f.txt", "base\n");
@@ -248,7 +248,7 @@ describe("lostGoalChanges on a resolution merge that contains the goal head", ()
       commit: resolution,
       lost: [],
     });
-  }, 300_000);
+  });
 
   it("stays current on a clean merge of the goal head", async () => {
     repo.writeFile("f.txt", "base\n");
@@ -271,7 +271,7 @@ describe("lostGoalChanges on a resolution merge that contains the goal head", ()
       commit: resolution,
       lost: [],
     });
-  }, 300_000);
+  });
 });
 
 describe("droppedSyncDiff on a tree larger than the bounded capture", () => {
@@ -353,14 +353,14 @@ describe("droppedSyncDiff on a tree larger than the bounded capture", () => {
     await expect(
       droppedSyncDiff(repo.dir, taskParent, goalHead, goalHead, droppedResult),
     ).resolves.toEqual(["dir/file-12000-added.txt"]);
-  }, 300_000);
+  });
 
   it("passes a complete result for a 24000-entry tree", async () => {
     const { taskParent, goalHead, completeResult } = largeCommits();
     await expect(
       droppedSyncDiff(repo.dir, taskParent, goalHead, goalHead, completeResult),
     ).resolves.toEqual([]);
-  }, 300_000);
+  });
 
   it("rejects on a bogus taskParent", async () => {
     const { goalHead, droppedResult } = largeCommits();
@@ -373,7 +373,7 @@ describe("droppedSyncDiff on a tree larger than the bounded capture", () => {
         droppedResult,
       ),
     ).rejects.toThrow();
-  }, 300_000);
+  });
 
   it("rejects on a bogus result", async () => {
     const { taskParent, goalHead } = largeCommits();
@@ -386,7 +386,7 @@ describe("droppedSyncDiff on a tree larger than the bounded capture", () => {
         "0000000000000000000000000000000000000000",
       ),
     ).rejects.toThrow();
-  }, 300_000);
+  });
 });
 
 describe("lostGoalChanges when the resolution tree cannot be inventoried", () => {
@@ -405,7 +405,7 @@ describe("lostGoalChanges when the resolution tree cannot be inventoried", () =>
     await expect(syncAndListLost(repo.dir, wt)).rejects.toThrow(
       IncompleteGitEvidenceError,
     );
-  }, 300_000);
+  });
 });
 
 describe("recordSyncConflict display bounds", () => {

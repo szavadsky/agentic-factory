@@ -105,7 +105,7 @@ function registerReviewFindingsCarryPart2(): void {
     } finally {
       cleanupFlowRepo(repo);
     }
-  }, 60_000);
+  });
 }
 
 describe("reviewer includes its author's body", () => {

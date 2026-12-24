@@ -318,7 +318,7 @@ describe("acpx setup seam", () => {
       killPids(pids);
       fs.rmSync(dir, { recursive: true, force: true });
     }
-  }, 120_000);
+  });
 
   it("reaps a setup child's tree when setup fails before the prompt spawns", async () => {
     const dir = makeTmp("acpx-setup-seam-fail-");
@@ -342,7 +342,7 @@ describe("acpx setup seam", () => {
       killPids(pids);
       fs.rmSync(dir, { recursive: true, force: true });
     }
-  }, 120_000);
+  });
 
   it("reaps a probe's setup child before its throwaway cwd is removed", async () => {
     const dir = makeTmp("acpx-probe-seam-");
@@ -364,7 +364,7 @@ describe("acpx setup seam", () => {
       killPids(pids);
       fs.rmSync(dir, { recursive: true, force: true });
     }
-  }, 120_000);
+  });
 
   it("binds setup and prompt to one owned attempt, reaps its owner tree, and spares an unrelated session", async () => {
     const dir = makeTmp("acpx-owned-attempt-");
@@ -393,7 +393,7 @@ describe("acpx setup seam", () => {
       killPids([...pids, ...unrelatedPids]);
       fs.rmSync(dir, { recursive: true, force: true });
     }
-  }, 120_000);
+  });
 
   it("reaps the queue owner and agent tree of an aborted attempt", async () => {
     const dir = makeTmp("acpx-owned-abort-");
@@ -425,7 +425,7 @@ describe("acpx setup seam", () => {
       killPids([...pids, ...unrelatedPids]);
       fs.rmSync(dir, { recursive: true, force: true });
     }
-  }, 180_000);
+  });
 
   it("preserves resume and effort across commands while owning each attempt's setup and prompt", async () => {
     const dir = makeTmp("acpx-owned-resume-");
@@ -477,5 +477,5 @@ describe("acpx setup seam", () => {
       killPids(pids);
       fs.rmSync(dir, { recursive: true, force: true });
     }
-  }, 240_000);
+  });
 });

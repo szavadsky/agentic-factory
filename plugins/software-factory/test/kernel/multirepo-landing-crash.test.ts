@@ -86,7 +86,7 @@ describe("multi-repo landing recovery", () => {
     } finally {
       for (const repo of projects) cleanupFlowRepo(repo);
     }
-  }, 90_000);
+  });
 
   it("keeps every ref when recovery finds the whole journal already landed", async () => {
     const { projects, goal } = makeWorkspace(2, [
@@ -151,7 +151,7 @@ describe("multi-repo landing recovery", () => {
     } finally {
       for (const repo of projects) cleanupFlowRepo(repo);
     }
-  }, 90_000);
+  });
 
   it("aborts the landing and rolls back earlier moves when a repo's ref moved concurrently", async () => {
     const { projects, goal } = makeWorkspace(2, [
@@ -252,12 +252,11 @@ describe("multi-repo landing recovery", () => {
     } finally {
       for (const repo of projects) cleanupFlowRepo(repo);
     }
-  }, 90_000);
+  });
 
   it(
     "keeps a ref moved by a concurrent writer when the rollback's compare-and-swap loses",
     rollbackRacesConcurrentWriter,
-    90_000,
   );
 
   it("holds the writeLock from the ref move through the checkout reset", async () => {
@@ -307,7 +306,7 @@ describe("multi-repo landing recovery", () => {
     } finally {
       for (const repo of projects) cleanupFlowRepo(repo);
     }
-  }, 90_000);
+  });
 });
 
 async function rollbackRacesConcurrentWriter(): Promise<void> {

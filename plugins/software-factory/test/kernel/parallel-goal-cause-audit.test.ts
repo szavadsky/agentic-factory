@@ -138,7 +138,7 @@ describe("flag-on goal-wide causes keep the goal drain", () => {
     } finally {
       cleanupFlowRepo(repo);
     }
-  }, 60_000);
+  });
 
   it("drains on a red goal branch when kept-land owns every gates tip", async () => {
     const { repo, goal } = setupFlowRepo({
@@ -200,7 +200,7 @@ describe("flag-on goal-wide causes keep the goal drain", () => {
     } finally {
       cleanupFlowRepo(repo);
     }
-  }, 60_000);
+  });
 
   it("drains on an open cicdConcern", async () => {
     const { repo, goal } = setupFlowRepo({
@@ -234,7 +234,7 @@ describe("flag-on goal-wide causes keep the goal drain", () => {
     } finally {
       cleanupFlowRepo(repo);
     }
-  }, 60_000);
+  });
 
   it("drains on a cross-epic conflict the steward could not settle", async () => {
     const { repo, goal } = setupFlowRepo({
@@ -288,7 +288,7 @@ describe("flag-on goal-wide causes keep the goal drain", () => {
     } finally {
       cleanupFlowRepo(repo);
     }
-  }, 60_000);
+  });
 
   it("drains on a top-architect need the goal checker raises", async () => {
     const { repo, goal, goalDir } = setupFlowRepo({
@@ -370,7 +370,7 @@ describe("flag-on goal-wide causes keep the goal drain", () => {
     } finally {
       cleanupFlowRepo(repo);
     }
-  }, 60_000);
+  });
 
   it("leaves a red goal branch to the flag-off boundary stop", async () => {
     const { repo, goal } = setupFlowRepo({
@@ -414,7 +414,7 @@ describe("flag-on goal-wide causes keep the goal drain", () => {
     } finally {
       cleanupFlowRepo(repo);
     }
-  }, 60_000);
+  });
 });
 
 describe("steward candidate epic span", () => {

@@ -155,7 +155,7 @@ describe("work resume replays missing intent carries", () => {
     } finally {
       repo.cleanup();
     }
-  }, 300_000);
+  });
 
   it("a work resume with a delivered intent carry makes no second edit", async () => {
     const { repo, goalDir } = await drainedAfterAlpha();
@@ -223,7 +223,7 @@ describe("work resume replays missing intent carries", () => {
     } finally {
       repo.cleanup();
     }
-  }, 300_000);
+  });
 
   it("a work resume whose intent carry stops on outage ends infra before dispatch", async () => {
     const { repo, goalDir } = await drainedAfterAlpha();
@@ -270,5 +270,5 @@ describe("work resume replays missing intent carries", () => {
     } finally {
       repo.cleanup();
     }
-  }, 300_000);
+  });
 });

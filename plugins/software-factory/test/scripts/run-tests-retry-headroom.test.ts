@@ -329,7 +329,7 @@ describe("tests gate retry headroom", () => {
     const records = JSON.parse(fs.readFileSync(flakes, "utf8"));
     expect(records).toHaveLength(1);
     expect(records[0]).toMatchObject({ file: "late-flake.test.ts" });
-  }, 60_000);
+  });
 
   it("reports retry deadline exhaustion separately when retry exceeds its own headroom", () => {
     // External 8s suite timeout -> 6s sweep budget + 2s retry headroom.
@@ -345,7 +345,7 @@ describe("tests gate retry headroom", () => {
       /tests gate: retry deadline \d+(?:\.\d+)?s exceeded \(suite timeout 8s; retrying: retry-hangs\.test\.ts\)/,
     );
     expect(result.stderr).not.toContain("suite deadline");
-  }, 60_000);
+  });
 
   it("fails persistent reds on the merits without timing out and retries only once", () => {
     const report = path.join(root, "persistent.junit.xml");
@@ -364,5 +364,5 @@ describe("tests gate retry headroom", () => {
     const parsed = parseJunit(fs.readFileSync(report, "utf8"));
     expect(parsed.suiteFailed).toBe(true);
     expect(parsed.cases.filter((c) => c.status === "fail")).toHaveLength(1);
-  }, 60_000);
+  });
 });

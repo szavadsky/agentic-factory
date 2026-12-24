@@ -210,7 +210,6 @@ describe("an operator abort commits the turn and ends its record", () => {
         scope.repo.cleanup();
       }
     },
-    180_000,
   );
 
   it.skipIf(process.platform === "win32")(
@@ -280,6 +279,5 @@ describe("an operator abort commits the turn and ends its record", () => {
         cleanupFlowRepo(repo);
       }
     },
-    60_000,
   );
 });

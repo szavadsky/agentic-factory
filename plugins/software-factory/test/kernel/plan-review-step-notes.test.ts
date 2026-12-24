@@ -228,7 +228,7 @@ describe("a custom step's notes in the rendered pack", () => {
     } finally {
       cleanupFlowRepo(repo);
     }
-  }, 90_000);
+  });
 
   it("packs a findings-plus-notes step's notes beside its technical finding when no return runs", async () => {
     const { repo, runtime, harness } = await runFirstConsult(
@@ -264,5 +264,5 @@ describe("a custom step's notes in the rendered pack", () => {
     } finally {
       cleanupFlowRepo(repo);
     }
-  }, 90_000);
+  });
 });

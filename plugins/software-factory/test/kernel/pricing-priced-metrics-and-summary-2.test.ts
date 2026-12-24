@@ -275,7 +275,7 @@ describe("pricing in a launch", () => {
     } finally {
       repo.cleanup();
     }
-  }, 60_000);
+  });
 });
 
 describe("run-config price ids", () => {

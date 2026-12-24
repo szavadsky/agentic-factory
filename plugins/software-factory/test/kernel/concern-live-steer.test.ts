@@ -176,7 +176,7 @@ describe("late steer in a running concern flight", () => {
     } finally {
       cleanupFlowRepo(repo);
     }
-  }, 60_000);
+  });
 
   it("queues the steer for a later turn when the harness refuses injection", async () => {
     let attempts = 0;
@@ -222,7 +222,7 @@ describe("late steer in a running concern flight", () => {
     } finally {
       cleanupFlowRepo(repo);
     }
-  }, 60_000);
+  });
 
   it("never offers an urgent steer to the concern session", async () => {
     const injected: string[] = [];
@@ -262,7 +262,7 @@ describe("late steer in a running concern flight", () => {
     } finally {
       cleanupFlowRepo(repo);
     }
-  }, 60_000);
+  });
 
   it("rejects an invalid injected route without publishing it, then accepts the repair rung", async () => {
     const injected: string[] = [];
@@ -342,7 +342,7 @@ describe("late steer in a running concern flight", () => {
     } finally {
       cleanupFlowRepo(repo);
     }
-  }, 60_000);
+  });
 
   it("queues an injected steer the PM leaves unrouted without failing the rung", async () => {
     const injected: string[] = [];
@@ -387,7 +387,7 @@ describe("late steer in a running concern flight", () => {
     } finally {
       cleanupFlowRepo(repo);
     }
-  }, 60_000);
+  });
 
   it("routes an injected steer in a concerns-only flight and queues a second steer it leaves unrouted", async () => {
     const injected: string[] = [];
@@ -441,5 +441,5 @@ describe("late steer in a running concern flight", () => {
     } finally {
       cleanupFlowRepo(repo);
     }
-  }, 60_000);
+  });
 });

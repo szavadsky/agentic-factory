@@ -90,7 +90,6 @@ describe("tests gate sweep ownership", () => {
         fs.rmSync(dir, { recursive: true, force: true });
       }
     },
-    60_000,
   );
 
   it.skipIf(process.platform === "win32")(
@@ -145,7 +144,6 @@ describe("tests gate sweep ownership", () => {
         fs.rmSync(dir, { recursive: true, force: true });
       }
     },
-    60_000,
   );
 
   it("blocks retry as infra when the sweep settlement cannot read the process table", () => {
@@ -177,7 +175,7 @@ describe("tests gate sweep ownership", () => {
     } finally {
       fs.rmSync(dir, { recursive: true, force: true });
     }
-  }, 30_000);
+  });
 
   it.skipIf(process.platform === "win32")(
     "keeps an inner runner infra exit as infra through the cached wrapper",
@@ -244,6 +242,5 @@ describe("tests gate sweep ownership", () => {
         fs.rmSync(dir, { recursive: true, force: true });
       }
     },
-    60_000,
   );
 });

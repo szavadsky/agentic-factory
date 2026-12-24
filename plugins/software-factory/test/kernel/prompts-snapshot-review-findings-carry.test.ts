@@ -56,7 +56,7 @@ function registerReviewFindingsCarryPart3(): void {
     } finally {
       cleanupFlowRepo(repo);
     }
-  }, 60_000);
+  });
 }
 
 describe("review findings carry", () => {

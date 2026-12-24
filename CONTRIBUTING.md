@@ -67,7 +67,9 @@ bun scripts/run-tests-cached.ts --suite fast
 ```
 
 `bun run test:gate` runs the full no-model suite (`bun scripts/run-tests.ts`);
-`bun test` runs the whole suite directly.
+`bun run test` runs the whole suite directly. Each test file runs under its
+suite's `hangBoundSec` (`config/test-suites.json`); give a case its own
+timeout only when timing is what it asserts.
 
 The package-only fast-gate check is the slow-tier `package-gates` gate: from
 the repository root, the wrapper exports the package to a bare temp dir,

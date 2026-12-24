@@ -120,7 +120,7 @@ function registerBaseFollowRed(): void {
     } finally {
       cleanupFlowRepo(repo);
     }
-  }, 60_000);
+  });
 }
 
 function registerMergePreviewRecheck(): void {
@@ -166,7 +166,7 @@ function registerMergePreviewRecheck(): void {
     } finally {
       cleanupFlowRepo(repo);
     }
-  }, 60_000);
+  });
 }
 
 function registerConflictInfra(): void {
@@ -211,7 +211,7 @@ function registerConflictInfra(): void {
     } finally {
       cleanupFlowRepo(repo);
     }
-  }, 60_000);
+  });
 }
 
 describe("baseline on the head after the base follow", () => {
@@ -379,7 +379,6 @@ function registerInheritedRedStale(): void {
         cleanupFlowRepo(repo);
       }
     },
-    60_000,
   );
 }
 

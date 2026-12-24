@@ -470,31 +470,25 @@ describe("STOP settlement and fallback slot waits", () => {
   it(
     "skips a busy same-harness fallback after an infra leg and tries a later free leg",
     sameHarnessFallbackSkipsBusyLegAfterInfra,
-    60_000,
   );
   it(
     "settles an architect turn normally even when STOP appears during it",
     stopDuringArchitectTurnStillSettles,
-    60_000,
   );
   it(
     "keeps a consult's real failure when STOP appears during its turn",
     stopDuringEpicConsultKeepsRealFailure,
-    60_000,
   );
   it(
     "collects hosted children, reconciles plans, and answers steers when STOP appears during the host turn",
     stopDuringSteeredHostCollectsChildren,
-    60_000,
   );
   it(
     "ends as stop-file when STOP appears while an exception adjudicator waits for a slot",
     stopDuringExceptionAdjudicatorWait,
-    60_000,
   );
   it(
     "leaves pending steers untouched when an architect turn is aborted",
     abortedArchitectTurnLeavesPendingSteers,
-    60_000,
   );
 });

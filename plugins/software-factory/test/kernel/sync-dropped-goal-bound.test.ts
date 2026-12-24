@@ -63,7 +63,7 @@ describe("lostGoalChanges repeated dropped-goal judgment", () => {
     } finally {
       counter.restore();
     }
-  }, 300_000);
+  });
 
   it("does not re-inventory judged merges after an unrelated follow-up commit", async () => {
     const { wt } = resolvedMerge(repo, "task\n");
@@ -84,7 +84,7 @@ describe("lostGoalChanges repeated dropped-goal judgment", () => {
     } finally {
       counter.restore();
     }
-  }, 300_000);
+  });
 
   it("does not re-inventory judged merges past 64 lineage-bringing merges", async () => {
     repo.writeFile("f.txt", "base\n");
@@ -151,7 +151,7 @@ describe("lostGoalChanges repeated dropped-goal judgment", () => {
     } finally {
       counter.restore();
     }
-  }, 600_000);
+  });
 
   it("re-judges current once a later commit restores a flagged goal change", async () => {
     const { wt, goalHead } = resolvedMerge(repo, "task\n");
@@ -167,7 +167,7 @@ describe("lostGoalChanges repeated dropped-goal judgment", () => {
       commit: restore,
       lost: [],
     });
-  }, 300_000);
+  });
 
   it("re-judges current once a later goal head supersedes a flagged goal change", async () => {
     const { wt } = resolvedMerge(repo, "task\n");
@@ -184,7 +184,7 @@ describe("lostGoalChanges repeated dropped-goal judgment", () => {
       commit: merged,
       lost: [],
     });
-  }, 300_000);
+  });
 
   it("flags a diff newly dropped by a later sync merge after an earlier merge judged clean", async () => {
     const { wt } = resolvedMerge(repo, "goal\n");
@@ -209,7 +209,7 @@ describe("lostGoalChanges repeated dropped-goal judgment", () => {
       commit: resolution2,
       lost: ["f.txt"],
     });
-  }, 300_000);
+  });
 });
 
 describe("lostGoalChanges on an empty-inventory merge with unreadable evidence", () => {
@@ -254,5 +254,5 @@ describe("lostGoalChanges on an empty-inventory merge with unreadable evidence",
     await expect(syncAndListLost(repo.dir, wt)).rejects.toThrow(
       IncompleteGitEvidenceError,
     );
-  }, 300_000);
+  });
 });

@@ -402,7 +402,6 @@ function registerSagaE2E(): void {
         cleanup(goal);
       }
     },
-    300_000,
   );
 }
 

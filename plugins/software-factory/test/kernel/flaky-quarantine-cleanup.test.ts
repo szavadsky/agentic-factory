@@ -81,5 +81,5 @@ describe("flaky-quarantine: unresolved cleanup is not a flip", () => {
       // the finally and cascade into the afterAll temp cleanup.
       removeTree(root);
     }
-  }, 300_000);
+  });
 });

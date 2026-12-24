@@ -308,7 +308,7 @@ describe("architect boundary and dashboard on a pointer intent", () => {
     } finally {
       cleanupFlowRepo(repo);
     }
-  }, 60_000);
+  });
 
   it("repairs an unknown slug, accepts a referenced slug via a linked intent and renders it on the dashboard", async () => {
     const { repo, goal, goalDir } = setupFlowRepo();
@@ -395,5 +395,5 @@ describe("architect boundary and dashboard on a pointer intent", () => {
     } finally {
       cleanupFlowRepo(repo);
     }
-  }, 60_000);
+  });
 });

@@ -114,7 +114,7 @@ describe("host test slots", () => {
     expect(
       fs.readdirSync(env.slotDir).filter((name) => name.startsWith("slot-")),
     ).toEqual([]);
-  }, 120_000);
+  });
 
   it("caps each holder at MAX_TEST_WORKERS and floor(cpus / slots), letting the gate budget only lower it", async () => {
     // Pin: 6 is the measured per-slot budget (two slots peaked at load 21.0
@@ -145,7 +145,7 @@ describe("host test slots", () => {
         `--parallel=${expected}`,
       );
     }
-  }, 120_000);
+  });
 
   it("skips admission when nested, even with every slot held", async () => {
     const env = setup();
@@ -160,7 +160,7 @@ describe("host test slots", () => {
     });
     expect(code).toBe(0);
     expect(fs.existsSync(env.log)).toBe(true);
-  }, 60_000);
+  });
 
   it("hands a SIGKILLed holder's slot to the next waiter", async () => {
     const env = setup();
@@ -284,7 +284,7 @@ describe("host test slots", () => {
     });
     expect(code).toBe(0);
     expect(fs.readFileSync(env.log, "utf8").trim()).toBe("unset|unset|unset");
-  }, 60_000);
+  });
 });
 
 describe("shared and unslotted slot admission", () => {
@@ -402,7 +402,7 @@ describe("shared and unslotted slot admission", () => {
     expect(
       fs.readdirSync(env.slotDir).filter((name) => name.startsWith("slot-")),
     ).toEqual([]);
-  }, 120_000);
+  });
 
   it("acquires a slot when a runner is spawned under an unslotted process", async () => {
     const env = setup();
@@ -468,5 +468,5 @@ describe("shared and unslotted slot admission", () => {
     } finally {
       release?.();
     }
-  }, 60_000);
+  });
 });

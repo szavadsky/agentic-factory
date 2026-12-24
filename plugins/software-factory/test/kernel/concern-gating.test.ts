@@ -186,7 +186,7 @@ describe("development-lane gating policy", () => {
     expect(devLaneAllows(task("fix", { fixes: [RISK_ID] }), cicd, gates)).toBe(
       false,
     );
-  }, 30_000);
+  });
 
   it("keeps a steer goal hold a drain, not a development gate", () => {
     const steer = activeHolds(
@@ -229,7 +229,7 @@ describe("development-lane gating policy", () => {
       activeHolds([gateHold()], new Set(), new Set(), new Set([RISK_ID])).gates
         .size,
     ).toBe(1);
-  }, 30_000);
+  });
 
   it("treats a gating CI/CD escalation record as a gate until its concern resolves", () => {
     const text = "failing CI/CD concern still open after repair cicd-repair-1";
@@ -264,7 +264,7 @@ describe("development-lane gating policy", () => {
         gatingCicdConcerns(resolvedRecords),
       ).gates.size,
     ).toBe(0);
-  }, 30_000);
+  });
 
   it("derives unresolved gates and a clear path for only the resolved concern", () => {
     const raised = rec(1, {
@@ -287,7 +287,7 @@ describe("development-lane gating policy", () => {
     expect(activeHolds([], new Set(), new Set(), unresolved).gates.size).toBe(
       0,
     );
-  }, 30_000);
+  });
 });
 
 describe("development-lane gating admission", () => {
@@ -347,7 +347,7 @@ describe("development-lane gating admission", () => {
     expect(records.map((r) => r.slug).sort()).toEqual(
       ["fix", "repair", "spk"].sort(),
     );
-  }, 30_000);
+  });
 });
 
 describe("gating concern holds and recorded resolution", () => {
@@ -427,7 +427,7 @@ describe("gating concern holds and recorded resolution", () => {
     await resolveConcern(runtime, 2, OTHER_ID);
     expect(await releaseResolvedConcernHolds(runtime)).toBe(true);
     expect(fs.existsSync(holdPath(runtime, OTHER_ID))).toBe(false);
-  }, 30_000);
+  });
 });
 
 describe("legacy forward-pointer concern holds", () => {
@@ -457,7 +457,7 @@ describe("legacy forward-pointer concern holds", () => {
     await resolveConcern(runtime, 1, RISK_ID);
     expect(await releaseResolvedConcernHolds(runtime)).toBe(true);
     expect(fs.existsSync(holdPath(runtime, RISK_ID))).toBe(false);
-  }, 30_000);
+  });
 });
 
 describe("boundary concern-hold release", () => {
@@ -486,5 +486,5 @@ describe("boundary concern-hold release", () => {
         line.includes("holds unreadable for concern-hold release"),
       ),
     ).toHaveLength(2);
-  }, 30_000);
+  });
 });

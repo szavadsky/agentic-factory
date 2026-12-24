@@ -89,27 +89,22 @@ describe("every check and turn starts on the goal head", () => {
   it(
     "runs the next check on a tree that includes the advanced head, once",
     checkSyncsToAdvancedHead,
-    60_000,
   );
   it(
     "runs the next agentic turn on a tree that includes the advanced head",
     turnSyncsToAdvancedHead,
-    60_000,
   );
   it(
     "hands a conflicting verdict-turn sync to one extra dev turn",
     verdictConflictGetsExtraTurn,
-    60_000,
   );
   it(
     "hands a red check after a clean merge to the normal fix turn",
     redAfterMergeGetsFixTurn,
-    60_000,
   );
   it(
     "resolves a conflicting fix turn in the dev turn and continues",
     fixConflictResolvesInTurn,
-    60_000,
   );
 });
 

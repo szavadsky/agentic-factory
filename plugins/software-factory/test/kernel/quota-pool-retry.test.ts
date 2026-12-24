@@ -121,7 +121,7 @@ function statedQuotaRetry(): void {
     } finally {
       cleanupFlowRepo(scope.repo);
     }
-  }, 60_000);
+  });
 }
 
 function transientBackoffRetry(): void {
@@ -141,7 +141,7 @@ function transientBackoffRetry(): void {
     } finally {
       cleanupFlowRepo(scope.repo);
     }
-  }, 60_000);
+  });
 }
 
 function siblingLatchNoRetry(): void {
@@ -180,7 +180,7 @@ function siblingLatchNoRetry(): void {
     } finally {
       cleanupFlowRepo(scope.repo);
     }
-  }, 60_000);
+  });
 }
 
 describe("pool probe retries", () => {

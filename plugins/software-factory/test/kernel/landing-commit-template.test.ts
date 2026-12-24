@@ -139,7 +139,7 @@ describe("templated landing commit message", () => {
     } finally {
       for (const repo of projects) cleanupFlowRepo(repo);
     }
-  }, 180_000);
+  });
 
   it("keeps factory: merge <slug> when no template is configured", async () => {
     const { projects, goal } = makeWorkspace(2, [
@@ -185,7 +185,7 @@ describe("templated landing commit message", () => {
     } finally {
       for (const repo of projects) cleanupFlowRepo(repo);
     }
-  }, 180_000);
+  });
 
   it.skipIf(process.platform === "win32")(
     "applies the template to a steward-resolved landing",
@@ -272,7 +272,6 @@ describe("templated landing commit message", () => {
         cleanupFlowRepo(repo);
       }
     },
-    180_000,
   );
 });
 
@@ -417,5 +416,5 @@ describe("cross-epic attribution with templated landings", () => {
     } finally {
       for (const repo of projects) cleanupFlowRepo(repo);
     }
-  }, 180_000);
+  });
 });

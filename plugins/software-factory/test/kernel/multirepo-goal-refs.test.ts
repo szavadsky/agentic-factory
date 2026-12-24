@@ -93,5 +93,5 @@ describe("multi-repo goal refs", () => {
     } finally {
       for (const repo of projects) cleanupFlowRepo(repo);
     }
-  }, 90_000);
+  });
 });

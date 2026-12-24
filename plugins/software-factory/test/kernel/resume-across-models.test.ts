@@ -166,7 +166,7 @@ describe("resume across models on one harness", () => {
     } finally {
       cleanupFlowRepo(t.repo);
     }
-  }, 60_000);
+  });
 });
 
 const sharedResumeRuleCases: {
@@ -265,7 +265,7 @@ describe("one resume rule for the architect and the task-flow follow-up", () => 
       } finally {
         cleanupFlowRepo(t.repo);
       }
-    }, 60_000);
+    });
   }
 });
 
@@ -318,7 +318,7 @@ describe("one resume rule for the chain and the trivial resume", () => {
         } finally {
           cleanupFlowRepo(t.repo);
         }
-      }, 60_000);
+      });
     }
 
     it(`${rule.name}: trivial front and fix turns`, async () => {
@@ -365,6 +365,6 @@ describe("one resume rule for the chain and the trivial resume", () => {
       } finally {
         cleanupFlowRepo(t.repo);
       }
-    }, 60_000);
+    });
   }
 });

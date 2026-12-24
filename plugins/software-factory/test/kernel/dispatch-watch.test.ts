@@ -57,7 +57,7 @@ describe("the inbox watch's due rule", () => {
     } finally {
       cleanupFlowRepo(repo);
     }
-  }, 60_000);
+  });
 
   it("leaves a non-urgent boundary steer for the consult", async () => {
     const { repo, runtime } = await prePlanRuntime();
@@ -81,5 +81,5 @@ describe("the inbox watch's due rule", () => {
     } finally {
       cleanupFlowRepo(repo);
     }
-  }, 60_000);
+  });
 });

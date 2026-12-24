@@ -41,7 +41,7 @@ describe("front prompt handoff", () => {
     } finally {
       cleanupFlowRepo(repo);
     }
-  }, 60_000);
+  });
 
   it("points front_pack at the front record's iteration and keeps the front target on a fix turn", async () => {
     const aliases = {
@@ -68,7 +68,7 @@ describe("front prompt handoff", () => {
     } finally {
       cleanupFlowRepo(repo);
     }
-  }, 60_000);
+  });
 });
 
 const aliases = {
@@ -219,7 +219,7 @@ function registerTrivialSessionResumePart1(): void {
     } finally {
       cleanupFlowRepo(repo);
     }
-  }, 60_000);
+  });
 }
 
 function registerTrivialSessionResumePart2(): void {
@@ -264,5 +264,5 @@ function registerTrivialSessionResumePart2(): void {
     } finally {
       cleanupFlowRepo(repo);
     }
-  }, 60_000);
+  });
 }

@@ -170,7 +170,7 @@ function registerLatchAcrossGoals(): void {
     } finally {
       cleanupFlowRepo(repo);
     }
-  }, 60_000);
+  });
 }
 
 function registerTwoPoolIntervals(): void {
@@ -214,7 +214,7 @@ function registerTwoPoolIntervals(): void {
     } finally {
       cleanupFlowRepo(repo);
     }
-  }, 60_000);
+  });
 }
 
 const TWO_POOL_ALIASES: FlowRepoOptions["aliases"] = {
@@ -329,7 +329,7 @@ function registerDuePoolProbe(): void {
     } finally {
       cleanupFlowRepo(repo);
     }
-  }, 60_000);
+  });
 }
 
 function registerProbeRelatch(): void {
@@ -385,7 +385,7 @@ function registerProbeRelatch(): void {
     } finally {
       cleanupFlowRepo(repo);
     }
-  }, 60_000);
+  });
 }
 
 describe("pool latches and probes", () => {

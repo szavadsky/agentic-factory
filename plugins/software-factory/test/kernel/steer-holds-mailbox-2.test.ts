@@ -307,7 +307,7 @@ function registerMidRunSteerHoldsPart3(): void {
     } finally {
       cleanupFlowRepo(repo);
     }
-  }, 60_000);
+  });
 
   it.skipIf(process.platform === "win32")(
     "expires an unanswered steer whose id contains a quote",
@@ -320,7 +320,6 @@ function registerMidRunSteerHoldsPart3(): void {
         cleanupFlowRepo(repo);
       }
     },
-    60_000,
   );
 
   it.skipIf(process.platform === "win32")(
@@ -337,7 +336,6 @@ function registerMidRunSteerHoldsPart3(): void {
         cleanupFlowRepo(repo);
       }
     },
-    60_000,
   );
 }
 
@@ -399,7 +397,7 @@ function registerMidRunSteerHoldsPart4(): void {
     } finally {
       cleanupFlowRepo(repo);
     }
-  }, 60_000);
+  });
 }
 
 describe("mid-run steer holds", () => {

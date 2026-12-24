@@ -123,7 +123,7 @@ describe("format gate report", () => {
     } finally {
       fs.rmSync(root, { recursive: true, force: true });
     }
-  }, 180_000);
+  });
 
   it("writes the report to FACTORY_SARIF_PATH when run as a script", () => {
     const root = fixture({
@@ -150,7 +150,7 @@ describe("format gate report", () => {
     } finally {
       fs.rmSync(root, { recursive: true, force: true });
     }
-  }, 180_000);
+  });
 
   it("passes a clean LF tree with an empty report and no schema noise", () => {
     const root = fixture({ "ok.ts": "const z = 1;\n" });
@@ -163,7 +163,7 @@ describe("format gate report", () => {
     } finally {
       fs.rmSync(root, { recursive: true, force: true });
     }
-  }, 180_000);
+  });
 
   it("leaves no report when biome cannot start on a broken config", () => {
     const root = fixture(
@@ -180,7 +180,7 @@ describe("format gate report", () => {
     } finally {
       fs.rmSync(root, { recursive: true, force: true });
     }
-  }, 180_000);
+  });
 
   it("is a start failure with no report when biome is not installed", () => {
     const root = fixture({ "ok.ts": "const z = 1;\n" }, { stubBiome: false });
@@ -193,7 +193,7 @@ describe("format gate report", () => {
     } finally {
       fs.rmSync(root, { recursive: true, force: true });
     }
-  }, 180_000);
+  });
 });
 
 describe("gates report rewrite", () => {

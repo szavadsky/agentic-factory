@@ -62,7 +62,7 @@ describe("E5 inverted — inherited red is matched per failing signature", () =>
     } finally {
       cleanupFlowRepo(repo);
     }
-  }, 60_000);
+  });
 
   it("fails a task whose new failure hides behind an inherited red gate", async () => {
     await runDispatchScenario({
@@ -164,7 +164,7 @@ describe("E5 inverted — inherited red is matched per failing signature", () =>
         ).not.toBe(0);
       },
     });
-  }, 60_000);
+  });
 
   it("merges a task that fixes the inherited red", async () => {
     await runDispatchScenario({
@@ -231,7 +231,7 @@ describe("E5 inverted — inherited red is matched per failing signature", () =>
         ).not.toBe(0);
       },
     });
-  }, 60_000);
+  });
 
   it("drives three differing red fixes and parks on the third", async () => {
     const promptsSeen: string[] = [];
@@ -309,7 +309,7 @@ describe("E5 inverted — inherited red is matched per failing signature", () =>
         expect(head.code).toBe(0);
       },
     });
-  }, 60_000);
+  });
 });
 
 async function failsMergeWhoseNewFailureHidesPart1(

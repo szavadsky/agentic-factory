@@ -1,11 +1,4 @@
-import {
-  afterEach,
-  beforeEach,
-  describe,
-  expect,
-  it,
-  setDefaultTimeout,
-} from "bun:test";
+import { afterEach, beforeEach, describe, expect, it } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
 import { canonicalPromptLibrary } from "../../src/kernel/prompt-contract-config.js";
@@ -16,8 +9,6 @@ import {
   findingRules,
   withoutFieldFindings,
 } from "./prompt-contract-helpers.js";
-
-setDefaultTimeout(30_000);
 
 let root: string;
 

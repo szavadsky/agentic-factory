@@ -66,8 +66,11 @@ from the lockfile, and runs typecheck, the fast suite, format, lint
 Note `gates.sh all` runs full promotion parity (all declared package scripts,
 including the full no-model suite).
 
-`bun run test:gate` runs the full suite; `bun test` runs it directly. The
-plugin manifest is `.claude-plugin/plugin.json`.
+`bun run test:gate` runs the full suite; `bun run test` runs it directly.
+Each test file runs under its suite's `hangBoundSec`
+(`config/test-suites.json`); a case states a timeout of its own only when
+timing is what it asserts. The plugin manifest is
+`.claude-plugin/plugin.json`.
 
 ## Layout
 

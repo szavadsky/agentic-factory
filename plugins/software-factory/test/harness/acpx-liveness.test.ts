@@ -1,4 +1,4 @@
-import { describe, expect, it, setDefaultTimeout } from "bun:test";
+import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
 import { hostOs } from "../../src/core/os/index.js";
@@ -15,7 +15,6 @@ import { runPromptProcess } from "../../src/harness/acpx/turn/process.js";
 import type { AcpxRuntime } from "../../src/harness/acpx/turn/types.js";
 import type { SessionRef } from "../../src/harness/types.js";
 import { makeTmp } from "../helpers/tmp.js";
-if (process.platform === "win32") setDefaultTimeout(60_000);
 
 function runtimeFor(dir: string): AcpxRuntime {
   return {
@@ -85,7 +84,6 @@ function lingeringGroupKeepsSessionLive(): void {
         fs.rmSync(dir, { recursive: true, force: true });
       }
     },
-    30_000,
   );
 }
 
@@ -102,7 +100,7 @@ function exitedGroupIsDropped(): void {
     } finally {
       fs.rmSync(dir, { recursive: true, force: true });
     }
-  }, 30_000);
+  });
 }
 
 function onlyEsrchProvesGone(): void {

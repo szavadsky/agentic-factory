@@ -41,10 +41,6 @@ const SHARED_INPUTS = [
 export const TREE_INPUTS: readonly string[] = [
   ".gitignore",
   ".github/workflows/ci.yml",
-  "INTENT.md",
-  // The intent test follows INTENT.md's links into these.
-  "docs/DESIGN.md",
-  "docs/intent",
   "bootstrap",
   "plugins/self-improve",
 ];

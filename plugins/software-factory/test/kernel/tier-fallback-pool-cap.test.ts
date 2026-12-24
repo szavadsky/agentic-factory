@@ -223,13 +223,11 @@ describe("pool-cap fallback tiers", () => {
   it(
     "starts a task on an idle fallback pool when the primary pool is at its concurrency cap",
     runOnIdlePoolFallback,
-    60_000,
   );
 
   it(
     "waits while every pool in the chain is at its concurrency cap",
     waitsWhileEveryPoolIsCapped,
-    60_000,
   );
 });
 
@@ -455,12 +453,10 @@ describe("fallback subscription semaphores", () => {
   it(
     "releases the primary tier slot and acquires the fallback tier's slot, waiting while it is capped",
     fallbackTierAcquiresItsOwnSubscriptionSlot,
-    60_000,
   );
 
   it(
     "releases an admitted fallback tier's slot and acquires the next tier's slot, waiting while it is capped",
     admittedFallbackTierAcquiresNextTierSlot,
-    60_000,
   );
 });

@@ -295,7 +295,7 @@ function registerKeptLandPart1(): void {
       rmCounter(counter);
       cleanupFlowRepo(repo);
     }
-  }, 300_000);
+  });
 }
 
 function registerKeptLandPart2(): void {
@@ -316,7 +316,7 @@ function registerKeptLandPart2(): void {
       rmCounter(counter);
       cleanupFlowRepo(repo);
     }
-  }, 300_000);
+  });
 
   it("skips a base another task continues", async () => {
     const counter = freshCounter();
@@ -335,7 +335,7 @@ function registerKeptLandPart2(): void {
       rmCounter(counter);
       cleanupFlowRepo(repo);
     }
-  }, 90_000);
+  });
 }
 
 function registerKeptLandPart3(): void {
@@ -356,7 +356,7 @@ function registerKeptLandPart3(): void {
       rmCounter(counter);
       cleanupFlowRepo(repo);
     }
-  }, 90_000);
+  });
 }
 
 function registerKeptLandPart4(): void {
@@ -413,5 +413,5 @@ function registerKeptLandPart4(): void {
     } finally {
       rmCounter(counter);
     }
-  }, 90_000);
+  });
 }

@@ -90,7 +90,7 @@ describe("kernel exceptions reach the infra agent once", () => {
         expect(state.tasks.alpha?.status).not.toBe("parked");
       },
     );
-  }, 60_000);
+  });
 
   it("a failed infra turn stops the launch resumably and never consults twice", async () => {
     await withFlow({ process: INFRA_PROCESS }, async ({ harness, runtime }) => {
@@ -121,7 +121,7 @@ describe("kernel exceptions reach the infra agent once", () => {
       const records = await runtime.store.listRecords();
       expect(records.some((r) => r.step === "park")).toBe(false);
     });
-  }, 60_000);
+  });
 
   it("a lost infra resume on a kernel exception is not retried fresh", async () => {
     const sessDir = makeTmp("factory-kernel-infra-stale-");
@@ -196,7 +196,7 @@ describe("kernel exceptions reach the infra agent once", () => {
       },
     );
     fs.rmSync(sessDir, { recursive: true, force: true });
-  }, 60_000);
+  });
 });
 
 describe("legacy infra-repeat stores", () => {

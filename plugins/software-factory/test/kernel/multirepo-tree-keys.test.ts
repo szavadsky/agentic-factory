@@ -209,7 +209,7 @@ describe("multi-repo tree tuple keys", () => {
       for (const repo of projects) cleanupFlowRepo(repo);
       cleanupProbe(probe);
     }
-  }, 90_000);
+  });
 
   it("keys goal-head reuse on the per-repo integration tree tuple", async () => {
     const probe = makeProbe("factory-multirepo-goal-head-");
@@ -282,7 +282,7 @@ describe("multi-repo tree tuple keys", () => {
       for (const repo of projects) cleanupFlowRepo(repo);
       cleanupProbe(probe);
     }
-  }, 90_000);
+  });
 
   it("reuses merge-checks on an unchanged tuple and re-runs when the sibling repo moves", async () => {
     const probe = makeProbe("factory-multirepo-merge-");
@@ -355,7 +355,7 @@ describe("multi-repo tree tuple keys", () => {
       for (const repo of projects) cleanupFlowRepo(repo);
       cleanupProbe(probe);
     }
-  }, 90_000);
+  });
 
   it("uses the single SHA directly as the tuple of one for a one-repo manifest", async () => {
     const probe = makeProbe("factory-multirepo-one-");
@@ -391,5 +391,5 @@ describe("multi-repo tree tuple keys", () => {
       cleanupFlowRepo(app);
       cleanupProbe(probe);
     }
-  }, 90_000);
+  });
 });

@@ -452,7 +452,7 @@ describe("status refresh points", () => {
         ).toBe(renderDashboard(JSON.parse(finishedJson)));
       },
     });
-  }, 60_000);
+  });
 });
 
 function logLaunch(text: string): {

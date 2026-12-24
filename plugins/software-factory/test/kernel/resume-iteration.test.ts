@@ -22,7 +22,7 @@ import { promptWithFolder } from "./launch-folder-helpers.js";
 describe("resume iteration — an unclaimed steer", () => {
   it("gives an unclaimed steer its PM steer turn after resume", async () => {
     await givesUnclaimedSteerPMSteerTurn();
-  }, 180_000);
+  });
 });
 
 /** Runs the unclaimed-steer resume scenario end to end. */

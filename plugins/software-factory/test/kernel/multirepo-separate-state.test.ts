@@ -229,7 +229,6 @@ describe("multi-repo separate state", () => {
         cleanupFixture(fixture);
       }
     },
-    180_000,
   );
 
   it("refuses artifacts.backend: same-repo with a multi-repo gitBackEnd in preflight, validate, and runGoal", async () => {

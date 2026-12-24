@@ -221,7 +221,7 @@ function registerPlanCheckerPart3(): void {
     } finally {
       cleanupFlowRepo(repo);
     }
-  }, 60_000);
+  });
 }
 
 function registerPlanCheckerPart4(): void {
@@ -287,7 +287,7 @@ function registerPlanCheckerPart4(): void {
     } finally {
       cleanupFlowRepo(repo);
     }
-  }, 60_000);
+  });
 }
 
 function registerPlanCheckerPart5(): void {
@@ -352,7 +352,7 @@ function registerPlanCheckerPart5(): void {
     } finally {
       cleanupFlowRepo(repo);
     }
-  }, 60_000);
+  });
 }
 
 function registerPlanCheckerPart6(): void {
@@ -365,7 +365,7 @@ function registerPlanCheckerPart6(): void {
     } finally {
       cleanupFlowRepo(repo);
     }
-  }, 60_000);
+  });
 }
 
 function registerPlanCheckerPart7(): void {
@@ -427,7 +427,7 @@ function registerPlanCheckerPart7(): void {
     } finally {
       cleanupFlowRepo(repo);
     }
-  }, 60_000);
+  });
 }
 
 describe("plan checker", () => {

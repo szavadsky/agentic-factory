@@ -157,7 +157,7 @@ describe.skipIf(PROMOTE === undefined)("promote records its gate", () => {
       repo.cleanup();
       fs.rmSync(pins, { recursive: true, force: true });
     }
-  }, 120_000);
+  });
 });
 
 describe.skipIf(PROMOTE === undefined)("promote records a red build", () => {
@@ -192,7 +192,7 @@ describe.skipIf(PROMOTE === undefined)("promote records a red build", () => {
       repo.cleanup();
       fs.rmSync(pins, { recursive: true, force: true });
     }
-  }, 120_000);
+  });
 });
 
 describe.skipIf(PROMOTE === undefined)(
@@ -232,7 +232,7 @@ describe.skipIf(PROMOTE === undefined)(
         repo.cleanup();
         fs.rmSync(pins, { recursive: true, force: true });
       }
-    }, 120_000);
+    });
   },
 );
 
@@ -255,5 +255,5 @@ describe.skipIf(PROMOTE === undefined)("promote names a revision", () => {
       repo.cleanup();
       fs.rmSync(pins, { recursive: true, force: true });
     }
-  }, 120_000);
+  });
 });

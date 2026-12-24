@@ -105,7 +105,7 @@ describe("goal branch cuts from current checkout without touching it", () => {
     } finally {
       cleanupFlowRepo(repo);
     }
-  }, 60_000);
+  });
 
   it("cuts factory/<goal> from a detached HEAD without touching it", async () => {
     const { repo, goal } = setupFlowRepo();
@@ -135,7 +135,7 @@ describe("goal branch cuts from current checkout without touching it", () => {
     } finally {
       cleanupFlowRepo(repo);
     }
-  }, 60_000);
+  });
 
   it.skipIf(process.platform === "win32")(
     "follows advances on the feature branch it was cut from even after the user switches branches",
@@ -187,6 +187,5 @@ describe("goal branch cuts from current checkout without touching it", () => {
         cleanupFlowRepo(repo);
       }
     },
-    60_000,
   );
 });

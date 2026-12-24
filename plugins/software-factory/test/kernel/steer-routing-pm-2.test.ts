@@ -231,7 +231,7 @@ function steerPMRoutingPart3() {
         expect(records.some((r) => r.step === "pm-reconcile")).toBe(true);
       },
     });
-  }, 60_000);
+  });
 
   it("exhausted: a failed task route reaches the architect with no outbox answer", async () => {
     const { repo, goal } = setupFlowRepo({});
@@ -241,7 +241,7 @@ function steerPMRoutingPart3() {
     } finally {
       cleanupFlowRepo(repo);
     }
-  }, 60_000);
+  });
 }
 
 describe("steer PM routing", () => {

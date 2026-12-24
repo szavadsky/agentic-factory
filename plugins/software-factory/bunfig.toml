@@ -1,2 +1,3 @@
 [test]
-preload = ["./test/setup/clean-env.ts", "./test/setup/tmp-cleanup.ts", "./test/setup/console-cleanup.ts", "./test/setup/hermetic-guard.ts"]
+# hang-bound.ts comes first: a preload hook takes the default timeout in force when it registers.
+preload = ["./test/setup/hang-bound.ts", "./test/setup/clean-env.ts", "./test/setup/tmp-cleanup.ts", "./test/setup/console-cleanup.ts", "./test/setup/hermetic-guard.ts"]

@@ -140,7 +140,7 @@ describe("continuation carry", () => {
     } finally {
       cleanupFlowRepo(repo);
     }
-  }, 180_000);
+  });
 });
 
 describe("review last call", () => {
@@ -222,7 +222,7 @@ describe("review last call", () => {
         expect(state.tasks.task!.round).toBe(3);
       },
     });
-  }, 300_000);
+  });
 
   it("parks a reject on the spike's only review and keeps its branch", async () => {
     await runDispatchScenario({
@@ -277,7 +277,7 @@ describe("review last call", () => {
         ).not.toBe(0);
       },
     });
-  }, 180_000);
+  });
 
   it("returns a reply-only fix to review and consumes a change request", async () => {
     await runDispatchScenario({
@@ -348,5 +348,5 @@ describe("review last call", () => {
         expect(state.tasks.task!.round).toBe(3);
       },
     });
-  }, 180_000);
+  });
 });

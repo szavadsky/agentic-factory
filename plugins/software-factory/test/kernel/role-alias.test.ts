@@ -111,7 +111,7 @@ describe("role-alias resolution", () => {
     } finally {
       cleanupFlowRepo(repo);
     }
-  }, 60_000);
+  });
 
   it("falls back to the declared default when run.yaml omits the role", async () => {
     const withoutRoles = Object.fromEntries(
@@ -143,7 +143,7 @@ describe("role-alias resolution", () => {
     } finally {
       cleanupFlowRepo(repo);
     }
-  }, 60_000);
+  });
 
   it("requires the resolved alias, not the role, in pre-flight", () => {
     const required = requiredAliases(runtimeProcess(), aliases);
@@ -224,7 +224,7 @@ describe("role-alias resolution", () => {
     } finally {
       cleanupFlowRepo(repo);
     }
-  }, 60_000);
+  });
 
   it("runs the architect return on the resolved architect role", async () => {
     const { repo, goal } = setupFlowRepo({
@@ -273,7 +273,7 @@ describe("role-alias resolution", () => {
     } finally {
       cleanupFlowRepo(repo);
     }
-  }, 60_000);
+  });
 
   it("parses a role-only step and rejects a step with neither", () => {
     expect(

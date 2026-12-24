@@ -235,7 +235,6 @@ describe("gate seam job ownership", () => {
         removeTree(root);
       }
     },
-    120_000,
   );
 
   it.skipIf(process.platform !== "win32")(
@@ -324,7 +323,6 @@ describe("gate seam job ownership", () => {
         removeTree(dir);
       }
     },
-    120_000,
   );
 
   it("refuses the launch when job creation fails and records the refusal", async () => {
@@ -353,7 +351,7 @@ describe("gate seam job ownership", () => {
       created.mockRestore();
       fs.rmSync(root, { recursive: true, force: true });
     }
-  }, 30_000);
+  });
 
   it.skipIf(process.platform !== "win32")(
     "refuses the launch when enrollment fails and keeps the launch and cleanup errors",
@@ -399,7 +397,6 @@ describe("gate seam job ownership", () => {
         fs.rmSync(root, { recursive: true, force: true });
       }
     },
-    30_000,
   );
 
   it("keeps passing and failing gate results when the seam job does not drain", async () => {
@@ -467,5 +464,5 @@ describe("gate seam job ownership", () => {
       await reapGateProcesses(root);
       fs.rmSync(root, { recursive: true, force: true });
     }
-  }, 120_000);
+  });
 });

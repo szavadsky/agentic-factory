@@ -89,7 +89,7 @@ describe("nested test sweep ownership", () => {
     } finally {
       fixture.restore();
     }
-  }, 15_000);
+  });
 
   it("settles a nested sweep's abnormal end without touching the outer gate sibling", async () => {
     const launchId = currentLaunchId();
@@ -112,7 +112,7 @@ describe("nested test sweep ownership", () => {
     } finally {
       fixture.restore();
     }
-  }, 15_000);
+  });
 
   it("keeps a nested sweep owned by the outer launch takeover, sparing another launch", async () => {
     const launchId = currentLaunchId();
@@ -131,7 +131,7 @@ describe("nested test sweep ownership", () => {
     } finally {
       fixture.restore();
     }
-  }, 15_000);
+  });
 
   it("spares a nested sweep while its enclosing gate is live, then reaps it as a stray", async () => {
     const dir = makeTmp("seam-sweep-live-");
@@ -154,5 +154,5 @@ describe("nested test sweep ownership", () => {
       fixture.restore();
       fs.rmSync(dir, { recursive: true, force: true });
     }
-  }, 15_000);
+  });
 });

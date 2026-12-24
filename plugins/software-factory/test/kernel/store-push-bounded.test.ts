@@ -124,7 +124,6 @@ describe("git-repo push timeout and recovery", () => {
         removeGoal(goal);
       }
     },
-    60_000,
   );
 
   it.skipIf(process.platform === "win32")(
@@ -171,7 +170,6 @@ describe("git-repo push timeout and recovery", () => {
         removeGoal(goal);
       }
     },
-    60_000,
   );
 
   it.skipIf(process.platform === "win32")(
@@ -202,7 +200,6 @@ describe("git-repo push timeout and recovery", () => {
         removeGoal(goal);
       }
     },
-    60_000,
   );
 
   it.skipIf(process.platform === "win32")(
@@ -242,7 +239,6 @@ describe("git-repo push timeout and recovery", () => {
         removeGoal(goal);
       }
     },
-    120_000,
   );
 
   it("pushes the existing history when the configured remote changes", async () => {
@@ -268,5 +264,5 @@ describe("git-repo push timeout and recovery", () => {
     } finally {
       removeGoal(goal);
     }
-  }, 60_000);
+  });
 });

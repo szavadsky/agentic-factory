@@ -336,7 +336,7 @@ function registerStallPMZeroMergeStallInTheRunningIterationPart3(): void {
     } finally {
       cleanupFlowRepo(repo);
     }
-  }, 60_000);
+  });
 
   it("amends a parked task under its slug and resumes it on its kept branch", async () => {
     // One-change review: alpha's reject parks on its second call.
@@ -360,7 +360,7 @@ function registerStallPMZeroMergeStallInTheRunningIterationPart3(): void {
     } finally {
       cleanupFlowRepo(repo);
     }
-  }, 60_000);
+  });
 }
 
 describe("stall PM — zero-merge stall in the running iteration", () => {

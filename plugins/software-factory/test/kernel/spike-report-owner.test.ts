@@ -379,5 +379,5 @@ describe("spike report owner", () => {
     } finally {
       for (const repo of projects) cleanupFlowRepo(repo);
     }
-  }, 60_000);
+  });
 });

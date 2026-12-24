@@ -11,7 +11,6 @@ import { TEST_ARCHITECTURE, TEST_BOUNDARY } from "./helpers.js";
 describe("presets", () => {
   presetsPart1();
   presetsPart2();
-  presetsPart3();
   presetsPart4();
   presetsPart6();
 });
@@ -86,44 +85,6 @@ function presetsPart2() {
 
     const lib = loadPrompts(process, os.tmpdir(), { run });
     expect(lib.render("include/rules/calibration", {})).toBe("DEFAULT");
-  });
-}
-
-function presetsPart3() {
-  it("appends the preset criteria for each shipped preset", () => {
-    const process: ProcessConfig = {
-      taskTypes: {},
-      flows: {},
-      boundary: TEST_BOUNDARY,
-      architecture: TEST_ARCHITECTURE,
-      reminders: 1,
-      calibration: "DEFAULT",
-      presets: {
-        autonomous: { calibration: "AUTO" },
-        principal: { calibration: "PRINCIPAL" },
-        detailed: { calibration: "DETAILED" },
-      },
-    };
-
-    for (const [preset, expected] of [
-      ["autonomous", "DEFAULT\n\nAUTO"],
-      ["principal", "DEFAULT\n\nPRINCIPAL"],
-      ["detailed", "DEFAULT\n\nDETAILED"],
-    ] as const) {
-      const run: RunConfig = {
-        aliases: {},
-        limits: { iterations: 1, planCheckRounds: 2 },
-        sessions: {
-          dir: "",
-          keepRuns: 5,
-          retention: "short",
-          acpxRetentionHours: 48,
-        },
-        preset,
-      } as RunConfig;
-      const lib = loadPrompts(process, os.tmpdir(), { run });
-      expect(lib.render("include/rules/calibration", {})).toBe(expected);
-    }
   });
 }
 

@@ -155,7 +155,6 @@ describe("every turn end commits its worktree", () => {
         cleanupFlowRepo(repo);
       }
     },
-    120_000,
   );
 
   it.skipIf(process.platform === "win32")(
@@ -191,7 +190,6 @@ describe("every turn end commits its worktree", () => {
         },
       });
     },
-    60_000,
   );
 
   it.skipIf(process.platform === "win32")(
@@ -244,7 +242,6 @@ describe("every turn end commits its worktree", () => {
         },
       });
     },
-    60_000,
   );
 });
 
@@ -325,7 +322,6 @@ describe("branch-switch settle at turn end", () => {
         },
       });
     },
-    60_000,
   );
 
   it.skipIf(process.platform === "win32")(
@@ -413,6 +409,5 @@ describe("branch-switch settle at turn end", () => {
         },
       });
     },
-    60_000,
   );
 });

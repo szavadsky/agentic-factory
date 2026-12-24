@@ -1,4 +1,4 @@
-import { describe, expect, it, setDefaultTimeout } from "bun:test";
+import { describe, expect, it } from "bun:test";
 import path from "node:path";
 import {
   classifyAcpxTurn,
@@ -11,7 +11,7 @@ import type { AcpxTurnSummary } from "../../src/harness/acpx/types.js";
 import type { PoolLatch, Stop } from "../../src/harness/types.js";
 import { zeroUsage } from "../../src/harness/usage.js";
 import { createAcpxStub } from "./acpx-stub.js";
-if (process.platform === "win32") setDefaultTimeout(60_000);
+
 describe("acpx classifyErrorText", () => {
   it("keeps a bare abort text a cancel while a socket abort stays network", () => {
     // The transport branch sits above the abort branch, so the abort branch

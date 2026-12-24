@@ -1,4 +1,4 @@
-import { describe, expect, it, setDefaultTimeout } from "bun:test";
+import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
 import { statusGoal } from "../../src/cli/commands/goal.js";
@@ -14,8 +14,6 @@ import {
   RUN_HEAD_NO_HIGHEST,
   writeOverlay,
 } from "./preflight-helpers.js";
-
-setDefaultTimeout(60_000);
 
 const VALID_TOP = [
   "Do TASKFILE in W.",
@@ -200,56 +198,66 @@ describe("prompt contract in launch preflight", () => {
     },
   );
 
-  it.each([
-    "review-architect",
-    "architect-review-return",
-    "subarchitect",
-    "decider",
-    "front-type",
-    "subarchitect-host",
-    "subarchitect-agent",
-  ])("refuses an unrenderable %s top, naming it", async (prompt) => {
+  it("refuses every unrenderable role top the launch needs, naming each", async () => {
     const f = await preflightFixture();
     try {
-      const file = writeOverlay(
-        f.repo.dir,
-        `prompts/top/initial/${prompt}.md`,
-        "Do {{ no_such_variable }}.\n",
+      const files = [
+        "review-architect",
+        "architect-review-return",
+        "subarchitect",
+        "decider",
+        "front-type",
+        "subarchitect-host",
+        "subarchitect-agent",
+      ].map((prompt) =>
+        writeOverlay(
+          f.repo.dir,
+          `prompts/top/initial/${prompt}.md`,
+          "Do {{ no_such_variable }}.\n",
+        ),
       );
-      f.repo.commit("unrenderable top");
+      f.repo.commit("unrenderable tops");
       const err = await preflightRefusal(f.input);
-      expect(err.findings).toContainEqual(
-        expect.objectContaining({ file, key: "required-prompt" }),
-      );
+      for (const file of files) {
+        expect(err.findings).toContainEqual(
+          expect.objectContaining({ file, key: "required-prompt" }),
+        );
+      }
     } finally {
       f.repo.cleanup();
     }
   });
 
-  it.each([
-    ["architect-review-return", "architecture:\n  architectReturn: never\n"],
-    ["subarchitect", "hierarchy:\n  depth: 1\n"],
-    ["subarchitect-host", "hierarchy:\n  depth: 1\n"],
-    ["subarchitect-agent", "hierarchy:\n  depth: 1\n"],
-  ])(
-    "only warns on a broken %s top the process config turns off",
-    async (prompt, processYaml) => {
-      const f = await preflightFixture(undefined, undefined, processYaml);
-      try {
-        const file = writeOverlay(
+  it("only warns on broken tops the process config turns off", async () => {
+    const f = await preflightFixture(
+      undefined,
+      undefined,
+      "architecture:\n  architectReturn: never\nhierarchy:\n  depth: 1\n",
+    );
+    try {
+      const files = [
+        "architect-review-return",
+        "subarchitect",
+        "subarchitect-host",
+        "subarchitect-agent",
+      ].map((prompt) =>
+        writeOverlay(
           f.repo.dir,
           `prompts/top/initial/${prompt}.md`,
           "Do {{ no_such_variable }}.\n",
-        );
-        f.repo.commit("unrenderable unused top");
-        expect(await promptFindings(f.input)).toContainEqual(
+        ),
+      );
+      f.repo.commit("unrenderable unused tops");
+      const findings = await promptFindings(f.input);
+      for (const file of files) {
+        expect(findings).toContainEqual(
           expect.objectContaining({ file, scope: "prompt-contract" }),
         );
-      } finally {
-        f.repo.cleanup();
       }
-    },
-  );
+    } finally {
+      f.repo.cleanup();
+    }
+  });
 
   it("warns on a broken top no configured step renders", async () => {
     const f = await preflightFixture();
@@ -364,7 +372,7 @@ describe("prompt contract in launch preflight", () => {
     } finally {
       cleanup(goal);
     }
-  }, 60_000);
+  });
 });
 
 describe("prompt budgets in launch preflight", () => {

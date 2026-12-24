@@ -144,7 +144,7 @@ function closedPlanReviewFindingsTest(): void {
     } finally {
       cleanupFlowRepo(repo);
     }
-  }, 60_000);
+  });
 }
 
 function mergedBulletReturnTest(): void {
@@ -180,7 +180,7 @@ function mergedBulletReturnTest(): void {
     } finally {
       cleanupFlowRepo(repo);
     }
-  }, 90_000);
+  });
 }
 
 const ALIASES_WITH_PACK = {

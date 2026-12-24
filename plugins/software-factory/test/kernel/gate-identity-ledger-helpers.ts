@@ -2,12 +2,6 @@ import { makeFinding } from "../../src/core/checks/findings.js";
 import type { CheckResult } from "../../src/core/checks/types.js";
 import type { Concern } from "../../src/kernel/types.js";
 
-// Per-test budget scaled to this host's spawn latency (~1.3 s idle, ~10 s
-// loaded under antivirus): the 20-launch replay and sibling scenarios took
-// 6.6-8.9 s alone on the loaded host, over bun's 5 s default and near the
-// gate's 20 s bound under parallel slots. 120 s stays bounded for a true hang.
-export const TEST_TIMEOUT_MS = 120_000;
-
 export function makeSlowJunitCheck(
   gate: string,
   cases: Array<{ id: string; rule: string; message?: string }>,

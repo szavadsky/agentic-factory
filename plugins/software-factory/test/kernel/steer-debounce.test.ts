@@ -167,7 +167,7 @@ describe("steers dropped inside one debounce", () => {
     } finally {
       cleanupFlowRepo(repo);
     }
-  }, 60_000);
+  });
 
   it("holds a pass with nothing in flight until the batch's window closes", async () => {
     const DEBOUNCE_MS = 1000;
@@ -213,7 +213,7 @@ describe("steers dropped inside one debounce", () => {
     } finally {
       cleanupFlowRepo(repo);
     }
-  }, 60_000);
+  });
 });
 
 describe("background steer PM turns", () => {
@@ -302,5 +302,5 @@ describe("background steer PM turns", () => {
       releaseTasks();
       cleanupFlowRepo(repo);
     }
-  }, 180_000);
+  });
 });

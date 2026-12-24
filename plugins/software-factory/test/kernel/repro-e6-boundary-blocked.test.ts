@@ -154,7 +154,7 @@ function registerE6InvertedAnArchitectInfraDeathIsInfraNotBlockedByUserPart1(): 
     } finally {
       cleanup(goal);
     }
-  }, 60_000);
+  });
 }
 
 function registerE6InvertedAnArchitectInfraDeathIsInfraNotBlockedByUserPart2(): void {
@@ -169,7 +169,7 @@ function registerE6InvertedAnArchitectInfraDeathIsInfraNotBlockedByUserPart2(): 
     } finally {
       cleanup(goal);
     }
-  }, 60_000);
+  });
 }
 
 function registerE6InvertedAnArchitectInfraDeathIsInfraNotBlockedByUserPart3(): void {
@@ -224,7 +224,7 @@ function registerE6InvertedAnArchitectInfraDeathIsInfraNotBlockedByUserPart3(): 
     } finally {
       cleanup(goal);
     }
-  }, 90_000);
+  });
 }
 
 function registerE6InvertedAnArchitectInfraDeathIsInfraNotBlockedByUserPart4(): void {
@@ -260,7 +260,7 @@ function registerE6InvertedAnArchitectInfraDeathIsInfraNotBlockedByUserPart4(): 
     } finally {
       cleanup(goal);
     }
-  }, 90_000);
+  });
 }
 
 function registerE6InvertedAnArchitectInfraDeathIsInfraNotBlockedByUserPart5(): void {
@@ -309,5 +309,5 @@ function registerE6InvertedAnArchitectInfraDeathIsInfraNotBlockedByUserPart5(): 
     } finally {
       cleanup(goal);
     }
-  }, 60_000);
+  });
 }

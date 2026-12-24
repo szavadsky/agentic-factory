@@ -91,7 +91,7 @@ describe("derive write proof", () => {
         await freshState(runtime),
       ),
     ).toEqual([]);
-  }, 120_000);
+  });
 
   it("returns a stale changed brief to the PM despite a refreshed design excerpt", async () => {
     const designTask = (body: string) =>
@@ -163,7 +163,7 @@ describe("derive write proof", () => {
         await freshState(runtime),
       ),
     ).toEqual([]);
-  }, 120_000);
+  });
 
   it("accepts a deps-only application without a revision bump and advances it", async () => {
     const planV1 =
@@ -209,7 +209,7 @@ describe("derive write proof", () => {
         await freshState(runtime),
       ),
     ).toEqual([]);
-  }, 120_000);
+  });
 
   it("does not demand a revision from a parked predecessor's changed bullet", async () => {
     const planV1 =
@@ -282,5 +282,5 @@ describe("derive write proof", () => {
     expect(result.status).toBe("done");
     expect(calls).toBe(1);
     expect(await rejections(runtime)).toEqual([]);
-  }, 120_000);
+  });
 });

@@ -1,19 +1,10 @@
-import {
-  afterEach,
-  beforeEach,
-  describe,
-  expect,
-  it,
-  setDefaultTimeout,
-} from "bun:test";
+import { afterEach, beforeEach, describe, expect, it } from "bun:test";
 import fs from "node:fs";
 import { commitAll } from "../../src/core/git/commit.js";
 import { git } from "../../src/core/git/exec.js";
 import { Repo } from "../../src/core/git/repo.js";
 import { installGitCounter } from "../helpers/git-counter.js";
 import { createTmpRepo, type TmpRepo } from "../helpers/tmp-repo.js";
-
-if (process.platform === "win32") setDefaultTimeout(180_000);
 
 const SENTINEL = "stdin-payload-sentinel-7f3a";
 
@@ -61,5 +52,5 @@ describe("commitAll message transport", () => {
     ).stdout;
     const stored = raw.slice(raw.indexOf("\n\n") + 2);
     expect(stored, "stored message is byte-identical").toBe(message);
-  }, 300_000);
+  });
 });

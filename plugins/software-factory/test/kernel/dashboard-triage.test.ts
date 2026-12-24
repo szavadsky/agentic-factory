@@ -253,7 +253,7 @@ it("lists the store's open non-FYI concerns with their record links", async () =
   } finally {
     fs.rmSync(found.root, { recursive: true, force: true });
   }
-}, 30_000);
+});
 
 it("shows the mailbox steers with state and answer", async () => {
   const found = await triageFixture();
@@ -278,7 +278,7 @@ it("shows the mailbox steers with state and answer", async () => {
   } finally {
     fs.rmSync(found.root, { recursive: true, force: true });
   }
-}, 30_000);
+});
 
 it("shows the launch stop reason in the header badge", async () => {
   const found = await triageFixture();
@@ -292,4 +292,4 @@ it("shows the launch stop reason in the header badge", async () => {
   } finally {
     fs.rmSync(found.root, { recursive: true, force: true });
   }
-}, 30_000);
+});

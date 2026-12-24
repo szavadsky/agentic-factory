@@ -50,7 +50,7 @@ describe("dispatch slot lock", () => {
     } finally {
       cleanupRun(s);
     }
-  }, 60_000);
+  });
 
   it("runs a non-free model without a slot lock", async () => {
     const s = setup(AGENTD_SLOT_PROBE);
@@ -73,7 +73,7 @@ describe("dispatch slot lock", () => {
     } finally {
       cleanupRun(s);
     }
-  }, 60_000);
+  });
 
   it("takes over a slot whose holder is dead", async () => {
     const s = setup(AGENTD_SLOT_PROBE);
@@ -92,7 +92,7 @@ describe("dispatch slot lock", () => {
     } finally {
       cleanupRun(s);
     }
-  }, 60_000);
+  });
 
   it("queues behind a live holder until it releases the slot", async () => {
     const s = setup(AGENTD_SLOT_PROBE);
@@ -116,7 +116,7 @@ describe("dispatch slot lock", () => {
     } finally {
       cleanupRun(s);
     }
-  }, 60_000);
+  });
 
   it("keeps a slot through an uncertain macOS probe and takes over a zombie or absent holder", () => {
     const dir = makeTmp("factory-dispatch-slot-");
@@ -193,7 +193,7 @@ describe("dispatch timeout", () => {
     } finally {
       cleanupRun(s);
     }
-  }, 60_000);
+  });
 
   it("parses GNU timeout durations", () => {
     expect(parseTimeoutInterval("30")).toBe(30_000);

@@ -316,7 +316,7 @@ describe("forced commit failures keep settling turn end.yaml free of identity ke
     } finally {
       cleanupFlowRepo(repo);
     }
-  }, 60_000);
+  });
 
   it("settleMergeTurn failure under a resolve turn keeps unique seqs and clean end.yaml", async () => {
     const harness = new FakeHarness({ id: "fake" });
@@ -374,7 +374,7 @@ describe("forced commit failures keep settling turn end.yaml free of identity ke
     } finally {
       cleanupFlowRepo(repo);
     }
-  }, 60_000);
+  });
 
   it("settleMergeTurn failure under a steward merge keeps unique seqs and clean end.yaml", async () => {
     const harness = new FakeHarness({ id: "fake" });
@@ -441,5 +441,5 @@ describe("forced commit failures keep settling turn end.yaml free of identity ke
     } finally {
       cleanupFlowRepo(repo);
     }
-  }, 60_000);
+  });
 });

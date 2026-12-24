@@ -110,7 +110,7 @@ describe("task worktree HEAD heal", () => {
         fs.readFileSync(path.join(ensured.path, "dirty.txt"), "utf8"),
       ).toBe("keep me\n");
     });
-  }, 60_000);
+  });
 
   it("leaves a worktree detached away from its branch tip untouched and parks a setup failure", async () => {
     await withFlow({}, async ({ repo, runtime }) => {
@@ -148,7 +148,7 @@ describe("task worktree HEAD heal", () => {
       expect(parks[0]!.cause?.kind).toBe("setup");
       expect(parks[0]!.cause?.detail).toContain("alpha");
     });
-  }, 60_000);
+  });
 
   it("leaves a worktree on another branch untouched at setup and preflight for the turn-end settle", async () => {
     await withFlow({}, async ({ repo, runtime }) => {
@@ -173,7 +173,7 @@ describe("task worktree HEAD heal", () => {
       expect(branchOf(repo, ensured.path)).toBe("side-branch");
       expect(headOf(repo, ensured.path)).toBe(commit);
     });
-  }, 60_000);
+  });
 
   it("heals a detached-at-tip worktree at preflight and records the heal", async () => {
     await withFlow({}, async ({ repo, runtime }) => {
@@ -197,7 +197,7 @@ describe("task worktree HEAD heal", () => {
         fs.readFileSync(path.join(ensured.path, "dirty.txt"), "utf8"),
       ).toBe("keep me\n");
     });
-  }, 60_000);
+  });
 
   it("warns on an unhealable detached worktree at preflight without refusing the launch and leaves it untouched", async () => {
     await withFlow({}, async ({ repo, runtime }) => {
@@ -215,7 +215,7 @@ describe("task worktree HEAD heal", () => {
       expect(branchOf(repo, ensured.path)).toBe("HEAD");
       expect(headOf(repo, ensured.path)).toBe(first);
     });
-  }, 60_000);
+  });
 
   it("does not block preflight on a settled task's detached worktree", async () => {
     await withFlow({}, async ({ repo, runtime }) => {
@@ -236,7 +236,7 @@ describe("task worktree HEAD heal", () => {
       expect(branchOf(repo, ensured.path)).toBe("HEAD");
       expect(headOf(repo, ensured.path)).toBe(first);
     });
-  }, 60_000);
+  });
 
   it("re-evaluates the goal branch at preflight: present passes, genuinely absent is a finding", async () => {
     await withFlow({}, async ({ repo, runtime }) => {
@@ -264,7 +264,7 @@ describe("task worktree HEAD heal", () => {
         ),
       ).toBe(true);
     });
-  }, 60_000);
+  });
 });
 
 describe("task worktree HEAD heal preservation bounds", () => {
@@ -291,7 +291,7 @@ describe("task worktree HEAD heal preservation bounds", () => {
       expect(branchOf(repo, occupant)).toBe(ensured.branch);
       expect(headOf(repo, occupant)).toBe(commit);
     });
-  }, 60_000);
+  });
 
   it("leaves a detached worktree untouched while a cherry-pick is in flight", async () => {
     await withFlow({}, async ({ repo, runtime }) => {
@@ -333,7 +333,7 @@ describe("task worktree HEAD heal preservation bounds", () => {
         fs.readFileSync(path.join(ensured.path, "alpha.txt"), "utf8"),
       ).toContain("<<<<<<<");
     });
-  }, 60_000);
+  });
 
   it("leaves a detached worktree untouched when its task branch no longer exists", async () => {
     await withFlow({}, async ({ repo, runtime }) => {
@@ -357,7 +357,7 @@ describe("task worktree HEAD heal preservation bounds", () => {
         fs.readFileSync(path.join(ensured.path, "dirty.txt"), "utf8"),
       ).toBe("keep me\n");
     });
-  }, 60_000);
+  });
 
   it("healing one slug at preflight leaves another slug's worktree untouched", async () => {
     await withFlow({}, async ({ repo, runtime }) => {
@@ -393,7 +393,7 @@ describe("task worktree HEAD heal preservation bounds", () => {
         fs.readFileSync(path.join(ensuredBeta.path, "dirty-beta.txt"), "utf8"),
       ).toBe("beta dirty\n");
     });
-  }, 60_000);
+  });
 
   it("never heals the operator checkout itself", async () => {
     await withFlow({}, async ({ repo, runtime }) => {
@@ -417,5 +417,5 @@ describe("task worktree HEAD heal preservation bounds", () => {
       expect(branchOf(repo, repo.dir)).toBe(branchBefore);
       expect(headOf(repo, repo.dir)).toBe(headBefore);
     });
-  }, 60_000);
+  });
 });

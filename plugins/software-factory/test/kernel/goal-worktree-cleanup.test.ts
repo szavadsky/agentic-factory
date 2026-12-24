@@ -83,7 +83,7 @@ function startupNeverDeletesRoots(): void {
     } finally {
       cleanupFlowRepo(repo);
     }
-  }, 90_000);
+  });
 }
 
 describe("landed goals drop their worktrees", () => {
@@ -130,7 +130,6 @@ describe("landed goals drop their worktrees", () => {
         cleanupFlowRepo(repo);
       }
     },
-    90_000,
   );
 
   it.skipIf(process.platform === "win32")(
@@ -168,7 +167,6 @@ describe("landed goals drop their worktrees", () => {
         cleanupFlowRepo(repo);
       }
     },
-    90_000,
   );
 
   it.skipIf(process.platform === "win32")(
@@ -232,7 +230,6 @@ describe("landed goals drop their worktrees", () => {
         cleanupFlowRepo(repo);
       }
     },
-    90_000,
   );
 
   it.skipIf(process.platform === "win32")(
@@ -292,7 +289,6 @@ describe("landed goals drop their worktrees", () => {
         cleanupFlowRepo(repo);
       }
     },
-    90_000,
   );
 
   it.skipIf(process.platform === "win32")(
@@ -349,7 +345,6 @@ describe("landed goals drop their worktrees", () => {
         cleanupFlowRepo(repo);
       }
     },
-    90_000,
   );
 
   it.skipIf(process.platform === "win32")(
@@ -376,7 +371,6 @@ describe("landed goals drop their worktrees", () => {
         cleanupFlowRepo(repo);
       }
     },
-    90_000,
   );
 
   it.skipIf(process.platform === "win32")(
@@ -413,7 +407,6 @@ describe("landed goals drop their worktrees", () => {
         cleanupFlowRepo(repo);
       }
     },
-    90_000,
   );
 
   startupNeverDeletesRoots();

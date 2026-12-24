@@ -269,7 +269,7 @@ function registerKERNEL0Scenario4InfraStopsAndItemTurnsPart1(): void {
     } finally {
       cleanupFlowRepo(repo);
     }
-  }, 60_000);
+  });
 }
 
 function registerKERNEL0Scenario4InfraStopsAndItemTurnsPart2(): void {
@@ -281,7 +281,7 @@ function registerKERNEL0Scenario4InfraStopsAndItemTurnsPart2(): void {
     } finally {
       cleanupFlowRepo(repo);
     }
-  }, 60_000);
+  });
 }
 
 function registerKERNEL0Scenario4InfraStopsAndItemTurnsPart3(): void {
@@ -330,7 +330,7 @@ function registerKERNEL0Scenario4InfraStopsAndItemTurnsPart3(): void {
     } finally {
       cleanup(goal);
     }
-  }, 60_000);
+  });
 }
 
 function registerKERNEL0Scenario4InfraStopsAndItemTurnsPart4(): void {
@@ -360,5 +360,5 @@ function registerKERNEL0Scenario4InfraStopsAndItemTurnsPart4(): void {
     } finally {
       cleanupFlowRepo(repo);
     }
-  }, 60_000);
+  });
 }

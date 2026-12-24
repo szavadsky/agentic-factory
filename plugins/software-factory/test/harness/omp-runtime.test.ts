@@ -268,11 +268,11 @@ describe("omp ready timeout", () => {
 
   it("times out a never-ready fake at the 60s default", async () => {
     await expectReadyTimeout(undefined, 60_000);
-  }, 20_000);
+  });
 
   it("times out a never-ready fake at the supplied deadline", async () => {
     await expectReadyTimeout(5_000, 5_000);
-  }, 20_000);
+  });
 
   it("a fake exiting before ready rejects with its crash, not a ready timeout", async () => {
     const dir = makeTmp("omp-crash-");
@@ -306,7 +306,7 @@ describe("omp ready timeout", () => {
       clock.restore();
       removeTree(dir);
     }
-  }, 20_000);
+  });
 });
 
 /**
@@ -430,7 +430,7 @@ describe("OmpRpc exit ordering", () => {
       }
       removeTree(dir);
     }
-  }, 20_000);
+  });
 });
 
 describe("omp supportsSteering unverified termination", () => {
@@ -471,6 +471,5 @@ describe("omp supportsSteering unverified termination", () => {
         fs.rmSync(dir, { recursive: true, force: true });
       }
     },
-    60_000,
   );
 });

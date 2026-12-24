@@ -76,7 +76,7 @@ function registerMergeConflictsPart1(): void {
     } finally {
       cleanupFlowRepo(repo);
     }
-  }, 120_000);
+  });
 }
 
 function registerMergeConflictsPart2(): void {
@@ -123,7 +123,7 @@ function registerMergeConflictsPart2(): void {
     } finally {
       cleanupFlowRepo(repo);
     }
-  }, 120_000);
+  });
 }
 
 function registerMergeConflictsPart3(): void {
@@ -182,7 +182,7 @@ function registerMergeConflictsPart3(): void {
     } finally {
       cleanupFlowRepo(repo);
     }
-  }, 120_000);
+  });
 }
 
 function registerStewardPart1(): void {
@@ -221,7 +221,7 @@ function registerStewardPart1(): void {
         expect(records.some((r) => r.step === "steward" && r.slug)).toBe(false);
       },
     });
-  }, 120_000);
+  });
 }
 
 async function scriptInFlowResolve(
@@ -317,7 +317,7 @@ function registerResolveSlowGate(): void {
       cleanupFlowRepo(repo);
       cleanupProbe(slow);
     }
-  }, 120_000);
+  });
 
   it("parks a resolve whose fast gate stays red without merging or running the slow suite", async () => {
     const slow = makeGateProbe("factory-resolve-slow-red-");
@@ -378,7 +378,7 @@ function registerResolveSlowGate(): void {
       cleanupFlowRepo(repo);
       cleanupProbe(slow);
     }
-  }, 120_000);
+  });
 }
 
 function registerLegacyResolveOverride(): void {
@@ -438,7 +438,7 @@ function registerLegacyResolveOverride(): void {
     } finally {
       cleanupFlowRepo(repo);
     }
-  }, 120_000);
+  });
 }
 
 describe("merge conflicts", () => {

@@ -347,7 +347,7 @@ function registerArchitectureFlowPart1(): void {
     } finally {
       cleanupFlowRepo(repo);
     }
-  }, 90_000);
+  });
 }
 
 function registerArchitectureFlowPart2(): void {
@@ -396,7 +396,7 @@ function registerArchitectureFlowPart2(): void {
     } finally {
       cleanupFlowRepo(repo);
     }
-  }, 90_000);
+  });
 }
 
 /** Scripts both reviewers, the architect return and the PM for Part 3. */
@@ -496,5 +496,5 @@ function registerArchitectureFlowPart3(): void {
     } finally {
       cleanupFlowRepo(repo);
     }
-  }, 90_000);
+  });
 }

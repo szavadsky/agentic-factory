@@ -130,7 +130,7 @@ describe("multi-repo prompts", () => {
     } finally {
       cleanupWorkspace(workspace);
     }
-  }, 60_000);
+  });
 });
 
 describe("multi-repo pre-flight and base gates", () => {
@@ -198,7 +198,7 @@ describe("multi-repo pre-flight and base gates", () => {
     } finally {
       cleanupWorkspace(workspace);
     }
-  }, 60_000);
+  });
 
   it("checks every repo's scratch roots in pre-flight", async () => {
     const workspace = makeWorkspace(2, [
@@ -231,5 +231,5 @@ describe("multi-repo pre-flight and base gates", () => {
     } finally {
       cleanupWorkspace(workspace);
     }
-  }, 60_000);
+  });
 });

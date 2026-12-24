@@ -142,7 +142,7 @@ function registerKERNEL0Scenario5RedGatesOnTheMergedResultPart1(): void {
         expect(harness.calls.length).toBe(3);
       },
     });
-  }, 180_000);
+  });
 }
 
 /** Scripts the implement, approve, and poison-gate fix turns, then stalls. */
@@ -308,5 +308,5 @@ function registerKERNEL0Scenario5RedGatesOnTheMergedResultPart2(): void {
     } finally {
       cleanupFlowRepo(repo);
     }
-  }, 180_000);
+  });
 }

@@ -69,7 +69,6 @@ describe("lostGoalChanges on a task change made after the sync merge", () => {
       repo.git(["merge", "main"], { cwd: wt });
       expect((await sync(wt)).lost).toEqual([]);
     },
-    300_000,
   );
 
   it("reports nothing when the task deletes a goal-added file the merge brought in", async () => {
@@ -83,7 +82,7 @@ describe("lostGoalChanges on a task change made after the sync merge", () => {
     repo.git(["merge", "main"], { cwd: wt });
     commitTask(wt, { "new.txt": null });
     expect((await sync(wt)).lost).toEqual([]);
-  }, 300_000);
+  });
 
   it("reports nothing when the task moves a file the merge kept the goal edit of", async () => {
     const { wt } = resolvedMerge(repo, "goal\n");
@@ -94,13 +93,13 @@ describe("lostGoalChanges on a task change made after the sync merge", () => {
     repo.commit("unrelated goal change");
     repo.git(["merge", "main"], { cwd: wt });
     expect((await sync(wt)).lost).toEqual([]);
-  }, 300_000);
+  });
 
   it("still reports a lost goal edit once the task deletes the file", async () => {
     const { wt } = resolvedMerge(repo, "task\n");
     commitTask(wt, { "f.txt": null });
     expect(await sync(wt)).toMatchObject({ lost: ["f.txt"] });
-  }, 300_000);
+  });
 
   it("reports only the edit the merge lost beside a deliberate delete", async () => {
     repo.writeFile("f.txt", "base\n");
@@ -119,7 +118,7 @@ describe("lostGoalChanges on a task change made after the sync merge", () => {
     commitTask(wt, { "g.txt": "task\n" });
     commitTask(wt, { "f.txt": null });
     expect(await sync(wt)).toMatchObject({ lost: ["g.txt"] });
-  }, 300_000);
+  });
 });
 
 describe("lostGoalChanges naming the goal commit", () => {
@@ -141,7 +140,7 @@ describe("lostGoalChanges naming the goal commit", () => {
     expect(await lostGoalChanges(wt, goalHead, head)).toEqual([
       { path: "f.txt", commit: goalChange },
     ]);
-  }, 300_000);
+  });
 });
 
 /** A flow task whose sync resolution kept its own `beta.txt` over the goal's. */
@@ -238,7 +237,7 @@ describe("a goal change the task tree no longer carries", () => {
     } finally {
       cleanupFlowRepo(flow);
     }
-  }, 120_000);
+  });
 
   it("is gone once an approving reviewer keeps it", async () => {
     const {
@@ -263,7 +262,7 @@ describe("a goal change the task tree no longer carries", () => {
     } finally {
       cleanupFlowRepo(flow);
     }
-  }, 120_000);
+  });
 
   it("is gone once the author restores it", async () => {
     const {
@@ -288,7 +287,7 @@ describe("a goal change the task tree no longer carries", () => {
     } finally {
       cleanupFlowRepo(flow);
     }
-  }, 120_000);
+  });
 
   it("passes with a note when the git evidence is unreadable", async () => {
     const { repo: flow, runtime, beta, wt } = await taskThatLostAGoalChange();
@@ -320,7 +319,7 @@ describe("a goal change the task tree no longer carries", () => {
     } finally {
       cleanupFlowRepo(flow);
     }
-  }, 120_000);
+  });
 
   it("still loads a goal whose records hold a retired sync-drop acceptance", async () => {
     const { repo: flow, goal, runtime, beta } = await taskThatLostAGoalChange();
@@ -343,7 +342,7 @@ describe("a goal change the task tree no longer carries", () => {
     } finally {
       cleanupFlowRepo(flow);
     }
-  }, 120_000);
+  });
 
   it("neither blocks a sibling merge nor loses the sibling's name in the line", async () => {
     const { projects, goal } = makeWorkspace(2, [
@@ -391,5 +390,5 @@ describe("a goal change the task tree no longer carries", () => {
     } finally {
       for (const p of projects) cleanupFlowRepo(p);
     }
-  }, 180_000);
+  });
 });

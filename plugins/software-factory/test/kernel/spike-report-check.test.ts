@@ -362,7 +362,7 @@ function spikeReportCheckPart1() {
         ).toBe(true);
       },
     });
-  }, 60_000);
+  });
 }
 
 function spikeReportCheckPart2() {
@@ -394,7 +394,7 @@ function spikeReportCheckPart2() {
         expect(names(await stepsOf(runtime, "never"))).not.toContain("review");
       },
     });
-  }, 60_000);
+  });
 }
 
 function spikeReportCheckPart3() {
@@ -418,7 +418,7 @@ function spikeReportCheckPart3() {
         expect(checks.checks!.map((c) => c.name)).toContain(SPIKE_REPORT_CHECK);
       },
     });
-  }, 60_000);
+  });
 }
 
 function spikeReportCheckPart4() {
@@ -447,7 +447,7 @@ function spikeReportCheckPart4() {
         }
       },
     });
-  }, 60_000);
+  });
 }
 
 function spikeReportCheckPart5() {
@@ -480,5 +480,5 @@ function spikeReportCheckPart5() {
         ).toBe(false);
       },
     });
-  }, 60_000);
+  });
 }

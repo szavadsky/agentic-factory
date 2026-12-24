@@ -198,7 +198,7 @@ describe("artifact backend writes", () => {
       removeGoal(folder);
       removeGoal(sameRepo);
     }
-  }, 60_000);
+  });
 });
 
 describe("artifact backend roots", () => {
@@ -225,7 +225,7 @@ describe("artifact backend roots", () => {
       repo.cleanup();
       fs.rmSync(outside, { recursive: true, force: true });
     }
-  }, 60_000);
+  });
 
   it("puts a git-repo store outside the repo by default", () => {
     const repo = createTmpRepo();
@@ -265,7 +265,7 @@ describe("artifact backend commits", () => {
     } finally {
       removeGoal(goal);
     }
-  }, 60_000);
+  });
 
   it("creates a local-only git-repo store without a remote", async () => {
     const temp = makeTmp("factory-local-repo-");
@@ -291,7 +291,7 @@ describe("artifact backend commits", () => {
       repo.cleanup();
       fs.rmSync(temp, { recursive: true, force: true });
     }
-  }, 60_000);
+  });
 });
 
 describe("artifact backend landing", () => {
@@ -344,7 +344,6 @@ describe("artifact backend landing", () => {
         repo.cleanup();
       }
     },
-    60_000,
   );
 
   it.skipIf(process.platform === "win32")(
@@ -415,7 +414,6 @@ describe("artifact backend landing", () => {
         repo.cleanup();
       }
     },
-    60_000,
   );
 });
 
@@ -452,7 +450,7 @@ describe("artifact backend init", () => {
       repo.cleanup();
       fs.rmSync(temp, { recursive: true, force: true });
     }
-  }, 60_000);
+  });
 });
 
 describe("artifact backend recovery", () => {
@@ -482,7 +480,7 @@ describe("artifact backend recovery", () => {
     } finally {
       removeGoal(goal);
     }
-  }, 60_000);
+  });
 
   it("fails a git-repo write loudly when the remote is gone", async () => {
     const goal = await makeBackendGoal("git-repo");
@@ -495,5 +493,5 @@ describe("artifact backend recovery", () => {
     } finally {
       removeGoal(goal);
     }
-  }, 60_000);
+  });
 });

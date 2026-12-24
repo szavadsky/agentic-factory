@@ -84,7 +84,7 @@ function registerForcedTests(): void {
       } finally {
         cleanupFlowRepo(fx.repo);
       }
-    }, 120_000);
+    });
   }
 
   it("does not consult for an open CI/CD concern; the plan checker still runs", async () => {
@@ -136,7 +136,7 @@ function registerForcedTests(): void {
     } finally {
       cleanupFlowRepo(fx.repo);
     }
-  }, 120_000);
+  });
 }
 
 function registerCheckerTests(): void {
@@ -155,7 +155,7 @@ function registerCheckerTests(): void {
     } finally {
       cleanupFlowRepo(fx.repo);
     }
-  }, 120_000);
+  });
 
   it("consults when the plan checker routes to the architect even with ready and pending work", async () => {
     const fx = await boundaryFixture({
@@ -185,7 +185,7 @@ function registerCheckerTests(): void {
     } finally {
       cleanupFlowRepo(fx.repo);
     }
-  }, 120_000);
+  });
 
   it("consults when the checker's PM leaves a follow-up for the architect", async () => {
     const fx = await boundaryFixture({
@@ -239,7 +239,7 @@ function registerCheckerTests(): void {
     } finally {
       cleanupFlowRepo(fx.repo);
     }
-  }, 120_000);
+  });
 
   it("keeps the base PM-ladder architect result before the gate", async () => {
     const fx = await boundaryFixture({
@@ -302,7 +302,7 @@ function registerCheckerTests(): void {
     } finally {
       cleanupFlowRepo(fx.repo);
     }
-  }, 120_000);
+  });
 
   it("keeps a checker infrastructure stop before the gate", async () => {
     const fx = await boundaryFixture({ tasks: TWO_TASKS });
@@ -318,7 +318,7 @@ function registerCheckerTests(): void {
     } finally {
       cleanupFlowRepo(fx.repo);
     }
-  }, 120_000);
+  });
 }
 
 function planCheckPm(req: Parameters<typeof fakeTurnResult>[0]): boolean {

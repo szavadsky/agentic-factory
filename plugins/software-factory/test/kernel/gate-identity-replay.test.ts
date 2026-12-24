@@ -256,7 +256,7 @@ describe("gate identity replay on the same evidence", () => {
     } finally {
       cleanupFlowRepo(repo);
     }
-  }, 60_000);
+  });
 
   it("keeps ledger owners open while base or cut evidence is incomplete", () => {
     const legacy = legacyCheck("unit", "error: partial tail");

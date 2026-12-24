@@ -184,7 +184,7 @@ function registerStallPMValidationPart5(): void {
     } finally {
       cleanupFlowRepo(repo);
     }
-  }, 60_000);
+  });
 }
 
 function registerStallPMValidationPart6(): void {
@@ -237,7 +237,7 @@ function registerStallPMValidationPart6(): void {
     } finally {
       cleanupFlowRepo(repo);
     }
-  }, 60_000);
+  });
 }
 
 function registerStallPMValidationPart7(): void {
@@ -280,7 +280,7 @@ function registerStallPMValidationPart7(): void {
     } finally {
       cleanupFlowRepo(repo);
     }
-  }, 60_000);
+  });
 }
 
 function registerStallPMValidationPart8(): void {
@@ -299,7 +299,7 @@ function registerStallPMValidationPart8(): void {
     } finally {
       cleanupFlowRepo(repo);
     }
-  }, 60_000);
+  });
 }
 
 /** The stall turn's continuation of the parked alpha, with its dependencies. */
@@ -389,7 +389,7 @@ function registerStallPMValidationPart9(): void {
     } finally {
       cleanupFlowRepo(repo);
     }
-  }, 60_000);
+  });
 }
 
 function registerStallPMValidationPart10(): void {
@@ -435,7 +435,7 @@ function registerStallPMValidationPart10(): void {
     } finally {
       cleanupFlowRepo(repo);
     }
-  }, 60_000);
+  });
 }
 
 function registerStallPMValidationPart11(): void {
@@ -475,7 +475,7 @@ function registerStallPMValidationPart11(): void {
     } finally {
       cleanupFlowRepo(repo);
     }
-  }, 60_000);
+  });
 }
 
 describe("stall PM validation", () => {

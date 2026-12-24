@@ -140,7 +140,7 @@ function registerStandaloneUpscopePart1(): void {
     } finally {
       cleanupGoal(goal);
     }
-  }, 90_000);
+  });
 }
 function registerGateFlakeReRunPart2(): void {
   it("sends a still-red gate to the decider with no gate-flake record", async () => {
@@ -196,7 +196,7 @@ function registerGateFlakeReRunPart2(): void {
       cleanupProbe(green);
       cleanupProbe(red);
     }
-  }, 60_000);
+  });
 }
 
 function registerGateFlakeReRunPart3(): void {
@@ -280,7 +280,7 @@ function registerGateFlakeReRunPart3(): void {
       cleanupFlowRepo(repo);
       cleanupProbe(red);
     }
-  }, 60_000);
+  });
 }
 
 function registerGateFlakeReRunPart4(): void {
@@ -325,7 +325,7 @@ function registerGateFlakeReRunPart4(): void {
       cleanupFlowRepo(repo);
       cleanupProbe(probe);
     }
-  }, 60_000);
+  });
 }
 
 function registerGateFlakeReRunPart5(): void {
@@ -378,7 +378,7 @@ function registerGateFlakeReRunPart5(): void {
       cleanupProbe(green);
       cleanupProbe(red);
     }
-  }, 60_000);
+  });
 }
 
 describe("gate flake re-run", () => {

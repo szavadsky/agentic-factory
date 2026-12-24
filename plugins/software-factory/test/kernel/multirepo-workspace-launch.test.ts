@@ -115,7 +115,6 @@ describe("workspace and manifest-repo launches", () => {
         cleanupWorkspaceFixture(fixture);
       }
     },
-    180_000,
   );
 
   it("selects primary from layout in workspace kind without carrier rule", () => {

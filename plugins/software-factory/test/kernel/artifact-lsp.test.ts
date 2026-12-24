@@ -123,7 +123,7 @@ describe("launch provisioning", () => {
     } finally {
       cleanup(goal);
     }
-  }, 60_000);
+  });
 
   it("writes a flow-declared outcome mapping before any record exists", async () => {
     const runYaml = [
@@ -195,7 +195,7 @@ describe("launch provisioning", () => {
     } finally {
       cleanup(goal);
     }
-  }, 60_000);
+  });
 
   it("generates the task schema from the launch's effective field files", async () => {
     const goal = makeGoal({ onInfra: "stop" });
@@ -234,7 +234,7 @@ describe("launch provisioning", () => {
     } finally {
       cleanup(goal);
     }
-  }, 60_000);
+  });
 });
 
 async function writesEveryKernelSchemaOneConfigPart1() {

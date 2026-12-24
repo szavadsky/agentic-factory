@@ -477,7 +477,6 @@ describe.skipIf(process.platform !== "win32")(
           await observer.dispose();
         }
       },
-      120_000,
     );
   },
 );

@@ -156,18 +156,18 @@ describe("iterations count top passes; epic consults have their own per-epic bou
     expect(consults).toBe(1);
     expect(result.iterations).toBe(1);
     expect(result.epicConsults).toBe(1);
-  }, 120_000);
+  });
 
   it("starts no consult at a zero per-epic bound and still spends the one top iteration", async () => {
     const { result, consults } = await launchWith(1, 0);
     expect(consults).toBe(0);
     expect(result.iterations).toBe(1);
     expect(result.epicConsults).toBe(0);
-  }, 120_000);
+  });
 
   it("does not spend a top pass on a consult: iterations: 2 runs two top iterations, one parallel consult per iteration", async () => {
     const { result } = await launchWith(2);
     expect(result.epicConsults).toBe(2);
     expect(result.iterations).toBe(2);
-  }, 120_000);
+  });
 });

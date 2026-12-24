@@ -71,7 +71,6 @@ describe("repo-xml task tree seam", () => {
         for (const repo of projects) cleanupFlowRepo(repo);
       }
     },
-    90_000,
   );
 
   it.skipIf(process.platform === "win32")(
@@ -151,6 +150,5 @@ describe("repo-xml task tree seam", () => {
         for (const repo of projects) cleanupFlowRepo(repo);
       }
     },
-    90_000,
   );
 });

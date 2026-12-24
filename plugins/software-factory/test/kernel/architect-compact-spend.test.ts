@@ -239,7 +239,7 @@ describe("abort-path compaction spend", () => {
     } finally {
       cleanupFlowRepo(repo);
     }
-  }, 90_000);
+  });
 
   it("keeps the compaction tokens off the next resumed architect turn", async () => {
     const { repo, goal } = setupFlowRepo({
@@ -287,7 +287,7 @@ describe("abort-path compaction spend", () => {
     } finally {
       cleanupFlowRepo(repo);
     }
-  }, 90_000);
+  });
 
   it("adds no spend, turn or row for a usage-less script record", async () => {
     const { repo, goal } = setupFlowRepo({
@@ -367,5 +367,5 @@ describe("abort-path compaction spend", () => {
     } finally {
       cleanupFlowRepo(repo);
     }
-  }, 90_000);
+  });
 });

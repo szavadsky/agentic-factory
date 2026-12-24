@@ -137,5 +137,5 @@ describe("resume repair — readable graph finding", () => {
     } finally {
       repo.cleanup();
     }
-  }, 300_000);
+  });
 });

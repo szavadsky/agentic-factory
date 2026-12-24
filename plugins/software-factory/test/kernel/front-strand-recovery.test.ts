@@ -65,7 +65,7 @@ function registerStrandedRecovery(): void {
     } finally {
       cleanup(goal);
     }
-  }, 90_000);
+  });
 
   it("starts the recovered type follow-up de novo when no front session exists", async () => {
     const goal = twoTypeGoal();
@@ -91,7 +91,7 @@ function registerStrandedRecovery(): void {
     } finally {
       cleanup(goal);
     }
-  }, 90_000);
+  });
 }
 
 function registerStrandedBlockedResume(): void {
@@ -128,7 +128,7 @@ function registerStrandedBlockedResume(): void {
     } finally {
       cleanup(goal);
     }
-  }, 90_000);
+  });
 }
 
 function registerStrandedNoTask(): void {
@@ -160,7 +160,7 @@ function registerStrandedNoTask(): void {
     } finally {
       cleanup(goal);
     }
-  }, 90_000);
+  });
 }
 
 function registerStrandedTypeRepair(): void {
@@ -197,7 +197,7 @@ function registerStrandedTypeRepair(): void {
     } finally {
       cleanup(goal);
     }
-  }, 90_000);
+  });
 }
 
 function registerStrandedSingleType(): void {
@@ -224,7 +224,7 @@ function registerStrandedSingleType(): void {
     } finally {
       cleanup(goal);
     }
-  }, 90_000);
+  });
 
   it("recovers a stranded single-type front on the resumed front session", async () => {
     const goal = singleTypeGoal();
@@ -255,5 +255,5 @@ function registerStrandedSingleType(): void {
     } finally {
       cleanup(goal);
     }
-  }, 90_000);
+  });
 }

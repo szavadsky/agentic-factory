@@ -84,5 +84,5 @@ describe("KERNEL0 scenario 9 — no progress over the item history", () => {
         ).not.toBe(0);
       },
     });
-  }, 180_000);
+  });
 });

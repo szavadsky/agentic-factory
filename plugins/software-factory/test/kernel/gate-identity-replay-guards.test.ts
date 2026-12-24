@@ -216,7 +216,7 @@ describe("incomplete evidence guards at comparison callers", () => {
     } finally {
       repo.cleanup();
     }
-  }, 60_000);
+  });
 
   it("rechecks the recorded cut tree when the task branch moved past it", async () => {
     const { repo, goal } = setupFlowRepo({ gateBaseline: true, gates: [] });
@@ -281,7 +281,7 @@ describe("incomplete evidence guards at comparison callers", () => {
     } finally {
       cleanupFlowRepo(repo);
     }
-  }, 60_000);
+  });
 
   it("records fresh complete cut evidence for the recorded tree without an anchor", async () => {
     const { repo, goal } = setupFlowRepo({ gateBaseline: true, gates: [] });
@@ -335,7 +335,7 @@ describe("incomplete evidence guards at comparison callers", () => {
     } finally {
       cleanupFlowRepo(repo);
     }
-  }, 120_000);
+  });
 
   it("runs a fast gate against the recorded cut tree in a scratch worktree", async () => {
     const { repo, goal } = setupFlowRepo({
@@ -398,5 +398,5 @@ describe("incomplete evidence guards at comparison callers", () => {
     } finally {
       cleanupFlowRepo(repo);
     }
-  }, 120_000);
+  });
 });

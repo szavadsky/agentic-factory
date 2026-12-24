@@ -211,7 +211,7 @@ describe("harness exit lifecycle", () => {
       expect(liveChecks[0]!).toBeGreaterThanOrEqual(yieldedAtMs);
       expect(graceWaitMs).toBeGreaterThanOrEqual(HARNESS_LIVE_SETTLE_GRACE_MS);
       expect(graceWaitMs).toBeLessThan(HARNESS_LIVE_SETTLE_GRACE_MS + 5_000);
-      // Record and cleanup still fit the original per-test bound.
+      // Record and cleanup stay bounded too.
       expect(finishedMs - startedMs).toBeLessThan(20_000);
       expect(result.record.stop).toEqual({
         kind: "infra",
@@ -221,7 +221,7 @@ describe("harness exit lifecycle", () => {
     } finally {
       fs.rmSync(root, { recursive: true, force: true });
     }
-  }, 20_000);
+  });
 
   it("an omp that yields via agent_end without prompt_result exits within grace and reaps its stray", async () => {
     const tmp = makeTmp("harness-exit-omp-");
@@ -270,7 +270,7 @@ describe("harness exit lifecycle", () => {
       await reapGateProcesses(dir);
       fs.rmSync(tmp, { recursive: true, force: true });
     }
-  }, 30_000);
+  });
 
   it("an omp that yields and ignores SIGTERM is SIGKILLed and reaped", async () => {
     const tmp = makeTmp("harness-exit-omp-kill-");
@@ -323,7 +323,7 @@ describe("harness exit lifecycle", () => {
       await reapGateProcesses(dir);
       fs.rmSync(tmp, { recursive: true, force: true });
     }
-  }, 30_000);
+  });
 
   it("an omp agent_end before an unsettled prompt_result waits for session_settled past the yield grace", async () => {
     const tmp = makeTmp("harness-exit-omp-settle-");
@@ -357,7 +357,7 @@ describe("harness exit lifecycle", () => {
       await reapGateProcesses(dir);
       fs.rmSync(tmp, { recursive: true, force: true });
     }
-  }, 30_000);
+  });
 
   it.skipIf(process.platform === "win32")(
     "an acpx prompt result that never exits is killed within grace and still done",
@@ -410,6 +410,5 @@ describe("harness exit lifecycle", () => {
         fs.rmSync(dir, { recursive: true, force: true });
       }
     },
-    60_000,
   );
 });

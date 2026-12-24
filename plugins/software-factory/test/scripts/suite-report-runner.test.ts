@@ -266,7 +266,7 @@ describe("tests gate runner report integrity", () => {
       ]),
     });
     expect(passing.code).toBe(0);
-  }, 60_000);
+  });
 
   it("fails a green retry that does not execute a failed case again", () => {
     const dir = makeTmp("suite-report-retry-unresolved-");
@@ -331,7 +331,7 @@ describe("tests gate runner report integrity", () => {
       SHIM_SWEEP_XML: report([["a.test.ts", "a", false, true]]),
     });
     expect(result.code).toBe(0);
-  }, 60_000);
+  });
 
   it("fails a named suite whose every file is skip-listed, without invoking bun or leaving stale XML", () => {
     const dir = makeTmp("suite-report-suite-all-skipped-");
@@ -359,5 +359,5 @@ describe("tests gate runner report integrity", () => {
     expect(result.output).toContain("disabled by the CI/CD skip list");
     expect(fs.existsSync(reportPath)).toBe(false);
     expect(fs.existsSync(result.log)).toBe(false);
-  }, 60_000);
+  });
 });

@@ -86,7 +86,7 @@ describe("config reload before ingestion step selection", () => {
     } finally {
       cleanupFlowRepo(repo);
     }
-  }, 60_000);
+  });
 });
 
 describe("config reload before infra step selection", () => {
@@ -171,7 +171,7 @@ describe("config reload before infra step selection", () => {
     } finally {
       cleanupFlowRepo(repo);
     }
-  }, 60_000);
+  });
 
   it("runs the fallback fix on a fix-step alias edited during the infra turn", async () => {
     const { repo, goal, goalDir } = setupFlowRepo({
@@ -279,7 +279,7 @@ describe("config reload before infra step selection", () => {
     } finally {
       cleanupFlowRepo(repo);
     }
-  }, 90_000);
+  });
 });
 
 describe("config reload before pm step selection", () => {
@@ -357,7 +357,7 @@ describe("config reload before pm step selection", () => {
     } finally {
       cleanupFlowRepo(repo);
     }
-  }, 90_000);
+  });
 });
 
 describe("config reload before architecture step selection", () => {
@@ -460,5 +460,5 @@ describe("config reload before architecture step selection", () => {
     } finally {
       cleanupFlowRepo(repo);
     }
-  }, 120_000);
+  });
 });

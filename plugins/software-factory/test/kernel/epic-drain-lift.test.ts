@@ -105,7 +105,7 @@ describe("epic drain lift", () => {
     } finally {
       cleanupFlowRepo(ctx.repo);
     }
-  }, 180_000);
+  });
 
   it("consults a re-drained epic again and spends another unit of its per-epic bound, and an epic at its bound starts none", async () => {
     const launch = bound(2);
@@ -144,7 +144,7 @@ describe("epic drain lift", () => {
     } finally {
       cleanupFlowRepo(ctx.repo);
     }
-  }, 180_000);
+  });
 
   it("keeps the epic drained and in flight when the consult fails", async () => {
     const ctx = await goal();
@@ -163,7 +163,7 @@ describe("epic drain lift", () => {
     } finally {
       cleanupFlowRepo(ctx.repo);
     }
-  }, 180_000);
+  });
 
   it("keeps the epic drained and in flight when the scoped PM fails", async () => {
     const ctx = await goal();
@@ -183,7 +183,7 @@ describe("epic drain lift", () => {
     } finally {
       cleanupFlowRepo(ctx.repo);
     }
-  }, 180_000);
+  });
 
   it("answers the epic's urgent steer in its pack before lifting, leaving a non-urgent miss", async () => {
     const ctx = await goal();
@@ -277,7 +277,7 @@ describe("epic drain lift", () => {
     } finally {
       cleanupFlowRepo(ctx.repo);
     }
-  }, 180_000);
+  });
 
   it("keeps both urgent steers in the inbox and the epic drained when the consult fails", async () => {
     const ctx = await goal();
@@ -299,7 +299,7 @@ describe("epic drain lift", () => {
     } finally {
       cleanupFlowRepo(ctx.repo);
     }
-  }, 180_000);
+  });
 
   it("keeps both urgent steers in the inbox and the epic drained when the scoped PM fails", async () => {
     const ctx = await goal();
@@ -325,7 +325,7 @@ describe("epic drain lift", () => {
     } finally {
       cleanupFlowRepo(ctx.repo);
     }
-  }, 180_000);
+  });
 
   it("answers only the pack-time snapshot: a later urgent steer drains the epic again", async () => {
     const ctx = await goal();
@@ -380,5 +380,5 @@ describe("epic drain lift", () => {
     } finally {
       cleanupFlowRepo(ctx.repo);
     }
-  }, 180_000);
+  });
 });

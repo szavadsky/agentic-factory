@@ -1,18 +1,9 @@
-import {
-  afterEach,
-  beforeEach,
-  describe,
-  expect,
-  it,
-  setDefaultTimeout,
-} from "bun:test";
+import { afterEach, beforeEach, describe, expect, it } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
 import type { PromptContractFinding } from "../../src/kernel/prompt-contract-types.js";
 import { makeTmp, writeTmpFile } from "../helpers/tmp.js";
 import { analyzePromptTree, defs } from "./prompt-contract-helpers.js";
-
-setDefaultTimeout(30_000);
 
 let root: string;
 
@@ -200,18 +191,6 @@ describe("prompt contract: budgets, fields and variants", () => {
           finding.rule === "budget" &&
           finding.identity === "top/resumed-denovo/alpha" &&
           finding.message.includes('no budget entry "alpha/resumed-denovo"'),
-      ),
-    ).toBe(true);
-  });
-
-  it("fails a stack with no field files on the schema side of the bijection", () => {
-    write("prompts/top/initial/alpha.md", `Do TASKFILE.\n${defs()}`);
-    const findings = analyzePromptTree(root).findings;
-    expect(
-      findings.some(
-        (finding) =>
-          finding.rule === "field-bijection" &&
-          finding.message.includes("missing field file include/fields/task/"),
       ),
     ).toBe(true);
   });

@@ -176,7 +176,7 @@ describe("knowledge delivery shapes in the assignment", () => {
       "`nogit` development: commit nothing",
     );
     expect(analysisTask.example).toContain("cicdConcern");
-  }, 60_000);
+  });
 });
 
 describe("a fact finder delivering outside git", () => {
@@ -212,7 +212,7 @@ describe("a fact finder delivering outside git", () => {
       cleanupFlowRepo(repo);
       cleanupProbe(probe);
     }
-  }, 60_000);
+  });
 
   it("gates real edits a nogit spike committed", async () => {
     const probe = makeProbe("factory-knowledge-edits-");
@@ -248,7 +248,7 @@ describe("a fact finder delivering outside git", () => {
       cleanupFlowRepo(repo);
       cleanupProbe(probe);
     }
-  }, 60_000);
+  });
 
   it("keeps the committed spike report check on a reused gate verdict", async () => {
     const probe = makeProbe("factory-spike-reuse-");
@@ -286,5 +286,5 @@ describe("a fact finder delivering outside git", () => {
       cleanupFlowRepo(repo);
       cleanupProbe(probe);
     }
-  }, 60_000);
+  });
 });
