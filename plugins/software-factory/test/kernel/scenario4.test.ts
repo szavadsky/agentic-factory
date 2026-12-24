@@ -341,7 +341,12 @@ function registerKERNEL0Scenario4InfraStopsAndItemTurnsPart4(): void {
         flows: {
           "implement-review": {
             steps: [
-              { id: "implement", prompt: "implementer", alias: "implementer" },
+              {
+                id: "implement",
+                prompt: "implementer",
+                schema: "implement",
+                alias: "implementer",
+              },
               {
                 id: "review",
                 prompt: "reviewer",

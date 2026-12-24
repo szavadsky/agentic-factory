@@ -173,6 +173,7 @@ function kERNEL0Scenario10ReviewReplyRoundPart3() {
                 {
                   id: "implement",
                   prompt: "implementer",
+                  schema: "implement",
                   alias: "implementer",
                 },
                 {

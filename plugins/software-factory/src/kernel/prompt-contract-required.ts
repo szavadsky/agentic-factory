@@ -34,7 +34,7 @@ import {
 } from "./prompts-layers.js";
 import { libraryFromLayers } from "./prompts-library.js";
 import type { PromptLayer, PromptLibrary } from "./prompts-types.js";
-import type { ConfigBundle } from "./types.js";
+import type { ConfigBundle, ProcessConfig } from "./types.js";
 
 interface PromptTree {
   layers: readonly PromptLayer[];
@@ -137,6 +137,40 @@ function trialValues(
   });
 }
 
+/** The refusal of a required prompt no value can render. */
+function refusal(
+  file: string,
+  ref: string,
+  identity: string,
+  reason: string,
+): Finding {
+  return {
+    file,
+    key: "required-prompt",
+    message: `${ref}: prompt "${identity}" cannot be rendered: ${reason}`,
+  };
+}
+
+/**
+ * The required prompts no layer has, naming `processFile`. Only looks the names
+ * up: over shipped templates alone, what they render is the lint gate's to check.
+ */
+export function missingPromptFindings(
+  process: ProcessConfig,
+  layers: readonly PromptLayer[],
+  processFile: string,
+): Finding[] {
+  const findings: Finding[] = [];
+  for (const [prompt, ref] of requiredPrompts(process)) {
+    try {
+      loadFragment(layers, prompt);
+    } catch (error) {
+      findings.push(refusal(processFile, ref, prompt, errorMessage(error)));
+    }
+  }
+  return findings;
+}
+
 /**
  * Checks every configured step's prompts, and the resumed variants a later
  * turn would use instead. `processFile` is named when no prompt file exists.
@@ -168,14 +202,11 @@ export function requiredPromptFindings(
       firstAskFragment(library, prompt, "resumed-denovo"),
     ]);
     for (const identity of asks) {
-      const subject = `${ref}: prompt "${identity}"`;
       const fault = certainFault(tree, identity);
       if (fault !== undefined) {
-        findings.push({
-          file: fault.file ?? processFile,
-          key: "required-prompt",
-          message: `${subject} cannot be rendered: ${fault.reason}`,
-        });
+        findings.push(
+          refusal(fault.file ?? processFile, ref, identity, fault.reason),
+        );
         continue;
       }
       try {
@@ -186,7 +217,7 @@ export function requiredPromptFindings(
           file: effectiveFragment(layers, top)?.sourceFile ?? processFile,
           key: "required-prompt",
           scope: "prompt-contract",
-          message: `${subject} fails its trial render: ${errorMessage(error)}`,
+          message: `${ref}: prompt "${identity}" fails its trial render: ${errorMessage(error)}`,
         });
       }
     }

@@ -21,7 +21,10 @@ import {
 import { promptModel } from "./prompt-contract-graph.js";
 import { canonicalSamples } from "./prompt-contract-render.js";
 import { collectPromptContractFindings } from "./prompt-contract-rules.js";
-import { requiredPromptFindings } from "./prompt-contract-required.js";
+import {
+  missingPromptFindings,
+  requiredPromptFindings,
+} from "./prompt-contract-required.js";
 import type {
   PromptContractAnalysis,
   PromptContractOptions,
@@ -171,8 +174,17 @@ export function configPromptContractFindings(
       },
     ];
   }
-  // Shipped templates alone are the lint gate's to check: nothing to render.
-  if (!layers.some(layerHasPromptContent)) return [];
+  const processFile =
+    configFiles === undefined
+      ? path.join(target.configDir, ".factory", "process.yaml")
+      : fs.existsSync(configFiles.processOverride)
+        ? configFiles.processOverride
+        : configFiles.processDefault;
+  // Shipped templates alone are the lint gate's to check: nothing to render,
+  // only the configured names to look up.
+  if (!layers.some(layerHasPromptContent)) {
+    return missingPromptFindings(configs.process, layers, processFile);
+  }
   let library: PromptLibrary;
   try {
     library = promptLibraryForLayers(layers, configs.process, {
@@ -203,11 +215,7 @@ export function configPromptContractFindings(
     configs,
     layers,
     library,
-    configFiles === undefined
-      ? path.join(target.configDir, ".factory", "process.yaml")
-      : fs.existsSync(configFiles.processOverride)
-        ? configFiles.processOverride
-        : configFiles.processDefault,
+    processFile,
   );
   let analysis: PromptContractAnalysis;
   try {

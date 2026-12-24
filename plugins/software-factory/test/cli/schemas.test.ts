@@ -2,7 +2,7 @@ import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
 import yaml from "yaml";
-import { z } from "zod";
+import Ajv2020 from "ajv/dist/2020.js";
 import { dispatch } from "../../src/cli/dispatch.js";
 import { loadRunConfig } from "../../src/kernel/config.js";
 import { kernelSchemaFiles } from "../helpers/kernel-schema-files.js";
@@ -50,6 +50,8 @@ interface JsonSchema {
   required?: string[];
   additionalProperties?: boolean;
   enum?: unknown[];
+  examples?: unknown[];
+  [key: string]: unknown;
 }
 
 const RUN_CONFIG_FIXTURES = path.resolve(
@@ -77,17 +79,19 @@ function expectKernelSchemaContent(out: string) {
   expect(task.properties?.after).toBeUndefined();
   expect(task.properties?.relatedIntentSlugs).toBeDefined();
   expect(task.required).not.toContain("relatedIntentSlugs");
-  const taskValidator = z.fromJSONSchema(task as ExportedSchema);
+  const taskValidator = new Ajv2020({
+    strict: true,
+    validateFormats: false,
+  }).compile(task);
+  expect(taskValidator({ slug: "demo", title: "Demo", replaces: [" "] })).toBe(
+    false,
+  );
   expect(
-    taskValidator.safeParse({ slug: "demo", title: "Demo", replaces: [" "] })
-      .success,
-  ).toBe(false);
-  expect(
-    taskValidator.safeParse({
+    taskValidator({
       slug: "demo",
       title: "Demo",
       replaces: ["old-task"],
-    }).success,
+    }),
   ).toBe(true);
 
   const outcome = JSON.parse(
@@ -150,6 +154,29 @@ function expectKernelSchemaContent(out: string) {
   expect(record.additionalProperties).toBe(false);
 }
 
+/** Every schema `factory schemas` wrote compiles in Ajv's strict mode. */
+function expectStrictAjvCompiles(out: string): void {
+  const ajv = new Ajv2020({ strict: true, validateFormats: false });
+  for (const file of kernelSchemaFiles()) {
+    const schema = JSON.parse(
+      fs.readFileSync(path.join(out, file), "utf8"),
+    ) as JsonSchema;
+    let validate: ReturnType<typeof ajv.compile>;
+    try {
+      validate = ajv.compile(schema);
+    } catch (error) {
+      throw new Error(
+        `${file}: Ajv strict compile failed: ${
+          error instanceof Error ? error.message : String(error)
+        }`,
+      );
+    }
+    for (const example of schema.examples ?? []) {
+      expect(validate(example), `${file} example`).toBe(true);
+    }
+  }
+}
+
 function factorySchemasPart1() {
   it(
     "writes every kernel schema as JSON Schema into a new directory",
@@ -161,6 +188,7 @@ function factorySchemasPart1() {
       expect(fs.readdirSync(out).sort()).toEqual(kernelSchemaFiles());
 
       expectKernelSchemaContent(out);
+      expectStrictAjvCompiles(out);
     }),
   );
 
@@ -180,13 +208,11 @@ function factorySchemasPart1() {
   });
 }
 
-type ExportedSchema = Parameters<typeof z.fromJSONSchema>[0];
-
 /** The run schema parsed back from the file `factory schemas` wrote. */
-function exportedRunSchema(out: string): ExportedSchema {
+function exportedRunSchema(out: string): JsonSchema {
   return JSON.parse(
     fs.readFileSync(path.join(out, "run.schema.json"), "utf8"),
-  ) as ExportedSchema;
+  ) as JsonSchema;
 }
 
 /**
@@ -195,9 +221,11 @@ function exportedRunSchema(out: string): ExportedSchema {
  * merged config, so the export never loosens a launch.
  */
 function expectAuthoredRunLayer(out: string, root: string): void {
-  const validator = z.fromJSONSchema(exportedRunSchema(out));
-  const accepts = (value: unknown): boolean =>
-    validator.safeParse(value).success;
+  const validator = new Ajv2020({
+    strict: true,
+    validateFormats: false,
+  }).compile(exportedRunSchema(out));
+  const accepts = (value: unknown): boolean => validator(value);
 
   expect(accepts({ extends: "base.yaml" })).toBe(true);
   expect(accepts({ aliases: { pm: { model: "m" } } })).toBe(true);
@@ -252,7 +280,10 @@ async function runConfigFixtureProbe(
   const out = path.join(root, "schemas");
   expect((await runSchemas(["--out", out])).code).toBe(0);
   // The written file, not the schema it came from: an editor reads this.
-  const validator = z.fromJSONSchema(exportedRunSchema(out));
+  const validator = new Ajv2020({
+    strict: true,
+    validateFormats: false,
+  }).compile(exportedRunSchema(out));
   const configs = fs
     .readdirSync(RUN_CONFIG_FIXTURES)
     .filter((name) => name.endsWith(".yaml"))
@@ -262,12 +293,11 @@ async function runConfigFixtureProbe(
     const config = yaml.parse(
       fs.readFileSync(path.join(RUN_CONFIG_FIXTURES, name), "utf8"),
     );
-    const result = validator.safeParse(config);
-    if (!result.success) {
-      const issue = result.error.issues[0]!;
-      failures.push(
-        `${name}: ${issue.path.join(".") || "(root)"}: ${issue.message}`,
-      );
+    if (!validator(config)) {
+      const error = validator.errors?.[0];
+      const where =
+        (error?.instancePath ?? "").slice(1).replaceAll("/", ".") || "(root)";
+      failures.push(`${name}: ${where}: ${error?.message ?? "invalid"}`);
     }
   }
   return { out, configs, failures };

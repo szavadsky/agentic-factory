@@ -1,107 +1,111 @@
 /** Invocation-narrowing violations: reported, never a rejection. */
 
 import { parse } from "yaml";
-import { isJsonObject, propertiesOf } from "../json-schema.js";
+import type { z } from "zod";
+import { offeredOutcomeSchema } from "../invocation-schema.js";
+import type { InvocationSchemaContract } from "../invocation-schema-types.js";
 import { migrateStallRoutes } from "../types/outcome.js";
-import type { NarrowingSchemas } from "./types.js";
 
-type RawNode = Record<string, unknown>;
-type Path = readonly (string | number)[];
-
-function pathText(path: Path): string {
+function pathText(path: readonly PropertyKey[]): string {
   let text = "$";
   for (const part of path) {
-    text += typeof part === "number" ? `[${part}]` : `.${part}`;
+    text += typeof part === "number" ? `[${part}]` : `.${String(part)}`;
   }
   return text;
 }
 
-function enumFindings(
-  base: RawNode,
-  narrowed: RawNode,
-  value: unknown,
-  path: Path,
-  out: string[],
-): void {
-  if (!Array.isArray(base.enum)) return;
-  const offered = Array.isArray(narrowed.enum) ? narrowed.enum : [];
-  if (base.enum.includes(value) && !offered.includes(value)) {
-    out.push(`${pathText(path)}: unexpected value ${JSON.stringify(value)}`);
-  }
+interface Refusal {
+  path: readonly PropertyKey[];
+  message: string;
 }
 
-function requiredFindings(
-  base: RawNode,
-  narrowed: RawNode,
-  value: Record<string, unknown>,
-  path: Path,
-  out: string[],
-): void {
-  if (!Array.isArray(narrowed.required)) return;
-  const baseRequired = new Set(
-    Array.isArray(base.required) ? base.required : [],
-  );
-  for (const key of narrowed.required) {
-    if (typeof key !== "string" || baseRequired.has(key)) continue;
-    if (!Object.hasOwn(value, key)) {
-      out.push(`${pathText([...path, key])}: missing required field`);
-    }
-  }
-}
-
-function walkOutcome(
-  base: RawNode,
-  narrowed: RawNode,
-  value: unknown,
-  path: Path,
-  out: string[],
-): void {
-  enumFindings(base, narrowed, value, path, out);
-  if (Array.isArray(value)) {
-    const baseItems = isJsonObject(base.items) ? base.items : undefined;
-    const narrowedItems = isJsonObject(narrowed.items)
-      ? narrowed.items
-      : undefined;
-    if (baseItems && narrowedItems) {
-      value.forEach((item, index) => {
-        walkOutcome(baseItems, narrowedItems, item, [...path, index], out);
-      });
-    }
-    return;
-  }
-  if (!isJsonObject(value)) return;
-  requiredFindings(base, narrowed, value, path, out);
-  const baseProps = propertiesOf(base);
-  const narrowedProps = propertiesOf(narrowed);
-  for (const [key, child] of Object.entries(value)) {
-    const baseChild = baseProps?.[key];
-    const narrowedChild = narrowedProps?.[key];
-    if (narrowedChild === undefined) {
-      if (baseChild !== undefined) {
-        out.push(`${pathText([...path, key])}: unexpected field`);
+/** What `schema` refuses in `value`, keyed by path and refusal alike. */
+function refusals(schema: z.ZodType, value: unknown): Map<string, Refusal> {
+  const refused = new Map<string, Refusal>();
+  const add = (path: readonly PropertyKey[], message: string): void => {
+    refused.set(`${pathText(path)}\0${message}`, { path, message });
+  };
+  const parsed = schema.safeParse(value, { reportInput: true });
+  for (const issue of parsed.error?.issues ?? []) {
+    if (issue.code === "unrecognized_keys") {
+      for (const key of issue.keys) {
+        add([...issue.path, key], "unexpected field");
       }
-    } else if (isJsonObject(baseChild) && isJsonObject(narrowedChild)) {
-      walkOutcome(baseChild, narrowedChild, child, [...path, key], out);
+    } else {
+      add(
+        issue.path,
+        issue.input === undefined
+          ? "missing required field"
+          : `unexpected value ${JSON.stringify(issue.input)}`,
+      );
     }
   }
+  return refused;
+}
+
+/** Position of `segment` in its delivered parent; an absent segment ranks first. */
+function segmentRank(parent: unknown, segment: PropertyKey): number {
+  if (Array.isArray(parent)) {
+    return typeof segment === "number" ? segment : -1;
+  }
+  if (typeof parent === "object" && parent !== null) {
+    return Object.keys(parent).indexOf(String(segment));
+  }
+  return -1;
+}
+
+function childOf(parent: unknown, segment: PropertyKey): unknown {
+  if (typeof parent !== "object" || parent === null) return undefined;
+  return (parent as Record<PropertyKey, unknown>)[segment];
 }
 
 /**
- * What the narrowed schema refuses in a delivered outcome text that the
- * unnarrowed one accepts, walking the outcome beside both schemas.
+ * Delivered order, depth-first: a node's own note first, then its entries as
+ * written; a missing field ranks before the entries its object does carry.
+ */
+function compareRefusals(
+  value: unknown,
+  left: Refusal,
+  right: Refusal,
+): number {
+  let node: unknown = value;
+  const length = Math.max(left.path.length, right.path.length);
+  for (let index = 0; index < length; index += 1) {
+    const leftSeg = left.path[index];
+    const rightSeg = right.path[index];
+    if (leftSeg === undefined) return -1;
+    if (rightSeg === undefined) return 1;
+    if (leftSeg !== rightSeg) {
+      return segmentRank(node, leftSeg) - segmentRank(node, rightSeg);
+    }
+    node = childOf(node, leftSeg);
+  }
+  return 0;
+}
+
+/**
+ * What the turn's offered schema refuses in a delivered outcome text that the
+ * unnarrowed one accepts.
  */
 export function narrowingAdvisories(
   text: string,
-  schemas: NarrowingSchemas,
+  contract: InvocationSchemaContract,
 ): string[] {
   const value = migrateStallRoutes(parse(text));
-  const findings: string[] = [];
-  walkOutcome(
-    schemas.base as RawNode,
-    schemas.narrowed as RawNode,
+  const { outcomeSchema } = contract;
+  const unnarrowed = refusals(
+    offeredOutcomeSchema(outcomeSchema, undefined, true),
     value,
-    [],
-    findings,
   );
-  return findings.map((finding) => `invocation schema: ${finding}`);
+  const offered = refusals(
+    offeredOutcomeSchema(outcomeSchema, contract, true),
+    value,
+  );
+  return [...offered.entries()]
+    .filter(([key]) => !unnarrowed.has(key))
+    .map(([, refusal]) => refusal)
+    .sort((left, right) => compareRefusals(value, left, right))
+    .map(
+      ({ path, message }) => `invocation schema: ${pathText(path)}: ${message}`,
+    );
 }

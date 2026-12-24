@@ -3,15 +3,12 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { z } from "zod";
 import {
   flowStepOutcomeContract,
   OutcomeInvalidError,
   parseOutcome,
   processStepOutcomeContract,
 } from "../outcome.js";
-import { flattenJsonSchema } from "../invocation-schema.js";
-import type { JsonNode } from "../json-schema-types.js";
 import { generalOutcomeSchema, taskOutcomeSchema } from "../outcome-schemas.js";
 import { resolvePlan } from "../plan-file.js";
 import { validatePmTurn } from "../pm/turn-check.js";
@@ -141,14 +138,6 @@ async function pmRungFindings(
   return { findings, advisories };
 }
 
-function baseOutcomeSchema(schema: z.ZodType<Outcome>): JsonNode {
-  return flattenJsonSchema(
-    z.toJSONSchema(schema, { io: "input" }) as Parameters<
-      typeof flattenJsonSchema
-    >[0],
-  );
-}
-
 function hydrateFacts(facts: AcceptanceFacts): AcceptanceFacts {
   if (!facts.pm) return facts;
   const stored = facts.pm.check
@@ -191,12 +180,15 @@ export async function acceptDelivery(
     ...planEditFindings(hydrated.planEdit, outcome),
     ...rung.findings,
   ];
-  const narrowing = hydrated.narrowing
-    ? { base: baseOutcomeSchema(schema), narrowed: hydrated.narrowing.narrowed }
-    : undefined;
+  // Facts in the older form carry no offer and earn no note.
   const advisories = [
     ...rung.advisories,
-    ...(narrowing ? narrowingAdvisories(text, narrowing) : []),
+    ...(hydrated.offer
+      ? narrowingAdvisories(text, {
+          ...hydrated.offer,
+          outcomeSchema: schema,
+        })
+      : []),
   ];
   return { findings, advisories };
 }

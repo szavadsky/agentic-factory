@@ -11,7 +11,6 @@ import path from "node:path";
 import { stringify as stringifyYaml } from "yaml";
 import { git } from "../../core/git/exec.js";
 import { ACCEPTANCE_FILE, encodeFacts } from "../acceptance/facts-io.js";
-import type { NarrowingSchemas } from "../acceptance/types.js";
 import { fieldDescriptionsFromLibrary } from "../field-descriptions.js";
 import {
   invocationSchemaFile,
@@ -19,6 +18,7 @@ import {
 } from "../invocation-schema.js";
 import type {
   DeliverableTarget,
+  InvocationSchemaContract,
   InvocationSchemaEntry,
 } from "../invocation-schema-types.js";
 import { type PromptLibrary, shellQuote } from "../prompts.js";
@@ -173,7 +173,7 @@ export class LaunchFolderSession {
   private readonly validationScript: string;
   /** Step files written once per prepare: a live steer may rewrite the facts. */
   private readonly stepFiles: Record<string, string>;
-  readonly narrowing: NarrowingSchemas | undefined;
+  readonly contract: InvocationSchemaContract;
   private readonly runtime: KernelRuntime;
   private readonly identity: LaunchFolderIdentity;
   private readonly step: string;
@@ -212,23 +212,21 @@ export class LaunchFolderSession {
       this.stepDir,
       invocationSchemaFile("outcome"),
     );
-    const contract =
+    this.contract =
       options.invocationContract ?? defaultInvocationContract(options);
     this.schemas = invocationSchemas(
-      contract,
+      this.contract,
       fieldDescriptionsFromLibrary(options.library),
     );
-    this.narrowing = this.schemas.find(
-      (entry) => entry.kind === "outcome",
-    )?.narrowing;
     this.stepFiles = Object.fromEntries(
       this.schemas.map((entry) => [entry.file, entry.yaml]),
     );
     if (options.facts) {
+      const { step, outcomeSchema, deliverables, ...offer } = this.contract;
       this.stepFiles[ACCEPTANCE_FILE] = encodeFacts(
         {
           ...options.facts,
-          narrowing: this.narrowing,
+          offer,
         },
         this.redact,
       );

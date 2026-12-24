@@ -352,7 +352,7 @@ export const outcomeRoleFields = {
 /**
  * Full ingested/legacy outcome union covering every role's fields. Stored
  * records and tolerant reads use this contract; live delivery validation uses
- * the step's strict role schema (or tolerant `general`) from `OUTCOME_SCHEMAS`.
+ * the step's strict schema from `OUTCOME_SCHEMAS` (`general` is the shared base alone).
  */
 export const outcomeSchema = baseOutcomeSchema.extend(outcomeRoleFields);
 

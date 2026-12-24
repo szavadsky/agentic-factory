@@ -18,6 +18,7 @@ describe("KERNEL0 scenario 9 — no progress over the item history", () => {
                 {
                   id: "implement",
                   prompt: "implementer",
+                  schema: "implement",
                   alias: "implementer",
                 },
                 {

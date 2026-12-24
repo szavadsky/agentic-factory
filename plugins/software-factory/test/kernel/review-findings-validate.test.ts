@@ -21,6 +21,7 @@ function validateFlow(
         {
           id: "implement",
           prompt: "implementer",
+          schema: "implement",
           alias: "implementer",
           ...(implementChangeRequests !== undefined
             ? { changeRequests: implementChangeRequests }

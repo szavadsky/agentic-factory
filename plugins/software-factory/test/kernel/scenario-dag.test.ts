@@ -35,12 +35,14 @@ function parallelFlow(): Record<string, unknown> {
           {
             id: "cotaa",
             prompt: "implementer",
+            schema: "implement",
             alias: "implementer",
             after: [],
           },
           {
             id: "cotbb",
             prompt: "implementer",
+            schema: "implement",
             alias: "implementer",
             after: [],
           },

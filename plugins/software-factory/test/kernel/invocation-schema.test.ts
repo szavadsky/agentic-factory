@@ -1,5 +1,7 @@
 import { describe, expect, it } from "bun:test";
+import Ajv2020 from "ajv/dist/2020.js";
 import { stringify as stringifyYaml } from "yaml";
+import { z } from "zod";
 import { narrowingAdvisories } from "../../src/kernel/acceptance/advisory.js";
 import { classSchema } from "../../src/kernel/flow-types.js";
 import { infraSchema } from "../../src/kernel/infra.js";
@@ -17,7 +19,10 @@ import type { OutcomeExpectation } from "../../src/kernel/outcome-types.js";
 import { authoredTaskFrontmatterSchema } from "../../src/kernel/prompt-schema.js";
 import {
   containsRefOrDefs,
+  itemsOf,
   missingDescriptions,
+  narrowedOffer,
+  offerOf,
   props,
   type SchemaObj,
 } from "./invocation-schema-helpers.js";
@@ -75,11 +80,6 @@ function variant(contract: Contract, overrides: Partial<Contract>): Contract {
   return { ...contract, ...overrides };
 }
 
-function itemProps(node: SchemaObj | undefined): Record<string, SchemaObj> {
-  const found = node?.items;
-  return props(found && typeof found === "object" ? (found as SchemaObj) : {});
-}
-
 function enumOf(node: SchemaObj | undefined): unknown[] {
   return Array.isArray(node?.enum) ? node.enum : [];
 }
@@ -90,6 +90,49 @@ function concern(extra: SchemaObj = {}): SchemaObj {
 
 function note(path: string, message: string): string {
   return `invocation schema: $.${path}: ${message}`;
+}
+
+/** The export itself, not only the notes: the table's offer, left unsealed. */
+function expectExportedOffer(
+  contract: Contract,
+  removed: Removed,
+  base: SchemaObj,
+  schema: SchemaObj,
+  added: readonly string[],
+): void {
+  const label = `${contract.prompt}/${contract.expectation}/${contract.isTaskStep}`;
+  const taskStep = contract.isTaskStep === true;
+  const baseProps = props(base);
+  const offered = props(schema);
+  const verdict = contract.lastCall ? "changes" : undefined;
+  expect(offerOf(schema), label).toEqual(
+    narrowedOffer(
+      base,
+      removed,
+      { status: taskStep ? undefined : "upscope", verdict },
+      added,
+    ),
+  );
+  expect(offerOf(itemsOf(offered.concerns)), label).toEqual(
+    narrowedOffer(
+      itemsOf(baseProps.concerns),
+      contract.expectation === "review" ? [] : ["dismiss"],
+      { kind: taskStep ? undefined : "upscope" },
+    ),
+  );
+  if (baseProps.steerRoutes) {
+    expect(offerOf(itemsOf(offered.steerRoutes)), label).toEqual(
+      narrowedOffer(
+        itemsOf(baseProps.steerRoutes),
+        contract.epicsAttributable === false ? ["epics"] : [],
+      ),
+    );
+  }
+  if (baseProps.qa) {
+    expect(offerOf(offered.qa), label).toEqual(
+      narrowedOffer(baseProps.qa, [], { verdict }),
+    );
+  }
 }
 
 describe("flattenJsonSchema", () => {
@@ -153,16 +196,16 @@ describe("invocationSchemas narrowing", () => {
         entry.kind === "outcome" ? contract.outcomeSchema : zod[entry.kind];
       if (!parse) throw new Error(`missing parser for kind "${entry.kind}"`);
       expect(() => parse.parse(example), entry.kind).not.toThrow();
-      if (entry.narrowing) {
+      if (entry.kind === "outcome") {
         expect(
-          narrowingAdvisories(stringifyYaml(example), entry.narrowing),
+          narrowingAdvisories(stringifyYaml(example), contract),
           entry.kind,
         ).toEqual([]);
       }
     }
   });
 
-  it("names every narrowing difference for each shipped outcome and stays silent within the offer", () => {
+  it("exports each shipped outcome's offer and names every narrowing difference from it", () => {
     const removable: Record<string, unknown> = {
       forward: [],
       upscope: "no",
@@ -180,14 +223,14 @@ describe("invocationSchemas narrowing", () => {
     const check = (contract: Contract, removed: Removed): void => {
       const label = `${contract.prompt}/${contract.expectation}/${contract.isTaskStep}`;
       const entry = entryOf(invocationSchemas(contract), "outcome");
-      const narrowing = entry.narrowing;
-      if (narrowing === undefined) throw new Error(`${label}: no narrowing`);
       const schema = entry.schema as SchemaObj;
-      const base = narrowing.base as SchemaObj;
+      const base = flattenJsonSchema(
+        z.toJSONSchema(contract.outcomeSchema, { io: "input" }) as SchemaObj,
+      ) as SchemaObj;
       const baseProps = props(base);
       const [example] = schema.examples as [Record<string, unknown>];
       const notes = (value: unknown): string[] =>
-        narrowingAdvisories(stringifyYaml(value), narrowing);
+        narrowingAdvisories(stringifyYaml(value), contract);
       const keep = (kept: boolean, line: string): string[] =>
         kept ? [] : [line];
       const cases: [unknown, string[]][] = [[example, []]];
@@ -196,13 +239,16 @@ describe("invocationSchemas narrowing", () => {
       };
 
       for (const [field, value] of Object.entries(removable)) {
-        if (!(field in baseProps)) continue;
-        const kept = !removed.includes(field);
-        push(
-          { ...example, [field]: value },
-          keep(kept, note(field, "unexpected field")),
-        );
+        const delivered = { ...example, [field]: value };
+        if (field in baseProps) {
+          const kept = !removed.includes(field);
+          push(delivered, keep(kept, note(field, "unexpected field")));
+        } else if (contract.outcomeSchema.safeParse(delivered).success) {
+          // A field the schema never had earns no note.
+          push(delivered, []);
+        }
       }
+      push({ ...example, concerns: [concern({ invented: 1 })] }, []);
       const taskStep = contract.isTaskStep === true;
       push(
         { ...example, status: "upscope" },
@@ -231,7 +277,7 @@ describe("invocationSchemas narrowing", () => {
           keep(kept, note("qa.verdict", 'unexpected value "changes"')),
         );
       }
-      if (itemProps(baseProps.steerRoutes).epics !== undefined) {
+      if (props(itemsOf(baseProps.steerRoutes)).epics !== undefined) {
         const kept = contract.epicsAttributable !== false;
         push(
           {
@@ -249,6 +295,7 @@ describe("invocationSchemas narrowing", () => {
         const { [key]: _removed, ...withoutKey } = example;
         push(withoutKey, [note(key, "missing required field")]);
       }
+      expectExportedOffer(contract, removed, base, schema, added);
       expect(containsRefOrDefs(schema), label).toBe(false);
       expect(missingDescriptions(schema), label).toEqual([]);
       for (const [value, expected] of cases) {
@@ -287,6 +334,15 @@ describe("invocationSchemas narrowing", () => {
       ["forward", "upscope", "changeSummary"],
     );
     check(
+      variant(contractFor(OUTCOME_SCHEMAS.review, "reviewer", "review"), {
+        isTaskStep: true,
+        lastCall: true,
+        requireChangeSummary: true,
+        extraFields: ["changeSummary"],
+      }),
+      ["forward", "upscope"],
+    );
+    check(
       variant(contractFor(OUTCOME_SCHEMAS.qa, "qa", "qa"), {
         isTaskStep: true,
         lastCall: true,
@@ -309,5 +365,131 @@ describe("invocationSchemas narrowing", () => {
       variant(outcome, { isTaskStep: true, extraFields: ["upscope"] }),
       without("upscope"),
     );
+  });
+
+  it("notes an unoffered field even when its value is unusable, in delivered order", () => {
+    const pm = contractFor(OUTCOME_SCHEMAS.outcome, "pm", "any");
+    expect(
+      narrowingAdvisories(
+        stringifyYaml({ status: "done", summary: "x", verdict: "bogus" }),
+        pm,
+      ),
+    ).toEqual([note("verdict", "unexpected field")]);
+    expect(
+      narrowingAdvisories(
+        stringifyYaml({ status: "done", summary: "x", decision: 123 }),
+        pm,
+      ),
+    ).toEqual([note("decision", "unexpected field")]);
+
+    const architect = contractFor(
+      OUTCOME_SCHEMAS.outcome,
+      "architect",
+      "architect",
+    );
+    expect(
+      narrowingAdvisories(
+        stringifyYaml({ status: "upscope", summary: "x", forward: [] }),
+        architect,
+      ),
+    ).toEqual([
+      note("decision", "missing required field"),
+      note("status", 'unexpected value "upscope"'),
+      note("forward", "unexpected field"),
+    ]);
+    expect(
+      narrowingAdvisories(
+        stringifyYaml({ forward: [], status: "upscope", summary: "x" }),
+        architect,
+      ),
+    ).toEqual([
+      note("decision", "missing required field"),
+      note("forward", "unexpected field"),
+      note("status", 'unexpected value "upscope"'),
+    ]);
+  });
+});
+
+describe("invocationSchemas Ajv strict mode", () => {
+  it("compiles every emitted schema and validates each embedded example", () => {
+    const contracts: Contract[] = [];
+    for (const [name, prompt, expectation] of SHIPPED) {
+      const outcomeSchema = NARROWED_OUTCOME_SCHEMAS[name];
+      if (!outcomeSchema) {
+        throw new Error(`missing narrowed outcome schema for "${name}"`);
+      }
+      contracts.push(contractFor(outcomeSchema, prompt, expectation));
+    }
+    const task = variant(
+      contractFor(OUTCOME_SCHEMAS.implement, "implementer", "any"),
+      { isTaskStep: true },
+    );
+    contracts.push(task);
+    contracts.push(variant(task, { extraFields: ["upscope"] }));
+    contracts.push(
+      variant(task, {
+        taskKind: "development",
+        requireChangeSummary: true,
+        extraFields: ["changeSummary", "cicdConcern"],
+      }),
+      variant(contractFor(OUTCOME_SCHEMAS.review, "reviewer", "review"), {
+        isTaskStep: true,
+        lastCall: true,
+        requireChangeSummary: true,
+        extraFields: ["changeSummary"],
+      }),
+      variant(contractFor(OUTCOME_SCHEMAS.qa, "qa", "qa"), {
+        isTaskStep: true,
+        lastCall: true,
+      }),
+      variant(contractFor(OUTCOME_SCHEMAS.pm, "pm", "any"), {
+        epicsAttributable: false,
+      }),
+      contractFor(OUTCOME_SCHEMAS.outcome, "architect", "architect"),
+      contractFor(OUTCOME_SCHEMAS.outcome, "pm", "any"),
+      variant(contractFor(OUTCOME_SCHEMAS.outcome, "pm", "any"), {
+        isTaskStep: true,
+        extraFields: ["upscope"],
+      }),
+      contractFor(OUTCOME_SCHEMAS.general, "front", "any", { step: "front" }),
+      contractFor(OUTCOME_SCHEMAS.pm, "pm", "any", { step: "pm" }),
+      contractFor(OUTCOME_SCHEMAS.general, "front-type", "any", {
+        step: "front-type",
+      }),
+      contractFor(OUTCOME_SCHEMAS.general, "infra", "any", { step: "infra" }),
+      contractFor(OUTCOME_SCHEMAS.outcome, "architect", "architect", {
+        deliverables: ["outcome", "class", "task", "hold", "infra"],
+      }),
+    );
+
+    const ajv = new Ajv2020({ strict: true, validateFormats: false });
+    const kinds = new Set<string>();
+    let schemas = 0;
+    for (const contract of contracts) {
+      const label = `${contract.prompt}/${contract.expectation}`;
+      for (const entry of invocationSchemas(contract)) {
+        kinds.add(entry.kind);
+        schemas += 1;
+        const validate = ajv.compile(entry.schema as SchemaObj);
+        const examples = (entry.schema as SchemaObj).examples;
+        if (!Array.isArray(examples) || examples.length === 0) {
+          throw new Error(`${label} ${entry.kind}: no example`);
+        }
+        for (const example of examples) {
+          expect(
+            validate(example),
+            `${label} ${entry.kind}: ${JSON.stringify(validate.errors)}`,
+          ).toBe(true);
+        }
+      }
+    }
+    expect(schemas).toBeGreaterThan(0);
+    expect([...kinds].sort()).toEqual([
+      "class",
+      "hold",
+      "infra",
+      "outcome",
+      "task",
+    ]);
   });
 });

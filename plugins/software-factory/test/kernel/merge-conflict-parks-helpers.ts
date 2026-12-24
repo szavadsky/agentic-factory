@@ -33,7 +33,12 @@ const gatedResolveFlow = {
   flows: {
     "implement-review": {
       steps: [
-        { id: "implement", prompt: "implementer", alias: "implementer" },
+        {
+          id: "implement",
+          prompt: "implementer",
+          schema: "implement",
+          alias: "implementer",
+        },
         { id: "qa", prompt: "qa", alias: "qa", qa: true },
         { id: "review", prompt: "reviewer", alias: "reviewer", review: true },
         { id: "resolve", prompt: "steward", alias: "gated-resolve" },

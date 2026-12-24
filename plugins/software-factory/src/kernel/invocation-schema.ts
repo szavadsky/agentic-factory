@@ -5,7 +5,7 @@
  */
 
 import { stringify as stringifyYaml } from "yaml";
-import type { z } from "zod";
+import { z } from "zod";
 import {
   defaultFieldDescriptions,
   fieldDescribedJsonSchema,
@@ -20,14 +20,23 @@ import type {
   InvocationDeliverableKind,
   InvocationSchemaContract,
   InvocationSchemaEntry,
+  OutcomeOffer,
 } from "./invocation-schema-types.js";
-import { isJsonObject, propertiesOf } from "./json-schema.js";
+import { isJsonObject } from "./json-schema.js";
 import type { JsonNode } from "./json-schema-types.js";
 import { holdFileSchema } from "./mailbox/steer.js";
 import { expectationField } from "./outcome.js";
 import { outcomeExamples } from "./outcome-example.js";
 import { offersDismiss } from "./outcome-expectation.js";
 import { authoredTaskFrontmatterSchema } from "./prompt-schema.js";
+import { qaReportSchema } from "./qa-types.js";
+import {
+  baseOutcomeSchema,
+  concernSchema,
+  outcomeRoleFields,
+  steerRouteEntrySchema,
+} from "./types/outcome.js";
+import type { Outcome } from "./types.js";
 
 export type {
   InvocationDeliverableKind,
@@ -126,46 +135,6 @@ export function flattenJsonSchema(root: RawNode): JsonNode {
   return clone(root, new Set()) as JsonNode;
 }
 
-function arrayItemNode(prop: unknown): RawNode | undefined {
-  if (!isJsonObject(prop)) return undefined;
-  return isJsonObject(prop.items) ? prop.items : undefined;
-}
-
-function pruneRequired(node: RawNode): void {
-  const props = propertiesOf(node);
-  if (!props || !Array.isArray(node.required)) return;
-  const kept = node.required.filter(
-    (key): key is string => typeof key === "string" && key in props,
-  );
-  if (kept.length > 0) node.required = kept;
-  else delete node.required;
-}
-
-function ensureRequired(node: RawNode, key: string): void {
-  const props = propertiesOf(node);
-  if (!props || !(key in props)) return;
-  const current = Array.isArray(node.required)
-    ? node.required.filter(
-        (entry): entry is string => typeof entry === "string",
-      )
-    : [];
-  if (!current.includes(key)) current.push(key);
-  node.required = current;
-}
-
-function deleteProperty(node: RawNode, key: string): void {
-  const props = propertiesOf(node);
-  if (!props || !(key in props)) return;
-  delete props[key];
-  pruneRequired(node);
-}
-
-function removeEnumValue(node: unknown, value: string): void {
-  if (!isJsonObject(node) || !Array.isArray(node.enum)) return;
-  const next = node.enum.filter((entry) => entry !== value);
-  if (next.length > 0) node.enum = next;
-}
-
 /** Whether a turn contract allows the standalone `upscope: yes | no` field. */
 export function allowsStandaloneUpscope(
   contract: Pick<InvocationSchemaContract, "isTaskStep" | "extraFields">,
@@ -175,124 +144,108 @@ export function allowsStandaloneUpscope(
   );
 }
 
-function wantsCicdConcern(contract: InvocationSchemaContract): boolean {
-  return (
-    Boolean(contract.extraFields?.includes("cicdConcern")) ||
-    (contract.taskKind === "development" && contract.prompt === "implementer")
-  );
+/** Which of the turn-dependent outcome fields this turn is offered. */
+function offeredFields(offer: OutcomeOffer) {
+  const gated = expectationField(offer.expectation);
+  const extra = new Set(offer.extraFields);
+  return {
+    // Legacy parse-only field; agents never write it.
+    forward: false,
+    upscope: allowsStandaloneUpscope(offer),
+    verdict: gated === "verdict" || extra.has("verdict"),
+    decision: gated === "decision" || extra.has("decision"),
+    planCheck: offer.prompt === "plan-checker" || extra.has("planCheck"),
+    decisions:
+      offer.expectation === "architect" ||
+      offer.prompt === "architect" ||
+      extra.has("decisions"),
+    changeSummary:
+      offer.requireChangeSummary === true || extra.has("changeSummary"),
+    cicdConcern:
+      extra.has("cicdConcern") ||
+      (offer.taskKind === "development" && offer.prompt === "implementer"),
+  };
 }
 
-function wantsChangeSummary(contract: InvocationSchemaContract): boolean {
-  return (
-    contract.requireChangeSummary === true ||
-    Boolean(contract.extraFields?.includes("changeSummary"))
-  );
-}
-
-function wantsVerdict(contract: InvocationSchemaContract): boolean {
-  return (
-    expectationField(contract.expectation) === "verdict" ||
-    Boolean(contract.extraFields?.includes("verdict"))
-  );
-}
-
-function wantsDecision(contract: InvocationSchemaContract): boolean {
-  return (
-    expectationField(contract.expectation) === "decision" ||
-    Boolean(contract.extraFields?.includes("decision"))
-  );
-}
-
-function wantsPlanCheck(contract: InvocationSchemaContract): boolean {
-  return (
-    contract.prompt === "plan-checker" ||
-    Boolean(contract.extraFields?.includes("planCheck"))
-  );
-}
-
-function wantsDecisions(contract: InvocationSchemaContract): boolean {
-  return (
-    contract.expectation === "architect" ||
-    contract.prompt === "architect" ||
-    Boolean(contract.extraFields?.includes("decisions"))
-  );
-}
-
-function narrowConcernFields(
-  props: RawNode,
-  contract: InvocationSchemaContract,
-): void {
-  const concernItem = arrayItemNode(props.concerns);
-  if (!concernItem) return;
-  if (!contract.isTaskStep) {
-    removeEnumValue(propertiesOf(concernItem)?.kind, "upscope");
+/** The concern entry one turn may write; without an offer, any concern. */
+function offeredConcern(offer?: OutcomeOffer): z.ZodObject {
+  let concern: z.ZodObject = concernSchema;
+  if (offer && !offersDismiss(offer.expectation)) {
+    concern = concern.omit({ dismiss: true });
   }
-  if (!offersDismiss(contract.expectation)) {
-    deleteProperty(concernItem, "dismiss");
+  if (offer?.isTaskStep === false) {
+    concern = concern.extend({
+      kind: concernSchema.shape.kind.exclude(["upscope"]),
+    });
   }
+  return concern;
 }
 
-function narrowLastCallVerdict(
-  props: RawNode,
-  contract: InvocationSchemaContract,
-): void {
-  if (contract.lastCall !== true) return;
-  if (contract.expectation === "review") {
-    removeEnumValue(props.verdict, "changes");
-  } else if (contract.expectation === "qa" && isJsonObject(props.qa)) {
-    removeEnumValue(propertiesOf(props.qa)?.verdict, "changes");
+/**
+ * The outcome schema narrowed to what one turn is offered, or the unnarrowed
+ * one without an offer. `sealed` makes strict every object the narrowing takes
+ * a field from, so a parse names that field; the export leaves them as written.
+ */
+export function offeredOutcomeSchema(
+  schema: z.ZodType<Outcome>,
+  offer?: OutcomeOffer,
+  sealed = false,
+): z.ZodObject {
+  // Every kernel outcome schema is an object over the shared fields.
+  const object = schema as unknown as z.ZodObject;
+  const seal = (target: z.ZodObject) => (sealed ? target.strict() : target);
+  const shape: Record<string, z.core.$ZodType> = { ...object.shape };
+  for (const [field, offered] of Object.entries(
+    offer ? offeredFields(offer) : {},
+  )) {
+    if (!offered) delete shape[field];
   }
-}
-
-function narrowSteerRoutes(
-  props: RawNode,
-  contract: InvocationSchemaContract,
-): void {
-  if (contract.epicsAttributable !== false) return;
-  const item = arrayItemNode(props.steerRoutes);
-  if (item) deleteProperty(item, "epics");
-}
-
-/** Narrows an outcome JSON Schema node in place to the invocation contract. */
-function narrowOutcomeSchema(
-  root: RawNode,
-  contract: InvocationSchemaContract,
-): RawNode {
-  const props = propertiesOf(root);
-  if (!props) return root;
-  // Legacy parse-only field; agents never write it.
-  deleteProperty(root, "forward");
-  if (!contract.isTaskStep) removeEnumValue(props.status, "upscope");
-  narrowConcernFields(props, contract);
-  if (!allowsStandaloneUpscope(contract)) deleteProperty(root, "upscope");
-  narrowLastCallVerdict(props, contract);
-  if (contract.expectation === "architect") ensureRequired(root, "decision");
-  if (!wantsVerdict(contract)) deleteProperty(root, "verdict");
-  if (!wantsDecision(contract)) deleteProperty(root, "decision");
-  if (!wantsPlanCheck(contract)) deleteProperty(root, "planCheck");
-  if (!wantsDecisions(contract)) deleteProperty(root, "decisions");
-  if (!wantsChangeSummary(contract)) deleteProperty(root, "changeSummary");
-  if (!wantsCicdConcern(contract)) deleteProperty(root, "cicdConcern");
-  narrowSteerRoutes(props, contract);
-  pruneRequired(root);
-  return root;
-}
-
-function narrowHoldSchema(root: RawNode): RawNode {
-  // Legacy field ignored by agents.
-  deleteProperty(root, "closedSeq");
-  return root;
+  if (offer?.isTaskStep === false) {
+    shape.status = baseOutcomeSchema.shape.status.exclude(["upscope"]);
+  }
+  shape.concerns = z.array(seal(offeredConcern(offer))).default([]);
+  if ("steerRoutes" in shape) {
+    const route =
+      offer?.epicsAttributable === false
+        ? steerRouteEntrySchema.omit({ epics: true })
+        : steerRouteEntrySchema;
+    shape.steerRoutes = z.array(seal(route)).optional();
+  }
+  if (offer?.lastCall === true) {
+    if (offer.expectation === "review" && "verdict" in shape) {
+      shape.verdict = outcomeRoleFields.verdict
+        .unwrap()
+        .exclude(["changes"])
+        .optional();
+    }
+    if (offer.expectation === "qa" && "qa" in shape) {
+      shape.qa = qaReportSchema
+        .extend({
+          verdict: qaReportSchema.shape.verdict.exclude(["changes"]),
+        })
+        .optional();
+    }
+  }
+  if (offer?.expectation === "architect" && "decision" in shape) {
+    shape.decision = outcomeRoleFields.decision.unwrap();
+  }
+  // Rebuilt from the shape because Zod refuses `omit` on a refined object; a
+  // refinement is part of neither the export nor the narrowing.
+  const narrowed = z.object(shape);
+  if (sealed) return narrowed.strict();
+  const { catchall } = object.def;
+  return catchall ? narrowed.catchall(catchall) : narrowed;
 }
 
 function outcomeExtraFieldsForExample(
   contract: InvocationSchemaContract,
 ): readonly string[] {
-  const fields = new Set<string>(contract.extraFields ?? []);
-  if (!allowsStandaloneUpscope(contract)) fields.delete("upscope");
-  if (wantsChangeSummary(contract)) fields.add("changeSummary");
-  else fields.delete("changeSummary");
-  if (wantsCicdConcern(contract)) fields.add("cicdConcern");
-  else fields.delete("cicdConcern");
+  const offered = offeredFields(contract);
+  const fields = new Set<string>(contract.extraFields);
+  for (const field of ["upscope", "changeSummary", "cicdConcern"] as const) {
+    if (offered[field]) fields.add(field);
+    else fields.delete(field);
+  }
   return [...fields];
 }
 
@@ -307,7 +260,6 @@ function buildEntry(
   family: FieldSchemaFamily,
   source: FieldDescriptionSource,
   example: unknown,
-  narrow?: (node: RawNode) => RawNode,
 ): InvocationSchemaEntry {
   const described = fieldDescribedJsonSchema(
     zodSchema,
@@ -315,12 +267,8 @@ function buildEntry(
     source,
     "input",
   );
-  const flat = flattenJsonSchema(described) as RawNode;
-  // `narrow` edits in place; the advisory check needs the unnarrowed one too.
-  const base = narrow ? (structuredClone(flat) as JsonNode) : undefined;
-  const narrowed = narrow ? narrow(flat) : flat;
   const withExample: JsonNode = {
-    ...narrowed,
+    ...(flattenJsonSchema(described) as RawNode),
     examples: [example],
   } as JsonNode;
   return {
@@ -328,7 +276,6 @@ function buildEntry(
     file: invocationSchemaFile(kind),
     schema: withExample,
     yaml: renderInvocationSchemaYaml(withExample),
-    ...(base ? { narrowing: { base, narrowed: narrowed as JsonNode } } : {}),
   };
 }
 
@@ -360,11 +307,10 @@ export function invocationSchemas(
       entries.push(
         buildEntry(
           kind,
-          contract.outcomeSchema,
+          offeredOutcomeSchema(contract.outcomeSchema, contract),
           "outcome",
           source,
           example,
-          (node) => narrowOutcomeSchema(node, contract),
         ),
       );
     } else if (kind === "class") {
@@ -385,11 +331,11 @@ export function invocationSchemas(
       entries.push(
         buildEntry(
           kind,
-          holdFileSchema,
+          // `closedSeq` is a legacy field agents never write.
+          holdFileSchema.omit({ closedSeq: true }),
           "hold",
           source,
           HOLD_EXAMPLE,
-          narrowHoldSchema,
         ),
       );
     } else {

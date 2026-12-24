@@ -37,3 +37,49 @@ export function missingDescriptions(node: unknown, prefix = ""): string[] {
   }
   return missing;
 }
+
+export function itemsOf(node: unknown): SchemaObj | undefined {
+  return (node as SchemaObj | undefined)?.items as SchemaObj | undefined;
+}
+
+/** What one object node of a JSON Schema lets a writer put in it. */
+export function offerOf(node: SchemaObj | undefined) {
+  const fields = Object.entries(props(node));
+  return {
+    fields: fields.map(([name]) => name),
+    enums: Object.fromEntries(
+      fields.flatMap(([name, field]) =>
+        Array.isArray(field.enum) ? [[name, field.enum as unknown[]]] : [],
+      ),
+    ),
+    required: [...((node?.required as string[] | undefined) ?? [])].sort(),
+    additionalProperties: node?.additionalProperties,
+  };
+}
+
+/**
+ * The offer of `base` once narrowed: the `removed` fields gone, each field's
+ * `withheld` enum value gone, and the `added` fields required.
+ */
+export function narrowedOffer(
+  base: SchemaObj | undefined,
+  removed: readonly string[],
+  withheld: Readonly<Record<string, string | undefined>> = {},
+  added: readonly string[] = [],
+): ReturnType<typeof offerOf> {
+  const { fields, enums, required, additionalProperties } = offerOf(base);
+  const kept = (name: string): boolean => !removed.includes(name);
+  return {
+    fields: fields.filter(kept),
+    enums: Object.fromEntries(
+      Object.entries(enums)
+        .filter(([name]) => kept(name))
+        .map(([name, values]) => [
+          name,
+          values.filter((value) => value !== withheld[name]),
+        ]),
+    ),
+    required: [...required.filter(kept), ...added].sort(),
+    additionalProperties,
+  };
+}

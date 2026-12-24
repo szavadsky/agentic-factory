@@ -11,6 +11,7 @@ import type { ArchiveReport } from "./context-archive-types.js";
 import type { PackSection } from "./context-pack/types.js";
 import type { IntentChange } from "./context-pack.js";
 import type { DrainedEpic } from "./dispatch-types.js";
+import type { InvocationSchemaContract } from "./invocation-schema-types.js";
 import type { Steer } from "./mailbox.js";
 import type { PlanFile } from "./plan-file.js";
 import type { PlanSnapshot } from "./pm.js";
@@ -179,6 +180,8 @@ export interface SteeredConsult {
   planBefore: string | null;
   /** What this child's delivery is judged with, as written to its launch folder. */
   facts: AcceptanceFacts;
+  /** The offer its narrowing notes are judged against. */
+  contract: InvocationSchemaContract;
   name: string;
   outcomePath: string;
   /** The full consult the script steers over IRC. */

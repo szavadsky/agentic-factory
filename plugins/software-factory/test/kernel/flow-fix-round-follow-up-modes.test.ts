@@ -291,6 +291,7 @@ describe("checks step bound and last call", () => {
             "    steps:",
             "      - id: implement",
             "        prompt: implementer",
+            "        schema: implement",
             "        alias: implementer",
             "      - id: checks",
             "        changeRequests: 1",

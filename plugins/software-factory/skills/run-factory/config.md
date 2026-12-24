@@ -225,13 +225,13 @@ resolves one there.
 flows:
   implement-review:
     steps:
-      - { id: implement, prompt: implementer, alias: implementer, alternates: [implementer-b] }
+      - { id: implement, prompt: implementer, alias: implementer, schema: implement, alternates: [implementer-b] }
       - { id: qa, prompt: qa, alias: qa, qa: true, changeRequests: 2, deliverable: verdict }
       - { id: review, prompt: reviewer, role: codereviewer, alias: reviewer, review: true, changeRequests: 2, deliverable: verdict }
       - { id: resolve, prompt: resolve, alias: steward }   # merge-conflict turn only
     decide: { changeRequests: 2 }                        # rework budget for the flow's final decision
   # A step may name its own tier bounds, each overridable per alias and run limits:
-  #   - { id: implement, prompt: implementer, alias: implementer, timeouts: { noProgressMs: 1800000 } }
+  #   - { id: implement, prompt: implementer, alias: implementer, schema: implement, timeouts: { noProgressMs: 1800000 } }
 taskTypeGroups:                  # render order; each line tells a planner when to issue the group's types
   delivery: { useWhen: "the work changes the repo and lands through QA and review" }
   knowledge: { useWhen: "the next decision needs an answer, a finding or a report rather than a merged change" }
@@ -286,6 +286,18 @@ hierarchy:
   names the sections the script pastes whole, and the boundary's `packprep`
   turn does not run for that flow, so the step must sit before the architect.
   The retry and follow-up behavior is in [kernel.md](kernel.md#flow-execution).
+- A flow step's outcome takes only its schema's fields: an outcome with any
+  other field is refused, naming it. The schema is the step's `schema` (a
+  kernel outcome schema name), else the one `qa`, `adjudicate` or `review`
+  implies, else the task type's, else `general`. `general` — also what the task
+  types' `schema: outcome` resolves to — is the shared base alone (`status`,
+  `summary`, `concerns`, `debtClosed`, `steerAnswers` and the legacy
+  `forward`). A step that needs more fields names a `schema`: a producer step
+  names `implement` to deliver `replies`, `changeSummary`, `cicdConcern` and
+  `upscope`, and on a `general` step the kernel asks for none of them. A named
+  schema must take the `verdict` or `qa` its step is gated on. An
+  `architecture.flows` custom step takes no `schema`: it delivers the shared
+  base plus `planReview`, or `packFullSections` when it sets `preparesPack`.
 - A review reject is a change request: it spends `changeRequests`, a fix
   round runs before the last call, and the last call parks the task
   `change-requests-exhausted`. There is no separate reject budget.

@@ -26,6 +26,7 @@ import type {
 import {
   escalationFindings,
   fallbackAliasFindings,
+  flowStepSchemaFindings,
   isExecutable,
   sameRepoMultiRepoFindings,
   scoutsConsumerFindings,
@@ -156,25 +157,6 @@ function taskTypeFindings(
         file: processFile,
         key: `taskTypes.${name}.schema`,
         message: `schema "${definition.schema}" is not a kernel outcome schema (${outcomeSchemaNames()})`,
-      });
-    }
-  }
-  return findings;
-}
-
-/** Flow steps declaring `schema` must name a kernel outcome schema. */
-function flowStepSchemaFindings(
-  process: ProcessConfig,
-  processFile: string,
-): Finding[] {
-  const findings: Finding[] = [];
-  for (const [flowName, flow] of Object.entries(process.flows)) {
-    for (const step of flow.steps) {
-      if (step.schema === undefined || outcomeSchemaFor(step.schema)) continue;
-      findings.push({
-        file: processFile,
-        key: `flows.${flowName}.steps.${step.id}.schema`,
-        message: `schema "${step.schema}" is not a kernel outcome schema (${outcomeSchemaNames()})`,
       });
     }
   }

@@ -1,7 +1,6 @@
 /** Public shapes for per-invocation flat YAML schemas written to launch folders. */
 
 import type { z } from "zod";
-import type { NarrowingSchemas } from "./acceptance/types.js";
 import type { JsonNode } from "./json-schema-types.js";
 import type { OutcomeExpectation } from "./outcome-types.js";
 import type { Outcome, TaskKind } from "./types.js";
@@ -31,16 +30,12 @@ export type DeliverableTarget =
       validateDirectoryViaFirstFile?: boolean;
     };
 
-/** Resolved invocation contract governing which fields and enum values a turn accepts. */
-export interface InvocationSchemaContract {
-  /** Step id (e.g. `architect`, `implement`, `review`, `qa`, `pm`, `front`). */
-  step?: string;
+/** The turn facts that narrow an outcome schema; a launch folder's facts carry them. */
+export interface OutcomeOffer {
   /** Prompt name used for outcome example generation. */
   prompt: string;
   /** Outcome expectation from `flowStepOutcomeContract` or `KERNEL_TURN_STEPS`. */
   expectation: OutcomeExpectation;
-  /** Zod outcome schema enforced for this turn. */
-  outcomeSchema: z.ZodType<Outcome>;
   /** True for task-flow steps; false for kernel, boundary and architecture-flow steps. */
   isTaskStep: boolean;
   /** Task kind when running a task-flow step. */
@@ -53,6 +48,14 @@ export interface InvocationSchemaContract {
   extraFields?: readonly string[];
   /** Whether PM `steerRoutes[].epics` is attributable (depth-2 top PM with registered epics). */
   epicsAttributable?: boolean;
+}
+
+/** Resolved invocation contract governing which fields and enum values a turn accepts. */
+export interface InvocationSchemaContract extends OutcomeOffer {
+  /** Step id (e.g. `architect`, `implement`, `review`, `qa`, `pm`, `front`). */
+  step?: string;
+  /** Zod outcome schema enforced for this turn. */
+  outcomeSchema: z.ZodType<Outcome>;
   /** Structured deliverables written by this invocation; defaults from step/prompt. */
   deliverables?: readonly InvocationDeliverableKind[];
 }
@@ -66,6 +69,4 @@ export interface InvocationSchemaEntry {
   schema: JsonNode;
   /** YAML serialization of `schema`. */
   yaml: string;
-  /** The schema before and after narrowing, when the kind is narrowed. */
-  narrowing?: NarrowingSchemas;
 }

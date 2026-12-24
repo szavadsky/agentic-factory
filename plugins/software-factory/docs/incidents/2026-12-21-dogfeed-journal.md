@@ -1208,6 +1208,19 @@ escape path, and disposition.
 - **Disposition:** fixed by `pm-closes-unreached-gap`. The lint chain's tracer
   is already replaced by `tree-inputs-plain-rule` (`cdb442427`).
 
+## 37. A missing prompt passed a launch without an overlay
+
+- **Symptom:** a process file that named a prompt no layer has passed the
+  launch when no layer added to the shipped templates; the first turn that
+  needed the prompt could not start. `factory validate` caught it only for the
+  architecture and PM flow steps.
+- **Evidence:** `configPromptContractFindings` returned before the
+  required-prompt check when no layer had prompt content
+  (`src/kernel/prompt-contract.ts`, since `ea9b94ca3`).
+- **Class:** buggy (the required-prompt check ran only with an overlay).
+- **Escape path:** correct the prompt name in the process file and relaunch.
+- **Disposition:** fixed by `missing-prompt-refused`.
+
 ## Post-foundation-promote measurement
 
 Measured 2026-12-23 on the settled agent turns after the promote finish

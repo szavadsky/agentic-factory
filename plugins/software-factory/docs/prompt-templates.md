@@ -125,7 +125,9 @@ variable) and only warns. Required prompts are those of the configured steps,
 the architecture and hierarchy turns the process config leaves on, the turns
 the kernel selects itself (`decider`, `front-type`, the subarchitect host),
 and the kernel-sent message templates under `top/messages`. The refusal names
-the file to fix. `factory validate` splits them the same way: warnings, and
+the file to fix. A required prompt that no layer has is refused whether or
+not any layer adds to the shipped templates, naming the process file and
+the step. `factory validate` splits them the same way: warnings, and
 findings that exit 1.
 
 Every top template (`top/initial`, `top/resumed`, `top/resumed-denovo`,
@@ -229,6 +231,14 @@ is validated against — its narrowed `outcome-<contract>.schema.json`, or the
 generic `outcome.schema.json` when the step has no narrowed contract). A
 template that names a file under `{{ schemas_dir }}/` must name one
 `factory schemas --out` writes; the lint gate rejects any other name.
+
+The exported JSON Schemas and the launch-folder schemas are written for agents,
+editors and the artifact LSP; Zod decides what the kernel accepts. Zod's export
+leaves out what JSON Schema cannot express — rules across fields (such as unique
+gate names in `infra.yaml` or a process task type's declared group) and
+transforms (strings are trimmed before length checks). JSON Schema `format` is
+an annotation, not a check; Zod emits a pattern beside it for date-time. A
+value an exported schema accepts can still fail `factory validate`.
 
 ## See every render before a run
 

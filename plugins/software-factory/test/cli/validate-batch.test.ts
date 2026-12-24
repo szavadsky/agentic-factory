@@ -66,6 +66,24 @@ describe("factory validate prompt findings", () => {
       expect(err).toContain("implementer.addendum.md");
     }),
   );
+
+  it(
+    "fails once on a prompt no layer has, without an overlay",
+    withTmp(async (root) => {
+      const run = writeFile(root, ".factory/run.yaml", validRunConfig());
+      const file = writeFile(
+        root,
+        ".factory/process.yaml",
+        "pm:\n  steps:\n    - { id: derive }\n    - { id: triage, prompt: triage-typo, alias: pm }\n",
+      );
+      const { code, err } = await runValidate(file, ["--run-config", run]);
+      expect(code).toBe(1);
+      expect(err).toContain(
+        `${file}: required-prompt: pm flow step "triage": prompt "triage-typo" cannot be rendered`,
+      );
+      expect(err.match(/"triage-typo" not found/g)).toHaveLength(1);
+    }),
+  );
 });
 
 describe("factory validate with several files", () => {

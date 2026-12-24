@@ -241,6 +241,7 @@ export function followUpFlow(
           {
             id: "implement",
             prompt: "implementer",
+            schema: "implement",
             alias: "implementer",
             ...(implement ? { followUp: implement } : {}),
           },

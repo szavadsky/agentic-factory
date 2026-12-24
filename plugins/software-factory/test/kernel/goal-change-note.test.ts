@@ -114,7 +114,8 @@ describe("goal change note after a merge that lost a goal change", () => {
     await runTaskSteps(t.runtime, t.beta, ["implement"]);
     const goalCommit = t.goal("beta.txt", "goal\n");
     t.prompts.length = 0;
-    t.script({ "beta.txt": "task\n" });
+    // A resolve step takes the shared base only.
+    t.script({ "beta.txt": "task\n" }, { changeSummary: undefined });
     await runTaskSteps(t.runtime, t.beta, ["resolve"]);
     expect(t.prompts).toHaveLength(1);
     t.prompts.length = 0;

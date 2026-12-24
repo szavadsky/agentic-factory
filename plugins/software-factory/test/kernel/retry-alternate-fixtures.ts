@@ -24,6 +24,7 @@ export const process = {
         {
           id: "implement",
           prompt: "implementer",
+          schema: "implement",
           alias: "implementer",
           alternates: ["implementer-alt"],
         },

@@ -1,4 +1,4 @@
-/** Escalation, fallback, pool, portability, registration, scout and tmp-headroom checks. */
+/** Escalation, fallback, pool, portability, registration, scout, step-schema and tmp-headroom checks. */
 
 import fs from "node:fs";
 import path from "node:path";
@@ -14,6 +14,12 @@ import { isMultiRepoBackEnd } from "../config.js";
 import { formatFindings } from "../findings.js";
 import type { Finding } from "../findings.js";
 import { FRONT_TRIVIAL_FLOW } from "../front-type.js";
+import {
+  outcomeSchemaFor,
+  outcomeSchemaNames,
+  outcomeSchemaTakes,
+} from "../outcome-schemas.js";
+import { expectationField, stepExpectation } from "../outcome.js";
 import type {
   AliasConfig,
   ConfigBundle,
@@ -172,6 +178,41 @@ export function trivialFollowUpFindings(
       key: `flows.${flowName}.steps.${step.id}.followUp`,
       message: `step "${step.id}" of flow "${flowName}" declares a follow-up, but a trivial task implements in the front's session and never follows up`,
     }));
+}
+
+/**
+ * Flow steps declaring `schema` must name a kernel outcome schema, and one that
+ * takes the field a QA or review step is gated on.
+ */
+export function flowStepSchemaFindings(
+  process: ProcessConfig,
+  processFile: string,
+): Finding[] {
+  const findings: Finding[] = [];
+  for (const [flowName, flow] of Object.entries(process.flows)) {
+    for (const step of flow.steps) {
+      if (step.schema === undefined) continue;
+      const key = `flows.${flowName}.steps.${step.id}.schema`;
+      const schema = outcomeSchemaFor(step.schema);
+      if (!schema) {
+        findings.push({
+          file: processFile,
+          key,
+          message: `schema "${step.schema}" is not a kernel outcome schema (${outcomeSchemaNames()})`,
+        });
+        continue;
+      }
+      const gated = expectationField(stepExpectation(step));
+      if (gated && !outcomeSchemaTakes(schema, gated)) {
+        findings.push({
+          file: processFile,
+          key,
+          message: `schema "${step.schema}" takes no \`${gated}\`, which this step must deliver`,
+        });
+      }
+    }
+  }
+  return findings;
 }
 
 function registeredMessage(
