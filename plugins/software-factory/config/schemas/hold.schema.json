@@ -16,7 +16,7 @@
     "closed": {
       "type": "string",
       "minLength": 1,
-      "description": "why the PM closed the concern this hold names as stale; absent on every other hold"
+      "description": "why the PM closed the concern this hold names; absent on every other hold"
     },
     "closedAt": {
       "type": "string",

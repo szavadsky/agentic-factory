@@ -1182,6 +1182,32 @@ escape path, and disposition.
   Parked: the space is the owner's to clear, and the factory does not delete
   what it did not create.
 
+## 36. Gaps nothing reaches grew into two task chains
+
+- **Symptom:** a concern about a case that nothing shipped, configured or run
+  produces became a task, whose own turns raised the next such concern: five
+  follow-ups on the tree-inputs lint, then six guards on the schema evaluator.
+- **Evidence:** lint chain after `tree-inputs-coverage-check`:
+  `tree-inputs-coverage-forms` (`5d9466840`), `tree-inputs-env-forms`
+  (`b1b959177`), `tree-inputs-env-aliases` (`147f47427`),
+  `tree-inputs-env-flow-forms` (`f881834f9`) and the fact-finder
+  `tree-inputs-env-trace-boundary` (record
+  `02302-i5-tree-inputs-env-trace-boundary-finish-r1`). Evaluator chain:
+  `evaluator-allof-guard` (`6ca67d6a8`), `evaluator-union-guard`
+  (`38f74acbf`), `evaluator-contains-guard` (`244de01da`),
+  `evaluator-propertynames-guard` (`36368cd72`),
+  `evaluator-contains-propertynames-guard` (`5112072d0`) and
+  `evaluator-typed-enum-guard` (`8c163024c`), about 1,300 net lines for
+  constructs no schema an agent gets uses (record `02684-i8-architect-r1`).
+- **Class:** buggy (the PM could close a concern only as stale, so a real gap
+  that nothing reaches had no way out but a task).
+- **Escape path:** a wrong closure is reopened by the architect with a plan
+  bullet or by an operator steer. A launch keeps the old instruction until it
+  loads the new one; until then the plan limit under `debloat` forbids such
+  tasks.
+- **Disposition:** fixed by `pm-closes-unreached-gap`. The lint chain's tracer
+  is already replaced by `tree-inputs-plain-rule` (`cdb442427`).
+
 ## Post-foundation-promote measurement
 
 Measured 2026-12-23 on the settled agent turns after the promote finish
