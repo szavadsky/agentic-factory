@@ -1,7 +1,8 @@
-import { describe, expect, it } from "bun:test";
+import { describe, expect, it, spyOn } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
 import { OmpHarness } from "../../src/harness/omp/harness.js";
+import { OmpRpc } from "../../src/harness/omp/rpc.js";
 import type { Stop } from "../../src/harness/types.js";
 import { writeStubExecutable } from "../helpers/stub-exe.js";
 import { makeTmp } from "../helpers/tmp.js";
@@ -178,13 +179,18 @@ if (model === "provider/slow") {
 function ompHarnessFallbackChainPart3() {
   it("retries an omp readiness timeout on the same leg, then falls back", async () => {
     const tmp = makeTmp("omp-readiness-");
+    // The window is per harness, but only the hanging leg may expire: the
+    // fallback stub is a real process whose startup outlasts 100ms under load.
+    const launch = OmpRpc.launch;
+    const windows = spyOn(OmpRpc, "launch").mockImplementation((opts) =>
+      launch(opts, opts.args.includes("provider/slow") ? 100 : undefined),
+    );
     try {
       const binary = writeStubExecutable(tmp, "fake-omp.js", READY_RETRY_OMP);
       const harness = new OmpHarness({
         retention: "short",
         binary,
         sessionDir: path.join(tmp, "sessions"),
-        readyTimeoutMs: 100,
         retry: { retries: 1, baseDelayMs: 0, maxDelayMs: 0 },
       });
       const result = await harness.turn({
@@ -206,6 +212,7 @@ function ompHarnessFallbackChainPart3() {
         details: "omp RPC timeout waiting for ready (100ms)",
       });
     } finally {
+      windows.mockRestore();
       fs.rmSync(tmp, { recursive: true, force: true });
     }
   });
