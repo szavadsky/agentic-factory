@@ -4,6 +4,12 @@ User-facing changes, newest first. The repository was `agentic-swarm` (plugin `s
 
 <!-- Do not edit during development. Add CHANGELOG.unreleased/<task-slug>.md (one brief md per task: user-facing line, same style rules as below). This file is edited only in a release PR (release-prepare). -->
 
+## 2.1.1 — 2026-12-24
+
+- **Breaking:** prompt overlays — the architect/PM and delivery families complete the foundation shape (static instruction first, then a definitions block of short names) and full prompt-contract coverage (the temporary unmigrated-tops list is removed, so the check now applies to every shipped top and message); the new `pm-mode` message template, with a size budget, replaces `top/initial/pm`/`top/resumed/pm` mode overlays (move customizations to a `top/messages/pm-mode` overlay); the `done_allowed` prompt variable and the `outcome/outcome`/`rules/task-frontmatter` fragments are removed; definitions blocks can pull shared declarations with `- {% include 'definitions/<name>' %}`; a lost implementer session resumes via the new `top/resumed-denovo/implementer` prompt; and self-improve installs must copy `prompts/include/` with the top files, not tops alone.
+- The prompt contract now flags an undefined upper-case name inside a longer code span, such as `git -C CHECKOUT log`; list real literals in `config/prompt-literal-names.json`.
+- The test-cache lint now fails when a test reads a tree file above the package that no suite cache key covers — a `treeFile()` path, an `INTENT.md` link target, a tracked `.sh` file, or a read hidden behind an aliased `treeFile` import, a `treeFile` value, or a `FACTORY_TREE_ROOT` path — so an edit there can no longer replay green.
+
 ## 2.1.0 — 2026-12-23
 
 - **Breaking:** containment snapshot checks are removed — agents are no longer policed for writes outside their worktree, `repo.containment` is rejected by strict validation, and a turn that ends on another branch settles mechanically onto its task branch ([#79](https://github.com/szavadsky/agentic-factory/pull/79)).
