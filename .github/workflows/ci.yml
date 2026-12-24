@@ -32,6 +32,9 @@ jobs:
       - name: Install dependencies
         run: bun install --cwd plugins/software-factory --frozen-lockfile --silent
 
+      - name: Run root install sync check
+        run: bun plugins/software-factory/scripts/release-check.ts --sync-only
+
       - name: Run static gates
         working-directory: plugins/software-factory
         run: |
@@ -40,38 +43,54 @@ jobs:
           bun run lint
           bun run schema-validation
 
+  # This job always reports as the "Release check" context, but its steps
+  # build only for Release-labeled PRs. It is required by the main ruleset.
   release-check:
     name: Release check
-    if: contains(github.event.pull_request.labels.*.name, 'Release')
     needs: lint
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
+        if: "${{ github.event_name == 'pull_request' && contains(github.event.pull_request.labels.*.name, 'Release') }}"
         uses: actions/checkout@v7
         with:
           fetch-depth: 0
 
       - name: Setup Bun
+        if: "${{ github.event_name == 'pull_request' && contains(github.event.pull_request.labels.*.name, 'Release') }}"
         uses: oven-sh/setup-bun@v2
 
       - name: Install dependencies
+        if: "${{ github.event_name == 'pull_request' && contains(github.event.pull_request.labels.*.name, 'Release') }}"
         run: bun install --cwd plugins/software-factory --frozen-lockfile --silent
 
       - name: Run release check
+        if: "${{ github.event_name == 'pull_request' && contains(github.event.pull_request.labels.*.name, 'Release') }}"
         run: bun plugins/software-factory/scripts/release-check.ts
 
       - name: Pack release
+        if: "${{ github.event_name == 'pull_request' && contains(github.event.pull_request.labels.*.name, 'Release') }}"
         working-directory: plugins/software-factory
         run: bun scripts/pack-release.ts --out dist
 
+      - name: Smoke packed CLI
+        if: "${{ github.event_name == 'pull_request' && contains(github.event.pull_request.labels.*.name, 'Release') }}"
+        shell: bash
+        run: |
+          set -euo pipefail
+          smoke_dir="$(mktemp -d)"
+          trap 'rm -rf "$smoke_dir"' EXIT
+          tar -xzf plugins/software-factory/dist/software-factory-*.tar.gz -C "$smoke_dir"
+          cd "$smoke_dir"/software-factory-*
+          bun bin/factory.js --help
+
       - name: Upload release artifact
+        if: "${{ github.event_name == 'pull_request' && contains(github.event.pull_request.labels.*.name, 'Release') }}"
         uses: actions/upload-artifact@v7
         with:
           name: release
           if-no-files-found: error
-          path: |
-            plugins/software-factory/dist/*.tar.gz
-            plugins/software-factory/dist/software-factory-*/
+          path: plugins/software-factory/dist/*.tar.gz
 
   test:
     name: ${{ matrix.label }}

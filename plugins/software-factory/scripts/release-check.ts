@@ -5,7 +5,10 @@
  * CHANGELOG.unreleased/ holds nothing but `.gitkeep`, and the release packs
  * with a packed CLI that answers `--help`.
  *
- * Usage: bun scripts/release-check.ts [--root <dir>] [--skip-pack] [--allow-unreleased] [--no-tags-from-git]
+ * Usage: bun scripts/release-check.ts [--root <dir>] [--skip-pack] [--sync-only] [--no-tags-from-git]
+ *
+ * `--sync-only` validates only the root install sync (package
+ * version/dependencies and skills mirror) for CI on every PR.
  */
 import { spawnSync } from "node:child_process";
 import fs from "node:fs";
@@ -45,12 +48,10 @@ export interface ReleaseCheckOptions {
   tagsFromGit?: boolean;
   skipPack?: boolean;
   /**
-   * Skip the CHANGELOG.unreleased/ emptiness check; the release workflow's
-   * schedule path uses it because entries for the next release may already
-   * exist on main while the merged version is still untagged (the Release PR
-   * itself was validated strict pre-merge).
+   * Validate only the root install sync; CI lint runs it on every PR so
+   * mirror drift cannot land on main.
    */
-  allowUnreleased?: boolean;
+  syncOnly?: boolean;
   pack?: PackFn;
 }
 
@@ -404,13 +405,18 @@ export function releaseCheckProblems(
       ? path.resolve(options.pluginDir)
       : path.join(resolvedRoot, PLUGIN_REL);
   const problems: string[] = [];
+  if (options.syncOnly === true) {
+    const version = readPluginVersion(resolvedRoot, pluginDir, problems);
+    if (version !== undefined) {
+      checkRootInstall(resolvedRoot, pluginDir, version, problems);
+    }
+    return problems;
+  }
   const version = checkVersion(resolvedRoot, pluginDir, options, problems);
   if (version !== undefined) {
     checkChangelog(resolvedRoot, version, problems);
   }
-  if (options.allowUnreleased !== true) {
-    checkUnreleased(resolvedRoot, problems);
-  }
+  checkUnreleased(resolvedRoot, problems);
   if (version !== undefined) {
     checkRootInstall(resolvedRoot, pluginDir, version, problems);
   }
@@ -424,14 +430,14 @@ interface CheckArgs {
   root: string;
   tagsFromGit: boolean;
   skipPack: boolean;
-  allowUnreleased: boolean;
+  syncOnly: boolean;
 }
 
 function parseCheckArgs(argv: string[]): CheckArgs {
   let root = DEFAULT_ROOT;
   let tagsFromGit = true;
   let skipPack = false;
-  let allowUnreleased = false;
+  let syncOnly = false;
   for (let i = 0; i < argv.length; i++) {
     const arg = argv[i];
     if (arg === "--root") {
@@ -444,13 +450,13 @@ function parseCheckArgs(argv: string[]): CheckArgs {
       tagsFromGit = false;
     } else if (arg === "--skip-pack") {
       skipPack = true;
-    } else if (arg === "--allow-unreleased") {
-      allowUnreleased = true;
+    } else if (arg === "--sync-only") {
+      syncOnly = true;
     } else {
       throw new Error(`unknown option "${arg ?? ""}"`);
     }
   }
-  return { root, tagsFromGit, skipPack, allowUnreleased };
+  return { root, tagsFromGit, skipPack, syncOnly };
 }
 
 if (import.meta.main) {
@@ -464,7 +470,7 @@ if (import.meta.main) {
   const problems = releaseCheckProblems(args.root, {
     tagsFromGit: args.tagsFromGit,
     skipPack: args.skipPack,
-    allowUnreleased: args.allowUnreleased,
+    syncOnly: args.syncOnly,
   });
   for (const problem of problems) console.error(problem);
   if (problems.length > 0) process.exit(1);
