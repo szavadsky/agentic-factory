@@ -43,13 +43,6 @@ export type BranchSync =
    */
   | { kind: "refused"; head: string; detail: string };
 
-/** A goal change a task branch's tree no longer carries. */
-export interface LostGoalChange {
-  path: string;
-  /** The goal commit that last changed `path` in the head the sync merged. */
-  commit: string;
-}
-
 /** What syncing the goal head found in one repo of a task's worktrees. */
 export interface RepoBranchSync {
   /** The repo's name: its directory's basename. */

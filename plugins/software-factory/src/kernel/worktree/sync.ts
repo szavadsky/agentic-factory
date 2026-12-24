@@ -60,28 +60,6 @@ async function inFlightPaths(cwd: string, head: string): Promise<string[]> {
 }
 
 /**
- * Ancestry verdicts by (worktree, ancestor, descendant), unbounded for the
- * same scan reason as merge inventories (a lineage scan touches two
- * verdicts per merge, so any fixed cap thrashes cyclic scans over
- * long-lived branches; verdicts are booleans bounded by merges processed
- * in the run; only successful probes stored, failures throw uncached).
- */
-const ancestorCache = new Map<string, boolean>();
-
-export async function isAncestorCached(
-  cwd: string,
-  ancestor: string,
-  descendant: string,
-): Promise<boolean> {
-  const key = `${path.resolve(cwd)}\0${ancestor}\0${descendant}`;
-  const hit = ancestorCache.get(key);
-  if (hit !== undefined) return hit;
-  const result = await isAncestor(cwd, ancestor, descendant);
-  ancestorCache.set(key, result);
-  return result;
-}
-
-/**
  * Merges the repo's current goal head into the task branch checked out at
  * `worktree`.
  * A branch that already contains the head merges nothing, so consecutive
@@ -107,7 +85,7 @@ export async function syncBranch(
       paths: await inFlightPaths(worktree, inFlight),
     };
   }
-  if (await isAncestorCached(worktree, head, commit))
+  if (await isAncestor(worktree, head, commit))
     return { kind: "current", head, commit };
   try {
     await commitAll(

@@ -106,6 +106,7 @@ async function commitTurn(
     taskMeta(task, state, run.iteration),
     ensured.path,
     `factory: ${task.slug} ${step.id} r${state.round}`,
+    { captureMergeLoss: run.pendingResolve !== null },
   );
   // An infra/refusal stop delivers no outcome; that session is not kept.
   if (!outcome || !live) return settled;

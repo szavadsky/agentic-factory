@@ -336,6 +336,7 @@ async function commitInterruptedTrees(
       { iteration: record.iteration, slug, round: record.round },
       ensured.path,
       `factory: ${slug} commit recovered turn`,
+      { captureMergeLoss: true },
     );
     if (result.cause !== undefined)
       logger.warn(

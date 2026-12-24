@@ -23,26 +23,6 @@
       "type": "string",
       "minLength": 1
     },
-    "reviewedHeads": {
-      "type": "array",
-      "items": {
-        "type": "object",
-        "properties": {
-          "repoRoot": {
-            "type": "string",
-            "minLength": 1
-          },
-          "commit": {
-            "type": "string",
-            "minLength": 1
-          }
-        },
-        "required": [
-          "repoRoot",
-          "commit"
-        ]
-      }
-    },
     "round": {
       "type": "integer",
       "minimum": -9007199254740991,
@@ -896,6 +876,7 @@
     "packTruncated": {
       "type": "boolean"
     },
+    "reviewedHeads": {},
     "transcript": {
       "type": "string"
     },
@@ -1029,6 +1010,77 @@
       "type": "array",
       "items": {
         "type": "string"
+      }
+    },
+    "lostGoalChanges": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "commit": {
+            "type": "string",
+            "minLength": 1
+          },
+          "prefix": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "base",
+              "added"
+            ]
+          },
+          "goalPath": {
+            "type": "string",
+            "minLength": 1
+          },
+          "carriedPath": {
+            "type": "string"
+          },
+          "baseEntry": {
+            "type": "string"
+          },
+          "goalEntry": {
+            "type": "string"
+          },
+          "taskEntry": {
+            "type": "string"
+          },
+          "renameOnly": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "commit",
+          "prefix",
+          "kind",
+          "goalPath"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "goalChangeEvidenceErrors": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "prefix": {
+            "type": "string"
+          },
+          "mergeCommit": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "required": [
+          "prefix",
+          "message"
+        ],
+        "additionalProperties": false
       }
     },
     "edits": {

@@ -172,6 +172,12 @@ export async function settleMergeTurn(
   // A thrown add or commit ends a failed commit record instead of escaping.
   let committed: string | null;
   let edits: Awaited<ReturnType<typeof commitTaskRepos>>["edits"];
+  let lostGoalChanges: Awaited<
+    ReturnType<typeof commitTaskRepos>
+  >["lostGoalChanges"];
+  let goalChangeEvidenceErrors: Awaited<
+    ReturnType<typeof commitTaskRepos>
+  >["goalChangeEvidenceErrors"];
   let turn: Awaited<ReturnType<typeof runtime.store.startRecord>> | undefined;
   try {
     const exclude = gateScratchDirs(runtime.configs.repo.gates);
@@ -186,12 +192,14 @@ export async function settleMergeTurn(
     turn = await runtime.store.startRecord(
       scriptMeta(meta.iteration, "commit", meta),
     );
-    ({ sha: committed, edits } = await commitTaskRepos(
-      runtime,
-      meta.slug,
-      cwd,
-      message,
-    ));
+    ({
+      sha: committed,
+      edits,
+      lostGoalChanges,
+      goalChangeEvidenceErrors,
+    } = await commitTaskRepos(runtime, meta.slug, cwd, message, {
+      captureMergeLoss: true,
+    }));
   } catch (err) {
     const cause = makeCause("failed", errorMessage(err));
     const record =
@@ -216,6 +224,10 @@ export async function settleMergeTurn(
     commit: committed ?? head,
     tree,
     edits,
+    ...(lostGoalChanges.length > 0 ? { lostGoalChanges } : {}),
+    ...(goalChangeEvidenceErrors.length > 0
+      ? { goalChangeEvidenceErrors }
+      : {}),
     wallMs,
   });
   return { commit: committed ?? head, tree, edits };
