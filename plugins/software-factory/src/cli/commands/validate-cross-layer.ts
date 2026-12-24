@@ -12,7 +12,6 @@ import {
   configFilePaths,
   findLaunchRoot,
   loadConfigs,
-  processFilePath,
   resolveGoalRepos,
   resolveLaunchTarget,
   resolveRoots,
@@ -30,17 +29,13 @@ import type {
   ConfigFiles,
   GoalRoots,
   LaunchTarget,
-  ProcessConfig,
 } from "../../kernel/types.js";
 import { resolveHarnessBinaries } from "../harnesses.js";
 import type { ValidateFileOptions, ValidateKind } from "./types.js";
-import { flowPromptFindings } from "./validate-prompt-findings.js";
 
 interface CrossLayerBundle {
   configs: ConfigBundle;
   files: ConfigFiles;
-  process: ProcessConfig;
-  processFile: string;
   target: LaunchTarget;
   roots?: GoalRoots;
   repoRoots?: readonly GoalRoots[];
@@ -70,7 +65,6 @@ function crossLayerBundle(
     return [`${abs}: ${(err as Error).message}`];
   }
   const bundleFiles = bundle.files ?? files;
-  const processFile = processFilePath(bundleFiles);
   let repoRoots: readonly GoalRoots[] | undefined;
   if (
     fileRepoRoot &&
@@ -91,8 +85,6 @@ function crossLayerBundle(
   return {
     configs: bundle,
     files: bundleFiles,
-    process: bundle.process,
-    processFile,
     target,
     ...(fileRepoRoot ? { roots: resolveRoots(bundle, target) } : {}),
     ...(repoRoots ? { repoRoots } : {}),
@@ -141,12 +133,9 @@ export async function crossLayerFindings(
   });
   const { blocking, promptFindings } = splitLaunchFindings(nonModel.findings);
   const prompts = promptFindings.map(promptWarning);
-  const findings = [
-    ...blocking.map(
-      (finding) => `${finding.file}: ${finding.key}: ${finding.message}`,
-    ),
-    ...flowPromptFindings(bundle.process, bundle.processFile, bundle.target),
-  ];
+  const findings = blocking.map(
+    (finding) => `${finding.file}: ${finding.key}: ${finding.message}`,
+  );
   if (kind !== "run") return { findings, warnings: prompts };
   const coverage = await modelCoverage(bundle.configs.run, opts);
   const implicit = implicitSubscriptionSemaphores(bundle.configs).map(

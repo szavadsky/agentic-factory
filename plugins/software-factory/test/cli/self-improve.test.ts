@@ -1,7 +1,8 @@
 import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
-import { flowPromptFindings } from "../../src/cli/commands/validate-prompt-findings.js";
+import { missingPromptFindings } from "../../src/kernel/prompt-contract-required.js";
+import { promptLayersFor } from "../../src/kernel/prompts.js";
 import { schemaFindings } from "../../src/cli/commands/validate-files.js";
 import {
   loadProcessConfig,
@@ -76,7 +77,13 @@ function overlayTest(): void {
         [],
       );
       const process = loadProcessConfig(repo.dir);
-      expect(flowPromptFindings(process, processFile, repo.dir)).toEqual([]);
+      expect(
+        missingPromptFindings(
+          process,
+          promptLayersFor(process, repo.dir),
+          processFile,
+        ),
+      ).toEqual([]);
       expect(requiredAliases(process).has("assess")).toBe(true);
       const evenAssess = architectureFlowForReason(
         process,

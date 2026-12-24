@@ -125,7 +125,9 @@ variable) and only warns. Required prompts are those of the configured steps,
 the architecture and hierarchy turns the process config leaves on, the turns
 the kernel selects itself (`decider`, `front-type`, the subarchitect host),
 and the kernel-sent message templates under `top/messages`. The refusal names
-the file to fix. `factory validate` splits them the same way: warnings, and
+the file to fix. A required prompt that no layer has is refused whether or
+not any layer adds to the shipped templates, naming the process file and
+the step. `factory validate` splits them the same way: warnings, and
 findings that exit 1.
 
 Every top template (`top/initial`, `top/resumed`, `top/resumed-denovo`,

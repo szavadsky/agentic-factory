@@ -287,6 +287,68 @@ describe("prompt contract in launch preflight", () => {
   });
 });
 
+/** Each configurable prompt key naming a prompt no layer has. */
+const TYPOS = `boundary:
+  pm: { prompt: pm-typo, alias: pm }
+flows:
+  implement-review:
+    steps:
+      - id: implement
+        prompt: implementor
+        alias: implementer
+        repairPrompt: repair-typo
+        unfinishedPrompt: unfinished-typo
+`;
+
+describe("a prompt no layer has in launch preflight", () => {
+  it.each([
+    ["without an overlay", undefined],
+    ["with an overlay", "prompts/include/rules/calibration.md"],
+  ])(
+    "refuses %s, naming the process file, step and prompt",
+    async (_, overlay) => {
+      const f = await preflightFixture(undefined, undefined, TYPOS);
+      if (overlay !== undefined) {
+        writeOverlay(f.repo.dir, overlay, "Be careful.\n");
+        f.repo.commit("unrelated prompt overlay");
+      }
+      const err = await preflightRefusal(f.input);
+      const file = path.join(f.repo.dir, ".factory/process.yaml");
+      expect(
+        err.findings.filter((finding) => finding.key === "required-prompt"),
+      ).toEqual(
+        [
+          ['boundary step "pm"', "pm-typo"],
+          ['flow "implement-review" step "implement"', "implementor"],
+          ['flow "implement-review" step "implement"', "repair-typo"],
+          ['flow "implement-review" step "implement"', "unfinished-typo"],
+        ].map(([ref, prompt]) => ({
+          file,
+          key: "required-prompt",
+          message: `${ref}: prompt "${prompt}" cannot be rendered: Prompt fragment "${prompt}" not found`,
+        })),
+      );
+    },
+  );
+
+  it("launches the shipped config without a finding", async () => {
+    const f = await preflightFixture();
+    expect(await promptFindings(f.input)).toEqual([]);
+  });
+
+  it("finds a prompt under top/messages or named by identity without an overlay", async () => {
+    const f = await preflightFixture(
+      undefined,
+      undefined,
+      `boundary:
+  pm: { prompt: resume, alias: pm }
+  steward: { prompt: top/initial/steward.md, alias: steward }
+`,
+    );
+    expect(await promptFindings(f.input)).toEqual([]);
+  });
+});
+
 describe("prompt budgets in launch preflight", () => {
   it("warns when an overlay pushes a shipped top over budget, naming its share", async () => {
     const f = await preflightFixture();
