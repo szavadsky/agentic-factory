@@ -244,18 +244,18 @@ export function scanShellSource(text: string): ShellIssue[] {
 }
 
 function isGitToplevel(dir: string): boolean {
+  if (!fs.existsSync(path.join(dir, ".git"))) return false;
+  // Do not compare dir textually against `git rev-parse --show-toplevel`:
+  // on Windows, path-spelling differences (e.g. 8.3 short temp names)
+  // make textual comparison unreliable, so the `.git` entry above plus a
+  // successful rev-parse is enough to treat dir as the checkout root.
   const res = spawnSync("git", ["rev-parse", "--show-toplevel"], {
     windowsHide: true,
     cwd: dir,
     encoding: "utf8",
     stdio: ["ignore", "pipe", "ignore"],
   });
-  if (res.status !== 0) return false;
-  try {
-    return fs.realpathSync(res.stdout.trim()) === fs.realpathSync(dir);
-  } catch {
-    return false;
-  }
+  return res.status === 0;
 }
 
 /** The `.sh` files under `root` the lint scans: the tracked ones in a checkout. */
