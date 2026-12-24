@@ -139,6 +139,67 @@ describe("propertyNames schema evaluation", () => {
     }
   });
 
+  it("counts only elements whose keys satisfy propertyNames toward contains, at every position", () => {
+    type Raw = Record<string, unknown>;
+    const positions: {
+      at: (node: Raw) => unknown;
+      wrap: (array: unknown[]) => unknown;
+      field: string;
+    }[] = [
+      { at: (node) => node, wrap: (array) => array, field: "$" },
+      {
+        at: (node) => ({ type: "object", properties: { list: node } }),
+        wrap: (array) => ({ list: array }),
+        field: "$.list",
+      },
+      {
+        at: (node) => ({ type: "array", items: node }),
+        wrap: (array) => [array],
+        field: "$[0]",
+      },
+      {
+        at: (node) => ({ allOf: [{ type: "array" }, node] }),
+        wrap: (array) => array,
+        field: "$",
+      },
+    ];
+    for (const row of rows) {
+      const hit = { [row.fits]: 1 };
+      const miss = { [row.misses]: 1 };
+      for (const contains of [
+        { type: "object", propertyNames: row.names },
+        { propertyNames: row.names },
+      ]) {
+        for (const { at, wrap, field } of positions) {
+          const node = { type: "array", contains };
+          const single = at(node) as JsonNode;
+          const ranged = at({
+            ...node,
+            minContains: 2,
+            maxContains: 2,
+          }) as JsonNode;
+          const label = JSON.stringify(ranged);
+          const refused = (schema: JsonNode, array: unknown[]) => {
+            const found = validateAgainstFlatSchema(wrap(array), schema);
+            expect(found, label).toHaveLength(1);
+            expect(found[0], label).toStartWith(`${field}: Array must contain`);
+          };
+          expect(
+            validateAgainstFlatSchema(wrap([miss, hit]), single),
+            label,
+          ).toEqual([]);
+          refused(single, [miss]);
+          expect(
+            validateAgainstFlatSchema(wrap([hit, miss, hit]), ranged),
+            label,
+          ).toEqual([]);
+          refused(ranged, [hit, miss]);
+          refused(ranged, [hit, hit, hit]);
+        }
+      }
+    }
+  });
+
   it("reports one finding for a key the schema library already refuses", () => {
     for (const names of [
       { type: "string", pattern: lower },
@@ -150,12 +211,15 @@ describe("propertyNames schema evaluation", () => {
     }
   });
 
-  it("faults on an unsupported propertyNames keyword instead of accepting", () => {
-    const evaluation = evaluateFlatSchema(
-      { a: 1 },
-      keyed({ allOf: [{ not: { type: "string" } }] }),
-    );
-    expect(evaluation.fault).toContain("evaluator failed");
+  it("faults on an unsupported propertyNames keyword instead of accepting, also under contains", () => {
+    const names = keyed({ allOf: [{ not: { type: "string" } }] });
+    const contained = { type: "array", contains: names } as unknown as JsonNode;
+    for (const evaluation of [
+      evaluateFlatSchema({ a: 1 }, names),
+      evaluateFlatSchema([{ a: 1 }], contained),
+    ]) {
+      expect(evaluation.fault).toContain("evaluator failed");
+    }
   });
 
   it("reports a narrowed propertyNames refusal as an advisory", () => {
