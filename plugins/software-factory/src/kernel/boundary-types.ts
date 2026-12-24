@@ -4,6 +4,7 @@
  * hashes a pack carries, one architect turn's result, the spike steer's
  * verdict, the steered hosting contract and a boundary turn's meta.
  */
+import type { z } from "zod";
 import type { LiveAgents, SubagentInfo } from "../harness/types.js";
 import type { AcceptanceFacts } from "./acceptance/types.js";
 import type { ArchiveReport } from "./context-archive-types.js";
@@ -209,6 +210,8 @@ export interface SteeredConsultOpts {
   records: readonly StepRecord[];
   /** Pending steers per epic: a child sees only its own epic's. */
   steers: ReadonlyMap<string, readonly Steer[]>;
+  /** Test seam; production derives the subarchitect kernel outcome schema. */
+  outcomeSchema?: z.ZodType<Outcome>;
 }
 
 /**

@@ -51,7 +51,8 @@ export async function steeredConsult(
     steers: opts.steers.get(epic) ?? [],
     ...(opts.digestPath ? { digestPath: opts.digestPath } : {}),
   });
-  const outcomeSchema = kernelStepOutcomeSchema("subarchitect");
+  const outcomeSchema =
+    opts.outcomeSchema ?? kernelStepOutcomeSchema("subarchitect");
   const vars: Record<string, unknown> = {
     turn,
     pass: "direction",

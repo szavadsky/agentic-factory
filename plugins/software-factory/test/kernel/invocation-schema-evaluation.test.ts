@@ -193,6 +193,104 @@ describe("flat schema evaluation", () => {
     expect(both[0]).toMatch(/^\$\.value: /);
   });
 
+  it("refuses payloads violating any allOf branch constraint, top level or nested, in either branch order", () => {
+    const cases: {
+      name: string;
+      schema: Record<string, unknown>;
+      fits: unknown;
+      misses: unknown;
+      field: string;
+    }[] = [
+      {
+        name: "allOf integer then maximum",
+        schema: { allOf: [{ type: "integer" }, { maximum: 3 }] },
+        fits: 2,
+        misses: 10,
+        field: "$",
+      },
+      {
+        name: "allOf maximum then integer",
+        schema: { allOf: [{ maximum: 3 }, { type: "integer" }] },
+        fits: 2,
+        misses: 10,
+        field: "$",
+      },
+      {
+        name: "allOf number then minimum",
+        schema: { allOf: [{ type: "number" }, { minimum: 0 }] },
+        fits: 0,
+        misses: -1,
+        field: "$",
+      },
+      {
+        name: "allOf string then minLength",
+        schema: { allOf: [{ type: "string" }, { minLength: 2 }] },
+        fits: "ab",
+        misses: "",
+        field: "$",
+      },
+      {
+        name: "allOf string then maxLength",
+        schema: { allOf: [{ type: "string" }, { maxLength: 3 }] },
+        fits: "abc",
+        misses: "abcd",
+        field: "$",
+      },
+      {
+        name: "allOf string then pattern",
+        schema: { allOf: [{ type: "string" }, { pattern: "^a" }] },
+        fits: "alpha",
+        misses: "beta",
+        field: "$",
+      },
+      {
+        name: "allOf nested property integer then maximum",
+        schema: object({
+          count: { allOf: [{ type: "integer" }, { maximum: 3 }] },
+        }),
+        fits: { count: 2 },
+        misses: { count: 10 },
+        field: "$.count",
+      },
+      {
+        name: "allOf nested property maxLength then string",
+        schema: object({
+          text: { allOf: [{ maxLength: 3 }, { type: "string" }] },
+        }),
+        fits: { text: "abc" },
+        misses: { text: "abcd" },
+        field: "$.text",
+      },
+      {
+        name: "allOf nested array items integer then minimum",
+        schema: object({
+          counts: {
+            type: "array",
+            items: { allOf: [{ type: "integer" }, { minimum: 0 }] },
+          },
+        }),
+        fits: { counts: [0, 2] },
+        misses: { counts: [0, -1] },
+        field: "$.counts[1]",
+      },
+    ];
+    for (const row of cases) {
+      const schema = row.schema as unknown as JsonNode;
+      expect(validateAgainstFlatSchema(row.fits, schema), row.name).toEqual([]);
+      const findings = validateAgainstFlatSchema(row.misses, schema);
+      expect(findings.length, row.name).toBeGreaterThan(0);
+      expect(
+        findings.some((finding) => finding.startsWith(`${row.field}:`)),
+        `${row.name}: ${findings.join("; ")}`,
+      ).toBe(true);
+    }
+    expect(
+      validateAgainstFlatSchema("text", {
+        allOf: [{ minimum: 0 }, { type: "string" }],
+      } as unknown as JsonNode),
+    ).toEqual([]);
+  });
+
   it("refuses misfit payloads against a shipped step schema with the field named", () => {
     const contract = kernelStepOutcomeContract("architect");
     const schema = entryByKind(
@@ -242,6 +340,79 @@ describe("flat schema evaluation", () => {
     expect(validateAgainstFlatSchema({ value: "x" }, schema)[0]).toBe(
       evaluation.fault,
     );
+  });
+});
+
+describe("union schema evaluation", () => {
+  const object = (
+    properties: Record<string, unknown>,
+    required: string[] = Object.keys(properties),
+  ): Record<string, unknown> => ({
+    type: "object",
+    properties,
+    required,
+    additionalProperties: false,
+  });
+
+  it("refuses payloads fitting no anyOf/oneOf allOf branch, top level or nested", () => {
+    const rows: {
+      untyped: Record<string, unknown>;
+      typed: Record<string, unknown>;
+      fits: unknown[];
+      misses: unknown;
+    }[] = [
+      {
+        untyped: { allOf: [{ type: "string" }, { minLength: 2 }] },
+        typed: { type: "string", enum: ["x"] },
+        fits: ["ab", "x"],
+        misses: "",
+      },
+      {
+        untyped: { allOf: [{ type: "integer" }, { maximum: 3 }] },
+        typed: { type: "integer", minimum: 10 },
+        fits: [2, 10],
+        misses: 5,
+      },
+      {
+        untyped: { allOf: [{ type: "string" }, { pattern: "^a" }] },
+        typed: { type: "string", enum: ["beta"] },
+        fits: ["alpha", "beta"],
+        misses: "gamma",
+      },
+    ];
+    const refused = (
+      schema: unknown,
+      fits: unknown[],
+      miss: unknown,
+      prefix: string,
+    ) => {
+      for (const fit of fits) {
+        expect(validateAgainstFlatSchema(fit, schema as JsonNode)).toEqual([]);
+      }
+      const findings = validateAgainstFlatSchema(miss, schema as JsonNode);
+      expect(
+        findings.some((finding) => finding.startsWith(`${prefix}:`)),
+        `${prefix}: ${findings.join("; ")}`,
+      ).toBe(true);
+    };
+    for (const combinator of ["anyOf", "oneOf"] as const) {
+      for (const row of rows) {
+        const union = { [combinator]: [row.untyped, row.typed] };
+        refused(union, row.fits, row.misses, "$");
+        const nested = object({ value: union });
+        refused(
+          nested,
+          row.fits.map((value) => ({ value })),
+          { value: row.misses },
+          "$.value",
+        );
+      }
+    }
+    const fault = evaluateFlatSchema(2, {
+      oneOf: [{ not: { type: "string" } }, { type: "integer" }],
+    } as unknown as JsonNode);
+    expect(fault.findings).toEqual([]);
+    expect(fault.fault).toContain("evaluator failed");
   });
 });
 

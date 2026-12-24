@@ -355,6 +355,7 @@
         "test/kernel/boundary-pack.test.ts",
         "test/kernel/boundary-serialize.test.ts",
         "test/kernel/boundary-session.test.ts",
+        "test/kernel/boundary-steer-schema-notes.test.ts",
         "test/kernel/boundary-steer-upscope.test.ts",
         "test/kernel/codereview-skip.test.ts",
         "test/kernel/blocked-resume.test.ts",
