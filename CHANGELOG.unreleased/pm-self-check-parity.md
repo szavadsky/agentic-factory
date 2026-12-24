@@ -1,0 +1,1 @@
+- The PM validation command no longer reports task files that name the records root as edited when the turn left them alone. With facts from an older kernel it names those files and leaves them to the kernel.

@@ -134,6 +134,27 @@ export function addCredit(
   credits.set(slug, list);
 }
 
+/** A task file's dependency list apart from every other parsed field; undefined when it does not parse. */
+export function splitDeps(
+  text: string,
+  slug: string,
+  taskTypes: Record<string, TaskTypeDefinition> | undefined,
+): { deps: string[]; rest: Omit<TaskFile, "deps"> } | undefined {
+  try {
+    const { deps, ...rest } = parseTaskFile(text, slug, taskTypes);
+    return { deps, rest };
+  } catch {
+    return undefined;
+  }
+}
+
+export function sameDeps(a: readonly string[], b: readonly string[]): boolean {
+  if (a.length !== b.length) return false;
+  const sortedA = [...a].sort();
+  const sortedB = [...b].sort();
+  return sortedA.every((dep, index) => dep === sortedB[index]);
+}
+
 /**
  * Whether two task texts differ only in their dependency list; shared with the derive baseline, which advances a deps-only application without a revision bump. An unparseable side is never deps-only.
  */
@@ -143,19 +164,12 @@ export function onlyDepsChanged(
   slug: string,
   taskTypes: Record<string, TaskTypeDefinition> | undefined,
 ): boolean {
-  let oldTask: TaskFile;
-  let newTask: TaskFile;
-  try {
-    oldTask = parseTaskFile(before, slug, taskTypes);
-    newTask = parseTaskFile(after, slug, taskTypes);
-  } catch {
-    return false;
-  }
-  const { deps: _oldDeps, ...oldRest } = oldTask;
-  const { deps: _newDeps, ...newRest } = newTask;
+  const old = splitDeps(before, slug, taskTypes);
+  const next = splitDeps(after, slug, taskTypes);
   return (
-    JSON.stringify(oldRest) === JSON.stringify(newRest) &&
-    JSON.stringify([...oldTask.deps].sort()) !==
-      JSON.stringify([...newTask.deps].sort())
+    old !== undefined &&
+    next !== undefined &&
+    JSON.stringify(old.rest) === JSON.stringify(next.rest) &&
+    !sameDeps(old.deps, next.deps)
   );
 }

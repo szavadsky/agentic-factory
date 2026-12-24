@@ -18,6 +18,7 @@ import type {
   PmTaskBaselineRow,
 } from "./plan-sessions-types.js";
 import { isFrozenStatus } from "./reconcile.js";
+import { sameDeps } from "./routes/plan-check-deps.js";
 import { pmRulesPrompt } from "./rules.js";
 import { registeredEpicNames, scopeEpic } from "./scope.js";
 import type {
@@ -73,13 +74,6 @@ export function pmTaskBaseline(
     };
   }
   return baseline;
-}
-
-function sameDeps(a: readonly string[], b: readonly string[]): boolean {
-  if (a.length !== b.length) return false;
-  const sortedA = [...a].sort();
-  const sortedB = [...b].sort();
-  return sortedA.every((dep, index) => dep === sortedB[index]);
 }
 
 /** How one open task differs from its baseline row; empty when unchanged. */

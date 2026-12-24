@@ -77,6 +77,7 @@ export async function validateStallTurn(
     running?: RunningSlugs;
     steerClaim?: readonly ClaimedSteer[];
     steerScope?: PmScope;
+    unreadFolds?: ReadonlySet<string>;
   },
   plansBefore: readonly PlanSnapshot[],
   taskSnapshot: Map<string, string>,
@@ -107,6 +108,7 @@ export async function validateStallTurn(
     before: taskSnapshot,
     tasks,
     running: opts.running,
+    unreadFolds: opts.unreadFolds,
     keys: new Set([
       ...concerns.map((concern) => concern.id),
       ...history.debtIds,

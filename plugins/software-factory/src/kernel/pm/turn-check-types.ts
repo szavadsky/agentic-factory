@@ -42,6 +42,7 @@ export type PmCheck = PmCheckBase &
         steerScope?: PmScope;
         concerns: readonly ForwardedConcern[];
         debts: readonly OpenDebt[];
+        /** Folded slugs whose text before the turn a self-check cannot rebuild: their kept text is the kernel's to judge. */ unreadFolds?: ReadonlySet<string>;
       }
     | { mode: "plan-check"; followUps: PlanCheckFollowUp[]; scope?: PmScope }
     | {
