@@ -2,7 +2,7 @@
 
 import fs from "node:fs";
 import path from "node:path";
-import { writeTextSync } from "../agent/launch-folder-store.js";
+import { writeTextSync } from "../../core/atomic-write.js";
 import { knownDebtIds } from "../derive.js";
 import type { Steer } from "../mailbox.js";
 import { pmHistory } from "../pm/history.js";

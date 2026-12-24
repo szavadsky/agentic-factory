@@ -6,6 +6,7 @@
 import path from "node:path";
 import fs from "node:fs";
 import { logger } from "../core/logger.js";
+import { writeTextSync } from "../core/atomic-write.js";
 import { makeCause } from "./cause.js";
 import { loadConfigs, repoTarget, toLimits } from "./config.js";
 import { configContentHashes } from "./config/hash.js";
@@ -64,14 +65,14 @@ function configOutboxBody(text: string): string {
  * already delivered so a repeated identical edit sends nothing new.
  */
 function writeConfigOutboxSync(runtime: KernelRuntime, text: string): void {
-  const dir = path.join(runtime.store.mailboxDir, "outbox");
-  const file = path.join(dir, CONFIG_RELOAD_OUTBOX);
+  const file = path.join(
+    runtime.store.mailboxDir,
+    "outbox",
+    CONFIG_RELOAD_OUTBOX,
+  );
   const body = configOutboxBody(text);
   if (fs.existsSync(file) && fs.readFileSync(file, "utf8") === body) return;
-  fs.mkdirSync(dir, { recursive: true });
-  const tmp = `${file}.${process.pid}.tmp`;
-  fs.writeFileSync(tmp, body, "utf8");
-  fs.renameSync(tmp, file);
+  writeTextSync(file, body);
 }
 
 /** Renders the semaphore maxima before/after a reload, `-` for an absent side. */

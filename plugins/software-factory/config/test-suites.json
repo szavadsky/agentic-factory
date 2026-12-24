@@ -60,6 +60,7 @@
         "test/kernel/launch-folder.test.ts",
         "test/kernel/launch-folder-validate.test.ts",
         "test/kernel/launch-folder-records.test.ts",
+        "test/kernel/launch-folder-store.test.ts",
         "test/kernel/launch-folder-redactor.test.ts",
         "test/kernel/invocation-schema.test.ts",
         "test/kernel/invocation-schema-folder.test.ts",

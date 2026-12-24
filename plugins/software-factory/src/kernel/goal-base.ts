@@ -2,7 +2,8 @@
 
 import path from "node:path";
 import { git } from "../core/git/exec.js";
-import { readText, writeTextAtomic } from "../core/records/io.js";
+import { writeTextAtomic } from "../core/atomic-write.js";
+import { readText } from "../core/records/io.js";
 import { resolveBaseCommit } from "./baseline-recheck.js";
 
 interface CurrentCheckout {

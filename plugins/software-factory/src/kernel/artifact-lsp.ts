@@ -1,7 +1,8 @@
 import fs from "node:fs";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
-import { readYaml, writeTextAtomic } from "../core/records/io.js";
+import { writeTextAtomic } from "../core/atomic-write.js";
+import { readYaml } from "../core/records/io.js";
 import { scriptPath } from "../core/package-root.js";
 import { goalSchemasDir } from "./outcome-schemas.js";
 import { kernelSchemaFileName, writeKernelSchemas } from "./schemas.js";

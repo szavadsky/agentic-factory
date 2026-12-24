@@ -12,7 +12,7 @@ import path from "node:path";
 import { isENOENT } from "../../core/fs.js";
 import { unifiedDiff } from "../intent-diff.js";
 import { planListPaths } from "../plan-file.js";
-import { writeTextSync } from "./launch-folder-store.js";
+import { writeTextSync } from "../../core/atomic-write.js";
 import type {
   LaunchFolderIdentity,
   ReferencedChange,

@@ -5,7 +5,8 @@
  */
 import fs from "node:fs";
 import path from "node:path";
-import { readText, writeTextAtomic } from "../../core/records/io.js";
+import { writeTextAtomic } from "../../core/atomic-write.js";
+import { readText } from "../../core/records/io.js";
 import type { ArtifactStore } from "../types.js";
 import type {
   BulletBaseline,

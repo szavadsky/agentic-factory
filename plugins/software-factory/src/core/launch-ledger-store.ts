@@ -9,6 +9,7 @@
 
 import fs from "node:fs";
 import path from "node:path";
+import { writeTextSync } from "./atomic-write.js";
 import { isENOENT } from "./fs.js";
 import type { LaunchLedgerEntry } from "./launch-ledger-types.js";
 import { hostOs } from "./os/index.js";
@@ -88,22 +89,13 @@ function writeLaunchLedger(
     clearLaunchLedger(ledgerFile);
     return true;
   }
-  const tmp = `${ledgerFile}.tmp-${process.pid}-${Math.random().toString(36).slice(2)}`;
   try {
-    fs.mkdirSync(path.dirname(ledgerFile), { recursive: true });
-    fs.writeFileSync(
-      tmp,
+    writeTextSync(
+      ledgerFile,
       `${entries.map((entry) => JSON.stringify(entry)).join("\n")}\n`,
-      "utf8",
     );
-    fs.renameSync(tmp, ledgerFile);
     return true;
   } catch {
-    try {
-      fs.rmSync(tmp, { force: true });
-    } catch {
-      // Best-effort cleanup of the temporary file.
-    }
     return false;
   }
 }

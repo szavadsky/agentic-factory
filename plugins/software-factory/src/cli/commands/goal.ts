@@ -5,7 +5,8 @@ import fs from "node:fs";
 import path from "node:path";
 import yaml from "yaml";
 import { git } from "../../core/git/exec.js";
-import { readText, writeTextAtomic } from "../../core/records/io.js";
+import { writeTextAtomic } from "../../core/atomic-write.js";
+import { readText } from "../../core/records/io.js";
 import {
   configFilePaths,
   loadConfigs,

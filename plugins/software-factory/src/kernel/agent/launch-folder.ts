@@ -27,7 +27,8 @@ import type { GoalPaths, KernelRuntime, RecordStart } from "../types.js";
 import { renderPreparedAsk } from "./launch-folder-ask.js";
 import { defaultInvocationContract } from "./launch-folder-contract.js";
 import { launchFolderRecords } from "./launch-folder-records.js";
-import { prepareFolderSync, writeTextSync } from "./launch-folder-store.js";
+import { prepareFolderSync } from "./launch-folder-store.js";
+import { writeTextSync } from "../../core/atomic-write.js";
 import type {
   LaunchFolderIdentity,
   LaunchFolderMeta,

@@ -10,6 +10,7 @@ import {
   releaseLock,
 } from "@osdlc/file-lock";
 import { logger } from "../core/logger.js";
+import { writeTextSync } from "../core/atomic-write.js";
 import { hostOs } from "../core/os/index.js";
 import { generateLaunchId, setLaunchId } from "../core/seam-marker.js";
 import { errorMessage } from "../core/text.js";
@@ -217,17 +218,10 @@ function restoreHeldLock(
     return false;
   }
   if (current?.token !== token) return false;
-  const tmp = `${lockPath}.restore-${token}`;
   try {
-    fs.writeFileSync(tmp, raw, "utf8");
-    fs.renameSync(tmp, lockPath);
+    writeTextSync(lockPath, raw);
     return true;
   } catch {
-    try {
-      fs.rmSync(tmp, { force: true });
-    } catch {
-      // Best-effort cleanup of the temporary file.
-    }
     return false;
   }
 }
@@ -341,7 +335,7 @@ function createRunLockHandle(
     released = true;
     if (prior.priorLedgerRaw !== undefined) {
       try {
-        fs.writeFileSync(ledgerPath, prior.priorLedgerRaw, "utf8");
+        writeTextSync(ledgerPath, prior.priorLedgerRaw);
       } catch (error) {
         logger.warn(
           `[factory lock] could not preserve prior ledger ${ledgerPath}: ${errorMessage(error)}`,
