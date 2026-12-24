@@ -401,8 +401,8 @@ describe("required prompts rendering configured config-static values", () => {
     );
   });
 
-  // Windows filesystems are case-insensitive, so EMBEDDED resolves to embedded.md.
-  it.skipIf(process.platform === "win32")(
+  // Case-insensitive filesystems (Windows, default macOS) resolve EMBEDDED to embedded.md.
+  it.skipIf(process.platform === "win32" || process.platform === "darwin")(
     "refuses a render the configured value alone fails: a filtered include of it",
     async () => {
       const { f, files } = await configured(
