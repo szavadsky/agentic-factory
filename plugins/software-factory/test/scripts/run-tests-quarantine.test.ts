@@ -11,6 +11,7 @@ import {
 import type { QuarantineEntry } from "../../scripts/test-quarantine-types.js";
 import { primitives } from "../core/os-test-helpers.js";
 import { linkDir } from "../helpers/dir-link.js";
+import { copyRunner } from "../helpers/run-tests-cached-fixture.js";
 import { makeTmp } from "../helpers/tmp.js";
 
 const REAL = path.resolve(import.meta.dir, "../..");
@@ -63,12 +64,7 @@ function runnerPackage(
   quarantine: Record<HostPlatform, QuarantineEntry[]>,
 ): string {
   const pkg = fixturePackage(quarantine);
-  for (const dir of ["scripts", "src", "schemas"]) {
-    fs.cpSync(path.join(REAL, dir), path.join(pkg, dir), { recursive: true });
-  }
-  for (const file of ["package.json", "bun.lock"]) {
-    fs.copyFileSync(path.join(REAL, file), path.join(pkg, file));
-  }
+  copyRunner(pkg);
   linkDir(path.join(REAL, "node_modules"), path.join(pkg, "node_modules"));
   return pkg;
 }

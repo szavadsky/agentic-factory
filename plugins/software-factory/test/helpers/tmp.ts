@@ -48,14 +48,15 @@ export function writeTmpFile(base: string, rel: string, content: string): void {
 }
 
 /**
- * A temp dir that is removed when the test file ends. The dir is stamped
- * with its scratch owner right after creation, so a dir orphaned by a
- * crashed run can be reclaimed by the sweep.
+ * A temp dir that is removed when the test file ends. The removal is
+ * registered before the stamp, so a stamp write that fails (a full disk)
+ * leaks nothing. The dir is stamped with its scratch owner right after
+ * creation, so a dir orphaned by a crashed run can be reclaimed by the sweep.
  */
 export function makeTmp(prefix: string): string {
   const dir = fs.mkdtempSync(path.join(tmpBase(), prefix));
-  stampScratchOwner(dir);
   removeAtFileEnd(() => removeTree(dir));
+  stampScratchOwner(dir);
   return dir;
 }
 

@@ -4,6 +4,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { parseJunit } from "../../src/core/checks/junit.js";
 import { linkDir } from "../helpers/dir-link.js";
+import { copyRunner } from "../helpers/run-tests-cached-fixture.js";
 import { makeTmp } from "../helpers/tmp.js";
 
 const WRAPPER = path.join("scripts", "run-tests-cached.ts");
@@ -12,16 +13,8 @@ const PACKAGE = path.resolve(import.meta.dir, "../..");
 /** A package copy whose only suite is two passing test files, so the real cached wrapper runs in seconds. */
 function fixturePackage(): string {
   const dir = makeTmp("cached-skip-");
-  for (const entry of [
-    "scripts",
-    "src",
-    "schemas",
-    "config",
-    "schemas",
-    "package.json",
-    "bun.lock",
-    "tsconfig.json",
-  ]) {
+  copyRunner(dir);
+  for (const entry of ["config", "tsconfig.json"]) {
     fs.cpSync(path.join(PACKAGE, entry), path.join(dir, entry), {
       recursive: true,
     });

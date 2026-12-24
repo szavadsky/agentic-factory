@@ -7,6 +7,47 @@ import { makeTmp } from "./tmp.js";
 
 const REAL = path.resolve(import.meta.dir, "..", "..");
 
+/** The entry scripts a mini package runs; their imports are all the code it needs. */
+const RUNNER_ENTRIES = ["scripts/run-tests-cached.ts", "scripts/run-tests.ts"];
+
+let runnerSources: readonly string[] | undefined;
+
+/**
+ * The runner entry scripts and everything they import, relative to the package.
+ * A mini package carries only these: the whole `scripts`, `src` and `schemas`
+ * trees are several MB per package, which adds up to a temp space demand a
+ * shared /tmp cannot always meet.
+ */
+function runnerSourceFiles(): readonly string[] {
+  if (runnerSources !== undefined) return runnerSources;
+  const transpiler = new Bun.Transpiler({ loader: "ts" });
+  const files = new Set(RUNNER_ENTRIES.map((entry) => path.join(REAL, entry)));
+  // A Set iterates the entries added during the walk, so this is transitive.
+  for (const file of files) {
+    // scanImports rejects a shebang line.
+    for (const imported of transpiler.scanImports(
+      fs.readFileSync(file, "utf8").replace(/^#!.*/, ""),
+    )) {
+      if (!imported.path.startsWith(".")) continue;
+      files.add(Bun.resolveSync(imported.path, path.dirname(file)));
+    }
+  }
+  runnerSources = [...files].map((file) => path.relative(REAL, file));
+  return runnerSources;
+}
+
+/** Puts the real runner and wrapper into `pkg`; `node_modules` is the caller's. */
+export function copyRunner(pkg: string): void {
+  for (const file of runnerSourceFiles()) {
+    const target = path.join(pkg, file);
+    fs.mkdirSync(path.dirname(target), { recursive: true });
+    fs.copyFileSync(path.join(REAL, file), target);
+  }
+  for (const file of ["package.json", "bun.lock"]) {
+    fs.copyFileSync(path.join(REAL, file), path.join(pkg, file));
+  }
+}
+
 /**
  * A tiny package that carries the real runner and wrapper: suite `fast` owns
  * test/a.test.ts, which imports src/dep.ts, which imports src/deep.ts;
@@ -17,12 +58,7 @@ const REAL = path.resolve(import.meta.dir, "..", "..");
  */
 export function miniPackage(options: { turbo?: boolean } = {}): string {
   const pkg = makeTmp("run-tests-cached-");
-  for (const dir of ["scripts", "src", "schemas"]) {
-    fs.cpSync(path.join(REAL, dir), path.join(pkg, dir), { recursive: true });
-  }
-  for (const file of ["package.json", "bun.lock"]) {
-    fs.copyFileSync(path.join(REAL, file), path.join(pkg, file));
-  }
+  copyRunner(pkg);
   if (options.turbo === false) {
     fs.mkdirSync(path.join(pkg, "node_modules"), { recursive: true });
     for (const entry of fs.readdirSync(path.join(REAL, "node_modules"))) {
