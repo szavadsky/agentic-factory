@@ -1,13 +1,11 @@
 import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
-import os from "node:os";
 import path from "node:path";
 import { FakeHarness } from "../../src/harness/fake/index.js";
 import {
   LaunchFolderSession,
   launchIdentityFor,
 } from "../../src/kernel/agent/launch-folder.js";
-import { recordsRootRedactor } from "../../src/kernel/agent/launch-folder-records.js";
 import {
   ACCEPTANCE_FILE,
   decodeFacts,
@@ -164,55 +162,15 @@ describe("launch folder acceptance facts", () => {
         path.join(session.stepDir, ACCEPTANCE_FILE),
         "utf8",
       );
-      expect(stored).not.toContain(".records");
+      expect(stored).not.toContain(runtime.paths.recordsRoot);
       const [check] = decodeFacts(stored).checks;
       expect(
         check?.kind === "plan-return" && check.findings.technical[0]?.finding,
       ).toBe(
-        `see ${path.join("<records root withheld>", "goal", "00001", "outcome.yaml")}\n<records root withheld>/goal/00001/outcome.yaml`,
+        `see ${path.join("<records root withheld>", "goal", "00001", "outcome.yaml")}\n.records/goal/00001/outcome.yaml`,
       );
     } finally {
       await cleanup(root);
     }
-  });
-});
-
-describe("records root redactor", () => {
-  it("matches relative spellings of the root as whole path tokens only", () => {
-    const redact = recordsRootRedactor("/r/wt/.records", [
-      "/r/wt",
-      "/r/wt/goal",
-    ]);
-    for (const spelled of [
-      ".records",
-      ".records/g/x.yaml",
-      "./.records/g",
-      "../.records/g",
-      "`.records`.",
-      "at: .records.",
-    ])
-      expect(redact(spelled)).not.toContain(".records");
-    for (const unrelated of [
-      "configs.run.records.dir",
-      "this.recordsDir",
-      "foo.records/x",
-      "/elsewhere/.records/x",
-      ".records.yaml",
-      "keep the records",
-    ])
-      expect(redact(unrelated)).toBe(unrelated);
-    const plain = recordsRootRedactor("/r/wt/records", ["/r/wt"]);
-    expect(plain("the records of the goal")).toBe("the records of the goal");
-    expect(plain("see records/g and ./records")).toBe(
-      "see <records root withheld>/g and <records root withheld>",
-    );
-  });
-
-  it("withholds a home-relative spelling of the root", () => {
-    const redact = recordsRootRedactor(
-      path.join(os.homedir(), "wt", ".records"),
-      [],
-    );
-    expect(redact("~/wt/.records/g")).toBe("<records root withheld>/g");
   });
 });

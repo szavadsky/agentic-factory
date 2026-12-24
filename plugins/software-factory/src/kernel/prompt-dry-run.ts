@@ -326,11 +326,7 @@ function dryRunCore(
   const configured = new Set<string>();
   addConfiguredPrompts(configured, configs);
   const roots = resolveRoots(configs, target);
-  const redactRecords = recordsRootRedactor(roots.recordsRoot, [
-    target.root,
-    roots.worktreeRoot,
-    goal,
-  ]);
+  const redactRecords = recordsRootRedactor(roots.recordsRoot);
   const renderOne = (entry: {
     renderName: string;
     bareName: string;

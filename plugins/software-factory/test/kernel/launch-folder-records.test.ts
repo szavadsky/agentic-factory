@@ -1,5 +1,6 @@
 import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import { parse as parseYaml } from "yaml";
 import { FakeHarness, fakeTurnResult } from "../../src/harness/fake/index.js";
@@ -237,21 +238,21 @@ describe("launch folder records redaction", () => {
     }
   });
 
-  it("redacts a relative .records spelling from folder and wire", async () => {
-    const root = makeTmp("factory-launch-relative-dotrecords-");
+  it("replaces only the literal absolute records root in agent-written text", async () => {
+    const root = makeTmp("factory-launch-literal-root-");
     try {
       const runtime = runtimeFor(new FakeHarness({ id: "fake" }), root);
-      const recordsRoot = path.join(root, ".records");
+      // Under home so the root has a `~` spelling; nothing is written there.
+      const recordsRoot = path.join(os.homedir(), "literal-root", ".records");
       runtime.paths.recordsRoot = recordsRoot;
       runtime.paths.recordsDir = path.join(recordsRoot, "goal");
-      const identity = launchIdentityFor(runtime, {
-        step: "implement",
-        slug: "a",
-        architect: "main",
-      });
       const session = new LaunchFolderSession({
         runtime,
-        identity,
+        identity: launchIdentityFor(runtime, {
+          step: "implement",
+          slug: "a",
+          architect: "main",
+        }),
         step: "implement",
         promptName: "implementer",
         outcomePath: path.join(
@@ -263,24 +264,29 @@ describe("launch folder records redaction", () => {
         meta: { iteration: 1, slug: "a", round: 1 },
         library: runtime.prompts,
       });
-      const relativeRecordsDir = ".records/goal";
-      const findings = large(
-        `FINDING AT ${relativeRecordsDir}/prior/outcome.yaml and ./.records/goal/prior/outcome.yaml`,
-      );
+      const otherSpellings = [
+        ".records/goal/prior/outcome.yaml",
+        "../.records/goal/prior/outcome.yaml",
+        `~/${path.join("literal-root", ".records", "goal")}`,
+      ].join("\n");
+      const findings = large(`AT ${recordsRoot}/prior`);
       const instruction = session.render(
-        `records: ${relativeRecordsDir}\n./.records/goal\n${findings}\n`,
-        { records_dir: relativeRecordsDir, findings },
+        `root: ${recordsRoot}\n${otherSpellings}\n${findings}\n`,
+        { findings },
       );
-      expect(instruction).not.toContain(".records");
-      for (const content of Object.values(folderFiles(session.folderPath))) {
-        expect(content).not.toContain(".records");
-      }
+      expect(instruction).toContain(
+        `root: <records root withheld>\n${otherSpellings}\n`,
+      );
+      expect(instruction).not.toContain(recordsRoot);
       expect(
         fs.readFileSync(
           path.join(session.stepDir, "context", "findings.md"),
           "utf8",
         ),
-      ).toContain("<records root withheld>");
+      ).toContain("AT <records root withheld>/prior line 0 ");
+      for (const content of Object.values(folderFiles(session.folderPath))) {
+        expect(content).not.toContain(recordsRoot);
+      }
     } finally {
       await cleanup(root);
     }
