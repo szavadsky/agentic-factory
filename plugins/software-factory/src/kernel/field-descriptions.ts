@@ -7,6 +7,7 @@ import type {
   FieldDescriptionSource,
   FieldFileEntry,
   FieldSchemaFamily,
+  NarrowedFieldOffer,
 } from "./field-descriptions-types.js";
 import { classSchema } from "./flow-types.js";
 import { infraSchema } from "./infra.js";
@@ -90,9 +91,22 @@ function structureSignature(value: unknown): string {
   return JSON.stringify(value);
 }
 
+/** The string values a field's own node accepts, through unions and list items. */
+function enumValuesOf(node: JsonNode): string[] {
+  const own: unknown[] = Array.isArray(node.enum) ? node.enum : [node.const];
+  const nested = unionBranches(node);
+  if (isJsonObject(node.items)) nested.push(node.items);
+  return [
+    ...own.filter((value) => typeof value === "string"),
+    ...nested.flatMap(enumValuesOf),
+  ];
+}
+
 interface FamilyIndex {
   /** Dotted field paths by family, sorted. */
   fields: ReadonlyMap<FieldSchemaFamily, readonly string[]>;
+  /** Every value an enum field declares, by `{family}/{field}`. */
+  values: ReadonlyMap<string, ReadonlySet<string>>;
   /** Structure signature of each family root schema, mapped to its family. */
   roots: ReadonlyMap<string, FieldSchemaFamily>;
 }
@@ -118,12 +132,17 @@ function familyIndex(): FamilyIndex {
   const fields = new Map<FieldSchemaFamily, Set<string>>(
     entries.map(([family]) => [family, new Set<string>()]),
   );
+  const values = new Map<string, Set<string>>();
   for (const [family, schemas] of entries) {
     for (const schema of schemas) {
       const raw = rawBySchema.get(schema);
       if (raw !== undefined)
-        walkFields(raw, family, "", roots, (owner, field) => {
+        walkFields(raw, family, "", roots, (owner, field, child) => {
           fields.get(owner)?.add(field);
+          const declared = enumValuesOf(child);
+          if (declared.length === 0) return;
+          const key = `${owner}/${field}`;
+          values.set(key, new Set([...(values.get(key) ?? []), ...declared]));
         });
     }
   }
@@ -131,6 +150,7 @@ function familyIndex(): FamilyIndex {
     fields: new Map(
       [...fields.entries()].map(([family, set]) => [family, [...set].sort()]),
     ),
+    values,
     roots,
   };
   return familyIndexCache;
@@ -156,9 +176,10 @@ function descriptionOf(
   source: FieldDescriptionSource,
   family: FieldSchemaFamily,
   field: string,
+  offered?: readonly string[],
 ): string | undefined {
   try {
-    return source.render(family, field)?.trim() || undefined;
+    return source.render(family, field, offered)?.trim() || undefined;
   } catch {
     // The field ships without its description: preflight warns with the
     // file's name and each turn record lists it.
@@ -172,7 +193,7 @@ function addFieldDescription(
   field: string,
   source: FieldDescriptionSource,
 ): void {
-  const description = descriptionOf(source, owner, field);
+  const description = descriptionOf(source, owner, field, enumValuesOf(child));
   if (description !== undefined) child.description = description;
 }
 
@@ -247,6 +268,31 @@ export function fieldDescribedJsonSchema(
   return attachFieldDescriptions(toJsonSchema(schema, io), family, source);
 }
 
+/** The enum fields of `schema` that refuse a value their family declares. */
+export function narrowedFieldOffers(
+  schema: z.ZodType,
+  family: FieldSchemaFamily,
+): NarrowedFieldOffer[] {
+  const { roots, values } = familyIndex();
+  const offers: NarrowedFieldOffer[] = [];
+  walkFields(
+    toJsonSchema(schema, "input"),
+    family,
+    "",
+    roots,
+    (owner, field, child) => {
+      const offered = enumValuesOf(child);
+      const refused = [...(values.get(`${owner}/${field}`) ?? [])].filter(
+        (value) => !offered.includes(value),
+      );
+      if (refused.length > 0) {
+        offers.push({ family: owner, field, offered, refused });
+      }
+    },
+  );
+  return offers;
+}
+
 function fieldEntriesOf(identities: readonly string[]): FieldFileEntry[] {
   const prefix = "include/fields/";
   const entries: FieldFileEntry[] = [];
@@ -310,8 +356,9 @@ export function fieldDescriptionsFromLibrary(
   const cache = new Map<string, string | undefined>();
   return {
     entries: () => getEntries(),
-    render(family, field) {
-      const key = `${family}/${field}`;
+    render(family, field, offered = []) {
+      const id = `${family}/${field}`;
+      const key = `${id}\0${offered.join()}`;
       const cached = cache.get(key);
       if (cached !== undefined || cache.has(key)) return cached;
       const identity = `include/fields/${family}/${field}`;
@@ -321,19 +368,19 @@ export function fieldDescriptionsFromLibrary(
         isPresent = library.has(identity);
       } else {
         getEntries();
-        isPresent = present?.has(key) ?? false;
+        isPresent = present?.has(id) ?? false;
       }
       if (allowShippedFallback) {
         if (isPresent) {
-          rendered = renderUsable(() => library.render(identity));
+          rendered = renderUsable(() => library.render(identity, { offered }));
         }
         if (rendered === undefined) {
           rendered = renderUsable(() =>
-            defaultFieldDescriptions().render(family, field),
+            defaultFieldDescriptions().render(family, field, offered),
           );
         }
       } else if (isPresent) {
-        rendered = library.render(identity);
+        rendered = library.render(identity, { offered });
       }
       cache.set(key, rendered);
       return rendered;

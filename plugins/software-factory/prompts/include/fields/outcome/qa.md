@@ -1,1 +1,1 @@
-QA step only: accept, or changes with findings
+QA step only: the verdict and its findings

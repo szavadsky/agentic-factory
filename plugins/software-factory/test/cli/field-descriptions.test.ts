@@ -12,6 +12,8 @@ import {
   undescribedFieldFiles,
 } from "../../src/kernel/field-descriptions.js";
 import type { FieldDescriptionSource } from "../../src/kernel/field-descriptions-types.js";
+import { invocationSchemas } from "../../src/kernel/invocation-schema.js";
+import { OUTCOME_SCHEMAS } from "../../src/kernel/outcome-schemas.js";
 import { loadPromptLibrary } from "../../src/kernel/prompts-library.js";
 import { taskFrontmatterVar } from "../../src/kernel/prompt-schema.js";
 import { writeKernelSchemas } from "../../src/kernel/schemas.js";
@@ -167,6 +169,45 @@ describe("demarcation field descriptions", () => {
     expect(undescribedFieldFiles(library)).not.toContain(
       "include/fields/task/slug.md",
     );
+  });
+
+  it("renders a field with the values each turn accepts, through one source", () => {
+    const prompts = path.join(makeTmp("factory-field-offered-"), "prompts");
+    for (const field of ["status", "verdict", "summary"]) {
+      writeFixtureField(
+        prompts,
+        `outcome/${field}.md`,
+        'offered: {{ offered | join: " " }}\n',
+      );
+    }
+    const source = fieldDescriptionsFromDir(prompts);
+    const described = (isTaskStep: boolean, lastCall: boolean) => {
+      const [entry] = invocationSchemas(
+        {
+          prompt: "reviewer",
+          expectation: "review",
+          isTaskStep,
+          lastCall,
+          outcomeSchema: OUTCOME_SCHEMAS.review,
+          deliverables: ["outcome"],
+        },
+        source,
+      );
+      const properties = (entry!.schema as JsonSchema).properties!;
+      return ["status", "verdict", "summary"].map(
+        (field) => properties[field]?.description,
+      );
+    };
+    expect(described(true, false)).toEqual([
+      "offered: done blocked failed upscope",
+      "offered: approve changes reject",
+      "offered:",
+    ]);
+    expect(described(false, true)).toEqual([
+      "offered: done blocked failed",
+      "offered: approve reject",
+      "offered:",
+    ]);
   });
 
   it("renders the task skeleton through the supplied source", () => {

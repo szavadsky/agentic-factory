@@ -1,16 +1,22 @@
-/** Field-file and schema-field bijection contract rule. */
+/** Field files against schema fields: bijection, rendering and offered values. */
 
 import path from "node:path";
 
 import {
   fieldBijectionProblems,
   fieldDescriptionsFromLibrary,
+  narrowedFieldOffers,
 } from "./field-descriptions.js";
+import type {
+  FieldDescriptionSource,
+  NarrowedFieldOffer,
+} from "./field-descriptions-types.js";
 import {
   hashString,
   libraryDefaultsSignature,
   pushFinding,
 } from "./prompt-contract-common.js";
+import { offeredOutcomeSchemaVariants } from "./invocation-schema.js";
 import type {
   PromptContractFinding,
   PromptContractModel,
@@ -18,6 +24,45 @@ import type {
 } from "./prompt-contract-types.js";
 
 const fieldProblemsCache = new Map<string, string[]>();
+
+let outcomeOffersCache: NarrowedFieldOffer[] | undefined;
+
+/** Each distinct way an outcome field's enum is narrowed for some turn. */
+function outcomeOffers(): NarrowedFieldOffer[] {
+  outcomeOffersCache ??= [
+    ...new Map(
+      offeredOutcomeSchemaVariants()
+        .flatMap((schema) => narrowedFieldOffers(schema, "outcome"))
+        .map((offer) => [
+          `${offer.family}/${offer.field}\0${offer.offered.join()}`,
+          offer,
+        ]),
+    ).values(),
+  ];
+  return outcomeOffersCache;
+}
+
+/** Field texts that name, as a whole word, a value their turn is refused. */
+function refusedValueProblems(source: FieldDescriptionSource): string[] {
+  return outcomeOffers().flatMap(({ family, field, offered, refused }) => {
+    const file = `include/fields/${family}/${field}.md`;
+    let text: string | undefined;
+    try {
+      text = source.render(family, field, offered);
+    } catch (error) {
+      return [
+        `rendering field file ${file} failed: ${(error as Error).message}`,
+      ];
+    }
+    const words = new Set(text?.match(/[\w-]+/g));
+    return refused
+      .filter((value) => words.has(value))
+      .map(
+        (value) =>
+          `${file}: field "${field}" names "${value}" for a turn that is not offered it`,
+      );
+  });
+}
 
 function collectFieldProblems(
   options: PromptContractOptions,
@@ -51,6 +96,7 @@ function collectFieldProblems(
     if ([...failedFiles].some((file) => problem.includes(file))) continue;
     problems.push(problem.replace(/^field bijection:\s*/, ""));
   }
+  problems.push(...refusedValueProblems(source));
   if (fieldProblemsCache.size >= 200) fieldProblemsCache.clear();
   fieldProblemsCache.set(signature, problems);
   return problems;

@@ -16,6 +16,22 @@ export interface FieldFileEntry {
 export interface FieldDescriptionSource {
   /** Every field file identity the layers supply, sorted by file. */
   entries(): readonly FieldFileEntry[];
-  /** Rendered description, or undefined when no layer supplies the file. */
-  render(family: string, field: string): string | undefined;
+  /**
+   * Rendered description, or undefined when no layer supplies the file. The
+   * file reads `offered`, the values the field's enum accepts here.
+   */
+  render(
+    family: string,
+    field: string,
+    offered?: readonly string[],
+  ): string | undefined;
+}
+
+/** An enum field as one narrowed schema offers it. */
+export interface NarrowedFieldOffer {
+  family: FieldSchemaFamily;
+  field: string;
+  offered: readonly string[];
+  /** Values the field declares elsewhere that this schema does not accept. */
+  refused: readonly string[];
 }

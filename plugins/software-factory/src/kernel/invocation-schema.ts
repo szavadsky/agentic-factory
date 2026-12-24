@@ -28,6 +28,10 @@ import { holdFileSchema } from "./mailbox/steer.js";
 import { expectationField } from "./outcome.js";
 import { outcomeExamples } from "./outcome-example.js";
 import { offersDismiss } from "./outcome-expectation.js";
+import {
+  NARROWED_OUTCOME_SCHEMAS,
+  OUTCOME_SCHEMAS,
+} from "./outcome-schemas.js";
 import { authoredTaskFrontmatterSchema } from "./prompt-schema.js";
 import { qaReportSchema } from "./qa-types.js";
 import {
@@ -235,6 +239,33 @@ export function offeredOutcomeSchema(
   if (sealed) return narrowed.strict();
   const { catchall } = object.def;
   return catchall ? narrowed.catchall(catchall) : narrowed;
+}
+
+/**
+ * Every outcome schema under each combination of the turn facts that narrow an
+ * enum, asked for every optional field so that each narrowed field is present.
+ */
+export function offeredOutcomeSchemaVariants(): z.ZodObject[] {
+  const extraFields = Object.keys(outcomeRoleFields);
+  const booleans = [true, false];
+  return [
+    OUTCOME_SCHEMAS.outcome,
+    ...Object.values(NARROWED_OUTCOME_SCHEMAS),
+  ].flatMap((schema) =>
+    (["review", "qa"] as const).flatMap((expectation) =>
+      booleans.flatMap((isTaskStep) =>
+        booleans.map((lastCall) =>
+          offeredOutcomeSchema(schema, {
+            prompt: "",
+            expectation,
+            isTaskStep,
+            lastCall,
+            extraFields,
+          }),
+        ),
+      ),
+    ),
+  );
 }
 
 function outcomeExtraFieldsForExample(
