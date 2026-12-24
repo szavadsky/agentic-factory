@@ -1,3 +1,0 @@
-- Architect-family and PM prompts (`architect`, `subarchitect`, `subarchitect-agent`, `subarchitect-host`, `review-architect`, `architect-review-return`, `plan-checker`, `pm`) use the foundation shape: static instruction first, then a definitions block of short names. They carry no field descriptions or outcome examples; both come from the schema files in the launch folder.
-- PM mode instructions and inputs now arrive through the new `pm-mode` message template. Overlays of `top/initial/pm` or `top/resumed/pm` that customize mode sections or inputs need moving to a `top/messages/pm-mode` overlay.
-- The `done_allowed` prompt variable is removed; overlays that referenced it need updating.
