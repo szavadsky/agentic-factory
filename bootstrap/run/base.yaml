@@ -10,7 +10,7 @@
 #
 # Model policy (owner order): agy helium primaries, pool 2; opencode free
 # deepseek-v4.1-flash-free max, opencode-only, pool 2 (qa primary;
-# OpenCode Go subq-savant 1.4 fallback); opencode-go paid ember + deepseek
+# OpenCode Go deepseek fallback); opencode-go paid ember + deepseek
 # max on omp, pool 5, with opencode-harness-go pool 2 fallthrough
 # to the omp leg: the opencode harness reaches its own OpenCode Go workspace
 # key, so the CLI key answering quota falls through to the omp leg (omp rotates
@@ -21,7 +21,7 @@
 # on omp, implementer(+b) helium→sonnet→deepseek, escalation sol high,
 # codereviewer deepseek max on omp with opencode fallback, plan-reviewer
 # astra high (fallback omp opus 5.6 xhigh), reviewer deepseek max,
-# plan-checker deepseek max, qa free deepseek→Go subq→omp paid ember,
+# plan-checker deepseek max, qa free deepseek→Go deepseek→omp paid ember,
 # pm/digest/intent/steward/pack-preparer/assess/researcher paid ember on omp;
 # overall parallel max 4.
 aliases:
@@ -122,7 +122,7 @@ aliases:
     subscription: opencode-go-free
     fallbacks:
       - harness: opencode
-        model: opencode-go/subq-savant-1.4
+        model: opencode-go/deepseek-v4.1-flash
         effort: max
         subscription: opencode-harness-go
       - harness: omp
