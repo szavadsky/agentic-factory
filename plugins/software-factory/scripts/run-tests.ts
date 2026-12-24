@@ -5,9 +5,10 @@
  * fresh global object, module registry, environment and process listeners, so
  * files share neither tmp repos nor process-wide state.
  *
- * Re-run policy: A red run re-runs its red files once with bounded retry
- * headroom (`scripts/run-tests-budget.ts`) that sweep consumption cannot
- * starve. A test red in the sweep and green in the retry is a flake; when the
+ * Re-run policy: A red run re-runs its red files once, bounded and never past
+ * the run's wall (`scripts/run-tests-wall.ts`). A sweep that uses up a gate's
+ * wall ends as the gate's timeout, which the kernel reruns alone. A test red
+ * in the sweep and green in the retry is a flake; when the
  * gate exports FACTORY_FLAKE_PATH the run leaves a JSON record of those tests
  * (file, test, retry wall, host load) there for the kernel to read after this
  * process exits. A green retry must account for every failed case (same
@@ -59,14 +60,9 @@ import { stampScratchOwner } from "../src/core/scratch-owner.js";
 import { SeamCleanupUnresolvedError } from "../src/core/seam-processes.js";
 import { skippedTestFiles } from "../src/kernel/cicd-skip.js";
 import type { GateRunConditions } from "../src/kernel/run-conditions-types.js";
-import {
-  computeRetryDeadlineAt,
-  reportRetryDeadline,
-  resolveSuiteBudget,
-  sweepBudgetNote,
-} from "./run-tests-budget.js";
 import { type FlakeRecord, recoveredFlakes } from "./run-tests-flakes.js";
 import {
+  reportRetryDeadline,
   reportSuiteDeadline,
   runBunTest,
   slowestFiles,
@@ -80,6 +76,11 @@ import {
 } from "./run-tests-settlement.js";
 import { acquireRunSlot, testWorkers } from "./run-tests-slot-admission.js";
 import { declaredSlotRefusalPath } from "./run-tests-slot-refusal.js";
+import {
+  awaitGateKill,
+  retryDeadlineAt,
+  runWallSec,
+} from "./run-tests-wall.js";
 import { evictStaleTmp, STALE_TMP_MINUTES } from "./stale-tmp.js";
 import {
   checkSuiteReport,
@@ -287,13 +288,11 @@ if (!declaredJunit) junitPath = path.join(tmpDir, "junit.xml");
 const junitRel = displayPath(junitPath);
 const retryRel = displayPath(retryJunitPath);
 const started = performance.now();
-const { budget, sweepDeadlineAt, outerDeadlineAt } = resolveSuiteBudget(
-  started,
-  suiteName,
-);
+const wallSec = runWallSec(suiteName);
+const wallDeadlineAt = started + wallSec * 1000;
 const sweepContext: BunRunContext = {
   timingsPath,
-  deadlineAt: sweepDeadlineAt,
+  deadlineAt: wallDeadlineAt,
   signal: abortController.signal,
 };
 
@@ -313,11 +312,7 @@ async function rerunRed(
   retryBudgetSec: number;
 }> {
   fs.rmSync(retryJunitPath, { force: true });
-  const deadlineAt = computeRetryDeadlineAt(
-    retryStarted,
-    budget.retryHeadroomSec,
-    outerDeadlineAt,
-  );
+  const deadlineAt = retryDeadlineAt(retryStarted, wallDeadlineAt);
   const retryBudgetSec = Number.isFinite(deadlineAt)
     ? Math.max(0, (deadlineAt - retryStarted) / 1000)
     : Number.POSITIVE_INFINITY;
@@ -336,16 +331,18 @@ async function rerunRed(
 
 try {
   let failed = false;
+  // True once a deadline killed the sweep or the retry.
+  let cut = false;
   for (const argv of runs) {
     if (interrupted) break;
     const result = await runBun(argv);
     if (result.timedOut) {
       reportSuiteDeadline(
         timingsPath,
-        budget.suiteTimeoutSec,
+        wallSec,
         expectedFiles ?? forwarded.filter(isTestFileArg),
-        sweepBudgetNote(budget),
       );
+      cut = true;
       failed = true;
       break;
     }
@@ -365,7 +362,8 @@ try {
         const retryStarted = performance.now();
         const retry = await rerunRed(red, retryStarted);
         if (retry.timedOut) {
-          reportRetryDeadline(retry.retryBudgetSec, budget, red);
+          reportRetryDeadline(retry.retryBudgetSec, wallSec, red);
+          cut = true;
           failed = true;
           break;
         }
@@ -478,6 +476,7 @@ try {
     }
   }
   removeScratch();
+  if (cut) await awaitGateKill();
   process.exit(failed || interrupted ? 1 : 0);
 } catch (error) {
   removeScratch();

@@ -3,7 +3,7 @@ import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { suiteTimeoutSecFromGateDeadline } from "../../scripts/run-tests-cached-core.js";
-import { DEFAULT_SUITE_TIMEOUT_SEC } from "../../scripts/run-tests-budget.js";
+import { DEFAULT_SUITE_TIMEOUT_SEC } from "../../scripts/run-tests-wall.js";
 import { GATE_DEADLINE_ENV } from "../../src/kernel/gates-deadline.js";
 import {
   HIT,

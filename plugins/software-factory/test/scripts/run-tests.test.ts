@@ -3,11 +3,11 @@ import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { MAX_TEST_WORKERS } from "../../scripts/run-tests-slot-admission.js";
 import { parseJunit } from "../../src/core/checks/junit.js";
 import { hostOs } from "../../src/core/os/index.js";
 import { acquireTestSlot } from "../../src/core/test-slots.js";
 import { writeBunShim } from "../helpers/bun-shim.js";
-import { MAX_TEST_WORKERS } from "../../scripts/run-tests-slot-admission.js";
 import { makeTmp } from "../helpers/tmp.js";
 
 const RUNNER = path.resolve(import.meta.dir, "../../scripts/run-tests.ts");
@@ -163,7 +163,7 @@ describe("tests gate runner", () => {
     expect(hanging.stderr).toContain("tests gate: suite deadline 1s exceeded");
   });
 
-  it("gives the retry reserved headroom bounded within the suite timeout", () => {
+  it("cuts a retry that cannot finish inside the suite timeout", () => {
     fs.writeFileSync(path.join(root, "slow-flaky-once.marker"), "once\n");
     const result = run(root, ["slow-flake.test.ts"], {
       FACTORY_SUITE_TIMEOUT_SEC: "4",

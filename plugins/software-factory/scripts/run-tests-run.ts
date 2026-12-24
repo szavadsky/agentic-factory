@@ -2,7 +2,7 @@
  * One `bun test` run of the tests gate: spawned through the production
  * `runProcess` under its own seam, so the timeout/abort group kill bounds
  * it and ending the seam reaps surviving workers before return. Also the
- * suite-deadline report and the timings reads behind the gate's wall line.
+ * suite and retry deadline reports and the timings reads behind the gate's wall line.
  */
 import fs from "node:fs";
 import { runProcess } from "../src/core/proc.js";
@@ -72,10 +72,8 @@ export function reportSuiteDeadline(
   timingsPath: string,
   timeoutSec: number,
   candidates: readonly string[],
-  budgetNote?: string,
 ): void {
-  const suffix = budgetNote ? ` (${budgetNote})` : "";
-  console.error(`tests gate: suite deadline ${timeoutSec}s exceeded${suffix}`);
+  console.error(`tests gate: suite deadline ${timeoutSec}s exceeded`);
   const slowest = slowestFiles(timingsPath, 5);
   const finished = new Set(timingFiles(timingsPath).map(normalizeTimingPath));
   const unfinished = candidates.filter(
@@ -87,6 +85,18 @@ export function reportSuiteDeadline(
     .join(", ");
   console.error(
     `tests gate: slowest: ${slowestText}; unfinished: ${unfinished.join(", ")}`,
+  );
+}
+
+/** Report that the retry of red files ran past its deadline. */
+export function reportRetryDeadline(
+  retryBudgetSec: number,
+  suiteTimeoutSec: number,
+  retriedFiles: readonly string[],
+): void {
+  const seconds = (sec: number) => Number(sec.toPrecision(4));
+  console.error(
+    `tests gate: retry deadline ${seconds(retryBudgetSec)}s exceeded (suite timeout ${seconds(suiteTimeoutSec)}s; retrying: ${retriedFiles.join(", ")})`,
   );
 }
 
