@@ -673,6 +673,7 @@
       "description": "Kernel contracts and inputs: config layers, prompt rendering, schemas and outcomes, context packs, task registration, derivation and validation units.",
       "hangBoundSec": 600,
       "files": [
+        "test/kernel/acceptance-dismiss.test.ts",
         "test/kernel/acceptance-parity.test.ts",
         "test/kernel/acceptance-records-root.test.ts",
         "test/kernel/acpx-session-retention.test.ts",

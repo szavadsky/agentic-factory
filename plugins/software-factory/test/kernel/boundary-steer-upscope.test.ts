@@ -87,4 +87,46 @@ describe("steered subarchitect consult delivery", () => {
     // The skipped file is gone, so the report turn cannot re-read it.
     expect(fs.existsSync(consults[0]!.outcomePath)).toBe(false);
   });
+
+  it("records a consult's dismiss-marked concern unmarked", async () => {
+    const { repo, goal, goalDir } = setupFlowRepo();
+    const runtime = await makeRuntime(
+      repo,
+      goal,
+      { fake: new FakeHarness() },
+      { prepareIntegrationCheckout: false },
+    );
+    const concern = {
+      kind: "debt" as const,
+      calibration: "architect" as const,
+      text: "epic seam has no test",
+    };
+    const consult = await deliveredConsult(
+      runtime,
+      goalDir,
+      "alpha",
+      outcome({
+        summary: "consulted",
+        decision: "continue",
+        concerns: [{ ...concern, dismiss: "immaterial" }],
+      }),
+    );
+
+    await collectSteered(
+      runtime,
+      {
+        consults: [consult],
+        agents: [],
+        subarchitects: "",
+        start: () => {},
+        stop: async () => [],
+      },
+      { iteration: 1 },
+    );
+
+    const [record] = await runtime.store.listRecords();
+    expect(record?.outcome?.concerns).toHaveLength(1);
+    expect(record?.outcome?.concerns[0]).toMatchObject(concern);
+    expect(record?.outcome?.concerns[0]?.dismiss).toBeUndefined();
+  });
 });

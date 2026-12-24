@@ -24,6 +24,7 @@ import type {
 import { makeCause } from "./cause.js";
 import { knownDebtIds } from "./derive.js";
 import { compactSession, subarchitectTarget } from "./flow-context.js";
+import { dropUnofferedDismissals } from "./outcome-expectation.js";
 import { OutcomeInvalidError, readDeliveredOutcome } from "./outcome.js";
 import { kernelStepOutcomeSchema } from "./outcome-schemas.js";
 import { scriptMeta } from "./record.js";
@@ -266,6 +267,8 @@ async function readConsult(
   consult: SteeredHosting["consults"][number],
   source: NonNullable<ReturnType<typeof readConsultSource>>,
 ): Promise<ConsultReading> {
+  // recordConsult's narrowing advisories name a dropped mark from the delivered text.
+  dropUnofferedDismissals(source.outcome, consult.facts.expectation);
   // A closure cites an id ingest assigned to an earlier record, so the check
   // needs the record tree; a child's invalid outcome falls back to the report
   // turn, which can repair it in-session.

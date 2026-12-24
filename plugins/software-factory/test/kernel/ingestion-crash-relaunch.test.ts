@@ -86,7 +86,19 @@ async function killDuringScout(goal: Goal): Promise<void> {
         "- src — two files\n",
         "utf8",
       );
-      ctx.writeOutcome(outcome({ summary: "code map written" }));
+      ctx.writeOutcome(
+        outcome({
+          summary: "code map written",
+          concerns: [
+            {
+              kind: "risk",
+              calibration: "fyi",
+              text: "map skips vendored code",
+              dismiss: "immaterial",
+            },
+          ],
+        }),
+      );
       // The launcher dies here: outcome.yaml is on disk, end.yaml is not.
       throw new Error("the launcher died after the scout wrote its outcome");
     },
@@ -154,6 +166,11 @@ async function expectIngestionResumed(
   expect(scouts[0]!.ok).toBe(true);
   expect(scouts[0]!.stop).toEqual({ kind: "done" });
   expect(scouts[0]!.outcome?.summary).toBe("code map written");
+  // Adoption treats the scout's stray reviewer mark as a finished turn would.
+  expect(scouts[0]!.outcome?.concerns[0]?.dismiss).toBeUndefined();
+  expect(scouts[0]!.advisories).toEqual([
+    "invocation schema: $.concerns[0].dismiss: unexpected field",
+  ]);
   // Usage died with the process: the adopted turn carries none, never a guess.
   expect(scouts[0]!.usage).toBeUndefined();
   // The finished ingestion steps got no second turn.

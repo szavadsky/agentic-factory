@@ -26,6 +26,7 @@ import type { JsonNode } from "./json-schema-types.js";
 import { holdFileSchema } from "./mailbox/steer.js";
 import { expectationField } from "./outcome.js";
 import { outcomeExamples } from "./outcome-example.js";
+import { offersDismiss } from "./outcome-expectation.js";
 import { authoredTaskFrontmatterSchema } from "./prompt-schema.js";
 
 export type {
@@ -226,7 +227,7 @@ function narrowConcernFields(
   if (!contract.isTaskStep) {
     removeEnumValue(propertiesOf(concernItem)?.kind, "upscope");
   }
-  if (contract.expectation !== "review") {
+  if (!offersDismiss(contract.expectation)) {
     deleteProperty(concernItem, "dismiss");
   }
 }

@@ -17,6 +17,7 @@ import {
   readDeliveredOutcome,
 } from "../outcome.js";
 import { outcomeExampleVar } from "../outcome-example.js";
+import { dropUnofferedDismissals } from "../outcome-expectation.js";
 import { defineLazyPromptVar } from "../prompts.js";
 import type { RepairAsk } from "../types.js";
 import { outcomeSchema } from "../types.js";
@@ -148,6 +149,8 @@ async function deliveredFindings(
   delivered: OutcomeSource,
 ): Promise<string[]> {
   state.outcome = delivered.outcome;
+  // The narrowing advisories below name a dropped mark from the delivered text.
+  dropUnofferedDismissals(state.outcome, state.facts.expectation);
   // A closure cites an id ingest assigned to an earlier record, so the check
   // needs the record tree; without a closure there is nothing to resolve and
   // no reason to read it.

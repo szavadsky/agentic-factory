@@ -6,6 +6,7 @@ import {
 } from "../core/git/merge.js";
 import { logger } from "../core/logger.js";
 import { hostOs } from "../core/os/index.js";
+import { writeYamlAtomic } from "../core/records/io.js";
 import { currentLaunchId } from "../core/seam-marker.js";
 import { launchIdentityFor, launchStepDir } from "./agent/launch-folder.js";
 import {
@@ -17,6 +18,7 @@ import { formatCause } from "./cause.js";
 import { commitStep } from "./flow-commit.js";
 import { deliveredIngestionComplete, ingestionStepIds } from "./ingestion.js";
 import { OutcomeInvalidError, readDeliveredOutcome } from "./outcome.js";
+import { dropUnofferedDismissals } from "./outcome-expectation.js";
 import { restorePendingTurnSnapshots } from "./pm/turn-snapshot.js";
 import type { OwnerLivenessOs } from "./recovery-types.js";
 import { backfillSummaries } from "./summary.js";
@@ -92,6 +94,7 @@ interface AdoptedOutcome {
   outcome: Outcome;
   file: string;
   recordFile: string;
+  advisories: string[];
 }
 
 /**
@@ -129,8 +132,10 @@ function deliveredIngestionOutcome(
   try {
     const outcome = readDeliveredOutcome(file, "", outcomeSchema)?.outcome;
     if (outcome === undefined) return undefined;
+    // Ingestion turns run under the "any" expectation.
+    const advisories = dropUnofferedDismissals(outcome, "any");
     return deliveredIngestionComplete(runtime, record.step, outcome)
-      ? { outcome, file, recordFile }
+      ? { outcome, file, recordFile, advisories }
       : undefined;
   } catch (err) {
     if (err instanceof OutcomeInvalidError) return undefined;
@@ -191,13 +196,19 @@ async function settleRecordDir(
     checkedAt,
   };
   if (adopted !== undefined) {
-    // Parity with a finished turn: the record holds its outcome file.
-    if (adopted.file !== adopted.recordFile)
+    // Parity with a finished turn: the record holds its outcome file, which
+    // record reads take over `end.yaml`, so a dropped mark is rewritten there.
+    if (adopted.advisories.length > 0)
+      await writeYamlAtomic(adopted.recordFile, adopted.outcome);
+    else if (adopted.file !== adopted.recordFile)
       await fs.promises.copyFile(adopted.file, adopted.recordFile);
     await store.records.close(dir.name, {
       stop: { kind: "done" },
       ok: true,
       outcome: adopted.outcome,
+      ...(adopted.advisories.length > 0
+        ? { advisories: adopted.advisories }
+        : {}),
       orphan,
     });
     return "adopted";

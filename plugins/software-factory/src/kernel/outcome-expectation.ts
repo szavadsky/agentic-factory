@@ -87,16 +87,28 @@ function debtFindings(outcome: Outcome, opts: ExpectationOptions): string[] {
     );
 }
 
-/** Only review steps may mark a concern `dismiss: immaterial`. */
-function dismissFindings(
-  expectation: OutcomeExpectation,
+/** `concerns[].dismiss` is the reviewer's mark; no other role is offered it. */
+export function offersDismiss(expectation: OutcomeExpectation): boolean {
+  return expectation === "review";
+}
+
+/**
+ * Removes the mark, in place, from an outcome whose role is not offered it, so
+ * the concern is raised as if unmarked: a stray mark is noted, never refused.
+ * Returns one note per removed mark, worded as the invocation-narrowing notes.
+ */
+export function dropUnofferedDismissals(
   outcome: Outcome,
+  expectation: OutcomeExpectation,
 ): string[] {
-  if (expectation === "review") return [];
-  if (outcome.concerns.some((c) => c.dismiss !== undefined)) {
-    return ["concerns[].dismiss is only allowed on review steps"];
-  }
-  return [];
+  if (offersDismiss(expectation)) return [];
+  return outcome.concerns.flatMap((concern, index) => {
+    if (concern.dismiss === undefined) return [];
+    delete concern.dismiss;
+    return [
+      `invocation schema: $.concerns[${index}].dismiss: unexpected field`,
+    ];
+  });
 }
 
 /** Completed development implement and review steps must carry a non-empty `changeSummary`. */
@@ -149,7 +161,6 @@ export function validateExpectation(
     ...upscopeStatusFindings(outcome, opts.taskStep),
     ...upscopeFindings(outcome, opts.standaloneUpscope),
     ...debtFindings(outcome, opts),
-    ...dismissFindings(expectation, outcome),
     ...changeSummaryFindings(outcome, opts.requireChangeSummary),
   ];
 }

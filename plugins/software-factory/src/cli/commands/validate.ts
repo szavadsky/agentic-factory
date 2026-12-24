@@ -24,7 +24,10 @@ import {
   processStepOutcomeContract,
   type StepOutcomeContract,
 } from "../../kernel/outcome.js";
-import { validateExpectation } from "../../kernel/outcome-expectation.js";
+import {
+  dropUnofferedDismissals,
+  validateExpectation,
+} from "../../kernel/outcome-expectation.js";
 import { taskOutcomeSchema } from "../../kernel/outcome-schemas.js";
 import { PLAN_CHECK_STEP } from "../../kernel/plan-check.js";
 import {
@@ -270,6 +273,7 @@ async function outcomeResult(
     );
     const outcome = parseOutcome(text, contract.schema);
     const expectation = contract.expectation;
+    const advisories = dropUnofferedDismissals(outcome, expectation);
     const { recordId, records, lastCall } = await recordFacts(
       abs,
       started,
@@ -310,7 +314,7 @@ async function outcomeResult(
         runConfig: opts.runConfig,
       })),
     );
-    return { findings: located(delivery) };
+    return { findings: located(delivery), advisories: located(advisories) };
   } catch (err) {
     return { findings: located([(err as Error).message]) };
   }
