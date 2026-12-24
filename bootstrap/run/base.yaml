@@ -20,7 +20,7 @@
 # spawn blocked on slow resolution; optional deps kept). Roles: architect opus
 # on omp, implementer(+b) helium→sonnet→deepseek, escalation sol high,
 # codereviewer deepseek max on omp with opencode fallback, plan-reviewer
-# astra high (fallback omp opus 5.6 xhigh), reviewer deepseek max,
+# omp @altslow (alias handles fallback and effort), reviewer deepseek max,
 # plan-checker deepseek max, qa free deepseek→Go deepseek→omp paid ember,
 # pm/digest/intent/steward/pack-preparer/assess/researcher paid ember on omp;
 # overall parallel max 4.
@@ -140,15 +140,8 @@ aliases:
         effort: max
         subscription: opencode-harness-go
   plan-reviewer:
-    harness: codex
-    model: gpt-6.3-astra
-    effort: high
-    subscription: codex
-    fallbacks:
-      - harness: omp
-        model: anthropic/claude-opus-5-6
-        effort: xhigh
-        subscription: claude
+    harness: omp
+    model: "@altslow"
   steward:
     harness: omp
     model: opencode-go/muse-ember-1.1
