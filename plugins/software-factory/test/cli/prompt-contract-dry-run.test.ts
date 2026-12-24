@@ -1,10 +1,10 @@
-import { afterEach, beforeEach, describe, expect, it } from "bun:test";
+import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
 import { runPrompts } from "../helpers/prompts-cli.js";
-import { makeTmp, writeTmpFile } from "../helpers/tmp.js";
+import { defs, promptTree } from "../kernel/prompt-contract-helpers.js";
 
-let root: string;
+const tree = promptTree("prompt-contract-dry-run-");
 
 function section(out: string, marker: string): string {
   const start = out.indexOf(marker);
@@ -14,63 +14,39 @@ function section(out: string, marker: string): string {
   return out.slice(bodyStart + 1, next === -1 ? out.length : next);
 }
 
-function defs(...lines: string[]): string {
-  return [
-    "{%- comment -%}definitions{%- endcomment -%}",
-    "- `TASKFILE` = `{{ task_path }}`",
-    ...lines,
-    "{%- comment -%}enddefinitions{%- endcomment -%}",
-    "",
-  ].join("\n");
-}
-
-beforeEach(() => {
-  root = makeTmp("prompt-contract-dry-run-");
-});
-
-afterEach(() => {
-  fs.rmSync(root, { recursive: true, force: true });
-});
-
 describe("factory prompts --dry-run contract report", () => {
   it("renders every variant and message with caller values, top inventories and include graphs", async () => {
-    writeTmpFile(
-      root,
+    tree.write(
       ".factory/prompts/top/initial/alpha.md",
       `Do TASKFILE in W.\n{% include 'rules/shared' %}\n${defs("- `X` = `one`", "- `EXTRA` = `none`")}`,
     );
-    writeTmpFile(
-      root,
+    tree.write(
       ".factory/prompts/top/resumed/alpha.md",
       `Resume TASKFILE.\n${defs()}`,
     );
-    writeTmpFile(
-      root,
+    tree.write(
       ".factory/prompts/top/resumed-denovo/alpha.md",
       `Start fresh with TASKFILE.\n${defs()}`,
     );
-    writeTmpFile(
-      root,
+    tree.write(
       ".factory/prompts/top/initial/beta.md",
       `Do TASKFILE only.\n{% include 'rules/shared' %}\n${defs()}`,
     );
-    writeTmpFile(
-      root,
+    tree.write(
       ".factory/prompts/top/messages/cause.md",
       `Cause note for TASKFILE.\n${defs()}`,
     );
-    writeTmpFile(
-      root,
+    tree.write(
       ".factory/prompts/include/rules/shared.md",
       "{% if defined(X) %}X={{ X }}{% endif %}\n",
     );
-    const valuesFile = path.join(root, "values.yaml");
+    const valuesFile = path.join(tree.root, "values.yaml");
     fs.writeFileSync(valuesFile, "task_path: /from/caller/task.md\n", "utf8");
 
     const result = await runPrompts([
       "--dry-run",
       "--repo",
-      root,
+      tree.root,
       "--values",
       valuesFile,
     ]);

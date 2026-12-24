@@ -1,33 +1,24 @@
-import { afterEach, beforeEach, describe, expect, it } from "bun:test";
-import fs from "node:fs";
+import { describe, expect, it } from "bun:test";
 import path from "node:path";
 import { promptContractProblems } from "../../src/kernel/prompt-contract.js";
-import { makeTmp, writeTmpFile } from "../helpers/tmp.js";
-import { analyzePromptTree, defs } from "./prompt-contract-helpers.js";
+import {
+  analyzePromptTree,
+  defs,
+  promptTree,
+} from "./prompt-contract-helpers.js";
 
-let root: string;
-
-beforeEach(() => {
-  root = makeTmp("prompt-contract-names-");
-});
-
-afterEach(() => {
-  fs.rmSync(root, { recursive: true, force: true });
-});
-
-function write(relative: string, text: string): void {
-  writeTmpFile(root, relative, text);
-}
+const tree = promptTree("prompt-contract-names-");
+const { write } = tree;
 
 /** `file name` of every undefined-name finding over the temp tree. */
 function undefinedNames(
   options: Parameters<typeof analyzePromptTree>[1] = {},
 ): string[] {
-  return analyzePromptTree(root, options)
+  return analyzePromptTree(tree.root, options)
     .findings.filter((finding) => finding.rule === "undefined-name")
     .map((finding) => {
       const name = /backticked name "([^"]+)"/.exec(finding.message)?.[1];
-      return `${path.relative(path.join(root, "prompts"), finding.file).split(path.sep).join("/")} ${name}`;
+      return `${path.relative(path.join(tree.root, "prompts"), finding.file).split(path.sep).join("/")} ${name}`;
     })
     .sort();
 }
@@ -53,7 +44,7 @@ describe("prompt contract: backticked names", () => {
       "include/output/body.md PR",
       "top/initial/alpha.md W",
     ]);
-    expect(nameProblems(root)).toContainEqual(
+    expect(nameProblems(tree.root)).toContainEqual(
       expect.stringMatching(/top[/\\]initial[/\\]alpha\.md: .*"W"/),
     );
   });
@@ -111,7 +102,7 @@ describe("prompt contract: backticked names", () => {
     );
     write("prompts/include/output/body.md", "Read `git -C CHECKOUT log`.\n");
     expect(undefinedNames()).toEqual(["include/output/body.md CHECKOUT"]);
-    expect(nameProblems(root)).toContainEqual(
+    expect(nameProblems(tree.root)).toContainEqual(
       expect.stringMatching(/include[/\\]output[/\\]body\.md: .*"CHECKOUT"/),
     );
     expect(undefinedNames({ literalNames: new Set(["CHECKOUT"]) })).toEqual([]);
@@ -182,6 +173,6 @@ describe("prompt contract: backticked names", () => {
       undefinedNames({ literalNames: new Set(["TODO", "YAML", "CSV"]) }),
     ).toEqual([]);
     write("config/prompt-literal-names.json", '["TODO", "YAML", "CSV"]');
-    expect(nameProblems(root)).toEqual([]);
+    expect(nameProblems(tree.root)).toEqual([]);
   });
 });

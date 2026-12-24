@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, describe, expect, it } from "bun:test";
+import { beforeAll, describe, expect, it } from "bun:test";
 import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
@@ -91,10 +91,6 @@ describe("tests gate wall", () => {
     }
   });
 
-  afterAll(() => {
-    fs.rmSync(root, { recursive: true, force: true });
-  });
-
   /** The ambient gate's wall and reports must not reach the nested runner. */
   function runnerEnv(
     env: Record<string, string>,
@@ -161,18 +157,6 @@ describe("tests gate wall", () => {
     expect(res.code).toBe(1);
     expect(res.stderr).toContain("hits its hang bound");
     expect(res.stderr).not.toContain("deadline");
-  });
-
-  it("never runs the retry past the wall it was given", () => {
-    fs.writeFileSync(path.join(root, "retry-hangs.marker"), "once\n");
-    const result = runRunner("retry-hangs.test.ts", {
-      FACTORY_SUITE_TIMEOUT_SEC: "8",
-    });
-    expect(result.code).toBe(1);
-    expect(result.stderr).toMatch(
-      /tests gate: retry deadline \d+(?:\.\d+)?s exceeded \(suite timeout 8s; retrying: retry-hangs\.test\.ts\)/,
-    );
-    expect(result.stderr).not.toContain("suite deadline");
   });
 
   it("gives the sweep the whole wall and recovers a late flake in what is left", () => {

@@ -152,55 +152,48 @@ describe("GitArtifactWriter git process budget", () => {
     );
     const status = () => repo.git(["status", "--porcelain"]).stdout.trim();
     const head = () => repo.git(["rev-parse", "HEAD"]).stdout.trim();
-    try {
-      fs.writeFileSync(path.join(root, "before.txt"), "one\n");
-      const initial = await writer.commit("demo");
-      expect(initial).toMatch(/^[0-9a-f]{40}$/);
-      expect(status()).toBe("");
+    fs.writeFileSync(path.join(root, "before.txt"), "one\n");
+    const initial = await writer.commit("demo");
+    expect(initial).toMatch(/^[0-9a-f]{40}$/);
+    expect(status()).toBe("");
 
-      fs.renameSync(
-        path.join(root, "before.txt"),
-        path.join(root, "after.txt"),
-      );
-      const renamed = await writer.commit("demo");
-      expect(renamed).toMatch(/^[0-9a-f]{40}$/);
-      expect(renamed).toBe(head());
-      expect(status()).toBe("");
-      expect(fs.existsSync(path.join(root, "after.txt"))).toBe(true);
-      expect(fs.existsSync(path.join(root, "before.txt"))).toBe(false);
+    fs.renameSync(path.join(root, "before.txt"), path.join(root, "after.txt"));
+    const renamed = await writer.commit("demo");
+    expect(renamed).toMatch(/^[0-9a-f]{40}$/);
+    expect(renamed).toBe(head());
+    expect(status()).toBe("");
+    expect(fs.existsSync(path.join(root, "after.txt"))).toBe(true);
+    expect(fs.existsSync(path.join(root, "before.txt"))).toBe(false);
 
-      fs.unlinkSync(path.join(root, "after.txt"));
-      const deleted = await writer.commit("demo");
-      expect(deleted).toMatch(/^[0-9a-f]{40}$/);
-      expect(deleted).toBe(head());
-      expect(status()).toBe("");
-      expect(fs.existsSync(path.join(root, "after.txt"))).toBe(false);
+    fs.unlinkSync(path.join(root, "after.txt"));
+    const deleted = await writer.commit("demo");
+    expect(deleted).toMatch(/^[0-9a-f]{40}$/);
+    expect(deleted).toBe(head());
+    expect(status()).toBe("");
+    expect(fs.existsSync(path.join(root, "after.txt"))).toBe(false);
 
-      const stagedPath = path.join(root, "staged.txt");
-      fs.writeFileSync(stagedPath, "staged\n");
-      repo.git(["add", ".factory/artifacts/demo/staged.txt"]);
-      fs.unlinkSync(stagedPath);
-      expect(repo.git(["status", "--porcelain"]).stdout).toContain("AD");
-      const dropped = await writer.commit("demo");
-      expect(dropped).toBeNull();
-      expect(status()).toBe("");
-      expect(fs.existsSync(stagedPath)).toBe(false);
+    const stagedPath = path.join(root, "staged.txt");
+    fs.writeFileSync(stagedPath, "staged\n");
+    repo.git(["add", ".factory/artifacts/demo/staged.txt"]);
+    fs.unlinkSync(stagedPath);
+    expect(repo.git(["status", "--porcelain"]).stdout).toContain("AD");
+    const dropped = await writer.commit("demo");
+    expect(dropped).toBeNull();
+    expect(status()).toBe("");
+    expect(fs.existsSync(stagedPath)).toBe(false);
 
-      const basePath = path.join(root, "base.txt");
-      fs.writeFileSync(basePath, "base\n");
-      expect(await writer.commit("demo")).toMatch(/^[0-9a-f]{40}$/);
-      expect(status()).toBe("");
-      const headBeforeMm = head();
+    const basePath = path.join(root, "base.txt");
+    fs.writeFileSync(basePath, "base\n");
+    expect(await writer.commit("demo")).toMatch(/^[0-9a-f]{40}$/);
+    expect(status()).toBe("");
+    const headBeforeMm = head();
 
-      fs.writeFileSync(basePath, "staged change\n");
-      repo.git(["add", ".factory/artifacts/demo/base.txt"]);
-      fs.writeFileSync(basePath, "base\n");
-      expect(repo.git(["status", "--porcelain"]).stdout).toContain("MM");
-      const reverted = await writer.commit("demo");
-      expect(reverted).toBeNull();
-      expect(head()).toBe(headBeforeMm);
-    } finally {
-      repo.cleanup();
-    }
+    fs.writeFileSync(basePath, "staged change\n");
+    repo.git(["add", ".factory/artifacts/demo/base.txt"]);
+    fs.writeFileSync(basePath, "base\n");
+    expect(repo.git(["status", "--porcelain"]).stdout).toContain("MM");
+    const reverted = await writer.commit("demo");
+    expect(reverted).toBeNull();
+    expect(head()).toBe(headBeforeMm);
   });
 });

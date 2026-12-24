@@ -1,16 +1,17 @@
-import { describe, expect, it } from "bun:test";
+import { afterEach, beforeEach, describe, expect, it } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
 import {
   FakeHarness,
-  fakeTurnIdentity,
   type FakeTurnHandler,
+  fakeTurnIdentity,
   fakeTurnResult,
 } from "../../src/harness/fake/index.js";
 import { derive } from "../../src/kernel/derive.js";
 import { createDrainController } from "../../src/kernel/signals.js";
 import { readStatus } from "../../src/kernel/status.js";
 import { expectDispatch } from "./e2e-helpers.js";
+import { promptWithFolder } from "./launch-folder-helpers.js";
 import {
   DIGEST_STEER_HEADER,
   digestSteerId,
@@ -24,7 +25,6 @@ import {
   interruptedAfterAlpha,
   queueTask,
 } from "./resume-repair-helpers.js";
-import { promptWithFolder } from "./launch-folder-helpers.js";
 import { outcome } from "./test-env.js";
 
 /** A repair turn that changes nothing and routes nothing. */
@@ -172,49 +172,65 @@ async function stopCause(goalDir: string): Promise<string> {
 }
 
 describe("resume repair budget", () => {
+  let restoreWarn: () => void;
+  beforeEach(() => {
+    restoreWarn = silenceWarn();
+  });
+  afterEach(() => restoreWarn());
+
   it("tells a further turn what is still broken and stops turning once repaired", async () => {
     const { repo, goalDir, taskDir } = await interruptedAfterAlpha();
-    const restoreWarn = silenceWarn();
-    try {
-      setLimits(repo, "resumeRepairTurns: 3");
-      overlayRepairMessage(repo);
-      damage(taskDir, "beta");
-      const prompts: string[] = [];
-      const harness = new FakeHarness({ id: "fake" });
-      queueDigestSteer(harness, idleRepair);
-      queueDigestSteer(
-        harness,
-        filingRepair(taskDir, "beta", ["alpha"], prompts),
-      );
-      scoutFallback(harness);
-      queueTask(harness, "beta", "beta.txt");
-      queueTask(harness, "gamma", "gamma.txt");
-      queueTask(harness, "delta", "delta.txt");
-      queueDone(harness);
 
-      await run(repo.dir, harness, 0);
+    setLimits(repo, "resumeRepairTurns: 3");
+    overlayRepairMessage(repo);
+    damage(taskDir, "beta");
+    const prompts: string[] = [];
+    const harness = new FakeHarness({ id: "fake" });
+    queueDigestSteer(harness, idleRepair);
+    queueDigestSteer(
+      harness,
+      filingRepair(taskDir, "beta", ["alpha"], prompts),
+    );
+    scoutFallback(harness);
+    queueTask(harness, "beta", "beta.txt");
+    queueTask(harness, "gamma", "gamma.txt");
+    queueTask(harness, "delta", "delta.txt");
+    queueDone(harness);
 
-      expect(prompts).toHaveLength(1);
-      const second = repairInputs(prompts[0]!);
-      expect(second.turn).toBe("2/3");
-      expect(second.broken).toContain("tasks/quarantine/beta.md");
-      expect(second.broken).toContain("gamma");
-      // The scout runs once: a further turn reuses the written digest.
-      expect(stepsRun(harness, "digest")).toBe(1);
-      const store = goalStore(goalDir);
-      const state = derive(await store.listTasks(), await store.listRecords());
-      expect(state.tasks.gamma!.status).toBe("merged");
-      expect(state.goal).toBe("done");
-    } finally {
-      restoreWarn();
-      repo.cleanup();
-    }
+    await run(repo.dir, harness, 0);
+
+    expect(prompts).toHaveLength(1);
+    const second = repairInputs(prompts[0]!);
+    expect(second.turn).toBe("2/3");
+    expect(second.broken).toContain("tasks/quarantine/beta.md");
+    expect(second.broken).toContain("gamma");
+    // The scout runs once: a further turn reuses the written digest.
+    expect(stepsRun(harness, "digest")).toBe(1);
+    const store = goalStore(goalDir);
+    const state = derive(await store.listTasks(), await store.listRecords());
+    expect(state.tasks.gamma!.status).toBe("merged");
+    expect(state.goal).toBe("done");
   });
 
-  it("keeps another quarantined task broken when one replacement is filed", async () => {
-    const { repo, goalDir, taskDir } = await interruptedAfterAlpha();
-    const restoreWarn = silenceWarn();
-    try {
+  for (const row of [
+    {
+      name: "keeps another quarantined task broken when one replacement is filed",
+      slug: "refiled-delta",
+      replaces: ["delta"],
+      broken: ["gamma"],
+      cleared: ["delta"],
+    },
+    {
+      name: "leaves a quarantined task broken when a prefix-named replacement omits replaces",
+      slug: "delta-2",
+      replaces: undefined,
+      broken: ["delta", "gamma"],
+      cleared: [],
+    },
+  ]) {
+    it(row.name, async () => {
+      const { repo, goalDir, taskDir } = await interruptedAfterAlpha();
+
       overlayRepairMessage(repo);
       // No open task names either one: only a replacement clears them.
       damage(taskDir, "delta");
@@ -223,7 +239,7 @@ describe("resume repair budget", () => {
       const harness = new FakeHarness({ id: "fake" });
       queueDigestSteer(
         harness,
-        filingRepair(taskDir, "refiled-delta", [], [], ["delta"]),
+        filingRepair(taskDir, row.slug, [], [], row.replaces),
       );
       queueDigestSteer(harness, recordingRepair(prompts));
       scoutFallback(harness);
@@ -232,206 +248,154 @@ describe("resume repair budget", () => {
 
       expect(prompts).toHaveLength(1);
       const { broken } = repairInputs(prompts[0]!);
-      expect(broken).toContain("tasks/quarantine/gamma.md");
-      expect(broken).not.toContain("tasks/quarantine/delta.md");
       const cause = await stopCause(goalDir);
-      expect(cause).toContain("tasks/quarantine/gamma.md");
-      expect(cause).not.toContain("tasks/quarantine/delta.md");
-    } finally {
-      restoreWarn();
-      repo.cleanup();
-    }
-  });
+      for (const slug of row.broken) {
+        expect(broken).toContain(`tasks/quarantine/${slug}.md`);
+        expect(cause).toContain(`tasks/quarantine/${slug}.md`);
+      }
+      for (const slug of row.cleared) {
+        expect(broken).not.toContain(`tasks/quarantine/${slug}.md`);
+        expect(cause).not.toContain(`tasks/quarantine/${slug}.md`);
+      }
+    });
+  }
 
-  it("leaves a quarantined task broken when a prefix-named replacement omits replaces", async () => {
+  it("stops at the default budget with artifact and cause, and a relaunch gets a fresh budget", async () => {
     const { repo, goalDir, taskDir } = await interruptedAfterAlpha();
-    const restoreWarn = silenceWarn();
-    try {
-      overlayRepairMessage(repo);
-      damage(taskDir, "delta");
-      damage(taskDir, "gamma");
-      const prompts: string[] = [];
+
+    // Nothing names delta, so only its missing file keeps it broken.
+    damage(taskDir, "delta");
+    for (const launch of [1, 2]) {
       const harness = new FakeHarness({ id: "fake" });
-      queueDigestSteer(harness, filingRepair(taskDir, "delta-2", [], []));
-      queueDigestSteer(harness, recordingRepair(prompts));
+      queueDigestSteer(harness, idleRepair);
+      queueDigestSteer(harness, idleRepair);
       scoutFallback(harness);
 
       await run(repo.dir, harness, 3);
 
-      expect(prompts).toHaveLength(1);
-      const { broken } = repairInputs(prompts[0]!);
-      expect(broken).toContain("tasks/quarantine/delta.md");
-      expect(broken).toContain("tasks/quarantine/gamma.md");
+      // Two PM turns and no task turn, although beta stayed ready.
+      expect([launch, stepsRun(harness, "pm")]).toEqual([launch, 2]);
+      expect(stepsRun(harness, "implement")).toBe(0);
       const cause = await stopCause(goalDir);
+      expect(cause).toContain("budget of 2 PM turn(s)");
       expect(cause).toContain("tasks/quarantine/delta.md");
-      expect(cause).toContain("tasks/quarantine/gamma.md");
-    } finally {
-      restoreWarn();
-      repo.cleanup();
-    }
-  });
-
-  it("stops at the default budget with artifact and cause, and a relaunch gets a fresh budget", async () => {
-    const { repo, goalDir, taskDir } = await interruptedAfterAlpha();
-    const restoreWarn = silenceWarn();
-    try {
-      // Nothing names delta, so only its missing file keeps it broken.
-      damage(taskDir, "delta");
-      for (const launch of [1, 2]) {
-        const harness = new FakeHarness({ id: "fake" });
-        queueDigestSteer(harness, idleRepair);
-        queueDigestSteer(harness, idleRepair);
-        scoutFallback(harness);
-
-        await run(repo.dir, harness, 3);
-
-        // Two PM turns and no task turn, although beta stayed ready.
-        expect([launch, stepsRun(harness, "pm")]).toEqual([launch, 2]);
-        expect(stepsRun(harness, "implement")).toBe(0);
-        const cause = await stopCause(goalDir);
-        expect(cause).toContain("budget of 2 PM turn(s)");
-        expect(cause).toContain("tasks/quarantine/delta.md");
-        expect(cause).toContain('task file "delta.md"');
-        expect(await goalStore(goalDir).mailbox.files("inbox")).toEqual([]);
-      }
-    } finally {
-      restoreWarn();
-      repo.cleanup();
+      expect(cause).toContain('task file "delta.md"');
+      expect(await goalStore(goalDir).mailbox.files("inbox")).toEqual([]);
     }
   });
 
   it("runs consecutive turns and stops at budget when an overlay renders identical text", async () => {
     const { repo, goalDir, taskDir } = await interruptedAfterAlpha();
-    const restoreWarn = silenceWarn();
-    try {
-      overlayRepairMessage(repo, false);
-      damage(taskDir, "delta");
-      const harness = new FakeHarness({ id: "fake" });
-      queueDigestSteer(harness, idleRepair);
-      queueDigestSteer(harness, idleRepair);
-      scoutFallback(harness);
 
-      await run(repo.dir, harness, 3);
+    overlayRepairMessage(repo, false);
+    damage(taskDir, "delta");
+    const harness = new FakeHarness({ id: "fake" });
+    queueDigestSteer(harness, idleRepair);
+    queueDigestSteer(harness, idleRepair);
+    scoutFallback(harness);
 
-      expect(stepsRun(harness, "pm")).toBe(2);
-      expect(stepsRun(harness, "implement")).toBe(0);
-      const store = goalStore(goalDir);
-      expect(await store.mailbox.files("inbox")).toEqual([]);
-      const processed = (await store.mailbox.files("processed")).filter(
-        (name) => name.startsWith("digest-1-"),
-      );
-      expect(processed).toHaveLength(2);
-      const [first, second] = await Promise.all(
-        processed.map((name) => store.mailbox.read("processed", name)),
-      );
-      expect(first).toBe(second);
-      const cause = await stopCause(goalDir);
-      expect(cause).toContain("budget of 2 PM turn(s)");
-      expect(cause).toContain("tasks/quarantine/delta.md");
-    } finally {
-      restoreWarn();
-      repo.cleanup();
-    }
+    await run(repo.dir, harness, 3);
+
+    expect(stepsRun(harness, "pm")).toBe(2);
+    expect(stepsRun(harness, "implement")).toBe(0);
+    const store = goalStore(goalDir);
+    expect(await store.mailbox.files("inbox")).toEqual([]);
+    const processed = (await store.mailbox.files("processed")).filter((name) =>
+      name.startsWith("digest-1-"),
+    );
+    expect(processed).toHaveLength(2);
+    const [first, second] = await Promise.all(
+      processed.map((name) => store.mailbox.read("processed", name)),
+    );
+    expect(first).toBe(second);
+    const cause = await stopCause(goalDir);
+    expect(cause).toContain("budget of 2 PM turn(s)");
+    expect(cause).toContain("tasks/quarantine/delta.md");
   });
 
   it("stops with the holds named when the repair leaves them unreadable", async () => {
     const { repo, goalDir } = await interruptedAfterAlpha();
-    const restoreWarn = silenceWarn();
-    try {
-      setLimits(repo, "resumeRepairTurns: 1");
-      const holds = path.join(goalDir, "mailbox", "holds");
-      fs.rmSync(holds, { recursive: true, force: true });
-      fs.writeFileSync(holds, "not a directory\n", "utf8");
-      const harness = new FakeHarness({ id: "fake" });
-      queueDigestSteer(harness, idleRepair);
-      scoutFallback(harness);
 
-      await run(repo.dir, harness, 3);
+    setLimits(repo, "resumeRepairTurns: 1");
+    const holds = path.join(goalDir, "mailbox", "holds");
+    fs.rmSync(holds, { recursive: true, force: true });
+    fs.writeFileSync(holds, "not a directory\n", "utf8");
+    const harness = new FakeHarness({ id: "fake" });
+    queueDigestSteer(harness, idleRepair);
+    scoutFallback(harness);
 
-      expect(stepsRun(harness, "pm")).toBe(1);
-      expect(await stopCause(goalDir)).toContain("holds could not be read");
-    } finally {
-      restoreWarn();
-      repo.cleanup();
-    }
+    await run(repo.dir, harness, 3);
+
+    expect(stepsRun(harness, "pm")).toBe(1);
+    expect(await stopCause(goalDir)).toContain("holds could not be read");
   });
 
   it("spends no further turn on a filed replacement, in this launch or the next", async () => {
     const { repo, goalDir, taskDir } = await interruptedAfterAlpha();
-    const restoreWarn = silenceWarn();
-    try {
-      damage(taskDir, "delta");
-      const controller = createDrainController();
-      const first = new FakeHarness({ id: "fake" });
-      const prompts: string[] = [];
-      queueDigestSteer(
-        first,
-        filingRepair(taskDir, "delta-2", [], prompts, ["delta"]),
-      );
-      scoutFallback(first);
-      queueTask(first, "beta", "beta.txt", () =>
-        controller.handleSignal("SIGINT"),
-      );
 
-      await run(repo.dir, first, 130, controller);
-      expect(stepsRun(first, "pm")).toBe(1);
+    damage(taskDir, "delta");
+    const controller = createDrainController();
+    const first = new FakeHarness({ id: "fake" });
+    const prompts: string[] = [];
+    queueDigestSteer(
+      first,
+      filingRepair(taskDir, "delta-2", [], prompts, ["delta"]),
+    );
+    scoutFallback(first);
+    queueTask(first, "beta", "beta.txt", () =>
+      controller.handleSignal("SIGINT"),
+    );
 
-      // A clean interrupt: the next launch resumes the same iteration with
-      // nothing to recover, so only the landed repair keeps it from a turn.
-      const second = new FakeHarness({ id: "fake" });
-      queueDigestSteer(second, idleRepair);
-      scoutFallback(second);
-      queueTask(second, "delta-2", "delta-2.txt");
-      queueTask(second, "gamma", "gamma.txt");
-      queueDone(second);
+    await run(repo.dir, first, 130, controller);
+    expect(stepsRun(first, "pm")).toBe(1);
 
-      await run(repo.dir, second, 0);
+    // A clean interrupt: the next launch resumes the same iteration with
+    // nothing to recover, so only the landed repair keeps it from a turn.
+    const second = new FakeHarness({ id: "fake" });
+    queueDigestSteer(second, idleRepair);
+    scoutFallback(second);
+    queueTask(second, "delta-2", "delta-2.txt");
+    queueTask(second, "gamma", "gamma.txt");
+    queueDone(second);
 
-      expect(stepsRun(second, "pm")).toBe(0);
-      expect(stepsRun(second, "digest")).toBe(0);
-      const store = goalStore(goalDir);
-      const state = derive(await store.listTasks(), await store.listRecords());
-      expect(state.tasks["delta-2"]!.status).toBe("merged");
-    } finally {
-      restoreWarn();
-      repo.cleanup();
-    }
+    await run(repo.dir, second, 0);
+
+    expect(stepsRun(second, "pm")).toBe(0);
+    expect(stepsRun(second, "digest")).toBe(0);
+    const store = goalStore(goalDir);
+    const state = derive(await store.listTasks(), await store.listRecords());
+    expect(state.tasks["delta-2"]!.status).toBe("merged");
   });
 
   it("ends the repair turns when the PM hands the artifact to the architect", async () => {
     const { repo, goalDir, taskDir } = await interruptedAfterAlpha();
-    const restoreWarn = silenceWarn();
-    try {
-      setLimits(repo, "resumeRepairTurns: 3");
-      damage(taskDir, "delta");
-      const harness = new FakeHarness({ id: "fake" });
-      queueDigestSteer(harness);
-      scoutFallback(harness);
-      let consulted = false;
-      harness.script(
-        (req, ctx) => {
-          consulted = true;
-          ctx.writeOutcome(outcome({ summary: "stop", decision: "blocked" }));
-          return fakeTurnResult(req);
-        },
-        { when: (req) => fakeTurnIdentity(req).step === "architect" },
-      );
-      harness.script(checkerTurn("architect"), {
-        when: (req) => fakeTurnIdentity(req).step === "plancheck",
-      });
 
-      await run(repo.dir, harness, 2);
+    setLimits(repo, "resumeRepairTurns: 3");
+    damage(taskDir, "delta");
+    const harness = new FakeHarness({ id: "fake" });
+    queueDigestSteer(harness);
+    scoutFallback(harness);
+    let consulted = false;
+    harness.script(
+      (req, ctx) => {
+        consulted = true;
+        ctx.writeOutcome(outcome({ summary: "stop", decision: "blocked" }));
+        return fakeTurnResult(req);
+      },
+      { when: (req) => fakeTurnIdentity(req).step === "architect" },
+    );
+    harness.script(checkerTurn("architect"), {
+      when: (req) => fakeTurnIdentity(req).step === "plancheck",
+    });
 
-      expect(stepsRun(harness, "pm")).toBe(1);
-      expect(consulted).toBe(true);
-      expect(
-        (await goalStore(goalDir).listRecords()).some(
-          (record) => record.step === "steer-routes",
-        ),
-      ).toBe(true);
-    } finally {
-      restoreWarn();
-      repo.cleanup();
-    }
+    await run(repo.dir, harness, 2);
+
+    expect(stepsRun(harness, "pm")).toBe(1);
+    expect(consulted).toBe(true);
+    expect(
+      (await goalStore(goalDir).listRecords()).some(
+        (record) => record.step === "steer-routes",
+      ),
+    ).toBe(true);
   });
 });

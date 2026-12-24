@@ -1,5 +1,4 @@
 import { describe, expect, it } from "bun:test";
-import fs from "node:fs";
 import path from "node:path";
 import { consultCheckReds } from "../../src/kernel/dev-cicd-ledger.js";
 import {
@@ -26,18 +25,14 @@ async function withRuntime(
   run: (runtime: KernelRuntime, root: string) => Promise<void>,
 ): Promise<void> {
   const root = makeTmp("factory-flaky-output-");
-  try {
-    const runtime = makeRuntime(
-      root,
-      path.join(root, "goal"),
-      path.join(root, "records"),
-      [{ id: "tests", command: "exit 0" }],
-    );
-    await runtime.store.ensureLayout();
-    await run(runtime, root);
-  } finally {
-    fs.rmSync(root, { recursive: true, force: true });
-  }
+  const runtime = makeRuntime(
+    root,
+    path.join(root, "goal"),
+    path.join(root, "records"),
+    [{ id: "tests", command: "exit 0" }],
+  );
+  await runtime.store.ensureLayout();
+  await run(runtime, root);
 }
 
 async function debtConcerns(runtime: KernelRuntime) {

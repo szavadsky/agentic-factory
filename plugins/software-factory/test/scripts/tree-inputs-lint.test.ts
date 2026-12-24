@@ -36,11 +36,7 @@ function coveredTree(repo: TmpRepo): string {
 
 function withRepo(run: (repo: TmpRepo) => void): void {
   const repo = createTmpRepo();
-  try {
-    run(repo);
-  } finally {
-    repo.cleanup();
-  }
+  run(repo);
 }
 
 /** The problems without their shared prefix and remedy. */

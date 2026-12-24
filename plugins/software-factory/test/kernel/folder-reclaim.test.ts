@@ -15,12 +15,12 @@ import {
 } from "../../src/kernel/agent/launch-folder-list.js";
 import { removeFolderSync } from "../../src/kernel/agent/launch-folder-store.js";
 import type { KernelRuntime } from "../../src/kernel/types.js";
+import { reclaimStateFor } from "../../src/kernel/worktree/sweep.js";
 import {
   reclaimTaskTree,
   sweepWorktrees,
   taskWorktreesRoot,
 } from "../../src/kernel/worktree.js";
-import { reclaimStateFor } from "../../src/kernel/worktree/sweep.js";
 import { makeTmp } from "../helpers/tmp.js";
 import { terminalRecord } from "./drive-action.js";
 import { task } from "./helpers.js";
@@ -67,127 +67,119 @@ function prepareFolder(
 describe("launch folder reclaim at terminal fact", () => {
   it("reclaims merged, finished and cancelled task folders without relaunch and keeps parked/active ones", async () => {
     const { repo, goal } = setupFlowRepo({ goal: "folder-reclaim-demo" });
-    try {
-      const runtime = await makeRuntime(repo, goal, {});
-      const createBranch = (slug: string) => {
-        repo.createWorktree(
-          `factory-task/${goal}/${slug}`,
-          taskWorktreesRoot(runtime, slug),
-        );
-      };
-
-      createBranch("merged");
-      await writeTask(runtime, task("merged"));
-      const mergedImplement = prepareFolder(runtime, {
-        step: "implement",
-        slug: "merged",
-      });
-      const mergedReview = prepareFolder(runtime, {
-        step: "review",
-        slug: "merged",
-      });
-      await terminalRecord(runtime, "merged", "merge");
-
-      createBranch("finished");
-      await writeTask(
-        runtime,
-        task("finished", { kind: "spike", flow: "spike" }),
+    const runtime = await makeRuntime(repo, goal, {});
+    const createBranch = (slug: string) => {
+      repo.createWorktree(
+        `factory-task/${goal}/${slug}`,
+        taskWorktreesRoot(runtime, slug),
       );
-      const finishedFolder = prepareFolder(runtime, {
-        step: "implement",
-        slug: "finished",
-      });
-      await terminalRecord(runtime, "finished", "finish");
+    };
 
-      createBranch("cancelled");
-      await writeTask(runtime, task("cancelled"));
-      const cancelledFolder = prepareFolder(runtime, {
-        step: "implement",
-        slug: "cancelled",
-      });
-      await terminalRecord(runtime, "cancelled", "cancel");
+    createBranch("merged");
+    await writeTask(runtime, task("merged"));
+    const mergedImplement = prepareFolder(runtime, {
+      step: "implement",
+      slug: "merged",
+    });
+    const mergedReview = prepareFolder(runtime, {
+      step: "review",
+      slug: "merged",
+    });
+    await terminalRecord(runtime, "merged", "merge");
 
-      createBranch("parked");
-      await writeTask(runtime, task("parked"));
-      const parkedFolder = prepareFolder(runtime, {
-        step: "implement",
-        slug: "parked",
-      });
-      await terminalRecord(runtime, "parked", "park");
+    createBranch("finished");
+    await writeTask(
+      runtime,
+      task("finished", { kind: "spike", flow: "spike" }),
+    );
+    const finishedFolder = prepareFolder(runtime, {
+      step: "implement",
+      slug: "finished",
+    });
+    await terminalRecord(runtime, "finished", "finish");
 
-      createBranch("active");
-      await writeTask(runtime, task("active"));
-      const activeFolder = prepareFolder(runtime, {
-        step: "implement",
-        slug: "active",
-      });
+    createBranch("cancelled");
+    await writeTask(runtime, task("cancelled"));
+    const cancelledFolder = prepareFolder(runtime, {
+      step: "implement",
+      slug: "cancelled",
+    });
+    await terminalRecord(runtime, "cancelled", "cancel");
 
-      const mergedTree = fs.realpathSync.native(
-        taskWorktreesRoot(runtime, "merged"),
-      );
-      expect(await reclaimTaskTree(runtime, "merged")).toEqual([mergedTree]);
-      expect(fs.existsSync(mergedImplement)).toBe(false);
-      expect(fs.existsSync(mergedReview)).toBe(false);
-      expect(
-        repo.git([
-          "rev-parse",
-          "--verify",
-          "--quiet",
-          `refs/heads/factory-task/${goal}/merged`,
-        ]).code,
-      ).toBe(0);
+    createBranch("parked");
+    await writeTask(runtime, task("parked"));
+    const parkedFolder = prepareFolder(runtime, {
+      step: "implement",
+      slug: "parked",
+    });
+    await terminalRecord(runtime, "parked", "park");
 
-      await reclaimTaskTree(runtime, "finished");
-      expect(fs.existsSync(finishedFolder)).toBe(false);
+    createBranch("active");
+    await writeTask(runtime, task("active"));
+    const activeFolder = prepareFolder(runtime, {
+      step: "implement",
+      slug: "active",
+    });
 
-      await reclaimTaskTree(runtime, "cancelled");
-      expect(fs.existsSync(cancelledFolder)).toBe(false);
+    const mergedTree = fs.realpathSync.native(
+      taskWorktreesRoot(runtime, "merged"),
+    );
+    expect(await reclaimTaskTree(runtime, "merged")).toEqual([mergedTree]);
+    expect(fs.existsSync(mergedImplement)).toBe(false);
+    expect(fs.existsSync(mergedReview)).toBe(false);
+    expect(
+      repo.git([
+        "rev-parse",
+        "--verify",
+        "--quiet",
+        `refs/heads/factory-task/${goal}/merged`,
+      ]).code,
+    ).toBe(0);
 
-      expect(await reclaimTaskTree(runtime, "parked")).toEqual([]);
-      expect(fs.existsSync(parkedFolder)).toBe(true);
-      expect(fs.existsSync(taskWorktreesRoot(runtime, "parked"))).toBe(true);
+    await reclaimTaskTree(runtime, "finished");
+    expect(fs.existsSync(finishedFolder)).toBe(false);
 
-      expect(await reclaimTaskTree(runtime, "active")).toEqual([]);
-      expect(fs.existsSync(activeFolder)).toBe(true);
+    await reclaimTaskTree(runtime, "cancelled");
+    expect(fs.existsSync(cancelledFolder)).toBe(false);
 
-      expect(await reclaimTaskTree(runtime, "merged")).toEqual([]);
-      expect(await sweepWorktrees(runtime)).toEqual([]);
-      expect(fs.existsSync(parkedFolder)).toBe(true);
-      expect(fs.existsSync(activeFolder)).toBe(true);
-    } finally {
-      cleanupFlowRepo(repo);
-    }
+    expect(await reclaimTaskTree(runtime, "parked")).toEqual([]);
+    expect(fs.existsSync(parkedFolder)).toBe(true);
+    expect(fs.existsSync(taskWorktreesRoot(runtime, "parked"))).toBe(true);
+
+    expect(await reclaimTaskTree(runtime, "active")).toEqual([]);
+    expect(fs.existsSync(activeFolder)).toBe(true);
+
+    expect(await reclaimTaskTree(runtime, "merged")).toEqual([]);
+    expect(await sweepWorktrees(runtime)).toEqual([]);
+    expect(fs.existsSync(parkedFolder)).toBe(true);
+    expect(fs.existsSync(activeFolder)).toBe(true);
   });
 
   it("keeps a terminal task's folder while any record for the task is open", async () => {
     const { repo, goal } = setupFlowRepo({ goal: "folder-reclaim-demo" });
-    try {
-      const runtime = await makeRuntime(repo, goal, {});
-      await writeTask(runtime, task("merged"));
-      const folder = prepareFolder(runtime, {
-        step: "implement",
-        slug: "merged",
-      });
-      await terminalRecord(runtime, "merged", "merge");
-      const open = await runtime.store.startRecord({
-        iteration: 1,
-        slug: "merged",
-        step: "review",
-        round: 1,
-        actor: "agent",
-      });
+    const runtime = await makeRuntime(repo, goal, {});
+    await writeTask(runtime, task("merged"));
+    const folder = prepareFolder(runtime, {
+      step: "implement",
+      slug: "merged",
+    });
+    await terminalRecord(runtime, "merged", "merge");
+    const open = await runtime.store.startRecord({
+      iteration: 1,
+      slug: "merged",
+      step: "review",
+      round: 1,
+      actor: "agent",
+    });
 
-      await reclaimTaskTree(runtime, "merged");
-      expect(fs.existsSync(folder)).toBe(true);
-      await sweepWorktrees(runtime);
-      expect(fs.existsSync(folder)).toBe(true);
+    await reclaimTaskTree(runtime, "merged");
+    expect(fs.existsSync(folder)).toBe(true);
+    await sweepWorktrees(runtime);
+    expect(fs.existsSync(folder)).toBe(true);
 
-      await open.finish({ ok: true });
-      await reclaimTaskTree(runtime, "merged");
-      expect(fs.existsSync(folder)).toBe(false);
-    } finally {
-      cleanupFlowRepo(repo);
-    }
+    await open.finish({ ok: true });
+    await reclaimTaskTree(runtime, "merged");
+    expect(fs.existsSync(folder)).toBe(false);
   });
 
   it("deduplicates a live prepare lock failure and retries at the next terminal fact", async () => {
@@ -345,120 +337,112 @@ describe("launch folder reclaim at terminal fact", () => {
 describe("launch folder sweep for goal-level roles and safety guards", () => {
   it("keeps goal-level role folders while active or blocked, reclaims them when done, and ignores invalid manifests", async () => {
     const { repo, goal } = setupFlowRepo({ goal: "folder-sweep-demo" });
-    try {
-      const runtime = await makeRuntime(repo, goal, {});
-      const architectFolder = prepareFolder(runtime, {
-        step: "architect",
-        architect: "main",
-      });
-      const pmFolder = prepareFolder(runtime, {
-        step: "pm",
-        architect: "main",
-      });
-      await writeTask(runtime, task("parked"));
-      const parkedFolder = prepareFolder(runtime, {
-        step: "implement",
-        slug: "parked",
-      });
-      await terminalRecord(runtime, "parked", "park");
+    const runtime = await makeRuntime(repo, goal, {});
+    const architectFolder = prepareFolder(runtime, {
+      step: "architect",
+      architect: "main",
+    });
+    const pmFolder = prepareFolder(runtime, {
+      step: "pm",
+      architect: "main",
+    });
+    await writeTask(runtime, task("parked"));
+    const parkedFolder = prepareFolder(runtime, {
+      step: "implement",
+      slug: "parked",
+    });
+    await terminalRecord(runtime, "parked", "park");
 
-      const otherGoalFolder = launchFolderPath(runtime.paths, {
-        kind: "architect",
-        goal: "other-goal",
-        owner: "main",
-      });
-      fs.mkdirSync(otherGoalFolder, { recursive: true });
-      fs.writeFileSync(
-        path.join(otherGoalFolder, "manifest.yaml"),
-        stringifyYaml({
-          version: 1,
-          identity: { kind: "architect", goal: "other-goal", owner: "main" },
-        }),
-      );
+    const otherGoalFolder = launchFolderPath(runtime.paths, {
+      kind: "architect",
+      goal: "other-goal",
+      owner: "main",
+    });
+    fs.mkdirSync(otherGoalFolder, { recursive: true });
+    fs.writeFileSync(
+      path.join(otherGoalFolder, "manifest.yaml"),
+      stringifyYaml({
+        version: 1,
+        identity: { kind: "architect", goal: "other-goal", owner: "main" },
+      }),
+    );
 
-      const goalRoot = goalLaunchFoldersDir(runtime.paths);
-      const corruptDir = path.join(goalRoot, "000000000000");
-      fs.mkdirSync(corruptDir, { recursive: true });
-      fs.writeFileSync(path.join(corruptDir, "manifest.yaml"), "{broken: [");
+    const goalRoot = goalLaunchFoldersDir(runtime.paths);
+    const corruptDir = path.join(goalRoot, "000000000000");
+    fs.mkdirSync(corruptDir, { recursive: true });
+    fs.writeFileSync(path.join(corruptDir, "manifest.yaml"), "{broken: [");
 
-      const forgedDir = path.join(goalRoot, "ffffffffffff");
-      fs.mkdirSync(forgedDir, { recursive: true });
-      fs.writeFileSync(
-        path.join(forgedDir, "manifest.yaml"),
-        stringifyYaml({
-          version: 1,
-          identity: { kind: "task", goal, slug: "merged", step: "implement" },
-        }),
-      );
-      await writeTask(runtime, task("merged"));
-      await terminalRecord(runtime, "merged", "merge");
+    const forgedDir = path.join(goalRoot, "ffffffffffff");
+    fs.mkdirSync(forgedDir, { recursive: true });
+    fs.writeFileSync(
+      path.join(forgedDir, "manifest.yaml"),
+      stringifyYaml({
+        version: 1,
+        identity: { kind: "task", goal, slug: "merged", step: "implement" },
+      }),
+    );
+    await writeTask(runtime, task("merged"));
+    await terminalRecord(runtime, "merged", "merge");
 
-      const listed = listGoalLaunchFolders(runtime.paths).map(
-        (entry) => entry.folderPath,
-      );
-      expect(listed).toContain(architectFolder);
-      expect(listed).toContain(pmFolder);
-      expect(listed).toContain(parkedFolder);
-      expect(listed).not.toContain(corruptDir);
-      expect(listed).not.toContain(forgedDir);
+    const listed = listGoalLaunchFolders(runtime.paths).map(
+      (entry) => entry.folderPath,
+    );
+    expect(listed).toContain(architectFolder);
+    expect(listed).toContain(pmFolder);
+    expect(listed).toContain(parkedFolder);
+    expect(listed).not.toContain(corruptDir);
+    expect(listed).not.toContain(forgedDir);
 
-      await sweepWorktrees(runtime);
-      expect(fs.existsSync(architectFolder)).toBe(true);
-      expect(fs.existsSync(pmFolder)).toBe(true);
-      expect(fs.existsSync(parkedFolder)).toBe(true);
-      expect(fs.existsSync(otherGoalFolder)).toBe(true);
-      expect(fs.existsSync(corruptDir)).toBe(true);
-      expect(fs.existsSync(forgedDir)).toBe(true);
+    await sweepWorktrees(runtime);
+    expect(fs.existsSync(architectFolder)).toBe(true);
+    expect(fs.existsSync(pmFolder)).toBe(true);
+    expect(fs.existsSync(parkedFolder)).toBe(true);
+    expect(fs.existsSync(otherGoalFolder)).toBe(true);
+    expect(fs.existsSync(corruptDir)).toBe(true);
+    expect(fs.existsSync(forgedDir)).toBe(true);
 
-      await runtime.store.records.append(
-        { iteration: 1, step: "architect", round: 1, actor: "agent" },
-        {
-          outcome: outcome({ summary: "blocked on owner", decision: "block" }),
-        },
-      );
-      await sweepWorktrees(runtime);
-      expect(fs.existsSync(architectFolder)).toBe(true);
-      expect(fs.existsSync(pmFolder)).toBe(true);
+    await runtime.store.records.append(
+      { iteration: 1, step: "architect", round: 1, actor: "agent" },
+      {
+        outcome: outcome({ summary: "blocked on owner", decision: "block" }),
+      },
+    );
+    await sweepWorktrees(runtime);
+    expect(fs.existsSync(architectFolder)).toBe(true);
+    expect(fs.existsSync(pmFolder)).toBe(true);
 
-      const openPm = await runtime.store.startRecord({
-        iteration: 2,
-        step: "pm",
-        round: 1,
-        actor: "agent",
-      });
-      await runtime.store.records.append(
-        { iteration: 2, step: "architect", round: 1, actor: "agent" },
-        { outcome: outcome({ summary: "goal met", decision: "done" }) },
-      );
-      await sweepWorktrees(runtime);
-      expect(fs.existsSync(architectFolder)).toBe(false);
-      expect(fs.existsSync(pmFolder)).toBe(true);
-      expect(fs.existsSync(parkedFolder)).toBe(true);
+    const openPm = await runtime.store.startRecord({
+      iteration: 2,
+      step: "pm",
+      round: 1,
+      actor: "agent",
+    });
+    await runtime.store.records.append(
+      { iteration: 2, step: "architect", round: 1, actor: "agent" },
+      { outcome: outcome({ summary: "goal met", decision: "done" }) },
+    );
+    await sweepWorktrees(runtime);
+    expect(fs.existsSync(architectFolder)).toBe(false);
+    expect(fs.existsSync(pmFolder)).toBe(true);
+    expect(fs.existsSync(parkedFolder)).toBe(true);
 
-      await openPm.finish({ ok: true });
-      await sweepWorktrees(runtime);
-      expect(fs.existsSync(pmFolder)).toBe(false);
-      expect(fs.existsSync(parkedFolder)).toBe(true);
-      expect(fs.existsSync(otherGoalFolder)).toBe(true);
-      expect(fs.existsSync(corruptDir)).toBe(true);
-      expect(fs.existsSync(forgedDir)).toBe(true);
+    await openPm.finish({ ok: true });
+    await sweepWorktrees(runtime);
+    expect(fs.existsSync(pmFolder)).toBe(false);
+    expect(fs.existsSync(parkedFolder)).toBe(true);
+    expect(fs.existsSync(otherGoalFolder)).toBe(true);
+    expect(fs.existsSync(corruptDir)).toBe(true);
+    expect(fs.existsSync(forgedDir)).toBe(true);
 
-      expect(await sweepWorktrees(runtime)).toEqual([]);
-      expect(fs.existsSync(parkedFolder)).toBe(true);
-      expect(fs.existsSync(otherGoalFolder)).toBe(true);
-      expect(fs.existsSync(corruptDir)).toBe(true);
-      expect(fs.existsSync(forgedDir)).toBe(true);
-    } finally {
-      cleanupFlowRepo(repo);
-    }
+    expect(await sweepWorktrees(runtime)).toEqual([]);
+    expect(fs.existsSync(parkedFolder)).toBe(true);
+    expect(fs.existsSync(otherGoalFolder)).toBe(true);
+    expect(fs.existsSync(corruptDir)).toBe(true);
+    expect(fs.existsSync(forgedDir)).toBe(true);
   });
 
   it("returns false cleanly when removing a missing launch folder", () => {
-    const root = makeTmp("factory-folder-rm-");
-    try {
-      expect(removeFolderSync(path.join(root, "missing"))).toBe(false);
-    } finally {
-      fs.rmSync(root, { recursive: true, force: true });
-    }
+    const missing = path.join(makeTmp("factory-folder-rm-"), "missing");
+    expect(removeFolderSync(missing)).toBe(false);
   });
 });

@@ -4,6 +4,12 @@ import {
   fakeVisibleAsk,
   visibleAskText,
 } from "../../src/harness/fake/index.js";
+import {
+  LaunchFolderSession,
+  launchIdentityFor,
+} from "../../src/kernel/agent/launch-folder.js";
+import type { LaunchFolderSessionOptions } from "../../src/kernel/agent/launch-folder-types.js";
+import type { KernelRuntime } from "../../src/kernel/types.js";
 
 /** The task-turn variables the launch-folder fixtures share. */
 export const implementerVars = {
@@ -17,6 +23,49 @@ export const implementerVars = {
   base_gates: "not recorded",
   findings: "",
 };
+
+/**
+ * The launch folder session of a `step` turn, slug `a` for the task steps,
+ * unless `opts` says otherwise.
+ */
+export function launchSession(
+  runtime: KernelRuntime,
+  {
+    step = "implement",
+    slug = step === "implement" || step === "review" ? "a" : undefined,
+    ...opts
+  }: Partial<LaunchFolderSessionOptions> & { slug?: string | undefined } = {},
+): LaunchFolderSession {
+  const task = slug === undefined ? {} : { slug };
+  return new LaunchFolderSession({
+    runtime,
+    identity: launchIdentityFor(runtime, {
+      step,
+      ...task,
+      architect: "main",
+    }),
+    step,
+    promptName: step === "implement" ? "implementer" : step,
+    outcomePath: path.join(
+      runtime.paths.recordsDir,
+      "00001-i1-a-implement-r1",
+      "outcome.yaml",
+    ),
+    cwd: runtime.paths.goalCheckout,
+    meta: { iteration: 1, round: 1, ...task },
+    library: runtime.prompts,
+    ...opts,
+  });
+}
+
+/** The outcome path an instruction asks the turn to write. */
+export function outcomePathIn(prompt: string): string {
+  const match =
+    /^- outcome: `([^`]+)`$/m.exec(prompt) ??
+    /File `([^`]+)`: one YAML outcome per turn/m.exec(prompt);
+  if (!match) throw new Error(`no outcome path in prompt:\n${prompt}`);
+  return match[1]!;
+}
 
 /** A prepared input well over the off-wire threshold, tagged for assertions. */
 export function large(label: string): string {

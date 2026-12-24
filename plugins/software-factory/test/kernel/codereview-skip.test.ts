@@ -16,7 +16,7 @@ import {
 import { createTmpRepo, type TmpRepo } from "../helpers/tmp-repo.js";
 import { boundaryFixture, type Fixture } from "./boundary-gate-helpers.js";
 import { reviewed } from "./plan-review-fixtures.js";
-import { cleanupFlowRepo, whenTurn } from "./s2-helpers.js";
+import { whenTurn } from "./s2-helpers.js";
 import { outcome } from "./test-env.js";
 
 const EMPTY_FINDINGS = { technical: [], planNotes: [] };
@@ -210,14 +210,6 @@ const skips: (Case & { since: string })[] = [
     since: "goal start",
   },
   {
-    name: "a failed review and nothing landed",
-    seed: async (fx) => {
-      await seedBaseline(fx);
-      await seedReview(fx, "failed");
-    },
-    since: "goal start",
-  },
-  {
     name: "a merge that failed before planning a commit",
     seed: async (fx) => {
       await seedBaseline(fx);
@@ -227,15 +219,6 @@ const skips: (Case & { since: string })[] = [
       });
     },
     since: "goal start",
-  },
-  {
-    name: "a landing the last successful review covered",
-    seed: async (fx) => {
-      await seedBaseline(fx);
-      await seedMerge(fx, { ok: true, commit: commitFile(fx.repo, "alpha") });
-      await seedReview(fx);
-    },
-    since: "the last successful codereview",
   },
   {
     name: "a reviewed landing in a sibling repo",
@@ -402,23 +385,18 @@ async function consultCase(
       goalCheckout: sibling.dir,
     },
   ];
-  try {
-    await row.seed(fx, sibling);
-    if (row.steer) {
-      await postSteer(
-        fx.runtime.store,
-        row.steer,
-        "---\nurgent: true\n---\nReview the merged code.\n",
-      );
-    }
-    const boundary = await consult(fx, row);
-    expect(boundary.stop).toBeUndefined();
-    expect(stepCalls(fx, "pm")).toBe(1);
-    await assert(fx);
-  } finally {
-    cleanupFlowRepo(sibling);
-    cleanupFlowRepo(fx.repo);
+  await row.seed(fx, sibling);
+  if (row.steer) {
+    await postSteer(
+      fx.runtime.store,
+      row.steer,
+      "---\nurgent: true\n---\nReview the merged code.\n",
+    );
   }
+  const boundary = await consult(fx, row);
+  expect(boundary.stop).toBeUndefined();
+  expect(stepCalls(fx, "pm")).toBe(1);
+  await assert(fx);
 }
 
 describe("codereview skip rule", () => {
@@ -446,18 +424,14 @@ describe("codereview skip rule", () => {
 
   it("skips the consult after the one that reviewed a landing", async () => {
     const fx = await reviewFixture();
-    try {
-      await seedBaseline(fx);
-      await seedMerge(fx, { ok: true, commit: commitFile(fx.repo, "alpha") });
+    await seedBaseline(fx);
+    await seedMerge(fx, { ok: true, commit: commitFile(fx.repo, "alpha") });
 
-      await consult(fx);
-      expect(stepCalls(fx, "codereview")).toBe(1);
+    await consult(fx);
+    expect(stepCalls(fx, "codereview")).toBe(1);
 
-      await consult(fx);
-      expect(stepCalls(fx, "codereview")).toBe(1);
-      expect(await skipRecords(fx)).toHaveLength(1);
-    } finally {
-      cleanupFlowRepo(fx.repo);
-    }
+    await consult(fx);
+    expect(stepCalls(fx, "codereview")).toBe(1);
+    expect(await skipRecords(fx)).toHaveLength(1);
   });
 });

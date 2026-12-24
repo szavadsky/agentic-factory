@@ -2,8 +2,8 @@ import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
 import {
-  MISS,
   cached,
+  MISS,
   miniPackage,
 } from "../helpers/run-tests-cached-fixture.js";
 import { makeTmp } from "../helpers/tmp.js";
@@ -82,37 +82,26 @@ describe("run-tests-cached", () => {
 });
 
 describe("run-tests-cached launcher initialization", () => {
-  it("reports a statically imported module throwing at load as infra with no junit", () => {
-    const pkg = miniPackage();
-    const cache = makeTmp("turbo-cache-");
-    const junit = path.join(makeTmp("junit-"), "junit.xml");
-    fs.mkdirSync(path.join(pkg, "scripts"), { recursive: true });
-    fs.writeFileSync(
-      path.join(pkg, "scripts", "turbo-cache.ts"),
-      'throw new Error("turbo-cache.ts failed to load");\n',
-    );
-    const result = cached(pkg, "fast", cache, junit);
-    expect(result.code).toBe(126);
-    expect(result.output).toContain("(infra)");
-    expect(result.output).toContain("turbo-cache");
-    expect(fs.existsSync(junit)).toBe(false);
-  });
-
-  it("reports a dynamically imported module throwing at load as infra with no junit", () => {
-    const pkg = miniPackage();
-    const cache = makeTmp("turbo-cache-");
-    const junit = path.join(makeTmp("junit-"), "junit.xml");
-    fs.mkdirSync(path.join(pkg, "scripts"), { recursive: true });
-    fs.writeFileSync(
-      path.join(pkg, "scripts", "test-suites.ts"),
-      'throw new Error("test-suites.ts failed to load");\n',
-    );
-    const result = cached(pkg, "fast", cache, junit);
-    expect(result.code).toBe(126);
-    expect(result.output).toContain("(infra)");
-    expect(result.output).toContain("test-suites");
-    expect(fs.existsSync(junit)).toBe(false);
-  });
+  for (const [how, module] of [
+    ["statically", "turbo-cache"],
+    ["dynamically", "test-suites"],
+  ] as const) {
+    it(`reports a ${how} imported module throwing at load as infra with no junit`, () => {
+      const pkg = miniPackage();
+      const cache = makeTmp("turbo-cache-");
+      const junit = path.join(makeTmp("junit-"), "junit.xml");
+      fs.mkdirSync(path.join(pkg, "scripts"), { recursive: true });
+      fs.writeFileSync(
+        path.join(pkg, `scripts/${module}.ts`),
+        `throw new Error("${module}.ts failed to load");\n`,
+      );
+      const result = cached(pkg, "fast", cache, junit);
+      expect(result.code).toBe(126);
+      expect(result.output).toContain("(infra)");
+      expect(result.output).toContain(module);
+      expect(fs.existsSync(junit)).toBe(false);
+    });
+  }
 
   it("reports blocked scratch setup as infra with no junit", () => {
     const pkg = miniPackage();
