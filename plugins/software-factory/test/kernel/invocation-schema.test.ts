@@ -1,5 +1,6 @@
 import { describe, expect, it } from "bun:test";
 import { stringify as stringifyYaml } from "yaml";
+import { z } from "zod";
 import { narrowingAdvisories } from "../../src/kernel/acceptance/advisory.js";
 import { classSchema } from "../../src/kernel/flow-types.js";
 import { infraSchema } from "../../src/kernel/infra.js";
@@ -153,9 +154,9 @@ describe("invocationSchemas narrowing", () => {
         entry.kind === "outcome" ? contract.outcomeSchema : zod[entry.kind];
       if (!parse) throw new Error(`missing parser for kind "${entry.kind}"`);
       expect(() => parse.parse(example), entry.kind).not.toThrow();
-      if (entry.narrowing) {
+      if (entry.kind === "outcome") {
         expect(
-          narrowingAdvisories(stringifyYaml(example), entry.narrowing),
+          narrowingAdvisories(stringifyYaml(example), contract),
           entry.kind,
         ).toEqual([]);
       }
@@ -180,14 +181,14 @@ describe("invocationSchemas narrowing", () => {
     const check = (contract: Contract, removed: Removed): void => {
       const label = `${contract.prompt}/${contract.expectation}/${contract.isTaskStep}`;
       const entry = entryOf(invocationSchemas(contract), "outcome");
-      const narrowing = entry.narrowing;
-      if (narrowing === undefined) throw new Error(`${label}: no narrowing`);
       const schema = entry.schema as SchemaObj;
-      const base = narrowing.base as SchemaObj;
+      const base = flattenJsonSchema(
+        z.toJSONSchema(contract.outcomeSchema, { io: "input" }) as SchemaObj,
+      ) as SchemaObj;
       const baseProps = props(base);
       const [example] = schema.examples as [Record<string, unknown>];
       const notes = (value: unknown): string[] =>
-        narrowingAdvisories(stringifyYaml(value), narrowing);
+        narrowingAdvisories(stringifyYaml(value), contract);
       const keep = (kept: boolean, line: string): string[] =>
         kept ? [] : [line];
       const cases: [unknown, string[]][] = [[example, []]];
@@ -196,13 +197,16 @@ describe("invocationSchemas narrowing", () => {
       };
 
       for (const [field, value] of Object.entries(removable)) {
-        if (!(field in baseProps)) continue;
-        const kept = !removed.includes(field);
-        push(
-          { ...example, [field]: value },
-          keep(kept, note(field, "unexpected field")),
-        );
+        const delivered = { ...example, [field]: value };
+        if (field in baseProps) {
+          const kept = !removed.includes(field);
+          push(delivered, keep(kept, note(field, "unexpected field")));
+        } else if (contract.outcomeSchema.safeParse(delivered).success) {
+          // A field the schema never had earns no note.
+          push(delivered, []);
+        }
       }
+      push({ ...example, concerns: [concern({ invented: 1 })] }, []);
       const taskStep = contract.isTaskStep === true;
       push(
         { ...example, status: "upscope" },
@@ -309,5 +313,47 @@ describe("invocationSchemas narrowing", () => {
       variant(outcome, { isTaskStep: true, extraFields: ["upscope"] }),
       without("upscope"),
     );
+  });
+
+  it("notes an unoffered field even when its value is unusable, in delivered order", () => {
+    const pm = contractFor(OUTCOME_SCHEMAS.outcome, "pm", "any");
+    expect(
+      narrowingAdvisories(
+        stringifyYaml({ status: "done", summary: "x", verdict: "bogus" }),
+        pm,
+      ),
+    ).toEqual([note("verdict", "unexpected field")]);
+    expect(
+      narrowingAdvisories(
+        stringifyYaml({ status: "done", summary: "x", decision: 123 }),
+        pm,
+      ),
+    ).toEqual([note("decision", "unexpected field")]);
+
+    const architect = contractFor(
+      OUTCOME_SCHEMAS.outcome,
+      "architect",
+      "architect",
+    );
+    expect(
+      narrowingAdvisories(
+        stringifyYaml({ status: "upscope", summary: "x", forward: [] }),
+        architect,
+      ),
+    ).toEqual([
+      note("decision", "missing required field"),
+      note("status", 'unexpected value "upscope"'),
+      note("forward", "unexpected field"),
+    ]);
+    expect(
+      narrowingAdvisories(
+        stringifyYaml({ forward: [], status: "upscope", summary: "x" }),
+        architect,
+      ),
+    ).toEqual([
+      note("decision", "missing required field"),
+      note("forward", "unexpected field"),
+      note("status", 'unexpected value "upscope"'),
+    ]);
   });
 });

@@ -280,6 +280,19 @@ describe("one step acceptance shared by kernel and factory validate", () => {
     expect(`${checked.stdout}${checked.stderr}`).toContain(
       "invocation schema: $.forward: unexpected field",
     );
+
+    // A running kernel writes facts in the older form until its next launch.
+    const { offer, ...facts } = JSON.parse(fs.readFileSync(factsFile, "utf8"));
+    expect(offer).toBeDefined();
+    fs.writeFileSync(
+      factsFile,
+      JSON.stringify({
+        ...facts,
+        narrowing: { narrowed: { type: "object", properties: {} } },
+      }),
+    );
+    const older = await validateFile(deliveredPath, { acceptance: factsFile });
+    expect([older.findings, older.advisories]).toEqual([[], []]);
   });
 
   it("narrowing: a missing narrowing-required field is noted by kernel and folder validate without changing acceptance", async () => {

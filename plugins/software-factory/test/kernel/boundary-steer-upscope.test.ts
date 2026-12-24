@@ -9,6 +9,7 @@ import type {
   SteeredConsult,
   SteeredHosting,
 } from "../../src/kernel/boundary-types.js";
+import { outcomeSchema } from "../../src/kernel/outcome-schemas.js";
 import { KERNEL_TURN_STEPS } from "../../src/kernel/outcome.js";
 import type { KernelRuntime, Outcome } from "../../src/kernel/types.js";
 import { makeRuntime, setupFlowRepo } from "./s2-helpers.js";
@@ -40,6 +41,12 @@ async function deliveredConsult(
     promptBytes: 0,
     folderPath: goalDir,
     shownConcerns: [],
+    contract: {
+      prompt: "subarchitect",
+      expectation: KERNEL_TURN_STEPS.subarchitect,
+      outcomeSchema,
+      isTaskStep: false,
+    },
     facts: await turnFacts(runtime, {
       step: "subarchitect",
       expectation: KERNEL_TURN_STEPS.subarchitect,

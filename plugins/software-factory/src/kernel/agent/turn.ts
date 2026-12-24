@@ -157,10 +157,10 @@ async function deliveredFindings(
   const records = state.outcome.debtClosed?.length
     ? await state.runtime.store.listRecords()
     : undefined;
-  const { narrowing } = state.launchFolder;
-  state.advisories = narrowing
-    ? narrowingAdvisories(delivered.text, narrowing)
-    : [];
+  state.advisories = narrowingAdvisories(
+    delivered.text,
+    state.launchFolder.contract,
+  );
   return acceptanceFindings(
     state.runtime,
     records

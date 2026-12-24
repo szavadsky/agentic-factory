@@ -6,7 +6,7 @@
 
 import type { PlanReviewOutcome } from "../types.js";
 import type { IntentTurn } from "../intent-settle-types.js";
-import type { JsonNode } from "../json-schema-types.js";
+import type { OutcomeOffer } from "../invocation-schema-types.js";
 import type { OutcomeExpectation } from "../outcome.js";
 import type { PlanScope } from "../plan-file-types.js";
 import type { PmCheck, PmHistory } from "../pm/turn-check-types.js";
@@ -107,12 +107,6 @@ export interface TurnContract {
   requireFindingsForChanges?: boolean;
 }
 
-/** The flat outcome schema before and after narrowing to the invocation. */
-export interface NarrowingSchemas {
-  base: JsonNode;
-  narrowed: JsonNode;
-}
-
 export interface AcceptanceFacts extends TurnContract {
   step: string;
   /** The turn's record slug; a task slug selects that task's outcome schema. */
@@ -134,6 +128,9 @@ export interface AcceptanceFacts extends TurnContract {
     /** Folder facts only: the task texts the records-root redaction changed. */
     taskDigests?: ReadonlyMap<string, TaskDigest>;
   };
-  /** Advisory only: a violation is reported and rejects nothing. */
-  narrowing?: NarrowingSchemas;
+  /**
+   * What narrows the outcome schema to this turn. Advisory only: a violation
+   * is reported and rejects nothing.
+   */
+  offer?: OutcomeOffer;
 }

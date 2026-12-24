@@ -340,11 +340,7 @@ async function recordConsult(
       : note;
   }
   const session = await childSession(runtime, opts, target, childFile);
-  const advisories = [
-    ...(consult.facts.narrowing
-      ? narrowingAdvisories(source.text, consult.facts.narrowing)
-      : []),
-  ];
+  const advisories = narrowingAdvisories(source.text, consult.contract);
   await runtime.store.appendRecord(
     {
       iteration: opts.iteration,

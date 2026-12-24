@@ -32,13 +32,12 @@ function storedPlans(
 }
 
 /**
- * The facts file's JSON, keeping the Maps and Sets the checks read. The
- * unnarrowed outcome schema is not stored: it lists fields the turn was not
- * offered, and `factory validate` regenerates it from the outcome schema. PM
+ * The facts file's JSON, keeping the Maps and Sets the checks read. PM
  * plan snapshots carry a scope and packed text, so no sibling plan's path or
- * readable text enters the folder. `redact` rewrites
- * every string value, so a folder that must not name the records root can
- * redact before JSON escaping hides the root. A task text that redaction changes gets digests of its exact text beside it, so the self-check can still compare.
+ * readable text enters the folder. `redact` rewrites every string value, so a
+ * folder that must not name the records root can redact before JSON escaping
+ * hides the root. A task text that redaction changes gets digests of its exact
+ * text beside it, so the self-check can still compare.
  */
 export function encodeFacts(
   facts: AcceptanceFacts,
@@ -65,13 +64,7 @@ export function encodeFacts(
         },
       }
     : facts;
-  const stored = withPlans.narrowing
-    ? {
-        ...withPlans,
-        narrowing: { narrowed: withPlans.narrowing.narrowed },
-      }
-    : withPlans;
-  return `${JSON.stringify(stored, (_key, value: unknown) =>
+  return `${JSON.stringify(withPlans, (_key, value: unknown) =>
     value instanceof Map
       ? { $map: [...value] }
       : value instanceof Set
