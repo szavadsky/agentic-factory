@@ -1221,6 +1221,44 @@ escape path, and disposition.
 - **Escape path:** correct the prompt name in the process file and relaunch.
 - **Disposition:** fixed by `missing-prompt-refused`.
 
+## 38. Tests red only on Windows or macOS in PRs 103 and 104
+
+- **Symptom:** three pull-request CI runs on PRs 103 and 104 failed on the
+  Windows or macOS leg while the Linux legs and our gates passed: Windows and
+  macOS in run `51553634669` (`8188dd814`), macOS in run `51563996808`
+  (`6708ab1df`), and Windows in run `51592851507` (`98818e405`).
+- **Evidence:**
+  - Windows job `159331791340`
+    (`test/kernel/prompt-contract-sample-values.test.ts:258`): the "names a
+    ... when it holds the failing variable" cases found the overlay with
+    `path.endsWith("<stem>.md")`; the fixture returns Windows paths with
+    backslashes, so `file` was `undefined` and the expected finding did not
+    match.
+  - macOS jobs `159331791271` and `159366187761`
+    (`test/kernel/prompt-contract-sample-values.test.ts:411`): the filtered
+    include `project-type/{{ project_type | upcase }}` with configured
+    `projectType: "embedded"` resolved `EMBEDDED.md` to `embedded.md` on the
+    case-insensitive filesystem, so preflight did not refuse and
+    `preflightRefusal` threw "pre-flight unexpectedly passed".
+  - Windows job `159462522624`
+    (`test/kernel/prompt-contract-required.test.ts:159`): the broken computed
+    target case wrote `prompts/include/picked/${gateTiersText()}.md`, that is
+    `fast | slow.md`; `|` is not legal in a Windows filename and `writeOverlay`
+    failed.
+- **Class:** buggy (tests assumed POSIX path separators, a case-sensitive
+  filesystem, and a Windows-legal filename).
+- **Escape path:** the gates run on a Linux host, so CI on the pull request
+  catches such a case first. Each red was repaired by a small test edit in the
+  PR branch: normalize path separators (`6708ab1df`), skip the filtered-include
+  refusal on case-insensitive filesystems (`6708ab1df` for Windows,
+  `66abb049d` for macOS), and make the tiers filename platform-safe
+  (`33ca9c407` skipped it on Windows; `04a86bc23` replaced ` | ` with `-` so
+  the case runs everywhere).
+- **Disposition:** parked. The gates run on a Linux host, CI on the pull
+  request catches such a case, and each repair was a small test edit. The
+  causes differed (path separators, case-insensitive file systems, a `|` in a
+  file name), so no single rule would have caught them.
+
 ## Post-foundation-promote measurement
 
 Measured 2026-12-23 on the settled agent turns after the promote finish
