@@ -106,14 +106,17 @@ inventory, budgets and orphan checks ignore them.
 
 One contract check (`src/kernel/prompt-contract.ts`) runs in the lint gate
 over the shipped prompt trees and in launch preflight / validate over a
-config's effective layers; findings name the layer file responsible. At launch
-a finding warns in `factory status`. The launch is refused only when a
-turn's prompt (or its repair, unfinished-turn, resumed, or kernel message
-template) cannot be rendered at all, or the layers cannot be read; a kernel
-message template whose render fails only for a value the samples lack warns
-with the file and variable while the launch proceeds. Required prompts are
-those of the configured steps, the architecture and hierarchy turns the
-process config leaves on, the turns the kernel selects itself (`decider`,
+config's effective layers; findings name the layer file responsible.
+At launch a finding warns in `factory status`. The launch is refused only
+when the layers cannot be read, or a turn's prompt (or its repair,
+unfinished-turn, resumed, or kernel message template) is certain not to
+render: it is unreadable, has a syntax error, includes what no value can
+supply (a missing file, a constant such as `{% include 5 %}`) or uses a name
+the variable registry does not know. A prompt whose render fails only for a
+sample value (a computed include it selects, a property of it) warns with
+the file and variable while the launch proceeds. Required prompts are those
+of the configured steps, the architecture and hierarchy turns the process
+config leaves on, the turns the kernel selects itself (`decider`,
 `front-type`, the subarchitect host), and the kernel-sent message templates
 under `top/messages`. The refusal names the file to fix. `factory validate`
 splits them the same way: warnings, and findings that exit 1.

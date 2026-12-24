@@ -21,9 +21,42 @@ import type { ComputedPromptInclude } from "./prompts-types.js";
 /** Every quoted include tag name in `text`: literal and computed, in document order. */
 const INCLUDE_TAG = /\{%-?\s*include\s+(?:"([^"]*)"|'([^']*)')[^%]*%\}/g;
 
+/** An include tag given a constant, which is never a fragment name. */
+const CONSTANT_INCLUDE =
+  /\{%-?\s*include\s+(-?\d[\w.]*|true|false|nil|null|empty|blank)(?![\w.])/;
+
+/** A `{% liquid %}` tag, whose lines are tags without delimiters. */
+const LIQUID_TAG = /\{%-?\s*liquid\b([\s\S]*?)-?%\}/g;
+
+/** The executable Liquid of `text`, with every include delimited. */
+function includeSource(text: string): string {
+  return maskNonExecutableLiquid(text).replace(
+    LIQUID_TAG,
+    (_tag, body: string) => liquidTagIncludes(body),
+  );
+}
+
+/**
+ * The include lines of a `{% liquid %}` body that execute, delimited. `#`
+ * lines and the bodies of `comment` (which nests) and `raw` do not.
+ */
+function liquidTagIncludes(body: string): string {
+  const includes: string[] = [];
+  let raw = false;
+  let comments = 0;
+  for (const [, line, tag] of body.matchAll(/^[ \t]*((\w+).*)$/gm)) {
+    if (raw) raw = tag !== "endraw";
+    else if (tag === "comment") comments += 1;
+    else if (comments > 0) comments -= tag === "endcomment" ? 1 : 0;
+    else if (tag === "raw") raw = true;
+    else if (tag === "include") includes.push(`{% ${line} %}`);
+  }
+  return includes.join("\n");
+}
+
 export function includeTagNames(text: string): string[] {
   const names: string[] = [];
-  for (const match of maskNonExecutableLiquid(text).matchAll(INCLUDE_TAG)) {
+  for (const match of includeSource(text).matchAll(INCLUDE_TAG)) {
     const name = match[1] ?? match[2];
     if (name !== undefined) names.push(name);
   }
@@ -55,19 +88,27 @@ interface VariableAnalysis {
 
 const analysisCache = new Map<string, VariableAnalysis>();
 
-function addComputedVariables(text: string, names: Set<string>): void {
-  for (const tagName of includeTagNames(text)) {
-    const computed = parseComputedInclude(tagName);
-    if (computed !== undefined) names.add(computed.variable);
-  }
-}
-
 function addGlobals(
   names: Set<string>,
   globals: Record<string, unknown>,
 ): void {
   for (const name of Object.keys(globals)) {
     if (name !== "env") names.add(name);
+  }
+}
+
+/** Liquid does not analyze a quoted include name, itself a template. */
+function addIncludeNameVariables(
+  engine: ReturnType<typeof createEngine>,
+  text: string,
+  names: Set<string>,
+): void {
+  for (const name of includeTagNames(text)) {
+    if (!name.includes("{")) continue;
+    addGlobals(
+      names,
+      engine.parseAndAnalyzeSync(name, undefined, { partials: false }).globals,
+    );
   }
 }
 
@@ -99,10 +140,10 @@ export function referencedVariables(
         partials: false,
       }).globals,
     );
+    addIncludeNameVariables(engine, text, names);
   } catch (error) {
     syntaxError = (error as Error).message;
   }
-  addComputedVariables(text, names);
   const result: VariableAnalysis = {
     variables: [...names].sort(),
     ...(syntaxError !== undefined ? { syntaxError } : {}),
@@ -121,6 +162,33 @@ function relativeInclude(identity: string): string {
   return identity.startsWith("include/")
     ? identity.slice("include/".length)
     : identity;
+}
+
+/**
+ * The first include in `text` no variable value can satisfy: a constant, or a
+ * computed name whose literal start and end no fragment carries.
+ */
+export function deadInclude(
+  text: string,
+  identities: readonly string[],
+): string | undefined {
+  const constant = CONSTANT_INCLUDE.exec(includeSource(text))?.[1];
+  if (constant !== undefined) return constant;
+  const name = includeTagNames(text).find((candidate) => {
+    if (!candidate.includes("{")) return false;
+    const prefix = candidate.slice(0, candidate.indexOf("{"));
+    const suffix = candidate.slice(candidate.lastIndexOf("}") + 1);
+    return !identities.some((identity) => {
+      if (!identity.startsWith("include/")) return false;
+      const relative = relativeInclude(identity);
+      return (
+        relative.startsWith(prefix) &&
+        relative.endsWith(suffix) &&
+        relative.length > prefix.length + suffix.length
+      );
+    });
+  });
+  return name === undefined ? undefined : `"${name}"`;
 }
 
 function computedIncludeEdge(

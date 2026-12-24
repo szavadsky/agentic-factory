@@ -38,6 +38,20 @@ function blockCloseKind(token: string): LiquidBlockKind | undefined {
   return undefined;
 }
 
+interface OpenBlock {
+  kind: LiquidBlockKind;
+  depth: number;
+}
+
+/** Whether `token` closes `block`; `comment` nests, as in Liquid. */
+function closesBlock(block: OpenBlock, token: string): boolean {
+  if (blockCloseKind(token) === block.kind) block.depth -= 1;
+  else if (block.kind === "comment" && blockOpenKind(token) === "comment") {
+    block.depth += 1;
+  }
+  return block.depth === 0;
+}
+
 function isInlineComment(token: string): boolean {
   return /^\{%-?\s*#/.test(token);
 }
@@ -48,19 +62,19 @@ function isInlineComment(token: string): boolean {
  */
 export function executableLiquidSpans(text: string): LiquidSpan[] {
   const spans: LiquidSpan[] = [];
-  let skip: LiquidBlockKind | undefined;
+  let skip: OpenBlock | undefined;
   for (const match of text.matchAll(LIQUID_TOKEN)) {
     const start = match.index ?? 0;
     const token = match[0];
     const isTag = token.startsWith("{%");
     if (skip !== undefined) {
-      if (isTag && blockCloseKind(token) === skip) skip = undefined;
+      if (closesBlock(skip, token)) skip = undefined;
       continue;
     }
     if (isTag) {
       const kind = blockOpenKind(token);
       if (kind !== undefined) {
-        skip = kind;
+        skip = { kind, depth: 1 };
         continue;
       }
       if (isInlineComment(token)) continue;
@@ -79,12 +93,12 @@ export function liquidBlockSpans(
   kinds: ReadonlySet<LiquidBlockKind> = new Set(["raw", "comment"]),
 ): LiquidSpan[] {
   const spans: LiquidSpan[] = [];
-  let open: { kind: LiquidBlockKind; start: number } | undefined;
+  let open: (OpenBlock & { start: number }) | undefined;
   for (const match of text.matchAll(LIQUID_TOKEN)) {
     const start = match.index ?? 0;
     const token = match[0];
     if (open !== undefined) {
-      if (token.startsWith("{%") && blockCloseKind(token) === open.kind) {
+      if (closesBlock(open, token)) {
         const end = start + token.length;
         spans.push({
           start: open.start,
@@ -97,7 +111,7 @@ export function liquidBlockSpans(
     }
     if (!token.startsWith("{%")) continue;
     const kind = blockOpenKind(token);
-    if (kind !== undefined && kinds.has(kind)) open = { kind, start };
+    if (kind !== undefined && kinds.has(kind)) open = { kind, start, depth: 1 };
   }
   if (open !== undefined) {
     spans.push({
