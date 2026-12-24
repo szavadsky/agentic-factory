@@ -21,6 +21,7 @@ describe("KERNEL0 scenario 2 — last-call review decisions", () => {
                 {
                   id: "implement",
                   prompt: "implementer",
+                  schema: "implement",
                   alias: "implementer",
                 },
                 // Last-call reject parks on second call.
@@ -168,6 +169,7 @@ describe("KERNEL0 scenario 2 — last-call review decisions", () => {
                 {
                   id: "implement",
                   prompt: "implementer",
+                  schema: "implement",
                   alias: "implementer",
                 },
                 {

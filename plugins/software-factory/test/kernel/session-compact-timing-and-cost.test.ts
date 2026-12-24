@@ -29,6 +29,7 @@ async function resumesReviewsWhileImplementPart1() {
             {
               id: "implement",
               prompt: "implementer",
+              schema: "implement",
               alias: "implementer",
               followUp: {
                 mode: "different-model",

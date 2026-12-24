@@ -17,8 +17,8 @@ import {
 
 export { normalizeSlug, outcomeSchema, outcomeSlugSchema };
 
-/** Tolerant fallback for `any`-expectation kernel steps and unflagged flow steps. */
-export const generalOutcomeSchema = baseOutcomeSchema.loose();
+/** The shared base alone, for `any`-expectation kernel steps and configured steps with no role schema. */
+export const generalOutcomeSchema = baseOutcomeSchema.strict();
 
 /** Strict implementer outcome: base + replies, CI/CD concern, change summary, and standalone upscope. */
 const implementOutcomeSchema = baseOutcomeSchema
@@ -190,11 +190,20 @@ export function outcomeSchemaNames(): string {
   return Object.keys(OUTCOME_SCHEMAS).join(", ");
 }
 
+/** Whether `schema` declares `field`: the kernel asks a step only for what its schema accepts. */
+export function outcomeSchemaTakes(
+  schema: z.ZodType<Outcome>,
+  field: string,
+): boolean {
+  // Every kernel outcome schema is an object over the shared fields.
+  return Object.hasOwn((schema as unknown as z.ZodObject).shape, field);
+}
+
 /**
  * The outcome schema a task-flow step enforces: an explicit `step.schema`
  * wins, else the schema implied by today's flags (`qa` -> `qa`, `adjudicate`
  * -> `adjudication`, `review` -> `review`), else a non-default task-type schema,
- * else the tolerant `general` schema.
+ * else the `general` schema: the shared base and nothing more.
  */
 export function flowStepOutcomeSchema(
   step: FlowStep | undefined,

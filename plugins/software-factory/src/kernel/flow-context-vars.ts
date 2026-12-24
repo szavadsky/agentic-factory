@@ -38,6 +38,7 @@ import { flowStepOutcomeContract } from "./outcome.js";
 import { outcomeExampleVar } from "./outcome-example.js";
 import {
   outcomeSchemaPathForGoal,
+  outcomeSchemaTakes,
   taskOutcomeSchema,
 } from "./outcome-schemas.js";
 import { multirepoNote, repoWorktreesText } from "./prompt-worktrees.js";
@@ -414,11 +415,23 @@ export function promptVars(
       ),
     ),
   );
+  // QA carries its own kernel schema; every other step delivers the task
+  // type's schema. The example is narrowed to the fields this step delivers.
+  let outcomeContract: ReturnType<typeof flowStepOutcomeContract> | undefined;
+  const contractOf = () =>
+    (outcomeContract ??= flowStepOutcomeContract(
+      step,
+      task.kind,
+      taskOutcomeSchema(task, runtime.configs.process.taskTypes),
+    ));
   // The standalone escalation ask for the flow's last agent; empty when
-  // this task is part of an architect plan. QA/validate findings and the
-  // outcome example are deferred until a prompt (or its builder) reads them.
+  // this task is part of an architect plan or the step's schema takes no
+  // `upscope`. QA/validate findings and the outcome example are deferred until
+  // a prompt (or its builder) reads them.
   defineLazyPromptVar(vars, "upscope_ask", () =>
-    lastAgent ? standaloneUpscopeAsk(runtime, task, records) : "",
+    lastAgent && outcomeSchemaTakes(contractOf().schema, "upscope")
+      ? standaloneUpscopeAsk(runtime, task, records)
+      : "",
   );
   defineLazyPromptVar(vars, "findings", () => {
     if (
@@ -455,15 +468,6 @@ export function promptVars(
     "front_pack",
     () => frontPack(runtime, task, records) ?? "",
   );
-  // QA carries its own kernel schema; every other step delivers the task
-  // type's schema. The example is narrowed to the fields this step delivers.
-  let outcomeContract: ReturnType<typeof flowStepOutcomeContract> | undefined;
-  const contractOf = () =>
-    (outcomeContract ??= flowStepOutcomeContract(
-      step,
-      task.kind,
-      taskOutcomeSchema(task, runtime.configs.process.taskTypes),
-    ));
   defineLazyPromptVar(vars, "outcome_schema", () => {
     const contract = contractOf();
     const askFields = [

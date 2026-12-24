@@ -135,14 +135,19 @@ async function parksAfterRedMergedGateLetsOneGatePart2(
 
 describe("flow data drives the steps", () => {
   it("runs configured step ids in order and gates only before the review", async () => {
+    const producer = {
+      prompt: "implementer",
+      schema: "implement",
+      alias: "implementer",
+    };
     await runDispatchScenario({
       repo: {
         process: {
           flows: {
             "draft-polish": {
               steps: [
-                { id: "draft", prompt: "implementer", alias: "implementer" },
-                { id: "polish", prompt: "implementer", alias: "implementer" },
+                { id: "draft", ...producer },
+                { id: "polish", ...producer },
                 {
                   id: "critique",
                   prompt: "reviewer",

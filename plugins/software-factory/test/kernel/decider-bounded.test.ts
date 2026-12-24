@@ -32,6 +32,7 @@ import { outcome } from "./test-env.js";
 const IMPLEMENT: FlowStep = {
   id: "implement",
   prompt: "implementer",
+  schema: "implement",
   alias: "implementer",
 };
 
@@ -227,6 +228,7 @@ describe("decider bound", () => {
                 {
                   id: "implement",
                   prompt: "implementer",
+                  schema: "implement",
                   alias: "implementer",
                 },
                 { id: "checks", changeRequests: 0 },
@@ -312,6 +314,7 @@ describe("decider bound", () => {
                 {
                   id: "implement",
                   prompt: "implementer",
+                  schema: "implement",
                   alias: "implementer",
                 },
                 { id: "checks", changeRequests: 0 },

@@ -27,6 +27,7 @@ function crossHarnessFlow(otherModel: string) {
             {
               id: "implement",
               prompt: "implementer",
+              schema: "implement",
               alias: "implementer",
               followUp: {
                 mode: "different-model",

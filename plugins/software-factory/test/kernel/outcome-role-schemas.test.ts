@@ -3,9 +3,7 @@ import Ajv2020 from "ajv/dist/2020.js";
 import fs from "node:fs";
 import path from "node:path";
 import { validateFile } from "../../src/cli/commands.js";
-import { FakeHarness, fakeTurnResult } from "../../src/harness/fake/index.js";
 import { loadConfigs } from "../../src/kernel/config.js";
-import { contextPackRelPath } from "../../src/kernel/context-pack.js";
 import { invocationSchemas } from "../../src/kernel/invocation-schema.js";
 import type { InvocationSchemaContract } from "../../src/kernel/invocation-schema-types.js";
 import {
@@ -18,26 +16,11 @@ import {
   outcomeSchemaNames,
   planReturnOutcomeSchema,
 } from "../../src/kernel/outcome-schemas.js";
-import { PACK_PREP_STEP, runPackPreparer } from "../../src/kernel/pack-prep.js";
 import { packPreparerOutcomeSchema } from "../../src/kernel/pack-prep-outcome.js";
-import { goalPlan } from "../../src/kernel/plan-file.js";
-import {
-  PLAN_RETURN_STEP,
-  runArchitectReturn,
-} from "../../src/kernel/plan-review.js";
 import { outcomeSchema } from "../../src/kernel/types.js";
 import { makeTmp } from "../helpers/tmp.js";
 import { writeFile } from "../helpers/validate.js";
-import { causeText } from "./helpers.js";
-import { FINDINGS } from "./plan-review-fixtures.js";
 import { preflightFixture, preflightRefusal } from "./preflight-helpers.js";
-import {
-  cleanupFlowRepo,
-  makeRuntime,
-  setupFlowRepo,
-  whenTurn,
-} from "./s2-helpers.js";
-import { outcome } from "./test-env.js";
 
 const STRICT_ROLE_NAMES = [
   "implement",
@@ -48,6 +31,7 @@ const STRICT_ROLE_NAMES = [
   "pm",
   "plan-checker",
   "plan-review",
+  "general",
 ] as const;
 
 type StrictRole = (typeof STRICT_ROLE_NAMES)[number];
@@ -111,6 +95,12 @@ const STRICT_ROLE_TURNS: Record<StrictRole, StrictRoleTurn> = {
   },
   "plan-review": {
     prompt: "review-architect",
+    expectation: "any",
+    isTaskStep: false,
+    unoffered: { status: "upscope" },
+  },
+  general: {
+    prompt: "steward",
     expectation: "any",
     isTaskStep: false,
     unoffered: { status: "upscope" },
@@ -296,16 +286,18 @@ describe("per-role outcome schemas", () => {
         ],
         ["intent", "status: done\nsummary: updated intent\n"],
         ["subarchitecthost", "status: done\nsummary: hosted subarchitects\n"],
-        ["note", "status: done\nsummary: custom unflagged step\nextra: kept\n"],
+        ["note", "status: done\nsummary: custom unflagged step\n"],
       ];
       for (const [step, yamlText] of anyKernelFixtures) {
         const contract = processStepOutcomeContract(step, configs.process);
         const expected =
-          step === "packprep"
-            ? packPreparerOutcomeSchema
-            : step === "planreturn"
-              ? planReturnOutcomeSchema
-              : OUTCOME_SCHEMAS.general;
+          step === "decide"
+            ? OUTCOME_SCHEMAS.review
+            : step === "packprep"
+              ? packPreparerOutcomeSchema
+              : step === "planreturn"
+                ? planReturnOutcomeSchema
+                : OUTCOME_SCHEMAS.general;
         expect(contract.schema, step).toBe(expected);
         const parsed = parseOutcome(yamlText, contract.schema);
         expect(validateExpectation(parsed, contract.expectation), step).toEqual(
@@ -315,7 +307,7 @@ describe("per-role outcome schemas", () => {
         const validated = await validateFile(file, { step, repo: root });
         expect(validated.findings, step).toEqual([]);
       }
-      // The strict kernel steps refuse another role's field.
+      // Every step refuses a field its schema does not take, and names it.
       for (const [step, body, field] of [
         ["packprep", "verdict: approve", "verdict"],
         [
@@ -323,6 +315,11 @@ describe("per-role outcome schemas", () => {
           "decision: continue\nplanReviewMarks:\n  - finding: 1\n    mark: helpful",
           "decision",
         ],
+        ["note", "extra: kept", "extra"],
+        ["note", "concern: []", "concern"],
+        ["front", "verdict: approve", "verdict"],
+        ["resolve", "changeSummary: merged", "changeSummary"],
+        ["decide", "verdict: approve\ndecision: continue", "decision"],
       ] as const) {
         const yamlText = `status: done\nsummary: ok\n${body}\n`;
         const { schema } = processStepOutcomeContract(step, configs.process);
@@ -378,96 +375,48 @@ describe("per-role outcome schemas", () => {
       f.repo.cleanup();
     }
   });
-});
 
-describe("kernel step role schemas", () => {
-  it("refuses a live planreturn outcome carrying a cross-role field", async () => {
-    const { repo, goal } = setupFlowRepo();
-    const harness = new FakeHarness({ id: "fake" });
-    const runtime = await makeRuntime(repo, goal, { fake: harness });
+  it("refuses in preflight a gated step whose schema takes no verdict", async () => {
+    const f = await preflightFixture(
+      [
+        "aliases:",
+        "  architect: { harness: fake, model: arch }",
+        "  pm: { harness: fake, model: pm }",
+        "  digest: { harness: fake, model: digest }",
+        "  implementer: { harness: fake, model: impl }",
+        "  implementer-b: { harness: fake, model: impl-b }",
+        "  researcher: { harness: fake, model: research }",
+        "  reviewer: { harness: fake, model: rev }",
+        "  qa: { harness: fake, model: qa }",
+        "  steward: { harness: fake, model: steward }",
+        "  plan-checker: { harness: fake, model: check }",
+        "  intent: { harness: fake, model: intent }",
+        "  plan-reviewer: { harness: fake, model: plan-review }",
+        "  pack-preparer: { harness: fake, model: pack-prep }",
+      ].join("\n"),
+      undefined,
+      [
+        "flows:",
+        "  custom:",
+        "    steps:",
+        "      - id: review",
+        "        prompt: reviewer",
+        "        alias: reviewer",
+        "        review: true",
+        "        schema: general",
+      ].join("\n"),
+    );
     try {
-      fs.writeFileSync(
-        path.join(runtime.store.goalDir, "plan.md"),
-        "# Plan\n\n- alpha\n",
-        "utf8",
+      const err = await preflightRefusal(f.input);
+      expect(err.findings).toContainEqual(
+        expect.objectContaining({
+          key: "flows.custom.steps.review.schema",
+          message:
+            'schema "general" takes no `verdict`, which this step must deliver',
+        }),
       );
-      const packRel = contextPackRelPath(1);
-      const packPath = path.join(runtime.store.goalDir, packRel);
-      fs.mkdirSync(path.dirname(packPath), { recursive: true });
-      fs.writeFileSync(packPath, "# Pack\n", "utf8");
-      // Valid marks, but a review-only field the strict return schema refuses.
-      // `validate` only polices decision and verdict, so only the live
-      // outcomeSchema can reject this delivery.
-      harness.script(
-        (req, ctx) => {
-          ctx.writeOutcome(
-            outcome({
-              summary: "marked every finding",
-              planReviewMarks: [
-                { finding: 1, mark: "helpful" },
-                { finding: 2, mark: "helpful" },
-              ],
-              findings: ["the plan repeats itself"],
-            }),
-          );
-          return fakeTurnResult(req);
-        },
-        { when: whenTurn({ step: PLAN_RETURN_STEP }), fallback: true },
-      );
-      await runArchitectReturn(runtime, {
-        iteration: 1,
-        packRel,
-        plan: goalPlan(runtime.store.goalDir),
-        findings: FINDINGS,
-        reviewers: ["plan-reviewer"],
-      });
-      expect(harness.calls.length).toBeGreaterThan(1);
-      const records = await runtime.store.listRecords();
-      expect(
-        records.find((record) => record.step === PLAN_RETURN_STEP)?.outcome
-          ?.status,
-      ).toBe("failed");
-      const missing = records.find(
-        (record) => record.step === "plan-return-missing",
-      );
-      expect(missing?.ok).toBe(false);
-      expect(causeText(missing?.cause)).toContain("findings");
     } finally {
-      cleanupFlowRepo(repo);
-    }
-  });
-
-  it("refuses a live packprep outcome carrying a cross-role field", async () => {
-    const { repo, goal } = setupFlowRepo();
-    const harness = new FakeHarness({ id: "fake" });
-    const runtime = await makeRuntime(repo, goal, { fake: harness });
-    try {
-      // `findings` is a review field: the tolerant general schema accepts it,
-      // only the strict packprep outcomeSchema refuses it live. Each refused
-      // delivery consumes one explicit script, so the repair asks and the
-      // fallback aliases get the same stray field instead of the default.
-      for (let attempt = 0; attempt < 8; attempt++) {
-        harness.script(
-          (req, ctx) => {
-            ctx.writeOutcome(
-              outcome({
-                summary: "prepared",
-                findings: ["stray review field"],
-              }),
-            );
-            return fakeTurnResult(req);
-          },
-          { when: whenTurn({ step: PACK_PREP_STEP }) },
-        );
-      }
-      const report = await runPackPreparer(runtime, {
-        iteration: 1,
-        dataRel: "context-data.json",
-      });
-      expect(harness.calls.length).toBeGreaterThan(0);
-      expect("failure" in report).toBe(true);
-    } finally {
-      cleanupFlowRepo(repo);
+      f.repo.cleanup();
     }
   });
 });

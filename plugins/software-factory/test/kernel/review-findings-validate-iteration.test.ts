@@ -17,7 +17,12 @@ function validateFlow(iterateAuthor: boolean): Record<string, FlowDefinition> {
   return {
     "implement-review": {
       steps: [
-        { id: "implement", prompt: "implementer", alias: "implementer" },
+        {
+          id: "implement",
+          prompt: "implementer",
+          schema: "implement",
+          alias: "implementer",
+        },
         {
           id: "review",
           prompt: "reviewer",

@@ -10,6 +10,7 @@ import {
   flowStepOutcomeSchema,
   generalOutcomeSchema,
   kernelStepOutcomeSchema,
+  outcomeSchemaTakes,
   planReviewStepOutcomeSchema,
 } from "./outcome-schemas.js";
 import {
@@ -20,7 +21,7 @@ import {
   type StepOutcomeContract,
 } from "./outcome-types.js";
 import { packPreparerOutcomeSchema } from "./pack-prep-outcome.js";
-import { DECIDE_STEP } from "./pending-signal.js";
+import { DECIDE_STEP, decideStep } from "./pending-signal.js";
 import { migrateStallRoutes } from "./types/outcome.js";
 import {
   type ArchitectureFlow,
@@ -201,15 +202,16 @@ function architectureFlowStepFor(
 
 /**
  * The schema an architecture-flow step's outcome is parsed with: the
- * pack-preparer step adds `packFullSections`, a `codereview` step delivers
- * `planReview`, and every other step takes the tolerant `general` shape.
+ * pack-preparer step adds `packFullSections`, and every other step may raise
+ * `planReview` findings, which the architect return collects. Such a step has
+ * no `schema` key, so its role fixes the schema.
  */
 export function architectStepOutcomeSchema(
   step: ArchitectureFlowStep,
 ): z.ZodType<Outcome> {
-  if (step.preparesPack) return packPreparerOutcomeSchema;
-  if (step.prompt === "codereview") return planReviewStepOutcomeSchema;
-  return generalOutcomeSchema;
+  return step.preparesPack
+    ? packPreparerOutcomeSchema
+    : planReviewStepOutcomeSchema;
 }
 
 /** The same schema by step id, for a caller that holds the flows and not the step. */
@@ -233,9 +235,12 @@ export function flowStepOutcomeContract(
   schema: z.ZodType<Outcome> = outcomeSchema,
 ): StepOutcomeContract {
   const expectation = step ? stepExpectation(step) : "any";
-  const requireChangeSummary = stepRequiresChangeSummary(step, kind);
+  const stepSchema = flowStepOutcomeSchema(step, schema);
+  const requireChangeSummary =
+    stepRequiresChangeSummary(step, kind) &&
+    outcomeSchemaTakes(stepSchema, "changeSummary");
   return {
-    schema: flowStepOutcomeSchema(step, schema),
+    schema: stepSchema,
     expectation,
     requireChangeSummary,
     requireFindingsForChanges: step?.adjudicate !== undefined,
@@ -300,6 +305,10 @@ export function processStepOutcomeContract(
       step: matched.step,
       flowSteps: matched.flowSteps,
     };
+  }
+  // A signal raises the decide turn, so no configured flow lists its step.
+  if (stepId === DECIDE_STEP) {
+    return flowStepOutcomeContract(decideStep({ steps: [] }), undefined);
   }
   if (Object.hasOwn(KERNEL_TURN_STEPS, stepId)) {
     return kernelStepOutcomeContract(stepId as KernelTurnStep);

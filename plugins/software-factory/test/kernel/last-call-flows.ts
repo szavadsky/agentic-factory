@@ -9,7 +9,12 @@ export function lastCallReviewFlows(): Record<string, unknown> {
   return {
     "implement-review": {
       steps: [
-        { id: "implement", prompt: "implementer", alias: "implementer" },
+        {
+          id: "implement",
+          prompt: "implementer",
+          schema: "implement",
+          alias: "implementer",
+        },
         {
           id: "qa",
           prompt: "qa",
@@ -35,7 +40,12 @@ export function oneChangeReviewFlows(): Record<string, unknown> {
   return {
     "implement-review": {
       steps: [
-        { id: "implement", prompt: "implementer", alias: "implementer" },
+        {
+          id: "implement",
+          prompt: "implementer",
+          schema: "implement",
+          alias: "implementer",
+        },
         {
           id: "qa",
           prompt: "qa",
@@ -61,7 +71,12 @@ export function lastCallSpikeFlows(): Record<string, unknown> {
   return {
     spike: {
       steps: [
-        { id: "implement", prompt: "implementer", alias: "researcher" },
+        {
+          id: "implement",
+          prompt: "implementer",
+          schema: "implement",
+          alias: "researcher",
+        },
         {
           id: "review",
           prompt: "reviewer",

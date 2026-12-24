@@ -275,6 +275,7 @@ describe("declined session, fallback leg, and cleanliness-revision message", () 
           step: {
             id: "implement",
             prompt: "implementer",
+            schema: "implement",
             alias: "implementer",
           },
           iteration: 1,

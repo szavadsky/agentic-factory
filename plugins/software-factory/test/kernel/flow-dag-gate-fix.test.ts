@@ -22,12 +22,14 @@ describe("fix-turn no-progress debounce in DAG flows", () => {
                 {
                   id: "implement",
                   prompt: "implementer",
+                  schema: "implement",
                   alias: "implementer",
                   after: [],
                 },
                 {
                   id: "polish",
                   prompt: "implementer",
+                  schema: "implement",
                   alias: "implementer",
                   after: ["implement"],
                 },

@@ -36,6 +36,7 @@ const CUSTOM_TYPE_PROCESS = [
   "    steps:",
   "      - id: implement",
   "        prompt: implementer",
+  "        schema: implement",
   "        alias: implementer",
   ...SPIKE_ONLY_DEFAULTS,
   "  feature:",

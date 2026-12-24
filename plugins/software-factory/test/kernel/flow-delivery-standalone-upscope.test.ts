@@ -349,6 +349,23 @@ describe("standalone reviewer-less upscope", () => {
             "review",
           ).upscope_ask,
         ).toContain(pack);
+        // A last agent whose schema takes no `upscope` is not asked for one.
+        expect(
+          promptVars(
+            runtime,
+            solo,
+            "/worktrees/demo-tasks/solo",
+            records,
+            1,
+            {
+              steps: [
+                { id: "note", prompt: "implementer", alias: "implementer" },
+              ],
+            },
+            undefined,
+            "note",
+          ).upscope_ask,
+        ).toBe("");
       },
       assert: ({ dispatch, goalDir, records, state }) => {
         expect(dispatch.reason).toBe("boundary");
