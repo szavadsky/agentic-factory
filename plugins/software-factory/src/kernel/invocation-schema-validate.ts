@@ -1,7 +1,10 @@
 /** Evaluates flattened JSON Schema payloads through Zod's fromJSONSchema. */
 
-import { z } from "zod";
 import { errorMessage } from "../core/text.js";
+import {
+  compileNode,
+  constraintEvaluator,
+} from "./invocation-schema-compile.js";
 import { isJsonObject } from "./json-schema.js";
 import type { JsonNode } from "./json-schema-types.js";
 
@@ -17,162 +20,6 @@ interface IssueLike {
   message?: string;
   keys?: readonly string[];
   errors?: readonly (readonly IssueLike[])[];
-}
-
-const compiled = new WeakMap<object, z.ZodType>();
-const constraintCompiled = new WeakMap<RawNode, Map<string, z.ZodType>>();
-
-/** Keywords Zod's fromJSONSchema only compiles under an explicit `type`. */
-const UNTYPED_CONSTRAINT_KEYS = [
-  "minimum",
-  "maximum",
-  "exclusiveMinimum",
-  "exclusiveMaximum",
-  "multipleOf",
-  "minLength",
-  "maxLength",
-  "pattern",
-  "format",
-  "minItems",
-  "maxItems",
-  "uniqueItems",
-  "contains",
-  "minContains",
-  "maxContains",
-  "items",
-  "prefixItems",
-  "minProperties",
-  "maxProperties",
-  "required",
-  "properties",
-  "additionalProperties",
-  "patternProperties",
-  "propertyNames",
-] as const;
-
-function compileZod(schema: RawNode): z.ZodType {
-  return z.fromJSONSchema(schema as Parameters<typeof z.fromJSONSchema>[0], {
-    registry: z.registry(),
-  });
-}
-
-const oneOfStripped = new WeakMap<RawNode, RawNode>();
-const STRIPPED_SUBSCHEMA_KEYS = new Set([
-  "allOf",
-  "anyOf",
-  "properties",
-  "patternProperties",
-  "additionalProperties",
-  "items",
-  "prefixItems",
-]);
-
-function stripOneOfValue(key: string, value: unknown): unknown {
-  if (!STRIPPED_SUBSCHEMA_KEYS.has(key)) return value;
-  if (Array.isArray(value)) {
-    let changed = false;
-    const mapped = value.map((item) => {
-      if (!isJsonObject(item)) return item;
-      const stripped = stripOneOf(item as RawNode);
-      if (stripped !== item) changed = true;
-      return stripped;
-    });
-    return changed ? mapped : value;
-  }
-  if (key === "properties" || key === "patternProperties") {
-    if (!isJsonObject(value)) return value;
-    let changed = false;
-    const mapped: RawNode = {};
-    for (const [prop, child] of Object.entries(value)) {
-      if (!isJsonObject(child)) {
-        mapped[prop] = child;
-        continue;
-      }
-      const stripped = stripOneOf(child as RawNode);
-      if (stripped !== child) changed = true;
-      mapped[prop] = stripped;
-    }
-    return changed ? mapped : value;
-  }
-  if (isJsonObject(value)) return stripOneOf(value as RawNode);
-  return value;
-}
-
-function stripOneOf(schema: RawNode): RawNode {
-  const cached = oneOfStripped.get(schema);
-  if (cached !== undefined) return cached;
-  const out: RawNode = {};
-  oneOfStripped.set(schema, out);
-  let changed = schema.oneOf !== undefined;
-  for (const [key, value] of Object.entries(schema)) {
-    if (key === "oneOf") continue;
-    const next = stripOneOfValue(key, value);
-    if (next !== value) changed = true;
-    out[key] = next;
-  }
-  const result = changed ? out : schema;
-  oneOfStripped.set(schema, result);
-  return result;
-}
-
-function compileNode(schema: RawNode): z.ZodType {
-  const cached = compiled.get(schema);
-  if (cached !== undefined) return cached;
-  const zodSchema = compileZod(stripOneOf(schema));
-  compiled.set(schema, zodSchema);
-  return zodSchema;
-}
-
-function evaluator(schema: JsonNode): z.ZodType {
-  return compileNode(schema as RawNode);
-}
-
-function payloadType(value: unknown): string | undefined {
-  if (value === null) return "null";
-  if (Array.isArray(value)) return "array";
-  switch (typeof value) {
-    case "string":
-      return "string";
-    case "number":
-      return "number";
-    case "boolean":
-      return "boolean";
-    case "object":
-      return "object";
-    default:
-      return undefined;
-  }
-}
-
-/**
- * Zod compiles a schema node without a `type` to `any` and drops every
- * constraint keyword on it, so an `allOf` branch like `{ maximum: 3 }` would
- * pass any payload. Compiling the node's constraints under the payload's own
- * JSON type enforces them with Zod's paths and wording; keywords belonging to
- * another type stay vacuous.
- */
-function constraintEvaluator(
-  schema: RawNode,
-  value: unknown,
-): z.ZodType | undefined {
-  const type = payloadType(value);
-  if (type === undefined) return undefined;
-  let byType = constraintCompiled.get(schema);
-  const cached = byType?.get(type);
-  if (cached !== undefined) return cached;
-  const stripped = stripOneOf(schema);
-  const node: RawNode = { type };
-  for (const key of UNTYPED_CONSTRAINT_KEYS) {
-    if (stripped[key] !== undefined) node[key] = stripped[key];
-  }
-  if (Object.keys(node).length === 1) return undefined;
-  const zodSchema = compileZod(node);
-  if (byType === undefined) {
-    byType = new Map();
-    constraintCompiled.set(schema, byType);
-  }
-  byType.set(type, zodSchema);
-  return zodSchema;
 }
 
 /** Limits Zod drops unless the node also carries `items` or `properties`. */
@@ -379,6 +226,34 @@ function checkObjectChildren(
   }
 }
 
+/** Counts the elements fully satisfying `contains`, stripped from baseline schemas. */
+function checkContains(
+  schema: RawNode,
+  value: readonly unknown[],
+  path: readonly PropertyKey[],
+  out: string[],
+): void {
+  if (schema.contains === undefined) return;
+  const min = typeof schema.minContains === "number" ? schema.minContains : 1;
+  const max =
+    typeof schema.maxContains === "number" ? schema.maxContains : undefined;
+  let matches = 0;
+  for (const item of value) {
+    if (max === undefined ? matches >= min : matches > max) break;
+    if (checkSubschema(schema.contains, item, path).matches) matches++;
+  }
+  if (matches < min) {
+    out.push(
+      `${pathText(path)}: Array must contain at least ${min} matching ${min === 1 ? "element" : "elements"}; found ${matches}`,
+    );
+  }
+  if (max !== undefined && matches > max) {
+    out.push(
+      `${pathText(path)}: Array must contain at most ${max} matching ${max === 1 ? "element" : "elements"}`,
+    );
+  }
+}
+
 function checkArrayChildren(
   schema: RawNode,
   value: readonly unknown[],
@@ -413,7 +288,10 @@ function checkConstraints(
     }
   }
   if (isJsonObject(value)) checkObjectChildren(schema, value, path, out);
-  if (Array.isArray(value)) checkArrayChildren(schema, value, path, out);
+  if (Array.isArray(value)) {
+    checkContains(schema, value, path, out);
+    checkArrayChildren(schema, value, path, out);
+  }
 }
 
 function pathText(path: readonly PropertyKey[]): string {
@@ -466,7 +344,7 @@ export function evaluateFlatSchema(
 ): { findings: string[]; fault?: string } {
   try {
     const findings: string[] = [];
-    const result = evaluator(schema).safeParse(value);
+    const result = compileNode(schema as RawNode).safeParse(value);
     if (!result.success) {
       collectIssues(
         result.error.issues as unknown as readonly IssueLike[],
