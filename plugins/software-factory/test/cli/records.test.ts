@@ -2,7 +2,7 @@ import { afterAll, beforeAll, describe, expect, it } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
 import yaml from "yaml";
-import { z } from "zod";
+import Ajv2020 from "ajv/dist/2020.js";
 import { dispatch } from "../../src/cli/dispatch.js";
 import type { StepRecord } from "../../src/kernel/types.js";
 import { makeTmp } from "../helpers/tmp.js";
@@ -186,20 +186,25 @@ describe("factory records", () => {
       expect(written.code).toBe(0);
       const exported = JSON.parse(
         fs.readFileSync(path.join(dir, "record.schema.json"), "utf8"),
-      ) as Parameters<typeof z.fromJSONSchema>[0];
-      const validator = z.fromJSONSchema(exported);
+      ) as Record<string, unknown>;
+      const validator = new Ajv2020({
+        strict: true,
+        validateFormats: false,
+      }).compile(exported);
 
       const printed = await runRecords(["--json"]);
       expect(printed.code).toBe(0);
       const records = JSON.parse(printed.out) as StepRecord[];
       const failures: string[] = [];
       for (const record of records) {
-        const parsed = validator.safeParse(record);
-        if (!parsed.success) {
-          const issue = parsed.error.issues[0]!;
-          failures.push(
-            `${record.seq}: ${issue.path.join(".") || "(root)"}: ${issue.message}`,
-          );
+        const seq = record.seq;
+        const valid = validator(record);
+        if (!valid) {
+          const error = validator.errors?.[0];
+          const where =
+            (error?.instancePath ?? "").slice(1).replaceAll("/", ".") ||
+            "(root)";
+          failures.push(`${seq}: ${where}: ${error?.message ?? "invalid"}`);
         }
       }
       expect(failures).toEqual([]);
@@ -207,7 +212,7 @@ describe("factory records", () => {
 
       // Optional record fields and protocol infra stops must stay accepted.
       expect(
-        validator.safeParse({
+        validator({
           seq: 10,
           iteration: 2,
           step: "checks",
@@ -216,7 +221,7 @@ describe("factory records", () => {
           reusedFrom: 7,
           stop: { kind: "infra", cause: "protocol", details: "bad frame" },
           startedAt: new Date(0).toISOString(),
-        }).success,
+        }),
       ).toBe(true);
     } finally {
       fs.rmSync(dir, { recursive: true, force: true });

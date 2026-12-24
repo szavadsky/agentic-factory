@@ -1,10 +1,13 @@
 import { describe, expect, it } from "bun:test";
+import Ajv2020 from "ajv/dist/2020.js";
 import fs from "node:fs";
 import path from "node:path";
 import { validateFile } from "../../src/cli/commands.js";
 import { FakeHarness, fakeTurnResult } from "../../src/harness/fake/index.js";
 import { loadConfigs } from "../../src/kernel/config.js";
 import { contextPackRelPath } from "../../src/kernel/context-pack.js";
+import { invocationSchemas } from "../../src/kernel/invocation-schema.js";
+import type { InvocationSchemaContract } from "../../src/kernel/invocation-schema-types.js";
 import {
   parseOutcome,
   processStepOutcomeContract,
@@ -47,6 +50,73 @@ const STRICT_ROLE_NAMES = [
   "plan-review",
 ] as const;
 
+type StrictRole = (typeof STRICT_ROLE_NAMES)[number];
+
+type StrictRoleTurn = Omit<InvocationSchemaContract, "outcomeSchema"> & {
+  unoffered: Record<string, unknown>;
+};
+
+const STRICT_ROLE_TURNS: Record<StrictRole, StrictRoleTurn> = {
+  implement: {
+    prompt: "implementer",
+    expectation: "any",
+    isTaskStep: true,
+    taskKind: "development",
+    requireChangeSummary: true,
+    extraFields: ["changeSummary", "cicdConcern"],
+    unoffered: { status: "bogus" },
+  },
+  review: {
+    prompt: "reviewer",
+    expectation: "review",
+    isTaskStep: true,
+    lastCall: true,
+    requireChangeSummary: true,
+    extraFields: ["changeSummary"],
+    unoffered: { verdict: "changes" },
+  },
+  adjudication: {
+    prompt: "adjudicator",
+    expectation: "review",
+    isTaskStep: true,
+    lastCall: true,
+    requireChangeSummary: true,
+    extraFields: ["changeSummary"],
+    unoffered: { verdict: "changes" },
+  },
+  qa: {
+    prompt: "qa",
+    expectation: "qa",
+    isTaskStep: true,
+    lastCall: true,
+    unoffered: { qa: { verdict: "changes", findings: ["x"] } },
+  },
+  architect: {
+    prompt: "architect",
+    expectation: "architect",
+    isTaskStep: false,
+    unoffered: { status: "upscope" },
+  },
+  pm: {
+    prompt: "pm",
+    expectation: "any",
+    isTaskStep: false,
+    unoffered: { status: "upscope" },
+  },
+  "plan-checker": {
+    prompt: "plan-checker",
+    expectation: "any",
+    isTaskStep: false,
+    unoffered: { status: "upscope" },
+  },
+  "plan-review": {
+    prompt: "review-architect",
+    expectation: "any",
+    isTaskStep: false,
+    unoffered: { status: "upscope" },
+  },
+};
+
 describe("per-role outcome schemas", () => {
   it("maps every outcomeSchema field to at least one strict role and rejects cross-role fields", () => {
     const covered = new Set<string>();
@@ -83,6 +153,36 @@ describe("per-role outcome schemas", () => {
         () => parseOutcome(text, OUTCOME_SCHEMAS[role]),
         `${role} ${field}`,
       ).toThrow(field);
+    }
+  });
+
+  it("emits a turn schema per strict role that Ajv's strict mode compiles and that refuses unknown, unoffered, and missing-required input", () => {
+    const ajv = new Ajv2020({ strict: true, validateFormats: false });
+    for (const name of STRICT_ROLE_NAMES) {
+      const { unoffered, ...turn } = STRICT_ROLE_TURNS[name];
+      const entry = invocationSchemas({
+        ...turn,
+        outcomeSchema: OUTCOME_SCHEMAS[name],
+      }).find((candidate) => candidate.kind === "outcome");
+      if (!entry) throw new Error(`${name}: no outcome schema`);
+      const validate = ajv.compile(
+        entry.schema as unknown as Record<string, unknown>,
+      );
+      const examples = (entry.schema as { examples?: unknown[] }).examples;
+      const example = examples?.[0];
+      if (example === undefined) throw new Error(`${name}: no example`);
+      expect(validate(example), `${name} example`).toBe(true);
+      const value = example as Record<string, unknown>;
+      expect(
+        validate({ ...value, unknownField: true }),
+        `${name} unknown field`,
+      ).toBe(false);
+      expect(
+        validate({ ...value, ...unoffered }),
+        `${name} unoffered value`,
+      ).toBe(false);
+      const { summary: _summary, ...missing } = value;
+      expect(validate(missing), `${name} missing required field`).toBe(false);
     }
   });
 

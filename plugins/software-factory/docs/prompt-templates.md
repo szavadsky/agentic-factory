@@ -232,6 +232,14 @@ generic `outcome.schema.json` when the step has no narrowed contract). A
 template that names a file under `{{ schemas_dir }}/` must name one
 `factory schemas --out` writes; the lint gate rejects any other name.
 
+The exported JSON Schemas and the launch-folder schemas are written for agents,
+editors and the artifact LSP; Zod decides what the kernel accepts. Zod's export
+leaves out what JSON Schema cannot express — rules across fields (such as unique
+gate names in `infra.yaml` or a process task type's declared group) and
+transforms (strings are trimmed before length checks). JSON Schema `format` is
+an annotation, not a check; Zod emits a pattern beside it for date-time. A
+value an exported schema accepts can still fail `factory validate`.
+
 ## See every render before a run
 
 ```bash

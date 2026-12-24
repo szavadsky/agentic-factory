@@ -1,0 +1,1 @@
+- Contributors: schema tests validate exported and launch-folder JSON Schemas with Ajv strict mode instead of importing them back into Zod, and the docs state what Zod's export leaves out.

@@ -1,6 +1,7 @@
 import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
+import Ajv2020 from "ajv/dist/2020.js";
 import { parse as parseYaml } from "yaml";
 import { runProcess } from "../../src/core/proc.js";
 import { deliverableTargetsFor } from "../../src/kernel/agent/launch-folder-validation.js";
@@ -75,6 +76,13 @@ describe("launch folder invocation schemas and deliverable validation", () => {
         ) as SchemaObj;
         expect(containsRefOrDefs(parsed)).toBe(false);
         expect(Array.isArray(parsed.examples)).toBe(true);
+        const validateExample = new Ajv2020({
+          strict: true,
+          validateFormats: false,
+        }).compile(parsed);
+        for (const example of parsed.examples as unknown[]) {
+          expect(validateExample(example)).toBe(true);
+        }
       }
       fs.mkdirSync(path.dirname(session.outcomePath), { recursive: true });
       fs.writeFileSync(session.outcomePath, "status: done\nsummary: ok\n");

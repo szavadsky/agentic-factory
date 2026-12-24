@@ -1,4 +1,5 @@
 import { describe, expect, it } from "bun:test";
+import Ajv2020 from "ajv/dist/2020.js";
 import { stringify as stringifyYaml } from "yaml";
 import { z } from "zod";
 import { narrowingAdvisories } from "../../src/kernel/acceptance/advisory.js";
@@ -354,6 +355,90 @@ describe("invocationSchemas narrowing", () => {
       note("decision", "missing required field"),
       note("forward", "unexpected field"),
       note("status", 'unexpected value "upscope"'),
+    ]);
+  });
+});
+
+describe("invocationSchemas Ajv strict mode", () => {
+  it("compiles every emitted schema and validates each embedded example", () => {
+    const contracts: Contract[] = [];
+    for (const [name, prompt, expectation] of SHIPPED) {
+      const outcomeSchema = NARROWED_OUTCOME_SCHEMAS[name];
+      if (!outcomeSchema) {
+        throw new Error(`missing narrowed outcome schema for "${name}"`);
+      }
+      contracts.push(contractFor(outcomeSchema, prompt, expectation));
+    }
+    const task = variant(
+      contractFor(OUTCOME_SCHEMAS.implement, "implementer", "any"),
+      { isTaskStep: true },
+    );
+    contracts.push(task);
+    contracts.push(variant(task, { extraFields: ["upscope"] }));
+    contracts.push(
+      variant(task, {
+        taskKind: "development",
+        requireChangeSummary: true,
+        extraFields: ["changeSummary", "cicdConcern"],
+      }),
+      variant(contractFor(OUTCOME_SCHEMAS.review, "reviewer", "review"), {
+        isTaskStep: true,
+        lastCall: true,
+        requireChangeSummary: true,
+        extraFields: ["changeSummary"],
+      }),
+      variant(contractFor(OUTCOME_SCHEMAS.qa, "qa", "qa"), {
+        isTaskStep: true,
+        lastCall: true,
+      }),
+      variant(contractFor(OUTCOME_SCHEMAS.pm, "pm", "any"), {
+        epicsAttributable: false,
+      }),
+      contractFor(OUTCOME_SCHEMAS.outcome, "architect", "architect"),
+      contractFor(OUTCOME_SCHEMAS.outcome, "pm", "any"),
+      variant(contractFor(OUTCOME_SCHEMAS.outcome, "pm", "any"), {
+        isTaskStep: true,
+        extraFields: ["upscope"],
+      }),
+      contractFor(OUTCOME_SCHEMAS.general, "front", "any", { step: "front" }),
+      contractFor(OUTCOME_SCHEMAS.pm, "pm", "any", { step: "pm" }),
+      contractFor(OUTCOME_SCHEMAS.general, "front-type", "any", {
+        step: "front-type",
+      }),
+      contractFor(OUTCOME_SCHEMAS.general, "infra", "any", { step: "infra" }),
+      contractFor(OUTCOME_SCHEMAS.outcome, "architect", "architect", {
+        deliverables: ["outcome", "class", "task", "hold", "infra"],
+      }),
+    );
+
+    const ajv = new Ajv2020({ strict: true, validateFormats: false });
+    const kinds = new Set<string>();
+    let schemas = 0;
+    for (const contract of contracts) {
+      const label = `${contract.prompt}/${contract.expectation}`;
+      for (const entry of invocationSchemas(contract)) {
+        kinds.add(entry.kind);
+        schemas += 1;
+        const validate = ajv.compile(entry.schema as SchemaObj);
+        const examples = (entry.schema as SchemaObj).examples;
+        if (!Array.isArray(examples) || examples.length === 0) {
+          throw new Error(`${label} ${entry.kind}: no example`);
+        }
+        for (const example of examples) {
+          expect(
+            validate(example),
+            `${label} ${entry.kind}: ${JSON.stringify(validate.errors)}`,
+          ).toBe(true);
+        }
+      }
+    }
+    expect(schemas).toBeGreaterThan(0);
+    expect([...kinds].sort()).toEqual([
+      "class",
+      "hold",
+      "infra",
+      "outcome",
+      "task",
     ]);
   });
 });
