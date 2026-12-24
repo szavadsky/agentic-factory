@@ -19,7 +19,10 @@ import type { OutcomeExpectation } from "../../src/kernel/outcome-types.js";
 import { authoredTaskFrontmatterSchema } from "../../src/kernel/prompt-schema.js";
 import {
   containsRefOrDefs,
+  itemsOf,
   missingDescriptions,
+  narrowedOffer,
+  offerOf,
   props,
   type SchemaObj,
 } from "./invocation-schema-helpers.js";
@@ -77,11 +80,6 @@ function variant(contract: Contract, overrides: Partial<Contract>): Contract {
   return { ...contract, ...overrides };
 }
 
-function itemProps(node: SchemaObj | undefined): Record<string, SchemaObj> {
-  const found = node?.items;
-  return props(found && typeof found === "object" ? (found as SchemaObj) : {});
-}
-
 function enumOf(node: SchemaObj | undefined): unknown[] {
   return Array.isArray(node?.enum) ? node.enum : [];
 }
@@ -92,6 +90,49 @@ function concern(extra: SchemaObj = {}): SchemaObj {
 
 function note(path: string, message: string): string {
   return `invocation schema: $.${path}: ${message}`;
+}
+
+/** The export itself, not only the notes: the table's offer, left unsealed. */
+function expectExportedOffer(
+  contract: Contract,
+  removed: Removed,
+  base: SchemaObj,
+  schema: SchemaObj,
+  added: readonly string[],
+): void {
+  const label = `${contract.prompt}/${contract.expectation}/${contract.isTaskStep}`;
+  const taskStep = contract.isTaskStep === true;
+  const baseProps = props(base);
+  const offered = props(schema);
+  const verdict = contract.lastCall ? "changes" : undefined;
+  expect(offerOf(schema), label).toEqual(
+    narrowedOffer(
+      base,
+      removed,
+      { status: taskStep ? undefined : "upscope", verdict },
+      added,
+    ),
+  );
+  expect(offerOf(itemsOf(offered.concerns)), label).toEqual(
+    narrowedOffer(
+      itemsOf(baseProps.concerns),
+      contract.expectation === "review" ? [] : ["dismiss"],
+      { kind: taskStep ? undefined : "upscope" },
+    ),
+  );
+  if (baseProps.steerRoutes) {
+    expect(offerOf(itemsOf(offered.steerRoutes)), label).toEqual(
+      narrowedOffer(
+        itemsOf(baseProps.steerRoutes),
+        contract.epicsAttributable === false ? ["epics"] : [],
+      ),
+    );
+  }
+  if (baseProps.qa) {
+    expect(offerOf(offered.qa), label).toEqual(
+      narrowedOffer(baseProps.qa, [], { verdict }),
+    );
+  }
 }
 
 describe("flattenJsonSchema", () => {
@@ -164,7 +205,7 @@ describe("invocationSchemas narrowing", () => {
     }
   });
 
-  it("names every narrowing difference for each shipped outcome and stays silent within the offer", () => {
+  it("exports each shipped outcome's offer and names every narrowing difference from it", () => {
     const removable: Record<string, unknown> = {
       forward: [],
       upscope: "no",
@@ -236,7 +277,7 @@ describe("invocationSchemas narrowing", () => {
           keep(kept, note("qa.verdict", 'unexpected value "changes"')),
         );
       }
-      if (itemProps(baseProps.steerRoutes).epics !== undefined) {
+      if (props(itemsOf(baseProps.steerRoutes)).epics !== undefined) {
         const kept = contract.epicsAttributable !== false;
         push(
           {
@@ -254,6 +295,7 @@ describe("invocationSchemas narrowing", () => {
         const { [key]: _removed, ...withoutKey } = example;
         push(withoutKey, [note(key, "missing required field")]);
       }
+      expectExportedOffer(contract, removed, base, schema, added);
       expect(containsRefOrDefs(schema), label).toBe(false);
       expect(missingDescriptions(schema), label).toEqual([]);
       for (const [value, expected] of cases) {
@@ -290,6 +332,15 @@ describe("invocationSchemas narrowing", () => {
         lastCall: true,
       }),
       ["forward", "upscope", "changeSummary"],
+    );
+    check(
+      variant(contractFor(OUTCOME_SCHEMAS.review, "reviewer", "review"), {
+        isTaskStep: true,
+        lastCall: true,
+        requireChangeSummary: true,
+        extraFields: ["changeSummary"],
+      }),
+      ["forward", "upscope"],
     );
     check(
       variant(contractFor(OUTCOME_SCHEMAS.qa, "qa", "qa"), {
