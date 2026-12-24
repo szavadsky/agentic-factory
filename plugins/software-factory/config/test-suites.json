@@ -68,6 +68,7 @@
         "test/kernel/invocation-schema-union.test.ts",
         "test/kernel/invocation-schema-property-names.test.ts",
         "test/kernel/invocation-schema-contains.test.ts",
+        "test/kernel/invocation-schema-enum.test.ts",
         "test/kernel/agent-unfinished-turn.test.ts",
         "test/kernel/agent.test.ts",
         "test/kernel/analysis-branch-sync.test.ts",

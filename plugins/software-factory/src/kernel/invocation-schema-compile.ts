@@ -135,11 +135,11 @@ function payloadType(value: unknown): string | undefined {
 }
 
 /**
- * Zod compiles a schema node without a `type` to `any` and drops every
- * constraint keyword on it, so an `allOf` branch like `{ maximum: 3 }` would
- * pass any payload. Compiling the node's constraints under the payload's own
- * JSON type enforces them with Zod's paths and wording; keywords belonging to
- * another type stay vacuous.
+ * Zod compiles a schema node without a `type` to `any`, and one with `enum` or
+ * `const` to those members alone, dropping every constraint keyword on it: an
+ * `allOf` branch like `{ maximum: 3 }` would pass any payload. Compiling the
+ * node's constraints under the payload's own JSON type enforces them with Zod's
+ * paths and wording; keywords belonging to another type stay vacuous.
  */
 export function constraintEvaluator(
   schema: RawNode,

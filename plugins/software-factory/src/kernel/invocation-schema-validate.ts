@@ -49,7 +49,7 @@ function checkDroppedLimits(
   }
 }
 
-/** Enforces an untyped node's own constraint keywords against the payload. */
+/** Enforces the constraint keywords Zod drops from a node: untyped, or compiled from `enum`/`const` alone. */
 function checkNodeConstraints(
   schema: RawNode,
   value: unknown,
@@ -57,7 +57,11 @@ function checkNodeConstraints(
   out: string[],
 ): void {
   checkDroppedLimits(schema, value, path, out);
-  if (schema.type !== undefined || schema.$ref !== undefined) return;
+  const compiledAsTyped =
+    schema.type !== undefined &&
+    schema.enum === undefined &&
+    schema.const === undefined;
+  if (compiledAsTyped || schema.$ref !== undefined) return;
   const candidate = constraintEvaluator(schema, value);
   if (candidate === undefined) return;
   const result = candidate.safeParse(value);
@@ -66,7 +70,7 @@ function checkNodeConstraints(
 }
 
 interface SubschemaResult {
-  /** Subschema passes stripped Zod evaluation and the untyped guard. */
+  /** Subschema passes stripped Zod evaluation and the dropped-constraint guard. */
   matches: boolean;
   /** Stripped Zod evaluation accepts the subschema. */
   accepted: boolean;
@@ -74,7 +78,7 @@ interface SubschemaResult {
   findings: string[];
 }
 
-/** Fully evaluates one subschema: stripped Zod evaluation plus the untyped-constraint guard. */
+/** Fully evaluates one subschema: stripped Zod evaluation plus the dropped-constraint guard. */
 function checkSubschema(
   schema: unknown,
   value: unknown,
