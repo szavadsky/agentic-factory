@@ -30,6 +30,8 @@ interface WriteInput {
   texts?: ReadonlyMap<string, string>;
   /** Slugs running right now; a fold into one is rejected even though its snapshot status still reads ready. */
   running?: RunningSlugs;
+  /** Folds whose previous text is unknown here; the fold-only check skips them. */
+  unreadFolds?: ReadonlySet<string>;
   taskTypes: Record<string, TaskTypeDefinition> | undefined;
 }
 
@@ -111,7 +113,7 @@ export function concernWrites(input: WriteInput): ConcernWrites {
       writes.folded.add(task.slug);
       const finding = foldTargetFinding(input, task);
       if (finding) writes.findings.push(finding);
-      if (beforeTask) {
+      if (beforeTask && !input.unreadFolds?.has(task.slug)) {
         writes.findings.push(...foldEditFindings(task.slug, beforeTask, task));
       }
     }

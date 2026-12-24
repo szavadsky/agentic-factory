@@ -78,6 +78,26 @@ export interface StoredPlanSnapshot {
   packedText?: string;
 }
 
+/** Digests of one task file's exact text, one per form a check compares. */
+export interface TaskDigest {
+  /** The whole file. */
+  text: string;
+  /** Every parsed field but `deps`; absent when the file does not parse. */
+  rest?: string;
+}
+
+/** A PM turn's start-of-turn task texts as the folder's self-check can rebuild them. */
+export interface TaskOriginals {
+  /** The texts to judge the turn against; unjudged files read as untouched. */
+  snapshot: Map<string, string>;
+  /** Present with unjudged files: the same texts with those read as edited. */
+  asEdited?: Map<string, string>;
+  /** Files whose facts carry no digest, left to the kernel. */
+  unjudged: string[];
+  /** Edited files that gained concerns over a text that cannot be rebuilt. */
+  unreadFolds: Set<string>;
+}
+
 /** The outcome fields this turn's step gates. */
 export interface TurnContract {
   expectation: OutcomeExpectation;
@@ -108,7 +128,12 @@ export interface AcceptanceFacts extends TurnContract {
   checks: readonly StepCheck[];
   planEdit?: PlanEdit;
   /** A PM ladder turn's rung check, judged after the turn. */
-  pm?: { check: PmCheck; history: PmHistory };
+  pm?: {
+    check: PmCheck;
+    history: PmHistory;
+    /** Folder facts only: the task texts the records-root redaction changed. */
+    taskDigests?: ReadonlyMap<string, TaskDigest>;
+  };
   /** Advisory only: a violation is reported and rejects nothing. */
   narrowing?: NarrowingSchemas;
 }

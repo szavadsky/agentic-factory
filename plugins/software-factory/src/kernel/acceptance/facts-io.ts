@@ -3,6 +3,7 @@
 import { gunzipSync, gzipSync } from "node:zlib";
 import type { AcceptanceFacts, StoredPlanSnapshot } from "./types.js";
 import type { PlanSnapshot } from "../pm/types.js";
+import { taskDigests } from "./task-originals.js";
 
 /** Step-relative name of the facts file beside `validate.ts`. */
 export const ACCEPTANCE_FILE = "acceptance.json";
@@ -37,7 +38,7 @@ function storedPlans(
  * plan snapshots carry a scope and packed text, so no sibling plan's path or
  * readable text enters the folder. `redact` rewrites
  * every string value, so a folder that must not name the records root can
- * redact before JSON escaping hides the root.
+ * redact before JSON escaping hides the root. A task text that redaction changes gets digests of its exact text beside it, so the self-check can still compare.
  */
 export function encodeFacts(
   facts: AcceptanceFacts,
@@ -48,6 +49,15 @@ export function encodeFacts(
         ...facts,
         pm: {
           ...facts.pm,
+          ...(redact
+            ? {
+                taskDigests: taskDigests(
+                  facts.pm.check.taskSnapshot,
+                  redact,
+                  facts.process.taskTypes,
+                ),
+              }
+            : {}),
           check: {
             ...facts.pm.check,
             plansBefore: storedPlans(facts.pm.check.plansBefore),

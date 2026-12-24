@@ -671,6 +671,7 @@
       "hangBoundSec": 600,
       "files": [
         "test/kernel/acceptance-parity.test.ts",
+        "test/kernel/acceptance-records-root.test.ts",
         "test/kernel/acpx-session-retention.test.ts",
         "test/kernel/arch-outcome-decisions.test.ts",
         "test/kernel/cause.test.ts",

@@ -15,12 +15,14 @@ import type { JsonNode } from "../json-schema-types.js";
 import { generalOutcomeSchema, taskOutcomeSchema } from "../outcome-schemas.js";
 import { resolvePlan } from "../plan-file.js";
 import { validatePmTurn } from "../pm/turn-check.js";
+import type { PmCheck, PmHistory } from "../pm/turn-check-types.js";
 import type { PlanSnapshot } from "../pm/types.js";
 import { createFolderStore } from "../store.js";
 import type { Outcome } from "../types.js";
 import { narrowingAdvisories } from "./advisory.js";
 import { acceptanceFindings, planEditFindings } from "./checks.js";
 import { decodeFacts, unpackPlanText } from "./facts-io.js";
+import { taskOriginals } from "./task-originals.js";
 import type { AcceptanceFacts, StepEnv, StoredPlanSnapshot } from "./types.js";
 
 function factsEnv(
@@ -68,10 +70,11 @@ async function factsOutcomeSchema(env: StepEnv, facts: AcceptanceFacts) {
  * The PM rung check on a scratch copy of the goal: the ladder restores what a
  * turn may not change before judging the rest, and a self-check must not.
  */
-async function pmRungFindings(
+async function scratchFindings(
   facts: AcceptanceFacts,
-  pm: NonNullable<AcceptanceFacts["pm"]>,
+  check: PmCheck,
   outcome: Outcome,
+  history: PmHistory,
 ): Promise<string[]> {
   const scratch = fs.mkdtempSync(path.join(os.tmpdir(), "factory-accept-"));
   try {
@@ -82,18 +85,60 @@ async function pmRungFindings(
       filter: (source) => source !== records,
     });
     const env = factsEnv(facts, goalDir, path.join(scratch, "records"));
-    const { introduced } = await validatePmTurn(
-      env,
-      pm.check,
-      outcome,
-      pm.history,
-    );
+    const { introduced } = await validatePmTurn(env, check, outcome, history);
     return introduced.map((finding) =>
       finding.replaceAll(goalDir, facts.goalDir),
     );
   } finally {
     fs.rmSync(scratch, { recursive: true, force: true });
   }
+}
+
+/**
+ * The rung's findings over the task texts the folder can prove. A file it
+ * cannot judge is read once as untouched and once as edited: only findings
+ * that hold either way are the self-check's to report.
+ */
+async function pmRungFindings(
+  facts: AcceptanceFacts,
+  pm: NonNullable<AcceptanceFacts["pm"]>,
+  outcome: Outcome,
+): Promise<{ findings: string[]; advisories: string[] }> {
+  const { snapshot, asEdited, unjudged, unreadFolds } = taskOriginals(
+    pm.check.taskSnapshot,
+    pm.taskDigests,
+    await factsEnv(facts, facts.goalDir).store.tasks.texts(),
+    facts.process.taskTypes,
+  );
+  const judge = (taskSnapshot: Map<string, string>) =>
+    scratchFindings(
+      facts,
+      {
+        ...pm.check,
+        taskSnapshot,
+        ...(pm.check.mode === "stall" ? { unreadFolds } : {}),
+      },
+      outcome,
+      pm.history,
+    );
+  let findings = await judge(snapshot);
+  if (asEdited) {
+    const either = new Set(await judge(asEdited));
+    findings = findings.filter((finding) => either.has(finding));
+  }
+  const advisories = unjudged.map(
+    (slug) =>
+      `tasks/${slug}.md not judged: the folder holds it with the records root withheld and no digest; the kernel judges it`,
+  );
+  if (pm.check.mode === "stall") {
+    advisories.push(
+      ...[...unreadFolds].map(
+        (slug) =>
+          `tasks/${slug}.md fold not judged: the text before the turn is withheld; the kernel judges whether the fold kept it`,
+      ),
+    );
+  }
+  return { findings, advisories };
 }
 
 function baseOutcomeSchema(schema: z.ZodType<Outcome>): JsonNode {
@@ -138,16 +183,20 @@ export async function acceptDelivery(
     if (!(err instanceof OutcomeInvalidError)) throw err;
     return { findings: err.findings, advisories: [] };
   }
+  const rung = hydrated.pm
+    ? await pmRungFindings(hydrated, hydrated.pm, outcome)
+    : { findings: [], advisories: [] };
   const findings = [
     ...(await acceptanceFindings(env, hydrated, outcome)),
     ...planEditFindings(hydrated.planEdit, outcome),
-    ...(hydrated.pm
-      ? await pmRungFindings(hydrated, hydrated.pm, outcome)
-      : []),
+    ...rung.findings,
   ];
   const narrowing = hydrated.narrowing
     ? { base: baseOutcomeSchema(schema), narrowed: hydrated.narrowing.narrowed }
     : undefined;
-  const advisories = narrowing ? narrowingAdvisories(text, narrowing) : [];
+  const advisories = [
+    ...rung.advisories,
+    ...(narrowing ? narrowingAdvisories(text, narrowing) : []),
+  ];
   return { findings, advisories };
 }

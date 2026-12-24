@@ -1143,6 +1143,45 @@ escape path, and disposition.
   `foundation-promote` finished at `records/01845-i5-foundation-promote-finish-r1`
   (promoted base `8a8afcb41b`).
 
+## 34. PM self-check reported edits nobody made
+
+- **Symptom:** the PM validation command failed with `[pm/kernel-repair]` on
+  `cicd-repair-11`, a file the turn had not touched. The turn could not clear
+  it; it cost repeated validation runs and a stop to investigate.
+- **Evidence:** record `02437-i6-pm-r1`, concern 1 and summary: the facts file
+  `taskSnapshot` held `<records root withheld>` where the file on disk carries
+  the real path; md5 and mtime of the file unchanged across three runs
+  (`c-87a0208ed6`).
+- **Class:** buggy (the folder's redacted copy was compared with the
+  unredacted file).
+- **Escape path:** every check that compares a task file before and after the
+  turn (`src/kernel/pm/reconcile.ts` and the route validators) read that
+  difference as an edit, for any task file naming the records root. The kernel
+  compares its own unredacted texts, so only the self-check was wrong.
+- **Disposition:** fixed by `pm-self-check-parity`. Folder facts keep the
+  replaced text and, beside it, a digest of the whole file and one of the file
+  without its dependencies; the self-check takes the exact text from the file
+  on disk where a digest proves it (`src/kernel/acceptance/task-originals.ts`).
+  Facts without digests leave such files to the kernel and name them.
+
+## 35. A full `/tmp` turned a checks run red
+
+- **Symptom:** a tests gate failed 15 cases with `ENOSPC`, and the following QA
+  turn rejected the tree although it had changed nothing.
+- **Evidence:** record `02416-i6-prompt-code-compact-checks-r2`: all failures
+  in `test/scripts/run-tests-cached*` under `/tmp/run-tests-cached-*`; `/tmp`
+  was a 9.8G tmpfs at 100%. The same tree passed
+  `02423-i6-prompt-code-compact-checks-r2`.
+- **Class:** misconfigured (host out of disk space, no fault of the tree).
+- **Escape path:** free space is checked at launch only; space that runs out
+  later shows as red tests, and the rerun-alone rule of entry 25 does not see a
+  full disk. The QA turn in between (`02419-i6-prompt-code-compact-qa-r2`) is
+  the incorrect rejection.
+- **Disposition:** host failure, settled by the decider's `unrelated`
+  adjudication (`02417-i6-prompt-code-compact-decide-r2`) and the rerun.
+  Parked: the space is the owner's to clear, and the factory does not delete
+  what it did not create.
+
 ## Post-foundation-promote measurement
 
 Measured 2026-12-23 on the settled agent turns after the promote finish
