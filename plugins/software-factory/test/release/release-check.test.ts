@@ -101,18 +101,69 @@ describe("releaseCheckProblems", () => {
     ]);
   });
 
-  it("allows leftover unreleased entries when allowUnreleased is set (schedule reconciler)", () => {
+  it("skips version, changelog and leftover checks when syncOnly is set", () => {
     const root = makeTree({
+      "CHANGELOG.md": "# Changelog\n",
       "CHANGELOG.unreleased/a.md": "- A.\n",
+      "package.json": JSON.stringify(
+        {
+          name: "software-factory",
+          version: "2.0.0",
+          omp: {},
+          bin: { factory: "./plugins/software-factory/bin/factory.ts" },
+          dependencies: { zod: "^4.6.7" },
+          optionalDependencies: {},
+        },
+        null,
+        2,
+      ),
+      "plugins/software-factory/package.json": JSON.stringify(
+        {
+          dependencies: { zod: "^4.6.7" },
+          optionalDependencies: {},
+        },
+        null,
+        2,
+      ),
+      "plugins/software-factory/bin/factory.ts": "export {};\n",
+      "plugins/software-factory/skills/run-factory/SKILL.md": "skill\n",
+      "skills/run-factory/SKILL.md": "skill\n",
     });
 
     expect(
-      releaseCheckProblems(root, {
-        tags: [],
-        skipPack: true,
-        allowUnreleased: true,
-      }),
+      releaseCheckProblems(root, { tags: ["v2.0.0"], syncOnly: true }),
     ).toEqual([]);
+  });
+
+  it("reports a missing root skills mirror when syncOnly is set", () => {
+    const root = makeTree({
+      "package.json": JSON.stringify(
+        {
+          name: "software-factory",
+          version: "2.0.0",
+          omp: {},
+          bin: { factory: "./plugins/software-factory/bin/factory.ts" },
+          dependencies: { zod: "^4.6.7" },
+          optionalDependencies: {},
+        },
+        null,
+        2,
+      ),
+      "plugins/software-factory/package.json": JSON.stringify(
+        {
+          dependencies: { zod: "^4.6.7" },
+          optionalDependencies: {},
+        },
+        null,
+        2,
+      ),
+      "plugins/software-factory/bin/factory.ts": "export {};\n",
+      "plugins/software-factory/skills/run-factory/SKILL.md": "skill\n",
+    });
+
+    expect(releaseCheckProblems(root, { syncOnly: true })).toEqual([
+      "skills/run-factory/SKILL.md is missing from the root mirror (copy of plugins/software-factory/skills/run-factory/SKILL.md)",
+    ]);
   });
 
   it("checks the root package mirror for one-line installs", () => {

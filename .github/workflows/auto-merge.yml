@@ -6,7 +6,9 @@ name: Auto-merge
 #   - approved by an owner/admin.
 # Release-labeled PRs are excluded from the Dependabot exception: they need an
 # admin author or admin approval. Adding the Release label never widens
-# eligibility; it only narrows the Dependabot exception.
+# eligibility; it only narrows the Dependabot exception. Release-labeled PRs
+#   must also be up to date with main before auto-merge is enabled, so the
+#   tree CI tested is the tree that merges.
 # GitHub merges only after every required status check on main passes (see the
 # main ruleset), so this workflow never merges red code. It runs from the base
 # branch (pull_request_target / workflow_run) and never checks out PR code, so
@@ -17,7 +19,7 @@ on:
   pull_request_target:
     types: [opened, synchronize, reopened, ready_for_review, labeled]
   workflow_run:
-    workflows: ['Review gate']
+    workflows: ["Review gate"]
     types: [completed]
 
 permissions: {}
@@ -60,9 +62,9 @@ jobs:
           fi
 
           for pr in $prs; do
-            IFS=$'\t' read -r state base author auto labels url <<< \
+            IFS=$'\t' read -r state base author auto labels url pr_head mergeable_state <<< \
               "$(gh api "repos/$REPO/pulls/$pr" --jq \
-                '[.state, .base.ref, .user.login, (.autoMergeRequest != null), ("," + ([.labels[].name] | join(",")) + ","), .html_url] | @tsv')"
+                '[.state, .base.ref, .user.login, (.autoMergeRequest != null), ("," + ([.labels[].name] | join(",")) + ","), .html_url, .head.sha, (.mergeable_state // "unknown")] | @tsv')"
             is_release=""
             case "$labels" in
               *,Release,*) is_release="true" ;;
@@ -111,6 +113,16 @@ jobs:
                 echo "PR #$pr is not eligible (author $author, no admin approval)."
               fi
               continue
+            fi
+            if [ -n "$is_release" ]; then
+              compare_status=$(gh api "repos/$REPO/compare/$base...$pr_head" --jq .status 2>/dev/null || echo unknown)
+              case "$compare_status" in
+                identical | ahead) ;;
+                *)
+                  echo "PR #$pr ($eligible) is not up to date with $base (compare status '$compare_status', mergeable_state '$mergeable_state'): branch must be updated with $base before auto-merge is enabled."
+                  continue
+                  ;;
+              esac
             fi
             if gh pr merge --auto --merge "$url"; then
               echo "PR #$pr: auto-merge enabled ($eligible)."
