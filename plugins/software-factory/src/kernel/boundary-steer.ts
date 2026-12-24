@@ -338,7 +338,6 @@ async function recordConsult(
   }
   const session = await childSession(runtime, opts, target, childFile);
   const advisories = [
-    ...consult.schemaNotes,
     ...(consult.facts.narrowing
       ? narrowingAdvisories(source.text, consult.facts.narrowing)
       : []),

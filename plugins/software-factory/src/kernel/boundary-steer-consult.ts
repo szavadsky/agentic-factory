@@ -128,7 +128,6 @@ export async function steeredConsult(
     prompt,
     promptBytes: Buffer.byteLength(prompt, "utf8"),
     folderPath: folder.folderPath,
-    schemaNotes: folder.schemaNotes,
     shownConcerns: pack.shownConcerns,
   };
 }

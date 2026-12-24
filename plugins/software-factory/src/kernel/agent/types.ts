@@ -257,7 +257,7 @@ export interface AgentTurnState {
   findings: string[];
   /**
    * Non-rejecting advisories on the delivered outcome: invocation-narrowing
-   * violations, refused examples, and evaluator faults; rejects nothing.
+   * violations; rejects nothing.
    */
   advisories: string[];
 }

@@ -154,11 +154,10 @@ async function deliveredFindings(
   const records = state.outcome.debtClosed?.length
     ? await state.runtime.store.listRecords()
     : undefined;
-  const { narrowing, schemaNotes } = state.launchFolder;
-  state.advisories = [
-    ...schemaNotes,
-    ...(narrowing ? narrowingAdvisories(delivered.text, narrowing) : []),
-  ];
+  const { narrowing } = state.launchFolder;
+  state.advisories = narrowing
+    ? narrowingAdvisories(delivered.text, narrowing)
+    : [];
   return acceptanceFindings(
     state.runtime,
     records
@@ -192,7 +191,7 @@ export async function assessTurn(
 ): Promise<void> {
   state.outcome = null;
   state.findings = [];
-  state.advisories = [...state.launchFolder.schemaNotes];
+  state.advisories = [];
   state.outcomeAbsent = false;
   let delivered: OutcomeSource | null = null;
   try {

@@ -246,6 +246,7 @@ describe("one step acceptance shared by kernel and factory validate", () => {
       status: "done",
       summary: "routed the remainder",
       decision: "done",
+      forward: [],
       concerns: [
         { kind: "upscope", calibration: "fyi", text: "a second seam" },
       ],
@@ -275,6 +276,38 @@ describe("one step acceptance shared by kernel and factory validate", () => {
     expect(`${checked.stdout}${checked.stderr}`).toContain("advisory: ");
     expect(`${checked.stdout}${checked.stderr}`).toContain(
       "invocation schema: $.concerns[0].kind",
+    );
+    expect(`${checked.stdout}${checked.stderr}`).toContain(
+      "invocation schema: $.forward: unexpected field",
+    );
+  });
+
+  it("narrowing: a missing narrowing-required field is noted by kernel and folder validate without changing acceptance", async () => {
+    const turn = await setupAgentRuntime("factory-accept-narrow-missing-");
+    const { fake, runtime } = turn;
+    writeFile(runtime.paths.goalDir, "plan.md", "# Plan\n");
+    const { result, deliveredPath } = await architectTurn(
+      turn,
+      { status: "done", summary: "planned" },
+      { repairTurns: 0 },
+    );
+    expect(fake.calls).toHaveLength(1);
+    expect(result.record.advisories).toEqual([
+      "invocation schema: $.decision: missing required field",
+    ]);
+
+    const factsFile = await acceptanceFileFor(runtime, { step: "architect" });
+    const verdict = await acceptDelivery(
+      factsFile,
+      fs.readFileSync(deliveredPath, "utf8"),
+    );
+    expect(verdict.advisories).toEqual(result.record.advisories ?? []);
+    expect(verdict.findings).toContain(
+      "decision is required: continue | done | blocked",
+    );
+    const cli = await validateFile(deliveredPath, { acceptance: factsFile });
+    expect(cli.advisories).toEqual(
+      result.record.advisories?.map((line) => `${deliveredPath}: ${line}`),
     );
   });
 

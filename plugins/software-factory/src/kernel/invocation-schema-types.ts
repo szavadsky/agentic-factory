@@ -68,6 +68,4 @@ export interface InvocationSchemaEntry {
   yaml: string;
   /** The schema before and after narrowing, when the kind is narrowed. */
   narrowing?: NarrowingSchemas;
-  /** Refused examples or evaluator faults; recorded as notes, never thrown. */
-  notes?: readonly string[];
 }
