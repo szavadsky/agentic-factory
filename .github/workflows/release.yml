@@ -1,12 +1,15 @@
 name: Release
 
-# Publishes a release after a Release-labeled PR merges to main: checks out the trusted merge commit (never the PR head), verifies the PR author is an admin or maintainer on the PR path, and gates `gh release create` on the release check and a packed-CLI smoke.
+# Publishes a merged Release PR's prebuilt artifact. The Release check job in
+# ci.yml strict-validates, packs and smokes the tarball on the Release PR
+# itself and is required by the main ruleset, so this workflow never rebuilds
+# or revalidates a mutable main: it finds the merged Release PR for the
+# untagged version, downloads that PR's release artifact, tags the PR merge
+# commit and creates the GitHub release.
 #
-# A Release PR merged by auto-merge is merged by the github-actions token,
-# whose merge emits no post-merge events (no push, no pull_request closed
-# run), so the schedule reconciler below is the reliable path — it publishes
-# when main's plugin version has no tag yet; its release check then allows unreleased entries (they belong to the next release — the merged Release PR was already validated strict pre-merge), while the pull_request_target
-# path stays as the fast path for human merges.
+# A bot auto-merge emits no post-merge event, so the schedule reconciler is
+# the reliable path for auto-merged PRs; pull_request_target closed is the
+# fast path for human merges.
 
 on:
   schedule: [{ cron: "*/5 * * * *" }]
@@ -26,18 +29,13 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: write
+      actions: read
+      pull-requests: read
     steps:
-      - name: Checkout release tree
+      - name: Checkout repository
         uses: actions/checkout@v7
         with:
-          ref: ${{ github.event.pull_request.merge_commit_sha || github.sha }}
           fetch-depth: 0
-
-      - name: Setup Bun
-        uses: oven-sh/setup-bun@v2
-
-      - name: Install dependencies
-        run: bun install --cwd plugins/software-factory --frozen-lockfile --silent
 
       - name: Decide publish
         id: gate
@@ -45,19 +43,43 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           REPO: ${{ github.repository }}
           EVENT_NAME: ${{ github.event_name }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          MERGE_SHA: ${{ github.event.pull_request.merge_commit_sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
           AUTHOR: ${{ github.event.pull_request.user.login }}
-          MERGED: ${{ github.event.pull_request.merged }}
           IS_RELEASE_PR: ${{ github.event_name == 'pull_request_target' && github.event.pull_request.merged == true && contains(github.event.pull_request.labels.*.name, 'Release') }}
         run: |
           set -euo pipefail
-          version=$(bun -e 'import { readFileSync } from "node:fs"; const manifest = JSON.parse(readFileSync("plugins/software-factory/.claude-plugin/plugin.json", "utf8")); console.log(manifest.version)')
-          tag="v$version"
           publish=false
-          if git tag --list "$tag" | grep -q .; then
-            echo "Tag $tag already exists; nothing to publish."
-          elif [ "$EVENT_NAME" = "schedule" ]; then
-            publish=true
-          elif [ "$IS_RELEASE_PR" = "true" ]; then
+          version=""
+          tag=""
+          merge_sha=""
+          pr_number=""
+          head_sha=""
+          run_id=""
+
+          finish() {
+            {
+              echo "publish=$publish"
+              echo "version=$version"
+              echo "tag=$tag"
+              echo "merge_sha=$merge_sha"
+              echo "pr_number=$pr_number"
+              echo "head_sha=$head_sha"
+              echo "run_id=$run_id"
+            } >> "$GITHUB_OUTPUT"
+          }
+
+          version_of() {
+            git show "$1:plugins/software-factory/.claude-plugin/plugin.json" | jq -r .version
+          }
+
+          if [ "$EVENT_NAME" = "pull_request_target" ]; then
+            if [ "$IS_RELEASE_PR" != "true" ]; then
+              echo "Not a merged Release PR; nothing to publish."
+              finish
+              exit 0
+            fi
             IFS=$'\t' read -r perm role <<< \
               "$(gh api "repos/$REPO/collaborators/$AUTHOR/permission" \
                 --jq '[.permission, (.role_name // "")] | @tsv' 2>/dev/null \
@@ -72,78 +94,129 @@ jobs:
               echo "::error::Release PR author $AUTHOR has permission '$perm' ('$role'); admin or maintain is required." >&2
               exit 1
             fi
-            echo "Release PR author $AUTHOR is accountable ($perm/$role)."
-            publish=true
+            pr_number="$PR_NUMBER"
+            merge_sha="$MERGE_SHA"
+            head_sha="$HEAD_SHA"
           else
-            echo "Not a Release PR merge and not the schedule reconciler; nothing to publish."
+            candidates=$(gh pr list --repo "$REPO" --state merged --base main --label Release --limit 20 \
+              --json number,mergedAt,mergeCommit,headRefOid \
+              --jq 'sort_by(.mergedAt) | reverse | .[] | [.number, .mergeCommit.oid, .headRefOid] | @tsv')
+            while IFS=$'\t' read -r cand_pr cand_merge cand_head; do
+              [ -n "${cand_pr:-}" ] || continue
+              git merge-base --is-ancestor "$cand_merge" HEAD || continue
+              cand_version=$(version_of "$cand_merge")
+              cand_tag="v$cand_version"
+              if git tag --list "$cand_tag" | grep -q .; then
+                continue
+              fi
+              pr_number="$cand_pr"
+              merge_sha="$cand_merge"
+              head_sha="$cand_head"
+              version="$cand_version"
+              tag="$cand_tag"
+              publish=true
+              break
+            done <<< "$candidates"
+            if [ "$publish" != "true" ]; then
+              echo "No merged Release PR with an untagged version; nothing to publish."
+              finish
+              exit 0
+            fi
           fi
-          echo "publish=$publish" >> "$GITHUB_OUTPUT"
 
-      - name: Run release check
-        if: steps.gate.outputs.publish == 'true'
-        env:
-          ALLOW_UNRELEASED: ${{ github.event_name == 'schedule' }}
-        run: |
-          set -euo pipefail
-          if [ "$ALLOW_UNRELEASED" = "true" ]; then
-            bun plugins/software-factory/scripts/release-check.ts --allow-unreleased
-          else
-            bun plugins/software-factory/scripts/release-check.ts
+          if [ -z "$version" ]; then
+            version=$(version_of "$merge_sha")
+            tag="v$version"
           fi
-
-      - name: Pack release
-        if: steps.gate.outputs.publish == 'true'
-        id: pack
-        working-directory: plugins/software-factory
-        run: |
-          set -euo pipefail
-          tarball=$(bun scripts/pack-release.ts --out dist | tail -n 1)
-          case "$tarball" in
-            /*) ;;
-            *) tarball="$PWD/$tarball" ;;
-          esac
-          test -f "$tarball"
-          echo "tarball=$tarball" >> "$GITHUB_OUTPUT"
-
-      - name: Prepare release metadata
-        if: steps.gate.outputs.publish == 'true'
-        id: meta
-        run: |
-          set -euo pipefail
-          version=$(bun -e 'import { readFileSync } from "node:fs"; const manifest = JSON.parse(readFileSync("plugins/software-factory/.claude-plugin/plugin.json", "utf8")); console.log(manifest.version)')
-          tag="v$version"
           if git tag --list "$tag" | grep -q .; then
-            echo "::error::tag $tag already exists" >&2
+            echo "Tag $tag already exists; nothing to publish."
+            publish=false
+            finish
+            exit 0
+          fi
+          if gh release view "$tag" --repo "$REPO" >/dev/null 2>&1; then
+            echo "Release $tag already exists; nothing to publish."
+            publish=false
+            finish
+            exit 0
+          fi
+
+          run_id=$(gh run list --repo "$REPO" --workflow ci.yml --commit "$head_sha" --event pull_request --status success --limit 5 \
+            --json databaseId --jq '.[0].databaseId // ""')
+          if [ -z "$run_id" ]; then
+            echo "::error::No successful CI run for PR #$pr_number head $head_sha; the Release check build must succeed before merge." >&2
             exit 1
           fi
-          bun plugins/software-factory/scripts/release-notes.ts "$version" release-notes.md
-          {
-            echo "version=$version"
-            echo "tag=$tag"
-          } >> "$GITHUB_OUTPUT"
+          publish=true
+          echo "Publishing $tag for PR #$pr_number (merge $merge_sha) from CI run $run_id."
+          finish
+
+      - name: Setup Bun
+        if: steps.gate.outputs.publish == 'true'
+        uses: oven-sh/setup-bun@v2
+
+      - name: Checkout release tree
+        if: steps.gate.outputs.publish == 'true'
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ steps.gate.outputs.merge_sha }}
+          fetch-depth: 0
+
+      - name: Download release artifact
+        if: steps.gate.outputs.publish == 'true'
+        id: artifact
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+          RUN_ID: ${{ steps.gate.outputs.run_id }}
+          VERSION: ${{ steps.gate.outputs.version }}
+        run: |
+          set -euo pipefail
+          rm -rf release-artifact
+          gh run download "$RUN_ID" --repo "$REPO" --name release --dir release-artifact
+          tarball=$(find release-artifact -type f -name "software-factory-$VERSION.tar.gz" | sort | head -n 1)
+          if [ -z "$tarball" ] || [ ! -s "$tarball" ]; then
+            echo "::error::release artifact from run $RUN_ID has no software-factory-$VERSION.tar.gz" >&2
+            exit 1
+          fi
+          echo "tarball=$tarball" >> "$GITHUB_OUTPUT"
 
       - name: Smoke packed CLI
         if: steps.gate.outputs.publish == 'true'
         env:
-          TARBALL: ${{ steps.pack.outputs.tarball }}
+          TARBALL: ${{ steps.artifact.outputs.tarball }}
+          VERSION: ${{ steps.gate.outputs.version }}
         run: |
           set -euo pipefail
           dir=$(mktemp -d)
           trap 'rm -rf "$dir"' EXIT
           mkdir "$dir/unpacked"
           tar -xzf "$TARBALL" -C "$dir/unpacked"
-          cd "$dir/unpacked"/software-factory-*
+          cd "$dir/unpacked/software-factory-$VERSION"
           bun bin/factory.js --help
+
+      - name: Prepare release metadata
+        if: steps.gate.outputs.publish == 'true'
+        env:
+          VERSION: ${{ steps.gate.outputs.version }}
+          TAG: ${{ steps.gate.outputs.tag }}
+        run: |
+          set -euo pipefail
+          if git tag --list "$TAG" | grep -q .; then
+            echo "::error::tag $TAG already exists" >&2
+            exit 1
+          fi
+          bun plugins/software-factory/scripts/release-notes.ts "$VERSION" release-notes.md
 
       - name: Publish release
         if: steps.gate.outputs.publish == 'true'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           REPO: ${{ github.repository }}
-          TAG: ${{ steps.meta.outputs.tag }}
-          VERSION: ${{ steps.meta.outputs.version }}
-          TARBALL: ${{ steps.pack.outputs.tarball }}
-          TARGET: ${{ github.event.pull_request.merge_commit_sha || github.sha }}
+          TAG: ${{ steps.gate.outputs.tag }}
+          VERSION: ${{ steps.gate.outputs.version }}
+          TARBALL: ${{ steps.artifact.outputs.tarball }}
+          TARGET: ${{ steps.gate.outputs.merge_sha }}
         run: |
           set -euo pipefail
           gh release create "$TAG" "$TARBALL" \

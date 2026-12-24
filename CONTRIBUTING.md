@@ -153,12 +153,15 @@ dependencies and skills mirror in sync with the plugin.
    `v<version>`), deletes the folded files and
    keeps `.gitkeep`.
 2. Maintainer opens a PR with label `Release` from that tree. CI job
-   `Release check` runs `plugins/software-factory/scripts/release-check.ts`:
-   version newer than the latest `v*` tag (when tags exist), changelog section
-   present, `CHANGELOG.unreleased/` holding nothing but `.gitkeep`, root
-   package version/dependencies/skills mirror in sync with the plugin, pack
-   succeeds and packed plugin smoke-tests pass. It uploads the packed artifact.
-3. With every required check green the PR auto-merges (admin-authored or
-   admin-approved); `.github/workflows/release.yml` tags `v<version>` and
-   publishes the GitHub release `Software Factory <version>` with the tarball.
-   `release.yml` also runs on a 5-minute schedule and publishes whenever main's version has no tag yet, because a bot auto-merge emits no post-merge event (no push, no PR-closed run) to trigger it. On that path its release check passes `--allow-unreleased` (entries for the next release may already exist; the merged Release PR was validated strict pre-merge).
+   `Release check` reports on every PR but builds only for Release-labeled PRs
+   (strict check, pack, smoke, upload the `release` tarball artifact); the
+   `main` ruleset requires it plus up-to-date branches, and CI lint runs
+   `--sync-only` on every PR, so a Release PR merges only after its tarball
+   built from the up-to-date merge tree.
+3. Auto-merge only when up to date with `main` (admin-authored or
+   admin-approved); `.github/workflows/release.yml` publishes the prebuilt
+   artifact (finds the merged Release PR for the untagged version, downloads
+   its artifact, tags the merge commit `v<version>`, creates the release
+   `Software Factory <version>`), never rebuilds or revalidates mutable
+   `main`; `pull_request_target` closed is the human fast path and the
+   5-minute schedule reconciler covers bot auto-merges.
