@@ -22,6 +22,7 @@ import {
   changelogSection,
   compareVersions,
   isValidVersion,
+  repoRelative,
 } from "./release-prepare.js";
 
 const DEFAULT_ROOT = path.resolve(import.meta.dir, "../../..");
@@ -63,7 +64,7 @@ function readPluginVersion(
 ): string | undefined {
   const file = path.join(pluginDir, MANIFEST_REL);
   if (!fs.existsSync(file)) {
-    problems.push(`missing plugin manifest: ${path.relative(root, file)}`);
+    problems.push(`missing plugin manifest: ${repoRelative(root, file)}`);
     return undefined;
   }
   let parsed: unknown;
@@ -192,10 +193,6 @@ function sameDependencyMap(left: unknown, right: unknown): boolean {
     if (String(a[key]) !== String(b[key])) return false;
   }
   return true;
-}
-
-function repoRelative(root: string, file: string): string {
-  return path.relative(root, file).split(path.sep).join("/");
 }
 
 function skillMirrorProblems(
