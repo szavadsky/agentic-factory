@@ -136,6 +136,10 @@ describe("required prompts no value can render", () => {
 });
 
 describe("required prompts failing on a value", () => {
+  const tiersName = gateTiersText().replaceAll(" | ", "-");
+  const tiersInclude =
+    "{% include \"picked/{{ gate_tiers | replace: ' | ', '-' }}\" %}\n";
+
   it.each([
     ["a computed include", '{% include "picked/{{ role }}" %}\n', "picked/"],
     [
@@ -150,10 +154,13 @@ describe("required prompts failing on a value", () => {
       '{% include "picked/{{ depth }}" %}\n',
       "picked/2",
     ],
+    ["a broken computed target", tiersInclude, "nope"],
   ])("only warns on %s in every template", async (_l, text, needle) => {
     const { f, files } = await overlaid({
       ...everywhere(text),
-      "prompts/include/picked/other.md": "Other.\n",
+      ...(needle === "nope"
+        ? { [`prompts/include/picked/${tiersName}.md`]: "{% nope %}\n" }
+        : { "prompts/include/picked/other.md": "Other.\n" }),
     });
     const warnings = await promptFindings(f.input);
     for (const file of files.slice(0, TEMPLATES.length)) {
@@ -168,43 +175,16 @@ describe("required prompts failing on a value", () => {
     }
   });
 
-  // gateTiersText() contains "|" which Windows filenames reject.
-  it.skipIf(process.platform === "win32")(
-    "only warns on a broken computed target in every template",
-    async () => {
-      const { f, files } = await overlaid({
-        ...everywhere('{% include "picked/{{ gate_tiers }}" %}\n'),
-        [`prompts/include/picked/${gateTiersText()}.md`]: "{% nope %}\n",
-      });
-      const warnings = await promptFindings(f.input);
-      for (const file of files.slice(0, TEMPLATES.length)) {
-        expect(warnings).toContainEqual(
-          expect.objectContaining({
-            file,
-            key: "required-prompt",
-            scope: "prompt-contract",
-            message: expect.stringContaining("nope"),
-          }),
-        );
-      }
-    },
-  );
-
-  it.skipIf(process.platform === "win32")(
-    "says nothing when the configured values select sound targets",
-    async () => {
-      const { f } = await overlaid({
-        ...everywhere(
-          '{% include "picked/{{ depth }}" %}{% include "picked/{{ gate_tiers }}" %}\n',
-        ),
-        "prompts/include/picked/2.md": "Depth.\n",
-        [`prompts/include/picked/${gateTiersText()}.md`]: "Tiers.\n",
-      });
-      expect(
-        (await promptFindings(f.input)).filter(
-          (finding) => finding.key === "required-prompt",
-        ),
-      ).toEqual([]);
-    },
-  );
+  it("says nothing when the configured values select sound targets", async () => {
+    const { f } = await overlaid({
+      ...everywhere('{% include "picked/{{ depth }}" %}' + tiersInclude),
+      "prompts/include/picked/2.md": "Depth.\n",
+      [`prompts/include/picked/${tiersName}.md`]: "Tiers.\n",
+    });
+    expect(
+      (await promptFindings(f.input)).filter(
+        (finding) => finding.key === "required-prompt",
+      ),
+    ).toEqual([]);
+  });
 });
