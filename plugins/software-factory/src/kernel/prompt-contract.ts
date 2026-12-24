@@ -200,7 +200,7 @@ export function configPromptContractFindings(
     ];
   }
   const required = requiredPromptFindings(
-    configs.process,
+    configs,
     layers,
     library,
     configFiles === undefined

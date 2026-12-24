@@ -83,7 +83,7 @@ describe("required prompts failing only on a sample value", () => {
       const warnings = (await promptFindings(f.input)).filter(
         (finding) => finding.key === "required-prompt",
       );
-      for (const file of files) {
+      for (const file of files.slice(1)) {
         expect(warnings).toContainEqual(
           required(file, `sample value of ${variable}:`),
         );
@@ -323,4 +323,134 @@ describe("required prompts failing only on a sample value", () => {
     const err = await preflightRefusal(f.input);
     expect(err.findings).toContainEqual(required(files[0], "no-such-dir/"));
   });
+});
+
+describe("required prompts rendering configured config-static values", () => {
+  const TARGET = "prompts/include/project-type/embedded.md";
+
+  /** A launch whose config selects values the registry samples do not. */
+  async function configured(overlays: Record<string, string>) {
+    const f = await preflightFixture();
+    // Config load accepts shipped types only, so set an overlay's type after it.
+    f.input.configs = {
+      ...f.configs,
+      process: { ...f.configs.process, projectType: "embedded" },
+    };
+    const files = Object.entries({ [TARGET]: "Embedded.\n", ...overlays }).map(
+      ([relative, text]) => writeOverlay(f.repo.dir, relative, text),
+    );
+    f.repo.commit("prompt overlays");
+    return { f, files };
+  }
+
+  const inEvery = (text: string) =>
+    Object.fromEntries(TEMPLATES.map((template) => [template, text]));
+
+  const SELECTED = '{% include "project-type/{{ project_type }}" %}\n';
+
+  it("refuses a missing target the configured value selects, naming each includer", async () => {
+    const { f, files } = await configured({
+      ...inEvery('{% include "rules/{{ project_type }}-notes" %}\n'),
+      "prompts/include/rules/software-notes.md": "Notes.\n",
+    });
+    const err = await preflightRefusal(f.input);
+    for (const file of files.slice(1, 1 + TEMPLATES.length)) {
+      expect(err.findings).toContainEqual(
+        required(file, "include/rules/embedded-notes"),
+      );
+    }
+  });
+
+  it.each([
+    ["a syntax error", "{% if %}\n", "invalid value expression"],
+    ["a missing include", "{% include 'rules/absent-z' %}\n", "rules/absent-z"],
+    ["an unknown name", "{{ no_such_variable }}\n", "no_such_variable"],
+  ])(
+    "refuses a selected target with %s, naming the target",
+    async (_label, text, needle) => {
+      const { f, files } = await configured({
+        ...inEvery(SELECTED),
+        [TARGET]: text,
+      });
+      const err = await preflightRefusal(f.input);
+      expect(err.findings).toContainEqual(required(files[0], needle));
+    },
+  );
+
+  it("launches when the selected target renders", async () => {
+    const { f } = await configured(inEvery(SELECTED));
+    expect(
+      (await promptFindings(f.input)).filter(
+        (finding) => finding.key === "required-prompt",
+      ),
+    ).toEqual([]);
+  });
+
+  it("selects by the configured hierarchy depth, not the library default", async () => {
+    const { f, files } = await configured({
+      "prompts/include/rules/depth-1.md": "Flat.\n",
+      "prompts/top/initial/implementer.md":
+        '{% include "rules/depth-{{ depth }}" %}\n',
+    });
+    const err = await preflightRefusal(f.input);
+    expect(err.findings).toContainEqual(
+      required(files[2], "include/rules/depth-2"),
+    );
+  });
+
+  it.each([
+    [
+      "a filtered include of it",
+      '{% include "project-type/{{ project_type | upcase }}" %}\n',
+    ],
+    ["a property of it", "{{ project_type.name }}\n"],
+  ])(
+    "refuses a render the configured value alone fails: %s",
+    async (_label, text) => {
+      const { f, files } = await configured(inEvery(text));
+      const err = await preflightRefusal(f.input);
+      for (const file of files.slice(1)) {
+        expect(err.findings).toContainEqual(
+          required(file, "cannot be rendered"),
+        );
+      }
+    },
+  );
+
+  it.each([
+    ["a dynamic include", "{{ role }}{% include worktree %}\n", "worktree"],
+    [
+      "a filtered computed include",
+      '{{ worktree }}{% include "rules/{{ role | upcase }}" %}\n',
+      "role",
+    ],
+    [
+      "an include of an assigned local",
+      "{{ role }}{% assign a = worktree %}{% assign b = a %}{% include b %}\n",
+      "worktree",
+    ],
+    [
+      "an include of a captured local",
+      "{{ worktree }}{% capture a %}rules/{{ role }}{% endcapture %}{% include a %}\n",
+      "role",
+    ],
+    [
+      "an include mixing a configured and a sample value",
+      '{% include "rules/{{ role }}/{{ project_type }}" %}\n',
+      "role",
+    ],
+  ])(
+    "warns on %s naming only the rejected variable",
+    async (_label, text, variable) => {
+      const { f, files } = await configured(inEvery(text));
+      const warnings = (await promptFindings(f.input)).filter(
+        (finding) => finding.key === "required-prompt",
+      );
+      for (const file of files.slice(1)) {
+        expect(warnings).toContainEqual(
+          required(file, `sample value of ${variable}:`),
+        );
+      }
+    },
+  );
 });

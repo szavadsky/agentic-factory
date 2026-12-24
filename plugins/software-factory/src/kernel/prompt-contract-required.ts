@@ -1,7 +1,8 @@
 /**
  * The one prompt problem that refuses a launch: a prompt a configured step
- * needs that is certain not to render, whatever its variables hold. A render
- * that fails only on a sample value warns, like every other contract finding.
+ * needs that is certain not to render with the values the launch's config
+ * fixes, whatever its turn variables hold. A render that fails only on a
+ * sample value warns, like every other contract finding.
  */
 
 import type { LiquidError } from "liquidjs";
@@ -9,6 +10,7 @@ import type { LiquidError } from "liquidjs";
 import { errorMessage } from "../core/text.js";
 import type { Finding } from "./findings-types.js";
 import { requiredPrompts } from "./preflight/required-aliases.js";
+import { configPromptVars } from "./prompt-config-vars.js";
 import {
   deadInclude,
   parseIncludeEdges,
@@ -16,7 +18,10 @@ import {
   syntaxSourceOf,
 } from "./prompt-contract-edges.js";
 import { analyzePromptFragment } from "./prompt-contract-graph.js";
-import { canonicalSamples } from "./prompt-contract-render.js";
+import {
+  CONFIG_STATIC_PROMPT_VARS,
+  canonicalSamples,
+} from "./prompt-contract-render.js";
 import type {
   ComputedIncludeEdge,
   PromptFragmentInfo,
@@ -32,14 +37,16 @@ import {
   promptContext,
 } from "./prompts-layers.js";
 import type { PromptLayer, PromptLibrary } from "./prompts-types.js";
-import type { ProcessConfig } from "./types.js";
+import type { ConfigBundle } from "./types.js";
 
 interface PromptTree {
   layers: readonly PromptLayer[];
   engine: ReturnType<typeof createEngine>;
   identities: readonly string[];
-  /** The library defaults under the sample values: every name the kernel knows. */
+  /** The values renders take: every name the kernel knows. */
   values: Readonly<Record<string, unknown>>;
+  /** Variables whose value the config fixes; the others hold samples. */
+  configured: ReadonlySet<string>;
   /** Fragment analyses shared by every closure walk. */
   fragments: Map<string, PromptFragmentInfo>;
 }
@@ -89,8 +96,35 @@ function computedFile(
 }
 
 /**
- * `top` and the fragments its literal includes reach, which every render reads.
- * `sampled` also follows the computed includes the sample values select.
+ * The targets the computed includes of `fragment`, reached through `via`,
+ * select: the configured ones, and with `sampled` the sample ones too.
+ */
+function selectedIncludes(
+  tree: PromptTree,
+  fragment: PromptFragmentInfo,
+  via: string | undefined,
+  sampled: boolean,
+): Member[] {
+  const selected: Member[] = [];
+  for (const edge of fragment.textComputed) {
+    const configured = tree.configured.has(edge.variable);
+    if (!configured && !sampled) continue;
+    const value = tree.values[edge.variable];
+    if (value === undefined || value === "") continue;
+    const name = normalizeIdentity(`${edge.prefix}${value}${edge.suffix}`);
+    selected.push({
+      identity: `include/${name}`,
+      from: computedFile(tree, fragment, edge),
+      via: configured ? via : edge.variable,
+    });
+  }
+  return selected;
+}
+
+/**
+ * `top` and the fragments its literal includes and configured computed
+ * includes reach, which every render reads. `sampled` also follows the
+ * computed includes the sample values select.
  */
 function includeClosure(
   tree: PromptTree,
@@ -126,16 +160,8 @@ function includeClosure(
     for (const identity of fragment.literalIncludes) {
       reach({ identity, from: fragment.sourceFile, via });
     }
-    if (!sampled) continue;
-    for (const edge of fragment.textComputed) {
-      const value = tree.values[edge.variable];
-      if (value === undefined || value === "") continue;
-      const name = normalizeIdentity(`${edge.prefix}${value}${edge.suffix}`);
-      reach({
-        identity: `include/${name}`,
-        from: computedFile(tree, fragment, edge),
-        via: edge.variable,
-      });
+    for (const target of selectedIncludes(tree, fragment, via, sampled)) {
+      reach(target);
     }
   }
   return members;
@@ -252,22 +278,24 @@ function certainDefect(tree: PromptTree, prompt: string): Defect | undefined {
 }
 
 /**
- * The closure fragment, and its file, holding the text LiquidJS failed on. An
- * undefined-variable error names no file, only the template text it was in.
+ * The failing tag, and the closure fragment and file holding it, of a
+ * LiquidJS error. An undefined-variable error names no file, only the
+ * template text it was in.
  */
 function failingPart(
   members: readonly Member[],
   error: Error,
-): { fragment?: PromptFragmentInfo; file?: string } {
+): { tag?: string; fragment?: PromptFragmentInfo; file?: string } {
   // The library rewraps render errors, keeping LiquidJS's as the cause.
   const { token } = (error.cause ?? error) as Partial<LiquidError>;
   if (token === undefined) return {};
+  const tag = token.getText();
   const fragment = members.find(
     (member) =>
       member.fragment !== undefined &&
       normalizeDefinedGuards(member.fragment.text) === token.input,
   )?.fragment;
-  if (fragment === undefined) return { file: token.file };
+  if (fragment === undefined) return { tag, file: token.file };
   // Guard rewriting shifts offsets, so raw ones are mapped the same way.
   const rewritten = (end: number) =>
     normalizeDefinedGuards(fragment.text.slice(0, end)).length;
@@ -277,10 +305,40 @@ function failingPart(
       token.begin >= rewritten(starts[index]!) &&
       token.begin < rewritten(starts[index]! + text.length),
   );
-  return { fragment, file: (addendum ?? fragment).sourceFile };
+  return { tag, fragment, file: (addendum ?? fragment).sourceFile };
 }
 
-/** The file and variables behind a render that failed on sample values only. */
+/** A tag that binds a local to what it reads: `assign`, `capture` or `for`. */
+const BINDING =
+  /\{%-?\s*(?:assign\s+(\w+)\s*=[\s\S]*?-?%\}|capture\s+(\w+)\s*-?%\}[\s\S]*?\{%-?\s*endcapture\s*-?%\}|for\s+(\w+)\s+in\b[\s\S]*?-?%\})/g;
+
+/** The kernel variables `tag` reads, directly or through a local the closure binds. */
+function tagReads(
+  tree: PromptTree,
+  members: readonly Member[],
+  tag: string,
+): string[] {
+  const reads = (identity: string, text: string): string[] =>
+    referencedVariables(tree.engine, identity, text).variables;
+  const names = new Set(reads(members[0]!.identity, tag));
+  // The set grows while it is walked.
+  for (const name of names) {
+    for (const { identity, fragment } of members) {
+      for (const match of fragment?.text.matchAll(BINDING) ?? []) {
+        const [binding, assigned, captured, looped] = match;
+        if ((assigned ?? captured ?? looped) !== name) continue;
+        const text = looped === undefined ? binding : `${binding}{% endfor %}`;
+        for (const read of reads(identity, text)) names.add(read);
+      }
+    }
+  }
+  return [...names].filter((name) => name in tree.values).sort();
+}
+
+/**
+ * The file behind a failed render, and the sample values it failed on: none
+ * when the configured values alone fail it.
+ */
 function sampleFailure(
   tree: PromptTree,
   prompt: string,
@@ -295,10 +353,44 @@ function sampleFailure(
   const failed = failingPart(members, error);
   const file = failed.file ?? members[0]?.fragment?.sourceFile;
   const property = /^undefined variable: ([^,]+)/.exec(error.message)?.[1];
-  if (property !== undefined) return { file, variables: [property] };
-  // A filter or dynamic include rejected a value: name what that fragment reads.
-  const reader = failed.fragment ?? members[0]?.fragment;
-  return { file, variables: reader?.variables ?? [] };
+  let rejected: string[];
+  if (property !== undefined) {
+    rejected = [property];
+  } else {
+    // A filter or dynamic include rejected a value: name what the failing tag reads.
+    const read =
+      failed.tag === undefined ? [] : tagReads(tree, members, failed.tag);
+    const reader = failed.fragment ?? members[0]?.fragment;
+    rejected = read.length > 0 ? read : (reader?.variables ?? []);
+  }
+  return {
+    file,
+    variables: rejected.filter(
+      (name) => !tree.configured.has(name.split(".")[0]!),
+    ),
+  };
+}
+
+/** Library defaults standing in until the harness or launch mode decides them. */
+const TURN_DECIDED: ReadonlySet<string> = new Set(["slow_gates", "subagents"]);
+
+/** Samples, under the config-static values the launch's config fixes. */
+function preflightValues(
+  configs: ConfigBundle,
+  library: PromptLibrary,
+): { values: Record<string, unknown>; configured: ReadonlySet<string> } {
+  const derived = configPromptVars(configs);
+  const configured = new Set(
+    [...CONFIG_STATIC_PROMPT_VARS].filter(
+      (name) =>
+        name in derived ||
+        (name in library.defaults && !TURN_DECIDED.has(name)),
+    ),
+  );
+  const values = canonicalSamples();
+  // Without a sample over it, the library's own default shows through.
+  for (const name of configured) delete values[name];
+  return { values: Object.assign(values, derived), configured };
 }
 
 /**
@@ -308,22 +400,23 @@ function sampleFailure(
  * `scope: "prompt-contract"` instead of refusing.
  */
 export function requiredPromptFindings(
-  process: ProcessConfig,
+  configs: ConfigBundle,
   layers: readonly PromptLayer[],
   library: PromptLibrary,
   processFile: string,
 ): Finding[] {
-  const samples = canonicalSamples();
-  const sampled = library.child(samples);
+  const { values, configured } = preflightValues(configs, library);
+  const sampled = library.child(values);
   const tree: PromptTree = {
     layers,
     engine: createEngine(layers),
     identities: library.identities?.() ?? [],
-    values: promptContext([library.defaults], samples),
+    values: promptContext([library.defaults], values),
+    configured,
     fragments: new Map(),
   };
   const findings: Finding[] = [];
-  for (const [prompt, ref] of requiredPrompts(process)) {
+  for (const [prompt, ref] of requiredPrompts(configs.process)) {
     const asks = new Set([
       prompt,
       firstAskFragment(library, prompt, "resumed"),
@@ -352,7 +445,7 @@ export function requiredPromptFindings(
         findings.push({
           file: file ?? processFile,
           key: "required-prompt",
-          // With no variable to blame, no value renders it either.
+          // With no sample value to blame, the launch cannot render it.
           ...(variables.length === 0
             ? { message: `${subject} cannot be rendered: ${message}` }
             : {
