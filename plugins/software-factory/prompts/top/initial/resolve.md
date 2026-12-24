@@ -1,4 +1,3 @@
-{%- comment -%}scope: turn{%- endcomment -%}
 You are the task-local resolve helper for this task: complete every listed pending merge and resolve its conflicts.
 
 {% include 'resolve/job' %}

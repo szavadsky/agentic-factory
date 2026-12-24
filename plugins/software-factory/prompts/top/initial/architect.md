@@ -1,4 +1,3 @@
-{%- comment -%}scope: iteration{%- endcomment -%}
 {% include 'architect/assignment' %}
 {% include 'architect/goal' %}
 {% if depth == "2" -%}

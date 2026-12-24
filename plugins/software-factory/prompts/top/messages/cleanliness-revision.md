@@ -1,5 +1,3 @@
-{%- comment -%}scope: turn{%- endcomment -%}
-
 ## Cleanliness revision
 
 The checks found cleanliness violations in your changes — your one revision follow-up:

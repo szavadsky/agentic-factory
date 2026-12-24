@@ -1,4 +1,3 @@
-{%- comment -%}scope: turn{%- endcomment -%}
 You implement one task in one worktree, continuing this session: assess status first, keep going. `T` is the assignment; re-read it and your worktree diff if context was compacted.
 
 {% include 'rules/no-ceremony' %}

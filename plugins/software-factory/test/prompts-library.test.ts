@@ -3,8 +3,9 @@ import fs from "node:fs";
 import path from "node:path";
 import { loadPromptLibrary, loadPrompts } from "../src/kernel/prompts.js";
 import type { ProcessConfig, RunConfig } from "../src/kernel/types.js";
-import { makeTmp, removeTree } from "./helpers/tmp.js";
+import { makeTmp, removeTree, writeTmpFile } from "./helpers/tmp.js";
 import { TEST_BOUNDARY } from "./kernel/helpers.js";
+import { defs } from "./kernel/prompt-contract-helpers.js";
 
 let dir: string;
 
@@ -282,5 +283,117 @@ describe("prompts: PromptLibrary", () => {
     } finally {
       removeTree(upper);
     }
+  });
+});
+
+describe("prompts: definitions block includes", () => {
+  let root: string;
+
+  beforeEach(() => {
+    root = makeTmp("prompts-defs-");
+  });
+
+  afterEach(() => {
+    removeTree(root);
+  });
+
+  it("keeps a guarded/defaulted rule included from a definitions block optional", () => {
+    const prompts = path.join(root, "prompts");
+    writeTmpFile(
+      prompts,
+      "top/initial/alpha.md",
+      `Do TASKFILE.\n${defs("- `X` = {% include 'rules/guarded' %}")}`,
+    );
+    writeTmpFile(
+      prompts,
+      "include/rules/guarded.md",
+      '{% if defined(OPT_VAR) %}{{ OPT_VAR }}{% endif %}{{ DEF_VAR | default: "x" }}{{ NEEDED_VAR }}',
+    );
+    const library = loadPromptLibrary({ builtinDir: prompts });
+    const placeholders = library.placeholders("alpha");
+    expect(placeholders).toContain("NEEDED_VAR");
+    expect(placeholders).not.toContain("OPT_VAR");
+    expect(placeholders).not.toContain("DEF_VAR");
+    expect(() =>
+      library.render("alpha", { task_path: "/t", NEEDED_VAR: "v" }),
+    ).not.toThrow();
+    expect(() => library.render("alpha", { task_path: "/t" })).toThrow(
+      "Missing required prompt variables",
+    );
+  });
+
+  it("follows a computed include from a definitions block", () => {
+    const prompts = path.join(root, "prompts");
+    writeTmpFile(
+      prompts,
+      "top/initial/alpha.md",
+      `Do TASKFILE.\n${defs('- `X` = {% include "pieces/{{ key }}" %}')}`,
+    );
+    writeTmpFile(
+      prompts,
+      "include/pieces/a.md",
+      "{% if defined(OPT_PIECE) %}{{ OPT_PIECE }}{% endif %}{{ NEEDED_VAR }}",
+    );
+    const library = loadPromptLibrary({ builtinDir: prompts });
+    const withKey = library.placeholders("alpha", { key: "a" });
+    expect(withKey).toContain("key");
+    expect(withKey).toContain("NEEDED_VAR");
+    expect(withKey).not.toContain("OPT_PIECE");
+    const withoutKey = library.placeholders("alpha");
+    expect(withoutKey).toContain("key");
+    expect(withoutKey).not.toContain("NEEDED_VAR");
+    expect(() => library.placeholders("alpha", { key: "b" })).toThrow(
+      'Prompt fragment "include/pieces/b" not found',
+    );
+  });
+
+  it("analyses a computed definitions include per layer stack", () => {
+    const note = `Note.\n${defs('- `X` = {% include "pieces/{{ key }}" %}')}`;
+    writeTmpFile(root, "stack-a/prompts/top/messages/note.md", note);
+    writeTmpFile(root, "stack-b/prompts/top/messages/note.md", note);
+    writeTmpFile(root, "stack-a/prompts/include/pieces/a.md", "{{ AAA_ONLY }}");
+    writeTmpFile(root, "stack-b/prompts/include/pieces/a.md", "{{ BBB_ONLY }}");
+    const firstLibrary = loadPromptLibrary({
+      builtinDir: path.join(root, "stack-a/prompts"),
+    });
+    const first = firstLibrary.placeholders("note", { key: "a" });
+    expect(first).toContain("AAA_ONLY");
+    expect(first).not.toContain("BBB_ONLY");
+    const library = loadPromptLibrary({
+      builtinDir: path.join(root, "stack-b/prompts"),
+    });
+    const second = library.placeholders("note", { key: "a" });
+    expect(second).toContain("BBB_ONLY");
+    expect(second).not.toContain("AAA_ONLY");
+  });
+
+  it("fails when a rule included from a definitions block has a syntax error", () => {
+    const prompts = path.join(root, "prompts");
+    writeTmpFile(
+      prompts,
+      "top/initial/alpha.md",
+      `Do TASKFILE.\n${defs("- `X` = {% include 'rules/broken' %}")}`,
+    );
+    writeTmpFile(
+      prompts,
+      "include/rules/broken.md",
+      "Broken {% if x %} rule.\n",
+    );
+    const library = loadPromptLibrary({ builtinDir: prompts });
+    expect(() => library.placeholders("alpha")).toThrow("not closed");
+    expect(() => library.render("alpha", { task_path: "/t" })).toThrow(
+      "not closed",
+    );
+  });
+
+  it("fails when the definitions block itself has a syntax error", () => {
+    const prompts = path.join(root, "prompts");
+    writeTmpFile(
+      prompts,
+      "top/initial/alpha.md",
+      `Do TASKFILE.\n${defs("- `X` = {% if x %}")}`,
+    );
+    const library = loadPromptLibrary({ builtinDir: prompts });
+    expect(() => library.placeholders("alpha")).toThrow("not closed");
   });
 });

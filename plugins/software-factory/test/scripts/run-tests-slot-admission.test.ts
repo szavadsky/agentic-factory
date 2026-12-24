@@ -2,13 +2,13 @@ import { describe, expect, it } from "bun:test";
 import { spawn } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
+import { slotRefusalHolders } from "../../scripts/run-tests-cached-core.js";
 import {
   remainingSuiteTimeoutSec,
   SLOT_RUN_RESERVE_MS,
-  slowSlotCount,
   slotWaitBudgetMs,
+  slowSlotCount,
 } from "../../scripts/run-tests-slot-admission.js";
-import { slotRefusalHolders } from "../../scripts/run-tests-cached-core.js";
 import { hostOs } from "../../src/core/os/index.js";
 import { acquireTestSlot } from "../../src/core/test-slots.js";
 import { GATE_DEADLINE_ENV } from "../../src/kernel/gates-deadline.js";

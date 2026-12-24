@@ -609,9 +609,10 @@ instruction (its prepared evidence values written as files under the folder
 and referenced by absolute path), and the overlayable
 `top/messages/launch-folder.md` block appended after it names the folder,
 manifest, outcome and validation command. For a step outside `recordsGrant`
-the folder and block name no records-root path; the turn writes its outcome
-inside the launch folder. The instruction templates overlay per file like
-any other template.
+the kernel writes no records-root path into the folder or block (in text
+agents wrote, only the literal absolute root is replaced); the turn writes
+its outcome inside the launch folder. The instruction templates overlay per
+file like any other template.
 
 A resumed turn's block also links a diff file for each file the agent reads by
 path (intent, plans, task file) that changed since the last launch delivered to

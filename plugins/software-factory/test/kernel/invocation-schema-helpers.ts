@@ -17,3 +17,23 @@ export function containsRefOrDefs(node: unknown): boolean {
   }
   return false;
 }
+
+/** Property paths whose schema node lacks a non-empty description. */
+export function missingDescriptions(node: unknown, prefix = ""): string[] {
+  const missing: string[] = [];
+  for (const [name, child] of Object.entries(props(node))) {
+    const childPath = prefix ? `${prefix}.${name}` : name;
+    if (typeof child.description !== "string" || !child.description.trim())
+      missing.push(childPath);
+    missing.push(...missingDescriptions(child, childPath));
+  }
+  if (!node || typeof node !== "object") return missing;
+  const { items, anyOf, oneOf, allOf } = node as SchemaObj;
+  if (items) missing.push(...missingDescriptions(items, prefix));
+  for (const branches of [anyOf, oneOf, allOf]) {
+    if (!Array.isArray(branches)) continue;
+    for (const branch of branches)
+      missing.push(...missingDescriptions(branch, prefix));
+  }
+  return missing;
+}

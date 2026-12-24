@@ -1075,15 +1075,41 @@ escape path, and disposition.
 - **Escape path:** the kernel's outcome repair ask (`asks: [outcome]`) recovers
   the verdict in a second attempt; the launch-folder validation command
   reports a bad outcome but is only self-check.
-- **Disposition:** the plan's fix task is `validate-parity` (with
-  `invocation-schema`), the per-step validation command and flat schema in the
-  launch folder (`758de6192`, in promoted base `8a8afcb41b`); the migrated QA
-  prompt landed in-window with `prompt-migration-delivery` (`02022`,
-  `d0af4e1a0`). Neither cut the rate: `02113` runs on base `2af7d5044`, which
-  contains both, and the six turns still recurred. Residual (2 of 25
-  post-promotion QA turns) is raised as a concern for a follow-up task that
-  makes QA wait for its background shell or rebinds QA off
-  `opencode/subq-savant-1.4-free`.
+- **Disposition:** fixed by the owner's rebindings of the `qa` alias
+  (`46021e0a8`: primary `opencode/deepseek-v4.1-flash-free` instead of
+  `opencode/subq-savant-1.4-free`; `84a720640`: OpenCode Go fallback
+  `opencode-go/deepseek-v4.1-flash` instead of
+  `opencode-go/subq-savant-1.4`) and by task `qa-ends-with-verdict`: the QA ask
+  says a turn ends only after the verdict is written, and that a command still
+  running is waited for or stopped first. The earlier fixes did not cut the
+  rate: `validate-parity` (with `invocation-schema`), the per-step validation
+  command and flat schema in the launch folder (`758de6192`, in promoted base
+  `8a8afcb41b`), and the migrated QA prompt from `prompt-migration-delivery`
+  (`02022`, `d0af4e1a0`); `02113` runs on base `2af7d5044`, which contains
+  both, and the six turns still recurred.
+- **Count by the model that ran the turn** (`attempts` in the turn record, not
+  the configured alias; the model is that of the attempt that completed, or of
+  the last attempt when none did). "Without a verdict" means the completed
+  attempt wrote none and needed the outcome repair ask. Before the rebindings
+  is every `qa` turn of iterations 4–5; after them is every `qa` turn from
+  `02359` to `02419` (iteration 6). All of these turns ran before
+  `qa-ends-with-verdict` landed, so the count after the rebindings measures the
+  rebindings alone.
+
+| model | before: turns | before: without a verdict | after: turns | after: without a verdict |
+| --- | ---: | ---: | ---: | ---: |
+| `opencode/subq-savant-1.4-free` | 51 | 6 | 0 | — |
+| `opencode-go/subq-savant-1.4-free` | 6 | 0 | 0 | — |
+| `opencode/deepseek-v4.1-flash-free` | 0 | — | 4 | 0 |
+| `opencode-go/muse-ember-1.1` | 41 | 0 | 3 | 0 |
+| all | 98 | 6 | 7 | 0 |
+
+  One `muse-ember-1.1` turn before the rebindings (`01350`) ended `infra` with
+  no completed attempt and no verdict (entry 31); it is not one of the six.
+  The fallback `opencode-go/deepseek-v4.1-flash` has completed no QA turn: its
+  one attempt, and the `deepseek-v4.1-flash-free` attempt before it, ended
+  `infra` on quota in `02397`, which `muse-ember-1.1` finished. Seven turns are
+  under the 10-turn floor of the measurement below, so 0 of 7 is not yet a rate.
 
 ## 33. A cancelled milestone member held the promote barrier
 
@@ -1179,7 +1205,7 @@ from 0.000 to 0.080 (2 repairs in 25 turns; 0.037 in the old-build iteration
 turns with a background shell in flight before writing the verdict, recovered
 by the outcome repair ask; the plan's fix task `validate-parity` (with
 `invocation-schema`) and the in-window `prompt-migration-delivery` did not
-cut it, and no open task yet covers the residual.
+cut it, and no task open at this snapshot covered the residual.
 
 ### Waste classes still present after the promotion
 
@@ -1187,6 +1213,7 @@ Only `structureOutcomeChannel` remains (2 turns, both `qa`). Cause and fix
 are entry 32: the QA route ends its turn while a background command is still
 running and no outcome is written; the repair ask recovers it, and the
 validation command plus migrated QA prompt landed but did not stop the
-recurrence, so a follow-up QA binding or prompt fix is still needed (raised
-as a concern). The other classes — complete implementer failure, protocol,
-containment, infra and incorrect rejection — are 0 after promotion.
+recurrence, so a follow-up QA binding or prompt fix was still needed at this
+snapshot (raised as a concern). The other classes — complete implementer
+failure, protocol, containment, infra and incorrect rejection — are 0 after
+promotion.

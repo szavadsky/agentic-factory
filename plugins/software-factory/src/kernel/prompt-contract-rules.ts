@@ -10,10 +10,7 @@ import {
 } from "./prompt-contract-common.js";
 import { addendumMarkerCount } from "./prompt-contract-definitions.js";
 import { fieldFindings } from "./prompt-contract-fields.js";
-import {
-  addendumAfterDefinitions,
-  modelInventory,
-} from "./prompt-contract-graph.js";
+import { addendumAfterDefinitions } from "./prompt-contract-graph.js";
 import { referenceSeeds } from "./prompt-contract-seeds.js";
 import type {
   PromptContractFinding,
@@ -251,13 +248,12 @@ export function collectPromptContractFindings(
   const seen = new Set<string>();
   if (model.fragments.size === 0) return findings;
   const engine = createEngine(options.layers);
-  const { includes } = modelInventory(model);
   topShapeFindings(options.layers, model, findings, seen);
   fragmentFindings(model, findings, seen);
   orphanAddendumFindings(options.layers, model, findings, seen);
   definitionsFindings(model, findings, seen);
   prefixFindings(engine, model, options, findings, seen);
-  includeVariableFindings(model, includes, findings, seen);
+  includeVariableFindings(model, model.includes, findings, seen);
   orphanFragmentFindings(model, options, findings, seen);
   proseFindings(model, options, findings, seen);
   if (options.checkRegistry === true) {

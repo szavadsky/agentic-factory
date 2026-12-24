@@ -1,12 +1,12 @@
 import { describe, expect, it } from "bun:test";
 import path from "node:path";
+import { captureConsole } from "../helpers/console-capture.js";
 import {
   runValidate,
   validRunConfig,
   withTmp,
   writeFile,
 } from "../helpers/validate.js";
-import { captureConsole } from "../helpers/console-capture.js";
 
 describe("factory validate prompt findings", () => {
   async function validateConfig(

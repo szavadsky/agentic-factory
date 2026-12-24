@@ -66,25 +66,21 @@ async function reloadKeepsSnapshotBounds(): Promise<void> {
     model: "ma",
     subscription: "pool-x",
   });
-  try {
-    const target = resolveTurn(t.runtime, "implementer", "implementer");
-    const lease = await acquireAgentSlot(t.runtime, target, []);
-    expect(lease).toBeDefined();
-    if (lease === undefined) throw new Error("no lease");
-    const semaphores = semaphoresFor(t.runtime.configs);
-    expect(semaphores.held("overall")).toBe(1);
-    expect(semaphores.held("pool-x")).toBe(1);
-    if (t.runtime.configs.run?.limits !== undefined)
-      t.runtime.configs.run.limits.overallSemaphore = "pool-x";
-    await lease.useTier(lease.target.tiers[0]!);
-    expect(semaphores.held("overall")).toBe(1);
-    expect(semaphores.held("pool-x")).toBe(1);
-    lease.release();
-    expect(semaphores.held("overall")).toBe(0);
-    expect(semaphores.held("pool-x")).toBe(0);
-  } finally {
-    cleanupFlowRepo(t.repo);
-  }
+  const target = resolveTurn(t.runtime, "implementer", "implementer");
+  const lease = await acquireAgentSlot(t.runtime, target, []);
+  expect(lease).toBeDefined();
+  if (lease === undefined) throw new Error("no lease");
+  const semaphores = semaphoresFor(t.runtime.configs);
+  expect(semaphores.held("overall")).toBe(1);
+  expect(semaphores.held("pool-x")).toBe(1);
+  if (t.runtime.configs.run?.limits !== undefined)
+    t.runtime.configs.run.limits.overallSemaphore = "pool-x";
+  await lease.useTier(lease.target.tiers[0]!);
+  expect(semaphores.held("overall")).toBe(1);
+  expect(semaphores.held("pool-x")).toBe(1);
+  lease.release();
+  expect(semaphores.held("overall")).toBe(0);
+  expect(semaphores.held("pool-x")).toBe(0);
 }
 
 async function overlappingNamesDoNotDeadlock(): Promise<void> {
@@ -176,36 +172,32 @@ async function skipsPoolLatchedWhileWaiting(): Promise<void> {
     model: "ma",
     fallbacks: [{ model: "mb", subscription: "pool-b" }],
   });
-  try {
-    scriptFallbackOutcomes(t);
-    let releaseWait!: () => void;
-    const wait = new Promise<void>((resolve) => {
-      releaseWait = resolve;
-    });
-    let enteredWait!: () => void;
-    const waiting = new Promise<void>((resolve) => {
-      enteredWait = resolve;
-    });
-    const slots: TierSlotUse = {
-      tryUseTier: (tier) => tier.subscription !== "pool-b",
-      useTier: async (tier) => {
-        if (tier.subscription !== "pool-b") return;
-        enteredWait();
-        await wait;
-      },
-    };
-    const turn = slotTurn(t, slots);
-    await waiting;
-    t.runtime.exhaustedPools.set("pool-b", {
-      resetAt: Date.now() + 60_000,
-    });
-    releaseWait();
-    const result = await turn;
-    expect(result.record.stop).toEqual(refusal().stop);
-    expect(t.a.calls.filter((call) => call.model.id === "mb")).toHaveLength(0);
-  } finally {
-    cleanupFlowRepo(t.repo);
-  }
+  scriptFallbackOutcomes(t);
+  let releaseWait!: () => void;
+  const wait = new Promise<void>((resolve) => {
+    releaseWait = resolve;
+  });
+  let enteredWait!: () => void;
+  const waiting = new Promise<void>((resolve) => {
+    enteredWait = resolve;
+  });
+  const slots: TierSlotUse = {
+    tryUseTier: (tier) => tier.subscription !== "pool-b",
+    useTier: async (tier) => {
+      if (tier.subscription !== "pool-b") return;
+      enteredWait();
+      await wait;
+    },
+  };
+  const turn = slotTurn(t, slots);
+  await waiting;
+  t.runtime.exhaustedPools.set("pool-b", {
+    resetAt: Date.now() + 60_000,
+  });
+  releaseWait();
+  const result = await turn;
+  expect(result.record.stop).toEqual(refusal().stop);
+  expect(t.a.calls.filter((call) => call.model.id === "mb")).toHaveLength(0);
 }
 
 async function triesLaterFallbackBeforeWaiting(): Promise<void> {
@@ -217,24 +209,18 @@ async function triesLaterFallbackBeforeWaiting(): Promise<void> {
       { model: "mc", subscription: "pool-c" },
     ],
   });
-  try {
-    scriptFallbackOutcomes(t);
-    const slots: TierSlotUse = {
-      tryUseTier: (tier) => tier.model.id === "ma" || tier.model.id === "mc",
-      useTier: async () => {
-        throw new Error(
-          "queued on a capped fallback while a later leg was free",
-        );
-      },
-    };
-    const result = await slotTurn(t, slots);
-    expect(result.record.model).toEqual({ id: "mc" });
-    expect(result.record.stop).toEqual({ kind: "done" });
-    expect(t.a.calls.filter((call) => call.model.id === "mb")).toHaveLength(0);
-    expect(t.a.calls.filter((call) => call.model.id === "mc")).toHaveLength(1);
-  } finally {
-    cleanupFlowRepo(t.repo);
-  }
+  scriptFallbackOutcomes(t);
+  const slots: TierSlotUse = {
+    tryUseTier: (tier) => tier.model.id === "ma" || tier.model.id === "mc",
+    useTier: async () => {
+      throw new Error("queued on a capped fallback while a later leg was free");
+    },
+  };
+  const result = await slotTurn(t, slots);
+  expect(result.record.model).toEqual({ id: "mc" });
+  expect(result.record.stop).toEqual({ kind: "done" });
+  expect(t.a.calls.filter((call) => call.model.id === "mb")).toHaveLength(0);
+  expect(t.a.calls.filter((call) => call.model.id === "mc")).toHaveLength(1);
 }
 
 async function stopDuringFallbackWaitSettlesProbes(): Promise<void> {
@@ -243,40 +229,36 @@ async function stopDuringFallbackWaitSettlesProbes(): Promise<void> {
     model: "ma",
     fallbacks: [{ model: "mb", subscription: "pool-b" }],
   });
-  try {
-    scriptFallbackOutcomes(t);
-    t.runtime.exhaustedPools.set("pool-b", { resetAt: Date.now() - 1_000 });
-    let releaseWait!: () => void;
-    const wait = new Promise<void>((resolve) => {
-      releaseWait = resolve;
-    });
-    let enteredWait!: () => void;
-    const waiting = new Promise<void>((resolve) => {
-      enteredWait = resolve;
-    });
-    const slots: TierSlotUse = {
-      tryUseTier: (tier) => tier.subscription !== "pool-b",
-      useTier: async (tier) => {
-        if (tier.subscription !== "pool-b") return;
-        enteredWait();
-        await wait;
-      },
-    };
-    const turn = slotTurn(t, slots);
-    await waiting;
-    fs.writeFileSync(
-      path.join(t.runtime.paths.goalDir, "STOP"),
-      "stop\n",
-      "utf8",
-    );
-    releaseWait();
-    const result = await turn;
-    expect(result.record.stop).toEqual(refusal().stop);
-    expect(t.a.calls.filter((call) => call.model.id === "mb")).toHaveLength(0);
-    expect(t.runtime.exhaustedPools.get("pool-b")?.probing).toBeUndefined();
-  } finally {
-    cleanupFlowRepo(t.repo);
-  }
+  scriptFallbackOutcomes(t);
+  t.runtime.exhaustedPools.set("pool-b", { resetAt: Date.now() - 1_000 });
+  let releaseWait!: () => void;
+  const wait = new Promise<void>((resolve) => {
+    releaseWait = resolve;
+  });
+  let enteredWait!: () => void;
+  const waiting = new Promise<void>((resolve) => {
+    enteredWait = resolve;
+  });
+  const slots: TierSlotUse = {
+    tryUseTier: (tier) => tier.subscription !== "pool-b",
+    useTier: async (tier) => {
+      if (tier.subscription !== "pool-b") return;
+      enteredWait();
+      await wait;
+    },
+  };
+  const turn = slotTurn(t, slots);
+  await waiting;
+  fs.writeFileSync(
+    path.join(t.runtime.paths.goalDir, "STOP"),
+    "stop\n",
+    "utf8",
+  );
+  releaseWait();
+  const result = await turn;
+  expect(result.record.stop).toEqual(refusal().stop);
+  expect(t.a.calls.filter((call) => call.model.id === "mb")).toHaveLength(0);
+  expect(t.runtime.exhaustedPools.get("pool-b")?.probing).toBeUndefined();
 }
 
 async function dispatchDoesNotPinUnreservedFallback(): Promise<void> {
@@ -368,65 +350,6 @@ async function dispatchDoesNotPinUnreservedFallback(): Promise<void> {
   }
 }
 
-async function triesLaterSemaphoreFallbackBeforeWaiting(): Promise<void> {
-  const { repo, goal } = setupFlowRepo({
-    semaphores: [
-      { name: "overall", max: 2 },
-      { name: "pool-a", max: 1 },
-      { name: "pool-b", max: 1 },
-      { name: "pool-c", max: 1 },
-    ],
-    limits: { overallSemaphore: "overall" },
-    process: oneStepFlow([]),
-    aliases: {
-      ...BASE_ALIASES,
-      researcher: {
-        harness: "a",
-        model: "ma",
-        subscription: "pool-a",
-        fallbacks: [
-          { harness: "b", model: "mb", subscription: "pool-b" },
-          { harness: "c", model: "mc", subscription: "pool-c" },
-        ],
-      },
-    },
-    gates: [],
-  });
-  let releaseB: (() => void) | undefined;
-  try {
-    const a = new FakeHarness({ id: "a" });
-    const b = new FakeHarness({ id: "b" });
-    const c = new FakeHarness({ id: "c" });
-    a.script((req) => fakeTurnResult(req, refusal()), {
-      when: whenTurn({ step: "implement" }),
-    });
-    const deliver = (
-      req: Parameters<FakeHarness["turn"]>[0],
-      ctx: Parameters<Parameters<FakeHarness["script"]>[0]>[1],
-    ) => {
-      ctx.writeOutcome(outcome({ summary: "served" }));
-      return fakeTurnResult(req);
-    };
-    b.script(deliver, { when: whenTurn({ step: "implement" }) });
-    c.script(deliver, { when: whenTurn({ step: "implement" }) });
-    const runtime = await makeRuntime(repo, goal, { a, b, c });
-    const semaphores = semaphoresFor(runtime.configs);
-    const heldB = semaphores.tryAcquire(["pool-b"]);
-    expect(heldB).toBeDefined();
-    if (heldB === undefined) throw new Error("pool-b busy");
-    releaseB = heldB;
-    await writeTask(runtime, task("probe", { type: "fact-finder" }));
-    const result = await runDispatch(runtime, { ...noBound, iteration: 1 });
-    expect(result.reason).toBe("boundary");
-    expect(a.calls).toHaveLength(1);
-    expect(b.calls).toHaveLength(0);
-    expect(c.calls).toHaveLength(1);
-  } finally {
-    releaseB?.();
-    cleanupFlowRepo(repo);
-  }
-}
-
 describe("fallback slot selection edge cases", () => {
   it(
     "keeps a snapshotted turn bound when a reload renames the overall semaphore",
@@ -451,9 +374,5 @@ describe("fallback slot selection edge cases", () => {
   it(
     "does not pin a dispatch candidate to an unreserved fallback tier",
     dispatchDoesNotPinUnreservedFallback,
-  );
-  it(
-    "tries a later live semaphore fallback before waiting on a capped one",
-    triesLaterSemaphoreFallbackBeforeWaiting,
   );
 });

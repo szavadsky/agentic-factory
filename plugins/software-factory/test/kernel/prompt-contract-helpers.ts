@@ -1,3 +1,4 @@
+import { beforeEach } from "bun:test";
 import path from "node:path";
 import { analyzePromptContract } from "../../src/kernel/prompt-contract.js";
 import {
@@ -10,6 +11,7 @@ import type {
   PromptContractFinding,
 } from "../../src/kernel/prompt-contract-types.js";
 import type { PromptLayer } from "../../src/kernel/prompts-types.js";
+import { makeTmp, writeTmpFile } from "../helpers/tmp.js";
 
 export function defs(...extra: string[]): string {
   const lines = ["- `TASKFILE` = `{{ task_path }}`", ...extra];
@@ -56,4 +58,28 @@ export function withoutFieldFindings(
   findings: PromptContractFinding[],
 ): PromptContractFinding[] {
   return findings.filter((f) => f.rule !== "field-bijection");
+}
+
+/** A fresh prompt tree per test of the calling file; `write` adds one file. */
+export function promptTree(prefix: string) {
+  const tree = {
+    root: "",
+    write(relative: string, text: string): void {
+      writeTmpFile(tree.root, relative, text);
+    },
+  };
+  beforeEach(() => {
+    tree.root = makeTmp(prefix);
+  });
+  return tree;
+}
+
+/** `identity message` of every finding of `rule`. */
+export function findingsOf(
+  findings: readonly PromptContractFinding[],
+  rule: PromptContractFinding["rule"],
+): string[] {
+  return findings
+    .filter((finding) => finding.rule === rule)
+    .map((finding) => `${finding.identity} ${finding.message}`);
 }

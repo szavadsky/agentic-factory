@@ -18,10 +18,7 @@ import {
   siblingPromptSeeds,
   siblingPromptsDir,
 } from "./prompt-contract-config.js";
-import {
-  buildPromptContractModel,
-  modelInventory,
-} from "./prompt-contract-graph.js";
+import { promptModel } from "./prompt-contract-graph.js";
 import { canonicalSamples } from "./prompt-contract-render.js";
 import { collectPromptContractFindings } from "./prompt-contract-rules.js";
 import { requiredPromptFindings } from "./prompt-contract-required.js";
@@ -37,7 +34,7 @@ import type { ConfigBundle, ConfigFiles, LaunchTarget } from "./types.js";
 export function analyzePromptContract(
   options: PromptContractOptions,
 ): PromptContractAnalysis {
-  const model = buildPromptContractModel({
+  const model = promptModel({
     layers: options.layers,
     library: options.library,
   });
@@ -50,7 +47,7 @@ export function analyzePromptContract(
     },
     model,
   );
-  return { ...modelInventory(model), findings };
+  return { tops: model.tops, includes: model.includes, findings };
 }
 
 /**

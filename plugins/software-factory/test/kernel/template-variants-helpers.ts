@@ -4,11 +4,11 @@ import type { AcpxHarness } from "../../src/harness/acpx/harness.js";
 import { FakeHarness } from "../../src/harness/fake/index.js";
 import { OmpHarness } from "../../src/harness/omp/harness.js";
 import type { SessionRef } from "../../src/harness/types.js";
-import { runAgentTurn } from "../../src/kernel/agent.js";
 import {
   launchFolderPath,
   launchIdentityFor,
 } from "../../src/kernel/agent/launch-folder.js";
+import { runAgentTurn } from "../../src/kernel/agent.js";
 import { resolveTurn } from "../../src/kernel/flow-context.js";
 import {
   loadPromptLibrary,
@@ -18,26 +18,15 @@ import {
 import type { KernelRuntime } from "../../src/kernel/types.js";
 import { createFakeOmp, silent } from "../harness/omp-resume-helpers.js";
 import { makeTmp } from "../helpers/tmp.js";
-import {
-  recordPromptRenders,
-  type RenderedPrompt,
-} from "./prompt-render-recorder.js";
 import { cleanupFlowRepo, makeRuntime, setupFlowRepo } from "./s2-helpers.js";
 import { implementerVars, tierRuntime } from "./tier-fallback-helpers.js";
 
-const tmpRoots: string[] = [];
 export const IMPLEMENT_META = {
   iteration: 1,
   slug: "a",
   step: "implement",
   round: 1,
 };
-
-export function cleanupFixtureRoots(): void {
-  while (tmpRoots.length > 0) {
-    fs.rmSync(tmpRoots.pop()!, { recursive: true, force: true });
-  }
-}
 
 function writeFixture(base: string, rel: string, text: string): void {
   const file = path.join(base, rel);
@@ -66,7 +55,6 @@ export function fixtureLibrary(opts: {
   repo?: Record<string, string>;
 }): PromptLibrary {
   const root = makeTmp("template-variants-");
-  tmpRoots.push(root);
   const writeAll = (sub: string, files: Record<string, string>) => {
     const dir = path.join(root, sub);
     for (const [rel, text] of Object.entries(files))
@@ -124,11 +112,7 @@ export async function withTierPrompts(
     ...t.runtime,
     prompts: overlayPrompts(t.runtime, t.repo.dir, basePromptFiles(extra)),
   };
-  try {
-    await run(t);
-  } finally {
-    cleanupFlowRepo(t.repo);
-  }
+  await run(t);
 }
 
 export function expectedFolder(
@@ -176,7 +160,6 @@ export async function runOmpScenario(
     calls: string[][];
     prompts: string[];
     folder: string;
-    rendered: RenderedPrompt[];
   }) => void,
 ): Promise<void> {
   const fake = createFakeOmp();
@@ -196,13 +179,8 @@ export async function runOmpScenario(
     promptFiles,
   );
   try {
-    const rendered: RenderedPrompt[] = [];
-    const recordedRuntime = {
-      ...runtime,
-      prompts: recordPromptRenders(runtime.prompts, rendered),
-    };
     const session = makeSession("omp", sessionId, repo.dir, model, storedDir);
-    await runAgentTurn(recordedRuntime, {
+    await runAgentTurn(runtime, {
       target: resolveTurn(runtime, "implementer", "implementer"),
       cwd: repo.dir,
       meta: IMPLEMENT_META,
@@ -215,8 +193,7 @@ export async function runOmpScenario(
     check({
       calls: fake.invocations().filter((argv) => argv.includes("--mode")),
       prompts: fake.prompts(),
-      folder: expectedFolder(recordedRuntime, IMPLEMENT_META),
-      rendered,
+      folder: expectedFolder(runtime, IMPLEMENT_META),
     });
   } finally {
     cleanupFlowRepo(repo);

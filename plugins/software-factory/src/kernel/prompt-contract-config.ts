@@ -3,11 +3,8 @@
 import fs from "node:fs";
 import path from "node:path";
 import { packageRoot } from "../core/package-root.js";
-import {
-  frozenBundledLayer,
-  includeTagNames,
-  libraryFromLayers,
-} from "./prompts-library.js";
+import { frozenBundledLayer, libraryFromLayers } from "./prompts-library.js";
+import { includeTagNames } from "./prompt-contract-edges.js";
 import type { PromptLibrary, PromptLayer } from "./prompts-types.js";
 
 /** Sibling self-improve prompts beside this package's own. */

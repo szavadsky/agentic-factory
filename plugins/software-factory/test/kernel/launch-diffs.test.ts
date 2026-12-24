@@ -9,7 +9,7 @@ import { formatPlanList, resolvePlan } from "../../src/kernel/plan-file.js";
 import type { KernelRuntime } from "../../src/kernel/types.js";
 import { makeTmp } from "../helpers/tmp.js";
 import { runtimeFor } from "./agent-runtime-fixtures.js";
-import { cleanup, folderOf, implementerVars } from "./launch-folder-helpers.js";
+import { folderOf, implementerVars } from "./launch-folder-helpers.js";
 
 interface Launch {
   prompt: string;
@@ -97,138 +97,116 @@ async function setup() {
 describe("resume diffs of referenced files", () => {
   it("links exactly the other stage's edit, across folder loss and an interrupted launch", async () => {
     const { root, fake, runtime, planPath, append } = await setup();
-    try {
-      const first = await launch(fake, runtime, root, {
-        edit: append("- own"),
-      });
-      expect(first.session).toBeDefined();
-      expect(linkedDiff(first.prompt, planPath)).toBeUndefined();
+    const first = await launch(fake, runtime, root, {
+      edit: append("- own"),
+    });
+    expect(first.session).toBeDefined();
+    expect(linkedDiff(first.prompt, planPath)).toBeUndefined();
 
-      append("- other")();
-      const cut = await launch(fake, runtime, root, {
-        session: first.session,
-        interrupted: true,
-      });
-      const cutDiff = linkedDiff(cut.prompt, planPath)!;
-      expect(cutDiff.startsWith(folderOf(cut.prompt))).toBe(true);
-      expect(edits(cutDiff)).toEqual(["+- other"]);
+    append("- other")();
+    const cut = await launch(fake, runtime, root, {
+      session: first.session,
+      interrupted: true,
+    });
+    const cutDiff = linkedDiff(cut.prompt, planPath)!;
+    expect(cutDiff.startsWith(folderOf(cut.prompt))).toBe(true);
+    expect(edits(cutDiff)).toEqual(["+- other"]);
 
-      fs.rmSync(folderOf(cut.prompt), { recursive: true, force: true });
-      append("- later")();
-      const resumed = await launch(fake, runtime, root, {
-        session: first.session,
-      });
-      expect(edits(linkedDiff(resumed.prompt, planPath)!)).toEqual([
-        "+- other",
-        "+- later",
-      ]);
+    fs.rmSync(folderOf(cut.prompt), { recursive: true, force: true });
+    append("- later")();
+    const resumed = await launch(fake, runtime, root, {
+      session: first.session,
+    });
+    expect(edits(linkedDiff(resumed.prompt, planPath)!)).toEqual([
+      "+- other",
+      "+- later",
+    ]);
 
-      const unchanged = await launch(fake, runtime, root, {
-        session: resumed.session,
-      });
-      expect(linkedDiff(unchanged.prompt, planPath)).toBeUndefined();
-      expect(
-        fs.existsSync(
-          path.join(
-            folderOf(unchanged.prompt),
-            "steps",
-            "architect",
-            "context",
-            "changes",
-          ),
+    const unchanged = await launch(fake, runtime, root, {
+      session: resumed.session,
+    });
+    expect(linkedDiff(unchanged.prompt, planPath)).toBeUndefined();
+    expect(
+      fs.existsSync(
+        path.join(
+          folderOf(unchanged.prompt),
+          "steps",
+          "architect",
+          "context",
+          "changes",
         ),
-      ).toBe(false);
-    } finally {
-      await cleanup(root);
-    }
+      ),
+    ).toBe(false);
   });
 
   it("links nothing on a fresh session, which advances the baseline", async () => {
     const { root, fake, runtime, planPath, append } = await setup();
-    try {
-      await launch(fake, runtime, root);
-      append("- seen fresh")();
-      const fresh = await launch(fake, runtime, root);
-      expect(linkedDiff(fresh.prompt, planPath)).toBeUndefined();
+    await launch(fake, runtime, root);
+    append("- seen fresh")();
+    const fresh = await launch(fake, runtime, root);
+    expect(linkedDiff(fresh.prompt, planPath)).toBeUndefined();
 
-      append("- after")();
-      const resumed = await launch(fake, runtime, root, {
-        session: fresh.session,
-      });
-      expect(edits(linkedDiff(resumed.prompt, planPath)!)).toEqual([
-        "+- after",
-      ]);
-    } finally {
-      await cleanup(root);
-    }
+    append("- after")();
+    const resumed = await launch(fake, runtime, root, {
+      session: fresh.session,
+    });
+    expect(edits(linkedDiff(resumed.prompt, planPath)!)).toEqual(["+- after"]);
   });
 
   it("diffs a referenced file removed since delivery", async () => {
     const { root, fake, runtime, planPath } = await setup();
-    try {
-      const first = await launch(fake, runtime, root);
-      fs.rmSync(planPath);
-      const resumed = await launch(fake, runtime, root, {
-        session: first.session,
-      });
-      const removed = edits(linkedDiff(resumed.prompt, planPath)!);
-      expect(removed).toContain("-# Plan");
-      expect(removed).toContain("-- alpha");
-      expect(removed.filter((line) => line.startsWith("+"))).toEqual([]);
-    } finally {
-      await cleanup(root);
-    }
+    const first = await launch(fake, runtime, root);
+    fs.rmSync(planPath);
+    const resumed = await launch(fake, runtime, root, {
+      session: first.session,
+    });
+    const removed = edits(linkedDiff(resumed.prompt, planPath)!);
+    expect(removed).toContain("-# Plan");
+    expect(removed).toContain("-- alpha");
+    expect(removed.filter((line) => line.startsWith("+"))).toEqual([]);
   });
 
   it("diffs every plan in the `plans` variable, not only its first line", async () => {
     const { root, fake, runtime, planPath, epicPlanPath } = await setup();
-    try {
-      const plans = formatPlanList([
-        resolvePlan(path.dirname(planPath), { kind: "goal" }),
-        resolvePlan(path.dirname(planPath), { kind: "epic", epic: "auth" }),
-      ]);
-      const first = await launch(fake, runtime, root, {
-        plans,
-      });
-      fs.appendFileSync(epicPlanPath, "- epic edit\n", "utf8");
-      const resumed = await launch(fake, runtime, root, {
-        session: first.session,
-        plans,
-      });
-      expect(linkedDiff(resumed.prompt, epicPlanPath)).toBeDefined();
-      expect(edits(linkedDiff(resumed.prompt, epicPlanPath)!)).toEqual([
-        "+- epic edit",
-      ]);
-      expect(linkedDiff(resumed.prompt, planPath)).toBeUndefined();
-    } finally {
-      await cleanup(root);
-    }
+    const plans = formatPlanList([
+      resolvePlan(path.dirname(planPath), { kind: "goal" }),
+      resolvePlan(path.dirname(planPath), { kind: "epic", epic: "auth" }),
+    ]);
+    const first = await launch(fake, runtime, root, {
+      plans,
+    });
+    fs.appendFileSync(epicPlanPath, "- epic edit\n", "utf8");
+    const resumed = await launch(fake, runtime, root, {
+      session: first.session,
+      plans,
+    });
+    expect(linkedDiff(resumed.prompt, epicPlanPath)).toBeDefined();
+    expect(edits(linkedDiff(resumed.prompt, epicPlanPath)!)).toEqual([
+      "+- epic edit",
+    ]);
+    expect(linkedDiff(resumed.prompt, planPath)).toBeUndefined();
   });
 
   it("diffs prior-outcome evidence the resumed ask names as a context file", async () => {
     const { root, fake, runtime } = await setup();
-    try {
-      const first = await launch(fake, runtime, root, {
-        vars: { findings: "1. off-by-one" },
-      });
-      const resumed = await launch(fake, runtime, root, {
-        session: first.session,
-        vars: { findings: "1. missing test" },
-      });
-      const file = path.join(
-        folderOf(resumed.prompt),
-        "steps",
-        "architect",
-        "context",
-        "findings.md",
-      );
-      expect(fs.readFileSync(file, "utf8")).toBe("1. missing test");
-      expect(edits(linkedDiff(resumed.prompt, file)!)).toEqual([
-        "-1. off-by-one",
-        "+1. missing test",
-      ]);
-    } finally {
-      await cleanup(root);
-    }
+    const first = await launch(fake, runtime, root, {
+      vars: { findings: "1. off-by-one" },
+    });
+    const resumed = await launch(fake, runtime, root, {
+      session: first.session,
+      vars: { findings: "1. missing test" },
+    });
+    const file = path.join(
+      folderOf(resumed.prompt),
+      "steps",
+      "architect",
+      "context",
+      "findings.md",
+    );
+    expect(fs.readFileSync(file, "utf8")).toBe("1. missing test");
+    expect(edits(linkedDiff(resumed.prompt, file)!)).toEqual([
+      "-1. off-by-one",
+      "+1. missing test",
+    ]);
   });
 });

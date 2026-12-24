@@ -7,6 +7,7 @@ import type {
   PromptDefinition,
 } from "./prompt-contract-types.js";
 import {
+  definedGuardNames,
   executableLiquidSpans,
   maskLiquidBlocks,
   maskNonExecutableLiquid,
@@ -27,9 +28,6 @@ const DECLARATION_LINE = /^\s*-\s*`([A-Za-z_][A-Za-z0-9_]*)`\s*=\s*(.+?)\s*$/;
  */
 const DECLARATION_INCLUDE =
   /^-\s+\{%-?\s*include\s+(["'])([^"'{}]+)\1\s*-?%\}$/;
-/** A variable guarded by a defined check in a condition tag. */
-const DEFINED_IN_TAG =
-  /\b(?:not\s+)?defined\s*\(\s*["']?([A-Za-z_]\w*)["']?\s*\)|\b([A-Za-z_]\w*)\s+is\s+(?:not\s+)?(?:defined|undefined)\b|\b(?:not\s+)?defined\s+([A-Za-z_]\w*)\b/g;
 
 /** A word shaped like a declared short name: `W`, `PENDING_SIGNAL`. */
 const DEFINITION_STYLE_NAME = /^[A-Z][A-Z0-9_]*$/;
@@ -70,6 +68,7 @@ interface DeclarationParse {
   declarations: PromptDefinition[];
   problems: string[];
   includes: string[];
+  missing: string[];
   seen: Set<string>;
   /** Fragments being expanded right now, so a cycle stops. */
   expanding: Set<string>;
@@ -114,6 +113,7 @@ function expandInclude(
     parse.problems.push(
       `definitions block includes missing fragment "include/${name}"`,
     );
+    parse.missing.push(`include/${name}`);
     return line;
   }
   parse.includes.push(`include/${name}`);
@@ -146,7 +146,9 @@ function expandDeclarations(block: string, parse: DeclarationParse): string {
 function parseDeclarations(
   content: string,
   resolve: IncludeResolver,
-): Required<Pick<DefinitionsParse, "content" | "declarations" | "includes">> & {
+): Required<
+  Pick<DefinitionsParse, "content" | "declarations" | "includes" | "missing">
+> & {
   problems: string[];
 } {
   const parse: DeclarationParse = {
@@ -154,12 +156,13 @@ function parseDeclarations(
     declarations: [],
     problems: [],
     includes: [],
+    missing: [],
     seen: new Set(),
     expanding: new Set(),
   };
   const expanded = expandDeclarations(content, parse);
-  const { declarations, includes, problems } = parse;
-  return { content: expanded, declarations, includes, problems };
+  const { declarations, includes, missing, problems } = parse;
+  return { content: expanded, declarations, includes, missing, problems };
 }
 
 /** Offset a fragment's definitions block starts at, when it has one. */
@@ -185,6 +188,7 @@ export function parseDefinitions(
       content: undefined,
       declarations: [],
       includes: [],
+      missing: [],
       problems:
         ends.length > 0
           ? ["definitions block end marker appears without a start marker"]
@@ -209,6 +213,7 @@ export function parseDefinitions(
       content: parsed.content,
       declarations: parsed.declarations,
       includes: parsed.includes,
+      missing: parsed.missing,
       problems: [
         ...problems,
         "definitions block is not closed by enddefinitions",
@@ -229,6 +234,7 @@ export function parseDefinitions(
     content: parsed.content,
     declarations: parsed.declarations,
     includes: parsed.includes,
+    missing: parsed.missing,
     problems: [...problems, ...parsed.problems],
   };
 }
@@ -247,15 +253,8 @@ interface GuardTag {
 
 /** Variable names guarded by a defined check in a condition tag. */
 function guardTagNames(tagText: string): string[] {
-  if (!tagText.includes("defined") && !tagText.includes("undefined")) {
-    return [];
-  }
-  const names = new Set<string>();
-  for (const match of tagText.matchAll(DEFINED_IN_TAG)) {
-    const name = match[1] ?? match[2] ?? match[3];
-    if (name !== undefined) names.add(name);
-  }
-  return [...names];
+  if (!tagText.includes("defined")) return [];
+  return [...definedGuardNames(tagText)];
 }
 
 /** End of the region opened by the tag at `index`, counting nested `if`/`unless` tags. */

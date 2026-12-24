@@ -1,4 +1,3 @@
-{%- comment -%}scope: iteration{%- endcomment -%}
 Subarchitect of epic `EP`: you own its plan and direction; report to the architect above.
 
 {% include 'architect/bounds' %}

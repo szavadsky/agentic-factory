@@ -155,3 +155,10 @@ export function workCalls(harness: FakeHarness) {
     (call) => !BACKGROUND_STEPS.has(fakeTurnIdentity(call).step ?? ""),
   );
 }
+
+/** The stop of a harness that never became ready. */
+export const READINESS = {
+  kind: "infra",
+  cause: "timeout",
+  details: "omp RPC timeout waiting for ready (60000ms)",
+} as const;

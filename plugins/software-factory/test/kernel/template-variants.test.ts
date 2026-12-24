@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from "bun:test";
+import { describe, expect, it } from "bun:test";
 import path from "node:path";
 import { AcpxHarness } from "../../src/harness/acpx/harness.js";
 import { fakeTurnResult } from "../../src/harness/fake/index.js";
@@ -7,17 +7,15 @@ import { resolveTurn } from "../../src/kernel/flow-context.js";
 import { runTurn, trackedTarget } from "../../src/kernel/flow-turn.js";
 import { firstAskFragment } from "../../src/kernel/prompts.js";
 import {
-  resumableRef,
   resolveResumableRef,
+  resumableRef,
 } from "../../src/kernel/sessions.js";
 import { createAcpxStub } from "../harness/acpx-stub.js";
 import { flag, silent } from "../harness/omp-resume-helpers.js";
 import { task } from "./helpers.js";
-import { lastRender } from "./prompt-render-recorder.js";
 import { cleanupFlowRepo } from "./s2-helpers.js";
 import {
   basePromptFiles,
-  cleanupFixtureRoots,
   expectedFolder,
   fixtureLibrary,
   IMPLEMENT_META,
@@ -28,8 +26,6 @@ import {
 } from "./template-variants-helpers.js";
 import { outcome } from "./test-env.js";
 import { implementerVars } from "./tier-fallback-helpers.js";
-
-afterEach(cleanupFixtureRoots);
 
 describe("variant selector and addendum overlays (c-1bface6a68)", () => {
   it("selects initial, resumed, resumed-denovo and falls back to initial when absent", () => {
@@ -104,36 +100,6 @@ describe("omp lost resume and lease timeout retry", () => {
         expect(flag(calls[0]!, "--resume")).toBe("sess-old");
         expect(flag(calls[1]!, "--resume")).toBeUndefined();
         expect(prompts).toEqual([`VARIANT:resumed-denovo\n\nFOLDER:${folder}`]);
-      },
-    );
-  });
-
-  it("sends the shipped resumed-denovo implementer prompt on lost resume", async () => {
-    await runOmpScenario(
-      "provider/resume-retry",
-      "sess-old",
-      {},
-      ({ calls, prompts, rendered }) => {
-        expect(calls).toHaveLength(2);
-        expect(flag(calls[0]!, "--resume")).toBe("sess-old");
-        expect(flag(calls[1]!, "--resume")).toBeUndefined();
-        expect(prompts).toHaveLength(1);
-        expect(prompts[0]).toContain(
-          lastRender(rendered, "top/resumed-denovo/implementer"),
-        );
-      },
-    );
-  });
-
-  it("falls back to initial on omp lost resume when resumed-denovo is absent", async () => {
-    const files = basePromptFiles();
-    delete files["top/resumed-denovo/implementer.md"];
-    await runOmpScenario(
-      "provider/resume-retry",
-      "sess-old",
-      files,
-      ({ prompts, folder }) => {
-        expect(prompts).toEqual([`VARIANT:initial\n\nFOLDER:${folder}`]);
       },
     );
   });

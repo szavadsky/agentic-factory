@@ -92,47 +92,6 @@ export function resumedIdentityOf(
   return variantIdentityOf(layers, name, "resumed");
 }
 
-/** The bare `top/resumed/` names `layer` supplies on disk, added to `into`. */
-function diskResumedNames(layer: PromptLayer, into: Set<string>): void {
-  if (layer.frozen) return;
-  const dir = layerDir(layer);
-  if (dir === undefined) return;
-  const resumedDir = path.join(dir, "top", "resumed");
-  if (!fs.existsSync(resumedDir)) return;
-  for (const entry of fs.readdirSync(resumedDir, {
-    withFileTypes: true,
-  })) {
-    if (
-      !entry.isFile() ||
-      !entry.name.endsWith(".md") ||
-      entry.name.endsWith(".addendum.md")
-    ) {
-      continue;
-    }
-    into.add(normalizeIdentity(entry.name));
-  }
-}
-
-/** The bare `top/resumed/` text identities in `layer`, added to `into`. */
-function textResumedNames(layer: PromptLayer, into: Set<string>): void {
-  const prefix = "top/resumed/";
-  for (const identity of Object.keys(layer.texts ?? {})) {
-    if (!identity.startsWith(prefix)) continue;
-    const name = normalizeIdentity(identity.slice(prefix.length));
-    if (name !== "" && !name.includes("/")) into.add(name);
-  }
-}
-
-/** The bare `top/resumed/` names any layer supplies, sorted. */
-export function resumedNamesOf(layers: readonly PromptLayer[]): string[] {
-  const names = new Set<string>();
-  for (const layer of layers) {
-    diskResumedNames(layer, names);
-    textResumedNames(layer, names);
-  }
-  return [...names].sort();
-}
-
 /** The dir of the layer supplying `identity`'s base text; the first dir as fallback. */
 function supplyingDir(
   layers: readonly PromptLayer[],
@@ -250,6 +209,57 @@ export function effectiveText(
   const fragment = effectiveFragment(layers, identity);
   if (fragment === undefined) return undefined;
   return applyAddendaText(fragment.text, fragment.addenda);
+}
+
+/**
+ * A render context with `layers` merged in order (later wins) under `extra`:
+ * data properties copy by value; getters stay lazy and memoized, and setting
+ * a key replaces the getter with the given value.
+ */
+export function promptContext(
+  layers: readonly Readonly<Record<string, unknown>>[],
+  extra?: Readonly<Record<string, unknown>>,
+): Record<string, unknown> {
+  const ctx: Record<string, unknown> = {};
+  const all = extra === undefined ? layers : [...layers, extra];
+  for (const layer of all) {
+    const descs = Object.getOwnPropertyDescriptors(layer);
+    for (const key of Object.keys(descs)) {
+      const desc = descs[key]!;
+      if ("value" in desc) {
+        Object.defineProperty(ctx, key, {
+          enumerable: true,
+          configurable: true,
+          writable: true,
+          value: desc.value,
+        });
+        continue;
+      }
+      const get = desc.get;
+      let done = false;
+      let memo: unknown;
+      Object.defineProperty(ctx, key, {
+        enumerable: true,
+        configurable: true,
+        get(): unknown {
+          if (get !== undefined && !done) {
+            memo = get.call(layer);
+            done = true;
+          }
+          return memo;
+        },
+        set(next: unknown): void {
+          Object.defineProperty(ctx, key, {
+            enumerable: true,
+            configurable: true,
+            writable: true,
+            value: next,
+          });
+        },
+      });
+    }
+  }
+  return ctx;
 }
 
 /** The identity `fragment` names: slashed is its own identity; bare is a top prompt resolved per layer under `top/initial/` then `top/messages/` (both in one layer is ambiguous and throws). */

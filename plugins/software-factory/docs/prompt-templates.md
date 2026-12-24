@@ -137,7 +137,7 @@ under `include/definitions/` holds declarations several tops share, without the
 first bullet, and may include others the same way. The check reads them as if
 written in the top, and an overlay may replace the fragment like any include.
 
-`defined(X)` guards (also X is defined) work in conditions; include
+`defined(X)` guards (including `not defined(X)`) work in conditions; include
 variables must be declared by every chain reaching the include, or only
 guarded by `defined(X)` when at least one chain declares them (superset vs
 intersection): the intersection is the set declared on every chain, the

@@ -14,29 +14,74 @@ import {
   applyAddendaText,
   type createEngine,
   type effectiveFragment,
+  normalizeIdentity,
 } from "./prompts-layers.js";
-import { includeTagNames, parseComputedInclude } from "./prompts-library.js";
+import type { ComputedPromptInclude } from "./prompts-types.js";
 
-/** Declared scope comment on the fragment's first line, when present. */
-export function scopeOf(text: string): string | undefined {
-  const firstLine = text.split("\n", 1)[0] ?? "";
-  return /\{%-?\s*comment\s*-?%\}\s*scope:\s*(\w+)\s*\{%-?\s*endcomment\s*-?%\}/.exec(
-    firstLine,
-  )?.[1];
+/** Every quoted include tag name in `text`: literal and computed, in document order. */
+const INCLUDE_TAG = /\{%-?\s*include\s+(?:"([^"]*)"|'([^']*)')[^%]*%\}/g;
+
+export function includeTagNames(text: string): string[] {
+  const names: string[] = [];
+  for (const match of maskNonExecutableLiquid(text).matchAll(INCLUDE_TAG)) {
+    const name = match[1] ?? match[2];
+    if (name !== undefined) names.push(name);
+  }
+  return names;
 }
 
-const analysisCache = new Map<
-  string,
-  { variables: string[]; syntaxError?: string }
->();
+/**
+ * Parses a computed include name: exactly one `{{ name }}` with a plain
+ * identifier and literal prefix and suffix. Filters, expressions, two
+ * variables or another brace pair are undefined; the contract check reports them.
+ */
+export function parseComputedInclude(
+  name: string,
+): ComputedPromptInclude | undefined {
+  if (!name.includes("{{")) return undefined;
+  const match = /^([^{}|]*)\{\{\s*([A-Za-z_]\w*)\s*\}\}([^{}|]*)$/.exec(name);
+  if (match === null) return undefined;
+  const [, prefix, variable, suffix] = match;
+  if (prefix === undefined || variable === undefined || suffix === undefined) {
+    return undefined;
+  }
+  return { name, prefix, variable, suffix };
+}
 
-/** Variables referenced in `text`, plus any Liquid parse error. */
+interface VariableAnalysis {
+  variables: string[];
+  syntaxError?: string;
+}
+
+const analysisCache = new Map<string, VariableAnalysis>();
+
+function addComputedVariables(text: string, names: Set<string>): void {
+  for (const tagName of includeTagNames(text)) {
+    const computed = parseComputedInclude(tagName);
+    if (computed !== undefined) names.add(computed.variable);
+  }
+}
+
+function addGlobals(
+  names: Set<string>,
+  globals: Record<string, unknown>,
+): void {
+  for (const name of Object.keys(globals)) {
+    if (name !== "env") names.add(name);
+  }
+}
+
+/**
+ * Variables referenced in `text`, plus any Liquid parse error. Includes are
+ * not followed here; the model's include edges carry them.
+ */
 export function referencedVariables(
   engine: ReturnType<typeof createEngine>,
   identity: string,
   text: string,
-): { variables: string[]; syntaxError?: string } {
-  const cached = analysisCache.get(text);
+): VariableAnalysis {
+  const cacheKey = `${identity}\0${text}`;
+  const cached = analysisCache.get(cacheKey);
   if (cached !== undefined) {
     return {
       variables: [...cached.variables],
@@ -48,35 +93,28 @@ export function referencedVariables(
   const names = new Set<string>();
   let syntaxError: string | undefined;
   try {
-    const analysis = engine.parseAndAnalyzeSync(
-      normalizeDefinedGuards(text),
-      identity,
-      { partials: false },
+    addGlobals(
+      names,
+      engine.parseAndAnalyzeSync(normalizeDefinedGuards(text), identity, {
+        partials: false,
+      }).globals,
     );
-    for (const name of Object.keys(analysis.globals)) {
-      if (name !== "env") names.add(name);
-    }
   } catch (error) {
     syntaxError = (error as Error).message;
   }
-  for (const tagName of includeTagNames(text)) {
-    const computed = parseComputedInclude(tagName);
-    if (computed !== undefined) names.add(computed.variable);
-  }
-  const result: { variables: string[]; syntaxError?: string } = {
+  addComputedVariables(text, names);
+  const result: VariableAnalysis = {
     variables: [...names].sort(),
     ...(syntaxError !== undefined ? { syntaxError } : {}),
   };
-  if (analysisCache.size >= 5000) {
-    analysisCache.clear();
-  }
-  analysisCache.set(text, {
+  if (analysisCache.size >= 5000) analysisCache.clear();
+  analysisCache.set(cacheKey, result);
+  return {
     variables: [...result.variables],
     ...(result.syntaxError !== undefined
       ? { syntaxError: result.syntaxError }
       : {}),
-  });
-  return result;
+  };
 }
 
 function relativeInclude(identity: string): string {
@@ -130,14 +168,14 @@ function computedIncludeEdge(
 function literalIncludeTarget(
   name: string,
   all: ReadonlySet<string>,
-): { target?: string; problem?: string } {
-  const normalized = name.endsWith(".md") ? name.slice(0, -3) : name;
+): { target?: string; identity: string; problem?: string } {
+  const normalized = normalizeIdentity(name);
   const identity = normalized.startsWith("include/")
     ? normalized
     : `include/${normalized}`;
   return all.has(identity)
-    ? { target: identity }
-    : { problem: `includes "${name}" which names no fragment` };
+    ? { target: identity, identity }
+    : { identity, problem: `includes "${name}" which names no fragment` };
 }
 
 /** Literal and computed include edges of one fragment's text. */
@@ -146,17 +184,18 @@ export function parseIncludeEdges(
   identities: readonly string[],
 ): {
   includes: string[];
+  literalIncludes: string[];
   computed: ComputedIncludeEdge[];
   problems: string[];
+  missing: string[];
 } {
   const all = new Set(identities);
   const edges = new Set<string>();
+  const literal = new Set<string>();
   const computedMap = new Map<string, ComputedIncludeEdge>();
   const problems: string[] = [];
-  const tag = /\{%-?\s*include\s+(?:"([^"]*)"|'([^']*)')[^%]*%\}/g;
-  for (const match of maskNonExecutableLiquid(text).matchAll(tag)) {
-    const name = match[1] ?? match[2];
-    if (name === undefined) continue;
+  const missing: string[] = [];
+  for (const name of includeTagNames(text)) {
     if (name.includes("{{")) {
       const { edge, problem } = computedIncludeEdge(name, identities);
       if (problem !== undefined) problems.push(problem);
@@ -167,14 +206,21 @@ export function parseIncludeEdges(
       }
       continue;
     }
-    const { target, problem } = literalIncludeTarget(name, all);
-    if (problem !== undefined) problems.push(problem);
-    else if (target !== undefined) edges.add(target);
+    const { target, identity, problem } = literalIncludeTarget(name, all);
+    if (problem !== undefined) {
+      problems.push(problem);
+      if (!missing.includes(identity)) missing.push(identity);
+    } else if (target !== undefined) {
+      edges.add(target);
+      literal.add(target);
+    }
   }
   return {
     includes: [...edges].sort(),
+    literalIncludes: [...literal].sort(),
     computed: [...computedMap.values()],
     problems,
+    missing,
   };
 }
 
@@ -201,14 +247,7 @@ function syntaxErrorOf(
   identity: string,
   text: string,
 ): string | undefined {
-  try {
-    engine.parseAndAnalyzeSync(normalizeDefinedGuards(text), identity, {
-      partials: false,
-    });
-    return undefined;
-  } catch (error) {
-    return (error as Error).message;
-  }
+  return referencedVariables(engine, identity, text).syntaxError;
 }
 
 /** Source file responsible for a Liquid syntax error in an effective fragment. */

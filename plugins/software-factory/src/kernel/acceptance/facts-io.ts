@@ -37,7 +37,7 @@ function storedPlans(
  * plan snapshots carry a scope and packed text, so no sibling plan's path or
  * readable text enters the folder. `redact` rewrites
  * every string value, so a folder that must not name the records root can
- * redact before JSON escaping hides a spelling.
+ * redact before JSON escaping hides the root.
  */
 export function encodeFacts(
   facts: AcceptanceFacts,

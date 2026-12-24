@@ -42,7 +42,7 @@ function evidenceDetail(res: GitResult): string {
  * Run an inventory git command completely, throwing
  * `IncompleteGitEvidenceError` on dropped output or a nonzero exit.
  */
-async function inventoryGit(
+export async function inventoryGit(
   repoRoot: string,
   args: string[],
   label: string,

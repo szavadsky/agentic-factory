@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from "bun:test";
+import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
 import { FakeHarness, fakeTurnIdentity } from "../../src/harness/fake/index.js";
@@ -13,12 +13,7 @@ import {
   writePipelineScript,
 } from "./dev-cicd-dispatch-helpers.js";
 import { noBound, task } from "./helpers.js";
-import {
-  cleanupFlowRepo,
-  makeRuntime,
-  setupFlowRepo,
-  writeTask,
-} from "./s2-helpers.js";
+import { makeRuntime, setupFlowRepo, writeTask } from "./s2-helpers.js";
 
 describe("advisory CI/CD concerns hold only their raising task while the pipeline runs", () => {
   it("holds the raising task and admits other development before its pipeline runs", () => {
@@ -52,17 +47,10 @@ describe("advisory CI/CD concerns hold only their raising task while the pipelin
     );
   });
 
-  const reposToClean: ReturnType<typeof setupFlowRepo>["repo"][] = [];
-
-  afterEach(() => {
-    while (reposToClean.length > 0) cleanupFlowRepo(reposToClean.pop()!);
-  });
-
   it.skipIf(process.platform === "win32")(
     "holds the raising task while the dev pipeline runs and lets other dev work proceed",
     async () => {
       const flowRepo = setupFlowRepo({ limits: {} });
-      reposToClean.push(flowRepo.repo);
       const { repo, goal } = flowRepo;
       const started = path.join(repo.dir, "pipeline-started");
       const release = path.join(repo.dir, "pipeline-release");

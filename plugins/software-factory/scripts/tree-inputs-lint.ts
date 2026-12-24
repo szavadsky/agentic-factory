@@ -1,19 +1,21 @@
 /**
- * Cache-key coverage of what tests read above the package: every path a test
- * reads through `treeFile` or `FACTORY_TREE_ROOT` (`tree-reads.ts`) and
- * tracked `.sh` file (the shell lint test scans them all) must fall under
- * `TREE_INPUTS`, or a cached suite replays green over an edit to it. A lint
- * pass, not a test: a new `.sh` file moves no cache key, so a cached test
- * would not run to see it.
+ * Cache-key coverage of what tests read above the package: the path of every
+ * direct `treeFile` call under `test/` and every tracked `.sh` file (the shell
+ * lint test scans them all) must fall under `TREE_INPUTS`, or a cached suite
+ * replays green over an edit to it. A lint pass, not a test: a new `.sh` file
+ * moves no cache key, so a cached test would not run to see it.
+ *
+ * Only that plain rule is checked: a read through another name for `treeFile`,
+ * or through a path built by hand, goes unseen.
  */
 
 import fs from "node:fs";
 import path from "node:path";
 import { walkFiles } from "../src/core/files.js";
 import { hostOs } from "../src/core/os/index.js";
+import { lineOf, parseSource, stringValue } from "./ast.js";
 import { TREE_INPUTS } from "./run-tests-cached-core.js";
 import { trackedShellFiles } from "./shell-lint.js";
-import { treeReads } from "./tree-reads.js";
 
 /** This package's path in the tree `TREE_INPUTS` describes. */
 const PACKAGE_PATH = "plugins/software-factory";
@@ -33,19 +35,31 @@ function testReads(root: string): string[] {
   ).flatMap((file) => uncoveredReads(root, file));
 }
 
-/** One test source's tree reads that no tree input covers, or cannot check. */
+/** One test source's `treeFile` calls that are uncovered or uncheckable. */
 function uncoveredReads(root: string, file: string): string[] {
+  const source = fs.readFileSync(file, "utf8");
+  if (!source.includes("treeFile")) return [];
+  const parsed = parseSource(file, source);
   const name = hostOs().repoPath(path.relative(root, file));
-  return treeReads(file, fs.readFileSync(file, "utf8")).flatMap((read) => {
-    const where = `${name}:${read.line}`;
-    if ("unchecked" in read) {
+  return parsed.nodes.flatMap((node) => {
+    if (
+      node.type !== "CallExpression" ||
+      node.callee.type !== "Identifier" ||
+      node.callee.name !== "treeFile"
+    ) {
+      return [];
+    }
+    const where = `${name}:${lineOf(parsed, node.start)}`;
+    const [arg] = node.arguments;
+    const rel = arg === undefined ? null : stringValue(arg);
+    if (rel === null) {
       return [
-        `${where} ${read.unchecked}, so its cache coverage cannot be checked`,
+        `${where} passes treeFile() a path that is not a string literal, so its cache coverage cannot be checked`,
       ];
     }
-    return isTreeInput(path.posix.normalize(read.rel))
+    return isTreeInput(path.posix.normalize(rel))
       ? []
-      : [`${where} reads ${read.rel}`];
+      : [`${where} reads ${rel}`];
   });
 }
 

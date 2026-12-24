@@ -2,7 +2,6 @@
 
 import { createHash } from "node:crypto";
 import fs from "node:fs";
-import os from "node:os";
 import path from "node:path";
 import { hostOs } from "../../core/os/index.js";
 import type { KernelRuntime } from "../types.js";
@@ -22,76 +21,11 @@ function segmentsBelow(parent: string, child: string): string[] {
   return segments[0] === ".." ? [] : segments;
 }
 
-/** Spellings that name the root wherever they occur, longest first. */
-function absoluteSpellings(recordsRoot: string): string[] {
-  const spellings = new Set<string>();
-  const add = (value: string): void => {
-    spellings.add(value);
-    spellings.add(hostOs().repoPath(value));
-    spellings.add(JSON.stringify(value).slice(1, -1));
-  };
-  add(recordsRoot);
-  add(path.resolve(recordsRoot));
-  const home = segmentsBelow(os.homedir(), recordsRoot);
-  if (home.length > 0) add(["~", ...home].join(path.sep));
-  return [...spellings].sort((a, b) => b.length - a.length);
-}
-
-/**
- * Matches the root spelled relative to any of `bases`, with any `./` or `../`
- * prefix, as a whole path token: `.records/x`, not `store.records.dir`. A
- * root that reads as a plain word (`records`) is matched only as a path.
- */
-function relativeSpellings(
-  recordsRoot: string,
-  bases: readonly string[],
-): RegExp | undefined {
-  const separator = String.raw`[\\/]+`;
-  const prefix = String.raw`(?:\.{1,2}${separator})`;
-  const alternatives = new Set<string>();
-  for (const base of bases) {
-    const segments = path
-      .relative(base, path.resolve(recordsRoot))
-      .split(path.sep);
-    while (segments[0] === "..") segments.shift();
-    const [first] = segments;
-    if (!first) continue;
-    const core = segments
-      .map((segment) => segment.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"))
-      .join(separator);
-    alternatives.add(
-      segments.length === 1 && !first.startsWith(".")
-        ? `${prefix}+${core}|${core}(?=${separator})`
-        : `${prefix}*${core}`,
-    );
-  }
-  if (alternatives.size === 0) return undefined;
-  const tokens = [...alternatives].sort((a, b) => b.length - a.length);
-  return new RegExp(
-    String.raw`(?<![\w.~\\/-])(?:${tokens.join("|")})(?![\w-]|\.\w)`,
-    "g",
-  );
-}
-
-/**
- * Replaces every spelling of `recordsRoot`, absolute or relative to one of
- * `bases`, in a text.
- */
+/** Replaces the literal absolute records root in a text; no other spelling. */
 export function recordsRootRedactor(
   recordsRoot: string,
-  bases: readonly string[],
 ): (text: string) => string {
-  const absolute = absoluteSpellings(recordsRoot);
-  const relative = relativeSpellings(recordsRoot, bases);
-  return (text) => {
-    let redacted = text;
-    for (const spelling of absolute) {
-      redacted = redacted.split(spelling).join(REDACTED_RECORDS_ROOT);
-    }
-    return relative
-      ? redacted.replace(relative, REDACTED_RECORDS_ROOT)
-      : redacted;
-  };
+  return (text) => text.replaceAll(recordsRoot, REDACTED_RECORDS_ROOT);
 }
 
 /** The records root this step must not see; empty when it may, or none exists. */
@@ -176,13 +110,10 @@ function recordCopier(
 
 /** The outcome path and content redactor for one step's launch folder. */
 export function launchFolderRecords(
-  options: Pick<
-    LaunchFolderSessionOptions,
-    "runtime" | "step" | "outcomePath" | "cwd"
-  >,
+  options: Pick<LaunchFolderSessionOptions, "runtime" | "step" | "outcomePath">,
   stepDir: string,
 ): { outcomePath: string; redact?: RecordsRedactor } {
-  const { runtime, step, cwd } = options;
+  const { runtime, step } = options;
   const outcomePath = presentedOutcomePath(
     runtime,
     step,
@@ -191,14 +122,7 @@ export function launchFolderRecords(
   );
   const root = withheldRoot(runtime, step);
   if (root === "") return { outcomePath };
-  const { goalCheckout, goalDir, worktreeRoot, repoRoot } = runtime.paths;
-  const redact = recordsRootRedactor(root, [
-    cwd,
-    goalCheckout,
-    goalDir,
-    worktreeRoot,
-    repoRoot,
-  ]);
+  const redact = recordsRootRedactor(root);
   const copy = recordCopier(root, runtime.paths.recordsDir, stepDir, redact);
   return {
     outcomePath,

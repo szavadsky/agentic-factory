@@ -108,6 +108,7 @@ Repository conventions win over generic guidance. In this repo:
   weight (delete, don't comment out), no TODOs, stubs, placeholders or fake
   success.
 - Errors fail loudly at the boundary; never swallow (`catch {}` is forbidden).
+- A test reads above `plugins/software-factory` only through a direct `treeFile("…")` call (`scripts/tree-file.ts`) with a literal path under `TREE_INPUTS` (`scripts/run-tests-cached-core.ts`): lint checks no other form, so any other read can replay green from the suite cache.
 - Gates are the repo's own: the fast package scripts above, the `gates.sh`
   package-only fast-gate check (`package-gates`), plus the `.factory/repo.yaml`
   gate list. Document existing commands; do not invent new gates.

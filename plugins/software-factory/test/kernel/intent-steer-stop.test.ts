@@ -13,7 +13,6 @@ import type { KernelRuntime } from "../../src/kernel/types.js";
 import { noBound } from "../helpers/consult-bound.js";
 import { task } from "./helpers.js";
 import {
-  cleanupFlowRepo,
   makeRuntime,
   setupFlowRepo,
   whenTurn,
@@ -68,89 +67,81 @@ function scriptRelaunchArchitect(
 
 async function relaunchCarriesStopCancelledIntent(): Promise<void> {
   const { repo, goal } = setupFlowRepo({});
-  try {
-    const harness = new FakeHarness({ id: "fake" });
-    const runtime = await makeRuntime(repo, goal, { fake: harness });
-    writePlan(runtime);
-    await writeTask(runtime, task("alpha", { scope: ["alpha.txt"] }));
-    await writeTask(runtime, task("beta", { scope: ["beta.txt"] }));
-    fs.writeFileSync(intentPath(runtime), BEFORE, "utf8");
+  const harness = new FakeHarness({ id: "fake" });
+  const runtime = await makeRuntime(repo, goal, { fake: harness });
+  writePlan(runtime);
+  await writeTask(runtime, task("alpha", { scope: ["alpha.txt"] }));
+  await writeTask(runtime, task("beta", { scope: ["beta.txt"] }));
+  fs.writeFileSync(intentPath(runtime), BEFORE, "utf8");
 
-    harness.script(
-      implementer("alpha.txt", async () => {
-        await postSteer(
-          runtime.store,
-          "s1",
-          "Amend intent: export is in scope.",
-        );
+  harness.script(
+    implementer("alpha.txt", async () => {
+      await postSteer(runtime.store, "s1", "Amend intent: export is in scope.");
+    }),
+  );
+  harness.script((req, ctx) => {
+    writeHold(runtime, "s1", ["beta"]);
+    fs.writeFileSync(
+      path.join(runtime.store.goalDir, "STOP"),
+      "stop\n",
+      "utf8",
+    );
+    ctx.writeOutcome(
+      outcome({
+        summary: "s1 amends intent",
+        steerRoutes: [{ steer: "s1", route: "intent" }],
       }),
     );
-    harness.script((req, ctx) => {
-      writeHold(runtime, "s1", ["beta"]);
-      fs.writeFileSync(
-        path.join(runtime.store.goalDir, "STOP"),
-        "stop\n",
-        "utf8",
-      );
-      ctx.writeOutcome(
-        outcome({
-          summary: "s1 amends intent",
-          steerRoutes: [{ steer: "s1", route: "intent" }],
-        }),
-      );
+    return fakeTurnResult(req);
+  });
+  harness.script(approver("alpha is correct"), {
+    when: whenTurn({ slug: "alpha", step: "review" }),
+    fallback: true,
+  });
+
+  const first = await runDispatch(runtime, { ...noBound, iteration: 1 });
+  expect(first.reason).toBe("stop-file");
+  expect(readIntent(runtime)).toBe(BEFORE);
+  const stopped = await runtime.store.listRecords();
+  const cancelled = stopped.find(
+    (record) => record.step === "intent" && record.slug === "s1",
+  );
+  expect(cancelled?.stop).toEqual({ kind: "cancelled" });
+  expect(cancelled?.outcome).toBeUndefined();
+  expect(
+    stopped.find((record) => record.step === "steer-routes")?.outcome
+      ?.steerRoutes,
+  ).toEqual([{ steer: "s1", route: "intent" }]);
+
+  fs.rmSync(path.join(runtime.store.goalDir, "STOP"));
+  harness.script(
+    (req, ctx) => {
+      expect(req.model.id).toBe("fake-intent");
+      fs.writeFileSync(intentPath(runtime), EXPORT, "utf8");
+      ctx.writeOutcome(outcome({ summary: "intent now covers export" }));
       return fakeTurnResult(req);
-    });
-    harness.script(approver("alpha is correct"), {
-      when: whenTurn({ slug: "alpha", step: "review" }),
-      fallback: true,
-    });
+    },
+    { when: whenTurn({ slug: "s1", step: "intent" }) },
+  );
+  scriptRelaunchArchitect(harness, runtime);
 
-    const first = await runDispatch(runtime, { ...noBound, iteration: 1 });
-    expect(first.reason).toBe("stop-file");
-    expect(readIntent(runtime)).toBe(BEFORE);
-    const stopped = await runtime.store.listRecords();
-    const cancelled = stopped.find(
-      (record) => record.step === "intent" && record.slug === "s1",
-    );
-    expect(cancelled?.stop).toEqual({ kind: "cancelled" });
-    expect(cancelled?.outcome).toBeUndefined();
-    expect(
-      stopped.find((record) => record.step === "steer-routes")?.outcome
-        ?.steerRoutes,
-    ).toEqual([{ steer: "s1", route: "intent" }]);
+  await runBoundary(runtime, {
+    iteration: 1,
+    relaunch: false,
+    digest: false,
+  });
 
-    fs.rmSync(path.join(runtime.store.goalDir, "STOP"));
-    harness.script(
-      (req, ctx) => {
-        expect(req.model.id).toBe("fake-intent");
-        fs.writeFileSync(intentPath(runtime), EXPORT, "utf8");
-        ctx.writeOutcome(outcome({ summary: "intent now covers export" }));
-        return fakeTurnResult(req);
-      },
-      { when: whenTurn({ slug: "s1", step: "intent" }) },
-    );
-    scriptRelaunchArchitect(harness, runtime);
-
-    await runBoundary(runtime, {
-      iteration: 1,
-      relaunch: false,
-      digest: false,
-    });
-
-    expect(readIntent(runtime)).toBe(EXPORT);
-    const records = await runtime.store.listRecords();
-    const intents = records.filter(
-      (record) => record.step === "intent" && record.slug === "s1",
-    );
-    expect(intents).toHaveLength(2);
-    expect(intents[0]?.stop).toEqual({ kind: "cancelled" });
-    expect(intents[1]?.outcome?.status).toBe("done");
-    expect(
-      harness.calls.filter((call) => fakeTurnIdentity(call).step === "intent"),
-    ).toHaveLength(1);
-  } finally {
-    cleanupFlowRepo(repo);
-  }
+  expect(readIntent(runtime)).toBe(EXPORT);
+  const records = await runtime.store.listRecords();
+  const intents = records.filter(
+    (record) => record.step === "intent" && record.slug === "s1",
+  );
+  expect(intents).toHaveLength(2);
+  expect(intents[0]?.stop).toEqual({ kind: "cancelled" });
+  expect(intents[1]?.outcome?.status).toBe("done");
+  expect(
+    harness.calls.filter((call) => fakeTurnIdentity(call).step === "intent"),
+  ).toHaveLength(1);
 }
 
 describe("STOP during steer PM intent carry", () => {

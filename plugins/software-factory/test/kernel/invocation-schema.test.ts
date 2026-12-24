@@ -1,10 +1,13 @@
 import { describe, expect, it } from "bun:test";
+import { classSchema } from "../../src/kernel/flow-types.js";
+import { infraSchema } from "../../src/kernel/infra.js";
 import {
   flattenJsonSchema,
   invocationSchemas,
   validateAgainstFlatSchema,
 } from "../../src/kernel/invocation-schema.js";
 import type { InvocationSchemaContract } from "../../src/kernel/invocation-schema-types.js";
+import { holdFileSchema } from "../../src/kernel/mailbox/steer.js";
 import {
   KERNEL_TURN_STEPS,
   kernelStepOutcomeContract,
@@ -14,12 +17,10 @@ import {
   OUTCOME_SCHEMAS,
 } from "../../src/kernel/outcome-schemas.js";
 import type { OutcomeExpectation } from "../../src/kernel/outcome-types.js";
-import { classSchema } from "../../src/kernel/flow-types.js";
-import { infraSchema } from "../../src/kernel/infra.js";
-import { holdFileSchema } from "../../src/kernel/mailbox/steer.js";
 import { authoredTaskFrontmatterSchema } from "../../src/kernel/prompt-schema.js";
 import {
   containsRefOrDefs,
+  missingDescriptions,
   props,
   type SchemaObj,
 } from "./invocation-schema-helpers.js";
@@ -42,32 +43,6 @@ function items(node: unknown): SchemaObj | undefined {
   if (!node || typeof node !== "object") return undefined;
   const it = (node as SchemaObj).items;
   return it && typeof it === "object" ? (it as SchemaObj) : undefined;
-}
-
-function missingDescriptions(node: SchemaObj, prefix = ""): string[] {
-  const missing: string[] = [];
-  for (const [name, child] of Object.entries(props(node))) {
-    const childPath = prefix ? `${prefix}.${name}` : name;
-    if (
-      typeof child.description !== "string" ||
-      child.description.trim() === ""
-    ) {
-      missing.push(childPath);
-    }
-    missing.push(...missingDescriptions(child, childPath));
-  }
-  const it = items(node);
-  if (it) missing.push(...missingDescriptions(it, prefix));
-  for (const key of ["anyOf", "oneOf", "allOf"] as const) {
-    const branches = node[key];
-    if (!Array.isArray(branches)) continue;
-    for (const branch of branches) {
-      if (branch && typeof branch === "object") {
-        missing.push(...missingDescriptions(branch as SchemaObj, prefix));
-      }
-    }
-  }
-  return missing;
 }
 
 function entryByKind(
@@ -130,8 +105,6 @@ describe("invocationSchemas narrowing", () => {
       });
       const outcome = entryByKind(entries, "outcome");
       const schema = outcome.schema as SchemaObj;
-      expect(containsRefOrDefs(schema)).toBe(false);
-      expect(missingDescriptions(schema)).toEqual([]);
       const rootProps = props(schema);
       expect(rootProps.forward).toBeUndefined();
       expect(rootProps.upscope).toBeUndefined();
@@ -142,9 +115,6 @@ describe("invocationSchemas narrowing", () => {
       expect(concernProps.dismiss).toBeUndefined();
       expect(concernProps.kind?.enum).not.toContain("upscope");
       expect(schema.required).toContain("decision");
-      const example = (schema.examples as unknown[])[0];
-      expect(validateAgainstFlatSchema(example, outcome.schema)).toEqual([]);
-      expect(() => OUTCOME_SCHEMAS.architect.parse(example)).not.toThrow();
     }
   });
 
@@ -290,56 +260,7 @@ describe("invocationSchemas narrowing", () => {
     ).toBeDefined();
   });
 
-  it("every kernel step and narrowed outcome/deliverable schema is flat, described, and accepts its own example", () => {
-    for (const step of Object.keys(
-      KERNEL_TURN_STEPS,
-    ) as (keyof typeof KERNEL_TURN_STEPS)[]) {
-      const contract = kernelStepOutcomeContract(step);
-      const entries = invocationSchemas({
-        step,
-        prompt: step,
-        expectation: contract.expectation,
-        outcomeSchema: contract.schema,
-        isTaskStep: false,
-      });
-      for (const entry of entries) {
-        const schema = entry.schema as SchemaObj;
-        expect(containsRefOrDefs(schema), `${step}/${entry.kind}`).toBe(false);
-        expect(missingDescriptions(schema), `${step}/${entry.kind}`).toEqual(
-          [],
-        );
-        const examples = schema.examples as unknown[];
-        expect(examples?.length, `${step}/${entry.kind}`).toBe(1);
-        expect(
-          validateAgainstFlatSchema(examples[0], entry.schema),
-          `${step}/${entry.kind}`,
-        ).toEqual([]);
-      }
-    }
-    for (const [key, schemaZod] of Object.entries(NARROWED_OUTCOME_SCHEMAS)) {
-      const entries = invocationSchemas({
-        step: "implement",
-        prompt: key,
-        expectation: EXPECTATION_FOR_SCHEMA[key] ?? "any",
-        outcomeSchema: schemaZod,
-        isTaskStep: true,
-        deliverables: ["outcome", "class", "task", "hold", "infra"],
-      });
-      for (const entry of entries) {
-        const schema = entry.schema as SchemaObj;
-        expect(containsRefOrDefs(schema), `${key}/${entry.kind}`).toBe(false);
-        expect(missingDescriptions(schema), `${key}/${entry.kind}`).toEqual([]);
-        const examples = schema.examples as unknown[];
-        expect(examples?.length, `${key}/${entry.kind}`).toBe(1);
-        expect(
-          validateAgainstFlatSchema(examples[0], entry.schema),
-          `${key}/${entry.kind}`,
-        ).toEqual([]);
-      }
-    }
-  });
-
-  it("every emitted example parses with its source Zod schema, not only the flat validator", () => {
+  it("every kernel step and narrowed outcome/deliverable schema is flat, described, and accepts its own example under both validators", () => {
     const deliverableSchemas: Record<
       string,
       { parse: (value: unknown) => unknown }
@@ -349,49 +270,49 @@ describe("invocationSchemas narrowing", () => {
       hold: holdFileSchema,
       infra: infraSchema,
     };
-    const checkExamples = (
-      label: string,
-      entries: ReturnType<typeof invocationSchemas>,
-      outcomeSchema: { parse: (value: unknown) => unknown },
-    ) => {
-      for (const entry of entries) {
+    const contracts: InvocationSchemaContract[] = [
+      ...(
+        Object.keys(KERNEL_TURN_STEPS) as (keyof typeof KERNEL_TURN_STEPS)[]
+      ).map((step) => {
+        const contract = kernelStepOutcomeContract(step);
+        return {
+          step,
+          prompt: step,
+          expectation: contract.expectation,
+          outcomeSchema: contract.schema,
+          isTaskStep: false,
+        };
+      }),
+      ...Object.entries(NARROWED_OUTCOME_SCHEMAS).map(
+        ([key, outcomeSchema]): InvocationSchemaContract => ({
+          step: "implement",
+          prompt: key,
+          expectation: EXPECTATION_FOR_SCHEMA[key] ?? "any",
+          outcomeSchema,
+          isTaskStep: true,
+          deliverables: ["outcome", "class", "task", "hold", "infra"],
+        }),
+      ),
+    ];
+    for (const contract of contracts) {
+      for (const entry of invocationSchemas(contract)) {
+        const label = `${contract.prompt}/${entry.kind}`;
+        const schema = entry.schema as SchemaObj;
+        expect(containsRefOrDefs(schema), label).toBe(false);
+        expect(missingDescriptions(schema), label).toEqual([]);
+        const examples = schema.examples as unknown[];
+        expect(examples?.length, label).toBe(1);
+        expect(
+          validateAgainstFlatSchema(examples[0], entry.schema),
+          label,
+        ).toEqual([]);
         const zod =
           entry.kind === "outcome"
-            ? outcomeSchema
+            ? contract.outcomeSchema
             : deliverableSchemas[entry.kind];
-        expect(zod, `${label}/${entry.kind}`).toBeDefined();
-        if (!zod) continue;
-        const examples = (entry.schema as SchemaObj).examples as unknown[];
-        expect(examples?.length, `${label}/${entry.kind}`).toBe(1);
-        expect(
-          () => zod.parse(examples[0]),
-          `${label}/${entry.kind}`,
-        ).not.toThrow();
+        expect(zod, label).toBeDefined();
+        expect(() => zod?.parse(examples[0]), label).not.toThrow();
       }
-    };
-    for (const step of Object.keys(
-      KERNEL_TURN_STEPS,
-    ) as (keyof typeof KERNEL_TURN_STEPS)[]) {
-      const contract = kernelStepOutcomeContract(step);
-      const entries = invocationSchemas({
-        step,
-        prompt: step,
-        expectation: contract.expectation,
-        outcomeSchema: contract.schema,
-        isTaskStep: false,
-      });
-      checkExamples(step, entries, contract.schema);
-    }
-    for (const [key, schemaZod] of Object.entries(NARROWED_OUTCOME_SCHEMAS)) {
-      const entries = invocationSchemas({
-        step: "implement",
-        prompt: key,
-        expectation: EXPECTATION_FOR_SCHEMA[key] ?? "any",
-        outcomeSchema: schemaZod,
-        isTaskStep: true,
-        deliverables: ["outcome", "class", "task", "hold", "infra"],
-      });
-      checkExamples(key, entries, schemaZod);
     }
   });
 });

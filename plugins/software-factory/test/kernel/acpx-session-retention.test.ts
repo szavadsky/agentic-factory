@@ -118,7 +118,7 @@ describe("acpx session store cleanup", () => {
     );
   });
 
-  it("removes an old record with companions and stale write temp dirs, keeping recent ones", async () => {
+  it("removes old records, closed or left open, with companions and stale write temp dirs, keeping recent ones", async () => {
     const home = makeTmp("factory-acpx-home-");
     const dir = path.join(home, ".acpx", "sessions");
     fs.mkdirSync(dir, { recursive: true });
@@ -130,6 +130,10 @@ describe("acpx session store cleanup", () => {
     touch(path.join(tempDir, "record.json"), "", NOW - 72 * HOUR_MS);
     const oldTime = new Date(NOW - 72 * HOUR_MS);
     fs.utimesSync(tempDir, oldTime, oldTime);
+    const { files: openFiles } = writeOldRecord(dir, "stale-open", {
+      closed: false,
+      closed_at: null,
+    });
 
     const freshId = "fresh-session";
     const freshTime = NOW - 2 * HOUR_MS;
@@ -156,16 +160,16 @@ describe("acpx session store cleanup", () => {
         now: NOW,
         isProcessAlive: () => false,
       });
-      expect(result.removedRecords).toBe(1);
-      expect(result.removedCompanionFiles).toBe(4);
+      expect(result.removedRecords).toBe(2);
+      expect(result.removedCompanionFiles).toBe(8);
       expect(result.removedTempEntries).toBe(1);
-      for (const file of oldFiles.files)
+      for (const file of [...oldFiles.files, ...openFiles])
         expect(fs.existsSync(file)).toBe(false);
       expect(fs.existsSync(tempDir)).toBe(false);
       expect(fs.existsSync(freshRecord)).toBe(true);
       expect(fs.existsSync(freshStream)).toBe(true);
       expect(capture.text("log")).toContain("acpx session cleanup");
-      expect(capture.text("log")).toContain("removed 1 record");
+      expect(capture.text("log")).toContain("removed 2 record");
       expect(capture.text("log")).toContain("48h");
 
       const again = await pruneAcpxSessions({
@@ -182,23 +186,6 @@ describe("acpx session store cleanup", () => {
     } finally {
       capture.release();
     }
-  });
-
-  it("removes a stale record left open", async () => {
-    const dir = makeTmp("factory-acpx-open-");
-    const { files: oldFiles } = writeOldRecord(dir, "stale-open", {
-      closed: false,
-      closed_at: null,
-      last_used_at: iso(NOW - 72 * HOUR_MS),
-    });
-    const result = await pruneAcpxSessions({
-      sessionsDir: dir,
-      retentionHours: 48,
-      now: NOW,
-      isProcessAlive: () => false,
-    });
-    expect(result.removedRecords).toBe(1);
-    for (const file of oldFiles) expect(fs.existsSync(file)).toBe(false);
   });
 
   it("keeps old records when a stream or lock is recent, or a process is live", async () => {

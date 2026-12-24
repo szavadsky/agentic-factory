@@ -1,14 +1,25 @@
 /**
- * Liquid guard syntax for optional variables: `defined(X)` / `X is defined`
- * are rewritten to nil comparisons so the strict LiquidJS engine can parse
- * and render guarded branches.
+ * Liquid guard syntax for optional variables: `defined(<variable>)` and its
+ * negation, `not defined(<variable>)`, are rewritten to nil comparisons so
+ * the strict LiquidJS engine can parse and render guarded branches.
  */
 
 import type { LiquidSpan } from "./prompt-contract-types.js";
 
-/** A `defined(<variable>)` call used as a guard in a template condition. */
-const DEFINED_CALL =
-  /\bdefined\s*\(\s*["']?([A-Za-z_][A-Za-z0-9_-]*(?:\.[A-Za-z_][A-Za-z0-9_-]*|\[[^\]]+\])*)["']?\s*\)/g;
+/** A `defined(<variable>)` guard (optionally negated) for a simple identifier. */
+const DEFINED_GUARD =
+  /\b(not\s+)?defined\s*\(\s*["']?([A-Za-z_][A-Za-z0-9_]*)["']?\s*\)/g;
+
+/** Variable names guarded by a defined check in executable Liquid of `text`. */
+export function definedGuardNames(text: string): Set<string> {
+  const names = new Set<string>();
+  const executable = maskNonExecutableLiquid(text);
+  for (const match of executable.matchAll(DEFINED_GUARD)) {
+    const name = match[2];
+    if (name !== undefined) names.add(name);
+  }
+  return names;
+}
 
 /** A Liquid output or tag token. */
 const LIQUID_TOKEN = /\{\{[\s\S]*?\}\}|\{%[\s\S]*?%\}/g;
@@ -143,89 +154,19 @@ export function maskNonExecutableLiquid(text: string): string {
 
 /** Rewrites defined guards inside one executable Liquid span. */
 function normalizeGuardSpan(tag: string): string {
-  const variable = String.raw`[A-Za-z_][\w-]*(?:\.[A-Za-z_][\w-]*|\[[^\]]+\])*`;
-  const quoted = `["']?(${variable})["']?`;
-  const guard = (name: string, defined: boolean): string =>
-    `${name} ${defined ? "!=" : "=="} nil`;
-  const comparison = (name: string, operator: string, value: string): string =>
-    guard(
-      name,
-      (value === "true") === (operator === "==" || operator === "==="),
-    );
-  const normalized = tag
-    .replace(
-      new RegExp(String.raw`\bnot\s+defined\s*\(\s*${quoted}\s*\)`, "g"),
-      (_match, name: string) => guard(name, false),
-    )
-    .replace(
-      new RegExp(String.raw`(?<![!<>=])!\s*defined\s*\(\s*${quoted}\s*\)`, "g"),
-      (_match, name: string) => guard(name, false),
-    )
-    .replace(
-      new RegExp(
-        String.raw`\bdefined\s*\(\s*${quoted}\s*\)\s*(==|===|!=|!==)\s*(true|false)\b`,
-        "g",
-      ),
-      (_match, name: string, operator: string, value: string) =>
-        comparison(name, operator, value),
-    )
-    .replace(
-      new RegExp(
-        String.raw`\b(true|false)\s*(==|===|!=|!==)\s*defined\s*\(\s*${quoted}\s*\)`,
-        "g",
-      ),
-      (_match, value: string, operator: string, name: string) =>
-        comparison(name, operator, value),
-    )
-    .replace(
-      new RegExp(
-        String.raw`\bdefined\s*\(\s*${quoted}\s*\)\s+is\s+(true|false)\b`,
-        "g",
-      ),
-      (_match, name: string, value: string) => guard(name, value === "true"),
-    )
-    .replace(new RegExp(DEFINED_CALL.source, "g"), (_match, name: string) =>
-      guard(name, true),
-    );
-  return normalized.replace(
-    /\{%-?\s*(?:if|elsif|unless|when)\b[^%]*?-?%\}/g,
-    (condition) =>
-      condition.replace(
-        new RegExp(
-          String.raw`\b(${variable})\s+is\s+not\s+undefined\b|\b(${variable})\s+is\s+not\s+defined\b|\b(${variable})\s+is\s+undefined\b|\b(${variable})\s+is\s+defined\b|\bnot\s+defined\s+(${variable})\b|\bdefined\s+(${variable})\b`,
-          "g",
-        ),
-        (
-          _match,
-          notUndefined: string | undefined,
-          notDefined: string | undefined,
-          undefinedName: string | undefined,
-          definedName: string | undefined,
-          notBare: string | undefined,
-          bare: string | undefined,
-        ) =>
-          guard(
-            (notUndefined ??
-              notDefined ??
-              undefinedName ??
-              definedName ??
-              notBare ??
-              bare) as string,
-            notUndefined !== undefined ||
-              definedName !== undefined ||
-              bare !== undefined,
-          ),
-      ),
+  return tag.replace(
+    DEFINED_GUARD,
+    (_match, not: string | undefined, name: string) =>
+      `${name} ${not ? "==" : "!="} nil`,
   );
 }
 
 /**
  * Rewrites defined guards to Liquid's nil comparison: `defined(<variable>)`
- * (and `<variable> is defined` in a condition tag) becomes
- * `<variable> != nil`, so a guard holds exactly when the variable is defined,
- * even when its value is falsy. Negated guards become `== nil`. Only
- * executable Liquid spans are rewritten; literal prose, raw blocks and
- * comments stay byte-for-byte intact.
+ * becomes `<variable> != nil`, so a guard holds exactly when the variable is
+ * defined, even when its value is falsy. `not defined(<variable>)` becomes
+ * `<variable> == nil`. Only executable Liquid spans are rewritten; literal
+ * prose, raw blocks and comments stay byte-for-byte intact.
  */
 export function normalizeDefinedGuards(text: string): string {
   const spans = executableLiquidSpans(text);
@@ -238,29 +179,4 @@ export function normalizeDefinedGuards(text: string): string {
     cursor = span.end;
   }
   return out + text.slice(cursor);
-}
-
-/** Variable names guarded by a defined check in executable Liquid of `text`. */
-export function guardedVariableNames(text: string): Set<string> {
-  const names = new Set<string>();
-  const executable = maskNonExecutableLiquid(text);
-  for (const match of executable.matchAll(
-    /\b(?:not\s+)?defined\s*\(\s*["']?([A-Za-z_]\w*)["']?\s*\)/g,
-  )) {
-    const name = match[1];
-    if (name !== undefined) names.add(name);
-  }
-  for (const match of executable.matchAll(
-    /\b([A-Za-z_]\w*)\s+is\s+(?:not\s+)?(?:defined|undefined)\b/g,
-  )) {
-    const name = match[1];
-    if (name !== undefined) names.add(name);
-  }
-  for (const match of executable.matchAll(
-    /\b(?:not\s+)?defined\s+([A-Za-z_]\w*)\b/g,
-  )) {
-    const name = match[1];
-    if (name !== undefined) names.add(name);
-  }
-  return names;
 }

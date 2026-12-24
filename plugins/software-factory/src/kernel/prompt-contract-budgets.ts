@@ -7,7 +7,7 @@ import {
   pushFinding,
 } from "./prompt-contract-common.js";
 import { canonicalPromptLibrary } from "./prompt-contract-config.js";
-import { buildPromptContractModel } from "./prompt-contract-graph.js";
+import { promptModel } from "./prompt-contract-graph.js";
 import {
   canonicalSamples,
   renderFragmentText,
@@ -148,7 +148,7 @@ function overlayShare(
       const library = canonicalPromptLibrary(shippedLayers);
       shipped = {
         engine: createEngine(shippedLayers),
-        model: buildPromptContractModel({
+        model: promptModel({
           layers: shippedLayers,
           library,
         }),
