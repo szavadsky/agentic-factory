@@ -13,6 +13,7 @@ import { interfaceLintProblems } from "./interface-lint.js";
 import { pluginManifestProblems } from "./plugin-manifest.js";
 import { shellLintProblems } from "./shell-lint.js";
 import { testPolicyProblems } from "./test-policy-lint.js";
+import { treeInputsProblems } from "./tree-inputs-lint.js";
 
 /**
  * The tree-relative prompts dir for a bare gate export: the beside-package
@@ -38,6 +39,7 @@ export function lintGateProblems(root: string): string[] {
     ...interfaceLintProblems(root),
     ...pluginManifestProblems(root),
     ...shellLintProblems(treeRoot),
+    ...treeInputsProblems(root, treeRoot),
     ...bootstrapRunProblems(treeRoot),
     ...ciWorkflowProblems(treeRoot),
     ...checkDocLinks(root),

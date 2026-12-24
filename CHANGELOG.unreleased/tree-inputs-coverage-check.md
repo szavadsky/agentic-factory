@@ -1,0 +1,1 @@
+- The lint gate now fails when a test reads a tree file above the package that no suite cache key covers (a `treeFile()` path, an `INTENT.md` link target, or a tracked `.sh` file), so an edit there can no longer replay green.
