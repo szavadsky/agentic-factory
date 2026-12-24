@@ -1,0 +1,1 @@
+- The PM closes a concern or debt about a gap that nothing shipped, configured or run can produce, with that as the reason, instead of filing a task.

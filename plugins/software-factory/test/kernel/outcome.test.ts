@@ -11,7 +11,10 @@ import {
   readDeliveredOutcome,
 } from "../../src/kernel/outcome.js";
 import { outcomeExamples } from "../../src/kernel/outcome-example.js";
-import { validateExpectation } from "../../src/kernel/outcome-expectation.js";
+import {
+  dropUnofferedDismissals,
+  validateExpectation,
+} from "../../src/kernel/outcome-expectation.js";
 import { qaOutcomeSchema } from "../../src/kernel/qa.js";
 import { outcomeSchema } from "../../src/kernel/types.js";
 import { makeTmp } from "../helpers/tmp.js";
@@ -187,20 +190,18 @@ function dismissOutcomeYaml(extra = ""): string {
 }
 
 function registerOutcomeDeliveryPart8(): void {
-  it("allows dismiss: immaterial on review outcomes only", () => {
+  it("keeps dismiss: immaterial for reviews and drops it, with a note, elsewhere", () => {
     const dismissed = parseOutcome(dismissOutcomeYaml("verdict: approve"));
+    expect(dropUnofferedDismissals(dismissed, "review")).toEqual([]);
     expect(dismissed.concerns[0]?.dismiss).toBe("immaterial");
-    expect(validateExpectation(dismissed, "review")).toEqual([]);
-    expect(validateExpectation(dismissed, "any")).toEqual([
-      "concerns[].dismiss is only allowed on review steps",
-    ]);
-    const qaDismiss = parseOutcome(
-      dismissOutcomeYaml("qa: { verdict: accept, findings: [] }"),
-      qaOutcomeSchema,
-    );
-    expect(validateExpectation(qaDismiss, "qa")).toEqual([
-      "concerns[].dismiss is only allowed on review steps",
-    ]);
+
+    for (const expectation of ["any", "qa", "architect"] as const) {
+      const marked = parseOutcome(dismissOutcomeYaml());
+      expect(dropUnofferedDismissals(marked, expectation)).toEqual([
+        "invocation schema: $.concerns[0].dismiss: unexpected field",
+      ]);
+      expect(marked.concerns[0]?.dismiss).toBeUndefined();
+    }
     expect(() =>
       parseOutcome(
         "status: done\nsummary: ok\nverdict: approve\nconcerns:\n  - kind: risk\n    calibration: architect\n    text: x\n    dismiss: wrong\n",

@@ -189,7 +189,6 @@ export interface SteeredConsult {
   folderPath: string;
   /** The concern ids this child's epic pack carried; recorded on its turn. */
   shownConcerns: string[];
-  schemaNotes: readonly string[];
   child?: SubagentInfo;
   /** The child spawns the subarchitect's session reported while hosted. */
   spawns?: SpawnRef[];

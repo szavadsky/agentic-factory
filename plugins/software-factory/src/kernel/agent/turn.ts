@@ -17,6 +17,7 @@ import {
   readDeliveredOutcome,
 } from "../outcome.js";
 import { outcomeExampleVar } from "../outcome-example.js";
+import { dropUnofferedDismissals } from "../outcome-expectation.js";
 import { defineLazyPromptVar } from "../prompts.js";
 import type { RepairAsk } from "../types.js";
 import { outcomeSchema } from "../types.js";
@@ -148,17 +149,18 @@ async function deliveredFindings(
   delivered: OutcomeSource,
 ): Promise<string[]> {
   state.outcome = delivered.outcome;
+  // The narrowing advisories below name a dropped mark from the delivered text.
+  dropUnofferedDismissals(state.outcome, state.facts.expectation);
   // A closure cites an id ingest assigned to an earlier record, so the check
   // needs the record tree; without a closure there is nothing to resolve and
   // no reason to read it.
   const records = state.outcome.debtClosed?.length
     ? await state.runtime.store.listRecords()
     : undefined;
-  const { narrowing, schemaNotes } = state.launchFolder;
-  state.advisories = [
-    ...schemaNotes,
-    ...(narrowing ? narrowingAdvisories(delivered.text, narrowing) : []),
-  ];
+  const { narrowing } = state.launchFolder;
+  state.advisories = narrowing
+    ? narrowingAdvisories(delivered.text, narrowing)
+    : [];
   return acceptanceFindings(
     state.runtime,
     records
@@ -192,7 +194,7 @@ export async function assessTurn(
 ): Promise<void> {
   state.outcome = null;
   state.findings = [];
-  state.advisories = [...state.launchFolder.schemaNotes];
+  state.advisories = [];
   state.outcomeAbsent = false;
   let delivered: OutcomeSource | null = null;
   try {

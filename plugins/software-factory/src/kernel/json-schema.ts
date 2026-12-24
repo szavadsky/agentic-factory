@@ -6,6 +6,14 @@ export function isJsonObject(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
+/** The `properties` map of a schema node, if present. */
+export function propertiesOf(
+  node: unknown,
+): Record<string, unknown> | undefined {
+  if (!isJsonObject(node)) return undefined;
+  return isJsonObject(node.properties) ? node.properties : undefined;
+}
+
 /** A local `$ref` resolved against the schema's definitions. */
 export function resolveNode(
   node: JsonNode,

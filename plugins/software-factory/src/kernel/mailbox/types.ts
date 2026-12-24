@@ -32,7 +32,7 @@ export interface Hold {
   steer: string;
   slugs: string[];
   goal: boolean;
-  /** Why the PM closed the concern this hold names as stale; absent on every other hold. */
+  /** Why the PM closed the concern this hold names; absent on every other hold. */
   closed?: string;
   /** Legacy: older stores stamped a raising-seq watermark; parsed and ignored. */
   closedSeq?: number;

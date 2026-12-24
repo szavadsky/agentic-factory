@@ -1,17 +1,14 @@
 import { describe, expect, it } from "bun:test";
+import { stringify as stringifyYaml } from "yaml";
+import { narrowingAdvisories } from "../../src/kernel/acceptance/advisory.js";
 import { classSchema } from "../../src/kernel/flow-types.js";
 import { infraSchema } from "../../src/kernel/infra.js";
 import {
   flattenJsonSchema,
   invocationSchemas,
-  validateAgainstFlatSchema,
 } from "../../src/kernel/invocation-schema.js";
 import type { InvocationSchemaContract } from "../../src/kernel/invocation-schema-types.js";
 import { holdFileSchema } from "../../src/kernel/mailbox/steer.js";
-import {
-  KERNEL_TURN_STEPS,
-  kernelStepOutcomeContract,
-} from "../../src/kernel/outcome.js";
 import {
   NARROWED_OUTCOME_SCHEMAS,
   OUTCOME_SCHEMAS,
@@ -20,302 +17,297 @@ import type { OutcomeExpectation } from "../../src/kernel/outcome-types.js";
 import { authoredTaskFrontmatterSchema } from "../../src/kernel/prompt-schema.js";
 import {
   containsRefOrDefs,
-  entryByKind,
   missingDescriptions,
   props,
   type SchemaObj,
 } from "./invocation-schema-helpers.js";
 
-const EXPECTATION_FOR_SCHEMA: Record<string, OutcomeExpectation> = {
-  general: "any",
-  implement: "any",
-  review: "review",
-  adjudication: "review",
-  qa: "qa",
-  architect: "architect",
-  pm: "any",
-  "plan-checker": "any",
-  "plan-review": "any",
-  packprep: "any",
-  planreturn: "any",
-};
+type Contract = InvocationSchemaContract;
+type Removed = readonly string[];
 
-function items(node: unknown): SchemaObj | undefined {
-  if (!node || typeof node !== "object") return undefined;
-  const it = (node as SchemaObj).items;
-  return it && typeof it === "object" ? (it as SchemaObj) : undefined;
+const IMPLEMENT_REMOVED = [
+  "forward",
+  "upscope",
+  "changeSummary",
+  "cicdConcern",
+];
+const REVIEW_REMOVED = ["forward", "upscope", "changeSummary"];
+const SHIPPED: readonly [string, string, OutcomeExpectation, Removed][] = [
+  ["general", "general", "any", ["forward"]],
+  ["implement", "implementer", "any", IMPLEMENT_REMOVED],
+  ["review", "reviewer", "review", REVIEW_REMOVED],
+  ["adjudication", "adjudicator", "review", REVIEW_REMOVED],
+  ["qa", "qa", "qa", ["forward", "upscope"]],
+  ["architect", "architect", "architect", ["forward"]],
+  ["pm", "pm", "any", ["forward"]],
+  ["plan-checker", "plan-checker", "any", ["forward"]],
+  ["plan-review", "review-architect", "any", ["forward"]],
+  ["packprep", "pack-preparer", "any", ["forward"]],
+  ["planreturn", "architect-review-return", "any", ["forward"]],
+];
+
+function entryOf(entries: ReturnType<typeof invocationSchemas>, kind: string) {
+  const entry = entries.find((candidate) => candidate.kind === kind);
+  if (!entry) throw new Error(`missing schema entry for kind "${kind}"`);
+  return entry;
+}
+
+function kinds(entries: ReturnType<typeof invocationSchemas>): string {
+  return entries.map((entry) => entry.kind).join(",");
+}
+
+function contractFor(
+  outcomeSchema: Contract["outcomeSchema"],
+  prompt: string,
+  expectation: OutcomeExpectation,
+  overrides: Partial<Contract> = {},
+): Contract {
+  return {
+    prompt,
+    expectation,
+    outcomeSchema,
+    isTaskStep: false,
+    ...overrides,
+  };
+}
+
+function variant(contract: Contract, overrides: Partial<Contract>): Contract {
+  return { ...contract, ...overrides };
+}
+
+function itemProps(node: SchemaObj | undefined): Record<string, SchemaObj> {
+  const found = node?.items;
+  return props(found && typeof found === "object" ? (found as SchemaObj) : {});
+}
+
+function enumOf(node: SchemaObj | undefined): unknown[] {
+  return Array.isArray(node?.enum) ? node.enum : [];
+}
+
+function concern(extra: SchemaObj = {}): SchemaObj {
+  return { kind: "debt", calibration: "fyi", text: "x", ...extra };
+}
+
+function note(path: string, message: string): string {
+  return `invocation schema: $.${path}: ${message}`;
 }
 
 describe("flattenJsonSchema", () => {
-  it("inlines #/$defs references and strips $defs", () => {
-    const flattened = flattenJsonSchema({
+  it("inlines #/$defs references and refuses cycles", () => {
+    const flat = flattenJsonSchema({
       type: "object",
-      properties: {
-        item: { $ref: "#/$defs/leaf", description: "overridden" },
-      },
-      $defs: {
-        leaf: {
-          type: "object",
-          properties: {
-            nested: { $ref: "#/$defs/tag" },
-          },
-          required: ["nested"],
-        },
-        tag: { type: "string", minLength: 1 },
-      },
+      properties: { a: { $ref: "#/$defs/leaf", description: "kept" } },
+      $defs: { leaf: { type: "string", minLength: 1 } },
     }) as SchemaObj;
-    expect(containsRefOrDefs(flattened)).toBe(false);
-    const item = props(flattened).item!;
-    expect(item.description).toBe("overridden");
-    expect(props(item).nested?.type).toBe("string");
-    expect(props(item).nested?.minLength).toBe(1);
-  });
-
-  it("throws on circular #/$defs references", () => {
+    expect([
+      containsRefOrDefs(flat),
+      props(flat).a?.description,
+      props(flat).a?.minLength,
+    ]).toEqual([false, "kept", 1]);
     expect(() =>
       flattenJsonSchema({
         $ref: "#/$defs/a",
-        $defs: {
-          a: { type: "object", properties: { next: { $ref: "#/$defs/b" } } },
-          b: { type: "object", properties: { next: { $ref: "#/$defs/a" } } },
-        },
+        $defs: { a: { $ref: "#/$defs/a" } },
       }),
     ).toThrow(/circular schema reference/);
   });
 });
 
 describe("invocationSchemas narrowing", () => {
-  it("narrows architect and subarchitect schemas: no upscope, no dismiss, no forward, decision required", () => {
-    for (const step of ["architect", "subarchitect"] as const) {
-      const contract = kernelStepOutcomeContract(step);
-      const entries = invocationSchemas({
-        step,
-        prompt: step,
-        expectation: contract.expectation,
-        outcomeSchema: contract.schema,
-        isTaskStep: false,
-      });
-      const outcome = entryByKind(entries, "outcome");
-      const schema = outcome.schema as SchemaObj;
-      const rootProps = props(schema);
-      expect(rootProps.forward).toBeUndefined();
-      expect(rootProps.upscope).toBeUndefined();
-      expect(rootProps.changeSummary).toBeUndefined();
-      expect(rootProps.cicdConcern).toBeUndefined();
-      expect(rootProps.status?.enum).not.toContain("upscope");
-      const concernProps = props(items(rootProps.concerns));
-      expect(concernProps.dismiss).toBeUndefined();
-      expect(concernProps.kind?.enum).not.toContain("upscope");
-      expect(schema.required).toContain("decision");
-    }
-  });
-
-  it("offers standalone upscope only to a task turn asked for it", () => {
-    const base: InvocationSchemaContract = {
-      step: "implement",
-      prompt: "implementer",
-      expectation: "any",
-      outcomeSchema: OUTCOME_SCHEMAS.implement,
-      isTaskStep: true,
-      taskKind: "development",
-    };
-    const outcomeOf = (contract: InvocationSchemaContract) =>
-      entryByKind(invocationSchemas(contract), "outcome").schema;
-    const asked = outcomeOf({ ...base, extraFields: ["upscope"] });
-    expect(props(asked).upscope).toBeDefined();
-    expect(
-      validateAgainstFlatSchema(
-        ((asked as SchemaObj).examples as unknown[])[0],
-        asked,
-      ),
-    ).toEqual([]);
-
-    expect(props(outcomeOf(base)).upscope).toBeUndefined();
-    expect(
-      props(outcomeOf({ ...base, isTaskStep: false, extraFields: ["upscope"] }))
-        .upscope,
-    ).toBeUndefined();
-  });
-
-  it("keeps dismiss on review and drops changes verdict on lastCall for review and qa", () => {
-    const review = entryByKind(
-      invocationSchemas({
-        step: "review",
-        prompt: "reviewer",
-        expectation: "review",
-        outcomeSchema: OUTCOME_SCHEMAS.review,
-        isTaskStep: true,
-        lastCall: true,
-      }),
-      "outcome",
+  it("emits step deliverables and narrows task and hold deliverables", () => {
+    const front = invocationSchemas(
+      contractFor(OUTCOME_SCHEMAS.general, "front", "any", { step: "front" }),
     );
-    expect(props(items(props(review.schema).concerns)).dismiss).toBeDefined();
-    expect(props(review.schema).verdict?.enum).not.toContain("changes");
-
-    const qa = entryByKind(
-      invocationSchemas({
-        step: "qa",
-        prompt: "qa",
-        expectation: "qa",
-        outcomeSchema: OUTCOME_SCHEMAS.qa,
-        isTaskStep: true,
-        lastCall: true,
-      }),
-      "outcome",
+    const pm = invocationSchemas(
+      contractFor(OUTCOME_SCHEMAS.pm, "pm", "any", { step: "pm" }),
     );
-    expect(props(props(qa.schema).qa).verdict?.enum).not.toContain("changes");
+    expect(kinds(front)).toBe("outcome,class,task");
+    expect(kinds(pm)).toBe("outcome,task,hold");
+    expect(props(entryOf(front, "task").schema).kind).toBeUndefined();
+    expect(props(entryOf(pm, "hold").schema).closedSeq).toBeUndefined();
   });
 
-  it("keeps changeSummary and cicdConcern on development implementer, drops both on spike implementer", () => {
-    const dev = entryByKind(
-      invocationSchemas({
-        step: "implement",
-        prompt: "implementer",
-        expectation: "any",
-        outcomeSchema: OUTCOME_SCHEMAS.implement,
-        isTaskStep: true,
-        taskKind: "development",
-        requireChangeSummary: true,
-      }),
-      "outcome",
-    );
-    expect(props(dev.schema).changeSummary).toBeDefined();
-    expect(props(dev.schema).cicdConcern).toBeDefined();
-
-    const spike = entryByKind(
-      invocationSchemas({
-        step: "implement",
-        prompt: "implementer",
-        expectation: "any",
-        outcomeSchema: OUTCOME_SCHEMAS.implement,
-        isTaskStep: true,
-        taskKind: "spike",
-        requireChangeSummary: false,
-      }),
-      "outcome",
-    );
-    expect(props(spike.schema).changeSummary).toBeUndefined();
-    expect(props(spike.schema).cicdConcern).toBeUndefined();
-  });
-
-  it("emits deliverable schemas for front and pm and narrows epicsAttributable and hold.closedSeq", () => {
-    const front = invocationSchemas({
-      step: "front",
-      prompt: "front",
-      expectation: kernelStepOutcomeContract("front").expectation,
-      outcomeSchema: kernelStepOutcomeContract("front").schema,
-      isTaskStep: false,
-    });
-    expect(front.map((entry) => entry.kind)).toEqual([
-      "outcome",
-      "class",
-      "task",
-    ]);
-    const frontTask = entryByKind(front, "task").schema as SchemaObj;
-    expect(props(frontTask).kind).toBeUndefined();
-    expect(props(frontTask).flow).toBeUndefined();
-    expect(frontTask.required).toContain("type");
-
-    const pmNoEpics = invocationSchemas({
-      step: "pm",
-      prompt: "pm",
-      expectation: kernelStepOutcomeContract("pm").expectation,
-      outcomeSchema: kernelStepOutcomeContract("pm").schema,
-      isTaskStep: false,
-      epicsAttributable: false,
-    });
-    expect(pmNoEpics.map((entry) => entry.kind)).toEqual([
-      "outcome",
-      "task",
-      "hold",
-    ]);
-    expect(
-      props(items(props(entryByKind(pmNoEpics, "outcome").schema).steerRoutes))
-        .epics,
-    ).toBeUndefined();
-    expect(
-      props(entryByKind(pmNoEpics, "hold").schema).closedSeq,
-    ).toBeUndefined();
-
-    const pmWithEpics = invocationSchemas({
-      step: "pm",
-      prompt: "pm",
-      expectation: kernelStepOutcomeContract("pm").expectation,
-      outcomeSchema: kernelStepOutcomeContract("pm").schema,
-      isTaskStep: false,
-      epicsAttributable: true,
-    });
-    expect(
-      props(
-        items(props(entryByKind(pmWithEpics, "outcome").schema).steerRoutes),
-      ).epics,
-    ).toBeDefined();
-  });
-
-  it("every kernel step and narrowed outcome/deliverable schema is flat, described, and accepts its own example under both validators and refuses a wrong value", () => {
-    const deliverableSchemas: Record<
-      string,
-      { parse: (value: unknown) => unknown }
-    > = {
+  it("keeps launched deliverable examples fitting their Zod schema with no narrowing note", () => {
+    const zod: Record<string, { parse: (value: unknown) => unknown }> = {
       class: classSchema,
       task: authoredTaskFrontmatterSchema(),
       hold: holdFileSchema,
       infra: infraSchema,
     };
-    const contracts: InvocationSchemaContract[] = [
-      ...(
-        Object.keys(KERNEL_TURN_STEPS) as (keyof typeof KERNEL_TURN_STEPS)[]
-      ).map((step) => {
-        const contract = kernelStepOutcomeContract(step);
-        return {
-          step,
-          prompt: step,
-          expectation: contract.expectation,
-          outcomeSchema: contract.schema,
-          isTaskStep: false,
-        };
-      }),
-      ...Object.entries(NARROWED_OUTCOME_SCHEMAS).map(
-        ([key, outcomeSchema]): InvocationSchemaContract => ({
-          step: "implement",
-          prompt: key,
-          expectation: EXPECTATION_FOR_SCHEMA[key] ?? "any",
-          outcomeSchema,
-          isTaskStep: true,
-          deliverables: ["outcome", "class", "task", "hold", "infra"],
-        }),
-      ),
-    ];
-    for (const contract of contracts) {
-      for (const entry of invocationSchemas(contract)) {
-        const label = `${contract.prompt}/${entry.kind}`;
-        const schema = entry.schema as SchemaObj;
-        expect(containsRefOrDefs(schema), label).toBe(false);
-        expect(missingDescriptions(schema), label).toEqual([]);
-        const examples = schema.examples as unknown[];
-        expect(examples?.length, label).toBe(1);
-        expect(entry.notes, label).toBeUndefined();
+    const contract = contractFor(
+      OUTCOME_SCHEMAS.outcome,
+      "architect",
+      "architect",
+      { deliverables: ["outcome", "class", "task", "hold", "infra"] },
+    );
+    const entries = invocationSchemas(contract);
+    expect(entries.every((entry) => !containsRefOrDefs(entry.schema))).toBe(
+      true,
+    );
+    expect(
+      entries.flatMap((entry) => missingDescriptions(entry.schema)),
+    ).toEqual([]);
+    for (const entry of entries) {
+      const example = ((entry.schema as SchemaObj).examples as unknown[])[0];
+      const parse =
+        entry.kind === "outcome" ? contract.outcomeSchema : zod[entry.kind];
+      if (!parse) throw new Error(`missing parser for kind "${entry.kind}"`);
+      expect(() => parse.parse(example), entry.kind).not.toThrow();
+      if (entry.narrowing) {
         expect(
-          validateAgainstFlatSchema(examples[0], entry.schema),
-          label,
+          narrowingAdvisories(stringifyYaml(example), entry.narrowing),
+          entry.kind,
         ).toEqual([]);
-        const required = (schema.required as string[] | undefined)?.[0] ?? "";
-        expect(
-          validateAgainstFlatSchema(
-            { ...(examples[0] as object), [required]: null },
-            entry.schema,
-          ),
-          label,
-        ).toContainEqual(
-          expect.stringMatching(new RegExp(`^\\$\\.${required}: `)),
-        );
-        const zod =
-          entry.kind === "outcome"
-            ? contract.outcomeSchema
-            : deliverableSchemas[entry.kind];
-        expect(zod, label).toBeDefined();
-        expect(() => zod?.parse(examples[0]), label).not.toThrow();
       }
     }
+  });
+
+  it("names every narrowing difference for each shipped outcome and stays silent within the offer", () => {
+    const removable: Record<string, unknown> = {
+      forward: [],
+      upscope: "no",
+      verdict: "approve",
+      decision: "done",
+      planCheck: { verdict: "progress" },
+      decisions: [{ decision: "do", options: ["a"], rationale: "r" }],
+      changeSummary: "changed",
+      cicdConcern: { kind: "failing", summary: "red" },
+    };
+    const allFields = Object.keys(removable);
+    function without(...fields: string[]): string[] {
+      return allFields.filter((field) => !fields.includes(field));
+    }
+    const check = (contract: Contract, removed: Removed): void => {
+      const label = `${contract.prompt}/${contract.expectation}/${contract.isTaskStep}`;
+      const entry = entryOf(invocationSchemas(contract), "outcome");
+      const narrowing = entry.narrowing;
+      if (narrowing === undefined) throw new Error(`${label}: no narrowing`);
+      const schema = entry.schema as SchemaObj;
+      const base = narrowing.base as SchemaObj;
+      const baseProps = props(base);
+      const [example] = schema.examples as [Record<string, unknown>];
+      const notes = (value: unknown): string[] =>
+        narrowingAdvisories(stringifyYaml(value), narrowing);
+      const keep = (kept: boolean, line: string): string[] =>
+        kept ? [] : [line];
+      const cases: [unknown, string[]][] = [[example, []]];
+      const push = (value: unknown, expected: string[]): void => {
+        cases.push([value, expected]);
+      };
+
+      for (const [field, value] of Object.entries(removable)) {
+        if (!(field in baseProps)) continue;
+        const kept = !removed.includes(field);
+        push(
+          { ...example, [field]: value },
+          keep(kept, note(field, "unexpected field")),
+        );
+      }
+      const taskStep = contract.isTaskStep === true;
+      push(
+        { ...example, status: "upscope" },
+        keep(taskStep, note("status", 'unexpected value "upscope"')),
+      );
+      push(
+        { ...example, concerns: [concern(), concern({ kind: "upscope" })] },
+        keep(taskStep, note("concerns[1].kind", 'unexpected value "upscope"')),
+      );
+      const review = contract.expectation === "review";
+      push(
+        { ...example, concerns: [concern({ dismiss: "immaterial" })] },
+        keep(review, note("concerns[0].dismiss", "unexpected field")),
+      );
+      if (baseProps.verdict !== undefined && !removed.includes("verdict")) {
+        const kept = contract.lastCall !== true;
+        push(
+          { ...example, verdict: "changes" },
+          keep(kept, note("verdict", 'unexpected value "changes"')),
+        );
+      }
+      if (enumOf(props(baseProps.qa).verdict).includes("changes")) {
+        const kept = contract.lastCall !== true;
+        push(
+          { ...example, qa: { verdict: "changes", findings: ["x"] } },
+          keep(kept, note("qa.verdict", 'unexpected value "changes"')),
+        );
+      }
+      if (itemProps(baseProps.steerRoutes).epics !== undefined) {
+        const kept = contract.epicsAttributable !== false;
+        push(
+          {
+            ...example,
+            steerRoutes: [{ steer: "s1", route: "task", epics: ["alpha"] }],
+          },
+          keep(kept, note("steerRoutes[0].epics", "unexpected field")),
+        );
+      }
+      const added =
+        contract.expectation === "architect" && "decision" in baseProps
+          ? ["decision"]
+          : [];
+      for (const key of added) {
+        const { [key]: _removed, ...withoutKey } = example;
+        push(withoutKey, [note(key, "missing required field")]);
+      }
+      expect(containsRefOrDefs(schema), label).toBe(false);
+      expect(missingDescriptions(schema), label).toEqual([]);
+      for (const [value, expected] of cases) {
+        expect(contract.outcomeSchema.safeParse(value).success, label).toBe(
+          true,
+        );
+        expect(notes(value), label).toEqual(expected);
+      }
+    };
+
+    for (const [name, prompt, expectation, removed] of SHIPPED) {
+      const outcomeSchema = NARROWED_OUTCOME_SCHEMAS[name];
+      if (!outcomeSchema)
+        throw new Error(`missing narrowed outcome schema for "${name}"`);
+      check(contractFor(outcomeSchema, prompt, expectation), removed);
+    }
+    const task = variant(
+      contractFor(OUTCOME_SCHEMAS.implement, "implementer", "any"),
+      { isTaskStep: true },
+    );
+    check(task, ["forward", "upscope", "changeSummary", "cicdConcern"]);
+    check(variant(task, { extraFields: ["upscope"] }), without("upscope"));
+    check(
+      variant(task, {
+        taskKind: "development",
+        requireChangeSummary: true,
+        extraFields: ["changeSummary", "cicdConcern"],
+      }),
+      without("changeSummary", "cicdConcern"),
+    );
+    check(
+      variant(contractFor(OUTCOME_SCHEMAS.review, "reviewer", "review"), {
+        isTaskStep: true,
+        lastCall: true,
+      }),
+      ["forward", "upscope", "changeSummary"],
+    );
+    check(
+      variant(contractFor(OUTCOME_SCHEMAS.qa, "qa", "qa"), {
+        isTaskStep: true,
+        lastCall: true,
+      }),
+      ["forward", "upscope"],
+    );
+    check(
+      variant(contractFor(OUTCOME_SCHEMAS.pm, "pm", "any"), {
+        epicsAttributable: false,
+      }),
+      ["forward"],
+    );
+    check(
+      contractFor(OUTCOME_SCHEMAS.outcome, "architect", "architect"),
+      without("decision", "decisions"),
+    );
+    const outcome = contractFor(OUTCOME_SCHEMAS.outcome, "pm", "any");
+    check(outcome, allFields);
+    check(
+      variant(outcome, { isTaskStep: true, extraFields: ["upscope"] }),
+      without("upscope"),
+    );
   });
 });

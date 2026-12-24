@@ -351,6 +351,6 @@ export async function startTurnState(
     tierIndex: first.endIndex,
     outcome: null,
     findings: [],
-    advisories: [...prep.launchFolder.schemaNotes],
+    advisories: [],
   };
 }

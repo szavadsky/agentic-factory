@@ -46,13 +46,13 @@ The open concerns list one batch of undisposed, unjudged concerns (blocking firs
 - `fold` — add its id to a pending or ready overlapping task's `concerns:`.
 - `follow-up` — new task, `source: "concern: <iteration>"`; `type: fact-finder` when only evidence answers whether a decision above is needed; its outcome raises the residual concern.
 - `upscope` remainder: follow up for the remainder, `base:` naming the raised slug when nothing merged and the branch parked. A second upscope goes unlisted and unmarked to the plan checker, which resolves/tasks/dismisses/escalates it; a block hold waits dependents; `follow-up` or `forward` leaves them running on the merged part.
-- `close` — stale: `<concern-id>.yaml` with `slugs: []`, `goal: false`, `closed: <reason>`.
+- `close` — stale, or a gap nothing shipped, configured or run can produce: `<concern-id>.yaml` with `slugs: []`, `goal: false`, `closed: <reason>`, saying why nothing can produce it, and no task. A gap a run has hit or an accepted config can produce is never closed so: fold, follow up, forward or block.
 - `forward` — needs checker or architect: same hold, `slugs: []`, `goal: false`.
 - `block` — remaining work is wasteful: steer-hold shape; `goal: false` with `slugs` withholds those tasks, `goal: true` with `slugs: []` gates development (resolution work and spikes still dispatch).
 
 `cicd-escalation` (urgent, after a failed repair): `follow-up` repair/quarantine (high priority); `block` only tasks the red stops, or gate development with `goal: true`; `forward` only for checker/architect direction or a cross-layer fix; never a flaky/slow test alone.
 
-An owned concern leaves the architect pack while its task is open; cancel task and it returns. Close done debt in `debtClosed`; own open debt by citing its id in `concerns:`; leave debt for the architect with a hold file.
+An owned concern leaves the architect pack while its task is open; cancel task and it returns. Close done debt, or debt on a gap nothing can produce, in `debtClosed` by its register id; a hold file leaves it in the register. Own open debt by citing its id in `concerns:`; leave debt for the architect with a hold file.
 {% endif %}
 {% if pm_mode == "plan-check" %}
 

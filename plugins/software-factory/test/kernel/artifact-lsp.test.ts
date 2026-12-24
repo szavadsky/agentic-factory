@@ -9,6 +9,7 @@ import {
   lspGlobPath,
   writeArtifactLsp,
 } from "../../src/kernel/artifact-lsp.js";
+import { defaultFieldDescriptions } from "../../src/kernel/field-descriptions.js";
 import { runGoal } from "../../src/kernel/launch.js";
 import {
   kernelStepOutcomeSchema,
@@ -230,6 +231,45 @@ describe("launch provisioning", () => {
       ) as { properties?: Record<string, { description?: string }> };
       expect(taskSchema.properties?.slug?.description).toBe(
         "REPO SLUG OVERRIDE",
+      );
+    } finally {
+      cleanup(goal);
+    }
+  });
+
+  it("falls back to the shipped slug description when the repo slug field overlay is broken", async () => {
+    const goal = makeGoal({ onInfra: "stop" });
+    try {
+      const slugField = path.join(
+        goal.repo.dir,
+        ".factory/prompts/include/fields/task/slug.md",
+      );
+      fs.mkdirSync(path.dirname(slugField), { recursive: true });
+      fs.writeFileSync(slugField, "Broken {{ nope }}\n");
+
+      const harness = withKernelRoleFallbacks(new FakeHarness({ id: "fake" }));
+      harness.script(
+        (req) =>
+          fakeTurnResult(req, { stop: { kind: "infra", cause: "auth" } }),
+        { fallback: true },
+      );
+      const result = await runGoal({
+        repo: goal.repo.dir,
+        goal: "demo",
+        iterations: 1,
+        harnesses: { fake: harness },
+        priceSource: testPriceSource(goal.repo.dir),
+      });
+      expect(result.stop).toBe("infra");
+
+      const taskSchema = JSON.parse(
+        fs.readFileSync(
+          path.join(goal.goalDir, "schemas", "task.schema.json"),
+          "utf8",
+        ),
+      ) as { properties?: Record<string, { description?: string }> };
+      expect(taskSchema.properties?.slug?.description).toBe(
+        defaultFieldDescriptions().render("task", "slug")?.trim(),
       );
     } finally {
       cleanup(goal);
