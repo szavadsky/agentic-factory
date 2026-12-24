@@ -1,7 +1,7 @@
 /**
  * Per-invocation flat JSON Schema rendered as YAML, narrowed to what one turn
  * actually accepts, described from the prompt field files, and carrying a
- * root `examples` entry accepted by the narrowed schema.
+ * root `examples` entry whose evaluation is reported as a note when refused.
  */
 
 import { stringify as stringifyYaml } from "yaml";
@@ -22,8 +22,8 @@ import type {
   InvocationSchemaEntry,
 } from "./invocation-schema-types.js";
 import {
+  evaluateFlatSchema,
   propertiesOf,
-  validateAgainstFlatSchema,
 } from "./invocation-schema-validate.js";
 import { isJsonObject } from "./json-schema.js";
 import type { JsonNode } from "./json-schema-types.js";
@@ -323,12 +323,17 @@ function buildEntry(
   // `narrow` edits in place; the advisory check needs the unnarrowed one too.
   const base = narrow ? (structuredClone(flat) as JsonNode) : undefined;
   const narrowed = narrow ? narrow(flat) : flat;
-  const problems = validateAgainstFlatSchema(example, narrowed as JsonNode);
-  if (problems.length > 0) {
-    throw new Error(
-      `invocation schema "${kind}" rejected its own example: ${problems.join("; ")}`,
-    );
-  }
+  const evaluation = evaluateFlatSchema(example, narrowed as JsonNode);
+  const notes =
+    evaluation.fault !== undefined
+      ? [
+          `invocation schema: "${kind}" example evaluation failed: ${evaluation.fault}`,
+        ]
+      : evaluation.findings.length > 0
+        ? [
+            `invocation schema: "${kind}" rejected its own example: ${evaluation.findings.join("; ")}`,
+          ]
+        : [];
   const withExample: JsonNode = {
     ...narrowed,
     examples: [example],
@@ -339,6 +344,7 @@ function buildEntry(
     schema: withExample,
     yaml: renderInvocationSchemaYaml(withExample),
     ...(base ? { narrowing: { base, narrowed: narrowed as JsonNode } } : {}),
+    ...(notes.length > 0 ? { notes } : {}),
   };
 }
 
@@ -346,7 +352,8 @@ function buildEntry(
  * Generates the per-invocation flat YAML schema entries for one turn's
  * structured deliverables. Every schema is flattened (no `$ref`/`$defs`),
  * carries field descriptions from `source`, is narrowed to the invocation
- * contract, and embeds a validated root `examples` entry.
+ * contract, and embeds a root `examples` entry whose refusal or evaluator
+ * fault is returned as a note.
  */
 export function invocationSchemas(
   contract: InvocationSchemaContract,

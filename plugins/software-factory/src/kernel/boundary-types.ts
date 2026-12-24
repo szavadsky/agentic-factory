@@ -8,8 +8,8 @@ import type { LiveAgents, SubagentInfo } from "../harness/types.js";
 import type { AcceptanceFacts } from "./acceptance/types.js";
 import type { ArchiveReport } from "./context-archive-types.js";
 import type { PackSection } from "./context-pack/types.js";
-import type { DrainedEpic } from "./dispatch-types.js";
 import type { IntentChange } from "./context-pack.js";
+import type { DrainedEpic } from "./dispatch-types.js";
 import type { Steer } from "./mailbox.js";
 import type { PlanFile } from "./plan-file.js";
 import type { PlanSnapshot } from "./pm.js";
@@ -188,6 +188,7 @@ export interface SteeredConsult {
   folderPath: string;
   /** The concern ids this child's epic pack carried; recorded on its turn. */
   shownConcerns: string[];
+  schemaNotes: readonly string[];
   child?: SubagentInfo;
   /** The child spawns the subarchitect's session reported while hosted. */
   spawns?: SpawnRef[];

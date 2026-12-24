@@ -8,6 +8,7 @@ import {
   deliverablesForStep,
 } from "../invocation-schema.js";
 import { outcomeExampleVar } from "../outcome-example.js";
+import { generalOutcomeSchema } from "../outcome-schemas.js";
 import { DEFAULT_REPAIR_PROMPT } from "../prompt-flow-names.js";
 import {
   defineLazyPromptVar,
@@ -15,7 +16,6 @@ import {
   type PromptVariant,
 } from "../prompts.js";
 import type { KernelRuntime, TurnRecord } from "../types.js";
-import { generalOutcomeSchema } from "../outcome-schemas.js";
 import { outcomeSchema, resolveTurnTimeouts } from "../types.js";
 import { callChain, deliverableOf, measurePack } from "./chain.js";
 import { LaunchBaseline } from "./launch-baseline.js";
@@ -351,6 +351,6 @@ export async function startTurnState(
     tierIndex: first.endIndex,
     outcome: null,
     findings: [],
-    advisories: [],
+    advisories: [...prep.launchFolder.schemaNotes],
   };
 }

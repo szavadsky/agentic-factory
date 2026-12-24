@@ -13,6 +13,7 @@ import { narrowingAdvisories } from "./acceptance/advisory.js";
 import { acceptanceFindings, planEditFindings } from "./acceptance/checks.js";
 import { snapshotPlan } from "./architect-session.js";
 import { epicJobDone, parseRegister } from "./boundary-context.js";
+import { steeredConsult } from "./boundary-steer-consult.js";
 import type {
   ConsultFailure,
   EpicConsult,
@@ -20,7 +21,6 @@ import type {
   SteeredConsultOpts,
   SteeredHosting,
 } from "./boundary-types.js";
-import { steeredConsult } from "./boundary-steer-consult.js";
 import { makeCause } from "./cause.js";
 import { knownDebtIds } from "./derive.js";
 import { compactSession, subarchitectTarget } from "./flow-context.js";
@@ -337,9 +337,12 @@ async function recordConsult(
       : note;
   }
   const session = await childSession(runtime, opts, target, childFile);
-  const advisories = consult.facts.narrowing
-    ? narrowingAdvisories(source.text, consult.facts.narrowing)
-    : [];
+  const advisories = [
+    ...consult.schemaNotes,
+    ...(consult.facts.narrowing
+      ? narrowingAdvisories(source.text, consult.facts.narrowing)
+      : []),
+  ];
   await runtime.store.appendRecord(
     {
       iteration: opts.iteration,

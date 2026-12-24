@@ -4,7 +4,7 @@ import { createHash } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { hostOs } from "../../core/os/index.js";
-import type { KernelRuntime } from "../types.js";
+import type { GoalPaths, KernelRuntime, ProcessConfig } from "../types.js";
 import type {
   LaunchFolderSessionOptions,
   RecordsRedactor,
@@ -28,11 +28,31 @@ export function recordsRootRedactor(
   return (text) => text.replaceAll(recordsRoot, REDACTED_RECORDS_ROOT);
 }
 
+/** What decides which steps see the records root. */
+type RecordsAccess = {
+  configs: { process: Pick<ProcessConfig, "recordsGrant"> };
+  paths: Pick<GoalPaths, "recordsRoot">;
+};
+
 /** The records root this step must not see; empty when it may, or none exists. */
-function withheldRoot(runtime: KernelRuntime, step: string): string {
-  return runtime.configs.process.recordsGrant?.includes(step)
+function withheldRoot(access: RecordsAccess, step: string): string {
+  return access.configs.process.recordsGrant?.includes(step)
     ? ""
-    : runtime.paths.recordsRoot;
+    : access.paths.recordsRoot;
+}
+
+/**
+ * A kernel text as a `step` turn reads it: the records root replaced unless
+ * the step may see it. A check that expects the turn to quote its input
+ * compares against this form, so the prompt and the check both take it here.
+ * Record references are not copied into the step folder: a quote may outlive it.
+ */
+export function presentedText(
+  access: RecordsAccess,
+  step: string,
+): (text: string) => string {
+  const root = withheldRoot(access, step);
+  return root === "" ? (text) => text : recordsRootRedactor(root);
 }
 
 /**

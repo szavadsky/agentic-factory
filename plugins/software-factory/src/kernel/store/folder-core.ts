@@ -4,12 +4,8 @@ import fs from "node:fs";
 import path from "node:path";
 import { isENOENT } from "../../core/fs.js";
 import { AsyncMutex } from "../../core/mutex.js";
-import {
-  readText,
-  readYaml,
-  writeTextAtomic,
-  writeYamlAtomic,
-} from "../../core/records/io.js";
+import { writeTextAtomic } from "../../core/atomic-write.js";
+import { readText, readYaml, writeYamlAtomic } from "../../core/records/io.js";
 import type { ArtifactRef, TaskTypeDefinition } from "../types.js";
 import type { ArtifactWriter } from "./types.js";
 

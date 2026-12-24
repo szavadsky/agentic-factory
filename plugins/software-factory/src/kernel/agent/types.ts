@@ -255,7 +255,10 @@ export interface AgentTurnState {
   tierIndex: number;
   outcome: Outcome | null;
   findings: string[];
-  /** Invocation-narrowing violations of the delivered outcome; rejects nothing. */
+  /**
+   * Non-rejecting advisories on the delivered outcome: invocation-narrowing
+   * violations, refused examples, and evaluator faults; rejects nothing.
+   */
   advisories: string[];
 }
 

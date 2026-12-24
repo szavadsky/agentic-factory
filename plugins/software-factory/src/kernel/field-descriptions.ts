@@ -118,41 +118,13 @@ function familyIndex(): FamilyIndex {
   const fields = new Map<FieldSchemaFamily, Set<string>>(
     entries.map(([family]) => [family, new Set<string>()]),
   );
-  const collect = (
-    node: JsonNode,
-    family: FieldSchemaFamily,
-    prefix: string,
-  ): void => {
-    const properties = isJsonObject(node.properties)
-      ? node.properties
-      : undefined;
-    if (properties !== undefined) {
-      const set = fields.get(family);
-      for (const [key, child] of Object.entries(properties)) {
-        if (!isJsonObject(child)) continue;
-        const field = prefix ? `${prefix}.${key}` : key;
-        set?.add(field);
-        collectChild(child, family, field);
-      }
-    }
-    for (const branch of unionBranches(node)) {
-      collectChild(branch, family, prefix);
-    }
-    if (isJsonObject(node.items)) collectChild(node.items, family, prefix);
-  };
-  const collectChild = (
-    node: JsonNode,
-    family: FieldSchemaFamily,
-    prefix: string,
-  ): void => {
-    const nested = nestedFamilyOf(node, family, roots);
-    if (nested !== undefined) collect(node, nested, "");
-    else collect(node, family, prefix);
-  };
   for (const [family, schemas] of entries) {
     for (const schema of schemas) {
       const raw = rawBySchema.get(schema);
-      if (raw !== undefined) collect(raw, family, "");
+      if (raw !== undefined)
+        walkFields(raw, family, "", roots, (owner, field) => {
+          fields.get(owner)?.add(field);
+        });
     }
   }
   familyIndexCache = {
@@ -204,24 +176,18 @@ function addFieldDescription(
   if (description !== undefined) child.description = description;
 }
 
-function attachChild(
-  child: JsonNode,
+type FieldVisitor = (
   owner: FieldSchemaFamily,
-  prefix: string,
-  source: FieldDescriptionSource,
-  roots: ReadonlyMap<string, FieldSchemaFamily>,
-): void {
-  const nested = nestedFamilyOf(child, owner, roots);
-  if (nested !== undefined) attachNode(child, nested, "", source, roots);
-  else attachNode(child, owner, prefix, source, roots);
-}
+  field: string,
+  child: JsonNode,
+) => void;
 
-function attachNode(
+function walkFields(
   node: JsonNode,
   owner: FieldSchemaFamily,
   prefix: string,
-  source: FieldDescriptionSource,
   roots: ReadonlyMap<string, FieldSchemaFamily>,
+  visit: FieldVisitor,
 ): void {
   const properties = isJsonObject(node.properties)
     ? node.properties
@@ -230,15 +196,27 @@ function attachNode(
     for (const [key, child] of Object.entries(properties)) {
       if (!isJsonObject(child)) continue;
       const field = joinField(prefix, key);
-      addFieldDescription(child, owner, field, source);
-      attachChild(child, owner, field, source, roots);
+      visit(owner, field, child);
+      walkChild(child, owner, field, roots, visit);
     }
   }
   for (const branch of unionBranches(node)) {
-    attachChild(branch, owner, prefix, source, roots);
+    walkChild(branch, owner, prefix, roots, visit);
   }
   if (isJsonObject(node.items))
-    attachChild(node.items, owner, prefix, source, roots);
+    walkChild(node.items, owner, prefix, roots, visit);
+}
+
+function walkChild(
+  node: JsonNode,
+  owner: FieldSchemaFamily,
+  prefix: string,
+  roots: ReadonlyMap<string, FieldSchemaFamily>,
+  visit: FieldVisitor,
+): void {
+  const nested = nestedFamilyOf(node, owner, roots);
+  if (nested !== undefined) walkFields(node, nested, "", roots, visit);
+  else walkFields(node, owner, prefix, roots, visit);
 }
 
 /**
@@ -253,7 +231,9 @@ function attachFieldDescriptions(
   source: FieldDescriptionSource,
 ): JsonNode {
   const { roots } = familyIndex();
-  attachNode(node, family, "", source, roots);
+  walkFields(node, family, "", roots, (owner, field, child) =>
+    addFieldDescription(child, owner, field, source),
+  );
   return node;
 }
 

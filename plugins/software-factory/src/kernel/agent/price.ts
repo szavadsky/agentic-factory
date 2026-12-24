@@ -120,9 +120,7 @@ function turnRecordEnd(
       : {}),
     ...(state.asks.length > 0 ? { asks: state.asks } : {}),
     ...(repairFindingsResolved ? { repairFindingsResolved: true } : {}),
-    ...(state.outcome !== null && state.advisories.length > 0
-      ? { advisories: state.advisories }
-      : {}),
+    ...(state.advisories.length > 0 ? { advisories: state.advisories } : {}),
     ...(launchKind ? { launchKind } : {}),
     ...(state.lastResult.transcript
       ? { transcript: state.lastResult.transcript }

@@ -27,7 +27,8 @@ import type { GoalPaths, KernelRuntime, RecordStart } from "../types.js";
 import { renderPreparedAsk } from "./launch-folder-ask.js";
 import { defaultInvocationContract } from "./launch-folder-contract.js";
 import { launchFolderRecords } from "./launch-folder-records.js";
-import { prepareFolderSync, writeTextSync } from "./launch-folder-store.js";
+import { prepareFolderSync } from "./launch-folder-store.js";
+import { writeTextSync } from "../../core/atomic-write.js";
 import type {
   LaunchFolderIdentity,
   LaunchFolderMeta,
@@ -173,6 +174,7 @@ export class LaunchFolderSession {
   /** Step files written once per prepare: a live steer may rewrite the facts. */
   private readonly stepFiles: Record<string, string>;
   readonly narrowing: NarrowingSchemas | undefined;
+  readonly schemaNotes: readonly string[];
   private readonly runtime: KernelRuntime;
   private readonly identity: LaunchFolderIdentity;
   private readonly step: string;
@@ -220,6 +222,7 @@ export class LaunchFolderSession {
     this.narrowing = this.schemas.find(
       (entry) => entry.kind === "outcome",
     )?.narrowing;
+    this.schemaNotes = this.schemas.flatMap((entry) => entry.notes ?? []);
     this.stepFiles = Object.fromEntries(
       this.schemas.map((entry) => [entry.file, entry.yaml]),
     );

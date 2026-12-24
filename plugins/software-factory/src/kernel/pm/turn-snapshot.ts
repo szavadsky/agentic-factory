@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { logger } from "../../core/logger.js";
-import { writeTextAtomic } from "../../core/records/io.js";
+import { writeTextAtomic } from "../../core/atomic-write.js";
 import { errorMessage } from "../../core/text.js";
 import { resolvePlan, type PlanScope } from "../plan-file.js";
 import { absorbOtherWrites } from "../task-writer.js";

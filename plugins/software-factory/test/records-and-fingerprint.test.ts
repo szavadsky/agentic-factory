@@ -3,31 +3,12 @@ import { spawn } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import yaml from "yaml";
+import { writeTextAtomic } from "../src/core/atomic-write.js";
 import { type ConcernInput, concernFingerprint } from "../src/core/concerns.js";
 import { fingerprintText } from "../src/core/fingerprint.js";
-import { hostOs } from "../src/core/os/index.js";
-import {
-  readText,
-  readYaml,
-  writeTextAtomic,
-  writeYamlAtomic,
-} from "../src/core/records/io.js";
+import { readText, readYaml, writeYamlAtomic } from "../src/core/records/io.js";
+import { forceHostPlatform } from "./helpers/platform.js";
 import { makeTmp } from "./helpers/tmp.js";
-
-function forceWindowsPlatform(): () => void {
-  const host = hostOs();
-  const original = host.platform;
-  Object.defineProperty(host, "platform", {
-    value: "windows",
-    configurable: true,
-  });
-  return () => {
-    Object.defineProperty(host, "platform", {
-      value: original,
-      configurable: true,
-    });
-  };
-}
 
 function errnoError(code: string): NodeJS.ErrnoException {
   return Object.assign(new Error(`${code}: simulated rename failure`), {
@@ -103,7 +84,7 @@ describe("record IO", () => {
   });
 
   it("retries transient Windows rename errors and cleans up temp files", async () => {
-    const restorePlatform = forceWindowsPlatform();
+    const restorePlatform = forceHostPlatform("windows");
     const origRename = fs.promises.rename.bind(fs.promises);
     try {
       for (const code of ["EPERM", "EBUSY", "EACCES"]) {
@@ -140,7 +121,7 @@ describe("record IO", () => {
   });
 
   it("fails immediately on a non-retryable rename error on Windows", async () => {
-    const restorePlatform = forceWindowsPlatform();
+    const restorePlatform = forceHostPlatform("windows");
     const file = path.join(dir, "enoent.txt");
     let calls = 0;
     const spy = spyOn(fs.promises, "rename").mockImplementation(((
@@ -164,8 +145,37 @@ describe("record IO", () => {
     ).toEqual([]);
   });
 
+  it("does not retry a transient rename error outside Windows", async () => {
+    const restorePlatform = forceHostPlatform("linux");
+    const file = path.join(dir, "linux-transient.txt");
+    fs.writeFileSync(file, "prior");
+    let calls = 0;
+    const spy = spyOn(fs.promises, "rename").mockImplementation(((
+      _from: Parameters<typeof fs.promises.rename>[0],
+      _to: Parameters<typeof fs.promises.rename>[1],
+    ) => {
+      calls += 1;
+      return Promise.reject(errnoError("EPERM"));
+    }) as typeof fs.promises.rename);
+    try {
+      await expect(writeTextAtomic(file, "value")).rejects.toMatchObject({
+        code: "EPERM",
+      });
+    } finally {
+      spy.mockRestore();
+      restorePlatform();
+    }
+    expect(calls).toBe(1);
+    expect(await readText(file)).toBe("prior");
+    expect(
+      fs
+        .readdirSync(dir)
+        .filter((name) => name.startsWith(".linux-transient.txt.tmp.")),
+    ).toEqual([]);
+  });
+
   it("gives up after the bounded Windows retry attempts", async () => {
-    const restorePlatform = forceWindowsPlatform();
+    const restorePlatform = forceHostPlatform("windows");
     const file = path.join(dir, "persistent.txt");
     fs.writeFileSync(file, "prior");
     let calls = 0;

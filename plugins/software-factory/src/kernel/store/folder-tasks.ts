@@ -6,7 +6,7 @@ import { FILE_READ_CONCURRENCY, mapBounded } from "../../core/concurrency.js";
 import { isENOENT } from "../../core/fs.js";
 import { AsyncMutex } from "../../core/mutex.js";
 import { hostOs } from "../../core/os/index.js";
-import { writeTextAtomic } from "../../core/records/io.js";
+import { writeTextAtomic } from "../../core/atomic-write.js";
 import { makeCause } from "../cause.js";
 import {
   absorbOtherWrites,

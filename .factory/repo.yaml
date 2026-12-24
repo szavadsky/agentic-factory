@@ -67,7 +67,8 @@ gates:
     env:
       TMPDIR: .cache/gate # this gate's own scratch root, never shared with another worktree
     # ~51 s alone / ~86 s paired at 6 workers/slot (peak load 21.0 vs 38.4 at 10);
-    # 900 is the kernel default and leaves headroom for retries and the shared tests-gate
+    # 900 is the kernel default; the sweep gets the wall and the retry up to
+    # 120 s of what is left, while a queued run waits for the shared tests-gate
     timeoutSec: 900
     # on Windows the cold fast suite outruns 900 s under load (measured 607.5 s
     # pre-rebalance); the effective wall reaches the launcher as a gate deadline
@@ -134,7 +135,7 @@ gates:
     command: cd plugins/software-factory && bun scripts/run-tests-cached.ts --suite agent-flow
     env:
       TMPDIR: .cache/gate # this gate's own scratch root, never shared with another worktree
-    # green in 1015 s at load 25-33; 900 s leaves a 780 s sweep, and a queued
+    # green in 1015 s at load 25-33; the sweep gets the 1800 s wall and a queued
     # run also waits for the single slow-suite slot inside this wall
     timeoutSec: 1800
     windowsTimeoutSec: 1800
@@ -166,8 +167,8 @@ gates:
       TMPDIR: .cache/gate # this gate's own scratch root, never shared with another worktree
     # Largest suite (184 files, including multi-launch store-backend tests):
     # green in 695.7 s at load 5-9 and 1405 s at load 33-35 (c-8cc4f74f9d).
-    # With 120 s retry headroom reserved inside the gate deadline, 1800 s
-    # gives a 1680 s sweep budget (matching windowsTimeoutSec).
+    # The sweep gets the whole 1800 s wall (matching windowsTimeoutSec); a
+    # retry of red files gets up to 120 s of what the sweep leaves.
     timeoutSec: 1800
     # Explicit Windows wall matching timeoutSec; the launcher exports it as
     # FACTORY_GATE_DEADLINE_AT_MS which bounds the inner runner.

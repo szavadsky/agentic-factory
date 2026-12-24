@@ -1,0 +1,1 @@
+- A concern whose text names the records root can be folded into a task or filed as a follow-up by a PM without a records grant. The PM reads the text with the root withheld, without step-folder copies of the records it names, and the brief carries that form.

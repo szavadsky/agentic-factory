@@ -7,6 +7,7 @@ import type {
   PriceCache,
   PriceSource,
 } from "./openrouter-types.js";
+import { writeTextSync } from "../core/atomic-write.js";
 export type { PriceSource } from "./openrouter-types.js";
 
 /** Public OpenRouter model list; `pricing` rates are USD-per-token strings. */
@@ -159,10 +160,7 @@ export function writePriceCache(
   prices: PriceTable,
   fetchedAt: string = new Date().toISOString(),
 ): void {
-  fs.mkdirSync(path.dirname(cachePath), { recursive: true });
-  const tmp = `${cachePath}.${process.pid}.tmp`;
-  fs.writeFileSync(tmp, JSON.stringify({ fetchedAt, prices }));
-  fs.renameSync(tmp, cachePath);
+  writeTextSync(cachePath, JSON.stringify({ fetchedAt, prices }));
 }
 
 function isFresh(fetchedAt: string): boolean {
