@@ -82,7 +82,7 @@ describe("required prompts no value can render", () => {
       [holder!]: hidden(text!),
       "prompts/top/initial/implementer.md": "{% include 'rules/part' %}\n",
     });
-    const file = files.find((entry) => entry.endsWith(holder!));
+    const file = files.find((entry) => entry.split("\\").join("/").endsWith(holder!));
     const err = await preflightRefusal(f.input);
     expect(err.findings).toContainEqual(required(file, needle!));
     expect(new Set(err.findings.map((finding) => finding.file))).toEqual(
