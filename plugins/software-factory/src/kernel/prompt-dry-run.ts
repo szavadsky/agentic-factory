@@ -15,7 +15,7 @@ import {
 } from "./outcome.js";
 import { outcomeExampleVar } from "./outcome-example.js";
 import { goalSchemasDir, outcomeSchemaPathFor } from "./outcome-schemas.js";
-import { buildPromptContractModel } from "./prompt-contract-graph.js";
+import { promptModel } from "./prompt-contract-graph.js";
 import {
   dryRunInventoryLines,
   dryRunRenderEntries,
@@ -24,7 +24,8 @@ import { KERNEL_TURN_PROMPTS } from "./prompt-dry-run-names.js";
 import { sampleVars } from "./prompt-dry-run-samples.js";
 import { addPrompt } from "./prompt-flow-names.js";
 import type { PromptRender } from "./prompt-types.js";
-import { loadPrompts, promptLayersFor } from "./prompts.js";
+import type { PromptLibrary } from "./prompts-types.js";
+import { promptLayersFor, promptLibraryForLayers } from "./prompts.js";
 import type { ConfigBundle, LaunchTarget } from "./types.js";
 import { outcomeSchema } from "./types.js";
 
@@ -227,7 +228,7 @@ const SAMPLE_OUTCOME_FINDING =
 /** Renders a turn ask as its launch-folder instruction plus prepared file bodies. */
 function mappedAskText(
   configs: ConfigBundle,
-  library: ReturnType<typeof loadPrompts>,
+  library: PromptLibrary,
   redactRecords: (text: string) => string,
   bareName: string,
   rendered: string,
@@ -270,13 +271,22 @@ function mappedAskText(
   return `${prepared.instruction}${bodies}`;
 }
 
-/** Loads the effective prompt library for one dry-run target. */
-function dryRunLibrary(
+/** Resolves the dry-run target, goal, prompt layers and library in one stack. */
+function dryRunStack(
   configs: ConfigBundle,
-  target: LaunchTarget,
-  goal: string,
+  targetOrRoot: LaunchTarget | string,
 ) {
-  return loadPrompts(configs.process, target, {
+  const target = asLaunchTarget(targetOrRoot);
+  const goal = path.join(resolveArtifactRoot(configs, target), "dry-run");
+  const layers = promptLayersFor(configs.process, target, {
+    run: configs.run,
+    repo: configs.repo,
+    ...(configs.files?.run !== undefined
+      ? { runConfigPath: configs.files.run }
+      : {}),
+    files: configs.files,
+  });
+  const library = promptLibraryForLayers(layers, configs.process, {
     aliases: configs.run.aliases,
     run: configs.run,
     runConfigPath: configs.files?.run,
@@ -284,6 +294,7 @@ function dryRunLibrary(
     goalDir: goal,
     files: configs.files,
   });
+  return { target, goal, layers, library };
 }
 
 /** The render names the dry run emits, from the single inventory definition. */
@@ -292,12 +303,11 @@ export function dryRunRenderNames(
   targetOrRoot: LaunchTarget | string,
   all = true,
 ): string[] {
-  const target = asLaunchTarget(targetOrRoot);
-  const goal = path.join(resolveArtifactRoot(configs, target), "dry-run");
-  const library = dryRunLibrary(configs, target, goal);
+  const { layers, library } = dryRunStack(configs, targetOrRoot);
+  const model = promptModel({ layers, library });
   const configured = new Set<string>();
   addConfiguredPrompts(configured, configs);
-  return dryRunRenderEntries(library, configured, all).map(
+  return dryRunRenderEntries(model, configured, all).map(
     (entry) => entry.renderName,
   );
 }
@@ -309,17 +319,8 @@ function dryRunCore(
   values: Readonly<Record<string, unknown>> = {},
   all: boolean = false,
 ) {
-  const target = asLaunchTarget(targetOrRoot);
-  const goal = path.join(resolveArtifactRoot(configs, target), "dry-run");
-  const library = dryRunLibrary(configs, target, goal);
-  const layers = promptLayersFor(configs.process, target, {
-    run: configs.run,
-    repo: configs.repo,
-    ...(configs.files?.run !== undefined
-      ? { runConfigPath: configs.files.run }
-      : {}),
-    files: configs.files,
-  });
+  const { target, goal, layers, library } = dryRunStack(configs, targetOrRoot);
+  const model = promptModel({ layers, library });
   const vars = sampleVars(configs, target, library, goal);
   const repairAsks = repairPromptNames(configs);
   const mappedPrompts = mappedPromptNames(configs);
@@ -380,8 +381,8 @@ function dryRunCore(
         : rendered,
     };
   };
-  const renders = dryRunRenderEntries(library, configured, all).map(renderOne);
-  return { renders, library, layers, vars };
+  const renders = dryRunRenderEntries(model, configured, all).map(renderOne);
+  return { renders, library, layers, vars, model };
 }
 
 /** Renders every variant and message plus the top/include contract inventory. */
@@ -390,16 +391,12 @@ export function dryRunPromptsReport(
   targetOrRoot: LaunchTarget | string,
   values: Readonly<Record<string, unknown>> = {},
 ): { renders: PromptRender[]; inventory: string[] } {
-  const { renders, library, layers, vars } = dryRunCore(
+  const { renders, library, layers, vars, model } = dryRunCore(
     configs,
     targetOrRoot,
     values,
     true,
   );
-  const model = buildPromptContractModel({
-    layers,
-    library,
-  });
   const inventory = dryRunInventoryLines(model, library, layers, vars, values);
   return { renders, inventory };
 }

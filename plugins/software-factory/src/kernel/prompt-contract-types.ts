@@ -54,6 +54,8 @@ export interface TopContract {
   declarations: PromptDefinition[];
   /** Every fragment identity the top's include graph reaches, itself first. */
   chain: string[];
+  /** Variable names the top's inventory lists. */
+  variables: string[];
 }
 
 /** One include fragment's contract summary. */
@@ -107,6 +109,8 @@ export interface DefinitionsParse {
   declarations: PromptDefinition[];
   /** Identities of the include fragments its include lines pull in, nested ones too. */
   includes: string[];
+  /** Identities of include items no layer supplies. */
+  missing: string[];
   /** Structural problems with the block itself. */
   problems: string[];
 }
@@ -149,8 +153,11 @@ export interface PromptFragmentInfo {
   sourceFile?: string;
   addenda: FragmentAddendum[];
   definitions: DefinitionsParse;
+  /** Liquid parse error in the body text. */
   syntaxError?: string;
   syntaxSource?: string;
+  /** Liquid parse error in the definitions block content. */
+  definitionSyntaxError?: string;
   /** All variables referenced anywhere in the effective text. */
   variables: string[];
   /** Variables referenced outside the definitions block. */
@@ -159,11 +166,19 @@ export interface PromptFragmentInfo {
   definitionVariables: string[];
   /** Variables every reference to which is guarded by a defined check. */
   guarded: string[];
-  /** Resolved literal and computed include targets. */
+  /** Body literal and computed include targets for the contract chain. */
   includes: string[];
+  /** Literal include identities named anywhere in the effective text. */
+  literalIncludes: string[];
+  /** Computed include edges in the body. */
   computed: ComputedIncludeEdge[];
+  /** Computed include edges named anywhere in the effective text. */
+  textComputed: ComputedIncludeEdge[];
   includeProblems: FragmentIncludeProblem[];
-  scope?: string;
+  /** Variables a render may omit: guarded anywhere or carrying a default. */
+  optional: string[];
+  /** Literal include identities the effective text names that no layer supplies. */
+  missingIncludes: string[];
 }
 
 /** The full model built over a layer stack. */
@@ -174,12 +189,15 @@ export interface PromptContractModel {
   chains: Map<string, string[]>;
   /** Root identity to variable names its chain defines. */
   defined: Map<string, ReadonlySet<string>>;
+  tops: TopContract[];
+  includes: IncludeContract[];
 }
 
 /** Options for building the contract model without running rule checks. */
 export interface PromptContractModelOptions {
   layers: readonly PromptLayer[];
-  library: PromptLibrary;
+  /** Library built over the same layers; its cached model is reused. */
+  library?: PromptLibrary;
 }
 
 /** Options for one prompt-contract check over an effective layer stack. */

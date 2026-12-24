@@ -1,28 +1,28 @@
 import fs from "node:fs";
 import path from "node:path";
-import type { Liquid } from "liquidjs";
 import {
-  parseDefinitions,
-  stripCodeTicks,
-} from "./prompt-contract-definitions.js";
-import { normalizeDefinedGuards } from "./prompt-guards.js";
-import {
-  includeTagNames,
-  parseComputedInclude,
-  promptAnalyzer,
-} from "./prompts-analyze.js";
+  analyzePromptFragment,
+  buildPromptContractModel,
+  promptIdentities,
+} from "./prompt-contract-graph.js";
+import { evaluateDeclaration } from "./prompt-contract-render.js";
+import type {
+  ComputedIncludeEdge,
+  PromptContractModel,
+  PromptDefinition,
+  PromptFragmentInfo,
+} from "./prompt-contract-types.js";
 import {
   createEngine,
   dedupeLayerDirs,
-  effectiveText,
   layerDir,
   layerSupplies,
   loadFragment,
   missingFragmentIdentity,
   normalizeIdentity,
   overrideIdentity,
+  promptContext,
   resumedIdentityOf,
-  resumedNamesOf,
   variantIdentityOf,
   withSourceContext,
 } from "./prompts-layers.js";
@@ -37,8 +37,6 @@ import type {
   PromptVariant,
 } from "./prompts-types.js";
 
-export { includeTagNames, parseComputedInclude };
-
 /** Rejects non-string override bodies before the engine sees them. */
 function checkOverrides(overrides: Record<string, string>): void {
   for (const [name, content] of Object.entries(overrides)) {
@@ -46,52 +44,6 @@ function checkOverrides(overrides: Record<string, string>): void {
       throw new TypeError(`prompt override "${name}" must be a string`);
     }
   }
-}
-
-function mergedContext(
-  layers: readonly Record<string, unknown>[],
-  extra?: Record<string, unknown>,
-): Record<string, unknown> {
-  const ctx: Record<string, unknown> = {};
-  const all = extra === undefined ? layers : [...layers, extra];
-  for (const layer of all) {
-    const descs = Object.getOwnPropertyDescriptors(layer);
-    for (const key of Object.keys(descs)) {
-      const desc = descs[key]!;
-      if ("value" in desc) {
-        Object.defineProperty(ctx, key, {
-          enumerable: true,
-          configurable: true,
-          writable: true,
-          value: desc.value,
-        });
-        continue;
-      }
-      const get = desc.get;
-      let done = false;
-      let memo: unknown;
-      Object.defineProperty(ctx, key, {
-        enumerable: true,
-        configurable: true,
-        get(): unknown {
-          if (get !== undefined && !done) {
-            memo = get.call(layer);
-            done = true;
-          }
-          return memo;
-        },
-        set(next: unknown): void {
-          Object.defineProperty(ctx, key, {
-            enumerable: true,
-            configurable: true,
-            writable: true,
-            value: next,
-          });
-        },
-      });
-    }
-  }
-  return ctx;
 }
 
 /**
@@ -122,63 +74,80 @@ export function defineLazyPromptVar(
   });
 }
 
-/** Applies declared defaults from a fragment's text to `vars` when absent. */
+/** Applies declared defaults from a fragment's definitions to `vars` when absent. */
 function applyDeclarations(
-  engine: Liquid,
-  layers: readonly PromptLayer[],
-  text: string,
+  engine: ReturnType<typeof createEngine>,
+  declarations: readonly PromptDefinition[],
   vars: Record<string, unknown>,
 ): void {
-  for (const declaration of parseDefinitions(text, (name) =>
-    effectiveText(layers, `include/${name}`),
-  ).declarations) {
+  for (const declaration of declarations) {
     if (declaration.name in vars) continue;
-    const clean = stripCodeTicks(declaration.expression);
-    if (clean === "") continue;
-    try {
-      vars[declaration.name] =
-        !clean.includes("{{") && !clean.includes("{%")
-          ? clean
-          : engine.parseAndRenderSync(normalizeDefinedGuards(clean), vars);
-    } catch {
-      if (declaration.default !== undefined)
-        vars[declaration.name] = declaration.default;
-    }
+    const value = evaluateDeclaration(engine, declaration, vars);
+    if (value !== undefined) vars[declaration.name] = value;
   }
 }
 
-function isPromptTextIdentity(identity: string): boolean {
-  return (
-    !identity.endsWith(".addendum") &&
-    path.posix.basename(identity) !== "README"
-  );
-}
-
-function isPromptFileName(rel: string): boolean {
-  return (
-    !matchesPromptSuffix(rel, ".addendum.md") &&
-    path.posix.basename(rel) !== "README.md"
-  );
-}
-
-function layerIdentities(layers: readonly PromptLayer[]): string[] {
-  const found = new Set<string>();
-  for (const layer of layers) {
-    for (const identity of Object.keys(layer.texts ?? {})) {
-      if (isPromptTextIdentity(identity)) {
-        found.add(identity);
-      }
+/**
+ * Required variables of `fragment`'s literal and computed include closure,
+ * minus optional names. Computed includes follow their concrete fragment only
+ * when `vars` supplies a non-empty value.
+ */
+function requiredVariables(
+  layers: readonly PromptLayer[],
+  fragmentOf: (identity: string) => PromptFragmentInfo,
+  fragment: PromptFragmentInfo,
+  vars: Record<string, unknown>,
+): Set<string> {
+  const names = new Set<string>();
+  const optional = new Set<string>();
+  const computed: ComputedIncludeEdge[] = [];
+  const computedSeen = new Set<string>();
+  const visited = new Set<string>();
+  const visit = (current: PromptFragmentInfo): void => {
+    if (visited.has(current.identity)) return;
+    visited.add(current.identity);
+    if (current.syntaxError !== undefined) {
+      throw withSourceContext(
+        layers,
+        current.identity,
+        new Error(current.syntaxError),
+      );
     }
-    const dir = layerDir(layer);
-    if (dir === undefined || !fs.existsSync(dir)) continue;
-    for (const file of walkMarkdownFiles(dir)) {
-      const rel = path.relative(dir, file).split(path.sep).join("/");
-      if (isPromptFileName(rel)) {
-        found.add(rel.slice(0, -3));
-      }
+    if (current.definitionSyntaxError !== undefined) {
+      throw withSourceContext(
+        layers,
+        current.identity,
+        new Error(current.definitionSyntaxError),
+      );
     }
+    for (const name of current.variables) names.add(name);
+    for (const name of current.optional) optional.add(name);
+    if (current.missingIncludes.length > 0) {
+      throw new Error(
+        `Prompt fragment "${current.missingIncludes[0]}" not found`,
+      );
+    }
+    for (const edge of current.textComputed) {
+      const key = `${edge.variable}\0${edge.prefix}\0${edge.suffix}`;
+      if (computedSeen.has(key)) continue;
+      computedSeen.add(key);
+      computed.push(edge);
+    }
+    for (const next of current.literalIncludes) {
+      visit(fragmentOf(next));
+    }
+  };
+  visit(fragment);
+  for (let index = 0; index < computed.length; index += 1) {
+    const edge = computed[index]!;
+    names.add(edge.variable);
+    const raw = vars[edge.variable];
+    if (raw === undefined || raw === "") continue;
+    const value = typeof raw === "string" ? raw : String(raw);
+    const concrete = `include/${normalizeIdentity(`${edge.prefix}${value}${edge.suffix}`)}`;
+    visit(fragmentOf(concrete));
   }
-  return [...found].sort();
+  return new Set([...names].filter((name) => !optional.has(name)));
 }
 
 /**
@@ -210,7 +179,38 @@ export function libraryFromLayers(
     value: opts.env ?? rootLayer.env ?? {},
   });
   const engine = createEngine(layers);
-  const { requiredVariables, requireVars } = promptAnalyzer(engine, layers);
+  const fragmentCache = new Map<string, PromptFragmentInfo>();
+  let modelCache: PromptContractModel | undefined;
+  let identitiesCache: string[] | undefined;
+  const identities = (): string[] =>
+    (identitiesCache ??= promptIdentities(layers));
+  const getModel = (): PromptContractModel =>
+    (modelCache ??= buildPromptContractModel(
+      layers,
+      fragmentCache,
+      identities(),
+    ));
+  const fragmentOf = (identity: string): PromptFragmentInfo => {
+    const fragment =
+      modelCache?.fragments.get(identity) ??
+      fragmentCache.get(identity) ??
+      analyzePromptFragment(
+        layers,
+        engine,
+        identity,
+        identities(),
+        fragmentCache,
+      );
+    if (fragment === undefined) {
+      throw new Error(`Prompt fragment "${identity}" not found`);
+    }
+    return fragment;
+  };
+  const requiredOf = (
+    fragment: PromptFragmentInfo,
+    vars: Record<string, unknown>,
+  ): string[] =>
+    [...requiredVariables(layers, fragmentOf, fragment, vars)].sort();
 
   const makeScope = (
     scopeLayers: readonly Record<string, unknown>[],
@@ -231,7 +231,10 @@ export function libraryFromLayers(
       );
     },
     identities(): string[] {
-      return layerIdentities(layers);
+      return identities();
+    },
+    model(): PromptContractModel {
+      return getModel();
     },
     resumedIdentity(fragment: string): string | undefined {
       const name = normalizeIdentity(fragment);
@@ -251,21 +254,29 @@ export function libraryFromLayers(
       }
       return variantIdentityOf(layers, name, variant);
     },
-    resumedNames(): string[] {
-      return resumedNamesOf(layers);
-    },
     placeholders(
       fragment: string,
       vars: Record<string, unknown> = {},
     ): string[] {
-      return requiredVariables(fragment, mergedContext(scopeLayers, vars));
+      const { identity } = loadFragment(layers, fragment);
+      return requiredOf(fragmentOf(identity), promptContext(scopeLayers, vars));
     },
     render(fragment: string, vars?: Record<string, unknown>): string {
       const { identity, text } = loadFragment(layers, fragment);
       if (!text.includes("{{") && !text.includes("{%")) return text;
-      const merged = mergedContext(scopeLayers, vars);
-      applyDeclarations(engine, layers, text, merged);
-      requireVars(identity, merged);
+      const info = fragmentOf(identity);
+      const merged = promptContext(scopeLayers, vars);
+      applyDeclarations(engine, info.definitions.declarations, merged);
+      const missing = requiredOf(info, merged).filter(
+        (name) => !(name in merged),
+      );
+      if (missing.length > 0) {
+        throw new Error(
+          `Missing required prompt variables for "${identity}": ${missing.join(
+            ", ",
+          )}`,
+        );
+      }
       try {
         return engine.renderFileSync(identity, merged);
       } catch (error) {
@@ -274,8 +285,8 @@ export function libraryFromLayers(
           message.includes("ENOENT") ||
           message.includes("Failed to lookup")
         ) {
-          const missing = missingFragmentIdentity(message) ?? fragment;
-          throw new Error(`Prompt fragment "${missing}" not found`);
+          const missingName = missingFragmentIdentity(message) ?? fragment;
+          throw new Error(`Prompt fragment "${missingName}" not found`);
         }
         throw withSourceContext(layers, identity, error);
       }

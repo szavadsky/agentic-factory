@@ -397,6 +397,26 @@ describe("prompt contract: definitions include items", () => {
     );
   });
 
+  it("analyses definitions-content includes per layer stack, not per text", () => {
+    const note = `Note.\n${defs("- {% include 'definitions/common' %}")}`;
+    const common = "`D` = {% include 'rules/extra' %}";
+    write("stack-a/prompts/top/messages/note.md", note);
+    write("stack-b/prompts/top/messages/note.md", note);
+    write("stack-a/prompts/include/definitions/common.md", common);
+    write("stack-b/prompts/include/definitions/common.md", common);
+    write("stack-a/prompts/include/rules/extra.md", "{{ AAA_ONLY }}");
+    write("stack-b/prompts/include/rules/extra.md", "{{ BBB_ONLY }}");
+    const firstLibrary = canonicalPromptLibrary([
+      { dir: path.join(root, "stack-a/prompts") },
+    ]);
+    expect(firstLibrary.placeholders("note")).toContain("AAA_ONLY");
+    const library = canonicalPromptLibrary([
+      { dir: path.join(root, "stack-b/prompts") },
+    ]);
+    expect(library.placeholders("note")).toContain("BBB_ONLY");
+    expect(library.placeholders("note")).not.toContain("AAA_ONLY");
+  });
+
   it("fails a missing, recursive or clashing included fragment", () => {
     write(
       "prompts/top/initial/alpha.md",

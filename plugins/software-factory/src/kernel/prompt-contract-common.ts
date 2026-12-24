@@ -1,11 +1,10 @@
 /** Shared helpers for prompt-contract rule modules. */
 
-import path from "node:path";
 import { walkFiles } from "../core/files.js";
 
 export { walkFiles };
 
-import { topIdentityInfo } from "./prompt-contract-graph.js";
+import { layerIdentities, topIdentityInfo } from "./prompt-contract-graph.js";
 import type {
   PromptContractFinding,
   PromptFragmentInfo,
@@ -29,35 +28,6 @@ export function pushFinding(
   findings.push(finding);
 }
 
-/** Whether a relative path names a prompt template (not addendum/README). */
-function isPromptFile(rel: string): boolean {
-  return (
-    rel.endsWith(".md") &&
-    !rel.endsWith(".addendum.md") &&
-    path.posix.basename(rel) !== "README.md"
-  );
-}
-
-/** Identities a single layer supplies (base files only, no addenda). */
-function suppliedLayerIdentities(layer: PromptLayer): string[] {
-  const identities = new Set<string>();
-  for (const identity of Object.keys(layer.texts ?? {})) {
-    if (
-      !identity.endsWith(".addendum") &&
-      path.posix.basename(identity) !== "README"
-    ) {
-      identities.add(identity);
-    }
-  }
-  if (layer.dir !== undefined) {
-    for (const file of walkFiles(layer.dir, () => true)) {
-      const rel = path.relative(layer.dir, file).split(path.sep).join("/");
-      if (isPromptFile(rel)) identities.add(rel.slice(0, -3));
-    }
-  }
-  return [...identities];
-}
-
 /** Top agents a layer defines under `top/initial` and `top/messages`. */
 export function layerTopNames(layer: PromptLayer): {
   initial: Set<string>;
@@ -65,7 +35,7 @@ export function layerTopNames(layer: PromptLayer): {
 } {
   const initial = new Set<string>();
   const messages = new Set<string>();
-  for (const identity of suppliedLayerIdentities(layer)) {
+  for (const identity of layerIdentities(layer)) {
     const top = topIdentityInfo(identity);
     if (top?.variant === "initial") initial.add(top.agent);
     if (top?.variant === "message") messages.add(top.agent);

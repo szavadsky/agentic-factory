@@ -5,15 +5,10 @@ import {
   RAW_PROMPTS,
   RENDERED_TURN_PROMPTS,
 } from "./prompt-dry-run-names.js";
-import { modelInventory, topIdentityInfo } from "./prompt-contract-graph.js";
-import { contextWith, declarationContext } from "./prompt-contract-render.js";
-import type {
-  PromptContractModel,
-  PromptDefinition,
-} from "./prompt-contract-types.js";
-import { createEngine } from "./prompts-layers.js";
-import type { PromptLibrary } from "./prompts-types.js";
-import type { PromptLayer } from "./prompts-types.js";
+import { declarationContext } from "./prompt-contract-render.js";
+import type { PromptContractModel } from "./prompt-contract-types.js";
+import { createEngine, promptContext } from "./prompts-layers.js";
+import type { PromptLayer, PromptLibrary } from "./prompts-types.js";
 
 /** One dry-run render: its marker name, bare prompt name and render target. */
 type RenderEntry = {
@@ -44,7 +39,7 @@ function topRenderName(agent: string, variant: string): string {
 
 /** Legacy (non-`all`) dry-run entries: turn/raw/configured names plus resumed tops. */
 function legacyRenderEntries(
-  library: PromptLibrary,
+  model: PromptContractModel,
   configuredNames: ReadonlySet<string>,
 ): RenderEntry[] {
   const names = new Set<string>([
@@ -59,11 +54,13 @@ function legacyRenderEntries(
       renderTarget: DRY_RUN_RENDER_TARGETS[name] ?? name,
     }))
     .sort((a, b) => a.renderName.localeCompare(b.renderName));
-  for (const name of library.resumedNames?.() ?? []) {
+  for (const top of model.tops) {
+    if (top.variant !== "resumed") continue;
+    const renderName = topRenderName(top.agent, "resumed");
     legacy.push({
-      renderName: topRenderName(name, "resumed"),
-      bareName: name,
-      renderTarget: topRenderName(name, "resumed"),
+      renderName,
+      bareName: top.agent,
+      renderTarget: renderName,
     });
   }
   return legacy.sort((a, b) => a.renderName.localeCompare(b.renderName));
@@ -74,23 +71,21 @@ function legacyRenderEntries(
  * partial entries and configured prompt names, sorted by render name.
  */
 export function dryRunRenderEntries(
-  library: PromptLibrary,
+  model: PromptContractModel,
   configuredNames: ReadonlySet<string>,
   all = true,
 ): RenderEntry[] {
-  if (!all) return legacyRenderEntries(library, configuredNames);
+  if (!all) return legacyRenderEntries(model, configuredNames);
   const entries: RenderEntry[] = [];
   const used = new Set<string>();
-  for (const identity of [...(library.identities?.() ?? [])].sort()) {
-    const top = topIdentityInfo(identity);
-    if (top === undefined) continue;
+  for (const top of model.tops) {
     let renderName = topRenderName(top.agent, top.variant);
-    if (used.has(renderName)) renderName = identity;
+    if (used.has(renderName)) renderName = top.identity;
     used.add(renderName);
     entries.push({
       renderName,
       bareName: top.agent,
-      renderTarget: identity,
+      renderTarget: top.identity,
     });
   }
   for (const [name, target] of Object.entries(DRY_RUN_RENDER_TARGETS)) {
@@ -110,29 +105,6 @@ export function dryRunRenderEntries(
   return entries.sort((a, b) => a.renderName.localeCompare(b.renderName));
 }
 
-function topVariableNames(
-  model: PromptContractModel,
-  identity: string,
-  chain: readonly string[],
-  declarations: readonly PromptDefinition[],
-): string[] {
-  if (declarations.length > 0) {
-    return declarations.map((declaration) => declaration.name).sort();
-  }
-  const names = new Set<string>();
-  for (const member of chain) {
-    for (const name of model.fragments.get(member)?.variables ?? []) {
-      names.add(name);
-    }
-  }
-  if (names.size === 0) {
-    for (const name of model.fragments.get(identity)?.variables ?? []) {
-      names.add(name);
-    }
-  }
-  return [...names].sort();
-}
-
 /**
  * Prints every top's variable inventory (with defaults) and every include's
  * chains, intersection and superset; values reflect caller-supplied values
@@ -146,27 +118,23 @@ export function dryRunInventoryLines(
   values: Readonly<Record<string, unknown>>,
 ): string[] {
   const engine = createEngine(layers);
-  const { tops, includes } = modelInventory(model);
   const baseVars: Record<string, unknown> = { ...vars, ...values };
   const lines: string[] = [];
-  for (const top of tops) {
+  for (const top of model.tops) {
     const fragment = model.fragments.get(top.identity);
     const declarations = new Map(
-      (fragment?.definitions.declarations ?? []).map((declaration) => [
-        declaration.name,
-        declaration,
-      ]),
+      top.declarations.map((declaration) => [declaration.name, declaration]),
     );
     const declared = fragment
       ? declarationContext(engine, fragment, baseVars, library)
       : {};
-    const context = contextWith(library, { ...declared, ...baseVars });
-    const names = topVariableNames(model, top.identity, top.chain, [
-      ...declarations.values(),
-    ]);
+    const context = promptContext([library.defaults], {
+      ...declared,
+      ...baseVars,
+    });
     lines.push(`===== top inventory: ${top.identity} =====`);
-    if (names.length === 0) lines.push("  (none)");
-    for (const name of names) {
+    if (top.variables.length === 0) lines.push("  (none)");
+    for (const name of top.variables) {
       const declaration = declarations.get(name);
       const defaulted =
         name in library.defaults || declaration?.default !== undefined;
@@ -175,7 +143,7 @@ export function dryRunInventoryLines(
       lines.push(`  ${name} = ${singleLineValue(context[name])}${suffix}`);
     }
   }
-  for (const include of includes.sort((a, b) =>
+  for (const include of [...model.includes].sort((a, b) =>
     a.identity.localeCompare(b.identity),
   )) {
     lines.push(`===== include graph: ${include.identity} =====`);

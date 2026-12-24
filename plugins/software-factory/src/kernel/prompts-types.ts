@@ -1,3 +1,5 @@
+import type { PromptContractModel } from "./prompt-contract-types.js";
+
 /** A computed include name: literal prefix and suffix around one plain variable. */
 export interface ComputedPromptInclude {
   /** The include name as written, e.g. `review-{{ author }}`. */
@@ -37,12 +39,6 @@ export interface PromptLibrary {
    */
   variantIdentity?(name: string, variant: PromptVariant): string | undefined;
   /**
-   * Lists the names available to resume, in overlay order so later layers
-   * take precedence over earlier ones. Used by dry runs to report what would
-   * resume without rendering anything.
-   */
-  resumedNames?(): string[];
-  /**
    * Creates a child library by layering `values` over this library's defaults.
    * Layers are immutable and ordered: later values override earlier ones.
    */
@@ -54,6 +50,8 @@ export interface PromptLibrary {
    * (`prefix{{ name }}suffix`) that static analysis cannot name on its own.
    */
   placeholders(fragment: string, vars?: Record<string, unknown>): string[];
+  /** The one analysed prompt tree model over these layers, shared with the contract check and dry run. */
+  model?(): PromptContractModel;
 }
 
 /** One overlay rank, most specific first: a mirrored prompts dir plus config text. */

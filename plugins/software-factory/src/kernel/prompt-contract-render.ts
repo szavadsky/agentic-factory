@@ -9,6 +9,7 @@ import type {
 } from "./prompt-contract-types.js";
 import { normalizeDefinedGuards } from "./prompt-guards.js";
 import { PROMPT_VARS } from "./prompt-var-registry.js";
+import { promptContext } from "./prompts-layers.js";
 import type { PromptLibrary } from "./prompts-types.js";
 
 /**
@@ -41,52 +42,6 @@ export function canonicalSamples(): Record<string, unknown> {
   const samples: Record<string, unknown> = {};
   for (const variable of PROMPT_VARS) samples[variable.name] = variable.sample;
   return samples;
-}
-
-/** A context with the library's defaults under `vars` (vars win). */
-export function contextWith(
-  library: PromptLibrary,
-  vars: Readonly<Record<string, unknown>>,
-): Record<string, unknown> {
-  const context: Record<string, unknown> = {};
-  const descriptors = Object.getOwnPropertyDescriptors(library.defaults);
-  for (const [key, descriptor] of Object.entries(descriptors)) {
-    if ("value" in descriptor) {
-      Object.defineProperty(context, key, { ...descriptor, enumerable: true });
-      continue;
-    }
-    const get = descriptor.get;
-    let ready = false;
-    let memo: unknown;
-    Object.defineProperty(context, key, {
-      enumerable: true,
-      configurable: true,
-      get(): unknown {
-        if (get !== undefined && !ready) {
-          memo = get.call(library.defaults);
-          ready = true;
-        }
-        return memo;
-      },
-      set(next: unknown): void {
-        Object.defineProperty(context, key, {
-          enumerable: true,
-          configurable: true,
-          writable: true,
-          value: next,
-        });
-      },
-    });
-  }
-  for (const [key, value] of Object.entries(vars)) {
-    Object.defineProperty(context, key, {
-      enumerable: true,
-      configurable: true,
-      writable: true,
-      value,
-    });
-  }
-  return context;
 }
 
 /** A distinct sample value for the second prefix-comparison render. */
@@ -139,7 +94,7 @@ export function alternateSamples(
 }
 
 /** Renders one declaration's expression against `context`. */
-function declarationValue(
+export function evaluateDeclaration(
   engine: Liquid,
   declaration: PromptDefinition,
   context: Readonly<Record<string, unknown>>,
@@ -166,11 +121,11 @@ export function declarationContext(
   baseVars: Readonly<Record<string, unknown>>,
   library: PromptLibrary,
 ): Record<string, unknown> {
-  const base = contextWith(library, baseVars);
+  const base = promptContext([library.defaults], baseVars);
   const values: Record<string, unknown> = {};
   for (const declaration of fragment.definitions.declarations) {
     if (declaration.name in baseVars) continue;
-    const value = declarationValue(engine, declaration, base);
+    const value = evaluateDeclaration(engine, declaration, base);
     if (value !== undefined) values[declaration.name] = value;
   }
   return values;
@@ -185,6 +140,9 @@ export function renderFragmentText(
   text: string = fragment.text,
 ): string {
   const declared = declarationContext(engine, fragment, baseVars, library);
-  const context = contextWith(library, { ...declared, ...baseVars });
+  const context = promptContext([library.defaults], {
+    ...declared,
+    ...baseVars,
+  });
   return engine.parseAndRenderSync(normalizeDefinedGuards(text), context);
 }
