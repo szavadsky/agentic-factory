@@ -113,17 +113,17 @@ unfinished-turn, resumed, or kernel message template) is certain not to
 render: it is unreadable, has a syntax error, includes what no value can
 supply (a missing file, a constant such as `{% include 5 %}`) or uses a name
 the variable registry does not know. That check renders the config-static
-variables with the values the config fixes (`project_type`, `author`,
-`depth`, `setup_command` and the like) and every other variable with its
-sample, so a broken or missing target of a computed include a configured
-value selects refuses too. A prompt whose render fails only for a sample
-value (a computed include it selects, a property of it) warns with the file
-and variable while the launch proceeds. Required prompts are those
-of the configured steps, the architecture and hierarchy turns the process
-config leaves on, the turns the kernel selects itself (`decider`,
-`front-type`, the subarchitect host), and the kernel-sent message templates
-under `top/messages`. The refusal names the file to fix. `factory validate`
-splits them the same way: warnings, and findings that exit 1.
+variables with the values the launch fixes (`project_type`, `author`,
+`depth`, `setup_command`, `gate_tiers`, `intent_edit_rules` and the like)
+and every other variable with its sample, so a broken or missing target of a
+computed include a configured value selects refuses too. A prompt whose render
+fails only for a sample value (a computed include it selects, a property of
+it) warns with the file and variable while the launch proceeds. Required
+prompts are those of the configured steps, the architecture and hierarchy
+turns the process config leaves on, the turns the kernel selects itself
+(`decider`, `front-type`, the subarchitect host), and the kernel-sent message
+templates under `top/messages`. The refusal names the file to fix. `factory
+validate` splits them the same way: warnings, and findings that exit 1.
 
 Every top template (`top/initial`, `top/resumed`, `top/resumed-denovo`,
 `top/messages`) ends with a final definitions block:

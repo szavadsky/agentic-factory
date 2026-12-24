@@ -8,7 +8,10 @@
 import type { LiquidError } from "liquidjs";
 
 import { errorMessage } from "../core/text.js";
+import { artifactSummary } from "./agent/prepared-context.js";
 import type { Finding } from "./findings-types.js";
+import { gateTiersText } from "./infra.js";
+import { INTENT_EDIT_RULE } from "./pm/rules.js";
 import { requiredPrompts } from "./preflight/required-aliases.js";
 import { configPromptVars } from "./prompt-config-vars.js";
 import {
@@ -374,12 +377,20 @@ function sampleFailure(
 /** Library defaults standing in until the harness or launch mode decides them. */
 const TURN_DECIDED: ReadonlySet<string> = new Set(["slow_gates", "subagents"]);
 
-/** Samples, under the config-static values the launch's config fixes. */
+/** Samples, under the config-static values the launch and the kernel fix. */
 function preflightValues(
   configs: ConfigBundle,
   library: PromptLibrary,
 ): { values: Record<string, unknown>; configured: ReadonlySet<string> } {
-  const derived = configPromptVars(configs);
+  const derived = {
+    ...configPromptVars(configs),
+    gate_tiers: gateTiersText(),
+    intent_edit_rules: INTENT_EDIT_RULE.text,
+    // The configured slow prompt's summary, as the tester turn sees it.
+    slow_prompt_summary: artifactSummary(
+      configs.run.slowFastGate?.slow?.prompt,
+    ),
+  };
   const configured = new Set(
     [...CONFIG_STATIC_PROMPT_VARS].filter(
       (name) =>
