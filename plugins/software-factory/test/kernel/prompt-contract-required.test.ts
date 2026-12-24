@@ -150,17 +150,10 @@ describe("required prompts failing on a value", () => {
       '{% include "picked/{{ depth }}" %}\n',
       "picked/2",
     ],
-    [
-      "a broken computed target",
-      '{% include "picked/{{ gate_tiers }}" %}\n',
-      "nope",
-    ],
   ])("only warns on %s in every template", async (_l, text, needle) => {
     const { f, files } = await overlaid({
       ...everywhere(text),
-      ...(needle === "nope"
-        ? { [`prompts/include/picked/${gateTiersText()}.md`]: "{% nope %}\n" }
-        : { "prompts/include/picked/other.md": "Other.\n" }),
+      "prompts/include/picked/other.md": "Other.\n",
     });
     const warnings = await promptFindings(f.input);
     for (const file of files.slice(0, TEMPLATES.length)) {
@@ -174,6 +167,28 @@ describe("required prompts failing on a value", () => {
       );
     }
   });
+
+  // gateTiersText() contains "|" which Windows filenames reject.
+  it.skipIf(process.platform === "win32")(
+    "only warns on a broken computed target in every template",
+    async () => {
+      const { f, files } = await overlaid({
+        ...everywhere('{% include "picked/{{ gate_tiers }}" %}\n'),
+        [`prompts/include/picked/${gateTiersText()}.md`]: "{% nope %}\n",
+      });
+      const warnings = await promptFindings(f.input);
+      for (const file of files.slice(0, TEMPLATES.length)) {
+        expect(warnings).toContainEqual(
+          expect.objectContaining({
+            file,
+            key: "required-prompt",
+            scope: "prompt-contract",
+            message: expect.stringContaining("nope"),
+          }),
+        );
+      }
+    },
+  );
 
   it.skipIf(process.platform === "win32")(
     "says nothing when the configured values select sound targets",
