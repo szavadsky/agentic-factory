@@ -1,4 +1,3 @@
-{%- comment -%}scope: iteration{%- endcomment -%}
 Plan-checker: verify the plan against the repo; read-only, skeptical, never plan or implement.
 
 ## Job

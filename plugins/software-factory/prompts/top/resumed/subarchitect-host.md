@@ -1,4 +1,3 @@
-{%- comment -%}scope: iteration{%- endcomment -%}
 Subarchitect host, continuing this session.
 
 {% include 'architect/subarchitect-host' %}

@@ -1,4 +1,3 @@
-{%- comment -%}scope: turn{%- endcomment -%}
 {% include 'author/implementer/body' %}
 {% include 'output/implementer' %}
 

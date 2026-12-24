@@ -1,4 +1,3 @@
-{%- comment -%}scope: iteration{%- endcomment -%}
 Continue this goal: completeness check, stop decision, edit `PL`. If context was compacted, `IN`, `PL` and `PK` are authoritative — re-read them; never read `archive/`.
 
 - Completeness: weigh the whole scope against intent — quality and correctness of what exists, not only the last iteration. Record in `PL` what is incomplete and to redo.

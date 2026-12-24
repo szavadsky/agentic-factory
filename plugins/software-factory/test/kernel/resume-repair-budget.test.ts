@@ -46,10 +46,8 @@ function overlayRepairMessage(
   repo: Awaited<ReturnType<typeof interruptedAfterAlpha>>["repo"],
   includeTurn = true,
 ): void {
-  const scope = "{%- comment -%}scope: iteration{%- endcomment -%}";
   const template = (...body: string[]) =>
     [
-      scope,
       ...body,
       "{%- comment -%}definitions{%- endcomment -%}",
       "{%- comment -%}enddefinitions{%- endcomment -%}",

@@ -1,4 +1,3 @@
-{%- comment -%}scope: iteration{%- endcomment -%}
 {% include 'pm/rules' %}
 {%- if epic_scoped == "true" %}
 {% include 'pm/epic' %}

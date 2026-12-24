@@ -1,4 +1,3 @@
-{%- comment -%}scope: iteration{%- endcomment -%}
 {% include 'architect/subarchitect-host' %}
 
 {% addendum %}

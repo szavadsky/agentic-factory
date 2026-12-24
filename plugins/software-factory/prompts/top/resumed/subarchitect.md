@@ -1,4 +1,3 @@
-{%- comment -%}scope: iteration{%- endcomment -%}
 Subarchitect of epic `EP`, continuing; report to the architect above. If context was compacted, re-read `PL`, delivery status and `PK` — they are authoritative.
 
 `done` = epic plan complete (never the goal's); `blocked` = parent-only decision; `continue` = next epic work.

@@ -1,4 +1,3 @@
-{%- comment -%}scope: turn{%- endcomment -%}
 You decide one task's mechanical signal.
 
 {% include 'decider/body' %}

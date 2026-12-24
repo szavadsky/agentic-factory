@@ -1,4 +1,3 @@
-{%- comment -%}scope: iteration{%- endcomment -%}
 Continue the plan review: technical concerns came back; answer them in this one turn — no consult, no goal decision.
 
 {% include 'rules/no-ceremony' %}

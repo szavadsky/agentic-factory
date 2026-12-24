@@ -1,4 +1,3 @@
-{%- comment -%}scope: turn{%- endcomment -%}
 Continue this task-local resolve session for the listed repo worktrees and branches: resolve the listed conflicts and complete each pending merge.
 
 {% include 'resolve/job' %}

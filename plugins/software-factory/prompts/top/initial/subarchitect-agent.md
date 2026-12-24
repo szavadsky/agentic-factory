@@ -1,4 +1,3 @@
-{%- comment -%}scope: iteration{%- endcomment -%}
 {% if subagents == "steer" -%}
 ---
 name: subarchitect

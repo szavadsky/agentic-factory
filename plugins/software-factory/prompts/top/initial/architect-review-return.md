@@ -1,4 +1,3 @@
-{%- comment -%}scope: iteration{%- endcomment -%}
 {% include 'architect/assignment' %}
 {% include 'rules/no-ceremony' %}
 

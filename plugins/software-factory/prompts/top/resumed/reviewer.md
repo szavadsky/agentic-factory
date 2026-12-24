@@ -1,4 +1,3 @@
-{%- comment -%}scope: turn{%- endcomment -%}
 You review one author's work, continuing this session. You do not fix code. Judge the work against the author's assignment, bounds and code standard above.
 
 {% include "author/{{ author }}/review" %}

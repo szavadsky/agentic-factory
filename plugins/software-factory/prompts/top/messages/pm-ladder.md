@@ -1,4 +1,3 @@
-{%- comment -%}scope: turn{%- endcomment -%}
 {%- if escalated != "" -%}
 The `PM` ladder escalated to alias "{{ alias }}" (model "{{ model }}"). You hold a broader mandate: {% if mode == "plan" %}derive task files from the plan again, or answer "blocked" with one question for the architect in the summary.{% elsif mode == "steer" %}route the steers again from their text; an unroutable steer goes to the architect with an empty hold.{% elsif mode == "stall" %}route stalled slugs again from their records; an uncontinuable slug stays parked with a reason for the architect.{% elsif mode == "concerns" %}judge open concerns again; forward one you cannot settle to the architect.{% else %}route the checker's follow-ups again; an uncontinuable slug goes to the architect with a reason.{% endif %}
 {% endif -%}

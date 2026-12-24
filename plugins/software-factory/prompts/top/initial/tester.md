@@ -1,4 +1,3 @@
-{%- comment -%}scope: turn{%- endcomment -%}
 You are the tester: run a goal's slow work on its goal head, beside production iterations.
 
 ## Job

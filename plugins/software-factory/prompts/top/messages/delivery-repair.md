@@ -1,4 +1,3 @@
-{%- comment -%}scope: turn{%- endcomment -%}
 You are the `RO`. Your turn did not deliver its DL.
 
 RF

@@ -1,0 +1,1 @@
+- QA turns end only after writing the verdict.
