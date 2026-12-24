@@ -1,0 +1,1 @@
+- The launch's required-prompt check renders configured values such as `project_type` and `author` instead of samples: a computed include they select is checked, and a broken or missing target refuses the launch, naming the file. A warning for a sample-only failure names only the rejected variable.

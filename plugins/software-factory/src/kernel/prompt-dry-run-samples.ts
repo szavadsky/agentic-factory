@@ -3,15 +3,14 @@
 import path from "node:path";
 import { preparedContextVarNames } from "./agent/prepared-context.js";
 import { resolveArtifactRoot, resolveRoots } from "./config.js";
-import { frontClassTypesVar } from "./front-type.js";
 import { goalSchemasDir } from "./outcome-schemas.js";
+import { configPromptVars } from "./prompt-config-vars.js";
 import { packageArtifactVars } from "./prompt-contract-config.js";
 import { PROMPT_VARS } from "./prompt-var-registry.js";
 import type { PromptLibrary } from "./prompts-types.js";
 import { resolveRoleAlias } from "./role-alias.js";
 import { sagaReminderVar } from "./saga-reminder.js";
 import type { ConfigBundle, LaunchTarget } from "./types.js";
-import { DEFAULT_HIERARCHY_DEPTH } from "./types.js";
 
 /**
  * Non-path samples live in prompt-var-registry.ts (PROMPT_VARS); this keeps
@@ -107,15 +106,8 @@ export function sampleVars(
   return {
     ...samples,
     ...pathVars(goal, worktree, roots.recordsRoot),
-    setup_command: configs.repo.setup.join(" && ") || "none",
-    gate_commands:
-      configs.repo.gates
-        .map((gate) => `- ${gate.id}: ${gate.command}`)
-        .join("\n") || "none",
+    ...configPromptVars(configs),
     reviewers: configs.process.architecture.reviewers.join(", "),
-    class_types: frontClassTypesVar(configs.process.taskTypes),
-    threshold: String(configs.process.sagaTaskCount ?? 20),
-    depth: String(configs.process.hierarchy?.depth ?? DEFAULT_HIERARCHY_DEPTH),
     subagents: sampledSubagents(configs),
     saga_reminder: sagaReminderVar(
       library,

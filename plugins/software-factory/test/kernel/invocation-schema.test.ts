@@ -252,7 +252,7 @@ describe("invocationSchemas narrowing", () => {
     ).toBeDefined();
   });
 
-  it("every kernel step and narrowed outcome/deliverable schema is flat, described, and accepts its own example under both validators", () => {
+  it("every kernel step and narrowed outcome/deliverable schema is flat, described, and accepts its own example under both validators and refuses a wrong value", () => {
     const deliverableSchemas: Record<
       string,
       { parse: (value: unknown) => unknown }
@@ -299,6 +299,16 @@ describe("invocationSchemas narrowing", () => {
           validateAgainstFlatSchema(examples[0], entry.schema),
           label,
         ).toEqual([]);
+        const required = (schema.required as string[] | undefined)?.[0] ?? "";
+        expect(
+          validateAgainstFlatSchema(
+            { ...(examples[0] as object), [required]: null },
+            entry.schema,
+          ),
+          label,
+        ).toContainEqual(
+          expect.stringMatching(new RegExp(`^\\$\\.${required}: `)),
+        );
         const zod =
           entry.kind === "outcome"
             ? contract.outcomeSchema

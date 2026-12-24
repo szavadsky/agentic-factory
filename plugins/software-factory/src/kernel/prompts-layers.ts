@@ -139,6 +139,7 @@ export function withSourceContext(
   if (addenda.length === 0) return error;
   return new Error(
     `${error.message} (source: ${filepath}; addenda: ${addenda.join(", ")}; line numbers count the merged base and addendum text)`,
+    { cause: error },
   );
 }
 
@@ -199,6 +200,23 @@ export function applyAddendaText(
     return text.replace(ADDENDUM_MARKER, () => joined);
   const trimmed = text.trimEnd();
   return trimmed ? `${trimmed}\n\n${joined}` : joined;
+}
+
+/** Where each addendum's text starts in `applyAddendaText(base, addenda)`. */
+export function addendumOffsets(
+  base: string,
+  addenda: readonly { readonly text: string }[],
+): number[] {
+  // The addenda joined alone, as on an empty base.
+  const joined = applyAddendaText(undefined, addenda);
+  let offset =
+    ADDENDUM_MARKER.exec(base)?.index ??
+    applyAddendaText(base, addenda).length - joined.length;
+  return addenda.map(({ text }) => {
+    const start = offset;
+    offset += text.length + "\n\n".length;
+    return start;
+  });
 }
 
 /** The text a render sees for `identity`: most specific base plus addenda from that/more specific layers, least specific first—unchanged with no addenda, joined addenda at `{% addendum %}` if present, else appended after a blank line (alone on an empty base). */

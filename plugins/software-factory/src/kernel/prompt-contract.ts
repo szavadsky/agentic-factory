@@ -138,7 +138,7 @@ function layerHasPromptContent(layer: PromptLayer): boolean {
 }
 
 /**
- * Prompt findings over a config's effective layers, for launch preflight and cross-layer `factory validate`. Findings scoped `prompt-contract` warn at launch; unscoped ones (layers that cannot be read, a required prompt that cannot be rendered) refuse it.
+ * Prompt findings over a config's effective layers, for launch preflight and cross-layer `factory validate`. Findings scoped `prompt-contract` warn at launch; unscoped ones (layers that cannot be read, a required prompt certain not to render) refuse it.
  */
 export function configPromptContractFindings(
   configs: ConfigBundle,
@@ -200,7 +200,7 @@ export function configPromptContractFindings(
     ];
   }
   const required = requiredPromptFindings(
-    configs.process,
+    configs,
     layers,
     library,
     configFiles === undefined

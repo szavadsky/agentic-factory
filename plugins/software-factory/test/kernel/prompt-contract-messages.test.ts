@@ -53,19 +53,19 @@ describe("kernel message templates in launch preflight", () => {
     },
   );
 
-  it("warns when only sample values are missing, naming the file and variable", async () => {
+  it("refuses a message template using a name the registry does not know", async () => {
     const f = await preflightFixture();
     const file = writeOverlay(
       f.repo.dir,
       "prompts/top/messages/gate-last-call.md",
       "Last call for {{ runtime_only_value }}.\n",
     );
-    f.repo.commit("message template needing a runtime value");
-    expect(await promptFindings(f.input)).toContainEqual(
+    f.repo.commit("message template using an unregistered name");
+    const err = await preflightRefusal(f.input);
+    expect(err.findings).toContainEqual(
       expect.objectContaining({
         file,
         key: "required-prompt",
-        scope: "prompt-contract",
         message: expect.stringContaining("runtime_only_value"),
       }),
     );

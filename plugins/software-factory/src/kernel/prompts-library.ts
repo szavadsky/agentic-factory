@@ -286,7 +286,9 @@ export function libraryFromLayers(
           message.includes("Failed to lookup")
         ) {
           const missingName = missingFragmentIdentity(message) ?? fragment;
-          throw new Error(`Prompt fragment "${missingName}" not found`);
+          throw new Error(`Prompt fragment "${missingName}" not found`, {
+            cause: error,
+          });
         }
         throw withSourceContext(layers, identity, error);
       }
