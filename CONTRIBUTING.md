@@ -86,9 +86,10 @@ same scripts promote runs on its clean export).
 `schema-validation`, `fast` or `all`) for a package-only single-gate check.
 
 Lint also runs the repository checks: the plugin manifest, prompt fragments
-and prose, duplicate helpers, the interface lint, file size, and the doc-link
-check over the root README, `CONTRIBUTING.md`, `docs/` and every plugin's
-README, `skills/` and `docs/`.
+and prose, duplicate helpers, the interface lint, file size, the root install
+copy (root `package.json` and `skills/` must match the plugin's), and the
+doc-link check over the root README, `CONTRIBUTING.md`, `docs/` and every
+plugin's README, `skills/` and `docs/`.
 
 Typecheck, tests, format, lint and schema-validation all run green at head.
 Lint gates only on errors: warnings do not gate until `lint-warnings` raises

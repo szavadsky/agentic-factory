@@ -25,6 +25,8 @@ const TREE_TEST = [
   'it("gates against the rev tree", () => {',
   "  const tree = process.env.FACTORY_TREE_ROOT!;",
   '  expect(fs.existsSync(path.join(tree, "bootstrap/promote.sh"))).toBe(true);',
+  '  expect(fs.existsSync(path.join(tree, "package.json"))).toBe(true);',
+  '  expect(fs.existsSync(path.join(tree, "skills/run/SKILL.md"))).toBe(true);',
   "});",
   "",
 ].join("\n");
@@ -40,6 +42,8 @@ const PROMOTE = treeFile("bootstrap/promote.sh");
 function fakeRepo(): TmpRepo {
   const repo = createTmpRepo();
   repo.writeFile(".gitignore", "node_modules\n");
+  repo.writeFile("package.json", "{}\n");
+  repo.writeFile("skills/run/SKILL.md", "skill\n");
   repo.writeFile(
     "plugins/software-factory/package.json",
     `${JSON.stringify(

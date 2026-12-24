@@ -1259,6 +1259,22 @@ escape path, and disposition.
   causes differed (path separators, case-insensitive file systems, a `|` in a
   file name), so no single rule would have caught them.
 
+## 39. A stale root mirror passed every gate and reddened `main`'s CI
+
+- **Symptom:** two of the last three pull requests from the `prompt-foundation`
+  goal went red on `main`'s CI after the factory's gates had passed, and
+  `skills/run-factory/config.md` was stale on the branch tip.
+- **Evidence:** the hand syncs `8188dd814` (`kernel.md`) and `46792b576`
+  (`config.md`); `release-check.ts --sync-only` on `70a82090c` named
+  `skills/run-factory/config.md`.
+- **Class:** misconfigured (the rule ran only as a step of the CI workflow, in
+  no gate the factory runs).
+- **Escape path:** copy the plugin's file over the root one, or bring the
+  synced copy in from `main`.
+- **Disposition:** fixed by `root-mirror-in-lint`: the lint gate runs the
+  `--sync-only` rules on the root of the tree under test, and promote exports
+  the root `package.json` and `skills/` into that tree.
+
 ## Post-foundation-promote measurement
 
 Measured 2026-12-23 on the settled agent turns after the promote finish
