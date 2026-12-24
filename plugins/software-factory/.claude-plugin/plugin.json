@@ -1,7 +1,7 @@
 {
   "$schema": "https://json.schemastore.org/claude-code-plugin-manifest.json",
   "name": "software-factory",
-  "version": "2.1.0",
+  "version": "2.1.1",
   "description": "Agentic software factory: place an intent, plan it, dispatch bounded task iterations with review, merge worktrees, and report status, cost and a static dashboard. Skills carry the whole operator flow.",
   "author": {
     "name": "Vyacheslav Zavadsky"
