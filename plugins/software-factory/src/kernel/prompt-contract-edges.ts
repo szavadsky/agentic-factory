@@ -21,10 +21,6 @@ import type { ComputedPromptInclude } from "./prompts-types.js";
 /** Every quoted include tag name in `text`: literal and computed, in document order. */
 const INCLUDE_TAG = /\{%-?\s*include\s+(?:"([^"]*)"|'([^']*)')[^%]*%\}/g;
 
-/** An include tag given a constant, which is never a fragment name. */
-const CONSTANT_INCLUDE =
-  /\{%-?\s*include\s+(-?\d[\w.]*|true|false|nil|null|empty|blank)(?![\w.])/;
-
 /** A `{% liquid %}` tag, whose lines are tags without delimiters. */
 const LIQUID_TAG = /\{%-?\s*liquid\b([\s\S]*?)-?%\}/g;
 
@@ -162,33 +158,6 @@ function relativeInclude(identity: string): string {
   return identity.startsWith("include/")
     ? identity.slice("include/".length)
     : identity;
-}
-
-/**
- * The first include in `text` no variable value can satisfy: a constant, or a
- * computed name whose literal start and end no fragment carries.
- */
-export function deadInclude(
-  text: string,
-  identities: readonly string[],
-): string | undefined {
-  const constant = CONSTANT_INCLUDE.exec(includeSource(text))?.[1];
-  if (constant !== undefined) return constant;
-  const name = includeTagNames(text).find((candidate) => {
-    if (!candidate.includes("{")) return false;
-    const prefix = candidate.slice(0, candidate.indexOf("{"));
-    const suffix = candidate.slice(candidate.lastIndexOf("}") + 1);
-    return !identities.some((identity) => {
-      if (!identity.startsWith("include/")) return false;
-      const relative = relativeInclude(identity);
-      return (
-        relative.startsWith(prefix) &&
-        relative.endsWith(suffix) &&
-        relative.length > prefix.length + suffix.length
-      );
-    });
-  });
-  return name === undefined ? undefined : `"${name}"`;
 }
 
 function computedIncludeEdge(
