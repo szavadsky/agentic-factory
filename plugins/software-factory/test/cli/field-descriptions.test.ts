@@ -8,8 +8,11 @@ import {
   fieldBijectionProblems,
   fieldDescribedJsonSchema,
   fieldDescriptionsFromDir,
+  fieldDescriptionsFromLibrary,
+  undescribedFieldFiles,
 } from "../../src/kernel/field-descriptions.js";
 import type { FieldDescriptionSource } from "../../src/kernel/field-descriptions-types.js";
+import { loadPromptLibrary } from "../../src/kernel/prompts-library.js";
 import { taskFrontmatterVar } from "../../src/kernel/prompt-schema.js";
 import { writeKernelSchemas } from "../../src/kernel/schemas.js";
 import { makeTmp } from "../helpers/tmp.js";
@@ -110,6 +113,60 @@ describe("demarcation field descriptions", () => {
         >
       ).concerns?.items?.properties?.kind?.description,
     ).toBe("Fixture kind");
+  });
+
+  it.each([
+    ["fails to render", "Broken {{ nope }}\n"],
+    ["renders empty", " \n\t\n"],
+  ])(
+    "falls back to shipped prose when a field overlay %s without using a lower overlay",
+    (_label, overlayText) => {
+      const root = makeTmp("factory-field-overlay-fallback-");
+      const builtin = path.join(root, "builtin");
+      const top = path.join(root, "top");
+      const lower = path.join(root, "lower");
+      writeFixtureField(builtin, "task/slug.md", "Shipped slug\n");
+      writeFixtureField(top, "task/slug.md", overlayText);
+      writeFixtureField(lower, "task/slug.md", "Lower overlay slug\n");
+      const library = loadPromptLibrary({
+        builtinDir: builtin,
+        overrideDirs: [top, lower],
+      });
+      const source = fieldDescriptionsFromLibrary(library);
+      const shippedSlug = defaultFieldDescriptions().render("task", "slug");
+      expect(shippedSlug).toBeTruthy();
+      expect(source.render("task", "slug")).toBe(shippedSlug);
+      expect(source.render("task", "slug")).not.toBe("Lower overlay slug\n");
+      expect(undescribedFieldFiles(library)).toContain(
+        "include/fields/task/slug.md",
+      );
+      const described = fieldDescribedJsonSchema(
+        z.object({ slug: z.string() }),
+        "task",
+        source,
+      );
+      expect(
+        (described.properties as Record<string, { description?: string }>).slug
+          ?.description,
+      ).toBe(shippedSlug?.trim());
+    },
+  );
+
+  it("lets a sound overlay field win", () => {
+    const root = makeTmp("factory-field-overlay-sound-");
+    const builtin = path.join(root, "builtin");
+    const top = path.join(root, "top");
+    writeFixtureField(builtin, "task/slug.md", "Shipped slug\n");
+    writeFixtureField(top, "task/slug.md", "Overlay slug\n");
+    const library = loadPromptLibrary({
+      builtinDir: builtin,
+      overrideDirs: [top],
+    });
+    const source = fieldDescriptionsFromLibrary(library);
+    expect(source.render("task", "slug")).toBe("Overlay slug\n");
+    expect(undescribedFieldFiles(library)).not.toContain(
+      "include/fields/task/slug.md",
+    );
   });
 
   it("renders the task skeleton through the supplied source", () => {

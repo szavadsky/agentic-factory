@@ -262,11 +262,31 @@ function fieldEntriesOf(identities: readonly string[]): FieldFileEntry[] {
 }
 
 /**
+ * Renders a field file on the shipped-fallback path, returning its prose only
+ * when usable (defined and not whitespace-only).
+ */
+function renderUsable(render: () => string | undefined): string | undefined {
+  try {
+    const rendered = render();
+    return rendered?.trim() ? rendered : undefined;
+  } catch {
+    // Only the shipped-fallback path swallows render errors here; reporting
+    // paths read the raw source (`allowShippedFallback: false`) and still
+    // surface broken field files.
+    return undefined;
+  }
+}
+
+/**
  * Field descriptions rendered through an existing prompt library's layers.
- * When the library does not supply a field file, the field is rendered from
+ * When the library does not supply a field file — or a supplied field file
+ * is empty (whitespace-only) or fails to render — the field is rendered from
  * the shipped default descriptions unless `allowShippedFallback` is false:
  * field prose is kernel-shipped, so overlay/fixture libraries that only
- * customize tops must not break schema building.
+ * customize tops must not break schema building. Reporting of unusable field
+ * files uses the raw source (`allowShippedFallback: false`), so broken or
+ * empty files stay reported even though schemas fall back to the shipped
+ * prose here.
  */
 export function fieldDescriptionsFromLibrary(
   library: PromptLibrary,
@@ -303,11 +323,17 @@ export function fieldDescriptionsFromLibrary(
         getEntries();
         isPresent = present?.has(key) ?? false;
       }
-      if (isPresent) {
+      if (allowShippedFallback) {
+        if (isPresent) {
+          rendered = renderUsable(() => library.render(identity));
+        }
+        if (rendered === undefined) {
+          rendered = renderUsable(() =>
+            defaultFieldDescriptions().render(family, field),
+          );
+        }
+      } else if (isPresent) {
         rendered = library.render(identity);
-      }
-      if (rendered === undefined && allowShippedFallback) {
-        rendered = defaultFieldDescriptions().render(family, field);
       }
       cache.set(key, rendered);
       return rendered;
@@ -335,13 +361,18 @@ export function defaultFieldDescriptions(): FieldDescriptionSource {
 
 const undescribedByLibrary = new WeakMap<PromptLibrary, readonly string[]>();
 
-/** The field files `library` cannot describe a schema field from. */
+/**
+ * The field files `library` cannot describe a schema field from, ignoring
+ * shipped fallback.
+ */
 export function undescribedFieldFiles(
   library: PromptLibrary,
 ): readonly string[] {
   let files = undescribedByLibrary.get(library);
   if (files === undefined) {
-    const source = fieldDescriptionsFromLibrary(library);
+    const source = fieldDescriptionsFromLibrary(library, {
+      allowShippedFallback: false,
+    });
     files = [...familyIndex().fields].flatMap(([family, fields]) =>
       fields
         .filter((field) => descriptionOf(source, family, field) === undefined)

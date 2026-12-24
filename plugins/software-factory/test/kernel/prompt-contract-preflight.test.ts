@@ -71,6 +71,19 @@ describe("prompt contract in launch preflight", () => {
     expect(await preflight(f.input)).toBeDefined();
   });
 
+  it("yields a field-bijection finding for an empty field overlay, naming the overlay file", async () => {
+    const f = await preflightFixture();
+    const file = writeOverlay(
+      f.repo.dir,
+      "prompts/include/fields/task/slug.md",
+      " \n\t\n",
+    );
+    f.repo.commit("empty field overlay");
+    expect(await promptFindings(f.input)).toContainEqual(
+      expect.objectContaining({ file, key: "field-bijection" }),
+    );
+  });
+
   it("rechecks an overlay whose content changed while size and mtime did not", async () => {
     const f = await preflightFixture();
     const relative = "prompts/include/fields/task/slug.md";

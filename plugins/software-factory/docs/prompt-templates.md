@@ -21,9 +21,12 @@ step outcomes, holds, class, infra, gate adjudication) live under
 path, with array item properties joined under the array field
 (for example `concerns.kind`); they overlay and take
 addenda like any include, and `factory schemas` attaches them as the JSON
-Schema descriptions. A field whose file is missing, empty or fails to render
-ships without its description; launch preflight warns with the file's name and
-each agent turn record lists it under `undescribedFields`.
+Schema descriptions. A field whose shipped file is missing ships without its
+description; when an overlay field file is empty or fails to render, the
+launch schemas and the generated LSP schemas fall back to the shipped field
+file's description instead, while launch preflight still warns naming the
+unusable overlay file and each agent turn record lists it under
+`undescribedFields`. A broken shipped field file remains a lint error.
 
 Code and config name top prompts by their bare name (`render("resume")`,
 `prompt: implementer`); the loader resolves a bare name per layer at

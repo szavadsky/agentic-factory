@@ -32,7 +32,9 @@ function collectFieldProblems(
   )}`;
   const cached = fieldProblemsCache.get(signature);
   if (cached !== undefined) return cached;
-  const source = fieldDescriptionsFromLibrary(options.library);
+  const source = fieldDescriptionsFromLibrary(options.library, {
+    allowShippedFallback: false,
+  });
   const problems: string[] = [];
   const failedFiles = new Set<string>();
   for (const entry of source.entries()) {

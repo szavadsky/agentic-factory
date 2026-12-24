@@ -13,6 +13,7 @@ import {
 } from "../../src/kernel/agent/launch-folder.js";
 import { deliverableTargetsFor } from "../../src/kernel/agent/launch-folder-validation.js";
 import { runAgentTurn } from "../../src/kernel/agent.js";
+import { defaultFieldDescriptions } from "../../src/kernel/field-descriptions.js";
 import { resolveTurn } from "../../src/kernel/flow-context.js";
 import { OUTCOME_SCHEMAS } from "../../src/kernel/outcome-schemas.js";
 import { loadPrompts } from "../../src/kernel/prompts.js";
@@ -142,6 +143,34 @@ describe("launch folder invocation schemas and deliverable validation", () => {
     session.render(large("BODY2"), { findings: large("BODY2") });
     expect(fs.existsSync(session.outcomeSchemaPath)).toBe(true);
   });
+
+  it.each([
+    ["fails to render", "Broken {{ nope }}\n"],
+    ["renders empty", " \n\t\n"],
+  ])(
+    "falls back to the shipped summary description when a repo field overlay %s",
+    async (_label, overlay) => {
+      const { root, runtime } = await setupAgentRuntime(
+        "factory-schema-overlay-fallback-",
+      );
+      const fieldFile = path.join(
+        root,
+        ".factory/prompts/include/fields/outcome/summary.md",
+      );
+      fs.mkdirSync(path.dirname(fieldFile), { recursive: true });
+      fs.writeFileSync(fieldFile, overlay);
+      const session = launchSession(runtime, {
+        library: loadPrompts(runtime.configs.process, root, {}),
+      });
+      session.render(large("BODY"), { findings: large("BODY") });
+      const parsed = parseYaml(
+        fs.readFileSync(session.outcomeSchemaPath, "utf8"),
+      ) as SchemaObj;
+      expect(props(parsed).summary?.description).toBe(
+        defaultFieldDescriptions().render("outcome", "summary")?.trim(),
+      );
+    },
+  );
 
   it("records a refused example or an evaluator fault as a turn advisory and lets the turn and its acceptance continue", async () => {
     const cases = [

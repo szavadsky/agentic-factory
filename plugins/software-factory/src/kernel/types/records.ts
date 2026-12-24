@@ -284,7 +284,7 @@ export interface RecordStart {
   launchReason?: ArchitectReason;
   alias?: string;
   model?: ModelRef;
-  /** Agent turns only: field files whose schema field shipped without its description. */
+  /** Agent turns only: field files the effective prompt layers could not render for a schema field. */
   undescribedFields?: string[];
   taskHash?: string;
   /** See `StepRecord.standaloneUpscope`. */
