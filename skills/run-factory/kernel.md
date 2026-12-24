@@ -50,7 +50,7 @@ Prompt variables are registered once, with level and sample, in `src/kernel/prom
 A launch from a pin also reads that pin's `gate.yaml`: an absent or invalid
 record refuses the run before any goal write, and a red one warns in `status`.
 Prompt-contract findings warn in `status` too; only a configured step's prompt
-that cannot be rendered refuses the launch.
+that is certain not to render refuses the launch.
 
 `init` creates the goal directory under the configured artifact root
 (`.factory/artifacts` by default; the repo config's `artifacts.backend` may move
