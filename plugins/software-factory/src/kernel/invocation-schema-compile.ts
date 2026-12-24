@@ -54,6 +54,7 @@ const STRIPPED_SUBSCHEMA_KEYS = new Set([
   "additionalProperties",
   "items",
   "prefixItems",
+  "propertyNames",
 ]);
 
 function stripValue(key: string, value: unknown): unknown {

@@ -5,6 +5,7 @@ import {
   compileNode,
   constraintEvaluator,
 } from "./invocation-schema-compile.js";
+import { collectIssues, pathText } from "./invocation-schema-findings.js";
 import { isJsonObject } from "./json-schema.js";
 import type { JsonNode } from "./json-schema-types.js";
 
@@ -12,14 +13,6 @@ type RawNode = Record<string, unknown>;
 
 export function propertiesOf(node: RawNode): RawNode | undefined {
   return isJsonObject(node.properties) ? node.properties : undefined;
-}
-
-interface IssueLike {
-  code?: string;
-  path?: readonly PropertyKey[];
-  message?: string;
-  keys?: readonly string[];
-  errors?: readonly (readonly IssueLike[])[];
 }
 
 /** Limits Zod drops unless the node also carries `items` or `properties`. */
@@ -69,11 +62,7 @@ function checkNodeConstraints(
   if (candidate === undefined) return;
   const result = candidate.safeParse(value);
   if (result.success) return;
-  collectIssues(
-    result.error.issues as unknown as readonly IssueLike[],
-    path,
-    out,
-  );
+  collectIssues(result.error.issues, path, out);
 }
 
 interface SubschemaResult {
@@ -100,11 +89,7 @@ function checkSubschema(
   const parsed = compileNode(schema).safeParse(value);
   if (!parsed.success) {
     const findings: string[] = [];
-    collectIssues(
-      parsed.error.issues as unknown as readonly IssueLike[],
-      path,
-      findings,
-    );
+    collectIssues(parsed.error.issues, path, findings);
     return { matches: false, accepted: false, findings };
   }
   const findings: string[] = [];
@@ -190,12 +175,36 @@ function checkPatternedKey(
   return matched;
 }
 
+/**
+ * Zod's key guard drops untyped `allOf`/`anyOf` branches, so each key is also
+ * evaluated in full against `propertyNames`. A key already refused keeps the
+ * findings it has.
+ */
+function checkKeyNames(
+  names: unknown,
+  value: Record<string, unknown>,
+  path: readonly PropertyKey[],
+  out: string[],
+): void {
+  if (!isJsonObject(names)) return;
+  for (const key of Object.keys(value)) {
+    const keyPath = [...path, key];
+    const { findings } = checkSubschema(names, key, keyPath);
+    if (findings.length === 0) continue;
+    const refused = `${pathText(keyPath)}: `;
+    if (!out.some((finding) => finding.startsWith(refused))) {
+      out.push(...findings);
+    }
+  }
+}
+
 function checkObjectChildren(
   schema: RawNode,
   value: Record<string, unknown>,
   path: readonly PropertyKey[],
   out: string[],
 ): void {
+  checkKeyNames(schema.propertyNames, value, path, out);
   const properties = propertiesOf(schema);
   if (properties !== undefined) {
     for (const [key, child] of Object.entries(properties)) {
@@ -294,46 +303,6 @@ function checkConstraints(
   }
 }
 
-function pathText(path: readonly PropertyKey[]): string {
-  let text = "$";
-  for (const part of path) {
-    text += typeof part === "number" ? `[${part}]` : `.${String(part)}`;
-  }
-  return text;
-}
-
-function issueMessage(issue: IssueLike): string {
-  const message = issue.message ?? issue.code ?? "invalid";
-  return issue.code === "invalid_type" && message.includes("received undefined")
-    ? "missing required field"
-    : message;
-}
-
-function collectIssues(
-  issues: readonly IssueLike[],
-  base: readonly PropertyKey[],
-  out: string[],
-): void {
-  for (const issue of issues) {
-    const path = [...base, ...(issue.path ?? [])];
-    if (issue.code === "unrecognized_keys") {
-      for (const key of issue.keys ?? []) {
-        out.push(`${pathText([...path, key])}: unexpected field`);
-      }
-      continue;
-    }
-    if (issue.code === "invalid_union" && Array.isArray(issue.errors)) {
-      const before = out.length;
-      for (const branch of issue.errors) collectIssues(branch, path, out);
-      if (out.length === before) {
-        out.push(`${pathText(path)}: ${issueMessage(issue)}`);
-      }
-      continue;
-    }
-    out.push(`${pathText(path)}: ${issueMessage(issue)}`);
-  }
-}
-
 /**
  * Evaluates one payload against a flattened JSON Schema. A library fault is
  * returned in `fault`, never thrown, so callers can record it as a note.
@@ -346,11 +315,7 @@ export function evaluateFlatSchema(
     const findings: string[] = [];
     const result = compileNode(schema as RawNode).safeParse(value);
     if (!result.success) {
-      collectIssues(
-        result.error.issues as unknown as readonly IssueLike[],
-        [],
-        findings,
-      );
+      collectIssues(result.error.issues, [], findings);
     }
     checkConstraints(schema as RawNode, value, [], findings);
     return { findings: [...new Set(findings)] };
