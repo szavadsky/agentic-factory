@@ -8,7 +8,8 @@
  * Usage: bun scripts/release-check.ts [--root <dir>] [--skip-pack] [--sync-only] [--no-tags-from-git]
  *
  * `--sync-only` validates only the root install sync (package
- * version/dependencies and skills mirror) for CI on every PR.
+ * version/dependencies and skills mirror); the lint gate runs the same
+ * rules on the tree under test.
  */
 import { spawnSync } from "node:child_process";
 import fs from "node:fs";
@@ -21,6 +22,7 @@ import {
   changelogSection,
   compareVersions,
   isValidVersion,
+  repoRelative,
 } from "./release-prepare.js";
 
 const DEFAULT_ROOT = path.resolve(import.meta.dir, "../../..");
@@ -48,8 +50,8 @@ export interface ReleaseCheckOptions {
   tagsFromGit?: boolean;
   skipPack?: boolean;
   /**
-   * Validate only the root install sync; CI lint runs it on every PR so
-   * mirror drift cannot land on main.
+   * Validate only the root install sync; the lint gate runs this mode so
+   * mirror drift cannot land.
    */
   syncOnly?: boolean;
   pack?: PackFn;
@@ -62,7 +64,7 @@ function readPluginVersion(
 ): string | undefined {
   const file = path.join(pluginDir, MANIFEST_REL);
   if (!fs.existsSync(file)) {
-    problems.push(`missing plugin manifest: ${path.relative(root, file)}`);
+    problems.push(`missing plugin manifest: ${repoRelative(root, file)}`);
     return undefined;
   }
   let parsed: unknown;
@@ -193,10 +195,6 @@ function sameDependencyMap(left: unknown, right: unknown): boolean {
   return true;
 }
 
-function repoRelative(root: string, file: string): string {
-  return path.relative(root, file).split(path.sep).join("/");
-}
-
 function skillMirrorProblems(
   root: string,
   pluginDir: string,
@@ -242,7 +240,10 @@ function readRootPackage(
   problems: string[],
 ): Record<string, unknown> | undefined {
   const file = path.join(root, "package.json");
-  if (!fs.existsSync(file)) return undefined;
+  if (!fs.existsSync(file)) {
+    problems.push("missing root package.json");
+    return undefined;
+  }
   let parsed: unknown;
   try {
     parsed = JSON.parse(fs.readFileSync(file, "utf8"));
@@ -262,10 +263,10 @@ function readRootPackage(
 function rootPackageShapeProblems(
   root: string,
   pkg: Record<string, unknown>,
-  version: string,
+  version: string | undefined,
   problems: string[],
 ): void {
-  if (pkg.version !== version) {
+  if (version !== undefined && pkg.version !== version) {
     problems.push(
       `root package.json version ${typeof pkg.version === "string" ? pkg.version : String(pkg.version)} does not match plugin manifest version ${version}`,
     );
@@ -291,7 +292,10 @@ function pluginPackageDependencies(
   problems: string[],
 ): Record<string, unknown> | undefined {
   const file = path.join(pluginDir, "package.json");
-  if (!fs.existsSync(file)) return undefined;
+  if (!fs.existsSync(file)) {
+    problems.push("missing plugin package.json");
+    return undefined;
+  }
   let parsed: unknown;
   try {
     parsed = JSON.parse(fs.readFileSync(file, "utf8"));
@@ -311,19 +315,20 @@ function pluginPackageDependencies(
 function checkRootInstall(
   root: string,
   pluginDir: string,
-  version: string,
+  version: string | undefined,
   problems: string[],
 ): void {
   const rootPkg = readRootPackage(root, problems);
-  if (rootPkg === undefined) return;
-  rootPackageShapeProblems(root, rootPkg, version, problems);
-  const pluginPkg = pluginPackageDependencies(pluginDir, problems);
-  if (pluginPkg !== undefined) {
-    for (const field of ["dependencies", "optionalDependencies"] as const) {
-      if (!sameDependencyMap(rootPkg[field], pluginPkg[field])) {
-        problems.push(
-          `root package.json ${field} do not match plugin package.json ${field}`,
-        );
+  if (rootPkg !== undefined) {
+    rootPackageShapeProblems(root, rootPkg, version, problems);
+    const pluginPkg = pluginPackageDependencies(pluginDir, problems);
+    if (pluginPkg !== undefined) {
+      for (const field of ["dependencies", "optionalDependencies"] as const) {
+        if (!sameDependencyMap(rootPkg[field], pluginPkg[field])) {
+          problems.push(
+            `root package.json ${field} do not match plugin package.json ${field}`,
+          );
+        }
       }
     }
   }
@@ -407,9 +412,7 @@ export function releaseCheckProblems(
   const problems: string[] = [];
   if (options.syncOnly === true) {
     const version = readPluginVersion(resolvedRoot, pluginDir, problems);
-    if (version !== undefined) {
-      checkRootInstall(resolvedRoot, pluginDir, version, problems);
-    }
+    checkRootInstall(resolvedRoot, pluginDir, version, problems);
     return problems;
   }
   const version = checkVersion(resolvedRoot, pluginDir, options, problems);
@@ -417,9 +420,7 @@ export function releaseCheckProblems(
     checkChangelog(resolvedRoot, version, problems);
   }
   checkUnreleased(resolvedRoot, problems);
-  if (version !== undefined) {
-    checkRootInstall(resolvedRoot, pluginDir, version, problems);
-  }
+  checkRootInstall(resolvedRoot, pluginDir, version, problems);
   if (version !== undefined && options.skipPack !== true) {
     checkPack(pluginDir, version, options, problems);
   }

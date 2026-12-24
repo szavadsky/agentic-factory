@@ -116,6 +116,37 @@ describe("prompt contract: budgets, fields and variants", () => {
     }
   });
 
+  it("fails a field file naming a value some turn is refused, naming both", () => {
+    top("initial", "alpha");
+    write(
+      "prompts/include/fields/outcome/status.md",
+      "`done`, or upscope on task steps.\n",
+    );
+    write(
+      "prompts/include/fields/outcome/verdict.md",
+      '`approve`{% if offered contains "changes" %} or `changes`{% endif %}; unchanged otherwise.\n',
+    );
+    write(
+      "prompts/include/fields/outcome/qa.verdict.md",
+      '`accept`{% unless offered contains "changes" %}, never `changes`{% endunless %}.\n',
+    );
+    const refused = analyze()
+      .filter((finding) => finding.message.includes("not offered"))
+      .map(({ file, message }) => ({ file, message }));
+    expect(refused).toEqual(
+      [
+        ["status", "upscope"],
+        ["qa.verdict", "changes"],
+      ].map(([field, value]) => ({
+        file: path.join(
+          tree.root,
+          `prompts/include/fields/outcome/${field}.md`,
+        ),
+        message: expect.stringContaining(`field "${field}" names "${value}"`),
+      })),
+    );
+  });
+
   it("re-evaluates a field render when an included partial changes", () => {
     top("initial", "alpha");
     write(

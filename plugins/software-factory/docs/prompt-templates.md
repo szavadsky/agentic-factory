@@ -21,7 +21,10 @@ step outcomes, holds, class, infra, gate adjudication) live under
 path, with array item properties joined under the array field
 (for example `concerns.kind`); they overlay and take
 addenda like any include, and `factory schemas` attaches them as the JSON
-Schema descriptions. A field whose shipped file is missing ships without its
+Schema descriptions. A field file renders with `offered`, the values the
+field's enum accepts in that schema (empty for a field without an enum), so
+prose about a value some turns are refused goes under
+`{% if offered contains "<value>" %}`. A field whose shipped file is missing ships without its
 description; when an overlay field file is empty or fails to render, the
 launch schemas and the generated LSP schemas fall back to the shipped field
 file's description instead, while launch preflight still warns naming the
@@ -180,6 +183,8 @@ superset is the set declared on at least one chain.
   bytes beyond the shipped templates' own render.
 - Field bijection: every schema field has exactly one field file and every
   field file names exactly one schema field.
+- Offered values: where a turn's outcome schema refuses an enum value, the
+  field's rendered text must not contain that value as a word.
 - Schema links: a template that names `{{ schemas_dir }}/<name>.schema.json` must name a file `factory schemas --out` writes; lint rejects any other schema filename.
 
 ## Migrating from the flat layout

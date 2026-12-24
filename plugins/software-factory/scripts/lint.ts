@@ -10,7 +10,8 @@ import { ciWorkflowProblems } from "./ci-workflow-lint.js";
 import { checkDocLinks } from "./doc-links.js";
 import { duplicateHelperProblems } from "./duplicate-helpers.js";
 import { interfaceLintProblems } from "./interface-lint.js";
-import { pluginManifestProblems } from "./plugin-manifest.js";
+import { MANIFEST, pluginManifestProblems } from "./plugin-manifest.js";
+import { releaseCheckProblems } from "./release-check.js";
 import { shellLintProblems } from "./shell-lint.js";
 import { testPolicyProblems } from "./test-policy-lint.js";
 import { treeInputsProblems } from "./tree-inputs-lint.js";
@@ -30,6 +31,24 @@ function bareExportSiblingDir(
   return fs.existsSync(treeSibling) ? treeSibling : undefined;
 }
 
+/**
+ * The root install copy (`package.json`, `skills/`) of the tree under test
+ * against the plugin's, by the release check's `--sync-only` rules. Empty for
+ * a tree that does not hold this package.
+ */
+function rootInstallProblems(treeRoot: string): string[] {
+  const pluginDir = path.join(treeRoot, "plugins", "software-factory");
+  if (
+    !fs.existsSync(path.join(pluginDir, MANIFEST)) &&
+    !fs.existsSync(path.join(pluginDir, "package.json"))
+  ) {
+    return [];
+  }
+  return releaseCheckProblems(treeRoot, { syncOnly: true }).map(
+    (problem) => `root install lint: ${problem}`,
+  );
+}
+
 /** Every problem the gate's own passes name for `root`. */
 export function lintGateProblems(root: string): string[] {
   const treeRoot = gateTreeRoot(root);
@@ -42,6 +61,7 @@ export function lintGateProblems(root: string): string[] {
     ...treeInputsProblems(root, treeRoot),
     ...bootstrapRunProblems(treeRoot),
     ...ciWorkflowProblems(treeRoot),
+    ...rootInstallProblems(treeRoot),
     ...checkDocLinks(root),
     ...testPolicyProblems(root),
   ];

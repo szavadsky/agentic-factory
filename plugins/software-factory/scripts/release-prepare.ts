@@ -102,9 +102,14 @@ export function changelogSection(
   return body.join("\n").trim();
 }
 
+/** Repo-relative path with "/" separators, so messages read the same on every platform. */
+export function repoRelative(root: string, file: string): string {
+  return path.relative(root, file).split(path.sep).join("/");
+}
+
 function readManifestFile(root: string, file: string): Record<string, unknown> {
   if (!fs.existsSync(file)) {
-    throw new Error(`missing plugin manifest: ${path.relative(root, file)}`);
+    throw new Error(`missing plugin manifest: ${repoRelative(root, file)}`);
   }
   let parsed: unknown;
   try {

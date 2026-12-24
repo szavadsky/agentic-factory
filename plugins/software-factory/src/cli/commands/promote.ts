@@ -27,8 +27,9 @@ import type { GateVerdicts, PromoteOptions, RunResult } from "./types.js";
 export type { GateVerdicts, PromoteOptions, RunResult } from "./types.js";
 
 /**
- * Tree paths the suite, the schema gate and the doc-link gate read: the rev's
- * copy, never the operator's.
+ * Tree paths the suite, the schema gate and the lint gate read: the rev's
+ * copy, never the operator's. (The lint gate includes doc links and the
+ * root install copy.)
  */
 const PROMOTE_TREE_PATHS: readonly string[] = [
   ".factory/repo.yaml",
@@ -39,6 +40,8 @@ const PROMOTE_TREE_PATHS: readonly string[] = [
   "bootstrap/shakedown",
   "plugins/self-improve",
   "plugins/software-factory",
+  "package.json",
+  "skills",
   "README.md",
   "CONTRIBUTING.md",
   "LICENSE",
