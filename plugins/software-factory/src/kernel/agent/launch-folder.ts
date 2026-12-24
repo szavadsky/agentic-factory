@@ -174,6 +174,7 @@ export class LaunchFolderSession {
   /** Step files written once per prepare: a live steer may rewrite the facts. */
   private readonly stepFiles: Record<string, string>;
   readonly narrowing: NarrowingSchemas | undefined;
+  readonly schemaNotes: readonly string[];
   private readonly runtime: KernelRuntime;
   private readonly identity: LaunchFolderIdentity;
   private readonly step: string;
@@ -221,6 +222,7 @@ export class LaunchFolderSession {
     this.narrowing = this.schemas.find(
       (entry) => entry.kind === "outcome",
     )?.narrowing;
+    this.schemaNotes = this.schemas.flatMap((entry) => entry.notes ?? []);
     this.stepFiles = Object.fromEntries(
       this.schemas.map((entry) => [entry.file, entry.yaml]),
     );

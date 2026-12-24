@@ -20,6 +20,7 @@ import type { OutcomeExpectation } from "../../src/kernel/outcome-types.js";
 import { authoredTaskFrontmatterSchema } from "../../src/kernel/prompt-schema.js";
 import {
   containsRefOrDefs,
+  entryByKind,
   missingDescriptions,
   props,
   type SchemaObj,
@@ -43,15 +44,6 @@ function items(node: unknown): SchemaObj | undefined {
   if (!node || typeof node !== "object") return undefined;
   const it = (node as SchemaObj).items;
   return it && typeof it === "object" ? (it as SchemaObj) : undefined;
-}
-
-function entryByKind(
-  entries: ReturnType<typeof invocationSchemas>,
-  kind: string,
-) {
-  const found = entries.find((entry) => entry.kind === kind);
-  if (!found) throw new Error(`missing schema entry for kind "${kind}"`);
-  return found;
 }
 
 describe("flattenJsonSchema", () => {
@@ -302,6 +294,7 @@ describe("invocationSchemas narrowing", () => {
         expect(missingDescriptions(schema), label).toEqual([]);
         const examples = schema.examples as unknown[];
         expect(examples?.length, label).toBe(1);
+        expect(entry.notes, label).toBeUndefined();
         expect(
           validateAgainstFlatSchema(examples[0], entry.schema),
           label,

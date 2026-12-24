@@ -1,6 +1,17 @@
 /** Shared schema inspection helpers for invocation-schema tests. */
 
+import type { InvocationSchemaEntry } from "../../src/kernel/invocation-schema-types.js";
+
 export type SchemaObj = Record<string, unknown>;
+
+export function entryByKind(
+  entries: readonly InvocationSchemaEntry[],
+  kind: string,
+): InvocationSchemaEntry {
+  const entry = entries.find((candidate) => candidate.kind === kind);
+  if (!entry) throw new Error(`missing schema entry for kind "${kind}"`);
+  return entry;
+}
 
 export function props(node: unknown): Record<string, SchemaObj> {
   if (!node || typeof node !== "object") return {};

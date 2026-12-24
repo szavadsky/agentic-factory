@@ -64,6 +64,7 @@
         "test/kernel/launch-folder-redactor.test.ts",
         "test/kernel/invocation-schema.test.ts",
         "test/kernel/invocation-schema-folder.test.ts",
+        "test/kernel/invocation-schema-evaluation.test.ts",
         "test/kernel/agent-unfinished-turn.test.ts",
         "test/kernel/agent.test.ts",
         "test/kernel/analysis-branch-sync.test.ts",

@@ -39,6 +39,7 @@ async function deliveredConsult(
     prompt: "",
     promptBytes: 0,
     folderPath: goalDir,
+    schemaNotes: [],
     shownConcerns: [],
     facts: await turnFacts(runtime, {
       step: "subarchitect",

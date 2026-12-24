@@ -10,10 +10,10 @@ import { acceptanceFindings, planEditFindings } from "../acceptance/checks.js";
 import { hasStopFile } from "../launch-bounds.js";
 import type { OutcomeSource } from "../outcome.js";
 import {
+  citableDebtIds,
   fencedOutcome,
   OutcomeInvalidError,
   parseOutcome,
-  citableDebtIds,
   readDeliveredOutcome,
 } from "../outcome.js";
 import { outcomeExampleVar } from "../outcome-example.js";
@@ -154,10 +154,11 @@ async function deliveredFindings(
   const records = state.outcome.debtClosed?.length
     ? await state.runtime.store.listRecords()
     : undefined;
-  const { narrowing } = state.launchFolder;
-  state.advisories = narrowing
-    ? narrowingAdvisories(delivered.text, narrowing)
-    : [];
+  const { narrowing, schemaNotes } = state.launchFolder;
+  state.advisories = [
+    ...schemaNotes,
+    ...(narrowing ? narrowingAdvisories(delivered.text, narrowing) : []),
+  ];
   return acceptanceFindings(
     state.runtime,
     records
@@ -191,7 +192,7 @@ export async function assessTurn(
 ): Promise<void> {
   state.outcome = null;
   state.findings = [];
-  state.advisories = [];
+  state.advisories = [...state.launchFolder.schemaNotes];
   state.outcomeAbsent = false;
   let delivered: OutcomeSource | null = null;
   try {
