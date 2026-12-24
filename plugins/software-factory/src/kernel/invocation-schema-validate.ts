@@ -229,28 +229,28 @@ function checkNodeConstraints(
   );
 }
 
-interface UnionBranchResult {
-  /** Branch passes stripped Zod evaluation and the untyped guard. */
+interface SubschemaResult {
+  /** Subschema passes stripped Zod evaluation and the untyped guard. */
   matches: boolean;
-  /** Stripped Zod evaluation accepts the branch. */
+  /** Stripped Zod evaluation accepts the subschema. */
   accepted: boolean;
-  /** Findings explaining why the branch does not match. */
+  /** Findings explaining why the subschema does not match. */
   findings: string[];
 }
 
-/** One union branch: stripped Zod evaluation plus the untyped-constraint guard. */
-function checkUnionBranch(
-  branch: unknown,
+/** Fully evaluates one subschema: stripped Zod evaluation plus the untyped-constraint guard. */
+function checkSubschema(
+  schema: unknown,
   value: unknown,
   path: readonly PropertyKey[],
-): UnionBranchResult {
-  if (typeof branch === "boolean") {
-    return { matches: branch, accepted: branch, findings: [] };
+): SubschemaResult {
+  if (typeof schema === "boolean") {
+    return { matches: schema, accepted: schema, findings: [] };
   }
-  if (!isJsonObject(branch)) {
+  if (!isJsonObject(schema)) {
     return { matches: false, accepted: false, findings: [] };
   }
-  const parsed = compileNode(branch).safeParse(value);
+  const parsed = compileNode(schema).safeParse(value);
   if (!parsed.success) {
     const findings: string[] = [];
     collectIssues(
@@ -261,7 +261,7 @@ function checkUnionBranch(
     return { matches: false, accepted: false, findings };
   }
   const findings: string[] = [];
-  checkConstraints(branch, value, path, findings);
+  checkConstraints(schema, value, path, findings);
   return { matches: findings.length === 0, accepted: true, findings };
 }
 
@@ -273,9 +273,7 @@ function checkAnyOfBranches(
   out: string[],
 ): void {
   if (!compileNode(schema).safeParse(value).success) return;
-  const results = branches.map((branch) =>
-    checkUnionBranch(branch, value, path),
-  );
+  const results = branches.map((branch) => checkSubschema(branch, value, path));
   if (results.some((result) => result.matches)) return;
   const before = out.length;
   for (const result of results) {
@@ -294,9 +292,7 @@ function checkOneOfBranches(
   path: readonly PropertyKey[],
   out: string[],
 ): void {
-  const results = branches.map((branch) =>
-    checkUnionBranch(branch, value, path),
-  );
+  const results = branches.map((branch) => checkSubschema(branch, value, path));
   const satisfied = results.filter((result) => result.matches).length;
   if (satisfied > 1) {
     out.push(`${pathText(path)}: Invalid input: more than one option matched`);
@@ -373,7 +369,12 @@ function checkObjectChildren(
       patterns !== undefined &&
       checkPatternedKey(patterns, key, child, path, out);
     if (!named && !patterned && additional !== undefined) {
-      checkConstraints(additional as RawNode, child, [...path, key], out);
+      // Zod ignores an additionalProperties schema beside patternProperties, so only a full evaluation enforces it.
+      if (patterns === undefined) {
+        checkConstraints(additional as RawNode, child, [...path, key], out);
+      } else {
+        out.push(...checkSubschema(additional, child, [...path, key]).findings);
+      }
     }
   }
 }
