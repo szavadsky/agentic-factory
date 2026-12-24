@@ -33,15 +33,17 @@ function collapseWhitespace(text: string): string {
  * by every reference it carries: its recorded id, its legacy recorded id, its
  * own id, and each identity concernIdentitiesForRecord yields; a forward line
  * by its forward and legacy-forward ids. Cited keys with no raising record
- * stay absent, so their brief check is skipped.
+ * stay absent, so their brief check is skipped. `present` maps each text to
+ * the form the judged turn read it in.
  */
 export function concernTexts(
   records: readonly StepRecord[],
   ids: ReadonlySet<string>,
+  present: (text: string) => string = (text) => text,
 ): Map<string, string> {
   const texts = new Map<string, string>();
   const add = (key: string, text: string) => {
-    if (ids.has(key) && !texts.has(key)) texts.set(key, text);
+    if (ids.has(key) && !texts.has(key)) texts.set(key, present(text));
   };
   for (const rec of records) {
     for (const concern of rec.outcome?.concerns ?? []) {

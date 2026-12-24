@@ -612,6 +612,7 @@
         "test/kernel/pm-delta-hydration.test.ts",
         "test/kernel/pm-fallback-resume.test.ts",
         "test/kernel/pm-mode-sections.test.ts",
+        "test/kernel/pm-concern-fold-root.test.ts",
         "test/kernel/pm-concern-scope.test.ts",
         "test/kernel/pm-over-plan-scopes.test.ts",
         "test/kernel/pm-stall-held-amend.test.ts",

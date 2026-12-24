@@ -1,3 +1,4 @@
+import { presentedText } from "../../agent/launch-folder-records.js";
 import type { AgentTurnResult } from "../../agent.js";
 import { deriveConcerns } from "../../concern-dispositions.js";
 import type { ForwardedConcern } from "../../context-pack/types.js";
@@ -142,7 +143,12 @@ async function runStallLadder(
     deriveConcerns(records).concerns,
     opts.state,
   );
-  const concerns = batch.concerns;
+  // The brief, the rung check and the folder's self-check share one form.
+  const present = presentedText(runtime, "pm");
+  const concerns = batch.concerns.map((concern) => ({
+    ...concern,
+    text: present(concern.text),
+  }));
   const debts = batch.debts;
   const brief =
     opts.slugs.length > 0 ? await stallBrief(runtime, opts) : "none";

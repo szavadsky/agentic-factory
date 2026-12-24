@@ -1,4 +1,5 @@
 import type { AgentTurnResult } from "../../agent.js";
+import { presentedText } from "../../agent/launch-folder-records.js";
 import { makeCause } from "../../cause.js";
 import { boundaryTarget } from "../../flow-context.js";
 import { classifyTurn, outageStopOf } from "../../outage-retry.js";
@@ -10,6 +11,7 @@ import type {
   PlanCheckRouteEntry,
   State,
 } from "../../types.js";
+import { concernTexts } from "../concern-fold.js";
 import { failureReasons, rungSteps, setupPmTurn } from "../ladder.js";
 import { openTaskTexts, refreshBulletRevisions } from "../plan-bullets.js";
 import { NO_TURN_INPUTS, runPmTurn } from "../pm-turn.js";
@@ -71,7 +73,15 @@ async function runPlanCheckLadder(
   const slugs = [...new Set(opts.followUps.map((item) => item.slug))].sort();
   const left = [...slugs];
   const setup = await setupPmTurn(runtime, opts);
-  const brief = await planCheckPmBrief(runtime, opts);
+  const texts = concernTexts(
+    await runtime.store.listRecords(),
+    new Set(opts.followUps.flatMap((followUp) => followUp.concerns ?? [])),
+    presentedText(runtime, "pm"),
+  );
+  const brief = await planCheckPmBrief(runtime, {
+    ...opts,
+    concernTexts: texts,
+  });
   const turnOpts = { ...opts, packPath: opts.packPath ?? "" };
   let failure: string[] = [];
 
@@ -88,6 +98,7 @@ async function runPlanCheckLadder(
       taskSnapshot: setup.taskSnapshot,
       baselineKeys: setup.baselineKeys,
       followUps: opts.followUps,
+      concernTexts: texts,
       scope: opts.scope,
     };
     const result = await runPmTurn(runtime, turnOpts, target, {

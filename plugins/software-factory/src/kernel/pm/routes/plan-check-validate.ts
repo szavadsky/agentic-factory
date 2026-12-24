@@ -36,6 +36,7 @@ export async function validatePlanCheckTurn(
     state: State;
     round: number;
     followUps: PlanCheckFollowUp[];
+    concernTexts: ReadonlyMap<string, string>;
     scope?: PmScope;
   },
   plansBefore: readonly PlanSnapshot[],
@@ -85,7 +86,7 @@ export async function validatePlanCheckTurn(
         followUpOf,
         scan.actionOf,
         history.amendsUsed,
-        history.concernTexts,
+        opts.concernTexts,
       )),
     );
   }

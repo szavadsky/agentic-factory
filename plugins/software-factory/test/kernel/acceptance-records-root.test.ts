@@ -119,6 +119,7 @@ async function pmTurn(
               reason: "the dependency is gone",
             },
           ],
+          concernTexts: new Map<string, string>(),
         };
   const session = launchSession(runtime, {
     step: "pm",

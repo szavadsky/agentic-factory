@@ -15,7 +15,7 @@ import type {
   TaskFile,
 } from "../types.js";
 import { integrationHead, taskBranchName } from "../worktree.js";
-import { concernTexts, FOLD_VALIDITY_ASK } from "./concern-fold.js";
+import { FOLD_VALIDITY_ASK } from "./concern-fold.js";
 import { amendsUsed } from "./validation.js";
 
 /**
@@ -155,13 +155,14 @@ function slugFactLines(
  */
 export async function planCheckPmBrief(
   runtime: KernelRuntime,
-  opts: { iteration: number; state: State; followUps: PlanCheckFollowUp[] },
+  opts: {
+    iteration: number;
+    state: State;
+    followUps: PlanCheckFollowUp[];
+    concernTexts: ReadonlyMap<string, string>;
+  },
 ): Promise<string> {
   const facts = await briefFacts(runtime, opts.iteration);
-  const texts = concernTexts(
-    await runtime.store.listRecords(),
-    new Set(opts.followUps.flatMap((followUp) => followUp.concerns ?? [])),
-  );
   const lines: string[] = [];
   for (const followUp of [...opts.followUps].sort((a, b) =>
     a.slug.localeCompare(b.slug),
@@ -178,7 +179,7 @@ export async function planCheckPmBrief(
     );
     for (const id of followUp.concerns ?? []) {
       lines.push(
-        `  concern ${id}: ${texts.get(id) ?? "(text not in records)"} — carry this text in the brief with the ask: ${FOLD_VALIDITY_ASK}`,
+        `  concern ${id}: ${opts.concernTexts.get(id) ?? "(text not in records)"} — carry this text in the brief with the ask: ${FOLD_VALIDITY_ASK}`,
       );
     }
     if (facts.bySlug.has(followUp.slug)) {

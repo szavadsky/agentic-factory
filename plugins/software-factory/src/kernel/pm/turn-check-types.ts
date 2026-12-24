@@ -44,7 +44,13 @@ export type PmCheck = PmCheckBase &
         debts: readonly OpenDebt[];
         /** Folded slugs whose text before the turn a self-check cannot rebuild: their kept text is the kernel's to judge. */ unreadFolds?: ReadonlySet<string>;
       }
-    | { mode: "plan-check"; followUps: PlanCheckFollowUp[]; scope?: PmScope }
+    | {
+        mode: "plan-check";
+        followUps: PlanCheckFollowUp[];
+        /** Texts of the concerns the follow-ups cite, as the brief showed them. */
+        concernTexts: ReadonlyMap<string, string>;
+        scope?: PmScope;
+      }
     | {
         mode: "steer";
         claim: readonly ClaimedSteer[];
@@ -59,8 +65,6 @@ export type StallCheck = Extract<PmCheck, { mode: "stall" }>;
 export interface PmHistory {
   amendsUsed: ReadonlyMap<string, number>;
   debtIds: ReadonlySet<string>;
-  /** Texts of the concerns a plan-check's follow-ups cite. */
-  concernTexts: ReadonlyMap<string, string>;
   /** The kernel's live records; absent in a launch folder's copy. */
   records?: StepRecord[];
 }

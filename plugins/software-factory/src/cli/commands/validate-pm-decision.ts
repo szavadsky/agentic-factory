@@ -1,5 +1,7 @@
 /** PM decision-rule validation: `factory validate` on a stall or plan-check PM outcome runs the same decision rules the PM ladder enforces, reconstructed from the goal tree beside the record. */
 
+import path from "node:path";
+import { presentedText } from "../../kernel/agent/launch-folder-records.js";
 import { DEFAULT_PARK_AMENDS, loadRunConfig } from "../../kernel/config.js";
 import { openConcernIds } from "../../kernel/context-pack/misc.js";
 import { derive, knownDebtIds } from "../../kernel/derive.js";
@@ -121,6 +123,7 @@ function snapshotFoldWrites(input: {
   tasks: readonly TaskFile[];
   records: readonly StepRecord[];
   taskTypes: ProcessConfig["taskTypes"];
+  present: (text: string) => string;
 }): ConcernWrites {
   const snapshot = parsedSnapshotTasks(input.before, input.taskTypes);
   const snapshotBySlug = new Map(snapshot.map((task) => [task.slug, task]));
@@ -133,7 +136,11 @@ function snapshotFoldWrites(input: {
     ...openConcernIds(input.records, snapshot),
     ...knownDebtIds(input.records),
   ]);
-  const texts = concernTexts(input.records, new Set([...keys, ...gained]));
+  const texts = concernTexts(
+    input.records,
+    new Set([...keys, ...gained]),
+    input.present,
+  );
   return concernWrites({
     iteration: input.iteration,
     state: input.state,
@@ -308,6 +315,17 @@ async function createdAfterTurn(
   );
 }
 
+/** How the PM turn behind a record read the concern texts it folded. */
+function foldTextForm(
+  location: { recordsDir: string; goalDir: string },
+  process: ProcessConfig,
+): (text: string) => string {
+  const parent = path.dirname(location.recordsDir);
+  // Records kept inside the goal have no separate root to withhold.
+  const recordsRoot = parent === location.goalDir ? "" : parent;
+  return presentedText({ configs: { process }, paths: { recordsRoot } }, "pm");
+}
+
 /**
  * The decision findings for one PM outcome, or none when the outcome carries
  * no routes and its turn stored no snapshot (a derive turn), or its record
@@ -375,6 +393,7 @@ export async function pmDecisionFindings(
           tasks: tree.tasks.filter((task) => !createdLater.has(task.slug)),
           records,
           taskTypes: process.taskTypes,
+          present: foldTextForm(location, process),
         });
   const ctx: DecisionContext = {
     iteration: opts.iteration,
