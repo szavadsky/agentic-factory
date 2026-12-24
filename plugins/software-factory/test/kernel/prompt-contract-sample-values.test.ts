@@ -253,7 +253,10 @@ describe("required prompts failing only on a sample value", () => {
         [`prompts/${stem}.addendum.md`]: texts[1]!,
       });
       const file = files.find((path) =>
-        path.endsWith(holder === 0 ? `${stem}.md` : `${stem}.addendum.md`),
+        path
+          .split("\\")
+          .join("/")
+          .endsWith(holder === 0 ? `${stem}.md` : `${stem}.addendum.md`),
       );
       expect(await promptFindings(f.input)).toContainEqual(
         required(file, "sample value of worktree.name:"),
@@ -398,16 +401,13 @@ describe("required prompts rendering configured config-static values", () => {
     );
   });
 
-  it.each([
-    [
-      "a filtered include of it",
-      '{% include "project-type/{{ project_type | upcase }}" %}\n',
-    ],
-    ["a property of it", "{{ project_type.name }}\n"],
-  ])(
-    "refuses a render the configured value alone fails: %s",
-    async (_label, text) => {
-      const { f, files } = await configured(inEvery(text));
+  // Windows filesystems are case-insensitive, so EMBEDDED resolves to embedded.md.
+  it.skipIf(process.platform === "win32")(
+    "refuses a render the configured value alone fails: a filtered include of it",
+    async () => {
+      const { f, files } = await configured(
+        inEvery('{% include "project-type/{{ project_type | upcase }}" %}\n'),
+      );
       const err = await preflightRefusal(f.input);
       for (const file of files.slice(1)) {
         expect(err.findings).toContainEqual(
@@ -416,6 +416,14 @@ describe("required prompts rendering configured config-static values", () => {
       }
     },
   );
+
+  it("refuses a render the configured value alone fails: a property of it", async () => {
+    const { f, files } = await configured(inEvery("{{ project_type.name }}\n"));
+    const err = await preflightRefusal(f.input);
+    for (const file of files.slice(1)) {
+      expect(err.findings).toContainEqual(required(file, "cannot be rendered"));
+    }
+  });
 
   it.each([
     ["a dynamic include", "{{ role }}{% include worktree %}\n", "worktree"],
