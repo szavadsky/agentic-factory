@@ -1,1 +1,0 @@
-- The launch and `factory validate` refuse a process file that names a prompt no layer has, naming the file, the step and the prompt, also in a repo without a prompt overlay.

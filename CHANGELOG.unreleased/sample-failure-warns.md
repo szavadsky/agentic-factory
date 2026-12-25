@@ -1,1 +1,0 @@
-- A launch no longer refuses a role prompt whose render fails only for a sample value: it warns, naming the file and variable. A kernel message template using a name the variable registry does not know now refuses the launch instead of warning.

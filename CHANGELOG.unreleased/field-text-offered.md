@@ -1,1 +1,0 @@
-- Outcome schema field descriptions name only the enum values the turn accepts: `upscope` in `status` and `concerns[].kind` on turns without a task, and `changes` on a last review or acceptance call, are no longer described there. The lint gate fails on a field file that names a refused value; overlay field files read `offered` to condition their text.

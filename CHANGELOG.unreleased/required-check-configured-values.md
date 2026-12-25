@@ -1,1 +1,0 @@
-- The launch's required-prompt trial render uses configured values such as `project_type` and `author` instead of samples, so a sound computed include they select draws no warning.

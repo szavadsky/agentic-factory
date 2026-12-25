@@ -1,1 +1,0 @@
-- Contributors: one atomic file writer is shared by the launch folder, the record store and the other atomic writes; a launch-folder prepare that fails halfway keeps the previous step folder.

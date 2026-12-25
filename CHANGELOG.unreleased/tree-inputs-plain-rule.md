@@ -1,1 +1,0 @@
-- The lint gate fails on a test's `treeFile("…")` path, or a tracked `.sh` file, that no suite cache key covers, and on a `treeFile()` path that is not a string literal.

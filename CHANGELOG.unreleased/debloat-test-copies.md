@@ -1,1 +1,0 @@
-- Contributors: tests run under one hang bound per suite (`hangBoundSec` in `config/test-suites.json`) instead of per-case timeouts. Run them with `bun run test`; a serial multi-file `bun test` applies the bound to the first file only.

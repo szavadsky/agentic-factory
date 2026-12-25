@@ -1,1 +1,0 @@
-- Internal: lost goal-change notes are recorded at the merge commit instead of walked from branch history each turn.
