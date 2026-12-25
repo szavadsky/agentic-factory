@@ -1,1 +1,0 @@
-- The lint gate fails, naming the path, when the root `skills/` or `package.json` is missing or differs from the plugin's, instead of only the CI of `main` catching it.

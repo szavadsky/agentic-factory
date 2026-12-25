@@ -1,1 +1,0 @@
-- The launch's required-prompt check no longer decides from a trial render. It refuses only a prompt that no value can render (unreadable, a syntax error, a missing include, or a name the variable registry does not know), naming the file. A failure that depends on a value, configured or sample, now warns and no longer names the variable.

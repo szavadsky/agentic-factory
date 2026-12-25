@@ -1,6 +1,6 @@
 {
   "name": "agentic-swarm",
-  "version": "2.1.1",
+  "version": "2.2.0",
   "bin": {
     "factory": "./plugins/software-factory/bin/factory.ts"
   },

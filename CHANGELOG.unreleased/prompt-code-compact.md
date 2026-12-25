@@ -1,1 +1,0 @@
-- Prompt contract checks recognize `defined(X)` guards only; the `X is defined` spelling is removed.

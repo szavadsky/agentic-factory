@@ -4,6 +4,15 @@ User-facing changes, newest first. The repository was `agentic-swarm` (plugin `s
 
 <!-- Do not edit during development. Add CHANGELOG.unreleased/<task-slug>.md (one brief md per task: user-facing line, same style rules as below). This file is edited only in a release PR (release-prepare). -->
 
+## 2.2.0 — 2026-12-25
+
+- **Breaking — custom process files:** each flow step now accepts only the outcome fields of its schema. Add `schema: implement` to a producer step of your own that reports replies, a change summary or a CI concern, and give a QA or review step a schema with its verdict; the shipped defaults already comply ([#105](https://github.com/szavadsky/agentic-factory/pull/105)).
+- **Breaking — prompt overlays:** guard optional variables with `defined(X)`; the prompt check no longer accepts `X is defined` ([#100](https://github.com/szavadsky/agentic-factory/pull/100)).
+- **Launch stops only on real prompt faults:** a prompt that does not exist, or can never render (syntax error, missing include, unknown variable), refuses the launch and names the file; `factory validate` catches missing prompts too. A problem that depends on a configured value only warns, so a sound setup is no longer blocked.
+- **Fewer wasted agent turns:** QA finishes only after writing its verdict, agents are told only the choices their turn accepts, a stray concern `dismiss` outside review is ignored instead of rejecting the result, and a broken or empty field-description overlay falls back to the shipped text.
+- **Cleaner PM backlog:** the PM closes concerns about gaps nothing can produce instead of filing tasks, can act on concerns that mention the factory's records folder, and no longer gets false "task file edited" reports from its own check.
+- **Contributors:** run tests with `bun run test` (one hang limit per suite); lint now catches a stale root `skills/` or `package.json`, and test inputs missing from the cache, before CI does.
+
 ## 2.1.1 — 2026-12-24
 
 - **Breaking:** prompt overlays — the architect/PM and delivery families complete the foundation shape (static instruction first, then a definitions block of short names) and full prompt-contract coverage (the temporary unmigrated-tops list is removed, so the check now applies to every shipped top and message); the new `pm-mode` message template, with a size budget, replaces `top/initial/pm`/`top/resumed/pm` mode overlays (move customizations to a `top/messages/pm-mode` overlay); the `done_allowed` prompt variable and the `outcome/outcome`/`rules/task-frontmatter` fragments are removed; definitions blocks can pull shared declarations with `- {% include 'definitions/<name>' %}`; a lost implementer session resumes via the new `top/resumed-denovo/implementer` prompt; and self-improve installs must copy `prompts/include/` with the top files, not tops alone.

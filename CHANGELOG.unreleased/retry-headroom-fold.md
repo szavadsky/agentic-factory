@@ -1,1 +1,0 @@
-- Contributors: the test runner no longer reserves part of a suite's wall for the retry of red files. The sweep gets the whole wall and the retry up to 120s of what is left, so a `--suite` run without an outer timeout now ends by 1800s instead of 1920s. A run cut by its gate's wall ends as a gate timeout, which the kernel reruns alone.
