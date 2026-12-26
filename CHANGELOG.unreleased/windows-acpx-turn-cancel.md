@@ -1,0 +1,1 @@
+- Windows: cancel acpx turns before kill; longer setup.

@@ -1,20 +1,19 @@
 /** Command lines, timeouts and the one-off setup process. */
 
 import path from "node:path";
+import { hostOs, type SandboxCommand } from "../../../core/os/index.js";
 import { runProcess } from "../../../core/proc.js";
-import type { SandboxCommand } from "../../../core/os/index.js";
 import { exitWithDetails, lastNonBannerLine } from "../../details.js";
 import type { Stop, TurnRequest } from "../../types.js";
 import { classifyAcpxError, isNoSessionError } from "../classify.js";
 import { acpxCommandLine } from "../command.js";
+import type { AcpxRunConfig, AcpxTurnOpaque } from "../config.js";
 import { acpxChildEnv } from "../options.js";
 import { acpxErrors } from "../transcript.js";
-import type { AcpxRunConfig, AcpxTurnOpaque } from "../config.js";
 import type { AcpxAgentRoute } from "../types.js";
-import type { AcpxRuntime, SetupFailure } from "./types.js";
 import type { AcpxSeam } from "./seam.js";
+import type { AcpxRuntime, SetupFailure } from "./types.js";
 
-const SETUP_TIMEOUT_SEC = 120;
 export const MAX_STDERR_BYTES = 64 * 1024;
 /** A slash command reuses the session; no model turn runs, so the bound is setup-sized. */
 export const COMMAND_TIMEOUTS: TurnRequest["timeouts"] = {
@@ -22,6 +21,15 @@ export const COMMAND_TIMEOUTS: TurnRequest["timeouts"] = {
   noProgressMs: 120_000,
   abortMs: 180_000,
 };
+
+/**
+ * The limit of one setup or probe command. acpx scans the whole process table
+ * through PowerShell on each connect and close, so a loaded Windows host needs
+ * more than the usual room.
+ */
+export function setupTimeoutSec(): number {
+  return hostOs().platform === "windows" ? 300 : 120;
+}
 
 export function turnConfig(
   runtime: AcpxRuntime,
@@ -58,6 +66,7 @@ export async function runSetup(
   sandbox?: SandboxCommand,
   route?: AcpxAgentRoute,
 ): Promise<SetupFailure | undefined> {
+  const timeoutSec = setupTimeoutSec();
   const spawnedAt = Date.now();
   let pid: number | undefined;
   const result = await runProcess({
@@ -67,7 +76,7 @@ export async function runSetup(
       routeEnv: route?.env,
     }),
     sandbox,
-    timeoutSec: SETUP_TIMEOUT_SEC,
+    timeoutSec,
     maxOutputBytes: 4 * 1024 * 1024,
     signal,
     seam: seam.seamId,
@@ -96,7 +105,7 @@ export async function runSetup(
       stop: {
         kind: "infra",
         cause: "timeout",
-        details: `acpx setup timeout waiting for ready (${SETUP_TIMEOUT_SEC * 1000}ms)`,
+        details: `acpx setup timeout waiting for ready (${timeoutSec * 1000}ms)`,
       },
       noSession: false,
     };
