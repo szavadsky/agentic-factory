@@ -7,14 +7,13 @@
 import { logger } from "../../../core/logger.js";
 import { hostOs } from "../../../core/os/index.js";
 import { runProcess } from "../../../core/proc.js";
+import { HARNESS_CANCEL_GRACE_MS } from "../../exit.js";
 import { acpxCommandLine } from "../command.js";
 import { acpxChildEnv } from "../options.js";
 import type { AcpxAgentRoute } from "../types.js";
 import { acpxGlobalArgs } from "./setup.js";
 import type { CancelRequest, CancelStage } from "./types.js";
 
-/** The longest the whole stage may hold back the kill. */
-const CANCEL_STAGE_MS = 5_000;
 /** Below the stage bound, leaving room for the killed command's output grace. */
 const CANCEL_COMMAND_SEC = 4.5;
 
@@ -77,7 +76,7 @@ export function startCancelStage(
   const target: CancelTarget = { ...request, route, sessionName };
   let timer: ReturnType<typeof setTimeout> | undefined;
   const bound = new Promise<false>((resolve) => {
-    timer = setTimeout(() => resolve(false), CANCEL_STAGE_MS);
+    timer = setTimeout(() => resolve(false), HARNESS_CANCEL_GRACE_MS);
   });
   const commandEnded = runCancelCommand(target);
   const done = (async () => {

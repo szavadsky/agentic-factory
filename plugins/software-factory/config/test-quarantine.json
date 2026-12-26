@@ -196,6 +196,11 @@
       "owner": "fast-suite-recensus"
     },
     {
+      "file": "test/harness/acpx-probe-window.test.ts",
+      "reason": "any window that opens and closes on the desktop during the run fails it (window-event-lost): 2 of 14 runs on 2026-12-26, on the base commit as well",
+      "owner": "fast-suite-recensus"
+    },
+    {
       "file": "test/harness/compaction-config.test.ts",
       "reason": "near the 20 s per-test bound on Windows under gate load: slowest test 18 s in the 2026-12-15 gate runs (flake risk)",
       "owner": "fast-suite-recensus"

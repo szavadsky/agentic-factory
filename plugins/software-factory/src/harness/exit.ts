@@ -18,6 +18,12 @@ export const HARNESS_TERM_GRACE_MS = 1_000;
 /** Final wait after SIGKILL before the exit path gives up waiting. */
 export const HARNESS_KILL_GRACE_MS = 500;
 
+/**
+ * Longest a turn's end asks the harness to cancel before the kill, on a host
+ * with no signal that does it (Windows). The kernel's settle grace includes it.
+ */
+export const HARNESS_CANCEL_GRACE_MS = 5_000;
+
 /** Grace after a harness turn returned while its group is still live. */
 export const HARNESS_LIVE_SETTLE_GRACE_MS = 2_000;
 

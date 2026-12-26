@@ -1,5 +1,6 @@
 import { describe, expect, it } from "bun:test";
 import path from "node:path";
+import { hostOs } from "../../src/core/os/index.js";
 import { waitForBatch } from "../../src/kernel/dispatch.js";
 import type { SteerWatch } from "../../src/kernel/dispatch-types.js";
 import {
@@ -28,7 +29,10 @@ describe("production timer windows", () => {
   it("keeps the debounce, tick, grace and push windows the tests rely on", () => {
     expect(STEER_DEBOUNCE_MS).toBe(60_000);
     expect(STEER_WATCH_TICK_MS).toBe(5_000);
-    expect(TIMEOUT_SETTLE_GRACE_MS).toBe(5_000);
+    // Windows adds the bound its adapter spends asking a harness to cancel.
+    expect(TIMEOUT_SETTLE_GRACE_MS).toBe(
+      hostOs().platform === "windows" ? 10_000 : 5_000,
+    );
     expect(DEFAULT_PUSH_TIMEOUT_SEC).toBe(30);
   });
 
