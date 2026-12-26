@@ -1,10 +1,8 @@
 # Windows dogfood: architect runs openai-codex/gpt-6.3-astra at high via omp;
 # every other role runs ember-free at max on omp with deepseek fallback;
 # architect fallback is anthropic/claude-opus-5-6 at xhigh on omp (claude
-# pool). The opencode, pi and claude-code harness blocks are now unused by
-# any alias: their acpx session probes timed out on this host (120 s
-# preflight) while the same ember model probes ok on omp, so every primary
-# switched to omp. base.yaml supplies the omp binding, limits, session
+# pool). No alias uses the acpx harness blocks below yet: they are the entries
+# to rotate roles onto. base.yaml supplies the omp binding, limits, session
 # store and worktree root.
 extends: base.yaml
 aliases:
@@ -191,18 +189,14 @@ aliases:
 
 harnesses:
   opencode:
-    # acpx refuses the base binding's raw `--agent "opencode acp"` string on
-    # Windows ("configure the agent with an argv array"), so the positional
-    # route runs here and completes turns against the installed data dir.
-    acpx:
-      agent: opencode
-      raw: false
     # Unanswered permission prompts stall then kill turns (3 QA crashes); claude-code already runs this.
     options: { args: [--approve-all] }
   pi:
     compaction: { enabled: true }
     acpx:
-      agent: pi
+      # acpx's built-in route pins an adapter that offers no effort above xhigh.
+      agent: pi-acp
+      raw: true
       stateDirs: [~/.pi]
       compact: true
       effort: { configId: thought_level }
@@ -211,14 +205,18 @@ harnesses:
   # conversation` tool call, 16512 -> 3492 tokens at $0.00 reported
   # (compaction-probe.md §1).
   claude-code:
-    compaction: { enabled: true }
+    options:
+      args: [--approve-all]
+      # The adapter's own CLI can lag the models this account has.
+      env:
+        CLAUDE_CODE_EXECUTABLE: C:/Users/Slava/AppData/Local/Microsoft/WinGet/Packages/Anthropic.ClaudeCode_Microsoft.Winget.Source_8wekyb3d8bbwe/claude.exe
+  # The CLI serves ACP itself here; acpx's built-in route needs a server binary
+  # that has no Windows build.
+  agy:
     acpx:
-      agent: claude
-      raw: false
-      stateDirs: [~/.claude]
-      compact: true
-      effort: { configId: effort }
-    options: { args: [--approve-all] }
+      agent: agy acp
+      raw: true
+      effort: { configId: thought_level }
 
 scouts:
   model: opencode-go/deepseek-v4.1-flash
