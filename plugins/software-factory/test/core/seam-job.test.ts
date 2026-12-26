@@ -162,6 +162,7 @@ describe("Windows job containment", () => {
       enrollProcess: () => {},
       activeProcesses: () => [],
       terminate: () => {},
+      release: () => {},
       close: () => {
         throw new Error("close boom");
       },
@@ -208,6 +209,7 @@ describe("Windows job containment", () => {
       terminate: () => {
         throw new Error("terminate boom");
       },
+      release: () => {},
       close: () => {
         closeCalled = true;
       },
@@ -225,6 +227,7 @@ describe("Windows job containment", () => {
       terminate: () => {
         throw new Error("terminate boom");
       },
+      release: () => {},
       close: () => {
         throw new Error("close boom");
       },
@@ -241,6 +244,7 @@ describe("Windows job containment", () => {
       enrollProcess: () => {},
       activeProcesses: () => [4242],
       terminate: () => {},
+      release: () => {},
       close: () => {},
     };
     const { failure } = await launchWithFakeJob(job);
@@ -319,6 +323,7 @@ process.exit(7);
         },
         activeProcesses: () => [],
         terminate: () => {},
+        release: () => {},
         close: () => {},
       };
       const spy = spyOn(hostOs(), "createJobContainment").mockImplementation(
@@ -382,6 +387,7 @@ process.exit(7);
         terminate: () => {
           calls.push("terminate");
         },
+        release: () => {},
         close: () => {
           calls.push("close");
         },

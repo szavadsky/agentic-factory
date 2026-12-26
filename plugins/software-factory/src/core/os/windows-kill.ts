@@ -4,12 +4,14 @@
  * `taskkill` spawn inside a timed sweep.
  */
 
-import { dlopen, FFIType } from "bun:ffi";
+import { dlopen, FFIType, ptr } from "bun:ffi";
 import type { WindowsProcessReader, WindowsProcessRow } from "./types.js";
 import type { WindowsKillSymbols } from "./windows-kill-types.js";
 
 /** `PROCESS_TERMINATE`: the access right `TerminateProcess` requires. */
 const PROCESS_TERMINATE = 0x0001;
+/** `PROCESS_QUERY_LIMITED_INFORMATION`: enough to read creation time from the same handle. */
+const PROCESS_QUERY_LIMITED_INFORMATION = 0x1000;
 /** The exit code `TerminateProcess` reports for a killed process. */
 const TERMINATE_EXIT_CODE = 1;
 
@@ -25,6 +27,10 @@ function openKillSymbols(): WindowsKillSymbols {
       args: [FFIType.u32, FFIType.u32, FFIType.u32],
       returns: FFIType.ptr,
     },
+    GetProcessTimes: {
+      args: [FFIType.ptr, FFIType.ptr, FFIType.ptr, FFIType.ptr, FFIType.ptr],
+      returns: FFIType.i32,
+    },
     TerminateProcess: {
       args: [FFIType.ptr, FFIType.u32],
       returns: FFIType.u32,
@@ -35,10 +41,32 @@ function openKillSymbols(): WindowsKillSymbols {
     },
   });
   return {
-    terminateProcess: (pid) => {
-      const handle = symbols.OpenProcess(PROCESS_TERMINATE, 0, pid);
+    terminateProcess: (pid, createTicks) => {
+      const handle = symbols.OpenProcess(
+        PROCESS_TERMINATE | PROCESS_QUERY_LIMITED_INFORMATION,
+        0,
+        pid,
+      );
       if (!handle) return false;
       try {
+        if (createTicks !== 0n) {
+          const creation = new BigUint64Array(1);
+          const exit = new BigUint64Array(1);
+          const kernel = new BigUint64Array(1);
+          const user = new BigUint64Array(1);
+          if (
+            symbols.GetProcessTimes(
+              handle,
+              ptr(creation),
+              ptr(exit),
+              ptr(kernel),
+              ptr(user),
+            ) === 0
+          ) {
+            return false;
+          }
+          if (creation[0] !== createTicks) return false;
+        }
         return symbols.TerminateProcess(handle, TERMINATE_EXIT_CODE) !== 0;
       } finally {
         symbols.CloseHandle(handle);
@@ -111,7 +139,11 @@ export function killProcessTree(
   } catch {
     rows = [];
   }
+  const createTicksByPid = new Map<number, bigint>();
+  for (const row of rows) {
+    createTicksByPid.set(row.pid, row.createTicks);
+  }
   for (const pid of treePids(root, rows)) {
-    kill.terminateProcess(pid);
+    kill.terminateProcess(pid, createTicksByPid.get(pid) ?? 0n);
   }
 }

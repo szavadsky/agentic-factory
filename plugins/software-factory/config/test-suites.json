@@ -739,6 +739,7 @@
         "test/core/os.test.ts",
         "test/core/proc-windows-abort-fake-table.test.ts",
         "test/core/proc-windows-abort.test.ts",
+        "test/core/proc-shell-job.test.ts",
         "test/core/seam-end.test.ts",
         "test/core/seam-job.test.ts",
         "test/core/seam-settle-proof.test.ts",

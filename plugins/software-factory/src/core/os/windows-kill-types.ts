@@ -6,5 +6,9 @@
 
 /** The native tree-kill binding; tests inject fakes instead of the library. */
 export interface WindowsKillSymbols {
-  terminateProcess(pid: number): boolean;
+  /**
+   * Terminates `pid` only while its creation FILETIME still equals
+   * `createTicks`; zero ticks is unknown and terminates unconditionally.
+   */
+  terminateProcess(pid: number, createTicks: bigint): boolean;
 }

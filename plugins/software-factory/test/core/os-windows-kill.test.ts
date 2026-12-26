@@ -2,7 +2,14 @@ import { describe, expect, it } from "bun:test";
 import { spawn } from "node:child_process";
 import path from "node:path";
 import { hostOs } from "../../src/core/os/index.js";
-import { readPids, waitDead, waitForCondition } from "../helpers/process.js";
+import { killProcessTree } from "../../src/core/os/windows-kill.js";
+import {
+  killPids,
+  readPids,
+  spawnNativeSleeper,
+  waitDead,
+  waitForCondition,
+} from "../helpers/process.js";
 import { makeTmp } from "../helpers/tmp.js";
 import { SPAWN_ALLOWANCE_MS } from "../helpers/host-latency.js";
 
@@ -76,6 +83,28 @@ describe("Windows forceful tree kill (live)", () => {
         expect(alive).toEqual([]);
       } finally {
         if (child.pid) hostOs().killGroup(child.pid, "SIGKILL");
+      }
+    },
+  );
+
+  it.skipIf(process.platform !== "win32")(
+    "skips a pid whose listed creation time differs and still kills an unknown one",
+    async () => {
+      const mismatched = spawnNativeSleeper();
+      const unknown = spawnNativeSleeper();
+      try {
+        killProcessTree(mismatched, () => [
+          { pid: mismatched, ppid: 0, createTicks: 1n },
+        ]);
+        expect(hostOs().isProcessAlive(mismatched)).toBe(true);
+
+        killProcessTree(unknown, () => [
+          { pid: unknown, ppid: 0, createTicks: 0n },
+        ]);
+        expect(await waitDead([unknown])).toEqual([]);
+      } finally {
+        killPids([mismatched, unknown]);
+        await waitDead([mismatched, unknown]);
       }
     },
   );

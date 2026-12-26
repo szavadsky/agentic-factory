@@ -72,11 +72,11 @@ function openJobSymbols(): WindowsJobSymbols {
   };
   return {
     createJobObject: () => symbols.CreateJobObjectW(null, null),
-    setKillOnJobClose: (job) => {
+    setKillOnJobClose: (job, enabled) => {
       const buffer = new ArrayBuffer(EXTENDED_LIMIT_BYTES);
       new DataView(buffer).setUint32(
         LIMIT_FLAGS_OFFSET,
-        KILL_ON_JOB_CLOSE,
+        enabled ? KILL_ON_JOB_CLOSE : 0,
         true,
       );
       return (
@@ -141,7 +141,7 @@ function jobContainment(symbols: WindowsJobSymbols): JobContainment {
   }
   let closed = false;
   try {
-    if (!symbols.setKillOnJobClose(job)) {
+    if (!symbols.setKillOnJobClose(job, true)) {
       throw new Error(
         `could not limit a Windows job object (error ${symbols.lastError()})`,
       );
@@ -169,6 +169,16 @@ function jobContainment(symbols: WindowsJobSymbols): JobContainment {
           `could not terminate the Windows job (error ${symbols.lastError()})`,
         );
       }
+    },
+    release: () => {
+      if (closed) return;
+      if (!symbols.setKillOnJobClose(requireOpen(), false)) {
+        throw new Error(
+          `could not release the Windows job without terminating its members (error ${symbols.lastError()})`,
+        );
+      }
+      closed = true;
+      symbols.closeHandle(job);
     },
     close: () => {
       if (closed) return;

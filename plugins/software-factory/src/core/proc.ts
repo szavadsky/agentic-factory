@@ -7,6 +7,7 @@ import { headlessSpawnOptions } from "./os/headless-spawn.js";
 import { hostOs, type Os, type SandboxCommand } from "./os/index.js";
 import { nodeSpawnedProcess } from "./os/spawned-process.js";
 import type { SpawnedProcess } from "./os/types.js";
+import { mergeJob, ProcessJob, spawnForRun } from "./proc-job.js";
 import { spawnSeamProcess } from "./seam-job.js";
 import {
   maySignalClaim,
@@ -162,6 +163,7 @@ class ProcessRun {
   private graceTimer: NodeJS.Timeout | undefined;
   private graceImmediate: NodeJS.Immediate | undefined;
   private onAbort: (() => void) | undefined;
+  private job: ProcessJob | undefined;
 
   constructor(
     private readonly options: RunProcessOptions,
@@ -212,16 +214,19 @@ class ProcessRun {
       this.begin(child);
       return;
     }
-    const spawned = spawnChild(
+    const spawned = spawnForRun(
+      this.options.cmd,
       executable,
       args,
       this.options.cwd,
       applySpecEnv(processEnv(this.options), this.spec.env, this.options.env),
+      spawnChild,
     );
     if ("stderr" in spawned) {
       this.failStart(spawned.stderr);
       return;
     }
+    this.job = spawned.job;
     this.begin(spawned.child);
   }
 
@@ -287,6 +292,7 @@ class ProcessRun {
       this.exitSignal = signal ?? undefined;
       this.leaderExited = true;
       unregisterChildGroup(this.leaderStart);
+      if (this.terminationCause === undefined) this.job?.release();
       this.scheduleGraceFinish();
     });
     this.child.on("close", () => {
@@ -328,7 +334,7 @@ class ProcessRun {
     );
     const outputDroppedBytes =
       this.stdoutRing.droppedBytes + this.stderrRing.droppedBytes;
-    const cleanupUnresolved = this.unverifiedTermination();
+    const cleanupUnresolved = mergeJob(this.job, this.unverifiedTermination());
     return {
       code: this.exitCode,
       signal: this.exitSignal,
@@ -347,6 +353,7 @@ class ProcessRun {
 
   private finish(): void {
     if (this.settled) return;
+    if (this.job?.deferFinish(() => this.finish())) return;
     this.settled = true;
     this.cleanup();
     this.resolve(this.result({}));
@@ -367,6 +374,7 @@ class ProcessRun {
   }
 
   private cleanup(): void {
+    this.job?.close();
     // Emit any partial multi-byte tail held by the stream decoders.
     const stdoutTail = this.stdoutDecoder.end();
     if (stdoutTail) this.options.onOutput?.("stdout", stdoutTail);
@@ -416,6 +424,11 @@ class ProcessRun {
   private killGroup(): void {
     if (this.leaderExited) return;
     const pid = this.child.pid;
+    if (this.job !== undefined) {
+      this.job.terminate(pid, this.options.onBeforeKill);
+      this.signalSent = true;
+      return;
+    }
     if (!pid || pid <= 0) {
       killGroupNow(this.child, this.os);
       this.signalSent = true;
