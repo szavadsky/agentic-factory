@@ -156,6 +156,9 @@ function observeJob(
         onTerminate(delegate.activeProcesses() ?? []);
         delegate.terminate();
       },
+      release: () => {
+        delegate.release();
+      },
       close: () => {
         delegate.close();
         onClose();
@@ -366,6 +369,7 @@ describe("gate seam job ownership", () => {
         terminate: () => {
           throw new Error("terminate boom");
         },
+        release: () => {},
         close: () => {},
       };
       const created = spyOn(hostOs(), "createJobContainment").mockReturnValue(
@@ -408,6 +412,7 @@ describe("gate seam job ownership", () => {
       terminate: () => {
         calls.push("terminate");
       },
+      release: () => {},
       close: () => {
         calls.push("close");
       },

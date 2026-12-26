@@ -3,6 +3,7 @@
 import type { SandboxCommand } from "../../../core/os/index.js";
 import type { TurnRequest } from "../../types.js";
 import type { AcpxRunConfig } from "../config.js";
+import type { AcpxAgentRoute } from "../types.js";
 import type { AcpxTranscriptParser } from "../transcript.js";
 import { PromptProcessRun } from "./process-run.js";
 import type { AcpxRuntime, PromptProcessResult } from "./types.js";
@@ -23,6 +24,7 @@ export function runPromptProcess(
   onDeadline?: TurnRequest["onDeadline"],
   prompt?: string,
   seam?: AcpxSeam,
+  route?: AcpxAgentRoute,
 ): Promise<PromptProcessResult> {
   if (signal?.aborted) {
     return Promise.resolve({
@@ -49,6 +51,7 @@ export function runPromptProcess(
       onDeadline,
       prompt,
       seam,
+      route,
     ).start();
   });
 }

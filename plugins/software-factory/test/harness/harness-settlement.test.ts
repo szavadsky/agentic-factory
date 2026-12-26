@@ -182,6 +182,7 @@ setInterval(() => {}, 1000);
         terminate: () => {
           calls.push("terminate");
         },
+        release: () => {},
         close: () => {
           calls.push("close");
         },
@@ -224,6 +225,7 @@ setInterval(() => {}, 1000);
         terminate: () => {
           calls.push("terminate");
         },
+        release: () => {},
         close: () => {
           calls.push("close");
           throw new Error("close boom");

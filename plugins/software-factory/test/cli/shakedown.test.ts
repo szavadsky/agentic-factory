@@ -74,6 +74,11 @@ function fakePinDir(
 function seedRepo(): TmpRepo {
   const repo = createTmpRepo();
   repo.writeFile(".gitignore", "node_modules\n");
+  fs.cpSync(
+    path.join(PACKAGE_ROOT, "src/core"),
+    path.join(repo.dir, "plugins/software-factory/src/core"),
+    { recursive: true },
+  );
   for (const pkgRel of [
     "scripts/shakedown-make-repo.ts",
     "scripts/shakedown-run.ts",
@@ -81,32 +86,6 @@ function seedRepo(): TmpRepo {
     "src/cli/commands/bootstrap-dispatch.ts",
     "src/cli/commands/promote.ts",
     "src/cli/commands/types.ts",
-    "src/core/env.ts",
-    "src/core/json.ts",
-    "src/core/text.ts",
-    "src/core/seam-marker.ts",
-    "src/core/scratch-owner.ts",
-    "src/core/scratch-owner-types.ts",
-    "src/core/package-root.ts",
-    "src/core/logger.ts",
-    "src/core/logger-types.ts",
-    "src/core/os/index.ts",
-    "src/core/os/shared.ts",
-    "src/core/os/spawned-process.ts",
-    "src/core/os/types.ts",
-    "src/core/os/linux.ts",
-    "src/core/os/darwin.ts",
-    "src/core/os/windows.ts",
-    "src/core/os/windows-job.ts",
-    "src/core/os/windows-job-types.ts",
-    "src/core/os/windows-create-process.ts",
-    "src/core/os/windows-kill.ts",
-    "src/core/os/windows-kill-types.ts",
-    "src/core/os/windows-lock.ts",
-    "src/core/os/windows-cwd.ts",
-    "src/core/os/windows-spawn.ts",
-    "src/core/os/windows-scratch.ts",
-    "src/core/os/shell-scratch.ts",
     "src/kernel/pins-root.ts",
   ]) {
     repo.writeFile(

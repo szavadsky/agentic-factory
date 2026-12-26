@@ -6,13 +6,10 @@ import { acpxTurnSandbox } from "../sandbox.js";
 import { AcpxTranscriptParser } from "../transcript.js";
 import { usageFromAcpxSessionText } from "../usage.js";
 import type { AcpxConfig, AcpxRunConfig } from "../config.js";
-import type { AcpxCommandResult } from "../types.js";
+import type { AcpxAgentRoute, AcpxCommandResult } from "../types.js";
 import type { AcpxRuntime } from "./types.js";
-import {
-  COMMAND_TIMEOUTS,
-  acpxAgentSelection,
-  acpxGlobalArgs,
-} from "./setup.js";
+import { resolveAcpxAgentRoute } from "../raw-route.js";
+import { COMMAND_TIMEOUTS, acpxGlobalArgs } from "./setup.js";
 import { runPromptProcess } from "./process.js";
 import type { AcpxSeam } from "./seam.js";
 
@@ -32,13 +29,23 @@ export async function runAcpxCommand(
   signal?: AbortSignal,
   sandbox = acpxTurnSandbox(runtime, config, ref.cwd),
   seam?: AcpxSeam,
+  route?: AcpxAgentRoute,
 ): Promise<AcpxCommandResult> {
+  const activeRoute =
+    route ?? (await resolveAcpxAgentRoute(config, { cwd: ref.cwd }));
   const globals = acpxGlobalArgs(config, ref.cwd);
-  const selection = acpxAgentSelection(config);
-  // The raw --agent route has no positional agent: the prompt verb follows the
-  // selection. A positional agent takes `-s` and the command directly.
-  const verb = config.raw ? ["prompt"] : [];
-  const args = [...globals, ...selection, ...verb, "-s", ref.id, "-f", "-"];
+  // The --agent flag route has no positional agent: the prompt verb follows
+  // the selection. A positional agent takes `-s` and the command directly.
+  const verb = activeRoute.positionalAgent ? [] : ["prompt"];
+  const args = [
+    ...globals,
+    ...activeRoute.selection,
+    ...verb,
+    "-s",
+    ref.id,
+    "-f",
+    "-",
+  ];
   const parser = new AcpxTranscriptParser(config.usage?.fields);
   const result = await runPromptProcess(
     runtime,
@@ -54,6 +61,7 @@ export async function runAcpxCommand(
     undefined,
     command,
     seam,
+    activeRoute,
   );
   if (result.settlementError) throw result.settlementError;
   return {
@@ -78,6 +86,7 @@ export async function readAcpxSessionUsage(
   signal?: AbortSignal,
   sandbox?: SandboxCommand,
   seam?: AcpxSeam,
+  route?: AcpxAgentRoute,
 ): Promise<Usage | undefined> {
   const command = config.usage?.command;
   if (!command) return undefined;
@@ -89,6 +98,7 @@ export async function readAcpxSessionUsage(
     signal,
     sandbox,
     seam,
+    route,
   );
   if (
     result.aborted ||

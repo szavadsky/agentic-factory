@@ -30,11 +30,33 @@ export function createAcpxStub(opts: AcpxStubOptions = {}): AcpxStub {
   const script = `import { recordStubOwner } from ${JSON.stringify(OWNER_MODULE)}; import fs from "node:fs";
 import path from "node:path"; import { spawnSync } from "node:child_process";
 const args = process.argv.slice(2);
+if (process.platform === "win32" && args.includes("--agent")) {
+  fs.writeSync(2, "Raw agent command strings are not supported on Windows. Configure the agent with an argv array\\n");
+  process.exit(1);
+}
+const rawAgentName = process.platform === "win32"
+  ? args.find((arg) => typeof arg === "string" && arg.startsWith("factory-raw-"))
+  : undefined;
+if (rawAgentName) {
+  const rawConfigPath = path.join(process.env.USERPROFILE ?? "", ".acpx", "config.json");
+  let rawEntry;
+  try {
+    const rawConfig = JSON.parse(fs.readFileSync(rawConfigPath, "utf8"));
+    rawEntry = rawConfig && rawConfig.agents ? rawConfig.agents[rawAgentName] : undefined;
+  } catch {
+    rawEntry = undefined;
+  }
+  if (!rawEntry || !Array.isArray(rawEntry.argv)) {
+    fs.writeSync(2, "Unknown acpx agent " + JSON.stringify(rawAgentName) + ": no argv array in " + rawConfigPath + "\\n");
+    process.exit(1);
+  }
+}
 const logPath = ${JSON.stringify(logPath)};
 const readyPath = ${JSON.stringify(readyPath)};
 const stateDir = ${JSON.stringify(stateDir)};
 const envFile = ${js.envFileJs};
 fs.mkdirSync(stateDir, { recursive: true });
+fs.appendFileSync(path.join(stateDir, "pids"), process.pid + "\\n");
 const flag = (names) => {
   for (const name of names) {
     const index = args.indexOf(name);
@@ -79,6 +101,7 @@ const omitPromptResult = ${js.omitPromptResultJs};
 const errorAfterResult = ${js.errorAfterResultJs};
 const hangAfterResult = ${js.hangAfterResultJs};
 const sigintOnPrompt = ${js.sigintOnPromptJs};
+const cancelCommand = ${js.cancelCommandJs};
 const sessionFile = (name) => path.join(stateDir, "session-" + name);
 const sessionUsageFile = (name) => path.join(stateDir, "usage-" + name);
 const addSessionUsage = (name, amount) => {
@@ -188,6 +211,19 @@ if (args.includes("set")) {
   process.exit(0);
 }
 
+if (args.includes("cancel")) {
+  if (cancelCommand === "hang") {
+    ${STUB_HANG}
+  }
+  if (cancelCommand === "fail") {
+    fs.writeSync(2, "cancel refused\\n");
+    process.exit(1);
+  }
+  fs.writeFileSync(path.join(stateDir, "cancel-" + session), "");
+  emit({ action: "cancel_result", cancelled: true });
+  process.exit(0);
+}
+
 // Only prompt-phase invocations reach here; setup commands exited above.
 if (envFile) fs.writeFileSync(envFile, JSON.stringify(process.env));
 if (process.env.ACPX_STUB_PID_FILE) fs.writeFileSync(process.env.ACPX_STUB_PID_FILE, String(process.pid));
@@ -223,6 +259,18 @@ const chunk = (text, messageId) => {
   if (messageId) update.messageId = messageId;
   emit({ jsonrpc: "2.0", method: "session/update", params: { sessionId, update } });
 };
+
+// A long turn that only acpx's own cancel ends; "started" answers the prompt
+// request first, so the response tier is already spent.
+if (mode === "await_cancel" || mode === "await_cancel_started") {
+  if (mode === "await_cancel_started") startPrompt();
+  while (!fs.existsSync(path.join(stateDir, "cancel-" + session))) {
+    await new Promise((resolve) => setTimeout(resolve, 20));
+  }
+  fs.writeFileSync(path.join(stateDir, "cancelled-" + session), "");
+  emit({ jsonrpc: "2.0", id: 7, result: { stopReason: "cancelled" } });
+  process.exit(0);
+}
 
 // A slash command is the whole prompt: answer it with the adapter's frames.
 if (prompt === "/session") {
@@ -358,20 +406,29 @@ process.exit(promptExitCode);
           .map((line) => JSON.parse(line) as AcpxInvocation)
       : [];
 
+  const stateNames = (prefix: string): string[] => {
+    if (!fs.existsSync(stateDir)) return [];
+    return fs
+      .readdirSync(stateDir)
+      .filter((name) => name.startsWith(prefix))
+      .map((name) => name.slice(prefix.length))
+      .sort();
+  };
+
   const stub: AcpxStub = {
     binary,
     cleanup: () => {
       unregisterCleanup();
       removeStubTree(dir);
     },
-    sessionNames: () => {
-      if (!fs.existsSync(stateDir)) return [];
-      return fs
-        .readdirSync(stateDir)
-        .filter((name) => name.startsWith("session-"))
-        .map((name) => name.slice("session-".length))
-        .sort();
-    },
+    sessionNames: () => stateNames("session-"),
+    cancelledSessions: () => stateNames("cancelled-"),
+    pids: () =>
+      fs
+        .readFileSync(path.join(stateDir, "pids"), "utf8")
+        .split("\n")
+        .filter(Boolean)
+        .map(Number),
     closeSession: (name: string) =>
       fs.rmSync(path.join(stateDir, `session-${name}`), { force: true }),
     waitForReady: async () => {

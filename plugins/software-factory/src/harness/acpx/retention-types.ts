@@ -3,7 +3,11 @@
 export interface AcpxSessionRetentionOptions {
   /** Artifacts older than this many hours are removed. */
   retentionHours: number;
-  /** The acpx home directory (`~`); ignored when `sessionsDir` is given. */
+  /**
+   * Explicit user home override for tests: names the user store root and the
+   * factory homes root; production defaults use env rules for the store and
+   * `os.homedir()` for factory homes.
+   */
   homeDir?: string;
   /** The global acpx sessions store; defaults to `<homeDir>/.acpx/sessions`. */
   sessionsDir?: string;
@@ -20,6 +24,8 @@ export interface AcpxSessionRetentionResult {
   removedRecords: number;
   removedCompanionFiles: number;
   removedTempEntries: number;
+  /** Factory-owned raw-agent acpx homes removed after their store emptied. */
+  removedHomes: number;
   preservedActiveSessions: number;
   preservedRecentSessions: number;
   bytesFreed: number;

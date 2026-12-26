@@ -26,7 +26,8 @@ import {
   zeroUsageStop,
 } from "./attempts.js";
 import { AcpxSeam, settleAcpxSeam } from "./seam.js";
-import { acpxAgentSelection, acpxGlobalArgs, turnConfig } from "./setup.js";
+import { resolveAcpxAgentRoute } from "../raw-route.js";
+import { acpxGlobalArgs, turnConfig } from "./setup.js";
 
 /** One attempt: every spawn joins one seam, and the seam ends with the attempt. */
 async function runAttempt(
@@ -160,7 +161,8 @@ export async function runAcpxTurn(
   // only resumes cwd-matching sessions; a stray record starts de novo.
   const resume = resumeId(runtime, req);
   const globals = acpxGlobalArgs(config, req.cwd);
-  const selection = acpxAgentSelection(config);
+  const route = await resolveAcpxAgentRoute(config, { cwd: req.cwd });
+  const selection = route.selection;
   const outcomeDir = req.outcomePath
     ? path.dirname(path.resolve(req.cwd, req.outcomePath))
     : "";
@@ -179,6 +181,7 @@ export async function runAcpxTurn(
     model,
     wire,
     globals,
+    route,
     selection,
     resume,
     name: resume ?? freshName(runtime),

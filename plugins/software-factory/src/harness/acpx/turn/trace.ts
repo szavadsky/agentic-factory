@@ -13,13 +13,20 @@ export class AcpxProcessTracer {
   private startView: AcpxProcessSample | undefined;
   private recordId: string | undefined;
 
-  constructor(private readonly sessionName: string | undefined) {}
+  constructor(
+    private readonly sessionName: string | undefined,
+    private readonly homeDir?: string,
+  ) {}
 
   /** Records the start view once the prompt child has a pid. */
   start(cliPid: number): void {
     const sessionName = this.sessionName;
     if (!sessionName) return;
-    const sampled = sampleAcpxProcesses({ sessionName, cliPid });
+    const sampled = sampleAcpxProcesses({
+      sessionName,
+      cliPid,
+      ...(this.homeDir !== undefined ? { homeDir: this.homeDir } : {}),
+    });
     this.startView = sampled.sample;
     this.recordId = sampled.recordId;
   }
@@ -40,6 +47,7 @@ export class AcpxProcessTracer {
     const sampled = sampleAcpxProcesses({
       sessionName,
       cliPid,
+      ...(this.homeDir !== undefined ? { homeDir: this.homeDir } : {}),
       ...(this.recordId !== undefined ? { recordId: this.recordId } : {}),
     });
     const startView = start.cliPid === cliPid ? start : { ...start, cliPid };

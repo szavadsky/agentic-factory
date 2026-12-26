@@ -1,5 +1,8 @@
 import { describe, expect, it } from "bun:test";
+import { spawnSync } from "node:child_process";
+import fs from "node:fs";
 import path from "node:path";
+import { hostOs } from "../../src/core/os/index.js";
 import type { AcpxConfig } from "../../src/harness/acpx/config.js";
 import { AcpxHarness } from "../../src/harness/acpx/harness.js";
 import { acpxRequest } from "./acpx-request.js";
@@ -31,6 +34,7 @@ const AGENT_C_USAGE = {
 };
 
 const request = acpxRequest("vendor/mini-flash");
+const WINDOWS = hostOs().platform === "windows";
 
 describe("AcpxHarness raw route", () => {
   registerAcpxHarnessRawRoutePart1();
@@ -92,12 +96,44 @@ async function runsRawAgentSetsEffortRecordsUsagePart2(
   scope: Awaited<ReturnType<typeof runsRawAgentSetsEffortRecordsUsagePart1>>,
 ) {
   const { create, set, prompt, result } = scope;
+  if (WINDOWS) {
+    // On Windows the raw agent runs as a positional acpx agent entry from a
+    // factory-owned home; there is no --agent flag and no prompt verb.
+    for (const args of [create, set, prompt])
+      expect(args).not.toContain("--agent");
+    const agentName = create[create.indexOf("--model") + 2]!;
+    expect(agentName).toMatch(/^factory-raw-/);
+    expect(set[set.indexOf("--model") + 2]).toBe(agentName);
+    expect(prompt[prompt.indexOf("--model") + 2]).toBe(agentName);
+    expect(create.indexOf(agentName)).toBeLessThan(create.indexOf("sessions"));
+    expect(set.indexOf(agentName)).toBeLessThan(set.indexOf("set"));
+    expect(prompt.indexOf(agentName)).toBeLessThan(prompt.indexOf("-s"));
+    expect(set.slice(set.indexOf("set"))).toEqual(["set", "effort", "high"]);
+    expect(set.slice(set.indexOf("-s"))).toEqual([
+      "-s",
+      result.session!.id,
+      "set",
+      "effort",
+      "high",
+    ]);
+    expect(set[set.indexOf("--model") + 1]).toBe("vendor/mini-flash");
+    expect(set.indexOf("--model")).toBeLessThan(set.indexOf("-s"));
+    expect(prompt[prompt.indexOf("--model") + 1]).toBe("vendor/mini-flash");
+    expect(prompt.indexOf("--model")).toBeLessThan(prompt.indexOf("-s"));
+    expect(prompt.slice(prompt.indexOf("-s"))).toEqual([
+      "-s",
+      result.session!.id,
+      "-f",
+      "-",
+    ]);
+    return;
+  }
   for (const [args, verb] of [
     [create, "sessions"],
     [set, "set"],
     [prompt, "prompt"],
   ] as const) {
-    // The raw route has no positional agent: `--agent` is global and must
+    // The flag route has no positional agent: `--agent` is global and must
     // precede the subcommand.
     expect(args[args.indexOf("--agent") + 1]).toMatch(/(^|\/)agent-c acp$/);
     expect(args.indexOf("--agent")).toBeLessThan(args.indexOf(verb));
@@ -110,7 +146,7 @@ async function runsRawAgentSetsEffortRecordsUsagePart2(
     "high",
   ]);
   // The set carries the model the prompt would: acpx resolves agent options
-  // only in a model context, and the raw route has no agent arg to hang it on.
+  // only in a model context, and the flag route has no agent arg to hang it on.
   expect(set[set.indexOf("--model") + 1]).toBe("vendor/mini-flash");
   expect(set.indexOf("--model")).toBeLessThan(set.indexOf("set"));
   expect(set.indexOf("--model")).toBeLessThan(set.indexOf("--agent"));
@@ -197,13 +233,18 @@ function registerAcpxHarnessRawRoutePart2(): void {
         record.prompt?.startsWith("second"),
       );
       expect(prompt).toHaveLength(1);
-      expect(prompt[0]!.args.slice(prompt[0]!.args.indexOf("prompt"))).toEqual([
-        "prompt",
-        "-s",
-        first.session!.id,
-        "-f",
-        "-",
-      ]);
+      if (WINDOWS) {
+        expect(prompt[0]!.args.slice(prompt[0]!.args.indexOf("-s"))).toEqual([
+          "-s",
+          first.session!.id,
+          "-f",
+          "-",
+        ]);
+      } else {
+        expect(
+          prompt[0]!.args.slice(prompt[0]!.args.indexOf("prompt")),
+        ).toEqual(["prompt", "-s", first.session!.id, "-f", "-"]);
+      }
     } finally {
       stub.cleanup();
     }
@@ -237,3 +278,22 @@ function registerAcpxHarnessRawRoutePart3(): void {
     }
   });
 }
+
+it.skipIf(!WINDOWS)(
+  "refuses a factory-raw agent missing from the user's acpx config",
+  () => {
+    const stub = createAcpxStub();
+    try {
+      const emptyHome = path.join(path.dirname(stub.binary), "empty-home");
+      fs.mkdirSync(emptyHome, { recursive: true });
+      const result = spawnSync(stub.binary, ["factory-raw-missing"], {
+        encoding: "utf8",
+        env: { ...process.env, USERPROFILE: emptyHome },
+      });
+      expect(result.status).toBe(1);
+      expect(result.stderr).toContain("factory-raw-missing");
+    } finally {
+      stub.cleanup();
+    }
+  },
+);

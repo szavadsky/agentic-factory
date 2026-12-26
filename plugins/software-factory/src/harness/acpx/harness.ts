@@ -16,6 +16,7 @@ import type {
 import { packageBinDir, resolveAcpxCommand } from "./command.js";
 import { acpxArgs, acpxEnv, acpxEnvAppend, appendEnvPath } from "./options.js";
 import { probeAcpxAuth, probeAcpxModel } from "./probe.js";
+import { resolveAcpxAgentRoute } from "./raw-route.js";
 import {
   type AcpxRuntime,
   readAcpxSessionUsage,
@@ -107,11 +108,16 @@ export class AcpxHarness implements Harness {
         `acpx harness "${this.id}" is not configured for compaction`,
       );
     }
+    const route = await resolveAcpxAgentRoute(config, { cwd: ref.cwd });
     const result = await runAcpxCommand(
       this.runtime,
       config,
       ref,
       this.compactCommand,
+      undefined,
+      undefined,
+      undefined,
+      route,
     );
     const error = result.summary.errors.at(-1);
     if (error) {
@@ -139,7 +145,15 @@ export class AcpxHarness implements Harness {
     // The usage command's totals are cumulative, so the compaction's own tokens
     // sit between the baseline recorded on the ref and the next turn. Refresh
     // it here (no model turn) and report the delta as the compaction's spend.
-    const cumulative = await readAcpxSessionUsage(this.runtime, config, ref);
+    const cumulative = await readAcpxSessionUsage(
+      this.runtime,
+      config,
+      ref,
+      undefined,
+      undefined,
+      undefined,
+      route,
+    );
     if (!cumulative) return { session: compacted };
     const session = { ...compacted, cumulativeUsage: cumulative };
     if (!ref.cumulativeUsage) return { session };

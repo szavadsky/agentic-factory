@@ -33,12 +33,14 @@ import {
   type AcpxTranscriptParser,
   openAcpxTranscript,
 } from "../transcript.js";
+import type { AcpxAgentRoute } from "../types.js";
+import { startCancelStage } from "./cancel.js";
 import { AcpxConsoleReport } from "./console-report.js";
 import { AcpxSeam, settleAcpxSeam } from "./seam.js";
 import { MAX_STDERR_BYTES } from "./setup.js";
 import { AcpxTierBounds } from "./tiers.js";
-import type { AcpxRuntime, PromptProcessResult } from "./types.js";
 import { AcpxProcessTracer } from "./trace.js";
+import type { AcpxRuntime, CancelStage, PromptProcessResult } from "./types.js";
 
 /** Stdout lines kept as evidence, and each line's cut. */
 const TRANSCRIPT_TAIL_LINES = 5;
@@ -79,6 +81,9 @@ export class PromptProcessRun {
   private tail: string[] = [];
   private exitResolve: (() => void) | undefined;
   private readonly exited: Promise<void>;
+  /** Resolves at the leader's exit, ahead of `exited`, which waits for settlement. */
+  private readonly leader = Promise.withResolvers<void>();
+  private cancelStage: CancelStage | undefined;
   private readonly tracer: AcpxProcessTracer;
   private readonly tiers: AcpxTierBounds;
 
@@ -97,6 +102,7 @@ export class PromptProcessRun {
     onDeadline?: TurnRequest["onDeadline"],
     private readonly prompt?: string,
     seam?: AcpxSeam,
+    private readonly route?: AcpxAgentRoute,
   ) {
     this.ownsSeam = seam === undefined;
     this.seam = seam ?? new AcpxSeam(cwd);
@@ -105,7 +111,7 @@ export class PromptProcessRun {
     this.exited = new Promise<void>((resolve) => {
       this.exitResolve = resolve;
     });
-    this.tracer = new AcpxProcessTracer(sessionName);
+    this.tracer = new AcpxProcessTracer(sessionName, route?.home);
     this.tiers = new AcpxTierBounds(
       {
         ended: () => this.ended,
@@ -172,7 +178,9 @@ export class PromptProcessRun {
         args: command.args,
         cwd: this.cwd,
         env: childEnv({
-          set: acpxChildEnv(this.config.env, this.config.envAppend, this.cwd),
+          set: acpxChildEnv(this.config.env, this.config.envAppend, this.cwd, {
+            routeEnv: this.route?.env,
+          }),
           seam: this.seam.seamId,
         }),
         detached: true,
@@ -280,6 +288,7 @@ export class PromptProcessRun {
   private onExit(code: number | null, signal: NodeJS.Signals | null): void {
     if (this.settled || this.leaderExited) return;
     this.leaderExited = true;
+    this.leader.resolve();
     this.seamEndedAt = Date.now();
     this.seam.exit(this.pid, this.seamEndedAt);
     unregisterChildGroup(this.leaderStart);
@@ -368,6 +377,13 @@ export class PromptProcessRun {
 
   /** Finishes a decided run, settling an owned seam first and attaching any cleanup failure. */
   private resolveSettled(result: PromptProcessResult): void {
+    // A cancel still running belongs to the seam: let it end first.
+    const cancel = this.cancelStage;
+    if (cancel) {
+      this.cancelStage = undefined;
+      void cancel.commandEnded.then(() => this.resolveSettled(result));
+      return;
+    }
     if (!this.ownsSeam) {
       this.finish(result);
       return;
@@ -434,14 +450,33 @@ export class PromptProcessRun {
       return;
     this.timedOut = true;
     this.timeoutTier = tier;
-    void this.exitPath(0);
+    this.cancelThenExit();
   };
 
   private externalAbort = (): void => {
     if (this.aborted || this.settled || this.leaderExited) return;
+    // A timeout already cancelling stays the cause that decides the stop.
+    if (this.cancelStage) return;
     this.aborted = true;
-    void this.exitPath(0);
+    this.cancelThenExit();
   };
+
+  /** Ends a timed out or aborted run, cancelling its turn first where the host needs it. */
+  private cancelThenExit(): void {
+    this.cancelStage = startCancelStage({
+      runtime: this.runtime,
+      config: this.config,
+      route: this.route,
+      cwd: this.cwd,
+      sessionName: this.sessionName,
+      delivered: this.prompt !== undefined && this.pid > 0,
+      seam: this.seam,
+      sandbox: this.sandbox,
+      promptExited: this.leader.promise,
+    });
+    if (!this.cancelStage) void this.exitPath(0);
+    else void this.cancelStage.done.then(() => this.exitPath(0));
+  }
 
   /**
    * Starts the shared yield exit once; the settled prompt result (usually

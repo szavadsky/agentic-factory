@@ -12,6 +12,10 @@ export interface AcpxStub {
   records(): AcpxInvocation[];
   /** Named sessions still open in the stub's state directory. */
   sessionNames(): string[];
+  /** Sessions whose running prompt saw a `cancel` before it ended. */
+  cancelledSessions(): string[];
+  /** The pid of every acpx process the stub ran. */
+  pids(): number[];
   /** Forgets a named record, like acpx's TTL or `sessions close`. */
   closeSession(name: string): void;
   /** Waits until the stub process has started, failing with a diagnostic. */
@@ -94,6 +98,8 @@ export interface AcpxStubOptions {
   hangAfterResult?: boolean;
   /** Exit 130 directly on the prompt phase, like a child killed mid-turn. */
   sigintOnPrompt?: boolean;
+  /** How `cancel -s` behaves: reaches the prompt, never returns, or fails. */
+  cancel?: "ok" | "hang" | "fail";
   /** session_info_update adapter error frame emitted during prompt */
   sessionInfoError?: {
     httpStatusCode?: number;

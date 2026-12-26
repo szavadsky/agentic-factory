@@ -1,5 +1,6 @@
 import { describe, expect, it } from "bun:test";
 import path from "node:path";
+import { hostOs } from "../../src/core/os/index.js";
 import type { AcpxConfig } from "../../src/harness/acpx/config.js";
 import { AcpxHarness } from "../../src/harness/acpx/harness.js";
 import {
@@ -14,6 +15,8 @@ import { installFakeClock } from "../helpers/fake-clock.js";
 import { request } from "./acpx-request.js";
 import { createAcpxStub } from "./acpx-stub.js";
 import type { AcpxStub } from "./acpx-stub-types.js";
+
+const WINDOWS = hostOs().platform === "windows";
 
 const AGENT_A_ACPX: AcpxConfig = {
   agent: "agent-a",
@@ -195,13 +198,23 @@ function registerAcpxHarnessSessionCompactionPart3(): void {
         .records()
         .find((record) => record.prompt === "/compact")!.args;
       expect(invocation).not.toContain("--model");
-      expect(invocation.slice(invocation.indexOf("prompt"))).toEqual([
-        "prompt",
-        "-s",
-        first.session!.id,
-        "-f",
-        "-",
-      ]);
+      if (WINDOWS) {
+        expect(invocation).not.toContain("prompt");
+        expect(invocation.slice(invocation.indexOf("-s"))).toEqual([
+          "-s",
+          first.session!.id,
+          "-f",
+          "-",
+        ]);
+      } else {
+        expect(invocation.slice(invocation.indexOf("prompt"))).toEqual([
+          "prompt",
+          "-s",
+          first.session!.id,
+          "-f",
+          "-",
+        ]);
+      }
     } finally {
       stub.cleanup();
     }

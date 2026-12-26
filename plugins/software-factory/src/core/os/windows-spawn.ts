@@ -5,37 +5,21 @@
  */
 
 import { EventEmitter } from "node:events";
-import fs from "node:fs";
-import path from "node:path";
 import { PassThrough } from "node:stream";
 import type { SpawnedProcess } from "./types.js";
 
+export { resolveExecutable } from "./windows-command.js";
+
 /** `ERROR_FILE_NOT_FOUND`. */
 const ERROR_FILE_NOT_FOUND = 2;
+/** `ERROR_PATH_NOT_FOUND`. */
+const ERROR_PATH_NOT_FOUND = 3;
 /** `ERROR_BAD_EXE_FORMAT`. */
 const ERROR_BAD_EXE_FORMAT = 193;
-
-/** Quotes one argument for a Win32 command line. */
-export function quoteArg(arg: string): string {
-  if (arg.length === 0) return '""';
-  if (!/[\s"]/.test(arg)) return arg;
-  let out = '"';
-  let slashes = 0;
-  for (const ch of arg) {
-    if (ch === "\\") {
-      slashes += 1;
-      continue;
-    }
-    if (ch === '"') {
-      out += `${"\\".repeat(slashes * 2 + 1)}"`;
-      slashes = 0;
-      continue;
-    }
-    out += `${"\\".repeat(slashes)}${ch}`;
-    slashes = 0;
-  }
-  return `${out}${"\\".repeat(slashes * 2)}"`;
-}
+/** `ERROR_FILENAME_EXCED_RANGE`: command line or path exceeds the Win32 limit. */
+const ERROR_FILENAME_EXCED_RANGE = 206;
+/** `ERROR_DIRECTORY`: the working directory does not exist. */
+const ERROR_DIRECTORY = 267;
 
 /** The double-null-terminated UTF-16 environment block `CreateProcessW` wants. */
 export function environmentBlock(env: NodeJS.ProcessEnv): Buffer {
@@ -53,59 +37,26 @@ export function environmentBlock(env: NodeJS.ProcessEnv): Buffer {
   return Buffer.from(text, "utf16le");
 }
 
-/** True when `file` runs through the command interpreter (`.cmd`/`.bat`). */
-function isCommandFile(file: string): boolean {
-  const ext = path.win32.extname(file).toLowerCase();
-  return ext === ".cmd" || ext === ".bat";
-}
-
-/**
- * Resolves `executable` the way a Win32 spawn would: a path as given (with
- * `.exe` appended when extensionless and present), else the first `PATHEXT`
- * match on `PATH`. Unresolved names pass through so creation fails `ENOENT`.
- */
-export function resolveExecutable(
-  executable: string,
-  env: NodeJS.ProcessEnv,
-): { file: string; viaCmd: boolean } {
-  const hasSeparator = executable.includes("\\") || executable.includes("/");
-  const ext = path.win32.extname(executable).toLowerCase();
-  if (hasSeparator) {
-    if (ext === "" && fs.existsSync(`${executable}.exe`)) {
-      return { file: `${executable}.exe`, viaCmd: false };
-    }
-    return { file: executable, viaCmd: isCommandFile(executable) };
-  }
-  const suffixes =
-    ext === ""
-      ? (env.PATHEXT ?? ".COM;.EXE;.BAT;.CMD").split(";").filter(Boolean)
-      : [ext];
-  for (const dir of (env.PATH ?? "").split(";").filter(Boolean)) {
-    for (const suffix of suffixes) {
-      const candidate = path.win32.join(dir, `${executable}${suffix}`);
-      if (fs.existsSync(candidate)) {
-        return { file: candidate, viaCmd: isCommandFile(candidate) };
-      }
-    }
-    if (ext === "") {
-      const bare = path.win32.join(dir, executable);
-      if (fs.existsSync(bare)) return { file: bare, viaCmd: false };
-    }
-  }
-  return { file: executable, viaCmd: isCommandFile(executable) };
-}
-
 /** The spawn failure for a Win32 error, in Node's `spawn <exe> <code>` shape. */
-export function spawnFailure(executable: string, win32Error: number): Error {
+export function spawnFailure(
+  executable: string,
+  win32Error: number,
+  cwd?: string,
+): NodeJS.ErrnoException {
   const code =
-    win32Error === ERROR_FILE_NOT_FOUND
+    win32Error === ERROR_FILE_NOT_FOUND ||
+    win32Error === ERROR_PATH_NOT_FOUND ||
+    win32Error === ERROR_DIRECTORY
       ? "ENOENT"
       : win32Error === ERROR_BAD_EXE_FORMAT
         ? "EFTYPE"
-        : `EACCES`;
-  const error = new Error(
-    `spawn ${executable} ${code} (Win32 error ${win32Error})`,
-  ) as NodeJS.ErrnoException;
+        : win32Error === ERROR_FILENAME_EXCED_RANGE
+          ? "ENAMETOOLONG"
+          : "EACCES";
+  const location = cwd === undefined ? "" : `, cwd ${cwd}`;
+  const error: NodeJS.ErrnoException = new Error(
+    `spawn ${executable} ${code} (Win32 error ${win32Error}${location})`,
+  );
   error.code = code;
   return error;
 }

@@ -3,6 +3,8 @@
  * keeps running after the agent's race synthesizes its timeout result, so the
  * tracker sees the orphan and waits a bounded grace for it before a reset.
  */
+import { hostOs } from "../core/os/index.js";
+import { HARNESS_CANCEL_GRACE_MS } from "../harness/exit.js";
 import type { Harness, TurnRequest, TurnResult } from "../harness/types.js";
 import type { StepRun, TimeoutTracker } from "./flow-types.js";
 import { resolveTurnTimeouts } from "./types/flow.js";
@@ -13,8 +15,11 @@ import { defaultSleep } from "./sleep.js";
  * Bound on settling orphaned turns after the wall bound fired: the agent
  * already aborted the harness child, so a cooperative orphan is gone long
  * before this; a hung one must not hang the launch. A constant, not a knob.
+ * On Windows the adapter first asks the harness to cancel, which takes its own
+ * bound; without it here a slow cancel would drop the session it protects.
  */
-export const TIMEOUT_SETTLE_GRACE_MS = 5_000;
+export const TIMEOUT_SETTLE_GRACE_MS =
+  5_000 + (hostOs().platform === "windows" ? HARNESS_CANCEL_GRACE_MS : 0);
 
 /** Wraps every tier harness with one shared orphan account for the turn. */
 export function trackHarnessTimeouts(

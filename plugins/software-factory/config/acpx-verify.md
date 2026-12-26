@@ -55,4 +55,49 @@ matching in code; the run config declares `compact`, `usage.command`,
   found a loaded session that refuses a model switch, so no entry sets it
   `false`; set it `false` on the first agent that does, and a switch there
   logs a de-novo start.
-- Adapter binaries: acpx's built-in claude and codex agents resolve their adapter packages only beside acpx itself and otherwise spawn `npm exec` (slow, probe 2026-12-21); the run config binds the plugin-installed adapters through the raw `--agent` route, and a bare raw agent name resolves on PATH then in the plugin's `node_modules/.bin`.
+- Adapter binaries: acpx's built-in claude and codex agents resolve their
+  adapter packages only beside acpx itself and otherwise spawn `npm exec`
+  (slow, probe 2026-12-21), and the built-in pi route pins an adapter with
+  no effort above xhigh. The run configs bind the plugin-installed claude
+  and codex adapters, and pi's (`pi-acp`) on Windows, through the `raw: true`
+  route: `--agent` on Linux/macOS, a factory-owned acpx home on Windows. A bare
+  raw agent name resolves on PATH then in the plugin's `node_modules/.bin`.
+- Windows (probe 2026-12-26, acpx 0.23.0):
+  - acpx (0.23.0 through 0.27.4) refuses a raw `--agent "<command>"` string
+    on Windows and reads argv agents only from its home's `.acpx/config.json`.
+    A `raw: true` entry therefore runs from a factory-owned acpx home,
+    `~/.local/share/factory/acpx-homes/<hash>`, one per agent command. Its
+    config holds the user's own acpx config plus that one agent; the user's
+    `~/.acpx` and the task worktree are never written. A small launcher
+    restores the user's real `USERPROFILE` for the agent. Code:
+    `plugins/software-factory/src/harness/acpx/raw-route.ts`,
+    `raw-launcher.ts`, `retention-homes.ts`.
+  - Launch-time cleanup prunes these homes' session stores with the same
+    `sessions.acpxRetentionHours` and removes an unused home.
+  - A command acpx itself runs for an agent (ACP `terminal/create`) sees the
+    factory-owned home as `USERPROFILE`; opencode, pi, claude-code and agy
+    made no such call in about 700 tool calls on 2026-12-26.
+  - Verified through the factory adapter on Windows (probe, turn with a file
+    write, resumed turn, abort, turn after abort): opencode
+    (`agent: opencode acp`), pi (`agent: pi-acp`) and claude-code
+    (`agent: claude-agent-acp`), all `raw: true`. agy (`agent: agy acp`,
+    `raw: true`, effort config id `thought_level`) was probed, and a
+    documentation turn ran on it. codex was not run on Windows.
+  - acpx's built-in pi route pins an adapter that offers no effort above
+    xhigh; the `pi-acp` package the plugin installs asks pi for its real
+    levels.
+  - acpx's built-in agy route needs a server binary with no Windows build;
+    agy's own `acp` subcommand serves ACP.
+  - claude-code lists model aliases: use `sonnet`, not a dated id the adapter
+    does not list, because pre-flight refuses an unlisted model. The adapter's
+    own CLI can lag the account's models; `CLAUDE_CODE_EXECUTABLE` in the
+    entry's `options.env` names the installed one and must be the native
+    `.exe`.
+  - Windows has no signal that asks acpx to cancel, so an aborted or timed
+    out prompt runs acpx's own `cancel` first, for at most 5 s, then kills
+    the process. Agents recorded `cancelled` 1.7 to 3.9 s after the abort.
+    Code: `turn/cancel.ts`.
+  - Setup and probe commands get 300 s on Windows (120 s elsewhere), and at
+    most two acpx probes run at once there.
+  - Gates run in Git for Windows' `sh.exe`, found from `git.exe` on PATH;
+    nothing has to be added to PATH.

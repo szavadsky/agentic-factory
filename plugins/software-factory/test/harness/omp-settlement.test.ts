@@ -155,6 +155,7 @@ describe("omp seam settlement", () => {
         terminate: () => {
           calls.push("terminate");
         },
+        release: () => {},
         close: () => {
           calls.push("close");
         },
@@ -194,6 +195,7 @@ describe("omp seam settlement", () => {
           calls.push("terminate");
           throw new Error("terminate boom");
         },
+        release: () => {},
         close: () => {
           calls.push("close");
         },

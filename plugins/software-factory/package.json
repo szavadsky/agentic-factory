@@ -28,7 +28,8 @@
   },
   "optionalDependencies": {
     "@agentclientprotocol/claude-agent-acp": "^0.118.1",
-    "@agentclientprotocol/codex-acp": "^2.16.1"
+    "@agentclientprotocol/codex-acp": "^2.16.1",
+    "pi-acp": "^0.0.36"
   },
   "devDependencies": {
     "@biomejs/biome": "^2.6.11",

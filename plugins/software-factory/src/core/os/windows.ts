@@ -15,11 +15,10 @@
 
 import { dlopen, FFIType } from "bun:ffi";
 import fs from "node:fs";
-import nodeOs from "node:os";
 import path from "node:path";
+import { makeLaunchScratchDir } from "../launch-scratch.js";
 import { logger } from "../logger.js";
 import { scriptPath } from "../package-root.js";
-import { stampScratchOwner } from "../scratch-owner.js";
 import { normalizedDirs, pathApi, priorityApi, signalApi } from "./shared.js";
 import type {
   LockingProcess,
@@ -30,13 +29,17 @@ import type {
   WindowsProcessReader,
   WindowsProcessRow,
 } from "./types.js";
+import { windowsEnvValue } from "./windows-command.js";
 import { windowsJobApi } from "./windows-job.js";
 import type { WindowsJobSymbols } from "./windows-job-types.js";
 import { killProcessTree } from "./windows-kill.js";
 import type { WindowsKillSymbols } from "./windows-kill-types.js";
 import { windowsSpawnApi } from "./windows-create-process.js";
 import { windowsShellScratchApi } from "./windows-scratch.js";
+import { resolveWindowsShell } from "./windows-shell.js";
 import { windowsLockingProcessesComposite } from "./windows-lock.js";
+
+export { resolveWindowsShell };
 
 /** The hidden-console wrapper script, run by the factory's own Bun. */
 const CONSOLE_WRAPPER = scriptPath(
@@ -319,47 +322,6 @@ function windowsSandboxApi(): Pick<
   };
 }
 
-/**
- * The real `usr/bin/sh.exe` behind a `sh.exe` found on PATH: the `bin/sh.exe`
- * launcher's pid is not the shell that runs the command, so gate commands
- * must spawn the real shell (directly, when PATH already holds `usr/bin`).
- * `pathAdditions` puts the install's arch bin (if present) and `usr/bin`
- * first, so tools the shell launches resolve to Git's own.
- */
-export function resolveWindowsShell(
-  pathValue: string | undefined,
-  exists: (candidate: string) => boolean,
-): ResolvedWindowsShell | undefined {
-  if (pathValue === undefined) return undefined;
-  const win = path.win32;
-  for (const rawEntry of pathValue.split(";")) {
-    const entry = rawEntry.trim().replace(/^"|"$/g, "").trim();
-    if (entry === "") continue;
-    if (!exists(win.join(entry, "sh.exe"))) continue;
-    const segments = entry.split(/[\\/]+/).filter((part) => part !== "");
-    const last = (segments.at(-1) ?? "").toLowerCase();
-    const secondLast = (segments.at(-2) ?? "").toLowerCase();
-    let root: string | undefined;
-    if (last === "bin" && secondLast === "usr") {
-      root = win.dirname(win.dirname(entry));
-    } else if (last === "bin") {
-      root = win.dirname(entry);
-    }
-    if (root === undefined) continue;
-    const executable = win.join(root, "usr", "bin", "sh.exe");
-    if (!exists(executable)) continue;
-    const usrBin = win.join(root, "usr", "bin");
-    const archBin = [
-      win.join(root, "ucrt64", "bin"),
-      win.join(root, "mingw64", "bin"),
-    ].find((candidate) => exists(candidate));
-    return {
-      executable,
-      pathAdditions: archBin === undefined ? [usrBin] : [archBin, usrBin],
-    };
-  }
-  return undefined;
-}
 /** The Windows driver over injected primitives and process-table reader. */
 export function windowsOs(
   primitives: OsPrimitives,
@@ -376,7 +338,10 @@ export function windowsOs(
   const shellBase = (): ResolvedWindowsShell | undefined => {
     if (!shellBaseRead) {
       shellBaseRead = true;
-      shellBaseCache = resolveWindowsShell(process.env.PATH, fs.existsSync);
+      shellBaseCache = resolveWindowsShell(
+        windowsEnvValue(process.env, "PATH"),
+        fs.existsSync,
+      );
     }
     return shellBaseCache;
   };
@@ -455,10 +420,7 @@ export function windowsOs(
     // The wrapper starts the harness on a hidden console and reports the
     // harness pid, spawn/exit times or start error once.
     consoleSpec: (executable, args) => {
-      const dir = fs.mkdtempSync(
-        path.join(nodeOs.tmpdir(), "factory-console-"),
-      );
-      stampScratchOwner(dir);
+      const dir = makeLaunchScratchDir("factory-console-");
       const reportPath = path.join(dir, "report.json");
       return {
         executable: process.execPath,
@@ -477,7 +439,10 @@ export function windowsOs(
         executable: resolved.executable,
         args: ["-c", command],
         env: {
-          PATH: [...resolved.pathAdditions, process.env.PATH]
+          PATH: [
+            ...resolved.pathAdditions,
+            windowsEnvValue(process.env, "PATH"),
+          ]
             .filter(Boolean)
             .join(";"),
         },

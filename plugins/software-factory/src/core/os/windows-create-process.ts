@@ -9,11 +9,10 @@
 import { dlopen, FFIType, JSCallback, ptr } from "bun:ffi";
 import net from "node:net";
 import type { PassThrough } from "node:stream";
+import { windowsProcessCommand } from "./windows-command.js";
 import {
   environmentBlock,
   NativeSpawnedProcess,
-  quoteArg,
-  resolveExecutable,
   spawnFailure,
 } from "./windows-spawn.js";
 import type {
@@ -178,7 +177,7 @@ function connectPipeClients(
 function createSuspendedProcess(
   symbols: Kernel32Spawn,
   request: SpawnProcessRequest,
-  resolved: ReturnType<typeof resolveExecutable>,
+  command: ReturnType<typeof windowsProcessCommand>,
   clientHandles: Handle[],
 ): { processHandle: Handle; threadHandle: Handle; pid: number } {
   const sizeBuffer = new BigUint64Array(1);
@@ -225,13 +224,7 @@ function createSuspendedProcess(
   startupView.setBigUint64(96, BigInt(clientHandles[2] ?? 0), true);
   startupView.setBigUint64(104, BigInt(ptr(attributeList)), true);
 
-  const innerCommand = [resolved.file, ...request.args].map(quoteArg).join(" ");
-  let commandLine = innerCommand;
-  if (resolved.viaCmd) {
-    const comspec = request.env.ComSpec ?? request.env.COMSPEC ?? "cmd.exe";
-    commandLine = `${quoteArg(comspec)} /d /s /c ${quoteArg(innerCommand)}`;
-  }
-  const commandBuffer = Buffer.from(`${commandLine}\0`, "utf16le");
+  const commandBuffer = Buffer.from(`${command.commandLine}\0`, "utf16le");
   const environment = environmentBlock(request.env);
   const cwdBuffer = Buffer.from(`${request.cwd}\0`, "utf16le");
   const processInformation = new ArrayBuffer(24);
@@ -257,7 +250,7 @@ function createSuspendedProcess(
   for (const handle of clientHandles) symbols.CloseHandle(handle);
   clientHandles.length = 0;
   if (created === 0) {
-    throw spawnFailure(request.executable, symbols.GetLastError());
+    throw spawnFailure(request.executable, symbols.GetLastError(), request.cwd);
   }
   const infoView = new DataView(processInformation);
   return {
@@ -369,7 +362,12 @@ function spawnWindowsProcess(
   request: SpawnProcessRequest,
   job?: JobContainment,
 ): SpawnedProcess {
-  const resolved = resolveExecutable(request.executable, request.env);
+  const command = windowsProcessCommand(
+    request.executable,
+    request.args,
+    request.env,
+    request.cwd,
+  );
   const base = `sf-seam-${process.pid}-${nextPipeIndex++}`;
   const names = ["in", "out", "err"].map(
     (stream) => `\\\\.\\pipe\\${base}-${stream}`,
@@ -399,7 +397,7 @@ function spawnWindowsProcess(
     const createdProcess = createSuspendedProcess(
       symbols,
       request,
-      resolved,
+      command,
       clientHandles,
     );
     processHandle = createdProcess.processHandle;

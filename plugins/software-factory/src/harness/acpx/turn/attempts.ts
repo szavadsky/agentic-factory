@@ -112,6 +112,7 @@ export async function createSession(
     seam,
     context.req.signal,
     context.sandbox,
+    context.route,
   );
   return failure ? setupOutcome(context, failure, canRetryDeNovo) : undefined;
 }
@@ -141,11 +142,11 @@ export async function applyEffort(
       `acpx harness "${context.runtime.id}" has no effort config but effort "${effort}" was requested`,
     );
   }
-  // The raw --agent route has no agent command to hang the session flag on,
-  // so `-s` follows the top-level subcommand; a positional agent takes it first.
-  const set = context.config.raw
-    ? [...modelArgs(context), "set", "-s", context.name, configId, effort]
-    : [...modelArgs(context), "-s", context.name, "set", configId, effort];
+  // The --agent flag route has no positional agent to hang the session flag
+  // on, so `-s` follows the top-level subcommand; a positional agent takes it first.
+  const set = context.route.positionalAgent
+    ? [...modelArgs(context), "-s", context.name, "set", configId, effort]
+    : [...modelArgs(context), "set", "-s", context.name, configId, effort];
   const failure = await runSetup(
     context.runtime,
     context.config,
@@ -154,6 +155,7 @@ export async function applyEffort(
     seam,
     context.req.signal,
     context.sandbox,
+    context.route,
   );
   return failure ? setupOutcome(context, failure, canRetryDeNovo) : undefined;
 }
@@ -162,10 +164,10 @@ export async function applyEffort(
 function promptArgs(context: AcpxTurnContext): string[] {
   // acpx parses the agent subcommand with enablePositionalOptions, so a
   // global `--model` after it is `unknown option '--model'` (exit 2).
-  // The raw route has no positional agent, but `--model` must still precede
-  // its `prompt` verb. The prompt travels on stdin so Windows' command line
-  // cap cannot refuse it.
-  const promptVerb = context.config.raw ? ["prompt"] : [];
+  // A --agent-flag route has no positional agent, but `--model` must still
+  // precede its `prompt` verb. The prompt travels on stdin so Windows' command
+  // line cap cannot refuse it.
+  const promptVerb = context.route.positionalAgent ? [] : ["prompt"];
   return [...modelArgs(context), ...promptVerb, "-s", context.name, "-f", "-"];
 }
 
@@ -246,6 +248,7 @@ export async function measureUsage(
     context.req.signal,
     context.sandbox,
     seam,
+    context.route,
   );
   if (!cumulative) return { ...unchanged, usageMeasured: false };
   const previous = resumed ? context.req.session?.cumulativeUsage : undefined;
@@ -298,6 +301,7 @@ export async function runPromptPhase(
     context.req.onDeadline,
     prompt,
     seam,
+    context.route,
   );
   if (processResult.transcriptError) {
     throw new Error(

@@ -14,6 +14,8 @@ import {
   appendLaunchLedger,
   launchLedgerPathForLock,
 } from "../../src/core/launch-ledger.js";
+import { hostOs } from "../../src/core/os/index.js";
+import { waitForStartToken } from "../helpers/process.js";
 import { makeTmp } from "../helpers/tmp.js";
 
 function markerPathFor(lockPath: string, raw: string): string {
@@ -186,37 +188,69 @@ describe("Run lock edge cases", () => {
     expect(JSON.parse(fs.readFileSync(lockPath, "utf8")).pid).toBe(999_999_999);
   });
 
-  it.skipIf(process.platform === "win32")(
-    "treats a reused PID with an older start identity as stale",
-    () => {
+  it("treats a reused PID with an older start identity as stale", () => {
+    const liveChild = spawnSleeper();
+    sleepers.push(liveChild);
+
+    const task = "reused-pid-task";
+    const lockPath = getRunLockPath(root, task, { runtimeDir });
+    writeAtomic(
+      lockPath,
+      JSON.stringify({
+        pid: liveChild.pid,
+        host: os.hostname(),
+        start: new Date(0).toISOString(),
+        startedAt: "start:1000000000000",
+      }),
+    );
+
+    expect(isRunLockFree(root, task, { runtimeDir }).free).toBe(true);
+
+    const warnSpy = spyOn(console, "warn").mockImplementation(() => {});
+    try {
+      const handle = acquireRunLock(root, task, { runtimeDir });
+      expect(handle).not.toBeNull();
+      expect(JSON.parse(fs.readFileSync(lockPath, "utf8")).pid).toBe(
+        process.pid,
+      );
+      handle?.release();
+    } finally {
+      warnSpy.mockRestore();
+    }
+  });
+
+  it.skipIf(process.platform !== "win32")(
+    "records the host start time and holds matching or absent start times while an older one is stale",
+    async () => {
       const liveChild = spawnSleeper();
       sleepers.push(liveChild);
-
-      const task = "reused-pid-task";
+      const start = await waitForStartToken(liveChild.pid);
+      const task = "reused-pid-host-start";
       const lockPath = getRunLockPath(root, task, { runtimeDir });
-      writeAtomic(
-        lockPath,
-        JSON.stringify({
-          pid: liveChild.pid,
-          host: os.hostname(),
-          start: new Date(0).toISOString(),
-          startedAt: "start:1000000000000",
-        }),
-      );
+      const base = {
+        pid: liveChild.pid,
+        host: os.hostname(),
+        start: new Date().toISOString(),
+      };
 
+      writeAtomic(lockPath, JSON.stringify({ ...base, startedAt: start }));
+      expect(isRunLockFree(root, task, { runtimeDir }).free).toBe(false);
+      expect(acquireRunLock(root, task, { runtimeDir })).toBeNull();
+
+      const older = `start:${Date.parse(start) - 60_000}`;
+      writeAtomic(lockPath, JSON.stringify({ ...base, startedAt: older }));
       expect(isRunLockFree(root, task, { runtimeDir }).free).toBe(true);
 
-      const warnSpy = spyOn(console, "warn").mockImplementation(() => {});
-      try {
-        const handle = acquireRunLock(root, task, { runtimeDir });
-        expect(handle).not.toBeNull();
-        expect(JSON.parse(fs.readFileSync(lockPath, "utf8")).pid).toBe(
-          process.pid,
-        );
-        handle?.release();
-      } finally {
-        warnSpy.mockRestore();
-      }
+      writeAtomic(lockPath, JSON.stringify(base));
+      expect(isRunLockFree(root, task, { runtimeDir }).free).toBe(false);
+      expect(acquireRunLock(root, task, { runtimeDir })).toBeNull();
+
+      fs.rmSync(lockPath, { force: true });
+      const handle = acquireRunLock(root, task, { runtimeDir });
+      expect(handle).not.toBeNull();
+      const written = JSON.parse(fs.readFileSync(lockPath, "utf8")) as LockData;
+      expect(written.startedAt).toBe(hostOs().processStartTime(process.pid));
+      handle?.release();
     },
   );
 

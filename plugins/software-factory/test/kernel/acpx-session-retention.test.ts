@@ -27,6 +27,10 @@ function touch(file: string, content: string, mtimeMs: number): string {
   return file;
 }
 
+function factoryHomesDir(home: string): string {
+  return path.join(home, ".local", "share", "factory", "acpx-homes");
+}
+
 function recordText(id: string, fields: Record<string, unknown> = {}): string {
   return JSON.stringify(
     {
@@ -350,6 +354,97 @@ describe("acpx session store cleanup", () => {
       capture.release();
       fs.chmodSync(dir, 0o700);
     }
+  });
+});
+
+describe("acpx factory-owned home cleanup", () => {
+  it("prunes factory-owned raw homes and removes an unused home whose config is old", async () => {
+    const home = makeTmp("factory-acpx-homes-");
+    const homesDir = factoryHomesDir(home);
+    const oldHome = path.join(homesDir, "old-home");
+    const oldStore = path.join(oldHome, ".acpx", "sessions");
+    const oldRecord = writeOldRecord(oldStore, "stale").record;
+    const oldConfig = touch(
+      path.join(oldHome, ".acpx", "config.json"),
+      "{}",
+      NOW - 72 * HOUR_MS,
+    );
+    const emptyHome = path.join(homesDir, "empty-home");
+    const emptyConfig = touch(
+      path.join(emptyHome, ".acpx", "config.json"),
+      "{}",
+      NOW - 72 * HOUR_MS,
+    );
+    const recentHome = path.join(homesDir, "recent-home");
+    const recentConfig = touch(
+      path.join(recentHome, ".acpx", "config.json"),
+      "{}",
+      NOW - HOUR_MS,
+    );
+
+    const result = await pruneAcpxSessions({
+      homeDir: home,
+      retentionHours: 48,
+      now: NOW,
+      isProcessAlive: () => false,
+    });
+
+    expect(fs.existsSync(oldRecord)).toBe(false);
+    expect(fs.existsSync(oldHome)).toBe(false);
+    expect(fs.existsSync(emptyHome)).toBe(false);
+    expect(fs.existsSync(oldConfig)).toBe(false);
+    expect(fs.existsSync(emptyConfig)).toBe(false);
+    expect(fs.existsSync(recentHome)).toBe(true);
+    expect(fs.existsSync(recentConfig)).toBe(true);
+    expect(result.removedHomes).toBe(2);
+    expect(result.failures).toEqual([]);
+  });
+
+  it("never removes a factory home with a live or recent session", async () => {
+    const home = makeTmp("factory-acpx-homes-live-");
+    const homesDir = factoryHomesDir(home);
+    const oldTime = NOW - 72 * HOUR_MS;
+    const liveHome = path.join(homesDir, "live-home");
+    const liveStore = path.join(liveHome, ".acpx", "sessions");
+    const liveRecord = touch(
+      path.join(liveStore, "live.json"),
+      recordText("live", {
+        closed: false,
+        closed_at: null,
+        last_used_at: iso(oldTime),
+        pid: 4242,
+      }),
+      oldTime,
+    );
+    touch(path.join(liveHome, ".acpx", "config.json"), "{}", oldTime);
+
+    const recentHome = path.join(homesDir, "recent-home");
+    const recentStore = path.join(recentHome, ".acpx", "sessions");
+    const recentRecord = touch(
+      path.join(recentStore, "recent.json"),
+      recordText("recent", {
+        closed: false,
+        closed_at: null,
+        last_used_at: iso(NOW - HOUR_MS),
+      }),
+      NOW - HOUR_MS,
+    );
+    touch(path.join(recentHome, ".acpx", "config.json"), "{}", oldTime);
+
+    const result = await pruneAcpxSessions({
+      homeDir: home,
+      retentionHours: 48,
+      now: NOW,
+      isProcessAlive: (pid) => pid === 4242,
+    });
+
+    expect(fs.existsSync(liveRecord)).toBe(true);
+    expect(fs.existsSync(liveHome)).toBe(true);
+    expect(fs.existsSync(recentRecord)).toBe(true);
+    expect(fs.existsSync(recentHome)).toBe(true);
+    expect(result.removedHomes).toBe(0);
+    expect(result.preservedActiveSessions).toBeGreaterThanOrEqual(1);
+    expect(result.failures).toEqual([]);
   });
 });
 
