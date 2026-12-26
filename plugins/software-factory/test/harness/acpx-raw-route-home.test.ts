@@ -1,13 +1,16 @@
 import { describe, expect, it } from "bun:test";
 import { spawn } from "node:child_process";
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 import {
+  acpxHomesDir,
   acpxStateRoot,
   prepareRawAgentHome,
   rawAgentHomeKey,
   rawLauncherPath,
+  resolveAcpxAgentRoute,
 } from "../../src/harness/acpx/raw-route.js";
 import { pruneAcpxSessions } from "../../src/harness/acpx/retention.js";
 import { makeTmp } from "../helpers/tmp.js";
@@ -246,6 +249,101 @@ await prepareRawAgentHome(JSON.parse(argvJson), home, state);
   });
 });
 
+describe.skipIf(process.platform !== "win32")(
+  "raw acpx configured USERPROFILE",
+  () => {
+    it("expands {cwd} for a turn and drops it for a probe, keeping homes under the OS home", async () => {
+      const root = makeTmp("acpx-raw-profile-");
+      const cwd = path.join(root, "work");
+      const osHome = path.join(root, "os home");
+      fs.mkdirSync(cwd, { recursive: true });
+      fs.mkdirSync(osHome, { recursive: true });
+      const userFile = path.join(cwd, ".acpx", "config.json");
+      fs.mkdirSync(path.dirname(userFile), { recursive: true });
+      fs.writeFileSync(
+        userFile,
+        JSON.stringify({ auth: { token: "from-cwd" } }),
+        "utf8",
+      );
+      const config = {
+        agent: "/opt/raw-agent acp",
+        raw: true,
+        env: { USERPROFILE: "{cwd}" },
+      };
+
+      const turnRoute = await resolveAcpxAgentRoute(config, {
+        cwd,
+        homeDir: osHome,
+      });
+      expect(turnRoute.home).toBeDefined();
+      expect(turnRoute.home!.startsWith(acpxHomesDir(osHome))).toBe(true);
+      expect(turnRoute.home!.startsWith(cwd)).toBe(false);
+      const turnConfig = readPreparedConfig(
+        path.join(turnRoute.home!, ".acpx", "config.json"),
+      );
+      expect(turnConfig.auth).toEqual({ token: "from-cwd" });
+      expect(entryArgv(turnConfig, turnRoute.selection[0]!)[3]).toBe(
+        path.resolve(cwd),
+      );
+
+      const probeRoute = await resolveAcpxAgentRoute(config, {
+        cwd,
+        probe: true,
+        homeDir: osHome,
+      });
+      expect(probeRoute.home).toBeDefined();
+      expect(probeRoute.home!.startsWith(acpxHomesDir(osHome))).toBe(true);
+      expect(probeRoute.home).not.toBe(turnRoute.home);
+      const probeConfig = readPreparedConfig(
+        path.join(probeRoute.home!, ".acpx", "config.json"),
+      );
+      expect(entryArgv(probeConfig, probeRoute.selection[0]!)[3]).toBe(
+        os.homedir(),
+      );
+    });
+
+    it("uses the OS home for creation and cleanup when HOME differs from USERPROFILE", async () => {
+      const root = makeTmp("acpx-homes-root-");
+      const homeA = path.join(root, "home-a");
+      const homeB = path.join(root, "home-b");
+      fs.mkdirSync(homeA, { recursive: true });
+      fs.mkdirSync(homeB, { recursive: true });
+      const saved = {
+        HOME: process.env.HOME,
+        USERPROFILE: process.env.USERPROFILE,
+      };
+      process.env.HOME = homeA;
+      process.env.USERPROFILE = homeB;
+      try {
+        const osHome = os.homedir();
+        expect(osHome).toBe(path.resolve(homeB));
+        const route = await resolveAcpxAgentRoute(
+          { agent: "/opt/raw-agent acp", raw: true },
+          { cwd: root },
+        );
+        expect(route.home).toBeDefined();
+        expect(route.home!.startsWith(acpxHomesDir(osHome))).toBe(true);
+        const oldTime = new Date(Date.now() - 72 * 60 * 60 * 1_000);
+        const configPath = path.join(route.home!, ".acpx", "config.json");
+        fs.utimesSync(configPath, oldTime, oldTime);
+        const result = await pruneAcpxSessions({
+          sessionsDir: path.join(root, "sessions"),
+          retentionHours: 48,
+          now: Date.now(),
+          isProcessAlive: () => false,
+        });
+        expect(result.removedHomes).toBe(1);
+        expect(fs.existsSync(route.home!)).toBe(false);
+      } finally {
+        if (saved.HOME === undefined) delete process.env.HOME;
+        else process.env.HOME = saved.HOME;
+        if (saved.USERPROFILE === undefined) delete process.env.USERPROFILE;
+        else process.env.USERPROFILE = saved.USERPROFILE;
+      }
+    });
+  },
+);
+
 describe("raw acpx agent launcher", () => {
   it("restores USERPROFILE and preserves spaced, quoted and & arguments and stdin", async () => {
     const root = makeTmp("acpx-raw-launcher-");
@@ -307,6 +405,47 @@ fs.writeSync(1, JSON.stringify({ leak: process.env[${JSON.stringify(key)}] ?? nu
     const result = await runLauncher([realHome, process.execPath, agent, "7"]);
     expect(result.code).toBe(7);
   });
+
+  it.skipIf(process.platform !== "win32")(
+    "runs a .cmd agent in a spaced directory with arguments and stdin unchanged and forwards its exit code",
+    async () => {
+      const root = makeTmp("acpx-raw-launcher-cmd-");
+      const realHome = path.join(root, "real home");
+      const dir = path.join(root, "agent dir with space");
+      fs.mkdirSync(realHome, { recursive: true });
+      fs.mkdirSync(dir, { recursive: true });
+      const payload = path.join(dir, "payload.js");
+      fs.writeFileSync(
+        payload,
+        `import fs from "node:fs";
+const stdin = fs.readFileSync(0, "utf8");
+fs.writeSync(1, JSON.stringify({ args: process.argv.slice(2), stdin }));
+process.exit(Number(process.env.RAW_LAUNCHER_EXIT ?? 0));
+`,
+        "utf8",
+      );
+      const shim = path.join(dir, "agent.cmd");
+      fs.writeFileSync(
+        shim,
+        `@echo off\r\n"${process.execPath}" "%~dp0payload.js" %*\r\n`,
+        "utf8",
+      );
+
+      const result = await runLauncher(
+        [realHome, shim, "hello world", "a&echo b", "%OS%"],
+        {
+          env: { RAW_LAUNCHER_EXIT: "9" },
+          stdin: "stdin line one\nstdin line two\n",
+        },
+      );
+      expect(result.code).toBe(9);
+      expect(result.stderr).toBe("");
+      expect(JSON.parse(result.stdout)).toEqual({
+        args: ["hello world", "a&echo b", "%OS%"],
+        stdin: "stdin line one\nstdin line two\n",
+      });
+    },
+  );
 
   it("exits 127 with one stderr line when the agent cannot start", async () => {
     const root = makeTmp("acpx-raw-launcher-");

@@ -267,6 +267,25 @@ async function removeCwd(cwd: string): Promise<unknown[]> {
   }
 }
 
+/** Resolves the probe route for `cwd`, removing the scratch dir when resolution fails. */
+async function resolveProbeRoute(
+  config: AcpxRunConfig,
+  cwd: string,
+): Promise<AcpxAgentRoute> {
+  try {
+    return await resolveAcpxAgentRoute(config, { cwd, probe: true });
+  } catch (error) {
+    const failures = await removeCwd(cwd);
+    if (failures.length > 0) {
+      throw new AggregateError(
+        [error, ...failures],
+        "acpx probe route resolution and cwd cleanup both failed",
+      );
+    }
+    throw error;
+  }
+}
+
 /** Only a missing credential is a config fault; every other auth failure is transient. */
 const MISSING_CREDENTIAL = /missing credentials?|no credentials?/i;
 
@@ -323,8 +342,8 @@ async function authProbe(
   model: ModelRef,
 ): Promise<AuthProbe> {
   const selection = acpxModel(config, model);
-  const route = await resolveAcpxAgentRoute(config);
   const cwd = makeLaunchScratchDir("preflight-acpx-auth-");
+  const route = await resolveProbeRoute(config, cwd);
   const seam = new AcpxSeam(cwd);
   const context: ProbeContext = {
     runtime,
@@ -402,8 +421,8 @@ async function modelProbe(
   model: ModelRef,
 ): Promise<ModelProbe> {
   const selection = acpxModel(config, model);
-  const route = await resolveAcpxAgentRoute(config);
   const cwd = makeLaunchScratchDir("preflight-acpx-");
+  const route = await resolveProbeRoute(config, cwd);
   const seam = new AcpxSeam(cwd);
   const context: ProbeContext = {
     runtime,

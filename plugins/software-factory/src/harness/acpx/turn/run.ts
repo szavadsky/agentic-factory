@@ -161,7 +161,7 @@ export async function runAcpxTurn(
   // only resumes cwd-matching sessions; a stray record starts de novo.
   const resume = resumeId(runtime, req);
   const globals = acpxGlobalArgs(config, req.cwd);
-  const route = await resolveAcpxAgentRoute(config);
+  const route = await resolveAcpxAgentRoute(config, { cwd: req.cwd });
   const selection = route.selection;
   const outcomeDir = req.outcomePath
     ? path.dirname(path.resolve(req.cwd, req.outcomePath))

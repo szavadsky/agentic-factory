@@ -1,7 +1,9 @@
 import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import { packageRoot } from "../../src/core/package-root.js";
+import { resolveRawAgentArgv } from "../../src/harness/acpx/command.js";
 import { AcpxHarness } from "../../src/harness/acpx/harness.js";
 import {
   acpxChildEnv,
@@ -9,6 +11,10 @@ import {
   appendEnvPath,
   expandAcpxEnv,
 } from "../../src/harness/acpx/options.js";
+import {
+  acpxHomesDir,
+  rawAgentHomeKey,
+} from "../../src/harness/acpx/raw-route.js";
 import { makeTmp } from "../helpers/tmp.js";
 import { request } from "./acpx-request.js";
 import { createAcpxStub } from "./acpx-stub.js";
@@ -377,3 +383,76 @@ describe("acpx env expansion", () => {
     }
   });
 });
+
+describe.skipIf(process.platform !== "win32")(
+  "acpx configured USERPROFILE",
+  () => {
+    it("expands {cwd} in configured USERPROFILE for a turn and drops it for a probe", async () => {
+      const root = makeTmp("acpx-env-profile-");
+      const cwd = path.join(root, "work");
+      const userDir = path.join(cwd, ".acpx");
+      fs.mkdirSync(userDir, { recursive: true });
+      fs.writeFileSync(
+        path.join(userDir, "config.json"),
+        JSON.stringify({ auth: { token: "from-cwd" } }),
+        "utf8",
+      );
+      const envFile = path.join(cwd, "env.json");
+      const stub = createAcpxStub({ envFile, usage: AGENT_USAGE });
+      const acpx = {
+        agent: "agent-a acp",
+        raw: true,
+        compact: true,
+        usage: { cache: true, command: "/session" },
+      };
+      const harness = new AcpxHarness({
+        retention: "short",
+        id: "agent-a",
+        binary: stub.binary,
+        sessionDir: path.dirname(stub.binary),
+        acpx,
+        options: { env: { USERPROFILE: "{cwd}" } },
+      });
+      const osHome = os.homedir();
+      const homesRoot = acpxHomesDir(osHome);
+      const homes: string[] = [];
+      try {
+        const turned = await harness.turn(request(cwd, "Say [[text:PONG]]"));
+        expect(turned.stop).toEqual({ kind: "done" });
+        const childEnv = JSON.parse(fs.readFileSync(envFile, "utf8")) as Record<
+          string,
+          string
+        >;
+        const turnHome = childEnv.USERPROFILE ?? "";
+        expect(turnHome.startsWith(homesRoot)).toBe(true);
+        expect(turnHome.startsWith(path.resolve(cwd))).toBe(false);
+        homes.push(turnHome);
+        const turnConfig = JSON.parse(
+          fs.readFileSync(path.join(turnHome, ".acpx", "config.json"), "utf8"),
+        ) as { auth?: unknown };
+        expect(turnConfig.auth).toEqual({ token: "from-cwd" });
+
+        await harness.probe({ id: "fake-host/lamp-mini-free" });
+        const probeHome = path.join(
+          homesRoot,
+          rawAgentHomeKey(resolveRawAgentArgv(acpx.agent), osHome),
+        );
+        expect(fs.existsSync(probeHome)).toBe(true);
+        homes.push(probeHome);
+        const probeConfig = JSON.parse(
+          fs.readFileSync(path.join(probeHome, ".acpx", "config.json"), "utf8"),
+        ) as { agents?: Record<string, { argv: string[] }> };
+        const entries = Object.entries(probeConfig.agents ?? {}).filter(
+          ([name]) => name.startsWith("factory-raw-"),
+        );
+        expect(entries).toHaveLength(1);
+        expect(entries[0]?.[1].argv[3]).toBe(osHome);
+      } finally {
+        stub.cleanup();
+        for (const home of homes) {
+          fs.rmSync(home, { recursive: true, force: true });
+        }
+      }
+    });
+  },
+);

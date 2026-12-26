@@ -453,7 +453,7 @@ export async function pruneAcpxSessions(
     fail,
   };
   await pruneAcpxStore(sessionsDir, ctx);
-  const homesDir = acpxHomesDir(acpxHomeDir(process.env, options.homeDir));
+  const homesDir = acpxHomesDir(options.homeDir);
   const removedHomes = await pruneFactoryAcpxHomes(homesDir, {
     cutoffMs,
     fail,

@@ -15,6 +15,7 @@ import { scriptPath } from "../../core/package-root.js";
 import { errorMessage } from "../../core/text.js";
 import { resolveRawAgentCommand, resolveRawAgentArgv } from "./command.js";
 import type { AcpxRunConfig } from "./config.js";
+import { expandAcpxEnv } from "./options.js";
 import type { AcpxAgentRoute, PreparedRawAcpxHome } from "./types.js";
 
 export type { AcpxAgentRoute, PreparedRawAcpxHome } from "./types.js";
@@ -34,8 +35,11 @@ export function acpxStateRoot(userHome: string): string {
   return path.join(userHome, ".local", "share", "factory");
 }
 
-/** The root holding all factory-owned acpx homes for a user home. */
-export function acpxHomesDir(userHome: string): string {
+/**
+ * The root holding all factory-owned acpx homes, always under the OS user's
+ * home; `homeDir` lets tests inject another root.
+ */
+export function acpxHomesDir(userHome: string = os.homedir()): string {
   return path.join(acpxStateRoot(userHome), ACPX_HOMES_DIR);
 }
 
@@ -104,17 +108,14 @@ async function readExisting(file: string): Promise<string | undefined> {
   }
 }
 
-/**
- * Prepares the factory-owned acpx home for one raw agent argv. Explicit
- * inputs let tests exercise the file preparation on every host OS.
- */
-export async function prepareRawAgentHome(
+/** Prepares one factory-owned acpx home under `homesDir` for a raw agent argv. */
+async function prepareHomeIn(
   argv: readonly string[],
   realHome: string,
-  stateRoot: string,
+  homesDir: string,
 ): Promise<PreparedRawAcpxHome> {
   const key = rawAgentHomeKey(argv, realHome);
-  const home = path.join(stateRoot, ACPX_HOMES_DIR, key);
+  const home = path.join(homesDir, key);
   const userConfigFile = path.join(realHome, ".acpx", "config.json");
   const userConfig = await readUserAcpxConfig(userConfigFile);
   const agents = userAgents(userConfig, userConfigFile);
@@ -156,9 +157,28 @@ export async function prepareRawAgentHome(
   return { home, name, configPath };
 }
 
-function configuredUserProfile(config: AcpxRunConfig): string | undefined {
+/**
+ * Prepares the factory-owned acpx home for one raw agent argv. Explicit
+ * inputs let tests exercise the file preparation on every host OS.
+ */
+export async function prepareRawAgentHome(
+  argv: readonly string[],
+  realHome: string,
+  stateRoot: string,
+): Promise<PreparedRawAcpxHome> {
+  return prepareHomeIn(argv, realHome, path.join(stateRoot, ACPX_HOMES_DIR));
+}
+
+function configuredUserProfile(
+  config: AcpxRunConfig,
+  cwd: string,
+  probe: boolean,
+): string | undefined {
   for (const [key, value] of Object.entries(config.env ?? {})) {
-    if (key.toLowerCase() === "userprofile" && value.length > 0) return value;
+    if (key.toLowerCase() !== "userprofile" || value.length === 0) continue;
+    const expanded = expandAcpxEnv({ [key]: value }, cwd, { probe });
+    const profile = expanded?.[key];
+    return profile !== undefined && profile.length > 0 ? profile : undefined;
   }
   return undefined;
 }
@@ -166,6 +186,14 @@ function configuredUserProfile(config: AcpxRunConfig): string | undefined {
 /** The route one acpx turn or probe runs every process through. */
 export async function resolveAcpxAgentRoute(
   config: AcpxRunConfig,
+  options: {
+    /** Turn or probe working directory for `{cwd}` expansion; defaults to the process cwd. */
+    cwd?: string;
+    /** A probe drops `{cwd}` env entries, so a `{cwd}` USERPROFILE falls back to the OS home. */
+    probe?: boolean;
+    /** OS user home override for tests; factory homes always live under it. */
+    homeDir?: string;
+  } = {},
 ): Promise<AcpxAgentRoute> {
   if (!config.raw) {
     return { selection: [config.agent], env: {}, positionalAgent: true };
@@ -178,11 +206,13 @@ export async function resolveAcpxAgentRoute(
       positionalAgent: false,
     };
   }
-  const realHome = configuredUserProfile(config) ?? os.homedir();
-  const prepared = await prepareRawAgentHome(
+  const cwd = path.resolve(options.cwd ?? process.cwd());
+  const realHome =
+    configuredUserProfile(config, cwd, options.probe === true) ?? os.homedir();
+  const prepared = await prepareHomeIn(
     argv,
     realHome,
-    acpxStateRoot(realHome),
+    acpxHomesDir(options.homeDir),
   );
   return {
     selection: [prepared.name],

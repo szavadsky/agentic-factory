@@ -108,7 +108,7 @@ export class AcpxHarness implements Harness {
         `acpx harness "${this.id}" is not configured for compaction`,
       );
     }
-    const route = await resolveAcpxAgentRoute(config);
+    const route = await resolveAcpxAgentRoute(config, { cwd: ref.cwd });
     const result = await runAcpxCommand(
       this.runtime,
       config,

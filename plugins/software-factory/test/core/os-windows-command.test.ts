@@ -27,7 +27,18 @@ const ARGS = [
   "(p)",
   "",
   "!bang!",
+  "%PATH:a=b%",
+  "%CD%",
+  "%MYURL:zz=zz%",
+  "100%",
+  "%%",
+  "!OS!",
 ];
+
+/** Environment that makes an expanded `%MYURL:zz=zz%` run `echo PWNED`. */
+const CMD_PROOF_ENV = {
+  MYURL: "http://h/?a=1&echo PWNED",
+};
 
 function fakeExists(
   existing: readonly string[],
@@ -51,9 +62,31 @@ describe("Windows command construction", () => {
       );
       expect(cmd.executable).toBe("C:\\Windows\\System32\\cmd.exe");
       expect(cmd.windowsVerbatimArguments).toBe(true);
-      expect(cmd.args.slice(0, 3)).toEqual(["/d", "/s", "/c"]);
-      expect(cmd.args[3]?.startsWith('"')).toBe(true);
-      expect(cmd.args[3]?.endsWith('"')).toBe(true);
+      expect(cmd.args.slice(0, 5)).toEqual([
+        "/d",
+        "/s",
+        "/e:ON",
+        "/v:OFF",
+        "/c",
+      ]);
+      expect(cmd.args[5]?.startsWith('"')).toBe(true);
+      expect(cmd.args[5]?.endsWith('"')).toBe(true);
+      expect(cmd.commandLine).toContain("/e:ON /v:OFF");
+    }
+  });
+
+  it("refuses a line break or NUL in a .cmd argument or path", () => {
+    const script = "C:\\dir with space\\shim.cmd";
+    for (const bad of ["line\nbreak", "line\rbreak", "nul\0byte"]) {
+      expect(() => windowsCommand(script, [bad], {})).toThrow(script);
+      expect(() => windowsCommand(script, [bad], {})).toThrow(
+        /line break or NUL/,
+      );
+      const badPath = `C:\\dir\\bad${bad}\\shim.cmd`;
+      expect(() => windowsCommand(badPath, [], {})).toThrow(badPath);
+      expect(() => windowsCommand(badPath, [], {})).toThrow(
+        /line break or NUL/,
+      );
     }
   });
 
@@ -172,10 +205,12 @@ describe.skipIf(process.platform !== "win32")("Windows .cmd launchers", () => {
 
   function spawnWrapper(
     spec: ConsoleSpec,
+    env: Record<string, string> = {},
   ): Promise<{ code: number | null; stdout: string; stderr: string }> {
     return new Promise((resolve, reject) => {
       const child = spawn(spec.executable, spec.args, {
         windowsHide: true,
+        env: { ...process.env, ...env },
         stdio: ["ignore", "pipe", "pipe"],
       });
       let stdout = "";
@@ -196,10 +231,11 @@ describe.skipIf(process.platform !== "win32")("Windows .cmd launchers", () => {
 
     const driver = windowsOs(primitives());
     const spec = driver.consoleSpec(shim, ARGS);
-    const wrapped = await spawnWrapper(spec);
+    const wrapped = await spawnWrapper(spec, CMD_PROOF_ENV);
     try {
       expect(wrapped.code).toBe(0);
       expect(wrapped.stderr).toBe("");
+      expect(wrapped.stdout).not.toContain("PWNED");
       expect(JSON.parse(wrapped.stdout.trim())).toEqual(ARGS);
       const report =
         spec.reportPath === undefined
@@ -224,7 +260,7 @@ describe.skipIf(process.platform !== "win32")("Windows .cmd launchers", () => {
         executable: shim,
         args: ARGS,
         cwd: dir,
-        env: { ...process.env },
+        env: { ...process.env, ...CMD_PROOF_ENV },
         detached: false,
       });
       let stdout = "";
@@ -240,18 +276,70 @@ describe.skipIf(process.platform !== "win32")("Windows .cmd launchers", () => {
     });
     expect(native.code).toBe(0);
     expect(native.stderr).toBe("");
+    expect(native.stdout).not.toContain("PWNED");
     expect(JSON.parse(native.stdout.trim())).toEqual(ARGS);
 
     const direct = await runProcess({
       cmd: [shim, ...ARGS],
       cwd: dir,
+      env: CMD_PROOF_ENV,
       timeoutSec: 60,
     });
     expect(direct.spawnFailed).toBeUndefined();
     expect(direct.code).toBe(0);
     expect(direct.stderr).toBe("");
+    expect(direct.stdout).not.toContain("PWNED");
     expect(JSON.parse(direct.stdout.trim())).toEqual(ARGS);
   }, 120_000);
+
+  it("refuses a line break in a .cmd argument on the wrapper, native spawn and runProcess routes", async () => {
+    const { dir, shim } = makeShim();
+    const bad = "line one\nline two";
+
+    const driver = windowsOs(primitives());
+    const spec = driver.consoleSpec(shim, [bad]);
+    try {
+      const wrapped = await spawnWrapper(spec);
+      expect(wrapped.code).toBe(1);
+      const channel =
+        spec.reportPath === undefined
+          ? undefined
+          : new ConsoleReportChannel(spec.reportPath);
+      expect(channel?.startError()).toContain(shim);
+      expect(channel?.startError()).toMatch(/line break or NUL/);
+    } finally {
+      if (spec.reportPath !== undefined) {
+        fs.rmSync(path.dirname(spec.reportPath), {
+          recursive: true,
+          force: true,
+        });
+      }
+    }
+
+    let nativeError: Error | undefined;
+    try {
+      hostOs().spawnProcess({
+        executable: shim,
+        args: [bad],
+        cwd: dir,
+        env: { ...process.env },
+        detached: false,
+      });
+    } catch (error) {
+      nativeError = error instanceof Error ? error : new Error(String(error));
+    }
+    expect(nativeError?.message).toContain(shim);
+    expect(nativeError?.message).toMatch(/line break or NUL/);
+
+    const direct = await runProcess({
+      cmd: [shim, bad],
+      cwd: dir,
+      timeoutSec: 60,
+    });
+    expect(direct.code).toBe(1);
+    expect(direct.spawnFailed).toContain(shim);
+    expect(direct.spawnFailed).toMatch(/line break or NUL/);
+  }, 60_000);
 
   it("reports a missing .cmd as a start error naming it", async () => {
     const root = makeTmp("win-cmd-missing-");

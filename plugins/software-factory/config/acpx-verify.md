@@ -74,6 +74,9 @@ matching in code; the run config declares `compact`, `usage.command`,
     `raw-launcher.ts`, `retention-homes.ts`.
   - Launch-time cleanup prunes these homes' session stores with the same
     `sessions.acpxRetentionHours` and removes an unused home.
+  - A command acpx itself runs for an agent (ACP `terminal/create`) sees the
+    factory-owned home as `USERPROFILE`; opencode, pi, claude-code and agy
+    made no such call in about 700 tool calls on 2026-12-26.
   - Verified through the factory adapter on Windows (probe, turn with a file
     write, resumed turn, abort, turn after abort): opencode
     (`agent: opencode acp`), pi (`agent: pi-acp`) and claude-code

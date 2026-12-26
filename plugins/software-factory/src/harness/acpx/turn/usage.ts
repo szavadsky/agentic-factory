@@ -31,7 +31,8 @@ export async function runAcpxCommand(
   seam?: AcpxSeam,
   route?: AcpxAgentRoute,
 ): Promise<AcpxCommandResult> {
-  const activeRoute = route ?? (await resolveAcpxAgentRoute(config));
+  const activeRoute =
+    route ?? (await resolveAcpxAgentRoute(config, { cwd: ref.cwd }));
   const globals = acpxGlobalArgs(config, ref.cwd);
   // The --agent flag route has no positional agent: the prompt verb follows
   // the selection. A positional agent takes `-s` and the command directly.

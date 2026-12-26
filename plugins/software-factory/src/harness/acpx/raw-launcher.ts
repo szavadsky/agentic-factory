@@ -3,11 +3,12 @@
  * as `<bun> raw-launcher.ts <realHome> <executable> [args...]`: restores
  * USERPROFILE to the real user home for the agent, spawns it with inherited
  * stdio, forwards its exit code, and exits 127 with one stderr line when the
- * agent cannot start. No factory imports.
+ * agent cannot start. Imports node builtins and the command leaf only.
  */
 
 import { spawn } from "node:child_process";
 import fs from "node:fs";
+import { windowsProcessCommand } from "../../core/os/windows-command.js";
 
 const [realHomeArg, executableArg, ...args] = process.argv.slice(2);
 
@@ -25,10 +26,17 @@ process.env.USERPROFILE = realHome;
 
 function spawnAgent(executablePath: string): ReturnType<typeof spawn> | Error {
   try {
-    return spawn(executablePath, args, {
+    const command = windowsProcessCommand(
+      executablePath,
+      args,
+      process.env,
+      process.cwd(),
+    );
+    return spawn(command.executable, command.args, {
       stdio: "inherit",
       windowsHide: false,
       detached: false,
+      windowsVerbatimArguments: command.windowsVerbatimArguments,
     });
   } catch (error) {
     return error instanceof Error ? error : new Error(String(error));
