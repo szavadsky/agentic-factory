@@ -2,13 +2,13 @@
 
 import type { SandboxCommand } from "../../../core/os/index.js";
 import type { ChildGroupClaim } from "../../../core/types.js";
-import type { TimeoutTier } from "../../types.js";
 import type {
   AdapterTurnResult,
   CacheTtl,
   ModelRef,
   SessionRef,
   Stop,
+  TimeoutTier,
   TurnAttempt,
   TurnRequest,
   Usage,
@@ -20,6 +20,7 @@ import type {
   AcpxProcessTrace,
   AcpxTurnSummary,
 } from "../types.js";
+import type { AcpxSeam } from "./seam.js";
 
 export interface AcpxRuntime {
   id: string;
@@ -97,4 +98,26 @@ export interface PromptPhase {
   processResult: PromptProcessResult;
   summary: AcpxTurnSummary;
   lost: boolean;
+}
+
+/** A prompt run whose turn may need cancelling before its kill. */
+export interface CancelRequest {
+  runtime: AcpxRuntime;
+  config: AcpxRunConfig;
+  route?: AcpxAgentRoute;
+  cwd: string;
+  sessionName?: string;
+  /** Whether the prompt reached its process. */
+  delivered: boolean;
+  seam: AcpxSeam;
+  sandbox?: SandboxCommand;
+  /** Resolves once the prompt process has exited. */
+  promptExited: Promise<void>;
+}
+
+export interface CancelStage {
+  /** The cancel command is gone; the seam must not end before this. */
+  commandEnded: Promise<unknown>;
+  /** The kill may proceed. Never rejects. */
+  done: Promise<void>;
 }

@@ -25,6 +25,7 @@ interface StubJsonOptions {
   errorAfterResultJs: string;
   hangAfterResultJs: string;
   sigintOnPromptJs: string;
+  cancelCommandJs: string;
   sessionInfoErrorJs: string;
   modelBehaviorsJs: string;
   sessionsNewErrorJs: string;
@@ -53,6 +54,7 @@ export function stubJsonOptions(opts: AcpxStubOptions): StubJsonOptions {
     errorAfterResultJs: jsonOr(opts.errorAfterResult, null),
     hangAfterResultJs: jsonOr(opts.hangAfterResult, false),
     sigintOnPromptJs: jsonOr(opts.sigintOnPrompt, false),
+    cancelCommandJs: jsonOr(opts.cancel, "ok"),
     sessionInfoErrorJs: jsonOr(opts.sessionInfoError, null),
     modelBehaviorsJs: jsonOr(opts.modelBehaviors, null),
     sessionsNewErrorJs: jsonOr(opts.sessionsNewError, null),

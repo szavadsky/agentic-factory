@@ -233,7 +233,10 @@ function acpxHarnessPromptResultPrecedencePart3(
         details: `no-progress timeout ${noProgressMs}ms exceeded (probe: unprobeable: no-progress silence, acpx never answers mid-turn)`,
       });
       // No probe prompt ever reached the fake: one setup plus the one prompt.
-      expect(stub.invocations()).toHaveLength(2);
+      // A `cancel` before the kill is no prompt; only some hosts send one.
+      expect(
+        stub.invocations().filter((args) => !args.includes("cancel")),
+      ).toHaveLength(2);
       expect(
         stub
           .records()

@@ -1,73 +1,21 @@
 import { randomUUID } from "node:crypto";
 import fs from "node:fs";
-import path from "node:path";
 import { parseJsonLine } from "../../core/json.js";
 import { makeLaunchScratchDir } from "../../core/launch-scratch.js";
-import { runProcess } from "../../core/proc.js";
 import { scrubSecrets } from "../details.js";
 import type { AuthProbe, ModelProbe, ModelRef } from "../types.js";
-import { acpxCommandLine } from "./command.js";
-import type { AcpxRunConfig } from "./config.js";
 import { classifyErrorText } from "./classify.js";
+import type { AcpxRunConfig } from "./config.js";
 import { acpxModel } from "./model.js";
-import { acpxChildEnv } from "./options.js";
+import {
+  probeTimeout,
+  runProbeCommand,
+  withProbeSlot,
+} from "./probe-command.js";
 import { resolveAcpxAgentRoute } from "./raw-route.js";
-import { acpxTurnSandbox } from "./sandbox.js";
-import { acpxGlobalArgs, type AcpxRuntime } from "./turn.js";
 import { AcpxSeam } from "./turn/seam.js";
-import type { AcpxAgentRoute } from "./types.js";
-
-const PROBE_TIMEOUT_SEC = 120;
-const MAX_OUTPUT_BYTES = 4 * 1024 * 1024;
-
-interface ProbeProcessResult {
-  code: number | null;
-  stdout: string;
-  stderr: string;
-  timedOut: boolean;
-  aborted: boolean;
-}
-
-async function runProbeCommand(
-  runtime: AcpxRuntime,
-  config: AcpxRunConfig,
-  args: string[],
-  cwd: string,
-  seam: AcpxSeam,
-  route: AcpxAgentRoute,
-  timeoutSec = PROBE_TIMEOUT_SEC,
-): Promise<ProbeProcessResult> {
-  const spawnedAt = Date.now();
-  let pid: number | undefined;
-  const result = await runProcess({
-    cmd: acpxCommandLine(runtime, args),
-    cwd,
-    env: acpxChildEnv(config.env, config.envAppend, cwd, {
-      probe: true,
-      routeEnv: route.env,
-    }),
-    sandbox: acpxTurnSandbox(runtime, config, cwd),
-    timeoutSec,
-    maxOutputBytes: MAX_OUTPUT_BYTES,
-    seam: seam.seamId,
-    onSpawn: (spawned) => {
-      pid = spawned;
-      seam.spawn(spawned, spawnedAt);
-    },
-  }).finally(() => {
-    if (pid !== undefined) seam.exit(pid, Date.now());
-  });
-  if (result.timedOut || result.aborted || result.signal !== undefined) {
-    seam.markAbnormal();
-  }
-  return {
-    code: result.code,
-    stdout: result.stdout,
-    stderr: result.stderr,
-    timedOut: result.timedOut,
-    aborted: result.aborted,
-  };
-}
+import { type AcpxRuntime, acpxGlobalArgs } from "./turn.js";
+import type { AcpxAgentRoute, ProbeProcessResult } from "./types.js";
 
 /** The object records a parsed JSON value names, in order. */
 function recordItems(parsed: unknown): Record<string, unknown>[] {
@@ -247,8 +195,7 @@ async function readSession(context: ProbeContext): Promise<ModelProbe> {
     context.route,
   );
   if (show.aborted) throw new Error("acpx session probe was aborted");
-  if (show.timedOut)
-    throw new Error("acpx session probe timed out reading the session");
+  if (show.timedOut) throw probeTimeout("session probe", "reading the session");
   if (show.code !== 0)
     throw failure("sessions show", show, context.selection.id);
   const session = records(show.stdout).at(-1);
@@ -362,7 +309,15 @@ function prerequisiteRejected(
  * only a classified auth error refuses it. Credentials are proven by the
  * first real turn, whose chain falls back when they fail.
  */
-export async function probeAcpxAuth(
+export function probeAcpxAuth(
+  runtime: AcpxRuntime,
+  config: AcpxRunConfig,
+  model: ModelRef,
+): Promise<AuthProbe> {
+  return withProbeSlot(() => authProbe(runtime, config, model));
+}
+
+async function authProbe(
   runtime: AcpxRuntime,
   config: AcpxRunConfig,
   model: ModelRef,
@@ -395,8 +350,7 @@ export async function probeAcpxAuth(
       route,
     );
     if (create.aborted) throw new Error("acpx auth probe was aborted");
-    if (create.timedOut)
-      throw new Error("acpx auth probe timed out creating a session");
+    if (create.timedOut) throw probeTimeout("auth probe", "creating a session");
     if (create.code !== 0) {
       outcome =
         authRejected(create, selection.id) ?? prerequisiteRejected(create);
@@ -434,7 +388,15 @@ export async function probeAcpxAuth(
  * config option values for that model. The session is closed in the same call,
  * and the throwaway cwd is removed either way.
  */
-export async function probeAcpxModel(
+export function probeAcpxModel(
+  runtime: AcpxRuntime,
+  config: AcpxRunConfig,
+  model: ModelRef,
+): Promise<ModelProbe> {
+  return withProbeSlot(() => modelProbe(runtime, config, model));
+}
+
+async function modelProbe(
   runtime: AcpxRuntime,
   config: AcpxRunConfig,
   model: ModelRef,
@@ -468,7 +430,7 @@ export async function probeAcpxModel(
     );
     if (create.aborted) throw new Error("acpx session probe was aborted");
     if (create.timedOut)
-      throw new Error("acpx session probe timed out creating a session");
+      throw probeTimeout("session probe", "creating a session");
     if (create.code !== 0) {
       outcome = rejectedCreate(context, create);
     } else {

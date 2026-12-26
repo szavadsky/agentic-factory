@@ -187,3 +187,12 @@ export interface AcpxTurnClassificationInput {
   /** Process facts at prompt start and exit; crash details name their liveness. */
   attribution?: AcpxProcessTrace;
 }
+
+/** What one probe command reported. */
+export interface ProbeProcessResult {
+  code: number | null;
+  stdout: string;
+  stderr: string;
+  timedOut: boolean;
+  aborted: boolean;
+}
