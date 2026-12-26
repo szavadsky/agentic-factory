@@ -4,11 +4,8 @@
  * releases the job without terminating surviving background processes.
  */
 
+import { JOB_DRAIN_MS, terminateAndDrainJob } from "./job-drain.js";
 import type { JobContainment } from "./os/types.js";
-import { JOB_DRAIN_MS } from "./seam-job.js";
-
-/** Poll step while a terminated job's membership drains. */
-const JOB_DRAIN_POLL_MS = 25;
 
 /** One error's text, for cleanup evidence. */
 export function jobErrorText(error: unknown): string {
@@ -56,13 +53,6 @@ export class ProcessJob {
     this.job = undefined;
     this.draining = true;
     if (pid !== undefined && pid > 0) onBeforeKill?.(pid);
-    try {
-      job.terminate();
-    } catch (error) {
-      this.record(
-        `terminating the job for pid ${pid ?? "unknown"} failed: ${jobErrorText(error)}`,
-      );
-    }
     void this.drain(job, pid);
   }
 
@@ -96,29 +86,18 @@ export class ProcessJob {
     job: JobContainment,
     pid: number | undefined,
   ): Promise<void> {
-    let drained = false;
-    let membershipFailed = false;
-    const deadline = Date.now() + JOB_DRAIN_MS;
-    for (;;) {
-      try {
-        const active = job.activeProcesses();
-        if (active !== undefined && active.length === 0) {
-          drained = true;
-          break;
-        }
-      } catch (error) {
-        membershipFailed = true;
-        this.record(
-          `reading the job membership for pid ${pid ?? "unknown"} failed: ${jobErrorText(error)}`,
-        );
-        break;
-      }
-      if (Date.now() >= deadline) break;
-      await new Promise<void>((resolve) =>
-        setTimeout(resolve, JOB_DRAIN_POLL_MS),
+    const result = await terminateAndDrainJob(job);
+    if (result.terminateError !== undefined) {
+      this.record(
+        `terminating the job for pid ${pid ?? "unknown"} failed: ${jobErrorText(result.terminateError)}`,
       );
     }
-    if (!drained && !membershipFailed) {
+    if (result.membershipError !== undefined) {
+      this.record(
+        `reading the job membership for pid ${pid ?? "unknown"} failed: ${jobErrorText(result.membershipError)}`,
+      );
+    }
+    if (!result.drained && result.membershipError === undefined) {
       this.record(
         `the job for pid ${pid ?? "unknown"} did not drain within ${JOB_DRAIN_MS} ms`,
       );

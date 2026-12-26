@@ -279,15 +279,17 @@ function externalKill(): void {
   it("ends promptly when an external kill leaves a survivor holding the pipes", async () => {
     const dir = makeTmp("acpx-killed-");
     let leaderPid: number | undefined;
+    let cliPid: number | undefined;
     let survivorPid: number | undefined;
     try {
       const survivorScript = path.join(dir, "survivor.js");
       fs.writeFileSync(survivorScript, SURVIVOR_SCRIPT);
       const survivorPidFile = path.join(dir, "survivor.pid");
+      const cliPidFile = path.join(dir, "cli.pid");
       const script = path.join(dir, "leader.js");
       fs.writeFileSync(
         script,
-        orphanedStdioScript(survivorPidFile, survivorScript),
+        orphanedStdioScript(survivorPidFile, survivorScript, cliPidFile),
       );
       const timeouts = { responseMs: 0, noProgressMs: 0, abortMs: 60_000 };
       const { runtime, parser, pending } = runScript(
@@ -300,6 +302,7 @@ function externalKill(): void {
       leaderPid = killedClaim?.pid;
       if (leaderPid === undefined) throw new Error("prompt child pid missing");
       [survivorPid] = await waitForPids(survivorPidFile);
+      [cliPid] = await waitForPids(cliPidFile);
       // Kill the leader only: its detached descendant keeps the inherited
       // stdout/stderr write ends, so the child's `close` never arrives.
       process.kill(leaderPid, "SIGTERM");
@@ -314,12 +317,17 @@ function externalKill(): void {
       expect(raced.aborted).toBe(false);
       const stop = classifyProcess(raced, parser.result(), timeouts);
       if (process.platform === "win32") {
-        // A Windows external kill is `TerminateProcess`: exit 1, no signal.
-        expect(raced.code).toBe(1);
+        // The killed leader is the wrapper, which leaves no CLI exit report;
+        // the crash names the real CLI child and its unknown exit status.
+        expect(raced.code).toBeNull();
         expect(raced.signal).toBeNull();
         expect(stop).toMatchObject({ kind: "infra", cause: "crash" });
         if (stop.kind !== "infra") throw new Error("expected an infra stop");
-        expect(stop.details).toContain(`cli pid ${leaderPid}`);
+        expect(stop.details).toContain(`cli pid ${cliPid}`);
+        expect(stop.details).not.toContain(`cli pid ${leaderPid}`);
+        expect(stop.details).toContain(
+          "hidden-console wrapper exited before reporting the harness exit",
+        );
       } else {
         expect(stop).toEqual({ kind: "cancelled" });
       }
@@ -327,6 +335,7 @@ function externalKill(): void {
       await pending.catch(() => {});
     } finally {
       kill(survivorPid);
+      kill(cliPid);
       kill(leaderPid);
       fs.rmSync(dir, { recursive: true, force: true });
     }

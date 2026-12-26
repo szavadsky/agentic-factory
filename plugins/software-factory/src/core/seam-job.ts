@@ -15,6 +15,7 @@
  * uncontained, and there is no spawn-then-kill fallback.
  */
 
+import { JOB_DRAIN_MS, terminateAndDrainJob } from "./job-drain.js";
 import { hostOs } from "./os/index.js";
 import type {
   JobContainment,
@@ -22,17 +23,10 @@ import type {
   SpawnedProcess,
 } from "./os/types.js";
 
+export { JOB_DRAIN_MS } from "./job-drain.js";
+
 /** Live jobs by seam id; each entry is owned until its seam ends. */
 const seamJobs = new Map<string, JobContainment>();
-
-/** Poll step while a terminated job's membership drains. */
-const JOB_DRAIN_POLL_MS = 25;
-/**
- * Longest a terminated job's drain is awaited before cleanup is unresolved.
- * Windows member termination lags past 2s on a loaded host, so its drain
- * budget covers that lag; POSIX has no seam job and keeps the tight bound.
- */
-export const JOB_DRAIN_MS = hostOs().platform === "windows" ? 10_000 : 2_000;
 
 /**
  * Starts one seam launch of `seamId`: creates the seam's job at its first
@@ -75,19 +69,21 @@ export async function terminateSeamJob(
   seamJobs.delete(seamId);
   let failure: Error | undefined;
   try {
-    job.terminate();
-    const deadline = Date.now() + JOB_DRAIN_MS;
-    let drained = false;
-    for (;;) {
-      const active = job.activeProcesses();
-      if (active !== undefined && active.length === 0) {
-        drained = true;
-        break;
-      }
-      if (Date.now() >= deadline) break;
-      await new Promise((resolve) => setTimeout(resolve, JOB_DRAIN_POLL_MS));
-    }
-    if (!drained) {
+    const result = await terminateAndDrainJob(job);
+    const errors = [result.terminateError, result.membershipError].filter(
+      (error): error is unknown => error !== undefined,
+    );
+    if (errors.length > 0) {
+      failure = new Error(
+        errors
+          .map((error) =>
+            error instanceof Error
+              ? error.message
+              : `terminating the seam job for seam ${seamId} failed: ${String(error)}`,
+          )
+          .join("; "),
+      );
+    } else if (!result.drained) {
       failure = new Error(
         `the seam job for seam ${seamId} did not drain within ${JOB_DRAIN_MS} ms`,
       );
