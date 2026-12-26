@@ -9,7 +9,8 @@ export type JobHandle = number;
 /** The kernel32 job surface; tests inject fakes instead of the library. */
 export interface WindowsJobSymbols {
   createJobObject(): JobHandle;
-  setKillOnJobClose(job: JobHandle): boolean;
+  /** Sets or clears the job's kill-on-close limit. */
+  setKillOnJobClose(job: JobHandle, enabled: boolean): boolean;
   /** Assigns an already-open process handle (a just-created suspended process). */
   assignHandle(job: JobHandle, processHandle: JobHandle): boolean;
   assignedPids(job: JobHandle): number[] | undefined;

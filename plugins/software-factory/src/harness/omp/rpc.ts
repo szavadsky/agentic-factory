@@ -2,7 +2,7 @@ import { childEnv } from "../../core/env.js";
 import { logger } from "../../core/logger.js";
 import { hostOs } from "../../core/os/index.js";
 import type { SpawnedProcess } from "../../core/os/types.js";
-import { spawnErrorMessage } from "../../core/proc.js";
+import { spawnErrorMessage } from "../../core/proc-spawn.js";
 import { seamLaunchError, spawnSeamProcess } from "../../core/seam-job.js";
 import { newSeamId } from "../../core/seam-marker.js";
 import {

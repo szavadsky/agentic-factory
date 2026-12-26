@@ -176,6 +176,7 @@ describe("seam reap at removal", () => {
       enrollProcess: () => {},
       activeProcesses: () => [4242],
       terminate: () => {},
+      release: () => {},
       close: () => {
         closed = true;
       },

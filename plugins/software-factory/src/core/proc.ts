@@ -1,13 +1,11 @@
-import { spawn } from "node:child_process";
 import { StringDecoder } from "node:string_decoder";
 import { createActiveTimer, detectSuspend, getClock } from "./clock.js";
 import { applySpecEnv, childEnv } from "./env.js";
 import { HeadTailBuffer, streamRingBytes } from "./head-tail-buffer.js";
-import { headlessSpawnOptions } from "./os/headless-spawn.js";
 import { hostOs, type Os, type SandboxCommand } from "./os/index.js";
-import { nodeSpawnedProcess } from "./os/spawned-process.js";
 import type { SpawnedProcess } from "./os/types.js";
-import { windowsProcessCommand } from "./os/windows-command.js";
+import { mergeJob, type ProcessJob } from "./proc-job.js";
+import { spawnErrorMessage, spawnForRun } from "./proc-spawn.js";
 import { spawnSeamProcess } from "./seam-job.js";
 import {
   maySignalClaim,
@@ -86,51 +84,6 @@ function processEnv(options: RunProcessOptions): Record<string, string> {
   return env;
 }
 
-/** Spawns the child in its own POSIX process group on a hidden Windows console, or reports the spawn error. */
-function spawnChild(
-  executable: string,
-  args: string[],
-  cwd: string,
-  env: Record<string, string>,
-  platform: Os["platform"],
-): { child: SpawnedProcess } | { stderr: string } {
-  try {
-    let commandExecutable = executable;
-    let commandArgs = [...args];
-    let windowsVerbatimArguments = false;
-    if (platform === "windows") {
-      const command = windowsProcessCommand(executable, args, env, cwd);
-      commandExecutable = command.executable;
-      commandArgs = command.args;
-      windowsVerbatimArguments = command.windowsVerbatimArguments;
-    }
-    const raw = spawn(commandExecutable, commandArgs, {
-      cwd,
-      env,
-      ...headlessSpawnOptions(true),
-      stdio: ["pipe", "pipe", "pipe"],
-      ...(platform === "windows" ? { windowsVerbatimArguments } : {}),
-    });
-    return { child: nodeSpawnedProcess(raw, executable) };
-  } catch (err) {
-    const message = (err as { message?: unknown } | null | undefined)?.message;
-    return { stderr: typeof message === "string" ? message : String(err) };
-  }
-}
-
-/**
- * Builds an error message for a spawn failure. Windows' Bun omits the errno
- * token POSIX includes, so the code is prefixed when the message does not
- * already carry it.
- */
-export function spawnErrorMessage(err: Error): string {
-  const code = (err as NodeJS.ErrnoException).code;
-  if (code && !err.message.includes(code)) {
-    return `${code}: ${err.message}`;
-  }
-  return err.message;
-}
-
 /**
  * Feeds the optional stdin payload. Without one the pipe closes at once, so a
  * child that reads stdin sees EOF instead of blocking. A payload write is
@@ -174,6 +127,7 @@ class ProcessRun {
   private graceTimer: NodeJS.Timeout | undefined;
   private graceImmediate: NodeJS.Immediate | undefined;
   private onAbort: (() => void) | undefined;
+  private job: ProcessJob | undefined;
 
   constructor(
     private readonly options: RunProcessOptions,
@@ -224,7 +178,8 @@ class ProcessRun {
       this.begin(child);
       return;
     }
-    const spawned = spawnChild(
+    const spawned = spawnForRun(
+      this.options.cmd,
       executable,
       args,
       this.options.cwd,
@@ -235,6 +190,7 @@ class ProcessRun {
       this.failStart(spawned.stderr);
       return;
     }
+    this.job = spawned.job;
     this.begin(spawned.child);
   }
 
@@ -300,6 +256,7 @@ class ProcessRun {
       this.exitSignal = signal ?? undefined;
       this.leaderExited = true;
       unregisterChildGroup(this.leaderStart);
+      if (this.terminationCause === undefined) this.job?.release();
       this.scheduleGraceFinish();
     });
     this.child.on("close", () => {
@@ -341,7 +298,7 @@ class ProcessRun {
     );
     const outputDroppedBytes =
       this.stdoutRing.droppedBytes + this.stderrRing.droppedBytes;
-    const cleanupUnresolved = this.unverifiedTermination();
+    const cleanupUnresolved = mergeJob(this.job, this.unverifiedTermination());
     return {
       code: this.exitCode,
       signal: this.exitSignal,
@@ -360,6 +317,7 @@ class ProcessRun {
 
   private finish(): void {
     if (this.settled) return;
+    if (this.job?.deferFinish(() => this.finish())) return;
     this.settled = true;
     this.cleanup();
     this.resolve(this.result({}));
@@ -380,6 +338,7 @@ class ProcessRun {
   }
 
   private cleanup(): void {
+    this.job?.close();
     // Emit any partial multi-byte tail held by the stream decoders.
     const stdoutTail = this.stdoutDecoder.end();
     if (stdoutTail) this.options.onOutput?.("stdout", stdoutTail);
@@ -429,6 +388,11 @@ class ProcessRun {
   private killGroup(): void {
     if (this.leaderExited) return;
     const pid = this.child.pid;
+    if (this.job !== undefined) {
+      this.job.terminate(pid, this.options.onBeforeKill);
+      this.signalSent = true;
+      return;
+    }
     if (!pid || pid <= 0) {
       killGroupNow(this.child, this.os);
       this.signalSent = true;

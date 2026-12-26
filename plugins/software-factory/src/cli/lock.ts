@@ -83,6 +83,14 @@ export function getRunLockPath(
   return path.join(runtimeDir, "locks", repositoryId(repoRoot), `${task}.lock`);
 }
 
+/** The host start-time probe in epoch ms, the same source the lock records on Windows. */
+function hostStartTimeMs(pid: number): number | null {
+  const token = hostOs().processStartTime(pid);
+  if (token === undefined) return null;
+  const ms = Date.parse(token);
+  return Number.isNaN(ms) ? null : ms;
+}
+
 const isHolderGone = holderGone<Partial<LockData>>(
   (content) => [
     {
@@ -90,7 +98,10 @@ const isHolderGone = holderGone<Partial<LockData>>(
       startedAt: content.startedAt ?? undefined,
     },
   ],
-  { alive: (pid) => hostOs().isProcessAlive(pid) },
+  {
+    alive: (pid) => hostOs().isProcessAlive(pid),
+    ...(hostOs().platform === "windows" ? { startedAt: hostStartTimeMs } : {}),
+  },
 );
 
 function isOtherHostLock(content: Partial<LockData>): boolean {
@@ -243,7 +254,10 @@ export function acquireRunLock(
   const lockPath = getRunLockPath(repoRoot, task, opts);
   fs.mkdirSync(path.dirname(lockPath), { recursive: true });
 
-  const startedAt = processIdentity(process.pid);
+  const startedAt =
+    processIdentity(process.pid) ??
+    hostOs().processStartTime(process.pid) ??
+    null;
   const launchId = generateLaunchId();
   const payload: LockData = {
     pid: process.pid,

@@ -157,7 +157,12 @@ export interface JobContainment {
   activeProcesses(): number[] | undefined;
   /** Terminates every process active in the job. */
   terminate(): void;
-  /** Releases the job. */
+  /**
+   * Releases the job without terminating its members: the kill-on-close limit
+   * is cleared before the handle closes, so surviving processes keep running.
+   */
+  release(): void;
+  /** Releases the job handle; a kill-on-close job terminates its members. */
   close(): void;
 }
 
