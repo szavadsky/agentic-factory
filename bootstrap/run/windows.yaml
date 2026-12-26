@@ -224,9 +224,11 @@ scouts:
 # Harness model id -> OpenRouter model id, only where matching cannot resolve.
 # OpenRouter spells the Claude point releases with a dot (5.6); omp and the
 # short aliases use a dash (5-6), so both spellings map to the dotted row.
+# `sonnet` is the id the claude-code harness lists.
 priceIds:
   opus: anthropic/claude-opus-5.6
   anthropic/claude-opus-5-6: anthropic/claude-opus-5.6
+  sonnet: anthropic/claude-sonnet-5.6
   openai-codex/gpt-6.3-astra: openai/gpt-6.3-astra
   opencode-zen/muse-ember-1.1-free: meta/muse-ember-1.1
 
