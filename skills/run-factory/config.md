@@ -463,7 +463,7 @@ sandbox: { binary: /usr/bin/bwrap, args: [--ro-bind, /, /, --dev, /dev, --proc, 
   chosen leg by identity rather than position, so a chain reordered by a pool
   latching in between still runs that leg, and a turn whose admitted leg itself
   latched moves to the next live leg after it.
-- `harnesses.<id>` binds an `acpx:` adapter or an executable and passes `options` through: acpx reads `args`/`env`/`envAppend`. Pre-flight refuses an `args` that is not a string array, an `env` that is not a string-to-string map, and an `envAppend` that is not a string-to-string-array map. `{cwd}` in `env` or `envAppend` values expands to the turn's absolute directory. `env` overwrites a variable; `envAppend` appends its resolved entries to the variable's inherited or `env`-configured value with the platform path delimiter and de-duplicates them; an appended path containing that delimiter is refused. On Windows variable names fold case-insensitively, so inherited, explicit and appended spellings of one name produce one effective child entry (explicit wins over inherited, then append applies). Scratch probes omit `{cwd}` entries from both maps. omp merges the keys into its launch overlay, where `sessions.retention` owns `providers.cacheRetention`. An acpx harness entry may omit `compaction`:
+- `harnesses.<id>` binds an `acpx:` adapter or an executable and passes `options` through: acpx reads `args`/`env`/`envAppend`. With `raw: true`, Linux and macOS pass `--agent <command>` to acpx. On Windows, where acpx refuses raw `--agent` strings, the entry runs from a factory-owned acpx home under `~/.local/share/factory/acpx-homes/<hash>` whose `.acpx/config.json` adds that agent to the user's own config, without touching `~/.acpx` or the task worktree, and a launcher restores `USERPROFILE` for the agent. Pre-flight refuses an `args` that is not a string array, an `env` that is not a string-to-string map, and an `envAppend` that is not a string-to-string-array map. `{cwd}` in `env` or `envAppend` values expands to the turn's absolute directory. `env` overwrites a variable; `envAppend` appends its resolved entries to the variable's inherited or `env`-configured value with the platform path delimiter and de-duplicates them; an appended path containing that delimiter is refused. On Windows variable names fold case-insensitively, so inherited, explicit and appended spellings of one name produce one effective child entry (explicit wins over inherited, then append applies). Scratch probes omit `{cwd}` entries from both maps. omp merges the keys into its launch overlay, where `sessions.retention` owns `providers.cacheRetention`. An acpx harness entry may omit `compaction`:
   it defaults to on when `acpx.compact: true`, and otherwise defaults to off
   with the refusal recorded. Its `enabled` flag overrides that default;
   disabling requires a `reason`, and enabling compaction for an unverified
@@ -476,8 +476,10 @@ sandbox: { binary: /usr/bin/bwrap, args: [--ro-bind, /, /, --dev, /dev, --proc, 
   (`auto|short|long|none`, required in a declared `sessions` block); only
   `short`/`long` give a hot window, so `auto` and `none` do not
   compact. `sessions.acpxRetentionHours` (default 48) prunes global
-  `~/.acpx/sessions` artifacts older than that many hours when a launch
-  starts, keeping live or recently touched sessions. Complete run-config
+  `~/.acpx/sessions` artifacts and the factory-owned homes' session stores
+  under `~/.local/share/factory/acpx-homes` older than that many hours when
+  a launch starts, keeping live or recently touched sessions, and removes
+  unused homes. Complete run-config
   examples live in the factory repository's own run configs.
 - `lsp: true` enables artifact diagnostics where the harness supports them.
   Launch writes every kernel schema and one harness-agnostic LSP config

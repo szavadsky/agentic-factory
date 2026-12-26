@@ -379,7 +379,11 @@ async function spawnHarness(opts: {
           ? undefined
           : setTimeout(() => {
               timedOut = true;
-              child.kill("SIGTERM");
+              // The child leads no POSIX group; on Windows only a tree kill
+              // reaches the processes it started.
+              if (hostOs().platform === "windows" && child.pid !== undefined)
+                hostOs().killGroup(child.pid, "SIGTERM");
+              else child.kill("SIGTERM");
             }, limit);
       child.on("error", (err) => {
         clearTimeout(timer);

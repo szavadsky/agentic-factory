@@ -1,1 +1,1 @@
-Windows `.cmd` harness launchers and Git shell discovery now work from default Git for Windows installs, and spawn failures name their real cause.
+On Windows, harnesses installed as `.cmd` launchers start, and gates find Git's shell without it on PATH.

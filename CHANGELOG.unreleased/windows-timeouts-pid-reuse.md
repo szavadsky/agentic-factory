@@ -1,1 +1,1 @@
-Windows timeouts now end shell commands' whole process job, and run locks ignore a reused pid.
+On Windows, a timed out command leaves no processes running, and a reused pid no longer locks a goal.

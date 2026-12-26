@@ -1,1 +1,1 @@
-- Windows: cancel acpx turns before kill; longer setup.
+On Windows, an aborted or timed out acpx turn is cancelled before it is killed.
