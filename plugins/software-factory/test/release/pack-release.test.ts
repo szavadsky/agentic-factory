@@ -94,6 +94,7 @@ describe("packRelease", () => {
     const files = relativeFiles(packRoot);
     expect(files).toContain("bin/factory.js");
     expect(files).toContain("bin/console-wrapper.js");
+    expect(files).toContain("bin/raw-launcher.js");
     expect(files).toContain("bin/frontmatter.js");
     expect(files).toContain("bin/yaml-server.js");
     expect(files).toContain(MANIFEST);

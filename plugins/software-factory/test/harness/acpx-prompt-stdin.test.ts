@@ -2,6 +2,7 @@ import { describe, expect, it } from "bun:test";
 import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
+import { hostOs } from "../../src/core/os/index.js";
 import type { AcpxRunConfig } from "../../src/harness/acpx/config.js";
 import { AcpxTranscriptParser } from "../../src/harness/acpx/transcript.js";
 import { runPromptProcess } from "../../src/harness/acpx/turn/process.js";
@@ -16,6 +17,8 @@ import { request } from "./acpx-request.js";
  * prompt commands the adapter sends and records the argv and stdin prompt of
  * every invocation, so the test sees what the child actually received.
  */
+const WINDOWS = hostOs().platform === "windows";
+
 const CANARY = String.raw`
 import fs from "node:fs";
 
@@ -170,9 +173,17 @@ describe("acpx prompt travels on stdin", () => {
     const record = promptRecord(records());
     expect(record.prompt).toBe(prompt);
     expect(record.args.slice(-2)).toEqual(["-f", "-"]);
-    expect(record.args.indexOf("--agent")).toBeLessThan(
-      record.args.indexOf("prompt"),
-    );
+    if (WINDOWS) {
+      expect(record.args).not.toContain("--agent");
+      expect(record.args).not.toContain("prompt");
+      expect(record.args.indexOf("-s")).toBeGreaterThan(
+        record.args.indexOf("--model"),
+      );
+    } else {
+      expect(record.args.indexOf("--agent")).toBeLessThan(
+        record.args.indexOf("prompt"),
+      );
+    }
     expect(record.args.some((arg) => arg.includes("RAW"))).toBe(false);
     const set = invocation(records(), (args) => args.includes("set"));
     expect(set.args[set.args.indexOf("--model") + 1]).toBe("fake-model");

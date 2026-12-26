@@ -20,6 +20,8 @@ export interface AcpxSessionRetentionResult {
   removedRecords: number;
   removedCompanionFiles: number;
   removedTempEntries: number;
+  /** Factory-owned raw-agent acpx homes removed after their store emptied. */
+  removedHomes: number;
   preservedActiveSessions: number;
   preservedRecentSessions: number;
   bytesFreed: number;

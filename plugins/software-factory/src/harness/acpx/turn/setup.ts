@@ -6,10 +6,11 @@ import type { SandboxCommand } from "../../../core/os/index.js";
 import { exitWithDetails, lastNonBannerLine } from "../../details.js";
 import type { Stop, TurnRequest } from "../../types.js";
 import { classifyAcpxError, isNoSessionError } from "../classify.js";
-import { acpxCommandLine, resolveRawAgentCommand } from "../command.js";
+import { acpxCommandLine } from "../command.js";
 import { acpxChildEnv } from "../options.js";
 import { acpxErrors } from "../transcript.js";
-import type { AcpxConfig, AcpxRunConfig, AcpxTurnOpaque } from "../config.js";
+import type { AcpxRunConfig, AcpxTurnOpaque } from "../config.js";
+import type { AcpxAgentRoute } from "../types.js";
 import type { AcpxRuntime, SetupFailure } from "./types.js";
 import type { AcpxSeam } from "./seam.js";
 
@@ -36,17 +37,6 @@ export function turnConfig(
   return config;
 }
 
-/**
- * The raw-agent escape hatch (`--agent "<binary> acp"`) reaches a stdio server
- * the dispatcher cannot spawn itself. The path is resolved here rather than
- * left to the spawned process so config and pre-flight agree.
- */
-export function acpxAgentSelection(config: AcpxConfig): string[] {
-  return config.raw
-    ? ["--agent", resolveRawAgentCommand(config.agent)]
-    : [config.agent];
-}
-
 export function acpxGlobalArgs(config: AcpxRunConfig, cwd: string): string[] {
   // acpx requires global flags before the agent subcommand (probe §0).
   return [
@@ -66,13 +56,16 @@ export async function runSetup(
   seam: AcpxSeam,
   signal?: AbortSignal,
   sandbox?: SandboxCommand,
+  route?: AcpxAgentRoute,
 ): Promise<SetupFailure | undefined> {
   const spawnedAt = Date.now();
   let pid: number | undefined;
   const result = await runProcess({
     cmd: acpxCommandLine(runtime, args),
     cwd,
-    env: acpxChildEnv(config.env, config.envAppend, cwd),
+    env: acpxChildEnv(config.env, config.envAppend, cwd, {
+      routeEnv: route?.env,
+    }),
     sandbox,
     timeoutSec: SETUP_TIMEOUT_SEC,
     maxOutputBytes: 4 * 1024 * 1024,

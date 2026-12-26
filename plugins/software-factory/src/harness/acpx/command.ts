@@ -42,6 +42,20 @@ function resolveCommandHead(head: string, binDir: string | undefined): string {
 }
 
 /**
+ * The raw agent command split into argv with its head resolved once. A
+ * resolved path with spaces stays one element; never join then re-split it.
+ */
+export function resolveRawAgentArgv(
+  agent: string,
+  binDir: string | undefined = packageBinDir(),
+): string[] {
+  const parts = agent.split(/\s+/).filter(Boolean);
+  const head = parts[0];
+  if (!head) return [agent];
+  return [resolveCommandHead(head, binDir), ...parts.slice(1)];
+}
+
+/**
  * The raw `--agent` command is what acpx spawns, so the adapter resolves its
  * binary itself; a pre-flight-only lookup would let the two diverge. A slash
  * stays as is (an explicit path from config); a bare name resolves via PATH,
@@ -51,10 +65,7 @@ export function resolveRawAgentCommand(
   agent: string,
   binDir: string | undefined = packageBinDir(),
 ): string {
-  const parts = agent.split(/\s+/).filter(Boolean);
-  const head = parts[0];
-  if (!head) return agent;
-  return [resolveCommandHead(head, binDir), ...parts.slice(1)].join(" ");
+  return resolveRawAgentArgv(agent, binDir).join(" ");
 }
 
 /** Binary pre-flight probes for a raw `--agent` command: its resolved head. */

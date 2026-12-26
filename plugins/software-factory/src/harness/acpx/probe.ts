@@ -11,13 +11,11 @@ import type { AcpxRunConfig } from "./config.js";
 import { classifyErrorText } from "./classify.js";
 import { acpxModel } from "./model.js";
 import { acpxChildEnv } from "./options.js";
+import { resolveAcpxAgentRoute } from "./raw-route.js";
 import { acpxTurnSandbox } from "./sandbox.js";
-import {
-  acpxAgentSelection,
-  acpxGlobalArgs,
-  type AcpxRuntime,
-} from "./turn.js";
+import { acpxGlobalArgs, type AcpxRuntime } from "./turn.js";
 import { AcpxSeam } from "./turn/seam.js";
+import type { AcpxAgentRoute } from "./types.js";
 
 const PROBE_TIMEOUT_SEC = 120;
 const MAX_OUTPUT_BYTES = 4 * 1024 * 1024;
@@ -36,6 +34,7 @@ async function runProbeCommand(
   args: string[],
   cwd: string,
   seam: AcpxSeam,
+  route: AcpxAgentRoute,
   timeoutSec = PROBE_TIMEOUT_SEC,
 ): Promise<ProbeProcessResult> {
   const spawnedAt = Date.now();
@@ -43,7 +42,10 @@ async function runProbeCommand(
   const result = await runProcess({
     cmd: acpxCommandLine(runtime, args),
     cwd,
-    env: acpxChildEnv(config.env, config.envAppend, cwd, { probe: true }),
+    env: acpxChildEnv(config.env, config.envAppend, cwd, {
+      probe: true,
+      routeEnv: route.env,
+    }),
     sandbox: acpxTurnSandbox(runtime, config, cwd),
     timeoutSec,
     maxOutputBytes: MAX_OUTPUT_BYTES,
@@ -181,6 +183,7 @@ interface ProbeContext {
   selection: { id: string; effort?: string };
   globals: string[];
   agent: string[];
+  route: AcpxAgentRoute;
   name: string;
   cwd: string;
   seam: AcpxSeam;
@@ -241,6 +244,7 @@ async function readSession(context: ProbeContext): Promise<ModelProbe> {
     [...context.globals, ...context.agent, "sessions", "show", context.name],
     context.cwd,
     context.seam,
+    context.route,
   );
   if (show.aborted) throw new Error("acpx session probe was aborted");
   if (show.timedOut)
@@ -285,6 +289,7 @@ async function closeSession(context: ProbeContext): Promise<unknown[]> {
       [...context.globals, ...context.agent, "sessions", "close", context.name],
       context.cwd,
       context.seam,
+      context.route,
     );
     if (close.aborted || close.timedOut || close.code !== 0) {
       return [failure("sessions close", close, context.selection.id)];
@@ -363,6 +368,7 @@ export async function probeAcpxAuth(
   model: ModelRef,
 ): Promise<AuthProbe> {
   const selection = acpxModel(config, model);
+  const route = await resolveAcpxAgentRoute(config);
   const cwd = makeLaunchScratchDir("preflight-acpx-auth-");
   const seam = new AcpxSeam(cwd);
   const context: ProbeContext = {
@@ -370,7 +376,8 @@ export async function probeAcpxAuth(
     config,
     selection,
     globals: acpxGlobalArgs(config, cwd),
-    agent: acpxAgentSelection(config),
+    agent: route.selection,
+    route,
     name: `${runtime.id}-preflight-auth-${randomUUID()}`,
     cwd,
     seam,
@@ -385,6 +392,7 @@ export async function probeAcpxAuth(
       createSessionArgs(context),
       cwd,
       seam,
+      route,
     );
     if (create.aborted) throw new Error("acpx auth probe was aborted");
     if (create.timedOut)
@@ -432,6 +440,7 @@ export async function probeAcpxModel(
   model: ModelRef,
 ): Promise<ModelProbe> {
   const selection = acpxModel(config, model);
+  const route = await resolveAcpxAgentRoute(config);
   const cwd = makeLaunchScratchDir("preflight-acpx-");
   const seam = new AcpxSeam(cwd);
   const context: ProbeContext = {
@@ -439,7 +448,8 @@ export async function probeAcpxModel(
     config,
     selection,
     globals: acpxGlobalArgs(config, cwd),
-    agent: acpxAgentSelection(config),
+    agent: route.selection,
+    route,
     name: `${runtime.id}-preflight-${randomUUID()}`,
     cwd,
     seam,
@@ -454,6 +464,7 @@ export async function probeAcpxModel(
       createSessionArgs(context),
       cwd,
       seam,
+      route,
     );
     if (create.aborted) throw new Error("acpx session probe was aborted");
     if (create.timedOut)

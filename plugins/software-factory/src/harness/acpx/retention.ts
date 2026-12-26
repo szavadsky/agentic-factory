@@ -12,6 +12,12 @@ import { isENOENT } from "../../core/fs.js";
 import { logger } from "../../core/logger.js";
 import { hostOs } from "../../core/os/index.js";
 import { errorMessage } from "../../core/text.js";
+import { acpxHomesDir } from "./raw-route.js";
+import {
+  logAcpxStoreSummary,
+  warnAcpxCleanupFailures,
+} from "./retention-report.js";
+import { pruneFactoryAcpxHomes } from "./retention-homes.js";
 import type {
   AcpxSessionRetentionOptions,
   AcpxSessionRetentionResult,
@@ -27,7 +33,6 @@ export const DEFAULT_ACPX_SESSION_RETENTION_HOURS = 48;
 
 const HOUR_MS = 60 * 60 * 1_000;
 const TEMP_ENTRY_PREFIX = "acpx-write-";
-const MAX_REPORTED_FAILURES = 5;
 /** Record fields that can carry the last activity time; the newest wins. */
 const RECORD_TIME_FIELDS = [
   "closed_at",
@@ -142,24 +147,13 @@ function lockPid(raw: string): number | undefined {
   }
 }
 
-function formatBytes(bytes: number): string {
-  if (bytes < 1024) return `${bytes} B`;
-  const units = ["KiB", "MiB", "GiB"];
-  let value = bytes / 1024;
-  let unit = 0;
-  while (value >= 1024 && unit < units.length - 1) {
-    value /= 1024;
-    unit += 1;
-  }
-  return `${value.toFixed(1)} ${units[unit]}`;
-}
-
 function emptyResult(cutoffMs: number): AcpxSessionRetentionResult {
   return {
     cutoffMs,
     removedRecords: 0,
     removedCompanionFiles: 0,
     removedTempEntries: 0,
+    removedHomes: 0,
     preservedActiveSessions: 0,
     preservedRecentSessions: 0,
     bytesFreed: 0,
@@ -416,33 +410,16 @@ async function pruneTempEntry(
   ctx.result.bytesFreed += age.bytes;
 }
 
-function logSummary(ctx: CleanupContext): void {
-  const { result } = ctx;
-  if (
-    result.removedRecords === 0 &&
-    result.removedCompanionFiles === 0 &&
-    result.removedTempEntries === 0
-  ) {
-    return;
-  }
-  const tempLabel =
-    result.removedTempEntries === 1 ? "temp entry" : "temp entries";
-  logger.info(
-    `[factory] acpx session cleanup: removed ${result.removedRecords} record(s), ${result.removedCompanionFiles} companion file(s), ${result.removedTempEntries} ${tempLabel} older than ${ctx.retentionHours}h (${formatBytes(result.bytesFreed)} freed) in ${ctx.sessionsDir}`,
-  );
-}
-
-function warnFailures(
-  result: AcpxSessionRetentionResult,
-  sessionsDir: string,
-): void {
-  if (result.failures.length === 0) return;
-  const shown = result.failures.slice(0, MAX_REPORTED_FAILURES).join("; ");
-  const remaining = result.failures.length - MAX_REPORTED_FAILURES;
-  const more = remaining > 0 ? `; +${remaining} more` : "";
-  logger.warn(
-    `[factory] acpx session cleanup: ${result.failures.length} failure(s) in ${sessionsDir}: ${shown}${more}`,
-  );
+async function pruneAcpxStore(
+  dir: string,
+  ctx: CleanupContext,
+): Promise<{ active: boolean }> {
+  const activeBefore = ctx.result.preservedActiveSessions;
+  const scan = await scanSessionsDir(dir, ctx.fail);
+  if (scan === undefined) return { active: false };
+  for (const group of scan.groups) await pruneSessionGroup(group, ctx);
+  for (const temp of scan.tempEntries) await pruneTempEntry(temp, ctx);
+  return { active: ctx.result.preservedActiveSessions > activeBefore };
 }
 
 /**
@@ -475,14 +452,20 @@ export async function pruneAcpxSessions(
     result,
     fail,
   };
-  const scan = await scanSessionsDir(sessionsDir, fail);
-  if (scan === undefined) {
-    warnFailures(result, sessionsDir);
-    return result;
+  await pruneAcpxStore(sessionsDir, ctx);
+  const homesDir = acpxHomesDir(acpxHomeDir(process.env, options.homeDir));
+  const removedHomes = await pruneFactoryAcpxHomes(homesDir, {
+    cutoffMs,
+    fail,
+    pruneStore: (dir) => pruneAcpxStore(dir, ctx),
+  });
+  if (removedHomes > 0) {
+    result.removedHomes += removedHomes;
+    logger.info(
+      `[factory] acpx session cleanup: removed ${removedHomes} unused home(s) older than ${options.retentionHours}h in ${homesDir}`,
+    );
   }
-  for (const group of scan.groups) await pruneSessionGroup(group, ctx);
-  for (const temp of scan.tempEntries) await pruneTempEntry(temp, ctx);
-  logSummary(ctx);
-  warnFailures(result, sessionsDir);
+  logAcpxStoreSummary(result, options.retentionHours, sessionsDir);
+  warnAcpxCleanupFailures(result, sessionsDir);
   return result;
 }

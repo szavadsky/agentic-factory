@@ -15,6 +15,7 @@ import type {
 } from "../../types.js";
 import type { AcpxRunConfig } from "../config.js";
 import type {
+  AcpxAgentRoute,
   AcpxCommand,
   AcpxProcessTrace,
   AcpxTurnSummary,
@@ -78,6 +79,7 @@ export interface AcpxTurnContext {
   model: ModelRef;
   wire: { id: string; effort?: string };
   globals: string[];
+  route: AcpxAgentRoute;
   selection: string[];
   resume: string | undefined;
   name: string;

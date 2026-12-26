@@ -772,6 +772,7 @@
         "test/harness/acpx-probe-window.test.ts",
         "test/harness/acpx-process-trace.test.ts",
         "test/harness/acpx-prompt-stdin.test.ts",
+        "test/harness/acpx-raw-route-home.test.ts",
         "test/harness/acpx-raw-route.test.ts",
         "test/harness/acpx-setup-seam.test.ts",
         "test/harness/acpx-stub-cleanup.test.ts",

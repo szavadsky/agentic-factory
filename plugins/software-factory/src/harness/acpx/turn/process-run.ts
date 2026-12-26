@@ -27,6 +27,7 @@ import type {
   TurnRequest,
 } from "../../types.js";
 import type { AcpxRunConfig } from "../config.js";
+import type { AcpxAgentRoute } from "../types.js";
 import { acpxChildEnv } from "../options.js";
 import {
   type AcpxTranscriptFile,
@@ -97,6 +98,7 @@ export class PromptProcessRun {
     onDeadline?: TurnRequest["onDeadline"],
     private readonly prompt?: string,
     seam?: AcpxSeam,
+    private readonly route?: AcpxAgentRoute,
   ) {
     this.ownsSeam = seam === undefined;
     this.seam = seam ?? new AcpxSeam(cwd);
@@ -105,7 +107,7 @@ export class PromptProcessRun {
     this.exited = new Promise<void>((resolve) => {
       this.exitResolve = resolve;
     });
-    this.tracer = new AcpxProcessTracer(sessionName);
+    this.tracer = new AcpxProcessTracer(sessionName, route?.home);
     this.tiers = new AcpxTierBounds(
       {
         ended: () => this.ended,
@@ -172,7 +174,9 @@ export class PromptProcessRun {
         args: command.args,
         cwd: this.cwd,
         env: childEnv({
-          set: acpxChildEnv(this.config.env, this.config.envAppend, this.cwd),
+          set: acpxChildEnv(this.config.env, this.config.envAppend, this.cwd, {
+            routeEnv: this.route?.env,
+          }),
           seam: this.seam.seamId,
         }),
         detached: true,

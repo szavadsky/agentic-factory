@@ -57,6 +57,8 @@ const ALLOWLIST: Record<string, string> = {
     "Windows window-observer platform source: exercised by tests; production wiring not yet landed",
   "src/core/os/console-wrapper.ts":
     "Windows hidden-console wrapper invoked by path from windows.ts, not imported statically",
+  "src/harness/acpx/raw-launcher.ts":
+    "standalone raw acpx agent launcher invoked by path from prepared config, not imported statically",
 };
 
 /** Matches `import … from "x"`, `export … from "x"`, including `import type`. */

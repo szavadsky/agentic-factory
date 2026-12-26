@@ -134,6 +134,28 @@ export interface AcpxOptionProblem {
   message: string;
 }
 
+/** One prepared factory-owned acpx home for a raw agent argv. */
+export interface PreparedRawAcpxHome {
+  /** The factory-owned acpx home (the parent of `.acpx`). */
+  home: string;
+  /** The agent entry name acpx receives as its positional agent. */
+  name: string;
+  /** The prepared `<home>/.acpx/config.json` path. */
+  configPath: string;
+}
+
+/** The resolved acpx agent route shared by every process of one turn or probe. */
+export interface AcpxAgentRoute {
+  /** Arguments selecting the agent in each acpx invocation. */
+  selection: string[];
+  /** Child env additions the route requires (`USERPROFILE` on Windows raw routes). */
+  env: Record<string, string>;
+  /** Factory-owned acpx home (the parent of `.acpx`) when the user's home is not used. */
+  home?: string;
+  /** True when the selection is acpx's positional agent subcommand. */
+  positionalAgent: boolean;
+}
+
 /** Options for building the environment handed to an acpx child process. */
 export interface AcpxChildEnvOptions {
   /** Whether this spawn is only probing the acpx binary, rather than running a turn. */
@@ -142,6 +164,8 @@ export interface AcpxChildEnvOptions {
   baseEnv?: Record<string, string | undefined>;
   /** Fold env names case-insensitively (defaults to true on Windows). */
   caseInsensitive?: boolean;
+  /** Route env additions that override inherited and explicit entries. */
+  routeEnv?: Record<string, string>;
 }
 
 /** The facts one acpx turn's stop is classified from. */

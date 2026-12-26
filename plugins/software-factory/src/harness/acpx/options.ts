@@ -266,6 +266,29 @@ function markFoldedDeletions(
   return out;
 }
 
+/** Overrides folded names with the route's additions, removing other spellings. */
+function applyFoldedRouteEnv(
+  baseEnv: Record<string, string | undefined>,
+  result: Record<string, string | undefined> | undefined,
+  routeEnv: Record<string, string> | undefined,
+): Record<string, string | undefined> | undefined {
+  let out = result;
+  for (const [key, value] of Object.entries(routeEnv ?? {})) {
+    const fold = key.toLowerCase();
+    if (out) {
+      for (const existing of Object.keys(out)) {
+        if (existing !== key && existing.toLowerCase() === fold) {
+          out[existing] = undefined;
+        }
+      }
+    }
+    out = markFoldedDeletions(baseEnv, fold, key, out);
+    out ??= {};
+    out[key] = value;
+  }
+  return out;
+}
+
 /** Windows child env: fold names case-insensitively and emit one effective entry per name. */
 function foldedChildEnv(
   env: Record<string, string> | undefined,
@@ -273,6 +296,7 @@ function foldedChildEnv(
   cwd: string,
   probe: boolean,
   baseEnv: Record<string, string | undefined>,
+  routeEnv: Record<string, string> | undefined,
 ): Record<string, string | undefined> | undefined {
   const absolute = path.resolve(cwd);
   const effective = foldedExplicitEnv(env, absolute, probe);
@@ -283,23 +307,25 @@ function foldedChildEnv(
     result ??= {};
     result[entry.key] = entry.value;
   }
-  if (!append) return result;
-
-  for (const [appendKey, entries] of Object.entries(append)) {
-    const additions = appendListEntries(appendKey, entries, absolute, probe);
-    if (additions.length === 0) continue;
-    const fold = appendKey.toLowerCase();
-    const explicit = effective.get(fold);
-    const displayKey = explicit?.key ?? appendKey;
-    const current =
-      explicit?.value ?? foldedBaseValue(baseEnv, appendKey, fold)?.value ?? "";
-    const merged = joinPathList(current, additions);
-    effective.set(fold, { key: displayKey, value: merged });
-    result = markFoldedDeletions(baseEnv, fold, displayKey, result);
-    result ??= {};
-    result[displayKey] = merged;
+  if (append) {
+    for (const [appendKey, entries] of Object.entries(append)) {
+      const additions = appendListEntries(appendKey, entries, absolute, probe);
+      if (additions.length === 0) continue;
+      const fold = appendKey.toLowerCase();
+      const explicit = effective.get(fold);
+      const displayKey = explicit?.key ?? appendKey;
+      const current =
+        explicit?.value ??
+        foldedBaseValue(baseEnv, appendKey, fold)?.value ??
+        "";
+      const merged = joinPathList(current, additions);
+      effective.set(fold, { key: displayKey, value: merged });
+      result = markFoldedDeletions(baseEnv, fold, displayKey, result);
+      result ??= {};
+      result[displayKey] = merged;
+    }
   }
-  return result;
+  return applyFoldedRouteEnv(baseEnv, result, routeEnv);
 }
 
 /**
@@ -321,7 +347,12 @@ export function acpxChildEnv(
   const baseEnv = options.baseEnv ?? process.env;
   const caseInsensitive =
     options.caseInsensitive ?? hostOs().platform === "windows";
-  return caseInsensitive
-    ? foldedChildEnv(env, append, cwd, probe, baseEnv)
-    : exactChildEnv(env, append, cwd, probe, baseEnv);
+  if (caseInsensitive) {
+    return foldedChildEnv(env, append, cwd, probe, baseEnv, options.routeEnv);
+  }
+  const explicit = exactChildEnv(env, append, cwd, probe, baseEnv);
+  if (!options.routeEnv || Object.keys(options.routeEnv).length === 0) {
+    return explicit;
+  }
+  return { ...(explicit ?? {}), ...options.routeEnv };
 }

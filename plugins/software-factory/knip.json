@@ -12,6 +12,7 @@
     "scripts/shakedown-run.ts",
     "scripts/since.ts",
     "scripts/release-notes.ts",
-    "src/core/os/console-wrapper.ts"
+    "src/core/os/console-wrapper.ts",
+    "src/harness/acpx/raw-launcher.ts"
   ]
 }

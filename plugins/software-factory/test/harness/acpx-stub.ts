@@ -30,6 +30,27 @@ export function createAcpxStub(opts: AcpxStubOptions = {}): AcpxStub {
   const script = `import { recordStubOwner } from ${JSON.stringify(OWNER_MODULE)}; import fs from "node:fs";
 import path from "node:path"; import { spawnSync } from "node:child_process";
 const args = process.argv.slice(2);
+if (process.platform === "win32" && args.includes("--agent")) {
+  fs.writeSync(2, "Raw agent command strings are not supported on Windows. Configure the agent with an argv array\\n");
+  process.exit(1);
+}
+const rawAgentName = process.platform === "win32"
+  ? args.find((arg) => typeof arg === "string" && arg.startsWith("factory-raw-"))
+  : undefined;
+if (rawAgentName) {
+  const rawConfigPath = path.join(process.env.USERPROFILE ?? "", ".acpx", "config.json");
+  let rawEntry;
+  try {
+    const rawConfig = JSON.parse(fs.readFileSync(rawConfigPath, "utf8"));
+    rawEntry = rawConfig && rawConfig.agents ? rawConfig.agents[rawAgentName] : undefined;
+  } catch {
+    rawEntry = undefined;
+  }
+  if (!rawEntry || !Array.isArray(rawEntry.argv)) {
+    fs.writeSync(2, "Unknown acpx agent " + JSON.stringify(rawAgentName) + ": no argv array in " + rawConfigPath + "\\n");
+    process.exit(1);
+  }
+}
 const logPath = ${JSON.stringify(logPath)};
 const readyPath = ${JSON.stringify(readyPath)};
 const stateDir = ${JSON.stringify(stateDir)};

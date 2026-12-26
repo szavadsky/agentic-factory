@@ -1,5 +1,6 @@
 import { describe, expect, it } from "bun:test";
 import path from "node:path";
+import { hostOs } from "../../src/core/os/index.js";
 import type { AcpxConfig } from "../../src/harness/acpx/config.js";
 import { AcpxHarness } from "../../src/harness/acpx/harness.js";
 import type { Stop } from "../../src/harness/types.js";
@@ -7,6 +8,7 @@ import { request } from "./acpx-request.js";
 import { createAcpxStub } from "./acpx-stub.js";
 
 const AGENT_C_BIN = "/opt/agent-c-test/bin/agent-c";
+const WINDOWS = hostOs().platform === "windows";
 
 const AGENT_A_ACPX: AcpxConfig = {
   agent: "agent-a",
@@ -75,16 +77,27 @@ async function runsAgentCThroughAcpxSRawAgentRoutePart1(
 
   // The raw ACP agent is the resolved executable; it needs approve-all or
   // every shell command is denied.
-  for (const args of [create, set, prompt]) {
-    expect(args[args.indexOf("--agent") + 1]).toBe(`${AGENT_C_BIN} acp`);
+  if (WINDOWS) {
+    for (const args of [create, set, prompt]) {
+      expect(args).not.toContain("--agent");
+    }
+    expect(create.indexOf("--approve-all")).toBeLessThan(
+      create.indexOf("sessions"),
+    );
+    expect(set.indexOf("--approve-all")).toBeLessThan(set.indexOf("set"));
+    expect(prompt.indexOf("--approve-all")).toBeLessThan(prompt.indexOf("-s"));
+  } else {
+    for (const args of [create, set, prompt]) {
+      expect(args[args.indexOf("--agent") + 1]).toBe(`${AGENT_C_BIN} acp`);
+    }
+    expect(create.indexOf("--approve-all")).toBeLessThan(
+      create.indexOf("sessions"),
+    );
+    expect(set.indexOf("--approve-all")).toBeLessThan(set.indexOf("set"));
+    expect(prompt.indexOf("--approve-all")).toBeLessThan(
+      prompt.indexOf("prompt"),
+    );
   }
-  expect(create.indexOf("--approve-all")).toBeLessThan(
-    create.indexOf("sessions"),
-  );
-  expect(set.indexOf("--approve-all")).toBeLessThan(set.indexOf("set"));
-  expect(prompt.indexOf("--approve-all")).toBeLessThan(
-    prompt.indexOf("prompt"),
-  );
 
   expect(create).toContain("--name");
   expect(create).toContain(result.session!.id);
@@ -96,6 +109,22 @@ async function runsAgentCThroughAcpxSRawAgentRoutePart2(
   scope: Awaited<ReturnType<typeof runsAgentCThroughAcpxSRawAgentRoutePart1>>,
 ) {
   const { set, result, prompt } = scope;
+  if (WINDOWS) {
+    expect(set.slice(set.indexOf("set"))).toEqual([
+      "set",
+      "thought_level",
+      "high",
+    ]);
+    expect(prompt[prompt.indexOf("--model") + 1]).toBe("vendor/flash-3.8");
+    expect(prompt.indexOf("--model")).toBeLessThan(prompt.indexOf("-s"));
+    expect(prompt.slice(prompt.indexOf("-s"))).toEqual([
+      "-s",
+      result.session!.id,
+      "-f",
+      "-",
+    ]);
+    return;
+  }
   expect(set.slice(set.indexOf("set"))).toEqual([
     "set",
     "-s",
@@ -104,7 +133,7 @@ async function runsAgentCThroughAcpxSRawAgentRoutePart2(
     "high",
   ]);
   expect(prompt[prompt.indexOf("--model") + 1]).toBe("vendor/flash-3.8");
-  // The raw route has no positional agent, so --model and --agent are
+  // The flag route has no positional agent, so --model and --agent are
   // global flags; both must precede the prompt verb.
   expect(prompt.indexOf("--model")).toBeLessThan(prompt.indexOf("prompt"));
   expect(prompt.indexOf("--agent")).toBeLessThan(prompt.indexOf("prompt"));
@@ -193,13 +222,18 @@ function registerAcpxHarnessPart16(): void {
         record.prompt?.startsWith("second"),
       );
       expect(resume).toHaveLength(1);
-      expect(resume[0]!.args.slice(resume[0]!.args.indexOf("prompt"))).toEqual([
-        "prompt",
-        "-s",
-        first.session!.id,
-        "-f",
-        "-",
-      ]);
+      if (WINDOWS) {
+        expect(resume[0]!.args.slice(resume[0]!.args.indexOf("-s"))).toEqual([
+          "-s",
+          first.session!.id,
+          "-f",
+          "-",
+        ]);
+      } else {
+        expect(
+          resume[0]!.args.slice(resume[0]!.args.indexOf("prompt")),
+        ).toEqual(["prompt", "-s", first.session!.id, "-f", "-"]);
+      }
       expect(resume[0]!.args[resume[0]!.args.indexOf("--cwd") + 1]).toBe(cwd);
     } finally {
       stub.cleanup();

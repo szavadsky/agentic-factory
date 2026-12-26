@@ -1,0 +1,62 @@
+/**
+ * Launcher for a raw acpx agent run from a factory-owned acpx home. Invoked
+ * as `<bun> raw-launcher.ts <realHome> <executable> [args...]`: restores
+ * USERPROFILE to the real user home for the agent, spawns it with inherited
+ * stdio, forwards its exit code, and exits 127 with one stderr line when the
+ * agent cannot start. No factory imports.
+ */
+
+import { spawn } from "node:child_process";
+import fs from "node:fs";
+
+const [realHomeArg, executableArg, ...args] = process.argv.slice(2);
+
+function failLauncher(message: string, code: number): never {
+  fs.writeSync(2, `raw-launcher: ${message.replace(/\s+/g, " ")}\n`);
+  process.exit(code);
+}
+
+const realHome =
+  realHomeArg ?? failLauncher("usage: <realHome> <executable> [args...]", 2);
+const executable =
+  executableArg ?? failLauncher("usage: <realHome> <executable> [args...]", 2);
+
+process.env.USERPROFILE = realHome;
+
+function spawnAgent(executablePath: string): ReturnType<typeof spawn> | Error {
+  try {
+    return spawn(executablePath, args, {
+      stdio: "inherit",
+      windowsHide: false,
+      detached: false,
+    });
+  } catch (error) {
+    return error instanceof Error ? error : new Error(String(error));
+  }
+}
+
+const child = spawnAgent(executable);
+let finished = false;
+
+function failStart(error: unknown): never {
+  if (finished) process.exit(127);
+  finished = true;
+  const err = error as NodeJS.ErrnoException;
+  const message = error instanceof Error ? error.message : String(error);
+  const detail =
+    err?.code && !message.includes(err.code)
+      ? `${err.code}: ${message}`
+      : message;
+  failLauncher(`cannot start ${executable}: ${detail}`, 127);
+}
+
+if (child instanceof Error) {
+  failStart(child);
+} else {
+  child.on("error", (error) => failStart(error));
+  child.on("exit", (code, signal) => {
+    if (finished) return;
+    finished = true;
+    process.exit(signal === null ? (code ?? 1) : 1);
+  });
+}
