@@ -4,11 +4,13 @@
  * spawns the harness on the hidden console it inherits, with stdio
  * inherited, and writes the harness pid, spawn/exit times and exit
  * facts — or its start error — to `reportPath`.
- * Exits with the harness's exit code; no factory imports.
+ * Exits with the harness's exit code; imports only the node-builtins command
+ * leaf so it runs standalone.
  */
 
-import { spawn } from "node:child_process";
+import { spawn, type ChildProcess } from "node:child_process";
 import fs from "node:fs";
+import { windowsProcessCommand } from "./windows-command.js";
 
 interface WrapperReport {
   pid?: number;
@@ -43,17 +45,47 @@ function writeReport(report: WrapperReport): void {
   }
 }
 
+function spawnErrorText(error: Error): string {
+  const code = (error as NodeJS.ErrnoException).code;
+  return code !== undefined && !error.message.includes(code)
+    ? `${code}: ${error.message}`
+    : error.message;
+}
+
+function startHarness(
+  executable: string,
+  args: readonly string[],
+): ChildProcess {
+  try {
+    const command = windowsProcessCommand(
+      executable,
+      args,
+      process.env,
+      process.cwd(),
+    );
+    // The spawner gives the wrapper a hidden console (CREATE_NO_WINDOW /
+    // windowsHide). The harness inherits it instead of allocating a new
+    // console: AllocConsole here would be handed off to Windows Terminal
+    // as a visible window.
+    return spawn(command.executable, command.args, {
+      stdio: "inherit",
+      windowsHide: false,
+      detached: false,
+      windowsVerbatimArguments: command.windowsVerbatimArguments,
+    });
+  } catch (error) {
+    writeReport({
+      startError: spawnErrorText(
+        error instanceof Error ? error : new Error(String(error)),
+      ),
+    });
+    process.exit(1);
+  }
+}
+
 const spawnedAt = Date.now();
 let finished = false;
-// The spawner gives the wrapper a hidden console (CREATE_NO_WINDOW /
-// windowsHide). The harness inherits it instead of allocating a new
-// console: AllocConsole here would be handed off to Windows Terminal
-// as a visible window.
-const child = spawn(executable, args, {
-  stdio: "inherit",
-  windowsHide: false,
-  detached: false,
-});
+const child = startHarness(executable, args);
 const harnessPid =
   child.pid !== undefined && child.pid > 0 ? child.pid : undefined;
 if (harnessPid !== undefined) writeReport({ pid: harnessPid, spawnedAt });
@@ -62,12 +94,7 @@ child.on("error", (error: Error) => {
   if (finished) return;
   finished = true;
   if (harnessPid !== undefined) process.exit(1);
-  const code = (error as NodeJS.ErrnoException).code;
-  const message =
-    code !== undefined && !error.message.includes(code)
-      ? `${code}: ${error.message}`
-      : error.message;
-  writeReport({ startError: message });
+  writeReport({ startError: spawnErrorText(error) });
   process.exit(1);
 });
 

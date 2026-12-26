@@ -732,6 +732,7 @@
         "test/core/console-report.test.ts",
         "test/core/headless-spawn.test.ts",
         "test/core/os-darwin-sandbox.test.ts",
+        "test/core/os-windows-command.test.ts",
         "test/core/os-windows-kill.test.ts",
         "test/core/os-windows-scratch.test.ts",
         "test/core/os-windows-shell.test.ts",

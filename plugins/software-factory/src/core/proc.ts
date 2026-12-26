@@ -7,6 +7,7 @@ import { headlessSpawnOptions } from "./os/headless-spawn.js";
 import { hostOs, type Os, type SandboxCommand } from "./os/index.js";
 import { nodeSpawnedProcess } from "./os/spawned-process.js";
 import type { SpawnedProcess } from "./os/types.js";
+import { windowsProcessCommand } from "./os/windows-command.js";
 import { spawnSeamProcess } from "./seam-job.js";
 import {
   maySignalClaim,
@@ -91,13 +92,24 @@ function spawnChild(
   args: string[],
   cwd: string,
   env: Record<string, string>,
+  platform: Os["platform"],
 ): { child: SpawnedProcess } | { stderr: string } {
   try {
-    const raw = spawn(executable, args, {
+    let commandExecutable = executable;
+    let commandArgs = [...args];
+    let windowsVerbatimArguments = false;
+    if (platform === "windows") {
+      const command = windowsProcessCommand(executable, args, env, cwd);
+      commandExecutable = command.executable;
+      commandArgs = command.args;
+      windowsVerbatimArguments = command.windowsVerbatimArguments;
+    }
+    const raw = spawn(commandExecutable, commandArgs, {
       cwd,
       env,
       ...headlessSpawnOptions(true),
       stdio: ["pipe", "pipe", "pipe"],
+      ...(platform === "windows" ? { windowsVerbatimArguments } : {}),
     });
     return { child: nodeSpawnedProcess(raw, executable) };
   } catch (err) {
@@ -217,6 +229,7 @@ class ProcessRun {
       args,
       this.options.cwd,
       applySpecEnv(processEnv(this.options), this.spec.env, this.options.env),
+      this.os.platform,
     );
     if ("stderr" in spawned) {
       this.failStart(spawned.stderr);
