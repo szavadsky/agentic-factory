@@ -29,10 +29,12 @@ export const SURVIVOR_SCRIPT = "setInterval(() => {}, 1_000);\n";
 export function orphanedStdioScript(
   survivorPidFile: string,
   survivorScript: string,
+  cliPidFile: string,
 ): string {
   return `
 const { spawn } = require("node:child_process");
 const fs = require("node:fs");
+fs.writeFileSync(${JSON.stringify(cliPidFile)}, String(process.pid));
 const survivor = spawn(process.execPath, [${JSON.stringify(survivorScript)}], {
   detached: true,
   stdio: "inherit",

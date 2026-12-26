@@ -196,106 +196,6 @@
       "owner": "fast-suite-recensus"
     },
     {
-      "file": "test/harness/acpx-adapter-harness-2.test.ts",
-      "reason": "slow on Windows: 87 s of test time under gate load in the 2026-12-15 measurement",
-      "owner": "fast-suite-recensus"
-    },
-    {
-      "file": "test/harness/acpx-adapter-harness-3.test.ts",
-      "reason": "spawns git or child processes; times out under Windows gate load (host antivirus makes each process spawn ~1.3 s idle, ~10 s under load)",
-      "owner": "fast-suite-recensus"
-    },
-    {
-      "file": "test/harness/acpx-adapter-harness.test.ts",
-      "reason": "slow on Windows: 83 s of test time under gate load in the 2026-12-15 measurement",
-      "owner": "fast-suite-recensus"
-    },
-    {
-      "file": "test/harness/acpx-adapter.test.ts",
-      "reason": "slow on Windows: 83 s of test time under gate load in the 2026-12-15 measurement",
-      "owner": "fast-suite-recensus"
-    },
-    {
-      "file": "test/harness/acpx-classify.test.ts",
-      "reason": "near the 20 s per-test bound on Windows under gate load: slowest test 32 s in the 2026-12-15 gate runs (flake risk)",
-      "owner": "fast-suite-recensus"
-    },
-    {
-      "file": "test/harness/acpx-compact.test.ts",
-      "reason": "slow on Windows: 79 s of test time under gate load in the 2026-12-15 measurement",
-      "owner": "fast-suite-recensus"
-    },
-    {
-      "file": "test/harness/acpx-config.test.ts",
-      "reason": "spawns git or child processes; times out under Windows gate load (host antivirus makes each process spawn ~1.3 s idle, ~10 s under load)",
-      "owner": "fast-suite-recensus"
-    },
-    {
-      "file": "test/harness/acpx-liveness.test.ts",
-      "reason": "near the 20 s per-test bound on Windows under gate load: slowest test 25 s in the 2026-12-15 gate runs (flake risk)",
-      "owner": "fast-suite-recensus"
-    },
-    {
-      "file": "test/harness/acpx-pi-usage.test.ts",
-      "reason": "slow on Windows: 85 s of test time under gate load in the 2026-12-15 measurement",
-      "owner": "fast-suite-recensus"
-    },
-    {
-      "file": "test/harness/acpx-preflight.test.ts",
-      "reason": "spawns git or child processes; times out under Windows gate load (host antivirus makes each process spawn ~1.3 s idle, ~10 s under load)",
-      "owner": "fast-suite-recensus"
-    },
-    {
-      "file": "test/harness/acpx-probe-window.test.ts",
-      "reason": "slow on Windows: 72 s of test time under gate load in the 2026-12-15 measurement",
-      "owner": "fast-suite-recensus"
-    },
-    {
-      "file": "test/harness/acpx-process-trace.test.ts",
-      "reason": "spawns git or child processes; times out under Windows gate load (host antivirus makes each process spawn ~1.3 s idle, ~10 s under load)",
-      "owner": "fast-suite-recensus"
-    },
-    {
-      "file": "test/harness/acpx-prompt-stdin.test.ts",
-      "reason": "spawns git or child processes; times out under Windows gate load (host antivirus makes each process spawn ~1.3 s idle, ~10 s under load)",
-      "owner": "fast-suite-recensus"
-    },
-    {
-      "file": "test/harness/acpx-raw-route.test.ts",
-      "reason": "near the 20 s per-test bound on Windows under gate load: slowest test 16 s in the 2026-12-15 gate runs (flake risk)",
-      "owner": "fast-suite-recensus"
-    },
-    {
-      "file": "test/harness/acpx-setup-seam.test.ts",
-      "reason": "spawns git or child processes; times out under Windows gate load (host antivirus makes each process spawn ~1.3 s idle, ~10 s under load)",
-      "owner": "fast-suite-recensus"
-    },
-    {
-      "file": "test/harness/acpx-stub-cleanup.test.ts",
-      "reason": "spawns git or child processes; times out under Windows gate load (host antivirus makes each process spawn ~1.3 s idle, ~10 s under load)",
-      "owner": "fast-suite-recensus"
-    },
-    {
-      "file": "test/harness/acpx-turn-liveness-handoff.test.ts",
-      "reason": "spawns git or child processes; times out under Windows gate load (host antivirus makes each process spawn ~1.3 s idle, ~10 s under load)",
-      "owner": "fast-suite-recensus"
-    },
-    {
-      "file": "test/harness/acpx-turn-liveness.test.ts",
-      "reason": "spawns git or child processes; times out under Windows gate load (host antivirus makes each process spawn ~1.3 s idle, ~10 s under load)",
-      "owner": "fast-suite-recensus"
-    },
-    {
-      "file": "test/harness/acpx-zero-usage-classification.test.ts",
-      "reason": "slow on Windows: 169 s of test time under gate load in the 2026-12-15 measurement",
-      "owner": "fast-suite-recensus"
-    },
-    {
-      "file": "test/harness/acpx-zero-usage.test.ts",
-      "reason": "slow on Windows: 97 s of test time under gate load in the 2026-12-15 measurement",
-      "owner": "fast-suite-recensus"
-    },
-    {
       "file": "test/harness/compaction-config.test.ts",
       "reason": "near the 20 s per-test bound on Windows under gate load: slowest test 18 s in the 2026-12-15 gate runs (flake risk)",
       "owner": "fast-suite-recensus"
@@ -1308,6 +1208,11 @@
       "owner": "windows-compat"
     },
     {
+      "file": "test/core/seam-job-drain.test.ts",
+      "reason": "every case is it.skipIf(process.platform !== \"win32\"); declared platform-only exclusion, never counted as executed",
+      "owner": "windows-compat"
+    },
+    {
       "file": "test/harness/acpx-probe-window.test.ts",
       "reason": "every case is it.skipIf(process.platform !== \"win32\"); declared platform-only exclusion, never counted as executed",
       "owner": "windows-compat"
@@ -1326,6 +1231,11 @@
   "darwin": [
     {
       "file": "test/core/os-windows-kill.test.ts",
+      "reason": "every case is it.skipIf(process.platform !== \"win32\"); declared platform-only exclusion, never counted as executed",
+      "owner": "windows-compat"
+    },
+    {
+      "file": "test/core/seam-job-drain.test.ts",
       "reason": "every case is it.skipIf(process.platform !== \"win32\"); declared platform-only exclusion, never counted as executed",
       "owner": "windows-compat"
     },

@@ -103,16 +103,18 @@ function fallbackHandoff(): void {
 function selfKilledTurn(): void {
   it("ends an externally killed turn promptly with a record", async () => {
     const root = makeTmp("acpx-kill-chain-");
+    let cliPid: number | undefined;
     let survivorPid: number | undefined;
     const pendingRuns: Promise<unknown>[] = [];
     try {
       const survivorScript = path.join(root, "survivor.js");
       fs.writeFileSync(survivorScript, SURVIVOR_SCRIPT);
       const survivorPidFile = path.join(root, "survivor.pid");
+      const cliPidFile = path.join(root, "cli.pid");
       const script = path.join(root, "leader.js");
       fs.writeFileSync(
         script,
-        orphanedStdioScript(survivorPidFile, survivorScript),
+        orphanedStdioScript(survivorPidFile, survivorScript, cliPidFile),
       );
       const fake = new FakeHarness({ id: "fake" });
       const runtime = runtimeFor(fake, root);
@@ -162,6 +164,7 @@ function selfKilledTurn(): void {
       const leaderPid = [...harness.pids.values()][0]?.pid;
       if (leaderPid === undefined) throw new Error("prompt child pid missing");
       [survivorPid] = await waitForPids(survivorPidFile);
+      [cliPid] = await waitForPids(cliPidFile);
       // Kill only the leader: the detached survivor keeps the stdio pipes.
       process.kill(leaderPid, "SIGTERM");
       const result = await Promise.race([
@@ -187,7 +190,13 @@ function selfKilledTurn(): void {
         if (persistedCrash?.kind !== "infra") {
           throw new Error("expected a persisted infra stop");
         }
-        expect(persistedCrash.details).toContain(`cli pid ${leaderPid}`);
+        // The killed leader is the wrapper, which leaves no CLI exit report;
+        // the crash names the real CLI child and its unknown exit status.
+        expect(persistedCrash.details).toContain(`cli pid ${cliPid}`);
+        expect(persistedCrash.details).not.toContain(`cli pid ${leaderPid}`);
+        expect(persistedCrash.details).toContain(
+          "hidden-console wrapper exited before reporting the harness exit",
+        );
         expect(persisted?.stop).toEqual({ kind: "done" });
       } else {
         // POSIX SIGTERM without a result is the caller's cancellation; the
@@ -199,6 +208,7 @@ function selfKilledTurn(): void {
       expect(Date.now() - started).toBeLessThan(timeouts.abortMs);
     } finally {
       kill(survivorPid);
+      kill(cliPid);
       await Promise.all(pendingRuns.map((run) => run.catch(() => {})));
       fs.rmSync(root, { recursive: true, force: true });
     }

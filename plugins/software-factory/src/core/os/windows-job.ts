@@ -19,8 +19,10 @@ const KILL_ON_JOB_CLOSE = 0x0000_2000;
 const LIMIT_FLAGS_OFFSET = 16;
 /** `sizeof(JOB_OBJECT_EXTENDED_LIMIT_INFORMATION)` on x64. */
 const EXTENDED_LIMIT_BYTES = 144;
-/** Pids read per membership query; the assigned count still reports all. */
+/** Initial pids per membership query; the buffer grows to hold every member. */
 const LIST_PID_SLOTS = 16;
+/** `ERROR_MORE_DATA`: the membership buffer was too small for the list. */
+const ERROR_MORE_DATA = 234;
 
 let nativeSymbols: WindowsJobSymbols | undefined;
 
@@ -91,27 +93,38 @@ function openJobSymbols(): WindowsJobSymbols {
     assignHandle: (job, process) =>
       symbols.AssignProcessToJobObject(job, process) !== 0,
     assignedPids: (job) => {
-      const buffer = new ArrayBuffer(8 + LIST_PID_SLOTS * 8);
-      const view = new DataView(buffer);
-      const returned = new Uint32Array(1);
-      const ok = symbols.QueryInformationJobObject(
-        job,
-        BASIC_PROCESS_ID_LIST,
-        buffer,
-        buffer.byteLength,
-        returned,
-      );
-      if (ok === 0) return undefined;
-      const listed = Math.min(
-        view.getUint32(4, true),
-        LIST_PID_SLOTS,
-        view.getUint32(0, true),
-      );
-      const pids: number[] = [];
-      for (let index = 0; index < listed; index += 1) {
-        pids.push(Number(view.getBigUint64(8 + index * 8, true)));
+      let slots = LIST_PID_SLOTS;
+      for (;;) {
+        const buffer = new ArrayBuffer(8 + slots * 8);
+        const view = new DataView(buffer);
+        const returned = new Uint32Array(1);
+        const ok = symbols.QueryInformationJobObject(
+          job,
+          BASIC_PROCESS_ID_LIST,
+          buffer,
+          buffer.byteLength,
+          returned,
+        );
+        if (ok === 0) {
+          if (symbols.GetLastError() !== ERROR_MORE_DATA) return undefined;
+          const neededBytes = returned[0] ?? 0;
+          const neededSlots = Math.ceil(Math.max(0, neededBytes - 8) / 8);
+          slots = Math.max(slots * 2, neededSlots);
+          continue;
+        }
+        const assigned = view.getUint32(0, true);
+        const listed = view.getUint32(4, true);
+        if (listed < assigned && slots < assigned) {
+          slots = assigned;
+          continue;
+        }
+        const count = Math.min(listed, slots);
+        const pids: number[] = [];
+        for (let index = 0; index < count; index += 1) {
+          pids.push(Number(view.getBigUint64(8 + index * 8, true)));
+        }
+        return pids;
       }
-      return pids;
     },
     terminateJobObject: (job) => symbols.TerminateJobObject(job, 1) !== 0,
     closeHandle: (job) => {
