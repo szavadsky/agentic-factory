@@ -214,7 +214,7 @@ function acpxHarnessPromptResultPrecedencePart3(
   });
 
   it("ends a silent unprobeable turn at the no-progress tier instead of waiting for abort", async () => {
-    const stub = createAcpxStub({});
+    const stub = createAcpxStub({ steer: "refuse" });
     try {
       // Three fires must outlast the stub's spawn, or the kill beats its record.
       const noProgressMs = SPAWN_ALLOWANCE_MS / 2;
@@ -230,12 +230,19 @@ function acpxHarnessPromptResultPrecedencePart3(
       expect(result.stop).toEqual({
         kind: "infra",
         cause: "timeout",
-        details: `no-progress timeout ${noProgressMs}ms exceeded (probe: unprobeable: no-progress silence, acpx never answers mid-turn)`,
+        details: expect.stringMatching(
+          new RegExp(
+            String.raw`^no-progress timeout ${noProgressMs}ms exceeded \(probe: unprobeable: acpx steer failed: exit 1; last progress \d+s ago\)$`,
+          ),
+        ),
       });
-      // No probe prompt ever reached the fake: one setup plus the one prompt.
-      // A `cancel` before the kill is no prompt; only some hosts send one.
+      // Only setup and one prompt remain after excluding control commands.
       expect(
-        stub.invocations().filter((args) => !args.includes("cancel")),
+        stub
+          .invocations()
+          .filter(
+            (args) => !args.includes("cancel") && !args.includes("steer"),
+          ),
       ).toHaveLength(2);
       expect(
         stub

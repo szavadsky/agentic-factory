@@ -1,11 +1,7 @@
 import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
-import {
-  FakeHarness,
-  fakeTurnResult,
-  visibleAskText,
-} from "../../src/harness/fake/index.js";
+import { FakeHarness, fakeTurnResult } from "../../src/harness/fake/index.js";
 import { runAgentTurn } from "../../src/kernel/agent.js";
 import { runBoundary } from "../../src/kernel/boundary.js";
 import { makeCause } from "../../src/kernel/cause.js";
@@ -29,7 +25,6 @@ import {
   writeTask,
 } from "./s2-helpers.js";
 import { ALPHA_PLAN } from "./saga-helpers.js";
-import { steeredOutcome } from "./saga-turns.js";
 import { writeHold } from "./steer-helpers.js";
 import { outcome } from "./test-env.js";
 import { implementerVars, tierRuntime } from "./tier-fallback-helpers.js";
@@ -149,7 +144,9 @@ async function stopDuringArchitectTurnStillSettles(): Promise<void> {
 
 async function stopDuringEpicConsultKeepsRealFailure(): Promise<void> {
   const { repo, goal, goalDir } = setupFlowRepo({ process: DEPTH_TWO });
-  const harness = new FakeHarness({ id: "fake" });
+  const harness = new FakeHarness({
+    id: "fake",
+  });
   const runtime = await makeRuntime(repo, goal, { fake: harness });
   writeGoalFiles(goalDir);
   await writeTask(runtime, task("alpha.build", { epic: "alpha" }));
@@ -197,97 +194,6 @@ async function stopDuringEpicConsultKeepsRealFailure(): Promise<void> {
   expect(boundary.decision).toBe("blocked");
   expect(boundary.cause).toContain("modified task file");
   expect(boundary.stoppedByFile).toBeUndefined();
-}
-
-async function stopDuringSteeredHostCollectsChildren(): Promise<void> {
-  const { repo, goal, goalDir } = setupFlowRepo({ process: DEPTH_TWO });
-  const live = { ready: false, steers: 0 };
-  const planPath = path.join(goalDir, "plan.md");
-  const alphaPlan = path.join(goalDir, "epics/alpha.md");
-  const harness = new FakeHarness({
-    id: "fake",
-    caps: { subagents: "steer" },
-    live: () => ({
-      list: async () =>
-        live.ready
-          ? [{ id: "epic-alpha", agent: "subarchitect", status: "running" }]
-          : [],
-      steer: async (_id, message) => {
-        live.steers += 1;
-        const outcomeFile = steeredOutcome(visibleAskText(message));
-        fs.appendFileSync(alphaPlan, "\n## child review\n", "utf8");
-        fs.appendFileSync(planPath, "\n## child foreign write\n", "utf8");
-        fs.mkdirSync(path.dirname(outcomeFile), { recursive: true });
-        fs.writeFileSync(
-          outcomeFile,
-          JSON.stringify({
-            status: "done",
-            summary: "alpha child answered",
-            concerns: [],
-            forward: [],
-            decision: "continue",
-            steerAnswers: [{ steer: "s1", answer: "alpha answered" }],
-          }),
-          "utf8",
-        );
-      },
-    }),
-  });
-  const runtime = await makeRuntime(repo, goal, { fake: harness });
-  writeGoalFiles(goalDir);
-  const inbox = path.join(goalDir, "mailbox/inbox");
-  fs.mkdirSync(inbox, { recursive: true });
-  fs.writeFileSync(
-    path.join(inbox, "s1.md"),
-    "---\nepic: alpha\nurgent: true\n---\n\nAnswer the host.\n",
-    "utf8",
-  );
-
-  harness.script(
-    (req, ctx) => {
-      fs.appendFileSync(planPath, "\n## top\n", "utf8");
-      ctx.writeOutcome(
-        outcome({
-          summary: "planned",
-          decision: "continue",
-          epicConsults: ["alpha"],
-        }),
-      );
-      return fakeTurnResult(req);
-    },
-    { when: whenTurn({ step: "architect" }), fallback: true },
-  );
-  harness.script(
-    (req, ctx) => {
-      live.ready = true;
-      fs.writeFileSync(path.join(goalDir, "STOP"), "stop\n", "utf8");
-      ctx.writeOutcome(outcome({ summary: "hosted alpha" }));
-      return fakeTurnResult(req);
-    },
-    { when: whenTurn({ step: "subarchitecthost" }), fallback: true },
-  );
-
-  const boundary = await runBoundary(runtime, {
-    relaunch: false,
-    digest: false,
-  });
-  expect(boundary.stoppedByFile).toBe(true);
-  expect(live.steers).toBeGreaterThan(0);
-  const records = await runtime.store.listRecords();
-  const child = records.find(
-    (record) =>
-      record.step === "subarchitect" &&
-      record.architect === "alpha" &&
-      record.outcome?.summary === "alpha child answered",
-  );
-  expect(child).toBeDefined();
-  expect(fs.readFileSync(alphaPlan, "utf8")).toContain("child review");
-  expect(fs.readFileSync(planPath, "utf8")).not.toContain(
-    "child foreign write",
-  );
-  const outbox = path.join(goalDir, "mailbox/outbox/steer-s1.md");
-  expect(fs.existsSync(outbox)).toBe(true);
-  expect(fs.readFileSync(outbox, "utf8")).toContain("alpha answered");
 }
 
 async function stopDuringExceptionAdjudicatorWait(): Promise<void> {
@@ -448,10 +354,6 @@ describe("STOP settlement and fallback slot waits", () => {
   it(
     "keeps a consult's real failure when STOP appears during its turn",
     stopDuringEpicConsultKeepsRealFailure,
-  );
-  it(
-    "collects hosted children, reconciles plans, and answers steers when STOP appears during the host turn",
-    stopDuringSteeredHostCollectsChildren,
   );
   it(
     "ends as stop-file when STOP appears while an exception adjudicator waits for a slot",

@@ -209,15 +209,15 @@ function registerEndOfTurnCompactionPart5(): void {
 
 function registerSessionPortabilityPart1(): void {
   it("admits only same-harness resume edges when none are declared", () => {
-    expect(portable("omp", "omp")).toBe(true);
-    expect(portable("omp", "agent-c")).toBe(false);
+    expect(portable("worker", "worker")).toBe(true);
+    expect(portable("worker", "agent-c")).toBe(false);
   });
 
   it("admits a declared edge in its direction only", () => {
-    const edges = [{ from: "agent-c", to: "omp" }];
-    expect(portable("agent-c", "omp", edges)).toBe(true);
-    expect(portable("omp", "agent-c", edges)).toBe(false);
-    expect(portable("omp", "omp", edges)).toBe(true);
+    const edges = [{ from: "agent-c", to: "worker" }];
+    expect(portable("agent-c", "worker", edges)).toBe(true);
+    expect(portable("worker", "agent-c", edges)).toBe(false);
+    expect(portable("worker", "worker", edges)).toBe(true);
   });
 }
 

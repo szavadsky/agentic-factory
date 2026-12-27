@@ -160,5 +160,5 @@ export function workCalls(harness: FakeHarness) {
 export const READINESS = {
   kind: "infra",
   cause: "timeout",
-  details: "omp RPC timeout waiting for ready (60000ms)",
+  details: "worker RPC timeout waiting for ready (60000ms)",
 } as const;

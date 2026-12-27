@@ -435,7 +435,7 @@ describe.skipIf(process.platform !== "win32")(
         await harness.probe({ id: "fake-host/lamp-mini-free" });
         const probeHome = path.join(
           homesRoot,
-          rawAgentHomeKey(resolveRawAgentArgv(acpx.agent), osHome),
+          rawAgentHomeKey(resolveRawAgentArgv(acpx), osHome),
         );
         expect(fs.existsSync(probeHome)).toBe(true);
         homes.push(probeHome);

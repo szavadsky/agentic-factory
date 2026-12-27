@@ -97,13 +97,6 @@ describe("epic drain steer answers", () => {
         },
         { when: whenTurn({ step: "architect" }), fallback: true },
       );
-      ctx.harness.script(
-        (req, turned) => {
-          turned.writeOutcome(outcome({ summary: "nothing to host" }));
-          return fakeTurnResult(req);
-        },
-        { when: whenTurn({ step: "subarchitecthost" }), fallback: true },
-      );
       const boundary = await runBoundary(ctx.runtime, { relaunch: false });
       expect(boundary.decision).toBe("continue");
       const presented = (await ctx.runtime.store.listRecords()).filter(

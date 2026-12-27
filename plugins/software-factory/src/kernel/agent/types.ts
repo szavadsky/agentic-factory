@@ -2,7 +2,7 @@
 
 import type { z } from "zod";
 import type {
-  LiveAgents,
+  LiveTurn,
   ModelRef,
   ServedUsage,
   SessionRef,
@@ -38,8 +38,6 @@ export interface AgentTurnSpec {
   cwd: string;
   /** Launch folder granted read-write to this turn's sandbox, set by the kernel. */
   launchFolder?: string;
-  /** Further host folders this turn's sandbox needs read-write (e.g. hosted consult folders). */
-  extraDirs?: readonly string[];
   /** iteration/slug/step/round/taskHash/base; actor, alias, model come from the target. */
   meta: Omit<RecordStart, "actor" | "alias" | "model">;
   vars: Record<string, string>;
@@ -106,21 +104,12 @@ export interface AgentTurnSpec {
   timeouts?: Timeouts;
   /** Outcome reminders after the first attempt; defaults to process `reminders`. */
   repairTurns?: number;
-  /**
-   * Per-turn adapter options that override the tier's. The omp hierarchy uses
-   * it for the transient subarchitect agent definitions; every other adapter
-   * ignores keys it does not know.
-   */
-  opaque?: unknown;
   /** Aborts the turn: the harness child is killed and the turn ends `cancelled`. */
   signal?: AbortSignal;
   /** Aborts a queued semaphore wait without killing an in-flight harness call. */
   waitSignal?: AbortSignal;
-  /**
-   * Steerable harnesses only: the live children handle is passed through.
-   * Live `steerSession` messages are delivered as cause messages.
-   */
-  onLive?: (agents: LiveAgents) => void;
+  /** The running turn's handle; text steered into it is delivered as cause messages. */
+  onLive?: (turn: LiveTurn) => void;
   /**
    * Runs after the turn and before the end record commits. `settle` sees the
    * accepted outcome and the live session, so it can compact and return the

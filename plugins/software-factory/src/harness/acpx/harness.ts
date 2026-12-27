@@ -1,4 +1,8 @@
+import os from "node:os";
 import path from "node:path";
+import { logger } from "../../core/logger.js";
+import { errorMessage } from "../../core/text.js";
+import { LocalConfig } from "../local-config.js";
 import { promptGroupIsLive, waitForPromptGroupExit } from "./liveness.js";
 import type { RetryPolicy } from "../fallback.js";
 import { retryTurn } from "../run-turn.js";
@@ -13,40 +17,49 @@ import type {
   TurnRequest,
   TurnResult,
 } from "../types.js";
+import { aliasConfigFor, resolveAcpxAlias } from "./alias.js";
+import { compactionVerdict } from "./compaction.js";
+import type { CompactionVerdictPatterns } from "./compaction-types.js";
 import { packageBinDir, resolveAcpxCommand } from "./command.js";
 import { acpxArgs, acpxEnv, acpxEnvAppend, appendEnvPath } from "./options.js";
 import { probeAcpxAuth, probeAcpxModel } from "./probe.js";
-import { resolveAcpxAgentRoute } from "./raw-route.js";
+import { acpxStateRoot, resolveAcpxAgentRoute } from "./raw-route.js";
+import { preparedConfig } from "./run-config.js";
 import {
   type AcpxRuntime,
   readAcpxSessionUsage,
   runAcpxCommand,
   runAcpxTurn,
 } from "./turn.js";
+import { zeroUsage } from "../usage.js";
 import { turnUsageFromTotals } from "./usage.js";
-import type { AcpxHarnessOptions, AcpxTurnSummary } from "./types.js";
+import type { AcpxHarnessOptions, AliasResolution } from "./types.js";
 
 export type { AcpxHarnessOptions } from "./types.js";
 
 /**
  * One named acpx session per turn chain, model via the global flag, effort via
  * the session config option; a run-config suffix map splits effort out of the
- * model id. omp keeps a native adapter; every other harness is a route here.
+ * model id. Every harness is a route here: what sets one apart is its entry's
+ * data, never code.
  */
 export class AcpxHarness implements Harness {
   readonly id: string;
   private readonly runtime: ReturnType<typeof runtimeOf>;
   private readonly retry: Partial<RetryPolicy>;
   private readonly compactCommand: string;
+  private readonly compactVerdict: CompactionVerdictPatterns | undefined;
   // Probe's session creation proves selectability, so auth reuses that
   // verdict instead of creating a second session.
   private readonly authByModel = new Map<string, AuthProbe>();
+  private readonly aliases = new Map<string, Promise<AliasResolution>>();
 
   constructor(opts: AcpxHarnessOptions) {
     this.id = opts.id;
     this.runtime = runtimeOf(opts);
     this.retry = opts.retry ?? {};
     this.compactCommand = opts.compactCommand ?? "/compact";
+    this.compactVerdict = opts.compactVerdict;
   }
 
   /** Whether the prompt child recorded for this session still has a live group. */
@@ -64,7 +77,6 @@ export class AcpxHarness implements Harness {
       resume: true,
       resumeAcrossModels: this.runtime.acpx.resumeAcrossModels !== false,
       compact: this.runtime.acpx.compact === true ? "server" : "none",
-      subagents: "none",
       structuredOutput: "none",
       // ACP carries cost on `usage_update`; a silent agent leaves it unknown.
       usage: { cache: this.runtime.acpx.usage?.cache ?? false, cost: true },
@@ -72,42 +84,100 @@ export class AcpxHarness implements Harness {
   }
 
   async turn(req: TurnRequest): Promise<TurnResult> {
-    return retryTurn(req, this.retry, (m) => runAcpxTurn(this.runtime, req, m));
+    return retryTurn(req, this.retry, async (requested) => {
+      let model: ModelRef;
+      try {
+        model = await this.concreteModel(requested);
+      } catch (error) {
+        return unresolvedTurn(requested, error);
+      }
+      return runAcpxTurn(this.runtime, req, model);
+    });
   }
 
   /** Opens one no-prompt ACP session and reads that model's live options. */
   async probe(model: ModelRef): Promise<ModelProbe> {
-    const result = await probeAcpxModel(this.runtime, this.runtime.acpx, model);
+    const resolution = await this.resolveAlias(model);
+    if (resolution && "known" in resolution) {
+      return { listed: false, available: resolution.known, effort: null };
+    }
+    const concrete = resolution?.model ?? model;
+    const result = await probeAcpxModel(
+      this.runtime,
+      this.runtime.acpx,
+      concrete,
+    );
     if (result.listed) this.authByModel.set(model.id, { ok: true });
-    return result;
+    if (!resolution) return result;
+    logger.info(
+      `[factory] harness "${this.id}" serves ${model.id} with ${concrete.id}${concrete.effort ? ` at ${concrete.effort}` : ""}`,
+    );
+    return concrete.effort
+      ? { ...result, modelEffort: concrete.effort }
+      : result;
   }
 
   /** Probes whether the model is selectable; makes no live model call. */
   async auth(model: ModelRef): Promise<AuthProbe> {
     const memoized = this.authByModel.get(model.id);
     if (memoized) return memoized;
-    return await probeAcpxAuth(this.runtime, this.runtime.acpx, model);
+    return await probeAcpxAuth(
+      this.runtime,
+      this.runtime.acpx,
+      await this.concreteModel(model),
+    );
+  }
+
+  /** The harness's answer for one of its own model names, asked once per launch. */
+  private resolveAlias(model: ModelRef): Promise<AliasResolution> | undefined {
+    const aliases = aliasConfigFor(this.runtime.acpx, model);
+    if (!aliases) return undefined;
+    let pending = this.aliases.get(model.id);
+    if (!pending) {
+      pending = resolveAcpxAlias(this.runtime, aliases, model.id);
+      this.aliases.set(model.id, pending);
+      pending.catch(() => this.aliases.delete(model.id));
+    }
+    return pending;
+  }
+
+  /** The model a turn runs: an alias's own model, at the configured effort when there is one. */
+  private async concreteModel(model: ModelRef): Promise<ModelRef> {
+    const resolution = await this.resolveAlias(model);
+    if (!resolution) return model;
+    if ("known" in resolution) {
+      throw new Error(
+        `harness "${this.id}" knows no model alias "${model.id}"; known: ${resolution.known.join(", ")}`,
+      );
+    }
+    const effort = model.effort ?? resolution.model.effort;
+    return {
+      id: resolution.model.id,
+      ...(effort === undefined ? {} : { effort }),
+    };
   }
 
   /**
-   * Session-end compaction over acpx's `/compact` adapter command, or the
-   * configured `compactCommand` override. ACP has no compaction method, so the
-   * command must be the whole prompt; the config flag only marks agents verified
-   * to accept it (config/acpx-verify.md). A small session answers ACP -32603
-   * "Nothing to compact" and stays usable. Every other failure throws, and the
-   * kernel's `compactSession` contains it so the turn that ended still settles
-   * with the uncompacted ref.
+   * Session-end compaction: ACP reports one but has no request for it, so the
+   * agent's slash command is the whole prompt. Only evidence makes it a
+   * compaction (`compactionVerdict`); a small session with nothing to compact
+   * stays as it is. Every failure throws, and the kernel's `compactSession`
+   * contains it so the turn that ended still settles with the uncompacted ref.
    */
   async compact(ref: SessionRef): Promise<CompactResult> {
     if (ref.harness !== this.id) {
       throw new Error(`AcpxHarness cannot compact a ${ref.harness} session`);
     }
-    const config = this.runtime.acpx;
-    if (config.compact !== true) {
+    if (this.runtime.acpx.compact !== true) {
       throw new Error(
         `acpx harness "${this.id}" is not configured for compaction`,
       );
     }
+    const config = await preparedConfig(
+      this.runtime,
+      this.runtime.acpx,
+      ref.cwd,
+    );
     const route = await resolveAcpxAgentRoute(config, { cwd: ref.cwd });
     const result = await runAcpxCommand(
       this.runtime,
@@ -119,28 +189,23 @@ export class AcpxHarness implements Harness {
       undefined,
       route,
     );
-    const error = result.summary.errors.at(-1);
-    if (error) {
-      const details = [error.message, error.data?.details]
-        .filter((part) => part !== undefined && part !== null && part !== "")
-        .join(" ");
-      if (/nothing to compact/i.test(details)) return { session: ref };
-      throw new Error(`acpx compact failed: ${details || "unknown ACP error"}`);
+    const verdict = compactionVerdict(result, this.compactVerdict);
+    if (verdict.kind === "noop") return { session: ref };
+    if (verdict.kind === "failed") {
+      throw new Error(`acpx compact failed: ${verdict.reason}`);
     }
-    if (result.aborted) throw new Error("acpx compact was aborted");
-    if (result.timedOut) throw new Error("acpx compact timed out");
-    if (result.code !== 0) {
-      const stderr = result.stderr.trim().slice(-500);
+    if (verdict.kind === "silent" && ref.contextTokens === undefined) {
       throw new Error(
-        `acpx compact exited ${result.code ?? "without a code"}` +
-          (stderr ? `: ${stderr}` : ""),
+        "acpx compact failed: the harness reports neither a result nor a context size to prove one",
       );
     }
-    requireCompacted(result.summary);
     const compacted: SessionRef = {
       ...ref,
       lastRequestStartedAt: new Date().toISOString(),
-      compacted: true,
+      compacted: verdict.kind === "compacted",
+      ...(ref.contextTokens === undefined
+        ? {}
+        : { compactedFrom: ref.contextTokens }),
     };
     // The usage command's totals are cumulative, so the compaction's own tokens
     // sit between the baseline recorded on the ref and the next turn. Refresh
@@ -164,12 +229,14 @@ export class AcpxHarness implements Harness {
   }
 }
 
-/** A completed slash command, not a cancelled or refused prompt, is a compaction. */
-function requireCompacted(summary: AcpxTurnSummary): void {
-  if (summary.stopReason === "end_turn") return;
-  throw new Error(
-    `acpx compact stopped at "${summary.stopReason ?? "no stop reason"}"`,
-  );
+/** The turn of a model name the harness could not resolve: infrastructure, so the chain walks on. */
+function unresolvedTurn(model: ModelRef, error: unknown): TurnResult {
+  return {
+    stop: { kind: "infra", cause: "crash", details: errorMessage(error) },
+    text: "",
+    usage: zeroUsage(),
+    model,
+  };
 }
 
 function runtimeOf(opts: AcpxHarnessOptions): AcpxRuntime {
@@ -180,9 +247,16 @@ function runtimeOf(opts: AcpxHarnessOptions): AcpxRuntime {
     recordsRoot: opts.recordsRoot,
     sandbox: opts.sandbox,
     retention: opts.retention,
+    localConfig:
+      opts.config &&
+      new LocalConfig({
+        files: opts.config,
+        retention: opts.retention,
+        stateRoot: opts.stateRoot ?? acpxStateRoot(os.homedir()),
+        lspConfig: opts.lspConfig,
+      }),
     activePids: new Map(),
-    // The entry's opaque options win over the structured block; the adapter
-    // reads only `args`, `env`, and `envAppend` from the result.
+    // The entry's process options win over the structured block.
     acpx: {
       ...opts.acpx,
       args: acpxArgs(opts.options?.args),

@@ -103,14 +103,6 @@ function canaryContext(
     retention: run.sessions.retention,
     ...(run.harnesses ? { harnesses: run.harnesses } : {}),
     ...(run.sandbox ? { sandbox: run.sandbox } : {}),
-    ...(run.scouts
-      ? {
-          scouts: {
-            id: run.scouts.model,
-            ...(run.scouts.effort ? { effort: run.scouts.effort } : {}),
-          },
-        }
-      : {}),
   };
 }
 

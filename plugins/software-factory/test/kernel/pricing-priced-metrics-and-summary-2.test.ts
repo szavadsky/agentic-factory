@@ -288,8 +288,9 @@ describe("run-config price ids", () => {
     // a live-config test, not a unit test.)
     const run = runConfigSchema.parse(
       yaml.parse(`
+harnesses: { worker: { acpx: { agent: worker } } }
 aliases:
-  architect: { harness: omp, model: vendor/flagship-5, fallbacks: [{ model: local-host/mini-flash }] }
+  architect: { harness: worker, model: vendor/flagship-5, fallbacks: [{ model: local-host/mini-flash }] }
   implementer: { harness: fake, model: local-host/mini-flash-free }
 priceIds:
   local-host/mini-flash: vendor/mini-flash

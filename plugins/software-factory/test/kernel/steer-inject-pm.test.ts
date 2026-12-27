@@ -7,7 +7,7 @@ import {
   type FakeTurnHandler,
   fakeTurnResult,
 } from "../../src/harness/fake/index.js";
-import type { LiveAgents } from "../../src/harness/types.js";
+import type { LiveTurn } from "../../src/harness/types.js";
 import { runDispatch } from "../../src/kernel/dispatch.js";
 import { postSteer } from "../../src/kernel/mailbox.js";
 import type { KernelRuntime } from "../../src/kernel/types.js";
@@ -63,7 +63,7 @@ function amendAlpha(runtime: KernelRuntime, note: string): void {
 
 /** A plan and one task; the steer tests start from a dispatchable goal. */
 async function steerDispatchScope(
-  opts: { live?: () => LiveAgents; debounceSeconds?: number } = {},
+  opts: { live?: () => LiveTurn; debounceSeconds?: number } = {},
 ) {
   const { repo, goal } = setupFlowRepo({
     limits: {
@@ -163,12 +163,10 @@ function registerInjectedSteerPart1(): void {
   it("injects a steer dropped during the PM turn into that turn", async () => {
     const injected: string[] = [];
     const injectedOnce = deferred<string>();
-    // The fake's live handle is the harness surface: `steerSession` is the
+    // The fake's live handle is the harness surface: `steer` is the
     // root-session injection this test proves the watch uses.
-    const agents: LiveAgents = {
-      list: async () => [],
-      steer: async () => {},
-      steerSession: async (message) => {
+    const agents: LiveTurn = {
+      steer: async (message) => {
         injected.push(message);
         injectedOnce.resolve(message);
       },
@@ -221,10 +219,8 @@ function registerSlowDeliveryPart1(): void {
   it("injects a steer once when ticks overlap a slow delivery", async () => {
     const injected: string[] = [];
     const firstInjection = deferred<string>();
-    const agents: LiveAgents = {
-      list: async () => [],
-      steer: async () => {},
-      steerSession: async (message) => {
+    const agents: LiveTurn = {
+      steer: async (message) => {
         injected.push(message);
         firstInjection.resolve(message);
         await sleep(100);
@@ -340,14 +336,12 @@ function registerQueuedSteerPart1(): void {
 
 /** A live handle that refuses every injection, recording the attempt. */
 function refusingAgents(onRefused: () => void): {
-  agents: LiveAgents;
+  agents: LiveTurn;
   attempts: () => number;
 } {
   let attempts = 0;
-  const agents: LiveAgents = {
-    list: async () => [],
-    steer: async () => {},
-    steerSession: async () => {
+  const agents: LiveTurn = {
+    steer: async () => {
       attempts += 1;
       onRefused();
       throw new Error("harness refused");

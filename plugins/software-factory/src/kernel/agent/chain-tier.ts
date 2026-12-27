@@ -23,26 +23,6 @@ import { turnWithTimeout } from "./turn-timeout.js";
 import type { AgentTurnSpec, ChainInstruction, Tier } from "./types.js";
 
 /**
- * The tier's opaque options plus this turn's own. Objects merge, so a steered
- * architect's agent definitions ride along with an acpx tier's config instead
- * of replacing it; a non-object on either side wins over the merge.
- */
-function turnOpaque(tier: unknown, turn: unknown): unknown {
-  if (turn === undefined) return tier;
-  if (
-    tier !== null &&
-    turn !== null &&
-    typeof tier === "object" &&
-    typeof turn === "object" &&
-    !Array.isArray(tier) &&
-    !Array.isArray(turn)
-  ) {
-    return { ...tier, ...turn };
-  }
-  return turn;
-}
-
-/**
  * The tier's quota pool, read before every retry, fallback and tier call.
  * `dead()` latches in memory at once; the store write follows in
  * `markTierQuota`, so another leg's reader sees the decision first.
@@ -106,7 +86,6 @@ async function runChainTier(
   const addDirs = [
     ...(goalCheckoutAddDirs(runtime, spec.cwd) ?? []),
     ...(spec.launchFolder !== undefined ? [spec.launchFolder] : []),
-    ...(spec.extraDirs ?? []),
   ];
   const trustedDirs = addDirs.length > 0 ? [...new Set(addDirs)] : undefined;
   try {
@@ -131,7 +110,7 @@ async function runChainTier(
             false,
         },
         timeouts,
-        opaque: turnOpaque(tier.opaque, spec.opaque),
+        opaque: tier.opaque,
         pool: tierPool(runtime, tier, call),
         ...(spec.onLive ? { onLive: spec.onLive } : {}),
         ...(spec.signal ? { signal: spec.signal } : {}),

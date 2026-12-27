@@ -187,8 +187,8 @@ describe("rotate render --probe", () => {
       const f = fixture(root, policyOf([IMPL_MODEL]));
       const res = await runWith(renderArgs(f, ["--probe"]), {
         harnesses: {
-          omp: new FakeHarness({
-            id: "omp",
+          worker: new FakeHarness({
+            id: "worker",
             probe: { effort: ["max"] },
             auth: () => ({ ok: false, details: "no credentials" }),
           }),
@@ -207,8 +207,8 @@ describe("rotate render --probe", () => {
       const f = fixture(root, policyOf([IMPL_MODEL]));
       const res = await runWith(renderArgs(f, ["--probe"]), {
         harnesses: {
-          omp: new FakeHarness({
-            id: "omp",
+          worker: new FakeHarness({
+            id: "worker",
             probe: { effort: ["max"] },
             auth: () => ({
               ok: false,
@@ -231,8 +231,8 @@ describe("rotate render --probe", () => {
       const f = fixture(root, policyOf([IMPL_MODEL]));
       const res = await runWith(renderArgs(f, ["--probe"]), {
         harnesses: {
-          omp: new FakeHarness({
-            id: "omp",
+          worker: new FakeHarness({
+            id: "worker",
             probe: { effort: ["max"] },
             auth: () => ({
               ok: false,
@@ -254,24 +254,27 @@ describe("rotate render --probe", () => {
       const f = fixture(root, policyOf([IMPL_MODEL]));
       const res = await runWith(renderArgs(f, ["--probe"]), {
         harnesses: {
-          omp: new FakeHarness({ id: "omp", probe: { effort: ["max"] } }),
+          worker: new FakeHarness({ id: "worker", probe: { effort: ["max"] } }),
         },
-        binaries: { omp: undefined },
+        binaries: { worker: undefined },
       });
       expect(res.code).not.toBe(0);
       expect(res.err).toContain("leg probe");
-      expect(res.err).toContain('binary "omp" is not executable');
+      expect(res.err).toContain('binary "worker" is not executable');
       expect(fs.existsSync(f.out)).toBe(false);
     }),
   );
 
   it(
-    "refuses the render when the injected model catalog does not list the model",
+    "refuses the render when the harness probe does not list the model",
     withTmp(async (root) => {
       const f = fixture(root, policyOf([IMPL_MODEL]));
       const res = await runWith(renderArgs(f, ["--probe"]), {
-        harnesses: { omp: new FakeHarness({ id: "omp" }) },
-        modelCatalog: async () => false,
+        harnesses: {
+          worker: Object.assign(new FakeHarness({ id: "worker" }), {
+            probe: async () => ({ listed: false, available: [], effort: null }),
+          }),
+        },
       });
       expect(res.code).not.toBe(0);
       expect(res.err).toContain("leg probe");
@@ -286,7 +289,7 @@ describe("rotate render --probe", () => {
       const f = fixture(root, policyOf([IMPL_MODEL]));
       const res = await runWith(renderArgs(f, ["--probe"]), {
         harnesses: {
-          omp: new FakeHarness({ id: "omp", probe: { effort: ["low"] } }),
+          worker: new FakeHarness({ id: "worker", probe: { effort: ["low"] } }),
         },
       });
       expect(res.code).not.toBe(0);
@@ -302,7 +305,7 @@ describe("rotate render --probe", () => {
       const f = fixture(root, policyOf([IMPL_MODEL]));
       const res = await runWith(renderArgs(f, ["--probe"]), {
         harnesses: {
-          omp: new FakeHarness({ id: "omp", probe: { effort: ["max"] } }),
+          worker: new FakeHarness({ id: "worker", probe: { effort: ["max"] } }),
         },
       });
       expect(res.code).toBe(0);

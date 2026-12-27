@@ -239,7 +239,6 @@ const KERNEL_STEP_SCHEMAS: Readonly<
   packprep: packPreparerOutcomeSchema,
   planreturn: planReturnOutcomeSchema,
   steward: generalOutcomeSchema,
-  subarchitecthost: generalOutcomeSchema,
   tester: generalOutcomeSchema,
 };
 

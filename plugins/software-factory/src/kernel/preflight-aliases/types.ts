@@ -1,4 +1,4 @@
-/** The alias check's public context: the catalog probe, the live auth probe and the shared findings state. */
+/** The alias check's public context: the live model and auth probes and the shared findings state. */
 
 import type {
   AuthFault,
@@ -8,9 +8,6 @@ import type {
 } from "../../harness/types.js";
 import type { Finding } from "../findings.js";
 import type { ConfigFiles } from "../types.js";
-
-/** Tells pre-flight whether a harness lists a model; omitted for fake harnesses. */
-export type ModelCatalog = (harness: string, model: string) => Promise<boolean>;
 
 /** Verdict of a leg's live credential probe. */
 export type LegAuth =
@@ -45,9 +42,7 @@ export interface AliasContext {
   findings: Finding[];
   files: ConfigFiles;
   harnesses: ReadonlyMap<string, Harness>;
-  catalog?: ModelCatalog;
   unavailable: ReadonlySet<string>;
-  modelCache: Map<string, Promise<boolean>>;
   probeCache: Map<string, Promise<ModelProbe>>;
   authCache: Map<string, Promise<AuthProbe>>;
 }

@@ -4,7 +4,7 @@ import type { z } from "zod";
 import type { Harness } from "../../harness/types.js";
 import type { BaselineResult } from "../baseline.js";
 import type { Finding } from "../findings.js";
-import type { ModelCatalog, PreflightWarning } from "../preflight-aliases.js";
+import type { PreflightWarning } from "../preflight-aliases.js";
 import type {
   ArtifactStore,
   ConfigBundle,
@@ -45,7 +45,6 @@ export interface PreflightInput {
   harnesses: ReadonlyMap<string, Harness>;
   /** Resolved harness executables; omitted skips the binary check. */
   binaries?: Record<string, string | undefined>;
-  catalog?: ModelCatalog;
   /** Tests may skip the scratch-worktree gate run. */
   baseGates?: boolean;
 }
@@ -95,13 +94,13 @@ export interface NonModelInput {
   /**
    * Harnesses a launch must find an executable for, mapped to the resolved
    * executable. The map's keys are the check's harness list: both callers name
-   * only the harnesses a launch registers (omp plus declared acpx adapters).
+   * only the harnesses a launch registers (entries with an acpx binding).
    */
   binaries?: Record<string, string | undefined>;
   /**
-   * The harness ids the caller knows a launch registers. `validate` names omp
-   * plus the acpx adapters its run config declares; omitted skips the
-   * registration and portability checks.
+   * The harness ids the caller knows a launch registers. `validate` names the
+   * entries with an acpx binding; omitted skips the registration and
+   * portability checks.
    */
   harnesses?: ReadonlySet<string>;
   /** The repository roots; omitted skips the root checks. */
@@ -123,7 +122,6 @@ export interface LegProbeInput {
   configs: ConfigBundle;
   files: ConfigFiles;
   harnesses: ReadonlyMap<string, Harness>;
-  catalog?: ModelCatalog;
   /**
    * Resolved harness executables; omitted skips the binary check, as an
    * injected harness has no executable surface.

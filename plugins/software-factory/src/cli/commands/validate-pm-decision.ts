@@ -32,6 +32,7 @@ import type {
 } from "../../kernel/types.js";
 import { PLAN_CHECK_STEP } from "../../kernel/plan-check.js";
 import { parseTaskFile } from "../../kernel/tasks.js";
+import { repoConfigDir } from "./validate-files.js";
 import { recordGoalTree, recordLocation } from "./validate-plan-check.js";
 
 /** The checker follow-ups of the latest plan-check record before this outcome. */
@@ -339,7 +340,7 @@ export async function pmDecisionFindings(
   abs: string,
   outcome: Outcome,
   process: ProcessConfig,
-  opts: { iteration?: number; runConfig?: string; seq?: number },
+  opts: { iteration?: number; repo?: string; runConfig?: string; seq?: number },
 ): Promise<string[]> {
   if (opts.iteration === undefined) return [];
   const stallRoutes =
@@ -380,7 +381,8 @@ export async function pmDecisionFindings(
     return [];
   }
   const parkAmends = opts.runConfig
-    ? (loadRunConfig(opts.runConfig).limits.parkAmends ?? DEFAULT_PARK_AMENDS)
+    ? (loadRunConfig(opts.runConfig, repoConfigDir(opts.repo)).limits
+        .parkAmends ?? DEFAULT_PARK_AMENDS)
     : DEFAULT_PARK_AMENDS;
   const state = derive(tree.tasks, records, process.flows);
   const folds =

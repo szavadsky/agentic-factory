@@ -28,7 +28,7 @@ function first(source: Record<string, unknown>, names: string[]): number {
 
 /**
  * Token counts come from the prompt result; an absent usage stays unknown.
- * Reasoning stays disjoint from text output, as in the omp adapter. Field
+ * Reasoning stays disjoint from text output. Field
  * names come from config; the defaults cover the probed agents.
  */
 export function usageFromAcpxResult(

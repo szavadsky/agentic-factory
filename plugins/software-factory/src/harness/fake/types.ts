@@ -3,7 +3,7 @@
 import type {
   AuthProbe,
   Caps,
-  LiveAgents,
+  LiveTurn,
   ModelRef,
   TurnAttempt,
   TurnRequest,
@@ -26,9 +26,9 @@ export interface FakeHarnessOptions {
   auth?: (model: ModelRef) => AuthProbe | Promise<AuthProbe>;
   /**
    * The live handle the fake offers to a request that asks for `onLive`; tests
-   * use it to simulate children, spawns and steers.
+   * use it to receive steers.
    */
-  live?: (req: TurnRequest) => LiveAgents | Promise<LiveAgents>;
+  live?: (req: TurnRequest) => LiveTurn | Promise<LiveTurn>;
 }
 
 export interface FakeTurnContext {

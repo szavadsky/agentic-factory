@@ -126,6 +126,8 @@ export interface FileCheckInput {
   process: () => Pick<ProcessConfig, "taskTypes" | "flows">;
   /** Flow existence is a config check `validate` runs; a tree walk stops at the graph. */
   flows: boolean;
+  /** Repository the operator names; its harness profiles apply to a run config outside it. */
+  repo?: string;
 }
 
 /** A directory's task findings, and the files that parsed for the gate's valid count. */

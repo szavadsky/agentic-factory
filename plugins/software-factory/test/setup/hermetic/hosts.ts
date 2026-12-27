@@ -1,17 +1,13 @@
+import realNames from "../../../config/real-names.json";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { hostOs } from "../../../src/core/os/index.js";
 
-/** Fake harness executables no default test may spawn, by exact basename. */
-const HARNESS_BINARIES = new Set([
-  "omp",
+/** Harness executables no default test may spawn, by exact basename. */
+export const HARNESS_BINARIES: ReadonlySet<string> = new Set([
+  ...realNames.harnesses,
   "acpx",
-  "tool-x",
-  "tool-y",
-  "tool-z",
-  "tool-w",
-  "tool-v",
 ]);
 
 /** A platform executable suffix a spawn family resolves by name. */

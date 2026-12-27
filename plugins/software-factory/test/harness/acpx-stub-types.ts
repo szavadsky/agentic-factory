@@ -74,12 +74,11 @@ export interface AcpxStubOptions {
   ownerRecordDelayMs?: number;
   /** ACP `usage_update` cost payload; absent means the update carries none. */
   cost?: { amount: number; currency: string };
-  /**
-   * What `/compact` answers: success text, a small-session -32603, or a
-   * different adapter failure. The command itself carries no marker, so this
-   * is the stub's switch.
-   */
-  compact?: "ok" | "nothing" | "fail";
+  /** Refuses by default to simulate an unprobeable turn. */
+  steer?: "accept" | "refuse";
+  compactCommand?: string;
+  /** Success with an ACP event, words alone, a bare end_turn, or a command error. */
+  compact?: "bare" | "words" | "ok" | "nothing" | "fail";
   /** Models the stub agent advertises; absent keeps the old no-model behavior. */
   models?: AcpxStubModel[];
   /** Model used when the invocation carries no `--model`. */

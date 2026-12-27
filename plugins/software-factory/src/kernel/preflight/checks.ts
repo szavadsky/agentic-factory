@@ -4,7 +4,6 @@ import fs from "node:fs";
 import path from "node:path";
 import { hostOs } from "../../core/os/index.js";
 import type { Os } from "../../core/os/index.js";
-import { OMP_ID } from "../../harness/omp/types.js";
 import {
   escalateToCycle,
   fallbackAliasCycle,
@@ -320,38 +319,6 @@ export function harnessRegistrationFindings(
     }
   }
   return findings;
-}
-
-/**
- * Whether some alias or literal fallback tier runs on omp. `scouts` is a
- * subagent pin only the omp adapter reads.
- */
-export function runsOnOmp(aliases: Record<string, AliasConfig>): boolean {
-  for (const alias of Object.values(aliases)) {
-    if (alias.harness === OMP_ID) return true;
-    for (const fallback of alias.fallbacks ?? []) {
-      if ("model" in fallback && fallback.harness === OMP_ID) return true;
-    }
-  }
-  return false;
-}
-
-/**
- * `scouts` configures a model no harness reads when no alias or fallback tier
- * runs on omp: the pin would parse clean and start nothing.
- */
-export function scoutsConsumerFindings(
-  configs: ConfigBundle,
-  file: string,
-): Finding[] {
-  if (!configs.run.scouts || runsOnOmp(configs.run.aliases)) return [];
-  return [
-    {
-      file,
-      key: "scouts",
-      message: `scouts configures a subagent model, but no harness consumes it: no alias or fallback runs on harness "${OMP_ID}"`,
-    },
-  ];
 }
 
 /** One literal fallback tier's pool inheritance against the alias subscription. */

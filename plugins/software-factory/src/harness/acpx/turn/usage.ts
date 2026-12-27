@@ -47,22 +47,19 @@ export async function runAcpxCommand(
     "-",
   ];
   const parser = new AcpxTranscriptParser(config.usage?.fields);
-  const result = await runPromptProcess(
+  const result = await runPromptProcess({
     runtime,
     config,
     args,
-    ref.cwd,
-    COMMAND_TIMEOUTS,
+    cwd: ref.cwd,
+    timeouts: COMMAND_TIMEOUTS,
     parser,
-    undefined,
     signal,
-    undefined,
     sandbox,
-    undefined,
-    command,
+    prompt: command,
     seam,
-    activeRoute,
-  );
+    route: activeRoute,
+  });
   if (result.settlementError) throw result.settlementError;
   return {
     summary: parser.result(),

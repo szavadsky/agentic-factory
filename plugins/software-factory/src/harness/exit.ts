@@ -1,5 +1,5 @@
 /**
- * One turn-end state machine for omp and acpx: yielded ⇒ grace ⇒ close stdin
+ * One turn-end state machine for a harness child: yielded ⇒ grace ⇒ close stdin
  * ⇒ term ⇒ kill, reaping the harness process group. Idle/wall kills use the
  * same path, so the yielded-but-alive class (FI-108) and timeout kills share
  * one exit that also reaps orphaned children (FI-104 factory side).

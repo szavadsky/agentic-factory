@@ -1,7 +1,7 @@
 /**
  * The depth-2 saga fixture shared by the saga tests: the two-epic plans, the
  * scripted task turns, and the pass/steer/chain assertions. Turn-record and
- * pack readers live in saga-turns.ts; the live-child registry in saga-irc.ts.
+ * pack readers live in saga-turns.ts.
  */
 
 import { expect } from "bun:test";

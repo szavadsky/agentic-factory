@@ -20,6 +20,7 @@ import type {
   PartialTimeouts,
   TurnSpec,
 } from "./flow.js";
+import type { HarnessConfig } from "./harness.js";
 import type { StallDecision } from "./outcome.js";
 import type { ArtifactStore } from "./stores.js";
 import type { StoredCauseKind } from "./state.js";
@@ -266,34 +267,6 @@ export interface AliasTier {
   subscription?: string;
 }
 
-/** One harness entry's compaction policy; disabling it records why. */
-interface HarnessCompactionConfig {
-  enabled: boolean;
-  /** Why this harness does not compact; present when `enabled` is false. */
-  reason?: string;
-  /**
-   * Review rounds whose ended session is compacted. Absent compacts every
-   * review round; non-review steps ignore the rule. Round numbers are 1-based.
-   */
-  reviewIterations?: number[];
-  /** Slash command replacing `/compact` for an acpx harness. */
-  command?: string;
-}
-
-/** One run-config harness entry: an adapter binding, executable override or opaque options. */
-export interface HarnessConfig {
-  /** Adapter binding; absent for a native adapter that only takes a binary. */
-  acpx?: import("../../harness/acpx/config.js").AcpxConfig;
-  /** Executable override; absent resolves through PATH. */
-  binary?: string;
-  /** Semaphore this harness's live sessions hold; absent means no harness limit. */
-  semaphore?: string;
-  /** Compaction policy; the schema defaults an absent acpx policy from `acpx.compact`. */
-  compaction: HarnessCompactionConfig;
-  /** Opaque adapter options: acpx `args`/`env`, omp overlay keys. */
-  options?: Record<string, unknown>;
-}
-
 export interface RunConfig {
   aliases: Record<string, AliasConfig>;
   /** Base sandbox wrapper applied per turn to harness spawns; git and gates run unwrapped. */
@@ -360,8 +333,6 @@ export interface RunConfig {
   worktreeRoot?: string;
   /** Enable artifact LSP where the harness supports it. */
   lsp?: boolean;
-  /** Cheap model pinned for architect subagents. */
-  scouts?: { model: string; effort?: string };
   preset?: string;
   /** Run-layer prompt overlay dir; relative paths resolve from the repo root. */
   promptsDir?: string;
@@ -405,6 +376,8 @@ export interface ConfigFiles {
   processDefault: string;
   processOverride: string;
   run: string;
+  /** Harness profile directories, lowest layer first. */
+  harnessProfiles: string[];
 }
 
 /** Per-layer content hashes, snapshot at load for per-turn reload. */

@@ -1,16 +1,13 @@
 import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
-import { createRealModelCatalog } from "../src/cli/harnesses.js";
 import { childEnv } from "../src/core/env.js";
 import { runProcess } from "../src/core/proc.js";
 import { currentLaunchId } from "../src/core/seam-marker.js";
 import { packageBinDir } from "../src/harness/acpx/command.js";
 import type { AcpxConfig } from "../src/harness/acpx/config.js";
 import { AcpxHarness } from "../src/harness/acpx/harness.js";
-import { OmpRpc } from "../src/harness/omp/rpc.js";
 import { createAcpxStub } from "./harness/acpx-stub.js";
-import { writeStubExecutable } from "./helpers/stub-exe.js";
 import { makeTmp, removeTree } from "./helpers/tmp.js";
 
 /** Planted in the factory's own environment; children inherit it unless a caller deletes or overrides it. */
@@ -38,30 +35,7 @@ async function spawnedEnv(
   return JSON.parse(res.stdout) as Record<string, string>;
 }
 
-/** A ready-speaking omp stand-in that dumps its environment and exits on stdin EOF. */
-function fakeOmpBinary(dir: string, envFile: string): string {
-  const binary = path.join(dir, "fake-omp.js");
-  fs.writeFileSync(
-    binary,
-    `import fs from "node:fs";
-fs.writeFileSync(${JSON.stringify(envFile)}, JSON.stringify(process.env));
-process.stdout.write(JSON.stringify({ type: "ready", protocolVersion: 1 }) + "\\n");
-process.stdin.resume();
-process.stdin.on("end", () => process.exit(0));
-`,
-  );
-  return binary;
-}
-
-/** An `omp models --json` stand-in that dumps its environment first. */
-function fakeOmpModelsBinary(dir: string, envFile: string): string {
-  return writeStubExecutable(
-    dir,
-    "fake-omp-models",
-    `import fs from "node:fs";\nfs.writeFileSync(${JSON.stringify(envFile)}, JSON.stringify(process.env));\nprocess.stdout.write(JSON.stringify({ models: [{ provider: "p", id: "m" }] }) + "\\n");\n`,
-  );
-}
-
+/** A ready-speaking worker stand-in that dumps its environment and exits on stdin EOF. */
 describe("child environment inheritance", () => {
   it("keeps the whole source environment, provider keys included", () => {
     const env = childEnv({
@@ -119,8 +93,6 @@ describe("seam marker", () => {
 
 describe("spawned child environments", () => {
   spawnedChildEnvironmentsPart1();
-  spawnedChildEnvironmentsPart2();
-  spawnedChildEnvironmentsPart3();
   spawnedChildEnvironmentsPart4();
   spawnedChildEnvironmentsPart5();
 });
@@ -162,53 +134,6 @@ function spawnedChildEnvironmentsPart1() {
   it("runProcess stamps the seam marker when a seam is given", async () => {
     const env = await spawnedEnv({ seam: "gate-1" });
     expect(env.FACTORY_SEAM).toBe(`${currentLaunchId()}:gate-1`);
-  });
-}
-
-function spawnedChildEnvironmentsPart2() {
-  it("OmpRpc spawns with the factory's full inherited environment", async () => {
-    const dir = makeTmp("env-inherit-omp-");
-    const envFile = path.join(dir, "env.json");
-    process.env[PLANTED] = "s3cret";
-    try {
-      const rpc = await OmpRpc.launch(
-        {
-          binary: process.execPath,
-          args: [fakeOmpBinary(dir, envFile)],
-          cwd: dir,
-        },
-        5_000,
-      );
-      await rpc.close();
-
-      const env = readEnvFile(envFile);
-      expect(env[PLANTED]).toBe("s3cret");
-      expect(env.PATH).toBe(process.env.PATH);
-    } finally {
-      delete process.env[PLANTED];
-      fs.rmSync(dir, { recursive: true, force: true });
-    }
-  });
-}
-
-function spawnedChildEnvironmentsPart3() {
-  it("the omp model catalog probe inherits the factory environment", async () => {
-    const dir = makeTmp("env-inherit-catalog-");
-    const envFile = path.join(dir, "env.json");
-    process.env[PLANTED] = "s3cret";
-    try {
-      const catalog = createRealModelCatalog({
-        omp: fakeOmpModelsBinary(dir, envFile),
-      });
-      expect(await catalog("omp", "p/m")).toBe(true);
-
-      const env = readEnvFile(envFile);
-      expect(env[PLANTED]).toBe("s3cret");
-      expect(env.PATH).toBe(process.env.PATH);
-    } finally {
-      delete process.env[PLANTED];
-      fs.rmSync(dir, { recursive: true, force: true });
-    }
   });
 }
 

@@ -232,7 +232,7 @@ function expectAuthoredRunLayer(out: string, root: string): void {
   expect(
     accepts({ aliases: { pm: { harness: "fake", fallbacks: null } } }),
   ).toBe(true);
-  expect(accepts({ aliases: { pm: null }, scouts: null })).toBe(true);
+  expect(accepts({ aliases: { pm: null } })).toBe(true);
 
   // Strict everywhere: an unknown key is a typo, not an inherited value.
   expect(accepts({ bogus: true })).toBe(false);

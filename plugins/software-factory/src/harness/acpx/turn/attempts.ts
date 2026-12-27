@@ -2,6 +2,7 @@
 
 import { randomUUID } from "node:crypto";
 import path from "node:path";
+import { logger } from "../../../core/logger.js";
 import type {
   ModelRef,
   SessionRef,
@@ -17,7 +18,8 @@ import {
 } from "../classify.js";
 import type { AcpxRunConfig } from "../config.js";
 import { acpxModel } from "../model.js";
-import { AcpxTranscriptParser, acpxTranscriptPath } from "../transcript.js";
+import { AcpxTranscriptParser } from "../transcript.js";
+import { acpxTranscriptPath } from "../transcript-file.js";
 import type { AcpxTurnSummary } from "../types.js";
 import { turnUsageFromTotals } from "../usage.js";
 import { runPromptProcess } from "./process.js";
@@ -197,12 +199,38 @@ export function classifyProcess(
   });
 }
 
+/**
+ * The compaction state after this turn, judged once, on the first turn after
+ * `/compact`. A context smaller than before proves the compaction; one that
+ * starts no smaller takes it back. Anything else, such as a large size first
+ * seen after a tool call that may have grown it, leaves the claim as it was.
+ */
+function compactionState(
+  harness: string,
+  prior: SessionRef | undefined,
+  reading: AcpxTurnSummary["contextTokens"],
+): Pick<SessionRef, "compacted"> {
+  const compacted = prior?.compacted ?? false;
+  const before = prior?.compactedFrom;
+  if (before === undefined) return { compacted };
+  const size = reading?.first ?? reading?.last;
+  if (size !== undefined && size < before) return { compacted: true };
+  if (reading?.first === undefined) return { compacted };
+  logger.warn(
+    `[factory] harness "${harness}" compacted nothing: context was ${before} tokens before /compact and ${reading.first} on the next turn`,
+  );
+  return { compacted: false };
+}
+
 /** The session ref this turn returns, absent when acpx lost the record. */
 export function turnSession(
   context: AcpxTurnContext,
   processResult: PromptProcessResult,
   resumed: boolean,
+  summary: AcpxTurnSummary,
 ): SessionRef {
+  const prior = resumed ? context.req.session : undefined;
+  const contextTokens = summary.contextTokens;
   return {
     harness: context.runtime.id,
     id: context.name,
@@ -213,11 +241,12 @@ export function turnSession(
     // carries no request timestamp, so local receipt time is the evidence.
     lastRequestStartedAt: processResult.lastEventAt ?? new Date().toISOString(),
     retentionTier: context.runtime.retention,
-    compacted: context.req.session?.compacted ?? false,
+    ...compactionState(context.runtime.id, prior, contextTokens),
     // A failed usage command must not drop the delta baseline.
     ...(resumed && context.req.session?.cumulativeUsage
       ? { cumulativeUsage: context.req.session.cumulativeUsage }
       : {}),
+    ...(contextTokens ? { contextTokens: contextTokens.last } : {}),
   };
 }
 
@@ -283,26 +312,28 @@ export async function runPromptPhase(
     !resumed && context.resume !== undefined
       ? (context.req.denovoPrompt?.() ?? context.req.prompt)
       : context.req.prompt;
-  const processResult = await runPromptProcess(
-    context.runtime,
-    context.config,
-    promptArgs(context),
-    context.req.cwd,
-    context.req.timeouts,
+  const processResult = await runPromptProcess({
+    runtime: context.runtime,
+    config: context.config,
+    args: promptArgs(context),
+    cwd: context.req.cwd,
+    timeouts: context.req.timeouts,
     parser,
-    acpxTranscriptPath(
+    transcriptPath: acpxTranscriptPath(
       context.runtime.sessionDir,
       context.runtime.id,
       context.name,
     ),
-    context.req.signal,
-    context.name,
-    context.sandbox,
-    context.req.onDeadline,
+    signal: context.req.signal,
+    sessionName: context.name,
+    sandbox: context.sandbox,
+    onDeadline: context.req.onDeadline,
     prompt,
     seam,
-    context.route,
-  );
+    route: context.route,
+    silenceProbe: context.req.silenceProbe,
+    onLive: context.req.onLive,
+  });
   if (processResult.transcriptError) {
     throw new Error(
       `acpx transcript write failed: ${processResult.transcriptError.message}`,

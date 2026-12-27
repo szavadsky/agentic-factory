@@ -198,7 +198,6 @@ export class TrackedTimeoutHarness implements Harness {
       resume: true,
       resumeAcrossModels: true,
       compact: "local",
-      subagents: "none",
       structuredOutput: "none",
       usage: { cache: true, cost: true },
     };

@@ -1,8 +1,8 @@
 # Agentic software factory — pitch
 
-A coding harness running a single session typically delivers one story, a few hundred lines of code. The factory is an orchestration layer above such harnesses, aimed at larger deliveries: a whole product or a major refactoring. It runs agents through ACP-compatible harnesses and through the omp RPC adapter. Runs can be steered and observed while they execute. A stopped launch resumes from state on disk, and work already merged is not redone.
+A coding harness running a single session typically delivers one story, a few hundred lines of code. The factory is an orchestration layer above such harnesses, aimed at larger deliveries: a whole product or a major refactoring. It runs agents through any ACP-compatible harness. Runs can be steered and observed while they execute. A stopped launch resumes from state on disk, and work already merged is not redone.
 
-![Key actors arranged as a pyramid where altitude is cost per call and width is call volume. From the top: the operator, the frontier architect flow once per iteration, workhorse orchestration agents, and parallel task flows in git worktrees. Artifacts on disk carry direction down and concerns up: the architect sets the direction, and orchestration agents and tasks settle what they can within it. A deterministic kernel launches and validates every agent. Agents run on configured harnesses, through ACP via acpx or the omp RPC adapter.](actors.svg)
+![Key actors arranged as a pyramid where altitude is cost per call and width is call volume. From the top: the operator, the frontier architect flow once per iteration, workhorse orchestration agents, and parallel task flows in git worktrees. Artifacts on disk carry direction down and concerns up: the architect sets the direction, and orchestration agents and tasks settle what they can within it. A deterministic kernel launches and validates every agent. Agents run on configured harnesses, all through ACP via acpx.](actors.svg)
 
 ## The problem
 
@@ -119,11 +119,12 @@ Aliases are the only link between the process and run layers. Model and harness 
 
 ## Harness and model configuration
 
-![Roles bind to aliases. Config maps aliases to harness legs: omp through its RPC adapter, the other harnesses through ACP via acpx. Legs draw on subscription pools, and the kernel routes alternates, fallbacks and escalation around exhausted pools.](harness.svg)
+![Roles bind to aliases. Config maps aliases to harness legs, every harness reached through ACP via acpx and set apart by its harness profile. Legs draw on subscription pools, and the kernel routes alternates, fallbacks and escalation around exhausted pools.](harness.svg)
 
-- **ACP is the access layer.** Harnesses are reached through the Agent Client Protocol, with acpx as the headless client (persistent sessions, embeddable runtime). Adding another ACP agent takes configuration only, with no code change. Claude Code and Codex are reached through their ACP adapters.
-- **One custom adapter.** omp's RPC exposes capabilities that ACP does not: compaction, fork, and subagents that can be addressed and steered over IRC. For that reason omp has its own adapter. A custom adapter for a harness that acpx already supports requires a recorded justification.
-- **Roles reference aliases, not models.** The run config maps each alias to harness legs and subscriptions; see [Configuration layers and prompts](#configuration-layers-and-prompts). Pre-flight checks probe every leg (binary, effort, auth) before it is used.
+- **ACP is the access layer.** Every harness is reached through the Agent Client Protocol, with acpx as the headless client (persistent sessions, embeddable runtime). Claude Code and Codex are reached through their ACP adapters. There is no custom adapter; one would need measured evidence that ACP loses something needed.
+- **A harness is a profile.** What sets a harness apart is one YAML file: the agent command, its effort option, how it reports a compaction, its own model roles and its own config files. The repo and the run config overlay it. Adding a harness is adding one file, with no code change.
+- **Generic where ACP stops.** ACP reports a compaction but cannot request one, so the factory sends `/compact` and counts it only on evidence: the compaction event, the harness's own words, or a smaller context on the next turn. Mid-turn steering, used for the silence probe and the operator's steer, goes through acpx for every harness that accepts it.
+- **Roles reference aliases, not models.** The run config maps each alias to harness legs and subscriptions; see [Configuration layers and prompts](#configuration-layers-and-prompts). Pre-flight checks probe every leg (binary, effort, auth, model role) before it is used.
 - **Tested by rotation.** The operator rotates harnesses across launches: omp, OpenCode, Codex, pi, Claude Code, agy and Command Code. Harness-specific assumptions therefore get exercised and caught.
 - **Session portability.** A session resumes within its harness. Across harnesses, a session can move only in some directions; when it cannot, the agent starts from the context pack.
 

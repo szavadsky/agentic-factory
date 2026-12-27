@@ -45,12 +45,17 @@ interface LauncherResult {
 
 function runLauncher(
   args: string[],
-  options: { env?: Record<string, string>; stdin?: string; cwd?: string } = {},
+  options: {
+    env?: Record<string, string>;
+    stdin?: string;
+    cwd?: string;
+    launcher?: string;
+  } = {},
 ): Promise<LauncherResult> {
   return new Promise((resolve, reject) => {
     const child = spawn(
       process.execPath,
-      ["--no-env-file", rawLauncherPath(), ...args],
+      ["--no-env-file", options.launcher ?? rawLauncherPath(), ...args],
       {
         env: { ...process.env, ...(options.env ?? {}) },
         cwd: options.cwd,
@@ -116,7 +121,7 @@ describe("raw acpx agent home preparation", () => {
     expect(entryArgv(config, prepared.name)).toEqual([
       process.execPath,
       "--no-env-file",
-      rawLauncherPath(),
+      path.join(prepared.home, "launcher.mjs"),
       realHome,
       "/opt/agent bin/agent",
       "acp",
@@ -184,7 +189,7 @@ describe("raw acpx agent home preparation", () => {
     expect(entryArgv(readPreparedConfig(one.configPath), one.name)).toEqual([
       process.execPath,
       "--no-env-file",
-      rawLauncherPath(),
+      path.join(one.home, "launcher.mjs"),
       realHome,
       ...argv,
     ]);
@@ -370,6 +375,34 @@ fs.writeSync(1, JSON.stringify({ userprofile: process.env.USERPROFILE, args, std
       args: special,
       stdin: "line one\nline two\n",
     });
+  });
+
+  it("runs through the home's own launcher, whose path stays when the package moves", async () => {
+    const root = makeTmp("raw-launcher shim-");
+    const agent = writeAgent(root, "process.exit(Number(process.argv[2]));");
+    const prepared = await prepareRawAgentHome(
+      [process.execPath, agent, "7"],
+      root,
+      root,
+    );
+    const launcher = path.join(prepared.home, "launcher.mjs");
+    expect(
+      (await runLauncher([root, process.execPath, agent, "7"], { launcher }))
+        .code,
+    ).toBe(7);
+    fs.writeFileSync(launcher, 'import "file:///moved/package.ts";\n');
+    const again = await prepareRawAgentHome(
+      [process.execPath, agent, "7"],
+      root,
+      root,
+    );
+    expect(entryArgv(readPreparedConfig(again.configPath), again.name)[2]).toBe(
+      launcher,
+    );
+    expect(
+      (await runLauncher([root, process.execPath, agent, "7"], { launcher }))
+        .code,
+    ).toBe(7);
   });
 
   it("does not load a .env from the cwd into the agent environment", async () => {

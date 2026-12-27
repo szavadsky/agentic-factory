@@ -10,6 +10,7 @@
 
 import fs from "node:fs";
 import path from "node:path";
+import YAML from "yaml";
 import type { z } from "zod";
 import { walkFiles } from "./core/files.js";
 import { readYaml } from "./core/records/io.js";
@@ -21,6 +22,8 @@ import {
 } from "./cli/commands/validate-files.js";
 import type { ValidateKind } from "./cli/commands/types.js";
 import { logger } from "./core/logger.js";
+import { harnessEntrySchema } from "./kernel/config/harness-entry-schema.js";
+import { allHarnessProfiles } from "./kernel/config/harness-profiles.js";
 import {
   loadProcessConfig,
   processConfigSchema,
@@ -28,6 +31,7 @@ import {
   repoConfigSchema,
   rotationPolicySchema,
 } from "./kernel/config.js";
+import type { Finding } from "./kernel/findings.js";
 import { gateArtifactRoot, gateTreeRoot } from "./kernel/gate-roots.js";
 import type { ProcessConfig } from "./kernel/types.js";
 
@@ -82,6 +86,21 @@ function validatePackage(gate: GateState, packageRoot: string): void {
   } else {
     gate.missing.push(processFile);
   }
+  validateHarnessProfiles(gate, [path.join(packageRoot, "config", "harness")]);
+}
+
+/** The harness profiles as a run config would use them, the repo's files over the package's; one checked item however many there are. */
+function validateHarnessProfiles(gate: GateState, dirs: string[]): void {
+  const unreadable: Finding[] = [];
+  const lines = allHarnessProfiles(dirs, unreadable).flatMap(({ file, data }) =>
+    schemaFindings(YAML.stringify(data), file, harnessEntrySchema),
+  );
+  reportFindings(gate, [
+    ...unreadable.map(
+      ({ file, key, message }) => `${file}: ${key}: ${message}`,
+    ),
+    ...lines,
+  ]);
 }
 
 /**
@@ -124,6 +143,13 @@ function validateTree(gate: GateState, treeRoot: string): void {
   const override = path.join(factoryDir, "process.yaml");
   if (fs.existsSync(override)) {
     validateYamlFile(gate, override, processOverrideSchema);
+  }
+  const overlays = path.join(factoryDir, "harness");
+  if (fs.existsSync(overlays)) {
+    validateHarnessProfiles(gate, [
+      path.join(treeRoot, "plugins", "software-factory", "config", "harness"),
+      overlays,
+    ]);
   }
 }
 

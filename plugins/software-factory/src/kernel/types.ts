@@ -122,7 +122,6 @@ export type {
   RoleAliasRef,
   TurnSpec,
 } from "./types/flow.js";
-export type { SpawnRef } from "./record-types.js";
 export type {
   GoalChangeEvidenceFailure,
   GoalChangeLoss,
@@ -163,7 +162,6 @@ export type {
   GitBackEndConfig,
   GoalPaths,
   GoalRoots,
-  HarnessConfig,
   InfraIncidentApplication,
   InfraHandlingState,
   InfraIncidentSource,
@@ -177,6 +175,7 @@ export type {
   RunConfig,
   SlowFastMode,
 } from "./types/config.js";
+export type { HarnessConfig } from "./types/harness.js";
 export type {
   GitBackEnd,
   GitBackEndRepo,

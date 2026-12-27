@@ -1,4 +1,4 @@
-import type { LiveAgents, SessionRef, Stop } from "../../harness/types.js";
+import type { LiveTurn, SessionRef, Stop } from "../../harness/types.js";
 import type { ForwardedConcern } from "../context-pack/types.js";
 import type { OpenDebt } from "../derive.js";
 import type { Steer } from "../mailbox.js";
@@ -178,7 +178,7 @@ export interface PmTurnInput {
    */
   snapshot?: TurnSnapshot;
   /** A steer turn only: the live session handle, for injecting a late steer. */
-  onLive?: (agents: LiveAgents) => void;
+  onLive?: (turn: LiveTurn) => void;
 }
 
 /** A steer batch grouped by the PM that routes it, goal first then epics in order. */

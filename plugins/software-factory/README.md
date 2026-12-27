@@ -34,7 +34,7 @@ extract the tarball and run `bun <plugin-dir>/bin/factory.js` (Bun only);
 ## Reference
 
 - [kernel.md](skills/run-factory/kernel.md) — commands, goal layout, iteration lifecycle, records, steering and exit codes.
-- [config.md](skills/run-factory/config.md) — the repo, process and run layers, pre-flight and validation.
+- [config.md](skills/run-factory/config.md) — the repo, process and run layers, harness profiles, pre-flight and validation.
 - [sandbox.md](skills/run-factory/sandbox.md) — the run-config sandbox wrapper and its writable paths.
 - [metrics.md](skills/run-factory/metrics.md) — the iteration summary and the metrics it reports.
 - [optimization.md](skills/run-factory/optimization.md) — loop-based optimization goals on the shipped task types.

@@ -28,7 +28,6 @@ const SAMPLES_BY_LEVEL = {
     slow_gates: "",
     slow_prompt_path: "dry-run slow_prompt_path",
     slow_prompt_summary: "dry-run slow_prompt_summary",
-    subagents: "none",
     task_frontmatter:
       "```yaml\nslug: namespaced kebab-case, matches the file name\ntitle: one line\ntype: one of the configured task types; it supplies flow, kind and schema\ndeps: [a task slug or milestone slug that must land first]\nrelatedIntentSlugs: []  # the goal intent's [[Slug]]s this task serves, without brackets, copied from the plan bullet's reqs; empty for foundational or exploratory work\nepic: the epic that owns this task; absent means goal-level work  # optional\ntier: default, or a run-config alias  # optional\nrevision: one more than the parked revision when amending  # optional\nbase: the parked slug this continues  # optional\nmilestone: plan milestone slug  # optional\nconcerns: []  # optional; concern keys or debt ids this task owns; an owned item leaves the architect pack while the task is open\nsource: plan heading, front, steer, stall or plan-check turn\ndesign: []  # plan headings carried verbatim, optional `#Lstart-Lend`\nenvNotes: [one environment fact, flake or workaround]  # optional; infra facts, known flakes and workarounds for this task's implementer turns\nrepairTurns: outcome-repair turns for this task's turns  # optional\nturnMinutes: per-turn wall bound in minutes  # optional\nadvisory: this task's checks are advisory: recorded and shown, never blocking  # optional\nfixes: [one concern id]  # optional; tester concern ids this task fixes; their hold skips it\n```",
     task_types:
@@ -112,8 +111,6 @@ const SAMPLES_BY_LEVEL = {
     steer_summary: "dry-run steer_summary",
     steers_path: "dry-run steers_path",
     steers_index: "none",
-    subarchitects:
-      "- epic `dry-run` — agent `subarchitect`, name `subarchitect-1`",
     task_changes_path: "dry-run task_changes_path",
     task_changes_summary: "dry-run task_changes_summary",
     task_count: "24",

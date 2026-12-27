@@ -1,0 +1,11 @@
+# Harness profile; see omp.yaml for the format.
+acpx:
+  # acpx's built-in route pins an older version than the data dir may need.
+  agent: opencode acp
+  raw: true
+  compact: true
+  effort: { configId: effort }
+  usage: { cache: true }
+  stateDirs: [~/.config/opencode, ~/.local/share/opencode]
+options:
+  args: [--approve-all]

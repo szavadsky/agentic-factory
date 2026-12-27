@@ -1,6 +1,5 @@
 import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
-import os from "node:os";
 import path from "node:path";
 import { AcpxHarness } from "../../src/harness/acpx/harness.js";
 import type {
@@ -8,107 +7,11 @@ import type {
   TurnRequest,
   TurnResult,
 } from "../../src/harness/types.js";
-import { OmpHarness } from "../../src/harness/omp/harness.js";
 import { turnWithTimeout } from "../../src/kernel/agent/turn-timeout.js";
 import { SPAWN_ALLOWANCE_MS } from "../helpers/host-latency.js";
-import { writeStubExecutable } from "../helpers/stub-exe.js";
 import { makeTmp } from "../helpers/tmp.js";
 import { createAcpxStub } from "../harness/acpx-stub.js";
 
-/**
- * Fake omp RPC scripts. Env tunes the shape: FAKE_TOOL_START=1,
- * FAKE_STEER_REPLY (+FAKE_STEER_REPLY_DELAY_MS), FAKE_TOOL_DONE_MS completes
- * the tool and the prompt. Mirrors the silence-probe fake so the wall test
- * drives the same adapter path. The yield fake stays silent until probed:
- * it acks the steer, yields while the reply is pending, then sends a
- * `Silent 60` text that must not be consumed as the probe reply.
- */
-const OMP_PREAMBLE = `import readline from "node:readline";
-if (process.argv.includes("--version")) { console.log("omp 19.4.5"); process.exit(0); }
-const out = (o) => process.stdout.write(JSON.stringify(o) + "\\n");
-out({ type: "ready", protocolVersion: 1 });
-let promptId = null;
-const rl = readline.createInterface({ input: process.stdin });
-rl.on("close", () => process.exit(0));
-const abortResult = () => { if (promptId) out({ type: "prompt_result", id: promptId, agentInvoked: true, status: "aborted", sessionSettled: true }); };
-const ack = (msg) => out({ id: msg.id, type: "response", command: msg.type, success: true, data: msg.type === "get_last_assistant_text" ? { text: "tool result ok" } : { tokens: { input: 0, output: 0 }, cost: 0 } });
-const say = (text) => out({ type: "message_end", message: { role: "assistant", stopReason: "stop", content: [{ type: "text", text }] } });
-`;
-const PROBE_OMP =
-  OMP_PREAMBLE +
-  `rl.on("line", (line) => {
-  let msg;
-  try { msg = JSON.parse(line); } catch { return; }
-  if (msg.type === "prompt") {
-    promptId = msg.id;
-    if (process.env.FAKE_TOOL_START === "1") out({ type: "tool_execution_start", toolCallId: "t1", tool: "bash" });
-    const doneMs = Number(process.env.FAKE_TOOL_DONE_MS || "0");
-    if (doneMs > 0) setTimeout(() => {
-      if (process.env.FAKE_TOOL_START === "1") out({ type: "tool_execution_end", toolCallId: "t1", status: "completed" });
-      out({ type: "prompt_result", id: promptId, agentInvoked: true, status: "completed", sessionSettled: true });
-    }, doneMs);
-  } else if (msg.type === "abort") abortResult();
-  else if (msg.type === "steer") {
-    out({ id: msg.id, type: "response", command: "steer", success: true, data: {} });
-    const reply = process.env.FAKE_STEER_REPLY;
-    if (reply) setTimeout(() => say(reply), Number(process.env.FAKE_STEER_REPLY_DELAY_MS || "50"));
-  } else ack(msg);
-});
-`;
-const YIELD_OMP =
-  OMP_PREAMBLE +
-  `rl.on("line", (line) => {
-  let msg;
-  try { msg = JSON.parse(line); } catch { return; }
-  if (msg.type === "prompt") promptId = msg.id;
-  else if (msg.type === "abort") abortResult();
-  else if (msg.type === "steer") {
-    out({ id: msg.id, type: "response", command: "steer", success: true, data: {} });
-    out({ type: "agent_end" });
-    say("Silent 60");
-  } else ack(msg);
-});
-`;
-
-function ompHarnessFor(script: string): {
-  harness: OmpHarness;
-  cleanup: () => void;
-} {
-  const dir = makeTmp("omp-wall-");
-  const binary = writeStubExecutable(dir, "fake-omp.js", script);
-  const harness = new OmpHarness({
-    retention: "short",
-    binary,
-    sessionDir: path.join(dir, "sessions"),
-    readyTimeoutMs: 60_000,
-  });
-  return {
-    harness,
-    cleanup: () => fs.rmSync(dir, { recursive: true, force: true }),
-  };
-}
-
-async function withFakeEnv(
-  vars: Record<string, string>,
-  fn: () => Promise<void>,
-): Promise<void> {
-  const saved: Record<string, string | undefined> = {};
-  for (const key of Object.keys(vars)) saved[key] = process.env[key];
-  Object.assign(process.env, vars);
-  try {
-    await fn();
-  } finally {
-    for (const key of Object.keys(vars)) {
-      const value = saved[key];
-      if (value === undefined) delete process.env[key];
-      else process.env[key] = value;
-    }
-  }
-}
-
-// Windows cannot unlink a running image, and the orphaned stub may still be
-// spawning under gate load when the turn times out, so poll the removal
-// until a deadline instead of failing on EBUSY.
 async function cleanupStub(
   stub: ReturnType<typeof createAcpxStub>,
 ): Promise<void> {
@@ -126,95 +29,7 @@ async function cleanupStub(
   }
 }
 
-const WALL_ABORT_MS = 600 + SPAWN_ALLOWANCE_MS;
-
 describe("probe kernel wall", () => {
-  // The abort tier is the original 600ms plus SPAWN_ALLOWANCE_MS
-  // (helpers/host-latency.ts) because the wall timers run from turn start
-  // and must outlast the fake's spawn under gate load. The response tier
-  // stays disabled (responseMs 0) in the adapter cases: time-to-first-frame
-  // is fake startup latency, not probe protocol, and a loaded fake emitting
-  // its first frame past the tier must not read as a deadline defect. The
-  // 150ms reply window is unchanged, carried by noProgressMs as the policy
-  // fallback for a disabled response tier; it starts after spawn/prompt.
-  it("an omp Silent wait survives past abortMs and completes", async () => {
-    const { harness, cleanup } = ompHarnessFor(PROBE_OMP);
-    try {
-      let elapsed = 0;
-      await withFakeEnv(
-        {
-          FAKE_TOOL_START: "1",
-          FAKE_STEER_REPLY: "Silent 60",
-          FAKE_TOOL_DONE_MS: String(900 + SPAWN_ALLOWANCE_MS),
-        },
-        async () => {
-          const started = Date.now();
-          const result = await turnWithTimeout(
-            harness,
-            {
-              model: { id: "local-host/lamp-mini-free" },
-              cwd: os.tmpdir(),
-              prompt: "wait",
-              timeouts: {
-                responseMs: 0,
-                noProgressMs: 150,
-                abortMs: WALL_ABORT_MS,
-              },
-            },
-            { graceMs: 50 },
-          );
-          elapsed = Date.now() - started;
-          expect(result.stop).toEqual({ kind: "done" });
-        },
-      );
-      expect(elapsed).toBeGreaterThan(600);
-    } finally {
-      cleanup();
-    }
-  });
-
-  it("an omp Silent wait past the cap ends at the cap naming probe and cap", async () => {
-    const { harness, cleanup } = ompHarnessFor(PROBE_OMP);
-    try {
-      let elapsed = 0;
-      await withFakeEnv(
-        { FAKE_TOOL_START: "1", FAKE_STEER_REPLY: "Silent 60" },
-        async () => {
-          const started = Date.now();
-          const result = await turnWithTimeout(
-            harness,
-            {
-              model: { id: "local-host/lamp-mini-free" },
-              cwd: os.tmpdir(),
-              prompt: "wait",
-              timeouts: {
-                responseMs: 0,
-                noProgressMs: 150,
-                abortMs: WALL_ABORT_MS,
-              },
-            },
-            { graceMs: 50 },
-          );
-          elapsed = Date.now() - started;
-          expect(result.stop.kind).toBe("infra");
-          const details =
-            result.stop.kind === "infra" ? (result.stop.details ?? "") : "";
-          expect(details).toContain(
-            `abort timeout ${WALL_ABORT_MS}ms exceeded`,
-          );
-          expect(details).toContain("probe: reply Silent 60min");
-          expect(details).toContain(`wall capped at ${2 * WALL_ABORT_MS}ms`);
-        },
-      );
-      // The wall fires at the cap (turn start + 2 x abortMs), not at
-      // the abort bound: a multiplier below 2x resolves early and goes red.
-      expect(elapsed).toBeGreaterThanOrEqual(2 * WALL_ABORT_MS);
-      expect(elapsed).toBeLessThan(8_000 + 2 * SPAWN_ALLOWANCE_MS);
-    } finally {
-      cleanup();
-    }
-  });
-
   it("several extensions re-arm the wall and never shorten it", async () => {
     const root = makeTmp("wall-rearm-");
     try {
@@ -305,46 +120,6 @@ describe("probe kernel wall", () => {
       expect(details).toContain("unprobeable");
     } finally {
       await cleanupStub(stub);
-    }
-  });
-
-  it("a probe reply after yield is ignored", async () => {
-    const { harness, cleanup } = ompHarnessFor(YIELD_OMP);
-    try {
-      const started = Date.now();
-      const result = await turnWithTimeout(
-        harness,
-        {
-          model: { id: "local-host/lamp-mini-free" },
-          cwd: os.tmpdir(),
-          prompt: "yield",
-          timeouts: {
-            responseMs: 0,
-            noProgressMs: 150,
-            abortMs: 10_000 + SPAWN_ALLOWANCE_MS,
-          },
-        },
-        { graceMs: 50 },
-      );
-      const elapsed = Date.now() - started;
-      // The yield drops the pending reply wait, so the post-yield Silent
-      // text is not consumed as the probe reply: the stop names the
-      // probe-delivery note, never "reply Silent 60min". Without the drop the
-      // Silent wait would hold the turn until the 2s yield grace expired.
-      // The fake emits agent_end and the Silent text in stream order right
-      // after the ack, so this pin rides frame sequence, not timer spacing
-      // against the host reply bound under load.
-      expect(result.stop).toEqual({
-        kind: "infra",
-        cause: "timeout",
-        details:
-          "no-progress timeout 150ms exceeded (probe: probe delivered, awaiting reply)",
-      });
-      // Elapsed is spawn-inclusive (a loaded fake spawn alone is ~10s;
-      // observed 8339ms solo), the stop details above remain the pin.
-      expect(elapsed).toBeLessThan(2_000 + SPAWN_ALLOWANCE_MS);
-    } finally {
-      cleanup();
     }
   });
 

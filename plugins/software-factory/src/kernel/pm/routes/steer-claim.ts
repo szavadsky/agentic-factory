@@ -1,5 +1,5 @@
 /** The steers one PM turn answers, including any injected while it ran. */
-import type { LiveAgents } from "../../../harness/types.js";
+import type { LiveTurn } from "../../../harness/types.js";
 import { isBoundarySteer, type Steer } from "../../mailbox.js";
 import type { PromptLibrary } from "../../prompts.js";
 import type { LiveSteerSessions } from "../../sessions.js";
@@ -39,17 +39,13 @@ export class SteerClaim {
     return this.steers;
   }
 
-  /**
-   * Offers this rung's live session as the injection target. A harness that
-   * exposes no session steer leaves the steer queued for a later turn.
-   */
-  attach(agents: LiveAgents, sessions: LiveSteerSessions | undefined): void {
-    const steerSession = agents.steerSession;
-    if (sessions === undefined || steerSession === undefined) return;
+  /** Offers this rung's live turn as the injection target. */
+  attach(turn: LiveTurn, sessions: LiveSteerSessions | undefined): void {
+    if (sessions === undefined) return;
     // A repair or fallback call inside the same turn replaces the dead handle.
     this.detach();
     this.release = sessions.register({
-      inject: (steer) => this.inject(steerSession, steer),
+      inject: (steer) => this.inject(turn, steer),
     });
   }
 
@@ -64,14 +60,11 @@ export class SteerClaim {
    * iteration, boundary steers wait for the next consult, and a foreign steer
    * stays queued for its own PM turn.
    */
-  private async inject(
-    steerSession: (message: string) => Promise<void>,
-    steer: Steer,
-  ): Promise<boolean> {
+  private async inject(turn: LiveTurn, steer: Steer): Promise<boolean> {
     if (this.steers.has(steer.id)) return true;
     if (steer.urgent || isBoundarySteer(steer)) return false;
     if (!this.owns(steer)) return false;
-    await steerSession(steerInjectionNote(this.prompts, steer));
+    await turn.steer(steerInjectionNote(this.prompts, steer));
     this.steers.set(steer.id, steer);
     // The run's claimed set learns the injected steer now: a later dispatch
     // pass, resume read or watch tick must never claim it again.

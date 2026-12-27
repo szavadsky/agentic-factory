@@ -260,7 +260,7 @@ async function runSubarchitectTurn(
 export async function reconcileForeignPlans(
   runtime: KernelRuntime,
   plansBefore: readonly PlanSnapshot[],
-  ownedRels: readonly string[],
+  ownedRel: string,
   iteration: number,
   step: string,
   writer: string,
@@ -269,8 +269,8 @@ export async function reconcileForeignPlans(
 ): Promise<void> {
   const restored = await discardForeignPlanWrites(
     runtime,
-    [...plansBefore],
-    ownedRels,
+    plansBefore,
+    ownedRel,
   );
   if (restored.length === 0) return;
   await runtime.store.appendRecord(
@@ -356,7 +356,7 @@ export async function runEpicConsult(
   await reconcileForeignPlans(
     runtime,
     setup.plansBefore,
-    [plan.rel],
+    plan.rel,
     opts.iteration,
     "subarchitect-reconcile",
     `subarchitect ${opts.epic}`,

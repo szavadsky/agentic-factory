@@ -5,7 +5,7 @@ import type {
   Caps,
   CompactResult,
   Harness,
-  LiveAgents,
+  LiveTurn,
   ModelProbe,
   ModelRef,
   SessionRef,
@@ -119,7 +119,6 @@ const DEFAULT_FAKE_CAPS: Caps = {
   resume: true,
   resumeAcrossModels: true,
   compact: "local",
-  subagents: "none",
   structuredOutput: "none",
   usage: { cache: true, cost: true },
 };
@@ -229,9 +228,7 @@ export class FakeHarness implements Harness {
     undelivered: boolean;
   }[] = [];
   private readonly sessions = new Map<string, SessionRef>();
-  private readonly live?: (
-    req: TurnRequest,
-  ) => LiveAgents | Promise<LiveAgents>;
+  private readonly live?: (req: TurnRequest) => LiveTurn | Promise<LiveTurn>;
   private sessionCounter = 0;
 
   constructor(opts: FakeHarnessOptions = {}) {

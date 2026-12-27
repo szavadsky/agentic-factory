@@ -107,7 +107,7 @@ function runConfigExtendsPart2(
   scope: ReturnType<typeof runConfigExtendsPart1>,
 ) {
   const { write } = scope;
-  it("removes inherited aliases, harnesses, price rows and scouts with null", () => {
+  it("removes inherited aliases, harnesses, price rows with null", () => {
     const root = tmpRepo();
     write(
       root,
@@ -118,9 +118,8 @@ function runConfigExtendsPart2(
         "  obsolete: { harness: fake, model: old }",
         "harnesses:",
         "  fake: { binary: fake, compaction: { enabled: true } }",
-        "  omp: { options: { approvalMode: yolo }, compaction: { enabled: true } }",
+        "  worker: { acpx: { agent: worker, compact: true }, options: { args: [foo] }, compaction: { enabled: true } }",
         "priceIds: { base/model: catalog/model }",
-        "scouts: { model: cheap }",
         "",
       ].join("\n"),
     );
@@ -130,9 +129,8 @@ function runConfigExtendsPart2(
       [
         "extends: base.yaml",
         "aliases: { obsolete: null }",
-        "harnesses: { omp: null }",
+        "harnesses: { worker: null }",
         "priceIds: { base/model: null }",
-        "scouts: null",
         "",
       ].join("\n"),
     );
@@ -141,7 +139,6 @@ function runConfigExtendsPart2(
     expect(Object.keys(run.aliases)).toEqual(["architect"]);
     expect(Object.keys(run.harnesses!)).toEqual(["fake"]);
     expect(run.priceIds).toEqual({});
-    expect(run.scouts).toBeUndefined();
     fs.rmSync(root, { recursive: true, force: true });
   });
 }

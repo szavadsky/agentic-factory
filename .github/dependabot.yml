@@ -12,7 +12,11 @@ updates:
           - patch
 
   - package-ecosystem: bun
-    directory: /plugins/software-factory
+    # The root package.json mirrors the plugin's dependencies (lint checks it),
+    # so one PR has to move both.
+    directories:
+      - /
+      - /plugins/software-factory
     schedule:
       interval: weekly
     groups:

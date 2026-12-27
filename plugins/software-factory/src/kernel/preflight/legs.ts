@@ -1,6 +1,6 @@
 /** The leg probe: one alias's primary and fallback legs, binary, effort and auth. */
 
-import { checkScouts, resolveAliases } from "../preflight-aliases.js";
+import { resolveAliases } from "../preflight-aliases.js";
 import type { AliasContext } from "../preflight-aliases.js";
 import type { Finding } from "../findings.js";
 import { harnessBinaries } from "./config.js";
@@ -30,13 +30,10 @@ export async function probeLegs(input: LegProbeInput): Promise<LegProbeResult> {
     findings,
     files: input.files,
     harnesses: input.harnesses,
-    catalog: input.catalog,
     unavailable,
-    modelCache: new Map<string, Promise<boolean>>(),
     probeCache: new Map(),
     authCache: new Map(),
   };
   const warnings = await resolveAliases(ctx, input.configs.run.aliases);
-  await checkScouts(ctx, input.configs);
   return { findings, warnings };
 }

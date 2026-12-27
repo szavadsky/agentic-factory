@@ -291,7 +291,7 @@ async function runStallRung(
       stalls: rung.stalls,
       planChecks: "none",
       concerns: rung.concerns,
-      onLive: (agents) => rung.claim.attach(agents, opts.liveSteers),
+      onLive: (turn) => rung.claim.attach(turn, opts.liveSteers),
     });
   } finally {
     rung.claim.detach();

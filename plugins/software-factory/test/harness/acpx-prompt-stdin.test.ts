@@ -237,20 +237,15 @@ describe("acpx prompt travels on stdin", () => {
       sessionDir: dir,
     };
 
-    const result = await runPromptProcess(
+    const result = await runPromptProcess({
       runtime,
-      runtime.acpx,
-      [],
-      dir,
-      { responseMs: 0, noProgressMs: 0, abortMs: 5_000 },
-      new AcpxTranscriptParser(),
-      undefined,
-      undefined,
-      undefined,
-      undefined,
-      undefined,
-      "x".repeat(200_000),
-    );
+      config: runtime.acpx,
+      args: [],
+      cwd: dir,
+      timeouts: { responseMs: 0, noProgressMs: 0, abortMs: 5_000 },
+      parser: new AcpxTranscriptParser(),
+      prompt: "x".repeat(200_000),
+    });
 
     expect(result.code).toBe(3);
     expect(result.aborted).toBe(false);

@@ -397,7 +397,7 @@ describe("harness id matching against the price table", () => {
 });
 
 describe("alias effort levels", () => {
-  it("collects primary, fallback and scout levels once, skipping alias-form fallbacks", () => {
+  it("collects primary and fallback levels once, skipping alias-form fallbacks", () => {
     expect(
       aliasEffortLevels({
         aliases: {
@@ -413,9 +413,8 @@ describe("alias effort levels", () => {
           },
           b: { harness: "fake", model: "fake/b", effort: "low" },
         },
-        scouts: { model: "fake/s", effort: "medium" },
       }).sort(),
-    ).toEqual(["high", "low", "max", "medium"]);
+    ).toEqual(["high", "low", "max"]);
   });
 });
 

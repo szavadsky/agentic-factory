@@ -25,6 +25,7 @@ import {
   repoRelative,
 } from "./release-prepare.js";
 
+export const ROOT_PRODUCT_KEY = "omp";
 const DEFAULT_ROOT = path.resolve(import.meta.dir, "../../..");
 const PLUGIN_REL = path.join("plugins", "software-factory");
 const MANIFEST_REL = path.join(".claude-plugin", "plugin.json");
@@ -271,8 +272,10 @@ function rootPackageShapeProblems(
       `root package.json version ${typeof pkg.version === "string" ? pkg.version : String(pkg.version)} does not match plugin manifest version ${version}`,
     );
   }
-  if (!isPackageJsonObject(pkg.omp)) {
-    problems.push(`root package.json "omp" is missing or not an object`);
+  if (!isPackageJsonObject(pkg[ROOT_PRODUCT_KEY])) {
+    problems.push(
+      `root package.json "${ROOT_PRODUCT_KEY}" is missing or not an object`,
+    );
   }
   const factoryBin = isPackageJsonObject(pkg.bin) ? pkg.bin.factory : undefined;
   if (typeof factoryBin !== "string" || factoryBin.length === 0) {

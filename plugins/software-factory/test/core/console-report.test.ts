@@ -19,8 +19,8 @@ describe("POSIX consoleSpec", () => {
   it("returns executable and args unchanged, with no report path", () => {
     for (const driver of [linuxOs(primitives()), darwinOs(primitives())]) {
       const input = ["--rpc"];
-      const spec = driver.consoleSpec("omp", input);
-      expect(spec).toEqual({ executable: "omp", args: ["--rpc"] });
+      const spec = driver.consoleSpec("worker", input);
+      expect(spec).toEqual({ executable: "worker", args: ["--rpc"] });
       expect(spec.args).not.toBe(input);
       expect(spec.reportPath).toBeUndefined();
     }
@@ -156,13 +156,13 @@ console.log(JSON.stringify({ pid: process.pid, window, consolePids }));
 
     it("wraps the spawn in the factory bun with a one-shot report path", () => {
       const driver = windowsOs(primitives());
-      const spec = driver.consoleSpec("omp.exe", ["--rpc"]);
+      const spec = driver.consoleSpec("worker.exe", ["--rpc"]);
       try {
         expect(spec.executable).toBe(process.execPath);
         expect(spec.reportPath).toBeDefined();
         expect(path.basename(spec.args[0] ?? "")).toBe("console-wrapper.ts");
         expect(spec.args[1]).toBe(spec.reportPath);
-        expect(spec.args.slice(2)).toEqual(["omp.exe", "--rpc"]);
+        expect(spec.args.slice(2)).toEqual(["worker.exe", "--rpc"]);
         expect(
           path
             .basename(path.dirname(spec.reportPath ?? ""))

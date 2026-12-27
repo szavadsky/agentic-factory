@@ -133,8 +133,6 @@ describe("prompt contract in launch preflight", () => {
       "subarchitect",
       "decider",
       "front-type",
-      "subarchitect-host",
-      "subarchitect-agent",
     ].map((prompt) =>
       writeOverlay(
         f.repo.dir,
@@ -158,12 +156,7 @@ describe("prompt contract in launch preflight", () => {
       undefined,
       "architecture:\n  architectReturn: never\nhierarchy:\n  depth: 1\n",
     );
-    const files = [
-      "architect-review-return",
-      "subarchitect",
-      "subarchitect-host",
-      "subarchitect-agent",
-    ].map((prompt) =>
+    const files = ["architect-review-return", "subarchitect"].map((prompt) =>
       writeOverlay(
         f.repo.dir,
         `prompts/top/initial/${prompt}.md`,

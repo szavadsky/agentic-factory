@@ -114,20 +114,3 @@ export async function terminateSeamJob(
   }
   return failure;
 }
-
-/**
- * Turns a launch failure into the error to throw after terminating and closing
- * any seam job the launch created, reporting a cleanup failure beside it.
- */
-export async function seamLaunchError(
-  seamId: string,
-  error: unknown,
-): Promise<Error> {
-  const launchError = error instanceof Error ? error : new Error(String(error));
-  const cleanupFailure = await terminateSeamJob(seamId);
-  if (!cleanupFailure) return launchError;
-  return new Error(
-    `${launchError.message}; seam job cleanup also failed: ${cleanupFailure.message}`,
-    { cause: cleanupFailure },
-  );
-}

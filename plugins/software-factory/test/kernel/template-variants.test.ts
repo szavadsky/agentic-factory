@@ -11,7 +11,6 @@ import {
   resumableRef,
 } from "../../src/kernel/sessions.js";
 import { createAcpxStub } from "../harness/acpx-stub.js";
-import { flag, silent } from "../harness/omp-resume-helpers.js";
 import { task } from "./helpers.js";
 import { cleanupFlowRepo } from "./s2-helpers.js";
 import {
@@ -21,7 +20,6 @@ import {
   IMPLEMENT_META,
   makeHarnessRuntime,
   makeSession,
-  runOmpScenario,
   withTierPrompts,
 } from "./template-variants-helpers.js";
 import { outcome } from "./test-env.js";
@@ -86,36 +84,6 @@ describe("variant selector and addendum overlays (c-1bface6a68)", () => {
       "implementer",
     );
     expect(lib.render("implementer", {})).toBe("OVERRIDE:initial");
-  });
-});
-
-describe("omp lost resume and lease timeout retry", () => {
-  it("sends resumed-denovo with the same folder on lost resume", async () => {
-    await runOmpScenario(
-      "provider/resume-retry",
-      "sess-old",
-      basePromptFiles(),
-      ({ calls, prompts, folder }) => {
-        expect(calls).toHaveLength(2);
-        expect(flag(calls[0]!, "--resume")).toBe("sess-old");
-        expect(flag(calls[1]!, "--resume")).toBeUndefined();
-        expect(prompts).toEqual([`VARIANT:resumed-denovo\n\nFOLDER:${folder}`]);
-      },
-    );
-  });
-
-  it("sends the resumed ask on omp lease-timeout retry that keeps the session", async () => {
-    await runOmpScenario(
-      "provider/lease-retry",
-      "sess-lease",
-      basePromptFiles(),
-      ({ calls, prompts, folder }) => {
-        expect(calls).toHaveLength(2);
-        expect(flag(calls[0]!, "--resume")).toBe("sess-lease");
-        expect(flag(calls[1]!, "--resume")).toBe("sess-lease");
-        expect(prompts).toEqual([`VARIANT:resumed\n\nFOLDER:${folder}`]);
-      },
-    );
   });
 });
 
@@ -285,7 +253,7 @@ describe("declined session, fallback leg, and cleanliness-revision message", () 
           vars: implementerVars,
           baseHash: "base",
           lastCall: false,
-          timeouts: silent,
+          timeouts: { responseMs: 0, noProgressMs: 0, abortMs: 0 },
         }) as unknown as Parameters<typeof runTurn>[0];
 
       t.a.script((req, ctx) => {

@@ -11,7 +11,7 @@ import type {
   Usage,
 } from "../../harness/types.js";
 import type { DrainedEpic } from "../dispatch-types.js";
-import type { BaseFallback, RefMovePlan, SpawnRef } from "../record-types.js";
+import type { BaseFallback, RefMovePlan } from "../record-types.js";
 import type { SlowFastMode } from "./config.js";
 import type { ArchitectReason, LaunchKind, StepActor } from "./flow.js";
 import type {
@@ -197,8 +197,6 @@ export interface StepRecord {
   shownConcerns?: string[];
   /** Raw stream transcript in the session store, when the harness keeps one. */
   transcript?: string;
-  /** Child agents this step's session spawned: registry order, then transcript-only children by name. */
-  spawns?: SpawnRef[];
   /** Tree of the resulting worktree, the per-step no-progress component. */
   tree?: string;
   /** base-advance only: the integration head's tree at the advance. */
@@ -342,8 +340,6 @@ export interface RecordEnd {
   /** UTF-8 bytes of the iteration context pack, distinct from the legacy packBytes map measure; null when none was measured. */
   iterationPackBytes?: number | null;
   transcript?: string;
-  /** Child agents the step's session spawned: registry order, then transcript-only children by name. */
-  spawns?: SpawnRef[];
   attempts?: TurnAttempt[];
   /** Per-model split of a turn whose harness resolved its model natively. */
   served?: ServedUsage[];

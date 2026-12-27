@@ -6,7 +6,7 @@ import {
   type FakeTurnHandler,
   fakeTurnResult,
 } from "../../src/harness/fake/index.js";
-import type { LiveAgents } from "../../src/harness/types.js";
+import type { LiveTurn } from "../../src/harness/types.js";
 import { derive } from "../../src/kernel/derive.js";
 import { postSteer, scanInbox } from "../../src/kernel/mailbox.js";
 import { runStallPm } from "../../src/kernel/pm.js";
@@ -28,17 +28,13 @@ import { outcome } from "./test-env.js";
 import { promptWithFolder } from "./launch-folder-helpers.js";
 
 /** The wave-end fixture plus a live session the test steers through. */
-async function concernWithLive(
-  steerSession: (message: string) => Promise<void>,
-) {
+async function concernWithLive(steer: (message: string) => Promise<void>) {
   // Keep the git repo: the stall brief reads the integration branch.
   // Skip prepareIntegrationCheckout and add the integration worktree
   // directly (one spawn), as the pack-overflow fixture does.
   const { repo, goal } = setupFlowRepo({ commitConfig: false });
-  const agents: LiveAgents = {
-    list: async () => [],
-    steer: async () => {},
-    steerSession,
+  const agents: LiveTurn = {
+    steer,
   };
   const harness = new FakeHarness({ id: "fake", live: () => agents });
   const runtime = await makeRuntime(

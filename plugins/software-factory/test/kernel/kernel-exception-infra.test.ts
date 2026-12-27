@@ -22,7 +22,6 @@ import {
   storedCauseKindSchema,
 } from "../../src/kernel/types/state.js";
 import { noBound } from "../helpers/consult-bound.js";
-import { makeTmp } from "../helpers/tmp.js";
 import { causeText, task } from "./helpers.js";
 import {
   fakeSession,
@@ -124,7 +123,6 @@ describe("kernel exceptions reach the infra agent once", () => {
   });
 
   it("a lost infra resume on a kernel exception is not retried fresh", async () => {
-    const sessDir = makeTmp("factory-kernel-infra-stale-");
     const impl = { calls: 0 };
     const incident = { calls: 0, sessionId: "" as string | undefined };
     await withFlow(
@@ -159,7 +157,7 @@ describe("kernel exceptions reach the infra agent once", () => {
             fs.writeFileSync(infraPath(goalDir), "gates: []\n", "utf8");
             ctx.writeOutcome(outcome({ summary: "discovered gates" }));
             return fakeTurnResult(req, {
-              session: fakeSession("ingest-stale-sess", sessDir, req),
+              session: fakeSession("ingest-stale-sess", req),
             });
           },
           { when: whenTurn({ step: "infra" }) },
@@ -195,7 +193,6 @@ describe("kernel exceptions reach the infra agent once", () => {
         scriptStallLeave(harness, ["alpha"]);
       },
     );
-    fs.rmSync(sessDir, { recursive: true, force: true });
   });
 });
 

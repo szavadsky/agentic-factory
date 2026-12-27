@@ -176,14 +176,6 @@ async function buildHarnesses(
   return opts.harnessFactory({
     sessionDir,
     recordsRoot: setup.paths.recordsRoot,
-    scouts: configs.run.scouts
-      ? {
-          id: configs.run.scouts.model,
-          ...(configs.run.scouts.effort
-            ? { effort: configs.run.scouts.effort }
-            : {}),
-        }
-      : undefined,
     harnesses: configs.run.harnesses,
     retention: configs.run.sessions.retention,
     ...(configs.run.lsp
@@ -427,7 +419,6 @@ async function prepareRun(
       store,
       harnesses: new Map(Object.entries(harnesses)),
       binaries: opts.binaries,
-      catalog: opts.modelCatalog,
       baseGates: opts.baseGates,
     });
     if (checked.base) basePromises.push(checked.base);

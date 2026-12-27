@@ -1,7 +1,7 @@
 import path from "node:path";
 import { logger } from "../../core/logger.js";
 import { errorMessage } from "../../core/text.js";
-import type { LiveAgents, SessionRef } from "../../harness/types.js";
+import type { LiveTurn, SessionRef } from "../../harness/types.js";
 import { refreshSteerClaim } from "../acceptance/facts.js";
 import { type AgentTurnResult, runAgentTurn } from "../agent.js";
 import { launchFolderPath, launchIdentityFor } from "../agent/launch-folder.js";

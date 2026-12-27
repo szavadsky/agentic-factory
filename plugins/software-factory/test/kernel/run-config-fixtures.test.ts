@@ -173,7 +173,6 @@ function collectModelIds(run: ReturnType<typeof loadRunConfig>): Set<string> {
       if ("model" in fallback) ids.add(fallback.model);
     }
   }
-  if (run.scouts) ids.add(run.scouts.model);
   return ids;
 }
 

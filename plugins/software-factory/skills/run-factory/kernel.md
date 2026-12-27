@@ -258,19 +258,14 @@ scope \`src/auth/**\` | opened i7 | active`, optionally ending
 ` | after \`<epic>,…\``: the epics it builds on, which run first; absent means
 bottom). The boundary checks the active
 epics bottom-to-top (foundations first) and then the goal, runs the bottom-up subarchitect report
-pass, then the main architect's top turn, which hosts no children. After that
-outcome names `epicConsults`, a host turn steers the selected active epics —
-first consult included, each on the architect alias with its own epic plan and
-its own resumable, compacted session — then runs a plan review for every changed
+pass, then the main architect's top turn. After that outcome names
+`epicConsults`, each selected active epic gets its own direction turn — first
+consult included, each on the architect alias with its own epic plan and its
+own resumable, compacted session — then a plan review runs for every changed
 plan, then the PM. A first iteration runs only the top-down pass; a done
-iteration only the bottom-up pass. On a harness whose caps advertise
-`subagents: steer` (omp with the subagent RPC surface), the host launches each
-selected epic as a named child of its own session, sends the consult over IRC,
-and compacts the child's context before the next launch revives it by name.
-Active epics omitted from `epicConsults` are not launched. A selected epic that
-cannot be steered or whose child did not deliver gets the separate written
-direction turn; on every other harness, each selected epic gets that written
-turn. A subarchitect whose last decision was `done` and whose epic has no open
+iteration only the bottom-up pass. Every subarchitect consult is a separate
+turn, on every harness. Active epics omitted from `epicConsults` are not
+launched. A subarchitect whose last decision was `done` and whose epic has no open
 task is left out until a task reopens it. Each subarchitect's outcome paragraph
 is written to `iterations/<n>/epics/<epic>/summary.md`. Depth 1 never parses the
 register and keeps today's single-architect flow.
@@ -309,6 +304,9 @@ steer that arrives during a long turn gets its one PM steer turn before that
 turn ends: a steer is announced once its content has held for
 `limits.steerDebounceSeconds` (default 60); the configured debounce gates every
 dispatch pass, so a pass with a steer inside its window waits the remainder out.
+When a PM turn is running, the steer is first sent into it through `acpx steer`
+and the PM takes it into its own routes; an agent that cannot be steered, an
+urgent steer and a boundary steer go to their own PM turn instead.
 Everything announced together gets one turn, and a steer that arrives before the
 goal has a plan waits for the plan, because the PM routes nothing without one. A steer that arrives while
 nothing is in flight takes the same PM turn at the next boundary, before the

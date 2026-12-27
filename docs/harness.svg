@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 672" width="960" height="672" role="img" aria-labelledby="t d" font-family="Inter, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif">
   <title id="t">Role-to-harness routing</title>
-  <desc id="d">Roles bind to aliases; config maps aliases to harness legs (omp through its RPC adapter, the others through ACP via acpx); legs draw on subscription pools; the kernel routes alternates, fallbacks and escalation around an exhausted pool.</desc>
+  <desc id="d">Roles bind to aliases; config maps aliases to harness legs (every harness through ACP via acpx, set apart by its harness profile); legs draw on subscription pools; the kernel routes alternates, fallbacks and escalation around an exhausted pool.</desc>
   <style>
     .title{font-size:22px;font-weight:700;fill:#0F172A}
     .sub{font-size:13.5px;fill:#475569}
@@ -111,17 +111,13 @@
 
   <!-- ============ Col 3: harness legs ============ -->
   <g>
-    <rect x="434" y="145" width="216" height="84" rx="12" fill="#FFFFFF" filter="url(#sh)"/>
-    <path d="M446,145 H638 Q650,145 650,157 H434 Q434,145 446,145 Z" fill="#1E293B"/>
-    <rect x="434" y="145" width="216" height="84" rx="12" fill="none" stroke="#1E293B" stroke-width="1.5"/>
-    <text x="542" y="179" text-anchor="middle" class="ct2">omp — custom RPC adapter</text>
-    <text x="542" y="197" text-anchor="middle" class="bd1">compaction, fork,</text>
-    <text x="542" y="212" text-anchor="middle" class="bd1">addressable subagents</text>
-  </g>
-  <g>
-    <rect x="434" y="245" width="216" height="284" rx="14" fill="#F1F5F9" stroke="#64748B" stroke-width="1.5" filter="url(#sh)"/>
-    <rect x="448" y="233" width="104" height="24" rx="7" fill="#475569"/>
-    <text x="500" y="249" text-anchor="middle" class="tab">ACP via acpx</text>
+    <rect x="434" y="153" width="216" height="376" rx="14" fill="#F1F5F9" stroke="#64748B" stroke-width="1.5" filter="url(#sh)"/>
+    <rect x="448" y="141" width="104" height="24" rx="7" fill="#475569"/>
+    <text x="500" y="157" text-anchor="middle" class="tab">ACP via acpx</text>
+    <rect x="446" y="175" width="192" height="26" rx="8" fill="#FFFFFF" stroke="#64748B" stroke-width="1.2"/>
+    <text x="542" y="193" text-anchor="middle" class="legchip">omp</text>
+    <text x="542" y="226" text-anchor="middle" class="bd1">each set apart by its profile:</text>
+    <text x="542" y="242" text-anchor="middle" class="bd1">one YAML, overlayable</text>
     <rect x="446" y="275" width="192" height="26" rx="8" fill="#FFFFFF" stroke="#64748B" stroke-width="1.2"/>
     <text x="542" y="293" text-anchor="middle" class="legchip">Claude Code</text>
     <rect x="446" y="307" width="192" height="26" rx="8" fill="#FFFFFF" stroke="#64748B" stroke-width="1.2"/>
@@ -136,7 +132,7 @@
     <text x="542" y="453" text-anchor="middle" class="legchip">Command Code</text>
     <rect x="446" y="467" width="192" height="54" rx="8" fill="#DCFCE7" stroke="#15803D" stroke-width="1.5"/>
     <text x="542" y="484" text-anchor="middle" class="ct3" fill="#15803D">other ACP agents</text>
-    <text x="542" y="499" text-anchor="middle" class="mb">added by configuration,</text>
+    <text x="542" y="499" text-anchor="middle" class="mb">added by one profile file,</text>
     <text x="542" y="513" text-anchor="middle" class="mb">no code change</text>
   </g>
 
@@ -176,7 +172,7 @@
 
   <!-- ============ links: aliases -> legs ============ -->
   <g stroke="#64748B" stroke-width="1.6" fill="none" marker-end="url(#ah)">
-    <path d="M402,170 C414,170 422,178 434,178"/>
+    <path d="M402,170 C414,170 432,188 446,188"/>
     <path d="M402,239 C416,239 432,288 446,288"/>
     <path d="M402,340 C414,340 434,352 446,352"/>
     <path d="M402,402 C414,402 434,384 446,384"/>
@@ -185,7 +181,7 @@
 
   <!-- ============ links: legs -> pools ============ -->
   <g stroke="#64748B" stroke-width="1.6" fill="none" marker-end="url(#ah)">
-    <path d="M650,187 C660,187 672,180 682,180"/>
+    <path d="M638,188 C656,188 668,180 682,180"/>
     <path d="M638,288 C652,288 668,192 682,192"/>
     <path d="M638,320 C652,320 668,255 682,255"/>
     <path d="M638,384 C652,384 668,345 682,345"/>

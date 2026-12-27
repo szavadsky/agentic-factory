@@ -1,10 +1,8 @@
-/** The public alias and scout checks. */
+/** The public alias checks. */
 
-import { OMP_ID } from "../../harness/omp/types.js";
-import type { AliasConfig, ConfigBundle } from "../types.js";
-import { runsOnOmp } from "../preflight/checks.js";
+import type { AliasConfig } from "../types.js";
 import type { AliasContext, FallbackScan, PreflightWarning } from "./types.js";
-import { add, checkEffort, checkedModel, scanPrimary } from "./models.js";
+import { add, scanPrimary } from "./models.js";
 import { checkFallbacks } from "./tiers.js";
 
 /** Scans one alias's primary and fallbacks, or nothing on an unregistered harness. */
@@ -54,30 +52,4 @@ export async function resolveAliases(
     }
   }
   return warnings;
-}
-
-export async function checkScouts(
-  ctx: AliasContext,
-  configs: ConfigBundle,
-): Promise<void> {
-  const scouts = configs.run.scouts;
-  if (!scouts) return;
-  if (!runsOnOmp(configs.run.aliases)) return;
-  if (!ctx.harnesses.has(OMP_ID) || ctx.unavailable.has(OMP_ID)) return;
-  const checked = await checkedModel(
-    ctx,
-    "scouts",
-    OMP_ID,
-    scouts.model,
-    "model",
-  );
-  if (!checked) return;
-  checkEffort(
-    ctx,
-    "scouts",
-    OMP_ID,
-    scouts.model,
-    scouts.effort ?? checked.modelEffort,
-    checked.effort,
-  );
 }

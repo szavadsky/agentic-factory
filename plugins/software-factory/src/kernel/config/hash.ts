@@ -5,6 +5,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { expandHome } from "../../core/env.js";
 import type { ConfigFiles, ConfigHashes } from "../types.js";
+import { harnessProfileFiles } from "./harness-profiles.js";
 import { readLayer } from "./load.js";
 
 /** One file's content hash: missing and unreadable files hash as markers. */
@@ -42,7 +43,8 @@ function runChainFiles(runFile: string): string[] {
 
 /**
  * The three layers' content hashes: the repo file, the process default plus
- * override, and the run file with its `extends` chain (paths included).
+ * override, and the run file with its `extends` chain and the harness profiles
+ * it builds on (paths included).
  */
 export function configContentHashes(files: ConfigFiles): ConfigHashes {
   const repo = hashConfigFile(files.repo);
@@ -51,7 +53,10 @@ export function configContentHashes(files: ConfigFiles): ConfigHashes {
   const process = createHash("sha256")
     .update(`${processDefault}\0${processOverride}`, "utf8")
     .digest("hex");
-  const runParts = runChainFiles(files.run)
+  const runParts = [
+    ...runChainFiles(files.run),
+    ...harnessProfileFiles(files.harnessProfiles),
+  ]
     .map((file) => `${file}\0${hashConfigFile(file)}`)
     .join("\0");
   const run = createHash("sha256").update(runParts, "utf8").digest("hex");

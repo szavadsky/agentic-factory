@@ -99,7 +99,7 @@ Every recovery act is journaled and reported as an incident, so the architect ow
   bun run $PIN/bin/factory.ts init --repo $V3 --goal p1-trivial --intent /tmp/p1-trivial.md
   bun run $PIN/bin/factory.ts run  --repo $V3 --goal p1-trivial --run-config $V3/bootstrap/run/self.yaml --iterations 1 > /tmp/p1-trivial.log 2>&1
   ```
-  Suggested intents — pick another small one if these are already done: trivial, *"Remove the unused `Caps.fork` flag from the harness types and adapters; gates stay green."*; task, *"Make the omp cache TTL a run-config key (default `short`) passed to the omp adapter; covered by a test."* Land `factory/<goal>` like `factory/self`. A misclassification is an incident, never a hand-written `class.yaml`.
+  Suggested intents — pick another small one if these are already done: trivial, *"Remove one unused export that knip reports; gates stay green."*; task, *"`factory status` names the concrete model each `@` model alias resolved to; covered by a test."* Land `factory/<goal>` like `factory/self`. A misclassification is an incident, never a hand-written `class.yaml`.
 - A steer dropped into the goal mailbox while at least one task is running must get a `steer <id>:` answer while dispatch continues (no hold, running tasks unaffected), with the record ids journaled.
 - Stage B goals: `t-retention` — *"Session/transcript pruning keeps every transcript a record cites; covered by a test."*; `t-hygiene` — *"After implement, a cleanliness check flags new file extensions, oversized files and many added files; the author gets one follow-up prompt to fix or justify."* An escalation to bigger is a valid outcome.
 - Benchmark: once at the end of Phase 1, as a goal compared with the v2 baseline.

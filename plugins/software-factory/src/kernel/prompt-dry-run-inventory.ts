@@ -1,10 +1,7 @@
 /** Dry-run render entries and the top/include contract inventory. */
 
-import {
-  DRY_RUN_RENDER_TARGETS,
-  RAW_PROMPTS,
-  RENDERED_TURN_PROMPTS,
-} from "./prompt-dry-run-names.js";
+import { FRONT_TYPE_PROMPT } from "./front-type.js";
+import { RAW_PROMPTS } from "./prompt-dry-run-names.js";
 import { declarationContext } from "./prompt-contract-render.js";
 import type { PromptContractModel } from "./prompt-contract-types.js";
 import { createEngine, promptContext } from "./prompts-layers.js";
@@ -43,7 +40,7 @@ function legacyRenderEntries(
   configuredNames: ReadonlySet<string>,
 ): RenderEntry[] {
   const names = new Set<string>([
-    ...RENDERED_TURN_PROMPTS,
+    FRONT_TYPE_PROMPT,
     ...RAW_PROMPTS,
     ...configuredNames,
   ]);
@@ -51,7 +48,7 @@ function legacyRenderEntries(
     .map((name) => ({
       renderName: name,
       bareName: name,
-      renderTarget: DRY_RUN_RENDER_TARGETS[name] ?? name,
+      renderTarget: name,
     }))
     .sort((a, b) => a.renderName.localeCompare(b.renderName));
   for (const top of model.tops) {
@@ -66,10 +63,7 @@ function legacyRenderEntries(
   return legacy.sort((a, b) => a.renderName.localeCompare(b.renderName));
 }
 
-/**
- * Every variant and message the effective layers supply, plus the shared
- * partial entries and configured prompt names, sorted by render name.
- */
+/** Every variant and message from the effective layers plus configured prompt names, sorted by render name. */
 export function dryRunRenderEntries(
   model: PromptContractModel,
   configuredNames: ReadonlySet<string>,
@@ -88,18 +82,13 @@ export function dryRunRenderEntries(
       renderTarget: top.identity,
     });
   }
-  for (const [name, target] of Object.entries(DRY_RUN_RENDER_TARGETS)) {
-    if (used.has(name)) continue;
-    used.add(name);
-    entries.push({ renderName: name, bareName: name, renderTarget: target });
-  }
   for (const name of configuredNames) {
     if (used.has(name)) continue;
     used.add(name);
     entries.push({
       renderName: name,
       bareName: name,
-      renderTarget: DRY_RUN_RENDER_TARGETS[name] ?? name,
+      renderTarget: name,
     });
   }
   return entries.sort((a, b) => a.renderName.localeCompare(b.renderName));

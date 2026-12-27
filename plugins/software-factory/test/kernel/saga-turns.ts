@@ -1,6 +1,6 @@
 /**
- * Readers for the record a saga turn runs in: its identity, pass, pack and
- * steered outcome, read from disk rather than prompt wording.
+ * Readers for the record a saga turn runs in: its identity, pass and pack,
+ * read from disk rather than prompt wording.
  */
 
 import fs from "node:fs";
@@ -133,14 +133,6 @@ export function readPackData(req: Parameters<FakeTurnHandler>[0]): string {
     ),
     "utf8",
   );
-}
-
-/** The outcome path a steered consult names. */
-export function steeredOutcome(prompt: string): string {
-  const match =
-    /- `OU` = `([^`]+)`/.exec(prompt) ?? /- `OUTCOME` = `([^`]+)`/.exec(prompt);
-  if (!match?.[1]) throw new Error("steered consult names no outcome path");
-  return match[1];
 }
 
 /** Drops an epic-scoped steer into the inbox as a writer would. */

@@ -1,7 +1,6 @@
 import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
 import { FakeHarness, fakeTurnResult } from "../../src/harness/fake/index.js";
-import { classifyOmpTurn } from "../../src/harness/omp/classify.js";
 import { makeTmp } from "../helpers/tmp.js";
 import { runAgentTurn } from "../../src/kernel/agent.js";
 import { resolveTurn } from "../../src/kernel/flow-context.js";
@@ -59,20 +58,12 @@ describe("failed attempt boundaries", () => {
     const providerText = "provider-secret-message";
     const promptText = "PROMPT-SENTINEL-4321";
     try {
-      const spoolStop = classifyOmpTurn({
-        failure: {
-          code: 1,
-          signal: null,
-          stderr: "",
-          log: {
-            path: "/logs/omp.2026-12-16.4242.log",
-            errors: [
-              'level=error message="RPC output delivery failed" error="Error: RPC output spool limit of 134217728 undelivered bytes exceeded"',
-            ],
-          },
-        },
-      });
-      a.scriptResult({ stop: spoolStop }, { when: bind });
+      const crashStop = {
+        kind: "infra",
+        cause: "crash",
+        details: "exit 1, signal none /logs/worker.2026-12-16.4242.log",
+      } as const;
+      a.scriptResult({ stop: crashStop }, { when: bind });
       a.scriptResult(
         {
           stop: { kind: "infra", cause: "quota", details: providerText },
@@ -107,7 +98,7 @@ describe("failed attempt boundaries", () => {
       ]);
       expect(wholeLog).not.toContain(providerText);
       expect(wholeLog).not.toContain(promptText);
-      expect(wholeLog).not.toContain("/logs/omp.2026-12-16.4242.log");
+      expect(wholeLog).not.toContain("/logs/worker.2026-12-16.4242.log");
 
       expect(result.record.stop).toEqual({ kind: "done" });
       expect(result.record.model).toEqual({ id: "mb" });

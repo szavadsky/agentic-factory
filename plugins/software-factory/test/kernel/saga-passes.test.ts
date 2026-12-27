@@ -7,7 +7,6 @@ import {
   fakeTurnIdentity,
   fakeTurnResult,
 } from "../../src/harness/fake/index.js";
-import { PLAN_REVIEW_STEP } from "../../src/kernel/plan-review.js";
 import { createFolderStore } from "../../src/kernel/store.js";
 import { cleanup, expectLaunch, makeGoal } from "./e2e-helpers.js";
 import {
@@ -350,7 +349,9 @@ function registerSagaPassOrder(): void {
           planPath: goal.planPath,
           alphaPlan: path.join(goal.goalDir, "epics/alpha.md"),
           betaPlan: path.join(goal.goalDir, "epics/beta.md"),
-          harness: new FakeHarness({ id: "fake" }),
+          harness: new FakeHarness({
+            id: "fake",
+          }),
         };
         scriptPassFirstIteration(ctx);
         scriptSagaTasks(ctx);

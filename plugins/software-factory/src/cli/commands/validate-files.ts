@@ -11,9 +11,11 @@ import type { ZodType } from "zod";
 import { readText } from "../../core/records/io.js";
 import {
   ConfigError,
+  findLaunchRoot,
   loadRunConfig,
   processOverrideSchema,
   repoConfigSchema,
+  resolveLaunchTarget,
   rotationPolicySchema,
 } from "../../kernel/config.js";
 import { parseRecord } from "../../kernel/findings.js";
@@ -116,10 +118,17 @@ function holdFindings(text: string, file: string): string[] {
     : [`${file}: must be { slugs: string[], goal: boolean }`];
 }
 
+/** The config directory a launch on `repo` reads, when the caller names one. */
+export function repoConfigDir(repo: string | undefined): string | undefined {
+  if (repo === undefined) return undefined;
+  return resolveLaunchTarget(findLaunchRoot(repo) ?? path.resolve(repo))
+    .configDir;
+}
+
 /** A run config through its `extends` chain: its findings already name the file that owns each key. */
-export function runConfigFindings(file: string): string[] {
+export function runConfigFindings(file: string, repo?: string): string[] {
   try {
-    loadRunConfig(file);
+    loadRunConfig(file, repoConfigDir(repo));
     return [];
   } catch (err) {
     return err instanceof ConfigError
@@ -202,7 +211,7 @@ const FILE_CHECKS: Record<ValidateKind, FileCheck> = {
   outcome: ({ file, text }) => outcomeFindings(text, file),
   hold: ({ file, text }) => holdFindings(text, file),
   repo: ({ file, text }) => schemaFindings(text, file, repoConfigSchema),
-  run: ({ file }) => runConfigFindings(file),
+  run: ({ file, repo }) => runConfigFindings(file, repo),
   process: ({ file, text }) =>
     schemaFindings(text, file, processOverrideSchema),
   infra: ({ file, text }) =>

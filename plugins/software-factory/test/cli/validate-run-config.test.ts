@@ -44,6 +44,25 @@ describe("factory validate --run-config", () => {
   );
 
   it(
+    "reads the harness profiles of the named repo for a run config outside it",
+    withTmp(async (root) => {
+      const binding = "acpx: { agent: worker, compact: true }";
+      writeFile(root, "repo/.factory/harness/worker.yaml", `${binding}\n`);
+      const file = writeFile(
+        root,
+        "elsewhere/run.yaml",
+        validRunConfig().replace(`${binding}, `, ""),
+      );
+      const args = ["--run-config", file];
+      const alone = await runValidate(undefined, args);
+      expect(alone.err).toContain('"worker" is not registered');
+      const repo = path.join(root, "repo");
+      const named = await runValidate(undefined, ["--repo", repo, ...args]);
+      expect(named.err).not.toContain('"worker" is not registered');
+    }),
+  );
+
+  it(
     "uses the flag as the run layer for a repo file",
     withTmp(async (root) => {
       const runConfig = writeFile(
@@ -67,8 +86,8 @@ describe("factory validate --run-config", () => {
 describe("factory validate implicit subscription semaphores", () => {
   const withSubscription = (): string =>
     validRunConfig().replace(
-      "implementer: { harness: omp, model: implementer-model }",
-      "implementer: { harness: omp, model: implementer-model, subscription: pool }",
+      "implementer: { harness: worker, model: implementer-model }",
+      "implementer: { harness: worker, model: implementer-model, subscription: pool }",
     );
 
   async function validateWarns(file: string): Promise<{
@@ -187,8 +206,8 @@ describe("validate run-config model price coverage", () => {
         root,
         "fb/run.yaml",
         runWithModel("fake-model").replace(
-          "architect: { harness: omp, model: fake-model }",
-          "architect: { harness: omp, model: fake-model, fallbacks: [{ model: ghost-model }] }",
+          "architect: { harness: worker, model: fake-model }",
+          "architect: { harness: worker, model: fake-model, fallbacks: [{ model: ghost-model }] }",
         ),
       );
       const bad = await validate([withFallback], {
@@ -200,19 +219,19 @@ describe("validate run-config model price coverage", () => {
   );
 
   it(
-    "checks the scouts model too",
+    "leaves a harness's own model name to pre-flight, on that harness only",
     withTmp(async (root) => {
-      const withScouts = (model: string): string =>
-        `${runWithModel("fake-model").trimEnd()}\nscouts: { model: ${model} }\n`;
-      const bad = writeFile(root, "bad/run.yaml", withScouts("bare-unpriced"));
-      const failed = await validate([bad], { priceSource: cachedSource() });
-      expect(failed.code).toBe(1);
-      expect(failed.err).toContain("scouts.model");
-      expect(failed.err).toContain('model "bare-unpriced"');
-
-      const good = writeFile(root, "good/run.yaml", withScouts("fake-model"));
-      const passed = await validate([good], { priceSource: cachedSource() });
-      expect(passed.code).toBe(0);
+      const run = `${runWithModel("fake-model").replace(
+        "architect: { harness: worker, model: fake-model }",
+        'architect: { harness: roles, model: "@deep", fallbacks: [{ harness: worker, model: "@deep" }] }',
+      )}`.replace(
+        /^harnesses:\n/m,
+        'harnesses:\n  roles: { acpx: { agent: roles acp, raw: true, aliases: { prefix: "@", args: [--model, "{model}"], known: { command: [roles, list] } } } }\n',
+      );
+      const file = writeFile(root, "run.yaml", run);
+      const result = await validate([file], { priceSource: cachedSource() });
+      expect(result.err).toContain("aliases.architect.fallbacks[0].model");
+      expect(result.err).not.toContain("aliases.architect.model:");
     }),
   );
 
@@ -300,7 +319,6 @@ aliases:
 limits:
   overallSemaphore: ghost-overall-sem
   iterations: 1
-scouts: { model: scout-model }
 portability:
   - { from: ghost, to: agent-a }
   - { from: agent-a, to: phantom }
@@ -348,7 +366,6 @@ async function preflightFindings(root: string): Promise<string[]> {
   );
   await store.ensureLayout();
   const harnesses = new Map<string, Harness>([
-    ["omp", new FakeHarness({ id: "omp" })],
     ["agent-a", new FakeHarness({ id: "agent-a" })],
   ]);
   try {
@@ -385,16 +402,15 @@ function brokenConfigFindings(root: string): string[] {
     `${run}: aliases.implementer-b: required by flow "implement-review" step "implement" alternates but missing`,
     `${run}: aliases.qa: required by flow "implement-review" step "qa" but missing`,
     `${run}: aliases.researcher: required by flow "spike" step "implement" but missing`,
-    `${run}: aliases.reviewer.harness: harness "fake" is not registered (registered: omp, agent-a)`,
-    `${run}: aliases.reviewer.fallbacks.0.harness: harness "phantom-tier" is not registered (registered: omp, agent-a)`,
+    `${run}: aliases.reviewer.harness: harness "fake" is not registered (registered: agent-a)`,
+    `${run}: aliases.reviewer.fallbacks.0.harness: harness "phantom-tier" is not registered (registered: agent-a)`,
     `${run}: aliases.implementer.escalateTo: escalateTo "ghost" names no run-config alias`,
     `${run}: aliases.implementer.fallbacks.1.alias: fallback alias chain forms a cycle: implementer -> implementer`,
     `${run}: harnesses.agent-a.semaphore: no semaphore named "ghost-harness-sem" is declared in any layer`,
     `${run}: limits.overallSemaphore: no semaphore named "ghost-overall-sem" is declared in any layer`,
     `${run}: aliases.implementer.fallbacks.0.subscription: fallback changes harness or model from the alias primary, so it cannot inherit subscription "pool"; name its own subscription or set sharesPool: true`,
-    `${run}: scouts: scouts configures a subagent model, but no harness consumes it: no alias or fallback runs on harness "omp"`,
-    `${run}: portability.0.from: harness "ghost" is not registered (registered: omp, agent-a)`,
-    `${run}: portability.1.to: harness "phantom" is not registered (registered: omp, agent-a)`,
+    `${run}: portability.0.from: harness "ghost" is not registered (registered: agent-a)`,
+    `${run}: portability.1.to: harness "phantom" is not registered (registered: agent-a)`,
     `${run}: harnesses.agent-a.options.args: Invalid "args" option: expected string array, got number`,
     `${run}: harnesses.agent-a.binary: binary "/nonexistent/acpx" is not executable or not on PATH`,
     `${run}: harnesses.agent-a.acpx.agent: binary "agent-a" is not executable or not on PATH`,
@@ -447,8 +463,8 @@ describe("factory validate: non-model pre-flight checks", () => {
         root,
         ".factory/run.yaml",
         validRunConfig().replace(
-          "architect: { harness: omp, model: architect-model }",
-          "architect: { harness: omp, model: no-such-model, effort: no-such-effort }",
+          "architect: { harness: worker, model: architect-model }",
+          "architect: { harness: worker, model: no-such-model, effort: no-such-effort }",
         ),
       );
       const result = await runValidate(path.join(root, ".factory/repo.yaml"));

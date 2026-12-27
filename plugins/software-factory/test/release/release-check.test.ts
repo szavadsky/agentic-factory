@@ -3,6 +3,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { runLintGate } from "../../scripts/lint.js";
 import {
+  ROOT_PRODUCT_KEY,
   type PackFn,
   releaseCheckProblems,
 } from "../../scripts/release-check.js";
@@ -33,7 +34,7 @@ const REQUIRED_CHANGELOG = [
 const ROOT_PACKAGE = {
   name: "software-factory",
   version: "2.0.0",
-  omp: {},
+  [ROOT_PRODUCT_KEY]: {},
   bin: { factory: "./plugins/software-factory/bin/factory.ts" },
   dependencies: { zod: "^4.6.7" },
   optionalDependencies: {},
@@ -200,7 +201,7 @@ describe("releaseCheckProblems", () => {
     expect(releaseCheckProblems(drifted, { tags: [], skipPack: true })).toEqual(
       [
         "root package.json version 1.9.0 does not match plugin manifest version 2.0.0",
-        'root package.json "omp" is missing or not an object',
+        `root package.json "${ROOT_PRODUCT_KEY}" is missing or not an object`,
         "root package.json bin.factory target does not exist: plugins/software-factory/bin/missing.ts",
         "root package.json dependencies do not match plugin package.json dependencies",
         "root package.json optionalDependencies do not match plugin package.json optionalDependencies",
