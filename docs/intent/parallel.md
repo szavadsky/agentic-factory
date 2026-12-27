@@ -1,11 +1,12 @@
 # Parallel execution
 
 ### Parallel execution
-- [[MaximumParallel]] The only limits are the DAG and semaphores, with the resource minimums and backpressure configured for them (see [semaphores-leases.md](semaphores-leases.md)). In practice, kernel work, git hygiene, etc. consume some time between agentic turns, so more tasks can be in flight than the maximum allowed number of agentic turns.
+- [[MaximumParallel]] The only limits are the DAG and semaphores, with the resource minimums and backpressure configured for them (see [semaphores-leases.md](semaphores-leases.md)).
+- [[KernelTurnsDoNotBlockAgentParallelism]] In practice, kernel work, git hygiene, etc. consume some time between agentic turns, so more tasks can be in flight than the maximum allowed number of agentic turns.
 - [[ParallelPriorityKernel]]
     - All CICD gate repairs (blocking normal merges).
     - Finish started task flows; tasks deeper in the flow get priority.
-    - Respect the DAG.
+    - PM/architect order: the plan sequence is an explicit schema field on the task, used as a tiebreak after the kernel priorities above.
 - [[DAGAgentic]] Architects and PM
     - Agents define priorities: CICD repair, clean code and technical debt, uncertainties, risks, early integration, E2E flows first.
 

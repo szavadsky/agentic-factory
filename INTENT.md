@@ -19,7 +19,8 @@
 - [Steering](docs/intent/steering.md) — steer mailbox, steer triage, intent-change steers
 - [Parallel execution](docs/intent/parallel.md) — maximum parallel, the DAG, stopping and debt
 - [Semaphores and leases](docs/intent/semaphores-leases.md) — machine-wide limits, leases for scripts, resource minimums, backpressure, asynchronous gates
-- [Observability and dashboard](docs/intent/observability-dashboard.md) — status, the dashboard, usage and test-runtime tracking
+- [Dashboard](docs/intent/dashboard.md) — the dashboard, its access and its controls
+- [Observability](docs/intent/observability.md) — usage and test-runtime tracking
 - [Harnesses, quota and fallback](docs/intent/harnesses-quota.md) — supported harnesses, kernel routing, quota fallback
 - [Workspace, git and repos](docs/intent/workspace-git.md) — worktrees, mechanical commits, merges to the goal branch, multi-repo
 - [Sandbox, OS and artifacts](docs/intent/sandbox-artifacts.md) — process sandbox, multi-OS support, artifact backends

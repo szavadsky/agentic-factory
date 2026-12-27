@@ -28,6 +28,10 @@
     - list some slugs as TBD (a comma-separated list is enough), pending foundation layers or spike research.
 - [[UncertaintyHandling]] Where an uncertainty, open option, research question or PoC might materially change the tradeoff analysis, the architect leaves the affected slugs TBD: they do not merely depend on other tasks; they require the architect's adjudication. He may delegate the exploration and chain its outcome without another consult — e.g. PoC approaches A, B and C independently (or a designer), then a task implements the best or a synthesis, raising back to him only if a stated condition holds (Z does not work).
 
+- [[Traceability]] The intent given to the kernel is an `.md` file.
+    - For bigger goals, each separately analyzable slice is marked with a unique slug — `[[SliceSlug]]`, or `[[ctxOnly:SliceSlug]]` for context — in a subsection heading or at the beginning of a paragraph. Missing annotation is noted during triage and the intent is edited in place (dedicated agent).
+    - The architect flow — the architect, the reviewer or dedicated agents — reviews delivery against each slug and maintains the delivery status (see ArchTraceableDelivery).
+
 #### Software development projects
 
 A project-type prompt fragment, selected by the process config and shipped as the default for software delivery; the base architect prompt carries nothing software-specific (see DomainAgnosticFlows). The architect flow detects every needed improvement within the intent's scope and reflects it in the plan:
