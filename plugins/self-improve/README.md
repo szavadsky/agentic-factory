@@ -4,11 +4,15 @@ The operator side of a self-improvement campaign: run the factory on its own
 repository, one bounded iteration at a time, and keep the owner's intent and
 the record facts straight.
 
-It ships nine things:
+It ships ten things:
 
 - `skills/run-self-improve/SKILL.md` — the operator runbook: role, stages, the
   iteration loop, fact-only triage, steers, recovery, operator launches and
   pitfalls. A harness that reads only `SKILL.md` gets the whole flow.
+- `skills/run-self-improve/scripts/` — the dogfooding live-mode scripts: bounded
+  iteration loop, W autopush, upstream-main watcher,
+  run-log follower and status snapshot; each prints its environment
+  with `--help`.
 - `skills/release/SKILL.md` — the maintainer release runbook: fold
   `CHANGELOG.unreleased` into the next `CHANGELOG.md` section, bump the
   version and open the `Release` PR.
