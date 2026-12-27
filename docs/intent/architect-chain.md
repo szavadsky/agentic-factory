@@ -47,7 +47,7 @@
     ```
 - [[DirectionNotSpecification]] The plan gives tasks and subarchitects technical direction and leaves them room as competent implementers. A design topic says what a part has to provide, who uses it, and the known pitfalls and edge cases — functional requirements, not a definition: "web and jobs look up a session by token; jobs ask for hundreds at once, so support many, or pages", not a signature. A complete interface definition only where it is really needed (e.g. a contract with the outside). One or two short lines in the prompt say so.
     - The implementer builds on it and may deviate where he finds something better. Where others build on the same topic, he records a concern with the reason and the new shape, and the PM passes it on to them (see ConcernsFunnel).
-- [[PMIsArchitectIntentExecutor]] The PM extracts from the plan, with no re-interpretation, tasks, dependencies and subarchitects (and which subarchitects are active in the current iteration). In a saga the PM of the top plan therefore runs before the subarchitects (see SagaArchitectPlanning).
+- [[PMIsArchitectIntentExecutor]] The PM extracts from the plan, with no re-interpretation, tasks, dependencies and subarchitects (and which subarchitects are active in the current iteration), and what the architect decided about the concerns that reached him (see ConcernsFunnel). In a saga the PM of the top plan therefore runs before the subarchitects (see SagaArchitectPlanning).
     - Where a milestone has only a direction, the PM splits it into tasks and words them. Goal, limits, order and design text go over unchanged; design topics are handed over whole, word for word (see PlanToTaskReconciliation).
     - The PM's reading is reasonable, not technical. It settles formal matters itself — a milestone called by another name, a task without a done-when. The architect is not involved in formal matters: his job is technical tradeoffs, design and execution strategy. A technical uncertainty becomes a concern, and the plan checker, the PM's technical counterpart, resolves it with technical judgement within the scope of the plan (see ConcernsFunnel).
     - Key pitfall to avoid: the PM inventing technical constraints and decisions the architect never intended. It passes a reasonable portion of the plan to the task flow and lets that technically competent chain do the work.
@@ -75,6 +75,7 @@
     - Second opinion (separate agent, on): another model reads the plan or the closing report and answers in writing; the architect is asked to consider it thoroughly and improve. One pass, no cycle, no veto (see AdvisoryPlanReview). With the agent off there is none: nobody gives himself a second opinion.
     - Code and delivery reviews come before the architect's turn, in the first iteration too: on the code and product that exist, as far as the goal touches them. Where nothing exists yet, they are skipped.
     - The reviewers report findings; the architect judges them and decides.
+    - All of them can look up the concerns raised so far and how they were decided, dismissed ones included (see ConcernHistory).
     - All of this is how our flow is structured, not the kernel: none of these agents, steps or their order appears in the kernel or in its tests (see AgentGroups).
 
 ### All projects

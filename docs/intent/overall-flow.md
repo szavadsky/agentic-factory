@@ -13,8 +13,9 @@ flowchart TD
     goal -- "stopped at a boundary: relaunch" --> checker
     ingest --> cls{"triage class"}
     cls -- trivial --> trivial["front implements in the same session"] --> done(["done"])
-    cls -- task --> task[["task flow"]] -- "in scope" --> merge1["merge"] --> done
-    task -- "out of scope: upscope" --> arch
+    cls -- task --> task[["task flow"]] -- integrate --> merge1["merge"] --> done
+    task -- "already done" --> done
+    task -- "upscope, blocked, moot or do not integrate" --> arch
     cls -- bigger --> arch[["architect flow"]]
     arch -- "closing report: delivered, or partially delivered and blocked" --> stop(["stop: closing report and remarkables to the operator"])
     arch -- plan --> pm["PM: plan to task files, DAG, dispatch sets; saga: active subarchitects, then a PM per epic plan"]
@@ -29,7 +30,7 @@ flowchart TD
     left -- no --> parks["PM decides parks and blocking concerns"]
     parks --> checker{"plan checker"}
     checker -- "natural iteration end only: follow-up tasks, up to N rounds" --> waves
-    checker -- "next iteration" --> boundary["boundary: complete and green kept branches land"] --> arch
+    checker -- "next iteration" --> boundary["boundary"] --> arch
     drainc["drain: dispatch stops, goal-wide or one epic (ParallelArchitectFlows); in-flight work finishes"] -- "forced consult: checker status only" --> checker
     steer[/"steer in the mailbox"/] --> triage["PM triage; before the first plan, a steer goes to the architect turn"]
     triage -- "task, spike, redo" --> waves
@@ -38,11 +39,13 @@ flowchart TD
     triage -- "urgent, or no pending task keeps value" --> drainc
     cicd[/"CI/CD red, slow or flaky on the goal branch"/] --> cicdfix["top priority: unblock turn disables problem tests; one repair task restores coverage; dev dispatch blocked only when gating, spikes still go"]
     cicdfix -- "fixed or worked around" --> waves
-    cicdfix -- "cannot close: escalate" --> cfunnel["concerns funnel: the PM, then the plan checker, resolve what they can"]
+    cicdfix -- "cannot close: escalate" --> cfunnel["concerns funnel: the PM, then the plan checker, resolve what they can; follow-up tasks reviewed: quality or scope creep"]
+    waves -- "concerns and follow-up tasks" --> cfunnel
     cfunnel -- "resolved: tasks" --> waves
     cfunnel -- "escalated to the architect, gating" --> drainc
     cfunnel -- "escalated to the architect, not gating" --> held
     infra[/"infra failure"/] --> ret["kernel retries first: same leg, then next leg, growing pauses (InfraRetry)"] --> infraag{"same fault 3x: infra agent: infra or really red?"}
+    infra -- "stops all work and only the owner can fix it" --> stop
     infraag -- "cause fixed, handling prescribed, or really red" --> waves
     infraag -- "escalate" --> drainc
     infraag -- "stop altogether" --> stop
@@ -67,32 +70,37 @@ flowchart TD
     type -- spike --> spike["spike flow from config: findings, optional PoC; not merged by default"] --> report(["report to the owner; concerns funnel up"])
     type -- development --> sync["before every turn or check: merge the goal branch into the task branch; fallout is an extra turn for the same dev, outside the bounds"]
     sync --> dev["implementer: the task plus a working test; escalation alias when the task goes wrong"]
-    dev --> commit["mechanical commit after every agent, before any check; gates run once per tree"]
+    dev -- "no commit: already done" --> closed(["closed as done; dependents start"])
+    dev -- "no commit: blocked or moot" --> funnel
+    dev -- "do not integrate" --> kept
+    dev -- "work done" --> commit["mechanical commit after every read-write agent, before any check; what a read-only agent leaves is dropped; gates run once per tree"]
     commit --> gate{"gates"}
-    gate -- "red: adjudicated agentically" --> gadj["broken by the task: trivial fix in place; pre-existing: noted as a concern"] --> qa
     gate -- "timeout or cannot start" --> rerun["rerun alone, holding every slot"] --> infraag["infra agent"]
-    gate -- green --> qa["QA: spec fulfilled and well tested; owns the tests; gets the gate result and log"]
-    qa -- "changes requested" --> dev
-    qa --> rev["reviewer, optional in a flow: fresh context, the author's prompt plus the review focus; correctness, plan adherence; filters concerns"]
-    rev -- "no findings" --> merge["kernel merge into the goal branch, one at a time"]
-    rev -- "findings, concern mode: one change request, rounds 1-2" --> dev
-    rev -- "findings, validate-review: merge several reviews" --> radj["review adjudication: same outcome schema; keeps, merges or discards findings; skipped when no review reports any"]
-    radj -- "findings stand: one change request, rounds 1-2" --> dev
-    radj -- "no finding stands" --> merge
-    rev -- "round 3, last call" --> last{"ship with concerns or park?"}
-    radj -- "round 3, last call" --> last
+    gate -- "green or red, with the log" --> user["user tester, optional, read-only: uses the product as a user would"]
+    user --> qa["QA: spec fulfilled and well tested; owns and changes the tests; judges a red gate; tries the product by hand when there is no user tester"]
+    qa -- "changes requested, or the red gate is broken by the task" --> dev
+    qa -- "accepted; a red gate that is not ours is noted as a concern" --> rev["reviewer, optional, read-only: fresh context, the author's prompt plus the review focus; runs no tests; correctness, plan adherence; filters concerns"]
+    rev -- approve --> merge["kernel merge into the goal branch, one at a time"]
+    rev -- "approve, minor follow-up" --> minor["implementer does it; gates; no second look"] --> merge
+    rev -- "changes, rounds 1-2" --> check{"review checker in the flow?"}
+    check -- "no, the default: the implementer refuses what is not a net gain" --> dev
+    check -- "yes: it keeps, merges or drops; findings left" --> dev
+    check -- "yes: nothing left" --> merge
+    rev -- "round 3, last call: do not integrate" --> kept["the branch is kept"]
+    kept --> funnel["concern up the funnel: quick decision, dependents wait"]
+    funnel -- "amend, replace or split" --> dispatch
+    funnel -- "integrate as it is: sync, gates" --> merge
+    funnel -- cancel --> cancelled(["cancelled"])
     esc[/"escalation (config): any agent after N launches"/] -.-> dev
+    esc -.-> qa
     esc -.-> rev
-    esc -.-> radj
-    last -- ship --> merge
-    last -- park --> park["park: the branch is kept; concerns funnel up; complete and green lands at the next boundary"]
-    signal[/"mechanical signal: empty diff, red base, round limit, failed turn"/] --> decider["decider with structured output, e.g. the reviewer session reused"]
-    decider -- "fix, beyond the output if needed" --> dev
-    decider -- "park with concerns" --> park
+    signal[/"mechanical signal: gates stay red, round limit, failed turn, unreadable outcome"/] --> fixer["the agent that can fix it; if that does not help, the last agent of the flow decides how the task ends"]
+    fixer -- fixed --> commit
+    fixer -- "do not integrate" --> kept
     glitch[/"no usage and no output, quota, outage"/] --> route["kernel routing: retry or fail over (a glitch spends no reminder), alternate model, fallback in the same worktree, or postpone"] --> dev
     merge -- "conflict or red goal branch" --> steward["steward at wave end; unmerged tasks are relaunched to port"]
 ```
-- [[LaunchBoundsAndDrain]] A launch stops on: goal done | blocked on user | a launch bound — top-architect iterations, plan checker rounds, time, budget or subscription use | infra, only when nothing can run and the launch was asked to stop on it (default: wait and retry, subject to the configurable infra-wait limit) | the stop file.
+- [[LaunchBoundsAndDrain]] A launch stops on: goal done | blocked on user | a launch bound — top-architect iterations, plan checker rounds, time, budget or subscription use | infra: at once when it stops all work and only the owner can fix it (see InfraRetry), otherwise only when nothing can run and the launch was asked to stop on it (default: wait and retry, subject to the configurable infra-wait limit) | the stop file.
     - Launch bounds are launch arguments, with defaults in the local config. Optional per-iteration limits ($, subscription use, time) exist too.
     - When a bound is hit: drain — no new dispatch; in-flight work finishes within its own bound.
     - Graceful stop: once the stop file is created, no more agentic launches.

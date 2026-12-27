@@ -16,7 +16,7 @@
     - "fact finder" (`nogit`) → delivers md, documents behavior, researches libraries and best practices; single agent.
     - "PoC"\* (`nogit`) — develop something without production intent (one of many options); implementer → reviewer.
     - Normal\*: implementer (implement, automated test) → QA (may request changes up to 2x): ensure no regressions in automated tests, simplify/reduce code size of tests, add tests for edge cases as needed, ensure interfaces are separate and have the right amount of docs → reviewer (correctness, scope, plan adherence or reasons to diverge).
-    - ComputerUse: same as Normal, with an extra agent for browser tests.
+    - ComputerUse: same as Normal, with a user tester (browser).
     - trivial — one-off assignment requiring no review, e.g. rollback.
     - noqa\* — implementer + reviewer (docs only, no functional changes).
 - [[AnalysisTaskFlow]] `nogit` If a design decision requires focused analysis, the architect may issue a task to analyze tradeoffs, design non-trivial demarcation, etc. The task is smaller than the overall scope of the goal and deserves a focused context. It may produce a report (an orchestration artifact) or change the git tree (design docs, interfaces, test plans, etc.).
