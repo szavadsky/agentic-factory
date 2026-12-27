@@ -33,6 +33,7 @@
     - tasks: only those he wants to split, emphasize or mark complex, spikes included
 
     ## Subarchitects (saga, see SubarchitectIntentFromPlan)
+    Quick note that goal is focused enough to be handled by single architect OR: 
     ### <epic>: <title>
     - launch: now | not yet, and what it hinges on | not this iteration, its plan stands
     - intent: goal slugs by name, new slugs with their text, what is not in it
