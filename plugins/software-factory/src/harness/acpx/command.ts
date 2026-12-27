@@ -3,7 +3,7 @@ import os from "node:os";
 import path from "node:path";
 
 import { packageRoot } from "../../core/package-root.js";
-import type { AcpxConfig } from "./config-types.js";
+import type { RawAgent } from "./config-types.js";
 import type { AcpxCommand } from "./types.js";
 
 /**
@@ -48,9 +48,6 @@ export function resolveCommandHead(
   );
 }
 
-/** What a raw agent command is resolved from. */
-type RawAgent = Pick<AcpxConfig, "agent" | "packages">;
-
 /** Splits an agent command on whitespace; quotes keep one argument together, and a backslash is no escape, so Windows paths survive. */
 function splitAgentCommand(command: string): string[] {
   return (command.match(/(?:"[^"]*"|'[^']*'|\S)+/g) ?? []).map((part) =>
@@ -58,35 +55,36 @@ function splitAgentCommand(command: string): string[] {
   );
 }
 
-/** `agent` with `args` appended so that `resolveRawAgentArgv` splits them back unchanged. */
-export function appendAgentArgs(
-  agent: string,
-  args: readonly string[],
-): string {
-  return [
-    agent,
-    ...args.map((arg) => (/\s/.test(arg) ? `"${arg}"` : arg)),
-  ].join(" ");
+/** The npm package `bun x` fetches the agent from: listed for its executable, which is not installed. */
+export function onDemandPackage(
+  config: RawAgent,
+  binDir: string | undefined = packageBinDir(),
+): string | undefined {
+  const [head = ""] = splitAgentCommand(config.agent);
+  const listed = config.packages?.[head];
+  if (listed === undefined) return undefined;
+  return resolveCommandHead(head, binDir) === undefined ? listed : undefined;
 }
 
 /**
- * The raw agent command split into argv with its head resolved once, or the
- * declared package run on demand when the head is not installed. A resolved
- * path with spaces stays one element; never join then re-split it. acpx spawns
- * exactly this head, so pre-flight looks up the same one.
+ * The raw agent command as argv with its head resolved once, or run on demand
+ * from its npm package. A resolved path with spaces stays one element; never
+ * join then re-split it. acpx spawns exactly this head, so pre-flight looks up
+ * the same one.
  */
 export function resolveRawAgentArgv(
   config: RawAgent,
   binDir: string | undefined = packageBinDir(),
 ): string[] {
-  const [head, ...args] = splitAgentCommand(config.agent);
+  const [head, ...rest] = splitAgentCommand(config.agent);
   if (head === undefined) return [config.agent];
-  const found = resolveCommandHead(head, binDir);
-  const onDemand = config.packages?.[head];
-  if (found !== undefined || onDemand === undefined)
-    return [found ?? head, ...args];
+  const args = [...rest, ...(config.agentArgs ?? [])];
+  const listed = onDemandPackage(config, binDir);
+  if (listed === undefined)
+    return [resolveCommandHead(head, binDir) ?? head, ...args];
   // `bun` is an executable on every platform; `bunx` is a shim on Windows.
-  return [Bun.which("bun") ?? "bun", "x", `${onDemand}@latest`, ...args];
+  const bun = Bun.which("bun") ?? "bun";
+  return [bun, "x", "--package", `${listed}@latest`, head, ...args];
 }
 
 /** Bun's package cache, which `bun x` and `bunx` write to. */

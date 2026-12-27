@@ -20,7 +20,12 @@ export type AcpxRunConfig = AcpxConfig & {
   envAppend?: Record<string, string[]>;
   /** Rendered harness config files by name, for `{config.<name>}` in the agent command. */
   configPaths?: Record<string, string>;
+  /** Arguments after the raw agent command, passed on as they are. */
+  agentArgs?: readonly string[];
 };
 
 /** Harness configuration carried through `TurnRequest.opaque`. */
 export type AcpxTurnOpaque = AcpxConfig;
+
+/** What a raw agent command is resolved from. */
+export type RawAgent = Pick<AcpxRunConfig, "agent" | "agentArgs" | "packages">;

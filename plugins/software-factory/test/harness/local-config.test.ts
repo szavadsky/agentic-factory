@@ -10,6 +10,10 @@ import {
   fillTemplate,
   LocalConfig,
 } from "../../src/harness/local-config.js";
+import {
+  installInCwd,
+  removeInstalled,
+} from "../../src/harness/local-config-install.js";
 import type { HarnessConfigFile } from "../../src/harness/local-config-types.js";
 import { linkDir } from "../helpers/dir-link.js";
 import { makeTmp } from "../helpers/tmp.js";
@@ -53,6 +57,15 @@ async function repo(): Promise<string> {
   const cwd = makeTmp("local-config-repo-");
   await git(cwd, ["init", "-q"]);
   return cwd;
+}
+
+/** A worktree beside `main`, as the factory creates them for its tasks. */
+async function linkedWorktree(main: string): Promise<string> {
+  const worktree = path.join(makeTmp("local-config-worktree-"), "wt");
+  const identity = ["-c", "user.name=t", "-c", "user.email=t@example.com"];
+  await git(main, [...identity, "commit", "-q", "--allow-empty", "-m", "init"]);
+  await git(main, ["worktree", "add", "-q", "--detach", worktree]);
+  return worktree;
 }
 
 function artifactLsp(): string {
@@ -195,17 +208,72 @@ describe("installed harness config", () => {
   it("replaces its own file and removes it once LSP is off", async () => {
     const cwd = await repo();
     const target = path.join(cwd, ".tool", "lsp.json");
+    const earlier = { ...LSP_FILE, content: { launch: "earlier" } };
+    await localConfig(cwd, { lsp: earlier }, artifactLsp()).write(cwd);
+    expect(fs.readFileSync(target, "utf8")).toContain("earlier");
     await localConfig(cwd, { lsp: LSP_FILE }, artifactLsp()).write(cwd);
-    fs.writeFileSync(target, "from an earlier launch");
-    await localConfig(cwd, { lsp: LSP_FILE }, artifactLsp()).write(cwd);
-    expect(fs.readFileSync(target, "utf8")).toContain("artifacts");
+    expect(fs.readFileSync(target, "utf8")).not.toContain("earlier");
+    const installed = fs.readFileSync(target, "utf8");
     await localConfig(cwd, { lsp: LSP_FILE }).write(cwd);
     expect(fs.existsSync(target)).toBe(false);
+    // What the user puts there afterwards is theirs, even an earlier content.
+    fs.writeFileSync(target, installed);
+    await localConfig(cwd, { lsp: LSP_FILE }).write(cwd);
+    expect(fs.readFileSync(target, "utf8")).toBe(installed);
+  });
+
+  it("forgets a file once it is no longer what the factory installed", async () => {
+    const cwd = await repo();
+    const stateRoot = makeTmp("local-config-state-");
+    const target = path.join(cwd, "tool.yaml");
+    await installInCwd(stateRoot, cwd, "tool.yaml", "launch: a\n");
+    await installInCwd(stateRoot, cwd, "tool.yaml", "launch: b\n");
+    // The user's own earlier content is not the factory's any more.
+    fs.writeFileSync(target, "launch: a\n");
+    await removeInstalled(stateRoot, cwd, "tool.yaml");
+    expect(fs.readFileSync(target, "utf8")).toBe("launch: a\n");
+    // Nor is a file gone before removal then recreated with that content.
+    fs.writeFileSync(target, "launch: b\n");
+    await installInCwd(stateRoot, cwd, "tool.yaml", "launch: b\n");
+    fs.rmSync(target);
+    await removeInstalled(stateRoot, cwd, "tool.yaml");
+    fs.writeFileSync(target, "launch: b\n");
+    await removeInstalled(stateRoot, cwd, "tool.yaml");
+    expect(fs.readFileSync(target, "utf8")).toBe("launch: b\n");
+  });
+
+  it("leaves a user's file alone although another worktree has the factory's", async () => {
+    const main = await repo();
+    const worktree = await linkedWorktree(main);
+    await localConfig(main, { lsp: LSP_FILE }, artifactLsp()).write(worktree);
+    const target = path.join(main, ".tool", "lsp.json");
+    fs.mkdirSync(path.dirname(target));
+    fs.writeFileSync(target, "mine");
+    await localConfig(main, { lsp: LSP_FILE }).write(main);
+    expect(fs.readFileSync(target, "utf8")).toBe("mine");
+    await expect(
+      localConfig(main, { lsp: LSP_FILE }, artifactLsp()).write(main),
+    ).rejects.toThrow(/is not the factory's/);
+    await git(main, ["worktree", "remove", "--force", worktree]);
+  });
+
+  it("takes over what an earlier release installed in a worktree", async () => {
+    const main = await repo();
+    const worktree = await linkedWorktree(main);
+    const exclude = path.join(main, ".git", "info", "exclude");
+    fs.mkdirSync(path.dirname(exclude), { recursive: true });
+    fs.appendFileSync(exclude, ".tool/lsp.json\n");
+    const target = path.join(worktree, ".tool", "lsp.json");
+    fs.mkdirSync(path.dirname(target));
+    fs.writeFileSync(target, "earlier release");
+    await localConfig(main, { lsp: LSP_FILE }, artifactLsp()).write(worktree);
+    expect(fs.readFileSync(target, "utf8")).toContain("artifacts");
+    await git(main, ["worktree", "remove", "--force", worktree]);
   });
 
   it("ignores exactly the installed file, also below the checkout's root", async () => {
     const root = await repo();
-    const cwd = path.join(root, "app");
+    const cwd = path.join(root, "app[1]");
     fs.mkdirSync(path.join(cwd, "deep"), { recursive: true });
     const settings = {
       settings: { path: "tool.yaml", format: "yaml", content: { a: 1 } },
@@ -215,10 +283,10 @@ describe("installed harness config", () => {
     fs.writeFileSync(path.join(cwd, "deep", "tool.yaml"), "mine");
     expect(
       (await git(root, ["status", "--porcelain", "-uall"])).stdout,
-    ).toMatch(/^\?\? app\/deep\/tool\.yaml\s*$/m);
+    ).toMatch(/^\?\? "?app\[1\]\/deep\/tool\.yaml"?\s*$/m);
     expect(
       (await git(root, ["status", "--porcelain", "-uall"])).stdout,
-    ).not.toMatch(/app\/tool\.yaml|^\?\? tool\.yaml/m);
+    ).not.toMatch(/app\[1\]\/tool\.yaml|^\?\? tool\.yaml/m);
   });
 
   it("installs nothing for a probe or while LSP is off", async () => {

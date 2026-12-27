@@ -12,7 +12,7 @@ import { isJsonObject } from "../../kernel/json-schema.js";
 import { scrubSecrets } from "../details.js";
 import { expandConfigPaths } from "../local-config.js";
 import type { ModelRef } from "../types.js";
-import { appendAgentArgs, resolveCommandHead } from "./command.js";
+import { resolveCommandHead } from "./command.js";
 import type { AcpxConfig } from "./config.js";
 import { acpxChildEnv } from "./options.js";
 import { probeAcpxDefault } from "./probe.js";
@@ -76,17 +76,6 @@ async function knownNames(
   return names.map((name) => `${prefix}${name}`).sort();
 }
 
-/** The agent command that starts on the alias; the name must stay one argument when it is split. */
-function aliasAgent(agent: string, args: string[], model: string): string {
-  if (/\s/.test(model)) {
-    throw new Error(`model alias "${model}" must not contain whitespace`);
-  }
-  return appendAgentArgs(
-    agent,
-    args.map((arg) => arg.replaceAll("{model}", model)),
-  );
-}
-
 /**
  * Resolves one name. The harness must know it: an unknown name could start the
  * default model without a word.
@@ -100,7 +89,7 @@ export async function resolveAcpxAlias(
   if (!known.includes(name)) return { known };
   const model = await probeAcpxDefault(runtime, {
     ...runtime.acpx,
-    agent: aliasAgent(runtime.acpx.agent, aliases.args, name),
+    agentArgs: aliases.args.map((arg) => arg.replaceAll("{model}", name)),
   });
   return { model };
 }

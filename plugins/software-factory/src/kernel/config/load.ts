@@ -454,10 +454,10 @@ export function deepMerge(
   opts: MergeOptions = {},
 ): unknown {
   if (override === undefined) return base;
-  if (Array.isArray(base) || Array.isArray(override)) return override;
   // A mapping no lower layer has is cleaned too: `null` removes a key, present or not.
   if (opts.nullDeletes && isJsonObject(override) && !isJsonObject(base))
     return deepMerge({}, override, opts);
+  if (Array.isArray(base) || Array.isArray(override)) return override;
   if (
     base &&
     override &&

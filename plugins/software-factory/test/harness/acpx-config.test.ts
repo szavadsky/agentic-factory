@@ -3,7 +3,6 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import {
-  appendAgentArgs,
   resolveAcpxCommand,
   resolveRawAgentArgv,
 } from "../../src/harness/acpx/command.js";
@@ -138,7 +137,7 @@ const argv = (agent) => resolveRawAgentArgv({ agent, packages: { "tool-gone": "@
 console.log(JSON.stringify([argv("tool-gone acp"), argv("tool-here acp"), argv("/opt/tool acp"), argv("other-gone acp")]));`,
       );
       expect(JSON.parse(out)).toEqual([
-        [bun, "x", "@scope/tool@latest", "acp"],
+        [bun, "x", "--package", "@scope/tool@latest", "tool-gone", "acp"],
         [installed, "acp"],
         ["/opt/tool", "acp"],
         ["other-gone", "acp"],
@@ -149,16 +148,11 @@ console.log(JSON.stringify([argv("tool-gone acp"), argv("tool-here acp"), argv("
   });
 
   it("keeps quoted and appended arguments whole", () => {
-    const agent = appendAgentArgs(
-      `"C:\\Program Files\\tool\\tool.cmd" acp --name='a b'`,
-      ["--settings", "C:\\User Data\\x.yaml"],
-    );
-    expect(resolveRawAgentArgv({ agent }, undefined).slice(1)).toEqual([
-      "acp",
-      "--name=a b",
-      "--settings",
-      "C:\\User Data\\x.yaml",
-    ]);
+    const agentArgs = ["--settings", "C:\\User Data\\x.yaml", '{"a":1}', ""];
+    const agent = `"C:\\Program Files\\tool\\tool.cmd" acp --name='a b'`;
+    expect(
+      resolveRawAgentArgv({ agent, agentArgs }, undefined).slice(1),
+    ).toEqual(["acp", "--name=a b", ...agentArgs]);
     expect(
       resolveRawAgentArgv({ agent: `"/opt/my tools/x" acp` }, undefined),
     ).toEqual(["/opt/my tools/x", "acp"]);

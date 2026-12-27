@@ -3,7 +3,7 @@
 import os from "node:os";
 import path from "node:path";
 import { hostOs, type SandboxCommand } from "../../core/os/index.js";
-import { bunCacheDir, resolveRawAgentArgv } from "./command.js";
+import { bunCacheDir, onDemandPackage } from "./command.js";
 import type { AcpxConfig } from "./config.js";
 import type { AcpxRuntime } from "./turn/types.js";
 
@@ -15,7 +15,7 @@ type SandboxedAgent = Pick<
 /** Whether Bun fetches acpx or the agent on demand, into a cache it must be able to write. */
 function runsOnDemand(runtime: AcpxRuntime, config: SandboxedAgent): boolean {
   if (runtime.command.prefix.length > 0) return true;
-  return config.raw === true && resolveRawAgentArgv(config)[1] === "x";
+  return config.raw === true && onDemandPackage(config) !== undefined;
 }
 
 /**
