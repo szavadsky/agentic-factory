@@ -320,3 +320,29 @@ function registerDoubleFailureCauseTest(): void {
     expect(fs.existsSync(path.join(badTurn.dir, "end.yaml"))).toBe(false);
   });
 }
+
+describe("records of earlier releases", () => {
+  it("reads one that lists hosted subagents and a session directory", () => {
+    const record = stepRecordSchema.parse({
+      seq: 1,
+      iteration: 1,
+      step: "review",
+      round: 1,
+      actor: "agent",
+      startedAt: "2026-12-01T00:00:00Z",
+      endedAt: "2026-12-01T00:10:00Z",
+      spawns: [{ name: "helper-1", kind: "helper" }],
+      session: {
+        harness: "agent-a",
+        id: "s1",
+        cwd: "/w",
+        dir: "/gone",
+        model: { id: "m" },
+        lastRequestStartedAt: "2026-12-01T00:00:00Z",
+        retentionTier: "short",
+        compacted: false,
+      },
+    });
+    expect(record.session).not.toHaveProperty("dir");
+  });
+});

@@ -29,14 +29,15 @@ function silentTurn(): void {
       const result = await pending;
       expect(result.timedOut).toBe(true);
       expect(result.timeoutTier).toBe("no-progress");
-      expect(result.probeNote).toBe(
-        "unprobeable: no-progress silence, acpx never answers mid-turn",
+      expect(result.probeNote).toMatch(
+        /^unprobeable: the run has no session to steer; last progress \d+s ago$/,
       );
       expect(classifyProcess(result, parser.result(), timeouts)).toEqual({
         kind: "infra",
         cause: "timeout",
-        details:
-          "no-progress timeout 100ms exceeded (probe: unprobeable: no-progress silence, acpx never answers mid-turn)",
+        details: expect.stringMatching(
+          /^no-progress timeout 100ms exceeded \(probe: unprobeable: the run has no session to steer; last progress \d+s ago\)$/,
+        ),
       });
       // The abort wall is the only meaningful clock: reaping may trail it on a slow host.
       expect(Date.now() - started).toBeLessThan(timeouts.abortMs);

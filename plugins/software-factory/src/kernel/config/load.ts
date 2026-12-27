@@ -5,6 +5,7 @@ import path from "node:path";
 import type { z } from "zod";
 import { formatFindings, parseSchema, parseYaml } from "../findings.js";
 import type { Finding } from "../findings.js";
+import { isJsonObject } from "../json-schema.js";
 import type {
   ConfigFiles,
   GitBackEndConfig,
@@ -249,6 +250,14 @@ export class ConfigError extends Error {
   }
 }
 
+/** The harness profile directories, lowest layer first: the package's, then the repo's. */
+export function harnessProfileDirs(configDir?: string): string[] {
+  return [
+    path.join(packageRoot, "config", "harness"),
+    ...(configDir === undefined ? [] : [path.join(configDir, "harness")]),
+  ];
+}
+
 export function configFilePaths(
   targetOrRoot: LaunchTarget | string,
   opts: LoadConfigOptions = {},
@@ -265,6 +274,7 @@ export function configFilePaths(
         globalThis.process.env.FACTORY_RUN_CONFIG ??
         path.join(target.configDir, "run.yaml"),
     ),
+    harnessProfiles: harnessProfileDirs(target.configDir),
   };
 }
 
@@ -445,6 +455,9 @@ export function deepMerge(
 ): unknown {
   if (override === undefined) return base;
   if (Array.isArray(base) || Array.isArray(override)) return override;
+  // A mapping no lower layer has is cleaned too: `null` removes a key, present or not.
+  if (opts.nullDeletes && isJsonObject(override) && !isJsonObject(base))
+    return deepMerge({}, override, opts);
   if (
     base &&
     override &&

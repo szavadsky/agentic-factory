@@ -287,7 +287,6 @@ function registerAcpxHarnessPart18(): void {
       resume: true,
       resumeAcrossModels: true,
       compact: "none",
-      subagents: "none",
       structuredOutput: "none",
       usage: { cache: true, cost: true },
     });

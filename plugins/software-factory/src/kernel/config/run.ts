@@ -16,12 +16,15 @@ import {
   ConfigError,
   configFilePaths,
   deepMerge,
+  harnessProfileDirs,
   parseLayer,
   parseLayerLenient,
   readLayer,
   resolveLayoutFile,
 } from "./load.js";
 import { configContentHashes } from "./hash.js";
+import { harnessProfileSchema } from "./harness-entry-schema.js";
+import { harnessProfiles, profilePosition } from "./harness-profiles.js";
 import type { LoadConfigOptions } from "./types.js";
 import { processConfigSchema, runConfigSchema } from "./run-schema.js";
 import { expandHome } from "./paths.js";
@@ -180,7 +183,7 @@ function resolveRunSources(
  * Root base first, overlay last: `semaphores` accumulate down the chain while
  * later files win on other keys (`null` removes a key).
  */
-function mergeRunSources(sources: RunSource[]): unknown {
+function mergeRunSources(sources: RunSource[]): Record<string, unknown> {
   let merged: Record<string, unknown> = {};
   let semaphores: unknown[] = [];
   let sawSemaphores = false;
@@ -238,27 +241,68 @@ function runFileFor(
   return sources[sources.length - 1]?.file ?? fallback;
 }
 
-/** One run layer: its `extends` chain resolved, then validated as a whole. */
+/**
+ * One run layer: its `extends` chain resolved over the harness profiles it
+ * uses, then validated as a whole. A profile lies below the files that use it,
+ * so a run config overrides or, with `null`, removes any of its keys.
+ */
 function runLayer(
   file: string,
+  profileDirs: readonly string[],
   findings: Finding[],
   lenient = false,
 ): RunConfig | undefined {
   const sources = resolveRunSources(file, findings);
   if (!sources) return undefined;
   const parse = lenient ? parseLayerLenient : parseLayer;
-  return parse(
-    runConfigSchema,
+  const profiles = harnessProfiles(
     mergeRunSources(sources),
-    (issue) => runFileFor(sources, issue, file),
+    sources,
+    profileDirs,
     findings,
   );
+  const chain = sources.map(({ data }) => data as Record<string, unknown>);
+  const joined: RunSource[][] = Array.from(
+    { length: sources.length + 1 },
+    () => [],
+  );
+  for (const { harness, file: profileFile, data } of profiles) {
+    const position = profilePosition(chain, harness);
+    if (position === undefined) continue;
+    if (!parse(harnessProfileSchema, data, profileFile, findings)) continue;
+    joined[position]?.push({
+      file: profileFile,
+      data: { harnesses: { [harness]: data } },
+    });
+  }
+  const layered = joined.flatMap((group, index) => [
+    ...group,
+    ...sources.slice(index, index + 1),
+  ]);
+  return parse(
+    runConfigSchema,
+    mergeRunSources(layered),
+    // A profile was validated on its own, so a run file is blamed first.
+    (issue) => runFileFor([...sources, ...joined.flat()], issue, file),
+    findings,
+  );
+}
+
+/** The config directory of the repository a run config lies in, when it lies in one. */
+function repoConfigDirOf(file: string): string | undefined {
+  for (let dir = path.dirname(file); ; dir = path.dirname(dir)) {
+    const configDir = path.join(dir, ".factory");
+    if (fs.existsSync(configDir)) return configDir;
+    if (fs.existsSync(path.join(dir, ".git")) || path.dirname(dir) === dir)
+      return undefined;
+  }
 }
 
 /**
  * Resolves and validates one run config, base chain included. The operator
  * entry point: `--validate` and the schema gate read a file the same way the
- * launch does.
+ * launch does. Harness profiles come from the repository the file lies in,
+ * as at launch.
  */
 export function loadRunConfig(file: string): RunConfig {
   const resolved = path.resolve(file);
@@ -267,7 +311,11 @@ export function loadRunConfig(file: string): RunConfig {
     findings.push({ file: resolved, key: "(file)", message: "no such file" });
     throw new ConfigError(findings);
   }
-  const run = runLayer(resolved, findings);
+  const run = runLayer(
+    resolved,
+    harnessProfileDirs(repoConfigDirOf(resolved)),
+    findings,
+  );
   if (!run || findings.length > 0) throw new ConfigError(findings);
   return run;
 }
@@ -321,7 +369,12 @@ export function loadConfigs(
     }
   }
   const processData = processLayer(files, findings, opts.lenient === true);
-  const run = runLayer(files.run, findings, opts.lenient === true);
+  const run = runLayer(
+    files.run,
+    files.harnessProfiles,
+    findings,
+    opts.lenient === true,
+  );
   if (processData && run?.preset && processData.presets) {
     if (
       Object.keys(processData.presets).length > 0 &&

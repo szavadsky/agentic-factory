@@ -3,7 +3,6 @@
 import path from "node:path";
 import { resolveAcpxCommand } from "../../harness/acpx/command.js";
 import { acpxOptionProblems } from "../../harness/acpx/options.js";
-import { OMP_ID } from "../../harness/omp/types.js";
 import {
   YAML_LSP_COMMAND,
   YAML_LSP_BINARY,
@@ -29,7 +28,6 @@ import {
   flowStepSchemaFindings,
   isExecutable,
   sameRepoMultiRepoFindings,
-  scoutsConsumerFindings,
   subscriptionPoolFindings,
   trivialFollowUpFindings,
 } from "./checks.js";
@@ -37,10 +35,9 @@ import { requiredAliases, roleAliasFindings } from "./required-aliases.js";
 import { writableRoot } from "./writable.js";
 
 /**
- * The acpx adapter reads `options.args` and `options.env`; every other option
- * key is opaque. The shapes are checked here so a launch refuses a malformed
- * value with the config key, before an adapter is constructed or a child is
- * spawned.
+ * The acpx adapter reads `options.args`, `options.env` and `options.envAppend`.
+ * The shapes are checked here so a launch refuses a malformed or unknown key by
+ * its config path, before an adapter is constructed or a child is spawned.
  */
 export function acpxOptionFindings(
   harnesses: Record<string, HarnessConfig> | undefined,
@@ -194,6 +191,11 @@ export function usedHarnesses(
   return used;
 }
 
+/** Whether a harness entry declares a config file that takes the artifact servers. */
+function installsLsp(entry: HarnessConfig | undefined): boolean {
+  return Object.values(entry?.config ?? {}).some((file) => file.lsp);
+}
+
 /** Real-launch executable checks, and the harnesses that could not run. */
 export function harnessBinaries(
   configs: ConfigBundle,
@@ -234,18 +236,18 @@ export function harnessBinaries(
       unavailable,
     );
   }
-  // omp's built-in yamlls entry needs the server binary; it does not ship one.
-  // Only a call that names executables checks them (`binaries` omitted means an
-  // injected harness and no executable surface).
+  // The artifact servers run under Bun, so a harness that installs them needs it. Only a call that names executables checks them.
   if (
     configs.run.lsp &&
-    Object.hasOwn(binaries, OMP_ID) &&
+    Object.keys(binaries).some((id) =>
+      installsLsp(configs.run.harnesses?.[id]),
+    ) &&
     !isExecutable(yamlLspLauncher())
   ) {
     findings.push({
       file: files.run,
       key: "lsp",
-      message: `lsp is enabled but "${YAML_LSP_COMMAND}" is not on PATH: omp needs Bun to run the portable "${YAML_LSP_BINARY}" server`,
+      message: `lsp is enabled but "${YAML_LSP_COMMAND}" is not on PATH: a harness needs Bun to run the portable "${YAML_LSP_BINARY}" server`,
     });
   }
   return { findings, unavailable };
@@ -445,7 +447,6 @@ export async function configFindings(
   findings.push(...escalationFindings(configs.run.aliases, files.run));
   findings.push(...fallbackAliasFindings(configs.run.aliases, files.run));
   findings.push(...subscriptionPoolFindings(configs.run.aliases, files.run));
-  findings.push(...scoutsConsumerFindings(configs, files.run));
   findings.push(...acpxOptionFindings(configs.run.harnesses, files.run));
 
   // A task type owns its flow and output schema. A type naming either one

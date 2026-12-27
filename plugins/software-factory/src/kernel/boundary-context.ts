@@ -409,25 +409,20 @@ export function boundaryPassPlan(input: {
   });
 }
 
-/**
- * Rolls back every plan a turn changed or created beyond the ones it owns and
- * names what it restored. A plan that appeared during the turn is deleted, so
- * a consult cannot seed a second scope's plan behind its owner's back. The
- * architect turn keeps the steered epics' plans too: their subarchitects wrote
- * them inside that same session.
- */
+/** Rolls back changes to other scopes' plans, including newly created plans. */
 export async function discardForeignPlanWrites(
   runtime: KernelRuntime,
   snapshot: readonly PlanSnapshot[],
-  keepRels: readonly string[],
+  ownedRel: string,
 ): Promise<string[]> {
-  const keep = new Set(keepRels);
-  const restored = await restorePlans(runtime, snapshot, (plan) =>
-    keep.has(plan.rel),
+  const restored = await restorePlans(
+    runtime,
+    snapshot,
+    (plan) => plan.rel === ownedRel,
   );
   const known = new Set(snapshot.map((entry) => entry.plan.rel));
   for (const plan of runtime.store.plans.filesOnDisk()) {
-    if (keep.has(plan.rel) || known.has(plan.rel)) continue;
+    if (plan.rel === ownedRel || known.has(plan.rel)) continue;
     await runtime.store.plans.remove(plan.scope);
     restored.push(plan.rel);
   }

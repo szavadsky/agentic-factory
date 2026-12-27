@@ -2,24 +2,20 @@ import fs from "node:fs";
 import path from "node:path";
 import type { AcpxHarness } from "../../src/harness/acpx/harness.js";
 import { FakeHarness } from "../../src/harness/fake/index.js";
-import { OmpHarness } from "../../src/harness/omp/harness.js";
 import type { SessionRef } from "../../src/harness/types.js";
 import {
   launchFolderPath,
   launchIdentityFor,
 } from "../../src/kernel/agent/launch-folder.js";
-import { runAgentTurn } from "../../src/kernel/agent.js";
-import { resolveTurn } from "../../src/kernel/flow-context.js";
 import {
   loadPromptLibrary,
   loadPrompts,
   type PromptLibrary,
 } from "../../src/kernel/prompts.js";
 import type { KernelRuntime } from "../../src/kernel/types.js";
-import { createFakeOmp, silent } from "../harness/omp-resume-helpers.js";
 import { makeTmp } from "../helpers/tmp.js";
-import { cleanupFlowRepo, makeRuntime, setupFlowRepo } from "./s2-helpers.js";
-import { implementerVars, tierRuntime } from "./tier-fallback-helpers.js";
+import { makeRuntime, setupFlowRepo } from "./s2-helpers.js";
+import { tierRuntime } from "./tier-fallback-helpers.js";
 
 export const IMPLEMENT_META = {
   iteration: 1,
@@ -125,7 +121,7 @@ export function expectedFolder(
 export async function makeHarnessRuntime(
   harnessId: string,
   model: string,
-  harness: OmpHarness | AcpxHarness,
+  harness: AcpxHarness,
   promptFiles: Record<string, string>,
 ) {
   const alias = { harness: harnessId, model };
@@ -150,53 +146,4 @@ export async function makeHarnessRuntime(
       prompts: overlayPrompts(base, repo.dir, promptFiles),
     },
   };
-}
-
-export async function runOmpScenario(
-  model: string,
-  sessionId: string,
-  promptFiles: Record<string, string>,
-  check: (info: {
-    calls: string[][];
-    prompts: string[];
-    folder: string;
-  }) => void,
-): Promise<void> {
-  const fake = createFakeOmp();
-  const root = path.dirname(fake.binary);
-  const storedDir = path.join(root, "stored-home");
-  fs.mkdirSync(storedDir, { recursive: true });
-  const harness = new OmpHarness({
-    retention: "short",
-    binary: fake.binary,
-    sessionDir: path.join(root, "sessions"),
-    readyTimeoutMs: 5_000,
-  });
-  const { repo, runtime } = await makeHarnessRuntime(
-    "omp",
-    model,
-    harness,
-    promptFiles,
-  );
-  try {
-    const session = makeSession("omp", sessionId, repo.dir, model, storedDir);
-    await runAgentTurn(runtime, {
-      target: resolveTurn(runtime, "implementer", "implementer"),
-      cwd: repo.dir,
-      meta: IMPLEMENT_META,
-      vars: implementerVars,
-      expectation: "any",
-      session,
-      repairTurns: 0,
-      timeouts: silent,
-    });
-    check({
-      calls: fake.invocations().filter((argv) => argv.includes("--mode")),
-      prompts: fake.prompts(),
-      folder: expectedFolder(runtime, IMPLEMENT_META),
-    });
-  } finally {
-    cleanupFlowRepo(repo);
-    fake.cleanup();
-  }
 }

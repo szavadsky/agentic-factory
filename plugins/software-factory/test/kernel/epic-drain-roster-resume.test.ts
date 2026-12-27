@@ -112,15 +112,13 @@ function scriptDrainedLaunch(goalDir: string, harness: FakeHarness): void {
     },
     { when: whenTurn({ step: "subarchitect" }), fallback: true },
   );
-  for (const step of ["pm", "subarchitecthost"]) {
-    harness.script(
-      (req, ctx) => {
-        ctx.writeOutcome(outcome({ summary: `${step} has nothing to add` }));
-        return fakeTurnResult(req);
-      },
-      { when: whenTurn({ step }), fallback: true },
-    );
-  }
+  harness.script(
+    (req, ctx) => {
+      ctx.writeOutcome(outcome({ summary: "pm has nothing to add" }));
+      return fakeTurnResult(req);
+    },
+    { when: whenTurn({ step: "pm" }), fallback: true },
+  );
 }
 
 /** A fresh GoalRun as a relaunch builds it: no in-memory drain handoff. */
@@ -174,7 +172,9 @@ describe("drained-epic roster across a resume", () => {
       try {
         writePlans(goal.goalDir);
         writeTask(goal.goalDir, epicTask("alpha.build", "alpha", "alpha.txt"));
-        const first = new FakeHarness({ id: "fake" });
+        const first = new FakeHarness({
+          id: "fake",
+        });
         const firstRuntime = await makeRuntime(goal.repo, "demo", {
           fake: first,
         });
@@ -226,17 +226,13 @@ describe("drained-epic roster across a resume", () => {
           },
           { when: whenTurn({ step: "subarchitect" }), fallback: true },
         );
-        for (const step of ["pm", "subarchitecthost"]) {
-          second.script(
-            (req, ctx) => {
-              ctx.writeOutcome(
-                outcome({ summary: `${step} has nothing to add` }),
-              );
-              return fakeTurnResult(req);
-            },
-            { when: whenTurn({ step }), fallback: true },
-          );
-        }
+        second.script(
+          (req, ctx) => {
+            ctx.writeOutcome(outcome({ summary: "pm has nothing to add" }));
+            return fakeTurnResult(req);
+          },
+          { when: whenTurn({ step: "pm" }), fallback: true },
+        );
 
         await launch(goal.repo, second, 1);
 
@@ -334,17 +330,13 @@ describe("drained-epic roster across a resume", () => {
         },
         { when: whenTurn({ step: "subarchitect" }), fallback: true },
       );
-      for (const step of ["pm", "subarchitecthost"]) {
-        second.script(
-          (req, ctx) => {
-            ctx.writeOutcome(
-              outcome({ summary: `${step} has nothing to add` }),
-            );
-            return fakeTurnResult(req);
-          },
-          { when: whenTurn({ step }), fallback: true },
-        );
-      }
+      second.script(
+        (req, ctx) => {
+          ctx.writeOutcome(outcome({ summary: "pm has nothing to add" }));
+          return fakeTurnResult(req);
+        },
+        { when: whenTurn({ step: "pm" }), fallback: true },
+      );
 
       await launch(goal.repo, second, 1);
 

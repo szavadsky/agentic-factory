@@ -23,11 +23,7 @@ import {
 } from "../../kernel/rotation-record.js";
 import type { RotationProposal } from "../../kernel/rotation-types.js";
 import type { CliDeps, ParsedArgs } from "../dispatch/types.js";
-import {
-  createRealHarnesses,
-  createRealModelCatalog,
-  resolveHarnessBinaries,
-} from "../harnesses.js";
+import { createRealHarnesses, resolveHarnessBinaries } from "../harnesses.js";
 import { renderRotation } from "./rotate-render.js";
 
 const UNIMPLEMENTED_SUBCOMMANDS: ReadonlySet<string> = new Set();
@@ -131,21 +127,11 @@ async function probeRenderedLegs(
             }),
           ),
         );
-  const catalog =
-    deps.modelCatalog ??
-    (injected
-      ? undefined
-      : createRealModelCatalog(
-          binaries,
-          configs.run.sandbox,
-          roots.recordsRoot,
-        ));
   const { findings, warnings } = await probeLegs({
     configs,
     files,
     harnesses,
     ...(binaries ? { binaries } : {}),
-    ...(catalog ? { catalog } : {}),
   });
   for (const w of warnings) {
     logger.warn(

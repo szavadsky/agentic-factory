@@ -121,7 +121,7 @@ describe("factory prompts --dry-run", () => {
       "delivery-repair",
       "front-type",
       "implementer",
-      "subarchitect-host",
+      "subarchitect",
       "top/resumed/decider",
       "top/resumed/implementer",
       "launch-folder",
@@ -129,7 +129,6 @@ describe("factory prompts --dry-run", () => {
       expect(render(result.out, name)).toContain("CUSTOM-LAUNCH-FOLDER");
     }
     for (const name of [
-      "architect-subarchitects",
       "bootstrap-assignment",
       "digest-steer",
       "gate-last-call",
@@ -140,7 +139,6 @@ describe("factory prompts --dry-run", () => {
       "resume",
       "saga-reminder",
       "standalone-upscope",
-      "subarchitect-agent",
     ]) {
       expect(render(result.out, name)).not.toContain("CUSTOM-LAUNCH-FOLDER");
     }
@@ -284,73 +282,5 @@ describe("factory prompts layer precedence", () => {
     expect(render(result.out, "implementer")).toContain(CODING_RULES);
     expect(result.out).not.toContain("process dir clean-code");
     expect(result.out).not.toContain("repo shadow clean-code");
-  });
-});
-
-/** The harness-facing subarchitect prompts, rendered by one dry-run. */
-async function dryRunSubarchitects(
-  runConfig: string,
-): Promise<{ architect: string; host: string }> {
-  // The launch block exists only at depth 2, so every harness sample states it.
-  write(
-    ".factory/process.yaml",
-    "hierarchy:\n  depth: 2\n  subarchitect: { prompt: subarchitect, repairPrompt: architect-repair, deliverable: epic plan }\n",
-  );
-  write(
-    ".factory/prompts/top/initial/architect.md",
-    "architect subagents={{ subagents }}\n",
-  );
-  write(
-    ".factory/prompts/top/initial/subarchitect-host.md",
-    "host subagents={{ subagents }}\n",
-  );
-  const out = path.join(root, "renders-harness");
-  const result = await runPrompts([
-    "--dry-run",
-    "--repo",
-    root,
-    "--run-config",
-    runConfig,
-    "--out",
-    out,
-  ]);
-  expect(result.code).toBe(0);
-  const read = (name: string) => fs.readFileSync(path.join(out, name), "utf8");
-  return {
-    architect: read("architect.md"),
-    host: read("subarchitect-host.md"),
-  };
-}
-
-describe("factory prompts harness condition", () => {
-  function runConfig(name: string, text: string): string {
-    const file = path.join(root, name);
-    fs.writeFileSync(file, text);
-    return file;
-  }
-
-  const ACPX = `aliases:
-  architect: { harness: acpx-arch, model: test-model }
-harnesses:
-  acpx-arch: { acpx: { agent: test-agent }, compaction: { enabled: false, reason: test prompt only } }
-`;
-
-  const NATIVE = `aliases:
-  architect: { harness: omp, model: test-model }
-`;
-
-  it("keeps the subarchitect block out of the architect prompt for an acpx harness", async () => {
-    const { architect } = await dryRunSubarchitects(
-      runConfig("acpx.yaml", ACPX),
-    );
-    expect(architect).toContain("architect subagents=none");
-  });
-
-  it("renders the subarchitects section into the host prompt and not the architect", async () => {
-    const { architect, host } = await dryRunSubarchitects(
-      runConfig("native.yaml", NATIVE),
-    );
-    expect(architect).toContain("architect subagents=steer");
-    expect(host).toContain("host subagents=steer");
   });
 });

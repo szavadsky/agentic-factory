@@ -1,4 +1,4 @@
-/** Model and fallback checks: registry, catalog probe, effort, auth and quota. */
+/** Model and fallback checks: registry, effort, auth and quota. */
 
 import type { AuthProbe, ModelProbe, ModelRef } from "../../harness/types.js";
 import type { AliasConfig } from "../types.js";
@@ -11,22 +11,6 @@ export function add(
   file = ctx.files.run,
 ): void {
   ctx.findings.push({ file, key, message });
-}
-
-async function modelListed(
-  ctx: AliasContext,
-  harness: string,
-  model: string,
-): Promise<boolean> {
-  if (!ctx.catalog) return true;
-  const key = `${harness}\u0000${model}`;
-  let pending = ctx.modelCache.get(key);
-  if (!pending) {
-    pending = ctx.catalog(harness, model);
-    ctx.modelCache.set(key, pending);
-    pending.catch(() => ctx.modelCache.delete(key));
-  }
-  return pending;
 }
 
 async function liveProbe(
@@ -71,9 +55,9 @@ interface CheckedModel {
 }
 
 /**
- * Checks one model, preferring the harness's live session probe and falling
- * back to the binary catalog for the model list. Effort is opaque: the kernel
- * compares the configured string only against what the probe reports.
+ * Checks one model against the harness's live session probe. Effort is opaque:
+ * the kernel compares the configured string only against what the probe reports.
+ * A harness without a probe (an injected one) leaves the model unchecked.
  */
 export async function checkedModel(
   ctx: AliasContext,
@@ -101,21 +85,6 @@ export async function checkedModel(
     return { effort: live.effort, modelEffort: live.modelEffort };
   }
 
-  let listed = true;
-  try {
-    listed = await modelListed(ctx, harness, model);
-  } catch (err) {
-    add(ctx, `${key}.model`, `cannot list models: ${(err as Error).message}`);
-    return undefined;
-  }
-  if (!listed) {
-    add(
-      ctx,
-      `${key}.model`,
-      `${label} "${model}" is not listed by harness "${harness}"`,
-    );
-    return undefined;
-  }
   return {};
 }
 

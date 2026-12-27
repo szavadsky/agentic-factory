@@ -2,16 +2,12 @@
  * The boundary's public shapes: the consult's result and options, the mutable
  * context its phases share, the epic consult and its failure, the recorded
  * hashes a pack carries, one architect turn's result, the spike steer's
- * verdict, the steered hosting contract and a boundary turn's meta.
+ * verdict and a boundary turn's meta.
  */
-import type { z } from "zod";
-import type { LiveAgents, SubagentInfo } from "../harness/types.js";
-import type { AcceptanceFacts } from "./acceptance/types.js";
 import type { ArchiveReport } from "./context-archive-types.js";
 import type { PackSection } from "./context-pack/types.js";
 import type { IntentChange } from "./context-pack.js";
 import type { DrainedEpic } from "./dispatch-types.js";
-import type { InvocationSchemaContract } from "./invocation-schema-types.js";
 import type { Steer } from "./mailbox.js";
 import type { PlanFile } from "./plan-file.js";
 import type { PlanSnapshot } from "./pm.js";
@@ -22,7 +18,6 @@ import type {
   KernelRuntime,
   Outcome,
   PlanReviewFinding,
-  SpawnRef,
   State,
   StepRecord,
   TaskFile,
@@ -103,8 +98,6 @@ export interface ConsultContext {
   plansBefore?: PlanSnapshot[];
   planBefore?: string | null;
   architect?: ArchitectTurnResult;
-  /** Epics a steered child already consulted inside the architect's session. */
-  steeredDone?: Map<string, EpicConsult>;
   consults?: EpicConsult[];
   /** The flow continues the architect's session after its turn: compaction waits for the last such step. */
   sharedArchitectSession?: boolean;
@@ -171,65 +164,6 @@ export type SpikeSteerAction = "architect" | "handled" | "skip";
 export interface EpicPack {
   rel: string;
   shownConcerns: string[];
-}
-
-/** One epic's consult, handed to a live child of the architect's session. */
-export interface SteeredConsult {
-  epic: string;
-  plan: PlanFile;
-  planBefore: string | null;
-  /** What this child's delivery is judged with, as written to its launch folder. */
-  facts: AcceptanceFacts;
-  /** The offer its narrowing notes are judged against. */
-  contract: InvocationSchemaContract;
-  name: string;
-  outcomePath: string;
-  /** The full consult the script steers over IRC. */
-  prompt: string;
-  /** UTF-8 bytes of the pushed instruction. */
-  promptBytes: number;
-  /** Absolute path of this child's launch folder. */
-  folderPath: string;
-  /** The concern ids this child's epic pack carried; recorded on its turn. */
-  shownConcerns: string[];
-  child?: SubagentInfo;
-  /** The child spawns the subarchitect's session reported while hosted. */
-  spawns?: SpawnRef[];
-  /** A failed registry read that may have left the spawns incomplete. */
-  spawnsNote?: string;
-}
-
-/** The inputs a consult shares with the hosting preparation. */
-export interface SteeredConsultOpts {
-  iteration: number;
-  turn: string;
-  goalPlanFile: PlanFile;
-  /** The shared plan text the epic packs render their debts from. */
-  planText: string;
-  digestPath?: string;
-  tasks: readonly TaskFile[];
-  state: State;
-  records: readonly StepRecord[];
-  /** Pending steers per epic: a child sees only its own epic's. */
-  steers: ReadonlyMap<string, readonly Steer[]>;
-  /** Test seam; production derives the subarchitect kernel outcome schema. */
-  outcomeSchema?: z.ZodType<Outcome>;
-}
-
-/**
- * The live host's contract: one named child per selected epic, a first consult
- * included, the architect prompt's launch rows and agent definition, and the
- * start/stop pairing around the host turn.
- */
-export interface SteeredHosting {
-  consults: SteeredConsult[];
-  agents: { name: string; markdown: string }[];
-  /** Formatted `- epic ...` rows for the `include/architect/subarchitects` partial. */
-  subarchitects: string;
-  /** Starts the IRC monitor; a child is steered when the registry admits it. */
-  start(agents: LiveAgents): void;
-  /** Ends the monitor after the owning turn closes and reports why a child was not steered. */
-  stop(): Promise<string[]>;
 }
 
 export interface BoundaryTurnMeta {

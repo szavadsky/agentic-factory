@@ -1,0 +1,14 @@
+# Harness profile; see omp.yaml for the format.
+acpx:
+  # The CLI serves ACP itself; acpx's built-in route needs a separate server
+  # binary that has no Windows build and forwards /compact to the model.
+  agent: agy acp
+  raw: true
+  compact: true
+  effort: { configId: thought_level }
+  usage: { cache: true }
+  stateDirs: [~/.gemini]
+options:
+  args: [--approve-all, --no-fs]
+compaction:
+  verdict: { silent: true }

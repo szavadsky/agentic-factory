@@ -16,16 +16,14 @@ export type Caps = {
   /** A resumed session keeps working when the next turn names another model on this harness. */
   resumeAcrossModels: boolean;
   compact: "none" | "local" | "server";
-  subagents: "none" | "spawn" | "steer";
   structuredOutput: "none" | "native";
   usage: { cache: boolean; cost: boolean };
 };
 
 /**
- * Provider cache TTL, omp's `providers.cacheRetention` enum
- * (`auto|short|long|none`). The run config declares it; no adapter or kernel
- * default stands in. `auto` is the provider's own default, so its window is
- * unknown to the factory; `none` disables caching.
+ * Provider cache TTL (`auto|short|long|none`). The run config declares it; no
+ * adapter or kernel default stands in. `auto` is the provider's own default,
+ * so its window is unknown to the factory; `none` disables caching.
  */
 export const CACHE_TTLS = ["auto", "short", "long", "none"] as const;
 export type CacheTtl = (typeof CACHE_TTLS)[number];
@@ -96,6 +94,7 @@ export type Stop =
         | "overflow"
         | "timeout"
         | "unavailable"
+        // Only in records of earlier releases; an empty turn now stops as "rate".
         | "glitch"
         | "protocol"
         | "killed";
@@ -183,8 +182,10 @@ export type SessionRef = {
    * a later turn reports the delta. Adapters without cumulative counters omit it.
    */
   cumulativeUsage?: Usage;
-  /** Harness-managed session home; resume resolves against it, not the current launch dir. */
-  dir?: string;
+  /** Context size the harness last reported for this session, in tokens. */
+  contextTokens?: number;
+  /** Context size before a compaction the next turn still has to prove. */
+  compactedFrom?: number;
 };
 
 /** One call to the harness, after fallback expansion. */
@@ -207,40 +208,19 @@ export type AdapterTurnResult = Omit<TurnResult, "attempts"> & {
 
 /**
  * One model a single call actually served, with the tokens it served. A
- * harness-native chain (omp's `@` aliases) can switch models inside one call;
- * these entries are measurement only — routing, admission and fallback
- * accounting keep using the requested alias.
+ * harness-native chain (a harness's own model aliases) can switch models
+ * inside one call; these entries are measurement only — routing, admission
+ * and fallback accounting keep using the requested alias.
  */
 export interface ServedUsage {
   model: ModelRef;
   usage: Usage;
 }
 
-/** One live child of a running turn, as the harness's own registry names it. */
-export interface SubagentInfo {
-  /** The spawn `name`, the id IRC addresses. */
-  id: string;
-  /** The agent definition the child runs. */
-  agent: string;
-  status: string;
-  sessionFile?: string;
-}
-
-/**
- * The live handles of a turn that is still running: its children and its own
- * session. Available only through `TurnRequest.onLive`: once the owning
- * process closes, a fresh resume has an empty registry and a parked child is
- * reachable only by name through the model-side `agent://` path.
- */
-export interface LiveAgents {
-  list(): Promise<SubagentInfo[]>;
-  steer(id: string, message: string): Promise<void>;
-  /**
-   * Queue a steering message into the turn's own session, delivered at the
-   * agent's next step. Absent when the harness can steer only its children:
-   * the caller then queues the message for the session's next turn instead.
-   */
-  steerSession?(message: string): Promise<void>;
+/** The live handle of a turn that is still running; it dies with the turn. */
+export interface LiveTurn {
+  /** Adds text to the running turn. Rejects when nothing was sent. */
+  steer(text: string): Promise<void>;
 }
 
 /**
@@ -258,7 +238,6 @@ export interface TurnRequest {
   model: ModelRef;
   effort?: string;
   cwd: string;
-  system?: string;
   prompt: string;
   /**
    * De-novo ask sent when a resumed launch cannot load its session and
@@ -303,12 +282,11 @@ export interface TurnRequest {
   /** Harness configuration passed through untouched. */
   opaque?: unknown;
   /**
-   * Harnesses that can steer (`Caps.subagents === "steer"`) call this once the
-   * launch is live and before the prompt, so the caller can steer the turn's
-   * session or the children it spawns. The handle dies with the turn; a
-   * harness that cannot steer never calls it.
+   * Called once the prompt is on its way, when the harness can take text
+   * mid-turn, so the caller can steer the running turn. A harness that cannot
+   * never calls it.
    */
-  onLive?: (agents: LiveAgents) => void;
+  onLive?: (turn: LiveTurn) => void;
   /**
    * Called once the harness knows the model received this turn's prompt: its
    * first output answering it. A turn that ends before that never calls it.
@@ -389,7 +367,7 @@ export interface CompactResult {
 
 /**
  * The handles one harness child's shared exit path needs: stdin close, group
- * kill and the leader's exit. Omp and acpx share `closeHarnessChild` through it.
+ * kill and the leader's exit.
  */
 export interface HarnessExitHandle {
   /** Closes stdin (drains accepted commands); no-op when stdin is ignored. */

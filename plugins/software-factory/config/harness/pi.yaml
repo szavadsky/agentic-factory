@@ -1,0 +1,17 @@
+# Harness profile; see omp.yaml for the format.
+acpx:
+  # acpx's built-in route pins an adapter that offers no effort above xhigh.
+  agent: pi-acp
+  package: pi-acp
+  raw: true
+  compact: true
+  effort: { configId: thought_level }
+  # The prompt result carries no usage.
+  usage: { cache: true, command: "/session" }
+  stateDirs: [~/.pi]
+options:
+  args: [--approve-all]
+compaction:
+  verdict:
+    done: '^Compaction completed\.\s+Tokens before: (?<before>[\d,]+)'
+    noop: "Nothing to compact|Already compacted"

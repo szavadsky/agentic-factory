@@ -2,13 +2,9 @@ import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { createRealModelCatalog } from "../../src/cli/harnesses.js";
 import { type RunProcessOptions, runProcess } from "../../src/core/proc.js";
 import type { SandboxCommand } from "../../src/core/os/index.js";
 import { AcpxHarness } from "../../src/harness/acpx/harness.js";
-import { OmpHarness } from "../../src/harness/omp/harness.js";
-import { OmpRpc } from "../../src/harness/omp/rpc.js";
-import { writeStubExecutable } from "../helpers/stub-exe.js";
 import { makeTmp } from "../helpers/tmp.js";
 import { createAcpxStub } from "./acpx-stub.js";
 import { BWRAP, bwrapBase, recordingWrapper } from "./sandbox-helpers.js";
@@ -55,82 +51,6 @@ function writeAcrossBinds(allowed: string, outside: string): string {
   ].join("; ");
 }
 
-/** A ready-speaking omp stub that checks its env and attempts rw/ro writes. */
-function fakeOmp(
-  dir: string,
-  opts: {
-    envFile: string;
-    probePathsFile?: string;
-    writeTargets?: string[];
-    seenFile?: string;
-  },
-): string {
-  return writeStubExecutable(
-    dir,
-    "fake-omp.js",
-    `
-import fs from "node:fs";
-import path from "node:path";
-${opts.seenFile ? `fs.appendFileSync(${JSON.stringify(opts.seenFile)}, JSON.stringify(process.argv.slice(2)) + "\\n");` : ""}
-if (process.argv.includes("models") && process.argv.includes("--json")) {
-  fs.writeFileSync(${JSON.stringify(opts.probePathsFile ?? path.join(dir, "models-env.json"))}, JSON.stringify(process.env));
-  process.stdout.write(JSON.stringify({ models: [{ provider: "fake", id: "m1", selector: "fake/m1", thinking: ["low"] }] }) + "\\n");
-  process.exit(0);
-}
-if (process.argv.includes("--version")) {
-  process.stdout.write("19.1.0\\n");
-  process.exit(0);
-}
-if (process.argv.includes("token")) {
-  fs.writeFileSync(${JSON.stringify(opts.probePathsFile ?? path.join(dir, "token-env.json"))}, JSON.stringify(process.env));
-  process.exit(0);
-}
-fs.writeFileSync(${JSON.stringify(opts.envFile)}, JSON.stringify(process.env));
-const targets = ${JSON.stringify(opts.writeTargets ?? [])};
-const results = {};
-for (const target of targets) {
-  try {
-    fs.writeFileSync(path.join(target, "probe.txt"), "ok");
-    results[target] = "ok";
-  } catch (err) {
-    results[target] = err?.code ?? "err";
-  }
-}
-if (targets.length > 0) {
-  fs.writeFileSync(path.join(path.dirname(${JSON.stringify(opts.envFile)}), "write-results.json"), JSON.stringify(results));
-}
-process.stdout.write(JSON.stringify({ type: "ready", protocolVersion: 1 }) + "\\n");
-process.stdin.setEncoding("utf8");
-let buf = "";
-let prompted = false;
-process.stdin.on("data", (chunk) => {
-  buf += chunk;
-  while (buf.includes("\\n")) {
-    const idx = buf.indexOf("\\n");
-    const line = buf.slice(0, idx).trim();
-    buf = buf.slice(idx + 1);
-    if (!line) continue;
-    const req = JSON.parse(line);
-    if (req.type === "prompt") {
-      prompted = true;
-      process.stdout.write(JSON.stringify({ type: "message_end", message: { role: "assistant", stopReason: "stop", usage: { input: 10, output: 5 }, content: [{ type: "text", text: "ok" }] } }) + "\\n");
-      process.stdout.write(JSON.stringify({ type: "prompt_result", id: req.id, status: "completed" }) + "\\n");
-    } else if (req.type === "get_session_stats") {
-      const tokens = prompted ? { input: 10, output: 5 } : { input: 0, output: 0 };
-      process.stdout.write(JSON.stringify({ type: "response", id: req.id, success: true, data: { tokens } }) + "\\n");
-    } else if (req.type === "get_last_assistant_text") {
-      process.stdout.write(JSON.stringify({ type: "response", id: req.id, success: true, data: { text: "ok" } }) + "\\n");
-    } else if (req.type === "get_state") {
-      process.stdout.write(JSON.stringify({ type: "response", id: req.id, success: true, data: { sessionId: "s1" } }) + "\\n");
-    } else {
-      process.stdout.write(JSON.stringify({ type: "response", id: req.id, success: true, data: {} }) + "\\n");
-    }
-  }
-});
-`,
-  );
-}
-
 describe("RunProcessOptions.sandbox", () => {
   it.skipIf(!BWRAP)(
     "refuses writes outside its binds when sandbox is passed",
@@ -174,133 +94,6 @@ describe("RunProcessOptions.sandbox", () => {
 });
 
 describe("per-turn harness and probe wrapping", () => {
-  it.skipIf(!BWRAP)(
-    "wraps omp turns with per-turn binds and blocks writes outside them",
-    async () => {
-      const root = makeTmp("sandbox-omp-");
-      try {
-        await withScopedTmp(root, async (tmpDir) => {
-          const cwd = path.join(root, "cwd");
-          const sessionDir = path.join(root, "sessions");
-          const recordsRoot = path.join(root, "records");
-          const outcomeDir = path.join(recordsRoot, "demo", "00001-turn");
-          const addDir = path.join(root, "add-dir");
-          const outside = path.join(root, "outside");
-          const log = path.join(root, "wrapper.log");
-          for (const d of [cwd, sessionDir, outcomeDir, addDir, outside]) {
-            fs.mkdirSync(d, { recursive: true });
-          }
-
-          const base = bwrapBase([
-            "--setenv",
-            "FACTORY_SANDBOX_MARKER",
-            "wrapped",
-          ]);
-          const sandbox: SandboxCommand = {
-            binary: recordingWrapper(root, log),
-            args: base.args,
-          };
-          const envFile = path.join(cwd, "omp-env.json");
-          const probeFile = path.join(tmpDir, "probe-env.json");
-          const seenFile = path.join(tmpDir, "seen-argv.jsonl");
-          const binary = fakeOmp(root, {
-            envFile,
-            probePathsFile: probeFile,
-            seenFile,
-            writeTargets: [
-              cwd,
-              outcomeDir,
-              sessionDir,
-              addDir,
-              tmpDir,
-              recordsRoot,
-              outside,
-            ],
-          });
-
-          const omp = new OmpHarness({
-            binary,
-            sessionDir,
-            retention: "short",
-            sandbox,
-            recordsRoot,
-          });
-          const res = await omp.turn({
-            model: { id: "fake/m1" },
-            cwd,
-            prompt: "hello",
-            outcomePath: path.join(outcomeDir, "outcome.yaml"),
-            addDirs: [addDir],
-            records: { root: recordsRoot, grant: false },
-            onLive: () => {},
-            timeouts: { responseMs: 0, noProgressMs: 10_000, abortMs: 30_000 },
-          });
-
-          expect(res.stop.kind).toBe("done");
-          expect(
-            JSON.parse(fs.readFileSync(envFile, "utf8")).FACTORY_SANDBOX_MARKER,
-          ).toBe("wrapped");
-          expect(
-            JSON.parse(
-              fs.readFileSync(path.join(cwd, "write-results.json"), "utf8"),
-            ),
-          ).toEqual({
-            [cwd]: "ok",
-            [outcomeDir]: "ok",
-            [sessionDir]: "ok",
-            [addDir]: "ok",
-            [tmpDir]: "ok",
-            [recordsRoot]: "EROFS",
-            [outside]: "EROFS",
-          });
-          expect(fs.existsSync(path.join(recordsRoot, "probe.txt"))).toBe(
-            false,
-          );
-          expect(fs.existsSync(path.join(outside, "probe.txt"))).toBe(false);
-
-          await omp.probe({ id: "fake/m1" });
-          await omp.auth({ id: "fake/m1" });
-          const catalog = createRealModelCatalog(
-            { omp: binary },
-            sandbox,
-            recordsRoot,
-          );
-          expect(await catalog("omp", "fake/m1")).toBe(true);
-          const invocations = fs
-            .readFileSync(log, "utf8")
-            .trim()
-            .split("\n")
-            .filter(Boolean);
-          const seen = fs
-            .readFileSync(seenFile, "utf8")
-            .trim()
-            .split("\n")
-            .map((line) => JSON.parse(line) as string[]);
-          // Every omp spawn the stub saw went through the wrapper.
-          expect(seen.length).toBe(invocations.length);
-          expect(seen.length).toBeGreaterThanOrEqual(5);
-          const home = os.homedir();
-          const ompBind = `--bind ${path.join(home, ".omp")} ${path.join(home, ".omp")}`;
-          expect(invocations.every((line) => line.includes(ompBind))).toBe(
-            true,
-          );
-          expect(
-            invocations.every((line) =>
-              line.includes(`--tmpfs ${recordsRoot}`),
-            ),
-          ).toBe(true);
-          expect(
-            invocations.every((line) =>
-              line.includes(`--remount-ro ${recordsRoot}`),
-            ),
-          ).toBe(true);
-        });
-      } finally {
-        fs.rmSync(root, { recursive: true, force: true });
-      }
-    },
-  );
-
   it.skipIf(!BWRAP)(
     "wraps acpx setup, prompt, usage and probes with per-turn and agent state binds",
     async () => {
@@ -391,38 +184,6 @@ describe("per-turn harness and probe wrapping", () => {
             stub.cleanup();
           }
         });
-      } finally {
-        fs.rmSync(root, { recursive: true, force: true });
-      }
-    },
-  );
-
-  it.skipIf(!BWRAP)(
-    "accepts direct sandbox option on OmpRpc.launch",
-    async () => {
-      const root = makeTmp("sandbox-rpc-");
-      try {
-        const envFile = path.join(root, "rpc-env.json");
-        const sandbox = bwrapProfile([root]);
-        sandbox.args = [
-          ...sandbox.args,
-          "--setenv",
-          "FACTORY_SANDBOX_MARKER",
-          "wrapped",
-        ];
-        const rpc = await OmpRpc.launch(
-          {
-            binary: fakeOmp(root, { envFile }),
-            args: [],
-            cwd: root,
-            sandbox,
-          },
-          5_000,
-        );
-        await rpc.close();
-        expect(
-          JSON.parse(fs.readFileSync(envFile, "utf8")).FACTORY_SANDBOX_MARKER,
-        ).toBe("wrapped");
       } finally {
         fs.rmSync(root, { recursive: true, force: true });
       }

@@ -11,7 +11,7 @@ export const sessionsConfigSchema = z
     dir: z.string().default(""),
     keepRuns: z.number().int().nonnegative().default(5),
     /**
-     * Provider cache TTL from omp's enum. A declared sessions block must
+     * Provider cache TTL. A declared sessions block must
      * state it; an absent block keeps the factory's short window.
      */
     retention: z.enum(CACHE_TTLS),

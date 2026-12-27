@@ -8,7 +8,6 @@ import { configPromptVars } from "./prompt-config-vars.js";
 import { packageArtifactVars } from "./prompt-contract-config.js";
 import { PROMPT_VARS } from "./prompt-var-registry.js";
 import type { PromptLibrary } from "./prompts-types.js";
-import { resolveRoleAlias } from "./role-alias.js";
 import { sagaReminderVar } from "./saga-reminder.js";
 import type { ConfigBundle, LaunchTarget } from "./types.js";
 
@@ -44,22 +43,6 @@ function pathVars(
     parent_plan_path: path.join(goal, "plan.md"),
     context_data_path: path.join(goal, "status.json"),
   };
-}
-
-/**
- * The `subagents` sample for the architect alias's harness: an acpx-bound
- * harness advertises no subagent surface, so it renders the generic launch
- * text; the native adapter carries its own named subagents, so the sample
- * renders the steering variant it can reach. A config without the alias is
- * the harness-agnostic default `none`. The samples cannot probe a binary, so
- * they never claim `spawn`.
- */
-function sampledSubagents(configs: ConfigBundle): string {
-  const step = configs.process.boundary.architect;
-  const resolved = resolveRoleAlias(step, configs.run.aliases) ?? "pm";
-  const alias = configs.run.aliases[resolved];
-  if (!alias) return "none";
-  return configs.run.harnesses?.[alias.harness]?.acpx ? "none" : "steer";
 }
 
 /**
@@ -108,7 +91,6 @@ export function sampleVars(
     ...pathVars(goal, worktree, roots.recordsRoot),
     ...configPromptVars(configs),
     reviewers: configs.process.architecture.reviewers.join(", "),
-    subagents: sampledSubagents(configs),
     saga_reminder: sagaReminderVar(
       library,
       SAGA_SAMPLE_TASKS,

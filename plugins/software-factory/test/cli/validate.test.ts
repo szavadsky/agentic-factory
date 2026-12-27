@@ -363,7 +363,7 @@ function registerFactoryValidateCrossLayerAliases(): void {
       const file = writeFile(
         root,
         "run.yaml",
-        "aliases:\n  implementer: { harness: omp, model: m }\n",
+        "harnesses: { worker: { acpx: { agent: worker } } }\naliases:\n  implementer: { harness: worker, model: m }\n",
       );
       const result = await runValidate(file);
       expect(result.code).toBe(1);
@@ -421,8 +421,8 @@ function registerFactoryValidateCrossLayerChains(): void {
     "reports a missing fallback alias class",
     withTmp(async (root) => {
       const config = validRunConfig().replace(
-        "implementer: { harness: omp, model: implementer-model }",
-        "implementer: { harness: omp, model: implementer-model, fallbacks: [{ alias: ghost-alias }] }",
+        "implementer: { harness: worker, model: implementer-model }",
+        "implementer: { harness: worker, model: implementer-model, fallbacks: [{ alias: ghost-alias }] }",
       );
       const file = writeFile(root, "run.yaml", config);
       const result = await runValidate(file);
@@ -436,8 +436,8 @@ function registerFactoryValidateCrossLayerChains(): void {
     "reports a missing escalation alias class",
     withTmp(async (root) => {
       const config = validRunConfig().replace(
-        "implementer: { harness: omp, model: implementer-model }",
-        "implementer: { harness: omp, model: implementer-model, escalateTo: ghost-escalation }",
+        "implementer: { harness: worker, model: implementer-model }",
+        "implementer: { harness: worker, model: implementer-model, escalateTo: ghost-escalation }",
       );
       const file = writeFile(root, "run.yaml", config);
       const result = await runValidate(file);

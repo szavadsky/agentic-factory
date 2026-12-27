@@ -281,9 +281,6 @@ export function promptLibraryForLayers(
     // Renderer default for the project type; empty when the process config
     // does not declare one.
     project_type: process.projectType ?? "",
-    // A render that knows no harness gets the generic launch text; the
-    // steered hierarchy supplies `steer` for its own block and definition.
-    subagents: "none",
   };
   let library: PromptLibrary | undefined;
   defineLazyPromptVar(defaults, "task_frontmatter", () => {

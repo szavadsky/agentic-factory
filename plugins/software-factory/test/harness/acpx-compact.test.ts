@@ -225,6 +225,7 @@ function registerAcpxHarnessSessionCompactionPart4(): void {
   it("treats agent-a's Nothing to compact as a usable session, not a failure", async () => {
     const stub = createAcpxStub({ compact: "nothing" });
     const harness = new AcpxHarness({
+      compactVerdict: { noop: "Nothing to compact" },
       retention: "short" as const,
       id: "agent-a",
       binary: stub.binary,
@@ -329,7 +330,7 @@ function registerAcpxHarnessSessionCompactionPart6(): void {
 
 function registerAcpxHarnessSessionCompactionPart7(): void {
   it("sends the configured compact command instead of /compact", async () => {
-    const stub = createAcpxStub();
+    const stub = createAcpxStub({ compactCommand: "/compact-now" });
     const harness = new AcpxHarness({
       retention: "short" as const,
       id: "agent-a",

@@ -65,8 +65,9 @@ const flag = (names) => {
   return undefined;
 };
 const promptFile = flag(["-f", "--file"]);
-const prompt = promptFile === "-" ? fs.readFileSync(0, "utf8") : (args[args.length - 1] ?? "");
-fs.appendFileSync(logPath, JSON.stringify(promptFile === "-" ? { args, prompt } : { args }) + "\\n");
+const steering = args.includes("steer");
+const prompt = steering || promptFile === "-" ? fs.readFileSync(0, "utf8") : (args[args.length - 1] ?? "");
+fs.appendFileSync(logPath, JSON.stringify(steering || promptFile === "-" ? { args, prompt } : { args }) + "\\n");
 const ownerRecordDelayMs = ${js.ownerRecordDelayJs}; if (ownerRecordDelayMs > 0) await new Promise((resolve) => setTimeout(resolve, ownerRecordDelayMs)); recordStubOwner(${JSON.stringify(path.join(dir, STUB_OWNERS))}); fs.writeFileSync(readyPath, "ready");
 const emit = (frame) => fs.writeSync(1, JSON.stringify(frame) + "\\n"); // Synchronous: process.exit() right after an async pipe write can drop the frame.
 const session = flag(["-s", "--session"]);
@@ -211,6 +212,10 @@ if (args.includes("set")) {
   process.exit(0);
 }
 
+if (steering) {
+  fs.writeFileSync(path.join(stateDir, "steer-" + session), "");
+  process.exit(${opts.steer === "accept" ? 0 : 1});
+}
 if (args.includes("cancel")) {
   if (cancelCommand === "hang") {
     ${STUB_HANG}
@@ -272,6 +277,23 @@ if (mode === "await_cancel" || mode === "await_cancel_started") {
   process.exit(0);
 }
 
+// acpx prints its steering request and the agent's answer on the running
+// prompt's stream. An agent that took the steer then says nothing more here;
+// one that refused it goes on and finishes.
+if (mode === "steered") {
+  startPrompt();
+  while (!fs.existsSync(path.join(stateDir, "steer-" + session))) {
+    await new Promise((resolve) => setTimeout(resolve, 20));
+  }
+  emit({ jsonrpc: "2.0", id: 8, method: "_session/steering", params: { sessionId } });
+  if (${opts.steer === "accept"}) {
+    emit({ jsonrpc: "2.0", id: 8, result: { outcome: "injected" } });
+    emit({ jsonrpc: "2.0", method: "session/update", params: { sessionId, update: { sessionUpdate: "user_message_chunk", content: { type: "text", text: "Silent 9 min" } } } });
+    ${STUB_HANG}
+  }
+  emit({ jsonrpc: "2.0", id: 8, error: { code: -32603, message: "cannot steer now" } });
+}
+
 // A slash command is the whole prompt: answer it with the adapter's frames.
 if (prompt === "/session") {
   if (!session || !fs.existsSync(sessionFile(session))) {
@@ -304,7 +326,7 @@ if (prompt === "/session") {
   emit({ jsonrpc: "2.0", id: 7, result: { stopReason: "end_turn" } });
   process.exit(0);
 }
-if (prompt === "/compact") {
+if (prompt === ${JSON.stringify(opts.compactCommand ?? "/compact")}) {
   if (compactMode === "nothing") {
     emit({ jsonrpc: "2.0", id: null, error: { code: -32603, message: "Internal error", data: { details: "agent compact failed: Nothing to compact (session too small)" } } });
     process.exit(1);
@@ -315,7 +337,10 @@ if (prompt === "/compact") {
   }
   startPrompt();
   addSessionUsage(session, compactUsage);
-  chunk("Compaction completed.\\nTokens before: 55832", "msg_compact");
+  if (compactMode === "ok") {
+    emit({ jsonrpc: "2.0", method: "session/update", params: { sessionId, update: { sessionUpdate: "compaction_update", status: "completed" } } });
+  }
+  if (compactMode !== "bare") chunk("Compaction completed.\\nTokens before: 55832", "msg_compact");
   emit({ jsonrpc: "2.0", id: 7, result: { stopReason: "end_turn" } });
   process.exit(0);
 }
@@ -325,7 +350,8 @@ if (nestedAgent) {
   const nested = spawnSync(nestedAgent.binary, nestedAgent.args ?? [], {
     windowsHide: true,
     env: { ...process.env, ...(nestedAgent.env ?? {}) },
-    stdio: "inherit",
+    input: prompt,
+    stdio: ["pipe", "inherit", "inherit"],
   });
   if (nested.error) {
     fs.writeSync(2, "nested agent spawn failed: " + String(nested.error) + "\\n");
@@ -380,8 +406,11 @@ if (mode === "cancelled") {
 if (omitPromptResult) {
   process.exit(promptExitCode);
 }
+if (prompt.includes("[[tool]]")) {
+  emit({ jsonrpc: "2.0", method: "session/update", params: { sessionId, update: { sessionUpdate: "tool_call", toolCallId: "t1", title: "read", status: "completed" } } });
+}
 if (usage) {
-  emit({ jsonrpc: "2.0", method: "session/update", params: { sessionId, update: { sessionUpdate: "usage_update", used: 5927, size: 950000, ...(cost ? { cost } : {}) } } });
+  emit({ jsonrpc: "2.0", method: "session/update", params: { sessionId, update: { sessionUpdate: "usage_update", used: Number(/\\[\\[used:(\\d+)\\]\\]/.exec(prompt)?.[1] ?? 5927), size: 950000, ...(cost ? { cost } : {}) } } });
   emit({ jsonrpc: "2.0", id: 7, result: { stopReason, usage } });
 } else {
   emit({ jsonrpc: "2.0", id: 7, result: { stopReason } });

@@ -169,17 +169,19 @@ describe("acpx prerequisites on the built-in positional route", () => {
       fixtureRun("unused-run.yaml"),
     );
     try {
-      const [unused] = Object.keys(configs.run.harnesses ?? {});
+      const unused = Object.keys(configs.run.harnesses ?? {}).find(
+        (id) => id !== "worker",
+      );
       if (!unused) throw new Error("fixture declares no acpx block");
       await preflight({
         configs,
         paths,
         store,
         harnesses: new Map<string, Harness>([
-          ["omp", new FakeHarness({ id: "omp" })],
+          ["worker", new FakeHarness({ id: "worker" })],
           [unused, acpxHarness(configs, stub, unused)],
         ]),
-        binaries: { omp: process.execPath, [unused]: stub.binary },
+        binaries: { worker: process.execPath, [unused]: stub.binary },
         baseGates: false,
       });
       expect(stub.invocations()).toEqual([]);

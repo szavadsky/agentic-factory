@@ -29,3 +29,4 @@
 - **Host speed**: how fast this machine performs the key operations at the start of a run (see MeasuredHostSpeed).
 - **Plan checker / plan reviewer**: the plan checker is the orchestration role that decides whether the plan is complete (see PlanCompletenessChecker); the plan reviewer is the optional reviewer of the architect's output (see AdvisoryPlanReview).
 - **Code reviewer / delivery reviewer**: the architecture-level reviewers of the code and of what the customer gets (see ArchitectureRoleAllocation); the task's own **Reviewer** is separate.
+- **Harness profile**: the data that sets one harness apart — a partial harness entry shipped as one YAML file, overlaid by the repo and the run config; adding a harness is adding one (see AcpxDefaultAndAdapterPolicy).

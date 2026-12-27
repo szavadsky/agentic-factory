@@ -64,7 +64,7 @@ describe("turnSandbox profile builder", () => {
           cwd,
           outcomeDir,
           sessionDir,
-          extraRw: [addDir, cwd, "", "  ", "~/.omp"],
+          extraRw: [addDir, cwd, "", "  ", "~/.worker"],
           records: { root: recordsRoot, grant: false },
         },
       );
@@ -76,7 +76,7 @@ describe("turnSandbox profile builder", () => {
           cwd,
           sessionDir,
           addDir,
-          path.join(os.homedir(), ".omp"),
+          path.join(os.homedir(), ".worker"),
           outcomeDir,
         ]),
       );

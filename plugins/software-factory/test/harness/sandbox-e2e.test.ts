@@ -1,3 +1,4 @@
+import { createAcpxStub } from "./acpx-stub.js";
 import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
@@ -54,117 +55,76 @@ const CUSTOM_TASK = [
   "",
 ].join("\n");
 
-/** Fake omp binary that honors --cwd and writes feat.txt + outcome.yaml inside the turn. */
-function fakeOmpForGoal(
+/** Fake worker binary that writes feat.txt + outcome.yaml inside the turn. */
+function sandboxAgent(
   dir: string,
   goalDir: string,
   recordsRoot: string,
 ): string {
-  const binary = path.join(dir, "fake-omp-goal.js");
+  const binary = path.join(dir, "fake-worker-goal.js");
   const pack = path.join(goalDir, contextPackRelPath(1));
   fs.writeFileSync(
     binary,
     `#!/usr/bin/env bun
 import fs from "node:fs";
 import path from "node:path";
-function argValue(flag) {
-  const idx = process.argv.indexOf(flag);
-  return idx >= 0 ? process.argv[idx + 1] : undefined;
-}
-if (process.argv.includes("models") && process.argv.includes("--json")) {
-  process.stdout.write(JSON.stringify({ models: [{ provider: "fake", id: "m1", selector: "fake/m1" }] }) + "\\n");
-  process.exit(0);
-}
-if (process.argv.includes("--version")) {
-  process.stdout.write("19.1.0\\n");
-  process.exit(0);
-}
-if (process.argv.includes("token")) process.exit(0);
-
-const cwd = argValue("--cwd") || process.cwd();
+const cwd = process.cwd();
 const seededRecord = path.join(${JSON.stringify(recordsRoot)}, "seeded", "record.yaml");
 if (process.env.FACTORY_SANDBOX_MARKER !== "wrapped") {
   throw new Error("expected FACTORY_SANDBOX_MARKER=wrapped");
 }
-process.stdout.write(JSON.stringify({ type: "ready", protocolVersion: 1 }) + "\\n");
-process.stdin.setEncoding("utf8");
-let buf = "";
-let prompted = false;
-process.stdin.on("data", (chunk) => {
-  buf += chunk;
-  while (buf.includes("\\n")) {
-    const idx = buf.indexOf("\\n");
-    const line = buf.slice(0, idx).trim();
-    buf = buf.slice(idx + 1);
-    if (!line) continue;
-    const req = JSON.parse(line);
-    if (req.type === "prompt") {
-      prompted = true;
-      const match = /- outcome: (.+)/.exec(req.message);
-      const rawOutcomePath = (match?.[1] ?? "").split(String.fromCharCode(96)).join("").trim();
-      // The step is named by the record dir alone: a parent path may carry any slug.
-      const recordStep = path.basename(path.dirname(path.dirname(rawOutcomePath)));
-      const folderStep = /steps\\/([^/]+)\\/outcome\\.yaml/.exec(rawOutcomePath)?.[1] ?? "";
-      const stepName = folderStep || recordStep;
-      const isFront = stepName === "front" || stepName.includes("-front-");
-      const isInfra = stepName === "infra" || stepName.includes("-infra-");
-      // Only a step named in process recordsGrant sees the seeded record.
-      let recordVisible = false;
-      try {
-        recordVisible = fs.readFileSync(seededRecord, "utf8").trim() === "seeded";
-      } catch {}
-      if (recordVisible !== isFront) {
-        throw new Error("records visibility for " + rawOutcomePath + ": " + recordVisible);
-      }
-      // The seeded record is read-only even for the granted step.
-      try {
-        fs.appendFileSync(seededRecord, "tamper");
-        throw new Error("records write for " + rawOutcomePath);
-      } catch (err) {
-        if (err instanceof Error && err.message.startsWith("records write")) throw err;
-      }
-      // Verify recordsRoot itself stays read-only inside the turn.
-      let rootBlocked = false;
-      try {
-        fs.writeFileSync(path.join(${JSON.stringify(recordsRoot)}, "breach.txt"), "bad");
-      } catch {
-        rootBlocked = true;
-      }
-      if (!rootBlocked) throw new Error("turn wrote into recordsRoot!");
-      if (rawOutcomePath && isFront) {
-        fs.mkdirSync(path.dirname(${JSON.stringify(pack)}), { recursive: true });
-        fs.writeFileSync(${JSON.stringify(pack)}, "# Front pack\\n\\n- one file\\n", "utf8");
-        fs.writeFileSync(${JSON.stringify(path.join(goalDir, "class.yaml"))}, "class: task\\nslug: feat\\n", "utf8");
-        fs.mkdirSync(${JSON.stringify(path.join(goalDir, "tasks"))}, { recursive: true });
-        fs.writeFileSync(${JSON.stringify(path.join(goalDir, "tasks/feat.md"))}, ${JSON.stringify(CUSTOM_TASK)}, "utf8");
-        fs.writeFileSync(rawOutcomePath, "status: done\\nsummary: classified task\\nconcerns: []\\nforward: []\\n");
-      } else if (rawOutcomePath && isInfra) {
-        fs.writeFileSync(${JSON.stringify(path.join(goalDir, "infra.yaml"))}, "gates: []\\n", "utf8");
-        fs.writeFileSync(rawOutcomePath, "status: done\\nsummary: infra verified\\nconcerns: []\\nforward: []\\n");
-      } else {
-        fs.writeFileSync(path.join(cwd, "feat.txt"), "feat\\n", "utf8");
-        fs.writeFileSync(path.join(cwd, "sandbox-marker.txt"), process.env.FACTORY_SANDBOX_MARKER || "unwrapped");
-        if (rawOutcomePath) {
-          fs.writeFileSync(
-            rawOutcomePath,
-            "status: done\\nsummary: feat implemented\\nchangeSummary: feat implemented\\nconcerns: []\\nforward: []\\n",
-          );
-        }
-      }
-      process.stdout.write(JSON.stringify({ type: "message_end", message: { role: "assistant", stopReason: "stop", usage: { input: 10, output: 5 }, content: [{ type: "text", text: "ok" }] } }) + "\\n");
-      process.stdout.write(JSON.stringify({ type: "prompt_result", id: req.id, status: "completed" }) + "\\n");
-    } else if (req.type === "get_session_stats") {
-      const tokens = prompted ? { input: 10, output: 5 } : { input: 0, output: 0 };
-      process.stdout.write(JSON.stringify({ type: "response", id: req.id, success: true, data: { tokens } }) + "\\n");
-    } else if (req.type === "get_last_assistant_text") {
-      process.stdout.write(JSON.stringify({ type: "response", id: req.id, success: true, data: { text: "ok" } }) + "\\n");
-    } else if (req.type === "get_state") {
-      process.stdout.write(JSON.stringify({ type: "response", id: req.id, success: true, data: { sessionId: "s1" } }) + "\\n");
-    } else {
-      process.stdout.write(JSON.stringify({ type: "response", id: req.id, success: true, data: {} }) + "\\n");
-    }
+const message = fs.readFileSync(0, "utf8");
+const match = /- outcome: (.+)/.exec(message);
+const rawOutcomePath = (match?.[1] ?? "").split(String.fromCharCode(96)).join("").trim();
+// The step is named by the record dir alone: a parent path may carry any slug.
+const recordStep = path.basename(path.dirname(path.dirname(rawOutcomePath)));
+const folderStep = /steps\\/([^/]+)\\/outcome\\.yaml/.exec(rawOutcomePath)?.[1] ?? "";
+const stepName = folderStep || recordStep;
+const isFront = stepName === "front" || stepName.includes("-front-");
+const isInfra = stepName === "infra" || stepName.includes("-infra-");
+// Only a step named in process recordsGrant sees the seeded record.
+let recordVisible = false;
+try {
+  recordVisible = fs.readFileSync(seededRecord, "utf8").trim() === "seeded";
+} catch {}
+if (recordVisible !== isFront) {
+  throw new Error("records visibility for " + rawOutcomePath + ": " + recordVisible);
+}
+// The seeded record is read-only even for the granted step.
+try {
+  fs.appendFileSync(seededRecord, "tamper");
+  throw new Error("records write for " + rawOutcomePath);
+} catch (err) {
+  if (err instanceof Error && err.message.startsWith("records write")) throw err;
+}
+// Verify recordsRoot itself stays read-only inside the turn.
+let rootBlocked = false;
+try {
+  fs.writeFileSync(path.join(${JSON.stringify(recordsRoot)}, "breach.txt"), "bad");
+} catch {
+  rootBlocked = true;
+}
+if (!rootBlocked) throw new Error("turn wrote into recordsRoot!");
+if (rawOutcomePath && isFront) {
+  fs.mkdirSync(path.dirname(${JSON.stringify(pack)}), { recursive: true });
+  fs.writeFileSync(${JSON.stringify(pack)}, "# Front pack\\n\\n- one file\\n", "utf8");
+  fs.writeFileSync(${JSON.stringify(path.join(goalDir, "class.yaml"))}, "class: task\\nslug: feat\\n", "utf8");
+  fs.mkdirSync(${JSON.stringify(path.join(goalDir, "tasks"))}, { recursive: true });
+  fs.writeFileSync(${JSON.stringify(path.join(goalDir, "tasks/feat.md"))}, ${JSON.stringify(CUSTOM_TASK)}, "utf8");
+  fs.writeFileSync(rawOutcomePath, "status: done\\nsummary: classified task\\nconcerns: []\\nforward: []\\n");
+} else if (rawOutcomePath && isInfra) {
+  fs.writeFileSync(${JSON.stringify(path.join(goalDir, "infra.yaml"))}, "gates: []\\n", "utf8");
+  fs.writeFileSync(rawOutcomePath, "status: done\\nsummary: infra verified\\nconcerns: []\\nforward: []\\n");
+} else {
+  fs.writeFileSync(path.join(cwd, "feat.txt"), "feat\\n", "utf8");
+  fs.writeFileSync(path.join(cwd, "sandbox-marker.txt"), process.env.FACTORY_SANDBOX_MARKER || "unwrapped");
+  if (rawOutcomePath) {
+    fs.writeFileSync(
+      rawOutcomePath,
+      "status: done\\nsummary: feat implemented\\nchangeSummary: feat implemented\\nconcerns: []\\nforward: []\\n",
+    );
   }
-});
+}
 `,
     { mode: 0o755 },
   );
@@ -221,7 +181,7 @@ function writeRunConfig(goal: E2EGoal, patch: Record<string, unknown>): void {
 
 describe("sandboxed run leaves git and gates unwrapped", () => {
   it.skipIf(!BWRAP)(
-    "wraps omp turns and probes per turn while git and gates run unwrapped",
+    "wraps worker turns and probes per turn while git and gates run unwrapped",
     async () => {
       const wrapperDir = makeTmp("sandbox-e2e-");
       const prevTmp = {
@@ -231,6 +191,7 @@ describe("sandboxed run leaves git and gates unwrapped", () => {
       };
       const log = path.join(wrapperDir, "invocations.log");
       let goal: E2EGoal | undefined;
+      let stub: ReturnType<typeof createAcpxStub> | undefined;
       try {
         goal = await customGoal({ unwrappedGate: true });
         const scopedTmp = path.join(wrapperDir, "tmp");
@@ -250,11 +211,12 @@ describe("sandboxed run leaves git and gates unwrapped", () => {
         );
         fs.mkdirSync(path.dirname(seededRecord), { recursive: true });
         fs.writeFileSync(seededRecord, "seeded\n");
-        const ompBinary = fakeOmpForGoal(
-          wrapperDir,
-          goal.goalDir,
-          paths.recordsRoot,
-        );
+        const agent = sandboxAgent(wrapperDir, goal.goalDir, paths.recordsRoot);
+        stub = createAcpxStub({
+          nestedAgent: { binary: agent },
+          models: [{ id: "fake/m1", effort: [] }],
+        });
+        const workerBinary = stub.binary;
         const base = bwrapBase([
           "--setenv",
           "FACTORY_SANDBOX_MARKER",
@@ -262,23 +224,24 @@ describe("sandboxed run leaves git and gates unwrapped", () => {
         ]);
         writeRunConfig(goal, {
           aliases: {
-            architect: { harness: "omp", model: "fake/m1" },
-            pm: { harness: "omp", model: "fake/m1" },
-            implementer: { harness: "omp", model: "fake/m1" },
-            "implementer-b": { harness: "omp", model: "fake/m1" },
-            researcher: { harness: "omp", model: "fake/m1" },
-            reviewer: { harness: "omp", model: "fake/m1" },
-            qa: { harness: "omp", model: "fake/m1" },
-            steward: { harness: "omp", model: "fake/m1" },
-            "plan-checker": { harness: "omp", model: "fake/m1" },
-            intent: { harness: "omp", model: "fake/m1" },
-            "plan-reviewer": { harness: "omp", model: "fake/m1" },
-            "pack-preparer": { harness: "omp", model: "fake/m1" },
-            digest: { harness: "omp", model: "fake/m1" },
+            architect: { harness: "worker", model: "fake/m1" },
+            pm: { harness: "worker", model: "fake/m1" },
+            implementer: { harness: "worker", model: "fake/m1" },
+            "implementer-b": { harness: "worker", model: "fake/m1" },
+            researcher: { harness: "worker", model: "fake/m1" },
+            reviewer: { harness: "worker", model: "fake/m1" },
+            qa: { harness: "worker", model: "fake/m1" },
+            steward: { harness: "worker", model: "fake/m1" },
+            "plan-checker": { harness: "worker", model: "fake/m1" },
+            intent: { harness: "worker", model: "fake/m1" },
+            "plan-reviewer": { harness: "worker", model: "fake/m1" },
+            "pack-preparer": { harness: "worker", model: "fake/m1" },
+            digest: { harness: "worker", model: "fake/m1" },
           },
           harnesses: {
-            omp: {
-              binary: ompBinary,
+            worker: {
+              acpx: { agent: "worker" },
+              binary: workerBinary,
               compaction: { enabled: false, reason: "stub" },
             },
           },
@@ -293,14 +256,14 @@ describe("sandboxed run leaves git and gates unwrapped", () => {
           goal: "demo",
           iterations: 1,
           harnessFactory: (ctx) => createRealHarnesses(ctx),
-          binaries: { omp: ompBinary },
+          binaries: { worker: workerBinary },
           priceSource: testPriceSource(goal.repo.dir),
         });
         expect(result.stop).toBe("done");
         expect(result.state.goal).toBe("done");
         expect(result.state.tasks.feat?.status).toBe("merged");
 
-        // Every sandbox invocation was for the harness (omp), never git or gates.
+        // Every sandbox invocation was for the harness (worker), never git or gates.
         const lines = fs
           .readFileSync(log, "utf8")
           .trim()
@@ -308,7 +271,7 @@ describe("sandboxed run leaves git and gates unwrapped", () => {
           .filter(Boolean);
         expect(lines.length).toBeGreaterThanOrEqual(2);
         for (const line of lines) {
-          expect(line).toContain(ompBinary);
+          expect(line).toContain(workerBinary);
           expect(line).not.toContain("-- git ");
           expect(line).not.toContain("test -f feat.txt");
           expect(line).not.toContain("gate-unwrapped");
@@ -329,6 +292,7 @@ describe("sandboxed run leaves git and gates unwrapped", () => {
           if (prevTmp[key] === undefined) delete process.env[key];
           else process.env[key] = prevTmp[key];
         }
+        stub?.cleanup();
         if (goal) cleanup(goal);
         fs.rmSync(wrapperDir, { recursive: true, force: true });
       }

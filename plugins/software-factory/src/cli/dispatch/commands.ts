@@ -13,7 +13,6 @@ import {
   resolveArtifactRoot,
   resolveGoalPaths,
   resolveLaunchTarget,
-  resolveRoots,
 } from "../../kernel/config.js";
 import type { LaunchResult } from "../../kernel/launch.js";
 import { runGoal } from "../../kernel/launch.js";
@@ -36,11 +35,7 @@ import { canaryCommand } from "../canary.js";
 import { rotateCommand } from "../commands/rotate.js";
 import { unpackCommand } from "../commands/unpack.js";
 import { validateCommand } from "../commands/validate-command.js";
-import {
-  createRealHarnesses,
-  createRealModelCatalog,
-  resolveHarnessBinaries,
-} from "../harnesses.js";
+import { createRealHarnesses, resolveHarnessBinaries } from "../harnesses.js";
 import { parseCliArgs } from "./args.js";
 import type { CliDeps, CommandHandler, ParsedArgs } from "./types.js";
 import { ROOT_USAGE, usageFor } from "./usage.js";
@@ -93,22 +88,20 @@ async function runCommand(parsed: ParsedArgs, deps: CliDeps): Promise<number> {
   if (!parsed.goal) throw new Error("run requires --goal <name>");
   const injected =
     deps.harnesses !== undefined || deps.harnessFactory !== undefined;
-  // The binary and model checks are harness-aware; the run config names the
-  // harness ids, so it is loaded here as well as in the launch.
+  // The binary check is harness-aware; the run config names the harness ids,
+  // so it is loaded here as well as in the launch.
   const needBinaries = deps.binaries === undefined && !injected;
-  const needCatalog = deps.modelCatalog === undefined && !injected;
-  const target =
-    needBinaries || needCatalog ? resolveLaunchTarget(parsed.repo) : undefined;
-  const loadedConfigs =
-    target !== undefined
-      ? loadConfigs(target, {
-          runConfigPath: parsed.runConfig,
-        })
-      : undefined;
-  const runSettings = loadedConfigs?.run;
+  const target = needBinaries ? resolveLaunchTarget(parsed.repo) : undefined;
   const binaries =
     deps.binaries ??
-    (needBinaries ? resolveHarnessBinaries(runSettings?.harnesses) : undefined);
+    (needBinaries
+      ? resolveHarnessBinaries(
+          target === undefined
+            ? undefined
+            : loadConfigs(target, { runConfigPath: parsed.runConfig }).run
+                ?.harnesses,
+        )
+      : undefined);
   const result = await runGoal({
     repo: parsed.repo,
     goal: parsed.goal,
@@ -123,17 +116,6 @@ async function runCommand(parsed: ParsedArgs, deps: CliDeps): Promise<number> {
     harnesses: deps.harnesses,
     harnessFactory:
       deps.harnessFactory ?? (injected ? undefined : createRealHarnesses),
-    modelCatalog:
-      deps.modelCatalog ??
-      (needCatalog
-        ? createRealModelCatalog(
-            binaries,
-            runSettings?.sandbox,
-            loadedConfigs && target
-              ? resolveRoots(loadedConfigs, target).recordsRoot
-              : undefined,
-          )
-        : undefined),
     binaries,
     signals: deps.signals,
     priceSource: deps.priceSource,

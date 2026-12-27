@@ -38,25 +38,26 @@ export interface PreflightFixture {
   input: PreflightInput;
 }
 
-/** Architect and implementer on different harnesses; omp is the scouts consumer. */
-export const SPLIT_HARNESSES = RUN_HEAD_NO_HIGHEST.replace(
-  "architect: { harness: fake, model: arch, effort: max }",
-  "architect: { harness: agent-x, model: arch }",
-).replace(
-  "implementer: { harness: fake, model: impl }",
-  "implementer: { harness: omp, model: impl }",
-);
+/** Architect and implementer on different harnesses. */
+export const SPLIT_HARNESSES =
+  RUN_HEAD_NO_HIGHEST.replace(
+    "architect: { harness: fake, model: arch, effort: max }",
+    "architect: { harness: agent-x, model: arch }",
+  ).replace(
+    "implementer: { harness: fake, model: impl }",
+    "implementer: { harness: worker, model: impl }",
+  ) + "harnesses:\n  worker:\n    acpx: { agent: worker }\n";
 
-/** The harnesses behind `SPLIT_HARNESSES`, with the omp effort ladder given. */
+/** The harnesses behind `SPLIT_HARNESSES`, with the worker effort ladder given. */
 export function splitHarnesses(
   f: PreflightFixture,
-  ompEffort: string[],
+  workerEffort: string[],
 ): Map<string, Harness> {
   const harnesses = new Map(f.input.harnesses);
   harnesses.set("agent-x", new FakeHarness({ id: "agent-x" }));
   harnesses.set(
-    "omp",
-    new FakeHarness({ id: "omp", probe: { effort: ompEffort } }),
+    "worker",
+    new FakeHarness({ id: "worker", probe: { effort: workerEffort } }),
   );
   return harnesses;
 }
@@ -133,4 +134,14 @@ export async function promptFindings(
   input: PreflightInput,
 ): Promise<NonNullable<PreflightResult["promptFindings"]>> {
   return (await preflight(input)).promptFindings ?? [];
+}
+
+export function rejectModels(id: string, excluded: string[]): FakeHarness {
+  const harness = new FakeHarness({ id });
+  harness.probe = async (model) => ({
+    listed: !excluded.includes(model.id),
+    available: [],
+    effort: ["max"],
+  });
+  return harness;
 }

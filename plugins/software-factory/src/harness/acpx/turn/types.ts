@@ -2,6 +2,7 @@
 
 import type { SandboxCommand } from "../../../core/os/index.js";
 import type { ChildGroupClaim } from "../../../core/types.js";
+import type { LocalConfig } from "../../local-config.js";
 import type {
   AdapterTurnResult,
   CacheTtl,
@@ -20,6 +21,7 @@ import type {
   AcpxProcessTrace,
   AcpxTurnSummary,
 } from "../types.js";
+import type { AcpxTranscriptParser } from "../transcript.js";
 import type { AcpxSeam } from "./seam.js";
 
 export interface AcpxRuntime {
@@ -35,6 +37,44 @@ export interface AcpxRuntime {
   recordsRoot?: string;
   /** Prompt child group claims by session name, for the liveness probe. */
   activePids?: Map<string, ChildGroupClaim>;
+  /** The harness's own config files; absent when the entry declares none. */
+  localConfig?: LocalConfig;
+}
+
+/** One prompt process to run: a turn's prompt or an adapter slash command. */
+export interface PromptRunRequest {
+  runtime: AcpxRuntime;
+  config: AcpxRunConfig;
+  args: string[];
+  cwd: string;
+  timeouts: TurnRequest["timeouts"];
+  parser: AcpxTranscriptParser;
+  /** Where the stdout stream is kept; absent keeps none. */
+  transcriptPath?: string;
+  signal?: AbortSignal;
+  /** The turn's acpx session; absent for a slash command, which nothing steers or tracks. */
+  sessionName?: string;
+  sandbox?: SandboxCommand;
+  onDeadline?: TurnRequest["onDeadline"];
+  /** Written to the process's stdin. */
+  prompt?: string;
+  /** The turn's seam; absent runs and settles one of its own. */
+  seam?: AcpxSeam;
+  route?: AcpxAgentRoute;
+  silenceProbe?: TurnRequest["silenceProbe"];
+  onLive?: TurnRequest["onLive"];
+}
+
+/** The running turn a steer reaches and the seam its command joins. */
+export interface SteerTarget {
+  runtime: AcpxRuntime;
+  config: AcpxRunConfig;
+  route: AcpxAgentRoute;
+  cwd: string;
+  sessionName: string;
+  seam: AcpxSeam;
+  sandbox?: SandboxCommand;
+  signal?: AbortSignal;
 }
 
 export interface SetupFailure {

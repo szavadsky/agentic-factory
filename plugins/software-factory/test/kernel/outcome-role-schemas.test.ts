@@ -285,7 +285,6 @@ describe("per-role outcome schemas", () => {
           "status: done\nsummary: marked findings\nplanReviewMarks:\n  - finding: 1\n    mark: helpful\n",
         ],
         ["intent", "status: done\nsummary: updated intent\n"],
-        ["subarchitecthost", "status: done\nsummary: hosted subarchitects\n"],
         ["note", "status: done\nsummary: custom unflagged step\n"],
       ];
       for (const [step, yamlText] of anyKernelFixtures) {

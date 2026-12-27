@@ -12,7 +12,6 @@ import {
   scrubSecrets,
   stopDetails,
 } from "../../src/harness/details.js";
-import { OmpHarness } from "../../src/harness/omp/harness.js";
 import type { Stop } from "../../src/harness/types.js";
 import { zeroUsage } from "../../src/harness/usage.js";
 import { writeStubExecutable } from "../helpers/stub-exe.js";
@@ -32,21 +31,6 @@ function detailsOf(stop: Stop): string {
   expect(stop.kind).toBe("infra");
   expect(details).toBeDefined();
   return details ?? "";
-}
-
-async function ompTurn(binary: string, dir: string) {
-  const harness = new OmpHarness({
-    retention: "short",
-    binary,
-    sessionDir: path.join(dir, "sessions"),
-    readyTimeoutMs: 30_000,
-  });
-  return harness.turn({
-    model: { id: "fake-host/lamp-mini-free" },
-    cwd: dir,
-    prompt: "x",
-    timeouts: TIMEOUTS,
-  });
 }
 
 async function agentTurn(binary: string, dir: string) {
@@ -205,53 +189,6 @@ describe("AcpxHarness crash classification", () => {
     expect(stop.details).toContain("exit 130, signal none");
     expect(stop.details).toContain("killed externally");
     expect(stop.evidence?.stderrTail.length).toBeLessThanOrEqual(2000);
-  });
-});
-
-describe("OmpHarness crash details", () => {
-  it("carries the errno when the binary is missing", async () => {
-    const dir = tempDir("omp-missing-");
-    try {
-      const result = await ompTurn(path.join(dir, "missing-omp"), dir);
-      const details = detailsOf(result.stop);
-      expect(details).toContain("ENOENT");
-      expect(details).toContain("missing-omp");
-    } finally {
-      fs.rmSync(dir, { recursive: true, force: true });
-    }
-  });
-
-  it("carries masked stderr from a process that exits non-zero", async () => {
-    const dir = tempDir("omp-stderr-");
-    try {
-      const binary = writeStubExecutable(
-        dir,
-        "boom-omp.js",
-        `import fs from "node:fs";\nfs.writeSync(2, "fatal: worker crashed with key ${SECRET}");\nprocess.exit(3);`,
-      );
-      const result = await ompTurn(binary, dir);
-      const details = detailsOf(result.stop);
-      expect(details).toContain("worker crashed");
-      expect(details).not.toContain(SECRET);
-      expect(details).toContain("[redacted]");
-    } finally {
-      fs.rmSync(dir, { recursive: true, force: true });
-    }
-  });
-
-  it("describes the exit code and signal when stderr is empty", async () => {
-    const dir = tempDir("omp-silent-");
-    try {
-      const binary = writeStubExecutable(
-        dir,
-        "silent-omp.js",
-        "process.exit(7);",
-      );
-      const result = await ompTurn(binary, dir);
-      expect(detailsOf(result.stop)).toBe("exit 7, signal none");
-    } finally {
-      fs.rmSync(dir, { recursive: true, force: true });
-    }
   });
 });
 

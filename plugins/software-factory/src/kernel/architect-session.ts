@@ -85,7 +85,6 @@ export function planOwnerSelector(
   return owner === MAIN_ARCHITECT
     ? (record) =>
         record.step === "architect" ||
-        record.step === "subarchitecthost" ||
         record.step === ARCHITECT_COMPACT_STEP ||
         sharing.has(record.step)
     : (record) => record.step === "subarchitect" && record.architect === owner;

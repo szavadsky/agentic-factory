@@ -1,6 +1,8 @@
 import type { SandboxCommand } from "../../core/os/index.js";
 import type { RetryPolicy } from "../fallback.js";
-import type { CacheTtl, TimeoutTier, Usage } from "../types.js";
+import type { HarnessConfigFile } from "../local-config-types.js";
+import type { CacheTtl, ModelRef, TimeoutTier, Usage } from "../types.js";
+import type { CompactionVerdictPatterns } from "./compaction-types.js";
 import type { AcpxConfig } from "./config.js";
 
 export interface AcpxHarnessOptions {
@@ -14,6 +16,14 @@ export interface AcpxHarnessOptions {
   acpx: AcpxConfig;
   /** Slash command that compacts a session (run-config `compaction.command`); absent is `/compact`. */
   compactCommand?: string;
+  /** How the harness words a compaction result, when it sends no ACP event (run-config `compaction.verdict`). */
+  compactVerdict?: CompactionVerdictPatterns;
+  /** The harness's own config files (run-config `config`). */
+  config?: Readonly<Record<string, HarnessConfigFile>>;
+  /** Factory state directory for rendered config files; defaults to the user's. */
+  stateRoot?: string;
+  /** Harness-agnostic artifact LSP config; absent while the run has LSP off. */
+  lspConfig?: string;
   /** Harness-entry `options`: `args`/`env`/`envAppend`, validated then passed to the acpx child. */
   options?: Record<string, unknown>;
   /** Base sandbox profile; wrapped per turn via `turnSandbox`. */
@@ -57,6 +67,10 @@ export interface AcpxTurnSummary {
   errors: AcpxError[];
   /** Adapter error metadata extracted from session_info_update, e.g. _meta.<agent>.error. */
   adapterError?: AcpxError;
+  /** Last status of the ACP compaction event, when the agent reported one. */
+  compaction?: string;
+  /** Context size the agent reported while answering the prompt: `last`, and `first` when it came before any tool call could have grown it. */
+  contextTokens?: { first?: number; last: number };
 }
 
 /** One process the prompt depends on, found in acpx's own state. */
@@ -130,7 +144,7 @@ export interface AcpxCommandResult {
 
 /** One malformed harness-entry option and the message pre-flight reports for it. */
 export interface AcpxOptionProblem {
-  key: "args" | "env" | "envAppend";
+  key: string;
   message: string;
 }
 
@@ -196,3 +210,6 @@ export interface ProbeProcessResult {
   timedOut: boolean;
   aborted: boolean;
 }
+
+/** The concrete model behind one of a harness's own names, or the names it does know. */
+export type AliasResolution = { model: ModelRef } | { known: string[] };

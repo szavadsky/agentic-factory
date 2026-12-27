@@ -28,12 +28,11 @@ turns, tokens, cost and work (committed files/lines) by role, alias and model,
 with gate runs credited to the script role.
 
 Costs come from the price table, and every retry or fallback call the harness
-reports in `attempts` is priced too, each call once. A turn whose harness
-resolved its model inside one call (an omp `@` alias, which can hop natively)
-records each served model with its own tokens and prices each at its own row;
-the model table counts the turn in every served row and keeps committed work on
-the record's own model row. The hop adds no attempt, the record keeps the
-configured alias, and a served model with no price row is unpriced, never `$0`.
+reports in `attempts` is priced too, each call once. A record that names the
+models served within one turn (`served`, written by earlier releases) is priced
+per served model; the model table counts the turn in every served row and keeps
+committed work on the record's own model row. A served model with no price row
+is unpriced, never `$0`.
 A turn whose counters are all zero records `tokensReported: false`, carries no
 usage report (so replay reads it as unreported rather than a measured zero), and
 is unpriced even when its model has a table entry. A turn neither the harness nor

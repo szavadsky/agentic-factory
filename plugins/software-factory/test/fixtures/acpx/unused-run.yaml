@@ -1,19 +1,20 @@
 aliases:
-  architect: { harness: omp, model: model-a }
-  pm: { harness: omp, model: model-a }
-  digest: { harness: omp, model: model-a }
-  implementer: { harness: omp, model: model-a }
-  implementer-b: { harness: omp, model: model-a }
-  researcher: { harness: omp, model: model-a }
-  reviewer: { harness: omp, model: model-a }
-  qa: { harness: omp, model: model-a }
-  steward: { harness: omp, model: model-a }
-  plan-checker: { harness: omp, model: model-a }
-  intent: { harness: omp, model: model-a }
-  plan-reviewer: { harness: omp, model: model-a }
-  pack-preparer: { harness: omp, model: model-a }
+  architect: { harness: worker, model: model-a }
+  pm: { harness: worker, model: model-a }
+  digest: { harness: worker, model: model-a }
+  implementer: { harness: worker, model: model-a }
+  implementer-b: { harness: worker, model: model-a }
+  researcher: { harness: worker, model: model-a }
+  reviewer: { harness: worker, model: model-a }
+  qa: { harness: worker, model: model-a }
+  steward: { harness: worker, model: model-a }
+  plan-checker: { harness: worker, model: model-a }
+  intent: { harness: worker, model: model-a }
+  plan-reviewer: { harness: worker, model: model-a }
+  pack-preparer: { harness: worker, model: model-a }
 harnesses:
-  opencode:
-    acpx: { agent: opencode, raw: false }
-    compaction: { enabled: false, reason: opencode has no compact command }
+  worker: { acpx: { agent: worker } }
+  unused-agent:
+    acpx: { agent: unused-agent, raw: false }
+    compaction: { enabled: false, reason: unused-agent has no compact command }
 limits: { iterations: 1 }

@@ -45,21 +45,15 @@ describe("harness settlement", () => {
     const kill = spyOn(os, "killGroup").mockImplementation(() => {});
     let pid = 0;
     try {
-      const pending = runPromptProcess(
+      const pending = runPromptProcess({
         runtime,
-        runtime.acpx,
-        [script, pidFile],
-        dir,
-        { responseMs: 0, noProgressMs: 0, abortMs: 300 },
-        new AcpxTranscriptParser(),
-        undefined,
-        undefined,
-        undefined,
-        undefined,
-        undefined,
-        undefined,
+        config: runtime.acpx,
+        args: [script, pidFile],
+        cwd: dir,
+        timeouts: { responseMs: 0, noProgressMs: 0, abortMs: 300 },
+        parser: new AcpxTranscriptParser(),
         seam,
-      );
+      });
       pid = await waitForPid(pidFile);
       const started = Date.now();
       const result = await pending;
@@ -89,17 +83,14 @@ describe("harness settlement", () => {
       activePids: new Map(),
     };
     try {
-      const result = await runPromptProcess(
+      const result = await runPromptProcess({
         runtime,
-        runtime.acpx,
-        [],
-        dir,
-        { responseMs: 0, noProgressMs: 0, abortMs: 5000 },
-        new AcpxTranscriptParser(),
-        undefined,
-        undefined,
-        undefined,
-      );
+        config: runtime.acpx,
+        args: [],
+        cwd: dir,
+        timeouts: { responseMs: 0, noProgressMs: 0, abortMs: 5000 },
+        parser: new AcpxTranscriptParser(),
+      });
       expect(result.code).toBeNull();
       expect(result.stderr).toContain("ENOENT");
       const matchingLines = result.stderr
@@ -134,21 +125,16 @@ setInterval(() => {}, 1000);
     const controller = new AbortController();
     let pid = 0;
     try {
-      const pending = runPromptProcess(
+      const pending = runPromptProcess({
         runtime,
-        runtime.acpx,
-        [script, pidFile],
-        dir,
-        { responseMs: 0, noProgressMs: 0, abortMs: 60_000 },
-        new AcpxTranscriptParser(),
-        undefined,
-        controller.signal,
-        undefined,
-        undefined,
-        undefined,
-        undefined,
+        config: runtime.acpx,
+        args: [script, pidFile],
+        cwd: dir,
+        timeouts: { responseMs: 0, noProgressMs: 0, abortMs: 60_000 },
+        parser: new AcpxTranscriptParser(),
+        signal: controller.signal,
         seam,
-      );
+      });
       pid = await waitForPid(pidFile);
       current = "reuser";
       controller.abort();
@@ -192,15 +178,14 @@ setInterval(() => {}, 1000);
       );
       const runtime = runtimeFor(dir);
       try {
-        const result = await runPromptProcess(
+        const result = await runPromptProcess({
           runtime,
-          runtime.acpx,
-          [process.execPath, "-e", "setInterval(() => {}, 1000)"],
-          dir,
-          { responseMs: 0, noProgressMs: 0, abortMs: 10_000 },
-          new AcpxTranscriptParser(),
-          undefined,
-        );
+          config: runtime.acpx,
+          args: [process.execPath, "-e", "setInterval(() => {}, 1000)"],
+          cwd: dir,
+          timeouts: { responseMs: 0, noProgressMs: 0, abortMs: 10_000 },
+          parser: new AcpxTranscriptParser(),
+        });
         expect(result.code).toBeNull();
         expect(result.stderr).toContain("enroll boom");
         expect(result.settlementError).toBeUndefined();
@@ -236,15 +221,14 @@ setInterval(() => {}, 1000);
       );
       const runtime = runtimeFor(dir);
       try {
-        const result = await runPromptProcess(
+        const result = await runPromptProcess({
           runtime,
-          runtime.acpx,
-          [process.execPath, "-e", "setInterval(() => {}, 1000)"],
-          dir,
-          { responseMs: 0, noProgressMs: 0, abortMs: 10_000 },
-          new AcpxTranscriptParser(),
-          undefined,
-        );
+          config: runtime.acpx,
+          args: [process.execPath, "-e", "setInterval(() => {}, 1000)"],
+          cwd: dir,
+          timeouts: { responseMs: 0, noProgressMs: 0, abortMs: 10_000 },
+          parser: new AcpxTranscriptParser(),
+        });
         expect(result.code).toBeNull();
         expect(result.stderr).toContain("enroll boom");
         expect(result.settlementError?.message).toContain("close boom");

@@ -3,7 +3,6 @@
 import type { LogLevel } from "../../core/logger-types.js";
 import type { Harness } from "../../harness/types.js";
 import type { HarnessFactory } from "../../kernel/launch.js";
-import type { ModelCatalog } from "../../kernel/preflight.js";
 import type { PriceSource } from "../../kernel/openrouter.js";
 import type { DrainController } from "../../kernel/signals.js";
 
@@ -75,7 +74,6 @@ export interface CliDeps {
   /** Ready harnesses (fake harness in tests); disables the real CLI checks. */
   harnesses?: Record<string, Harness>;
   harnessFactory?: HarnessFactory;
-  modelCatalog?: ModelCatalog;
   binaries?: Record<string, string | undefined>;
   signals?: DrainController;
   /** Price cache and fetcher; undefined means the shared cache plus network. */

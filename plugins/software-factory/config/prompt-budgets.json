@@ -36,9 +36,6 @@
   "status-review": 6400,
   "steward": 5500,
   "subarchitect": 15420,
-  "subarchitect-agent": 706,
-  "subarchitect-host": 1202,
-  "subarchitect-host/resumed": 1247,
   "subarchitect/resumed": 9238,
   "tester": 3365
 }

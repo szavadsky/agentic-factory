@@ -1,4 +1,4 @@
-# Base run config: the shared self-run aliases, the unattended omp policy,
+# Base run config: the shared self-run aliases, this machine's harness policy,
 # price rows, limits, session store and worktree root. A run config names
 # `extends: base.yaml` and states only what it changes; `null` in the child
 # removes an inherited key, so a variant never restates a whole alias, harness
@@ -195,75 +195,28 @@ aliases:
         effort: high
         subscription: codex
 
-# The built-in `acpx opencode` route resolves 1.19.5 and fails on the 2.2.7
-# data dir; the raw `opencode acp` route runs the installed CLI (probe §0).
+# Each entry builds on the harness profile of the same name
+# (`plugins/software-factory/config/harness/`), which binds the agent, its
+# compaction and its config files. An alias on a profiled harness needs no entry
+# at all; only this machine's policy is stated here.
 harnesses:
-  # omp is native; the unattended policy is opaque overlay keys here, not code.
   omp:
-    compaction: { enabled: true }
-    options:
-      defaultThinkingLevel: low
-      memory: { backend: off }
-      autolearn: { enabled: false }
-      skills: { enabled: false }
-      features: { unexpectedStopDetection: false }
-      tools: { approvalMode: yolo, xdev: false }
-      compaction: { experimentalContextManagement: false }
-      disabledProviders:
-        [native, claude, codex, gemini, opencode, cursor, agents-md]
-      retry: { enabled: false, modelFallback: false }
-  opencode:
-    compaction: { enabled: true }
-    acpx:
-      agent: opencode acp
-      stateDirs: [~/.config/opencode, ~/.local/share/opencode]
-      compact: true
-      raw: true
-      effort: { configId: effort }
-      usage: { cache: true }
-  # acpx's built-in claude/codex routes resolve adapter packages only beside
-  # acpx itself and otherwise spawn `npm exec`; the raw route runs the plugin's
-  # installed adapter binaries (PATH, then node_modules/.bin).
-  claude-code:
-    compaction: { enabled: true }
-    acpx:
-      agent: claude-agent-acp
-      raw: true
-      stateDirs: [~/.claude]
-      compact: true
-      effort: { configId: effort }
-    options:
-      args: [--approve-all]
-      envAppend:
-        CLAUDE_CODE_PLUGIN_DIRS: ["{cwd}/.claude/skills/swarm-lsp"]
-  codex:
-    compaction: { enabled: true }
-    acpx:
-      agent: codex-acp
-      raw: true
-      stateDirs: [~/.codex]
-      compact: true
-      effort: { configId: reasoning_effort }
-      usage: { cache: true }
-    options:
-      args: [--approve-all]
-  agy:
-    compaction:
-      enabled: false
-      reason: "agy forwards /compact to the model and compacts nothing (acpx-verify.md)"
-    acpx:
-      agent: antigravity
-    # acpx defaults to approve-reads and denies exec without --approve-all.
-    # acpx 0.27.1 roots its client fs callbacks at cwd and does not forward
-    # ACP additionalDirectories, so agy's view_file/client-fs stay cwd-only;
-    # shell reads/writes under --approve-all reach the wire paths
-    # (config/acpx-verify.md).
-    options:
-      args: [--approve-all]
-      envAppend: { PATH: [/home/slava/.local/opt/agy-acp/current] }
+    config:
+      settings:
+        content:
+          defaultThinkingLevel: low
+          skills: { enabled: false }
+          tools: { xdev: false }
+          disabledProviders:
+            [native, claude, codex, gemini, opencode, cursor, agents-md]
+          # Subagents would otherwise run the parent's model.
+          modelRoles: { task: opencode-go/deepseek-v4.1-flash }
+          task:
+            agentModelOverrides:
+              task: opencode-go/deepseek-v4.1-flash
+              scout: opencode-go/deepseek-v4.1-flash
+              sonic: opencode-go/deepseek-v4.1-flash
 
-scouts:
-  model: opencode-go/deepseek-v4.1-flash
 # Prices come from the harness or OpenRouter's model list (cached locally);
 # nothing is hardcoded here. OpenRouter spells point releases with a dot (5.6)
 # while the short alias and the omp ids use a dash (5-6), so they map explicitly

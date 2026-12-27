@@ -20,4 +20,3 @@ export {
 export { pinBuildOf, pinFinding } from "./preflight/pin.js";
 export { preflight } from "./preflight/run.js";
 export type { PreflightInput, PreflightResult } from "./preflight/types.js";
-export type { ModelCatalog } from "./preflight-aliases.js";

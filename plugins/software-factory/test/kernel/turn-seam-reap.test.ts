@@ -22,7 +22,7 @@ import { makeTmp } from "../helpers/tmp.js";
 import { runtimeFor } from "./agent-runtime-fixtures.js";
 import { agentVars, NoReapHarness } from "./turn-seam-reap-helpers.js";
 
-// These cases prove env-marker stray reap (FakeHarness reapSeamStrays matches FACTORY_SEAM markers); the Windows process table exposes no environment (src/core/os/windows.ts), so marker reap finds nothing there by design and Windows turn cleanup is covered by the acpx/omp stub cases instead.
+// These cases prove env-marker stray reap (FakeHarness reapSeamStrays matches FACTORY_SEAM markers); the Windows process table exposes no environment (src/core/os/windows.ts), so marker reap finds nothing there by design and Windows turn cleanup is covered by the acpx stub cases instead.
 describe("turn seam reap", () => {
   it.skipIf(process.platform === "win32")(
     "reaps a fake turn's detached sleep before settle, sparing a live seam",

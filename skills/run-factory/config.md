@@ -407,14 +407,11 @@ aliases:
   architect: { harness: omp, model: anthropic/claude-opus-5-6, effort: xhigh, fallbacks: [{ model: anthropic/claude-sonnet-5-6, effort: high }] }
   implementer: { harness: opencode, model: opencode/deepseek-v4.1-flash-free }
   implementer-b: { harness: omp, model: opencode-go/deepseek-v4.1-flash, effort: max }
-harnesses:
+harnesses:                                           # each builds on its harness profile
   opencode:
     semaphore: opencode                              # this harness's own live sessions
-    acpx: { agent: opencode acp, raw: true, compact: true, usage: { cache: true }, stateDirs: [~/.config/opencode, ~/.local/share/opencode] }
-    compaction: { enabled: true }
   omp:
-    options: { defaultThinkingLevel: low, memory: { backend: off } }
-    compaction: { enabled: true }
+    config: { settings: { content: { defaultThinkingLevel: low } } }
 semaphores:
   - { name: all-turns, max: 3 }
   - { name: opencode-go, max: 2 }
@@ -463,13 +460,13 @@ sandbox: { binary: /usr/bin/bwrap, args: [--ro-bind, /, /, --dev, /dev, --proc, 
   chosen leg by identity rather than position, so a chain reordered by a pool
   latching in between still runs that leg, and a turn whose admitted leg itself
   latched moves to the next live leg after it.
-- `harnesses.<id>` binds an `acpx:` adapter or an executable and passes `options` through: acpx reads `args`/`env`/`envAppend`. With `raw: true`, Linux and macOS pass `--agent <command>` to acpx. On Windows, where acpx refuses raw `--agent` strings, the entry runs from a factory-owned acpx home under `~/.local/share/factory/acpx-homes/<hash>` whose `.acpx/config.json` adds that agent to the user's own config, without touching `~/.acpx` or the task worktree, and a launcher restores `USERPROFILE` for the agent. Pre-flight refuses an `args` that is not a string array, an `env` that is not a string-to-string map, and an `envAppend` that is not a string-to-string-array map. `{cwd}` in `env` or `envAppend` values expands to the turn's absolute directory. `env` overwrites a variable; `envAppend` appends its resolved entries to the variable's inherited or `env`-configured value with the platform path delimiter and de-duplicates them; an appended path containing that delimiter is refused. On Windows variable names fold case-insensitively, so inherited, explicit and appended spellings of one name produce one effective child entry (explicit wins over inherited, then append applies). Scratch probes omit `{cwd}` entries from both maps. omp merges the keys into its launch overlay, where `sessions.retention` owns `providers.cacheRetention`. An acpx harness entry may omit `compaction`:
+- `harnesses.<id>` builds on a harness profile (see [Harness profiles](#harness-profiles)) and may override any of its keys; an alias on a profiled harness needs no entry at all. Every harness runs through acpx: `binary` names the acpx executable (absent: PATH, else `bunx acpx@latest`), and `acpx.agent` the agent it drives — with `raw: true`, the command itself. `options` takes only `args`, `env` and `envAppend`; harness settings go in a config file under `config`. With `raw: true`, Linux and macOS pass `--agent <command>` to acpx. On Windows, where acpx refuses raw `--agent` strings, the entry runs from a factory-owned acpx home under `~/.local/share/factory/acpx-homes/<hash>` whose `.acpx/config.json` adds that agent to the user's own config, without touching `~/.acpx` or the task worktree, and a launcher restores `USERPROFILE` for the agent. Pre-flight refuses an `args` that is not a string array, an `env` that is not a string-to-string map, an `envAppend` that is not a string-to-string-array map, and any other `options` key. `{cwd}` in `env` or `envAppend` values expands to the turn's absolute directory. `env` overwrites a variable; `envAppend` appends its resolved entries to the variable's inherited or `env`-configured value with the platform path delimiter and de-duplicates them; an appended path containing that delimiter is refused. On Windows variable names fold case-insensitively, so inherited, explicit and appended spellings of one name produce one effective child entry (explicit wins over inherited, then append applies). Scratch probes omit `{cwd}` entries from both maps. An acpx harness entry may omit `compaction`:
   it defaults to on when `acpx.compact: true`, and otherwise defaults to off
   with the refusal recorded. Its `enabled` flag overrides that default;
   disabling requires a `reason`, and enabling compaction for an unverified
   acpx agent requires a `reason` as well. A partial policy (for example
   only `command`) inherits `enabled` from that default. `command` replaces the
-  adapter's `/compact` command and is acpx-only: it is a schema error on an
+  agent's `/compact` command and is acpx-only: it is a schema error on an
   entry without an `acpx` binding. `reviewIterations: [1, 2]` limits review
   compaction to those 1-based rounds, and an entry without an `acpx` binding
   must declare `compaction` with `enabled`. `sessions.retention` is the provider cache TTL
@@ -489,9 +486,9 @@ sandbox: { binary: /usr/bin/bwrap, args: [--ro-bind, /, /, --dev, /dev, --proc, 
   `yaml-language-server` (PATH or the pinned local package) and otherwise
   runs `bun x --bun yaml-language-server@2.0.0 --stdio` with a freshly
   allocated private writable temp cache, preserving the operator's home and
-  registry configuration; pre-flight refuses the launch when `bun` is not on PATH. On omp every turn translates
-  that config into omp's dialect and installs it into its own cwd (`<cwd>/.omp/.lsp.json`, added to the clone's
-  `.git/info/exclude` and never committed) and omp runs without `--no-lsp`.
+  registry configuration; pre-flight refuses the launch when `bun` is not on PATH. A harness config file
+  with an `lsp` block receives those servers under its `at` key; one with a `path` is installed into each
+  turn's cwd, added to the clone's `.git/info/exclude` and never committed, and only while `lsp` is on.
   The root install supplies the local `tsc`, biome and server binaries used
   for repo LSP. The config maps YAML artifacts (`outcome.yaml`, `outcome/*.yaml`, declared
   outcome paths, hold files, `class.yaml`) to their schemas and sends task files to a bundled frontmatter
@@ -501,8 +498,8 @@ sandbox: { binary: /usr/bin/bwrap, args: [--ro-bind, /, /, --dev, /dev, --proc, 
   percent-escaped, literal glob metacharacters escaped while intentional
   `**`/`*` suffixes stay wildcards), and a schema path containing `#` is
   emitted as a `file:` URI; the frontmatter server decodes file URIs with the
-  platform API (including Windows drive and UNC paths). Artifact LSP remains omp-only: harnesses without an LSP surface
-  (opencode, pi, codex) ignore the flag and keep the validation command.
+  platform API (including Windows drive and UNC paths). A harness whose profile declares no such file
+  ignores the flag and keeps the validation command; the shipped omp profile declares one.
 - `limits`: `iterations` (default 1; top-architect passes only), `epicConsults`
   (default 1; parallel epic consults per epic per top iteration, separately
   bounded so a consult never spends a top pass; 0 disables parallel consults),
@@ -589,8 +586,8 @@ sandbox: { binary: /usr/bin/bwrap, args: [--ro-bind, /, /, --dev, /dev, --proc, 
   before per-turn `--bind` mounts and `--`). Pre-flight checks its binary and
   runs harness probes through the same profile; `git` and gates run unwrapped,
   and `turnSandbox` derives writable binds for the turn (`cwd`, outcome dir,
-  `addDirs`, `sessions.dir`, `TMPDIR` and per-harness state directories such as
-  `~/.omp` and `~/.acpx`); the kernel records root is masked from sandboxed
+  `addDirs`, `sessions.dir`, `TMPDIR`, `~/.acpx` and the entry's
+  `acpx.stateDirs`); the kernel records root is masked from sandboxed
   turns, and only step ids named in the process layer's `recordsGrant` get a
   read-only bind to it while every other turn sees no records under it. A run
   without the block behaves as before; see [sandbox.md](sandbox.md) for the
@@ -609,7 +606,96 @@ sandbox: { binary: /usr/bin/bwrap, args: [--ro-bind, /, /, --dev, /dev, --proc, 
   run-layer addendum appending to the calibration.
 - Every child inherits the factory process's full environment by operator decision — gates and harness turns included — so provider keys reach gate and harness children. There is no environment allowlist or scrubbing; a caller that must keep a name out of one child deletes it explicitly, and explicit `env` values (an acpx entry's `options.env` included) win over the inherited ones.
 - `portability: [{ from, to }]` declares harness edges a session may resume
-  across. `scouts.model` pins the omp architect's subagent model.
+  across. A harness's subagent model is its own setting, in its config file.
+
+## Harness profiles
+
+Every harness runs through acpx; what sets one apart is its profile, a partial
+`harnesses.<id>` entry. The package ships one per known harness in
+`config/harness/<name>.yaml`; `.factory/harness/<name>.yaml` in the repo
+overlays it, and the run config's entry overlays both (objects merge key by
+key, lists replace, `null` removes a key). An entry names its profile with
+`profile`; absent, the harness id names it, unless the entry binds its own
+`acpx.agent`. Only an explicit name must exist. acpx and the ACP adapters the
+shipped profiles name are dependencies of the plugin; an adapter that is not
+installed runs from its latest release through `bun x`, by the npm name in
+`acpx.package`.
+
+A profile binds the agent and how to read it:
+
+```yaml
+acpx:
+  agent: myagent acp                 # with raw: true, the command acpx runs
+  raw: true
+  compact: true                      # the agent takes `/compact`
+  effort: { configId: effort }       # ACP config option that sets effort
+  usage: { cache: true }
+  stateDirs: [~/.myagent]            # writable in the sandbox
+options:
+  args: [--approve-all]
+```
+
+Adding a harness is adding one such file and naming its id in an alias; no
+code changes.
+
+`config` declares the harness's own config files as opaque data, written at
+launch. Without `path` the file lives in the factory state directory and
+reaches the harness as `{config.<name>}` in `acpx.agent`, `options.args` or
+`options.env`; with `path` it is installed in the turn's cwd and git-ignored.
+`{retention}` in the content becomes `sessions.retention`, and an `lsp` block
+adds the artifact language servers while the run sets `lsp: true`:
+
+```yaml
+acpx:
+  agent: myagent acp --config {config.settings}
+config:
+  settings:
+    format: yaml
+    content: { cacheRetention: "{retention}", subagentModel: provider/cheap-model }
+```
+
+The shipped omp profile turns off omp's built-in reviewer and
+security-reviewer agents there, because review is a step of the factory's own
+flow. A run config adds to that file's content without restating it:
+`harnesses.omp.config.settings.content`.
+
+`compaction.verdict` tells a sent `/compact` that really compacted from one
+that did not. The ACP compaction event is proof on its own; else the reply is
+matched line by line: `done` (optional `before`/`after` named groups carry the
+token counts, and a count that did not shrink is a failure), `noop` (nothing
+to compact; the session stays) and `failed`. Where the harness reports its
+context size, the next turn's must be smaller. `silent: true` marks a harness
+that compacts without saying so: its session counts as compacted only once that
+size proves it.
+
+```yaml
+compaction:
+  verdict:
+    done: '^Compacted\. Tokens: (?<before>[\d,]+) -> (?<after>[\d,]+)'
+    noop: '^Nothing to compact'
+```
+
+`acpx.aliases` lets a leg name one of the harness's own model roles. Pre-flight
+runs `known.command`, reads the names at `known.at`, refuses a name the harness
+does not list (an unknown one may silently serve the default model), and
+resolves a listed one to the concrete model it starts on, which turns, records
+and prices then use:
+
+```yaml
+acpx:
+  aliases:
+    prefix: "@"
+    args: [--model, "{model}"]
+    known: { command: [myagent, roles, --json], at: roles }
+# run config: implementer: { harness: myagent, model: "@task" }
+```
+
+Mid-turn steering goes through `acpx steer` for every harness: it carries the
+silence probe and an operator steer into the running PM turn. An agent that
+cannot be steered counts as unprobeable, and so does one inside a tool call
+unless its profile says `answersDuringTools: true`. The factory passes no tool
+list; a harness runs with its own tools, plus the artifact LSP.
+Verified behaviour per harness is in `acpx-verify.md` of the source repository.
 
 ## Prompt overrides and the dry run
 
@@ -702,11 +788,10 @@ the base gates. A failure is reported before any session, lock or record is
 written; a shortfall in `TMPDIR` exits 1 naming the directory, the free bytes
 and `operator: purge <tmpdir>`. `effort` must be a level the harness probe
 reports for that model; a model that reports no effort negotiates none, so any
-configured level is refused and an absent one leaves the model default. An omp
-`@` alias answers with the union of catalogued levels plus `auto`. Auth is
-probed per configured leg: omp reads the credential its `token` command
-resolves for a catalog model's provider (a chain alias, which has no catalog
-entry, gets one tool-less prompt), and acpx sends one tool-less prompt. A missing credential (`config` fault) refuses the launch. Any other auth failure — a transient probe failure or a probe that cannot answer — is a warning naming the alias, the leg and whether it is a primary; the warning goes to the launch log, the preflight record and `factory status`, and the launch proceeds on the configured chain, where turn-time fallback handles a dead leg. Only config faults refuse the launch: an unregistered harness, an unknown model, or a missing credential. A quota, rate or timeout answer leaves the model check's
+configured level is refused and an absent one leaves the model default. A
+model alias (`acpx.aliases`) must be one the harness lists, and resolves to the
+concrete model it starts; effort, auth, records and prices then use that model.
+Auth is probed per configured leg with one tool-less prompt. A missing credential (`config` fault) refuses the launch. Any other auth failure — a transient probe failure or a probe that cannot answer — is a warning naming the alias, the leg and whether it is a primary; the warning goes to the launch log, the preflight record and `factory status`, and the launch proceeds on the configured chain, where turn-time fallback handles a dead leg. Only config faults refuse the launch: an unregistered harness, an unknown model, or a missing credential. A quota, rate or timeout answer leaves the model check's
 verdict standing.
 
 See [SKILL.md](SKILL.md) for the run walkthrough and [kernel.md](kernel.md) for
@@ -738,13 +823,15 @@ file and key:
 - `aliases.<name>.escalateTo` and `aliases.<name>.fallbacks[<n>].alias` that
   name a run-config alias that does not exist, and escalation and fallback
   chains that cycle;
-- `scouts` while no alias or fallback tier runs on omp;
 - an alias or explicit fallback tier on a harness the launch
   does not register;
 - a `portability` edge whose endpoint no harness registers;
-- malformed acpx `options.args`/`options.env`;
+- malformed acpx `options.args`/`options.env`/`options.envAppend`, and any
+  other `options` key;
+- a harness `profile` that names no profile file, and a config file nothing
+  names as `{config.<name>}` and that has no `path`;
 - every executable a registered harness declares (a harness entry's `binary`,
-  a raw acpx `agent`, omp and its YAML server) that is not executable; a bare
+  a raw acpx `agent`, the artifact YAML server) that is not executable; a bare
   alias or fallback harness with no declaration is the registration
   finding, not a missing executable;
 - a `worktreeRoot` or `sessions.dir` inside the repository, or a configured

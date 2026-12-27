@@ -74,7 +74,6 @@ async function runsRawAgentSetsEffortRecordsUsagePart1(
     resume: true,
     resumeAcrossModels: true,
     compact: "none",
-    subagents: "none",
     structuredOutput: "none",
     usage: { cache: true, cost: true },
   });

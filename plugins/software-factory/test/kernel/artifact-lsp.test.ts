@@ -287,10 +287,10 @@ async function writesEveryKernelSchemaOneConfigPart1() {
   expect(written.config).toBe(artifactLspConfigPath(goalDir));
   expect(written.config).toBe(path.join(goalDir, "lsp.json"));
   expect(fs.existsSync(written.config)).toBe(true);
-  expect(fs.existsSync(path.join(goalDir, ".omp", "lsp.json"))).toBe(false);
+  expect(fs.existsSync(path.join(goalDir, ".worker", "lsp.json"))).toBe(false);
 
   const config = servers(goalDir);
-  // Harness-agnostic: the omp adapter adds its disable entry and root marker.
+  // Harness-agnostic: the harness controls its own server settings.
   expect(Object.keys(config).sort()).toEqual([
     "factory-artifacts",
     "factory-task-frontmatter",

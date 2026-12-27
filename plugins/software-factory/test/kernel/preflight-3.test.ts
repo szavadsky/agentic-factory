@@ -1,41 +1,34 @@
 import { describe, expect, it } from "bun:test";
-import path from "node:path";
 import { FakeHarness } from "../../src/harness/fake/index.js";
 import type { Harness } from "../../src/harness/types.js";
-import { type ModelCatalog, preflight } from "../../src/kernel/preflight.js";
+import { preflight } from "../../src/kernel/preflight.js";
 import {
   RUN_HEAD_NO_HIGHEST,
   SPLIT_HARNESSES,
+  rejectModels,
   preflightFixture,
   preflightRefusal,
   splitHarnesses,
 } from "./preflight-helpers.js";
 
-/** The omp effort ladder for the split-harness cases. */
-const OMP_EFFORT = ["low", "medium", "high", "max"];
-
-function withScouts(runYaml: string, scouts: string): string {
-  return runYaml.replace("limits:", `${scouts}\nlimits:`);
-}
+/** The worker effort ladder for the split-harness cases. */
+const WORKER_EFFORT = ["low", "medium", "high", "max"];
 
 function registerPreFlightPart19(): void {
-  it("still refuses an unlisted plain omp model id", async () => {
+  it("still refuses an unlisted plain worker model id", async () => {
     const f = await preflightFixture(SPLIT_HARNESSES);
     try {
-      // Probe-less omp, so the injected catalog decides the model list.
-      const harnesses = splitHarnesses(f, OMP_EFFORT);
-      harnesses.set("omp", new FakeHarness({ id: "omp" }));
-      const catalog: ModelCatalog = async (harness, model) =>
-        !(harness === "omp" && model === "impl");
+      const harnesses = splitHarnesses(f, WORKER_EFFORT);
+      harnesses.set("worker", rejectModels("worker", ["impl"]));
       const err = await preflightRefusal({
         ...f.input,
         harnesses,
-        catalog,
       });
       expect(err.findings).toContainEqual(
         expect.objectContaining({
           key: "aliases.implementer.model",
-          message: 'model "impl" is not listed by harness "omp"',
+          message:
+            'model "impl" is not listed by harness "worker"; available models: none',
         }),
       );
     } finally {
@@ -43,132 +36,16 @@ function registerPreFlightPart19(): void {
     }
   });
 
-  it("still refuses an @-prefixed model on a non-omp harness", async () => {
+  it("still refuses an @-prefixed model on a harness whose probe refuses it", async () => {
     const f = await preflightFixture(
       RUN_HEAD_NO_HIGHEST.replace("model: pm", 'model: "@free"'),
     );
     try {
-      // Probe-less fake, so the injected catalog decides the model list.
       const harnesses = new Map<string, Harness>([
-        ["fake", new FakeHarness({ id: "fake" })],
+        ["fake", rejectModels("fake", ["@free"])],
       ]);
-      const catalog: ModelCatalog = async (_harness, model) =>
-        model !== "@free";
-      const err = await preflightRefusal({ ...f.input, harnesses, catalog });
-      expect(err.findings.map((x) => x.key)).toContain("aliases.pm.model");
-    } finally {
-      f.repo.cleanup();
-    }
-  });
-}
-
-function registerPreFlightPart20(): void {
-  it("checks scouts against omp, not the architect's harness", async () => {
-    const f = await preflightFixture(
-      withScouts(
-        SPLIT_HARNESSES,
-        "scouts: { model: scout-model, effort: max }",
-      ),
-    );
-    try {
-      const probed: string[] = [];
-      const harnesses = splitHarnesses(f, OMP_EFFORT);
-      const inner = harnesses.get("omp")!;
-      const omp = new FakeHarness({ id: "omp" });
-      omp.probe = async (model) => {
-        probed.push(model.id);
-        return inner.probe!(model);
-      };
-      harnesses.set("omp", omp);
-      const catalog: ModelCatalog = async () => true;
-      await preflight({
-        ...f.input,
-        harnesses,
-        catalog,
-      });
-      expect(f.configs.run.scouts!.effort).toBe("max");
-      expect(probed).toContain("scout-model");
-    } finally {
-      f.repo.cleanup();
-    }
-  });
-}
-
-function registerPreFlightPart21(): void {
-  it("refuses a scouts model omp does not list, naming omp", async () => {
-    const f = await preflightFixture(
-      withScouts(SPLIT_HARNESSES, "scouts: { model: scout-model }"),
-    );
-    try {
-      // The probe reports scout-model as unlisted (only impl is listed).
-      const harnesses = splitHarnesses(f, OMP_EFFORT);
-      const omp = new FakeHarness({ id: "omp" });
-      omp.probe = async (model) =>
-        model.id === "scout-model"
-          ? { listed: false, available: ["impl"], effort: null }
-          : {
-              listed: true,
-              available: ["impl"],
-              effort: ["low", "medium", "high", "max"],
-            };
-      harnesses.set("omp", omp);
       const err = await preflightRefusal({ ...f.input, harnesses });
-      expect(err.findings).toContainEqual(
-        expect.objectContaining({
-          key: "scouts.model",
-          message:
-            'model "scout-model" is not listed by harness "omp"; available models: impl',
-        }),
-      );
-      expect(err.report).toContain('harness "omp"');
-    } finally {
-      f.repo.cleanup();
-    }
-  });
-}
-
-function registerPreFlightPart22(): void {
-  it("refuses a scouts block when no alias or fallback runs on omp", async () => {
-    const f = await preflightFixture(
-      withScouts(RUN_HEAD_NO_HIGHEST, "scouts: { model: scout-model }"),
-    );
-    try {
-      const err = await preflightRefusal(f.input);
-      expect(err.findings).toContainEqual(
-        expect.objectContaining({
-          file: path.join(f.repo.dir, ".factory/run.yaml"),
-          key: "scouts",
-          message: expect.stringContaining("no harness consumes it"),
-        }),
-      );
-      expect(err.report).toContain('harness "omp"');
-    } finally {
-      f.repo.cleanup();
-    }
-  });
-
-  it("accepts scouts when only a fallback tier runs on omp", async () => {
-    const f = await preflightFixture(
-      withScouts(
-        SPLIT_HARNESSES.replace(
-          "implementer: { harness: omp, model: impl }",
-          "implementer: { harness: fake, model: impl, fallbacks: [{ harness: omp, model: impl-omp }] }",
-        ),
-        "scouts: { model: scout-model }",
-      ),
-    );
-    try {
-      const probed: string[] = [];
-      const harnesses = splitHarnesses(f, OMP_EFFORT);
-      const inner = harnesses.get("omp")!;
-      const omp = new FakeHarness({ id: "omp" });
-      omp.probe = async (model) => {
-        probed.push(model.id);
-        return inner.probe!(model);
-      };
-      harnesses.set("omp", omp);
-      await preflight({ ...f.input, harnesses });
-      expect(probed).toContain("scout-model");
+      expect(err.findings.map((x) => x.key)).toContain("aliases.pm.model");
     } finally {
       f.repo.cleanup();
     }
@@ -280,12 +157,6 @@ function registerPreFlightPart26(): void {
 
 describe("pre-flight", () => {
   registerPreFlightPart19();
-
-  registerPreFlightPart20();
-
-  registerPreFlightPart21();
-
-  registerPreFlightPart22();
 
   registerPreFlightPart23();
 

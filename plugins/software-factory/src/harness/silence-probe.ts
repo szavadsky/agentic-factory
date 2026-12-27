@@ -1,32 +1,23 @@
 /**
- * The shared mid-turn silence probe policy (FI-103), invoked from each
- * adapter's own no-progress timer (the `closeHarnessChild` pattern): the
- * kernel cannot see the adapter timers, so it supplies only the probe text
- * and the reply parse through `TurnRequest.silenceProbe`.
+ * The mid-turn silence probe: the text a silent turn is asked with and the
+ * reply it declares a wait in. The adapter owns the timers and the exchange;
+ * the kernel supplies text and parse through `TurnRequest.silenceProbe`.
  */
 
-import type {
-  HarnessProbe,
-  ProbeDelivery,
-  SilenceProbeExchange,
-  SilenceProbeOutcome,
-} from "./silence-probe-types.js";
-import {
-  type TimeoutTier,
-  type TurnRequest,
-  timeoutTierDetails,
-} from "./types.js";
+import type { SilenceProbeExchange } from "./silence-probe-types.js";
+import { type TimeoutTier, timeoutTierDetails } from "./types.js";
 
 /**
- * The silence probe text (HarnessTimeoutHandling): the agent answers a
- * declared wait with exactly `Silent N min`, parsed leniently.
+ * The silence probe text (HarnessTimeoutHandling): the agent declares a wait
+ * with exactly `Silent N min`, parsed leniently. It names the task because a
+ * late answer must not end the turn.
  */
 const SILENCE_PROBE_TEXT =
-  'You are silent for a while. Please reply with exactly "Silent N min" (mechanical parsing), where N is a number indicating that you are waiting on a process you expect to take N minutes.';
+  'You are silent for a while. If you are waiting on a running process, reply with exactly "Silent N min" (mechanical parsing), where N is the number of minutes you expect it to take, then go on with your task. If nothing is running any more, ignore this message and go on with your task.';
 
 /** The lenient `Silent N` reply parse: the first digits after `silent`, for N >= 1. */
 export function parseSilentMinutes(text: string): number | undefined {
-  const match = /silent\s*(\d+)/i.exec(text);
+  const match = /(?<![\w-])silent\s*(\d+)/i.exec(text);
   if (!match) return undefined;
   const minutes = Number(match[1]);
   return Number.isFinite(minutes) && minutes >= 1 ? minutes : undefined;
@@ -52,34 +43,6 @@ export const DEFAULT_SILENCE_PROBE: SilenceProbeExchange = {
   text: SILENCE_PROBE_TEXT,
   parseMinutes: parseSilentMinutes,
 };
-
-/**
- * The no-progress decision: probe only when the harness can answer now; any
- * silence the harness cannot answer counts as a declared wait the adapter
- * re-arms, ending only at its own repeated-silence bound (acpx) or the abort
- * tier; an unanswerable probe never decides the turn itself. A
- * delivered probe waits the response tier for the reply (the silence bound
- * when the response tier is disabled); the adapter parses the following turn
- * text and settles the reply.
- */
-export async function onNoProgress(
-  probe: HarnessProbe,
-  tiers: TurnRequest["timeouts"],
-  opts?: { text?: string },
-): Promise<SilenceProbeOutcome> {
-  if (!probe.canProbeNow()) return { wait: tiers.noProgressMs };
-  let delivery: ProbeDelivery;
-  try {
-    delivery = await probe.probe(opts?.text ?? SILENCE_PROBE_TEXT);
-  } catch {
-    // A failed send proves nothing about the tool's health: wait under abort.
-    return { wait: tiers.noProgressMs };
-  }
-  if (delivery !== "delivered") return { wait: tiers.noProgressMs };
-  return {
-    wait: tiers.responseMs > 0 ? tiers.responseMs : tiers.noProgressMs,
-  };
-}
 
 /**
  * The timeout details for a probe-engaged end: the fired tier and bound plus

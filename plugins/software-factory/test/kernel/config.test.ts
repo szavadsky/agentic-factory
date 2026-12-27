@@ -35,9 +35,9 @@ function threeConfigLayersPart2() {
     fs.mkdirSync(path.join(root, ".factory"), { recursive: true });
     const run = path.join(root, ".factory/run.yaml");
     expect(loadConfigs(root).run.portability).toEqual([]);
-    fs.writeFileSync(run, "portability: [{ from: agent-c, to: omp }]\n");
+    fs.writeFileSync(run, "portability: [{ from: agent-c, to: worker }]\n");
     expect(loadConfigs(root).run.portability).toEqual([
-      { from: "agent-c", to: "omp" },
+      { from: "agent-c", to: "worker" },
     ]);
     fs.rmSync(root, { recursive: true, force: true });
   });

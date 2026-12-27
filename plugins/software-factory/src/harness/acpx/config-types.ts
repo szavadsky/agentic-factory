@@ -18,6 +18,8 @@ export type AcpxRunConfig = AcpxConfig & {
   args?: string[];
   env?: Record<string, string>;
   envAppend?: Record<string, string[]>;
+  /** Rendered harness config files by name, for `{config.<name>}` in the agent command. */
+  configPaths?: Record<string, string>;
 };
 
 /** Harness configuration carried through `TurnRequest.opaque`. */

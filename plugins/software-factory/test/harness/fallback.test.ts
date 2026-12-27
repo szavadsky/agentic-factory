@@ -233,7 +233,7 @@ function runWithFallbacksPart3c() {
       isRetryableInfra({
         kind: "infra",
         cause: "timeout",
-        details: "omp RPC timeout waiting for ready (60000ms)",
+        details: "worker RPC timeout waiting for ready (60000ms)",
       }),
     ).toBe(true);
     expect(isRetryableInfra({ kind: "infra", cause: "timeout" })).toBe(false);
@@ -469,7 +469,7 @@ function runWithFallbacksReadiness(): void {
     const readiness: Stop = {
       kind: "infra",
       cause: "timeout",
-      details: "omp RPC timeout waiting for ready (60000ms)",
+      details: "worker RPC timeout waiting for ready (60000ms)",
     };
     const result = await runWithFallbacks({
       primary: A,

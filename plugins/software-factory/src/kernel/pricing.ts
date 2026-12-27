@@ -30,13 +30,11 @@ const ZERO_PRICE: ModelPrice = {
 };
 
 /**
- * Effort levels the run aliases name: primaries, model fallbacks and the scout
- * pin. An alias-form fallback reuses another alias's ladder, whose levels this
- * sweep already collects. Pricing strips one of these off a recorded model id.
+ * Effort levels the run aliases name: primaries and model fallbacks. An
+ * alias-form fallback reuses another alias's ladder, whose levels this sweep
+ * already collects. Pricing strips one of these off a recorded model id.
  */
-export function aliasEffortLevels(
-  run: Pick<RunConfig, "aliases" | "scouts">,
-): string[] {
+export function aliasEffortLevels(run: Pick<RunConfig, "aliases">): string[] {
   const levels = new Set<string>();
   for (const alias of Object.values(run.aliases)) {
     if (alias.effort) levels.add(alias.effort);
@@ -44,7 +42,6 @@ export function aliasEffortLevels(
       if ("model" in fallback && fallback.effort) levels.add(fallback.effort);
     }
   }
-  if (run.scouts?.effort) levels.add(run.scouts.effort);
   return [...levels];
 }
 

@@ -27,7 +27,8 @@ import {
 } from "./attempts.js";
 import { AcpxSeam, settleAcpxSeam } from "./seam.js";
 import { resolveAcpxAgentRoute } from "../raw-route.js";
-import { acpxGlobalArgs, turnConfig } from "./setup.js";
+import { acpxGlobalArgs } from "./setup.js";
+import { preparedConfig, turnConfig } from "../run-config.js";
 
 /** One attempt: every spawn joins one seam, and the seam ends with the attempt. */
 async function runAttempt(
@@ -121,7 +122,7 @@ async function attemptPhases(
   // A session that acpx says is gone must not be handed back to the kernel.
   const session = lost
     ? undefined
-    : turnSession(context, processResult, resumed);
+    : turnSession(context, processResult, resumed, summary);
   const measurement = await measureUsage(
     context,
     summary,
@@ -153,7 +154,11 @@ export async function runAcpxTurn(
   req: TurnRequest,
   requested: ModelRef,
 ): Promise<AdapterTurnResult> {
-  const config = turnConfig(runtime, req);
+  const config = await preparedConfig(
+    runtime,
+    turnConfig(runtime, req),
+    req.cwd,
+  );
   const { model, wire } = turnModel(requested, req, config);
 
   // A named session per turn: acpx records are cwd-keyed, so implementer and

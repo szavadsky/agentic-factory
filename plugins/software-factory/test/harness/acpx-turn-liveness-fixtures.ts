@@ -65,17 +65,15 @@ export function runScript(
 ) {
   const runtime = runtimeForScript(dir);
   const parser = new AcpxTranscriptParser();
-  const pending = runPromptProcess(
+  const pending = runPromptProcess({
     runtime,
-    runtime.acpx,
-    [script],
-    dir,
+    config: runtime.acpx,
+    args: [script],
+    cwd: dir,
     timeouts,
     parser,
-    undefined,
-    undefined,
-    name,
-  );
+    sessionName: name,
+  });
   return { runtime, parser, pending };
 }
 
@@ -121,7 +119,6 @@ export class PromptChildHarness implements Harness {
       resume: true,
       resumeAcrossModels: true,
       compact: "local",
-      subagents: "none",
       structuredOutput: "none",
       usage: { cache: true, cost: true },
     };
@@ -135,19 +132,17 @@ export class PromptChildHarness implements Harness {
     };
     const name = `${this.id}-${++this.counter}`;
     const parser = new AcpxTranscriptParser();
-    const processResult = await runPromptProcess(
+    const processResult = await runPromptProcess({
       runtime,
-      runtime.acpx,
-      [this.script],
-      req.cwd,
-      req.timeouts,
+      config: runtime.acpx,
+      args: [this.script],
+      cwd: req.cwd,
+      timeouts: req.timeouts,
       parser,
-      undefined,
-      req.signal,
-      name,
-      undefined,
-      req.onDeadline,
-    );
+      signal: req.signal,
+      sessionName: name,
+      onDeadline: req.onDeadline,
+    });
     const stop = classifyProcess(processResult, parser.result(), req.timeouts);
     return {
       stop,

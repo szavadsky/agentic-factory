@@ -1,3 +1,4 @@
+import { HARNESS_BINARIES } from "./hermetic/hosts.js";
 import { describe, expect, it } from "bun:test";
 import {
   exec,
@@ -27,6 +28,7 @@ import {
   isLoopbackHostname,
 } from "./hermetic-guard.js";
 
+const harnessBinary = [...HARNESS_BINARIES].find((name) => name !== "acpx")!;
 const LIVE = process.env.FACTORY_LIVE === "1";
 
 describe("hermetic guard", () => {
@@ -122,7 +124,7 @@ function allowancesPart3() {
   it("allows a harness-named stub by tmp path", () => {
     const dir = makeTmp("hermetic-stub-");
     const stubs: string[] = [];
-    for (const name of ["acpx", "omp"]) {
+    for (const name of ["acpx", harnessBinary]) {
       // A shebang script is unspawnable on Windows; the stub helper writes
       // a real executable on every host.
       const binary = writeStubExecutable(dir, name, 'console.log("stub-ok");');
@@ -138,13 +140,13 @@ function allowancesPart3() {
 
   it("does not mistake stub-like names for harness binaries", () => {
     expect(harnessName("acpx-stub.js")).toBeUndefined();
-    expect(harnessName("fake-omp.js")).toBeUndefined();
-    expect(harnessName("/tmp/x/boom-tool-v.js")).toBeUndefined();
-    expect(harnessName("omp")).toBe("omp");
-    expect(harnessName("/usr/bin/tool-x")).toBe("tool-x");
+    expect(harnessName("fake-agent.js")).toBeUndefined();
+    expect(harnessName(`/tmp/x/boom-${harnessBinary}.js`)).toBeUndefined();
+    expect(harnessName(harnessBinary)).toBe(harnessBinary);
+    expect(harnessName(`/usr/bin/${harnessBinary}`)).toBe(harnessBinary);
     // A bare `acpx` resolves to `acpx.exe` through PATH on Windows.
     expect(harnessName("acpx.exe")).toBe("acpx");
-    expect(harnessName("/tmp/x/tool-x.EXE")).toBe("tool-x");
+    expect(harnessName(`/tmp/x/${harnessBinary}.EXE`)).toBe(harnessBinary);
   });
 }
 
@@ -253,30 +255,34 @@ function refusalsPart2() {
 
 function refusalsPart3() {
   it("refuses to spawn a harness binary through the spawn families", () => {
-    expect(() => Bun.spawnSync(["omp", "--version"])).toThrow(
+    expect(() => Bun.spawnSync([harnessBinary, "--version"])).toThrow(
       HermeticViolation,
     );
     expect(() => Bun.spawn(["acpx", "--version"])).toThrow(HermeticViolation);
-    expect(() => spawn("tool-y", ["--version"])).toThrow(HermeticViolation);
-    expect(() => exec("tool-x --version", () => {})).toThrow(HermeticViolation);
-    expect(() => execFile("tool-z", ["--version"], () => {})).toThrow(
+    expect(() => spawn(harnessBinary, ["--version"])).toThrow(
+      HermeticViolation,
+    );
+    expect(() => exec(`${harnessBinary} --version`, () => {})).toThrow(
+      HermeticViolation,
+    );
+    expect(() => execFile(harnessBinary, ["--version"], () => {})).toThrow(
       HermeticViolation,
     );
     // spawnSync carries a spawn failure as result.error instead of throwing.
-    const synced = spawnSync("tool-y", ["--version"]);
+    const synced = spawnSync(harnessBinary, ["--version"]);
     expect(synced.error).toBeInstanceOf(HermeticViolation);
-    expect(() => execSync("tool-x --version", { stdio: "pipe" })).toThrow(
-      HermeticViolation,
-    );
     expect(() =>
-      execFileSync("tool-w", ["--version"], { stdio: "pipe" }),
+      execSync(`${harnessBinary} --version`, { stdio: "pipe" }),
     ).toThrow(HermeticViolation);
-    expect(() => Bun.spawnSync(["/usr/local/bin/tool-v", "--version"])).toThrow(
-      HermeticViolation,
-    );
-    expect(() => Bun.spawnSync(["bash", "-c", "echo hi; tool-z run"])).toThrow(
-      HermeticViolation,
-    );
+    expect(() =>
+      execFileSync(harnessBinary, ["--version"], { stdio: "pipe" }),
+    ).toThrow(HermeticViolation);
+    expect(() =>
+      Bun.spawnSync([`/usr/local/bin/${harnessBinary}`, "--version"]),
+    ).toThrow(HermeticViolation);
+    expect(() =>
+      Bun.spawnSync(["bash", "-c", `echo hi; ${harnessBinary} run`]),
+    ).toThrow(HermeticViolation);
     expect(() => Bun.spawnSync(["bunx", "acpx", "--version"])).toThrow(
       HermeticViolation,
     );
@@ -306,15 +312,7 @@ function refusalsPart3() {
 
 function refusalsPart4() {
   it("refuses every harness binary by name", () => {
-    const binaries = [
-      "omp",
-      "acpx",
-      "tool-v",
-      "tool-w",
-      "tool-z",
-      "tool-y",
-      "tool-x",
-    ];
+    const binaries = [...HARNESS_BINARIES];
     for (const binary of binaries) {
       expect(() => Bun.spawnSync([binary, "--version"])).toThrow(
         HermeticViolation,
@@ -332,16 +330,16 @@ function refusalsPart4() {
         "-NoProfile",
         "-NonInteractive",
         "-Command",
-        "tool-z run",
+        `${harnessBinary} run`,
       ]),
     ).toThrow(HermeticViolation);
     const drained = drainViolations();
-    expect(drained.map((v) => v.detail)).toEqual(["tool-z"]);
+    expect(drained.map((v) => v.detail)).toEqual([harnessBinary]);
   });
 
   it("refuses a harness spawn through the production runProcess seam", async () => {
     const result = await runProcess({
-      cmd: ["omp", "--version"],
+      cmd: [harnessBinary, "--version"],
       cwd: os.tmpdir(),
     });
     expect(result.code).toBe(1);

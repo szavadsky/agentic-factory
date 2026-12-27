@@ -37,7 +37,7 @@ const implementerVars = {
   findings: "",
 };
 
-/** The stop the omp adapter reports for a turn that consumed nothing. */
+/** The stop the worker adapter reports for a turn that consumed nothing. */
 const GLITCH_STOP = {
   kind: "infra",
   cause: "glitch",

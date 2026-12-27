@@ -2,17 +2,18 @@ import { describe, expect, it } from "bun:test";
 import path from "node:path";
 import { FakeHarness } from "../../src/harness/fake/index.js";
 import type { Harness } from "../../src/harness/types.js";
-import { type ModelCatalog, preflight } from "../../src/kernel/preflight.js";
+import { preflight } from "../../src/kernel/preflight.js";
 import {
   RUN_HEAD_NO_HIGHEST,
   SPLIT_HARNESSES,
+  rejectModels,
   preflightFixture,
   preflightRefusal,
   splitHarnesses,
 } from "./preflight-helpers.js";
 
-/** The omp effort ladder for the split-harness cases. */
-const OMP_EFFORT = ["low", "medium", "high", "max", "auto"];
+/** The worker effort ladder for the split-harness cases. */
+const WORKER_EFFORT = ["low", "medium", "high", "max", "auto"];
 
 function registerPreFlightPart9(): void {
   it("refuses a follow-up on a trivial-flow step, naming the step", async () => {
@@ -148,13 +149,10 @@ function registerPreFlightPart12(): void {
       ),
     );
     try {
-      // Probe-less, so the injected catalog decides the model list.
       const harnesses = new Map<string, Harness>([
-        ["fake", new FakeHarness({ id: "fake" })],
+        ["fake", rejectModels("fake", ["ghost", "gone/model"])],
       ]);
-      const catalog: ModelCatalog = async (_harness, model) =>
-        model !== "ghost" && model !== "gone/model";
-      const err = await preflightRefusal({ ...f.input, harnesses, catalog });
+      const err = await preflightRefusal({ ...f.input, harnesses });
       const keys = err.findings.map((x) => x.key);
       expect(keys).toContain("aliases.pm.model");
       expect(keys).toContain("aliases.architect.fallbacks.0.model");
@@ -174,88 +172,13 @@ function registerPreFlightPart13(): void {
     );
     try {
       const harnesses = new Map(f.input.harnesses);
-      harnesses.set("other", new FakeHarness({ id: "other" }));
-      const catalog: ModelCatalog = async (harness, model) =>
-        !(harness === "other" && model === "far");
-      const err = await preflightRefusal({ ...f.input, harnesses, catalog });
+      harnesses.set("other", rejectModels("other", ["far"]));
+      const err = await preflightRefusal({ ...f.input, harnesses });
       expect(err.findings).toContainEqual(
         expect.objectContaining({
           key: "aliases.implementer.fallbacks.0.model",
-          message: 'fallback "far" is not listed by harness "other"',
-        }),
-      );
-    } finally {
-      f.repo.cleanup();
-    }
-  });
-}
-
-function registerPreFlightPart14(): void {
-  it("passes an @-prefixed omp alias the catalog does not list", async () => {
-    const f = await preflightFixture(
-      SPLIT_HARNESSES.replace("model: impl }", 'model: "@free" }'),
-    );
-    try {
-      const seen: string[] = [];
-      const catalog: ModelCatalog = async (harness, model) => {
-        seen.push(`${harness}/${model}`);
-        return model !== "@free";
-      };
-      await preflight({
-        ...f.input,
-        harnesses: splitHarnesses(f, OMP_EFFORT),
-        catalog,
-      });
-      expect(f.configs.run.aliases.implementer!.effort).toBeUndefined();
-      expect(seen).not.toContain("omp/@free");
-    } finally {
-      f.repo.cleanup();
-    }
-  });
-}
-
-function registerPreFlightPart15(): void {
-  it("passes auto on an @-prefixed omp alias", async () => {
-    const f = await preflightFixture(
-      SPLIT_HARNESSES.replace(
-        "model: impl }",
-        'model: "@free", effort: auto }',
-      ),
-    );
-    try {
-      const catalog: ModelCatalog = async (_harness, model) =>
-        model !== "@free";
-      await preflight({
-        ...f.input,
-        harnesses: splitHarnesses(f, OMP_EFFORT),
-        catalog,
-      });
-      expect(f.configs.run.aliases.implementer!.effort).toBe("auto");
-    } finally {
-      f.repo.cleanup();
-    }
-  });
-}
-
-function registerPreFlightPart16(): void {
-  it("refuses an unlisted level on an @-prefixed omp alias", async () => {
-    const f = await preflightFixture(
-      SPLIT_HARNESSES.replace(
-        "model: impl }",
-        'model: "@free", effort: highest }',
-      ),
-    );
-    try {
-      const err = await preflightRefusal({
-        ...f.input,
-        harnesses: splitHarnesses(f, OMP_EFFORT),
-      });
-      expect(err.findings).toContainEqual(
-        expect.objectContaining({
-          file: f.configs.files?.run,
-          key: "aliases.implementer.effort",
           message:
-            'effort "highest" is not supported; model accepts: low, medium, high, max, auto',
+            'fallback "far" is not listed by harness "other"; available models: none',
         }),
       );
     } finally {
@@ -265,14 +188,14 @@ function registerPreFlightPart16(): void {
 }
 
 function registerPreFlightPart17(): void {
-  it("refuses an unlisted level on a plain omp model", async () => {
+  it("refuses an unlisted level on a plain worker model", async () => {
     const f = await preflightFixture(
       SPLIT_HARNESSES.replace("model: impl }", "model: impl, effort: ultra }"),
     );
     try {
       const err = await preflightRefusal({
         ...f.input,
-        harnesses: splitHarnesses(f, OMP_EFFORT),
+        harnesses: splitHarnesses(f, WORKER_EFFORT),
       });
       expect(err.findings).toContainEqual(
         expect.objectContaining({
@@ -288,40 +211,35 @@ function registerPreFlightPart17(): void {
 }
 
 function registerPreFlightPart18(): void {
-  it("validates a literal level on a plain omp model through its probe", async () => {
+  it("validates a literal level on a plain worker model through its probe", async () => {
     const f = await preflightFixture(
       SPLIT_HARNESSES.replace("model: impl }", "model: impl, effort: max }"),
     );
     try {
+      const harnesses = splitHarnesses(f, WORKER_EFFORT);
+      const worker = harnesses.get("worker")!;
+      const probe = worker.probe!;
       const seen: string[] = [];
-      const catalog: ModelCatalog = async (harness, model) => {
-        seen.push(`${harness}/${model}`);
-        return true;
+      worker.probe = (model) => {
+        seen.push(model.id);
+        return probe(model);
       };
-      await preflight({
-        ...f.input,
-        harnesses: splitHarnesses(f, OMP_EFFORT),
-        catalog,
-      });
-      // The live probe answers for a probed harness; the catalog is the
-      // fallback for probe-less ones.
-      expect(seen).not.toContain("omp/impl");
+      await preflight({ ...f.input, harnesses });
+      expect(seen).toContain("impl");
       expect(f.configs.run.aliases.implementer?.effort).toBe("max");
     } finally {
       f.repo.cleanup();
     }
   });
 
-  it("accepts auto on a plain omp model when the probe reports it", async () => {
+  it("accepts auto on a plain worker model when the probe reports it", async () => {
     const f = await preflightFixture(
       SPLIT_HARNESSES.replace("model: impl }", "model: impl, effort: auto }"),
     );
     try {
-      const catalog: ModelCatalog = async () => true;
       await preflight({
         ...f.input,
-        harnesses: splitHarnesses(f, OMP_EFFORT),
-        catalog,
+        harnesses: splitHarnesses(f, WORKER_EFFORT),
       });
       expect(f.configs.run.aliases.implementer!.effort).toBe("auto");
     } finally {
@@ -340,12 +258,6 @@ describe("pre-flight", () => {
   registerPreFlightPart12();
 
   registerPreFlightPart13();
-
-  registerPreFlightPart14();
-
-  registerPreFlightPart15();
-
-  registerPreFlightPart16();
 
   registerPreFlightPart17();
 

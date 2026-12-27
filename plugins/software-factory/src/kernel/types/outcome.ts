@@ -321,7 +321,7 @@ export const outcomeRoleFields = {
   findings: z.array(z.string().trim().min(1)).optional(),
   decision: z.enum(["continue", "done", "blocked"]).optional(),
   // The top's per-iteration direction choice at hierarchy depth 2: only these
-  // epics get the top-down direction pass (written or steered) after its turn;
+  // epics get the top-down direction pass after its turn;
   // absent keeps every active epic.
   epicConsults: z.array(z.string().min(1)).optional(),
   // `yes` records the remainder for a follow-up and (standalone only) rewrites

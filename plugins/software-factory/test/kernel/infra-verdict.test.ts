@@ -72,9 +72,7 @@ function scriptSimpleImplement(harness: FakeHarness, fileName = "a.txt"): void {
 async function setupIngestedInfra(opts: {
   gates: { id: string; command: string; timeoutSec?: number }[];
   sessionId: string;
-  sessionDir?: string;
   caps?: { resume: boolean };
-  removeSessionDirAfter?: boolean;
 }) {
   const { repo, goalDir, goal } = setupFlowRepo({
     process: INFRA_INGESTION,
@@ -104,7 +102,7 @@ async function setupIngestedInfra(opts: {
       );
       ctx.writeOutcome(outcome({ summary: "discovered gates" }));
       return fakeTurnResult(req, {
-        session: fakeSession(opts.sessionId, opts.sessionDir, req),
+        session: fakeSession(opts.sessionId, req),
       });
     },
     { when: whenTurn({ step: "infra" }) },
@@ -137,19 +135,15 @@ async function setupIngestedInfra(opts: {
       })
     ).action,
   ).toBe("boundary");
-  if (opts.removeSessionDirAfter && opts.sessionDir)
-    fs.rmSync(opts.sessionDir, { recursive: true, force: true });
   return { repo, goalDir, harness, runtime, infraAsks };
 }
 
 function testResumableTimeout() {
   it("routes a gate timing out twice to one resumable ingestion infra turn with incident verdict", async () => {
-    const sessDir = makeTmpDir("factory-infra-sess-");
     const { repo, goalDir, harness, runtime, infraAsks } =
       await setupIngestedInfra({
         gates: [{ id: "hang", command: "sleep 10", timeoutSec: 0.2 }],
         sessionId: "ingest-infra-sess",
-        sessionDir: sessDir,
       });
     try {
       scriptSimpleImplement(harness);
@@ -195,7 +189,6 @@ function testResumableTimeout() {
       ).toHaveLength(0);
     } finally {
       cleanupFlowRepo(repo);
-      fs.rmSync(sessDir, { recursive: true, force: true });
     }
   });
 }
@@ -274,13 +267,11 @@ function testFreshWhenUnrecorded() {
   });
 }
 
-function testFreshOnUnportableOrMissingSession() {
-  it("starts fresh when the harness cannot resume or the recorded session dir is gone", async () => {
-    const sessDir = makeTmpDir("factory-infra-sess-");
+function testFreshOnUnportableSession() {
+  it("starts fresh when the harness cannot resume", async () => {
     const noResume = await setupIngestedInfra({
       gates: [{ id: "hang", command: "sleep 10", timeoutSec: 0.2 }],
       sessionId: "ingest-no-resume",
-      sessionDir: sessDir,
       caps: { resume: false },
     });
     try {
@@ -300,30 +291,6 @@ function testFreshOnUnportableOrMissingSession() {
       expect(calls[1]!.session).toBeUndefined();
     } finally {
       cleanupFlowRepo(noResume.repo);
-      fs.rmSync(sessDir, { recursive: true, force: true });
-    }
-    const gone = await setupIngestedInfra({
-      gates: [{ id: "hang", command: "sleep 10", timeoutSec: 0.2 }],
-      sessionId: "ingest-gone-sess",
-      sessionDir: makeTmpDir("factory-infra-gone-"),
-      removeSessionDirAfter: true,
-    });
-    try {
-      scriptSimpleImplement(gone.harness);
-      await writeTask(
-        gone.runtime,
-        task("a", { flow: "just-implement", scope: ["a.txt"] }),
-      );
-      expect(
-        (await runDispatch(gone.runtime, { ...noBound, iteration: 1 })).reason,
-      ).toBe("infra");
-      const calls = gone.harness.calls.filter(
-        (c) => fakeTurnIdentity(c).step === "infra",
-      );
-      expect(calls).toHaveLength(2);
-      expect(calls[1]!.session).toBeUndefined();
-    } finally {
-      cleanupFlowRepo(gone.repo);
     }
   });
 }
@@ -331,14 +298,13 @@ function testFreshOnUnportableOrMissingSession() {
 function scriptLostResumeInfra(
   harness: FakeHarness,
   goalDir: string,
-  sessDir: string,
 ): () => number {
   harness.script(
     (req, ctx) => {
       fs.writeFileSync(infraPath(goalDir), "gates: []\n", "utf8");
       ctx.writeOutcome(outcome({ summary: "discovered gates" }));
       return fakeTurnResult(req, {
-        session: fakeSession("ingest-stale-sess", sessDir, req),
+        session: fakeSession("ingest-stale-sess", req),
       });
     },
     { when: whenTurn({ step: "infra" }) },
@@ -363,7 +329,6 @@ function scriptLostResumeInfra(
 
 function testLostResumeRetry() {
   it("retries fresh if resuming the recorded infra session stops as lost-resume", async () => {
-    const sessDir = makeTmpDir("factory-infra-stale-");
     const { repo, goalDir, goal } = setupFlowRepo({
       process: INFRA_INGESTION,
       classYaml: null,
@@ -372,7 +337,7 @@ function testLostResumeRetry() {
     try {
       const harness = new FakeHarness({ id: "fake" });
       scriptBiggerFront(harness, goalDir);
-      const attempts = scriptLostResumeInfra(harness, goalDir, sessDir);
+      const attempts = scriptLostResumeInfra(harness, goalDir);
       const runtime = await makeRuntime(repo, goal, { fake: harness });
       await runFront(runtime, {
         iteration: 1,
@@ -398,7 +363,6 @@ function testLostResumeRetry() {
       });
     } finally {
       cleanupFlowRepo(repo);
-      fs.rmSync(sessDir, { recursive: true, force: true });
     }
   });
 }
@@ -440,7 +404,7 @@ function testSingleTimeoutFlake() {
 describe("infra verdict session & timeout routing", () => {
   testResumableTimeout();
   testFreshWhenUnrecorded();
-  testFreshOnUnportableOrMissingSession();
+  testFreshOnUnportableSession();
   testLostResumeRetry();
   testSingleTimeoutFlake();
 });

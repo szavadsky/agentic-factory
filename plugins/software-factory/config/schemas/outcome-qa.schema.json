@@ -145,7 +145,7 @@
       "required": [
         "verdict"
       ],
-      "description": "QA step only: accept, or changes with findings"
+      "description": "QA step only: the verdict and its findings"
     },
     "upscope": {
       "type": "string",

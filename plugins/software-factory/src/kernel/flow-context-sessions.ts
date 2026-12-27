@@ -3,6 +3,7 @@
  * prior step's commit, and the front-session resume a trivial task depends on.
  */
 import { logger } from "../core/logger.js";
+import { errorMessage } from "../core/text.js";
 import type { Caps, CompactResult, SessionRef } from "../harness/types.js";
 import { makeCause } from "./cause.js";
 import { frontTarget, lastFrontRecord } from "./flow-context-front.js";
@@ -32,7 +33,7 @@ import type {
 export const RESUME_FALLBACK_STEP = "resume-fallback";
 
 /**
- * Compaction is cache hygiene, not a gate; a failure keeps the uncompacted ref.
+ * Compaction is cache hygiene, not a gate; a failure keeps the uncompacted ref and is logged.
  * The harness entry decides whether this harness compacts at all, and a review
  * step's `reviewIterations` rule decides which review rounds do; every other
  * step compacts whenever the session is hot.
@@ -57,7 +58,10 @@ export async function compactSession(
     const caps = await harness.caps(session.model);
     if (caps.compact === "none") return undefined;
     return await harness.compact(session);
-  } catch {
+  } catch (error) {
+    logger.warn(
+      `[factory] session of harness "${session.harness}" kept uncompacted: ${errorMessage(error)}`,
+    );
     return undefined;
   }
 }

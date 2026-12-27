@@ -11,12 +11,17 @@ import {
   splitHarnesses,
 } from "./preflight-helpers.js";
 
-/** The omp effort ladder for the split-harness cases. */
-const OMP_EFFORT = ["low", "medium", "high", "max"];
+/** The worker effort ladder for the split-harness cases. */
+const WORKER_EFFORT = ["low", "medium", "high", "max"];
+
+const LSP_RUN = `${SPLIT_HARNESSES}    config:
+      settings: { path: settings.json, format: json, lsp: { at: servers, server: {} } }
+lsp: true
+`;
 
 function preFlightArtifactLSPPart1() {
   const binaries = {
-    omp: process.execPath,
+    worker: process.execPath,
     fake: process.execPath,
     "agent-x": process.execPath,
   };
@@ -36,17 +41,15 @@ function preFlightArtifactLSPPart1() {
     });
   }
 
-  it("refuses omp with lsp enabled when the bun launcher is not on PATH", async () => {
-    const f = await preflightFixture(
-      SPLIT_HARNESSES.replace("limits:", "lsp: true\nlimits:"),
-    );
+  it("refuses worker with lsp enabled when the bun launcher is not on PATH", async () => {
+    const f = await preflightFixture(LSP_RUN);
     const empty = makeTmp("no-bun-");
     toolPath(empty);
     try {
       const err = await withPath(empty, () =>
         preflightRefusal({
           ...f.input,
-          harnesses: splitHarnesses(f, OMP_EFFORT),
+          harnesses: splitHarnesses(f, WORKER_EFFORT),
           binaries,
         }),
       );
@@ -73,9 +76,7 @@ function preFlightArtifactLSPPart2(
 ) {
   const { toolPath, withPath, binaries } = scope;
   it("passes when a fake `bun` executable is on PATH", async () => {
-    const f = await preflightFixture(
-      SPLIT_HARNESSES.replace("limits:", "lsp: true\nlimits:"),
-    );
+    const f = await preflightFixture(LSP_RUN);
     const bin = makeTmp("has-bun-");
     toolPath(bin);
     fs.writeFileSync(path.join(bin, "bun"), "#!/bin/sh\n", {
@@ -85,7 +86,7 @@ function preFlightArtifactLSPPart2(
       await withPath(bin, () =>
         preflight({
           ...f.input,
-          harnesses: splitHarnesses(f, OMP_EFFORT),
+          harnesses: splitHarnesses(f, WORKER_EFFORT),
           binaries,
         }),
       );

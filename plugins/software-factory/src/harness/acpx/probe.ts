@@ -1,3 +1,5 @@
+/** Pre-flight questions one throwaway, no-prompt acpx session answers. */
+
 import { randomUUID } from "node:crypto";
 import fs from "node:fs";
 import { parseJsonLine } from "../../core/json.js";
@@ -13,6 +15,7 @@ import {
   withProbeSlot,
 } from "./probe-command.js";
 import { resolveAcpxAgentRoute } from "./raw-route.js";
+import { preparedConfig } from "./run-config.js";
 import { AcpxSeam } from "./turn/seam.js";
 import { type AcpxRuntime, acpxGlobalArgs } from "./turn.js";
 import type { AcpxAgentRoute, ProbeProcessResult } from "./types.js";
@@ -115,6 +118,12 @@ function configOptions(
   });
 }
 
+/** The probe's model selection; empty starts the agent on its own choice. */
+interface ProbeSelection {
+  id?: string;
+  effort?: string;
+}
+
 function failure(
   action: string,
   result: ProbeProcessResult,
@@ -124,11 +133,12 @@ function failure(
   const target = model === undefined ? "" : ` for model "${model}"`;
   return new Error(`acpx ${action}${target} failed: ${details}`);
 }
+
 /** One probe's fixed inputs: the adapter, the model selection and its temp cwd. */
 interface ProbeContext {
   runtime: AcpxRuntime;
   config: AcpxRunConfig;
-  selection: { id: string; effort?: string };
+  selection: ProbeSelection;
   globals: string[];
   agent: string[];
   route: AcpxAgentRoute;
@@ -138,7 +148,7 @@ interface ProbeContext {
 }
 
 /** The probe's optional effort field, absent when the model names none. */
-function effortField(selection: ProbeContext["selection"]): {
+function effortField(selection: ProbeSelection): {
   modelEffort?: string;
 } {
   return selection.effort === undefined
@@ -147,7 +157,7 @@ function effortField(selection: ProbeContext["selection"]): {
 }
 
 function unlistedProbe(
-  selection: ProbeContext["selection"],
+  selection: ProbeSelection,
   available: string[],
 ): ModelProbe {
   return {
@@ -160,10 +170,10 @@ function unlistedProbe(
 
 /** `sessions new` with the model selection and a fresh session name. */
 function createSessionArgs(context: ProbeContext): string[] {
+  const { id } = context.selection;
   return [
     ...context.globals,
-    "--model",
-    context.selection.id,
+    ...(id === undefined ? [] : ["--model", id]),
     ...context.agent,
     "sessions",
     "new",
@@ -184,8 +194,11 @@ function rejectedCreate(
   return unlistedProbe(context.selection, availableModels(text));
 }
 
-/** Reads the live session record into the probe outcome. */
-async function readSession(context: ProbeContext): Promise<ModelProbe> {
+/** The live session record's config options: its models and its effort levels. */
+async function readOptions(context: ProbeContext): Promise<{
+  model?: Record<string, unknown>;
+  effort?: Record<string, unknown>;
+}> {
   const show = await runProbeCommand(
     context.runtime,
     context.config,
@@ -203,26 +216,34 @@ async function readSession(context: ProbeContext): Promise<ModelProbe> {
     throw new Error("acpx sessions show returned no session record");
   }
   const options = configOptions(session);
-  const modelOption = options.find(
-    (option) => option.category === "model" || option.id === "model",
-  );
-  const available = modelOption ? optionValues(modelOption) : [];
-  const current = modelOption?.currentValue;
+  const effortId = context.config.effort?.configId;
+  return {
+    model: options.find(
+      (option) => option.category === "model" || option.id === "model",
+    ),
+    effort: effortId
+      ? options.find((option) => option.id === effortId)
+      : undefined,
+  };
+}
+
+/** Reads the live session record into the probe outcome. */
+async function readSession(context: ProbeContext): Promise<ModelProbe> {
+  const { id } = context.selection;
+  const options = await readOptions(context);
+  const available = options.model ? optionValues(options.model) : [];
   if (
-    modelOption &&
-    !available.includes(context.selection.id) &&
-    current !== context.selection.id
+    options.model &&
+    id !== undefined &&
+    !available.includes(id) &&
+    options.model.currentValue !== id
   ) {
     return unlistedProbe(context.selection, available);
   }
-  const effortId = context.config.effort?.configId;
-  const effortOption = effortId
-    ? options.find((option) => option.id === effortId)
-    : undefined;
   return {
     listed: true,
     available,
-    effort: effortOption ? optionValues(effortOption) : null,
+    effort: options.effort ? optionValues(options.effort) : null,
     ...effortField(context.selection),
   };
 }
@@ -247,33 +268,34 @@ async function closeSession(context: ProbeContext): Promise<unknown[]> {
   }
 }
 
-/** Ends the probe's seam, collecting its failure like the other cleanup steps. */
-async function closeSeam(seam: AcpxSeam): Promise<unknown[]> {
+/** Runs one cleanup step, collecting its failure instead of throwing. */
+async function cleanup(step: () => Promise<unknown>): Promise<unknown[]> {
   try {
-    await seam.end();
+    await step();
     return [];
   } catch (err) {
     return [err];
   }
 }
 
-/** Removes the throwaway cwd, collecting its failure instead of throwing. */
-async function removeCwd(cwd: string): Promise<unknown[]> {
-  try {
-    await fs.promises.rm(cwd, { recursive: true, force: true });
-    return [];
-  } catch (err) {
-    return [err];
-  }
+function removeCwd(cwd: string): Promise<unknown[]> {
+  return cleanup(() => fs.promises.rm(cwd, { recursive: true, force: true }));
 }
 
-/** Resolves the probe route for `cwd`, removing the scratch dir when resolution fails. */
-async function resolveProbeRoute(
+/** The probe's binding and route in `cwd`, removing the scratch dir when either fails. */
+async function prepareProbe(
+  runtime: AcpxRuntime,
   config: AcpxRunConfig,
   cwd: string,
-): Promise<AcpxAgentRoute> {
+): Promise<{ config: AcpxRunConfig; route: AcpxAgentRoute }> {
   try {
-    return await resolveAcpxAgentRoute(config, { cwd, probe: true });
+    const prepared = await preparedConfig(runtime, config, cwd, {
+      probe: true,
+    });
+    return {
+      config: prepared,
+      route: await resolveAcpxAgentRoute(prepared, { cwd, probe: true }),
+    };
   } catch (error) {
     const failures = await removeCwd(cwd);
     if (failures.length > 0) {
@@ -284,6 +306,65 @@ async function resolveProbeRoute(
     }
     throw error;
   }
+}
+
+/**
+ * Creates one throwaway session, reads the answer from it, and closes the
+ * session, the seam and the scratch cwd either way. `answer` gets the creation
+ * result: a refused creation is an answer too.
+ */
+async function askSession<T>(
+  runtime: AcpxRuntime,
+  config: AcpxRunConfig,
+  selection: ProbeSelection,
+  question: "session" | "auth" | "alias",
+  answer: (context: ProbeContext, create: ProbeProcessResult) => Promise<T>,
+): Promise<T> {
+  const cwd = makeLaunchScratchDir(`preflight-acpx-${question}-`);
+  const prepared = await prepareProbe(runtime, config, cwd);
+  const context: ProbeContext = {
+    runtime,
+    config: prepared.config,
+    selection,
+    globals: acpxGlobalArgs(prepared.config, cwd),
+    agent: prepared.route.selection,
+    route: prepared.route,
+    name: `${runtime.id}-preflight-${question}-${randomUUID()}`,
+    cwd,
+    seam: new AcpxSeam(cwd),
+  };
+  let created = false;
+  let outcome: { value: T } | undefined;
+  const failures: unknown[] = [];
+  try {
+    const create = await runProbeCommand(
+      runtime,
+      context.config,
+      createSessionArgs(context),
+      cwd,
+      context.seam,
+      context.route,
+    );
+    if (create.aborted) throw new Error(`acpx ${question} probe was aborted`);
+    if (create.timedOut)
+      throw probeTimeout(`${question} probe`, "creating a session");
+    created = create.code === 0;
+    outcome = { value: await answer(context, create) };
+  } catch (err) {
+    failures.push(err);
+  }
+  if (created) failures.push(...(await closeSession(context)));
+  failures.push(...(await cleanup(() => context.seam.end())));
+  failures.push(...(await removeCwd(cwd)));
+  if (failures.length === 1) throw failures[0];
+  if (failures.length > 1) {
+    throw new AggregateError(
+      failures,
+      `acpx ${question} probe and cleanup both failed`,
+    );
+  }
+  if (!outcome) throw new Error(`acpx ${question} probe returned no result`);
+  return outcome.value;
 }
 
 /** Only a missing credential is a config fault; every other auth failure is transient. */
@@ -333,148 +414,60 @@ export function probeAcpxAuth(
   config: AcpxRunConfig,
   model: ModelRef,
 ): Promise<AuthProbe> {
-  return withProbeSlot(() => authProbe(runtime, config, model));
-}
-
-async function authProbe(
-  runtime: AcpxRuntime,
-  config: AcpxRunConfig,
-  model: ModelRef,
-): Promise<AuthProbe> {
   const selection = acpxModel(config, model);
-  const cwd = makeLaunchScratchDir("preflight-acpx-auth-");
-  const route = await resolveProbeRoute(config, cwd);
-  const seam = new AcpxSeam(cwd);
-  const context: ProbeContext = {
-    runtime,
-    config,
-    selection,
-    globals: acpxGlobalArgs(config, cwd),
-    agent: route.selection,
-    route,
-    name: `${runtime.id}-preflight-auth-${randomUUID()}`,
-    cwd,
-    seam,
-  };
-  let created = false;
-  let outcome: AuthProbe | undefined;
-  let probeFailure: unknown;
-  try {
-    const create = await runProbeCommand(
-      runtime,
-      config,
-      createSessionArgs(context),
-      cwd,
-      seam,
-      route,
-    );
-    if (create.aborted) throw new Error("acpx auth probe was aborted");
-    if (create.timedOut) throw probeTimeout("auth probe", "creating a session");
-    if (create.code !== 0) {
-      outcome =
+  return withProbeSlot(() =>
+    askSession(runtime, config, selection, "auth", async (_, create) => {
+      if (create.code === 0) return { ok: true };
+      const refused =
         authRejected(create, selection.id) ?? prerequisiteRejected(create);
-      if (!outcome) throw failure("sessions new", create, selection.id);
-    } else {
-      created = true;
-      outcome = { ok: true };
-    }
-  } catch (err) {
-    probeFailure = err;
-  }
-
-  const cleanupFailures = created ? await closeSession(context) : [];
-  cleanupFailures.push(...(await closeSeam(seam)));
-  cleanupFailures.push(...(await removeCwd(cwd)));
-
-  const failures = [
-    ...(probeFailure === undefined ? [] : [probeFailure]),
-    ...cleanupFailures,
-  ];
-  if (failures.length === 1) throw failures[0];
-  if (failures.length > 1) {
-    throw new AggregateError(
-      failures,
-      "acpx auth probe and cleanup both failed",
-    );
-  }
-  if (!outcome) throw new Error("acpx auth probe returned no result");
-  return outcome;
+      if (!refused) throw failure("sessions new", create, selection.id);
+      return refused;
+    }),
+  );
 }
 
 /**
  * One no-prompt ACP session for an acpx model. Session creation applies
  * `--model`; the local session record then exposes the live model list and the
- * config option values for that model. The session is closed in the same call,
- * and the throwaway cwd is removed either way.
+ * config option values for that model.
  */
 export function probeAcpxModel(
   runtime: AcpxRuntime,
   config: AcpxRunConfig,
   model: ModelRef,
 ): Promise<ModelProbe> {
-  return withProbeSlot(() => modelProbe(runtime, config, model));
-}
-
-async function modelProbe(
-  runtime: AcpxRuntime,
-  config: AcpxRunConfig,
-  model: ModelRef,
-): Promise<ModelProbe> {
-  const selection = acpxModel(config, model);
-  const cwd = makeLaunchScratchDir("preflight-acpx-");
-  const route = await resolveProbeRoute(config, cwd);
-  const seam = new AcpxSeam(cwd);
-  const context: ProbeContext = {
-    runtime,
-    config,
-    selection,
-    globals: acpxGlobalArgs(config, cwd),
-    agent: route.selection,
-    route,
-    name: `${runtime.id}-preflight-${randomUUID()}`,
-    cwd,
-    seam,
-  };
-  let created = false;
-  let outcome: ModelProbe | undefined;
-  let probeFailure: unknown;
-  try {
-    const create = await runProbeCommand(
+  return withProbeSlot(() =>
+    askSession(
       runtime,
       config,
-      createSessionArgs(context),
-      cwd,
-      seam,
-      route,
-    );
-    if (create.aborted) throw new Error("acpx session probe was aborted");
-    if (create.timedOut)
-      throw probeTimeout("session probe", "creating a session");
-    if (create.code !== 0) {
-      outcome = rejectedCreate(context, create);
-    } else {
-      created = true;
-      outcome = await readSession(context);
-    }
-  } catch (err) {
-    probeFailure = err;
-  }
+      acpxModel(config, model),
+      "session",
+      async (context, create) =>
+        create.code === 0
+          ? await readSession(context)
+          : rejectedCreate(context, create),
+    ),
+  );
+}
 
-  const cleanupFailures = created ? await closeSession(context) : [];
-  cleanupFailures.push(...(await closeSeam(seam)));
-  cleanupFailures.push(...(await removeCwd(cwd)));
-
-  const failures = [
-    ...(probeFailure === undefined ? [] : [probeFailure]),
-    ...cleanupFailures,
-  ];
-  if (failures.length === 1) throw failures[0];
-  if (failures.length > 1) {
-    throw new AggregateError(
-      failures,
-      "acpx session probe and cleanup both failed",
-    );
-  }
-  if (!outcome) throw new Error("acpx session probe returned no result");
-  return outcome;
+/** The model and effort a session starts on when nothing selects one. */
+export function probeAcpxDefault(
+  runtime: AcpxRuntime,
+  config: AcpxRunConfig,
+): Promise<ModelRef> {
+  return withProbeSlot(() =>
+    askSession(runtime, config, {}, "alias", async (context, create) => {
+      if (create.code !== 0) throw failure("sessions new", create);
+      const { model, effort } = await readOptions(context);
+      if (typeof model?.currentValue !== "string") {
+        throw new Error("acpx session record names no current model");
+      }
+      return {
+        id: model.currentValue,
+        ...(typeof effort?.currentValue === "string"
+          ? { effort: effort.currentValue }
+          : {}),
+      };
+    }),
+  );
 }

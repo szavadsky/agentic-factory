@@ -1,13 +1,13 @@
+import { AcpxHarness } from "../../src/harness/acpx/harness.js";
+import { createAcpxStub } from "../harness/acpx-stub.js";
 import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
-import { writeStubExecutable } from "../helpers/stub-exe.js";
 import { makeTmp } from "../helpers/tmp.js";
 import { Repo } from "../../src/core/git/repo.js";
 import { AcpxTranscriptParser } from "../../src/harness/acpx/transcript.js";
 import { FakeHarness, fakeTurnResult } from "../../src/harness/fake/index.js";
 import { runWithFallbacks } from "../../src/harness/fallback.js";
-import { OmpHarness } from "../../src/harness/omp/harness.js";
 import type {
   TurnAttempt,
   TurnResult,
@@ -29,7 +29,7 @@ import { TEST_ARCHITECTURE, TEST_BOUNDARY } from "./helpers.js";
 
 function makeRuntime(
   root: string,
-  harness: OmpHarness | FakeHarness,
+  harness: FakeHarness | AcpxHarness,
 ): KernelRuntime {
   const processCfg: ProcessConfig = {
     taskTypes: {},
@@ -252,44 +252,24 @@ describe("wall-bounded streamed usage and attempts", () => {
     }
   });
 
-  it("records omp streamed message_end usage when killed at the kernel wall bound", async () => {
-    const root = makeTmp("timeout-omp-");
-    // Child emits one message_end with usage, then ignores abort so the kernel
-    // wall bound fires before OmpHarness.turn returns. The bound is generous so
-    // a loaded spawn still streams its usage before it fires.
-    const binary = writeStubExecutable(
-      root,
-      "fake-omp.js",
-      `
-import readline from "node:readline";
-process.stdout.write(JSON.stringify({ type: "ready", protocolVersion: 1 }) + "\\n");
-readline.createInterface({ input: process.stdin }).on("line", (line) => {
-  let frame;
-  try { frame = JSON.parse(line); } catch { return; }
-  if (frame.type === "prompt") {
-    process.stdout.write(JSON.stringify({
-      type: "message_end",
-      message: {
-        role: "assistant",
-        usage: { input: 60, output: 20, cacheRead: 5, cacheWrite: 0, reasoningTokens: 4, cost: { total: 0.04 } },
-        stopReason: "toolUse"
-      }
-    }) + "\\n");
-  } else if (frame.type !== "abort") {
-    process.stdout.write(JSON.stringify({
-      id: frame.id, type: "response", command: frame.type, success: true,
-      data: { tokens: { input: 0, output: 0 }, cost: 0 },
-    }) + "\\n");
-  }
-});
-setInterval(() => {}, 1000);
-`,
-    );
-    const harness = new OmpHarness({
+  it("records streamed acpx usage at the kernel wall bound", async () => {
+    const root = makeTmp("timeout-acpx-");
+    const stub = createAcpxStub({
+      usage: {
+        inputTokens: 60,
+        outputTokens: 20,
+        cachedReadTokens: 5,
+        thoughtTokens: 4,
+      },
+      cost: { currency: "USD", amount: 0.04 },
+      hangAfterResult: true,
+    });
+    const harness = new AcpxHarness({
+      id: "worker",
+      acpx: { agent: "worker", usage: { cache: true } },
       retention: "short",
-      binary,
-      sessionDir: path.join(root, "sessions"),
-      readyTimeoutMs: 5_000,
+      binary: stub.binary,
+      sessionDir: path.dirname(stub.binary),
     });
     const runtime = makeRuntime(root, harness);
     await runtime.store.ensureLayout();
@@ -300,7 +280,7 @@ setInterval(() => {}, 1000);
         meta: { iteration: 1, step: "architect", round: 1 },
         vars: ARCH_VARS,
         expectation: "architect",
-        timeouts: { responseMs: 0, noProgressMs: 0, abortMs: 3_000 },
+        timeouts: { responseMs: 0, noProgressMs: 0, abortMs: 1_000 },
       });
 
       expect(result.record.stop?.kind).toBe("infra");
@@ -314,6 +294,7 @@ setInterval(() => {}, 1000);
       expect(result.record.usage?.costUsd).toBe(0.04);
       expect(result.record.attempts).toHaveLength(1);
     } finally {
+      stub.cleanup();
       fs.rmSync(root, { recursive: true, force: true });
     }
   });

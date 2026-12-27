@@ -72,9 +72,9 @@ describe("schema validation of archived task originals", () => {
       const result = await run();
       expect(result.err).toEqual([]);
       expect(result.code).toBe(0);
-      // Four valid files: package process.yaml, repo.yaml, run.yaml, archived task.
+      // Five valid items: package process.yaml and harness profiles, repo.yaml, run.yaml, archived task.
       expect(result.out.join("\n")).toContain(
-        "4 schema-enforced file(s) valid",
+        "5 schema-enforced file(s) valid",
       );
     },
   );

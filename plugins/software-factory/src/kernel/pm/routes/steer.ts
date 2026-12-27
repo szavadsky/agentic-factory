@@ -76,10 +76,10 @@ interface SteerPmOpts {
  * it into the whole plan.
  *
  * A steer arriving while a rung is live is injected into that session when the
- * harness offers `steerSession` and the steer belongs to this PM's scope: it
+ * harness can steer a running turn and the steer belongs to this PM's scope: it
  * joins this turn's claim and is routed by the same outcome, so no second PM
  * starts. A steer of another scope stays queued and the watch wakes the loop
- * for its own PM turn. Without `steerSession`, or at the boundary's PM where
+ * for its own PM turn. Without that, or at the boundary's PM where
  * no watch runs, the steer stays queued for its next PM turn.
  */
 export function runSteerPm(
@@ -328,7 +328,7 @@ async function runSteerTurn(
       ...NO_TURN_INPUTS,
       steers: formatSteerTurn(claim.all()),
       steersIndex: formatSteers(claim.all()),
-      onLive: (agents) => claim.attach(agents, opts.liveSteers),
+      onLive: (turn) => claim.attach(turn, opts.liveSteers),
     });
   } finally {
     claim.detach();

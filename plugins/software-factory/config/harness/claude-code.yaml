@@ -1,0 +1,18 @@
+# Harness profile; see omp.yaml for the format.
+acpx:
+  # acpx's built-in route looks for the adapter only beside acpx itself and
+  # otherwise spawns `npm exec`; the raw route runs the plugin's installed one.
+  agent: claude-agent-acp
+  package: "@agentclientprotocol/claude-agent-acp"
+  raw: true
+  compact: true
+  effort: { configId: effort }
+  usage: { cache: true }
+  stateDirs: [~/.claude]
+options:
+  args: [--approve-all]
+  envAppend:
+    CLAUDE_CODE_PLUGIN_DIRS: ["{cwd}/.claude/skills/swarm-lsp"]
+compaction:
+  verdict:
+    noop: "No messages to compact|Not enough messages to compact"

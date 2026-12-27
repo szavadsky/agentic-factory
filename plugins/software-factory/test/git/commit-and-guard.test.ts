@@ -5,7 +5,6 @@ import { commitAll, isAncestor } from "../../src/core/git/commit.js";
 import { git } from "../../src/core/git/exec.js";
 import { PrivateArtifactError } from "../../src/core/git/private-artifacts.js";
 import { Repo } from "../../src/core/git/repo.js";
-import { installLspConfig } from "../../src/harness/omp/lsp.js";
 import { gateScratchDirs } from "../../src/kernel/gate-command.js";
 import { installGitCounter } from "../helpers/git-counter.js";
 import { makeTmp } from "../helpers/tmp.js";
@@ -46,10 +45,6 @@ describe("Git commit and revision inspection (§7)", () => {
 
   it("commitAll returns sha on changes and null on no changes", async () => {
     await commitAllShaAndEmptyCommit(tmpRepo, repo);
-  });
-
-  it("never commits the harness LSP config installed into the worktree", async () => {
-    await neverCommitsLspConfig(tmpRepo, wtRoot, repo);
   });
 
   it("isAncestor distinguishes older from newer commits", async () => {
@@ -118,29 +113,6 @@ async function commitAllShaAndEmptyCommit(
   });
   expect(shaEmpty).toBeString();
   expect(shaEmpty).not.toBe(sha1);
-}
-
-async function neverCommitsLspConfig(
-  tmpRepo: TmpRepo,
-  wtRoot: string,
-  repo: Repo,
-): Promise<void> {
-  const source = path.join(wtRoot, "canonical-lsp.json");
-  fs.writeFileSync(source, '{"servers":{}}\n', "utf8");
-  await installLspConfig(tmpRepo.dir, source);
-  fs.writeFileSync(path.join(tmpRepo.dir, "task.txt"), "work\n", "utf8");
-
-  const sha = await commitAll(repo, tmpRepo.dir, "factory: task");
-  expect(sha).toBeString();
-  const committed = (
-    await git(tmpRepo.dir, ["show", "--name-only", "--format=", sha!])
-  ).stdout;
-  expect(committed).toContain("task.txt");
-  expect(committed).not.toContain(".lsp.json");
-  // Still on disk for the harness, ignored by git: status stays clean so
-  // containment and the merge queue's clean do not see it.
-  expect(fs.existsSync(path.join(tmpRepo.dir, ".omp", ".lsp.json"))).toBe(true);
-  expect((await git(tmpRepo.dir, ["status", "--porcelain"])).stdout).toBe("");
 }
 
 async function isAncestorOrdering(tmpRepo: TmpRepo, repo: Repo): Promise<void> {

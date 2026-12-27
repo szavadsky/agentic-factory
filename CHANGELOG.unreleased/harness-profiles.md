@@ -1,0 +1,6 @@
+- **Breaking — harness entries:** every harness, omp included, runs through acpx and builds on a shipped harness profile of the same name; adding a harness is adding one YAML file ([harness profiles](plugins/software-factory/skills/run-factory/config.md#harness-profiles)).
+  - Move omp settings from `harnesses.omp.options` to `harnesses.omp.config.settings.content`.
+  - `options` accepts only `args`, `env` and `envAppend`; put other harness settings in a `config` file.
+  - Remove `scouts`; set a harness's subagent model in its own config.
+  - `harnesses.omp.binary` now names the acpx executable; name another omp in `acpx.agent`.
+- Model roles such as `@task` resolve to the concrete model before a turn, and `/compact` counts only on evidence that the session shrank.

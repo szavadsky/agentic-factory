@@ -28,7 +28,7 @@ const ALLOWLIST: Record<string, string> = {
   "src/kernel/gate-roots.ts":
     "shared gate root resolution for the schema-check entrypoint and gate scripts, not imported by production",
   "src/harness/lsp/frontmatter.ts":
-    "standalone LSP entrypoint omp spawns by path, not imported by production",
+    "standalone LSP entrypoint spawned by path, not imported by production",
   "src/harness/lsp/yaml-server.ts":
     "standalone portable LSP launcher spawned by path, not imported by production",
   "src/harness/lsp/types.ts":

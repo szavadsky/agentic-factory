@@ -53,7 +53,6 @@ export class NoReapHarness implements Harness {
       resume: true,
       resumeAcrossModels: true,
       compact: "local",
-      subagents: "none",
       structuredOutput: "none",
       usage: { cache: true, cost: true },
     };
@@ -90,45 +89,4 @@ export class NoReapHarness implements Harness {
     const usage = emptyUsage();
     return { stop, text: "", usage, session, model, attempts: [] };
   }
-}
-
-export function fakeOmpScript(strayFile: string, promptDelayMs = 0): string {
-  return `
-import fs from "node:fs";
-const sleeperMode = process.argv.includes("-e");
-if (sleeperMode) { setTimeout(() => process.exit(0), 120_000); setInterval(() => {}, 1000); }
-import readline from "node:readline";
-import { spawn } from "node:child_process";
-const stray = sleeperMode ? { pid: process.pid, unref: () => {} } : spawn(process.execPath, ["-e", "setTimeout(() => process.exit(0), 120_000); setInterval(() => {}, 1000)"], { cwd: process.cwd(), detached: true, stdio: "ignore", windowsHide: true });
-stray.unref();
-if (!sleeperMode) { if (stray.pid === undefined) process.exit(3); fs.writeFileSync(${JSON.stringify(strayFile)}, String(stray.pid)); }
-const write = (frame) => process.stdout.write(JSON.stringify(frame) + "\\n");
-write({ type: "ready", protocolVersion: 1 });
-let prompted = false;
-const rl = readline.createInterface({ input: process.stdin });
-if (!sleeperMode) rl.on("close", () => process.exit(0));
-rl.on("line", (line) => {
-  let frame;
-  try { frame = JSON.parse(line); } catch { return; }
-  const respond = (data) =>
-    write({ id: frame.id, type: "response", command: frame.type, success: true, data });
-  if (frame.type === "get_session_stats") {
-    respond(prompted
-      ? { sessionId: "s", tokens: { input: 5, output: 3 }, cost: 0 }
-      : { sessionId: "s", tokens: { input: 0, output: 0 }, cost: 0 });
-  } else if (frame.type === "get_last_assistant_text") {
-    respond({ text: "ok" });
-  } else if (frame.type === "get_state") {
-    respond({ sessionId: "s", model: { provider: "p", id: "m" } });
-  } else if (frame.type === "prompt") {
-    prompted = true;
-    const answer = () => {
-      write({ type: "message_end", message: { role: "assistant", usage: { input: 5, output: 3 }, stopReason: "stop" } });
-      write({ type: "prompt_result", id: frame.id, agentInvoked: true, status: "completed", sessionSettled: true });
-    };
-    if (${promptDelayMs} > 0) setTimeout(answer, ${promptDelayMs});
-    else answer();
-  }
-});
-`;
 }
