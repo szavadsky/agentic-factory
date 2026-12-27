@@ -10,9 +10,9 @@
 
 - [[FactoryPluginDelivery]] The factory is a plugin with a skill "run factory": where to put the intent, how to configure, what to launch, what to see, where the user sees the HTML; kernel and config are skill resources. Harness agnostic: Claude Code plugin manifest format and SKILL.md skills.
 - [[PromptGuide]] The skill's config guide explains how to change prompts in config and overlay them (see PromptOverlay).
-- [[RootReadme]] A root `README.md`, absolute minimum: what it is, how to install, pointers to the skill and docs. The factory's own reference docs live in the skill's resource files, not in a long plugin README. Principles and their rationale live only in INTENT: no second principles document that can drift from it.
+- [[RootReadme]] A root `README.md`, absolute minimum: what it is, how to install, pointers to the skill and docs. The factory's own reference docs live in the skill's resource files, not in a long plugin README. Principles and their rationale live only in INTENT: no second principles document that can drift from it. README shall include 1-2 anomated screenshots taken during dogfeeding from dashboard.
 - [[SelfImprovementPlugin]] The repo contains an extra self-improvement plugin: the bootstrap-specific, reusable part (flows) plus a skill for the self-improvement runner; machine-specific config (harnesses, subscriptions, folders, sandbox) only as an example.
 - [[RepoFactoryConfig]] The repo has its own factory config — commented, as an example (repo-specific layer).
 - [[ContributingDoc]] A minimum `CONTRIBUTING.md` — short, not bloated.
-- [[PitchDocument]] A pitch document (written as a task by the escalation model), including an SVG diagram showing the key actors.
+- [[PitchDocument]] A pitch document (written as a task by the escalation model), including an SVG diagram showing the key actors. Illustrated with real time screenshots from dashboard during gog feeding. 
 - [[KernelCliCommands]] The kernel CLI is self-documented and covers whatever efficient operation requires: project status with schema-defined output (JSON/YAML), queries over kernel records, artifact cleanup, stats and cost extraction, log level, etc. It checks if config changed and reloads before each turn. An edit that cannot be loaded keeps the running config; an outbox message says the config cannot be loaded.

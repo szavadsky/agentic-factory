@@ -4,14 +4,14 @@
 - [Scalability and sagas](docs/intent/scalability-sagas.md) — scale tiers, scope escalation, the saga chain
 - [Model economics and focus](docs/intent/model-economics.md) — model tiers, costs, context and focus
 - [Actors](docs/intent/actors.md) — kernel, architect flow, PM, steward, infra, tester
-- [Architect chain](docs/intent/architect-chain.md) — architect role and architect flow ownership
+- [Architect chain](docs/intent/architect-chain.md) — the plan and the closing report, technical direction, who owns what in the architect flow
 - [Clean code rules](docs/intent/clean-code.md) — ArchClean, ArchCompact, CleanCodeGuidelines, lint rules that fail or are off
 - [Checks](docs/intent/checks.md) — real-interaction tests, gate cache, fast/slow gates, prompt and duplicate checks, test timing
 - [Continuous integration](docs/intent/continuous-integration.md) — CI/CD failure handling on the feature branch
 - [Overall flow](docs/intent/overall-flow.md) — end-to-end flow diagram, launch bounds, DAG dispatch
 - [Iteration](docs/intent/iteration.md) — architect iterations, merge ladder, crash resume
-- [Concerns and remarkables](docs/intent/concerns-remarkables.md) — the concerns funnel and remarkables calibration
-- [Task flow](docs/intent/task-flow.md) — default task flow, task contract, review bounds, parking
+- [Concerns and remarkables](docs/intent/concerns-remarkables.md) — remarkables and concerns, the concerns funnel, the review of follow-up tasks, the history of decisions
+- [Task flow](docs/intent/task-flow.md) — how a task flow ends, its agents and their git access, review and push-back, task contract
 - [Schemas and plan](docs/intent/schemas-plan.md) — kernel schemas, plan-to-task reconciliation
 - [Configuration](docs/intent/configuration.md) — configurable flows and options in three layers, the three agent groups
 - [Prompts](docs/intent/prompts.md) — templating engine, overlays, no-hydration prompts, per-launch folders, schema files in the folder
