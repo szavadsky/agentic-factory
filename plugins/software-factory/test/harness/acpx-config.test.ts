@@ -134,13 +134,14 @@ console.log(JSON.stringify(resolveHarnessBinaries({
       const out = probe(
         dir,
         `import { resolveRawAgentArgv } from ${JSON.stringify(ACPX_COMMAND)};
-const argv = (agent) => resolveRawAgentArgv({ agent, package: "@scope/tool" }, undefined);
-console.log(JSON.stringify([argv("tool-gone acp"), argv("tool-here acp"), argv("/opt/tool acp")]));`,
+const argv = (agent) => resolveRawAgentArgv({ agent, packages: { "tool-gone": "@scope/tool" } }, undefined);
+console.log(JSON.stringify([argv("tool-gone acp"), argv("tool-here acp"), argv("/opt/tool acp"), argv("other-gone acp")]));`,
       );
       expect(JSON.parse(out)).toEqual([
         [bun, "x", "@scope/tool@latest", "acp"],
         [installed, "acp"],
         ["/opt/tool", "acp"],
+        ["other-gone", "acp"],
       ]);
     } finally {
       fs.rmSync(dir, { recursive: true, force: true });

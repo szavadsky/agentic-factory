@@ -59,12 +59,13 @@ describe("acpx nested agent state dirs", () => {
         const cwd = path.join(root, "cwd");
         fs.mkdirSync(cwd, { recursive: true });
         const runtime = {
+          command: { binary: "acpx", prefix: [] },
           sandbox: { binary: "bwrap", args: [] },
           sessionDir: path.join(root, "session"),
         } as unknown as AcpxRuntime;
         const profile = acpxTurnSandbox(
           runtime,
-          { stateDirs: [stateDir] },
+          { agent: "agent-a", stateDirs: [stateDir] },
           cwd,
         );
         expect(profile?.binary).toBe("bwrap");
@@ -80,6 +81,34 @@ describe("acpx nested agent state dirs", () => {
         expect(fs.existsSync(stateDir)).toBe(true);
       } finally {
         fs.rmSync(root, { recursive: true, force: true });
+      }
+    },
+  );
+
+  it.skipIf(process.platform !== "linux")(
+    "lets an adapter that is not installed write Bun's cache, and no other agent",
+    () => {
+      const root = makeTmp("sandbox-on-demand-");
+      const cache = path.join(root, "bun-cache");
+      const before = process.env.BUN_INSTALL_CACHE_DIR;
+      process.env.BUN_INSTALL_CACHE_DIR = cache;
+      try {
+        const runtime = {
+          command: { binary: "acpx", prefix: [] },
+          sandbox: { binary: "bwrap", args: [] },
+          sessionDir: path.join(root, "session"),
+        } as unknown as AcpxRuntime;
+        const bindsCache = (packages: Record<string, string>) =>
+          acpxTurnSandbox(
+            runtime,
+            { agent: "tool-not-installed acp", raw: true, packages },
+            root,
+          )?.args.includes(cache);
+        expect(bindsCache({ "tool-not-installed": "@scope/tool" })).toBe(true);
+        expect(bindsCache({})).toBe(false);
+      } finally {
+        if (before === undefined) delete process.env.BUN_INSTALL_CACHE_DIR;
+        else process.env.BUN_INSTALL_CACHE_DIR = before;
       }
     },
   );

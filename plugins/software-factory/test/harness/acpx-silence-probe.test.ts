@@ -106,6 +106,16 @@ describe("silence probe", () => {
     );
   });
 
+  it("keeps the note that ended the turn while its cancel still streams", async () => {
+    const run = silentRun({ steer: async () => {} });
+    await run.ended;
+    const note = run.tiers.probeNote;
+    run.tiers.noteText("cancelled");
+    run.tiers.noteProgress();
+    expect(note).toContain("no reply within");
+    expect(run.tiers.probeNote).toBe(note);
+  });
+
   it("waits out the declared time and moves the abort wall with it", async () => {
     const run = silentRun({
       steer: async (live) => say(live, "Silent 2 min"),

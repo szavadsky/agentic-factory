@@ -2,5 +2,6 @@
   - Move omp settings from `harnesses.omp.options` to `harnesses.omp.config.settings.content`.
   - `options` accepts only `args`, `env` and `envAppend`; put other harness settings in a `config` file.
   - Remove `scouts`; set a harness's subagent model in its own config.
-  - `harnesses.omp.binary` now names the acpx executable; name another omp in `acpx.agent`.
+  - `harnesses.omp.binary` now names the acpx executable. To run another omp, set `profile: omp` and `acpx.agent`.
+  - An entry that sets its own `acpx.agent` builds on a profile only with an explicit `profile: <name>`; without one it must state every key it needs, `options.args` included.
 - Model roles such as `@task` resolve to the concrete model before a turn, and `/compact` counts only on evidence that the session shrank.

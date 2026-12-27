@@ -4,6 +4,7 @@
  * summary larger than what it replaced.
  */
 
+import { scrubSecrets } from "../details.js";
 import type { AcpxCommandResult } from "./types.js";
 import type {
   CompactionVerdict,
@@ -15,10 +16,12 @@ const MAX_REASON_CHARS = 300;
 /** The agent's reply, or its error text when it answered with an error. */
 function replyText(result: AcpxCommandResult): string {
   const error = result.summary.errors.at(-1);
-  if (!error) return result.summary.text.trim();
-  return [error.message, error.data?.details]
-    .filter((part): part is string => typeof part === "string" && part !== "")
-    .join(" ");
+  if (!error) return scrubSecrets(result.summary.text.trim());
+  return scrubSecrets(
+    [error.message, error.data?.details]
+      .filter((part): part is string => typeof part === "string" && part !== "")
+      .join(" "),
+  );
 }
 
 /** An end from outside decides whatever the agent had said by then. */
@@ -31,7 +34,7 @@ function processFailure(result: AcpxCommandResult): string | undefined {
   if (result.summary.errors.length > 0)
     return replyText(result) || "unknown ACP error";
   if (result.code !== 0) {
-    const stderr = result.stderr.trim().slice(-MAX_REASON_CHARS);
+    const stderr = scrubSecrets(result.stderr).trim().slice(-MAX_REASON_CHARS);
     return `exited ${result.code ?? "without a code"}${stderr ? `: ${stderr}` : ""}`;
   }
   const { stopReason } = result.summary;

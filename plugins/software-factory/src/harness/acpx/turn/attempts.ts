@@ -200,22 +200,22 @@ export function classifyProcess(
 }
 
 /**
- * The compaction state after this turn. A context smaller than before
- * `/compact` proves the compaction; one that starts no smaller takes it back. A
- * large size first seen after a tool call decides nothing, because the turn's
- * own work may have grown it: the proof stays pending.
+ * The compaction state after this turn, judged once, on the first turn after
+ * `/compact`. A context smaller than before proves the compaction; one that
+ * starts no smaller takes it back. Anything else, such as a large size first
+ * seen after a tool call that may have grown it, leaves the claim as it was.
  */
 function compactionState(
   harness: string,
   prior: SessionRef | undefined,
   reading: AcpxTurnSummary["contextTokens"],
-): Pick<SessionRef, "compacted" | "compactedFrom"> {
+): Pick<SessionRef, "compacted"> {
   const compacted = prior?.compacted ?? false;
   const before = prior?.compactedFrom;
   if (before === undefined) return { compacted };
   const size = reading?.first ?? reading?.last;
   if (size !== undefined && size < before) return { compacted: true };
-  if (reading?.first === undefined) return { compacted, compactedFrom: before };
+  if (reading?.first === undefined) return { compacted };
   logger.warn(
     `[factory] harness "${harness}" compacted nothing: context was ${before} tokens before /compact and ${reading.first} on the next turn`,
   );

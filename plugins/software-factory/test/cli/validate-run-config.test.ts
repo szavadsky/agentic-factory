@@ -44,6 +44,25 @@ describe("factory validate --run-config", () => {
   );
 
   it(
+    "reads the harness profiles of the named repo for a run config outside it",
+    withTmp(async (root) => {
+      const binding = "acpx: { agent: worker, compact: true }";
+      writeFile(root, "repo/.factory/harness/worker.yaml", `${binding}\n`);
+      const file = writeFile(
+        root,
+        "elsewhere/run.yaml",
+        validRunConfig().replace(`${binding}, `, ""),
+      );
+      const args = ["--run-config", file];
+      const alone = await runValidate(undefined, args);
+      expect(alone.err).toContain('"worker" is not registered');
+      const repo = path.join(root, "repo");
+      const named = await runValidate(undefined, ["--repo", repo, ...args]);
+      expect(named.err).not.toContain('"worker" is not registered');
+    }),
+  );
+
+  it(
     "uses the flag as the run layer for a repo file",
     withTmp(async (root) => {
       const runConfig = writeFile(

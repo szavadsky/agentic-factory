@@ -1,7 +1,7 @@
 # Harness profile; see omp.yaml for the format.
 acpx:
   agent: codex-acp
-  package: "@agentclientprotocol/codex-acp"
+  packages: { codex-acp: "@agentclientprotocol/codex-acp" }
   raw: true
   compact: true
   effort: { configId: reasoning_effort }

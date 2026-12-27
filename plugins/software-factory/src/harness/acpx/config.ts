@@ -72,10 +72,11 @@ export const acpxConfigSchema = z
     agent: z.string().min(1),
     raw: z.boolean().optional(),
     /**
-     * npm package that ships the raw agent's executable. Its latest release
-     * runs through `bun x` when the executable is not installed.
+     * npm packages by the executable they ship. A raw agent whose executable is
+     * listed here and not installed runs from the package's latest release
+     * through `bun x`.
      */
-    package: z.string().min(1).optional(),
+    packages: z.record(z.string(), z.string().min(1)).optional(),
     /**
      * The agent accepts `/compact` as a slash command. Declared per harness
      * because ACP reports compaction but has no request for it; the verified

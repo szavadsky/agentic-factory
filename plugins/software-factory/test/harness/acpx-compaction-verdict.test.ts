@@ -121,12 +121,24 @@ describe("compaction verdict", () => {
     });
   });
 
+  const quiet = reply({ text: "" });
+
   it("takes silence as a claim only where the harness is known to be silent", () => {
-    const quiet = reply({ text: "" });
     expect(compactionVerdict(quiet, { silent: true })).toEqual({
       kind: "silent",
     });
     expect(compactionVerdict(quiet)).toMatchObject({ kind: "failed" });
+  });
+
+  it("keeps secrets out of the reason", () => {
+    const token = "k".repeat(40);
+    const failed = compactionVerdict({
+      ...quiet,
+      code: 1,
+      stderr: `request failed: Authorization: Bearer ${token}`,
+    });
+    expect(JSON.stringify(failed)).toContain("request failed");
+    expect(JSON.stringify(failed)).not.toContain(token);
   });
 });
 
@@ -222,8 +234,9 @@ describe("compaction proof on the next turn", () => {
       }
     };
     expect(await lateReading(30_000)).toMatchObject({ compacted: true });
-    const pending = await lateReading(60_000);
-    expect(pending).toMatchObject({ compacted: false, compactedFrom: 40_000 });
+    const undecided = await lateReading(60_000);
+    expect(undecided?.compacted).toBe(false);
+    expect(undecided?.compactedFrom).toBeUndefined();
   });
 
   it("refuses a silent compaction nothing could ever prove", async () => {
@@ -281,7 +294,7 @@ describe("compaction proof on the next turn", () => {
     expect(parser.result().text).toBe("");
   });
 
-  it("keeps a claim pending until a turn reports a size, and drops it with the session", async () => {
+  it("judges a claim on the first turn after it only, and drops it with the session", async () => {
     const stub = createAcpxStub({
       compact: "bare",
       usage: { totalTokens: 120, inputTokens: 100, outputTokens: 20 },
@@ -302,7 +315,7 @@ describe("compaction proof on the next turn", () => {
       const quiet = await harness.turn(
         request(cwd, "quiet", { session, model: { id: "host/quiet" } }),
       );
-      expect(quiet.session?.compactedFrom).toBe(40_000);
+      expect(quiet.session?.compactedFrom).toBeUndefined();
       const judged = await harness.turn(
         request(cwd, "loud [[used:41000]]", { session: quiet.session }),
       );

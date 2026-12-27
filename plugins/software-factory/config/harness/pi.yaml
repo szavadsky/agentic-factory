@@ -2,7 +2,7 @@
 acpx:
   # acpx's built-in route pins an adapter that offers no effort above xhigh.
   agent: pi-acp
-  package: pi-acp
+  packages: { pi-acp: pi-acp }
   raw: true
   compact: true
   effort: { configId: thought_level }

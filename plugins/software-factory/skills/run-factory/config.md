@@ -437,14 +437,17 @@ sandbox: { binary: /usr/bin/bwrap, args: [--ro-bind, /, /, --dev, /dev, --proc, 
 - An alias may carry `effort`, `fallbacks` (infrastructure stops and provider
   refusals: quota, crash, refusal), `escalateTo` (PM ladder) and
   `timeouts`; a fallback may name another alias. Every turn is bounded by
-  three silence tiers — `responseMs` (no frame at all after the prompt, 5m),
-  `noProgressMs` (no frame between frames, 20m) and `abortMs` (the whole
-  turn, 6h); a timeout stop names the tier that ended it. Silence while a tool call is open waits under the abort tier: the probe reply clock starts when the tool returns. A flow step may
-  declare its own `timeouts` in `process.yaml`; alias bounds override the
-  step's per tier, and `limits.timeouts` in `run.yaml` overrides both. The
-  legacy `idleMs`/`wallMs` spellings still parse as `noProgressMs`/`abortMs`. A role's fallback chain walks
-  the subscriptions whose roles fit it; architecture is the exception and falls
-  back only within its own subscription.
+  three silence tiers — `responseMs` (no output from acpx at all, or no reply
+  to a silence probe, 5m), `noProgressMs` (no frame between frames, 20m) and
+  `abortMs` (the whole turn, 6h); a timeout stop names the tier that ended it.
+  An agent that cannot answer, because it takes no steering or sits in a tool
+  call, may stay silent for three `noProgressMs` windows in a row; any output
+  restarts the count. A flow step may declare its own `timeouts` in
+  `process.yaml`; alias bounds override the step's per tier, and
+  `limits.timeouts` in `run.yaml` overrides both. The legacy
+  `idleMs`/`wallMs` spellings still parse as `noProgressMs`/`abortMs`. A role's
+  fallback chain walks the subscriptions whose roles fit it; architecture is
+  the exception and falls back only within its own subscription.
 - `escalateTo` names the PM's next rung: an unusable PM turn gets a fresh retry
   on the same alias, and after two failed turns the ladder climbs to the
   escalation alias, which may stop with one question for the architect. The
@@ -618,8 +621,8 @@ key, lists replace, `null` removes a key). An entry names its profile with
 `profile`; absent, the harness id names it, unless the entry binds its own
 `acpx.agent`. Only an explicit name must exist. acpx and the ACP adapters the
 shipped profiles name are dependencies of the plugin; an adapter that is not
-installed runs from its latest release through `bun x`, by the npm name in
-`acpx.package`.
+installed runs from its latest release through `bun x`, by its npm name in
+`acpx.packages`.
 
 A profile binds the agent and how to read it:
 
@@ -665,7 +668,7 @@ matched line by line: `done` (optional `before`/`after` named groups carry the
 token counts, and a count that did not shrink is a failure), `noop` (nothing
 to compact; the session stays) and `failed`. Where the harness reports its
 context size, the next turn's must be smaller. `silent: true` marks a harness
-that compacts without saying so: its session counts as compacted only once that
+that compacts without saying so: its session counts as compacted only when that
 size proves it.
 
 ```yaml
@@ -791,7 +794,7 @@ reports for that model; a model that reports no effort negotiates none, so any
 configured level is refused and an absent one leaves the model default. A
 model alias (`acpx.aliases`) must be one the harness lists, and resolves to the
 concrete model it starts; effort, auth, records and prices then use that model.
-Auth is probed per configured leg with one tool-less prompt. A missing credential (`config` fault) refuses the launch. Any other auth failure — a transient probe failure or a probe that cannot answer — is a warning naming the alias, the leg and whether it is a primary; the warning goes to the launch log, the preflight record and `factory status`, and the launch proceeds on the configured chain, where turn-time fallback handles a dead leg. Only config faults refuse the launch: an unregistered harness, an unknown model, or a missing credential. A quota, rate or timeout answer leaves the model check's
+Auth is probed per configured leg by opening a session with its model; no prompt is sent. A missing credential (`config` fault) refuses the launch. Any other auth failure — a transient probe failure or a probe that cannot answer — is a warning naming the alias, the leg and whether it is a primary; the warning goes to the launch log, the preflight record and `factory status`, and the launch proceeds on the configured chain, where turn-time fallback handles a dead leg. Only config faults refuse the launch: an unregistered harness, an unknown model, or a missing credential. A quota, rate or timeout answer leaves the model check's
 verdict standing.
 
 See [SKILL.md](SKILL.md) for the run walkthrough and [kernel.md](kernel.md) for

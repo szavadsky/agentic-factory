@@ -312,6 +312,7 @@ async function outcomeResult(
         iteration: started?.iteration,
         seq: started?.seq,
         runConfig: opts.runConfig,
+        repo: opts.repo,
       })),
     );
     return { findings: located(delivery), advisories: located(advisories) };
@@ -353,6 +354,7 @@ export async function validateFile(
     file: abs,
     text,
     kind,
+    repo: opts.repo,
     process: () =>
       processForValidation(
         path.dirname(abs),

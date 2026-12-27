@@ -84,6 +84,8 @@ export class AcpxTierBounds {
    * notices are not progress.
    */
   noteProgress(): void {
+    // The cancel of an ended turn talks on the same stream; the stop keeps the note that ended it.
+    if (this.hooks.ended()) return;
     if (this.responseTimer) clearTimeout(this.responseTimer);
     this.responseTimer = undefined;
     this.progressCount += 1;
@@ -95,6 +97,7 @@ export class AcpxTierBounds {
 
   /** Agent text of the running turn; a declared wait moves both silence and abort bounds. */
   noteText(text: string): void {
+    if (this.hooks.ended()) return;
     clearTimeout(this.replySettleTimer);
     this.applyDeclaredWait(this.probe.noteText(text));
     if (!this.probe.undecided) return;

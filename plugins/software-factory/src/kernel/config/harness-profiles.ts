@@ -10,6 +10,7 @@ import type { Finding } from "../findings.js";
 import { isJsonObject } from "../json-schema.js";
 import { deepMerge, readLayer } from "./load.js";
 import type { HarnessProfile } from "./types.js";
+import { logger } from "../../core/logger.js";
 
 const PROFILE_NAME = /^[A-Za-z0-9][A-Za-z0-9._-]*$/;
 
@@ -121,6 +122,21 @@ function profileNamedIn(
   return source?.file ?? "";
 }
 
+const warnedSkips = new Set<string>();
+
+/** Says once that an entry named like a profile does not build on it. */
+function warnSkippedProfile(harness: string, dirs: readonly string[]): void {
+  if (warnedSkips.has(harness)) return;
+  const known = dirs.some((dir) =>
+    fs.existsSync(path.join(dir, `${harness}.yaml`)),
+  );
+  if (!known) return;
+  warnedSkips.add(harness);
+  logger.warn(
+    `[factory] harnesses.${harness} binds its own acpx.agent, so the "${harness}" harness profile is not applied; add \`profile: ${harness}\` to build on it`,
+  );
+}
+
 /**
  * The profiles a merged run config uses.
  * `chain` holds the run files, outermost first.
@@ -144,7 +160,10 @@ export function harnessProfiles(
   for (const harness of ids) {
     const entry = entries[harness];
     const named = isJsonObject(entry) ? entry.profile : undefined;
-    if (named === undefined && bindsAgent(entry)) continue;
+    if (named === undefined && bindsAgent(entry)) {
+      warnSkippedProfile(harness, dirs);
+      continue;
+    }
     const name = typeof named === "string" ? named : harness;
     const profile = PROFILE_NAME.test(name)
       ? readProfile(dirs, name, findings)

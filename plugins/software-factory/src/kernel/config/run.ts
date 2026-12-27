@@ -301,10 +301,9 @@ function repoConfigDirOf(file: string): string | undefined {
 /**
  * Resolves and validates one run config, base chain included. The operator
  * entry point: `--validate` and the schema gate read a file the same way the
- * launch does. Harness profiles come from the repository the file lies in,
- * as at launch.
+ * launch does. Harness profiles come from `configDir`, the launched repository's, else from the repository the file lies in.
  */
-export function loadRunConfig(file: string): RunConfig {
+export function loadRunConfig(file: string, configDir?: string): RunConfig {
   const resolved = path.resolve(file);
   const findings: Finding[] = [];
   if (!fs.existsSync(resolved)) {
@@ -313,7 +312,7 @@ export function loadRunConfig(file: string): RunConfig {
   }
   const run = runLayer(
     resolved,
-    harnessProfileDirs(repoConfigDirOf(resolved)),
+    harnessProfileDirs(configDir ?? repoConfigDirOf(resolved)),
     findings,
   );
   if (!run || findings.length > 0) throw new ConfigError(findings);

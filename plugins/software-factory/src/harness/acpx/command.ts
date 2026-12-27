@@ -1,4 +1,5 @@
 import { existsSync } from "node:fs";
+import os from "node:os";
 import path from "node:path";
 
 import { packageRoot } from "../../core/package-root.js";
@@ -48,7 +49,7 @@ export function resolveCommandHead(
 }
 
 /** What a raw agent command is resolved from. */
-type RawAgent = Pick<AcpxConfig, "agent" | "package">;
+type RawAgent = Pick<AcpxConfig, "agent" | "packages">;
 
 /** Splits an agent command on whitespace; quotes keep one argument together, and a backslash is no escape, so Windows paths survive. */
 function splitAgentCommand(command: string): string[] {
@@ -81,10 +82,19 @@ export function resolveRawAgentArgv(
   const [head, ...args] = splitAgentCommand(config.agent);
   if (head === undefined) return [config.agent];
   const found = resolveCommandHead(head, binDir);
-  if (found !== undefined || config.package === undefined)
+  const onDemand = config.packages?.[head];
+  if (found !== undefined || onDemand === undefined)
     return [found ?? head, ...args];
   // `bun` is an executable on every platform; `bunx` is a shim on Windows.
-  return [Bun.which("bun") ?? "bun", "x", `${config.package}@latest`, ...args];
+  return [Bun.which("bun") ?? "bun", "x", `${onDemand}@latest`, ...args];
+}
+
+/** Bun's package cache, which `bun x` and `bunx` write to. */
+export function bunCacheDir(env: NodeJS.ProcessEnv = process.env): string {
+  if (env.BUN_INSTALL_CACHE_DIR) return env.BUN_INSTALL_CACHE_DIR;
+  const root =
+    env.BUN_INSTALL ?? path.join(env.XDG_CACHE_HOME ?? os.homedir(), ".bun");
+  return path.join(root, "install", "cache");
 }
 
 /** One argument as acpx splits a raw `--agent` command string back into argv. */
