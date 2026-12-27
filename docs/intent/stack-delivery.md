@@ -15,3 +15,4 @@
 - [[RepoFactoryConfig]] The repo has its own factory config — commented, as an example (repo-specific layer).
 - [[ContributingDoc]] A minimum `CONTRIBUTING.md` — short, not bloated.
 - [[PitchDocument]] A pitch document (written as a task by the escalation model), including an SVG diagram showing the key actors.
+- [[KernelCliCommands]] The kernel CLI is self-documented and covers whatever efficient operation requires: project status with schema-defined output (JSON/YAML), queries over kernel records, artifact cleanup, stats and cost extraction, log level, etc. It checks if config changed and reloads before each turn. An edit that cannot be loaded keeps the running config; an outbox message says the config cannot be loaded.
