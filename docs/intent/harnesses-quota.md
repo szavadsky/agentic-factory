@@ -10,6 +10,7 @@
     - A custom adapter, or a direct layer for an acpx harness (e.g. for native structured output), is built only on measured evidence that ACP loses something needed.
 - [[InfraRetry]] An infrastructure fault is retried before anything else happens. That covers any fault the task's change did not cause: provider, harness crash, spawn, setup or install, git lock or network, a probe, a gate that timed out, could not start or was killed by the host.
     - Same leg first, then the next leg, with growing pauses (config). The fault is never charged to the task: no turn count, no park, no freeze for the rest of the launch.
+    - Exception: a fault that stops all work, that waiting does not cure and that only the owner can remove, e.g. the disk is full of files the factory did not create, or every leg is logged out. The kernel sees it itself or the infra agent prescribes it. The launch ends at once, resumable, with one message: what is wrong and what to do. It is not a concern, and no agent carries it from iteration to iteration.
     - Only the failed step waits. Other work keeps dispatching. A status or review step that cannot run is skipped and shown as not run.
     - Waiting for a semaphore, a slot or a lock is queueing, not a fault.
     - The same fault three times in a row with unchanged evidence goes to the infra agent (see InfraAgent). If it has no fix, that leg, gate or step is marked down with one message to the operator, and the rest continues.
