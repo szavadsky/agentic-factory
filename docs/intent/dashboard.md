@@ -6,6 +6,7 @@
 - [[MinimizeFirstHandCode]] Minimize DIY code for both the web front end and backend; use SOTA frameworks and libraries while providing a well-designed, functional dashboard. All dependencies shall be listed as project dependencies and served locally.
 - [[PMDashboard]] Modern, hierarchical (if sagas/iteration), status-aware dashboard showing status-aware tasks, epics, milestones, linking dependencies, showing artifacts, linking associated concerns and upscoping. Temporarily put a task on hold, unpark any task, prioritize, deprioritize. All dashboard edits are schema-field-aware: they change only fields defined in the kernel schemas, validated as kernel writes are; prioritization edits the plan-order field.
 - [[TaskDeepDive]] For a given task, show description (allow edits if the task is not done), allow cancel/redo, show outcome of all agents in the flow.
+- [[Navigation]] All objects presented dashboard shall be searchable and filterable both relevant structured fields, regex  and full text
 - [[ArchitectureView]] Plan, outcome, live status. Plan is rendered to link to tasks relevant to particular sections.
 - [[AllNotTaskAgents]] Nicely organized, show live agents, outcome, links to defined tasks.
 - [[Transcripts]] All agentic turns (tasks, PM, architecture flow etc.) show live and (if retained) historic agentic transcripts.
