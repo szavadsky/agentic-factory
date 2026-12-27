@@ -4,7 +4,7 @@
 - [Scalability and sagas](docs/intent/scalability-sagas.md) — scale tiers, scope escalation, the saga chain
 - [Model economics and focus](docs/intent/model-economics.md) — model tiers, costs, context and focus
 - [Actors](docs/intent/actors.md) — kernel, architect flow, PM, steward, infra, tester
-- [Architect chain](docs/intent/architect-chain.md) — architect role and architect flow ownership
+- [Architect chain](docs/intent/architect-chain.md) — the plan and the closing report, technical direction, who owns what in the architect flow
 - [Clean code rules](docs/intent/clean-code.md) — ArchClean, ArchCompact, CleanCodeGuidelines, lint rules that fail or are off
 - [Checks](docs/intent/checks.md) — real-interaction tests, gate cache, fast/slow gates, prompt and duplicate checks, test timing
 - [Continuous integration](docs/intent/continuous-integration.md) — CI/CD failure handling on the feature branch

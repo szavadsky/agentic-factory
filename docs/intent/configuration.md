@@ -12,7 +12,7 @@
     - **Architecture** looks at the project as a whole, also where a saga or a task carries out part of it. Config only.
     - **Plan orchestration** keeps the plan moving: front (triage), infra, PM, plan checker, steward, intent agent, context preparation, slow-gate tester. The kernel knows these by name and launches them itself; config sets their prompts, aliases and limits, and may add steps around them.
     - **Task execution** does the work of one task: developer, QA, reviewer and whatever else a task flow names. Config only.
-    - No name of an architecture or task-execution agent, step or flow appears in the kernel or in its tests, not even as a fallback. The kernel recognizes such a step by the output schema it declares (see KernelSchemas) and by its settings in the flow.
+    - No name of an architecture or task-execution agent, step or flow appears in the kernel or in its tests, not even as a fallback. The kernel recognizes such a step by the output it declares — a schema (see KernelSchemas), or md in the architecture group (see MDPlanIsOnlyOutput) — and by its settings in the flow.
     - The shipped config is an example that works, tuned further by config and overlay. An overlay can switch off a single agent or step without restating the flow.
 - [[PreserveRepoHarnessSetup]] Harnesses are already configured for the production project (skills, agents, LSPs, etc.): the factory uses the repo's harness setup as is; the kernel only adds what orchestration needs (JSON Schemas + LSP mapping for artifact files, transient agents like subarchitects) and never overwrites the repo's setup.
 - [[ThreeLayerConfig]] Three config layers, separated by concern: each concern lives in exactly one layer, and no layer restates another's.

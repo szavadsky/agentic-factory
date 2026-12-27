@@ -16,8 +16,8 @@ flowchart TD
     cls -- task --> task[["task flow"]] -- "in scope" --> merge1["merge"] --> done
     task -- "out of scope: upscope" --> arch
     cls -- bigger --> arch[["architect flow"]]
-    arch -- "goal done / blocked on user" --> stop(["stop: remarkables and delivery status to the operator"])
-    arch -- continue --> pm["PM: plan to task files, DAG, dispatch sets"]
+    arch -- "closing report: delivered, or partially delivered and blocked" --> stop(["stop: closing report and remarkables to the operator"])
+    arch -- plan --> pm["PM: plan to task files, DAG, dispatch sets; saga: active subarchitects, then a PM per epic plan"]
     pm --> waves["waves: task flows in worktrees within the DAG and semaphores; CI/CD repair first, then started flows; concerns funnel up"]
     waves --> merge["the kernel merges each task as it passes, one at a time"]
     merge --> wend{"wave end: conflict or red goal branch?"}
@@ -51,15 +51,15 @@ flowchart TD
 ```mermaid
 flowchart LR
     reason{"launch reason: initial, upscope, iteration done, forced consult, relaunch"} --> prep["context prep, cheap: pack preparer or previous-run assessor"]
-    prep --> sr["code reviewer and delivery reviewer; when switched off, sections of the architect's prompt"]
+    prep --> sr["code reviewer and delivery reviewer, wherever code or product exists; when switched off, the architect does it himself"]
     sr --> up["saga, after the first iteration: subarchitects report bottom-up"]
-    up --> arch["architect: evaluate the repo against the intent, debt included; design and tradeoffs; plan the road to completion; delivery status; done / blocked / continue"]
-    arch -- "done / blocked" --> stop(["stop"])
-    arch -- continue --> down["saga: subarchitects direct top-down"]
-    down --> rev["plan review, optional: fresh context, advisory"]
-    rev -- "technical concerns" --> ret["architect return: mark findings, edit the plan"]
-    rev -- none --> pm(["PM derives tasks"])
-    ret --> pm
+    up --> arch["architect: evaluate the repo against the intent, debt included; design and tradeoffs; plan the road to completion, or write the closing report"]
+    arch --> rev["second opinion, optional: fresh context, in writing, one pass"]
+    rev --> ret["architect considers it and improves the plan or the report"]
+    ret -- "closing report" --> stop(["stop"])
+    ret -- plan --> pm["PM takes tasks, dependencies and subarchitects out of the plan"]
+    pm --> down["saga: active subarchitects plan their epics, same flow"]
+    down --> epm(["PM per epic plan derives tasks"])
 ```
 ```mermaid
 flowchart TD

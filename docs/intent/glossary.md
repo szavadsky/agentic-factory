@@ -5,7 +5,9 @@
 - **Goal**: one intent, one directory; relaunching the same directory is "the same goal".
 - **Launch**: one run of the script, within its bounds (see LaunchBoundsAndDrain).
 - **Resume / relaunch**: a resume continues an interrupted iteration with no architect (see IdempotentCrashResume); a relaunch is a new launch on an existing goal that starts at a boundary, where the architect's consult first reviews debt (see DoneCriteriaAndDebtTracking).
-- **Delivery status**: the architect flow's per-slug map of the intent to how it is satisfied, planned or TBD (see ArchTraceableDelivery).
+- **Plan**: the architect's md file, his only output in an iteration (see MDPlanIsOnlyOutput).
+- **Closing report**: the architect's last md file of a goal execution — delivered, or partially delivered and blocked (see ClosingReport).
+- **Delivery status**: what the plan says about a goal slug — done, done with caveats, planned or TBD (see ArchTraceableDelivery).
 - **Iteration**: one architect plan and its implementation (see IterationAndCheckerLoops).
 - **Saga / epic / task**: a task is one implementer session's worth (a story) and the unit of worktree, review and merge; an epic is a coherent part owned by one architect — the unit of architecture context; a saga is a goal with several epics.
 - **Milestone**: a demoable, checkable achievement; the logical flow of development.
@@ -27,5 +29,5 @@
 - **Backpressure**: a queue at one semaphore slowing new starts at another (see SemaphoreBackpressure).
 - **Asynchronous gate**: a gate that runs elsewhere and is asked for its result (see AsyncGates).
 - **Host speed**: how fast this machine performs the key operations at the start of a run (see MeasuredHostSpeed).
-- **Plan checker / plan reviewer**: the plan checker is the orchestration role that decides whether the plan is complete (see PlanCompletenessChecker); the plan reviewer is the optional reviewer of the architect's output (see AdvisoryPlanReview).
+- **Plan checker / second opinion**: the plan checker is the orchestration role that decides whether the plan is complete (see PlanCompletenessChecker); the second opinion, also called plan review, is the optional written review of the architect's output (see AdvisoryPlanReview).
 - **Code reviewer / delivery reviewer**: the architecture-level reviewers of the code and of what the customer gets (see ArchitectureRoleAllocation); the task's own **Reviewer** is separate.
