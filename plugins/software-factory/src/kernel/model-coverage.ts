@@ -13,11 +13,14 @@ import type { RunConfig } from "./types.js";
 
 /** `key: message` findings for every routed model the table cannot price. */
 function unpricedModelFindings(
-  run: Pick<RunConfig, "aliases" | "priceIds" | "scouts">,
+  run: Pick<RunConfig, "aliases" | "harnesses" | "priceIds">,
   table: PriceTable,
 ): string[] {
   const findings: string[] = [];
-  const check = (key: string, model: string): void => {
+  const check = (key: string, model: string, harness: string): void => {
+    // Pre-flight resolves a harness's own model name; its price follows then.
+    const aliases = run.harnesses?.[harness]?.acpx?.aliases;
+    if (aliases && model.startsWith(aliases.prefix)) return;
     if (
       matchPrice(table, model, run.priceIds, aliasEffortLevels(run)) !==
       undefined
@@ -28,14 +31,17 @@ function unpricedModelFindings(
     );
   };
   for (const [name, alias] of Object.entries(run.aliases)) {
-    check(`aliases.${name}.model`, alias.model);
+    check(`aliases.${name}.model`, alias.model, alias.harness);
     (alias.fallbacks ?? []).forEach((fallback, index) => {
       if ("model" in fallback) {
-        check(`aliases.${name}.fallbacks[${index}].model`, fallback.model);
+        check(
+          `aliases.${name}.fallbacks[${index}].model`,
+          fallback.model,
+          fallback.harness ?? alias.harness,
+        );
       }
     });
   }
-  if (run.scouts) check("scouts.model", run.scouts.model);
   return findings;
 }
 
@@ -45,7 +51,7 @@ function unpricedModelFindings(
  * pass; offline never fetches and downgrades the empty-cache case to a warning.
  */
 export async function modelCoverage(
-  run: Pick<RunConfig, "aliases" | "priceIds" | "scouts">,
+  run: Pick<RunConfig, "aliases" | "harnesses" | "priceIds">,
   opts: ModelCoverageOptions = {},
 ): Promise<ModelCoverage> {
   let table = readCachedPriceTable(opts.priceSource);

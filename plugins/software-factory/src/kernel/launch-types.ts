@@ -5,9 +5,8 @@
  */
 import type { Os } from "../core/os/types.js";
 import type { SandboxCommand } from "../core/os/index.js";
-import type { CacheTtl, Harness, ModelRef } from "../harness/types.js";
+import type { CacheTtl, Harness } from "../harness/types.js";
 import type { PriceSource } from "./openrouter.js";
-import type { ModelCatalog } from "./preflight.js";
 import type { DrainController, DrainSignal } from "./signals.js";
 import type { HarnessConfig, State } from "./types.js";
 
@@ -22,12 +21,11 @@ export class LaunchError extends Error {
 export interface HarnessFactoryContext {
   /** Per-launch store: `<sessions.dir>/<goal>/<launch-id>/`. */
   sessionDir: string;
-  scouts?: ModelRef;
   /** Run-config harness entries; each acpx entry binds one harness id. */
   harnesses?: Record<string, HarnessConfig>;
   /** Provider cache window from `sessions.retention`; every adapter stamps it. */
   retention: CacheTtl;
-  /** Artifact LSP enabled by the run config: the harness-agnostic config each omp turn translates and installs. */
+  /** Artifact LSP enabled by the run config: the harness-agnostic config a harness's `config` block translates and installs. */
   lsp?: { config: string };
   /** Base sandbox profile; adapters derive per-turn binds via `turnSandbox`. */
   sandbox?: SandboxCommand;
@@ -55,7 +53,6 @@ export interface RunGoalOptions {
   /** Test seam for the global acpx sessions store; defaults to ~/.acpx/sessions. */
   acpxSessionsDir?: string;
   harnessFactory?: HarnessFactory;
-  modelCatalog?: ModelCatalog;
   binaries?: Record<string, string | undefined>;
   signals?: DrainController;
   baseGates?: boolean;

@@ -212,7 +212,6 @@ export async function preflight(
       configs,
       files,
       harnesses: input.harnesses,
-      ...(input.catalog ? { catalog: input.catalog } : {}),
       unavailable: nonModel.unavailable,
     }),
   );

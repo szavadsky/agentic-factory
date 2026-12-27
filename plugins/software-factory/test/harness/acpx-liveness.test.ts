@@ -41,17 +41,15 @@ function sessionFor(dir: string, id: string): SessionRef {
 
 async function promptChild(dir: string, script: string, name: string) {
   const runtime = runtimeFor(dir);
-  await runPromptProcess(
+  await runPromptProcess({
     runtime,
-    { agent: "test", env: {} },
-    ["-c", script],
-    dir,
-    { responseMs: 0, noProgressMs: 0, abortMs: 5_000 },
-    new AcpxTranscriptParser(),
-    undefined,
-    undefined,
-    name,
-  );
+    config: { agent: "test", env: {} },
+    args: ["-c", script],
+    cwd: dir,
+    timeouts: { responseMs: 0, noProgressMs: 0, abortMs: 5_000 },
+    parser: new AcpxTranscriptParser(),
+    sessionName: name,
+  });
   return runtime;
 }
 

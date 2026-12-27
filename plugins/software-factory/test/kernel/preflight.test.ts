@@ -84,7 +84,7 @@ function registerPreFlightPart2(): void {
         err.findings.some(
           (finding) => finding.key === "harnesses.agent-c.options.approveAll",
         ),
-      ).toBe(false);
+      ).toBe(true);
     } finally {
       f.repo.cleanup();
     }
@@ -123,7 +123,7 @@ harnesses:
 }
 
 function registerPreFlightPart4(): void {
-  it("accepts string acpx args and env and leaves other option keys opaque", async () => {
+  it("accepts string acpx args and env and envAppend", async () => {
     const runYaml = `${RUN_HEAD_NO_HIGHEST}harnesses:
   agent-c:
     acpx: { agent: agent-c }
@@ -131,7 +131,7 @@ function registerPreFlightPart4(): void {
     options:
       args: ["--approve-all"]
       env: { TOKEN: "value" }
-      approveAll: true
+      envAppend: { PATH: ["bin"] }
 `;
     const f = await preflightFixture(runYaml);
     try {

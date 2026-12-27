@@ -7,7 +7,7 @@ import {
   type FakeTurnHandler,
   fakeTurnResult,
 } from "../../src/harness/fake/index.js";
-import type { LiveAgents, TurnRequest } from "../../src/harness/types.js";
+import type { LiveTurn, TurnRequest } from "../../src/harness/types.js";
 import { runDispatch } from "../../src/kernel/dispatch.js";
 import { postSteer } from "../../src/kernel/mailbox.js";
 import type { KernelRuntime } from "../../src/kernel/types.js";
@@ -59,7 +59,7 @@ function appendAlpha(runtime: KernelRuntime, note: string): void {
 }
 
 /** A plan and one task; optional live handles let the watch inject. */
-async function liveScope(live?: (req: TurnRequest) => LiveAgents) {
+async function liveScope(live?: (req: TurnRequest) => LiveTurn) {
   const { repo, goal } = setupFlowRepo({
     limits: { steerDebounceSeconds: DEBOUNCE_SECONDS },
   });
@@ -88,11 +88,9 @@ interface LiveCapture {
 }
 
 /** A live handle that records the message before an optional outcome. */
-function captureAgents(capture: LiveCapture, after?: () => void): LiveAgents {
+function captureAgents(capture: LiveCapture, after?: () => void): LiveTurn {
   return {
-    list: async () => [],
-    steer: async () => {},
-    steerSession: async (message) => {
+    steer: async (message) => {
       capture.message = message;
       after?.();
     },

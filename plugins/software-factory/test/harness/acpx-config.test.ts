@@ -2,7 +2,10 @@ import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { resolveAcpxCommand } from "../../src/harness/acpx/command.js";
+import {
+  resolveAcpxCommand,
+  resolveRawAgentArgv,
+} from "../../src/harness/acpx/command.js";
 import { ConfigError, loadConfigs } from "../../src/kernel/config.js";
 import { writeStubExecutable } from "../helpers/stub-exe.js";
 import { makeTmp } from "../helpers/tmp.js";
@@ -85,9 +88,12 @@ console.log(JSON.stringify(resolveAcpxCommand()));`,
       const out = probe(
         dir,
         `import { resolveAcpxCommand } from ${JSON.stringify(ACPX_COMMAND)};
-console.log(JSON.stringify(resolveAcpxCommand()));`,
+console.log(JSON.stringify(resolveAcpxCommand(undefined, process.cwd())));`,
       );
-      expect(JSON.parse(out)).toEqual({ binary: bunx, prefix: ["acpx"] });
+      expect(JSON.parse(out)).toEqual({
+        binary: bunx,
+        prefix: ["acpx@latest"],
+      });
     } finally {
       fs.rmSync(dir, { recursive: true, force: true });
     }
@@ -103,14 +109,12 @@ function harnessBinaryResolutionPart2() {
         dir,
         `import { resolveHarnessBinaries } from ${JSON.stringify(HARNESSES)};
 console.log(JSON.stringify(resolveHarnessBinaries({
-  omp: { binary: "/opt/omp-override" },
   plain: { acpx: { agent: "plain" } },
   pinned: { binary: "/opt/acpx-pinned", acpx: { agent: "pinned" } },
   nova: { acpx: { agent: "/opt/nova/bin/nova acp", raw: true } },
 })));`,
       );
       expect(JSON.parse(out)).toEqual({
-        omp: "/opt/omp-override",
         plain: onPath,
         pinned: "/opt/acpx-pinned",
         // A raw agent names its own executable; `binary` is the dispatcher.
@@ -121,20 +125,37 @@ console.log(JSON.stringify(resolveHarnessBinaries({
     }
   });
 
-  it("resolves omp through PATH when the run config sets no binary", () => {
+  it("runs the declared package of a raw agent that is not installed", () => {
     const dir = tmpDir();
     try {
-      const omp = executable(dir, "omp");
+      const bun = executable(dir, "bun");
+      const installed = executable(dir, "tool-here");
       const out = probe(
         dir,
-        `import { resolveHarnessBinaries } from ${JSON.stringify(HARNESSES)};
-console.log(JSON.stringify(resolveHarnessBinaries().omp));`,
-        { OMP_PATH: "/nonexistent/omp-from-env" },
+        `import { resolveRawAgentArgv } from ${JSON.stringify(ACPX_COMMAND)};
+const argv = (agent) => resolveRawAgentArgv({ agent, packages: { "tool-gone": "@scope/tool" } }, undefined);
+console.log(JSON.stringify([argv("tool-gone acp"), argv("tool-here acp"), argv("/opt/tool acp"), argv("other-gone acp")]));`,
       );
-      expect(JSON.parse(out)).toBe(omp);
+      expect(JSON.parse(out)).toEqual([
+        [bun, "x", "--package", "@scope/tool@latest", "tool-gone", "acp"],
+        [installed, "acp"],
+        ["/opt/tool", "acp"],
+        ["other-gone", "acp"],
+      ]);
     } finally {
       fs.rmSync(dir, { recursive: true, force: true });
     }
+  });
+
+  it("keeps quoted and appended arguments whole", () => {
+    const agentArgs = ["--settings", "C:\\User Data\\x.yaml", '{"a":1}', ""];
+    const agent = `"C:\\Program Files\\tool\\tool.cmd" acp --name='a b'`;
+    expect(
+      resolveRawAgentArgv({ agent, agentArgs }, undefined).slice(1),
+    ).toEqual(["acp", "--name=a b", ...agentArgs]);
+    expect(
+      resolveRawAgentArgv({ agent: `"/opt/my tools/x" acp` }, undefined),
+    ).toEqual(["/opt/my tools/x", "acp"]);
   });
 }
 
@@ -147,9 +168,6 @@ function harnessBinaryResolutionPart3() {
         path.join(root, ".factory/run.yaml"),
         [
           "harnesses:",
-          "  omp:",
-          "    binary: /opt/omp-override",
-          "    compaction: { enabled: true }",
           "  agent-a:",
           "    binary: /opt/acpx-override",
           "    acpx: { agent: agent-a }",
@@ -158,10 +176,6 @@ function harnessBinaryResolutionPart3() {
         ].join("\n"),
       );
       const configs = loadConfigs(root);
-      expect(configs.run.harnesses!.omp).toEqual({
-        binary: "/opt/omp-override",
-        compaction: { enabled: true },
-      });
       expect(configs.run.harnesses!["agent-a"]!.binary).toBe(
         "/opt/acpx-override",
       );
@@ -208,21 +222,21 @@ function harnessBinaryResolutionPart5() {
       const plugin = executable(pluginDir, "agent-plugin");
       const out = probe(
         onPathDir,
-        `import { resolveRawAgentBinary, resolveRawAgentCommand } from ${JSON.stringify(ACPX_COMMAND)};
+        `import { resolveRawAgentArgv } from ${JSON.stringify(ACPX_COMMAND)};
 console.log(JSON.stringify({
-  onPath: resolveRawAgentCommand("agent-on-path acp", ${JSON.stringify(pluginDir)}),
-  pluginCommand: resolveRawAgentCommand("agent-plugin acp", ${JSON.stringify(pluginDir)}),
-  pluginBinary: resolveRawAgentBinary("agent-plugin", ${JSON.stringify(pluginDir)}),
-  missing: resolveRawAgentBinary("agent-missing", ${JSON.stringify(pluginDir)}),
-  explicit: resolveRawAgentCommand("/opt/agent/bin/agent-x acp", ${JSON.stringify(pluginDir)}),
+  onPath: resolveRawAgentArgv({ agent: "agent-on-path acp" }, ${JSON.stringify(pluginDir)}),
+  pluginCommand: resolveRawAgentArgv({ agent: "agent-plugin acp" }, ${JSON.stringify(pluginDir)}),
+  pluginBinary: resolveRawAgentArgv({ agent: "agent-plugin" }, ${JSON.stringify(pluginDir)})[0],
+  missing: resolveRawAgentArgv({ agent: "agent-missing" }, ${JSON.stringify(pluginDir)})[0],
+  explicit: resolveRawAgentArgv({ agent: "/opt/agent/bin/agent-x acp" }, ${JSON.stringify(pluginDir)}),
 }));`,
       );
       expect(JSON.parse(out)).toEqual({
-        onPath: `${onPath} acp`,
-        pluginCommand: `${plugin} acp`,
+        onPath: [onPath, "acp"],
+        pluginCommand: [plugin, "acp"],
         pluginBinary: plugin,
         missing: "agent-missing",
-        explicit: "/opt/agent/bin/agent-x acp",
+        explicit: ["/opt/agent/bin/agent-x", "acp"],
       });
     } finally {
       fs.rmSync(onPathDir, { recursive: true, force: true });

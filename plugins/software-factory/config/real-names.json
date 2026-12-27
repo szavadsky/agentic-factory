@@ -1,5 +1,15 @@
 {
-  "harnesses": ["opencode", "opencode-go", "codex", "agy", "cmdc", "pi", "claude", "claude-code"],
+  "harnesses": [
+    "omp",
+    "opencode",
+    "opencode-go",
+    "codex",
+    "agy",
+    "cmdc",
+    "pi",
+    "claude",
+    "claude-code"
+  ],
   "models": [
     "opus",
     "sonnet",
@@ -20,6 +30,17 @@
     "mimo",
     "big-pickle"
   ],
-  "providers": ["anthropic", "baidu", "reflection", "xai"],
-  "subscriptions": ["antigravity", "command code", "open code", "open code go", "open router"]
+  "providers": [
+    "anthropic",
+    "baidu",
+    "reflection",
+    "xai"
+  ],
+  "subscriptions": [
+    "antigravity",
+    "command code",
+    "open code",
+    "open code go",
+    "open router"
+  ]
 }

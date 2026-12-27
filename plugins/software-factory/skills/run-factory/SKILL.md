@@ -76,9 +76,9 @@ watch it until the first turn dispatches.
 
 - Launch from a clean environment when the operator is itself a coding agent:
   unset `BUN_OPTIONS`, `NODE_OPTIONS`, `OMPCODE`, `OMP_BASH_SESSION` and
-  `PI_*` (`env -u <name> … bun bin/factory.ts run …`). Inherited, they hang
-  `omp models --json`, and pre-flight spends an hour before refusing with
-  `cannot probe model`.
+  `PI_*` (`env -u <name> … bun bin/factory.ts run …`). Inherited, they can
+  hang a harness's model probe, and pre-flight spends an hour before refusing
+  with `cannot probe model`.
 - Read the run log, `<recordsRoot>/<goal>/logs/run-<launch>.log`, without its
   `heartbeat` lines: a heartbeat proves the process lives, not that it
   progresses. Pre-flight logs each step's duration and, every 30 s, the step
@@ -88,7 +88,7 @@ watch it until the first turn dispatches.
   fault to diagnose, not to wait out:
   1. Which step, and at what rate (position over time).
   2. The kernel process: CPU and IO over 15 s, and its child processes (an
-     `omp` or `git` child that never exits).
+     `acpx`, agent or `git` child that never exits).
   3. The host: CPU saturation and file latency from other factories or test
      suites, including inside WSL (`wsl -e ps -eo pid,pcpu,etime,args
      --sort=-pcpu`, `wsl -e cat /proc/loadavg`), and on-access antivirus.

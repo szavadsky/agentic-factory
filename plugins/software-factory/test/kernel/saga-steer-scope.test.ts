@@ -13,7 +13,7 @@ import {
   type FakeTurnHandler,
   fakeTurnResult,
 } from "../../src/harness/fake/index.js";
-import type { LiveAgents } from "../../src/harness/types.js";
+import type { LiveTurn } from "../../src/harness/types.js";
 import {
   partitionSteers,
   prepareBoundary,
@@ -73,10 +73,8 @@ async function scopeCtx(live: boolean): Promise<ScopeCtx> {
     },
   });
   const injected: string[] = [];
-  const agents: LiveAgents = {
-    list: async () => [],
-    steer: async () => {},
-    steerSession: async (message) => {
+  const agents: LiveTurn = {
+    steer: async (message) => {
       injected.push(message);
     },
   };

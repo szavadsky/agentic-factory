@@ -3,7 +3,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import { FakeHarness, fakeTurnResult } from "../../src/harness/fake/index.js";
-import type { LiveAgents } from "../../src/harness/types.js";
+import type { LiveTurn } from "../../src/harness/types.js";
 import { postSteer } from "../../src/kernel/mailbox.js";
 import type { KernelRuntime } from "../../src/kernel/types.js";
 import { task } from "./helpers.js";
@@ -24,16 +24,14 @@ export const SETTLE_WAIT_MS = 120;
 export { deferred } from "./helpers.js";
 
 export interface LiveRecorder {
-  agents: LiveAgents;
+  agents: LiveTurn;
   injected: string[];
 }
 
 export function liveRecorder(): LiveRecorder {
   const injected: string[] = [];
-  const agents: LiveAgents = {
-    list: async () => [],
-    steer: async () => {},
-    steerSession: async (message) => {
+  const agents: LiveTurn = {
+    steer: async (message) => {
       injected.push(message);
     },
   };
@@ -42,7 +40,7 @@ export function liveRecorder(): LiveRecorder {
 
 export async function setupScope(opts: {
   overall?: number;
-  live?: () => LiveAgents;
+  live?: () => LiveTurn;
 }) {
   const { repo, goal } = setupFlowRepo({
     semaphores: [{ name: "overall", max: opts.overall ?? 1 }],

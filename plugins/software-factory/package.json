@@ -27,8 +27,9 @@
     "zod": "^4.6.7"
   },
   "optionalDependencies": {
-    "@agentclientprotocol/claude-agent-acp": "^0.118.1",
-    "@agentclientprotocol/codex-acp": "^2.16.1",
+    "@agentclientprotocol/claude-agent-acp": "^0.120.1",
+    "@agentclientprotocol/codex-acp": "^2.18.0",
+    "acpx": "^0.27.4",
     "pi-acp": "^0.0.36"
   },
   "devDependencies": {

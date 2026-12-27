@@ -6,7 +6,6 @@
  */
 import fs from "node:fs";
 import { logger } from "../core/logger.js";
-import { runSteeredHost } from "./boundary-architect.js";
 import { runEpicConsult, writeEpicPack } from "./boundary-consult.js";
 import type { ConsultFailure, EpicConsult } from "./boundary-types.js";
 import {
@@ -161,11 +160,16 @@ function directionSubset(
       }),
     };
   }
+  // An epic's owner answers pending steers even when the top left it out.
   return {
     epics:
       chosen === undefined
         ? active
-        : active.filter((row) => chosen.includes(row.epic)),
+        : active.filter(
+            (row) =>
+              chosen.includes(row.epic) ||
+              (context.forEpicArchitect.get(row.epic)?.length ?? 0) > 0,
+          ),
   };
 }
 
@@ -186,11 +190,6 @@ function missingEpicPlanResult(
   });
 }
 
-/**
- * Every live child delivered a consult, so each plan it changed is reviewed
- * even when the top did not name it; the chosen subset only adds a written
- * turn for an epic whose child did not deliver.
- */
 async function consultDirectionRows(
   context: ConsultContext,
   selected: readonly EpicRow[],
@@ -198,18 +197,8 @@ async function consultDirectionRows(
   planText: string,
 ): Promise<{ consults: EpicConsult[] } | { result: BoundaryResult }> {
   const consults: EpicConsult[] = [...(context.consults ?? [])];
-  const deliveredEpics = new Set<string>();
-  for (const delivered of context.steeredDone?.values() ?? []) {
-    if (deliveredEpics.has(delivered.epic)) continue;
-    await answerEpicSteers(context, delivered.epic, delivered.outcome);
-    consults.push(delivered);
-    deliveredEpics.add(delivered.epic);
-  }
   for (const row of selected) {
     if (hasStopFile(context.runtime)) break;
-    // A steered child already ran this epic's consult in the host turn;
-    // its record is on disk and its plan edit is the consult's.
-    if (context.steeredDone?.has(row.epic)) continue;
     if (
       epicJobDone(context.state, row.epic) &&
       (context.forEpicArchitect.get(row.epic)?.length ?? 0) === 0
@@ -231,9 +220,8 @@ async function consultDirectionRows(
 /**
  * Depth 2: the top-down direction pass after the top turn. The top architect
  * names the epics it wants consulted (`epicConsults`); absent keeps every
- * active epic. A live child's delivery is a consult whether or not it was
- * named; a named epic whose child did not deliver gets a written turn. A named
- * epic outside the active register is a finding, never a silent skip.
+ * active epic. A named epic outside the active register is a finding, never a
+ * silent skip.
  */
 export async function runConsults(
   context: ConsultContext,
@@ -259,25 +247,7 @@ export async function runConsults(
   const rows = subarchitectRows(register.epics);
   const subset = directionSubset(context, rows);
   if ("result" in subset) return subset.result;
-  // An epic with a pending steer is consulted even when the top left it out:
-  // the steer's owner answers it, not the top architect.
-  const pending = rows.filter(
-    (row) => (context.forEpicArchitect.get(row.epic)?.length ?? 0) > 0,
-  );
-  const chosen = new Set([...subset.epics, ...pending].map((r) => r.epic));
-  const selected = rows.filter((row) => chosen.has(row.epic));
-  const activeSelected = selected.filter(
-    (row) =>
-      !epicJobDone(context.state, row.epic) ||
-      (context.forEpicArchitect.get(row.epic)?.length ?? 0) > 0,
-  );
-  if (activeSelected.length > 0) {
-    const hosted = await runSteeredHost(
-      context,
-      activeSelected.map((row) => row.epic),
-    );
-    if (hosted) return hosted;
-  }
+  const selected = subset.epics;
   const records = await runtime.store.listRecords();
   const planText = await ownedPlanText(runtime);
   const consulted = await consultDirectionRows(

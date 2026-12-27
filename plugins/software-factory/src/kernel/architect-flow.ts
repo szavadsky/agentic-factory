@@ -212,7 +212,9 @@ async function compactDeferredSharedSession(
     await runtime.store.listRecords(),
     planOwnerSelector(context.flow, MAIN_ARCHITECT),
   );
-  if (!session || session.compacted) return;
+  // `compactedFrom` marks a compaction whose proof is still pending.
+  if (!session || session.compacted || session.compactedFrom !== undefined)
+    return;
   const compacted = await compactSession(runtime, session);
   if (!compacted) return;
   const compactUsage = compacted.usage

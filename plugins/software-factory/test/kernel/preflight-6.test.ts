@@ -6,16 +6,13 @@ import { FakeHarness } from "../../src/harness/fake/index.js";
 import type { Harness, ModelProbe, ModelRef } from "../../src/harness/types.js";
 import { recordedBaseGates } from "../../src/kernel/baseline.js";
 import { ConfigError, loadConfigs } from "../../src/kernel/config.js";
-import {
-  type ModelCatalog,
-  PreflightError,
-  preflight,
-} from "../../src/kernel/preflight.js";
+import { PreflightError, preflight } from "../../src/kernel/preflight.js";
 import { runGoal } from "../../src/kernel/launch.js";
 import { testPriceSource } from "../helpers/price-source.js";
 import { createTmpRepo } from "../helpers/tmp-repo.js";
 import {
   RUN_HEAD_NO_HIGHEST,
+  rejectModels,
   preflightFixture,
   preflightRefusal,
 } from "./preflight-helpers.js";
@@ -129,43 +126,42 @@ function registerPreFlightPart47(): void {
       f.configs.process.flows["implement-review"]!.steps[0]!.alternates = [
         "implementer-alt",
       ];
-      // Probe-less harnesses, so the injected catalog decides the model list.
       const harnesses = new Map<string, Harness>([
-        ["fake", new FakeHarness({ id: "fake" })],
-        ["other", new FakeHarness({ id: "other" })],
-      ]);
-      const unlisted = new Set([
-        "arch-ghost",
-        "other-ghost",
-        "impl-ghost",
-        "alt-ghost",
+        [
+          "fake",
+          rejectModels("fake", ["arch-ghost", "impl-ghost", "alt-ghost"]),
+        ],
+        ["other", rejectModels("other", ["other-ghost"])],
       ]);
       const err = await preflightRefusal({
         ...f.input,
         harnesses,
-        catalog: async (_harness, model) => !unlisted.has(model),
         baseGates: false,
       });
       const file = path.join(f.repo.dir, ".factory/run.yaml");
       expect(err.findings).toContainEqual({
         file,
         key: "aliases.architect.model",
-        message: 'model "arch-ghost" is not listed by harness "fake"',
+        message:
+          'model "arch-ghost" is not listed by harness "fake"; available models: none',
       });
       expect(err.findings).toContainEqual({
         file,
         key: "aliases.architect.fallbacks.0.model",
-        message: 'fallback "other-ghost" is not listed by harness "other"',
+        message:
+          'fallback "other-ghost" is not listed by harness "other"; available models: none',
       });
       expect(err.findings).toContainEqual({
         file,
         key: "aliases.implementer.fallbacks.0.model",
-        message: 'fallback "impl-ghost" is not listed by harness "fake"',
+        message:
+          'fallback "impl-ghost" is not listed by harness "fake"; available models: none',
       });
       expect(err.findings).toContainEqual({
         file,
         key: "aliases.implementer-alt.model",
-        message: 'model "alt-ghost" is not listed by harness "fake"',
+        message:
+          'model "alt-ghost" is not listed by harness "fake"; available models: none',
       });
     } finally {
       f.repo.cleanup();
@@ -184,14 +180,9 @@ function registerPreFlightPart48(): void {
     try {
       const harnesses = new Map(f.input.harnesses);
       harnesses.set("probing", new ProbeHarness("probing", ["near"]));
-      const catalog: ModelCatalog = async (harness) => {
-        if (harness === "probing") throw new Error("catalog must not decide");
-        return true;
-      };
       const err = await preflightRefusal({
         ...f.input,
         harnesses,
-        catalog,
         baseGates: false,
       });
       expect(err.findings).toContainEqual({
@@ -219,15 +210,14 @@ sessions: { dir: SESSIONS_DIR, retention: short }
       // The same config passes when every model is listed: the refusal is the
       // leg's model, not some other finding.
       await expect(
-        preflight({ ...f.input, catalog: async () => true, baseGates: false }),
+        preflight({ ...f.input, baseGates: false }),
       ).resolves.toBeDefined();
-      const harness = new FakeHarness({ id: "fake" });
+      const harness = rejectModels("fake", ["alt-ghost"]);
       const failed = await runGoal({
         repo: f.repo.dir,
         goal: "demo",
         iterations: 1,
         harnesses: { fake: harness },
-        modelCatalog: async (_harness, model) => model !== "alt-ghost",
         baseGates: false,
         priceSource: testPriceSource(f.repo.dir),
       }).catch((err) => err);
@@ -235,7 +225,8 @@ sessions: { dir: SESSIONS_DIR, retention: short }
       expect((failed as PreflightError).findings).toContainEqual(
         expect.objectContaining({
           key: "aliases.implementer-b.model",
-          message: 'model "alt-ghost" is not listed by harness "fake"',
+          message:
+            'model "alt-ghost" is not listed by harness "fake"; available models: none',
         }),
       );
       expect(harness.calls).toEqual([]);

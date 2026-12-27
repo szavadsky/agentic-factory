@@ -7,19 +7,6 @@ export interface GateFlake {
 }
 
 /**
- * One child agent a step's harness session spawned, as its registry names it:
- * the spawn name, the agent definition it ran, and its transcript when kept.
- */
-export interface SpawnRef {
-  /** The spawn name the harness assigned; `agent://` addresses it. */
-  name: string;
-  /** The agent definition the spawn ran (for example `scout` or `task`). */
-  kind: string;
-  /** The spawn's session/transcript file, when the harness keeps one. */
-  transcript?: string;
-}
-
-/**
  * One git ref update a step declares before it makes it. The start record
  * carries the plan; the end record carries the moves that stayed landed. An
  * empty list marks a rolled-back journal resolved.

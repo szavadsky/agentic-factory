@@ -1,7 +1,6 @@
 # Zero-cost shakedown: every role through opencode on a free-tier primary,
 # fallbacks through opencode's OpenCode Go workspace key (opencode-harness-go).
-# base.yaml's omp binding, escalation alias and scout pin are unused here and
-# removed.
+# base.yaml's omp binding and escalation alias are unused here and removed.
 extends: base.yaml
 aliases:
   architect:
@@ -126,4 +125,3 @@ aliases:
   escalation: null
 harnesses:
   omp: null
-scouts: null

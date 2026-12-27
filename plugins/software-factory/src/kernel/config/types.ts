@@ -20,3 +20,10 @@ export interface LoadConfigOptions {
   /** Lenient load: strip unknown keys instead of failing (read-only tools). */
   lenient?: boolean;
 }
+
+/** One harness entry's profile, with the file its findings blame. */
+export interface HarnessProfile {
+  harness: string;
+  file: string;
+  data: unknown;
+}

@@ -115,8 +115,9 @@ Repository conventions win over generic guidance. In this repo:
   gate list. Document existing commands; do not invent new gates.
 - Do not edit inside a running factory launch (`bootstrap/RUN-SELF.md`).
 - No real harness, model or subscription names in `src/` or `test/`:
-  `scripts/real-names-gate.ts` checks them against `config/real-names.json`, the
-  omp adapter is the only exempt directory, and verified adapter behaviours
+  `scripts/real-names-gate.ts` checks them against `config/real-names.json`,
+  with no exempt directory. Harness names belong in the harness profiles
+  (`config/harness/*.yaml`) and the run configs; verified harness behaviours
   live in `config/acpx-verify.md`. The price-source API endpoint is not a name
   and is never listed.
 - Sessions, transcripts and run records never enter git.

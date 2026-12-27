@@ -14,8 +14,8 @@ import {
 } from "./preflight-helpers.js";
 import { task } from "./helpers.js";
 
-/** The omp effort ladder for the split-harness cases. */
-const OMP_EFFORT = ["low", "medium", "high", "max"];
+/** The worker effort ladder for the split-harness cases. */
+const WORKER_EFFORT = ["low", "medium", "high", "max"];
 
 function registerPreFlightPart28(): void {
   it("refuses a harness semaphore that names no declared semaphore", async () => {
@@ -56,29 +56,26 @@ function registerPreFlightPart28(): void {
 }
 
 function registerPreFlightPart29(): void {
-  it("refuses a configured omp binary that is missing, naming the path", async () => {
-    const configured = path.join(os.tmpdir(), `missing-omp-${process.pid}`);
+  it("refuses a configured worker binary that is missing, naming the path", async () => {
+    const configured = path.join(os.tmpdir(), `missing-worker-${process.pid}`);
     expect(fs.existsSync(configured)).toBe(false);
     const f = await preflightFixture(
-      SPLIT_HARNESSES.replace(
-        "limits:",
-        `harnesses:\n  omp:\n    binary: ${configured}\n    compaction: { enabled: true }\nlimits:`,
-      ),
+      SPLIT_HARNESSES + `    binary: ${configured}\n`,
     );
     try {
       const err = await preflightRefusal({
         ...f.input,
-        harnesses: splitHarnesses(f, OMP_EFFORT),
+        harnesses: splitHarnesses(f, WORKER_EFFORT),
         binaries: {
           ...resolveHarnessBinaries(f.configs.run.harnesses),
           "agent-x": process.execPath,
         },
       });
       const finding = err.findings.find(
-        (x) => x.key === "harnesses.omp.binary",
+        (x) => x.key === "harnesses.worker.binary",
       );
       expect(finding?.message).toContain(configured);
-      expect(err.report).toContain("harnesses.omp.binary");
+      expect(err.report).toContain("harnesses.worker.binary");
     } finally {
       f.repo.cleanup();
     }

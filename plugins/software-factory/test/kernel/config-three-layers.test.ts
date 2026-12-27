@@ -270,8 +270,9 @@ function threeConfigLayersPart21() {
     fs.writeFileSync(
       path.join(root, ".factory/run.yaml"),
       [
+        "harnesses: { worker: { acpx: { agent: worker } } }",
         "aliases:",
-        "  implementer: { harness: omp, model: m, subscription: go,",
+        "  implementer: { harness: worker, model: m, subscription: go,",
         "    fallbacks: [{ harness: agent-c, model: g, effort: high, subscription: ag }] }",
         "limits: { iterations: 1 }",
         "",
@@ -291,9 +292,10 @@ function threeConfigLayersPart21() {
     const runYaml = path.join(root, ".factory/run.yaml");
     const config = (fallbacks: string): string =>
       [
+        "harnesses: { worker: { acpx: { agent: worker } } }",
         "aliases:",
-        "  backup: { harness: omp, model: m, subscription: go }",
-        `  implementer: { harness: omp, model: p, fallbacks: [${fallbacks}] }`,
+        "  backup: { harness: worker, model: m, subscription: go }",
+        `  implementer: { harness: worker, model: p, fallbacks: [${fallbacks}] }`,
         "limits: { iterations: 1 }",
         "",
       ].join("\n");

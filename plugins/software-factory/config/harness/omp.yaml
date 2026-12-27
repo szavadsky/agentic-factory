@@ -1,0 +1,62 @@
+# Harness profile: a partial `harnesses.<id>` entry. Overlay it in
+# `.factory/harness/omp.yaml` or in the run config; the keys are documented in
+# skills/run-factory/config.md. Verified behaviour: config/acpx-verify.md in the source repository.
+acpx:
+  agent: omp acp --config {config.settings}
+  raw: true
+  compact: true
+  effort: { configId: thinking }
+  usage: { cache: true }
+  answersDuringTools: true
+  stateDirs: [~/.omp]
+  # Role names such as `@task`. An unknown role would silently run the default
+  # model, so the known ones are listed first.
+  aliases:
+    prefix: "@"
+    args: [--model, "{model}"]
+    known:
+      command:
+        [omp, config, get, modelRoles, --json, --config, "{config.settings}"]
+      at: value
+options:
+  # The write tool goes through the client's file API when acpx offers one, and
+  # acpx refuses paths outside the worktree; the factory's artifacts are there.
+  args: [--approve-all, --no-fs]
+compaction:
+  verdict:
+    done: 'ompacted\. Tokens: (?<before>[\d,]+) -> (?<after>[\d,]+)|anded off\. Tokens: \d'
+    noop: "^(Nothing to compact|Already compacted)"
+    failed: "[Cc]ompaction (failed|cancelled)|^Error:"
+config:
+  settings:
+    format: yaml
+    content:
+      # Review is a step of the factory's own flow, with its own prompt, model
+      # and bounded rounds; a built-in reviewer would run it twice.
+      task: { disabledAgents: [reviewer, security-reviewer] }
+      # The other methods can answer a compaction with a larger context.
+      compaction:
+        methodOrder: [remote, soft]
+        experimentalContextManagement: false
+      providers: { cacheRetention: "{retention}" }
+      # Nobody answers a prompt; retries and model fallback are the kernel's.
+      tools: { approvalMode: yolo }
+      retry: { enabled: false, modelFallback: false }
+      features: { unexpectedStopDetection: none }
+      # A turn learns from its artifacts only, never from other sessions.
+      memory: { backend: off }
+      autolearn: { enabled: false }
+  # Read from the turn's cwd only, below a user's own `.omp/lsp.json`. The
+  # built-in YAML server would validate twice, without the artifact schemas.
+  lsp:
+    path: .omp/.lsp.json
+    format: json
+    content: { servers: { yamlls: { disabled: true } } }
+    lsp:
+      at: servers
+      server:
+        command: "{command}"
+        args: "{args}"
+        fileTypes: "{fileTypes}"
+        settings: "{settings}"
+        rootMarkers: ["."]

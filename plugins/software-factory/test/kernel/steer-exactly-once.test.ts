@@ -6,7 +6,7 @@ import {
   fakeTurnIdentity,
   fakeTurnResult,
 } from "../../src/harness/fake/index.js";
-import type { LiveAgents } from "../../src/harness/types.js";
+import type { LiveTurn } from "../../src/harness/types.js";
 import { runDispatch } from "../../src/kernel/dispatch.js";
 import { collectSteerRoutes, postSteer } from "../../src/kernel/mailbox.js";
 import { scriptMeta } from "../../src/kernel/record.js";
@@ -33,7 +33,6 @@ import {
   implementer,
   inboxHas,
   outboxOf,
-  stateOf,
   writePlan,
 } from "./steer-helpers.js";
 import { outcome } from "./test-env.js";
@@ -264,7 +263,7 @@ const WATCH_TICK_MS = 20;
 const DEBOUNCE_SECONDS = 0.03;
 
 /** A plan and one task; an optional live handle lets the watch inject. */
-async function injectedScope(opts: { live?: () => LiveAgents } = {}) {
+async function injectedScope(opts: { live?: () => LiveTurn } = {}) {
   const { repo, goal } = setupFlowRepo({
     limits: {
       steerDebounceSeconds: DEBOUNCE_SECONDS,
@@ -289,10 +288,8 @@ function injectedSteerIsClaimedOnce(): void {
   it("claims an injected steer once when it routes to the architect", async () => {
     const injected: string[] = [];
     const injectedOnce = deferred<string>();
-    const agents: LiveAgents = {
-      list: async () => [],
-      steer: async () => {},
-      steerSession: async (message) => {
+    const agents: LiveTurn = {
+      steer: async (message) => {
         injected.push(message);
         injectedOnce.resolve(message);
       },
@@ -395,10 +392,8 @@ function injectedSteerIsClaimedOnce(): void {
 function injectedSteerStaysSeenWithoutRoutes(): void {
   it("keeps an injected steer in the inbox when the PM turn routes nothing", async () => {
     const injectedOnce = deferred<string>();
-    const agents: LiveAgents = {
-      list: async () => [],
-      steer: async () => {},
-      steerSession: async (message) => {
+    const agents: LiveTurn = {
+      steer: async (message) => {
         injectedOnce.resolve(message);
       },
     };

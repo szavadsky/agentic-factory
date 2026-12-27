@@ -162,7 +162,9 @@ describe("epic drain surfacing", () => {
         writePlans(goal.goalDir);
         writeTask(goal.goalDir, epicTask("alpha.build", "alpha", "alpha.txt"));
         writeTask(goal.goalDir, epicTask("beta.build", "beta", "beta.txt"));
-        const harness = new FakeHarness({ id: "fake" });
+        const harness = new FakeHarness({
+          id: "fake",
+        });
         const runtime = await makeRuntime(goal.repo, "demo", { fake: harness });
         for (const slug of ["alpha.build", "beta.build"]) {
           await appendPark(
@@ -227,17 +229,13 @@ describe("epic drain surfacing", () => {
           },
           { when: whenTurn({ step: "subarchitect" }), fallback: true },
         );
-        for (const step of ["pm", "subarchitecthost"]) {
-          harness.script(
-            (req, ctx) => {
-              ctx.writeOutcome(
-                outcome({ summary: `${step} has nothing to add` }),
-              );
-              return fakeTurnResult(req);
-            },
-            { when: whenTurn({ step }), fallback: true },
-          );
-        }
+        harness.script(
+          (req, ctx) => {
+            ctx.writeOutcome(outcome({ summary: "pm has nothing to add" }));
+            return fakeTurnResult(req);
+          },
+          { when: whenTurn({ step: "pm" }), fallback: true },
+        );
 
         // Each drained epic's consult spends one unit of the iteration bound beside the goal iterations, so two epics and two goal iterations need four.
         await launch(goal.repo, harness, 4);
@@ -279,7 +277,9 @@ describe("epic drain surfacing", () => {
       try {
         writePlans(goal.goalDir);
         writeTask(goal.goalDir, epicTask("alpha.build", "alpha", "alpha.txt"));
-        const first = new FakeHarness({ id: "fake" });
+        const first = new FakeHarness({
+          id: "fake",
+        });
         const runtime = await makeRuntime(goal.repo, "demo", { fake: first });
         await appendPark(
           runtime.store,
@@ -328,17 +328,13 @@ describe("epic drain surfacing", () => {
             },
             { when: whenTurn({ step: "subarchitect" }), fallback: true },
           );
-          for (const step of ["pm", "subarchitecthost"]) {
-            harness.script(
-              (req, ctx) => {
-                ctx.writeOutcome(
-                  outcome({ summary: `${step} has nothing to add` }),
-                );
-                return fakeTurnResult(req);
-              },
-              { when: whenTurn({ step }), fallback: true },
-            );
-          }
+          harness.script(
+            (req, ctx) => {
+              ctx.writeOutcome(outcome({ summary: "pm has nothing to add" }));
+              return fakeTurnResult(req);
+            },
+            { when: whenTurn({ step: "pm" }), fallback: true },
+          );
         };
         scriptBoundary(first);
         // Registered twice: the re-check after an epic consult consumes the

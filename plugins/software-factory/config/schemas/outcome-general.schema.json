@@ -126,5 +126,5 @@
     "status",
     "summary"
   ],
-  "additionalProperties": {}
+  "additionalProperties": false
 }

@@ -781,8 +781,13 @@
             "reasoningOut"
           ]
         },
-        "dir": {
-          "type": "string"
+        "contextTokens": {
+          "type": "number",
+          "minimum": 0
+        },
+        "compactedFrom": {
+          "type": "number",
+          "minimum": 0
         }
       },
       "required": [
@@ -795,6 +800,7 @@
         "compacted"
       ]
     },
+    "spawns": {},
     "commit": {
       "type": "string"
     },
@@ -879,29 +885,6 @@
     "reviewedHeads": {},
     "transcript": {
       "type": "string"
-    },
-    "spawns": {
-      "type": "array",
-      "items": {
-        "type": "object",
-        "properties": {
-          "name": {
-            "type": "string",
-            "minLength": 1
-          },
-          "kind": {
-            "type": "string",
-            "minLength": 1
-          },
-          "transcript": {
-            "type": "string"
-          }
-        },
-        "required": [
-          "name",
-          "kind"
-        ]
-      }
     },
     "tree": {
       "type": "string"

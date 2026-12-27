@@ -146,6 +146,10 @@ export function stageRelease(input: ReleaseStageInput): void {
   copy("README.md");
   copy("LICENSE");
   for (const file of RUNTIME_CONFIG) copy(`config/${file}`);
+  copyTree(
+    path.join(pluginDir, "config", "harness"),
+    path.join(stageDir, "config", "harness"),
+  );
   for (const skill of SHIPPED_SKILLS) {
     copyTree(
       path.join(pluginDir, "skills", skill),

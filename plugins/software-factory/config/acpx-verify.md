@@ -1,7 +1,8 @@
 # Acpx harness behaviour, verified by probe
 
-Adapter details the acpx layer depends on, recorded once and kept out of
-source comments so the code carries no real harness names. Probe date
+Harness details the acpx layer and the harness profiles (`config/harness/`)
+depend on, recorded once and kept out of source comments so the code carries
+no real harness names. Probe date
 2026-11-13; see `bootstrap/context/acpx-probe.md` §4–§5 and
 `bootstrap/context/compaction-probe.md` §0.
 
@@ -31,12 +32,28 @@ source comments so the code carries no real harness names. Probe date
   session-cumulative; output already includes reasoning, so it stays in
   `out` and `reasoningOut` stays zero. The command reuses the session and
   never spends a model turn.
-- Compaction: `/compact` is an adapter command, not a model prompt,
-  verified on pi, codex, opencode and claude-code. agy forwards the text
-  to the model and compacts nothing, so `compact: true` is refused there.
-  A small pi session answers `{"code":-32603,"message":"Internal error",
-  "data":{"details":"pi compact failed: Nothing to compact …"}}`, exit 1;
-  a larger one succeeds with `stopReason: "end_turn"`.
+- Compaction: ACP reports a compaction (`compaction_update`) but has no
+  request for one, so `/compact` is sent as a prompt. A finished prompt
+  proves nothing: agents answer `end_turn` to "nothing to compact" and to a
+  summary larger than what it replaced. It counts only with evidence: the
+  `compaction_update` event, else the agent's own words matched by the
+  profile's `compaction.verdict` patterns, and where the agent reports its
+  context size, the next turn's size must be smaller.
+  - Live runs on 2026-12-27, context before → after `/compact`: omp 26.6k →
+    10.4k, opencode 50.8k → 9.2k, claude-code 74.5k → 19.6k, agy 61.0k →
+    12.7k.
+  - agy through its own `agy acp` compacts without a word, so its profile
+    sets `verdict.silent: true` and only the size proves it. acpx's built-in
+    agy route needs a separate server binary that forwards `/compact` to the
+    model and compacts nothing; the profile does not use it.
+  - A small pi session answers `{"code":-32603,"message":"Internal error",
+    "data":{"details":"pi compact failed: Nothing to compact …"}}`, exit 1,
+    which its `noop` pattern reads as nothing to compact; a larger one
+    succeeds with `stopReason: "end_turn"` and `Compaction completed.
+    Tokens before: …`.
+  - claude-code answers a short session with `No messages to compact` or
+    `Not enough messages to compact`; cmdc with `Compacted N messages to M`
+    or `Nothing to compact`.
 - Thought counting: codex and agy count thought inside output; opencode
   counts it on top and reports `totalTokens` = input + output + reasoning
   + cache read/write. That total is the only field separating the two
@@ -47,8 +64,30 @@ source comments so the code carries no real harness names. Probe date
   Only `USD` entries are dollar amounts.
 
 Each new harness joins this list by probing behaviour, never by name
-matching in code; the run config declares `compact`, `usage.command`,
-`usage.fields` and effort splits per entry.
+matching in code; its harness profile declares `compact`, `usage.command`,
+`usage.fields`, effort splits and `compaction.verdict`.
+
+- omp (`omp acp`, its settings passed as `--config {config.settings}`):
+  - `--no-fs`: omp's write tool goes through the client file API when acpx
+    offers one, and acpx confines that API to the turn cwd, so writes to the
+    task and outcome paths outside it fail. Without the client fs omp writes
+    them itself.
+  - `compaction.methodOrder: [remote, soft]`: the default order can pick a
+    method that answers `/compact` with a larger context.
+  - An unknown model role (`--model @<role>`) silently serves the default
+    model, so `acpx.aliases.known` lists the roles first
+    (`omp config get modelRoles --json`) and pre-flight refuses a name not
+    among them.
+  - Its built-in reviewer and security-reviewer agents are disabled in the
+    profile: review is a step of the factory's own flow.
+- Mid-turn steering (`acpx steer`, probe 2026-12-27): omp, opencode,
+  claude-code, codex and pi advertise it; agy 1.6 and cmdc 1.93 do not, so
+  their turns count as unprobeable for the silence probe and an operator steer
+  waits for its own PM turn. omp and codex answer while a tool call runs
+  (`answersDuringTools: true`; omp moves the call to the background). The
+  others read a steer only after the call: an opencode turn then ended on its
+  late "Silent 2 min" with the task undone, so an open tool call is not
+  probed there.
 
 - Model switch on resume: `resumeAcrossModels` (default true) lets a turn on
   model B resume the session model A left on the same agent. No probe has yet
@@ -58,7 +97,7 @@ matching in code; the run config declares `compact`, `usage.command`,
 - Adapter binaries: acpx's built-in claude and codex agents resolve their
   adapter packages only beside acpx itself and otherwise spawn `npm exec`
   (slow, probe 2026-12-21), and the built-in pi route pins an adapter with
-  no effort above xhigh. The run configs bind the plugin-installed claude
+  no effort above xhigh. The harness profiles bind the plugin-installed claude
   and codex adapters, and pi's (`pi-acp`) on Windows, through the `raw: true`
   route: `--agent` on Linux/macOS, a factory-owned acpx home on Windows. A bare
   raw agent name resolves on PATH then in the plugin's `node_modules/.bin`.
@@ -77,7 +116,7 @@ matching in code; the run config declares `compact`, `usage.command`,
   - A command acpx itself runs for an agent (ACP `terminal/create`) sees the
     factory-owned home as `USERPROFILE`; opencode, pi, claude-code and agy
     made no such call in about 700 tool calls on 2026-12-26.
-  - Verified through the factory adapter on Windows (probe, turn with a file
+  - Verified through the factory on Windows (probe, turn with a file
     write, resumed turn, abort, turn after abort): opencode
     (`agent: opencode acp`), pi (`agent: pi-acp`) and claude-code
     (`agent: claude-agent-acp`), all `raw: true`. agy (`agent: agy acp`,

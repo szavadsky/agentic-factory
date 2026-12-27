@@ -345,7 +345,7 @@ function acpxTranscriptPart9() {
       title: "slow tool",
       status: "in_progress",
     });
-    expect(parser.hasOpenToolCall()).toBe(true);
+    expect(parser.openToolCallName()).toBeDefined();
     expect(parser.openToolCallName()).toBe("slow tool (t1)");
 
     update({
@@ -353,27 +353,39 @@ function acpxTranscriptPart9() {
       toolCallId: "t1",
       status: "in_progress",
     });
-    expect(parser.hasOpenToolCall()).toBe(true);
+    expect(parser.openToolCallName()).toBeDefined();
 
     update({ sessionUpdate: "tool_call", toolCallId: "t2" });
-    expect(parser.hasOpenToolCall()).toBe(true);
+    expect(parser.openToolCallName()).toBeDefined();
 
     update({
       sessionUpdate: "tool_call_update",
       toolCallId: "t1",
       status: "completed",
     });
-    expect(parser.hasOpenToolCall()).toBe(true);
+    expect(parser.openToolCallName()).toBeDefined();
 
     update({
       sessionUpdate: "tool_call_update",
       toolCallId: "t2",
       status: "failed",
     });
-    expect(parser.hasOpenToolCall()).toBe(false);
+    expect(parser.openToolCallName()).toBeUndefined();
 
     update({ sessionUpdate: "tool_call_update", toolCallId: "unknown" });
-    expect(parser.hasOpenToolCall()).toBe(false);
+    expect(parser.openToolCallName()).toBeUndefined();
+  });
+
+  it("forgets a tool call the replayed history left open", () => {
+    const parser = new AcpxTranscriptParser();
+    parser.feedLine(
+      JSON.stringify({
+        method: "session/update",
+        params: { update: { sessionUpdate: "tool_call", toolCallId: "old" } },
+      }),
+    );
+    expect(parser.openToolCallName()).toBe("old");
+    parser.feedLine(JSON.stringify({ id: 1, method: "session/prompt" }));
     expect(parser.openToolCallName()).toBeUndefined();
   });
 }

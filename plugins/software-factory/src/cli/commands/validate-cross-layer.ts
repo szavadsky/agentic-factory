@@ -6,7 +6,6 @@
  */
 
 import path from "node:path";
-import { OMP_ID } from "../../harness/omp/types.js";
 import {
   ConfigError,
   configFilePaths,
@@ -92,12 +91,11 @@ function crossLayerBundle(
 }
 
 /**
- * The harness ids a launch registers from a run config: omp always, plus each
- * declared acpx adapter. A bare alias harness has no entry, so it stays a
- * launch check.
+ * The harness ids a launch registers from a run config: each entry with an
+ * acpx binding, its profile included.
  */
 function registeredHarnesses(configs: ConfigBundle): ReadonlySet<string> {
-  const ids = new Set([OMP_ID]);
+  const ids = new Set<string>();
   for (const [id, entry] of Object.entries(configs.run.harnesses ?? {})) {
     if (entry.acpx) ids.add(id);
   }

@@ -1,7 +1,7 @@
 /** Process, fallback, alias, harness and run schemas. */
 
 import { z } from "zod";
-import { acpxConfigSchema } from "../../harness/acpx/config.js";
+import { harnessEntriesSchema } from "./harness-entry-schema.js";
 import { DEFAULT_POOL_RESET_MINUTES } from "../quota-pools.js";
 import { DEFAULT_HIERARCHY_DEPTH } from "../types.js";
 import {
@@ -159,159 +159,6 @@ const aliasSchema = z
   })
   .strict();
 
-/**
- * A harness entry's compaction policy. An absent policy defaults on the harness
- * entry from the acpx verified marker: verified acpx → enabled, unverified
- * acpx → off. Disabling needs a recorded reason; enabling an unverified acpx
- * agent needs a reason.
- */
-export const compactionSchema = z
-  .object({
-    /** Absent resolves from the entry default (acpx verified marker). */
-    enabled: z.boolean().optional(),
-    /** Why this harness does not compact; required when `enabled` is false. */
-    reason: z.string().min(1).optional(),
-    /**
-     * Review rounds whose ended session is compacted. Absent compacts every
-     * review round; non-review steps ignore the rule. Round numbers are 1-based.
-     */
-    reviewIterations: z.array(z.number().int().positive()).optional(),
-    /** Slash command replacing `/compact` for acpx. */
-    command: z
-      .string()
-      .min(2)
-      .regex(
-        /^\//,
-        "compaction command must be an adapter slash command (leading /)",
-      )
-      .optional(),
-  })
-  .strict()
-  .refine(
-    (compaction) =>
-      compaction.enabled !== false ||
-      (compaction.reason !== undefined && compaction.reason.trim() !== ""),
-    "compaction.reason is required when compaction is disabled",
-  );
-
-/**
- * A harness entry binds an adapter (`acpx`), overrides the executable a native
- * adapter runs (omp), or carries opaque adapter options; at least one is needed.
- */
-export const harnessEntrySchema = z
-  .object({
-    acpx: acpxConfigSchema.optional(),
-    /**
-     * Executable the factory spawns: acpx for an acpx harness (a raw agent
-     * names its own executable in `acpx.agent`), omp for the native adapter.
-     * Absent resolves through PATH.
-     */
-    binary: z.string().min(1).optional(),
-    /** Semaphore this harness's live sessions hold; names are global across layers. */
-    semaphore: z.string().min(1).optional(),
-    /**
-     * Absent or partial policies inherit `enabled` from the acpx verified
-     * marker (`acpx.compact: true` → on, otherwise off); non-acpx entries must
-     * declare a policy with `enabled`, and may not set `command`.
-     */
-    compaction: compactionSchema.optional(),
-    /**
-     * Adapter-specific keys, opaque to the kernel except pre-flight's shape
-     * check of the acpx `args`/`env`; omp merges the rest into its launch
-     * overlay.
-     */
-    options: z.record(z.string(), z.unknown()).optional(),
-  })
-  .strict()
-  .refine(
-    (entry) =>
-      entry.acpx !== undefined ||
-      entry.binary !== undefined ||
-      entry.options !== undefined,
-    "harness entry needs an acpx binding, a binary override or options",
-  )
-  .superRefine((entry, ctx) => {
-    if (entry.compaction === undefined && entry.acpx === undefined) {
-      ctx.addIssue({
-        code: "custom",
-        path: ["compaction"],
-        message:
-          "compaction policy is required for a harness entry without an acpx binding",
-      });
-    }
-    if (
-      entry.acpx === undefined &&
-      entry.compaction !== undefined &&
-      entry.compaction.enabled === undefined
-    ) {
-      ctx.addIssue({
-        code: "custom",
-        path: ["compaction", "enabled"],
-        message:
-          "compaction.enabled is required for a harness entry without an acpx binding",
-      });
-    }
-    if (
-      entry.compaction?.enabled === undefined &&
-      entry.acpx?.compact !== true &&
-      entry.compaction?.reason !== undefined &&
-      entry.compaction.reason.trim() === ""
-    ) {
-      ctx.addIssue({
-        code: "custom",
-        path: ["compaction", "reason"],
-        message: "compaction.reason is required when compaction is disabled",
-      });
-    }
-    if (entry.acpx === undefined && entry.compaction?.command !== undefined) {
-      ctx.addIssue({
-        code: "custom",
-        path: ["compaction", "command"],
-        message:
-          "compaction.command applies only to an acpx harness entry; remove it",
-      });
-    }
-    if (
-      entry.acpx !== undefined &&
-      entry.acpx.compact !== true &&
-      entry.compaction?.enabled === true &&
-      (entry.compaction.reason === undefined ||
-        entry.compaction.reason.trim() === "")
-    ) {
-      ctx.addIssue({
-        code: "custom",
-        path: ["compaction", "reason"],
-        message:
-          "compaction.reason is required to enable compaction on an acpx agent without acpx.compact: true",
-      });
-    }
-  })
-  .transform((entry) => {
-    const verified = entry.acpx?.compact === true;
-    const enabled = entry.compaction?.enabled ?? verified;
-    const compaction = {
-      ...entry.compaction,
-      enabled,
-      ...(!enabled && entry.compaction?.reason === undefined
-        ? {
-            reason:
-              "acpx agent is not verified to accept /compact (acpx.compact is not true)",
-          }
-        : {}),
-    };
-    const acpx =
-      compaction.enabled === true &&
-      entry.acpx !== undefined &&
-      entry.acpx.compact !== true
-        ? { ...entry.acpx, compact: true }
-        : entry.acpx;
-    return {
-      ...entry,
-      ...(acpx !== undefined ? { acpx } : {}),
-      compaction,
-    };
-  });
-
 /** Base sandbox wrapper for harness spawns; per-turn binds follow before `--`. */
 const sandboxSchema = z
   .object({
@@ -400,7 +247,7 @@ export const runConfigSchema = z
     /** Base sandbox wrapper applied per turn to harness spawns; git and gates run unwrapped. */
     sandbox: sandboxSchema.optional(),
     /** Harness id -> adapter binding; a harness id is a config name. */
-    harnesses: z.record(z.string(), harnessEntrySchema).default({}),
+    harnesses: harnessEntriesSchema.default({}),
     /** Named semaphores the run layer owns: overall, harness and subscription limits. */
     semaphores: semaphoreDeclarationsSchema,
     /**
@@ -440,19 +287,10 @@ export const runConfigSchema = z
       })),
     worktreeRoot: z.string().min(1).optional(),
     /**
-     * Enable artifact LSP where the harness supports it. omp runs without
-     * `--no-lsp` and installs the artifact config into each turn's cwd;
-     * harnesses without an LSP surface ignore it and keep the validation
-     * command.
+     * Installs the artifact language servers where a harness entry's `config`
+     * has an `lsp` block; other harnesses keep the validation command.
      */
     lsp: z.boolean().default(false),
-    scouts: z
-      .object({
-        model: z.string().min(1),
-        effort: z.string().min(1).optional(),
-      })
-      .strict()
-      .optional(),
     preset: z.string().min(1).optional(),
     /**
      * Run-layer prompt overlay dir; a same-named file wins over the repo's

@@ -50,7 +50,7 @@ export interface UsageRecord {
   attempts?: TurnAttempt[];
   /**
    * Models the turn actually served, with their share of the tokens. Present
-   * when one call switched models natively (omp `@` aliases); each is priced at
+   * when one call switched models natively (a harness's own aliases); each is priced at
    * its own row instead of the record's single model.
    */
   served?: ServedUsage[];

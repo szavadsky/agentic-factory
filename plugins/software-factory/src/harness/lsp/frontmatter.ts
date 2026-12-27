@@ -191,7 +191,7 @@ function latestChangeText(params: Record<string, unknown>): string {
 
 /** The save text the client sent, else the file on disk, else empty text. */
 function savedText(params: Record<string, unknown>, uri: string): string {
-  // omp asks for the save text only when the server advertises includeText;
+  // Clients ask for the save text only when the server advertises includeText;
   // otherwise the saved file on disk is authoritative.
   const saved = typeof params.text === "string" ? params.text : undefined;
   const file = filePath(uri);

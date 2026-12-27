@@ -1,8 +1,8 @@
 #!/usr/bin/env bun
 /**
  * Real-names gate: fails when a harness, model or subscription name from
- * config/real-names.json appears under src/ or test/. The omp adapter is
- * the only place real names may remain; the name list itself is excluded.
+ * config/real-names.json appears under src/ or test/.
+ * The name list itself is excluded, and harness profiles (config/harness) are where real names belong.
  * Shipped kernel config (config/*.json) carries no harness names either;
  * the test manifest and the test quarantine list file paths, not config, and
  * are excluded too.
@@ -21,8 +21,6 @@ import path from "node:path";
 import { walkFiles } from "../src/core/files.js";
 import { hostOs } from "../src/core/os/index.js";
 import { escapeRegExp } from "../src/core/text.js";
-
-const OMP_ADAPTER = "src/harness/omp";
 
 /** Operator-owned markers: absolute roots and the worktree layer. */
 const OPERATOR_MARKERS = ["/home/", "~/.local", "worktreeRoot:"];
@@ -56,7 +54,6 @@ function loadNames(raw: RealNames): string[] {
 
 function isExcluded(rel: string): boolean {
   const normalized = hostOs().repoPath(rel);
-  if (normalized.startsWith(`${OMP_ADAPTER}/`)) return true;
   if (normalized.endsWith("config/real-names.json")) return true;
   if (normalized.endsWith("config/test-suites.json")) return true;
   if (normalized.endsWith("config/test-quarantine.json")) return true;

@@ -11,15 +11,10 @@ import { outcome } from "./test-env.js";
 import { promptWithFolder } from "./launch-folder-helpers.js";
 
 /** A fake-harness session ref as a recorded infra turn would leave one. */
-export function fakeSession(
-  id: string,
-  dir: string | undefined,
-  req: TurnRequest,
-): SessionRef {
+export function fakeSession(id: string, req: TurnRequest): SessionRef {
   return {
     harness: "fake",
     id,
-    dir,
     cwd: req.cwd,
     model: req.model,
     lastRequestStartedAt: new Date().toISOString(),

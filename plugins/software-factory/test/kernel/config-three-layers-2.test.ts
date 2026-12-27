@@ -144,22 +144,23 @@ function threeConfigLayersPart25() {
 }
 
 function threeConfigLayersPart27() {
-  it("accepts a native harness entry that carries only opaque options", () => {
+  it("loads process options on a bound harness entry", () => {
     const root = tmpRepo();
     fs.mkdirSync(path.join(root, ".factory"), { recursive: true });
     fs.writeFileSync(
       path.join(root, ".factory/run.yaml"),
       [
         "harnesses:",
-        "  omp:",
+        "  worker:",
+        "    acpx: { agent: worker, compact: true }",
         "    options:",
-        "      memory: { backend: off }",
+        "      env: { BACKEND: off }",
         "    compaction: { enabled: true }",
         "",
       ].join("\n"),
     );
-    expect(loadConfigs(root).run.harnesses!.omp!.options).toEqual({
-      memory: { backend: "off" },
+    expect(loadConfigs(root).run.harnesses!.worker!.options).toEqual({
+      env: { BACKEND: "off" },
     });
     fs.rmSync(root, { recursive: true, force: true });
   });
@@ -169,7 +170,7 @@ function threeConfigLayersPart27() {
     fs.mkdirSync(path.join(root, ".factory"), { recursive: true });
     fs.writeFileSync(
       path.join(root, ".factory/run.yaml"),
-      ["harnesses:", "  omp:", "    compaction: { enabled: true }", ""].join(
+      ["harnesses:", "  worker:", "    compaction: { enabled: true }", ""].join(
         "\n",
       ),
     );
@@ -233,8 +234,9 @@ function threeConfigLayersPart29() {
     const runYaml = path.join(root, ".factory/run.yaml");
     const run = (tier: string) =>
       [
+        "harnesses: { worker: { acpx: { agent: worker } } }",
         "aliases:",
-        "  implementer: { harness: omp, model: p, subscription: go,",
+        "  implementer: { harness: worker, model: p, subscription: go,",
         `    fallbacks: [${tier}] }`,
         "limits: { iterations: 1 }",
         "",

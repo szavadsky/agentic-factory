@@ -30,7 +30,7 @@ interface RunSpec {
 function runConfig(spec: RunSpec = {}): string {
   const pmModel = spec.pmModel ?? "model-a";
   return `aliases:
-  architect: { harness: omp, model: arch, effort: high }
+  architect: { harness: worker, model: arch, effort: high }
   pm: { harness: fake-harness, model: ${pmModel}${spec.pmEffort ? `, effort: ${spec.pmEffort}` : ""} }
   digest: { harness: fake-harness, model: model-a }
   implementer: { harness: fake-harness, model: model-a }
@@ -44,6 +44,7 @@ function runConfig(spec: RunSpec = {}): string {
   plan-reviewer: { harness: fake-harness, model: model-a }
   pack-preparer: { harness: fake-harness, model: model-a }
 harnesses:
+  worker: { acpx: { agent: worker } }
   fake-harness:
     acpx:
       agent: fake-harness
@@ -87,7 +88,10 @@ async function fixture(
   const store = createFolderStore(paths.goalDir, undefined, {});
   await store.ensureLayout();
   const harnesses = new Map<string, Harness>([
-    ["omp", new FakeHarness({ id: "omp", probe: { effort: ["low", "high"] } })],
+    [
+      "worker",
+      new FakeHarness({ id: "worker", probe: { effort: ["low", "high"] } }),
+    ],
     [
       "fake-harness",
       new AcpxHarness({
@@ -107,7 +111,7 @@ async function fixture(
       paths,
       store,
       harnesses,
-      binaries: { omp: process.execPath, "fake-harness": stub.binary },
+      binaries: { worker: process.execPath, "fake-harness": stub.binary },
       baseGates: false,
     },
   };
@@ -152,7 +156,7 @@ describe("acpx harness registry", () => {
     expect(harnesses.nova!.id).toBe("nova");
     expect(harnesses["fake-harness"]).toBeInstanceOf(AcpxHarness);
     expect(harnesses["fake-harness"]!.id).toBe("fake-harness");
-    expect(harnesses.omp).toBeDefined();
+    expect(Object.keys(harnesses).sort()).toEqual(["fake-harness", "nova"]);
   });
 
   it("registers no native fake-harness adapter", () => {
@@ -160,8 +164,8 @@ describe("acpx harness registry", () => {
       retention: "short",
       sessionDir: "/tmp/sessions",
     });
+    expect(harnesses).toEqual({});
     expect(harnesses["fake-harness"]).toBeUndefined();
-    expect(harnesses.omp).toBeDefined();
   });
 
   it("resolves a raw harness binary from its configured command", () => {

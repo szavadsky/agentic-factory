@@ -15,7 +15,6 @@ import {
   type Usage,
 } from "../harness/types.js";
 import type { DrainedEpic } from "./dispatch-types.js";
-import type { SpawnRef } from "./record-types.js";
 import { slowFastModeSchema } from "./slow-fast-mode.js";
 import { ARCHITECT_REASONS } from "./types/flow.js";
 import {
@@ -117,13 +116,8 @@ const sessionRefSchema = z.object({
   retentionTier: z.enum(CACHE_TTLS),
   compacted: z.boolean(),
   cumulativeUsage: usageSchema.optional(),
-  dir: z.string().optional(),
-});
-
-const spawnRefSchema = z.object({
-  name: z.string().min(1),
-  kind: z.string().min(1),
-  transcript: z.string().optional(),
+  contextTokens: z.number().nonnegative().optional(),
+  compactedFrom: z.number().nonnegative().optional(),
 });
 
 const turnAttemptSchema = z.object({
@@ -304,6 +298,8 @@ const rawStepRecordSchema = z
     usage: usageSchema.optional(),
     compactUsage: usageSchema.optional(),
     session: sessionRefSchema.optional(),
+    /** Written by earlier releases; no longer read. */
+    spawns: z.unknown().optional(),
     commit: z.string().optional(),
     refMoves: z.array(refMoveSchema).optional(),
     report: z.string().optional(),
@@ -320,7 +316,6 @@ const rawStepRecordSchema = z
     /** Retired history: integration heads old codereview records carry. */
     reviewedHeads: z.unknown().optional(),
     transcript: z.string().optional(),
-    spawns: z.array(spawnRefSchema).optional(),
     tree: z.string().optional(),
     headTree: z.string().optional(),
     baseFallback: baseFallbackSchema.optional(),
@@ -359,9 +354,6 @@ type _ExactUsage = AssertTrue<ExactKeys<Usage, z.infer<typeof usageSchema>>>;
 type _ExactSession = AssertTrue<
   ExactKeys<SessionRef, z.infer<typeof sessionRefSchema>>
 >;
-type _ExactSpawn = AssertTrue<
-  ExactKeys<SpawnRef, z.infer<typeof spawnRefSchema>>
->;
 type _ExactAttempt = AssertTrue<
   ExactKeys<TurnAttempt, z.infer<typeof turnAttemptSchema>>
 >;
@@ -378,7 +370,7 @@ type _ExactStepRecord = AssertTrue<
   ExactKeys<
     StepRecord,
     z.infer<typeof rawStepRecordSchema>,
-    "packTruncated" | "reviewedHeads"
+    "packTruncated" | "reviewedHeads" | "spawns"
   >
 >;
 type _ExactParkEvidence = AssertTrue<

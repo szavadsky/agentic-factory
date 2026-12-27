@@ -20,6 +20,27 @@ export const acpxUsageFieldsSchema = z
   })
   .strict();
 
+/** Model names the harness resolves itself, such as its own role names. */
+const acpxAliasesSchema = z
+  .object({
+    /** Leading text that marks a configured model id as such a name. */
+    prefix: z.string().min(1),
+    /** Arguments that start the agent on the name; `{model}` is the configured id. */
+    args: z.array(z.string().min(1)).min(1),
+    /**
+     * Command printing the names the harness knows as JSON. Required because a
+     * harness may serve its default model for a name it does not know.
+     */
+    known: z
+      .object({
+        command: z.array(z.string().min(1)).min(1),
+        /** Dotted key of the object or list holding the names without the prefix. */
+        at: z.string().min(1).optional(),
+      })
+      .strict(),
+  })
+  .strict();
+
 const acpxUsageSchema = z
   .object({
     cache: z.boolean().optional(),
@@ -51,9 +72,15 @@ export const acpxConfigSchema = z
     agent: z.string().min(1),
     raw: z.boolean().optional(),
     /**
-     * The agent accepts `/compact` as an adapter slash command. Declared per
-     * harness because ACP has no compaction method; the verified set and the
-     * forwarding refusal are recorded in config/acpx-verify.md.
+     * npm packages by the executable they ship. A raw agent whose executable is
+     * listed here and not installed runs from the package's latest release
+     * through `bun x`.
+     */
+    packages: z.record(z.string(), z.string().min(1)).optional(),
+    /**
+     * The agent accepts `/compact` as a slash command. Declared per harness
+     * because ACP reports compaction but has no request for it; the verified
+     * set is recorded in config/acpx-verify.md.
      */
     compact: z.boolean().optional(),
     /**
@@ -62,6 +89,13 @@ export const acpxConfigSchema = z
      */
     resumeAcrossModels: z.boolean().optional(),
     effort: acpxEffortSchema.optional(),
+    aliases: acpxAliasesSchema.optional(),
+    /**
+     * The agent answers a steer while a tool call runs. Absent, a silent open
+     * tool call is never probed: the agent would read the question only after
+     * the call, when it can end the turn on the stale answer.
+     */
+    answersDuringTools: z.boolean().optional(),
     usage: acpxUsageSchema.optional(),
     /** Extra writable state directories this agent needs inside a sandbox. */
     stateDirs: z.array(z.string().min(1)).optional(),

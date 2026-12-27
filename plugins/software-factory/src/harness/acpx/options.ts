@@ -1,7 +1,7 @@
 /**
  * The three harness-entry `options` keys the acpx adapter reads: `args`, `env`,
- * and `envAppend`. Every other key stays opaque to the adapter and to
- * pre-flight, which checks these shapes before an adapter is constructed.
+ * and `envAppend`. Pre-flight checks these shapes and refuses any other key
+ * before an adapter is constructed.
  */
 
 import path from "node:path";
@@ -70,7 +70,7 @@ function envAppendProblem(value: unknown): string | undefined {
   return `Invalid "envAppend" option: expected string-to-string-array object, got ${got}`;
 }
 
-/** Shape problems in the keys the adapter reads; other option keys stay opaque. */
+/** Shape problems in the options, and keys nothing would read. */
 export function acpxOptionProblems(
   options: Record<string, unknown> | undefined,
 ): AcpxOptionProblem[] {
@@ -81,6 +81,14 @@ export function acpxOptionProblems(
   if (env) problems.push({ key: "env", message: env });
   const envAppend = envAppendProblem(options?.envAppend);
   if (envAppend) problems.push({ key: "envAppend", message: envAppend });
+  for (const key of Object.keys(options ?? {})) {
+    if (key === "args" || key === "env" || key === "envAppend") continue;
+    problems.push({
+      key,
+      message:
+        "is not an acpx process option (args, env, envAppend); harness settings go in a config file under `config`",
+    });
+  }
   return problems;
 }
 

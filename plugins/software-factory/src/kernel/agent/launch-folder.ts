@@ -47,7 +47,6 @@ export const LAUNCH_FOLDERS_DIR = ".folders";
 
 const SHARED_ARCHITECT_STEPS = new Set([
   "architect",
-  "subarchitecthost",
   "planreturn",
   "subarchitect",
 ]);

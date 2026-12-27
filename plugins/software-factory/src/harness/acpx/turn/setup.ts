@@ -7,7 +7,7 @@ import { exitWithDetails, lastNonBannerLine } from "../../details.js";
 import type { Stop, TurnRequest } from "../../types.js";
 import { classifyAcpxError, isNoSessionError } from "../classify.js";
 import { acpxCommandLine } from "../command.js";
-import type { AcpxRunConfig, AcpxTurnOpaque } from "../config.js";
+import type { AcpxRunConfig } from "../config.js";
 import { acpxChildEnv } from "../options.js";
 import { acpxErrors } from "../transcript.js";
 import type { AcpxAgentRoute } from "../types.js";
@@ -29,20 +29,6 @@ export const COMMAND_TIMEOUTS: TurnRequest["timeouts"] = {
  */
 export function setupTimeoutSec(): number {
   return hostOs().platform === "windows" ? 300 : 120;
-}
-
-export function turnConfig(
-  runtime: AcpxRuntime,
-  req: TurnRequest,
-): AcpxRunConfig {
-  const opaque = req.opaque as AcpxTurnOpaque | undefined;
-  // The per-turn block overrides the binding but never drops the harness
-  // entry's opaque process options.
-  const config = { ...runtime.acpx, ...opaque };
-  if (typeof config.agent !== "string" || !config.agent) {
-    throw new Error(`acpx harness "${runtime.id}" has no agent configured`);
-  }
-  return config;
 }
 
 export function acpxGlobalArgs(config: AcpxRunConfig, cwd: string): string[] {

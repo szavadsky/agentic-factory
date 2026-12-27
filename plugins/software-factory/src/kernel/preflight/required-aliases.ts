@@ -184,9 +184,7 @@ export function requiredPrompts(process: ProcessConfig): Map<string, string> {
   if (hierarchical && process.hierarchy) {
     add(process.hierarchy.subarchitect, "hierarchy subarchitect");
   }
-  // The hosted subarchitect's agent definition is rendered beside its host turn.
-  for (const name of [...KERNEL_TURN_PROMPTS, "subarchitect-agent"]) {
-    if (!hierarchical && name.startsWith("subarchitect")) continue;
+  for (const name of KERNEL_TURN_PROMPTS) {
     if (!refs.has(name)) refs.set(name, "kernel turn");
   }
   for (const name of KERNEL_MESSAGE_PROMPTS) {

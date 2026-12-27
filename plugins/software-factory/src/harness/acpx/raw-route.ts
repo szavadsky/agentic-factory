@@ -8,12 +8,14 @@ import { createHash } from "node:crypto";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { pathToFileURL } from "node:url";
 import { writeTextAtomic } from "../../core/atomic-write.js";
 import { isENOENT } from "../../core/fs.js";
 import { hostOs } from "../../core/os/index.js";
 import { scriptPath } from "../../core/package-root.js";
 import { errorMessage } from "../../core/text.js";
-import { resolveRawAgentCommand, resolveRawAgentArgv } from "./command.js";
+import { expandConfigPaths } from "../local-config.js";
+import { rawAgentCommand, resolveRawAgentArgv } from "./command.js";
 import type { AcpxRunConfig } from "./config.js";
 import { expandAcpxEnv } from "./options.js";
 import type { AcpxAgentRoute, PreparedRawAcpxHome } from "./types.js";
@@ -108,6 +110,17 @@ async function readExisting(file: string): Promise<string | undefined> {
   }
 }
 
+/**
+ * A launcher whose path never moves: acpx keys a session by the whole agent
+ * command, while the package moves with every release or promoted pin.
+ */
+async function writeLauncherShim(home: string): Promise<string> {
+  const shim = path.join(home, "launcher.mjs");
+  const text = `import ${JSON.stringify(pathToFileURL(RAW_LAUNCHER).href)};\n`;
+  if ((await readExisting(shim)) !== text) await writeTextAtomic(shim, text);
+  return shim;
+}
+
 /** Prepares one factory-owned acpx home under `homesDir` for a raw agent argv. */
 async function prepareHomeIn(
   argv: readonly string[],
@@ -119,19 +132,14 @@ async function prepareHomeIn(
   const userConfigFile = path.join(realHome, ".acpx", "config.json");
   const userConfig = await readUserAcpxConfig(userConfigFile);
   const agents = userAgents(userConfig, userConfigFile);
+  const launcher = await writeLauncherShim(home);
   const name = `${AGENT_NAME_PREFIX}${key}`;
   const config = {
     ...userConfig,
     agents: {
       ...agents,
       [name]: {
-        argv: [
-          process.execPath,
-          "--no-env-file",
-          RAW_LAUNCHER,
-          realHome,
-          ...argv,
-        ],
+        argv: [process.execPath, "--no-env-file", launcher, realHome, ...argv],
       },
     },
   };
@@ -198,10 +206,12 @@ export async function resolveAcpxAgentRoute(
   if (!config.raw) {
     return { selection: [config.agent], env: {}, positionalAgent: true };
   }
-  const argv = resolveRawAgentArgv(config.agent);
+  const argv = resolveRawAgentArgv(config).map((arg) =>
+    expandConfigPaths(arg, config.configPaths),
+  );
   if (hostOs().platform !== "windows") {
     return {
-      selection: ["--agent", resolveRawAgentCommand(config.agent)],
+      selection: ["--agent", rawAgentCommand(argv)],
       env: {},
       positionalAgent: false,
     };

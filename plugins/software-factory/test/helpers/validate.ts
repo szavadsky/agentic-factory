@@ -49,8 +49,8 @@ export function priorChange(
 /**
  * The minimal run config that satisfies `process.yaml`'s defaults: every
  * boundary alias, reviewer and flow alias, no subscription pool needed. The
- * omp harness names `process.execPath`, an executable that exists on every
- * host, so pre-flight does not depend on an installed omp (CI runners have
+ * fixture names `process.execPath`, an executable that exists on every
+ * host, so pre-flight does not depend on an installed dispatcher (CI runners have
  * none).
  */
 export function validRunConfig(): string {
@@ -69,9 +69,9 @@ export function validRunConfig(): string {
     "assess",
   ]);
   const lines = [...names].map(
-    (name) => `  ${name}: { harness: omp, model: ${name}-model }`,
+    (name) => `  ${name}: { harness: worker, model: ${name}-model }`,
   );
-  return `harnesses:\n  omp: { binary: ${JSON.stringify(process.execPath)}, compaction: { enabled: true } }\naliases:\n${lines.join("\n")}\n`;
+  return `harnesses:\n  worker: { acpx: { agent: worker, compact: true }, binary: ${JSON.stringify(process.execPath)}, compaction: { enabled: true } }\naliases:\n${lines.join("\n")}\n`;
 }
 
 export async function runValidate(

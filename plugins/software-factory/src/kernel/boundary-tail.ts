@@ -42,12 +42,7 @@ export async function reconcileArchitectPlans(
   await reconcileForeignPlans(
     context.runtime,
     context.plansBefore ?? [],
-    [
-      context.plan.rel,
-      ...[...(context.steeredDone?.values() ?? [])].map(
-        (consult) => consult.plan.rel,
-      ),
-    ],
+    context.plan.rel,
     context.iteration,
     "architect-reconcile",
     "architect",

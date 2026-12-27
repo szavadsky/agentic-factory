@@ -1,16 +1,15 @@
+import {
+  compactionSchema,
+  harnessEntrySchema,
+} from "../../src/kernel/config/harness-entry-schema.js";
 import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
 import { AcpxHarness } from "../../src/harness/acpx/harness.js";
 import { createRealHarnesses } from "../../src/cli/harnesses.js";
 import { FakeHarness } from "../../src/harness/fake/index.js";
-import { ompOverlay } from "../../src/harness/omp/overlay.js";
 import { CACHE_TTLS, type SessionRef } from "../../src/harness/types.js";
-import {
-  compactionSchema,
-  harnessEntrySchema,
-  runConfigSchema,
-} from "../../src/kernel/config/run-schema.js";
+import { runConfigSchema } from "../../src/kernel/config/run-schema.js";
 import { loadRunConfig } from "../../src/kernel/config.js";
 import { compactSession } from "../../src/kernel/flow-context.js";
 import { sessionCacheHot } from "../../src/kernel/sessions.js";
@@ -48,7 +47,7 @@ function compactRuntime(
 }
 
 function cacheTtlSchemaTests(): void {
-  it("matches omp's providers.cacheRetention enum and needs a value in a declared block", () => {
+  it("matches the cache retention enum and needs a value in a declared block", () => {
     expect(CACHE_TTLS).toEqual(["auto", "short", "long", "none"]);
     for (const retention of CACHE_TTLS) {
       const parsed = runConfigSchema.safeParse({
@@ -83,14 +82,6 @@ function cacheTtlSchemaTests(): void {
 }
 
 function cacheTtlRuntimeTests(): void {
-  it("forwards every enum value to omp's overlay", () => {
-    for (const retention of CACHE_TTLS) {
-      expect(ompOverlay({ retention }).providers).toEqual({
-        cacheRetention: retention,
-      });
-    }
-  });
-
   it("treats auto and none as no hot window; short and long by their windows", () => {
     const now = new Date("2026-11-23T12:00:00.000Z");
     const ago = (minutes: number) =>
@@ -182,7 +173,7 @@ function compactionSchemaTests(): void {
     // A native adapter's compaction is its own; no acpx flag applies.
     expect(
       harnessEntrySchema.safeParse({
-        binary: "omp",
+        binary: "worker",
         compaction: { enabled: true },
       }).success,
     ).toBe(true);
@@ -252,7 +243,7 @@ function compactionSchemaTests(): void {
 
   it("rejects compaction.command on a native entry and a native partial policy", () => {
     const native = harnessEntrySchema.safeParse({
-      binary: "omp",
+      binary: "worker",
       compaction: { enabled: true, command: "/compact" },
     });
     expect(native.success).toBe(false);
@@ -263,7 +254,7 @@ function compactionSchemaTests(): void {
     }
     expect(
       harnessEntrySchema.safeParse({
-        binary: "omp",
+        binary: "worker",
         compaction: { reviewIterations: [1] },
       }).success,
     ).toBe(false);
@@ -290,10 +281,12 @@ function compactionSchemaTests(): void {
 
 function compactionRequiredTests(): void {
   it("requires a non-acpx harness entry to declare a compaction policy", () => {
-    expect(harnessEntrySchema.safeParse({ binary: "omp" }).success).toBe(false);
+    expect(harnessEntrySchema.safeParse({ binary: "worker" }).success).toBe(
+      false,
+    );
     expect(
       harnessEntrySchema.safeParse({
-        binary: "omp",
+        binary: "worker",
         compaction: { enabled: true },
       }).success,
     ).toBe(true);
@@ -303,8 +296,14 @@ function compactionRequiredTests(): void {
     const dir = makeTmp("factory-compaction-");
     try {
       const file = path.join(dir, "run.yaml");
-      fs.writeFileSync(file, "harnesses:\n  omp:\n    binary: omp\n", "utf8");
-      expect(() => loadRunConfig(file)).toThrow(/harnesses\.omp\.compaction/);
+      fs.writeFileSync(
+        file,
+        "harnesses:\n  worker:\n    binary: worker\n",
+        "utf8",
+      );
+      expect(() => loadRunConfig(file)).toThrow(
+        /harnesses\.worker\.compaction/,
+      );
     } finally {
       fs.rmSync(dir, { recursive: true, force: true });
     }
@@ -375,7 +374,7 @@ function compactionRuntimeTests(): void {
 function compactionCommandTests(): void {
   it("carries compaction.command from the run config to the acpx harness", async () => {
     const dir = makeTmp("factory-compaction-");
-    const stub = createAcpxStub();
+    const stub = createAcpxStub({ compactCommand: "/compact-now" });
     const cwd = path.dirname(stub.binary);
     try {
       const file = path.join(dir, "run.yaml");

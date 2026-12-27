@@ -82,8 +82,9 @@ function fallbackHandoff(): void {
       expect(result.record.attempts?.[0]?.stop).toMatchObject({
         kind: "infra",
         cause: "timeout",
-        details:
-          "no-progress timeout 100ms exceeded (probe: unprobeable: no-progress silence, acpx never answers mid-turn)",
+        details: expect.stringMatching(
+          /^no-progress timeout 100ms exceeded \(probe: unprobeable: the run has no session to steer; last progress \d+s ago\)$/,
+        ),
       });
       // The record file, not only the in-memory result, names the failed tier.
       const persisted = (await runtime.store.listRecords()).at(-1);

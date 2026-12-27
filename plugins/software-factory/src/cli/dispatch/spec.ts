@@ -197,11 +197,11 @@ portability edges, configured executables, writable roots outside the repo —
 without launching a harness or probing a model. Prompt-contract findings warn, as at launch. --run-config <file> names a run
 config explicitly, including a file not named run.yaml, and is the validated
 file when no positional file is given; --policy <file> does the same for a
-rotation policy. A run file also has every routed model (aliases, fallback
-tiers and the scouts model) matched against the OpenRouter price table: an id it
-cannot price fails, and an empty price cache fetches once, failing with "price
-table unavailable" if the fetch fails. --offline never fetches and downgrades
-that cold-cache failure to a warning naming the skipped check.
+rotation policy. A run file also has every routed model (aliases and fallback
+tiers) matched against the OpenRouter price table: an id it cannot price fails,
+and an empty price cache fetches once, failing with "price table unavailable" if
+the fetch fails. --offline never fetches and downgrades that cold-cache failure
+to a warning naming the skipped check.
 --acceptance names the facts file a launch folder's validate.ts passes: the
 outcome then gets exactly the findings the kernel's post-turn read raises, with
 no kernel record read; schema narrowing violations print as advisory and do not

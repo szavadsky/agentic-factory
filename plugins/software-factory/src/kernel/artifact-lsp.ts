@@ -13,8 +13,8 @@ import type {
 import type { FieldDescriptionSource } from "./field-descriptions-types.js";
 
 /**
- * The YAML language server binary name. omp's built-in `yamlls` entry names
- * it and does not ship it, so the artifact config runs a portable Bun launcher
+ * The YAML language server binary name. A harness's built-in entry may name
+ * it and not ship it, so the artifact config runs a portable Bun launcher
  * that prefers a provisioned yaml-language-server 2.0.0 and falls back to
  * `bun x` with a writable temp cache.
  */
@@ -257,7 +257,7 @@ function schemaKey(schemaPath: string): string {
 
 /**
  * The bun launcher on PATH, if any. Resolved against the current PATH so a
- * launch sees the environment it will hand to omp, not Bun's startup snapshot.
+ * launch sees the environment it will hand to the harness, not Bun's startup snapshot.
  */
 export function yamlLspLauncher(): string | undefined {
   const pathEnv = process.env.PATH;
@@ -270,7 +270,7 @@ export function artifactLspConfigPath(goalDir: string): string {
   return path.join(goalDir, "lsp.json");
 }
 
-/** The frontmatter server omp starts for task files; Markdown is not a YAML document. */
+/** The frontmatter server a harness starts for task files; Markdown is not a YAML document. */
 function frontmatterServerScript(): string {
   return scriptPath("src/harness/lsp/frontmatter.ts", "bin/frontmatter.js");
 }

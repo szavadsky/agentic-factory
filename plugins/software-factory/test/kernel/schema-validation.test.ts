@@ -140,9 +140,9 @@ function schemaValidationPart1() {
       freshCase();
       const result = await validRun();
       expect(result.code).toBe(0);
-      // Seven files: package process.yaml, repo/run config, task, class, hold
+      // Eight items: package process.yaml and harness profiles, repo/run config, task, class, hold
       // and outcome. noteChecked increments only after the schema accepts one.
-      expect(result.output).toContain("7 schema-enforced file(s) valid");
+      expect(result.output).toContain("8 schema-enforced file(s) valid");
     },
   );
 
@@ -154,9 +154,21 @@ function schemaValidationPart1() {
       );
       const result = await validRun();
       expect(result.code).toBe(0);
-      expect(result.output).toContain("7 schema-enforced file(s) valid");
+      expect(result.output).toContain("8 schema-enforced file(s) valid");
     },
   );
+
+  it("fails on an invalid harness tool config and names the file", async () => {
+    freshCase(() =>
+      write(
+        ".factory/harness/tool-a.yaml",
+        "acpx: { agent: tool-a, typo: 1 }\n",
+      ),
+    );
+    const result = await validRun();
+    expect(result.code).toBe(1);
+    expect(result.output).toContain(factory("harness/tool-a.yaml"));
+  });
 
   it("fails on an invalid repo config and names the file", async () => {
     freshCase(() => write(".factory/repo.yaml", "baseBranch: 42\n"));
@@ -294,7 +306,7 @@ function schemaValidationInfra() {
       );
       const result = await validRun();
       expect(result.code).toBe(0);
-      expect(result.output).toContain("8 schema-enforced file(s) valid");
+      expect(result.output).toContain("9 schema-enforced file(s) valid");
     },
   );
 

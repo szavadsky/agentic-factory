@@ -79,12 +79,10 @@ describe("real-names gate", () => {
 });
 
 describe("real-names gate exemptions", () => {
-  it("excludes the omp adapter and the name list itself", () => {
+  it("excludes the name list itself", () => {
     const dir = makeTmp("real-names-gate-");
     try {
       makeFixture(dir, {
-        "src/harness/omp/turn.ts": 'export const X = "realmodel";\n',
-        "src/harness/omp/deep/step.ts": 'export const X = "realharness";\n',
         "src/ok.ts": 'export const X = "fake-model";\n',
       });
       expect(runGate([dir]).status).toBe(0);

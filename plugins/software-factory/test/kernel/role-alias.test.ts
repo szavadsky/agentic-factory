@@ -23,7 +23,6 @@ import {
   requiredAliases,
   roleAliasFindings,
 } from "../../src/kernel/preflight/required-aliases.js";
-import { dryRunPrompts } from "../../src/kernel/prompt-dry-run.js";
 import { resolveRoleAlias } from "../../src/kernel/role-alias.js";
 import { task } from "./helpers.js";
 import {
@@ -193,37 +192,6 @@ describe("role-alias resolution", () => {
     expect(
       flowStepSchema.safeParse({ id: "checks", role: "reviewer" }).success,
     ).toBe(false);
-  });
-
-  it("samples the architect subagents surface from the resolved role", async () => {
-    const { repo, goal } = setupFlowRepo({
-      aliases: { reviewer: { harness: "fake", model: "fake-review" } },
-      process: {
-        boundary: {
-          architect: {
-            prompt: "architect",
-            alias: "architect",
-            role: "reviewer",
-          },
-        },
-      },
-    });
-    try {
-      const runtime = await makeRuntime(repo, goal, {
-        fake: new FakeHarness({ id: "fake" }),
-      });
-      const renders = new Map(
-        dryRunPrompts(runtime.configs, repo.dir).map((render) => [
-          render.name,
-          render.text,
-        ]),
-      );
-      expect(renders.get("architect-subarchitects")).toContain(
-        "with the `task` tool",
-      );
-    } finally {
-      cleanupFlowRepo(repo);
-    }
   });
 
   it("runs the architect return on the resolved architect role", async () => {
