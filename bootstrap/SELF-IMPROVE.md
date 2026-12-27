@@ -103,7 +103,7 @@ Every recovery act is journaled and reported as an incident, so the architect ow
 - A steer dropped into the goal mailbox while at least one task is running must get a `steer <id>:` answer while dispatch continues (no hold, running tasks unaffected), with the record ids journaled.
 - Stage B goals: `t-retention` — *"Session/transcript pruning keeps every transcript a record cites; covered by a test."*; `t-hygiene` — *"After implement, a cleanliness check flags new file extensions, oversized files and many added files; the author gets one follow-up prompt to fix or justify."* An escalation to bigger is a valid outcome.
 - Benchmark: once at the end of Phase 1, as a goal compared with the v2 baseline.
-- A Go monthly 429 (quota exhausted) triggers the off-Go rotation: relaunch with `bootstrap/run/self-quota.yaml`, all roles on omp / agy / opencode-free, and revert when Go resets.
+- A Go monthly 429 (quota exhausted) triggers the off-Go rotation: rotate aliases in `bootstrap/run/self.yaml` so all roles use omp / agy / opencode-free, and revert when Go resets.
 
 ## Stage C: the whole intent
 

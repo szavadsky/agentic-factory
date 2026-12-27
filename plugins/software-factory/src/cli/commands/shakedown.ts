@@ -164,7 +164,7 @@ export function runShakedown(opts: ShakedownRunOptions): number {
   }
   const shakedownDir = path.resolve(opts.shakedownDir);
   const runConfig =
-    env.RUN_CONFIG ?? path.resolve(shakedownDir, "../run/shakedown.yaml");
+    env.RUN_CONFIG ?? path.resolve(shakedownDir, "../run/self.yaml");
   const target =
     opts.target ??
     path.join(

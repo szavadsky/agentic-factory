@@ -140,7 +140,7 @@ function bulkPointerPathsFragment() {
     dataPath: "/goal/iterations/4/context-data.json",
     previousSummary: "/goal/iterations/3/summary.md",
     digestPath: "/goal/iterations/4/digest.md",
-    runConfigPath: "/repo/bootstrap/run/self-quota.yaml",
+    runConfigPath: "/repo/bootstrap/run/self.yaml",
     openRecords: [
       "/goal/records/00007-i4-bulk-003-implement-r1",
       "/goal/records/00008-i4-bulk-004-implement-r1",
@@ -217,7 +217,7 @@ function assertBulkPointerPack(
   expect(pack).toContain("## Open records");
   expect(pack).toContain("00007-i4-bulk-003-implement-r1");
   expect(pack).toContain("/wt/demo (branch factory/demo");
-  expect(pack).toContain("run config: /repo/bootstrap/run/self-quota.yaml");
+  expect(pack).toContain("run config: /repo/bootstrap/run/self.yaml");
   expect(pack).toContain("steer-i20-wiring-gap");
   expect(pack).toContain(
     "- full: /goal/iterations/4/context-data.json (#tasks)",
@@ -253,7 +253,7 @@ function contextDataPathsFragment() {
     tasksDir: "/goal/tasks",
     previousSummary: "/goal/iterations/3/summary.md",
     digestPath: "/goal/iterations/4/digest.md",
-    runConfigPath: "/repo/bootstrap/run/self-quota.yaml",
+    runConfigPath: "/repo/bootstrap/run/self.yaml",
   };
 }
 
@@ -339,7 +339,7 @@ function registerContextPackPart3(): void {
     expect(data.codeMap).toEqual(codeMap);
     expect(data.codeMap.join("\n")).not.toContain("more groups");
     expect(data.paths.plan).toBe("/goal/plan.md");
-    expect(data.paths.runConfig).toBe("/repo/bootstrap/run/self-quota.yaml");
+    expect(data.paths.runConfig).toBe("/repo/bootstrap/run/self.yaml");
     expect(data.steers).toEqual([
       { id: "s1", path: "mailbox/inbox/s1.md", urgent: true, holds: "goal" },
       {

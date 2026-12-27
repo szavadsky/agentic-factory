@@ -332,3 +332,105 @@ function runConfigExtendsPart7(
     fs.rmSync(root, { recursive: true, force: true });
   });
 }
+
+describe("run-config alias references", () => {
+  function writeRun(root: string, content: string): string {
+    const file = path.join(root, ".factory", "run.yaml");
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    fs.writeFileSync(file, content);
+    return file;
+  }
+
+  function configError(run: () => unknown): ConfigError {
+    let error: unknown;
+    try {
+      run();
+    } catch (err) {
+      error = err;
+    }
+    expect(error).toBeInstanceOf(ConfigError);
+    return error as ConfigError;
+  }
+
+  it("resolves a reference and a chain to the full target config", () => {
+    const root = tmpRepo();
+    try {
+      const file = writeRun(
+        root,
+        [
+          "aliases:",
+          "  base:",
+          "    harness: fake",
+          "    model: base-model",
+          "    effort: max",
+          "    fallbacks:",
+          "      - { harness: fake, model: fallback-model }",
+          "  copy: { alias: base }",
+          "  chain: { alias: copy }",
+          "",
+        ].join("\n"),
+      );
+      const run = loadRunConfig(file);
+      expect(run.aliases.copy).toEqual(run.aliases.base);
+      expect(run.aliases.chain).toEqual(run.aliases.base);
+      expect(run.aliases.copy).not.toBe(run.aliases.base);
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  it("refuses a dangling alias reference", () => {
+    const root = tmpRepo();
+    try {
+      const file = writeRun(root, "aliases:\n  digest: { alias: ghost }\n");
+      expect(configError(() => loadRunConfig(file)).findings).toContainEqual({
+        file,
+        key: "aliases.digest.alias",
+        message: 'alias "ghost" names no run-config alias',
+      });
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  it("refuses an alias reference cycle", () => {
+    const root = tmpRepo();
+    try {
+      const file = writeRun(
+        root,
+        ["aliases:", "  a: { alias: b }", "  b: { alias: a }", ""].join("\n"),
+      );
+      expect(configError(() => loadRunConfig(file)).findings).toEqual([
+        {
+          file,
+          key: "aliases.b.alias",
+          message: "alias reference chain forms a cycle: a -> b -> a",
+        },
+      ]);
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  it("refuses an alias reference mixed with alias fields", () => {
+    const root = tmpRepo();
+    try {
+      const file = writeRun(
+        root,
+        [
+          "aliases:",
+          "  base: { harness: fake, model: base-model }",
+          "  copy: { alias: base, model: override }",
+          "",
+        ].join("\n"),
+      );
+      expect(configError(() => loadRunConfig(file)).findings).toContainEqual({
+        file,
+        key: "aliases.copy.model",
+        message: 'alias reference "base" cannot also declare model',
+      });
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+    }
+  });
+});

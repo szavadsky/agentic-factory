@@ -185,7 +185,7 @@ export interface ShakedownMakeRepoOptions {
 }
 
 export interface ShakedownRunOptions {
-  /** Directory containing `intent.md`, with `../run/shakedown.yaml` beside it. */
+  /** Directory containing `intent.md`, with `../run/self.yaml` beside it. */
   shakedownDir: string;
   /** Target repository directory; defaults to `~/.local/share/factory/shakedown/kv-<stamp>`. */
   target?: string;

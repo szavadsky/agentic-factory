@@ -18,6 +18,17 @@
               {
                 "type": "object",
                 "properties": {
+                  "alias": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "minLength": 1
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
                   "harness": {
                     "anyOf": [
                       {
@@ -65,7 +76,6 @@
                   "fallbacks": {
                     "anyOf": [
                       {
-                        "default": [],
                         "type": "array",
                         "items": {
                           "anyOf": [

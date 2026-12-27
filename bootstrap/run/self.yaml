@@ -1,4 +1,155 @@
-# The default self-run: base.yaml with no overrides. A variant names
-# `extends: base.yaml` and states only the aliases, harnesses or roots it
-# changes.
-extends: base.yaml
+aliases:
+  architect:
+    harness: omp
+    model: anthropic/claude-opus-5-6
+    effort: xhigh
+    subscription: claude
+  pm:
+    harness: omp
+    model: opencode-go/muse-ember-1.1
+    effort: max
+    subscription: opencode-go
+
+  free:
+    harness: opencode
+    model: opencode/muse-ember-1.1-free
+    effort: max
+    subscription: opencode-go-free
+    fallbacks:
+      - harness: opencode
+        model: opencode-go/muse-ember-1.1
+        effort: max
+        subscription: opencode-harness-go
+      - harness: omp
+        model: opencode-go/muse-ember-1.1
+        effort: max
+        subscription: opencode-go
+  digest: { alias: free }
+  intent: { alias: free }
+
+  # The agy agent advertises effort-less ids; helium xhigh is selected by the
+  # model id the agent accepts (`gemini-helium`), no effort option exists.
+  # Its file tools and acpx client fs stay cwd-only; shell fallback under
+  # --approve-all reaches the task/outcome paths (config/acpx-verify.md).
+  implementer:
+    harness: agy
+    model: gemini-helium
+    subscription: agy
+    fallbacks:
+      - harness: omp
+        model: opencode-go/deepseek-v4.1-flash
+        effort: max
+        subscription: opencode-go
+  implementer-b: { alias: pm }
+  researcher:
+    harness: omp
+    model: opencode-go/muse-ember-1.1
+    effort: max
+    subscription: opencode-go
+  reviewer:
+    harness: opencode
+    model: opencode/deepseek-v4.1-flash-free
+    effort: max
+    subscription: opencode-go-free
+    fallbacks:
+      - harness: opencode
+        model: opencode-go/deepseek-v4.1-flash
+        effort: max
+        subscription: opencode-harness-go
+      - harness: omp
+        model: opencode-go/deepseek-v4.1-flash
+        effort: max
+        subscription: opencode-go
+  qa:
+    harness: omp
+    model: opencode-go/deepseek-v4.1-flash
+    effort: max
+    subscription: opencode-go
+  codereviewer:
+    harness: omp
+    model: opencode-go/deepseek-v4.1-flash
+    effort: max
+    subscription: opencode-go
+  plan-reviewer:
+    harness: omp
+    model: "@altslow"
+  steward:
+    harness: omp
+    model: opencode-go/muse-ember-1.1
+    effort: max
+    subscription: opencode-go
+  pack-preparer: { alias: pm }
+
+  plan-checker:
+    harness: omp
+    model: opencode-go/deepseek-v4.1-flash
+    effort: max
+    subscription: opencode-go
+  assess:
+    harness: omp
+    model: opencode-go/muse-ember-1.1
+    effort: max
+    subscription: opencode-go
+  escalation:
+    harness: codex
+    model: gpt-6.2-sol
+    effort: high
+    subscription: codex
+
+# Prices come from the harness or OpenRouter's model list (cached locally);
+# nothing is hardcoded here. OpenRouter spells point releases with a dot (5.6)
+# while the short alias and the omp ids use a dash (5-6), so they map explicitly
+# to the dotted row. opencode-go/deepseek-v4.1-flash is mapped to
+# DeepSeek's canonical deepseek/deepseek-v4.1-flash-1214 row rather than
+# OpenRouter's bare alias.
+priceIds:
+  anthropic/claude-opus-5-6: anthropic/claude-opus-5.6
+  anthropic/claude-sonnet-5-6: anthropic/claude-sonnet-5.6
+  opencode-go/deepseek-v4.1-flash: deepseek/deepseek-v4.1-flash-1214
+  opencode-go/muse-ember-1.1: meta/muse-ember-1.1
+  openai-codex/gpt-6.2-sol: openai/gpt-6.2-sol
+  openai-codex/gpt-6.3-astra: openai/gpt-6.3-astra
+  gemini-helium: google/gemini-helium
+
+semaphores:
+  - { name: all-turns, max: 4 }
+  - { name: agy, max: 2 }
+  - { name: opencode-go-free, max: 2 }
+  - { name: opencode-go, max: 5 }
+  - { name: opencode-harness-go, max: 2 }
+  - { name: claude, max: 2 }
+  - { name: codex, max: 1 }
+
+limits:
+  overallSemaphore: all-turns
+  iterations: 1
+
+sessions:
+  dir: ~/.local/share/factory/sessions
+  keepRuns: 5
+  retention: short
+
+worktreeRoot: ~/.local/share/factory/worktrees
+
+lsp: true
+
+# Slow/fast gate mode rotates per launch: each launch takes the entry after the
+# previous recorded one, so off, steer and separate are all exercised.
+slowFastGate:
+  mode: [off, steer, separate]
+
+# Base sandbox wrapper applied per turn to harness spawns (git and gates run
+# unwrapped; turnSandbox appends cwd, outcome dir, addDirs, sessionDir, TMPDIR
+# and per-harness state dirs, never recordsRoot).
+# sandbox:
+#   binary: /usr/bin/bwrap
+#   args:
+#     - --ro-bind
+#     - /
+#     - --dev
+#     - /dev
+#     - --proc
+#     - /proc
+#     - --unshare-all
+#     - --share-net
+#     - --die-with-parent

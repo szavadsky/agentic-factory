@@ -15,7 +15,7 @@ const PACKAGE_ROOT = path.resolve(import.meta.dir, "../..");
 const MAKE_REPO_SH = treeFile("bootstrap/shakedown/make-repo.sh");
 const RUN_SH = treeFile("bootstrap/shakedown/run.sh");
 const INTENT_MD = treeFile("bootstrap/shakedown/intent.md");
-const SHAKEDOWN_RUN_YAML = treeFile("bootstrap/run/shakedown.yaml");
+const SELF_RUN_YAML = treeFile("bootstrap/run/self.yaml");
 
 function fakeBunDir(behavior: "ok" | "fail-test" = "ok"): {
   dir: string;
@@ -97,7 +97,7 @@ function seedRepo(): TmpRepo {
     ["bootstrap/shakedown/make-repo.sh", MAKE_REPO_SH],
     ["bootstrap/shakedown/run.sh", RUN_SH],
     ["bootstrap/shakedown/intent.md", INTENT_MD],
-    ["bootstrap/run/shakedown.yaml", SHAKEDOWN_RUN_YAML],
+    ["bootstrap/run/self.yaml", SELF_RUN_YAML],
   ] as const) {
     repo.writeFile(treeRel, fs.readFileSync(file as string, "utf8"));
   }
@@ -292,7 +292,7 @@ describe.skipIf(
   MAKE_REPO_SH === undefined ||
     RUN_SH === undefined ||
     INTENT_MD === undefined ||
-    SHAKEDOWN_RUN_YAML === undefined,
+    SELF_RUN_YAML === undefined,
 )("shakedown shell faces", () => {
   it.skipIf(process.platform === "win32")(
     "forwards arguments from make-repo.sh and run.sh to the TypeScript commands",
