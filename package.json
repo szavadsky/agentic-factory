@@ -18,7 +18,7 @@
     "ajv-draft-04": "^1.0.0",
     "ctrf": "^0.6.0",
     "diff": "^9.0.0",
-    "junit-to-ctrf": "^0.2.1",
+    "junit-to-ctrf": "^0.2.2",
     "liquidjs": "^10.31.0",
     "loglevel": "^1.9.2",
     "yaml": "^2.9.1",
@@ -31,7 +31,7 @@
     "pi-acp": "^0.0.36"
   },
   "devDependencies": {
-    "@biomejs/biome": "2.6.10",
+    "@biomejs/biome": "2.6.12",
     "typescript": "7.1.2",
     "vscode-langservers-extracted": "4.10.0",
     "yaml-language-server": "2.0.0"
