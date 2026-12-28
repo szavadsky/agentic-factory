@@ -821,6 +821,7 @@
       "description": "CLI and repository tooling behaviour: validation, rotation, records and telemetry, lint and prompt gates, packaging and test-runner mechanics.",
       "hangBoundSec": 600,
       "files": [
+        "test/core/host-speed.test.ts",
         "test/cli/bootstrap-dispatch-slot.test.ts",
         "test/cli/bootstrap-dispatch.test.ts",
         "test/cli/clean-recovery.test.ts",
@@ -881,6 +882,7 @@
         "test/scripts/plugin-manifest.test.ts",
         "test/scripts/real-names-gate.test.ts",
         "test/scripts/run-tests-cached-deadline.test.ts",
+        "test/scripts/run-tests-host-speed.test.ts",
         "test/scripts/run-tests-quarantine.test.ts",
         "test/scripts/run-tests-settlement.test.ts",
         "test/scripts/run-tests-slot-admission.test.ts",

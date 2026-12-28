@@ -247,6 +247,16 @@ inventory and each include's chains/intersection/superset. Exit: 0 written,
 1 error.`,
   },
   {
+    name: "host-speed",
+    summary: "Measure host speed for test timeout limits",
+    options: [{ option: json }],
+    description: `Measures a process start, a disk-synced file write and a git commit on this
+machine under its present load, then reports the slowdown factor (>= 1)
+relative to unloaded baselines. Other projects may call it to opt in to
+measured timeout limits. --json prints the full measurement object.
+Exit: 0 measured, 1 error.`,
+  },
+  {
     name: "unpack",
     summary: "Copy the shipped process config and prompts into a repo",
     options: [

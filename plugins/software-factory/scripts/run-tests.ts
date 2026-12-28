@@ -48,11 +48,11 @@
  * Extra argv forwards to `bun test`: a focused run names exact files.
  */
 import fs from "node:fs";
-import os from "node:os";
 import path from "node:path";
 import {
   failedFiles,
   failedTests,
+  hasTimeout,
   mergeJunitReports,
 } from "../src/core/checks/junit.js";
 import { hostOs } from "../src/core/os/index.js";
@@ -61,14 +61,16 @@ import { SeamCleanupUnresolvedError } from "../src/core/seam-processes.js";
 import { skippedTestFiles } from "../src/kernel/cicd-skip.js";
 import type { GateRunConditions } from "../src/kernel/run-conditions-types.js";
 import { type FlakeRecord, recoveredFlakes } from "./run-tests-flakes.js";
+import { createRunnerHostSpeed } from "./run-tests-host-speed.js";
 import {
   reportRetryDeadline,
   reportSuiteDeadline,
   runBunTest,
+  runRedRetry,
   slowestFiles,
 } from "./run-tests-run.js";
 import type { BunRunContext, BunRunResult } from "./run-tests-run-types.js";
-import { scratchRoot } from "./run-tests-scratch.js";
+import { scratchRoot, sweepStaleScratch } from "./run-tests-scratch.js";
 import {
   declaredSettlementPath,
   declaredSettlementToken,
@@ -76,12 +78,7 @@ import {
 } from "./run-tests-settlement.js";
 import { acquireRunSlot, testWorkers } from "./run-tests-slot-admission.js";
 import { declaredSlotRefusalPath } from "./run-tests-slot-refusal.js";
-import {
-  awaitGateKill,
-  retryDeadlineAt,
-  runWallSec,
-} from "./run-tests-wall.js";
-import { evictStaleTmp, STALE_TMP_MINUTES } from "./stale-tmp.js";
+import { awaitGateKill, runWallSec } from "./run-tests-wall.js";
 import {
   checkSuiteReport,
   formatSkippedOnlyFiles,
@@ -120,13 +117,6 @@ let retryJunitPath = "";
 /** Remove the scratch dir if it was created. */
 function removeScratch(): void {
   if (tmpDir !== undefined) fs.rmSync(tmpDir, { recursive: true, force: true });
-}
-
-/** Evict stale stamped scratch dirs left under either scratch root. */
-function sweepStaleScratch(): void {
-  for (const root of [...new Set([scratchRoot(), os.tmpdir()])]) {
-    evictStaleTmp(root, STALE_TMP_MINUTES);
-  }
 }
 /**
  * Where this run writes its JUnit report. A gate that declares
@@ -289,45 +279,21 @@ if (!declaredJunit) junitPath = path.join(tmpDir, "junit.xml");
 const junitRel = displayPath(junitPath);
 const retryRel = displayPath(retryJunitPath);
 const started = performance.now();
+const hostSpeed = createRunnerHostSpeed(tmpDir);
+let currentHostSpeed = await hostSpeed.measure();
 const wallSec = runWallSec(suiteName);
 const wallDeadlineAt = started + wallSec * 1000;
 const sweepContext: BunRunContext = {
   timingsPath,
   deadlineAt: wallDeadlineAt,
   signal: abortController.signal,
+  hostSpeedSlowdown: currentHostSpeed.slowdown,
 };
 
 function runBun(argv: string[]): Promise<BunRunResult> {
   // Each run's report must describe that run, not the previous run's.
   fs.rmSync(junitPath, { force: true });
   return runBunTest(sweepContext, argv, junitPath, true);
-}
-
-/** The report the one retry wrote, so a flake that passed no longer reads red. */
-async function rerunRed(
-  red: readonly string[],
-  retryStarted: number,
-): Promise<{
-  status: number | null;
-  timedOut: boolean;
-  retryBudgetSec: number;
-}> {
-  fs.rmSync(retryJunitPath, { force: true });
-  const deadlineAt = retryDeadlineAt(retryStarted, wallDeadlineAt);
-  const retryBudgetSec = Number.isFinite(deadlineAt)
-    ? Math.max(0, (deadlineAt - retryStarted) / 1000)
-    : Number.POSITIVE_INFINITY;
-  const result = await runBunTest(
-    { timingsPath, deadlineAt, signal: abortController.signal },
-    [`--parallel=${WORKERS}`, ...red],
-    retryJunitPath,
-    false,
-  );
-  return {
-    status: result.signal === null ? result.code : null,
-    timedOut: result.timedOut,
-    retryBudgetSec,
-  };
 }
 
 try {
@@ -343,6 +309,7 @@ try {
         wallSec,
         expectedFiles ?? forwarded.filter(isTestFileArg),
       );
+      await hostSpeed.remeasureAfterTimeoutQuietly();
       cut = true;
       failed = true;
       break;
@@ -360,10 +327,23 @@ try {
         console.log(
           `tests gate: run red; re-running ${red.length} failed file(s) once: ${red.join(", ")}`,
         );
+        if (hasTimeout(sweepReport)) {
+          currentHostSpeed = await hostSpeed.remeasureAfterTimeout();
+        }
         const retryStarted = performance.now();
-        const retry = await rerunRed(red, retryStarted);
+        const retry = await runRedRetry({
+          red,
+          retryStarted,
+          timingsPath,
+          reportPath: retryJunitPath,
+          wallDeadlineAt,
+          signal: abortController.signal,
+          workers: WORKERS,
+          hostSpeedSlowdown: currentHostSpeed.slowdown,
+        });
         if (retry.timedOut) {
           reportRetryDeadline(retry.retryBudgetSec, wallSec, red);
+          await hostSpeed.remeasureAfterTimeoutQuietly();
           cut = true;
           failed = true;
           break;
@@ -378,6 +358,9 @@ try {
           label: `retry for ${reportLabel}`,
           reportRel: retryRel,
         });
+        if (hasTimeout(retryCheck.report)) {
+          currentHostSpeed = await hostSpeed.remeasureAfterTimeout();
+        }
         if (!retryCheck.ok) {
           console.error(retryCheck.message);
           failed = true;
