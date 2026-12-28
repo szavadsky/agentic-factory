@@ -17,10 +17,28 @@ function isSkipped(node: XML.Node): boolean {
   return node.name === "skipped";
 }
 
-function caseStatus(node: XML.Node): ParsedCase["status"] {
+const TIMEOUT_PATTERN = /\btimed? ?out\b/i;
+
+function isTimeoutFailure(node: XML.Node): boolean {
+  const type = node.attributes.type ?? "";
+  if (type === "TimeoutError") return true;
+  const message = node.attributes.message ?? "";
+  return TIMEOUT_PATTERN.test(type) || TIMEOUT_PATTERN.test(message);
+}
+
+function caseStatus(node: XML.Node): {
+  status: ParsedCase["status"];
+  timedOut: boolean;
+} {
   const children = node.children.filter(isJunitNode);
-  if (children.some(isFailure)) return "fail";
-  return children.some(isSkipped) ? "skip" : "pass";
+  const failures = children.filter(isFailure);
+  if (failures.length > 0) {
+    return { status: "fail", timedOut: failures.some(isTimeoutFailure) };
+  }
+  return {
+    status: children.some(isSkipped) ? "skip" : "pass",
+    timedOut: false,
+  };
 }
 
 function hasFailure(node: XML.Node): boolean {
@@ -44,8 +62,10 @@ function collectCases(
     if (!name) return;
     const file =
       node.attributes.file || inheritedFile || node.attributes.classname;
-    const status = caseStatus(node);
-    cases.push(file ? { name, status, file } : { name, status });
+    const { status, timedOut } = caseStatus(node);
+    const parsed: ParsedCase = file ? { name, status, file } : { name, status };
+    if (timedOut) parsed.timedOut = true;
+    cases.push(parsed);
     return;
   }
   const file = node.attributes.file || inheritedFile;
@@ -142,6 +162,11 @@ export function failedFiles(report: ParsedJunit | undefined): string[] {
     if (c.status === "fail" && c.file) files.add(c.file);
   }
   return [...files];
+}
+
+/** True when any parsed case failed due to a timeout. */
+export function hasTimeout(report: ParsedJunit | undefined): boolean {
+  return Boolean(report?.cases.some((c) => c.timedOut));
 }
 
 /** `file > test name` per failed case, `test: name` when the file is unknown. */

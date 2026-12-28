@@ -2,6 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 import yaml from "yaml";
 import { Repo } from "../../src/core/git/repo.js";
+import type { SemaphoreDeclaration } from "../../src/core/semaphores-types.js";
 import {
   type FakeHarness,
   type FakeTurnHandler,
@@ -68,8 +69,8 @@ export interface FlowRepoOptions {
   process?: Record<string, unknown>;
   limits?: Record<string, unknown>;
   onInfra?: "stop" | "wait-and-retry";
-  semaphores?: { name: string; max: number }[];
-  repoSemaphores?: { name: string; max: number }[];
+  semaphores?: SemaphoreDeclaration[];
+  repoSemaphores?: SemaphoreDeclaration[];
   harnessSemaphores?: Record<string, string>;
   /** Alias name -> quota pool the alias draws on; applied to the default aliases. */
   subscriptions?: Record<string, string>;

@@ -47,6 +47,7 @@ import { taskTypeBlocked } from "./infra-handling.js";
 import { scanInbox } from "./mailbox.js";
 import { next } from "./next.js";
 import { reconcileInFlightRecords } from "./recovery.js";
+import { semaphoresFor } from "./semaphores.js";
 import { LiveSteerSessions } from "./sessions.js";
 import { defaultSleep } from "./sleep.js";
 import { createSlotWake } from "./slot-wake.js";
@@ -433,6 +434,9 @@ export async function runDispatch(
   const debounceMs = runtime.limits.steerDebounceMs ?? STEER_DEBOUNCE_MS;
   const heldSince: { value: number | undefined } = { value: undefined };
   const watch = createDispatchWatch(runtime, state, opts, debounceMs);
+  const unsubscribePressure = semaphoresFor(
+    runtime.configs,
+  ).onBackpressureRelease(() => state.slotWake?.notify());
   const recheck: RecheckTracker = {};
   try {
     for (;;) {
@@ -465,6 +469,7 @@ export async function runDispatch(
       await recheck.pending;
       await waitForInFlightBaseChecks(runtime.store.goalDir);
     } finally {
+      unsubscribePressure();
       watch.stop();
     }
   }

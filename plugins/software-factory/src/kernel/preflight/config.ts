@@ -12,7 +12,7 @@ import { resolveBaseCommit } from "../baseline-recheck.js";
 import { processFilePath, type configFilePaths } from "../config.js";
 import type { Finding } from "../findings.js";
 import { outcomeSchemaFor, outcomeSchemaNames } from "../outcome-schemas.js";
-import { mergeSemaphoreDeclarations } from "../semaphores.js";
+import { semaphoreFindings } from "./semaphore-findings.js";
 import type {
   AliasConfig,
   ArtifactStore,
@@ -340,94 +340,6 @@ export async function unconfiguredTaskFindings(
       key: "task",
       message: `${finding.kind}: ${finding.reason}`,
     }));
-}
-
-/** Every semaphore name a config layer references, with the file and key to blame. */
-function semaphoreReferences(
-  configs: ConfigBundle,
-  files: ReturnType<typeof configFilePaths>,
-  processFile: string,
-): { name: string; file: string; key: string }[] {
-  const references: { name: string; file: string; key: string }[] = [];
-  for (const [key, name] of [
-    ["limits.overallSemaphore", configs.run.limits.overallSemaphore],
-    ["limits.scriptSemaphore", configs.run.limits.scriptSemaphore],
-  ] as const) {
-    if (name !== undefined) references.push({ name, file: files.run, key });
-  }
-  for (const [id, entry] of Object.entries(configs.run.harnesses ?? {})) {
-    if (entry.semaphore !== undefined) {
-      references.push({
-        name: entry.semaphore,
-        file: files.run,
-        key: `harnesses.${id}.semaphore`,
-      });
-    }
-  }
-  for (const gate of configs.repo.gates) {
-    for (const name of gate.semaphores ?? []) {
-      references.push({
-        name,
-        file: files.repo,
-        key: `gates.${gate.id}.semaphores`,
-      });
-    }
-  }
-  for (const [flow, definition] of Object.entries(configs.process.flows)) {
-    for (const step of definition.steps) {
-      for (const name of step.semaphores ?? []) {
-        references.push({
-          name,
-          file: processFile,
-          key: `flows.${flow}.steps.${step.id}.semaphores`,
-        });
-      }
-    }
-  }
-  return references;
-}
-
-/**
- * Semaphore declarations are global: a name used in two layers is one
- * semaphore, so a differing max is refused instead of letting one layer win.
- * Every reference must name a declaration from some layer or a named
- * subscription (implicit max 1), so a typo in a gate, harness, step or the
- * overall limit fails before a turn or gate runs.
- */
-function semaphoreFindings(
-  configs: ConfigBundle,
-  files: ReturnType<typeof configFilePaths>,
-  processFile: string,
-): Finding[] {
-  const findings: Finding[] = [];
-  const { declarations, conflicts } = mergeSemaphoreDeclarations(configs);
-  for (const conflict of conflicts) {
-    const file =
-      conflict.layer === "repo"
-        ? files.repo
-        : conflict.layer === "process"
-          ? processFile
-          : files.run;
-    findings.push({
-      file,
-      key: `semaphores.${conflict.name}`,
-      message: `max ${conflict.max} conflicts with max ${conflict.previousMax} declared in another layer`,
-    });
-  }
-  const declared = new Set(declarations.map((declaration) => declaration.name));
-  for (const { name, file, key } of semaphoreReferences(
-    configs,
-    files,
-    processFile,
-  )) {
-    if (declared.has(name)) continue;
-    findings.push({
-      file,
-      key,
-      message: `no semaphore named "${name}" is declared in any layer`,
-    });
-  }
-  return findings;
 }
 
 /** The static config findings: aliases, fallbacks, pools, process types, tiers, semaphores. */

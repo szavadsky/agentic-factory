@@ -5,6 +5,7 @@
  * turn naming the same semaphore share its counts.
  */
 
+import { sameBackpressureRule } from "../core/semaphore-backpressure.js";
 import { Semaphores } from "../core/semaphores.js";
 import type { SemaphoreDeclaration } from "../core/semaphores-types.js";
 import type {
@@ -67,33 +68,51 @@ export function implicitSubscriptionSemaphores(
     .map((name) => ({ name, max: 1 }));
 }
 
-/**
- * The declarations every layer contributes, plus one implicit max-1 semaphore per named subscription. Names are global, so the same
- * name declared in two layers is one semaphore; a differing max is a conflict
- * pre-flight refuses instead of letting one layer silently win. An explicit declaration with a subscription's name overrides its implicit semaphore.
- */
-export function mergeSemaphoreDeclarations(
-  configs: ConfigBundle,
-): MergedSemaphores {
-  const declarations: SemaphoreDeclaration[] = [];
-  const byName = new Map<string, number>();
-  const conflicts: SemaphoreConflict[] = [];
-  for (const [layer, list] of layers(configs)) {
-    for (const declaration of list ?? []) {
-      const previousMax = byName.get(declaration.name);
-      if (previousMax === undefined) {
-        byName.set(declaration.name, declaration.max);
-        declarations.push(declaration);
-      } else if (previousMax !== declaration.max) {
-        conflicts.push({
-          name: declaration.name,
-          max: declaration.max,
-          previousMax,
-          layer,
-        });
-      }
+function cloneDeclaration(
+  declaration: SemaphoreDeclaration,
+): SemaphoreDeclaration {
+  return {
+    name: declaration.name,
+    max: declaration.max,
+    ...(declaration.backpressure && declaration.backpressure.length > 0
+      ? {
+          backpressure: declaration.backpressure.map((rule) => ({
+            ...rule,
+          })),
+        }
+      : {}),
+  };
+}
+
+function mergeBackpressureRules(
+  previous: SemaphoreDeclaration,
+  declaration: SemaphoreDeclaration,
+  layer: ConfigLayer,
+  conflicts: SemaphoreConflict[],
+): void {
+  for (const rule of declaration.backpressure ?? []) {
+    const existing = previous.backpressure?.find(
+      (candidate) => candidate.target === rule.target,
+    );
+    if (existing === undefined) {
+      previous.backpressure ??= [];
+      previous.backpressure.push({ ...rule });
+    } else if (!sameBackpressureRule(existing, rule)) {
+      conflicts.push({
+        name: declaration.name,
+        max: declaration.max,
+        previousMax: previous.max,
+        layer,
+        message: `backpressure rule targeting "${rule.target}" conflicts with another layer's rule for "${declaration.name}"`,
+      });
     }
   }
+}
+
+function appendImplicitDeclarations(
+  configs: ConfigBundle,
+  declarations: SemaphoreDeclaration[],
+): void {
   declarations.push(...implicitSubscriptionSemaphores(configs));
   const scriptName = scriptSemaphoreName(configs);
   if (
@@ -105,6 +124,40 @@ export function mergeSemaphoreDeclarations(
       max: DEFAULT_SCRIPT_SEMAPHORE_MAX,
     });
   }
+}
+
+/**
+ * The declarations every layer contributes, plus one implicit max-1 semaphore per named subscription. Names are global, so the same
+ * name declared in two layers is one semaphore; a differing max is a conflict
+ * pre-flight refuses instead of letting one layer silently win. An explicit declaration with a subscription's name overrides its implicit semaphore.
+ */
+export function mergeSemaphoreDeclarations(
+  configs: ConfigBundle,
+): MergedSemaphores {
+  const declarations: SemaphoreDeclaration[] = [];
+  const byName = new Map<string, SemaphoreDeclaration>();
+  const conflicts: SemaphoreConflict[] = [];
+  for (const [layer, list] of layers(configs)) {
+    for (const declaration of list ?? []) {
+      const previous = byName.get(declaration.name);
+      if (previous === undefined) {
+        const cloned = cloneDeclaration(declaration);
+        byName.set(declaration.name, cloned);
+        declarations.push(cloned);
+        continue;
+      }
+      if (previous.max !== declaration.max) {
+        conflicts.push({
+          name: declaration.name,
+          max: declaration.max,
+          previousMax: previous.max,
+          layer,
+        });
+      }
+      mergeBackpressureRules(previous, declaration, layer, conflicts);
+    }
+  }
+  appendImplicitDeclarations(configs, declarations);
   return { declarations, conflicts };
 }
 
@@ -141,6 +194,11 @@ export function declarationsOrThrow(
   const { declarations, conflicts } = mergeSemaphoreDeclarations(configs);
   const conflict = conflicts[0];
   if (conflict !== undefined) {
+    if (conflict.message !== undefined) {
+      throw new Error(
+        `semaphore "${conflict.name}" in the ${conflict.layer} layer: ${conflict.message}`,
+      );
+    }
     throw new Error(
       `semaphore "${conflict.name}" is declared with max ${conflict.max} in the ${conflict.layer} layer and max ${conflict.previousMax} elsewhere`,
     );

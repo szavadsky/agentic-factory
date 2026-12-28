@@ -5,6 +5,7 @@
  * suite and retry deadline reports and the timings reads behind the gate's wall line.
  */
 import fs from "node:fs";
+import { HOST_SPEED_SLOWDOWN_ENV } from "../src/core/host-speed.js";
 import { runProcess } from "../src/core/proc.js";
 import {
   nestedSeamId,
@@ -19,7 +20,13 @@ import {
 } from "../src/core/seam-processes.js";
 import type { CapturedGroup } from "../src/core/types.js";
 import { testEnvSet } from "./run-tests-env.js";
-import type { BunRunContext, BunRunResult } from "./run-tests-run-types.js";
+import { retryDeadlineAt } from "./run-tests-wall.js";
+import type {
+  BunRunContext,
+  BunRunResult,
+  RetryRunOptions,
+  RetryRunResult,
+} from "./run-tests-run-types.js";
 
 /**
  * Per-case timeout for a package without its own. This package's preload
@@ -150,7 +157,12 @@ export async function runBunTest(
         ...argv,
       ],
       cwd: process.cwd(),
-      env: testEnvSet(),
+      env: {
+        ...testEnvSet(),
+        ...(context.hostSpeedSlowdown !== undefined
+          ? { [HOST_SPEED_SLOWDOWN_ENV]: String(context.hostSpeedSlowdown) }
+          : {}),
+      },
       seam: seamId,
       signal: context.signal,
       timeoutSec: Number.isFinite(remainingSec) ? remainingSec : undefined,
@@ -186,4 +198,36 @@ export async function runBunTest(
           : [],
     });
   }
+}
+
+/**
+ * Runs the one retry of red files under a fresh report and the retry budget.
+ */
+export async function runRedRetry(
+  options: RetryRunOptions,
+): Promise<RetryRunResult> {
+  fs.rmSync(options.reportPath, { force: true });
+  const deadlineAt = retryDeadlineAt(
+    options.retryStarted,
+    options.wallDeadlineAt,
+  );
+  const retryBudgetSec = Number.isFinite(deadlineAt)
+    ? Math.max(0, (deadlineAt - options.retryStarted) / 1000)
+    : Number.POSITIVE_INFINITY;
+  const result = await runBunTest(
+    {
+      timingsPath: options.timingsPath,
+      deadlineAt,
+      signal: options.signal,
+      hostSpeedSlowdown: options.hostSpeedSlowdown,
+    },
+    [`--parallel=${options.workers}`, ...options.red],
+    options.reportPath,
+    false,
+  );
+  return {
+    status: result.signal === null ? result.code : null,
+    timedOut: result.timedOut,
+    retryBudgetSec,
+  };
 }

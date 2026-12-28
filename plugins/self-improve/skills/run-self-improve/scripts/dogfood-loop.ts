@@ -10,6 +10,7 @@ Every iteration runs the factory entrypoint and run config in W against the
 target repository, so the next iteration starts from the commits W just
 gained. The loop relaunches on exit 3 (iteration-limit), stops on architect
 done, and stops for inspection on any other exit.
+Planned restart at any time: create the STOP file (default <repo>/.factory/artifacts/<goal>/STOP) while a launch runs; the kernel drains gracefully (exit 3, no new launches) and this loop does not relaunch while STOP is present. Remove STOP and rerun this loop; relaunch is idempotent (state derives from persisted task files and records).
 
 Environment:
   FACTORY_DOGFOOD_W           W worktree path (required)
@@ -185,6 +186,13 @@ async function main(): Promise<number> {
 			);
 			await sleepMs(5000);
 			continue;
+		}
+		if (reason === "stop-file") {
+			log(
+				"dogfood-loop",
+				`STOP drained launch rc=${code}; not relaunching while STOP present at ${stopFile}`,
+			);
+			return 3;
 		}
 		log(
 			"dogfood-loop",

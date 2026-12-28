@@ -33,6 +33,7 @@ import {
 } from "../commands.js";
 import { canaryCommand } from "../canary.js";
 import { dashboardCommand } from "../commands/dashboard.js";
+import { hostSpeedCommand } from "../commands/host-speed.js";
 import { rotateCommand } from "../commands/rotate.js";
 import { unpackCommand } from "../commands/unpack.js";
 import { validateCommand } from "../commands/validate-command.js";
@@ -399,6 +400,7 @@ const COMMANDS: Record<string, CommandHandler> = {
   validate: validateCommand,
   schemas: schemasCommand,
   prompts: promptsCommand,
+  "host-speed": hostSpeedCommand,
   unpack: unpackCommand,
   rotate: rotateCommand,
 };

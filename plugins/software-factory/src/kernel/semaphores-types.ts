@@ -4,7 +4,7 @@ import type { SemaphoreDeclaration } from "../core/semaphores-types.js";
 
 export type ConfigLayer = "repo" | "process" | "run";
 
-/** A later layer declaring a name another layer already declared with another max. */
+/** A later layer declaring a name another layer already declared with another max or backpressure rule. */
 export interface SemaphoreConflict {
   name: string;
   /** The later declaration's max. */
@@ -12,6 +12,8 @@ export interface SemaphoreConflict {
   /** The max the earlier layer declared. */
   previousMax: number;
   layer: ConfigLayer;
+  /** Detail message for a backpressure conflict. */
+  message?: string;
 }
 
 /** Every distinct declaration from the three layers, plus conflicts. */

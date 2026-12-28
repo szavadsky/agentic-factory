@@ -11,6 +11,8 @@ export interface BunRunContext {
   deadlineAt: number;
   /** Aborted when the runner is interrupted, killing the run's tree. */
   signal: AbortSignal;
+  /** Measured host slowdown (>= 1) forwarded via FACTORY_HOST_SPEED_SLOWDOWN. */
+  hostSpeedSlowdown?: number;
 }
 
 /** The outcome of one bun test run. */
@@ -18,4 +20,23 @@ export interface BunRunResult {
   code: number | null;
   signal: NodeJS.Signals | null;
   timedOut: boolean;
+}
+
+/** Everything the red-file retry run needs from the runner that owns it. */
+export interface RetryRunOptions {
+  red: readonly string[];
+  retryStarted: number;
+  timingsPath: string;
+  reportPath: string;
+  wallDeadlineAt: number;
+  signal: AbortSignal;
+  workers: number;
+  hostSpeedSlowdown: number;
+}
+
+/** The outcome of one red-file retry run and the budget it was given. */
+export interface RetryRunResult {
+  status: number | null;
+  timedOut: boolean;
+  retryBudgetSec: number;
 }

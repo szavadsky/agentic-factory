@@ -4,6 +4,7 @@
  * granted half its set. A whole-semaphore hold takes every count of each name.
  */
 
+import { BackpressureState } from "./semaphore-backpressure.js";
 import type {
   AcquireTimeoutEntry,
   Release,
@@ -87,7 +88,9 @@ function declarationMap(
 
 export class Semaphores {
   private readonly max: Map<string, number>;
+  private readonly backpressure: BackpressureState;
   private readonly inUse = new Map<string, number>();
+  private readonly pressureReleaseListeners = new Set<() => void>();
   /**
    * Waiters in arrival order. A waiter blocked on one full semaphore must not
    * hold up waiters whose own set fits: script and agent pools share this
@@ -96,18 +99,25 @@ export class Semaphores {
   private readonly waiting: Waiter[] = [];
 
   constructor(declarations: readonly SemaphoreDeclaration[]) {
-    this.max = declarationMap(declarations);
+    const max = declarationMap(declarations);
+    this.backpressure = new BackpressureState(
+      declarations,
+      new Set(max.keys()),
+    );
+    this.max = max;
   }
 
   /**
-   * Updates the pool's limits to a new declaration set, in place.
+   * Updates the pool's limits and backpressure rules to a new declaration set,
+   * in place.
    *
    * The whole set is validated first, so a bad set throws before anything
    * changes and the pool is left unchanged. Each declared name's max is
    * then updated (adding names that were not declared before) and queued
-   * waiters are pumped, since a raised max may let some now fit. Where
-   * in-use counts sit above a lowered max, the existing `take` check
-   * (`held >= max`) blocks new grants until holders release down to it.
+   * waiters are pumped, since a raised max or cleared pressure may let some
+   * now fit. Where in-use counts sit above a lowered max, the existing `take`
+   * check (`held >= effectiveLimit`) blocks new grants until holders release
+   * down to it without stopping running holders.
    *
    * Names no longer declared keep their last max rather than being
    * dropped: their live holders still need to release against a known
@@ -116,8 +126,10 @@ export class Semaphores {
    */
   public retune(declarations: readonly SemaphoreDeclaration[]): void {
     const next = declarationMap(declarations);
+    const mergedNames = new Set([...this.max.keys(), ...next.keys()]);
+    const droppedActive = this.backpressure.retune(declarations, mergedNames);
     for (const [name, max] of next) this.max.set(name, max);
-    this.pump();
+    this.pump(droppedActive);
   }
 
   /** Counts currently held under `name`; zero for a name nobody holds. */
@@ -125,9 +137,36 @@ export class Semaphores {
     return this.inUse.get(name) ?? 0;
   }
 
+  /** Waiters currently queued for `name`; zero when none wait. */
+  public queued(name: string): number {
+    let count = 0;
+    for (const waiter of this.waiting) {
+      if (waiter.names.includes(name)) count += 1;
+    }
+    return count;
+  }
+
   /** Configured maximum for `name`, or undefined if it is not declared. */
   public limit(name: string): number | undefined {
     return this.max.get(name);
+  }
+
+  /**
+   * Current effective limit for `name` after applying active backpressure rules
+   * (always at least 1), or undefined if `name` is not declared.
+   */
+  public effectiveLimit(name: string): number | undefined {
+    const max = this.max.get(name);
+    if (max === undefined) return undefined;
+    return this.backpressure.effectiveLimit(name, max);
+  }
+
+  /** Subscribes to backpressure-release transitions; returns an unsubscribe function. */
+  public onBackpressureRelease(listener: () => void): () => void {
+    this.pressureReleaseListeners.add(listener);
+    return () => {
+      this.pressureReleaseListeners.delete(listener);
+    };
   }
 
   /** Takes every distinct name's count without waiting, or nothing at all. */
@@ -238,7 +277,7 @@ export class Semaphores {
               distinct.map((name) => ({
                 name,
                 held: this.held(name),
-                max: this.max.get(name)!,
+                max: this.effectiveLimit(name)!,
               })),
             ),
           );
@@ -246,6 +285,7 @@ export class Semaphores {
         }, timeoutMs);
       }
       this.waiting.push(waiter);
+      this.refreshBackpressure();
     });
   }
 
@@ -272,7 +312,7 @@ export class Semaphores {
     for (const name of names) {
       const free = whole
         ? this.held(name) === 0
-        : this.held(name) < this.max.get(name)!;
+        : this.held(name) < this.effectiveLimit(name)!;
       if (!free) return undefined;
     }
     const held = new Map(
@@ -299,11 +339,25 @@ export class Semaphores {
     };
   }
 
+  private refreshBackpressure(): boolean {
+    return this.backpressure.refresh((name) => this.queued(name)).released;
+  }
+
+  private notifyBackpressureRelease(): void {
+    if (this.pressureReleaseListeners.size === 0) return;
+    for (const listener of [...this.pressureReleaseListeners]) {
+      listener();
+    }
+  }
+
   /**
    * Grants every waiter whose full set fits, oldest first. A blocked
    * whole-semaphore waiter keeps its names from those queued behind it.
+   * Refreshes backpressure hysteresis whenever the queue changes so released
+   * pressure wakes blocked target waiters immediately.
    */
-  private pump(): void {
+  private pump(initialReleased = false): void {
+    let released = this.refreshBackpressure() || initialReleased;
     let at = 0;
     const drained = new Set<string>();
     while (at < this.waiting.length) {
@@ -317,9 +371,11 @@ export class Semaphores {
         continue;
       }
       this.waiting.splice(at, 1);
+      released = this.refreshBackpressure() || released;
       waiter.resolve(hold);
       at = 0;
       drained.clear();
     }
+    if (released) this.notifyBackpressureRelease();
   }
 }

@@ -81,13 +81,14 @@ bun run "$FACTORY/bin/factory.ts" run --repo "$V3" --goal "$GOAL" \
 
 Dogfooding runs the goal's own branch `W` (`factory/<goal>`) as the live integration branch, one bounded iteration at a time. Keep it observable with the Bun scripts under `scripts/`; each takes machine paths from `FACTORY_*` environment variables and prints them with `--help`.
 
-- `dogfood-loop.ts` launches one iteration from the current `W` worktree against the target checkout, relaunching on exit 3 (`iteration-limit`) and stopping on architect `done`, a `STOP` file, or any unexpected exit. Because `W` is the goal integration checkout, each iteration starts from the commits the previous one produced. It prints `EXIT` on each launch exit, `DONE` on architect `done`, and `TROUBLE` on any unexpected exit.
+- `dogfood-loop.ts` launches one iteration from the current `W` worktree against the target checkout, relaunching on exit 3 (`iteration-limit`) and stopping on architect `done`, a `STOP` file, or any unexpected exit. It refuses to relaunch while `STOP` is present and logs a graceful `STOP` drain. Because `W` is the goal integration checkout, each iteration starts from the commits the previous one produced. It prints `EXIT` on each launch exit, `DONE` on architect `done`, and `TROUBLE` on any unexpected exit.
 - `w-autopush.ts` pushes `W` to its remote whenever the local branch advances, printing `TROUBLE` when a push fails and `CLEAR` when a retry succeeds.
-- `main-sync-watch.ts` watches upstream `main`, printing `MAIN_ADVANCED` when commits are missing from `W`, `MAIN_INTEGRATED` once they are integrated, and `TROUBLE`/`CLEAR` on fetch failure/recovery. When it reports commits missing from `W`, integrate them into `W` between launches: commit a clean merge directly to `W`; hand a conflict or non-trivial integration to a subagent. Push `W` afterwards.
+- `main-sync-watch.ts` watches upstream `main`, printing `MAIN_ADVANCED` when commits are missing from `W`, `MAIN_INTEGRATED` once they are integrated, and `TROUBLE`/`CLEAR` on fetch failure/recovery. With `FACTORY_MAIN_SYNC_AUTO_TOPOLOGY=1`, topology-only merges (those whose resulting tree is identical to `W`) are auto-recorded by the script as `MAIN_INTEGRATED`; content merges still go through operator/subagent integration. When it reports commits missing from `W`, integrate them into `W` between launches: commit a clean merge directly to `W`; hand a conflict or non-trivial integration to a subagent. Push `W` afterwards.
 - `run-watch.ts` tails the newest run log.
 - `status.ts` snapshots `W`, goal status, plan and tasks, recent records, and whether upstream `main` is contained in `W`.
 - `monitor.ts` prints a periodic snapshot as `REPORT`, `TROUBLE` on a dead factory pid, parked tasks, stale run log, unpushed `W` or a non-done turn stop, `CLEAR` when resolved, and `DONE` on architect `done`. Its cadence comes from `FACTORY_MONITOR_REPORT_SECONDS`: 300 (5 min) until the architect flow has run and task dispatch is steady, then 1200 (20 min).
-- Notifications are driven by the scripts' output tokens through the operator's supervised-service notification regexes: `REPORT|TROUBLE|CLEAR|DONE` on monitor, `MAIN_ADVANCED|TROUBLE` on main-sync-watch, `EXIT|DONE|TROUBLE` on dogfood-loop. Keep the 5-min → 20-min cadence switch once the architect flow has run and task dispatch is steady; report each factory exit immediately. Investigate stalled turns, parked tasks and integration failures with subagents rather than waiting.
+- Notifications are driven by the scripts' output tokens through the operator's supervised-service notification regexes: `REPORT|TROUBLE|CLEAR|DONE` on monitor, `MAIN_ADVANCED|MAIN_INTEGRATED|TROUBLE` on main-sync-watch, `EXIT|DONE|TROUBLE` on dogfood-loop. Keep the 5-min → 20-min cadence switch once the architect flow has run and task dispatch is steady; report each factory exit immediately. Investigate stalled turns, parked tasks and integration failures with subagents rather than waiting.
+- **Safe restart** — create `<repo>/.factory/artifacts/<goal>/STOP` (or the `--stop-file` path) at any time; the kernel halts new launches gracefully and exits `3`. Wait for the drain, remove `STOP`, and relaunch the identical command from the current `W`: resume is idempotent from persisted task files and records, and interrupted turns recover. Use for operator fixes and emergency restarts; never `kill -9` for a planned restart, and send one interrupt only if the drain wedges.
 
 ```bash self-improve-dogfood-example
 GOAL=<goal>
@@ -98,6 +99,7 @@ SKILL=$W/plugins/self-improve/skills/run-self-improve/scripts
 export FACTORY_DOGFOOD_W="$W" FACTORY_DOGFOOD_REPO="$REPO" FACTORY_DOGFOOD_GOAL="$GOAL"
 export FACTORY_AUTOPUSH_W="$REPO" FACTORY_AUTOPUSH_BRANCH="$BRANCH"
 export FACTORY_MAIN_SYNC_W="$REPO" FACTORY_MAIN_SYNC_BRANCH="$BRANCH"
+export FACTORY_MAIN_SYNC_AUTO_TOPOLOGY=1
 export FACTORY_RUN_LOGS="<records-root>/$GOAL/logs"
 export FACTORY_STATUS_REPO="$REPO" FACTORY_STATUS_GOAL="$GOAL" FACTORY_STATUS_BRANCH="$BRANCH"
 export FACTORY_STATUS_RECORDS="<records-root>/$GOAL" FACTORY_STATUS_PID_FILE="<records-root>/$GOAL/run.pid"
@@ -177,21 +179,21 @@ Major issues only, each act journaled and reported as an incident:
 
 | Symptom | Act |
 |---|---|
-| Launch cannot start, or exits `1` before its first record | Read the log tail. Environment (lock, stale worktree, auth, quota): fix and relaunch. Kernel defect: smallest fix with a test on the factory branch; journal and report it. |
+| Launch cannot start, or exits `1` before its first record | Read the log tail. Environment (lock, stale worktree, auth): fix and relaunch; quota: factory handles it in-launch (configured fallbacks/holds) — operator takes no action; only if stalled/exited on quota with no fallback left, wait for reset or STOP-drain and stop — never relaunch on a config downgraded beyond the intended one. Kernel defect: smallest fix with a test on the factory branch; journal and report it. |
 | Live checkout code cannot launch (broken build at HEAD) | Recovery: promote the last green commit (`bootstrap/promote.sh <rev>`) and launch `$PIN/bin/factory.ts`; journal and report the break as an incident. |
 | Gates red after merging the goal branch | Rerun once. Still red: no land; incident report; keep launching from the checkout (a recovery pin of the last green build is the fallback only). Still not fixed that iteration: stop and report. |
 | Merge conflict | Abort; stop and report. |
-| Run must be stopped | One interrupt signal; wait for the exit; journal; incident report; relaunch. |
+| Run must be stopped | Create `<repo>/.factory/artifacts/<goal>/STOP` (or the `--stop-file` path); wait for exit `3`; journal; remove `STOP`; relaunch the same command from the current `W` (idempotent from persisted task files and records). One interrupt signal only if the drain wedges. |
 
 Stop and report to the owner, do not relaunch: two consecutive iterations with zero merges; one over the day's bound; the same failure twice in a row; an architect turn that fails to deliver twice in a row. Operator rule, not owner intent.
 
 ## 8. Operator launches
 
-- **Interrupt test** — during a launch with at least one task running and one queued, send one interrupt to the run process, wait for exit `130`, relaunch the same command. Journal the first record ids of the relaunch.
+- **Interrupt test** (test only — planned restarts use the STOP drain above) — during a launch with at least one task running and one queued, send one interrupt to the run process, wait for exit `130`, relaunch the same command. Journal the first record ids of the relaunch.
 - **Small goals** — `init` with a small intent, then one bounded `run`, landed like a campaign iteration. A misclassification is an incident, never a hand-written class file.
 - **Steer answer** — a steer dropped while tasks run must get its answer while dispatch continues, record ids journaled; a steer that arrives before a plan waits for it.
 - **Benchmark** — run once at the end of the phase, and compare with the previous baseline.
-- **Quota rotation** — when a paid pool is exhausted, relaunch with the off-subscription run config; once it resets, `rotate propose` reverts the fallback keys to the dimension's normal value. Fallback/rotation rules: `run-config-example.md`.
+- **Quota exhaustion in dogfeeding** — the factory handles it in-launch (configured fallbacks, infra wait-and-retry / quota holds): the operator does nothing — no relaunch, no STOP, no config change, no alias or model substitution. Never move a launch to weaker or off-subscription aliases or models to dodge quota. Only if a launch actually stalls or exits on quota with no fallback left: wait for the pool/subscription reset on the same command, or STOP-drain and stop until reset, then resume the same intended config. `rotate` remains for planned, owner/architect-intended config rotation between launches, not as operator exhaustion handling during dogfeeding; see `run-config-example.md`.
 - **Saga live proof** — one live multi-epic launch with `hierarchy.depth: 2`, from the shipped `fixtures/saga/` intent and process overlay. It passes when the top architect registers at least two epics and every registered epic has its own `subarchitect` record. Run it as [saga-live-proof.md](saga-live-proof.md) says.
 
 ## 9. Pitfalls

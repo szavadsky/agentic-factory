@@ -534,7 +534,7 @@ sandbox: { binary: /usr/bin/bwrap, args: [--ro-bind, /, /, --dev, /dev, --proc, 
   validate command names the launch's run config, so the PM's own turn-end
   check reads the same bound.
 - `semaphores`: named semaphores bound what runs at once. Each layer declares the
-  ones it owns as `{ name, max }` (`semaphores` in `.factory/repo.yaml`, the
+  ones it owns as `{ name, max, backpressure? }` (`semaphores` in `.factory/repo.yaml`, the
   process config and the run config); names are global, so any layer references
   another's and a name declared twice must agree on its `max`; a name declared
   twice in one layer (the run chain included) is an error, so each file
@@ -545,7 +545,7 @@ sandbox: { binary: /usr/bin/bwrap, args: [--ro-bind, /, /, --dev, /dev, --proc, 
   holds that subscription's semaphore, implicit max 1 unless a semaphore with that name is declared. A turn whose
   step, subscription and harness name one semaphore still takes one count;
   dispatch admits a turn whose fallback-chain tier has every semaphore free and
-  falls back to the next tier when one is taken. `limits.overallSemaphore` names the semaphore every dispatch-admitted agent turn holds around its harness calls; `limits.scriptSemaphore` names the semaphore script-only turns hold, defaulting to an implicit `script` semaphore (max 8) when unset and undeclared, so existing configs keep working. Script-only turns—gates/checks, merges, commits, sync/base-advance/cut-gates and settlement—hold only the script semaphore and never the agentic step, harness, subscription or overall counts. A reference to an undeclared explicit name, or two layers declaring one name with different maxes, is a pre-flight finding. A gate holding a semaphore exports `FACTORY_GATE_CPUS`
+  falls back to the next tier when one is taken. `limits.overallSemaphore` names the semaphore every dispatch-admitted agent turn holds around its harness calls; `limits.scriptSemaphore` names the semaphore script-only turns hold, defaulting to an implicit `script` semaphore (max 8) when unset and undeclared, so existing configs keep working. Script-only turns—gates/checks, merges, commits, sync/base-advance/cut-gates and settlement—hold only the script semaphore and never the agentic step, harness, subscription or overall counts. A declaration may add `backpressure`, a list of rules `{ target, triggerAt, releaseAt, limit? }`: a non-empty target other than its owner, `triggerAt` at least 1, `releaseAt` at least 0 and strictly lower than `triggerAt`, an optional positive `limit` defaulting to 1, and no target repeated within one declaration. While the declaring semaphore has at least `triggerAt` waiters queued, new starts on `target` are capped at the lowest active `limit` (never below 1), and pressure stays on until that queue falls to `releaseAt` or fewer; running holders are never stopped. A reference (including a backpressure target) to an undeclared explicit name, two layers declaring one name with different maxes or differing rules for one target, a backpressure cycle, or a backpressure path that lets a gate wait for turn capacity (turns may wait for gate capacity) is a pre-flight finding. A gate holding a semaphore exports `FACTORY_GATE_CPUS`
   (host cores divided by the largest `max` it holds, floored at one), the tests
   runner caps it at 12 for its sweep and retry, and a gate holding none clears any
   inherited value.
@@ -810,8 +810,10 @@ file and key:
   layer does not define, and every follow-up declared on the trivial flow,
   which never follows up;
 - every semaphore reference (`limits.overallSemaphore`, `limits.scriptSemaphore`, `harnesses.<id>.semaphore`,
-  `gates.<id>.semaphores`, `flows.<flow>.steps.<id>.semaphores`) that no layer
-  declares, or two layers declaring one semaphore name with different maxes;
+  `gates.<id>.semaphores`, `flows.<flow>.steps.<id>.semaphores`) or backpressure
+  target that no layer declares; two layers declaring one semaphore name with
+  different maxes or differing backpressure rules for one target; backpressure
+  cycles; and backpressure paths that let a gate wait for turn capacity;
 - every fallback tier that changes the primary without naming its subscription
   pool or `sharesPool`, and a `sharesPool` with no alias subscription to share;
 - `aliases.<name>.escalateTo` and `aliases.<name>.fallbacks[<n>].alias` that

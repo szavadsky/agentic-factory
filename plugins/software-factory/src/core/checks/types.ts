@@ -86,6 +86,8 @@ export interface ParsedCase {
   status: "pass" | "fail" | "skip";
   /** The file the report recorded for this case, when it names one. */
   file?: string;
+  /** True when the failure element reports a timeout. */
+  timedOut?: boolean;
 }
 
 export interface ParsedJunit {
