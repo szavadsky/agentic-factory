@@ -179,7 +179,7 @@ Major issues only, each act journaled and reported as an incident:
 
 | Symptom | Act |
 |---|---|
-| Launch cannot start, or exits `1` before its first record | Read the log tail. Environment (lock, stale worktree, auth): fix and relaunch; quota: wait for reset or STOP-drain and stop — never relaunch on a degraded config. Kernel defect: smallest fix with a test on the factory branch; journal and report it. |
+| Launch cannot start, or exits `1` before its first record | Read the log tail. Environment (lock, stale worktree, auth): fix and relaunch; quota: wait for reset or STOP-drain and stop — never relaunch on a config downgraded beyond the intended one (configured in-launch fallbacks are intended). Kernel defect: smallest fix with a test on the factory branch; journal and report it. |
 | Live checkout code cannot launch (broken build at HEAD) | Recovery: promote the last green commit (`bootstrap/promote.sh <rev>`) and launch `$PIN/bin/factory.ts`; journal and report the break as an incident. |
 | Gates red after merging the goal branch | Rerun once. Still red: no land; incident report; keep launching from the checkout (a recovery pin of the last green build is the fallback only). Still not fixed that iteration: stop and report. |
 | Merge conflict | Abort; stop and report. |
@@ -193,7 +193,7 @@ Stop and report to the owner, do not relaunch: two consecutive iterations with z
 - **Small goals** — `init` with a small intent, then one bounded `run`, landed like a campaign iteration. A misclassification is an incident, never a hand-written class file.
 - **Steer answer** — a steer dropped while tasks run must get its answer while dispatch continues, record ids journaled; a steer that arrives before a plan waits for it.
 - **Benchmark** — run once at the end of the phase, and compare with the previous baseline.
-- **Quota exhaustion in dogfeeding** — never degrade the model config: do not relaunch on an off-subscription/free run config because a paid pool is exhausted. Wait for the pool/subscription reset on the same command (infra wait-and-retry / quota holds), or STOP-drain and stop until reset, then resume the same config. `rotate` remains for planned, owner/architect-intended config rotation between launches, not as an exhaustion fallback during dogfeeding; see `run-config-example.md`.
+- **Quota exhaustion in dogfeeding** — never downgrade beyond the intended config: the operator must not relaunch on an off-subscription/free run config because a paid pool is exhausted. Configured fallbacks inside a launch are intended config, not degradation (e.g. implementer `agy` → `omp` deepseek in `bootstrap/run/self.yaml`). Wait for the pool/subscription reset on the same command (infra wait-and-retry / quota holds), or STOP-drain and stop until reset, then resume the same config. `rotate` remains for planned, owner/architect-intended config rotation between launches, not as an operator exhaustion fallback during dogfeeding; see `run-config-example.md`.
 - **Saga live proof** — one live multi-epic launch with `hierarchy.depth: 2`, from the shipped `fixtures/saga/` intent and process overlay. It passes when the top architect registers at least two epics and every registered epic has its own `subarchitect` record. Run it as [saga-live-proof.md](saga-live-proof.md) says.
 
 ## 9. Pitfalls
