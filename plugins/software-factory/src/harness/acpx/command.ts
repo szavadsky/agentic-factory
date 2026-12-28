@@ -88,13 +88,6 @@ export function resolveRawAgentArgv(
   return [bun, "x", "--package", `${listed}@latest`, head, ...args];
 }
 
-/** Bun's package cache, which `bun x` and `bunx` write to. */
-export function bunCacheDir(env: NodeJS.ProcessEnv = process.env): string {
-  if (env.BUN_INSTALL_CACHE_DIR) return env.BUN_INSTALL_CACHE_DIR;
-  const root =
-    env.BUN_INSTALL ?? path.join(env.XDG_CACHE_HOME ?? os.homedir(), ".bun");
-  return path.join(root, "install", "cache");}
-
 /** The raw `--agent` command string for an argv; a path with spaces stays one argument. */
 export function rawAgentCommand(argv: readonly string[]): string {
   return quote([...argv]);

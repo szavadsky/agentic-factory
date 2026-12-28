@@ -347,7 +347,9 @@ describe("kernel gate run budget", () => {
       else process.env.USERPROFILE = previousUserProfile;
     }
   });
+});
 
+describe("kernel gate run budget lease waits", () => {
   it("counts a gate's lease queue wait separately from its active wall", async () => {
     const root = makeTmp("gate-wait-budget-");
     const dbPath = path.join(root, "leases.sqlite");

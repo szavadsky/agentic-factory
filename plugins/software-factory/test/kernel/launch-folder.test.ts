@@ -10,7 +10,6 @@ import {
 } from "../../src/kernel/agent/launch-folder.js";
 import { runAgentTurn } from "../../src/kernel/agent.js";
 import { resolveTurn } from "../../src/kernel/flow-context.js";
-import { shellQuote } from "../../src/core/shell-quote.js";
 import type { ArchitectureFlow } from "../../src/kernel/types.js";
 import { makeTmp } from "../helpers/tmp.js";
 import { createTmpRepo } from "../helpers/tmp-repo.js";
