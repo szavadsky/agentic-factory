@@ -9,6 +9,7 @@ import { ensureCutBaseline } from "./cut-gates.js";
 import { clearFaultTarget, setupFaultTarget } from "./fault-policy.js";
 import { parkTask, taskMeta } from "./flow-meta.js";
 import type { Opened } from "./flow-types.js";
+import { taskLeasePriority } from "./next.js";
 import { scriptMeta } from "./record.js";
 import type { KernelRuntime, TaskFile, TaskState } from "./types.js";
 import { ensureTaskWorktree } from "./worktree.js";
@@ -66,9 +67,15 @@ export async function openTaskWorktree(
   }
   clearFaultTarget(runtime, "setup", setupFaultTarget(runtime));
   // cut-time fast gates run right after the worktree cut, before any turn edits the tree.
-  await ensureCutBaseline(runtime, task, ensured, {
-    iteration,
-    round: state.round,
-  });
+  await ensureCutBaseline(
+    runtime,
+    task,
+    ensured,
+    {
+      iteration,
+      round: state.round,
+    },
+    taskLeasePriority(state, runtime.configs.process.flows),
+  );
   return { ensured };
 }

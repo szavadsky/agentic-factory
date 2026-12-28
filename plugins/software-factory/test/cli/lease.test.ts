@@ -9,6 +9,7 @@ import {
   releaseLeaseById,
   repoLeaseScope,
 } from "../../src/core/lease-store.js";
+import { LEASE_PRIORITY_ENV } from "../../src/core/lease-priority.js";
 import { hostOs } from "../../src/core/os/index.js";
 import { RUN_WAITS_PATH_ENV, runWaitsMs } from "../../src/core/run-budget.js";
 import {
@@ -756,5 +757,101 @@ describe("factory lease gate lookup", () => {
     );
     writeInput(holder, "go\n");
     expect(await holder.exited).toBe(0);
+  });
+});
+
+describe("factory lease priority", () => {
+  it("defaults priority from FACTORY_LEASE_PRIORITY and lets --priority win", async () => {
+    const dir = makeTempDir(tempDirs);
+    const dbPath = path.join(dir, "leases.sqlite");
+    const env = { [LEASE_PRIORITY_ENV]: "7" };
+    const fromEnv = await collect(
+      runFactory(
+        ["lease", "acquire", "--semaphore", "env-pri=2", "--json"],
+        dbPath,
+        spawned,
+        { env },
+      ),
+    );
+    expect(fromEnv.code).toBe(0);
+    const envLease = JSON.parse(fromEnv.stdout) as {
+      id: number;
+      priority: number;
+    };
+    expect(envLease.priority).toBe(7);
+    expect(
+      readLeaseStoreStatus({ dbPath }).holds.find((h) => h.id === envLease.id)
+        ?.priority,
+    ).toBe(7);
+    await collect(
+      runFactory(["lease", "release", String(envLease.id)], dbPath, spawned),
+    );
+
+    const explicit = await collect(
+      runFactory(
+        [
+          "lease",
+          "acquire",
+          "--semaphore",
+          "env-pri=2",
+          "--priority",
+          "2",
+          "--json",
+        ],
+        dbPath,
+        spawned,
+        { env },
+      ),
+    );
+    expect(explicit.code).toBe(0);
+    const explicitLease = JSON.parse(explicit.stdout) as {
+      id: number;
+      priority: number;
+    };
+    expect(explicitLease.priority).toBe(2);
+    expect(
+      readLeaseStoreStatus({ dbPath }).holds.find(
+        (h) => h.id === explicitLease.id,
+      )?.priority,
+    ).toBe(2);
+    await collect(
+      runFactory(
+        ["lease", "release", String(explicitLease.id)],
+        dbPath,
+        spawned,
+      ),
+    );
+  });
+
+  it("exports the resolved priority to a lease run command", async () => {
+    const dir = makeTempDir(tempDirs);
+    const dbPath = path.join(dir, "leases.sqlite");
+    const runWith = (args: string[], env: Record<string, string>) =>
+      collect(
+        runFactory(
+          [
+            "lease",
+            "run",
+            ...args,
+            "--",
+            process.execPath,
+            "-e",
+            `console.log('PRIORITY:' + (process.env[${JSON.stringify(LEASE_PRIORITY_ENV)}] ?? 'unset'))`,
+          ],
+          dbPath,
+          spawned,
+          { env },
+        ),
+      );
+    const inherited = await runWith(["--semaphore", "p=1"], {
+      [LEASE_PRIORITY_ENV]: "7",
+    });
+    expect(inherited.code).toBe(0);
+    expect(inherited.stdout.trim()).toBe("PRIORITY:7");
+    const explicit = await runWith(["--semaphore", "p=1", "--priority", "3"], {
+      [LEASE_PRIORITY_ENV]: "7",
+    });
+    expect(explicit.code).toBe(0);
+    expect(explicit.stdout.trim()).toBe("PRIORITY:3");
   });
 });

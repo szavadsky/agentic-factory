@@ -57,6 +57,7 @@ import type {
   ReleaseLeaseOptions,
 } from "./lease-store-types.js";
 import { hostOs } from "./os/index.js";
+import { leasePriorityFromEnv } from "./lease-priority.js";
 
 export { CONTAINER_LEASE_FILE, LEASE_FILE_ENV, LEASE_TOKEN_ENV };
 export {
@@ -142,14 +143,18 @@ export async function acquireLease(
   request: LeaseRequest,
   options: AcquireLeaseOptions = {},
 ): Promise<Lease> {
-  const semaphores = validateAndNormalizeSemaphores(request);
+  const effective: LeaseRequest & { priority: number } = {
+    ...request,
+    priority: request.priority ?? leasePriorityFromEnv(options.env),
+  };
+  const semaphores = validateAndNormalizeSemaphores(effective);
   const cfg = resolveAcquireOptions(options);
   if (cfg.signal?.aborted) throw new LeaseAbortedError();
   const sampleResources = (
     minimums: readonly (LeaseResourceMinimum | undefined)[],
   ) => sampleResourcesForMinimums(minimums, cfg.resources);
   const initialMinimums: (LeaseResourceMinimum | undefined)[] = [
-    request.minimum,
+    effective.minimum,
   ];
   if (fs.existsSync(cfg.dbPath)) {
     let readDb: Database | undefined;
@@ -166,7 +171,7 @@ export async function acquireLease(
   const initialResources = await sampleResources(initialMinimums);
   if (cfg.signal?.aborted) throw new LeaseAbortedError();
   if (initialResources !== undefined) {
-    const issues = unmeetableMinimums(request.minimum, initialResources);
+    const issues = unmeetableMinimums(effective.minimum, initialResources);
     if (issues.length > 0) throw new LeaseImpossibleMinimumError(issues);
   }
   const enqueuedAt = cfg.now();
@@ -175,13 +180,13 @@ export async function acquireLease(
     const setup = {
       db,
       cfg,
-      request,
+      request: effective,
       semaphores,
       ownerStartTime: cfg.os.processStartTime(cfg.ownerPid),
       ownerBootId: cfg.os.bootId(),
       ownerPidNs: cfg.os.pidNamespace?.(),
       outerTokens: resolveOuterLeaseTokens(options),
-      deadline: enqueuedAt + request.waitLimitMs,
+      deadline: enqueuedAt + effective.waitLimitMs,
       notifyConflicts: createConflictNotifier(cfg.onConflict),
       leaseFile: resolveLeaseFilePath(options.writeLeaseFile),
       sampleResources,

@@ -24,6 +24,7 @@ import {
   settleMergeTurn,
   unresolvedResolve,
 } from "./merge-conflict.js";
+import { taskLeasePriority } from "./next.js";
 import { flowStepOutcomeContract } from "./outcome.js";
 import { taskOutcomeSchema } from "./outcome-schemas.js";
 import { materialHash } from "./task-material.js";
@@ -193,6 +194,7 @@ export async function runTurn(
     expectation: contract.expectation,
     outcomeSchema: contract.schema,
     taskKind: task.kind,
+    leasePriority: taskLeasePriority(run.state, runtime.configs.process.flows),
     ...(contract.requireChangeSummary ? { requireChangeSummary: true } : {}),
     ...(contract.requireFindingsForChanges
       ? { requireFindingsForChanges: true }

@@ -12,6 +12,7 @@ import type { KernelRuntime } from "./types.js";
 export interface ApplyOptions {
   runtime: KernelRuntime;
   iteration: number;
+  leasePriority?: number;
   source: InfraIncidentSource;
   slug?: string;
   worktree: string;

@@ -19,6 +19,7 @@ import type { TaskActionResult } from "./flow-state.js";
 import { openTaskWorktree } from "./flow-worktree.js";
 import { devCicdGateCatalog } from "./dev-cicd-gates.js";
 import { preexistingWithLedger } from "./gate-identity-ledger.js";
+import { taskLeasePriority } from "./next.js";
 import type { KernelRuntime, TaskFile, TaskState } from "./types.js";
 
 export async function runChecks(
@@ -67,6 +68,7 @@ export async function runChecks(
     ensured.path,
     preexisting,
     prior,
+    taskLeasePriority(state, runtime.configs.process.flows),
   );
   if (gated.infra) return { infra: gated.infra };
   if (gated.cancelled) return { cancelled: true };

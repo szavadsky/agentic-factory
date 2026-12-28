@@ -9,6 +9,7 @@ import { devCicdGateCatalog } from "../dev-cicd-gates.js";
 import { preexistingWithLedger } from "../gate-identity-ledger.js";
 import { integrationExclusive } from "../integration-lock.js";
 import { taskMeta } from "../flow-meta.js";
+import { taskLeasePriority } from "../next.js";
 import { appendFinish, finishWithInfraError, scriptMeta } from "../record.js";
 import { taskArchitect } from "../tasks.js";
 import type {
@@ -340,6 +341,10 @@ async function mergeTaskAttempts(
       landing,
       records,
       preexisting,
+      taskLeasePriority(
+        { ...state, started: true, phase: "merge" },
+        runtime.configs.process.flows,
+      ),
     );
     if (checked.kind === "failed") return {};
     if (checked.kind === "infra") {

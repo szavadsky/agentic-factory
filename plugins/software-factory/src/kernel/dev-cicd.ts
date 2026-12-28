@@ -40,6 +40,7 @@ import {
 import { ensureTaskWorktree } from "./worktree.js";
 import { taskWorktreePath } from "./worktree/names.js";
 import { HOST_SPEED_MEASUREMENT_ENV } from "../core/host-speed.js";
+import { LEASE_PRIORITY_ENV } from "../core/lease-priority.js";
 import {
   encodeRunBudget,
   RUN_BUDGET_ENV,
@@ -50,6 +51,7 @@ import { TEST_DURATIONS_PATH_ENV } from "../core/test-durations.js";
 import { GATE_DEADLINE_ENV } from "./gates-deadline.js";
 import type { ResolvedGateBudget } from "./gate-budget-types.js";
 import { createGateWaitLog, resolveGateRunBudget } from "./gate-budget.js";
+import { REPAIR_LEASE_PRIORITY } from "./next.js";
 
 // Room above a computed test gate budget for non-suite devPipeline steps.
 const DEV_PIPELINE_OVERHEAD_MS = 180_000;
@@ -287,6 +289,7 @@ async function runCustomDevPipeline(
       ? JSON.stringify(gateBudget.hostSpeed)
       : undefined,
     [TEST_DURATIONS_PATH_ENV]: gateBudget?.durationsPath,
+    [LEASE_PRIORITY_ENV]: String(REPAIR_LEASE_PRIORITY),
   };
   const run = await runPipelineCommands(commands, worktree, env, limitMs);
   if ("error" in run) return run;

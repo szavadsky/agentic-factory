@@ -148,7 +148,7 @@ function findJoinableLease(
 export function planInitialLease(
   tx: Database,
   input: {
-    request: LeaseRequest;
+    request: LeaseRequest & { priority: number };
     semaphores: readonly NormalizedSemaphore[];
     ownerPid: number;
     ownerStartTime: string | undefined;

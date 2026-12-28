@@ -103,6 +103,8 @@ export interface AgentTurnSpec {
    */
   foreignSession?: boolean;
   timeouts?: Timeouts;
+  /** Queue priority exported to the harness child as FACTORY_LEASE_PRIORITY. */
+  leasePriority?: number;
   /** Kernel-owned shared wait log for this turn; set by runAgentTurn. */
   waitsPath?: string;
   /** Outcome reminders after the first attempt; defaults to process `reminders`. */

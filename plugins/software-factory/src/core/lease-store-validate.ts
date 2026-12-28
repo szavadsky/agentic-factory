@@ -78,7 +78,7 @@ function mergeSemaphoreEntry(
 export function validateAndNormalizeSemaphores(
   request: LeaseRequest,
 ): NormalizedSemaphore[] {
-  if (!Number.isFinite(request.priority)) {
+  if (request.priority !== undefined && !Number.isFinite(request.priority)) {
     throw new Error(`lease priority must be finite, got ${request.priority}`);
   }
   if (!Number.isFinite(request.waitLimitMs) || request.waitLimitMs < 0) {

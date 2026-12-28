@@ -30,6 +30,7 @@ import {
   runGates,
 } from "./gates.js";
 import { postSteer } from "./mailbox.js";
+import { TESTER_LEASE_PRIORITY } from "./next.js";
 import { KERNEL_TURN_STEPS } from "./outcome.js";
 import { kernelStepOutcomeSchema } from "./outcome-schemas.js";
 import { finishWithInfraError, scriptMeta } from "./record.js";
@@ -200,6 +201,7 @@ async function runTesterTurn(
     },
     expectation: KERNEL_TURN_STEPS.tester,
     outcomeSchema: kernelStepOutcomeSchema("tester"),
+    leasePriority: TESTER_LEASE_PRIORITY,
     signal,
   });
   return carried(turn.record, turn.outcome?.concerns ?? []);
@@ -252,7 +254,11 @@ async function runTester(
       checks = judged.checks;
       reusedFrom = judged.seq;
     } else {
-      checks = await runGates(runtime, scratch, { only: slowIds, signal });
+      checks = await runGates(runtime, scratch, {
+        only: slowIds,
+        leasePriority: TESTER_LEASE_PRIORITY,
+        signal,
+      });
     }
     if (slowPrompt !== undefined && !signal.aborted)
       agentConcerns = await runTesterTurn(runtime, signal, {

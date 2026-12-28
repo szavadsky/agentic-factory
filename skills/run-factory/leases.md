@@ -13,7 +13,8 @@ the same SQLite leases as the kernel (override the store path with
   `SIGINT`/`SIGTERM`/`SIGHUP`, releases the lease, and passes through the
   command's exit code (`128+signal` on signal, `127` when not found, `126` on
   permission denied).
-  It exports the lease's CPU share as FACTORY_GATE_CPUS to the command.
+  It exports the lease's CPU share as FACTORY_GATE_CPUS and its queue priority
+  as FACTORY_LEASE_PRIORITY to the command.
   The command and its descendants inherit the lease, so
   nested `factory lease run`/`acquire` requests for the same semaphore are
   covered without waiting.
@@ -41,7 +42,12 @@ the same SQLite leases as the kernel (override the store path with
   explicit scope key).
 - `--wait-ms <ms>`: maximum queue wait before exiting `75` (`EX_TEMPFAIL`;
   default `300000`). A wait timeout is an infrastructure fault, never a red gate.
-- `--priority <n>`: queue priority rank (lower served first; default `0`).
+- `--priority <n>`: queue priority rank (lower served first; default
+  `FACTORY_LEASE_PRIORITY` when set, else `0`). An explicit `--priority` wins.
+  The kernel exports its dispatch rank as `FACTORY_LEASE_PRIORITY` to gate
+  commands and agent turns: CI/CD repair first, then started task flows (deeper
+  in the flow first), then unstarted work (merge-side continuations before plan
+  order), then the unranked default `0`; background slow-gate tester runs last.
 - `--min-cores <n>`, `--min-memory-mb <n>`, `--min-cpu-percent <n>`: optional
   resource minimums reserved alongside the semaphore permits. Nested leases
   reserve only the part not already held by an enclosing lease.
@@ -51,6 +57,9 @@ the same SQLite leases as the kernel (override the store path with
 
 Conflicts between live processes declaring different maxima for the same
 `(scope, name)` print to stderr; the lowest declared maximum binds everyone.
+
+Requests are served by priority, then arrival. A waiter overtaken twice still
+goes first once, so lower priority cannot starve it.
 
 ## Exit codes
 

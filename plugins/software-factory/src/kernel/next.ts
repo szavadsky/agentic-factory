@@ -110,14 +110,20 @@ function blockedDependents(tasks: State["tasks"]): Map<string, number> {
   return counts;
 }
 
+type MergeSideTask = Pick<
+  TaskState,
+  "started" | "phase" | "gateFix" | "pendingSignal" | "base"
+>;
+
 /**
  * Merge-side work: the next action lands, resolves or repairs a branch that
  * already exists instead of opening a fresh development turn. Started work
  * owns a branch already — a fix round, review, checks, a merge step, conflict
  * resolution, a gate-failure rerun or a settler unblock — and an unstarted
  * `base:` task is a park continuation once its base task is actually parked.
+ * Without `tasks`, an unstarted `base:` task counts as merge-side work.
  */
-function mergeSide(task: TaskState, tasks: State["tasks"]): boolean {
+function isMergeSideWork(task: MergeSideTask, tasks?: State["tasks"]): boolean {
   if (task.started === true) return true;
   if (
     task.phase === "merge" ||
@@ -127,7 +133,12 @@ function mergeSide(task: TaskState, tasks: State["tasks"]): boolean {
   ) {
     return true;
   }
-  return task.base !== undefined && tasks[task.base]?.status === "parked";
+  if (task.base === undefined) return false;
+  return tasks === undefined ? true : tasks[task.base]?.status === "parked";
+}
+
+function mergeSide(task: TaskState, tasks: State["tasks"]): boolean {
+  return isMergeSideWork(task, tasks);
 }
 
 /**
@@ -139,7 +150,7 @@ function mergeSide(task: TaskState, tasks: State["tasks"]): boolean {
  * sort below every step; they park rather than dispatch.
  */
 function flowDepth(
-  task: TaskState,
+  task: Pick<TaskState, "flow" | "phase">,
   flows: Record<string, FlowDefinition>,
 ): number {
   const steps = agentSteps(flows[task.flow] ?? { steps: [] });
@@ -155,6 +166,69 @@ function flowDepth(
     return steps.length + 1;
   }
   return -1;
+}
+
+/** Priority bands for lease scheduling: lower values take a lease first. */
+export const REPAIR_LEASE_PRIORITY = -1_000_000_000_000;
+export const TESTER_LEASE_PRIORITY = 1_000_000_000;
+const STARTED_LEASE_BASE = -2;
+const MERGE_SIDE_LEASE_BASE = -1.5;
+const PLAN_LEASE_BASE = -0.5;
+const ORDER_WIDTH = 0.25;
+const DEPTH_STEP = 1;
+
+/**
+ * Compress a finite `order` into [0, 1] with log1p so large magnitudes stay
+ * inside their priority band while preserving sign and relative order. Missing
+ * or non-finite orders sort last (1); zero sits at the midpoint (0.5).
+ */
+function orderFraction(order: number | undefined): number {
+  if (order === undefined || !Number.isFinite(order)) return 1;
+  if (order === 0) return 0.5;
+  const log = Math.log1p(Math.abs(order));
+  const scaled = log / (1 + log);
+  return order > 0 ? 0.5 + 0.5 * scaled : 0.5 - 0.5 * scaled;
+}
+
+/**
+ * Scalar lease priority for a task: lower numbers take a lease first. Bands,
+ * highest priority first, are CI/CD repair (`REPAIR_LEASE_PRIORITY`), started
+ * work (`STARTED_LEASE_BASE`, minus `DEPTH_STEP` per step of flow depth),
+ * merge-side unstarted work (`MERGE_SIDE_LEASE_BASE`), planned work
+ * (`PLAN_LEASE_BASE`), and tester work (`TESTER_LEASE_PRIORITY`). Each band
+ * adds `ORDER_WIDTH * orderFraction(order)` so finite explicit orders sort
+ * earlier than missing or non-finite ones without crossing bands; negative
+ * flow depths clamp to zero. `tasks` resolves whether an unstarted `base:`
+ * task's base is parked; when omitted, such a task counts as merge-side.
+ */
+export function taskLeasePriority(
+  task: Pick<
+    TaskState,
+    | "type"
+    | "started"
+    | "phase"
+    | "flow"
+    | "order"
+    | "base"
+    | "gateFix"
+    | "pendingSignal"
+  >,
+  flows: Record<string, FlowDefinition>,
+  tasks?: State["tasks"],
+): number {
+  const orderOffset = ORDER_WIDTH * orderFraction(task.order);
+  if (task.type === CICD_REPAIR_TYPE) return REPAIR_LEASE_PRIORITY;
+  if (task.started === true) {
+    return (
+      STARTED_LEASE_BASE -
+      DEPTH_STEP * Math.max(0, flowDepth(task, flows)) +
+      orderOffset
+    );
+  }
+  if (isMergeSideWork(task, tasks)) {
+    return MERGE_SIDE_LEASE_BASE + orderOffset;
+  }
+  return PLAN_LEASE_BASE + orderOffset;
 }
 
 /**

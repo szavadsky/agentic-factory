@@ -18,6 +18,10 @@ import type {
   LeaseSemaphoreConflict,
   LeaseSemaphoreRequest,
 } from "../../core/lease-store-types.js";
+import {
+  LEASE_PRIORITY_ENV,
+  leasePriorityFromEnv,
+} from "../../core/lease-priority.js";
 import { logger } from "../../core/logger.js";
 import { hostOs } from "../../core/os/index.js";
 import { loadConfigs, resolveLaunchTarget } from "../../kernel/config.js";
@@ -32,7 +36,6 @@ import { runCommandUnderLease, signalExitCode } from "./lease-run.js";
 export { LEASE_WAIT_TIMEOUT_EXIT_CODE };
 
 const DEFAULT_WAIT_MS = 300_000;
-const DEFAULT_PRIORITY = 0;
 const ABORT_SIGNALS: readonly NodeJS.Signals[] = [
   "SIGINT",
   "SIGTERM",
@@ -237,7 +240,7 @@ function buildLeaseRequest(
   return {
     semaphores: [...byKey.values()],
     ...(Object.keys(minimum).length > 0 ? { minimum } : {}),
-    priority: parsed.priority ?? DEFAULT_PRIORITY,
+    ...(parsed.priority !== undefined ? { priority: parsed.priority } : {}),
     waitLimitMs: parsed.waitMs ?? DEFAULT_WAIT_MS,
   };
 }
@@ -296,6 +299,7 @@ async function leaseRun(parsed: ParsedArgs): Promise<number> {
     throw new Error("lease run requires a command after --");
   }
   const request = buildLeaseRequest(parsed, "run");
+  const priority = request.priority ?? leasePriorityFromEnv(process.env);
   const acquired = await acquireWithSignalAbort(
     request,
     process.pid,
@@ -307,12 +311,10 @@ async function leaseRun(parsed: ParsedArgs): Promise<number> {
 
   const lease = acquired.lease;
   try {
-    return await runCommandUnderLease(
-      executable,
-      argv.slice(1),
-      lease,
-      leaseCpusEnv(request, lease),
-    );
+    return await runCommandUnderLease(executable, argv.slice(1), lease, {
+      ...leaseCpusEnv(request, lease),
+      [LEASE_PRIORITY_ENV]: String(priority),
+    });
   } finally {
     await lease.release();
   }
@@ -346,6 +348,7 @@ async function leaseAcquire(
     );
   }
   const request = buildLeaseRequest(parsed, "acquire");
+  const priority = request.priority ?? leasePriorityFromEnv(process.env);
   const owner = scriptOwnerPid(callerPid);
   const acquired = await acquireWithSignalAbort(
     request,
@@ -365,6 +368,7 @@ async function leaseAcquire(
       JSON.stringify({
         id: lease.id,
         ownerPid: lease.ownerPid,
+        priority,
         semaphores: lease.semaphores,
         ...(lease.minimum !== undefined ? { minimum: lease.minimum } : {}),
         grantedAt: lease.grantedAt,

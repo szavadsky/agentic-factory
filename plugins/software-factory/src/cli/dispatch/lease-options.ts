@@ -79,7 +79,8 @@ export const priority: ValueOptionSpec = {
   type: "string",
   flag: "--priority",
   value: "<n>",
-  description: "Queue priority rank (lower served first; default 0)",
+  description:
+    "Queue priority rank (lower served first; default FACTORY_LEASE_PRIORITY, else 0)",
   apply: (result, value) => {
     result.priority = parseFinite("--priority", value);
   },

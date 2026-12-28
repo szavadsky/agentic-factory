@@ -54,7 +54,6 @@ export async function acquireTestsGateLease(options: {
       {
         semaphores: request.semaphores,
         ...(request.minimum !== undefined ? { minimum: request.minimum } : {}),
-        priority: 0,
         waitLimitMs: testsGateWaitMs(env),
       },
       {

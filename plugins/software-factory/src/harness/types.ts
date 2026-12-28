@@ -268,6 +268,8 @@ export interface TurnRequest {
    * (response, no-progress, abort). Absent means no wait log is shared.
    */
   waitsPath?: string;
+  /** Extra child-process environment entries for this turn. */
+  env?: Record<string, string>;
   /**
    * Mid-turn silence probe (FI-103): text the adapter sends when no-progress
    * fires on a probeable harness, and the lenient Silent N

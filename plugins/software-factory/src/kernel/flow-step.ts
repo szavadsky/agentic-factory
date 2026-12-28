@@ -47,6 +47,7 @@ import type {
 import { openTaskWorktree } from "./flow-worktree.js";
 import { preexistingWithLedger } from "./gate-identity-ledger.js";
 import { abortMerge, prepareResolve } from "./merge-conflict.js";
+import { taskLeasePriority } from "./next.js";
 import { isStoppedTaskSettlerStep } from "./pending-signal.js";
 import { isAcceptanceStep, isVerdictStep } from "./review.js";
 import type { DrainController } from "./signals.js";
@@ -260,6 +261,7 @@ async function prepareResolveStage(
       run.ensured.path,
       run.preexisting,
       run.records,
+      taskLeasePriority(run.state, run.runtime.configs.process.flows),
     );
   }
   run.resolve = prepared;

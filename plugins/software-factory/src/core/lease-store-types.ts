@@ -114,8 +114,8 @@ export interface ResourceProbeDeps {
 export interface LeaseRequest {
   semaphores: readonly LeaseSemaphoreRequest[];
   minimum?: LeaseResourceMinimum;
-  /** Kernel priority rank; lower numbers are served first, then arrival order. */
-  priority: number;
+  /** Absent defaults to FACTORY_LEASE_PRIORITY, else 0. */
+  priority?: number;
   /** Maximum time spent waiting in the queue before failing with a timeout. */
   waitLimitMs: number;
 }

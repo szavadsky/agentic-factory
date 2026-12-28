@@ -4,6 +4,7 @@
  * of its semaphores, and only that run is adjudicated.
  */
 import type { CheckResult } from "../core/checks/types.js";
+import { resolveLeasePriority } from "../core/lease-priority.js";
 import { hasResourceMinimum } from "../core/lease-resources.js";
 import {
   acquireLease,
@@ -160,6 +161,7 @@ async function acquireGateLease(
   request: GateLeaseRequest,
   signal: AbortSignal | undefined,
   waitMs: number,
+  priority: number,
 ): Promise<Lease | undefined> {
   if (request.semaphores.length === 0 && !hasResourceMinimum(request.minimum)) {
     return undefined;
@@ -171,7 +173,7 @@ async function acquireGateLease(
         ...(hasResourceMinimum(request.minimum)
           ? { minimum: request.minimum }
           : {}),
-        priority: 0,
+        priority,
         waitLimitMs: waitMs,
       },
       { signal, writeLeaseFile: true },
@@ -252,8 +254,10 @@ export async function runGateHolding(
   waitMs: number | undefined,
   run: (lease?: Lease) => Promise<DeclaredGateRun>,
   leaseOptions?: GateLeaseOptions,
+  leasePriority?: number,
 ): Promise<DeclaredGateRun> {
   const names = gate.semaphores ?? [];
+  const priority = resolveLeasePriority(leasePriority);
   const leaseRequest = gateLeaseFor(gate, semaphores, leaseOptions);
   const aloneRequest: GateLeaseRequest = {
     ...leaseRequest,
@@ -274,6 +278,7 @@ export async function runGateHolding(
         alone ? aloneRequest : leaseRequest,
         signal,
         waitMs ?? (alone ? GATE_ALONE_WAIT_MS : GATE_SEMAPHORE_WAIT_MS),
+        priority,
       );
       if (signal?.aborted) throw new AcquireAborted();
       return await run(lease);
