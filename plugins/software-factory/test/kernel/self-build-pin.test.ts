@@ -9,16 +9,14 @@ import {
   isSelfBuildRepo,
   PIN_GATE_FILE,
   redPromotionWarning,
-  unpromotedBuildFinding,
 } from "../../src/kernel/preflight/pin.js";
 import { linkDir } from "../helpers/dir-link.js";
-import { PIN_TEST_REV, pinDir } from "../helpers/pin-gate.js";
+import { pinDir } from "../helpers/pin-gate.js";
 import { testPriceSource } from "../helpers/price-source.js";
 import { makeTmp } from "../helpers/tmp.js";
 import { cleanup, doneHarness, type E2EGoal, makeGoal } from "./e2e-helpers.js";
 
 const PACKAGE_ROOT = path.resolve(import.meta.dir, "../..");
-const REV = PIN_TEST_REV;
 
 function writeFakePkgScripts(
   goal: E2EGoal,
@@ -130,45 +128,20 @@ describe("self-build launch checks its own build", () => {
     }
   });
 
-  it("refuses an unpromoted self-build tree with no pin and beside an installed green pin", async () => {
-    const root = makeTmp("factory-self-unpromoted-");
-    const pins = path.join(root, "pins");
+  it("launches a self-build straight from its checkout when no pin build is named", async () => {
+    const root = makeTmp("factory-self-checkout-");
     const goal = makeGoal();
     try {
       markSelfBuild(goal);
-      await withPinRoot(pins, async () => {
-        await expect(
-          runGoal({
-            repo: goal.repo.dir,
-            goal: "demo",
-            iterations: 1,
-            harnesses: { fake: doneHarness() },
-            priceSource: testPriceSource(goal.repo.dir),
-          }),
-        ).rejects.toThrow(/bootstrap\/promote\.sh/);
-        expect(unpromotedBuildFinding(PACKAGE_ROOT, pins).message).toContain(
-          "no promoted build installed",
-        );
-        expect(fs.existsSync(path.join(goal.goalDir, "records"))).toBe(false);
-
-        const green = pinDir(root);
-        linkDir(green, path.join(pins, "current"));
-        const beside = unpromotedBuildFinding(PACKAGE_ROOT, pins);
-        expect(beside.refuses).toBe(true);
-        expect(beside.message).toContain("bootstrap/promote.sh");
-        expect(beside.message).toContain(
-          `promoted build installed at ${fs.realpathSync(green)}`,
-        );
-        await expect(
-          runGoal({
-            repo: goal.repo.dir,
-            goal: "demo",
-            iterations: 1,
-            harnesses: { fake: doneHarness() },
-            priceSource: testPriceSource(goal.repo.dir),
-          }),
-        ).rejects.toThrow(/promoted build installed/);
-        expect(fs.existsSync(path.join(goal.goalDir, "records"))).toBe(false);
+      await withPinRoot(path.join(root, "pins"), async () => {
+        const result = await runGoal({
+          repo: goal.repo.dir,
+          goal: "demo",
+          iterations: 1,
+          harnesses: { fake: doneHarness() },
+          priceSource: testPriceSource(goal.repo.dir),
+        });
+        expect(result.stop).toBe("done");
       });
     } finally {
       cleanup(goal);
@@ -356,29 +329,4 @@ describe("self-build launch checks its own build", () => {
       fs.rmSync(root, { recursive: true, force: true });
     }
   });
-
-  it.skipIf(process.platform === "win32")(
-    "exits non-zero before any goal write when running a self-build from an unpromoted tree beside a green pin",
-    () => {
-      const root = makeTmp("factory-self-cli-unpromoted-");
-      const pins = path.join(root, "pins");
-      const goal = makeGoal();
-      try {
-        markSelfBuild(goal);
-        const green = pinDir(root, REV);
-        linkDir(green, path.join(pins, "current"));
-        const { code, err } = runCliFrom(PACKAGE_ROOT, pins, goal, "run");
-        expect(code).toBe(1);
-        expect(err).toContain("self-build cannot launch from unpromoted tree");
-        expect(err).toContain("bootstrap/promote.sh");
-        expect(err).toContain(
-          `promoted build installed at ${fs.realpathSync(green)}`,
-        );
-        expect(fs.existsSync(path.join(goal.goalDir, "records"))).toBe(false);
-      } finally {
-        cleanup(goal);
-        fs.rmSync(root, { recursive: true, force: true });
-      }
-    },
-  );
 });

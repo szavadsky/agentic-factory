@@ -40,11 +40,11 @@ import {
   type RunGoalOptions,
 } from "./launch-types.js";
 import { migratePlanBulletSessions } from "./pm/plan-sessions.js";
+import { effectiveFlow } from "./preflight/effective.js";
 import {
   acpxOptionFindings,
   DEFAULT_MIN_TMP_FREE_BYTES,
   findingWarning,
-  isSelfBuildRepo,
   PreflightError,
   type PreflightResult,
   pinBuildOf,
@@ -54,9 +54,7 @@ import {
   sameRepoMultiRepoFindings,
   sandboxFindings,
   tmpHeadroom,
-  unpromotedBuildFinding,
 } from "./preflight.js";
-import { effectiveFlow } from "./preflight/effective.js";
 import { loadPrompts } from "./prompts.js";
 import { loadPoolResets } from "./quota-pools.js";
 import { scriptMeta } from "./record.js";
@@ -74,14 +72,10 @@ import type { KernelRuntime, RepoConfig, SlowFastMode } from "./types.js";
 
 export type { PreparedLaunch } from "./launch-setup-types.js";
 
-/** The pin gate this launch runs under: the named build, the running pin, or a refusal on an unpromoted self-build tree. */
-function pinFindingFor(
-  opts: RunGoalOptions,
-  selfBuild: boolean,
-): ReturnType<typeof pinFinding> {
+/** The pin gate this launch runs under: the named build, or the running package when it is a pin. */
+function pinFindingFor(opts: RunGoalOptions): ReturnType<typeof pinFinding> {
   const build = opts.pinBuild ?? pinBuildOf(packageRoot);
-  if (build !== undefined) return pinFinding(build);
-  return selfBuild ? unpromotedBuildFinding(packageRoot) : undefined;
+  return build === undefined ? undefined : pinFinding(build);
 }
 
 /** Step of the script record that keeps one preflight warning for `factory status`. */
@@ -380,8 +374,7 @@ async function prepareRun(
   opts: RunGoalOptions,
   setup: LaunchSetup,
 ): Promise<PreparedLaunch> {
-  const primaryRepo = setup.repoPaths[0]?.repoRoot ?? setup.target.root;
-  const pin = pinFindingFor(opts, isSelfBuildRepo(primaryRepo));
+  const pin = pinFindingFor(opts);
   if (pin?.refuses) throw new LaunchError(pin.message);
   // The lock and its signal handlers come first: a concurrent launch of the
   // same goal fails here, before any store, session or run-log write, and a
