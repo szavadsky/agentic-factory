@@ -3,7 +3,7 @@
 import type { StepEnv } from "../acceptance/types.js";
 import type { Steer } from "../mailbox.js";
 import { goalPlan, type PlanFile, resolvePlan } from "../plan-file.js";
-import { DEFAULT_HIERARCHY_DEPTH, type KernelRuntime } from "../types.js";
+import { DEFAULT_HIERARCHY_DEPTH } from "../types.js";
 import type { PmScope, SteerScopeGroup } from "./types.js";
 import type { ClaimedSteer } from "./turn-check-types.js";
 

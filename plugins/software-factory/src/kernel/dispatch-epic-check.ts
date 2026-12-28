@@ -28,7 +28,7 @@ import {
   type PlanCheckTurn,
 } from "./plan-check.js";
 import { epicPmScopes } from "./pm.js";
-import type { Cause, State, StepRecord } from "./types.js";
+import type { Cause, State } from "./types.js";
 
 /** The epics a PM owns and whose tasks still have open work, in register order. */
 function openCheckerEpics(state: DispatchState, snapshot: State): string[] {

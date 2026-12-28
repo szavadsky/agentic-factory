@@ -13,7 +13,7 @@ import {
 } from "../../src/kernel/dispatch.js";
 import { PLAN_CHECK_STEP } from "../../src/kernel/plan-check.js";
 import { noBound } from "../helpers/consult-bound.js";
-import { cause, causeText, task } from "./helpers.js";
+import { causeText, task } from "./helpers.js";
 import {
   cleanupFlowRepo,
   type FlowRepoOptions,

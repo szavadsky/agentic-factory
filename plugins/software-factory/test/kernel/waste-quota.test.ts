@@ -15,7 +15,7 @@ import type { StepRecord } from "../../src/kernel/types.js";
 import { wasteAccounting } from "../../src/kernel/waste.js";
 import { makeTmp } from "../helpers/tmp.js";
 import { cause, rec, script, task } from "./helpers.js";
-import { outcome, pathOf, USAGE } from "./waste-accounting-fixtures.js";
+import { pathOf, USAGE } from "./waste-accounting-fixtures.js";
 
 const ROLE_BY_STEP = {
   implement: "implementer",

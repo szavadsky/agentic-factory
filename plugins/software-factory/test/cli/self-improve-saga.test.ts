@@ -95,7 +95,7 @@ function layerSlugs(
  * makes the static validation see a registered harness without a live model;
  * the launch injects the fake under the same id.
  */
-function proofRunYaml(repo: TmpRepo, dir: string): string {
+function proofRunYaml(dir: string): string {
   const aliases = [
     "architect",
     "assess",
@@ -149,10 +149,10 @@ interface RunLayer {
 }
 
 /** The runbook's `$RUN`: a live run layer outside the proof repository. */
-function externalRunLayer(repo: TmpRepo): RunLayer {
+function externalRunLayer(): RunLayer {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "saga-run-"));
   const file = path.join(dir, "run.yaml");
-  fs.writeFileSync(file, proofRunYaml(repo, dir), "utf8");
+  fs.writeFileSync(file, proofRunYaml(dir), "utf8");
   return {
     file,
     cleanup: () => fs.rmSync(dir, { recursive: true, force: true }),
@@ -277,7 +277,7 @@ function launchHarness(goalDir: string): FakeHarness {
  */
 async function preparesAndValidatesFixture(): Promise<void> {
   const repo = proofRepo();
-  const run = externalRunLayer(repo);
+  const run = externalRunLayer();
   try {
     const intent = fs.readFileSync(FIXTURE.intent, "utf8");
     const layers = layersOf(intent);
@@ -334,7 +334,7 @@ async function preparesAndValidatesFixture(): Promise<void> {
 /** One launch of the fixture intent reaches depth 2: a subarchitect per layer. */
 async function runsFixtureAtDepthTwo(): Promise<void> {
   const repo = proofRepo();
-  const run = externalRunLayer(repo);
+  const run = externalRunLayer();
   const goal = "bookmarks";
   const goalDir = path.join(repo.dir, `.factory/artifacts/${goal}`);
   try {

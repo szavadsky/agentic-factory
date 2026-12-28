@@ -247,7 +247,7 @@ function registerPMTurnReconciliationPart3(): void {
 
 function registerPMTurnReconciliationPart4(): void {
   it("restores an open task file the PM deletes and rejects the turn", async () => {
-    const { root, runtime, fake, planPath } = await pmSetup();
+    const { root, runtime, fake } = await pmSetup();
     try {
       const alpha = simpleTask("alpha", "alpha.txt");
       await runtime.store.writeTask(

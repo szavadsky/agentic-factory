@@ -2,13 +2,7 @@
 
 import type { StepEnv } from "../../acceptance/types.js";
 import { formatSteerRoute, isArchitectRoute } from "../../mailbox.js";
-import type {
-  KernelRuntime,
-  Outcome,
-  State,
-  SteerRoute,
-  TaskFile,
-} from "../../types.js";
+import type { Outcome, State, SteerRoute, TaskFile } from "../../types.js";
 import {
   architectHoldProblem,
   selfHoldProblem,

@@ -1,6 +1,5 @@
 import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
-import path from "node:path";
 import yaml from "yaml";
 import { FakeHarness, fakeTurnResult } from "../../src/harness/fake/index.js";
 import { runAgentTurn } from "../../src/kernel/agent.js";

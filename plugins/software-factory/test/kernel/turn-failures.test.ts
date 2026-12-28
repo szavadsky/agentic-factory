@@ -7,13 +7,12 @@ import {
   fakeTurnResult,
 } from "../../src/harness/fake/index.js";
 import type { TurnResult } from "../../src/harness/types.js";
-import { formatCause } from "../../src/kernel/cause.js";
 import { derive } from "../../src/kernel/derive.js";
 import { runDispatch } from "../../src/kernel/dispatch.js";
 import { infraPath } from "../../src/kernel/infra.js";
 import { ensureTaskWorktree, treeSha } from "../../src/kernel/worktree.js";
 import { noBound } from "../helpers/consult-bound.js";
-import { cause, causeText, task } from "./helpers.js";
+import { causeText, task } from "./helpers.js";
 import {
   cleanupFlowRepo,
   makeRuntime,
@@ -382,9 +381,6 @@ function registerTurnFailuresOutcomeCrashAndWallClockHandlingPart8(): void {
         const taskFile = task("a", { scope: ["a.txt"] });
         await writeTask(runtime, taskFile);
         const wtPath = (await ensureTaskWorktree(runtime, taskFile)).path;
-        const startHead = repo
-          .git(["rev-parse", "HEAD"], { cwd: wtPath })
-          .stdout.trim();
         const startTree = await treeSha(wtPath);
 
         const result = await runDispatch(runtime, { ...noBound, iteration: 1 });

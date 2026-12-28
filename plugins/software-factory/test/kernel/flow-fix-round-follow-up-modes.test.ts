@@ -8,7 +8,6 @@ import {
 } from "../../src/harness/fake/index.js";
 import type { Caps } from "../../src/harness/types.js";
 import { formatCause } from "../../src/kernel/cause.js";
-import { derive } from "../../src/kernel/derive.js";
 import { runDispatch } from "../../src/kernel/dispatch.js";
 import { RESUME_FALLBACK_STEP } from "../../src/kernel/flow-context-sessions.js";
 import { noBound } from "../helpers/consult-bound.js";

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
-import { FakeHarness, fakeTurnResult } from "../../src/harness/fake/index.js";
+import { fakeTurnResult } from "../../src/harness/fake/index.js";
 import type { BaselineResult } from "../../src/kernel/baseline-types.js";
 import {
   beginPendingBaseCheck,

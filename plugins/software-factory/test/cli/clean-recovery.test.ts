@@ -1,6 +1,5 @@
 import { describe, expect, it, spyOn } from "bun:test";
 import fs from "node:fs";
-import os from "node:os";
 import path from "node:path";
 import { dispatch } from "../../src/cli/dispatch.js";
 import { getRunLockPath, isRunLockFree } from "../../src/cli/lock.js";

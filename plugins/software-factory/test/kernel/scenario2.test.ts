@@ -2,7 +2,6 @@ import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
 import { fakeTurnResult } from "../../src/harness/fake/index.js";
-import { formatCause } from "../../src/kernel/cause.js";
 import { next } from "../../src/kernel/next.js";
 import { writeIterationSummary } from "../../src/kernel/summary.js";
 import { causeText, task } from "./helpers.js";

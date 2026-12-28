@@ -1,7 +1,7 @@
 import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
-import { FakeHarness, fakeTurnResult } from "../../src/harness/fake/index.js";
+import { FakeHarness } from "../../src/harness/fake/index.js";
 import { runBoundary } from "../../src/kernel/boundary.js";
 import {
   contextDataRelPath,
@@ -24,12 +24,7 @@ import { emptyWasteCounts } from "../../src/kernel/waste.js";
 import { makeTmp } from "../helpers/tmp.js";
 import { scriptBoundaryFollowThrough } from "./boundary-helpers.js";
 import { rec, task } from "./helpers.js";
-import {
-  cleanupFlowRepo,
-  makeRuntime,
-  setupFlowRepo,
-  whenTurn,
-} from "./s2-helpers.js";
+import { cleanupFlowRepo, makeRuntime, setupFlowRepo } from "./s2-helpers.js";
 import { outcome } from "./test-env.js";
 
 const PLAN = `# Milestone 1

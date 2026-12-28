@@ -5,7 +5,6 @@
  * reconciliation.
  */
 import fs from "node:fs";
-import { git } from "../core/git/exec.js";
 import { logger } from "../core/logger.js";
 import { recordedGoalStart } from "./baseline.js";
 import { formatCause, makeCause } from "./cause.js";

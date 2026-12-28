@@ -18,7 +18,6 @@ function output(stop: Stop, value = "ok"): AttemptOutput<string> {
 
 const quota: Stop = { kind: "infra", cause: "quota" };
 const rate: Stop = { kind: "infra", cause: "rate" };
-const auth: Stop = { kind: "infra", cause: "auth" };
 const crash: Stop = { kind: "infra", cause: "crash" };
 const done: Stop = { kind: "done" };
 

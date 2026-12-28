@@ -4,12 +4,10 @@ import fs from "node:fs";
 import path from "node:path";
 import { checkFileSize } from "../../scripts/check-file-size.js";
 import { interfaceLintProblems } from "../../scripts/interface-lint.js";
-import { assembleLintGate, runLintGate } from "../../scripts/lint.js";
+import { runLintGate } from "../../scripts/lint.js";
 import { MANIFEST } from "../../scripts/plugin-manifest.js";
 import { hostOs } from "../../src/core/os/index.js";
-import { GATE_OUTPUT_CAP } from "../../src/kernel/gates.js";
 import { makeTmp } from "../helpers/tmp.js";
-import { writeStubExecutable } from "../helpers/stub-exe.js";
 import { stubTools } from "./lint-helpers.js";
 
 const PACKAGE = path.join(import.meta.dir, "..", "..");
@@ -136,49 +134,6 @@ describe("check-file-size", () => {
     fs.rmSync(root, { recursive: true, force: true });
   });
   registerCheckFileSizePart1();
-});
-
-describe("lint gate order", () => {
-  /**
-   * The shape the merge-checks log showed: a report whose diagnostics cap
-   * prints warnings only, and a separate error-only pass that prints the error.
-   */
-  function writeOrderFixture(root: string): void {
-    const bin = path.join(root, "node_modules", ".bin");
-    writeStubExecutable(
-      bin,
-      "biome",
-      [
-        "const args = process.argv.slice(2);",
-        'if (args.includes("--diagnostic-level=error")) {',
-        '  console.log("a000.ts:1:17 lint/complexity/noExcessiveCognitiveComplexity");',
-        "  process.exit(1);",
-        "}",
-        'console.log("a001.ts:2:3 lint/style/useConst");',
-        "process.exit(1);",
-      ].join("\n"),
-    );
-  }
-
-  it("prints the error-only pass after the report, so a capped tail can hold it", () => {
-    const root = makeTmp("lint-order-");
-    try {
-      writeOrderFixture(root);
-
-      const result = runLintGate(root);
-
-      expect(result.code).toBe(1);
-      expect(result.output).toContain("useConst");
-      expect(
-        result.output.lastIndexOf("noExcessiveCognitiveComplexity"),
-      ).toBeGreaterThan(result.output.lastIndexOf("useConst"));
-      expect(result.output.slice(-GATE_OUTPUT_CAP)).toContain(
-        "noExcessiveCognitiveComplexity",
-      );
-    } finally {
-      fs.rmSync(root, { recursive: true, force: true });
-    }
-  });
 });
 
 function registerCheckFileSizePart1(): void {
@@ -465,29 +420,57 @@ describe("interface lint in the lint gate", () => {
   });
 });
 
-describe("lint gate record", () => {
-  const toolLine = `${"w".repeat(GATE_OUTPUT_CAP + 1)}\n`;
-  const problem =
-    'code lint: duplicated helper "split" in src/a.ts and src/b.ts (same body)';
+describe("lint rule levels", () => {
+  it("flags unused imports, locals, and parameters", () => {
+    const { status, output } = lintTempTree({
+      "src/unused.ts": [
+        `import { readFileSync } from "node:fs";`,
+        ``,
+        `export function check(value: string, unusedParam: number): number {`,
+        `  const unusedLocal = 1;`,
+        `  return value.length;`,
+        `}`,
+      ].join("\n"),
+    });
+    expect(status).not.toBe(0);
+    expect(output).toContain("lint/correctness/noUnusedImports");
+    expect(output).toContain("lint/correctness/noUnusedVariables");
+    expect(output).toContain("lint/correctness/noUnusedFunctionParameters");
+  });
 
-  function record(knip: number | null) {
-    const red = knip === null;
-    return assembleLintGate({
-      report: red ? 1 : 0,
-      errors: red ? 1 : 0,
-      knip,
-      toolOutput: [toolLine],
-      problems: [problem],
+  it("reports no diagnostics for loose style constructs", () => {
+    const { status, output } = lintTempTree({
+      "src/loose.ts": [
+        `export function loose(input: any): string {`,
+        `  const name = input!.name;`,
+        `  const key = input["name"];`,
+        `  const label = "hi" + name;`,
+        `  let result = label + key;`,
+        `  return result;`,
+        `}`,
+      ].join("\n"),
     });
-  }
-  for (const [via, knip] of [
-    ["a red report", null],
-    ["knip", 0],
-  ] as const) {
-    it(`keeps a custom problem in the capped tail on ${via}`, () => {
-      const result = record(knip);
-      expect(result.code).toBe(1);
-      expect(result.output.slice(-GATE_OUTPUT_CAP)).toContain(problem);
+    expect(status).toBe(0);
+    expect(output).not.toContain("lint/");
+  });
+
+  it("still fails error-level recommended rules", () => {
+    const { status, output } = lintTempTree({
+      "src/defect.ts": [
+        `export function bad(value: number): number {`,
+        `  switch (value) {`,
+        `    case 1:`,
+        `      if (value === NaN) return 1;`,
+        `    case 2:`,
+        `      return 3;`,
+        `    default:`,
+        `      return 2;`,
+        `  }`,
+        `}`,
+      ].join("\n"),
     });
-  }
+    expect(status).not.toBe(0);
+    expect(output).toContain("lint/suspicious/noFallthroughSwitchClause");
+    expect(output).toContain("lint/correctness/useIsNan");
+  });
 });

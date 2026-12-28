@@ -153,7 +153,7 @@ function registerPMTurnReconciliationPart6(): void {
 
 function registerPMTurnReconciliationPart7(): void {
   it("retries once de novo on the same alias with the findings and the plan instruction", async () => {
-    const { root, runtime, fake, planPath } = await pmSetup();
+    const { root, runtime, fake } = await pmSetup();
     try {
       fake.script((req, ctx) => {
         expect(req.session).toBeUndefined();
@@ -206,9 +206,7 @@ function registerPMTurnReconciliationPart7(): void {
 
 function registerPMTurnReconciliationPart8(): void {
   it("climbs from base-tier failed and blocked answers with their reasons as findings", async () => {
-    const { root, runtime, fake, planPath } = await pmLadderSetup([
-      "escalation",
-    ]);
+    const { root, runtime, fake } = await pmLadderSetup(["escalation"]);
     try {
       const scope1 = await climbsFromBaseTierFailedBlockedPart1(
         fake,
@@ -224,9 +222,7 @@ function registerPMTurnReconciliationPart8(): void {
 
 function registerPMTurnReconciliationPart9(): void {
   it("climbs to the escalateTo alias with a broader mandate after two failures", async () => {
-    const { root, runtime, fake, planPath } = await pmLadderSetup([
-      "escalation",
-    ]);
+    const { root, runtime, fake } = await pmLadderSetup(["escalation"]);
     try {
       fake.script((req, ctx) => {
         writeInvalidTask(runtime);
@@ -278,7 +274,7 @@ function registerPMTurnReconciliationPart9(): void {
 
 function registerPMTurnReconciliationPart10(): void {
   it("stops on an escalated blocked answer and runs no further rung", async () => {
-    const { root, runtime, fake, planPath } = await pmLadderSetup([
+    const { root, runtime, fake } = await pmLadderSetup([
       "escalation",
       "deeper",
     ]);

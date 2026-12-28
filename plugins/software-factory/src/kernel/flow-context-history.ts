@@ -23,12 +23,7 @@ import {
   isVerdictStep,
   validateRunBefore,
 } from "./review.js";
-import type {
-  FlowDefinition,
-  StepRecord,
-  TaskFile,
-  TaskState,
-} from "./types.js";
+import type { FlowDefinition, StepRecord, TaskFile } from "./types.js";
 
 /** The step's ended agent sessions for this task, oldest first. */
 export function resumePriors(

@@ -6,7 +6,7 @@ import {
   recordTestRuntimes,
   testRuntimeComparison,
 } from "../../src/kernel/test-runtimes.js";
-import { basePackInput, script, task } from "./helpers.js";
+import { basePackInput, script } from "./helpers.js";
 import { cleanupFlowRepo, makeRuntime, setupFlowRepo } from "./s2-helpers.js";
 
 describe("tester tier comparison", () => {

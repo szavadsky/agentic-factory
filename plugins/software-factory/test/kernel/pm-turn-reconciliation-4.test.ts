@@ -133,7 +133,7 @@ function registerPMTurnReconciliationPart17(): void {
 
 function registerPMTurnReconciliationPart18(): void {
   it("fails every rung naming task files when PM turns deliver no outcome", async () => {
-    const { root, runtime, fake, planPath } = await pmSetup();
+    const { root, runtime, fake } = await pmSetup();
     try {
       // Two rungs, each an attempt plus the default one reminder.
       for (let i = 0; i < 4; i++) {
@@ -212,9 +212,7 @@ function registerPMLadderBaselinePart1(): void {
 
 function registerPMLadderBaselinePart2(): void {
   it("escalates on a finding the turn introduced", async () => {
-    const { root, runtime, fake, planPath } = await pmLadderSetup([
-      "escalation",
-    ]);
+    const { root, runtime, fake } = await pmLadderSetup(["escalation"]);
     try {
       pmWriteTaskText(runtime, simpleTask("b", "b.txt", { deps: ["missing"] }));
       const state = derive(
@@ -262,7 +260,7 @@ function registerPMLadderBaselinePart2(): void {
 
 function registerPMLadderBaselinePart3(): void {
   it("routes only the baseline findings a clean rung left standing", async () => {
-    const { root, runtime, fake, planPath } = await pmSetup();
+    const { root, runtime, fake } = await pmSetup();
     try {
       pmWriteTaskText(
         runtime,

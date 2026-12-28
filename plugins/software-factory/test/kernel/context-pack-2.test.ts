@@ -188,8 +188,6 @@ function registerContextPackPart6(): void {
   });
 }
 
-const tasks = [task("a"), task("b", { deps: ["a"] })];
-
 function registerContextPackPart8(): void {
   it("renders each spike finding as a pointer and size, never a body", () => {
     const spikes = [task("probe", { kind: "spike", flow: "spike" })];

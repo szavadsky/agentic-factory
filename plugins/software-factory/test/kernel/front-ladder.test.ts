@@ -26,7 +26,7 @@ import {
   writePack,
 } from "./front-ladder-helpers.js";
 import { causeText } from "./helpers.js";
-import { goalCheckout, scriptStallLeave, whenTurn } from "./s2-helpers.js";
+import { scriptStallLeave, whenTurn } from "./s2-helpers.js";
 import { outcome } from "./test-env.js";
 import { promptWithFolder } from "./launch-folder-helpers.js";
 
@@ -358,7 +358,6 @@ function registerFrontLadderPart10(): void {
   it("finishes approved no-change with no incident record when a trivial turn writes only the goal checkout", async () => {
     const goal = makeGoal({ classYaml: null });
     try {
-      const checkout = goalCheckout(goal.repo, "demo");
       const harness = new FakeHarness({ id: "fake" });
       harness.script(trivialFront(goal, "tiny"));
       harness.script((req, ctx) => {

@@ -18,7 +18,7 @@ import { finishChecks, finishWithInfraError, startChecks } from "../record.js";
 import type { Cause, KernelRuntime, StepRecord, TaskFile } from "../types.js";
 import { mergeTreeTuple, removeMergeScratches } from "../worktree.js";
 import { failMerge, judgedChecks } from "./merge.js";
-import type { MergeChecksOutcome, MergePlan, MergeResult } from "./types.js";
+import type { MergeChecksOutcome, MergePlan } from "./types.js";
 
 /** The recorded green run for this tree, when the merge may reuse it. */
 function judgedMergeChecks(

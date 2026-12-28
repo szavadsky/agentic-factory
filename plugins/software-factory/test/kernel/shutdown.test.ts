@@ -2,10 +2,8 @@ import { describe, expect, it } from "bun:test";
 import { spawn } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
-import { waitForPids } from "../helpers/process.js";
 import { makeTmp } from "../helpers/tmp.js";
 import { hostOs } from "../../src/core/os/index.js";
-import { runProcess } from "../../src/core/proc.js";
 import {
   registerChildGroup,
   terminateAllChildGroups,

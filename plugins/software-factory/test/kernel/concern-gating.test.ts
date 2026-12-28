@@ -2,7 +2,6 @@ import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
 import { recordedConcernId } from "../../src/core/concerns.js";
 import { forwardConcernId } from "../../src/kernel/concern-identities.js";
-import { FakeHarness } from "../../src/harness/fake/index.js";
 import { prepareBoundary } from "../../src/kernel/boundary-stage.js";
 import { makeCause } from "../../src/kernel/cause.js";
 import { CICD_ESCALATION_STEP } from "../../src/kernel/cicd-repair-types.js";

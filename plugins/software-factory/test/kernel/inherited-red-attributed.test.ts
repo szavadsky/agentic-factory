@@ -19,15 +19,10 @@ import { promptVars } from "../../src/kernel/flow-context-vars.js";
 import { preflight } from "../../src/kernel/preflight.js";
 import { finishChecks, startChecks } from "../../src/kernel/record.js";
 import { createFolderStore } from "../../src/kernel/store.js";
-import type {
-  FlowDefinition,
-  KernelRuntime,
-  StepRecord,
-} from "../../src/kernel/types.js";
+import type { FlowDefinition, StepRecord } from "../../src/kernel/types.js";
 import { makeTmp } from "../helpers/tmp.js";
 import {
   cause,
-  causeText,
   checksRecord,
   promptVarsRuntime,
   rec,

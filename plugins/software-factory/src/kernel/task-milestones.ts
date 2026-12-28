@@ -2,7 +2,7 @@ import type { StepEnv } from "./acceptance/types.js";
 import { planMilestones } from "./plan-file.js";
 import type { PlanMilestone } from "./plan-file-types.js";
 import { designPlanFor } from "./task-design.js";
-import type { KernelRuntime, TaskFile, TaskStatus } from "./types.js";
+import type { TaskFile, TaskStatus } from "./types.js";
 
 /** Whether `later` runs after `earlier`, through any chain of `after:` lines. */
 function runsAfter(

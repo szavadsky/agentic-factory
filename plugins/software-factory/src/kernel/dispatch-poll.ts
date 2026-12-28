@@ -39,13 +39,7 @@ import {
 } from "./mailbox.js";
 import { runSteerPm, steerScopeGroups } from "./pm.js";
 import { syncSeparateHolds } from "./separate-hold.js";
-import type {
-  ArtifactStore,
-  KernelRuntime,
-  State,
-  StepRecord,
-  TaskFile,
-} from "./types.js";
+import type { ArtifactStore, State, StepRecord, TaskFile } from "./types.js";
 
 function urgentOf(urgent: UrgentSteers | undefined): Pick<SteerPoll, "urgent"> {
   return urgent ? { urgent } : {};

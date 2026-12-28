@@ -17,7 +17,6 @@ import {
   mergeScratchRoot,
   resetMergeScratch,
   taskBranchName,
-  taskWorktreesRoot,
 } from "../../src/kernel/worktree.js";
 import { task } from "./helpers.js";
 import {

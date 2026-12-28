@@ -5,10 +5,7 @@ import type { CheckResult } from "../../src/core/checks/types.js";
 import { FakeHarness, fakeTurnResult } from "../../src/harness/fake/index.js";
 import { derive } from "../../src/kernel/derive.js";
 import { runDispatch } from "../../src/kernel/dispatch.js";
-import {
-  type GoalHeadJudgement,
-  judgeGoalHead,
-} from "../../src/kernel/integrate.js";
+import { type GoalHeadJudgement } from "../../src/kernel/integrate.js";
 import {
   stewardCandidates,
   stewardParks,

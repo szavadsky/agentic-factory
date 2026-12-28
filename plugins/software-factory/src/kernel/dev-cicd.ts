@@ -34,7 +34,6 @@ import {
   type OpenDevCicdConcern,
   type StepRecord,
   type TaskFile,
-  type TurnRecord,
 } from "./types.js";
 import { ensureTaskWorktree } from "./worktree.js";
 import { taskWorktreePath } from "./worktree/names.js";
@@ -173,7 +172,6 @@ async function resolveConcernWorktree(
 
 /** Runs the configured commands under a single shared wall; the first failure names its command, and one that outlives the wall is advisory. */
 async function runPipelineCommands(
-  runtime: KernelRuntime,
   commands: readonly string[],
   worktree: string,
   env: Record<string, string>,
@@ -264,13 +262,7 @@ async function runCustomDevPipeline(
     FACTORY_CICD_WORKTREE: worktree,
     FACTORY_CICD_OUTCOME_PATH: outcomePath,
   };
-  const run = await runPipelineCommands(
-    runtime,
-    commands,
-    worktree,
-    env,
-    timeoutSec,
-  );
+  const run = await runPipelineCommands(commands, worktree, env, timeoutSec);
   if ("error" in run) return run;
   const parsed = parseDevPipelineOutput(run.outputs.join("\n"), outcomePath);
   if ("error" in parsed) return parsed;

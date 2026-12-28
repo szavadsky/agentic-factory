@@ -2,7 +2,6 @@ import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
 import { FakeHarness, fakeTurnResult } from "../../src/harness/fake/index.js";
-import { formatCause } from "../../src/kernel/cause.js";
 import { derive } from "../../src/kernel/derive.js";
 import { runDispatch } from "../../src/kernel/dispatch.js";
 import { executeTaskAction } from "../../src/kernel/flow.js";
@@ -15,7 +14,7 @@ import type {
 import { integrationHead } from "../../src/kernel/worktree.js";
 import { noBound } from "../helpers/consult-bound.js";
 import { scriptStewardNoRepair } from "./continuation-helpers.js";
-import { cause, causeText, task } from "./helpers.js";
+import { causeText, task } from "./helpers.js";
 import {
   cleanupFlowRepo,
   goalCheckout,

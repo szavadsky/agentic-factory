@@ -20,11 +20,7 @@ import { promptVars } from "../../src/kernel/flow-context-vars.js";
 import { gateSignatures, newGateFailures } from "../../src/kernel/gates.js";
 import { finishChecks, startChecks } from "../../src/kernel/record.js";
 import { createFolderStore } from "../../src/kernel/store.js";
-import type {
-  KernelRuntime,
-  StepRecord,
-  TaskState,
-} from "../../src/kernel/types.js";
+import type { StepRecord, TaskState } from "../../src/kernel/types.js";
 import {
   checksRecord,
   promptVarsRuntime,

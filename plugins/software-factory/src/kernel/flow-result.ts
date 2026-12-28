@@ -224,7 +224,6 @@ async function settleOutcome(
     await adjudicateStepOutcome(
       runtime,
       task,
-      step,
       flow,
       state,
       meta,
@@ -316,7 +315,6 @@ async function reviewStepOutcome(
 async function adjudicateStepOutcome(
   runtime: KernelRuntime,
   task: TaskFile,
-  step: FlowStep,
   flow: FlowDefinition,
   state: TaskState,
   meta: TaskMeta,

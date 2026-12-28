@@ -366,8 +366,7 @@ function unstartedSiblingRecords(): {
 
 function unstartedSiblingTest(): void {
   it("runs a never-started parallel step once the fix round settles", () => {
-    const { flows, limits, draft, docs, check, review } =
-      unstartedSiblingRecords();
+    const { flows, limits, draft, check, review } = unstartedSiblingRecords();
     const changed = derive(
       [task("a", { flow: "sibling" })],
       [draft(1), check(2), review(3, "changes")],

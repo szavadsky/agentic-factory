@@ -231,7 +231,7 @@ function expectFixturePrices(file: string): void {
 async function expectFixturePreflight(file: string): Promise<void> {
   const f = await fixtureRuntime(file);
   try {
-    const result = await preflight(f.input);
+    await preflight(f.input);
     expect(f.configs.run.harnesses?.["fake-acpx"]?.acpx).toMatchObject({
       agent: "fake-acpx acp",
       raw: true,

@@ -7,11 +7,7 @@ import {
 } from "./architect-session.js";
 import { makeCause } from "./cause.js";
 import { reloadConfigsIfChanged } from "./config-reload.js";
-import {
-  formatPlanFinding,
-  numberedPlanFindings,
-  type PlanReviewPack,
-} from "./context-pack.js";
+import { formatPlanFinding, numberedPlanFindings } from "./context-pack.js";
 import { architectureTarget } from "./flow-context.js";
 import { KERNEL_TURN_STEPS } from "./outcome.js";
 import { resolveRoleAlias } from "./role-alias.js";
@@ -49,7 +45,6 @@ import {
   type ArchitectureFlow,
   type Cause,
   type KernelRuntime,
-  type Outcome,
   type PlanReviewFinding,
   type PlanReviewOutcome,
   type StepRecord,
