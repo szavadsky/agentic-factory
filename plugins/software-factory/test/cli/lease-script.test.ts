@@ -290,10 +290,17 @@ describe("factory lease script form startup ownership", () => {
               initiator.kill("SIGKILL");
               await initiator.exited;
             }
-            fs.writeFileSync(
-              fd,
-              "baseBranch: main\nsemaphores:\n  - name: gate\n    max: 1\n",
-            );
+            try {
+              fs.writeFileSync(
+                fd,
+                "baseBranch: main\nsemaphores:\n  - name: gate\n    max: 1\n",
+              );
+            } catch (error) {
+              // The reader may exit between open and write (two sequential
+              // FIFO reads per acquire); keep serving instead of rejecting.
+              if ((error as NodeJS.ErrnoException).code !== "EPIPE")
+                throw error;
+            }
           } finally {
             fs.closeSync(fd);
           }
