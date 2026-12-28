@@ -223,8 +223,8 @@ export function hasDescendantProcess(
     const parentPid = queue[i]!;
     for (const child of childrenByPpid.get(parentPid) ?? []) {
       if (child.pid === process.pid || visited.has(child.pid)) continue;
-      if (isConsoleHost(child)) continue;
-      if (!ignoredPids.has(child.pid)) return true;
+      // A console host is no work of its own, but a tool can run below it.
+      if (!ignoredPids.has(child.pid) && !isConsoleHost(child)) return true;
       visited.add(child.pid);
       queue.push(child.pid);
     }

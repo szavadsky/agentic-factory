@@ -27,6 +27,25 @@ import { runScript } from "./acpx-turn-liveness-fixtures.js";
 import { BWRAP, bwrapBase } from "./sandbox-helpers.js";
 
 describe("hasDescendantProcess", () => {
+  it("finds a tool below a console host and never counts the host itself", () => {
+    const host: OsProcess = {
+      pid: 200,
+      ppid: 100,
+      pgid: 100,
+      name: "conhost.exe",
+    };
+    const roots = new Set([100]);
+    const table: OsProcess[] = [{ pid: 100, ppid: 1, pgid: 100 }, host];
+    expect(hasDescendantProcess(table, roots, roots)).toBe(false);
+    expect(
+      hasDescendantProcess(
+        [...table, { pid: 300, ppid: 200, pgid: 100, name: "build.exe" }],
+        roots,
+        roots,
+      ),
+    ).toBe(true);
+  });
+
   it("returns true for a direct child of the prompt leader", () => {
     const table: OsProcess[] = [
       { pid: 100, ppid: 1, pgid: 100 },

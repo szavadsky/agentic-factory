@@ -84,28 +84,29 @@ function startLeaseHeartbeat(input: {
   let stopped = false;
   let worker: Worker | undefined;
   let stopping: Promise<void> | undefined;
+  // Bun's Worker.terminate() returns nothing; only `close` says the thread and
+  // its database handle are gone.
+  let closed: Promise<void> | undefined;
   const stop = (): Promise<void> => {
     if (stopping !== undefined) return stopping;
     stopped = true;
-    if (worker === undefined) {
+    if (worker === undefined || closed === undefined) {
       stopping = Promise.resolve();
       return stopping;
     }
-    try {
-      stopping = Promise.resolve(worker.terminate()).then(
-        () => undefined,
-        () => undefined,
-      );
-    } catch {
-      // Worker already gone.
-      stopping = Promise.resolve();
-    }
+    worker.ref?.();
+    worker.terminate();
+    stopping = closed;
     return stopping;
   };
   try {
     worker = new Worker(
       new URL("./lease-heartbeat-worker.ts", import.meta.url),
     );
+    const started = worker;
+    closed = new Promise<void>((resolve) => {
+      started.addEventListener("close", () => resolve());
+    });
     worker.unref?.();
     worker.onmessage = (event: { data?: unknown }) => {
       if (stopped) return;
