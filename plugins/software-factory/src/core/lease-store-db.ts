@@ -36,7 +36,8 @@ CREATE TABLE IF NOT EXISTS leases (
   min_cores REAL,
   min_memory_mb REAL,
   min_cpu_percent REAL,
-  skip_count INTEGER NOT NULL DEFAULT 0
+  skip_count INTEGER NOT NULL DEFAULT 0,
+  waiting_for TEXT
 );
 
 CREATE TABLE IF NOT EXISTS lease_semaphores (
@@ -102,6 +103,21 @@ export function retryOnBusy<T>(fn: () => T): T {
   }
 }
 
+/** Returns whether the `leases` table has the `waiting_for` column. */
+function hasWaitingForColumn(db: Database): boolean {
+  const columns = db
+    .query<{ name: string }, []>("PRAGMA table_info(leases)")
+    .all();
+  return columns.some((col) => col.name === "waiting_for");
+}
+
+/** Adds columns introduced after the initial lease table schema. */
+function migrateLeaseSchema(db: Database): void {
+  if (!hasWaitingForColumn(db)) {
+    db.exec("ALTER TABLE leases ADD COLUMN waiting_for TEXT;");
+  }
+}
+
 /** Opens (and creates/migrates if needed) the SQLite lease database. */
 export function openLeaseDatabase(dbPath: string): Database {
   fs.mkdirSync(path.dirname(dbPath), { recursive: true });
@@ -112,7 +128,10 @@ export function openLeaseDatabase(dbPath: string): Database {
       db.exec("PRAGMA journal_mode = WAL;");
       db.exec("PRAGMA synchronous = NORMAL;");
       db.exec("PRAGMA foreign_keys = ON;");
+    });
+    withImmediateTransaction(db, () => {
       db.exec(SCHEMA_SQL);
+      migrateLeaseSchema(db);
     });
     return db;
   } catch (err) {
@@ -179,11 +198,14 @@ export function loadAllRows(db: Database): {
   leases: LeaseRow[];
   semaphoresByLease: Map<number, SemaphoreRow[]>;
 } {
+  const waitingForExpr = hasWaitingForColumn(db)
+    ? "waiting_for"
+    : "NULL AS waiting_for";
   const leases = db
     .query<LeaseRow, []>(
       `SELECT id, owner_pid, owner_start_time, owner_boot_id, priority,
               enqueued_at, granted_at, state, wait_limit_ms,
-              min_cores, min_memory_mb, min_cpu_percent, skip_count
+              min_cores, min_memory_mb, min_cpu_percent, skip_count, ${waitingForExpr}
          FROM leases
         ORDER BY id ASC`,
     )

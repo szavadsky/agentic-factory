@@ -29,6 +29,83 @@ export interface LeaseResourceMinimum {
   cpuPercent?: number;
 }
 
+/** Resource dimension checked for a lease minimum. */
+export type LeaseResourceKind = "cores" | "memoryMb" | "cpuPercent";
+
+/** One reason a waiting lease request cannot be granted yet. */
+export type LeaseWaitReason =
+  | {
+      kind: "semaphore";
+      scope: string;
+      name: string;
+      held: number;
+      limit: number;
+      /** True when blocked because an earlier starved waiter reserved this key. */
+      reservedByStarved?: boolean;
+    }
+  | {
+      kind: LeaseResourceKind;
+      required: number;
+      available: number;
+      reserved: number;
+      total: number;
+      /** True when blocked because an earlier starved waiter reserved this resource. */
+      reservedByStarved?: boolean;
+    };
+
+/** Static total capacity of this machine. */
+export interface MachineCapacity {
+  totalCores: number;
+  totalMemoryMb: number;
+}
+
+/** Measured machine capacity and currently free resources before live reservations. */
+export interface MachineResourceSnapshot extends MachineCapacity {
+  freeCores: number;
+  freeMemoryMb: number;
+  freeCpuPercent: number;
+}
+
+/** Cumulative resources reserved by currently held live leases. */
+export interface ReservedResources {
+  cores: number;
+  memoryMb: number;
+  cpuPercent: number;
+}
+
+/** One CPU tick snapshot across all logical cores. */
+export interface CpuTimesSample {
+  idle: number;
+  total: number;
+}
+
+/** One resource minimum that exceeds this machine's total capacity. */
+export interface UnmeetableMinimum {
+  resource: LeaseResourceKind;
+  requested: number;
+  total: number;
+  message: string;
+}
+
+/** Injectable OS probes for `sampleMachineResources` and `readMachineCapacity`. */
+export interface ResourceProbeDeps {
+  cpus?: () => {
+    times: {
+      user: number;
+      nice: number;
+      sys: number;
+      idle: number;
+      irq: number;
+    };
+  }[];
+  loadavg?: () => number[];
+  totalmem?: () => number;
+  freemem?: () => number;
+  /** Delay between the two CPU samples when load average reads zero (ms). */
+  cpuSampleMs?: number;
+  sleep?: (ms: number) => Promise<void>;
+}
+
 /** The contract request passed to `acquireLease`. */
 export interface LeaseRequest {
   semaphores: readonly LeaseSemaphoreRequest[];
@@ -74,6 +151,8 @@ export interface LeaseSnapshotEntry {
     declaredIn: string;
   }[];
   minimum?: LeaseResourceMinimum;
+  /** Why this waiting request is currently blocked; omitted when held or unknown. */
+  waitingFor?: LeaseWaitReason[];
 }
 
 /** Read-only snapshot of live leases, waiting requests and conflicts. */
@@ -132,6 +211,8 @@ export interface AcquireLeaseOptions {
   skipLimit?: number;
   /** Called whenever the conflict set affecting this request changes while waiting. */
   onConflict?: (conflicts: readonly LeaseSemaphoreConflict[]) => void;
+  /** Override machine resource sampling for tests or callers with a custom probe. */
+  resources?: () => MachineResourceSnapshot | Promise<MachineResourceSnapshot>;
 }
 
 /** Internal normalized semaphore declaration keyed by `(scope, name)`. */
@@ -142,6 +223,9 @@ export interface NormalizedSemaphore {
   declaredIn: string;
   backpressure: readonly NormalizedBackpressureRule[];
 }
+
+/** Owners holding reservations, keyed by semaphore key `(scope, name)` or resource kind. */
+export type ReservationOwners<K extends string = string> = Map<K, Set<number>>;
 
 /** Internal SQLite row shape for the `leases` table. */
 export interface LeaseRow {
@@ -158,6 +242,7 @@ export interface LeaseRow {
   min_memory_mb: number | null;
   min_cpu_percent: number | null;
   skip_count: number;
+  waiting_for: string | null;
 }
 
 /** Internal SQLite row shape for the `lease_semaphores` table. */

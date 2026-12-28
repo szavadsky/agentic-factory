@@ -102,7 +102,8 @@ Compatibility note: launching from the manifest repo itself (rather than a works
 `.factory/artifacts`; multi-repo override as above), `artifacts` (`backend` `folder`/`same-repo`/`git-repo`,
 optional `root`, `remote` only for `git-repo`), `identity` (`name`, `email`),
 `setup` (commands), `devPipeline`, `gates` (each: `id`, `command`,
-optional `semaphores`, `timeoutSec`, `windowsTimeoutSec`, `advisory`,
+optional `semaphores`, `minimum` (`cores`, `memoryMb`, `cpuPercent`),
+`timeoutSec`, `windowsTimeoutSec`, `advisory`,
 `tier` `fast`/`slow`, `describe`, `env`, `format` with
 `junit`/`ctrf`/`sarif`/`regex{pattern, tool?, rule?, severity?}`/`noise`),
 `semaphores`, `requireGates` (default `true`),

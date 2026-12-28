@@ -49,12 +49,22 @@ const gateRegexSchema = z
   .strict();
 /** The gate tiers; the repo config and the infra report share this vocabulary. */
 export const gateTierSchema = z.enum(["fast", "slow"]);
+const gateMinimumSchema = z
+  .object({
+    cores: z.number().nonnegative().finite().optional(),
+    memoryMb: z.number().nonnegative().finite().optional(),
+    cpuPercent: z.number().min(0).max(100).finite().optional(),
+  })
+  .strict();
+
 const gateSchema = z
   .object({
     id: z.string().min(1),
     command: z.string().min(1),
     /** Semaphores this gate holds for its command; names are global across layers. */
     semaphores: z.array(z.string().min(1)).optional(),
+    /** Minimum free machine resources this gate's lease reserves. */
+    minimum: gateMinimumSchema.optional(),
     /** Per-gate wall in seconds; non-positive falls back to the 900 s default. */
     timeoutSec: z.number().optional(),
     /** Per-gate wall on Windows in seconds; overrides timeoutSec there. */

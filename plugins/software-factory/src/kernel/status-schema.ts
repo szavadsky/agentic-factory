@@ -265,6 +265,29 @@ const leaseSemaphoreSchema = z
   })
   .strict();
 
+const leaseWaitReasonSchema = z.discriminatedUnion("kind", [
+  z
+    .object({
+      kind: z.literal("semaphore"),
+      scope: z.string(),
+      name: z.string(),
+      held: z.number().int().nonnegative(),
+      limit: z.number().int().positive(),
+      reservedByStarved: z.boolean().optional(),
+    })
+    .strict(),
+  z
+    .object({
+      kind: z.enum(["cores", "memoryMb", "cpuPercent"]),
+      required: z.number().nonnegative(),
+      available: z.number().nonnegative(),
+      reserved: z.number().nonnegative(),
+      total: z.number().nonnegative(),
+      reservedByStarved: z.boolean().optional(),
+    })
+    .strict(),
+]);
+
 const leaseSnapshotEntrySchema = z
   .object({
     id: z.number().int(),
@@ -278,6 +301,7 @@ const leaseSnapshotEntrySchema = z
     runMs: z.number().nonnegative().optional(),
     semaphores: z.array(leaseSemaphoreSchema),
     minimum: leaseMinimumSchema.optional(),
+    waitingFor: z.array(leaseWaitReasonSchema).optional(),
   })
   .strict();
 

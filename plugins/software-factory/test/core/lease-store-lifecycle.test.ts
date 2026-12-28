@@ -272,7 +272,16 @@ describe("lease store scoping, lifecycle and validation", () => {
         priority: 2,
         waitLimitMs: 1_000,
       },
-      { dbPath },
+      {
+        dbPath,
+        resources: () => ({
+          totalCores: 8,
+          totalMemoryMb: 16_384,
+          freeCores: 8,
+          freeMemoryMb: 16_384,
+          freeCpuPercent: 100,
+        }),
+      },
     );
     const leases = readLeaseStoreStatus({ dbPath });
     const doc = buildStatus({
@@ -326,6 +335,49 @@ describe("lease store scoping, lifecycle and validation", () => {
     expect(status.holds).toHaveLength(0);
     expect(status.waiting).toHaveLength(0);
     await holder.release();
+  });
+
+  it("aborts when the signal fires during the initial resource sample", async () => {
+    const dbPath = makeDbPath();
+    const seeded = await acquireLease(
+      {
+        semaphores: [{ name: "x", max: 1, declaredIn: "a.yaml" }],
+        priority: 0,
+        waitLimitMs: 1_000,
+      },
+      { dbPath },
+    );
+    await seeded.release();
+
+    const abort = new AbortController();
+    await expect(
+      acquireLease(
+        {
+          semaphores: [{ name: "x", max: 1, declaredIn: "b.yaml" }],
+          minimum: { cores: 1 },
+          priority: 0,
+          waitLimitMs: 1_000,
+        },
+        {
+          dbPath,
+          signal: abort.signal,
+          resources: () => {
+            abort.abort();
+            return {
+              totalCores: 8,
+              totalMemoryMb: 16_384,
+              freeCores: 8,
+              freeMemoryMb: 16_384,
+              freeCpuPercent: 100,
+            };
+          },
+        },
+      ),
+    ).rejects.toBeInstanceOf(LeaseAbortedError);
+
+    const status = readLeaseStoreStatus({ dbPath });
+    expect(status.holds).toHaveLength(0);
+    expect(status.waiting).toHaveLength(0);
   });
 
   it("keeps the lease unreleased when release() fails so a retry frees permits", async () => {
