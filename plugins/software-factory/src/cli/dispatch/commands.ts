@@ -34,6 +34,7 @@ import {
 import { canaryCommand } from "../canary.js";
 import { dashboardCommand } from "../commands/dashboard.js";
 import { hostSpeedCommand } from "../commands/host-speed.js";
+import { leaseCommand } from "../commands/lease.js";
 import { rotateCommand } from "../commands/rotate.js";
 import { unpackCommand } from "../commands/unpack.js";
 import { validateCommand } from "../commands/validate-command.js";
@@ -404,6 +405,7 @@ const COMMANDS: Record<string, CommandHandler> = {
   "host-speed": hostSpeedCommand,
   unpack: unpackCommand,
   rotate: rotateCommand,
+  lease: leaseCommand,
 };
 
 /** Every command the dispatcher accepts; the usage test holds the text to it. */

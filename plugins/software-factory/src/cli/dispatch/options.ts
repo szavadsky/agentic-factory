@@ -1,6 +1,7 @@
 /** Every CLI option; parsing and help both read this one table. */
 
 import { isLogLevel } from "../../core/logger.js";
+import { LEASE_OPTIONS } from "./lease-options.js";
 
 import type {
   BooleanOptionSpec,
@@ -453,6 +454,7 @@ export const OPTIONS: readonly OptionSpec[] = [
   force,
   promptsOnly,
   configOnly,
+  ...LEASE_OPTIONS,
   help,
   version,
 ];

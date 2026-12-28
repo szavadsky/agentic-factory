@@ -183,3 +183,11 @@ export interface ReadLeaseStatusOptions {
   os?: LeaseOsProbes;
   now?: () => number;
 }
+
+/** Optional overrides for releasing a lease by id across processes. */
+export interface ReleaseLeaseOptions {
+  dbPath?: string;
+  os?: LeaseOsProbes;
+  now?: () => number;
+  skipLimit?: number;
+}

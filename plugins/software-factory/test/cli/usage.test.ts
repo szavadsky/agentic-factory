@@ -26,4 +26,22 @@ describe("CLI usage", () => {
       expect(result.out).toContain(`factory ${command}`);
     }
   });
+
+  it("renders lease run options before the -- <command> tail", async () => {
+    for (const args of [
+      ["lease", "run", "--help"],
+      ["lease", "--help"],
+    ]) {
+      const result = await captured(args);
+      expect(result.code).toBe(0);
+      const line = result.out
+        .split("\n")
+        .find((entry) => entry.includes("factory lease run "));
+      expect(line).toBeDefined();
+      const optIdx = line!.indexOf("--semaphore <name[=max]>");
+      const tailIdx = line!.indexOf("-- <command> [args...]");
+      expect(optIdx).toBeGreaterThan(-1);
+      expect(tailIdx).toBeGreaterThan(optIdx);
+    }
+  });
 });

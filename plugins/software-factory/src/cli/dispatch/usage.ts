@@ -26,8 +26,13 @@ function optionSyntax({ option, value, required }: CommandOption): string {
 }
 
 function synopsis(command: CommandSpec, prefix = "factory"): string {
-  const parts = command.positionals === undefined ? [] : [command.positionals];
-  parts.push(...command.options.map(optionSyntax));
+  const options = command.options.map(optionSyntax);
+  const parts =
+    command.positionals === undefined
+      ? options
+      : command.positionals.startsWith("-- ")
+        ? [...options, command.positionals]
+        : [command.positionals, ...options];
   return parts.length > 0
     ? `${prefix} ${command.name} ${parts.join(" ")}`
     : `${prefix} ${command.name}`;

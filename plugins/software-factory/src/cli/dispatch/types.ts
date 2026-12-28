@@ -66,6 +66,20 @@ export interface ParsedArgs {
   promptsOnly?: boolean;
   /** `factory unpack --config-only`: copy only the shipped process config. */
   configOnly?: boolean;
+  /** `factory lease`: repeatable `<name>[=<max>]` semaphore requests. */
+  semaphores?: string[];
+  /** `factory lease --scope <scope>`: machine, repo, or explicit scope key. */
+  scope?: string;
+  /** `factory lease --wait-ms <ms>`: maximum queue wait before failing with exit 75. */
+  waitMs?: number;
+  /** `factory lease --priority <n>`: queue priority rank (lower served first). */
+  priority?: number;
+  /** `factory lease --min-cores <n>`: minimum free cores reserved by the lease. */
+  minCores?: number;
+  /** `factory lease --min-memory-mb <n>`: minimum free memory (MB) reserved. */
+  minMemoryMb?: number;
+  /** `factory lease --min-cpu-percent <n>`: minimum free overall CPU percent reserved. */
+  minCpuPercent?: number;
   help: boolean;
   version: boolean;
 }
@@ -82,6 +96,8 @@ export interface CliDeps {
   sleep?: (ms: number) => Promise<void>;
   /** Test seam for the launch-bound clock. */
   now?: () => number;
+  /** Calling process id captured at CLI entry before module loading; `lease acquire` records it as owner. */
+  callerPid?: number;
 }
 
 /** One value-taking CLI option and how its value lands in ParsedArgs. */
@@ -97,6 +113,8 @@ export interface ValueOptionSpec {
   description: string;
   /** Listed in the root Options block. */
   global?: boolean;
+  /** Accept this option multiple times in one invocation. */
+  multiple?: boolean;
   /** Writes the value or throws the user-facing error for a bad one. */
   apply: (result: ParsedArgs, value: string) => void;
 }

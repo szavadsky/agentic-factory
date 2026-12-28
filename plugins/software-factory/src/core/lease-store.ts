@@ -32,12 +32,14 @@ import {
 import type {
   AcquireLeaseOptions,
   Lease,
+  LeaseOsProbes,
   LeaseRequest,
   LeaseResourceMinimum,
   LeaseSemaphoreConflict,
   LeaseStoreStatus,
   NormalizedSemaphore,
   ReadLeaseStatusOptions,
+  ReleaseLeaseOptions,
 } from "./lease-store-types.js";
 import { hostOs } from "./os/index.js";
 
@@ -164,6 +166,27 @@ function sleepAbortable(ms: number, signal?: AbortSignal): Promise<void> {
   });
 }
 
+function releaseLeaseRow(
+  dbPath: string,
+  id: number,
+  os: LeaseOsProbes,
+  now: () => number,
+  skipLimit: number,
+): boolean {
+  if (!fs.existsSync(dbPath)) return false;
+  const db = openLeaseDatabase(dbPath);
+  try {
+    return withImmediateTransaction(db, (tx) => {
+      pruneDeadLeases(tx, os);
+      const removed = deleteLeaseRow(tx, id);
+      tryGrantQueue(tx, now(), skipLimit);
+      return removed;
+    });
+  } finally {
+    db.close();
+  }
+}
+
 function buildLeaseHandle(input: {
   id: number;
   dbPath: string;
@@ -175,24 +198,21 @@ function buildLeaseHandle(input: {
   grantedAt: number;
   waitMs: number;
   conflicts: readonly LeaseSemaphoreConflict[];
-  os: NonNullable<AcquireLeaseOptions["os"]>;
+  os: LeaseOsProbes;
   now: () => number;
   skipLimit: number;
 }): Lease {
   let released = false;
   const release = async (): Promise<void> => {
     if (released) return;
-    const db = openLeaseDatabase(input.dbPath);
-    try {
-      withImmediateTransaction(db, (tx) => {
-        pruneDeadLeases(tx, input.os);
-        deleteLeaseRow(tx, input.id);
-        tryGrantQueue(tx, input.now(), input.skipLimit);
-      });
-      released = true;
-    } finally {
-      db.close();
-    }
+    releaseLeaseRow(
+      input.dbPath,
+      input.id,
+      input.os,
+      input.now,
+      input.skipLimit,
+    );
+    released = true;
   };
   return {
     id: input.id,
@@ -433,4 +453,30 @@ export function readLeaseStoreStatus(
   } finally {
     db.close();
   }
+}
+
+/**
+ * Releases a held or waiting lease by id and promotes queued waiters.
+ * Idempotent: returns `true` when the row existed and was deleted.
+ */
+export function releaseLeaseById(
+  id: number,
+  options: ReleaseLeaseOptions = {},
+): boolean {
+  if (!Number.isInteger(id) || id <= 0) {
+    throw new Error(`lease id must be a positive integer, got ${id}`);
+  }
+  const skipLimit = options.skipLimit ?? DEFAULT_SKIP_LIMIT;
+  if (!Number.isInteger(skipLimit) || skipLimit < 0) {
+    throw new Error(
+      `lease skipLimit must be a non-negative integer, got ${skipLimit}`,
+    );
+  }
+  return releaseLeaseRow(
+    options.dbPath ?? defaultLeaseStorePath(),
+    id,
+    options.os ?? hostOs(),
+    options.now ?? (() => Date.now()),
+    skipLimit,
+  );
 }

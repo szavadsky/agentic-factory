@@ -1,0 +1,188 @@
+# Leases
+
+`factory lease` lets shell, PowerShell, Python and hand-run gate scripts take
+the same SQLite leases as the kernel (override the store path with
+`FACTORY_LEASE_DB`; default `$XDG_STATE_HOME/factory/leases.sqlite` or
+`~/.local/state/factory/leases.sqlite`).
+
+## Forms
+
+- **Command form** (`factory lease run`): acquires all requested semaphores,
+  runs one command with inherited stdio, terminates the command's process group
+  (POSIX) or Job Object (Windows) when the command finishes or receives
+  `SIGINT`/`SIGTERM`/`SIGHUP`, releases the lease, and passes through the
+  command's exit code (`128+signal` on signal, `127` when not found, `126` on
+  permission denied).
+- **Script form** (`factory lease acquire` / `factory lease release`): takes a
+  lease owned by the calling script (the parent process of the CLI call,
+  `process.ppid`). It prints the lease id to stdout (`--json` prints metadata)
+  and stays held until `factory lease release <id>` runs or the calling script
+  dies. Releasing is idempotent.
+
+## Options
+
+- `--semaphore <name[=max]>` (required, repeatable): pass `<name>=<max>` for an
+  explicit limit without reading config (defaults to `machine` scope; pass
+  `--scope repo` to contend with a repo-declared semaphore), or a bare `<name>`
+  to read `max`, `declaredIn`, merged `backpressure` rules and default scope
+  from `--repo`'s config layers (repo declarations use the repo scope;
+  process/run declarations use `machine`).
+- `--scope <scope>`: override scope (`machine`, `repo` for `--repo`, or an
+  explicit scope key).
+- `--wait-ms <ms>`: maximum queue wait before exiting `75` (`EX_TEMPFAIL`;
+  default `300000`). A wait timeout is an infrastructure fault, never a red gate.
+- `--priority <n>`: queue priority rank (lower served first; default `0`).
+- `--min-cores <n>`, `--min-memory-mb <n>`, `--min-cpu-percent <n>`: optional
+  resource minimums reserved alongside the semaphore permits.
+- `--repo <path>`, `--run-config <path>`: target repo and run config for bare
+  semaphore lookup and `--scope repo`.
+- `--json`: print lease metadata as JSON (`lease acquire` only).
+
+Conflicts between live processes declaring different maxima for the same
+`(scope, name)` print to stderr; the lowest declared maximum binds everyone.
+
+## Exit codes
+
+| Subcommand | Codes |
+| --- | --- |
+| `lease run` | Command exit code (`128+signal` on signal, `127` not found, `126` permission denied); `75` on wait timeout; `1` on invalid arguments/config |
+| `lease acquire` | `0` with lease id on stdout; `75` on wait timeout; `128+signal` if interrupted while waiting; `1` on invalid arguments/config |
+| `lease release` | `0` (idempotent); `1` on invalid lease id/error |
+
+## Examples (with fallback when `factory` is not installed)
+
+These examples use a bare semaphore name (`gate`) so `--repo .` reads its
+limit, merged backpressure rules, and scope from the repo's config layers. If a
+semaphore is not declared in config, pass `<name>=<max>` (and `--scope repo`
+when it must share the repo scope instead of the `machine` default).
+
+### Shell (POSIX `sh` / `bash`)
+
+Command form:
+
+```sh
+#!/bin/sh
+set -eu
+
+if command -v factory >/dev/null 2>&1; then
+  exec factory lease run --repo . --semaphore gate -- "$@"
+fi
+exec "$@"
+```
+
+Script form (covers multiple commands; released on normal exit, error, or
+parent process death):
+
+```sh
+#!/bin/sh
+set -eu
+
+LEASE_ID=""
+cleanup() {
+  if [ -n "$LEASE_ID" ]; then
+    factory lease release "$LEASE_ID" || true
+  fi
+}
+trap cleanup EXIT
+
+if command -v factory >/dev/null 2>&1; then
+  LEASE_ID="$(factory lease acquire --repo . --semaphore gate)"
+fi
+
+bun run typecheck
+bun run test
+```
+
+### PowerShell (`pwsh` / Windows PowerShell)
+
+Command form:
+
+```powershell
+$ErrorActionPreference = 'Stop'
+if (Get-Command factory -ErrorAction SilentlyContinue) {
+    & factory lease run --repo . --semaphore gate -- @args
+    exit $LASTEXITCODE
+}
+if ($args.Count -eq 0) {
+    throw 'Expected a command to run'
+}
+$cmd = $args[0]
+$rest = @($args | Select-Object -Skip 1)
+if ($rest.Count -eq 0) {
+    & $cmd
+} else {
+    & $cmd @rest
+}
+exit $LASTEXITCODE
+```
+
+Script form:
+
+```powershell
+$ErrorActionPreference = 'Stop'
+$leaseId = $null
+try {
+    if (Get-Command factory -ErrorAction SilentlyContinue) {
+        $rawLeaseId = & factory lease acquire --repo . --semaphore gate
+        $acquireExit = $LASTEXITCODE
+        if ($acquireExit -ne 0) { exit $acquireExit }
+        $leaseId = ("$rawLeaseId").Trim()
+        if (-not $leaseId) {
+            throw 'factory lease acquire exited 0 without printing a lease id'
+        }
+    }
+    bun run typecheck
+    if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+    bun run test
+    exit $LASTEXITCODE
+} finally {
+    if ($leaseId) {
+        & factory lease release $leaseId | Out-Null
+    }
+}
+```
+
+### Python 3
+
+Command form:
+
+```python
+import shutil
+import subprocess
+import sys
+
+cmd = sys.argv[1:]
+factory = shutil.which("factory")
+if factory:
+    cmd = [factory, "lease", "run", "--repo", ".", "--semaphore", "gate", "--", *cmd]
+raise SystemExit(subprocess.call(cmd))
+```
+
+Script form:
+
+```python
+import shutil
+import subprocess
+
+factory = shutil.which("factory")
+lease_id = None
+try:
+    if factory:
+        res = subprocess.run(
+            [factory, "lease", "acquire", "--repo", ".", "--semaphore", "gate"],
+            check=False,
+            text=True,
+            capture_output=True,
+        )
+        if res.returncode != 0:
+            if res.stderr:
+                print(res.stderr, end="", flush=True)
+            raise SystemExit(res.returncode)
+        lease_id = res.stdout.strip()
+
+    subprocess.run(["bun", "run", "typecheck"], check=True)
+    subprocess.run(["bun", "run", "test"], check=True)
+finally:
+    if factory and lease_id:
+        subprocess.run([factory, "lease", "release", lease_id], check=False)
+```

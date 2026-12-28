@@ -7,9 +7,12 @@ import type { OptionSpec, ParsedArgs } from "./types.js";
 /** parseArgs rejects an explicit undefined short alias, so omit it. */
 function parseConfig(option: OptionSpec) {
   const short = option.short === undefined ? {} : { short: option.short };
-  return option.type === "string"
-    ? { type: "string" as const, ...short }
-    : { type: "boolean" as const, ...short };
+  if (option.type === "string") {
+    return option.multiple
+      ? { type: "string" as const, multiple: true as const, ...short }
+      : { type: "string" as const, ...short };
+  }
+  return { type: "boolean" as const, ...short };
 }
 
 /** parseArgs configs keyed by the long flag without its leading dashes. */
@@ -70,8 +73,13 @@ export function parseCliArgs(args: string[]): ParsedArgs {
   for (const option of OPTIONS) {
     const value = parsed.values[option.flag.slice(2)];
     if (value === undefined) continue;
-    if (option.type === "string") option.apply(result, String(value));
-    else option.apply(result);
+    if (option.type === "string") {
+      if (option.multiple && Array.isArray(value)) {
+        for (const entry of value) option.apply(result, String(entry));
+      } else {
+        option.apply(result, String(value));
+      }
+    } else option.apply(result);
   }
   const [command, file, ...extra] = parsed.positionals;
   result.command = command;
