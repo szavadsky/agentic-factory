@@ -81,29 +81,42 @@ function nativeKill(): WindowsKillSymbols {
   return nativeKillSymbols;
 }
 
+/**
+ * Whether a row's ppid really names its parent. Windows never rewrites
+ * InheritedFromUniqueProcessId and pids are reused, so a row created before
+ * its supposed parent is an unrelated orphan inheriting a recycled ppid. Zero
+ * ticks on either side is unknown, so such rows stay admitted; ticks are
+ * floored to milliseconds (10_000 per ms), the seam-tree `startedAt`
+ * granularity. An exited root cannot vouch for the rows naming its pid, system
+ * orphans included, so only rows at least `orphanFloor` old count there.
+ */
+function isChildRow(
+  row: WindowsProcessRow,
+  parent: WindowsProcessRow | undefined,
+  root: number,
+  orphanFloor: bigint | undefined,
+): boolean {
+  if (parent === undefined) {
+    if (row.ppid !== root) return true;
+    return orphanFloor !== undefined && row.createTicks >= orphanFloor;
+  }
+  if (row.createTicks === 0n || parent.createTicks === 0n) return true;
+  return row.createTicks / 10_000n >= parent.createTicks / 10_000n;
+}
+
 /** The ppid tree under `root`: root first, then breadth-first children, cycle-guarded. */
 function treePids(root: number, rows: WindowsProcessRow[]): number[] {
   const byPid = new Map<number, WindowsProcessRow>();
   for (const row of rows) {
     byPid.set(row.pid, row);
   }
+  // Whatever we started is no older than this process.
+  const orphanFloor = byPid.has(root)
+    ? undefined
+    : byPid.get(process.pid)?.createTicks;
   const children = new Map<number, number[]>();
   for (const row of rows) {
-    // Windows never rewrites InheritedFromUniqueProcessId and pids are
-    // reused, so a process created before its supposed parent is an
-    // unrelated orphan inheriting a recycled ppid, not a descendant.
-    // Zero ticks on either side is unknown, so such rows stay admitted.
-    // Ticks are floored to milliseconds (10_000 ticks per ms), the
-    // seam-tree `startedAt` granularity.
-    const parent = byPid.get(row.ppid);
-    if (
-      parent !== undefined &&
-      row.createTicks !== 0n &&
-      parent.createTicks !== 0n &&
-      row.createTicks / 10_000n < parent.createTicks / 10_000n
-    ) {
-      continue;
-    }
+    if (!isChildRow(row, byPid.get(row.ppid), root, orphanFloor)) continue;
     const siblings = children.get(row.ppid);
     if (siblings) siblings.push(row.pid);
     else children.set(row.ppid, [row.pid]);

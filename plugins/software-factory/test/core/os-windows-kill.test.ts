@@ -108,4 +108,25 @@ describe("Windows forceful tree kill (live)", () => {
       }
     },
   );
+
+  it("kills only rows as new as this process under an exited root", () => {
+    const root = 4_000_000;
+    const killed: number[] = [];
+    killProcessTree(
+      root,
+      () => [
+        { pid: process.pid, ppid: 1, createTicks: 5_000_000n },
+        { pid: 4_000_004, ppid: root, createTicks: 1_000_000n },
+        { pid: 4_000_008, ppid: root, createTicks: 9_000_000n },
+        { pid: 4_000_012, ppid: 4_000_008, createTicks: 9_500_000n },
+      ],
+      {
+        terminateProcess: (pid) => {
+          killed.push(pid);
+          return true;
+        },
+      },
+    );
+    expect(killed).toEqual([root, 4_000_008, 4_000_012]);
+  });
 });
