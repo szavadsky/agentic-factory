@@ -159,14 +159,11 @@ function registerInfraStopDetailsPart4(): void {
       expect(
         fs.existsSync(path.join(goal.goalDir, "iterations/2/summary.md")),
       ).toBe(false);
-      const dashboard = fs.readFileSync(
-        path.join(goal.goalDir, "dashboard.html"),
-        "utf8",
-      );
-      expect(dashboard).toContain(
-        '<span class="badge stop-infra">stopped: infrastructure stop</span>',
-      );
-      expect(dashboard).toContain(stopText);
+      const status = JSON.parse(
+        fs.readFileSync(path.join(goal.goalDir, "status.json"), "utf8"),
+      ) as { stop?: { reason?: string; cause?: string } };
+      expect(status.stop?.reason).toBe("infra");
+      expect(status.stop?.cause).toContain(stopText);
     } finally {
       cleanup(goal);
     }

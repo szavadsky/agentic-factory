@@ -7,7 +7,6 @@ import { FakeHarness, fakeTurnResult } from "../../src/harness/fake/index.js";
 import { makeTmp } from "../helpers/tmp.js";
 import { spyOnInterval } from "../helpers/timer-spy.js";
 import { redPin } from "../helpers/pin-gate.js";
-import { DASHBOARD_REL_PATH } from "../../src/kernel/dashboard.js";
 import { runGoal } from "../../src/kernel/launch.js";
 import {
   installRunLogTee,
@@ -309,8 +308,6 @@ describe("launch run log", () => {
 
       const logPath = path.join(goal.recordsDir, "logs", second!);
       expect(await latestInStatus(goal)).toBe(logPath);
-      const dashboard = content(path.join(goal.goalDir, DASHBOARD_REL_PATH));
-      expect(dashboard).toContain(`<code>${logPath}</code>`);
     } finally {
       cleanup(goal);
       fs.rmSync(root, { recursive: true, force: true });

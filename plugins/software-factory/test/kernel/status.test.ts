@@ -3,11 +3,6 @@ import fs from "node:fs";
 import path from "node:path";
 import { statusGoal } from "../../src/cli/commands.js";
 import { fakeTurnResult } from "../../src/harness/fake/index.js";
-import {
-  DASHBOARD_ASSETS,
-  DASHBOARD_REL_PATH,
-  renderDashboard,
-} from "../../src/kernel/dashboard.js";
 import { derive } from "../../src/kernel/derive.js";
 import {
   buildStatus,
@@ -251,14 +246,6 @@ describe("status file", () => {
       const file = path.join(store.goalDir, STATUS_REL_PATH);
       expect(fs.readFileSync(file, "utf8")).toBe(stored!);
 
-      const dashboard = fs.readFileSync(
-        path.join(store.goalDir, DASHBOARD_REL_PATH),
-        "utf8",
-      );
-      expect(dashboard).toBe(renderDashboard(parsed));
-      expect(dashboard).toContain("Merge one");
-      expect(dashboard).toContain('href="records/00003-i1-merged1-merge-r1/"');
-
       fs.writeFileSync(file, "{not json", "utf8");
       await expect(readStatus(store)).rejects.toThrow(
         `${file} is not valid JSON`,
@@ -269,37 +256,8 @@ describe("status file", () => {
   });
 });
 
-describe("status dashboard assets", () => {
-  it("writes the vendored assets the dashboard links", async () => {
-    const { root, store } = await fixtureStore();
-    try {
-      await store.writeFile("delivery-status.md", "- Status — satisfied: x\n");
-      await writeStatus({
-        store,
-        flows: {},
-        priceSource: offlinePrices(root),
-      });
-      const dashboard = fs.readFileSync(
-        path.join(store.goalDir, DASHBOARD_REL_PATH),
-        "utf8",
-      );
-      for (const asset of DASHBOARD_ASSETS) {
-        const file = path.join(store.goalDir, asset.rel);
-        const source = path.join(import.meta.dir, "../..", asset.source);
-        expect(fs.existsSync(file)).toBe(true);
-        expect(fs.readFileSync(file, "utf8")).toBe(
-          fs.readFileSync(source, "utf8"),
-        );
-        expect(dashboard).toContain(asset.rel);
-      }
-    } finally {
-      fs.rmSync(root, { recursive: true, force: true });
-    }
-  });
-});
-
 describe("status delivery rows", () => {
-  it("carries the delivery status file's rows into the snapshot and dashboard", async () => {
+  it("carries the delivery status file's rows into the snapshot", async () => {
     const { root, store } = await fixtureStore();
     try {
       await store.writeFile(
@@ -326,11 +284,6 @@ describe("status delivery rows", () => {
         },
         { slug: "Steering", line: 4, planned: [], tbd: "no plan yet" },
       ]);
-      const dashboard = fs.readFileSync(
-        path.join(store.goalDir, DASHBOARD_REL_PATH),
-        "utf8",
-      );
-      expect(dashboard).toContain("no plan yet");
     } finally {
       fs.rmSync(root, { recursive: true, force: true });
     }
@@ -384,7 +337,6 @@ describe("status before the kernel runs", () => {
         byModel: {},
       });
       expect(fs.existsSync(path.join(goalDir, STATUS_REL_PATH))).toBe(false);
-      expect(fs.existsSync(path.join(goalDir, DASHBOARD_REL_PATH))).toBe(false);
     } finally {
       repo.cleanup();
     }
@@ -392,18 +344,14 @@ describe("status before the kernel runs", () => {
 });
 
 describe("status refresh points", () => {
-  it("rewrites the snapshot and dashboard after an agent launch and after its finish", async () => {
-    const launched: { json: string; dashboard: string }[] = [];
+  it("rewrites the snapshot after an agent launch and after its finish", async () => {
+    const launched: { json: string }[] = [];
     await runDispatchScenario({
       tasks: [task("task", { scope: ["task.txt"] })],
       script: (harness, { goalDir }) => {
         const capture = () =>
           launched.push({
             json: fs.readFileSync(path.join(goalDir, STATUS_REL_PATH), "utf8"),
-            dashboard: fs.readFileSync(
-              path.join(goalDir, DASHBOARD_REL_PATH),
-              "utf8",
-            ),
           });
         harness.script((req, ctx) => {
           capture();
@@ -431,11 +379,6 @@ describe("status refresh points", () => {
         expect(atImplement).toEqual({ open: ["task"], turns: 0, merged: [] });
         const atReview = logLaunch(launched[1]!.json);
         expect(atReview).toEqual({ open: ["task"], turns: 2, merged: [] });
-        for (const atLaunch of launched) {
-          expect(atLaunch.dashboard).toBe(
-            renderDashboard(JSON.parse(atLaunch.json)),
-          );
-        }
 
         const finishedJson = fs.readFileSync(
           path.join(goalDir, STATUS_REL_PATH),
@@ -445,9 +388,7 @@ describe("status refresh points", () => {
         expect(finished.tasks!.open[0]!.turns).toBe(3);
         expect(finished.cost!.harnessCostUsd).toBeCloseTo(0.03, 10);
         expect(finished.work!.turns).toBe(3);
-        expect(
-          fs.readFileSync(path.join(goalDir, DASHBOARD_REL_PATH), "utf8"),
-        ).toBe(renderDashboard(JSON.parse(finishedJson)));
+        expect(fs.existsSync(path.join(goalDir, "dashboard.html"))).toBe(false);
       },
     });
   });

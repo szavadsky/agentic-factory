@@ -1,6 +1,7 @@
 /** `factory dashboard <goal>`: serves one goal's dashboard until interrupted. */
 
 import fs from "node:fs";
+import path from "node:path";
 import { logger } from "../../core/logger.js";
 import { redirectHostForBind } from "../../dashboard/redirect.js";
 import { startDashboardServer } from "../../dashboard/server.js";
@@ -39,6 +40,7 @@ export async function dashboardCommand(parsed: ParsedArgs): Promise<number> {
     goal,
     goalDir: paths.goalDir,
     recordsDir: paths.recordsDir,
+    sessionsDir: path.join(paths.sessionsDir, goal),
     config: configs.run.dashboard,
   });
   logger.info(`dashboard: ${handle.redirectPath}`);

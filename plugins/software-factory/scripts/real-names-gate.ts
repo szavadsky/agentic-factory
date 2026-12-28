@@ -97,7 +97,10 @@ function scanKernelConfig(pkg: string, pattern: RegExp): number {
 function scan(pkg: string, pattern: RegExp): number {
   let hits = 0;
   for (const root of [path.join(pkg, "src"), path.join(pkg, "test")]) {
-    for (const file of walkFiles(root, (file) => file.endsWith(".ts"))) {
+    for (const file of walkFiles(
+      root,
+      (file) => file.endsWith(".ts") || file.endsWith(".tsx"),
+    )) {
       hits += scanFile(pkg, file, pattern);
     }
   }

@@ -8,7 +8,6 @@ import {
   fakeTurnResult,
 } from "../../src/harness/fake/index.js";
 import { runBoundary } from "../../src/kernel/boundary.js";
-import { DASHBOARD_REL_PATH } from "../../src/kernel/dashboard.js";
 import { derive } from "../../src/kernel/derive.js";
 import { writeStatus } from "../../src/kernel/status.js";
 import { writeIterationSummary } from "../../src/kernel/summary.js";
@@ -223,8 +222,8 @@ describe("factory validate on a pointer intent", () => {
   });
 });
 
-describe("architect boundary and dashboard on a pointer intent", () => {
-  it("repairs an unknown slug, accepts a referenced slug and renders it on the dashboard", async () => {
+describe("architect boundary and status delivery on a pointer intent", () => {
+  it("repairs an unknown slug, accepts a referenced slug and records it in status.json", async () => {
     const { repo, goal, goalDir } = setupFlowRepo();
     try {
       repo.writeFile("INTENT.md", REPO_INTENT);
@@ -298,19 +297,25 @@ describe("architect boundary and dashboard on a pointer intent", () => {
         },
       });
 
-      const html = fs.readFileSync(
-        path.join(goalDir, DASHBOARD_REL_PATH),
-        "utf8",
+      const parsed = JSON.parse(
+        fs.readFileSync(path.join(goalDir, "status.json"), "utf8"),
       );
-      expect(html).toContain('<code class="slug">KernelCore</code>');
-      expect(html).toContain("badge intent-satisfied");
-      expect(html).toContain("src/kernel");
+      expect(parsed.delivery).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({
+            slug: "KernelCore",
+            line: 1,
+            satisfied: "src/kernel",
+            planned: [],
+          }),
+        ]),
+      );
     } finally {
       cleanupFlowRepo(repo);
     }
   });
 
-  it("repairs an unknown slug, accepts a referenced slug via a linked intent and renders it on the dashboard", async () => {
+  it("repairs an unknown slug, accepts a referenced slug via a linked intent and records it in status.json", async () => {
     const { repo, goal, goalDir } = setupFlowRepo();
     try {
       repo.writeFile("INTENT.md", LINKED_INTENT);
@@ -385,13 +390,19 @@ describe("architect boundary and dashboard on a pointer intent", () => {
         },
       });
 
-      const html = fs.readFileSync(
-        path.join(goalDir, DASHBOARD_REL_PATH),
-        "utf8",
+      const parsed = JSON.parse(
+        fs.readFileSync(path.join(goalDir, "status.json"), "utf8"),
       );
-      expect(html).toContain('<code class="slug">KernelCore</code>');
-      expect(html).toContain("badge intent-satisfied");
-      expect(html).toContain("src/kernel");
+      expect(parsed.delivery).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({
+            slug: "KernelCore",
+            line: 1,
+            satisfied: "src/kernel",
+            planned: [],
+          }),
+        ]),
+      );
     } finally {
       cleanupFlowRepo(repo);
     }
