@@ -1,0 +1,350 @@
+import { afterEach, describe, expect, it } from "bun:test";
+import { Database } from "bun:sqlite";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import {
+  acquireLease,
+  readLeaseStoreStatus,
+} from "../../src/core/lease-store.js";
+import { hostOs } from "../../src/core/os/index.js";
+import { statusSchema } from "../../src/kernel/status-schema.js";
+import { collectStatus } from "../../src/kernel/status.js";
+import { createFolderStore } from "../../src/kernel/store/folder.js";
+
+const STORE_MODULE = path.resolve(
+  import.meta.dir,
+  "../../src/core/lease-store.ts",
+);
+
+const tempDirs: string[] = [];
+const spawned: ReturnType<typeof Bun.spawn>[] = [];
+
+function makeTempDir(prefix = "lease-proc-"): string {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), prefix));
+  tempDirs.push(dir);
+  return dir;
+}
+
+function spawnBun(
+  script: string,
+  env: Record<string, string | undefined> = {},
+): ReturnType<typeof Bun.spawn> {
+  const child = Bun.spawn([process.execPath, "-e", script], {
+    stdin: "pipe",
+    stdout: "pipe",
+    stderr: "pipe",
+    env: { ...process.env, ...env },
+  });
+  spawned.push(child);
+  return child;
+}
+
+async function readLine(
+  stream: ReadableStream<Uint8Array>,
+  prefix: string,
+  timeoutMs = 10_000,
+): Promise<string> {
+  const reader = stream.getReader();
+  const decoder = new TextDecoder();
+  let buf = "";
+  const deadline = Date.now() + timeoutMs;
+  try {
+    for (;;) {
+      const nl = buf.indexOf("\n");
+      if (nl >= 0) {
+        const line = buf.slice(0, nl).trim();
+        buf = buf.slice(nl + 1);
+        if (line.startsWith(prefix)) return line;
+        continue;
+      }
+      const remaining = deadline - Date.now();
+      if (remaining <= 0) {
+        throw new Error(`timed out waiting for "${prefix}" (got: ${buf})`);
+      }
+      const result = await Promise.race([
+        reader.read(),
+        new Promise<{ done: true; value: undefined }>((resolve) =>
+          setTimeout(
+            () => resolve({ done: true, value: undefined }),
+            remaining,
+          ),
+        ),
+      ]);
+      if (result.done || !result.value) {
+        throw new Error(`stream ended before "${prefix}" (got: ${buf})`);
+      }
+      buf += decoder.decode(result.value, { stream: true });
+    }
+  } finally {
+    reader.releaseLock();
+  }
+}
+
+async function waitFor<T>(
+  check: () => T | undefined,
+  label: string,
+  timeoutMs = 5_000,
+): Promise<T> {
+  const deadline = Date.now() + timeoutMs;
+  for (;;) {
+    const value = check();
+    if (value !== undefined) return value;
+    if (Date.now() >= deadline) {
+      throw new Error(`timed out waiting for ${label}`);
+    }
+    await new Promise((resolve) => setTimeout(resolve, 15));
+  }
+}
+
+afterEach(async () => {
+  while (spawned.length > 0) {
+    const child = spawned.pop()!;
+    if (child.exitCode === null) {
+      child.kill("SIGKILL");
+      await child.exited;
+    }
+  }
+  while (tempDirs.length > 0) {
+    const dir = tempDirs.pop()!;
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+describe("lease store with real processes", () => {
+  it("frees permits when a holding process is killed", async () => {
+    const dbPath = path.join(makeTempDir(), "leases.sqlite");
+    const holderScript = `
+      import { acquireLease } from ${JSON.stringify(STORE_MODULE)};
+      await acquireLease(
+        { semaphores: [{ name: "kill-test", max: 1, declaredIn: "holder.yaml" }], priority: 0, waitLimitMs: 5000 },
+        { dbPath: ${JSON.stringify(dbPath)}, pollMs: 10 },
+      );
+      console.log("HELD:" + process.pid);
+      setInterval(() => {}, 60_000);
+    `;
+    const holder = spawnBun(holderScript);
+    const heldLine = await readLine(
+      holder.stdout as ReadableStream<Uint8Array>,
+      "HELD:",
+    );
+    const holderPid = Number(heldLine.slice("HELD:".length));
+
+    let waiterAcquired = false;
+    const waiterPromise = acquireLease(
+      {
+        semaphores: [{ name: "kill-test", max: 1, declaredIn: "waiter.yaml" }],
+        priority: 0,
+        waitLimitMs: 10_000,
+      },
+      { dbPath, pollMs: 10 },
+    ).then((lease) => {
+      waiterAcquired = true;
+      return lease;
+    });
+
+    await waitFor(
+      () =>
+        readLeaseStoreStatus({ dbPath }).waiting.length === 1
+          ? true
+          : undefined,
+      "waiter queued behind live holder",
+    );
+    expect(waiterAcquired).toBe(false);
+    expect(hostOs().isProcessAlive(holderPid)).toBe(true);
+
+    holder.kill("SIGKILL");
+    await holder.exited;
+
+    const waiterLease = await waiterPromise;
+    expect(waiterAcquired).toBe(true);
+    const status = readLeaseStoreStatus({ dbPath });
+    expect(status.holds.some((h) => h.ownerPid === holderPid)).toBe(false);
+    expect(status.holds.map((h) => h.id)).toEqual([waiterLease.id]);
+    await waiterLease.release();
+  });
+
+  it("does not keep permits when a process id is reused with a different start time", async () => {
+    const dbPath = path.join(makeTempDir(), "leases.sqlite");
+    const sleeper = spawnBun(
+      "console.log('READY'); setInterval(() => {}, 60_000);",
+    );
+    await readLine(sleeper.stdout as ReadableStream<Uint8Array>, "READY");
+
+    const liveStart = hostOs().processStartTime(sleeper.pid);
+    expect(liveStart).toBeDefined();
+    const staleStart = `${liveStart}-previous-incarnation`;
+
+    // Initialize schema with a real acquire/release, then seed a stale row carrying sleeper's live PID.
+    const seed = await acquireLease(
+      {
+        semaphores: [{ name: "reuse", max: 1, declaredIn: "seed.yaml" }],
+        priority: 0,
+        waitLimitMs: 1_000,
+      },
+      { dbPath },
+    );
+    await seed.release();
+
+    const db = new Database(dbPath);
+    try {
+      const bootId = hostOs().bootId() ?? null;
+      const inserted = db
+        .query<{ id: number }, [number, string, string | null, number, number]>(
+          `INSERT INTO leases (owner_pid, owner_start_time, owner_boot_id, priority, enqueued_at, granted_at, state, wait_limit_ms)
+           VALUES (?, ?, ?, 0, ?, ?, 'held', 1000)
+           RETURNING id`,
+        )
+        .get(sleeper.pid, staleStart, bootId, Date.now(), Date.now());
+      db.query(
+        `INSERT INTO lease_semaphores (lease_id, scope, name, max, declared_in)
+         VALUES (?, 'machine', 'reuse', 1, 'old.yaml')`,
+      ).run(inserted!.id);
+    } finally {
+      db.close();
+    }
+
+    // Real third process acquires using real hostOs(): sleeper.pid is alive, but its start time differs.
+    const acquirerScript = `
+      import { acquireLease } from ${JSON.stringify(STORE_MODULE)};
+      await using lease = await acquireLease(
+        { semaphores: [{ name: "reuse", max: 1, declaredIn: "new.yaml" }], priority: 0, waitLimitMs: 5000 },
+        { dbPath: ${JSON.stringify(dbPath)}, pollMs: 10 },
+      );
+      console.log("ACQUIRED:" + lease.id);
+    `;
+    expect(hostOs().isProcessAlive(sleeper.pid)).toBe(true);
+    const acquirer = spawnBun(acquirerScript);
+    await readLine(acquirer.stdout as ReadableStream<Uint8Array>, "ACQUIRED:");
+    expect(await acquirer.exited).toBe(0);
+    expect(hostOs().isProcessAlive(sleeper.pid)).toBe(true);
+    expect(readLeaseStoreStatus({ dbPath }).holds).toHaveLength(0);
+  });
+
+  it("lets two real processes requesting overlapping sets both finish without deadlock", async () => {
+    const dbPath = path.join(makeTempDir(), "leases.sqlite");
+    const makeWorker = (names: string[]) => `
+      import { acquireLease } from ${JSON.stringify(STORE_MODULE)};
+      await using lease = await acquireLease(
+        {
+          semaphores: ${JSON.stringify(names.map((name) => ({ name, max: 1, declaredIn: "overlap.yaml" })))},
+          priority: 1,
+          waitLimitMs: 10000,
+        },
+        { dbPath: ${JSON.stringify(dbPath)}, pollMs: 10 },
+      );
+      await new Promise((resolve) => setTimeout(resolve, 60));
+      console.log("DONE:" + lease.id);
+    `;
+    const p1 = spawnBun(makeWorker(["alpha", "beta"]));
+    const p2 = spawnBun(makeWorker(["beta", "gamma"]));
+    const p3 = spawnBun(makeWorker(["gamma", "alpha"]));
+
+    const [c1, c2, c3] = await Promise.all([p1.exited, p2.exited, p3.exited]);
+    expect([c1, c2, c3]).toEqual([0, 0, 0]);
+    expect(readLeaseStoreStatus({ dbPath }).holds).toHaveLength(0);
+    expect(readLeaseStoreStatus({ dbPath }).waiting).toHaveLength(0);
+  });
+
+  it("prevents processes declaring 1 and 2 from holding together while status names both config files", async () => {
+    const root = makeTempDir("lease-conflict-");
+    const dbPath = path.join(root, "leases.sqlite");
+    const eventsPath = path.join(root, "events.jsonl");
+    const goalDir = path.join(root, "goal");
+    const recordsDir = path.join(root, "records");
+    fs.mkdirSync(goalDir, { recursive: true });
+    fs.mkdirSync(recordsDir, { recursive: true });
+
+    const cfgTwo = path.join(root, "local-two.yaml");
+    const cfgOne = path.join(root, "repo-one.yaml");
+
+    const workerScript = (label: string, max: number, declaredIn: string) => `
+      import fs from "node:fs";
+      import { acquireLease } from ${JSON.stringify(STORE_MODULE)};
+      const record = (event: string) =>
+        fs.appendFileSync(${JSON.stringify(eventsPath)}, JSON.stringify({ label: ${JSON.stringify(label)}, event, at: Date.now() }) + "\\n");
+      await using lease = await acquireLease(
+        {
+          semaphores: [{ name: "shared", max: ${max}, declaredIn: ${JSON.stringify(declaredIn)} }],
+          priority: 1,
+          waitLimitMs: 10000,
+        },
+        { dbPath: ${JSON.stringify(dbPath)}, pollMs: 10 },
+      );
+      record("acquire");
+      console.log("HELD:" + ${JSON.stringify(label)});
+      await new Promise<void>((resolve) => {
+        process.stdin.once("data", () => {
+          process.stdin.pause();
+          resolve();
+        });
+        process.stdin.resume();
+      });
+      record("release");
+    `;
+
+    const pTwo = spawnBun(workerScript("two", 2, cfgTwo));
+    await readLine(pTwo.stdout as ReadableStream<Uint8Array>, "HELD:two");
+
+    const pOne = spawnBun(workerScript("one", 1, cfgOne));
+    const prevLeaseEnv = process.env.FACTORY_LEASE_DB;
+    process.env.FACTORY_LEASE_DB = dbPath;
+    try {
+      const conflictStatus = await waitFor(() => {
+        const s = readLeaseStoreStatus({ dbPath });
+        return s.waiting.length === 1 && s.conflicts.length === 1
+          ? s
+          : undefined;
+      }, "conflict with both declarations");
+
+      expect(conflictStatus.holds).toHaveLength(1);
+      expect(conflictStatus.conflicts[0]).toEqual({
+        scope: "machine",
+        name: "shared",
+        effectiveMax: 1,
+        declarations: [
+          { max: 1, declaredIn: cfgOne },
+          { max: 2, declaredIn: cfgTwo },
+        ],
+      });
+
+      const store = createFolderStore(
+        goalDir,
+        undefined,
+        {},
+        undefined,
+        recordsDir,
+      );
+      await store.ensureLayout();
+      const snapshot = await collectStatus({ store, flows: {} });
+      const parsed = statusSchema.parse(snapshot);
+      expect(
+        parsed.leases?.conflicts[0]?.declarations.map((d) => d.declaredIn),
+      ).toEqual([cfgOne, cfgTwo]);
+    } finally {
+      if (prevLeaseEnv === undefined) delete process.env.FACTORY_LEASE_DB;
+      else process.env.FACTORY_LEASE_DB = prevLeaseEnv;
+    }
+
+    (pTwo.stdin as Bun.FileSink).write("go\n");
+    (pTwo.stdin as Bun.FileSink).end();
+    await readLine(pOne.stdout as ReadableStream<Uint8Array>, "HELD:one");
+    (pOne.stdin as Bun.FileSink).write("go\n");
+    (pOne.stdin as Bun.FileSink).end();
+
+    expect(await pTwo.exited).toBe(0);
+    expect(await pOne.exited).toBe(0);
+
+    const events = fs
+      .readFileSync(eventsPath, "utf8")
+      .trim()
+      .split("\n")
+      .map((line) => JSON.parse(line) as { label: string; event: string });
+    expect(events.map((e) => `${e.label}:${e.event}`)).toEqual([
+      "two:acquire",
+      "two:release",
+      "one:acquire",
+      "one:release",
+    ]);
+  });
+});

@@ -249,6 +249,63 @@ const coalescedCicdConcernSchema = z
   })
   .strict();
 
+const leaseMinimumSchema = z
+  .object({
+    cores: z.number().optional(),
+    memoryMb: z.number().optional(),
+    cpuPercent: z.number().optional(),
+  })
+  .strict();
+
+const leaseSemaphoreSchema = z
+  .object({
+    scope: z.string(),
+    name: z.string(),
+    max: z.number().int().positive(),
+    declaredIn: z.string(),
+  })
+  .strict();
+
+const leaseSnapshotEntrySchema = z
+  .object({
+    id: z.number().int(),
+    ownerPid: z.number().int().positive(),
+    ownerStartTime: z.string().optional(),
+    ownerBootId: z.string().optional(),
+    priority: z.number(),
+    enqueuedAt: z.number(),
+    grantedAt: z.number().optional(),
+    waitMs: z.number().nonnegative(),
+    runMs: z.number().nonnegative().optional(),
+    semaphores: z.array(leaseSemaphoreSchema),
+    minimum: leaseMinimumSchema.optional(),
+  })
+  .strict();
+
+const leaseConflictSchema = z
+  .object({
+    scope: z.string(),
+    name: z.string(),
+    effectiveMax: z.number().int().positive(),
+    declarations: z.array(
+      z
+        .object({
+          max: z.number().int().positive(),
+          declaredIn: z.string(),
+        })
+        .strict(),
+    ),
+  })
+  .strict();
+
+const leaseStoreStatusSchema = z
+  .object({
+    holds: z.array(leaseSnapshotEntrySchema),
+    waiting: z.array(leaseSnapshotEntrySchema),
+    conflicts: z.array(leaseConflictSchema),
+  })
+  .strict();
+
 /** The snapshot's published shape; `satisfies` keeps it aligned with the types. */
 export const statusSchema = z
   .object({
@@ -275,5 +332,6 @@ export const statusSchema = z
     work: workTotalSchema,
     epics: z.record(z.string(), z.array(z.string())).optional(),
     architect: architectSchema.optional(),
+    leases: leaseStoreStatusSchema.optional(),
   })
   .strict() satisfies z.ZodType<StatusDocument>;

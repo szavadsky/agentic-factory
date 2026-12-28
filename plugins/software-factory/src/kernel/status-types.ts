@@ -1,6 +1,7 @@
 /** The status snapshot the page and `factory status --json` read. */
 
 import type { ConcernScope } from "./context-pack/types.js";
+import type { LeaseStoreStatus } from "../core/lease-store-types.js";
 import type { DevCicdGateCatalog } from "./dev-cicd-types.js";
 import type { PriceSource } from "./openrouter.js";
 import type { PriceTable } from "./pricing.js";
@@ -152,7 +153,10 @@ export interface StatusDocument {
   /** Task slugs grouped by epic; absent when the goal carries no epic. */
   epics?: Record<string, string[]>;
   /** Latest architect report; absent before the first architect turn. */
+  /** Latest architect decision summary; absent before the first architect turn. */
   architect?: StatusArchitect;
+  /** Active machine-wide leases, waiting requests and max conflicts; absent when the store is empty. */
+  leases?: LeaseStoreStatus;
 }
 
 export interface StatusInput {
@@ -184,6 +188,8 @@ export interface StatusInput {
   account?: StatusAccount;
   /** Task slugs with an unended record under a held goal lock; overrides derived status. */
   running?: readonly string[];
+  /** Active machine-wide leases, waiting requests and max conflicts; absent when empty. */
+  leases?: LeaseStoreStatus;
   /** Injected by tests; production stamps the write time. */
   updatedAt?: string;
 }
