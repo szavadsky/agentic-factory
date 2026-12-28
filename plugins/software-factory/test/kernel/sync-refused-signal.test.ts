@@ -18,7 +18,8 @@ import {
 import { outcome } from "./test-env.js";
 
 const KERNEL = { name: "Kernel Test", email: "kernel@test" };
-const done = (summary: string) => outcome({ summary, changeSummary: summary });
+const done = (summary: string) =>
+  outcome({ summary, changeSummary: summary, ending: { ending: "integrate" } });
 
 function taskWorktree(runtime: KernelRuntime, goal: string, slug: string) {
   return path.join(runtime.paths.worktreeRoot, `${goal}-tasks`, slug);
@@ -99,6 +100,7 @@ describe("refused branch sync signals the stopped-task settler", () => {
             outcome({
               summary: "the worktree needs a fix",
               verdict: "changes",
+              ending: { ending: "integrate" },
             }),
           );
           return fakeTurnResult(req);
@@ -214,6 +216,7 @@ describe("refused branch sync at an agent step", () => {
             outcome({
               summary: "park the broken branch",
               verdict: "reject",
+              ending: { ending: "integrate" },
             }),
           );
           return fakeTurnResult(req);
@@ -266,6 +269,7 @@ describe("refused branch sync at an agent step", () => {
             outcome({
               summary: "gamma needs changes",
               qa: { verdict: "changes", findings: ["gamma.txt:1 needs v2"] },
+              ending: { ending: "integrate" },
             }),
           );
           return fakeTurnResult(req);
@@ -297,6 +301,7 @@ describe("refused branch sync at an agent step", () => {
             outcome({
               summary: "the branch is sufficient",
               verdict: "approve",
+              ending: { ending: "integrate" },
             }),
           );
           return fakeTurnResult(req);
@@ -365,7 +370,11 @@ describe("refused branch sync at a verdict step", () => {
       harness.script(
         (req, ctx) => {
           ctx.writeOutcome(
-            outcome({ summary: "delta passes qa", qa: { verdict: "accept" } }),
+            outcome({
+              summary: "delta passes qa",
+              qa: { verdict: "accept" },
+              ending: { ending: "integrate" },
+            }),
           );
           return fakeTurnResult(req);
         },
@@ -399,6 +408,7 @@ describe("refused branch sync at a verdict step", () => {
             outcome({
               summary: "the branch is sufficient",
               verdict: "approve",
+              ending: { ending: "integrate" },
             }),
           );
           return fakeTurnResult(req);
@@ -421,6 +431,7 @@ describe("refused branch sync at a verdict step", () => {
               changeSummary: "request conflict marker cleanup",
               verdict: "changes",
               findings: ["broken.txt has conflict markers"],
+              ending: { ending: "integrate" },
             }),
           );
           return fakeTurnResult(req);

@@ -35,8 +35,8 @@ import {
 import { authoredTaskFrontmatterSchema } from "./prompt-schema.js";
 import { qaReportSchema } from "./qa-types.js";
 import {
-  baseOutcomeSchema,
   concernSchema,
+  nonLastReviewEndingSchema,
   outcomeRoleFields,
   steerRouteEntrySchema,
 } from "./types/outcome.js";
@@ -139,7 +139,7 @@ export function flattenJsonSchema(root: RawNode): JsonNode {
   return clone(root, new Set()) as JsonNode;
 }
 
-/** Whether a turn contract allows the standalone `upscope: yes | no` field. */
+/** Whether a turn contract allows the standalone `upscope` remainder inside `ending`. */
 export function allowsStandaloneUpscope(
   contract: Pick<InvocationSchemaContract, "isTaskStep" | "extraFields">,
 ): boolean {
@@ -155,7 +155,6 @@ function offeredFields(offer: OutcomeOffer) {
   return {
     // Legacy parse-only field; agents never write it.
     forward: false,
-    upscope: allowsStandaloneUpscope(offer),
     verdict: gated === "verdict" || extra.has("verdict"),
     decision: gated === "decision" || extra.has("decision"),
     planCheck: offer.prompt === "plan-checker" || extra.has("planCheck"),
@@ -185,6 +184,26 @@ function offeredConcern(offer?: OutcomeOffer): z.ZodObject {
   return concern;
 }
 
+function narrowLastCall(
+  shape: Record<string, z.core.$ZodType>,
+  offer: OutcomeOffer | undefined,
+): void {
+  if (offer?.lastCall !== true) return;
+  if (offer.expectation === "review" && "verdict" in shape) {
+    shape.verdict = outcomeRoleFields.verdict
+      .unwrap()
+      .exclude(["changes"])
+      .optional();
+  }
+  if (offer.expectation === "qa" && "qa" in shape) {
+    shape.qa = qaReportSchema
+      .extend({
+        verdict: qaReportSchema.shape.verdict.exclude(["changes"]),
+      })
+      .optional();
+  }
+}
+
 /**
  * The outcome schema narrowed to what one turn is offered, or the unnarrowed
  * one without an offer. `sealed` makes strict every object the narrowing takes
@@ -204,8 +223,13 @@ export function offeredOutcomeSchema(
   )) {
     if (!offered) delete shape[field];
   }
-  if (offer?.isTaskStep === false) {
-    shape.status = baseOutcomeSchema.shape.status.exclude(["upscope"]);
+  if (offer?.isTaskStep === false) delete shape.ending;
+  if (
+    offer?.expectation === "review" &&
+    offer.lastCall === false &&
+    "ending" in shape
+  ) {
+    shape.ending = nonLastReviewEndingSchema;
   }
   shape.concerns = z.array(seal(offeredConcern(offer))).default([]);
   if ("steerRoutes" in shape) {
@@ -215,21 +239,7 @@ export function offeredOutcomeSchema(
         : steerRouteEntrySchema;
     shape.steerRoutes = z.array(seal(route)).optional();
   }
-  if (offer?.lastCall === true) {
-    if (offer.expectation === "review" && "verdict" in shape) {
-      shape.verdict = outcomeRoleFields.verdict
-        .unwrap()
-        .exclude(["changes"])
-        .optional();
-    }
-    if (offer.expectation === "qa" && "qa" in shape) {
-      shape.qa = qaReportSchema
-        .extend({
-          verdict: qaReportSchema.shape.verdict.exclude(["changes"]),
-        })
-        .optional();
-    }
-  }
+  narrowLastCall(shape, offer);
   if (offer?.expectation === "architect" && "decision" in shape) {
     shape.decision = outcomeRoleFields.decision.unwrap();
   }
@@ -273,7 +283,7 @@ function outcomeExtraFieldsForExample(
 ): readonly string[] {
   const offered = offeredFields(contract);
   const fields = new Set<string>(contract.extraFields);
-  for (const field of ["upscope", "changeSummary", "cicdConcern"] as const) {
+  for (const field of ["changeSummary", "cicdConcern"] as const) {
     if (offered[field]) fields.add(field);
     else fields.delete(field);
   }
@@ -329,12 +339,15 @@ export function invocationSchemas(
     if (seen.has(kind)) continue;
     seen.add(kind);
     if (kind === "outcome") {
-      const example = outcomeExamples(
-        contract.prompt,
-        contract.expectation,
-        contract.outcomeSchema,
-        outcomeExtraFieldsForExample(contract),
-      ).primary;
+      const example = {
+        ...outcomeExamples(
+          contract.prompt,
+          contract.expectation,
+          contract.outcomeSchema,
+          outcomeExtraFieldsForExample(contract),
+        ).primary,
+      };
+      if (contract.isTaskStep === false) delete example.ending;
       entries.push(
         buildEntry(
           kind,

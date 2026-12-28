@@ -119,19 +119,24 @@ function alphaRun(goalDir: string, taskDir: string): FakeHarness {
   });
   harness.script((req, ctx) => {
     fs.writeFileSync(path.join(req.cwd!, "alpha.txt"), "alpha\n", "utf8");
-    ctx.writeOutcome(
-      outcome({ summary: "alpha added", changeSummary: "alpha added" }),
-    );
+    ctx.writeOutcome({
+      ending: { ending: "integrate" },
+      summary: "alpha added",
+      changeSummary: "alpha added",
+      concerns: [],
+      forward: [],
+    });
     return fakeTurnResult(req);
   });
   harness.script((req, ctx) => {
-    ctx.writeOutcome(
-      outcome({
-        summary: "alpha is correct",
-        verdict: "approve",
-        changeSummary: "alpha is correct",
-      }),
-    );
+    ctx.writeOutcome({
+      ending: { ending: "integrate" },
+      summary: "alpha is correct",
+      verdict: "approve",
+      changeSummary: "alpha is correct",
+      concerns: [],
+      forward: [],
+    });
     return fakeTurnResult(req);
   });
   scriptKernelRoleFallbacks(harness);

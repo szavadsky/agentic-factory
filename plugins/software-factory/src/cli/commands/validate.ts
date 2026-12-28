@@ -286,10 +286,6 @@ async function outcomeResult(
     const delivery = validateExpectation(outcome, expectation, {
       lastCall,
       ...(started ? { taskStep: Boolean(started.slug) } : {}),
-      // The turn's own record says what it asked; `--step` naming another step voids it.
-      ...(started?.step === step && started.standaloneUpscope !== undefined
-        ? { standaloneUpscope: started.standaloneUpscope }
-        : {}),
       ...(contract.requireChangeSummary ? { requireChangeSummary: true } : {}),
       ...(contract.requireFindingsForChanges
         ? { requireFindingsForChanges: true }

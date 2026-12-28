@@ -16,6 +16,7 @@ import {
   phaseAfter,
   sameFailingSet,
 } from "./derive-task-facts.js";
+import { hasOutcomeDecision } from "./task-ending.js";
 import {
   clearEmptyFixStreak,
   raisePendingSignal,
@@ -68,7 +69,7 @@ export function applyChecks(
   if (
     state.pendingChecks &&
     rec.ok !== true &&
-    !rec.outcome?.status &&
+    !hasOutcomeDecision(rec.outcome) &&
     isTimeoutOrCrashStop(rec.stop)
   ) {
     if (!isRecoverySealedCrash(rec))
@@ -239,7 +240,7 @@ export function applyScriptFailure(
   const timeoutOrCrash = isTimeoutOrCrashStop(stop);
   if (
     !timeoutOrCrash ||
-    rec.outcome?.status ||
+    hasOutcomeDecision(rec.outcome) ||
     isRecoverySealedCrash(rec) ||
     !context.flowIndex.has(rec.step)
   )

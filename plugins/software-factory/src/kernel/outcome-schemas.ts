@@ -11,6 +11,7 @@ import {
   outcomeRoleFields,
   outcomeSchema,
   outcomeSlugSchema,
+  taskOutcomeBaseSchema,
   type TaskFile,
   type TaskTypeDefinition,
 } from "./types.js";
@@ -19,52 +20,48 @@ import type { StepOutcome } from "./types/outcome.js";
 export type { StepOutcome };
 export { normalizeSlug, outcomeSchema, outcomeSlugSchema };
 
-/** The shared base alone, for `any`-expectation kernel steps and configured steps with no role schema. */
+/** The shared non-task base alone, for `any`-expectation kernel steps and configured steps with no role schema. */
 export const generalOutcomeSchema: z.ZodType<StepOutcome> =
   baseOutcomeSchema.strict();
 
-/** Strict implementer outcome: base + replies, CI/CD concern, change summary, and standalone upscope. */
-const implementOutcomeSchema = baseOutcomeSchema
+/** Strict implementer outcome: task base (`ending`) + replies, CI/CD concern, and change summary. */
+const implementOutcomeSchema = taskOutcomeBaseSchema
   .extend({
     replies: outcomeRoleFields.replies,
     cicdConcern: outcomeRoleFields.cicdConcern,
     changeSummary: outcomeRoleFields.changeSummary,
-    upscope: outcomeRoleFields.upscope,
   })
   .strict();
 
-/** Strict reviewer outcome: base + verdict, findings, standalone upscope, change summary, and gate adjudications. */
-const reviewOutcomeSchema = baseOutcomeSchema
+/** Strict reviewer outcome: task base (`ending`) + verdict, findings, change summary, and gate adjudications. */
+const reviewOutcomeSchema = taskOutcomeBaseSchema
   .extend({
     verdict: outcomeRoleFields.verdict,
     findings: outcomeRoleFields.findings,
-    upscope: outcomeRoleFields.upscope,
     changeSummary: outcomeRoleFields.changeSummary,
     gateAdjudications: outcomeRoleFields.gateAdjudications,
   })
   .strict();
 
-/** Strict adjudicator outcome: base + verdict, merged findings, standalone upscope, change summary, and gate adjudications. */
-const adjudicationOutcomeSchema = baseOutcomeSchema
+/** Strict adjudicator outcome: task base (`ending`) + verdict, merged findings, change summary, and gate adjudications. */
+const adjudicationOutcomeSchema = taskOutcomeBaseSchema
   .extend({
     verdict: outcomeRoleFields.verdict,
     findings: outcomeRoleFields.findings,
-    upscope: outcomeRoleFields.upscope,
     changeSummary: outcomeRoleFields.changeSummary,
     gateAdjudications: outcomeRoleFields.gateAdjudications,
   })
   .strict();
 
 /**
- * The QA step's own outcome schema: the shared base plus the nested `qa`
- * report and standalone `upscope`. The fields are optional so a
- * `blocked`/`failed` QA turn can stop before deciding; the `qa` expectation
- * requires `qa` on a completed turn.
+ * The QA step's own outcome schema: the task base (`ending`) plus the nested
+ * `qa` report. The field is optional so a `no-commit` / `do-not-integrate` QA
+ * turn can stop before deciding; the `qa` expectation requires `qa` on an
+ * `integrate` turn.
  */
-export const qaOutcomeSchema = baseOutcomeSchema
+export const qaOutcomeSchema = taskOutcomeBaseSchema
   .extend({
     qa: qaReportSchema.optional(),
-    upscope: outcomeRoleFields.upscope,
   })
   .strict();
 

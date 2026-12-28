@@ -13,12 +13,19 @@ import {
   isLastStoppedTaskSettlerCall,
   isSyncRefusedEvidence,
 } from "./pending-signal.js";
+import {
+  endingCause,
+  hasOutcomeDecision,
+  isAlreadyDoneEnding,
+} from "./task-ending.js";
 import type { StepRecord } from "./types.js";
 
 /**
- * A refused stop or a blocked/failed status parks the task with its cause; an
- * upscope is not terminal, so the delivered part falls through to the turn's
- * verdict handling.
+ * A refused stop or a stopping task ending / legacy blocked/failed status ends
+ * the flow at once. `already-done` advances straight to `finish` (closing as
+ * done and starting dependents with no concern); `blocked`, `moot`, and
+ * `do-not-integrate` park so only dependents wait until decided. An
+ * `integrate` ending (with or without `upscope`) continues through the flow.
  */
 export function checkTerminalStatus(
   state: ReduceState,
@@ -26,6 +33,25 @@ export function checkTerminalStatus(
 ): boolean {
   if (rec.stop?.kind === "refusal") {
     setPark(state, rec, makeCause("refused", rec.stop.details ?? "no details"));
+    return true;
+  }
+  const ending = rec.outcome?.ending;
+  if (ending !== undefined) {
+    if (ending.ending === "integrate") return false;
+    if (isAlreadyDoneEnding(ending)) {
+      state.gateFix = false;
+      state.gateLastCall = false;
+      state.mergeFix = false;
+      state.changesPending = false;
+      state.pendingChecks = null;
+      state.pendingSignal = null;
+      state.signalResume = null;
+      clearEmptyFixStreak(state);
+      state.phase = "finish";
+      state.endedByAgent = true;
+      return true;
+    }
+    setPark(state, rec, endingCause(ending));
     return true;
   }
   const status = rec.outcome?.status;
@@ -41,10 +67,9 @@ export function checkTerminalStatus(
  * The stopped-task settler turn answers the signal through its outcome: an
  * approve resumes where the signal stopped (the kept work or red gates are
  * sufficient), a changes grants the next fix round or gate-fix budget, a
- * reject parks, and a blocked/failed status parks with that cause (an upscope
- * falls through to the verdict). A settler turn that settled nothing parks the
- * signal so the PM stall turn decides it; it never redispatches the same
- * signal.
+ * reject parks, and a stopping ending or blocked/failed status ends the flow
+ * immediately. A settler turn that settled nothing parks the signal so the PM
+ * stall turn decides it; it never redispatches the same signal.
  */
 export function applyStoppedTaskSettlerTurn(
   context: ReduceContext,
@@ -66,7 +91,7 @@ export function applyStoppedTaskSettlerTurn(
   state.commit = rec.commit ?? state.commit;
   if (checkTerminalStatus(state, rec)) return;
   const outcome = rec.outcome;
-  if (!outcome?.status) {
+  if (!hasOutcomeDecision(outcome)) {
     setPark(
       state,
       rec,
@@ -77,7 +102,7 @@ export function applyStoppedTaskSettlerTurn(
     );
     return;
   }
-  const verdict = outcome.verdict;
+  const verdict = outcome?.verdict;
   if (verdict === "approve") {
     if (syncRefused) state.syncRetry = true;
     approveSignal(context, state, resume);
@@ -90,7 +115,7 @@ export function applyStoppedTaskSettlerTurn(
         rec,
         makeCause(
           "invalid-outcome",
-          `changes on the last settler call: ${outcome.summary ?? "no summary"}`,
+          `changes on the last settler call: ${outcome?.summary ?? "no summary"}`,
         ),
       );
       return;
@@ -111,7 +136,7 @@ export function applyStoppedTaskSettlerTurn(
       rec,
       makeCause(
         signal.kind,
-        `${signal.evidence}; the settler rejected: ${outcome.summary ?? "no summary"}`,
+        `${signal.evidence}; the settler rejected: ${outcome?.summary ?? "no summary"}`,
       ),
     );
     return;
@@ -121,7 +146,7 @@ export function applyStoppedTaskSettlerTurn(
     rec,
     makeCause(
       "invalid-outcome",
-      `settler turn delivered no review verdict: ${outcome.summary ?? "no summary"}`,
+      `settler turn delivered no review verdict: ${outcome?.summary ?? "no summary"}`,
     ),
   );
 }

@@ -6,11 +6,12 @@ import {
   fakeTurnIdentity,
   fakeTurnResult,
 } from "../../src/harness/fake/index.js";
+import { reduceTask } from "../../src/kernel/derive-task.js";
 import { derive } from "../../src/kernel/derive.js";
 import { executeTaskAction } from "../../src/kernel/flow.js";
 import { next } from "../../src/kernel/next.js";
 import type { StepRecord } from "../../src/kernel/types.js";
-import { task } from "./helpers.js";
+import { rec, task } from "./helpers.js";
 import {
   cleanupFlowRepo,
   type FlowRepoOptions,
@@ -20,7 +21,6 @@ import {
   writeTask,
 } from "./s2-helpers.js";
 import { runDispatchScenario } from "./scenario-helpers.js";
-import { outcome } from "./test-env.js";
 import { promptWithFolder } from "./launch-folder-helpers.js";
 
 /**
@@ -89,7 +89,13 @@ const PARALLEL_REPO_OPTS: FlowRepoOptions = {
 function scriptParallel(harness: FakeHarness): void {
   harness.script((req, ctx) => {
     fs.writeFileSync(path.join(req.cwd!, "a.txt"), "from-a\n", "utf8");
-    ctx.writeOutcome(outcome({ summary: "wrote a", changeSummary: "wrote a" }));
+    ctx.writeOutcome({
+      ending: { ending: "integrate" },
+      summary: "wrote a",
+      changeSummary: "wrote a",
+      concerns: [],
+      forward: [],
+    });
     return fakeTurnResult(req);
   });
   harness.script((req, ctx) => {
@@ -99,21 +105,26 @@ function scriptParallel(harness: FakeHarness): void {
       `${fs.readFileSync(path.join(req.cwd!, "a.txt"), "utf8").trim()}+b\n`,
       "utf8",
     );
-    ctx.writeOutcome(
-      outcome({ summary: "wrote b on a", changeSummary: "wrote b on a" }),
-    );
+    ctx.writeOutcome({
+      ending: { ending: "integrate" },
+      summary: "wrote b on a",
+      changeSummary: "wrote b on a",
+      concerns: [],
+      forward: [],
+    });
     return fakeTurnResult(req);
   });
   harness.script((req, ctx) => {
     expect(fs.existsSync(path.join(req.cwd!, "a.txt"))).toBe(true);
     expect(fs.existsSync(path.join(req.cwd!, "b.txt"))).toBe(true);
-    ctx.writeOutcome(
-      outcome({
-        summary: "approved",
-        verdict: "approve",
-        changeSummary: "approved a and b",
-      }),
-    );
+    ctx.writeOutcome({
+      ending: { ending: "integrate" },
+      summary: "approved",
+      verdict: "approve",
+      changeSummary: "approved a and b",
+      concerns: [],
+      forward: [],
+    });
     return fakeTurnResult(req);
   });
 }
@@ -151,7 +162,12 @@ function runPredecessorBlockedTest(): void {
       const harness = new FakeHarness({ id: "fake" });
       harness.script(
         (req, ctx) => {
-          ctx.writeOutcome(outcome({ status: "blocked", summary: "stuck" }));
+          ctx.writeOutcome({
+            ending: { ending: "no-commit", why: "blocked", note: "stuck" },
+            summary: "stuck",
+            concerns: [],
+            forward: [],
+          });
           return fakeTurnResult(req);
         },
         { when: whenTurn({ step: "cotaa" }) },
@@ -225,11 +241,20 @@ function runExplorationChainTest(): void {
             }
             ctx.writeOutcome(
               step === "implement"
-                ? outcome({
+                ? {
+                    ending: { ending: "integrate" },
                     summary: `finding of ${slug}`,
                     changeSummary: `${slug} done`,
-                  })
-                : outcome({ summary: "ok", verdict: "approve" }),
+                    concerns: [],
+                    forward: [],
+                  }
+                : {
+                    ending: { ending: "integrate" },
+                    summary: "ok",
+                    verdict: "approve",
+                    concerns: [],
+                    forward: [],
+                  },
             );
             return fakeTurnResult(req);
           },
@@ -256,8 +281,52 @@ function runExplorationChainTest(): void {
   });
 }
 
+function runAlreadyDoneEndingTest(): void {
+  it("finishes the task when a step reports an already-done ending", () => {
+    const flow = {
+      dag: true,
+      steps: [
+        {
+          id: "cotaa",
+          prompt: "implementer",
+          schema: "implement",
+          alias: "implementer",
+          after: [],
+        },
+        {
+          id: "review",
+          prompt: "reviewer",
+          alias: "reviewer",
+          review: true,
+          changeRequests: 0,
+          deliverable: "verdict",
+          after: ["cotaa"],
+        },
+      ],
+    };
+    const r = rec(1, {
+      slug: "task",
+      step: "cotaa",
+      outcome: {
+        ending: {
+          ending: "no-commit",
+          why: "already-done",
+          note: "verified on HEAD",
+        },
+        summary: "already done",
+        concerns: [],
+        forward: [],
+      },
+    });
+    const reduced = reduceTask(task("task"), [r], flow);
+    expect(reduced.phase).toBe("finish");
+    expect(reduced.park).toBeUndefined();
+  });
+}
+
 describe("flows as DAGs", () => {
   runExplorationChainTest();
   runParallelMergedTest();
   runPredecessorBlockedTest();
+  runAlreadyDoneEndingTest();
 });

@@ -1,0 +1,1 @@
+- Task-flow outcomes now use the three `ending` variants (`integrate` with optional `upscope`, `no-commit` with `already-done`/`blocked`/`moot`, and `do-not-integrate`); `already-done` closes immediately and starts dependents, `blocked`/`moot`/`do-not-integrate` raise a concern and hold only dependents, and an empty `integrate` turn is asked again.

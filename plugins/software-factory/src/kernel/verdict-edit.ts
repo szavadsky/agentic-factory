@@ -14,6 +14,7 @@
  */
 import { isRecoverySealedCrash } from "./cause.js";
 import { isStoppedTaskSettlerStep } from "./pending-signal.js";
+import { hasOutcomeDecision } from "./task-ending.js";
 import type { FlowDefinition, FlowStep, StepRecord } from "./types.js";
 import type { VerdictEditDelta } from "./verdict-edit-types.js";
 
@@ -89,7 +90,7 @@ export function verdictEditEvidence(delta: VerdictEditDelta): string {
  * turn without an outcome leave the counted tree where it was.
  */
 function uncounted(rec: StepRecord): boolean {
-  const hasOutcome = Boolean(rec.outcome?.status);
+  const hasOutcome = hasOutcomeDecision(rec.outcome);
   return (
     (rec.stop?.kind === "infra" && !hasOutcome) ||
     rec.stop?.kind === "truncated" ||

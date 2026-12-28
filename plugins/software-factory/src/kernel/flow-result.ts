@@ -26,8 +26,10 @@ import {
   isStoppedTaskSettlerStep,
 } from "./pending-signal.js";
 import { qaReportOf } from "./qa.js";
+import { settleStoppingEnding } from "./flow-ending.js";
 import { appendDebt, appendPark } from "./record.js";
 import { isLastReviewCall, launchCounts } from "./review.js";
+import { endingUpscopeText, outcomeLabel } from "./task-ending.js";
 import type {
   FlowDefinition,
   FlowStep,
@@ -165,7 +167,7 @@ export async function handleStepResult(
   return base.infra || base.cancelled ? base : gated;
 }
 
-/** True when the step kind settled the record itself (park, debt, or a waited verdict). */
+/** True when the step kind settled the record itself (ending, park, debt, or a waited verdict). */
 async function settleOutcome(
   runtime: KernelRuntime,
   task: TaskFile,
@@ -177,10 +179,24 @@ async function settleOutcome(
   prior: readonly StepRecord[],
   record: StepRecord,
 ): Promise<boolean> {
-  const status = outcome?.status;
-  if (status === "upscope" || outcome?.upscope === "yes") {
+  const ending = outcome?.ending;
+  if (endingUpscopeText(outcome) !== undefined) {
     noteUpscopeRaise(runtime, task);
   }
+  if (ending !== undefined && ending.ending !== "integrate") {
+    const label = ending.ending === "no-commit" ? ending.why : ending.ending;
+    await settleStoppingEnding(
+      runtime,
+      task,
+      state,
+      meta,
+      record,
+      ending,
+      parkEvidence(runtime, task, record, label, record.commit ?? state.commit),
+    );
+    return true;
+  }
+  const status = outcome?.status;
   if (status === "blocked" || status === "failed") {
     await appendPark(
       runtime.store,
@@ -372,7 +388,6 @@ function skipGatesForEmptyFix(
     return true;
   return (
     reduction.emptyFixStreak === 1 &&
-    reduction.gateFix === true &&
     reduction.phase !== "checks" &&
     !reduction.pendingSignal &&
     !reduction.park
@@ -439,7 +454,7 @@ async function settleGates(
           runtime,
           task,
           record,
-          outcome?.verdict ?? outcome?.status,
+          outcomeLabel(outcome),
           record.commit,
         ),
       );

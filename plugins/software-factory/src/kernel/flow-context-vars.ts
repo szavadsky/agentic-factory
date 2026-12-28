@@ -428,7 +428,7 @@ export function promptVars(
   // `upscope`. QA/validate findings and the outcome example are deferred until
   // a prompt (or its builder) reads them.
   defineLazyPromptVar(vars, "upscope_ask", () =>
-    lastAgent && outcomeSchemaTakes(contractOf().schema, "upscope")
+    lastAgent && outcomeSchemaTakes(contractOf().schema, "ending")
       ? standaloneUpscopeAsk(runtime, task, records)
       : "",
   );
@@ -470,7 +470,6 @@ export function promptVars(
   defineLazyPromptVar(vars, "outcome_schema", () => {
     const contract = contractOf();
     const askFields = [
-      ...(vars.upscope_ask !== "" ? ["upscope"] : []),
       ...contract.extraFields,
       ...(task.kind === "development" &&
       (step?.prompt ?? "implementer") === "implementer"

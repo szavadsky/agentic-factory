@@ -14,8 +14,9 @@ import { processConfig } from "./helpers.js";
 
 /** A done outcome with the empty concerns and forward lists; `patch` overrides. */
 export function outcome(patch: Record<string, unknown> = {}): Outcome {
+  const decision = patch.ending !== undefined ? {} : { status: "done" };
   return {
-    status: "done",
+    ...decision,
     summary: "ok",
     concerns: [],
     forward: [],

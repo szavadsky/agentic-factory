@@ -173,7 +173,7 @@ const recordedConcernSchema = concernSchema.extend({
   open: z.boolean().optional(),
 });
 
-const recordedOutcomeSchema = outcomeSchema.extend({
+const recordedOutcomeSchema = outcomeSchema.safeExtend({
   concerns: z.array(recordedConcernSchema),
 });
 

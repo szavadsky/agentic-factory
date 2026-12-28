@@ -155,6 +155,8 @@ export interface ReduceState {
   settlerCalls: number;
   /** A validate-run review already reported structured findings this round. */
   validateHasFindings: boolean;
+  /** True when an agent ending (`already-done`) closed the flow before later steps. */
+  endedByAgent?: boolean;
 }
 
 export type EmptyDiff =

@@ -73,25 +73,27 @@ describe("fault policy end-to-end", () => {
       harness.script(
         (req, ctx) => {
           fs.writeFileSync(path.join(req.cwd!, "alpha.txt"), "ok\n", "utf8");
-          ctx.writeOutcome(
-            outcome({
-              summary: "implemented alpha",
-              changeSummary: "add alpha.txt",
-            }),
-          );
+          ctx.writeOutcome({
+            ending: { ending: "integrate" },
+            summary: "implemented alpha",
+            changeSummary: "add alpha.txt",
+            concerns: [],
+            forward: [],
+          });
           return fakeTurnResult(req);
         },
         { when: whenTurn({ slug: "alpha", step: "implement" }) },
       );
       harness.script(
         (req, ctx) => {
-          ctx.writeOutcome(
-            outcome({
-              summary: "approved",
-              verdict: "approve",
-              changeSummary: "add alpha.txt",
-            }),
-          );
+          ctx.writeOutcome({
+            ending: { ending: "integrate" },
+            summary: "approved",
+            verdict: "approve",
+            changeSummary: "add alpha.txt",
+            concerns: [],
+            forward: [],
+          });
           return fakeTurnResult(req);
         },
         { when: whenTurn({ slug: "alpha", step: "review" }) },
@@ -233,12 +235,13 @@ describe("fault policy end-to-end", () => {
         (req, ctx) => {
           const slug = fakeTurnIdentity(req).slug ?? "unknown";
           fs.writeFileSync(path.join(req.cwd!, `${slug}.txt`), "ok\n", "utf8");
-          ctx.writeOutcome(
-            outcome({
-              summary: `implemented ${slug}`,
-              changeSummary: `add ${slug}.txt`,
-            }),
-          );
+          ctx.writeOutcome({
+            ending: { ending: "integrate" },
+            summary: `implemented ${slug}`,
+            changeSummary: `add ${slug}.txt`,
+            concerns: [],
+            forward: [],
+          });
           return fakeTurnResult(req);
         },
         { when: whenTurn({ step: "implement" }), fallback: true },
@@ -246,13 +249,14 @@ describe("fault policy end-to-end", () => {
       harness.script(
         (req, ctx) => {
           const slug = fakeTurnIdentity(req).slug ?? "unknown";
-          ctx.writeOutcome(
-            outcome({
-              summary: "approved",
-              verdict: "approve",
-              changeSummary: `add ${slug}.txt`,
-            }),
-          );
+          ctx.writeOutcome({
+            ending: { ending: "integrate" },
+            summary: "approved",
+            verdict: "approve",
+            changeSummary: `add ${slug}.txt`,
+            concerns: [],
+            forward: [],
+          });
           return fakeTurnResult(req);
         },
         { when: whenTurn({ step: "review" }), fallback: true },
@@ -314,12 +318,13 @@ describe("fault policy end-to-end", () => {
             return fakeTurnResult(req, { text: "nothing" });
           }
           fs.writeFileSync(path.join(req.cwd!, `${slug}.txt`), "ok\n", "utf8");
-          ctx.writeOutcome(
-            outcome({
-              summary: `delivered ${slug}`,
-              changeSummary: `add ${slug}.txt`,
-            }),
-          );
+          ctx.writeOutcome({
+            ending: { ending: "integrate" },
+            summary: `delivered ${slug}`,
+            changeSummary: `add ${slug}.txt`,
+            concerns: [],
+            forward: [],
+          });
           return fakeTurnResult(req);
         },
         { when: whenTurn({ step: "implement" }), fallback: true },

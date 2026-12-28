@@ -1,5 +1,6 @@
 /** Rebutted reviews: a `changes` request answered by replies alone and then accepted. */
 
+import { hasOutcomeDecision, isIntegrateOutcome } from "./task-ending.js";
 import type { StepRecord } from "./types.js";
 import type {
   RebuttedReview,
@@ -12,7 +13,7 @@ function routedTurn(rec: StepRecord): boolean {
   return (
     rec.actor === "agent" &&
     rec.endedAt !== undefined &&
-    rec.outcome?.status !== undefined &&
+    hasOutcomeDecision(rec.outcome) &&
     rec.stop?.kind !== "truncated"
   );
 }
@@ -43,8 +44,8 @@ function repliesOnlyAnswer(
 ): StepRecord | undefined {
   const answer = nextAgentTurn(ordered, review);
   if (!answer || answer.outcome?.verdict !== undefined) return undefined;
-  if (answer.outcome?.status !== "done") return undefined;
-  if ((answer.outcome.replies?.length ?? 0) === 0) return undefined;
+  if (!isIntegrateOutcome(answer.outcome)) return undefined;
+  if ((answer.outcome!.replies?.length ?? 0) === 0) return undefined;
   return answer.edits?.files === 0 ? answer : undefined;
 }
 

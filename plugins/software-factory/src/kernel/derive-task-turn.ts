@@ -37,6 +37,7 @@ import type { ReduceContext, ReduceState } from "./derive-types.js";
 import { isStoppedTaskSettlerStep } from "./pending-signal.js";
 import { stepFingerprint } from "./progress.js";
 import { isVerdictStep } from "./review.js";
+import { hasOutcomeDecision } from "./task-ending.js";
 import type { StepRecord } from "./types.js";
 import {
   isNonAuthoringVerdictStep,
@@ -69,8 +70,7 @@ export function applyAgentTurn(
 ): void {
   const stop = rec.stop;
   const outcome = rec.outcome;
-  const status = outcome?.status;
-  const hasOutcome = !!outcome && !!status;
+  const hasOutcome = hasOutcomeDecision(outcome);
   const isInfra = stop?.kind === "infra";
   const isTimeoutOrCrash = isTimeoutOrCrashStop(stop);
   const answeredSignalKind = state.pendingSignal?.kind;

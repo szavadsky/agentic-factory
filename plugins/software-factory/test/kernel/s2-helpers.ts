@@ -488,7 +488,8 @@ export function scriptSettler(
     });
   handler = (req, ctx) => {
     register();
-    ctx.writeOutcome(outcome(patch));
+    const { status: _s, ...base } = outcome(patch);
+    ctx.writeOutcome({ ...base, ending: { ending: "integrate" } });
     return fakeTurnResult(req);
   };
   register();

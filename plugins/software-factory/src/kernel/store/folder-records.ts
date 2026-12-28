@@ -134,8 +134,10 @@ function normalizeOutcome(raw: unknown, recordId: string): RecordedOutcome {
         (entry.finding as number) > 0 &&
         typeof entry.reply === "string",
     );
-  outcome.status =
-    typeof outcome.status === "string" ? outcome.status : "failed";
+  if (outcome.ending === undefined) {
+    outcome.status =
+      typeof outcome.status === "string" ? outcome.status : "failed";
+  }
   outcome.summary =
     typeof outcome.summary === "string"
       ? outcome.summary

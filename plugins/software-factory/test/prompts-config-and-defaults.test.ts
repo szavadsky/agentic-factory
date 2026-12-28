@@ -304,9 +304,9 @@ function promptsSchemaDefaultsPart1() {
 
   it("fills the outcome example default from the schema", () => {
     const body = libraryWithConfig({}).defaults.outcome_schema;
-    expect(body).toContain("status: done");
+    expect(body).toContain("ending: integrate");
+    expect(body).not.toContain("status:");
     expect(body).toContain("replies:");
-    expect(body).not.toContain("status: done |");
   });
 
   return { TASK_TYPES, libraryWithConfig };

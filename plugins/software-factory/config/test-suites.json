@@ -740,6 +740,8 @@
         "test/kernel/outcome-role-schemas-live.test.ts",
         "test/kernel/outcome-role-schemas.test.ts",
         "test/kernel/outcome-two-lists.test.ts",
+        "test/kernel/task-endings.test.ts",
+        "test/kernel/task-endings-commit.test.ts",
         "test/kernel/outcome.test.ts",
         "test/kernel/presets.test.ts",
         "test/kernel/project-type-guard.test.ts",

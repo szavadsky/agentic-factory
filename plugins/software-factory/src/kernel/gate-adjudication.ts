@@ -13,6 +13,7 @@ import type { ReduceContext } from "./derive-types.js";
 import type { GateAdjudicationCoverage } from "./gate-adjudication-types.js";
 import { attributedFailures, isInfraCheck } from "./gates.js";
 import { isStoppedTaskSettlerStep } from "./pending-signal.js";
+import { isIntegrateOutcome } from "./task-ending.js";
 import { recordDirName } from "./store.js";
 import {
   type GateAdjudication,
@@ -379,9 +380,9 @@ export async function settleGateAdjudications(
   );
   const known = snapshot.tasks;
   for (const rec of records) {
-    if (!rec.slug || rec.outcome?.status !== "done") continue;
+    if (!rec.slug || !isIntegrateOutcome(rec.outcome)) continue;
     const slug = rec.slug;
-    if (rec.outcome.verdict === "reject") continue;
+    if (rec.outcome!.verdict === "reject") continue;
     if (Object.keys(known).length > 0 && !(slug in known)) continue;
     const source = `gate-adjudication ${rec.seq}`;
     if (opened.has(source)) continue;

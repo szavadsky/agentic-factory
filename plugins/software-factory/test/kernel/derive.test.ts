@@ -363,7 +363,7 @@ function registerDerivePart8(): void {
       [
         implement(1, 1, {
           outcome: {
-            status: "upscope",
+            ending: { ending: "integrate", upscope: "needs a second seam" },
             summary: "needs a second seam",
             concerns: [],
             forward: [],

@@ -115,6 +115,34 @@ const STRICT_ROLE_TURNS: Record<StrictRole, StrictRoleTurn> = {
   },
 };
 
+describe("outcomeSchema decision exclusivity", () => {
+  it("requires exactly one of status or ending on outcomeSchema", () => {
+    const base = {
+      version: 2,
+      summary: "ok",
+      concerns: [],
+      forward: [],
+    };
+    expect(outcomeSchema.safeParse(base).success).toBe(false);
+    expect(
+      outcomeSchema.safeParse({
+        ...base,
+        status: "done",
+        ending: { ending: "integrate" },
+      }).success,
+    ).toBe(false);
+    expect(outcomeSchema.safeParse({ ...base, status: "done" }).success).toBe(
+      true,
+    );
+    expect(
+      outcomeSchema.safeParse({
+        ...base,
+        ending: { ending: "integrate" },
+      }).success,
+    ).toBe(true);
+  });
+});
+
 describe("per-role outcome schemas", () => {
   it("maps every outcomeSchema field to at least one strict role and rejects cross-role fields", () => {
     const covered = new Set<string>();
@@ -209,9 +237,15 @@ describe("per-role outcome schemas", () => {
         ].join("\n"),
       );
       for (const [step, body] of [
-        ["implement", "status: done\nsummary: done\n"],
-        ["review", "status: done\nsummary: ok\nverdict: approve\n"],
-        ["adjudicate", "status: done\nsummary: ok\nverdict: approve\n"],
+        ["implement", "ending:\n  ending: integrate\nsummary: done\n"],
+        [
+          "review",
+          "ending:\n  ending: integrate\nsummary: ok\nverdict: approve\n",
+        ],
+        [
+          "adjudicate",
+          "ending:\n  ending: integrate\nsummary: ok\nverdict: approve\n",
+        ],
       ] as const) {
         const missing = writeFile(root, `rec-${step}/outcome.yaml`, body);
         const failed = await validateFile(missing, { step, repo: root });
@@ -240,7 +274,7 @@ describe("per-role outcome schemas", () => {
     ].join("\n");
 
     const review = parseOutcome(
-      `status: done\nsummary: ok\nverdict: approve\nchangeSummary: ok\n${adjudications}\n`,
+      `ending:\n  ending: integrate\nsummary: ok\nverdict: approve\nchangeSummary: ok\n${adjudications}\n`,
       OUTCOME_SCHEMAS.review,
     );
     expect(review.gateAdjudications).toEqual([
@@ -252,7 +286,7 @@ describe("per-role outcome schemas", () => {
       },
     ]);
     const adjudication = parseOutcome(
-      `status: done\nsummary: ok\nverdict: approve\nchangeSummary: ok\n${adjudications}\n`,
+      `ending:\n  ending: integrate\nsummary: ok\nverdict: approve\nchangeSummary: ok\n${adjudications}\n`,
       OUTCOME_SCHEMAS.adjudication,
     );
     expect(adjudication.gateAdjudications?.[0]?.disposition).toBe("flaky");
@@ -279,7 +313,7 @@ describe("per-role outcome schemas", () => {
         ["resolve", "status: done\nsummary: resolved merge\n"],
         [
           "stopped-task-settler",
-          "status: done\nsummary: ship\nverdict: approve\n",
+          "ending:\n  ending: integrate\nsummary: ship\nverdict: approve\n",
         ],
         ["front", "status: done\nsummary: classified task\n"],
         [

@@ -102,7 +102,14 @@ function expectKernelSchemaContent(out: string) {
   const qa = JSON.parse(
     fs.readFileSync(path.join(out, "qa.schema.json"), "utf8"),
   ) as JsonSchema;
-  expect(qa.properties?.status?.enum).toContain("done");
+  expect(qa.properties?.status).toBeUndefined();
+  expect(
+    (
+      qa.properties?.ending as {
+        oneOf?: { properties?: { ending?: { const?: string } } }[];
+      }
+    )?.oneOf?.map((branch) => branch.properties?.ending?.const),
+  ).toContain("integrate");
   expect(qa.properties?.qa).toBeDefined();
 
   const hold = JSON.parse(

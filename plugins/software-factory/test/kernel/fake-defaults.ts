@@ -63,8 +63,10 @@ const digestFallback: FakeTurnHandler = (req, ctx) => {
 
 const decideFallback: FakeTurnHandler = (req, ctx) => {
   ctx.writeOutcome({
-    ...EMPTY,
+    ending: { ending: "integrate" },
     summary: "fallback settler rejected the signal",
+    concerns: [],
+    forward: [],
     verdict: "reject",
   });
   return fakeTurnResult(req);
@@ -102,8 +104,10 @@ const testerFallback: FakeTurnHandler = (req, ctx) => {
 
 const qaFallback: FakeTurnHandler = (req, ctx) => {
   ctx.writeOutcome({
-    ...EMPTY,
+    ending: { ending: "integrate" },
     summary: "qa accepted",
+    concerns: [],
+    forward: [],
     qa: { verdict: "accept", findings: [] },
   });
   return fakeTurnResult(req);

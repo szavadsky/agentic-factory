@@ -51,7 +51,13 @@ async function raise(
       model: { id: "fake" },
       revision,
     },
-    { ok: true, outcome: outcome({ status: "upscope", summary }) },
+    {
+      ok: true,
+      outcome: outcome({
+        ending: { ending: "integrate", upscope: summary },
+        summary,
+      }),
+    },
   );
 }
 

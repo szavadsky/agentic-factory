@@ -22,6 +22,7 @@ import {
   isAcceptanceStep,
   isValidateReviewStep,
 } from "./review.js";
+import { outcomeLabel } from "./task-ending.js";
 import type { Cause, PendingSignal, StepRecord } from "./types.js";
 import { verdictEditEvidence } from "./verdict-edit.js";
 
@@ -73,8 +74,7 @@ export function setPark(
   state.park = cause;
   state.phase = "parked";
   const verdict =
-    rec.outcome?.verdict ??
-    rec.outcome?.status ??
+    outcomeLabel(rec.outcome) ??
     (rec.stop?.kind === "refusal" ? "refused" : undefined);
   const commit = rec.commit ?? state.commit;
   state.parkEvidence = {

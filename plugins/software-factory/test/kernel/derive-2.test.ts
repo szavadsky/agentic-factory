@@ -135,19 +135,28 @@ function registerDerivePart48(): void {
 }
 
 function registerDerivePart49(): void {
-  it("raises the empty-diff signal for an empty fix after changes with no replies", () => {
-    const state = derive(
+  it("re-asks once then raises the empty-diff signal for an empty fix after changes with no replies", () => {
+    const firstRecords = [
+      implement(1, 1, { tree: "tree-1", commit: "c1", base: "c0" }),
+      script(2, { step: "commit", ok: true, commit: "c1", tree: "tree-1" }),
+      doneCheck(3),
+      review(4, "changes", 1),
+      implement(5, 2, { tree: "tree-1", commit: "c1", base: "c0" }),
+    ];
+    const first = derive([task("a")], firstRecords);
+    expect(first.tasks.a!.phase).toBe("implement");
+    expect(first.tasks.a!.pendingSignal).toBeUndefined();
+    expect(first.tasks.a!.park).toBeUndefined();
+
+    const second = derive(
       [task("a")],
       [
-        implement(1, 1, { tree: "tree-1", commit: "c1", base: "c0" }),
-        script(2, { step: "commit", ok: true, commit: "c1", tree: "tree-1" }),
-        doneCheck(3),
-        review(4, "changes", 1),
-        implement(5, 2, { tree: "tree-1", commit: "c1", base: "c0" }),
+        ...firstRecords,
+        implement(6, 2, { tree: "tree-1", commit: "c1", base: "c0" }),
       ],
     );
-    expect(state.tasks.a!.phase).toBe("stopped-task-settler");
-    expect(state.tasks.a!.pendingSignal?.evidence).toStartWith(
+    expect(second.tasks.a!.phase).toBe("stopped-task-settler");
+    expect(second.tasks.a!.pendingSignal?.evidence).toStartWith(
       "implement r2 committed no changes",
     );
   });

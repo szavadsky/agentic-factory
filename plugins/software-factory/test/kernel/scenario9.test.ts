@@ -5,7 +5,6 @@ import { fakeTurnResult } from "../../src/harness/fake/index.js";
 import { causeText, task } from "./helpers.js";
 import { scriptSettler, scriptStallLeave } from "./s2-helpers.js";
 import { runDispatchScenario } from "./scenario-helpers.js";
-import { outcome } from "./test-env.js";
 
 describe("KERNEL0 scenario 9 — no progress over the item history", () => {
   it("routes an A, B, A sequence that only a history comparison catches to the settler", async () => {
@@ -42,17 +41,24 @@ describe("KERNEL0 scenario 9 — no progress over the item history", () => {
               `${content}\n`,
               "utf8",
             );
-            ctx.writeOutcome(outcome({ summary: label, changeSummary: label }));
+            ctx.writeOutcome({
+              ending: { ending: "integrate" },
+              summary: label,
+              changeSummary: label,
+              concerns: [],
+              forward: [],
+            });
             return fakeTurnResult(req);
           };
         const changes = (label: string) => (req: any, ctx: any) => {
-          ctx.writeOutcome(
-            outcome({
-              summary: label,
-              verdict: "changes",
-              changeSummary: label,
-            }),
-          );
+          ctx.writeOutcome({
+            ending: { ending: "integrate" },
+            summary: label,
+            verdict: "changes",
+            changeSummary: label,
+            concerns: [],
+            forward: [],
+          });
           return fakeTurnResult(req);
         };
         harness.script(implement("A", "attempt A"));

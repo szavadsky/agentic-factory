@@ -275,6 +275,44 @@ export async function appendPark(
   );
 }
 
+/** The concern raised by a stopping task ending (`blocked`, `moot`, or `do-not-integrate`). */
+export const ENDING_CONCERN_STEP = "task-ending-concern";
+
+/** Records one task-ending concern once per kind+text identity so the funnel picks it up. */
+export async function appendEndingConcern(
+  store: ArtifactStore,
+  meta: {
+    iteration: number;
+    slug: string;
+    round: number;
+    architect?: string;
+  },
+  concern: Concern,
+): Promise<void> {
+  const existing = await store.listRecords();
+  const recorded = existing.some(
+    (rec) =>
+      rec.step === ENDING_CONCERN_STEP &&
+      rec.slug === meta.slug &&
+      rec.outcome?.concerns.some(
+        (c) => c.kind === concern.kind && c.text === concern.text,
+      ),
+  );
+  if (recorded) return;
+  await store.appendRecord(
+    scriptMeta(meta.iteration, ENDING_CONCERN_STEP, meta),
+    {
+      ok: true,
+      outcome: {
+        status: "done",
+        summary: concern.text,
+        concerns: [concern],
+        forward: [],
+      },
+    },
+  );
+}
+
 export async function appendFinish(
   store: ArtifactStore,
   repoDirs: readonly (string | SpikeFinishTarget)[],
@@ -283,6 +321,7 @@ export async function appendFinish(
     slug: string;
     round: number;
     architect?: string;
+    cause?: Cause;
   },
   task: TaskFile,
   commit?: string,
@@ -292,12 +331,13 @@ export async function appendFinish(
   // references `<commit>:<report path>` plus the checkout owning the commit;
   // nothing is copied into the goal.
   const finishReport =
-    task.kind === "spike" && !task.nogit
+    task.kind === "spike" && !task.nogit && meta.cause?.kind !== "already-done"
       ? await spikeFinishReport(repoDirs, task.slug, commit)
       : undefined;
   await store.appendRecord(scriptMeta(meta.iteration, "finish", meta), {
     ok: true,
     commit,
+    ...(meta.cause !== undefined ? { cause: meta.cause } : {}),
     ...(finishReport ?? {}),
     ...(cause ? { cause } : {}),
   });

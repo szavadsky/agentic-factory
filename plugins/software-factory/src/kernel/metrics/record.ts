@@ -9,6 +9,7 @@ import {
 } from "../../harness/usage.js";
 import { isGlitchTurn } from "../glitch.js";
 import { qaReportOf } from "../qa.js";
+import { isFailedOrBlockedOutcome } from "../task-ending.js";
 import type { pricedRecord } from "../pricing.js";
 import type {
   FlowDefinition,
@@ -228,7 +229,7 @@ export function launchKindOf(rec: {
     return "change-request";
   if (qaReportOf(rec.outcome ?? undefined)?.verdict === "changes")
     return "qa-finding";
-  if (rec.outcome?.status === "failed" || rec.outcome?.status === "blocked") {
+  if (isFailedOrBlockedOutcome(rec.outcome)) {
     return "failure";
   }
   if (rec.stop?.kind === "cancelled") return undefined;

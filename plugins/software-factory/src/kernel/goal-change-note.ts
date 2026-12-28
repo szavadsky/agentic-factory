@@ -16,6 +16,7 @@ import {
   treeEntries,
 } from "./integrate/preservation-evidence.js";
 import { qaReportOf } from "./qa.js";
+import { isIntegrateOutcome } from "./task-ending.js";
 import type {
   GoalChangeEvidenceFailure,
   GoalChangeLoss,
@@ -39,8 +40,7 @@ function settles(record: StepRecord): boolean {
     qaReportOf(record.outcome)?.verdict ?? record.outcome?.verdict;
   if (verdict !== undefined)
     return verdict === "approve" || verdict === "accept";
-  const status = record.outcome?.status;
-  return status === "done" || status === "upscope";
+  return isIntegrateOutcome(record.outcome);
 }
 
 /** Tree entries and rename maps for one merge. */

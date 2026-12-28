@@ -40,14 +40,17 @@ function scriptImplement(
           `${extra.version ?? "v1"}\n`,
           "utf8",
         );
-      ctx.writeOutcome(
-        outcome({
-          status,
-          summary,
-          changeSummary: file ? `add ${file}` : "no delivery",
-          ...(extra.replies ? { replies: extra.replies } : {}),
-        }),
-      );
+      ctx.writeOutcome({
+        ending: {
+          ending: "integrate",
+          ...(status === "upscope" ? { upscope: summary } : {}),
+        },
+        summary,
+        changeSummary: file ? `add ${file}` : "no delivery",
+        concerns: [],
+        forward: [],
+        ...(extra.replies ? { replies: extra.replies } : {}),
+      });
       return fakeTurnResult(req);
     },
     { when: whenTurn({ slug, step: "implement" }) },
@@ -58,13 +61,14 @@ function scriptImplement(
 function scriptApprove(harness: FakeHarness, slug: string): void {
   harness.script(
     (req, ctx) => {
-      ctx.writeOutcome(
-        outcome({
-          summary: "approved",
-          verdict: "approve",
-          changeSummary: "add file",
-        }),
-      );
+      ctx.writeOutcome({
+        ending: { ending: "integrate" },
+        summary: "approved",
+        verdict: "approve",
+        changeSummary: "add file",
+        concerns: [],
+        forward: [],
+      });
       return fakeTurnResult(req);
     },
     { when: whenTurn({ slug, step: "review" }) },
@@ -79,13 +83,14 @@ function scriptReviewChanges(
 ): void {
   harness.script(
     (req, ctx) => {
-      ctx.writeOutcome(
-        outcome({
-          summary: finding,
-          verdict: "changes",
-          changeSummary: "request the remainder in scope",
-        }),
-      );
+      ctx.writeOutcome({
+        ending: { ending: "integrate" },
+        summary: finding,
+        verdict: "changes",
+        changeSummary: "request the remainder in scope",
+        concerns: [],
+        forward: [],
+      });
       return fakeTurnResult(req);
     },
     { when: whenTurn({ slug, step: "review" }) },
@@ -314,7 +319,7 @@ describe("legacy upscope park stores", () => {
       rec(1, {
         slug: "a",
         outcome: {
-          status: "upscope",
+          ending: { ending: "integrate", upscope: "needs a second seam" },
           summary: "needs a second seam",
           concerns: [],
           forward: [],
@@ -383,7 +388,7 @@ describe("upscope escalation across iterations", () => {
     step: "implement",
     commit: "abc123",
     outcome: {
-      status: "upscope",
+      ending: { ending: "integrate", upscope: "two seams, not one" },
       summary: "two seams, not one",
       concerns: [
         {

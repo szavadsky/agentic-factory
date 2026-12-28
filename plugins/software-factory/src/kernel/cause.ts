@@ -234,12 +234,12 @@ export function readCause(raw: unknown): Cause | undefined {
 
 /**
  * The one predicate every upscope reader (merge remainder, escalation pack)
- * shares; a legacy park record counts too.
+ * shares; a legacy park record or `ending.upscope` field counts.
  */
 export function upscopeRaised(rec: StepRecord): boolean {
   return (
     rec.cause?.kind === "upscope" ||
-    rec.outcome?.status === "upscope" ||
-    rec.outcome?.upscope === "yes"
+    (rec.outcome?.ending?.ending === "integrate" &&
+      rec.outcome.ending.upscope !== undefined)
   );
 }

@@ -6,7 +6,6 @@ import { writeIterationSummary } from "../../src/kernel/summary.js";
 import { causeText, task } from "./helpers.js";
 import { whenTurn } from "./s2-helpers.js";
 import { runDispatchScenario } from "./scenario-helpers.js";
-import { outcome } from "./test-env.js";
 
 describe("KERNEL0 scenario 8 — drain", () => {
   it("stops dispatching at the iteration turn limit, lets in-flight work finish and writes the summary", async () => {
@@ -24,25 +23,27 @@ describe("KERNEL0 scenario 8 — drain", () => {
         harness.script(
           (req, ctx) => {
             fs.writeFileSync(path.join(req.cwd!, "a.txt"), "a\n", "utf8");
-            ctx.writeOutcome(
-              outcome({
-                summary: "a implemented",
-                changeSummary: "a implemented",
-              }),
-            );
+            ctx.writeOutcome({
+              ending: { ending: "integrate" },
+              summary: "a implemented",
+              changeSummary: "a implemented",
+              concerns: [],
+              forward: [],
+            });
             return fakeTurnResult(req);
           },
           { when: whenTurn({ slug: "a", step: "implement" }) },
         );
         harness.script(
           (req, ctx) => {
-            ctx.writeOutcome(
-              outcome({
-                summary: "a approved",
-                verdict: "approve",
-                changeSummary: "a approved",
-              }),
-            );
+            ctx.writeOutcome({
+              ending: { ending: "integrate" },
+              summary: "a approved",
+              verdict: "approve",
+              changeSummary: "a approved",
+              concerns: [],
+              forward: [],
+            });
             return fakeTurnResult(req);
           },
           { when: whenTurn({ slug: "a", step: "review" }) },

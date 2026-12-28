@@ -77,6 +77,7 @@ describe("logged-out owner-only faults during dispatch and launch", () => {
             fs.writeFileSync(path.join(req.cwd!, "alpha.txt"), "ok\n", "utf8");
             ctx.writeOutcome(
               outcome({
+                ending: { ending: "integrate" },
                 summary: "implemented via fallback",
                 changeSummary: "add alpha.txt",
               }),
