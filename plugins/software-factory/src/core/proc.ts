@@ -60,15 +60,15 @@ function commandSpec(
 }
 
 /**
- * The child environment: the effective TMPDIR's derived TMP/TEMP over the factory's inherited environment.
+ * The child environment: a caller's TMPDIR (a gate's config `env`) must reach
+ * TMP/TEMP because Windows `os.tmpdir()` and native tools read TMP/TEMP, not
+ * TMPDIR. Explicit caller TMP/TEMP still win, and an inherited
+ * TMPDIR/TMP/TEMP pass through unchanged.
  */
 function processEnv(options: RunProcessOptions): Record<string, string> {
-  // A caller's TMPDIR (a gate's `env`) replaces the factory's and gets the same
-  // TMP/TEMP derivation, because Windows `os.tmpdir()` reads TMP/TEMP, not
-  // TMPDIR; explicit caller TMP/TEMP still win over the derivation.
-  const tmpDir = options.env?.TMPDIR || process.env.TMPDIR;
+  const tmpDir = options.env?.TMPDIR;
   const tmpEnv: Record<string, string> = tmpDir
-    ? { TMPDIR: tmpDir, TMP: tmpDir, TEMP: tmpDir }
+    ? { TMP: tmpDir, TEMP: tmpDir }
     : {};
   const setEnv: Record<string, string> = {};
   const deletedNames: string[] = [];

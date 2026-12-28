@@ -4,13 +4,9 @@
  * It prefers an already-provisioned `yaml-language-server` (on PATH, or the
  * pinned package in a worktree's node_modules, run with Bun so no Node install
  * is needed). When none is provisioned it falls back to `bun x` for the pinned
- * package, with Bun's install cache redirected to a writable directory under
- * the OS temp root. That keeps the launcher working under a read-only home
- * sandbox (the sandbox wrapper binds only turn/state dirs and temp) instead of
- * trying to write into a read-only ~/.bun cache.
+ * package in the inherited environment.
  */
 import fs from "node:fs";
-import os from "node:os";
 import path from "node:path";
 import type { YamlLspLaunch, YamlLspLaunchOptions } from "./types.js";
 import { hostOs } from "../../core/os/index.js";
@@ -123,58 +119,8 @@ function localServer(
 }
 
 /**
- * A fresh, private directory for Bun's fallback `bun x` instead of a
- * read-only home cache. Never reuses an existing path: `mkdtempSync`
- * allocates the directory atomically, so a pre-planted symlink at a
- * predictable name can never be followed. The new directory is verified
- * with `lstatSync` (a real directory, not a symlink, and — on POSIX —
- * owned by the current user), tightened to mode 0700 on POSIX, and given
- * `tmp` and `cache` subdirectories. On any validation failure the new
- * directory is removed and the error is rethrown.
- */
-function privateCacheRoot(tmpDir: string): string {
-  let dir: string | undefined;
-  try {
-    dir = fs.mkdtempSync(path.join(tmpDir, "factory-yaml-lsp-"));
-    const stat = fs.lstatSync(dir);
-    if (!stat.isDirectory() || stat.isSymbolicLink()) {
-      throw new Error(
-        `yaml-server: private cache root ${dir} is not a directory`,
-      );
-    }
-    if (hostOs().platform !== "windows") {
-      if (
-        typeof process.getuid === "function" &&
-        stat.uid !== process.getuid()
-      ) {
-        throw new Error(
-          `yaml-server: private cache root ${dir} is not owned by the current user`,
-        );
-      }
-      fs.chmodSync(dir, 0o700);
-    }
-    for (const subdir of ["tmp", "cache"] as const) {
-      const subdirPath = path.join(dir, subdir);
-      fs.mkdirSync(subdirPath, { mode: 0o700 });
-      if (hostOs().platform !== "windows") {
-        fs.chmodSync(subdirPath, 0o700);
-      }
-    }
-    return dir;
-  } catch (err) {
-    if (dir !== undefined) {
-      try {
-        fs.rmSync(dir, { recursive: true, force: true });
-      } catch {}
-    }
-    throw err;
-  }
-}
-
-/**
  * Chooses how to launch the YAML server: provisioned executable first, then a
- * pinned local package under Bun, then `bun x` with only cache/temp redirected
- * to a writable temp directory, preserving the original home and registry config.
+ * pinned local package under Bun, then `bun x` in the inherited environment.
  */
 export function resolveYamlLspLaunch(
   options: YamlLspLaunchOptions,
@@ -192,20 +138,9 @@ export function resolveYamlLspLaunch(
     return { command: bun, args: [local, ...options.packageArgs] };
   }
 
-  const cacheRoot = privateCacheRoot(options.tmpDir ?? os.tmpdir());
-  const tmpRoot = path.join(cacheRoot, "tmp");
-  const cacheDir = path.join(cacheRoot, "cache");
   return {
     command: bun,
     args: ["x", "--bun", options.spec, ...options.packageArgs],
-    env: {
-      TMPDIR: tmpRoot,
-      TMP: tmpRoot,
-      TEMP: tmpRoot,
-      BUN_TMPDIR: tmpRoot,
-      BUN_INSTALL_CACHE_DIR: cacheDir,
-      XDG_CACHE_HOME: cacheDir,
-    },
   };
 }
 
@@ -223,21 +158,12 @@ function runLauncher(): void {
     cwd: process.cwd(),
     scriptDir: import.meta.dir,
   });
-  if (launch.env?.BUN_TMPDIR) {
-    const cacheRoot = path.dirname(launch.env.BUN_TMPDIR);
-    process.once("exit", () => {
-      try {
-        fs.rmSync(cacheRoot, { recursive: true, force: true });
-      } catch {}
-    });
-  }
   let child: ReturnType<typeof Bun.spawn>;
   try {
     child = Bun.spawn([launch.command, ...launch.args], {
       stdin: "inherit",
       stdout: "inherit",
       stderr: "inherit",
-      env: launch.env ? { ...process.env, ...launch.env } : undefined,
       windowsHide: true,
     });
   } catch (err) {

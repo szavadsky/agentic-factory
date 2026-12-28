@@ -113,6 +113,9 @@ export function windowsShellScratchApi(
     anchor = undefined;
     if (primitives.spawnShellAnchor === undefined) return;
     const userTemp = windowsTempRoot();
+    // MSYS resolves and shares its `/tmp` mount from the first MSYS
+    // process's TMP/TEMP/TMPDIR, so pin the anchor to the native Windows
+    // user temp without TMPDIR instead of inheriting a gate's worktree scratch.
     const env: NodeJS.ProcessEnv = {
       ...process.env,
       TMP: userTemp,

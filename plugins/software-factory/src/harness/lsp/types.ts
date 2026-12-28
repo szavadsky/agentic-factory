@@ -18,7 +18,6 @@ export interface YamlLspLaunchOptions {
   packageArgs: string[];
   cwd: string;
   pathEnv?: string;
-  tmpDir?: string;
   bunPath?: string;
   scriptDir?: string;
 }
@@ -27,5 +26,4 @@ export interface YamlLspLaunchOptions {
 export interface YamlLspLaunch {
   command: string;
   args: string[];
-  env?: Record<string, string>;
 }

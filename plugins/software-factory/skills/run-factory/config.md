@@ -478,9 +478,8 @@ sandbox: { binary: /usr/bin/bwrap, args: [--ro-bind, /, /, --dev, /dev, --proc, 
   `.factory/artifacts/<goal>/lsp.json`), using a portable
   launcher script run by Bun: it prefers a provisioned
   `yaml-language-server` (PATH or the pinned local package) and otherwise
-  runs `bun x --bun yaml-language-server@2.0.0 --stdio` with a freshly
-  allocated private writable temp cache, preserving the operator's home and
-  registry configuration; pre-flight warns when `bun` is not on PATH. A harness config file
+  runs `bun x --bun yaml-language-server@2.0.0 --stdio` in the inherited
+  environment; pre-flight warns when `bun` is not on PATH. A harness config file
   with an `lsp` block receives those servers under its `at` key; one with a `path` is installed into each
   turn's cwd, added to the clone's `.git/info/exclude` and never committed, and only while `lsp` is on.
   The root install supplies the local `tsc`, biome and server binaries used

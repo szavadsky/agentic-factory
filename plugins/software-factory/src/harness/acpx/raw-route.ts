@@ -226,6 +226,9 @@ export async function resolveAcpxAgentRoute(
   );
   return {
     selection: [prepared.name],
+    // On Windows, acpx refuses raw `--agent` strings and reads named agents
+    // only from `%USERPROFILE%\.acpx\config.json`, so the acpx wrapper gets a
+    // factory-owned home; the launcher restores the real profile for the agent.
     env: { USERPROFILE: prepared.home },
     home: prepared.home,
     positionalAgent: true,

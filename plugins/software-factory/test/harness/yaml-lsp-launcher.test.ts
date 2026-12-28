@@ -8,6 +8,7 @@ import { resolveYamlLspLaunch } from "../../src/harness/lsp/yaml-server.js";
 import { makeTmp } from "../helpers/tmp.js";
 
 const SPEC = "yaml-language-server@2.0.0";
+const FALLBACK_SPEC = "yaml-language-server@0.0.0-fallback-probe";
 
 function localPackage(root: string, version: string): string {
   const packageDir = path.join(root, "node_modules", "yaml-language-server");
@@ -33,10 +34,7 @@ function executable(dir: string, name: string): string {
   return file;
 }
 
-function isolatedBunEnv(
-  home: string,
-  launchEnv: Record<string, string> | undefined,
-): Record<string, string> {
+function isolatedBunEnv(home: string): Record<string, string> {
   const env: Record<string, string> = {
     HOME: home,
     USERPROFILE: home,
@@ -70,13 +68,31 @@ function isolatedBunEnv(
       }
     }
   }
-  return { ...env, ...(launchEnv ?? {}) };
+  return env;
 }
 
-function fallbackLaunch(
-  root: string,
-  tmpDir: string,
-): ReturnType<typeof resolveYamlLspLaunch> {
+/** The inherited PATH without any directory carrying a provisioned YAML server. */
+function pathWithoutYamlServer(): string {
+  const names =
+    process.platform === "win32"
+      ? [
+          "yaml-language-server.exe",
+          "yaml-language-server.cmd",
+          "yaml-language-server.bat",
+          "yaml-language-server",
+        ]
+      : ["yaml-language-server"];
+  return (process.env.PATH ?? "")
+    .split(path.delimiter)
+    .filter(
+      (dir) =>
+        dir !== "" &&
+        !names.some((name) => fs.existsSync(path.join(dir, name))),
+    )
+    .join(path.delimiter);
+}
+
+function fallbackLaunch(root: string): ReturnType<typeof resolveYamlLspLaunch> {
   const cwd = path.join(root, "worktree");
   fs.mkdirSync(cwd, { recursive: true });
   localPackage(cwd, "1.0.0");
@@ -86,18 +102,7 @@ function fallbackLaunch(
     cwd,
     pathEnv: "",
     scriptDir: cwd,
-    tmpDir,
   });
-}
-
-function assertPrivateDirectory(dir: string): void {
-  const stat = fs.lstatSync(dir);
-  expect(stat.isDirectory()).toBe(true);
-  expect(stat.isSymbolicLink()).toBe(false);
-  expect(path.basename(dir).startsWith("factory-yaml-lsp-")).toBe(true);
-  if (process.platform !== "win32") {
-    expect(stat.mode & 0o077).toBe(0);
-  }
 }
 
 function tarHeader(name: string, size: number): Buffer {
@@ -118,13 +123,27 @@ function tarHeader(name: string, size: number): Buffer {
   return header;
 }
 
-function fakeServerTarball(): Buffer {
+function fakeServerTarball(version: string): Buffer {
   const packageJson = JSON.stringify({
     name: "yaml-language-server",
-    version: "2.0.0",
+    version,
     bin: { "yaml-language-server": "bin/yaml-language-server.js" },
   });
-  const script = `#!/usr/bin/env node\nconsole.log(JSON.stringify({ marker: "fallback-ok", argv: process.argv.slice(2), home: process.env.HOME ?? null }));\n`;
+  const script = `#!/usr/bin/env node\nconsole.log(JSON.stringify({
+  marker: "fallback-ok",
+  argv: process.argv.slice(2),
+  env: {
+    HOME: process.env.HOME ?? null,
+    USERPROFILE: process.env.USERPROFILE ?? null,
+    TMPDIR: process.env.TMPDIR ?? null,
+    TMP: process.env.TMP ?? null,
+    TEMP: process.env.TEMP ?? null,
+    BUN_TMPDIR: process.env.BUN_TMPDIR ?? null,
+    XDG_CACHE_HOME: process.env.XDG_CACHE_HOME ?? null,
+    BUN_INSTALL_CACHE_DIR: process.env.BUN_INSTALL_CACHE_DIR ?? null,
+    FACTORY_YAML_ENV_PROBE: process.env.FACTORY_YAML_ENV_PROBE ?? null,
+  },
+}));\n`;
   const files: readonly (readonly [string, string])[] = [
     ["package/package.json", packageJson],
     ["package/bin/yaml-language-server.js", script],
@@ -142,6 +161,18 @@ function fakeServerTarball(): Buffer {
   return zlib.gzipSync(Buffer.concat(chunks));
 }
 
+function launcherScript(): string {
+  return path.join(
+    import.meta.dir,
+    "..",
+    "..",
+    "src",
+    "harness",
+    "lsp",
+    "yaml-server.ts",
+  );
+}
+
 describe("portable YAML LSP launcher", () => {
   it("prefers a matching local package and runs it through Bun", () => {
     const root = makeTmp("yaml-launcher-local-");
@@ -155,7 +186,6 @@ describe("portable YAML LSP launcher", () => {
         cwd,
         pathEnv: "",
         scriptDir: cwd,
-        tmpDir: path.join(root, "tmp"),
       });
       expect(launch).toEqual({
         command: process.execPath,
@@ -181,7 +211,6 @@ describe("portable YAML LSP launcher", () => {
         cwd,
         pathEnv: binDir,
         scriptDir: cwd,
-        tmpDir: path.join(root, "tmp"),
       });
       expect(launch).toEqual({
         command: provisioned,
@@ -192,130 +221,35 @@ describe("portable YAML LSP launcher", () => {
     }
   });
 
-  it("falls back to bun x with a private writable temp cache when uncached", () => {
+  it("falls back to bun x in the inherited environment when uncached", () => {
     const root = makeTmp("yaml-launcher-fallback-");
     try {
-      const tmpDir = path.join(root, "tmp");
-      fs.mkdirSync(tmpDir, { recursive: true });
-      const launch = fallbackLaunch(root, tmpDir);
-      expect(launch.command).toBe(process.execPath);
-      expect(launch.args).toEqual(["x", "--bun", SPEC, "--stdio"]);
-      const tmp = launch.env?.TMPDIR;
-      const cache = launch.env?.BUN_INSTALL_CACHE_DIR;
-      expect(tmp?.startsWith(path.resolve(tmpDir))).toBe(true);
-      expect(cache?.startsWith(path.resolve(tmpDir))).toBe(true);
-      expect(launch.env?.TMP).toBe(tmp);
-      expect(launch.env?.TEMP).toBe(tmp);
-      expect(launch.env?.BUN_TMPDIR).toBe(tmp);
-      expect(launch.env?.XDG_CACHE_HOME).toBe(cache);
-      expect(fs.existsSync(cache ?? "")).toBe(true);
-      expect(launch.env).not.toHaveProperty("HOME");
-      expect(launch.env).not.toHaveProperty("USERPROFILE");
-      expect(launch.env).not.toHaveProperty("BUN_INSTALL");
-      const privateRoot = path.dirname(tmp ?? "");
-      assertPrivateDirectory(privateRoot);
-      const owner =
-        typeof process.getuid === "function"
-          ? String(process.getuid())
-          : "user";
-      expect(path.basename(privateRoot)).not.toBe(
-        `factory-yaml-lsp-cache-${owner}`,
-      );
+      const launch = fallbackLaunch(root);
+      expect(launch).toEqual({
+        command: process.execPath,
+        args: ["x", "--bun", SPEC, "--stdio"],
+      });
     } finally {
       fs.rmSync(root, { recursive: true, force: true });
     }
   });
 
-  it("ignores pre-existing and symlinked predictable cache roots", () => {
-    const root = makeTmp("yaml-launcher-cache-attack-");
-    try {
-      const owner =
-        typeof process.getuid === "function"
-          ? String(process.getuid())
-          : "user";
-      const predictable = `factory-yaml-lsp-cache-${owner}`;
-      for (const mode of ["existing", "symlink"] as const) {
-        const tmpDir = path.join(root, `tmp-${mode}`);
-        fs.mkdirSync(tmpDir, { recursive: true });
-        const target = path.join(tmpDir, predictable);
-        const attacker = path.join(root, `attacker-${mode}`);
-        fs.mkdirSync(attacker, { recursive: true });
-        if (mode === "symlink") {
-          try {
-            fs.symlinkSync(
-              attacker,
-              target,
-              process.platform === "win32" ? "junction" : "dir",
-            );
-          } catch {
-            fs.mkdirSync(target, { mode: 0o777 });
-          }
-        } else {
-          fs.mkdirSync(target, { mode: 0o777 });
-        }
-        fs.writeFileSync(path.join(attacker, "marker"), mode);
-        const launch = fallbackLaunch(path.join(root, mode), tmpDir);
-        const tmp = launch.env?.TMPDIR ?? "";
-        const privateRoot = path.dirname(tmp);
-        assertPrivateDirectory(privateRoot);
-        expect(privateRoot).not.toBe(target);
-        expect(privateRoot.startsWith(path.resolve(tmpDir))).toBe(true);
-        expect(fs.readdirSync(attacker)).toEqual(["marker"]);
-        expect(
-          fs.readdirSync(target).length === 0 ||
-            fs.readdirSync(target).includes("marker"),
-        ).toBe(true);
-      }
-    } finally {
-      fs.rmSync(root, { recursive: true, force: true });
-    }
-  });
-
-  it("launches a provisioned local server when the home cache is unwritable", async () => {
-    const root = makeTmp("yaml-launcher-readonly-");
-    let savedPath = process.env.PATH;
+  it("launches a local server through the launcher script", async () => {
+    const root = makeTmp("yaml-launcher-local-script-");
     try {
       const cwd = path.join(root, "worktree");
       fs.mkdirSync(cwd, { recursive: true });
       localPackage(cwd, "2.0.0");
-      const homeBlocker = path.join(root, "home-is-a-file");
-      fs.writeFileSync(homeBlocker, "not a directory\n");
-      const launcher = path.join(
-        import.meta.dir,
-        "..",
-        "..",
-        "src",
-        "harness",
-        "lsp",
-        "yaml-server.ts",
-      );
-      const provisionedDir = path.join(root, "provisioned");
-      fs.mkdirSync(provisionedDir, { recursive: true });
-      executable(provisionedDir, "yaml-language-server");
-      process.env.PATH = [provisionedDir, savedPath ?? ""]
-        .filter(Boolean)
-        .join(path.delimiter);
-      const proc = Bun.spawn([process.execPath, launcher, SPEC, "--stdio"], {
-        cwd,
-        env: {
-          ...process.env,
-          HOME: homeBlocker,
-          USERPROFILE: homeBlocker,
-          BUN_INSTALL: path.join(homeBlocker, ".bun"),
-          BUN_INSTALL_CACHE_DIR: path.join(
-            homeBlocker,
-            ".bun",
-            "install",
-            "cache",
-          ),
-          // Empty PATH keeps a provisioned server on the gate's PATH
-          // from shadowing the cwd-local mock.
-          PATH: "",
+      const proc = Bun.spawn(
+        [process.execPath, launcherScript(), SPEC, "--stdio"],
+        {
+          cwd,
+          env: { ...process.env, PATH: "" },
+          stdout: "pipe",
+          stderr: "pipe",
+          windowsHide: true,
         },
-        stdout: "pipe",
-        stderr: "pipe",
-        windowsHide: true,
-      });
+      );
       const [out, err, code] = await Promise.all([
         new Response(proc.stdout).text(),
         new Response(proc.stderr).text(),
@@ -325,17 +259,12 @@ describe("portable YAML LSP launcher", () => {
       expect(code).toBe(0);
       expect(JSON.parse(out)).toEqual({ argv: ["--stdio"] });
     } finally {
-      if (savedPath === undefined) {
-        delete process.env.PATH;
-      } else {
-        process.env.PATH = savedPath;
-      }
       fs.rmSync(root, { recursive: true, force: true });
     }
   });
 
-  it("keeps the user's home npmrc on a cold fallback install from a local registry", async () => {
-    const tarball = fakeServerTarball();
+  it("falls back through the launcher with the whole inherited environment and the user's npmrc", async () => {
+    const tarball = fakeServerTarball("0.0.0-fallback-probe");
     const requests: string[] = [];
     const server = Bun.serve({
       port: 0,
@@ -349,14 +278,14 @@ describe("portable YAML LSP launcher", () => {
         ) {
           return Response.json({
             name: "yaml-language-server",
-            "dist-tags": { latest: "2.0.0" },
+            "dist-tags": { latest: "0.0.0-fallback-probe" },
             versions: {
-              "2.0.0": {
+              "0.0.0-fallback-probe": {
                 name: "yaml-language-server",
-                version: "2.0.0",
+                version: "0.0.0-fallback-probe",
                 bin: { "yaml-language-server": "bin/yaml-language-server.js" },
                 dist: {
-                  tarball: `${url.origin}/yaml-language-server/-/yaml-language-server-2.0.0.tgz`,
+                  tarball: `${url.origin}/yaml-language-server/-/yaml-language-server-0.0.0-fallback-probe.tgz`,
                   shasum: crypto
                     .createHash("sha1")
                     .update(tarball)
@@ -385,34 +314,47 @@ describe("portable YAML LSP launcher", () => {
     try {
       const home = path.join(root, "home");
       const cwd = path.join(root, "cwd");
-      const tmpDir = path.join(root, "private-tmp");
-      fs.mkdirSync(home, { recursive: true });
-      fs.mkdirSync(cwd, { recursive: true });
-      fs.mkdirSync(tmpDir, { recursive: true });
+      const inheritedTmp = path.join(root, "inherited-tmp");
+      const inheritedTemp = path.join(root, "inherited-temp");
+      const inheritedBunTmp = path.join(root, "inherited-bun-tmp");
+      const inheritedXdgCache = path.join(root, "inherited-xdg-cache");
+      const inheritedBunCache = path.join(root, "inherited-bun-cache");
+      for (const dir of [
+        home,
+        cwd,
+        inheritedTmp,
+        inheritedTemp,
+        inheritedBunTmp,
+        inheritedXdgCache,
+        inheritedBunCache,
+      ]) {
+        fs.mkdirSync(dir, { recursive: true });
+      }
       fs.writeFileSync(
         path.join(home, ".npmrc"),
         `registry=http://127.0.0.1:${server.port}/\n`,
       );
-      const launch = resolveYamlLspLaunch({
-        spec: SPEC,
-        packageArgs: ["--stdio"],
-        cwd,
-        pathEnv: "",
-        scriptDir: cwd,
-        tmpDir,
-        bunPath: process.execPath,
-      });
-      expect(launch.args).toEqual(["x", "--bun", SPEC, "--stdio"]);
-      expect(launch.env).not.toHaveProperty("HOME");
-      expect(launch.env).not.toHaveProperty("USERPROFILE");
-      const env = isolatedBunEnv(home, launch.env);
-      proc = Bun.spawn([launch.command, ...launch.args], {
-        cwd,
-        env,
-        stdout: "pipe",
-        stderr: "pipe",
-        windowsHide: true,
-      });
+      const env: Record<string, string> = {
+        ...isolatedBunEnv(home),
+        PATH: pathWithoutYamlServer(),
+        TMPDIR: inheritedTmp,
+        TMP: inheritedTmp,
+        TEMP: inheritedTemp,
+        BUN_TMPDIR: inheritedBunTmp,
+        XDG_CACHE_HOME: inheritedXdgCache,
+        BUN_INSTALL_CACHE_DIR: inheritedBunCache,
+        FACTORY_YAML_ENV_PROBE: "inherited",
+      };
+      proc = Bun.spawn(
+        [process.execPath, launcherScript(), FALLBACK_SPEC, "--stdio"],
+        {
+          cwd,
+          env,
+          stdout: "pipe",
+          stderr: "pipe",
+          windowsHide: true,
+        },
+      );
       timer = setTimeout(() => {
         timedOut = true;
         proc?.kill();
@@ -426,24 +368,24 @@ describe("portable YAML LSP launcher", () => {
       timer = undefined;
       expect(timedOut).toBe(false);
       expect(code, err).toBe(0);
-      const result = JSON.parse(out) as {
-        marker: string;
-        argv: string[];
-        home: string;
-      };
-      expect(result).toEqual({
+      expect(JSON.parse(out)).toEqual({
         marker: "fallback-ok",
         argv: ["--stdio"],
-        home,
+        env: {
+          HOME: home,
+          USERPROFILE: home,
+          TMPDIR: inheritedTmp,
+          TMP: inheritedTmp,
+          TEMP: inheritedTemp,
+          BUN_TMPDIR: inheritedBunTmp,
+          XDG_CACHE_HOME: inheritedXdgCache,
+          BUN_INSTALL_CACHE_DIR: inheritedBunCache,
+          FACTORY_YAML_ENV_PROBE: "inherited",
+        },
       });
       expect(requests).toContain("/yaml-language-server");
       expect(requests.some((request) => request.endsWith(".tgz"))).toBe(true);
       expect(fs.existsSync(path.join(home, ".npmrc"))).toBe(true);
-      expect(fs.existsSync(path.join(home, ".bun", "install", "cache"))).toBe(
-        false,
-      );
-      const privateRoot = path.dirname(launch.env?.BUN_TMPDIR ?? "");
-      assertPrivateDirectory(privateRoot);
     } finally {
       if (timer !== undefined) {
         clearTimeout(timer);
