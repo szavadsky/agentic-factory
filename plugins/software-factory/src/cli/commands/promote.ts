@@ -313,7 +313,9 @@ function linkByGate(gate: PinGate, pins: string, build: string): boolean {
     const recorded = GATE_SCRIPTS.map(({ key }) => `${key}: ${gate[key]}`).join(
       ", ",
     );
-    logger.error(`pin gate red: ${build} (${recorded}); not linked as current`);
+    logger.error(
+      `pin gate red: ${build} (${recorded}); not linked as current — repair or steer, then promote again`,
+    );
     if (currentBuild(pins) === build) {
       logger.error(
         "current still points at this red pin; factory run warns on it until a green promote",

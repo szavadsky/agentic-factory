@@ -42,6 +42,7 @@ import {
   acpxOptionFindings,
   DEFAULT_MIN_TMP_FREE_BYTES,
   findingWarning,
+  isSelfBuildRepo,
   PreflightError,
   type PreflightResult,
   pinBuildOf,
@@ -51,6 +52,7 @@ import {
   sameRepoMultiRepoFindings,
   sandboxFindings,
   tmpHeadroom,
+  unpromotedBuildFinding,
 } from "./preflight.js";
 import { loadPrompts } from "./prompts.js";
 import { loadPoolResets } from "./quota-pools.js";
@@ -69,10 +71,14 @@ import type { KernelRuntime, RepoConfig, SlowFastMode } from "./types.js";
 
 export type { PreparedLaunch } from "./launch-setup-types.js";
 
-/** The pin gate this launch runs under: the named build, or the running package when it is a pin. */
-function pinFindingFor(opts: RunGoalOptions): ReturnType<typeof pinFinding> {
+/** The pin gate this launch runs under: the named build, the running pin, or a refusal on an unpromoted self-build tree. */
+function pinFindingFor(
+  opts: RunGoalOptions,
+  selfBuild: boolean,
+): ReturnType<typeof pinFinding> {
   const build = opts.pinBuild ?? pinBuildOf(packageRoot);
-  return build === undefined ? undefined : pinFinding(build);
+  if (build !== undefined) return pinFinding(build);
+  return selfBuild ? unpromotedBuildFinding(packageRoot) : undefined;
 }
 
 /** Step of the script record that keeps one preflight warning for `factory status`. */
@@ -355,7 +361,8 @@ async function prepareRun(
   opts: RunGoalOptions,
   setup: LaunchSetup,
 ): Promise<PreparedLaunch> {
-  const pin = pinFindingFor(opts);
+  const primaryRepo = setup.repoPaths[0]?.repoRoot ?? setup.target.root;
+  const pin = pinFindingFor(opts, isSelfBuildRepo(primaryRepo));
   if (pin?.refuses) throw new LaunchError(pin.message);
   // The lock and its signal handlers come first: a concurrent launch of the
   // same goal fails here, before any store, session or run-log write, and a

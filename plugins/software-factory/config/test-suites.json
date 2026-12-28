@@ -309,6 +309,7 @@
         "test/kernel/pack-hashes.test.ts",
         "test/kernel/pack-scope.test.ts",
         "test/kernel/pin-gate.test.ts",
+        "test/kernel/self-build-pin.test.ts",
         "test/kernel/preflight-2.test.ts",
         "test/kernel/preflight-3.test.ts",
         "test/kernel/preflight-4.test.ts",

@@ -18,39 +18,16 @@ import type { PinGate } from "../../src/kernel/preflight/types.js";
 import { createFolderStore } from "../../src/kernel/store.js";
 import type { StepRecord } from "../../src/kernel/types.js";
 import { linkDir } from "../helpers/dir-link.js";
+import { PIN_TEST_REV, pinDir, writeGate } from "../helpers/pin-gate.js";
 import { testPriceSource } from "../helpers/price-source.js";
 import { makeTmp } from "../helpers/tmp.js";
 import { cleanup, doneHarness, type E2EGoal, makeGoal } from "./e2e-helpers.js";
 
 const PACKAGE_ROOT = path.resolve(import.meta.dir, "../..");
-const GREEN_AT = "2026-11-23T00:00:00.000Z";
-const REV = "0123456789ab";
+const REV = PIN_TEST_REV;
 
 function tmpDir(prefix: string): string {
   return makeTmp(prefix);
-}
-
-function writeGate(build: string, gate: Partial<PinGate>): void {
-  const record: PinGate = {
-    rev: path.basename(build),
-    typecheck: "pass",
-    tests: "pass",
-    at: GREEN_AT,
-    ...gate,
-  };
-  fs.writeFileSync(path.join(build, PIN_GATE_FILE), JSON.stringify(record));
-}
-
-/** A pin build dir named by its rev, with the given gate record. */
-function pinDir(
-  root: string,
-  rev = REV,
-  gate: Partial<PinGate> | null = {},
-): string {
-  const build = path.join(root, "pins", rev);
-  fs.mkdirSync(build, { recursive: true });
-  if (gate !== null) writeGate(build, gate);
-  return build;
 }
 
 function recordsIn(recordsDir: string): Promise<StepRecord[]> {
@@ -314,6 +291,9 @@ describe("factory run under a pin gate", () => {
       expect(status.preflightWarnings).toEqual([
         expect.stringContaining(`pin ${build} gate red: typecheck fail`),
       ]);
+      expect(status.preflightWarnings[0]).toContain(
+        "Repair or steer, then promote again (bootstrap/promote.sh).",
+      );
       const records = await recordsIn(goal.recordsDir);
       expect(records.some((record) => record.actor === "agent")).toBe(true);
     } finally {

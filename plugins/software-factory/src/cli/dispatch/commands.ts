@@ -83,6 +83,7 @@ function printStatus(out: Awaited<ReturnType<typeof statusGoal>>): void {
     logger.warn(`preflight warning: ${warning}`);
   for (const warning of out.recordWarnings)
     logger.warn(`record warning: ${warning}`);
+  for (const warning of out.pinWarnings) logger.warn(`pin warning: ${warning}`);
   logger.info(`last summary: ${out.lastSummary ?? "none"}`);
 }
 

@@ -1,0 +1,1 @@
+Self-build launches now refuse to run from an unpromoted tree (naming `bootstrap/promote.sh`), even when a promoted build is installed beside it, and `factory status` warns on a red latest promotion with the failing gate and next steps.
