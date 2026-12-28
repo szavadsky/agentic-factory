@@ -229,7 +229,7 @@ describe("kernel gate run budget", () => {
   });
 });
 
-describe("kernel gate run budget store and waits", () => {
+describe("kernel gate run budget storage and queueing", () => {
   it("exports durations to the shared store cleanly from an isolated gate run", async () => {
     const root = makeTmp("gate-budget-export-");
     const pkg = path.join(root, "pkg");

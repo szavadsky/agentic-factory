@@ -4,12 +4,9 @@ import type { Database } from "bun:sqlite";
 import { randomUUID } from "node:crypto";
 import { hasResourceMinimum } from "./lease-resources.js";
 import { semaphoreKey } from "./lease-store-backpressure.js";
-import {
-  insertWaitingLease,
-  pruneDeadLeases,
-  readLeaseRowState,
-} from "./lease-store-db.js";
+import { insertWaitingLease, readLeaseRowState } from "./lease-store-db.js";
 import { findCoveringLeases } from "./lease-store-nested.js";
+import { pruneDeadLeases } from "./lease-store-owner.js";
 import { tryGrantQueue } from "./lease-store-queue.js";
 import type {
   LeaseOsProbes,
@@ -87,12 +84,14 @@ export function planInitialLease(
     currentPidNs: ownerPidNs,
     os,
   });
-  const covered = semaphores.filter((sem) =>
-    covering.coveredKeys.has(semaphoreKey(sem.scope, sem.name)),
-  );
-  const missing = semaphores.filter(
-    (sem) => !covering.coveredKeys.has(semaphoreKey(sem.scope, sem.name)),
-  );
+  const isCovered = (sem: NormalizedSemaphore): boolean => {
+    const key = semaphoreKey(sem.scope, sem.name);
+    return sem.allSlots
+      ? covering.coveredAllSlotsKeys.has(key)
+      : covering.coveredKeys.has(key);
+  };
+  const covered = semaphores.filter(isCovered);
+  const missing = semaphores.filter((sem) => !isCovered(sem));
   const effectiveMinimum = remainingResourceMinimum(
     request.minimum,
     covering.coveringReserved,
@@ -123,6 +122,7 @@ export function planInitialLease(
     waitLimitMs: request.waitLimitMs,
     minimum: effectiveMinimum,
     semaphores: missing,
+    coveringLeaseIds: covering.coveringLeaseIds,
     ...(heartbeatTtlMs !== undefined
       ? { heartbeatAt: enqueuedAt, expiresAt: enqueuedAt + heartbeatTtlMs }
       : {}),

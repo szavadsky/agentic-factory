@@ -25,7 +25,6 @@ import {
 import {
   deleteLeaseRow,
   openLeaseDatabase,
-  pruneDeadLeases,
   readLeaseRowState,
   retryOnBusy,
   withImmediateTransaction,
@@ -46,6 +45,7 @@ import {
   LEASE_TOKEN_ENV,
   resolveOuterLeaseTokens,
 } from "./lease-store-nested.js";
+import { pruneDeadLeases } from "./lease-store-owner.js";
 import {
   DEFAULT_SKIP_LIMIT,
   readStatusFromDb,

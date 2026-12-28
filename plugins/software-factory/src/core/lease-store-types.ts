@@ -20,6 +20,8 @@ export interface LeaseSemaphoreRequest {
   scope?: string;
   /** Optional backpressure rules targeting names in this semaphore's scope. */
   backpressure?: readonly SemaphoreBackpressureRule[];
+  /** Hold every slot of this semaphore exclusively (used by rerun-alone gates). */
+  allSlots?: boolean;
 }
 
 /** Optional minimum machine resources a lease reserves alongside permits. */
@@ -149,6 +151,7 @@ export interface LeaseSnapshotEntry {
     name: string;
     max: number;
     declaredIn: string;
+    allSlots?: boolean;
   }[];
   minimum?: LeaseResourceMinimum;
   /** Why this waiting request is currently blocked; omitted when held or unknown. */
@@ -268,6 +271,7 @@ export interface NormalizedSemaphore {
   max: number;
   declaredIn: string;
   backpressure: readonly NormalizedBackpressureRule[];
+  allSlots: boolean;
 }
 
 /** Owners holding reservations, keyed by semaphore key `(scope, name)` or resource kind. */
@@ -303,6 +307,7 @@ export interface SemaphoreRow {
   name: string;
   max: number;
   declared_in: string;
+  all_slots: number;
 }
 
 /** Internal SQLite row shape for the `lease_backpressure_rules` table. */

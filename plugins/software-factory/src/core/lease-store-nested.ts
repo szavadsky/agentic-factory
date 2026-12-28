@@ -282,6 +282,54 @@ function leaseCoversCaller(
   return matchesBoundChild(children, selfAndAncestors, os);
 }
 
+function coveredSemaphoresFor(
+  db: Database,
+  coveringLeaseIds: readonly number[],
+): { coveredKeys: Set<string>; coveredAllSlotsKeys: Set<string> } {
+  const idSet = new Set(coveringLeaseIds);
+  const semRows = db
+    .query<
+      {
+        lease_id: number;
+        scope: string;
+        name: string;
+        max: number;
+        all_slots: number;
+      },
+      []
+    >("SELECT lease_id, scope, name, max, all_slots FROM lease_semaphores")
+    .all();
+  const coveredKeys = new Set<string>();
+  const coveredAllSlotsKeys = new Set<string>();
+  for (const sem of semRows) {
+    if (!idSet.has(sem.lease_id)) continue;
+    const key = semaphoreKey(sem.scope, sem.name);
+    coveredKeys.add(key);
+    // An outer max-1 lease pins effectiveMax to 1, so it already excludes peers.
+    if (sem.all_slots === 1 || sem.max === 1) coveredAllSlotsKeys.add(key);
+  }
+  return { coveredKeys, coveredAllSlotsKeys };
+}
+
+/** Loads recorded coverer lease IDs grouped by lease ID. */
+export function loadLeaseCoverers(db: Database): Map<number, Set<number>> {
+  const rows = db
+    .query<{ lease_id: number; covering_lease_id: number }, []>(
+      "SELECT lease_id, covering_lease_id FROM lease_coverers",
+    )
+    .all();
+  const coverersByLease = new Map<number, Set<number>>();
+  for (const row of rows) {
+    let coverers = coverersByLease.get(row.lease_id);
+    if (coverers === undefined) {
+      coverers = new Set<number>();
+      coverersByLease.set(row.lease_id, coverers);
+    }
+    coverers.add(row.covering_lease_id);
+  }
+  return coverersByLease;
+}
+
 /**
  * Finds live held outer leases covering this caller (after dead leases have
  * already been pruned inside the same transaction).
@@ -298,6 +346,7 @@ export function findCoveringLeases(
   coveringLeaseIds: number[];
   coveringTokens: string[];
   coveredKeys: Set<string>;
+  coveredAllSlotsKeys: Set<string>;
   coveringReserved: ReservedResources;
 } {
   const emptyReserved = (): ReservedResources => ({
@@ -324,6 +373,7 @@ export function findCoveringLeases(
       coveringLeaseIds: [],
       coveringTokens: [],
       coveredKeys: new Set(),
+      coveredAllSlotsKeys: new Set(),
       coveringReserved: emptyReserved(),
     };
   }
@@ -370,26 +420,20 @@ export function findCoveringLeases(
       coveringLeaseIds: [],
       coveringTokens: [],
       coveredKeys: new Set(),
+      coveredAllSlotsKeys: new Set(),
       coveringReserved,
     };
   }
 
-  const idSet = new Set(coveringLeaseIds);
-  const semRows = db
-    .query<{ lease_id: number; scope: string; name: string }, []>(
-      "SELECT lease_id, scope, name FROM lease_semaphores",
-    )
-    .all();
-  const coveredKeys = new Set<string>();
-  for (const sem of semRows) {
-    if (idSet.has(sem.lease_id)) {
-      coveredKeys.add(semaphoreKey(sem.scope, sem.name));
-    }
-  }
+  const { coveredKeys, coveredAllSlotsKeys } = coveredSemaphoresFor(
+    db,
+    coveringLeaseIds,
+  );
   return {
     coveringLeaseIds,
     coveringTokens: mergeLeaseTokens(coveringTokens),
     coveredKeys,
+    coveredAllSlotsKeys,
     coveringReserved,
   };
 }

@@ -2,10 +2,12 @@
  * A gate the host failed (wall timeout, cannot start, killed) runs once more
  * holding every slot of its semaphores, and that run alone is judged.
  */
-import { describe, expect, it } from "bun:test";
+import { afterEach, describe, expect, it } from "bun:test";
+import type { FileSink } from "bun";
 import fs from "node:fs";
 import path from "node:path";
 import type { CheckResult } from "../../src/core/checks/types.js";
+import { readLeaseStoreStatus } from "../../src/core/lease-store.js";
 import {
   AcquireAborted,
   AcquireTimeoutError,
@@ -15,8 +17,38 @@ import { isInfraCheck, runDeclaredGate } from "../../src/kernel/gates.js";
 import { hostFaultFingerprint } from "../../src/kernel/infra-fingerprint.js";
 import { isKilledGate, isTimeoutGate } from "../../src/kernel/infra-gates.js";
 import type { GateConfig } from "../../src/kernel/types.js";
+import {
+  readLine,
+  spawnBun,
+  waitFor,
+  withLeaseDb,
+} from "../helpers/lease-process.js";
 import { makeTmp } from "../helpers/tmp.js";
 import { waitUntil } from "./pm-flight-helpers.js";
+
+const GATES_MODULE = path.resolve(import.meta.dir, "../../src/kernel/gates.ts");
+const SEMAPHORES_MODULE = path.resolve(
+  import.meta.dir,
+  "../../src/core/semaphores.ts",
+);
+const LEASE_STORE_MODULE = path.resolve(
+  import.meta.dir,
+  "../../src/core/lease-store.ts",
+);
+
+const spawned: ReturnType<typeof Bun.spawn>[] = [];
+
+afterEach(async () => {
+  while (spawned.length > 0) {
+    const child = spawned.pop()!;
+    try {
+      child.kill("SIGKILL");
+    } catch {
+      // Child already exited.
+    }
+    await child.exited.catch(() => undefined);
+  }
+});
 
 /** A gate that counts its runs in `runs` and then behaves per run number. */
 function countedGate(
@@ -175,6 +207,241 @@ describe("gate run alone", () => {
     expect(isInfraCheck(check)).toBe(true);
     expect(semaphores.held("tests-gate")).toBe(1);
     holder();
+  });
+
+  it("holds every machine-wide slot across processes during the rerun-alone pass", async () => {
+    const dir = makeTmp("gate-alone-mp-");
+    const dbPath = path.join(dir, "leases.sqlite");
+    const secondDir = path.join(dir, "second");
+    fs.mkdirSync(secondDir);
+    const goFile = path.join(dir, "go");
+    const aloneMarker = path.join(dir, "alone-entered");
+    const secondMarker = path.join(secondDir, "started");
+
+    await withLeaseDb(dbPath, async () => {
+      const first = runDeclaredGate(
+        dir,
+        countedGate(
+          "exit 127",
+          `echo entered > ${aloneMarker}; while [ ! -f ${goFile} ]; do sleep 0.05; done`,
+          { semaphores: ["tests-gate"] },
+        ),
+        new Semaphores([{ name: "tests-gate", max: 2 }]),
+      );
+
+      await waitFor(
+        () => (fs.existsSync(aloneMarker) ? true : undefined),
+        "alone pass entered",
+      );
+      const duringAlone = readLeaseStoreStatus({ dbPath });
+      expect(duringAlone.holds).toHaveLength(1);
+      expect(duringAlone.holds[0]?.semaphores[0]?.allSlots).toBe(true);
+
+      const second = spawnBun(
+        `
+        import { runDeclaredGate } from ${JSON.stringify(GATES_MODULE)};
+        import { Semaphores } from ${JSON.stringify(SEMAPHORES_MODULE)};
+        const semaphores = new Semaphores([{ name: "tests-gate", max: 2 }]);
+        const { check } = await runDeclaredGate(
+          ${JSON.stringify(secondDir)},
+          {
+            id: "probe",
+            semaphores: ["tests-gate"],
+            command: "echo started > ${secondMarker}",
+          },
+          semaphores,
+        );
+        console.log("DONE:" + check.ok);
+        `,
+        spawned,
+        { FACTORY_LEASE_DB: dbPath },
+      );
+
+      await waitFor(
+        () =>
+          readLeaseStoreStatus({ dbPath }).waiting.length === 1
+            ? true
+            : undefined,
+        "second process queued behind alone pass",
+      );
+      expect(fs.existsSync(secondMarker)).toBe(false);
+
+      // A timed-out external gate against the alone hold reports full capacity (2/2).
+      await expect(
+        runDeclaredGate(
+          secondDir,
+          { id: "timeout-probe", semaphores: ["tests-gate"], command: "true" },
+          new Semaphores([{ name: "tests-gate", max: 2 }]),
+          undefined,
+          undefined,
+          undefined,
+          80,
+        ),
+      ).rejects.toThrow("tests-gate: 2/2");
+
+      fs.writeFileSync(goFile, "");
+      expect((await first).check.ok).toBe(true);
+      expect(
+        await readLine(second.stdout as ReadableStream<Uint8Array>, "DONE:"),
+      ).toBe("DONE:true");
+      expect(fs.existsSync(secondMarker)).toBe(true);
+      expect(readLeaseStoreStatus({ dbPath }).holds).toHaveLength(0);
+    });
+  });
+
+  it("keeps the first result when an external holder keeps a slot busy past alone waitMs", async () => {
+    const dir = makeTmp("gate-alone-ext-busy-");
+    const dbPath = path.join(dir, "leases.sqlite");
+    const holder = spawnBun(
+      `
+      import { acquireLease } from ${JSON.stringify(LEASE_STORE_MODULE)};
+      const lease = await acquireLease(
+        {
+          semaphores: [{ name: "tests-gate", max: 2, declaredIn: "gate-config" }],
+          priority: 0,
+          waitLimitMs: 5_000,
+        },
+        { dbPath: ${JSON.stringify(dbPath)} },
+      );
+      console.log("HELD");
+      await new Promise((resolve) => process.stdin.once("data", resolve));
+      await lease.release();
+      console.log("RELEASED");
+      `,
+      spawned,
+      { FACTORY_LEASE_DB: dbPath },
+    );
+    await readLine(holder.stdout as ReadableStream<Uint8Array>, "HELD");
+
+    const semaphores = new Semaphores([{ name: "tests-gate", max: 2 }]);
+    try {
+      await withLeaseDb(dbPath, async () => {
+        const { check } = await runDeclaredGate(
+          dir,
+          countedGate("exit 127", "true", { semaphores: ["tests-gate"] }),
+          semaphores,
+          undefined,
+          undefined,
+          undefined,
+          200,
+        );
+        expect(runCount(dir)).toBe(1);
+        expect(check.summary).toBe(
+          "exit 127; not run alone, its semaphores stayed busy",
+        );
+        expect(isInfraCheck(check)).toBe(true);
+        expect(semaphores.held("tests-gate")).toBe(0);
+      });
+    } finally {
+      const stdin = holder.stdin as FileSink;
+      stdin.write("go\n");
+      stdin.end();
+      await readLine(holder.stdout as ReadableStream<Uint8Array>, "RELEASED");
+    }
+  });
+
+  it("blocks a second process while draining for an external peer before running alone", async () => {
+    const dir = makeTmp("gate-alone-drain-");
+    const dbPath = path.join(dir, "leases.sqlite");
+    const secondDir = path.join(dir, "second");
+    fs.mkdirSync(secondDir);
+    const goFile = path.join(dir, "go");
+    const aloneMarker = path.join(dir, "alone-entered");
+    const secondMarker = path.join(secondDir, "started");
+
+    const holder = spawnBun(
+      `
+      import { acquireLease } from ${JSON.stringify(LEASE_STORE_MODULE)};
+      const lease = await acquireLease(
+        {
+          semaphores: [{ name: "tests-gate", max: 2, declaredIn: "gate-config" }],
+          priority: 0,
+          waitLimitMs: 5_000,
+        },
+        { dbPath: ${JSON.stringify(dbPath)} },
+      );
+      console.log("HELD");
+      await new Promise((resolve) => process.stdin.once("data", resolve));
+      await lease.release();
+      console.log("RELEASED");
+      `,
+      spawned,
+      { FACTORY_LEASE_DB: dbPath },
+    );
+    await readLine(holder.stdout as ReadableStream<Uint8Array>, "HELD");
+
+    await withLeaseDb(dbPath, async () => {
+      const first = runDeclaredGate(
+        dir,
+        countedGate(
+          "exit 127",
+          `echo entered > ${aloneMarker}; while [ ! -f ${goFile} ]; do sleep 0.05; done`,
+          { semaphores: ["tests-gate"] },
+        ),
+        new Semaphores([{ name: "tests-gate", max: 2 }]),
+      );
+
+      await waitFor(
+        () =>
+          readLeaseStoreStatus({ dbPath }).waiting.some(
+            (entry) => entry.semaphores[0]?.allSlots === true,
+          )
+            ? true
+            : undefined,
+        "alone pass waiting to drain peer",
+      );
+
+      const second = spawnBun(
+        `
+        import { runDeclaredGate } from ${JSON.stringify(GATES_MODULE)};
+        import { Semaphores } from ${JSON.stringify(SEMAPHORES_MODULE)};
+        const semaphores = new Semaphores([{ name: "tests-gate", max: 2 }]);
+        const { check } = await runDeclaredGate(
+          ${JSON.stringify(secondDir)},
+          {
+            id: "probe",
+            semaphores: ["tests-gate"],
+            command: "echo started > ${secondMarker}",
+          },
+          semaphores,
+        );
+        console.log("DONE:" + check.ok);
+        `,
+        spawned,
+        { FACTORY_LEASE_DB: dbPath },
+      );
+
+      await waitFor(
+        () =>
+          readLeaseStoreStatus({ dbPath }).waiting.length === 2
+            ? true
+            : undefined,
+        "second process queued behind draining alone pass",
+      );
+      expect(fs.existsSync(aloneMarker)).toBe(false);
+      expect(fs.existsSync(secondMarker)).toBe(false);
+
+      // Releasing the peer lets the alone pass run, while the second process still waits.
+      const stdin = holder.stdin as FileSink;
+      stdin.write("go\n");
+      stdin.end();
+      await readLine(holder.stdout as ReadableStream<Uint8Array>, "RELEASED");
+
+      await waitFor(
+        () => (fs.existsSync(aloneMarker) ? true : undefined),
+        "alone pass entered after peer drained",
+      );
+      expect(fs.existsSync(secondMarker)).toBe(false);
+      expect(readLeaseStoreStatus({ dbPath }).waiting).toHaveLength(1);
+
+      fs.writeFileSync(goFile, "");
+      expect((await first).check.ok).toBe(true);
+      expect(
+        await readLine(second.stdout as ReadableStream<Uint8Array>, "DONE:"),
+      ).toBe("DONE:true");
+      expect(fs.existsSync(secondMarker)).toBe(true);
+      expect(readLeaseStoreStatus({ dbPath }).holds).toHaveLength(0);
+    });
   });
 });
 

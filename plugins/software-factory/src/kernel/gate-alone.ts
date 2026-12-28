@@ -104,13 +104,21 @@ async function acquireGateLease(
   } catch (error) {
     if (error instanceof LeaseAbortedError) throw new AcquireAborted();
     if (error instanceof LeaseWaitTimeoutError) {
-      const snapshot = requests.map(({ name, max }) => ({
-        name,
-        held: error.status.holds.filter((hold) =>
+      const snapshot = requests.map(({ name, max }) => {
+        const matching = error.status.holds.filter((hold) =>
           hold.semaphores.some((sem) => sem.name === name),
-        ).length,
-        max,
-      }));
+        );
+        const exclusive = matching.some((hold) =>
+          hold.semaphores.some(
+            (sem) => sem.name === name && sem.allSlots === true,
+          ),
+        );
+        return {
+          name,
+          held: exclusive ? Math.max(matching.length, max) : matching.length,
+          max,
+        };
+      });
       throw new AcquireTimeoutError(waitMs, snapshot);
     }
     throw error;
@@ -134,17 +142,34 @@ export async function runGateHolding(
 ): Promise<DeclaredGateRun> {
   const names = gate.semaphores ?? [];
   const leaseRequests = gateLeaseRequests(names, semaphores, leaseOptions);
-  const holding = async (release: Release | undefined) => {
+  const acquireLeaseOrRelease = async (
+    release: Release | undefined,
+    alone: boolean,
+  ): Promise<Lease | undefined> => {
     let lease: Lease | undefined;
     try {
       // A grant can land in the abort's tick; spawning now would outlive the reap.
       if (signal?.aborted) throw new AcquireAborted();
       lease = await acquireGateLease(
-        leaseRequests,
+        alone
+          ? leaseRequests.map((request) => ({ ...request, allSlots: true }))
+          : leaseRequests,
         signal,
-        waitMs ?? GATE_SEMAPHORE_WAIT_MS,
+        waitMs ?? (alone ? GATE_ALONE_WAIT_MS : GATE_SEMAPHORE_WAIT_MS),
       );
       if (signal?.aborted) throw new AcquireAborted();
+      return lease;
+    } catch (error) {
+      await lease?.release();
+      release?.();
+      throw error;
+    }
+  };
+  const runHolding = async (
+    release: Release | undefined,
+    lease: Lease | undefined,
+  ): Promise<DeclaredGateRun> => {
+    try {
       return await run(lease);
     } finally {
       await lease?.release();
@@ -153,39 +178,38 @@ export async function runGateHolding(
   };
 
   let first: DeclaredGateRun | undefined;
-  let fault: GateFirstRun;
-  let leaseTimedOut = false;
+  let fault: GateFirstRun | undefined;
+  let permit: Release | undefined;
   try {
-    const permit = await semaphores?.acquire(
+    permit = await semaphores?.acquire(
       names,
       signal,
       waitMs ?? GATE_SEMAPHORE_WAIT_MS,
     );
-    try {
-      first = await holding(permit);
-    } catch (error) {
-      if (error instanceof AcquireTimeoutError) leaseTimedOut = true;
-      throw error;
-    }
+  } catch (error) {
+    if (!(error instanceof AcquireTimeoutError)) throw error;
+    fault = { summary: error.message, output: "" };
+  }
+  if (fault === undefined) {
+    // A machine-wide lease wait timeout means another process holds the limit;
+    // retrying acquireAll on the in-process pool cannot free an external holder.
+    const firstLease = await acquireLeaseOrRelease(permit, false);
+    first = await runHolding(permit, firstLease);
     if (!hostFault(first.res) || signal?.aborted) return first;
     const { summary, output, details } = first.check;
     fault = { summary, output, ...gateLoadOf(details) };
-  } catch (error) {
-    if (!(error instanceof AcquireTimeoutError)) throw error;
-    // A machine-wide lease wait timeout means another process holds the limit;
-    // retrying acquireAll on the in-process pool cannot free an external holder.
-    if (leaseTimedOut) throw error;
-    fault = { summary: error.message, output: "" };
   }
 
   logger.warn(`[factory] gate ${gate.id}: ${fault.summary}; running it alone`);
   let release: Release | undefined;
+  let aloneLease: Lease | undefined;
   try {
     release = await semaphores?.acquireAll(
       names,
       signal,
       waitMs ?? GATE_ALONE_WAIT_MS,
     );
+    aloneLease = await acquireLeaseOrRelease(release, true);
   } catch (error) {
     if (!(error instanceof AcquireTimeoutError) || !first) throw error;
     return {
@@ -200,6 +224,6 @@ export async function runGateHolding(
       },
     };
   }
-  const alone = await holding(release);
+  const alone = await runHolding(release, aloneLease);
   return { res: alone.res, check: aloneCheck(alone.check, fault) };
 }

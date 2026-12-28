@@ -10,7 +10,6 @@ import { Database } from "bun:sqlite";
 import fs from "node:fs";
 import path from "node:path";
 import type {
-  LeaseOsProbes,
   LeaseResourceMinimum,
   LeaseRow,
   NormalizedSemaphore,
@@ -50,7 +49,14 @@ CREATE TABLE IF NOT EXISTS lease_semaphores (
   name TEXT NOT NULL,
   max INTEGER NOT NULL CHECK (max >= 1),
   declared_in TEXT NOT NULL,
+  all_slots INTEGER NOT NULL DEFAULT 0,
   PRIMARY KEY (lease_id, scope, name)
+);
+
+CREATE TABLE IF NOT EXISTS lease_coverers (
+  lease_id INTEGER NOT NULL REFERENCES leases(id) ON DELETE CASCADE,
+  covering_lease_id INTEGER NOT NULL REFERENCES leases(id) ON DELETE CASCADE,
+  PRIMARY KEY (lease_id, covering_lease_id)
 );
 
 CREATE TABLE IF NOT EXISTS lease_children (
@@ -88,11 +94,14 @@ CREATE TABLE IF NOT EXISTS lease_backpressure_active (
 );
 `;
 
-/** Returns the set of column names currently present on the `leases` table. */
-function leaseTableColumns(db: Database): Set<string> {
+/** Returns the set of column names currently present on `table`. */
+function tableColumns(
+  db: Database,
+  table: "leases" | "lease_semaphores",
+): Set<string> {
   return new Set(
     db
-      .query<{ name: string }, []>("PRAGMA table_info(leases)")
+      .query<{ name: string }, []>(`PRAGMA table_info(${table})`)
       .all()
       .map((col) => col.name),
   );
@@ -108,7 +117,7 @@ const MIGRATED_LEASE_COLUMNS: readonly [string, string][] = [
 ];
 
 function migrateLeasesTable(db: Database): void {
-  const columns = leaseTableColumns(db);
+  const columns = tableColumns(db, "leases");
   for (const [name, definition] of MIGRATED_LEASE_COLUMNS) {
     if (!columns.has(name)) {
       db.exec(`ALTER TABLE leases ADD COLUMN ${name} ${definition};`);
@@ -148,6 +157,15 @@ export function retryOnBusy<T>(fn: () => T): T {
   }
 }
 
+/** Adds columns introduced after the initial lease_semaphores table schema. */
+function migrateLeaseSemaphoresTable(db: Database): void {
+  if (!tableColumns(db, "lease_semaphores").has("all_slots")) {
+    db.exec(
+      "ALTER TABLE lease_semaphores ADD COLUMN all_slots INTEGER NOT NULL DEFAULT 0;",
+    );
+  }
+}
+
 /** Opens (and creates/migrates if needed) the SQLite lease database. */
 export function openLeaseDatabase(dbPath: string): Database {
   fs.mkdirSync(path.dirname(dbPath), { recursive: true });
@@ -162,6 +180,7 @@ export function openLeaseDatabase(dbPath: string): Database {
     withImmediateTransaction(db, (tx) => {
       tx.exec(SCHEMA_SQL);
       migrateLeasesTable(tx);
+      migrateLeaseSemaphoresTable(tx);
     });
     return db;
   } catch (err) {
@@ -192,88 +211,15 @@ export function withImmediateTransaction<T>(
   });
 }
 
-function isCrossNamespaceOwnerAlive(
-  owner: {
-    pid: number;
-    startTime: string | null;
-    pidNs: string;
-    expiresAt?: number | null;
-  },
-  os: LeaseOsProbes,
-  now: number,
-): boolean {
-  const hasExpiry = owner.expiresAt !== undefined && owner.expiresAt !== null;
-  if (hasExpiry && now < owner.expiresAt!) return true;
-  const nsAlive = os.isProcessAliveInNamespace?.(
-    owner.pidNs,
-    owner.pid,
-    owner.startTime ?? undefined,
-  );
-  return nsAlive ?? !hasExpiry;
-}
-
-/**
- * Whether a stored lease owner is still the same live process.
- *
- * Dead when: boot id changed, `isProcessAlive` returns false (same PID
- * namespace), readable `processStartTime` differs (PID reuse), or for a
- * foreign PID namespace when namespace-aware probing proves reuse or the
- * store's heartbeat expiry has elapsed with no visible live process.
- */
-export function isLeaseOwnerAlive(
-  owner: {
-    pid: number;
-    startTime: string | null;
-    bootId: string | null;
-    pidNs?: string | null;
-    heartbeatAt?: number | null;
-    expiresAt?: number | null;
-  },
-  os: LeaseOsProbes,
-  now: number = Date.now(),
-): boolean {
-  if (owner.bootId !== null) {
-    const currentBoot = os.bootId();
-    if (currentBoot !== undefined && currentBoot !== owner.bootId) return false;
-  }
-  const currentPidNs = os.pidNamespace?.();
-  if (
-    owner.pidNs !== undefined &&
-    owner.pidNs !== null &&
-    currentPidNs !== undefined &&
-    currentPidNs !== owner.pidNs
-  ) {
-    return isCrossNamespaceOwnerAlive(
-      {
-        pid: owner.pid,
-        startTime: owner.startTime,
-        pidNs: owner.pidNs,
-        expiresAt: owner.expiresAt,
-      },
-      os,
-      now,
-    );
-  }
-  if (!os.isProcessAlive(owner.pid)) return false;
-  if (owner.startTime !== null) {
-    const currentStart = os.processStartTime(owner.pid);
-    if (currentStart === undefined) {
-      return os.isProcessAlive(owner.pid);
-    }
-    if (currentStart !== owner.startTime) return false;
-  }
-  return true;
-}
-
 /** Loads all active lease rows and their associated semaphore rows. */
 export function loadAllRows(db: Database): {
   leases: LeaseRow[];
   semaphoresByLease: Map<number, SemaphoreRow[]>;
 } {
-  const columns = leaseTableColumns(db);
-  // Older lease DBs may predate the nested/inheritable owner columns or
-  // waiting_for; supply the same defaults migrations would add so reads stay
-  // safe.
+  const columns = tableColumns(db, "leases");
+  const semColumns = tableColumns(db, "lease_semaphores");
+  // Older lease DBs may predate the nested/inheritable owner columns,
+  // waiting_for, or all_slots; supply migration defaults so reads stay safe.
   const leases = db
     .query<LeaseRow, []>(
       `SELECT id,
@@ -292,7 +238,8 @@ export function loadAllRows(db: Database): {
     .all();
   const semRows = db
     .query<SemaphoreRow, []>(
-      `SELECT lease_id, scope, name, max, declared_in
+      `SELECT lease_id, scope, name, max, declared_in,
+              ${semColumns.has("all_slots") ? "all_slots" : "0 AS all_slots"}
          FROM lease_semaphores
         ORDER BY scope ASC, name ASC`,
     )
@@ -304,54 +251,6 @@ export function loadAllRows(db: Database): {
     else semaphoresByLease.set(row.lease_id, [row]);
   }
   return { leases, semaphoresByLease };
-}
-
-/** Deletes all held and waiting leases whose owning process is dead, reused, or expired across namespaces. */
-export function pruneDeadLeases(
-  db: Database,
-  os: LeaseOsProbes,
-  now: number = Date.now(),
-): number {
-  const rows = db
-    .query<
-      Pick<
-        LeaseRow,
-        | "id"
-        | "owner_pid"
-        | "owner_start_time"
-        | "owner_boot_id"
-        | "pid_ns"
-        | "heartbeat_at"
-        | "expires_at"
-      >,
-      []
-    >(
-      `SELECT id, owner_pid, owner_start_time, owner_boot_id, pid_ns,
-              heartbeat_at, expires_at
-         FROM leases`,
-    )
-    .all();
-  const deleteStmt = db.query("DELETE FROM leases WHERE id = ?");
-  let pruned = 0;
-  for (const row of rows) {
-    const alive = isLeaseOwnerAlive(
-      {
-        pid: row.owner_pid,
-        startTime: row.owner_start_time,
-        bootId: row.owner_boot_id,
-        pidNs: row.pid_ns,
-        heartbeatAt: row.heartbeat_at,
-        expiresAt: row.expires_at,
-      },
-      os,
-      now,
-    );
-    if (!alive) {
-      deleteStmt.run(row.id);
-      pruned += 1;
-    }
-  }
-  return pruned;
 }
 
 /** Inserts a new waiting lease row and its deduplicated semaphore rows. */
@@ -369,6 +268,7 @@ export function insertWaitingLease(
     waitLimitMs: number;
     minimum: LeaseResourceMinimum | undefined;
     semaphores: readonly NormalizedSemaphore[];
+    coveringLeaseIds: readonly number[];
     heartbeatAt?: number | undefined;
     expiresAt?: number | undefined;
   },
@@ -422,14 +322,21 @@ export function insertWaitingLease(
     throw new Error("failed to insert waiting lease row");
   }
   const insertSem = db.query(
-    `INSERT INTO lease_semaphores (lease_id, scope, name, max, declared_in)
-     VALUES (?, ?, ?, ?, ?)`,
+    `INSERT INTO lease_semaphores (lease_id, scope, name, max, declared_in, all_slots)
+     VALUES (?, ?, ?, ?, ?, ?)`,
   );
   const insertRule = db.query(
     "INSERT INTO lease_backpressure_rules (lease_id, scope, name, rule_json) VALUES (?, ?, ?, ?)",
   );
   for (const sem of input.semaphores) {
-    insertSem.run(result.id, sem.scope, sem.name, sem.max, sem.declaredIn);
+    insertSem.run(
+      result.id,
+      sem.scope,
+      sem.name,
+      sem.max,
+      sem.declaredIn,
+      sem.allSlots ? 1 : 0,
+    );
     if (sem.backpressure.length > 0) {
       insertRule.run(
         result.id,
@@ -438,6 +345,13 @@ export function insertWaitingLease(
         JSON.stringify(sem.backpressure),
       );
     }
+  }
+  const insertCoverer = db.query(
+    `INSERT OR IGNORE INTO lease_coverers (lease_id, covering_lease_id)
+     VALUES (?, ?)`,
+  );
+  for (const coveringLeaseId of input.coveringLeaseIds) {
+    insertCoverer.run(result.id, coveringLeaseId);
   }
   return result.id;
 }

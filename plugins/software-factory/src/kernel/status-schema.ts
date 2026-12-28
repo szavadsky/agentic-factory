@@ -262,6 +262,7 @@ const leaseSemaphoreSchema = z
     name: z.string(),
     max: z.number().int().positive(),
     declaredIn: z.string(),
+    allSlots: z.boolean().optional(),
   })
   .strict();
 

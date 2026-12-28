@@ -8,7 +8,6 @@ import {
   deleteLeaseRow,
   insertLeaseChild,
   openLeaseDatabase,
-  pruneDeadLeases,
   retryOnBusy,
   withImmediateTransaction,
 } from "./lease-store-db.js";
@@ -19,6 +18,7 @@ import {
   removeLeaseFile,
   writeLeaseFile,
 } from "./lease-store-nested.js";
+import { pruneDeadLeases } from "./lease-store-owner.js";
 import { tryGrantQueue } from "./lease-store-queue.js";
 import type {
   AcquireLeaseOptions,
