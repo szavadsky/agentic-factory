@@ -97,7 +97,8 @@ export class SilenceProbe {
    */
   noteText(text: string, ended = false): number | undefined {
     if (this.reply === undefined) return undefined;
-    if (Date.now() > this.replyClosesAtMs) {
+    // Only new chunks expire; the finalizing call may still close a late reply.
+    if (!ended && Date.now() > this.replyClosesAtMs) {
       this.reply = undefined;
       return undefined;
     }
