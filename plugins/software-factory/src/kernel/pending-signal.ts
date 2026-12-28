@@ -9,19 +9,26 @@ import {
 export const DECIDE_STEP = "decide";
 
 /**
- * The decide turn is not a configured flow step: a signal raises it, so it
- * reuses the reviewer's prompt role and alias without entering any step
- * sequence. Its verdict makes it a verdict step, never a productive one.
+ * The decide turn is not a configured flow step: a signal raises it, so an
+ * explicit `flow.decide.alias` names the decider with no borrowed role.
+ * Otherwise it reuses the reviewer's prompt role and alias without entering
+ * any step sequence. Its verdict makes it a verdict step, never a productive
+ * one.
  */
 export function decideStep(flow: FlowDefinition): FlowStep {
   const review = flow.steps.find((step) => step.review === true);
+  const decideAlias = flow.decide?.alias;
   return {
     id: DECIDE_STEP,
     prompt: "decider",
-    // The decide turn borrows the reviewer's role so the same choke point
-    // (`stepTurn`) resolves it; the reviewer's default alias is the fallback.
-    ...(review?.role !== undefined ? { role: review.role } : {}),
-    alias: review?.alias ?? "reviewer",
+    // A configured decide alias resolves the turn directly; otherwise borrow
+    // the reviewer's role so the same choke point (`stepTurn`) resolves it,
+    // with the reviewer's default alias as the fallback.
+    ...(decideAlias === undefined && review?.role !== undefined
+      ? { role: review.role }
+      : {}),
+    alias:
+      decideAlias === undefined ? (review?.alias ?? "reviewer") : decideAlias,
     review: true,
     deliverable: "verdict",
     changeRequests: decideChangeRequestBound(flow),

@@ -220,7 +220,7 @@ flows:
       - { id: qa, prompt: qa, alias: qa, qa: true, changeRequests: 2, deliverable: verdict }
       - { id: review, prompt: reviewer, role: codereviewer, alias: reviewer, review: true, changeRequests: 2, deliverable: verdict }
       - { id: resolve, prompt: resolve, alias: steward }   # merge-conflict turn only
-    decide: { changeRequests: 2 }                        # rework budget for the flow's final decision
+    decide: { changeRequests: 2, alias: gate-verdict-settler }        # rework budget for the flow's final decision; alias optionally overrides the borrowed reviewer alias
   # A step may name its own tier bounds, each overridable per alias and run limits:
   #   - { id: implement, prompt: implementer, alias: implementer, schema: implement, timeouts: { noProgressMs: 1800000 } }
 taskTypeGroups:                  # render order; each line tells a planner when to issue the group's types
@@ -301,6 +301,8 @@ hierarchy:
 - `decide.changeRequests` (default 2) is the decide turn's own bound: it counts
   both `approve` and `changes` calls, and its last call refuses `changes`
   (approve with debt concerns or reject); `decide` is not a step id.
+  `decide.alias`, when set, runs the decide turn on that alias instead of
+  borrowing the review step's role and alias.
 - `nogit: true` marks work whose product may live outside git: a spike type
   finishes without a committed report and never merges; a development type
   finishes with its report when it commits nothing and merges when it does. The

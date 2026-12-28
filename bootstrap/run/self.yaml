@@ -26,6 +26,8 @@ aliases:
         subscription: opencode-go
   digest: { alias: free }
   intent: { alias: free }
+  # Gate-verdict settler alias (flow decide.alias); resolves to the free legs.
+  gate-verdict-settler: { alias: free }
 
   # The agy agent advertises effort-less ids; helium xhigh is selected by the
   # model id the agent accepts (`gemini-helium`), no effort option exists.

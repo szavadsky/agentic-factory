@@ -310,10 +310,12 @@ interface StepEscalation {
   alias: string;
 }
 
-/** The decide turn's own change-request budget. */
+/** The decide turn's own budget and alias. */
 interface DecideBudget {
   /** Change requests the decide turn may issue before its call is the last one. */
   changeRequests: number;
+  /** Own alias for the decide turn; absent borrows the review step's alias. */
+  alias?: string;
 }
 
 export interface FlowDefinition {

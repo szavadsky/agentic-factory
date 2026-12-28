@@ -241,6 +241,7 @@ const RESERVED_STEP_IDS = new Set(["checks", "decide", "resolve"]);
 const decideSchema = z
   .object({
     changeRequests: z.number().int().nonnegative(),
+    alias: z.string().min(1).optional(),
   })
   .strict();
 
