@@ -191,23 +191,46 @@ function inStartedEpic(task: TaskState, started: ReadonlySet<string>): boolean {
 }
 
 /**
- * Started work before new work; deeper in the flow first among started, and
- * among unstarted a task of a started epic before the task opening the most
- * pending dependents.
+ * Plan start order: lower numbers start first, and tasks with an explicit
+ * `order` start before tasks without one.
+ */
+function compareOrder(a: TaskState, b: TaskState): number {
+  const orderA = a.order;
+  const orderB = b.order;
+  if (orderA === orderB) return 0;
+  if (orderA === undefined) return 1;
+  if (orderB === undefined) return -1;
+  return orderA - orderB;
+}
+
+/**
+ * Started work before new work; deeper in the flow first among started.
  */
 function compareStarted(
-  a: string,
-  b: string,
   ta: TaskState,
   tb: TaskState,
-  unblocks: ReadonlyMap<string, number>,
   flows: Record<string, FlowDefinition>,
-  started: ReadonlySet<string>,
 ): number {
   const startedA = ta.started === true;
   const startedB = tb.started === true;
   if (startedA !== startedB) return startedA ? -1 : 1;
   if (startedA) return flowDepth(tb, flows) - flowDepth(ta, flows);
+  return 0;
+}
+
+/**
+ * Among unstarted work, a task of a started epic goes before a fresh epic's,
+ * then the task opening the most pending dependents.
+ */
+function compareUnstartedPreferences(
+  a: string,
+  b: string,
+  ta: TaskState,
+  tb: TaskState,
+  unblocks: ReadonlyMap<string, number>,
+  started: ReadonlySet<string>,
+): number {
+  if (ta.started === true || tb.started === true) return 0;
   const epicA = inStartedEpic(ta, started);
   const epicB = inStartedEpic(tb, started);
   if (epicA !== epicB) return epicA ? -1 : 1;
@@ -218,8 +241,9 @@ function compareStarted(
  * CI/CD repair first, blocking normal merges; then merge-side work, so no new
  * branch opens while an existing one still needs landing; then started work
  * finishes before new work starts from a tip its own merge will move, deeper
- * in the flow first; among unstarted work a task of a started epic goes before
- * a fresh epic's, then the task opening the most pending dependents.
+ * in the flow first; then the task's explicit `order` across epics; then,
+ * among unstarted work, a task of a started epic before a fresh epic's, then
+ * the task opening the most pending dependents; finally slug order.
  */
 function priority(
   a: string,
@@ -234,7 +258,9 @@ function priority(
   return (
     compareRepair(ta, tb) ||
     compareMergeSide(ta, tb, tasks) ||
-    compareStarted(a, b, ta, tb, unblocks, flows, started) ||
+    compareStarted(ta, tb, flows) ||
+    compareOrder(ta, tb) ||
+    compareUnstartedPreferences(a, b, ta, tb, unblocks, started) ||
     (a < b ? -1 : a > b ? 1 : 0)
   );
 }
@@ -242,11 +268,11 @@ function priority(
 /**
  * Pure dispatch decision. Actions order a CI/CD repair first, then merge-side
  * work, so a fresh implement turn opens only when none is dispatchable, then
- * started work first and deeper in the flow first and, among unstarted work,
- * a task of a started epic before the task unblocking the most dependents;
- * the dispatcher admits them against semaphores and drain limits and
- * re-derives after every record. `running` guards against dispatching a task
- * twice.
+ * started work first and deeper in the flow first, then the task's explicit
+ * `order` across epics, and finally, among unstarted work, a task of a started
+ * epic before the task unblocking the most dependents; the dispatcher admits
+ * them against semaphores and drain limits and re-derives after every record.
+ * `running` guards against dispatching a task twice.
  */
 export function next(
   state: State,

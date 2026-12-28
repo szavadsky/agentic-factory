@@ -350,6 +350,7 @@ function promptsSchemaSkeletonsPart6() {
       "deps: [auth.session-store]",
       "scope: [auth]",
       "epic: auth",
+      "order: 10",
       "tier: escalation",
       "revision: 1",
       "base: auth.probe",

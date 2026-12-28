@@ -178,6 +178,7 @@ function taskStateFor(
   return {
     status,
     ...(task.epic !== undefined ? { epic: task.epic } : {}),
+    ...(task.order !== undefined ? { order: task.order } : {}),
     ...(task.milestone !== undefined ? { milestone: task.milestone } : {}),
     deps: task.deps,
     ...(task.base !== undefined ? { base: task.base } : {}),

@@ -13,6 +13,7 @@ export function renderTaskFile(task: TaskFile): string {
   if (task.relatedIntentSlugs.length > 0)
     front.relatedIntentSlugs = task.relatedIntentSlugs;
   if (task.epic !== undefined) front.epic = task.epic;
+  if (task.order !== undefined) front.order = task.order;
   if (task.tier) front.tier = task.tier;
   if (task.revision > 0) front.revision = task.revision;
   if (task.base) front.base = task.base;
