@@ -12,7 +12,7 @@ import { walkFiles } from "../src/core/files.js";
 import { hostOs } from "../src/core/os/index.js";
 import type { RunCacheState } from "../src/kernel/run-conditions-types.js";
 import type { TestSuite } from "../src/core/test-suites.js";
-import { TESTS_GATE_REFUSAL_KIND } from "../src/core/tests-gate.js";
+import { TESTS_GATE_REFUSAL_KIND } from "./gate-lease-env.js";
 
 export { TESTS_GATE_REFUSAL_KIND };
 

@@ -13,7 +13,7 @@ import {
   gateLeaseHolders,
   TESTS_GATE_REFUSAL_KIND,
   TESTS_GATE_REFUSAL_PATH_ENV,
-} from "../src/core/tests-gate.js";
+} from "./gate-lease-env.js";
 
 /**
  * The declared refusal record path (`FACTORY_TESTS_GATE_REFUSAL_PATH`),
@@ -34,13 +34,13 @@ export function declaredGateRefusalPath(): string | undefined {
 export function recordGateRefusal(
   record: string,
   error: LeaseWaitTimeoutError,
-  semaphoreName: string,
+  semaphoreNames: readonly string[],
 ): void {
   const refusal = {
     kind: TESTS_GATE_REFUSAL_KIND,
-    semaphore: semaphoreName,
+    semaphores: [...semaphoreNames],
     timeoutMs: error.waitLimitMs,
-    holders: gateLeaseHolders(error.status, [semaphoreName]),
+    holders: gateLeaseHolders(error.status, semaphoreNames),
   };
   try {
     fs.writeFileSync(record, `${JSON.stringify(refusal)}\n`);

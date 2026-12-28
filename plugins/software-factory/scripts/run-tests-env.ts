@@ -16,7 +16,7 @@ import {
   TEST_DURATIONS_PATH_ENV,
   TIMING_CONCERNS_PATH_ENV,
 } from "../src/core/test-durations.js";
-import { TESTS_GATE_REFUSAL_PATH_ENV } from "../src/core/tests-gate.js";
+import { TESTS_GATE_REFUSAL_PATH_ENV } from "./gate-lease-env.js";
 import { SKIP_EXCEPT_ENV, SKIP_TESTS_ENV } from "../src/kernel/cicd-skip.js";
 
 /**

@@ -1,6 +1,6 @@
 /**
  * Resolved gate catalog for dev CI/CD incident matching: the repo's gates and
- * its tests-gate fallback, shared by admission and derivation so both resolve
+ * its test gate fallback, shared by admission and derivation so both resolve
  * the target gate by the same rule.
  */
 

@@ -67,7 +67,7 @@ function isSettledGreen(check: CheckResult): boolean {
  * already has a pipeline verdict (pending advisory/`cannot close`, or
  * owned), so a later raise is a recurrence. Pending incidents without a
  * verdict keep pipeline adjudication. The resolved target gate decides: a
- * gate named in the summary/evidence, else the tests-gate fallback; a record
+ * gate named in the summary/evidence, else the test gate fallback; a record
  * omitting the named gate's check never ends it on an unrelated green.
  * Uncertain matches never address.
  */

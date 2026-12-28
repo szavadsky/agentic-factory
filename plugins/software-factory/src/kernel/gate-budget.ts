@@ -13,7 +13,7 @@ import type { HostSpeedMeasurement } from "../core/host-speed-types.js";
 import { logger } from "../core/logger.js";
 import type { HostPlatform } from "../core/os/types.js";
 import { SUITE_OVERHEAD_MS, computeSuiteLimit } from "../core/suite-limit.js";
-import { testWorkers } from "../core/tests-gate.js";
+import { testWorkers } from "../core/test-workers.js";
 import {
   emptyTestDurations,
   readTestDurations,

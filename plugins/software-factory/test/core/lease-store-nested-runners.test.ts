@@ -43,7 +43,17 @@ function writeTestsGateRepo(dir: string): void {
   fs.mkdirSync(path.join(dir, ".factory"), { recursive: true });
   fs.writeFileSync(
     path.join(dir, ".factory", "repo.yaml"),
-    "baseBranch: main\nsemaphores:\n  - name: tests-gate\n    max: 1\n",
+    [
+      "baseBranch: main",
+      "gates:",
+      "  - id: tests",
+      "    command: bun test",
+      "    semaphores: [tests-gate]",
+      "semaphores:",
+      "  - name: tests-gate",
+      "    max: 1",
+      "",
+    ].join("\n"),
   );
 }
 

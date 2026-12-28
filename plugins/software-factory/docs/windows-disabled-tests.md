@@ -483,7 +483,7 @@ registry below remains for single cases.
 
 - run-tests-cached > misses after an edit to a test helper no suite imports
 - run-tests-cached > replays an unchanged suite from the cache on another export and records hit and miss conditions
-- run-tests-cached > takes no tests-gate lease for a cache hit but takes one for a miss
+- run-tests-cached > takes no gate lease for a cache hit but takes one for a miss
 
 ## test/scripts/shell-lint.test.ts (1)
 

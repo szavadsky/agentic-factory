@@ -216,7 +216,7 @@ describe("shared-owner acquisition", () => {
       pid: 5000,
       joinOwner: true,
     });
-    const other = await acquireLease(gateRequest("tests-gate-slow", 1), {
+    const other = await acquireLease(gateRequest("other-gate", 1), {
       dbPath,
       os: probes,
       pid: 5000,

@@ -6,6 +6,7 @@ import {
   readLeaseStoreStatus,
   repoLeaseScope,
 } from "../../src/core/lease-store.js";
+import type { LeaseResourceMinimum } from "../../src/core/lease-store-types.js";
 import { waitFor } from "./lease-process.js";
 import { makeTmp } from "./tmp.js";
 
@@ -21,29 +22,53 @@ export interface GateFixture {
   dir: string;
   configPath: string;
   dbPath: string;
+  gateMinimum?: LeaseResourceMinimum;
 }
 
-export function setupGateFixture(options: { max?: number } = {}): GateFixture {
+export function setupGateFixture(
+  options: {
+    max?: number;
+    minimum?: LeaseResourceMinimum;
+    gate?: boolean;
+    config?: boolean;
+  } = {},
+): GateFixture {
   const dir = makeTmp("clean-env-gate-");
-  fs.mkdirSync(path.join(dir, ".factory"), { recursive: true });
   const configPath = path.join(dir, ".factory", "repo.yaml");
-  fs.writeFileSync(
-    configPath,
-    [
-      "baseBranch: main",
+  const minimum = options.minimum ?? { memoryMb: 512 };
+  if (options.config !== false) {
+    fs.mkdirSync(path.join(dir, ".factory"), { recursive: true });
+    const lines = ["baseBranch: main"];
+    if (options.gate !== false) {
+      lines.push(
+        "gates:",
+        "  - id: tests",
+        "    command: bun test",
+        "    semaphores: [tests-gate]",
+        "    minimum:",
+        ...Object.entries(minimum).map(
+          ([key, value]) => `      ${key}: ${value}`,
+        ),
+      );
+    }
+    lines.push(
       "semaphores:",
       "  - name: tests-gate",
       `    max: ${options.max ?? 1}`,
-      "  - name: tests-gate-slow",
-      "    max: 1",
       "",
-    ].join("\n"),
-  );
+    );
+    fs.writeFileSync(configPath, lines.join("\n"));
+  }
   fs.writeFileSync(
     path.join(dir, "bunfig.toml"),
     `[test]\npreload = [${JSON.stringify(CLEAN_ENV)}]\n`,
   );
-  return { dir, configPath, dbPath: path.join(dir, "leases.sqlite") };
+  return {
+    dir,
+    configPath,
+    dbPath: path.join(dir, "leases.sqlite"),
+    ...(options.gate !== false ? { gateMinimum: minimum } : {}),
+  };
 }
 
 export function fixtureEnv(

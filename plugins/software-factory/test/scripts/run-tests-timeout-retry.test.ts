@@ -436,7 +436,7 @@ describe("tests gate timeout-only retries", () => {
         "  - name: tests-gate",
         "    max: 1",
         "gates:",
-        "  - id: unused",
+        "  - id: tests",
         '    command: "true"',
         "    semaphores: [tests-gate]",
         "    timeoutSec: 30",

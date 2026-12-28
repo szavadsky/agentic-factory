@@ -15,14 +15,13 @@ import path from "node:path";
 import {
   acquireLease,
   defaultLeaseStorePath,
-  isSemaphoreCovered,
   LeaseWaitTimeoutError,
 } from "../../src/core/lease-store.js";
+import { resolveGateLeaseRequest } from "../../scripts/gate-lease-config.js";
 import {
   gateLeaseHolders,
   testsGateWaitMs,
-} from "../../src/core/tests-gate.js";
-import { resolveTestsGateLeases } from "../../src/kernel/tests-gate-lease.js";
+} from "../../scripts/gate-lease-env.js";
 import { removeAtFileEnd } from "./tmp-cleanup.js";
 
 // The admission lease belongs to the top `bun test` invocation and lives in
@@ -66,18 +65,24 @@ const workerId = process.env.BUN_TEST_WORKER_ID;
 delete process.env.BUN_TEST_WORKER_ID;
 const invocationPid = workerId && process.ppid > 1 ? process.ppid : process.pid;
 
-const { gate, slow } = resolveTestsGateLeases({
-  declaredIn: import.meta.path,
+// A raw `bun test` run takes the repo's test gate semaphores with a small
+// memory-only minimum (a focused run needs roughly 260 MiB). A nested run
+// covered by an outer lease acquires nothing extra; no declared test gate
+// means no lease.
+const gateRequest = resolveGateLeaseRequest({
+  gateId: "tests",
   env: process.env,
 });
-const covered =
-  isSemaphoreCovered(gate, { dbPath: hostLeaseDb, env: process.env }) ||
-  isSemaphoreCovered(slow, { dbPath: hostLeaseDb, env: process.env });
-if (!covered) {
+if (
+  gateRequest !== undefined &&
+  (gateRequest.semaphores.length > 0 || gateRequest.minimum !== undefined)
+) {
+  const names = gateRequest.semaphores.map((sem) => sem.name);
   try {
     await acquireLease(
       {
-        semaphores: [gate],
+        semaphores: gateRequest.semaphores,
+        minimum: { memoryMb: 384 },
         priority: 0,
         waitLimitMs: testsGateWaitMs(process.env),
       },
@@ -88,15 +93,15 @@ if (!covered) {
         inheritable: true,
         joinOwner: true,
         onWait: () => {
-          console.error(`bun test: waiting for ${gate.name} lease`);
+          console.error(`bun test: waiting for ${names.join(", ")} lease`);
         },
       },
     );
   } catch (error) {
     if (error instanceof LeaseWaitTimeoutError) {
-      const holders = gateLeaseHolders(error.status, [gate.name]);
+      const holders = gateLeaseHolders(error.status, names);
       const detail = holders.length > 0 ? holders.join("; ") : error.message;
-      console.error(`bun test: ${gate.name} lease wait exceeded: ${detail}`);
+      console.error(`bun test: lease wait exceeded: ${detail}`);
       process.exit(126);
     }
     throw error;

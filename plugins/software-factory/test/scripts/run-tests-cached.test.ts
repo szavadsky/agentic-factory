@@ -53,11 +53,28 @@ describe("run-tests-cached", () => {
   );
 
   it.skipIf(process.platform === "win32")(
-    "takes no tests-gate lease for a cache hit but takes one for a miss",
+    "takes no gate lease for a cache hit but takes one for a miss",
     () => {
       const cache = makeTmp("turbo-cache-");
       const first = miniPackage();
       const second = miniPackage();
+      for (const pkg of [first, second]) {
+        fs.mkdirSync(path.join(pkg, ".factory"), { recursive: true });
+        fs.writeFileSync(
+          path.join(pkg, ".factory", "repo.yaml"),
+          [
+            "baseBranch: main",
+            "gates:",
+            "  - id: tests",
+            "    command: bun test",
+            "    semaphores: [tests-gate]",
+            "semaphores:",
+            "  - name: tests-gate",
+            "    max: 8",
+            "",
+          ].join("\n"),
+        );
+      }
       const junit = path.join(makeTmp("junit-"), "out", "junit.xml");
       const leaseDb = path.join(makeTmp("miss-lease-"), "leases.sqlite");
 

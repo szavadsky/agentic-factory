@@ -7,7 +7,7 @@ import {
   readLeaseStoreStatus,
   repoLeaseScope,
 } from "../../src/core/lease-store.js";
-import { TESTS_GATE_WAIT_ENV } from "../../src/core/tests-gate.js";
+import { TESTS_GATE_WAIT_ENV } from "../../scripts/gate-lease-env.js";
 import {
   STORE_MODULE,
   RUNNER,

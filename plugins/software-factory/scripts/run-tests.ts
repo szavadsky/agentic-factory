@@ -42,13 +42,12 @@
  * check. Selected files whose reported cases are all skipped are listed in
  * the gate result. Explicit non-suite file probes keep the declared-skip exit.
  *
- * Admission: fast and focused runs hold only a machine-wide `tests-gate` lease
- * (src/core/tests-gate.ts) before spawning bun; slow runs (a named non-fast
- * suite, a full sweep, or a slow gates.ts mode) hold only `tests-gate-slow`.
- * Each run holds at most one lease and runs at most `floor(cpus / tests-gate
- * max)` workers. A run already covered by either lane's outer lease (kernel
- * gate, runner, or enclosing test) acquires nothing. A wait timeout exits 126
- * and records its holders at FACTORY_TESTS_GATE_REFUSAL_PATH when declared.
+ * Admission: a run takes the repo's configured test gate lease (its
+ * semaphores and resource minimum) before spawning bun; a repo with no test
+ * gate runs without a lease. A run already covered by an outer lease acquires
+ * nothing extra. Workers follow FACTORY_GATE_CPUS when exported, else the
+ * lease's CPU share, capped at 6. A wait timeout exits 126 and records its
+ * holders at FACTORY_TESTS_GATE_REFUSAL_PATH when declared.
  *
  * Run limit: the gate computes its wall from persisted per-file durations
  * adjusted for host speed, or uses a run budget handed by the kernel; finished
@@ -72,8 +71,8 @@ import {
 } from "../src/core/run-budget.js";
 import { stampScratchOwner } from "../src/core/scratch-owner.js";
 import { SeamCleanupUnresolvedError } from "../src/core/seam-processes.js";
-import { isSlowTestRun, testWorkers } from "../src/core/tests-gate.js";
-import { resolveTestsGateLeases } from "../src/kernel/tests-gate-lease.js";
+import { GATE_CPUS_ENV, testWorkers } from "../src/core/test-workers.js";
+import { gateCpuShare } from "../src/kernel/gates-cpus.js";
 import { errorMessage } from "../src/core/text.js";
 import { skippedTestFiles } from "../src/kernel/cicd-skip.js";
 import type { GateRunConditions } from "../src/kernel/run-conditions-types.js";
@@ -105,6 +104,10 @@ import {
   declaredSettlementToken,
   recordSettlementFailure,
 } from "./run-tests-settlement.js";
+import {
+  resolveGateLeaseRequest,
+  type ResolvedGateLeaseRequest,
+} from "./gate-lease-config.js";
 import { acquireRunGateLease } from "./run-tests-gate-admission.js";
 import { declaredGateRefusalPath } from "./run-tests-gate-refusal.js";
 import { awaitGateKill } from "./run-tests-wall.js";
@@ -116,6 +119,18 @@ import {
 import { loadQuarantine, quarantinedFiles } from "./test-quarantine.js";
 import { listTestFiles, omitSkipped } from "../src/core/test-suites.js";
 import { TIMING_CONCERNS_PATH_ENV } from "../src/core/test-durations.js";
+
+function workersForGate(
+  env: NodeJS.ProcessEnv,
+  request: ResolvedGateLeaseRequest | undefined,
+): number {
+  const exported = Number(env[GATE_CPUS_ENV]);
+  if (Number.isSafeInteger(exported) && exported > 0) return testWorkers(env);
+  const share = gateCpuShare(request?.minimum);
+  return testWorkers(
+    share === undefined ? env : { ...env, [GATE_CPUS_ENV]: String(share) },
+  );
+}
 
 /**
  * Scratch dir for this run, created only after the lease is acquired (below)
@@ -235,14 +250,8 @@ const reportLabel =
     : expectedFiles !== undefined
       ? "focused run"
       : "tests run";
-const slowRun = isSlowTestRun({
-  suiteName,
-  hasFileFilter: expectedFiles !== undefined,
-});
-const gateLeaseRequests = resolveTestsGateLeases({
-  declaredIn: import.meta.path,
-});
-const WORKERS = testWorkers(process.env, gateLeaseRequests.gate.max);
+const gateLeaseRequest = resolveGateLeaseRequest({ gateId: "tests" });
+const WORKERS = workersForGate(process.env, gateLeaseRequest);
 const runs: string[][] =
   forwarded.length > 0
     ? [[`--parallel=${WORKERS}`, ...forwarded]]
@@ -260,10 +269,9 @@ let gateLease: Awaited<ReturnType<typeof acquireRunGateLease>>;
 const endAdmissionWait = beginRunWait();
 try {
   gateLease = await acquireRunGateLease({
-    requests: gateLeaseRequests,
+    request: gateLeaseRequest,
     refusalPath: gateRefusalPath,
     signal: abortController.signal,
-    slow: slowRun,
   });
 } finally {
   endAdmissionWait();

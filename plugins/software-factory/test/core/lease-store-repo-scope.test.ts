@@ -42,6 +42,7 @@ function writeRepoGateConfig(
     command: string;
     semaphore: { name: string; max: number };
     env?: Record<string, string>;
+    includeTestsGate?: boolean;
   },
 ): string {
   fs.mkdirSync(path.join(repoDir, ".factory"), { recursive: true });
@@ -59,6 +60,16 @@ function writeRepoGateConfig(
           timeoutSec: 30,
           ...(options.env ? { env: options.env } : {}),
         },
+        ...(options.includeTestsGate
+          ? [
+              {
+                id: "tests",
+                command: "true",
+                semaphores: [options.semaphore.name],
+                timeoutSec: 30,
+              },
+            ]
+          : []),
       ],
     }),
   );
@@ -277,6 +288,7 @@ it("sees the outer repo-scoped tests-gate hold", () => {
       env: {
         FACTORY_TESTS_GATE_WAIT_SEC: "2",
       },
+      includeTestsGate: true,
     });
 
     const checks = await withLeaseDb(dbPath, async () =>
@@ -300,11 +312,13 @@ it("sees the outer repo-scoped tests-gate hold", () => {
       gateId: "unused-a",
       command: "true",
       semaphore: { name: "tests-gate", max: 1 },
+      includeTestsGate: true,
     });
     writeRepoGateConfig(repoB, {
       gateId: "unused-b",
       command: "true",
       semaphore: { name: "tests-gate", max: 1 },
+      includeTestsGate: true,
     });
     const hold = await acquireLease(
       {
@@ -358,6 +372,13 @@ it("sees the outer repo-scoped tests-gate hold", () => {
       yaml.stringify({
         baseBranch: "main",
         semaphores: [{ name: "tests-gate", max: 1 }],
+        gates: [
+          {
+            id: "tests",
+            command: "true",
+            semaphores: ["tests-gate"],
+          },
+        ],
       }),
     );
     const hold = await acquireLease(

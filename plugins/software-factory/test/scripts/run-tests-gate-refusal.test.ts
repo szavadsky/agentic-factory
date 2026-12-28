@@ -7,7 +7,7 @@ import {
   TESTS_GATE_REFUSAL_KIND,
   TESTS_GATE_REFUSAL_PATH_ENV,
   TESTS_GATE_WAIT_ENV,
-} from "../../src/core/tests-gate.js";
+} from "../../scripts/gate-lease-env.js";
 import { gateRefusalHolders } from "../../scripts/run-tests-cached-core.js";
 import { cached, miniPackage } from "../helpers/run-tests-cached-fixture.js";
 import { makeTmp } from "../helpers/tmp.js";
@@ -29,6 +29,10 @@ function writeGateRepo(dir: string, max: number): { configPath: string } {
     configPath,
     [
       "baseBranch: main",
+      "gates:",
+      "  - id: tests",
+      "    command: bun test",
+      "    semaphores: [tests-gate]",
       "semaphores:",
       "  - name: tests-gate",
       `    max: ${max}`,
@@ -152,6 +156,22 @@ describe("tests-gate refusal record", () => {
   it("records a forced miss against a held tests-gate as infra through turbo despite absent JUnit", async () => {
     const cache = makeTmp("turbo-cache-");
     const pkg = miniPackage();
+    fs.mkdirSync(path.join(pkg, ".factory"), { recursive: true });
+    fs.writeFileSync(
+      path.join(pkg, ".factory", "repo.yaml"),
+      [
+        "baseBranch: main",
+        "gates:",
+        "  - id: tests",
+        "    command: bun test",
+        "    semaphores: [tests-gate]",
+        "semaphores:",
+        "  - name: tests-gate",
+        "    max: 2",
+        "",
+      ].join("\n"),
+    );
+    const configPath = path.join(pkg, ".factory", "repo.yaml");
     const dbPath = path.join(makeTmp("lease-"), "leases.sqlite");
     const junit = path.join(makeTmp("junit-"), "junit.xml");
     const occupyMachineGate = () =>
@@ -161,7 +181,8 @@ describe("tests-gate refusal record", () => {
             {
               name: "tests-gate",
               max: 2,
-              declaredIn: "fixture.yaml",
+              declaredIn: configPath,
+              scope: repoLeaseScope(pkg),
             },
           ],
           priority: 0,

@@ -332,6 +332,7 @@ describe("gates direct run scratch ownership", () => {
     const run = spawnSync(process.execPath, [gatesScript, pkg, "lint"], {
       encoding: "utf8",
       timeout: 120_000,
+      cwd: root,
       env: { ...process.env, TMPDIR: root },
     });
 
@@ -472,6 +473,7 @@ describe("gates native temp root sweep", () => {
       spawnSync(process.execPath, [gatesScript, pkg, "lint"], {
         encoding: "utf8",
         timeout: 120_000,
+        cwd: root,
         env: { ...process.env, TMPDIR: gateTmp },
       });
 

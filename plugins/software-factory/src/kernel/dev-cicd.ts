@@ -51,7 +51,7 @@ import { GATE_DEADLINE_ENV } from "./gates-deadline.js";
 import type { ResolvedGateBudget } from "./gate-budget-types.js";
 import { createGateWaitLog, resolveGateRunBudget } from "./gate-budget.js";
 
-// Room above a computed tests-gate budget for non-suite devPipeline steps.
+// Room above a computed test gate budget for non-suite devPipeline steps.
 const DEV_PIPELINE_OVERHEAD_MS = 180_000;
 
 /**

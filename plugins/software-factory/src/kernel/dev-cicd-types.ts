@@ -57,7 +57,7 @@ export interface DevPipelineBodyResult {
   flippedIdentities: GateFailureIdentity[];
 }
 
-/** The repo gate list and tests-gate fallback resolved for incident matching. */
+/** The repo gate list and test gate fallback resolved for incident matching. */
 export interface DevCicdGateCatalog {
   gates: readonly GateConfig[];
   fallbackGate?: GateConfig;
@@ -72,7 +72,7 @@ export interface DevCicdGateSource {
 /**
  * Deadline for a focused confirmation. This is one wall for the whole focused
  * confirmation: every attempt/target shares it, and the dispatch is held at
- * most one declared tests-gate timeout, and policy slack stays inside the
+ * most one declared test gate timeout, and policy slack stays inside the
  * remaining wall. It never grants a fresh timeout per attempt.
  */
 export interface ConfirmationDeadline {

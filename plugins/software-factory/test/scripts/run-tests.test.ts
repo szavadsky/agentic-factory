@@ -5,7 +5,7 @@ import os from "node:os";
 import path from "node:path";
 import { parseJunit } from "../../src/core/checks/junit.js";
 import { acquireLease, repoLeaseScope } from "../../src/core/lease-store.js";
-import { MAX_TEST_WORKERS } from "../../src/core/tests-gate.js";
+import { MAX_TEST_WORKERS } from "../../src/core/test-workers.js";
 import { writeBunShim } from "../helpers/bun-shim.js";
 import { makeTmp } from "../helpers/tmp.js";
 
@@ -85,7 +85,17 @@ beforeAll(() => {
   fs.mkdirSync(path.join(root, ".factory"), { recursive: true });
   fs.writeFileSync(
     path.join(root, ".factory", "repo.yaml"),
-    "baseBranch: main\nsemaphores:\n  - name: tests-gate\n    max: 1\n",
+    [
+      "baseBranch: main",
+      "gates:",
+      "  - id: tests",
+      "    command: bun test",
+      "    semaphores: [tests-gate]",
+      "semaphores:",
+      "  - name: tests-gate",
+      "    max: 1",
+      "",
+    ].join("\n"),
   );
   writeFixture("green.test.ts", [
     'import { expect, it } from "bun:test";',
@@ -383,8 +393,7 @@ describe("tests gate worker share", () => {
       );
       const calls = fs.readFileSync(exported, "utf8").trim().split("\n");
       expect(calls).toHaveLength(2);
-      for (const call of calls)
-        expect(call).toContain(`--parallel=${Math.min(3, cores)}`);
+      for (const call of calls) expect(call).toContain("--parallel=3");
 
       const capped = path.join(dir, "capped.log");
       const cappedRun = run(root, ["fake.test.ts"], shimEnv(dir, capped, "99"));
@@ -392,9 +401,7 @@ describe("tests gate worker share", () => {
       const cappedCalls = fs.readFileSync(capped, "utf8").trim().split("\n");
       expect(cappedCalls).toHaveLength(2);
       for (const call of cappedCalls)
-        expect(call).toContain(
-          `--parallel=${Math.min(MAX_TEST_WORKERS, cores)}`,
-        );
+        expect(call).toContain(`--parallel=${MAX_TEST_WORKERS}`);
     } finally {
       fs.rmSync(dir, { recursive: true, force: true });
     }
@@ -413,8 +420,7 @@ describe("tests gate worker share", () => {
       const calls = fs.readFileSync(log, "utf8").trim().split("\n");
       expect(calls).toHaveLength(2);
       expect(calls[0]).not.toContain(".test.ts");
-      for (const call of calls)
-        expect(call).toContain(`--parallel=${Math.min(5, cores)}`);
+      for (const call of calls) expect(call).toContain("--parallel=5");
     } finally {
       fs.rmSync(dir, { recursive: true, force: true });
     }
@@ -422,7 +428,10 @@ describe("tests gate worker share", () => {
 
   it("falls back to the CPU-bound worker share for missing or invalid exports", () => {
     const dir = makeTmp("run-tests-shim-");
-    const parallel = Math.min(MAX_TEST_WORKERS, os.cpus().length);
+    const parallel = Math.min(
+      MAX_TEST_WORKERS,
+      Math.max(2, Math.floor(cores / 2)),
+    );
     try {
       writeBunShim(dir);
       for (const [index, cpus] of [undefined, "0", "abc"].entries()) {

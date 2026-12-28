@@ -2,8 +2,12 @@ import { describe, expect, it } from "bun:test";
 import { spawn, spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
-import { acquireLease, repoLeaseScope } from "../../src/core/lease-store.js";
-import { TESTS_GATE_WAIT_ENV } from "../../src/core/tests-gate.js";
+import {
+  acquireLease,
+  readLeaseStoreStatus,
+  repoLeaseScope,
+} from "../../src/core/lease-store.js";
+import { TESTS_GATE_WAIT_ENV } from "../../scripts/gate-lease-env.js";
 import {
   PACKAGE_ROOT,
   RUNNER,
@@ -147,9 +151,7 @@ describe("clean-env preload", () => {
       });
       expect(result.error).toBeUndefined();
       expect(result.status).toBe(126);
-      expect(result.stderr).toContain(
-        "bun test: tests-gate lease wait exceeded",
-      );
+      expect(result.stderr).toContain("bun test: lease wait exceeded");
       expect(result.stderr).toContain(`held by pid ${process.pid}`);
       expect(fs.existsSync(marker)).toBe(false);
     } finally {
@@ -183,7 +185,7 @@ describe("clean-env preload", () => {
       expect(result.error).toBeUndefined();
       expect(result.status).not.toBe(0);
       const output = `${result.stdout ?? ""}${result.stderr ?? ""}`;
-      expect(output).toContain("bun test: tests-gate lease wait exceeded");
+      expect(output).toContain("bun test: lease wait exceeded");
       expect(output).toContain(`held by pid ${process.pid}`);
       expect(fs.existsSync(marker)).toBe(false);
     } finally {
@@ -218,6 +220,7 @@ describe("clean-env preload", () => {
               scope: repoLeaseScope(fixture.dir),
             },
           ],
+          minimum: fixture.gateMinimum,
           priority: 0,
           waitLimitMs: 5_000,
         },
@@ -241,6 +244,64 @@ describe("clean-env preload", () => {
       } finally {
         await outer.release();
       }
+    }
+  });
+
+  it("takes the gate's semaphores with the small raw-run memory minimum", async () => {
+    const fixture = setupGateFixture({ max: 1, minimum: { memoryMb: 512 } });
+    const marker = path.join(fixture.dir, "ran.txt");
+    writeTestFile(
+      fixture.dir,
+      "slow.test.ts",
+      [
+        'import { expect, it } from "bun:test";',
+        'import fs from "node:fs";',
+        'it("slow", async () => {',
+        `  fs.writeFileSync(${JSON.stringify(marker)}, "ran");`,
+        "  await Bun.sleep(800);",
+        "  expect(true).toBe(true);",
+        "});",
+        "",
+      ].join("\n"),
+    );
+    const child = spawn(process.execPath, ["test", "slow.test.ts"], {
+      cwd: fixture.dir,
+      env: fixtureEnv(fixture),
+      stdio: ["ignore", "pipe", "pipe"],
+    });
+    try {
+      await waitFor(
+        () => {
+          const holds = readLeaseStoreStatus({ dbPath: fixture.dbPath }).holds;
+          return holds.length > 0 ? holds : undefined;
+        },
+        "raw run lease hold",
+        20_000,
+      );
+      const holds = readLeaseStoreStatus({ dbPath: fixture.dbPath }).holds;
+      expect(holds).toHaveLength(1);
+      expect(holds[0]?.semaphores.map((sem) => sem.name)).toEqual([
+        "tests-gate",
+      ]);
+      expect(holds[0]?.minimum).toEqual({ memoryMb: 384 });
+      const result = await waitPreloadExit(child);
+      expect(result.code).toBe(0);
+      expect(fs.readFileSync(marker, "utf8")).toBe("ran");
+    } finally {
+      if (child.exitCode === null) child.kill("SIGKILL");
+    }
+  });
+
+  it("runs without a lease when no test gate or factory config is found", () => {
+    for (const options of [{ gate: false }, { config: false }]) {
+      const fixture = setupGateFixture({ max: 1, ...options });
+      const marker = path.join(fixture.dir, "ran.txt");
+      writePassingTest(fixture.dir, "free.test.ts", marker);
+      const result = runFixtureTest(fixture, ["free.test.ts"]);
+      expect(result.error).toBeUndefined();
+      expect(result.status).toBe(0);
+      expect(fs.existsSync(marker)).toBe(true);
+      expect(fs.existsSync(fixture.dbPath)).toBe(false);
     }
   });
 
