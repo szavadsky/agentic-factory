@@ -225,6 +225,7 @@ async function runTester(
   mode: SlowFastMode,
   slowIds: ReadonlySet<string>,
   slowPrompt: string | undefined,
+  onRecordSettled: () => void,
 ): Promise<void> {
   const record = await runtime.store.startRecord(scriptMeta(0, TESTER_STEP));
   const scratch = testerScratchRoot(runtime);
@@ -312,6 +313,7 @@ async function runTester(
     ...(failure === undefined ? {} : { cause: makeCause("error", failure) }),
     ...concernOutcome,
   });
+  onRecordSettled();
   if (routedByGate.size > 0) {
     const routes = [...routedByGate.entries()].flatMap(
       ([gateName, identities]) => {
@@ -362,8 +364,11 @@ export async function startTester(
   if (await separateHoldOpen(runtime, mode)) return undefined;
   const abort = new AbortController();
   let finished = false;
+  let recordSettled = false;
   let unrecorded: { error: unknown } | undefined;
-  const done = runTester(runtime, abort.signal, mode, only, slowPrompt)
+  const done = runTester(runtime, abort.signal, mode, only, slowPrompt, () => {
+    recordSettled = true;
+  })
     .catch((error: unknown) => {
       unrecorded = { error };
     })
@@ -372,7 +377,8 @@ export async function startTester(
     });
   return {
     async stop() {
-      if (!finished) abort.abort();
+      // A settled record still has to finish its route commit and concern steer.
+      if (!finished && !recordSettled) abort.abort();
       await done;
       if (unrecorded) throw unrecorded.error;
     },
