@@ -7,17 +7,20 @@
  * result is the rerun's, never a demotion of the outage to "ran, nothing
  * to say". A non-outage stop with no delivered outcome is failed, with
  * the stop as evidence. When retries cannot continue (infra mode is
- * `stop`, or the wait ends on the stop file or a signal), the final
+ * `stop`, an owner-only fault is present, or the wait ends on the stop
+ * file or a signal), the final
  * outage result stands and the caller propagates it as its stop: the
  * launch ends resumably and the step keeps its infra record, never a
  * done outcome it did not earn.
  */
-import type { AgentTurnResult } from "./agent/types.js";
+
 import { isOutageStop } from "../harness/fallback.js";
+import type { AgentTurnResult } from "./agent/types.js";
 import { formatStop } from "./cause.js";
 import { waitForInfraRetry } from "./launch-bounds.js";
-import type { KernelRuntime } from "./types.js";
 import type { OutageStop, TurnClassification } from "./outage-retry-types.js";
+import { hasOwnerOnlyFault } from "./owner-only-faults.js";
+import type { KernelRuntime } from "./types.js";
 
 export type { OutageStop, TurnClassification } from "./outage-retry-types.js";
 
@@ -63,13 +66,14 @@ function outageWaitEnabled(runtime: KernelRuntime): boolean {
 /**
  * Waits out one infra pause for an outage-classified turn. True only
  * when the pause ran out and the same step may rerun; false in `stop`
- * mode and when the stop file, a signal or the wall bound ended the wait.
- * The signal and wall inputs come from the runtime the launch carries.
+ * mode, when an owner-only fault is present, and when the stop file,
+ * a signal or the wall bound ended the wait. The signal and wall inputs
+ * come from the runtime the launch carries.
  */
 export async function waitForOutageRetry(
   runtime: KernelRuntime,
 ): Promise<boolean> {
-  if (!outageWaitEnabled(runtime)) return false;
+  if (!outageWaitEnabled(runtime) || hasOwnerOnlyFault(runtime)) return false;
   return (
     (await waitForInfraRetry({
       runtime,

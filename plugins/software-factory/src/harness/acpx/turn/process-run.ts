@@ -31,6 +31,7 @@ import {
 } from "../transcript-file.js";
 import { startCancelStage } from "./cancel.js";
 import { AcpxConsoleReport } from "./console-report.js";
+import { hasLiveToolProcess } from "./live-tool-process.js";
 import { AcpxSeam, settleAcpxSeam } from "./seam.js";
 import { MAX_STDERR_BYTES } from "./setup.js";
 import { TurnSteers } from "./steer.js";
@@ -75,6 +76,7 @@ export class PromptProcessRun {
   private seamEndedAt = 0;
   /** The hidden-console wrapper's report for this spawn. */
   private readonly report = new AcpxConsoleReport();
+  private sandboxCommand: readonly string[] | undefined;
   private lastEventAt: string | undefined;
   private readonly decoder = new TextDecoder();
   private buffer = "";
@@ -87,7 +89,6 @@ export class PromptProcessRun {
   private readonly tracer: AcpxProcessTracer;
   private readonly tiers: AcpxTierBounds;
   private readonly steers: TurnSteers;
-
   constructor(
     private readonly request: PromptRunRequest,
     private readonly resolve: (result: PromptProcessResult) => void,
@@ -107,6 +108,16 @@ export class PromptProcessRun {
       this.steers.available ? this.steers.steer : undefined,
       {
         ended: () => this.ended,
+        hasLiveProcess: () =>
+          hasLiveToolProcess({
+            cliPid: this.pid,
+            seamId: this.seam.seamId,
+            wrapped: this.report.wrapped,
+            wrappedHarnessPid: this.report.peekHarnessPid(),
+            sandboxCommand: this.sandboxCommand,
+            sessionName: this.request.sessionName,
+            homeDir: this.request.route?.home,
+          }),
         timeout: (tier) => this.timeout(tier),
         mayReportDeadline: () =>
           !(this.timedOut || this.aborted || this.closed || this.yielded),
@@ -154,10 +165,16 @@ export class PromptProcessRun {
 
   private spawnChild(): boolean {
     try {
+      const { config, cwd, route, runtime, waitsPath } = this.request;
+      const sandbox = currentSandbox();
+      const rawArgs = [...runtime.command.prefix, ...this.request.args];
+      this.sandboxCommand = sandbox
+        ? [runtime.command.binary, ...rawArgs]
+        : undefined;
       const sandboxed = hostOs().sandboxedSpec(
-        this.request.runtime.command.binary,
-        [...this.request.runtime.command.prefix, ...this.request.args],
-        currentSandbox(),
+        runtime.command.binary,
+        rawArgs,
+        sandbox,
       );
       const command = hostOs().consoleSpec(
         sandboxed.executable,
@@ -168,20 +185,13 @@ export class PromptProcessRun {
       this.child = spawnSeamProcess(this.seam.seamId, {
         executable: command.executable,
         args: command.args,
-        cwd: this.request.cwd,
+        cwd,
         env: childEnv({
           set: {
-            ...acpxChildEnv(
-              this.request.config.env,
-              this.request.config.envAppend,
-              this.request.cwd,
-              {
-                routeEnv: this.request.route?.env,
-              },
-            ),
-            ...(this.request.waitsPath
-              ? { [RUN_WAITS_PATH_ENV]: this.request.waitsPath }
-              : {}),
+            ...acpxChildEnv(config.env, config.envAppend, cwd, {
+              routeEnv: route?.env,
+            }),
+            ...(waitsPath ? { [RUN_WAITS_PATH_ENV]: waitsPath } : {}),
           },
           seam: this.seam.seamId,
         }),
@@ -229,7 +239,6 @@ export class PromptProcessRun {
     });
   }
 
-  /** Keeps the last lines the child wrote, scrubbed and cut, for abnormal-exit evidence. */
   private keepTail(line: string): void {
     if (!line.trim()) return;
     this.tail.push(scrubSecrets(line).slice(0, MAX_TAIL_LINE_CHARS));
@@ -242,20 +251,17 @@ export class PromptProcessRun {
       const index = this.buffer.indexOf("\n");
       if (index < 0) break;
       const line = this.buffer.slice(0, index);
-      if (this.request.parser.feedLine(line)) progressed = true;
+      // Complete lines only: a chunk boundary inside a retry notice must not count.
+      if (this.request.parser.feedLine(line)) {
+        this.tiers.noteProgress();
+        progressed = true;
+      }
       this.transcript?.line(line);
       this.lastEventAt = new Date().toISOString();
       this.keepTail(line);
       this.buffer = this.buffer.slice(index + 1);
     }
-    // Complete lines only: a chunk boundary inside a retry notice must not
-    // count. The first progress line also spends the response tier.
-    if (progressed) {
-      this.tiers.noteProgress();
-      this.tiers.resetNoProgress();
-    }
-    // A prompt result settled with no exit is a yield: the child must go
-    // within the shared grace instead of idling until the wall bound.
+    if (progressed) this.tiers.resetNoProgress();
     if (this.request.parser.hasPromptResult()) this.beginYieldClose();
   }
 
@@ -340,8 +346,7 @@ export class PromptProcessRun {
       this.aborted,
       (text) => this.noteReport(text),
     );
-    const code = facts.code;
-    const signal = facts.signal;
+    const { code, signal } = facts;
     const attributionTrace = this.tracer.end(
       this.report.wrapped ? this.report.harnessPid : this.pid,
       this.request.parser,
@@ -354,6 +359,7 @@ export class PromptProcessRun {
       stderr: this.stderr,
       timedOut: this.timedOut,
       timeoutTier: this.timeoutTier,
+      timeoutMs: this.timedOut ? this.tiers.timeoutMs : undefined,
       probeNote: this.tiers.probeNote,
       aborted: this.aborted,
       lastEventAt: this.lastEventAt,
@@ -368,13 +374,14 @@ export class PromptProcessRun {
       this.child?.stdout?.destroy();
       this.child?.stderr?.destroy();
     }
-    const abnormal =
+    if (
       facts.failed ||
       !streamsClosed ||
       this.timedOut ||
       this.aborted ||
-      result.signal !== null;
-    if (abnormal) this.seam.markAbnormal();
+      signal !== null
+    )
+      this.seam.markAbnormal();
     this.resolveSettled(result);
   }
 
@@ -406,7 +413,6 @@ export class PromptProcessRun {
     this.releaseGroup();
     this.resolve(result);
   }
-
   private killGroup(signal: NodeJS.Signals): void {
     if (this.closed || this.leaderExited) return;
     if (this.pid > 0) {
@@ -419,8 +425,6 @@ export class PromptProcessRun {
       this.child?.kill(signal);
     } catch {}
   }
-
-  /** The shared exit handle: stdin closes so the child sees EOF before the term/kill states. */
   private exitHandle(): HarnessExitHandle {
     return {
       closeStdin: () => this.child?.stdin?.end(),
@@ -450,7 +454,6 @@ export class PromptProcessRun {
     if (this.exitSettleTimer) clearTimeout(this.exitSettleTimer);
     this.exitSettleTimer = undefined;
   };
-
   private timeout = (tier: TimeoutTier): void => {
     if (this.timedOut || this.aborted || this.settled || this.leaderExited)
       return;
@@ -458,10 +461,8 @@ export class PromptProcessRun {
     this.timeoutTier = tier;
     this.cancelThenExit();
   };
-
   private externalAbort = (): void => {
     if (this.aborted || this.settled || this.leaderExited) return;
-    // A timeout already cancelling stays the cause that decides the stop.
     if (this.cancelStage) return;
     this.aborted = true;
     this.cancelThenExit();

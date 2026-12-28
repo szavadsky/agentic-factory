@@ -75,9 +75,9 @@ flows:
         prompt: resolve
         role: steward
         alias: steward
-    # The decide turn's own bound: every decide call counts, so an approve
-    # that re-queues a red merge stops at the last call.
-    decide: { changeRequests: 2 }
+    # The stopped-task settler's own bound: every stopped-task settler call
+    # counts, so an approve that re-queues a red merge stops at the last call.
+    stopped-task-settler: { changeRequests: 2 }
   just-implement:
     steps:
       - id: implement
@@ -196,7 +196,7 @@ flows:
         prompt: resolve
         role: steward
         alias: steward
-    decide: { changeRequests: 2 }
+    stopped-task-settler: { changeRequests: 2 }
 
   # Docs-only delivery: implementer and reviewer, then resolve on merge
   # conflicts, skipping QA.
@@ -249,17 +249,50 @@ ingestion:
 # calls for; the process `repairPrompt` default and the turn's expectation
 # cover steps that name neither.
 boundary:
-  architect: { prompt: architect, role: architect, alias: architect, repairPrompt: architect-repair, deliverable: "plan edit or stop decision" }
+  architect:
+    {
+      prompt: architect,
+      role: architect,
+      alias: architect,
+      repairPrompt: architect-repair,
+      deliverable: "plan edit or stop decision",
+    }
   digest: { prompt: digest, role: digest, alias: digest }
-  front: { prompt: front, role: front, alias: pm, deliverable: "class, task, and pack" }
-  intent: { prompt: intent, role: intent, alias: intent, deliverable: "intent edit" }
-  packprep: { prompt: pack-preparer, role: pack-preparer, alias: pack-preparer, deliverable: "pack section list" }
-  plancheck: { prompt: plan-checker, role: plan-checker, alias: plan-checker, deliverable: "plan verdict" }
+  front:
+    {
+      prompt: front,
+      role: front,
+      alias: pm,
+      deliverable: "class, task, and pack",
+    }
+  intent:
+    { prompt: intent, role: intent, alias: intent, deliverable: "intent edit" }
+  packprep:
+    {
+      prompt: pack-preparer,
+      role: pack-preparer,
+      alias: pack-preparer,
+      deliverable: "pack section list",
+    }
+  plancheck:
+    {
+      prompt: plan-checker,
+      role: plan-checker,
+      alias: plan-checker,
+      deliverable: "plan verdict",
+    }
   pm: { prompt: pm, role: pm, alias: pm, deliverable: "task files" }
-  steward: { prompt: steward, role: steward, alias: steward, deliverable: merge resolution }
+  steward:
+    {
+      prompt: steward,
+      role: steward,
+      alias: steward,
+      deliverable: merge resolution,
+    }
   # Runs beside the iteration loop when the launch's slow/fast mode is not `off` and slow work
   # (a slow-tier gate or a `slow.prompt`) is configured.
-  tester: { prompt: tester, role: tester, alias: pm, deliverable: slow-tier concerns }
+  tester:
+    { prompt: tester, role: tester, alias: pm, deliverable: slow-tier concerns }
 # Plan review is the architecture flow: one fresh read-only review turn per
 # reviewer alias, then, when technical concerns exist and the policy allows it,
 # one architect turn on them. Both complete before the PM derives tasks.
@@ -274,7 +307,8 @@ architecture:
   planReview: { prompt: review-architect, deliverable: "plan-review findings" }
   reviewers: [plan-reviewer]
   architectReturn: on-technical-concerns
-  planReturn: { prompt: architect-review-return, deliverable: "plan edit and marks" }
+  planReturn:
+    { prompt: architect-review-return, deliverable: "plan edit and marks" }
   flows:
     - when: [initial]
       steps:
@@ -307,7 +341,12 @@ pm:
 # to 1 to opt out; at depth 1 nothing in this block runs.
 hierarchy:
   depth: 2
-  subarchitect: { prompt: subarchitect, repairPrompt: architect-repair, deliverable: "epic plan edit or stop decision" }
+  subarchitect:
+    {
+      prompt: subarchitect,
+      repairPrompt: architect-repair,
+      deliverable: "epic plan edit or stop decision",
+    }
 # Task type groups render in this order: each carries the `useWhen` line that
 # tells a planner when to issue its types, and every type names one group.
 taskTypeGroups:

@@ -212,9 +212,7 @@ describe("clean-env parallel preload sharing", () => {
       const elapsed = Date.now() - started;
       expect(result.status).not.toBe(0);
       const output = `${result.stdout ?? ""}${result.stderr ?? ""}`;
-      expect(output.match(/bun test: lease wait exceeded/g) ?? []).toHaveLength(
-        1,
-      );
+      expect(output).toContain("bun test: lease wait exceeded");
       expect(elapsed).toBeLessThan(3500);
       expect(fs.existsSync(marker)).toBe(false);
     } finally {

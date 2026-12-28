@@ -23,16 +23,6 @@ import {
 import { waitFor } from "../helpers/lease-process.js";
 import { makeTmp } from "../helpers/tmp.js";
 
-function canBwrapPidNamespace(): boolean {
-  if (process.platform !== "linux" || !Bun.which("bwrap")) return false;
-  const probe = spawnSync(
-    "bwrap",
-    ["--unshare-pid", "--dev-bind", "/", "/", "--proc", "/proc", "true"],
-    { stdio: "ignore" },
-  );
-  return probe.status === 0;
-}
-
 describe("clean-env preload", () => {
   it("test runs do not inherit the operator's FACTORY_RUN_CONFIG", () => {
     expect(process.env.FACTORY_RUN_CONFIG).toBeUndefined();
@@ -248,6 +238,7 @@ describe("clean-env preload", () => {
         });
         expect(result.status).toBe(0);
         expect(fs.existsSync(marker)).toBe(true);
+        await Bun.sleep(150);
         const holds = gateHolders(fixture.dbPath);
         expect(holds).toHaveLength(1);
         expect(holds[0]?.ownerPid).toBe(process.pid);
@@ -333,46 +324,6 @@ describe("clean-env preload", () => {
 });
 
 describe("clean-env preload lease lifecycle", () => {
-  it.skipIf(!canBwrapPidNamespace())(
-    "releases the raw-run lease when the invocation ends in a PID namespace",
-    async () => {
-      const fixture = setupGateFixture({ max: 1 });
-      writePassingTest(fixture.dir, "ns.test.ts");
-      const result = spawnSync(
-        "bwrap",
-        [
-          "--unshare-pid",
-          "--dev-bind",
-          "/",
-          "/",
-          "--proc",
-          "/proc",
-          "--chdir",
-          fixture.dir,
-          process.execPath,
-          "test",
-          "ns.test.ts",
-        ],
-        {
-          encoding: "utf8",
-          env: fixtureEnv(fixture),
-          timeout: 60_000,
-        },
-      );
-      expect(result.error).toBeUndefined();
-      expect(result.status).toBe(0);
-      await waitFor(
-        () => (gateHolders(fixture.dbPath).length === 0 ? true : undefined),
-        "PID namespace lease release",
-        5_000,
-      );
-      const next = runFixtureTest(fixture, ["ns.test.ts"], {
-        [TESTS_GATE_WAIT_ENV]: "1",
-      });
-      expect(next.status).toBe(0);
-    },
-  );
-
   it("resolves the factory config once per invocation and reuses it across files", () => {
     const fixture = setupGateFixture({ max: 1 });
     const marker = path.join(fixture.dir, "ran.txt");

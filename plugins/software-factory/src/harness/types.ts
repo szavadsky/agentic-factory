@@ -309,8 +309,15 @@ export interface TurnRequest {
    * Adapter's abort-deadline report: every extension and probe outcome.
    * `deadlineMs` is absolute (`Date.now`); `note` is the probe engagement.
    * Kernel re-arms its wall, never shortens, ignores late signals.
+   * `declaredWait` marks a deadline from a declared `Silent N` wait, which the
+   * kernel wall may follow past its `2x abortMs` cap; absent reports stay capped.
    */
-  onDeadline?: (event: { deadlineMs: number; note?: string }) => void;
+  onDeadline?: (event: {
+    deadlineMs: number;
+    note?: string;
+    /** Deadline from a declared `Silent N` wait. */
+    declaredWait?: true;
+  }) => void;
 }
 
 export type TurnResult = {

@@ -5,17 +5,14 @@ import { fingerprintText } from "../core/fingerprint.js";
 import type { Lease } from "../core/lease-store-types.js";
 import { hostOs } from "../core/os/index.js";
 import type { HostPlatform } from "../core/os/types.js";
-import { TIMING_CONCERNS_PATH_ENV } from "../core/test-durations.js";
-import { errorMessage } from "../core/text.js";
 import {
   AcquireAborted,
   AcquireTimeoutError,
   type Semaphores,
 } from "../core/semaphores.js";
-import {
-  isKnownRed,
-  ledgerPreexistingKey,
-} from "./gate-identity-ledger-identities.js";
+import { TIMING_CONCERNS_PATH_ENV } from "../core/test-durations.js";
+import { errorMessage } from "../core/text.js";
+import { SKIP_EXCEPT_ENV, SKIP_TESTS_ENV, skipListPath } from "./cicd-skip.js";
 import { runGateHolding } from "./gate-alone.js";
 import {
   GATE_TIMEOUT_SEC,
@@ -26,8 +23,10 @@ import {
   runGateCommand,
 } from "./gate-command.js";
 import { gateLeaseRequest } from "./gate-lease-request.js";
-import { SKIP_EXCEPT_ENV, SKIP_TESTS_ENV, skipListPath } from "./cicd-skip.js";
-import { gateCpusEnv } from "./gates-cpus.js";
+import {
+  isKnownRed,
+  ledgerPreexistingKey,
+} from "./gate-identity-ledger-identities.js";
 import {
   gateCapture,
   gateDetails,
@@ -36,6 +35,7 @@ import {
   readFlakes,
   readTimingConcerns,
 } from "./gates-capture.js";
+import { gateCpusEnv } from "./gates-cpus.js";
 import {
   blockingFailures,
   capGateOutput,
@@ -65,11 +65,11 @@ import type {
 } from "./gates-types.js";
 import { resolveGates } from "./infra.js";
 import type { TestRunConditions } from "./run-conditions-types.js";
-import { semaphoresFor } from "./semaphores.js";
 import {
   configuredSemaphoreLease,
   scopeFromDeclaredIn,
 } from "./semaphore-leases.js";
+import { semaphoresFor } from "./semaphores.js";
 import type { GateConfig, KernelRuntime } from "./types.js";
 
 export { reapGateProcesses } from "../core/seam-processes.js";
@@ -164,7 +164,7 @@ function prepareGateSidecars(
  * written to its worktree-relative path — `junit` and `sarif` are also
  * exported as `FACTORY_JUNIT_PATH` and `FACTORY_SARIF_PATH` for runners that
  * honour them — and read once into the one findings model; a declared report
- * anomaly is a note beside the exit code, never the decider; an unreadable
+ * anomaly is a note beside the exit code, never the settler; an unreadable
  * flake record still fails loudly. `extraEnv` carries the gate's exported CPU
  * share.
  */

@@ -12,9 +12,9 @@ import { causeText, task } from "./helpers.js";
 import {
   goalCheckout,
   makeRuntime,
-  type setupFlowRepo,
-  scriptDecider,
+  scriptSettler,
   scriptStallLeave,
+  type setupFlowRepo,
   whenTurn,
   writeTask,
 } from "./s2-helpers.js";
@@ -163,7 +163,7 @@ export async function parksEmptyDiffWhenRedChecksFixTurnPart1(
       );
       return fakeTurnResult(req);
     },
-    { when: whenTurn({ step: "decide" }) },
+    { when: whenTurn({ step: "stopped-task-settler" }) },
   );
   let sawSince = false;
   harness.script((req, ctx) => {
@@ -175,14 +175,14 @@ export async function parksEmptyDiffWhenRedChecksFixTurnPart1(
     return fakeTurnResult(req);
   });
   // The first zero-edit gate fix earns one reminder turn; a second zero-edit
-  // is the deterministic red the decider answers.
+  // is the deterministic red the settler answers.
   harness.script((req, ctx) => {
     ctx.writeOutcome(
       outcome({ summary: "beta fixed", changeSummary: "no-op fix" }),
     );
     return fakeTurnResult(req);
   });
-  scriptDecider(harness, { summary: "repeated red", verdict: "reject" });
+  scriptSettler(harness, { summary: "repeated red", verdict: "reject" });
   // A missed park would loop the implementer into an exhausted-harness crash.
   await runDispatch(runtime, { ...noBound, iteration: 3 });
   return { runtime, sawSince };
@@ -202,15 +202,17 @@ export async function parksEmptyDiffWhenRedChecksFixTurnPart2(
   );
   expect(state.tasks.beta!.status).toBe("parked");
   expect(causeText(state.tasks.beta!.cause)).toContain("repeated red");
-  // The decider saw the repeated-red signal; the fix never reached review and
+  // The settler saw the repeated-red signal; the fix never reached review and
   // no merge ran.
   expect(
-    records.find((r) => r.slug === "beta" && r.step === "decide"),
+    records.find((r) => r.slug === "beta" && r.step === "stopped-task-settler"),
   ).toBeDefined();
   expect(
     records.find(
       (r) =>
-        r.slug === "beta" && r.step === "decide" && (r.promptBytes ?? 0) > 0,
+        r.slug === "beta" &&
+        r.step === "stopped-task-settler" &&
+        (r.promptBytes ?? 0) > 0,
     ),
   ).toBeDefined();
   expect(

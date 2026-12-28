@@ -103,6 +103,7 @@ describe("run-tests-cached with a CI/CD skip list", () => {
         delete env.FACTORY_FLAKE_PATH;
         delete env.FACTORY_RUN_WAITS_PATH;
         delete env.FACTORY_RUN_BUDGET;
+
         env.FACTORY_JUNIT_PATH = junitPath;
         env.FACTORY_SKIP_TESTS_PATH = skipFile;
         const result = spawnSync(

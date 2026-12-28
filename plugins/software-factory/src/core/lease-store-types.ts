@@ -1,5 +1,6 @@
 /** Public shapes for the machine-wide SQLite lease store. */
 
+import type { Database } from "bun:sqlite";
 import type { Os } from "./os/types.js";
 import type {
   NormalizedBackpressureRule,
@@ -20,6 +21,8 @@ export interface LeaseSemaphoreRequest {
   scope?: string;
   /** Optional backpressure rules targeting names in this semaphore's scope. */
   backpressure?: readonly SemaphoreBackpressureRule[];
+  /** Hold every slot of this semaphore exclusively (used by rerun-alone gates). */
+  allSlots?: boolean;
 }
 
 /** Optional minimum machine resources a lease reserves alongside permits. */
@@ -149,6 +152,7 @@ export interface LeaseSnapshotEntry {
     name: string;
     max: number;
     declaredIn: string;
+    allSlots?: boolean;
   }[];
   minimum?: LeaseResourceMinimum;
   /** Why this waiting request is currently blocked; omitted when held or unknown. */
@@ -208,7 +212,15 @@ export type LeaseOsProbes = Pick<
   Os,
   "isProcessAlive" | "processStartTime" | "bootId"
 > &
-  Partial<Pick<Os, "processes" | "processLineage" | "pidNamespace">>;
+  Partial<
+    Pick<
+      Os,
+      | "processes"
+      | "processLineage"
+      | "pidNamespace"
+      | "isProcessAliveInNamespace"
+    >
+  >;
 
 /** Optional overrides for `acquireLease` (store path, probes, abort, fairness, nesting). */
 export interface AcquireLeaseOptions {
@@ -258,6 +270,36 @@ export interface AcquireLeaseOptions {
   onConflict?: (conflicts: readonly LeaseSemaphoreConflict[]) => void;
   /** Override machine resource sampling for tests or callers with a custom probe. */
   resources?: () => MachineResourceSnapshot | Promise<MachineResourceSnapshot>;
+  /**
+   * Cross-namespace heartbeat TTL in ms. While the returned `Lease` handle is
+   * held, it renews `heartbeat_at` / `expires_at` so a dead foreign-namespace
+   * holder becomes prunable once expiry passes without any process in that
+   * namespace running. Pass `false` for detached script-form leases whose CLI
+   * exits before the owning process finishes.
+   */
+  heartbeatTtlMs?: number | false;
+}
+
+/** Context for one waiting lease's poll loop. */
+export interface WaitForLeaseGrantContext {
+  db: Database;
+  leaseId: number;
+  token: string;
+  enqueuedAt: number;
+  heartbeatTtlMs: number | undefined;
+  ownerPid: number;
+  waitLimitMs: number;
+  deadline: number;
+  pollMs: number;
+  skipLimit: number;
+  ownsRow: boolean;
+  hasMinimum: boolean;
+  semaphores: readonly NormalizedSemaphore[];
+  os: NonNullable<AcquireLeaseOptions["os"]>;
+  now: () => number;
+  signal: AbortSignal | undefined;
+  notifyConflicts: (conflicts: readonly LeaseSemaphoreConflict[]) => void;
+  sampleResources: () => Promise<MachineResourceSnapshot | undefined>;
 }
 
 /** Internal normalized semaphore declaration keyed by `(scope, name)`. */
@@ -267,6 +309,7 @@ export interface NormalizedSemaphore {
   max: number;
   declaredIn: string;
   backpressure: readonly NormalizedBackpressureRule[];
+  allSlots: boolean;
 }
 
 /** Owners holding reservations, keyed by semaphore key `(scope, name)` or resource kind. */
@@ -291,6 +334,8 @@ export interface LeaseRow {
   min_cpu_percent: number | null;
   skip_count: number;
   waiting_for: string | null;
+  heartbeat_at: number | null;
+  expires_at: number | null;
 }
 
 /** Internal SQLite row shape for the `lease_semaphores` table. */
@@ -300,6 +345,7 @@ export interface SemaphoreRow {
   name: string;
   max: number;
   declared_in: string;
+  all_slots: number;
 }
 
 /** Internal SQLite row shape for the `lease_backpressure_rules` table. */

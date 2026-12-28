@@ -1,16 +1,16 @@
 import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
+import { fakeTurnResult } from "../../src/harness/fake/index.js";
 import { derive } from "../../src/kernel/derive.js";
 import { DEFAULT_FLOWS } from "../../src/kernel/derive-task.js";
 import type { StepRecord } from "../../src/kernel/types.js";
 import { unresolvedVerdictEdit } from "../../src/kernel/verdict-edit.js";
-import { decide, qaRecord, review } from "./derive-builders.js";
+import { qaRecord, review, settlerVerdict } from "./derive-builders.js";
 import { cause, rec, script, task } from "./helpers.js";
-import { scriptDecider, whenTurn } from "./s2-helpers.js";
+import { scriptSettler, whenTurn } from "./s2-helpers.js";
 import { runDispatchScenario } from "./scenario-helpers.js";
 import { outcome } from "./test-env.js";
-import { fakeTurnResult } from "../../src/harness/fake/index.js";
 
 const flow = {
   "implement-review": {
@@ -68,9 +68,9 @@ function stateOf(records: StepRecord[], flows: any = flow) {
 }
 
 describe("a verdict turn's tree edit cannot ride approval into landing", () => {
-  it("holds the approval at the decider with the delta as evidence", () => {
+  it("holds the approval at the settler with the delta as evidence", () => {
     const state = stateOf(editingReview());
-    expect(state.phase).toBe("decide");
+    expect(state.phase).toBe("stopped-task-settler");
     expect(state.pendingSignal?.kind).toBe("verdict-edit");
     expect(state.pendingSignal?.evidence).toContain("review seq 3");
     expect(state.pendingSignal?.evidence).toContain("tree-1 -> tree-2");
@@ -78,10 +78,10 @@ describe("a verdict turn's tree edit cannot ride approval into landing", () => {
     expect(state.park).toBeUndefined();
   });
 
-  it("a decider approve that does not move the tree clears it as justification", () => {
+  it("a settler approve that does not move the tree clears it as justification", () => {
     const state = stateOf([
       ...editingReview(),
-      { ...decide(4, "approve"), tree: "tree-2", commit: "c4" },
+      { ...settlerVerdict(4, "approve"), tree: "tree-2", commit: "c4" },
     ]);
     expect(state.phase).toBe("merge");
     expect(state.pendingSignal).toBeUndefined();
@@ -91,7 +91,7 @@ describe("a verdict turn's tree edit cannot ride approval into landing", () => {
   it("correction restoring the judged tree clears it through a fix round", () => {
     const state = stateOf([
       ...editingReview(),
-      { ...decide(4, "changes"), tree: "tree-2", commit: "c4" },
+      { ...settlerVerdict(4, "changes"), tree: "tree-2", commit: "c4" },
       implement(5, "tree-1"),
       checksOk(6, "tree-1"),
       reviewApprove(7, "tree-1"),
@@ -101,22 +101,24 @@ describe("a verdict turn's tree edit cannot ride approval into landing", () => {
     expect(state.park).toBeUndefined();
   });
 
-  it("a decider that edits again re-raises the signal instead of landing", () => {
+  it("a settler that edits again re-raises the signal instead of landing", () => {
     const state = stateOf([
       ...editingReview(),
-      { ...decide(4, "approve"), tree: "tree-3", commit: "c4" },
+      { ...settlerVerdict(4, "approve"), tree: "tree-3", commit: "c4" },
     ]);
-    expect(state.phase).toBe("decide");
+    expect(state.phase).toBe("stopped-task-settler");
     expect(state.pendingSignal?.kind).toBe("verdict-edit");
-    expect(state.pendingSignal?.evidence).toContain("decide seq 4");
+    expect(state.pendingSignal?.evidence).toContain(
+      "stopped-task-settler seq 4",
+    );
   });
 
   it("a later verdict edit keeps the author's judged tree as the correction target", () => {
     const state = stateOf([
       ...editingReview(),
-      { ...decide(4, "approve"), tree: "tree-3", commit: "c4" },
+      { ...settlerVerdict(4, "approve"), tree: "tree-3", commit: "c4" },
     ]);
-    expect(state.phase).toBe("decide");
+    expect(state.phase).toBe("stopped-task-settler");
     expect(state.pendingSignal?.kind).toBe("verdict-edit");
     // Stacked on the review's edit, but measured from the tree the
     // author actually had judged (tree-1), not the reviewer's tree-2.
@@ -124,20 +126,20 @@ describe("a verdict turn's tree edit cannot ride approval into landing", () => {
     expect(state.pendingSignal?.evidence).not.toContain("tree-2 -> tree-3");
     expect(state.status).not.toBe("merged");
 
-    // Restoring only the decider's tree-2 leaves the review's delta contested.
+    // Restoring only the settler's tree-2 leaves the review's delta contested.
     const partial = stateOf([
       ...editingReview(),
-      { ...decide(4, "changes"), tree: "tree-3", commit: "c4" },
+      { ...settlerVerdict(4, "changes"), tree: "tree-3", commit: "c4" },
       implement(5, "tree-2"),
       checksOk(6, "tree-2"),
       reviewApprove(7, "tree-2"),
     ]);
-    expect(partial.phase).toBe("decide");
+    expect(partial.phase).toBe("stopped-task-settler");
     expect(partial.pendingSignal?.kind).toBe("verdict-edit");
 
     const restored = stateOf([
       ...editingReview(),
-      { ...decide(4, "changes"), tree: "tree-3", commit: "c4" },
+      { ...settlerVerdict(4, "changes"), tree: "tree-3", commit: "c4" },
       implement(5, "tree-1"),
       checksOk(6, "tree-1"),
       reviewApprove(7, "tree-1"),
@@ -149,7 +151,7 @@ describe("a verdict turn's tree edit cannot ride approval into landing", () => {
   it("a later verdict turn restoring the judged tree clears the delta", () => {
     const state = stateOf([
       ...editingReview(),
-      { ...decide(4, "approve"), tree: "tree-1", commit: "c4" },
+      { ...settlerVerdict(4, "approve"), tree: "tree-1", commit: "c4" },
     ]);
     expect(state.phase).toBe("merge");
     expect(state.pendingSignal).toBeUndefined();
@@ -177,7 +179,7 @@ describe("a verdict turn's tree edit cannot ride approval into landing", () => {
       crashed,
       reviewApprove(4, "tree-2"),
     ]);
-    expect(state.phase).toBe("decide");
+    expect(state.phase).toBe("stopped-task-settler");
     expect(state.pendingSignal?.kind).toBe("verdict-edit");
     expect(state.pendingSignal?.evidence).toContain("tree-1 -> tree-2");
   });
@@ -185,7 +187,7 @@ describe("a verdict turn's tree edit cannot ride approval into landing", () => {
   it("reject parks with the verdict-edit cause instead of landing", () => {
     const state = stateOf([
       ...editingReview(),
-      { ...decide(4, "reject"), tree: "tree-2", commit: "c4" },
+      { ...settlerVerdict(4, "reject"), tree: "tree-2", commit: "c4" },
     ]);
     expect(state.phase).not.toBe("merge");
     expect(state.park?.kind).toBe("verdict-edit");
@@ -308,7 +310,7 @@ describe("unresolvedVerdictEdit over records", () => {
         [
           ...records,
           {
-            ...decide(4, "approve"),
+            ...settlerVerdict(4, "approve"),
             tree: "tree-2",
             commit: "c4",
             signalKind: "verdict-edit",
@@ -336,9 +338,9 @@ describe("unresolvedVerdictEdit over records", () => {
       implement(1, "tree-1"),
       { ...checksOk(2, "tree-1"), slug: "a" },
       reviewApprove(3, "tree-2"),
-      { ...decide(4, "approve"), tree: "tree-3", commit: "c4" },
+      { ...settlerVerdict(4, "approve"), tree: "tree-3", commit: "c4" },
     ];
-    // The decider's edit stacks on the review's, but the correction
+    // The settler's edit stacks on the review's, but the correction
     // target is still the author's judged tree-1, not tree-2.
     expect(unresolvedVerdictEdit(records, flowDef)?.priorTree).toBe("tree-1");
     expect(
@@ -349,7 +351,7 @@ describe("unresolvedVerdictEdit over records", () => {
         [
           ...records,
           {
-            ...decide(5, "approve"),
+            ...settlerVerdict(5, "approve"),
             tree: "tree-3",
             signalKind: "verdict-edit",
           },
@@ -362,7 +364,7 @@ describe("unresolvedVerdictEdit over records", () => {
         [
           ...records,
           {
-            ...decide(5, "approve"),
+            ...settlerVerdict(5, "approve"),
             tree: "tree-1",
             signalKind: "verdict-edit",
           },
@@ -373,8 +375,8 @@ describe("unresolvedVerdictEdit over records", () => {
   });
 });
 
-describe("a decider-sent correction lands without the verdict turn's file", () => {
-  it("review writes comparison.yaml, decider sends changes, author removes it, squash lacks it", async () => {
+describe("a settler-sent correction lands without the verdict turn's file", () => {
+  it("review writes comparison.yaml, settler sends changes, author removes it, squash lacks it", async () => {
     await runDispatchScenario({
       tasks: [task("task", { scope: ["task.txt", "comparison.yaml"] })],
       script: (harness) => {
@@ -421,7 +423,7 @@ describe("a decider-sent correction lands without the verdict turn's file", () =
           },
           { when: whenTurn({ slug: "task", step: "review" }) },
         );
-        scriptDecider(harness, {
+        scriptSettler(harness, {
           verdict: "changes",
           summary: "remove comparison.yaml left by the review turn",
         });
@@ -474,9 +476,11 @@ describe("a decider-sent correction lands without the verdict turn's file", () =
         expect(
           repo.git(["show", `${firstReview.commit}:comparison.yaml`]).stdout,
         ).toContain("left: behind");
-        // ...but the decider stopped its approval, and the squash lacks it.
-        expect(byStep("decide")).toHaveLength(1);
-        expect(byStep("decide")[0]!.outcome?.verdict).toBe("changes");
+        // ...but the settler stopped its approval, and the squash lacks it.
+        expect(byStep("stopped-task-settler")).toHaveLength(1);
+        expect(byStep("stopped-task-settler")[0]!.outcome?.verdict).toBe(
+          "changes",
+        );
         expect(fs.existsSync(path.join(checkout, "comparison.yaml"))).toBe(
           false,
         );
@@ -485,7 +489,9 @@ describe("a decider-sent correction lands without the verdict turn's file", () =
         );
         expect(byStep("park")).toHaveLength(0);
         const merge = byStep("merge")[0]!;
-        expect(merge.seq).toBeGreaterThan(byStep("decide")[0]!.seq);
+        expect(merge.seq).toBeGreaterThan(
+          byStep("stopped-task-settler")[0]!.seq,
+        );
       },
     });
   });

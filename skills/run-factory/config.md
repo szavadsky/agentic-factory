@@ -49,7 +49,7 @@ commitMessageTemplate: 'ABCD {{taskSlug}}: {{taskShortDescription}}\n\n{{shortAg
   the verdict is the command's exit code plus timeout, plus error findings
   inside a well-formed report (`junit`, `ctrf` and `sarif` alike — a runner
   that exits 0 despite failures is still red); a missing, empty or malformed
-  report is only a note beside the exit code, never the decider;
+  report is only a note beside the exit code, never the settler;
   `format.junit` is exported as
   `FACTORY_JUNIT_PATH`; a tool with no report uses a declared `regex` list, and
   `noise` lists regex patterns for runner lines ignored by the log fallback.
@@ -158,8 +158,8 @@ commitMessageTemplate: 'ABCD {{taskSlug}}: {{taskShortDescription}}\n\n{{shortAg
   `folder` keeps a plain, gitignored directory (defaulting to `artifactRoot` in
   single-repo projects and `<worktreeRoot>/artifacts` in multi-repo projects)
   and writes a `*` `.gitignore` when it sits inside the repo. `same-repo`
-  requires a root inside the repo that the repository does not ignore, and is
-  refused with multi-repo `gitBackEnd` because store landing commits reach only
+  requires a root inside the repo that the repository does not ignore, and
+  warns with multi-repo `gitBackEnd` because store landing commits reach only
   the primary repository; it commits every kernel write to the
   main checkout's branch, so artifacts never sit unmerged on a task branch;
   the store replaces its own folder `.gitignore` and commits nothing under
@@ -220,7 +220,7 @@ flows:
       - { id: qa, prompt: qa, alias: qa, qa: true, changeRequests: 2, deliverable: verdict }
       - { id: review, prompt: reviewer, role: codereviewer, alias: reviewer, review: true, changeRequests: 2, deliverable: verdict }
       - { id: resolve, prompt: resolve, alias: steward }   # merge-conflict turn only
-    decide: { changeRequests: 2 }                        # rework budget for the flow's final decision
+    stopped-task-settler: { changeRequests: 2, alias: stopped-task-settler }        # rework budget for the flow's final decision; alias optionally overrides the borrowed reviewer alias
   # A step may name its own tier bounds, each overridable per alias and run limits:
   #   - { id: implement, prompt: implementer, alias: implementer, schema: implement, timeouts: { noProgressMs: 1800000 } }
 taskTypeGroups:                  # render order; each line tells a planner when to issue the group's types
@@ -298,9 +298,11 @@ hierarchy:
   on a flow step whose id is `resolve` normalizes to the task-local `resolve`
   prompt; a custom prompt name is kept, and the boundary `steward` override
   remains the wave-end steward prompt.
-- `decide.changeRequests` (default 2) is the decide turn's own bound: it counts
+- `stopped-task-settler.changeRequests` (default 2) is the settler turn's own bound: it counts
   both `approve` and `changes` calls, and its last call refuses `changes`
-  (approve with debt concerns or reject); `decide` is not a step id.
+  (approve with debt concerns or reject); the `stopped-task-settler` config is not a step in the sequence.
+  `stopped-task-settler.alias`, when set, runs the settler turn on that alias instead of
+  borrowing the review step's role and alias.
 - `nogit: true` marks work whose product may live outside git: a spike type
   finishes without a committed report and never merges; a development type
   finishes with its report when it commits nothing and merges when it does. The
@@ -597,8 +599,9 @@ sandbox:
   [sandbox.md](sandbox.md) for the paths the wrapper must bind.
 - `worktreeRoot` defaults to `../.factory-worktrees/<repo-id>` beside the
   checkout; `sessions.dir` defaults to `<worktreeRoot>/.sessions`; `records.dir`
-  defaults to `<worktreeRoot>/.records`. All three must stay outside the repo
-  and writable, and `records.dir` must stay outside the goal and artifact trees.
+  defaults to `<worktreeRoot>/.records`. A `worktreeRoot` inside the repo or unwritable refuses launch;
+  findings for `sessions.dir` and `records.dir` warn, and `records.dir` must
+  stay outside the repo and the goal and artifact trees.
 - `promptsDir` names the run layer's prompt overlay directory. Every layer
   mirrors the prompts tree (`top/initial/`, `top/messages/`, `include/`); top
   prompts keep bare names in config, and lookup is per file, most specific
@@ -784,7 +787,7 @@ bun bin/factory.ts prompts --dry-run --repo "$REPO" --out "$REPO/.factory/prompt
 ## Pre-flight
 
 `run` resolves every alias and fallback through its harness and checks the
-model list, effort level, auth, binaries, base branch, writable roots outside
+model list, effort level, auth, binaries, base branch, the writable worktree root outside
 the repo, the free space on `TMPDIR` (`limits.minTmpFreeBytes`, default 2 GiB) and
 the base gates. Pre-flight refuses before any session or lock is written only
 when a role the effective flow needs has every leg confirmed unusable — an
@@ -792,13 +795,13 @@ unregistered harness, a missing executable, an unlisted model, an unsupported
 effort level or a logged-out credential across the whole ladder — naming the
 role; or when a needed file cannot be read (including an unrenderable prompt
 an active step needs) or a launch prerequisite fails (a missing base branch, an
-unwritable root, a missing sandbox binary, or insufficient `TMPDIR` headroom,
+unwritable `worktreeRoot`, a missing sandbox binary, or insufficient `TMPDIR` headroom,
 where exit 1 names the directory, the free bytes and `operator: purge <tmpdir>`).
 Everything else is a warning listed in the launch log, the pre-flight record and
 `factory status`, and the launch proceeds: unknown config keys are ignored
 with a warning, dead legs behind a live one warn, unused aliases and dead
 alternates or escalations warn, uncertain probe errors and timeouts warn,
-missing optional tools warn, and a step switched off by config needs nothing.
+missing optional tools warn, and a step switched off by config needs nothing. A gate minimum that is only currently unavailable, a `sessions.dir`/`records.dir` root finding, same-repo artifacts with a multi-repo backend, an unconfigured task type and an unused legacy flow's roles warn too.
 Effort and model alias checks feed the leg verdicts: `effort` must be a level
 the harness probe reports for that model (a model that reports no effort
 negotiates none, so a configured level makes that leg unusable while an absent
@@ -850,12 +853,10 @@ file and key:
   a raw acpx `agent`, the artifact YAML server) that is not executable; a bare
   alias or fallback harness with no declaration is the registration
   finding, not a missing executable;
-- a `worktreeRoot` or `sessions.dir` inside the repository, or a configured
-  root that is not writable.
+- a `worktreeRoot` inside the repository or not writable (blocking), and
+  `sessions.dir`/`records.dir` root findings (warnings).
 
-Blocking findings are those that leave a needed role with no usable leg or a
-needed file unreadable; the remaining non-model findings print as warnings and
-do not fail the command.
+Blocking findings are those that leave a needed role with no usable leg (including a malformed acpx option shape on a harness a needed alias uses) or a needed file unreadable; the remaining non-model findings (unknown acpx option keys and problems on entries no needed alias uses included) print as warnings and do not fail the command.
 
 A scratch run file outside a repo is checked against the process defaults and
 an optional `--repo` fallback; a file inside a repo is checked against that

@@ -22,6 +22,8 @@ interface TierHooks {
   ended(): boolean;
   /** Display name/id of the currently open tool call; absent when none is open. */
   openToolCall(): string | undefined;
+  /** Whether an open tool call currently has a live subprocess. */
+  hasLiveProcess(): boolean;
   /** Ends the run on a fired tier. */
   timeout(tier: TimeoutTier): void;
   /** Whether a fired tier may still report its deadline to the kernel. */
@@ -50,8 +52,12 @@ export class AcpxTierBounds {
   /** When the last progress landed, for silence attribution. */
   private lastProgressAtMs = Date.now();
   private abortDeadlineMs = 0;
+  /** The bound of the tier that ended the run, for timeout details. */
+  private firedTimeoutMs: number | undefined;
   /** End of the wait the agent declared; until then silence is expected. */
   private quietUntilMs = 0;
+  /** Whether a tool call was open at the last progress frame. */
+  private toolOpen = false;
 
   constructor(
     private readonly hooks: TierHooks,
@@ -66,6 +72,16 @@ export class AcpxTierBounds {
   /** The probe engagement the timeout details name, once no-progress fired. */
   get probeNote(): string | undefined {
     return this.silenceNote ?? this.probe.note;
+  }
+
+  /** The bound of the tier that fired, for timeout details. */
+  get timeoutMs(): number | undefined {
+    return this.firedTimeoutMs;
+  }
+
+  private fire(tier: TimeoutTier, boundMs: number): void {
+    this.firedTimeoutMs = Math.round(boundMs);
+    this.hooks.timeout(tier);
   }
 
   /** Arms the abort wall and records its deadline for the kernel report. */
@@ -84,7 +100,7 @@ export class AcpxTierBounds {
     this.cancelAbort = armRunDeadline(
       this.abortMeter,
       limitMs,
-      () => this.hooks.timeout("abort"),
+      () => this.fire("abort", limitMs),
       { unref: true },
     );
   }
@@ -104,6 +120,9 @@ export class AcpxTierBounds {
     this.silenceNote = undefined;
     this.lastProgressAtMs = Date.now();
     this.probe.noteFrame();
+    const nowOpen = this.hooks.openToolCall() !== undefined;
+    if (this.toolOpen && !nowOpen) this.startResponseTimer();
+    this.toolOpen = nowOpen;
   }
 
   /** Agent text of the running turn; a declared wait moves both silence and abort bounds. */
@@ -159,7 +178,7 @@ export class AcpxTierBounds {
     this.cancelResponse = armRunDeadline(
       meter,
       responseMs,
-      () => this.hooks.timeout("response"),
+      () => this.fire("response", responseMs),
       { unref: true },
     );
   };
@@ -180,16 +199,20 @@ export class AcpxTierBounds {
   };
 
   /**
-   * Silence for a whole no-progress window. The agent is asked once, through a
-   * steer of the running turn, unless a tool call is open and it cannot answer
-   * during one. A delivered probe that sees no frame within its bound ends the
-   * turn, unless a tool call is open: an agent inside one cannot answer. Silence
-   * nobody can answer ends the turn at the no-progress tier after consecutive
-   * fires, so the kernel walks to its fallback instead of waiting out the abort
-   * wall. Any progress restarts the count.
+   * Silence for a whole no-progress window. While an open tool call owns a
+   * live subprocess, only the abort tier ends the turn (an agent that can
+   * answer inside tools is still probed once so it may declare a longer wait).
+   * Otherwise the agent is asked once through a steer unless a tool call is
+   * open and it cannot answer during one. A delivered probe that sees no frame
+   * within its bound ends the turn unless a tool call is open. Unanswered
+   * silence ends the turn at the no-progress tier after consecutive fires.
    */
   private onNoProgressTimer = async (): Promise<void> => {
     if (this.hooks.ended() || this.probe.sending) return;
+    if (this.quietUntilMs > Date.now()) {
+      this.resetNoProgress();
+      return;
+    }
     // A reply ending in digits was held for a longer number that never came.
     const declared = this.probe.noteText("", true);
     if (declared !== undefined) {
@@ -197,10 +220,14 @@ export class AcpxTierBounds {
       return;
     }
     const tool = this.hooks.openToolCall();
+    if (tool !== undefined && this.hooks.hasLiveProcess()) {
+      await this.onLiveToolSilence(tool);
+      return;
+    }
     if (this.probe.awaitingReply && tool === undefined) {
       this.silenceNote = `probe delivered, no reply within ${replyBoundMs(this.timeouts)}ms`;
       this.reportDeadline();
-      this.hooks.timeout("no-progress");
+      this.fire("no-progress", this.timeouts.noProgressMs);
       return;
     }
     if (tool !== undefined && !this.answersDuringTools) {
@@ -223,6 +250,25 @@ export class AcpxTierBounds {
     this.onUnansweredSilence(tool);
   };
 
+  /** Keeps an open tool call with a live subprocess waiting until abort. */
+  private async onLiveToolSilence(tool: string): Promise<void> {
+    this.silentFires = 0;
+    if (this.answersDuringTools && !this.probe.awaitingReply) {
+      const progress = this.progressCount;
+      const sent = await this.probe.send(tool);
+      if (this.hooks.ended() || this.progressCount !== progress) return;
+      if (sent === "delivered") {
+        this.reportDeadline();
+        this.resetNoProgress(replyBoundMs(this.timeouts));
+        return;
+      }
+    }
+    const seconds = Math.round((Date.now() - this.lastProgressAtMs) / 1000);
+    this.silenceNote = `open tool ${tool} has a live process; last progress ${seconds}s ago`;
+    this.reportDeadline();
+    this.resetNoProgress();
+  }
+
   /** Counts one fire nobody could answer and ends the turn at the bound. */
   private onUnansweredSilence(
     tool: string | undefined,
@@ -239,7 +285,7 @@ export class AcpxTierBounds {
     ].join("; ");
     this.reportDeadline();
     if (this.silentFires >= UNANSWERED_SILENCE_FIRES) {
-      this.hooks.timeout("no-progress");
+      this.fire("no-progress", this.timeouts.noProgressMs);
       return;
     }
     this.resetNoProgress(
@@ -247,14 +293,20 @@ export class AcpxTierBounds {
     );
   }
 
-  /** Reports the abort deadline and probe note so the kernel wall yields to the adapter. */
+  /**
+   * Reports the abort deadline, probe note and any declared-wait allowance
+   * (`declaredWait` when the abort bound was extended) so the kernel wall
+   * yields to the adapter.
+   */
   private reportDeadline(): void {
     if (this.abortLimitMs <= 0 || !this.abortMeter) return;
     if (!this.hooks.mayReportDeadline()) return;
     this.abortDeadlineMs = this.abortMeter.wallDeadlineMs(this.abortLimitMs);
+    const declaredWait = this.abortLimitMs > this.timeouts.abortMs;
     this.onDeadline?.({
       deadlineMs: this.abortDeadlineMs,
       note: this.probeNote,
+      ...(declaredWait ? { declaredWait: true as const } : {}),
     });
   }
 }

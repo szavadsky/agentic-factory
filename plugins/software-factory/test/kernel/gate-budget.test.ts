@@ -8,6 +8,7 @@ import {
   readLeaseStoreStatus,
 } from "../../src/core/lease-store.js";
 import { parseRunBudget } from "../../src/core/run-budget.js";
+import { shellQuote } from "../../src/core/shell-quote.js";
 import {
   readTestDurations,
   testDurationsPath,
@@ -21,7 +22,7 @@ import {
 import { isInfraCheck, runDeclaredGate } from "../../src/kernel/gates.js";
 import { FACTORY_BIN } from "../helpers/lease-cli.js";
 import { waitFor } from "../helpers/lease-process.js";
-import { shellQuote } from "../../src/core/shell-quote.js";
+
 import { makeTmp } from "../helpers/tmp.js";
 
 const PACKAGE_ROOT = path.resolve(import.meta.dir, "../..");
@@ -227,7 +228,9 @@ describe("kernel gate run budget", () => {
     expect(part(resolved!.budget, "selected")).toBe("1");
     expect(part(resolved!.budget, "overhead")).toBe("210s");
   });
+});
 
+describe("kernel gate run budget storage and queueing", () => {
   it("exports durations to the shared store cleanly from an isolated gate run", async () => {
     const root = makeTmp("gate-budget-export-");
     const pkg = path.join(root, "pkg");

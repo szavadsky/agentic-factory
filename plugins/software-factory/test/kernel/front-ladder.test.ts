@@ -26,9 +26,9 @@ import {
   writePack,
 } from "./front-ladder-helpers.js";
 import { causeText } from "./helpers.js";
+import { promptWithFolder } from "./launch-folder-helpers.js";
 import { scriptStallLeave, whenTurn } from "./s2-helpers.js";
 import { outcome } from "./test-env.js";
-import { promptWithFolder } from "./launch-folder-helpers.js";
 
 function taskFront(goal: E2EGoal, slug: string): FakeTurnHandler {
   return (req, ctx) => {
@@ -384,7 +384,7 @@ function registerFrontLadderPart10(): void {
           );
           return fakeTurnResult(req);
         },
-        { when: whenTurn({ step: "decide" }) },
+        { when: whenTurn({ step: "stopped-task-settler" }) },
       );
       scriptStallLeave(harness, ["tiny"]);
 

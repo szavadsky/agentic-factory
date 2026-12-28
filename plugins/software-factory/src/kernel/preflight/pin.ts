@@ -1,8 +1,7 @@
 /**
  * The pin gate: one `gate.yaml` per pinned build, written by promote after it
  * gates the clean export. A launch reads its own pin: it refuses a pin with no
- * record or an unreadable one, refuses an unpromoted self-build tree, and warns
- * on a red gate or a red latest promotion.
+ * record or an unreadable one, and warns on a red gate or a red latest promotion.
  */
 
 import fs from "node:fs";
@@ -151,26 +150,6 @@ function currentPinPath(pinsDir: string): string | undefined {
   } catch {
     return undefined;
   }
-}
-
-/**
- * Refusal when a self-build launch runs directly from an unpromoted tree,
- * whether no promoted build exists or one is installed beside it.
- */
-export function unpromotedBuildFinding(
-  packageDir: string,
-  pinsDir: string = pinsRoot(),
-): PinFinding {
-  const resolved = path.resolve(packageDir);
-  const current = currentPinPath(pinsDir);
-  const installed =
-    current === undefined
-      ? "no promoted build installed"
-      : `promoted build installed at ${current}`;
-  return {
-    refuses: true,
-    message: `self-build cannot launch from unpromoted tree ${resolved} (${installed}); run ${PROMOTE_COMMAND} and launch from the pinned build.`,
-  };
 }
 
 /**

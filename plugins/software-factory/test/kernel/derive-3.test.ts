@@ -39,7 +39,7 @@ function registerDerivePart18(): void {
       script(10, { step: "merge", ok: false, cause: cause("gates: unit") }),
     ];
     const r4 = derive(tasks, records4);
-    expect(r4.tasks.a!.phase).toBe("decide");
+    expect(r4.tasks.a!.phase).toBe("stopped-task-settler");
     expect(r4.tasks.a!.park).toBeUndefined();
     expect(r4.tasks.a!.pendingSignal).toEqual({
       kind: "gates",
@@ -135,7 +135,7 @@ function registerDerivePart21(): void {
     expect(deferred.tasks.a!.pendingSignal).toBeUndefined();
 
     const state = derive(tasks, [...prefix, redCheck(11)]);
-    expect(state.tasks.a!.phase).toBe("decide");
+    expect(state.tasks.a!.phase).toBe("stopped-task-settler");
     expect(state.tasks.a!.park).toBeUndefined();
     expect(state.tasks.a!.pendingSignal).toEqual({
       kind: "empty-diff",
@@ -157,7 +157,7 @@ function registerDerivePart22(): void {
         implement(5, 1, { tree: "tree-A", commit: "cA2", base: "c0" }),
       ],
     );
-    expect(state.tasks.a!.phase).toBe("decide");
+    expect(state.tasks.a!.phase).toBe("stopped-task-settler");
     expect(state.tasks.a!.park).toBeUndefined();
     expect(state.tasks.a!.pendingSignal).toEqual({
       kind: "no-progress",
@@ -203,7 +203,7 @@ function registerDerivePart23(): void {
     expect(deferred.tasks.a!.pendingSignal).toBeUndefined();
 
     const state = derive(tasks, [...prefix, redCheck(6)]);
-    expect(state.tasks.a!.phase).toBe("decide");
+    expect(state.tasks.a!.phase).toBe("stopped-task-settler");
     expect(state.tasks.a!.park).toBeUndefined();
     expect(state.tasks.a!.pendingSignal).toEqual({
       kind: "empty-diff",
@@ -219,7 +219,7 @@ function registerDerivePart24(): void {
       [task("a")],
       [implement(1, 1, { tree: "tree-0", commit: "c0", base: "c0" })],
     );
-    expect(state.tasks.a!.phase).toBe("decide");
+    expect(state.tasks.a!.phase).toBe("stopped-task-settler");
     expect(state.tasks.a!.park).toBeUndefined();
     expect(state.tasks.a!.pendingSignal).toEqual({
       kind: "empty-diff",

@@ -9,9 +9,9 @@
 
 import fs from "node:fs";
 import path from "node:path";
+import { canonicalPath } from "../../core/fs.js";
 import { git } from "../../core/git/exec.js";
 import { parseWorktreeEntries } from "../../core/git/status.js";
-import { canonicalPath } from "../../core/fs.js";
 import { logger } from "../../core/logger.js";
 import type { AsyncMutex } from "../../core/mutex.js";
 import type { HealOutcome, TaskWorktreeHeal } from "./types.js";
@@ -196,7 +196,7 @@ function gitFailure(
 }
 
 /**
- * Mechanically settles a turn that ended on another branch onto the task branch: fast-forwards the branch to HEAD when HEAD descends from it, else merges HEAD onto the branch. Runs at every turn end, no decider. Returns undefined once the branch has settled; otherwise the git failure text, which the caller records as the cause.
+ * Mechanically settles a turn that ended on another branch onto the task branch: fast-forwards the branch to HEAD when HEAD descends from it, else merges HEAD onto the branch. Runs at every turn end, no settler. Returns undefined once the branch has settled; otherwise the git failure text, which the caller records as the cause.
  */
 export async function settleTaskBranch(
   worktree: string,

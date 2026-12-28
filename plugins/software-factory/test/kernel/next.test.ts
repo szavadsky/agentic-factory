@@ -2,9 +2,8 @@ import { describe, expect, it } from "bun:test";
 import { CICD_REPAIR_TYPE } from "../../src/kernel/cicd-repair-types.js";
 import { derive } from "../../src/kernel/derive.js";
 import { next } from "../../src/kernel/next.js";
+import { STOPPED_TASK_SETTLER_STEP } from "../../src/kernel/pending-signal.js";
 import type { Limits, StepRecord } from "../../src/kernel/types.js";
-import { DECIDE_STEP } from "../../src/kernel/pending-signal.js";
-import { rec, script, task, cause } from "./helpers.js";
 import {
   implement,
   mergedTask,
@@ -12,6 +11,7 @@ import {
   qaRecord,
   review,
 } from "./derive-builders.js";
+import { cause, rec, script, task } from "./helpers.js";
 
 const limits: Limits = {
   flows: {
@@ -132,7 +132,7 @@ function registerNextPart2(): void {
 }
 
 function registerNextPart3(): void {
-  it("routes changes on the last call to the decider and merges a last-call approve", () => {
+  it("routes changes on the last call to the settler and merges a last-call approve", () => {
     const lastCallChanges = deriveFlow(
       [task("a")],
       [
@@ -147,10 +147,10 @@ function registerNextPart3(): void {
         review(9, "changes", 3),
       ],
     );
-    expect(lastCallChanges.tasks.a!.phase).toBe(DECIDE_STEP);
+    expect(lastCallChanges.tasks.a!.phase).toBe(STOPPED_TASK_SETTLER_STEP);
     expect(lastCallChanges.tasks.a!.park).toBeUndefined();
     expect(next(lastCallChanges, limits, new Set())).toEqual([
-      { kind: "step", slug: "a", step: DECIDE_STEP, round: 3 },
+      { kind: "step", slug: "a", step: STOPPED_TASK_SETTLER_STEP, round: 3 },
     ]);
 
     const lastCallApprove = deriveFlow(
@@ -244,7 +244,7 @@ function registerNextPart5(): void {
 
 /**
  * The flow with the optional resolve step, which a conflict's one resolve turn
- * needs: the base flow has none, so a conflict raises the decider's signal.
+ * needs: the base flow has none, so a conflict raises the settler's signal.
  */
 const resolveLimits: Limits = {
   ...limits,
@@ -351,7 +351,7 @@ function registerNextPart6(): void {
     expect(next(unblocked, limits, new Set())[0]).toEqual({
       kind: "step",
       slug: "zeta",
-      step: DECIDE_STEP,
+      step: STOPPED_TASK_SETTLER_STEP,
       round: 1,
     });
   });

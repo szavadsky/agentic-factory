@@ -7,6 +7,9 @@ import type { CheckResult } from "../core/checks/types.js";
 import type { InfraCause } from "../harness/types.js";
 import type { ProcessResult } from "../core/proc.js";
 import { LEASE_WAIT_TIMEOUT_EXIT_CODE } from "../core/lease-store.js";
+import { handleDiskFullFault, isDiskFullText } from "./owner-only-faults.js";
+import type { OwnerOnlyFault } from "./owner-only-faults-types.js";
+import type { KernelRuntime } from "./types.js";
 
 /** The summary lead of a gate the host killed. */
 const KILLED_SUMMARY = "killed by the host";
@@ -47,20 +50,54 @@ export function isTimeoutGate(check: {
   return !check.ok && check.summary.toLowerCase().includes("timed out");
 }
 
+/** True when a failing check carries unambiguous full-disk evidence. */
+export function isDiskFullGate(check: {
+  ok: boolean;
+  summary: string;
+  output?: string;
+  details?: unknown;
+}): boolean {
+  if (check.ok) return false;
+  if (isDiskFullText(check.summary)) return true;
+  if (check.output && isDiskFullText(check.output)) return true;
+  if (typeof check.details === "object" && check.details !== null) {
+    const details = check.details as {
+      reason?: unknown;
+      cause?: unknown;
+      evidenceLines?: unknown;
+    };
+    if (details.reason === "disk-full") return true;
+    if (typeof details.cause === "string" && isDiskFullText(details.cause)) {
+      return true;
+    }
+    if (
+      Array.isArray(details.evidenceLines) &&
+      details.evidenceLines.some(
+        (line) => typeof line === "string" && isDiskFullText(line),
+      )
+    ) {
+      return true;
+    }
+  }
+  return false;
+}
+
 /**
- * Infra gate evidence the kernel itself owns: the gate's own wall timeout and
- * the shell's cannot-execute codes. Gate output is not evidence — a failing
- * task may print anything, so output is never consulted.
+ * Infra gate evidence the kernel itself owns: the gate's own wall timeout,
+ * the shell's cannot-execute codes, and unambiguous full-disk errors. Other
+ * gate output is not evidence — a failing task may print anything.
  */
 function isInfraGate(check: {
   ok: boolean;
   summary: string;
+  output?: string;
   details?: unknown;
 }): boolean {
   if (check.ok) return false;
   if (isTimeoutGate(check)) return true;
   if (check.summary.includes("lease wait timed out")) return true;
   if (/exit 12[67]/.test(check.summary)) return true;
+  if (isDiskFullGate(check)) return true;
   if (
     typeof check.details === "object" &&
     check.details !== null &&
@@ -70,18 +107,103 @@ function isInfraGate(check: {
   return false;
 }
 
-/** Stamps timed-out and unstartable gates as infra before adjudication or finish. */
+/** Stamps timed-out, unstartable and full-disk gates as infra before adjudication or finish. */
 export function markInfraGates(checks: CheckResult[]): void {
   for (const check of checks) {
     if (!check.ok && isInfraGate(check)) {
+      const diskFull = isDiskFullGate(check);
       check.details = {
         ...(typeof check.details === "object" && check.details
           ? check.details
           : {}),
         kind: "infra",
+        ...(diskFull ? { reason: "disk-full" } : {}),
       };
     }
   }
+}
+
+/**
+ * Marks every failing check in a disk-full run as disk-full infra so no test
+ * tainted by a full disk is ever judged as the task's fault.
+ */
+export function markAllFailuresDiskFull(checks: CheckResult[]): void {
+  for (const check of checks) {
+    if (check.ok) continue;
+    check.details = {
+      ...(typeof check.details === "object" && check.details
+        ? check.details
+        : {}),
+      kind: "infra",
+      reason: "disk-full",
+    };
+  }
+}
+
+/** Clears disk-full infra stamps on targeted checks, leaving other infra evidence intact. */
+function clearDiskFullStamps(
+  checks: readonly CheckResult[],
+  targets: ReadonlySet<string>,
+): CheckResult[] {
+  return checks.map((check) => {
+    if (!targets.has(check.name) || !isDiskFullGate(check)) return check;
+    const details =
+      typeof check.details === "object" && check.details !== null
+        ? { ...(check.details as Record<string, unknown>) }
+        : {};
+    delete details.reason;
+    const preserveInfra =
+      isTimeoutGate(check) ||
+      check.summary.includes("lease wait timed out") ||
+      /exit 12[67]/.test(check.summary) ||
+      typeof details.cause === "string";
+    if (!preserveInfra) {
+      delete details.kind;
+      details.verdict = "red";
+    }
+    return { ...check, details };
+  });
+}
+
+/**
+ * Recovers failing gates that reported a full disk: reclaims factory scratch
+ * and retries only those gates up to twice (three checks total). If the host
+ * reports an owner-only fault, marks every failure in the run as disk-full
+ * infra and returns that fault without consulting the infra agent or charging
+ * the task. With no fault, healthy headroom and nothing reclaimed, clears
+ * disk-full stamps so normal adjudication can decide the verdict; when the
+ * final cleanup recovered space, marks every failure in the run as disk-full
+ * infra so disk-triggered reds stay infra.
+ */
+export async function recoverDiskFullChecks(
+  runtime: KernelRuntime,
+  gateCwd: string,
+  checks: CheckResult[],
+  rerun: (targets: ReadonlySet<string>) => Promise<CheckResult[]>,
+): Promise<{ checks: CheckResult[]; ownerOnly?: OwnerOnlyFault }> {
+  let current = checks;
+  for (let attempt = 0; attempt < 3; attempt += 1) {
+    const diskFull = current.filter(isDiskFullGate);
+    if (diskFull.length === 0) return { checks: current };
+    const targets = new Set(diskFull.map((check) => check.name));
+    const recovery = handleDiskFullFault(runtime, { paths: [gateCwd] });
+    if (recovery.fault) {
+      markAllFailuresDiskFull(current);
+      return { checks: current, ownerOnly: recovery.fault };
+    }
+    if (!recovery.recovered) {
+      return { checks: clearDiskFullStamps(current, targets) };
+    }
+    if (attempt === 2) {
+      markAllFailuresDiskFull(current);
+      return { checks: current };
+    }
+    const fresh = await rerun(targets);
+    markInfraGates(fresh);
+    const byName = new Map(fresh.map((check) => [check.name, check]));
+    current = current.map((check) => byName.get(check.name) ?? check);
+  }
+  return { checks: current };
 }
 
 /** Strips any infra stamp so a `red` verdict or a fallback enters normal gate adjudication. */

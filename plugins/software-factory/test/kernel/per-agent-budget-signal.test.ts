@@ -2,15 +2,20 @@ import { describe, expect, it } from "bun:test";
 import { derive } from "../../src/kernel/derive.js";
 import { reduceTask } from "../../src/kernel/derive-task.js";
 import { next } from "../../src/kernel/next.js";
-import { DECIDE_STEP } from "../../src/kernel/pending-signal.js";
+import { STOPPED_TASK_SETTLER_STEP } from "../../src/kernel/pending-signal.js";
 import type {
   FlowDefinition,
   FlowStep,
   Limits,
   StepRecord,
 } from "../../src/kernel/types.js";
+import {
+  implement,
+  qaRecord,
+  review,
+  settlerVerdict,
+} from "./derive-builders.js";
 import { rec, script, task } from "./helpers.js";
-import { decide, implement, qaRecord, review } from "./derive-builders.js";
 
 /** A step fixture for the custom flows below; the prompt names its role. */
 const IMPLEMENT: FlowStep = {
@@ -142,7 +147,7 @@ function registerBudgetSignals(): void {
       resolvedOntoSpentQaRecords(),
       RESOLVED_ONTO_SPENT_QA_FLOW,
     );
-    expect(reduction.phase).toBe(DECIDE_STEP);
+    expect(reduction.phase).toBe(STOPPED_TASK_SETTLER_STEP);
     expect(reduction.park).toBeUndefined();
     expect(reduction.pendingSignal).toEqual({
       kind: "change-requests-exhausted",
@@ -156,7 +161,7 @@ function registerBudgetSignals(): void {
       resolvedOntoSpentCallsRecords(),
       RESOLVED_ONTO_SPENT_CALLS_FLOW,
     );
-    expect(reduction.phase).toBe(DECIDE_STEP);
+    expect(reduction.phase).toBe(STOPPED_TASK_SETTLER_STEP);
     expect(reduction.park).toBeUndefined();
     expect(reduction.pendingSignal).toEqual({
       kind: "change-requests-exhausted",
@@ -166,12 +171,12 @@ function registerBudgetSignals(): void {
 }
 
 function registerGrantPath(): void {
-  it("grants the spent step one more call when the decider asks for changes", () => {
+  it("grants the spent step one more call when the settler asks for changes", () => {
     const reduction = reduceTask(
       task("a"),
       [
         ...resolvedOntoSpentQaRecords(),
-        decide(8, "changes", 3),
+        settlerVerdict(8, "changes", 3),
         implement(9, 4, { tree: "tree-2", commit: "c2", base: "c0" }),
         checks(10),
         qaRecord(11, "accept", 4),
@@ -183,7 +188,7 @@ function registerGrantPath(): void {
       RESOLVED_ONTO_SPENT_QA_FLOW,
     );
     // The grant raised QA's call allowance: the next settle past it names two
-    // calls, not the one call it bought before the decider spoke.
+    // calls, not the one call it bought before the settler spoke.
     expect(reduction.pendingSignal).toEqual({
       kind: "change-requests-exhausted",
       evidence: 'after verdict "approve" (2 calls)',
@@ -193,10 +198,10 @@ function registerGrantPath(): void {
 }
 
 function registerDecideAnswers(): void {
-  it("ships the branch when the decider approves the spent step", () => {
+  it("ships the branch when the settler approves the spent step", () => {
     const reduction = reduceTask(
       task("a"),
-      [...resolvedOntoSpentQaRecords(), decide(8, "approve", 3)],
+      [...resolvedOntoSpentQaRecords(), settlerVerdict(8, "approve", 3)],
       RESOLVED_ONTO_SPENT_QA_FLOW,
     );
     expect(reduction.pendingSignal).toBeUndefined();
@@ -204,36 +209,36 @@ function registerDecideAnswers(): void {
     expect(reduction.phase).toBe("checks");
   });
 
-  it("parks only through the decider's reject, keeping the signal's kind and evidence", () => {
+  it("parks only through the settler's reject, keeping the signal's kind and evidence", () => {
     const reduction = reduceTask(
       task("a"),
-      [...resolvedOntoSpentQaRecords(), decide(8, "reject", 3)],
+      [...resolvedOntoSpentQaRecords(), settlerVerdict(8, "reject", 3)],
       RESOLVED_ONTO_SPENT_QA_FLOW,
     );
     expect(reduction.pendingSignal).toBeUndefined();
     expect(reduction.park).toEqual({
       kind: "change-requests-exhausted",
       detail:
-        'after verdict "approve" (1 call); the decider rejected: decided reject',
+        'after verdict "approve" (1 call); the settler rejected: decided reject',
     });
     expect(reduction.phase).toBe("parked");
   });
 
-  it("parks the budget-exhausted signal as budget-exhausted when the decider rejects", () => {
+  it("parks the budget-exhausted signal as budget-exhausted when the settler rejects", () => {
     const reduction = reduceTask(
       task("a"),
-      [...resolvedOntoSpentCallsRecords(), decide(8, "reject", 3)],
+      [...resolvedOntoSpentCallsRecords(), settlerVerdict(8, "reject", 3)],
       RESOLVED_ONTO_SPENT_CALLS_FLOW,
     );
     expect(reduction.park).toEqual({
       kind: "change-requests-exhausted",
       detail:
-        'after verdict "approve" (3 calls); the decider rejected: decided reject',
+        'after verdict "approve" (3 calls); the settler rejected: decided reject',
     });
     expect(reduction.phase).toBe("parked");
   });
 
-  it("dispatches the decide turn for the derived budget signal", () => {
+  it("dispatches the settler turn for the derived budget signal", () => {
     const state = derive([task("a")], resolvedOntoSpentQaRecords(), {
       "implement-review": RESOLVED_ONTO_SPENT_QA_FLOW,
     });
@@ -243,7 +248,7 @@ function registerDecideAnswers(): void {
       planCheckRounds: 2,
     };
     expect(next(state, limits, new Set())).toEqual([
-      { kind: "step", slug: "a", step: DECIDE_STEP, round: 3 },
+      { kind: "step", slug: "a", step: STOPPED_TASK_SETTLER_STEP, round: 3 },
     ]);
   });
 }

@@ -8,6 +8,7 @@ import type {
   Usage,
 } from "../../harness/types.js";
 import { addUsage, zeroUsage } from "../../harness/usage.js";
+import { aliasTiers } from "../alias-tiers.js";
 import {
   latchFailedTier,
   settleTierProbe,
@@ -15,7 +16,16 @@ import {
   tierProbeOutcome,
 } from "../flow-context.js";
 import { hasStopFile } from "../launch-bounds.js";
+import {
+  allLegsLoggedOut,
+  clearLegLoggedOut,
+  hasOwnerOnlyFault,
+  isLoggedOutStop,
+  recordAllLegsLoggedOut,
+  recordLegLoggedOut,
+} from "../owner-only-faults.js";
 import { type PoolReset, takePoolCall } from "../quota-pools.js";
+import { tierKey } from "../tier-latch.js";
 import type { Timeouts } from "../types/flow.js";
 import type { KernelRuntime } from "../types.js";
 import { chainStop, pickLeg, releaseAbandonedProbes } from "./chain-leg.js";
@@ -207,7 +217,10 @@ function stopsChain(
   const continues =
     result.stop.kind === "infra" || result.stop.kind === "refusal";
   return (
-    !continues || index + 1 >= spec.target.tiers.length || hasStopFile(runtime)
+    !continues ||
+    index + 1 >= spec.target.tiers.length ||
+    hasStopFile(runtime) ||
+    hasOwnerOnlyFault(runtime)
   );
 }
 
@@ -252,6 +265,34 @@ function hadPriorSession(
       spec.droppedSession !== undefined ||
       spec.priorSessionDropped === true)
   );
+}
+
+/** Records a leg's logged-out auth outcome and marks the launch if every leg is logged out. */
+function trackLegAuth(
+  runtime: KernelRuntime,
+  spec: AgentTurnSpec,
+  tier: Tier,
+  stop: Stop,
+  endedChain: boolean,
+): void {
+  const legKey = tierKey(tier);
+  if (isLoggedOutStop(stop)) {
+    recordLegLoggedOut(runtime, legKey);
+    const ladder = aliasTiers(runtime.configs.run.aliases, spec.target.alias);
+    if (endedChain && allLegsLoggedOut(runtime, ladder.map(tierKey))) {
+      recordAllLegsLoggedOut(
+        runtime,
+        spec.target.alias,
+        ladder.map((t) => ({
+          harness: t.harness,
+          model: t.model,
+        })),
+        stop.details,
+      );
+    }
+  } else if (stop.kind !== "cancelled") {
+    clearLegLoggedOut(runtime, legKey);
+  }
 }
 
 export async function callChain(
@@ -381,7 +422,9 @@ export async function callChain(
       releaseAbandonedProbes(runtime, tier, gate);
       throw err;
     }
-    if (stopsChain(runtime, spec, result, index)) break;
+    const endedChain = stopsChain(runtime, spec, result, index);
+    trackLegAuth(runtime, spec, tier, result.stop, endedChain);
+    if (endedChain) break;
     latchFailedStop(runtime, tier, result.stop);
     index += 1;
     noteEdited = await worktreeEdited(spec.cwd, spec.meta.base, startState);

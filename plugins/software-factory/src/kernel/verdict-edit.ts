@@ -6,23 +6,23 @@
  * ordinary YAML comparison file counts exactly like any other edit.
  *
  * The mechanical commit after the turn keeps the delta in history; landing
- * stays blocked until a correction restores the judged tree or a decider
+ * stays blocked until a correction restores the judged tree or a settler
  * approve that did not itself move the tree records the justification.
  * QA is authoring here (it may add tests, and checks plus review judge
  * those edits), and a containment breach stays the containment flow's
  * evidence, so neither sets a delta.
  */
 import { isRecoverySealedCrash } from "./cause.js";
-import { DECIDE_STEP } from "./pending-signal.js";
+import { isStoppedTaskSettlerStep } from "./pending-signal.js";
 import type { FlowDefinition, FlowStep, StepRecord } from "./types.js";
 import type { VerdictEditDelta } from "./verdict-edit-types.js";
 
-/** Review, adjudicator and decider turns fix no code; QA may author tests. */
+/** Review, adjudicator and settler turns fix no code; QA may author tests. */
 export function isNonAuthoringVerdictStep(
   step: FlowStep | undefined,
   stepId: string,
 ): boolean {
-  if (stepId === DECIDE_STEP) return true;
+  if (isStoppedTaskSettlerStep(stepId)) return true;
   if (step?.qa === true) return false;
   return step?.review === true || step?.adjudicate !== undefined;
 }
@@ -32,7 +32,7 @@ export function isNonAuthoringVerdictStep(
  * it. A verdict delta replaces any earlier one, but a later verdict edit
  * keeps the original judged tree as its correction target; an authoring turn
  * or a verdict turn restoring that exact tree clears it; a non-editing
- * decider approve that answers the verdict-edit signal clears it as the
+ * settler approve that answers the verdict-edit signal clears it as the
  * recorded justification. A record without tree evidence changes nothing.
  */
 export function transitionVerdictEdit(
@@ -60,7 +60,7 @@ export function transitionVerdictEdit(
         priorTree: contested?.priorTree ?? priorTree,
       };
     if (
-      rec.step === DECIDE_STEP &&
+      isStoppedTaskSettlerStep(rec.step) &&
       rec.outcome?.verdict === "approve" &&
       answeredSignalKind === "verdict-edit"
     )

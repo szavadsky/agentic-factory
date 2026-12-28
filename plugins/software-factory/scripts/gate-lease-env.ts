@@ -9,6 +9,8 @@ import type {
 /** Overrides the admission wait limit, in seconds. */
 export const TESTS_GATE_WAIT_ENV = "FACTORY_TESTS_GATE_WAIT_SEC";
 
+export const TESTS_GATE_HEARTBEAT_ENV = "FACTORY_TESTS_GATE_HEARTBEAT_MS";
+
 /** Default admission wait limit in milliseconds (600 s). */
 export const DEFAULT_TESTS_GATE_WAIT_MS = 600_000;
 
@@ -30,6 +32,17 @@ export function testsGateWaitMs(env: NodeJS.ProcessEnv = process.env): number {
   return Number.isFinite(seconds) && seconds > 0
     ? seconds * 1000
     : DEFAULT_TESTS_GATE_WAIT_MS;
+}
+
+/**
+ * Heartbeat expiry override for a raw test run's tests-gate lease, in
+ * milliseconds; undefined leaves the store default in place.
+ */
+export function testsGateHeartbeatMs(
+  env: NodeJS.ProcessEnv = process.env,
+): number | undefined {
+  const ms = Number(env[TESTS_GATE_HEARTBEAT_ENV]);
+  return Number.isFinite(ms) && ms > 0 ? ms : undefined;
 }
 
 /** Holder lines naming the live leases holding any of `semaphoreNames`. */

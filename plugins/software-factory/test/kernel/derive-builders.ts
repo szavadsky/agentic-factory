@@ -1,6 +1,6 @@
 /** Step-record builders shared by the derive tests. */
 
-import { DECIDE_STEP } from "../../src/kernel/pending-signal.js";
+import { STOPPED_TASK_SETTLER_STEP } from "../../src/kernel/pending-signal.js";
 import type { StepRecord } from "../../src/kernel/types.js";
 import { cause, rec, script } from "./helpers.js";
 
@@ -108,14 +108,14 @@ export const advance = (
     startedAt: new Date(seq).toISOString(),
   });
 
-export const decide = (
+export const settlerVerdict = (
   seq: number,
   verdict: "approve" | "changes" | "reject",
   round = 1,
   summary = `decided ${verdict}`,
 ): StepRecord =>
   rec(seq, {
-    step: DECIDE_STEP,
+    step: STOPPED_TASK_SETTLER_STEP,
     round,
     startedAt: new Date(seq).toISOString(),
     outcome: {

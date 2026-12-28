@@ -1,0 +1,1 @@
+- Rerun-alone gates hold every machine-wide slot of their semaphores across processes.

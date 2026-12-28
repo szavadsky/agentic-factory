@@ -14,9 +14,9 @@ import type { FlowDefinition, StepRecord } from "../../src/kernel/types.js";
 import { FIXTURE_PROCESS_DEFAULT } from "../helpers/fixture-process.js";
 import { makeTmp } from "../helpers/tmp.js";
 import { rec, task } from "./helpers.js";
+import { promptWithFolder } from "./launch-folder-helpers.js";
 import { whenTurn } from "./s2-helpers.js";
 import { runDispatchScenario } from "./scenario-helpers.js";
-import { promptWithFolder } from "./launch-folder-helpers.js";
 import { outcome } from "./test-env.js";
 
 const CUSTOM_FLOW: FlowDefinition = {
@@ -60,10 +60,14 @@ function summaryRec(
 }
 
 describe("changeSummaryOf", () => {
-  it("prefers the latest reviewer or adjudicator summary over implementer, QA, resolve, or decide", () => {
+  it("prefers the latest reviewer or adjudicator summary over implementer, QA, resolve, or settler", () => {
     const records: StepRecord[] = [
       summaryRec(5, "resolve", "steward summary should be ignored"),
-      summaryRec(4, "decide", "decider summary should be ignored"),
+      summaryRec(
+        4,
+        "stopped-task-settler",
+        "settler summary should be ignored",
+      ),
       summaryRec(3, "audit", "round 1 audit summary"),
       summaryRec(1, "build", "implement summary"),
       summaryRec(2, "check-qa", "qa summary should be ignored"),

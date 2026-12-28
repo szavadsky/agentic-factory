@@ -10,7 +10,7 @@ import {
 } from "../gate-identity-ledger.js";
 import { judgedTree } from "../gate-tree.js";
 import { newRedChecks, reapGateProcesses, runGates } from "../gates.js";
-import { markInfraGates } from "../infra-gates.js";
+import { markInfraGates, recoverDiskFullChecks } from "../infra-gates.js";
 import { fastTierOnly } from "../slow-fast.js";
 import { adjudicateInfraChecks } from "../infra-verdict.js";
 import { integrationExclusive } from "../integration-lock.js";
@@ -62,6 +62,21 @@ async function runGoalHeadScratchChecks(
     try {
       let checks = await runGates(runtime, scratch, fastTierOnly(runtime));
       markInfraGates(checks);
+      const recovered = await recoverDiskFullChecks(
+        runtime,
+        scratch,
+        checks,
+        (targets) =>
+          runGates(runtime, scratch, {
+            ...fastTierOnly(runtime),
+            only: targets,
+          }),
+      );
+      checks = recovered.checks;
+      if (recovered.ownerOnly) {
+        const record = await finishChecks(turn, checks, { preexisting, tree });
+        return { record, red: [] };
+      }
       const judgedChecks = await adjudicateInfraChecks(
         runtime,
         iteration,

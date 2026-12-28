@@ -241,8 +241,8 @@ describe("a fact finder delivering outside git", () => {
       expect(checks!.ok).toBe(false);
       expect(checks!.checks?.map((check) => check.name)).toContain("red");
       const state = (await deriveState(runtime)).tasks.fact!;
-      // A first charged red goes to the decider, not a blind fix round.
-      expect(state.phase).toBe("decide");
+      // A first charged red goes to the settler, not a blind fix round.
+      expect(state.phase).toBe("stopped-task-settler");
     } finally {
       cleanupFlowRepo(repo);
       cleanupProbe(probe);

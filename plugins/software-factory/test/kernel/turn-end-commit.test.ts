@@ -7,16 +7,16 @@ import { runDispatch } from "../../src/kernel/dispatch.js";
 import type { StepRecord } from "../../src/kernel/types.js";
 import { noBound } from "../helpers/consult-bound.js";
 import { task } from "./helpers.js";
-import { runDispatchScenario } from "./scenario-helpers.js";
 import {
-  DEFAULT_ALIASES,
   cleanupFlowRepo,
+  DEFAULT_ALIASES,
   makeRuntime,
   scriptStallLeave,
   setupFlowRepo,
   whenTurn,
   writeTask,
 } from "./s2-helpers.js";
+import { runDispatchScenario } from "./scenario-helpers.js";
 import { outcome } from "./test-env.js";
 
 const sleep = (ms: number): Promise<void> =>
@@ -193,7 +193,7 @@ describe("every turn end commits its worktree", () => {
   );
 
   it.skipIf(process.platform === "win32")(
-    "a branch-switching turn commits its files and settles onto its task branch with no decider",
+    "a branch-switching turn commits its files and settles onto its task branch with no settler",
     async () => {
       let worktree = "";
       await runDispatchScenario({

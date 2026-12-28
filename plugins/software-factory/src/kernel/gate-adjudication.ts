@@ -1,5 +1,5 @@
 /**
- * Gate adjudications (FlakyGateFailure): a decider, a reviewer or an
+ * Gate adjudications (FlakyGateFailure): a settler, a reviewer or an
  * adjudicator may confirm a red gate on the task's tree as flaky,
  * pre-existing or unrelated. The derivation lets a task merge past reds an
  * adjudicating record covers that way; `settleGateAdjudications` opens the
@@ -12,11 +12,11 @@ import { openCicdRepair } from "./cicd-repair.js";
 import type { ReduceContext } from "./derive-types.js";
 import type { GateAdjudicationCoverage } from "./gate-adjudication-types.js";
 import { attributedFailures, isInfraCheck } from "./gates.js";
-import { isDecideStep } from "./pending-signal.js";
+import { isStoppedTaskSettlerStep } from "./pending-signal.js";
 import { recordDirName } from "./store.js";
 import {
-  gateAdjudicationSchema,
   type GateAdjudication,
+  gateAdjudicationSchema,
   type KernelRuntime,
   type State,
   type StepRecord,
@@ -146,7 +146,7 @@ function isAdjudicatingRecord(
   context: ReduceContext,
   rec: StepRecord,
 ): boolean {
-  if (isDecideStep(rec.step)) return true;
+  if (isStoppedTaskSettlerStep(rec.step)) return true;
   const index = context.flowIndex.get(rec.step);
   const step = index === undefined ? undefined : context.steps[index];
   return (
@@ -157,7 +157,7 @@ function isAdjudicatingRecord(
 }
 
 /**
- * The latest decider, review or adjudicator record's adjudications before
+ * The latest settler, review or adjudicator record's adjudications before
  * `rec`, looking only at records since the last boundary-step record: an
  * older judgement answers an older red set, never the current one.
  */
@@ -183,7 +183,7 @@ export function latestGateAdjudications(
 
 /**
  * Replay safety: a task whose first red checks record is already followed by
- * a fix turn (recorded under the pre-decider rule, no decide record between)
+ * a fix turn (recorded under the pre-settler rule, no settler record between)
  * keeps the old loop; the pending adjudication signal is superseded by that
  * recorded turn. An unfinished fix turn's record counts the same way.
  */
@@ -196,7 +196,7 @@ export function legacyGateFixFollows(
   for (let i = at + 1; i < context.owned.length; i += 1) {
     const next = context.owned[i]!;
     if (next.actor !== "agent") continue;
-    return !isDecideStep(next.step);
+    return !isStoppedTaskSettlerStep(next.step);
   }
   return false;
 }
@@ -216,7 +216,7 @@ function isReviewOrAdjudicator(
 
 /**
  * The non-broken adjudications of `rec` that answer a red the task passed:
- * for a decider record, full coverage of the charged reds of the nearest
+ * for a settler record, full coverage of the charged reds of the nearest
  * preceding red checks record; for a reviewer or adjudicator record, every
  * judgement matching a red gate of the nearest preceding checks record.
  */
@@ -231,7 +231,7 @@ function confirmedAdjudications(
     (prior) =>
       prior.slug === rec.slug && prior.seq < rec.seq && prior.step === "checks",
   );
-  if (isDecideStep(rec.step)) {
+  if (isStoppedTaskSettlerStep(rec.step)) {
     const red = [...priorChecks]
       .reverse()
       .find((prior) => attributedFailures(prior.checks).length > 0);

@@ -12,12 +12,12 @@ import {
 } from "../../src/kernel/config.js";
 import { derive } from "../../src/kernel/derive.js";
 import { runDispatch } from "../../src/kernel/dispatch.js";
-import { DECIDE_STEP } from "../../src/kernel/pending-signal.js";
+import { STOPPED_TASK_SETTLER_STEP } from "../../src/kernel/pending-signal.js";
 import { createFolderStore } from "../../src/kernel/store.js";
 import { noBound } from "../helpers/consult-bound.js";
 import { testPriceSource } from "../helpers/price-source.js";
 import { createTmpRepo } from "../helpers/tmp-repo.js";
-import { decide } from "./derive-builders.js";
+import { settlerVerdict } from "./derive-builders.js";
 import { withFlow } from "./flow-harness.js";
 import { rec, recordStart, script, task } from "./helpers.js";
 import { writeTask } from "./s2-helpers.js";
@@ -85,26 +85,26 @@ describe("resume is normal dispatch", () => {
     });
 
     // A step that dies every attempt stops at normal accounting, never a
-    // resume gate: decide parks on the infra signal instead.
-    const decide = derive(
+    // resume gate: the settler parks on the infra signal instead.
+    const derived = derive(
       [task("a")],
       [
         rec(1, {
-          step: DECIDE_STEP,
+          step: STOPPED_TASK_SETTLER_STEP,
           ok: false,
           stop: BARE_CRASH,
           outcome: undefined,
         }),
         rec(2, {
-          step: DECIDE_STEP,
+          step: STOPPED_TASK_SETTLER_STEP,
           ok: false,
           stop: BARE_CRASH,
           outcome: undefined,
         }),
       ],
     );
-    expect(decide.tasks.a!.phase).toBe("parked");
-    expect(decide.tasks.a!.park?.kind).toBe("infra");
+    expect(derived.tasks.a!.phase).toBe("parked");
+    expect(derived.tasks.a!.park?.kind).toBe("infra");
   });
 
   it("approving a repeated checks crash resumes the gate and a green run advances", () => {
@@ -118,7 +118,7 @@ describe("resume is normal dispatch", () => {
         }),
         script(2, { step: "checks", ok: false, stop: BARE_CRASH }),
         script(3, { step: "checks", ok: false, stop: BARE_CRASH }),
-        decide(4, "approve"),
+        settlerVerdict(4, "approve"),
         script(5, { step: "checks", ok: true, tree: "tree-1" }),
       ],
     );

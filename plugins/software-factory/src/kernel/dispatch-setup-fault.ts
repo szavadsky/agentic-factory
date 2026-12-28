@@ -18,6 +18,11 @@ import {
 } from "./fault-policy.js";
 import { adjudicateKernelException } from "./infra-verdict.js";
 import { hasStopFile } from "./launch-bounds.js";
+import {
+  handleDiskFullFault,
+  hasOwnerOnlyFault,
+  isDiskFullText,
+} from "./owner-only-faults.js";
 import type { Action, TaskState } from "./types.js";
 
 type RecordNoteInfra = (
@@ -102,6 +107,17 @@ export async function settleSetupFault(
   const slug = action.slug;
   const target = setupFaultTarget(state.runtime);
   const signature = details ?? "setup failed";
+  if (hasOwnerOnlyFault(state.runtime)) return;
+  if (isDiskFullText(signature)) {
+    const recovery = handleDiskFullFault(state.runtime, {
+      paths: [state.runtime.paths.worktreeRoot],
+    });
+    if (recovery.recovered) {
+      state.infra.delete(slug);
+      return;
+    }
+    if (recovery.fault) return;
+  }
   const decision = recordFault(state.runtime, {
     kind: "setup",
     target,

@@ -6,6 +6,9 @@
 
 import type { Readable, Writable } from "node:stream";
 
+/** One process's command line: exact NUL-split argv when readable, or a single raw line. */
+export type ProcessCommand = { argv: readonly string[] } | { line: string };
+
 /** One process as the host reports it; `cwd` is absent when unreadable. */
 export interface OsProcess {
   pid: number;
@@ -178,6 +181,8 @@ export interface Os {
   readonly platform: HostPlatform;
   /** Live processes; undefined when the table cannot be read, empty only when a successful read verifiably found none. */
   processes(): OsProcess[] | undefined;
+  /** One process's command line, or undefined when unavailable or exited. */
+  processCommand?(pid: number): ProcessCommand | undefined;
   /** True when the pid exists; only `ESRCH` or a non-positive pid proves absence, and denied/other probe failures count as alive. */
   isProcessAlive(pid: number): boolean;
   /**
@@ -205,6 +210,18 @@ export interface Os {
    * its own or evicts host leases. Absent on platforms without PID namespaces.
    */
   pidNamespace?(): string | undefined;
+  /**
+   * Checks a PID belonging to another PID namespace where the host can inspect
+   * it (Linux `/proc/<hostPid>/ns/pid`, `NSpid`, and `stat` start time).
+   * Returns `true` when the matching live process is visible, `false` when the
+   * namespace PID was reused with a different start time, and `undefined` when
+   * visibility cannot settle liveness.
+   */
+  isProcessAliveInNamespace?(
+    pidNs: string,
+    nsPid: number,
+    startTime?: string,
+  ): boolean | undefined;
   /** True when the group has a member; `EPERM` counts as alive. */
   isGroupAlive(pgid: number): boolean;
   /**

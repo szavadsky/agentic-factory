@@ -9,16 +9,16 @@ import { spikeReportPath } from "../../src/kernel/spike-report.js";
 import { noBound } from "../helpers/consult-bound.js";
 import { makeTmp } from "../helpers/tmp.js";
 import { task } from "./helpers.js";
+import { lastCallReviewFlows } from "./last-call-flows.js";
 import {
   cleanupFlowRepo,
   makeRuntime,
-  scriptDecider,
+  scriptSettler,
   scriptStallLeave,
   setupFlowRepo,
   whenTurn,
   writeTask,
 } from "./s2-helpers.js";
-import { lastCallReviewFlows } from "./last-call-flows.js";
 import { runDispatchScenario } from "./scenario-helpers.js";
 import { outcome } from "./test-env.js";
 
@@ -198,7 +198,7 @@ async function landsNoChangeFirstTurnCarryingKeptPart2_1(
 }
 
 describe("empty diff", () => {
-  it("sends an empty implement turn to the decider, never straight to the reviewer", async () => {
+  it("sends an empty implement turn to the settler, never straight to the reviewer", async () => {
     await runDispatchScenario({
       tasks: [task("task", { scope: ["task.txt"] })],
       script: (harness) => {
@@ -211,7 +211,7 @@ describe("empty diff", () => {
           );
           return fakeTurnResult(req);
         });
-        scriptDecider(harness, {
+        scriptSettler(harness, {
           summary: "the branch contradicts the done-when",
           verdict: "reject",
         });
@@ -221,13 +221,15 @@ describe("empty diff", () => {
         expect(dispatch.reason).toBe("boundary");
         expect(state.tasks.task!.status).toBe("parked");
         expect(state.tasks.task!.cause?.kind).toBe("empty-diff");
-        // The implementer, its decider and the PM stall turn; no reviewer.
+        // The implementer, its settler and the PM stall turn; no reviewer.
         expect(harness.calls.length).toBe(3);
         expect(
           records.filter((r) => r.slug === "task" && r.step === "review"),
         ).toEqual([]);
         expect(
-          records.filter((r) => r.slug === "task" && r.step === "decide"),
+          records.filter(
+            (r) => r.slug === "task" && r.step === "stopped-task-settler",
+          ),
         ).toHaveLength(1);
         expect(
           records.filter(
@@ -247,7 +249,7 @@ describe("empty diff", () => {
   it("carries a twice-red flake to review after the empty-fix signal approves", async () => {
     // m5-kept-land (i30) under the no-progress debounce: the first empty
     // earns one more fix turn with no checks run, the second signals, and
-    // the decider\u2019s approve re-gates the same tree, which comes back
+    // the settler\u2019s approve re-gates the same tree, which comes back
     // green. No automatic second run; the flake clears on the approved run.
     const dir = makeTmp("factory-gatefix-");
     const count = path.join(dir, "count");
@@ -279,7 +281,7 @@ describe("empty diff", () => {
               );
               return fakeTurnResult(req);
             },
-            { when: whenTurn({ step: "decide" }) },
+            { when: whenTurn({ step: "stopped-task-settler" }) },
           );
           harness.script((req, ctx) => {
             // Writes nothing: the failure did not reproduce.
@@ -300,7 +302,7 @@ describe("empty diff", () => {
             );
             return fakeTurnResult(req);
           });
-          scriptDecider(harness, {
+          scriptSettler(harness, {
             summary: "twice-red flake; re-gate the same tree",
             verdict: "approve",
           });
@@ -330,8 +332,8 @@ describe("empty diff", () => {
         assert: ({ dispatch, harness, records, state }) => {
           expect(dispatch.reason).toBe("boundary");
           expect(state.tasks.task!.status).toBe("merged");
-          // Implement, the decider\u2019s changes, two empty fixes, the
-          // decider\u2019s approve, QA, review.
+          // Implement, the settler\u2019s changes, two empty fixes, the
+          // settler\u2019s approve, QA, review.
           expect(harness.calls).toHaveLength(7);
 
           const checks = records.filter(
@@ -380,7 +382,7 @@ describe("empty diff", () => {
             );
             return fakeTurnResult(req);
           },
-          { when: whenTurn({ step: "decide" }) },
+          { when: whenTurn({ step: "stopped-task-settler" }) },
         );
         harness.script((req, ctx) => {
           fs.mkdirSync(path.join(req.cwd!, ".factory/spikes"), {

@@ -5,7 +5,7 @@
  * unhealable: it warns in the launch log (naming the slug, the state and
  * the mismatch) rather than becoming a preflight finding, and the task
  * parks on dispatch. A worktree attached to a branch — its task branch or
- * a foreign one — is left untouched for the decide turn.
+ * a foreign one — is left untouched for the settler turn.
  * The goal branch is re-read live: a stale setup cause citing it missing
  * does not persist while it exists, and a genuinely absent one is a finding
  * when the goal was already launched (its checkout or a task worktree is
@@ -16,13 +16,6 @@
 import fs from "node:fs";
 import { logger } from "../../core/logger.js";
 import { terminalFactFromRecords } from "../derive-task-facts.js";
-import { branchExistsAt } from "../worktree/add.js";
-import {
-  healDetachedTaskWorktree,
-  unhealableMessage,
-} from "../worktree/heal.js";
-import { repoTaskWorktreePath, taskBranchName } from "../worktree/names.js";
-import { TERMINAL } from "../worktree/sweep.js";
 import type { Finding } from "../findings.js";
 import type {
   ArtifactStore,
@@ -32,6 +25,13 @@ import type {
   LaunchTarget,
   TaskFile,
 } from "../types.js";
+import { branchExistsAt } from "../worktree/add.js";
+import {
+  healDetachedTaskWorktree,
+  unhealableMessage,
+} from "../worktree/heal.js";
+import { repoTaskWorktreePath, taskBranchName } from "../worktree/names.js";
+import { TERMINAL } from "../worktree/sweep.js";
 import type { TaskWorktreeHeal } from "../worktree/types.js";
 import type { TaskWorktreePreflight } from "./types.js";
 
@@ -86,7 +86,7 @@ async function settledSlugs(
  * detached-at-tip trees heal onto the branch, while unhealable detached
  * states warn in the launch log and park the task on dispatch rather than
  * becoming preflight findings. Worktrees attached to a branch — their task
- * branch or a foreign one — are left untouched for the decide turn, and
+ * branch or a foreign one — are left untouched for the settler turn, and
  * trees a launch has not created yet are untouched.
  */
 export async function taskWorktreePreflight(args: {

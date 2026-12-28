@@ -3,29 +3,31 @@
  * and agent rule modules, then the terminal fact and pending work folded into
  * the phase the caller acts on.
  */
+
+import { settleDag } from "./derive-task-dag.js";
 import { revisionStart, terminalFactFromRecords } from "./derive-task-facts.js";
-import { DEV_PIPELINE_STEP } from "./dev-cicd-types.js";
-import type {
-  ReduceContext,
-  ReduceState,
-  TaskReduction,
-} from "./derive-types.js";
 import {
   applyChecks,
   applyScriptFailure,
   applySyncConflict,
 } from "./derive-task-gates.js";
 import { applyMerge } from "./derive-task-merge.js";
-import { settleDag } from "./derive-task-dag.js";
 import {
+  applySettlerBound,
   createReduceState,
   raiseVerdictEditIfLanding,
   recordLaunch,
   routeResolve,
-  settleDecideBound,
 } from "./derive-task-state.js";
 import { applyAgentTurn } from "./derive-task-turn.js";
 import { raiseBudgetSignal } from "./derive-task-verdict.js";
+import type {
+  ReduceContext,
+  ReduceState,
+  TaskReduction,
+} from "./derive-types.js";
+import { DEV_PIPELINE_STEP } from "./dev-cicd-types.js";
+import { STOPPED_TASK_SETTLER_STEP } from "./pending-signal.js";
 import { agentSteps } from "./review.js";
 import type {
   FlowDefinition,
@@ -124,7 +126,7 @@ function applyRecord(
  */
 function settlePhase(state: ReduceState): TaskPhase {
   if (state.park) return "parked";
-  if (state.pendingSignal) return "decide";
+  if (state.pendingSignal) return STOPPED_TASK_SETTLER_STEP;
   if (state.pendingChecks && state.emptyFixStreak === 0) return "checks";
   return state.phase;
 }
@@ -151,7 +153,7 @@ function finishReduction(
     turns: state.turns,
     started,
     verdict: state.verdict,
-    decideCalls: state.decideCalls,
+    settlerCalls: state.settlerCalls,
     commit: state.commit,
     park: terminal ? undefined : state.park,
     parkEvidence: terminal ? terminal.parkEvidence : state.parkEvidence,
@@ -198,12 +200,12 @@ export function reduceTask(
     // A record that settles the flow on an acceptance step past its own call
     // bound raises the signal before the next dispatch, never a kernel park.
     raiseBudgetSignal(context, state);
-    settleDecideBound(context, state, rec);
+    applySettlerBound(context, state, rec);
   }
   settleDag(context, state, owned);
   raiseVerdictEditIfLanding(state);
   raiseBudgetSignal(context, state);
   const lastEnded = [...owned].reverse().find((rec) => rec.endedAt);
-  if (lastEnded) settleDecideBound(context, state, lastEnded);
+  if (lastEnded) applySettlerBound(context, state, lastEnded);
   return finishReduction(state, terminal, started);
 }

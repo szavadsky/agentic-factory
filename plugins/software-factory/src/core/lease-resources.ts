@@ -267,6 +267,26 @@ function resourceTotalValue(
       : 100;
 }
 
+/** Resource kinds a minimum requests that `snapshot` did not sample. */
+export function unsampledResourceKinds(
+  minimum: LeaseResourceMinimum | undefined,
+  snapshot: MachineResourceSnapshot | undefined,
+): LeaseResourceKind[] {
+  if (minimum === undefined) return [];
+  const kinds: LeaseResourceKind[] = [];
+  for (const kind of RESOURCE_KINDS) {
+    const required = minimum[kind];
+    if (required === undefined || required <= 0) continue;
+    if (
+      snapshot === undefined ||
+      resourceFreeValue(kind, snapshot) === undefined
+    ) {
+      kinds.push(kind);
+    }
+  }
+  return kinds;
+}
+
 /** Returns wait reasons for any resource minimum that cannot currently be met or is reserved by a starved waiter. */
 export function resourceWaitReasons(
   minimum: LeaseResourceMinimum | undefined,

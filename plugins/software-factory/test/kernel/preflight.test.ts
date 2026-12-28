@@ -1,4 +1,4 @@
-import { describe, expect, it } from "bun:test";
+import { describe, expect, it, mock } from "bun:test";
 import path from "node:path";
 import { createRealHarnesses } from "../../src/cli/harnesses.js";
 import { runGoal } from "../../src/kernel/launch.js";
@@ -56,7 +56,7 @@ function registerPreFlightPart1(): void {
 }
 
 function registerPreFlightPart2(): void {
-  it("refuses malformed acpx option shapes, naming the key", async () => {
+  it("warns on malformed shapes and an unknown key for an unused harness", async () => {
     const runYaml = `${RUN_HEAD_NO_HIGHEST}harnesses:
   agent-c:
     acpx: { agent: agent-c }
@@ -64,27 +64,114 @@ function registerPreFlightPart2(): void {
     options:
       args: "--approve-all"
       env: { TOKEN: 1 }
+      envAppend: "PATH=/bin"
       approveAll: true
+`;
+    const f = await preflightFixture(runYaml);
+    try {
+      const result = await preflight(f.input);
+      const runFile = path.join(f.repo.dir, ".factory", "run.yaml");
+      expect(result.findingWarnings).toContainEqual({
+        file: runFile,
+        key: "harnesses.agent-c.options.args",
+        message: 'Invalid "args" option: expected string array, got string',
+        scope: "warning",
+      });
+      expect(result.findingWarnings).toContainEqual({
+        file: runFile,
+        key: "harnesses.agent-c.options.env",
+        message:
+          'Invalid "env" option: expected string-to-string object, got object with non-string values',
+        scope: "warning",
+      });
+      expect(result.findingWarnings).toContainEqual(
+        expect.objectContaining({
+          file: runFile,
+          key: "harnesses.agent-c.options.envAppend",
+          message: expect.stringContaining('Invalid "envAppend" option'),
+          scope: "warning",
+        }),
+      );
+      expect(result.findingWarnings).toContainEqual(
+        expect.objectContaining({
+          file: runFile,
+          key: "harnesses.agent-c.options.approveAll",
+          message:
+            "is not an acpx process option (args, env, envAppend); harness settings go in a config file under `config`",
+          scope: "warning",
+        }),
+      );
+    } finally {
+      f.repo.cleanup();
+    }
+  });
+
+  it("warns on an unknown key for a needed harness", async () => {
+    const runYaml = `${RUN_HEAD_NO_HIGHEST}harnesses:
+  fake:
+    acpx: { agent: fake }
+    compaction: { enabled: false, reason: test harness has no compact command }
+    options: { approveAll: true }
+`;
+    const f = await preflightFixture(runYaml);
+    try {
+      const result = await preflight(f.input);
+      expect(result.findingWarnings).toContainEqual(
+        expect.objectContaining({
+          file: path.join(f.repo.dir, ".factory", "run.yaml"),
+          key: "harnesses.fake.options.approveAll",
+          message:
+            "is not an acpx process option (args, env, envAppend); harness settings go in a config file under `config`",
+          scope: "warning",
+        }),
+      );
+    } finally {
+      f.repo.cleanup();
+    }
+  });
+
+  it("refuses a malformed shape on a needed harness by key and report", async () => {
+    const runYaml = `${RUN_HEAD_NO_HIGHEST}harnesses:
+  fake:
+    acpx: { agent: fake }
+    compaction: { enabled: false, reason: test harness has no compact command }
+    options: { args: "--approve-all" }
 `;
     const f = await preflightFixture(runYaml);
     try {
       const err = await preflightRefusal(f.input);
       expect(err.findings).toContainEqual({
         file: path.join(f.repo.dir, ".factory", "run.yaml"),
-        key: "harnesses.agent-c.options.args",
+        key: "harnesses.fake.options.args",
         message: 'Invalid "args" option: expected string array, got string',
       });
-      expect(err.findings).toContainEqual({
-        file: path.join(f.repo.dir, ".factory", "run.yaml"),
-        key: "harnesses.agent-c.options.env",
-        message:
-          'Invalid "env" option: expected string-to-string object, got object with non-string values',
-      });
-      expect(
-        err.findings.some(
-          (finding) => finding.key === "harnesses.agent-c.options.approveAll",
-        ),
-      ).toBe(true);
+      expect(err.report).toContain("harnesses.fake.options.args");
+    } finally {
+      f.repo.cleanup();
+    }
+  });
+
+  it("refuses a malformed shape on a needed alias's fallback harness", async () => {
+    const runYaml = `${RUN_HEAD_NO_HIGHEST.replace(
+      "architect: { harness: fake, model: arch, effort: max }",
+      "architect: { harness: fake, model: arch, effort: max, fallbacks: [{ harness: worker, model: arch-alt }] }",
+    )}harnesses:
+  worker:
+    acpx: { agent: worker }
+    compaction: { enabled: false, reason: test harness has no compact command }
+    options: { envAppend: { PATH: "bin" } }
+`;
+    const f = await preflightFixture(runYaml);
+    try {
+      const err = await preflightRefusal(f.input);
+      expect(err.findings).toContainEqual(
+        expect.objectContaining({
+          key: "harnesses.worker.options.envAppend",
+          message:
+            'Invalid "envAppend" option: expected string-to-string-array object, got object with non-string-array values',
+        }),
+      );
+      expect(err.report).toContain("harnesses.worker.options.envAppend");
     } finally {
       f.repo.cleanup();
     }
@@ -96,26 +183,30 @@ function registerPreFlightPart3(): void {
     const runYaml = `${RUN_HEAD_NO_HIGHEST}worktreeRoot: WORKTREE_ROOT
 sessions: { dir: SESSIONS_DIR, retention: short }
 harnesses:
-  agent-c:
-    acpx: { agent: agent-c }
+  fake:
+    acpx: { agent: fake }
     compaction: { enabled: false, reason: test harness has no compact command }
     options: { args: "--approve-all" }
 `;
     const f = await preflightFixture(runYaml);
+    const harnessFactory = mock(createRealHarnesses);
     try {
       const failed = await runGoal({
         repo: f.repo.dir,
         goal: "demo",
         iterations: 1,
-        harnessFactory: createRealHarnesses,
+        harnessFactory,
         baseGates: false,
       }).catch((err) => err);
       expect(failed).toBeInstanceOf(PreflightError);
-      expect((failed as PreflightError).findings).toContainEqual({
-        file: path.join(f.repo.dir, ".factory", "run.yaml"),
-        key: "harnesses.agent-c.options.args",
-        message: 'Invalid "args" option: expected string array, got string',
-      });
+      expect((failed as PreflightError).findings).toContainEqual(
+        expect.objectContaining({
+          file: path.join(f.repo.dir, ".factory", "run.yaml"),
+          key: "harnesses.fake.options.args",
+          message: 'Invalid "args" option: expected string array, got string',
+        }),
+      );
+      expect(harnessFactory).not.toHaveBeenCalled();
     } finally {
       f.repo.cleanup();
     }

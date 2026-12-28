@@ -9,7 +9,6 @@ delete process.env.FACTORY_RUN_CONFIG;
 // pinned binary runs from its real path. macOS tmp is /var -> /private/var, so
 // a lexical tmp path never equals what they print. Resolve the tmp root once,
 // so every test path is already real.
-import { spawn } from "node:child_process";
 import { createHash } from "node:crypto";
 import fs from "node:fs";
 import os from "node:os";
@@ -31,6 +30,7 @@ import {
   gateLeaseTimeoutDetail,
   TESTS_GATE_REFUSAL_PATH_ENV,
   TESTS_GATE_RUNNER_ENV,
+  testsGateHeartbeatMs,
   testsGateWaitMs,
 } from "../../scripts/gate-lease-env.js";
 import { recordGateRefusal } from "../../scripts/run-tests-gate-refusal.js";
@@ -93,13 +93,17 @@ function isTestWorker(): boolean {
 
 const worker = isTestWorker();
 delete process.env.BUN_TEST_WORKER_ID;
-// Parallel workers of one invocation share the top `bun test` pid as owner;
-// the lease is released by the watcher when the invocation ends.
+// Parallel workers of one invocation share the top `bun test` pid as owner.
 const invocationPid = worker ? process.ppid : process.pid;
+const osProbes = hostOs();
+const pidNamespace = osProbes.pidNamespace?.() ?? "";
+const invocationStartTime = osProbes.processStartTime(invocationPid) ?? "";
 
 function invocationBase(): string {
   const key = createHash("sha256")
-    .update(`${hostLeaseDb}\0${invocationPid}`)
+    .update(
+      `${hostLeaseDb}\0${pidNamespace}\0${invocationPid}\0${invocationStartTime}`,
+    )
     .digest("hex")
     .slice(0, 16);
   return path.join(hostTmpDir, `factory-raw-gate-${key}`);
@@ -108,18 +112,7 @@ function invocationBase(): string {
 const base = invocationBase();
 const requestFile = `${base}.request.json`;
 const lockFile = `${base}.request.lock`;
-const heldFile = `${base}.held`;
 const refusedFile = `${base}.refused.json`;
-const waitingFile = `${base}.waiting`;
-const watcherFile = `${base}.watcher`;
-const cleanupFiles = [
-  requestFile,
-  lockFile,
-  heldFile,
-  refusedFile,
-  waitingFile,
-  watcherFile,
-];
 
 function sleep(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
@@ -180,45 +173,60 @@ async function resolveSharedGateRequest(): Promise<
   return resolveGateLeaseRequest({ gateId: "tests", env: process.env });
 }
 
+interface RefusalOwner {
+  pid: number;
+  startTime: string;
+  pidNs: string;
+}
+
+function refusalOwnerAlive(owner: unknown): boolean {
+  if (typeof owner !== "object" || owner === null) return false;
+  const parsed = owner as {
+    pid?: unknown;
+    startTime?: unknown;
+    pidNs?: unknown;
+  };
+  if (
+    typeof parsed.pid !== "number" ||
+    !Number.isInteger(parsed.pid) ||
+    parsed.pid <= 0
+  ) {
+    return false;
+  }
+  if (
+    parsed.pidNs !== pidNamespace ||
+    parsed.startTime !== invocationStartTime
+  ) {
+    return false;
+  }
+  if (!osProbes.isProcessAlive(parsed.pid)) return false;
+  const currentStart = osProbes.processStartTime(parsed.pid);
+  if (currentStart !== undefined && currentStart !== invocationStartTime) {
+    return false;
+  }
+  return true;
+}
+
 function refusalLine(): string | undefined {
+  let parsed: { line?: unknown; owner?: unknown };
   try {
-    const parsed = JSON.parse(fs.readFileSync(refusedFile, "utf8")) as {
+    parsed = JSON.parse(fs.readFileSync(refusedFile, "utf8")) as {
       line?: unknown;
+      owner?: unknown;
     };
-    return typeof parsed.line === "string" ? parsed.line : undefined;
   } catch {
     return undefined;
   }
-}
-
-function spawnInvocationWatcher(leaseId: number | undefined): void {
-  try {
-    const fd = fs.openSync(watcherFile, "wx");
-    fs.closeSync(fd);
-  } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === "EEXIST") return;
-    return;
+  if (typeof parsed.line !== "string") return undefined;
+  if (!refusalOwnerAlive(parsed.owner)) {
+    try {
+      fs.rmSync(refusedFile, { force: true });
+    } catch {
+      // Ignore cleanup failure.
+    }
+    return undefined;
   }
-  const watcher = path.join(import.meta.dir, "raw-lease-watcher.ts");
-  const payload = JSON.stringify({
-    dbPath: hostLeaseDb,
-    leaseId: leaseId ?? null,
-    ownerPid: invocationPid,
-    startTime: hostOs().processStartTime(invocationPid) ?? null,
-    cleanup: cleanupFiles,
-  });
-  try {
-    const child = spawn(process.execPath, [watcher, payload], {
-      cwd: process.cwd(),
-      detached: true,
-      stdio: "ignore",
-      windowsHide: true,
-    });
-    child.on("error", () => {});
-    child.unref();
-  } catch {
-    fs.rmSync(watcherFile, { force: true });
-  }
+  return parsed.line;
 }
 
 function refuseInvocation(
@@ -231,9 +239,16 @@ function refuseInvocation(
     waitingFor?: readonly LeaseWaitReason[];
   },
 ): never {
+  const owner: RefusalOwner = {
+    pid: invocationPid,
+    startTime: invocationStartTime,
+    pidNs: pidNamespace,
+  };
   let created = false;
   try {
-    fs.writeFileSync(refusedFile, JSON.stringify({ line }), { flag: "wx" });
+    fs.writeFileSync(refusedFile, JSON.stringify({ line, owner }), {
+      flag: "wx",
+    });
     created = true;
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw error;
@@ -243,7 +258,6 @@ function refuseInvocation(
     if (record !== undefined && declaredRefusalPath !== undefined) {
       recordGateRefusal(declaredRefusalPath, record);
     }
-    spawnInvocationWatcher(undefined);
   }
   process.exit(126);
 }
@@ -258,21 +272,21 @@ async function admitRawRun(): Promise<void> {
     return;
   }
   const names = gateRequest.semaphores.map((sem) => sem.name);
-  if (fs.existsSync(heldFile)) return;
-  const refused = refusalLine();
-  if (refused !== undefined) process.exit(126);
+  const existingRefusal = refusalLine();
+  if (existingRefusal !== undefined) {
+    console.error(existingRefusal);
+    process.exit(126);
+  }
 
   const controller = new AbortController();
   const refusalWatcher = setInterval(() => {
-    if (fs.existsSync(refusedFile)) {
-      const line = refusalLine();
-      if (line !== undefined) controller.abort();
-    }
+    if (refusalLine() !== undefined) controller.abort();
   }, 10);
   refusalWatcher.unref?.();
-  let lease: Awaited<ReturnType<typeof acquireLease>>;
+  const heartbeatTtlMs = testsGateHeartbeatMs(process.env);
+  let announced = false;
   try {
-    lease = await acquireLease(
+    await acquireLease(
       {
         semaphores: gateRequest.semaphores,
         minimum: { memoryMb: 384 },
@@ -286,20 +300,22 @@ async function admitRawRun(): Promise<void> {
         inheritable: true,
         joinOwner: true,
         signal: controller.signal,
+        ...(heartbeatTtlMs !== undefined ? { heartbeatTtlMs } : {}),
         onWait: () => {
-          try {
-            fs.writeFileSync(waitingFile, "", { flag: "wx" });
-            console.error(`bun test: waiting for ${names.join(", ")} lease`);
-          } catch (error) {
-            if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw error;
-          }
+          if (announced) return;
+          announced = true;
+          console.error(`bun test: waiting for ${names.join(", ")} lease`);
         },
       },
     );
   } catch (error) {
     clearInterval(refusalWatcher);
     if (error instanceof LeaseAbortedError) {
-      if (fs.existsSync(refusedFile)) process.exit(126);
+      const line = refusalLine();
+      if (line !== undefined) {
+        console.error(line);
+        process.exit(126);
+      }
       throw error;
     }
     if (error instanceof LeaseWaitTimeoutError) {
@@ -333,13 +349,9 @@ async function admitRawRun(): Promise<void> {
     clearInterval(refusalWatcher);
   }
   const finishedRefusal = refusalLine();
-  if (finishedRefusal !== undefined) process.exit(126);
-  const ownsRow = lease.ownerPid === invocationPid;
-  spawnInvocationWatcher(ownsRow ? lease.id : undefined);
-  try {
-    fs.writeFileSync(heldFile, String(lease.id));
-  } catch {
-    // Best effort; each worker can still join the shared row.
+  if (finishedRefusal !== undefined) {
+    console.error(finishedRefusal);
+    process.exit(126);
   }
 }
 

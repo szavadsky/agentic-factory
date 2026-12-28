@@ -1,3 +1,4 @@
+import { Database } from "bun:sqlite";
 import { describe, expect, it } from "bun:test";
 import { spawn } from "node:child_process";
 import path from "node:path";
@@ -145,6 +146,71 @@ describe("shared-owner acquisition", () => {
     expect(status.holds).toHaveLength(1);
     expect(status.holds[0]?.ownerPid).toBe(ownerPid);
     expect(releaseLeaseById(status.holds[0]!.id, { dbPath })).toBe(true);
+  });
+
+  it("renews a joined handle's heartbeat after the owner handle exits", async () => {
+    const dir = makeTmp("lease-join-heartbeat-");
+    const dbPath = path.join(dir, "leases.sqlite");
+    const probes = fixedProbes([5000]);
+    const script = `
+      import { acquireLease } from ${JSON.stringify(STORE_MODULE)};
+      const probes = {
+        isProcessAlive: (pid) => pid === 5000,
+        processStartTime: (pid) => (pid === 5000 ? "start-5000" : undefined),
+        bootId: () => "boot-1",
+        pidNamespace: () => "pid:[host]",
+      };
+      await acquireLease(
+        { semaphores: [{ name: "tests-gate", max: 1, declaredIn: "repo.yaml", scope: "machine" }], priority: 0, waitLimitMs: 5000 },
+        { dbPath: ${JSON.stringify(dbPath)}, os: probes, pid: 5000, heartbeatTtlMs: 100, joinOwner: true },
+      );
+    `;
+    const exited = await new Promise<number>((resolve, reject) => {
+      const child = spawn(process.execPath, ["-e", script], {
+        stdio: "ignore",
+        env: {
+          ...process.env,
+          FACTORY_LEASE_TOKEN: "",
+          FACTORY_LEASE_FILE: "",
+        },
+      });
+      child.on("error", reject);
+      child.on("close", (code) => resolve(code ?? -1));
+    });
+    expect(exited).toBe(0);
+    const readExpiry = (): number => {
+      const db = new Database(dbPath, { readonly: true });
+      try {
+        const row = db
+          .query("SELECT expires_at FROM leases WHERE state = 'held'")
+          .get() as { expires_at: number };
+        return row.expires_at;
+      } finally {
+        db.close();
+      }
+    };
+    const joined = await acquireLease(
+      {
+        semaphores: [
+          {
+            name: "tests-gate",
+            max: 1,
+            declaredIn: "repo.yaml",
+            scope: "machine",
+          },
+        ],
+        priority: 0,
+        waitLimitMs: 5_000,
+      },
+      { dbPath, os: probes, pid: 5000, heartbeatTtlMs: 100, joinOwner: true },
+    );
+    const afterJoin = readExpiry();
+    await waitFor(
+      () => (readExpiry() > afterJoin ? true : undefined),
+      "joined heartbeat renewal",
+      2_000,
+    );
+    await joined.release();
   });
 });
 

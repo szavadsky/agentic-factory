@@ -1,24 +1,16 @@
 /** Lease wait loop and plan completion helpers for `acquireLease`. */
 import type { Database } from "bun:sqlite";
-import { planInitialLease, relevantConflicts } from "./lease-store-acquire.js";
+import { planInitialLease } from "./lease-store-acquire.js";
 import { hasResourceMinimum } from "./lease-resources.js";
-import {
-  deleteLeaseRow,
-  deleteLeaseRows,
-  probeDeadLeaseIds,
-  readLeaseRowState,
-  retryOnBusy,
-  withImmediateTransaction,
-} from "./lease-store-db.js";
-import {
-  LeaseAbortedError,
-  LeaseWaitTimeoutError,
-} from "./lease-store-errors.js";
+import { withImmediateTransaction } from "./lease-store-db.js";
+import { LeaseWaitTimeoutError } from "./lease-store-errors.js";
 import {
   finalizeAcquiredLease,
   finishFullyCoveredLease,
 } from "./lease-store-handle.js";
-import { readStatusFromDb, tryGrantQueue } from "./lease-store-queue.js";
+import { readStatusFromDb } from "./lease-store-queue.js";
+import { probeDeadLeaseIds } from "./lease-store-owner.js";
+import { waitForLeaseGrant } from "./lease-store-wait.js";
 import type {
   JoinableLease,
   Lease,
@@ -29,8 +21,6 @@ import type {
 } from "./lease-store-types.js";
 import { RUN_WAITS_PATH_ENV, withRunWait } from "./run-budget.js";
 import type { AcquireLeaseOptions } from "./lease-store-types.js";
-
-const DEAD_LEASE_PRUNE_INTERVAL_MS = 1_000;
 
 type AcquireSetup = {
   db: Database;
@@ -46,6 +36,7 @@ type AcquireSetup = {
     onWait: (() => void) | undefined;
     inheritable: boolean;
     joinOwner: boolean;
+    heartbeatTtlMs: number | undefined;
   };
   request: LeaseRequest;
   semaphores: readonly NormalizedSemaphore[];
@@ -60,144 +51,13 @@ type AcquireSetup = {
   initialResources: MachineResourceSnapshot | undefined;
 };
 
-interface WaitForLeaseGrantContext {
-  db: Database;
-  leaseId: number;
-  ownerPid: number;
-  waitLimitMs: number;
-  deadline: number;
-  pollMs: number;
-  skipLimit: number;
-  ownsRow: boolean;
-  hasMinimum: boolean;
-  semaphores: readonly NormalizedSemaphore[];
-  os: NonNullable<AcquireLeaseOptions["os"]>;
-  now: () => number;
-  signal: AbortSignal | undefined;
-  notifyConflicts: (conflicts: readonly LeaseSemaphoreConflict[]) => void;
-  sampleResources: () => Promise<MachineResourceSnapshot | undefined>;
-}
-
-function shouldSkipWaitTick(
-  ctx: WaitForLeaseGrantContext,
-  tickNow: number,
-  aborted: boolean,
-  pruneDue: boolean,
-): boolean {
-  return (
-    !aborted &&
-    !ctx.hasMinimum &&
-    tickNow < ctx.deadline &&
-    !pruneDue &&
-    retryOnBusy(
-      () => readLeaseRowState(ctx.db, ctx.leaseId)?.state === "waiting",
-    )
-  );
-}
-
-function collectDueDeadLeaseIds(
-  ctx: WaitForLeaseGrantContext,
-  state: { lastPruneAt: number },
-  tickNow: number,
-): number[] {
-  if (tickNow - state.lastPruneAt < DEAD_LEASE_PRUNE_INTERVAL_MS) return [];
-  state.lastPruneAt = tickNow;
-  return probeDeadLeaseIds(ctx.db, ctx.os);
-}
-
-async function waitForLeaseGrant(ctx: WaitForLeaseGrantContext): Promise<
-  | {
-      kind: "held";
-      grantedAt: number;
-      conflicts: readonly LeaseSemaphoreConflict[];
-    }
-  | { kind: "missing"; conflicts: readonly LeaseSemaphoreConflict[] }
-> {
-  const pruneState = { lastPruneAt: ctx.now() };
-  for (;;) {
-    const remaining = ctx.deadline - ctx.now();
-    if (remaining > 0 && !ctx.signal?.aborted) {
-      await sleepAbortable(Math.min(ctx.pollMs, remaining), ctx.signal);
-    }
-    const tickNow = ctx.now();
-    const aborted = ctx.signal?.aborted === true;
-    const pruneDue =
-      tickNow - pruneState.lastPruneAt >= DEAD_LEASE_PRUNE_INTERVAL_MS;
-    if (shouldSkipWaitTick(ctx, tickNow, aborted, pruneDue)) continue;
-    const resources = aborted ? undefined : await ctx.sampleResources();
-    const deadIds = collectDueDeadLeaseIds(ctx, pruneState, tickNow);
-    const step = withImmediateTransaction(ctx.db, (tx) => {
-      deleteLeaseRows(tx, deadIds);
-      if (aborted) {
-        if (ctx.ownsRow) {
-          deleteLeaseRow(tx, ctx.leaseId);
-          tryGrantQueue(tx, tickNow, ctx.skipLimit);
-        }
-        return { kind: "aborted" as const };
-      }
-      const conflicts = relevantConflicts(
-        tryGrantQueue(tx, tickNow, ctx.skipLimit, undefined, resources),
-        ctx.semaphores,
-      );
-      const state = readLeaseRowState(tx, ctx.leaseId);
-      if (state?.state === "held") {
-        return { kind: "held" as const, state, conflicts };
-      }
-      if (state === undefined) {
-        return { kind: "missing" as const, conflicts };
-      }
-      if (tickNow >= ctx.deadline) {
-        const status = readStatusFromDb(tx, ctx.os, tickNow);
-        if (ctx.ownsRow) {
-          deleteLeaseRow(tx, ctx.leaseId);
-          tryGrantQueue(tx, tickNow, ctx.skipLimit);
-        }
-        return { kind: "timeout" as const, status, conflicts };
-      }
-      return { kind: "waiting" as const, conflicts };
-    });
-    if (step.kind === "aborted") throw new LeaseAbortedError();
-    ctx.notifyConflicts(step.conflicts);
-    if (step.kind === "held") {
-      return {
-        kind: "held",
-        grantedAt: step.state.grantedAt ?? tickNow,
-        conflicts: step.conflicts,
-      };
-    }
-    if (step.kind === "timeout") {
-      throw new LeaseWaitTimeoutError(
-        ctx.waitLimitMs,
-        step.status,
-        ctx.leaseId,
-      );
-    }
-    if (step.kind === "missing") {
-      return { kind: "missing", conflicts: step.conflicts };
-    }
-  }
-}
-
-function sleepAbortable(ms: number, signal?: AbortSignal): Promise<void> {
-  if (signal?.aborted) return Promise.resolve();
-  return new Promise((resolve) => {
-    const onAbort = () => {
-      clearTimeout(timer);
-      resolve();
-    };
-    const timer = setTimeout(() => {
-      signal?.removeEventListener("abort", onAbort);
-      resolve();
-    }, ms);
-    signal?.addEventListener("abort", onAbort, { once: true });
-  });
-}
-
 async function waitForGrant(input: {
   db: Database;
   cfg: AcquireSetup["cfg"];
   request: LeaseRequest;
   leaseId: number;
+  token: string;
+  enqueuedAt: number;
   semaphores: readonly NormalizedSemaphore[];
   deadline: number;
   ownsRow: boolean;
@@ -224,11 +84,14 @@ async function waitForGrant(input: {
       waitForLeaseGrant({
         db: input.db,
         leaseId: input.leaseId,
+        token: input.token,
+        enqueuedAt: input.enqueuedAt,
         ownerPid: input.cfg.ownerPid,
         waitLimitMs: input.request.waitLimitMs,
         deadline: input.deadline,
         pollMs: input.cfg.pollMs,
         skipLimit: input.cfg.skipLimit,
+        heartbeatTtlMs: input.cfg.heartbeatTtlMs,
         ownsRow: input.ownsRow,
         hasMinimum: hasResourceMinimum(input.request.minimum),
         semaphores: input.semaphores,
@@ -251,7 +114,7 @@ async function waitForGrant(input: {
 }
 
 export function planLease(setup: AcquireSetup, planAt: number) {
-  const deadLeaseIds = probeDeadLeaseIds(setup.db, setup.cfg.os);
+  const deadLeaseIds = probeDeadLeaseIds(setup.db, setup.cfg.os, planAt);
   return withImmediateTransaction(setup.db, (tx) =>
     planInitialLease(tx, {
       deadLeaseIds,
@@ -268,6 +131,7 @@ export function planLease(setup: AcquireSetup, planAt: number) {
       os: setup.cfg.os,
       initialResources: setup.initialResources,
       joinOwner: setup.cfg.joinOwner,
+      heartbeatTtlMs: setup.cfg.heartbeatTtlMs,
     }),
   );
 }
@@ -315,6 +179,8 @@ async function finishOwnLease(
       cfg: setup.cfg,
       request: setup.request,
       leaseId: initial.id,
+      token: initial.token,
+      enqueuedAt: planAt,
       semaphores: initial.missing,
       deadline: setup.deadline,
       ownsRow: true,
@@ -347,6 +213,7 @@ async function finishOwnLease(
     os: setup.cfg.os,
     now: setup.cfg.now,
     skipLimit: setup.cfg.skipLimit,
+    heartbeatTtlMs: setup.cfg.heartbeatTtlMs,
   });
 }
 
@@ -369,6 +236,8 @@ async function finishJoinedLease(
       cfg: setup.cfg,
       request: setup.request,
       leaseId: joined.id,
+      token: joined.token,
+      enqueuedAt: joined.enqueuedAt,
       semaphores: initial.missing,
       deadline: setup.deadline,
       ownsRow: false,
@@ -406,6 +275,7 @@ async function finishJoinedLease(
     os: setup.cfg.os,
     now: setup.cfg.now,
     skipLimit: setup.cfg.skipLimit,
+    heartbeatTtlMs: setup.cfg.heartbeatTtlMs,
   });
 }
 

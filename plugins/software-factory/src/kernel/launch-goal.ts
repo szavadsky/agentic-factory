@@ -23,6 +23,7 @@ import {
 } from "./launch-bounds.js";
 import { safeSummary } from "./launch-facts.js";
 import { prepareIteration, runIteration } from "./launch-phases.js";
+import { hasOwnerOnlyFault } from "./owner-only-faults.js";
 import { steersWaiting } from "./launch-resume.js";
 import type { GoalRun, IterationRun } from "./launch-run.js";
 import { prepareLaunch, recoverOrInfra } from "./launch-setup.js";
@@ -58,6 +59,7 @@ async function handleInfraWait(
 ): Promise<boolean> {
   if (
     run.ended !== "infra" ||
+    hasOwnerOnlyFault(run.runtime) ||
     run.runtime.configs.run.onInfra === "stop" ||
     run.signals.shouldStop()
   ) {

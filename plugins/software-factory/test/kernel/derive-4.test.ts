@@ -48,7 +48,7 @@ function stillLoopsImplementerWhenRedCheckPart1() {
     }),
   ];
   const state = derive(tasks, prefix);
-  expect(state.tasks.a!.phase).toBe("decide");
+  expect(state.tasks.a!.phase).toBe("stopped-task-settler");
   expect(state.tasks.a!.park).toBeUndefined();
   expect(state.tasks.a!.gateFix).toBeUndefined();
   expect(state.tasks.a!.pendingSignal).toEqual({
@@ -98,7 +98,7 @@ function stillLoopsImplementerWhenRedCheckPart2(
       ],
     }),
   ]);
-  expect(parked.tasks.a!.phase).toBe("decide");
+  expect(parked.tasks.a!.phase).toBe("stopped-task-settler");
   expect(parked.tasks.a!.park).toBeUndefined();
   expect(parked.tasks.a!.pendingSignal).toEqual({
     kind: "empty-diff",

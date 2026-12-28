@@ -2,7 +2,7 @@
 
 import { z } from "zod";
 
-/** How a reviewer, adjudicator or decider judged one red gate on the task's tree (FlakyGateFailure). */
+/** How a reviewer, adjudicator or settler judged one red gate on the task's tree (FlakyGateFailure). */
 const GATE_ADJUDICATION_DISPOSITIONS = [
   "flaky",
   "pre-existing",

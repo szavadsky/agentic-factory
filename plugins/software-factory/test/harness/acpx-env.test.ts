@@ -114,12 +114,16 @@ describe("acpx env expansion", () => {
     expect(acpxOptionProblems({ envAppend: { X: "not-array" } })).toEqual([
       {
         key: "envAppend",
+        kind: "shape",
         message:
           'Invalid "envAppend" option: expected string-to-string-array object, got object with non-string-array values',
       },
     ]);
     expect(acpxOptionProblems({ envAppend: { X: ["ok", 1] } })).toHaveLength(1);
     expect(acpxOptionProblems({ envAppend: { X: ["ok"] } })).toEqual([]);
+    expect(acpxOptionProblems({ bogus: "1" })).toEqual([
+      expect.objectContaining({ kind: "unknown" }),
+    ]);
   });
 
   it("folds differently cased env names case-insensitively on Windows semantics", () => {

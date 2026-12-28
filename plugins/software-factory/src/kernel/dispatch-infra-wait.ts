@@ -14,6 +14,7 @@ import {
   waitForInfraRetry,
   waitInfraBackoff,
 } from "./launch-bounds.js";
+import { ownerOnlyFault } from "./owner-only-faults.js";
 
 /** One wave result: the reason and turns, plus the epic drains when any. */
 export function waveResult(
@@ -36,12 +37,27 @@ export function infraStopResult(
   state: DispatchState,
   turns: number,
 ): DispatchResult {
+  const ownerOnly = ownerOnlyStopResult(state, turns);
+  if (ownerOnly) return ownerOnly;
   const causes = [...state.infra.entries()].map(
     ([slug, fault]) => `${slug}: ${fault.cause}`,
   );
   return waveResult(state, "infra", turns, {
     cause: makeCause("boundary", causes.join("; ")),
     infraOutage: hasOutageFault(state.infra.values()),
+  });
+}
+
+/** Immediate, non-retrying wave end when an owner-only fault was recorded. */
+export function ownerOnlyStopResult(
+  state: DispatchState,
+  turns: number,
+): DispatchResult | undefined {
+  const fault = ownerOnlyFault(state.runtime);
+  if (!fault) return undefined;
+  return waveResult(state, "infra", turns, {
+    cause: makeCause("boundary", fault.message),
+    infraOutage: false,
   });
 }
 
@@ -61,6 +77,8 @@ export async function maybeWaitForInfra(
   turnsUsed: number,
   draining: boolean,
 ): Promise<DispatchResult | "continue" | undefined> {
+  const ownerOnly = ownerOnlyStopResult(state, turnsUsed);
+  if (ownerOnly) return ownerOnly;
   const waiting = [...state.infra.values()].find(
     (fault) => fault.retry && !fault.due,
   );

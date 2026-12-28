@@ -1,14 +1,13 @@
 import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
-import { makeTmp } from "../helpers/tmp.js";
 import yaml from "yaml";
 import { writeYamlAtomic } from "../../src/core/records/io.js";
 import { formatCause, makeCause, readCause } from "../../src/kernel/cause.js";
 import { derive } from "../../src/kernel/derive.js";
 import { parkCause } from "../../src/kernel/flow-commit.js";
-import { defaultParkRoute } from "../../src/kernel/park-route.js";
 import { iterationMetrics } from "../../src/kernel/metrics.js";
+import { defaultParkRoute } from "../../src/kernel/park-route.js";
 import { appendPark } from "../../src/kernel/record.js";
 import { createFolderStore } from "../../src/kernel/store.js";
 import {
@@ -21,6 +20,7 @@ import type {
   StepRecord,
   StoredCauseKind,
 } from "../../src/kernel/types.js";
+import { makeTmp } from "../helpers/tmp.js";
 import { task } from "./helpers.js";
 
 /** Every legacy text shape a stored record carries, and the kind it becomes. */
@@ -247,7 +247,7 @@ function typedCausesPart3() {
         { iteration: 1, slug: "alpha", round: 1, revision: 0 },
         makeCause("gates", "unit"),
         {
-          step: "decide",
+          step: "stopped-task-settler",
           seq: 7,
           verdict: "reject",
           branch: "factory/demo/alpha",
@@ -256,7 +256,7 @@ function typedCausesPart3() {
       );
       const [record] = await store.listRecords();
       expect(record!.parkEvidence).toEqual({
-        step: "decide",
+        step: "stopped-task-settler",
         seq: 7,
         verdict: "reject",
         branch: "factory/demo/alpha",
@@ -282,13 +282,13 @@ function typedCausesPart4() {
       startedAt: new Date(seq).toISOString(),
       endedAt: new Date(seq + 1).toISOString(),
     });
-    // A blocked kind stays a merge-failed signal for the decider, even when
+    // A blocked kind stays a merge-failed signal for the settler, even when
     // its detail quotes a conflict.
     const blocked = derive(
       [task("alpha")],
       [merge(1, makeCause("blocked", "conflict: a.ts"))],
     );
-    expect(blocked.tasks.alpha!.phase).toBe("decide");
+    expect(blocked.tasks.alpha!.phase).toBe("stopped-task-settler");
     expect(blocked.tasks.alpha!.park).toBeUndefined();
     expect(blocked.tasks.alpha!.pendingSignal).toEqual({
       kind: "merge-failed",

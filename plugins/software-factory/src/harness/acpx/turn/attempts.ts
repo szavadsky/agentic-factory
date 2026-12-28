@@ -185,11 +185,12 @@ export function classifyProcess(
     timedOut: processResult.timedOut,
     timeoutTier: tier,
     timeoutMs:
-      tier === "response"
+      processResult.timeoutMs ??
+      (tier === "response"
         ? timeouts?.responseMs
         : tier === "no-progress"
           ? timeouts?.noProgressMs
-          : timeouts?.abortMs,
+          : timeouts?.abortMs),
     probeNote: processResult.probeNote,
     stderr: processResult.stderr,
     attribution: processResult.attribution,

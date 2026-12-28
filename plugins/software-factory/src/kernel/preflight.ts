@@ -4,7 +4,6 @@ export {
   DEFAULT_MIN_TMP_FREE_BYTES,
   fallbackAliasFindings,
   PreflightError,
-  sameRepoMultiRepoFindings,
   sandboxFindings,
   tmpHeadroom,
 } from "./preflight/checks.js";
@@ -23,7 +22,6 @@ export {
   pinBuildOf,
   pinFinding,
   redPromotionWarning,
-  unpromotedBuildFinding,
 } from "./preflight/pin.js";
 export { preflight } from "./preflight/run.js";
 export type { PreflightInput, PreflightResult } from "./preflight/types.js";

@@ -1,8 +1,13 @@
 import { describe, expect, it } from "bun:test";
 import { derive } from "../../src/kernel/derive.js";
-import { DECIDE_STEP } from "../../src/kernel/pending-signal.js";
+import { STOPPED_TASK_SETTLER_STEP } from "../../src/kernel/pending-signal.js";
 import type { Cause, StepRecord } from "../../src/kernel/types.js";
-import { decide, doneCheck, implement, review } from "./derive-builders.js";
+import {
+  doneCheck,
+  implement,
+  review,
+  settlerVerdict,
+} from "./derive-builders.js";
 import { causeText, rec, script, task } from "./helpers.js";
 
 /** Records through an approved landing whose merge failed with `mergeCause`. */
@@ -21,9 +26,9 @@ const missingBranch: Cause = {
 };
 
 describe("merge failure disposition", () => {
-  it("sends a missing-branch merge failure to the decider instead of parking", () => {
+  it("sends a missing-branch merge failure to the settler instead of parking", () => {
     const state = derive([task("a")], approvedMergeFailure(missingBranch));
-    expect(state.tasks.a!.phase).toBe("decide");
+    expect(state.tasks.a!.phase).toBe("stopped-task-settler");
     expect(state.tasks.a!.park).toBeUndefined();
     expect(state.tasks.a!.pendingSignal).toEqual({
       kind: "merge-failed",
@@ -31,38 +36,38 @@ describe("merge failure disposition", () => {
     });
   });
 
-  it("parks with the decider's verdict when it rejects a merge failure", () => {
+  it("parks with the settler's verdict when it rejects a merge failure", () => {
     const state = derive(
       [task("a")],
       [
         ...approvedMergeFailure(missingBranch),
-        decide(5, "reject", 1, "branch is gone; park it"),
+        settlerVerdict(5, "reject", 1, "branch is gone; park it"),
       ],
     );
     expect(state.tasks.a!.phase).toBe("parked");
     expect(state.tasks.a!.cause?.kind).toBe("merge-failed");
     expect(causeText(state.tasks.a!.cause)).toContain("does not exist");
     expect(causeText(state.tasks.a!.cause)).toContain(
-      "the decider rejected: branch is gone; park it",
+      "the settler rejected: branch is gone; park it",
     );
   });
 
-  it("retries the landing when the decider approves a merge failure", () => {
+  it("retries the landing when the settler approves a merge failure", () => {
     const state = derive(
       [task("a")],
-      [...approvedMergeFailure(missingBranch), decide(5, "approve")],
+      [...approvedMergeFailure(missingBranch), settlerVerdict(5, "approve")],
     );
     expect(state.tasks.a!.phase).toBe("merge");
     expect(state.tasks.a!.park).toBeUndefined();
     expect(state.tasks.a!.pendingSignal).toBeUndefined();
   });
 
-  it("grants a fix round when the decider asks for changes on a merge failure", () => {
+  it("grants a fix round when the settler asks for changes on a merge failure", () => {
     const state = derive(
       [task("a")],
       [
         ...approvedMergeFailure(missingBranch),
-        decide(5, "changes", 1, "restore the branch and land it"),
+        settlerVerdict(5, "changes", 1, "restore the branch and land it"),
       ],
     );
     expect(state.tasks.a!.phase).toBe("implement");
@@ -70,7 +75,7 @@ describe("merge failure disposition", () => {
     expect(state.tasks.a!.park).toBeUndefined();
   });
 
-  it("sends a displaced integration ref to the decider for a fresh landing", () => {
+  it("sends a displaced integration ref to the settler for a fresh landing", () => {
     const displaced: Cause = {
       kind: "integration-moved",
       detail: "expected c0, found c9",
@@ -82,13 +87,13 @@ describe("merge failure disposition", () => {
     });
     const approved = derive(
       [task("a")],
-      [...approvedMergeFailure(displaced), decide(5, "approve")],
+      [...approvedMergeFailure(displaced), settlerVerdict(5, "approve")],
     );
     expect(approved.tasks.a!.phase).toBe("merge");
     expect(approved.tasks.a!.park).toBeUndefined();
   });
 
-  it("parks a dropped-diff merge failure the decider answers with no verdict", () => {
+  it("parks a dropped-diff merge failure the settler answers with no verdict", () => {
     const dropped: Cause = {
       kind: "merge-failed",
       detail: "squash merge dropped implement changes: a.txt",
@@ -98,7 +103,7 @@ describe("merge failure disposition", () => {
       [
         ...approvedMergeFailure(dropped),
         rec(5, {
-          step: DECIDE_STEP,
+          step: STOPPED_TASK_SETTLER_STEP,
           outcome: {
             status: "done",
             summary: "judged nothing",
@@ -111,28 +116,28 @@ describe("merge failure disposition", () => {
     expect(state.tasks.a!.phase).toBe("parked");
     expect(state.tasks.a!.cause?.kind).toBe("invalid-outcome");
     expect(causeText(state.tasks.a!.cause)).toContain(
-      "decide turn delivered no review verdict",
+      "settler turn delivered no review verdict",
     );
   });
 
-  it("parks a merge failure the decider keeps approving past its call bound", () => {
+  it("parks a merge failure the settler keeps approving past its call bound", () => {
     const prefix = approvedMergeFailure(missingBranch);
     const state = derive(
       [task("a")],
       [
         ...prefix,
-        decide(5, "approve"),
+        settlerVerdict(5, "approve"),
         script(6, { step: "merge", ok: false, cause: missingBranch }),
-        decide(7, "approve"),
+        settlerVerdict(7, "approve"),
         script(8, { step: "merge", ok: false, cause: missingBranch }),
-        decide(9, "approve"),
+        settlerVerdict(9, "approve"),
         script(10, { step: "merge", ok: false, cause: missingBranch }),
       ],
     );
     expect(state.tasks.a!.phase).toBe("parked");
     expect(state.tasks.a!.cause?.kind).toBe("merge-failed");
     expect(causeText(state.tasks.a!.cause)).toContain(
-      "the decider spent its 3 calls",
+      "the settler spent its 3 calls",
     );
   });
 
@@ -143,7 +148,7 @@ describe("merge failure disposition", () => {
     };
     const tasks = [task("a"), task("b", { deps: ["a"] })];
     const signalled = derive(tasks, approvedMergeFailure(noProgress));
-    expect(signalled.tasks.a!.phase).toBe("decide");
+    expect(signalled.tasks.a!.phase).toBe("stopped-task-settler");
     expect(signalled.tasks.a!.pendingSignal).toEqual({
       kind: "no-progress",
       evidence:
@@ -153,14 +158,14 @@ describe("merge failure disposition", () => {
 
     const approved = derive(tasks, [
       ...approvedMergeFailure(noProgress),
-      decide(5, "approve"),
+      settlerVerdict(5, "approve"),
     ]);
     expect(approved.tasks.a!.phase).toBe("finish");
     expect(approved.tasks.a!.park).toBeUndefined();
 
     const finished = derive(tasks, [
       ...approvedMergeFailure(noProgress),
-      decide(5, "approve"),
+      settlerVerdict(5, "approve"),
       script(6, { step: "finish", ok: true }),
     ]);
     expect(finished.tasks.a!.status).toBe("finished");

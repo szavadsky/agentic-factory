@@ -20,6 +20,7 @@ import {
   runDeclaredGate,
 } from "./gates.js";
 import { gateStartCause } from "./gates-normalise.js";
+import { isDiskFullGate } from "./infra-gates.js";
 import { semaphoresFor } from "./semaphores.js";
 import { configuredSemaphoreLease } from "./semaphore-leases.js";
 import { gateLeaseRequest } from "./gate-lease-request.js";
@@ -74,6 +75,14 @@ function gateCheck(
     return infra(
       gate.id,
       `could not run: ${gateStartCause(res.stderr, res.code)}`,
+      check.output,
+      check.details,
+    );
+  }
+  if (isDiskFullGate(check)) {
+    return infra(
+      gate.id,
+      `disk full: ${check.summary}`,
       check.output,
       check.details,
     );

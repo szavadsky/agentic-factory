@@ -21,7 +21,10 @@ import {
   type StepOutcomeContract,
 } from "./outcome-types.js";
 import { packPreparerOutcomeSchema } from "./pack-prep-outcome.js";
-import { DECIDE_STEP, decideStep } from "./pending-signal.js";
+import {
+  isStoppedTaskSettlerStep,
+  stoppedTaskSettlerStep,
+} from "./pending-signal.js";
 import { migrateStallRoutes } from "./types/outcome.js";
 import {
   type ArchitectureFlow,
@@ -162,8 +165,8 @@ export function expectationForStep(
   architectureFlows: readonly ArchitectureFlow[] = [],
 ): OutcomeExpectation {
   if (!step) return "any";
-  // A decide turn answers through a review verdict; it is no configured flow step.
-  if (step === DECIDE_STEP) return "review";
+  // A stopped-task settler turn answers through a review verdict; it is no configured flow step.
+  if (isStoppedTaskSettlerStep(step)) return "review";
   if (Object.hasOwn(KERNEL_TURN_STEPS, step)) {
     return KERNEL_TURN_STEPS[step as KernelTurnStep];
   }
@@ -306,9 +309,12 @@ export function processStepOutcomeContract(
       flowSteps: matched.flowSteps,
     };
   }
-  // A signal raises the decide turn, so no configured flow lists its step.
-  if (stepId === DECIDE_STEP) {
-    return flowStepOutcomeContract(decideStep({ steps: [] }), undefined);
+  // A signal raises the stopped-task settler turn, so no configured flow lists its step.
+  if (isStoppedTaskSettlerStep(stepId)) {
+    return flowStepOutcomeContract(
+      stoppedTaskSettlerStep({ steps: [] }),
+      undefined,
+    );
   }
   if (Object.hasOwn(KERNEL_TURN_STEPS, stepId)) {
     return kernelStepOutcomeContract(stepId as KernelTurnStep);

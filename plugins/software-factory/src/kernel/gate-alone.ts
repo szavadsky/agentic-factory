@@ -137,15 +137,22 @@ function semaphoreSnapshot(
   request: GateLeaseRequest,
   error: LeaseWaitTimeoutError | LeaseImpossibleMinimumError,
 ) {
-  const holds: readonly { semaphores: readonly { name: string }[] }[] =
-    error instanceof LeaseWaitTimeoutError ? error.status.holds : [];
-  return request.semaphores.map(({ name, max }) => ({
-    name,
-    held: holds.filter((hold) =>
+  const holds: readonly {
+    semaphores: readonly { name: string; allSlots?: boolean }[];
+  }[] = error instanceof LeaseWaitTimeoutError ? error.status.holds : [];
+  return request.semaphores.map(({ name, max }) => {
+    const matching = holds.filter((hold) =>
       hold.semaphores.some((sem) => sem.name === name),
-    ).length,
-    max,
-  }));
+    );
+    const exclusive = matching.some((hold) =>
+      hold.semaphores.some((sem) => sem.name === name && sem.allSlots === true),
+    );
+    return {
+      name,
+      held: exclusive ? Math.max(matching.length, max) : matching.length,
+      max,
+    };
+  });
 }
 
 /** Acquires the machine-wide lease for a gate, translating wait faults into semaphore errors. */
@@ -175,11 +182,13 @@ async function acquireGateLease(
       error instanceof LeaseWaitTimeoutError ||
       error instanceof LeaseImpossibleMinimumError
     ) {
-      throw new AcquireTimeoutError(
-        waitMs,
-        semaphoreSnapshot(request, error),
-        error.message,
-      );
+      const snapshot = semaphoreSnapshot(request, error);
+      const named = snapshot
+        .map(({ name, held, max }) => `${name}: ${held}/${max}`)
+        .join(", ");
+      const message =
+        named === "" ? error.message : `${error.message} (${named})`;
+      throw new AcquireTimeoutError(waitMs, snapshot, message);
     }
     throw error;
   }
@@ -246,15 +255,25 @@ export async function runGateHolding(
 ): Promise<DeclaredGateRun> {
   const names = gate.semaphores ?? [];
   const leaseRequest = gateLeaseFor(gate, semaphores, leaseOptions);
-  const holding = async (release: Release | undefined) => {
+  const aloneRequest: GateLeaseRequest = {
+    ...leaseRequest,
+    semaphores: leaseRequest.semaphores.map((sem) => ({
+      ...sem,
+      allSlots: true,
+    })),
+  };
+  const holding = async (
+    release: Release | undefined,
+    alone: boolean,
+  ): Promise<DeclaredGateRun> => {
     let lease: Lease | undefined;
     try {
       // A grant can land in the abort's tick; spawning now would outlive the reap.
       if (signal?.aborted) throw new AcquireAborted();
       lease = await acquireGateLease(
-        leaseRequest,
+        alone ? aloneRequest : leaseRequest,
         signal,
-        waitMs ?? GATE_SEMAPHORE_WAIT_MS,
+        waitMs ?? (alone ? GATE_ALONE_WAIT_MS : GATE_SEMAPHORE_WAIT_MS),
       );
       if (signal?.aborted) throw new AcquireAborted();
       return await run(lease);
@@ -269,7 +288,7 @@ export async function runGateHolding(
     semaphores,
     signal,
     waitMs,
-    holding,
+    (release) => holding(release, false),
   );
   if (attempt.done) return attempt.result;
   const { first, fault } = attempt;
@@ -288,7 +307,7 @@ export async function runGateHolding(
   }
   let alone: DeclaredGateRun;
   try {
-    alone = await holding(release);
+    alone = await holding(release, true);
   } catch (error) {
     if (!(error instanceof AcquireTimeoutError) || !first) throw error;
     return aloneRefusedResult(first, error);

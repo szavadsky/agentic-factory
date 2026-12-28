@@ -29,10 +29,10 @@ import {
   script,
   task,
 } from "./helpers.js";
-import { runDispatchScenario } from "./scenario-helpers.js";
-import { whenTurn } from "./s2-helpers.js";
-import { outcome } from "./test-env.js";
 import { promptWithFolder } from "./launch-folder-helpers.js";
+import { whenTurn } from "./s2-helpers.js";
+import { runDispatchScenario } from "./scenario-helpers.js";
+import { outcome } from "./test-env.js";
 
 function check(
   name: string,
@@ -177,7 +177,7 @@ describe("a stamped record still charges a new failure", () => {
       [implement(1), checksRecord(2, reds)],
       ONE_FIX_FLOW,
     );
-    expect(first.phase).toBe("decide");
+    expect(first.phase).toBe("stopped-task-settler");
     expect(first.gateFix).toBeUndefined();
     expect(first.pendingSignal).toEqual({
       kind: "gates",
@@ -194,7 +194,7 @@ describe("a stamped record still charges a new failure", () => {
       ],
       ONE_FIX_FLOW,
     );
-    expect(parked.phase).toBe("decide");
+    expect(parked.phase).toBe("stopped-task-settler");
     expect(parked.park).toBeUndefined();
     expect(parked.pendingSignal).toEqual({
       kind: "gates",

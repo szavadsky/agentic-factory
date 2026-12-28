@@ -24,7 +24,11 @@ import {
 } from "./lease-store-errors.js";
 import { openLeaseDatabase, retryOnBusy } from "./lease-store-db.js";
 export { repoLeaseScope } from "./lease-store-scope.js";
-import { releaseLeaseRow, resolveLeaseFilePath } from "./lease-store-handle.js";
+import {
+  releaseLeaseRow,
+  resolveHeartbeatTtlMs,
+  resolveLeaseFilePath,
+} from "./lease-store-handle.js";
 import {
   CONTAINER_LEASE_FILE,
   LEASE_FILE_ENV,
@@ -103,6 +107,7 @@ function resolveAcquireOptions(options: AcquireLeaseOptions) {
     resources: options.resources,
     inheritable: options.inheritable === true,
     joinOwner: options.joinOwner === true,
+    heartbeatTtlMs: resolveHeartbeatTtlMs(options.heartbeatTtlMs),
   };
 }
 

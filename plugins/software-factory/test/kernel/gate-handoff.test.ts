@@ -26,7 +26,7 @@ describe("gate-handoff-log", () => {
           );
           return fakeTurnResult(req);
         });
-        // The first red gate goes to the decider before any fix round.
+        // The first red gate goes to the settler before any fix round.
         harness.script(
           (req, ctx) => {
             ctx.writeOutcome(
@@ -37,7 +37,7 @@ describe("gate-handoff-log", () => {
             );
             return fakeTurnResult(req);
           },
-          { when: whenTurn({ step: "decide" }) },
+          { when: whenTurn({ step: "stopped-task-settler" }) },
         );
         // The gate-fix turn makes the gate green and gives the branch a real diff.
         harness.script((req, ctx) => {

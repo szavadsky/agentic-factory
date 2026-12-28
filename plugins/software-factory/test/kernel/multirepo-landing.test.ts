@@ -1,10 +1,11 @@
 import { describe, expect, it } from "bun:test";
 import { derive } from "../../src/kernel/derive.js";
-import { next } from "../../src/kernel/next.js";
 import { mergeTask } from "../../src/kernel/integrate/merge-task.js";
+import { next } from "../../src/kernel/next.js";
 import { mergeScratchRoot, taskBranchName } from "../../src/kernel/worktree.js";
 import type { TmpRepo } from "../helpers/tmp-repo.js";
 import { task } from "./helpers.js";
+import { landIntegrationChange } from "./merge-conflict-steward-helpers.js";
 import {
   branchTips,
   cleanupProbe,
@@ -21,7 +22,6 @@ import {
   taskStateOf,
   treeOf,
 } from "./multirepo-landing-helpers.js";
-import { landIntegrationChange } from "./merge-conflict-steward-helpers.js";
 import {
   cleanupFlowRepo,
   goalCheckout,
@@ -304,7 +304,7 @@ describe("multi-repo landing", () => {
     }
   });
 
-  it("missing task branch routes to the decider", async () => {
+  it("missing task branch routes to the settler", async () => {
     const { projects, goal } = makeWorkspace(2, [
       { id: "green", command: "true" },
     ]);
@@ -340,7 +340,7 @@ describe("multi-repo landing", () => {
       expect(merge!.cause?.kind).toBe("merge-failed");
       expect(merge!.cause?.detail).toContain("does not exist");
       const state = await taskStateOf(runtime, "orphan");
-      expect(state.phase).toBe("decide");
+      expect(state.phase).toBe("stopped-task-settler");
       expect(state.park).toBeUndefined();
       expect(state.pendingSignal?.kind).toBe("merge-failed");
     } finally {
@@ -450,7 +450,7 @@ describe("squash failure classification", () => {
         records,
         runtime.configs.process.flows,
       );
-      expect(state.tasks.orphan!.phase).toBe("decide");
+      expect(state.tasks.orphan!.phase).toBe("stopped-task-settler");
       expect(state.tasks.orphan!.pendingSignal?.kind).toBe("merge-failed");
       expect(
         next(state, runtime.limits, new Set()).some(

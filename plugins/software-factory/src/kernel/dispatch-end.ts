@@ -26,6 +26,7 @@ import {
   freshTurns,
   infraStopResult,
   maybeWaitForInfra,
+  ownerOnlyStopResult,
   waveResult,
 } from "./dispatch-infra-wait.js";
 import {
@@ -101,6 +102,8 @@ async function runStewardStage(
   if (steward.cancelled) {
     return waveResult(state, "cancelled", await freshTurns(state));
   }
+  const ownerOnly = ownerOnlyStopResult(state, await freshTurns(state));
+  if (ownerOnly) return ownerOnly;
   return steward.skipped ? undefined : "continue";
 }
 
@@ -286,6 +289,19 @@ async function runRecoveryStages(
   return undefined;
 }
 
+function immediateWaveStop(
+  state: DispatchState,
+  turnsUsed: number,
+): DispatchResult | undefined {
+  if (state.cancelled) return waveResult(state, "cancelled", turnsUsed);
+  if (hasStopFile(state.runtime)) {
+    return waveResult(state, "stop-file", turnsUsed, {
+      cause: stopFileCause(state.runtime),
+    });
+  }
+  return ownerOnlyStopResult(state, turnsUsed);
+}
+
 /**
  * Nothing is running and no candidate started. A task seen at the read
  * snapshot may have settled meanwhile, so that re-derives first. A transient
@@ -305,12 +321,8 @@ export async function waveEnd(
   const pm = await awaitPmTurn(state);
   if (pm.error !== undefined) return pollErrorResult(state, pm.error);
   if (pm.waited) return "continue";
-  if (state.cancelled) return waveResult(state, "cancelled", turnsUsed);
-  if (hasStopFile(state.runtime)) {
-    return waveResult(state, "stop-file", turnsUsed, {
-      cause: stopFileCause(state.runtime),
-    });
-  }
+  const stopped = immediateWaveStop(state, turnsUsed);
+  if (stopped) return stopped;
   const draining =
     state.drain !== undefined || Boolean(state.opts.signals?.shouldStop());
   const waited = await maybeWaitForInfra(state, turnsUsed, draining);

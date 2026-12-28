@@ -162,6 +162,7 @@ export function planInitialLease(
     deadLeaseIds: readonly number[];
     initialResources: MachineResourceSnapshot | undefined;
     joinOwner?: boolean;
+    heartbeatTtlMs?: number | undefined;
   },
 ) {
   const {
@@ -179,6 +180,7 @@ export function planInitialLease(
     deadLeaseIds,
     initialResources,
     joinOwner,
+    heartbeatTtlMs,
   } = input;
 
   deleteLeaseRows(tx, deadLeaseIds);
@@ -188,12 +190,14 @@ export function planInitialLease(
     currentPidNs: ownerPidNs,
     os,
   });
-  const covered = semaphores.filter((sem) =>
-    covering.coveredKeys.has(semaphoreKey(sem.scope, sem.name)),
-  );
-  const missing = semaphores.filter(
-    (sem) => !covering.coveredKeys.has(semaphoreKey(sem.scope, sem.name)),
-  );
+  const isCovered = (sem: NormalizedSemaphore): boolean => {
+    const key = semaphoreKey(sem.scope, sem.name);
+    return sem.allSlots
+      ? covering.coveredAllSlotsKeys.has(key)
+      : covering.coveredKeys.has(key);
+  };
+  const covered = semaphores.filter(isCovered);
+  const missing = semaphores.filter((sem) => !isCovered(sem));
   const effectiveMinimum = remainingResourceMinimum(
     request.minimum,
     covering.coveringReserved,
@@ -245,6 +249,10 @@ export function planInitialLease(
     waitLimitMs: request.waitLimitMs,
     minimum: effectiveMinimum,
     semaphores: missing,
+    coveringLeaseIds: covering.coveringLeaseIds,
+    ...(heartbeatTtlMs !== undefined
+      ? { heartbeatAt: enqueuedAt, expiresAt: enqueuedAt + heartbeatTtlMs }
+      : {}),
   });
   const conflicts = relevantConflicts(
     tryGrantQueue(tx, enqueuedAt, skipLimit, id, initialResources),

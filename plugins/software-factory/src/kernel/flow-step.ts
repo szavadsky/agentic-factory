@@ -1,21 +1,20 @@
 import type { Release } from "../core/semaphores-types.js";
 import { preexistingRed, recordedBaseGates } from "./baseline.js";
-import { BASELINE_INFRA_STEP } from "./baseline-state.js";
 import { waitForInFlightBaseChecks } from "./baseline-recheck.js";
-import { devCicdGateCatalog } from "./dev-cicd-gates.js";
-import { preexistingWithLedger } from "./gate-identity-ledger.js";
+import { BASELINE_INFRA_STEP } from "./baseline-state.js";
 import { makeCause } from "./cause.js";
 import { maybeReloadConfigs } from "./config-reload.js";
 import { withCutPreexisting } from "./cut-gates.js";
+import { devCicdGateCatalog } from "./dev-cicd-gates.js";
 import {
   admittedTarget,
-  deciderSession,
   followUpResume,
   isFixTurn,
   isRelaunchStep,
+  isTrivialImplementTurn,
   relaunchesDeNovo,
   relaunchRemedy,
-  isTrivialImplementTurn,
+  settlerSession,
   stepTarget,
   trivialResumeSession,
 } from "./flow-context.js";
@@ -35,6 +34,7 @@ import {
   recordSyncConflict,
   syncTaskBranch,
 } from "./flow-sync.js";
+import { turnTimeouts } from "./flow-timeouts.js";
 import { runTurn, settleAfterTurn, trackedTarget } from "./flow-turn.js";
 import { buildVars } from "./flow-turn-vars.js";
 import type {
@@ -44,10 +44,10 @@ import type {
   ResolvedTier,
   TurnTarget,
 } from "./flow-types.js";
-import { turnTimeouts } from "./flow-timeouts.js";
 import { openTaskWorktree } from "./flow-worktree.js";
+import { preexistingWithLedger } from "./gate-identity-ledger.js";
 import { abortMerge, prepareResolve } from "./merge-conflict.js";
-import { isDecideStep } from "./pending-signal.js";
+import { isStoppedTaskSettlerStep } from "./pending-signal.js";
 import { isAcceptanceStep, isVerdictStep } from "./review.js";
 import type { DrainController } from "./signals.js";
 import {
@@ -279,8 +279,8 @@ async function chooseSession(
     run.tier === undefined ? fresh : admittedTarget(runtime, fresh, run.tier);
   run.trivial = isTrivialImplementTurn(runtime, task, state, step.id);
   run.turnCwd = ensured.path;
-  if (isDecideStep(step)) {
-    run.session = await deciderSession(
+  if (isStoppedTaskSettlerStep(step)) {
+    run.session = await settlerSession(
       runtime,
       task,
       run.target,

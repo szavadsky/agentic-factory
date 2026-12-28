@@ -172,6 +172,6 @@ export async function finalizeTurn(
     statusSource(state.runtime),
     `record ${state.started.dir}`,
   );
-  // An overflow surviving de-novo retry is a decider signal raised by derive from the turn record; the agent layer never parks it.
+  // An overflow surviving de-novo retry is a settler signal raised by derive from the turn record; the agent layer never parks it.
   return { record, outcome: record.outcome, text: state.text };
 }

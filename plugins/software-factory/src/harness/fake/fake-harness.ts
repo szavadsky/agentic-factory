@@ -1,5 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
+import { reapSeamStrays } from "../../core/seam-processes.js";
+import { STOPPED_TASK_SETTLER_STEP } from "../../kernel/pending-signal.js";
 import type {
   AuthProbe,
   Caps,
@@ -20,7 +22,6 @@ import type {
   FakeTurnHandler,
   FakeTurnIdentity,
 } from "./types.js";
-import { reapSeamStrays } from "../../core/seam-processes.js";
 
 export type {
   FakeHarnessOptions,
@@ -126,7 +127,8 @@ const DEFAULT_FAKE_CAPS: Caps = {
 /**
 + * Recovers the turn's identity from `req.outcomePath`. Record directories are
 + * `NNNNN-i<iteration>[-<slug>]-<step>-r<round>`; agent steps are single
-+ * tokens, so the step is the last segment and the slug is the rest. Script
++ * tokens except the stopped-task settler's, so the step is that id or the
++ * last segment, and the slug is the rest. Script
 + * steps never reach the harness, so their dashed ids never appear here.
 + */
 export function fakeTurnIdentity(req: TurnRequest): FakeTurnIdentity {
@@ -138,6 +140,14 @@ export function fakeTurnIdentity(req: TurnRequest): FakeTurnIdentity {
       : outcomeDir,
   );
   const middle = record.replace(/^\d{5}-i\d+/, "").replace(/-r\d+$/, "");
+  if (middle.endsWith(`-${STOPPED_TASK_SETTLER_STEP}`)) {
+    return {
+      record,
+      slug:
+        middle.slice(1, -(STOPPED_TASK_SETTLER_STEP.length + 1)) || undefined,
+      step: STOPPED_TASK_SETTLER_STEP,
+    };
+  }
   const parts = middle.split("-").filter((part) => part.length > 0);
   if (parts.length === 0) return { record };
   const step = parts[parts.length - 1];

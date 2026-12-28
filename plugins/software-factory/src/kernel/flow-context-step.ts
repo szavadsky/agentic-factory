@@ -5,7 +5,6 @@
  */
 
 import type { SessionRef, StopRemedy } from "../harness/types.js";
-import { DECIDE_STEP, decideStep, isDecideStep } from "./pending-signal.js";
 import { isCrashStop, isRecoverySealedCrash } from "./cause.js";
 import {
   frontTarget,
@@ -13,10 +12,15 @@ import {
   lastFrontRecord,
 } from "./flow-context-front.js";
 import { resumePriors } from "./flow-context-history.js";
-import { bySeq } from "./record.js";
-import type { TurnTarget } from "./flow-types.js";
 import { repairFields, resolveTurn } from "./flow-context-targets.js";
+import type { TurnTarget } from "./flow-types.js";
 import { launchKindOf } from "./metrics.js";
+import {
+  isStoppedTaskSettlerStep,
+  STOPPED_TASK_SETTLER_STEP,
+  stoppedTaskSettlerStep,
+} from "./pending-signal.js";
+import { bySeq } from "./record.js";
 import {
   agentSteps,
   isAcceptanceStep,
@@ -41,9 +45,9 @@ export function flowOf(runtime: KernelRuntime, task: TaskFile): FlowDefinition {
 }
 
 export function findStep(flow: FlowDefinition, id: string): FlowStep {
-  // The decide turn is raised by a signal, never configured: it borrows the
+  // The settler turn is raised by a signal, never configured: it borrows the
   // reviewer's prompt role and alias without entering any step sequence.
-  if (id === DECIDE_STEP) return decideStep(flow);
+  if (isStoppedTaskSettlerStep(id)) return stoppedTaskSettlerStep(flow);
   const step = flow.steps.find((s) => s.id === id);
   if (!step) throw new Error(`flow has no step "${id}"`);
   return step;
@@ -66,9 +70,9 @@ function configuredAlias(
  * previous branch's tree, so the seam between ready steps is a gate too.
  */
 export function checksDue(flow: FlowDefinition, id: string): boolean {
-  // The decide turn reads the checks record already on the branch; it never
+  // The settler turn reads the checks record already on the branch; it never
   // gates the tree it produced no work on.
-  if (isDecideStep(id)) return false;
+  if (isStoppedTaskSettlerStep(id)) return false;
   // The resolve step is outside the agent sequence: its commit is the branch's
   // new tip, so the gates that decide the re-merge always run after it.
   if (id === "resolve") return true;
@@ -179,7 +183,7 @@ export function isTrivialImplementTurn(
  * revision, was a crash stop (sealed by recovery after the process died, or
  * reported by the harness). The next turn starts de novo with the resume
  * note, not from the stored session (a trivial turn keeps the front's, and a
- * decide turn its reviewer's): a crash may mean the session cannot be carried.
+ * settler turn its reviewer's): a crash may mean the session cannot be carried.
  */
 export function isRelaunchStep(
   records: readonly StepRecord[],
@@ -360,16 +364,16 @@ function stepPriorSession(
   alias: string,
   records: readonly StepRecord[],
 ): SessionRef | undefined {
-  const isDecide = isDecideStep(step);
+  const isSettler = isStoppedTaskSettlerStep(step);
   // A step the harness crashed relaunches de novo; see `relaunchesDeNovo`.
   if (
-    !isDecide &&
+    !isSettler &&
     relaunchesDeNovo(records, task.slug, step.id, task.revision)
   ) {
     return undefined;
   }
   const resumes =
-    isDecide ||
+    isSettler ||
     isAcceptanceStep(step) ||
     isRelaunchStep(records, task.slug, step.id, task.revision) ||
     isFixTurn(flow, state, step.id);
@@ -383,9 +387,12 @@ function stepPriorSession(
     resumePriors(records, task.slug, id)
       .filter((r) => r.alias === alias)
       .at(-1)?.session;
-  if (!isDecide) return forStep(step.id);
+  if (!isSettler) return forStep(step.id);
   const review = flow.steps.find((s) => s.review === true);
-  return (review ? forStep(review.id) : undefined) ?? forStep(DECIDE_STEP);
+  return (
+    (review ? forStep(review.id) : undefined) ??
+    forStep(STOPPED_TASK_SETTLER_STEP)
+  );
 }
 
 export function stepTarget(

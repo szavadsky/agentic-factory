@@ -13,14 +13,17 @@ import {
 } from "./flow-context.js";
 import { redGateCause, runTaskGates } from "./flow-gates.js";
 import { taskMeta } from "./flow-meta.js";
+import type { TaskActionResult } from "./flow-state.js";
 import {
   branchSyncDue,
   recordSyncConflict,
   syncTaskBranch,
 } from "./flow-sync.js";
-import type { TaskActionResult } from "./flow-state.js";
 import type { TaskMeta } from "./flow-types.js";
-import { isDecideStep, isLastDecideCall } from "./pending-signal.js";
+import {
+  isLastStoppedTaskSettlerCall,
+  isStoppedTaskSettlerStep,
+} from "./pending-signal.js";
 import { qaReportOf } from "./qa.js";
 import { appendDebt, appendPark } from "./record.js";
 import { isLastReviewCall, launchCounts } from "./review.js";
@@ -186,12 +189,12 @@ async function settleOutcome(
     );
     return true;
   }
-  // The decide turn's verdict is read by derive against its signal, never
+  // The settler turn's verdict is read by derive against its signal, never
   // parked or debited here — but an approve on the last call still leaves its
   // material concerns as debt.
-  if (isDecideStep(step)) {
+  if (isStoppedTaskSettlerStep(step)) {
     if (
-      isLastDecideCall(flow, state.decideCalls ?? 0) &&
+      isLastStoppedTaskSettlerCall(flow, state.settlerCalls ?? 0) &&
       outcome?.verdict === "approve" &&
       outcome.concerns.some((c) => c.dismiss !== "immaterial")
     ) {
@@ -200,7 +203,7 @@ async function settleOutcome(
         meta,
         outcome.concerns.filter((c) => c.dismiss !== "immaterial"),
         outcome.summary,
-        "last-call decide concerns recorded as debt",
+        "last-call settler concerns recorded as debt",
       );
     }
     return false;
@@ -240,7 +243,7 @@ async function settleOutcome(
 function qaStepOutcome(outcome: StepRecord["outcome"]): boolean {
   // A last-call change request is refused by the outcome validator; a record
   // that carries one still reaches derive, which raises the signal the
-  // decider answers.
+  // settler answers.
   return qaReportOf(outcome)?.verdict !== "accept";
 }
 
@@ -362,7 +365,7 @@ function skipGatesForEmptyFix(
   const recs = [...prior.filter((r) => r.slug === task.slug), record];
   const reduction = reduceTask(task, recs, flow);
   if (
-    reduction.phase === "decide" &&
+    reduction.phase === "stopped-task-settler" &&
     reduction.pendingSignal?.kind === "empty-diff"
   )
     return true;

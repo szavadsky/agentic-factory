@@ -76,7 +76,7 @@ function continuationCarryPart3() {
       ],
       flow,
     );
-    expect(reduction.phase).toBe("decide");
+    expect(reduction.phase).toBe("stopped-task-settler");
     expect(reduction.park).toBeUndefined();
     expect(reduction.pendingSignal).toEqual({
       kind: "empty-diff",
@@ -162,7 +162,7 @@ function continuationCarryPart6() {
       ],
       flow,
     );
-    expect(reduction.phase).toBe("decide");
+    expect(reduction.phase).toBe("stopped-task-settler");
     expect(reduction.park).toBeUndefined();
     expect(reduction.pendingSignal).toEqual({
       kind: "empty-diff",
@@ -229,7 +229,7 @@ function revisionAdvanceCarryPart1() {
       ],
       flow,
     );
-    expect(reduction.phase).toBe("decide");
+    expect(reduction.phase).toBe("stopped-task-settler");
     expect(reduction.park).toBeUndefined();
     expect(reduction.pendingSignal?.evidence).toContain("already on the head");
   });
@@ -250,7 +250,7 @@ function revisionAdvanceCarryPart2() {
       ],
       flow,
     );
-    expect(reduction.phase).toBe("decide");
+    expect(reduction.phase).toBe("stopped-task-settler");
     expect(reduction.park).toBeUndefined();
     expect(reduction.pendingSignal?.evidence).toContain("committed no changes");
   });

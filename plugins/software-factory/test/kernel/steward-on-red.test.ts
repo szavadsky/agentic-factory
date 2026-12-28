@@ -23,7 +23,7 @@ import {
   cleanupFlowRepo,
   goalCheckout,
   makeRuntime,
-  scriptDecider,
+  scriptSettler,
   setupFlowRepo,
   whenTurn,
   writeTask,
@@ -91,7 +91,7 @@ function scriptRedAfterMerge(
     },
     { when: whenTurn({ step: "review" }), fallback: true },
   );
-  scriptDecider(harness, {
+  scriptSettler(harness, {
     summary: "the merged result is red; the steward owns the repair",
     verdict: "reject",
   });

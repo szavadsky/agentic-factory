@@ -310,16 +310,18 @@ interface StepEscalation {
   alias: string;
 }
 
-/** The decide turn's own change-request budget. */
-interface DecideBudget {
-  /** Change requests the decide turn may issue before its call is the last one. */
+/** The stopped-task settler turn's own budget and alias. */
+interface StoppedTaskSettlerConfig {
+  /** Change requests the settler turn may issue before its call is the last one. */
   changeRequests: number;
+  /** Own alias for the settler turn; absent borrows the review step's alias. */
+  alias?: string;
 }
 
 export interface FlowDefinition {
   steps: FlowStep[];
-  /** The kernel raises the decide turn, so its bound is flow config, not a step. */
-  decide?: DecideBudget;
+  /** The kernel raises the settler turn, so its config is flow config, not a step. */
+  "stopped-task-settler"?: StoppedTaskSettlerConfig;
   /**
    * Flow-shape flag the loader sets: a config that names any `after` edge.
    * Derive and gate dispatch only branch on it; a plain listing keeps the

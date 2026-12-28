@@ -1,6 +1,6 @@
 /**
  * The empty-diff rules of a reduction: what a zero-edit productive turn
- * means — nothing, a first zero-edit gate fix, or the decider's signal — and
+ * means — nothing, a first zero-edit gate fix, or the settler's signal — and
  * whether the turn stops or advances.
  */
 import { upscopeRaised } from "./cause.js";
@@ -81,7 +81,7 @@ function emptyFixEvidence(state: ReduceState, rec: StepRecord): string {
 }
 
 /**
- * What an empty productive turn means: nothing, a first zero-edit gate fix, or the decider's signal.
+ * What an empty productive turn means: nothing, a first zero-edit gate fix, or the settler's signal.
  * An upscope-raised turn advances like a productive turn: what it leaves mergeable is settled at merge, never by an empty-diff signal.
  */
 export function classifyEmptyDiff(
@@ -118,7 +118,7 @@ export function classifyEmptyDiff(
   };
 }
 
-/** A mechanical signal replaces the kernel park: the decide turn owns the call. */
+/** A mechanical signal replaces the kernel park: the settler turn owns the call. */
 function raiseSignal(
   context: ReduceContext,
   state: ReduceState,

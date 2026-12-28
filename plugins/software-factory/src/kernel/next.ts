@@ -2,7 +2,10 @@ import { makeCause } from "./cause.js";
 import { CICD_REPAIR_TYPE } from "./cicd-repair-types.js";
 import { milestoneMembers } from "./derive/shared.js";
 import { DEV_PIPELINE_RUNNING_KEY } from "./dev-cicd-types.js";
-import { DECIDE_STEP } from "./pending-signal.js";
+import {
+  isStoppedTaskSettlerStep,
+  STOPPED_TASK_SETTLER_STEP,
+} from "./pending-signal.js";
 import { agentSteps } from "./review.js";
 import { baseFinding, taskStatuses } from "./tasks.js";
 import type {
@@ -53,7 +56,7 @@ function agentStepAction(
       makeCause("stuck", `flow "${task.flow}" has no step "${task.phase}"`),
     );
   // A spent round bound raises a signal in derive, never a park here: the
-  // decider owns the limit.
+  // settler owns the limit.
   return { kind: "step", slug, step: step.id, round: task.round };
 }
 
@@ -63,7 +66,12 @@ function readyTaskAction(
   limits: Limits,
 ): Action {
   if (task.pendingSignal)
-    return { kind: "step", slug, step: DECIDE_STEP, round: task.round };
+    return {
+      kind: "step",
+      slug,
+      step: STOPPED_TASK_SETTLER_STEP,
+      round: task.round,
+    };
   if (task.park) return park(slug, task.park);
   const flow = limits.flows[task.flow];
   if (!flow)
@@ -106,7 +114,7 @@ function blockedDependents(tasks: State["tasks"]): Map<string, number> {
  * Merge-side work: the next action lands, resolves or repairs a branch that
  * already exists instead of opening a fresh development turn. Started work
  * owns a branch already — a fix round, review, checks, a merge step, conflict
- * resolution, a gate-failure rerun or a decide unblock — and an unstarted
+ * resolution, a gate-failure rerun or a settler unblock — and an unstarted
  * `base:` task is a park continuation once its base task is actually parked.
  */
 function mergeSide(task: TaskState, tasks: State["tasks"]): boolean {
@@ -125,7 +133,7 @@ function mergeSide(task: TaskState, tasks: State["tasks"]): boolean {
 /**
  * How deep a started task is in its flow: the agent-step index, so a review
  * turn outranks QA and QA outranks implement. Script phases past the agent
- * sequence sort deeper still — a decide unblock, then landing work (merge,
+ * sequence sort deeper still — a settler unblock, then landing work (merge,
  * conflict resolve, spike finish) — while `checks` (productive work done,
  * gates pending) reads as deep as the first step. Terminal and unknown phases
  * sort below every step; they park rather than dispatch.
@@ -138,7 +146,7 @@ function flowDepth(
   const at = steps.findIndex((step) => step.id === task.phase);
   if (at >= 0) return at;
   if (task.phase === "checks") return 0;
-  if (task.phase === DECIDE_STEP) return steps.length;
+  if (isStoppedTaskSettlerStep(task.phase)) return steps.length;
   if (
     task.phase === "merge" ||
     task.phase === "resolve" ||

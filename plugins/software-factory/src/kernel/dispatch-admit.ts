@@ -30,6 +30,7 @@ import {
   launchBoundCause,
   stopFileCause,
 } from "./launch-bounds.js";
+import { hasOwnerOnlyFault } from "./owner-only-faults.js";
 import { loadPriceTable } from "./openrouter.js";
 import {
   availableAgentTier,
@@ -280,7 +281,12 @@ export async function admitAction(
   }
   if (runningAtRead.has(action.slug) || state.running.has(action.slug))
     return false;
-  if (state.cancelled || !dispatchable(state, action.slug)) return false;
+  if (
+    state.cancelled ||
+    hasOwnerOnlyFault(state.runtime) ||
+    !dispatchable(state, action.slug)
+  )
+    return false;
   // A signal or stop file raised while a turn was awaited must refuse the next start.
   if (state.drain === undefined && state.opts.signals?.shouldStop()) {
     state.drain = makeCause("boundary", "signal: drain requested");

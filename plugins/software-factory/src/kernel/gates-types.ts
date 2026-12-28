@@ -112,7 +112,7 @@ export interface GateArtifacts {
 
 export interface GateReports {
   contents: Pick<GateArtifacts, "junit" | "ctrf" | "sarif" | "conditions">;
-  /** A missing, empty or unreadable report is a note, never the decider. */
+  /** A missing, empty or unreadable report is a note, never the settler. */
   note?: string;
   /** Error findings inside a well-formed junit, ctrf or sarif report are part of the verdict alongside the exit code. */
   reportDecides: boolean;

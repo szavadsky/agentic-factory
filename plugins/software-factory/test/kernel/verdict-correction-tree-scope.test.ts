@@ -1,7 +1,12 @@
 import { describe, expect, it } from "bun:test";
 import { derive } from "../../src/kernel/derive.js";
 import type { StepRecord } from "../../src/kernel/types.js";
-import { decide, doneCheck, qaRecord, review } from "./derive-builders.js";
+import {
+  doneCheck,
+  qaRecord,
+  review,
+  settlerVerdict,
+} from "./derive-builders.js";
 import { rec, script, task } from "./helpers.js";
 
 const flow = {
@@ -99,7 +104,7 @@ describe("the verdict-correction tree exemption is scoped to the correction roun
       implement(1, "tree-1", 1),
       greenChecks(2, "tree-1"),
       reviewApprove(3, "tree-2", 1),
-      { ...decide(4, "changes"), tree: "tree-2", commit: "c4" },
+      { ...settlerVerdict(4, "changes"), tree: "tree-2", commit: "c4" },
       implement(5, "tree-1", 2),
       greenChecks(6, "tree-1"),
       reviewChanges(7, "tree-1", 2),
@@ -108,7 +113,7 @@ describe("the verdict-correction tree exemption is scoped to the correction roun
       reviewChanges(10, "tree-2", 3),
       implement(11, "tree-1", 4),
     ]);
-    expect(state.phase).toBe("decide");
+    expect(state.phase).toBe("stopped-task-settler");
     expect(state.park).toBeUndefined();
     expect(state.pendingSignal).toEqual({
       kind: "no-progress",
@@ -122,7 +127,7 @@ describe("the verdict-correction tree exemption is scoped to the correction roun
       greenChecks(2, "tree-1"),
       { ...qaRecord(3, "accept", 1), tree: "tree-1", commit: "c3" },
       reviewApprove(4, "tree-2", 1),
-      { ...decide(5, "changes"), tree: "tree-2", commit: "c5" },
+      { ...settlerVerdict(5, "changes"), tree: "tree-2", commit: "c5" },
     ];
     const corrected = qaStateOf([
       ...correction,
@@ -150,7 +155,7 @@ describe("the verdict-correction tree exemption is scoped to the correction roun
       implement(1, "tree-1", 1),
       greenChecks(2, "tree-1"),
       reviewApprove(3, "tree-2", 1),
-      { ...decide(4, "changes"), tree: "tree-2", commit: "c4" },
+      { ...settlerVerdict(4, "changes"), tree: "tree-2", commit: "c4" },
       implement(5, "tree-1", 2),
       greenChecks(6, "tree-1"),
       reviewChanges(7, "tree-1", 2),
@@ -158,7 +163,7 @@ describe("the verdict-correction tree exemption is scoped to the correction roun
       greenChecks(9, "tree-3"),
       reviewApprove(10, "tree-4", 3),
     ]);
-    expect(blocked.phase).toBe("decide");
+    expect(blocked.phase).toBe("stopped-task-settler");
     expect(blocked.pendingSignal?.kind).toBe("verdict-edit");
     expect(blocked.pendingSignal?.evidence).toContain("tree-3 -> tree-4");
     expect(blocked.status).not.toBe("merged");
@@ -167,14 +172,14 @@ describe("the verdict-correction tree exemption is scoped to the correction roun
       implement(1, "tree-1", 1),
       greenChecks(2, "tree-1"),
       reviewApprove(3, "tree-2", 1),
-      { ...decide(4, "changes"), tree: "tree-2", commit: "c4" },
+      { ...settlerVerdict(4, "changes"), tree: "tree-2", commit: "c4" },
       implement(5, "tree-1", 2),
       greenChecks(6, "tree-1"),
       reviewChanges(7, "tree-1", 2),
       implement(8, "tree-3", 3),
       greenChecks(9, "tree-3"),
       reviewApprove(10, "tree-4", 3),
-      { ...decide(11, "changes", 3), tree: "tree-4", commit: "c11" },
+      { ...settlerVerdict(11, "changes", 3), tree: "tree-4", commit: "c11" },
       implement(12, "tree-3", 4),
       greenChecks(13, "tree-3"),
       reviewApprove(14, "tree-3", 4),
@@ -189,14 +194,14 @@ describe("the verdict-correction tree exemption is scoped to the correction roun
       implement(1, "tree-1", 1),
       greenChecks(2, "tree-1"),
       reviewApprove(3, "tree-2", 1),
-      { ...decide(4, "changes"), tree: "tree-2", commit: "c4" },
+      { ...settlerVerdict(4, "changes"), tree: "tree-2", commit: "c4" },
       implement(5, "tree-1", 2),
       checksRed(6),
       implement(7, "tree-2", 2),
       checksRed(8),
       implement(9, "tree-1", 2),
     ]);
-    expect(state.phase).toBe("decide");
+    expect(state.phase).toBe("stopped-task-settler");
     expect(state.park).toBeUndefined();
     expect(state.pendingSignal).toEqual({
       kind: "no-progress",

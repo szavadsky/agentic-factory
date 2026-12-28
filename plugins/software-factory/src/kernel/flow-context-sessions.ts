@@ -17,9 +17,9 @@ import type {
   TrivialResume,
   TurnTarget,
 } from "./flow-types.js";
-import { DECIDE_STEP } from "./pending-signal.js";
-import { bySeq, scriptMeta } from "./record.js";
+import { STOPPED_TASK_SETTLER_STEP } from "./pending-signal.js";
 import type { PromptLibrary } from "./prompts.js";
+import { bySeq, scriptMeta } from "./record.js";
 import { resumeBlocker, sessionBlocker, sessionCacheHot } from "./sessions.js";
 import type {
   FlowStep,
@@ -161,10 +161,10 @@ export async function followUpResume(
 }
 
 /**
- * The session the decide turn continues: the task's reviewer session when one
- * exists, else the decide turn's own prior session, else a fresh reviewer turn.
+ * The session the settler turn continues: the task's reviewer session when one
+ * exists, else the settler turn's own prior session, else a fresh reviewer turn.
  */
-export async function deciderSession(
+export async function settlerSession(
   runtime: KernelRuntime,
   task: TaskFile,
   target: TurnTarget,
@@ -189,7 +189,15 @@ export async function deciderSession(
         );
   return (
     reviewer ??
-    followUpSession(runtime, task, target, DECIDE_STEP, meta, records, worktree)
+    followUpSession(
+      runtime,
+      task,
+      target,
+      STOPPED_TASK_SETTLER_STEP,
+      meta,
+      records,
+      worktree,
+    )
   );
 }
 

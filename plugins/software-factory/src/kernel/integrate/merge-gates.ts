@@ -11,7 +11,7 @@ import {
   runGates,
   stampAttribution,
 } from "../gates.js";
-import { markInfraGates } from "../infra-gates.js";
+import { markInfraGates, recoverDiskFullChecks } from "../infra-gates.js";
 import { fastTierOnly } from "../slow-fast.js";
 import { adjudicateInfraChecks, rerunGateSubset } from "../infra-verdict.js";
 import { taskArchitect } from "../tasks.js";
@@ -86,6 +86,33 @@ async function settleMergeChecks(
       owner: task.slug,
     });
     markInfraGates(ran);
+    const recovered = await recoverDiskFullChecks(
+      runtime,
+      gateCwd,
+      ran,
+      (targets) =>
+        runGates(runtime, gateCwd, {
+          ...fastTierOnly(runtime),
+          only: targets,
+          owner: task.slug,
+        }),
+    );
+    ran = recovered.checks;
+    if (recovered.ownerOnly) {
+      record = await finishChecks(gate, ran, {
+        preexisting,
+        tree: mergedTree,
+      });
+      await removeMergeScratches(runtime, scratchSlot);
+      return {
+        kind: "infra",
+        infra: {
+          kind: "infra",
+          cause: "crash",
+          details: recovered.ownerOnly.message,
+        },
+      };
+    }
     if (task.advisory) ran = advisoryChecks(ran);
     ran = await rerunMergeGates(
       runtime,

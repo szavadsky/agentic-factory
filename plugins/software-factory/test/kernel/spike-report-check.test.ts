@@ -6,14 +6,14 @@ import {
   type FakeHarness,
   fakeTurnResult,
 } from "../../src/harness/fake/index.js";
-import { formatCause } from "../../src/kernel/cause.js";
-import { depFindingsText } from "../../src/kernel/dep-findings.js";
 import {
   spikeAnswer,
   spikeFindings,
 } from "../../src/kernel/boundary-context.js";
-import { appendFinish } from "../../src/kernel/record.js";
+import { formatCause } from "../../src/kernel/cause.js";
+import { depFindingsText } from "../../src/kernel/dep-findings.js";
 import { loadPromptLibrary } from "../../src/kernel/prompts.js";
+import { appendFinish } from "../../src/kernel/record.js";
 import {
   checkSpikeReport,
   SPIKE_REPORT_CHECK,
@@ -31,7 +31,7 @@ import { stateOf } from "./continuation-helpers.js";
 import { rec, task } from "./helpers.js";
 import {
   cleanupFlowRepo,
-  scriptDecider,
+  scriptSettler,
   scriptStallLeave,
   setupFlowRepo,
   whenTurn,
@@ -336,7 +336,7 @@ function spikeReportCheckPart1() {
             );
             return fakeTurnResult(req);
           },
-          { when: whenTurn({ step: "decide" }) },
+          { when: whenTurn({ step: "stopped-task-settler" }) },
         );
         implementTurn(harness, "no-report", "wrote it down", "# Finding\nA.\n");
         approveTurn(harness);
@@ -346,7 +346,7 @@ function spikeReportCheckPart1() {
         expect(names(records)).toEqual([
           "implement",
           "checks",
-          "decide",
+          "stopped-task-settler",
           "implement",
           "checks",
           "review",
@@ -378,7 +378,7 @@ function spikeReportCheckPart2() {
             n === 4 ? "  \n\t\n" : undefined,
           );
         }
-        scriptDecider(harness, {
+        scriptSettler(harness, {
           summary: "the report is empty; the spike cannot ship",
           verdict: "reject",
         });

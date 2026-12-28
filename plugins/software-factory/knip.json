@@ -15,7 +15,6 @@
     "src/core/os/console-wrapper.ts",
     "src/dashboard/server-entry.ts",
     "src/dashboard/web/app.js",
-    "src/harness/acpx/raw-launcher.ts",
-    "test/setup/raw-lease-watcher.ts"
+    "src/harness/acpx/raw-launcher.ts"
   ]
 }

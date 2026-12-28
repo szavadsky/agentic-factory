@@ -6,7 +6,6 @@
  */
 import type { Finding } from "../findings.js";
 import { resolveRoleAlias } from "../role-alias.js";
-import { DEFAULT_FLOW } from "../tasks.js";
 import {
   BOUNDARY_STEPS,
   BUILTIN_INGESTION_IDS,
@@ -56,16 +55,17 @@ function packprepRuns(process: ProcessConfig): boolean {
 }
 
 /**
- * Task flows the launch can actually run: those a configured task type names,
- * plus the legacy default flow unnamed task files still resolve to.
+ * Task flows the launch can actually run: configured flows named by live task
+ * files or configured task types.
  */
-function activeTaskFlows(process: ProcessConfig): Set<string> {
+function activeTaskFlows(
+  process: ProcessConfig,
+  taskFlows?: ReadonlySet<string>,
+): Set<string> {
   const names = new Set<string>();
-  if (Object.keys(process.taskTypes).length === 0) {
-    for (const name of Object.keys(process.flows)) names.add(name);
-    return names;
+  for (const name of taskFlows ?? []) {
+    if (Object.hasOwn(process.flows, name)) names.add(name);
   }
-  if (Object.hasOwn(process.flows, DEFAULT_FLOW)) names.add(DEFAULT_FLOW);
   for (const type of Object.values(process.taskTypes)) {
     if (Object.hasOwn(process.flows, type.flow)) names.add(type.flow);
   }
@@ -122,8 +122,9 @@ function noteTaskFlows(
   process: ProcessConfig,
   aliases: ConfigBundle["run"]["aliases"],
   note: NoteAlias,
+  taskFlows?: ReadonlySet<string>,
 ): void {
-  const flows = activeTaskFlows(process);
+  const flows = activeTaskFlows(process, taskFlows);
   for (const [name, flow] of Object.entries(process.flows)) {
     if (!flows.has(name)) continue;
     for (const step of flow.steps) {
@@ -148,12 +149,14 @@ function noteIngestion(
 
 /**
  * The roles the effective config needs: primary aliases of active boundary,
- * architecture, PM, task-flow and ingestion steps. Alternates, escalations and
- * follow-ups are excluded, as are steps switched off by config.
+ * architecture, PM, task-flow and ingestion steps, including flows named by
+ * live task files. Alternates, escalations and follow-ups are excluded, as are
+ * steps switched off by config.
  */
 export function effectiveFlow(
   configs: ConfigBundle,
   slowFastMode?: SlowFastMode,
+  taskFlows?: ReadonlySet<string>,
 ): EffectiveFlow {
   const { process, run } = configs;
   const needed = new Map<string, string>();
@@ -165,7 +168,7 @@ export function effectiveFlow(
   noteBoundary(configs, slowFastMode, note);
   noteArchitecture(process, run.aliases, note);
   notePm(process, run.aliases, note);
-  noteTaskFlows(process, run.aliases, note);
+  noteTaskFlows(process, run.aliases, note, taskFlows);
   noteIngestion(process, run.aliases, note);
   return {
     needed,

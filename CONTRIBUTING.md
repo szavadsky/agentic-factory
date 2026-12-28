@@ -66,8 +66,11 @@ bun run schema-validation  # bun src/schema-check.ts
 bun scripts/run-tests-cached.ts --suite fast
 ```
 
-`bun run test:gate` runs the full no-model suite (`bun scripts/run-tests.ts`);
-`bun run test` runs the whole suite directly. Each test file runs under its
+`bun run test:gate` and `bun run test` both run the full no-model suite
+through the gated runner (`bun scripts/run-tests.ts`): they wait for the
+tests-gate lease, honor the quarantine list and exit 126 when admission is
+refused or times out. `bun run test:raw` (`bun test --parallel`) is the direct
+form. Each test file runs under its
 suite's `hangBoundSec` (`config/test-suites.json`); give a case its own
 timeout only when timing is what it asserts.
 

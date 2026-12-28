@@ -3,26 +3,17 @@ import { afterEach, describe, expect, it } from "bun:test";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { readMachineCapacity } from "../../src/core/lease-resources.js";
 import {
   acquireLease,
   LeaseImpossibleMinimumError,
   LeaseWaitTimeoutError,
   readLeaseStoreStatus,
 } from "../../src/core/lease-store.js";
-import type { MachineResourceSnapshot } from "../../src/core/lease-store-types.js";
-import {
-  configFilePaths,
-  loadConfigs,
-  repoTarget,
-} from "../../src/kernel/config.js";
 import { repoConfigSchema } from "../../src/kernel/config/repo-schema.js";
 import { derive } from "../../src/kernel/derive.js";
-import { nonModelFindings } from "../../src/kernel/preflight/non-model.js";
-import { resourceMinimumFindings } from "../../src/kernel/preflight/resource-findings.js";
 import { statusSchema } from "../../src/kernel/status-schema.js";
 import { buildStatus } from "../../src/kernel/status.js";
-import type { ConfigBundle } from "../../src/kernel/types.js";
+import { makeSnapshot } from "../helpers/resource-fixtures.js";
 
 const tempDirs: string[] = [];
 
@@ -34,45 +25,6 @@ function makeTempDir(prefix = "lease-resources-"): string {
 
 function makeDbPath(): string {
   return path.join(makeTempDir(), "leases.sqlite");
-}
-
-function makeSnapshot(
-  overrides: Partial<MachineResourceSnapshot> = {},
-): MachineResourceSnapshot {
-  return {
-    totalCores: 8,
-    totalMemoryMb: 16_384,
-    freeCores: 6,
-    freeMemoryMb: 10_240,
-    freeCpuPercent: 75,
-    ...overrides,
-  };
-}
-
-function makeConfigs(gates: ConfigBundle["repo"]["gates"]): ConfigBundle {
-  return {
-    repo: {
-      baseBranch: "main",
-      artifactRoot: ".factory/artifacts",
-      setup: [],
-      gates,
-      semaphores: [],
-      requireGates: false,
-      gateBaseline: false,
-    },
-    process: {
-      taskTypes: {},
-      flows: {},
-      boundary: {},
-      semaphores: [],
-    },
-    run: {
-      aliases: {},
-      harnesses: {},
-      limits: { maxParallel: 1 },
-      semaphores: [],
-    },
-  } as unknown as ConfigBundle;
 }
 
 const tick = (ms = 20): Promise<void> =>
@@ -388,59 +340,6 @@ describe("gate resource minimum schema and pre-flight", () => {
         gates: [{ id: "bad", command: "true", minimum: { gpu: 1 } }],
       }),
     ).toThrow();
-  });
-
-  it("reports gate minimums this machine can never meet in pre-flight", async () => {
-    const repoFile = "/repo/.factory/repo.yaml";
-    const capacity = { totalCores: 4, totalMemoryMb: 8_192 };
-    const configs = makeConfigs([
-      {
-        id: "ok",
-        command: "true",
-        minimum: { cores: 4, memoryMb: 8_192, cpuPercent: 100 },
-      },
-      {
-        id: "too-big",
-        command: "true",
-        minimum: { cores: 8, memoryMb: 16_384 },
-      },
-    ]);
-
-    const findings = resourceMinimumFindings(configs, repoFile, capacity);
-    expect(findings).toHaveLength(2);
-    expect(findings.map((f) => f.key)).toEqual([
-      "gates.too-big.minimum.cores",
-      "gates.too-big.minimum.memoryMb",
-    ]);
-    expect(findings.every((f) => f.scope === undefined)).toBe(true);
-
-    // Non-model pre-flight integrates the check against the real host capacity.
-    const host = readMachineCapacity();
-    const root = makeTempDir("preflight-min-");
-    fs.mkdirSync(path.join(root, ".factory"), { recursive: true });
-    fs.writeFileSync(
-      path.join(root, ".factory", "repo.yaml"),
-      [
-        "baseBranch: main",
-        "gates:",
-        "  - id: huge",
-        '    command: "true"',
-        "    minimum:",
-        `      cores: ${host.totalCores + 1}`,
-        `      memoryMb: ${host.totalMemoryMb + 1_024}`,
-        "",
-      ].join("\n"),
-      "utf8",
-    );
-    const target = repoTarget(root);
-    const files = configFilePaths(target);
-    const hostConfigs = loadConfigs(target);
-    const result = await nonModelFindings({ configs: hostConfigs, files });
-    const resourceFindings = result.findings.filter((f) =>
-      f.key.startsWith("gates.huge.minimum."),
-    );
-    expect(resourceFindings).toHaveLength(2);
-    expect(resourceFindings.every((f) => f.scope === undefined)).toBe(true);
   });
 });
 

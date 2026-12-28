@@ -14,7 +14,10 @@ import { acceptanceBase } from "./flow-range.js";
 import type { StepRun } from "./flow-state.js";
 import { goalChangeNote } from "./goal-change-note.js";
 import { mergeConflictAsk, resolveVars } from "./merge-conflict.js";
-import { isDecideStep, isLastDecideCall } from "./pending-signal.js";
+import {
+  isLastStoppedTaskSettlerCall,
+  isStoppedTaskSettlerStep,
+} from "./pending-signal.js";
 import {
   isAcceptanceStep,
   isAdjudicatorStep,
@@ -89,7 +92,7 @@ export async function buildVars(run: StepRun): Promise<void> {
 
 /** Author and reviewer turns carry the goal changes the tree no longer has. */
 async function setGoalChangeNote(run: StepRun): Promise<void> {
-  if (isAdjudicatorStep(run.step) || isDecideStep(run.step)) return;
+  if (isAdjudicatorStep(run.step) || isStoppedTaskSettlerStep(run.step)) return;
   run.goalNote = await goalChangeNote(
     run.runtime,
     run.records,
@@ -118,13 +121,13 @@ async function setRangeVars(run: StepRun, vars: Record<string, string>) {
 /** The acceptance's round budget and last-call flag, or the gate fix's last call. */
 function setLastCallVars(run: StepRun, vars: Record<string, string>): void {
   const { step, state } = run;
-  // The decide turn's last call closes the verdicts; a review turn's counts
+  // The settler turn's last call closes the verdicts; a review turn's counts
   // its change requests.
   const acceptance = isAcceptanceStep(step);
   run.lastCall =
     acceptance &&
-    (isDecideStep(step)
-      ? isLastDecideCall(run.flow, state.decideCalls ?? 0)
+    (isStoppedTaskSettlerStep(step)
+      ? isLastStoppedTaskSettlerCall(run.flow, state.settlerCalls ?? 0)
       : isLastReviewCall(
           step,
           launchCounts(state.launches, step.id).changeRequests,
