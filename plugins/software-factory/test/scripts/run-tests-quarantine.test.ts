@@ -147,15 +147,9 @@ describe("tests gate runner quarantine", () => {
   function runGate(pkg: string, args: string[]) {
     const junit = path.join(makeTmp("quarantine-junit-"), "junit.xml");
     const env = { ...process.env };
-    delete env.FACTORY_TEST_SLOT_HELD;
-    delete env.FACTORY_TEST_SLOT_RUNNER;
     delete env.FACTORY_GATE_CPUS;
     delete env.FACTORY_RUN_WAITS_PATH;
     delete env.FACTORY_RUN_BUDGET;
-    env.FACTORY_TEST_SLOT_DIR = path.join(
-      makeTmp("quarantine-slots-"),
-      "slots",
-    );
     env.FACTORY_JUNIT_PATH = junit;
     const result = spawnSync(
       process.execPath,

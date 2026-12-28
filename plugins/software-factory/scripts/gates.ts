@@ -90,6 +90,11 @@ function gateCommands(gate: string): (readonly string[])[] {
   return [...commandsFor(gate)];
 }
 
+/** Whether a gate mode runs slow suites (the `tests` gate or `all`). */
+function runsSlowSuites(commands: readonly (readonly string[])[]): boolean {
+  return commands.some((args) => args[0] === "run" && args[1] === "test:gate");
+}
+
 /** Copies the package tree without node_modules/.git, as tar's excludes did. */
 function exportPackage(pkg: string, destination: string): void {
   for (const entry of fs.readdirSync(pkg, { withFileTypes: true })) {
@@ -267,6 +272,7 @@ async function main(): Promise<number> {
   const lease = await acquireTestsGateLease({
     declaredIn: import.meta.path,
     label: "gates",
+    slow: runsSlowSuites(commands),
   });
   const tmpRoot = (process.env.TMPDIR || os.tmpdir()).replace(/\/+$/, "");
   const tmp = fs.mkdtempSync(`${tmpRoot}/factory-gates.`);
@@ -309,7 +315,7 @@ async function main(): Promise<number> {
     }
     return 0;
   } finally {
-    await lease.release();
+    await lease?.release();
     try {
       fs.rmSync(tmp, {
         recursive: true,

@@ -2,7 +2,7 @@
 
 import os from "node:os";
 import type { Semaphores } from "../core/semaphores.js";
-import { GATE_CPUS_ENV } from "../core/test-slots.js";
+import { GATE_CPUS_ENV } from "../core/tests-gate.js";
 
 /**
  * The share of the host one gate command may use: its cores divided by the

@@ -340,6 +340,7 @@ export function findCoveringLeases(
     startPid: number;
     currentPidNs: string | undefined;
     os: LeaseOsProbes;
+    liveLeaseIds?: ReadonlySet<number>;
   },
 ): {
   coveringLeaseIds: number[];
@@ -361,7 +362,11 @@ export function findCoveringLeases(
         WHERE state = 'held'
         ORDER BY id ASC`,
     )
-    .all();
+    .all()
+    .filter(
+      (row) =>
+        input.liveLeaseIds === undefined || input.liveLeaseIds.has(row.id),
+    );
   if (heldRows.length === 0) {
     return {
       coveringLeaseIds: [],

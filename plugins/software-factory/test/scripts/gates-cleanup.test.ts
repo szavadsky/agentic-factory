@@ -368,7 +368,6 @@ describe("tests runner scratch reclamation", () => {
       TMPDIR: root,
       TMP: root,
       TEMP: root,
-      FACTORY_TEST_SLOT_HELD: "1",
     };
     // Gate-report env vars set by a wrapping gates run must not leak
     // into the child runner: its report would go to the outer sink.

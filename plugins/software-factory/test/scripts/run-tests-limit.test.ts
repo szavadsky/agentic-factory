@@ -36,7 +36,6 @@ function writePassingTest(root: string, name: string): void {
 }
 
 function runnerEnv(
-  root: string,
   extra: Record<string, string | undefined>,
 ): NodeJS.ProcessEnv {
   const env: NodeJS.ProcessEnv = {
@@ -51,10 +50,7 @@ function runnerEnv(
     [RUN_BUDGET_ENV]: undefined,
     [RUN_WAITS_PATH_ENV]: undefined,
     [TEST_DURATIONS_PATH_ENV]: undefined,
-    FACTORY_TEST_SLOTS: "1",
     FACTORY_GATE_CPUS: "1",
-    FACTORY_TEST_SLOT_HELD: "1",
-    FACTORY_TEST_SLOT_DIR: path.join(root, "slots"),
     ...extra,
   };
   return env;
@@ -68,7 +64,7 @@ function runRunner(
   const result = spawnSync(process.execPath, [RUNNER, ...args], {
     cwd: root,
     encoding: "utf8",
-    env: runnerEnv(root, extra),
+    env: runnerEnv(extra),
   });
   return {
     code: result.status ?? -1,
@@ -160,7 +156,6 @@ describe("computed run limit in the tests runner", () => {
     writePassingTest(root, "only.test.ts");
     const waitsPath = path.join(root, "waits.jsonl");
     const run = runRunner(root, ["only.test.ts"], {
-      FACTORY_TEST_SLOT_HELD: undefined,
       [RUN_BUDGET_ENV]: encodeRunBudget({
         version: 1,
         limitMs: 600_000,

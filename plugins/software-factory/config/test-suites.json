@@ -22,6 +22,7 @@
         "test/core/checks/junit.test.ts",
         "test/core/lease-resources.test.ts",
         "test/core/lease-store-backpressure.test.ts",
+        "test/core/lease-store-coverage.test.ts",
         "test/core/lease-store-lifecycle.test.ts",
         "test/core/lease-store-nested-resources.test.ts",
         "test/core/lease-store-nested-runners.test.ts",
@@ -749,7 +750,7 @@
     },
     {
       "name": "runtime-harness",
-      "description": "Runtime and harness behaviour: OS, process and git seams, test slots, harness adapters, sandboxing, LSP launchers, shutdown and shared fixtures.",
+      "description": "Runtime and harness behaviour: OS, process and git seams, tests-gate leases, harness adapters, sandboxing, LSP launchers, shutdown and shared fixtures.",
       "hangBoundSec": 600,
       "files": [
         "test/core/checks/findings.test.ts",
@@ -772,7 +773,6 @@
         "test/core/seam-signal-proof.test.ts",
         "test/core/seam-sweep-ownership.test.ts",
         "test/core/shell-scratch.test.ts",
-        "test/core/test-slots.test.ts",
         "test/core/window-loss-evidence.test.ts",
         "test/core/window-observer.test.ts",
         "test/env-allowlist.test.ts",
@@ -833,6 +833,7 @@
         "test/kernel/tmp-headroom.test.ts",
         "test/proc.test.ts",
         "test/setup/clean-env.test.ts",
+        "test/setup/clean-env-parallel.test.ts",
         "test/setup/hermetic-guard.test.ts"
       ]
     },
@@ -911,11 +912,9 @@
         "test/scripts/run-tests-limit.test.ts",
         "test/scripts/run-tests-quarantine.test.ts",
         "test/scripts/run-tests-settlement.test.ts",
-        "test/scripts/run-tests-slot-admission.test.ts",
-        "test/scripts/run-tests-slot-probes.test.ts",
-        "test/scripts/run-tests-slot-refusal.test.ts",
-        "test/scripts/run-tests-slot-restore-gap.test.ts",
-        "test/scripts/run-tests-slots.test.ts",
+        "test/scripts/run-tests-gate-admission.test.ts",
+        "test/scripts/run-tests-gate-wait.test.ts",
+        "test/scripts/run-tests-gate-refusal.test.ts",
         "test/scripts/run-tests-sweep-ownership.test.ts",
         "test/scripts/run-tests-timeout-retry.test.ts",
         "test/scripts/run-tests-wall.test.ts",

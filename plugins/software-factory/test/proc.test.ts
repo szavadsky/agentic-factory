@@ -408,25 +408,26 @@ function processRunnerOutputCapping59Part8() {
   });
 
   it("deletes a base-inherited env name given an undefined value", async () => {
-    const previous = process.env.FACTORY_TEST_SLOT_HELD;
-    process.env.FACTORY_TEST_SLOT_HELD = "1";
+    const previous = process.env.FACTORY_TESTS_GATE_WAIT_SEC;
+    process.env.FACTORY_TESTS_GATE_WAIT_SEC = "1";
     try {
       const res = await runProcess({
         cmd: bunChild(
-          'process.stdout.write((process.env.FACTORY_TEST_SLOT_HELD ?? "unset") + "|" + (process.env.FACTORY_TEST_SLOT_RUNNER ?? "unset"))',
+          'process.stdout.write((process.env.FACTORY_TESTS_GATE_WAIT_SEC ?? "unset") + "|" + (process.env.FACTORY_GATE_CPUS ?? "unset"))',
         ),
         cwd: process.cwd(),
         env: {
-          FACTORY_TEST_SLOT_HELD: undefined,
-          FACTORY_TEST_SLOT_RUNNER: "1",
+          FACTORY_TESTS_GATE_WAIT_SEC: undefined,
+          FACTORY_GATE_CPUS: "1",
         },
       });
 
       expect(res.code).toBe(0);
       expect(res.stdout.trim()).toBe("unset|1");
     } finally {
-      if (previous === undefined) delete process.env.FACTORY_TEST_SLOT_HELD;
-      else process.env.FACTORY_TEST_SLOT_HELD = previous;
+      if (previous === undefined)
+        delete process.env.FACTORY_TESTS_GATE_WAIT_SEC;
+      else process.env.FACTORY_TESTS_GATE_WAIT_SEC = previous;
     }
   });
 

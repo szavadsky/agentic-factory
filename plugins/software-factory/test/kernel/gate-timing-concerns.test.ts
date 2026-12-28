@@ -155,7 +155,7 @@ describe("gate timing concerns", () => {
       const env =
         `${TEST_DURATIONS_PATH_ENV}="${store}" ` +
         `${HOST_SPEED_MEASUREMENT_ENV}='${JSON.stringify(hostSpeed(1))}' ` +
-        `FACTORY_TEST_SLOTS=1 FACTORY_GATE_CPUS=1 FACTORY_TEST_SLOT_HELD=1`;
+        `FACTORY_GATE_CPUS=1`;
       const [check] = await runGates(
         runtimeWith(root, [
           {

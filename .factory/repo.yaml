@@ -24,7 +24,7 @@ setup:
 # re-runs the fast gates in the raising worktree: typecheck, lint and the
 # tests gate's launcher (`scripts/run-tests-cached.ts --suite fast`). A
 # fresh cache dir makes every adjudication a forced miss (never reusing another
-# run's cache entry); the miss runs the same slot-admitted fast suite runner as
+# run's cache entry); the miss runs the same gate-admitted fast suite runner as
 # the gate. The cache dir is removed after the run on every exit path. A launcher
 # start failure (exit 126/127)
 # is propagated as this command's exit — after that cleanup and with no
@@ -35,7 +35,7 @@ setup:
 # `too-slow` stay urgent but never blocking, since one green run does not refute
 # them. The pipeline never invokes the architect; what the repair cannot fix goes
 # up the concerns funnel. The kernel bounds it actively around the tests gate's
-# run limit plus room for non-suite steps, excluding slot waits.
+# run limit plus room for non-suite steps, excluding tests-gate and tests-gate-slow waits.
 # Inline shell, no script file, so it also runs in worktrees forked before any
 # helper lands.
 devPipeline:
@@ -60,7 +60,7 @@ gates:
         - '^\d+ errors?\b'
         - '^Found \d+ errors?(?: in \d+ files?)?\.$'
   - id: tests # the fast suite is the gate every task check, merge check and baseline runs; the slow suites below run elsewhere
-    # the 31-file fast suite, measured at ~51 s alone (cap 6 workers/slot); run-tests.ts
+    # the 31-file fast suite, measured at ~51 s alone (cap 6 workers/tests-gate unit); run-tests.ts
     # hands bun test package-relative files, so the command runs from the package dir
     # runs directly in the dirty worktree using its installed dependencies
     command: cd plugins/software-factory && bun scripts/run-tests-cached.ts --suite fast
@@ -117,7 +117,7 @@ gates:
     env:
       TMPDIR: .cache/gate # this gate's own scratch root, never shared with another worktree
     # the run limit is computed from the fast suite budget plus package-gate overhead
-    semaphores: [tests-gate]
+    semaphores: [tests-gate-slow]
     format:
       junit: .cache/gate/junit-package-gates.xml
       sarif: .cache/gate/package-gates.sarif.json
@@ -130,7 +130,7 @@ gates:
     env:
       TMPDIR: .cache/gate # this gate's own scratch root, never shared with another worktree
     # the run limit is computed per run from recorded durations and host speed
-    semaphores: [tests-gate]
+    semaphores: [tests-gate-slow]
     format:
       junit: .cache/gate/junit-agent-flow.xml
       regex: *shortFileSet
@@ -142,7 +142,7 @@ gates:
     env:
       TMPDIR: .cache/gate # this gate's own scratch root, never shared with another worktree
     # the run limit is computed per run from recorded durations and host speed
-    semaphores: [tests-gate]
+    semaphores: [tests-gate-slow]
     format:
       junit: .cache/gate/junit-merge-landing.xml
       regex: *shortFileSet
@@ -154,7 +154,7 @@ gates:
     env:
       TMPDIR: .cache/gate # this gate's own scratch root, never shared with another worktree
     # the run limit is computed per run from recorded durations and host speed
-    semaphores: [tests-gate]
+    semaphores: [tests-gate-slow]
     format:
       junit: .cache/gate/junit-state-steering.xml
       regex: *shortFileSet
@@ -165,7 +165,7 @@ gates:
     command: cd plugins/software-factory && bun scripts/run-tests-cached.ts --suite plan-scenarios
     env:
       TMPDIR: .cache/gate # this gate's own scratch root, never shared with another worktree
-    semaphores: [tests-gate]
+    semaphores: [tests-gate-slow]
     format:
       junit: .cache/gate/junit-plan-scenarios.xml
       regex: *shortFileSet
@@ -176,18 +176,18 @@ gates:
     command: cd plugins/software-factory && bun scripts/run-tests-cached.ts --suite kernel-contracts
     env:
       TMPDIR: .cache/gate # this gate's own scratch root, never shared with another worktree
-    semaphores: [tests-gate]
+    semaphores: [tests-gate-slow]
     format:
       junit: .cache/gate/junit-kernel-contracts.xml
       regex: *shortFileSet
       noise: *testNoise
   - id: runtime-harness # a slow suite: skipped by task checks, merge checks and baseline
     tier: slow
-    describe: "Runtime and harness behaviour: OS, process and git seams, test slots, harness adapters, sandboxing, LSP launchers, shutdown and shared fixtures."
+    describe: "Runtime and harness behaviour: OS, process and git seams, tests-gate leases, harness adapters, sandboxing, LSP launchers, shutdown and shared fixtures."
     command: cd plugins/software-factory && bun scripts/run-tests-cached.ts --suite runtime-harness
     env:
       TMPDIR: .cache/gate # this gate's own scratch root, never shared with another worktree
-    semaphores: [tests-gate]
+    semaphores: [tests-gate-slow]
     format:
       junit: .cache/gate/junit-runtime-harness.xml
       regex: *shortFileSet
@@ -198,15 +198,22 @@ gates:
     command: cd plugins/software-factory && bun scripts/run-tests-cached.ts --suite cli-tooling
     env:
       TMPDIR: .cache/gate # this gate's own scratch root, never shared with another worktree
-    semaphores: [tests-gate]
+    semaphores: [tests-gate-slow]
     format:
       junit: .cache/gate/junit-cli-tooling.xml
       regex: *shortFileSet
       noise: *testNoise
-# task checks, merge checks and baselines all hold it while their tests run
+# fast and focused test runs hold tests-gate; tier: slow gates and slow suite
+# runs hold tests-gate-slow
 semaphores:
+  # at most two fast or focused test runs at once across worktrees; the CPU
+  # share follows it
   - name: tests-gate
     max: 2
+  # at most one slow suite, full sweep or tier: slow gate at once; the fast
+  # lane runs beside it
+  - name: tests-gate-slow
+    max: 1
 
 # the per-cause default the PM's stall turn reads before it decides a park; the
 # PM may choose any decision the park's records and branch support, and a cause

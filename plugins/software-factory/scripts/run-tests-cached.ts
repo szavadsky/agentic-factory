@@ -18,7 +18,7 @@
  * selection fails by suite name before turbo, and skipped-only files are
  * listed in the gate result on a miss and on a cache replay alike.
  *
- * A slot-admission refusal is neither: turbo rewrites the inner runner's
+ * A tests-gate admission refusal is neither: turbo rewrites the inner runner's
  * exit code, so the refusal rides its own record file, deleted before the
  * run and read after it ahead of report delivery. The record is never a
  * turbo output, so a hit cannot replay a stale refusal.
@@ -125,7 +125,7 @@ const {
   reportedWorkers,
   resolveSuite,
   settlementFailureMessage,
-  slotRefusalHolders,
+  gateRefusalHolders,
   suiteTaskConfig,
   suiteTimeoutSecFromGateDeadline,
   treeInputsKey,
@@ -236,9 +236,9 @@ const conditions = path.join(
   packageDir,
   `${WORK_DIR}/${suiteName}.conditions.json`,
 );
-// The slot-refusal and settlement records are deliberately not turbo outputs.
-const slotRefusalRel = `${WORK_DIR}/${suiteName}.slot-refusal.json`;
-const slotRefusal = path.join(packageDir, slotRefusalRel);
+// The gate-refusal and settlement records are deliberately not turbo outputs.
+const gateRefusalRel = `${WORK_DIR}/${suiteName}.gate-refusal.json`;
+const gateRefusal = path.join(packageDir, gateRefusalRel);
 const settlement = path.join(
   packageDir,
   `${WORK_DIR}/${suiteName}.settlement.json`,
@@ -246,7 +246,7 @@ const settlement = path.join(
 const settlementToken = randomUUID();
 
 function removeSuiteScratch(): void {
-  for (const file of [config, junit, conditions, slotRefusal, settlement]) {
+  for (const file of [config, junit, conditions, gateRefusal, settlement]) {
     try {
       fs.rmSync(file, { force: true });
     } catch (error) {
@@ -294,11 +294,11 @@ try {
         2,
       ),
     );
-    // A report, conditions, slot-refusal or settlement record from an earlier
+    // A report, conditions, gate-refusal or settlement record from an earlier
     // run must not pass for this one's.
     fs.rmSync(junit, { force: true });
     fs.rmSync(conditions, { force: true });
-    fs.rmSync(slotRefusal, { force: true });
+    fs.rmSync(gateRefusal, { force: true });
     fs.rmSync(settlement, { force: true });
 
     cache = cacheDir();
@@ -326,7 +326,7 @@ try {
       `initialization failed (infra) during setting up scratch and cache directories: ${thrownMessage(error)}`,
     );
   }
-  // No outer timeout here — the inner runner's slot-wait and suite deadlines
+  // No outer timeout here — the inner runner's tests-gate wait and suite deadlines
   // bound the work, with the gate's own timeout as the outer bound.
   const gateDeadlineSuiteTimeoutSec = process.env[RUN_BUDGET_ENV]?.trim()
     ? undefined
@@ -355,7 +355,7 @@ try {
       FACTORY_TREE_KEY: treeKey,
       FACTORY_JUNIT_PATH: junit,
       FACTORY_RUN_CONDITIONS_PATH: conditions,
-      FACTORY_SLOT_REFUSAL_PATH: slotRefusal,
+      FACTORY_TESTS_GATE_REFUSAL_PATH: gateRefusal,
       FACTORY_SETTLEMENT_PATH: settlement,
       FACTORY_SETTLEMENT_TOKEN: settlementToken,
       ...(gateDeadlineSuiteTimeoutSec !== undefined
@@ -389,24 +389,24 @@ try {
   } else if (
     run.code !== 0 &&
     !fs.existsSync(junit) &&
-    fs.existsSync(slotRefusal)
+    fs.existsSync(gateRefusal)
   ) {
-    let slotRefusalText: string;
+    let gateRefusalText: string;
     try {
-      slotRefusalText = fs.readFileSync(slotRefusal, "utf8");
+      gateRefusalText = fs.readFileSync(gateRefusal, "utf8");
     } catch (error) {
       infraFail(
-        `slot refusal record unreadable (infra): ${errorMessage(error)}`,
+        `gate refusal record unreadable (infra): ${errorMessage(error)}`,
       );
     }
-    const holders = slotRefusalHolders(slotRefusalText);
+    const holders = gateRefusalHolders(gateRefusalText);
     if (holders === undefined) {
-      infraFail(`slot refusal record unreadable: ${slotRefusalRel}`);
+      infraFail(`gate refusal record unreadable: ${gateRefusalRel}`);
     }
     const holderText =
       holders.length > 0 ? holders.join(", ") : "none recorded";
     console.error(
-      `tests gate: suite ${suiteName}: host test slot refusal (infra): ${holderText}`,
+      `tests gate: suite ${suiteName}: tests-gate lease refusal (infra): ${holderText}`,
     );
     exitCode = 126;
   } else if (run.code !== 0 && fs.existsSync(settlement)) {

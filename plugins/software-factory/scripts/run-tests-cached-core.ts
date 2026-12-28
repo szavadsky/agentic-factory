@@ -1,7 +1,7 @@
 /**
  * The pure decisions behind `scripts/run-tests-cached.ts`: the turbo inputs
  * one suite keys on, the cache outcome and worker count parsed from runner
- * output, the suite resolution, and the slot-refusal and settlement
+ * output, the suite resolution, and the gate-refusal and settlement
  * records. Split out so the tests pin them by direct call instead of a
  * turbo round-trip each.
  */
@@ -12,6 +12,9 @@ import { walkFiles } from "../src/core/files.js";
 import { hostOs } from "../src/core/os/index.js";
 import type { RunCacheState } from "../src/kernel/run-conditions-types.js";
 import type { TestSuite } from "../src/core/test-suites.js";
+import { TESTS_GATE_REFUSAL_KIND } from "../src/core/tests-gate.js";
+
+export { TESTS_GATE_REFUSAL_KIND };
 
 /** Files and trees every suite's result depends on. */
 const SHARED_INPUTS = [
@@ -147,17 +150,12 @@ export function resolveSuite(
 }
 
 /**
- * The record kind a slot-admission refusal writes (`scripts/run-tests.ts`,
- * admission); anything else is not a refusal record.
+ * Holder lines from a fresh tests-gate lease refusal record, or undefined when
+ * the text is not a well-formed one: a garbled record must not pass for an
+ * admission failure. An empty holder list is well-formed (no holder could be
+ * named).
  */
-export const SLOT_REFUSAL_KIND = "host-test-slot-timeout";
-
-/**
- * Holder lines from a fresh slot-refusal record, or undefined when the text
- * is not a well-formed one: a garbled record must not pass for an admission
- * failure. An empty holder list is well-formed (no holder could be named).
- */
-export function slotRefusalHolders(text: string): string[] | undefined {
+export function gateRefusalHolders(text: string): string[] | undefined {
   let parsed: unknown;
   try {
     parsed = JSON.parse(text);
@@ -166,7 +164,7 @@ export function slotRefusalHolders(text: string): string[] | undefined {
   }
   if (typeof parsed !== "object" || parsed === null) return undefined;
   const record = parsed as { kind?: unknown; holders?: unknown };
-  if (record.kind !== SLOT_REFUSAL_KIND) return undefined;
+  if (record.kind !== TESTS_GATE_REFUSAL_KIND) return undefined;
   if (
     !Array.isArray(record.holders) ||
     record.holders.some((holder) => typeof holder !== "string")

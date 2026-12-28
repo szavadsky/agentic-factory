@@ -47,7 +47,6 @@ function run(
       FACTORY_TIMEOUT_ATTEMPTS: undefined,
       FACTORY_SKIP_TESTS_PATH: undefined,
       FACTORY_SKIP_TESTS_EXCEPT: undefined,
-      FACTORY_TEST_SLOT_HELD: "1",
       ...env,
     },
   });
@@ -472,8 +471,7 @@ describe("tests gate timeout-only retries", () => {
         FACTORY_LEASE_DB: path.join(leaseRepo, "leases.sqlite"),
         FACTORY_LEASE_TOKEN: undefined,
         FACTORY_LEASE_FILE: undefined,
-        FACTORY_TEST_SLOTS: "1",
-        FACTORY_SLOT_WAIT_SEC: "2",
+        FACTORY_TESTS_GATE_WAIT_SEC: "2",
       },
       leaseRepo,
     );

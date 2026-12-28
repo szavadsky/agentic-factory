@@ -4,11 +4,8 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { parseJunit } from "../../src/core/checks/junit.js";
-import { hostOs } from "../../src/core/os/index.js";
-import {
-  acquireTestSlot,
-  MAX_TEST_WORKERS,
-} from "../../src/core/test-slots.js";
+import { acquireLease, repoLeaseScope } from "../../src/core/lease-store.js";
+import { MAX_TEST_WORKERS } from "../../src/core/tests-gate.js";
 import { writeBunShim } from "../helpers/bun-shim.js";
 import { makeTmp } from "../helpers/tmp.js";
 
@@ -85,6 +82,11 @@ function writeFixture(name: string, lines: string[]): void {
 
 beforeAll(() => {
   root = makeTmp("run-tests-");
+  fs.mkdirSync(path.join(root, ".factory"), { recursive: true });
+  fs.writeFileSync(
+    path.join(root, ".factory", "repo.yaml"),
+    "baseBranch: main\nsemaphores:\n  - name: tests-gate\n    max: 1\n",
+  );
   writeFixture("green.test.ts", [
     'import { expect, it } from "bun:test";',
     "",
@@ -181,21 +183,28 @@ describe("tests gate runner", () => {
     );
   });
 
-  it("exits 126 naming the holder when the slot wait times out", async () => {
-    const slotDir = makeTmp("run-tests-slot-");
-    const release = await acquireTestSlot({
-      dir: slotDir,
-      slots: 1,
-      hostOs: hostOs(),
-    });
-    expect(release).toBeDefined();
+  it("exits 126 naming the holder when the tests-gate wait times out", async () => {
+    const leaseDb = path.join(makeTmp("run-tests-lease-"), "leases.sqlite");
+    const hold = await acquireLease(
+      {
+        semaphores: [
+          {
+            name: "tests-gate",
+            max: 1,
+            declaredIn: path.join(root, ".factory", "repo.yaml"),
+            scope: repoLeaseScope(root),
+          },
+        ],
+        priority: 0,
+        waitLimitMs: 5000,
+      },
+      { dbPath: leaseDb },
+    );
     try {
       const env = runnerEnv({
-        FACTORY_TEST_SLOTS: "1",
-        FACTORY_SLOT_WAIT_SEC: "1",
-        FACTORY_TEST_SLOT_DIR: slotDir,
+        FACTORY_LEASE_DB: leaseDb,
+        FACTORY_TESTS_GATE_WAIT_SEC: "1",
       });
-      delete env.FACTORY_TEST_SLOT_HELD;
       const result = spawnSync(process.execPath, [RUNNER, "green.test.ts"], {
         cwd: root,
         encoding: "utf8",
@@ -205,12 +214,12 @@ describe("tests gate runner", () => {
       const output = `${result.stdout ?? ""}${result.stderr ?? ""}`;
       expect(
         (output.split(/\r?\n/)[0] ?? "").startsWith(
-          "tests gate: test slot wait exceeded:",
+          "tests gate: lease wait exceeded:",
         ),
       ).toBe(true);
-      expect(output).toContain(String(process.pid));
+      expect(output).toContain(`held by pid ${process.pid}`);
     } finally {
-      release?.();
+      await hold.release();
     }
   });
 
@@ -355,8 +364,7 @@ describe("tests gate worker share", () => {
       PATH: `${dir}${path.delimiter}${process.env.PATH ?? ""}`,
       SHIM_LOG: log,
       FACTORY_JUNIT_PATH: path.join(dir, "junit.xml"),
-      // One slot: each run's share is every core, as before pooling.
-      FACTORY_TEST_SLOTS: "1",
+      // One tests-gate unit: each run's share is every core.
     };
     if (cpus !== undefined) env.FACTORY_GATE_CPUS = cpus;
     return env;

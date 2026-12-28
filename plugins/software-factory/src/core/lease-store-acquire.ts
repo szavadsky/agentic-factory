@@ -12,6 +12,7 @@ import {
 import { findCoveringLeases } from "./lease-store-nested.js";
 import { tryGrantQueue } from "./lease-store-queue.js";
 import type {
+  JoinableLease,
   LeaseOsProbes,
   LeaseRequest,
   LeaseResourceMinimum,
@@ -45,6 +46,83 @@ function remainingResourceMinimum(
   return hasResourceMinimum(remaining) ? remaining : undefined;
 }
 
+function sameSemaphores(
+  rows: readonly {
+    scope: string;
+    name: string;
+    max: number;
+    declared_in: string;
+  }[],
+  semaphores: readonly NormalizedSemaphore[],
+): boolean {
+  if (rows.length !== semaphores.length) return false;
+  const byKey = new Map(rows.map((row) => [`${row.scope}\0${row.name}`, row]));
+  for (const sem of semaphores) {
+    const row = byKey.get(`${sem.scope}\0${sem.name}`);
+    if (
+      row === undefined ||
+      row.max !== sem.max ||
+      row.declared_in !== sem.declaredIn
+    ) {
+      return false;
+    }
+  }
+  return true;
+}
+
+function findJoinableLease(
+  db: Database,
+  input: {
+    ownerPid: number;
+    ownerStartTime: string | undefined;
+    ownerBootId: string | undefined;
+    ownerPidNs: string | undefined;
+    semaphores: readonly NormalizedSemaphore[];
+  },
+): JoinableLease | undefined {
+  if (input.semaphores.length === 0) return undefined;
+  const rows = db
+    .query<
+      {
+        id: number;
+        token: string;
+        state: "waiting" | "held";
+        enqueued_at: number;
+        granted_at: number | null;
+      },
+      [number, string | null, string | null, string | null]
+    >(
+      `SELECT id, token, state, enqueued_at, granted_at
+         FROM leases
+        WHERE owner_pid = ? AND owner_start_time IS ? AND owner_boot_id IS ?
+          AND pid_ns IS ? AND token IS NOT NULL
+        ORDER BY id ASC`,
+    )
+    .all(
+      input.ownerPid,
+      input.ownerStartTime ?? null,
+      input.ownerBootId ?? null,
+      input.ownerPidNs ?? null,
+    );
+  const semStmt = db.query<
+    { scope: string; name: string; max: number; declared_in: string },
+    [number]
+  >(
+    "SELECT scope, name, max, declared_in FROM lease_semaphores WHERE lease_id = ?",
+  );
+  for (const row of rows) {
+    if (!sameSemaphores(semStmt.all(row.id), input.semaphores)) continue;
+    return {
+      id: row.id,
+      token: row.token,
+      state: row.state,
+      enqueuedAt: row.enqueued_at,
+      grantedAt: row.granted_at,
+    };
+  }
+  return undefined;
+}
+
 /** Plans an acquire inside its transaction: passthrough when fully covered, else insert and try to grant. */
 export function planInitialLease(
   tx: Database,
@@ -62,6 +140,7 @@ export function planInitialLease(
     os: LeaseOsProbes;
     deadLeaseIds: readonly number[];
     initialResources: MachineResourceSnapshot | undefined;
+    joinOwner?: boolean;
   },
 ) {
   const {
@@ -78,6 +157,7 @@ export function planInitialLease(
     os,
     deadLeaseIds,
     initialResources,
+    joinOwner,
   } = input;
 
   deleteLeaseRows(tx, deadLeaseIds);
@@ -104,11 +184,31 @@ export function planInitialLease(
   ) {
     return {
       ownRow: false as const,
+      joined: undefined,
       covering,
       covered,
       missing,
       minimum: effectiveMinimum,
     };
+  }
+  if (joinOwner === true && !hasResourceMinimum(effectiveMinimum)) {
+    const joined = findJoinableLease(tx, {
+      ownerPid,
+      ownerStartTime,
+      ownerBootId,
+      ownerPidNs,
+      semaphores: missing,
+    });
+    if (joined !== undefined) {
+      return {
+        ownRow: false as const,
+        joined,
+        covering,
+        covered,
+        missing,
+        minimum: effectiveMinimum,
+      };
+    }
   }
   const token = randomUUID();
   const id = insertWaitingLease(tx, {

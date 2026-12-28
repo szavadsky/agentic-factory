@@ -4,7 +4,7 @@ import os from "node:os";
 import path from "node:path";
 import { Semaphores } from "../../src/core/semaphores.js";
 import { shellQuote } from "../../src/core/shell-quote.js";
-import { GATE_CPUS_ENV } from "../../src/core/test-slots.js";
+import { GATE_CPUS_ENV } from "../../src/core/tests-gate.js";
 import { FakeHarness, fakeTurnResult } from "../../src/harness/fake/index.js";
 import { runAgentTurn } from "../../src/kernel/agent.js";
 import { runDispatch } from "../../src/kernel/dispatch.js";

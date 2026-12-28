@@ -207,6 +207,7 @@ export function finishFullyCoveredLease(input: {
 export function finalizeAcquiredLease(input: {
   db: Database;
   id: number;
+  ownRow?: boolean;
   token: string;
   coveringTokens: readonly string[];
   covered: readonly NormalizedSemaphore[];
@@ -240,7 +241,7 @@ export function finalizeAcquiredLease(input: {
   }
   return buildLeaseHandle({
     id: input.id,
-    ownRow: true,
+    ownRow: input.ownRow ?? true,
     token: input.token,
     lineageTokens,
     nested: input.covered.length > 0,

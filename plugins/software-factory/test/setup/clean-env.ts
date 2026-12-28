@@ -12,17 +12,23 @@ delete process.env.FACTORY_RUN_CONFIG;
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { hostOs } from "../../src/core/os/index.js";
-import { removeAtFileEnd } from "./tmp-cleanup.js";
 import {
-  acquireTestSlot,
-  TEST_SLOT_HELD_ENV,
-  TEST_SLOT_RUNNER_ENV,
-  testSlotCount,
-  testSlotDir,
-  TestSlotTimeoutError,
-  testSlotWaitMs,
-} from "../../src/core/test-slots.js";
+  acquireLease,
+  defaultLeaseStorePath,
+  isSemaphoreCovered,
+  LeaseWaitTimeoutError,
+} from "../../src/core/lease-store.js";
+import {
+  gateLeaseHolders,
+  testsGateWaitMs,
+} from "../../src/core/tests-gate.js";
+import { resolveTestsGateLeases } from "../../src/kernel/tests-gate-lease.js";
+import { removeAtFileEnd } from "./tmp-cleanup.js";
+
+// The admission lease belongs to the top `bun test` invocation and lives in
+// the host store named before the preload points HOME and FACTORY_LEASE_DB at
+// its own temp home.
+const hostLeaseDb = defaultLeaseStorePath();
 
 process.env.TMPDIR = fs.realpathSync(os.tmpdir());
 
@@ -53,43 +59,46 @@ removeAtFileEnd(() => {
   fs.rmSync(testHome, { recursive: true, force: true });
 });
 
+// Parallel workers of one invocation share the top `bun test` pid as owner,
+// join its waiting/held row while contending, and never release it on worker
+// exit: the lease lives while the invocation pid lives.
 const workerId = process.env.BUN_TEST_WORKER_ID;
 delete process.env.BUN_TEST_WORKER_ID;
+const invocationPid = workerId && process.ppid > 1 ? process.ppid : process.pid;
 
-const runnerHeld = Boolean(process.env[TEST_SLOT_RUNNER_ENV]);
-delete process.env[TEST_SLOT_RUNNER_ENV];
-
-// A test process marks `FACTORY_TEST_SLOT_HELD` only when a slot is actually
-// held — by the enclosing test, by `scripts/run-tests.ts` (`runnerHeld`), or
-// acquired here for a raw `bun test` invocation.
-if (!process.env[TEST_SLOT_HELD_ENV]) {
-  if (!runnerHeld) {
-    const slots = testSlotCount(process.env);
-    // Parallel workers share one slot keyed by the top `bun test` PID (`ppid`).
-    const invocationPid =
-      workerId && process.ppid > 1 ? process.ppid : process.pid;
-    try {
-      await acquireTestSlot({
-        dir: testSlotDir(process.env),
-        slots,
-        hostOs: hostOs(),
+const { gate, slow } = resolveTestsGateLeases({
+  declaredIn: import.meta.path,
+  env: process.env,
+});
+const covered =
+  isSemaphoreCovered(gate, { dbPath: hostLeaseDb, env: process.env }) ||
+  isSemaphoreCovered(slow, { dbPath: hostLeaseDb, env: process.env });
+if (!covered) {
+  try {
+    await acquireLease(
+      {
+        semaphores: [gate],
+        priority: 0,
+        waitLimitMs: testsGateWaitMs(process.env),
+      },
+      {
+        dbPath: hostLeaseDb,
+        env: process.env,
         pid: invocationPid,
-        shareClaim: true,
-        timeoutMs: testSlotWaitMs(process.env),
-        onWait: () =>
-          console.error(
-            `bun test: waiting for one of ${slots} host test slots`,
-          ),
-      });
-    } catch (error) {
-      if (error instanceof TestSlotTimeoutError) {
-        const detail =
-          error.holders.length > 0 ? error.holders.join(", ") : error.message;
-        console.error(`bun test: test slot wait exceeded: ${detail}`);
-        process.exit(126);
-      }
-      throw error;
+        inheritable: true,
+        joinOwner: true,
+        onWait: () => {
+          console.error(`bun test: waiting for ${gate.name} lease`);
+        },
+      },
+    );
+  } catch (error) {
+    if (error instanceof LeaseWaitTimeoutError) {
+      const holders = gateLeaseHolders(error.status, [gate.name]);
+      const detail = holders.length > 0 ? holders.join("; ") : error.message;
+      console.error(`bun test: ${gate.name} lease wait exceeded: ${detail}`);
+      process.exit(126);
     }
+    throw error;
   }
-  process.env[TEST_SLOT_HELD_ENV] = "1";
 }

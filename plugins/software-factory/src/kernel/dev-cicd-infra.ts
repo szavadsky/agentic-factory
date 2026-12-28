@@ -17,7 +17,7 @@ import type { CicdConcernKind } from "./types/outcome.js";
 const DETAIL_CHARS = 600;
 /** A runner output line naming an infrastructure failure rather than a test verdict. */
 const INFRA_LINE =
-  /slot wait exceeded|slot refusal|settlement unresolved|lease wait timed out/i;
+  /lease wait exceeded|lease wait timed out|settlement unresolved/i;
 
 /** The non-empty output lines of a run (stderr, else stdout). */
 function outputLines(result: ProcessResult): string[] {
@@ -107,7 +107,7 @@ export function runnerInfrastructureError(
 
 /**
  * The advisory error when the outer pipeline never started: shell/exec
- * failures (126/127) or a lease slot wait timeout, kept apart from a red
+ * failures (126/127) or a lease wait timeout, kept apart from a red
  * pipeline result.
  */
 export function pipelineStartError(

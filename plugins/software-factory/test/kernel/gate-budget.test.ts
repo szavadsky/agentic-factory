@@ -84,7 +84,7 @@ describe("kernel gate run budget", () => {
       root,
       gate,
       gate.command,
-      { FACTORY_TEST_SLOTS: "1", FACTORY_GATE_CPUS: "1" },
+      { FACTORY_GATE_CPUS: "1" },
       undefined,
       healthy,
     );
@@ -120,7 +120,7 @@ describe("kernel gate run budget", () => {
         gate: declared,
         command: declared.command,
         platform: "linux",
-        env: { FACTORY_TEST_SLOTS: "1", FACTORY_GATE_CPUS: "1" },
+        env: { FACTORY_GATE_CPUS: "1" },
       }),
     ).resolves.toBeUndefined();
   });
@@ -136,7 +136,7 @@ describe("kernel gate run budget", () => {
       root,
       gate,
       gate.command,
-      { FACTORY_TEST_SLOTS: "1", FACTORY_GATE_CPUS: "1" },
+      { FACTORY_GATE_CPUS: "1" },
       undefined,
       healthy,
     );
@@ -159,7 +159,7 @@ describe("kernel gate run budget", () => {
       gate: { id: "tests", command: "cd pkg && bun x --suite fast" },
       command: "cd pkg && bun x --suite fast",
       platform: "linux",
-      env: { FACTORY_TEST_SLOTS: "1", FACTORY_GATE_CPUS: "1" },
+      env: { FACTORY_GATE_CPUS: "1" },
     });
     expect(budget).toBeDefined();
     expect(part(budget!.budget, "selected")).toBe("2");
@@ -182,7 +182,7 @@ describe("kernel gate run budget", () => {
       gate: { id: "package-gates", command },
       command,
       platform: "linux",
-      env: { FACTORY_TEST_SLOTS: "1", FACTORY_GATE_CPUS: "1" },
+      env: { FACTORY_GATE_CPUS: "1" },
     });
     expect(resolved).toBeDefined();
     expect(part(resolved!.budget, "selected")).toBe("2");
@@ -221,7 +221,7 @@ describe("kernel gate run budget", () => {
       gate: { id: "package-gates", command },
       command,
       platform: "linux",
-      env: { FACTORY_TEST_SLOTS: "1", FACTORY_GATE_CPUS: "1" },
+      env: { FACTORY_GATE_CPUS: "1" },
     });
     expect(resolved).toBeDefined();
     expect(part(resolved!.budget, "selected")).toBe("1");
@@ -296,7 +296,7 @@ describe("kernel gate run budget", () => {
         root,
         { id: "package-gates", command, env: { TMPDIR: ".cache/gate" } },
         command,
-        { FACTORY_TEST_SLOTS: "1", FACTORY_GATE_CPUS: "1" },
+        { FACTORY_GATE_CPUS: "1" },
         undefined,
         healthy,
       );
@@ -315,7 +315,7 @@ describe("kernel gate run budget", () => {
         gate: { id: "package-gates", command, env: { TMPDIR: ".cache/gate" } },
         command,
         platform: "linux",
-        env: { FACTORY_TEST_SLOTS: "1", FACTORY_GATE_CPUS: "1" },
+        env: { FACTORY_GATE_CPUS: "1" },
       });
       expect(part(secondBudget!.budget, "recorded")).toBe("1");
       expect(part(secondBudget!.budget, "unknown")).toBe("0");
@@ -329,7 +329,7 @@ describe("kernel gate run budget", () => {
           timeoutSec: 60,
         },
         command,
-        { FACTORY_TEST_SLOTS: "1", FACTORY_GATE_CPUS: "1" },
+        { FACTORY_GATE_CPUS: "1" },
         undefined,
         healthy,
       );

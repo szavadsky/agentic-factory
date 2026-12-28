@@ -94,13 +94,13 @@ describe("runnerInfrastructureError", () => {
       "pkg/test/a.test.ts",
       result({
         code: 126,
-        stderr: "tests gate: test slot wait exceeded: holder pid 42",
+        stderr: "tests gate: lease wait exceeded: holder pid 42",
       }),
       deadline(true),
     );
 
     expect(error?.couldNotStart).toBe(true);
-    expect(error?.error).toContain("test slot wait exceeded: holder pid 42");
+    expect(error?.error).toContain("lease wait exceeded: holder pid 42");
     expect(error?.error).toContain("confirmation deadline expired");
   });
 

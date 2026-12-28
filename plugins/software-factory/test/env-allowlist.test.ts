@@ -45,7 +45,7 @@ describe("child environment inheritance", () => {
         BUN_INSTALL: "/home/operator/.bun",
         LC_ALL: "C.UTF-8",
         HTTP_PROXY: "http://proxy.invalid",
-        FACTORY_TEST_SLOT_HELD: "1",
+        FACTORY_TESTS_GATE_WAIT_SEC: "1",
         [PLANTED]: "s3cret",
         OPENAI_API_KEY: "sk-test",
       },
@@ -56,10 +56,12 @@ describe("child environment inheritance", () => {
     expect(env.BUN_INSTALL).toBe("/home/operator/.bun");
     expect(env.LC_ALL).toBe("C.UTF-8");
     expect(env.HTTP_PROXY).toBe("http://proxy.invalid");
-    expect(env.FACTORY_TEST_SLOT_HELD).toBe("1");
+    expect(env.FACTORY_TESTS_GATE_WAIT_SEC).toBe("1");
     expect(env[PLANTED]).toBe("s3cret");
     expect(env.OPENAI_API_KEY).toBe("sk-test");
-    expect(childEnv({ source: {} }).FACTORY_TEST_SLOT_HELD).toBeUndefined();
+    expect(
+      childEnv({ source: {} }).FACTORY_TESTS_GATE_WAIT_SEC,
+    ).toBeUndefined();
   });
 
   it("explicit values win over inherited ones", () => {

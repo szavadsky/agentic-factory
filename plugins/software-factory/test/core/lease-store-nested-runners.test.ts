@@ -267,7 +267,6 @@ describe("standalone test runner and gates.ts lease ownership", () => {
   it("run-tests.ts exits 126 when another process holds tests-gate (max 1)", async () => {
     const dir = makeTempDir("runner-lease-");
     const dbPath = path.join(dir, "leases.sqlite");
-    const slotDir = path.join(dir, "slots");
     writeTestsGateRepo(dir);
     fs.writeFileSync(
       path.join(dir, "green.test.ts"),
@@ -292,9 +291,7 @@ describe("standalone test runner and gates.ts lease ownership", () => {
       env: {
         ...process.env,
         FACTORY_LEASE_DB: dbPath,
-        FACTORY_TEST_SLOTS: "1",
-        FACTORY_SLOT_WAIT_SEC: "0.3",
-        FACTORY_TEST_SLOT_DIR: slotDir,
+        FACTORY_TESTS_GATE_WAIT_SEC: "0.3",
         FACTORY_LEASE_TOKEN: "",
         FACTORY_LEASE_FILE: "",
       },
@@ -306,7 +303,6 @@ describe("standalone test runner and gates.ts lease ownership", () => {
   it("run-tests.ts runs under an outer tests-gate lease (max 1) without waiting", async () => {
     const dir = makeTempDir("runner-nested-");
     const dbPath = path.join(dir, "leases.sqlite");
-    const slotDir = path.join(dir, "slots");
     writeTestsGateRepo(dir);
     fs.writeFileSync(
       path.join(dir, "green.test.ts"),
@@ -326,9 +322,7 @@ describe("standalone test runner and gates.ts lease ownership", () => {
         sems,
         undefined,
         {
-          FACTORY_TEST_SLOTS: "1",
-          FACTORY_SLOT_WAIT_SEC: "2",
-          FACTORY_TEST_SLOT_DIR: slotDir,
+          FACTORY_TESTS_GATE_WAIT_SEC: "2",
         },
         undefined,
         undefined,
@@ -371,8 +365,7 @@ describe("standalone test runner and gates.ts lease ownership", () => {
         env: {
           ...process.env,
           FACTORY_LEASE_DB: dbPath,
-          FACTORY_TEST_SLOTS: "1",
-          FACTORY_SLOT_WAIT_SEC: "0.3",
+          FACTORY_TESTS_GATE_WAIT_SEC: "0.3",
           FACTORY_LEASE_TOKEN: "",
           FACTORY_LEASE_FILE: "",
         },
@@ -411,8 +404,7 @@ describe("standalone test runner and gates.ts lease ownership", () => {
         sems,
         undefined,
         {
-          FACTORY_TEST_SLOTS: "1",
-          FACTORY_SLOT_WAIT_SEC: "0.5",
+          FACTORY_TESTS_GATE_WAIT_SEC: "0.5",
         },
         undefined,
         undefined,

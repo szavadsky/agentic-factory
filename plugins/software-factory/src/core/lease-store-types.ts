@@ -236,6 +236,13 @@ export interface AcquireLeaseOptions {
    * removes it on release. `true` chooses a temp path; a string uses that path.
    */
   writeLeaseFile?: boolean | string;
+  /** Called once when this acquire enters the wait queue. */
+  onWait?: () => void;
+  /**
+   * Join an existing waiting or held lease row of the same owner identity and
+   * the same semaphores instead of inserting a second row.
+   */
+  joinOwner?: boolean;
   /** Cancels a queued wait with `LeaseAbortedError`. */
   signal?: AbortSignal;
   /** Poll interval while waiting in the queue (ms). */
@@ -303,11 +310,30 @@ export interface LeaseBackpressureRuleRow {
   rule_json: string;
 }
 
+/** A waiting or held lease row of the same owner identity and semaphores to join. */
+export interface JoinableLease {
+  id: number;
+  token: string;
+  state: "waiting" | "held";
+  enqueuedAt: number;
+  grantedAt: number | null;
+}
+
 /** Optional overrides for reading lease store status. */
 export interface ReadLeaseStatusOptions {
   dbPath?: string;
   os?: LeaseOsProbes;
   now?: () => number;
+}
+
+/** Optional overrides for reading the lease coverage inherited by a process. */
+export interface LeaseCoverageOptions {
+  dbPath?: string;
+  os?: LeaseOsProbes;
+  pid?: number;
+  env?: NodeJS.ProcessEnv;
+  outerTokens?: readonly string[];
+  leaseFile?: string;
 }
 
 /** Optional overrides for releasing a lease by id across processes. */

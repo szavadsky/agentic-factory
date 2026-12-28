@@ -1,0 +1,1 @@
+Test runs share the repo's `tests-gate` lease for the fast suite and focused files and `tests-gate-slow` for slow suites, full sweeps and slow `gates.ts` modes; the lanes no longer block each other, nested runs under either lease acquire nothing, and raw `bun test` invocations take one shared unit per invocation until it exits.

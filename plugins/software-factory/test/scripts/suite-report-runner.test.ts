@@ -38,7 +38,6 @@ function runnerEnv(
     "FACTORY_SKIP_TESTS_PATH",
     "FACTORY_SKIP_TESTS_EXCEPT",
     "FACTORY_GATE_CPUS",
-    "FACTORY_TEST_SLOT_HELD",
     "FACTORY_RUN_WAITS_PATH",
     "FACTORY_RUN_BUDGET",
     "FACTORY_TIMEOUT_ATTEMPTS",
@@ -47,8 +46,6 @@ function runnerEnv(
   }
   return {
     ...env,
-    FACTORY_TEST_SLOTS: "1",
-    FACTORY_TEST_SLOT_DIR: path.join(dir, "slots"),
     PATH: `${dir}${path.delimiter}${process.env.PATH ?? ""}`,
     SHIM_LOG: path.join(dir, `calls-${calls++}.log`),
     ...extra,
