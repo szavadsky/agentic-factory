@@ -368,6 +368,8 @@
         "test/kernel/crash-summary.test.ts",
         "test/kernel/dashboard-triage.test.ts",
         "test/kernel/dashboard.test.ts",
+        "test/dashboard/server.test.ts",
+        "test/dashboard/server-startup.test.ts",
         "test/kernel/delivery-status-milestone.test.ts",
         "test/kernel/delivery-status.test.ts",
         "test/kernel/digest-record-scope.test.ts",

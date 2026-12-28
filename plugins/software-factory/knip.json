@@ -13,6 +13,8 @@
     "scripts/since.ts",
     "scripts/release-notes.ts",
     "src/core/os/console-wrapper.ts",
+    "src/dashboard/server-entry.ts",
+    "src/dashboard/web/app.js",
     "src/harness/acpx/raw-launcher.ts"
   ]
 }

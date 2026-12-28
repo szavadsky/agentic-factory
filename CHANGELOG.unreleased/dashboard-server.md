@@ -1,0 +1,1 @@
+Add local dashboard server (`factory dashboard <goal>` and beside `factory run`) with per-launch redirect page, random token access control, origin checks for writes, and pre-built packed static assets.

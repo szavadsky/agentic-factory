@@ -29,6 +29,7 @@ const SEMVER = /^\d+\.\d+\.\d+(?:[-+][0-9A-Za-z.-]+)?$/;
 
 const BUNDLED_ENTRIES: readonly (readonly [string, string])[] = [
   ["bin/factory.ts", "bin/factory.js"],
+  ["src/dashboard/server-entry.ts", "bin/dashboard-server.js"],
   ["src/core/os/console-wrapper.ts", "bin/console-wrapper.js"],
   ["src/harness/acpx/raw-launcher.ts", "bin/raw-launcher.js"],
   ["src/harness/lsp/frontmatter.ts", "bin/frontmatter.js"],
@@ -65,6 +66,26 @@ function bundleEntry(pluginDir: string, entry: string, outFile: string): void {
 function bundleAll(pluginDir: string, stageDir: string): void {
   for (const [entry, out] of BUNDLED_ENTRIES) {
     bundleEntry(pluginDir, entry, path.join(stageDir, out));
+  }
+}
+
+/**
+ * Pre-builds the dashboard SPA into `<stageDir>/public/` so the bundled
+ * `bin/dashboard-server.js` avoids Bun HTML-route imports (`--outfile` fails
+ * on them, and `--outdir` resolves `./index-*.js` relative to `process.cwd()`).
+ */
+function buildDashboardPublic(pluginDir: string, stageDir: string): void {
+  const outDir = path.join(stageDir, "public");
+  fs.mkdirSync(outDir, { recursive: true });
+  const result = spawnSync(
+    process.execPath,
+    ["build", "src/dashboard/web/index.html", "--minify", "--outdir", outDir],
+    { cwd: pluginDir, encoding: "utf8", windowsHide: true },
+  );
+  if (result.error) throw result.error;
+  if (result.status !== 0) {
+    const output = (result.stderr || result.stdout || "").trim();
+    throw new Error(`bun build dashboard web failed:\n${output}`);
   }
 }
 
@@ -132,6 +153,7 @@ export function packRelease(opts: PackReleaseOptions = {}): PackReleaseResult {
   fs.rmSync(tarball, { force: true });
   fs.mkdirSync(dir, { recursive: true });
   bundleAll(pluginDir, dir);
+  buildDashboardPublic(pluginDir, dir);
   stageRelease({ pluginDir, stageDir: dir });
   stageCtrfSchemas(pluginDir, dir);
 

@@ -1,0 +1,95 @@
+/** Public shapes and constants for the dashboard server, access guard and redirect page. */
+
+import type { DashboardConfig } from "../kernel/types/config.js";
+
+/** Goal-relative path of the local redirect HTML page rewritten on each launch. */
+export const DASHBOARD_REDIRECT_REL_PATH = "dashboard-open.html";
+
+/** HttpOnly cookie carrying the session token after the first query-token redirect. */
+export const DASHBOARD_COOKIE_NAME = "factory_dashboard_token";
+
+/** Optional request header accepted for programmatic API calls. */
+export const DASHBOARD_TOKEN_HEADER = "x-factory-dashboard-token";
+
+/** Byte length of the random per-launch token (hex-encoded to 64 chars). */
+export const DASHBOARD_TOKEN_BYTES = 32;
+
+export interface DashboardServerOptions {
+  /** Goal name shown in the shell UI and health endpoint. */
+  goal: string;
+  /** Absolute goal artifact directory containing `status.json` and the redirect page. */
+  goalDir: string;
+  /** Absolute kernel records directory for this goal. */
+  recordsDir: string;
+  /** Bind address and port range; absent uses loopback `127.0.0.1` ports `4340-4399`. */
+  config?: Partial<DashboardConfig>;
+  /** Explicit access token; absent generates a fresh cryptographic token. */
+  token?: string;
+  /** Optional pre-built static asset directory override (defaults to `<packageRoot>/public`). */
+  publicDir?: string;
+  /** Optional source `index.html` override for in-memory checkout builds. */
+  webEntry?: string;
+  /** Test seam: extra API handler invoked after token and origin checks pass. */
+  onApiRequest?: (
+    request: Request,
+    url: URL,
+  ) => Response | null | Promise<Response | null>;
+}
+
+export interface DashboardServerHandle {
+  /** Actual bound hostname/IP. */
+  host: string;
+  /** Actual bound TCP port selected from the configured range. */
+  port: number;
+  /** Full redirect URL carrying the access token. */
+  url: string;
+  /** Full path to the local redirect HTML page written in `goalDir`. */
+  redirectPath: string;
+  /** The secret access token required by every request. */
+  token: string;
+  /** Stops the HTTP server and closes active connections. */
+  stop: () => Promise<void>;
+}
+
+export interface DashboardReadyMessage {
+  type: "ready";
+  host: string;
+  port: number;
+  url: string;
+  redirectPath: string;
+}
+
+export interface DashboardLaunchOptions {
+  goal: string;
+  goalDir: string;
+  recordsDir: string;
+  config?: Partial<DashboardConfig>;
+  /** Bounded wait for the child server's ready line; defaults to 5000 ms. */
+  readyTimeoutMs?: number;
+  /** Test seam: override the spawned server script path. */
+  serverScript?: string;
+}
+
+export interface DashboardLaunchHandle {
+  /** Present when the child reported readiness before the timeout. */
+  ready?: DashboardReadyMessage;
+  /** Stops the child server process safely and idempotently. */
+  stop: () => Promise<void>;
+}
+
+export interface ExtractedToken {
+  token: string | undefined;
+  /** True when the token arrived in the `?token=` query parameter. */
+  fromQuery: boolean;
+}
+
+export interface RedirectPageInput {
+  goal: string;
+  url: string;
+  host: string;
+  port: number;
+}
+
+export interface DashboardAssetStore {
+  serve: (pathname: string) => Response | null;
+}

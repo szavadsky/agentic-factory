@@ -23,6 +23,7 @@ import {
   timeoutsSchema,
 } from "./flow-schema.js";
 import { DEFAULT_PM_FLOW, pmSchema } from "./pm-schema.js";
+import { dashboardConfigSchema } from "./dashboard-schema.js";
 import { sessionsConfigSchema } from "./sessions-schema.js";
 import { projectTypeSchema } from "../project-types.js";
 import { slowFastModeSchema } from "../slow-fast-mode.js";
@@ -483,5 +484,7 @@ export const runConfigSchema = z
       })
       .strict()
       .optional(),
+    /** Optional dashboard server settings; absent binds loopback on ports 4340-4399. */
+    dashboard: dashboardConfigSchema.optional(),
   })
   .strict();

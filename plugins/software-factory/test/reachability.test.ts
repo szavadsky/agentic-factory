@@ -59,6 +59,8 @@ const ALLOWLIST: Record<string, string> = {
     "Windows hidden-console wrapper invoked by path from windows.ts, not imported statically",
   "src/harness/acpx/raw-launcher.ts":
     "standalone raw acpx agent launcher invoked by path from prepared config, not imported statically",
+  "src/dashboard/server-entry.ts":
+    "standalone dashboard HTTP server entrypoint spawned by path beside launches, not imported statically",
 };
 
 /** Matches `import … from "x"`, `export … from "x"`, including `import type`. */

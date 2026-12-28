@@ -28,6 +28,7 @@ import { prepareLaunch, recoverOrInfra } from "./launch-setup.js";
 import { PREFLIGHT_STEPS } from "./recovery.js";
 import type { PreparedLaunch } from "./launch-setup.js";
 import { drainHeldNotes } from "./mailbox.js";
+import { startLaunchDashboard } from "../dashboard/launch.js";
 import { landStoreCommits } from "./store-backend.js";
 import { startTester } from "./tester.js";
 import { statusSource, refreshStatus } from "./status.js";
@@ -275,10 +276,17 @@ async function runPreparedLaunch(
       recoveredRecords: interrupted,
     };
     const tester = await startTester(runtime, prepared.slowFastMode);
+    const dashboard = await startLaunchDashboard({
+      goal: opts.goal,
+      goalDir: setup.paths.goalDir,
+      recordsDir: setup.paths.recordsDir,
+      config: runtime.configs.run.dashboard,
+    });
     try {
       await runIterations(run);
     } finally {
       await tester?.stop();
+      await dashboard?.stop();
     }
     await drainHeldNotes(store);
     const result = await launchResult(opts, run);
