@@ -15,6 +15,7 @@ import path from "node:path";
 import { planInitialLease, relevantConflicts } from "./lease-store-acquire.js";
 import {
   createResourceSampler,
+  hasResourceMinimum,
   unmeetableMinimums,
 } from "./lease-resources.js";
 import {
@@ -24,8 +25,9 @@ import {
 } from "./lease-store-errors.js";
 import {
   deleteLeaseRow,
+  deleteLeaseRows,
   openLeaseDatabase,
-  pruneDeadLeases,
+  probeDeadLeaseIds,
   readLeaseRowState,
   retryOnBusy,
   withImmediateTransaction,
@@ -72,6 +74,10 @@ export {
 };
 
 const DEFAULT_POLL_MS = 25;
+
+// Dead-owner probes run on this cadence outside write transactions because
+// macOS probes spawn ps/sysctl.
+const DEAD_LEASE_PRUNE_INTERVAL_MS = 1_000;
 
 const LEASE_DB_ENV = "FACTORY_LEASE_DB";
 
@@ -148,7 +154,7 @@ function createConflictNotifier(
   };
 }
 
-async function waitForLeaseGrant(ctx: {
+interface WaitForLeaseGrantContext {
   db: Database;
   leaseId: number;
   ownerPid: number;
@@ -162,23 +168,58 @@ async function waitForLeaseGrant(ctx: {
   signal: AbortSignal | undefined;
   notifyConflicts: (conflicts: readonly LeaseSemaphoreConflict[]) => void;
   sampleResources: () => Promise<MachineResourceSnapshot | undefined>;
-}): Promise<{
+  hasMinimum: boolean;
+}
+
+function shouldSkipWaitTick(
+  ctx: WaitForLeaseGrantContext,
+  tickNow: number,
+  aborted: boolean,
+  pruneDue: boolean,
+): boolean {
+  return (
+    !aborted &&
+    !ctx.hasMinimum &&
+    tickNow < ctx.deadline &&
+    !pruneDue &&
+    retryOnBusy(
+      () => readLeaseRowState(ctx.db, ctx.leaseId)?.state === "waiting",
+    )
+  );
+}
+
+function collectDueDeadLeaseIds(
+  ctx: WaitForLeaseGrantContext,
+  state: { lastPruneAt: number },
+  tickNow: number,
+): number[] {
+  if (tickNow - state.lastPruneAt < DEAD_LEASE_PRUNE_INTERVAL_MS) return [];
+  state.lastPruneAt = tickNow;
+  return probeDeadLeaseIds(ctx.db, ctx.os);
+}
+
+async function waitForLeaseGrant(ctx: WaitForLeaseGrantContext): Promise<{
   grantedAt: number;
   conflicts: readonly LeaseSemaphoreConflict[];
 }> {
+  const pruneState = { lastPruneAt: ctx.now() };
   for (;;) {
     const remaining = ctx.deadline - ctx.now();
     if (remaining > 0 && !ctx.signal?.aborted) {
       await sleepAbortable(Math.min(ctx.pollMs, remaining), ctx.signal);
     }
 
-    const resources = ctx.signal?.aborted
-      ? undefined
-      : await ctx.sampleResources();
     const tickNow = ctx.now();
+    const aborted = ctx.signal?.aborted === true;
+    const pruneDue =
+      tickNow - pruneState.lastPruneAt >= DEAD_LEASE_PRUNE_INTERVAL_MS;
+    if (shouldSkipWaitTick(ctx, tickNow, aborted, pruneDue)) continue;
+
+    const resources = aborted ? undefined : await ctx.sampleResources();
+    const deadIds = collectDueDeadLeaseIds(ctx, pruneState, tickNow);
     const step = withImmediateTransaction(ctx.db, (tx) => {
-      pruneDeadLeases(tx, ctx.os);
-      if (ctx.signal?.aborted) {
+      deleteLeaseRows(tx, deadIds);
+      if (aborted) {
         deleteLeaseRow(tx, ctx.leaseId);
         tryGrantQueue(tx, tickNow, ctx.skipLimit);
         return { kind: "aborted" as const };
@@ -262,8 +303,10 @@ export async function acquireLease(
 
   const db = openLeaseDatabase(cfg.dbPath);
   try {
+    const deadLeaseIds = probeDeadLeaseIds(db, cfg.os);
     const initial = withImmediateTransaction(db, (tx) =>
       planInitialLease(tx, {
+        deadLeaseIds,
         request,
         semaphores,
         ownerPid: cfg.ownerPid,
@@ -326,6 +369,7 @@ export async function acquireLease(
             signal: cfg.signal,
             notifyConflicts,
             sampleResources,
+            hasMinimum: hasResourceMinimum(request.minimum),
           }),
         waitEnv,
       );

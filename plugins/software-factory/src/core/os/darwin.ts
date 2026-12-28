@@ -153,6 +153,8 @@ function darwinProcessTable(primitives: OsPrimitives): OsProcess[] | undefined {
 /** The macOS driver over injected primitives. */
 export function darwinOs(primitives: OsPrimitives): Os {
   const signal = signalApi(primitives);
+  let bootProbed = false;
+  let boot: string | undefined;
   return {
     platform: "darwin",
     processes: () => darwinProcessTable(primitives),
@@ -180,14 +182,17 @@ export function darwinOs(primitives: OsPrimitives): Os {
       }
     },
     bootId: () => {
+      if (bootProbed) return boot;
+      bootProbed = true;
       try {
         const id = primitives
           .exec("/usr/sbin/sysctl", ["-n", "kern.bootsessionuuid"])
           .trim();
-        return id === "" ? undefined : id;
+        boot = id === "" ? undefined : id;
       } catch {
-        return undefined;
+        boot = undefined;
       }
+      return boot;
     },
     ...signal,
     // Signal probe first: only ESRCH proves absence; EPERM or a probe error

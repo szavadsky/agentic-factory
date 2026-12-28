@@ -203,6 +203,31 @@ export function leaseEnvFor(
   return env;
 }
 
+function lineageAncestorPidSets(
+  startPid: number,
+  processLineage: NonNullable<LeaseOsProbes["processLineage"]>,
+): { selfAndAncestors: Set<number>; strictAncestors: Set<number> } | undefined {
+  const initialLineage = processLineage(startPid);
+  if (initialLineage === undefined) return undefined;
+  const selfAndAncestors = new Set<number>([startPid]);
+  const strictAncestors = new Set<number>();
+  const visited = new Set<number>([startPid]);
+  let current = startPid;
+  let lineage = initialLineage;
+  for (;;) {
+    const parent = lineage.ppid;
+    if (parent <= 0 || visited.has(parent)) break;
+    visited.add(parent);
+    strictAncestors.add(parent);
+    selfAndAncestors.add(parent);
+    current = parent;
+    const next = processLineage(current);
+    if (next === undefined) break;
+    lineage = next;
+  }
+  return { selfAndAncestors, strictAncestors };
+}
+
 /**
  * Walks the process table upward from `startPid`.
  *
@@ -217,6 +242,11 @@ export function ancestorPidSets(
 ): { selfAndAncestors: Set<number>; strictAncestors: Set<number> } {
   const selfAndAncestors = new Set<number>([startPid]);
   const strictAncestors = new Set<number>();
+  const processLineage = os.processLineage;
+  if (processLineage !== undefined) {
+    const viaLineage = lineageAncestorPidSets(startPid, processLineage);
+    if (viaLineage !== undefined) return viaLineage;
+  }
   const table = os.processes?.();
   if (table === undefined) {
     return { selfAndAncestors, strictAncestors };
@@ -282,6 +312,23 @@ function leaseCoversCaller(
   return matchesBoundChild(children, selfAndAncestors, os);
 }
 
+function coveringAncestorSets(
+  input: { startPid: number; os: LeaseOsProbes },
+  heldRows: readonly HeldRow[],
+  childRows: readonly ChildRow[],
+): { selfAndAncestors: Set<number>; strictAncestors: Set<number> } {
+  if (
+    childRows.length === 0 &&
+    !heldRows.some((row) => row.inheritable === 1)
+  ) {
+    return {
+      selfAndAncestors: new Set<number>(),
+      strictAncestors: new Set<number>(),
+    };
+  }
+  return ancestorPidSets(input.startPid, input.os);
+}
+
 /**
  * Finds live held outer leases covering this caller (after dead leases have
  * already been pruned inside the same transaction).
@@ -306,10 +353,6 @@ export function findCoveringLeases(
     cpuPercent: 0,
   });
   const tokenSet = new Set(input.outerTokens);
-  const { selfAndAncestors, strictAncestors } = ancestorPidSets(
-    input.startPid,
-    input.os,
-  );
   const heldRows = db
     .query<HeldRow, []>(
       `SELECT id, token, owner_pid, pid_ns, inheritable,
@@ -340,6 +383,12 @@ export function findCoveringLeases(
     if (list !== undefined) list.push(row);
     else childrenByLease.set(row.lease_id, [row]);
   }
+
+  const { selfAndAncestors, strictAncestors } = coveringAncestorSets(
+    input,
+    heldRows,
+    childRows,
+  );
 
   const coveringLeaseIds: number[] = [];
   const coveringTokens: string[] = [];

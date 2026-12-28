@@ -5,9 +5,10 @@ import fs from "node:fs";
 import path from "node:path";
 import {
   deleteLeaseRow,
+  deleteLeaseRows,
   insertLeaseChild,
   openLeaseDatabase,
-  pruneDeadLeases,
+  probeDeadLeaseIds,
   withImmediateTransaction,
 } from "./lease-store-db.js";
 import {
@@ -46,9 +47,10 @@ export function releaseLeaseRow(
 ): boolean {
   if (!fs.existsSync(dbPath)) return false;
   const db = openLeaseDatabase(dbPath);
+  const deadIds = probeDeadLeaseIds(db, os);
   try {
     return withImmediateTransaction(db, (tx) => {
-      pruneDeadLeases(tx, os);
+      deleteLeaseRows(tx, deadIds);
       const removed = deleteLeaseRow(tx, id);
       tryGrantQueue(tx, now(), skipLimit);
       return removed;
@@ -152,8 +154,9 @@ function deleteRowBestEffort(
   now: () => number,
   skipLimit: number,
 ): void {
+  const deadIds = probeDeadLeaseIds(db, os);
   withImmediateTransaction(db, (tx) => {
-    pruneDeadLeases(tx, os);
+    deleteLeaseRows(tx, deadIds);
     deleteLeaseRow(tx, id);
     tryGrantQueue(tx, now(), skipLimit);
   });

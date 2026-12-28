@@ -302,22 +302,23 @@ export function loadBackpressureRules(
   return rulesByLease;
 }
 
-/** Deletes all held and waiting leases whose owning process is dead or reused. */
-export function pruneDeadLeases(db: Database, os: LeaseOsProbes): number {
-  const rows = db
-    .query<
-      Pick<
-        LeaseRow,
-        "id" | "owner_pid" | "owner_start_time" | "owner_boot_id" | "pid_ns"
-      >,
-      []
-    >(
-      `SELECT id, owner_pid, owner_start_time, owner_boot_id, pid_ns
-         FROM leases`,
-    )
-    .all();
-  const deleteStmt = db.query("DELETE FROM leases WHERE id = ?");
-  let pruned = 0;
+/** Collects ids of held and waiting leases whose owning process is dead or reused, without writing. */
+export function probeDeadLeaseIds(db: Database, os: LeaseOsProbes): number[] {
+  const rows = retryOnBusy(() =>
+    db
+      .query<
+        Pick<
+          LeaseRow,
+          "id" | "owner_pid" | "owner_start_time" | "owner_boot_id" | "pid_ns"
+        >,
+        []
+      >(
+        `SELECT id, owner_pid, owner_start_time, owner_boot_id, pid_ns
+           FROM leases`,
+      )
+      .all(),
+  );
+  const deadIds: number[] = [];
   for (const row of rows) {
     const alive = isLeaseOwnerAlive(
       {
@@ -329,11 +330,21 @@ export function pruneDeadLeases(db: Database, os: LeaseOsProbes): number {
       os,
     );
     if (!alive) {
-      deleteStmt.run(row.id);
-      pruned += 1;
+      deadIds.push(row.id);
     }
   }
-  return pruned;
+  return deadIds;
+}
+
+/** Deletes lease rows by id, returning the total number of deleted rows. */
+export function deleteLeaseRows(db: Database, ids: readonly number[]): number {
+  if (ids.length === 0) return 0;
+  const deleteStmt = db.query("DELETE FROM leases WHERE id = ?");
+  let deleted = 0;
+  for (const id of ids) {
+    deleted += deleteStmt.run(id).changes;
+  }
+  return deleted;
 }
 
 /** Inserts a new waiting lease row and its deduplicated semaphore rows. */

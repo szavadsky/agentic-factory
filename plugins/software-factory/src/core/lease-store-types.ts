@@ -208,7 +208,7 @@ export type LeaseOsProbes = Pick<
   Os,
   "isProcessAlive" | "processStartTime" | "bootId"
 > &
-  Partial<Pick<Os, "processes" | "pidNamespace">>;
+  Partial<Pick<Os, "processes" | "processLineage" | "pidNamespace">>;
 
 /** Optional overrides for `acquireLease` (store path, probes, abort, fairness, nesting). */
 export interface AcquireLeaseOptions {

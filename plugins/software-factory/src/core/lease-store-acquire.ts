@@ -5,8 +5,8 @@ import { randomUUID } from "node:crypto";
 import { hasResourceMinimum } from "./lease-resources.js";
 import { semaphoreKey } from "./lease-store-backpressure.js";
 import {
+  deleteLeaseRows,
   insertWaitingLease,
-  pruneDeadLeases,
   readLeaseRowState,
 } from "./lease-store-db.js";
 import { findCoveringLeases } from "./lease-store-nested.js";
@@ -60,6 +60,7 @@ export function planInitialLease(
     enqueuedAt: number;
     skipLimit: number;
     os: LeaseOsProbes;
+    deadLeaseIds: readonly number[];
     initialResources: MachineResourceSnapshot | undefined;
   },
 ) {
@@ -75,10 +76,11 @@ export function planInitialLease(
     enqueuedAt,
     skipLimit,
     os,
+    deadLeaseIds,
     initialResources,
   } = input;
 
-  pruneDeadLeases(tx, os);
+  deleteLeaseRows(tx, deadLeaseIds);
   const covering = findCoveringLeases(tx, {
     outerTokens,
     startPid: ownerPid,
