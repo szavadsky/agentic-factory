@@ -222,7 +222,7 @@ function threeConfigLayersPart18() {
 }
 
 function threeConfigLayersPart19() {
-  it("maps the optional turn/iteration minute knobs into the limits", () => {
+  it("maps wallMinutes and the optional turn/iteration minute knobs independently", () => {
     const root = tmpRepo();
     fs.mkdirSync(path.join(root, ".factory"), { recursive: true });
     const runYaml = path.join(root, ".factory/run.yaml");
@@ -230,17 +230,28 @@ function threeConfigLayersPart19() {
       runYaml,
       "limits: { iterations: 1, turnMinutes: 5, iterationMinutes: 7 }\n",
     );
-    const limits = toLimits(loadConfigs(root));
-    expect(limits.turnMinutes).toBe(5);
-    expect(limits.iterationWallMs).toBe(7 * 60_000);
-    // The minutes knob wins over wallMinutes when both are set.
+    const iterOnly = toLimits(loadConfigs(root));
+    expect(iterOnly.turnMinutes).toBe(5);
+    expect(iterOnly.iterationWallMs).toBe(7 * 60_000);
+    expect(iterOnly.launchWallMs).toBeUndefined();
+    fs.writeFileSync(runYaml, "limits: { iterations: 1, wallMinutes: 3 }\n");
+    const launchOnly = toLimits(loadConfigs(root));
+    expect(launchOnly.launchWallMs).toBe(3 * 60_000);
+    expect(launchOnly.iterationWallMs).toBeUndefined();
     fs.writeFileSync(
       runYaml,
       "limits: { iterations: 1, wallMinutes: 3, iterationMinutes: 7 }\n",
     );
-    expect(toLimits(loadConfigs(root)).iterationWallMs).toBe(7 * 60_000);
+    const both = toLimits(loadConfigs(root));
+    expect(both.launchWallMs).toBe(3 * 60_000);
+    expect(both.iterationWallMs).toBe(7 * 60_000);
     fs.writeFileSync(runYaml, "limits: { iterations: 1, turnMinutes: 0 }\n");
     expect(() => loadConfigs(root)).toThrow(/turnMinutes/);
+    fs.writeFileSync(
+      runYaml,
+      "limits: { iterations: 1, iterationMinutes: 0 }\n",
+    );
+    expect(() => loadConfigs(root)).toThrow(/iterationMinutes/);
     fs.rmSync(root, { recursive: true, force: true });
   });
 }

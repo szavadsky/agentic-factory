@@ -514,9 +514,8 @@ sandbox: { binary: /usr/bin/bwrap, args: [--ro-bind, /, /, --dev, /dev, --proc, 
   park are gone); it goes to the infra agent once with evidence — red parks the
   task blocked in dispatch while launch recovery stops resumably, a prescribed
   retry reseeds/reloads and retries once (in recovery it reruns recovery),
-  anything else stops the launch resumably. Known limitation: `wallMinutes` sets
-  both the launch wall and the iteration wall (`iterationMinutes` overrides only
-  the iteration wall).
+  anything else stops the launch resumably. `wallMinutes` bounds the launch
+  wall only; `iterationMinutes` is the optional per-iteration wall bound.
 - `slowFastGate` sets the per-launch slow/fast mode: `mode` is `off`, `steer`
   or `separate`, or a list of them that rotates so each launch takes the entry
   after the last recorded one (each mode once); `slow.prompt` is the slow tier's prompt; `maxSeparateIterations` (default 3) caps how many iterations an open tester concern holds non-fix work in `separate`, after which the hold lifts and an architect concern is raised. A task fixing any one of the holding concerns is exempt from every separate hold, so two independent reds each let their matching fix run while unrelated work stays held. A failing-gate concern keeps its hold across architect turns (its pack line stands only once the PM forwards it) and is not disposed there; a PM hold close with a reason dismisses it and lifts its hold until the gate's next green goal-head run ends the close (a red after that green reopens the concern and re-holds non-fix work), while a fix's merge or the cap lifts only the hold. A task names the concerns it fixes with `fixes: [<concern id>]`; a tester concern id is its failing gate plus test identity (the gate script when the report names no test identities), cited from the brief. Each

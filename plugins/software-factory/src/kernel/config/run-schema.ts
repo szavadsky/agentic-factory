@@ -349,7 +349,7 @@ export const limitsSchema = z
     epicConsults: z.number().int().nonnegative().optional(),
     /** Optional drain limits for one iteration. */
     turns: z.number().int().positive().optional(),
-    /** Optional launch wall bound in minutes (also bounds an iteration unless iterationMinutes is set). */
+    /** Optional launch wall bound in minutes. */
     wallMinutes: z.number().positive().optional(),
     /** Optional launch USD bound across iterations. */
     usd: z.number().positive().optional(),
@@ -360,6 +360,7 @@ export const limitsSchema = z
     turnMinutes: z.number().positive().optional(),
     /** Run-wide tier bounds; override step and alias bounds per tier. */
     timeouts: timeoutsSchema.optional(),
+    /** Optional per-iteration wall bound in minutes. */
     iterationMinutes: z.number().positive().optional(),
     /**
      * Seconds between retries in wait-and-retry infra mode, and the non-quota
