@@ -206,10 +206,11 @@ describe("test gate lease admission", () => {
       max: 8,
       minimum: { memoryMb: 64 },
     });
+    const waitFile = path.join(fixture.dir, "release-concurrent");
     const runs = ["a", "b", "c"].map((label) =>
       startRunner(fixture, ["green.test.ts"], {
         SHIM_LABEL: label,
-        SHIM_SLEEP_MS: "800",
+        SHIM_WAIT_FILE: waitFile,
       }),
     );
     try {
@@ -219,12 +220,15 @@ describe("test gate lease admission", () => {
           const starts = parseEvents(fixture.log).filter(
             (event) => event.kind === "start",
           );
-          return starts.length >= 3 ? true : undefined;
+          return gateHolds(fixture).length === 3 && starts.length >= 3
+            ? true
+            : undefined;
         },
         "three concurrent runner starts",
         20_000,
       );
       expect(gateHolds(fixture)).toHaveLength(3);
+      fs.writeFileSync(waitFile, "go");
       const results = await Promise.all(runs.map((run) => run.done));
       expect(results.map((result) => result.code)).toEqual([0, 0, 0]);
     } finally {

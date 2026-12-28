@@ -1,7 +1,7 @@
 import { spawn } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
-import { acquireLease, repoLeaseScope } from "../../src/core/lease-store.js";
+import { occupyTestGate } from "./lease-occupation.js";
 import type { LeaseResourceMinimum } from "../../src/core/lease-store-types.js";
 import { GATE_DEADLINE_ENV } from "../../src/kernel/gates-deadline.js";
 import { writeStubExecutable } from "./stub-exe.js";
@@ -30,7 +30,12 @@ function writeSuiteShim(dir: string): void {
       "  const workers = parallel === undefined ? null : Number(parallel.slice('--parallel='.length));",
       "  fs.appendFileSync(workersLog, JSON.stringify({ label, workers }) + '\\n');",
       "}",
-      "await Bun.sleep(sleepMs);",
+      'const waitFile = process.env.SHIM_WAIT_FILE ?? "";',
+      "if (waitFile) {",
+      "  while (!fs.existsSync(waitFile)) await Bun.sleep(20);",
+      "} else {",
+      "  await Bun.sleep(sleepMs);",
+      "}",
       "fs.appendFileSync(log, `${label}:end:${Date.now()}\\n`);",
       'const suites = files.map((file) => `<testsuite name="${file}" file="${file}" tests="1" failures="0"><testcase name="ok" file="${file}"/></testsuite>`).join("");',
       'fs.writeFileSync(outfile, `<?xml version="1.0"?>\\n<testsuites>${suites}</testsuites>\\n`);',
@@ -151,37 +156,4 @@ export function startRunner(
   return { child, pid: child.pid ?? -1, done };
 }
 
-export function startSuite(
-  fixture: GateAdmissionFixture,
-  suite: string,
-  extra: Record<string, string | undefined>,
-) {
-  return startRunner(fixture, ["--suite", suite], extra);
-}
-
-export async function occupyGateUnits(
-  fixture: GateAdmissionFixture,
-  max: number,
-  count: number,
-): Promise<Array<() => Promise<void>>> {
-  const releases: Array<() => Promise<void>> = [];
-  for (let index = 0; index < count; index += 1) {
-    const lease = await acquireLease(
-      {
-        semaphores: [
-          {
-            name: "tests-gate",
-            max,
-            declaredIn: fixture.configPath,
-            scope: repoLeaseScope(fixture.dir),
-          },
-        ],
-        priority: 0,
-        waitLimitMs: 5_000,
-      },
-      { dbPath: fixture.dbPath },
-    );
-    releases.push(() => lease.release());
-  }
-  return releases;
-}
+export const occupyGateUnits = occupyTestGate;

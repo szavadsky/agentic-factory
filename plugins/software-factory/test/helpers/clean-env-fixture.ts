@@ -1,12 +1,9 @@
 import { spawn, spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
-import {
-  acquireLease,
-  readLeaseStoreStatus,
-  repoLeaseScope,
-} from "../../src/core/lease-store.js";
+import { readLeaseStoreStatus } from "../../src/core/lease-store.js";
 import type { LeaseResourceMinimum } from "../../src/core/lease-store-types.js";
+import { occupyTestGate } from "./lease-occupation.js";
 import { waitFor } from "./lease-process.js";
 import { makeTmp } from "./tmp.js";
 
@@ -153,32 +150,7 @@ export function writeObserverTest(
   );
 }
 
-export async function occupyGate(
-  fixture: GateFixture,
-  max: number,
-  count: number,
-): Promise<Array<() => Promise<void>>> {
-  const releases: Array<() => Promise<void>> = [];
-  for (let index = 0; index < count; index += 1) {
-    const lease = await acquireLease(
-      {
-        semaphores: [
-          {
-            name: "tests-gate",
-            max,
-            declaredIn: fixture.configPath,
-            scope: repoLeaseScope(fixture.dir),
-          },
-        ],
-        priority: 0,
-        waitLimitMs: 5_000,
-      },
-      { dbPath: fixture.dbPath },
-    );
-    releases.push(() => lease.release());
-  }
-  return releases;
-}
+export const occupyGate = occupyTestGate;
 
 export async function waitForFixtureFile(
   file: string,

@@ -9,8 +9,7 @@ export const MAX_TEST_WORKERS = 6;
 
 /**
  * Workers for one test run: the exported CPU cap when set, else half the
- * host's cores, clamped between two and the cap. Capacity follows the machine;
- * no test-slot pool narrows it further.
+ * host's cores, clamped between two and the cap. Capacity follows the machine.
  */
 function workersForRun(
   env: NodeJS.ProcessEnv = process.env,
