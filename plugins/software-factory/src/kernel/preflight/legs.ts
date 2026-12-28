@@ -16,14 +16,18 @@ import type { LegProbeInput, LegProbeResult } from "./types.js";
  * Probes every leg of every configured alias: the harness binary, the
  * configured model and effort, and the leg's auth health. Every leg issue
  * warns, an uncertain probe never refuses, and only a needed role whose every
- * leg is confirmed unusable refuses by name. Needs no launch state: configs
- * and harnesses are all it reads.
+ * leg is confirmed unusable refuses by name. Reads only configs, harnesses
+ * and the caller's live task flows.
  */
 export async function probeLegs(input: LegProbeInput): Promise<LegProbeResult> {
   const findings: Finding[] = [];
   let unavailable = input.unavailable ?? new Set<string>();
   const registered = new Set(input.harnesses.keys());
-  const effective = effectiveFlow(input.configs, input.slowFastMode);
+  const effective = effectiveFlow(
+    input.configs,
+    input.slowFastMode,
+    input.taskFlows,
+  );
   let checkedBinaries: Record<string, string | undefined> | undefined;
   if (input.binaries !== undefined) {
     checkedBinaries = launchBinaries(

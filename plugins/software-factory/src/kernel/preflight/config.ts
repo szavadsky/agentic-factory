@@ -1,4 +1,4 @@
-/** Config checks: acpx options, binaries, aliases and tiers. */
+/** Config checks: acpx options, binaries, aliases, task flows and tiers. */
 
 import path from "node:path";
 import { resolveAcpxCommand } from "../../harness/acpx/command.js";
@@ -9,6 +9,8 @@ import {
   yamlLspLauncher,
 } from "../artifact-lsp.js";
 import { resolveBaseCommit } from "../baseline-recheck.js";
+import { terminalFactFromRecords } from "../derive-task-facts.js";
+import { TERMINAL } from "../worktree/sweep.js";
 import { processFilePath, type configFilePaths } from "../config.js";
 import type { Finding } from "../findings.js";
 import { outcomeSchemaFor, outcomeSchemaNames } from "../outcome-schemas.js";
@@ -180,6 +182,22 @@ async function tierFindings(
     });
   }
   return findings;
+}
+
+/** Flows named by live task files (no merged, finished or cancelled terminal fact). */
+export async function liveTaskFlows(
+  store: ArtifactStore,
+): Promise<Set<string>> {
+  const tasks = await store.listTasks();
+  if (tasks.length === 0) return new Set();
+  const records = await store.listRecords();
+  const flows = new Set<string>();
+  for (const task of tasks) {
+    const fact = terminalFactFromRecords(records, task.slug, task.kind);
+    if (fact && TERMINAL.has(fact.status)) continue;
+    flows.add(task.flow);
+  }
+  return flows;
 }
 
 /** Every harness some configured alias or fallback can run. */
@@ -356,10 +374,17 @@ export async function configFindings(
   configs: ConfigBundle,
   files: ReturnType<typeof configFilePaths>,
   store?: ArtifactStore,
-  options: { slowFastMode?: SlowFastMode } = {},
+  options: {
+    slowFastMode?: SlowFastMode;
+    taskFlows?: ReadonlySet<string>;
+  } = {},
 ): Promise<Finding[]> {
   const findings: Finding[] = [];
-  const effective = effectiveFlow(configs, options.slowFastMode);
+  const effective = effectiveFlow(
+    configs,
+    options.slowFastMode,
+    options.taskFlows,
+  );
   const warning = (items: Finding[]): Finding[] =>
     items.map((finding) => ({ ...finding, scope: "warning" as const }));
   findings.push(...sameRepoMultiRepoFindings(configs, files.repo));

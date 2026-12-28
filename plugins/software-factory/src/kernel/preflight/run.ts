@@ -15,7 +15,7 @@ import { resolveGoalFollowTarget } from "../goal-base.js";
 import type { ArtifactStore, ConfigBundle, GoalPaths } from "../types.js";
 import { ensureSiblingGoalCheckouts } from "../worktree/sibling-checkout.js";
 import { PreflightError } from "./checks.js";
-import { baseBranchFindings, uniqueFindings } from "./config.js";
+import { baseBranchFindings, liveTaskFlows, uniqueFindings } from "./config.js";
 import { probeLegs } from "./legs.js";
 import {
   launchBinaries,
@@ -182,8 +182,9 @@ export async function preflight(
 
   const binaries = input.binaries;
   const registered: ReadonlySet<string> = new Set(input.harnesses.keys());
-  const nonModel = await step("static checks", () =>
-    nonModelFindings({
+  const { nonModel, taskFlows } = await step("static checks", async () => {
+    const liveFlows = await liveTaskFlows(store);
+    const checked = await nonModelFindings({
       configs,
       slowFastMode: input.slowFastMode,
       files,
@@ -204,8 +205,10 @@ export async function preflight(
       store,
       harnesses: registered,
       goalDir: paths.goalDir,
-    }),
-  );
+      taskFlows: liveFlows,
+    });
+    return { nonModel: checked, taskFlows: liveFlows };
+  });
   const findings = [...(configs.configWarnings ?? []), ...nonModel.findings];
 
   const legs = await step("model and auth probes", () =>
@@ -215,6 +218,7 @@ export async function preflight(
       files,
       harnesses: input.harnesses,
       unavailable: nonModel.unavailable,
+      taskFlows,
     }),
   );
   findings.push(...legs.findings);
