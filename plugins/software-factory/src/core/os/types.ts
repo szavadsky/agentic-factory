@@ -197,6 +197,18 @@ export interface Os {
    * its own or evicts host leases. Absent on platforms without PID namespaces.
    */
   pidNamespace?(): string | undefined;
+  /**
+   * Checks a PID belonging to another PID namespace where the host can inspect
+   * it (Linux `/proc/<hostPid>/ns/pid`, `NSpid`, and `stat` start time).
+   * Returns `true` when the matching live process is visible, `false` when the
+   * namespace PID was reused with a different start time, and `undefined` when
+   * visibility cannot settle liveness.
+   */
+  isProcessAliveInNamespace?(
+    pidNs: string,
+    nsPid: number,
+    startTime?: string,
+  ): boolean | undefined;
   /** True when the group has a member; `EPERM` counts as alive. */
   isGroupAlive(pgid: number): boolean;
   /**

@@ -1,13 +1,15 @@
 /** Lease handle construction, finalization, child binding and file-backed publication. */
 
-import type { Database } from "bun:sqlite";
+import { Database } from "bun:sqlite";
 import fs from "node:fs";
 import path from "node:path";
+import { logger } from "./logger.js";
 import {
   deleteLeaseRow,
   insertLeaseChild,
   openLeaseDatabase,
   pruneDeadLeases,
+  retryOnBusy,
   withImmediateTransaction,
 } from "./lease-store-db.js";
 import {
@@ -27,6 +29,119 @@ import type {
   LeaseSemaphoreConflict,
   NormalizedSemaphore,
 } from "./lease-store-types.js";
+
+/** Default cross-namespace heartbeat expiry window (ms). */
+export const DEFAULT_HEARTBEAT_TTL_MS = 30_000;
+
+/** Validates and resolves the heartbeat TTL (`undefined` disables heartbeat). */
+export function resolveHeartbeatTtlMs(
+  option: AcquireLeaseOptions["heartbeatTtlMs"],
+): number | undefined {
+  if (option === false) return undefined;
+  const ttlMs = option ?? DEFAULT_HEARTBEAT_TTL_MS;
+  if (!Number.isFinite(ttlMs) || ttlMs <= 0) {
+    throw new Error(
+      `lease heartbeatTtlMs must be a positive finite number or false, got ${ttlMs}`,
+    );
+  }
+  return ttlMs;
+}
+
+/** Renewal cadence for a given heartbeat TTL (ms). */
+export function heartbeatIntervalMs(ttlMs: number): number {
+  return Math.max(10, Math.min(10_000, Math.floor(ttlMs / 3)));
+}
+
+function isMissingDbError(err: unknown): boolean {
+  if (!(err instanceof Error)) return false;
+  const code = (err as { code?: unknown }).code;
+  return (
+    code === "ENOENT" ||
+    code === "SQLITE_CANTOPEN" ||
+    /unable to open database file/i.test(err.message)
+  );
+}
+
+/** Updates a lease row's heartbeat and expiry timestamps; returns whether the row still exists. */
+export function updateLeaseHeartbeat(
+  db: Database,
+  leaseId: number,
+  token: string,
+  heartbeatAt: number,
+  expiresAt: number,
+): boolean {
+  const result = db
+    .query(
+      `UPDATE leases
+          SET heartbeat_at = ?, expires_at = ?
+        WHERE id = ? AND token = ?`,
+    )
+    .run(heartbeatAt, expiresAt, leaseId, token);
+  return result.changes > 0;
+}
+
+function touchLeaseHeartbeat(
+  dbPath: string,
+  id: number,
+  token: string,
+  now: number,
+  ttlMs: number,
+): boolean {
+  if (!fs.existsSync(dbPath)) return false;
+  let db: Database;
+  try {
+    db = new Database(dbPath, { create: false });
+  } catch (err) {
+    if (isMissingDbError(err)) return false;
+    throw err;
+  }
+  try {
+    return retryOnBusy(() => {
+      db.exec("PRAGMA busy_timeout = 5000;");
+      return updateLeaseHeartbeat(db, id, token, now, now + ttlMs);
+    });
+  } finally {
+    db.close();
+  }
+}
+
+function startLeaseHeartbeat(input: {
+  dbPath: string;
+  id: number;
+  token: string;
+  now: () => number;
+  ttlMs: number;
+  isReleased: () => boolean;
+}): () => void {
+  let stopped = false;
+  const timer = setInterval(() => {
+    if (stopped || input.isReleased()) {
+      stop();
+      return;
+    }
+    try {
+      const alive = touchLeaseHeartbeat(
+        input.dbPath,
+        input.id,
+        input.token,
+        input.now(),
+        input.ttlMs,
+      );
+      if (!alive) stop();
+    } catch (err) {
+      logger.warn(
+        `[lease] heartbeat failed for lease ${input.id}: ${err instanceof Error ? err.message : String(err)}`,
+      );
+    }
+  }, heartbeatIntervalMs(input.ttlMs));
+  timer.unref?.();
+  const stop = (): void => {
+    if (stopped) return;
+    stopped = true;
+    clearInterval(timer);
+  };
+  return stop;
+}
 
 /** Resolves the optional lease token file path requested by `writeLeaseFile`. */
 export function resolveLeaseFilePath(
@@ -48,9 +163,10 @@ export function releaseLeaseRow(
   const db = openLeaseDatabase(dbPath);
   try {
     return withImmediateTransaction(db, (tx) => {
-      pruneDeadLeases(tx, os);
+      const tickNow = now();
+      pruneDeadLeases(tx, os, tickNow);
       const removed = deleteLeaseRow(tx, id);
-      tryGrantQueue(tx, now(), skipLimit);
+      tryGrantQueue(tx, tickNow, skipLimit);
       return removed;
     });
   } finally {
@@ -79,8 +195,20 @@ export function buildLeaseHandle(input: {
   os: LeaseOsProbes;
   now: () => number;
   skipLimit: number;
+  heartbeatTtlMs?: number | undefined;
 }): Lease {
   let released = false;
+  const stopHeartbeat =
+    input.ownRow && input.heartbeatTtlMs !== undefined
+      ? startLeaseHeartbeat({
+          dbPath: input.dbPath,
+          id: input.id,
+          token: input.token,
+          now: input.now,
+          ttlMs: input.heartbeatTtlMs,
+          isReleased: () => released,
+        })
+      : undefined;
   const releaseSync = (): void => {
     if (released) return;
     if (input.ownRow) {
@@ -93,6 +221,7 @@ export function buildLeaseHandle(input: {
       );
     }
     if (input.leaseFile !== undefined) removeLeaseFile(input.leaseFile);
+    stopHeartbeat?.();
     released = true;
   };
   const release = async (): Promise<void> => {
@@ -153,9 +282,10 @@ function deleteRowBestEffort(
   skipLimit: number,
 ): void {
   withImmediateTransaction(db, (tx) => {
-    pruneDeadLeases(tx, os);
+    const tickNow = now();
+    pruneDeadLeases(tx, os, tickNow);
     deleteLeaseRow(tx, id);
-    tryGrantQueue(tx, now(), skipLimit);
+    tryGrantQueue(tx, tickNow, skipLimit);
   });
 }
 
@@ -219,6 +349,7 @@ export function finalizeAcquiredLease(input: {
   os: LeaseOsProbes;
   now: () => number;
   skipLimit: number;
+  heartbeatTtlMs?: number | undefined;
 }): Lease {
   const lineageTokens = mergeLeaseTokens(input.coveringTokens, [input.token]);
   if (input.leaseFile !== undefined) {
@@ -234,6 +365,18 @@ export function finalizeAcquiredLease(input: {
       );
       throw err;
     }
+  }
+  if (input.heartbeatTtlMs !== undefined) {
+    const heartbeatAt = input.now();
+    withImmediateTransaction(input.db, (tx) => {
+      updateLeaseHeartbeat(
+        tx,
+        input.id,
+        input.token,
+        heartbeatAt,
+        heartbeatAt + input.heartbeatTtlMs!,
+      );
+    });
   }
   return buildLeaseHandle({
     id: input.id,
@@ -255,5 +398,6 @@ export function finalizeAcquiredLease(input: {
     os: input.os,
     now: input.now,
     skipLimit: input.skipLimit,
+    heartbeatTtlMs: input.heartbeatTtlMs,
   });
 }

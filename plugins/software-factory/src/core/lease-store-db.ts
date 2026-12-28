@@ -10,7 +10,6 @@ import { Database } from "bun:sqlite";
 import fs from "node:fs";
 import path from "node:path";
 import type {
-  LeaseBackpressureRuleRow,
   LeaseOsProbes,
   LeaseResourceMinimum,
   LeaseRow,
@@ -40,7 +39,9 @@ CREATE TABLE IF NOT EXISTS leases (
   min_memory_mb REAL,
   min_cpu_percent REAL,
   skip_count INTEGER NOT NULL DEFAULT 0,
-  waiting_for TEXT
+  waiting_for TEXT,
+  heartbeat_at INTEGER,
+  expires_at INTEGER
 );
 
 CREATE TABLE IF NOT EXISTS lease_semaphores (
@@ -97,18 +98,21 @@ function leaseTableColumns(db: Database): Set<string> {
   );
 }
 
+const MIGRATED_LEASE_COLUMNS: readonly [string, string][] = [
+  ["token", "TEXT"],
+  ["pid_ns", "TEXT"],
+  ["inheritable", "INTEGER NOT NULL DEFAULT 0"],
+  ["waiting_for", "TEXT"],
+  ["heartbeat_at", "INTEGER"],
+  ["expires_at", "INTEGER"],
+];
+
 function migrateLeasesTable(db: Database): void {
   const columns = leaseTableColumns(db);
-  if (!columns.has("token")) {
-    db.exec("ALTER TABLE leases ADD COLUMN token TEXT;");
-  }
-  if (!columns.has("pid_ns")) {
-    db.exec("ALTER TABLE leases ADD COLUMN pid_ns TEXT;");
-  }
-  if (!columns.has("inheritable")) {
-    db.exec(
-      "ALTER TABLE leases ADD COLUMN inheritable INTEGER NOT NULL DEFAULT 0;",
-    );
+  for (const [name, definition] of MIGRATED_LEASE_COLUMNS) {
+    if (!columns.has(name)) {
+      db.exec(`ALTER TABLE leases ADD COLUMN ${name} ${definition};`);
+    }
   }
   db.exec(
     "CREATE UNIQUE INDEX IF NOT EXISTS idx_leases_token ON leases (token);",
@@ -144,21 +148,6 @@ export function retryOnBusy<T>(fn: () => T): T {
   }
 }
 
-/** Returns whether the `leases` table has the `waiting_for` column. */
-function hasWaitingForColumn(db: Database): boolean {
-  const columns = db
-    .query<{ name: string }, []>("PRAGMA table_info(leases)")
-    .all();
-  return columns.some((col) => col.name === "waiting_for");
-}
-
-/** Adds columns introduced after the initial lease table schema. */
-function migrateLeaseSchema(db: Database): void {
-  if (!hasWaitingForColumn(db)) {
-    db.exec("ALTER TABLE leases ADD COLUMN waiting_for TEXT;");
-  }
-}
-
 /** Opens (and creates/migrates if needed) the SQLite lease database. */
 export function openLeaseDatabase(dbPath: string): Database {
   fs.mkdirSync(path.dirname(dbPath), { recursive: true });
@@ -173,7 +162,6 @@ export function openLeaseDatabase(dbPath: string): Database {
     withImmediateTransaction(db, (tx) => {
       tx.exec(SCHEMA_SQL);
       migrateLeasesTable(tx);
-      migrateLeaseSchema(tx);
     });
     return db;
   } catch (err) {
@@ -204,13 +192,33 @@ export function withImmediateTransaction<T>(
   });
 }
 
+function isCrossNamespaceOwnerAlive(
+  owner: {
+    pid: number;
+    startTime: string | null;
+    pidNs: string;
+    expiresAt?: number | null;
+  },
+  os: LeaseOsProbes,
+  now: number,
+): boolean {
+  const hasExpiry = owner.expiresAt !== undefined && owner.expiresAt !== null;
+  if (hasExpiry && now < owner.expiresAt!) return true;
+  const nsAlive = os.isProcessAliveInNamespace?.(
+    owner.pidNs,
+    owner.pid,
+    owner.startTime ?? undefined,
+  );
+  return nsAlive ?? !hasExpiry;
+}
+
 /**
  * Whether a stored lease owner is still the same live process.
  *
- * Dead when: boot id changed, `isProcessAlive` returns false, or a readable
- * `processStartTime` differs from the recorded token (PID reuse). When a live
- * process's start time is temporarily unreadable, treat it as alive rather
- * than evicting a live holder.
+ * Dead when: boot id changed, `isProcessAlive` returns false (same PID
+ * namespace), readable `processStartTime` differs (PID reuse), or for a
+ * foreign PID namespace when namespace-aware probing proves reuse or the
+ * store's heartbeat expiry has elapsed with no visible live process.
  */
 export function isLeaseOwnerAlive(
   owner: {
@@ -218,19 +226,33 @@ export function isLeaseOwnerAlive(
     startTime: string | null;
     bootId: string | null;
     pidNs?: string | null;
+    heartbeatAt?: number | null;
+    expiresAt?: number | null;
   },
   os: LeaseOsProbes,
+  now: number = Date.now(),
 ): boolean {
   if (owner.bootId !== null) {
     const currentBoot = os.bootId();
     if (currentBoot !== undefined && currentBoot !== owner.bootId) return false;
   }
-  if (owner.pidNs !== undefined && owner.pidNs !== null) {
-    const currentPidNs = os.pidNamespace?.();
-    if (currentPidNs !== undefined && currentPidNs !== owner.pidNs) {
-      // A different PID namespace cannot prove a foreign-namespace PID is dead.
-      return true;
-    }
+  const currentPidNs = os.pidNamespace?.();
+  if (
+    owner.pidNs !== undefined &&
+    owner.pidNs !== null &&
+    currentPidNs !== undefined &&
+    currentPidNs !== owner.pidNs
+  ) {
+    return isCrossNamespaceOwnerAlive(
+      {
+        pid: owner.pid,
+        startTime: owner.startTime,
+        pidNs: owner.pidNs,
+        expiresAt: owner.expiresAt,
+      },
+      os,
+      now,
+    );
   }
   if (!os.isProcessAlive(owner.pid)) return false;
   if (owner.startTime !== null) {
@@ -261,7 +283,9 @@ export function loadAllRows(db: Database): {
               owner_pid, owner_start_time, owner_boot_id,
               priority, enqueued_at, granted_at, state, wait_limit_ms,
               min_cores, min_memory_mb, min_cpu_percent, skip_count,
-              ${columns.has("waiting_for") ? "waiting_for" : "NULL AS waiting_for"}
+              ${columns.has("waiting_for") ? "waiting_for" : "NULL AS waiting_for"},
+              ${columns.has("heartbeat_at") ? "heartbeat_at" : "NULL AS heartbeat_at"},
+              ${columns.has("expires_at") ? "expires_at" : "NULL AS expires_at"}
          FROM leases
         ORDER BY id ASC`,
     )
@@ -282,37 +306,28 @@ export function loadAllRows(db: Database): {
   return { leases, semaphoresByLease };
 }
 
-/** Loads all stored backpressure rules grouped by lease id. */
-export function loadBackpressureRules(
+/** Deletes all held and waiting leases whose owning process is dead, reused, or expired across namespaces. */
+export function pruneDeadLeases(
   db: Database,
-): Map<number, LeaseBackpressureRuleRow[]> {
-  const rows = db
-    .query<LeaseBackpressureRuleRow, []>(
-      `SELECT lease_id, scope, name, rule_json
-         FROM lease_backpressure_rules
-        ORDER BY lease_id ASC, scope ASC, name ASC`,
-    )
-    .all();
-  const rulesByLease = new Map<number, LeaseBackpressureRuleRow[]>();
-  for (const row of rows) {
-    const list = rulesByLease.get(row.lease_id);
-    if (list !== undefined) list.push(row);
-    else rulesByLease.set(row.lease_id, [row]);
-  }
-  return rulesByLease;
-}
-
-/** Deletes all held and waiting leases whose owning process is dead or reused. */
-export function pruneDeadLeases(db: Database, os: LeaseOsProbes): number {
+  os: LeaseOsProbes,
+  now: number = Date.now(),
+): number {
   const rows = db
     .query<
       Pick<
         LeaseRow,
-        "id" | "owner_pid" | "owner_start_time" | "owner_boot_id" | "pid_ns"
+        | "id"
+        | "owner_pid"
+        | "owner_start_time"
+        | "owner_boot_id"
+        | "pid_ns"
+        | "heartbeat_at"
+        | "expires_at"
       >,
       []
     >(
-      `SELECT id, owner_pid, owner_start_time, owner_boot_id, pid_ns
+      `SELECT id, owner_pid, owner_start_time, owner_boot_id, pid_ns,
+              heartbeat_at, expires_at
          FROM leases`,
     )
     .all();
@@ -325,8 +340,11 @@ export function pruneDeadLeases(db: Database, os: LeaseOsProbes): number {
         startTime: row.owner_start_time,
         bootId: row.owner_boot_id,
         pidNs: row.pid_ns,
+        heartbeatAt: row.heartbeat_at,
+        expiresAt: row.expires_at,
       },
       os,
+      now,
     );
     if (!alive) {
       deleteStmt.run(row.id);
@@ -351,6 +369,8 @@ export function insertWaitingLease(
     waitLimitMs: number;
     minimum: LeaseResourceMinimum | undefined;
     semaphores: readonly NormalizedSemaphore[];
+    heartbeatAt?: number | undefined;
+    expiresAt?: number | undefined;
   },
 ): number {
   const result = db
@@ -369,14 +389,17 @@ export function insertWaitingLease(
         number | null,
         number | null,
         number | null,
+        number | null,
+        number | null,
       ]
     >(
       `INSERT INTO leases (
          token, pid_ns, inheritable,
          owner_pid, owner_start_time, owner_boot_id,
          priority, enqueued_at, state, wait_limit_ms,
-         min_cores, min_memory_mb, min_cpu_percent
-       ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'waiting', ?, ?, ?, ?)
+         min_cores, min_memory_mb, min_cpu_percent,
+         heartbeat_at, expires_at
+       ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'waiting', ?, ?, ?, ?, ?, ?)
        RETURNING id`,
     )
     .get(
@@ -392,6 +415,8 @@ export function insertWaitingLease(
       input.minimum?.cores ?? null,
       input.minimum?.memoryMb ?? null,
       input.minimum?.cpuPercent ?? null,
+      input.heartbeatAt ?? null,
+      input.expiresAt ?? null,
     );
   if (result === null) {
     throw new Error("failed to insert waiting lease row");

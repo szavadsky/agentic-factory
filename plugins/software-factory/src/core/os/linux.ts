@@ -37,6 +37,83 @@ function statStartTime(stat: string): string | undefined {
   return start !== undefined && /^\d+$/.test(start) ? start : undefined;
 }
 
+/** Last entry of `NSpid:` in `/proc/<pid>/status`: PID in the innermost namespace. */
+function statusNsPid(status: string): number | undefined {
+  const match = /^NSpid:\s*(.+)$/m.exec(status);
+  if (!match?.[1]) return undefined;
+  const parts = match[1].trim().split(/\s+/);
+  const inner = parts[parts.length - 1];
+  return inner !== undefined && /^\d+$/.test(inner) ? Number(inner) : undefined;
+}
+
+function checkNamespaceProcEntry(
+  primitives: OsPrimitives,
+  entry: string,
+  pidNs: string,
+  nsPid: number,
+  startTime: string | undefined,
+): boolean | undefined {
+  let entryNs: string;
+  try {
+    entryNs = primitives.readLink(`/proc/${entry}/ns/pid`).trim();
+  } catch {
+    return undefined;
+  }
+  if (entryNs !== pidNs) return undefined;
+  let status: string;
+  try {
+    status = primitives.readText(`/proc/${entry}/status`);
+  } catch {
+    return undefined;
+  }
+  if (statusNsPid(status) !== nsPid) return undefined;
+  let stat: string;
+  try {
+    stat = primitives.readText(`/proc/${entry}/stat`);
+  } catch {
+    return true;
+  }
+  const fields = statFields(stat);
+  if (fields?.state === "Z" || fields?.state === "X") return undefined;
+  if (startTime !== undefined) {
+    const currentStart = statStartTime(stat);
+    if (currentStart !== undefined && currentStart !== startTime) return false;
+  }
+  return true;
+}
+
+/**
+ * Checks a PID belonging to another PID namespace via `/proc/<host>/ns/pid`,
+ * `NSpid`, and `stat` start time. Returns `true` when a matching live process
+ * is visible, `false` when that namespace PID has a different start time (PID
+ * reuse), and `undefined` when visibility cannot settle liveness.
+ */
+function linuxIsProcessAliveInNamespace(
+  primitives: OsPrimitives,
+  pidNs: string,
+  nsPid: number,
+  startTime?: string,
+): boolean | undefined {
+  let entries: string[];
+  try {
+    entries = primitives.listDir("/proc");
+  } catch {
+    return undefined;
+  }
+  for (const entry of entries) {
+    if (!/^\d+$/.test(entry)) continue;
+    const match = checkNamespaceProcEntry(
+      primitives,
+      entry,
+      pidNs,
+      nsPid,
+      startTime,
+    );
+    if (match !== undefined) return match;
+  }
+  return undefined;
+}
+
 /** A process's working directory, without the kernel's deleted marker. */
 function processCwd(primitives: OsPrimitives, pid: number): string | undefined {
   try {
@@ -199,6 +276,8 @@ export function linuxOs(primitives: OsPrimitives): Os {
         return undefined;
       }
     },
+    isProcessAliveInNamespace: (pidNs, nsPid, startTime) =>
+      linuxIsProcessAliveInNamespace(primitives, pidNs, nsPid, startTime),
     ...signalApi(primitives),
     ...priorityApi(primitives),
     ...noJobApi(),

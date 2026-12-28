@@ -13,14 +13,11 @@ import {
   resourceWaitReasons,
   sumReservedResources,
 } from "./lease-resources.js";
-import {
-  isLeaseOwnerAlive,
-  loadAllRows,
-  loadBackpressureRules,
-} from "./lease-store-db.js";
+import { isLeaseOwnerAlive, loadAllRows } from "./lease-store-db.js";
 import {
   applyBackpressureLimits,
   LeaseBackpressureTracker,
+  loadBackpressureRules,
   semaphoreKey,
 } from "./lease-store-backpressure.js";
 import {
@@ -174,8 +171,11 @@ export function readStatusFromDb(
         startTime: row.owner_start_time,
         bootId: row.owner_boot_id,
         pidNs: row.pid_ns,
+        heartbeatAt: row.heartbeat_at,
+        expiresAt: row.expires_at,
       },
       os,
+      now,
     ),
   );
   const { conflicts } = computeMaximaAndConflicts(live, semaphoresByLease);

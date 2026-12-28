@@ -227,9 +227,14 @@ describe("legacy lease migration and foreign PID namespaces", () => {
       );
       db.close();
       if (
-        !["token", "pid_ns", "inheritable", "waiting_for"].every((name) =>
-          columns.has(name),
-        )
+        ![
+          "token",
+          "pid_ns",
+          "inheritable",
+          "waiting_for",
+          "heartbeat_at",
+          "expires_at",
+        ].every((name) => columns.has(name))
       ) {
         process.exit(3);
       }
@@ -258,7 +263,7 @@ describe("legacy lease migration and foreign PID namespaces", () => {
       expect(result.stderr).toBe("");
       expect(result.code).toBe(0);
     }
-    expect(leaseColumnCount(dbPath)).toBe(17);
+    expect(leaseColumnCount(dbPath)).toBe(19);
     expect(readLeaseStoreStatus({ dbPath }).holds).toEqual([]);
   });
 });

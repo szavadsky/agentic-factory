@@ -159,6 +159,7 @@ async function acquireWithSignalAbort(
   ownerPid: number,
   inheritable: boolean,
   writeLeaseFile: boolean,
+  heartbeatTtlMs?: number | false,
 ) {
   const controller = new AbortController();
   let interruptedBy: NodeJS.Signals | undefined;
@@ -178,6 +179,7 @@ async function acquireWithSignalAbort(
       signal: controller.signal,
       inheritable,
       writeLeaseFile,
+      ...(heartbeatTtlMs !== undefined ? { heartbeatTtlMs } : {}),
       onConflict: (conflicts) => {
         logger.warn(formatConflictWarning(conflicts));
       },
@@ -237,6 +239,8 @@ async function leaseAcquire(
     request,
     callerPid,
     true,
+    false,
+    // Script-form CLI exits before the caller finishes, so no handle can renew a heartbeat.
     false,
   );
   if (acquired.kind === "timeout") return LEASE_WAIT_TIMEOUT_EXIT_CODE;

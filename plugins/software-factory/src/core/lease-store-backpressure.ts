@@ -240,3 +240,23 @@ export function applyBackpressureLimits(
   }
   return limits;
 }
+
+/** Loads all stored backpressure rules grouped by lease id. */
+export function loadBackpressureRules(
+  db: Database,
+): Map<number, LeaseBackpressureRuleRow[]> {
+  const rows = db
+    .query<LeaseBackpressureRuleRow, []>(
+      `SELECT lease_id, scope, name, rule_json
+         FROM lease_backpressure_rules
+        ORDER BY lease_id ASC, scope ASC, name ASC`,
+    )
+    .all();
+  const rulesByLease = new Map<number, LeaseBackpressureRuleRow[]>();
+  for (const row of rows) {
+    const list = rulesByLease.get(row.lease_id);
+    if (list !== undefined) list.push(row);
+    else rulesByLease.set(row.lease_id, [row]);
+  }
+  return rulesByLease;
+}

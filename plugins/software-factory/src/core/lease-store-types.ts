@@ -208,7 +208,7 @@ export type LeaseOsProbes = Pick<
   Os,
   "isProcessAlive" | "processStartTime" | "bootId"
 > &
-  Partial<Pick<Os, "processes" | "pidNamespace">>;
+  Partial<Pick<Os, "processes" | "pidNamespace" | "isProcessAliveInNamespace">>;
 
 /** Optional overrides for `acquireLease` (store path, probes, abort, fairness, nesting). */
 export interface AcquireLeaseOptions {
@@ -251,6 +251,14 @@ export interface AcquireLeaseOptions {
   onConflict?: (conflicts: readonly LeaseSemaphoreConflict[]) => void;
   /** Override machine resource sampling for tests or callers with a custom probe. */
   resources?: () => MachineResourceSnapshot | Promise<MachineResourceSnapshot>;
+  /**
+   * Cross-namespace heartbeat TTL in ms. While the returned `Lease` handle is
+   * held, it renews `heartbeat_at` / `expires_at` so a dead foreign-namespace
+   * holder becomes prunable once expiry passes without any process in that
+   * namespace running. Pass `false` for detached script-form leases whose CLI
+   * exits before the owning process finishes.
+   */
+  heartbeatTtlMs?: number | false;
 }
 
 /** Internal normalized semaphore declaration keyed by `(scope, name)`. */
@@ -284,6 +292,8 @@ export interface LeaseRow {
   min_cpu_percent: number | null;
   skip_count: number;
   waiting_for: string | null;
+  heartbeat_at: number | null;
+  expires_at: number | null;
 }
 
 /** Internal SQLite row shape for the `lease_semaphores` table. */

@@ -34,8 +34,11 @@ export { repoLeaseScope } from "./lease-store-scope.js";
 import {
   finalizeAcquiredLease,
   finishFullyCoveredLease,
+  heartbeatIntervalMs,
   releaseLeaseRow,
+  resolveHeartbeatTtlMs,
   resolveLeaseFilePath,
+  updateLeaseHeartbeat,
 } from "./lease-store-handle.js";
 import {
   CONTAINER_LEASE_FILE,
@@ -132,6 +135,7 @@ function resolveAcquireOptions(options: AcquireLeaseOptions) {
     waitsPath: options.waitsPath,
     resources: options.resources,
     inheritable: options.inheritable === true,
+    heartbeatTtlMs: resolveHeartbeatTtlMs(options.heartbeatTtlMs),
   };
 }
 
@@ -151,11 +155,14 @@ function createConflictNotifier(
 async function waitForLeaseGrant(ctx: {
   db: Database;
   leaseId: number;
+  token: string;
   ownerPid: number;
+  enqueuedAt: number;
   waitLimitMs: number;
   deadline: number;
   pollMs: number;
   skipLimit: number;
+  heartbeatTtlMs: number | undefined;
   semaphores: readonly NormalizedSemaphore[];
   os: NonNullable<AcquireLeaseOptions["os"]>;
   now: () => number;
@@ -166,6 +173,11 @@ async function waitForLeaseGrant(ctx: {
   grantedAt: number;
   conflicts: readonly LeaseSemaphoreConflict[];
 }> {
+  let lastHeartbeatAt = ctx.enqueuedAt;
+  const renewEveryMs =
+    ctx.heartbeatTtlMs !== undefined
+      ? heartbeatIntervalMs(ctx.heartbeatTtlMs)
+      : undefined;
   for (;;) {
     const remaining = ctx.deadline - ctx.now();
     if (remaining > 0 && !ctx.signal?.aborted) {
@@ -177,7 +189,21 @@ async function waitForLeaseGrant(ctx: {
       : await ctx.sampleResources();
     const tickNow = ctx.now();
     const step = withImmediateTransaction(ctx.db, (tx) => {
-      pruneDeadLeases(tx, ctx.os);
+      if (
+        ctx.heartbeatTtlMs !== undefined &&
+        renewEveryMs !== undefined &&
+        tickNow >= lastHeartbeatAt + renewEveryMs
+      ) {
+        updateLeaseHeartbeat(
+          tx,
+          ctx.leaseId,
+          ctx.token,
+          tickNow,
+          tickNow + ctx.heartbeatTtlMs,
+        );
+        lastHeartbeatAt = tickNow;
+      }
+      pruneDeadLeases(tx, ctx.os, tickNow);
       if (ctx.signal?.aborted) {
         deleteLeaseRow(tx, ctx.leaseId);
         tryGrantQueue(tx, tickNow, ctx.skipLimit);
@@ -276,6 +302,7 @@ export async function acquireLease(
         skipLimit: cfg.skipLimit,
         os: cfg.os,
         initialResources,
+        heartbeatTtlMs: cfg.heartbeatTtlMs,
       }),
     );
 
@@ -315,11 +342,14 @@ export async function acquireLease(
           waitForLeaseGrant({
             db,
             leaseId: initial.id,
+            token: initial.token,
             ownerPid: cfg.ownerPid,
+            enqueuedAt,
             waitLimitMs: request.waitLimitMs,
             deadline: enqueuedAt + request.waitLimitMs,
             pollMs: cfg.pollMs,
             skipLimit: cfg.skipLimit,
+            heartbeatTtlMs: cfg.heartbeatTtlMs,
             semaphores: initial.missing,
             os: cfg.os,
             now: cfg.now,
@@ -349,6 +379,7 @@ export async function acquireLease(
       os: cfg.os,
       now: cfg.now,
       skipLimit: cfg.skipLimit,
+      heartbeatTtlMs: cfg.heartbeatTtlMs,
     });
   } finally {
     db.close();

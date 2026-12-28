@@ -61,6 +61,7 @@ export function planInitialLease(
     skipLimit: number;
     os: LeaseOsProbes;
     initialResources: MachineResourceSnapshot | undefined;
+    heartbeatTtlMs?: number | undefined;
   },
 ) {
   const {
@@ -76,9 +77,10 @@ export function planInitialLease(
     skipLimit,
     os,
     initialResources,
+    heartbeatTtlMs,
   } = input;
 
-  pruneDeadLeases(tx, os);
+  pruneDeadLeases(tx, os, enqueuedAt);
   const covering = findCoveringLeases(tx, {
     outerTokens,
     startPid: ownerPid,
@@ -121,6 +123,9 @@ export function planInitialLease(
     waitLimitMs: request.waitLimitMs,
     minimum: effectiveMinimum,
     semaphores: missing,
+    ...(heartbeatTtlMs !== undefined
+      ? { heartbeatAt: enqueuedAt, expiresAt: enqueuedAt + heartbeatTtlMs }
+      : {}),
   });
   const conflicts = relevantConflicts(
     tryGrantQueue(tx, enqueuedAt, skipLimit, id, initialResources),
