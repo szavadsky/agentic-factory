@@ -5,6 +5,7 @@ import path from "node:path";
 import { hostOs } from "../../src/core/os/index.js";
 import { runProcess } from "../../src/core/proc.js";
 import { currentLaunchId, newSeamId } from "../../src/core/seam-marker.js";
+import { shellQuote } from "../../src/core/shell-quote.js";
 import {
   reapGateProcesses,
   reapSeam,
@@ -23,10 +24,6 @@ import { makeTmp } from "../helpers/tmp.js";
 
 const DETACH = "perl -MPOSIX -e 'POSIX::setsid(); exec @ARGV'";
 
-function quote(value: string): string {
-  return `'${value.replaceAll("'", `'\\''`)}'`;
-}
-
 function killGroupBestEffort(pgid: number | undefined): void {
   if (pgid !== undefined && pgid > 1) hostOs().killGroup(pgid, "SIGKILL");
 }
@@ -41,11 +38,11 @@ describe("seam reap rule — env marker identity", () => {
       let child: number | undefined;
       try {
         // Long enough to outlast the timeout reap on a loaded host; finally kills it.
-        const inner = `cd ${quote(outside)}; echo $$ > ${quote(childFile)}; sleep 300`;
+        const inner = `cd ${shellQuote(outside)}; echo $$ > ${shellQuote(childFile)}; sleep 300`;
         const gate: GateConfig = {
           id: "term-trap-escape",
           command: [
-            `trap ${quote(`${DETACH} sh -c ${quote(inner)} </dev/null >/dev/null 2>&1 & sleep 0.5`)} TERM`,
+            `trap ${shellQuote(`${DETACH} sh -c ${shellQuote(inner)} </dev/null >/dev/null 2>&1 & sleep 0.5`)} TERM`,
             "while :; do sleep 0.05; done",
           ].join("\n"),
           // Wide enough for sh to install its TERM trap before the timeout fires under load.
@@ -70,7 +67,7 @@ describe("seam reap rule — env marker identity", () => {
       const dir = makeTmp("seam-marker-helper-");
       const helperFile = path.join(dir, "helper.pid");
       const helper = runProcess({
-        cmd: `echo $$ > ${quote(helperFile)}; exec sleep 300`,
+        cmd: `echo $$ > ${shellQuote(helperFile)}; exec sleep 300`,
         cwd: dir,
       });
       let helperPid: number | undefined;

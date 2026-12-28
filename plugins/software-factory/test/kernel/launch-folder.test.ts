@@ -12,7 +12,7 @@ import {
 } from "../../src/kernel/agent/launch-folder.js";
 import { runAgentTurn } from "../../src/kernel/agent.js";
 import { resolveTurn } from "../../src/kernel/flow-context.js";
-import { shellQuote } from "../../src/kernel/prompts.js";
+import { shellQuote } from "../../src/core/shell-quote.js";
 import type { ArchitectureFlow } from "../../src/kernel/types.js";
 import { BWRAP, bwrapBase } from "../harness/sandbox-helpers.js";
 import { makeTmp } from "../helpers/tmp.js";

@@ -1,6 +1,7 @@
 import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
+import { shellQuote } from "../../src/core/shell-quote.js";
 import { makeTmp } from "../helpers/tmp.js";
 import { FakeHarness } from "../../src/harness/fake/index.js";
 import type { Harness, ModelProbe, ModelRef } from "../../src/harness/types.js";
@@ -69,8 +70,8 @@ function registerPreFlightPart46(): void {
         "gates:",
         "  - id: sweep",
         "    command: |",
-        `      rm -rf "${probePrefix}"*`,
-        `      pwd > "${cwdFile}"`,
+        `      rm -rf ${shellQuote(probePrefix)}*`,
+        `      pwd > ${shellQuote(cwdFile)}`,
         "      test -f README.md",
         "",
       ].join("\n");

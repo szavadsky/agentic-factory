@@ -2,6 +2,7 @@ import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
 import yaml from "yaml";
+import { shellQuote } from "../../src/core/shell-quote.js";
 import {
   FakeHarness,
   fakeTurnIdentity,
@@ -32,19 +33,17 @@ import {
 import { outcome } from "./test-env.js";
 import { promptWithFolder } from "./launch-folder-helpers.js";
 
-const quote = (value: string): string => `'${value}'`;
-
 function greenGate(probe: GateProbe): string {
-  return `echo run >> ${quote(probe.count)}`;
+  return `echo run >> ${shellQuote(probe.count)}`;
 }
 
 /** Green on task branch; on merged tree (when `check-merge.txt` exists) red once then green. */
 function flakyMergeGate(probe: GateProbe): string {
   return (
     `if [ -f check-merge.txt ]; then ` +
-    `echo run >> ${quote(probe.count)}; ` +
-    `if [ -f ${quote(probe.marker)} ]; then exit 0; ` +
-    `else touch ${quote(probe.marker)}; ` +
+    `echo run >> ${shellQuote(probe.count)}; ` +
+    `if [ -f ${shellQuote(probe.marker)} ]; then exit 0; ` +
+    `else touch ${shellQuote(probe.marker)}; ` +
     `printf 'src/a.test.ts:\\n(fail) suite > flaky merge test\\n'; exit 1; fi; fi; exit 0`
   );
 }
@@ -53,14 +52,14 @@ function flakyMergeGate(probe: GateProbe): string {
 function alwaysRedMergeGate(probe: GateProbe): string {
   return (
     `if [ -f check-merge.txt ]; then ` +
-    `echo run >> ${quote(probe.count)}; ` +
+    `echo run >> ${shellQuote(probe.count)}; ` +
     `printf 'src/a.test.ts:\\n(fail) suite > persistent merge failure\\n'; exit 1; fi; exit 0`
   );
 }
 
 /** Green on task branch; times out on merged tree (when `check-merge.txt` exists). */
 function timeoutMergeGate(probe: GateProbe): string {
-  return `if [ -f check-merge.txt ]; then echo run >> ${quote(probe.count)}; sleep 10; fi; exit 0`;
+  return `if [ -f check-merge.txt ]; then echo run >> ${shellQuote(probe.count)}; sleep 10; fi; exit 0`;
 }
 
 /** Runs implement and review, then lands a concurrent commit so merge-checks must run. */

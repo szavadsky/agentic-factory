@@ -4,6 +4,7 @@ import path from "node:path";
 import type { CheckResult } from "../../src/core/checks/types.js";
 import { hostOs } from "../../src/core/os/index.js";
 import { reapGateProcesses } from "../../src/core/seam-processes.js";
+import { shellQuote } from "../../src/core/shell-quote.js";
 import {
   judgedTaskChecks,
   judgedTesterChecks,
@@ -77,11 +78,6 @@ const CTRF_FAIL = JSON.stringify({
 const FLAKE_RECORD = JSON.stringify([
   { file: "src/a.test.ts", test: "retried", wall: 1.5, load: 2 },
 ]);
-
-/** Quotes one literal for `sh -c` so fixture content cannot form a shell word. */
-function shellQuote(text: string): string {
-  return "'" + text.replaceAll("'", "'\\''") + "'";
-}
 
 /** Declared report directories must exist before the shell writes the report fixtures. */
 function prepareGateReports(root: string): void {

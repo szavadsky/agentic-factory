@@ -3,6 +3,7 @@ import fs from "node:fs";
 import path from "node:path";
 import yaml from "yaml";
 import { commitAll } from "../../src/core/git/commit.js";
+import { shellQuote } from "../../src/core/shell-quote.js";
 import { FakeHarness, fakeTurnResult } from "../../src/harness/fake/index.js";
 import { infraPath } from "../../src/kernel/infra.js";
 import { createFolderStore } from "../../src/kernel/store.js";
@@ -34,22 +35,20 @@ import {
 } from "./s2-helpers.js";
 import { outcome } from "./test-env.js";
 
-const quote = (value: string): string => `'${value}'`;
-
 /** Always green; its count proves green gates never re-run. */
 function greenCommand(probe: GateProbe): string {
-  return `echo run >> ${quote(probe.count)}`;
+  return `echo run >> ${shellQuote(probe.count)}`;
 }
 
 function redCommand(probe: GateProbe): string {
   return (
-    `echo run >> ${quote(probe.count)}; ` +
+    `echo run >> ${shellQuote(probe.count)}; ` +
     `printf 'src/b.test.ts:\\n(fail) suite > broken test\\n'; exit 1`
   );
 }
 
 function infraCommand(probe: GateProbe): string {
-  return `echo run >> ${quote(probe.count)}; exit 127`;
+  return `echo run >> ${shellQuote(probe.count)}; exit 127`;
 }
 
 function longRedCommand(probe: GateProbe): string {
@@ -58,7 +57,7 @@ function longRedCommand(probe: GateProbe): string {
     (_, i) => `    at src/long.test.ts:${i + 1}:3`,
   ).join("\n");
   return (
-    `echo run >> ${quote(probe.count)}; ` +
+    `echo run >> ${shellQuote(probe.count)}; ` +
     `printf 'src/long.test.ts:\n(fail) suite > hidden red [1.2ms]\n${detail}\n'; exit 1`
   );
 }

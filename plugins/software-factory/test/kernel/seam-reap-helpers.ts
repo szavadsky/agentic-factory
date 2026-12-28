@@ -1,5 +1,5 @@
 /**
- * Shared seam-reap fixture helpers: the setsid detach prefix, shell quoting,
+ * Shared seam-reap fixture helpers: the setsid detach prefix,
  * process-tree walks and the best-effort group kill used by the seam reap
  * tests in seam-reap.test.ts and seam-reap-non-trapping.test.ts.
  */
@@ -9,10 +9,6 @@ import { hostOs } from "../../src/core/os/index.js";
 import type { OsProcess } from "../../src/core/os/types.js";
 
 export const DETACH = "perl -MPOSIX -e 'POSIX::setsid(); exec @ARGV'";
-
-export function quote(value: string): string {
-  return `'${value.replaceAll("'", `'\\''`)}'`;
-}
 
 export function isUnderDir(cwd: string | undefined, dir: string): boolean {
   if (cwd === undefined) return false;

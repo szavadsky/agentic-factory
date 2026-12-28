@@ -11,7 +11,8 @@
  */
 
 import path from "node:path";
-import { type PromptLibrary, shellQuote } from "../prompts.js";
+import type { PromptLibrary } from "../prompts.js";
+import { shellQuote } from "../../core/shell-quote.js";
 import type {
   PreparedFolderAsk,
   RecordsRedactor,

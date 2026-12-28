@@ -5,6 +5,7 @@ import { makeTmp } from "../helpers/tmp.js";
 import { runGates } from "../../src/kernel/gates.js";
 import { writeBunShim } from "../helpers/bun-shim.js";
 import { runtimeWith } from "./helpers.js";
+import { shellQuote } from "../../src/core/shell-quote.js";
 
 const RUNNER = path.resolve(import.meta.dir, "../../scripts/run-tests.ts");
 
@@ -107,7 +108,7 @@ describe("a gate running the real tests runner", () => {
   };
   const runnerGate = (dir: string, env = "") => ({
     id: "unit",
-    command: `PATH="${dir}:$PATH" SHIM_LOG="${dir}/calls.log" ${env} "${process.execPath}" "${RUNNER}" fake.test.ts`,
+    command: `PATH=${shellQuote(dir)}:"$PATH" SHIM_LOG=${shellQuote(`${dir}/calls.log`)} ${env} ${shellQuote(process.execPath)} ${shellQuote(RUNNER)} fake.test.ts`,
     format: { junit: "reports/junit.xml" },
   });
 

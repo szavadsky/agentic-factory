@@ -2,6 +2,7 @@ import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
 import { commitAll } from "../../src/core/git/commit.js";
+import { shellQuote } from "../../src/core/shell-quote.js";
 import { FakeHarness, fakeTurnResult } from "../../src/harness/fake/index.js";
 import { checkBase } from "../../src/kernel/baseline.js";
 import { runTaskGates } from "../../src/kernel/flow-gates.js";
@@ -26,15 +27,13 @@ import {
 } from "./s2-helpers.js";
 import { outcome } from "./test-env.js";
 
-const quote = (value: string): string => `'${value}'`;
-
 function gateCommand(probe: Probe): string {
-  return `echo run >> ${quote(probe.count)}`;
+  return `echo run >> ${shellQuote(probe.count)}`;
 }
 
 /** Records the worktree it ran in, so task and merge setups are told apart. */
 function setupCommand(probe: Probe): string {
-  return `echo "$PWD" >> ${quote(probe.count)}`;
+  return `echo "$PWD" >> ${shellQuote(probe.count)}`;
 }
 
 function commitFile(
@@ -156,7 +155,7 @@ describe("baseline judged-tree reuse", () => {
     const gate = makeProbe("factory-baseline-red-");
     const { repo, goal } = setupFlowRepo({
       gates: [
-        { id: "red", command: `echo run >> ${quote(gate.count)}; exit 1` },
+        { id: "red", command: `echo run >> ${shellQuote(gate.count)}; exit 1` },
       ],
     });
     try {

@@ -1,6 +1,7 @@
 import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
+import { shellQuote } from "../../src/core/shell-quote.js";
 import { FakeHarness, fakeTurnResult } from "../../src/harness/fake/index.js";
 import { derive } from "../../src/kernel/derive.js";
 import { runDispatch } from "../../src/kernel/dispatch.js";
@@ -266,7 +267,7 @@ function registerResolveSlowGate(): void {
         { id: "content", command: "! grep -q broken conflict.txt" },
         {
           id: "slow-suite",
-          command: `echo run >> '${slow.count}'; exit 1`,
+          command: `echo run >> ${shellQuote(slow.count)}; exit 1`,
           tier: "slow",
           describe: "slow end-to-end suite",
         },
@@ -326,7 +327,7 @@ function registerResolveSlowGate(): void {
         { id: "content", command: "! grep -q broken conflict.txt" },
         {
           id: "slow-suite",
-          command: `echo run >> '${slow.count}'; exit 1`,
+          command: `echo run >> ${shellQuote(slow.count)}; exit 1`,
           tier: "slow",
           describe: "slow end-to-end suite",
         },

@@ -2,6 +2,7 @@ import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
 import { hostOs } from "../../src/core/os/index.js";
+import { shellQuote } from "../../src/core/shell-quote.js";
 import { reapGateProcesses } from "../../src/core/seam-processes.js";
 import { AcpxTranscriptParser } from "../../src/harness/acpx/transcript.js";
 import { runPromptProcess } from "../../src/harness/acpx/turn/process.js";
@@ -31,10 +32,6 @@ const agentVars = {
 
 function killGroupBestEffort(pgid: number | undefined): void {
   if (pgid !== undefined && pgid > 1) hostOs().killGroup(pgid, "SIGKILL");
-}
-
-function quote(value: string): string {
-  return `'${value.replaceAll("'", `'\\''`)}'`;
 }
 
 describe("harness exit lifecycle", () => {
@@ -113,11 +110,11 @@ describe("harness exit lifecycle", () => {
         };
         const script = [
           `echo $$ > /dev/null`,
-          `sh -c ${quote(`echo $$ > ${quote(strayFile)}; sleep 30`)} </dev/null >/dev/null 2>&1 &`,
+          `sh -c ${shellQuote(`echo $$ > ${shellQuote(strayFile)}; sleep 30`)} </dev/null >/dev/null 2>&1 &`,
           // The settled prompt result: request then its end_turn result.
-          `echo ${quote(JSON.stringify({ method: "session/prompt", id: 1 }))}`,
-          `echo ${quote(JSON.stringify({ id: 1, result: { stopReason: "end_turn", usage: { input: 5, output: 3 } } }))}`,
-          `while [ ! -s ${quote(strayFile)} ]; do sleep 0.01; done`,
+          `echo ${shellQuote(JSON.stringify({ method: "session/prompt", id: 1 }))}`,
+          `echo ${shellQuote(JSON.stringify({ id: 1, result: { stopReason: "end_turn", usage: { input: 5, output: 3 } } }))}`,
+          `while [ ! -s ${shellQuote(strayFile)} ]; do sleep 0.01; done`,
           // Yielded but never exits: only the shared grace may end it.
           `sleep 30`,
         ].join("\n");

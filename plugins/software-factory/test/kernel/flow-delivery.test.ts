@@ -2,6 +2,7 @@ import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
 import yaml from "yaml";
+import { shellQuote } from "../../src/core/shell-quote.js";
 import { fakeTurnResult } from "../../src/harness/fake/index.js";
 import { type GoalMetrics, writeMetrics } from "../../src/kernel/metrics.js";
 import { writeIterationSummary } from "../../src/kernel/summary.js";
@@ -18,11 +19,9 @@ import { runDispatchScenario } from "./scenario-helpers.js";
 import { outcome } from "./test-env.js";
 import { promptWithFolder } from "./launch-folder-helpers.js";
 
-const quote = (value: string): string => `'${value}'`;
-
 /** Always green; its count proves green gates never re-run. */
 function greenCommand(probe: GateProbe): string {
-  return `echo run >> ${quote(probe.count)}`;
+  return `echo run >> ${shellQuote(probe.count)}`;
 }
 
 describe("delivery guard", () => {
