@@ -9,6 +9,7 @@ import type {
   PlanCheckEvidence,
   PlanCheckFollowUp,
   PlanCheckVerdict,
+  PmItemDecision,
   State,
 } from "./types.js";
 
@@ -27,6 +28,8 @@ export interface PlanCheckTurnOptions {
   state: State;
   epic?: string;
   packPath?: string;
+  /** Rejected PM edits whose single PM answer finished and need a decision. */
+  rejectedItems?: readonly PmItemDecision[];
 }
 
 export interface PlanCheckTurn {

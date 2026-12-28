@@ -20,7 +20,7 @@ import {
 import { editKeepMap, openTaskTexts } from "./plan-bullets.js";
 import type { BulletBaseline } from "./plan-sessions-types.js";
 import type { PlanText } from "./plan-bullets-types.js";
-import { graphFindings, readTasks } from "./reconcile.js";
+import { graphFindingsWithSlugs, introducedFindings } from "./reconcile.js";
 import { onlyDepsChanged } from "./routes/plan-check-deps.js";
 import { scopeWriteFindings } from "./rules.js";
 import type { PmTurnSetup } from "./types.js";
@@ -50,6 +50,52 @@ export function depsOnlySlugs(
   return depsOnly;
 }
 
+export async function deriveRungCheck(
+  runtime: StepEnv,
+  opts: { iteration: number; state: State },
+  setup: Pick<
+    PmTurnSetup,
+    "taskSnapshot" | "plansBefore" | "scope" | "scopePlans" | "bulletBaseline"
+  >,
+  round: number,
+  baselineKeys: ReadonlySet<string>,
+): Promise<{
+  findings: string[];
+  introduced: string[];
+  findingSlugs: Map<string, string[]>;
+  texts: Map<string, string>;
+  tasks: Awaited<ReturnType<typeof graphFindingsWithSlugs>>["tasks"];
+}> {
+  absorbOtherWrites(setup.taskSnapshot);
+  const graph = await graphFindingsWithSlugs(
+    runtime,
+    { iteration: opts.iteration, state: opts.state, round },
+    setup.plansBefore,
+    setup.taskSnapshot,
+  );
+  const { texts, tasks, findingSlugs } = graph;
+  const depsOnly = depsOnlySlugs(runtime, setup.taskSnapshot, texts);
+  const findings = [
+    ...graph.findings,
+    ...scopeWriteFindings(setup.scope, setup.taskSnapshot, texts, tasks),
+    ...(await deriveWriteFindings(runtime, {
+      state: opts.state,
+      plans: setup.scopePlans
+        .filter((before) => before.exists)
+        .map((before) => ({ rel: before.plan.rel, text: before.text })),
+      baseline: setup.bulletBaseline,
+      depsOnly,
+    })),
+  ];
+  return {
+    findings,
+    introduced: introducedFindings(findings, baselineKeys),
+    findingSlugs,
+    texts,
+    tasks,
+  };
+}
+
 /** The graph findings after one rung, plus the scope and derive-write checks. */
 export async function deriveRungFindings(
   runtime: StepEnv,
@@ -60,32 +106,8 @@ export async function deriveRungFindings(
   >,
   round: number,
 ): Promise<string[]> {
-  absorbOtherWrites(setup.taskSnapshot);
-  const graph = await graphFindings(
-    runtime,
-    { iteration: opts.iteration, state: opts.state, round },
-    setup.plansBefore,
-    setup.taskSnapshot,
-  );
-  const texts = await runtime.store.tasks.texts();
-  const depsOnly = depsOnlySlugs(runtime, setup.taskSnapshot, texts);
-  return [
-    ...graph,
-    ...scopeWriteFindings(
-      setup.scope,
-      setup.taskSnapshot,
-      texts,
-      (await readTasks(runtime)).tasks,
-    ),
-    ...(await deriveWriteFindings(runtime, {
-      state: opts.state,
-      plans: setup.scopePlans
-        .filter((before) => before.exists)
-        .map((before) => ({ rel: before.plan.rel, text: before.text })),
-      baseline: setup.bulletBaseline,
-      depsOnly,
-    })),
-  ];
+  return (await deriveRungCheck(runtime, opts, setup, round, new Set()))
+    .findings;
 }
 
 /**

@@ -14,7 +14,7 @@ import type {
   OpenTask,
   PlanText,
 } from "./plan-bullets-types.js";
-import type { BulletBaseline } from "./plan-sessions-types.js";
+import type { BulletBaseline, StoredBaseline } from "./plan-sessions-types.js";
 
 function sortedEntries(
   entries: Record<string, string>,
@@ -118,4 +118,27 @@ export function baselineOf(
   }
   if (Object.keys(revisions).length > 0) out.revisions = revisions;
   return out;
+}
+
+/** Narrows a stored bullet baseline to the plans owned by one PM scope. */
+export function scopedBulletBaseline(
+  baseline: StoredBaseline | null,
+  scopePlans: readonly { plan: { rel: string } }[],
+): StoredBaseline | null {
+  if (!baseline) return null;
+  const rels = new Set(scopePlans.map((before) => before.plan.rel));
+  const keep = <T>(record: Record<string, T> | undefined) =>
+    record === undefined
+      ? undefined
+      : Object.fromEntries(
+          Object.entries(record).filter(([rel]) => rels.has(rel)),
+        );
+  return {
+    ...baseline,
+    plans: keep(baseline.plans) ?? {},
+    ...(baseline.texts !== undefined ? { texts: keep(baseline.texts) } : {}),
+    ...(baseline.milestones !== undefined
+      ? { milestones: keep(baseline.milestones) }
+      : {}),
+  };
 }

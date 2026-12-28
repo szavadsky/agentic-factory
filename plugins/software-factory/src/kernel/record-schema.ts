@@ -226,6 +226,17 @@ const recordOrphanEvidenceSchema = z.object({
   checkedAt: z.string().min(1),
 });
 
+const pmItemDecisionSchema = z
+  .object({
+    slug: z.string().min(1),
+    findings: z.array(z.string()),
+    status: z.enum(["open", "decided", "checker-unavailable", "resolved"]),
+    pmAnswer: z.string().optional(),
+    verdict: z.string().optional(),
+    reason: z.string().optional(),
+  })
+  .strict();
+
 const parkEvidenceSchema = z
   .object({
     step: z.string().min(1).optional(),
@@ -345,6 +356,7 @@ const rawStepRecordSchema = z
     parkEvidence: parkEvidenceSchema.optional(),
     drainedEpics: z.array(drainedEpicSchema).optional(),
     planCheckFindings: z.array(z.string().min(1)).optional(),
+    pmItems: z.array(pmItemDecisionSchema).optional(),
     startedAt: z.string(),
     endedAt: z.string().optional(),
   })

@@ -85,6 +85,16 @@ export interface GoalChangeLoss {
   renameOnly?: boolean;
 }
 
+/** One rejected PM task edit and the state of its single answer / plan-checker decision. */
+export interface PmItemDecision {
+  slug: string;
+  findings: string[];
+  status: "open" | "decided" | "checker-unavailable" | "resolved";
+  pmAnswer?: string;
+  verdict?: string;
+  reason?: string;
+}
+
 /** One failure to read git evidence for a lost goal change, identifying the change and why its evidence could not be read. */
 export interface GoalChangeEvidenceFailure {
   prefix: string;
@@ -241,6 +251,8 @@ export interface StepRecord {
   drainedEpics?: DrainedEpic[];
   /** `plan-check-routes` records only: baseline findings the plan-check PM ladder could not fix; non-empty marks the round routed to the architect. */
   planCheckFindings?: string[];
+  /** `pm-validate` and `pm-item-decision` records: rejected PM task edits and their decisions. */
+  pmItems?: PmItemDecision[];
   /** The `slow-fast-mode` record only: the mode this launch resolved. */
   slowFastMode?: SlowFastMode;
   /** The `tester` record only: the launch ended before the tester finished. */
@@ -398,6 +410,8 @@ export interface RecordEnd {
   drainedEpics?: DrainedEpic[];
   /** `plan-check-routes` records only: baseline findings the plan-check PM ladder could not fix; non-empty marks the round routed to the architect. */
   planCheckFindings?: string[];
+  /** `pm-validate` and `pm-item-decision` records: rejected PM task edits and their decisions. */
+  pmItems?: PmItemDecision[];
   /** The `slow-fast-mode` record only: the mode this launch resolved. */
   slowFastMode?: SlowFastMode;
   /** The `tester` record only: the launch ended before the tester finished. */

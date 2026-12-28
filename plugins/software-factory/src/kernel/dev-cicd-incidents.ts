@@ -47,6 +47,7 @@ const IGNORED_STEPS = new Set([
   "subarchitect",
   "pm",
   "pm-validate",
+  "pm-item-decision",
   "steer-reconcile",
   "intent",
   "plan-check",

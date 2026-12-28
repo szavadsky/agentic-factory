@@ -40,6 +40,7 @@ const FREE_STEPS = new Set([
   "debt",
   "setup",
   "pm-validate",
+  "pm-item-decision",
   DEV_PIPELINE_STEP,
 ]);
 
