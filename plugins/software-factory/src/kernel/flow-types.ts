@@ -195,7 +195,7 @@ export type TaskSync =
 
 export interface TaskActionResult {
   /** The classified fault, unflattened so dispatch can judge its cause. */
-  infra?: { cause: InfraCause; details?: string };
+  infra?: { cause: InfraCause | "setup"; details?: string };
   cancelled?: boolean;
   /** The step found its agent slot busy and was not started. */
   deferred?: boolean;
@@ -275,4 +275,4 @@ type Job = Awaited<
   ReturnType<typeof import("./worktree.js").ensureTaskWorktree>
 >;
 
-export type Opened = { ensured: Job } | { result: Record<string, never> };
+export type Opened = { ensured: Job } | { result: TaskActionResult };

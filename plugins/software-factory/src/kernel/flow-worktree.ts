@@ -1,9 +1,12 @@
 /**
- * Opening a task's worktree for any script step: an ensure failure or a failed
- * setup parks with the setup cause, so every caller reads one result shape.
+ * Opening a task's worktree for any script step: a worktree integrity refusal
+ * parks with the setup cause; a failed setup command records the free setup
+ * step and returns an infra fault so the fault policy retries it with growing
+ * pauses instead of parking or charging a turn.
  */
 import { makeCause } from "./cause.js";
 import { ensureCutBaseline } from "./cut-gates.js";
+import { clearFaultTarget, setupFaultTarget } from "./fault-policy.js";
 import { parkTask, taskMeta } from "./flow-meta.js";
 import type { Opened } from "./flow-types.js";
 import { scriptMeta } from "./record.js";
@@ -37,6 +40,19 @@ export async function openTaskWorktree(
       },
     );
   }
+  if (ensured.setup && !ensured.setup.ok) {
+    const details = ensured.setup.error ?? "unknown";
+    const cause = makeCause("setup", details);
+    await runtime.store.appendRecord(
+      scriptMeta(iteration, "setup", {
+        slug: task.slug,
+        round: state.round,
+        ...(meta.architect ? { architect: meta.architect } : {}),
+      }),
+      { ok: false, cause },
+    );
+    return { result: { infra: { cause: "setup", details } } };
+  }
   if (ensured.error) {
     await parkTask(
       runtime,
@@ -48,21 +64,7 @@ export async function openTaskWorktree(
     );
     return { result: {} };
   }
-  if (ensured.setup && !ensured.setup.ok) {
-    const cause = makeCause("setup", ensured.setup.error ?? "unknown");
-    await runtime.store.appendRecord(
-      scriptMeta(iteration, "setup", {
-        slug: task.slug,
-        round: state.round,
-        ...(meta.architect ? { architect: meta.architect } : {}),
-      }),
-      { ok: false, cause },
-    );
-    await parkTask(runtime, meta, cause, {
-      ...(state.commit ? { commit: state.commit } : {}),
-    });
-    return { result: {} };
-  }
+  clearFaultTarget(runtime, "setup", setupFaultTarget(runtime));
   // cut-time fast gates run right after the worktree cut, before any turn edits the tree.
   await ensureCutBaseline(runtime, task, ensured, {
     iteration,

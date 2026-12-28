@@ -24,6 +24,8 @@
         "test/harness/sandbox-e2e.test.ts",
         "test/json.test.ts",
         "test/kernel/fault-class.test.ts",
+        "test/kernel/fault-policy-mechanics.test.ts",
+        "test/kernel/fault-policy.test.ts",
         "test/kernel/gate-load.test.ts",
         "test/kernel/gate-scratch-dirs.test.ts",
         "test/kernel/import-order.test.ts",

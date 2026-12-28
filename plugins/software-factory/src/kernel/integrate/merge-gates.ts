@@ -3,6 +3,7 @@
 import { ensureWorktreeSetup } from "../../core/checks/setup.js";
 import type { CheckResult } from "../../core/checks/types.js";
 import { makeCause } from "../cause.js";
+import { clearFaultTarget, setupFaultTarget } from "../fault-policy.js";
 import {
   advisoryChecks,
   isInfraCheck,
@@ -162,20 +163,18 @@ export async function mergeChecks(
       cwd: scratch,
     });
     if (setup && !setup.ok) {
-      await failMerge(
-        runtime,
-        task,
-        iteration,
-        round,
-        makeCause("setup", setup.error ?? "unknown"),
-        undefined,
-        undefined,
-        undefined,
-        landing.scratchSlot,
-      );
-      return { kind: "failed" };
+      await removeMergeScratches(runtime, landing.scratchSlot);
+      return {
+        kind: "infra",
+        infra: {
+          kind: "infra",
+          cause: "setup",
+          details: setup.error ?? "unknown",
+        },
+      };
     }
   }
+  clearFaultTarget(runtime, "setup", setupFaultTarget(runtime));
   return settleMergeChecks(
     runtime,
     task,

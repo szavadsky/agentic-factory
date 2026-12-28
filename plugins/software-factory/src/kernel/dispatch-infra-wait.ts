@@ -4,10 +4,10 @@
  * module is the wave-end policy that applies it.
  */
 import { makeCause } from "./cause.js";
-import { INFRA_REDISPATCH_DELAYS_MS } from "./dispatch-start.js";
 import { drainsOf, settledTurns } from "./dispatch-state.js";
 import type { DispatchResult, DispatchState } from "./dispatch-types.js";
 import { hasOutageFault, retryableInfraFaults } from "./fault-class.js";
+import { faultRetryDelayMs } from "./fault-policy.js";
 import {
   infraWaitLimitDetail,
   stopFileCause,
@@ -67,7 +67,7 @@ export async function maybeWaitForInfra(
   if (waiting && !draining) {
     const slept = await waitInfraBackoff(
       state.runtime,
-      INFRA_REDISPATCH_DELAYS_MS[waiting.retries]!,
+      faultRetryDelayMs(state.runtime, waiting.retries),
       state.sleep,
     );
     if (slept === "limit") return infraWaitLimitResult(state, turnsUsed);
