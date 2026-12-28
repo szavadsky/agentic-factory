@@ -4,7 +4,6 @@
  */
 
 import type { CheckResult } from "../core/checks/types.js";
-import { CLEANLINESS_CHECK } from "./cleanliness.js";
 import {
   isCleanupUnresolved,
   isIncompleteGateEvidence,
@@ -37,15 +36,12 @@ function latest(records: readonly StepRecord[]): StepRecord | undefined {
 }
 
 /**
- * The checks a cross-step verdict may carry. Cleanliness reads the base and the
- * integration head and a spike-report check names one task's path, so neither
- * is a function of the tree alone, even when two steps' trees coincide.
+ * The checks a cross-step verdict may carry. A spike-report check names one
+ * task's path, so it is not a function of the tree alone, even when two steps'
+ * trees coincide.
  */
 function treeChecks(checks: readonly CheckResult[]): CheckResult[] {
-  return checks.filter(
-    (check) =>
-      check.name !== CLEANLINESS_CHECK && check.name !== SPIKE_REPORT_CHECK,
-  );
+  return checks.filter((check) => check.name !== SPIKE_REPORT_CHECK);
 }
 
 /**

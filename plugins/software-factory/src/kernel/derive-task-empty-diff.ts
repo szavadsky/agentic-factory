@@ -1,8 +1,7 @@
 /**
  * The empty-diff rules of a reduction: what a zero-edit productive turn
- * means — nothing, a first zero-edit gate fix, a cleanliness fix that
- * defers to its checks, or the decider's signal — and whether the turn
- * stops or advances.
+ * means — nothing, a first zero-edit gate fix, or the decider's signal — and
+ * whether the turn stops or advances.
  */
 import { upscopeRaised } from "./cause.js";
 import { committedNothing } from "./derive-task-facts.js";
@@ -10,20 +9,14 @@ import {
   clearEmptyFixStreak,
   raisePendingSignal,
 } from "./derive-task-state.js";
-import type {
-  DeferredFix,
-  EmptyDiff,
-  ReduceContext,
-  ReduceState,
-} from "./derive-types.js";
+import type { EmptyDiff, ReduceContext, ReduceState } from "./derive-types.js";
 import { isVerdictStep } from "./review.js";
 import type { FlowStep, StepRecord } from "./types.js";
 
 /**
- * An empty commit either stops the turn (a signal, or the first zero-edit
- * gate fix that earns one more fix turn with no checks run) or, for a
- * cleanliness revision, defers to the checks that follow it. A stopped turn
- * never advances: a signal is never a productive turn's advance.
+ * An empty commit stops the turn with a signal, or for a first zero-edit gate
+ * fix earns one more fix turn with no checks run. A stopped turn never
+ * advances: a signal is never a productive turn's advance.
  */
 export function settleEmptyDiff(
   context: ReduceContext,
@@ -33,7 +26,7 @@ export function settleEmptyDiff(
   priorTree: string | undefined,
   carriedWork: boolean | null,
   replyCount: number,
-): { deferred: DeferredFix | null; stopped: boolean } {
+): { stopped: boolean } {
   const empty = classifyEmptyDiff(
     context,
     state,
@@ -47,7 +40,7 @@ export function settleEmptyDiff(
     clearEmptyFixStreak(state);
     state.pendingChecks = null;
     raiseSignal(context, state, rec, empty.evidence);
-    return { deferred: null, stopped: true };
+    return { stopped: true };
   }
   if (empty.kind === "reminder") {
     state.emptyFixStreak = 1;
@@ -62,12 +55,10 @@ export function settleEmptyDiff(
     };
     state.stepIndex = 0;
     state.phase = context.firstStep;
-    return { deferred: null, stopped: true };
+    return { stopped: true };
   }
-  if (empty.kind === "deferred")
-    return { deferred: { step: rec.step, round: rec.round }, stopped: false };
   clearEmptyFixStreak(state);
-  return { deferred: null, stopped: false };
+  return { stopped: false };
 }
 
 /** Whether this zero-edit repeats the streak's tree and failing gate fingerprint. */
@@ -90,7 +81,7 @@ function emptyFixEvidence(state: ReduceState, rec: StepRecord): string {
 }
 
 /**
- * What an empty productive turn means: nothing, a first zero-edit gate fix, a cleanliness fix that defers to its checks, or the decider's signal.
+ * What an empty productive turn means: nothing, a first zero-edit gate fix, or the decider's signal.
  * An upscope-raised turn advances like a productive turn: what it leaves mergeable is settled at merge, never by an empty-diff signal.
  */
 export function classifyEmptyDiff(
@@ -118,8 +109,6 @@ export function classifyEmptyDiff(
     }
     return { kind: "reminder" };
   }
-  if (carriedWork !== false && state.cleanlinessRevision)
-    return { kind: "deferred" };
   return {
     kind: "signal",
     evidence:

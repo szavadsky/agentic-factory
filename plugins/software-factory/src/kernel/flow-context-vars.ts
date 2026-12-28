@@ -295,7 +295,6 @@ function commonVars(
   );
   const vars: Record<string, string> = {
     task_path: runtime.store.tasks.path(task.slug),
-    cleanliness_revision: state?.cleanlinessRevision ? "true" : "false",
     worktree,
     worktrees: repoWorktreesText(runtime, task.slug, repos),
     multirepo_note:
@@ -458,7 +457,7 @@ export function promptVars(
     qaStep ? "" : authorConcerns(records, task.slug, flow, [task]),
   );
   defineLazyPromptVar(vars, "fix_dispositions", () =>
-    fixDispositions(records, task.slug, flow, round, state, qaStep),
+    fixDispositions(records, task.slug, flow, round, qaStep),
   );
   defineLazyPromptVar(vars, "upscope_raise", () =>
     openUpscopeRaiseText(records, task.slug, round, flow, task.revision),

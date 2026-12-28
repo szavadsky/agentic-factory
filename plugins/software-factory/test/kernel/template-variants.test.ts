@@ -140,7 +140,7 @@ describe("acpx no-session retry", () => {
   });
 });
 
-describe("declined session, fallback leg, and cleanliness-revision message", () => {
+describe("declined session and fallback leg", () => {
   it("renders resumed-denovo without re-offering a declined resumableRef session", async () => {
     await withTierPrompts(
       { harness: "a", model: "ma", fallbacks: [{ harness: "b", model: "mb" }] },
@@ -229,56 +229,6 @@ describe("declined session, fallback leg, and cleanliness-revision message", () 
       });
       expect(t.a.calls[0]!.session).toBeUndefined();
       expect(t.a.calls[0]!.prompt).toContain("VARIANT:resumed-denovo");
-    });
-  });
-
-  it("appends cleanliness-revision as a separate message on implementer turns only when set", async () => {
-    await withTierPrompts({ harness: "a", model: "ma" }, {}, async (t) => {
-      const target = resolveTurn(t.runtime, "implementer", "implementer");
-      const makeRun = (cleanlinessRevision: boolean) =>
-        ({
-          runtime: t.runtime,
-          task: task("a"),
-          state: { phase: "implement", round: 1, cleanlinessRevision },
-          step: {
-            id: "implement",
-            prompt: "implementer",
-            schema: "implement",
-            alias: "implementer",
-          },
-          iteration: 1,
-          target,
-          turnCwd: t.repo.dir,
-          ensured: { path: t.repo.dir, repos: [] },
-          vars: implementerVars,
-          baseHash: "base",
-          lastCall: false,
-          timeouts: { responseMs: 0, noProgressMs: 0, abortMs: 0 },
-        }) as unknown as Parameters<typeof runTurn>[0];
-
-      t.a.script((req, ctx) => {
-        ctx.writeOutcome(
-          outcome({ summary: "revision", changeSummary: "revised" }),
-        );
-        return fakeTurnResult(req);
-      });
-      const revisionRun = makeRun(true);
-      await runTurn(revisionRun, trackedTarget(revisionRun));
-
-      t.a.script((req, ctx) => {
-        ctx.writeOutcome(
-          outcome({ summary: "normal", changeSummary: "normal" }),
-        );
-        return fakeTurnResult(req);
-      });
-      const normalRun = makeRun(false);
-      await runTurn(normalRun, trackedTarget(normalRun));
-
-      expect(t.a.calls[0]!.prompt).toContain("VARIANT:initial");
-      expect(t.a.calls[0]!.prompt.endsWith("CAUSE:cleanliness-revision")).toBe(
-        true,
-      );
-      expect(t.a.calls[1]!.prompt).not.toContain("CAUSE:cleanliness-revision");
     });
   });
 });

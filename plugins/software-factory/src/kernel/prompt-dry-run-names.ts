@@ -13,7 +13,6 @@ export const KERNEL_TURN_PROMPTS: readonly string[] = [
 export const KERNEL_MESSAGE_PROMPTS: readonly string[] = [
   "architect-repair",
   "bootstrap-assignment",
-  "cleanliness-revision",
   "delivery-repair",
   "digest-steer",
   "digest-steer-repair",
@@ -43,7 +42,6 @@ export const KERNEL_MESSAGE_PROMPTS: readonly string[] = [
 /** Message templates rendered without a launch folder. */
 export const RAW_PROMPTS: readonly string[] = [
   "bootstrap-assignment",
-  "cleanliness-revision",
   "digest-steer",
   "digest-steer-repair",
   "gate-last-call",

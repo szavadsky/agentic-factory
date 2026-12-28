@@ -1,0 +1,1 @@
+Dropped the cleanliness check, its revision follow-up turn, the `cleanliness` config key (including `allowedFiles`) in `.factory/repo.yaml`, and the `cleanliness-revision` prompt. Large or unusual files now pass directly to the reviewer in the diff.

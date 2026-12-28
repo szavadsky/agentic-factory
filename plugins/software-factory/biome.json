@@ -13,7 +13,6 @@
       "prompts/**",
       "!prompts/include/rules/repo-worktrees.md",
       "!prompts/include/rules/worktree-git.md",
-      "!prompts/include/review/fix-dispositions-round-one.md",
       "!prompts/include/review/reject-merge.md",
       "!prompts/include/review/base-gates-record.md",
       "!prompts/include/rules/bullet-delete-cancels.md",

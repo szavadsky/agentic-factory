@@ -30,9 +30,6 @@ gates:
 semaphores:
   - { name: integration, max: 1 }              # named limits shared by gates and turns
 gateBaseline: false                            # optional; true also runs fast gates on each task's cut tree
-cleanliness:                                   # optional
-  maxFileSizeBytes: 1048576
-  allowedExtensions: [ts, json, md]
 codingRules: .factory/prompts/coding-rules.md  # optional; replaces the factory default include/rules/clean-code partial
 parkRoutes:                                    # optional; the PM stall turn's per-cause default
   gates:                                       # keyed by the kernel's closed cause vocabulary
@@ -79,12 +76,6 @@ commitMessageTemplate: 'ABCD {{taskSlug}}: {{taskShortDescription}}\n\n{{shortAg
 - `tier: fast | slow` on a gate (absent is `fast`); task checks, merge checks
   and the baseline run only the fast tier, so a slow gate never runs on a
   merge. `describe` is the one line naming what a slow gate checks.
-- `cleanliness` checks run by default without repo config to catch large
-  files, disallowed or new extensions, and temp/weights/huge outputs. A hit
-  sends the author one revision follow-up with three exits: clean the files,
-  add them to `.gitignore`, or list them under `cleanliness.allowedFiles`. The
-  follow-up is never repeated; a kept file's reason goes to the reviewer, and
-  `cleanliness.maxFileSizeBytes`/`allowedExtensions` tighten the thresholds.
 - `codingRules` names a repo-relative Markdown file that replaces the factory
   default `include/rules/clean-code` partial in the implementer, QA, reviewer,
   steward and adjudicator prompts. Absent renders the default; present replaces

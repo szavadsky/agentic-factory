@@ -151,15 +151,13 @@ function answeringTurn(
  * every reply by its finding number, plus the fix summary. When a prior
  * review (or, for a QA step, the latest acceptance) has a turn answering it,
  * that turn's dispositions are annotated with the prior outcome. Otherwise
- * round 1 has no fix to judge unless a cleanliness revision turn ran, and a
- * stale turn must never speak for this one.
+ * round 1 has no fix to judge, and a stale turn must never speak for this one.
  */
 export function fixDispositions(
   records: StepRecord[],
   slug: string,
   flow: FlowDefinition,
   round: number,
-  state?: TaskState,
   qaStep = false,
 ): string {
   const prior = qaStep
@@ -171,7 +169,7 @@ export function fixDispositions(
       return formatFixDispositions(answer.outcome, prior.outcome);
     }
   }
-  if (round < 2 && !state?.cleanlinessJustified) return "";
+  if (round < 2) return "";
   const fix = lastProductiveTurn(records, slug, flow);
   if (!fix || fix.round !== round || !fix.outcome) return "";
   return formatFixDispositions(fix.outcome);

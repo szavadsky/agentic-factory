@@ -1,7 +1,7 @@
 /**
  * The commit a task range diffs from: the merge base of the task head and the
  * integration head, so a range never charges the task for files a sync merged
- * from the goal branch. Cleanliness and the acceptance range share it.
+ * from the goal branch. The acceptance range uses it.
  */
 
 import { isAncestor } from "../core/git/commit.js";

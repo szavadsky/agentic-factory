@@ -40,7 +40,6 @@ function expectNotedAsk(
 }
 
 const implementerVars = {
-  cleanliness_revision: "false",
   task_path: "/g/tasks/a.md",
   report_path: "",
   front_pack: "",

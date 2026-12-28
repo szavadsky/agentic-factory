@@ -164,11 +164,6 @@ export interface RepoConfig {
    * repo names no route for is the architect's (`leave`).
    */
   parkRoutes?: ParkRoutes;
-  cleanliness?: {
-    maxFileSizeBytes?: number;
-    allowedExtensions?: string[];
-    allowedFiles?: string[];
-  };
   /**
    * Template for landing squash commit messages; absent keeps `factory: merge <slug>`.
    * Supports `{{taskSlug}}`, `{{taskShortDescription}}`,

@@ -5,5 +5,5 @@
 - prior concerns: `PC` — author and `QA` concerns; copy each immaterial one into `concerns` with `dismiss: immaterial`; leave material ones undismissed
   - {% include 'turn/concern-carry' %}
 - standalone upscope: `U`
-- fix dispositions: `FX` — {% include 'review/fix-dispositions-round-one' %}. Re-judge each finding by the diff or reply; judge a reply on its argument, not whether the diff evidences it. To agree with a disputed prior concern, copy it into `concerns` with `dismiss: immaterial`; approval, silence or disagreement leaves it open.
+- fix dispositions: `FX` — empty in round 1. Re-judge each finding by the diff or reply; judge a reply on its argument, not whether the diff evidences it. To agree with a disputed prior concern, copy it into `concerns` with `dismiss: immaterial`; approval, silence or disagreement leaves it open.
 - checks: `CR`; tree: `CT`; log: `CL`

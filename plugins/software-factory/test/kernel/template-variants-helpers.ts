@@ -74,7 +74,6 @@ export function basePromptFiles(
     "top/resumed/implementer.md": "VARIANT:resumed",
     "top/resumed-denovo/implementer.md": "VARIANT:resumed-denovo",
     "top/messages/launch-folder.md": "FOLDER:{{ launch_folder }}",
-    "top/messages/cleanliness-revision.md": "CAUSE:cleanliness-revision",
     ...extra,
   };
 }

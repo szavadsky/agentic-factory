@@ -159,12 +159,6 @@ function finishReduction(
     gateLastCall: terminal
       ? undefined
       : (state.gateFix && state.gateLastCall) || undefined,
-    cleanlinessRevision: terminal
-      ? undefined
-      : state.cleanlinessRevision || undefined,
-    cleanlinessJustified: terminal
-      ? undefined
-      : state.cleanlinessJustified || undefined,
     verdictEdit: state.verdictEdit,
     pendingSignal:
       terminal || state.park ? undefined : (state.pendingSignal ?? undefined),

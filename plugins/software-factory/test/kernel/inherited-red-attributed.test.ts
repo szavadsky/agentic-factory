@@ -155,7 +155,7 @@ describe("checks attribution stamp", () => {
   });
 
   it("keeps an older record's reading: every red it holds is charged", () => {
-    const reds = [check("package", false), check("cleanliness", false)];
+    const reds = [check("package", false), check("typecheck", false)];
     const reduction = derive(
       [task("a")],
       [
@@ -169,43 +169,8 @@ describe("checks attribution stamp", () => {
     expect(reduction.tasks.a!.park).toBeUndefined();
     expect(reduction.tasks.a!.pendingSignal).toEqual({
       kind: "gates",
-      evidence: "task checks red after 1 fix turn: cleanliness, package",
+      evidence: "task checks red after 1 fix turn: package, typecheck",
     });
-  });
-});
-
-describe("a stamped record charges only the task's failures", () => {
-  it("gives the cleanliness revision turn beside an inherited red gate", () => {
-    const reds = [red("package", "inherited"), red("cleanliness", "new")];
-    const first = reduceTask(
-      task("a"),
-      [implement(1), checksRecord(2, reds)],
-      DEFAULT_FLOWS["implement-review"]!,
-    );
-    expect(first.phase).toBe("implement");
-    expect(first.cleanlinessRevision).toBe(true);
-    expect(first.gateFix).toBeUndefined();
-
-    const justified = rec(3, {
-      ...implement(3),
-      outcome: {
-        status: "done",
-        summary: "kept the fixture: it is the benchmark data",
-        concerns: [],
-        forward: [],
-        replies: [{ finding: 1, reply: "the fixture stays" }],
-      },
-    });
-    const second = reduceTask(
-      task("a"),
-      [implement(1), checksRecord(2, reds), justified, checksRecord(4, reds)],
-      DEFAULT_FLOWS["implement-review"]!,
-    );
-    expect(second.phase).toBe("qa");
-    expect(second.cleanlinessJustified).toBe(true);
-    expect(second.cleanlinessRevision).toBeUndefined();
-    expect(second.gateFix).toBeUndefined();
-    expect(second.park).toBeUndefined();
   });
 });
 
@@ -223,7 +188,6 @@ describe("a stamped record still charges a new failure", () => {
       kind: "gates",
       evidence: "task checks red on first run: unit",
     });
-    expect(first.cleanlinessRevision).toBeUndefined();
 
     const parked = reduceTask(
       task("a"),
@@ -294,7 +258,7 @@ describe("the fix ask reads the close-time attribution", () => {
       implement(1),
       checksRecord(2, [
         red("package", "inherited"),
-        red("cleanliness", "new", { output: "Large file: big.ts" }),
+        red("typecheck", "new", { output: "TS2322: bad type" }),
       ]),
     ];
     const vars = promptVars(
@@ -307,12 +271,12 @@ describe("the fix ask reads the close-time attribution", () => {
       undefined,
       "implement",
     );
-    expect(vars.findings).toContain("### cleanliness: exit 1");
+    expect(vars.findings).toContain("### typecheck: exit 1");
     expect(vars.findings).not.toContain("### package");
   });
 });
 
-/** The implement turns of the dispatch scenario: work, then the justification. */
+/** The implement turn of the dispatch scenario: writes a large file in one pass. */
 function scriptImplementTurns(harness: FakeHarness, prompts: string[]): void {
   harness.script(
     (req, ctx) => {
@@ -331,65 +295,20 @@ function scriptImplementTurns(harness: FakeHarness, prompts: string[]): void {
     },
     { when: whenTurn({ step: "implement" }) },
   );
-  harness.script(
-    (req, ctx) => {
-      prompts.push(promptWithFolder(req));
-      ctx.writeOutcome(
-        outcome({
-          summary: "kept big.ts: it is the benchmark fixture",
-          changeSummary: "justify big.ts fixture",
-          replies: [
-            {
-              finding: 1,
-              reply: "the fixture belongs in the branch and stays",
-            },
-          ],
-        }),
-      );
-      return fakeTurnResult(req);
-    },
-    { when: whenTurn({ step: "implement" }) },
-  );
 }
 
-/** The landed run's shape: revision turn, stamped checks, no park, one merge. */
+/** The landed run's shape: one implement turn, inherited red stamped, no park, one merge. */
 function expectLandedRun(prompts: string[], records: StepRecord[]): void {
-  expect(prompts).toHaveLength(2);
-  const revision = prompts[1]!;
-  expect(revision).toContain("## Cleanliness revision");
-  // The base gates still name the inherited red; the fix ask must not.
-  const findingsLine = revision
-    .split("\n")
-    .find((line) => line.includes("previous acceptance findings"))!;
-  // Prepared findings ride in the launch folder's findings file, referenced
-  // by path in the instruction, so the fix ask is read from that file.
-  expect(findingsLine).toContain(
-    path.join("steps", "implement", "context", "findings.md"),
-  );
-  const findingsStart = revision.indexOf(
-    "## steps/implement/context/findings.md",
-  );
-  expect(findingsStart).toBeGreaterThanOrEqual(0);
-  const findingsEnd = revision.indexOf("\n## ", findingsStart + 1);
-  const findingsSection = revision.slice(
-    findingsStart,
-    findingsEnd === -1 ? undefined : findingsEnd,
-  );
-  expect(findingsSection).toContain("### cleanliness");
-  expect(findingsSection).not.toContain("### package");
-
+  expect(prompts).toHaveLength(1);
   const taskRecords = records.filter((record) => record.slug === "task");
   const checks = taskRecords.filter((record) => record.step === "checks");
-  expect(checks).toHaveLength(2);
-  expect(checks[0]!.ok).toBe(false);
+  expect(checks).toHaveLength(1);
+  expect(checks[0]!.ok).toBe(true);
   expect(
     checks[0]!
       .checks!.filter((entry) => !entry.ok)
       .map((entry) => [entry.name, entry.attribution]),
-  ).toEqual([
-    ["package", "inherited"],
-    ["cleanliness", "new"],
-  ]);
+  ).toEqual([["package", "inherited"]]);
   expect(taskRecords.filter((record) => record.step === "park")).toEqual([]);
   expect(
     taskRecords.filter(
@@ -399,7 +318,7 @@ function expectLandedRun(prompts: string[], records: StepRecord[]): void {
 }
 
 describe("inherited red attribution on a dispatch run", () => {
-  it("gives the cleanliness revision and lands despite the red base gate", async () => {
+  it("lands in one turn despite the red base gate and a large file", async () => {
     const prompts: string[] = [];
     let pre: Awaited<ReturnType<typeof preflight>> | undefined;
     await runDispatchScenario({

@@ -3,7 +3,6 @@
 import { ensureWorktreeSetup } from "../../core/checks/setup.js";
 import type { CheckResult } from "../../core/checks/types.js";
 import { makeCause } from "../cause.js";
-import { CLEANLINESS_CHECK } from "../cleanliness.js";
 import {
   advisoryChecks,
   isInfraCheck,
@@ -37,10 +36,7 @@ function judgedMergeChecks(
   const judged = judgedChecks(records, slug, mergedTree, preexisting);
   if (!judged) return undefined;
   return {
-    // Cleanliness reads the base and head, not the tree the merge reused.
-    checks: (judged.checks ?? []).filter(
-      (check) => check.name !== CLEANLINESS_CHECK,
-    ),
+    checks: [...(judged.checks ?? [])],
     testRuntimesFrom: judged.seq,
     skipCause: makeCause(
       "note",

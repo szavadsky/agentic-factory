@@ -73,10 +73,7 @@ export function isFixTurn(
   state: TaskState,
   stepId: string,
 ): boolean {
-  const bumped =
-    state.round > 1 ||
-    state.gateFix === true ||
-    state.cleanlinessRevision === true;
+  const bumped = state.round > 1 || state.gateFix === true;
   if (!bumped) return false;
   const steps = agentSteps(flow);
   if (steps[0]?.id === stepId) return true;
