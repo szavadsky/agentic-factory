@@ -1,15 +1,15 @@
 /**
- * The decider prompt's pending-signal fragments: each decide turn carries one
+ * The stopped-task settler prompt's pending-signal fragments: each settler turn carries one
  * signal, so it renders only that signal's glossary line and verdict text.
  */
 import type { CauseKind } from "./types.js";
 
 /**
- * Every signal key with `include/decider/signal/<key>` and
- * `include/decider/verdict/<key>` fragments: the ten raised signals, with the
+ * Every signal key with `include/stopped-task-settler/signal/<key>` and
+ * `include/stopped-task-settler/verdict/<key>` fragments: the ten raised signals, with the
  * two `gates` evidence shapes split.
  */
-export const DECIDER_FRAGMENT_KEYS: readonly string[] = [
+export const STOPPED_TASK_SETTLER_FRAGMENT_KEYS: readonly string[] = [
   "empty-diff",
   "change-requests-exhausted",
   "gates-task",
@@ -24,7 +24,7 @@ export const DECIDER_FRAGMENT_KEYS: readonly string[] = [
 ];
 
 /** The pending signal's key, or "" when the turn renders no signal fragments. */
-export function deciderSignalKey(
+export function stoppedTaskSettlerSignalKey(
   kind: CauseKind | undefined,
   evidence: string | undefined,
 ): string {

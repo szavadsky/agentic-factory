@@ -3,8 +3,8 @@
  * call; before the last call it spends like `changes` and starts a fix round.
  */
 import { makeCause } from "./cause.js";
-import type { ReduceContext, ReduceState } from "./derive-types.js";
 import { clearEmptyFixStreak, setPark } from "./derive-task-state.js";
+import type { ReduceContext, ReduceState } from "./derive-types.js";
 import { isLastReviewCall, launchCounts } from "./review.js";
 import type { FlowStep, StepRecord } from "./types.js";
 
@@ -24,7 +24,7 @@ export function startFixRound(
   state.phase = context.firstStep;
   state.changesPending = true;
   state.pendingChecks = null;
-  // A kernel step (decide) replays the whole flow, so it has no single fix source.
+  // A kernel step (stopped-task settler) replays the whole flow, so it has no single fix source.
   state.fixSource = context.flowIndex.has(rec.step)
     ? { round: state.round, step: rec.step }
     : undefined;

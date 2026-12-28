@@ -10,10 +10,10 @@ import { isInfraCheck, runGates } from "../../src/kernel/gates.js";
 import { infraPath } from "../../src/kernel/infra.js";
 import { makeTmp } from "../helpers/tmp.js";
 import { runtimeWith, task } from "./helpers.js";
-import { runDispatchScenario } from "./scenario-helpers.js";
-import { whenTurn } from "./s2-helpers.js";
-import { outcome } from "./test-env.js";
 import { promptWithFolder } from "./launch-folder-helpers.js";
+import { whenTurn } from "./s2-helpers.js";
+import { runDispatchScenario } from "./scenario-helpers.js";
+import { outcome } from "./test-env.js";
 
 function testScriptExitsNonZero() {
   it("script exits non-zero: fail with the tail", async () => {
@@ -219,7 +219,7 @@ function bindFixTurns(harness: FakeHarness, seen: { fix: boolean }) {
       );
       return fakeTurnResult(req);
     },
-    { when: whenTurn({ step: "decide" }) },
+    { when: whenTurn({ step: "stopped-task-settler" }) },
   );
   harness.script((req: TurnRequest, ctx) => {
     expect(promptWithFolder(req)).toContain("### check-script: exit 1");

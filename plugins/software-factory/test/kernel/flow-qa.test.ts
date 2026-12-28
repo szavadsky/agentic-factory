@@ -11,10 +11,10 @@ import { launchKindOf } from "../../src/kernel/metrics.js";
 import { qaReportOf } from "../../src/kernel/qa.js";
 import type { StepRecord } from "../../src/kernel/types.js";
 import { rec, task } from "./helpers.js";
+import { promptWithFolder } from "./launch-folder-helpers.js";
 import { whenTurn } from "./s2-helpers.js";
 import { runDispatchScenario } from "./scenario-helpers.js";
 import { outcome } from "./test-env.js";
-import { promptWithFolder } from "./launch-folder-helpers.js";
 
 function qaOutcome(
   verdict: "accept" | "changes",
@@ -425,7 +425,7 @@ describe("QA contract breaches", () => {
       ],
       DEFAULT_FLOWS["implement-review"]!,
     );
-    expect(reduction.phase).toBe("decide");
+    expect(reduction.phase).toBe("stopped-task-settler");
     expect(reduction.park).toBeUndefined();
     expect(reduction.pendingSignal).toEqual({
       kind: "invalid-outcome",
@@ -439,7 +439,7 @@ describe("QA contract breaches", () => {
       [qaRecord(1, 1, "changes", [])],
       DEFAULT_FLOWS["implement-review"]!,
     );
-    expect(reduction.phase).toBe("decide");
+    expect(reduction.phase).toBe("stopped-task-settler");
     expect(reduction.park).toBeUndefined();
     expect(reduction.pendingSignal).toEqual({
       kind: "invalid-outcome",

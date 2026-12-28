@@ -5,13 +5,13 @@ import {
   fakeTurnIdentity,
   fakeTurnResult,
 } from "../../src/harness/fake/index.js";
+import { callLimitForBound } from "../../src/kernel/change-request-default.js";
 import { reduceTask } from "../../src/kernel/derive-task.js";
 import {
-  DECIDE_STEP,
-  decideCallLimit,
-  isLastDecideCall,
+  isLastStoppedTaskSettlerCall,
+  STOPPED_TASK_SETTLER_STEP,
+  stoppedTaskSettlerCallLimit,
 } from "../../src/kernel/pending-signal.js";
-import { callLimitForBound } from "../../src/kernel/change-request-default.js";
 import {
   checksFixLimit,
   isLastChecksFixCall,
@@ -36,7 +36,7 @@ const IMPLEMENT: FlowStep = {
   alias: "implementer",
 };
 
-/** A checks step with no fix budget: one red gate fix, then the decide turn. */
+/** A checks step with no fix budget: one red gate fix, then the settler turn. */
 const CHECKS: FlowStep = { id: "checks", changeRequests: 0 };
 
 const RESOLVE: FlowStep = {
@@ -46,7 +46,10 @@ const RESOLVE: FlowStep = {
 };
 
 function decideFlow(changeRequests: number): FlowDefinition {
-  return { steps: [IMPLEMENT, CHECKS, RESOLVE], decide: { changeRequests } };
+  return {
+    steps: [IMPLEMENT, CHECKS, RESOLVE],
+    "stopped-task-settler": { changeRequests },
+  };
 }
 
 const implement = (seq: number, round = 1): StepRecord =>
@@ -81,13 +84,13 @@ const failedChecks = (seq: number): StepRecord =>
     startedAt: new Date(seq).toISOString(),
   });
 
-const decide = (
+const settlerRecord = (
   seq: number,
   verdict: "approve" | "changes" | "reject",
   concerns: NonNullable<StepRecord["outcome"]>["concerns"] = [],
 ): StepRecord =>
   rec(seq, {
-    step: DECIDE_STEP,
+    step: STOPPED_TASK_SETTLER_STEP,
     startedAt: new Date(seq).toISOString(),
     outcome: {
       status: "done",
@@ -109,65 +112,65 @@ const firstRedLoop = (): StepRecord[] => [
   failedChecks(4),
 ];
 
-/** The second loop after the decider's first `changes` reset the fix budget. */
+/** The second loop after the settler's first `changes` reset the fix budget. */
 const secondRedLoop = (): StepRecord[] => [
   ...firstRedLoop(),
-  decide(5, "changes"),
+  settlerRecord(5, "changes"),
   implement(6, 2),
   failedChecks(7),
   implement(8, 3),
   failedChecks(9),
 ];
 
-describe("decider bound", () => {
-  it("counts every decide call and trips at the configured bound", () => {
+describe("settler bound", () => {
+  it("counts every settler call and trips at the configured bound", () => {
     const flow = decideFlow(1);
     const first = reduceTask(task("a"), firstRedLoop(), flow);
-    expect(first.phase).toBe(DECIDE_STEP);
-    expect(first.decideCalls).toBe(0);
-    expect(isLastDecideCall(flow, first.decideCalls)).toBe(false);
+    expect(first.phase).toBe(STOPPED_TASK_SETTLER_STEP);
+    expect(first.settlerCalls).toBe(0);
+    expect(isLastStoppedTaskSettlerCall(flow, first.settlerCalls)).toBe(false);
 
     const granted = reduceTask(
       task("a"),
-      [...firstRedLoop(), decide(5, "changes")],
+      [...firstRedLoop(), settlerRecord(5, "changes")],
       flow,
     );
     expect(granted.phase).toBe("implement");
-    expect(granted.decideCalls).toBe(1);
+    expect(granted.settlerCalls).toBe(1);
     expect(granted.gateFix).toBe(true);
 
     const second = reduceTask(task("a"), secondRedLoop(), flow);
-    expect(second.phase).toBe(DECIDE_STEP);
-    expect(second.decideCalls).toBe(1);
-    expect(isLastDecideCall(flow, second.decideCalls)).toBe(true);
+    expect(second.phase).toBe(STOPPED_TASK_SETTLER_STEP);
+    expect(second.settlerCalls).toBe(1);
+    expect(isLastStoppedTaskSettlerCall(flow, second.settlerCalls)).toBe(true);
   });
 
   it("parks a changes verdict on the last call instead of granting a fix", () => {
     const flow = decideFlow(1);
     const reduction = reduceTask(
       task("a"),
-      [...secondRedLoop(), decide(10, "changes")],
+      [...secondRedLoop(), settlerRecord(10, "changes")],
       flow,
     );
     expect(reduction.phase).toBe("parked");
     expect(reduction.pendingSignal).toBeUndefined();
     expect(causeText(reduction.park)).toContain(
-      "changes on the last decide call",
+      "changes on the last settler call",
     );
     expect(reduction.gateFix).toBeUndefined();
   });
 
   it("honors no change request when the flow configures a zero bound", () => {
     const flow = decideFlow(0);
-    expect(isLastDecideCall(flow, 0)).toBe(true);
+    expect(isLastStoppedTaskSettlerCall(flow, 0)).toBe(true);
     const reduction = reduceTask(
       task("a"),
-      [...firstRedLoop(), decide(5, "changes")],
+      [...firstRedLoop(), settlerRecord(5, "changes")],
       flow,
     );
     expect(reduction.phase).toBe("parked");
     expect(causeText(reduction.park)).toContain(
-      "changes on the last decide call",
+      "changes on the last settler call",
     );
   });
 
@@ -175,7 +178,7 @@ describe("decider bound", () => {
     const flow = decideFlow(1);
     const shipped = reduceTask(
       task("a"),
-      [...secondRedLoop(), decide(10, "approve")],
+      [...secondRedLoop(), settlerRecord(10, "approve")],
       flow,
     );
     expect(shipped.park).toBeUndefined();
@@ -183,13 +186,13 @@ describe("decider bound", () => {
 
     const afterRed = reduceTask(
       task("a"),
-      [...secondRedLoop(), decide(10, "approve"), redMergeGate(11)],
+      [...secondRedLoop(), settlerRecord(10, "approve"), redMergeGate(11)],
       flow,
     );
     expect(afterRed.phase).toBe("parked");
     expect(afterRed.pendingSignal).toBeUndefined();
     expect(afterRed.park?.kind).toBe("gates");
-    expect(causeText(afterRed.park)).toContain("the decider spent its 2 calls");
+    expect(causeText(afterRed.park)).toContain("the settler spent its 2 calls");
     expect(afterRed.parkEvidence).toEqual({
       step: "merge",
       seq: 11,
@@ -197,7 +200,7 @@ describe("decider bound", () => {
     });
   });
 
-  it("serves the decide turn on the review step's resolved role", async () => {
+  it("serves the settler turn on the review step's resolved role", async () => {
     await runDispatchScenario({
       repo: {
         gates: [{ id: "unit", command: "exit 1" }],
@@ -240,7 +243,7 @@ describe("decider bound", () => {
                   review: true,
                 },
               ],
-              decide: { changeRequests: 1 },
+              "stopped-task-settler": { changeRequests: 1 },
             },
           },
         },
@@ -279,20 +282,24 @@ describe("decider bound", () => {
             );
             return fakeTurnResult(req);
           },
-          { when: whenTurn({ step: DECIDE_STEP }), fallback: true },
+          {
+            when: whenTurn({ step: STOPPED_TASK_SETTLER_STEP }),
+            fallback: true,
+          },
         );
         scriptStallLeave(harness, ["task"], undefined, () => ctx.runtime);
       },
       assert: ({ records, harness }) => {
-        const decideCalls = harness.calls.filter(
-          (call) => fakeTurnIdentity(call).step === DECIDE_STEP,
+        const settlerCalls = harness.calls.filter(
+          (call) => fakeTurnIdentity(call).step === STOPPED_TASK_SETTLER_STEP,
         );
-        expect(decideCalls).toHaveLength(2);
-        for (const call of decideCalls) {
+        expect(settlerCalls).toHaveLength(2);
+        for (const call of settlerCalls) {
           expect(call.model.id).toBe("fake-code");
         }
         const decides = records.filter(
-          (record) => record.slug === "task" && record.step === DECIDE_STEP,
+          (record) =>
+            record.slug === "task" && record.step === STOPPED_TASK_SETTLER_STEP,
         );
         expect(decides.map((record) => record.alias)).toEqual([
           "codereviewer",
@@ -320,7 +327,7 @@ describe("decider bound", () => {
                 { id: "checks", changeRequests: 0 },
                 { id: "resolve", prompt: "steward", alias: "steward" },
               ],
-              decide: { changeRequests: 1 },
+              "stopped-task-settler": { changeRequests: 1 },
             },
           },
         },
@@ -369,7 +376,10 @@ describe("decider bound", () => {
             }
             return fakeTurnResult(req);
           },
-          { when: whenTurn({ step: DECIDE_STEP }), fallback: true },
+          {
+            when: whenTurn({ step: STOPPED_TASK_SETTLER_STEP }),
+            fallback: true,
+          },
         );
         harness.script(
           (req, ctx) => {
@@ -381,19 +391,20 @@ describe("decider bound", () => {
         scriptStallLeave(harness, ["task"], undefined, () => ctx.runtime);
       },
       assert: ({ records, state, harness }) => {
-        const decideCalls = harness.calls.filter(
-          (call) => fakeTurnIdentity(call).step === DECIDE_STEP,
+        const settlerCalls = harness.calls.filter(
+          (call) => fakeTurnIdentity(call).step === STOPPED_TASK_SETTLER_STEP,
         );
-        expect(decideCalls).toHaveLength(2);
+        expect(settlerCalls).toHaveLength(2);
 
         expect(state.tasks.task!.status).toBe("parked");
         expect(state.tasks.task!.cause?.kind).toBe("gates");
         expect(causeText(state.tasks.task!.cause)).toContain(
-          "the decider spent its 2 calls",
+          "the settler spent its 2 calls",
         );
 
         const decides = records.filter(
-          (record) => record.slug === "task" && record.step === DECIDE_STEP,
+          (record) =>
+            record.slug === "task" && record.step === STOPPED_TASK_SETTLER_STEP,
         );
         expect(decides).toHaveLength(2);
         expect(decides[1]!.outcome?.verdict).toBe("approve");
@@ -437,10 +448,10 @@ describe("change-request bound limits", () => {
     expect(isLastChecksFixCall(flow, 1)).toBe(true);
   });
 
-  it("bounds decide calls", () => {
+  it("bounds settler calls", () => {
     const flow = decideFlow(2);
-    expect(decideCallLimit(flow)).toBe(3);
-    expect(isLastDecideCall(flow, 1)).toBe(false);
-    expect(isLastDecideCall(flow, 2)).toBe(true);
+    expect(stoppedTaskSettlerCallLimit(flow)).toBe(3);
+    expect(isLastStoppedTaskSettlerCall(flow, 1)).toBe(false);
+    expect(isLastStoppedTaskSettlerCall(flow, 2)).toBe(true);
   });
 });

@@ -142,7 +142,7 @@ function registerStandaloneUpscopePart1(): void {
   });
 }
 function registerGateFlakeReRunPart2(): void {
-  it("sends a still-red gate to the decider with no gate-flake record", async () => {
+  it("sends a still-red gate to the settler with no gate-flake record", async () => {
     const green = makeGateProbe("factory-flake-");
     const red = makeGateProbe("factory-flake-");
     const { repo, goal } = setupFlowRepo({
@@ -170,7 +170,7 @@ function registerGateFlakeReRunPart2(): void {
         step: "implement",
         round: 1,
       });
-      expect(after.phase).toBe("decide");
+      expect(after.phase).toBe("stopped-task-settler");
       expect(after.round).toBe(1);
       expect(after.gateFix).toBeUndefined();
       expect(after.pendingSignal).toEqual({
@@ -223,7 +223,7 @@ function registerGateFlakeReRunPart3(): void {
           );
           return fakeTurnResult(req);
         },
-        { when: whenTurn({ step: "decide" }) },
+        { when: whenTurn({ step: "stopped-task-settler" }) },
       );
       let fixPrompt = "";
       harness.script((req, ctx) => {
@@ -244,7 +244,7 @@ function registerGateFlakeReRunPart3(): void {
         step: "implement",
         round: 1,
       });
-      expect(after.phase).toBe("decide");
+      expect(after.phase).toBe("stopped-task-settler");
       expect(after.gateFix).toBeUndefined();
 
       const records = await runtime.store.listRecords();
@@ -260,7 +260,7 @@ function registerGateFlakeReRunPart3(): void {
       const decided = await driveAction(runtime, file, {
         kind: "step",
         slug: "task",
-        step: "decide",
+        step: "stopped-task-settler",
         round: 1,
       });
       expect(decided.phase).toBe("implement");

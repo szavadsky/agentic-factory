@@ -45,7 +45,7 @@ const PROMPT_OUTCOME_FIELDS: Record<string, string[]> = {
   "review-architect": ["planReview"],
   reviewer: ["findings", "gateAdjudications"],
   adjudicator: ["findings", "gateAdjudications"],
-  decider: ["gateAdjudications"],
+  "stopped-task-settler": ["gateAdjudications"],
 };
 
 /** Sample prose per schema leaf; the path includes `[]` for an array's items. */

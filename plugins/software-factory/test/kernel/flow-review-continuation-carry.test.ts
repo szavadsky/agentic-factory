@@ -11,20 +11,20 @@ import { runDispatch } from "../../src/kernel/dispatch.js";
 import { spikeReportPath } from "../../src/kernel/spike-report.js";
 import { noBound } from "../helpers/consult-bound.js";
 import { causeText, task } from "./helpers.js";
+import { lastCallReviewFlows, lastCallSpikeFlows } from "./last-call-flows.js";
+import { promptWithFolder } from "./launch-folder-helpers.js";
 import {
   cleanupFlowRepo,
   goalCheckout,
   makeRuntime,
-  scriptDecider,
+  scriptSettler,
   scriptStallJudgedNothing,
   scriptStallLeave,
   setupFlowRepo,
   writeTask,
 } from "./s2-helpers.js";
-import { lastCallReviewFlows, lastCallSpikeFlows } from "./last-call-flows.js";
 import { runDispatchScenario } from "./scenario-helpers.js";
 import { outcome } from "./test-env.js";
-import { promptWithFolder } from "./launch-folder-helpers.js";
 
 function reviewCalls(harness: FakeHarness) {
   return harness.calls.filter((req) => fakeTurnIdentity(req).step === "review");
@@ -81,7 +81,7 @@ async function parksEmptyDiffWhenKeptWorkAlreadyPart1(
     );
     return fakeTurnResult(req);
   });
-  scriptDecider(harness, {
+  scriptSettler(harness, {
     summary: "the kept work is already on the head",
     verdict: "reject",
   });
@@ -111,7 +111,9 @@ async function parksEmptyDiffWhenKeptWorkAlreadyPart2(
     "the kept work is already on the head",
   );
   expect(
-    records.filter((r) => r.slug === "beta" && r.step === "decide"),
+    records.filter(
+      (r) => r.slug === "beta" && r.step === "stopped-task-settler",
+    ),
   ).toHaveLength(1);
   expect(
     records.filter((r) => r.slug === "beta" && r.step === "review"),

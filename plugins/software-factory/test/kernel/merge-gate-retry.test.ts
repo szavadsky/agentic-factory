@@ -15,6 +15,7 @@ import type { KernelRuntime, TaskFile } from "../../src/kernel/types.js";
 import { noBound } from "../helpers/consult-bound.js";
 import { driveAction } from "./drive-action.js";
 import { causeText, task } from "./helpers.js";
+import { promptWithFolder } from "./launch-folder-helpers.js";
 import {
   cleanupProbe,
   type GateProbe,
@@ -31,7 +32,6 @@ import {
   writeTask,
 } from "./s2-helpers.js";
 import { outcome } from "./test-env.js";
-import { promptWithFolder } from "./launch-folder-helpers.js";
 
 function greenGate(probe: GateProbe): string {
   return `echo run >> ${shellQuote(probe.count)}`;
@@ -116,7 +116,7 @@ function scriptSimpleImplementAndApprove(harness: FakeHarness): void {
 }
 
 describe("normal-landing merge gate retry", () => {
-  it("re-runs a red merge gate once on normal landing and lands with no decide turn when green", async () => {
+  it("re-runs a red merge gate once on normal landing and lands with no settler turn when green", async () => {
     const green = makeGateProbe("factory-merge-retry-");
     const flaky = makeGateProbe("factory-merge-retry-");
     const { repo, goal } = setupFlowRepo({
@@ -144,7 +144,9 @@ describe("normal-landing merge gate retry", () => {
       );
       expect(state.tasks.task!.status).toBe("merged");
 
-      expect(records.filter((r) => r.step === "decide")).toHaveLength(0);
+      expect(
+        records.filter((r) => r.step === "stopped-task-settler"),
+      ).toHaveLength(0);
       expect(records.filter((r) => r.step === "infra")).toHaveLength(0);
       expect(
         records.filter((r) => r.slug === "task" && r.step === "implement"),
@@ -221,7 +223,7 @@ describe("normal-landing merge gate retry", () => {
           );
           return fakeTurnResult(req);
         },
-        { when: whenTurn({ step: "decide" }) },
+        { when: whenTurn({ step: "stopped-task-settler" }) },
       );
       harness.script(
         (req, ctx) => {
@@ -264,10 +266,10 @@ describe("normal-landing merge gate retry", () => {
       // 2 merge-attempt runs + 6 fix-check runs + 1 goal-head run.
       expect(runs(red)).toBe(9);
 
-      const decideCalls = harness.calls.filter(
-        (c) => fakeTurnIdentity(c).step === "decide",
+      const settlerCalls = harness.calls.filter(
+        (c) => fakeTurnIdentity(c).step === "stopped-task-settler",
       );
-      expect(decideCalls).toHaveLength(1);
+      expect(settlerCalls).toHaveLength(1);
       expect(decidePrompt).toContain("unit");
     } finally {
       cleanupFlowRepo(repo);
@@ -319,7 +321,9 @@ describe("normal-landing merge gate retry", () => {
       expect(
         records.filter((r) => r.slug === "task" && r.step === "merge"),
       ).toHaveLength(0);
-      expect(records.filter((r) => r.step === "decide")).toHaveLength(0);
+      expect(
+        records.filter((r) => r.step === "stopped-task-settler"),
+      ).toHaveLength(0);
       expect(records.filter((r) => r.step === "park")).toHaveLength(0);
       expect(
         records.filter((r) => r.slug === "task" && r.step === "implement"),

@@ -40,8 +40,8 @@ export interface TaskReduction {
   emptyFixStreak?: number;
   /** A non-authoring verdict turn's unjudged tree delta awaiting correction or justification. */
   verdictEdit?: VerdictEditDelta;
-  /** Decide calls this revision already ended. */
-  decideCalls: number;
+  /** Settler calls this revision already ended. */
+  settlerCalls: number;
   pendingSignal?: PendingSignal;
 }
 
@@ -67,7 +67,7 @@ export interface ReduceContext {
 }
 
 /**
- * How the decider's approve resumes from the point a signal stopped: past the
+ * How the settler's approve resumes from the point a signal stopped: past the
  * flow step that raised it, retrying the stopped step itself, into the checks
  * it gated, or into a fresh landing. A finish resume ends the task with its
  * report and no merge (an approved landing that made no progress).
@@ -86,7 +86,7 @@ export interface ReduceState {
   launches: Record<string, StepLaunches>;
   /** Acceptance calls each flow step ran: one counted turn that judged the tree. */
   calls: Record<string, number>;
-  /** Acceptance calls a decider's `changes` bought past a step's own bound, by step. */
+  /** Acceptance calls a settler's `changes` bought past a step's own bound, by step. */
   roundGrants: Record<string, number>;
   stepIndex: number;
   verdict?: ReviewVerdict;
@@ -136,19 +136,19 @@ export interface ReduceState {
   seenCountedTurn: boolean;
   turns: number;
   resolveRan: boolean;
-  /** A mechanical signal awaiting its decide turn. */
+  /** A mechanical signal awaiting its settler turn. */
   pendingSignal: PendingSignal | null;
-  /** Where the signal stopped the flow; its decide turn's approve resumes there. */
+  /** Where the signal stopped the flow; its settler turn's approve resumes there. */
   signalResume: SignalResume | null;
-  /** The decide signal a pre-turn sync conflict paused; the extra dev turn's end restores it. */
+  /** The settler signal a pre-turn sync conflict paused; the extra dev turn's end restores it. */
   syncSignal?: { signal: PendingSignal; resume: SignalResume | null };
   seen: Map<string, { step: string; round: number }>;
   lastInfraStep?: string;
   /** Step of the last counted agent crash; a script crash record right after it on the same step is that attempt's dispatch mirror and does not count again. */
   lastAgentCrashStep?: string;
   infraRepeatCount: number;
-  /** Decide calls this revision already ended. */
-  decideCalls: number;
+  /** Settler calls this revision already ended. */
+  settlerCalls: number;
   /** A validate-run review already reported structured findings this round. */
   validateHasFindings: boolean;
 }

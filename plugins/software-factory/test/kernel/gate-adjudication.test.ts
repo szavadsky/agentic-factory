@@ -1,7 +1,8 @@
 import { describe, expect, it } from "bun:test";
+import { CICD_REPAIR_TYPE } from "../../src/kernel/cicd-repair-types.js";
 import { derive } from "../../src/kernel/derive.js";
 import { settleGateAdjudications } from "../../src/kernel/gate-adjudication.js";
-import { DECIDE_STEP } from "../../src/kernel/pending-signal.js";
+import { STOPPED_TASK_SETTLER_STEP } from "../../src/kernel/pending-signal.js";
 import type {
   FlowDefinition,
   GateAdjudication,
@@ -9,7 +10,6 @@ import type {
   StepRecord,
   TaskFile,
 } from "../../src/kernel/types.js";
-import { CICD_REPAIR_TYPE } from "../../src/kernel/cicd-repair-types.js";
 import { implement, redCheck } from "./derive-builders.js";
 import { rec, script, task } from "./helpers.js";
 
@@ -64,7 +64,7 @@ function decideWith(
   gateAdjudications: GateAdjudication[],
 ): StepRecord {
   return rec(seq, {
-    step: DECIDE_STEP,
+    step: STOPPED_TASK_SETTLER_STEP,
     outcome: {
       status: "done",
       summary: `decided ${verdict}`,
@@ -84,9 +84,9 @@ const flakyUnit: GateAdjudication = {
 };
 
 describe("gate adjudication derivation", () => {
-  it("sends the first charged red to the decider instead of a blind fix round", () => {
+  it("sends the first charged red to the settler instead of a blind fix round", () => {
     const state = derive([task("a")], [implement(1), redCheck(2)]);
-    expect(state.tasks.a!.phase).toBe("decide");
+    expect(state.tasks.a!.phase).toBe("stopped-task-settler");
     expect(state.tasks.a!.gateFix).toBeUndefined();
     expect(state.tasks.a!.pendingSignal).toEqual({
       kind: "gates",
@@ -94,9 +94,9 @@ describe("gate adjudication derivation", () => {
     });
   });
 
-  it("replays a legacy first-red fix sequence exactly as before the decider-first rule", () => {
+  it("replays a legacy first-red fix sequence exactly as before the settler-first rule", () => {
     // Records written under the old rule: the first red went straight to a
-    // gate fix round, so an implement fix turn follows it with no decide
+    // gate fix round, so an implement fix turn follows it with no settler
     // record in between. The derivation must not strand such a task.
     const state = derive(
       [task("a")],
@@ -113,7 +113,7 @@ describe("gate adjudication derivation", () => {
     expect(state.tasks.a!.park).toBeUndefined();
   });
 
-  it("advances past reds a decider confirms as flaky", () => {
+  it("advances past reds a settler confirms as flaky", () => {
     const state = derive(
       [task("a")],
       [
@@ -128,7 +128,7 @@ describe("gate adjudication derivation", () => {
     expect(state.tasks.a!.park).toBeUndefined();
   });
 
-  it("sends reds a decider calls broken-by-task to a fix round", () => {
+  it("sends reds a settler calls broken-by-task to a fix round", () => {
     const state = derive(
       [task("a")],
       [
@@ -144,7 +144,7 @@ describe("gate adjudication derivation", () => {
     expect(state.tasks.a!.pendingSignal).toBeUndefined();
   });
 
-  it("lets a later red pass on the decider adjudications already in the window", () => {
+  it("lets a later red pass on the settler adjudications already in the window", () => {
     const state = derive(
       [task("a")],
       [
@@ -185,7 +185,7 @@ function fakeRuntime(records: StepRecord[], initial: TaskFile[] = [task("a")]) {
 }
 
 describe("settleGateAdjudications", () => {
-  it("opens one urgent repair task for a decider-confirmed flaky gate, once", async () => {
+  it("opens one urgent repair task for a settler-confirmed flaky gate, once", async () => {
     const records = [
       implement(1),
       redFindingsCheck(2),

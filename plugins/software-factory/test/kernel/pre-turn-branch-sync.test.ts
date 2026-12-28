@@ -365,7 +365,7 @@ async function redAfterMergeGetsFixTurn(): Promise<void> {
     expect(red?.checks?.some((check) => check.name === "red")).toBe(true);
     const waiting = (await deriveState(runtime)).tasks.delta!;
     expect(waiting.gateFix).toBeUndefined();
-    expect(waiting.phase).toBe("decide");
+    expect(waiting.phase).toBe("stopped-task-settler");
     expect(waiting.pendingSignal?.kind).toBe("gates");
 
     // The red buys one extra dev turn; it adds the file the gate expects and
@@ -381,9 +381,9 @@ async function redAfterMergeGetsFixTurn(): Promise<void> {
         );
         return fakeTurnResult(req);
       },
-      { when: whenTurn({ step: "decide" }) },
+      { when: whenTurn({ step: "stopped-task-settler" }) },
     );
-    await runStep(runtime, delta, "decide");
+    await runStep(runtime, delta, "stopped-task-settler");
     harness.script((req, ctx) => {
       fs.writeFileSync(path.join(req.cwd!, "f.txt"), "fixed\n", "utf8");
       fs.writeFileSync(path.join(req.cwd!, "delta.txt"), "delta v3\n", "utf8");

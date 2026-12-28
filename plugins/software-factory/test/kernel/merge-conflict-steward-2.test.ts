@@ -14,7 +14,7 @@ import {
   INFRA_REDISPATCH_DELAYS_MS,
   runDispatch,
 } from "../../src/kernel/dispatch.js";
-import { DECIDE_STEP } from "../../src/kernel/pending-signal.js";
+import { STOPPED_TASK_SETTLER_STEP } from "../../src/kernel/pending-signal.js";
 import type { KernelRuntime } from "../../src/kernel/types.js";
 import { ensureTaskWorktree } from "../../src/kernel/worktree.js";
 import { noBound } from "../helpers/consult-bound.js";
@@ -375,7 +375,9 @@ async function secondConflictScope(
   // The second conflict surfaced at the next verdict turn's pre-turn sync and
   // went to one dev turn; the resolve step ran only for the first merge.
   expect(
-    records.filter((r) => r.slug === "task" && r.step === DECIDE_STEP),
+    records.filter(
+      (r) => r.slug === "task" && r.step === STOPPED_TASK_SETTLER_STEP,
+    ),
   ).toHaveLength(0);
   expect(
     records.filter(

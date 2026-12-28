@@ -8,16 +8,17 @@ import {
 } from "../../src/harness/fake/index.js";
 import { forwardedConcerns } from "../../src/kernel/context-pack.js";
 import { DEFAULT_FLOWS, reduceTask } from "../../src/kernel/derive-task.js";
-import { DECIDE_STEP } from "../../src/kernel/pending-signal.js";
+import { STOPPED_TASK_SETTLER_STEP } from "../../src/kernel/pending-signal.js";
 import type { StepRecord } from "../../src/kernel/types.js";
 import {
   advance,
-  decide,
   failedChecks,
   implement,
   review,
+  settlerVerdict,
 } from "./derive-builders.js";
 import { causeText, script, task } from "./helpers.js";
+import { promptWithFolder } from "./launch-folder-helpers.js";
 import {
   scriptStallJudgedNothing,
   scriptStallLeave,
@@ -25,7 +26,6 @@ import {
 } from "./s2-helpers.js";
 import { runDispatchScenario } from "./scenario-helpers.js";
 import { outcome } from "./test-env.js";
-import { promptWithFolder } from "./launch-folder-helpers.js";
 
 const WORKTREE_FILE = "task.txt";
 const APPROVED_CONCERN = "the branch ships on the prior turn's evidence";
@@ -110,7 +110,7 @@ function scriptReviewChangesThenApprove(harness: FakeHarness): void {
   );
 }
 
-function scriptDecider(
+function scriptSettler(
   harness: FakeHarness,
   summary: string,
   verdict: "approve" | "changes" | "reject",
@@ -131,13 +131,13 @@ function scriptDecider(
       );
       return fakeTurnResult(req);
     },
-    { when: whenTurn({ step: DECIDE_STEP }), fallback: true },
+    { when: whenTurn({ step: STOPPED_TASK_SETTLER_STEP }), fallback: true },
   );
 }
 
-function deciderCalls(harness: FakeHarness) {
+function settlerCalls(harness: FakeHarness) {
   return harness.calls.filter(
-    (call) => fakeTurnIdentity(call).step === DECIDE_STEP,
+    (call) => fakeTurnIdentity(call).step === STOPPED_TASK_SETTLER_STEP,
   );
 }
 
@@ -145,14 +145,14 @@ const justImplementTask = () =>
   task("task", { flow: "just-implement", scope: [WORKTREE_FILE] });
 
 function registerApproveShips(): void {
-  it("follows an empty implement turn with a decider turn that approves and ships", async () => {
+  it("follows an empty implement turn with a settler turn that approves and ships", async () => {
     await runDispatchScenario({
       tasks: [task("task", { scope: [WORKTREE_FILE] })],
       script: (harness) => {
         scriptStallJudgedNothing(harness);
         scriptImplementFirstWrites(harness);
         scriptReviewChangesThenApprove(harness);
-        scriptDecider(
+        scriptSettler(
           harness,
           "kept work is sufficient",
           "approve",
@@ -160,15 +160,25 @@ function registerApproveShips(): void {
         );
       },
       assert: ({ dispatch, harness, records, state }) => {
+        console.log(
+          JSON.stringify(
+            records.map((r) => ({
+              step: r.step,
+              alias: r.alias,
+              cause: (r as unknown as { cause?: unknown }).cause,
+              stop: (r as unknown as { stop?: unknown }).stop,
+            })),
+          ),
+        );
         expect(dispatch.reason).toBe("boundary");
         expect(
           records.filter((record) => record.step === "implement"),
         ).toHaveLength(2);
-        expect(deciderCalls(harness)).toHaveLength(1);
-        // The decider borrows the reviewer's live session.
-        expect(deciderCalls(harness)[0]!.session).toBeDefined();
+        expect(settlerCalls(harness)).toHaveLength(1);
+        // The settler borrows the reviewer's live session.
+        expect(settlerCalls(harness)[0]!.session).toBeDefined();
         expect(state.tasks.task!.status).toBe("merged");
-        // The decider's concern reaches the pack that reads these records.
+        // The settler's concern reaches the pack that reads these records.
         expect(
           forwardedConcerns(records).some(
             (concern) => concern.text === APPROVED_CONCERN,
@@ -180,12 +190,12 @@ function registerApproveShips(): void {
 }
 
 function registerChangesContinues(): void {
-  it("opens the next fix round when the decider answers changes", async () => {
+  it("opens the next fix round when the settler answers changes", async () => {
     await runDispatchScenario({
       tasks: [justImplementTask()],
       script: (fake) => {
         scriptImplementSecondWrites(fake);
-        scriptDecider(
+        scriptSettler(
           fake,
           "1. write task.txt with the done-when evidence",
           "changes",
@@ -203,7 +213,7 @@ function registerChangesContinues(): void {
           "write task.txt with the done-when evidence",
         );
         // No reviewer session exists on this flow: a fresh reviewer-alias turn.
-        expect(deciderCalls(harness)[0]!.model.id).toBe("fake-review");
+        expect(settlerCalls(harness)[0]!.model.id).toBe("fake-review");
         expect(state.tasks.task!.status).toBe("merged");
       },
     });
@@ -211,12 +221,12 @@ function registerChangesContinues(): void {
 }
 
 function registerRejectParks(): void {
-  it("parks the signal for the PM when the decider rejects the work", async () => {
+  it("parks the signal for the PM when the settler rejects the work", async () => {
     await runDispatchScenario({
       tasks: [justImplementTask()],
       script: (fake) => {
         scriptImplementNothing(fake);
-        scriptDecider(fake, "the branch contradicts the done-when", "reject");
+        scriptSettler(fake, "the branch contradicts the done-when", "reject");
         scriptStallLeave(fake, ["task"]);
       },
       assert: ({ state }) => {
@@ -230,7 +240,7 @@ function registerRejectParks(): void {
 }
 
 function registerNoOutcomeStops(): void {
-  it("parks after one reminder when the decider settles no outcome, never looping", async () => {
+  it("parks after one reminder when the settler settles no outcome, never looping", async () => {
     await runDispatchScenario({
       tasks: [justImplementTask()],
       script: (fake) => {
@@ -238,18 +248,22 @@ function registerNoOutcomeStops(): void {
         // No outcome at all, on the turn and on its reminder.
         fake.script(
           (req) => fakeTurnResult(req, { text: "I looked and said nothing" }),
-          { when: whenTurn({ step: DECIDE_STEP }), fallback: true },
+          {
+            when: whenTurn({ step: STOPPED_TASK_SETTLER_STEP }),
+            fallback: true,
+          },
         );
         scriptStallLeave(fake, ["task"]);
       },
       assert: ({ harness, records, state }) => {
-        const decides = records.filter(
-          (record) => record.step === DECIDE_STEP && record.endedAt,
+        const settlerRecords = records.filter(
+          (record) =>
+            record.step === STOPPED_TASK_SETTLER_STEP && record.endedAt,
         );
-        expect(decides).toHaveLength(1);
-        expect(decides[0]!.outcome?.status).toBe("failed");
-        // One decide turn and its one outcome reminder; the signal never loops.
-        expect(deciderCalls(harness)).toHaveLength(2);
+        expect(settlerRecords).toHaveLength(1);
+        expect(settlerRecords[0]!.outcome?.status).toBe("failed");
+        // One settler turn and its one outcome reminder; the signal never loops.
+        expect(settlerCalls(harness)).toHaveLength(2);
         expect(state.tasks.task!.status).toBe("parked");
       },
     });
@@ -334,7 +348,7 @@ function registerGateDeferralExemption(): void {
 }
 
 function registerDeferredSignalResolves(): void {
-  it("raises the signal only when the deferred red repeats, and its decider resolves it", () => {
+  it("raises the signal only when the deferred red repeats, and its settler resolves it", () => {
     const records = [
       implement(1, 1, { tree: "tree-1", commit: "c1", base: "c0" }),
       failedChecks(2),
@@ -342,7 +356,7 @@ function registerDeferredSignalResolves(): void {
       failedChecks(4),
     ];
     const signal = reduceTask(task("a"), records, FLOW);
-    expect(signal.phase).toBe(DECIDE_STEP);
+    expect(signal.phase).toBe(STOPPED_TASK_SETTLER_STEP);
     expect(signal.pendingSignal).toEqual({
       kind: "empty-diff",
       evidence:
@@ -352,7 +366,7 @@ function registerDeferredSignalResolves(): void {
 
     const approved = reduceTask(
       task("a"),
-      [...records, decide(5, "approve")],
+      [...records, settlerVerdict(5, "approve")],
       FLOW,
     );
     expect(approved.pendingSignal).toBeUndefined();
@@ -362,7 +376,7 @@ function registerDeferredSignalResolves(): void {
 }
 
 function registerChangesFixRound(): void {
-  it("answers a decide turn's changes with the next fix round", () => {
+  it("answers a settler turn's changes with the next fix round", () => {
     const reduction = reduceTask(
       task("a"),
       [
@@ -370,7 +384,7 @@ function registerChangesFixRound(): void {
         checks(2),
         review(3, "changes"),
         implement(4, 2, { tree: "tree-1", commit: "c2", base: "c0" }),
-        decide(5, "changes", 2),
+        settlerVerdict(5, "changes", 2),
       ],
       FLOW,
     );
@@ -381,7 +395,7 @@ function registerChangesFixRound(): void {
   });
 }
 
-describe("signal decider", () => {
+describe("signal settler", () => {
   registerApproveShips();
   registerChangesContinues();
   registerRejectParks();

@@ -430,7 +430,7 @@ registry below remains for single cases.
 
 ## test/kernel/turn-end-commit.test.ts (3)
 
-- every turn end commits its worktree > a breaching turn commits its worktree files before the decider rejects it
+- every turn end commits its worktree > a breaching turn commits its worktree files before the settler rejects it
 - every turn end commits its worktree > a failed turn commits its files and leaves a clean tree
 - every turn end commits its worktree > a timed-out turn commits once its orphan is reaped; the retry sees its files
 

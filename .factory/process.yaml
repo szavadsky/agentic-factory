@@ -37,7 +37,7 @@ architecture:
         - id: pm
 
 # Local task-flow bindings: task reviews run on the reviewer alias and the
-# decide turn on its own gate-verdict-settler alias (run layer binds it to free legs);
+# settler turn on its own stopped-task-settler alias (run layer binds it to free legs);
 # codereviewer stays separate for the architect flow's codereview step.
 flows:
   implement-review:
@@ -67,7 +67,7 @@ flows:
         prompt: resolve
         role: steward
         alias: steward
-    decide: { changeRequests: 2, alias: gate-verdict-settler }
+    stopped-task-settler: { changeRequests: 2, alias: stopped-task-settler }
   spike:
     steps:
       - id: implement
@@ -84,4 +84,4 @@ flows:
         review: true
         changeRequests: 0
         deliverable: verdict
-    decide: { changeRequests: 2, alias: gate-verdict-settler }
+    stopped-task-settler: { changeRequests: 2, alias: stopped-task-settler }

@@ -9,14 +9,12 @@ import {
   isTimeoutOrCrashStop,
   makeCause,
 } from "./cause.js";
-import { applyDecideTurn, checkTerminalStatus } from "./derive-task-decide.js";
 import {
   classifyEmptyDiff,
   settleEmptyDiff,
 } from "./derive-task-empty-diff.js";
 import { committedNothing } from "./derive-task-facts.js";
 import { recordStepCrashRepeat } from "./derive-task-gates.js";
-import type { ReduceContext, ReduceState } from "./derive-types.js";
 import {
   clearEmptyFixStreak,
   raiseContainmentSignal,
@@ -26,12 +24,17 @@ import {
   setPark,
 } from "./derive-task-state.js";
 import {
+  applyStoppedTaskSettlerTurn,
+  checkTerminalStatus,
+} from "./derive-task-stopped-task-settler.js";
+import {
   applyAdjudicator,
   applyAnswer,
   applyQa,
   applyReview,
 } from "./derive-task-verdict.js";
-import { DECIDE_STEP, isDecideStep } from "./pending-signal.js";
+import type { ReduceContext, ReduceState } from "./derive-types.js";
+import { isStoppedTaskSettlerStep } from "./pending-signal.js";
 import { stepFingerprint } from "./progress.js";
 import { isVerdictStep } from "./review.js";
 import type { StepRecord } from "./types.js";
@@ -135,7 +138,7 @@ export function applyAgentTurn(
 
 /**
  * Note whether this record's tree change lands during a verdict step: a
- * non-authoring verdict (or the decide turn) must not change the tree, so an
+ * non-authoring verdict (or the settler turn) must not change the tree, so an
  * edit landing under one is tracked for the verdict-edit signal. A crash
  * launch recovery sealed reported nothing, so it notes nothing.
  */
@@ -178,14 +181,14 @@ function noteVerdictEdit(
   }
 }
 
-/** A step's turn overflowed without an outcome: the decider owns the next move. */
+/** A step's turn overflowed without an outcome: the settler owns the next move. */
 function raiseOverflowSignal(
   state: ReduceState,
   rec: StepRecord,
   stop: NonNullable<StepRecord["stop"]>,
 ): void {
   const details = stop.kind === "infra" ? stop.details : undefined;
-  if (isDecideStep(rec.step)) {
+  if (isStoppedTaskSettlerStep(rec.step)) {
     // The deciding agent itself could not run: keep the signal it owed and let
     // the PM settle it instead of redispatching the same turn forever.
     setPark(
@@ -193,7 +196,7 @@ function raiseOverflowSignal(
       rec,
       makeCause(
         state.pendingSignal?.kind ?? "overflow",
-        `${state.pendingSignal?.evidence ?? "no signal"}; the decide turn overflowed`,
+        `${state.pendingSignal?.evidence ?? "no signal"}; the settler turn overflowed`,
       ),
     );
     return;
@@ -209,7 +212,7 @@ function raiseOverflowSignal(
 }
 
 /**
- * A repeated tree is a mechanical signal, not a kernel park: the decider
+ * A repeated tree is a mechanical signal, not a kernel park: the settler
  * judges whether the branch already holds the work or needs another turn.
  */
 function raiseRepeatSignal(
@@ -248,8 +251,8 @@ function routeCountedTurn(
     routeResolve(context, state, rec);
     return;
   }
-  if (rec.step === DECIDE_STEP) {
-    applyDecideTurn(context, state, rec);
+  if (isStoppedTaskSettlerStep(rec.step)) {
+    applyStoppedTaskSettlerTurn(context, state, rec);
     return;
   }
   if (context.flowIndex.has(rec.step))
@@ -294,7 +297,7 @@ function trackFingerprint(
   carriedWork: boolean | null,
   replyCount: number,
 ): { answeredReview: boolean; repeat?: StepRepeat } {
-  if (isDecideStep(rec.step)) return { answeredReview: false };
+  if (isStoppedTaskSettlerStep(rec.step)) return { answeredReview: false };
   const answeredIndex = context.flowIndex.get(rec.step);
   const answeredStep =
     answeredIndex === undefined ? undefined : context.steps[answeredIndex];
@@ -306,7 +309,7 @@ function trackFingerprint(
     committedNothing(context.task, rec, priorTree);
   // A turn that raises the empty-diff signal, earns the empty-fix reminder,
   // or defers to its following checks is not a no-progress repeat: the
-  // decider, the next fix turn or those checks own its outcome. A zero-edit
+  // settler, the next fix turn or those checks own its outcome. A zero-edit
   // on an already-green tree is not a no-progress round either.
   const empty =
     answeredStep === undefined
@@ -360,7 +363,7 @@ function trackFingerprint(
 }
 
 /**
- * A pre-turn sync conflict pauses a decide signal so its one extra dev turn
+ * A pre-turn sync conflict pauses a settler signal so its one extra dev turn
  * runs first. That turn's end restores the signal and its resume point; the
  * gate-fix bookkeeping the conflict added goes away with it.
  */
@@ -399,7 +402,7 @@ function applyFlowStepTurn(
   restoreSyncSignal(context, state, rec);
 
   const idx = context.flowIndex.get(rec.step)!;
-  // A containment turn is the decider's to answer, not the kernel's to park:
+  // A containment turn is the settler's to answer, not the kernel's to park:
   // raise the signal at the breached step and stop before the step branches.
   if (rec.cause?.kind === "containment") {
     raiseContainmentSignal(state, rec.cause.detail, idx);

@@ -13,10 +13,11 @@ import { RESUME_FALLBACK_STEP } from "../../src/kernel/flow-context-sessions.js"
 import { noBound } from "../helpers/consult-bound.js";
 import { scriptFix } from "./e2e-helpers.js";
 import { followUpFlow, task } from "./helpers.js";
+import { promptWithFolder } from "./launch-folder-helpers.js";
 import {
   cleanupFlowRepo,
   makeRuntime,
-  scriptDecider,
+  scriptSettler,
   scriptStallLeave,
   setupFlowRepo,
   whenTurn,
@@ -24,7 +25,6 @@ import {
 } from "./s2-helpers.js";
 import { runDispatchScenario } from "./scenario-helpers.js";
 import { outcome } from "./test-env.js";
-import { promptWithFolder } from "./launch-folder-helpers.js";
 
 /** A harness whose capability probe throws; its turns run as the fake's. */
 class ProbeFailsHarness extends FakeHarness {
@@ -310,7 +310,7 @@ describe("checks step bound and last call", () => {
             "",
           ].join("\n"),
         );
-        // Initial turn creates broken.txt; the first red goes to the decider,
+        // Initial turn creates broken.txt; the first red goes to the settler,
         // whose changes grants the fix budget for fix 1 and fix 2 (last call).
         harness.script(turn("broken.txt", "bad\n", "wrote broken"));
         harness.script(
@@ -323,11 +323,11 @@ describe("checks step bound and last call", () => {
             );
             return fakeTurnResult(req);
           },
-          { when: whenTurn({ step: "decide" }) },
+          { when: whenTurn({ step: "stopped-task-settler" }) },
         );
         harness.script(turn("fix-1.txt", "f1\n", "fix 1"));
         harness.script(turn("fix-2.txt", "f2\n", "fix 2"));
-        scriptDecider(harness, {
+        scriptSettler(harness, {
           summary:
             "the red repeats after the last gate fix; keep the branch parked",
           verdict: "reject",

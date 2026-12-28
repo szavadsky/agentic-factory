@@ -24,7 +24,7 @@ export interface ConcernDisposition {
   mechanical?: boolean;
 }
 
-/** One raise of a concern, as the decider reads its breadth. */
+/** One raise of a concern, as the settler reads its breadth. */
 interface ConcernRaiser {
   slug?: string;
   seq: number;

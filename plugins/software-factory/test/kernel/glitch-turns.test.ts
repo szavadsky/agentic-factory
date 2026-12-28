@@ -324,7 +324,7 @@ function registerFallbackLaunchPart(): void {
       [...records, reviewChanges(4, 4)],
       flow,
     );
-    expect(lastCall.phase).toBe("decide");
+    expect(lastCall.phase).toBe("stopped-task-settler");
     expect(lastCall.park).toBeUndefined();
     expect(lastCall.pendingSignal?.kind).toBe("invalid-outcome");
   });

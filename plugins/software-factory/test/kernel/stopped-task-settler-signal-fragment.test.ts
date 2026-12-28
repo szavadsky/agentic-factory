@@ -1,10 +1,10 @@
 import { describe, expect, it } from "bun:test";
-import { builtinPrompts } from "../../src/kernel/prompts.js";
 import { promptVars } from "../../src/kernel/flow-context-vars.js";
+import { builtinPrompts } from "../../src/kernel/prompts.js";
 import {
-  DECIDER_FRAGMENT_KEYS,
-  deciderSignalKey,
-} from "../../src/kernel/decider-fragments.js";
+  STOPPED_TASK_SETTLER_FRAGMENT_KEYS,
+  stoppedTaskSettlerSignalKey,
+} from "../../src/kernel/stopped-task-settler-fragments.js";
 import type {
   CauseKind,
   FlowDefinition,
@@ -14,7 +14,13 @@ import type {
 } from "../../src/kernel/types.js";
 
 const flow = {
-  steps: [{ id: "decide", prompt: "decider", alias: "reviewer" }],
+  steps: [
+    {
+      id: "stopped-task-settler",
+      prompt: "stopped-task-settler",
+      alias: "reviewer",
+    },
+  ],
 } as unknown as FlowDefinition;
 
 function runtime(): KernelRuntime {
@@ -33,7 +39,7 @@ function runtime(): KernelRuntime {
   } as unknown as KernelRuntime;
 }
 
-function renderDecider(signal: PendingSignal | undefined): string {
+function renderSettler(signal: PendingSignal | undefined): string {
   const vars = promptVars(
     runtime(),
     { slug: "a", kind: "development" } as TaskFile,
@@ -42,14 +48,14 @@ function renderDecider(signal: PendingSignal | undefined): string {
     1,
     flow,
     { pendingSignal: signal } as never,
-    "decide",
+    "stopped-task-settler",
   );
   const filled: Record<string, string> = { ...vars };
-  for (const name of builtinPrompts().placeholders("decider")) {
+  for (const name of builtinPrompts().placeholders("stopped-task-settler")) {
     filled[name] ??= `x-${name}`;
   }
   filled.last_call = "false";
-  return builtinPrompts().render("decider", filled);
+  return builtinPrompts().render("stopped-task-settler", filled);
 }
 
 /** Rendered fragments per key, memoized: the renders-only test would otherwise re-render every fragment for every signal. */
@@ -60,8 +66,12 @@ function ownFragments(key: string): string[] {
   const cached = ownCache.get(key);
   if (cached) return cached;
   const lib = builtinPrompts();
-  const signal = lib.render(`include/decider/signal/${key}`, {}).trim();
-  const verdict = lib.render(`include/decider/verdict/${key}`, {}).trim();
+  const signal = lib
+    .render(`include/stopped-task-settler/signal/${key}`, {})
+    .trim();
+  const verdict = lib
+    .render(`include/stopped-task-settler/verdict/${key}`, {})
+    .trim();
   const fragments = [signal, verdict];
   ownCache.set(key, fragments);
   return fragments;
@@ -77,7 +87,7 @@ function sharedVerdict(key: string, other: string): boolean {
   return groups.some((group) => group.includes(key) && group.includes(other));
 }
 
-describe("decider signal fragments", () => {
+describe("settler signal fragments", () => {
   const signals: Array<{ signal: PendingSignal; key: string }> = [
     {
       signal: {
@@ -164,15 +174,17 @@ describe("decider signal fragments", () => {
 
   it("selects the pending signal's key, splitting the two gates evidence shapes", () => {
     for (const { signal, key } of signals) {
-      expect(deciderSignalKey(signal.kind, signal.evidence)).toBe(key);
+      expect(stoppedTaskSettlerSignalKey(signal.kind, signal.evidence)).toBe(
+        key,
+      );
     }
-    expect(deciderSignalKey(undefined, undefined)).toBe("");
-    expect(deciderSignalKey("note" as CauseKind, "a note")).toBe("");
+    expect(stoppedTaskSettlerSignalKey(undefined, undefined)).toBe("");
+    expect(stoppedTaskSettlerSignalKey("note" as CauseKind, "a note")).toBe("");
   });
 
   it("renders only the pending signal's glossary line and verdict text", () => {
     for (const { signal, key } of signals) {
-      const text = renderDecider(signal);
+      const text = renderSettler(signal);
       const decisionAt = text.indexOf("## Decision");
       const signalBlock = text.slice(0, decisionAt);
       const decisionBlock = text.slice(decisionAt);
@@ -181,7 +193,9 @@ describe("decider signal fragments", () => {
           true,
         );
       }
-      for (const other of DECIDER_FRAGMENT_KEYS.filter((k) => k !== key)) {
+      for (const other of STOPPED_TASK_SETTLER_FRAGMENT_KEYS.filter(
+        (k) => k !== key,
+      )) {
         const [otherSignal, otherVerdict] = ownFragments(other);
         expect(text).not.toContain(otherSignal!);
         if (!sharedVerdict(key, other))
@@ -191,8 +205,8 @@ describe("decider signal fragments", () => {
   });
 
   it("renders no signal fragment without a pending signal", () => {
-    const text = renderDecider(undefined);
-    for (const key of DECIDER_FRAGMENT_KEYS) {
+    const text = renderSettler(undefined);
+    for (const key of STOPPED_TASK_SETTLER_FRAGMENT_KEYS) {
       for (const fragment of ownFragments(key)) {
         expect(text).not.toContain(fragment);
       }

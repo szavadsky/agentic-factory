@@ -80,7 +80,7 @@ const optionalOutcomeSlugSchema = z.preprocess(
 );
 
 /**
- * What the decider does with one parked slug: amend keeps the slug (a new
+ * What the PM does with one parked slug: amend keeps the slug (a new
  * revision of its file), cancel spends it, replace and split continue the kept
  * branch under new slugs, leave defers to the architect.
  */
@@ -132,7 +132,7 @@ export type PlanCheckEvidence = z.infer<typeof planCheckEvidenceSchema>;
 
 /**
  * One follow-up the checker names without new direction. A parked slug gets
- * the decider's four decisions — amend under the same slug, cancel, replace
+ * the PM's four decisions — amend under the same slug, cancel, replace
  * with one new task, split into several; a dead dep or unmerged work keeps its
  * mechanical fix; `new` asks for a fresh task under an existing milestone.
  */

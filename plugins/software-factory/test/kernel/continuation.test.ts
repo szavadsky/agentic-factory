@@ -26,7 +26,7 @@ import {
   cleanupFlowRepo,
   goalCheckout,
   makeRuntime,
-  scriptDecider,
+  scriptSettler,
   scriptStallJudgedNothing,
   scriptStallLeave,
   setupFlowRepo,
@@ -145,7 +145,7 @@ async function landsFlakeParkedKeptBranchNoNewPart1(
     );
     return fakeTurnResult(req);
   });
-  scriptDecider(harness, {
+  scriptSettler(harness, {
     summary: "the merged gate is red and the fix changed nothing",
     verdict: "reject",
   });
@@ -296,7 +296,7 @@ async function handsRedKeptBranchToStewardPart1(
     );
     return fakeTurnResult(req);
   });
-  scriptDecider(harness, {
+  scriptSettler(harness, {
     summary: "the red repeats on this tip; the steward owns the repair",
     verdict: "reject",
   });

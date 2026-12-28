@@ -8,7 +8,7 @@ mirrors in every overlay layer:
 - `top/messages/<name>.md` — standalone kernel messages (resume, repair and
   ladder asks, pack sections, …)
 - `include/<path>.md` — partials included by those templates (rules, outcome
-  and review fragments, decider signal/verdict fragments, author bodies,
+  and review fragments, settler signal/verdict fragments, author bodies,
   project-type fragments, …)
 
 Shared assignments (the scope rule, calibration, the outcome contract, the
@@ -56,11 +56,11 @@ Templates run in strict mode: an unknown variable or filter is a render error.
 a quoted name with one `{{ name }}` in it resolves from the turn's variable,
 so the text can pick `author/{{ author }}/body`, `author/{{ author }}/review`
 and `author/{{ author }}/review-turn` from `author`,
-`project-type/{{ project_type }}` from `project_type`, and the decider's
-`decider/signal/{{ signal_key }}` / `decider/verdict/{{ signal_key }}` from
+`project-type/{{ project_type }}` from `project_type`, and the settler's
+`stopped-task-settler/signal/{{ signal_key }}` / `stopped-task-settler/verdict/{{ signal_key }}` from
 `signal_key`. The domains come from the tree: authors are the subfolders of
 `include/author/`, project types are the files of `include/project-type/`,
-and signal keys are the decider's fragment keys. The analyzer requires the
+and signal keys are the settler's fragment keys. The analyzer requires the
 variable and, when the turn knows its value, follows the partial it names.
 
 ## Layer precedence
@@ -126,7 +126,7 @@ launch fixes (`project_type`, `author`, `depth`, `gate_tiers` and the like): a
 failure there depends on a value (a computed include, a property of a
 variable) and only warns. Required prompts are those of the configured steps,
 the architecture and hierarchy turns the process config leaves on, the turns
-the kernel selects itself (`decider`, `front-type`, the subarchitect host),
+the kernel selects itself (`stopped-task-settler`, `front-type`, the subarchitect host),
 and the kernel-sent message templates under `top/messages`. The refusal names
 the file to fix. A required prompt that no layer has is refused whether or
 not any layer adds to the shipped templates, naming the process file and

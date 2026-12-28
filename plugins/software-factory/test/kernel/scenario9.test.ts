@@ -3,12 +3,12 @@ import fs from "node:fs";
 import path from "node:path";
 import { fakeTurnResult } from "../../src/harness/fake/index.js";
 import { causeText, task } from "./helpers.js";
-import { scriptDecider, scriptStallLeave } from "./s2-helpers.js";
+import { scriptSettler, scriptStallLeave } from "./s2-helpers.js";
 import { runDispatchScenario } from "./scenario-helpers.js";
 import { outcome } from "./test-env.js";
 
 describe("KERNEL0 scenario 9 — no progress over the item history", () => {
-  it("routes an A, B, A sequence that only a history comparison catches to the decider", async () => {
+  it("routes an A, B, A sequence that only a history comparison catches to the settler", async () => {
     await runDispatchScenario({
       repo: {
         process: {
@@ -60,7 +60,7 @@ describe("KERNEL0 scenario 9 — no progress over the item history", () => {
         harness.script(implement("B", "attempt B"));
         harness.script(changes("round 2 needs work"));
         harness.script(implement("A", "attempt A again"));
-        scriptDecider(harness, { summary: "park it", verdict: "reject" });
+        scriptSettler(harness, { summary: "park it", verdict: "reject" });
         scriptStallLeave(harness, ["task"]);
       },
       assert: ({ dispatch, records, state, harness, repo }) => {

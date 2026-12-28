@@ -60,7 +60,7 @@ describe("fix-turn no-progress debounce in DAG flows", () => {
             );
             return fakeTurnResult(req);
           },
-          { when: whenTurn({ step: "decide" }) },
+          { when: whenTurn({ step: "stopped-task-settler" }) },
         );
         harness.script(
           (req, ctx) => {

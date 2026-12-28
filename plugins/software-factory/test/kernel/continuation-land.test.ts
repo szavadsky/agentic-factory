@@ -24,7 +24,7 @@ import { causeText, task } from "./helpers.js";
 import {
   cleanupFlowRepo,
   makeRuntime,
-  scriptDecider,
+  scriptSettler,
   scriptStallJudgedNothing,
   scriptStallLeave,
   setupFlowRepo,
@@ -52,7 +52,7 @@ async function skipsBaseAnotherTaskContinuesPart1(
     );
     return fakeTurnResult(req);
   });
-  scriptDecider(harness, {
+  scriptSettler(harness, {
     summary: "the merged gate is red; a continuation carries this branch",
     verdict: "reject",
   });
@@ -112,7 +112,7 @@ async function landsWhenWaveEndReRunFlipsRedGatePart1(
     );
     return fakeTurnResult(req);
   });
-  scriptDecider(harness, {
+  scriptSettler(harness, {
     summary: "the merged gate is red; the wave-end re-run owns the verdict",
     verdict: "reject",
   });
@@ -176,7 +176,7 @@ async function landsJustImplementBranchGreenPart1(
     );
     return fakeTurnResult(req);
   });
-  scriptDecider(harness, {
+  scriptSettler(harness, {
     summary: "the merged gate is red; keep the branch for the wave end",
     verdict: "reject",
   });
@@ -227,7 +227,7 @@ function scriptStewardNoRepair(harness: FakeHarness): void {
   });
 }
 
-/** A fix turn that commits a later change, and the decider's park for it. */
+/** A fix turn that commits a later change, and the settler's park for it. */
 function scriptVoidedApprove(harness: FakeHarness): void {
   harness.script((req, ctx) => {
     fs.writeFileSync(path.join(req.cwd!, "fix.txt"), "fix\n", "utf8");
@@ -236,7 +236,7 @@ function scriptVoidedApprove(harness: FakeHarness): void {
     );
     return fakeTurnResult(req);
   });
-  scriptDecider(harness, {
+  scriptSettler(harness, {
     summary: "the fix commit voided the approve; the branch stays parked",
     verdict: "reject",
   });

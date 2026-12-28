@@ -5,7 +5,7 @@ import { FRONT_TYPE_PROMPT } from "./front-type.js";
 
 /** Kernel turn prompts the runtime selects by code, not by a config prompt key. */
 export const KERNEL_TURN_PROMPTS: readonly string[] = [
-  "decider",
+  "stopped-task-settler",
   FRONT_TYPE_PROMPT,
 ];
 

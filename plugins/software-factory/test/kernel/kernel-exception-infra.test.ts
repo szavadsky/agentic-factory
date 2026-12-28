@@ -13,6 +13,7 @@ import {
   storedCauseKindSchema,
 } from "../../src/kernel/types/state.js";
 import { noBound } from "../helpers/consult-bound.js";
+import { withFlow } from "./flow-harness.js";
 import { task } from "./helpers.js";
 import {
   fakeSession,
@@ -20,9 +21,8 @@ import {
   scriptInfraVerdict,
   scriptThrowingImplement,
 } from "./infra-turn-helpers.js";
-import { withFlow } from "./flow-harness.js";
 import {
-  scriptDecider,
+  scriptSettler,
   scriptStallLeave,
   whenTurn,
   writeTask,
@@ -51,7 +51,7 @@ describe("kernel exceptions reach the infra agent once", () => {
           { verdict: "infra", handling: "stop" },
           infra,
         );
-        scriptDecider(harness, { summary: "leave it", verdict: "reject" });
+        scriptSettler(harness, { summary: "leave it", verdict: "reject" });
         scriptStallLeave(harness, ["alpha"]);
         await writeTask(runtime, task("alpha"));
 
@@ -95,7 +95,7 @@ describe("kernel exceptions reach the infra agent once", () => {
         },
         { when: whenTurn({ step: "infra" }) },
       );
-      scriptDecider(harness, { summary: "leave it", verdict: "reject" });
+      scriptSettler(harness, { summary: "leave it", verdict: "reject" });
       scriptStallLeave(harness, ["alpha"]);
       await writeTask(runtime, task("alpha"));
 
@@ -179,7 +179,7 @@ describe("kernel exceptions reach the infra agent once", () => {
           },
           { when: whenTurn({ step: "infra" }), fallback: true },
         );
-        scriptDecider(harness, { summary: "leave it", verdict: "reject" });
+        scriptSettler(harness, { summary: "leave it", verdict: "reject" });
         scriptStallLeave(harness, ["alpha"]);
       },
     );

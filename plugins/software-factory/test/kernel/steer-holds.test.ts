@@ -8,14 +8,16 @@ import { runDispatch } from "../../src/kernel/dispatch.js";
 import { holdsDir, postSteer } from "../../src/kernel/mailbox.js";
 import { noBound } from "../helpers/consult-bound.js";
 import { cause, task } from "./helpers.js";
+import { promptWithFolder } from "./launch-folder-helpers.js";
 import {
   cleanupFlowRepo,
   makeRuntime,
-  scriptDecider,
+  scriptSettler,
   scriptStallLeave,
   setupFlowRepo,
   writeTask,
 } from "./s2-helpers.js";
+import { runDispatchScenario } from "./scenario-helpers.js";
 import {
   approver,
   editPlan,
@@ -25,8 +27,6 @@ import {
   writePlan,
 } from "./steer-holds-helpers.js";
 import { outcome } from "./test-env.js";
-import { runDispatchScenario } from "./scenario-helpers.js";
-import { promptWithFolder } from "./launch-folder-helpers.js";
 
 async function holdsUnstartedTasksWithoutParkingPart1(
   repo: ReturnType<typeof setupFlowRepo>["repo"],
@@ -215,7 +215,7 @@ function registerMidRunSteerHoldsPart2(): void {
     await runDispatchScenario({
       tasks: [task("alpha", { scope: ["alpha.txt"] })],
       script: (harness) => {
-        scriptDecider(harness, {
+        scriptSettler(harness, {
           summary: "the branch committed no changes",
           verdict: "reject",
         });
@@ -243,7 +243,7 @@ function registerMidRunSteerHoldsPart2(): void {
         expect(state.tasks.alpha!.cause).toEqual({
           kind: "empty-diff",
           detail:
-            "implement r1 committed no changes; the decider rejected: the branch committed no changes",
+            "implement r1 committed no changes; the settler rejected: the branch committed no changes",
         });
         expect(
           records.filter((r) => r.slug === "alpha" && r.step === "park"),
@@ -253,7 +253,7 @@ function registerMidRunSteerHoldsPart2(): void {
         ).toEqual({
           kind: "empty-diff",
           detail:
-            "implement r1 committed no changes; the decider rejected: the branch committed no changes",
+            "implement r1 committed no changes; the settler rejected: the branch committed no changes",
         });
         expect(
           records.some((r) => r.slug === "alpha" && r.step === "merge"),

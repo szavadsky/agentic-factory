@@ -10,11 +10,12 @@ import type { Action } from "../../src/kernel/types.js";
 import { noBound } from "../helpers/consult-bound.js";
 import { scriptFix } from "./e2e-helpers.js";
 import { causeText, followUpFlow, task } from "./helpers.js";
+import { promptWithFolder } from "./launch-folder-helpers.js";
 import {
   cleanupFlowRepo,
   goalCheckout,
   makeRuntime,
-  scriptDecider,
+  scriptSettler,
   scriptStallJudgedNothing,
   scriptStallLeave,
   setupFlowRepo,
@@ -23,7 +24,6 @@ import {
 } from "./s2-helpers.js";
 import { runDispatchScenario } from "./scenario-helpers.js";
 import { outcome } from "./test-env.js";
-import { promptWithFolder } from "./launch-folder-helpers.js";
 
 const strongAliases = {
   architect: { harness: "fake", model: "fake-architect" },
@@ -57,7 +57,7 @@ async function parksAfterRedMergedGateLetsOneGatePart1(
     );
     return fakeTurnResult(req);
   });
-  scriptDecider(harness, {
+  scriptSettler(harness, {
     summary: "the head is poisoned; keep the branch for the steward",
     verdict: "reject",
   });
@@ -98,7 +98,6 @@ async function parksAfterRedMergedGateLetsOneGatePart1(
   expect(result.reason).toBe("boundary");
 
   const records = await runtime.store.listRecords();
-
   return { harness, runtime, records };
 }
 
@@ -406,7 +405,7 @@ describe("fix-turn no-progress debounce", () => {
             );
             return fakeTurnResult(req);
           },
-          { when: whenTurn({ step: "decide" }) },
+          { when: whenTurn({ step: "stopped-task-settler" }) },
         );
         harness.script((req, ctx) => {
           ctx.writeOutcome(
@@ -420,7 +419,7 @@ describe("fix-turn no-progress debounce", () => {
           );
           return fakeTurnResult(req);
         });
-        scriptDecider(harness, {
+        scriptSettler(harness, {
           summary: "empty fix twice, still red",
           verdict: "reject",
         });
@@ -441,12 +440,14 @@ describe("fix-turn no-progress debounce", () => {
         expect(trees.size).toBe(1);
         expect(checks[0]!.tree).toBe([...trees][0]);
         expect(
-          records.some((r) => r.slug === "task" && r.step === "decide"),
+          records.some(
+            (r) => r.slug === "task" && r.step === "stopped-task-settler",
+          ),
         ).toBe(true);
-        const deciderPrompt = harness.calls
+        const settlerPrompt = harness.calls
           .map((call) => promptWithFolder(call) ?? "")
           .find((prompt) => prompt.includes("empty-diff"));
-        expect(deciderPrompt).toBeDefined();
+        expect(settlerPrompt).toBeDefined();
         expect(state.tasks.task!.status).toBe("parked");
       },
     });
@@ -474,7 +475,7 @@ describe("fix-turn no-progress debounce", () => {
             );
             return fakeTurnResult(req);
           },
-          { when: whenTurn({ step: "decide" }) },
+          { when: whenTurn({ step: "stopped-task-settler" }) },
         );
         harness.script((req, ctx) => {
           fs.writeFileSync(path.join(req.cwd!, "fixed.txt"), "fixed\n", "utf8");

@@ -14,8 +14,8 @@ import {
   type TaskStatus,
 } from "../types.js";
 import {
-  FRONT_STOP_STEP,
   baseContinuations,
+  FRONT_STOP_STEP,
   landingFacts,
   milestoneMembers,
   openTask,
@@ -205,7 +205,7 @@ function taskStateFor(
     ...(parkEvidence !== undefined ? { parkEvidence } : {}),
     gateFix: terminal ? undefined : reduction.gateFix,
     gateLastCall: terminal ? undefined : reduction.gateLastCall,
-    decideCalls: reduction.decideCalls,
+    settlerCalls: reduction.settlerCalls,
     pendingSignal: terminal ? undefined : reduction.pendingSignal,
     verdictEdit: reduction.verdictEdit,
   };

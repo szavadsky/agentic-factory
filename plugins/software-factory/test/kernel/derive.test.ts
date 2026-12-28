@@ -185,13 +185,13 @@ function registerDerivePart4(): void {
     expect(state.tasks.work!.status).toBe("ready");
   });
 
-  it("sends a green implement turn to QA and a red one to the gate decider", () => {
+  it("sends a green implement turn to QA and a red one to the gate settler", () => {
     const green = derive([task("a")], [implement(1), doneCheck(2)]);
     expect(green.tasks.a!.phase).toBe("qa");
     expect(green.tasks.a!.round).toBe(1);
 
     const red = derive([task("a")], [implement(1), redCheck(2)]);
-    expect(red.tasks.a!.phase).toBe("decide");
+    expect(red.tasks.a!.phase).toBe("stopped-task-settler");
     expect(red.tasks.a!.round).toBe(1);
   });
 }
@@ -232,7 +232,7 @@ function registerDerivePart5(): void {
       review(9, "changes", 3),
     ]);
     expect(afterThird.tasks.a!.round).toBe(3);
-    expect(afterThird.tasks.a!.phase).toBe("decide");
+    expect(afterThird.tasks.a!.phase).toBe("stopped-task-settler");
     expect(afterThird.tasks.a!.park).toBeUndefined();
     expect(afterThird.tasks.a!.pendingSignal).toEqual({
       kind: "invalid-outcome",

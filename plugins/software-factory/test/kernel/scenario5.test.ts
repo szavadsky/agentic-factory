@@ -15,18 +15,18 @@ import { integrationHead } from "../../src/kernel/worktree.js";
 import { noBound } from "../helpers/consult-bound.js";
 import { scriptStewardNoRepair } from "./continuation-helpers.js";
 import { causeText, task } from "./helpers.js";
+import { promptWithFolder } from "./launch-folder-helpers.js";
 import {
   cleanupFlowRepo,
   goalCheckout,
   makeRuntime,
-  scriptDecider,
+  scriptSettler,
   scriptStallLeave,
   setupFlowRepo,
   writeTask,
 } from "./s2-helpers.js";
 import { runDispatchScenario } from "./scenario-helpers.js";
 import { outcome } from "./test-env.js";
-import { promptWithFolder } from "./launch-folder-helpers.js";
 
 /** Drives one real action and returns the freshly derived state. */
 async function step(
@@ -178,8 +178,8 @@ function scriptRedMergedResultHarness(): FakeHarness {
     );
     return fakeTurnResult(req);
   });
-  // The merge gates' red is the head's, not the branch's: the decider parks it.
-  scriptDecider(harness, {
+  // The merge gates' red is the head's, not the branch's: the settler parks it.
+  scriptSettler(harness, {
     summary: "the merged head is red; the branch holds the fix that stayed red",
     verdict: "reject",
   });

@@ -122,7 +122,7 @@ describe("factory prompts --dry-run", () => {
       "front-type",
       "implementer",
       "subarchitect",
-      "top/resumed/decider",
+      "top/resumed/stopped-task-settler",
       "top/resumed/implementer",
       "launch-folder",
     ]) {

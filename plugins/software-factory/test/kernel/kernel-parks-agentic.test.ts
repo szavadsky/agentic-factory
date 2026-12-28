@@ -1,21 +1,21 @@
 /**
  * The five mechanical park signals GAPS listed: a second crash, a second
  * conflict, a repeated tree, a last-call `changes` and a persistent overflow.
- * Each raises a signal the decide turn reads; its structured output retries,
+ * Each raises a signal the settler turn reads; its structured output retries,
  * fixes or parks, and the kernel never parks on the signal itself.
  */
 import { describe, expect, it } from "bun:test";
 import { derive } from "../../src/kernel/derive.js";
 import { reduceTask } from "../../src/kernel/derive-task.js";
 import { next } from "../../src/kernel/next.js";
-import { DECIDE_STEP } from "../../src/kernel/pending-signal.js";
+import { STOPPED_TASK_SETTLER_STEP } from "../../src/kernel/pending-signal.js";
 import type {
   FlowDefinition,
   Limits,
   StepRecord,
 } from "../../src/kernel/types.js";
-import { cause, rec, script, task } from "./helpers.js";
 import { implement, review } from "./derive-builders.js";
+import { cause, rec, script, task } from "./helpers.js";
 
 const IMPLEMENT = {
   id: "implement",
@@ -81,13 +81,13 @@ const overflow = (seq: number): StepRecord =>
     stop: { kind: "infra", cause: "overflow", details: "context window" },
   });
 
-const decide = (
+const settlerRecord = (
   seq: number,
   verdict: "approve" | "changes" | "reject",
   round = 1,
 ): StepRecord =>
   rec(seq, {
-    step: DECIDE_STEP,
+    step: STOPPED_TASK_SETTLER_STEP,
     round,
     startedAt: new Date(seq).toISOString(),
     outcome: {
@@ -107,7 +107,7 @@ function limitsFor(flow: FlowDefinition): Limits {
   };
 }
 
-function decideAction(state: ReturnType<typeof derive>, flow: FlowDefinition) {
+function nextActions(state: ReturnType<typeof derive>, flow: FlowDefinition) {
   return next(state, limitsFor(flow), new Set());
 }
 
@@ -121,7 +121,7 @@ const CONFLICT_FLOW: FlowDefinition = {
 };
 
 describe("kernel parks route to an agent", () => {
-  it("raises the repeated-tree signal and the decider's changes opens a fix round", () => {
+  it("raises the repeated-tree signal and the settler's changes opens a fix round", () => {
     const records = [
       implement(1, 1, { tree: "tree-A", commit: "cA", base: "c0" }),
       checks(2),
@@ -132,7 +132,7 @@ describe("kernel parks route to an agent", () => {
       implement(7, 3, { tree: "tree-A", commit: "cA2", base: "c0" }),
     ];
     const signalled = reduceTask(task("a"), records, FLOW);
-    expect(signalled.phase).toBe(DECIDE_STEP);
+    expect(signalled.phase).toBe(STOPPED_TASK_SETTLER_STEP);
     expect(signalled.park).toBeUndefined();
     expect(signalled.pendingSignal).toEqual({
       kind: "no-progress",
@@ -142,13 +142,13 @@ describe("kernel parks route to an agent", () => {
     const derived = derive([task("a")], records, {
       "implement-review": FLOW,
     });
-    expect(decideAction(derived, FLOW)).toEqual([
-      { kind: "step", slug: "a", step: DECIDE_STEP, round: 3 },
+    expect(nextActions(derived, FLOW)).toEqual([
+      { kind: "step", slug: "a", step: STOPPED_TASK_SETTLER_STEP, round: 3 },
     ]);
 
     const fixed = reduceTask(
       task("a"),
-      [...records, decide(8, "changes", 3)],
+      [...records, settlerRecord(8, "changes", 3)],
       FLOW,
     );
     expect(fixed.pendingSignal).toBeUndefined();
@@ -157,10 +157,10 @@ describe("kernel parks route to an agent", () => {
     expect(fixed.round).toBe(4);
   });
 
-  it("raises the second-crash signal and the decider's approve retries the step", () => {
+  it("raises the second-crash signal and the settler's approve retries the step", () => {
     const records = [crash(1), crash(2)];
     const signalled = reduceTask(task("a"), records, FLOW);
-    expect(signalled.phase).toBe(DECIDE_STEP);
+    expect(signalled.phase).toBe(STOPPED_TASK_SETTLER_STEP);
     expect(signalled.park).toBeUndefined();
     expect(signalled.pendingSignal).toEqual({
       kind: "infra",
@@ -169,7 +169,7 @@ describe("kernel parks route to an agent", () => {
 
     const retried = reduceTask(
       task("a"),
-      [...records, decide(3, "approve")],
+      [...records, settlerRecord(3, "approve")],
       FLOW,
     );
     expect(retried.pendingSignal).toBeUndefined();
@@ -177,7 +177,7 @@ describe("kernel parks route to an agent", () => {
     expect(retried.phase).toBe("implement");
   });
 
-  it("raises the second-conflict signal and the decider's approve retries the landing", () => {
+  it("raises the second-conflict signal and the settler's approve retries the landing", () => {
     const records = [
       implement(1, 1, { tree: "tree-1", commit: "c1", base: "c0" }),
       checks(2),
@@ -189,7 +189,7 @@ describe("kernel parks route to an agent", () => {
     ];
     const flow = CONFLICT_FLOW;
     const signalled = reduceTask(task("a"), records, flow);
-    expect(signalled.phase).toBe(DECIDE_STEP);
+    expect(signalled.phase).toBe(STOPPED_TASK_SETTLER_STEP);
     expect(signalled.park).toBeUndefined();
     expect(signalled.pendingSignal).toEqual({
       kind: "conflict",
@@ -199,13 +199,13 @@ describe("kernel parks route to an agent", () => {
     const derived = derive([task("a")], records, {
       "implement-review": flow,
     });
-    expect(decideAction(derived, flow)).toEqual([
-      { kind: "step", slug: "a", step: DECIDE_STEP, round: 1 },
+    expect(nextActions(derived, flow)).toEqual([
+      { kind: "step", slug: "a", step: STOPPED_TASK_SETTLER_STEP, round: 1 },
     ]);
 
     const retried = reduceTask(
       task("a"),
-      [...records, decide(8, "approve")],
+      [...records, settlerRecord(8, "approve")],
       flow,
     );
     expect(retried.pendingSignal).toBeUndefined();
@@ -213,7 +213,7 @@ describe("kernel parks route to an agent", () => {
     expect(retried.phase).toBe("merge");
   });
 
-  it("raises the last-call changes signal and the decider's reject parks its kind", () => {
+  it("raises the last-call changes signal and the settler's reject parks its kind", () => {
     const flow: FlowDefinition = {
       steps: [IMPLEMENT, { ...REVIEW, changeRequests: 1 }],
     };
@@ -226,7 +226,7 @@ describe("kernel parks route to an agent", () => {
       review(6, "changes", 2),
     ];
     const signalled = reduceTask(task("a"), records, flow);
-    expect(signalled.phase).toBe(DECIDE_STEP);
+    expect(signalled.phase).toBe(STOPPED_TASK_SETTLER_STEP);
     expect(signalled.park).toBeUndefined();
     expect(signalled.pendingSignal).toEqual({
       kind: "invalid-outcome",
@@ -236,27 +236,27 @@ describe("kernel parks route to an agent", () => {
     const derived = derive([task("a")], records, {
       "implement-review": flow,
     });
-    expect(decideAction(derived, flow)).toEqual([
-      { kind: "step", slug: "a", step: DECIDE_STEP, round: 2 },
+    expect(nextActions(derived, flow)).toEqual([
+      { kind: "step", slug: "a", step: STOPPED_TASK_SETTLER_STEP, round: 2 },
     ]);
 
     const parked = reduceTask(
       task("a"),
-      [...records, decide(7, "reject", 2)],
+      [...records, settlerRecord(7, "reject", 2)],
       flow,
     );
     expect(parked.pendingSignal).toBeUndefined();
     expect(parked.phase).toBe("parked");
     expect(parked.park).toEqual({
       kind: "invalid-outcome",
-      detail: expect.stringContaining("the decider rejected: decided reject"),
+      detail: expect.stringContaining("the settler rejected: decided reject"),
     });
   });
 
-  it("raises the persistent-overflow signal and the decider's changes opens a fix round", () => {
+  it("raises the persistent-overflow signal and the settler's changes opens a fix round", () => {
     const records = [overflow(1)];
     const signalled = reduceTask(task("a"), records, FLOW);
-    expect(signalled.phase).toBe(DECIDE_STEP);
+    expect(signalled.phase).toBe(STOPPED_TASK_SETTLER_STEP);
     expect(signalled.park).toBeUndefined();
     expect(signalled.pendingSignal).toEqual({
       kind: "overflow",
@@ -265,7 +265,7 @@ describe("kernel parks route to an agent", () => {
 
     const fixed = reduceTask(
       task("a"),
-      [...records, decide(2, "changes")],
+      [...records, settlerRecord(2, "changes")],
       FLOW,
     );
     expect(fixed.pendingSignal).toBeUndefined();
@@ -275,14 +275,14 @@ describe("kernel parks route to an agent", () => {
 
     const parked = reduceTask(
       task("a"),
-      [...records, decide(2, "reject")],
+      [...records, settlerRecord(2, "reject")],
       FLOW,
     );
     expect(parked.pendingSignal).toBeUndefined();
     expect(parked.phase).toBe("parked");
     expect(parked.park).toEqual({
       kind: "overflow",
-      detail: expect.stringContaining("the decider rejected: decided reject"),
+      detail: expect.stringContaining("the settler rejected: decided reject"),
     });
   });
 
@@ -294,7 +294,7 @@ describe("kernel parks route to an agent", () => {
       mergeConflict(4),
     ];
     const signalled = reduceTask(task("a"), records, FLOW);
-    expect(signalled.phase).toBe(DECIDE_STEP);
+    expect(signalled.phase).toBe(STOPPED_TASK_SETTLER_STEP);
     expect(signalled.park).toBeUndefined();
     expect(signalled.pendingSignal).toEqual({
       kind: "conflict",
@@ -304,7 +304,7 @@ describe("kernel parks route to an agent", () => {
 
     const retried = reduceTask(
       task("a"),
-      [...records, decide(5, "approve")],
+      [...records, settlerRecord(5, "approve")],
       FLOW,
     );
     expect(retried.pendingSignal).toBeUndefined();
@@ -312,7 +312,7 @@ describe("kernel parks route to an agent", () => {
     expect(retried.phase).toBe("merge");
   });
 
-  it("raises the merge-failed signal and the decider's reject parks citing its verdict", () => {
+  it("raises the merge-failed signal and the settler's reject parks citing its verdict", () => {
     const records = [
       implement(1, 1, { tree: "tree-1", commit: "c1", base: "c0" }),
       checks(2),
@@ -320,7 +320,7 @@ describe("kernel parks route to an agent", () => {
       mergeFailed(4),
     ];
     const signalled = reduceTask(task("a"), records, FLOW);
-    expect(signalled.phase).toBe(DECIDE_STEP);
+    expect(signalled.phase).toBe(STOPPED_TASK_SETTLER_STEP);
     expect(signalled.park).toBeUndefined();
     expect(signalled.pendingSignal).toEqual({
       kind: "merge-failed",
@@ -329,7 +329,7 @@ describe("kernel parks route to an agent", () => {
 
     const retried = reduceTask(
       task("a"),
-      [...records, decide(5, "approve")],
+      [...records, settlerRecord(5, "approve")],
       FLOW,
     );
     expect(retried.pendingSignal).toBeUndefined();
@@ -338,17 +338,17 @@ describe("kernel parks route to an agent", () => {
 
     const parked = reduceTask(
       task("a"),
-      [...records, decide(5, "reject")],
+      [...records, settlerRecord(5, "reject")],
       FLOW,
     );
     expect(parked.pendingSignal).toBeUndefined();
     expect(parked.phase).toBe("parked");
     expect(parked.park).toEqual({
       kind: "merge-failed",
-      detail: expect.stringContaining("the decider rejected: decided reject"),
+      detail: expect.stringContaining("the settler rejected: decided reject"),
     });
     expect(parked.parkEvidence).toEqual({
-      step: DECIDE_STEP,
+      step: STOPPED_TASK_SETTLER_STEP,
       seq: 5,
       verdict: "reject",
       commit: "c1",
@@ -377,7 +377,7 @@ describe("kernel parks route to an agent", () => {
       }),
     ];
     const signalled = reduceTask(task("a"), records, flow);
-    expect(signalled.phase).toBe(DECIDE_STEP);
+    expect(signalled.phase).toBe(STOPPED_TASK_SETTLER_STEP);
     expect(signalled.park).toBeUndefined();
     expect(signalled.pendingSignal).toEqual({
       kind: "invalid-outcome",

@@ -13,7 +13,7 @@ import {
   cleanupFlowRepo,
   goalCheckout,
   makeRuntime,
-  scriptDecider,
+  scriptSettler,
   scriptStallLeave,
   setupFlowRepo,
   whenTurn,
@@ -84,7 +84,7 @@ function scriptZeroEditRevision(harness: FakeHarness): void {
     },
     { when: whenTurn({ step: "review" }) },
   );
-  scriptDecider(harness, {
+  scriptSettler(harness, {
     summary: "the kept work is already on the head",
     verdict: "reject",
   });
@@ -192,7 +192,9 @@ async function expectEqualTreeParks(repo: Repo, goal: string) {
   expect(causeText(state.tasks.beta!.cause)).toContain(
     "the kept work is already on the head",
   );
-  expect(revisionRecords(records, (r) => r.step === "decide")).toHaveLength(1);
+  expect(
+    revisionRecords(records, (r) => r.step === "stopped-task-settler"),
+  ).toHaveLength(1);
   expect(revisionRecords(records, (r) => r.step === "review")).toEqual([]);
   expect(revisionRecords(records, (r) => r.step === "merge")).toEqual([]);
 }

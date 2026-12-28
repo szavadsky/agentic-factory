@@ -131,7 +131,7 @@ describe("prompt contract in launch preflight", () => {
       "review-architect",
       "architect-review-return",
       "subarchitect",
-      "decider",
+      "stopped-task-settler",
       "front-type",
     ].map((prompt) =>
       writeOverlay(

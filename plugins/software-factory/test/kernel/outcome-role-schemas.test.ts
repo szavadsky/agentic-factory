@@ -1,7 +1,7 @@
 import { describe, expect, it } from "bun:test";
-import Ajv2020 from "ajv/dist/2020.js";
 import fs from "node:fs";
 import path from "node:path";
+import Ajv2020 from "ajv/dist/2020.js";
 import { validateFile } from "../../src/cli/commands.js";
 import { loadConfigs } from "../../src/kernel/config.js";
 import type { Finding } from "../../src/kernel/findings-types.js";
@@ -18,7 +18,7 @@ import {
   planReturnOutcomeSchema,
 } from "../../src/kernel/outcome-schemas.js";
 import { packPreparerOutcomeSchema } from "../../src/kernel/pack-prep-outcome.js";
-import { preflight, type PreflightInput } from "../../src/kernel/preflight.js";
+import { type PreflightInput, preflight } from "../../src/kernel/preflight.js";
 import { outcomeSchema } from "../../src/kernel/types.js";
 import { makeTmp } from "../helpers/tmp.js";
 import { writeFile } from "../helpers/validate.js";
@@ -277,7 +277,10 @@ describe("per-role outcome schemas", () => {
       const anyKernelFixtures: [string, string][] = [
         ["steward", "status: done\nsummary: resolved merge\n"],
         ["resolve", "status: done\nsummary: resolved merge\n"],
-        ["decide", "status: done\nsummary: ship\nverdict: approve\n"],
+        [
+          "stopped-task-settler",
+          "status: done\nsummary: ship\nverdict: approve\n",
+        ],
         ["front", "status: done\nsummary: classified task\n"],
         [
           "tester",
@@ -298,7 +301,7 @@ describe("per-role outcome schemas", () => {
       for (const [step, yamlText] of anyKernelFixtures) {
         const contract = processStepOutcomeContract(step, configs.process);
         const expected =
-          step === "decide"
+          step === "stopped-task-settler"
             ? OUTCOME_SCHEMAS.review
             : step === "packprep"
               ? packPreparerOutcomeSchema
@@ -326,7 +329,11 @@ describe("per-role outcome schemas", () => {
         ["note", "concern: []", "concern"],
         ["front", "verdict: approve", "verdict"],
         ["resolve", "changeSummary: merged", "changeSummary"],
-        ["decide", "verdict: approve\ndecision: continue", "decision"],
+        [
+          "stopped-task-settler",
+          "verdict: approve\ndecision: continue",
+          "decision",
+        ],
       ] as const) {
         const yamlText = `status: done\nsummary: ok\n${body}\n`;
         const { schema } = processStepOutcomeContract(step, configs.process);

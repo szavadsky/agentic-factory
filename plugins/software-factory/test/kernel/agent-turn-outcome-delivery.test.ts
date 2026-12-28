@@ -260,7 +260,7 @@ function resumedOverflowPart3(scope: ReturnType<typeof resumedOverflowPart1>) {
     expect(records.find((r) => r.step === "park")).toBeUndefined();
     const state = derive([task("a")], records, flows);
     expect(state.tasks.a!.status).toBe("ready");
-    expect(state.tasks.a!.phase).toBe("decide");
+    expect(state.tasks.a!.phase).toBe("stopped-task-settler");
     expect(state.tasks.a!.pendingSignal).toEqual({
       kind: "overflow",
       evidence: "overflow in implement",
@@ -297,7 +297,7 @@ function resumedOverflowPart4(scope: ReturnType<typeof resumedOverflowPart1>) {
     expect(result.record.stop).toEqual({ kind: "infra", cause: "overflow" });
     const state = derive([task("a")], await runtime.store.listRecords(), flows);
     expect(state.tasks.a!.status).toBe("ready");
-    expect(state.tasks.a!.phase).toBe("decide");
+    expect(state.tasks.a!.phase).toBe("stopped-task-settler");
     expect(state.tasks.a!.pendingSignal).toEqual({
       kind: "overflow",
       evidence: "overflow in implement",

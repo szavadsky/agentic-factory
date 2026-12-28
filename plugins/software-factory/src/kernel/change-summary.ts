@@ -1,7 +1,7 @@
 /**
  * Role classification and `changeSummary` resolution from a task's flow steps.
  */
-import { isDecideStep } from "./pending-signal.js";
+import { isStoppedTaskSettlerStep } from "./pending-signal.js";
 import { bySeq } from "./record.js";
 import type {
   FlowDefinition,
@@ -13,19 +13,19 @@ import type {
 
 /**
  * Reviewer steps of a task flow: steps with `review` or `adjudicate`,
- * excluding kernel-synthesized `decide` turns.
+ * excluding kernel-synthesized `stopped-task-settler` turns.
  */
 function isReviewerFlowStep(step: FlowStep | undefined): boolean {
-  if (!step || isDecideStep(step)) return false;
+  if (!step || isStoppedTaskSettlerStep(step)) return false;
   return step.review === true || step.adjudicate !== undefined;
 }
 
 /**
  * Implementer (author) steps of a task flow: agent steps excluding reviewer,
- * adjudicate, QA, steward `resolve`, `checks`, and `decide`.
+ * adjudicate, QA, steward `resolve`, `checks`, and `stopped-task-settler`.
  */
 function isImplementerFlowStep(step: FlowStep | undefined): boolean {
-  if (!step || isDecideStep(step)) return false;
+  if (!step || isStoppedTaskSettlerStep(step)) return false;
   if (step.id === "checks" || step.id === "resolve") return false;
   if (step.qa === true || isReviewerFlowStep(step)) return false;
   return true;

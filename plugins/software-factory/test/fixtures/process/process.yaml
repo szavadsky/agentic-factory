@@ -24,7 +24,7 @@ flows:
       - id: resolve
         prompt: resolve
         alias: steward
-    decide: { changeRequests: 2 }
+    stopped-task-settler: { changeRequests: 2 }
   just-implement:
     steps:
       - id: implement
@@ -101,7 +101,7 @@ flows:
       - id: resolve
         prompt: resolve
         alias: steward
-    decide: { changeRequests: 2 }
+    stopped-task-settler: { changeRequests: 2 }
 
   noqa:
     steps:

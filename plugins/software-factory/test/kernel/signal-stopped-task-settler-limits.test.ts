@@ -2,22 +2,22 @@ import { describe, expect, it } from "bun:test";
 import { derive } from "../../src/kernel/derive.js";
 import { DEFAULT_FLOWS, reduceTask } from "../../src/kernel/derive-task.js";
 import { next } from "../../src/kernel/next.js";
-import { DECIDE_STEP } from "../../src/kernel/pending-signal.js";
+import { STOPPED_TASK_SETTLER_STEP } from "../../src/kernel/pending-signal.js";
 import type {
   FlowDefinition,
   FlowStep,
   Limits,
   StepRecord,
 } from "../../src/kernel/types.js";
-import { script, task } from "./helpers.js";
 import {
-  decide,
   failedChecks,
   implement,
   qaRecord,
   redMergeGate,
   review,
+  settlerVerdict,
 } from "./derive-builders.js";
+import { script, task } from "./helpers.js";
 
 const FLOW = DEFAULT_FLOWS["implement-review"]!;
 const JUST = DEFAULT_FLOWS["just-implement"]!;
@@ -105,7 +105,7 @@ function registerPerAgentBudget(): void {
     expect(reduction.pendingSignal).toBeUndefined();
   });
 
-  it("dispatches QA's own first call instead of a decide turn", () => {
+  it("dispatches QA's own first call instead of a settler turn", () => {
     const state = derive([task("a")], spentReviewRecords(), {
       "implement-review": SPENT_REVIEW_FLOW,
     });
@@ -144,7 +144,7 @@ function registerRedBaseSignal(): void {
 
   it("raises the red-base signal when the fix rounds are spent", () => {
     const reduction = reduceTask(task("a"), records, FLOW);
-    expect(reduction.phase).toBe(DECIDE_STEP);
+    expect(reduction.phase).toBe(STOPPED_TASK_SETTLER_STEP);
     expect(reduction.park).toBeUndefined();
     expect(reduction.pendingSignal).toEqual({
       kind: "gates",
@@ -155,7 +155,7 @@ function registerRedBaseSignal(): void {
   it("accepts the red and continues to acceptance on approve", () => {
     const reduction = reduceTask(
       task("a"),
-      [...records, decide(9, "approve")],
+      [...records, settlerVerdict(9, "approve")],
       FLOW,
     );
     expect(reduction.pendingSignal).toBeUndefined();
@@ -166,7 +166,7 @@ function registerRedBaseSignal(): void {
   it("grants a fresh gate-fix budget on changes", () => {
     const reduction = reduceTask(
       task("a"),
-      [...records, decide(9, "changes")],
+      [...records, settlerVerdict(9, "changes")],
       FLOW,
     );
     expect(reduction.pendingSignal).toBeUndefined();
@@ -192,7 +192,7 @@ function registerGateFixNoProgressSignal(): void {
       records,
       JUST,
     );
-    expect(reduction.phase).toBe(DECIDE_STEP);
+    expect(reduction.phase).toBe(STOPPED_TASK_SETTLER_STEP);
     expect(reduction.park).toBeUndefined();
     expect(reduction.pendingSignal).toEqual({
       kind: "gates",
@@ -203,7 +203,7 @@ function registerGateFixNoProgressSignal(): void {
   it("retries the landing on approve", () => {
     const reduction = reduceTask(
       task("a", { flow: "just-implement" }),
-      [...records, decide(7, "approve")],
+      [...records, settlerVerdict(7, "approve")],
       JUST,
     );
     expect(reduction.pendingSignal).toBeUndefined();
@@ -214,7 +214,7 @@ function registerGateFixNoProgressSignal(): void {
   it("grants one more merge-gate fix on changes", () => {
     const reduction = reduceTask(
       task("a", { flow: "just-implement" }),
-      [...records, decide(7, "changes")],
+      [...records, settlerVerdict(7, "changes")],
       JUST,
     );
     expect(reduction.pendingSignal).toBeUndefined();
@@ -224,7 +224,7 @@ function registerGateFixNoProgressSignal(): void {
   });
 }
 
-describe("signal decider limits", () => {
+describe("signal settler limits", () => {
   registerPerAgentBudget();
   registerRedBaseSignal();
   registerGateFixNoProgressSignal();

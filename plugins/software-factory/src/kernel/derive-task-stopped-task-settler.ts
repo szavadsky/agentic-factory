@@ -1,15 +1,15 @@
 /**
- * The kernel-raised decide turn: it answers the mechanical signal the flow
- * stopped on. Its outcome resumes the flow (approve), grants the next fix
- * budget (changes) or parks with the decider's cause (reject).
+ * The kernel-raised stopped-task settler turn: it answers the mechanical
+ * signal the flow stopped on. Its outcome resumes the flow (approve), grants
+ * the next fix budget (changes) or parks with the settler's cause (reject).
  */
 import { makeCause, outcomeParkCause } from "./cause.js";
 import { advancePendingChecks } from "./derive-task-gates.js";
-import type { ReduceContext, ReduceState } from "./derive-types.js";
-import { applyAnswer } from "./derive-task-verdict.js";
 import { startFixRound } from "./derive-task-reject.js";
 import { clearEmptyFixStreak, setPark } from "./derive-task-state.js";
-import { isLastDecideCall } from "./pending-signal.js";
+import { applyAnswer } from "./derive-task-verdict.js";
+import type { ReduceContext, ReduceState } from "./derive-types.js";
+import { isLastStoppedTaskSettlerCall } from "./pending-signal.js";
 import type { StepRecord } from "./types.js";
 
 /**
@@ -35,22 +35,26 @@ export function checkTerminalStatus(
 }
 
 /**
- * The decide turn answers the signal through its outcome: an approve resumes
- * where the signal stopped (the kept work or red gates are sufficient), a
- * changes grants the next fix round or gate-fix budget, a reject parks, and a
- * blocked/failed status parks with that cause (an upscope falls through to the
- * verdict). A decide turn that settled nothing parks the signal so the PM
- * stall turn decides it; it never redispatches the same signal.
+ * The stopped-task settler turn answers the signal through its outcome: an
+ * approve resumes where the signal stopped (the kept work or red gates are
+ * sufficient), a changes grants the next fix round or gate-fix budget, a
+ * reject parks, and a blocked/failed status parks with that cause (an upscope
+ * falls through to the verdict). A settler turn that settled nothing parks the
+ * signal so the PM stall turn decides it; it never redispatches the same
+ * signal.
  */
-export function applyDecideTurn(
+export function applyStoppedTaskSettlerTurn(
   context: ReduceContext,
   state: ReduceState,
   rec: StepRecord,
 ): void {
   const signal = state.pendingSignal;
   const resume = state.signalResume;
-  const lastCall = isLastDecideCall(context.flow, state.decideCalls);
-  state.decideCalls += 1;
+  const lastCall = isLastStoppedTaskSettlerCall(
+    context.flow,
+    state.settlerCalls,
+  );
+  state.settlerCalls += 1;
   state.pendingSignal = null;
   state.signalResume = null;
   if (!signal) return;
@@ -64,7 +68,7 @@ export function applyDecideTurn(
       rec,
       makeCause(
         signal.kind,
-        `${signal.evidence}; the decider settled no outcome`,
+        `${signal.evidence}; the settler settled no outcome`,
       ),
     );
     return;
@@ -81,7 +85,7 @@ export function applyDecideTurn(
         rec,
         makeCause(
           "invalid-outcome",
-          `changes on the last decide call: ${outcome.summary ?? "no summary"}`,
+          `changes on the last settler call: ${outcome.summary ?? "no summary"}`,
         ),
       );
       return;
@@ -94,14 +98,14 @@ export function applyDecideTurn(
     return;
   }
   if (verdict === "reject") {
-    // One shot: the decider is the last-resort verdict on a mechanical
+    // One shot: the settler is the last-resort verdict on a mechanical
     // signal, no deeper budget can govern it, budgeting it would recurse.
     setPark(
       state,
       rec,
       makeCause(
         signal.kind,
-        `${signal.evidence}; the decider rejected: ${outcome.summary ?? "no summary"}`,
+        `${signal.evidence}; the settler rejected: ${outcome.summary ?? "no summary"}`,
       ),
     );
     return;
@@ -111,7 +115,7 @@ export function applyDecideTurn(
     rec,
     makeCause(
       "invalid-outcome",
-      `decide turn delivered no review verdict: ${outcome.summary ?? "no summary"}`,
+      `settler turn delivered no review verdict: ${outcome.summary ?? "no summary"}`,
     ),
   );
 }
@@ -159,7 +163,7 @@ function approveSignal(
   );
 }
 
-/** A decider `changes` grants a fresh gate-fix budget for the named red. */
+/** A settler `changes` grants a fresh gate-fix budget for the named red. */
 function grantGateFix(
   context: ReduceContext,
   state: ReduceState,

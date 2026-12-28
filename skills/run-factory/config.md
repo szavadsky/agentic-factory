@@ -49,7 +49,7 @@ commitMessageTemplate: 'ABCD {{taskSlug}}: {{taskShortDescription}}\n\n{{shortAg
   the verdict is the command's exit code plus timeout, plus error findings
   inside a well-formed report (`junit`, `ctrf` and `sarif` alike — a runner
   that exits 0 despite failures is still red); a missing, empty or malformed
-  report is only a note beside the exit code, never the decider;
+  report is only a note beside the exit code, never the settler;
   `format.junit` is exported as
   `FACTORY_JUNIT_PATH`; a tool with no report uses a declared `regex` list, and
   `noise` lists regex patterns for runner lines ignored by the log fallback.
@@ -220,7 +220,7 @@ flows:
       - { id: qa, prompt: qa, alias: qa, qa: true, changeRequests: 2, deliverable: verdict }
       - { id: review, prompt: reviewer, role: codereviewer, alias: reviewer, review: true, changeRequests: 2, deliverable: verdict }
       - { id: resolve, prompt: resolve, alias: steward }   # merge-conflict turn only
-    decide: { changeRequests: 2, alias: gate-verdict-settler }        # rework budget for the flow's final decision; alias optionally overrides the borrowed reviewer alias
+    stopped-task-settler: { changeRequests: 2, alias: stopped-task-settler }        # rework budget for the flow's final decision; alias optionally overrides the borrowed reviewer alias
   # A step may name its own tier bounds, each overridable per alias and run limits:
   #   - { id: implement, prompt: implementer, alias: implementer, schema: implement, timeouts: { noProgressMs: 1800000 } }
 taskTypeGroups:                  # render order; each line tells a planner when to issue the group's types
@@ -298,10 +298,10 @@ hierarchy:
   on a flow step whose id is `resolve` normalizes to the task-local `resolve`
   prompt; a custom prompt name is kept, and the boundary `steward` override
   remains the wave-end steward prompt.
-- `decide.changeRequests` (default 2) is the decide turn's own bound: it counts
+- `stopped-task-settler.changeRequests` (default 2) is the settler turn's own bound: it counts
   both `approve` and `changes` calls, and its last call refuses `changes`
-  (approve with debt concerns or reject); `decide` is not a step id.
-  `decide.alias`, when set, runs the decide turn on that alias instead of
+  (approve with debt concerns or reject); the `stopped-task-settler` config is not a step in the sequence.
+  `stopped-task-settler.alias`, when set, runs the settler turn on that alias instead of
   borrowing the review step's role and alias.
 - `nogit: true` marks work whose product may live outside git: a spike type
   finishes without a committed report and never merges; a development type

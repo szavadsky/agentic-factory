@@ -9,7 +9,7 @@ import {
 import { derive } from "../../src/kernel/derive.js";
 import { runDispatch } from "../../src/kernel/dispatch.js";
 import { defaultParkRoute } from "../../src/kernel/park-route.js";
-import { DECIDE_STEP } from "../../src/kernel/pending-signal.js";
+import { STOPPED_TASK_SETTLER_STEP } from "../../src/kernel/pending-signal.js";
 import { runStallPm } from "../../src/kernel/pm.js";
 import { scriptMeta } from "../../src/kernel/record.js";
 import { parseTaskFile } from "../../src/kernel/tasks.js";
@@ -28,7 +28,7 @@ import {
 import {
   cleanupFlowRepo,
   makeRuntime,
-  scriptDecider,
+  scriptSettler,
   setupFlowRepo,
   whenTurn,
   writeTask,
@@ -191,9 +191,9 @@ function scriptBetaRetries(harness: FakeHarness, turns: { n: number }): void {
       );
       return fakeTurnResult(req);
     },
-    { when: whenTurn({ step: DECIDE_STEP }) },
+    { when: whenTurn({ step: STOPPED_TASK_SETTLER_STEP }) },
   );
-  scriptDecider(harness, {
+  scriptSettler(harness, {
     summary: "the red gate survives its fix; the PM decides the park",
     verdict: "reject",
   });
