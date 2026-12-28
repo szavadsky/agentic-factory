@@ -1,10 +1,12 @@
-import { describe, expect, it } from "bun:test";
+import { describe, expect, it, spyOn } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
 import yaml from "yaml";
 import type { CheckResult } from "../../src/core/checks/types.js";
+import { logger } from "../../src/core/logger.js";
 import { shellQuote } from "../../src/core/shell-quote.js";
 import { FakeHarness, fakeTurnResult } from "../../src/harness/fake/index.js";
+import { isFaultDown } from "../../src/kernel/fault-policy.js";
 import {
   hostFaultFingerprint,
   isGateStartFailure,
@@ -13,7 +15,6 @@ import { loadInfraHandling } from "../../src/kernel/infra-handling.js";
 import { infraPath } from "../../src/kernel/infra.js";
 import { integrationExclusive } from "../../src/kernel/integration-lock.js";
 import { adjudicateInfraChecks } from "../../src/kernel/infra-verdict.js";
-import type { KernelRuntime } from "../../src/kernel/types.js";
 import { makeTmp } from "../helpers/tmp.js";
 import {
   cleanupFlowRepo,
@@ -21,6 +22,10 @@ import {
   setupFlowRepo,
   whenTurn,
 } from "./s2-helpers.js";
+import {
+  adjudicateGateChecks as adjudicate,
+  timedOutCheck,
+} from "./gate-fault-helpers.js";
 import { outcome } from "./test-env.js";
 
 function writeInfraYaml(
@@ -53,13 +58,17 @@ function gateStartCheck(cause: string, name = "broken"): CheckResult {
   };
 }
 
-function timedOutCheck(): CheckResult {
+function killedCheck(
+  signal = "SIGKILL",
+  output = "",
+  name = "tests",
+): CheckResult {
   return {
-    name: "tests",
+    name,
     ok: false,
-    summary: "timed out after 1s",
-    output: "",
-    fingerprint: "fp-timeout",
+    summary: `killed by the host (${signal})`,
+    output,
+    fingerprint: "fp-killed",
     details: { kind: "infra" },
   };
 }
@@ -85,22 +94,6 @@ async function setupAdjudication(
   );
   const runtime = await makeRuntime(repo, goal, { fake: harness });
   return { repo, goalDir, runtime, infraTurns: () => turns };
-}
-
-function adjudicate(
-  runtime: KernelRuntime,
-  slug: string,
-  checks: CheckResult[],
-) {
-  return adjudicateInfraChecks(
-    runtime,
-    1,
-    "checks",
-    runtime.paths.goalCheckout,
-    checks,
-    new Set(),
-    { slug, round: 1, lock: true },
-  );
 }
 
 describe("host-fault fingerprint adjudication", () => {
@@ -299,37 +292,15 @@ describe("host-fault fingerprint adjudication", () => {
     }
   });
 
-  it("keeps timeout infra per-task with no host caching", async () => {
-    const { repo, runtime, infraTurns } = await setupAdjudication({
-      verdict: "infra",
-      handling: "stop",
-    });
-    try {
-      const a = await adjudicate(runtime, "a", [timedOutCheck()]);
-      const b = await adjudicate(runtime, "b", [timedOutCheck()]);
-      expect(infraTurns()).toBe(2);
-      expect(a.infra).toBeDefined();
-      expect(b.infra).toBeDefined();
-      const state = await loadInfraHandling(runtime.paths.recordsDir);
-      expect(state.incidents).toHaveLength(2);
-      expect(state.incidents.map((incident) => incident.slug)).toEqual([
-        "a",
-        "b",
-      ]);
-    } finally {
-      cleanupFlowRepo(repo);
-    }
-  });
-
   it("records distinct rounds for serial infra turns queued on the integration lock", async () => {
     const { repo, runtime, infraTurns } = await setupAdjudication({
       verdict: "red",
     });
     try {
       await Promise.all([
-        adjudicate(runtime, "a", [timedOutCheck()]),
-        adjudicate(runtime, "b", [timedOutCheck()]),
-        adjudicate(runtime, "c", [timedOutCheck()]),
+        adjudicate(runtime, "a", [gateStartCheck(CAUSE_A, "alpha")]),
+        adjudicate(runtime, "b", [gateStartCheck(CAUSE_BETA, "beta")]),
+        adjudicate(runtime, "c", [gateStartCheck(CAUSE_BETA_CHANGED, "gamma")]),
       ]);
       expect(infraTurns()).toBe(3);
       const infraRecords = (await runtime.store.listRecords()).filter(
@@ -403,6 +374,90 @@ describe("host-fault fingerprint adjudication", () => {
     } finally {
       cleanupFlowRepo(repo);
       fs.rmSync(path.dirname(counter), { recursive: true, force: true });
+    }
+  });
+});
+
+describe("gate timeout and host-kill fault policy", () => {
+  it("routes three identical gate timeouts through the fault policy: one infra turn and one down message", async () => {
+    const { repo, runtime, infraTurns } = await setupAdjudication({
+      verdict: "infra",
+      handling: "stop",
+    });
+    const warn = spyOn(logger, "warn").mockImplementation(() => {});
+    const sleeps: number[] = [];
+    runtime.sleep = async (ms) => {
+      sleeps.push(ms);
+    };
+    try {
+      const a = await adjudicate(runtime, "a", [timedOutCheck("run 1 output")]);
+      expect(a.infra).toBeDefined();
+      expect(infraTurns()).toBe(0);
+      expect(isFaultDown(runtime, "gate", "tests")).toBe(false);
+
+      const b = await adjudicate(runtime, "b", [timedOutCheck("run 2 output")]);
+      expect(b.infra).toBeDefined();
+      expect(infraTurns()).toBe(0);
+      expect(isFaultDown(runtime, "gate", "tests")).toBe(false);
+
+      const c = await adjudicate(runtime, "c", [timedOutCheck("run 3 output")]);
+      expect(c.infra).toBeDefined();
+      expect(c.incident?.verdict).toBe("infra");
+      expect(infraTurns()).toBe(1);
+      expect(isFaultDown(runtime, "gate", "tests")).toBe(true);
+
+      const d = await adjudicate(runtime, "d", [timedOutCheck("run 4 output")]);
+      expect(d.infra).toBeDefined();
+      expect(infraTurns()).toBe(1);
+      expect(sleeps).toEqual([1_000, 2_000]);
+      expect(
+        warn.mock.calls.filter(([msg]) =>
+          String(msg).includes('marked gate "tests" down'),
+        ),
+      ).toHaveLength(1);
+    } finally {
+      warn.mockRestore();
+      cleanupFlowRepo(repo);
+    }
+  });
+
+  it("routes three identical host kills through the fault policy: one infra turn and one down message", async () => {
+    const { repo, runtime, infraTurns } = await setupAdjudication({
+      verdict: "infra",
+      handling: "escalate",
+    });
+    const warn = spyOn(logger, "warn").mockImplementation(() => {});
+    runtime.sleep = async () => {};
+    try {
+      const [a, b, c] = await Promise.all([
+        adjudicate(runtime, "a", [killedCheck("SIGKILL", "oom alpha")]),
+        adjudicate(runtime, "b", [killedCheck("SIGKILL", "oom beta")]),
+        adjudicate(runtime, "c", [killedCheck("SIGKILL", "oom gamma")]),
+      ]);
+      expect(a.infra).toBeDefined();
+      expect(b.infra).toBeDefined();
+      expect(c.infra).toBeDefined();
+      expect(infraTurns()).toBe(1);
+      expect(isFaultDown(runtime, "gate", "tests")).toBe(true);
+      expect(
+        warn.mock.calls.filter(([msg]) =>
+          String(msg).includes('marked gate "tests" down'),
+        ),
+      ).toHaveLength(1);
+
+      const d = await adjudicate(runtime, "d", [
+        killedCheck("SIGKILL", "oom delta"),
+      ]);
+      expect(d.infra).toBeDefined();
+      expect(infraTurns()).toBe(1);
+      expect(
+        warn.mock.calls.filter(([msg]) =>
+          String(msg).includes('marked gate "tests" down'),
+        ),
+      ).toHaveLength(1);
+    } finally {
+      warn.mockRestore();
+      cleanupFlowRepo(repo);
     }
   });
 });

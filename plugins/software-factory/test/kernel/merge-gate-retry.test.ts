@@ -310,10 +310,17 @@ describe("normal-landing merge gate retry", () => {
       );
 
       const runtime = await makeRuntime(repo, goal, { fake: harness });
+      runtime.sleep = async () => {};
       const file = task("task", { scope: ["feature.txt"] });
       await writeTask(runtime, file);
       await prepareMergeWithHeadMove(repo, runtime, goal, file);
 
+      expect(
+        (await runDispatch(runtime, { ...noBound, iteration: 1 })).reason,
+      ).toBe("infra");
+      expect(
+        (await runDispatch(runtime, { ...noBound, iteration: 1 })).reason,
+      ).toBe("infra");
       const result = await runDispatch(runtime, { ...noBound, iteration: 1 });
       expect(result.reason).toBe("infra");
 
@@ -342,8 +349,8 @@ describe("normal-landing merge gate retry", () => {
       expect(infraPrompt).toContain("merge-checks");
       expect(infraPrompt).toContain("(timed out, again when run alone");
       expect(infraPrompt).toContain("first run: timed out after 0.2s");
-      // One gate run and its run alone; no further retry.
-      expect(runs(timedOut)).toBe(2);
+      // Three identical timeouts, each with one gate run and its run alone.
+      expect(runs(timedOut)).toBe(6);
     } finally {
       cleanupFlowRepo(repo);
       cleanupProbe(timedOut);

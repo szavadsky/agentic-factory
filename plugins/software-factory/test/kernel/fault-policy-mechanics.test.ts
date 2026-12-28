@@ -1,6 +1,8 @@
 import { describe, expect, it, spyOn } from "bun:test";
+import fs from "node:fs";
+import yaml from "yaml";
 import { logger } from "../../src/core/logger.js";
-import { FakeHarness } from "../../src/harness/fake/index.js";
+import { FakeHarness, fakeTurnResult } from "../../src/harness/fake/index.js";
 import { latchedLegAction } from "../../src/kernel/agent/chain-result.js";
 import {
   clearEmptyDelivery,
@@ -9,13 +11,22 @@ import {
   finishFaultConsult,
   isFaultDown,
   markFaultDown,
+  probeFaultTarget,
   recordEmptyDelivery,
   recordFault,
   resetFaultAfterFix,
   waitForFaultConsult,
 } from "../../src/kernel/fault-policy.js";
+import { infraPath } from "../../src/kernel/infra.js";
+import { retryPreflightAuthProbes } from "../../src/kernel/preflight-fault-retry.js";
 import { tierKey } from "../../src/kernel/tier-latch.js";
-import { cleanupFlowRepo, makeRuntime, setupFlowRepo } from "./s2-helpers.js";
+import {
+  cleanupFlowRepo,
+  makeRuntime,
+  setupFlowRepo,
+  whenTurn,
+} from "./s2-helpers.js";
+import { outcome } from "./test-env.js";
 
 describe("fault policy mechanics", () => {
   it("retries twice with growing pauses from config, consults infra once on the third identical fault, then marks down with one message", async () => {
@@ -201,6 +212,187 @@ describe("fault policy mechanics", () => {
         replaced: false,
       });
       expect(warn).not.toHaveBeenCalled();
+    } finally {
+      warn.mockRestore();
+      cleanupFlowRepo(repo);
+    }
+  });
+});
+
+describe("preflight auth probe fault policy", () => {
+  it("retries transient preflight auth faults and clears the streak when a retry succeeds", async () => {
+    const { repo, goal } = setupFlowRepo({
+      limits: { infraRetrySeconds: 0.02 },
+    });
+    const warn = spyOn(logger, "warn").mockImplementation(() => {});
+    try {
+      let authCalls = 0;
+      const fake = new FakeHarness({
+        id: "fake",
+        auth: () => {
+          authCalls += 1;
+          return authCalls < 2
+            ? {
+                ok: false,
+                details: "temporary gateway error",
+                fault: "transient",
+              }
+            : { ok: true };
+        },
+      });
+      const runtime = await makeRuntime(repo, goal, { fake });
+      const sleeps: number[] = [];
+      runtime.sleep = async (ms) => {
+        sleeps.push(ms);
+      };
+      const warning = {
+        alias: "implementer",
+        leg: "aliases.implementer",
+        primary: true,
+        message:
+          'auth probe failed for model "fake-impl" on harness "fake": temporary gateway error',
+        fault: "transient" as const,
+        harness: "fake",
+        model: "fake-impl",
+      };
+      await retryPreflightAuthProbes(runtime, [warning, warning]);
+      expect(authCalls).toBe(2);
+      expect(sleeps).toEqual([20, 40]);
+      expect(
+        isFaultDown(runtime, "probe", probeFaultTarget("fake", "fake-impl")),
+      ).toBe(false);
+      expect(warn).not.toHaveBeenCalled();
+    } finally {
+      warn.mockRestore();
+      cleanupFlowRepo(repo);
+    }
+  });
+
+  it("consults infra once after three identical transient probe faults and skips the marked-down leg", async () => {
+    const { repo, goalDir, goal } = setupFlowRepo({
+      limits: { infraRetrySeconds: 0.01 },
+    });
+    const warn = spyOn(logger, "warn").mockImplementation(() => {});
+    try {
+      let authCalls = 0;
+      let infraCalls = 0;
+      const fake = new FakeHarness({
+        id: "fake",
+        auth: () => {
+          authCalls += 1;
+          return {
+            ok: false,
+            details: "upstream auth outage",
+            fault: "transient",
+          };
+        },
+      });
+      fake.script(
+        (req, ctx) => {
+          infraCalls += 1;
+          fs.writeFileSync(
+            infraPath(goalDir),
+            yaml.stringify({
+              gates: [],
+              incident: { verdict: "infra", handling: "escalate" },
+            }),
+            "utf8",
+          );
+          ctx.writeOutcome(outcome({ summary: "auth outage unfixed" }));
+          return fakeTurnResult(req);
+        },
+        { when: whenTurn({ step: "infra" }), fallback: true },
+      );
+      const runtime = await makeRuntime(repo, goal, { fake });
+      const sleeps: number[] = [];
+      runtime.sleep = async (ms) => {
+        sleeps.push(ms);
+      };
+      await retryPreflightAuthProbes(runtime, [
+        {
+          alias: "implementer",
+          leg: "aliases.implementer",
+          primary: true,
+          message:
+            'auth probe failed for model "fake-impl" on harness "fake": upstream auth outage',
+          fault: "transient",
+          harness: "fake",
+          model: "fake-impl",
+        },
+        {
+          alias: "reviewer",
+          leg: "aliases.reviewer",
+          primary: true,
+          message: "missing credential",
+          fault: "config",
+          harness: "fake",
+          model: "fake-review",
+        },
+      ]);
+      expect(authCalls).toBe(2);
+      expect(infraCalls).toBe(1);
+      expect(sleeps).toEqual([10, 20]);
+      expect(
+        isFaultDown(runtime, "probe", probeFaultTarget("fake", "fake-impl")),
+      ).toBe(true);
+      expect(
+        isFaultDown(runtime, "probe", probeFaultTarget("fake", "fake-review")),
+      ).toBe(false);
+      expect(
+        warn.mock.calls.filter(([msg]) => String(msg).includes("marked probe")),
+      ).toHaveLength(1);
+      const leg0 = { harness: fake, model: { id: "fake-impl" } };
+      const leg1 = { harness: fake, model: { id: "fake-backup" } };
+      expect(latchedLegAction(runtime, [leg0, leg1], 0, undefined, false)).toBe(
+        "skip",
+      );
+      expect(latchedLegAction(runtime, [leg0], 0, undefined, false)).toBe(
+        "park",
+      );
+    } finally {
+      warn.mockRestore();
+      cleanupFlowRepo(repo);
+    }
+  });
+
+  it("stops retrying transient preflight probes when the launch infra-wait limit is reached", async () => {
+    const { repo, goal } = setupFlowRepo({
+      limits: { infraRetrySeconds: 1, infraWaitSeconds: 1.5 },
+    });
+    const warn = spyOn(logger, "warn").mockImplementation(() => {});
+    try {
+      let authCalls = 0;
+      const fake = new FakeHarness({
+        id: "fake",
+        auth: () => {
+          authCalls += 1;
+          return { ok: false, details: "still down", fault: "transient" };
+        },
+      });
+      const runtime = await makeRuntime(repo, goal, { fake });
+      const sleeps: number[] = [];
+      runtime.sleep = async (ms) => {
+        sleeps.push(ms);
+      };
+      await retryPreflightAuthProbes(runtime, [
+        {
+          alias: "implementer",
+          leg: "aliases.implementer",
+          primary: true,
+          message:
+            'auth probe failed for model "fake-impl" on harness "fake": still down',
+          fault: "transient",
+          harness: "fake",
+          model: "fake-impl",
+        },
+      ]);
+      expect(authCalls).toBe(1);
+      expect(sleeps).toEqual([1_000, 500]);
+      expect(
+        warn.mock.calls.some(([msg]) =>
+          String(msg).includes("launch infra-wait limit 1.5s reached"),
+        ),
+      ).toBe(true);
     } finally {
       warn.mockRestore();
       cleanupFlowRepo(repo);

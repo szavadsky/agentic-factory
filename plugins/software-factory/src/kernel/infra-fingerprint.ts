@@ -40,7 +40,7 @@ export function normaliseGateStartCause(line: string): string {
 /**
  * Whether a failure is a gate that could not start: the shell's
  * cannot-execute codes (126/127), or an infra-stamped start failure carrying
- * its cause line. A timeout or a host kill is task-specific infra, never a shared host fault.
+ * its cause line. A timeout or a host kill is never a shared gate-start host fault.
  */
 export function isGateStartFailure(check: CheckResult): boolean {
   if (check.ok || isTimeoutGate(check) || isKilledGate(check)) return false;
@@ -57,6 +57,39 @@ export function isGateStartFailure(check: CheckResult): boolean {
     return true;
   }
   return /could not start|cannot execute/i.test(check.summary);
+}
+
+/** True when a failing check is a gate wall timeout or a host kill. */
+function isTimeoutOrKilledGate(check: CheckResult): boolean {
+  return !check.ok && (isTimeoutGate(check) || isKilledGate(check));
+}
+
+/**
+ * The fault-policy identity for gate timeouts and host kills: targets are the
+ * sorted unique gate names, and the signature coalesces each gate's host-owned
+ * summary (never noisy runner output). Undefined unless every failure is
+ * infra-class and every failure is a timeout or host kill.
+ */
+export function gateFaultTarget(
+  red: readonly CheckResult[],
+): { target: string; signature: string } | undefined {
+  if (red.length === 0) return undefined;
+  if (!red.every(isInfraCheck) || !red.every(isTimeoutOrKilledGate)) {
+    return undefined;
+  }
+  const unique = new Map<string, readonly [string, string]>();
+  for (const check of red) {
+    const pair = [check.name, normaliseGateStartCause(check.summary)] as const;
+    unique.set(JSON.stringify(pair), pair);
+  }
+  const pairs = [...unique.values()].sort((a, b) => {
+    if (a[0] !== b[0]) return a[0] < b[0] ? -1 : 1;
+    return a[1] < b[1] ? -1 : a[1] > b[1] ? 1 : 0;
+  });
+  return {
+    target: [...new Set(pairs.map(([name]) => name))].join(","),
+    signature: JSON.stringify(pairs),
+  };
 }
 
 /** The first cause line a start failure reports, before normalisation. */

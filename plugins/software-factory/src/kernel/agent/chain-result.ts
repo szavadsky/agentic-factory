@@ -2,7 +2,7 @@
 
 import type { SessionRef, TurnResult } from "../../harness/types.js";
 import { addUsage, reportsUsage, zeroUsage } from "../../harness/usage.js";
-import { isFaultDown } from "../fault-policy.js";
+import { isFaultDown, probeFaultTarget } from "../fault-policy.js";
 import { noLiveTierCause, tierFailed } from "../flow-context.js";
 import { hasStopFile } from "../launch-bounds.js";
 import { ownerOnlyFault, ownerOnlyFaultStop } from "../owner-only-faults.js";
@@ -121,7 +121,10 @@ export function latchedLegAction(
   previousRefused: boolean,
 ): "skip" | "park" | "call" {
   const tier = tiers[index]!;
-  if (isFaultDown(runtime, "turn", tierKey(tier))) {
+  if (
+    isFaultDown(runtime, "turn", tierKey(tier)) ||
+    isFaultDown(runtime, "probe", probeFaultTarget(tier.harness, tier.model))
+  ) {
     return index + 1 < tiers.length ? "skip" : "park";
   }
   const keepsSession =
