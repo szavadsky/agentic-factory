@@ -19,6 +19,7 @@ import {
   DEFAULT_SILENCE_PROBE,
   parseSilentMinutes,
 } from "../../src/harness/silence-probe.js";
+import type { SilenceProbeExchange } from "../../src/harness/silence-probe-types.js";
 import type { LiveTurn, TimeoutTier } from "../../src/harness/types.js";
 import { makeTmp } from "../helpers/tmp.js";
 import { request } from "./acpx-request.js";
@@ -47,6 +48,7 @@ function silentRun(
     noProgressMs?: number;
     abortMs?: number;
     waitsPath?: string;
+    probe?: SilenceProbeExchange;
     steer?: (run: SilentRun) => Promise<void>;
   } = {},
 ): SilentRun {
@@ -80,7 +82,7 @@ function silentRun(
         run.notes.push(note ?? "");
       },
       new SilenceProbe(
-        DEFAULT_SILENCE_PROBE,
+        opts.probe ?? DEFAULT_SILENCE_PROBE,
         async (text) => {
           run.asked.push(text);
           await opts.steer?.(run);
@@ -292,6 +294,17 @@ describe("silence probe", () => {
     run.tiers.clear();
     expect(run.notes.at(-1)).toBe("reply Silent 99999min");
     expect(run.deadlines.at(-1)! - Date.now()).toBeGreaterThan(2_000_000_000);
+  });
+
+  it("fires the abort tier at the declared wait bound past the wall cap", async () => {
+    const run = silentRun({
+      noProgressMs: 20,
+      abortMs: 100,
+      probe: { text: "probe", parseMinutes: () => 0.01 },
+      steer: async (live) => say(live, "Silent 0.01 min"),
+    });
+    expect(await run.ended).toBe("abort");
+    expect(run.tiers.timeoutMs).toBeGreaterThan(2 * 100);
   });
 });
 

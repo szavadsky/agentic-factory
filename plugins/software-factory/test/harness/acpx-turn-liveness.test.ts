@@ -29,6 +29,7 @@ function silentTurn(): void {
       const result = await pending;
       expect(result.timedOut).toBe(true);
       expect(result.timeoutTier).toBe("no-progress");
+      expect(result.timeoutMs).toBe(100);
       expect(result.probeNote).toMatch(
         /^unprobeable: the run has no session to steer; last progress \d+s ago$/,
       );

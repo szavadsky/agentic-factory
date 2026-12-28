@@ -85,6 +85,8 @@ export interface PromptProcessResult {
   timedOut: boolean;
   /** The tier whose bound fired, when `timedOut`; named in the timeout stop. */
   timeoutTier?: TimeoutTier;
+  /** The timeout bound in milliseconds, when `timedOut`. */
+  timeoutMs?: number;
   /** The probe engagement the timeout details name, once no-progress fired; absent when the turn never went silent. */
   probeNote?: string;
   /** The kernel's AbortSignal fired; the child was killed, not reaped. */

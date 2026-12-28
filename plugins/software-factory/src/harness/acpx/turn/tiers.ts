@@ -52,6 +52,8 @@ export class AcpxTierBounds {
   /** When the last progress landed, for silence attribution. */
   private lastProgressAtMs = Date.now();
   private abortDeadlineMs = 0;
+  /** The bound of the tier that ended the run, for timeout details. */
+  private firedTimeoutMs: number | undefined;
   /** End of the wait the agent declared; until then silence is expected. */
   private quietUntilMs = 0;
   /** Whether a tool call was open at the last progress frame. */
@@ -72,6 +74,16 @@ export class AcpxTierBounds {
     return this.silenceNote ?? this.probe.note;
   }
 
+  /** The bound of the tier that fired, for timeout details. */
+  get timeoutMs(): number | undefined {
+    return this.firedTimeoutMs;
+  }
+
+  private fire(tier: TimeoutTier, boundMs: number): void {
+    this.firedTimeoutMs = Math.round(boundMs);
+    this.hooks.timeout(tier);
+  }
+
   /** Arms the abort wall and records its deadline for the kernel report. */
   startAbortTier(): void {
     if (this.timeouts.abortMs <= 0) return;
@@ -88,7 +100,7 @@ export class AcpxTierBounds {
     this.cancelAbort = armRunDeadline(
       this.abortMeter,
       limitMs,
-      () => this.hooks.timeout("abort"),
+      () => this.fire("abort", limitMs),
       { unref: true },
     );
   }
@@ -166,7 +178,7 @@ export class AcpxTierBounds {
     this.cancelResponse = armRunDeadline(
       meter,
       responseMs,
-      () => this.hooks.timeout("response"),
+      () => this.fire("response", responseMs),
       { unref: true },
     );
   };
@@ -215,7 +227,7 @@ export class AcpxTierBounds {
     if (this.probe.awaitingReply && tool === undefined) {
       this.silenceNote = `probe delivered, no reply within ${replyBoundMs(this.timeouts)}ms`;
       this.reportDeadline();
-      this.hooks.timeout("no-progress");
+      this.fire("no-progress", this.timeouts.noProgressMs);
       return;
     }
     if (tool !== undefined && !this.answersDuringTools) {
@@ -273,7 +285,7 @@ export class AcpxTierBounds {
     ].join("; ");
     this.reportDeadline();
     if (this.silentFires >= UNANSWERED_SILENCE_FIRES) {
-      this.hooks.timeout("no-progress");
+      this.fire("no-progress", this.timeouts.noProgressMs);
       return;
     }
     this.resetNoProgress(
@@ -281,14 +293,20 @@ export class AcpxTierBounds {
     );
   }
 
-  /** Reports the abort deadline and probe note so the kernel wall yields to the adapter. */
+  /**
+   * Reports the abort deadline, probe note and any declared-wait allowance
+   * (`declaredWait` when the abort bound was extended) so the kernel wall
+   * yields to the adapter.
+   */
   private reportDeadline(): void {
     if (this.abortLimitMs <= 0 || !this.abortMeter) return;
     if (!this.hooks.mayReportDeadline()) return;
     this.abortDeadlineMs = this.abortMeter.wallDeadlineMs(this.abortLimitMs);
+    const declaredWait = this.abortLimitMs > this.timeouts.abortMs;
     this.onDeadline?.({
       deadlineMs: this.abortDeadlineMs,
       note: this.probeNote,
+      ...(declaredWait ? { declaredWait: true as const } : {}),
     });
   }
 }

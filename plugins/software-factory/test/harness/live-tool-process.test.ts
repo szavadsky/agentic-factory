@@ -8,6 +8,7 @@ import type {
 } from "../../src/core/os/types.js";
 import { runInSandbox } from "../../src/core/sandbox.js";
 import { AcpxTranscriptParser } from "../../src/harness/acpx/transcript.js";
+import { classifyProcess } from "../../src/harness/acpx/turn/attempts.js";
 import {
   findWrappedCommandChain,
   hasDescendantProcess,
@@ -20,6 +21,7 @@ import {
   isResponseTimeout,
   isRetryableInfra,
 } from "../../src/harness/fallback.js";
+import { zeroUsage } from "../../src/harness/usage.js";
 import { makeTmp } from "../helpers/tmp.js";
 import { runScript } from "./acpx-turn-liveness-fixtures.js";
 import { BWRAP, bwrapBase } from "./sandbox-helpers.js";
@@ -126,6 +128,28 @@ describe("response timeout retry policy", () => {
     expect(isRetryableInfra(noProgress)).toBe(false);
     expect(isRetryableInfra(abort)).toBe(false);
     expect(isRetryableInfra(bare)).toBe(false);
+  });
+
+  it("names the extended abort bound a declared wait fired", () => {
+    const stop = classifyProcess(
+      {
+        code: null,
+        signal: null,
+        stderr: "",
+        timedOut: true,
+        timeoutTier: "abort",
+        timeoutMs: 620,
+        probeNote: "reply Silent 0.01min",
+        aborted: false,
+      },
+      { text: "", usage: zeroUsage(), errors: [] },
+      { responseMs: 0, noProgressMs: 20, abortMs: 100 },
+    );
+    expect(stop).toEqual({
+      kind: "infra",
+      cause: "timeout",
+      details: "abort timeout 620ms exceeded (probe: reply Silent 0.01min)",
+    });
   });
 });
 

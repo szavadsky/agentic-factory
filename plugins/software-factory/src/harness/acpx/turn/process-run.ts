@@ -89,7 +89,6 @@ export class PromptProcessRun {
   private readonly tracer: AcpxProcessTracer;
   private readonly tiers: AcpxTierBounds;
   private readonly steers: TurnSteers;
-
   constructor(
     private readonly request: PromptRunRequest,
     private readonly resolve: (result: PromptProcessResult) => void,
@@ -360,6 +359,7 @@ export class PromptProcessRun {
       stderr: this.stderr,
       timedOut: this.timedOut,
       timeoutTier: this.timeoutTier,
+      timeoutMs: this.timedOut ? this.tiers.timeoutMs : undefined,
       probeNote: this.tiers.probeNote,
       aborted: this.aborted,
       lastEventAt: this.lastEventAt,
