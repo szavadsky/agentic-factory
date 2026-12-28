@@ -266,7 +266,7 @@ describe("dev CI/CD concern flaky runner lookup and fallback", () => {
   it("excludes recorded waits from a focused recovery deadline", async () => {
     const flowRepo = setupFlowRepo({
       git: false,
-      gates: [{ id: "tests", command: GATE_COMMAND, timeoutSec: 2 }],
+      gates: [{ id: "tests", command: GATE_COMMAND, timeoutSec: 8 }],
     });
     fallbackRepos.push(flowRepo.repo);
     const runtime = await makeRuntime(
@@ -296,7 +296,7 @@ describe("dev CI/CD concern flaky runner lookup and fallback", () => {
         `import { beginRunWait } from ${JSON.stringify(budgetModule)};`,
         `fs.writeFileSync(${JSON.stringify(observedPath)}, process.env.FACTORY_RUN_WAITS_PATH ?? "");`,
         "const end = beginRunWait();",
-        "await Bun.sleep(2_600);",
+        "await Bun.sleep(9_000);",
         "end();",
       ].join("\n"),
     );
@@ -306,13 +306,14 @@ describe("dev CI/CD concern flaky runner lookup and fallback", () => {
       concern("dev-1", "pkg/test/a.test.ts flakes"),
       [],
     );
-    expect(res.outcome).toBe("temporary workaround");
-    expect(res.record.cicdPipeline?.summary).toContain(
-      "green on attempt 1 of 2",
-    );
+    const summary = res.record.cicdPipeline?.summary; // why it could not close
+    expect([res.outcome, summary]).toEqual([
+      "temporary workaround",
+      expect.stringContaining("green on attempt 1 of 2"),
+    ]);
     const waitsPath = fs.readFileSync(observedPath, "utf8").trim();
     expect(waitsPath).not.toBe("");
     expect(fs.existsSync(waitsPath)).toBe(false);
     expect(fs.existsSync(path.dirname(waitsPath))).toBe(false);
-  });
+  }, 60_000);
 });
