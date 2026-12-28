@@ -72,7 +72,10 @@ async function main(): Promise<void> {
 			log("autopush", `push start ${head} (remote ${lastPushed ?? "unknown"})`);
 			const pushed = git(repo, ["push", remote, branch]);
 			if (ok(pushed)) {
-				log("autopush", `push ok ${head}`);
+				log(
+					"autopush",
+					failures > 0 ? `CLEAR push ok ${head}` : `push ok ${head}`,
+				);
 				lastPushed = head;
 				failures = 0;
 			} else {
@@ -80,7 +83,7 @@ async function main(): Promise<void> {
 				const wait = Math.min(60, failures * 10);
 				log(
 					"autopush",
-					`push failed for ${head} (retry ${wait}s): ${lastLine(pushed)}`,
+					`TROUBLE push failed for ${head} (retry ${wait}s): ${lastLine(pushed)}`,
 				);
 				await sleepMs(wait * 1000);
 				continue;

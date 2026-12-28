@@ -81,11 +81,13 @@ bun run "$FACTORY/bin/factory.ts" run --repo "$V3" --goal "$GOAL" \
 
 Dogfooding runs the goal's own branch `W` (`factory/<goal>`) as the live integration branch, one bounded iteration at a time. Keep it observable with the Bun scripts under `scripts/`; each takes machine paths from `FACTORY_*` environment variables and prints them with `--help`.
 
-- `dogfood-loop.ts` launches one iteration from the current `W` worktree against the target checkout, relaunching on exit 3 (`iteration-limit`) and stopping on architect `done`, a `STOP` file, or any unexpected exit. Because `W` is the goal integration checkout, each iteration starts from the commits the previous one produced.
-- `w-autopush.ts` pushes `W` to its remote whenever the local branch advances.
-- `main-sync-watch.ts` watches upstream `main`. When it reports commits missing from `W`, integrate them into `W` between launches: commit a clean merge directly to `W`; hand a conflict or non-trivial integration to a subagent. Push `W` afterwards.
-- `run-watch.ts` tails the newest run log; `status.ts` snapshots `W`, goal status, plan and tasks, recent records, and whether upstream `main` is contained in `W`.
-- Keep reporting on the owner's cadence: every 5 minutes until the architect flow has run and task dispatch is steady, then every 20 minutes; report each factory exit immediately. Investigate stalled turns, parked tasks and integration failures with subagents rather than waiting.
+- `dogfood-loop.ts` launches one iteration from the current `W` worktree against the target checkout, relaunching on exit 3 (`iteration-limit`) and stopping on architect `done`, a `STOP` file, or any unexpected exit. Because `W` is the goal integration checkout, each iteration starts from the commits the previous one produced. It prints `EXIT` on each launch exit, `DONE` on architect `done`, and `TROUBLE` on any unexpected exit.
+- `w-autopush.ts` pushes `W` to its remote whenever the local branch advances, printing `TROUBLE` when a push fails and `CLEAR` when a retry succeeds.
+- `main-sync-watch.ts` watches upstream `main`, printing `MAIN_ADVANCED` when commits are missing from `W`, `MAIN_INTEGRATED` once they are integrated, and `TROUBLE`/`CLEAR` on fetch failure/recovery. When it reports commits missing from `W`, integrate them into `W` between launches: commit a clean merge directly to `W`; hand a conflict or non-trivial integration to a subagent. Push `W` afterwards.
+- `run-watch.ts` tails the newest run log.
+- `status.ts` snapshots `W`, goal status, plan and tasks, recent records, and whether upstream `main` is contained in `W`.
+- `monitor.ts` prints a periodic snapshot as `REPORT`, `TROUBLE` on a dead factory pid, parked tasks, stale run log, unpushed `W` or a non-done turn stop, `CLEAR` when resolved, and `DONE` on architect `done`. Its cadence comes from `FACTORY_MONITOR_REPORT_SECONDS`: 300 (5 min) until the architect flow has run and task dispatch is steady, then 1200 (20 min).
+- Notifications are driven by the scripts' output tokens through the operator's supervised-service notification regexes: `REPORT|TROUBLE|CLEAR|DONE` on monitor, `MAIN_ADVANCED|TROUBLE` on main-sync-watch, `EXIT|DONE|TROUBLE` on dogfood-loop. Keep the 5-min → 20-min cadence switch once the architect flow has run and task dispatch is steady; report each factory exit immediately. Investigate stalled turns, parked tasks and integration failures with subagents rather than waiting.
 
 ```bash self-improve-dogfood-example
 GOAL=<goal>
@@ -98,9 +100,12 @@ export FACTORY_AUTOPUSH_W="$REPO" FACTORY_AUTOPUSH_BRANCH="$BRANCH"
 export FACTORY_MAIN_SYNC_W="$REPO" FACTORY_MAIN_SYNC_BRANCH="$BRANCH"
 export FACTORY_RUN_LOGS="<records-root>/$GOAL/logs"
 export FACTORY_STATUS_REPO="$REPO" FACTORY_STATUS_GOAL="$GOAL" FACTORY_STATUS_BRANCH="$BRANCH"
+export FACTORY_STATUS_RECORDS="<records-root>/$GOAL" FACTORY_STATUS_PID_FILE="<records-root>/$GOAL/run.pid"
+export FACTORY_MONITOR_REPORT_SECONDS=300
 bun run "$SKILL/w-autopush.ts" &
 bun run "$SKILL/main-sync-watch.ts" &
 bun run "$SKILL/run-watch.ts" &
+bun run "$SKILL/monitor.ts" &
 bun run "$SKILL/dogfood-loop.ts"
 ```
 

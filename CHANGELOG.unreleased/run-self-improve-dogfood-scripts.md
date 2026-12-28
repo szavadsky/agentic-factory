@@ -1,1 +1,1 @@
-`run-self-improve` ships the dogfooding operator's monitoring scripts (bounded iteration loop, W autopush, upstream-main watcher, run-log tail and status snapshot) as Bun scripts in its skill directory.
+Add the dogfood iteration loop, W autopush, upstream-main watcher, run-log follower, status snapshot and operator monitor emitting periodic report, trouble/clear, main-drift and factory-exit notification tokens under the run-self-improve skill.

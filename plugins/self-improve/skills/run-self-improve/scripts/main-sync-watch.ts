@@ -20,6 +20,8 @@ Environment:
   FACTORY_MAIN_SYNC_REMOTE    remote name (default: origin)
   FACTORY_MAIN_SYNC_UPSTREAM  upstream branch (default: main)
   FACTORY_MAIN_SYNC_INTERVAL  poll interval in seconds (default: 60)
+
+Outputs: MAIN_ADVANCED / MAIN_INTEGRATED for upstream drift, TROUBLE / CLEAR for fetch failures. Attach the operator notification regex to MAIN_ADVANCED|TROUBLE.
 `;
 
 async function main(): Promise<void> {
@@ -60,14 +62,14 @@ async function main(): Promise<void> {
 		);
 		if (!ok(fetched)) {
 			if (!fetchFailed) {
-				log("main-sync", `main fetch failed: ${lastLine(fetched)}`);
+				log("main-sync", `TROUBLE main fetch failed: ${lastLine(fetched)}`);
 				fetchFailed = true;
 			}
 			await sleepMs(interval * 1000);
 			continue;
 		}
 		if (fetchFailed) {
-			log("main-sync", "main fetch recovered");
+			log("main-sync", "CLEAR main fetch recovered");
 			fetchFailed = false;
 		}
 
@@ -85,7 +87,7 @@ async function main(): Promise<void> {
 		const ancestor = git(repo, ["merge-base", "--is-ancestor", main, head]);
 		if (ok(ancestor)) {
 			if (lastAlert !== "") {
-				log("main-sync", `main integrated: ${main} is in ${branch}`);
+				log("main-sync", `MAIN_INTEGRATED ${main}: is in ${branch}`);
 				lastAlert = "";
 			}
 		} else if (ancestor.code === 1 && main !== lastAlert) {
@@ -93,7 +95,7 @@ async function main(): Promise<void> {
 			const missing = ok(behind) ? behind.stdout.trim() : "?";
 			log(
 				"main-sync",
-				`main advanced: ${main} not in ${branch} (${missing} commits missing); integrate into W`,
+				`MAIN_ADVANCED ${main}: not in ${branch} (${missing} commits missing); integrate into W`,
 			);
 			lastAlert = main;
 		}

@@ -10,9 +10,10 @@ It ships ten things:
   iteration loop, fact-only triage, steers, recovery, operator launches and
   pitfalls. A harness that reads only `SKILL.md` gets the whole flow.
 - `skills/run-self-improve/scripts/` — the dogfooding live-mode scripts: bounded
-  iteration loop, W autopush, upstream-main watcher,
-  run-log follower and status snapshot; each prints its environment
-  with `--help`.
+  iteration loop, W autopush, upstream-main watcher, run-log follower, status
+  snapshot and operator monitor (periodic reports, trouble/clear signals and
+  notification tokens for main drift and factory exits); each prints its
+  environment with `--help`.
 - `skills/release/SKILL.md` — the maintainer release runbook: fold
   `CHANGELOG.unreleased` into the next `CHANGELOG.md` section, bump the
   version and open the `Release` PR.

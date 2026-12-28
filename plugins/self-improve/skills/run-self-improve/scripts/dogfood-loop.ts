@@ -133,7 +133,10 @@ async function main(): Promise<number> {
 			return 0;
 		}
 		if (!fs.existsSync(entry)) {
-			log("dogfood-loop", `missing factory entrypoint in ${w}; stopping`);
+			log(
+				"dogfood-loop",
+				`TROUBLE missing factory entrypoint in ${w}; stopping`,
+			);
 			return 1;
 		}
 		const head =
@@ -166,10 +169,13 @@ async function main(): Promise<number> {
 		const decision = status.architect?.decision ?? "unknown";
 		log(
 			"dogfood-loop",
-			`factory exit rc=${code} goal_status=${state} stop=${reason} architect=${decision}`,
+			`EXIT rc=${code} goal_status=${state} stop=${reason} architect=${decision}`,
 		);
 		if (state === "done" || reason === "done") {
-			log("dogfood-loop", "architect declared done; stopping relaunch loop");
+			log(
+				"dogfood-loop",
+				"DONE architect declared done; stopping relaunch loop",
+			);
 			return 0;
 		}
 		if (code === 3 && reason === "iteration-limit") {
@@ -182,7 +188,7 @@ async function main(): Promise<number> {
 		}
 		log(
 			"dogfood-loop",
-			"factory stopped without iteration-limit; not auto-relaunching (inspect status/log)",
+			`TROUBLE factory stopped rc=${code} without iteration-limit (goal_status=${state} stop=${reason}); not auto-relaunching`,
 		);
 		return code === 0 ? 0 : code;
 	}
