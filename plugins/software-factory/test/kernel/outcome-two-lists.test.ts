@@ -230,7 +230,9 @@ describe("outcome two lists (remarkables and concerns)", () => {
       artifactRoot: root,
     });
     expect(red.code).toBe(1);
-    expect(red.err.join("\n")).toContain("outcome/implement.yaml");
+    expect(red.err.join("\n").split(path.sep).join("/")).toContain(
+      "outcome/implement.yaml",
+    );
   });
 
   it("renders dashboard open concerns without a calibration column or badge", () => {

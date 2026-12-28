@@ -1,6 +1,7 @@
 import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
+import { shellQuote } from "../../src/core/shell-quote.js";
 import { FakeHarness, fakeTurnResult } from "../../src/harness/fake/index.js";
 import { derive } from "../../src/kernel/derive.js";
 import { driveAction } from "./drive-action.js";
@@ -22,10 +23,8 @@ import {
 import { runDispatchScenario } from "./scenario-helpers.js";
 import { outcome } from "./test-env.js";
 
-const quote = (value: string): string => `'${value}'`;
-
 function greenCommand(probe: GateProbe): string {
-  return `echo run >> ${quote(probe.count)}`;
+  return `echo run >> ${shellQuote(probe.count)}`;
 }
 
 describe("merge-check skip", () => {

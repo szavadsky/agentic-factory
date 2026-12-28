@@ -3,6 +3,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { Semaphores } from "../../src/core/semaphores.js";
+import { shellQuote } from "../../src/core/shell-quote.js";
 import { GATE_CPUS_ENV } from "../../src/core/test-slots.js";
 import { FakeHarness, fakeTurnResult } from "../../src/harness/fake/index.js";
 import { runAgentTurn } from "../../src/kernel/agent.js";
@@ -27,11 +28,6 @@ import { oneStepFlow } from "./semaphores-helpers.js";
 import { outcome } from "./test-env.js";
 
 const SHARED = "shared";
-
-/** Shell single-quotes a path, so a temp dir with a quote cannot break a gate. */
-function shellQuote(value: string): string {
-  return `'${value.replaceAll("'", `'\\''`)}'`;
-}
 
 async function waitFor(
   predicate: () => boolean,

@@ -10,7 +10,7 @@ import {
   testDurationsPath,
   writeTestDurations,
 } from "../../src/core/test-durations.js";
-import { shellQuote } from "../../src/kernel/prompts.js";
+import { shellQuote } from "../../src/core/shell-quote.js";
 import { taskWorktreePath } from "../../src/kernel/worktree/names.js";
 import {
   cleanupFallbackRepos,

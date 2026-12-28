@@ -22,6 +22,7 @@ import {
 import type { TestDurations } from "../core/test-durations-types.js";
 import { loadSuites } from "../core/test-suites.js";
 import { errorMessage } from "../core/text.js";
+import { shellTokens, type ParseEntry } from "../core/shell-quote.js";
 import { validWallSec } from "./gates-deadline.js";
 import type { ResolvedGateBudget } from "./gate-budget-types.js";
 import type { GateConfig } from "./types.js";
@@ -58,27 +59,68 @@ function suiteFilesFor(
   return suites.find((suite) => suite.name === suiteName)?.files;
 }
 
+function isControlOperator(entry: ParseEntry): boolean {
+  return typeof entry === "object" && "op" in entry && entry.op !== "glob";
+}
+
+function namedSuite(tokens: ParseEntry[]): string | undefined {
+  for (let i = 0; i < tokens.length; i++) {
+    const token = tokens[i];
+    if (typeof token !== "string") continue;
+    if (token.startsWith("--suite=")) {
+      const suite = token.slice("--suite=".length);
+      if (suite) return suite;
+    } else if (token === "--suite") {
+      const suite = tokens[i + 1];
+      if (typeof suite === "string" && suite) return suite;
+    }
+  }
+  return undefined;
+}
+
+function commandCd(tokens: ParseEntry[]): string | undefined {
+  for (let i = 0; i < tokens.length; i++) {
+    if (tokens[i] !== "cd") continue;
+    const prev = tokens[i - 1];
+    if (prev !== undefined && !isControlOperator(prev)) continue;
+    const dir = tokens[i + 1];
+    if (typeof dir === "string" && dir) return dir;
+  }
+  return undefined;
+}
+
 /** The package and suite a gate command runs, when it names one. */
 function suiteTarget(cwd: string, command: string): SuiteTarget | undefined {
-  const named = /--suite[ =]([^\s'"&;|]+)/.exec(command);
-  if (named?.[1]) {
-    const cd = /(?:^|[;&|]\s*)cd\s+["']?([^\s"';&|]+)["']?/.exec(command);
+  const tokens = shellTokens(command);
+  const suite = namedSuite(tokens);
+  if (suite) {
+    const cd = commandCd(tokens);
     const candidates = [
-      ...(cd?.[1] ? [path.resolve(cwd, cd[1])] : []),
+      ...(cd ? [path.resolve(cwd, cd)] : []),
       path.resolve(cwd),
     ];
     for (const packageDir of new Set(candidates)) {
-      const files = suiteFilesFor(packageDir, named[1]);
+      const files = suiteFilesFor(packageDir, suite);
       if (files) {
         return { packageDir, suiteFiles: files, extraOverheadMs: 0 };
       }
     }
     return undefined;
   }
-  const packageGates =
-    /\bgates\.sh\s+["']?([^\s"';&|]+)["']?\s+fast(?:\s|[;&|]|$)/.exec(command);
-  if (packageGates?.[1]) {
-    const packageDir = path.resolve(cwd, packageGates[1]);
+  const gatesAt = tokens.findIndex(
+    (token) =>
+      typeof token === "string" && /(?:^|[\\/])gates\.(?:sh|ts)$/.test(token),
+  );
+  const gatesDir = gatesAt >= 0 ? tokens[gatesAt + 1] : undefined;
+  const packageGatesDir =
+    gatesAt >= 0 &&
+    tokens[gatesAt + 2] === "fast" &&
+    typeof gatesDir === "string"
+      ? gatesDir
+      : undefined;
+  if (packageGatesDir) {
+    const packageDir = path.resolve(cwd, packageGatesDir);
+
     const files = suiteFilesFor(packageDir, "fast");
     if (files) {
       return {

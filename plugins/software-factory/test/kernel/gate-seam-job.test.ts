@@ -15,6 +15,7 @@ import {
   reapGateProcesses,
   trackSeamGroup,
 } from "../../src/core/seam-processes.js";
+import { shellQuote } from "../../src/core/shell-quote.js";
 import { runGateCommand } from "../../src/kernel/gate-command.js";
 import { runDeclaredGate } from "../../src/kernel/gates.js";
 import { waitDead } from "../helpers/process.js";
@@ -27,10 +28,6 @@ const scratchGate = {
   command: "true",
   env: { TMPDIR: ".cache/gate" },
 };
-
-function shQuote(value: string): string {
-  return `'${value.replaceAll("'", `'\\''`)}'`;
-}
 
 interface Descendant {
   pid: number;
@@ -91,7 +88,7 @@ function writeDescendantScript(dir: string): string {
   fs.writeFileSync(
     path.join(dir, "run.sh"),
     [
-      `${DETACH} ${shQuote(process.execPath)} -e ${shQuote(sleeper)} </dev/null >/dev/null 2>&1 &`,
+      `${DETACH} ${shellQuote(process.execPath)} -e ${shellQuote(sleeper)} </dev/null >/dev/null 2>&1 &`,
       `i=0; while [ ! -s descendant.json ] && [ $i -lt 200 ]; do i=$((i+1)); sleep 0.05; done`,
       `[ -s descendant.json ] || exit 99`,
     ].join("\n"),

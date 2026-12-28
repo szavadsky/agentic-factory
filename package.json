@@ -21,6 +21,7 @@
     "junit-to-ctrf": "^0.2.2",
     "liquidjs": "^10.31.1",
     "loglevel": "^1.9.2",
+    "shell-quote": "^1.12.1",
     "yaml": "^2.9.1",
     "zod": "^4.6.7"
   },

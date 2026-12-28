@@ -3,6 +3,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { makeTmp } from "../helpers/tmp.js";
 import type { CheckResult } from "../../src/core/checks/types.js";
+import { shellQuote } from "../../src/core/shell-quote.js";
 import { FakeHarness } from "../../src/harness/fake/index.js";
 import { commitTaskRepos } from "../../src/kernel/flow-commit.js";
 import type { GateLoad } from "../../src/kernel/gates-types.js";
@@ -13,11 +14,6 @@ import {
 } from "../../src/kernel/gates.js";
 import { semaphoresFor } from "../../src/kernel/semaphores.js";
 import { cleanupFlowRepo, makeRuntime, setupFlowRepo } from "./s2-helpers.js";
-
-/** Shell single-quotes a path, so a temp dir with a quote cannot break a gate. */
-function shellQuote(value: string): string {
-  return `'${value.replaceAll("'", `'\\''`)}'`;
-}
 
 /**
  * A gate that logs its start in `shared/order.log` and waits for the test's

@@ -3,6 +3,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { makeTmpPath } from "../helpers/tmp.js";
 import { Repo } from "../../src/core/git/repo.js";
+import { shellQuote } from "../../src/core/shell-quote.js";
 import {
   loadConfigs,
   resolveGoalRepos,
@@ -32,7 +33,8 @@ import {
   taskStateOf,
 } from "./multirepo-landing-helpers.js";
 
-const countCommand = (probe: Probe): string => `echo run >> '${probe.count}'`;
+const countCommand = (probe: Probe): string =>
+  `echo run >> ${shellQuote(probe.count)}`;
 
 async function makeRepoSetRuntime(
   projects: readonly TmpRepo[],
