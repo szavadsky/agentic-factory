@@ -13,22 +13,32 @@ import type {
 import type { ItemRejectionPartition } from "./item-reject-types.js";
 import { findingKey, restoreTasks } from "./reconcile.js";
 
-/** Currently unresolved rejected PM items (open or checker-unavailable). */
-export function openRejectedPmItems(
-  records: readonly StepRecord[],
-): PmItemDecision[] {
+/** Latest PM item per slug across records, ordered by seq and then slug. */
+function latestPmItems(records: readonly StepRecord[]): PmItemDecision[] {
   const latest = new Map<string, PmItemDecision>();
   for (const record of [...records].sort((a, b) => a.seq - b.seq)) {
     if (!record.pmItems?.length) continue;
     for (const item of record.pmItems) {
-      if (item.status === "decided" || item.status === "resolved") {
-        latest.delete(item.slug);
-      } else {
-        latest.set(item.slug, item);
-      }
+      latest.set(item.slug, item);
     }
   }
   return [...latest.values()].sort((a, b) => a.slug.localeCompare(b.slug));
+}
+
+/** Currently unresolved rejected PM items (open or checker-unavailable). */
+export function openRejectedPmItems(
+  records: readonly StepRecord[],
+): PmItemDecision[] {
+  return latestPmItems(records).filter(
+    (item) => item.status !== "decided" && item.status !== "resolved",
+  );
+}
+
+/** Latest decided PM items. */
+export function decidedPmItems(
+  records: readonly StepRecord[],
+): PmItemDecision[] {
+  return latestPmItems(records).filter((item) => item.status === "decided");
 }
 
 /** Prompt repair note listing rejected items returned alone while valid edits stand. */

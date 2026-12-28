@@ -632,6 +632,7 @@
         "test/kernel/pm-ladder-baseline.test.ts",
         "test/kernel/pm-item-reject.test.ts",
         "test/kernel/pm-item-reject-2.test.ts",
+        "test/kernel/pm-item-reject-3.test.ts",
         "test/kernel/pm-delta-hydration.test.ts",
         "test/kernel/pm-fallback-resume.test.ts",
         "test/kernel/pm-mode-sections.test.ts",

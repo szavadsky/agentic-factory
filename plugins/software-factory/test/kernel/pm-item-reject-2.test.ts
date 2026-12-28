@@ -18,6 +18,7 @@ import { promptWithFolder } from "./launch-folder-helpers.js";
 import {
   pmLadderSetup,
   pmWriteTaskText,
+  runIterPm,
   taskFilePath,
 } from "./pm-reconciliation-helpers.js";
 import {
@@ -169,21 +170,6 @@ function readPlanBullets(
     plans: Record<string, Record<string, string>>;
   };
   return parsed.plans["plan.md"] ?? {};
-}
-
-async function runIterPm(
-  runtime: Parameters<typeof pmWriteTaskText>[0],
-  iteration: number,
-  cwd: string,
-) {
-  return runPm(runtime, {
-    iteration,
-    state: derive(
-      await runtime.store.listTasks(),
-      await runtime.store.listRecords(),
-    ),
-    cwd,
-  });
 }
 
 function writeFourWithBetaDep(
