@@ -89,6 +89,35 @@ export function suiteInputs(suiteFiles: readonly string[]): string[] {
   ];
 }
 
+/** The per-suite turbo config JSON written for `run-tests-cached.ts`. */
+export function suiteTaskConfig(
+  workDir: string,
+  suiteName: string,
+  suiteFiles: readonly string[],
+): {
+  $schema: string;
+  tasks: {
+    suite: { inputs: string[]; outputs: string[]; env: string[] };
+  };
+} {
+  return {
+    $schema: "https://turborepo.com/schema.json",
+    tasks: {
+      suite: {
+        inputs: [
+          ...suiteInputs(suiteFiles),
+          `${workDir}/${suiteName}.turbo.json`,
+        ],
+        outputs: [
+          `${workDir}/${suiteName}.xml`,
+          `${workDir}/${suiteName}.conditions.json`,
+        ],
+        env: ["FACTORY_SUITE", "FACTORY_SKIP_KEY", "FACTORY_TREE_KEY"],
+      },
+    },
+  };
+}
+
 /** The cache outcome turbo prints for this run. */
 export function cacheState(output: string): RunCacheState {
   if (/cache hit, replaying logs/.test(output)) return "hit";

@@ -193,7 +193,7 @@ function gateRunsAcrossWorktreesPart3() {
           {
             id: "probe",
             command:
-              'printf \'%s\\n%s\\n\' "$GATE_SCRATCH" "$PWD" > "$GATE_SCRATCH/where"',
+              'printf \'%s\\n%s\\n\' "$GATE_SCRATCH" "$PWD" > "$PWD/where"',
             env: { GATE_SCRATCH: ".cache/gate-scratch" },
           },
         ],
@@ -212,9 +212,10 @@ function gateRunsAcrossWorktreesPart3() {
 
         for (const tree of trees) {
           const scratch = path.join(tree, ".cache/gate-scratch");
-          expect(fs.existsSync(scratch)).toBe(true);
+          expect(fs.existsSync(scratch)).toBe(false);
+          expect(fs.existsSync(path.join(tree, ".cache"))).toBe(false);
           const [reportedDir, reportedCwd = ""] = fs
-            .readFileSync(path.join(scratch, "where"), "utf8")
+            .readFileSync(path.join(tree, "where"), "utf8")
             .trim()
             .split("\n");
           expect(reportedDir).toBe(scratch);
@@ -389,7 +390,15 @@ function gateRunsAcrossWorktreesPart7() {
 
       const checks = await runGates(runtime, tree);
       expect(checks.map((check) => check.ok)).toEqual([true, true]);
-      expect(fs.existsSync(path.join(tree, ".cache/gate/out.txt"))).toBe(true);
+      expect(fs.existsSync(path.join(tree, ".cache/gate"))).toBe(false);
+      expect(fs.existsSync(path.join(tree, ".cache/other"))).toBe(false);
+      expect(fs.existsSync(path.join(tree, ".cache"))).toBe(false);
+
+      // Simulate scratch left behind by a crashed gate: commits must still exclude it.
+      const leftover = path.join(tree, ".cache/gate");
+      fs.mkdirSync(leftover, { recursive: true });
+      fs.writeFileSync(path.join(leftover, "out.txt"), "out");
+      repo.git(["init", "-q", path.join(leftover, "embedded")]);
 
       const { sha } = await commitTaskRepos(
         runtime,
@@ -411,4 +420,50 @@ function gateRunsAcrossWorktreesPart7() {
       cleanupFlowRepo(repo);
     }
   });
+
+  it("returns the code-126 infra check when a gate env parent is a file instead of rejecting during cleanup", async () => {
+    const root = makeTmp("gate-env-file-parent-");
+    try {
+      fs.writeFileSync(path.join(root, "a"), "not a directory");
+      const { check } = await runDeclaredGate(root, {
+        id: "g",
+        command: "true",
+        env: { X: "a/b" },
+      });
+      expect(check.ok).toBe(false);
+      expect(isInfraCheck(check)).toBe(true);
+      expect(check.summary).toBe("exit 126");
+      expect(fs.existsSync(path.join(root, "a"))).toBe(true);
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  it.skipIf(process.platform === "win32")(
+    "never deletes through a symlinked gate env parent directory",
+    async () => {
+      const root = makeTmp("gate-env-symlink-parent-");
+      const outside = makeTmp("gate-env-outside-");
+      try {
+        const outsideGate = path.join(outside, "gate");
+        fs.mkdirSync(outsideGate, { recursive: true });
+        fs.writeFileSync(path.join(outsideGate, "keep.txt"), "keep");
+        fs.symlinkSync(outside, path.join(root, ".cache"), "dir");
+
+        const { check } = await runDeclaredGate(root, {
+          id: "g",
+          command: "true",
+          env: { TMPDIR: ".cache/gate" },
+        });
+        expect(check.ok).toBe(true);
+        expect(fs.existsSync(path.join(outsideGate, "keep.txt"))).toBe(true);
+        expect(fs.lstatSync(path.join(root, ".cache")).isSymbolicLink()).toBe(
+          true,
+        );
+      } finally {
+        fs.rmSync(root, { recursive: true, force: true });
+        fs.rmSync(outside, { recursive: true, force: true });
+      }
+    },
+  );
 }

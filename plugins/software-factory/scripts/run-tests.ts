@@ -114,9 +114,21 @@ let tmpDir: string | undefined;
 let timingsPath = "";
 let retryJunitPath = "";
 
-/** Remove the scratch dir if it was created. */
+/** Remove the scratch dir if it was created, retrying transient locks. */
 function removeScratch(): void {
-  if (tmpDir !== undefined) fs.rmSync(tmpDir, { recursive: true, force: true });
+  const dir = tmpDir;
+  if (dir === undefined) return;
+  tmpDir = undefined;
+  try {
+    fs.rmSync(dir, {
+      recursive: true,
+      force: true,
+      maxRetries: 8,
+      retryDelay: 50,
+    });
+  } catch (error) {
+    console.error(`tests gate: could not remove ${dir}: ${String(error)}`);
+  }
 }
 /**
  * Where this run writes its JUnit report. A gate that declares
@@ -271,32 +283,31 @@ await acquireRunSlot({
   isSlowSuite: suiteName !== undefined && suiteName !== FAST_SUITE,
 });
 sweepStaleScratch();
-tmpDir = fs.mkdtempSync(path.join(scratchRoot(), "factory-tests-"));
-stampScratchOwner(tmpDir);
-timingsPath = path.join(tmpDir, "timings.json");
-retryJunitPath = path.join(tmpDir, "retry-junit.xml");
-if (!declaredJunit) junitPath = path.join(tmpDir, "junit.xml");
-const junitRel = displayPath(junitPath);
-const retryRel = displayPath(retryJunitPath);
-const started = performance.now();
-const hostSpeed = createRunnerHostSpeed(tmpDir);
-let currentHostSpeed = await hostSpeed.measure();
-const wallSec = runWallSec(suiteName);
-const wallDeadlineAt = started + wallSec * 1000;
-const sweepContext: BunRunContext = {
-  timingsPath,
-  deadlineAt: wallDeadlineAt,
-  signal: abortController.signal,
-  hostSpeedSlowdown: currentHostSpeed.slowdown,
-};
-
-function runBun(argv: string[]): Promise<BunRunResult> {
-  // Each run's report must describe that run, not the previous run's.
-  fs.rmSync(junitPath, { force: true });
-  return runBunTest(sweepContext, argv, junitPath, true);
-}
-
 try {
+  tmpDir = fs.mkdtempSync(path.join(scratchRoot(), "factory-tests-"));
+  stampScratchOwner(tmpDir);
+  timingsPath = path.join(tmpDir, "timings.json");
+  retryJunitPath = path.join(tmpDir, "retry-junit.xml");
+  if (!declaredJunit) junitPath = path.join(tmpDir, "junit.xml");
+  const junitRel = displayPath(junitPath);
+  const retryRel = displayPath(retryJunitPath);
+  const started = performance.now();
+  const hostSpeed = createRunnerHostSpeed(tmpDir);
+  let currentHostSpeed = await hostSpeed.measure();
+  const wallSec = runWallSec(suiteName);
+  const wallDeadlineAt = started + wallSec * 1000;
+  const sweepContext: BunRunContext = {
+    timingsPath,
+    deadlineAt: wallDeadlineAt,
+    signal: abortController.signal,
+    hostSpeedSlowdown: currentHostSpeed.slowdown,
+  };
+
+  const runBun = (argv: string[]): Promise<BunRunResult> => {
+    // Each run's report must describe that run, not the previous run's.
+    fs.rmSync(junitPath, { force: true });
+    return runBunTest(sweepContext, argv, junitPath, true);
+  };
   let failed = false;
   // True once a deadline killed the sweep or the retry.
   let cut = false;

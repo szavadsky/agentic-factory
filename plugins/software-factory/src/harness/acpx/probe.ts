@@ -1,9 +1,9 @@
 /** Pre-flight questions one throwaway, no-prompt acpx session answers. */
 
 import { randomUUID } from "node:crypto";
-import fs from "node:fs";
 import { parseJsonLine } from "../../core/json.js";
 import { makeLaunchScratchDir } from "../../core/launch-scratch.js";
+import { removeDirWithRetry } from "../../core/remove-dir.js";
 import { scrubSecrets } from "../details.js";
 import { isStartupFailure } from "../prerequisite.js";
 import type { AuthProbe, ModelProbe, ModelRef } from "../types.js";
@@ -280,7 +280,7 @@ async function cleanup(step: () => Promise<unknown>): Promise<unknown[]> {
 }
 
 function removeCwd(cwd: string): Promise<unknown[]> {
-  return cleanup(() => fs.promises.rm(cwd, { recursive: true, force: true }));
+  return cleanup(() => removeDirWithRetry(cwd));
 }
 
 /** The probe's binding and route in `cwd`, removing the scratch dir when either fails. */

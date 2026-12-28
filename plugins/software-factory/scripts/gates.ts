@@ -30,11 +30,12 @@ import os from "node:os";
 import path from "node:path";
 import type { Readable } from "node:stream";
 import { isWindowsPath } from "../src/core/checks/paths.js";
+import { hostOs } from "../src/core/os/index.js";
 import { stampScratchOwner } from "../src/core/scratch-owner.js";
 import { errorMessage, escapeRegExp } from "../src/core/text.js";
 import { gateArtifactRoot, gateTreeRoot } from "../src/kernel/gate-roots.js";
 import { ANSI } from "../src/kernel/gates-normalise.js";
-import { evictStaleTmp, STALE_TMP_MINUTES } from "./stale-tmp.js";
+import { STALE_TMP_MINUTES, sweepStaleTmpRoots } from "./stale-tmp.js";
 
 /** Repo-config gate id to commands (`bun` args); `schema` is the short alias. */
 const GATE_COMMANDS = new Map<string, readonly (readonly string[])[]>([
@@ -256,7 +257,12 @@ async function main(): Promise<number> {
   stampScratchOwner(tmp);
   const rewrite = exportPathRewriter(tmp);
   try {
-    evictStaleTmp(tmpRoot, STALE_TMP_MINUTES, path.basename(tmp));
+    sweepStaleTmpRoots(
+      tmpRoot,
+      [os.tmpdir(), hostOs().nativeTempRoot()],
+      STALE_TMP_MINUTES,
+      path.basename(tmp),
+    );
     try {
       exportPackage(pkg, tmp);
     } catch (error) {
@@ -287,7 +293,12 @@ async function main(): Promise<number> {
     return 0;
   } finally {
     try {
-      fs.rmSync(tmp, { recursive: true, force: true });
+      fs.rmSync(tmp, {
+        recursive: true,
+        force: true,
+        maxRetries: 8,
+        retryDelay: 50,
+      });
     } catch (error) {
       console.error(
         producerDiagnostic(

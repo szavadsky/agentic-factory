@@ -4,6 +4,11 @@ import fs from "node:fs";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { hostOs } from "../../src/core/os/index.js";
+import {
+  SCRATCH_OWNER_FILE,
+  type ScratchOwner,
+} from "../../src/core/scratch-owner.js";
+import { sweepStaleScratch } from "../../scripts/run-tests-scratch.js";
 import { currentLaunchId, newSeamId } from "../../src/core/seam-marker.js";
 import {
   reapGateProcesses,
@@ -243,4 +248,49 @@ describe("tests gate sweep ownership", () => {
       }
     },
   );
+
+  it("sweepStaleScratch sweeps both native temp root and a git-nested TMPDIR", () => {
+    const dir = makeTmp("run-tests-sweep-roots-");
+    const repo = path.join(dir, "repo");
+    const worktreeTmp = path.join(repo, ".cache", "gate");
+    const nativeRoot = hostOs().nativeTempRoot();
+    fs.mkdirSync(path.join(repo, ".git"), { recursive: true });
+    fs.mkdirSync(worktreeTmp, { recursive: true });
+    fs.mkdirSync(nativeRoot, { recursive: true });
+    const exited = spawnSync(process.execPath, ["-e", ""]);
+    const owner: ScratchOwner = {
+      pid: exited.pid as number,
+      start: "dead-token",
+    };
+    const plantIn = (base: string, name: string): string => {
+      const target = path.join(base, name);
+      fs.mkdirSync(target, { recursive: true });
+      fs.writeFileSync(
+        path.join(target, SCRATCH_OWNER_FILE),
+        JSON.stringify(owner),
+      );
+      const stamp = new Date(Date.now() - 48 * 60 * 60 * 1000);
+      fs.utimesSync(target, stamp, stamp);
+      return target;
+    };
+    const inWorktree = plantIn(worktreeTmp, "abandoned-in-worktree");
+    const inNative = plantIn(
+      nativeRoot,
+      `factory-tests-native-sweep-${process.pid}-${Date.now()}`,
+    );
+    const savedTmpdir = process.env.TMPDIR;
+    try {
+      process.env.TMPDIR = worktreeTmp;
+      sweepStaleScratch();
+      expect(fs.existsSync(inWorktree)).toBe(false);
+      if (process.platform !== "win32") {
+        expect(fs.existsSync(inNative)).toBe(false);
+      }
+    } finally {
+      if (savedTmpdir === undefined) delete process.env.TMPDIR;
+      else process.env.TMPDIR = savedTmpdir;
+      fs.rmSync(inNative, { recursive: true, force: true });
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
 });

@@ -2,6 +2,8 @@ import { describe, expect, it } from "bun:test";
 import { spawn, spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
+import { suiteTaskConfig } from "../../scripts/run-tests-cached-core.js";
+import { loadSuites } from "../../scripts/test-suites.js";
 import {
   cached,
   HIT,
@@ -91,19 +93,23 @@ describe("run-tests-cached", () => {
       const junit = path.join(makeTmp("junit-"), "junit.xml");
       for (const suite of ["fast", "other"]) {
         expect(cached(pkg, suite, cache, junit).code).toBe(0);
+        expect(fs.existsSync(path.join(pkg, ".cache", "suite"))).toBe(false);
+        expect(fs.existsSync(path.join(pkg, ".cache"))).toBe(false);
       }
+      const suites = loadSuites(pkg);
       const hashes = ["fast", "other"].map((suite) => {
-        const configPath = path.join(
-          pkg,
-          ".cache/suite",
-          `${suite}.turbo.json`,
+        const workDir = path.join(pkg, ".cache/suite");
+        fs.mkdirSync(workDir, { recursive: true });
+        const suiteFiles =
+          suites.find((entry) => entry.name === suite)?.files ?? [];
+        const config = suiteTaskConfig(".cache/suite", suite, suiteFiles);
+        fs.writeFileSync(
+          path.join(workDir, `${suite}.turbo.json`),
+          JSON.stringify(config),
         );
-        const config = JSON.parse(fs.readFileSync(configPath, "utf8")) as {
-          tasks: { suite: { env: string[]; outputs: string[] } };
-        };
         config.tasks.suite.env = [];
         config.tasks.suite.outputs = [".cache/suite/shared.xml"];
-        const flat = path.join(pkg, ".cache/suite", `${suite}.flat.json`);
+        const flat = path.join(workDir, `${suite}.flat.json`);
         fs.writeFileSync(flat, JSON.stringify(config));
         const dry = spawnSync(
           path.join(pkg, "node_modules", ".bin", "turbo"),
@@ -136,6 +142,120 @@ describe("run-tests-cached", () => {
       });
       expect(hashes[0]).toBeDefined();
       expect(hashes[0]).not.toBe(hashes[1]);
+    },
+  );
+
+  it("removes .cache/suite and .cache when setup fails after creating the turbo config", () => {
+    const cacheDirParent = makeTmp("turbo-cache-file-");
+    const cacheFile = path.join(cacheDirParent, "not-a-dir");
+    fs.writeFileSync(cacheFile, "file");
+    const pkg = miniPackage();
+    const junit = path.join(makeTmp("junit-"), "junit.xml");
+
+    const run = cached(pkg, "fast", cacheFile, junit);
+    expect(run.code).toBe(126);
+    expect(run.output).toContain("setting up scratch and cache directories");
+    expect(fs.existsSync(path.join(pkg, ".cache", "suite"))).toBe(false);
+    expect(fs.existsSync(path.join(pkg, ".cache"))).toBe(false);
+  });
+
+  it.skipIf(process.platform === "win32")(
+    "removes .cache/suite and .cache when killed by SIGTERM",
+    async () => {
+      let cache: string | undefined;
+      let pkg: string | undefined;
+      let junitDir: string | undefined;
+      let killTimer: ReturnType<typeof setTimeout> | undefined;
+      let child: ReturnType<typeof spawn> | undefined;
+      try {
+        cache = makeTmp("turbo-cache-");
+        pkg = miniPackage();
+        junitDir = makeTmp("junit-");
+        const junit = path.join(junitDir, "junit.xml");
+        fs.appendFileSync(
+          path.join(pkg, "test", "a.test.ts"),
+          "\nawait new Promise(() => {});\n",
+        );
+
+        const running = spawn(process.execPath, wrapperArgs("fast"), {
+          cwd: pkg,
+          env: wrapperEnv(cache, junit),
+          detached: true,
+          stdio: "ignore",
+        });
+        child = running;
+        let spawnError: Error | undefined;
+        const closed = new Promise<number>((resolve) => {
+          running.on("error", (error) => {
+            spawnError = error;
+            resolve(-1);
+          });
+          running.on("close", (code) => resolve(code ?? -1));
+        });
+        const signalGroup = (signal: NodeJS.Signals) => {
+          if (running.pid !== undefined) {
+            try {
+              process.kill(-running.pid, signal);
+            } catch {
+              // already exited
+            }
+          }
+        };
+        const terminate = async () => {
+          signalGroup("SIGTERM");
+          killTimer = setTimeout(() => signalGroup("SIGKILL"), 500);
+          await closed;
+          if (killTimer !== undefined) {
+            clearTimeout(killTimer);
+            killTimer = undefined;
+          }
+        };
+
+        const config = path.join(pkg, ".cache", "suite", "fast.turbo.json");
+        const deadline = Date.now() + 30_000;
+        while (!fs.existsSync(config)) {
+          const exitedEarly =
+            spawnError !== undefined ||
+            running.exitCode !== null ||
+            running.signalCode !== null;
+          const timedOut = Date.now() > deadline;
+          if (exitedEarly || timedOut) {
+            await terminate();
+            if (spawnError !== undefined) throw spawnError;
+            throw new Error(
+              exitedEarly
+                ? `child exited early before .cache/suite/fast.turbo.json existed (code=${running.exitCode}, signal=${running.signalCode})`
+                : "timed out waiting for .cache/suite/fast.turbo.json",
+            );
+          }
+          await new Promise((resolve) => setTimeout(resolve, 25));
+        }
+
+        await terminate();
+
+        const suiteDir = path.join(pkg, ".cache", "suite");
+        const cacheDir = path.join(pkg, ".cache");
+        const goneDeadline = Date.now() + 500;
+        while (fs.existsSync(suiteDir) && Date.now() < goneDeadline) {
+          await new Promise((resolve) => setTimeout(resolve, 25));
+        }
+        expect(fs.existsSync(suiteDir)).toBe(false);
+        expect(fs.existsSync(cacheDir)).toBe(false);
+      } finally {
+        if (killTimer !== undefined) clearTimeout(killTimer);
+        if (child?.pid !== undefined) {
+          try {
+            process.kill(-child.pid, "SIGKILL");
+          } catch {
+            // already exited
+          }
+        }
+        for (const dir of [pkg, cache, junitDir]) {
+          if (dir !== undefined) {
+            fs.rmSync(dir, { recursive: true, force: true });
+          }
+        }
+      }
     },
   );
 });

@@ -4,9 +4,11 @@
  */
 import fs from "node:fs";
 import path from "node:path";
+import { logger } from "../core/logger.js";
 import { hostOs } from "../core/os/index.js";
 import type { HostPlatform } from "../core/os/types.js";
 import { type ProcessResult, runProcess } from "../core/proc.js";
+import { removeDirWithRetry } from "../core/remove-dir.js";
 import { newSeamId } from "../core/seam-marker.js";
 import {
   captureSeamTree,
@@ -107,6 +109,95 @@ function createGateEnvDirs(plan: GateEnvPlan["toCreate"]): void {
     } catch (error) {
       throw new Error(
         `cannot create env dir ${entry.name}="${entry.declared}": ${errorMessage(error)}`,
+      );
+    }
+  }
+}
+
+function removeEmptyAncestors(dir: string, stopAt: string): void {
+  const root = path.resolve(stopAt);
+  let parent = path.dirname(path.resolve(dir));
+  while (parent !== root) {
+    const rel = path.relative(root, parent);
+    if (rel === "" || rel.startsWith("..") || path.isAbsolute(rel)) return;
+    try {
+      fs.rmdirSync(parent);
+    } catch (err) {
+      const code = (err as NodeJS.ErrnoException).code;
+      if (code === "ENOENT" || code === "ENOTEMPTY" || code === "EEXIST")
+        return;
+      logger.warn(
+        `[factory] could not remove empty gate env parent ${parent}: ${errorMessage(err)}`,
+      );
+      return;
+    }
+    parent = path.dirname(parent);
+  }
+}
+
+function isInsideRoot(root: string, target: string): boolean {
+  const rel = path.relative(root, target);
+  return rel !== "" && !rel.startsWith("..") && !path.isAbsolute(rel);
+}
+
+/**
+ * Verifies every segment from `root` to `dir` is a real directory (not a
+ * symlink or file) and that the resolved target stays strictly inside
+ * `realRoot`.
+ */
+function isRealDirInsideRoot(
+  root: string,
+  realRoot: string,
+  rel: string,
+  dir: string,
+  realpath: (target: string) => string,
+): boolean {
+  let current = root;
+  for (const part of rel.split(path.sep)) {
+    current = path.join(current, part);
+    if (!fs.lstatSync(current, { throwIfNoEntry: false })?.isDirectory()) {
+      return false;
+    }
+  }
+  return isInsideRoot(realRoot, realpath(dir));
+}
+
+/**
+ * Removes the worktree-relative directories a gate declared in `env` once the
+ * gate and its report reads have ended. Absolute values, escaping paths, `.`,
+ * symlinks (leaf or ancestor) and non-directory files are never deleted.
+ * Failures warn instead of masking the gate's verdict.
+ */
+export async function removeGateEnvDirs(
+  cwd: string,
+  gate: Pick<GateConfig, "id" | "env">,
+): Promise<void> {
+  const realpath = fs.realpathSync.native ?? fs.realpathSync;
+  const root = path.resolve(cwd);
+  let realRoot: string;
+  try {
+    realRoot = realpath(root);
+  } catch (err) {
+    const code = (err as NodeJS.ErrnoException).code;
+    if (code === "ENOENT" || code === "ENOTDIR") return;
+    logger.warn(
+      `[factory] gate "${gate.id}" could not resolve worktree root ${root}: ${errorMessage(err)}`,
+    );
+    return;
+  }
+  for (const declared of gateScratchDirs([gate])) {
+    const dir = path.resolve(root, declared);
+    const rel = path.relative(root, dir);
+    if (!isInsideRoot(root, dir)) continue;
+    try {
+      if (!isRealDirInsideRoot(root, realRoot, rel, dir, realpath)) continue;
+      await removeDirWithRetry(dir);
+      removeEmptyAncestors(dir, root);
+    } catch (err) {
+      const code = (err as NodeJS.ErrnoException).code;
+      if (code === "ENOENT" || code === "ENOTDIR") continue;
+      logger.warn(
+        `[factory] gate "${gate.id}" could not remove env dir ${dir}: ${errorMessage(err)}`,
       );
     }
   }

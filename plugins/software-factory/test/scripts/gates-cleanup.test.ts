@@ -2,7 +2,8 @@ import { afterEach, beforeEach, describe, expect, it, spyOn } from "bun:test";
 import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
-import { evictStaleTmp } from "../../scripts/stale-tmp.js";
+import { evictStaleTmp, sweepStaleTmpRoots } from "../../scripts/stale-tmp.js";
+import { hostOs } from "../../src/core/os/index.js";
 import {
   SCRATCH_OWNER_FILE,
   scratchVerdict,
@@ -388,5 +389,96 @@ describe("tests runner scratch reclamation", () => {
 
     expect(run.status).toBe(0);
     expect(fs.existsSync(abandoned)).toBe(false);
+  });
+});
+
+describe("sweepStaleTmpRoots", () => {
+  it("sweeps primary and distinct extra roots, keeps keep only on primary, and skips missing extras", () => {
+    const primary = path.join(root, "primary");
+    const extra = path.join(root, "extra");
+    const missing = path.join(root, "missing");
+    fs.mkdirSync(primary, { recursive: true });
+    fs.mkdirSync(extra, { recursive: true });
+    const exited = spawnSync(process.execPath, ["-e", ""]);
+    const owner: ScratchOwner = {
+      pid: exited.pid as number,
+      start: "dead-token",
+    };
+    const plantIn = (base: string, name: string): string => {
+      const dir = path.join(base, name);
+      fs.mkdirSync(dir, { recursive: true });
+      fs.writeFileSync(
+        path.join(dir, SCRATCH_OWNER_FILE),
+        JSON.stringify(owner),
+      );
+      const stamp = new Date(Date.now() - 48 * HOUR_MS);
+      fs.utimesSync(dir, stamp, stamp);
+      return dir;
+    };
+    const kept = plantIn(primary, "keep-me");
+    const primaryOld = plantIn(primary, "old-primary");
+    const extraOld = plantIn(extra, "old-extra");
+    const extraSameName = plantIn(extra, "keep-me");
+    const { lines, restore } = captureErrors();
+    try {
+      sweepStaleTmpRoots(
+        primary,
+        [primary, extra, missing, undefined],
+        360,
+        "keep-me",
+      );
+    } finally {
+      restore();
+    }
+
+    expect(fs.existsSync(kept)).toBe(true);
+    expect(fs.existsSync(primaryOld)).toBe(false);
+    expect(fs.existsSync(extraOld)).toBe(false);
+    expect(fs.existsSync(extraSameName)).toBe(false);
+    expect(lines).toEqual([]);
+  });
+});
+
+describe("gates native temp root sweep", () => {
+  it("sweeps an abandoned stamped dir under nativeTempRoot when TMPDIR points at a gate dir", () => {
+    const nativeRoot = hostOs().nativeTempRoot();
+    fs.mkdirSync(nativeRoot, { recursive: true });
+    const exited = spawnSync(process.execPath, ["-e", ""]);
+    expect(exited.pid).toBeGreaterThan(1);
+    const abandoned = path.join(
+      nativeRoot,
+      `factory-gates.native-sweep-${process.pid}-${Date.now()}`,
+    );
+    fs.mkdirSync(abandoned, { recursive: true });
+    try {
+      fs.writeFileSync(
+        path.join(abandoned, SCRATCH_OWNER_FILE),
+        JSON.stringify({ pid: exited.pid as number, start: "dead-token" }),
+      );
+      const stamp = new Date(Date.now() - 48 * HOUR_MS);
+      fs.utimesSync(abandoned, stamp, stamp);
+
+      const gateTmp = path.join(root, ".cache", "gate");
+      fs.mkdirSync(gateTmp, { recursive: true });
+      const pkg = path.join(root, "pkg");
+      fs.mkdirSync(pkg, { recursive: true });
+      fs.writeFileSync(
+        path.join(pkg, "package.json"),
+        JSON.stringify({ name: "mini", scripts: { lint: "true" } }),
+      );
+      const gatesScript = path.resolve(
+        import.meta.dir,
+        "../../scripts/gates.ts",
+      );
+      spawnSync(process.execPath, [gatesScript, pkg, "lint"], {
+        encoding: "utf8",
+        timeout: 120_000,
+        env: { ...process.env, TMPDIR: gateTmp },
+      });
+
+      expect(fs.existsSync(abandoned)).toBe(false);
+    } finally {
+      fs.rmSync(abandoned, { recursive: true, force: true });
+    }
   });
 });

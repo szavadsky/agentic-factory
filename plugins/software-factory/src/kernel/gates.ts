@@ -21,6 +21,7 @@ import {
   GATE_TIMEOUT_SEC,
   gateOsForPlatform,
   gateTimeoutSec,
+  removeGateEnvDirs,
   runGateCommand,
 } from "./gate-command.js";
 import { SKIP_EXCEPT_ENV, SKIP_TESTS_ENV, skipListPath } from "./cicd-skip.js";
@@ -215,98 +216,102 @@ async function runGateUnheld(
       ? { FACTORY_RUN_CONDITIONS_PATH: paths.conditions }
       : {}),
   };
-  const {
-    result: res,
-    load,
-    roots,
-    cleanup,
-  } = await runGateCommand(cwd, gate, gate.command, commandEnv, signal, os);
-  const reports = readGateReports(cwd, gate);
-  const capped = capGateOutput(`${res.stdout}\n${res.stderr}`, roots);
-  const droppedBytes = res.outputDroppedBytes ?? 0;
-  let findings: Finding[] = [];
-  let findingSource: FindingSource = "log";
-  let findingOverflow: FindingOverflow | undefined;
-  let testRuntimes: Record<string, number> | undefined;
-  let testRunConditions: TestRunConditions | undefined;
-  let note = reports.note;
-  const { flaky, error: flakeError } = readFlakes(flakePath);
   try {
-    const normalised = await normaliseGateReports(
-      gate,
-      {
-        ...reports.contents,
-        exitCode: res.code,
-        log: capped.evidence,
-      },
-      cwd,
-    );
-    findings = normalised.findings;
-    findingSource = normalised.findingSource;
-    findingOverflow = normalised.findingOverflow;
-    testRuntimes = normalised.testRuntimes;
-    testRunConditions = normalised.testRunConditions;
-  } catch (error) {
-    note ??= errorMessage(error);
-  }
-  const ok =
-    gatePassed(res, findings, reports.reportDecides, findingOverflow) &&
-    flakeError === undefined;
-  const capture = gateCapture(
-    capped,
-    droppedBytes,
-    ok,
-    findingSource,
-    findings,
-    findingOverflow,
-  );
-  return {
-    res,
-    check: {
-      name: gate.id,
+    const {
+      result: res,
+      load,
+      roots,
+      cleanup,
+    } = await runGateCommand(cwd, gate, gate.command, commandEnv, signal, os);
+    const reports = readGateReports(cwd, gate);
+    const capped = capGateOutput(`${res.stdout}\n${res.stderr}`, roots);
+    const droppedBytes = res.outputDroppedBytes ?? 0;
+    let findings: Finding[] = [];
+    let findingSource: FindingSource = "log";
+    let findingOverflow: FindingOverflow | undefined;
+    let testRuntimes: Record<string, number> | undefined;
+    let testRunConditions: TestRunConditions | undefined;
+    let note = reports.note;
+    const { flaky, error: flakeError } = readFlakes(flakePath);
+    try {
+      const normalised = await normaliseGateReports(
+        gate,
+        {
+          ...reports.contents,
+          exitCode: res.code,
+          log: capped.evidence,
+        },
+        cwd,
+      );
+      findings = normalised.findings;
+      findingSource = normalised.findingSource;
+      findingOverflow = normalised.findingOverflow;
+      testRuntimes = normalised.testRuntimes;
+      testRunConditions = normalised.testRunConditions;
+    } catch (error) {
+      note ??= errorMessage(error);
+    }
+    const ok =
+      gatePassed(res, findings, reports.reportDecides, findingOverflow) &&
+      flakeError === undefined;
+    const capture = gateCapture(
+      capped,
+      droppedBytes,
       ok,
-      summary: gateSummary(
-        gate,
-        platform,
-        res,
-        findings,
-        findingOverflow,
-        note,
-        flakeError,
+      findingSource,
+      findings,
+      findingOverflow,
+    );
+    return {
+      res,
+      check: {
+        name: gate.id,
         ok,
-        reports.reportDecides,
-        capture,
-      ),
-      output: capped.output,
-      fingerprint: fingerprintText(
-        `${gate.id}:${
-          findings.length > 0
-            ? findings
-                .map((finding) => finding.fingerprint)
-                .sort()
-                .join(",")
-            : capped.output
-        }`,
-        { lowercase: false },
-      ),
-      ...(gate.advisory && !ok ? { advisory: true } : {}),
-      ...(flaky.length > 0 ? { flaky } : {}),
-      details: gateDetails(
-        gate,
-        platform,
-        roots,
-        findings,
-        capture,
-        note,
-        flakeError,
-        load,
-        res,
-        testRuntimes,
-        testRunConditions,
-        cleanup,
-      ),
-    },
-  };
+        summary: gateSummary(
+          gate,
+          platform,
+          res,
+          findings,
+          findingOverflow,
+          note,
+          flakeError,
+          ok,
+          reports.reportDecides,
+          capture,
+        ),
+        output: capped.output,
+        fingerprint: fingerprintText(
+          `${gate.id}:${
+            findings.length > 0
+              ? findings
+                  .map((finding) => finding.fingerprint)
+                  .sort()
+                  .join(",")
+              : capped.output
+          }`,
+          { lowercase: false },
+        ),
+        ...(gate.advisory && !ok ? { advisory: true } : {}),
+        ...(flaky.length > 0 ? { flaky } : {}),
+        details: gateDetails(
+          gate,
+          platform,
+          roots,
+          findings,
+          capture,
+          note,
+          flakeError,
+          load,
+          res,
+          testRuntimes,
+          testRunConditions,
+          cleanup,
+        ),
+      },
+    };
+  } finally {
+    await removeGateEnvDirs(cwd, gate);
+  }
 }
 
 /**
