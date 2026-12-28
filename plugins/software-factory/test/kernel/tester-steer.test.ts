@@ -8,7 +8,9 @@ import {
   fakeTurnResult,
 } from "../../src/harness/fake/index.js";
 import { runDispatch } from "../../src/kernel/dispatch.js";
+import { GATE_LEDGER_FILE } from "../../src/kernel/gate-identity-ledger-types.js";
 import { collectSteerRoutes } from "../../src/kernel/mailbox.js";
+import { startTester } from "../../src/kernel/tester.js";
 import { noBound } from "../helpers/consult-bound.js";
 import { cleanup, type E2EGoal, makeGoal, recordsOf } from "./e2e-helpers.js";
 import { task } from "./helpers.js";
@@ -204,6 +206,57 @@ describe("tester concerns routed as a steer", () => {
       );
       await launchWith(goal, harness);
       expect(inboxFiles(goal)).toEqual([]);
+    } finally {
+      cleanup(goal);
+    }
+  });
+
+  it("finishes posting a gate steer when stop arrives after its record settles", async () => {
+    const goal = makeGoal({
+      runYaml: runYaml("steer"),
+      repoYaml: gatesYaml(
+        '{ id: e2e, tier: slow, describe: e2e, command: "exit 1" }',
+      ),
+    });
+    try {
+      const runtime = await makeRuntime(goal.repo, "demo", {});
+      let markCommit!: () => void;
+      let releaseHold!: () => void;
+      const atCommit = new Promise<void>((resolve) => {
+        markCommit = resolve;
+      });
+      const hold = new Promise<void>((resolve) => {
+        releaseHold = resolve;
+      });
+      const writeFile = runtime.store.writeFile.bind(runtime.store);
+      let recordEnded = false;
+      const startRecord = runtime.store.startRecord.bind(runtime.store);
+      runtime.store.startRecord = async (meta) => {
+        const record = await startRecord(meta);
+        if (meta.step !== "tester") return record;
+        const finish = record.finish.bind(record);
+        record.finish = async (end) => {
+          const finished = await finish(end);
+          recordEnded = true;
+          return finished;
+        };
+        return record;
+      };
+      runtime.store.writeFile = async (...args) => {
+        await writeFile(...args);
+        if (recordEnded && String(args[0]) === GATE_LEDGER_FILE) {
+          recordEnded = false;
+          markCommit();
+          await hold;
+        }
+      };
+      const tester = await startTester(runtime, "steer");
+      expect(tester).toBeDefined();
+      await atCommit;
+      const stopping = tester!.stop();
+      releaseHold();
+      await stopping;
+      expect(inboxFiles(goal)).toHaveLength(1);
     } finally {
       cleanup(goal);
     }
