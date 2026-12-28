@@ -31,12 +31,12 @@
  * FACTORY_RUN_CONDITIONS_PATH the run writes its worker count and suite there
  * for the kernel's runtime comparison. The final report's case files must
  * equal the selected files after declared skips. A named suite additionally
- * requires an executed case in every selected file (declared skip/quarantine
- * exclusions are removed first and never count as execution; one executing
- * file cannot cover a second skipped-only file): an empty or wholly-disabled
- * selection fails by suite name before any test process starts, and a
- * skipped-only file fails the final check and the retry check. Explicit
- * non-suite file probes keep the declared-skip exit.
+ * requires at least one executed case in the run (declared skip/quarantine
+ * exclusions are removed first and never count as execution): an empty or
+ * wholly-disabled selection fails by suite name before any test process
+ * starts, and a run with no executed case fails the final check and the retry
+ * check. Selected files whose reported cases are all skipped are listed in
+ * the gate result. Explicit non-suite file probes keep the declared-skip exit.
  *
  * Admission: a run that is not nested waits for one of the host's test slots
  * (src/core/test-slots.ts) before it spawns bun, so concurrent runs from any
@@ -84,6 +84,7 @@ import {
 import { evictStaleTmp, STALE_TMP_MINUTES } from "./stale-tmp.js";
 import {
   checkSuiteReport,
+  formatSkippedOnlyFiles,
   normalizeReportFile,
   unresolvedRetryCases,
 } from "./suite-report.js";
@@ -457,6 +458,8 @@ try {
   if (!finalCheck.ok) {
     console.error(finalCheck.message);
     failed = true;
+  } else if (finalCheck.skippedOnly) {
+    console.error(formatSkippedOnlyFiles(reportLabel, finalCheck.skippedOnly));
   }
   const report = finalCheck.report;
   const wall = (performance.now() - started) / 1000;

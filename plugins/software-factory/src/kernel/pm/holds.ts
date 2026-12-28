@@ -10,13 +10,7 @@ import { openConcerns } from "../context-pack/misc.js";
 import type { ForwardedConcern } from "../context-pack/types.js";
 import { type OpenDebt, partitionDebts } from "../derive.js";
 import { expireHold, selfHeldSlugs } from "../mailbox.js";
-import type {
-  KernelRuntime,
-  State,
-  SteerRoute,
-  StepRecord,
-  TaskFile,
-} from "../types.js";
+import type { State, SteerRoute, StepRecord, TaskFile } from "../types.js";
 import type { ConcernBatch, ConcernHoldProblem } from "./types.js";
 
 type ParsedHold =

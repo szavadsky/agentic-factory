@@ -210,9 +210,7 @@ function registerPMTurnReconciliationPart12(): void {
 
 function registerPMTurnReconciliationPart13(): void {
   it("stops the ladder on an infrastructure stop and runs no further rung", async () => {
-    const { root, runtime, fake, planPath } = await pmLadderSetup([
-      "escalation",
-    ]);
+    const { root, runtime, fake } = await pmLadderSetup(["escalation"]);
     try {
       fake.script((req) => {
         fs.writeFileSync(
@@ -260,9 +258,7 @@ function registerPMTurnReconciliationPart13(): void {
 
 function registerPMTurnReconciliationPart14(): void {
   it("climbs after a refusal that delivered no outcome", async () => {
-    const { root, runtime, fake, planPath } = await pmLadderSetup([
-      "escalation",
-    ]);
+    const { root, runtime, fake } = await pmLadderSetup(["escalation"]);
     try {
       fake.script((req) =>
         fakeTurnResult(req, { stop: { kind: "refusal", details: "policy" } }),

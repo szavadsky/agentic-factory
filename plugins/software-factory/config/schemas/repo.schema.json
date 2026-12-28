@@ -327,31 +327,6 @@
         "additionalProperties": false
       }
     },
-    "cleanliness": {
-      "type": "object",
-      "properties": {
-        "maxFileSizeBytes": {
-          "type": "integer",
-          "exclusiveMinimum": 0,
-          "maximum": 9007199254740991
-        },
-        "allowedExtensions": {
-          "type": "array",
-          "items": {
-            "type": "string",
-            "minLength": 1
-          }
-        },
-        "allowedFiles": {
-          "type": "array",
-          "items": {
-            "type": "string",
-            "minLength": 1
-          }
-        }
-      },
-      "additionalProperties": false
-    },
     "commitMessageTemplate": {
       "description": "Template for landing squash commit messages; absent keeps `factory: merge {{taskSlug}}`. Supported params: {{taskSlug}}, {{taskShortDescription}}, {{shortAgenticDescriptionOfChanges}}, {{relatedIntentSlugs}} (comma-separated); \\n escapes become newlines. Only the manifest repo's repo.yaml is read.",
       "type": "string",

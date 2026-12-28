@@ -170,10 +170,7 @@ export async function runTurn(
       ? ["cicdConcern"]
       : []),
   ];
-  const appendMessages =
-    state.cleanlinessRevision === true && step.prompt === "implementer"
-      ? [runtime.prompts.render("cleanliness-revision").trim()]
-      : [];
+  const appendMessages: string[] = [];
   const goalNote = run.goalNote;
   if (goalNote?.lines.length) appendMessages.push(goalNote.lines.join("\n"));
   return runAgentTurn(runtime, {

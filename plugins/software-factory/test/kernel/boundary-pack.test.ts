@@ -7,7 +7,6 @@ import {
   fakeTurnResult,
 } from "../../src/harness/fake/index.js";
 import { runBoundary } from "../../src/kernel/boundary.js";
-import { SECTION_HEADINGS } from "../../src/kernel/context-pack/append.js";
 import {
   contextDataRelPath,
   contextPackRelPath,

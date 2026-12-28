@@ -137,10 +137,6 @@ export interface TaskState {
   gateLastCall?: boolean;
   /** decide calls this revision ended; the dispatch last-call flag reads it. */
   decideCalls?: number;
-  /** True when a cleanliness hit earns one revision follow-up turn before review. */
-  cleanlinessRevision?: boolean;
-  /** True when the author justified a cleanliness hit to advance to review. */
-  cleanlinessJustified?: boolean;
   /** A mechanical signal awaiting its decide turn; the next action is `decide`. */
   pendingSignal?: PendingSignal;
   /** The verdict-edit delta this task carries into its next decide turn. */

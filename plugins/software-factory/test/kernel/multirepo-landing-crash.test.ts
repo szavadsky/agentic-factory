@@ -26,7 +26,7 @@ describe("multi-repo landing recovery", () => {
     const { projects, goal } = makeWorkspace(2, [
       { id: "green", command: "true" },
     ]);
-    const [app, sibling] = projects as [TmpRepo, TmpRepo];
+    const [app] = projects as [TmpRepo, TmpRepo];
     try {
       const runtime = await makeRepoSetRuntime(projects, goal);
       const branch = runtime.paths.integrationBranch;

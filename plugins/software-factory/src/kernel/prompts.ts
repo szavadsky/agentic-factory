@@ -247,7 +247,6 @@ export function promptLibraryForLayers(
     schemas_dir: schemasDir ?? "",
     outcome_schema_path: outcomeSchemaPathForGoal(outcomeSchema, goalDir),
     author: DEFAULT_PROMPT_AUTHOR,
-    cleanliness_revision: "false",
     // A one-repo project has no second worktree line; promptVars supplies the set.
     worktrees: "",
     // The multirepo cwd note; empty on a one-repo project.

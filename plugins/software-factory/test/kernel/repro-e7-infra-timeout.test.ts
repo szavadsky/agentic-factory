@@ -15,7 +15,6 @@ import {
   whenTurn,
   writeTask,
 } from "./s2-helpers.js";
-import { outcome } from "./test-env.js";
 
 /**
  * E7 inverted: an infra timeout or crash counts as a turn and, on its second

@@ -93,6 +93,8 @@ describe("packRelease", () => {
 
     const files = relativeFiles(packRoot);
     expect(files).toContain("bin/factory.js");
+    expect(files).toContain("bin/dashboard-server.js");
+    expect(files).toContain("public/index.html");
     expect(files).toContain("bin/console-wrapper.js");
     expect(files).toContain("bin/raw-launcher.js");
     expect(files).toContain("bin/frontmatter.js");
@@ -177,6 +179,68 @@ describe("packRelease", () => {
     );
     expect(missing.status).not.toBe(0);
     expect(missing.output).toContain("implementer");
+  });
+
+  it("runs the packed dashboard server from a clean cwd and serves pre-built public assets", async () => {
+    const clean = makeTmp("pack-release-dash-cwd-");
+    const goalDir = makeTmp("pack-release-dash-goal-");
+    const recordsDir = makeTmp("pack-release-dash-records-");
+    const serverScript = path.join(packRoot, "bin", "dashboard-server.js");
+    const child = Bun.spawn(
+      [
+        BUN,
+        serverScript,
+        "--goal",
+        "packed-goal",
+        "--goal-dir",
+        goalDir,
+        "--records-dir",
+        recordsDir,
+        "--host",
+        "127.0.0.1",
+        "--port-min",
+        "4450",
+        "--port-max",
+        "4499",
+      ],
+      { cwd: clean, stdin: "pipe", stdout: "pipe", stderr: "pipe" },
+    );
+    try {
+      child.stdin.write("packed-test-token\n");
+      child.stdin.end();
+      const reader = child.stdout.getReader();
+      let buf = "";
+      while (!buf.includes("\n")) {
+        const { value, done } = await reader.read();
+        if (done) break;
+        buf += new TextDecoder().decode(value);
+      }
+      const firstLine = buf.split("\n")[0] ?? "";
+      const ready = JSON.parse(firstLine) as {
+        port: number;
+        url: string;
+      };
+      const base = `http://127.0.0.1:${ready.port}`;
+      expect((await fetch(`${base}/`)).status).toBe(403);
+      const first = await fetch(ready.url, { redirect: "manual" });
+      expect(first.status).toBe(302);
+      expect(first.headers.get("location")).toBe("/");
+      const cookie =
+        (first.headers.get("set-cookie") ?? "").split(";")[0] ?? "";
+      const page = await fetch(`${base}/`, { headers: { Cookie: cookie } });
+      expect(page.status).toBe(200);
+      const html = await page.text();
+      expect(html).toContain("Factory Dashboard");
+      const asset = html.match(/(?:href|src)=["'](\.[^"']+\.js)["']/)?.[1];
+      expect(asset).toBeTruthy();
+      const jsRes = await fetch(`${base}${(asset ?? "").replace(/^\./, "")}`, {
+        headers: { Cookie: cookie },
+      });
+      expect(jsRes.status).toBe(200);
+    } finally {
+      child.kill();
+      await child.exited;
+    }
   });
 
   it("rejects a staged dangling link naming the file and target", () => {

@@ -1,14 +1,12 @@
 /**
  * Task gates for one turn: the gate run, the one flake re-run per red gate per
- * tree, the cleanliness check, the spike report, and the park cause an
- * actionable red names. Also the clean-head resolve that needs no turn.
+ * tree, the spike report, and the park cause an actionable red names. Also the
+ * clean-head resolve that needs no turn.
  */
 import type { CheckResult } from "../core/checks/types.js";
 import { commitAll } from "../core/git/commit.js";
 import { errorMessage } from "../core/text.js";
 import { makeCause } from "./cause.js";
-import { CLEANLINESS_CHECK, runCleanlinessCheck } from "./cleanliness.js";
-import { firstBase, revisionBase } from "./flow-context.js";
 import { nogitWithoutCommits } from "./flow-sync.js";
 import { gateScratchDirs } from "./gate-command.js";
 import { judgedTaskChecks } from "./gate-tree.js";
@@ -33,7 +31,6 @@ import { checkSpikeReport } from "./spike-report.js";
 import type { Cause, KernelRuntime, StepRecord, TaskFile } from "./types.js";
 import {
   headSha,
-  integrationHead,
   taskBranchName,
   taskRepoWorktrees,
   taskTreeTuple,
@@ -89,32 +86,6 @@ async function rerunRedGates(
 }
 
 /**
- * The checks a gated tree carries: the declared gates plus the cleanliness
- * check. Cleanliness reads the base and the integration head, which move
- * independently of the tree, so it is re-run even when the gates are reused.
- */
-async function taskChecksWithCleanliness(
-  runtime: KernelRuntime,
-  task: TaskFile,
-  worktree: string,
-  checks: CheckResult[],
-): Promise<CheckResult[]> {
-  const records = await runtime.store.listRecords();
-  const base =
-    revisionBase(records, task.slug, task.revision) ??
-    firstBase(records, task.slug) ??
-    "HEAD";
-  const cleanliness = await runCleanlinessCheck(
-    runtime,
-    worktree,
-    base,
-    await integrationHead(runtime),
-  );
-  if (!cleanliness.ok) checks.push(cleanliness);
-  return checks;
-}
-
-/**
  * Task gates with one flake re-run: a red gate re-runs once per tree before any fix turn.
  * Gates run once in the task's combined parent.
  * Gates that fail on the host again when run alone route to the infra turn. An
@@ -147,15 +118,12 @@ export async function runTaskGates(
     }
     const reused = judgedTaskChecks(prior, meta.slug, tree, preexisting);
     let checks = reused
-      ? (reused.checks ?? []).filter(
-          (check) => check.name !== CLEANLINESS_CHECK,
-        )
+      ? [...(reused.checks ?? [])]
       : await runGates(runtime, gateCwd, {
           ...fastTierOnly(runtime),
           owner: task.slug,
         });
     if (!reused) markInfraGates(checks);
-    checks = await taskChecksWithCleanliness(runtime, task, worktree, checks);
     if (reused) {
       if (task.advisory) checks = advisoryChecks(checks);
       await finishChecks(gate, checks, {

@@ -5,7 +5,6 @@ import type { CheckResult } from "../../src/core/checks/types.js";
 import { makeFinding } from "../../src/core/checks/findings.js";
 import { preexistingRed } from "../../src/kernel/baseline.js";
 import {
-  gateFailureIdentities,
   isInfraCheck,
   newGateFailures,
   runDeclaredGate,

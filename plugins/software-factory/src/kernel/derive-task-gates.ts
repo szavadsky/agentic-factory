@@ -1,8 +1,7 @@
 /**
- * The script-record rules of a reduction: task checks (the flake and
- * cleanliness deferrals, the gate fix ceiling) and crashes on non-agent
- * steps. They mutate the reduction state and never read the task file
- * beyond its kind.
+ * The script-record rules of a reduction: task checks (the gate fix ceiling)
+ * and crashes on non-agent steps. They mutate the reduction state and never
+ * read the task file beyond its kind.
  */
 import type { CheckResult } from "../core/checks/types.js";
 import {
@@ -11,8 +10,6 @@ import {
   makeCause,
 } from "./cause.js";
 import {
-  cleanlinessLines,
-  everyCleanlinessLineAccepted,
   failingChecksText,
   failingNames,
   parkedGateNames,
@@ -45,7 +42,6 @@ export function advancePendingChecks(
   state: ReduceState,
   pending: PendingChecks,
 ): void {
-  state.cleanlinessRevision = false;
   state.gateFix = false;
   state.gateLastCall = false;
   clearEmptyFixStreak(state);
@@ -53,55 +49,6 @@ export function advancePendingChecks(
   state.phase = pending.mergeAfter
     ? phaseAfter(context.flow, context.steps.length, context.task.kind)
     : phaseAfter(context.flow, state.stepIndex, context.task.kind);
-}
-
-function handleCleanlinessRevision(
-  context: ReduceContext,
-  state: ReduceState,
-  red: readonly CheckResult[],
-): void {
-  state.cleanlinessRevision = true;
-  state.cleanlinessRevised = true;
-  state.cleanlinessRedLines = cleanlinessLines(red);
-  state.gateFix = false;
-  state.gateLastCall = false;
-  clearEmptyFixStreak(state);
-  state.gateFailure = failingChecksText(red);
-  state.gateRed = failingNames(red);
-  state.stepIndex = 0;
-  state.phase = context.firstStep;
-}
-
-function isCleanlinessOnly(red: readonly CheckResult[]): boolean {
-  return (
-    red.some((check) => check.name === "cleanliness") &&
-    !red.some((check) => check.name !== "cleanliness")
-  );
-}
-
-function settleChecksVerdict(
-  context: ReduceContext,
-  state: ReduceState,
-  red: readonly CheckResult[],
-  pending: PendingChecks,
-  rec: StepRecord,
-): void {
-  const cleanlinessOnly = isCleanlinessOnly(red);
-  // Justification belongs to the finding: a red whose every line the author
-  // already accepted is held wherever it reappears, including after QA.
-  if (
-    cleanlinessOnly &&
-    everyCleanlinessLineAccepted(red, state.cleanlinessAccepted)
-  ) {
-    advancePendingChecks(context, state, pending);
-    return;
-  }
-  if (cleanlinessOnly && !state.cleanlinessRevised) {
-    handleCleanlinessRevision(context, state, red);
-    return;
-  }
-  state.cleanlinessRevision = false;
-  settleRedChecks(context, state, red, pending, rec);
 }
 
 /** A red checks run settles the pending gate verdict: park, fix, or advance. */
@@ -135,7 +82,7 @@ export function applyChecks(
     // parked as "gate could not start". Keep pendingChecks so phase stays checks.
     return;
   } else if (rec.ok === false) {
-    settleChecksVerdict(context, state, charged, pending, rec);
+    settleRedChecks(context, state, charged, pending, rec);
   } else {
     advancePendingChecks(context, state, pending);
   }
@@ -170,9 +117,8 @@ function settleDeferredEmptyFix(
 ): boolean {
   const deferred = pending.emptyFix;
   if (!deferred) return false;
-  // An accepted red was held above; a red reaching here was not accepted, so
-  // an empty cleanliness fix that repeats it is a deterministic red. Gate
-  // fixes debounce before checks dispatch and never ride pendingChecks.
+  // Gate fixes debounce before checks dispatch and normally never ride
+  // pendingChecks; a stray run that lands against one compares its red set.
   if (state.gateRed !== undefined && !sameFailingSet(red, state.gateRed))
     return false;
   // The fix changed nothing and the same checks still fail: a deterministic
@@ -246,11 +192,7 @@ function settleRedChecks(
 ): void {
   if (settleDeferredEmptyFix(context, state, red, pending)) return;
   clearEmptyFixStreak(state);
-  if (
-    !isCleanlinessOnly(red) &&
-    settleUncoveredRedChecks(context, state, red, pending, rec)
-  )
-    return;
+  if (settleUncoveredRedChecks(context, state, red, pending, rec)) return;
   // A fully covered broken-by-task set falls through to the fix loop below.
   state.gateFixCount += 1;
   if (state.gateFixCount > checksFixLimit(context.flow)) {

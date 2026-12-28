@@ -255,7 +255,7 @@ async function expectDerivedFromRecordsOnly(
 }
 
 async function runScenario(): Promise<void> {
-  const { repo, goalDir, planPath, newHarness } = setupRepo();
+  const { repo, goalDir, newHarness } = setupRepo();
   try {
     const first = newHarness();
     scriptPlanning(first, goalDir, path.join(goalDir, "tasks"));

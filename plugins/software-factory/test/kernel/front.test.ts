@@ -15,18 +15,11 @@ import {
   makeGoal,
   recordsOf,
   scriptDigest,
-  simpleTask,
   stateOf,
   taskWorktreeOf,
-  writeTask,
 } from "./e2e-helpers.js";
 import { workCalls } from "./fake-defaults.js";
-import {
-  statusLine,
-  trivialFront,
-  writeClass,
-  writePack,
-} from "./front-ladder-helpers.js";
+import { statusLine, trivialFront } from "./front-ladder-helpers.js";
 import { scriptStallLeave } from "./s2-helpers.js";
 import { outcome } from "./test-env.js";
 import { promptWithFolder } from "./launch-folder-helpers.js";

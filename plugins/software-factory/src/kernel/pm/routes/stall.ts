@@ -46,7 +46,6 @@ import {
   recordStallFailure,
   rejectStallRung,
 } from "./stall-commit.js";
-import { validateStallTurn } from "./stall-validate.js";
 import { SteerClaim } from "./steer-claim.js";
 
 async function judgedIds(runtime: KernelRuntime): Promise<Set<string>> {

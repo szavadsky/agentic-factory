@@ -8,7 +8,6 @@ import {
 } from "../../src/harness/fake/index.js";
 import type { Caps } from "../../src/harness/types.js";
 import { formatCause } from "../../src/kernel/cause.js";
-import { derive } from "../../src/kernel/derive.js";
 import { runDispatch } from "../../src/kernel/dispatch.js";
 import { RESUME_FALLBACK_STEP } from "../../src/kernel/flow-context-sessions.js";
 import { noBound } from "../helpers/consult-bound.js";
@@ -238,17 +237,26 @@ function registerWorktreeSetupPart1(): void {
 }
 
 function registerWorktreeSetupPart2(): void {
-  it("parks a failed setup with the task's architect", async () => {
+  it("records a failed setup with the task's architect without parking or charging a turn", async () => {
     await runDispatchScenario({
-      repo: { setup: ["false"] },
+      repo: { setup: ["false"], limits: { infraRetrySeconds: 0.001 } },
       tasks: [task("auth.alpha", { scope: ["task.txt"], epic: "auth" })],
       script: (harness) => scriptStallLeave(harness, ["auth.alpha"]),
-      assert: ({ records }) => {
-        const park = records.find(
-          (record) => record.slug === "auth.alpha" && record.step === "park",
+      assert: ({ dispatch, records, state }) => {
+        expect(dispatch.reason).toBe("infra");
+        const setupRecords = records.filter(
+          (record) => record.slug === "auth.alpha" && record.step === "setup",
         );
-        expect(park?.cause?.kind).toBe("setup");
-        expect(park?.architect).toBe("auth");
+        expect(setupRecords.length).toBeGreaterThanOrEqual(1);
+        expect(setupRecords.every((r) => r.ok === false)).toBe(true);
+        expect(setupRecords.every((r) => r.cause?.kind === "setup")).toBe(true);
+        expect(setupRecords.every((r) => r.architect === "auth")).toBe(true);
+        expect(
+          records.some(
+            (record) => record.slug === "auth.alpha" && record.step === "park",
+          ),
+        ).toBe(false);
+        expect(state.tasks["auth.alpha"]?.turns).toBe(0);
       },
     });
   });

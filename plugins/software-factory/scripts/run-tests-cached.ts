@@ -12,11 +12,11 @@
  * copies both to their declared
  * paths on hit and miss, and enforces this invocation's normalized JUnit
  * case-file set against the suite selection after declared skips. The
- * wrapper independently requires an executed case in every selected file
- * (declared skip/quarantine exclusions removed first, never counted as
- * execution), an empty or wholly disabled selection fails by suite name
- * before turbo, and a report with a skipped-only file fails at delivery
- * on a miss and on a cache replay alike.
+ * wrapper independently requires every selected file to report its cases and
+ * at least one executed case in the run (declared skip/quarantine exclusions
+ * removed first, never counted as execution); an empty or wholly disabled
+ * selection fails by suite name before turbo, and skipped-only files are
+ * listed in the gate result on a miss and on a cache replay alike.
  *
  * A slot-admission refusal is neither: turbo rewrites the inner runner's
  * exit code, so the refusal rides its own record file, deleted before the
@@ -154,10 +154,11 @@ const { listTestFiles, loadSuites, suiteProblems } = await importDependency(
   "./test-suites.js",
   () => import("./test-suites.js"),
 );
-const { deliverSuiteReport, selectedSuiteFiles } = await importDependency(
-  "./suite-report.js",
-  () => import("./suite-report.js"),
-);
+const { deliverSuiteReport, formatSkippedOnlyFiles, selectedSuiteFiles } =
+  await importDependency(
+    "./suite-report.js",
+    () => import("./suite-report.js"),
+  );
 const { parseGateRunConditions } = await importDependency(
   "../src/kernel/run-conditions.js",
   () => import("../src/kernel/run-conditions.js"),
@@ -220,7 +221,6 @@ const {
   junit,
   junitRel,
   conditions,
-  conditionsRel,
   slotRefusal,
   slotRefusalRel,
   settlement,
@@ -469,5 +469,12 @@ if (verdict.status === "skipped") {
     `tests gate: suite ${suiteName}: all selected files are disabled by the CI/CD skip list or quarantined; no executed cases, no report written`,
   );
   process.exit(1);
+}
+if (verdict.skippedOnly) {
+  const line = formatSkippedOnlyFiles(
+    `suite ${suiteName}`,
+    verdict.skippedOnly,
+  );
+  if (!output.includes(line)) console.error(line);
 }
 process.exit(run.code ?? 1);

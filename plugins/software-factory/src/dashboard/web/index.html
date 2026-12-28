@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="referrer" content="no-referrer">
+  <title>Factory Dashboard</title>
+  <link rel="stylesheet" href="./style.css">
+</head>
+<body>
+  <main class="container">
+    <header class="header">
+      <div>
+        <h1 id="goal-title">Factory Dashboard</h1>
+        <p id="goal-subtitle" class="muted">Loading goal status...</p>
+      </div>
+      <button id="refresh-btn" type="button">Refresh</button>
+    </header>
+    <section id="summary-card" class="card" hidden>
+      <div class="badges">
+        <span id="status-badge" class="badge"></span>
+        <span id="iteration-badge" class="badge"></span>
+      </div>
+      <p id="summary-text"></p>
+      <dl id="task-counts" class="stats"></dl>
+    </section>
+    <section id="error-card" class="card error" hidden>
+      <p id="error-text"></p>
+    </section>
+  </main>
+  <script type="module" src="./app.js"></script>
+</body>
+</html>

@@ -20,7 +20,7 @@ import {
   writePlan,
 } from "./continuation-helpers.js";
 import { workCalls } from "./fake-defaults.js";
-import { cause, causeText, task } from "./helpers.js";
+import { causeText, task } from "./helpers.js";
 import {
   cleanupFlowRepo,
   makeRuntime,

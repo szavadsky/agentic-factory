@@ -1,32 +1,17 @@
 import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
-import yaml from "yaml";
 import { git } from "../../src/core/git/exec.js";
-import {
-  type FakeHarness,
-  fakeTurnResult,
-} from "../../src/harness/fake/index.js";
+import { fakeTurnResult } from "../../src/harness/fake/index.js";
 import { derive } from "../../src/kernel/derive.js";
 import {
   INFRA_REDISPATCH_DELAYS_MS,
   runDispatch,
 } from "../../src/kernel/dispatch.js";
 import { openTaskWorktree } from "../../src/kernel/flow-worktree.js";
-import { runFront } from "../../src/kernel/front.js";
-import { infraPath } from "../../src/kernel/infra.js";
-import { formatParkDefault } from "../../src/kernel/park-route.js";
-import { appendPark } from "../../src/kernel/record.js";
-import {
-  causeKindSchema,
-  storedCauseKindSchema,
-} from "../../src/kernel/types/state.js";
 import { noBound } from "../helpers/consult-bound.js";
-import { makeTmp } from "../helpers/tmp.js";
 import { causeText, task } from "./helpers.js";
 import {
-  fakeSession,
-  scriptBiggerFront,
   scriptInfraVerdict,
   scriptThrowingImplement,
 } from "./infra-turn-helpers.js";

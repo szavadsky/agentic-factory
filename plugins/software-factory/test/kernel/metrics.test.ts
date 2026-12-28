@@ -104,7 +104,7 @@ async function matchesUsageRecordsScriptedRunPart2(
 ) {
   const { goalDir, taskDir } = scope;
   const harness = new FakeHarness({ id: "fake" });
-  handled(harness, usageCosting(0.1, 100, 10), (req, ctx) => {
+  handled(harness, usageCosting(0.1, 100, 10), (_req, ctx) => {
     fs.writeFileSync(path.join(goalDir, "plan.md"), PLAN, "utf8");
     ctx.writeOutcome(
       outcome({ summary: "planned alpha", decision: "continue" }),

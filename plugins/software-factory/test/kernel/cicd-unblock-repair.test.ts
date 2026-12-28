@@ -1,5 +1,4 @@
 import { afterEach, describe, expect, it } from "bun:test";
-import fs from "node:fs";
 import path from "node:path";
 import { FakeHarness, fakeTurnIdentity } from "../../src/harness/fake/index.js";
 import {

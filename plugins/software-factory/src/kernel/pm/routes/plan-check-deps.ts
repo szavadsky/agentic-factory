@@ -2,7 +2,6 @@ import type { StepEnv } from "../../acceptance/types.js";
 import { milestoneMembers } from "../../derive/shared.js";
 import { parseTaskFile } from "../../tasks.js";
 import type {
-  KernelRuntime,
   PlanCheckFollowUp,
   PlanCheckRouteEntry,
   State,

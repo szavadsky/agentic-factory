@@ -3,15 +3,8 @@ import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import yaml from "yaml";
-import { steerGoal } from "../../src/cli/commands.js";
-import { isPrivateArtifact } from "../../src/core/git/private-artifacts.js";
 import { FakeHarness, fakeTurnResult } from "../../src/harness/fake/index.js";
-import {
-  loadConfigs,
-  repoConfigSchema,
-  resolveGoalPaths,
-} from "../../src/kernel/config.js";
-import { derive } from "../../src/kernel/derive.js";
+import { loadConfigs, resolveGoalPaths } from "../../src/kernel/config.js";
 import { createArtifactStore } from "../../src/kernel/store-backend.js";
 import type { ArtifactBackend, GoalPaths } from "../../src/kernel/types.js";
 import { makeTmp } from "../helpers/tmp.js";

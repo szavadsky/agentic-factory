@@ -1,0 +1,81 @@
+/** Local redirect HTML page written into the goal folder on each launch. */
+
+import fs from "node:fs";
+import path from "node:path";
+import { escapeHtml } from "./access.js";
+import {
+  DASHBOARD_REDIRECT_REL_PATH,
+  type RedirectPageInput,
+} from "./types.js";
+
+/** Converts a bind address into a browser-navigable URL host literal. */
+export function redirectHostForBind(host: string): string {
+  if (host === "0.0.0.0") return "127.0.0.1";
+  if (host === "::") return "[::1]";
+  if (host.includes(":") && !host.startsWith("[")) return `[${host}]`;
+  return host;
+}
+
+/** Builds the launch redirect URL carrying the random access token. */
+export function dashboardRedirectUrl(
+  host: string,
+  port: number,
+  token: string,
+): string {
+  const targetHost = redirectHostForBind(host);
+  return `http://${targetHost}:${port}/?token=${encodeURIComponent(token)}`;
+}
+
+/** Renders the self-contained redirect page; no external assets or requests. */
+export function renderRedirectHtml(input: RedirectPageInput): string {
+  const safeGoal = escapeHtml(input.goal);
+  const safeUrl = escapeHtml(input.url);
+  const safeDisplay = escapeHtml(
+    `http://${redirectHostForBind(input.host)}:${input.port}/`,
+  );
+  // JSON-encoded literal escaped against closing the inline script tag.
+  const urlLiteral = JSON.stringify(input.url).replaceAll("<", "\\u003c");
+  return `<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="referrer" content="no-referrer">
+  <meta http-equiv="refresh" content="0;url=${safeUrl}">
+  <title>Factory Dashboard — ${safeGoal}</title>
+</head>
+<body>
+  <main>
+    <p>Opening dashboard for <strong>${safeGoal}</strong> at <code>${safeDisplay}</code>...</p>
+    <p><a href="${safeUrl}">Open dashboard</a></p>
+  </main>
+  <script>window.location.replace(${urlLiteral});</script>
+</body>
+</html>
+`;
+}
+
+/**
+ * Atomically writes the redirect page inside `goalDir` with owner-only
+ * permissions on POSIX so the secret token stays local and is never left half-written.
+ */
+export function writeRedirectPage(
+  goalDir: string,
+  input: RedirectPageInput,
+  relPath = DASHBOARD_REDIRECT_REL_PATH,
+): string {
+  fs.mkdirSync(goalDir, { recursive: true });
+  const target = path.join(goalDir, relPath);
+  const tmp = path.join(
+    goalDir,
+    `.${path.basename(relPath)}.${process.pid}.${Date.now()}.tmp`,
+  );
+  const html = renderRedirectHtml(input);
+  try {
+    fs.writeFileSync(tmp, html, { encoding: "utf8", mode: 0o600 });
+    fs.renameSync(tmp, target);
+  } catch (err) {
+    fs.rmSync(tmp, { force: true });
+    throw err;
+  }
+  return target;
+}

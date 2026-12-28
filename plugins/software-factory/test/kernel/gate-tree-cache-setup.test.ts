@@ -4,9 +4,9 @@ import path from "node:path";
 import { commitAll } from "../../src/core/git/commit.js";
 import { FakeHarness, fakeTurnResult } from "../../src/harness/fake/index.js";
 import { checkBase } from "../../src/kernel/baseline.js";
-import { CLEANLINESS_CHECK } from "../../src/kernel/cleanliness.js";
 import { runTaskGates } from "../../src/kernel/flow-gates.js";
 import { judgeGoalHead } from "../../src/kernel/integrate.js";
+import { SPIKE_REPORT_CHECK } from "../../src/kernel/spike-report.js";
 import { ensureTaskWorktree } from "../../src/kernel/worktree.js";
 import { driveAction } from "./drive-action.js";
 import { task } from "./helpers.js";
@@ -207,8 +207,8 @@ describe("baseline judged-tree reuse", () => {
 });
 
 describe("cross-step reuse of step-scoped checks", () => {
-  it("reuses a task tree red only on cleanliness as a green base and goal head", async () => {
-    const gate = makeProbe("factory-cleanliness-reuse-");
+  it("reuses a task tree red only on spike-report as a green base and goal head", async () => {
+    const gate = makeProbe("factory-spike-report-reuse-");
     const { repo, goal } = setupFlowRepo({
       gates: [{ id: "green", command: gateCommand(gate) }],
     });
@@ -218,7 +218,7 @@ describe("cross-step reuse of step-scoped checks", () => {
       const base = repo
         .git(["rev-parse", "HEAD"], { cwd: repo.dir })
         .stdout.trim();
-      const file = task("a");
+      const file = task("a", { kind: "spike" });
       const ensured = await ensureTaskWorktree(runtime, file);
       if (!ensured.path) throw new Error(ensured.error);
       // An agent turn stamps the range the task owns: the head it branched from.
@@ -233,9 +233,13 @@ describe("cross-step reuse of step-scoped checks", () => {
         },
         { ok: true, checks: [] },
       );
-      // The gate passes; the committed backup is the cleanliness failure.
-      fs.writeFileSync(path.join(ensured.path, "debug.bak"), "noise\n", "utf8");
-      await commitAll(runtime.repo, ensured.path, "factory: debug backup");
+      // The gate passes; the missing spike report is the step-scoped failure.
+      fs.writeFileSync(path.join(ensured.path, "note.txt"), "noise\n", "utf8");
+      await commitAll(
+        runtime.repo,
+        ensured.path,
+        "factory: note without report",
+      );
       const run = await runTaskGates(
         runtime,
         file,
@@ -249,14 +253,14 @@ describe("cross-step reuse of step-scoped checks", () => {
         .at(-1)!;
       expect(taskChecks.ok).toBe(false);
       expect(
-        run.checks.find((check) => check.name === CLEANLINESS_CHECK)?.ok,
+        run.checks.find((check) => check.name === SPIKE_REPORT_CHECK)?.ok,
       ).toBe(false);
       expect(run.checks.find((check) => check.name === "green")?.ok).toBe(true);
       expect(lines(gate)).toHaveLength(1);
 
       // The head reaches the same tree: its gates are green and the
-      // cleanliness red stays with the task.
-      commitFile(repo, integration, "debug.bak", "noise\n", "factory: log");
+      // spike-report red stays with the task.
+      commitFile(repo, integration, "note.txt", "noise\n", "factory: note");
       const judgement = await judgeGoalHead(
         runtime,
         1,
@@ -271,7 +275,7 @@ describe("cross-step reuse of step-scoped checks", () => {
       ).toHaveLength(0);
 
       // The base names that tree too: the judged gates stand, without the
-      // task's cleanliness failure.
+      // task's spike-report failure.
       repo.git(["merge", "--ff-only", "factory/demo"], { cwd: repo.dir });
       const head = repo
         .git(["rev-parse", "HEAD"], { cwd: repo.dir })

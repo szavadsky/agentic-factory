@@ -9,7 +9,7 @@ import {
   resolveDesign,
 } from "../task-design.js";
 import { parseTaskFile } from "../tasks.js";
-import type { KernelRuntime, State, TaskFile } from "../types.js";
+import type { State, TaskFile } from "../types.js";
 
 async function designTextFor(
   runtime: StepEnv,

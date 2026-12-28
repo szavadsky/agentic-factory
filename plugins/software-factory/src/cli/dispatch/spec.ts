@@ -109,6 +109,17 @@ snapshot as YAML, derived when none exists. status.schema.json, written by
 \`schemas\`, is the snapshot's published schema.`,
   },
   {
+    name: "dashboard",
+    summary: "Serve a goal's dashboard and write its local redirect page",
+    positionals: "[<goal>]",
+    options: [{ option: repo }, { option: goal }, { option: runConfig }],
+    description: `Starts the local dashboard HTTP server for an active or finished goal on a
+port from the configured range (default loopback 127.0.0.1:4340-4399), writes
+the goal folder's redirect page with a fresh random token, and serves until
+SIGINT or SIGTERM. Every request without the token is refused and advises
+opening the local redirect page.`,
+  },
+  {
     name: "stats",
     summary: "Report turns, tokens, cost and waste per goal",
     options: [

@@ -1,7 +1,5 @@
 import { describe, expect, it } from "bun:test";
-import { SECTION_HEADINGS } from "../../src/kernel/context-pack/append.js";
 import {
-  type ContextPackInput,
   forwardedConcerns,
   PACK_SECTIONS,
   renderContextData,

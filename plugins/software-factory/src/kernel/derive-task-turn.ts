@@ -359,25 +359,6 @@ function trackFingerprint(
   };
 }
 
-function checkCleanlinessJustification(
-  state: ReduceState,
-  rec: StepRecord,
-): void {
-  if (!state.cleanlinessRevision) return;
-  const hasReplies = Boolean(
-    rec.outcome?.replies && rec.outcome.replies.length > 0,
-  );
-  const hasSummary = Boolean(
-    rec.outcome?.summary && rec.outcome.summary.trim().length > 0,
-  );
-  if (hasReplies || hasSummary) {
-    state.cleanlinessJustified = true;
-    // The reply accepts the lines of the red it answered: a later red naming
-    // only those lines is the same finding and holds.
-    state.cleanlinessAccepted = state.cleanlinessRedLines;
-  }
-}
-
 /**
  * A pre-turn sync conflict pauses a decide signal so its one extra dev turn
  * runs first. That turn's end restores the signal and its resume point; the
@@ -447,6 +428,5 @@ function applyFlowStepTurn(
     applyReview(context, state, rec, rec.outcome, idx, step);
     return;
   }
-  checkCleanlinessJustification(state, rec);
-  applyAnswer(context, state, idx, turn.answeredReview, empty.deferred);
+  applyAnswer(context, state, idx, turn.answeredReview);
 }

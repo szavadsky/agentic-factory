@@ -15,7 +15,6 @@ import {
   setupFlowRepo,
   whenTurn,
 } from "./s2-helpers.js";
-import { outcome } from "./test-env.js";
 
 /** Two-reviewer pass whose first turn rewrites the reviewer list mid-pass. */
 async function midPassReviewers(

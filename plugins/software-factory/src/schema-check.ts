@@ -32,7 +32,11 @@ import {
   rotationPolicySchema,
 } from "./kernel/config.js";
 import type { Finding } from "./kernel/findings.js";
-import { gateArtifactRoot, gateTreeRoot } from "./kernel/gate-roots.js";
+import {
+  gateArtifactRoot,
+  gateTreeRoot,
+  isExistingDir,
+} from "./kernel/gate-roots.js";
 import type { ProcessConfig } from "./kernel/types.js";
 
 interface GateState {
@@ -276,6 +280,19 @@ function validateRunConfig(
   }
 }
 
+/** Records a finding when a caller-named root is absent or not a directory. */
+function requireRoot(
+  gate: GateState,
+  label: string,
+  root: string | undefined,
+): boolean {
+  if (root === undefined || isExistingDir(root)) return true;
+  gate.findings.push(
+    `${root}: ${label} root does not exist or is not a directory`,
+  );
+  return false;
+}
+
 export async function schemaCheck(roots: {
   /** The package checkout whose `config/process.yaml` is validated. */
   packageRoot: string;
@@ -286,7 +303,7 @@ export async function schemaCheck(roots: {
   /** An explicit run-config path, resolved under the tree. */
   runConfig?: string;
 }): Promise<{
-  /** 0 when every present file is valid; 1 when any finding was reported. */
+  /** 0 when every named root exists and every present file is valid; 1 otherwise. */
   code: number;
   /** The summary and absent-file lines the gate writes to stdout. */
   out: string[];
@@ -303,10 +320,22 @@ export async function schemaCheck(roots: {
     roots.artifactRoot ?? path.resolve(roots.packageRoot, "..", "..");
   const treeRoot = roots.treeRoot ?? artifactRoot;
 
-  validatePackage(gate, roots.packageRoot);
-  validateTree(gate, treeRoot);
-  await validateArtifacts(gate, artifactRoot);
-  validateRunConfig(gate, treeRoot, roots.runConfig);
+  const packageOk = requireRoot(gate, "package", roots.packageRoot);
+  const artifactOk = requireRoot(gate, "artifact", roots.artifactRoot);
+  const treeOk =
+    roots.treeRoot !== undefined
+      ? requireRoot(gate, "tree", roots.treeRoot)
+      : artifactOk;
+
+  if (packageOk) validatePackage(gate, roots.packageRoot);
+  if (treeOk) validateTree(gate, treeRoot);
+  if (artifactOk) await validateArtifacts(gate, artifactRoot);
+  if (
+    treeOk ||
+    (roots.runConfig !== undefined && path.isAbsolute(roots.runConfig))
+  ) {
+    validateRunConfig(gate, treeRoot, roots.runConfig);
+  }
 
   const scope =
     treeRoot === artifactRoot

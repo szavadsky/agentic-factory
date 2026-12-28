@@ -21,11 +21,7 @@ import { preflight } from "../../src/kernel/preflight.js";
 import { loadPrompts } from "../../src/kernel/prompts.js";
 import { createArtifactStore } from "../../src/kernel/store-backend.js";
 import type { KernelRuntime } from "../../src/kernel/types.js";
-import {
-  ensureTaskWorktree,
-  repoTaskWorktreePath,
-  taskWorktreesRoot,
-} from "../../src/kernel/worktree.js";
+import { repoTaskWorktreePath } from "../../src/kernel/worktree.js";
 import { makeTmpPath } from "../helpers/tmp.js";
 import type { TmpRepo } from "../helpers/tmp-repo.js";
 import { task } from "./helpers.js";

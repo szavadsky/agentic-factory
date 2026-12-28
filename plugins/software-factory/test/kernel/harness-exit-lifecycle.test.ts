@@ -7,10 +7,7 @@ import { AcpxTranscriptParser } from "../../src/harness/acpx/transcript.js";
 import { runPromptProcess } from "../../src/harness/acpx/turn/process.js";
 import type { AcpxRuntime } from "../../src/harness/acpx/turn/types.js";
 import {
-  HARNESS_KILL_GRACE_MS,
   HARNESS_LIVE_SETTLE_GRACE_MS,
-  HARNESS_STDIN_SETTLE_MS,
-  HARNESS_TERM_GRACE_MS,
   HARNESS_YIELD_GRACE_MS,
 } from "../../src/harness/exit.js";
 import { FakeHarness, fakeTurnResult } from "../../src/harness/fake/index.js";
@@ -31,14 +28,6 @@ const agentVars = {
   digest_path: "",
   steers_index: "none",
 };
-
-// Post-yield budget for the shared exit chain plus slack for load-delayed replies.
-const YIELD_EXIT_BOUND_MS =
-  HARNESS_YIELD_GRACE_MS +
-  HARNESS_STDIN_SETTLE_MS +
-  HARNESS_TERM_GRACE_MS +
-  HARNESS_KILL_GRACE_MS +
-  5_000;
 
 function killGroupBestEffort(pgid: number | undefined): void {
   if (pgid !== undefined && pgid > 1) hostOs().killGroup(pgid, "SIGKILL");

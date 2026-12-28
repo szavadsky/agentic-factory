@@ -1,0 +1,1 @@
+Add the dogfood iteration loop, W autopush, upstream-main watcher, run-log follower, status snapshot and operator monitor emitting periodic report, trouble/clear, main-drift and factory-exit notification tokens under the run-self-improve skill.

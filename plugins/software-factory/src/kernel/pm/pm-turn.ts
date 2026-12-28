@@ -1,7 +1,7 @@
 import path from "node:path";
 import { logger } from "../../core/logger.js";
 import { errorMessage } from "../../core/text.js";
-import type { LiveTurn, SessionRef } from "../../harness/types.js";
+import type { SessionRef } from "../../harness/types.js";
 import { refreshSteerClaim } from "../acceptance/facts.js";
 import { type AgentTurnResult, runAgentTurn } from "../agent.js";
 import { launchFolderPath, launchIdentityFor } from "../agent/launch-folder.js";
@@ -16,13 +16,7 @@ import {
   clearPendingTurnSnapshot,
   storePendingTurnSnapshot,
 } from "./turn-snapshot.js";
-import type {
-  PmScope,
-  PmTurnInput,
-  PmTurnMode,
-  RunningSlugs,
-  TurnSnapshot,
-} from "./types.js";
+import type { PmScope, PmTurnInput } from "./types.js";
 
 /** A rung handles one kind of turn; every list it does not handle is `none`. */
 export const NO_TURN_INPUTS = {

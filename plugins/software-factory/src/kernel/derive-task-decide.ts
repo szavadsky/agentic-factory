@@ -156,7 +156,6 @@ function approveSignal(
     state,
     resume?.kind === "past-step" ? resume.index : state.stepIndex,
     true,
-    null,
   );
 }
 
@@ -174,7 +173,6 @@ function grantGateFix(
   state.gateLastCall = false;
   state.mergeFix = resume?.kind === "merge";
   state.changesPending = false;
-  state.cleanlinessRevision = false;
   state.pendingChecks = null;
   state.stepIndex = 0;
   state.phase = context.firstStep;

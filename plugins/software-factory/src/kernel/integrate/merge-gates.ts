@@ -3,7 +3,7 @@
 import { ensureWorktreeSetup } from "../../core/checks/setup.js";
 import type { CheckResult } from "../../core/checks/types.js";
 import { makeCause } from "../cause.js";
-import { CLEANLINESS_CHECK } from "../cleanliness.js";
+import { clearFaultTarget, setupFaultTarget } from "../fault-policy.js";
 import {
   advisoryChecks,
   isInfraCheck,
@@ -19,7 +19,7 @@ import { finishChecks, finishWithInfraError, startChecks } from "../record.js";
 import type { Cause, KernelRuntime, StepRecord, TaskFile } from "../types.js";
 import { mergeTreeTuple, removeMergeScratches } from "../worktree.js";
 import { failMerge, judgedChecks } from "./merge.js";
-import type { MergeChecksOutcome, MergePlan, MergeResult } from "./types.js";
+import type { MergeChecksOutcome, MergePlan } from "./types.js";
 
 /** The recorded green run for this tree, when the merge may reuse it. */
 function judgedMergeChecks(
@@ -37,10 +37,7 @@ function judgedMergeChecks(
   const judged = judgedChecks(records, slug, mergedTree, preexisting);
   if (!judged) return undefined;
   return {
-    // Cleanliness reads the base and head, not the tree the merge reused.
-    checks: (judged.checks ?? []).filter(
-      (check) => check.name !== CLEANLINESS_CHECK,
-    ),
+    checks: [...(judged.checks ?? [])],
     testRuntimesFrom: judged.seq,
     skipCause: makeCause(
       "note",
@@ -166,20 +163,18 @@ export async function mergeChecks(
       cwd: scratch,
     });
     if (setup && !setup.ok) {
-      await failMerge(
-        runtime,
-        task,
-        iteration,
-        round,
-        makeCause("setup", setup.error ?? "unknown"),
-        undefined,
-        undefined,
-        undefined,
-        landing.scratchSlot,
-      );
-      return { kind: "failed" };
+      await removeMergeScratches(runtime, landing.scratchSlot);
+      return {
+        kind: "infra",
+        infra: {
+          kind: "infra",
+          cause: "setup",
+          details: setup.error ?? "unknown",
+        },
+      };
     }
   }
+  clearFaultTarget(runtime, "setup", setupFaultTarget(runtime));
   return settleMergeChecks(
     runtime,
     task,

@@ -19,8 +19,6 @@ export function startFixRound(
   state.gateFix = false;
   state.gateLastCall = false;
   clearEmptyFixStreak(state);
-  state.cleanlinessRevision = false;
-  state.cleanlinessJustified = false;
   state.mergeFix = false;
   state.verdictCorrection = undefined;
   state.phase = context.firstStep;

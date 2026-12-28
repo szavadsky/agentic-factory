@@ -205,7 +205,6 @@ async function buildRuntime(
   setup: LaunchSetup,
   store: KernelRuntime["store"],
   harnesses: Record<string, Harness>,
-  checked: PreflightResult,
   slowFastMode: SlowFastMode,
   signals: DrainController,
 ): Promise<KernelRuntime> {
@@ -433,7 +432,6 @@ async function prepareRun(
       setup,
       store,
       harnesses,
-      checked,
       slowFastMode,
       signals,
     );

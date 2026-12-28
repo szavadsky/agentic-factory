@@ -38,8 +38,6 @@ export interface TaskReduction {
   gateLastCall?: boolean;
   /** Consecutive zero-edit gate fixes awaiting their second; the gate skip's reminder guard. */
   emptyFixStreak?: number;
-  cleanlinessRevision?: boolean;
-  cleanlinessJustified?: boolean;
   /** A non-authoring verdict turn's unjudged tree delta awaiting correction or justification. */
   verdictEdit?: VerdictEditDelta;
   /** Decide calls this revision already ended. */
@@ -53,8 +51,7 @@ export interface PendingChecks {
   /**
    * An empty fix whose park awaits these checks: green carries on, an
    * identical red parks, a changed set loops the fix. A gate-fix reminder
-   * keeps it for a stray run to settle while the phase stays on the fix
-   * turn; a cleanliness deferral dispatches the checks as today.
+   * keeps it for a stray run to settle while the phase stays on the fix turn.
    */
   emptyFix?: { step: string; round: number };
 }
@@ -110,13 +107,6 @@ export interface ReduceState {
   emptyFixGate?: string[];
   /** Failure snapshot behind the empty-fix streak. */
   emptyFixFailure?: string;
-  cleanlinessRevision: boolean;
-  cleanlinessRevised: boolean;
-  cleanlinessJustified: boolean;
-  /** The finding lines of the cleanliness red awaiting the author's answer. */
-  cleanlinessRedLines: string[];
-  /** The cleanliness finding lines the author's reply accepted. */
-  cleanlinessAccepted: string[];
   /** A non-authoring verdict turn's unjudged tree delta awaiting correction or justification. */
   verdictEdit?: VerdictEditDelta;
   /** Judged tree a verdict-edit correction restored; the exemption from repeating its fingerprint is scoped to that round. */
@@ -163,10 +153,7 @@ export interface ReduceState {
   validateHasFindings: boolean;
 }
 
-/** An empty fix that defers to the checks that follow it. */
-export type DeferredFix = { step: string; round: number };
 export type EmptyDiff =
   | { kind: "none" }
-  | { kind: "deferred" }
   | { kind: "reminder" }
   | { kind: "signal"; evidence: string };

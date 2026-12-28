@@ -2,9 +2,7 @@ import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
 import { FakeHarness, fakeTurnResult } from "../../src/harness/fake/index.js";
-import { derive } from "../../src/kernel/derive.js";
 import { drainAllows } from "../../src/kernel/dispatch-admit.js";
-import { waveEnd } from "../../src/kernel/dispatch-end.js";
 import type {
   DispatchResult,
   DispatchState,
@@ -12,7 +10,6 @@ import type {
 import { PLAN_CHECK_STEP } from "../../src/kernel/plan-check.js";
 import { candidatesSpanEpics } from "../../src/kernel/steward/candidates.js";
 import type { StewardCandidate } from "../../src/kernel/steward/types.js";
-import type { KernelRuntime } from "../../src/kernel/types.js";
 import { ensureTaskWorktree } from "../../src/kernel/worktree.js";
 import { endWave, seedConcernRaise } from "./dev-cicd-dispatch-helpers.js";
 import { waveDispatchState as dispatchState, parked, task } from "./helpers.js";

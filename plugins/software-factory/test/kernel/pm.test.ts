@@ -253,7 +253,7 @@ async function restoresMergedTaskFinishedSpikePMPart3(
 
 function registerPMTurnReconciliationPart1(): void {
   it("ends the iteration after a second validation failure", async () => {
-    const { root, runtime, fake, planPath } = await pmSetup();
+    const { root, runtime, fake } = await pmSetup();
     try {
       fake.script((req, ctx) => {
         fs.writeFileSync(
@@ -309,7 +309,7 @@ function registerPMTurnReconciliationPart1(): void {
 
 function registerPMTurnReconciliationPart2(): void {
   it("restores a merged task and a finished spike the PM touched and reports both", async () => {
-    const { root, runtime, fake, planPath } = await pmSetup();
+    const { root, runtime, fake } = await pmSetup();
     try {
       const scope1 = await restoresMergedTaskFinishedSpikePMPart1(runtime);
       await restoresMergedTaskFinishedSpikePMPart2(runtime, fake, scope1);

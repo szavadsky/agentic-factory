@@ -30,7 +30,6 @@ import {
   goalCheckout,
   makeRuntime,
   runTaskSteps,
-  scriptDecider,
   scriptStallLeave,
   setupFlowRepo,
   whenTurn,

@@ -8,7 +8,7 @@
 import type { StepEnv } from "../acceptance/types.js";
 import { planCancellations } from "../plan-file.js";
 import { absorbOtherWrites } from "../task-writer.js";
-import type { KernelRuntime, State } from "../types.js";
+import type { State } from "../types.js";
 import {
   advanceDepsOnlyBaselines,
   bulletEditFindings,

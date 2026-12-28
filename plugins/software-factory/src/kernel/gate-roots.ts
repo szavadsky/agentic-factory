@@ -11,7 +11,7 @@ import fs from "node:fs";
 import path from "node:path";
 
 /** True for an existing directory; also the shell's `[ -d ]` test. */
-function isExistingDir(target: string): boolean {
+export function isExistingDir(target: string): boolean {
   return fs.statSync(target, { throwIfNoEntry: false })?.isDirectory() ?? false;
 }
 

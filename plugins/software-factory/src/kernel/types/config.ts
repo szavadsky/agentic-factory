@@ -164,11 +164,6 @@ export interface RepoConfig {
    * repo names no route for is the architect's (`leave`).
    */
   parkRoutes?: ParkRoutes;
-  cleanliness?: {
-    maxFileSizeBytes?: number;
-    allowedExtensions?: string[];
-    allowedFiles?: string[];
-  };
   /**
    * Template for landing squash commit messages; absent keeps `factory: merge <slug>`.
    * Supports `{{taskSlug}}`, `{{taskShortDescription}}`,
@@ -273,6 +268,17 @@ export interface AliasTier {
   subscription?: string;
 }
 
+export interface DashboardConfig {
+  /** Whether `factory run` starts the dashboard server beside the launch; defaults to true. */
+  enabled: boolean;
+  /** Bind address; loopback (`127.0.0.1`) by default, wider addresses come from config. */
+  host: string;
+  /** Inclusive start of the port range the server tries to bind. */
+  portMin: number;
+  /** Inclusive end of the port range the server tries to bind. */
+  portMax: number;
+}
+
 export interface RunConfig {
   aliases: Record<string, AliasConfig>;
   /** Base sandbox wrapper applied per turn to harness spawns; git and gates run unwrapped. */
@@ -358,6 +364,8 @@ export interface RunConfig {
     /** Iterations a tester concern may hold non-fix work in `separate`; absent reads as 3. */
     maxSeparateIterations?: number;
   };
+  /** Optional dashboard server settings; absent binds loopback on ports 4340-4399. */
+  dashboard?: DashboardConfig;
 }
 
 /** Whether the factory launches from a git checkout (`repo`) or a workspace folder (`workspace`). */

@@ -232,7 +232,6 @@ function failedTurn(
 
 /** Turns a finished steward turn into the attempt the launch records. */
 async function finishStewardAttempt(
-  runtime: KernelRuntime,
   wtPath: string,
   before: string,
   result: Awaited<ReturnType<typeof runAgentTurn>>,
@@ -438,7 +437,7 @@ async function attemptPrimaryMerge(
     session,
     candidate,
   );
-  return finishStewardAttempt(runtime, ensured.path, before, result);
+  return finishStewardAttempt(ensured.path, before, result);
 }
 
 export async function attemptStewardMerge(

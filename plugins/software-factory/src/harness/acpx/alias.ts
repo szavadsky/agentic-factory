@@ -6,7 +6,6 @@
  */
 
 import { parseJsonLine } from "../../core/json.js";
-import { hostOs } from "../../core/os/index.js";
 import { runProcess } from "../../core/proc.js";
 import { isJsonObject } from "../../kernel/json-schema.js";
 import { scrubSecrets } from "../details.js";

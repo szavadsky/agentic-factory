@@ -17,7 +17,6 @@ import { devCicdGateCatalog } from "./dev-cicd-gates.js";
 import { CUT_GATES_STEP, judgedTree } from "./gate-tree.js";
 import { recordGoalGateRun } from "./gate-identity-ledger.js";
 import {
-  isAdvisoryCheck,
   isCleanupUnresolved,
   isIncompleteGateEvidence,
   isInfraCheck,

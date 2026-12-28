@@ -2,6 +2,8 @@ import path from "node:path";
 import yaml from "yaml";
 import type { GoalLockProbe } from "../cli/types.js";
 import { logger } from "../core/logger.js";
+import { readLeaseStoreStatus } from "../core/lease-store.js";
+import type { LeaseStoreStatus } from "../core/lease-store-types.js";
 import { errorMessage } from "../core/text.js";
 import {
   DASHBOARD_REL_PATH,
@@ -182,6 +184,7 @@ export function buildStatus(input: StatusInput): StatusDocument {
     ...(input.delivery ? { delivery: input.delivery } : {}),
     ...(input.runLog ? { runLog: input.runLog } : {}),
     ...(input.stop ? { stop: input.stop } : {}),
+    ...(input.leases ? { leases: input.leases } : {}),
   };
 }
 
@@ -212,6 +215,26 @@ async function readStatusHolds(store: ArtifactStore): Promise<Hold[]> {
   }
 }
 
+/** Active machine-wide leases and declaration conflicts; omitted when empty or unreadable. */
+function readStatusLeases(): LeaseStoreStatus | undefined {
+  try {
+    const status = readLeaseStoreStatus();
+    if (
+      status.holds.length === 0 &&
+      status.waiting.length === 0 &&
+      status.conflicts.length === 0
+    ) {
+      return undefined;
+    }
+    return status;
+  } catch (err) {
+    logger.warn(
+      `[factory] lease store unreadable for status: ${errorMessage(err)}`,
+    );
+    return undefined;
+  }
+}
+
 /** Derives the snapshot from the goal's current task files and records. */
 export async function collectStatus(
   source: StatusSource,
@@ -222,6 +245,7 @@ export async function collectStatus(
   const state = derive(tasks, records, source.flows, source.gateCatalog);
   const roleByStep = rolesByStep(source.flows);
   const running = inFlightSlugs(records, source.goalLock);
+  const leases = readStatusLeases();
   return buildStatus({
     goal: path.basename(source.store.goalDir),
     state,
@@ -232,6 +256,7 @@ export async function collectStatus(
     mailbox: await readStatusMailbox(source.store),
     holds: await readStatusHolds(source.store),
     ...(stop ? { stop } : {}),
+    ...(leases ? { leases } : {}),
     delivery: await readDeliveryRows(source.store),
     runLog: await latestRunLog(source.store.recordsDir),
     account: cachedAccounting(

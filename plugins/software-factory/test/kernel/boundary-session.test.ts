@@ -3,7 +3,6 @@ import fs from "node:fs";
 import path from "node:path";
 import { FakeHarness, fakeTurnResult } from "../../src/harness/fake/index.js";
 import { runBoundary } from "../../src/kernel/boundary.js";
-import { formatCause } from "../../src/kernel/cause.js";
 import { PLAN_REVIEW_STEP } from "../../src/kernel/plan-review.js";
 import {
   cleanup,
@@ -164,7 +163,7 @@ async function startsEveryPlanReviewFreshDiscardsPart2(
     return fakeTurnResult(req);
   });
   harness.script(
-    (req, ctx) => {
+    (req, _ctx) => {
       reviewSessions.push(req.session?.id);
       return fakeTurnResult(req, {
         stop: { kind: "infra", cause: "quota" },

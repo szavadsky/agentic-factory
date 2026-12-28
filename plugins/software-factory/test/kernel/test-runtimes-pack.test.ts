@@ -14,7 +14,7 @@ import { finishChecks, startChecks } from "../../src/kernel/record.js";
 import { testRuntimeComparison } from "../../src/kernel/test-runtimes.js";
 import { recordDirName } from "../../src/kernel/store/folder-records.js";
 import { makeTmp } from "../helpers/tmp.js";
-import { basePackInput, runtimeWith, script, task } from "./helpers.js";
+import { basePackInput, runtimeWith, script } from "./helpers.js";
 import {
   cleanupFlowRepo,
   makeRuntime,

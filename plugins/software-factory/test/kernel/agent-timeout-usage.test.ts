@@ -125,7 +125,7 @@ describe("wall-bounded streamed usage and attempts", () => {
     const runtime = makeRuntime(root, fake);
     await runtime.store.ensureLayout();
     try {
-      fake.script(async (req, ctx) => {
+      fake.script(async (_req, ctx) => {
         ctx.streamUsage({ in: 40, out: 10 });
         ctx.streamUsage({ in: 90, out: 35, costUsd: 0.05 });
         setTimeout(() => {

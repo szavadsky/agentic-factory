@@ -1,0 +1,1 @@
+Add a machine-wide SQLite lease store (`acquireLease`, `LeaseRequest`, async disposable `Lease`) with process-identity eviction, priority/fairness queueing, repo vs machine scopes, and conflict reporting in status.

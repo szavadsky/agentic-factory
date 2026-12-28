@@ -12,7 +12,6 @@ import type { TmpRepo } from "../helpers/tmp-repo.js";
 import { causeText, task } from "./helpers.js";
 import {
   cleanupFlowRepo,
-  type FlowRepoOptions,
   makeRuntime,
   setupFlowRepo,
   whenTurn,

@@ -7,16 +7,11 @@
 import type { CheckResult } from "../core/checks/types.js";
 import { makeCause } from "./cause.js";
 import { DEFAULT_CHANGE_REQUESTS } from "./change-request-default.js";
-import type {
-  PendingChecks,
-  TaskReduction,
-  TerminalFact,
-} from "./derive-types.js";
+import type { TerminalFact } from "./derive-types.js";
 import { attributedFailures, checksAttributed, isInfraCheck } from "./gates.js";
 import { agentSteps, isAdjudicatorStep } from "./review.js";
 import { SPIKE_REPORT_CHECK, spikeReportPath } from "./spike-report.js";
 import type {
-  Cause,
   FlowDefinition,
   StepRecord,
   TaskFile,
@@ -232,31 +227,6 @@ export function parkedGateNames(
       : name,
   );
   return names.join(", ") || "failing checks";
-}
-
-/**
- * The distinct finding lines a cleanliness red reports. The check's output is
- * a set of finding lines, not a step position: the same line is the same
- * finding across turns, and a new line is a new one.
- */
-export function cleanlinessLines(red: readonly CheckResult[]): string[] {
-  const lines = red
-    .filter((check) => check.name === "cleanliness")
-    .flatMap((check) => check.output.split("\n"))
-    .map((line) => line.trim())
-    .filter(Boolean);
-  return [...new Set(lines)];
-}
-
-/** Whether the red's every cleanliness line is one the author's reply accepted. */
-export function everyCleanlinessLineAccepted(
-  red: readonly CheckResult[],
-  accepted: readonly string[],
-): boolean {
-  const lines = cleanlinessLines(red);
-  if (lines.length === 0) return false;
-  const acceptedLines = new Set(accepted);
-  return lines.every((line) => acceptedLines.has(line));
 }
 
 /** Whether the follow-up red names the same actionable set as the red that sent the fix. */

@@ -32,6 +32,7 @@ import {
   steerGoal,
 } from "../commands.js";
 import { canaryCommand } from "../canary.js";
+import { dashboardCommand } from "../commands/dashboard.js";
 import { rotateCommand } from "../commands/rotate.js";
 import { unpackCommand } from "../commands/unpack.js";
 import { validateCommand } from "../commands/validate-command.js";
@@ -389,6 +390,7 @@ const COMMANDS: Record<string, CommandHandler> = {
   canary: canaryCommand,
   init: initCommand,
   status: statusCommand,
+  dashboard: dashboardCommand,
   stats: statsCommand,
   clean: cleanCommand,
   records: recordsCommand,

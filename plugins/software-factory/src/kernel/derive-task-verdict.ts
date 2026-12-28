@@ -4,11 +4,7 @@
  * starts the next fix round below it.
  */
 import { phaseAfter } from "./derive-task-facts.js";
-import type {
-  DeferredFix,
-  ReduceContext,
-  ReduceState,
-} from "./derive-types.js";
+import type { ReduceContext, ReduceState } from "./derive-types.js";
 import {
   clearEmptyFixStreak,
   raisePendingSignal,
@@ -37,7 +33,6 @@ export function applyAnswer(
   state: ReduceState,
   idx: number,
   answeredReview: boolean,
-  deferred: DeferredFix | null,
 ): void {
   state.replyOnlyFix = answeredReview;
   state.changesPending = false;
@@ -47,7 +42,6 @@ export function applyAnswer(
     state.pendingChecks = {
       nextIndex: state.stepIndex,
       mergeAfter: state.mergeFix,
-      ...(deferred ? { emptyFix: deferred } : {}),
     };
     state.phase = "checks";
     return;
@@ -67,10 +61,6 @@ function advanceAfterQa(
   state.gateFix = false;
   state.gateLastCall = false;
   clearEmptyFixStreak(state);
-  state.cleanlinessRevision = false;
-  // The accepted cleanliness finding and its justification stay: QA accepting
-  // the tree does not re-judge a red the author already answered, and the
-  // reviewer must still see the reply that held it.
   state.mergeFix = false;
   state.changesPending = false;
   // The checks before QA already judged this tree: do not spend a second run
@@ -97,8 +87,6 @@ function advancePastStep(
   state.gateFix = false;
   state.gateLastCall = false;
   clearEmptyFixStreak(state);
-  state.cleanlinessRevision = false;
-  state.cleanlinessJustified = false;
   state.mergeFix = false;
   state.changesPending = false;
   state.verdictCorrection = undefined;
@@ -248,8 +236,6 @@ function applyValidateReview(
   state.gateFix = false;
   state.gateLastCall = false;
   clearEmptyFixStreak(state);
-  state.cleanlinessRevision = false;
-  state.cleanlinessJustified = false;
   state.mergeFix = false;
   state.pendingChecks = null;
   state.changesPending = true;
@@ -322,8 +308,6 @@ function applyChanges(
   state.gateFix = false;
   state.gateLastCall = false;
   clearEmptyFixStreak(state);
-  state.cleanlinessRevision = false;
-  state.cleanlinessJustified = false;
   state.mergeFix = false;
   state.pendingChecks = null;
   state.changesPending = true;

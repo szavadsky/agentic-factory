@@ -9,6 +9,13 @@ import { errorMessage } from "../core/text.js";
 import { makeCause } from "./cause.js";
 import { reloadConfigsIfChanged } from "./config-reload.js";
 import { classifyInfraFault } from "./fault-class.js";
+import { settleSetupFault } from "./dispatch-setup-fault.js";
+import {
+  FAULT_RETRY_COUNT,
+  isFaultDown,
+  isRetryableFaultCause,
+  setupFaultTarget,
+} from "./fault-policy.js";
 import type { DispatchState, InfraFault } from "./dispatch-types.js";
 import type { ActionSlotHolds, AgentLease } from "./flow-types.js";
 import type { TaskActionResult } from "./flow.js";
@@ -121,10 +128,18 @@ function kernelExceptionEvidence(
   return lines.join("\n");
 }
 
+function faultBucket(storedCause: string): "outage" | "setup" | "crash" {
+  if (classifyInfraFault(storedCause) === "outage") return "outage";
+  const at = storedCause.indexOf(":");
+  const head = (at < 0 ? storedCause : storedCause.slice(0, at)).trim();
+  return head === "setup" ? "setup" : "crash";
+}
+
 /**
- * Records one fault for its slug. An outage cause earns the next backoff;
- * once every delay is spent, or for a crash-class cause, the slug is frozen
- * for the launch. The backoff index resets when the fault class changes.
+ * Records one fault for its slug. An outage or setup cause earns the next
+ * growing-pause backoff; once every delay is spent, once the step is marked
+ * down, or for a crash-class cause, the slug stops retrying for the launch.
+ * The backoff index resets when the fault class changes.
  */
 export function noteInfra(
   state: DispatchState,
@@ -134,17 +149,20 @@ export function noteInfra(
 ): void {
   const prev = state.infra.get(slug);
   const storedCause = details ? `${cause}: ${details}` : cause;
-  const faultClass = classifyInfraFault(storedCause);
+  const bucket = faultBucket(storedCause);
   const retries =
-    prev !== undefined && classifyInfraFault(prev.cause) === faultClass
-      ? prev.retries
-      : 0;
+    prev !== undefined && faultBucket(prev.cause) === bucket ? prev.retries : 0;
+  const down =
+    bucket === "setup" &&
+    isFaultDown(state.runtime, "setup", setupFaultTarget(state.runtime));
   const fault: InfraFault = {
     cause: storedCause,
     retries,
     due: false,
     retry:
-      faultClass === "outage" && retries < INFRA_REDISPATCH_DELAYS_MS.length,
+      !down &&
+      isRetryableFaultCause(storedCause) &&
+      retries < FAULT_RETRY_COUNT,
   };
   state.infra.set(slug, fault);
 }
@@ -338,6 +356,14 @@ async function executeAndRecord(
     const ended = agentStop(result);
     if (ended?.reason === "cancelled" && hasStopFile(state.runtime)) {
       state.infra.delete(action.slug);
+    } else if (ended?.reason === "infra" && ended.cause === "setup") {
+      await settleSetupFault(
+        state,
+        action,
+        taskState,
+        ended.details,
+        noteInfra,
+      );
     } else {
       settleEnded(state, action.slug, ended);
     }

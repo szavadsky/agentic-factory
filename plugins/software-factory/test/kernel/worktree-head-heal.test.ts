@@ -205,7 +205,7 @@ describe("task worktree HEAD heal", () => {
       await writeTask(runtime, file);
       const ensured = await ensureTaskWorktree(runtime, file);
       const first = commitIn(repo, ensured.path, "one.txt", "one\n");
-      const tip = commitIn(repo, ensured.path, "two.txt", "two\n");
+      commitIn(repo, ensured.path, "two.txt", "two\n");
       repo.git(["checkout", "--detach", first], { cwd: ensured.path });
 
       // Preflight warns in the launch log instead of refusing the launch;

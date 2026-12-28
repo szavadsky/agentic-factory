@@ -98,7 +98,7 @@ function registerTaskReadPurePart1(): void {
       const beforeFiles = fs.readdirSync(store.tasksDir, { recursive: true });
 
       // This should NOT write anything
-      const tasks = await store.listTasks();
+      await store.listTasks();
 
       const afterFiles = fs.readdirSync(store.tasksDir, { recursive: true });
 

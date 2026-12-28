@@ -4,7 +4,6 @@ import path from "node:path";
 import {
   FakeHarness,
   type FakeTurnHandler,
-  fakeTurnIdentity,
   fakeTurnResult,
 } from "../../src/harness/fake/index.js";
 import { derive } from "../../src/kernel/derive.js";
@@ -14,7 +13,6 @@ import { expectDispatch, recordsDirForGoal } from "./e2e-helpers.js";
 import { cause } from "./helpers.js";
 import {
   digestScoutTurn,
-  digestSteerId,
   queueDigestSteer,
   setupRepo,
   silenceWarn,

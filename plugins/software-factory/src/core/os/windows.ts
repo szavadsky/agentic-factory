@@ -21,7 +21,6 @@ import { logger } from "../logger.js";
 import { scriptPath } from "../package-root.js";
 import { normalizedDirs, pathApi, priorityApi, signalApi } from "./shared.js";
 import type {
-  LockingProcess,
   Os,
   OsPrimitives,
   OsProcess,

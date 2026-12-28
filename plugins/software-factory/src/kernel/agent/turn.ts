@@ -7,6 +7,11 @@ import type { ServedUsage, Usage } from "../../harness/types.js";
 import { addUsage, reportsUsage } from "../../harness/usage.js";
 import { narrowingAdvisories } from "../acceptance/advisory.js";
 import { acceptanceFindings, planEditFindings } from "../acceptance/checks.js";
+import {
+  clearEmptyDelivery,
+  markEmptyDeliveryAttempts,
+  recordEmptyDelivery,
+} from "../fault-policy.js";
 import { hasStopFile } from "../launch-bounds.js";
 import type { OutcomeSource } from "../outcome.js";
 import {
@@ -235,6 +240,15 @@ export async function assessTurn(
       ...planEditFindings(state.facts.planEdit, delivered.outcome),
     );
   }
+  if (
+    !isHalted(state.stop) &&
+    state.outcome !== null &&
+    !state.outcomeAbsent &&
+    state.findings.length === 0
+  ) {
+    const activeTier = state.spec.target.tiers[state.tierIndex];
+    if (activeTier) clearEmptyDelivery(state.runtime, activeTier);
+  }
 }
 
 /** The template and marker for the ask this repair round sends. */
@@ -345,6 +359,30 @@ export async function repairLoop(state: AgentTurnState): Promise<void> {
     state.repairs += 1;
     await assessTurn(state, true);
     while (afterRepairMissingOutcome(state)) {
+      const failedTier = state.spec.target.tiers[state.tierIndex];
+      if (failedTier) {
+        let fromIndex = state.attempts.length;
+        while (fromIndex > 0) {
+          const attempt = state.attempts[fromIndex - 1];
+          if (
+            !attempt ||
+            attempt.model.id !== failedTier.model.id ||
+            (attempt.harness !== undefined &&
+              attempt.harness !== failedTier.harness.id) ||
+            (attempt.model.effort !== undefined &&
+              attempt.model.effort !== failedTier.model.effort)
+          ) {
+            break;
+          }
+          fromIndex -= 1;
+        }
+        markEmptyDeliveryAttempts(state.attempts, fromIndex);
+        recordEmptyDelivery(
+          state.runtime,
+          failedTier,
+          state.spec.meta.slug ?? state.spec.meta.step,
+        );
+      }
       const edited = await worktreeHasEdits(
         state.spec.cwd,
         state.spec.meta.base,

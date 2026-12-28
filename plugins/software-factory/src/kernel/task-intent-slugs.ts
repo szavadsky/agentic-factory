@@ -1,7 +1,7 @@
 import type { StepEnv } from "./acceptance/types.js";
 import { resolveGoalIntent } from "./intent-slugs.js";
 import { isFrozenStatus } from "./pm/reconcile.js";
-import type { KernelRuntime, TaskFile, TaskStatus } from "./types.js";
+import type { TaskFile, TaskStatus } from "./types.js";
 
 function isImmutableStatus(status: TaskStatus | undefined): boolean {
   return (

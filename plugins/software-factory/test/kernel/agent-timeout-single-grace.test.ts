@@ -64,7 +64,6 @@ describe("one settle grace per timed-out or cancelled turn", () => {
   it("drops the session of an orphan that never settles within the grace", async () => {
     const root = makeTmp("timeout-drop-session-");
     const graceMs = 80;
-    const wallMs = 50;
     const session: SessionRef = {
       harness: "hanging",
       id: "sess-1",

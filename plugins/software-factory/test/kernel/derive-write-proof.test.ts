@@ -1,6 +1,5 @@
 import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
-import path from "node:path";
 import { fakeTurnResult } from "../../src/harness/fake/index.js";
 import { makeCause } from "../../src/kernel/cause.js";
 import { derive } from "../../src/kernel/derive.js";

@@ -1,0 +1,1 @@
+Unified fault policy retries setup and outage faults with growing pauses bounded by config, consults the infra agent once after three identical faults, and replaces legs that repeatedly deliver nothing without charging tasks.

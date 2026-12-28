@@ -6,7 +6,6 @@
 
 import { makeCause } from "./cause.js";
 import type {
-  PendingChecks,
   ReduceContext,
   ReduceState,
   SignalResume,
@@ -20,7 +19,7 @@ import {
   isValidateReviewStep,
 } from "./review.js";
 import { launchKindOf } from "./metrics.js";
-import type { Cause, FlowStep, PendingSignal, StepRecord } from "./types.js";
+import type { Cause, PendingSignal, StepRecord } from "./types.js";
 import { verdictEditEvidence } from "./verdict-edit.js";
 
 export function createReduceState(
@@ -39,11 +38,6 @@ export function createReduceState(
     gateLastCall: false,
     gateFixCount: 0,
     emptyFixStreak: 0,
-    cleanlinessRevision: false,
-    cleanlinessRevised: false,
-    cleanlinessJustified: false,
-    cleanlinessRedLines: [],
-    cleanlinessAccepted: [],
     mergeFix: false,
     changesPending: false,
     replyOnlyFix: false,

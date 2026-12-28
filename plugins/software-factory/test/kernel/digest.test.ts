@@ -2,9 +2,7 @@ import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
 import { makeTmp } from "../helpers/tmp.js";
-import { Repo } from "../../src/core/git/repo.js";
 import { FakeHarness, fakeTurnResult } from "../../src/harness/fake/index.js";
-import type { Usage } from "../../src/harness/types.js";
 import { postDigestSteer, writeLaunchDigest } from "../../src/kernel/digest.js";
 import {
   DEFAULT_ROLE_BY_STEP,
@@ -12,17 +10,9 @@ import {
 } from "../../src/kernel/metrics.js";
 import { writePriceCache } from "../../src/kernel/openrouter.js";
 import type { PriceTable } from "../../src/kernel/pricing.js";
-import { loadPrompts } from "../../src/kernel/prompts.js";
-import { createFolderStore } from "../../src/kernel/store.js";
-import type {
-  KernelRuntime,
-  ProcessConfig,
-  RepoConfig,
-  RunConfig,
-} from "../../src/kernel/types.js";
+import type { KernelRuntime } from "../../src/kernel/types.js";
 import { usage } from "../helpers/usage.js";
 import { digestCostRows, runtimeFor } from "./digest-fixtures.js";
-import { TEST_ARCHITECTURE, TEST_BOUNDARY } from "./helpers.js";
 import { promptWithFolder } from "./launch-folder-helpers.js";
 
 describe("launch digest", () => {

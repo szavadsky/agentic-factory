@@ -6,7 +6,7 @@ import { derive } from "../../src/kernel/derive.js";
 import { runDispatch } from "../../src/kernel/dispatch.js";
 import type { StepRecord } from "../../src/kernel/types.js";
 import { noBound } from "../helpers/consult-bound.js";
-import { causeText, task } from "./helpers.js";
+import { task } from "./helpers.js";
 import { runDispatchScenario } from "./scenario-helpers.js";
 import {
   DEFAULT_ALIASES,
