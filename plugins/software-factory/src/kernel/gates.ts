@@ -7,6 +7,8 @@ import { hostOs } from "../core/os/index.js";
 import type { HostPlatform } from "../core/os/types.js";
 import type { ProcessResult } from "../core/proc.js";
 import type { RunBudget } from "../core/run-budget-types.js";
+import { TIMING_CONCERNS_PATH_ENV } from "../core/test-durations.js";
+import type { FlowSlowdownConcern } from "../core/test-durations-types.js";
 import { errorMessage } from "../core/text.js";
 import {
   AcquireAborted,
@@ -36,6 +38,7 @@ import {
   gateFlakePath,
   gateReportPaths,
   gateStartCause,
+  gateTimingConcernsPath,
   gateWaitInfraCheck,
   isAdvisoryCheck,
   isCleanupUnresolved,
@@ -44,6 +47,7 @@ import {
   normaliseGateReports,
   readGateFlakes,
   readGateReports,
+  readGateTimingConcerns,
 } from "./gates-normalise.js";
 import {
   gateFailureIdentities,
@@ -132,9 +136,14 @@ function gateSummary(
   reportDecides: boolean,
   capture: GateCapture,
   runBudget?: RunBudget,
+  timingConcernCount = 0,
 ): string {
   const suffix = note ? `; note: ${note}` : "";
-  if (ok) return `pass${suffix}`;
+  const timingSuffix =
+    timingConcernCount > 0
+      ? `; ${timingConcernCount} timing ${timingConcernCount === 1 ? "concern" : "concerns"}`
+      : "";
+  if (ok) return `pass${timingSuffix}${suffix}`;
   if (res.timedOut)
     return `timed out after ${Number(
       gateRunWallSec(gate, platform, runBudget).toPrecision(4),
@@ -190,6 +199,51 @@ function readFlakes(flakePath: string | undefined): {
   }
 }
 
+/** Advisory timing concerns a runner left, or the fault that made them unreadable. */
+function readTimingConcerns(timingConcernsPath: string | undefined): {
+  concerns: FlowSlowdownConcern[];
+  note?: string;
+} {
+  if (!timingConcernsPath) return { concerns: [] };
+  try {
+    return { concerns: readGateTimingConcerns(timingConcernsPath) };
+  } catch (error) {
+    return {
+      concerns: [],
+      note: errorMessage(error),
+    };
+  }
+}
+
+/** Clears stale sidecars and prepares the gate command's report/sidecar env. */
+function prepareGateSidecars(
+  gate: GateConfig,
+  cwd: string,
+  extraEnv?: Record<string, string | undefined>,
+) {
+  const paths = gateReportPaths(gate, cwd);
+  for (const file of Object.values(paths)) {
+    if (file) fs.rmSync(file, { force: true });
+  }
+  const flakePath = gateFlakePath(gate, cwd);
+  if (flakePath) fs.rmSync(flakePath, { force: true });
+  const timingConcernsPath = gateTimingConcernsPath(gate, cwd);
+  if (timingConcernsPath) fs.rmSync(timingConcernsPath, { force: true });
+  const commandEnv: Record<string, string | undefined> = {
+    ...(extraEnv ?? {}),
+    ...(paths.junit ? { FACTORY_JUNIT_PATH: paths.junit } : {}),
+    ...(paths.sarif ? { FACTORY_SARIF_PATH: paths.sarif } : {}),
+    ...(flakePath ? { FACTORY_FLAKE_PATH: flakePath } : {}),
+    ...(timingConcernsPath
+      ? { [TIMING_CONCERNS_PATH_ENV]: timingConcernsPath }
+      : {}),
+    ...(paths.conditions
+      ? { FACTORY_RUN_CONDITIONS_PATH: paths.conditions }
+      : {}),
+  };
+  return { flakePath, timingConcernsPath, commandEnv };
+}
+
 /**
  * Runs one gate as declared and records what it produced. A declared report is
  * written to its worktree-relative path — `junit` and `sarif` are also
@@ -207,21 +261,11 @@ async function runGateUnheld(
   os?: GateOs,
 ): Promise<DeclaredGateRun> {
   const platform = os?.platform ?? hostOs().platform;
-  const paths = gateReportPaths(gate, cwd);
-  for (const file of Object.values(paths)) {
-    if (file) fs.rmSync(file, { force: true });
-  }
-  const flakePath = gateFlakePath(gate, cwd);
-  if (flakePath) fs.rmSync(flakePath, { force: true });
-  const commandEnv: Record<string, string | undefined> = {
-    ...(extraEnv ?? {}),
-    ...(paths.junit ? { FACTORY_JUNIT_PATH: paths.junit } : {}),
-    ...(paths.sarif ? { FACTORY_SARIF_PATH: paths.sarif } : {}),
-    ...(flakePath ? { FACTORY_FLAKE_PATH: flakePath } : {}),
-    ...(paths.conditions
-      ? { FACTORY_RUN_CONDITIONS_PATH: paths.conditions }
-      : {}),
-  };
+  const { flakePath, timingConcernsPath, commandEnv } = prepareGateSidecars(
+    gate,
+    cwd,
+    extraEnv,
+  );
   try {
     const {
       result: res,
@@ -240,6 +284,9 @@ async function runGateUnheld(
     let testRunConditions: TestRunConditions | undefined;
     let note = reports.note;
     const { flaky, error: flakeError } = readFlakes(flakePath);
+    const { concerns: timingConcerns, note: timingNote } =
+      readTimingConcerns(timingConcernsPath);
+    if (timingNote) note ??= timingNote;
     try {
       const normalised = await normaliseGateReports(
         gate,
@@ -287,6 +334,7 @@ async function runGateUnheld(
           reports.reportDecides,
           capture,
           runBudget,
+          timingConcerns.length,
         ),
         output: capped.output,
         fingerprint: fingerprintText(
@@ -316,6 +364,7 @@ async function runGateUnheld(
           testRunConditions,
           cleanup,
           runBudget,
+          timingConcerns,
         ),
       },
     };

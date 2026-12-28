@@ -11,7 +11,10 @@ import {
   HOST_SPEED_PATH_ENV,
 } from "../src/core/host-speed.js";
 import { RUN_BUDGET_ENV, RUN_WAITS_PATH_ENV } from "../src/core/run-budget.js";
-import { TEST_DURATIONS_PATH_ENV } from "../src/core/test-durations.js";
+import {
+  TEST_DURATIONS_PATH_ENV,
+  TIMING_CONCERNS_PATH_ENV,
+} from "../src/core/test-durations.js";
 import {
   TEST_SLOT_HELD_ENV,
   TEST_SLOT_RUNNER_ENV,
@@ -66,6 +69,7 @@ export function testEnvSet(): Record<string, string | undefined> {
     [TEST_SLOT_RUNNER_ENV]: "1",
     FACTORY_JUNIT_PATH: undefined,
     FACTORY_FLAKE_PATH: undefined,
+    [TIMING_CONCERNS_PATH_ENV]: undefined,
     FACTORY_SLOT_REFUSAL_PATH: undefined,
     FACTORY_SETTLEMENT_PATH: undefined,
     FACTORY_SETTLEMENT_TOKEN: undefined,

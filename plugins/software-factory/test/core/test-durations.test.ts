@@ -3,10 +3,18 @@ import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import {
+  FLOW_HISTORY_MAX_SAMPLES,
+  FLOW_SLOWDOWN_MIN_SAMPLES,
   TEST_DURATIONS_PATH_ENV,
   emptyTestDurations,
+  evaluateFlowSlowdown,
+  flowKey,
+  formatFlowSlowdownConcern,
+  isE2eTestFile,
   normalizeTestFile,
+  parseTimingConcerns,
   readTestDurations,
+  recordFlowTimings,
   recordTestTimings,
   resolveTestDurationsPath,
   testDurationsPath,
@@ -135,5 +143,180 @@ describe("test duration persistence", () => {
       resolveTestDurationsPath(pkg, { [TEST_DURATIONS_PATH_ENV]: "   " }),
     ).toBe(testDurationsPath(pkg));
     expect(resolveTestDurationsPath(pkg, {})).toBe(testDurationsPath(pkg));
+  });
+});
+
+describe("end-to-end flow durations and slowdown detection", () => {
+  it("identifies e2e test files and ignores non-e2e files", () => {
+    expect(isE2eTestFile("test/cli/e2e.test.ts")).toBe(true);
+    expect(isE2eTestFile("./test/harness/sandbox-e2e.test.ts")).toBe(true);
+    expect(isE2eTestFile("test\\kernel\\saga-e2e.test.ts")).toBe(true);
+    expect(isE2eTestFile("flow-e2e.test.js")).toBe(true);
+    expect(isE2eTestFile("test/core/host-speed.test.ts")).toBe(false);
+    expect(isE2eTestFile("test/kernel/e2e-helpers.ts")).toBe(false);
+    expect(isE2eTestFile("test/cli/canary.test.ts")).toBe(false);
+  });
+
+  it("persists only valid e2e flow samples with host speed and caps history", () => {
+    const root = makeTmp("flow-durations-persist-");
+    const store = path.join(root, "durations.json");
+    writeTestDurations(store, {
+      version: 1,
+      files: { "test/cli/e2e.test.ts": { durationMs: 1000, hostSlowdown: 1 } },
+    });
+
+    for (let i = 0; i < FLOW_HISTORY_MAX_SAMPLES + 5; i += 1) {
+      recordFlowTimings({
+        storePath: store,
+        observations: [
+          {
+            file: "./test/cli/e2e.test.ts",
+            name: "init and run",
+            durationMs: 1000 + i,
+          },
+          {
+            file: "test/cli/e2e.test.ts",
+            name: "zero time",
+            durationMs: 0,
+          },
+          {
+            file: "test/cli/e2e.test.ts",
+            name: "negative time",
+            durationMs: -10,
+          },
+          {
+            file: "test/core/unit.test.ts",
+            name: "ignored",
+            durationMs: 500,
+          },
+        ],
+        hostSlowdown: 2,
+      });
+    }
+
+    const saved = readTestDurations(store);
+    expect(saved.files["test/cli/e2e.test.ts"]).toEqual({
+      durationMs: 1000,
+      hostSlowdown: 1,
+    });
+    const key = flowKey("test/cli/e2e.test.ts", "init and run");
+    expect(saved.flows?.[key]).toHaveLength(FLOW_HISTORY_MAX_SAMPLES);
+    expect(saved.flows?.[key]?.at(-1)).toEqual({
+      durationMs: 1000 + FLOW_HISTORY_MAX_SAMPLES + 4,
+      hostSlowdown: 2,
+    });
+    expect(
+      saved.flows?.[flowKey("test/cli/e2e.test.ts", "zero time")]?.[0],
+    ).toEqual({
+      durationMs: 1,
+      hostSlowdown: 2,
+    });
+    expect(
+      saved.flows?.[flowKey("test/cli/e2e.test.ts", "negative time")],
+    ).toBeUndefined();
+    expect(
+      saved.flows?.[flowKey("test/core/unit.test.ts", "ignored")],
+    ).toBeUndefined();
+  });
+
+  it("waits for minimum samples, respects usual spread, and normalizes by host speed", () => {
+    const flow = "test/cli/e2e.test.ts > main flow";
+    const warmup = Array.from(
+      { length: FLOW_SLOWDOWN_MIN_SAMPLES - 1 },
+      () => ({
+        durationMs: 1000,
+        hostSlowdown: 1,
+      }),
+    );
+    expect(evaluateFlowSlowdown(flow, 10_000, 1, warmup)).toBeUndefined();
+
+    // Identical samples (MAD=0): relative floor (50%) prevents jitter false alarms.
+    const tight = [
+      { durationMs: 1000, hostSlowdown: 1 },
+      { durationMs: 1000, hostSlowdown: 1 },
+      { durationMs: 1000, hostSlowdown: 1 },
+    ];
+    expect(evaluateFlowSlowdown(flow, 1400, 1, tight)).toBeUndefined();
+    // 3x wall on a 3x slower host normalizes to 1000ms -> no concern.
+    expect(evaluateFlowSlowdown(flow, 3000, 3, tight)).toBeUndefined();
+    // 6x wall on a 2x slower host normalizes to 3000ms -> concern!
+    const slowed = evaluateFlowSlowdown(flow, 6000, 2, tight);
+    expect(slowed).toMatchObject({
+      flow,
+      durationMs: 6000,
+      hostSlowdown: 2,
+      normalizedMs: 3000,
+      baselineMedianMs: 1000,
+      baselineMadMs: 0,
+      thresholdMs: 1500,
+      sampleCount: 3,
+    });
+    expect(formatFlowSlowdownConcern(slowed!)).toContain(flow);
+    expect(formatFlowSlowdownConcern(slowed!)).toContain("hostSpeed=2.00x");
+
+    // Wide spread: median 1500, MAD 300 -> threshold 1500 + 3*300 = 2400.
+    const noisy = [
+      { durationMs: 1000, hostSlowdown: 1 },
+      { durationMs: 1200, hostSlowdown: 1 },
+      { durationMs: 1500, hostSlowdown: 1 },
+      { durationMs: 1800, hostSlowdown: 1 },
+      { durationMs: 2000, hostSlowdown: 1 },
+    ];
+    expect(evaluateFlowSlowdown(flow, 2300, 1, noisy)).toBeUndefined();
+    expect(evaluateFlowSlowdown(flow, 2500, 1, noisy)?.thresholdMs).toBe(2400);
+
+    // Sub-50ms fast flow: absolute 50ms floor suppresses timer noise.
+    const tiny = [
+      { durationMs: 10, hostSlowdown: 1 },
+      { durationMs: 12, hostSlowdown: 1 },
+      { durationMs: 11, hostSlowdown: 1 },
+    ];
+    expect(evaluateFlowSlowdown(flow, 50, 1, tiny)).toBeUndefined();
+    expect(evaluateFlowSlowdown(flow, 80, 1, tiny)?.thresholdMs).toBe(61);
+  });
+
+  it("drops malformed flow entries when reading and validates timing concern JSON", () => {
+    const root = makeTmp("flow-durations-invalid-");
+    const store = path.join(root, "durations.json");
+    fs.writeFileSync(
+      store,
+      JSON.stringify({
+        version: 1,
+        files: {},
+        flows: {
+          "a-e2e.test.ts > ok": [
+            { durationMs: 100, hostSlowdown: 2 },
+            { durationMs: -5, hostSlowdown: 1 },
+            "bad",
+            { durationMs: 200, hostSlowdown: 0 },
+          ],
+          "b-e2e.test.ts > empty": "not-an-array",
+        },
+      }),
+    );
+    expect(readTestDurations(store).flows).toEqual({
+      "a-e2e.test.ts > ok": [
+        { durationMs: 100, hostSlowdown: 2 },
+        { durationMs: 200, hostSlowdown: 1 },
+      ],
+    });
+
+    const valid = [
+      {
+        flow: "a-e2e.test.ts > flow",
+        durationMs: 3000,
+        hostSlowdown: 1,
+        normalizedMs: 3000,
+        baselineMedianMs: 1000,
+        baselineMadMs: 0,
+        thresholdMs: 1500,
+        sampleCount: 3,
+      },
+    ];
+    expect(parseTimingConcerns(JSON.stringify(valid))).toEqual(valid);
+    expect(() => parseTimingConcerns("{}")).toThrow("JSON array");
+    expect(() => parseTimingConcerns('[{"flow":""}]')).toThrow(
+      "invalid fields",
+    );
   });
 });

@@ -86,6 +86,8 @@ export interface ParsedCase {
   status: "pass" | "fail" | "skip";
   /** The file the report recorded for this case, when it names one. */
   file?: string;
+  /** Case duration in milliseconds when the report carries a finite non-negative `time` (seconds). */
+  durationMs?: number;
   /** True when the failure element reports a timeout. */
   timedOut?: boolean;
 }

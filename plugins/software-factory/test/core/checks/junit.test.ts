@@ -74,9 +74,24 @@ describe("parseJunit", () => {
   it("reads a pytest-shaped report: classname is the file, error is a failure", () => {
     const report = parseJunit(PYTEST);
     expect(report.cases).toEqual([
-      { name: "test_add", status: "pass", file: "tests.test_calc" },
-      { name: "test_sub", status: "fail", file: "tests.test_calc" },
-      { name: "test_div", status: "fail", file: "tests.test_calc" },
+      {
+        name: "test_add",
+        status: "pass",
+        file: "tests.test_calc",
+        durationMs: 1,
+      },
+      {
+        name: "test_sub",
+        status: "fail",
+        file: "tests.test_calc",
+        durationMs: 2,
+      },
+      {
+        name: "test_div",
+        status: "fail",
+        file: "tests.test_calc",
+        durationMs: 3,
+      },
     ]);
     expect(failedTests(report)).toEqual([
       "tests.test_calc > test_sub",
@@ -86,12 +101,22 @@ describe("parseJunit", () => {
 
   it("reads jest-junit's and cargo's reports", () => {
     expect(parseJunit(JEST).cases).toEqual([
-      { name: "sum › adds", status: "pass", file: "src/sum.test.js" },
-      { name: "sum › subtracts", status: "fail", file: "src/sum.test.js" },
+      {
+        name: "sum › adds",
+        status: "pass",
+        file: "src/sum.test.js",
+        durationMs: 10,
+      },
+      {
+        name: "sum › subtracts",
+        status: "fail",
+        file: "src/sum.test.js",
+        durationMs: 10,
+      },
     ]);
     expect(parseJunit(CARGO).cases).toEqual([
-      { name: "tests::alpha", status: "pass", file: "pkg" },
-      { name: "tests::beta", status: "fail", file: "pkg" },
+      { name: "tests::alpha", status: "pass", file: "pkg", durationMs: 1 },
+      { name: "tests::beta", status: "fail", file: "pkg", durationMs: 2 },
     ]);
   });
 
@@ -101,6 +126,30 @@ describe("parseJunit", () => {
     );
     expect(report.cases).toEqual([]);
     expect(report.suiteFailed).toBe(true);
+  });
+
+  it("parses non-negative finite testcase time attributes into durationMs", () => {
+    const report = parseJunit(
+      '<testsuites><testsuite name="t" file="test/a.test.ts">' +
+        '<testcase name="positive" file="test/a.test.ts" time="1.25" />' +
+        '<testcase name="zero" file="test/a.test.ts" time="0" />' +
+        '<testcase name="negative" file="test/a.test.ts" time="-0.5" />' +
+        '<testcase name="bad" file="test/a.test.ts" time="nope" />' +
+        '<testcase name="absent" file="test/a.test.ts" />' +
+        "</testsuite></testsuites>",
+    );
+    expect(report.cases).toEqual([
+      {
+        name: "positive",
+        status: "pass",
+        file: "test/a.test.ts",
+        durationMs: 1250,
+      },
+      { name: "zero", status: "pass", file: "test/a.test.ts", durationMs: 0 },
+      { name: "negative", status: "pass", file: "test/a.test.ts" },
+      { name: "bad", status: "pass", file: "test/a.test.ts" },
+      { name: "absent", status: "pass", file: "test/a.test.ts" },
+    ]);
   });
 
   it("reads a skipped case as skip, not as a pass", () => {

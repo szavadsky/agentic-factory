@@ -180,13 +180,14 @@ describe("tests gate timeout-only retries", () => {
       "re-running 1 timed-out case(s) (attempt 2/3)",
     );
     const parsed = parseJunit(fs.readFileSync(report, "utf8"));
-    expect(parsed.cases).toEqual([
+    expect(parsed.cases).toMatchObject([
       {
         name: "times out once then passes",
         status: "pass",
         file: "timeout-once.test.ts",
       },
     ]);
+    expect(parsed.cases[0]?.durationMs).toBeGreaterThanOrEqual(0);
     expect(parsed.suiteFailed).toBe(false);
     const records = JSON.parse(fs.readFileSync(flakes, "utf8"));
     expect(records).toHaveLength(1);

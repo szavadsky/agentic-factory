@@ -77,6 +77,7 @@ import {
   isTestFileArg,
   printRunBudget,
   recordRunDurations,
+  recordRunFlowDurations,
   resolveRunWall,
 } from "./run-tests-limit.js";
 import { createRunnerHostSpeed } from "./run-tests-host-speed.js";
@@ -107,6 +108,7 @@ import {
   listTestFiles,
   omitSkipped,
 } from "../src/core/test-suites.js";
+import { TIMING_CONCERNS_PATH_ENV } from "../src/core/test-durations.js";
 
 const WORKERS = testWorkers();
 
@@ -149,6 +151,14 @@ if (flakePath) {
   fs.mkdirSync(path.dirname(flakePath), { recursive: true });
   // A clean run must not inherit the previous run's record.
   fs.rmSync(flakePath, { force: true });
+}
+const declaredTimingConcerns = process.env[TIMING_CONCERNS_PATH_ENV];
+const timingConcernsPath = declaredTimingConcerns
+  ? path.resolve(declaredTimingConcerns)
+  : undefined;
+if (timingConcernsPath) {
+  fs.mkdirSync(path.dirname(timingConcernsPath), { recursive: true });
+  fs.rmSync(timingConcernsPath, { force: true });
 }
 const slotRefusalPath = declaredSlotRefusalPath();
 const settlementPath = declaredSettlementPath();
@@ -406,6 +416,16 @@ try {
     console.error(formatSkippedOnlyFiles(reportLabel, finalCheck.skippedOnly));
   }
   const report = finalCheck.report;
+  if (report) {
+    recordRunFlowDurations({
+      cwd: process.cwd(),
+      report,
+      reportBase,
+      hostSlowdown: sweepHostSpeed.slowdown,
+      concernsPath: timingConcernsPath,
+      env: process.env,
+    });
+  }
   if (
     report?.suiteFailed ||
     report?.cases.some((test) => test.status === "fail")

@@ -69,7 +69,11 @@ function collectCases(
     const file =
       node.attributes.file || inheritedFile || node.attributes.classname;
     const { status, timedOut } = caseStatus(node);
+    const timeSec = numericReportAttribute(node, "time");
     const parsed: ParsedCase = file ? { name, status, file } : { name, status };
+    if (timeSec !== undefined && timeSec >= 0) {
+      parsed.durationMs = timeSec * 1000;
+    }
     if (timedOut) parsed.timedOut = true;
     cases.push(parsed);
     return;

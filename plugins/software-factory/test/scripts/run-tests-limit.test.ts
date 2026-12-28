@@ -11,8 +11,8 @@ import {
 import {
   HOST_SPEED_MEASUREMENT_ENV,
   HOST_SPEED_PATH_ENV,
-  type HostSpeedMeasurement,
 } from "../../src/core/host-speed.js";
+import { hostSpeed } from "../helpers/host-speed.js";
 import {
   readTestDurations,
   TEST_DURATIONS_PATH_ENV,
@@ -25,25 +25,6 @@ import { makeTmp } from "../helpers/tmp.js";
 
 const PACKAGE = path.resolve(import.meta.dir, "../..");
 const RUNNER = path.join(PACKAGE, "scripts", "run-tests.ts");
-
-function hostSpeed(slowdown: number): HostSpeedMeasurement {
-  const operation = (medianMs: number) => ({
-    medianMs,
-    samplesMs: [medianMs, medianMs, medianMs],
-    baselineMs: 10,
-    slowdown,
-  });
-  return {
-    slowdown,
-    elapsedMs: 10,
-    measuredAt: "2026-01-01T00:00:00.000Z",
-    operations: {
-      processStart: operation(1),
-      diskWrite: operation(1),
-      gitCommit: operation(1),
-    },
-  };
-}
 
 function writePassingTest(root: string, name: string): void {
   fs.writeFileSync(

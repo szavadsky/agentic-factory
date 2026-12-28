@@ -14,6 +14,7 @@ import type {
   GateLoad,
 } from "./gates-types.js";
 import type { RunBudget } from "../core/run-budget-types.js";
+import type { FlowSlowdownConcern } from "../core/test-durations-types.js";
 import type { TestRunConditions } from "./run-conditions-types.js";
 import { GATE_WALL_MS_DETAIL } from "./test-runtimes-types.js";
 import type { GateConfig } from "./types.js";
@@ -110,6 +111,7 @@ export function gateDetails(
   testRunConditions?: TestRunConditions,
   cleanup?: GateCleanupFailure,
   runBudget?: RunBudget,
+  timingConcerns?: readonly FlowSlowdownConcern[],
 ): Record<string, unknown> {
   const details: Record<string, unknown> = {
     roots: [...roots],
@@ -131,6 +133,9 @@ export function gateDetails(
   applyCapture(details, capture);
   if (testRuntimes) details.testRuntimes = testRuntimes;
   if (testRunConditions) details.testRunConditions = testRunConditions;
+  if (timingConcerns && timingConcerns.length > 0) {
+    details.timingConcerns = timingConcerns;
+  }
   if (note) details.note = note;
   const legacyError = flakeError ?? note;
   if (legacyError) details.error = legacyError;
