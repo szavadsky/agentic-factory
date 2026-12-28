@@ -1,7 +1,11 @@
 import { describe, expect, it } from "bun:test";
 import path from "node:path";
+import type { CheckResult } from "../../src/core/checks/types.js";
 import { AcquireTimeoutError, Semaphores } from "../../src/core/semaphores.js";
+import { FakeHarness } from "../../src/harness/fake/index.js";
 import { runDeclaredGate } from "../../src/kernel/gates.js";
+import { execute } from "../../src/kernel/infra-handling-execute.js";
+import type { ApplyOptions } from "../../src/kernel/infra-handling-types.js";
 import {
   carrySemaphoresAcrossReload,
   semaphoresFor,
@@ -13,6 +17,7 @@ import {
   releaseMergeScratchSlot,
 } from "../../src/kernel/worktree/merge-slots.js";
 import { makeTmp } from "../helpers/tmp.js";
+import { cleanupFlowRepo, makeRuntime, setupFlowRepo } from "./s2-helpers.js";
 
 function bundleWith(semaphores: { name: string; max: number }[]): ConfigBundle {
   return {
@@ -78,6 +83,50 @@ describe("semaphore retune across config reload", () => {
     const after = bundleWith([{ name: "tests-gate", max: 5 }]);
     carrySemaphoresAcrossReload(before, after);
     expect(semaphoresFor(after).limit("tests-gate")).toBe(5);
+  });
+
+  it("keeps live holders counting across an infra retry config reload", async () => {
+    const { repo, goal } = setupFlowRepo({
+      gates: [{ id: "tests", command: "exit 0" }],
+    });
+    const runtime = await makeRuntime(repo, goal, {
+      fake: new FakeHarness({ id: "fake" }),
+    });
+    const hold = semaphoresFor(runtime.configs).tryAcquire(["overall"]);
+    expect(hold).toBeDefined();
+    const red: CheckResult = {
+      name: "tests",
+      ok: false,
+      summary: "timeout",
+      output: "",
+      fingerprint: "timeout",
+    };
+    try {
+      const result = await execute(
+        {
+          runtime,
+          iteration: 1,
+          source: "checks",
+          slug: "a",
+          worktree: runtime.paths.goalCheckout,
+          checks: [red],
+          red: [red],
+          incident: { verdict: "infra", handling: "retry" },
+          preexisting: new Set<string>(),
+        } as unknown as ApplyOptions,
+        { handling: "retry" },
+        ["tests"],
+        [],
+      );
+      expect(result.infra).toBeUndefined();
+      expect(semaphoresFor(runtime.configs).held("overall")).toBe(1);
+      expect(
+        semaphoresFor(runtime.configs).tryAcquire(["overall"]),
+      ).toBeUndefined();
+    } finally {
+      hold?.();
+      cleanupFlowRepo(repo);
+    }
   });
 
   it("rejects an invalid retune set without changing the pool", async () => {
