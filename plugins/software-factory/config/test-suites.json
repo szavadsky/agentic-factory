@@ -13,6 +13,7 @@
         "test/cli/launch-crash-bound.test.ts",
         "test/cli/launch-stop-and-infra.test.ts",
         "test/cli/lease.test.ts",
+        "test/cli/lease-backpressure.test.ts",
         "test/cli/lease-script.test.ts",
         "test/cli/log-level.test.ts",
         "test/cli/usage.test.ts",

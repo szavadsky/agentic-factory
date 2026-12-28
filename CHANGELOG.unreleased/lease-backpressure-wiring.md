@@ -1,0 +1,1 @@
+- `factory lease run`/`acquire` honor configured backpressure rules from repo config across processes.
