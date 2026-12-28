@@ -24,7 +24,7 @@ export function parseSilentMinutes(text: string): number | undefined {
 }
 
 /** The largest setTimeout delay; a declared wait beyond it re-arms at the range. */
-const MAX_TIMER_DELAY_MS = 2_147_483_647;
+export const MAX_TIMER_DELAY_MS = 2_147_483_647;
 
 /**
  * A declared `Silent N` wait in ms, clamped to the timer range so an absurd N

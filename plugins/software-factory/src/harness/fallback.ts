@@ -47,6 +47,9 @@ export function isOutageCause(cause: string): boolean {
 /** Readiness timeout details: the provider never became ready to take the turn. */
 const READINESS_TIMEOUT = /readiness|\bready\b/i;
 
+/** Response timeout details: a silent turn ended before responding. */
+const RESPONSE_TIMEOUT = /^response timeout \d+ms exceeded\b/i;
+
 /** Whether an infra fault (cause plus optional details) is an outage. */
 export function isOutageFault(cause: string, details?: string): boolean {
   return (
@@ -64,13 +67,22 @@ export function isReadinessTimeout(stop: Stop | undefined): boolean {
   );
 }
 
+/** Whether a stop is a response timeout rather than a bare/no-progress/abort timeout. */
+export function isResponseTimeout(stop: Stop | undefined): boolean {
+  return (
+    stop?.kind === "infra" &&
+    stop.cause === "timeout" &&
+    RESPONSE_TIMEOUT.test(stop.details ?? "")
+  );
+}
+
 /** Whether a stop is an outage eligible to wait and retry. */
 export function isOutageStop(stop: Stop | undefined): boolean {
   return stop?.kind === "infra" && isOutageFault(stop.cause, stop.details);
 }
 
 export function isRetryableInfra(stop: Stop): boolean {
-  return isOutageStop(stop);
+  return isOutageStop(stop) || isResponseTimeout(stop);
 }
 
 /**

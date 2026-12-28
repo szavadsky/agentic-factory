@@ -22,6 +22,7 @@ const PS = "/bin/ps";
 const PS_ARGS = ["-axo", "pid=,ppid=,pgid=,stat="] as const;
 const PS_START_ARGS = ["-o", "lstart=", "-p"] as const;
 const PS_STAT_ARGS = ["-o", "stat=", "-p"] as const;
+const PS_COMMAND_ARGS = ["-o", "command=", "-p"] as const;
 const PS_ENV_ARGS = ["eww", "-ax", "-o", "pid=,command="] as const;
 const LSOF = "/usr/sbin/lsof";
 const LSOF_ARGS = ["-a", "-d", "cwd", "-Fpn"] as const;
@@ -155,6 +156,16 @@ export function darwinOs(primitives: OsPrimitives): Os {
   return {
     platform: "darwin",
     processes: () => darwinProcessTable(primitives),
+    processCommand: (pid) => {
+      try {
+        const line = primitives
+          .exec(PS, [...PS_COMMAND_ARGS, String(pid)])
+          .trim();
+        return line === "" ? undefined : { line };
+      } catch {
+        return undefined;
+      }
+    },
     lockingProcesses: (paths) => darwinLockingProcesses(primitives, paths),
     processStartTime: (pid) => {
       try {

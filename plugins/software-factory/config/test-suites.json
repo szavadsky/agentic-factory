@@ -815,6 +815,7 @@
         "test/harness/acpx-zero-usage-classification.test.ts",
         "test/harness/acpx-zero-usage.test.ts",
         "test/harness/local-config.test.ts",
+        "test/harness/live-tool-process.test.ts",
         "test/harness/compaction-config.test.ts",
         "test/harness/crash-details.test.ts",
         "test/harness/exit.test.ts",

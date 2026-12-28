@@ -39,6 +39,8 @@ interface SilentRun {
 function silentRun(
   opts: {
     tool?: string;
+    openToolCall?: () => string | undefined;
+    hasLiveProcess?: () => boolean;
     answersDuringTools?: boolean;
     windowMs?: number;
     responseMs?: number;
@@ -63,7 +65,8 @@ function silentRun(
     tiers: new AcpxTierBounds(
       {
         ended: () => over,
-        openToolCall: () => opts.tool,
+        openToolCall: opts.openToolCall ?? (() => opts.tool),
+        hasLiveProcess: opts.hasLiveProcess ?? (() => false),
         timeout: (tier) => {
           over = true;
           run.tiers.clear();
@@ -221,6 +224,74 @@ describe("silence probe", () => {
     expect(run.asked).toHaveLength(1);
     expect(run.notes).toHaveLength(3);
     expect(run.tiers.probeNote).toContain("unprobeable: not supported");
+  });
+
+  it("keeps an open tool call with a live process alive until the abort limit", async () => {
+    const run = silentRun({
+      tool: "build (t1)",
+      hasLiveProcess: () => true,
+      windowMs: 30,
+      abortMs: 220,
+    });
+    expect(await run.ended).toBe("abort");
+    expect(run.asked).toEqual([]);
+    expect(run.notes.at(-1)).toContain(
+      "open tool build (t1) has a live process",
+    );
+  });
+
+  it("never ends an open tool call with a live process on an unanswered probe", async () => {
+    const run = silentRun({
+      tool: "build (t1)",
+      hasLiveProcess: () => true,
+      answersDuringTools: true,
+      windowMs: 30,
+      abortMs: 240,
+    });
+    expect(await run.ended).toBe("abort");
+    expect(run.asked).toHaveLength(1);
+    expect(run.notes.at(-1)).toContain("has a live process");
+  });
+
+  it("resumes no-progress counting once a live process exits with the tool still open", async () => {
+    let live = true;
+    const run = silentRun({
+      tool: "build (t1)",
+      hasLiveProcess: () => live,
+      windowMs: 30,
+      abortMs: 5_000,
+    });
+    expect(await settled(run, 130)).toBe("running");
+    live = false;
+    expect(await run.ended).toBe("no-progress");
+  });
+
+  it("starts the response clock when the last open tool call closes", async () => {
+    let open: string | undefined;
+    const run = silentRun({
+      openToolCall: () => open,
+      responseMs: 60,
+      windowMs: 5_000,
+      abortMs: 10_000,
+    });
+    open = "build (t1)";
+    run.tiers.noteProgress();
+    expect(await settled(run, 100)).toBe("running");
+    open = undefined;
+    run.tiers.noteProgress();
+    expect(await run.ended).toBe("response");
+  });
+
+  it("does not overflow the abort timer when a huge wait is declared", async () => {
+    const run = silentRun({
+      windowMs: 40,
+      abortMs: 500,
+      steer: async (live) => say(live, "Silent 99999 min"),
+    });
+    expect(await settled(run, 200)).toBe("running");
+    run.tiers.clear();
+    expect(run.notes.at(-1)).toBe("reply Silent 99999min");
+    expect(run.deadlines.at(-1)! - Date.now()).toBeGreaterThan(2_000_000_000);
   });
 });
 

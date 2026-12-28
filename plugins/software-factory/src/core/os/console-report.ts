@@ -129,6 +129,19 @@ export class ConsoleReportChannel {
     return this.outcome;
   }
 
+  /** Reads the harness pid written at spawn without consuming the report. */
+  peekPid(): number | undefined {
+    if (this.read) return this.outcome?.harness?.pid;
+    if (this.reportPath === undefined) return undefined;
+    try {
+      return parseConsoleReport(
+        JSON.parse(fs.readFileSync(this.reportPath, "utf8")),
+      )?.pid;
+    } catch {
+      return undefined;
+    }
+  }
+
   /** The harness pid and window the report named; endedAt is 0 until reported. */
   harnessWindow():
     | { pid: number; spawnedAt: number; endedAt: number }

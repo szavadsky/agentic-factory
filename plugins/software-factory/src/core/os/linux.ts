@@ -12,7 +12,13 @@ import {
   sandboxApi,
   signalApi,
 } from "./shared.js";
-import type { LockingProcess, Os, OsPrimitives, OsProcess } from "./types.js";
+import type {
+  LockingProcess,
+  Os,
+  OsPrimitives,
+  OsProcess,
+  ProcessCommand,
+} from "./types.js";
 
 /** The kernel marks a working directory that no longer exists this way. */
 const DELETED_SUFFIX = " (deleted)";
@@ -245,11 +251,26 @@ function linuxLockingProcesses(
   return locking;
 }
 
+/** Exact argv from `/proc/<pid>/cmdline`, or undefined when unreadable or empty. */
+function linuxProcessCommand(
+  primitives: OsPrimitives,
+  pid: number,
+): ProcessCommand | undefined {
+  try {
+    const argv = primitives.readText(`/proc/${pid}/cmdline`).split("\0");
+    while (argv.length > 0 && argv[argv.length - 1] === "") argv.pop();
+    return argv.length > 0 ? { argv } : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
 /** The Linux driver over injected primitives. */
 export function linuxOs(primitives: OsPrimitives): Os {
   return {
     platform: "linux",
     processes: () => linuxProcessTable(primitives),
+    processCommand: (pid) => linuxProcessCommand(primitives, pid),
     lockingProcesses: (paths) => linuxLockingProcesses(primitives, paths),
     processStartTime: (pid) => {
       try {
