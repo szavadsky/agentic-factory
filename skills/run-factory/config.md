@@ -853,9 +853,7 @@ file and key:
 - a `worktreeRoot` or `sessions.dir` inside the repository, or a configured
   root that is not writable.
 
-Blocking findings are those that leave a needed role with no usable leg or a
-needed file unreadable; the remaining non-model findings print as warnings and
-do not fail the command.
+Blocking findings are those that leave a needed role with no usable leg (including a malformed acpx option shape on a harness a needed alias uses) or a needed file unreadable; the remaining non-model findings (unknown acpx option keys and problems on entries no needed alias uses included) print as warnings and do not fail the command.
 
 A scratch run file outside a repo is checked against the process defaults and
 an optional `--repo` fallback; a file inside a repo is checked against that

@@ -137,8 +137,12 @@ export interface AcpxCommandResult {
   stderr: string;
 }
 
-/** One malformed harness-entry option and the message pre-flight reports for it. */
+/**
+ * One harness-entry option problem pre-flight reports, with `"shape"` for a
+ * malformed option and `"unknown"` for a key the harness does not accept.
+ */
 export interface AcpxOptionProblem {
+  kind: "shape" | "unknown";
   key: string;
   message: string;
 }

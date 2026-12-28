@@ -35,27 +35,48 @@ import {
   subscriptionPoolFindings,
   trivialFollowUpFindings,
 } from "./checks.js";
-import { effectiveFlow } from "./effective.js";
+import { aliasStaticLegs, effectiveFlow } from "./effective.js";
 import { requiredAliases, roleAliasFindings } from "./required-aliases.js";
 import { writableRoot } from "./writable.js";
 
+/** Harnesses reachable through the aliases needed by the active flow. */
+function neededHarnessIds(
+  aliases: Record<string, AliasConfig>,
+  needed: ReadonlySet<string>,
+): Set<string> {
+  const harnesses = new Set<string>();
+  for (const alias of needed) {
+    if (!aliases[alias]) continue;
+    for (const harness of aliasStaticLegs(aliases, alias).harnesses) {
+      harnesses.add(harness);
+    }
+  }
+  return harnesses;
+}
+
 /**
  * The acpx adapter reads `options.args`, `options.env` and `options.envAppend`.
- * The shapes are checked here so a launch refuses a malformed or unknown key by
- * its config path, before an adapter is constructed or a child is spawned.
+ * Unknown keys and problems on entries no needed alias uses are warnings; a
+ * malformed shape on an entry a needed alias uses refuses the launch by its
+ * config path, before an adapter is constructed or a child is spawned.
  */
 export function acpxOptionFindings(
   harnesses: Record<string, HarnessConfig> | undefined,
+  aliases: Record<string, AliasConfig>,
+  needed: ReadonlySet<string>,
   file: string,
 ): Finding[] {
+  const neededHarnesses = neededHarnessIds(aliases, needed);
   const findings: Finding[] = [];
   for (const [id, entry] of Object.entries(harnesses ?? {})) {
     if (!entry.acpx) continue;
     for (const problem of acpxOptionProblems(entry.options)) {
+      const blocking = problem.kind === "shape" && neededHarnesses.has(id);
       findings.push({
         file,
         key: `harnesses.${id}.options.${problem.key}`,
         message: problem.message,
+        ...(blocking ? {} : { scope: "warning" as const }),
       });
     }
   }
@@ -411,7 +432,14 @@ export async function configFindings(
   findings.push(
     ...warning(subscriptionPoolFindings(configs.run.aliases, files.run)),
   );
-  findings.push(...acpxOptionFindings(configs.run.harnesses, files.run));
+  findings.push(
+    ...acpxOptionFindings(
+      configs.run.harnesses,
+      configs.run.aliases,
+      new Set(effective.needed.keys()),
+      files.run,
+    ),
+  );
   findings.push(...resourceMinimumFindings(configs, files.repo));
 
   // A task type owns its flow and output schema. A type naming either one
