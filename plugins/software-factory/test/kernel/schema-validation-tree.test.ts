@@ -251,3 +251,97 @@ describe("direct schema-validation run", () => {
     }
   });
 });
+
+describe("missing named roots", () => {
+  it("fails on a missing packageRoot and names it", async () => {
+    const root = makeTmp("schema-missing-pkg-");
+    const missing = path.join(root, "no-such-pkg");
+    try {
+      const result = await schemaCheck({
+        packageRoot: missing,
+        artifactRoot: root,
+        treeRoot: root,
+      });
+      expect(result.code).toBe(1);
+      expect(result.err.join("\n")).toContain(missing);
+      expect(result.out.join("\n")).not.toContain(
+        path.join(missing, "config", "process.yaml"),
+      );
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  it("fails on a missing treeRoot and names it", async () => {
+    const root = makeTmp("schema-missing-tree-");
+    const missing = path.join(root, "no-such-tree");
+    try {
+      const result = await schemaCheck({
+        packageRoot: PACKAGE_ROOT,
+        artifactRoot: root,
+        treeRoot: missing,
+      });
+      expect(result.code).toBe(1);
+      expect(result.err.join("\n")).toContain(missing);
+      expect(result.out.join("\n")).not.toContain(
+        path.join(missing, ".factory"),
+      );
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  it("fails on a missing artifactRoot and names it without duplicating tree", async () => {
+    const root = makeTmp("schema-missing-art-");
+    const missing = path.join(root, "no-such-artifacts");
+    try {
+      const result = await schemaCheck({
+        packageRoot: PACKAGE_ROOT,
+        artifactRoot: missing,
+      });
+      expect(result.code).toBe(1);
+      expect(result.err).toHaveLength(1);
+      expect(result.err[0]).toContain(missing);
+      expect(result.out.join("\n")).not.toContain(
+        path.join(missing, ".factory"),
+      );
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  it("fails when a named root is a file rather than a directory", async () => {
+    const root = makeTmp("schema-file-root-");
+    const file = path.join(root, "not-a-dir");
+    fs.writeFileSync(file, "");
+    try {
+      const result = await schemaCheck({
+        packageRoot: PACKAGE_ROOT,
+        artifactRoot: root,
+        treeRoot: file,
+      });
+      expect(result.code).toBe(1);
+      expect(result.err.join("\n")).toContain(file);
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  it("keeps an absent optional FACTORY_RUN_CONFIG as a printed line", async () => {
+    const root = makeTmp("schema-absent-run-");
+    const absent = path.join(root, "ops", "absent.yaml");
+    try {
+      const result = await schemaCheck({
+        packageRoot: PACKAGE_ROOT,
+        artifactRoot: root,
+        treeRoot: root,
+        runConfig: "ops/absent.yaml",
+      });
+      expect(result.code).toBe(0);
+      expect(result.err).toEqual([]);
+      expect(result.out.join("\n")).toContain(`not present: ${absent}`);
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+    }
+  });
+});
