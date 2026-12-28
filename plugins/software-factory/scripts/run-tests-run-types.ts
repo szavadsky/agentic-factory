@@ -9,8 +9,10 @@ import type { Lease } from "../src/core/lease-store-types.js";
 export interface BunRunContext {
   /** The timings file the sweep updates; the retry does not. */
   timingsPath: string;
-  /** Suite deadline in `performance.now()` ms; a run gets only what remains. May be `Infinity` for an unbounded run. */
-  deadlineAt: number;
+  /** Active run budget in milliseconds; recorded waits are excluded. */
+  budgetMs: number;
+  /** Shared wait-event log; recorded waits pause the run budget. */
+  waitsPath?: string;
   /** Aborted when the runner is interrupted, killing the run's tree. */
   signal: AbortSignal;
   /** Measured host slowdown (>= 1) forwarded via FACTORY_HOST_SPEED_SLOWDOWN. */
@@ -30,10 +32,12 @@ export interface BunRunResult {
 export interface RetryRunOptions {
   file: string;
   testNamePattern: string;
-  retryStarted: number;
   timingsPath: string;
   reportPath: string;
-  wallDeadlineAt: number;
+  /** Active budget remaining in the run wall when the retry starts. */
+  remainingMs: number;
+  /** Shared wait-event log; recorded waits pause the retry budget. */
+  waitsPath?: string;
   signal: AbortSignal;
   workers: number;
   hostSpeedSlowdown: number;

@@ -5,6 +5,7 @@ import {
   type Finding,
   type FindingOverflow,
 } from "../core/checks/findings.js";
+import { LEASE_WAIT_TIMEOUT_EXIT_CODE } from "../core/lease-store.js";
 import { errorMessage } from "../core/text.js";
 import type { ProcessResult } from "../core/proc.js";
 import type { HostPlatform } from "../core/os/types.js";
@@ -103,6 +104,21 @@ export function captureSuffix(capture: GateCapture): string {
   return capture.displayTruncated ? "; output truncated for display" : "";
 }
 
+function gateFaultCause(
+  gate: GateConfig,
+  platform: HostPlatform,
+  fault: NonNullable<ReturnType<typeof hostFault>>,
+  res: ProcessResult,
+  runBudget?: RunBudget,
+): string {
+  if (fault === "timeout") {
+    return `timed out after ${Number(gateRunWallSec(gate, platform, runBudget).toPrecision(4))}s`;
+  }
+  if (fault === "killed") return killedSummary(res);
+  if (fault === "lease-wait") return "lease wait timed out";
+  return gateStartCause(res.stderr, res.code ?? 1);
+}
+
 /** A gate is green on a clean exit, and on a deciding report with no error. */
 export function gatePassed(
   res: ProcessResult,
@@ -198,6 +214,7 @@ export function gateSummary(
       gateRunWallSec(gate, platform, runBudget).toPrecision(4),
     )}s`;
   if (res.code === 126 || res.code === 127) return `exit ${res.code}`;
+  if (res.code === LEASE_WAIT_TIMEOUT_EXIT_CODE) return "lease wait timed out";
   const fault = hostFault(res);
   if (fault === "killed") return killedSummary(res);
   if (fault === "start")
@@ -235,15 +252,14 @@ export function gateDetails(
   const fault = res && hostFault(res);
   if (res && fault) {
     details.kind = "infra";
-    details.cause =
-      fault === "timeout"
-        ? `timed out after ${Number(gateRunWallSec(gate, platform, runBudget).toPrecision(4))}s`
-        : fault === "killed"
-          ? killedSummary(res)
-          : gateStartCause(res.stderr, res.code ?? 1);
+    details.cause = gateFaultCause(gate, platform, fault, res, runBudget);
   }
   applyGateCleanup(details, cleanup);
-  if (res) details[GATE_WALL_MS_DETAIL] = Math.max(0, res.durationMs);
+  if (res) {
+    const waitedMs = res.waitedMs ?? 0;
+    details[GATE_WALL_MS_DETAIL] = Math.max(0, res.durationMs - waitedMs);
+    if (waitedMs > 0) details.gateQueueWaitMs = waitedMs;
+  }
   if (findings.length > 0) details.findings = findings;
   applyCapture(details, capture);
   if (testRuntimes) details.testRuntimes = testRuntimes;

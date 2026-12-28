@@ -315,6 +315,7 @@ export async function runPromptPhase(
     args: promptArgs(context),
     cwd: context.req.cwd,
     timeouts: context.req.timeouts,
+    waitsPath: context.req.waitsPath,
     parser,
     transcriptPath: acpxTranscriptPath(
       context.runtime.sessionDir,

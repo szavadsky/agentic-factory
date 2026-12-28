@@ -6,6 +6,7 @@
 import {
   acquireLease,
   LeaseAbortedError,
+  LEASE_WAIT_TIMEOUT_EXIT_CODE,
   LeaseWaitTimeoutError,
   releaseLeaseById,
   repoLeaseScope,
@@ -24,8 +25,7 @@ import type { ConfigBundle } from "../../kernel/types.js";
 import type { CliDeps, ParsedArgs } from "../dispatch/types.js";
 import { runCommandUnderLease, signalExitCode } from "./lease-run.js";
 
-/** `EX_TEMPFAIL`: queue wait timed out — an infrastructure fault, never a red gate. */
-export const LEASE_WAIT_TIMEOUT_EXIT_CODE = 75;
+export { LEASE_WAIT_TIMEOUT_EXIT_CODE };
 
 const DEFAULT_WAIT_MS = 300_000;
 const DEFAULT_PRIORITY = 0;

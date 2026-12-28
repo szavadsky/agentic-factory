@@ -3,10 +3,13 @@ import { afterEach, describe, expect, it } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
 import {
+  acquireLease,
   readLeaseStoreStatus,
+  releaseLeaseById,
   repoLeaseScope,
 } from "../../src/core/lease-store.js";
 import { hostOs } from "../../src/core/os/index.js";
+import { RUN_WAITS_PATH_ENV, runWaitsMs } from "../../src/core/run-budget.js";
 import {
   cleanupLeaseTest,
   collect,
@@ -16,7 +19,7 @@ import {
   runFactory,
   writeInput,
 } from "../helpers/lease-cli.js";
-import { readLine } from "../helpers/lease-process.js";
+import { readLine, waitFor } from "../helpers/lease-process.js";
 
 const tempDirs: string[] = [];
 const spawned: ReturnType<typeof Bun.spawn>[] = [];
@@ -104,6 +107,53 @@ describe("factory lease run", () => {
     writeInput(holder, "go\n");
     expect(await holder.exited).toBe(0);
     expect(readLeaseStoreStatus({ dbPath }).holds).toHaveLength(0);
+  });
+
+  it("records a granted queue wait in the shared wait log", async () => {
+    const dir = makeTempDir(tempDirs);
+    const dbPath = path.join(dir, "leases.sqlite");
+    const waitsPath = path.join(dir, "waits.jsonl");
+    fs.writeFileSync(waitsPath, "");
+    const hold = await acquireLease(
+      {
+        semaphores: [{ name: "waitlog", max: 1, declaredIn: "test.yaml" }],
+        priority: 0,
+        waitLimitMs: 5_000,
+      },
+      { dbPath },
+    );
+    try {
+      const waiter = runFactory(
+        ["lease", "acquire", "--semaphore", "waitlog=1", "--wait-ms", "5000"],
+        dbPath,
+        spawned,
+        { env: { [RUN_WAITS_PATH_ENV]: waitsPath } },
+      );
+      await waitFor(
+        () =>
+          readLeaseStoreStatus({ dbPath }).waiting.length === 1
+            ? true
+            : undefined,
+        "waiter queued",
+      );
+      await Bun.sleep(200);
+      expect(runWaitsMs(waitsPath)).toBeGreaterThanOrEqual(150);
+      await hold.release();
+      const result = await collect(waiter);
+      expect(result.code).toBe(0);
+      const leaseId = Number(result.stdout.trim());
+      expect(leaseId).toBeGreaterThan(0);
+      releaseLeaseById(leaseId, { dbPath });
+      const phases = fs
+        .readFileSync(waitsPath, "utf8")
+        .trim()
+        .split("\n")
+        .map((line) => (JSON.parse(line) as { phase: string }).phase);
+      expect(phases).toEqual(["start", "end"]);
+      expect(runWaitsMs(waitsPath)).toBeGreaterThanOrEqual(150);
+    } finally {
+      await hold.release();
+    }
   });
 
   it.skipIf(IS_WIN)(

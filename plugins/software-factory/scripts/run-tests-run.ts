@@ -22,7 +22,7 @@ import {
 import { normalizeTestFile } from "../src/core/test-durations.js";
 import type { CapturedGroup } from "../src/core/types.js";
 import { testEnvSet } from "./run-tests-env.js";
-import { retryDeadlineAt } from "./run-tests-wall.js";
+import { retryBudgetMsFor } from "./run-tests-wall.js";
 import type {
   BunRunContext,
   BunRunResult,
@@ -127,8 +127,8 @@ export async function runBunTest(
   reportPath: string,
   updateTimings: boolean,
 ): Promise<BunRunResult> {
-  const remainingSec = (context.deadlineAt - performance.now()) / 1000;
-  if (remainingSec <= 0) {
+  const remainingMs = Math.max(0, context.budgetMs);
+  if (remainingMs <= 0) {
     return { code: null, signal: null, timedOut: true };
   }
   const seamId = nextSweepSeamId();
@@ -163,7 +163,10 @@ export async function runBunTest(
       },
       seam: seamId,
       signal: context.signal,
-      timeoutSec: Number.isFinite(remainingSec) ? remainingSec : undefined,
+      budget: {
+        limitMs: Math.max(1, Math.round(remainingMs)),
+        ...(context.waitsPath ? { waitsPath: context.waitsPath } : {}),
+      },
       onOutput: (stream, chunk) => {
         (stream === "stderr" ? process.stderr : process.stdout).write(chunk);
       },
@@ -206,17 +209,13 @@ export async function runTimeoutRetry(
   options: RetryRunOptions,
 ): Promise<RetryRunResult> {
   fs.rmSync(options.reportPath, { force: true });
-  const deadlineAt = retryDeadlineAt(
-    options.retryStarted,
-    options.wallDeadlineAt,
-  );
-  const retryBudgetSec = Number.isFinite(deadlineAt)
-    ? Math.max(0, (deadlineAt - options.retryStarted) / 1000)
-    : Number.POSITIVE_INFINITY;
+  const budgetMs = retryBudgetMsFor(options.remainingMs);
+  const retryBudgetSec = budgetMs / 1000;
   const result = await runBunTest(
     {
       timingsPath: options.timingsPath,
-      deadlineAt,
+      budgetMs,
+      waitsPath: options.waitsPath,
       signal: options.signal,
       hostSpeedSlowdown: options.hostSpeedSlowdown,
       lease: options.lease,
@@ -234,4 +233,31 @@ export async function runTimeoutRetry(
     timedOut: result.timedOut,
     retryBudgetSec,
   };
+}
+
+/** Report the gate's wall line with the slowest finished files. */
+export function reportRunWall(options: {
+  activeMs: number;
+  waitedMs: number;
+  suiteName: string | undefined;
+  forwarded: readonly string[];
+  timingsPath: string;
+  workers: number;
+}): void {
+  const slowest = slowestFiles(options.timingsPath, 5)
+    .map(([file, ms]) => `${file} ${(ms / 1000).toFixed(1)}s`)
+    .join(", ");
+  const shape = options.suiteName
+    ? `suite ${options.suiteName}; --parallel=${options.workers}; slowest: ${slowest}`
+    : options.forwarded.length > 0
+      ? `focused; slowest: ${slowest}`
+      : `--parallel=${options.workers}; slowest: ${slowest}`;
+  if (options.waitedMs > 0) {
+    console.error(
+      `tests gate: queue wait ${(options.waitedMs / 1000).toFixed(1)}s`,
+    );
+  }
+  console.error(
+    `tests gate: wall ${(options.activeMs / 1000).toFixed(1)}s (${shape})`,
+  );
 }

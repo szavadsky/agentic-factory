@@ -150,6 +150,8 @@ describe("tests gate runner quarantine", () => {
     delete env.FACTORY_TEST_SLOT_HELD;
     delete env.FACTORY_TEST_SLOT_RUNNER;
     delete env.FACTORY_GATE_CPUS;
+    delete env.FACTORY_RUN_WAITS_PATH;
+    delete env.FACTORY_RUN_BUDGET;
     env.FACTORY_TEST_SLOT_DIR = path.join(
       makeTmp("quarantine-slots-"),
       "slots",

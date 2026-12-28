@@ -29,6 +29,13 @@ export function retryDeadlineAt(
 }
 
 /**
+ * Retry active budget in ms: fixed bound capped by the remaining run budget.
+ */
+export function retryBudgetMsFor(remainingMs: number): number {
+  return Math.min(RETRY_BOUND_SEC * 1000, Math.max(0, remainingMs));
+}
+
+/**
  * Called by a run its wall cut, before it exits. The kernel arms its kill
  * timer just after the deadline it exports, so exiting at that deadline could
  * report a red where the gate timed out: stay for the kill. A no-op when no

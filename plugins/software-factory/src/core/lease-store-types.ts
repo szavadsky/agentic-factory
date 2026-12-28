@@ -214,6 +214,8 @@ export type LeaseOsProbes = Pick<
 export interface AcquireLeaseOptions {
   /** Override the SQLite store file path; defaults to `defaultLeaseStorePath()`. */
   dbPath?: string;
+  /** Explicit shared wait log; defaults to the process environment's log. */
+  waitsPath?: string;
   /** Override OS liveness and identity probes; defaults to `hostOs()`. */
   os?: LeaseOsProbes;
   /** Override the owning process id; defaults to `process.pid`. */

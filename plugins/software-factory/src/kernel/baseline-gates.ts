@@ -3,6 +3,7 @@ import { ensureWorktreeSetup } from "../core/checks/setup.js";
 import type { CheckResult } from "../core/checks/types.js";
 import { fingerprintText } from "../core/fingerprint.js";
 import { git } from "../core/git/exec.js";
+import { LEASE_WAIT_TIMEOUT_EXIT_CODE } from "../core/lease-store.js";
 import type { HostPlatform } from "../core/os/types.js";
 import type { ProcessResult } from "../core/proc.js";
 import type { RunBudget } from "../core/run-budget-types.js";
@@ -62,6 +63,9 @@ function gateCheck(
       check.output,
       check.details,
     );
+  }
+  if (res.code === LEASE_WAIT_TIMEOUT_EXIT_CODE) {
+    return infra(gate.id, "lease wait timed out", check.output, check.details);
   }
   // 126/127 means the command itself could not start: an environment failure,
   // not a verdict on the tree under test.

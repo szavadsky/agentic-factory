@@ -4,13 +4,14 @@
  * child must not inherit from its gate (the report variables name that gate's
  * report, and the skip list applied to its file selection must not leak into
  * a nested runner); those names are deleted explicitly via `testEnvSet`'s
- * `undefined` values.
+ * `undefined` values. The shared wait log is inherited so a waiting test
+ * records its queue wait.
  */
 import {
   HOST_SPEED_MEASUREMENT_ENV,
   HOST_SPEED_PATH_ENV,
 } from "../src/core/host-speed.js";
-import { RUN_BUDGET_ENV, RUN_WAITS_PATH_ENV } from "../src/core/run-budget.js";
+import { RUN_BUDGET_ENV } from "../src/core/run-budget.js";
 import {
   TEST_DURATIONS_PATH_ENV,
   TIMING_CONCERNS_PATH_ENV,
@@ -76,7 +77,6 @@ export function testEnvSet(): Record<string, string | undefined> {
     [HOST_SPEED_PATH_ENV]: undefined,
     [HOST_SPEED_MEASUREMENT_ENV]: undefined,
     [RUN_BUDGET_ENV]: undefined,
-    [RUN_WAITS_PATH_ENV]: undefined,
     [TEST_DURATIONS_PATH_ENV]: undefined,
     [SKIP_TESTS_ENV]: undefined,
     [SKIP_EXCEPT_ENV]: undefined,

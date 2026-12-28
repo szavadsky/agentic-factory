@@ -43,6 +43,8 @@ export interface PromptRunRequest {
   args: string[];
   cwd: string;
   timeouts: TurnRequest["timeouts"];
+  /** Shared wait-event log; recorded queue waits pause the tier timers. */
+  waitsPath?: string;
   parser: AcpxTranscriptParser;
   /** Where the stdout stream is kept; absent keeps none. */
   transcriptPath?: string;

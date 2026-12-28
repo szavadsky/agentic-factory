@@ -262,6 +262,13 @@ export interface TurnRequest {
    */
   timeouts: { responseMs: number; noProgressMs: number; abortMs: number };
   /**
+   * Kernel-supplied path to the shared wait-event log for this turn. Adapters
+   * append harness-side wait events there so the kernel can exclude them from
+   * silence accounting: recorded waits count against none of the turn timeouts
+   * (response, no-progress, abort). Absent means no wait log is shared.
+   */
+  waitsPath?: string;
+  /**
    * Mid-turn silence probe (FI-103): text the adapter sends when no-progress
    * fires on a probeable harness, and the lenient Silent N
    * reply parse. Supplied by the kernel; adapters fall back to shared defaults when absent.

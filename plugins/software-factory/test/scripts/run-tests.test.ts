@@ -34,6 +34,8 @@ function runnerEnv(env: Record<string, string> = {}): NodeJS.ProcessEnv {
   delete result.FACTORY_GATE_CPUS;
   delete result.FACTORY_SUITE_TIMEOUT_SEC;
   delete result.FACTORY_GATE_DEADLINE_AT_MS;
+  delete result.FACTORY_RUN_WAITS_PATH;
+  delete result.FACTORY_RUN_BUDGET;
   return { ...result, ...env };
 }
 

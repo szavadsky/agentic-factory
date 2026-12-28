@@ -2,8 +2,10 @@ import { describe, expect, it } from "bun:test";
 import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
+import { pathToFileURL } from "node:url";
 import {
   encodeRunBudget,
+  runWaitsMs,
   RUN_BUDGET_ENV,
   RUN_WAITS_PATH_ENV,
   type RunBudget,
@@ -196,6 +198,40 @@ describe("computed run limit in the tests runner", () => {
     const saved = readTestDurations(store);
     expect(saved.files["only.test.ts"]?.durationMs).toBeGreaterThan(0);
     expect(fs.existsSync(testDurationsPath(root))).toBe(false);
+  });
+
+  it("excludes a test's lease wait from the handed run budget", () => {
+    const root = makeTmp("run-tests-limit-wait-");
+    const waitsPath = path.join(root, "waits.jsonl");
+    fs.writeFileSync(waitsPath, "");
+    const budgetModule = pathToFileURL(
+      path.resolve(import.meta.dir, "../../src/core/run-budget.ts"),
+    ).href;
+    fs.writeFileSync(
+      path.join(root, "wait.test.ts"),
+      [
+        'import { expect, it } from "bun:test";',
+        `import { beginRunWait } from ${JSON.stringify(budgetModule)};`,
+        'it("waits past the run budget", async () => {',
+        "  const end = beginRunWait();",
+        "  try { await Bun.sleep(3_000); } finally { end(); }",
+        "  expect(1).toBe(1);",
+        "});",
+        "",
+      ].join("\n"),
+    );
+    const run = runRunner(root, ["wait.test.ts"], {
+      [RUN_BUDGET_ENV]: encodeRunBudget({
+        version: 1,
+        limitMs: 2_500,
+        parts: [{ name: "handed", value: "yes" }],
+      }),
+      [RUN_WAITS_PATH_ENV]: waitsPath,
+    });
+    expect(run.code).toBe(0);
+    expect(run.stderr).toContain("tests gate: queue wait");
+    expect(run.stderr).not.toContain("suite deadline");
+    expect(runWaitsMs(waitsPath)).toBeGreaterThanOrEqual(2_900);
   });
 
   it("keeps a non-multiple-of-1000 computed limit exact without a gate deadline", () => {

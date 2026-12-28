@@ -35,6 +35,8 @@ export interface ProcessResult {
   /** Distinct evidence that no process started (synchronous spawn throw or child error before exit), carrying the spawn error message; absent when a process ran, so callers can tell unspawnable from a real exit-1. Kept beside code/stderr, never replacing them. */
   spawnFailed?: string;
   durationMs: number;
+  /** Recorded queue wait ms excluded from active run time. */
+  waitedMs?: number;
   suspendDetected?: boolean;
   suspendGapMs?: number;
   /** Bytes the bounded stream capture dropped from the middle; absent when complete. */

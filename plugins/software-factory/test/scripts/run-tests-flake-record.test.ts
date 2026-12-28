@@ -26,6 +26,8 @@ function run(
       FACTORY_FLAKE_PATH: undefined,
       FACTORY_RUN_CONDITIONS_PATH: undefined,
       FACTORY_GATE_CPUS: undefined,
+      FACTORY_RUN_WAITS_PATH: undefined,
+      FACTORY_RUN_BUDGET: undefined,
       FACTORY_SUITE_TIMEOUT_SEC: undefined,
       FACTORY_GATE_DEADLINE_AT_MS: undefined,
       FACTORY_TIMEOUT_ATTEMPTS: undefined,

@@ -7,7 +7,14 @@ import type {
   TurnRequest,
   TurnResult,
 } from "../../src/harness/types.js";
+import {
+  beginRunWait,
+  runWaitsMs,
+  RUN_WAITS_PATH_ENV,
+} from "../../src/core/run-budget.js";
+import { acquireLease } from "../../src/core/lease-store.js";
 import { turnWithTimeout } from "../../src/kernel/agent/turn-timeout.js";
+import { trackHarnessTimeouts } from "../../src/kernel/flow-timeouts.js";
 import { SPAWN_ALLOWANCE_MS } from "../helpers/host-latency.js";
 import { makeTmp } from "../helpers/tmp.js";
 import { createAcpxStub } from "../harness/acpx-stub.js";
@@ -220,6 +227,154 @@ describe("probe kernel wall", () => {
       });
       expect(elapsed).toBeLessThan(5_000);
     } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  it("excludes recorded waits from the turn wall", async () => {
+    const root = makeTmp("wall-waits-");
+    const dbPath = path.join(root, "leases.sqlite");
+    const waitsPath = path.join(root, "waits.jsonl");
+    fs.writeFileSync(waitsPath, "");
+    const hold = await acquireLease(
+      {
+        semaphores: [{ name: "turnwait", max: 1, declaredIn: "test.yaml" }],
+        priority: 0,
+        waitLimitMs: 5_000,
+      },
+      { dbPath },
+    );
+    try {
+      const waiting: Harness = {
+        id: "waiting",
+        caps: async () => ({}) as never,
+        turn: async (req: TurnRequest) => {
+          expect(req.waitsPath).toBe(waitsPath);
+          const lease = await acquireLease(
+            {
+              semaphores: [
+                { name: "turnwait", max: 1, declaredIn: "test.yaml" },
+              ],
+              priority: 0,
+              waitLimitMs: 5_000,
+            },
+            { dbPath, waitsPath, pollMs: 10 },
+          );
+          await lease.release();
+          return {
+            stop: { kind: "done" },
+            text: "",
+            usage: {
+              in: 0,
+              cacheRead: 0,
+              cacheWrite5m: 0,
+              cacheWrite1h: 0,
+              out: 0,
+              reasoningOut: 0,
+            },
+            model: req.model,
+          };
+        },
+      };
+      const request: TurnRequest = {
+        model: { id: "fake-architect" },
+        cwd: root,
+        prompt: "wait",
+        timeouts: { responseMs: 0, noProgressMs: 0, abortMs: 150 },
+        waitsPath,
+      };
+      const timer = setTimeout(() => void hold.release(), 350);
+      try {
+        const result = await turnWithTimeout(waiting, request, { graceMs: 50 });
+        expect(result.stop.kind).toBe("done");
+        expect(runWaitsMs(waitsPath)).toBeGreaterThanOrEqual(250);
+      } finally {
+        clearTimeout(timer);
+      }
+    } finally {
+      await hold.release();
+      fs.rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  it("does not mark a wrapped turn timed out when its wait exceeds the abort wall", async () => {
+    const root = makeTmp("wall-tracker-wait-");
+    const waitsPath = path.join(root, "waits.jsonl");
+    fs.writeFileSync(waitsPath, "");
+    try {
+      const waiting: Harness = {
+        id: "waiting",
+        caps: async () => ({}) as never,
+        turn: async (req) => {
+          const end = beginRunWait({ [RUN_WAITS_PATH_ENV]: req.waitsPath! });
+          try {
+            await Bun.sleep(350);
+          } finally {
+            end();
+          }
+          return {
+            stop: { kind: "done" },
+            text: "",
+            usage: {
+              in: 0,
+              cacheRead: 0,
+              cacheWrite5m: 0,
+              cacheWrite1h: 0,
+              out: 0,
+              reasoningOut: 0,
+            },
+            model: req.model,
+          };
+        },
+      };
+      const tracker = trackHarnessTimeouts([waiting], { graceMs: 50 });
+      const result = await turnWithTimeout(
+        tracker.harnesses[0]!,
+        {
+          model: { id: "fake-architect" },
+          cwd: root,
+          prompt: "wait",
+          timeouts: { responseMs: 0, noProgressMs: 0, abortMs: 100 },
+          waitsPath,
+        },
+        { graceMs: 50 },
+      );
+      expect(result.stop).toEqual({ kind: "done" });
+      expect(tracker.timedOut()).toBe(false);
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  it("passes the shared wait log to the acpx child environment", async () => {
+    const root = makeTmp("wall-wait-env-");
+    const envFile = path.join(root, "env.json");
+    const waitsPath = path.join(root, "waits.jsonl");
+    const stub = createAcpxStub({ envFile });
+    const harness = new AcpxHarness({
+      retention: "short",
+      id: "agent-a",
+      binary: stub.binary,
+      sessionDir: path.dirname(stub.binary),
+      acpx: { agent: "agent-a" },
+    });
+    try {
+      const request = {
+        model: { id: "fake-host/lamp-mini-free" },
+        cwd: path.dirname(stub.binary),
+        prompt: "Say [[text:PONG]]",
+        timeouts: { responseMs: 0, noProgressMs: 0, abortMs: 5_000 },
+        waitsPath,
+      };
+      const result = await harness.turn(request);
+      expect(result.stop.kind).toBe("done");
+      const env = JSON.parse(fs.readFileSync(envFile, "utf8")) as Record<
+        string,
+        unknown
+      >;
+      expect(env[RUN_WAITS_PATH_ENV]).toBe(waitsPath);
+    } finally {
+      await cleanupStub(stub);
       fs.rmSync(root, { recursive: true, force: true });
     }
   });

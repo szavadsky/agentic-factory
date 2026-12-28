@@ -70,6 +70,8 @@ describe("run-tests-cached with a CI/CD skip list", () => {
               FACTORY_JUNIT_PATH: junit,
               FACTORY_RUN_CONDITIONS_PATH: conditions,
               FACTORY_SKIP_TESTS_PATH: skipFile,
+              FACTORY_RUN_WAITS_PATH: undefined,
+              FACTORY_RUN_BUDGET: undefined,
             },
           },
         );
@@ -98,6 +100,8 @@ describe("run-tests-cached with a CI/CD skip list", () => {
         delete env.FACTORY_TEST_SLOT_RUNNER;
         delete env.FACTORY_RUN_CONDITIONS_PATH;
         delete env.FACTORY_FLAKE_PATH;
+        delete env.FACTORY_RUN_WAITS_PATH;
+        delete env.FACTORY_RUN_BUDGET;
         env.FACTORY_TEST_SLOT_DIR = path.join(dir, "direct-slots");
         env.FACTORY_JUNIT_PATH = junitPath;
         env.FACTORY_SKIP_TESTS_PATH = skipFile;

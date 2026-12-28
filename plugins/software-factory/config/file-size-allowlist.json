@@ -1,3 +1,4 @@
 {
-  "scripts/run-tests-cached.ts": "split-run-tests-cached-ts"
+  "scripts/run-tests-cached.ts": "split-run-tests-cached-ts",
+  "test/cli/lease.test.ts": "split-lease-test-ts"
 }

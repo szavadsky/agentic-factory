@@ -9,11 +9,9 @@
  */
 
 import { Database } from "bun:sqlite";
-import { createHash } from "node:crypto";
 import fs from "node:fs";
 import nodeOs from "node:os";
 import path from "node:path";
-import { canonicalPath, isENOENT } from "./fs.js";
 import { planInitialLease, relevantConflicts } from "./lease-store-acquire.js";
 import {
   createResourceSampler,
@@ -32,6 +30,7 @@ import {
   retryOnBusy,
   withImmediateTransaction,
 } from "./lease-store-db.js";
+export { repoLeaseScope } from "./lease-store-scope.js";
 import {
   finalizeAcquiredLease,
   finishFullyCoveredLease,
@@ -50,6 +49,7 @@ import {
   tryGrantQueue,
   validateAndNormalizeSemaphores,
 } from "./lease-store-queue.js";
+export { LEASE_WAIT_TIMEOUT_EXIT_CODE } from "./lease-store-queue.js";
 import type {
   AcquireLeaseOptions,
   Lease,
@@ -62,6 +62,7 @@ import type {
   ReleaseLeaseOptions,
 } from "./lease-store-types.js";
 import { hostOs } from "./os/index.js";
+import { RUN_WAITS_PATH_ENV, withRunWait } from "./run-budget.js";
 
 export { CONTAINER_LEASE_FILE, LEASE_FILE_ENV, LEASE_TOKEN_ENV };
 export {
@@ -71,6 +72,7 @@ export {
 };
 
 const DEFAULT_POLL_MS = 25;
+
 const LEASE_DB_ENV = "FACTORY_LEASE_DB";
 
 /** Default SQLite store path for the current user on this machine. */
@@ -82,56 +84,6 @@ export function defaultLeaseStorePath(
   const state =
     env.XDG_STATE_HOME || path.join(nodeOs.homedir(), ".local", "state");
   return path.join(state, "factory", "leases.sqlite");
-}
-
-function resolveGitCommonDir(repoRoot: string): string | undefined {
-  const dotGit = path.join(repoRoot, ".git");
-  let stat: fs.Stats;
-  try {
-    stat = fs.statSync(dotGit);
-  } catch (err) {
-    if (isENOENT(err)) return undefined;
-    throw err;
-  }
-  if (stat.isDirectory()) return canonicalPath(dotGit);
-  let text: string;
-  try {
-    text = fs.readFileSync(dotGit, "utf8");
-  } catch (err) {
-    if (isENOENT(err)) return undefined;
-    throw err;
-  }
-  const match = /^gitdir:\s*(.+)$/m.exec(text);
-  if (!match?.[1]) return undefined;
-  const gitDir = path.resolve(repoRoot, match[1].trim());
-  try {
-    const common = fs
-      .readFileSync(path.join(gitDir, "commondir"), "utf8")
-      .trim();
-    return canonicalPath(path.resolve(gitDir, common));
-  } catch (err) {
-    if (!isENOENT(err)) throw err;
-    return canonicalPath(gitDir);
-  }
-}
-
-/**
- * Stable scope key for semaphores declared by a repository so all linked
- * worktrees and launches of that repo share one limit while other repos stay
- * isolated.
- */
-export function repoLeaseScope(repoRoot: string): string {
-  const common = resolveGitCommonDir(repoRoot);
-  const canonical = common ?? canonicalPath(repoRoot);
-  const label =
-    common !== undefined && path.basename(canonical) === ".git"
-      ? path.basename(path.dirname(canonical))
-      : path.basename(canonical);
-  const digest = createHash("sha256")
-    .update(canonical)
-    .digest("hex")
-    .slice(0, 8);
-  return `repo:${label}-${digest}`;
 }
 
 function conflictSignature(
@@ -177,6 +129,7 @@ function resolveAcquireOptions(options: AcquireLeaseOptions) {
     skipLimit,
     signal: options.signal,
     onConflict: options.onConflict,
+    waitsPath: options.waitsPath,
     resources: options.resources,
     inheritable: options.inheritable === true,
   };
@@ -343,13 +296,23 @@ export async function acquireLease(
     }
 
     notifyConflicts(initial.conflicts);
-    const grant =
-      initial.state?.state === "held"
-        ? {
-            grantedAt: initial.state.grantedAt ?? enqueuedAt,
-            conflicts: initial.conflicts,
-          }
-        : await waitForLeaseGrant({
+    let grant: {
+      grantedAt: number;
+      conflicts: readonly LeaseSemaphoreConflict[];
+    };
+    if (initial.state?.state === "held") {
+      grant = {
+        grantedAt: initial.state.grantedAt ?? enqueuedAt,
+        conflicts: initial.conflicts,
+      };
+    } else {
+      const waitEnv =
+        cfg.waitsPath !== undefined
+          ? { [RUN_WAITS_PATH_ENV]: cfg.waitsPath }
+          : process.env;
+      grant = await withRunWait(
+        () =>
+          waitForLeaseGrant({
             db,
             leaseId: initial.id,
             ownerPid: cfg.ownerPid,
@@ -363,7 +326,10 @@ export async function acquireLease(
             signal: cfg.signal,
             notifyConflicts,
             sampleResources,
-          });
+          }),
+        waitEnv,
+      );
+    }
 
     return finalizeAcquiredLease({
       db,

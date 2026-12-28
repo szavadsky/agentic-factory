@@ -16,7 +16,7 @@ type LiveSettle =
 
 /**
  * Waits out a child that outlives the stop it reported, bounded by the yield
- * grace from the turn's return (never past the abort bound). The outcome path is
+ * grace from the turn's return (never past the abort bound's remaining active time). The outcome path is
  * probed between bounded waits, so a late write ends the wait without the
  * child exiting and is never lost at the bound. A harness that cannot report
  * liveness is never waited for; a dead one keeps the fixed settle read that
@@ -34,22 +34,23 @@ export async function settleLiveProcess(
   const abortMs = state.timeouts.abortMs;
   if (abortMs <= 0) return { status: "dead" };
   const startedMs = new Date(state.started.meta.startedAt).getTime();
-  const abortDeadline = startedMs + abortMs;
+  const activeMs = (): number =>
+    state.activeRun
+      ? state.activeRun.activeMs()
+      : Math.max(0, Date.now() - startedMs);
   // The grace runs from the yield (now), not the turn start: a harness that
   // yielded and never exits ends its record within grace, not the wall.
-  const deadline = Math.min(
-    abortDeadline,
-    Date.now() + HARNESS_LIVE_SETTLE_GRACE_MS,
-  );
+  const graceDeadline = Date.now() + HARNESS_LIVE_SETTLE_GRACE_MS;
   for (;;) {
-    const remainingMs = deadline - Date.now();
-    if (remainingMs <= 0) {
+    const abortRemainingMs = abortMs - activeMs();
+    const graceRemainingMs = graceDeadline - Date.now();
+    if (abortRemainingMs <= 0 || graceRemainingMs <= 0) {
       const delivered = readLive();
       if (delivered !== null) return { status: "delivered", delivered };
       // The deadline that expired decides the stop: the grace names itself
       // instead of masquerading as the abort bound.
       state.stop =
-        Date.now() >= abortDeadline
+        abortRemainingMs <= 0
           ? tierTimeoutStop("abort", abortMs)
           : liveSettleTimeoutStop(HARNESS_LIVE_SETTLE_GRACE_MS);
       await reapSeamStrays();
@@ -58,7 +59,7 @@ export async function settleLiveProcess(
     const exited = await waitUntilExit(
       harness,
       state.session,
-      Math.min(OUTCOME_SETTLE_MS, remainingMs),
+      Math.min(OUTCOME_SETTLE_MS, abortRemainingMs, graceRemainingMs),
       state.spec.sleep,
     );
     const delivered = readLive();
@@ -72,7 +73,7 @@ export async function settleLiveProcess(
  * ran out first. A harness with `waitExit` races it against the bound; one with
  * only `isLive` polls that probe, and every path rechecks liveness so a
  * `waitExit` that returned early cannot be trusted. The bound is a slice of the
- * turn's remaining wall so the caller can probe the outcome path in between.
+ * turn's remaining active bound so the caller can probe the outcome path in between.
  */
 async function waitUntilExit(
   harness: Harness,

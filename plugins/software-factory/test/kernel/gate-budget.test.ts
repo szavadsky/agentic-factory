@@ -3,6 +3,10 @@ import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { parseHostSpeedMeasurement } from "../../src/core/host-speed.js";
+import {
+  acquireLease,
+  readLeaseStoreStatus,
+} from "../../src/core/lease-store.js";
 import { parseRunBudget } from "../../src/core/run-budget.js";
 import {
   readTestDurations,
@@ -14,7 +18,10 @@ import {
   gateRunWallSec,
   runGateCommand,
 } from "../../src/kernel/gate-command.js";
+import { isInfraCheck, runDeclaredGate } from "../../src/kernel/gates.js";
 import { shellQuote } from "../../src/kernel/prompts.js";
+import { FACTORY_BIN } from "../helpers/lease-cli.js";
+import { waitFor } from "../helpers/lease-process.js";
 import { makeTmp } from "../helpers/tmp.js";
 
 const PACKAGE_ROOT = path.resolve(import.meta.dir, "../..");
@@ -116,6 +123,33 @@ describe("kernel gate run budget", () => {
         env: { FACTORY_TEST_SLOTS: "1", FACTORY_GATE_CPUS: "1" },
       }),
     ).resolves.toBeUndefined();
+  });
+
+  it("uses a declared gate wall as a run budget without exporting a wall deadline", async () => {
+    const { root } = fixturePackage();
+    const gate = {
+      id: "declared-tests",
+      command: "cd pkg && bun print-budget.ts",
+      timeoutSec: 45,
+    };
+    const run = await runGateCommand(
+      root,
+      gate,
+      gate.command,
+      { FACTORY_TEST_SLOTS: "1", FACTORY_GATE_CPUS: "1" },
+      undefined,
+      healthy,
+    );
+    expect(run.result.code).toBe(0);
+    const printed = JSON.parse(run.result.stdout) as {
+      budget: string | null;
+      deadline: string | null;
+    };
+    expect(printed.deadline).toBeNull();
+    const budget = parseRunBudget(printed.budget as string);
+    expect(run.runBudget).toEqual(budget);
+    expect(budget.limitMs).toBe(45_000);
+    expect(part(budget, "declared")).toBe("45s");
   });
 
   it("counts a suite with no history by the generous default instead of refusing", async () => {
@@ -272,6 +306,90 @@ describe("kernel gate run budget", () => {
       else process.env.HOME = previousHome;
       if (previousUserProfile === undefined) delete process.env.USERPROFILE;
       else process.env.USERPROFILE = previousUserProfile;
+    }
+  });
+
+  it("counts a gate's lease queue wait separately from its active wall", async () => {
+    const root = makeTmp("gate-wait-budget-");
+    const dbPath = path.join(root, "leases.sqlite");
+    const marker = path.join(root, "ran.txt");
+    const hold = await acquireLease(
+      {
+        semaphores: [{ name: "waitgate", max: 1, declaredIn: "test.yaml" }],
+        priority: 0,
+        waitLimitMs: 5_000,
+      },
+      { dbPath },
+    );
+    try {
+      const cli = `${shellQuote(process.execPath)} ${shellQuote(FACTORY_BIN)}`;
+      const inner = shellQuote(
+        `require("node:fs").writeFileSync(${JSON.stringify(marker)}, "ran")`,
+      );
+      const command = `${cli} lease run --semaphore waitgate=1 --wait-ms 5000 -- ${shellQuote(process.execPath)} -e ${inner}`;
+      const running = runDeclaredGate(
+        root,
+        { id: "wait-gate", command, timeoutSec: 2.5 },
+        undefined,
+        undefined,
+        { FACTORY_LEASE_DB: dbPath },
+      );
+      await waitFor(
+        () =>
+          readLeaseStoreStatus({ dbPath }).waiting.length === 1
+            ? true
+            : undefined,
+        "gate lease waiter queued",
+      );
+      await Bun.sleep(2_800);
+      await hold.release();
+      const run = await running;
+      expect(run.res.code).toBe(0);
+      expect(run.check.ok).toBe(true);
+      expect(fs.readFileSync(marker, "utf8")).toBe("ran");
+      expect(run.res.waitedMs ?? 0).toBeGreaterThanOrEqual(2_500);
+      const details = run.check.details as Record<string, unknown>;
+      expect(details.gateQueueWaitMs).toBeGreaterThanOrEqual(2_500);
+      expect(details.gateWallMs).toBeLessThan(2_500);
+    } finally {
+      await hold.release();
+      fs.rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  it("routes an expired lease queue wait to the infrastructure path", async () => {
+    const root = makeTmp("gate-wait-timeout-");
+    const dbPath = path.join(root, "leases.sqlite");
+    const hold = await acquireLease(
+      {
+        semaphores: [{ name: "waitgate", max: 1, declaredIn: "test.yaml" }],
+        priority: 0,
+        waitLimitMs: 5_000,
+      },
+      { dbPath },
+    );
+    try {
+      const cli = `${shellQuote(process.execPath)} ${shellQuote(FACTORY_BIN)}`;
+      const command = `${cli} lease acquire --semaphore waitgate=1 --wait-ms 120`;
+      const run = await runDeclaredGate(
+        root,
+        { id: "wait-gate", command },
+        undefined,
+        undefined,
+        { FACTORY_LEASE_DB: dbPath },
+      );
+      expect(run.check.ok).toBe(false);
+      expect(run.check.summary).toBe("lease wait timed out");
+      expect(isInfraCheck(run.check)).toBe(true);
+      const details = run.check.details as Record<string, unknown>;
+      expect(details.kind).toBe("infra");
+      expect(details.cause).toBe("lease wait timed out");
+      expect(
+        (details.firstRun as { summary?: string } | undefined)?.summary,
+      ).toBe("lease wait timed out");
+    } finally {
+      await hold.release();
+      fs.rmSync(root, { recursive: true, force: true });
     }
   });
 

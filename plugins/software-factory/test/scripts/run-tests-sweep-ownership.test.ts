@@ -37,6 +37,8 @@ function cleanEnv(extra: Record<string, string>): NodeJS.ProcessEnv {
     "FACTORY_TEST_SLOT_HELD",
     "FACTORY_TEST_SLOT_RUNNER",
     "FACTORY_SEAM",
+    "FACTORY_RUN_WAITS_PATH",
+    "FACTORY_RUN_BUDGET",
     "FACTORY_TIMEOUT_ATTEMPTS",
   ]) {
     delete env[name];

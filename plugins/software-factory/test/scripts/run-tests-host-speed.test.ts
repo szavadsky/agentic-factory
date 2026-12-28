@@ -138,6 +138,8 @@ describe("tests runner host speed", () => {
         FACTORY_JUNIT_PATH: undefined,
         FACTORY_FLAKE_PATH: undefined,
         FACTORY_RUN_CONDITIONS_PATH: undefined,
+        FACTORY_RUN_WAITS_PATH: undefined,
+        FACTORY_RUN_BUDGET: undefined,
         FACTORY_SUITE_TIMEOUT_SEC: "30",
         FACTORY_TIMEOUT_ATTEMPTS: undefined,
         [GATE_DEADLINE_ENV]: undefined,

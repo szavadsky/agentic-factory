@@ -52,6 +52,9 @@ export {
 /** Default number of overlapping passes before a blocked waiter reserves its keys. */
 export const DEFAULT_SKIP_LIMIT = 2;
 
+/** Exit code reported when waiting for a lease times out (EX_TEMPFAIL). */
+export const LEASE_WAIT_TIMEOUT_EXIT_CODE = 75;
+
 /** Computes effective (minimum) maxima and cross-process declaration conflicts. */
 export function computeMaximaAndConflicts(
   leases: readonly LeaseRow[],

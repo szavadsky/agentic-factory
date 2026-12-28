@@ -82,6 +82,7 @@ async function runChainTier(
           : {}),
         ...(current ? { session: current } : {}),
         outcomePath,
+        ...(spec.waitsPath ? { waitsPath: spec.waitsPath } : {}),
         timeouts,
         opaque: tier.opaque,
         pool: tierPool(runtime, tier, call),

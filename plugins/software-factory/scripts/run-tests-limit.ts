@@ -109,7 +109,8 @@ export function resolveRunWall(options: {
   nowMs?: number;
 }): ResolvedRunWall {
   const env = options.env ?? process.env;
-  let budget = readRunBudgetEnv(env);
+  const handed = readRunBudgetEnv(env);
+  let budget = handed;
   if (budget === undefined) {
     let durations = emptyTestDurations();
     const storePath = resolveTestDurationsPath(options.cwd, env);
@@ -137,6 +138,10 @@ export function resolveRunWall(options: {
   const envCapSec = positiveSecEnv("FACTORY_SUITE_TIMEOUT_SEC", 0, env);
   if (envCapSec > 0) {
     budget = capBudget(budget, Math.round(envCapSec * 1000), "suiteTimeoutCap");
+  }
+  if (handed !== undefined) {
+    const wallSec = budget.limitMs / 1000;
+    return { budget, wallSec };
   }
   const wallSec = remainingSuiteTimeoutSec(
     budget.limitMs / 1000,

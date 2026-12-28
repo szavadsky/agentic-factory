@@ -63,7 +63,12 @@ import {
   type HostSpeedMeasurement,
 } from "../src/core/host-speed.js";
 import { hostOs } from "../src/core/os/index.js";
-import { beginRunWait, type RunBudget } from "../src/core/run-budget.js";
+import {
+  beginRunWait,
+  RUN_WAITS_PATH_ENV,
+  startRunWaitMeter,
+  type RunBudget,
+} from "../src/core/run-budget.js";
 import { stampScratchOwner } from "../src/core/scratch-owner.js";
 import { SeamCleanupUnresolvedError } from "../src/core/seam-processes.js";
 import { testWorkers } from "../src/core/test-slots.js";
@@ -82,9 +87,9 @@ import {
 } from "./run-tests-limit.js";
 import { createRunnerHostSpeed } from "./run-tests-host-speed.js";
 import {
+  reportRunWall,
   reportSuiteDeadline,
   runBunTest,
-  slowestFiles,
 } from "./run-tests-run.js";
 import type { BunRunContext, BunRunResult } from "./run-tests-run-types.js";
 import {
@@ -273,7 +278,8 @@ try {
   if (!declaredJunit) junitPath = path.join(tmpDir, "junit.xml");
   const junitRel = displayPath(junitPath);
   const retryRel = displayPath(retryJunitPath);
-  const started = performance.now();
+  const waitsPath = process.env[RUN_WAITS_PATH_ENV]?.trim() || undefined;
+  const active = startRunWaitMeter(waitsPath);
   let hostSpeedSeed: HostSpeedMeasurement | undefined;
   try {
     hostSpeedSeed = readHostSpeedSeedEnv();
@@ -303,19 +309,19 @@ try {
     process.exit(1);
   }
   printRunBudget(runBudget);
-  const wallDeadlineAt = started + wallSec * 1000;
-  const sweepContext: BunRunContext = {
+  const sweepContext = (): BunRunContext => ({
     timingsPath,
-    deadlineAt: wallDeadlineAt,
+    budgetMs: Math.max(0, runBudget.limitMs - active.activeMs()),
+    waitsPath,
     signal: abortController.signal,
     hostSpeedSlowdown: sweepHostSpeed.slowdown,
     lease: gateLease,
-  };
+  });
 
   function runBun(argv: string[]): Promise<BunRunResult> {
     // Each run's report must describe that run, not the previous run's.
     fs.rmSync(junitPath, { force: true });
-    return runBunTest(sweepContext, argv, junitPath, true);
+    return runBunTest(sweepContext(), argv, junitPath, true);
   }
 
   let failed = false;
@@ -357,7 +363,9 @@ try {
           retryReportRel: retryRel,
           requireExecuted: suiteName !== undefined,
           timingsPath,
-          wallDeadlineAt,
+          limitMs: runBudget.limitMs,
+          activeMs: () => active.activeMs(),
+          waitsPath,
           wallSec,
           signal: abortController.signal,
           workers: WORKERS,
@@ -436,17 +444,14 @@ try {
   ) {
     failed = true;
   }
-  const wall = (performance.now() - started) / 1000;
-  const slowest = slowestFiles(timingsPath, 5)
-    .map(([file, ms]) => `${file} ${(ms / 1000).toFixed(1)}s`)
-    .join(", ");
-  const shape =
-    suiteName !== undefined
-      ? `suite ${suiteName}; --parallel=${WORKERS}; slowest: ${slowest}`
-      : forwarded.length > 0
-        ? `focused; slowest: ${slowest}`
-        : `--parallel=${WORKERS}; slowest: ${slowest}`;
-  console.error(`tests gate: wall ${wall.toFixed(1)}s (${shape})`);
+  reportRunWall({
+    activeMs: active.activeMs(),
+    waitedMs: active.waitedMs(),
+    suiteName,
+    forwarded,
+    timingsPath,
+    workers: WORKERS,
+  });
   if (failed) {
     for (const test of failedTests(report)) {
       console.error(test);

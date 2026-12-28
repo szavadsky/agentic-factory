@@ -39,6 +39,8 @@ function runnerEnv(
     "FACTORY_SKIP_TESTS_EXCEPT",
     "FACTORY_GATE_CPUS",
     "FACTORY_TEST_SLOT_HELD",
+    "FACTORY_RUN_WAITS_PATH",
+    "FACTORY_RUN_BUDGET",
     "FACTORY_TIMEOUT_ATTEMPTS",
   ]) {
     delete env[key];

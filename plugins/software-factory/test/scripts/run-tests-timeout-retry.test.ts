@@ -2,7 +2,14 @@ import { afterAll, beforeAll, describe, expect, it } from "bun:test";
 import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
+import { pathToFileURL } from "node:url";
 import { parseJunit } from "../../src/core/checks/junit.js";
+import {
+  encodeRunBudget,
+  runWaitsMs,
+  RUN_BUDGET_ENV,
+  RUN_WAITS_PATH_ENV,
+} from "../../src/core/run-budget.js";
 import { makeTmp } from "../helpers/tmp.js";
 
 const RUNNER = path.resolve(import.meta.dir, "../../scripts/run-tests.ts");
@@ -33,6 +40,8 @@ function run(
       FACTORY_FLAKE_PATH: undefined,
       FACTORY_RUN_CONDITIONS_PATH: undefined,
       FACTORY_GATE_CPUS: undefined,
+      FACTORY_RUN_WAITS_PATH: undefined,
+      FACTORY_RUN_BUDGET: undefined,
       FACTORY_SUITE_TIMEOUT_SEC: undefined,
       FACTORY_GATE_DEADLINE_AT_MS: undefined,
       FACTORY_TIMEOUT_ATTEMPTS: undefined,
@@ -374,6 +383,47 @@ describe("tests gate timeout-only retries", () => {
     expect(failed[0]?.name).toBe("crashes with AcquireTimeoutError");
     expect(failed[0]?.timedOut).toBeUndefined();
     expect(result.output).not.toContain("re-running");
+  });
+
+  it("excludes a lease wait during a timed-out case retry from the run budget", () => {
+    const waitsPath = path.join(root, "retry-waits.jsonl");
+    fs.writeFileSync(waitsPath, "");
+    fs.rmSync(path.join(root, "retry-wait.marker"), { force: true });
+    const budgetModule = pathToFileURL(
+      path.resolve(import.meta.dir, "../../src/core/run-budget.ts"),
+    ).href;
+    writeFixture("retry-wait.test.ts", [
+      'import { expect, it } from "bun:test";',
+      'import fs from "node:fs";',
+      'import path from "node:path";',
+      `import { beginRunWait } from ${JSON.stringify(budgetModule)};`,
+      "",
+      'const marker = path.join(import.meta.dir, "retry-wait.marker");',
+      "const first = !fs.existsSync(marker);",
+      'it("waits in its retry past the run budget", async () => {',
+      "  if (first) {",
+      '    fs.writeFileSync(marker, "once\\n");',
+      "    await new Promise((resolve) => setTimeout(resolve, 500));",
+      "    return;",
+      "  }",
+      "  const end = beginRunWait();",
+      "  try { await Bun.sleep(3_000); } finally { end(); }",
+      "  expect(1).toBe(1);",
+      "}, first ? 100 : 10_000);",
+      "",
+    ]);
+    const result = run(["retry-wait.test.ts"], {
+      [RUN_BUDGET_ENV]: encodeRunBudget({
+        version: 1,
+        limitMs: 2_500,
+        parts: [{ name: "handed", value: "yes" }],
+      }),
+      [RUN_WAITS_PATH_ENV]: waitsPath,
+    });
+    expect(result.code).toBe(0);
+    expect(result.output).toContain("re-running 1 timed-out case(s)");
+    expect(result.stderr).not.toContain("retry deadline");
+    expect(runWaitsMs(waitsPath)).toBeGreaterThanOrEqual(2_900);
   });
 
   it("passes its acquired lease token to a timed-out case's retry child", () => {

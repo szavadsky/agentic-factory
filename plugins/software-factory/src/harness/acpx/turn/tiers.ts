@@ -1,5 +1,10 @@
 /** The abort, response and no-progress tiers of one acpx prompt run. */
 
+import {
+  armRunDeadline,
+  startRunWaitMeter,
+  type RunWaitMeter,
+} from "../../../core/run-budget.js";
 import { DEFAULT_SILENCE_PROBE } from "../../silence-probe.js";
 import type { TimeoutTier, TurnRequest } from "../../types.js";
 import { SilenceProbe } from "./silence.js";
@@ -30,9 +35,11 @@ export function replyBoundMs(timeouts: TurnRequest["timeouts"]): number {
 
 /** The abort, response and no-progress timers of one prompt run, and the deadline they report. */
 export class AcpxTierBounds {
-  private responseTimer: ReturnType<typeof setTimeout> | undefined;
-  private noProgressTimer: ReturnType<typeof setTimeout> | undefined;
-  private abortTimer: ReturnType<typeof setTimeout> | undefined;
+  private cancelResponse: (() => void) | undefined;
+  private cancelNoProgress: (() => void) | undefined;
+  private cancelAbort: (() => void) | undefined;
+  private abortMeter: RunWaitMeter | undefined;
+  private abortLimitMs = 0;
   private replySettleTimer: ReturnType<typeof setTimeout> | undefined;
   /** Unanswered no-progress fires since the last progress. */
   private silentFires = 0;
@@ -42,7 +49,6 @@ export class AcpxTierBounds {
   private progressCount = 0;
   /** When the last progress landed, for silence attribution. */
   private lastProgressAtMs = Date.now();
-  private startedAtMs = 0;
   private abortDeadlineMs = 0;
   /** End of the wait the agent declared; until then silence is expected. */
   private quietUntilMs = 0;
@@ -54,6 +60,7 @@ export class AcpxTierBounds {
     private readonly probe: SilenceProbe,
     /** The agent answers a probe while a tool call runs. */
     private readonly answersDuringTools: boolean,
+    private readonly waitsPath: string | undefined,
   ) {}
 
   /** The probe engagement the timeout details name, once no-progress fired. */
@@ -64,18 +71,22 @@ export class AcpxTierBounds {
   /** Arms the abort wall and records its deadline for the kernel report. */
   startAbortTier(): void {
     if (this.timeouts.abortMs <= 0) return;
-    this.startedAtMs = Date.now();
-    this.armAbort(this.startedAtMs + this.timeouts.abortMs);
+    this.abortMeter = startRunWaitMeter(this.waitsPath);
+    this.abortLimitMs = this.timeouts.abortMs;
+    this.armAbort(this.abortLimitMs);
   }
 
-  private armAbort(deadlineMs: number): void {
-    this.abortDeadlineMs = deadlineMs;
-    if (this.abortTimer) clearTimeout(this.abortTimer);
-    this.abortTimer = setTimeout(
+  private armAbort(limitMs: number): void {
+    this.abortLimitMs = limitMs;
+    this.cancelAbort?.();
+    if (!this.abortMeter) return;
+    this.abortDeadlineMs = this.abortMeter.wallDeadlineMs(limitMs);
+    this.cancelAbort = armRunDeadline(
+      this.abortMeter,
+      limitMs,
       () => this.hooks.timeout("abort"),
-      deadlineMs - Date.now(),
+      { unref: true },
     );
-    this.abortTimer.unref?.();
   }
 
   /**
@@ -86,8 +97,8 @@ export class AcpxTierBounds {
   noteProgress(): void {
     // The cancel of an ended turn talks on the same stream; the stop keeps the note that ended it.
     if (this.hooks.ended()) return;
-    if (this.responseTimer) clearTimeout(this.responseTimer);
-    this.responseTimer = undefined;
+    this.cancelResponse?.();
+    this.cancelResponse = undefined;
     this.progressCount += 1;
     this.silentFires = 0;
     this.silenceNote = undefined;
@@ -117,12 +128,13 @@ export class AcpxTierBounds {
     if (waitMs === undefined) return;
     const now = Date.now();
     this.quietUntilMs = now + waitMs;
-    if (this.abortDeadlineMs > 0) {
+    if (this.abortMeter && this.abortLimitMs > 0) {
+      const active = this.abortMeter.activeMs();
       const extended = Math.min(
-        now + waitMs,
-        this.startedAtMs + this.timeouts.abortMs + waitMs,
+        active + waitMs,
+        this.timeouts.abortMs + waitMs,
       );
-      if (extended > this.abortDeadlineMs) this.armAbort(extended);
+      if (extended > this.abortLimitMs) this.armAbort(extended);
     }
     this.reportDeadline();
     this.resetNoProgress();
@@ -130,36 +142,41 @@ export class AcpxTierBounds {
 
   /** Clears the tier timers; the run's exit-settle timer is its own. */
   clear(): void {
-    if (this.responseTimer) clearTimeout(this.responseTimer);
-    if (this.noProgressTimer) clearTimeout(this.noProgressTimer);
-    if (this.abortTimer) clearTimeout(this.abortTimer);
+    this.cancelResponse?.();
+    this.cancelNoProgress?.();
+    this.cancelAbort?.();
     clearTimeout(this.replySettleTimer);
-    this.responseTimer = undefined;
-    this.noProgressTimer = undefined;
-    this.abortTimer = undefined;
+    this.cancelResponse = undefined;
+    this.cancelNoProgress = undefined;
+    this.cancelAbort = undefined;
   }
 
   public startResponseTimer = (): void => {
     const { responseMs } = this.timeouts;
     if (!responseMs || responseMs <= 0) return;
-    if (this.responseTimer) clearTimeout(this.responseTimer);
-    this.responseTimer = setTimeout(
-      () => this.hooks.timeout("response"),
+    this.cancelResponse?.();
+    const meter = startRunWaitMeter(this.waitsPath);
+    this.cancelResponse = armRunDeadline(
+      meter,
       responseMs,
+      () => this.hooks.timeout("response"),
+      { unref: true },
     );
-    this.responseTimer.unref?.();
   };
 
   public resetNoProgress = (
     waitMs: number = this.timeouts.noProgressMs,
   ): void => {
     if (!this.timeouts.noProgressMs || waitMs <= 0) return;
-    if (this.noProgressTimer) clearTimeout(this.noProgressTimer);
-    this.noProgressTimer = setTimeout(
+    this.cancelNoProgress?.();
+    const meter = startRunWaitMeter(this.waitsPath);
+    const limit = Math.max(waitMs, this.quietUntilMs - Date.now());
+    this.cancelNoProgress = armRunDeadline(
+      meter,
+      limit,
       () => void this.onNoProgressTimer(),
-      Math.max(waitMs, this.quietUntilMs - Date.now()),
+      { unref: true },
     );
-    this.noProgressTimer.unref?.();
   };
 
   /**
@@ -232,8 +249,9 @@ export class AcpxTierBounds {
 
   /** Reports the abort deadline and probe note so the kernel wall yields to the adapter. */
   private reportDeadline(): void {
-    if (this.abortDeadlineMs <= 0) return;
+    if (this.abortLimitMs <= 0 || !this.abortMeter) return;
     if (!this.hooks.mayReportDeadline()) return;
+    this.abortDeadlineMs = this.abortMeter.wallDeadlineMs(this.abortLimitMs);
     this.onDeadline?.({
       deadlineMs: this.abortDeadlineMs,
       note: this.probeNote,
@@ -258,6 +276,7 @@ export function runTiers(
       replyBoundMs(timeouts),
     ),
     config.answersDuringTools === true,
+    request.waitsPath,
   );
   parser.onAgentText = (text) => tiers.noteText(text);
   return tiers;

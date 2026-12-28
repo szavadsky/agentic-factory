@@ -26,11 +26,12 @@ baseBranch: main
   as worktree-relative paths (`format` and `codingRules` take no `..`, `~`, or
   absolute path; a gate `env` value may be any string — a relative one is
   created per worktree and exported absolute, an absolute one passes to the
-  command as written). Each gate's wall is `timeoutSec` seconds (default
-  900); optional positive `windowsTimeoutSec` overrides it only on Windows.
-  On Windows that override is also exported to the gate command as
-  `FACTORY_GATE_DEADLINE_AT_MS` (epoch ms), so a runner can budget against
-  the same wall the kernel enforces.
+  command as written). Each gate runs under an active-time run budget from
+  `timeoutSec` seconds (default 900), or a computed budget for its suite
+  runner; queue waits do not consume it. Optional positive
+  `windowsTimeoutSec` overrides the declared wall only on Windows. Gate
+  commands receive the budget and shared wait log, and any inherited
+  `FACTORY_GATE_DEADLINE_AT_MS` is cleared.
 
 ## repo-xml workspace
 
