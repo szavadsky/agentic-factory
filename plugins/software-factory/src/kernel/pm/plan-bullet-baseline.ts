@@ -24,16 +24,19 @@ function sortedEntries(
   return out;
 }
 
-/** One plan's entries: current text, except a drifted slug keeps its old text. */
+/** One plan's entries: current text for open tasks, except a drifted slug keeps its old text. */
 function planEntries(
   plan: PlanText,
   keep: ReadonlyMap<string, { rel: string; text: string }>,
   previous: BulletBaseline | null,
   historySlugs: ReadonlySet<string>,
+  openSlugs: ReadonlySet<string>,
 ): Record<string, string> {
   const entries: Record<string, string> = {};
   for (const [slug, bullet] of planBullets(plan.text)) {
-    if (historySlugs.has(slug)) continue;
+    // Bullets without an open task file stay out of the baseline so a rejected
+    // missing required bullet is never absorbed silently on acceptance.
+    if (historySlugs.has(slug) || !openSlugs.has(slug)) continue;
     const kept = keep.get(slug);
     // A drifted bullet keeps its old text in its old plan, so the finding
     // stands until the PM amends the task or the architect reverts it.
@@ -99,8 +102,21 @@ export function baselineOf(
       .filter((task) => task.status !== undefined && historyStatus(task.status))
       .map((task) => task.slug),
   );
+  const openSlugs = new Set(
+    tasks
+      .filter(
+        (task) => task.status === undefined || !historyStatus(task.status),
+      )
+      .map((task) => task.slug),
+  );
   for (const plan of [...plans].sort((a, b) => a.rel.localeCompare(b.rel))) {
-    out.plans[plan.rel] = planEntries(plan, keep, previous, historySlugs);
+    out.plans[plan.rel] = planEntries(
+      plan,
+      keep,
+      previous,
+      historySlugs,
+      openSlugs,
+    );
     out.milestones![plan.rel] = milestoneEntries(
       plan,
       tasks,

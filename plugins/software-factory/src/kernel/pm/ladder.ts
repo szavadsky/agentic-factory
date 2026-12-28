@@ -286,6 +286,7 @@ async function runPmLadder(
       texts,
       tasks,
       pendingReject,
+      priorOpen,
       rungs,
     });
     if (itemStep.kind === "retry") {

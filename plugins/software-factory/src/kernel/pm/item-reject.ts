@@ -61,7 +61,6 @@ interface MissingDep {
   finding: string;
 }
 
-const MISSING_BULLET_RE = /^task "[^"]+" has no file persisted for its bullet/;
 const MISSING_DEP_RE =
   /^task "([^"]+)" depends on missing task or milestone "([^"]+)"$/;
 const RULE_TASK_RE =
@@ -77,7 +76,6 @@ function attributeFinding(
 ): FindingAttribution {
   const exact = findingSlugs.get(findingKey(finding));
   if (exact !== undefined) return { kind: "slugs", slugs: exact };
-  if (MISSING_BULLET_RE.test(finding)) return { kind: "global" };
   const missingDep = MISSING_DEP_RE.exec(finding);
   if (missingDep) {
     return { kind: "missing-dep", slug: missingDep[1]!, dep: missingDep[2]! };

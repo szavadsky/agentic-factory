@@ -41,7 +41,7 @@ async function derivedFixture(plan: string, files: Record<string, string>) {
 }
 
 describe("derive write proof", () => {
-  it("returns a missing new task to the PM, rolls the rung back, and advances once corrected", async () => {
+  it("returns a missing new task alone, keeps sound edits, and advances once corrected", async () => {
     const { root, runtime, fake, planPath } = await derivedFixture(PLAN_V1, {
       alpha: simpleTask("alpha", "alpha.txt"),
     });
@@ -55,11 +55,13 @@ describe("derive write proof", () => {
       (req, ctx) => {
         calls += 1;
         if (calls === 1) {
-          // Summarizes done and rewrites alpha, but never writes beta.
+          // Summarizes done and edits alpha validly, but never writes beta.
           const file = taskPath(runtime, "alpha");
           fs.writeFileSync(
             file,
-            fs.readFileSync(file, "utf8").replace("Create alpha.txt.", "Junk."),
+            fs
+              .readFileSync(file, "utf8")
+              .replace("Create alpha.txt.", "Update alpha.txt."),
             "utf8",
           );
         } else {
@@ -80,8 +82,9 @@ describe("derive write proof", () => {
     const failed = await rejections(runtime);
     expect(failed).toHaveLength(1);
     expect(failed[0]).toContain('task \\"beta\\" has no file persisted');
-    // Scoped rollback: the rejected rung's alpha rewrite did not survive.
-    expect(readTask(runtime, "alpha").body).toContain("Create alpha.txt.");
+    expect(failed[0]).not.toContain("tasks/alpha.md");
+    // Per-item rejection: the sound edit to alpha stands while beta is returned.
+    expect(readTask(runtime, "alpha").body).toContain("Update alpha.txt.");
     expect(readTask(runtime, "beta").body).toContain("Create beta.txt.");
     expect(
       await planBulletEditFindings(

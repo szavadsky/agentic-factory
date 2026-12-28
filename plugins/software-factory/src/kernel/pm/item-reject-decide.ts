@@ -249,6 +249,19 @@ export async function settleItemAnswer(
   }
 }
 
+function priorOpenPending(
+  priorOpen: readonly PmItemDecision[],
+  taskSnapshot: ReadonlyMap<string, string>,
+): PendingItemReject {
+  return {
+    items: [...priorOpen],
+    dependentKeys: new Set<string>(),
+    revertedTexts: new Map(
+      priorOpen.map((item) => [item.slug, taskSnapshot.get(item.slug)]),
+    ),
+  };
+}
+
 /**
  * Handles the clean branch of one derive rung: settles any pending item answer
  * or carried-over items through the answer path.
@@ -281,16 +294,7 @@ export async function settleCleanItems(
       iteration: input.iteration,
       round: input.round,
       state: input.state,
-      pending: {
-        items: [...input.priorOpen],
-        dependentKeys: new Set<string>(),
-        revertedTexts: new Map(
-          input.priorOpen.map((item) => [
-            item.slug,
-            input.setup.taskSnapshot.get(item.slug),
-          ]),
-        ),
-      },
+      pending: priorOpenPending(input.priorOpen, input.setup.taskSnapshot),
       texts: input.texts,
       pmAnswer: input.pmAnswer,
       scope: input.setup.scope,
@@ -335,10 +339,11 @@ export async function settleDeriveItemOutcome(
     texts: ReadonlyMap<string, string>;
     tasks: readonly TaskFile[];
     pendingReject: PendingItemReject | undefined;
+    priorOpen: readonly PmItemDecision[];
     rungs: PmRung[];
   },
 ): Promise<DeriveItemStepResult> {
-  const { outcome, introduced, pendingReject, setup } = input;
+  const { outcome, introduced, pendingReject, priorOpen, setup } = input;
   if (outcome?.status === "done" && introduced.length > 0) {
     const partition = partitionItemRejections({
       introduced,
@@ -347,10 +352,21 @@ export async function settleDeriveItemOutcome(
       texts: input.texts,
       tasks: input.tasks,
     });
+    const priorOpenSlugs = new Set(priorOpen.map((item) => item.slug));
+    // Carried-over missing bullets keep firing missingBulletFindings on the
+    // next turn's round 1; settle them directly instead of exhausting the ladder.
+    const retryOfPriorOpen =
+      pendingReject === undefined &&
+      input.round === 1 &&
+      partition.kept.size === 0 &&
+      priorOpenSlugs.size > 0 &&
+      partition.rejectedSlugs.every((slug) => priorOpenSlugs.has(slug));
     if (
       partition.unattributable.length === 0 &&
       partition.rejectedSlugs.length > 0 &&
-      (partition.kept.size > 0 || pendingReject !== undefined)
+      (partition.kept.size > 0 ||
+        pendingReject !== undefined ||
+        retryOfPriorOpen)
     ) {
       const restoredFiles = await restoreRejectedItems(
         runtime,
@@ -375,7 +391,7 @@ export async function settleDeriveItemOutcome(
         model: input.target.model.id,
         failure: detail.join("; "),
       });
-      if (!pendingReject) {
+      if (!pendingReject && !retryOfPriorOpen) {
         const revertedTexts = new Map(
           partition.rejectedSlugs.map((slug) => [
             slug,
@@ -396,7 +412,8 @@ export async function settleDeriveItemOutcome(
         iteration: input.iteration,
         round: input.round,
         state: input.state,
-        pending: pendingReject,
+        pending:
+          pendingReject ?? priorOpenPending(priorOpen, setup.taskSnapshot),
         texts: input.texts,
         pmAnswer: outcome.summary,
         stillInvalid: items,
