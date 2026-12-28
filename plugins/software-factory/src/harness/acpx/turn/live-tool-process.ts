@@ -173,6 +173,13 @@ export function findWrappedCommandChain(
   return undefined;
 }
 
+const CONSOLE_HOSTS = new Set(["conhost.exe", "openconsole.exe"]);
+
+/** Console hosts are operating-system infrastructure below any console process, never tool work. */
+function isConsoleHost(proc: OsProcess): boolean {
+  return proc.name !== undefined && CONSOLE_HOSTS.has(proc.name);
+}
+
 function hasSeamDescendant(
   processes: readonly OsProcess[],
   ignoredPids: ReadonlySet<number>,
@@ -216,6 +223,7 @@ export function hasDescendantProcess(
     const parentPid = queue[i]!;
     for (const child of childrenByPpid.get(parentPid) ?? []) {
       if (child.pid === process.pid || visited.has(child.pid)) continue;
+      if (isConsoleHost(child)) continue;
       if (!ignoredPids.has(child.pid)) return true;
       visited.add(child.pid);
       queue.push(child.pid);

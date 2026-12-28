@@ -317,22 +317,25 @@ describe("cross-namespace namespace probing and container reclamation", () => {
 
     // Legacy cross-namespace row without expiry stays conservative when invisible.
     const raw = new Database(dbPath);
-    raw
-      .query(
-        `INSERT INTO leases
-           (owner_pid, owner_start_time, owner_boot_id, pid_ns, priority,
-            enqueued_at, granted_at, state, wait_limit_ms, heartbeat_at, expires_at)
-         VALUES (?, ?, ?, ?, 0, 1000, 1000, 'held', 1000, NULL, NULL)`,
-      )
-      .run(42, "s-42", "boot-1", "pid:[container]");
-    raw
-      .query(
-        `INSERT INTO lease_semaphores
-           (lease_id, scope, name, max, declared_in)
-         VALUES (last_insert_rowid(), 'machine', 'legacy-xns', 1, 'legacy.yaml')`,
-      )
-      .run();
-    raw.close();
+    try {
+      raw
+        .query(
+          `INSERT INTO leases
+             (owner_pid, owner_start_time, owner_boot_id, pid_ns, priority,
+              enqueued_at, granted_at, state, wait_limit_ms, heartbeat_at, expires_at)
+           VALUES (?, ?, ?, ?, 0, 1000, 1000, 'held', 1000, NULL, NULL)`,
+        )
+        .run(42, "s-42", "boot-1", "pid:[container]");
+      raw
+        .query(
+          `INSERT INTO lease_semaphores
+             (lease_id, scope, name, max, declared_in)
+           VALUES (last_insert_rowid(), 'machine', 'legacy-xns', 1, 'legacy.yaml')`,
+        )
+        .run();
+    } finally {
+      raw.close();
+    }
 
     const invisibleHost: LeaseOsProbes = {
       isProcessAlive: () => false,

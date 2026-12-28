@@ -80,17 +80,27 @@ function startLeaseHeartbeat(input: {
   ttlMs: number;
   isReleased: () => boolean;
   onLeaseLost?: (error: LeaseLostError) => void;
-}): () => void {
+}): () => Promise<void> {
   let stopped = false;
   let worker: Worker | undefined;
-  const stop = (): void => {
-    if (stopped) return;
+  let stopping: Promise<void> | undefined;
+  const stop = (): Promise<void> => {
+    if (stopping !== undefined) return stopping;
     stopped = true;
+    if (worker === undefined) {
+      stopping = Promise.resolve();
+      return stopping;
+    }
     try {
-      void worker?.terminate();
+      stopping = Promise.resolve(worker.terminate()).then(
+        () => undefined,
+        () => undefined,
+      );
     } catch {
       // Worker already gone.
+      stopping = Promise.resolve();
     }
+    return stopping;
   };
   try {
     worker = new Worker(
@@ -232,6 +242,7 @@ export function buildLeaseHandle(input: {
 }): Lease {
   let releasing = false;
   let released = false;
+  let heartbeatStopped: Promise<void> = Promise.resolve();
   const stopHeartbeat =
     input.heartbeatTtlMs !== undefined
       ? startLeaseHeartbeat({
@@ -259,7 +270,7 @@ export function buildLeaseHandle(input: {
         );
       }
       if (input.leaseFile !== undefined) removeLeaseFile(input.leaseFile);
-      stopHeartbeat?.();
+      heartbeatStopped = stopHeartbeat?.() ?? Promise.resolve();
       released = true;
     } finally {
       releasing = false;
@@ -267,6 +278,7 @@ export function buildLeaseHandle(input: {
   };
   const release = async (): Promise<void> => {
     releaseSync();
+    await heartbeatStopped;
   };
   const bindChild = (pid: number): void => {
     if (released || !input.ownRow || !Number.isInteger(pid) || pid <= 0) return;

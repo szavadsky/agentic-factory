@@ -56,8 +56,16 @@ const declaredRefusalPath = process.env[TESTS_GATE_REFUSAL_PATH_ENV]
   ? path.resolve(process.env[TESTS_GATE_REFUSAL_PATH_ENV])
   : undefined;
 
-process.env.TMPDIR = fs.realpathSync(os.tmpdir());
-const hostTmpDir = process.env.TMPDIR;
+const requestedTmp = process.env.TMPDIR?.trim();
+const hostTmpDir = fs.realpathSync(
+  requestedTmp !== undefined &&
+    requestedTmp !== "" &&
+    path.isAbsolute(requestedTmp) &&
+    fs.existsSync(requestedTmp)
+    ? requestedTmp
+    : os.tmpdir(),
+);
+process.env.TMPDIR = hostTmpDir;
 
 // Keep launch-time ~/.acpx cleanup away from the operator's real store.
 const testHome = fs.mkdtempSync(

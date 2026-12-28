@@ -26,7 +26,7 @@ function writeSuiteShim(dir: string): void {
       'const log = process.env.SHIM_LOG ?? "";',
       'const childFile = process.env.SHIM_CHILD_FILE ?? "";',
       "if (childFile) {",
-      '  const child = spawn(process.execPath, ["-e", `const fs = require("node:fs"); const file = ${JSON.stringify(childFile)}; fs.appendFileSync(file, "tick\\\\n"); setInterval(() => fs.appendFileSync(file, "tick\\\\n"), 25);`], { stdio: "ignore" });',
+      '  const child = spawn(process.env.SHIM_BUN ?? process.execPath, ["-e", `const fs = require("node:fs"); const file = ${JSON.stringify(childFile)}; fs.appendFileSync(file, "tick\\\\n"); setInterval(() => fs.appendFileSync(file, "tick\\\\n"), 25);`], { stdio: "ignore" });',
       "  fs.writeFileSync(`${childFile}.pid`, String(child.pid));",
       "  child.unref();",
       "}",
@@ -133,6 +133,7 @@ export function runnerEnv(
     PATH: `${fixture.dir}${path.delimiter}${process.env.PATH ?? ""}`,
     FACTORY_LEASE_DB: fixture.dbPath,
     SHIM_LOG: fixture.log,
+    SHIM_BUN: process.execPath,
     ...extra,
   };
 }

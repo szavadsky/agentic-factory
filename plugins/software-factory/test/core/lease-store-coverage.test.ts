@@ -44,6 +44,7 @@ function gateRequest(name = "tests-gate", max = 2) {
 function readHeldExpiresAt(dbPath: string): number {
   const db = new Database(dbPath, { readonly: true });
   try {
+    db.exec("PRAGMA busy_timeout = 5000;");
     const row = db
       .query("SELECT expires_at FROM leases WHERE state = 'held'")
       .get() as { expires_at: number };
@@ -195,6 +196,7 @@ describe("shared-owner acquisition", () => {
     const readExpiry = (): number => {
       const db = new Database(dbPath, { readonly: true });
       try {
+        db.exec("PRAGMA busy_timeout = 5000;");
         const row = db
           .query("SELECT expires_at FROM leases WHERE state = 'held'")
           .get() as { expires_at: number };
@@ -230,8 +232,16 @@ describe("shared-owner acquisition", () => {
   it("renews a held lease from a worker thread through a synchronous block longer than the expiry", async () => {
     const dir = makeTmp("lease-sync-heartbeat-");
     const dbPath = path.join(dir, "leases.sqlite");
+    const host = hostOs();
+    const hostProbes: LeaseOsProbes = {
+      isProcessAlive: (pid) => host.isProcessAlive(pid),
+      processStartTime: (pid) => host.processStartTime(pid),
+      bootId: () => host.bootId(),
+      pidNamespace: () => "pid:[host]",
+    };
     const lease = await acquireLease(gateRequest("tests-gate", 1), {
       dbPath,
+      os: hostProbes,
       heartbeatTtlMs: 300,
     });
     try {
@@ -240,7 +250,6 @@ describe("shared-owner acquisition", () => {
       const after = readHeldExpiresAt(dbPath);
       expect(after).toBeGreaterThan(before + 100);
       expect(after).toBeGreaterThan(Date.now());
-      const host = hostOs();
       const foreignProbes: LeaseOsProbes = {
         isProcessAlive: () => false,
         processStartTime: () => undefined,

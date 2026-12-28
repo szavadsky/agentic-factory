@@ -12,6 +12,7 @@ import {
   readLeaseStoreStatus,
 } from "../../src/core/lease-store.js";
 import { Semaphores } from "../../src/core/semaphores.js";
+import { shellQuote } from "../../src/core/shell-quote.js";
 import { isInfraCheck, runDeclaredGate } from "../../src/kernel/gates.js";
 import { hostFaultFingerprint } from "../../src/kernel/infra-fingerprint.js";
 import { isKilledGate, isTimeoutGate } from "../../src/kernel/infra-gates.js";
@@ -267,7 +268,7 @@ describe("gate run alone across processes", () => {
         dir,
         countedGate(
           "exit 127",
-          `echo entered > ${aloneMarker}; while [ ! -f ${goFile} ]; do sleep 0.05; done`,
+          `echo entered > ${shellQuote(aloneMarker)}; while [ ! -f ${shellQuote(goFile)} ]; do sleep 0.05; done`,
           { semaphores: ["tests-gate"] },
         ),
         new Semaphores([{ name: "tests-gate", max: 2 }]),
@@ -291,7 +292,7 @@ describe("gate run alone across processes", () => {
           {
             id: "probe",
             semaphores: ["tests-gate"],
-            command: "echo started > ${secondMarker}",
+            command: ${JSON.stringify(`echo started > ${shellQuote(secondMarker)}`)},
           },
           semaphores,
         );
@@ -419,7 +420,7 @@ describe("gate run alone across processes", () => {
         dir,
         countedGate(
           "exit 127",
-          `echo entered > ${aloneMarker}; while [ ! -f ${goFile} ]; do sleep 0.05; done`,
+          `echo entered > ${shellQuote(aloneMarker)}; while [ ! -f ${shellQuote(goFile)} ]; do sleep 0.05; done`,
           { semaphores: ["tests-gate"] },
         ),
         new Semaphores([{ name: "tests-gate", max: 2 }]),
@@ -445,7 +446,7 @@ describe("gate run alone across processes", () => {
           {
             id: "probe",
             semaphores: ["tests-gate"],
-            command: "echo started > ${secondMarker}",
+            command: ${JSON.stringify(`echo started > ${shellQuote(secondMarker)}`)},
           },
           semaphores,
         );

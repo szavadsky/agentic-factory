@@ -16,6 +16,8 @@ export interface OsProcess {
   pgid: number;
   /** The creation instant in epoch ms when the host reports it; Windows reads it from the native table. */
   startedAt?: number;
+  /** Lowercase executable base name when the host reports it; Windows reads it from the native table. */
+  name?: string;
   cwd?: string;
   /** The `FACTORY_SEAM` value in its environment; absent when unmarked or unreadable. */
   seam?: string;
@@ -117,6 +119,8 @@ export interface WindowsProcessRow {
   ppid: number;
   /** Creation time: 100 ns ticks since 1601-01-01 UTC; 0 when not reported. */
   createTicks: bigint;
+  /** Executable image path or base name when the table reports it. */
+  imageName?: string;
 }
 
 /** Reads the Windows process table; tests inject rows instead of ntdll. */

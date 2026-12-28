@@ -359,7 +359,8 @@ spawn(process.execPath, ["-e", "setInterval(() => {}, 1000)"], { stdio: "ignore"
 setInterval(() => {}, 1_000);
 `,
       );
-      const timeouts = { responseMs: 0, noProgressMs: 120, abortMs: 700 };
+      // Generous windows: spawn startup on Windows can outlast a few no-progress fires.
+      const timeouts = { responseMs: 0, noProgressMs: 500, abortMs: 3_000 };
       const { pending } = runScript(
         dir,
         script,

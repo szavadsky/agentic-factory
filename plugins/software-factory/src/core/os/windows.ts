@@ -13,7 +13,7 @@
  * pid); `isGroupAlive` reads the leader, and `killGroup` takes the tree.
  */
 
-import { dlopen, FFIType } from "bun:ffi";
+import { dlopen, FFIType, ptr } from "bun:ffi";
 import fs from "node:fs";
 import path from "node:path";
 import { makeLaunchScratchDir } from "../launch-scratch.js";
@@ -65,6 +65,8 @@ const INITIAL_TABLE_BYTES = 1 << 20;
 const TABLE_HEADROOM_BYTES = 64 * 1024;
 /** x64 `SYSTEM_PROCESS_INFORMATION` offsets from the entry start. */
 const ENTRY_CREATE_TIME = 32;
+const ENTRY_IMAGE_NAME = 56;
+const ENTRY_IMAGE_NAME_BUFFER = 64;
 const ENTRY_PID = 80;
 const ENTRY_PPID = 88;
 /** Windows FILETIME ticks (100 ns since 1601-01-01 UTC) of the Unix epoch. */
@@ -151,20 +153,41 @@ function windowsOffsetMinutes(epochMs: number): number {
   );
 }
 
-/** Entries chain by `NextEntryOffset`; x64 fixes where the three fields sit. */
+const UTF16LE = new TextDecoder("utf-16le");
+
+/** Decodes one UNICODE_STRING image name that points inside `buffer`. */
+function imageNameAt(
+  buffer: Uint8Array,
+  view: DataView,
+  offset: number,
+  baseAddress: bigint,
+): string | undefined {
+  const length = view.getUint16(offset + ENTRY_IMAGE_NAME, true);
+  if (length === 0 || length % 2 !== 0) return undefined;
+  const address = view.getBigUint64(offset + ENTRY_IMAGE_NAME_BUFFER, true);
+  if (address < baseAddress) return undefined;
+  const start = Number(address - baseAddress);
+  if (start + length > buffer.byteLength) return undefined;
+  return UTF16LE.decode(buffer.subarray(start, start + length));
+}
+
+/** Entries chain by `NextEntryOffset`; x64 fixes where the fields sit. */
 function parseProcessTable(buffer: Uint8Array): WindowsProcessRow[] {
   const view = new DataView(
     buffer.buffer,
     buffer.byteOffset,
     buffer.byteLength,
   );
+  const baseAddress = BigInt(ptr(buffer));
   const rows: WindowsProcessRow[] = [];
   let offset = 0;
   while (offset + ENTRY_PPID + 8 <= buffer.byteLength) {
+    const imageName = imageNameAt(buffer, view, offset, baseAddress);
     rows.push({
       pid: Number(view.getBigUint64(offset + ENTRY_PID, true)),
       ppid: Number(view.getBigUint64(offset + ENTRY_PPID, true)),
       createTicks: view.getBigUint64(offset + ENTRY_CREATE_TIME, true),
+      ...(imageName !== undefined ? { imageName } : {}),
     });
     const next = view.getUint32(offset, true);
     if (next === 0) break;
@@ -356,6 +379,12 @@ export function windowsOs(
         };
         const startedAt = epochMsOf(row.createTicks);
         if (startedAt !== undefined) process.startedAt = startedAt;
+        if (row.imageName !== undefined) {
+          const base = row.imageName.split(/[\\/]/).pop();
+          if (base !== undefined && base !== "") {
+            process.name = base.toLowerCase();
+          }
+        }
         return process;
       });
     },

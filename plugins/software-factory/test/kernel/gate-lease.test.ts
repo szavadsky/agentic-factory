@@ -68,10 +68,6 @@ function makeRuntime(
   } as unknown as KernelRuntime;
 }
 
-function holdingCommand(script: string): string {
-  return `${shellQuote(process.execPath)} -e ${shellQuote(script)}`;
-}
-
 async function holdsOneGateLease(options: {
   gate: GateConfig;
   semaphores: { name: string; max: number }[];
@@ -89,9 +85,11 @@ async function holdsOneGateLease(options: {
     `const wait = () => { if (fs.existsSync(${JSON.stringify(releaseFile)})) process.exit(0); setTimeout(wait, 20); };`,
     `wait();`,
   ].join("");
+  const scriptFile = path.join(root, "holding.cjs");
+  fs.writeFileSync(scriptFile, script);
   const gate = {
     ...options.gate,
-    command: holdingCommand(script),
+    command: `${shellQuote(process.execPath)} ${shellQuote(scriptFile)}`,
     timeoutSec: 30,
   };
   const runtime = makeRuntime(root, gate, options.semaphores);
