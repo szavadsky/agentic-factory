@@ -1,12 +1,11 @@
 import fs from "node:fs";
-import { findingErrorCount } from "../core/checks/findings.js";
 import type { Finding, FindingOverflow } from "../core/checks/findings.js";
 import type { CheckAttribution, CheckResult } from "../core/checks/types.js";
 import { fingerprintText } from "../core/fingerprint.js";
+import type { Lease } from "../core/lease-store-types.js";
 import { hostOs } from "../core/os/index.js";
 import type { HostPlatform } from "../core/os/types.js";
-import type { ProcessResult } from "../core/proc.js";
-import type { RunBudget } from "../core/run-budget-types.js";
+import { TIMING_CONCERNS_PATH_ENV } from "../core/test-durations.js";
 import { errorMessage } from "../core/text.js";
 import {
   AcquireAborted,
@@ -28,21 +27,27 @@ import {
 } from "./gate-command.js";
 import { SKIP_EXCEPT_ENV, SKIP_TESTS_ENV, skipListPath } from "./cicd-skip.js";
 import { gateCpusEnv } from "./gates-cpus.js";
-import { captureSuffix, gateCapture, gateDetails } from "./gates-capture.js";
+import {
+  gateCapture,
+  gateDetails,
+  gatePassed,
+  gateSummary,
+  readFlakes,
+  readTimingConcerns,
+} from "./gates-capture.js";
 import {
   blockingFailures,
   capGateOutput,
   failingChecks,
   gateFlakePath,
   gateReportPaths,
-  gateStartCause,
+  gateTimingConcernsPath,
   gateWaitInfraCheck,
   isAdvisoryCheck,
   isCleanupUnresolved,
   isIncompleteGateEvidence,
   isInfraCheck,
   normaliseGateReports,
-  readGateFlakes,
   readGateReports,
 } from "./gates-normalise.js";
 import {
@@ -54,13 +59,16 @@ import {
 import type {
   DeclaredGateRun,
   FindingSource,
-  GateCapture,
+  GateLeaseOptions,
   GateOs,
 } from "./gates-types.js";
 import { resolveGates } from "./infra.js";
-import { hostFault, killedSummary } from "./infra-gates.js";
 import type { TestRunConditions } from "./run-conditions-types.js";
 import { semaphoresFor } from "./semaphores.js";
+import {
+  configuredSemaphoreLease,
+  scopeFromDeclaredIn,
+} from "./semaphore-leases.js";
 import type { GateConfig, KernelRuntime } from "./types.js";
 
 export { reapGateProcesses } from "../core/seam-processes.js";
@@ -82,74 +90,6 @@ export {
 export type { GateInfra } from "./gates-types.js";
 export { GATE_TIMEOUT_SEC, gateOsForPlatform, gateRunWallSec, gateTimeoutSec };
 
-/** Cases a red gate's summary names before it counts the rest. */
-const SUMMARY_CASES = 5;
-/** Characters of one case name in a summary. */
-const SUMMARY_NAME_CHARS = 120;
-
-/** A finding's stable display label: its file, then its rule or message. */
-function findingLabel(finding: Finding): string {
-  const name = finding.rule ?? finding.message;
-  return finding.file ? `${finding.file} > ${name}` : name;
-}
-
-/** A red test report's summary names what failed; other gates keep exit code. */
-function reportSummary(
-  findings: readonly Finding[],
-  overflow: FindingOverflow | undefined,
-): string {
-  const failing = findingErrorCount(findings, overflow);
-  const shown = findings
-    .filter((finding) => finding.severity === "error")
-    .slice(0, SUMMARY_CASES)
-    .map((finding) => findingLabel(finding).slice(0, SUMMARY_NAME_CHARS));
-  const rest = failing - shown.length;
-  return `${failing} failing: ${shown.join(", ")}${rest > 0 ? `, +${rest} more` : ""}`;
-}
-
-/** A gate is green on a clean exit, and on a deciding report with no error. */
-function gatePassed(
-  res: ProcessResult,
-  findings: readonly Finding[],
-  reportDecides: boolean,
-  overflow: FindingOverflow | undefined,
-): boolean {
-  if (res.timedOut || res.code !== 0) return false;
-  if (!reportDecides) return true;
-  return findingErrorCount(findings, overflow) === 0;
-}
-
-/** The one line a fix turn reads: why the gate is red, or `pass`. */
-function gateSummary(
-  gate: GateConfig,
-  platform: HostPlatform,
-  res: ProcessResult,
-  findings: readonly Finding[],
-  overflow: FindingOverflow | undefined,
-  note: string | undefined,
-  flakeError: string | undefined,
-  ok: boolean,
-  reportDecides: boolean,
-  capture: GateCapture,
-  runBudget?: RunBudget,
-): string {
-  const suffix = note ? `; note: ${note}` : "";
-  if (ok) return `pass${suffix}`;
-  if (res.timedOut)
-    return `timed out after ${Number(
-      gateRunWallSec(gate, platform, runBudget).toPrecision(4),
-    )}s`;
-  if (res.code === 126 || res.code === 127) return `exit ${res.code}`;
-  const fault = hostFault(res);
-  if (fault === "killed") return killedSummary(res);
-  if (fault === "start")
-    return `could not start: ${gateStartCause(res.stderr, res.code ?? 1)}`;
-  if (flakeError) return `${flakeError}${captureSuffix(capture)}`;
-  if (reportDecides && findingErrorCount(findings, overflow) > 0)
-    return `${reportSummary(findings, overflow)}${suffix}${captureSuffix(capture)}`;
-  return `exit ${res.code}${suffix}${captureSuffix(capture)}`;
-}
-
 /**
  * Runs one gate holding the semaphores it declares, so a live turn naming the
  * same semaphore finishes first. Names are global: a gate and a turn share one
@@ -164,30 +104,58 @@ export async function runDeclaredGate(
   skipEnv?: Record<string, string>,
   os?: GateOs,
   waitMs?: number,
+  leaseOptions?: GateLeaseOptions,
 ): Promise<DeclaredGateRun> {
-  return runGateHolding(gate, semaphores, signal, waitMs, () => {
-    const env = {
-      ...gateCpusEnv(gate.semaphores ?? [], semaphores),
-      ...(skipEnv ?? {}),
-    };
-    return runGateUnheld(cwd, gate, env, signal, os);
-  });
+  const leaseOpts =
+    typeof leaseOptions === "string"
+      ? {
+          declaredIn: leaseOptions,
+          scope: scopeFromDeclaredIn(leaseOptions, cwd),
+        }
+      : leaseOptions;
+  return runGateHolding(
+    gate,
+    semaphores,
+    signal,
+    waitMs,
+    (lease) => {
+      const env = {
+        ...gateCpusEnv(gate.semaphores ?? [], semaphores),
+        ...(skipEnv ?? {}),
+      };
+      return runGateUnheld(cwd, gate, env, signal, os, lease);
+    },
+    leaseOpts,
+  );
 }
 
-/** The flake record a runner left, or the fault that made it unreadable. */
-function readFlakes(flakePath: string | undefined): {
-  flaky: string[];
-  error?: string;
-} {
-  if (!flakePath) return { flaky: [] };
-  try {
-    return { flaky: readGateFlakes(flakePath) };
-  } catch (error) {
-    return {
-      flaky: [],
-      error: errorMessage(error),
-    };
+/** Clears stale sidecars and prepares the gate command's report/sidecar env. */
+function prepareGateSidecars(
+  gate: GateConfig,
+  cwd: string,
+  extraEnv?: Record<string, string | undefined>,
+) {
+  const paths = gateReportPaths(gate, cwd);
+  for (const file of Object.values(paths)) {
+    if (file) fs.rmSync(file, { force: true });
   }
+  const flakePath = gateFlakePath(gate, cwd);
+  if (flakePath) fs.rmSync(flakePath, { force: true });
+  const timingConcernsPath = gateTimingConcernsPath(gate, cwd);
+  if (timingConcernsPath) fs.rmSync(timingConcernsPath, { force: true });
+  const commandEnv: Record<string, string | undefined> = {
+    ...(extraEnv ?? {}),
+    ...(paths.junit ? { FACTORY_JUNIT_PATH: paths.junit } : {}),
+    ...(paths.sarif ? { FACTORY_SARIF_PATH: paths.sarif } : {}),
+    ...(flakePath ? { FACTORY_FLAKE_PATH: flakePath } : {}),
+    ...(timingConcernsPath
+      ? { [TIMING_CONCERNS_PATH_ENV]: timingConcernsPath }
+      : {}),
+    ...(paths.conditions
+      ? { FACTORY_RUN_CONDITIONS_PATH: paths.conditions }
+      : {}),
+  };
+  return { flakePath, timingConcernsPath, commandEnv };
 }
 
 /**
@@ -205,23 +173,14 @@ async function runGateUnheld(
   extraEnv?: Record<string, string | undefined>,
   signal?: AbortSignal,
   os?: GateOs,
+  lease?: Lease,
 ): Promise<DeclaredGateRun> {
   const platform = os?.platform ?? hostOs().platform;
-  const paths = gateReportPaths(gate, cwd);
-  for (const file of Object.values(paths)) {
-    if (file) fs.rmSync(file, { force: true });
-  }
-  const flakePath = gateFlakePath(gate, cwd);
-  if (flakePath) fs.rmSync(flakePath, { force: true });
-  const commandEnv: Record<string, string | undefined> = {
-    ...(extraEnv ?? {}),
-    ...(paths.junit ? { FACTORY_JUNIT_PATH: paths.junit } : {}),
-    ...(paths.sarif ? { FACTORY_SARIF_PATH: paths.sarif } : {}),
-    ...(flakePath ? { FACTORY_FLAKE_PATH: flakePath } : {}),
-    ...(paths.conditions
-      ? { FACTORY_RUN_CONDITIONS_PATH: paths.conditions }
-      : {}),
-  };
+  const { flakePath, timingConcernsPath, commandEnv } = prepareGateSidecars(
+    gate,
+    cwd,
+    extraEnv,
+  );
   try {
     const {
       result: res,
@@ -229,7 +188,15 @@ async function runGateUnheld(
       roots,
       cleanup,
       runBudget,
-    } = await runGateCommand(cwd, gate, gate.command, commandEnv, signal, os);
+    } = await runGateCommand(
+      cwd,
+      gate,
+      gate.command,
+      commandEnv,
+      signal,
+      os,
+      lease,
+    );
     const reports = readGateReports(cwd, gate);
     const capped = capGateOutput(`${res.stdout}\n${res.stderr}`, roots);
     const droppedBytes = res.outputDroppedBytes ?? 0;
@@ -240,6 +207,9 @@ async function runGateUnheld(
     let testRunConditions: TestRunConditions | undefined;
     let note = reports.note;
     const { flaky, error: flakeError } = readFlakes(flakePath);
+    const { concerns: timingConcerns, note: timingNote } =
+      readTimingConcerns(timingConcernsPath);
+    if (timingNote) note ??= timingNote;
     try {
       const normalised = await normaliseGateReports(
         gate,
@@ -287,6 +257,7 @@ async function runGateUnheld(
           reports.reportDecides,
           capture,
           runBudget,
+          timingConcerns.length,
         ),
         output: capped.output,
         fingerprint: fingerprintText(
@@ -316,6 +287,7 @@ async function runGateUnheld(
           testRunConditions,
           cleanup,
           runBudget,
+          timingConcerns,
         ),
       },
     };
@@ -354,6 +326,11 @@ export async function runGates(
     only === undefined
       ? declared
       : declared.filter((gate) => only.has(gate.id));
+  const gateLease: GateLeaseOptions = {
+    declaredIn: runtime.configs.files?.repo,
+    resolve: (name) =>
+      configuredSemaphoreLease(name, runtime.configs, runtime.paths.repoRoot),
+  };
   for (const gate of gates) {
     if (opts.signal?.aborted) break;
     try {
@@ -367,6 +344,8 @@ export async function runGates(
           ...(opts.owner ? { [SKIP_EXCEPT_ENV]: opts.owner } : {}),
         },
         gateOsForPlatform(opts.platform),
+        undefined,
+        gateLease,
       );
       results.push(check);
     } catch (error) {

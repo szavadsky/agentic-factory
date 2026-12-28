@@ -316,17 +316,17 @@ describe("launch ledger signal ownership", () => {
 
 describe("launch ledger member continuity", () => {
   it("clears the ledger only once stopped when a member anchors the group after the leader exits during grace", () => {
-    const leader = proc(4101, 1, 4101);
-    const member = proc(4102, 4101, 4101);
+    const leader = proc(410001, 1, 410001);
+    const member = proc(410002, 410001, 410001);
     const { lockPath, ledgerPath } = writeLedger("ledger-member-anchor", {
-      pgid: 4101,
+      pgid: 410001,
       startTime: "leader-token",
     });
     const fake = fakeLedgerTable(
       [leader, member],
       new Map([
-        [4101, "leader-token"],
-        [4102, "member-token"],
+        [410001, "leader-token"],
+        [410002, "member-token"],
       ]),
     );
     fake.onKill((_pgid, signal) => {
@@ -339,8 +339,8 @@ describe("launch ledger member continuity", () => {
       fake.restore();
     }
     expect(fake.signals).toEqual([
-      [4101, "SIGTERM"],
-      [4101, "SIGKILL"],
+      [410001, "SIGTERM"],
+      [410001, "SIGKILL"],
     ]);
     expect(fs.existsSync(ledgerPath)).toBe(false);
   });

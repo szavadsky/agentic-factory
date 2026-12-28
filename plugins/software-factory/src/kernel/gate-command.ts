@@ -4,6 +4,7 @@
  */
 import fs from "node:fs";
 import path from "node:path";
+import type { Lease } from "../core/lease-store-types.js";
 import { logger } from "../core/logger.js";
 import { hostOs } from "../core/os/index.js";
 import type { HostPlatform } from "../core/os/types.js";
@@ -20,6 +21,7 @@ import { trackedEntryFor } from "../core/seam-registry.js";
 import { HOST_SPEED_MEASUREMENT_ENV } from "../core/host-speed.js";
 import {
   encodeRunBudget,
+  formatDurationSec,
   RUN_BUDGET_ENV,
   RUN_WAITS_PATH_ENV,
 } from "../core/run-budget.js";
@@ -39,7 +41,6 @@ import type {
 } from "./gates-types.js";
 import {
   GATE_DEADLINE_ENV,
-  gateDeadlineEnv,
   validWallSec,
   windowsOverrideSec,
 } from "./gates-deadline.js";
@@ -274,6 +275,7 @@ async function runGateInSeam(
   env: Record<string, string | undefined> | undefined,
   signal: AbortSignal | undefined,
   platform: HostPlatform,
+  lease: Lease | undefined,
   budget?: RunBudget,
   waitsPath?: string,
 ): Promise<{ result: ProcessResult; cleanup?: GateCleanupFailure }> {
@@ -299,6 +301,7 @@ async function runGateInSeam(
         : { timeoutSec: gateTimeoutSec(gate, platform) }),
       maxOutputBytes: GATE_CAPTURE_CAP,
       onSpawn: (pid) => {
+        lease?.bindChild(pid);
         pgid = pid;
         release = trackSeamGroup(cwd, pid, seamId);
       },
@@ -372,6 +375,7 @@ export async function runGateCommand(
   extraEnv?: Record<string, string | undefined>,
   signal?: AbortSignal,
   os: GateOs = hostOs(),
+  lease?: Lease,
 ): Promise<GateCommandRun> {
   const platform = os.platform ?? hostOs().platform;
   const resolved = await resolveGateRunBudget({
@@ -381,7 +385,13 @@ export async function runGateCommand(
     platform,
     env: extraEnv,
   });
-  const waitLog = resolved ? createGateWaitLog() : undefined;
+  const waitLog = createGateWaitLog();
+  const wallSec = gateTimeoutSec(gate, platform);
+  const budget: RunBudget = resolved?.budget ?? {
+    version: 1,
+    limitMs: Math.max(1, Math.round(wallSec * 1000)),
+    parts: [{ name: "declared", value: formatDurationSec(wallSec * 1000) }],
+  };
   try {
     let roots: string[] = [cwd];
     const { result: outcome, load } = await withGateLoad(async () => {
@@ -417,30 +427,23 @@ export async function runGateCommand(
           },
         };
       }
-      const runtimeEnv = resolved
-        ? {
-            [GATE_DEADLINE_ENV]: undefined,
-            [RUN_BUDGET_ENV]: encodeRunBudget(resolved.budget),
-            [RUN_WAITS_PATH_ENV]: waitLog?.waitsPath,
-            [TEST_DURATIONS_PATH_ENV]: resolved.durationsPath,
-            ...(resolved.hostSpeed
-              ? {
-                  [HOST_SPEED_MEASUREMENT_ENV]: JSON.stringify(
-                    resolved.hostSpeed,
-                  ),
-                }
-              : {}),
-          }
-        : {
-            ...gateDeadlineEnv(gate, platform),
-            [RUN_BUDGET_ENV]: undefined,
-            [RUN_WAITS_PATH_ENV]: undefined,
-            [TEST_DURATIONS_PATH_ENV]: undefined,
-            [HOST_SPEED_MEASUREMENT_ENV]: undefined,
-          };
+      const runtimeEnv = {
+        // The gate wall is an active-time run budget; clearing any inherited wall
+        // deadline keeps downstream queue waits on their own wait limits.
+        [GATE_DEADLINE_ENV]: undefined,
+        [RUN_BUDGET_ENV]: encodeRunBudget(budget),
+        [RUN_WAITS_PATH_ENV]: waitLog.waitsPath,
+        [TEST_DURATIONS_PATH_ENV]: resolved?.durationsPath,
+        ...(resolved?.hostSpeed
+          ? {
+              [HOST_SPEED_MEASUREMENT_ENV]: JSON.stringify(resolved.hostSpeed),
+            }
+          : { [HOST_SPEED_MEASUREMENT_ENV]: undefined }),
+      };
       const env = {
         ...plan.vars,
         ...runtimeEnv,
+        ...(lease ? lease.env() : {}),
         ...extraEnv,
       };
       return runGateInSeam(
@@ -450,8 +453,9 @@ export async function runGateCommand(
         env,
         signal,
         platform,
-        resolved?.budget,
-        waitLog?.waitsPath,
+        lease,
+        budget,
+        waitLog.waitsPath,
       );
     });
     return {
@@ -459,9 +463,9 @@ export async function runGateCommand(
       load,
       roots,
       ...(outcome.cleanup ? { cleanup: outcome.cleanup } : {}),
-      ...(resolved ? { runBudget: resolved.budget } : {}),
+      runBudget: budget,
     };
   } finally {
-    if (waitLog) fs.rmSync(waitLog.dir, { recursive: true, force: true });
+    fs.rmSync(waitLog.dir, { recursive: true, force: true });
   }
 }

@@ -1,5 +1,6 @@
 /** Reducing records and tasks into the goal's task, epic and status state. */
 
+import { makeCause } from "../cause.js";
 import { DEFAULT_FLOWS, reduceTask } from "../derive-task.js";
 import {
   BUILTIN_INGESTION_IDS,
@@ -15,11 +16,11 @@ import {
 import {
   FRONT_STOP_STEP,
   baseContinuations,
-  depsSatisfied,
   landingFacts,
   milestoneMembers,
   openTask,
   supersedingContinuation,
+  unsatisfiedDeps,
 } from "./shared.js";
 import type { OrphanReductions, TaskReduction } from "./types.js";
 
@@ -170,18 +171,24 @@ function taskStateFor(
   reduction: TaskReduction,
   status: TaskStatus,
   supersededBy: string | undefined,
+  waiting: readonly string[],
 ): TaskState {
   const terminal = reduction.terminal;
   const parkEvidence = terminal
     ? terminal.parkEvidence
     : reduction.parkEvidence;
+  const waitingCause =
+    status === "pending" && waiting.length > 0
+      ? makeCause("held", `waiting on ${waiting.join(", ")}`)
+      : undefined;
   return {
     status,
     ...(task.epic !== undefined ? { epic: task.epic } : {}),
+    ...(task.order !== undefined ? { order: task.order } : {}),
     ...(task.milestone !== undefined ? { milestone: task.milestone } : {}),
     deps: task.deps,
     ...(task.base !== undefined ? { base: task.base } : {}),
-    cause: terminal?.cause ?? reduction.park,
+    cause: terminal?.cause ?? reduction.park ?? waitingCause,
     turns: reduction.turns,
     started: reduction.started,
     round: reduction.round,
@@ -220,23 +227,25 @@ export function buildTaskStates(
     const reduction = reductions.get(task.slug)!;
     // A started task keeps its admission: adding a milestone member re-gates
     // only unstarted dependents.
+    const waiting =
+      statuses.get(task.slug) === undefined
+        ? unsatisfiedDeps(
+            task,
+            statuses,
+            continuations,
+            milestones,
+            reduction.started,
+          )
+        : [];
     const status: TaskStatus =
-      statuses.get(task.slug) ??
-      (depsSatisfied(
-        task,
-        statuses,
-        continuations,
-        milestones,
-        reduction.started,
-      )
-        ? "ready"
-        : "pending");
+      statuses.get(task.slug) ?? (waiting.length === 0 ? "ready" : "pending");
     statuses.set(task.slug, status);
     taskStates[task.slug] = taskStateFor(
       task,
       reduction,
       status,
       supersedingContinuation(task.slug, landings, statuses, continuations),
+      waiting,
     );
     if (task.epic !== undefined) {
       const group = epics[task.epic] ?? { tasks: [], done: false };

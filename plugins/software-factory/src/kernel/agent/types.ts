@@ -11,6 +11,7 @@ import type {
   TurnResult,
   Usage,
 } from "../../harness/types.js";
+import type { RunWaitMeter } from "../../core/run-budget.js";
 import type { AcceptanceFacts, StepCheck } from "../acceptance/types.js";
 import type { TurnTarget } from "../flow-context.js";
 import type { TierSlotUse } from "../flow-types.js";
@@ -36,7 +37,7 @@ import type { LaunchFolderSession } from "./launch-folder.js";
 export interface AgentTurnSpec {
   target: TurnTarget;
   cwd: string;
-  /** Launch folder granted read-write to this turn's sandbox, set by the kernel. */
+  /** Launch folder for this turn, set by the kernel. */
   launchFolder?: string;
   /** iteration/slug/step/round/taskHash/base; actor, alias, model come from the target. */
   meta: Omit<RecordStart, "actor" | "alias" | "model">;
@@ -102,6 +103,8 @@ export interface AgentTurnSpec {
    */
   foreignSession?: boolean;
   timeouts?: Timeouts;
+  /** Kernel-owned shared wait log for this turn; set by runAgentTurn. */
+  waitsPath?: string;
   /** Outcome reminders after the first attempt; defaults to process `reminders`. */
   repairTurns?: number;
   /** Aborts the turn: the harness child is killed and the turn ends `cancelled`. */
@@ -209,6 +212,8 @@ export interface AgentTurnState {
   runtime: KernelRuntime;
   spec: AgentTurnSpec;
   started: TurnRecord;
+  /** Active run time and recorded waits for the whole turn. */
+  activeRun?: RunWaitMeter;
   launchFolder: LaunchFolderSession;
   baseline: LaunchBaseline;
   outcomePath: string;

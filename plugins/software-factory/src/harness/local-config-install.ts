@@ -10,7 +10,13 @@ import fs from "node:fs";
 import path from "node:path";
 import { writeTextAtomic } from "../core/atomic-write.js";
 import { isENOENT } from "../core/fs.js";
-import { git } from "../core/git/exec.js";
+import {
+  appendExcludeLine,
+  hasExcludeLine,
+  isGitTracked,
+  resolveGitExclude,
+} from "../core/git/exclude.js";
+import type { GitExcludeEntry } from "../core/git/types.js";
 
 const HASH_CHARS = 16;
 
@@ -29,16 +35,8 @@ export async function readIfPresent(file: string): Promise<string | undefined> {
 }
 
 /** The git checkout a config is installed in. */
-interface Checkout {
-  /** This worktree's own git directory. */
-  gitDir: string;
-  /** A worktree beside the main checkout, as the factory creates them. */
-  linked: boolean;
-  /** The clone's `info/exclude`, which its worktrees share. */
-  excludeFile: string;
+interface Checkout extends GitExcludeEntry {
   excluded: string;
-  /** The exclude line that hides the installed file. */
-  line: string;
 }
 
 /** Absent outside a git checkout. */
@@ -46,49 +44,16 @@ async function checkoutOf(
   cwd: string,
   relative: string,
 ): Promise<Checkout | undefined> {
-  const args = ["--show-prefix", "--git-dir", "--git-common-dir"];
-  const resolved = await git(
-    cwd,
-    ["rev-parse", "--git-path", "info/exclude", ...args],
-    { allowFail: true },
-  );
-  if (resolved.code !== 0) return undefined;
-  const [exclude = "", prefix = "", gitDir = "", commonDir = ""] =
-    resolved.stdout.split(/\r?\n/);
-  const excludeFile = path.resolve(cwd, exclude);
-  const pattern = `${prefix}${relative}`.replace(/[\\*?[\]!#\s]/g, "\\$&");
+  const entry = await resolveGitExclude(cwd, relative);
+  if (!entry) return undefined;
   return {
-    gitDir: path.resolve(cwd, gitDir),
-    linked: path.resolve(cwd, gitDir) !== path.resolve(cwd, commonDir),
-    excludeFile,
-    excluded: (await readIfPresent(excludeFile)) ?? "",
-    // A pattern without a slash would match in every directory.
-    line: pattern.includes("/") ? pattern : `/${pattern}`,
+    ...entry,
+    excluded: (await readIfPresent(entry.excludeFile)) ?? "",
   };
 }
 
 function hidesInstalled({ excluded, line }: Checkout): boolean {
-  return excluded.split(/\r?\n/).includes(line);
-}
-
-async function excludeInstalled(checkout: Checkout): Promise<void> {
-  if (hidesInstalled(checkout)) return;
-  const { excludeFile, excluded, line } = checkout;
-  await fs.promises.mkdir(path.dirname(excludeFile), { recursive: true });
-  await fs.promises.appendFile(
-    excludeFile,
-    `${excluded && !excluded.endsWith("\n") ? "\n" : ""}${line}\n`,
-    "utf8",
-  );
-}
-
-async function isTracked(cwd: string, relative: string): Promise<boolean> {
-  const listed = await git(
-    cwd,
-    ["ls-files", "--error-unmatch", "--", relative],
-    { allowFail: true },
-  );
-  return listed.code === 0;
+  return hasExcludeLine(excluded, line);
 }
 
 /** The deepest existing ancestor of `file`, links resolved. */
@@ -168,7 +133,7 @@ export async function installInCwd(
 ): Promise<void> {
   const site = await installSite(stateRoot, cwd, relative);
   const { target, current, checkout, recordFile } = site;
-  if (checkout && (await isTracked(cwd, relative))) {
+  if (checkout && (await isGitTracked(cwd, relative))) {
     throw new Error(
       `${target} is tracked: the harness config would overwrite repository content; untrack it or move it aside`,
     );
@@ -178,7 +143,7 @@ export async function installInCwd(
       `${target} is not the factory's: the harness config would overwrite it; move it aside`,
     );
   }
-  if (checkout) await excludeInstalled(checkout);
+  if (checkout) await appendExcludeLine(checkout.excludeFile, checkout.line);
   if (current === text) {
     // A record left by an interrupted replacement also names the content it
     // replaces; keep only the one in place.
@@ -212,7 +177,7 @@ export async function removeInstalled(
   const owned =
     current !== undefined &&
     installed?.includes(installHash(current)) &&
-    !(await isTracked(cwd, relative));
+    !(await isGitTracked(cwd, relative));
   if (owned) await fs.promises.rm(target, { force: true });
   await writeTextAtomic(recordFile, "");
 }

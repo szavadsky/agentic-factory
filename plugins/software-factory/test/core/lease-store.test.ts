@@ -219,6 +219,65 @@ describe("lease store core semantics", () => {
     ]);
   });
 
+  it("reports a starved waiter blocked by held capacity without reservedByStarved", async () => {
+    const dbPath = makeDbPath();
+    const semaphores = [{ name: "x", max: 1, declaredIn: "local.yaml" }];
+    const options = { dbPath, pollMs: 10, skipLimit: 1 };
+
+    const holder = await acquireLease(
+      { semaphores, priority: 0, waitLimitMs: 5_000 },
+      options,
+    );
+
+    const starved = acquireLease(
+      { semaphores, priority: 5, waitLimitMs: 5_000 },
+      options,
+    );
+    await tick(20);
+
+    const skipper = acquireLease(
+      { semaphores, priority: 0, waitLimitMs: 5_000 },
+      options,
+    );
+    await tick(20);
+    await holder.release();
+    const skipperLease = await skipper;
+    await tick(30);
+
+    let status = readLeaseStoreStatus({ dbPath });
+    expect(status.waiting).toHaveLength(1);
+    expect(status.waiting[0]?.waitingFor).toEqual([
+      { kind: "semaphore", scope: "machine", name: "x", held: 1, limit: 1 },
+    ]);
+
+    const later = acquireLease(
+      { semaphores, priority: 9, waitLimitMs: 5_000 },
+      options,
+    );
+    await tick(20);
+
+    status = readLeaseStoreStatus({ dbPath });
+    expect(status.waiting.find((w) => w.priority === 5)?.waitingFor).toEqual([
+      { kind: "semaphore", scope: "machine", name: "x", held: 1, limit: 1 },
+    ]);
+    expect(status.waiting.find((w) => w.priority === 9)?.waitingFor).toEqual([
+      {
+        kind: "semaphore",
+        scope: "machine",
+        name: "x",
+        held: 1,
+        limit: 1,
+        reservedByStarved: true,
+      },
+    ]);
+
+    await skipperLease.release();
+    const starvedLease = await starved;
+    await starvedLease.release();
+    const laterLease = await later;
+    await laterLease.release();
+  });
+
   it("lets work already running above a lower maximum finish before granting the lower-max waiter", async () => {
     const dbPath = makeDbPath();
     const conflicts: LeaseSemaphoreConflict[][] = [];

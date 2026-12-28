@@ -1,7 +1,13 @@
 /** The silence probe's decisions, and the steer command that carries it. */
 
 import { describe, expect, it } from "bun:test";
+import fs from "node:fs";
 import path from "node:path";
+import {
+  beginRunWait,
+  RUN_WAITS_PATH_ENV,
+  runWaitsMs,
+} from "../../src/core/run-budget.js";
 import type { AcpxConfig } from "../../src/harness/acpx/config.js";
 import { AcpxHarness } from "../../src/harness/acpx/harness.js";
 import { SilenceProbe } from "../../src/harness/acpx/turn/silence.js";
@@ -14,6 +20,7 @@ import {
   parseSilentMinutes,
 } from "../../src/harness/silence-probe.js";
 import type { LiveTurn, TimeoutTier } from "../../src/harness/types.js";
+import { makeTmp } from "../helpers/tmp.js";
 import { request } from "./acpx-request.js";
 import { createAcpxStub } from "./acpx-stub.js";
 
@@ -34,13 +41,16 @@ function silentRun(
     tool?: string;
     answersDuringTools?: boolean;
     windowMs?: number;
+    responseMs?: number;
+    noProgressMs?: number;
     abortMs?: number;
+    waitsPath?: string;
     steer?: (run: SilentRun) => Promise<void>;
   } = {},
 ): SilentRun {
   const timeouts = {
-    responseMs: opts.windowMs ?? WINDOW_MS,
-    noProgressMs: opts.windowMs ?? WINDOW_MS,
+    responseMs: opts.responseMs ?? opts.windowMs ?? WINDOW_MS,
+    noProgressMs: opts.noProgressMs ?? opts.windowMs ?? WINDOW_MS,
     abortMs: opts.abortMs ?? ABORT_MS,
   };
   const { promise, resolve } = Promise.withResolvers<TimeoutTier>();
@@ -75,6 +85,7 @@ function silentRun(
         replyBoundMs(timeouts),
       ),
       opts.answersDuringTools ?? false,
+      opts.waitsPath,
     ),
   };
   run.tiers.startAbortTier();
@@ -210,6 +221,44 @@ describe("silence probe", () => {
     expect(run.asked).toHaveLength(1);
     expect(run.notes).toHaveLength(3);
     expect(run.tiers.probeNote).toContain("unprobeable: not supported");
+  });
+});
+
+describe("tier wait exclusion", () => {
+  it("pauses tier timers while a run wait is open", async () => {
+    const root = makeTmp("tier-waits-");
+    const waitsPath = path.join(root, "waits.jsonl");
+    try {
+      const response = silentRun({
+        responseMs: 140,
+        noProgressMs: 10_000,
+        abortMs: 10_000,
+        waitsPath,
+      });
+      response.tiers.startResponseTimer();
+      const endResponseWait = beginRunWait({
+        [RUN_WAITS_PATH_ENV]: waitsPath,
+      });
+      expect(await settled(response, 220)).toBe("running");
+      endResponseWait();
+      expect(await settled(response, 3_000)).toBe("response");
+
+      const abort = silentRun({
+        responseMs: 10_000,
+        noProgressMs: 10_000,
+        abortMs: 140,
+        waitsPath,
+      });
+      const endAbortWait = beginRunWait({
+        [RUN_WAITS_PATH_ENV]: waitsPath,
+      });
+      expect(await settled(abort, 220)).toBe("running");
+      endAbortWait();
+      expect(await settled(abort, 3_000)).toBe("abort");
+      expect(runWaitsMs(waitsPath)).toBeGreaterThanOrEqual(400);
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+    }
   });
 });
 

@@ -27,6 +27,38 @@ function makeTempDir(prefix = "lease-proc-"): string {
   return dir;
 }
 
+function writeLegacyLeaseSchema(dbPath: string): void {
+  const db = new Database(dbPath);
+  try {
+    db.exec(`
+      CREATE TABLE leases (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        owner_pid INTEGER NOT NULL,
+        owner_start_time TEXT,
+        owner_boot_id TEXT,
+        priority INTEGER NOT NULL,
+        min_cores REAL,
+        min_memory_mb REAL,
+        min_cpu_percent REAL,
+        enqueued_at INTEGER NOT NULL,
+        granted_at INTEGER,
+        state TEXT NOT NULL CHECK (state IN ('waiting', 'held')),
+        wait_limit_ms INTEGER NOT NULL,
+        skip_count INTEGER NOT NULL DEFAULT 0
+      );
+      CREATE TABLE lease_semaphores (
+        lease_id INTEGER NOT NULL REFERENCES leases(id) ON DELETE CASCADE,
+        scope TEXT NOT NULL,
+        name TEXT NOT NULL,
+        max INTEGER NOT NULL CHECK (max > 0),
+        declared_in TEXT NOT NULL
+      );
+    `);
+  } finally {
+    db.close();
+  }
+}
+
 afterEach(async () => {
   while (spawned.length > 0) {
     const child = spawned.pop()!;
@@ -277,5 +309,64 @@ describe("lease store with real processes", () => {
       "one:acquire",
       "one:release",
     ]);
+  });
+
+  it("opens a legacy lease database concurrently from multiple processes", async () => {
+    const dbModule = path.resolve(
+      import.meta.dir,
+      "../../src/core/lease-store-db.ts",
+    );
+    const workerScript = (dbPath: string, startAt: number) => `
+      import { openLeaseDatabase } from ${JSON.stringify(dbModule)};
+      while (Date.now() < ${startAt}) {}
+      try {
+        const db = openLeaseDatabase(${JSON.stringify(dbPath)});
+        try {
+          const columns = db.query("PRAGMA table_info(leases)").all();
+          if (!columns.some((column) => column.name === "waiting_for")) {
+            throw new Error("missing waiting_for column");
+          }
+        } finally {
+          db.close();
+        }
+        console.log("OPENED:true");
+      } catch (error) {
+        console.error(error instanceof Error ? error.stack ?? error.message : String(error));
+        process.exit(1);
+      }
+    `;
+
+    for (let round = 0; round < 4; round++) {
+      const dbPath = path.join(makeTempDir(), "leases.sqlite");
+      writeLegacyLeaseSchema(dbPath);
+      const startAt = Date.now() + 400;
+      const workers = Array.from({ length: 8 }, () =>
+        spawnBun(workerScript(dbPath, startAt), spawned),
+      );
+      const results = await Promise.all(
+        workers.map(async (worker, index) => {
+          const [stdout, stderr, exitCode] = await Promise.all([
+            new Response(worker.stdout as ReadableStream<Uint8Array>).text(),
+            worker.stderr
+              ? new Response(worker.stderr as ReadableStream<Uint8Array>).text()
+              : "",
+            worker.exited,
+          ]);
+          return {
+            index,
+            stdout: stdout.trim(),
+            stderr: stderr.trim(),
+            exitCode,
+          };
+        }),
+      );
+      for (const result of results) {
+        if (result.exitCode !== 0 || result.stdout !== "OPENED:true") {
+          throw new Error(
+            `round ${round} worker ${result.index} failed (exit ${result.exitCode}, stdout ${JSON.stringify(result.stdout)}): ${result.stderr}`,
+          );
+        }
+      }
+    }
   });
 });

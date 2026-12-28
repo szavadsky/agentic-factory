@@ -164,16 +164,17 @@ function milestoneSatisfied(
   return anySatisfied;
 }
 
-/** Dependency edges are satisfied by merged work, a landed spike finding, or a merged/finished base continuation; milestone deps are satisfied when at least one member is and every non-cancelled member is. */
-export function depsSatisfied(
+/** Dependency edges that are not yet satisfied for `task`. */
+export function unsatisfiedDeps(
   task: TaskFile,
   statuses: ReadonlyMap<string, TaskStatus>,
   continuations: ReadonlyMap<string, readonly string[]>,
   milestones: ReadonlyMap<string, readonly string[]> = new Map(),
   ignoreMilestones = false,
-): boolean {
-  return task.deps.every((dep) =>
-    depSatisfied(dep, statuses, continuations, milestones, ignoreMilestones),
+): string[] {
+  return task.deps.filter(
+    (dep) =>
+      !depSatisfied(dep, statuses, continuations, milestones, ignoreMilestones),
   );
 }
 
@@ -219,7 +220,7 @@ function visitChildren(
  * merge recorded before the park verified an earlier revision, so it leaves
  * the park live; a merged node ends its chain because its branch is history,
  * not a continuation base. An unmerged continuation is walked through (it
- * may be parked and continued again), matching `depsSatisfied`.
+ * may be parked and continued again), matching dependency satisfaction.
  */
 export function supersedingContinuation(
   slug: string,

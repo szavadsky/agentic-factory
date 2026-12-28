@@ -10,6 +10,7 @@ import path from "node:path";
 import { acquireRunLock, type RunLockHandle } from "../cli/lock.js";
 import { Repo } from "../core/git/repo.js";
 import { logger } from "../core/logger.js";
+import { runInSandbox } from "../core/sandbox.js";
 import { reapLaunchProcesses } from "../core/seam-processes.js";
 import { errorMessage } from "../core/text.js";
 import type { Harness } from "../harness/types.js";
@@ -182,13 +183,11 @@ async function buildHarnesses(
   if (optionFindings.length > 0) throw new PreflightError(optionFindings);
   return opts.harnessFactory({
     sessionDir,
-    recordsRoot: setup.paths.recordsRoot,
     harnesses: configs.run.harnesses,
     retention: configs.run.sessions.retention,
     ...(configs.run.lsp
       ? { lsp: { config: artifactLspConfigPath(setup.paths.goalDir) } }
       : {}),
-    ...(configs.run.sandbox ? { sandbox: configs.run.sandbox } : {}),
   });
 }
 
@@ -330,7 +329,7 @@ export async function prepareLaunch(
   opts: RunGoalOptions,
 ): Promise<PreparedLaunch> {
   const setup = resolveLaunch(opts);
-  return prepareRun(opts, setup);
+  return runInSandbox(setup.configs.run.sandbox, () => prepareRun(opts, setup));
 }
 
 /**
@@ -356,7 +355,7 @@ function finishLaunch(steps: Array<() => void>): void {
   if (firstError !== undefined) throw firstError;
 }
 
-/** Pre-flight and launch setup; harness probes run through the configured sandbox. */
+/** Pre-flight and launch setup; harness probes run through the configured wrapper. */
 async function prepareRun(
   opts: RunGoalOptions,
   setup: LaunchSetup,

@@ -2,6 +2,12 @@
 
 import fs from "node:fs";
 import path from "node:path";
+import {
+  appendExcludeLine,
+  isGitIgnored,
+  isGitTracked,
+  resolveGitExclude,
+} from "../core/git/exclude.js";
 import { escapeHtml } from "./access.js";
 import {
   DASHBOARD_REDIRECT_REL_PATH,
@@ -55,20 +61,47 @@ export function renderRedirectHtml(input: RedirectPageInput): string {
 }
 
 /**
- * Atomically writes the redirect page inside `goalDir` with owner-only
+ * Keeps the redirect page out of git before the token hits disk: refuses if
+ * already tracked, records its anchored path in the repo's shared
+ * `info/exclude`, and verifies ignore rules actually cover it (catching a
+ * `.gitignore` negation).
+ */
+async function ensureRedirectExcluded(
+  dir: string,
+  name: string,
+  target: string,
+): Promise<void> {
+  const exclude = await resolveGitExclude(dir, name);
+  if (!exclude) return;
+  if (await isGitTracked(dir, name)) {
+    throw new Error(
+      `${target} is tracked in git; untrack it (git rm --cached ${target}) before launching the dashboard so the secret token is never committed`,
+    );
+  }
+  await appendExcludeLine(exclude.excludeFile, exclude.line);
+  if (!(await isGitIgnored(dir, name))) {
+    throw new Error(
+      `${target} is not ignored by git (check .gitignore for a negation rule); refusing to write the dashboard redirect token into a stageable path`,
+    );
+  }
+}
+
+/**
+ * Ensures the target is excluded from git (when inside a work tree), then
+ * atomically writes the redirect page inside `goalDir` with owner-only
  * permissions on POSIX so the secret token stays local and is never left half-written.
  */
-export function writeRedirectPage(
+export async function writeRedirectPage(
   goalDir: string,
   input: RedirectPageInput,
   relPath = DASHBOARD_REDIRECT_REL_PATH,
-): string {
-  fs.mkdirSync(goalDir, { recursive: true });
+): Promise<string> {
   const target = path.join(goalDir, relPath);
-  const tmp = path.join(
-    goalDir,
-    `.${path.basename(relPath)}.${process.pid}.${Date.now()}.tmp`,
-  );
+  const dir = path.dirname(target);
+  const name = path.basename(target);
+  await fs.promises.mkdir(dir, { recursive: true });
+  await ensureRedirectExcluded(dir, name, target);
+  const tmp = path.join(dir, `.${name}.${process.pid}.${Date.now()}.tmp`);
   const html = renderRedirectHtml(input);
   try {
     fs.writeFileSync(tmp, html, { encoding: "utf8", mode: 0o600 });

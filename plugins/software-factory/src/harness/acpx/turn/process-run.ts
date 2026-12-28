@@ -5,6 +5,8 @@ import { ConsoleReportChannel } from "../../../core/os/console-report.js";
 import { hostOs } from "../../../core/os/index.js";
 import type { SpawnedProcess } from "../../../core/os/types.js";
 import { writeStdin } from "../../../core/proc.js";
+import { RUN_WAITS_PATH_ENV } from "../../../core/run-budget.js";
+import { currentSandbox } from "../../../core/sandbox.js";
 import { spawnSeamProcess } from "../../../core/seam-job.js";
 import { captureSeamTree } from "../../../core/seam-processes.js";
 import {
@@ -155,7 +157,7 @@ export class PromptProcessRun {
       const sandboxed = hostOs().sandboxedSpec(
         this.request.runtime.command.binary,
         [...this.request.runtime.command.prefix, ...this.request.args],
-        this.request.sandbox,
+        currentSandbox(),
       );
       const command = hostOs().consoleSpec(
         sandboxed.executable,
@@ -168,14 +170,19 @@ export class PromptProcessRun {
         args: command.args,
         cwd: this.request.cwd,
         env: childEnv({
-          set: acpxChildEnv(
-            this.request.config.env,
-            this.request.config.envAppend,
-            this.request.cwd,
-            {
-              routeEnv: this.request.route?.env,
-            },
-          ),
+          set: {
+            ...acpxChildEnv(
+              this.request.config.env,
+              this.request.config.envAppend,
+              this.request.cwd,
+              {
+                routeEnv: this.request.route?.env,
+              },
+            ),
+            ...(this.request.waitsPath
+              ? { [RUN_WAITS_PATH_ENV]: this.request.waitsPath }
+              : {}),
+          },
           seam: this.seam.seamId,
         }),
         detached: true,
@@ -470,7 +477,6 @@ export class PromptProcessRun {
       sessionName: this.request.sessionName,
       delivered: this.request.prompt !== undefined && this.pid > 0,
       seam: this.seam,
-      sandbox: this.request.sandbox,
       promptExited: this.leader.promise,
     });
     if (!this.cancelStage) void this.exitPath(0);

@@ -19,7 +19,7 @@ import path from "node:path";
 import { makeLaunchScratchDir } from "../launch-scratch.js";
 import { logger } from "../logger.js";
 import { scriptPath } from "../package-root.js";
-import { normalizedDirs, pathApi, priorityApi, signalApi } from "./shared.js";
+import { pathApi, priorityApi, sandboxApi, signalApi } from "./shared.js";
 import type {
   Os,
   OsPrimitives,
@@ -290,37 +290,6 @@ function windowsSignalApi(
   };
 }
 
-/** No sandbox wrapper exists on Windows; a configured one is a preflight error. */
-function windowsSandboxApi(): Pick<
-  Os,
-  "sandboxBaseProblems" | "ensureSandboxDirs" | "turnSandbox" | "sandboxedSpec"
-> {
-  return {
-    sandboxBaseProblems: (base) => [
-      `sandbox binary "${base.binary.trim() || "<unset>"}" is not supported on Windows: run without a sandbox`,
-    ],
-    ensureSandboxDirs: (dirs) => {
-      const resolved = normalizedDirs(dirs);
-      for (const dir of resolved) {
-        fs.mkdirSync(dir, { recursive: true });
-      }
-      return resolved;
-    },
-    turnSandbox: (base) => {
-      throw new Error(
-        `sandbox binary "${base.binary.trim() || "<unset>"}" is not supported on Windows: run without a sandbox`,
-      );
-    },
-    sandboxedSpec: (executable, args, sandbox) => {
-      if (!sandbox) return { executable, args: [...args] };
-      return {
-        executable: sandbox.binary,
-        args: [...sandbox.args, "--", executable, ...args],
-      };
-    },
-  };
-}
-
 /** The Windows driver over injected primitives and process-table reader. */
 export function windowsOs(
   primitives: OsPrimitives,
@@ -370,6 +339,7 @@ export function windowsOs(
   };
   return {
     platform: "windows",
+    processLineage: () => undefined,
     processes: () => {
       const rows = table();
       return rows?.map((row) => {
@@ -413,7 +383,7 @@ export function windowsOs(
     ...priorityApi(primitives),
     ...windowsShellScratchApi(primitives),
     ...pathApi(),
-    ...windowsSandboxApi(),
+    ...sandboxApi(),
     ...windowsJobApi(jobSymbols),
     ...windowsSpawnApi(),
     // The wrapper starts the harness on a hidden console and reports the

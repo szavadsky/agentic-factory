@@ -4,6 +4,7 @@
  * tracker sees the orphan and waits a bounded grace for it before a reset.
  */
 import { hostOs } from "../core/os/index.js";
+import { startRunWaitMeter } from "../core/run-budget.js";
 import { HARNESS_CANCEL_GRACE_MS } from "../harness/exit.js";
 import type { Harness, TurnRequest, TurnResult } from "../harness/types.js";
 import type { StepRun, TimeoutTracker } from "./flow-types.js";
@@ -41,7 +42,7 @@ export function trackHarnessTimeouts(
     caps: (model) => inner.caps(model),
     turn: (req: TurnRequest): Promise<TurnResult> => {
       const abortMs = req.timeouts.abortMs;
-      const start = Date.now();
+      const meter = startRunWaitMeter(req.waitsPath);
       pending += 1;
       let tracked: Promise<TurnResult>;
       let onAbort: (() => void) | undefined;
@@ -50,7 +51,7 @@ export function trackHarnessTimeouts(
         orphans.delete(tracked);
         graceDeadlines.delete(tracked);
         if (onAbort) req.signal?.removeEventListener("abort", onAbort);
-        if (abortMs > 0 && Date.now() - start >= abortMs) sawTimeout = true;
+        if (abortMs > 0 && meter.activeMs() >= abortMs) sawTimeout = true;
       };
       try {
         tracked = inner.turn(req).then(

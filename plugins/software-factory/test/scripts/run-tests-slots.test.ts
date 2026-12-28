@@ -66,6 +66,8 @@ function runnerEnv(env: Env, extra: Record<string, string>): NodeJS.ProcessEnv {
     "FACTORY_GATE_CPUS",
     "FACTORY_JUNIT_PATH",
     "FACTORY_FLAKE_PATH",
+    "FACTORY_RUN_WAITS_PATH",
+    "FACTORY_RUN_BUDGET",
   ]) {
     delete result[name];
   }

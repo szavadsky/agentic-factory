@@ -2,7 +2,10 @@ import fs from "node:fs";
 import path from "node:path";
 import { isENOENT } from "../core/fs.js";
 import { git, GitError } from "../core/git/exec.js";
-import { isPrivateArtifact } from "../core/git/private-artifacts.js";
+import {
+  DASHBOARD_REDIRECT_REL_PATH,
+  isPrivateArtifact,
+} from "../core/git/private-artifacts.js";
 import { type StatusEntry, porcelainStatus } from "../core/git/status.js";
 import { KeyedMutex } from "../core/mutex.js";
 import { readText } from "../core/records/io.js";
@@ -16,6 +19,7 @@ const GIT_REPO_IGNORE = [
   "logs/",
   "raw/",
   "STOP",
+  DASHBOARD_REDIRECT_REL_PATH,
   "*.jsonl",
   "*.ndjson",
   "*.log",

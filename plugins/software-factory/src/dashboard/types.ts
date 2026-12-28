@@ -2,8 +2,7 @@
 
 import type { DashboardConfig } from "../kernel/types/config.js";
 
-/** Goal-relative path of the local redirect HTML page rewritten on each launch. */
-export const DASHBOARD_REDIRECT_REL_PATH = "dashboard-open.html";
+export { DASHBOARD_REDIRECT_REL_PATH } from "../core/git/private-artifacts.js";
 
 /** HttpOnly cookie carrying the session token after the first query-token redirect. */
 export const DASHBOARD_COOKIE_NAME = "factory_dashboard_token";

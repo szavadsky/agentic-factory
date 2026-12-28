@@ -489,10 +489,11 @@ describe("dev CI/CD concern pipeline wall", () => {
       "linux",
     );
     expect(res.ok).toBe(true);
-    expect(res.outcome).toBe("ok");
+    const summary = res.record.cicdPipeline?.summary; // why it could not close
+    expect([res.outcome, summary]).toEqual(["ok", "waited past bound"]);
     const waitsPath = fs.readFileSync(observed, "utf8").trim();
     expect(waitsPath).not.toBe("");
     expect(fs.existsSync(waitsPath)).toBe(false);
     expect(fs.existsSync(path.dirname(waitsPath))).toBe(false);
-  });
+  }, 60_000);
 });

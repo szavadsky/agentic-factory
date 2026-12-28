@@ -38,7 +38,7 @@ const processObjectSchema = z
     taskTypes: z.record(z.string(), taskTypeSchema).default({}),
     /** Named semaphores the process layer owns: flow steps and agents reference them. */
     semaphores: semaphoreDeclarationsSchema,
-    /** Step ids whose sandboxed turns read the kernel records root read-only; others see no records. */
+    /** Step ids whose launch folders and prompts may name the kernel records root; others get it withheld. */
     recordsGrant: z.array(z.string().min(1)).default([]),
     boundary: boundarySchema,
     /** The goal-start step sequence: the branch first, the classifier, then extra steps. */
@@ -312,7 +312,7 @@ const aliasMapSchema = z
   })
   .transform((aliases) => resolveAliasRefs(aliases).aliases);
 
-/** Base sandbox wrapper for harness spawns; per-turn binds follow before `--`. */
+/** The whole-run process wrapper; `args` precede the command after `--`. */
 const sandboxSchema = z
   .object({
     binary: z.string().min(1),
@@ -398,7 +398,7 @@ export const limitsSchema = z
 export const runConfigSchema = z
   .object({
     aliases: aliasMapSchema.default({}),
-    /** Base sandbox wrapper applied per turn to harness spawns; git and gates run unwrapped. */
+    /** One process-level wrapper for every child this launch starts. */
     sandbox: sandboxSchema.optional(),
     /** Harness id -> adapter binding; a harness id is a config name. */
     harnesses: harnessEntriesSchema.default({}),

@@ -4,6 +4,7 @@
  * cleanup/settlement stayed unresolved, or it exited 126/127), kept apart
  * from any real red the run also produced.
  */
+import { LEASE_WAIT_TIMEOUT_EXIT_CODE } from "../core/lease-store.js";
 import type { ProcessResult } from "../core/proc.js";
 import { deadlineExpired, deadlineExpiredError } from "./dev-cicd-deadline.js";
 import type {
@@ -15,7 +16,8 @@ import type { CicdConcernKind } from "./types/outcome.js";
 /** Characters of a red run's tail kept in the record summary. */
 const DETAIL_CHARS = 600;
 /** A runner output line naming an infrastructure failure rather than a test verdict. */
-const INFRA_LINE = /slot wait exceeded|slot refusal|settlement unresolved/i;
+const INFRA_LINE =
+  /slot wait exceeded|slot refusal|settlement unresolved|lease wait timed out/i;
 
 /** The non-empty output lines of a run (stderr, else stdout). */
 function outputLines(result: ProcessResult): string[] {
@@ -58,10 +60,16 @@ function runnerInfrastructureCause(result: ProcessResult): string | undefined {
     cause = `the runner could not start: ${spawnDetail}`;
   } else if (result.cleanupUnresolved) {
     cause = result.cleanupUnresolved;
-  } else if (result.code === 126 || result.code === 127) {
+  } else if (
+    result.code === 126 ||
+    result.code === 127 ||
+    result.code === LEASE_WAIT_TIMEOUT_EXIT_CODE
+  ) {
     cause =
       [...lines].reverse().find((line) => INFRA_LINE.test(line)) ??
-      `exit ${result.code}`;
+      (result.code === LEASE_WAIT_TIMEOUT_EXIT_CODE
+        ? "lease wait timed out"
+        : `exit ${result.code}`);
   }
   if (cause === undefined) return undefined;
   if (result.code !== 0 && !result.timedOut && !result.aborted) {
@@ -95,4 +103,29 @@ export function runnerInfrastructureError(
     error: `${kind} concern re-run could not run: ${cause}${expiredSuffix}`,
     couldNotStart: true,
   };
+}
+
+/**
+ * The advisory error when the outer pipeline never started: shell/exec
+ * failures (126/127) or a lease slot wait timeout, kept apart from a red
+ * pipeline result.
+ */
+export function pipelineStartError(
+  code: number | null,
+  cmd: string,
+  detail: string,
+): DevPipelineError | undefined {
+  if (code === 126 || code === 127) {
+    return {
+      error: `devPipeline command could not start (${cmd}): ${detail}`,
+      couldNotStart: true,
+    };
+  }
+  if (code === LEASE_WAIT_TIMEOUT_EXIT_CODE) {
+    return {
+      error: `devPipeline lease wait timed out (${cmd}): ${detail}`,
+      couldNotStart: true,
+    };
+  }
+  return undefined;
 }

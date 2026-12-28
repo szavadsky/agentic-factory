@@ -58,6 +58,8 @@ export interface TaskFile {
   relatedIntentSlugs: string[];
   /** The epic that owns this task; absent means goal-level work. */
   epic?: string;
+  /** Plan start sequence; lower numbers start first, before unordered tasks. */
+  order?: number;
   tier?: string;
   /**
    * The decider's revision of this task, 0 until it amends a park under the

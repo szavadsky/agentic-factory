@@ -16,11 +16,17 @@ import {
   type RunBudget,
 } from "../src/core/run-budget.js";
 import { computeSuiteLimit, type SuiteLimit } from "../src/core/suite-limit.js";
+import type { ParsedJunit } from "../src/core/checks/junit.js";
 import {
   emptyTestDurations,
+  formatFlowSlowdownConcern,
   readTestDurations,
+  recordFlowTimings,
   recordTestTimings,
   resolveTestDurationsPath,
+  writeTimingConcerns,
+  type FlowSlowdownConcern,
+  type FlowTimingObservation,
 } from "../src/core/test-durations.js";
 import { listTestFiles } from "../src/core/test-suites.js";
 import { walkFiles } from "../src/core/files.js";
@@ -29,6 +35,7 @@ import {
   gateDeadlineMs,
   remainingSuiteTimeoutSec,
 } from "./run-tests-slot-admission.js";
+import { normalizeReportFile } from "./suite-report.js";
 
 /** Whether one path argument names a test file bun can run. */
 export function isTestFileArg(arg: string): boolean {
@@ -102,7 +109,8 @@ export function resolveRunWall(options: {
   nowMs?: number;
 }): ResolvedRunWall {
   const env = options.env ?? process.env;
-  let budget = readRunBudgetEnv(env);
+  const handed = readRunBudgetEnv(env);
+  let budget = handed;
   if (budget === undefined) {
     let durations = emptyTestDurations();
     const storePath = resolveTestDurationsPath(options.cwd, env);
@@ -130,6 +138,10 @@ export function resolveRunWall(options: {
   const envCapSec = positiveSecEnv("FACTORY_SUITE_TIMEOUT_SEC", 0, env);
   if (envCapSec > 0) {
     budget = capBudget(budget, Math.round(envCapSec * 1000), "suiteTimeoutCap");
+  }
+  if (handed !== undefined) {
+    const wallSec = budget.limitMs / 1000;
+    return { budget, wallSec };
   }
   const wallSec = remainingSuiteTimeoutSec(
     budget.limitMs / 1000,
@@ -170,5 +182,56 @@ export function recordRunDurations(options: {
     console.error(
       `tests gate: could not record test durations: ${errorMessage(error)}`,
     );
+  }
+}
+
+/**
+ * Persists passing end-to-end flow durations from the final JUnit report with
+ * the run's host slowdown, logs and writes any slowdown concerns beyond the
+ * usual spread, and never fails the run on store or I/O errors.
+ */
+export function recordRunFlowDurations(options: {
+  cwd: string;
+  report: ParsedJunit;
+  reportBase: string;
+  hostSlowdown: number;
+  concernsPath: string | undefined;
+  env?: NodeJS.ProcessEnv;
+}): FlowSlowdownConcern[] {
+  try {
+    const observations: FlowTimingObservation[] = [];
+    for (const testCase of options.report.cases) {
+      if (
+        testCase.status !== "pass" ||
+        !testCase.file ||
+        testCase.durationMs === undefined
+      ) {
+        continue;
+      }
+      observations.push({
+        file: normalizeReportFile(testCase.file, options.reportBase),
+        name: testCase.name,
+        durationMs: testCase.durationMs,
+      });
+    }
+    const concerns = recordFlowTimings({
+      storePath: resolveTestDurationsPath(options.cwd, options.env),
+      observations,
+      hostSlowdown: options.hostSlowdown,
+    });
+    for (const concern of concerns) {
+      console.error(
+        `tests gate: e2e timing concern: ${formatFlowSlowdownConcern(concern)}`,
+      );
+    }
+    if (options.concernsPath && concerns.length > 0) {
+      writeTimingConcerns(options.concernsPath, concerns);
+    }
+    return concerns;
+  } catch (error) {
+    console.error(
+      `tests gate: could not record e2e flow durations: ${errorMessage(error)}`,
+    );
+    return [];
   }
 }

@@ -7,8 +7,7 @@
  */
 import fs from "node:fs";
 import path from "node:path";
-import os from "node:os";
-import { stampScratchOwner } from "../core/scratch-owner.js";
+import { createRunWaitLog } from "../core/run-budget.js";
 import { measureHostSpeed } from "../core/host-speed.js";
 import type { HostSpeedMeasurement } from "../core/host-speed-types.js";
 import { logger } from "../core/logger.js";
@@ -190,11 +189,7 @@ export async function resolveGateRunBudget(options: {
   };
 }
 
-/** The temp directory holding one computed gate's shared wait log. */
+/** Creates the temp directory and shared run wait log for one computed gate. */
 export function createGateWaitLog(): { dir: string; waitsPath: string } {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "factory-gate-budget-"));
-  stampScratchOwner(dir);
-  const waitsPath = path.join(dir, "waits.jsonl");
-  fs.writeFileSync(waitsPath, "");
-  return { dir, waitsPath };
+  return createRunWaitLog("factory-gate-budget-");
 }

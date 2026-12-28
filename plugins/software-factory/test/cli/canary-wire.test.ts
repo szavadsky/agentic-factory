@@ -58,7 +58,6 @@ describe("factory canary wire", () => {
           expect(req.outcomePath).toBe(
             path.join(root, "records", "canary", "outcome", "canary.yaml"),
           );
-          expect(req.records?.root).toBe(path.join(root, "records"));
           taskText = fs.readFileSync(staged.task, "utf8");
           mapText = fs.readFileSync(staged.map, "utf8");
           return fakeTurnResult(req, { text: `${taskText}\n${mapText}` });

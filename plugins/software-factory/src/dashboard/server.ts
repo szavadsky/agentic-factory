@@ -217,7 +217,7 @@ export async function startDashboardServer(
   try {
     port = server.port ?? portMin;
     url = dashboardRedirectUrl(host, port, token);
-    redirectPath = writeRedirectPage(opts.goalDir, {
+    redirectPath = await writeRedirectPage(opts.goalDir, {
       goal: opts.goal,
       url,
       host,

@@ -71,3 +71,18 @@ export async function waitFor<T>(
     await new Promise((resolve) => setTimeout(resolve, 15));
   }
 }
+
+/** Runs `fn` with `FACTORY_LEASE_DB` pointed at `dbPath`, restoring afterward. */
+export async function withLeaseDb<T>(
+  dbPath: string,
+  fn: () => Promise<T>,
+): Promise<T> {
+  const prev = process.env.FACTORY_LEASE_DB;
+  process.env.FACTORY_LEASE_DB = dbPath;
+  try {
+    return await fn();
+  } finally {
+    if (prev === undefined) delete process.env.FACTORY_LEASE_DB;
+    else process.env.FACTORY_LEASE_DB = prev;
+  }
+}

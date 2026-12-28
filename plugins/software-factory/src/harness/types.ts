@@ -255,19 +255,19 @@ export interface TurnRequest {
   pool?: PoolLatch;
   /** Where a harness without native structured output expects the agent to write its outcome. */
   outcomePath?: string;
-  /** Extra host directories outside `cwd` the turn needs read-write (e.g. artifact goalDir). */
-  addDirs?: string[];
-  /**
-   * Kernel records root and whether this step may read it; absent leaves the profile without a
-   * records mount.
-   */
-  records?: { root: string; grant: boolean };
   /**
    * The three silence tiers (FI-103): response bounds waiting for the first
    * frame after the prompt, no-progress bounds silence between frames, and
    * abort bounds the whole turn. Zero disables a tier.
    */
   timeouts: { responseMs: number; noProgressMs: number; abortMs: number };
+  /**
+   * Kernel-supplied path to the shared wait-event log for this turn. Adapters
+   * append harness-side wait events there so the kernel can exclude them from
+   * silence accounting: recorded waits count against none of the turn timeouts
+   * (response, no-progress, abort). Absent means no wait log is shared.
+   */
+  waitsPath?: string;
   /**
    * Mid-turn silence probe (FI-103): text the adapter sends when no-progress
    * fires on a probeable harness, and the lenient Silent N

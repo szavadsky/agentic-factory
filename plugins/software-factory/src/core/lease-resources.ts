@@ -1,0 +1,319 @@
+/**
+ * Machine resource measurement, reservation accounting and unmeetable-minimum
+ * checks for the lease store and pre-flight.
+ *
+ * When the host's 1-minute load average reads zero (for example on Windows or
+ * an idle host), CPU utilization is sampled from two `os.cpus()` time
+ * snapshots separated by a short delay.
+ */
+
+import nodeOs from "node:os";
+import type {
+  CpuTimesSample,
+  LeaseResourceKind,
+  LeaseResourceMinimum,
+  LeaseRow,
+  LeaseWaitReason,
+  MachineCapacity,
+  MachineResourceSnapshot,
+  ReservedResources,
+  ResourceProbeDeps,
+  UnmeetableMinimum,
+} from "./lease-store-types.js";
+
+const DEFAULT_CPU_SAMPLE_MS = 50;
+const BYTES_PER_MIB = 1024 * 1024;
+const RESOURCE_KINDS: readonly LeaseResourceKind[] = [
+  "cores",
+  "memoryMb",
+  "cpuPercent",
+];
+
+function round2(value: number): number {
+  return Math.round(value * 100) / 100;
+}
+
+/** True when at least one resource minimum field is set. */
+export function hasResourceMinimum(
+  minimum: LeaseResourceMinimum | undefined,
+): minimum is LeaseResourceMinimum {
+  return (
+    minimum !== undefined &&
+    (minimum.cores !== undefined ||
+      minimum.memoryMb !== undefined ||
+      minimum.cpuPercent !== undefined)
+  );
+}
+
+/** True when `minimum` requests a positive share of `kind`. */
+export function requestsPositiveResource(
+  minimum: LeaseResourceMinimum | undefined,
+  kind: LeaseResourceKind,
+): boolean {
+  const value = minimum?.[kind];
+  return value !== undefined && value > 0;
+}
+
+/** Extracts `LeaseResourceMinimum` from a SQLite row, or `undefined` if all null. */
+export function minimumFromRow(
+  row: Pick<LeaseRow, "min_cores" | "min_memory_mb" | "min_cpu_percent">,
+): LeaseResourceMinimum | undefined {
+  const min: LeaseResourceMinimum = {};
+  if (row.min_cores !== null) min.cores = row.min_cores;
+  if (row.min_memory_mb !== null) min.memoryMb = row.min_memory_mb;
+  if (row.min_cpu_percent !== null) min.cpuPercent = row.min_cpu_percent;
+  return Object.keys(min).length > 0 ? min : undefined;
+}
+
+/** Aggregates cumulative idle and total CPU ticks across all logical cores. */
+export function cpuTimesSnapshot(
+  cpus: readonly {
+    times: {
+      user: number;
+      nice: number;
+      sys: number;
+      idle: number;
+      irq: number;
+    };
+  }[],
+): CpuTimesSample {
+  let idle = 0;
+  let total = 0;
+  for (const cpu of cpus) {
+    const t = cpu.times;
+    idle += t.idle;
+    total += t.user + t.nice + t.sys + t.idle + t.irq;
+  }
+  return { idle, total };
+}
+
+/** Computes busy CPU fraction (0–1) from two sequential `cpuTimesSnapshot` readings. */
+export function cpuBusyFractionFromSamples(
+  first: CpuTimesSample,
+  second: CpuTimesSample,
+): number {
+  const totalDelta = second.total - first.total;
+  const idleDelta = second.idle - first.idle;
+  if (!Number.isFinite(totalDelta) || totalDelta <= 0) return 0;
+  const busy = 1 - Math.max(0, idleDelta) / totalDelta;
+  return Math.min(1, Math.max(0, busy));
+}
+
+/** Reads static machine capacity (cores and total MiB) synchronously without sleeping. */
+export function readMachineCapacity(
+  deps: Pick<ResourceProbeDeps, "cpus" | "totalmem"> = {},
+): MachineCapacity {
+  const totalCores = (deps.cpus ?? nodeOs.cpus)().length;
+  const totalMemoryMb = round2(
+    (deps.totalmem ?? nodeOs.totalmem)() / BYTES_PER_MIB,
+  );
+  return { totalCores, totalMemoryMb };
+}
+
+/**
+ * Samples live machine resources. Uses 1-minute load average when positive;
+ * falls back to sampling `os.cpus()` tick deltas when load average reads zero
+ * and CPU sampling is requested.
+ */
+export async function sampleMachineResources(
+  deps: ResourceProbeDeps = {},
+  options: { sampleCpu?: boolean } = {},
+): Promise<MachineResourceSnapshot> {
+  const readCpus = deps.cpus ?? nodeOs.cpus;
+  const readLoadavg = deps.loadavg ?? nodeOs.loadavg;
+  const readTotalmem = deps.totalmem ?? nodeOs.totalmem;
+  const readFreemem = deps.freemem ?? nodeOs.freemem;
+  const sampleMs = deps.cpuSampleMs ?? DEFAULT_CPU_SAMPLE_MS;
+  const sleep =
+    deps.sleep ??
+    ((ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms)));
+
+  const firstCpus = readCpus();
+  const totalCores = firstCpus.length;
+  const totalMemoryMb = round2(readTotalmem() / BYTES_PER_MIB);
+  const freeMemoryMb = round2(Math.max(0, readFreemem() / BYTES_PER_MIB));
+  const load1m = readLoadavg()[0] ?? 0;
+
+  let busyFraction = 0;
+  let busyCores = 0;
+  if (load1m > 0 && totalCores > 0) {
+    busyCores = load1m;
+    busyFraction = Math.min(1, Math.max(0, load1m / totalCores));
+  } else if (totalCores > 0 && options.sampleCpu !== false) {
+    const first = cpuTimesSnapshot(firstCpus);
+    if (sampleMs > 0) await sleep(sampleMs);
+    const second = cpuTimesSnapshot(readCpus());
+    busyFraction = cpuBusyFractionFromSamples(first, second);
+    busyCores = totalCores * busyFraction;
+  }
+
+  return {
+    totalCores,
+    totalMemoryMb,
+    freeCores: round2(Math.max(0, totalCores - busyCores)),
+    freeMemoryMb,
+    freeCpuPercent: round2(
+      Math.min(100, Math.max(0, (1 - busyFraction) * 100)),
+    ),
+  };
+}
+
+/** Reports every field in `minimum` that this machine's total capacity can never satisfy. */
+export function unmeetableMinimums(
+  minimum: LeaseResourceMinimum | undefined,
+  capacity: MachineCapacity,
+): UnmeetableMinimum[] {
+  if (minimum === undefined) return [];
+  const issues: UnmeetableMinimum[] = [];
+  if (minimum.cores !== undefined && minimum.cores > capacity.totalCores) {
+    issues.push({
+      resource: "cores",
+      requested: minimum.cores,
+      total: capacity.totalCores,
+      message: `minimum.cores (${minimum.cores}) exceeds this machine's ${capacity.totalCores} core(s)`,
+    });
+  }
+  if (
+    minimum.memoryMb !== undefined &&
+    minimum.memoryMb > capacity.totalMemoryMb
+  ) {
+    issues.push({
+      resource: "memoryMb",
+      requested: minimum.memoryMb,
+      total: capacity.totalMemoryMb,
+      message: `minimum.memoryMb (${minimum.memoryMb}) exceeds this machine's ${capacity.totalMemoryMb} MB memory`,
+    });
+  }
+  if (minimum.cpuPercent !== undefined && minimum.cpuPercent > 100) {
+    issues.push({
+      resource: "cpuPercent",
+      requested: minimum.cpuPercent,
+      total: 100,
+      message: `minimum.cpuPercent (${minimum.cpuPercent}) exceeds 100%`,
+    });
+  }
+  return issues;
+}
+
+/** Sums resource reservations across all currently held lease rows. */
+export function sumReservedResources(
+  leases: readonly LeaseRow[],
+): ReservedResources {
+  let cores = 0;
+  let memoryMb = 0;
+  let cpuPercent = 0;
+  for (const row of leases) {
+    if (row.state !== "held") continue;
+    cores += row.min_cores ?? 0;
+    memoryMb += row.min_memory_mb ?? 0;
+    cpuPercent += row.min_cpu_percent ?? 0;
+  }
+  return { cores, memoryMb, cpuPercent };
+}
+
+/** Adds one granted lease's minimum to `reserved` in place. */
+export function addReservedResources(
+  reserved: ReservedResources,
+  minimum: LeaseResourceMinimum | undefined,
+): void {
+  if (minimum === undefined) return;
+  reserved.cores += minimum.cores ?? 0;
+  reserved.memoryMb += minimum.memoryMb ?? 0;
+  reserved.cpuPercent += minimum.cpuPercent ?? 0;
+}
+
+/** Returns wait reasons for any resource minimum that cannot currently be met or is reserved by a starved waiter. */
+export function resourceWaitReasons(
+  minimum: LeaseResourceMinimum | undefined,
+  snapshot: MachineResourceSnapshot,
+  reserved: ReservedResources,
+  reservedResources: ReadonlySet<LeaseResourceKind>,
+): LeaseWaitReason[] {
+  if (!hasResourceMinimum(minimum)) return [];
+  const reasons: LeaseWaitReason[] = [];
+  for (const kind of RESOURCE_KINDS) {
+    const required = minimum[kind];
+    if (required === undefined) continue;
+    const free =
+      kind === "cores"
+        ? snapshot.freeCores
+        : kind === "memoryMb"
+          ? snapshot.freeMemoryMb
+          : snapshot.freeCpuPercent;
+    const total =
+      kind === "cores"
+        ? snapshot.totalCores
+        : kind === "memoryMb"
+          ? snapshot.totalMemoryMb
+          : 100;
+    const reservedAmt = round2(reserved[kind]);
+    const available = round2(Math.max(0, free - reserved[kind]));
+    if (available < required) {
+      reasons.push({ kind, required, available, reserved: reservedAmt, total });
+    } else if (required > 0 && reservedResources.has(kind)) {
+      reasons.push({
+        kind,
+        required,
+        available,
+        reserved: reservedAmt,
+        total,
+        reservedByStarved: true,
+      });
+    }
+  }
+  return reasons;
+}
+
+/** True when two resource minimums share at least one positive resource requirement. */
+export function overlapsResources(
+  a: LeaseResourceMinimum | undefined,
+  b: LeaseResourceMinimum | undefined,
+): boolean {
+  if (a === undefined || b === undefined) return false;
+  return RESOURCE_KINDS.some(
+    (kind) =>
+      requestsPositiveResource(a, kind) && requestsPositiveResource(b, kind),
+  );
+}
+
+/** Parses persisted `waiting_for` JSON from a lease row. */
+export function parseWaitingFor(
+  raw: string | null,
+): LeaseWaitReason[] | undefined {
+  if (raw === null) return undefined;
+  const parsed = JSON.parse(raw) as unknown;
+  if (!Array.isArray(parsed) || parsed.length === 0) return undefined;
+  return parsed as LeaseWaitReason[];
+}
+
+/** Builds a sampler for `minimum`, skipping CPU polling when no CPU minimum is set. */
+export function createResourceSampler(
+  minimum: LeaseResourceMinimum | undefined,
+  override?: () => MachineResourceSnapshot | Promise<MachineResourceSnapshot>,
+): () => Promise<MachineResourceSnapshot | undefined> {
+  if (!hasResourceMinimum(minimum)) return async () => undefined;
+  const sampleCpu =
+    minimum.cores !== undefined || minimum.cpuPercent !== undefined;
+  return async () =>
+    override !== undefined
+      ? await override()
+      : await sampleMachineResources(undefined, { sampleCpu });
+}
+
+/** Formats wait reasons into a concise diagnostic string for errors and logs. */
+export function formatWaitReasons(reasons: readonly LeaseWaitReason[]): string {
+  return reasons
+    .map((reason) => {
+      if (reason.kind === "semaphore") {
+        const suffix = reason.reservedByStarved
+          ? ", reserved by starved waiter"
+          : "";
+        return `semaphore ${reason.scope}:${reason.name} (${reason.held}/${reason.limit}${suffix})`;
+      }
+      const suffix = reason.reservedByStarved
+        ? ", reserved by starved waiter"
+        : "";
+      return `${reason.kind} (need ${reason.required}, available ${reason.available}, reserved ${reason.reserved}, total ${reason.total}${suffix})`;
+    })
+    .join("; ");
+}

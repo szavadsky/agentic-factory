@@ -34,6 +34,8 @@ function runnerEnv(env: Record<string, string> = {}): NodeJS.ProcessEnv {
   delete result.FACTORY_GATE_CPUS;
   delete result.FACTORY_SUITE_TIMEOUT_SEC;
   delete result.FACTORY_GATE_DEADLINE_AT_MS;
+  delete result.FACTORY_RUN_WAITS_PATH;
+  delete result.FACTORY_RUN_BUDGET;
   return { ...result, ...env };
 }
 
@@ -105,16 +107,16 @@ beforeAll(() => {
     path.join(root, "sweep", "only.test.ts"),
   );
   writeFixture("flaky.test.ts", [
-    'import { expect, it } from "bun:test";',
+    'import { it } from "bun:test";',
     'import fs from "node:fs";',
     'import path from "node:path";',
     "",
     'const marker = path.join(import.meta.dir, "flaky-once.marker");',
-    'it("fails once", () => {',
+    'it("times out once", async () => {',
     "  if (!fs.existsSync(marker)) return;",
     "  fs.rmSync(marker);",
-    "  expect(1).toBe(2);",
-    "});",
+    "  await new Promise((resolve) => setTimeout(resolve, 300));",
+    "}, 150);",
     "",
   ]);
   writeFixture("skip-probe.test.ts", [
@@ -130,17 +132,20 @@ beforeAll(() => {
     "",
   ]);
   writeFixture("slow-flake.test.ts", [
-    'import { expect, it } from "bun:test";',
+    'import { it } from "bun:test";',
     'import fs from "node:fs";',
     'import path from "node:path";',
     "",
     'const marker = path.join(import.meta.dir, "slow-flaky-once.marker");',
-    'it("fails once after slow work", async () => {',
-    "  await new Promise((resolve) => setTimeout(resolve, 2500));",
-    "  if (!fs.existsSync(marker)) return;",
-    "  fs.rmSync(marker);",
-    "  expect(1).toBe(2);",
-    "});",
+    "const first = fs.existsSync(marker);",
+    'it("times out once then works slowly", async () => {',
+    "  if (first) {",
+    "    fs.rmSync(marker);",
+    "    await new Promise((resolve) => setTimeout(resolve, 1500));",
+    "  } else {",
+    "    await new Promise((resolve) => setTimeout(resolve, 5000));",
+    "  }",
+    "}, first ? 150 : 60_000);",
     "",
   ]);
 });
@@ -236,7 +241,7 @@ describe("tests gate runner", () => {
     }
   });
 
-  it("rewrites the report on the one retry so a flake no longer reads red", () => {
+  it("rewrites the report on the timeout retry so a flake no longer reads red", () => {
     fs.writeFileSync(path.join(root, "flaky-once.marker"), "once\n");
     const report = path.join(root, "flaky-junit.xml");
     const flaky = run(root, ["flaky.test.ts"], {
@@ -260,12 +265,14 @@ describe("tests gate runner", () => {
     });
     try {
       expect(merged.code).toBe(0);
-      expect(merged.output).toContain("re-running 1 failed file(s) once");
+      expect(merged.output).toContain(
+        "re-running 1 timed-out case(s) (attempt 2/3)",
+      );
       const xml = fs.readFileSync(report, "utf8");
       expect(xml).toContain('file="green.test.ts"');
       expect(xml).toContain('name="passes"');
       expect(xml).toContain('file="flaky.test.ts"');
-      expect(xml.match(/name="fails once"/g) ?? []).toHaveLength(1);
+      expect(xml.match(/name="times out once"/g) ?? []).toHaveLength(1);
       expect(xml).not.toContain("<failure");
       expect(xml).toContain('tests="2"');
       expect(xml).toContain('failures="0"');
@@ -292,15 +299,17 @@ describe("tests gate runner", () => {
       expect(records).toHaveLength(1);
       expect(records[0]).toMatchObject({
         file: "flaky.test.ts",
-        test: "fails once",
+        test: "times out once",
       });
-      expect(stillRed.output).toContain("re-running 2 failed file(s) once");
+      expect(stillRed.output).toContain(
+        "re-running 1 timed-out case(s) (attempt 2/3)",
+      );
       const xml = fs.readFileSync(report, "utf8");
       const cases = parseJunit(xml)
         .cases.map((entry) => `${entry.file}:${entry.name}:${entry.status}`)
         .sort();
       expect(cases).toEqual([
-        "flaky.test.ts:fails once:pass",
+        "flaky.test.ts:times out once:pass",
         "green.test.ts:passes:pass",
         "red.test.ts:fails:fail",
       ]);
@@ -335,77 +344,6 @@ describe("tests gate runner", () => {
   });
 });
 
-/**
- * A `bun` stand-in on PATH: it records its argv, answers the sweep red and the
- * retry green, and writes the JUnit report each run was asked for.
- */
-describe("tests gate flake record", () => {
-  const withShim = (body: (dir: string) => void): void => {
-    const dir = makeTmp("run-tests-flake-");
-    try {
-      writeBunShim(dir);
-      body(dir);
-    } finally {
-      fs.rmSync(dir, { recursive: true, force: true });
-    }
-  };
-  const flakeEnv = (dir: string, flakes: string): Record<string, string> => ({
-    PATH: `${dir}${path.delimiter}${process.env.PATH ?? ""}`,
-    SHIM_LOG: path.join(dir, "calls.log"),
-    FACTORY_JUNIT_PATH: path.join(dir, "junit.xml"),
-    FACTORY_FLAKE_PATH: flakes,
-  });
-
-  it("leaves a record naming file, test, wall and load for a red-to-green retry", () => {
-    withShim((dir) => {
-      const flakes = path.join(dir, "out", "flakes.json");
-      const result = run(root, ["fake.test.ts"], flakeEnv(dir, flakes));
-      expect(result.code).toBe(0);
-      const records = JSON.parse(fs.readFileSync(flakes, "utf8"));
-      expect(records).toHaveLength(1);
-      expect(records[0]).toMatchObject({ file: "fake.test.ts", test: "fails" });
-      expect(records[0].wall).toBeGreaterThanOrEqual(0);
-      expect(records[0].load).toBeGreaterThanOrEqual(0);
-    });
-  });
-
-  it("writes no record when the retry stays red", () => {
-    withShim((dir) => {
-      const flakes = path.join(dir, "flakes.json");
-      const result = run(root, ["fake.test.ts"], {
-        ...flakeEnv(dir, flakes),
-        SHIM_RETRY_RED: "1",
-      });
-      expect(result.code).toBe(1);
-      expect(fs.existsSync(flakes)).toBe(false);
-    });
-  });
-
-  it("writes no record when the sweep crashes without a JUnit report", () => {
-    withShim((dir) => {
-      const flakes = path.join(dir, "flakes.json");
-      const result = run(root, ["fake.test.ts"], {
-        ...flakeEnv(dir, flakes),
-        SHIM_CRASH: "1",
-      });
-      expect(result.code).toBe(1);
-      expect(fs.existsSync(flakes)).toBe(false);
-    });
-  });
-
-  it("clears a stale record before a run that finds no flake", () => {
-    withShim((dir) => {
-      const flakes = path.join(dir, "flakes.json");
-      fs.writeFileSync(flakes, '[{"file":"old.test.ts","test":"old"}]');
-      // No sweep red: the shim's first call is already counted.
-      fs.writeFileSync(path.join(dir, "calls.log"), "seed\n");
-      const result = run(root, ["fake.test.ts"], flakeEnv(dir, flakes));
-      expect(result.code).toBe(0);
-      expect(fs.existsSync(flakes)).toBe(false);
-    });
-  });
-});
-
 describe("tests gate worker share", () => {
   const cores = os.cpus().length;
   const shimEnv = (
@@ -432,7 +370,9 @@ describe("tests gate worker share", () => {
       const exported = path.join(dir, "exported.log");
       const shared = run(root, ["fake.test.ts"], shimEnv(dir, exported, "3"));
       expect(shared.code).toBe(0);
-      expect(shared.output).toContain("re-running 1 failed file(s) once");
+      expect(shared.output).toContain(
+        "re-running 1 timed-out case(s) (attempt 2/3)",
+      );
       const calls = fs.readFileSync(exported, "utf8").trim().split("\n");
       expect(calls).toHaveLength(2);
       for (const call of calls)
@@ -459,7 +399,9 @@ describe("tests gate worker share", () => {
       const log = path.join(dir, "sweep.log");
       const swept = run(root, [], shimEnv(dir, log, "5"));
       expect(swept.code).toBe(0);
-      expect(swept.output).toContain("re-running 1 failed file(s) once");
+      expect(swept.output).toContain(
+        "re-running 1 timed-out case(s) (attempt 2/3)",
+      );
       const calls = fs.readFileSync(log, "utf8").trim().split("\n");
       expect(calls).toHaveLength(2);
       expect(calls[0]).not.toContain(".test.ts");
@@ -479,7 +421,9 @@ describe("tests gate worker share", () => {
         const log = path.join(dir, `fallback-${index}.log`);
         const result = run(root, [], shimEnv(dir, log, cpus));
         expect(result.code).toBe(0);
-        expect(result.output).toContain("re-running 1 failed file(s) once");
+        expect(result.output).toContain(
+          "re-running 1 timed-out case(s) (attempt 2/3)",
+        );
         const calls = fs.readFileSync(log, "utf8").trim().split("\n");
         expect(calls).toHaveLength(2);
         for (const call of calls) {

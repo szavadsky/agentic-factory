@@ -90,6 +90,8 @@ describe("slot refusal record", () => {
       delete env.FACTORY_TEST_SLOT_HELD;
       delete env.FACTORY_JUNIT_PATH;
       delete env.FACTORY_SLOT_REFUSAL_PATH;
+      delete env.FACTORY_RUN_WAITS_PATH;
+      delete env.FACTORY_RUN_BUDGET;
       const result = spawnSync(process.execPath, [RUNNER, "green.test.ts"], {
         cwd: dir,
         encoding: "utf8",

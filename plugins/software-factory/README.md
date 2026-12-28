@@ -35,7 +35,8 @@ extract the tarball and run `bun <plugin-dir>/bin/factory.js` (Bun only);
 
 - [kernel.md](skills/run-factory/kernel.md) — commands, goal layout, iteration lifecycle, records, steering and exit codes.
 - [config.md](skills/run-factory/config.md) — the repo, process and run layers, harness profiles, pre-flight and validation.
-- [sandbox.md](skills/run-factory/sandbox.md) — the run-config sandbox wrapper and its writable paths.
+- [sandbox.md](skills/run-factory/sandbox.md) — the run-config sandbox wrapper and the paths it must bind.
+- [leases.md](skills/run-factory/leases.md) — `factory lease` command and script forms with shell, PowerShell and Python examples.
 - [metrics.md](skills/run-factory/metrics.md) — the iteration summary and the metrics it reports.
 - [optimization.md](skills/run-factory/optimization.md) — loop-based optimization goals on the shipped task types.
 - [docs/prompt-templates.md](docs/prompt-templates.md) — prompt rendering, fragments and `prompts --dry-run`.
@@ -71,7 +72,11 @@ Each test file runs under its suite's `hangBoundSec`
 (`config/test-suites.json`); a case states a timeout of its own only when
 timing is what it asserts. The whole run's limit is computed per run from
 recorded test durations, workers and measured host speed and handed down as
-a run budget, with a generous default for tests without a recorded duration.
+a run budget counted in active run time (queue waits excluded), with a generous
+default for tests without a recorded duration.
+Timed-out cases are rerun by file and case name up to
+`FACTORY_TIMEOUT_ATTEMPTS` timeouts in a row (default 3, counting the first);
+assertions and crashes fail at once and retry results merge by case.
 The plugin manifest is
 `.claude-plugin/plugin.json`.
 

@@ -27,6 +27,9 @@ bun bin/factory.ts steer     --repo <path> --goal <name> <file | ->
 bun bin/factory.ts validate [--step <id>] [--run-config <file>] [<file>...]
 bun bin/factory.ts schemas  --out <dir>
 bun bin/factory.ts prompts  --dry-run --repo <path> [--out <dir>]
+bun bin/factory.ts lease    run --semaphore <name[=max]>... [--scope <scope>] -- <cmd> [args...]
+bun bin/factory.ts lease    acquire --semaphore <name[=max]>... [--scope <scope>] [--json]
+bun bin/factory.ts lease    release <lease-id>
 ```
 
 | Command | Does |
@@ -44,6 +47,7 @@ bun bin/factory.ts prompts  --dry-run --repo <path> [--out <dir>]
 | `records` | Queries the append-only step records by `--step`, `--role`, `--cause` kind and `--iteration`; prints YAML or a JSON array with `--json`. `--run-config` names the run layer whose records root records reads. Includes an unfinished record whose turn started but did not end. |
 | `schemas` | Writes every kernel schema as JSON Schema (`task`, `outcome`, `qa`, `hold`, `class`, `infra`, `repo`, `run`, `process`, `gate`, `status`, `record`) for editors and the artifact LSP. |
 | `prompts --dry-run` | Renders every turn prompt exactly as a run would send it: the role instruction with prepared file path references, the launch-folder block and its prepared file bodies, the raw messages, any partials and the rendered subagent definition, plus the launch-folder template itself. Prints to stdout, or writes one file per render under `--out`, so prompt shadows and config edits can be inspected before a run. |
+| `lease` | Takes machine-wide or repo-scoped SQLite leases for commands (`lease run`) or multi-command scripts (`lease acquire` / `lease release`, owned by the calling script process). See [leases.md](leases.md) for options, exit codes and shell/PowerShell/Python examples. |
 
 Prompt variables are registered once, with level and sample, in `src/kernel/prompt-var-registry.ts` and the lint gate fails on unregistered references or unused entries. Prompts live in the mirrored `top/` + `include/` tree and overlay per mirrored file (see config.md prompt overrides).
 
@@ -290,10 +294,7 @@ records hold a single `outcome.yaml`, still read). Records are
 append-only and never rewritten. Read a failed turn's directory before
 relaunching; `end.yaml` names its stop and usage. `factory records` filters the
 merged view by step, role, cause kind and iteration; `factory schemas` publishes
-that shape as `record.schema.json`. A sandboxed turn sees no records under this
-root unless its step id is named in process `recordsGrant`, which mounts the root
-read-only; only the turn's own record directory stays writable, for its
-outcome file.
+that shape as `record.schema.json`. Agents are not pointed at records under this root: a step named in process `recordsGrant` may be pointed at them, while every other step's launch folder and prompt withhold the root and deliver its outcome from the folder.
 
 ## Steering
 

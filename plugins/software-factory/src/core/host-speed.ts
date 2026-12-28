@@ -77,7 +77,8 @@ export function computeSlowdown(medianMs: number, baselineMs: number): number {
   return Math.max(1, medianMs / baselineMs);
 }
 
-function medianOf(values: readonly number[]): number {
+/** Computes the median of a non-empty list of finite numbers. */
+export function medianOf(values: readonly number[]): number {
   if (values.length === 0) {
     throw new Error("cannot compute median of empty sample list");
   }

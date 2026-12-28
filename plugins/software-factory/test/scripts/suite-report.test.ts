@@ -8,6 +8,7 @@ import {
   reportFileSetProblem,
   selectedSuiteFiles,
   skippedOnlyFiles,
+  timedOutCases,
   unresolvedRetryCases,
   verifySuiteReport,
 } from "../../scripts/suite-report.js";
@@ -292,8 +293,8 @@ describe("report boundary", () => {
     const sweep = parseJunit(
       report([
         ["test/a.test.ts", "x", true],
-        ["test/a.test.ts", "y", true],
-        ["test/b.test.ts", "z", true],
+        ["test/a.test.ts", "y", "timeout"],
+        ["test/b.test.ts", "z", "timeout"],
       ]),
     );
     const retry = parseJunit(
@@ -303,7 +304,12 @@ describe("report boundary", () => {
         ["test/b.test.ts", "z again"],
       ]),
     );
-    expect(unresolvedRetryCases(sweep, retry, PKG)).toEqual([
+    const expected = timedOutCases(sweep, PKG);
+    expect(expected.map((entry) => entry.label)).toEqual([
+      "test/a.test.ts > y",
+      "test/b.test.ts > z",
+    ]);
+    expect(unresolvedRetryCases(expected, retry, PKG)).toEqual([
       "test/a.test.ts > y",
       "test/b.test.ts > z",
     ]);
@@ -315,6 +321,6 @@ describe("report boundary", () => {
         ["test\\b.test.ts", "z"],
       ]),
     );
-    expect(unresolvedRetryCases(sweep, resolvedRetry, PKG)).toEqual([]);
+    expect(unresolvedRetryCases(expected, resolvedRetry, PKG)).toEqual([]);
   });
 });

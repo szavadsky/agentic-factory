@@ -1,6 +1,5 @@
 /** The acpx turn run: attempt loop and its outcome. */
 
-import path from "node:path";
 import { errorMessage } from "../../../core/text.js";
 import type {
   AdapterTurnResult,
@@ -10,7 +9,6 @@ import type {
 } from "../../types.js";
 import { settlementFailureResult } from "../../settlement.js";
 import { zeroUsage } from "../../usage.js";
-import { acpxTurnSandbox } from "../sandbox.js";
 import type { AcpxRuntime, AcpxTurnContext, AttemptOutcome } from "./types.js";
 import {
   applyEffort,
@@ -168,17 +166,6 @@ export async function runAcpxTurn(
   const globals = acpxGlobalArgs(config, req.cwd);
   const route = await resolveAcpxAgentRoute(config, { cwd: req.cwd });
   const selection = route.selection;
-  const outcomeDir = req.outcomePath
-    ? path.dirname(path.resolve(req.cwd, req.outcomePath))
-    : "";
-  const opaqueAddDirs = Array.isArray(
-    (req.opaque as { addDirs?: unknown } | undefined)?.addDirs,
-  )
-    ? ((req.opaque as { addDirs: unknown[] }).addDirs.filter(
-        (dir): dir is string => typeof dir === "string",
-      ) as string[])
-    : [];
-  const extraRw = [...(req.addDirs ?? []), ...opaqueAddDirs];
   const context: AcpxTurnContext = {
     runtime,
     config,
@@ -191,14 +178,6 @@ export async function runAcpxTurn(
     resume,
     name: resume ?? freshName(runtime),
     attempts: [],
-    sandbox: acpxTurnSandbox(
-      runtime,
-      config,
-      req.cwd,
-      outcomeDir,
-      extraRw,
-      req.records,
-    ),
   };
 
   // A resumed record may be gone (TTL, `sessions close`); acpx then answers

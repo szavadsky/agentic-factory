@@ -1,6 +1,15 @@
 /** Every CLI command and the flags each takes; dispatch's names and the help pages come from here. */
 
 import {
+  minCores,
+  minCpuPercent,
+  minMemoryMb,
+  priority,
+  scope,
+  semaphore,
+  waitMs,
+} from "./lease-options.js";
+import {
   bigger,
   cause,
   configOnly,
@@ -347,5 +356,65 @@ A --dir inside a git worktree is refused. See docs/multirepo/dogfeed-fixture.md.
 values, proposes and renders validated child run configs, records launch
 yardsticks and prepares multirepo fixtures. Run \`factory rotate <sub> --help\`
 for subcommand details.`,
+  },
+  {
+    name: "lease",
+    summary: "Run a command or hold a script lease against the machine store",
+    positionals: "<subcommand>",
+    options: [],
+    subcommands: [
+      {
+        name: "run",
+        summary: "Run one command under a lease and end its processes with it",
+        positionals: "-- <command> [args...]",
+        options: [
+          { option: semaphore, required: true },
+          { option: scope },
+          { option: repo },
+          { option: runConfig },
+          { option: waitMs },
+          { option: priority },
+          { option: minCores },
+          { option: minMemoryMb },
+          { option: minCpuPercent },
+        ],
+        description: `Acquires all requested semaphores atomically, runs <command> [args...] with
+inherited stdio, terminates the command's process group (POSIX) or Job Object
+(Windows) when it finishes or receives SIGINT/SIGTERM/SIGHUP, releases the
+lease, and passes through the command's exit code (128+signal on signal, 127
+when not found, 126 on permission denied). Exits 75 when --wait-ms expires.`,
+      },
+      {
+        name: "acquire",
+        summary: "Acquire a lease owned by the calling script process",
+        options: [
+          { option: semaphore, required: true },
+          { option: scope },
+          { option: repo },
+          { option: runConfig },
+          { option: waitMs },
+          { option: priority },
+          { option: minCores },
+          { option: minMemoryMb },
+          { option: minCpuPercent },
+          { option: json },
+        ],
+        description: `Acquires all requested semaphores for the calling script (the parent process
+of this CLI call) and prints the lease id to stdout (--json prints metadata).
+The lease stays held until \`factory lease release <id>\` runs or the calling
+script dies. Exits 75 when --wait-ms expires.`,
+      },
+      {
+        name: "release",
+        summary: "Release a script lease by id (idempotent)",
+        positionals: "<lease-id>",
+        options: [],
+        description: `Releases the lease identified by <lease-id> and wakes waiting requests.
+Idempotent: releasing an already-released or dead lease exits 0.`,
+      },
+    ],
+    description: `Gives shell, PowerShell, Python and hand-run scripts access to the same
+SQLite lease store the kernel uses (override path with FACTORY_LEASE_DB).
+Run \`factory lease <sub> --help\` for subcommand details.`,
   },
 ];

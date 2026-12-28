@@ -1,6 +1,5 @@
 /** One tier call: its quota pool, semaphore, harness dispatch and probe/quota settling. */
 
-import path from "node:path";
 import { reapSeamStrays } from "../../core/seam-processes.js";
 import type { Release } from "../../core/semaphores-types.js";
 import type { PoolLatch, SessionRef, TurnResult } from "../../harness/types.js";
@@ -58,20 +57,6 @@ function tierPool(
   };
 }
 
-/** Goal-checkout turns (boundary, PM, ingestion) write artifacts into `goalDir`. */
-function goalCheckoutAddDirs(
-  runtime: KernelRuntime,
-  cwd: string,
-): string[] | undefined {
-  if (path.resolve(cwd) !== path.resolve(runtime.paths.goalCheckout))
-    return undefined;
-  const goalDir = path.resolve(runtime.store.goalDir);
-  const rel = path.relative(path.resolve(cwd), goalDir);
-  return rel !== "" && (rel.startsWith("..") || path.isAbsolute(rel))
-    ? [goalDir]
-    : undefined;
-}
-
 /** One tier runs one harness call; the caller has already gated the session. */
 async function runChainTier(
   runtime: KernelRuntime,
@@ -83,11 +68,6 @@ async function runChainTier(
   outcomePath: string,
   timeouts: Timeouts,
 ): Promise<TurnResult> {
-  const addDirs = [
-    ...(goalCheckoutAddDirs(runtime, spec.cwd) ?? []),
-    ...(spec.launchFolder !== undefined ? [spec.launchFolder] : []),
-  ];
-  const trustedDirs = addDirs.length > 0 ? [...new Set(addDirs)] : undefined;
   try {
     return await turnWithTimeout(
       tier.harness,
@@ -102,13 +82,7 @@ async function runChainTier(
           : {}),
         ...(current ? { session: current } : {}),
         outcomePath,
-        ...(trustedDirs ? { addDirs: trustedDirs } : {}),
-        records: {
-          root: runtime.paths.recordsRoot,
-          grant:
-            runtime.configs.process.recordsGrant?.includes(spec.meta.step) ??
-            false,
-        },
+        ...(spec.waitsPath ? { waitsPath: spec.waitsPath } : {}),
         timeouts,
         opaque: tier.opaque,
         pool: tierPool(runtime, tier, call),

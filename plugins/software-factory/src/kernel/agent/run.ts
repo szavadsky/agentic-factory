@@ -1,5 +1,7 @@
 /** The agent turn entry point. */
 
+import fs from "node:fs";
+import { createRunWaitLog } from "../../core/run-budget.js";
 import { maybeReloadConfigs } from "../config-reload.js";
 import { undescribedFieldFiles } from "../field-descriptions.js";
 import { logFailedAttempts, logTurnEnd, logTurnStart } from "../run-log.js";
@@ -88,10 +90,19 @@ async function runAgentTurnInner(
     );
     return { record, outcome: undefined, text: "" };
   }
-  const state = await startTurnState(runtime, spec, started);
-  await retryOverflow(state);
-  await assessTurn(state, false);
-  await repairLoop(state);
-  state.baseline.settle();
-  return finalizeTurn(state);
+  const waitLog = createRunWaitLog("factory-turn-");
+  try {
+    const state = await startTurnState(
+      runtime,
+      { ...spec, waitsPath: waitLog.waitsPath },
+      started,
+    );
+    await retryOverflow(state);
+    await assessTurn(state, false);
+    await repairLoop(state);
+    state.baseline.settle();
+    return await finalizeTurn(state);
+  } finally {
+    fs.rmSync(waitLog.dir, { recursive: true, force: true });
+  }
 }

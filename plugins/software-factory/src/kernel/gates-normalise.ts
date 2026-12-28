@@ -2,6 +2,8 @@ import fs from "node:fs";
 import path from "node:path";
 import { errorMessage } from "../core/text.js";
 import { fingerprintText } from "../core/fingerprint.js";
+import { parseTimingConcerns } from "../core/test-durations.js";
+import type { FlowSlowdownConcern } from "../core/test-durations-types.js";
 import {
   isAdvisoryCheck,
   isCleanupUnresolved,
@@ -378,6 +380,35 @@ export function readGateFlakes(file: string): string[] {
     return records.map((record) => `${record.file} > ${record.test}`);
   } catch (error) {
     throw new Error(`flake record unreadable: ${errorMessage(error)}`);
+  } finally {
+    fs.rmSync(file, { force: true });
+  }
+}
+
+/**
+ * Where a test runner leaves its advisory e2e timing concerns: beside the
+ * declared JUnit report. A gate declaring no JUnit report has no record.
+ */
+export function gateTimingConcernsPath(
+  gate: GateConfig,
+  cwd: string,
+): string | undefined {
+  const { junit } = gateReportPaths(gate, cwd);
+  return junit ? `${junit}.timing-concerns.json` : undefined;
+}
+
+/**
+ * Reads and consumes advisory e2e timing concerns. Absent means none; an
+ * unreadable record throws so callers record a note without failing the gate.
+ */
+export function readGateTimingConcerns(file: string): FlowSlowdownConcern[] {
+  try {
+    if (!fs.existsSync(file)) return [];
+    return parseTimingConcerns(fs.readFileSync(file, "utf8"));
+  } catch (error) {
+    throw new Error(
+      `timing concerns record unreadable: ${errorMessage(error)}`,
+    );
   } finally {
     fs.rmSync(file, { force: true });
   }

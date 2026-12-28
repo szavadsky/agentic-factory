@@ -122,23 +122,29 @@ function parseTasks(
 ): {
   tasks: TaskFile[];
   findings: string[];
+  findingSlugs: Map<string, string[]>;
 } {
   const tasks: TaskFile[] = [];
   const findings: string[] = [];
+  const findingSlugs = new Map<string, string[]>();
   for (const [slug, text] of [...texts.entries()].sort((a, b) =>
     a[0].localeCompare(b[0]),
   )) {
     try {
       tasks.push(parseTaskFile(text, slug, taskTypes));
     } catch (err) {
-      findings.push(
+      const message =
         err instanceof TaskFileError
           ? err.message
-          : `task "${slug}" is unreadable`,
-      );
+          : `task "${slug}" is unreadable`;
+      findings.push(message);
+      const key = findingKey(message);
+      const slugs = findingSlugs.get(key) ?? [];
+      slugs.push(slug);
+      findingSlugs.set(key, slugs);
     }
   }
-  return { tasks, findings };
+  return { tasks, findings, findingSlugs };
 }
 
 /** The frozen set: reconcile restores these and the PM may not edit them. */
@@ -337,24 +343,46 @@ function deletionFinding(slug: string, source: string): string {
  * ladder takes it once as the baseline, so a finding no rung can fix never
  * costs a rung.
  */
+/**
+ * Graph findings plus exact origin slugs for parse findings (whose messages
+ * do not always repeat the file slug).
+ */
+export async function graphFindingsWithSlugs(
+  runtime: StepEnv,
+  opts: { iteration: number; state: State; round: number },
+  plansBefore: readonly PlanSnapshot[],
+  taskSnapshot: Map<string, string>,
+): Promise<{
+  findings: string[];
+  findingSlugs: Map<string, string[]>;
+  texts: Map<string, string>;
+  tasks: TaskFile[];
+}> {
+  taskWrites.absorbOtherWrites(taskSnapshot);
+  const findings = await reconcile(runtime, opts, plansBefore, taskSnapshot);
+  const texts = await runtime.store.tasks.texts();
+  const {
+    tasks,
+    findings: parseFindings,
+    findingSlugs,
+  } = parseTasks(texts, runtime.configs.process.taskTypes);
+  findings.push(...parseFindings);
+  const status = taskStatuses(opts.state);
+  findings.push(...validateTaskGraph(tasks, { status }));
+  findings.push(...(await relatedIntentFindings(runtime, tasks, status)));
+  findings.push(...(await milestoneFindings(runtime, tasks, status)));
+  return { findings: [...new Set(findings)], findingSlugs, texts, tasks };
+}
+
 export async function graphFindings(
   runtime: StepEnv,
   opts: { iteration: number; state: State; round: number },
   plansBefore: readonly PlanSnapshot[],
   taskSnapshot: Map<string, string>,
 ): Promise<string[]> {
-  taskWrites.absorbOtherWrites(taskSnapshot);
-  const findings = await reconcile(runtime, opts, plansBefore, taskSnapshot);
-  const { tasks, findings: parseFindings } = parseTasks(
-    await runtime.store.tasks.texts(),
-    runtime.configs.process.taskTypes,
-  );
-  findings.push(...parseFindings);
-  const status = taskStatuses(opts.state);
-  findings.push(...validateTaskGraph(tasks, { status }));
-  findings.push(...(await relatedIntentFindings(runtime, tasks, status)));
-  findings.push(...(await milestoneFindings(runtime, tasks, status)));
-  return [...new Set(findings)];
+  return (
+    await graphFindingsWithSlugs(runtime, opts, plansBefore, taskSnapshot)
+  ).findings;
 }
 
 /** A finding's identity: the baseline compare ignores order and whitespace. */

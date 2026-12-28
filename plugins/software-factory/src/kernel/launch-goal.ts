@@ -7,6 +7,7 @@
 import { currentLaunchId } from "../core/seam-marker.js";
 import { hostOs } from "../core/os/index.js";
 import { logger } from "../core/logger.js";
+import { runInSandbox } from "../core/sandbox.js";
 import { errorMessage } from "../core/text.js";
 import { writeArtifactLsp } from "./artifact-lsp.js";
 import { formatCause, makeCause } from "./cause.js";
@@ -204,10 +205,12 @@ export async function runGoal(opts: RunGoalOptions): Promise<LaunchResult> {
   // the operator's shell stays responsive at full width.
   (opts.os ?? hostOs()).lowerPriority(opts.niceness ?? LAUNCH_NICENESS);
   const prepared = await prepareLaunch(opts);
-  return runPreparedLaunch(opts, prepared);
+  return runInSandbox(prepared.setup.configs.run.sandbox, () =>
+    runPreparedLaunch(opts, prepared),
+  );
 }
 
-/** The launch body; harness spawns wrap per turn while git and gates run unwrapped. */
+/** The launch body; every child inherits the configured wrapper. */
 async function runPreparedLaunch(
   opts: RunGoalOptions,
   prepared: PreparedLaunch,

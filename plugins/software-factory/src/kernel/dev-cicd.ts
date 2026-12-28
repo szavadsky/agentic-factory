@@ -15,6 +15,7 @@ import {
 import { coalesceRepeat, finishFailedRun } from "./dev-cicd-admission.js";
 import { devCicdGateName, recoverCicdConcern } from "./dev-cicd-flaky.js";
 import { devCicdGateCatalog } from "./dev-cicd-gates.js";
+import { pipelineStartError } from "./dev-cicd-infra.js";
 import { deriveCicdIncidents } from "./dev-cicd-incidents.js";
 import { gateTimeoutSec } from "./gate-command.js";
 import {
@@ -223,12 +224,8 @@ async function runPipelineCommands(
       if (res.code !== 0) {
         const detail =
           res.stderr.trim() || res.stdout.trim() || `exit ${res.code}`;
-        if (res.code === 126 || res.code === 127) {
-          return {
-            error: `devPipeline command could not start (${cmd}): ${detail}`,
-            couldNotStart: true,
-          };
-        }
+        const startError = pipelineStartError(res.code, cmd, detail);
+        if (startError) return startError;
         return { error: `devPipeline failed (${cmd}): ${detail}` };
       }
       const waitedMs = runWaitsMs(waitLog.waitsPath, clock.now());

@@ -1,7 +1,7 @@
 /** Command lines, timeouts and the one-off setup process. */
 
 import path from "node:path";
-import { hostOs, type SandboxCommand } from "../../../core/os/index.js";
+import { hostOs } from "../../../core/os/index.js";
 import { runProcess } from "../../../core/proc.js";
 import { exitWithDetails, lastNonBannerLine } from "../../details.js";
 import type { Stop, TurnRequest } from "../../types.js";
@@ -49,7 +49,6 @@ export async function runSetup(
   cwd: string,
   seam: AcpxSeam,
   signal?: AbortSignal,
-  sandbox?: SandboxCommand,
   route?: AcpxAgentRoute,
 ): Promise<SetupFailure | undefined> {
   const timeoutSec = setupTimeoutSec();
@@ -61,7 +60,6 @@ export async function runSetup(
     env: acpxChildEnv(config.env, config.envAppend, cwd, {
       routeEnv: route?.env,
     }),
-    sandbox,
     timeoutSec,
     maxOutputBytes: 4 * 1024 * 1024,
     signal,

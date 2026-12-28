@@ -5,16 +5,20 @@
  * fresh global object, module registry, environment and process listeners, so
  * files share neither tmp repos nor process-wide state.
  *
- * Re-run policy: A red run re-runs its red files once, bounded and never past
- * the run's wall (`scripts/run-tests-wall.ts`). A sweep that uses up a gate's
- * wall ends as the gate's timeout, which the kernel reruns alone. A test red
- * in the sweep and green in the retry is a flake; when the
- * gate exports FACTORY_FLAKE_PATH the run leaves a JSON record of those tests
- * (file, test, retry wall, host load) there for the kernel to read after this
- * process exits. A green retry must account for every failed case (same
- * normalized file and name, not skipped) before its suites replace the
- * sweep's, so a passing sibling case or file cannot erase an unresolved case
- * or earn its flake credit.
+ * Re-run policy: Only timed-out cases are repeated, keyed by file and case
+ * name, up to `FACTORY_TIMEOUT_ATTEMPTS` attempts per case (default 3,
+ * counting the first), bounded and never past the run's wall
+ * (`scripts/run-tests-wall.ts`). A sweep that uses up a gate's wall ends as
+ * the gate's timeout, which the kernel reruns alone. Assertion failures and
+ * crashes are not repeated. Retries merge by case: a green attempt replaces
+ * only its timed-out cases while leaving the other cases from the earlier
+ * run, and a case timed out in an earlier attempt and green in a later one is
+ * a flake. When the gate exports FACTORY_FLAKE_PATH the run leaves a JSON
+ * record of those tests (file, test, retry wall, host load) there for the
+ * kernel to read after this process exits. A green retry must account for
+ * every timed-out case (same normalized file and name, not skipped) before
+ * its cases replace the earlier ones, so a passing sibling case or file
+ * cannot erase an unresolved case or earn its flake credit.
  *
  * Each bun test run goes through `runProcess` under its own seam, so the
  * production timeout/abort group kill bounds it and ending the seam reaps
@@ -53,41 +57,46 @@
  */
 import fs from "node:fs";
 import path from "node:path";
-import {
-  failedFiles,
-  failedTests,
-  hasTimeout,
-  mergeJunitReports,
-} from "../src/core/checks/junit.js";
+import { failedFiles, failedTests } from "../src/core/checks/junit.js";
 import {
   readHostSpeedSeedEnv,
   type HostSpeedMeasurement,
 } from "../src/core/host-speed.js";
 import { hostOs } from "../src/core/os/index.js";
-import { beginRunWait, type RunBudget } from "../src/core/run-budget.js";
+import {
+  beginRunWait,
+  RUN_WAITS_PATH_ENV,
+  startRunWaitMeter,
+  type RunBudget,
+} from "../src/core/run-budget.js";
 import { stampScratchOwner } from "../src/core/scratch-owner.js";
 import { SeamCleanupUnresolvedError } from "../src/core/seam-processes.js";
 import { testWorkers } from "../src/core/test-slots.js";
 import { errorMessage } from "../src/core/text.js";
 import { skippedTestFiles } from "../src/kernel/cicd-skip.js";
 import type { GateRunConditions } from "../src/kernel/run-conditions-types.js";
-import { type FlakeRecord, recoveredFlakes } from "./run-tests-flakes.js";
+import type { FlakeRecord } from "./run-tests-flakes.js";
+import { timeoutAttemptsFromEnv } from "./run-tests-env.js";
+import { retryTimedOutCases } from "./run-tests-retry.js";
 import {
   isTestFileArg,
   printRunBudget,
   recordRunDurations,
+  recordRunFlowDurations,
   resolveRunWall,
 } from "./run-tests-limit.js";
 import { createRunnerHostSpeed } from "./run-tests-host-speed.js";
 import {
-  reportRetryDeadline,
+  reportRunWall,
   reportSuiteDeadline,
   runBunTest,
-  runRedRetry,
-  slowestFiles,
 } from "./run-tests-run.js";
 import type { BunRunContext, BunRunResult } from "./run-tests-run-types.js";
-import { scratchRoot, sweepStaleScratch } from "./run-tests-scratch.js";
+import {
+  removeScratchDir,
+  scratchRoot,
+  sweepStaleScratch,
+} from "./run-tests-scratch.js";
 import { displayPath, resolvedDir, suiteFiles } from "./run-tests-selection.js";
 import {
   declaredSettlementPath,
@@ -96,12 +105,12 @@ import {
 } from "./run-tests-settlement.js";
 import { acquireRunSlot } from "./run-tests-slot-admission.js";
 import { declaredSlotRefusalPath } from "./run-tests-slot-refusal.js";
+import { acquireTestsGateLease } from "./tests-gate-lease.js";
 import { awaitGateKill } from "./run-tests-wall.js";
 import {
   checkSuiteReport,
   formatSkippedOnlyFiles,
-  normalizeReportFile,
-  unresolvedRetryCases,
+  timedOutCases,
 } from "./suite-report.js";
 import { loadQuarantine, quarantinedFiles } from "./test-quarantine.js";
 import {
@@ -109,6 +118,7 @@ import {
   listTestFiles,
   omitSkipped,
 } from "../src/core/test-suites.js";
+import { TIMING_CONCERNS_PATH_ENV } from "../src/core/test-durations.js";
 
 const WORKERS = testWorkers();
 
@@ -122,19 +132,10 @@ let retryJunitPath = "";
 
 /** Remove the scratch dir if it was created, retrying transient locks. */
 function removeScratch(): void {
+  if (tmpDir === undefined) return;
   const dir = tmpDir;
-  if (dir === undefined) return;
   tmpDir = undefined;
-  try {
-    fs.rmSync(dir, {
-      recursive: true,
-      force: true,
-      maxRetries: 8,
-      retryDelay: 50,
-    });
-  } catch (error) {
-    console.error(`tests gate: could not remove ${dir}: ${String(error)}`);
-  }
+  removeScratchDir(dir);
 }
 /**
  * Where this run writes its JUnit report. A gate that declares
@@ -151,6 +152,14 @@ if (flakePath) {
   fs.mkdirSync(path.dirname(flakePath), { recursive: true });
   // A clean run must not inherit the previous run's record.
   fs.rmSync(flakePath, { force: true });
+}
+const declaredTimingConcerns = process.env[TIMING_CONCERNS_PATH_ENV];
+const timingConcernsPath = declaredTimingConcerns
+  ? path.resolve(declaredTimingConcerns)
+  : undefined;
+if (timingConcernsPath) {
+  fs.mkdirSync(path.dirname(timingConcernsPath), { recursive: true });
+  fs.rmSync(timingConcernsPath, { force: true });
 }
 const slotRefusalPath = declaredSlotRefusalPath();
 const settlementPath = declaredSettlementPath();
@@ -244,12 +253,20 @@ for (const signal of ["SIGINT", "SIGTERM"] as const) {
   });
 }
 
+let gateLease: Awaited<ReturnType<typeof acquireTestsGateLease>>;
 const endSlotWait = beginRunWait();
 try {
+  // Slot first: a slow suite queued on the slow sub-pool slot must not hold
+  // a shared tests-gate lease while it waits, or it starves the fast lane.
   await acquireRunSlot({
     slotRefusalPath,
     cancelled: () => interrupted !== undefined,
     isSlowSuite: suiteName !== undefined && suiteName !== FAST_SUITE,
+  });
+  gateLease = await acquireTestsGateLease({
+    declaredIn: import.meta.path,
+    label: "tests gate",
+    signal: abortController.signal,
   });
 } finally {
   endSlotWait();
@@ -263,7 +280,8 @@ try {
   if (!declaredJunit) junitPath = path.join(tmpDir, "junit.xml");
   const junitRel = displayPath(junitPath);
   const retryRel = displayPath(retryJunitPath);
-  const started = performance.now();
+  const waitsPath = process.env[RUN_WAITS_PATH_ENV]?.trim() || undefined;
+  const active = startRunWaitMeter(waitsPath);
   let hostSpeedSeed: HostSpeedMeasurement | undefined;
   try {
     hostSpeedSeed = readHostSpeedSeedEnv();
@@ -293,23 +311,25 @@ try {
     process.exit(1);
   }
   printRunBudget(runBudget);
-  const wallDeadlineAt = started + wallSec * 1000;
-  const sweepContext: BunRunContext = {
+  const sweepContext = (): BunRunContext => ({
     timingsPath,
-    deadlineAt: wallDeadlineAt,
+    budgetMs: Math.max(0, runBudget.limitMs - active.activeMs()),
+    waitsPath,
     signal: abortController.signal,
     hostSpeedSlowdown: sweepHostSpeed.slowdown,
-  };
+    lease: gateLease,
+  });
 
   function runBun(argv: string[]): Promise<BunRunResult> {
     // Each run's report must describe that run, not the previous run's.
     fs.rmSync(junitPath, { force: true });
-    return runBunTest(sweepContext, argv, junitPath, true);
+    return runBunTest(sweepContext(), argv, junitPath, true);
   }
 
   let failed = false;
   // True once a deadline killed the sweep or the retry.
   let cut = false;
+  const timeoutAttempts = timeoutAttemptsFromEnv(process.env);
   for (const argv of runs) {
     if (interrupted) break;
     const result = await runBun(argv);
@@ -332,95 +352,44 @@ try {
         reportRel: junitRel,
       });
       const sweepReport = sweepRead.report;
-      const red = failedFiles(sweepReport);
-      if (red.length > 0 && interrupted === undefined) {
-        console.log(
-          `tests gate: run red; re-running ${red.length} failed file(s) once: ${red.join(", ")}`,
-        );
-        if (hasTimeout(sweepReport)) {
-          currentHostSpeed = await hostSpeed.remeasureAfterTimeout();
-        }
-        const retryStarted = performance.now();
-        const retry = await runRedRetry({
-          red,
-          retryStarted,
+      if (
+        interrupted === undefined &&
+        timedOutCases(sweepReport, reportBase).length > 0
+      ) {
+        const retry = await retryTimedOutCases({
+          sweepReport,
+          reportPath: junitPath,
+          retryReportPath: retryJunitPath,
+          reportBase,
+          reportLabel,
+          retryReportRel: retryRel,
+          requireExecuted: suiteName !== undefined,
           timingsPath,
-          reportPath: retryJunitPath,
-          wallDeadlineAt,
+          limitMs: runBudget.limitMs,
+          activeMs: () => active.activeMs(),
+          waitsPath,
+          wallSec,
           signal: abortController.signal,
           workers: WORKERS,
-          hostSpeedSlowdown: currentHostSpeed.slowdown,
+          hostSpeed: currentHostSpeed,
+          hostSpeedTracker: hostSpeed,
+          flakes,
+          timeoutAttempts,
+          lease: gateLease,
         });
-        if (retry.timedOut) {
-          reportRetryDeadline(retry.retryBudgetSec, wallSec, red);
-          await hostSpeed.remeasureAfterTimeoutQuietly();
-          cut = true;
-          failed = true;
-          break;
-        }
-        const retryStatus = retry.status;
-        const retryWall = (performance.now() - retryStarted) / 1000;
-        const retryCheck = checkSuiteReport({
-          reportPath: retryJunitPath,
-          selected: red,
-          ...(suiteName !== undefined ? { requireExecuted: true } : {}),
-          base: reportBase,
-          label: `retry for ${reportLabel}`,
-          reportRel: retryRel,
-        });
-        if (hasTimeout(retryCheck.report)) {
-          currentHostSpeed = await hostSpeed.remeasureAfterTimeout();
-        }
-        if (!retryCheck.ok) {
-          console.error(retryCheck.message);
-          failed = true;
-          break;
-        }
-        const unresolved = unresolvedRetryCases(
-          sweepReport,
-          retryCheck.report,
-          reportBase,
-        );
-        if (unresolved.length > 0) {
-          console.error(
-            `tests gate: retry for ${reportLabel} left unresolved case(s): ${unresolved.join(", ")}`,
-          );
-          failed = true;
-          break;
-        }
-        const normalizeCaseFile = (file: string): string =>
-          normalizeReportFile(file, reportBase);
-        flakes.push(
-          ...recoveredFlakes(
-            sweepReport,
-            retryCheck.report,
-            retryWall,
-            normalizeCaseFile,
-          ),
-        );
-        // A green retry replaces only its failed files, keeping the sweep's
-        // other cases; a still-red file is reported from its retry.
-        fs.writeFileSync(
-          junitPath,
-          mergeJunitReports(
-            fs.readFileSync(junitPath, "utf8"),
-            fs.readFileSync(retryJunitPath, "utf8"),
-            red,
-            normalizeCaseFile,
-          ),
-        );
-        if (retryStatus !== 0) {
-          failed = true;
-          break;
-        }
-      } else if (interrupted !== undefined || result.code !== 0) {
-        // Crash detected: report files in this batch as crashed
-        for (const file of argv.filter((a) => a.endsWith(".test.ts"))) {
-          console.error(`${file}: worker exit ${result.code ?? result.signal}`);
-        }
-        failed = true;
-        break;
+        currentHostSpeed = retry.hostSpeed;
+        cut = retry.cut;
+        failed = retry.failed;
+        if (cut || failed) break;
       } else {
+        if (failedFiles(sweepReport).length === 0) {
+          // Crash detected: report files in this batch as crashed
+          for (const file of argv.filter((a) => a.endsWith(".test.ts"))) {
+            console.error(
+              `${file}: worker exit ${result.code ?? result.signal}`,
+            );
+          }
+        }
         failed = true;
         break;
       }
@@ -461,17 +430,30 @@ try {
     console.error(formatSkippedOnlyFiles(reportLabel, finalCheck.skippedOnly));
   }
   const report = finalCheck.report;
-  const wall = (performance.now() - started) / 1000;
-  const slowest = slowestFiles(timingsPath, 5)
-    .map(([file, ms]) => `${file} ${(ms / 1000).toFixed(1)}s`)
-    .join(", ");
-  const shape =
-    suiteName !== undefined
-      ? `suite ${suiteName}; --parallel=${WORKERS}; slowest: ${slowest}`
-      : forwarded.length > 0
-        ? `focused; slowest: ${slowest}`
-        : `--parallel=${WORKERS}; slowest: ${slowest}`;
-  console.error(`tests gate: wall ${wall.toFixed(1)}s (${shape})`);
+  if (report) {
+    recordRunFlowDurations({
+      cwd: process.cwd(),
+      report,
+      reportBase,
+      hostSlowdown: sweepHostSpeed.slowdown,
+      concernsPath: timingConcernsPath,
+      env: process.env,
+    });
+  }
+  if (
+    report?.suiteFailed ||
+    report?.cases.some((test) => test.status === "fail")
+  ) {
+    failed = true;
+  }
+  reportRunWall({
+    activeMs: active.activeMs(),
+    waitedMs: active.waitedMs(),
+    suiteName,
+    forwarded,
+    timingsPath,
+    workers: WORKERS,
+  });
   if (failed) {
     for (const test of failedTests(report)) {
       console.error(test);

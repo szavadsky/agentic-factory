@@ -35,9 +35,7 @@ Repo/process/run layers merge and validate with one report naming file and key:
   `.factory/run.yaml`, else `--run-config`/`FACTORY_RUN_CONFIG`.
 - Worktree and session roots are run-layer and outside the repo; pre-flight
   refuses a root inside it.
-- Run-config `sandbox` wraps harness spawns (pre-flight probes too) with
-  per-turn writable binds, leaving `git` and gates unwrapped; pre-flight checks
-  its binary: [sandbox.md](sandbox.md).
+- Run-config `sandbox` wraps every child a launch starts (`git`, setup, gates, harness processes and pre-flight probes) with one operator-supplied wrapper passed verbatim before `--`; the kernel builds no per-turn profile. Pre-flight checks its binary: [sandbox.md](sandbox.md).
 
 ## 3. Launch
 

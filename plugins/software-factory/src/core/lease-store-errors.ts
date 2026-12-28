@@ -1,0 +1,63 @@
+/** Error classes raised by `acquireLease`. */
+
+import { formatWaitReasons } from "./lease-resources.js";
+import type {
+  LeaseStoreStatus,
+  UnmeetableMinimum,
+} from "./lease-store-types.js";
+
+/** Raised when `acquireLease` is cancelled via `AbortSignal` while waiting. */
+export class LeaseAbortedError extends Error {
+  constructor() {
+    super("lease wait aborted");
+    this.name = "LeaseAbortedError";
+  }
+}
+
+/** Raised when a requested resource minimum exceeds this machine's total capacity. */
+export class LeaseImpossibleMinimumError extends Error {
+  readonly issues: readonly UnmeetableMinimum[];
+
+  constructor(issues: readonly UnmeetableMinimum[]) {
+    super(
+      `lease resource minimum cannot be met on this machine: ${issues
+        .map((issue) => issue.message)
+        .join("; ")}`,
+    );
+    this.name = "LeaseImpossibleMinimumError";
+    this.issues = issues;
+  }
+}
+
+/** Raised when `acquireLease` exceeds `waitLimitMs` while waiting in the queue. */
+export class LeaseWaitTimeoutError extends Error {
+  readonly waitLimitMs: number;
+  readonly status: LeaseStoreStatus;
+
+  constructor(waitLimitMs: number, status: LeaseStoreStatus, leaseId?: number) {
+    const conflicts = status.conflicts
+      .map(
+        (c) =>
+          `${c.scope}:${c.name} effective max ${c.effectiveMax} (${c.declarations
+            .map((d) => `${d.max} in ${d.declaredIn}`)
+            .join(", ")})`,
+      )
+      .join("; ");
+    const entry =
+      leaseId !== undefined
+        ? status.waiting.find((w) => w.id === leaseId)
+        : status.waiting[0];
+    const waiting =
+      entry?.waitingFor && entry.waitingFor.length > 0
+        ? `; waiting for: ${formatWaitReasons(entry.waitingFor)}`
+        : "";
+    const conflictSuffix =
+      conflicts.length > 0 ? `; conflicts: ${conflicts}` : "";
+    super(
+      `lease wait timed out after ${waitLimitMs}ms${waiting}${conflictSuffix}`,
+    );
+    this.name = "LeaseWaitTimeoutError";
+    this.waitLimitMs = waitLimitMs;
+    this.status = status;
+  }
+}

@@ -23,6 +23,21 @@ interface SetupFake {
  * or a setup refusal. The prompt answers a minimal ACP result, so a setup that
  * succeeds completes the turn and one that fails never reaches the prompt.
  */
+/**
+ * Kills the test's processes and waits for them to exit before removing `dir`:
+ * Windows refuses to remove a directory a live process still holds.
+ */
+async function reapAndRemove(pids: number[], dir: string): Promise<void> {
+  killPids(pids);
+  await waitDead(pids);
+  fs.rmSync(dir, {
+    recursive: true,
+    force: true,
+    maxRetries: 10,
+    retryDelay: 100,
+  });
+}
+
 function createSetupFake(dir: string, failSetup: boolean): SetupFake {
   const pidFile = path.join(dir, "setup-children.pid");
   const logFile = path.join(dir, "invocations.log");
@@ -315,8 +330,7 @@ describe("acpx setup seam", () => {
       expect(pids).toHaveLength(2);
       expect(await waitDead(pids)).toEqual([]);
     } finally {
-      killPids(pids);
-      fs.rmSync(dir, { recursive: true, force: true });
+      await reapAndRemove(pids, dir);
     }
   });
 
@@ -339,8 +353,7 @@ describe("acpx setup seam", () => {
       expect(pids).toHaveLength(2);
       expect(await waitDead(pids)).toEqual([]);
     } finally {
-      killPids(pids);
-      fs.rmSync(dir, { recursive: true, force: true });
+      await reapAndRemove(pids, dir);
     }
   });
 
@@ -361,8 +374,7 @@ describe("acpx setup seam", () => {
       const probeCwd = fs.readFileSync(fake.cwdFile, "utf8").trim();
       expect(fs.existsSync(probeCwd)).toBe(false);
     } finally {
-      killPids(pids);
-      fs.rmSync(dir, { recursive: true, force: true });
+      await reapAndRemove(pids, dir);
     }
   });
 
@@ -390,8 +402,7 @@ describe("acpx setup seam", () => {
         fs.rmSync(cwd, { recursive: true, force: true }),
       ).not.toThrow();
     } finally {
-      killPids([...pids, ...unrelatedPids]);
-      fs.rmSync(dir, { recursive: true, force: true });
+      await reapAndRemove([...pids, ...unrelatedPids], dir);
     }
   });
 
@@ -422,8 +433,7 @@ describe("acpx setup seam", () => {
         fs.rmSync(cwd, { recursive: true, force: true }),
       ).not.toThrow();
     } finally {
-      killPids([...pids, ...unrelatedPids]);
-      fs.rmSync(dir, { recursive: true, force: true });
+      await reapAndRemove([...pids, ...unrelatedPids], dir);
     }
   });
 
@@ -474,8 +484,7 @@ describe("acpx setup seam", () => {
         fs.rmSync(cwd, { recursive: true, force: true }),
       ).not.toThrow();
     } finally {
-      killPids(pids);
-      fs.rmSync(dir, { recursive: true, force: true });
+      await reapAndRemove(pids, dir);
     }
   });
 });

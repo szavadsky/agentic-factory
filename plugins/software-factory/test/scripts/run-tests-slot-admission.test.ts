@@ -72,6 +72,8 @@ function runnerEnv(
     "FACTORY_SLOT_REFUSAL_PATH",
     "FACTORY_SLOT_WAIT_SEC",
     "FACTORY_SUITE_TIMEOUT_SEC",
+    "FACTORY_RUN_WAITS_PATH",
+    "FACTORY_RUN_BUDGET",
     GATE_DEADLINE_ENV,
   ]) {
     delete env[name];

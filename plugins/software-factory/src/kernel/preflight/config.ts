@@ -12,6 +12,7 @@ import { resolveBaseCommit } from "../baseline-recheck.js";
 import { processFilePath, type configFilePaths } from "../config.js";
 import type { Finding } from "../findings.js";
 import { outcomeSchemaFor, outcomeSchemaNames } from "../outcome-schemas.js";
+import { resourceMinimumFindings } from "./resource-findings.js";
 import { semaphoreFindings } from "./semaphore-findings.js";
 import type {
   AliasConfig,
@@ -386,6 +387,7 @@ export async function configFindings(
     ...warning(subscriptionPoolFindings(configs.run.aliases, files.run)),
   );
   findings.push(...acpxOptionFindings(configs.run.harnesses, files.run));
+  findings.push(...resourceMinimumFindings(configs, files.repo));
 
   // A task type owns its flow and output schema. A type naming either one
   // wrongly would quarantine every task of that type or fail mid-turn, after

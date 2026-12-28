@@ -126,6 +126,7 @@ export type {
   GoalChangeEvidenceFailure,
   GoalChangeLoss,
   ParkEvidence,
+  PmItemDecision,
   RecordEnd,
   RecordOrphanEvidence,
   RecordOwner,

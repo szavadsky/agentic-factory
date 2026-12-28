@@ -126,10 +126,13 @@ export function isInfraCheck(check: CheckResult): boolean {
     if (record.verdict === "red") return false;
     if (record.kind === "infra") return true;
   }
-  // A missing gate runner reports `exit 127` with no details at all (00801):
-  // the summary is kernel-owned — a failing task cannot forge it — so the
-  // shell's cannot-execute codes are infra evidence on their own.
-  return !check.ok && /exit 12[67]/.test(check.summary);
+  // A missing gate runner reports `exit 127` with no details at all (00801),
+  // and lease wait timeouts are kernel-owned too: a failing task cannot forge
+  // the summary, so the shell's cannot-execute codes and lease wait timeouts
+  // are infra evidence on their own.
+  return (
+    !check.ok && /(?:exit 12[67]|lease wait timed out)/.test(check.summary)
+  );
 }
 
 export function gateCleanupCause(check: CheckResult): string | undefined {

@@ -97,8 +97,6 @@ export const acpxConfigSchema = z
      */
     answersDuringTools: z.boolean().optional(),
     usage: acpxUsageSchema.optional(),
-    /** Extra writable state directories this agent needs inside a sandbox. */
-    stateDirs: z.array(z.string().min(1)).optional(),
   })
   .strict();
 

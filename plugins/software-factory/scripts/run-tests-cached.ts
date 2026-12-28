@@ -112,6 +112,14 @@ const { GATE_DEADLINE_ENV } = await importDependency(
   "../src/kernel/gates-deadline.js",
   () => import("../src/kernel/gates-deadline.js"),
 );
+const { RUN_BUDGET_ENV } = await importDependency(
+  "../src/core/run-budget.js",
+  () => import("../src/core/run-budget.js"),
+);
+const { TIMING_CONCERNS_PATH_ENV } = await importDependency(
+  "../src/core/test-durations.js",
+  () => import("../src/core/test-durations.js"),
+);
 const {
   cacheState,
   reportedWorkers,
@@ -203,6 +211,7 @@ const { suite, skipKey, treeKey, selectedFiles, allSkipped } =
         process.env.FACTORY_JUNIT_PATH,
         process.env.FACTORY_RUN_CONDITIONS_PATH,
         process.env.FACTORY_FLAKE_PATH,
+        process.env[TIMING_CONCERNS_PATH_ENV],
       ]) {
         if (declared) fs.rmSync(path.resolve(declared), { force: true });
       }
@@ -299,6 +308,7 @@ try {
     const declaredJunit = process.env.FACTORY_JUNIT_PATH;
     const declaredConditions = process.env.FACTORY_RUN_CONDITIONS_PATH;
     const declaredFlakes = process.env.FACTORY_FLAKE_PATH;
+    const declaredTimingConcerns = process.env[TIMING_CONCERNS_PATH_ENV];
     declaredJunitPath = declaredJunit ? path.resolve(declaredJunit) : undefined;
     declaredConditionsPath = declaredConditions
       ? path.resolve(declaredConditions)
@@ -306,6 +316,8 @@ try {
     // A hit runs no tests, so it must not inherit the previous run's records.
     if (declaredFlakes)
       fs.rmSync(path.resolve(declaredFlakes), { force: true });
+    if (declaredTimingConcerns)
+      fs.rmSync(path.resolve(declaredTimingConcerns), { force: true });
     if (declaredJunitPath) fs.rmSync(declaredJunitPath, { force: true });
     if (declaredConditionsPath)
       fs.rmSync(declaredConditionsPath, { force: true });
@@ -316,11 +328,13 @@ try {
   }
   // No outer timeout here — the inner runner's slot-wait and suite deadlines
   // bound the work, with the gate's own timeout as the outer bound.
-  const gateDeadlineSuiteTimeoutSec = suiteTimeoutSecFromGateDeadline(
-    process.env[GATE_DEADLINE_ENV],
-    process.env.FACTORY_SUITE_TIMEOUT_SEC,
-    Date.now(),
-  );
+  const gateDeadlineSuiteTimeoutSec = process.env[RUN_BUDGET_ENV]?.trim()
+    ? undefined
+    : suiteTimeoutSecFromGateDeadline(
+        process.env[GATE_DEADLINE_ENV],
+        process.env.FACTORY_SUITE_TIMEOUT_SEC,
+        Date.now(),
+      );
   const run = await runProcess({
     cmd: [
       turbo,

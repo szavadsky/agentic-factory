@@ -37,6 +37,9 @@ function cleanEnv(extra: Record<string, string>): NodeJS.ProcessEnv {
     "FACTORY_TEST_SLOT_HELD",
     "FACTORY_TEST_SLOT_RUNNER",
     "FACTORY_SEAM",
+    "FACTORY_RUN_WAITS_PATH",
+    "FACTORY_RUN_BUDGET",
+    "FACTORY_TIMEOUT_ATTEMPTS",
   ]) {
     delete env[name];
   }
@@ -77,7 +80,7 @@ describe("tests gate sweep ownership", () => {
         });
         expect(result.status).toBe(0);
         expect(`${result.stdout ?? ""}${result.stderr ?? ""}`).toContain(
-          "re-running 1 failed file(s) once",
+          "re-running 1 timed-out case(s) (attempt 2/3)",
         );
         const pids = readPids(pidsFile);
         expect(pids).toHaveLength(2);

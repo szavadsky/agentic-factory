@@ -1,14 +1,14 @@
 /**
  * The wall of one tests gate run: the sweep gets all of it, and the one retry
- * of red files gets a fixed bound inside what the sweep left. The run's wall
- * comes from its computed run budget in run-tests-limit.ts; a run that uses
- * up its gate's wall is the gate's timeout, which the kernel reruns alone.
+ * of timed-out cases gets a fixed bound inside what the sweep left. The run's
+ * wall comes from its computed run budget in run-tests-limit.ts; a run that
+ * uses up its gate's wall is the gate's timeout, which the kernel reruns alone.
  */
 import { GATE_DEADLINE_ENV } from "../src/kernel/gates-deadline.js";
 
 /**
- * Bound (seconds) on the retry of red files: two minutes, covering observed
- * focused retries under concurrent gate load.
+ * Bound (seconds) on the retry of timed-out cases: two minutes, covering
+ * observed focused retries under concurrent gate load.
  */
 export const RETRY_BOUND_SEC = 120;
 
@@ -26,6 +26,13 @@ export function retryDeadlineAt(
   return Number.isFinite(wallDeadlineAt)
     ? Math.min(retryStarted + RETRY_BOUND_SEC * 1000, wallDeadlineAt)
     : wallDeadlineAt;
+}
+
+/**
+ * Retry active budget in ms: fixed bound capped by the remaining run budget.
+ */
+export function retryBudgetMsFor(remainingMs: number): number {
+  return Math.min(RETRY_BOUND_SEC * 1000, Math.max(0, remainingMs));
 }
 
 /**

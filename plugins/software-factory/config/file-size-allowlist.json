@@ -1,4 +1,4 @@
 {
   "scripts/run-tests-cached.ts": "split-run-tests-cached-ts",
-  "src/kernel/gates.ts": "split-gates-ts"
+  "test/cli/lease.test.ts": "split-lease-test-ts"
 }

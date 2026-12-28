@@ -34,6 +34,7 @@ import {
   type ArtifactStore,
   type KernelRuntime,
   type PlanCheck,
+  type PmItemDecision,
   type State,
   type StepRecord,
   type TaskFile,
@@ -147,6 +148,7 @@ export function planCheckBrief(
   state: State,
   tasks: TaskFile[],
   epic?: string,
+  rejectedItems?: readonly PmItemDecision[],
 ): string {
   const scoped =
     epic === undefined ? tasks : tasks.filter((task) => task.epic === epic);
@@ -160,6 +162,16 @@ export function planCheckBrief(
       `- ${task.slug}: ${task.cause ? formatCause(task.cause) : "no recorded cause"}`,
   );
   if (parked.length > 0) lines.push("", "Parked by cause:", ...parked);
+  if (rejectedItems && rejectedItems.length > 0) {
+    lines.push(
+      "",
+      "Rejected PM items awaiting decision:",
+      ...rejectedItems.map((item) => {
+        const answer = item.pmAnswer ? `; PM answer: ${item.pmAnswer}` : "";
+        return `- ${item.slug}: ${item.findings.join("; ")}${answer}`;
+      }),
+    );
+  }
   return lines.join("\n");
 }
 
@@ -180,7 +192,13 @@ export async function checkHolds(
 /** The template variables of one plan-checker turn. */
 export function planCheckVars(
   runtime: KernelRuntime,
-  opts: { iteration: number; state: State; epic?: string; packPath?: string },
+  opts: {
+    iteration: number;
+    state: State;
+    epic?: string;
+    packPath?: string;
+    rejectedItems?: readonly PmItemDecision[];
+  },
   plans: ReturnType<KernelRuntime["store"]["plans"]["existing"]>,
   tasks: Awaited<ReturnType<KernelRuntime["store"]["listTasks"]>>,
   gateRecord: string | undefined,
@@ -193,7 +211,12 @@ export function planCheckVars(
     plans: formatPlanList(plans),
     checkout: runtime.paths.goalCheckout,
     tasks_dir: runtime.store.tasks.dir,
-    existing_tasks: planCheckBrief(opts.state, tasks, opts.epic),
+    existing_tasks: planCheckBrief(
+      opts.state,
+      tasks,
+      opts.epic,
+      opts.rejectedItems,
+    ),
     open_concerns: checkerConcernBatch(
       records,
       tasks,

@@ -1,0 +1,1 @@
+- Enforce resource minimums in lease requests, report wait reasons in status, and reject unmeetable gate minimums at pre-flight.

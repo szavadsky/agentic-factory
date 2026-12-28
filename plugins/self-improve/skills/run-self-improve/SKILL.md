@@ -143,7 +143,7 @@ bun run $FACTORY/bin/factory.ts rotate record --policy $POLICY --repo $V3 --goal
 
 `record` appends one fenced `rotation` YAML block to the journal and prints the yardstick delta against the previous entry. The verdict is that delta with the iteration summary; there is no verdict subcommand, and the next `propose` reads the recorded entry. If the price table is cold and the fetch fails, validate with `factory validate --offline`: it never fetches and downgrades the model-price coverage check to a warning naming the skipped check.
 
-Fixed unless the policy says otherwise: the sandbox is a run-layer dimension whose `present` value is the `/usr/bin/bwrap` fragment; `--repo` selects the repo mode, not a run fragment; `allowParallelArchitectFlows` stays off (hold: on-evidence); warm starts are unconfigurable (hold: unconfigurable, not built).
+Fixed unless the policy says otherwise: the sandbox is a run-layer dimension whose `present` value is the `/usr/bin/bwrap` fragment with the operator's writable binds; `--repo` selects the repo mode, not a run fragment; `allowParallelArchitectFlows` stays off (hold: on-evidence); warm starts are unconfigurable (hold: unconfigurable, not built).
 
 ## 5. Triage: facts, not judgement
 
@@ -193,7 +193,7 @@ Stop and report to the owner, do not relaunch: two consecutive iterations with z
 - **Small goals** — `init` with a small intent, then one bounded `run`, landed like a campaign iteration. A misclassification is an incident, never a hand-written class file.
 - **Steer answer** — a steer dropped while tasks run must get its answer while dispatch continues, record ids journaled; a steer that arrives before a plan waits for it.
 - **Benchmark** — run once at the end of the phase, and compare with the previous baseline.
-- **Quota exhaustion in dogfeeding** — the factory handles it in-launch (configured fallbacks, infra wait-and-retry / quota holds): the operator does nothing — no relaunch, no STOP, no config change, no alias or model substitution. Never move a launch to weaker or off-subscription aliases or models to dodge quota. Only if a launch actually stalls or exits on quota with no fallback left: wait for the pool/subscription reset on the same command, or STOP-drain and stop until reset, then resume the same intended config. `rotate` remains for planned, owner/architect-intended config rotation between launches, not as operator exhaustion handling during dogfeeding; see `run-config-example.md`.
+- **Quota exhaustion in dogfooding** — the factory handles it in-launch (configured fallbacks, infra wait-and-retry / quota holds): the operator does nothing — no relaunch, no STOP, no config change, no alias or model substitution. Never move a launch to weaker or off-subscription aliases or models to dodge quota. Only if a launch actually stalls or exits on quota with no fallback left: wait for the pool/subscription reset on the same command, or STOP-drain and stop until reset, then resume the same intended config. `rotate` remains for planned, owner/architect-intended config rotation between launches, not as operator exhaustion handling during dogfooding; see `run-config-example.md`.
 - **Saga live proof** — one live multi-epic launch with `hierarchy.depth: 2`, from the shipped `fixtures/saga/` intent and process overlay. It passes when the top architect registers at least two epics and every registered epic has its own `subarchitect` record. Run it as [saga-live-proof.md](saga-live-proof.md) says.
 
 ## 9. Pitfalls

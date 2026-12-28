@@ -248,7 +248,7 @@ dimensions:
     layer: run
     location: sandbox
     hold: on-evidence
-    note: Machine-specific wrapper binary; absent only on evidence.
+    note: Machine-specific wrapper binary and writable binds; absent only on evidence.
     values:
       - name: present
         fragment:
@@ -265,6 +265,7 @@ dimensions:
               - --unshare-all
               - --share-net
               - --die-with-parent
+              # Add --bind <path> <path> for the checkout, worktreeRoot, sessions.dir, records.dir, TMPDIR and harness state dirs.
       - name: absent
         fragment:
           sandbox: null

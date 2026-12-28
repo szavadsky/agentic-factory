@@ -1,0 +1,1 @@
+Tasks now support an optional numeric `order` frontmatter field for plan start order across epics, ranking right after CI/CD repairs, merges, and started tasks by depth (ahead of started-epic and dependent-count preferences).

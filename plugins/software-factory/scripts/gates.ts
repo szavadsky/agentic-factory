@@ -30,6 +30,7 @@ import os from "node:os";
 import path from "node:path";
 import type { Readable } from "node:stream";
 import { isWindowsPath } from "../src/core/checks/paths.js";
+import type { Lease } from "../src/core/lease-store-types.js";
 import { hostOs } from "../src/core/os/index.js";
 import { stampScratchOwner } from "../src/core/scratch-owner.js";
 import {
@@ -40,6 +41,7 @@ import { errorMessage, escapeRegExp } from "../src/core/text.js";
 import { gateArtifactRoot, gateTreeRoot } from "../src/kernel/gate-roots.js";
 import { ANSI } from "../src/kernel/gates-normalise.js";
 import { STALE_TMP_MINUTES, sweepStaleTmpRoots } from "./stale-tmp.js";
+import { acquireTestsGateLease } from "./tests-gate-lease.js";
 
 /** Repo-config gate id to commands (`bun` args); `schema` is the short alias. */
 const GATE_COMMANDS = new Map<string, readonly (readonly string[])[]>([
@@ -221,12 +223,15 @@ async function runScript(
   args: readonly string[],
   cwd: string,
   rewrite: (line: string) => string,
+  lease?: Lease,
 ): Promise<number> {
   const child = spawn(command, [...args], {
     windowsHide: true,
     cwd: path.resolve(cwd),
+    env: lease ? { ...process.env, ...lease.env() } : process.env,
     stdio: ["inherit", "pipe", "pipe"],
   });
+  if (child.pid !== undefined) lease?.bindChild(child.pid);
   let spawnError: Error | undefined;
   child.on("error", (error) => {
     spawnError = error;
@@ -259,6 +264,10 @@ async function main(): Promise<number> {
   process.env.FACTORY_REPO_ROOT = gateArtifactRoot(cwd);
   process.env.FACTORY_TREE_ROOT = gateTreeRoot(cwd);
 
+  const lease = await acquireTestsGateLease({
+    declaredIn: import.meta.path,
+    label: "gates",
+  });
   const tmpRoot = (process.env.TMPDIR || os.tmpdir()).replace(/\/+$/, "");
   const tmp = fs.mkdtempSync(`${tmpRoot}/factory-gates.`);
   stampScratchOwner(tmp);
@@ -290,15 +299,17 @@ async function main(): Promise<number> {
       ["install", "--frozen-lockfile", "--silent"],
       tmp,
       rewrite,
+      lease,
     );
     if (installed !== 0) return installed;
     for (const command of commands) {
-      const code = await runScript("bun", command, tmp, rewrite);
+      const code = await runScript("bun", command, tmp, rewrite, lease);
       rewriteGateReport(rewrite);
       if (code !== 0) return code;
     }
     return 0;
   } finally {
+    await lease.release();
     try {
       fs.rmSync(tmp, {
         recursive: true,

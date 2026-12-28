@@ -186,7 +186,6 @@ export class AcpxHarness implements Harness {
       this.compactCommand,
       undefined,
       undefined,
-      undefined,
       route,
     );
     const verdict = compactionVerdict(result, this.compactVerdict);
@@ -216,7 +215,6 @@ export class AcpxHarness implements Harness {
       ref,
       undefined,
       undefined,
-      undefined,
       route,
     );
     if (!cumulative) return { session: compacted };
@@ -244,8 +242,6 @@ function runtimeOf(opts: AcpxHarnessOptions): AcpxRuntime {
     id: opts.id,
     command: resolveAcpxCommand(opts.binary),
     sessionDir: path.resolve(opts.sessionDir),
-    recordsRoot: opts.recordsRoot,
-    sandbox: opts.sandbox,
     retention: opts.retention,
     localConfig:
       opts.config &&

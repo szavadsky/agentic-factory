@@ -1,0 +1,100 @@
+/** Request validation and semaphore deduplication for the machine-wide lease store. */
+
+import {
+  mergeLeaseBackpressure,
+  normalizeLeaseBackpressure,
+  semaphoreKey,
+} from "./lease-store-backpressure.js";
+import type {
+  LeaseRequest,
+  LeaseResourceMinimum,
+  NormalizedSemaphore,
+} from "./lease-store-types.js";
+
+/** Default scope key for machine-wide semaphores declared in local config. */
+export const MACHINE_LEASE_SCOPE = "machine";
+
+function validateMinimum(minimum: LeaseResourceMinimum | undefined): void {
+  if (minimum === undefined) return;
+  if (
+    minimum.cores !== undefined &&
+    (!Number.isFinite(minimum.cores) || minimum.cores < 0)
+  ) {
+    throw new Error(
+      `lease minimum.cores must be non-negative finite, got ${minimum.cores}`,
+    );
+  }
+  if (
+    minimum.memoryMb !== undefined &&
+    (!Number.isFinite(minimum.memoryMb) || minimum.memoryMb < 0)
+  ) {
+    throw new Error(
+      `lease minimum.memoryMb must be non-negative finite, got ${minimum.memoryMb}`,
+    );
+  }
+  if (
+    minimum.cpuPercent !== undefined &&
+    (!Number.isFinite(minimum.cpuPercent) ||
+      minimum.cpuPercent < 0 ||
+      minimum.cpuPercent > 100)
+  ) {
+    throw new Error(
+      `lease minimum.cpuPercent must be between 0 and 100, got ${minimum.cpuPercent}`,
+    );
+  }
+}
+
+/** Validates a `LeaseRequest` and deduplicates repeated `(scope, name)` entries. */
+export function validateAndNormalizeSemaphores(
+  request: LeaseRequest,
+): NormalizedSemaphore[] {
+  if (!Number.isFinite(request.priority)) {
+    throw new Error(`lease priority must be finite, got ${request.priority}`);
+  }
+  if (!Number.isFinite(request.waitLimitMs) || request.waitLimitMs < 0) {
+    throw new Error(
+      `lease waitLimitMs must be a non-negative finite number, got ${request.waitLimitMs}`,
+    );
+  }
+  validateMinimum(request.minimum);
+  const byKey = new Map<string, NormalizedSemaphore>();
+  for (const sem of request.semaphores) {
+    if (sem.name === "") {
+      throw new Error("a lease semaphore needs a non-empty name");
+    }
+    if (!Number.isInteger(sem.max) || sem.max < 1) {
+      throw new Error(
+        `lease semaphore "${sem.name}" needs a positive integer max, got ${sem.max}`,
+      );
+    }
+    if (sem.declaredIn === "") {
+      throw new Error(
+        `lease semaphore "${sem.name}" needs a non-empty declaredIn path`,
+      );
+    }
+    const scope = sem.scope ?? MACHINE_LEASE_SCOPE;
+    const key = semaphoreKey(scope, sem.name);
+    const backpressure = normalizeLeaseBackpressure(sem.name, sem.backpressure);
+    const existing = byKey.get(key);
+    byKey.set(key, {
+      scope,
+      name: sem.name,
+      max: existing === undefined ? sem.max : Math.min(existing.max, sem.max),
+      declaredIn:
+        existing === undefined || sem.max < existing.max
+          ? sem.declaredIn
+          : existing.declaredIn,
+      backpressure:
+        existing === undefined
+          ? backpressure
+          : mergeLeaseBackpressure(
+              sem.name,
+              existing.backpressure,
+              backpressure,
+            ),
+    });
+  }
+  return [...byKey.values()].sort(
+    (a, b) => a.scope.localeCompare(b.scope) || a.name.localeCompare(b.name),
+  );
+}

@@ -53,23 +53,19 @@ describe("tests gate wall", () => {
       ],
       "retry-hangs.test.ts": [
         'const marker = path.join(import.meta.dir, "retry-hangs.marker");',
-        'it("fails fast once then hangs on retry", async () => {',
-        "  if (fs.existsSync(marker)) {",
-        "    fs.rmSync(marker);",
-        "    expect(1).toBe(2);",
-        "  }",
+        "const first = fs.existsSync(marker);",
+        'it("times out once then hangs on retry", async () => {',
+        "  if (first) fs.rmSync(marker);",
         "  await new Promise((resolve) => setTimeout(resolve, 60_000));",
-        "});",
+        "}, first ? 250 : 60_000);",
       ],
       "late-flake.test.ts": [
         'const marker = path.join(import.meta.dir, "late-flake.marker");',
-        'it("recovers on the retry", async () => {',
-        "  await new Promise((resolve) => setTimeout(resolve, 3_000));",
-        "  if (fs.existsSync(marker)) {",
-        "    fs.rmSync(marker);",
-        "    expect(1).toBe(2);",
-        "  }",
-        "});",
+        'it("times out once then recovers", async () => {',
+        "  if (!fs.existsSync(marker)) return;",
+        "  fs.rmSync(marker);",
+        "  await new Promise((resolve) => setTimeout(resolve, 4_000));",
+        "}, 3_000);",
       ],
       "persistent.test.ts": [
         'it("always fails", () => {',
@@ -99,7 +95,10 @@ describe("tests gate wall", () => {
       FACTORY_JUNIT_PATH: undefined,
       FACTORY_FLAKE_PATH: undefined,
       FACTORY_RUN_CONDITIONS_PATH: undefined,
+      FACTORY_RUN_WAITS_PATH: undefined,
+      FACTORY_RUN_BUDGET: undefined,
       FACTORY_SUITE_TIMEOUT_SEC: undefined,
+      FACTORY_TIMEOUT_ATTEMPTS: undefined,
       [GATE_DEADLINE_ENV]: undefined,
       // Nested run: a killed case's slot claim must not queue the next one.
       FACTORY_TEST_SLOT_HELD: "1",
@@ -178,16 +177,14 @@ describe("tests gate wall", () => {
     ]);
   });
 
-  it("fails a persistent red on the merits and retries it only once", () => {
+  it("fails an assertion on the merits without repeating it", () => {
     const report = path.join(root, "persistent.junit.xml");
     const result = runRunner("persistent.test.ts", {
       FACTORY_SUITE_TIMEOUT_SEC: "30",
       FACTORY_JUNIT_PATH: report,
     });
     expect(result.code).toBe(1);
-    expect(
-      result.output.match(/re-running 1 failed file\(s\) once/g),
-    ).toHaveLength(1);
+    expect(result.output).not.toContain("re-running");
     expect(result.stderr).not.toContain("deadline");
     const parsed = parseJunit(fs.readFileSync(report, "utf8"));
     expect(parsed.cases.filter((c) => c.status === "fail")).toHaveLength(1);

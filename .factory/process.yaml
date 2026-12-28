@@ -5,8 +5,8 @@
 #
 # The assessment reads the previous run's kernel records and prepares the
 # flow's pack, so no pack-preparer turn runs beside it. The launch digest
-# scout distils the same records; every other turn sees no records under
-# that root. The run config in bootstrap/run/ binds the
+# scout distils the same records; every other turn's launch folder and prompt
+# withhold that root. The run config in bootstrap/run/ binds the
 # `assess` alias to a cheap model.
 recordsGrant: [assess, digest]
 # the assessor prompt is read from the plugin, not copied

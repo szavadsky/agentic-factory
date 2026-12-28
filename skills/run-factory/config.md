@@ -378,13 +378,13 @@ hierarchy:
   which the architect prompt reminds him to weigh a saga.
 - `presets` defines named calibration criteria appended to the shared
   calibration contract; the run layer's `preset` selects one.
-- `recordsGrant` names step ids whose sandboxed turns read the kernel records
-  root read-only; every other turn sees no records under it. The package
-  default grants the launch `digest` scout; a list replaces it, so restate
-  `digest` when overriding. A step outside
-  the grant also gets a launch folder and prompt that never name the records
-  root: its outcome path is inside the launch folder, and the kernel copies
-  the delivered outcome into the turn's record.
+- `recordsGrant` names step ids whose launch folders and prompts may name the
+  kernel records root; every other turn gets it withheld. The package default
+  grants the launch `digest` scout; a list replaces it, so restate `digest`
+  when overriding. A step outside the grant also gets a launch folder and
+  prompt that never name the records root: its outcome path is inside the
+  launch folder, and the kernel copies the delivered outcome into the turn's
+  record.
 
 ## Run layer — `.factory/run.yaml` or `--run-config`
 
@@ -418,7 +418,22 @@ worktreeRoot: ~/.local/share/factory/worktrees
 promptsDir: ~/.local/share/factory/prompts        # run-layer prompt overlays
 lsp: true
 priceIds: { opencode/beam-free: reflection/beam-1.0-501b-a23b }
-sandbox: { binary: /usr/bin/bwrap, args: [--ro-bind, /, /, --dev, /dev, --proc, /proc, --unshare-all, --share-net, --die-with-parent] }
+sandbox:
+  binary: /usr/bin/bwrap
+  args:
+    - --ro-bind
+    - /
+    - /
+    - --dev
+    - /dev
+    - --proc
+    - /proc
+    - --unshare-all
+    - --share-net
+    - --die-with-parent
+    - --bind
+    - /home/operator/.local/share/factory/worktrees
+    - /home/operator/.local/share/factory/worktrees
 ```
 
 - `extends` composes from a base; the path resolves from the file that names
@@ -574,16 +589,12 @@ sandbox: { binary: /usr/bin/bwrap, args: [--ro-bind, /, /, --dev, /dev, --proc, 
   a stale mapping stays unpriced. A resumed turn whose harness did not split
   the cache prices its input at the cached rate, the unreported split being the
   cached prefix.
-- `sandbox` names one base wrapper for harness spawns (`binary`, plus `args`
-  before per-turn `--bind` mounts and `--`). Pre-flight checks its binary and
-  runs harness probes through the same profile; `git` and gates run unwrapped,
-  and `turnSandbox` derives writable binds for the turn (`cwd`, outcome dir,
-  `addDirs`, `sessions.dir`, `TMPDIR`, `~/.acpx` and the entry's
-  `acpx.stateDirs`); the kernel records root is masked from sandboxed
-  turns, and only step ids named in the process layer's `recordsGrant` get a
-  read-only bind to it while every other turn sees no records under it. A run
-  without the block behaves as before; see [sandbox.md](sandbox.md) for the
-  mask and grant.
+- `sandbox` names one process wrapper for every child a launch starts
+  (`binary`, plus `args` passed verbatim before `--`): `git`, setup and gate
+  commands, harness processes and pre-flight probes. Pre-flight checks its
+  binary; the wrapper is opaque to the kernel, which adds no mounts, masks or
+  records grant. A run without the block behaves as before; see
+  [sandbox.md](sandbox.md) for the paths the wrapper must bind.
 - `worktreeRoot` defaults to `../.factory-worktrees/<repo-id>` beside the
   checkout; `sessions.dir` defaults to `<worktreeRoot>/.sessions`; `records.dir`
   defaults to `<worktreeRoot>/.records`. All three must stay outside the repo
@@ -622,7 +633,6 @@ acpx:
   compact: true                      # the agent takes `/compact`
   effort: { configId: effort }       # ACP config option that sets effort
   usage: { cache: true }
-  stateDirs: [~/.myagent]            # writable in the sandbox
 options:
   args: [--approve-all]
 ```

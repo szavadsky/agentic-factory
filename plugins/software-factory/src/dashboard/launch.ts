@@ -6,7 +6,9 @@
 
 import { spawn, type ChildProcess } from "node:child_process";
 import { logger } from "../core/logger.js";
+import { hostOs } from "../core/os/index.js";
 import { scriptPath } from "../core/package-root.js";
+import { currentSandbox } from "../core/sandbox.js";
 import { errorMessage } from "../core/text.js";
 import { generateDashboardToken } from "./access.js";
 import type {
@@ -150,7 +152,12 @@ export async function startLaunchDashboard(
     scriptPath("src/dashboard/server-entry.ts", "bin/dashboard-server.js");
   let child: ChildProcess;
   try {
-    child = spawn(process.execPath, [script, ...serverArgs(opts)], {
+    const command = hostOs().sandboxedSpec(
+      process.execPath,
+      [script, ...serverArgs(opts)],
+      currentSandbox(),
+    );
+    child = spawn(command.executable, command.args, {
       windowsHide: true,
       stdio: ["pipe", "pipe", "pipe"],
     });

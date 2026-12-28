@@ -4,6 +4,15 @@
  * of its semaphores, and only that run is adjudicated.
  */
 import type { CheckResult } from "../core/checks/types.js";
+import {
+  acquireLease,
+  LeaseAbortedError,
+  LeaseWaitTimeoutError,
+} from "../core/lease-store.js";
+import type {
+  Lease,
+  LeaseSemaphoreRequest,
+} from "../core/lease-store-types.js";
 import { logger } from "../core/logger.js";
 import {
   AcquireAborted,
@@ -12,7 +21,11 @@ import {
 } from "../core/semaphores.js";
 import type { Release } from "../core/semaphores-types.js";
 import { gateLoadNote, gateLoadOf } from "./gate-load.js";
-import type { DeclaredGateRun, GateFirstRun } from "./gates-types.js";
+import type {
+  DeclaredGateRun,
+  GateFirstRun,
+  GateLeaseOptions,
+} from "./gates-types.js";
 import { hostFault } from "./infra-gates.js";
 import type { GateConfig } from "./types.js";
 
@@ -45,46 +58,123 @@ function aloneCheck(check: CheckResult, first: GateFirstRun): CheckResult {
   };
 }
 
+/** Maps a gate's declared semaphores to lease requests with their config scope. */
+function gateLeaseRequests(
+  names: readonly string[],
+  semaphores: Semaphores | undefined,
+  options: GateLeaseOptions | undefined,
+): LeaseSemaphoreRequest[] {
+  if (semaphores === undefined || names.length === 0) return [];
+  const unique = [...new Set(names)].sort();
+  const declaredIn =
+    typeof options === "string" ? options : options?.declaredIn;
+  const scope = typeof options === "string" ? undefined : options?.scope;
+  const resolve = typeof options === "string" ? undefined : options?.resolve;
+  const requests: LeaseSemaphoreRequest[] = [];
+  for (const name of unique) {
+    const declared = resolve?.(name);
+    if (declared !== undefined) {
+      requests.push(declared);
+      continue;
+    }
+    const max = semaphores.limit(name);
+    if (max === undefined) continue;
+    requests.push({
+      name,
+      max,
+      declaredIn: declaredIn ?? "gate-config",
+      ...(scope !== undefined ? { scope } : {}),
+    });
+  }
+  return requests;
+}
+
+/** Acquires the machine-wide lease for a gate, translating wait faults into semaphore errors. */
+async function acquireGateLease(
+  requests: readonly LeaseSemaphoreRequest[],
+  signal: AbortSignal | undefined,
+  waitMs: number,
+): Promise<Lease | undefined> {
+  if (requests.length === 0) return undefined;
+  try {
+    return await acquireLease(
+      { semaphores: requests, priority: 0, waitLimitMs: waitMs },
+      { signal, writeLeaseFile: true },
+    );
+  } catch (error) {
+    if (error instanceof LeaseAbortedError) throw new AcquireAborted();
+    if (error instanceof LeaseWaitTimeoutError) {
+      const snapshot = requests.map(({ name, max }) => ({
+        name,
+        held: error.status.holds.filter((hold) =>
+          hold.semaphores.some((sem) => sem.name === name),
+        ).length,
+        max,
+      }));
+      throw new AcquireTimeoutError(waitMs, snapshot);
+    }
+    throw error;
+  }
+}
+
 /**
- * Runs `run` holding the gate's semaphores, and once more holding all of their
- * slots when the host failed the first run or the semaphore wait was refused. A
- * first run that cannot be repeated alone keeps its own result; a gate that
- * never ran at all rejects with AcquireTimeoutError. `waitMs` overrides both
- * semaphore wait bounds.
+ * Runs `run` holding the gate's semaphores (both in-process and machine-wide),
+ * and once more holding all of their slots when the host failed the first run
+ * or the in-process semaphore wait was refused. A first run that cannot be
+ * repeated alone keeps its own result; a gate that never ran at all rejects
+ * with AcquireTimeoutError. `waitMs` overrides both semaphore wait bounds.
  */
 export async function runGateHolding(
   gate: Pick<GateConfig, "id" | "semaphores">,
   semaphores: Semaphores | undefined,
   signal: AbortSignal | undefined,
   waitMs: number | undefined,
-  run: () => Promise<DeclaredGateRun>,
+  run: (lease?: Lease) => Promise<DeclaredGateRun>,
+  leaseOptions?: GateLeaseOptions,
 ): Promise<DeclaredGateRun> {
   const names = gate.semaphores ?? [];
+  const leaseRequests = gateLeaseRequests(names, semaphores, leaseOptions);
   const holding = async (release: Release | undefined) => {
+    let lease: Lease | undefined;
     try {
       // A grant can land in the abort's tick; spawning now would outlive the reap.
       if (signal?.aborted) throw new AcquireAborted();
-      return await run();
+      lease = await acquireGateLease(
+        leaseRequests,
+        signal,
+        waitMs ?? GATE_SEMAPHORE_WAIT_MS,
+      );
+      if (signal?.aborted) throw new AcquireAborted();
+      return await run(lease);
     } finally {
+      await lease?.release();
       release?.();
     }
   };
 
   let first: DeclaredGateRun | undefined;
   let fault: GateFirstRun;
+  let leaseTimedOut = false;
   try {
-    first = await holding(
-      await semaphores?.acquire(
-        names,
-        signal,
-        waitMs ?? GATE_SEMAPHORE_WAIT_MS,
-      ),
+    const permit = await semaphores?.acquire(
+      names,
+      signal,
+      waitMs ?? GATE_SEMAPHORE_WAIT_MS,
     );
+    try {
+      first = await holding(permit);
+    } catch (error) {
+      if (error instanceof AcquireTimeoutError) leaseTimedOut = true;
+      throw error;
+    }
     if (!hostFault(first.res) || signal?.aborted) return first;
     const { summary, output, details } = first.check;
     fault = { summary, output, ...gateLoadOf(details) };
   } catch (error) {
     if (!(error instanceof AcquireTimeoutError)) throw error;
+    // A machine-wide lease wait timeout means another process holds the limit;
+    // retrying acquireAll on the in-process pool cannot free an external holder.
+    if (leaseTimedOut) throw error;
     fault = { summary: error.message, output: "" };
   }
 

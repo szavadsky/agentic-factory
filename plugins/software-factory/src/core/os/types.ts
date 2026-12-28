@@ -133,11 +133,7 @@ export interface ResolvedWindowsShell {
   pathAdditions: string[];
 }
 
-/**
- * One sandbox wrapper: `binary` plus its leading flags (on linux the bwrap
- * namespace and mount arguments; on macOS a `-p` profile for sandbox-exec).
- * The wrapped command follows `--`.
- */
+/** An opaque run-wide sandbox wrapper: `binary` plus its leading flags. */
 export interface SandboxCommand {
   binary: string;
   args: readonly string[];
@@ -166,21 +162,6 @@ export interface JobContainment {
   close(): void;
 }
 
-/** Records directory access for one sandboxed harness spawn. */
-interface RecordsAccess {
-  root: string;
-  grant: boolean;
-}
-
-/** Host directories one sandboxed harness spawn needs read-write. */
-export interface TurnSandbox {
-  cwd: string;
-  outcomeDir: string;
-  sessionDir: string;
-  extraRw: readonly string[];
-  records: RecordsAccess;
-}
-
 /** One spawn command; `reportPath` names the hidden-console wrapper's one-shot report when the host wraps the spawn. */
 export interface ConsoleSpec {
   executable: string;
@@ -206,10 +187,22 @@ export interface Os {
    */
   processStartTime(pid: number): string | undefined;
   /**
+   * The pid's parent and command line, which tell a forked shell subshell from
+   * its script. Undefined when the process is gone or unreadable, and on
+   * Windows, whose shells do not fork.
+   */
+  processLineage(pid: number): { ppid: number; command: string } | undefined;
+  /**
    * An opaque token for the host's current boot, so a rebooted host never
    * mistakes a reused pid for an earlier launch. Absent when unavailable.
    */
   bootId(): string | undefined;
+  /**
+   * An opaque token for this process's PID namespace (Linux `/proc/self/ns/pid`),
+   * so a container with its own process space never mistakes foreign PIDs for
+   * its own or evicts host leases. Absent on platforms without PID namespaces.
+   */
+  pidNamespace?(): string | undefined;
   /** True when the group has a member; `EPERM` counts as alive. */
   isGroupAlive(pgid: number): boolean;
   /**
@@ -269,15 +262,6 @@ export interface Os {
    * check.
    */
   shellScratchProblems(): string[];
-  /** Problems with a configured base sandbox wrapper on this platform; empty when valid. */
-  sandboxBaseProblems(base: SandboxCommand): string[];
-  /** Creates and resolves the writable harness state dirs a profile binds. */
-  ensureSandboxDirs(dirs: readonly string[]): string[];
-  /**
-   * A per-turn profile over `base`: the turn's writable binds plus the
-   * records mask.
-   */
-  turnSandbox(base: SandboxCommand, turn: TurnSandbox): SandboxCommand;
   /**
    * One command line as the wrapper runs it, or unchanged when no sandbox is
    * configured.

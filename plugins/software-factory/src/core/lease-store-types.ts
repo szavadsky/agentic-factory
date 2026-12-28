@@ -29,6 +29,83 @@ export interface LeaseResourceMinimum {
   cpuPercent?: number;
 }
 
+/** Resource dimension checked for a lease minimum. */
+export type LeaseResourceKind = "cores" | "memoryMb" | "cpuPercent";
+
+/** One reason a waiting lease request cannot be granted yet. */
+export type LeaseWaitReason =
+  | {
+      kind: "semaphore";
+      scope: string;
+      name: string;
+      held: number;
+      limit: number;
+      /** True when blocked because an earlier starved waiter reserved this key. */
+      reservedByStarved?: boolean;
+    }
+  | {
+      kind: LeaseResourceKind;
+      required: number;
+      available: number;
+      reserved: number;
+      total: number;
+      /** True when blocked because an earlier starved waiter reserved this resource. */
+      reservedByStarved?: boolean;
+    };
+
+/** Static total capacity of this machine. */
+export interface MachineCapacity {
+  totalCores: number;
+  totalMemoryMb: number;
+}
+
+/** Measured machine capacity and currently free resources before live reservations. */
+export interface MachineResourceSnapshot extends MachineCapacity {
+  freeCores: number;
+  freeMemoryMb: number;
+  freeCpuPercent: number;
+}
+
+/** Cumulative resources reserved by currently held live leases. */
+export interface ReservedResources {
+  cores: number;
+  memoryMb: number;
+  cpuPercent: number;
+}
+
+/** One CPU tick snapshot across all logical cores. */
+export interface CpuTimesSample {
+  idle: number;
+  total: number;
+}
+
+/** One resource minimum that exceeds this machine's total capacity. */
+export interface UnmeetableMinimum {
+  resource: LeaseResourceKind;
+  requested: number;
+  total: number;
+  message: string;
+}
+
+/** Injectable OS probes for `sampleMachineResources` and `readMachineCapacity`. */
+export interface ResourceProbeDeps {
+  cpus?: () => {
+    times: {
+      user: number;
+      nice: number;
+      sys: number;
+      idle: number;
+      irq: number;
+    };
+  }[];
+  loadavg?: () => number[];
+  totalmem?: () => number;
+  freemem?: () => number;
+  /** Delay between the two CPU samples when load average reads zero (ms). */
+  cpuSampleMs?: number;
+  sleep?: (ms: number) => Promise<void>;
+}
+
 /** The contract request passed to `acquireLease`. */
 export interface LeaseRequest {
   semaphores: readonly LeaseSemaphoreRequest[];
@@ -74,6 +151,8 @@ export interface LeaseSnapshotEntry {
     declaredIn: string;
   }[];
   minimum?: LeaseResourceMinimum;
+  /** Why this waiting request is currently blocked; omitted when held or unknown. */
+  waitingFor?: LeaseWaitReason[];
 }
 
 /** Read-only snapshot of live leases, waiting requests and conflicts. */
@@ -86,6 +165,16 @@ export interface LeaseStoreStatus {
 /** A held lease; bound to a scope with `await using` (`AsyncDisposable`). */
 export interface Lease extends AsyncDisposable {
   readonly id: number;
+  /** Opaque token identifying this lease (or the covering outer lease when fully nested). */
+  readonly token: string;
+  /** Covering outer tokens followed by this lease's own token when one was acquired. */
+  readonly lineageTokens: readonly string[];
+  /** True when at least one requested semaphore was covered by an outer live lease. */
+  readonly nested: boolean;
+  /** Requested semaphores already covered by an outer live lease (not counted twice). */
+  readonly coveredSemaphores: readonly { scope: string; name: string }[];
+  /** Path to the temporary or configured lease token file, when written. */
+  readonly leaseFile?: string;
   readonly ownerPid: number;
   readonly ownerStartTime?: string;
   readonly ownerBootId?: string;
@@ -101,24 +190,52 @@ export interface Lease extends AsyncDisposable {
   readonly waitMs: number;
   /** Conflicts affecting any semaphore in this lease observed at grant time. */
   readonly conflicts: readonly LeaseSemaphoreConflict[];
+  /** Environment variables exposing this lease lineage to child processes. */
+  env(): Record<string, string>;
+  /**
+   * Binds a spawned child PID to this lease so descendants running with a
+   * cleared environment still recognise this exact lease via process ancestry.
+   */
+  bindChild(pid: number): void;
   /** Releases all permits and reservations atomically; idempotent. */
   release(): Promise<void>;
+  /** Synchronous release for `process.on("exit", ...)`; idempotent. */
+  releaseSync(): void;
 }
 
-/** OS probes the lease store uses to detect dead processes and reused PIDs. */
+/** OS probes the lease store uses to detect dead processes, reused PIDs, and ancestry. */
 export type LeaseOsProbes = Pick<
   Os,
   "isProcessAlive" | "processStartTime" | "bootId"
->;
+> &
+  Partial<Pick<Os, "processes" | "processLineage" | "pidNamespace">>;
 
-/** Optional overrides for `acquireLease` (store path, probes, abort, fairness). */
+/** Optional overrides for `acquireLease` (store path, probes, abort, fairness, nesting). */
 export interface AcquireLeaseOptions {
   /** Override the SQLite store file path; defaults to `defaultLeaseStorePath()`. */
   dbPath?: string;
+  /** Explicit shared wait log; defaults to the process environment's log. */
+  waitsPath?: string;
   /** Override OS liveness and identity probes; defaults to `hostOs()`. */
   os?: LeaseOsProbes;
   /** Override the owning process id; defaults to `process.pid`. */
   pid?: number;
+  /** Override the environment consulted for outer lease token/file vars. */
+  env?: NodeJS.ProcessEnv;
+  /** Explicit outer lease tokens recognised alongside env and mounted lease files. */
+  outerTokens?: readonly string[];
+  /** Explicit lease token file path read alongside `FACTORY_LEASE_FILE` and container default. */
+  leaseFile?: string;
+  /**
+   * Marks this lease as covering strict descendants via `owner_pid` ancestry
+   * (used by single-owner wrapper processes such as `gates.sh` and `run-tests.ts`).
+   */
+  inheritable?: boolean;
+  /**
+   * Writes a JSON lease token file with the lease lineage before returning and
+   * removes it on release. `true` chooses a temp path; a string uses that path.
+   */
+  writeLeaseFile?: boolean | string;
   /** Cancels a queued wait with `LeaseAbortedError`. */
   signal?: AbortSignal;
   /** Poll interval while waiting in the queue (ms). */
@@ -132,6 +249,8 @@ export interface AcquireLeaseOptions {
   skipLimit?: number;
   /** Called whenever the conflict set affecting this request changes while waiting. */
   onConflict?: (conflicts: readonly LeaseSemaphoreConflict[]) => void;
+  /** Override machine resource sampling for tests or callers with a custom probe. */
+  resources?: () => MachineResourceSnapshot | Promise<MachineResourceSnapshot>;
 }
 
 /** Internal normalized semaphore declaration keyed by `(scope, name)`. */
@@ -143,9 +262,15 @@ export interface NormalizedSemaphore {
   backpressure: readonly NormalizedBackpressureRule[];
 }
 
+/** Owners holding reservations, keyed by semaphore key `(scope, name)` or resource kind. */
+export type ReservationOwners<K extends string = string> = Map<K, Set<number>>;
+
 /** Internal SQLite row shape for the `leases` table. */
 export interface LeaseRow {
   id: number;
+  token: string | null;
+  pid_ns: string | null;
+  inheritable: number;
   owner_pid: number;
   owner_start_time: string | null;
   owner_boot_id: string | null;
@@ -158,6 +283,7 @@ export interface LeaseRow {
   min_memory_mb: number | null;
   min_cpu_percent: number | null;
   skip_count: number;
+  waiting_for: string | null;
 }
 
 /** Internal SQLite row shape for the `lease_semaphores` table. */
@@ -182,4 +308,12 @@ export interface ReadLeaseStatusOptions {
   dbPath?: string;
   os?: LeaseOsProbes;
   now?: () => number;
+}
+
+/** Optional overrides for releasing a lease by id across processes. */
+export interface ReleaseLeaseOptions {
+  dbPath?: string;
+  os?: LeaseOsProbes;
+  now?: () => number;
+  skipLimit?: number;
 }

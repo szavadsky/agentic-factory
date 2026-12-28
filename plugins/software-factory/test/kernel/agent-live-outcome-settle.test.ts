@@ -3,6 +3,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { makeTmp } from "../helpers/tmp.js";
 import { Repo } from "../../src/core/git/repo.js";
+import { beginRunWait, RUN_WAITS_PATH_ENV } from "../../src/core/run-budget.js";
 import { FakeHarness, fakeTurnResult } from "../../src/harness/fake/index.js";
 import { OUTCOME_SETTLE_MS, runAgentTurn } from "../../src/kernel/agent.js";
 import type { AgentTurnSpec } from "../../src/kernel/agent/types.js";
@@ -235,6 +236,51 @@ function boundsLiveWaitByWall(): void {
   });
 }
 
+function deliversLateOutcomeAfterTurnWait(): void {
+  it("delivers a late live outcome after a turn wait outlasts the abort bound", async () => {
+    const { root, fake, runtime } = await setup();
+    try {
+      let live = true;
+      let exited: (() => void) | undefined;
+      const exit = new Promise<void>((resolve) => {
+        exited = resolve;
+      });
+      fake.isLive = () => live;
+      fake.waitExit = async () => {
+        await exit;
+      };
+      fake.script(async (req) => {
+        const end = beginRunWait({
+          [RUN_WAITS_PATH_ENV]: req.waitsPath!,
+        });
+        try {
+          await Bun.sleep(1_500);
+        } finally {
+          end();
+        }
+        setTimeout(() => {
+          fs.mkdirSync(path.dirname(req.outcomePath!), { recursive: true });
+          fs.writeFileSync(
+            req.outcomePath!,
+            "status: done\nsummary: after wait\n",
+          );
+          live = false;
+          exited?.();
+        }, 50);
+        return fakeTurnResult(req, { text: "live" });
+      });
+      const result = await turn(runtime, root, {
+        timeouts: { responseMs: 0, noProgressMs: 0, abortMs: 1_000 },
+      });
+      expect(result.outcome?.summary).toBe("after wait");
+      expect(result.record.stop).toEqual({ kind: "done" });
+      expect(result.record.asks).toBeUndefined();
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+    }
+  });
+}
+
 function sendsRepairAfterLiveExit(): void {
   it("sends the repair ask only after the live process has exited", async () => {
     const { root, fake, runtime } = await setup();
@@ -376,6 +422,7 @@ describe("live harness settle", () => {
   deliversLateLiveOutcome();
   neverWaitsForDeadProcess();
   boundsLiveWaitByWall();
+  deliversLateOutcomeAfterTurnWait();
   sendsRepairAfterLiveExit();
   deliversLateWriteWithoutExit();
   survivesPartialLateWrite();

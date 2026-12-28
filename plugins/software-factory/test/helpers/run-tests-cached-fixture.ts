@@ -147,6 +147,8 @@ export function wrapperEnv(
   delete env.FACTORY_TREE_ROOT;
   delete env.FACTORY_FLAKE_PATH;
   delete env.FACTORY_RUN_CONDITIONS_PATH;
+  delete env.FACTORY_RUN_WAITS_PATH;
+  delete env.FACTORY_RUN_BUDGET;
   delete env.FACTORY_GATE_DEADLINE_AT_MS;
   delete env.FACTORY_SUITE_TIMEOUT_SEC;
   return {

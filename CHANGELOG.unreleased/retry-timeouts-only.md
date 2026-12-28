@@ -1,0 +1,1 @@
+The tests gate retries only timed-out cases by file and case name, turning a case red after `FACTORY_TIMEOUT_ATTEMPTS` timeouts in a row (default 3); assertion failures and crashes fail at once and retry results merge by case.

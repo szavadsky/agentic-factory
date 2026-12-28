@@ -4,10 +4,9 @@ acpx:
   raw: true
   compact: true
   usage: { cache: true }
-  stateDirs: [~/.commandcode]
 options:
   args: [--approve-all]
 compaction:
   verdict:
     done: '^Compacted \d+ messages to \d+'
-    noop: '^Nothing to compact'
+    noop: "^Nothing to compact"

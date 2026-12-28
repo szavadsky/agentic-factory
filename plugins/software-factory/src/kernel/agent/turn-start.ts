@@ -1,5 +1,6 @@
 /** Rendering the first prompt and starting one agent turn. */
 
+import { startRunWaitMeter } from "../../core/run-budget.js";
 import { reportsUsage } from "../../harness/usage.js";
 import { turnFacts } from "../acceptance/facts.js";
 import { snapshotPlan } from "../architect-session.js";
@@ -305,6 +306,7 @@ export async function startTurnState(
   spec: AgentTurnSpec,
   started: TurnRecord,
 ): Promise<AgentTurnState> {
+  const activeRun = startRunWaitMeter(spec.waitsPath);
   const prep = await prepareTurn(runtime, spec, started);
   const derivedSpec: AgentTurnSpec = {
     ...spec,
@@ -326,6 +328,7 @@ export async function startTurnState(
     runtime,
     spec: derivedSpec,
     started,
+    activeRun,
     outcomePath: started.outcomePath,
     ...prep,
     ...(first.firstDispatch ? { dispatch: first.firstDispatch } : {}),

@@ -2,12 +2,13 @@ import { StringDecoder } from "node:string_decoder";
 import { createActiveTimer, detectSuspend, getClock } from "./clock.js";
 import { applySpecEnv, childEnv } from "./env.js";
 import { HeadTailBuffer, streamRingBytes } from "./head-tail-buffer.js";
-import { hostOs, type Os, type SandboxCommand } from "./os/index.js";
+import { hostOs, type Os } from "./os/index.js";
+import { currentSandbox } from "./sandbox.js";
 import type { SpawnedProcess } from "./os/types.js";
 import { mergeJob, type ProcessJob } from "./proc-job.js";
 import { spawnErrorMessage, spawnForRun } from "./proc-spawn.js";
-import { runWaitsMs } from "./run-budget.js";
-import type { RunBudgetWatch } from "./run-budget-types.js";
+import { armRunDeadline, startRunWaitMeter } from "./run-budget.js";
+import type { RunBudgetWatch, RunWaitMeter } from "./run-budget-types.js";
 import { spawnSeamProcess } from "./seam-job.js";
 import {
   maySignalClaim,
@@ -47,7 +48,6 @@ function killGroupNow(child: SpawnedProcess, os: Os): void {
 /** The spawn spec for a string shell command or an argument array. */
 function commandSpec(
   cmd: string | string[],
-  sandbox?: SandboxCommand,
   os: Os = hostOs(),
 ):
   | { executable: string; args: string[]; env?: Record<string, string> }
@@ -55,13 +55,13 @@ function commandSpec(
   if (typeof cmd === "string") {
     const shell = os.shell(cmd);
     return {
-      ...os.sandboxedSpec(shell.executable, shell.args, sandbox),
+      ...os.sandboxedSpec(shell.executable, shell.args, currentSandbox()),
       ...(shell.env ? { env: shell.env } : {}),
     };
   }
   const [executable, ...args] = cmd;
   if (executable === undefined) return { error: "Empty command array" };
-  return os.sandboxedSpec(executable, args, sandbox);
+  return os.sandboxedSpec(executable, args, currentSandbox());
 }
 
 /**
@@ -129,7 +129,8 @@ class ProcessRun {
   private exitCode: number | null = null;
   private exitSignal: string | undefined;
   private activeTimer: { cancel: () => void } | undefined;
-  private budgetTimer: NodeJS.Timeout | undefined;
+  private budgetCancel: (() => void) | undefined;
+  private budgetMeter: RunWaitMeter | undefined;
   private graceTimer: NodeJS.Timeout | undefined;
   private graceImmediate: NodeJS.Immediate | undefined;
   private onAbort: (() => void) | undefined;
@@ -260,21 +261,20 @@ class ProcessRun {
 
   /** Polls active (non-wait) time against the run budget. */
   private armBudget(budget: RunBudgetWatch): void {
-    this.budgetTimer = setInterval(() => {
-      if (this.settled) return;
-      const waitsPath = budget.waitsPath;
-      const waited = waitsPath ? runWaitsMs(waitsPath, this.clock.now()) : 0;
-      const active = this.clock.monotonic() - this.startMono - waited;
-      if (active < budget.limitMs) return;
-      if (this.budgetTimer) {
-        clearInterval(this.budgetTimer);
-        this.budgetTimer = undefined;
-      }
-      this.timedOut = true;
-      this.terminationCause ??= "timeout";
-      this.killGroup();
-      this.scheduleGraceFinish();
-    }, BUDGET_POLL_MS);
+    const meter = startRunWaitMeter(budget.waitsPath, this.clock);
+    this.budgetMeter = meter;
+    this.budgetCancel = armRunDeadline(
+      meter,
+      budget.limitMs,
+      () => {
+        if (this.settled) return;
+        this.timedOut = true;
+        this.terminationCause ??= "timeout";
+        this.killGroup();
+        this.scheduleGraceFinish();
+      },
+      { pollMs: BUDGET_POLL_MS },
+    );
   }
 
   private wireExit(): void {
@@ -325,6 +325,9 @@ class ProcessRun {
     );
     const outputDroppedBytes =
       this.stdoutRing.droppedBytes + this.stderrRing.droppedBytes;
+    const waitedMs = this.budgetMeter
+      ? Math.round(this.budgetMeter.waitedMs())
+      : 0;
     const cleanupUnresolved = mergeJob(this.job, this.unverifiedTermination());
     return {
       code: this.exitCode,
@@ -336,6 +339,7 @@ class ProcessRun {
       aborted: this.aborted,
       ...(cleanupUnresolved ? { cleanupUnresolved } : {}),
       durationMs: this.clock.now() - this.startWall,
+      ...(waitedMs > 0 ? { waitedMs } : {}),
       suspendDetected,
       suspendGapMs: gapMs,
       ...overrides,
@@ -380,10 +384,8 @@ class ProcessRun {
     // 'wireExit', and a replacement under a reused pid keeps its own claim.
     if (this.leaderExited) unregisterChildGroup(this.leaderStart);
     if (this.activeTimer) this.activeTimer.cancel();
-    if (this.budgetTimer) {
-      clearInterval(this.budgetTimer);
-      this.budgetTimer = undefined;
-    }
+    this.budgetCancel?.();
+    this.budgetCancel = undefined;
     if (this.graceTimer) {
       clearTimeout(this.graceTimer);
       this.graceTimer = undefined;
@@ -476,7 +478,7 @@ export function runProcess(
       durationMs: 0,
     });
   }
-  const spec = commandSpec(options.cmd, options.sandbox, os);
+  const spec = commandSpec(options.cmd, os);
   if ("error" in spec) {
     return Promise.resolve({
       code: 1,

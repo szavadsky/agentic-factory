@@ -6,18 +6,23 @@
 import type { CheckResult } from "../core/checks/types.js";
 import type { InfraCause } from "../harness/types.js";
 import type { ProcessResult } from "../core/proc.js";
+import { LEASE_WAIT_TIMEOUT_EXIT_CODE } from "../core/lease-store.js";
 
 /** The summary lead of a gate the host killed. */
 const KILLED_SUMMARY = "killed by the host";
 
-/** How the host failed a gate command, as opposed to the command's own verdict. */
+/**
+ * How the host failed a gate command, as opposed to the command's own verdict:
+ * wall timeout, cannot-execute start failure, lease wait timeout, or host kill.
+ */
 export function hostFault(
   res: ProcessResult,
-): "timeout" | "start" | "killed" | undefined {
+): "timeout" | "start" | "lease-wait" | "killed" | undefined {
   if (res.timedOut) return "timeout";
   if (res.aborted) return undefined;
   if (res.spawnFailed !== undefined || res.code === 126 || res.code === 127)
     return "start";
+  if (res.code === LEASE_WAIT_TIMEOUT_EXIT_CODE) return "lease-wait";
   // A shell reports a child ended by SIGKILL (the OOM killer) or SIGTERM as 128 + signal.
   if (res.signal !== undefined || res.code === 137 || res.code === 143)
     return "killed";
@@ -54,6 +59,7 @@ function isInfraGate(check: {
 }): boolean {
   if (check.ok) return false;
   if (isTimeoutGate(check)) return true;
+  if (check.summary.includes("lease wait timed out")) return true;
   if (/exit 12[67]/.test(check.summary)) return true;
   if (
     typeof check.details === "object" &&

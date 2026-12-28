@@ -1,10 +1,7 @@
 /**
- * The gate deadline one gate exports to its command: the gate's effective
- * wall on every platform — the Windows override on Windows when present,
- * else the declared `timeoutSec` — as an absolute epoch-millisecond
- * deadline. The kernel stays runner-agnostic — it exports only the
- * deadline its own timeout already enforces; a command that wants a
- * budget of its own translates the remaining time itself.
+ * Legacy gate deadline env helpers: gate commands now export an active-time
+ * run budget and clear the deadline env. Retained for callers that still read
+ * a declared-wall deadline.
  */
 import type { HostPlatform } from "../core/os/types.js";
 import type { GateConfig } from "./types.js";
@@ -27,23 +24,4 @@ export function windowsOverrideSec(
   return platform === "windows"
     ? validWallSec(gate.windowsTimeoutSec)
     : undefined;
-}
-
-/**
- * The deadline env one gate exports: its effective wall (the Windows
- * override on Windows when present, else the declared `timeoutSec`) as an
- * absolute deadline from `nowMs`, or an explicit undefined when no valid
- * wall applies — so runProcess deletes an inherited deadline instead of
- * letting a stale deadline leak into this gate.
- */
-export function gateDeadlineEnv(
-  gate: Pick<GateConfig, "windowsTimeoutSec" | "timeoutSec">,
-  platform: HostPlatform,
-  nowMs: number = Date.now(),
-): Record<string, string | undefined> {
-  const wall =
-    windowsOverrideSec(gate, platform) ?? validWallSec(gate.timeoutSec);
-  return wall === undefined
-    ? { [GATE_DEADLINE_ENV]: undefined }
-    : { [GATE_DEADLINE_ENV]: String(nowMs + wall * 1000) };
 }

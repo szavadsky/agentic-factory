@@ -2,7 +2,8 @@
  * One `bun test` run of the tests gate: spawned through the production
  * `runProcess` under its own seam, so the timeout/abort group kill bounds
  * it and ending the seam reaps surviving workers before return. Also the
- * suite and retry deadline reports and the timings reads behind the gate's wall line.
+ * suite deadline report, the retry of timed-out cases, and the timings reads
+ * behind the gate's wall line.
  */
 import fs from "node:fs";
 import { HOST_SPEED_SLOWDOWN_ENV } from "../src/core/host-speed.js";
@@ -21,7 +22,7 @@ import {
 import { normalizeTestFile } from "../src/core/test-durations.js";
 import type { CapturedGroup } from "../src/core/types.js";
 import { testEnvSet } from "./run-tests-env.js";
-import { retryDeadlineAt } from "./run-tests-wall.js";
+import { retryBudgetMsFor } from "./run-tests-wall.js";
 import type {
   BunRunContext,
   BunRunResult,
@@ -90,15 +91,15 @@ export function reportSuiteDeadline(
   );
 }
 
-/** Report that the retry of red files ran past its deadline. */
+/** Report that the retry of timed-out cases ran past its deadline. */
 export function reportRetryDeadline(
   retryBudgetSec: number,
   suiteTimeoutSec: number,
-  retriedFiles: readonly string[],
+  retriedCases: readonly string[],
 ): void {
   const seconds = (sec: number) => Number(sec.toPrecision(4));
   console.error(
-    `tests gate: retry deadline ${seconds(retryBudgetSec)}s exceeded (suite timeout ${seconds(suiteTimeoutSec)}s; retrying: ${retriedFiles.join(", ")})`,
+    `tests gate: retry deadline ${seconds(retryBudgetSec)}s exceeded (suite timeout ${seconds(suiteTimeoutSec)}s; retrying: ${retriedCases.join(", ")})`,
   );
 }
 
@@ -126,8 +127,8 @@ export async function runBunTest(
   reportPath: string,
   updateTimings: boolean,
 ): Promise<BunRunResult> {
-  const remainingSec = (context.deadlineAt - performance.now()) / 1000;
-  if (remainingSec <= 0) {
+  const remainingMs = Math.max(0, context.budgetMs);
+  if (remainingMs <= 0) {
     return { code: null, signal: null, timedOut: true };
   }
   const seamId = nextSweepSeamId();
@@ -147,12 +148,14 @@ export async function runBunTest(
           ? ["--timings", context.timingsPath, "--update-timings"]
           : []),
         "--reporter=junit",
+        "--reporter-junit-suites=flat",
         `--reporter-outfile=${reportPath}`,
         `--timeout=${TEST_TIMEOUT_MS}`,
         ...argv,
       ],
       cwd: process.cwd(),
       env: {
+        ...(context.lease ? context.lease.env() : {}),
         ...testEnvSet(),
         ...(context.hostSpeedSlowdown !== undefined
           ? { [HOST_SPEED_SLOWDOWN_ENV]: String(context.hostSpeedSlowdown) }
@@ -160,11 +163,15 @@ export async function runBunTest(
       },
       seam: seamId,
       signal: context.signal,
-      timeoutSec: Number.isFinite(remainingSec) ? remainingSec : undefined,
+      budget: {
+        limitMs: Math.max(1, Math.round(remainingMs)),
+        ...(context.waitsPath ? { waitsPath: context.waitsPath } : {}),
+      },
       onOutput: (stream, chunk) => {
         (stream === "stderr" ? process.stderr : process.stdout).write(chunk);
       },
       onSpawn: (p) => {
+        context.lease?.bindChild(p);
         pid = p;
         release = trackSeamGroup(process.cwd(), p, seamId);
       },
@@ -196,27 +203,28 @@ export async function runBunTest(
 }
 
 /**
- * Runs the one retry of red files under a fresh report and the retry budget.
+ * Runs one timed-out case retry under a fresh report and the retry budget.
  */
-export async function runRedRetry(
+export async function runTimeoutRetry(
   options: RetryRunOptions,
 ): Promise<RetryRunResult> {
   fs.rmSync(options.reportPath, { force: true });
-  const deadlineAt = retryDeadlineAt(
-    options.retryStarted,
-    options.wallDeadlineAt,
-  );
-  const retryBudgetSec = Number.isFinite(deadlineAt)
-    ? Math.max(0, (deadlineAt - options.retryStarted) / 1000)
-    : Number.POSITIVE_INFINITY;
+  const budgetMs = retryBudgetMsFor(options.remainingMs);
+  const retryBudgetSec = budgetMs / 1000;
   const result = await runBunTest(
     {
       timingsPath: options.timingsPath,
-      deadlineAt,
+      budgetMs,
+      waitsPath: options.waitsPath,
       signal: options.signal,
       hostSpeedSlowdown: options.hostSpeedSlowdown,
+      lease: options.lease,
     },
-    [`--parallel=${options.workers}`, ...options.red],
+    [
+      `--parallel=${options.workers}`,
+      `--test-name-pattern=${options.testNamePattern}`,
+      options.file,
+    ],
     options.reportPath,
     false,
   );
@@ -225,4 +233,31 @@ export async function runRedRetry(
     timedOut: result.timedOut,
     retryBudgetSec,
   };
+}
+
+/** Report the gate's wall line with the slowest finished files. */
+export function reportRunWall(options: {
+  activeMs: number;
+  waitedMs: number;
+  suiteName: string | undefined;
+  forwarded: readonly string[];
+  timingsPath: string;
+  workers: number;
+}): void {
+  const slowest = slowestFiles(options.timingsPath, 5)
+    .map(([file, ms]) => `${file} ${(ms / 1000).toFixed(1)}s`)
+    .join(", ");
+  const shape = options.suiteName
+    ? `suite ${options.suiteName}; --parallel=${options.workers}; slowest: ${slowest}`
+    : options.forwarded.length > 0
+      ? `focused; slowest: ${slowest}`
+      : `--parallel=${options.workers}; slowest: ${slowest}`;
+  if (options.waitedMs > 0) {
+    console.error(
+      `tests gate: queue wait ${(options.waitedMs / 1000).toFixed(1)}s`,
+    );
+  }
+  console.error(
+    `tests gate: wall ${(options.activeMs / 1000).toFixed(1)}s (${shape})`,
+  );
 }

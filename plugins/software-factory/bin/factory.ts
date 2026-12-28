@@ -1,5 +1,7 @@
 #!/usr/bin/env bun
-import { dispatch } from "../src/cli/dispatch.js";
+export {};
+const callerPid = process.ppid;
+const { dispatch } = await import("../src/cli/dispatch.js");
 
-const exitCode = await dispatch(process.argv.slice(2));
+const exitCode = await dispatch(process.argv.slice(2), { callerPid });
 process.exit(exitCode);

@@ -45,3 +45,17 @@ export function sweepStaleScratch(): void {
     STALE_TMP_MINUTES,
   );
 }
+
+/** Remove a tests-gate scratch dir, retrying transient locks. */
+export function removeScratchDir(dir: string): void {
+  try {
+    fs.rmSync(dir, {
+      recursive: true,
+      force: true,
+      maxRetries: 8,
+      retryDelay: 50,
+    });
+  } catch (error) {
+    console.error(`tests gate: could not remove ${dir}: ${String(error)}`);
+  }
+}

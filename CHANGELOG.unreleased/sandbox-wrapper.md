@@ -1,0 +1,1 @@
+Sandboxing is one operator-supplied process wrapper around every child of a run; the kernel-built per-turn profile and its records grant are gone, and a missing configured wrapper binary still stops a launch by name.

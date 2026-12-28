@@ -1,6 +1,5 @@
 /** The acpx turn's public runtime shape and its internal turn state. */
 
-import type { SandboxCommand } from "../../../core/os/index.js";
 import type { ChildGroupClaim } from "../../../core/types.js";
 import type { LocalConfig } from "../../local-config.js";
 import type {
@@ -31,10 +30,6 @@ export interface AcpxRuntime {
   retention: CacheTtl;
   /** Caller-given session store; turn transcripts live here, never in a worktree. */
   sessionDir: string;
-  /** Base sandbox profile; wrapped per turn via `turnSandbox`. */
-  sandbox?: SandboxCommand;
-  /** Kernel records root; every child masks it unless the turn grants the step read access. */
-  recordsRoot?: string;
   /** Prompt child group claims by session name, for the liveness probe. */
   activePids?: Map<string, ChildGroupClaim>;
   /** The harness's own config files; absent when the entry declares none. */
@@ -48,13 +43,14 @@ export interface PromptRunRequest {
   args: string[];
   cwd: string;
   timeouts: TurnRequest["timeouts"];
+  /** Shared wait-event log; recorded queue waits pause the tier timers. */
+  waitsPath?: string;
   parser: AcpxTranscriptParser;
   /** Where the stdout stream is kept; absent keeps none. */
   transcriptPath?: string;
   signal?: AbortSignal;
   /** The turn's acpx session; absent for a slash command, which nothing steers or tracks. */
   sessionName?: string;
-  sandbox?: SandboxCommand;
   onDeadline?: TurnRequest["onDeadline"];
   /** Written to the process's stdin. */
   prompt?: string;
@@ -73,7 +69,6 @@ export interface SteerTarget {
   cwd: string;
   sessionName: string;
   seam: AcpxSeam;
-  sandbox?: SandboxCommand;
   signal?: AbortSignal;
 }
 
@@ -125,7 +120,6 @@ export interface AcpxTurnContext {
   resume: string | undefined;
   name: string;
   attempts: TurnAttempt[];
-  sandbox?: SandboxCommand;
 }
 
 export interface UsageMeasurement {
@@ -150,7 +144,6 @@ export interface CancelRequest {
   /** Whether the prompt reached its process. */
   delivered: boolean;
   seam: AcpxSeam;
-  sandbox?: SandboxCommand;
   /** Resolves once the prompt process has exited. */
   promptExited: Promise<void>;
 }

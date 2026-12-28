@@ -112,20 +112,14 @@ describe("tests runner host speed", () => {
         "});",
         "",
       ].join("\n"),
-      "assert-then-timeout.test.ts": [
-        'import { expect, it } from "bun:test";',
+      "timeout-always.test.ts": [
+        'import { it } from "bun:test";',
         'import fs from "node:fs";',
         'import path from "node:path";',
-        'const marker = path.join(import.meta.dir, "assert-timeout.marker");',
-        'const stamp = path.join(import.meta.dir, "assert-timeout.stamp");',
-        'it("fails assertion once then times out on retry", async () => {',
-        "  if (fs.existsSync(marker)) {",
-        "    fs.writeFileSync(stamp, String(Date.now()));",
-        "    await new Promise((resolve) => setTimeout(resolve, 1_500));",
-        "  } else {",
-        '    fs.writeFileSync(marker, "once\\n");',
-        "    expect(1).toBe(2);",
-        "  }",
+        'const stamp = path.join(import.meta.dir, "timeout-always.stamp");',
+        'it("always times out", async () => {',
+        "  fs.writeFileSync(stamp, String(Date.now()));",
+        "  await new Promise((resolve) => setTimeout(resolve, 1_500));",
         "}, 150);",
         "",
       ].join("\n"),
@@ -144,7 +138,10 @@ describe("tests runner host speed", () => {
         FACTORY_JUNIT_PATH: undefined,
         FACTORY_FLAKE_PATH: undefined,
         FACTORY_RUN_CONDITIONS_PATH: undefined,
+        FACTORY_RUN_WAITS_PATH: undefined,
+        FACTORY_RUN_BUDGET: undefined,
         FACTORY_SUITE_TIMEOUT_SEC: "30",
+        FACTORY_TIMEOUT_ATTEMPTS: undefined,
         [GATE_DEADLINE_ENV]: undefined,
         FACTORY_TEST_SLOT_HELD: "1",
         [HOST_SPEED_PATH_ENV]: speedPath,
@@ -188,22 +185,22 @@ describe("tests runner host speed", () => {
     expect(lines[1]).toContain("re-measured after timeout");
   });
 
-  it("does not re-measure before retrying a normal assertion failure", () => {
+  it("does not retry or re-measure a normal assertion failure", () => {
     fs.writeFileSync(path.join(root, "assert.marker"), "once\n");
     const speedPath = path.join(root, "assert.host-speed.json");
     const run = execRunner("assert-then-pass.test.ts", speedPath);
-    expect(run.code).toBe(0);
+    expect(run.code).toBe(1);
     const lines = run.stderr
       .split("\n")
       .filter((line) => line.startsWith("tests gate: host speed "));
     expect(lines).toHaveLength(1);
   });
 
-  it("does not re-measure when a normal assertion failure mentions timeout in the filename", () => {
+  it("does not retry when a normal assertion failure mentions timeout in the filename", () => {
     fs.writeFileSync(path.join(root, "timeout-word.marker"), "once\n");
     const speedPath = path.join(root, "timeout-word.host-speed.json");
     const run = execRunner("timeout-word.test.ts", speedPath);
-    expect(run.code).toBe(0);
+    expect(run.code).toBe(1);
     const lines = run.stderr
       .split("\n")
       .filter((line) => line.startsWith("tests gate: host speed "));
@@ -211,18 +208,20 @@ describe("tests runner host speed", () => {
     expect(lines[0]).not.toContain("re-measured after timeout");
   });
 
-  it("re-measures after a retry timeout following an assertion failure", () => {
-    const speedPath = path.join(root, "assert-timeout.host-speed.json");
-    const run = execRunner("assert-then-timeout.test.ts", speedPath);
+  it("re-measures after each timeout before retrying", () => {
+    const speedPath = path.join(root, "timeout-always.host-speed.json");
+    const run = execRunner("timeout-always.test.ts", speedPath);
     expect(run.code).toBe(1);
     const lines = run.stderr
       .split("\n")
       .filter((line) => line.startsWith("tests gate: host speed "));
-    expect(lines).toHaveLength(2);
+    expect(lines).toHaveLength(4);
     expect(lines[1]).toContain("re-measured after timeout");
+    expect(lines[2]).toContain("re-measured after timeout");
+    expect(lines[3]).toContain("re-measured after timeout");
 
     const stamp = Number(
-      fs.readFileSync(path.join(root, "assert-timeout.stamp"), "utf8"),
+      fs.readFileSync(path.join(root, "timeout-always.stamp"), "utf8"),
     );
     const record = JSON.parse(
       fs.readFileSync(speedPath, "utf8"),

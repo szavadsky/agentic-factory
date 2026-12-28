@@ -17,6 +17,8 @@ function unslottedEnv(extra: Record<string, string>): NodeJS.ProcessEnv {
     "FACTORY_TEST_SLOT_HELD",
     "FACTORY_TEST_SLOT_RUNNER",
     "BUN_TEST_WORKER_ID",
+    "FACTORY_RUN_WAITS_PATH",
+    "FACTORY_RUN_BUDGET",
   ]) {
     delete env[name];
   }

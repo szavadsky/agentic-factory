@@ -35,12 +35,12 @@ describe("launch ledger stored identity conflicts", () => {
 
   it("spares a group whose stored start identities conflict", () => {
     const { lockPath, ledgerPath } = writeLedger("ledger-conflicting-stored", {
-      pgid: 4101,
+      pgid: 410001,
       startedAt: 111,
       startTime: "recorded-token",
     });
     const table = [
-      { pid: 4101, pgid: 4101, ppid: 1, startedAt: 111 },
+      { pid: 410001, pgid: 410001, ppid: 1, startedAt: 111 },
       { pid: process.pid, pgid: process.pid, ppid: 1, startedAt: 9999 },
     ];
     const processes = spyOn(hostOs(), "processes").mockReturnValue(table);
@@ -65,12 +65,12 @@ describe("launch ledger stored identity conflicts", () => {
 
   it("spares a group when startedAt differs even though the token matches", () => {
     const { lockPath, ledgerPath } = writeLedger("ledger-conflicting-start", {
-      pgid: 4101,
+      pgid: 410001,
       startedAt: 111,
       startTime: "matching-token",
     });
     const table = [
-      { pid: 4101, pgid: 4101, ppid: 1, startedAt: 222 },
+      { pid: 410001, pgid: 410001, ppid: 1, startedAt: 222 },
       { pid: process.pid, pgid: process.pid, ppid: 1, startedAt: 9999 },
     ];
     const processes = spyOn(hostOs(), "processes").mockReturnValue(table);
@@ -101,11 +101,11 @@ describe("launch ledger stored identity conflicts", () => {
     fs.mkdirSync(path.dirname(ledgerPath), { recursive: true });
     fs.writeFileSync(
       ledgerPath,
-      `${JSON.stringify({ pgid: 4101, startedAt: 111 })}\n${JSON.stringify({ pgid: 4101, startedAt: 222 })}\n`,
+      `${JSON.stringify({ pgid: 410001, startedAt: 111 })}\n${JSON.stringify({ pgid: 410001, startedAt: 222 })}\n`,
       "utf8",
     );
     const table = [
-      { pid: 4101, pgid: 4101, ppid: 1, startedAt: 222 },
+      { pid: 410001, pgid: 410001, ppid: 1, startedAt: 222 },
       { pid: process.pid, pgid: process.pid, ppid: 1, startedAt: 9999 },
     ];
     const processes = spyOn(hostOs(), "processes").mockReturnValue(table);
@@ -136,11 +136,11 @@ describe("launch ledger stored identity conflicts", () => {
     fs.mkdirSync(path.dirname(ledgerPath), { recursive: true });
     fs.writeFileSync(
       ledgerPath,
-      `${JSON.stringify({ pgid: 4101, startedAt: 111, startTime: "original-token" })}\n${JSON.stringify({ pgid: 4101, startedAt: 222, startTime: "original-token" })}\n`,
+      `${JSON.stringify({ pgid: 410001, startedAt: 111, startTime: "original-token" })}\n${JSON.stringify({ pgid: 410001, startedAt: 222, startTime: "original-token" })}\n`,
       "utf8",
     );
     const table = [
-      { pid: 4101, pgid: 4101, ppid: 1, startedAt: 111 },
+      { pid: 410001, pgid: 410001, ppid: 1, startedAt: 111 },
       { pid: process.pid, pgid: process.pid, ppid: 1, startedAt: 9999 },
     ];
     const processes = spyOn(hostOs(), "processes").mockReturnValue(table);
@@ -175,11 +175,11 @@ describe("launch ledger stored identity conflicts", () => {
     fs.mkdirSync(path.dirname(ledgerPath), { recursive: true });
     fs.writeFileSync(
       ledgerPath,
-      `${JSON.stringify({ pgid: 4101, startedAt: 111, startTime: "first-token" })}\n${JSON.stringify({ pgid: 4101, startedAt: 111, startTime: "second-token" })}\n`,
+      `${JSON.stringify({ pgid: 410001, startedAt: 111, startTime: "first-token" })}\n${JSON.stringify({ pgid: 410001, startedAt: 111, startTime: "second-token" })}\n`,
       "utf8",
     );
     const table = [
-      { pid: 4101, pgid: 4101, ppid: 1, startedAt: 111 },
+      { pid: 410001, pgid: 410001, ppid: 1, startedAt: 111 },
       { pid: process.pid, pgid: process.pid, ppid: 1, startedAt: 9999 },
     ];
     const processes = spyOn(hostOs(), "processes").mockReturnValue(table);
@@ -204,12 +204,12 @@ describe("launch ledger stored identity conflicts", () => {
 
   it("signals a verified original whose stored identities agree", () => {
     const { lockPath, ledgerPath } = writeLedger("ledger-confirmed-original", {
-      pgid: 4101,
+      pgid: 410001,
       startedAt: 111,
       startTime: "original-token",
     });
     const table = [
-      { pid: 4101, pgid: 4101, ppid: 1, startedAt: 111 },
+      { pid: 410001, pgid: 410001, ppid: 1, startedAt: 111 },
       { pid: process.pid, pgid: process.pid, ppid: 1, startedAt: 9999 },
     ];
     const processes = spyOn(hostOs(), "processes").mockReturnValue(table);
@@ -229,8 +229,8 @@ describe("launch ledger stored identity conflicts", () => {
       processes.mockRestore();
     }
     expect(calls).toEqual([
-      [4101, "SIGTERM"],
-      [4101, "SIGKILL"],
+      [410001, "SIGTERM"],
+      [410001, "SIGKILL"],
     ]);
     expect(fs.existsSync(ledgerPath)).toBe(false);
   });

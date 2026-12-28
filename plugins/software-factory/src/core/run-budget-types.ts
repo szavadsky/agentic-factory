@@ -26,3 +26,22 @@ export interface RunBudgetWatch {
   /** Shared JSONL wait events written by processes below this run. */
   waitsPath?: string;
 }
+
+/** Wall and monotonic clock readings a run meter uses. */
+export interface RunClock {
+  now(): number;
+  monotonic(): number;
+}
+
+/** Active run time and recorded waits for one budget holder. */
+export interface RunWaitMeter {
+  readonly waitsPath?: string;
+  /** Recorded wait milliseconds since this meter started. */
+  waitedMs(): number;
+  /** Active run milliseconds since this meter started. */
+  activeMs(): number;
+  /** Active milliseconds left against an active limit. */
+  remainingMs(limitMs: number): number;
+  /** Wall-clock deadline for an active limit from now, assuming no further waits. */
+  wallDeadlineMs(limitMs: number): number;
+}

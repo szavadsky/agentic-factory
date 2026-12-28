@@ -8,7 +8,6 @@ acpx:
   effort: { configId: thinking }
   usage: { cache: true }
   answersDuringTools: true
-  stateDirs: [~/.omp]
   # Role names such as `@task`. An unknown role would silently run the default
   # model, so the known ones are listed first.
   aliases:
