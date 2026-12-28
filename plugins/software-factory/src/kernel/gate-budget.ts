@@ -78,7 +78,9 @@ function suiteTarget(cwd: string, command: string): SuiteTarget | undefined {
   }
   const tokens = command
     .split(/\s+/)
-    .map((token) => token.replace(/^["']|["']$/, ""));
+    .map((token) =>
+      token.replace(/^["']|["']$/, "").replace(/\\([\\"$`!])/g, "$1"),
+    );
   const gatesAt = tokens.findIndex((token) =>
     /(?:^|[\\/])gates\.(?:sh|ts)$/.test(token),
   );
