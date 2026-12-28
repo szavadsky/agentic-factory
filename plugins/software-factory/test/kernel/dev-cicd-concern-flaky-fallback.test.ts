@@ -258,9 +258,6 @@ describe("dev CI/CD concern flaky runner lookup and fallback", () => {
     expect(res.record.cicdPipeline?.outcome).toBe("cannot close");
     expect(res.record.cicdPipeline?.couldNotStart).toBe(true);
     expect(res.record.cicdPipeline?.summary).toContain("timed out after");
-
-    // the killed runner's worktree releases a moment after the wall on Windows, so cleanup must not race the lock
-    await Bun.sleep(2_000);
   });
 
   it("excludes recorded waits from a focused recovery deadline", async () => {
@@ -296,7 +293,7 @@ describe("dev CI/CD concern flaky runner lookup and fallback", () => {
         `import { beginRunWait } from ${JSON.stringify(budgetModule)};`,
         `fs.writeFileSync(${JSON.stringify(observedPath)}, process.env.FACTORY_RUN_WAITS_PATH ?? "");`,
         "const end = beginRunWait();",
-        "await Bun.sleep(2_600);",
+        "await Bun.sleep(2_600); // simulation sleep for a recorded wait past bound",
         "end();",
       ].join("\n"),
     );

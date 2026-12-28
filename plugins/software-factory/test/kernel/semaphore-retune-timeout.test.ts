@@ -161,7 +161,7 @@ describe("merge scratch slots", () => {
       thirdResolved = true;
       return lease;
     });
-    await new Promise((resolve) => setTimeout(resolve, 20));
+    await new Promise((resolve) => setImmediate(resolve));
     expect(thirdResolved).toBe(false);
 
     releaseMergeScratchSlot(runtime, claimed[0]!);
@@ -179,7 +179,7 @@ describe("merge scratch slots", () => {
       fourthResolved = true;
       return lease;
     });
-    await new Promise((resolve) => setTimeout(resolve, 20));
+    await new Promise((resolve) => setImmediate(resolve));
     expect(fourthResolved).toBe(false);
     // The waiter's own release hands its slot to the fourth claimant.
     releaseMergeScratchSlot(runtime, thirdLease);

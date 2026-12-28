@@ -24,7 +24,7 @@ describe("pending base checks", () => {
       settled = true;
     });
     settleA();
-    await new Promise((resolve) => setTimeout(resolve, 25));
+    await new Promise((resolve) => setImmediate(resolve));
     expect(settled).toBe(false);
     settleB();
     await waiter;
@@ -53,7 +53,7 @@ describe("pending base checks", () => {
       fresh: true,
     });
     await manual;
-    await new Promise((resolve) => setTimeout(resolve, 25));
+    await new Promise((resolve) => setImmediate(resolve));
     expect(settled).toBe(false);
     settlePending();
     await waiter;

@@ -5,6 +5,7 @@ import path from "node:path";
 import { hostOs } from "../../src/core/os/index.js";
 import { FakeHarness, fakeTurnResult } from "../../src/harness/fake/index.js";
 import { makeTmp } from "../helpers/tmp.js";
+import { spyOnInterval } from "../helpers/timer-spy.js";
 import { redPin } from "../helpers/pin-gate.js";
 import { DASHBOARD_REL_PATH } from "../../src/kernel/dashboard.js";
 import { runGoal } from "../../src/kernel/launch.js";
@@ -299,7 +300,6 @@ describe("launch run log", () => {
       const first = launchFiles(goal.recordsDir);
       expect(first).toHaveLength(1);
 
-      await Bun.sleep(10);
       expect((await launchGoal(goal, pin)).stop).toBe("done");
       const both = launchFiles(goal.recordsDir);
       expect(both).toHaveLength(2);
@@ -377,14 +377,23 @@ describe("heartbeat", () => {
   it("writes nothing after it stops", async () => {
     const root = goalDir();
     const log = openRunLog(root, "launch-one");
-    const stop = startRunLogHeartbeat(log, 10, AT);
-    await Bun.sleep(25);
-    stop();
-    const frozen = content(log.path);
-    expect(frozen.length).toBeGreaterThan(0);
-    await Bun.sleep(30);
-    expect(content(log.path)).toBe(frozen);
-    fs.rmSync(root, { recursive: true, force: true });
+    const timerSpy = spyOnInterval(10);
+    try {
+      const stop = startRunLogHeartbeat(log, 10, AT);
+      await waitFor(
+        () => content(log.path).split("\n").filter(Boolean).length >= 2,
+        "two heartbeat lines",
+      );
+      stop();
+      const frozen = content(log.path);
+      expect(frozen.length).toBeGreaterThan(0);
+      expect(timerSpy.handle()).toBeDefined();
+      expect(timerSpy.cleared()).toBe(true);
+      expect(content(log.path)).toBe(frozen);
+    } finally {
+      timerSpy.restore();
+      fs.rmSync(root, { recursive: true, force: true });
+    }
   });
 
   it("refuses a non-positive interval", () => {
@@ -409,8 +418,16 @@ describe("launch turn boundaries and heartbeat", () => {
     harness.script(async (req, ctx) => {
       const [name] = launchFiles(goal.recordsDir);
       const logFile = path.join(goal.recordsDir, "logs", name!);
-      mtimes.push(fs.statSync(logFile).mtimeMs);
-      await Bun.sleep(400);
+      const mtimeBefore = fs.statSync(logFile).mtimeMs;
+      mtimes.push(mtimeBefore);
+      await waitFor(
+        () =>
+          fs.statSync(logFile).mtimeMs > mtimeBefore &&
+          content(logFile)
+            .split("\n")
+            .filter((line) => line.endsWith(" heartbeat")).length >= 2,
+        "two heartbeats and mtime advance",
+      );
       mtimes.push(fs.statSync(logFile).mtimeMs);
       ctx.writeOutcome(outcome({ summary: "goal met", decision: "done" }));
       return fakeTurnResult(req);

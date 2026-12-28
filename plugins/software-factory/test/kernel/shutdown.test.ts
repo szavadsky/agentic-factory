@@ -102,8 +102,20 @@ if (!killedBySweep(result)) {
   process.exit(2);
 }
 // A survivor records itself within one grace period of the leader's death.
-await sleep(2000);
-if (fs.existsSync(grandchildSurvived)) {
+const pid = Number(fs.readFileSync(grandchildPid, "utf8").trim());
+const deadline = Date.now() + 2000;
+function isPidAlive(targetPid) {
+  try {
+    process.kill(targetPid, 0);
+    return true;
+  } catch (err) {
+    return err && err.code === "EPERM";
+  }
+}
+while (isPidAlive(pid) && Date.now() < deadline) {
+  await sleep(20);
+}
+if (fs.existsSync(grandchildSurvived) || isPidAlive(pid)) {
   process.exit(3);
 }
 process.exit(0);

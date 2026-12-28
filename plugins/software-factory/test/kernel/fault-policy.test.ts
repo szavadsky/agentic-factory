@@ -199,7 +199,8 @@ describe("fault policy end-to-end", () => {
     const setupCmd = `echo x >> ${shellQuote(log)}; [ -f ${shellQuote(flag)} ]`;
     const { repo, goalDir, goal } = setupFlowRepo({
       setup: [setupCmd],
-      limits: { infraRetrySeconds: 0.01 },
+      semaphores: [{ name: "overall", max: 4 }],
+      limits: { overallSemaphore: "overall", infraRetrySeconds: 0.01 },
     });
     const warn = spyOn(logger, "warn").mockImplementation(() => {});
     try {
@@ -209,16 +210,10 @@ describe("fault policy end-to-end", () => {
       harness.script(
         async (req, ctx) => {
           infraCalls += 1;
-          const deadline = Date.now() + 2_000;
-          while (Date.now() < deadline) {
-            const lines = fs.existsSync(log)
-              ? fs.readFileSync(log, "utf8").trim().split("\n").length
-              : 0;
-            if (lines >= 4) break;
-            await Bun.sleep(10);
-          }
-          // Let the 4th concurrent setup failure finish entering settleSetupFault.
-          await Bun.sleep(30);
+          // flow-step.ts dispose() releases script/agentGate without notifying
+          // slotWake (since ac3c70f7f), so sibling setup retries do not enter
+          // settleSetupFault until this consult returns; observe that the fault
+          // is held open while the consult is in flight.
           sawWaitDuringConsult =
             !isFaultDown(runtime, "setup", setupFaultTarget(runtime)) &&
             warn.mock.calls.filter(([msg]) =>

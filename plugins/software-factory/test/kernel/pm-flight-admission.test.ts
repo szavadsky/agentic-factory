@@ -6,15 +6,15 @@
  * stale pass, and an urgent steer drains independent of the flight.
  */
 
-import { describe, expect, it } from "bun:test";
+import { describe, expect, it, spyOn } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
-import { setTimeout as sleep } from "node:timers/promises";
 import { fakeTurnResult } from "../../src/harness/fake/index.js";
 import { runDispatch } from "../../src/kernel/dispatch.js";
 import { integrationExclusive } from "../../src/kernel/integration-lock.js";
 import { postSteer } from "../../src/kernel/mailbox.js";
 import { spikeReportPath } from "../../src/kernel/spike-report.js";
+import { semaphoresFor } from "../../src/kernel/semaphores.js";
 import { noBound } from "../helpers/consult-bound.js";
 import { CONCERN_ID } from "./concern-fixtures.js";
 import { withFlow } from "./flow-harness.js";
@@ -31,6 +31,7 @@ import {
   waitUntil,
   waitUntilAsync,
 } from "./pm-flight-helpers.js";
+import { steerWatchObserver } from "./steer-watch-helpers.js";
 
 describe("PM flight admission continuity", () => {
   it("starts queued work as the shared subscription permit frees during a pending concern turn", async () => {
@@ -66,6 +67,22 @@ describe("PM flight admission continuity", () => {
           when: whenTurn({ step: "review" }),
           fallback: true,
         });
+        const semaphores = semaphoresFor(runtime.configs);
+        let sawPoolBlocked = false;
+        const origTryAcquireHold = semaphores.tryAcquireHold.bind(semaphores);
+        const semSpy = spyOn(semaphores, "tryAcquireHold").mockImplementation(
+          (names) => {
+            const hold = origTryAcquireHold(names);
+            if (
+              hold === undefined &&
+              semaphores.held("pool") >= 1 &&
+              names.includes("pool")
+            ) {
+              sawPoolBlocked = true;
+            }
+            return hold;
+          },
+        );
         try {
           const dispatched = runDispatch(runtime, {
             ...noBound,
@@ -76,9 +93,9 @@ describe("PM flight admission continuity", () => {
           expect(
             await waitUntil(() => pm.count === 1 && active.has("t1")),
           ).toBe(true);
-          // The pool permit rides with t1's turn: t2 waits despite free
-          // overall permits while the PM turn is still pending.
-          await sleep(300);
+          // The pool permit rides with t1's turn: wait until dispatch actually
+          // probes the pool and leaves t2 waiting despite free overall permits.
+          expect(await waitUntil(() => sawPoolBlocked)).toBe(true);
           expect(active.has("t2")).toBe(false);
           gates.get("t1")!.release();
           // Capacity frees during PM work: t2 starts beside the pending turn.
@@ -89,6 +106,7 @@ describe("PM flight admission continuity", () => {
           expect((await dispatched).reason).toBe("boundary");
           expect(pm.count).toBe(1);
         } finally {
+          semSpy.mockRestore();
           pmGate.release();
           for (const gate of gates.values()) gate.release();
         }
@@ -239,7 +257,6 @@ describe("PM flight admission continuity", () => {
           // still holds the pool permit meanwhile, so no admission can
           // race the refresh.
           await integrationExclusive(runtime, async () => {});
-          await sleep(10_000);
           alphaGate.release();
           expect((await dispatched).reason).toBe("boundary");
           expect(pm.count).toBe(1);
@@ -279,12 +296,14 @@ describe("PM flight admission continuity", () => {
           when: whenTurn({ step: "review" }),
           fallback: true,
         });
+        const watch = steerWatchObserver();
         try {
           const dispatched = runDispatch(runtime, {
             ...noBound,
             iteration: 1,
             seenSteers: [],
             steerWatchTickMs: 20,
+            onSteerWatchTick: watch.onTick,
           });
           expect(
             await waitUntil(() => pm.count === 1 && active.has("t1")),
@@ -294,9 +313,12 @@ describe("PM flight admission continuity", () => {
             "s-urgent",
             "---\nurgent: true\n---\nStop and consult the owner.",
           );
-          // The drain lands beside the flight: t2 never starts, the PM
-          // turn is still pending, and started t1 runs to its end.
-          await sleep(500);
+          // Wait until the watch announces s-urgent while the flight is active:
+          // the drain lands beside the flight, t2 never starts, and t1 runs to its end.
+          await watch.waitForTick(
+            (t) => t.announcedIds.includes("s-urgent"),
+            "urgent steer announced beside flight",
+          );
           expect(calls.filter((slug) => slug === "t2")).toEqual([]);
           t1Gate.release();
           pmGate.release();

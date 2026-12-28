@@ -12,9 +12,11 @@ import {
 } from "../../src/core/test-durations.js";
 import { shellQuote } from "../../src/core/shell-quote.js";
 import { taskWorktreePath } from "../../src/kernel/worktree/names.js";
+import { shellNativePidCommand } from "../helpers/process.js";
 import {
   cleanupFallbackRepos,
   concern,
+  expectPidFileDead,
   GATE_COMMAND,
   readLines,
   runDeadlineScenario,
@@ -87,8 +89,6 @@ describe("dev CI/CD concern confirmation wall", () => {
     expect(readSkips(runtime.store.goalDir)).toEqual([]);
     const tasks = await runtime.store.listTasks();
     expect(tasks.filter((t) => t.type === CICD_REPAIR_TYPE)).toHaveLength(0);
-
-    if (process.platform === "win32") await Bun.sleep(2_000);
   });
 
   it("yields an advisory deadline-expiry verdict when two short targets exceed the deadline together", async () => {
@@ -136,8 +136,6 @@ describe("dev CI/CD concern confirmation wall", () => {
     expect(readSkips(runtime.store.goalDir)).toEqual([]);
     const tasks = await runtime.store.listTasks();
     expect(tasks.filter((t) => t.type === CICD_REPAIR_TYPE)).toHaveLength(0);
-
-    if (process.platform === "win32") await Bun.sleep(2_000);
   });
 
   it("yields advisory only when a slow re-run crosses the wall under the windows suite bound override", async () => {
@@ -158,8 +156,6 @@ describe("dev CI/CD concern confirmation wall", () => {
     expect(readSkips(runtime.store.goalDir)).toEqual([]);
     const tasks = await runtime.store.listTasks();
     expect(tasks.filter((t) => t.type === CICD_REPAIR_TYPE)).toHaveLength(0);
-
-    if (process.platform === "win32") await Bun.sleep(2_000);
   });
 
   it("confirms a slow re-run over the suite bound strictly inside an unexpired outer budget", async () => {
@@ -201,8 +197,6 @@ describe("dev CI/CD concern confirmation wall", () => {
     expect(runs[0]?.argv).toEqual([]);
     const tasks = await runtime.store.listTasks();
     expect(tasks.filter((t) => t.type === CICD_REPAIR_TYPE)).toHaveLength(0);
-
-    if (process.platform === "win32") await Bun.sleep(2_000);
   });
 
   it("derives an advisory concern without running a slow-tier tests gate", async () => {
@@ -273,9 +267,10 @@ describe("dev CI/CD concern pipeline wall", () => {
     });
     repos.push(flowRepo.repo);
     const { repo, goal } = flowRepo;
+    const pidFile = path.join(repo.dir, "pipeline-child.pid");
     const cmd = writePipelineScript(
       repo,
-      "sleep 1\nprintf 'outcome: ok\\nsummary: fixed\\n'\n",
+      `${shellNativePidCommand(pidFile)}\nsleep 1\nprintf 'outcome: ok\\nsummary: fixed\\n'\n`,
       { commit: false },
     );
     setDevPipeline(repo, [cmd], { commit: false });
@@ -300,7 +295,7 @@ describe("dev CI/CD concern pipeline wall", () => {
     expect(windows.record.cicdPipeline?.summary).toContain(
       "devPipeline command timed out after 0.2s",
     );
-    await Bun.sleep(2_000);
+    await expectPidFileDead(pidFile);
 
     const linux = await runDevPipeline(
       runtime,
@@ -416,9 +411,10 @@ describe("dev CI/CD concern pipeline wall", () => {
     const runnerDir = path.join(taskWorktreePath(runtime, "dev-1"), "pkg");
     fs.mkdirSync(path.join(runnerDir, "scripts"), { recursive: true });
     fs.mkdirSync(path.join(runnerDir, "test"), { recursive: true });
+    const runnerPidFile = path.join(repo.dir, "runner-child.pid");
     fs.writeFileSync(
       path.join(runnerDir, "scripts", "run-tests.ts"),
-      "await Bun.sleep(1_000);\nprocess.exit(0);\n",
+      `import fs from "node:fs";\nfs.writeFileSync(${JSON.stringify(runnerPidFile)}, String(process.pid) + "\\n");\nawait Bun.sleep(1_000); // simulation sleep\nprocess.exit(0);\n`,
     );
     fs.writeFileSync(path.join(runnerDir, "test", "a.test.ts"), "// named\n");
 
@@ -435,7 +431,7 @@ describe("dev CI/CD concern pipeline wall", () => {
       /timed out after 0\.\d+s/,
     );
     expect(windows.record.cicdPipeline?.summary).toContain("deadline expired");
-    await Bun.sleep(2_000);
+    await expectPidFileDead(runnerPidFile);
 
     const linux = await runDevPipeline(
       runtime,
@@ -465,7 +461,7 @@ describe("dev CI/CD concern pipeline wall", () => {
       `import { beginRunWait } from ${JSON.stringify(budgetModule)};`,
       `await Bun.write(${JSON.stringify(observed)}, process.env.FACTORY_RUN_WAITS_PATH ?? "");`,
       "const end = beginRunWait();",
-      "await Bun.sleep(2_600);",
+      "await Bun.sleep(2_600); // simulation work",
       "end();",
       "console.log(`outcome: ok\\nsummary: waited past bound`);",
     ].join("\n");

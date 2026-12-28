@@ -11,7 +11,7 @@ import {
   unregisterChildGroup,
 } from "../../src/core/shutdown.js";
 import type { ChildGroupClaim } from "../../src/core/types.js";
-import { waitDead, waitForPids } from "../helpers/process.js";
+import { waitDead, waitForCondition, waitForPids } from "../helpers/process.js";
 import { makeTmp } from "../helpers/tmp.js";
 
 /** A leader that leaves a detached survivor holding its stdio open, then idles. */
@@ -424,9 +424,13 @@ function noSignalTimeoutReapCase(): void {
           childPid = pid;
         },
       });
-      await Bun.sleep(100);
-      if (childPid === undefined) throw new Error("child pid missing");
+      await waitForCondition(
+        () => childPid !== undefined,
+        "runProcess child pid",
+        5_000,
+      );
       const pid = childPid;
+      if (pid === undefined) throw new Error("child pid missing");
       await terminateAllChildGroups(50);
       await running;
       let alive = true;

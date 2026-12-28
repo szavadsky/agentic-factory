@@ -136,8 +136,10 @@ describe("factory lease run", () => {
             : undefined,
         "waiter queued",
       );
-      await Bun.sleep(200);
-      expect(runWaitsMs(waitsPath)).toBeGreaterThanOrEqual(150);
+      await waitFor(
+        () => (runWaitsMs(waitsPath) >= 150 ? true : undefined),
+        "wait log reaching 150ms",
+      );
       await hold.release();
       const result = await collect(waiter);
       expect(result.code).toBe(0);

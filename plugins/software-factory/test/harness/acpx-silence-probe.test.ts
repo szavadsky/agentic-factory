@@ -352,7 +352,8 @@ describe("silence probe reply bound", () => {
     await probe.send("silence 0");
     probe.noteText("Silent 3");
     probe.noteFrame();
-    await Bun.sleep(20);
+    const boundAt = Date.now() + 1;
+    while (Date.now() <= boundAt) await Bun.sleep(1);
     expect(probe.noteText("", true)).toBe(180_000);
     expect(probe.note).toBe("reply Silent 3min");
   });
@@ -362,7 +363,8 @@ describe("silence probe reply bound", () => {
     await probe.send("silence 0");
     probe.noteText("Silent 3");
     probe.noteFrame();
-    await Bun.sleep(20);
+    const boundAt = Date.now() + 1;
+    while (Date.now() <= boundAt) await Bun.sleep(1);
     expect(probe.noteText("5 min")).toBeUndefined();
     expect(probe.noteText("", true)).toBeUndefined();
   });

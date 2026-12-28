@@ -323,12 +323,20 @@ describe("factory lease script form startup ownership", () => {
         serving = serveConfig();
         await waitFor(
           () => (hostOs().isProcessAlive(acquirePid) ? undefined : true),
-          "lease acquire to exit after initiator death",
+          "lease acquire to exit",
           10_000,
         );
-
-        const leaseId = Number(fs.readFileSync(outFile, "utf8").trim());
-        expect(Number.isSafeInteger(leaseId) && leaseId > 0).toBe(true);
+        const stderr = fs.existsSync(errFile)
+          ? fs.readFileSync(errFile, "utf8").trim()
+          : "";
+        await waitFor(
+          () => {
+            if (!fs.existsSync(outFile)) return undefined;
+            const id = Number(fs.readFileSync(outFile, "utf8").trim());
+            return Number.isSafeInteger(id) && id > 0 ? true : undefined;
+          },
+          `lease acquire to exit with a valid lease id${stderr ? `: ${stderr}` : ""}`,
+        );
         expect(readLeaseStoreStatus({ dbPath }).holds).toHaveLength(0);
 
         const competitor = await collect(

@@ -15,6 +15,7 @@ import type { LeaseOsProbes } from "../../src/core/lease-store-types.js";
 import { derive } from "../../src/kernel/derive.js";
 import { statusSchema } from "../../src/kernel/status-schema.js";
 import { buildStatus } from "../../src/kernel/status.js";
+import { waitForCondition } from "../helpers/process.js";
 
 const tempDirs: string[] = [];
 
@@ -51,9 +52,6 @@ function initGitRepo(dir: string): void {
   execFileSync("git", ["add", "."], { cwd: dir });
   execFileSync("git", ["commit", "-q", "-m", "init"], { cwd: dir });
 }
-
-const tick = (ms = 20): Promise<void> =>
-  new Promise((resolve) => setTimeout(resolve, ms));
 
 afterEach(() => {
   while (tempDirs.length > 0) {
@@ -137,7 +135,10 @@ describe("lease store scoping, lifecycle and validation", () => {
       return lease;
     });
 
-    await tick(35);
+    await waitForCondition(
+      () => readLeaseStoreStatus({ dbPath }).waiting.length === 1,
+      "linked worktree waiter queued",
+    );
     expect(wtGranted).toBe(false);
 
     await holdA.release();
@@ -214,7 +215,13 @@ describe("lease store scoping, lifecycle and validation", () => {
       },
       { dbPath, os: rebooted, pid: 101, signal: abort.signal, pollMs: 10 },
     );
-    await tick(25);
+    await waitForCondition(
+      () =>
+        readLeaseStoreStatus({ dbPath, os: rebooted }).waiting.some((row) =>
+          row.semaphores.some((semaphore) => semaphore.declaredIn === "c.yaml"),
+        ),
+      "aborted waiter queued",
+    );
     abort.abort();
     await expect(abortedWait).rejects.toBeInstanceOf(LeaseAbortedError);
 
@@ -317,7 +324,10 @@ describe("lease store scoping, lifecycle and validation", () => {
       { dbPath, signal: abort.signal, pollMs: 200 },
     );
 
-    await tick(30);
+    await waitForCondition(
+      () => readLeaseStoreStatus({ dbPath }).waiting.length === 1,
+      "waiter queued",
+    );
     expect(readLeaseStoreStatus({ dbPath }).waiting).toHaveLength(1);
 
     // Abort and free capacity in the same turn so the waiter sees free

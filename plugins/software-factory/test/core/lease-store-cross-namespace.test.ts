@@ -9,7 +9,11 @@ import {
 } from "../../src/core/lease-store.js";
 import type { LeaseOsProbes } from "../../src/core/lease-store-types.js";
 import { hostOs } from "../../src/core/os/index.js";
-import { readLine, waitFor } from "../helpers/lease-process.js";
+import {
+  readLine,
+  waitFor,
+  waitForExpiryPast,
+} from "../helpers/lease-process.js";
 
 const STORE_MODULE = path.resolve(
   import.meta.dir,
@@ -228,18 +232,12 @@ describe("cross-namespace lease liveness and expiry", () => {
 
       // Past the initial expiry (1_100), the live waiter must keep renewing its heartbeat.
       waiterClock = 1_200;
-      const db = new Database(dbPath, { readonly: true });
-      try {
-        db.exec("PRAGMA busy_timeout = 5000");
-        await waitFor(() => {
-          const row = db
-            .query(`SELECT expires_at FROM leases WHERE state = 'waiting'`)
-            .get() as { expires_at: number } | undefined;
-          return (row?.expires_at ?? 0) > 1_100 ? true : undefined;
-        }, "foreign waiter heartbeat renewed");
-      } finally {
-        db.close();
-      }
+      await waitForExpiryPast(
+        dbPath,
+        "waiting",
+        "foreign waiter heartbeat renewed",
+        1_100,
+      );
 
       hostClock = 1_200;
       expect(
@@ -276,20 +274,22 @@ describe("cross-namespace lease liveness and expiry", () => {
       isProcessAliveInNamespace: () => undefined,
     };
 
+    const sem = { name: "xns-live", max: 1, declaredIn: "container.yaml" };
     const live = await acquireLease(
-      {
-        semaphores: [
-          { name: "xns-live", max: 1, declaredIn: "container.yaml" },
-        ],
-        priority: 0,
-        waitLimitMs: 1_000,
-      },
+      { semaphores: [sem], priority: 0, waitLimitMs: 1_000 },
       { dbPath, os: containerProbes, pid: 2, heartbeatTtlMs: 150 },
     );
-    await Bun.sleep(260);
-    expect(readLeaseStoreStatus({ dbPath, os: hostProbes }).holds).toHaveLength(
-      1,
+    const expiresAt = await waitForExpiryPast(
+      dbPath,
+      "held",
+      "heartbeat renewed",
     );
+    const status = readLeaseStoreStatus({
+      dbPath,
+      os: hostProbes,
+      now: () => expiresAt + 1,
+    });
+    expect(status.holds).toHaveLength(1);
 
     await live.release();
     expect(readLeaseStoreStatus({ dbPath, os: hostProbes }).holds).toHaveLength(

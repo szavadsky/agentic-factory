@@ -133,6 +133,7 @@ class ProcessRun {
   private budgetMeter: RunWaitMeter | undefined;
   private graceTimer: NodeJS.Timeout | undefined;
   private graceImmediate: NodeJS.Immediate | undefined;
+  private escalationTimer: ReturnType<typeof setTimeout> | undefined;
   private onAbort: (() => void) | undefined;
   private job: ProcessJob | undefined;
 
@@ -282,6 +283,8 @@ class ProcessRun {
       this.exitCode = code;
       this.exitSignal = signal ?? undefined;
       this.leaderExited = true;
+      clearTimeout(this.escalationTimer);
+      this.escalationTimer = undefined;
       unregisterChildGroup(this.leaderStart);
       if (this.terminationCause === undefined) this.job?.release();
       this.scheduleGraceFinish();
@@ -440,7 +443,8 @@ class ProcessRun {
     this.options.onBeforeKill?.(pid);
     this.os.killGroup(pid, "SIGTERM");
     this.signalSent = true;
-    setTimeout(() => {
+    this.escalationTimer = setTimeout(() => {
+      this.escalationTimer = undefined;
       if (this.leaderExited) return;
       if (!maySignalClaim(this.leaderStart, this.os)) return;
       const latePid = this.child.pid;

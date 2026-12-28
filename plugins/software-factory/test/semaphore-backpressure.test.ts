@@ -9,9 +9,6 @@ import {
   Semaphores,
 } from "../src/core/semaphores.js";
 
-const tick = (): Promise<void> =>
-  new Promise((resolve) => setTimeout(resolve, 10));
-
 describe("semaphore backpressure", () => {
   it("applies hysteresis: engages at triggerAt, holds in deadband, releases at releaseAt", async () => {
     const semaphores = new Semaphores([
@@ -178,7 +175,7 @@ describe("semaphore backpressure", () => {
       grantedAfterAbort = true;
       return release;
     });
-    await tick();
+    expect(semaphores.queued("tasks")).toBe(1);
     expect(grantedAfterAbort).toBe(false);
 
     // Aborting the queued gate clears pressure and grants the waiting task immediately.
@@ -284,7 +281,7 @@ describe("semaphore backpressure", () => {
       t2Granted = true;
       return release;
     });
-    await tick();
+    expect(semaphores.queued("tasks")).toBe(1);
     expect(t2Granted).toBe(false);
 
     semaphores.retune([
@@ -335,7 +332,7 @@ describe("semaphore backpressure retune and graph validation", () => {
     });
     const buildsHold1 = await semaphores.acquire(["builds"]);
     const buildsHold2 = await semaphores.acquire(["builds"]);
-    await tick();
+    expect(semaphores.queued("tasks")).toBe(1);
     expect(tasksGranted).toBe(false);
 
     // Both sources already have queued waiters when the rule set is swapped.

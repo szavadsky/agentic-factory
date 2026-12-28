@@ -47,7 +47,7 @@ function removeWorktrees(
       runGit(["worktree", "remove", "--force", wt], { allowFail: true });
     } catch {}
     try {
-      fs.rmSync(wt, { recursive: true, force: true });
+      removeTree(wt);
     } catch {}
   }
   try {
@@ -64,10 +64,7 @@ function removeSiblingDirs(dir: string): void {
     for (const entry of fs.readdirSync(parentDir)) {
       if (!entry.includes(baseName) || entry === baseName) continue;
       try {
-        fs.rmSync(path.join(parentDir, entry), {
-          recursive: true,
-          force: true,
-        });
+        removeTree(path.join(parentDir, entry));
       } catch {}
     }
   } catch {}
@@ -309,7 +306,7 @@ export function createTmpRepo(options?: {
       removeFactoryWorktrees(dir);
       sweepStaleProbeDirs();
       try {
-        fs.rmSync(dir, { recursive: true, force: true });
+        removeTree(dir);
       } catch {}
     },
   };

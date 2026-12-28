@@ -1,7 +1,6 @@
 import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
-import { setTimeout as sleep } from "node:timers/promises";
 import {
   fakeTurnIdentity,
   fakeTurnResult,
@@ -19,19 +18,34 @@ import {
   writeHold,
 } from "./steer-helpers.js";
 import {
+  DEBOUNCE_SECONDS,
   liveRecorder,
-  SETTLE_WAIT_MS,
   scriptConsultAnswers,
   scriptTask,
   setupScope,
   WATCH_TICK_MS,
 } from "./steer-urgent-boundary-helpers.js";
+import {
+  jumpableClock,
+  steerWatchObserver,
+  waitPastDebounce,
+} from "./steer-watch-helpers.js";
 import { outcome } from "./test-env.js";
 import { promptWithFolder } from "./launch-folder-helpers.js";
 
 describe("boundary steers held unprocessed until the next consult", () => {
   it("holds a steer saying 'wait for the boundary' unprocessed through dispatch and boundary PM", async () => {
     const live = liveRecorder();
+    const watch = steerWatchObserver();
+    const clock = jumpableClock();
+    const waitPast = async (afterPost: number, label: string) =>
+      waitPastDebounce(
+        watch,
+        afterPost,
+        DEBOUNCE_SECONDS * 1000,
+        clock.advanceTo,
+        label,
+      );
     const { repo, runtime, harness } = await setupScope({
       overall: 1,
       live: () => live.agents,
@@ -45,8 +59,8 @@ describe("boundary steers held unprocessed until the next consult", () => {
             "s-wait",
             "Wait for the boundary before re-planning beta.",
           );
-          // Longer than watch tick + debounce: a non-held steer would be injected here.
-          await sleep(SETTLE_WAIT_MS);
+          // Observe a watch tick strictly past debounce: a non-held steer would be injected.
+          await waitPast(performance.now(), "s-wait");
           expect(live.injected).toEqual([]);
           fs.appendFileSync(
             path.join(runtime.store.tasksDir, "alpha.md"),
@@ -69,7 +83,7 @@ describe("boundary steers held unprocessed until the next consult", () => {
           "s-eval",
           "Evaluate at the next boundary: keep or drop beta.",
         );
-        await sleep(SETTLE_WAIT_MS);
+        await waitPast(performance.now(), "s-eval");
       });
       scriptTask(harness, "beta");
 
@@ -77,6 +91,8 @@ describe("boundary steers held unprocessed until the next consult", () => {
         ...noBound,
         iteration: 1,
         steerWatchTickMs: WATCH_TICK_MS,
+        now: clock.now,
+        onSteerWatchTick: watch.onTick,
       });
 
       expect(dispatched.reason).toBe("boundary");

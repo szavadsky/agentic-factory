@@ -265,8 +265,21 @@ const controller = createDrainController();
 controller.handleSignal("SIGINT");
 controller.handleSignal("SIGINT");
 
-// Wait for grace period and SIGKILL to land
-await new Promise((r) => setTimeout(r, 800));
+// Poll until both groups are gone (up to 2000ms for grace period and SIGKILL to land)
+const pid1 = target1.pid;
+const pid2 = target2.pid;
+const isAlive = (pid) => {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch {
+    return false;
+  }
+};
+const deadline = Date.now() + 2000;
+while (Date.now() < deadline && (isAlive(pid1) || isAlive(pid2))) {
+  await new Promise((r) => setTimeout(r, 50));
+}
 
 let alive1 = true;
 try {
