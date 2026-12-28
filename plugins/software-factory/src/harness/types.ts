@@ -255,13 +255,6 @@ export interface TurnRequest {
   pool?: PoolLatch;
   /** Where a harness without native structured output expects the agent to write its outcome. */
   outcomePath?: string;
-  /** Extra host directories outside `cwd` the turn needs read-write (e.g. artifact goalDir). */
-  addDirs?: string[];
-  /**
-   * Kernel records root and whether this step may read it; absent leaves the profile without a
-   * records mount.
-   */
-  records?: { root: string; grant: boolean };
   /**
    * The three silence tiers (FI-103): response bounds waiting for the first
    * frame after the prompt, no-progress bounds silence between frames, and

@@ -8,7 +8,6 @@ acpx:
   effort: { configId: thought_level }
   # The prompt result carries no usage.
   usage: { cache: true, command: "/session" }
-  stateDirs: [~/.pi]
 options:
   args: [--approve-all]
 compaction:

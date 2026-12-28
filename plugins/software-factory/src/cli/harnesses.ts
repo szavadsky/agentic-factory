@@ -35,7 +35,6 @@ export function createRealHarnesses(
       id,
       binary: entry.binary,
       sessionDir: context.sessionDir,
-      recordsRoot: context.recordsRoot,
       retention: context.retention,
       acpx: entry.acpx,
       compactCommand: entry.compaction?.command,
@@ -43,7 +42,6 @@ export function createRealHarnesses(
       config: entry.config,
       lspConfig: context.lsp?.config,
       options: entry.options,
-      sandbox: context.sandbox,
     });
   }
   return harnesses;

@@ -2,6 +2,7 @@
 
 import path from "node:path";
 import { logger } from "../../core/logger.js";
+import { runInSandbox } from "../../core/sandbox.js";
 import {
   configFilePaths,
   findLaunchRoot,
@@ -120,19 +121,19 @@ async function probeRenderedLegs(
           Object.entries(
             createRealHarnesses({
               sessionDir: roots.sessionsDir,
-              recordsRoot: roots.recordsRoot,
               retention: configs.run.sessions.retention,
               harnesses: configs.run.harnesses,
-              sandbox: configs.run.sandbox,
             }),
           ),
         );
-  const { findings, warnings } = await probeLegs({
-    configs,
-    files,
-    harnesses,
-    ...(binaries ? { binaries } : {}),
-  });
+  const { findings, warnings } = await runInSandbox(configs.run.sandbox, () =>
+    probeLegs({
+      configs,
+      files,
+      harnesses,
+      ...(binaries ? { binaries } : {}),
+    }),
+  );
   for (const w of warnings) {
     logger.warn(
       `leg probe warning: alias "${w.alias}" ${w.primary ? "primary" : "fallback"} leg ${w.leg}: ${w.message}`,

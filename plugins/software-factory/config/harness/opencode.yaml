@@ -6,6 +6,5 @@ acpx:
   compact: true
   effort: { configId: effort }
   usage: { cache: true }
-  stateDirs: [~/.config/opencode, ~/.local/share/opencode]
 options:
   args: [--approve-all]

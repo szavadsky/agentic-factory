@@ -9,17 +9,14 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { logger } from "../core/logger.js";
+import { runInSandbox } from "../core/sandbox.js";
 import { stampScratchOwner } from "../core/scratch-owner.js";
 import { errorMessage } from "../core/text.js";
 import type { Harness } from "../harness/types.js";
 import { aliasTiers } from "../kernel/alias-tiers.js";
-import {
-  loadConfigs,
-  resolveLaunchTarget,
-  resolveRoots,
-} from "../kernel/config.js";
+import { loadConfigs, resolveLaunchTarget } from "../kernel/config.js";
 import type { HarnessFactoryContext } from "../kernel/launch.js";
-import type { ConfigBundle, LaunchTarget } from "../kernel/types.js";
+import type { ConfigBundle } from "../kernel/types.js";
 import type { CliDeps, ParsedArgs } from "./dispatch/types.js";
 import { createRealHarnesses } from "./harnesses.js";
 
@@ -46,7 +43,6 @@ interface CanaryStage {
   mapFile: string;
   taskToken: string;
   mapToken: string;
-  recordsRoot: string;
   outcomePath: string;
 }
 
@@ -93,16 +89,12 @@ function canaryEfforts(
 function canaryContext(
   configs: ConfigBundle,
   sessionDir: string,
-  target: LaunchTarget,
 ): HarnessFactoryContext {
   const run = configs.run;
-  const recordsRoot = resolveRoots(configs, target).recordsRoot;
   return {
     sessionDir,
-    recordsRoot,
     retention: run.sessions.retention,
     ...(run.harnesses ? { harnesses: run.harnesses } : {}),
-    ...(run.sandbox ? { sandbox: run.sandbox } : {}),
   };
 }
 
@@ -141,7 +133,6 @@ function removeCanaryDirs(dirs: readonly string[]): void {
 async function canaryHarnesses(
   configs: ConfigBundle,
   deps: CliDeps,
-  target: LaunchTarget,
 ): Promise<CanaryHarnessSet> {
   if (deps.harnesses) return { harnesses: deps.harnesses };
   const sessionDir = fs.mkdtempSync(
@@ -151,7 +142,7 @@ async function canaryHarnesses(
   try {
     const factory = deps.harnessFactory ?? createRealHarnesses;
     return {
-      harnesses: await factory(canaryContext(configs, sessionDir, target)),
+      harnesses: await factory(canaryContext(configs, sessionDir)),
       sessionDir,
     };
   } catch (err) {
@@ -192,7 +183,6 @@ function canaryStage(root: string): CanaryStage {
     mapFile,
     taskToken,
     mapToken,
-    recordsRoot,
     outcomePath: path.join(outcomeDir, "canary.yaml"),
   };
 }
@@ -215,12 +205,7 @@ async function canaryTurn(
     ...(effort ? { effort } : {}),
     cwd: stage.cwd,
     prompt: task ? canaryTaskPrompt(stage) : `canary ${kind}`,
-    ...(task
-      ? {
-          outcomePath: stage.outcomePath,
-          records: { root: stage.recordsRoot, grant: false },
-        }
-      : {}),
+    ...(task ? { outcomePath: stage.outcomePath } : {}),
     timeouts: { responseMs: 0, noProgressMs: 60_000, abortMs: 300_000 },
   });
   if (result.stop.kind !== "done") {
@@ -270,7 +255,7 @@ export async function canaryCommand(
   let sessionDir: string | undefined;
   try {
     const stage = canaryStage(root);
-    const built = await canaryHarnesses(configs, deps, target);
+    const built = await canaryHarnesses(configs, deps);
     sessionDir = built.sessionDir;
     const harness = built.harnesses[combination.harnessId];
     if (!harness) {
@@ -280,12 +265,8 @@ export async function canaryCommand(
     const efforts = canaryEfforts(configs.run.aliases, combination);
     for (const effort of efforts.length > 0 ? efforts : [undefined]) {
       const probe = effort ? `${label} effort ${effort}` : label;
-      const reason = await canaryTurns(
-        harness,
-        combination,
-        bigger,
-        stage,
-        effort,
+      const reason = await runInSandbox(configs.run.sandbox, () =>
+        canaryTurns(harness, combination, bigger, stage, effort),
       );
       if (reason) {
         logger.error(`canary ${probe}: fail — ${reason}`);

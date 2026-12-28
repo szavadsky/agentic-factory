@@ -294,10 +294,7 @@ records hold a single `outcome.yaml`, still read). Records are
 append-only and never rewritten. Read a failed turn's directory before
 relaunching; `end.yaml` names its stop and usage. `factory records` filters the
 merged view by step, role, cause kind and iteration; `factory schemas` publishes
-that shape as `record.schema.json`. A sandboxed turn sees no records under this
-root unless its step id is named in process `recordsGrant`, which mounts the root
-read-only; only the turn's own record directory stays writable, for its
-outcome file.
+that shape as `record.schema.json`. Agents are not pointed at records under this root: a step named in process `recordsGrant` may be pointed at them, while every other step's launch folder and prompt withhold the root and deliver its outcome from the folder.
 
 ## Steering
 

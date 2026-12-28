@@ -143,7 +143,7 @@ bun run $FACTORY/bin/factory.ts rotate record --policy $POLICY --repo $V3 --goal
 
 `record` appends one fenced `rotation` YAML block to the journal and prints the yardstick delta against the previous entry. The verdict is that delta with the iteration summary; there is no verdict subcommand, and the next `propose` reads the recorded entry. If the price table is cold and the fetch fails, validate with `factory validate --offline`: it never fetches and downgrades the model-price coverage check to a warning naming the skipped check.
 
-Fixed unless the policy says otherwise: the sandbox is a run-layer dimension whose `present` value is the `/usr/bin/bwrap` fragment; `--repo` selects the repo mode, not a run fragment; `allowParallelArchitectFlows` stays off (hold: on-evidence); warm starts are unconfigurable (hold: unconfigurable, not built).
+Fixed unless the policy says otherwise: the sandbox is a run-layer dimension whose `present` value is the `/usr/bin/bwrap` fragment with the operator's writable binds; `--repo` selects the repo mode, not a run fragment; `allowParallelArchitectFlows` stays off (hold: on-evidence); warm starts are unconfigurable (hold: unconfigurable, not built).
 
 ## 5. Triage: facts, not judgement
 

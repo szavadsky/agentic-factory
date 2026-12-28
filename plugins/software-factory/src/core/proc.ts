@@ -2,7 +2,8 @@ import { StringDecoder } from "node:string_decoder";
 import { createActiveTimer, detectSuspend, getClock } from "./clock.js";
 import { applySpecEnv, childEnv } from "./env.js";
 import { HeadTailBuffer, streamRingBytes } from "./head-tail-buffer.js";
-import { hostOs, type Os, type SandboxCommand } from "./os/index.js";
+import { hostOs, type Os } from "./os/index.js";
+import { currentSandbox } from "./sandbox.js";
 import type { SpawnedProcess } from "./os/types.js";
 import { mergeJob, type ProcessJob } from "./proc-job.js";
 import { spawnErrorMessage, spawnForRun } from "./proc-spawn.js";
@@ -47,7 +48,6 @@ function killGroupNow(child: SpawnedProcess, os: Os): void {
 /** The spawn spec for a string shell command or an argument array. */
 function commandSpec(
   cmd: string | string[],
-  sandbox?: SandboxCommand,
   os: Os = hostOs(),
 ):
   | { executable: string; args: string[]; env?: Record<string, string> }
@@ -55,13 +55,13 @@ function commandSpec(
   if (typeof cmd === "string") {
     const shell = os.shell(cmd);
     return {
-      ...os.sandboxedSpec(shell.executable, shell.args, sandbox),
+      ...os.sandboxedSpec(shell.executable, shell.args, currentSandbox()),
       ...(shell.env ? { env: shell.env } : {}),
     };
   }
   const [executable, ...args] = cmd;
   if (executable === undefined) return { error: "Empty command array" };
-  return os.sandboxedSpec(executable, args, sandbox);
+  return os.sandboxedSpec(executable, args, currentSandbox());
 }
 
 /**
@@ -476,7 +476,7 @@ export function runProcess(
       durationMs: 0,
     });
   }
-  const spec = commandSpec(options.cmd, options.sandbox, os);
+  const spec = commandSpec(options.cmd, os);
   if ("error" in spec) {
     return Promise.resolve({
       code: 1,

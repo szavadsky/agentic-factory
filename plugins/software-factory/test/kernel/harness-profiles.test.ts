@@ -212,7 +212,7 @@ harnesses:
     fs.writeFileSync(path.join(low, "tool-a.yaml"), PROFILE);
     fs.writeFileSync(
       path.join(high, "tool-a.yaml"),
-      "acpx: { compact: null, stateDirs: [~/.tool-a] }\n",
+      "acpx: { compact: null, answersDuringTools: true }\n",
     );
     const findings: Finding[] = [];
     const [profile] = harnessProfiles(
@@ -227,7 +227,7 @@ harnesses:
         agent: "tool-a acp --config {config.settings}",
         raw: true,
         effort: { configId: "level" },
-        stateDirs: ["~/.tool-a"],
+        answersDuringTools: true,
       },
       options: { args: ["--approve-all"] },
       config: {

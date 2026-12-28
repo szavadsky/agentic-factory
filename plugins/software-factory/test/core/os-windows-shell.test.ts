@@ -7,7 +7,7 @@ import { primitives } from "./os-test-helpers.js";
 
 describe("Windows shell resolution", () => {
   it.skipIf(process.platform !== "win32")(
-    "runs shell commands through Git sh and refuses every sandbox",
+    "runs shell commands through Git sh and wraps specs opaquely",
     () => {
       const savedPath = process.env.PATH;
       try {
@@ -34,24 +34,18 @@ describe("Windows shell resolution", () => {
             PATH: `${ucrt64BinDir};${usrBinDir};${binDir};${stubPath}`,
           },
         });
-        expect(os.sandboxBaseProblems({ binary: "bwrap", args: [] })).toEqual([
-          'sandbox binary "bwrap" is not supported on Windows: run without a sandbox',
-        ]);
-        expect(() =>
-          os.turnSandbox(
-            { binary: "bwrap", args: [] },
-            {
-              cwd: "c",
-              outcomeDir: "o",
-              sessionDir: "s",
-              extraRw: [],
-              records: { root: "r", grant: false },
-            },
-          ),
-        ).toThrow(/not supported on Windows/);
         expect(os.sandboxedSpec("/bin/echo", ["hi"])).toEqual({
           executable: "/bin/echo",
           args: ["hi"],
+        });
+        expect(
+          os.sandboxedSpec("/bin/echo", ["hi"], {
+            binary: "C:\\wrap.exe",
+            args: ["--ro"],
+          }),
+        ).toEqual({
+          executable: "C:\\wrap.exe",
+          args: ["--ro", "--", "/bin/echo", "hi"],
         });
         const bogusPath = path.win32.join(gitRoot, "bogus-bin");
         process.env.PATH = bogusPath;

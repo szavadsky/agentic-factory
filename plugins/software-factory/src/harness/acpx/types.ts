@@ -1,4 +1,3 @@
-import type { SandboxCommand } from "../../core/os/index.js";
 import type { RetryPolicy } from "../fallback.js";
 import type { HarnessConfigFile } from "../local-config-types.js";
 import type { CacheTtl, ModelRef, TimeoutTier, Usage } from "../types.js";
@@ -26,10 +25,6 @@ export interface AcpxHarnessOptions {
   lspConfig?: string;
   /** Harness-entry `options`: `args`/`env`/`envAppend`, validated then passed to the acpx child. */
   options?: Record<string, unknown>;
-  /** Base sandbox profile; wrapped per turn via `turnSandbox`. */
-  sandbox?: SandboxCommand;
-  /** Kernel records root; every child masks it unless the turn grants the step read access. */
-  recordsRoot?: string;
   retry?: Partial<RetryPolicy>;
   /** Provider cache TTL from `sessions.retention`; stamps every session this adapter returns. No default. */
   retention: CacheTtl;

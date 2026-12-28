@@ -4,7 +4,6 @@
  */
 
 import type { Writable } from "node:stream";
-import type { SandboxCommand } from "./os/types.js";
 import type { RunBudgetWatch } from "./run-budget-types.js";
 
 /** Options one child environment is built from. */
@@ -64,8 +63,6 @@ export interface RunProcessOptions {
   onBeforeKill?: (pid: number) => void;
   /** Called for each decoded chunk as it arrives; bounded capture is unchanged. */
   onOutput?: (stream: "stdout" | "stderr", chunk: string) => void;
-  /** Per-spawn sandbox wrapper; absent means unwrapped. */
-  sandbox?: SandboxCommand;
 }
 
 /** One live tracked seam: its directory key, leader pgid and marker id. */

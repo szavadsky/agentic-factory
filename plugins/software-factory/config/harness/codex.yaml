@@ -7,6 +7,5 @@ acpx:
   effort: { configId: reasoning_effort }
   usage: { cache: true }
   answersDuringTools: true
-  stateDirs: [~/.codex]
 options:
   args: [--approve-all]

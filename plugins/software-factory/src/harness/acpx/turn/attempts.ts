@@ -113,7 +113,6 @@ export async function createSession(
     context.req.cwd,
     seam,
     context.req.signal,
-    context.sandbox,
     context.route,
   );
   return failure ? setupOutcome(context, failure, canRetryDeNovo) : undefined;
@@ -156,7 +155,6 @@ export async function applyEffort(
     context.req.cwd,
     seam,
     context.req.signal,
-    context.sandbox,
     context.route,
   );
   return failure ? setupOutcome(context, failure, canRetryDeNovo) : undefined;
@@ -275,7 +273,6 @@ export async function measureUsage(
     context.config,
     session,
     context.req.signal,
-    context.sandbox,
     seam,
     context.route,
   );
@@ -326,7 +323,6 @@ export async function runPromptPhase(
     ),
     signal: context.req.signal,
     sessionName: context.name,
-    sandbox: context.sandbox,
     onDeadline: context.req.onDeadline,
     prompt,
     seam,

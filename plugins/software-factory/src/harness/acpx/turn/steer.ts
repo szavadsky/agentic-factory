@@ -34,7 +34,6 @@ async function steerAcpxTurn(target: SteerTarget, text: string): Promise<void> {
     env: acpxChildEnv(config.env, config.envAppend, cwd, {
       routeEnv: route.env,
     }),
-    sandbox: target.sandbox,
     signal: target.signal,
     stdin: text,
     timeoutSec: STEER_COMMAND_SEC,
@@ -67,7 +66,7 @@ export class TurnSteers {
   private readonly running = new Set<Promise<void>>();
 
   constructor(request: PromptRunRequest, seam: AcpxSeam) {
-    const { runtime, config, route, cwd, sessionName, sandbox } = request;
+    const { runtime, config, route, cwd, sessionName } = request;
     this.target =
       route && sessionName
         ? {
@@ -77,7 +76,6 @@ export class TurnSteers {
             cwd,
             sessionName,
             seam,
-            sandbox,
             signal: this.stop.signal,
           }
         : undefined;

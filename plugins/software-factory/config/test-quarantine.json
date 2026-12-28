@@ -141,11 +141,6 @@
       "owner": "fast-suite-recensus"
     },
     {
-      "file": "test/core/os-darwin-sandbox.test.ts",
-      "reason": "spawns git or child processes; times out under Windows gate load (host antivirus makes each process spawn ~1.3 s idle, ~10 s under load)",
-      "owner": "fast-suite-recensus"
-    },
-    {
       "file": "test/core/os-windows.test.ts",
       "reason": "spawns git or child processes; times out under Windows gate load (host antivirus makes each process spawn ~1.3 s idle, ~10 s under load)",
       "owner": "fast-suite-recensus"
@@ -227,16 +222,6 @@
     },
     {
       "file": "test/harness/sandbox-e2e.test.ts",
-      "reason": "spawns git or child processes; times out under Windows gate load (host antivirus makes each process spawn ~1.3 s idle, ~10 s under load)",
-      "owner": "fast-suite-recensus"
-    },
-    {
-      "file": "test/harness/sandbox-nested-state.test.ts",
-      "reason": "spawns git or child processes; times out under Windows gate load (host antivirus makes each process spawn ~1.3 s idle, ~10 s under load)",
-      "owner": "fast-suite-recensus"
-    },
-    {
-      "file": "test/harness/sandbox-records.test.ts",
       "reason": "spawns git or child processes; times out under Windows gate load (host antivirus makes each process spawn ~1.3 s idle, ~10 s under load)",
       "owner": "fast-suite-recensus"
     },
@@ -1168,11 +1153,6 @@
       "file": "test/kernel/turn-seam-timeout-windows.test.ts",
       "reason": "every case is it.skipIf(process.platform !== \"win32\"); declared platform-only exclusion, never counted as executed",
       "owner": "windows-compat"
-    },
-    {
-      "file": "test/harness/sandbox-nested-state.test.ts",
-      "reason": "every case is it.skipIf(!BWRAP) (needs bwrap, absent on darwin and the no-bwrap Linux leg); declared exclusion, never counted as executed, still runnable as an explicit probe where bwrap exists",
-      "owner": "suite-file-execution"
     }
   ]
 }

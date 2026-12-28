@@ -133,11 +133,7 @@ export interface ResolvedWindowsShell {
   pathAdditions: string[];
 }
 
-/**
- * One sandbox wrapper: `binary` plus its leading flags (on linux the bwrap
- * namespace and mount arguments; on macOS a `-p` profile for sandbox-exec).
- * The wrapped command follows `--`.
- */
+/** An opaque run-wide sandbox wrapper: `binary` plus its leading flags. */
 export interface SandboxCommand {
   binary: string;
   args: readonly string[];
@@ -164,21 +160,6 @@ export interface JobContainment {
   release(): void;
   /** Releases the job handle; a kill-on-close job terminates its members. */
   close(): void;
-}
-
-/** Records directory access for one sandboxed harness spawn. */
-interface RecordsAccess {
-  root: string;
-  grant: boolean;
-}
-
-/** Host directories one sandboxed harness spawn needs read-write. */
-export interface TurnSandbox {
-  cwd: string;
-  outcomeDir: string;
-  sessionDir: string;
-  extraRw: readonly string[];
-  records: RecordsAccess;
 }
 
 /** One spawn command; `reportPath` names the hidden-console wrapper's one-shot report when the host wraps the spawn. */
@@ -269,15 +250,6 @@ export interface Os {
    * check.
    */
   shellScratchProblems(): string[];
-  /** Problems with a configured base sandbox wrapper on this platform; empty when valid. */
-  sandboxBaseProblems(base: SandboxCommand): string[];
-  /** Creates and resolves the writable harness state dirs a profile binds. */
-  ensureSandboxDirs(dirs: readonly string[]): string[];
-  /**
-   * A per-turn profile over `base`: the turn's writable binds plus the
-   * records mask.
-   */
-  turnSandbox(base: SandboxCommand, turn: TurnSandbox): SandboxCommand;
   /**
    * One command line as the wrapper runs it, or unchanged when no sandbox is
    * configured.

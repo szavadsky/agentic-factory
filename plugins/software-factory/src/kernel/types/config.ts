@@ -187,7 +187,7 @@ export interface ProcessConfig {
   taskTypeGroups?: Record<string, TaskTypeGroup>;
   /** Named semaphores this layer declares: flow-step and agent limits. */
   semaphores?: SemaphoreDeclaration[];
-  /** Step ids whose sandboxed turns read the kernel records root read-only; every other turn sees no records under it. */
+  /** Step ids whose launch folders and prompts may name the kernel records root; others get it withheld. */
   recordsGrant?: string[];
   /** Each kernel boundary step's prompt and alias; pre-flight requires these aliases. */
   boundary: Record<BoundaryStep, TurnSpec>;
@@ -285,7 +285,7 @@ export interface DashboardConfig {
 
 export interface RunConfig {
   aliases: Record<string, AliasConfig>;
-  /** Base sandbox wrapper applied per turn to harness spawns; git and gates run unwrapped. */
+  /** One process-level wrapper for every child this launch starts; args precede the command after `--`. */
   sandbox?: SandboxCommand;
   /** Harness id -> adapter binding, binary override or opaque options. */
   harnesses?: Record<string, HarnessConfig>;

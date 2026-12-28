@@ -40,7 +40,6 @@ async function runCancelCommand(target: CancelTarget): Promise<boolean> {
       env: acpxChildEnv(config.env, config.envAppend, cwd, {
         routeEnv: route.env,
       }),
-      sandbox: target.sandbox,
       timeoutSec: CANCEL_COMMAND_SEC,
       maxOutputBytes: 64 * 1024,
       seam: seam.seamId,

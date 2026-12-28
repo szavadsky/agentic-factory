@@ -1,8 +1,7 @@
 /**
  * One agent's launch folder: identity-derived path, idempotent atomic prepare
  * and per-step files. The folder sits outside the artifacts tree and kernel
- * records, is granted read-write to the turn's sandbox, and is reclaimed only
- * when its owner retires (never at turn end).
+ * records and is reclaimed only when its owner retires (never at turn end).
  */
 
 import { createHash } from "node:crypto";

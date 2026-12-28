@@ -6,7 +6,6 @@
 import { spawn } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
-import { expandHome } from "../env.js";
 import { logger } from "../logger.js";
 import { nodeSpawnedProcess } from "./spawned-process.js";
 import type { Os, OsPrimitives } from "./types.js";
@@ -96,15 +95,17 @@ export function consoleApi(): Pick<Os, "consoleSpec"> {
   };
 }
 
-/** Resolves host/home-relative paths and drops empty or duplicate entries. */
-export function normalizedDirs(dirs: readonly string[]): string[] {
-  const unique = new Set<string>();
-  for (const dir of dirs) {
-    const trimmed = dir.trim();
-    if (!trimmed) continue;
-    unique.add(path.resolve(expandHome(trimmed)));
-  }
-  return [...unique];
+/** One command line as the configured wrapper runs it, or unchanged when none is set. */
+export function sandboxApi(): Pick<Os, "sandboxedSpec"> {
+  return {
+    sandboxedSpec: (executable, args, sandbox) => {
+      if (!sandbox) return { executable, args: [...args] };
+      return {
+        executable: sandbox.binary,
+        args: [...sandbox.args, "--", executable, ...args],
+      };
+    },
+  };
 }
 
 /** The POSIX temp root: `/tmp` is the host's, not a shell mount. */

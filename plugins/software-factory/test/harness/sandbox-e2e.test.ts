@@ -4,10 +4,12 @@ import fs from "node:fs";
 import path from "node:path";
 import yaml from "yaml";
 import { createRealHarnesses } from "../../src/cli/harnesses.js";
+import { currentSandbox } from "../../src/core/sandbox.js";
 import { FakeHarness, fakeTurnResult } from "../../src/harness/fake/index.js";
 import { loadConfigs, resolveGoalPaths } from "../../src/kernel/config.js";
 import { contextPackRelPath } from "../../src/kernel/context-pack.js";
 import { runGoal } from "../../src/kernel/launch.js";
+import { prepareLaunch } from "../../src/kernel/launch-setup.js";
 import { PreflightError } from "../../src/kernel/preflight.js";
 import { testPriceSource } from "../helpers/price-source.js";
 import { makeTmp } from "../helpers/tmp.js";
@@ -29,7 +31,6 @@ const CUSTOM_TYPE_PROCESS = [
   "        prompt: implementer",
   "        schema: implement",
   "        alias: implementer",
-  "recordsGrant: [front]",
   "taskTypes:",
   "  feature:",
   "    flow: feature",
@@ -56,11 +57,7 @@ const CUSTOM_TASK = [
 ].join("\n");
 
 /** Fake worker binary that writes feat.txt + outcome.yaml inside the turn. */
-function sandboxAgent(
-  dir: string,
-  goalDir: string,
-  recordsRoot: string,
-): string {
+function sandboxAgent(dir: string, goalDir: string): string {
   const binary = path.join(dir, "fake-worker-goal.js");
   const pack = path.join(goalDir, contextPackRelPath(1));
   fs.writeFileSync(
@@ -69,42 +66,17 @@ function sandboxAgent(
 import fs from "node:fs";
 import path from "node:path";
 const cwd = process.cwd();
-const seededRecord = path.join(${JSON.stringify(recordsRoot)}, "seeded", "record.yaml");
 if (process.env.FACTORY_SANDBOX_MARKER !== "wrapped") {
   throw new Error("expected FACTORY_SANDBOX_MARKER=wrapped");
 }
 const message = fs.readFileSync(0, "utf8");
 const match = /- outcome: (.+)/.exec(message);
 const rawOutcomePath = (match?.[1] ?? "").split(String.fromCharCode(96)).join("").trim();
-// The step is named by the record dir alone: a parent path may carry any slug.
+const folderStep = /steps\\/([^/]+)\\//.exec(rawOutcomePath)?.[1] ?? "";
 const recordStep = path.basename(path.dirname(path.dirname(rawOutcomePath)));
-const folderStep = /steps\\/([^/]+)\\/outcome\\.yaml/.exec(rawOutcomePath)?.[1] ?? "";
 const stepName = folderStep || recordStep;
 const isFront = stepName === "front" || stepName.includes("-front-");
 const isInfra = stepName === "infra" || stepName.includes("-infra-");
-// Only a step named in process recordsGrant sees the seeded record.
-let recordVisible = false;
-try {
-  recordVisible = fs.readFileSync(seededRecord, "utf8").trim() === "seeded";
-} catch {}
-if (recordVisible !== isFront) {
-  throw new Error("records visibility for " + rawOutcomePath + ": " + recordVisible);
-}
-// The seeded record is read-only even for the granted step.
-try {
-  fs.appendFileSync(seededRecord, "tamper");
-  throw new Error("records write for " + rawOutcomePath);
-} catch (err) {
-  if (err instanceof Error && err.message.startsWith("records write")) throw err;
-}
-// Verify recordsRoot itself stays read-only inside the turn.
-let rootBlocked = false;
-try {
-  fs.writeFileSync(path.join(${JSON.stringify(recordsRoot)}, "breach.txt"), "bad");
-} catch {
-  rootBlocked = true;
-}
-if (!rootBlocked) throw new Error("turn wrote into recordsRoot!");
 if (rawOutcomePath && isFront) {
   fs.mkdirSync(path.dirname(${JSON.stringify(pack)}), { recursive: true });
   fs.writeFileSync(${JSON.stringify(pack)}, "# Front pack\\n\\n- one file\\n", "utf8");
@@ -117,7 +89,6 @@ if (rawOutcomePath && isFront) {
   fs.writeFileSync(rawOutcomePath, "status: done\\nsummary: infra verified\\nconcerns: []\\nforward: []\\n");
 } else {
   fs.writeFileSync(path.join(cwd, "feat.txt"), "feat\\n", "utf8");
-  fs.writeFileSync(path.join(cwd, "sandbox-marker.txt"), process.env.FACTORY_SANDBOX_MARKER || "unwrapped");
   if (rawOutcomePath) {
     fs.writeFileSync(
       rawOutcomePath,
@@ -132,7 +103,7 @@ if (rawOutcomePath && isFront) {
 }
 
 async function customGoal(
-  opts: { unwrappedGate?: boolean } = {},
+  opts: { wrappedGate?: boolean } = {},
 ): Promise<E2EGoal> {
   const goal = makeGoal({ classYaml: null, processYaml: CUSTOM_TYPE_PROCESS });
   const repoFile = path.join(goal.repo.dir, ".factory/repo.yaml");
@@ -147,11 +118,11 @@ async function customGoal(
       requireGates: true,
       gates: [
         { id: "feat-file", command: "test -f feat.txt" },
-        ...(opts.unwrappedGate
+        ...(opts.wrappedGate
           ? [
               {
-                id: "gate-unwrapped",
-                command: 'test -z "$FACTORY_SANDBOX_MARKER"',
+                id: "gate-wrapped",
+                command: 'test "$FACTORY_SANDBOX_MARKER" = wrapped',
               },
             ]
           : []),
@@ -179,9 +150,9 @@ function writeRunConfig(goal: E2EGoal, patch: Record<string, unknown>): void {
   goal.repo.commit("run config");
 }
 
-describe("sandboxed run leaves git and gates unwrapped", () => {
+describe("sandboxed run wraps every child of the launch", () => {
   it.skipIf(!BWRAP)(
-    "wraps worker turns and probes per turn while git and gates run unwrapped",
+    "wraps worker turns, probes, git and gates through one configured wrapper",
     async () => {
       const wrapperDir = makeTmp("sandbox-e2e-");
       const prevTmp = {
@@ -193,7 +164,7 @@ describe("sandboxed run leaves git and gates unwrapped", () => {
       let goal: E2EGoal | undefined;
       let stub: ReturnType<typeof createAcpxStub> | undefined;
       try {
-        goal = await customGoal({ unwrappedGate: true });
+        goal = await customGoal({ wrappedGate: true });
         const scopedTmp = path.join(wrapperDir, "tmp");
         fs.mkdirSync(scopedTmp, { recursive: true });
         process.env.TMPDIR = scopedTmp;
@@ -204,24 +175,20 @@ describe("sandboxed run leaves git and gates unwrapped", () => {
           goal.repo.dir,
           "demo",
         );
-        const seededRecord = path.join(
-          paths.recordsRoot,
-          "seeded",
-          "record.yaml",
-        );
-        fs.mkdirSync(path.dirname(seededRecord), { recursive: true });
-        fs.writeFileSync(seededRecord, "seeded\n");
-        const agent = sandboxAgent(wrapperDir, goal.goalDir, paths.recordsRoot);
+        const agent = sandboxAgent(wrapperDir, goal.goalDir);
         stub = createAcpxStub({
           nestedAgent: { binary: agent },
           models: [{ id: "fake/m1", effort: [] }],
         });
         const workerBinary = stub.binary;
-        const base = bwrapBase([
-          "--setenv",
-          "FACTORY_SANDBOX_MARKER",
-          "wrapped",
-        ]);
+        const base = bwrapBase();
+        const writable = [
+          scopedTmp,
+          goal.repo.dir,
+          paths.worktreeRoot,
+          paths.sessionsDir,
+          paths.recordsRoot,
+        ];
         writeRunConfig(goal, {
           aliases: {
             architect: { harness: "worker", model: "fake/m1" },
@@ -247,7 +214,13 @@ describe("sandboxed run leaves git and gates unwrapped", () => {
           },
           sandbox: {
             binary: recordingWrapper(wrapperDir, log),
-            args: base.args,
+            args: [
+              ...base.args,
+              ...writable.flatMap((dir) => ["--bind", dir, dir]),
+              "--setenv",
+              "FACTORY_SANDBOX_MARKER",
+              "wrapped",
+            ],
           },
         });
 
@@ -263,34 +236,26 @@ describe("sandboxed run leaves git and gates unwrapped", () => {
         expect(result.state.goal).toBe("done");
         expect(result.state.tasks.feat?.status).toBe("merged");
 
-        // Every sandbox invocation was for the harness (worker), never git or gates.
         const lines = fs
           .readFileSync(log, "utf8")
           .trim()
           .split("\n")
           .filter(Boolean);
-        expect(lines.length).toBeGreaterThanOrEqual(2);
-        for (const line of lines) {
-          expect(line).toContain(workerBinary);
-          expect(line).not.toContain("-- git ");
-          expect(line).not.toContain("test -f feat.txt");
-          expect(line).not.toContain("gate-unwrapped");
-          expect(line).not.toContain(`--bind ${paths.recordsRoot} `);
-        }
-        // Git merged feat.txt onto the goal branch, proving git ran unwrapped.
+        expect(lines.length).toBeGreaterThanOrEqual(4);
+        // The wrapper carried the harness, git and gate commands alike.
+        expect(lines.some((line) => line.includes(workerBinary))).toBe(true);
+        expect(lines.some((line) => /--\s+git(\s|$)/.test(line))).toBe(true);
+        expect(lines.some((line) => line.includes("test -f feat.txt"))).toBe(
+          true,
+        );
+        // Git merged feat.txt onto the goal branch inside the wrapper.
         expect(fs.existsSync(path.join(paths.goalCheckout, "feat.txt"))).toBe(
           true,
         );
-        expect(
-          fs.readFileSync(
-            path.join(paths.goalCheckout, "sandbox-marker.txt"),
-            "utf8",
-          ),
-        ).toBe("wrapped");
       } finally {
         for (const key of ["TMPDIR", "TMP", "TEMP"] as const) {
           if (prevTmp[key] === undefined) delete process.env[key];
-          else process.env[key] = prevTmp[key];
+          else process.env[key] = prevTmp[key]!;
         }
         stub?.cleanup();
         if (goal) cleanup(goal);
@@ -369,6 +334,42 @@ describe("sandbox pre-flight", () => {
           'sandbox binary "/nonexistent/factory-sandbox" is not executable or not on PATH',
       });
     } finally {
+      cleanup(goal);
+    }
+  });
+
+  it("carries the configured wrapper into pre-flight probes", async () => {
+    const goal = makeGoal();
+    const sandbox = { binary: process.execPath, args: ["--version"] };
+    const probeSandboxes: Array<ReturnType<typeof currentSandbox>> = [];
+    const authSandboxes: Array<ReturnType<typeof currentSandbox>> = [];
+    let prepared: Awaited<ReturnType<typeof prepareLaunch>> | undefined;
+    try {
+      writeRunConfig(goal, { sandbox });
+      const harness = new FakeHarness({ id: "fake" });
+      harness.probe = async () => {
+        probeSandboxes.push(currentSandbox());
+        return { listed: true, available: [], effort: null };
+      };
+      harness.auth = async () => {
+        authSandboxes.push(currentSandbox());
+        return { ok: true };
+      };
+      prepared = await prepareLaunch({
+        repo: goal.repo.dir,
+        goal: "demo",
+        iterations: 1,
+        harnesses: { fake: harness },
+        baseGates: false,
+        priceSource: testPriceSource(goal.repo.dir),
+      });
+      expect(probeSandboxes.length).toBeGreaterThan(0);
+      expect(authSandboxes.length).toBeGreaterThan(0);
+      for (const seen of [...probeSandboxes, ...authSandboxes]) {
+        expect(seen).toEqual(sandbox);
+      }
+    } finally {
+      await prepared?.finish();
       cleanup(goal);
     }
   });

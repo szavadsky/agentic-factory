@@ -5,7 +5,6 @@ import { runProcess } from "../../core/proc.js";
 import { acpxCommandLine } from "./command.js";
 import type { AcpxRunConfig } from "./config.js";
 import { acpxChildEnv } from "./options.js";
-import { acpxTurnSandbox } from "./sandbox.js";
 import type { AcpxSeam } from "./turn/seam.js";
 import { setupTimeoutSec } from "./turn/setup.js";
 import type { AcpxRuntime } from "./turn/types.js";
@@ -56,7 +55,6 @@ export async function runProbeCommand(
       probe: true,
       routeEnv: route.env,
     }),
-    sandbox: acpxTurnSandbox(runtime, config, cwd),
     timeoutSec: setupTimeoutSec(),
     maxOutputBytes: MAX_OUTPUT_BYTES,
     seam: seam.seamId,

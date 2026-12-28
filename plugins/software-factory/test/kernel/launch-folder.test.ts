@@ -3,8 +3,6 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { parse as parseYaml } from "yaml";
-import { hostOs } from "../../src/core/os/index.js";
-import { runProcess } from "../../src/core/proc.js";
 import { FakeHarness, fakeTurnResult } from "../../src/harness/fake/index.js";
 import {
   launchFolderPath,
@@ -12,9 +10,7 @@ import {
 } from "../../src/kernel/agent/launch-folder.js";
 import { runAgentTurn } from "../../src/kernel/agent.js";
 import { resolveTurn } from "../../src/kernel/flow-context.js";
-import { shellQuote } from "../../src/kernel/prompts.js";
 import type { ArchitectureFlow } from "../../src/kernel/types.js";
-import { BWRAP, bwrapBase } from "../harness/sandbox-helpers.js";
 import { makeTmp } from "../helpers/tmp.js";
 import { createTmpRepo } from "../helpers/tmp-repo.js";
 import { runtimeFor } from "./agent-runtime-fixtures.js";
@@ -286,11 +282,6 @@ describe("launch folder prepare", () => {
     });
     const firstPrompt = firstFake.calls[0]!.prompt;
     const folder = folderOf(firstPrompt);
-    expect(firstFake.calls[0]!.addDirs).toContain(folder);
-    expect(firstFake.calls[0]!.records).toEqual({
-      root: firstRuntime.paths.recordsRoot,
-      grant: false,
-    });
     const manifestPath = path.join(folder, "manifest.yaml");
     const before = parseYaml(fs.readFileSync(manifestPath, "utf8")) as Record<
       string,
@@ -331,7 +322,6 @@ describe("launch folder prepare", () => {
     });
     const secondPrompt = secondFake.calls[0]!.prompt;
     expect(folderOf(secondPrompt)).toBe(folder);
-    expect(secondFake.calls[0]!.addDirs).toContain(folder);
     const current = parseYaml(fs.readFileSync(manifestPath, "utf8")) as Record<
       string,
       any
@@ -349,47 +339,4 @@ describe("launch folder prepare", () => {
     ].filter((file) => path.basename(file).startsWith("context-map-"));
     expect(maps).toEqual([]);
   });
-});
-
-describe("launch folder sandbox grant", () => {
-  it.skipIf(!BWRAP)(
-    "lets the sandbox read and write the folder and not the kernel records",
-    async () => {
-      const root = makeTmp("factory-launch-sandbox-");
-      const runtime = runtimeFor(new FakeHarness({ id: "fake" }), root);
-      const session = launchSession(runtime, {
-        cwd: root,
-        outcomePath: path.join(root, "outcome.yaml"),
-      });
-      const findings = large("SANDBOX");
-      session.render(findings, { findings });
-      const recordsRoot = path.join(root, "records");
-      fs.mkdirSync(recordsRoot, { recursive: true });
-      const sessions = path.join(root, "sessions");
-      fs.mkdirSync(sessions, { recursive: true });
-      const sandbox = hostOs().turnSandbox(bwrapBase(), {
-        cwd: root,
-        outcomeDir: "",
-        sessionDir: sessions,
-        extraRw: [session.folderPath],
-        records: { root: recordsRoot, grant: false },
-      });
-      const folderProbe = path.join(session.folderPath, "probe.txt");
-      const recordsProbe = path.join(recordsRoot, "probe.txt");
-      const result = await runProcess({
-        cmd: [
-          `cat ${shellQuote(session.manifestPath)}`,
-          `printf folder-ok > ${shellQuote(folderProbe)}`,
-          `printf bad > ${shellQuote(recordsProbe)}`,
-        ].join(" && "),
-        cwd: root,
-        sandbox,
-        env: { LC_ALL: "C" },
-      });
-      expect(result.stdout).toContain("version: 1");
-      expect(fs.readFileSync(folderProbe, "utf8")).toBe("folder-ok");
-      expect(fs.existsSync(recordsProbe)).toBe(false);
-      expect(result.code).not.toBe(0);
-    },
-  );
 });

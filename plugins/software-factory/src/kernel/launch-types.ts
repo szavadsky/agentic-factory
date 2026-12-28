@@ -4,7 +4,6 @@
  * share these types; `launch.ts` re-exports them as the public face.
  */
 import type { Os } from "../core/os/types.js";
-import type { SandboxCommand } from "../core/os/index.js";
 import type { CacheTtl, Harness } from "../harness/types.js";
 import type { PriceSource } from "./openrouter.js";
 import type { DrainController, DrainSignal } from "./signals.js";
@@ -27,10 +26,6 @@ export interface HarnessFactoryContext {
   retention: CacheTtl;
   /** Artifact LSP enabled by the run config: the harness-agnostic config a harness's `config` block translates and installs. */
   lsp?: { config: string };
-  /** Base sandbox profile; adapters derive per-turn binds via `turnSandbox`. */
-  sandbox?: SandboxCommand;
-  /** kernel records root every sandboxed child masks unless the turn grants it. */
-  recordsRoot?: string;
 }
 
 export type HarnessFactory = (

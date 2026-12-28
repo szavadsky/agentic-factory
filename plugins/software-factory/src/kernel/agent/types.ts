@@ -36,7 +36,7 @@ import type { LaunchFolderSession } from "./launch-folder.js";
 export interface AgentTurnSpec {
   target: TurnTarget;
   cwd: string;
-  /** Launch folder granted read-write to this turn's sandbox, set by the kernel. */
+  /** Launch folder for this turn, set by the kernel. */
   launchFolder?: string;
   /** iteration/slug/step/round/taskHash/base; actor, alias, model come from the target. */
   meta: Omit<RecordStart, "actor" | "alias" | "model">;

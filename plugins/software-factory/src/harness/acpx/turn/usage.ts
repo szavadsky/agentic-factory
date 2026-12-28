@@ -1,8 +1,6 @@
 /** Running one acpx command and reading a session's usage. */
 
-import type { SandboxCommand } from "../../../core/os/index.js";
 import type { SessionRef, Usage } from "../../types.js";
-import { acpxTurnSandbox } from "../sandbox.js";
 import { AcpxTranscriptParser } from "../transcript.js";
 import { usageFromAcpxSessionText } from "../usage.js";
 import type { AcpxConfig, AcpxRunConfig } from "../config.js";
@@ -27,7 +25,6 @@ export async function runAcpxCommand(
   ref: Pick<SessionRef, "id" | "cwd">,
   command: string,
   signal?: AbortSignal,
-  sandbox = acpxTurnSandbox(runtime, config, ref.cwd),
   seam?: AcpxSeam,
   route?: AcpxAgentRoute,
 ): Promise<AcpxCommandResult> {
@@ -55,7 +52,6 @@ export async function runAcpxCommand(
     timeouts: COMMAND_TIMEOUTS,
     parser,
     signal,
-    sandbox,
     prompt: command,
     seam,
     route: activeRoute,
@@ -81,7 +77,6 @@ export async function readAcpxSessionUsage(
   config: AcpxConfig,
   ref: Pick<SessionRef, "id" | "cwd">,
   signal?: AbortSignal,
-  sandbox?: SandboxCommand,
   seam?: AcpxSeam,
   route?: AcpxAgentRoute,
 ): Promise<Usage | undefined> {
@@ -93,7 +88,6 @@ export async function readAcpxSessionUsage(
     ref,
     command,
     signal,
-    sandbox,
     seam,
     route,
   );

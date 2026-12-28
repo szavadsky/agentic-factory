@@ -16,7 +16,6 @@ import type { AcpxConfig } from "./config.js";
 import { acpxChildEnv } from "./options.js";
 import { probeAcpxDefault } from "./probe.js";
 import { preparedConfig } from "./run-config.js";
-import { acpxTurnSandbox } from "./sandbox.js";
 import { setupTimeoutSec } from "./turn/setup.js";
 import type { AcpxRuntime } from "./turn/types.js";
 import type { AliasResolution } from "./types.js";
@@ -60,7 +59,6 @@ async function knownNames(
     ],
     cwd,
     env: acpxChildEnv(acpx.env, acpx.envAppend, cwd, { probe: true }),
-    sandbox: acpxTurnSandbox(runtime, acpx, cwd),
     timeoutSec: setupTimeoutSec(),
     maxOutputBytes: 1024 * 1024,
   });

@@ -7,7 +7,6 @@ acpx:
   compact: true
   effort: { configId: thought_level }
   usage: { cache: true }
-  stateDirs: [~/.gemini]
 options:
   args: [--approve-all, --no-fs]
 compaction:
