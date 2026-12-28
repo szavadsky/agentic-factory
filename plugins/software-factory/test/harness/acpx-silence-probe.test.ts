@@ -213,6 +213,28 @@ describe("silence probe", () => {
   });
 });
 
+describe("silence probe reply bound", () => {
+  it("finalizes a reply that ends in its number once the bound passes", async () => {
+    const probe = new SilenceProbe(DEFAULT_SILENCE_PROBE, async () => {}, 1);
+    await probe.send("silence 0");
+    probe.noteText("Silent 3");
+    probe.noteFrame();
+    await Bun.sleep(20);
+    expect(probe.noteText("", true)).toBe(180_000);
+    expect(probe.note).toBe("reply Silent 3min");
+  });
+
+  it("drops text that arrives after the reply bound", async () => {
+    const probe = new SilenceProbe(DEFAULT_SILENCE_PROBE, async () => {}, 1);
+    await probe.send("silence 0");
+    probe.noteText("Silent 3");
+    probe.noteFrame();
+    await Bun.sleep(20);
+    expect(probe.noteText("5 min")).toBeUndefined();
+    expect(probe.noteText("", true)).toBeUndefined();
+  });
+});
+
 describe("acpx steer", () => {
   const agents: [string, AcpxConfig][] = [
     ["a named agent", { agent: "agent-a" }],
