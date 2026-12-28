@@ -55,6 +55,17 @@ export async function acquireRunGateLease(options: {
             console.error(`${label}: waiting for ${names.join(", ")} lease`);
           }, GATE_WAIT_ANNOUNCE_MS);
         },
+        onLeaseLost: (error) => {
+          failGateAdmission({
+            label,
+            recordPath: options.refusalPath,
+            detail: error.message,
+            semaphores: names,
+            timeoutMs: testsGateWaitMs(process.env),
+            holders: [],
+            exceeded: false,
+          });
+        },
       },
     );
     process.on("exit", () => lease.releaseSync());

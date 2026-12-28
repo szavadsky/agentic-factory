@@ -11,7 +11,6 @@ import {
   overlapsResources,
   parseWaitingFor,
   sumReservedResources,
-  unsampledResourceKinds,
 } from "./lease-resources.js";
 import { loadAllRows } from "./lease-store-db.js";
 import { isLeaseOwnerAlive } from "./lease-store-owner.js";
@@ -312,21 +311,6 @@ function recordGrantedSemaphores(
   return grantedKeys;
 }
 
-function blockedOnlyByUnsampledResources(
-  minimum: LeaseResourceMinimum | undefined,
-  reasons: readonly LeaseWaitReason[],
-  needsResources: boolean,
-  resources: MachineResourceSnapshot | undefined,
-): boolean {
-  if (reasons.some((reason) => reason.kind === "semaphore")) return false;
-  if (needsResources) return true;
-  if (reasons.length === 0) return false;
-  const unsampled = unsampledResourceKinds(minimum, resources);
-  return reasons.every(
-    (reason) => reason.kind !== "semaphore" && unsampled.includes(reason.kind),
-  );
-}
-
 function starvedWaiters(
   waiting: readonly LeaseRow[],
   skipLimit: number,
@@ -461,12 +445,7 @@ export function tryGrantQueue(
       reservedTotals,
       reservedKeysFor(reservedResources, row.id),
     );
-    const blockedOnlyForSample = blockedOnlyByUnsampledResources(
-      minimum,
-      reasons,
-      needsResources,
-      resources,
-    );
+    const blockedOnlyForSample = needsResources && reasons.length === 0;
     if (reasons.length === 0 && !needsResources) {
       grant(row, sems, minimum);
       return;

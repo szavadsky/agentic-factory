@@ -15,6 +15,7 @@ import type {
   NormalizedSemaphore,
   SemaphoreRow,
 } from "./lease-store-types.js";
+import { minimumFromRow } from "./lease-resources.js";
 
 const BUSY_RETRY_LIMIT = 80;
 const BUSY_RETRY_BASE_MS = 5;
@@ -411,4 +412,28 @@ export function insertLeaseChild(
 export function deleteLeaseRow(db: Database, leaseId: number): boolean {
   const result = db.query("DELETE FROM leases WHERE id = ?").run(leaseId);
   return result.changes > 0;
+}
+
+/** Reads the resource minimums of all waiting lease rows, without writing. */
+export function readWaitingResourceMinimums(
+  db: Database,
+): LeaseResourceMinimum[] {
+  const rows = retryOnBusy(() =>
+    db
+      .query<
+        Pick<LeaseRow, "min_cores" | "min_memory_mb" | "min_cpu_percent">,
+        []
+      >(
+        `SELECT min_cores, min_memory_mb, min_cpu_percent
+           FROM leases
+          WHERE state = 'waiting'`,
+      )
+      .all(),
+  );
+  const minimums: LeaseResourceMinimum[] = [];
+  for (const row of rows) {
+    const minimum = minimumFromRow(row);
+    if (minimum !== undefined) minimums.push(minimum);
+  }
+  return minimums;
 }

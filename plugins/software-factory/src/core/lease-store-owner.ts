@@ -16,13 +16,15 @@ function isCrossNamespaceOwnerAlive(
 ): boolean {
   const expiresAt = owner.expiresAt ?? null;
   const hasExpiry = expiresAt !== null;
-  if (expiresAt !== null && now < expiresAt) return true;
   const nsAlive = os.isProcessAliveInNamespace?.(
     owner.pidNs,
     owner.pid,
     owner.startTime ?? undefined,
   );
-  return nsAlive ?? !hasExpiry;
+  if (nsAlive !== undefined) return nsAlive;
+  if (os.isInitialPidNamespace?.() === true) return false;
+  if (expiresAt !== null && now < expiresAt) return true;
+  return !hasExpiry;
 }
 
 /**

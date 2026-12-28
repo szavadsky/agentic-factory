@@ -32,8 +32,12 @@ sandbox:
   paths and grants no records: the wrapper is opaque to the kernel.
 - Bind the paths the run writes: the target checkout, `worktreeRoot` (which
   carries worktrees, launch folders, sessions and records by default),
-  `sessions.dir` and `records.dir` when set elsewhere, and `TMPDIR`. Git's
-  commit signing writes a temporary file under `TMPDIR`, so bind it read-write.
+  `sessions.dir` and `records.dir` when set elsewhere, `TMPDIR`, and the lease
+  store directory (default `~/.local/state/factory`, or
+  `$XDG_STATE_HOME/factory`, or the directory holding `FACTORY_LEASE_DB`).
+  Git's commit signing writes a temporary file under `TMPDIR`, so bind it
+  read-write; raw test preloads and gate scripts write leases, so bind the
+  lease store directory read-write too.
 - Harness state directories are writable only when the wrapper binds them: an
   acpx dispatcher needs `~/.acpx`, and a raw acpx agent needs its own state
   directory (`~/.claude`, `~/.codex`, `~/.pi`, `~/.omp`, …). Bind Bun's package

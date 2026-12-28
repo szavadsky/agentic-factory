@@ -310,6 +310,16 @@ export function linuxOs(primitives: OsPrimitives): Os {
     },
     isProcessAliveInNamespace: (pidNs, nsPid, startTime) =>
       linuxIsProcessAliveInNamespace(primitives, pidNs, nsPid, startTime),
+    isInitialPidNamespace: () => {
+      try {
+        primitives.readLink("/proc/1/ns/pid");
+        return false;
+      } catch (error) {
+        const code = (error as NodeJS.ErrnoException).code;
+        if (code === "EACCES" || code === "EPERM") return true;
+        return undefined;
+      }
+    },
     ...signalApi(primitives),
     ...priorityApi(primitives),
     ...availableMemoryApi(),

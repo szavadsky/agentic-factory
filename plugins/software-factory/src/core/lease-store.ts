@@ -14,15 +14,20 @@ import nodeOs from "node:os";
 import path from "node:path";
 import { planLease, runPlannedLease } from "./lease-store-acquire-run.js";
 import {
-  createResourceSampler,
+  sampleResourcesForMinimums,
   unmeetableMinimums,
 } from "./lease-resources.js";
 import {
   LeaseAbortedError,
   LeaseImpossibleMinimumError,
+  LeaseLostError,
   LeaseWaitTimeoutError,
 } from "./lease-store-errors.js";
-import { openLeaseDatabase, retryOnBusy } from "./lease-store-db.js";
+import {
+  openLeaseDatabase,
+  readWaitingResourceMinimums,
+  retryOnBusy,
+} from "./lease-store-db.js";
 export { repoLeaseScope } from "./lease-store-scope.js";
 import {
   releaseLeaseRow,
@@ -45,6 +50,7 @@ import type {
   AcquireLeaseOptions,
   Lease,
   LeaseRequest,
+  LeaseResourceMinimum,
   LeaseSemaphoreConflict,
   LeaseStoreStatus,
   ReadLeaseStatusOptions,
@@ -56,6 +62,7 @@ export { CONTAINER_LEASE_FILE, LEASE_FILE_ENV, LEASE_TOKEN_ENV };
 export {
   LeaseAbortedError,
   LeaseImpossibleMinimumError,
+  LeaseLostError,
   LeaseWaitTimeoutError,
 };
 
@@ -102,6 +109,7 @@ function resolveAcquireOptions(options: AcquireLeaseOptions) {
     skipLimit,
     signal: options.signal,
     onConflict: options.onConflict,
+    onLeaseLost: options.onLeaseLost,
     onWait: options.onWait,
     waitsPath: options.waitsPath,
     resources: options.resources,
@@ -137,8 +145,25 @@ export async function acquireLease(
   const semaphores = validateAndNormalizeSemaphores(request);
   const cfg = resolveAcquireOptions(options);
   if (cfg.signal?.aborted) throw new LeaseAbortedError();
-  const sampleResources = createResourceSampler(request.minimum, cfg.resources);
-  const initialResources = await sampleResources();
+  const sampleResources = (
+    minimums: readonly (LeaseResourceMinimum | undefined)[],
+  ) => sampleResourcesForMinimums(minimums, cfg.resources);
+  const initialMinimums: (LeaseResourceMinimum | undefined)[] = [
+    request.minimum,
+  ];
+  if (fs.existsSync(cfg.dbPath)) {
+    let readDb: Database | undefined;
+    try {
+      readDb = new Database(cfg.dbPath, { readonly: true });
+      readDb.exec("PRAGMA busy_timeout = 5000;");
+      initialMinimums.push(...readWaitingResourceMinimums(readDb));
+    } catch {
+      // An unreadable store will be opened by the acquire transaction.
+    } finally {
+      readDb?.close();
+    }
+  }
+  const initialResources = await sampleResources(initialMinimums);
   if (cfg.signal?.aborted) throw new LeaseAbortedError();
   if (initialResources !== undefined) {
     const issues = unmeetableMinimums(request.minimum, initialResources);

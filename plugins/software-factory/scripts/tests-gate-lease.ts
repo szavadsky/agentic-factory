@@ -62,6 +62,17 @@ export async function acquireTestsGateLease(options: {
         inheritable: true,
         writeLeaseFile: true,
         signal: options.signal,
+        onLeaseLost: (error) => {
+          failGateAdmission({
+            label: options.label,
+            recordPath,
+            detail: error.message,
+            semaphores: names,
+            timeoutMs: testsGateWaitMs(env),
+            holders: [],
+            exceeded: false,
+          });
+        },
       },
     );
     process.on("exit", () => lease.releaseSync());

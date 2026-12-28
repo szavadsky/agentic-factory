@@ -1,15 +1,15 @@
 /** Lease handle construction, finalization, child binding and file-backed publication. */
 
-import { Database } from "bun:sqlite";
+import type { Database } from "bun:sqlite";
 import fs from "node:fs";
 import path from "node:path";
 import { logger } from "./logger.js";
+import { LeaseLostError } from "./lease-store-errors.js";
 import {
   deleteLeaseRow,
   deleteLeaseRows,
   insertLeaseChild,
   openLeaseDatabase,
-  retryOnBusy,
   withImmediateTransaction,
 } from "./lease-store-db.js";
 import {
@@ -53,16 +53,6 @@ export function heartbeatIntervalMs(ttlMs: number): number {
   return Math.max(10, Math.min(10_000, Math.floor(ttlMs / 3)));
 }
 
-function isMissingDbError(err: unknown): boolean {
-  if (!(err instanceof Error)) return false;
-  const code = (err as { code?: unknown }).code;
-  return (
-    code === "ENOENT" ||
-    code === "SQLITE_CANTOPEN" ||
-    /unable to open database file/i.test(err.message)
-  );
-}
-
 /** Updates a lease row's heartbeat and expiry timestamps; returns whether the row still exists. */
 export function updateLeaseHeartbeat(
   db: Database,
@@ -81,31 +71,6 @@ export function updateLeaseHeartbeat(
   return result.changes > 0;
 }
 
-function touchLeaseHeartbeat(
-  dbPath: string,
-  id: number,
-  token: string,
-  now: number,
-  ttlMs: number,
-): boolean {
-  if (!fs.existsSync(dbPath)) return false;
-  let db: Database;
-  try {
-    db = new Database(dbPath, { create: false });
-  } catch (err) {
-    if (isMissingDbError(err)) return false;
-    throw err;
-  }
-  try {
-    return retryOnBusy(() => {
-      db.exec("PRAGMA busy_timeout = 5000;");
-      return updateLeaseHeartbeat(db, id, token, now, now + ttlMs);
-    });
-  } finally {
-    db.close();
-  }
-}
-
 function startLeaseHeartbeat(input: {
   dbPath: string;
   id: number;
@@ -113,34 +78,72 @@ function startLeaseHeartbeat(input: {
   now: () => number;
   ttlMs: number;
   isReleased: () => boolean;
+  onLeaseLost?: (error: LeaseLostError) => void;
 }): () => void {
   let stopped = false;
-  const timer = setInterval(() => {
-    if (stopped || input.isReleased()) {
-      stop();
-      return;
-    }
-    try {
-      const alive = touchLeaseHeartbeat(
-        input.dbPath,
-        input.id,
-        input.token,
-        input.now(),
-        input.ttlMs,
-      );
-      if (!alive) stop();
-    } catch (err) {
-      logger.warn(
-        `[lease] heartbeat failed for lease ${input.id}: ${err instanceof Error ? err.message : String(err)}`,
-      );
-    }
-  }, heartbeatIntervalMs(input.ttlMs));
-  timer.unref?.();
+  let worker: Worker | undefined;
   const stop = (): void => {
     if (stopped) return;
     stopped = true;
-    clearInterval(timer);
+    try {
+      void worker?.terminate();
+    } catch {
+      // Worker already gone.
+    }
   };
+  try {
+    worker = new Worker(
+      new URL("./lease-heartbeat-worker.ts", import.meta.url),
+    );
+    worker.unref?.();
+    worker.onmessage = (event: { data?: unknown }) => {
+      if (stopped) return;
+      const report = event.data as
+        | { type?: unknown; detail?: unknown }
+        | undefined;
+      if (report?.type === "lost") {
+        if (input.isReleased()) {
+          stop();
+          return;
+        }
+        stop();
+        const error = new LeaseLostError(
+          input.id,
+          typeof report.detail === "string" ? report.detail : undefined,
+        );
+        if (input.onLeaseLost !== undefined) {
+          input.onLeaseLost(error);
+        } else {
+          logger.error(`[lease] ${error.message}`);
+          process.exitCode = 126;
+        }
+      } else if (report?.type === "error") {
+        logger.warn(
+          `[lease] heartbeat failed for lease ${input.id}: ${typeof report.detail === "string" ? report.detail : "unknown error"}`,
+        );
+      }
+    };
+    worker.onerror = (event: { message?: string }) => {
+      if (!stopped) {
+        logger.warn(
+          `[lease] heartbeat worker failed for lease ${input.id}: ${event.message ?? "unknown error"}`,
+        );
+      }
+    };
+    worker.postMessage({
+      dbPath: input.dbPath,
+      id: input.id,
+      token: input.token,
+      ttlMs: input.ttlMs,
+      intervalMs: heartbeatIntervalMs(input.ttlMs),
+      clockBase: input.now(),
+      epochBase: Date.now(),
+    });
+  } catch (err) {
+    logger.warn(
+      `[lease] heartbeat worker could not start for lease ${input.id}: ${err instanceof Error ? err.message : String(err)}`,
+    );
+  }
   return stop;
 }
 
@@ -198,7 +201,9 @@ export function buildLeaseHandle(input: {
   now: () => number;
   skipLimit: number;
   heartbeatTtlMs?: number | undefined;
+  onLeaseLost?: (error: LeaseLostError) => void;
 }): Lease {
+  let releasing = false;
   let released = false;
   const stopHeartbeat =
     input.heartbeatTtlMs !== undefined
@@ -208,23 +213,29 @@ export function buildLeaseHandle(input: {
           token: input.token,
           now: input.now,
           ttlMs: input.heartbeatTtlMs,
-          isReleased: () => released,
+          isReleased: () => released || releasing,
+          onLeaseLost: input.onLeaseLost,
         })
       : undefined;
   const releaseSync = (): void => {
-    if (released) return;
-    if (input.ownRow) {
-      releaseLeaseRow(
-        input.dbPath,
-        input.id,
-        input.os,
-        input.now,
-        input.skipLimit,
-      );
+    if (released || releasing) return;
+    releasing = true;
+    try {
+      if (input.ownRow) {
+        releaseLeaseRow(
+          input.dbPath,
+          input.id,
+          input.os,
+          input.now,
+          input.skipLimit,
+        );
+      }
+      if (input.leaseFile !== undefined) removeLeaseFile(input.leaseFile);
+      stopHeartbeat?.();
+      released = true;
+    } finally {
+      releasing = false;
     }
-    if (input.leaseFile !== undefined) removeLeaseFile(input.leaseFile);
-    stopHeartbeat?.();
-    released = true;
   };
   const release = async (): Promise<void> => {
     releaseSync();
@@ -354,6 +365,7 @@ export function finalizeAcquiredLease(input: {
   now: () => number;
   skipLimit: number;
   heartbeatTtlMs?: number | undefined;
+  onLeaseLost?: (error: LeaseLostError) => void;
 }): Lease {
   const lineageTokens = mergeLeaseTokens(input.coveringTokens, [input.token]);
   if (input.leaseFile !== undefined) {
@@ -403,5 +415,6 @@ export function finalizeAcquiredLease(input: {
     now: input.now,
     skipLimit: input.skipLimit,
     heartbeatTtlMs: input.heartbeatTtlMs,
+    onLeaseLost: input.onLeaseLost,
   });
 }

@@ -267,26 +267,6 @@ function resourceTotalValue(
       : 100;
 }
 
-/** Resource kinds a minimum requests that `snapshot` did not sample. */
-export function unsampledResourceKinds(
-  minimum: LeaseResourceMinimum | undefined,
-  snapshot: MachineResourceSnapshot | undefined,
-): LeaseResourceKind[] {
-  if (minimum === undefined) return [];
-  const kinds: LeaseResourceKind[] = [];
-  for (const kind of RESOURCE_KINDS) {
-    const required = minimum[kind];
-    if (required === undefined || required <= 0) continue;
-    if (
-      snapshot === undefined ||
-      resourceFreeValue(kind, snapshot) === undefined
-    ) {
-      kinds.push(kind);
-    }
-  }
-  return kinds;
-}
-
 /** Returns wait reasons for any resource minimum that cannot currently be met or is reserved by a starved waiter. */
 export function resourceWaitReasons(
   minimum: LeaseResourceMinimum | undefined,
@@ -342,20 +322,39 @@ export function parseWaitingFor(
   return parsed as LeaseWaitReason[];
 }
 
-/** Builds a sampler for `minimum`, skipping CPU polling when no CPU minimum is set. */
-export function createResourceSampler(
-  minimum: LeaseResourceMinimum | undefined,
-  override?: () => MachineResourceSnapshot | Promise<MachineResourceSnapshot>,
-): () => Promise<MachineResourceSnapshot | undefined> {
-  if (!hasResourceMinimum(minimum)) return async () => undefined;
+/** Merges the positive resource requirements of all minimums, taking the max per kind. */
+export function unionResourceMinimums(
+  minimums: readonly (LeaseResourceMinimum | undefined)[],
+): LeaseResourceMinimum | undefined {
+  const union: LeaseResourceMinimum = {};
+  for (const minimum of minimums) {
+    if (minimum === undefined) continue;
+    for (const kind of RESOURCE_KINDS) {
+      const value = minimum[kind];
+      if (value !== undefined && value > 0 && value > (union[kind] ?? 0)) {
+        union[kind] = value;
+      }
+    }
+  }
+  return hasResourceMinimum(union) ? union : undefined;
+}
+
+/** Samples every resource kind requested by any of `minimums`. */
+export async function sampleResourcesForMinimums(
+  minimums: readonly (LeaseResourceMinimum | undefined)[],
+  override?: (
+    minimum: LeaseResourceMinimum | undefined,
+  ) => MachineResourceSnapshot | Promise<MachineResourceSnapshot>,
+): Promise<MachineResourceSnapshot | undefined> {
+  const minimum = unionResourceMinimums(minimums);
+  if (!hasResourceMinimum(minimum)) return undefined;
   const sampleCpu =
     requestsPositiveResource(minimum, "cores") ||
     requestsPositiveResource(minimum, "cpuPercent");
   const sampleMemory = requestsPositiveResource(minimum, "memoryMb");
-  return async () =>
-    override !== undefined
-      ? await override()
-      : await sampleMachineResources(undefined, { sampleCpu, sampleMemory });
+  return override !== undefined
+    ? await override(minimum)
+    : await sampleMachineResources(undefined, { sampleCpu, sampleMemory });
 }
 
 /** Formats wait reasons into a concise diagnostic string for errors and logs. */

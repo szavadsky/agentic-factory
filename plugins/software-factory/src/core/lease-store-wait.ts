@@ -6,6 +6,7 @@ import {
   deleteLeaseRow,
   deleteLeaseRows,
   readLeaseRowState,
+  readWaitingResourceMinimums,
   retryOnBusy,
   withImmediateTransaction,
 } from "./lease-store-db.js";
@@ -168,7 +169,9 @@ export async function waitForLeaseGrant(ctx: WaitForLeaseGrantContext): Promise<
     );
     if (shouldSkipWaitTick(ctx, tickNow, aborted, pruneDue, heartbeatDueNow))
       continue;
-    const resources = aborted ? undefined : await ctx.sampleResources();
+    const resources = aborted
+      ? undefined
+      : await ctx.sampleResources(readWaitingResourceMinimums(ctx.db));
     const deadIds = collectDueDeadLeaseIds(ctx, pruneState, tickNow);
     const step = withImmediateTransaction(ctx.db, (tx) =>
       applyWaitTick(

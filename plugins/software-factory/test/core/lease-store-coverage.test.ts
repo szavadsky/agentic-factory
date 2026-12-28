@@ -4,11 +4,13 @@ import { spawn } from "node:child_process";
 import path from "node:path";
 import {
   acquireLease,
+  LeaseLostError,
   LeaseWaitTimeoutError,
   readLeaseStoreStatus,
   releaseLeaseById,
 } from "../../src/core/lease-store.js";
 import type { LeaseOsProbes } from "../../src/core/lease-store-types.js";
+import { hostOs } from "../../src/core/os/index.js";
 import { makeTmp } from "../helpers/tmp.js";
 
 const STORE_MODULE = path.resolve(
@@ -37,6 +39,18 @@ function gateRequest(name = "tests-gate", max = 2) {
     priority: 0,
     waitLimitMs: 5_000,
   };
+}
+
+function readHeldExpiresAt(dbPath: string): number {
+  const db = new Database(dbPath, { readonly: true });
+  try {
+    const row = db
+      .query("SELECT expires_at FROM leases WHERE state = 'held'")
+      .get() as { expires_at: number };
+    return row.expires_at;
+  } finally {
+    db.close();
+  }
 }
 
 describe("shared-owner acquisition", () => {
@@ -211,6 +225,62 @@ describe("shared-owner acquisition", () => {
       2_000,
     );
     await joined.release();
+  });
+
+  it("renews a held lease from a worker thread through a synchronous block longer than the expiry", async () => {
+    const dir = makeTmp("lease-sync-heartbeat-");
+    const dbPath = path.join(dir, "leases.sqlite");
+    const lease = await acquireLease(gateRequest("tests-gate", 1), {
+      dbPath,
+      heartbeatTtlMs: 300,
+    });
+    try {
+      const before = readHeldExpiresAt(dbPath);
+      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 900);
+      const after = readHeldExpiresAt(dbPath);
+      expect(after).toBeGreaterThan(before + 100);
+      expect(after).toBeGreaterThan(Date.now());
+      const host = hostOs();
+      const foreignProbes: LeaseOsProbes = {
+        isProcessAlive: () => false,
+        processStartTime: () => undefined,
+        bootId: () => host.bootId(),
+        pidNamespace: () => "pid:[other]",
+        isProcessAliveInNamespace: () => undefined,
+      };
+      expect(
+        readLeaseStoreStatus({
+          dbPath,
+          os: foreignProbes,
+          now: () => Date.now(),
+        }).holds,
+      ).toHaveLength(1);
+    } finally {
+      await lease.release();
+    }
+  });
+
+  it("reports a lost lease row to onLeaseLost", async () => {
+    const dir = makeTmp("lease-lost-row-");
+    const dbPath = path.join(dir, "leases.sqlite");
+    const lost: LeaseLostError[] = [];
+    const lease = await acquireLease(gateRequest("tests-gate", 1), {
+      dbPath,
+      heartbeatTtlMs: 100,
+      onLeaseLost: (error) => lost.push(error),
+    });
+    try {
+      expect(releaseLeaseById(lease.id, { dbPath })).toBe(true);
+      await waitFor(
+        () => (lost.length > 0 ? lost[0] : undefined),
+        "lease lost report",
+        3_000,
+      );
+      expect(lost[0]).toBeInstanceOf(LeaseLostError);
+      expect(lost[0]?.message).toContain(`lease ${lease.id} lost`);
+    } finally {
+      await lease.release();
+    }
   });
 });
 

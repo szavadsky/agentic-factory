@@ -65,11 +65,14 @@ function sandboxEnv(
     ...extra,
   });
 }
-async function waitForGateCapacity(dbPath: string): Promise<void> {
+async function waitForGateCapacity(
+  dbPath: string,
+  timeoutMs = 10_000,
+): Promise<void> {
   await waitFor(
     () => (gateHolders(dbPath).length === 0 ? true : undefined),
     "gate capacity freed after expiry",
-    10_000,
+    timeoutMs,
   );
 }
 
@@ -84,13 +87,13 @@ describe("clean-env preload sandbox lifecycle", () => {
         sandboxArgs(fixture, [process.execPath, "test", "ns.test.ts"]),
         {
           encoding: "utf8",
-          env: sandboxEnv(fixture),
+          env: fixtureEnv(fixture),
           timeout: 60_000,
         },
       );
       expect(result.error).toBeUndefined();
       expect(result.status).toBe(0);
-      await waitForGateCapacity(fixture.dbPath);
+      await waitForGateCapacity(fixture.dbPath, 3_000);
       const next = runFixtureTest(fixture, ["ns.test.ts"], {
         [TESTS_GATE_WAIT_ENV]: "2",
       });
@@ -102,43 +105,49 @@ describe("clean-env preload sandbox lifecycle", () => {
     "keeps the lease while a pid-1 sandboxed run lives and frees it at expiry",
     async () => {
       const fixture = setupGateFixture({ max: 1 });
-      const marker = path.join(fixture.dir, "ran.txt");
-      writeTestFile(
-        fixture.dir,
-        "pid-one.test.ts",
-        [
-          'import { expect, it } from "bun:test";',
-          'import fs from "node:fs";',
-          'it("slow", async () => {',
-          `  fs.writeFileSync(${JSON.stringify(marker)}, "ran");`,
-          "  await Bun.sleep(900);",
-          "  expect(true).toBe(true);",
-          "}, 60_000);",
-          "",
-        ].join("\n"),
-      );
+      const markers = ["a", "b"].map((name) => {
+        const marker = path.join(fixture.dir, `${name}-ran.txt`);
+        writeTestFile(
+          fixture.dir,
+          `${name}.test.ts`,
+          [
+            'import { expect, it } from "bun:test";',
+            'import fs from "node:fs";',
+            `it("slow ${name}", async () => {`,
+            `  fs.writeFileSync(${JSON.stringify(marker)}, "ran");`,
+            "  await Bun.sleep(900);",
+            "  expect(true).toBe(true);",
+            "}, 60_000);",
+            "",
+          ].join("\n"),
+        );
+        return marker;
+      });
       const child = spawn(
         BWRAP!,
         sandboxArgs(fixture, [
           "--as-pid-1",
           process.execPath,
           "test",
-          "pid-one.test.ts",
+          "--parallel=2",
+          "a.test.ts",
+          "b.test.ts",
         ]),
         {
           cwd: fixture.dir,
-          env: sandboxEnv(fixture),
+          env: sandboxEnv(fixture, { [TESTS_GATE_WAIT_ENV]: "0.5" }),
           stdio: ["ignore", "pipe", "pipe"],
         },
       );
       const resultPromise = waitPreloadExit(child);
       try {
         await waitFor(
-          () => (fs.existsSync(marker) ? true : undefined),
-          "pid-1 sandboxed test running",
+          () =>
+            markers.every((marker) => fs.existsSync(marker)) ? true : undefined,
+          "pid-1 parallel sandboxed tests running",
           20_000,
         );
-        await Bun.sleep(700);
+        await Bun.sleep(500);
         const holds = gateHolders(fixture.dbPath);
         expect(holds).toHaveLength(1);
         expect(holds[0]?.ownerPid).toBe(1);
@@ -148,7 +157,7 @@ describe("clean-env preload sandbox lifecycle", () => {
         if (child.exitCode === null) child.kill("SIGKILL");
       }
       await waitForGateCapacity(fixture.dbPath);
-      const next = runFixtureTest(fixture, ["pid-one.test.ts"], {
+      const next = runFixtureTest(fixture, ["a.test.ts"], {
         [TESTS_GATE_WAIT_ENV]: "2",
       });
       expect(next.status).toBe(0);
@@ -179,7 +188,7 @@ describe("clean-env preload sandbox lifecycle", () => {
         sandboxArgs(fixture, [process.execPath, "test", "hang.test.ts"]),
         {
           cwd: fixture.dir,
-          env: sandboxEnv(fixture),
+          env: fixtureEnv(fixture),
           detached: true,
           stdio: ["ignore", "pipe", "pipe"],
         },
@@ -220,7 +229,7 @@ describe("clean-env preload sandbox lifecycle", () => {
           await onClose;
         }
       }
-      await waitForGateCapacity(fixture.dbPath);
+      await waitForGateCapacity(fixture.dbPath, 3_000);
       const next = runFixtureTest(fixture, ["after.test.ts"], {
         [TESTS_GATE_WAIT_ENV]: "2",
       });
@@ -320,13 +329,13 @@ describe("clean-env preload sandbox lifecycle", () => {
         ]),
         {
           encoding: "utf8",
-          env: sandboxEnv(fixture),
+          env: fixtureEnv(fixture),
           timeout: 60_000,
         },
       );
       expect(result.error).toBeUndefined();
       expect(result.status).toBe(0);
-      await waitForGateCapacity(fixture.dbPath);
+      await waitForGateCapacity(fixture.dbPath, 3_000);
       const next = runFixtureTest(fixture, ["a.test.ts"], {
         [TESTS_GATE_WAIT_ENV]: "2",
       });

@@ -4,6 +4,7 @@ import { planInitialLease } from "./lease-store-acquire.js";
 import { hasResourceMinimum } from "./lease-resources.js";
 import { withImmediateTransaction } from "./lease-store-db.js";
 import { LeaseWaitTimeoutError } from "./lease-store-errors.js";
+import type { LeaseLostError } from "./lease-store-errors.js";
 import {
   finalizeAcquiredLease,
   finishFullyCoveredLease,
@@ -15,6 +16,7 @@ import type {
   JoinableLease,
   Lease,
   LeaseRequest,
+  LeaseResourceMinimum,
   LeaseSemaphoreConflict,
   MachineResourceSnapshot,
   NormalizedSemaphore,
@@ -37,6 +39,7 @@ type AcquireSetup = {
     inheritable: boolean;
     joinOwner: boolean;
     heartbeatTtlMs: number | undefined;
+    onLeaseLost: ((error: LeaseLostError) => void) | undefined;
   };
   request: LeaseRequest;
   semaphores: readonly NormalizedSemaphore[];
@@ -47,7 +50,9 @@ type AcquireSetup = {
   deadline: number;
   notifyConflicts: (conflicts: readonly LeaseSemaphoreConflict[]) => void;
   leaseFile: string | undefined;
-  sampleResources: () => Promise<MachineResourceSnapshot | undefined>;
+  sampleResources: (
+    minimums: readonly (LeaseResourceMinimum | undefined)[],
+  ) => Promise<MachineResourceSnapshot | undefined>;
   initialResources: MachineResourceSnapshot | undefined;
 };
 
@@ -62,7 +67,9 @@ async function waitForGrant(input: {
   deadline: number;
   ownsRow: boolean;
   notifyConflicts: (conflicts: readonly LeaseSemaphoreConflict[]) => void;
-  sampleResources: () => Promise<MachineResourceSnapshot | undefined>;
+  sampleResources: (
+    minimums: readonly (LeaseResourceMinimum | undefined)[],
+  ) => Promise<MachineResourceSnapshot | undefined>;
   waitsPath: string | undefined;
 }): Promise<
   | {
@@ -214,6 +221,7 @@ async function finishOwnLease(
     now: setup.cfg.now,
     skipLimit: setup.cfg.skipLimit,
     heartbeatTtlMs: setup.cfg.heartbeatTtlMs,
+    onLeaseLost: setup.cfg.onLeaseLost,
   });
 }
 
@@ -276,6 +284,7 @@ async function finishJoinedLease(
     now: setup.cfg.now,
     skipLimit: setup.cfg.skipLimit,
     heartbeatTtlMs: setup.cfg.heartbeatTtlMs,
+    onLeaseLost: setup.cfg.onLeaseLost,
   });
 }
 

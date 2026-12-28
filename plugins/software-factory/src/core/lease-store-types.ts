@@ -1,6 +1,7 @@
 /** Public shapes for the machine-wide SQLite lease store. */
 
 import type { Database } from "bun:sqlite";
+import type { LeaseLostError } from "./lease-store-errors.js";
 import type { Os } from "./os/types.js";
 import type {
   NormalizedBackpressureRule,
@@ -219,6 +220,7 @@ export type LeaseOsProbes = Pick<
       | "processLineage"
       | "pidNamespace"
       | "isProcessAliveInNamespace"
+      | "isInitialPidNamespace"
     >
   >;
 
@@ -268,8 +270,15 @@ export interface AcquireLeaseOptions {
   skipLimit?: number;
   /** Called whenever the conflict set affecting this request changes while waiting. */
   onConflict?: (conflicts: readonly LeaseSemaphoreConflict[]) => void;
-  /** Override machine resource sampling for tests or callers with a custom probe. */
-  resources?: () => MachineResourceSnapshot | Promise<MachineResourceSnapshot>;
+  /** Called when a held lease's heartbeat finds its store row was lost. */
+  onLeaseLost?: (error: LeaseLostError) => void;
+  /**
+   * Override machine resource sampling for tests or callers with a custom probe.
+   * Receives the union of requested resource kinds as a `LeaseResourceMinimum`.
+   */
+  resources?: (
+    minimum?: LeaseResourceMinimum,
+  ) => MachineResourceSnapshot | Promise<MachineResourceSnapshot>;
   /**
    * Cross-namespace heartbeat TTL in ms. While the returned `Lease` handle is
    * held, it renews `heartbeat_at` / `expires_at` so a dead foreign-namespace
@@ -299,7 +308,9 @@ export interface WaitForLeaseGrantContext {
   now: () => number;
   signal: AbortSignal | undefined;
   notifyConflicts: (conflicts: readonly LeaseSemaphoreConflict[]) => void;
-  sampleResources: () => Promise<MachineResourceSnapshot | undefined>;
+  sampleResources: (
+    minimums: readonly (LeaseResourceMinimum | undefined)[],
+  ) => Promise<MachineResourceSnapshot | undefined>;
 }
 
 /** Internal normalized semaphore declaration keyed by `(scope, name)`. */

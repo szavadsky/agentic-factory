@@ -68,3 +68,14 @@ export class LeaseWaitTimeoutError extends Error {
     this.waitingFor = waitingFor;
   }
 }
+
+/** Raised when a held lease's store row disappears before release. */
+export class LeaseLostError extends Error {
+  readonly leaseId: number;
+
+  constructor(leaseId: number, detail = "row vanished from the lease store") {
+    super(`lease ${leaseId} lost: ${detail}`);
+    this.name = "LeaseLostError";
+    this.leaseId = leaseId;
+  }
+}
