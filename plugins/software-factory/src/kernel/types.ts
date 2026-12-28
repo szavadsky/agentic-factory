@@ -150,6 +150,7 @@ export type {
 } from "./types/stores.js";
 export type {
   AliasConfig,
+  AliasRef,
   AliasTier,
   ArtifactBackend,
   ArtifactBackendConfig,

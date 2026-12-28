@@ -3,7 +3,11 @@
 import { z } from "zod";
 import { harnessEntriesSchema } from "./harness-entry-schema.js";
 import { DEFAULT_POOL_RESET_MINUTES } from "../quota-pools.js";
-import { DEFAULT_HIERARCHY_DEPTH } from "../types.js";
+import {
+  DEFAULT_HIERARCHY_DEPTH,
+  type AliasConfig,
+  type AliasRef,
+} from "../types.js";
 import {
   architectureOverrideSchema,
   architectureSchema,
@@ -146,18 +150,166 @@ const fallbackSchema = z.union([
 
 const aliasSchema = z
   .object({
-    harness: z.string().min(1),
-    model: z.string().min(1),
+    /** Run-config alias whose whole ladder this entry reuses; cannot be combined with tier fields. */
+    alias: z.string().min(1).optional(),
+    harness: z.string().min(1).optional(),
+    model: z.string().min(1).optional(),
     effort: z.string().min(1).optional(),
     /** Quota pool this alias draws on; every named subscription bounds turns through an implicit max-1 semaphore unless declared. */
     subscription: z.string().min(1).optional(),
-    fallbacks: z.array(fallbackSchema).default([]),
+    fallbacks: z.array(fallbackSchema).optional(),
     /** Run-config alias the PM ladder climbs to after this alias's tier fails. */
     escalateTo: z.string().min(1).optional(),
     /** Per-alias tier bounds; override the step's per tier. */
     timeouts: timeoutsSchema.optional(),
   })
-  .strict();
+  .strict()
+  .superRefine((alias, ctx) => {
+    if (alias.alias !== undefined) {
+      for (const field of [
+        "harness",
+        "model",
+        "effort",
+        "subscription",
+        "fallbacks",
+        "escalateTo",
+        "timeouts",
+      ] as const) {
+        if (alias[field] !== undefined) {
+          ctx.addIssue({
+            code: "custom",
+            message: `alias reference "${alias.alias}" cannot also declare ${field}`,
+            path: [field],
+          });
+        }
+      }
+      return;
+    }
+    if (alias.harness === undefined) {
+      ctx.addIssue({
+        code: "custom",
+        message: "alias requires harness unless it names another alias",
+        path: ["harness"],
+      });
+    }
+    if (alias.model === undefined) {
+      ctx.addIssue({
+        code: "custom",
+        message: "alias requires model unless it names another alias",
+        path: ["model"],
+      });
+    }
+  })
+  .transform((alias): AliasConfig | AliasRef => {
+    if (alias.alias !== undefined) {
+      return { alias: alias.alias };
+    }
+    if (alias.harness === undefined || alias.model === undefined) {
+      throw new Error(
+        "alias requires harness and model unless it names another alias",
+      );
+    }
+    const {
+      harness,
+      model,
+      fallbacks = [],
+      effort,
+      subscription,
+      escalateTo,
+      timeouts,
+    } = alias;
+    return {
+      harness,
+      model,
+      fallbacks,
+      ...(effort !== undefined ? { effort } : {}),
+      ...(subscription !== undefined ? { subscription } : {}),
+      ...(escalateTo !== undefined ? { escalateTo } : {}),
+      ...(timeouts !== undefined ? { timeouts } : {}),
+    };
+  });
+
+/** An alias-reference problem, with a path relative to the `aliases` map. */
+type AliasIssue = { path: string[]; message: string };
+
+/**
+ * Follows `{ alias }` entries recursively to their underlying `AliasConfig`,
+ * reporting dangling targets and reference cycles. Every resolved entry is a
+ * clone, so chained aliases do not share state with their target or each other.
+ */
+function resolveAliasRefs(aliases: Record<string, AliasConfig | AliasRef>): {
+  aliases: Record<string, AliasConfig>;
+  issues: AliasIssue[];
+} {
+  const resolved: Record<string, AliasConfig> = {};
+  const issues: AliasIssue[] = [];
+  const failed = new Set<string>();
+  const own = (obj: object, key: string) =>
+    Object.prototype.hasOwnProperty.call(obj, key);
+
+  const resolve = (name: string, chain: string[]): AliasConfig | undefined => {
+    if (own(resolved, name)) return resolved[name];
+    if (failed.has(name)) return undefined;
+    const entry = own(aliases, name) ? aliases[name] : undefined;
+    if (entry === undefined) {
+      issues.push({
+        path: [name, "alias"],
+        message: `alias "${name}" names no run-config alias`,
+      });
+      failed.add(name);
+      return undefined;
+    }
+    if (!("alias" in entry)) {
+      const config = structuredClone(entry);
+      resolved[name] = config;
+      return config;
+    }
+    const target = entry.alias;
+    const start = chain.indexOf(target);
+    if (start !== -1) {
+      issues.push({
+        path: [name, "alias"],
+        message: `alias reference chain forms a cycle: ${[
+          ...chain.slice(start),
+          target,
+        ].join(" -> ")}`,
+      });
+      failed.add(name);
+      return undefined;
+    }
+    if (!own(aliases, target)) {
+      issues.push({
+        path: [name, "alias"],
+        message: `alias "${target}" names no run-config alias`,
+      });
+      failed.add(name);
+      return undefined;
+    }
+    const config = resolve(target, [...chain, target]);
+    if (config === undefined) {
+      failed.add(name);
+      return undefined;
+    }
+    const clone = structuredClone(config);
+    resolved[name] = clone;
+    return clone;
+  };
+
+  for (const name of Object.keys(aliases)) {
+    resolve(name, [name]);
+  }
+  return { aliases: resolved, issues };
+}
+
+/** Alias map that resolves `{ alias }` refs and rejects broken ones. */
+const aliasMapSchema = z
+  .record(z.string(), aliasSchema)
+  .superRefine((aliases, ctx) => {
+    for (const issue of resolveAliasRefs(aliases).issues) {
+      ctx.addIssue({ code: "custom", ...issue });
+    }
+  })
+  .transform((aliases) => resolveAliasRefs(aliases).aliases);
 
 /** Base sandbox wrapper for harness spawns; per-turn binds follow before `--`. */
 const sandboxSchema = z
@@ -243,7 +395,7 @@ export const limitsSchema = z
 
 export const runConfigSchema = z
   .object({
-    aliases: z.record(z.string(), aliasSchema).default({}),
+    aliases: aliasMapSchema.default({}),
     /** Base sandbox wrapper applied per turn to harness spawns; git and gates run unwrapped. */
     sandbox: sandboxSchema.optional(),
     /** Harness id -> adapter binding; a harness id is a config name. */

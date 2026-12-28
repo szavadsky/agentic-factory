@@ -229,6 +229,7 @@ function expectAuthoredRunLayer(out: string, root: string): void {
 
   expect(accepts({ extends: "base.yaml" })).toBe(true);
   expect(accepts({ aliases: { pm: { model: "m" } } })).toBe(true);
+  expect(accepts({ aliases: { pm: { alias: "pm" } } })).toBe(true);
   expect(
     accepts({ aliases: { pm: { harness: "fake", fallbacks: null } } }),
   ).toBe(true);

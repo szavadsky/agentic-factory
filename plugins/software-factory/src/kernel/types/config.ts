@@ -257,6 +257,12 @@ export interface AliasConfig {
   timeouts?: PartialTimeouts;
 }
 
+/** An alias entry that reuses another alias's whole definition. */
+export interface AliasRef {
+  /** Run-config alias whose whole definition this entry reuses. */
+  alias: string;
+}
+
 /** One config-level leg of an alias ladder. */
 export interface AliasTier {
   /** The alias whose ladder named this leg; a fallback alias keeps its own name. */

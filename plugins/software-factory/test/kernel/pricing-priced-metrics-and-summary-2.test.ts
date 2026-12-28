@@ -321,7 +321,7 @@ priceIds:
     expect(run.aliases.architect!.model).toBe("vendor/flagship-5");
     for (const alias of Object.values(run.aliases)) {
       expect(matchPrice(catalog, alias.model, run.priceIds)).toBeDefined();
-      for (const fb of alias.fallbacks) {
+      for (const fb of alias.fallbacks ?? []) {
         if ("model" in fb)
           expect(matchPrice(catalog, fb.model, run.priceIds)).toBeDefined();
       }
