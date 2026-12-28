@@ -266,7 +266,7 @@ describe("dev CI/CD concern flaky runner lookup and fallback", () => {
   it("excludes recorded waits from a focused recovery deadline", async () => {
     const flowRepo = setupFlowRepo({
       git: false,
-      gates: [{ id: "tests", command: GATE_COMMAND, timeoutSec: 8 }],
+      gates: [{ id: "tests", command: GATE_COMMAND, timeoutSec: 2 }],
     });
     fallbackRepos.push(flowRepo.repo);
     const runtime = await makeRuntime(
@@ -296,7 +296,7 @@ describe("dev CI/CD concern flaky runner lookup and fallback", () => {
         `import { beginRunWait } from ${JSON.stringify(budgetModule)};`,
         `fs.writeFileSync(${JSON.stringify(observedPath)}, process.env.FACTORY_RUN_WAITS_PATH ?? "");`,
         "const end = beginRunWait();",
-        "await Bun.sleep(9_000);",
+        "await Bun.sleep(2_600);",
         "end();",
       ].join("\n"),
     );

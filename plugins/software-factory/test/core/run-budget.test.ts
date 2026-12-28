@@ -76,6 +76,22 @@ describe("shared wait log", () => {
     expect(runWaitsMs(path.join(root, "missing.jsonl"), 2_300)).toBe(0);
   });
 
+  it("counts a wait its owner closed while being probed as dead", () => {
+    const root = makeTmp("run-waits-race-");
+    const waits = path.join(root, "waits.jsonl");
+    const event = (phase: string, id: string, at: number) =>
+      `${JSON.stringify({ phase, id, at })}\n`;
+    fs.writeFileSync(
+      waits,
+      event("start", "closes", 1_000) + event("start", "dies", 1_900),
+    );
+    const probe = (id: string) => {
+      if (id === "closes") fs.appendFileSync(waits, event("end", id, 1_800));
+      return false;
+    };
+    expect(runWaitsMs(waits, 2_000, probe)).toBe(800);
+  });
+
   it("counts overlapping waits in the shared log once", () => {
     const root = makeTmp("run-waits-overlap-");
     const waits = path.join(root, "waits.jsonl");

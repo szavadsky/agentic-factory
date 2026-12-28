@@ -254,6 +254,27 @@ function mergedWaitsMs(intervals: WaitInterval[]): number {
   return total + end - start;
 }
 
+/** Parses the log into closed intervals and still-open waits; undefined when there is none. */
+function readWaitLog(
+  waitsPath: string,
+): { open: Map<string, number>; intervals: WaitInterval[] } | undefined {
+  let text: string;
+  try {
+    text = fs.readFileSync(waitsPath, "utf8");
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === "ENOENT") return undefined;
+    throw error;
+  }
+  const open = new Map<string, number>();
+  const intervals: WaitInterval[] = [];
+  for (const line of text.split("\n")) {
+    const event = parseWaitEvent(line);
+    if (event === undefined) continue;
+    applyWaitEvent(open, event, intervals);
+  }
+  return { open, intervals };
+}
+
 /**
  * Total wait milliseconds recorded in `waitsPath` up to `now`: the union of
  * closed intervals plus open waits running to now while their owner is alive.
@@ -264,23 +285,17 @@ function mergedWaitsMs(intervals: WaitInterval[]): number {
 export function runWaitsMs(
   waitsPath: string,
   now: number = Date.now(),
+  isOwnerAlive: (id: string) => boolean = waitOwnerAlive,
 ): number {
-  let text: string;
-  try {
-    text = fs.readFileSync(waitsPath, "utf8");
-  } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === "ENOENT") return 0;
-    throw error;
-  }
-  const open = new Map<string, number>();
-  const intervals: WaitInterval[] = [];
-  for (const line of text.split("\n")) {
-    const event = parseWaitEvent(line);
-    if (event === undefined) continue;
-    applyWaitEvent(open, event, intervals);
-  }
+  let log = readWaitLog(waitsPath);
+  if (log === undefined) return 0;
+  const dead = new Set([...log.open.keys()].filter((id) => !isOwnerAlive(id)));
+  // An owner can close its wait and exit between the read and the probe, which
+  // is slow on macOS. A dead owner writes nothing more, so a second read is final.
+  if (dead.size > 0) log = readWaitLog(waitsPath) ?? log;
+  const { open, intervals } = log;
   for (const [id, start] of open) {
-    if (!waitOwnerAlive(id)) continue;
+    if (dead.has(id)) continue;
     const end = Math.max(start, now);
     if (end > start) intervals.push([start, end]);
   }
