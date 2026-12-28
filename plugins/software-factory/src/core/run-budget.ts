@@ -8,6 +8,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { getClock } from "./clock.js";
 import { makeLaunchScratchDir } from "./launch-scratch.js";
+import { hostOs } from "./os/index.js";
 import type {
   RunBudget,
   RunBudgetPart,
@@ -195,12 +196,7 @@ function waitOwnerPid(id: string): number | undefined {
 function waitOwnerAlive(id: string): boolean {
   const pid = waitOwnerPid(id);
   if (pid === undefined) return true;
-  try {
-    process.kill(pid, 0);
-    return true;
-  } catch (error) {
-    return (error as NodeJS.ErrnoException).code !== "ESRCH";
-  }
+  return hostOs().isProcessAlive(pid);
 }
 
 /** Parses one JSONL wait-event line, skipping blank or malformed lines. */
