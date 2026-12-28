@@ -77,7 +77,9 @@ function suiteTarget(cwd: string, command: string): SuiteTarget | undefined {
     return undefined;
   }
   const packageGates =
-    /\bgates\.sh\s+["']?([^\s"';&|]+)["']?\s+fast(?:\s|[;&|]|$)/.exec(command);
+    /\bgates.(?:sh|ts)\s+["']?([^\s"';&|]+)["']?\s+fast(?:\s|[;&|]|$)/.exec(
+      command,
+    );
   if (packageGates?.[1]) {
     const packageDir = path.resolve(cwd, packageGates[1]);
     const files = suiteFilesFor(packageDir, "fast");
