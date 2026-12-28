@@ -11,6 +11,7 @@ import {
 import type {
   FlowDefinition,
   Limits,
+  State,
   StepRecord,
 } from "../../src/kernel/types.js";
 import {
@@ -187,12 +188,33 @@ describe("next task order priority", () => {
     ];
     const state = derive(tasks, records, limits.flows);
     const nextOrder = actionSlugs(next(state, limits, new Set()));
-    const rankedOrder = [...nextOrder].sort(
-      (a, b) =>
-        taskLeasePriority(state.tasks[a]!, limits.flows, state.tasks) -
-        taskLeasePriority(state.tasks[b]!, limits.flows, state.tasks),
+    const rankOf = (slug: string) =>
+      taskLeasePriority(state.tasks[slug]!, limits.flows, state.tasks);
+    for (let index = 1; index < nextOrder.length; index += 1) {
+      expect(rankOf(nextOrder[index - 1]!)).toBeLessThan(
+        rankOf(nextOrder[index]!),
+      );
+    }
+  });
+
+  it("strictly orders distinct finite plan orders that floating-point compression would tie", () => {
+    const state = derive(
+      [task("alpha.zero", { order: 0 }), task("beta.tiny", { order: 1e-20 })],
+      [],
+      limits.flows,
     );
-    expect(rankedOrder).toEqual(nextOrder);
+    expect(actionSlugs(next(state, limits, new Set()))).toEqual([
+      "alpha.zero",
+      "beta.tiny",
+    ]);
+    const zero = state.tasks["alpha.zero"]!;
+    const tiny = state.tasks["beta.tiny"]!;
+    expect(taskLeasePriority(zero, limits.flows, state.tasks)).toBeLessThan(
+      taskLeasePriority(tiny, limits.flows, state.tasks),
+    );
+    expect(taskLeasePriority(zero, limits.flows)).toBeLessThan(
+      taskLeasePriority(tiny, limits.flows),
+    );
   });
 
   it("encodes repair, started depth, unstarted order, default, and tester bands for extreme depths and orders", () => {
@@ -211,6 +233,7 @@ describe("next task order priority", () => {
         phase: string;
         order: number;
       }>,
+      orders?: readonly number[],
     ) =>
       taskLeasePriority(
         {
@@ -221,6 +244,11 @@ describe("next task order priority", () => {
           ...patch,
         },
         flows,
+        orders === undefined
+          ? undefined
+          : (Object.fromEntries(
+              orders.map((order, index) => [`order-${index}`, { order }]),
+            ) as unknown as State["tasks"]),
       );
     const repair = taskRank({
       type: CICD_REPAIR_TYPE,
@@ -246,8 +274,8 @@ describe("next task order priority", () => {
       [0, 1],
       [1e100, Number.MAX_VALUE],
     ] as const) {
-      const low = taskRank({ order: lo });
-      const high = taskRank({ order: hi });
+      const low = taskRank({ order: lo }, [lo, hi]);
+      const high = taskRank({ order: hi }, [lo, hi]);
       expect(low).toBeLessThan(high);
       expect(high).toBeLessThan(DEFAULT_LEASE_PRIORITY);
       expect(low).toBeGreaterThan(shallow);

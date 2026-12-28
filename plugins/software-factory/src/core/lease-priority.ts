@@ -27,3 +27,43 @@ export function resolveLeasePriority(
 ): number {
   return priority ?? leasePriorityFromEnv(env);
 }
+
+/** A raw order or a plan carrying an optional order. */
+type OrderSource =
+  number | { readonly order?: number | null } | null | undefined;
+
+function finiteOrder(source: OrderSource): number | undefined {
+  const order = typeof source === "number" ? source : source?.order;
+  return typeof order === "number" && Number.isFinite(order)
+    ? order
+    : undefined;
+}
+
+/** Ranks distinct finite plan orders in ascending order into (0, 1). */
+export function planOrderRanks(
+  sources: Iterable<OrderSource>,
+): Map<number, number> {
+  const orders = [
+    ...new Set(
+      Array.from(sources, finiteOrder).filter(
+        (order): order is number => order !== undefined,
+      ),
+    ),
+  ].sort((a, b) => a - b);
+  const count = orders.length;
+  return new Map(
+    orders.map((order, index): [number, number] => [
+      order,
+      (index + 1) / (count + 1),
+    ]),
+  );
+}
+
+/** Returns the normalized rank for an order, or 1 when missing or non-finite. */
+export function orderRankFor(
+  source: OrderSource,
+  ranks: ReadonlyMap<number, number>,
+): number {
+  const order = finiteOrder(source);
+  return order === undefined ? 1 : (ranks.get(order) ?? 1);
+}

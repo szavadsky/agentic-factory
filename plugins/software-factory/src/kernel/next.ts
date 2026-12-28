@@ -1,3 +1,4 @@
+import { orderRankFor, planOrderRanks } from "../core/lease-priority.js";
 import { makeCause } from "./cause.js";
 import { CICD_REPAIR_TYPE } from "./cicd-repair-types.js";
 import { milestoneMembers } from "./derive/shared.js";
@@ -178,16 +179,20 @@ const ORDER_WIDTH = 0.25;
 const DEPTH_STEP = 1;
 
 /**
- * Compress a finite `order` into [0, 1] with log1p so large magnitudes stay
- * inside their priority band while preserving sign and relative order. Missing
- * or non-finite orders sort last (1); zero sits at the midpoint (0.5).
+ * Order offset within a lease-priority band, scaled by `ORDER_WIDTH` so
+ * explicit plan orders sort earlier than missing ones without crossing bands.
+ * With `tasks`, rank the order against their plan orders; otherwise use the
+ * task's stored `orderRank`, falling back to ranking its order alone.
  */
-function orderFraction(order: number | undefined): number {
-  if (order === undefined || !Number.isFinite(order)) return 1;
-  if (order === 0) return 0.5;
-  const log = Math.log1p(Math.abs(order));
-  const scaled = log / (1 + log);
-  return order > 0 ? 0.5 + 0.5 * scaled : 0.5 - 0.5 * scaled;
+function orderOffset(
+  task: Pick<TaskState, "order" | "orderRank">,
+  tasks?: State["tasks"],
+): number {
+  const ranks = planOrderRanks(tasks ? Object.values(tasks) : [task]);
+  const rank = tasks
+    ? orderRankFor(task.order, ranks)
+    : (task.orderRank ?? orderRankFor(task.order, ranks));
+  return ORDER_WIDTH * rank;
 }
 
 /**
@@ -196,10 +201,13 @@ function orderFraction(order: number | undefined): number {
  * work (`STARTED_LEASE_BASE`, minus `DEPTH_STEP` per step of flow depth),
  * merge-side unstarted work (`MERGE_SIDE_LEASE_BASE`), planned work
  * (`PLAN_LEASE_BASE`), and tester work (`TESTER_LEASE_PRIORITY`). Each band
- * adds `ORDER_WIDTH * orderFraction(order)` so finite explicit orders sort
- * earlier than missing or non-finite ones without crossing bands; negative
- * flow depths clamp to zero. `tasks` resolves whether an unstarted `base:`
- * task's base is parked; when omitted, such a task counts as merge-side.
+ * adds `orderOffset(task, tasks)`, the task's plan-order rank scaled by
+ * `ORDER_WIDTH` so explicit orders sort earlier than missing ones without
+ * crossing bands; negative flow depths clamp to zero. When `tasks` is passed,
+ * the rank uses its plan orders, otherwise `task.orderRank` is used with a
+ * fallback to the task's own order. `tasks` also resolves whether an
+ * unstarted `base:` task's base is parked; when omitted, such a task counts as
+ * merge-side.
  */
 export function taskLeasePriority(
   task: Pick<
@@ -209,6 +217,7 @@ export function taskLeasePriority(
     | "phase"
     | "flow"
     | "order"
+    | "orderRank"
     | "base"
     | "gateFix"
     | "pendingSignal"
@@ -216,19 +225,19 @@ export function taskLeasePriority(
   flows: Record<string, FlowDefinition>,
   tasks?: State["tasks"],
 ): number {
-  const orderOffset = ORDER_WIDTH * orderFraction(task.order);
+  const offset = orderOffset(task, tasks);
   if (task.type === CICD_REPAIR_TYPE) return REPAIR_LEASE_PRIORITY;
   if (task.started === true) {
     return (
       STARTED_LEASE_BASE -
       DEPTH_STEP * Math.max(0, flowDepth(task, flows)) +
-      orderOffset
+      offset
     );
   }
   if (isMergeSideWork(task, tasks)) {
-    return MERGE_SIDE_LEASE_BASE + orderOffset;
+    return MERGE_SIDE_LEASE_BASE + offset;
   }
-  return PLAN_LEASE_BASE + orderOffset;
+  return PLAN_LEASE_BASE + offset;
 }
 
 /**

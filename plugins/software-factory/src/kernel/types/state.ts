@@ -99,6 +99,8 @@ export interface TaskState {
   epic?: string;
   /** The task file's plan start sequence, copied so dispatch orders ready work across epics. */
   order?: number;
+  /** Normalized ordinal of `order` among the plan's distinct finite orders, for lease priority. */
+  orderRank?: number;
   /** The task file's milestone, copied so dep consumers resolve milestone deps from state. */
   milestone?: string;
   /** The task's dependency edges, copied so dispatch can order ready work. */
