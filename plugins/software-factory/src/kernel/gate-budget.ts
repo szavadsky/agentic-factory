@@ -76,12 +76,19 @@ function suiteTarget(cwd: string, command: string): SuiteTarget | undefined {
     }
     return undefined;
   }
-  const packageGates =
-    /\bgates.(?:sh|ts)\s+["']?([^\s"';&|]+)["']?\s+fast(?:\s|[;&|]|$)/.exec(
-      command,
-    );
-  if (packageGates?.[1]) {
-    const packageDir = path.resolve(cwd, packageGates[1]);
+  const tokens = command
+    .split(/\s+/)
+    .map((token) => token.replace(/^["']|["']$/, ""));
+  const gatesAt = tokens.findIndex((token) =>
+    /(?:^|[\\/])gates\.(?:sh|ts)$/.test(token),
+  );
+  const packageGatesDir =
+    gatesAt >= 0 && tokens[gatesAt + 2] === "fast"
+      ? tokens[gatesAt + 1]
+      : undefined;
+  if (packageGatesDir) {
+    const packageDir = path.resolve(cwd, packageGatesDir);
+
     const files = suiteFilesFor(packageDir, "fast");
     if (files) {
       return {
