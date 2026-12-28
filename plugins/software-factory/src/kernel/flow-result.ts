@@ -17,6 +17,7 @@ import type { TaskActionResult } from "./flow-state.js";
 import {
   branchSyncDue,
   recordSyncConflict,
+  recordSyncRefusal,
   syncTaskBranch,
 } from "./flow-sync.js";
 import type { TaskMeta } from "./flow-types.js";
@@ -401,7 +402,10 @@ async function settleGates(
       await recordSyncConflict(runtime, meta, synced.paths);
       return {};
     }
-    if (synced.kind === "refused") return {};
+    if (synced.kind === "refused") {
+      await recordSyncRefusal(runtime, meta, synced.detail);
+      return {};
+    }
   }
   // QA may accept the very tree the preceding checks judged. Its own edits
   // change the tree, so they still gate before the reviewer reads them.

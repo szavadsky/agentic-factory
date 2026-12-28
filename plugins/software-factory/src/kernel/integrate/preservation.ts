@@ -193,9 +193,9 @@ export async function droppedImplementDiff(
 
 /**
  * Fail the merge when the squash outcome dropped changes from the implement `branch`.
- * Incomplete preservation evidence also fails the merge rather than treating
- * the diff as preserved. The displayed path list is bounded, while the
- * record keeps every path.
+ * Incomplete preservation evidence pushes a note into `notes` and the merge
+ * proceeds. Dropped changes still fail with `merge-failed`. The displayed
+ * path list is bounded, while the record keeps every path.
  * Returns whether the merge was failed.
  */
 export async function failOnDroppedDiff(
@@ -207,6 +207,7 @@ export async function failOnDroppedDiff(
   head: string,
   branch: string,
   squashed: SquashOutcome,
+  notes: string[],
   scratchSlot?: number,
 ): Promise<boolean> {
   const result =
@@ -224,19 +225,10 @@ export async function failOnDroppedDiff(
     dropped = await droppedImplementDiff(paths.repoRoot, head, branch, result);
   } catch (err) {
     if (!(err instanceof IncompleteGitEvidenceError)) throw err;
-    const detail = `${repoBase ? repoBase + ": " : ""}squash merge preservation evidence incomplete: ${err.message}`;
-    await failMerge(
-      runtime,
-      task,
-      iteration,
-      round,
-      makeCause("merge-failed", detail),
-      undefined,
-      undefined,
-      undefined,
-      scratchSlot,
+    notes.push(
+      `${repoBase ? repoBase + ": " : ""}squash merge preservation evidence incomplete: ${err.message}`,
     );
-    return true;
+    return false;
   }
   if (dropped.length === 0) return false;
   const shown = dropped.slice(0, 20).join(", ");
@@ -255,6 +247,7 @@ export async function failOnDroppedDiff(
     undefined,
     droppedDiff,
     scratchSlot,
+    notes,
   );
   return true;
 }

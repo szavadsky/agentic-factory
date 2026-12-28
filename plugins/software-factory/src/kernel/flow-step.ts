@@ -32,6 +32,7 @@ import {
   branchSyncDue,
   conflictedRepos,
   recordSyncConflict,
+  recordSyncRefusal,
   syncTaskBranch,
 } from "./flow-sync.js";
 import { turnTimeouts } from "./flow-timeouts.js";
@@ -157,21 +158,22 @@ async function initialConflict(
 }
 
 /**
- * Every turn starts from a tree that includes the current goal head. A clean
- * merge is committed and recorded as the turn's baseline. A conflict on a
- * productive (dev) step stays in flight for this turn to resolve; a verdict
- * turn cannot edit the tree it judges, so the flow gets one extra dev turn
- * instead. An already-up-to-date head merges nothing, a dirty tree is committed
- * by the sync first.
+ * Syncs the turn's worktree to the goal head; a refused sync waits for the stopped-task settler.
  */
 async function syncTurn(run: StepRun): Promise<TaskActionResult | undefined> {
   if (run.resolveStep || run.pendingResolve) return undefined;
+  if (run.state.syncRetry) return undefined;
   if (!(await branchSyncDue(run.runtime, run.task))) return undefined;
   const meta = taskMeta(run.task, run.state, run.iteration);
   const synced = await syncTaskBranch(run.runtime, meta, run.ensured, {
     recordCurrent: run.keptBranch && run.state.turns === 0,
   });
-  if (synced.kind === "refused") return {};
+  if (synced.kind === "refused") {
+    // The stopped-task settler answers the refusal even while the worktree still refuses.
+    if (isStoppedTaskSettlerStep(run.step)) return undefined;
+    await recordSyncRefusal(run.runtime, meta, synced.detail);
+    return {};
+  }
   if (synced.kind === "conflict") {
     if (isVerdictStep(run.step)) {
       await recordSyncConflict(run.runtime, meta, synced.paths);

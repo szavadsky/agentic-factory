@@ -133,6 +133,14 @@ describe("settler signal fragments", () => {
     },
     {
       signal: {
+        kind: "conflict",
+        evidence:
+          "branch sync refused: refusing to merge a worktree with files with conflict markers: clash.txt",
+      },
+      key: "sync-refused",
+    },
+    {
+      signal: {
         kind: "merge-failed",
         evidence: "merge-failed: landing refused",
       },

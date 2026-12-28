@@ -35,6 +35,7 @@ import type {
   TaskFile,
   TaskPhase,
 } from "./types.js";
+import { isNonAuthoringVerdictStep } from "./verdict-edit.js";
 
 /** Script records that never move the phase or count a turn. */
 const FREE_STEPS = new Set([
@@ -53,12 +54,25 @@ function advanceVerdictTree(state: ReduceState, rec: StepRecord): void {
   }
 }
 
+/** A refused sync stays settled until an authoring turn has run to clear it. */
+function clearSyncRetryOnAuthoringTurn(
+  context: ReduceContext,
+  state: ReduceState,
+  rec: StepRecord,
+): void {
+  if (rec.actor !== "agent") return;
+  const index = context.flowIndex.get(rec.step);
+  const step = index === undefined ? undefined : context.steps[index];
+  if (!isNonAuthoringVerdictStep(step, rec.step)) state.syncRetry = false;
+}
+
 /** One record's rule: commit/base-advance facts, script phases, or an agent turn. */
 function applyRecord(
   context: ReduceContext,
   state: ReduceState,
   rec: StepRecord,
 ): void {
+  clearSyncRetryOnAuthoringTurn(context, state, rec);
   if (rec.step === "commit") {
     state.lastTree = rec.tree ?? state.lastTree;
     // Mechanical commits (settle merges, sync commits) move the tree without
@@ -163,6 +177,8 @@ function finishReduction(
       ? undefined
       : (state.gateFix && state.gateLastCall) || undefined,
     verdictEdit: state.verdictEdit,
+    syncRetry:
+      terminal || state.park ? undefined : state.syncRetry || undefined,
     pendingSignal:
       terminal || state.park ? undefined : (state.pendingSignal ?? undefined),
   };

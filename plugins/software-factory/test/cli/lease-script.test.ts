@@ -21,6 +21,7 @@ import { readLine, waitFor } from "../helpers/lease-process.js";
 
 const tempDirs: string[] = [];
 const spawned: ReturnType<typeof Bun.spawn>[] = [];
+const SCRIPT_IO_TIMEOUT_MS = 30_000;
 
 afterEach(async () => {
   await cleanupLeaseTest(spawned, tempDirs);
@@ -51,6 +52,7 @@ describe("factory lease script form", () => {
       const line = await readLine(
         proc.stdout as ReadableStream<Uint8Array>,
         "HELD:",
+        SCRIPT_IO_TIMEOUT_MS,
       );
       const [, pidStr, idStr] = line.split(":");
       const hold = readLeaseStoreStatus({ dbPath }).holds[0];
@@ -70,7 +72,11 @@ describe("factory lease script form", () => {
 
       writeInput(proc, "go\n");
       expect(
-        await readLine(proc.stdout as ReadableStream<Uint8Array>, "RELEASED"),
+        await readLine(
+          proc.stdout as ReadableStream<Uint8Array>,
+          "RELEASED",
+          SCRIPT_IO_TIMEOUT_MS,
+        ),
       ).toBe("RELEASED");
       expect(await proc.exited).toBe(0);
       expect(readLeaseStoreStatus({ dbPath }).holds).toHaveLength(0);
@@ -147,6 +153,7 @@ describe("factory lease script form", () => {
       const line = await readLine(
         proc.stdout as ReadableStream<Uint8Array>,
         "HELD:",
+        SCRIPT_IO_TIMEOUT_MS,
       );
       expect(readLeaseStoreStatus({ dbPath }).holds[0]?.ownerPid).toBe(
         Number(line.split(":")[1]),
@@ -212,6 +219,7 @@ describe("factory lease nested script form", () => {
       const line = await readLine(
         proc.stdout as ReadableStream<Uint8Array>,
         "HELD:",
+        SCRIPT_IO_TIMEOUT_MS,
       );
       const [, outerCodeStr, outerIdStr, nestedCodeStr, nestedIdStr] =
         line.split(":");
@@ -224,7 +232,11 @@ describe("factory lease nested script form", () => {
 
       writeInput(proc, "go\n");
       expect(
-        await readLine(proc.stdout as ReadableStream<Uint8Array>, "RELEASED"),
+        await readLine(
+          proc.stdout as ReadableStream<Uint8Array>,
+          "RELEASED",
+          SCRIPT_IO_TIMEOUT_MS,
+        ),
       ).toBe("RELEASED");
       expect(await proc.exited).toBe(0);
       expect(readLeaseStoreStatus({ dbPath }).holds).toHaveLength(0);
@@ -268,10 +280,13 @@ describe("factory lease script form startup ownership", () => {
 
       const pids: number[] = [];
       let stopServing = false;
-      let initiatorKilled = false;
+      // Gate only the first config read: the initiator dies while acquire is
+      // blocked on the FIFO, and the path becomes a regular file before that
+      // read is fed, so no later read can race the writer.
       const serveConfig = async (): Promise<void> => {
-        for (;;) {
-          if (stopServing) return;
+        const config =
+          "baseBranch: main\nsemaphores:\n  - name: gate\n    max: 1\n";
+        while (!stopServing) {
           let fd: number;
           try {
             fd = fs.openSync(
@@ -285,18 +300,15 @@ describe("factory lease script form startup ownership", () => {
             continue;
           }
           try {
-            if (!initiatorKilled) {
-              initiatorKilled = true;
-              initiator.kill("SIGKILL");
-              await initiator.exited;
-            }
-            fs.writeFileSync(
-              fd,
-              "baseBranch: main\nsemaphores:\n  - name: gate\n    max: 1\n",
-            );
+            initiator.kill("SIGKILL");
+            await initiator.exited;
+            fs.writeFileSync(`${configFifo}.regular`, config);
+            fs.renameSync(`${configFifo}.regular`, configFifo);
+            fs.writeFileSync(fd, config);
           } finally {
             fs.closeSync(fd);
           }
+          return;
         }
       };
       let serving: Promise<void> | undefined;

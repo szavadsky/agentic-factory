@@ -1,0 +1,1 @@
+A git-refused branch sync raises a `conflict` pending signal for the stopped-task settler instead of parking; an approved refusal stays skipped into the next authoring turn so it can clear the refusal and sync, and incomplete preservation evidence is noted on the merge instead of failing it.

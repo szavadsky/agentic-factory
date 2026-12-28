@@ -140,6 +140,8 @@ export interface TaskState {
   settlerCalls?: number;
   /** A mechanical signal awaiting its settler turn; the next action is `stopped-task-settler`. */
   pendingSignal?: PendingSignal;
+  /** Set after a refused sync is settled: the refused sync stays skipped through non-authoring turns and the next authoring turn's pre-step until an authoring turn has run to clear it. */
+  syncRetry?: boolean;
   /** The verdict-edit delta this task carries into its next settler turn. */
   verdictEdit?: VerdictEditDelta;
 }

@@ -166,7 +166,20 @@ export function judgedChecks(
     .at(-1);
 }
 
-/** Records a merge failure and removes the scratch worktrees of `scratchSlot` (every slot when undefined). */
+/** Appends optional notes to a merge failure cause's detail. */
+export function withMergeNotes(
+  cause: Cause,
+  notes: readonly string[] | undefined,
+): Cause {
+  if (!notes?.length) return cause;
+  const note = `note: ${notes.join("; ")}`;
+  return {
+    ...cause,
+    detail: cause.detail ? `${cause.detail}; ${note}` : note,
+  };
+}
+
+/** Records a merge failure with optional notes and removes the scratch worktrees of `scratchSlot` (every slot when undefined). */
 export async function failMerge(
   runtime: KernelRuntime,
   task: TaskFile,
@@ -177,11 +190,12 @@ export async function failMerge(
   testRuntimesFrom?: number,
   droppedDiff?: readonly string[],
   scratchSlot?: number,
+  mergeNotes?: readonly string[],
 ): Promise<void> {
   await removeMergeScratches(runtime, scratchSlot);
   await recordMerge(runtime, task, iteration, round, {
     ok: false,
-    cause,
+    cause: withMergeNotes(cause, mergeNotes),
     ...(checks ? { checks } : {}),
     ...(testRuntimesFrom !== undefined ? { testRuntimesFrom } : {}),
     ...(droppedDiff?.length ? { droppedDiff: [...droppedDiff] } : {}),

@@ -3,10 +3,11 @@
  * signal, so it renders only that signal's glossary line and verdict text.
  */
 import type { CauseKind } from "./types.js";
+import { isSyncRefusedEvidence } from "./pending-signal.js";
 
 /**
  * Every signal key with `include/stopped-task-settler/signal/<key>` and
- * `include/stopped-task-settler/verdict/<key>` fragments: the ten raised signals, with the
+ * `include/stopped-task-settler/verdict/<key>` fragments: each raised signal, with the
  * two `gates` evidence shapes split.
  */
 export const STOPPED_TASK_SETTLER_FRAGMENT_KEYS: readonly string[] = [
@@ -16,6 +17,7 @@ export const STOPPED_TASK_SETTLER_FRAGMENT_KEYS: readonly string[] = [
   "gates-merge",
   "infra",
   "conflict",
+  "sync-refused",
   "no-progress",
   "overflow",
   "invalid-outcome",
@@ -33,6 +35,8 @@ export function stoppedTaskSettlerSignalKey(
     return (evidence ?? "").startsWith("merge gates red")
       ? "gates-merge"
       : "gates-task";
+  if (kind === "conflict" && isSyncRefusedEvidence(evidence))
+    return "sync-refused";
   switch (kind) {
     case "empty-diff":
     case "change-requests-exhausted":

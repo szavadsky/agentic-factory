@@ -286,6 +286,7 @@ export async function appendFinish(
   },
   task: TaskFile,
   commit?: string,
+  cause?: Cause,
 ): Promise<void> {
   // A spike's report has one copy: the one its commit carries. The record
   // references `<commit>:<report path>` plus the checkout owning the commit;
@@ -298,6 +299,7 @@ export async function appendFinish(
     ok: true,
     commit,
     ...(finishReport ?? {}),
+    ...(cause ? { cause } : {}),
   });
 }
 

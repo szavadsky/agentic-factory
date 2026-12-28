@@ -1,0 +1,1 @@
+- `approve`: the branch is sufficient; skip the refused pre-step sync through verdict and check turns and into the next authoring turn (implement or tester) so it can clear the refusal and sync.

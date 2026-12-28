@@ -9,7 +9,10 @@ import { startFixRound } from "./derive-task-reject.js";
 import { clearEmptyFixStreak, setPark } from "./derive-task-state.js";
 import { applyAnswer } from "./derive-task-verdict.js";
 import type { ReduceContext, ReduceState } from "./derive-types.js";
-import { isLastStoppedTaskSettlerCall } from "./pending-signal.js";
+import {
+  isLastStoppedTaskSettlerCall,
+  isSyncRefusedEvidence,
+} from "./pending-signal.js";
 import type { StepRecord } from "./types.js";
 
 /**
@@ -49,6 +52,7 @@ export function applyStoppedTaskSettlerTurn(
   rec: StepRecord,
 ): void {
   const signal = state.pendingSignal;
+  const syncRefused = isSyncRefusedEvidence(signal?.evidence);
   const resume = state.signalResume;
   const lastCall = isLastStoppedTaskSettlerCall(
     context.flow,
@@ -75,6 +79,7 @@ export function applyStoppedTaskSettlerTurn(
   }
   const verdict = outcome.verdict;
   if (verdict === "approve") {
+    if (syncRefused) state.syncRetry = true;
     approveSignal(context, state, resume);
     return;
   }
@@ -90,6 +95,7 @@ export function applyStoppedTaskSettlerTurn(
       );
       return;
     }
+    if (syncRefused) state.syncRetry = true;
     if (signal.kind === "gates") {
       grantGateFix(context, state, resume);
       return;

@@ -53,6 +53,7 @@ export function createReduceState(
     resolveRan: false,
     pendingSignal: null,
     signalResume: null,
+    syncRetry: false,
     seen: new Map(),
     infraRepeatCount: 0,
     validateHasFindings: false,

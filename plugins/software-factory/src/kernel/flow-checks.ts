@@ -13,6 +13,7 @@ import { taskMeta } from "./flow-meta.js";
 import {
   branchSyncDue,
   recordSyncConflict,
+  recordSyncRefusal,
   syncTaskBranch,
 } from "./flow-sync.js";
 import type { TaskActionResult } from "./flow-state.js";
@@ -33,7 +34,8 @@ export async function runChecks(
   const meta = taskMeta(task, state, iteration);
   // A `nogit` type with no commits of its own delivers outside git: there is
   // no branch to keep current.
-  if (await branchSyncDue(runtime, task)) {
+  // A settler-approved refused sync stays skipped until an authoring turn has run to clear it.
+  if (!state.syncRetry && (await branchSyncDue(runtime, task))) {
     // A continuation's creation merge is also an advance with no turn of its
     // own, so its record is written even when the head is already contained.
     const synced = await syncTaskBranch(runtime, meta, ensured, {
@@ -43,7 +45,10 @@ export async function runChecks(
       await recordSyncConflict(runtime, meta, synced.paths);
       return {};
     }
-    if (synced.kind === "refused") return {};
+    if (synced.kind === "refused") {
+      await recordSyncRefusal(runtime, meta, synced.detail);
+      return {};
+    }
   }
   // Gate attribution never races an in-flight base check or recheck.
   await waitForInFlightBaseChecks(runtime.store.goalDir);

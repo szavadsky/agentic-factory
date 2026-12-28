@@ -19,6 +19,8 @@ export interface MergePlan {
   gateCwd: string;
   refMoves: RefMovePlan[];
   commit: string;
+  /** Notes from preparing the merge, for reporting alongside the landing. */
+  mergeNotes?: string[];
 }
 
 /** Refs moved back by a rollback and refs a concurrent move left unrecognized. */
@@ -34,7 +36,9 @@ export interface RollbackResult {
  * - failed = a merge failure record was already written
  */
 export type LandingOutcome =
-  { kind: "plan"; plan: MergePlan } | { kind: "finish" } | { kind: "failed" };
+  | { kind: "plan"; plan: MergePlan }
+  | { kind: "finish"; mergeNotes?: string[] }
+  | { kind: "failed" };
 
 export interface MergeResult {
   infra?: { kind: "infra"; cause: string; details?: string };

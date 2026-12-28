@@ -7,7 +7,7 @@
 import path from "node:path";
 
 import { makeCause } from "./cause.js";
-import { parkTask, recordBaseAdvance } from "./flow-meta.js";
+import { recordBaseAdvance } from "./flow-meta.js";
 import type { PendingResolve, TaskMeta, TaskSync } from "./flow-types.js";
 import { taskBranchAhead } from "./integrate/landing.js";
 import { scriptMeta } from "./record.js";
@@ -97,7 +97,6 @@ export async function syncTaskBranch(
     const detail = `${
       repos.length > 1 ? `${path.basename(refused.repoRoot)}: ` : ""
     }${refused.sync.detail}`;
-    await parkTask(runtime, meta, makeCause("conflict", detail));
     return { kind: "refused", head: primary.head, detail, repos };
   }
   if (repos.some(({ sync }) => sync.kind === "conflict")) {
@@ -140,6 +139,15 @@ function conflictPaths(repos: readonly RepoBranchSync[]): string[] {
   );
 }
 
+function syncRecordStart(meta: TaskMeta) {
+  return scriptMeta(meta.iteration, "sync", {
+    slug: meta.slug,
+    round: meta.round,
+    revision: meta.revision,
+    ...(meta.architect ? { architect: meta.architect } : {}),
+  });
+}
+
 /**
  * Records the conflict the extra dev turn resolves, naming every path, with
  * the display bounded to the first 20.
@@ -154,13 +162,20 @@ export async function recordSyncConflict(
       ? `${paths.slice(0, 20).join(", ")}, +${paths.length - 20} more`
       : paths.join(", ");
   const named = bounded || "git reported no unmerged paths";
-  await runtime.store.appendRecord(
-    scriptMeta(meta.iteration, "sync", {
-      slug: meta.slug,
-      round: meta.round,
-      revision: meta.revision,
-      ...(meta.architect ? { architect: meta.architect } : {}),
-    }),
-    { ok: false, cause: makeCause("base-conflict", named) },
-  );
+  await runtime.store.appendRecord(syncRecordStart(meta), {
+    ok: false,
+    cause: makeCause("base-conflict", named),
+  });
+}
+
+/** Records a refused branch sync without parking the task here. */
+export async function recordSyncRefusal(
+  runtime: KernelRuntime,
+  meta: TaskMeta,
+  detail: string,
+): Promise<void> {
+  await runtime.store.appendRecord(syncRecordStart(meta), {
+    ok: false,
+    cause: makeCause("conflict", detail),
+  });
 }
