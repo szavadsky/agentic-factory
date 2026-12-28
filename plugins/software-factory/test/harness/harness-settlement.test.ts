@@ -2,7 +2,9 @@ import { describe, expect, it, spyOn } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
 import { hostOs } from "../../src/core/os/index.js";
-import type { JobContainment } from "../../src/core/os/types.js";
+import type { JobContainment, OsProcess } from "../../src/core/os/types.js";
+import { newSeamId, seamMarker } from "../../src/core/seam-marker.js";
+import { endSeam, trackSeamGroup } from "../../src/core/seam-processes.js";
 import { AcpxTranscriptParser } from "../../src/harness/acpx/transcript.js";
 import { runPromptProcess } from "../../src/harness/acpx/turn/process.js";
 import { AcpxSeam } from "../../src/harness/acpx/turn/seam.js";
@@ -239,4 +241,44 @@ setInterval(() => {}, 1000);
       }
     },
   );
+
+  it("settles a seam clean when its last live anchor exits before its token is re-read", async () => {
+    const dir = makeTmp("seam-token-race-");
+    const seamId = newSeamId();
+    const release = trackSeamGroup(dir, 900, seamId);
+    let table: OsProcess[] = [
+      { pid: 900, ppid: 1, pgid: 900, seam: seamMarker(seamId) },
+    ];
+    const processes = spyOn(hostOs(), "processes").mockImplementation(
+      () => table,
+    );
+    let tokenReads = 0;
+    const startTime = spyOn(hostOs(), "processStartTime").mockImplementation(
+      (pid) => {
+        if (pid !== 900) return undefined;
+        tokenReads += 1;
+        if (tokenReads === 1) return "gone-start";
+        // The process exits between the fresh table read that still lists it
+        // and the start-token read that would prove its identity.
+        table = [];
+        return undefined;
+      },
+    );
+    const killGroup = spyOn(hostOs(), "killGroup").mockImplementation(() => {});
+    try {
+      await endSeam({
+        seamId,
+        pid: undefined,
+        roots: [],
+        abnormal: false,
+        release,
+      });
+      expect(killGroup.mock.calls).toEqual([]);
+      expect(tokenReads).toBeGreaterThanOrEqual(2);
+    } finally {
+      startTime.mockRestore();
+      processes.mockRestore();
+      killGroup.mockRestore();
+    }
+  });
 });

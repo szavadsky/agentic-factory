@@ -444,19 +444,13 @@ export function addCapturedProofTargets(
   }
 }
 
-function callSignals(
-  os: ReturnType<typeof hostOs>,
-  pgids: readonly number[],
-  signal: NodeJS.Signals,
-): void {
-  for (const pgid of pgids) os.killGroup(pgid, signal);
-}
-
 /**
  * Sends SIGTERM then SIGKILL to captured groups, reproving every group's
  * snapshot identity against a fresh observation before each signal. A group
  * that is absent or replaced is skipped; a live group whose ownership cannot
- * be proved is left alone and reported unresolved.
+ * be proved is left alone and reported unresolved. A snapshot where a group
+ * is `missing` is retried, so a process that exited between the table read and
+ * a start-token read is re-observed as `absent` instead of unresolved.
  */
 export async function terminateCapturedGroups(
   groups: readonly CapturedGroup[],
@@ -464,17 +458,22 @@ export async function terminateCapturedGroups(
   const byPgid = proofsByPgid(groups);
   if (byPgid.size === 0) return { unresolved: false };
   const os = hostOs();
-  const beforeTokens = new Map<number, string | undefined>();
-  const before = os.processes();
+  const statesFor = (list: readonly CapturedGroup[]) => {
+    let states = indexCapturedProofs(os.processes(), list).states;
+    for (let retries = 2; retries > 0; retries--) {
+      if (![...states.values()].includes("missing")) break;
+      states = indexCapturedProofs(os.processes(), list).states;
+    }
+    return states;
+  };
   let unresolved = false;
   const signalled: number[] = [];
-  for (const [pgid, proofs] of byPgid) {
-    const state = classifyGroup(proofs, pgid, before, beforeTokens);
+  for (const [pgid, state] of statesFor(groups)) {
     if (state === "missing") unresolved = true;
     if (state === "owned" && os.isGroupAlive(pgid)) signalled.push(pgid);
   }
   if (signalled.length === 0) return { unresolved };
-  callSignals(os, signalled, "SIGTERM");
+  for (const pgid of signalled) os.killGroup(pgid, "SIGTERM");
   const deadline = Date.now() + REAP_GRACE_MS;
   while (
     Date.now() < deadline &&
@@ -482,11 +481,8 @@ export async function terminateCapturedGroups(
   ) {
     await new Promise((resolve) => setTimeout(resolve, REAP_POLL_MS));
   }
-  const afterTokens = new Map<number, string | undefined>();
-  const after = os.processes();
-  for (const pgid of signalled) {
-    const proofs = byPgid.get(pgid) ?? [];
-    const state = classifyGroup(proofs, pgid, after, afterTokens);
+  const signalledProofs = signalled.flatMap((pgid) => byPgid.get(pgid) ?? []);
+  for (const [pgid, state] of statesFor(signalledProofs)) {
     if (state === "missing") unresolved = true;
     if (state === "owned" && os.isGroupAlive(pgid)) {
       os.killGroup(pgid, "SIGKILL");
