@@ -1,0 +1,174 @@
+/**
+ * The tests runner's run-limit decision: use the run budget handed down by
+ * the gate when there is one, otherwise compute it from the persisted
+ * durations, the selected test files, the workers and the measured host
+ * speed. Legacy `FACTORY_SUITE_TIMEOUT_SEC` and gate-deadline bounds still
+ * cap the wall when set, and the sweep's finished durations are recorded back
+ * to the durable store after the run.
+ */
+import fs from "node:fs";
+import path from "node:path";
+import { errorMessage } from "../src/core/text.js";
+import {
+  formatDurationSec,
+  formatRunBudget,
+  readRunBudgetEnv,
+  type RunBudget,
+} from "../src/core/run-budget.js";
+import { computeSuiteLimit, type SuiteLimit } from "../src/core/suite-limit.js";
+import {
+  emptyTestDurations,
+  readTestDurations,
+  recordTestTimings,
+  resolveTestDurationsPath,
+} from "../src/core/test-durations.js";
+import { listTestFiles } from "../src/core/test-suites.js";
+import { walkFiles } from "../src/core/files.js";
+import { positiveSecEnv } from "./run-tests-env.js";
+import {
+  gateDeadlineMs,
+  remainingSuiteTimeoutSec,
+} from "./run-tests-slot-admission.js";
+
+/** Whether one path argument names a test file bun can run. */
+export function isTestFileArg(arg: string): boolean {
+  return /\.test\.[cm]?[jt]sx?$/.test(arg);
+}
+
+/** The selected test files a computed limit counts. */
+export function testsForBudget(options: {
+  packageDir: string;
+  cwd: string;
+  forwarded: readonly string[];
+  expectedFiles: readonly string[] | undefined;
+  sweepingPackage: boolean;
+}): string[] {
+  if (options.expectedFiles !== undefined) return [...options.expectedFiles];
+  const explicit = options.forwarded.filter(isTestFileArg);
+  if (explicit.length > 0) return explicit;
+  const discovered: string[] = [];
+  for (const arg of options.forwarded) {
+    if (arg.startsWith("-")) continue;
+    const resolved = path.resolve(options.cwd, arg);
+    if (!fs.existsSync(resolved)) continue;
+    if (fs.statSync(resolved).isDirectory()) {
+      for (const file of walkFiles(resolved, isTestFileArg)) {
+        discovered.push(path.relative(options.cwd, file));
+      }
+    } else if (isTestFileArg(resolved)) {
+      discovered.push(path.relative(options.cwd, resolved));
+    }
+  }
+  if (discovered.length > 0) return discovered;
+  if (options.sweepingPackage) return listTestFiles(options.packageDir);
+  return walkFiles(options.cwd, isTestFileArg).map((file) =>
+    path.relative(options.cwd, file),
+  );
+}
+
+function capBudget(
+  budget: RunBudget,
+  limitMs: number,
+  name: string,
+): RunBudget {
+  if (limitMs >= budget.limitMs) return budget;
+  return {
+    version: 1,
+    limitMs,
+    parts: [...budget.parts, { name, value: formatDurationSec(limitMs) }],
+  };
+}
+
+export interface ResolvedRunWall {
+  budget: RunBudget;
+  /** Effective wall in seconds from this point on (never below 0.001). */
+  wallSec: number;
+}
+
+/**
+ * Resolves this runner's budget: handed down when present, else computed from
+ * durations, selected tests, workers and host speed. A malformed handed budget
+ * throws; a malformed duration history warns and counts all tests unknown.
+ */
+export function resolveRunWall(options: {
+  packageDir: string;
+  cwd: string;
+  forwarded: readonly string[];
+  expectedFiles: readonly string[] | undefined;
+  sweepingPackage: boolean;
+  workers: number;
+  hostSlowdown: number;
+  env?: NodeJS.ProcessEnv;
+  nowMs?: number;
+}): ResolvedRunWall {
+  const env = options.env ?? process.env;
+  let budget = readRunBudgetEnv(env);
+  if (budget === undefined) {
+    let durations = emptyTestDurations();
+    const storePath = resolveTestDurationsPath(options.cwd, env);
+    try {
+      durations = readTestDurations(storePath);
+    } catch (error) {
+      console.error(
+        `tests gate: duration history unreadable (${storePath}): ${errorMessage(error)}; counting selected tests unknown`,
+      );
+    }
+    const limit: SuiteLimit = computeSuiteLimit({
+      tests: testsForBudget({
+        packageDir: options.packageDir,
+        cwd: options.cwd,
+        forwarded: options.forwarded,
+        expectedFiles: options.expectedFiles,
+        sweepingPackage: options.sweepingPackage,
+      }),
+      durations,
+      workers: options.workers,
+      hostSlowdown: options.hostSlowdown,
+    });
+    budget = limit.budget;
+  }
+  const envCapSec = positiveSecEnv("FACTORY_SUITE_TIMEOUT_SEC", 0, env);
+  if (envCapSec > 0) {
+    budget = capBudget(budget, Math.round(envCapSec * 1000), "suiteTimeoutCap");
+  }
+  const wallSec = remainingSuiteTimeoutSec(
+    budget.limitMs / 1000,
+    env,
+    options.nowMs,
+  );
+  if (gateDeadlineMs(env) !== undefined) {
+    const deadlineCapMs = Math.max(1, Math.round(wallSec * 1000));
+    if (deadlineCapMs < budget.limitMs) {
+      budget = capBudget(budget, deadlineCapMs, "gateDeadlineCap");
+    }
+  }
+  return { budget, wallSec };
+}
+
+/** Prints the run limit and its parts as the run budget line. */
+export function printRunBudget(budget: RunBudget): void {
+  console.error(`tests gate: run budget ${formatRunBudget(budget)}`);
+}
+
+/**
+ * Persists the sweep's finished-file durations, recording failure as a
+ * warning so an advisory timing store never fails a test run.
+ */
+export function recordRunDurations(options: {
+  cwd: string;
+  timingsPath: string;
+  hostSlowdown: number;
+  env?: NodeJS.ProcessEnv;
+}): void {
+  try {
+    recordTestTimings({
+      storePath: resolveTestDurationsPath(options.cwd, options.env),
+      timingsPath: options.timingsPath,
+      hostSlowdown: options.hostSlowdown,
+    });
+  } catch (error) {
+    console.error(
+      `tests gate: could not record test durations: ${errorMessage(error)}`,
+    );
+  }
+}

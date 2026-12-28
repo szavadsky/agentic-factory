@@ -3,7 +3,7 @@ import { spawn, spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { suiteTaskConfig } from "../../scripts/run-tests-cached-core.js";
-import { loadSuites } from "../../scripts/test-suites.js";
+import { loadSuites } from "../../src/core/test-suites.js";
 import {
   cached,
   HIT,

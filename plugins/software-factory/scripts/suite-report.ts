@@ -19,7 +19,7 @@ import {
   parseJunit,
 } from "../src/core/checks/junit.js";
 import { errorMessage } from "../src/core/text.js";
-import { omitSkipped } from "./test-suites.js";
+import { omitSkipped } from "../src/core/test-suites.js";
 
 function toSlashes(file: string): string {
   return file.trim().replaceAll("\\", "/");

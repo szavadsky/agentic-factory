@@ -33,7 +33,29 @@ export function confirmationDeadline(
     timeoutSec,
     boundMs,
     expiresAtMs: startedAtMs + timeoutSec * 1000,
+    waitedMs: 0,
   };
+}
+
+/** Recorded wait time that does not count against the confirmation deadline. */
+function deadlineWaitedMs(deadline: ConfirmationDeadline): number {
+  return deadline.waitedMs ?? 0;
+}
+
+/** Remaining active confirmation deadline time in milliseconds. */
+export function deadlineRemainingMs(
+  deadline: ConfirmationDeadline,
+  now = Date.now(),
+): number {
+  return Math.max(0, deadline.expiresAtMs - now + deadlineWaitedMs(deadline));
+}
+
+/** Whether the shared confirmation deadline has expired. */
+export function deadlineExpired(
+  deadline: ConfirmationDeadline,
+  now = Date.now(),
+): boolean {
+  return deadlineRemainingMs(deadline, now) <= 0;
 }
 
 /** The advisory error returned when the shared confirmation deadline expires. */
@@ -42,7 +64,10 @@ export function deadlineExpiredError(
   deadline: ConfirmationDeadline,
   cause: string,
 ): DevPipelineError {
-  const elapsedMs = Date.now() - deadline.startedAtMs;
+  const elapsedMs = Math.max(
+    0,
+    Date.now() - deadline.startedAtMs - deadlineWaitedMs(deadline),
+  );
   return {
     error: `${kind} concern confirmation deadline expired: ${cause} after ${elapsedMs}ms exceeded the ${deadline.timeoutSec}s deadline`,
     couldNotStart: true,

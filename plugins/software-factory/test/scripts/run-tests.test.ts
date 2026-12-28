@@ -3,10 +3,12 @@ import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { MAX_TEST_WORKERS } from "../../scripts/run-tests-slot-admission.js";
 import { parseJunit } from "../../src/core/checks/junit.js";
 import { hostOs } from "../../src/core/os/index.js";
-import { acquireTestSlot } from "../../src/core/test-slots.js";
+import {
+  acquireTestSlot,
+  MAX_TEST_WORKERS,
+} from "../../src/core/test-slots.js";
 import { writeBunShim } from "../helpers/bun-shim.js";
 import { makeTmp } from "../helpers/tmp.js";
 

@@ -80,6 +80,8 @@ export interface ConfirmationDeadline {
   timeoutSec: number;
   boundMs: number;
   expiresAtMs: number;
+  /** Recorded wait milliseconds excluded from the deadline across attempts. */
+  waitedMs?: number;
 }
 
 /** Either a resolved gate catalog or the repo config surface that resolves one. */

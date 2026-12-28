@@ -69,7 +69,10 @@ including the full no-model suite).
 `bun run test:gate` runs the full suite; `bun run test` runs it directly.
 Each test file runs under its suite's `hangBoundSec`
 (`config/test-suites.json`); a case states a timeout of its own only when
-timing is what it asserts. The plugin manifest is
+timing is what it asserts. The whole run's limit is computed per run from
+recorded test durations, workers and measured host speed and handed down as
+a run budget, with a generous default for tests without a recorded duration.
+The plugin manifest is
 `.claude-plugin/plugin.json`.
 
 ## Layout

@@ -3,7 +3,7 @@
 import type { Finding, FindingOverflow } from "../core/checks/findings.js";
 import type { ProcessResult } from "../core/proc.js";
 import type { HostPlatform } from "../core/os/types.js";
-import { gateTimeoutSec } from "./gate-command.js";
+import { gateRunWallSec } from "./gate-command.js";
 import { gateEvidenceLines, gateStartCause } from "./gates-normalise.js";
 import { hostFault, killedSummary } from "./infra-gates.js";
 import type {
@@ -13,6 +13,7 @@ import type {
   GateCleanupFailure,
   GateLoad,
 } from "./gates-types.js";
+import type { RunBudget } from "../core/run-budget-types.js";
 import type { TestRunConditions } from "./run-conditions-types.js";
 import { GATE_WALL_MS_DETAIL } from "./test-runtimes-types.js";
 import type { GateConfig } from "./types.js";
@@ -108,6 +109,7 @@ export function gateDetails(
   testRuntimes?: Record<string, number>,
   testRunConditions?: TestRunConditions,
   cleanup?: GateCleanupFailure,
+  runBudget?: RunBudget,
 ): Record<string, unknown> {
   const details: Record<string, unknown> = {
     roots: [...roots],
@@ -118,7 +120,7 @@ export function gateDetails(
     details.kind = "infra";
     details.cause =
       fault === "timeout"
-        ? `timed out after ${gateTimeoutSec(gate, platform)}s`
+        ? `timed out after ${Number(gateRunWallSec(gate, platform, runBudget).toPrecision(4))}s`
         : fault === "killed"
           ? killedSummary(res)
           : gateStartCause(res.stderr, res.code ?? 1);

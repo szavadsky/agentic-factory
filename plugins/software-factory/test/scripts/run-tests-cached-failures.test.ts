@@ -84,7 +84,7 @@ describe("run-tests-cached", () => {
 describe("run-tests-cached launcher initialization", () => {
   for (const [how, module] of [
     ["statically", "turbo-cache"],
-    ["dynamically", "test-suites"],
+    ["dynamically", "run-tests-cached-core"],
   ] as const) {
     it(`reports a ${how} imported module throwing at load as infra with no junit`, () => {
       const pkg = miniPackage();

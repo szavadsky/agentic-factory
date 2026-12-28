@@ -1,10 +1,6 @@
 /**
- * The kernel's recovery for an open dev CI/CD concern when the repo configures
- * no `devPipeline`: re-run the tests the concern names in the raising worktree
- * to confirm them by kind (failing: still red; flaky: green on re-run;
- * too-slow: wall over the suite bound), skip confirmed files, and return
- * `cannot close` for unresolved reds or full-suite slowdowns, which opens
- * an emergency repair task.
+ * Recovery with no `devPipeline` re-runs named tests by kind, skips confirmed
+ * files, and returns `cannot close` for unresolved reds or full-suite slowdowns.
  */
 import fs from "node:fs";
 import path from "node:path";
@@ -12,8 +8,11 @@ import { makeLaunchScratchDir } from "../core/launch-scratch.js";
 import { hostOs } from "../core/os/index.js";
 import type { HostPlatform } from "../core/os/types.js";
 import { runProcess } from "../core/proc.js";
+import { RUN_WAITS_PATH_ENV, runWaitsMs } from "../core/run-budget.js";
 import {
   confirmationDeadline,
+  deadlineExpired,
+  deadlineRemainingMs,
   deadlineExpiredError as expiredError,
   suiteBoundMs,
 } from "./dev-cicd-deadline.js";
@@ -47,7 +46,6 @@ const RUN_TESTS = path.join("scripts", "run-tests.ts");
 const TEST_FILE = /[A-Za-z0-9_./@-]+\.test\.[cm]?[jt]sx?/g;
 /** Extra slack above a suite bound before killing a slow-test confirmation run. */
 const SLOW_TIMEOUT_SLACK_SEC = 0.5;
-
 interface TestTarget {
   worktreePath: string;
   runnerPath: string;
@@ -401,7 +399,7 @@ async function runFocusedTests(
   deadline: ConfirmationDeadline,
 ): Promise<FocusedRun | DevPipelineError> {
   const label = files.length > 0 ? files.join(", ") : "the full test suite";
-  const remainingSec = (deadline.expiresAtMs - Date.now()) / 1000;
+  const remainingSec = deadlineRemainingMs(deadline) / 1000;
   if (remainingSec <= 0) {
     return expiredError(kind, deadline, `starting the re-run of ${label}`);
   }
@@ -424,12 +422,23 @@ async function runFocusedTests(
   // so the next gate cannot read a report this re-run left behind.
   const tmp = makeLaunchScratchDir("factory-flaky-");
   try {
+    const waitsPath = path.join(tmp, "waits.jsonl");
+    fs.writeFileSync(waitsPath, "");
     const result = await runProcess({
       cmd: ["bun", RUN_TESTS, ...files],
       cwd: runnerDir,
-      env: { FACTORY_JUNIT_PATH: path.join(tmp, "junit.xml") },
-      timeoutSec: effectiveTimeoutSec,
+      env: {
+        FACTORY_JUNIT_PATH: path.join(tmp, "junit.xml"),
+        [RUN_WAITS_PATH_ENV]: waitsPath,
+      },
+      budget: {
+        limitMs: Math.round(effectiveTimeoutSec * 1000),
+        waitsPath,
+      },
     });
+    const waitedMs = runWaitsMs(waitsPath);
+    deadline.waitedMs = (deadline.waitedMs ?? 0) + waitedMs;
+    const activeDurationMs = Math.max(0, result.durationMs - waitedMs);
     const cleanupSuffix = result.cleanupUnresolved
       ? `; ${result.cleanupUnresolved}`
       : "";
@@ -440,16 +449,16 @@ async function runFocusedTests(
     if (result.timedOut) {
       if (
         kind === "too-slow" &&
-        result.durationMs > deadline.boundMs &&
-        Date.now() < deadline.expiresAtMs
+        activeDurationMs > deadline.boundMs &&
+        !deadlineExpired(deadline)
       ) {
         return {
           ok: false,
-          durationMs: result.durationMs,
+          durationMs: activeDurationMs,
           detail: `exceeded suite bound (${deadline.boundMs}ms)`,
         };
       }
-      if (Date.now() >= deadline.expiresAtMs) {
+      if (deadlineExpired(deadline)) {
         return {
           error: `${kind} concern re-run timed out after ${effectivePrintSec}s; ${expiredError(kind, deadline, `the re-run of ${label} timed out`).error}`,
           couldNotStart: true,
@@ -460,15 +469,15 @@ async function runFocusedTests(
         couldNotStart: true,
       };
     }
-    if (Date.now() >= deadline.expiresAtMs) {
+    if (deadlineExpired(deadline)) {
       return expiredError(kind, deadline, `the re-run of ${label} finished`);
     }
     if (result.code === 0) {
-      return { ok: true, durationMs: result.durationMs, detail: "" };
+      return { ok: true, durationMs: activeDurationMs, detail: "" };
     }
     return {
       ok: false,
-      durationMs: result.durationMs,
+      durationMs: activeDurationMs,
       detail: failureDetail(result),
     };
   } finally {

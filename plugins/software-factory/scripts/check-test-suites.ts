@@ -25,7 +25,7 @@ import {
   listTestFiles,
   loadSuites,
   suiteProblems,
-} from "./test-suites.js";
+} from "../src/core/test-suites.js";
 
 const pkg = path.resolve(process.argv[2] ?? ".");
 const suites = loadSuites(pkg);

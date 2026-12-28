@@ -35,12 +35,14 @@
  *
  * Cache dir: TURBO_CACHE_DIR, default ~/.cache/factory/turbo.
  *
- * A gate deadline the kernel exports as FACTORY_GATE_DEADLINE_AT_MS (epoch
- * ms) is translated here — and only here — into the inner runner's
- * FACTORY_SUITE_TIMEOUT_SEC budget: remaining seconds capped by a tighter
- * exported suite timeout. The value rides turbo's loose env through to the
- * task unhashed, so it never keys the cache; without a usable deadline the
- * environment is untouched and the runner's defaults apply.
+ * A run budget handed down by the kernel rides turbo's loose env unchanged
+ * to the inner runner, unhashed so it never keys the cache. A gate deadline
+ * exported as FACTORY_GATE_DEADLINE_AT_MS (epoch ms) without such a budget
+ * is still translated here — and only here — into the inner runner's
+ * FACTORY_SUITE_TIMEOUT_SEC as the legacy cap: remaining seconds capped by
+ * a tighter exported suite timeout. With neither a handed-down budget nor a
+ * usable deadline the environment is untouched and the runner's defaults
+ * apply.
  */
 import { randomUUID } from "node:crypto";
 import fs from "node:fs";
@@ -151,8 +153,8 @@ const turbo = guardInitialization("resolving the turbo binary", () =>
 if (turbo === undefined) fail("turbo is not installed; run bun install");
 
 const { listTestFiles, loadSuites, suiteProblems } = await importDependency(
-  "./test-suites.js",
-  () => import("./test-suites.js"),
+  "../src/core/test-suites.js",
+  () => import("../src/core/test-suites.js"),
 );
 const { deliverSuiteReport, formatSkippedOnlyFiles, selectedSuiteFiles } =
   await importDependency(

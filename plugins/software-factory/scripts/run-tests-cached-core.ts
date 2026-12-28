@@ -11,7 +11,7 @@ import path from "node:path";
 import { walkFiles } from "../src/core/files.js";
 import { hostOs } from "../src/core/os/index.js";
 import type { RunCacheState } from "../src/kernel/run-conditions-types.js";
-import type { TestSuite } from "./test-suites.js";
+import type { TestSuite } from "../src/core/test-suites.js";
 
 /** Files and trees every suite's result depends on. */
 const SHARED_INPUTS = [
@@ -215,9 +215,8 @@ export function settlementFailureMessage(
  * runner for a gate deadline at `nowMs`: the remaining seconds until the
  * deadline, capped by a tighter positive `FACTORY_SUITE_TIMEOUT_SEC` when
  * one is set. Undefined when the deadline is absent or unusable, so the
- * caller leaves the environment untouched and the runner's own defaults
- * apply (`DEFAULT_SUITE_TIMEOUT_SEC` for `--suite` runs). An already-passed deadline stays less
- * than or equal to zero.
+ * caller leaves the environment untouched and the runner's computed limit
+ * applies. An already-passed deadline stays less than or equal to zero.
  */
 export function suiteTimeoutSecFromGateDeadline(
   gateDeadlineAtMs: string | undefined,

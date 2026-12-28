@@ -4,7 +4,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { normalizeReportFile } from "../../scripts/suite-report.js";
 import { parseJunit } from "../../src/core/checks/junit.js";
-import { loadSuites } from "../../scripts/test-suites.js";
+import { loadSuites } from "../../src/core/test-suites.js";
 import { writeStubExecutable } from "../helpers/stub-exe.js";
 import { makeTmp } from "../helpers/tmp.js";
 import { report } from "./suite-report-helpers.js";

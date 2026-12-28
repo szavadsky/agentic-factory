@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
+import { pathToFileURL } from "node:url";
 import { FakeHarness, fakeTurnIdentity } from "../../src/harness/fake/index.js";
 import { CICD_REPAIR_TYPE } from "../../src/kernel/cicd-repair-types.js";
 import { readSkips } from "../../src/kernel/cicd-skip.js";
@@ -14,6 +15,7 @@ import {
   cleanupFallbackRepos,
   concern,
   fallbackRepos,
+  GATE_COMMAND,
   readLines,
   setup,
 } from "./dev-cicd-concern-flaky-fallback-helpers.js";
@@ -259,5 +261,58 @@ describe("dev CI/CD concern flaky runner lookup and fallback", () => {
 
     // the killed runner's worktree releases a moment after the wall on Windows, so cleanup must not race the lock
     await Bun.sleep(2_000);
+  });
+
+  it("excludes recorded waits from a focused recovery deadline", async () => {
+    const flowRepo = setupFlowRepo({
+      git: false,
+      gates: [{ id: "tests", command: GATE_COMMAND, timeoutSec: 2 }],
+    });
+    fallbackRepos.push(flowRepo.repo);
+    const runtime = await makeRuntime(
+      flowRepo.repo,
+      flowRepo.goal,
+      {},
+      { prepareIntegrationCheckout: false },
+    );
+    await writeTask(runtime, task("dev-1"));
+    const worktree = taskWorktreePath(runtime, "dev-1");
+    const runnerPath = path.join(worktree, "pkg/scripts/run-tests.ts");
+    const testPath = path.join(worktree, "pkg/test/a.test.ts");
+    const observedPath = path.join(
+      flowRepo.repo.dir,
+      "observed-recovery-wait.txt",
+    );
+    fs.mkdirSync(path.dirname(runnerPath), { recursive: true });
+    fs.mkdirSync(path.dirname(testPath), { recursive: true });
+    fs.writeFileSync(testPath, "");
+    const budgetModule = pathToFileURL(
+      path.resolve(import.meta.dir, "../../src/core/run-budget.ts"),
+    ).href;
+    fs.writeFileSync(
+      runnerPath,
+      [
+        `import fs from "node:fs";`,
+        `import { beginRunWait } from ${JSON.stringify(budgetModule)};`,
+        `fs.writeFileSync(${JSON.stringify(observedPath)}, process.env.FACTORY_RUN_WAITS_PATH ?? "");`,
+        "const end = beginRunWait();",
+        "await Bun.sleep(2_600);",
+        "end();",
+      ].join("\n"),
+    );
+    const res = await runDevPipeline(
+      runtime,
+      1,
+      concern("dev-1", "pkg/test/a.test.ts flakes"),
+      [],
+    );
+    expect(res.outcome).toBe("temporary workaround");
+    expect(res.record.cicdPipeline?.summary).toContain(
+      "green on attempt 1 of 2",
+    );
+    const waitsPath = fs.readFileSync(observedPath, "utf8").trim();
+    expect(waitsPath).not.toBe("");
+    expect(fs.existsSync(waitsPath)).toBe(false);
+    expect(fs.existsSync(path.dirname(waitsPath))).toBe(false);
   });
 });

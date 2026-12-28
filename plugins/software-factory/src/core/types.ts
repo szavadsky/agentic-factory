@@ -5,6 +5,7 @@
 
 import type { Writable } from "node:stream";
 import type { SandboxCommand } from "./os/types.js";
+import type { RunBudgetWatch } from "./run-budget-types.js";
 
 /** Options one child environment is built from. */
 export interface ChildEnvOptions {
@@ -48,6 +49,8 @@ export interface RunProcessOptions {
   /** Values the caller sets explicitly; an `undefined` value deletes the name even when the inherited environment carries it. */
   env?: Record<string, string | undefined>;
   timeoutSec?: number;
+  /** Active run-time limit with shared recorded waits excluded. */
+  budget?: RunBudgetWatch;
   maxOutputBytes?: number;
   /** Written then closed; without it stdin closes at once. */
   stdin?: string;

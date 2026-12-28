@@ -8,21 +8,14 @@
 import fs from "node:fs";
 import path from "node:path";
 import { parse } from "yaml";
-import { walkFiles } from "../src/core/files.js";
-import { hostOs } from "../src/core/os/index.js";
+import { walkFiles } from "./files.js";
+import { hostOs } from "./os/index.js";
+import type { TestSuite } from "./test-suites-types.js";
+
+export type { TestSuite } from "./test-suites-types.js";
 
 /** The suite that holds the risk-covering tests inside the minimum budget. */
 export const FAST_SUITE = "fast";
-
-export interface TestSuite {
-  name: string;
-  /** One line: the behaviour the suite's tests pin. */
-  description: string;
-  /** Per-case timeout of the suite's files (test/setup/hang-bound.ts). */
-  hangBoundSec: number;
-  /** Package-relative, forward-slash paths of the suite's test files. */
-  files: string[];
-}
 
 /** Reads the manifest of the package at `pkg`. */
 export function loadSuites(pkg: string): TestSuite[] {

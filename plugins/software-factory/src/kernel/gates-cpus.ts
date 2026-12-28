@@ -2,9 +2,7 @@
 
 import os from "node:os";
 import type { Semaphores } from "../core/semaphores.js";
-
-/** The environment variable a gate's runner reads as its worker budget. */
-export const GATE_CPUS_ENV = "FACTORY_GATE_CPUS";
+import { GATE_CPUS_ENV } from "../core/test-slots.js";
 
 /**
  * The share of the host one gate command may use: its cores divided by the

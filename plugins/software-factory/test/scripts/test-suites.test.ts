@@ -2,7 +2,7 @@ import { describe, expect, it } from "bun:test";
 import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
-import { suiteProblems, type TestSuite } from "../../scripts/test-suites.js";
+import { suiteProblems, type TestSuite } from "../../src/core/test-suites.js";
 import { makeTmp } from "../helpers/tmp.js";
 
 const PKG = path.resolve(import.meta.dir, "../..");

@@ -32,6 +32,10 @@ import type { Readable } from "node:stream";
 import { isWindowsPath } from "../src/core/checks/paths.js";
 import { hostOs } from "../src/core/os/index.js";
 import { stampScratchOwner } from "../src/core/scratch-owner.js";
+import {
+  TEST_DURATIONS_PATH_ENV,
+  testDurationsPath,
+} from "../src/core/test-durations.js";
 import { errorMessage, escapeRegExp } from "../src/core/text.js";
 import { gateArtifactRoot, gateTreeRoot } from "../src/kernel/gate-roots.js";
 import { ANSI } from "../src/kernel/gates-normalise.js";
@@ -247,6 +251,9 @@ async function runScript(
 async function main(): Promise<number> {
   const [packageArg, gateArg] = process.argv.slice(2);
   const pkg = path.resolve(packageArg || path.resolve(import.meta.dir, ".."));
+  if (!process.env[TEST_DURATIONS_PATH_ENV]?.trim()) {
+    process.env[TEST_DURATIONS_PATH_ENV] = testDurationsPath(pkg);
+  }
   const commands = gateCommands(gateArg || "all");
   const cwd = process.cwd();
   process.env.FACTORY_REPO_ROOT = gateArtifactRoot(cwd);

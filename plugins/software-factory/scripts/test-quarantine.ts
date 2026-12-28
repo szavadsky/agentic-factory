@@ -7,7 +7,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import type { HostPlatform } from "../src/core/os/types.js";
-import type { TestSuite } from "./test-suites.js";
+import type { TestSuite } from "../src/core/test-suites.js";
 import type {
   QuarantineEntry,
   TestQuarantine,

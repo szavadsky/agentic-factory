@@ -5,7 +5,12 @@
  * list applied to its file selection must not leak into a nested runner);
  * those names are deleted explicitly via `testEnvSet`'s `undefined` values.
  */
-import { HOST_SPEED_PATH_ENV } from "../src/core/host-speed.js";
+import {
+  HOST_SPEED_MEASUREMENT_ENV,
+  HOST_SPEED_PATH_ENV,
+} from "../src/core/host-speed.js";
+import { RUN_BUDGET_ENV, RUN_WAITS_PATH_ENV } from "../src/core/run-budget.js";
+import { TEST_DURATIONS_PATH_ENV } from "../src/core/test-durations.js";
 import {
   TEST_SLOT_HELD_ENV,
   TEST_SLOT_RUNNER_ENV,
@@ -45,6 +50,10 @@ export function testEnvSet(): Record<string, string | undefined> {
     FACTORY_SETTLEMENT_PATH: undefined,
     FACTORY_SETTLEMENT_TOKEN: undefined,
     [HOST_SPEED_PATH_ENV]: undefined,
+    [HOST_SPEED_MEASUREMENT_ENV]: undefined,
+    [RUN_BUDGET_ENV]: undefined,
+    [RUN_WAITS_PATH_ENV]: undefined,
+    [TEST_DURATIONS_PATH_ENV]: undefined,
     [SKIP_TESTS_ENV]: undefined,
     [SKIP_EXCEPT_ENV]: undefined,
     [TEST_SLOT_HELD_ENV]: undefined,

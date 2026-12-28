@@ -18,6 +18,7 @@ import {
   endSeam,
   trackSeamGroup,
 } from "../src/core/seam-processes.js";
+import { normalizeTestFile } from "../src/core/test-durations.js";
 import type { CapturedGroup } from "../src/core/types.js";
 import { testEnvSet } from "./run-tests-env.js";
 import { retryDeadlineAt } from "./run-tests-wall.js";
@@ -65,12 +66,6 @@ function timingFiles(timingsPath: string): string[] {
   }
 }
 
-/** A timing-file path as gate messages show it: no leading `./`, `/` separators. */
-function normalizeTimingPath(file: string): string {
-  const slashed = file.replace(/\\/g, "/");
-  return slashed.startsWith("./") ? slashed.slice(2) : slashed;
-}
-
 /**
  * Report that the suite deadline stopped the run, with the slowest finished
  * files and the selected files that never finished, when either is known.
@@ -82,9 +77,9 @@ export function reportSuiteDeadline(
 ): void {
   console.error(`tests gate: suite deadline ${timeoutSec}s exceeded`);
   const slowest = slowestFiles(timingsPath, 5);
-  const finished = new Set(timingFiles(timingsPath).map(normalizeTimingPath));
+  const finished = new Set(timingFiles(timingsPath).map(normalizeTestFile));
   const unfinished = candidates.filter(
-    (file) => !finished.has(normalizeTimingPath(file)),
+    (file) => !finished.has(normalizeTestFile(file)),
   );
   if (slowest.length === 0 && unfinished.length === 0) return;
   const slowestText = slowest

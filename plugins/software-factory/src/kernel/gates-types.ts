@@ -4,6 +4,7 @@ import type { Finding, FindingOverflow } from "../core/checks/findings.js";
 import type { CheckResult } from "../core/checks/types.js";
 import type { Os } from "../core/os/index.js";
 import type { ProcessResult } from "../core/proc.js";
+import type { RunBudget } from "../core/run-budget-types.js";
 import type { TestRunConditions } from "./run-conditions-types.js";
 
 /** Where a gate's findings came from: a report file or the captured stream. */
@@ -71,6 +72,8 @@ export interface GateCleanupFailure {
 export interface GateCommandRun {
   result: ProcessResult;
   load: GateLoad;
+  /** The budget that bounded this command's run. */
+  runBudget?: RunBudget;
   /** The checkout or probe cwd plus every resolved gate scratch directory. */
   roots: string[];
   /** The unresolved seam cleanup kept alongside the command result. */
@@ -117,6 +120,8 @@ export interface GateReports {
 export interface DeclaredGateRun {
   res: ProcessResult;
   check: CheckResult;
+  /** The budget that bounded this declared gate run. */
+  runBudget?: RunBudget;
 }
 
 /** Normalised findings and optional passing per-test runtimes from one gate's reports. */
