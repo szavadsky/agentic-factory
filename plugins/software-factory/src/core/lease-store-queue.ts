@@ -6,6 +6,7 @@
 import type { Database } from "bun:sqlite";
 import {
   addReservedResources,
+  blockedOnlyByUnsampledResources,
   hasResourceMinimum,
   minimumFromRow,
   overlapsResources,
@@ -445,7 +446,12 @@ export function tryGrantQueue(
       reservedTotals,
       reservedKeysFor(reservedResources, row.id),
     );
-    const blockedOnlyForSample = needsResources && reasons.length === 0;
+    const blockedOnlyForSample = blockedOnlyByUnsampledResources(
+      minimum,
+      reasons,
+      needsResources,
+      resources,
+    );
     if (reasons.length === 0 && !needsResources) {
       grant(row, sems, minimum);
       return;

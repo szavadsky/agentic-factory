@@ -119,12 +119,12 @@ export async function runDeclaredGate(
     semaphores,
     signal,
     waitMs,
-    (lease) => {
+    (lease, gateSignal) => {
       const env = {
         ...gateCpusEnv(gate.semaphores ?? [], semaphores, gate.minimum),
         ...(skipEnv ?? {}),
       };
-      return runGateUnheld(cwd, gate, env, signal, os, lease);
+      return runGateUnheld(cwd, gate, env, gateSignal, os, lease);
     },
     leaseOpts,
   );

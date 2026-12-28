@@ -71,8 +71,7 @@ import {
 } from "../src/core/run-budget.js";
 import { stampScratchOwner } from "../src/core/scratch-owner.js";
 import { SeamCleanupUnresolvedError } from "../src/core/seam-processes.js";
-import { GATE_CPUS_ENV, testWorkers } from "../src/core/test-workers.js";
-import { gateCpuShare } from "../src/kernel/gates-cpus.js";
+import type { LeaseLostError } from "../src/core/lease-store-errors.js";
 import { errorMessage } from "../src/core/text.js";
 import { skippedTestFiles } from "../src/kernel/cicd-skip.js";
 import type { GateRunConditions } from "../src/kernel/run-conditions-types.js";
@@ -108,7 +107,11 @@ import {
   resolveGateLeaseRequest,
   type ResolvedGateLeaseRequest,
 } from "./gate-lease-config.js";
-import { acquireRunGateLease } from "./run-tests-gate-admission.js";
+import {
+  acquireRunGateLease,
+  failRunGateLeaseLost,
+  workersForGate,
+} from "./run-tests-gate-admission.js";
 import {
   declaredGateRefusalPath,
   failGateAdmission,
@@ -124,22 +127,7 @@ import { loadQuarantine, quarantinedFiles } from "./test-quarantine.js";
 import { listTestFiles, omitSkipped } from "../src/core/test-suites.js";
 import { TIMING_CONCERNS_PATH_ENV } from "../src/core/test-durations.js";
 
-function workersForGate(
-  env: NodeJS.ProcessEnv,
-  request: ResolvedGateLeaseRequest | undefined,
-): number {
-  const exported = Number(env[GATE_CPUS_ENV]);
-  if (Number.isSafeInteger(exported) && exported > 0) return testWorkers(env);
-  const share = gateCpuShare(request?.minimum);
-  return testWorkers(
-    share === undefined ? env : { ...env, [GATE_CPUS_ENV]: String(share) },
-  );
-}
-
-/**
- * Scratch dir for this run, created only after the lease is acquired (below)
- * and removed on every exit path via `removeScratch()`.
- */
+/** Scratch dir for this run, created after the lease and removed on exit. */
 let tmpDir: string | undefined;
 let timingsPath = "";
 let retryJunitPath = "";
@@ -277,6 +265,7 @@ const runs: string[][] =
     : [[`--parallel=${WORKERS}`]];
 const abortController = new AbortController();
 let interrupted: NodeJS.Signals | undefined;
+let leaseLost: LeaseLostError | undefined;
 for (const signal of ["SIGINT", "SIGTERM"] as const) {
   process.on(signal, () => {
     interrupted = signal;
@@ -292,6 +281,10 @@ try {
     request: gateLeaseRequest,
     refusalPath: gateRefusalPath,
     signal: abortController.signal,
+    onLeaseLost: (error) => {
+      leaseLost = error;
+      abortController.abort();
+    },
   });
 } finally {
   endAdmissionWait();
@@ -356,8 +349,9 @@ try {
   let cut = false;
   const timeoutAttempts = timeoutAttemptsFromEnv(process.env);
   for (const argv of runs) {
-    if (interrupted) break;
+    if (interrupted || leaseLost !== undefined) break;
     const result = await runBun(argv);
+    if (leaseLost !== undefined) break;
     if (result.timedOut) {
       reportSuiteDeadline(
         timingsPath,
@@ -419,6 +413,10 @@ try {
         break;
       }
     }
+  }
+  if (leaseLost !== undefined) {
+    removeScratch();
+    failRunGateLeaseLost(gateLeaseRequest, leaseLost, gateRefusalPath);
   }
   recordRunDurations({
     cwd: process.cwd(),
@@ -486,6 +484,8 @@ try {
   }
   removeScratch();
   if (cut) await awaitGateKill();
+  if (leaseLost !== undefined)
+    failRunGateLeaseLost(gateLeaseRequest, leaseLost, gateRefusalPath);
   process.exit(failed || interrupted ? 1 : 0);
 } catch (error) {
   removeScratch();

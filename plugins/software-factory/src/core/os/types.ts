@@ -222,13 +222,6 @@ export interface Os {
     nsPid: number,
     startTime?: string,
   ): boolean | undefined;
-  /**
-   * True when this process is in the host's initial PID namespace. Inside a
-   * nested PID namespace `/proc/1` is that namespace's own init; when it is
-   * readable we conservatively report false so sibling namespaces are not
-   * mistaken for dead.
-   */
-  isInitialPidNamespace?(): boolean | undefined;
   /** True when the group has a member; `EPERM` counts as alive. */
   isGroupAlive(pgid: number): boolean;
   /**

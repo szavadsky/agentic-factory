@@ -37,6 +37,12 @@ import {
   testsGateWaitMs,
 } from "../../scripts/gate-lease-env.js";
 import { recordGateRefusal } from "../../scripts/run-tests-gate-refusal.js";
+import {
+  ensureRawStateDirectory,
+  rawStateDirectory,
+  readRawStateObject,
+  writeRawStateFile,
+} from "./raw-run-state.js";
 import { removeAtFileEnd } from "./tmp-cleanup.js";
 
 const runnerHeld = process.env[TESTS_GATE_RUNNER_ENV] === "1";
@@ -177,35 +183,51 @@ function ownerAlive(owner: StateOwner): boolean {
     owner.startTime !== "" ? owner.startTime : undefined,
   );
   if (nsAlive !== undefined) return nsAlive;
-  // Only a process in the initial namespace can see every namespace; a
-  // sandbox cannot prove a sibling namespace's owner is gone.
-  return osProbes.isInitialPidNamespace?.() !== true;
+  // Unknown/liveness permission errors keep state conservatively: never
+  // assume a sibling namespace's owner is dead without proof.
+  return true;
 }
 
-function invocationBase(): string {
-  const key = createHash("sha256")
+function invocationKey(): string {
+  return createHash("sha256")
     .update(
       `${hostLeaseDb}\0${pidNamespace}\0${invocationPid}\0${invocationStartTime}`,
     )
     .digest("hex")
     .slice(0, 16);
-  return path.join(hostTmpDir, `factory-raw-gate-${key}`);
 }
 
-const base = invocationBase();
+const stateDir = rawStateDirectory(hostTmpDir);
+const base = path.join(stateDir, `factory-raw-gate-${invocationKey()}`);
 const requestFile = `${base}.request.json`;
-const lockFile = `${base}.request.lock`;
 const refusedFile = `${base}.refused.json`;
 let heldLease: Lease | undefined;
 
-function sleep(ms: number): Promise<void> {
-  return new Promise((resolve) => setTimeout(resolve, ms));
-}
-
 function sweepDeadStateFiles(): void {
+  let stat: fs.Stats;
+  try {
+    stat = fs.lstatSync(stateDir);
+  } catch {
+    return;
+  }
+  // Never sweep through a symlinked or shared state directory: only the
+  // private 0700 directory created for this uid may be pruned.
+  if (stat.isSymbolicLink() || !stat.isDirectory()) return;
+  if (process.platform !== "win32") {
+    if (typeof process.getuid !== "function" || stat.uid !== process.getuid()) {
+      return;
+    }
+    if ((stat.mode & 0o777) !== 0o700) {
+      try {
+        fs.chmodSync(stateDir, 0o700);
+      } catch {
+        return;
+      }
+    }
+  }
   let entries: string[];
   try {
-    entries = fs.readdirSync(hostTmpDir);
+    entries = fs.readdirSync(stateDir);
   } catch {
     return;
   }
@@ -214,15 +236,9 @@ function sweepDeadStateFiles(): void {
     if (!entry.endsWith(".request.json") && !entry.endsWith(".refused.json")) {
       continue;
     }
-    const file = path.join(hostTmpDir, entry);
-    let parsed: { owner?: unknown };
-    try {
-      parsed = JSON.parse(fs.readFileSync(file, "utf8")) as {
-        owner?: unknown;
-      };
-    } catch {
-      continue;
-    }
+    const file = path.join(stateDir, entry);
+    const parsed = readRawStateObject(file) as { owner?: unknown } | undefined;
+    if (parsed === undefined) continue;
     const owner = parseOwner(parsed.owner);
     if (owner === undefined || ownerAlive(owner)) continue;
     try {
@@ -246,81 +262,54 @@ if (!runnerHeld && !worker && !isolatedRun) {
 if (!runnerHeld) sweepDeadStateFiles();
 
 function readRequestFile(): ResolvedGateLeaseRequest | null | undefined {
-  try {
-    const parsed = JSON.parse(fs.readFileSync(requestFile, "utf8")) as {
-      version?: unknown;
-      request?: unknown;
-      owner?: unknown;
-    };
-    if (parsed.version !== 1) return undefined;
-    if (parsed.owner !== undefined) {
-      const owner = parseOwner(parsed.owner);
-      if (owner === undefined || !ownerIsCurrent(owner) || !ownerAlive(owner)) {
-        return undefined;
+  const parsed = readRawStateObject(requestFile) as
+    | {
+        version?: unknown;
+        request?: unknown;
+        owner?: unknown;
       }
+    | undefined;
+  if (parsed === undefined || parsed.version !== 1) return undefined;
+  if (parsed.owner !== undefined) {
+    const owner = parseOwner(parsed.owner);
+    if (owner === undefined || !ownerIsCurrent(owner) || !ownerAlive(owner)) {
+      return undefined;
     }
-    if (parsed.request === null) return null;
-    return parsed.request as ResolvedGateLeaseRequest;
-  } catch {
-    return undefined;
   }
+  if (parsed.request === null) return null;
+  return parsed.request as ResolvedGateLeaseRequest;
 }
 
 /** Resolves the test gate request once per invocation and shares it. */
 async function resolveSharedGateRequest(): Promise<
   ResolvedGateLeaseRequest | undefined
 > {
-  for (let attempt = 0; attempt < 600; attempt += 1) {
-    const cached = readRequestFile();
-    if (cached !== undefined) return cached ?? undefined;
-    let fd: number;
-    try {
-      fd = fs.openSync(lockFile, "wx");
-    } catch (error) {
-      if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw error;
-      await sleep(10);
-      continue;
-    }
-    try {
-      const again = readRequestFile();
-      if (again !== undefined) return again ?? undefined;
-      const request = resolveGateLeaseRequest({
-        gateId: "tests",
-        env: process.env,
-      });
-      if (request === undefined) return undefined;
-      fs.writeFileSync(
-        requestFile,
-        JSON.stringify({ version: 1, request, owner: currentOwner }),
-      );
-      return request;
-    } finally {
-      try {
-        fs.closeSync(fd);
-      } catch {
-        // Ignore close failure.
-      }
-      try {
-        fs.rmSync(lockFile, { force: true });
-      } catch {
-        // Ignore cleanup failure.
-      }
-    }
+  const cached = readRequestFile();
+  if (cached !== undefined) return cached ?? undefined;
+  const request = resolveGateLeaseRequest({
+    gateId: "tests",
+    env: process.env,
+  });
+  if (
+    request === undefined ||
+    (request.semaphores.length === 0 && request.minimum === undefined)
+  ) {
+    return undefined;
   }
-  return resolveGateLeaseRequest({ gateId: "tests", env: process.env });
+  ensureRawStateDirectory(hostTmpDir);
+  writeRawStateFile(
+    requestFile,
+    JSON.stringify({ version: 1, request, owner: currentOwner }),
+    false,
+  );
+  return request;
 }
 
 function refusalLine(): string | undefined {
-  let parsed: { line?: unknown; owner?: unknown };
-  try {
-    parsed = JSON.parse(fs.readFileSync(refusedFile, "utf8")) as {
-      line?: unknown;
-      owner?: unknown;
-    };
-  } catch {
-    return undefined;
-  }
-  if (typeof parsed.line !== "string") return undefined;
+  const parsed = readRawStateObject(refusedFile) as
+    | { line?: unknown; owner?: unknown }
+    | undefined;
+  if (parsed === undefined || typeof parsed.line !== "string") return undefined;
   const owner = parseOwner(parsed.owner);
   if (owner === undefined || !ownerIsCurrent(owner) || !ownerAlive(owner)) {
     try {
@@ -343,17 +332,12 @@ function refuseInvocation(
     waitingFor?: readonly LeaseWaitReason[];
   },
 ): never {
-  let created = false;
-  try {
-    fs.writeFileSync(
-      refusedFile,
-      JSON.stringify({ line, owner: currentOwner }),
-      { flag: "wx" },
-    );
-    created = true;
-  } catch (error) {
-    if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw error;
-  }
+  ensureRawStateDirectory(hostTmpDir);
+  const created = writeRawStateFile(
+    refusedFile,
+    JSON.stringify({ line, owner: currentOwner }),
+    true,
+  );
   if (created) {
     console.error(line);
     if (record !== undefined && declaredRefusalPath !== undefined) {

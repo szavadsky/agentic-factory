@@ -188,7 +188,7 @@ describe("clean-env preload sandbox lifecycle", () => {
         sandboxArgs(fixture, [process.execPath, "test", "hang.test.ts"]),
         {
           cwd: fixture.dir,
-          env: fixtureEnv(fixture),
+          env: sandboxEnv(fixture),
           detached: true,
           stdio: ["ignore", "pipe", "pipe"],
         },
@@ -229,7 +229,7 @@ describe("clean-env preload sandbox lifecycle", () => {
           await onClose;
         }
       }
-      await waitForGateCapacity(fixture.dbPath, 3_000);
+      await waitForGateCapacity(fixture.dbPath);
       const next = runFixtureTest(fixture, ["after.test.ts"], {
         [TESTS_GATE_WAIT_ENV]: "2",
       });
@@ -329,13 +329,13 @@ describe("clean-env preload sandbox lifecycle", () => {
         ]),
         {
           encoding: "utf8",
-          env: fixtureEnv(fixture),
+          env: sandboxEnv(fixture),
           timeout: 60_000,
         },
       );
       expect(result.error).toBeUndefined();
       expect(result.status).toBe(0);
-      await waitForGateCapacity(fixture.dbPath, 3_000);
+      await waitForGateCapacity(fixture.dbPath);
       const next = runFixtureTest(fixture, ["a.test.ts"], {
         [TESTS_GATE_WAIT_ENV]: "2",
       });

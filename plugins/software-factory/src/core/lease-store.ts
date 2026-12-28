@@ -30,7 +30,7 @@ import {
 } from "./lease-store-db.js";
 export { repoLeaseScope } from "./lease-store-scope.js";
 import {
-  releaseLeaseRow,
+  releaseLeaseRowById,
   resolveHeartbeatTtlMs,
   resolveLeaseFilePath,
 } from "./lease-store-handle.js";
@@ -247,7 +247,7 @@ export function releaseLeaseById(
       `lease skipLimit must be a non-negative integer, got ${skipLimit}`,
     );
   }
-  return releaseLeaseRow(
+  return releaseLeaseRowById(
     options.dbPath ?? defaultLeaseStorePath(),
     id,
     options.os ?? hostOs(),

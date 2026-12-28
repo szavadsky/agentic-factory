@@ -267,6 +267,44 @@ function resourceTotalValue(
       : 100;
 }
 
+/**
+ * Returns every resource kind positively requested by `minimum` whose free
+ * amount is unknown because sampling was skipped, denied, or omitted from the
+ * snapshot.
+ */
+export function unsampledResourceKinds(
+  minimum: LeaseResourceMinimum | undefined,
+  snapshot: MachineResourceSnapshot | undefined,
+): LeaseResourceKind[] {
+  if (!hasResourceMinimum(minimum)) return [];
+  return RESOURCE_KINDS.filter(
+    (kind) =>
+      requestsPositiveResource(minimum, kind) &&
+      (snapshot === undefined ||
+        resourceFreeValue(kind, snapshot) === undefined),
+  );
+}
+
+/**
+ * True when `reasons` come solely from unknown (unsampled) resource
+ * measurements or a missing snapshot; any semaphore reason or reason for a
+ * sampled resource kind means the wait is genuinely blocked.
+ */
+export function blockedOnlyByUnsampledResources(
+  minimum: LeaseResourceMinimum | undefined,
+  reasons: readonly LeaseWaitReason[],
+  needsResources: boolean | undefined,
+  snapshot: MachineResourceSnapshot | undefined,
+): boolean {
+  if (reasons.some((reason) => reason.kind === "semaphore")) return false;
+  if (needsResources) return true;
+  if (reasons.length === 0) return false;
+  const unsampled = new Set(unsampledResourceKinds(minimum, snapshot));
+  return reasons.every(
+    (reason) => reason.kind !== "semaphore" && unsampled.has(reason.kind),
+  );
+}
+
 /** Returns wait reasons for any resource minimum that cannot currently be met or is reserved by a starved waiter. */
 export function resourceWaitReasons(
   minimum: LeaseResourceMinimum | undefined,

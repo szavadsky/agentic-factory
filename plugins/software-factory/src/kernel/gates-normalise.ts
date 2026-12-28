@@ -465,7 +465,7 @@ export function readGateReports(cwd: string, gate: GateConfig): GateReports {
  * holders is infra evidence, never a red tree.
  */
 export function gateWaitInfraCheck(
-  gate: GateConfig,
+  gate: Pick<GateConfig, "id">,
   error: unknown,
 ): CheckResult {
   return {

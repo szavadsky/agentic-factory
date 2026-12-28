@@ -7,6 +7,7 @@ import { logger } from "./logger.js";
 import { LeaseLostError } from "./lease-store-errors.js";
 import {
   deleteLeaseRow,
+  deleteLeaseRowByToken,
   deleteLeaseRows,
   insertLeaseChild,
   openLeaseDatabase,
@@ -155,10 +156,10 @@ export function resolveLeaseFilePath(
   return option === true ? createTempLeaseFilePath() : path.resolve(option);
 }
 
-/** Releases a lease row if the DB exists, returning whether the row existed. */
-export function releaseLeaseRow(
+function releaseLeaseRowInternal(
   dbPath: string,
   id: number,
+  token: string | undefined,
   os: LeaseOsProbes,
   now: () => number,
   skipLimit: number,
@@ -170,13 +171,39 @@ export function releaseLeaseRow(
     return withImmediateTransaction(db, (tx) => {
       const tickNow = now();
       deleteLeaseRows(tx, deadIds);
-      const removed = deleteLeaseRow(tx, id);
+      const removed =
+        token !== undefined
+          ? deleteLeaseRowByToken(tx, id, token)
+          : deleteLeaseRow(tx, id);
       tryGrantQueue(tx, tickNow, skipLimit);
       return removed;
     });
   } finally {
     db.close();
   }
+}
+
+/** Releases a lease row by id and token if the DB exists, returning whether the row was removed. */
+export function releaseLeaseRow(
+  dbPath: string,
+  id: number,
+  token: string,
+  os: LeaseOsProbes,
+  now: () => number,
+  skipLimit: number,
+): boolean {
+  return releaseLeaseRowInternal(dbPath, id, token, os, now, skipLimit);
+}
+
+/** Releases a lease row by id for administrative release, returning whether the row existed. */
+export function releaseLeaseRowById(
+  dbPath: string,
+  id: number,
+  os: LeaseOsProbes,
+  now: () => number,
+  skipLimit: number,
+): boolean {
+  return releaseLeaseRowInternal(dbPath, id, undefined, os, now, skipLimit);
 }
 
 /** Builds a scope-bound `Lease` handle with async/sync release and child binding. */
@@ -225,6 +252,7 @@ export function buildLeaseHandle(input: {
         releaseLeaseRow(
           input.dbPath,
           input.id,
+          input.token,
           input.os,
           input.now,
           input.skipLimit,
@@ -290,6 +318,7 @@ export function buildLeaseHandle(input: {
 function deleteRowBestEffort(
   db: Database,
   id: number,
+  token: string,
   os: LeaseOsProbes,
   now: () => number,
   skipLimit: number,
@@ -298,7 +327,7 @@ function deleteRowBestEffort(
   withImmediateTransaction(db, (tx) => {
     const tickNow = now();
     deleteLeaseRows(tx, deadIds);
-    deleteLeaseRow(tx, id);
+    deleteLeaseRowByToken(tx, id, token);
     tryGrantQueue(tx, tickNow, skipLimit);
   });
 }
@@ -375,6 +404,7 @@ export function finalizeAcquiredLease(input: {
       deleteRowBestEffort(
         input.db,
         input.id,
+        input.token,
         input.os,
         input.now,
         input.skipLimit,

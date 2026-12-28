@@ -22,7 +22,6 @@ function isCrossNamespaceOwnerAlive(
     owner.startTime ?? undefined,
   );
   if (nsAlive !== undefined) return nsAlive;
-  if (os.isInitialPidNamespace?.() === true) return false;
   if (expiresAt !== null && now < expiresAt) return true;
   return !hasExpiry;
 }

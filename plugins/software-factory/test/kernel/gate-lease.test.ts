@@ -5,8 +5,10 @@ import path from "node:path";
 import { readMachineCapacity } from "../../src/core/lease-resources.js";
 import {
   readLeaseStoreStatus,
+  releaseLeaseById,
   repoLeaseScope,
 } from "../../src/core/lease-store.js";
+import { hostOs } from "../../src/core/os/index.js";
 import { AcquireTimeoutError, Semaphores } from "../../src/core/semaphores.js";
 import { shellQuote } from "../../src/core/shell-quote.js";
 import { GATE_CPUS_ENV } from "../../src/core/test-workers.js";
@@ -279,4 +281,82 @@ describe("gate lease requests", () => {
       fs.rmSync(root, { recursive: true, force: true });
     }
   });
+
+  it("fails a gate as infra after reaping its command when the lease is lost", async () => {
+    const root = makeTmp("gate-lease-lost-");
+    const dbPath = path.join(root, "leases.sqlite");
+    const marker = path.join(root, "started");
+    const childPidFile = path.join(root, "child.pid");
+    const childTicks = path.join(root, "child-ticks");
+    const childScript = path.join(root, "child.cjs");
+    fs.writeFileSync(
+      childScript,
+      [
+        'const fs = require("node:fs");',
+        `fs.writeFileSync(${JSON.stringify(childPidFile)}, String(process.pid));`,
+        `fs.appendFileSync(${JSON.stringify(childTicks)}, "tick\\n");`,
+        `setInterval(() => fs.appendFileSync(${JSON.stringify(childTicks)}, "tick\\n"), 50);`,
+      ].join("\n"),
+    );
+    const parentScript = path.join(root, "parent.cjs");
+    fs.writeFileSync(
+      parentScript,
+      [
+        'const fs = require("node:fs");',
+        'const { spawn } = require("node:child_process");',
+        `spawn(process.execPath, [${JSON.stringify(childScript)}], { stdio: "ignore" });`,
+        `fs.writeFileSync(${JSON.stringify(marker)}, "started");`,
+        "setInterval(() => {}, 1_000);",
+      ].join("\n"),
+    );
+    const gate: GateConfig = {
+      id: "lost-gate",
+      command: `${shellQuote(process.execPath)} ${shellQuote(parentScript)}`,
+      semaphores: ["gate-sem"],
+      timeoutSec: 30,
+    } as GateConfig;
+    try {
+      await withLeaseDb(dbPath, async () => {
+        const previousExitCode = process.exitCode;
+        const running = runDeclaredGate(
+          root,
+          gate,
+          new Semaphores([{ name: "gate-sem", max: 1 }]),
+        );
+        const holds = await waitFor(
+          () => {
+            const rows = readLeaseStoreStatus({ dbPath }).holds;
+            return rows.length === 1 ? rows : undefined;
+          },
+          "gate lease held",
+          10_000,
+        );
+        await waitFor(
+          () =>
+            fs.existsSync(marker) && fs.existsSync(childPidFile)
+              ? true
+              : undefined,
+          "gate child started",
+          10_000,
+        );
+        const childPid = Number(fs.readFileSync(childPidFile, "utf8"));
+        expect(releaseLeaseById(holds[0]!.id, { dbPath })).toBe(true);
+        const run = await running;
+        expect(run.check.ok).toBe(false);
+        expect(isInfraCheck(run.check)).toBe(true);
+        expect(run.check.summary).toContain("lost");
+        await waitFor(
+          () => (!hostOs().isProcessAlive(childPid) ? true : undefined),
+          "gate child reaped",
+          5_000,
+        );
+        const size = fs.statSync(childTicks).size;
+        await Bun.sleep(150);
+        expect(fs.statSync(childTicks).size).toBe(size);
+        expect(process.exitCode).toBe(previousExitCode);
+      });
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+    }
+  }, 30_000);
 });

@@ -851,6 +851,7 @@
         "test/setup/clean-env-parallel.test.ts",
         "test/setup/clean-env-sandbox.test.ts",
         "test/setup/clean-env-state.test.ts",
+        "test/setup/raw-run-lease-invariants.test.ts",
         "test/setup/hermetic-guard.test.ts"
       ]
     },
@@ -930,6 +931,7 @@
         "test/scripts/run-tests-quarantine.test.ts",
         "test/scripts/run-tests-settlement.test.ts",
         "test/scripts/run-tests-gate-admission.test.ts",
+        "test/scripts/run-tests-gate-lease-loss.test.ts",
         "test/scripts/run-tests-gate-wait.test.ts",
         "test/scripts/run-tests-gate-refusal.test.ts",
         "test/scripts/run-tests-sweep-ownership.test.ts",

@@ -3,7 +3,7 @@
 import type { Database } from "bun:sqlite";
 import { relevantConflicts } from "./lease-store-acquire.js";
 import {
-  deleteLeaseRow,
+  deleteLeaseRowByToken,
   deleteLeaseRows,
   readLeaseRowState,
   readWaitingResourceMinimums,
@@ -102,7 +102,7 @@ function applyWaitTick(
   deleteLeaseRows(tx, deadIds);
   if (aborted) {
     if (ctx.ownsRow) {
-      deleteLeaseRow(tx, ctx.leaseId);
+      deleteLeaseRowByToken(tx, ctx.leaseId, ctx.token);
       tryGrantQueue(tx, tickNow, ctx.skipLimit);
     }
     return { kind: "aborted" };
@@ -117,7 +117,7 @@ function applyWaitTick(
   if (tickNow >= ctx.deadline) {
     const status = readStatusFromDb(tx, ctx.os, tickNow);
     if (ctx.ownsRow) {
-      deleteLeaseRow(tx, ctx.leaseId);
+      deleteLeaseRowByToken(tx, ctx.leaseId, ctx.token);
       tryGrantQueue(tx, tickNow, ctx.skipLimit);
     }
     return { kind: "timeout", status, conflicts };

@@ -22,12 +22,28 @@ import {
   writeTestFile,
 } from "../helpers/clean-env-fixture.js";
 import { waitFor } from "../helpers/lease-process.js";
+import { rawStateDirectory } from "./raw-run-state.js";
+
+function rawGateFiles(rootDir: string): string[] {
+  const matches: string[] = [];
+  for (const entry of fs.readdirSync(rootDir, { withFileTypes: true })) {
+    const entryPath = path.join(rootDir, entry.name);
+    if (entry.isDirectory()) {
+      matches.push(...rawGateFiles(entryPath));
+    } else if (entry.isFile() && entry.name.startsWith("factory-raw-gate-")) {
+      matches.push(entryPath);
+    }
+  }
+  return matches;
+}
 
 describe("clean-env invocation state", () => {
   it("removes its invocation state files at run end and sweeps dead owners", async () => {
     const fixture = setupGateFixture({ max: 1 });
     const tempRoot = path.join(fixture.dir, "tmp");
     fs.mkdirSync(tempRoot, { recursive: true });
+    const stateDir = rawStateDirectory(tempRoot);
+    fs.mkdirSync(stateDir, { recursive: true, mode: 0o700 });
     const host = hostOs();
     const deadOwner = {
       pid: 2_147_000_000,
@@ -36,11 +52,11 @@ describe("clean-env invocation state", () => {
       bootId: host.bootId() ?? "",
     };
     const staleRequest = path.join(
-      tempRoot,
+      stateDir,
       "factory-raw-gate-dead.request.json",
     );
     const staleRefused = path.join(
-      tempRoot,
+      stateDir,
       "factory-raw-gate-dead.refused.json",
     );
     fs.writeFileSync(
@@ -59,10 +75,17 @@ describe("clean-env invocation state", () => {
     expect(result.status).toBe(0);
     expect(fs.existsSync(staleRequest)).toBe(false);
     expect(fs.existsSync(staleRefused)).toBe(false);
+    expect(rawGateFiles(tempRoot)).toEqual([]);
     expect(
-      fs
-        .readdirSync(tempRoot)
-        .filter((name) => name.startsWith("factory-raw-gate-")),
+      fs.existsSync(stateDir)
+        ? fs
+            .readdirSync(stateDir)
+            .filter(
+              (name) =>
+                name.endsWith(".request.json") ||
+                name.endsWith(".refused.json"),
+            )
+        : [],
     ).toEqual([]);
     expect(gateHolders(fixture.dbPath)).toEqual([]);
   });
@@ -82,11 +105,7 @@ describe("clean-env invocation state", () => {
     } finally {
       await releases[0]!();
     }
-    expect(
-      fs
-        .readdirSync(tempRoot)
-        .filter((name) => name.startsWith("factory-raw-gate-")),
-    ).toEqual([]);
+    expect(rawGateFiles(tempRoot)).toEqual([]);
   });
 
   it("exits 126 as infra when the admission lease row is lost", async () => {

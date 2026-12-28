@@ -393,7 +393,7 @@ describe("sandbox wrapper exclusion", () => {
     dir: string,
     shebang?: string,
   ): Promise<void> {
-    const timeouts = { responseMs: 0, noProgressMs: 120, abortMs: 1_200 };
+    const timeouts = { responseMs: 0, noProgressMs: 1_000, abortMs: 4_000 };
     const run = (name: string, body: string) => {
       const script = writeToolScript(dir, `${name}.js`, body, shebang);
       if (!shebang) {

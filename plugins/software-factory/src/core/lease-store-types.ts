@@ -220,7 +220,6 @@ export type LeaseOsProbes = Pick<
       | "processLineage"
       | "pidNamespace"
       | "isProcessAliveInNamespace"
-      | "isInitialPidNamespace"
     >
   >;
 

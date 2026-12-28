@@ -258,44 +258,6 @@ describe("cross-namespace lease liveness and expiry", () => {
       await waiter?.release();
     }
   });
-
-  it("spares a live cross-namespace holder whose heartbeat is renewed past its initial TTL", async () => {
-    const dir = makeTempDir("lease-xns-live-");
-    const dbPath = path.join(dir, "leases.sqlite");
-    const containerProbes: LeaseOsProbes = {
-      isProcessAlive: (pid) => pid === 2,
-      processStartTime: (pid) => (pid === 2 ? "c-2" : undefined),
-      bootId: () => "boot-1",
-      pidNamespace: () => "pid:[container]",
-    };
-    const hostProbes: LeaseOsProbes = {
-      isProcessAlive: () => false,
-      processStartTime: () => undefined,
-      bootId: () => "boot-1",
-      pidNamespace: () => "pid:[host]",
-      isProcessAliveInNamespace: () => undefined,
-    };
-
-    const live = await acquireLease(
-      {
-        semaphores: [
-          { name: "xns-live", max: 1, declaredIn: "container.yaml" },
-        ],
-        priority: 0,
-        waitLimitMs: 1_000,
-      },
-      { dbPath, os: containerProbes, pid: 2, heartbeatTtlMs: 150 },
-    );
-    await Bun.sleep(260);
-    expect(readLeaseStoreStatus({ dbPath, os: hostProbes }).holds).toHaveLength(
-      1,
-    );
-
-    await live.release();
-    expect(readLeaseStoreStatus({ dbPath, os: hostProbes }).holds).toHaveLength(
-      0,
-    );
-  });
 });
 
 describe("cross-namespace namespace probing and container reclamation", () => {

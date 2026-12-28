@@ -414,6 +414,18 @@ export function deleteLeaseRow(db: Database, leaseId: number): boolean {
   return result.changes > 0;
 }
 
+/** Deletes a lease row only when its id and token both match. */
+export function deleteLeaseRowByToken(
+  db: Database,
+  leaseId: number,
+  token: string,
+): boolean {
+  const result = db
+    .query("DELETE FROM leases WHERE id = ? AND token = ?")
+    .run(leaseId, token);
+  return result.changes > 0;
+}
+
 /** Reads the resource minimums of all waiting lease rows, without writing. */
 export function readWaitingResourceMinimums(
   db: Database,

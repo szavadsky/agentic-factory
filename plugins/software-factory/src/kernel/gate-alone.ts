@@ -5,6 +5,7 @@
  */
 import type { CheckResult } from "../core/checks/types.js";
 import { hasResourceMinimum } from "../core/lease-resources.js";
+import type { LeaseLostError } from "../core/lease-store-errors.js";
 import {
   acquireLease,
   LeaseAbortedError,
@@ -22,6 +23,7 @@ import {
   type Semaphores,
 } from "../core/semaphores.js";
 import type { Release } from "../core/semaphores-types.js";
+import type { ProcessResult } from "../core/types.js";
 import type { GateLeaseRequest } from "./gate-lease-request.js";
 import { gateLoadNote, gateLoadOf } from "./gate-load.js";
 import type {
@@ -29,6 +31,7 @@ import type {
   GateFirstRun,
   GateLeaseOptions,
 } from "./gates-types.js";
+import { gateWaitInfraCheck } from "./gates-normalise.js";
 import { hostFault } from "./infra-gates.js";
 import type { GateConfig } from "./types.js";
 
@@ -76,6 +79,32 @@ function aloneRefusedResult(
         aloneRefused: error.message,
       },
     },
+  };
+}
+
+/** Builds the infra result for a lease lost while a gate was acquiring or running. */
+function leaseLostRun(
+  gate: Pick<GateConfig, "id">,
+  error: LeaseLostError,
+  result?: DeclaredGateRun,
+): DeclaredGateRun {
+  const infra = gateWaitInfraCheck(gate, error);
+  const res: ProcessResult =
+    result === undefined
+      ? {
+          code: null,
+          stdout: "",
+          stderr: error.message,
+          timedOut: false,
+          aborted: true,
+          durationMs: 0,
+        }
+      : { ...result.res, timedOut: false, aborted: true };
+  return {
+    res,
+    ...(result?.runBudget !== undefined ? { runBudget: result.runBudget } : {}),
+    check:
+      result === undefined ? infra : { ...infra, output: result.check.output },
   };
 }
 
@@ -160,6 +189,7 @@ async function acquireGateLease(
   request: GateLeaseRequest,
   signal: AbortSignal | undefined,
   waitMs: number,
+  onLeaseLost?: (error: LeaseLostError) => void,
 ): Promise<Lease | undefined> {
   if (request.semaphores.length === 0 && !hasResourceMinimum(request.minimum)) {
     return undefined;
@@ -174,7 +204,11 @@ async function acquireGateLease(
         priority: 0,
         waitLimitMs: waitMs,
       },
-      { signal, writeLeaseFile: true },
+      {
+        signal,
+        writeLeaseFile: true,
+        ...(onLeaseLost !== undefined ? { onLeaseLost } : {}),
+      },
     );
   } catch (error) {
     if (error instanceof LeaseAbortedError) throw new AcquireAborted();
@@ -250,7 +284,7 @@ export async function runGateHolding(
   semaphores: Semaphores | undefined,
   signal: AbortSignal | undefined,
   waitMs: number | undefined,
-  run: (lease?: Lease) => Promise<DeclaredGateRun>,
+  run: (lease?: Lease, signal?: AbortSignal) => Promise<DeclaredGateRun>,
   leaseOptions?: GateLeaseOptions,
 ): Promise<DeclaredGateRun> {
   const names = gate.semaphores ?? [];
@@ -266,20 +300,42 @@ export async function runGateHolding(
     release: Release | undefined,
     alone: boolean,
   ): Promise<DeclaredGateRun> => {
+    const controller = new AbortController();
+    const onAbort = () => controller.abort();
+    signal?.addEventListener("abort", onAbort, { once: true });
     let lease: Lease | undefined;
+    let lost: LeaseLostError | undefined;
     try {
       // A grant can land in the abort's tick; spawning now would outlive the reap.
       if (signal?.aborted) throw new AcquireAborted();
-      lease = await acquireGateLease(
-        alone ? aloneRequest : leaseRequest,
-        signal,
-        waitMs ?? (alone ? GATE_ALONE_WAIT_MS : GATE_SEMAPHORE_WAIT_MS),
-      );
+      try {
+        lease = await acquireGateLease(
+          alone ? aloneRequest : leaseRequest,
+          controller.signal,
+          waitMs ?? (alone ? GATE_ALONE_WAIT_MS : GATE_SEMAPHORE_WAIT_MS),
+          (error) => {
+            lost = error;
+            controller.abort();
+          },
+        );
+      } catch (error) {
+        if (
+          error instanceof AcquireAborted &&
+          lost !== undefined &&
+          !signal?.aborted
+        ) {
+          return leaseLostRun(gate, lost);
+        }
+        throw error;
+      }
       if (signal?.aborted) throw new AcquireAborted();
-      return await run(lease);
+      if (lost !== undefined) return leaseLostRun(gate, lost);
+      const result = await run(lease, controller.signal);
+      return lost !== undefined ? leaseLostRun(gate, lost, result) : result;
     } finally {
       await lease?.release();
       release?.();
+      signal?.removeEventListener("abort", onAbort);
     }
   };
 
