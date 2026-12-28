@@ -3,6 +3,7 @@
  * working directories from `lsof`, since there is no `/proc`.
  */
 
+import nodeOs from "node:os";
 import { SEAM_ENV } from "../seam-marker.js";
 import {
   consoleApi,
@@ -26,6 +27,7 @@ const PS_LINEAGE_ARGS = ["-o", "ppid=,command=", "-p"] as const;
 const PS_ENV_ARGS = ["eww", "-ax", "-o", "pid=,command="] as const;
 const LSOF = "/usr/sbin/lsof";
 const LSOF_ARGS = ["-a", "-d", "cwd", "-Fpn"] as const;
+const VM_STAT = "/usr/bin/vm_stat";
 
 /** One `pid ppid pgid` line per process; other lines are ignored. */
 function parsePs(text: string): OsProcess[] {
@@ -118,6 +120,37 @@ function parsePsSeams(text: string): Map<number, string> {
     if (match?.[1] !== undefined) seams.set(pid, match[1]);
   }
   return seams;
+}
+
+/**
+ * Available bytes from `vm_stat`: free, inactive and speculative pages
+ * multiplied by the header's page size. `undefined` if any value is missing
+ * or invalid.
+ */
+export function parseVmStatAvailableBytes(text: string): number | undefined {
+  const sizeMatch = /page size of (\d[\d,]*) bytes/i.exec(text);
+  const rawSize = sizeMatch?.[1];
+  if (rawSize === undefined) return undefined;
+  const pageSize = Number(rawSize.replace(/,/g, ""));
+  if (!Number.isSafeInteger(pageSize) || pageSize <= 0) return undefined;
+  const counts = new Map<string, number>();
+  for (const line of text.split("\n")) {
+    const match = /^Pages (free|inactive|speculative):\s*([\d,]+)\.?\s*$/.exec(
+      line.trim(),
+    );
+    const kind = match?.[1];
+    const rawCount = match?.[2];
+    if (kind === undefined || rawCount === undefined) continue;
+    const count = Number(rawCount.replace(/,/g, ""));
+    if (Number.isSafeInteger(count) && count >= 0) counts.set(kind, count);
+  }
+  const free = counts.get("free");
+  const inactive = counts.get("inactive");
+  const speculative = counts.get("speculative");
+  if (free === undefined || inactive === undefined || speculative === undefined)
+    return undefined;
+  const available = (free + inactive + speculative) * pageSize;
+  return Number.isSafeInteger(available) ? available : undefined;
 }
 
 /** Markers `ps eww` could read; an unreadable set marks nothing. */
@@ -223,6 +256,17 @@ export function darwinOs(primitives: OsPrimitives): Os {
     ...pathApi(),
     ...consoleApi(),
     ...sandboxApi(),
+    availableMemoryBytes: () => {
+      try {
+        const available = parseVmStatAvailableBytes(
+          primitives.exec(VM_STAT, []),
+        );
+        if (available !== undefined) return available;
+      } catch {
+        // Unreadable vm_stat output; fall back to Node's estimate.
+      }
+      return nodeOs.freemem();
+    },
     // macOS has shipped bash at this path since 10.0; the default zsh is not
     // a drop-in for gate commands written for bash.
     shell: (command) => ({ executable: "/bin/bash", args: ["-c", command] }),

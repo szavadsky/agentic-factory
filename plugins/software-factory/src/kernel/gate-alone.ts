@@ -4,6 +4,7 @@
  * of its semaphores, and only that run is adjudicated.
  */
 import type { CheckResult } from "../core/checks/types.js";
+import { hasResourceMinimum } from "../core/lease-resources.js";
 import {
   acquireLease,
   LeaseAbortedError,
@@ -20,6 +21,7 @@ import {
   type Semaphores,
 } from "../core/semaphores.js";
 import type { Release } from "../core/semaphores-types.js";
+import type { GateLeaseRequest } from "./gate-lease-request.js";
 import { gateLoadNote, gateLoadOf } from "./gate-load.js";
 import type {
   DeclaredGateRun,
@@ -62,7 +64,7 @@ function aloneCheck(check: CheckResult, first: GateFirstRun): CheckResult {
 function gateLeaseRequests(
   names: readonly string[],
   semaphores: Semaphores | undefined,
-  options: GateLeaseOptions | undefined,
+  options: Exclude<GateLeaseOptions, GateLeaseRequest> | undefined,
 ): LeaseSemaphoreRequest[] {
   if (semaphores === undefined || names.length === 0) return [];
   const unique = [...new Set(names)].sort();
@@ -89,22 +91,53 @@ function gateLeaseRequests(
   return requests;
 }
 
+function isGateLeaseRequest(
+  options: GateLeaseOptions | undefined,
+): options is GateLeaseRequest {
+  return (
+    typeof options === "object" && options !== null && "semaphores" in options
+  );
+}
+
+/** The gate's resolved lease request, from config when supplied, else from its declared fields. */
+function gateLeaseFor(
+  gate: Pick<GateConfig, "id" | "semaphores" | "minimum">,
+  semaphores: Semaphores | undefined,
+  options: GateLeaseOptions | undefined,
+): GateLeaseRequest {
+  if (isGateLeaseRequest(options)) return options;
+  const minimum = hasResourceMinimum(gate.minimum) ? gate.minimum : undefined;
+  return {
+    semaphores: gateLeaseRequests(gate.semaphores ?? [], semaphores, options),
+    ...(minimum !== undefined ? { minimum } : {}),
+  };
+}
+
 /** Acquires the machine-wide lease for a gate, translating wait faults into semaphore errors. */
 async function acquireGateLease(
-  requests: readonly LeaseSemaphoreRequest[],
+  request: GateLeaseRequest,
   signal: AbortSignal | undefined,
   waitMs: number,
 ): Promise<Lease | undefined> {
-  if (requests.length === 0) return undefined;
+  if (request.semaphores.length === 0 && !hasResourceMinimum(request.minimum)) {
+    return undefined;
+  }
   try {
     return await acquireLease(
-      { semaphores: requests, priority: 0, waitLimitMs: waitMs },
+      {
+        semaphores: request.semaphores,
+        ...(hasResourceMinimum(request.minimum)
+          ? { minimum: request.minimum }
+          : {}),
+        priority: 0,
+        waitLimitMs: waitMs,
+      },
       { signal, writeLeaseFile: true },
     );
   } catch (error) {
     if (error instanceof LeaseAbortedError) throw new AcquireAborted();
     if (error instanceof LeaseWaitTimeoutError) {
-      const snapshot = requests.map(({ name, max }) => ({
+      const snapshot = request.semaphores.map(({ name, max }) => ({
         name,
         held: error.status.holds.filter((hold) =>
           hold.semaphores.some((sem) => sem.name === name),
@@ -118,14 +151,15 @@ async function acquireGateLease(
 }
 
 /**
- * Runs `run` holding the gate's semaphores (both in-process and machine-wide),
- * and once more holding all of their slots when the host failed the first run
- * or the in-process semaphore wait was refused. A first run that cannot be
- * repeated alone keeps its own result; a gate that never ran at all rejects
- * with AcquireTimeoutError. `waitMs` overrides both semaphore wait bounds.
+ * Runs `run` holding the gate's semaphores (both in-process and machine-wide)
+ * and resource minimum, and once more holding all of them when the host failed
+ * the first run or the in-process semaphore wait was refused. A first run that
+ * cannot be repeated alone keeps its own result; a gate that never ran at all
+ * rejects with AcquireTimeoutError. `waitMs` overrides both semaphore wait
+ * bounds.
  */
 export async function runGateHolding(
-  gate: Pick<GateConfig, "id" | "semaphores">,
+  gate: Pick<GateConfig, "id" | "semaphores" | "minimum">,
   semaphores: Semaphores | undefined,
   signal: AbortSignal | undefined,
   waitMs: number | undefined,
@@ -133,14 +167,14 @@ export async function runGateHolding(
   leaseOptions?: GateLeaseOptions,
 ): Promise<DeclaredGateRun> {
   const names = gate.semaphores ?? [];
-  const leaseRequests = gateLeaseRequests(names, semaphores, leaseOptions);
+  const leaseRequest = gateLeaseFor(gate, semaphores, leaseOptions);
   const holding = async (release: Release | undefined) => {
     let lease: Lease | undefined;
     try {
       // A grant can land in the abort's tick; spawning now would outlive the reap.
       if (signal?.aborted) throw new AcquireAborted();
       lease = await acquireGateLease(
-        leaseRequests,
+        leaseRequest,
         signal,
         waitMs ?? GATE_SEMAPHORE_WAIT_MS,
       );

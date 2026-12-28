@@ -6,6 +6,7 @@
 
 import { spawn } from "node:child_process";
 import nodeOs from "node:os";
+import { childEnv } from "../../core/env.js";
 import { terminateAndDrainJob } from "../../core/job-drain.js";
 import { logger } from "../../core/logger.js";
 import type { Lease } from "../../core/lease-store-types.js";
@@ -65,6 +66,7 @@ async function runPosixCommand(
   executable: string,
   args: readonly string[],
   lease: Lease | undefined,
+  extraEnv?: Record<string, string | undefined>,
 ): Promise<number> {
   let childPid: number | undefined;
   let interruptedBy: NodeJS.Signals | undefined;
@@ -97,7 +99,9 @@ async function runPosixCommand(
     >((resolve) => {
       const child = spawn(executable, [...args], {
         cwd: process.cwd(),
-        env: { ...process.env, ...(lease ? lease.env() : {}) },
+        env: childEnv({
+          set: { ...(lease ? lease.env() : {}), ...(extraEnv ?? {}) },
+        }),
         detached: true,
         stdio: "inherit",
         windowsHide: true,
@@ -142,6 +146,7 @@ async function runWindowsJobCommand(
   executable: string,
   args: readonly string[],
   lease: Lease | undefined,
+  extraEnv?: Record<string, string | undefined>,
 ): Promise<number> {
   let interruptedBy: NodeJS.Signals | undefined;
   let termination: Promise<void> | undefined;
@@ -182,7 +187,9 @@ async function runWindowsJobCommand(
           executable,
           args,
           cwd: process.cwd(),
-          env: { ...process.env, ...(lease ? lease.env() : {}) },
+          env: childEnv({
+            set: { ...(lease ? lease.env() : {}), ...(extraEnv ?? {}) },
+          }),
           detached: true,
         },
         job,
@@ -282,11 +289,12 @@ export async function runCommandUnderLease(
   executable: string,
   args: readonly string[],
   lease?: Lease,
+  extraEnv?: Record<string, string | undefined>,
 ): Promise<number> {
   const os = hostOs();
   const job = os.createJobContainment();
   if (job !== undefined) {
-    return runWindowsJobCommand(os, job, executable, args, lease);
+    return runWindowsJobCommand(os, job, executable, args, lease, extraEnv);
   }
-  return runPosixCommand(os, executable, args, lease);
+  return runPosixCommand(os, executable, args, lease, extraEnv);
 }

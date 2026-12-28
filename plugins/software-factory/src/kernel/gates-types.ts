@@ -6,6 +6,7 @@ import type { LeaseSemaphoreRequest } from "../core/lease-store-types.js";
 import type { Os } from "../core/os/index.js";
 import type { ProcessResult } from "../core/proc.js";
 import type { RunBudget } from "../core/run-budget-types.js";
+import type { GateLeaseRequest } from "./gate-lease-request.js";
 import type { TestRunConditions } from "./run-conditions-types.js";
 
 /** Where a gate's findings came from: a report file or the captured stream. */
@@ -132,7 +133,8 @@ export interface GateLeaseDeclarations {
   resolve?: (name: string) => LeaseSemaphoreRequest | undefined;
 }
 /** Source metadata for a gate's lease requests. */
-export type GateLeaseOptions = string | GateLeaseDeclarations;
+export type GateLeaseOptions =
+  string | GateLeaseRequest | GateLeaseDeclarations;
 
 /** Normalised findings and optional passing per-test runtimes from one gate's reports. */
 export interface NormalisedGateReports {

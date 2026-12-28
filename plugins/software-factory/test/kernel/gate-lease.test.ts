@@ -1,0 +1,203 @@
+import { describe, expect, it } from "bun:test";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import {
+  readLeaseStoreStatus,
+  repoLeaseScope,
+} from "../../src/core/lease-store.js";
+import { Semaphores } from "../../src/core/semaphores.js";
+import { shellQuote } from "../../src/core/shell-quote.js";
+import { GATE_CPUS_ENV } from "../../src/core/test-workers.js";
+import { gateLeaseRequest } from "../../src/kernel/gate-lease-request.js";
+import { gateCpuShare, gateCpusEnv } from "../../src/kernel/gates-cpus.js";
+import { runGates } from "../../src/kernel/gates.js";
+import type {
+  ConfigBundle,
+  GateConfig,
+  KernelRuntime,
+} from "../../src/kernel/types.js";
+import { waitFor, withLeaseDb } from "../helpers/lease-process.js";
+import { makeTmp } from "../helpers/tmp.js";
+
+function makeConfigs(
+  gates: GateConfig[],
+  semaphores: { name: string; max: number }[],
+): ConfigBundle {
+  return {
+    repo: {
+      baseBranch: "main",
+      artifactRoot: ".factory/artifacts",
+      setup: [],
+      gates,
+      semaphores,
+      requireGates: false,
+      gateBaseline: false,
+    },
+    process: {
+      taskTypes: {},
+      flows: {},
+      boundary: {},
+      semaphores: [],
+    },
+    run: {
+      aliases: {},
+      harnesses: {},
+      limits: { maxParallel: 1 },
+      semaphores: [],
+    },
+  } as unknown as ConfigBundle;
+}
+
+function makeRuntime(
+  root: string,
+  gate: GateConfig,
+  semaphores: { name: string; max: number }[],
+): KernelRuntime {
+  return {
+    paths: { repoRoot: root },
+    store: { goalDir: root },
+    configs: makeConfigs([gate], semaphores),
+  } as unknown as KernelRuntime;
+}
+
+function holdingCommand(script: string): string {
+  return `${shellQuote(process.execPath)} -e ${shellQuote(script)}`;
+}
+
+async function holdsOneGateLease(options: {
+  gate: GateConfig;
+  semaphores: { name: string; max: number }[];
+  expectedShare: string;
+}): Promise<void> {
+  const root = makeTmp("gate-lease-");
+  const dbPath = path.join(root, "leases.sqlite");
+  const marker = path.join(root, "holding");
+  const releaseFile = path.join(root, "release");
+  const shareFile = path.join(root, "share");
+  const script = [
+    `const fs = require("node:fs");`,
+    `fs.writeFileSync(${JSON.stringify(shareFile)}, process.env[${JSON.stringify(GATE_CPUS_ENV)}] ?? "unset");`,
+    `fs.writeFileSync(${JSON.stringify(marker)}, "held");`,
+    `const wait = () => { if (fs.existsSync(${JSON.stringify(releaseFile)})) process.exit(0); setTimeout(wait, 20); };`,
+    `wait();`,
+  ].join("");
+  const gate = {
+    ...options.gate,
+    command: holdingCommand(script),
+    timeoutSec: 30,
+  };
+  const runtime = makeRuntime(root, gate, options.semaphores);
+  try {
+    await withLeaseDb(dbPath, async () => {
+      const running = runGates(runtime, root);
+      await waitFor(
+        () => (fs.existsSync(marker) ? true : undefined),
+        "gate holding its lease",
+        10_000,
+      );
+      const holds = readLeaseStoreStatus({ dbPath }).holds;
+      expect(holds).toHaveLength(1);
+      expect(holds[0]?.minimum).toEqual(gate.minimum);
+      expect(
+        holds[0]?.semaphores.map(
+          (sem) => `${sem.scope}:${sem.name}=${sem.max}`,
+        ),
+      ).toEqual(
+        options.gate.semaphores?.map(
+          (name) =>
+            `${repoLeaseScope(root)}:${name}=${
+              options.semaphores.find((sem) => sem.name === name)?.max
+            }`,
+        ) ?? [],
+      );
+      expect(fs.readFileSync(shareFile, "utf8")).toBe(options.expectedShare);
+      fs.writeFileSync(releaseFile, "go");
+      const checks = await running;
+      expect(checks.map((check) => check.ok)).toEqual([true]);
+      expect(readLeaseStoreStatus({ dbPath }).holds).toHaveLength(0);
+    });
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+}
+
+describe("gate lease requests", () => {
+  it("resolves configured semaphores with scope and the gate minimum", () => {
+    const root = makeTmp("gate-lease-request-");
+    try {
+      const configs = makeConfigs(
+        [
+          {
+            id: "probe",
+            command: "true",
+            semaphores: ["beta", "alpha", "alpha"],
+            minimum: { cores: 2 },
+          },
+        ],
+        [
+          { name: "alpha", max: 1 },
+          { name: "beta", max: 2 },
+        ],
+      );
+      const request = gateLeaseRequest(configs, root, "probe");
+      expect(
+        request?.semaphores.map((sem) => ({
+          name: sem.name,
+          max: sem.max,
+          scope: sem.scope,
+        })),
+      ).toEqual([
+        { name: "alpha", max: 1, scope: repoLeaseScope(root) },
+        { name: "beta", max: 2, scope: repoLeaseScope(root) },
+      ]);
+      expect(request?.minimum).toEqual({ cores: 2 });
+      expect(gateLeaseRequest(configs, root, "missing")).toBeUndefined();
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  it("derives the gate CPU share from its minimum", () => {
+    expect(gateCpuShare({ cores: 2 })).toBe(2);
+    expect(gateCpuShare({ cpuPercent: 50 }, 8)).toBe(4);
+    expect(gateCpuShare({ memoryMb: 512 }, 8)).toBeUndefined();
+    expect(gateCpusEnv([], new Semaphores([]), { cores: 3 })).toEqual({
+      [GATE_CPUS_ENV]: "3",
+    });
+    expect(
+      gateCpusEnv(
+        ["gate-sem"],
+        new Semaphores([{ name: "gate-sem", max: 1 }]),
+        { memoryMb: 1 },
+      ),
+    ).toEqual({
+      [GATE_CPUS_ENV]: String(Math.max(1, Math.floor(os.cpus().length / 1))),
+    });
+  });
+
+  it("leases a gate with semaphores and a minimum", async () => {
+    await holdsOneGateLease({
+      gate: {
+        id: "with-sems",
+        command: "true",
+        semaphores: ["gate-sem"],
+        minimum: { memoryMb: 1 },
+      },
+      semaphores: [{ name: "gate-sem", max: 1 }],
+      expectedShare: String(Math.max(1, Math.floor(os.cpus().length / 1))),
+    });
+  });
+
+  it("leases a gate that declares only a minimum", async () => {
+    await holdsOneGateLease({
+      gate: {
+        id: "minimum-only",
+        command: "true",
+        minimum: { memoryMb: 1 },
+      },
+      semaphores: [],
+      expectedShare: "unset",
+    });
+  });
+});

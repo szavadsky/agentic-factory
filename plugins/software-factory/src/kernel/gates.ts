@@ -25,6 +25,7 @@ import {
   removeGateEnvDirs,
   runGateCommand,
 } from "./gate-command.js";
+import { gateLeaseRequest } from "./gate-lease-request.js";
 import { SKIP_EXCEPT_ENV, SKIP_TESTS_ENV, skipListPath } from "./cicd-skip.js";
 import { gateCpusEnv } from "./gates-cpus.js";
 import {
@@ -120,7 +121,7 @@ export async function runDeclaredGate(
     waitMs,
     (lease) => {
       const env = {
-        ...gateCpusEnv(gate.semaphores ?? [], semaphores),
+        ...gateCpusEnv(gate.semaphores ?? [], semaphores, gate.minimum),
         ...(skipEnv ?? {}),
       };
       return runGateUnheld(cwd, gate, env, signal, os, lease);
@@ -333,6 +334,9 @@ export async function runGates(
   };
   for (const gate of gates) {
     if (opts.signal?.aborted) break;
+    const leaseOptions =
+      gateLeaseRequest(runtime.configs, runtime.paths.repoRoot, gate.id) ??
+      gateLease;
     try {
       const { check } = await runDeclaredGate(
         cwd,
@@ -345,7 +349,7 @@ export async function runGates(
         },
         gateOsForPlatform(opts.platform),
         undefined,
-        gateLease,
+        leaseOptions,
       );
       results.push(check);
     } catch (error) {

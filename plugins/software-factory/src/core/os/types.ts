@@ -197,6 +197,8 @@ export interface Os {
    * mistakes a reused pid for an earlier launch. Absent when unavailable.
    */
   bootId(): string | undefined;
+  /** Memory available to new work, in bytes (on macOS includes reclaimable inactive and speculative pages). */
+  availableMemoryBytes(): number;
   /**
    * An opaque token for this process's PID namespace (Linux `/proc/self/ns/pid`),
    * so a container with its own process space never mistakes foreign PIDs for

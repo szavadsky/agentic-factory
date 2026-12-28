@@ -22,6 +22,7 @@ import {
 import { gateStartCause } from "./gates-normalise.js";
 import { semaphoresFor } from "./semaphores.js";
 import { configuredSemaphoreLease } from "./semaphore-leases.js";
+import { gateLeaseRequest } from "./gate-lease-request.js";
 import type { ConfigBundle, GateConfig } from "./types.js";
 
 /** A check that could not run; `checkBase` refuses to record it as red. */
@@ -142,7 +143,7 @@ export async function runBaseGates(
           undefined,
           gateOsForPlatform(platform),
           undefined,
-          gateLease,
+          gateLeaseRequest(configs, repoRoot, gate.id) ?? gateLease,
         );
         checks.push(
           gateCheck(gate, run.res, run.check, platform, run.runBudget),

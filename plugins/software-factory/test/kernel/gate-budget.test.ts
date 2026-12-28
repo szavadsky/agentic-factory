@@ -106,7 +106,7 @@ describe("kernel gate run budget", () => {
     expect(part(budget, "recorded")).toBe("1");
     expect(part(budget, "unknown")).toBe("1");
     expect(part(budget, "unknownDefault")).toBe("60s");
-    expect(part(budget, "workers")).toBe("1");
+    expect(part(budget, "workers")).toBe("2");
     expect(part(budget, "overhead")).toBe("30s");
     expect(part(budget, "repeatRoom")).toBe("2x");
     expect(part(budget, "safetyMargin")).toBe("1.5x");
@@ -166,8 +166,8 @@ describe("kernel gate run budget", () => {
     expect(part(budget!.budget, "recorded")).toBe("0");
     expect(part(budget!.budget, "unknown")).toBe("2");
     expect(part(budget!.budget, "unknownDefault")).toBe("60s");
-    expect(budget!.budget.limitMs).toBeGreaterThanOrEqual(390_000);
-    expect(part(budget!.budget, "workers")).toBe("1");
+    expect(budget!.budget.limitMs).toBeGreaterThanOrEqual(210_000);
+    expect(part(budget!.budget, "workers")).toBe("2");
   });
 
   it("gives the package gates the fast suite budget plus their extra overhead", async () => {

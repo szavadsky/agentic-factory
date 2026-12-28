@@ -12,7 +12,9 @@ the same SQLite leases as the kernel (override the store path with
   (POSIX) or Job Object (Windows) when the command finishes or receives
   `SIGINT`/`SIGTERM`/`SIGHUP`, releases the lease, and passes through the
   command's exit code (`128+signal` on signal, `127` when not found, `126` on
-  permission denied). The command and its descendants inherit the lease, so
+  permission denied).
+  It exports the lease's CPU share as FACTORY_GATE_CPUS to the command.
+  The command and its descendants inherit the lease, so
   nested `factory lease run`/`acquire` requests for the same semaphore are
   covered without waiting.
 - **Script form** (`factory lease acquire` / `factory lease release`): takes a
@@ -25,12 +27,16 @@ the same SQLite leases as the kernel (override the store path with
 
 ## Options
 
-- `--semaphore <name[=max]>` (required, repeatable): pass `<name>=<max>` for an
-  explicit limit without reading config (defaults to `machine` scope; pass
-  `--scope repo` to contend with a repo-declared semaphore), or a bare `<name>`
-  to read `max`, `declaredIn`, merged `backpressure` rules and default scope
-  from `--repo`'s config layers (repo declarations use the repo scope;
-  process/run declarations use `machine`).
+- `--gate <id>`: take the repo gate's semaphores and resource minimum from
+  `--repo`'s config layers. Pass explicit `--semaphore` or `--min-*` options
+  to add to or override the gate's request. Unknown gate ids are a usage error.
+- `--semaphore <name[=max]>` (repeatable; pass --gate or --semaphore): pass
+  `<name>=<max>` for an explicit limit without reading config (defaults to
+  `machine` scope; pass `--scope repo` to contend with a repo-declared
+  semaphore); an explicit `<name>=<max>` overrides the gate's same-scope
+  declaration. A bare `<name>` reads `max`, `declaredIn`, merged
+  `backpressure` rules and default scope from `--repo`'s config layers (repo
+  declarations use the repo scope; process/run declarations use `machine`).
 - `--scope <scope>`: override scope (`machine`, `repo` for `--repo`, or an
   explicit scope key).
 - `--wait-ms <ms>`: maximum queue wait before exiting `75` (`EX_TEMPFAIL`;
