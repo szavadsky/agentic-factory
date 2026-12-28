@@ -100,11 +100,21 @@ function leaseLostRun(
           durationMs: 0,
         }
       : { ...result.res, timedOut: false, aborted: true };
+  // An unreaped command group stays on the check: the gate's evidence is incomplete.
+  const cleanup = result && detailsOf(result.check).cleanup;
   return {
     res,
     ...(result?.runBudget !== undefined ? { runBudget: result.runBudget } : {}),
     check:
-      result === undefined ? infra : { ...infra, output: result.check.output },
+      result === undefined
+        ? infra
+        : {
+            ...infra,
+            output: result.check.output,
+            ...(cleanup !== undefined
+              ? { details: { ...detailsOf(infra), cleanup } }
+              : {}),
+          },
   };
 }
 

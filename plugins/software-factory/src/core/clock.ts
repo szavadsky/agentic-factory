@@ -14,6 +14,9 @@ const systemClock: Clock = {
   monotonic: () => performance.now(),
 };
 
+/** The largest delay a timer takes; a longer one fires after 1 ms. */
+export const MAX_TIMER_DELAY_MS = 2_147_483_647;
+
 export function getClock(): Clock {
   return systemClock;
 }

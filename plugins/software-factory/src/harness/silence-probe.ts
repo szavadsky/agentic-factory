@@ -4,6 +4,7 @@
  * the kernel supplies text and parse through `TurnRequest.silenceProbe`.
  */
 
+import { MAX_TIMER_DELAY_MS } from "../core/clock.js";
 import type { SilenceProbeExchange } from "./silence-probe-types.js";
 import { type TimeoutTier, timeoutTierDetails } from "./types.js";
 
@@ -22,9 +23,6 @@ export function parseSilentMinutes(text: string): number | undefined {
   const minutes = Number(match[1]);
   return Number.isFinite(minutes) && minutes >= 1 ? minutes : undefined;
 }
-
-/** The largest setTimeout delay; a declared wait beyond it re-arms at the range. */
-export const MAX_TIMER_DELAY_MS = 2_147_483_647;
 
 /**
  * A declared `Silent N` wait in ms, clamped to the timer range so an absurd N

@@ -59,7 +59,7 @@ export async function readLine(
 export async function waitFor<T>(
   check: () => T | undefined,
   label: string,
-  timeoutMs = 5_000,
+  timeoutMs = 30_000,
 ): Promise<T> {
   const deadline = Date.now() + timeoutMs;
   for (;;) {

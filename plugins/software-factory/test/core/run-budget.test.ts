@@ -61,6 +61,16 @@ describe("run budget env and formatting", () => {
 });
 
 describe("shared wait log", () => {
+  it("does not fire at once for a budget longer than a timer can hold", async () => {
+    let fired = false;
+    const cancel = armRunDeadline(startRunWaitMeter(), 2_581_000_000, () => {
+      fired = true;
+    });
+    await Bun.sleep(50);
+    cancel();
+    expect(fired).toBe(false);
+  });
+
   it("sums closed and open waits while skipping a malformed line", () => {
     const root = makeTmp("run-waits-");
     const waits = path.join(root, "waits.jsonl");

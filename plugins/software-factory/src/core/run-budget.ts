@@ -6,7 +6,7 @@
 import { randomUUID } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
-import { getClock } from "./clock.js";
+import { getClock, MAX_TIMER_DELAY_MS } from "./clock.js";
 import { makeLaunchScratchDir } from "./launch-scratch.js";
 import { hostOs } from "./os/index.js";
 import type {
@@ -375,7 +375,10 @@ export function armRunDeadline(
   };
   const remaining = meter.remainingMs(limitMs);
   if (meter.waitsPath === undefined || remaining <= 0) {
-    timeout = setTimeout(fire, Math.max(0, remaining));
+    timeout = setTimeout(
+      fire,
+      Math.min(MAX_TIMER_DELAY_MS, Math.max(0, remaining)),
+    );
     if (options.unref) timeout.unref?.();
   } else {
     interval = setInterval(() => {

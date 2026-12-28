@@ -203,28 +203,22 @@ const requestFile = `${base}.request.json`;
 const refusedFile = `${base}.refused.json`;
 let heldLease: Lease | undefined;
 
-function sweepDeadStateFiles(): void {
-  let stat: fs.Stats;
+/**
+ * Whether the state directory is private to this user. When it is not, the
+ * state is neither read, written nor removed: each worker admits on its own.
+ */
+const stateTrusted = ((): boolean => {
   try {
-    stat = fs.lstatSync(stateDir);
-  } catch {
-    return;
+    ensureRawStateDirectory(hostTmpDir);
+    return true;
+  } catch (error) {
+    console.error(`raw test run state unavailable: ${String(error)}`);
+    return false;
   }
-  // Never sweep through a symlinked or shared state directory: only the
-  // private 0700 directory created for this uid may be pruned.
-  if (stat.isSymbolicLink() || !stat.isDirectory()) return;
-  if (process.platform !== "win32") {
-    if (typeof process.getuid !== "function" || stat.uid !== process.getuid()) {
-      return;
-    }
-    if ((stat.mode & 0o777) !== 0o700) {
-      try {
-        fs.chmodSync(stateDir, 0o700);
-      } catch {
-        return;
-      }
-    }
-  }
+})();
+
+function sweepDeadStateFiles(): void {
+  if (!stateTrusted) return;
   let entries: string[];
   try {
     entries = fs.readdirSync(stateDir);
@@ -251,6 +245,7 @@ function sweepDeadStateFiles(): void {
 
 function cleanupInvocation(): void {
   heldLease?.releaseSync();
+  if (!stateTrusted) return;
   fs.rmSync(requestFile, { force: true });
   fs.rmSync(refusedFile, { force: true });
 }
@@ -262,6 +257,7 @@ if (!runnerHeld && !worker && !isolatedRun) {
 if (!runnerHeld) sweepDeadStateFiles();
 
 function readRequestFile(): ResolvedGateLeaseRequest | null | undefined {
+  if (!stateTrusted) return undefined;
   const parsed = readRawStateObject(requestFile) as
     | {
         version?: unknown;
@@ -296,16 +292,18 @@ async function resolveSharedGateRequest(): Promise<
   ) {
     return undefined;
   }
-  ensureRawStateDirectory(hostTmpDir);
-  writeRawStateFile(
-    requestFile,
-    JSON.stringify({ version: 1, request, owner: currentOwner }),
-    false,
-  );
+  if (stateTrusted) {
+    writeRawStateFile(
+      requestFile,
+      JSON.stringify({ version: 1, request, owner: currentOwner }),
+      false,
+    );
+  }
   return request;
 }
 
 function refusalLine(): string | undefined {
+  if (!stateTrusted) return undefined;
   const parsed = readRawStateObject(refusedFile) as
     | { line?: unknown; owner?: unknown }
     | undefined;
@@ -332,12 +330,14 @@ function refuseInvocation(
     waitingFor?: readonly LeaseWaitReason[];
   },
 ): never {
-  ensureRawStateDirectory(hostTmpDir);
-  const created = writeRawStateFile(
-    refusedFile,
-    JSON.stringify({ line, owner: currentOwner }),
-    true,
-  );
+  // Without shared state every worker reports and records its own refusal.
+  const created =
+    !stateTrusted ||
+    writeRawStateFile(
+      refusedFile,
+      JSON.stringify({ line, owner: currentOwner }),
+      true,
+    );
   if (created) {
     console.error(line);
     if (record !== undefined && declaredRefusalPath !== undefined) {
