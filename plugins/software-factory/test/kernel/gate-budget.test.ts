@@ -364,13 +364,15 @@ describe("kernel gate run budget lease waits", () => {
     );
     try {
       const cli = `${shellQuote(process.execPath)} ${shellQuote(FACTORY_BIN)}`;
+      // Git sh on Windows halves doubled backslashes in its command line.
       const inner = shellQuote(
-        `require("node:fs").writeFileSync(${JSON.stringify(marker)}, "ran")`,
+        `require("node:fs").writeFileSync(${JSON.stringify(marker.replaceAll("\\", "/"))}, "ran")`,
       );
-      const command = `${cli} lease run --semaphore waitgate=1 --wait-ms 5000 -- ${shellQuote(process.execPath)} -e ${inner}`;
+      const command = `${cli} lease run --semaphore waitgate=1 --wait-ms 15000 -- ${shellQuote(process.execPath)} -e ${inner}`;
       const running = runDeclaredGate(
         root,
-        { id: "wait-gate", command, timeoutSec: 2.5 },
+        // Wall well above CLI startup on Windows; the hold outlasts it.
+        { id: "wait-gate", command, timeoutSec: 6 },
         undefined,
         undefined,
         { FACTORY_LEASE_DB: dbPath },
@@ -381,17 +383,18 @@ describe("kernel gate run budget lease waits", () => {
             ? true
             : undefined,
         "gate lease waiter queued",
+        20_000,
       );
-      await Bun.sleep(2_800);
+      await Bun.sleep(6_300);
       await hold.release();
       const run = await running;
       expect(run.res.code).toBe(0);
       expect(run.check.ok).toBe(true);
       expect(fs.readFileSync(marker, "utf8")).toBe("ran");
-      expect(run.res.waitedMs ?? 0).toBeGreaterThanOrEqual(2_500);
+      expect(run.res.waitedMs ?? 0).toBeGreaterThanOrEqual(6_000);
       const details = run.check.details as Record<string, unknown>;
-      expect(details.gateQueueWaitMs).toBeGreaterThanOrEqual(2_500);
-      expect(details.gateWallMs).toBeLessThan(2_500);
+      expect(details.gateQueueWaitMs).toBeGreaterThanOrEqual(6_000);
+      expect(details.gateWallMs).toBeLessThan(6_000);
     } finally {
       await hold.release();
       fs.rmSync(root, { recursive: true, force: true });
