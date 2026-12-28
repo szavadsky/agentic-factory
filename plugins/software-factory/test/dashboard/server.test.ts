@@ -333,10 +333,10 @@ describe("port range, config and redirect page", () => {
   });
 
   it("rewrites the redirect page with a fresh token on each launch and maps wildcard hosts", async () => {
-    const { goalDir, recordsDir } = makeGoalDir("goal<1>");
+    const { goalDir, recordsDir } = makeGoalDir("goal&1");
     const range = await freePortRange(2);
     const first = await startDashboardServer({
-      goal: "goal<1>",
+      goal: "goal&1",
       goalDir,
       recordsDir,
       config: { host: "0.0.0.0", ...range },
@@ -345,15 +345,15 @@ describe("port range, config and redirect page", () => {
     const firstHtml = fs.readFileSync(first.redirectPath, "utf8");
     expect(firstHtml).toContain(`http://127.0.0.1:${first.port}/?token=`);
     expect(firstHtml).toContain(encodeURIComponent(first.token));
-    expect(firstHtml).toContain("goal&lt;1&gt;");
-    expect(firstHtml).not.toContain("goal<1>");
+    expect(firstHtml).toContain("goal&amp;1");
+    expect(firstHtml).not.toContain("goal&1");
     if (process.platform !== "win32") {
       expect(fs.statSync(first.redirectPath).mode & 0o777).toBe(0o600);
     }
 
     await first.stop();
     const second = await startDashboardServer({
-      goal: "goal<1>",
+      goal: "goal&1",
       goalDir,
       recordsDir,
       config: { host: "0.0.0.0", ...range },
