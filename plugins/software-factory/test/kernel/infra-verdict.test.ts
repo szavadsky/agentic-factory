@@ -3,6 +3,7 @@ import fs from "node:fs";
 import path from "node:path";
 import yaml from "yaml";
 import { validateFile } from "../../src/cli/commands/validate.js";
+import { shellQuote } from "../../src/core/shell-quote.js";
 import {
   FakeHarness,
   fakeTurnIdentity,
@@ -370,7 +371,8 @@ function testLostResumeRetry() {
 function testSingleTimeoutFlake() {
   it("clears a gate that passes alone after a timeout with no infra turn or flake record", async () => {
     const probeDir = makeTmpDir("factory-to-once-");
-    const cmd = `if [ ! -f "${path.join(probeDir, "once")}" ]; then touch "${path.join(probeDir, "once")}"; sleep 60; fi; exit 0`;
+    const once = path.join(probeDir, "once");
+    const cmd = `if [ ! -f ${shellQuote(once)} ]; then touch ${shellQuote(once)}; sleep 60; fi; exit 0`;
     try {
       await runDispatchScenario({
         repo: {

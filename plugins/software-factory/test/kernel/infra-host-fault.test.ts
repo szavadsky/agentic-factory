@@ -3,6 +3,7 @@ import fs from "node:fs";
 import path from "node:path";
 import yaml from "yaml";
 import type { CheckResult } from "../../src/core/checks/types.js";
+import { shellQuote } from "../../src/core/shell-quote.js";
 import { FakeHarness, fakeTurnResult } from "../../src/harness/fake/index.js";
 import {
   hostFaultFingerprint,
@@ -369,7 +370,12 @@ describe("host-fault fingerprint adjudication", () => {
   it("replays a cached retry per task so its own gate rerun still happens", async () => {
     const counter = path.join(makeTmp("factory-host-retry-"), "runs");
     const { repo, goalDir, goal } = setupFlowRepo({
-      gates: [{ id: "broken", command: `printf x >> '${counter}'; exit 126` }],
+      gates: [
+        {
+          id: "broken",
+          command: `printf x >> ${shellQuote(counter)}; exit 126`,
+        },
+      ],
     });
     let turns = 0;
     const harness = new FakeHarness({ id: "fake" });

@@ -1,6 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { cliEntryPath } from "../core/package-root.js";
+import { shellQuote } from "../core/shell-quote.js";
 import { preparedContextDefaults } from "./agent/prepared-context.js";
 import { BASE_GATES_NOT_RECORDED } from "./baseline.js";
 import { expandHome } from "./config/paths.js";
@@ -59,15 +60,6 @@ export function builtinPrompts(): PromptLibrary {
     snapshotBuiltin: true,
   });
   return builtinLibrary;
-}
-
-/**
- * Double-quotes a shell word only when it needs it; backslash-escapes the
- * characters a double-quoted word still interprets.
- */
-export function shellQuote(word: string): string {
-  if (/^[A-Za-z0-9_@%+=:,./-]+$/.test(word)) return word;
-  return `"${word.replace(/([\\"$`!])/g, "\\$1")}"`;
 }
 
 /**

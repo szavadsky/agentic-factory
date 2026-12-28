@@ -7,6 +7,7 @@ import {
   SETTLEMENT_FAILURE_KIND,
   settlementFailureMessage,
 } from "../../scripts/run-tests-cached-core.js";
+import { shellQuote } from "../../src/core/shell-quote.js";
 import { writeBunShim } from "../helpers/bun-shim.js";
 import { writeStubExecutable } from "../helpers/stub-exe.js";
 import {
@@ -86,7 +87,7 @@ function writeCrashBunShim(dir: string): void {
     );
     return;
   }
-  const quotedRealBun = `'${realBun.replace(/'/g, `'\\''`)}'`;
+  const quotedRealBun = shellQuote(realBun);
   const bunPath = path.join(dir, "bun");
   fs.writeFileSync(
     bunPath,

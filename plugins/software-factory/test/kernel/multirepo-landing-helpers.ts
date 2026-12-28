@@ -6,6 +6,7 @@ import path from "node:path";
 import yaml from "yaml";
 import { commitAll } from "../../src/core/git/commit.js";
 import { Repo } from "../../src/core/git/repo.js";
+import { shellQuote } from "../../src/core/shell-quote.js";
 import type { FakeHarness } from "../../src/harness/fake/index.js";
 import {
   loadConfigs,
@@ -70,14 +71,14 @@ export function cleanupProbe(probe: Probe): void {
 }
 
 export const countCwd = (probe: Probe): string =>
-  `echo "$PWD" >> '${probe.count}'`;
+  `echo "$PWD" >> ${shellQuote(probe.count)}`;
 
 /** Red once with a bun-style failure, then green on the same tree. */
 export function flakyCommand(probe: GateProbe): string {
   return (
-    `echo run >> '${probe.count}'; ` +
-    `if [ -f '${probe.marker}' ]; then exit 0; ` +
-    `else touch '${probe.marker}'; ` +
+    `echo run >> ${shellQuote(probe.count)}; ` +
+    `if [ -f ${shellQuote(probe.marker)} ]; then exit 0; ` +
+    `else touch ${shellQuote(probe.marker)}; ` +
     `printf 'src/a.test.ts:\\n(fail) suite > flaky test\\n'; exit 1; fi`
   );
 }

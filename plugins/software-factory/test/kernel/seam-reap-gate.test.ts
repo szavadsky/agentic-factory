@@ -18,6 +18,7 @@ import {
   reapGateProcesses,
   trackSeamGroup,
 } from "../../src/core/seam-processes.js";
+import { shellQuote } from "../../src/core/shell-quote.js";
 import { runDeclaredGate } from "../../src/kernel/gates.js";
 import type { GateConfig } from "../../src/kernel/types.js";
 import {
@@ -29,10 +30,6 @@ import {
 import { makeTmp, removeTree } from "../helpers/tmp.js";
 
 const DETACH = "perl -MPOSIX -e 'POSIX::setsid(); exec @ARGV'";
-
-function quote(value: string): string {
-  return `'${value.replaceAll("'", `'\\''`)}'`;
-}
 
 function killGroupBestEffort(pgid: number | undefined): void {
   if (pgid !== undefined && pgid > 1) hostOs().killGroup(pgid, "SIGKILL");
@@ -68,7 +65,7 @@ describe("seam reap at removal", () => {
       fs.writeFileSync(
         path.join(dir, "spawn.sh"),
         [
-          `${DETACH} sh -c ${quote(`trap "" TERM; sleep 10`)} &`,
+          `${DETACH} sh -c ${shellQuote(`trap "" TERM; sleep 10`)} &`,
           "echo $! > child.pid",
         ].join("\n"),
       );
@@ -138,7 +135,7 @@ describe("seam reap at removal", () => {
     const otherSeamId = newSeamId();
     const script = `require("node:fs").writeFileSync("descendant.pid", String(process.pid)); setTimeout(() => {}, 10000)`;
     const inner = [
-      `${DETACH} ${quote(process.execPath)} -e ${quote(script)} </dev/null >/dev/null 2>&1 &`,
+      `${DETACH} ${shellQuote(process.execPath)} -e ${shellQuote(script)} </dev/null >/dev/null 2>&1 &`,
       `i=0; while [ ! -s descendant.pid ] && [ $i -lt 200 ]; do i=$((i+1)); sleep 0.05; done`,
       `[ -s descendant.pid ] || exit 99`,
       `sleep 30`,

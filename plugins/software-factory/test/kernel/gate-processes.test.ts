@@ -3,6 +3,7 @@ import { spawn } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { makeTmp } from "../helpers/tmp.js";
+import { shellQuote } from "../../src/core/shell-quote.js";
 import { runDeclaredGate, runGates } from "../../src/kernel/gates.js";
 import { reapTakeoverBackstop } from "../../src/kernel/launch-setup.js";
 import type { GateConfig, KernelRuntime } from "../../src/kernel/types.js";
@@ -14,10 +15,6 @@ import {
   setupFlowRepo,
   writeTask,
 } from "./s2-helpers.js";
-
-function shellQuote(value: string): string {
-  return `'${value.replaceAll("'", `'\\''`)}'`;
-}
 
 /** A gate whose sleeping grandchild is the observable survivor. */
 function sleepingGate(leaderFile: string, childFile: string): string {

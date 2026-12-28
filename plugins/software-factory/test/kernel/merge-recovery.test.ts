@@ -2,6 +2,7 @@ import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
 import { commitAll } from "../../src/core/git/commit.js";
+import { shellQuote } from "../../src/core/shell-quote.js";
 import { FakeHarness } from "../../src/harness/fake/index.js";
 import { derive } from "../../src/kernel/derive.js";
 import { mergePlanStale } from "../../src/kernel/integrate/landing-journal.js";
@@ -240,16 +241,16 @@ function moverGateCommand(probe: GateProbe, moves: number): string {
   const indexFile = posixPath(probe.dir, "mover-index");
   const blobPrefix = posixPath(probe.dir, "mover-");
   return [
-    `counter='${counter}'`,
+    `counter=${shellQuote(counter)}`,
     `n=$(cat "$counter" 2>/dev/null || printf 0)`,
     `n=$((n + 1))`,
     `printf '%s' "$n" > "$counter"`,
     `if [ "$n" -le ${moves} ]; then head=$(git rev-parse refs/heads/factory/demo)`,
-    `export GIT_INDEX_FILE='${indexFile}'`,
+    `export GIT_INDEX_FILE=${shellQuote(indexFile)}`,
     `rm -f "$GIT_INDEX_FILE"`,
     `git read-tree "$head"`,
-    `printf 'mover-%s\n' "$n" > '${blobPrefix}'"$n"'.txt'`,
-    `blob=$(git hash-object -w '${blobPrefix}'"$n"'.txt')`,
+    `printf 'mover-%s\n' "$n" > ${shellQuote(blobPrefix)}"$n".txt`,
+    `blob=$(git hash-object -w ${shellQuote(blobPrefix)}"$n".txt)`,
     `git update-index --add --cacheinfo 100644,"$blob","mover-$n.txt"`,
     `tree=$(git write-tree)`,
     `commit=$(GIT_AUTHOR_NAME='Gate Mover' GIT_AUTHOR_EMAIL='gate-mover@example.com' GIT_COMMITTER_NAME='Gate Mover' GIT_COMMITTER_EMAIL='gate-mover@example.com' git commit-tree "$tree" -p "$head" -m "mover $n")`,

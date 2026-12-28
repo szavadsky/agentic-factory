@@ -1,6 +1,7 @@
 import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
+import { shellQuote } from "../../src/core/shell-quote.js";
 import { FakeHarness, fakeTurnResult } from "../../src/harness/fake/index.js";
 import { derive } from "../../src/kernel/derive.js";
 import { runDispatch } from "../../src/kernel/dispatch.js";
@@ -250,12 +251,11 @@ describe("empty diff", () => {
     // green. No automatic second run; the flake clears on the approved run.
     const dir = makeTmp("factory-gatefix-");
     const count = path.join(dir, "count");
-    const quote = (value: string): string => `'${value}'`;
     // Red on the first two runs (initial + the flake re-run), then green: no
     // gate-flake record, one red checks record, and the fix turns run.
     const twiceRed =
-      `echo run >> ${quote(count)}; ` +
-      `if [ "$(grep -c . ${quote(count)})" -ge 3 ]; then exit 0; ` +
+      `echo run >> ${shellQuote(count)}; ` +
+      `if [ "$(grep -c . ${shellQuote(count)})" -ge 3 ]; then exit 0; ` +
       `else printf 'src/t.test.ts:\\n(fail) suite > broken test\\n'; exit 1; fi`;
     try {
       await runDispatchScenario({

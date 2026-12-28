@@ -2,6 +2,7 @@ import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
 import yaml from "yaml";
+import { shellQuote } from "../../src/core/shell-quote.js";
 import {
   FakeHarness,
   fakeTurnIdentity,
@@ -115,7 +116,9 @@ function testChecksRedVerdict() {
     const probeDir = makeTmp("factory-red-c-");
     const fixed = path.join(probeDir, "fixed");
     const { repo, goalDir, goal } = setupFlowRepo({
-      gates: [{ id: "script", command: `test -f "${fixed}" || exit 127` }],
+      gates: [
+        { id: "script", command: `test -f ${shellQuote(fixed)} || exit 127` },
+      ],
     });
     try {
       const harness = new FakeHarness({ id: "fake" });

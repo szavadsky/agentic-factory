@@ -4,6 +4,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { hostOs } from "../../src/core/os/index.js";
 import { newSeamId } from "../../src/core/seam-marker.js";
+import { shellQuote } from "../../src/core/shell-quote.js";
 import {
   reapGateProcesses,
   reapSeamStrays,
@@ -24,7 +25,6 @@ import {
   hasAncestor,
   isUnderDir,
   killGroupBestEffort,
-  quote,
 } from "./seam-reap-helpers.js";
 
 describe("seam reap rule — non-trapping leaders and concurrency", () => {
@@ -36,12 +36,12 @@ describe("seam reap rule — non-trapping leaders and concurrency", () => {
     let leader: number | undefined;
     let child: number | undefined;
     try {
-      const inner = `cd ${quote(outside)}; echo $$ > ${quote(childFile)}; sleep 10`;
+      const inner = `cd ${shellQuote(outside)}; echo $$ > ${shellQuote(childFile)}; sleep 10`;
       const gate: GateConfig = {
         id: "timeout-notrap",
         command: [
-          `echo $$ > ${quote(leaderFile)}`,
-          `${DETACH} sh -c ${quote(inner)} &`,
+          `echo $$ > ${shellQuote(leaderFile)}`,
+          `${DETACH} sh -c ${shellQuote(inner)} &`,
           "sleep 10",
         ].join("\n"),
         timeoutSec: 0.5,
@@ -71,15 +71,15 @@ describe("seam reap rule — non-trapping leaders and concurrency", () => {
       let child: number | undefined;
       let running: ReturnType<typeof runDeclaredGate> | undefined;
       try {
-        const inner = `cd ${quote(outside)}; echo $$ > ${quote(childFile)}; sleep 10`;
+        const inner = `cd ${shellQuote(outside)}; echo $$ > ${shellQuote(childFile)}; sleep 10`;
         const abort = new AbortController();
         running = runDeclaredGate(
           dir,
           {
             id: "abort-notrap",
             command: [
-              `echo $$ > ${quote(leaderFile)}`,
-              `${DETACH} sh -c ${quote(inner)} &`,
+              `echo $$ > ${shellQuote(leaderFile)}`,
+              `${DETACH} sh -c ${shellQuote(inner)} &`,
               "sleep 10",
             ].join("\n"),
             timeoutSec: 10,
@@ -133,10 +133,10 @@ process.exit(res.signal === "SIGTERM" ? 0 : 2);
       let leader: number | undefined;
       let child: number | undefined;
       try {
-        const inner = `cd ${quote(outside)}; echo $$ > ${quote(childFile)}; sleep 10`;
+        const inner = `cd ${shellQuote(outside)}; echo $$ > ${shellQuote(childFile)}; sleep 10`;
         const command = [
-          `echo $$ > ${quote(leaderFile)}`,
-          `${DETACH} sh -c ${quote(inner)} &`,
+          `echo $$ > ${shellQuote(leaderFile)}`,
+          `${DETACH} sh -c ${shellQuote(inner)} &`,
           "sleep 10",
         ].join("\n");
         const exitCode = await new Promise<number>((resolve, reject) => {
@@ -169,11 +169,11 @@ process.exit(res.signal === "SIGTERM" ? 0 : 2);
       const timedStrayFile = path.join(dir, "timed-stray.pid");
 
       // The live group outlasts both gates on a loaded host; reap and finally end it.
-      const liveInner = `echo $$ > ${quote(detachedFile)}; sleep 300 & echo $! > ${quote(grandchildFile)}; wait`;
+      const liveInner = `echo $$ > ${shellQuote(detachedFile)}; sleep 300 & echo $! > ${shellQuote(grandchildFile)}; wait`;
       const liveSeamId = newSeamId();
       const liveSeam = spawn(
         "sh",
-        ["-c", `${DETACH} sh -c ${quote(liveInner)} & wait`],
+        ["-c", `${DETACH} sh -c ${shellQuote(liveInner)} & wait`],
         { cwd: dir, detached: true, stdio: "ignore", env: seamEnv(liveSeamId) },
       );
       const livePid = liveSeam.pid!;
@@ -189,7 +189,7 @@ process.exit(res.signal === "SIGTERM" ? 0 : 2);
 
         const green = await runDeclaredGate(dir, {
           id: "green-with-stray",
-          command: `${DETACH} sh -c ${quote(`echo $$ > ${quote(greenStrayFile)}; sleep 10`)} &`,
+          command: `${DETACH} sh -c ${shellQuote(`echo $$ > ${shellQuote(greenStrayFile)}; sleep 10`)} &`,
           timeoutSec: 10,
         });
         expect(green.res.code).toBe(0);
@@ -198,7 +198,7 @@ process.exit(res.signal === "SIGTERM" ? 0 : 2);
 
         const timed = await runDeclaredGate(dir, {
           id: "timed-with-stray",
-          command: `${DETACH} sh -c ${quote(`echo $$ > ${quote(timedStrayFile)}; sleep 10`)} & wait`,
+          command: `${DETACH} sh -c ${shellQuote(`echo $$ > ${shellQuote(timedStrayFile)}; sleep 10`)} & wait`,
           timeoutSec: 0.2,
         });
         expect(timed.res.timedOut).toBe(true);
@@ -233,7 +233,7 @@ process.exit(res.signal === "SIGTERM" ? 0 : 2);
       const readyFile = path.join(dir, "bwrap-setsid.ready");
       const gateStrayFile = path.join(dir, "gate-stray.pid");
       const base = bwrapBase(["--bind", dir, dir]);
-      const script = `${DETACH} sh -c ${quote(`touch ${quote(readyFile)}; sleep 300`)} & wait`;
+      const script = `${DETACH} sh -c ${shellQuote(`touch ${shellQuote(readyFile)}; sleep 300`)} & wait`;
       const bwrapSeamId = newSeamId();
       const cp = spawn(base.binary, [...base.args, "--", "sh", "-c", script], {
         cwd: dir,
@@ -265,7 +265,7 @@ process.exit(res.signal === "SIGTERM" ? 0 : 2);
 
         const { res, check } = await runDeclaredGate(dir, {
           id: "green-beside-bwrap",
-          command: `${DETACH} sh -c ${quote(`echo $$ > ${quote(gateStrayFile)}; sleep 10`)} &`,
+          command: `${DETACH} sh -c ${shellQuote(`echo $$ > ${shellQuote(gateStrayFile)}; sleep 10`)} &`,
           timeoutSec: 10,
         });
         expect(res.code).toBe(0);

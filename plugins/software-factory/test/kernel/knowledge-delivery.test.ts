@@ -1,6 +1,7 @@
 import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
+import { shellQuote } from "../../src/core/shell-quote.js";
 import { FakeHarness, fakeTurnResult } from "../../src/harness/fake/index.js";
 import { executeTaskAction } from "../../src/kernel/flow.js";
 import { promptVars } from "../../src/kernel/flow-context.js";
@@ -20,8 +21,6 @@ import {
   writeTask,
 } from "./s2-helpers.js";
 import { outcome } from "./test-env.js";
-
-const quote = (value: string): string => `'${value}'`;
 
 const factFinder = (slug: string): TaskFile =>
   task(slug, {
@@ -186,7 +185,7 @@ describe("a fact finder delivering outside git", () => {
       gates: [
         {
           id: "red",
-          command: `echo run >> ${quote(probe.count)}; printf 'x.test.ts:\\n(fail) suite > broken\\n'; exit 1`,
+          command: `echo run >> ${shellQuote(probe.count)}; printf 'x.test.ts:\\n(fail) suite > broken\\n'; exit 1`,
         },
       ],
     });
@@ -220,7 +219,7 @@ describe("a fact finder delivering outside git", () => {
       gates: [
         {
           id: "red",
-          command: `echo run >> ${quote(probe.count)}; printf 'x.test.ts:\\n(fail) suite > broken\\n'; exit 1`,
+          command: `echo run >> ${shellQuote(probe.count)}; printf 'x.test.ts:\\n(fail) suite > broken\\n'; exit 1`,
         },
       ],
     });
@@ -253,7 +252,9 @@ describe("a fact finder delivering outside git", () => {
   it("keeps the committed spike report check on a reused gate verdict", async () => {
     const probe = makeProbe("factory-spike-reuse-");
     const { repo, goal } = setupFlowRepo({
-      gates: [{ id: "green", command: `echo run >> ${quote(probe.count)}` }],
+      gates: [
+        { id: "green", command: `echo run >> ${shellQuote(probe.count)}` },
+      ],
     });
     try {
       const harness = new FakeHarness({ id: "fake" });

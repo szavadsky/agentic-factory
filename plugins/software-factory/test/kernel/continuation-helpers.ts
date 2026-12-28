@@ -1,6 +1,7 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { shellQuote } from "../../src/core/shell-quote.js";
 import {
   type FakeHarness,
   fakeTurnResult,
@@ -42,7 +43,7 @@ export function mergeOnlyGate(slug: string, body: string): string {
  * green.
  */
 export function flakeRedTimes(counter: string, reds: number): string {
-  return `n=$(cat "${counter}" 2>/dev/null || echo 0); if [ "$n" -lt ${reds} ]; then echo $((n + 1)) > "${counter}"; echo flake-red-$n; exit 1; fi; exit 0`;
+  return `n=$(cat ${shellQuote(counter)} 2>/dev/null || echo 0); if [ "$n" -lt ${reds} ]; then echo $((n + 1)) > ${shellQuote(counter)}; echo flake-red-$n; exit 1; fi; exit 0`;
 }
 
 /**

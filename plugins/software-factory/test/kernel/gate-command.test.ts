@@ -3,6 +3,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { hostOs } from "../../src/core/os/index.js";
 import { runProcess } from "../../src/core/proc.js";
+import { shellQuote } from "../../src/core/shell-quote.js";
 import { runGateCommand } from "../../src/kernel/gate-command.js";
 import { isInfraCheck, runDeclaredGate } from "../../src/kernel/gates.js";
 import { waitDead } from "../helpers/process.js";
@@ -17,11 +18,6 @@ const scratchGate = {
 
 const healthy = { shellScratchProblems: () => [] };
 
-/** Single-quote `value` for `sh`, keeping spaces and backslashes literal. */
-function shQuote(value: string): string {
-  return `'${value.replaceAll("'", "'\\''")}'`;
-}
-
 /**
  * A shell that prints the directory `mktemp -d` chose, then the directory a
  * native Bun child chose through `os.tmpdir()`: one root's shell and native
@@ -32,7 +28,7 @@ function shQuote(value: string): string {
 const SCRATCH_CMD = [
   'shell=$(mktemp -d "${TMPDIR:-/tmp}/shell-XXXXXXXXXX")',
   'printf "shell=%s\\n" "$shell"',
-  `${shQuote(process.execPath)} -e 'const fs = require("node:fs"); const os = require("node:os"); const path = require("node:path"); console.log("native=" + fs.mkdtempSync(path.join(os.tmpdir(), "native-")))'`,
+  `${shellQuote(process.execPath)} -e 'const fs = require("node:fs"); const os = require("node:os"); const path = require("node:path"); console.log("native=" + fs.mkdtempSync(path.join(os.tmpdir(), "native-")))'`,
 ].join("; ");
 
 /** One run's shell and native scratch paths, read from its stdout. */
@@ -57,7 +53,7 @@ function holderCommand(exitCode: number): string {
   // backslashes are stripped from native-child argv.
   const script = `require("node:fs").writeFileSync("holder.pid", String(process.pid)); setTimeout(() => {}, 60000)`;
   return [
-    `${shQuote(process.execPath)} -e ${shQuote(script)} >/dev/null 2>&1 & holder=$!`,
+    `${shellQuote(process.execPath)} -e ${shellQuote(script)} >/dev/null 2>&1 & holder=$!`,
     `for _ in $(seq 1 100); do [ -f holder.pid ] && break; sleep 0.1; done`,
     `[ -f holder.pid ] || exit 99`,
     `kill -0 "$holder" || exit 99`,

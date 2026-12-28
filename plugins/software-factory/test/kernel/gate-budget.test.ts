@@ -19,9 +19,9 @@ import {
   runGateCommand,
 } from "../../src/kernel/gate-command.js";
 import { isInfraCheck, runDeclaredGate } from "../../src/kernel/gates.js";
-import { shellQuote } from "../../src/kernel/prompts.js";
 import { FACTORY_BIN } from "../helpers/lease-cli.js";
 import { waitFor } from "../helpers/lease-process.js";
+import { shellQuote } from "../../src/core/shell-quote.js";
 import { makeTmp } from "../helpers/tmp.js";
 
 const PACKAGE_ROOT = path.resolve(import.meta.dir, "../..");
@@ -186,6 +186,45 @@ describe("kernel gate run budget", () => {
     });
     expect(resolved).toBeDefined();
     expect(part(resolved!.budget, "selected")).toBe("2");
+    expect(part(resolved!.budget, "overhead")).toBe("210s");
+  });
+
+  it("resolves package gates with spaces and backslashes in the package path", async () => {
+    const root = makeTmp("gate-budget-path-");
+    const pkg =
+      process.platform === "win32"
+        ? path.join(root, "pkg's dir")
+        : path.join(root, "C:\\Users\\dev\\pkg's dir");
+    const pkgToken =
+      process.platform === "win32" ? pkg : "C:\\Users\\dev\\pkg's dir";
+    fs.mkdirSync(path.join(pkg, "config"), { recursive: true });
+    fs.writeFileSync(
+      path.join(pkg, "config/test-suites.json"),
+      JSON.stringify({
+        suites: [
+          {
+            name: "fast",
+            description: "fast fixture suite",
+            hangBoundSec: 60,
+            files: ["test/a.test.ts"],
+          },
+        ],
+      }),
+    );
+    writeTestDurations(testDurationsPath(pkg), {
+      version: 1,
+      files: { "test/a.test.ts": { durationMs: 5_000, hostSlowdown: 1 } },
+    });
+    const command = `${shellQuote(GATES_SH)} ${shellQuote(pkgToken)} fast`;
+    const resolved = await resolveGateRunBudget({
+      cwd: root,
+      gate: { id: "package-gates", command },
+      command,
+      platform: "linux",
+      env: { FACTORY_TEST_SLOTS: "1", FACTORY_GATE_CPUS: "1" },
+    });
+    expect(resolved).toBeDefined();
+    expect(part(resolved!.budget, "selected")).toBe("1");
     expect(part(resolved!.budget, "overhead")).toBe("210s");
   });
 

@@ -246,7 +246,9 @@ async function validateArtifacts(
   for (const { pattern, kind, skipDot } of artifactChecks) {
     for (const file of walkFiles(
       factoryDir,
-      (f) => pattern.test(f) && !(skipDot && path.basename(f).startsWith(".")),
+      (f) =>
+        pattern.test(f.split(path.sep).join("/")) &&
+        !(skipDot && path.basename(f).startsWith(".")),
     )) {
       if (checkedFiles.has(file)) continue;
       checkedFiles.add(file);

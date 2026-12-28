@@ -3,6 +3,7 @@
 import { describe, expect, it } from "bun:test";
 import path from "node:path";
 import { hostOs } from "../../src/core/os/index.js";
+import { shellQuote } from "../../src/core/shell-quote.js";
 import { rawAgentCommand } from "../../src/harness/acpx/command.js";
 import type { AcpxConfig } from "../../src/harness/acpx/config.js";
 import { AcpxHarness } from "../../src/harness/acpx/harness.js";
@@ -76,7 +77,11 @@ describe("model aliases", () => {
         const started = stub
           .invocations()
           .flat()
-          .filter((arg) => arg.endsWith("agent-b acp --model @deep"));
+          .filter((arg) =>
+            arg.endsWith(
+              rawAgentCommand(["agent-b", "acp", "--model", "@deep"]),
+            ),
+          );
         expect(started.length).toBeGreaterThan(0);
       }
       expect(stub.sessionNames()).toEqual([]);
@@ -166,7 +171,7 @@ describe("agent command", () => {
         "/home/a b/it's.yaml",
         "--level=x",
       ]),
-    ).toBe(`/opt/tool acp --config '/home/a b/it'\\''s.yaml' --level=x`);
+    ).toBe(`/opt/tool acp --config "/home/a b/it's.yaml" --level\\=x`);
   });
 
   it("hands the rendered config file to the agent, also under a path with spaces", async () => {
@@ -203,7 +208,7 @@ describe("agent command", () => {
       expect(file.startsWith(stateRoot)).toBe(true);
       if (hostOs().platform !== "windows") {
         expect(args[args.indexOf("--agent") + 1]).toBe(
-          `agent-b acp --config '${file}'`,
+          `agent-b acp --config ${shellQuote(file)}`,
         );
       }
     } finally {

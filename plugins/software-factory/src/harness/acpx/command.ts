@@ -1,6 +1,8 @@
 import { existsSync } from "node:fs";
 import path from "node:path";
 
+import { quote } from "shell-quote";
+
 import { packageRoot } from "../../core/package-root.js";
 import type { RawAgent } from "./config-types.js";
 import type { AcpxCommand } from "./types.js";
@@ -86,16 +88,16 @@ export function resolveRawAgentArgv(
   return [bun, "x", "--package", `${listed}@latest`, head, ...args];
 }
 
-/** One argument as acpx splits a raw `--agent` command string back into argv. */
-function quoteAgentArg(arg: string): string {
-  return /^[\w@%+=:,./{}~-]+$/.test(arg)
-    ? arg
-    : `'${arg.replaceAll("'", "'\\''")}'`;
-}
+/** Bun's package cache, which `bun x` and `bunx` write to. */
+export function bunCacheDir(env: NodeJS.ProcessEnv = process.env): string {
+  if (env.BUN_INSTALL_CACHE_DIR) return env.BUN_INSTALL_CACHE_DIR;
+  const root =
+    env.BUN_INSTALL ?? path.join(env.XDG_CACHE_HOME ?? os.homedir(), ".bun");
+  return path.join(root, "install", "cache");}
 
 /** The raw `--agent` command string for an argv; a path with spaces stays one argument. */
 export function rawAgentCommand(argv: readonly string[]): string {
-  return argv.map(quoteAgentArg).join(" ");
+  return quote([...argv]);
 }
 
 /** The executable pre-flight probes for a raw agent. */
