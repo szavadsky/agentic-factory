@@ -10,6 +10,7 @@ import { Database } from "bun:sqlite";
 import fs from "node:fs";
 import path from "node:path";
 import type {
+  LeaseBackpressureRuleRow,
   LeaseOsProbes,
   LeaseResourceMinimum,
   LeaseRow,
@@ -52,6 +53,24 @@ CREATE INDEX IF NOT EXISTS idx_leases_state_priority
 
 CREATE INDEX IF NOT EXISTS idx_lease_semaphores_key
   ON lease_semaphores (scope, name);
+
+CREATE TABLE IF NOT EXISTS lease_backpressure_rules (
+  lease_id INTEGER NOT NULL REFERENCES leases(id) ON DELETE CASCADE,
+  scope TEXT NOT NULL,
+  name TEXT NOT NULL,
+  rule_json TEXT NOT NULL,
+  PRIMARY KEY (lease_id, scope, name)
+);
+
+CREATE TABLE IF NOT EXISTS lease_backpressure_active (
+  scope TEXT NOT NULL,
+  source TEXT NOT NULL,
+  target TEXT NOT NULL,
+  trigger_at INTEGER NOT NULL,
+  release_at INTEGER NOT NULL,
+  limit_value INTEGER NOT NULL,
+  PRIMARY KEY (scope, source, target, trigger_at, release_at, limit_value)
+);
 `;
 
 function isBusyError(err: unknown): boolean {
@@ -185,6 +204,26 @@ export function loadAllRows(db: Database): {
   return { leases, semaphoresByLease };
 }
 
+/** Loads all stored backpressure rules grouped by lease id. */
+export function loadBackpressureRules(
+  db: Database,
+): Map<number, LeaseBackpressureRuleRow[]> {
+  const rows = db
+    .query<LeaseBackpressureRuleRow, []>(
+      `SELECT lease_id, scope, name, rule_json
+         FROM lease_backpressure_rules
+        ORDER BY lease_id ASC, scope ASC, name ASC`,
+    )
+    .all();
+  const rulesByLease = new Map<number, LeaseBackpressureRuleRow[]>();
+  for (const row of rows) {
+    const list = rulesByLease.get(row.lease_id);
+    if (list !== undefined) list.push(row);
+    else rulesByLease.set(row.lease_id, [row]);
+  }
+  return rulesByLease;
+}
+
 /** Deletes all held and waiting leases whose owning process is dead or reused. */
 export function pruneDeadLeases(db: Database, os: LeaseOsProbes): number {
   const rows = db
@@ -269,8 +308,19 @@ export function insertWaitingLease(
     `INSERT INTO lease_semaphores (lease_id, scope, name, max, declared_in)
      VALUES (?, ?, ?, ?, ?)`,
   );
+  const insertRule = db.query(
+    "INSERT INTO lease_backpressure_rules (lease_id, scope, name, rule_json) VALUES (?, ?, ?, ?)",
+  );
   for (const sem of input.semaphores) {
     insertSem.run(result.id, sem.scope, sem.name, sem.max, sem.declaredIn);
+    if (sem.backpressure.length > 0) {
+      insertRule.run(
+        result.id,
+        sem.scope,
+        sem.name,
+        JSON.stringify(sem.backpressure),
+      );
+    }
   }
   return result.id;
 }

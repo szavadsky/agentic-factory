@@ -203,7 +203,12 @@ function buildLeaseHandle(input: {
     ...(input.ownerBootId !== undefined
       ? { ownerBootId: input.ownerBootId }
       : {}),
-    semaphores: input.semaphores.map((sem) => ({ ...sem })),
+    semaphores: input.semaphores.map(({ scope, name, max, declaredIn }) => ({
+      scope,
+      name,
+      max,
+      declaredIn,
+    })),
     ...(input.minimum !== undefined ? { minimum: { ...input.minimum } } : {}),
     grantedAt: input.grantedAt,
     waitMs: input.waitMs,
@@ -357,7 +362,7 @@ export async function acquireLease(
         semaphores,
       });
       const conflicts = relevantConflicts(
-        tryGrantQueue(tx, enqueuedAt, cfg.skipLimit),
+        tryGrantQueue(tx, enqueuedAt, cfg.skipLimit, id),
         semaphores,
       );
       const state = readLeaseRowState(tx, id);

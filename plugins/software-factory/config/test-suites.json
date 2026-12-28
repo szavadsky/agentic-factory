@@ -17,6 +17,7 @@
         "test/core/canonical-path.test.ts",
         "test/core/checks/finding-overflow.test.ts",
         "test/core/checks/junit.test.ts",
+        "test/core/lease-store-backpressure.test.ts",
         "test/core/lease-store-lifecycle.test.ts",
         "test/core/lease-store-processes.test.ts",
         "test/core/lease-store.test.ts",

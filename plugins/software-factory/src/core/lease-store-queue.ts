@@ -4,7 +4,18 @@
  */
 
 import type { Database } from "bun:sqlite";
-import { isLeaseOwnerAlive, loadAllRows } from "./lease-store-db.js";
+import {
+  isLeaseOwnerAlive,
+  loadAllRows,
+  loadBackpressureRules,
+} from "./lease-store-db.js";
+import {
+  applyBackpressureLimits,
+  LeaseBackpressureTracker,
+  mergeLeaseBackpressure,
+  normalizeLeaseBackpressure,
+  semaphoreKey,
+} from "./lease-store-backpressure.js";
 import type {
   LeaseDeclarationEntry,
   LeaseOsProbes,
@@ -23,10 +34,6 @@ export const MACHINE_LEASE_SCOPE = "machine";
 
 /** Default number of overlapping passes before a blocked waiter reserves its keys. */
 export const DEFAULT_SKIP_LIMIT = 2;
-
-function semaphoreKey(scope: string, name: string): string {
-  return `${scope}\0${name}`;
-}
 
 function validateMinimum(minimum: LeaseResourceMinimum | undefined): void {
   if (minimum === undefined) return;
@@ -88,15 +95,25 @@ export function validateAndNormalizeSemaphores(
     }
     const scope = sem.scope ?? MACHINE_LEASE_SCOPE;
     const key = semaphoreKey(scope, sem.name);
+    const backpressure = normalizeLeaseBackpressure(sem.name, sem.backpressure);
     const existing = byKey.get(key);
-    if (existing === undefined || sem.max < existing.max) {
-      byKey.set(key, {
-        scope,
-        name: sem.name,
-        max: sem.max,
-        declaredIn: sem.declaredIn,
-      });
-    }
+    byKey.set(key, {
+      scope,
+      name: sem.name,
+      max: existing === undefined ? sem.max : Math.min(existing.max, sem.max),
+      declaredIn:
+        existing === undefined || sem.max < existing.max
+          ? sem.declaredIn
+          : existing.declaredIn,
+      backpressure:
+        existing === undefined
+          ? backpressure
+          : mergeLeaseBackpressure(
+              sem.name,
+              existing.backpressure,
+              backpressure,
+            ),
+    });
   }
   return [...byKey.values()].sort(
     (a, b) => a.scope.localeCompare(b.scope) || a.name.localeCompare(b.name),
@@ -318,6 +335,22 @@ function partitionQueueState(
   return { heldCounts, waiting };
 }
 
+function countQueuedWaiters(
+  waiting: readonly LeaseRow[],
+  grantedIds: ReadonlySet<number>,
+  semaphoresByLease: ReadonlyMap<number, readonly SemaphoreRow[]>,
+): Map<string, number> {
+  const counts = new Map<string, number>();
+  for (const row of waiting) {
+    if (grantedIds.has(row.id)) continue;
+    for (const sem of semaphoresByLease.get(row.id) ?? []) {
+      const key = semaphoreKey(sem.scope, sem.name);
+      counts.set(key, (counts.get(key) ?? 0) + 1);
+    }
+  }
+  return counts;
+}
+
 /**
  * Promotes waiting requests atomically inside an open transaction.
  *
@@ -326,11 +359,16 @@ function partitionQueueState(
  * priority overlapping requests cannot keep passing them forever.
  * Pass 2 serves remaining requests in kernel priority order, then arrival.
  * Disjoint requests always proceed.
+ *
+ * `newLeaseId` is the lease row inserted by the current acquire; it is
+ * excluded from queued counts while earlier waiters are granted and until its
+ * own grant decision, then counts if it remains waiting.
  */
 export function tryGrantQueue(
   db: Database,
   now: number,
   skipLimit: number = DEFAULT_SKIP_LIMIT,
+  newLeaseId?: number,
 ): LeaseSemaphoreConflict[] {
   const { leases, semaphoresByLease } = loadAllRows(db);
   const { effectiveMax, conflicts } = computeMaximaAndConflicts(
@@ -341,6 +379,23 @@ export function tryGrantQueue(
     leases,
     semaphoresByLease,
   );
+  const tracker = new LeaseBackpressureTracker(
+    db,
+    leases,
+    loadBackpressureRules(db),
+  );
+  const grantedIds = new Set<number>();
+  const uncountedIds =
+    newLeaseId === undefined ? new Set<number>() : new Set([newLeaseId]);
+  let newLeasePending = newLeaseId !== undefined;
+  const refreshLimits = () =>
+    applyBackpressureLimits(
+      effectiveMax,
+      tracker.refresh(
+        countQueuedWaiters(waiting, uncountedIds, semaphoresByLease),
+      ),
+    );
+  let limits = refreshLimits();
   if (waiting.length === 0) return conflicts;
 
   const grantStmt = db.query(
@@ -349,12 +404,13 @@ export function tryGrantQueue(
   const bumpSkipStmt = db.query(
     "UPDATE leases SET skip_count = skip_count + 1 WHERE id = ?",
   );
-  const grantedIds = new Set<number>();
   const reserved = new Set<string>();
 
   const grant = (row: LeaseRow, sems: readonly SemaphoreRow[]): void => {
     grantStmt.run(now, row.id);
     grantedIds.add(row.id);
+    uncountedIds.add(row.id);
+    if (row.id === newLeaseId) newLeasePending = false;
     const grantedKeys = new Set<string>();
     for (const sem of sems) {
       const key = semaphoreKey(sem.scope, sem.name);
@@ -369,6 +425,15 @@ export function tryGrantQueue(
       semaphoresByLease,
       bumpSkipStmt,
     );
+    limits = refreshLimits();
+  };
+
+  const settleQueueing = (row: LeaseRow): void => {
+    if (newLeasePending && row.id === newLeaseId) {
+      newLeasePending = false;
+      uncountedIds.delete(row.id);
+      limits = refreshLimits();
+    }
   };
 
   // Pass 1: starved waiters in arrival order.
@@ -377,10 +442,11 @@ export function tryGrantQueue(
     .sort((a, b) => a.enqueued_at - b.enqueued_at || a.id - b.id);
   for (const row of starved) {
     const sems = semaphoresByLease.get(row.id) ?? [];
-    if (canFit(sems, heldCounts, effectiveMax, reserved)) {
+    if (canFit(sems, heldCounts, limits, reserved)) {
       grant(row, sems);
     } else {
       for (const sem of sems) reserved.add(semaphoreKey(sem.scope, sem.name));
+      settleQueueing(row);
     }
   }
 
@@ -393,10 +459,13 @@ export function tryGrantQueue(
     );
   for (const row of ordered) {
     const sems = semaphoresByLease.get(row.id) ?? [];
-    if (canFit(sems, heldCounts, effectiveMax, reserved)) {
+    if (canFit(sems, heldCounts, limits, reserved)) {
       grant(row, sems);
+    } else {
+      settleQueueing(row);
     }
   }
 
+  refreshLimits();
   return conflicts;
 }

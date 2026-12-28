@@ -1,6 +1,10 @@
 /** Public shapes for the machine-wide SQLite lease store. */
 
 import type { Os } from "./os/types.js";
+import type {
+  NormalizedBackpressureRule,
+  SemaphoreBackpressureRule,
+} from "./semaphores-types.js";
 
 /** One named semaphore permit requested as part of a lease. */
 export interface LeaseSemaphoreRequest {
@@ -14,6 +18,8 @@ export interface LeaseSemaphoreRequest {
    * repo-declared limits shared across that repo's worktrees and launches.
    */
   scope?: string;
+  /** Optional backpressure rules targeting names in this semaphore's scope. */
+  backpressure?: readonly SemaphoreBackpressureRule[];
 }
 
 /** Optional minimum machine resources a lease reserves alongside permits. */
@@ -134,6 +140,7 @@ export interface NormalizedSemaphore {
   name: string;
   max: number;
   declaredIn: string;
+  backpressure: readonly NormalizedBackpressureRule[];
 }
 
 /** Internal SQLite row shape for the `leases` table. */
@@ -160,6 +167,14 @@ export interface SemaphoreRow {
   name: string;
   max: number;
   declared_in: string;
+}
+
+/** Internal SQLite row shape for the `lease_backpressure_rules` table. */
+export interface LeaseBackpressureRuleRow {
+  lease_id: number;
+  scope: string;
+  name: string;
+  rule_json: string;
 }
 
 /** Optional overrides for reading lease store status. */
