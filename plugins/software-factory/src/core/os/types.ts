@@ -192,6 +192,12 @@ export interface Os {
    */
   processStartTime(pid: number): string | undefined;
   /**
+   * The pid's parent and command line, which tell a forked shell subshell from
+   * its script. Undefined when the process is gone or unreadable, and on
+   * Windows, whose shells do not fork.
+   */
+  processLineage(pid: number): { ppid: number; command: string } | undefined;
+  /**
    * An opaque token for the host's current boot, so a rebooted host never
    * mistakes a reused pid for an earlier launch. Absent when unavailable.
    */

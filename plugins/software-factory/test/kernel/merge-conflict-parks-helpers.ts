@@ -90,6 +90,7 @@ export function scriptImplement(
         outcome({
           summary: `${slug} implemented`,
           changeSummary: `add ${file}`,
+          ending: { ending: "integrate" },
         }),
       );
       return fakeTurnResult(req);
@@ -103,6 +104,7 @@ export function scriptImplement(
           summary: "approved",
           verdict: "approve",
           changeSummary: `add ${file}`,
+          ending: { ending: "integrate" },
         }),
       );
       return fakeTurnResult(req);

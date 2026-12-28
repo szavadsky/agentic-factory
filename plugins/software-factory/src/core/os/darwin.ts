@@ -8,12 +8,12 @@ import {
   consoleApi,
   errorCode,
   noJobApi,
-  sandboxApi,
   packageBinaryApi,
   pathApi,
   posixSpawnApi,
   posixTempRoot,
   priorityApi,
+  sandboxApi,
   signalApi,
 } from "./shared.js";
 import type { LockingProcess, Os, OsPrimitives, OsProcess } from "./types.js";
@@ -23,6 +23,7 @@ const PS_ARGS = ["-axo", "pid=,ppid=,pgid=,stat="] as const;
 const PS_START_ARGS = ["-o", "lstart=", "-p"] as const;
 const PS_STAT_ARGS = ["-o", "stat=", "-p"] as const;
 const PS_COMMAND_ARGS = ["-o", "command=", "-p"] as const;
+const PS_LINEAGE_ARGS = ["-o", "ppid=,command=", "-p"] as const;
 const PS_ENV_ARGS = ["eww", "-ax", "-o", "pid=,command="] as const;
 const LSOF = "/usr/sbin/lsof";
 const LSOF_ARGS = ["-a", "-d", "cwd", "-Fpn"] as const;
@@ -153,6 +154,8 @@ function darwinProcessTable(primitives: OsPrimitives): OsProcess[] | undefined {
 /** The macOS driver over injected primitives. */
 export function darwinOs(primitives: OsPrimitives): Os {
   const signal = signalApi(primitives);
+  let bootProbed = false;
+  let boot: string | undefined;
   return {
     platform: "darwin",
     processes: () => darwinProcessTable(primitives),
@@ -167,6 +170,18 @@ export function darwinOs(primitives: OsPrimitives): Os {
       }
     },
     lockingProcesses: (paths) => darwinLockingProcesses(primitives, paths),
+    processLineage: (pid) => {
+      try {
+        const line = primitives.exec(PS, [...PS_LINEAGE_ARGS, String(pid)]);
+        const match = /^\s*(\d+)\s+(.+?)\s*$/.exec(line);
+        const [, ppid, command] = match ?? [];
+        return ppid === undefined || command === undefined
+          ? undefined
+          : { ppid: Number(ppid), command };
+      } catch {
+        return undefined;
+      }
+    },
     processStartTime: (pid) => {
       try {
         const start = primitives
@@ -178,14 +193,17 @@ export function darwinOs(primitives: OsPrimitives): Os {
       }
     },
     bootId: () => {
+      if (bootProbed) return boot;
+      bootProbed = true;
       try {
         const id = primitives
           .exec("/usr/sbin/sysctl", ["-n", "kern.bootsessionuuid"])
           .trim();
-        return id === "" ? undefined : id;
+        boot = id === "" ? undefined : id;
       } catch {
-        return undefined;
+        boot = undefined;
       }
+      return boot;
     },
     ...signal,
     // Signal probe first: only ESRCH proves absence; EPERM or a probe error

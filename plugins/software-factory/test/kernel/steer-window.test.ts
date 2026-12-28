@@ -23,6 +23,7 @@ import {
   writeTask,
 } from "./e2e-helpers.js";
 import { task, within } from "./helpers.js";
+import { promptWithFolder } from "./launch-folder-helpers.js";
 import {
   cleanupFlowRepo,
   makeRuntime,
@@ -35,13 +36,12 @@ import {
   tasks as flowTasks,
   writePlan as writeFlowPlan,
 } from "./steer-holds-helpers.js";
-import { outcome as flowOutcome, outcome } from "./test-env.js";
-import { promptWithFolder } from "./launch-folder-helpers.js";
 import {
   jumpableClock,
   steerWatchObserver,
   waitPastDebounce,
 } from "./steer-watch-helpers.js";
+import { outcome as flowOutcome, outcome } from "./test-env.js";
 
 const PLAN = `# Milestone 1
 
@@ -82,16 +82,7 @@ describe("steer dropped between the boundary read and dispatch start", () => {
         return fakeTurnResult(req);
       });
       harness.script(implementerTurn("alpha.txt"));
-      harness.script((req, ctx) => {
-        ctx.writeOutcome(
-          outcome({
-            summary: "alpha is correct",
-            verdict: "approve",
-            changeSummary: "add alpha.txt",
-          }),
-        );
-        return fakeTurnResult(req);
-      });
+      harness.script(approver("add alpha.txt"));
 
       await launch(goal.repo, harness, 1);
 
@@ -137,16 +128,7 @@ async function boundaryReadSteerPart2(
     return fakeTurnResult(req);
   });
   harness.script(implementerTurn("alpha.txt"));
-  harness.script((req, ctx) => {
-    ctx.writeOutcome(
-      outcome({
-        summary: "alpha is correct",
-        verdict: "approve",
-        changeSummary: "add alpha.txt",
-      }),
-    );
-    return fakeTurnResult(req);
-  });
+  harness.script(approver("add alpha.txt"));
 
   await launch(goal.repo, harness, 1);
 
@@ -345,6 +327,7 @@ function longImplementTurn(
       flowOutcome({
         summary: "alpha implemented",
         changeSummary: "add alpha.txt",
+        ending: { ending: "integrate" },
       }),
     );
     await within(

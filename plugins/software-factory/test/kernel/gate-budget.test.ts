@@ -8,8 +8,8 @@ import {
   readLeaseStoreStatus,
 } from "../../src/core/lease-store.js";
 import {
-  RUN_WAITS_PATH_ENV,
   parseRunBudget,
+  RUN_WAITS_PATH_ENV,
   runWaitsMs,
 } from "../../src/core/run-budget.js";
 import { shellQuote } from "../../src/core/shell-quote.js";
@@ -353,7 +353,9 @@ describe("kernel gate run budget storage and queueing", () => {
       else process.env.USERPROFILE = previousUserProfile;
     }
   });
+});
 
+describe("kernel gate run budget lease waits", () => {
   it("counts a gate's lease queue wait separately from its active wall", async () => {
     const root = makeTmp("gate-wait-budget-");
     const dbPath = path.join(root, "leases.sqlite");
@@ -370,21 +372,23 @@ describe("kernel gate run budget storage and queueing", () => {
     );
     try {
       const cli = `${shellQuote(process.execPath)} ${shellQuote(FACTORY_BIN)}`;
+      // Git sh on Windows halves doubled backslashes in its command line.
       const recordWaitsPath = shellQuote(
         [
           'const fs = require("node:fs");',
-          `fs.writeFileSync(${JSON.stringify(tmpWaitsPathFile)}, process.env[${JSON.stringify(RUN_WAITS_PATH_ENV)}] ?? "");`,
-          `fs.renameSync(${JSON.stringify(tmpWaitsPathFile)}, ${JSON.stringify(waitsPathFile)});`,
+          `fs.writeFileSync(${JSON.stringify(tmpWaitsPathFile.replaceAll("\\", "/"))}, process.env[${JSON.stringify(RUN_WAITS_PATH_ENV)}] ?? "");`,
+          `fs.renameSync(${JSON.stringify(tmpWaitsPathFile.replaceAll("\\", "/"))}, ${JSON.stringify(waitsPathFile.replaceAll("\\", "/"))});`,
         ].join(" "),
       );
       const inner = shellQuote(
-        `require("node:fs").writeFileSync(${JSON.stringify(marker)}, "ran")`,
+        `require("node:fs").writeFileSync(${JSON.stringify(marker.replaceAll("\\", "/"))}, "ran")`,
       );
-      const command = `${shellQuote(process.execPath)} -e ${recordWaitsPath} && ${cli} lease run --semaphore waitgate=1 --wait-ms 5000 -- ${shellQuote(process.execPath)} -e ${inner}`;
+      const command = `${shellQuote(process.execPath)} -e ${recordWaitsPath} && ${cli} lease run --semaphore waitgate=1 --wait-ms 15000 -- ${shellQuote(process.execPath)} -e ${inner}`;
       let settled = false;
       const running = runDeclaredGate(
         root,
-        { id: "wait-gate", command, timeoutSec: 2.5 },
+        // Wall well above CLI startup on Windows; the hold outlasts it.
+        { id: "wait-gate", command, timeoutSec: 6 },
         undefined,
         undefined,
         { FACTORY_LEASE_DB: dbPath },
@@ -404,16 +408,21 @@ describe("kernel gate run budget storage and queueing", () => {
             ? true
             : undefined,
         "gate lease waiter queued",
+        20_000,
       );
       if (!settled) {
-        await waitFor(() => {
-          if (settled) return true;
-          if (!fs.existsSync(waitsPathFile)) return undefined;
-          const waitsPath = fs.readFileSync(waitsPathFile, "utf8").trim();
-          return waitsPath !== "" && runWaitsMs(waitsPath) >= 2_500
-            ? true
-            : undefined;
-        }, "gate lease wait log reaching 2500ms");
+        await waitFor(
+          () => {
+            if (settled) return true;
+            if (!fs.existsSync(waitsPathFile)) return undefined;
+            const waitsPath = fs.readFileSync(waitsPathFile, "utf8").trim();
+            return waitsPath !== "" && runWaitsMs(waitsPath) >= 6_000
+              ? true
+              : undefined;
+          },
+          "gate lease wait exceeding the active wall",
+          12_000,
+        );
       }
       await hold.release();
       const outcome = await running;
@@ -422,10 +431,10 @@ describe("kernel gate run budget storage and queueing", () => {
       expect(run.res.code).toBe(0);
       expect(run.check.ok).toBe(true);
       expect(fs.readFileSync(marker, "utf8")).toBe("ran");
-      expect(run.res.waitedMs ?? 0).toBeGreaterThanOrEqual(2_500);
+      expect(run.res.waitedMs ?? 0).toBeGreaterThanOrEqual(6_000);
       const details = run.check.details as Record<string, unknown>;
-      expect(details.gateQueueWaitMs).toBeGreaterThanOrEqual(2_500);
-      expect(details.gateWallMs).toBeLessThan(2_500);
+      expect(details.gateQueueWaitMs).toBeGreaterThanOrEqual(6_000);
+      expect(details.gateWallMs).toBeLessThan(6_000);
     } finally {
       await hold.release();
       fs.rmSync(root, { recursive: true, force: true });

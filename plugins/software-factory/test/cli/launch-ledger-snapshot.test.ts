@@ -54,7 +54,7 @@ describe("launch ledger snapshot reap", () => {
     setLaunchLedgerPath(ledgerPath);
 
     const table = [
-      { pid: 4101, pgid: 4101, ppid: 1, startedAt: 222 },
+      { pid: 410001, pgid: 410001, ppid: 1, startedAt: 222 },
       { pid: process.pid, pgid: process.pid, ppid: 1, startedAt: 9999 },
     ];
     const processes = spyOn(hostOs(), "processes").mockImplementation(
@@ -71,9 +71,9 @@ describe("launch ledger snapshot reap", () => {
     let claim: ReturnType<typeof registerChildGroup>;
     let calls: unknown[][] = [];
     try {
-      claim = registerChildGroup(4101);
+      claim = registerChildGroup(410001);
       const entry = JSON.parse(fs.readFileSync(ledgerPath, "utf8").trim());
-      expect(entry).toEqual({ pgid: 4101, startTime: "original-token" });
+      expect(entry).toEqual({ pgid: 410001, startTime: "original-token" });
 
       reapLaunchLedger(lockPath);
       calls = [...killGroup.mock.calls];
@@ -88,7 +88,7 @@ describe("launch ledger snapshot reap", () => {
   });
 
   it("reaps 1000 entries for 3 live pgids with one snapshot per signal phase", () => {
-    const pgids = [4101, 4102, 4103];
+    const pgids = [410001, 410002, 410003];
     const startedAts = [1000, 2000, 3000];
     const lockPath = getRunLockPath(root, "ledger-many-entries", {
       runtimeDir,
@@ -131,23 +131,23 @@ describe("launch ledger snapshot reap", () => {
     }
     expect(reads).toBe(2);
     expect(calls).toEqual([
-      [4101, "SIGTERM"],
-      [4102, "SIGTERM"],
-      [4103, "SIGTERM"],
-      [4101, "SIGKILL"],
-      [4102, "SIGKILL"],
-      [4103, "SIGKILL"],
+      [410001, "SIGTERM"],
+      [410002, "SIGTERM"],
+      [410003, "SIGTERM"],
+      [410001, "SIGKILL"],
+      [410002, "SIGKILL"],
+      [410003, "SIGKILL"],
     ]);
     expect(fs.existsSync(ledgerPath)).toBe(false);
   });
 
   it("spares a reused pid whose startedAt differs and proceeds", () => {
     const { lockPath, ledgerPath } = writeLedger("ledger-startedat-reuser", {
-      pgid: 4101,
+      pgid: 410001,
       startedAt: 111,
     });
     const table = [
-      { pid: 4101, pgid: 4101, ppid: 1, startedAt: 222 },
+      { pid: 410001, pgid: 410001, ppid: 1, startedAt: 222 },
       { pid: process.pid, pgid: process.pid, ppid: 1, startedAt: 9999 },
     ];
     let reads = 0;
@@ -171,7 +171,7 @@ describe("launch ledger snapshot reap", () => {
 
   it("keeps the ledger and signals nothing when the snapshot is unavailable", () => {
     const { lockPath, ledgerPath } = writeLedger("ledger-no-snapshot", {
-      pgid: 4101,
+      pgid: 410001,
       startedAt: 111,
     });
     const original = fs.readFileSync(ledgerPath, "utf8");

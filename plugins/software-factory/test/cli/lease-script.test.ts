@@ -16,8 +16,8 @@ import {
   runFactory,
   writeInput,
 } from "../helpers/lease-cli.js";
-import { killPids } from "../helpers/process.js";
 import { readLine, waitFor } from "../helpers/lease-process.js";
+import { killPids } from "../helpers/process.js";
 
 const tempDirs: string[] = [];
 const spawned: ReturnType<typeof Bun.spawn>[] = [];

@@ -28,6 +28,7 @@ import {
   setupFlowRepo,
   whenTurn,
 } from "./s2-helpers.js";
+import { approver } from "./saga-helpers.js";
 import { outcome } from "./test-env.js";
 
 /** Ingestion with a bigger goal's scout: the sequence the crash interrupts. */
@@ -134,19 +135,9 @@ async function relaunchAfterScoutCrash(goal: Goal): Promise<FakeHarness> {
   second.script(implementerTurn("alpha.txt"), {
     when: whenTurn({ slug: "alpha", step: "implement" }),
   });
-  second.script(
-    (req, ctx) => {
-      ctx.writeOutcome(
-        outcome({
-          summary: "alpha approved",
-          verdict: "approve",
-          changeSummary: "add alpha.txt",
-        }),
-      );
-      return fakeTurnResult(req);
-    },
-    { when: whenTurn({ slug: "alpha", step: "review" }) },
-  );
+  second.script(approver("add alpha.txt"), {
+    when: whenTurn({ slug: "alpha", step: "review" }),
+  });
   await expectDispatch(
     0,
     ["run", "--repo", goal.repo.dir, "--goal", "demo", "--iterations", "3"],
@@ -260,19 +251,9 @@ describe("crash in a front path", () => {
       second.script(implementerTurn("alpha.txt"), {
         when: whenTurn({ slug: "alpha", step: "implement" }),
       });
-      second.script(
-        (req, ctx) => {
-          ctx.writeOutcome(
-            outcome({
-              summary: "alpha approved",
-              verdict: "approve",
-              changeSummary: "add alpha.txt",
-            }),
-          );
-          return fakeTurnResult(req);
-        },
-        { when: whenTurn({ slug: "alpha", step: "review" }) },
-      );
+      second.script(approver("add alpha.txt"), {
+        when: whenTurn({ slug: "alpha", step: "review" }),
+      });
       await expectDispatch(
         0,
         ["run", "--repo", goal.repo.dir, "--goal", "demo"],

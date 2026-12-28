@@ -166,7 +166,7 @@ describe("cross-namespace lease liveness and expiry", () => {
         .waiting,
     ).toHaveLength(0);
 
-    // Release triggers pruneDeadLeases at 1_300, removing the expired waiter.
+    // Release triggers dead-lease pruning at 1_300, removing the expired waiter.
     hostClock = 1_300;
     await holder.release();
     await expect(waiterPromise).rejects.toThrow("vanished while waiting");

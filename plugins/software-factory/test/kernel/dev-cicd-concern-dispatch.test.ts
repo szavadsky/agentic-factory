@@ -229,7 +229,12 @@ describe("dev CI/CD concern architect and failure dispatch", () => {
           const reportPath = path.join(req.cwd!, spikeReportPath("spk"));
           fs.mkdirSync(path.dirname(reportPath), { recursive: true });
           fs.writeFileSync(reportPath, "# Spike\n\nComplete.\n", "utf8");
-          ctx.writeOutcome(outcome({ summary: "spike complete" }));
+          ctx.writeOutcome(
+            outcome({
+              summary: "spike complete",
+              ending: { ending: "integrate" },
+            }),
+          );
           return fakeTurnResult(req);
         }
         return handleStandardTaskStep(req, ctx, slug!, step!);

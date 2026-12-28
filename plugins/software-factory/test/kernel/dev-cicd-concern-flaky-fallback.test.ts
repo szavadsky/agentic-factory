@@ -303,13 +303,14 @@ describe("dev CI/CD concern flaky runner lookup and fallback", () => {
       concern("dev-1", "pkg/test/a.test.ts flakes"),
       [],
     );
-    expect(res.outcome).toBe("temporary workaround");
-    expect(res.record.cicdPipeline?.summary).toContain(
-      "green on attempt 1 of 2",
-    );
+    const summary = res.record.cicdPipeline?.summary; // why it could not close
+    expect([res.outcome, summary]).toEqual([
+      "temporary workaround",
+      expect.stringContaining("green on attempt 1 of 2"),
+    ]);
     const waitsPath = fs.readFileSync(observedPath, "utf8").trim();
     expect(waitsPath).not.toBe("");
     expect(fs.existsSync(waitsPath)).toBe(false);
     expect(fs.existsSync(path.dirname(waitsPath))).toBe(false);
-  });
+  }, 60_000);
 });

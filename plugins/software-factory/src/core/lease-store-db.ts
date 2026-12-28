@@ -10,6 +10,7 @@ import { Database } from "bun:sqlite";
 import fs from "node:fs";
 import path from "node:path";
 import type {
+  DeadLeaseSnapshot,
   LeaseResourceMinimum,
   LeaseRow,
   NormalizedSemaphore,
@@ -251,6 +252,18 @@ export function loadAllRows(db: Database): {
     else semaphoresByLease.set(row.lease_id, [row]);
   }
   return { leases, semaphoresByLease };
+}
+
+/** Deletes dead leases only if their expiry has not been renewed since the probe. */
+export function deleteLeaseRows(
+  db: Database,
+  deadLeases: readonly DeadLeaseSnapshot[],
+): void {
+  if (deadLeases.length === 0) return;
+  const remove = db.query(
+    "DELETE FROM leases WHERE id = ? AND expires_at IS ?",
+  );
+  for (const row of deadLeases) remove.run(row.id, row.expires_at);
 }
 
 /** Inserts a new waiting lease row and its deduplicated semaphore rows. */

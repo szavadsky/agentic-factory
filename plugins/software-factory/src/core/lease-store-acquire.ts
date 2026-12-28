@@ -4,11 +4,15 @@ import type { Database } from "bun:sqlite";
 import { randomUUID } from "node:crypto";
 import { hasResourceMinimum } from "./lease-resources.js";
 import { semaphoreKey } from "./lease-store-backpressure.js";
-import { insertWaitingLease, readLeaseRowState } from "./lease-store-db.js";
+import {
+  deleteLeaseRows,
+  insertWaitingLease,
+  readLeaseRowState,
+} from "./lease-store-db.js";
 import { findCoveringLeases } from "./lease-store-nested.js";
-import { pruneDeadLeases } from "./lease-store-owner.js";
 import { tryGrantQueue } from "./lease-store-queue.js";
 import type {
+  DeadLeaseSnapshot,
   LeaseOsProbes,
   LeaseRequest,
   LeaseResourceMinimum,
@@ -57,6 +61,7 @@ export function planInitialLease(
     enqueuedAt: number;
     skipLimit: number;
     os: LeaseOsProbes;
+    deadLeases: readonly DeadLeaseSnapshot[];
     initialResources: MachineResourceSnapshot | undefined;
     heartbeatTtlMs?: number | undefined;
   },
@@ -73,11 +78,12 @@ export function planInitialLease(
     enqueuedAt,
     skipLimit,
     os,
+    deadLeases,
     initialResources,
     heartbeatTtlMs,
   } = input;
 
-  pruneDeadLeases(tx, os, enqueuedAt);
+  deleteLeaseRows(tx, deadLeases);
   const covering = findCoveringLeases(tx, {
     outerTokens,
     startPid: ownerPid,

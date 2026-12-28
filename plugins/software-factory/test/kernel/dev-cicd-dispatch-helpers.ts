@@ -102,11 +102,16 @@ export function handleStandardTaskStep(
       outcome({
         summary: `${slug} implemented`,
         changeSummary: `add ${slug}.txt`,
+        ending: { ending: "integrate" },
       }),
     );
   } else if (step === "qa") {
     ctx.writeOutcome(
-      outcome({ summary: `${slug} qa`, qa: { verdict: "accept" } }),
+      outcome({
+        summary: `${slug} qa`,
+        qa: { verdict: "accept", findings: [] },
+        ending: { ending: "integrate" },
+      }),
     );
   } else if (step === "review" || step === "adjudicate") {
     ctx.writeOutcome(
@@ -114,6 +119,7 @@ export function handleStandardTaskStep(
         summary: `${slug} approved`,
         verdict: "approve",
         changeSummary: `add ${slug}.txt`,
+        ending: { ending: "integrate" },
       }),
     );
   } else {

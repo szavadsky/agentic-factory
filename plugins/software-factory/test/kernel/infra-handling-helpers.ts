@@ -81,6 +81,7 @@ export function scriptImplement(
         outcome({
           summary: `implemented ${calls}`,
           changeSummary: `write ${slug}.txt`,
+          ending: { ending: "integrate" },
         }),
       );
       return fakeTurnResult(req);

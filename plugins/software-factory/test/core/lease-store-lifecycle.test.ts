@@ -13,8 +13,8 @@ import {
 } from "../../src/core/lease-store.js";
 import type { LeaseOsProbes } from "../../src/core/lease-store-types.js";
 import { derive } from "../../src/kernel/derive.js";
-import { statusSchema } from "../../src/kernel/status-schema.js";
 import { buildStatus } from "../../src/kernel/status.js";
+import { statusSchema } from "../../src/kernel/status-schema.js";
 import { waitForCondition } from "../helpers/process.js";
 
 const tempDirs: string[] = [];
@@ -58,6 +58,51 @@ afterEach(() => {
     const dir = tempDirs.pop()!;
     fs.rmSync(dir, { recursive: true, force: true });
   }
+});
+
+it("keeps a foreign lease renewed while its expired snapshot is being probed", async () => {
+  const dbPath = makeDbPath();
+  const probes = fakeProbes(
+    new Set([2, 100]),
+    new Map([
+      [2, "child"],
+      [100, "host"],
+    ]),
+  );
+  await using held = await acquireLease(
+    {
+      semaphores: [{ name: "build", max: 1, declaredIn: "test" }],
+      priority: 0,
+      waitLimitMs: 500,
+    },
+    {
+      dbPath,
+      pid: 2,
+      now: () => 1_000,
+      heartbeatTtlMs: 500,
+      os: { ...probes, pidNamespace: () => "child" },
+    },
+  );
+  const host: LeaseOsProbes = {
+    ...probes,
+    pidNamespace: () => "host",
+    isProcessAliveInNamespace: () => {
+      // A concurrent heartbeat writes after the lease row was read.
+      using db = new Database(dbPath);
+      db.query("UPDATE leases SET expires_at = 2000 WHERE id = ?").run(held.id);
+      return undefined;
+    },
+  };
+  await using other = await acquireLease(
+    {
+      semaphores: [{ name: "test", max: 1, declaredIn: "test" }],
+      priority: 0,
+      waitLimitMs: 500,
+    },
+    { dbPath, pid: 100, now: () => 1_500, os: host },
+  );
+  const status = readLeaseStoreStatus({ dbPath, os: host, now: () => 1_500 });
+  expect(status.holds.map((hold) => hold.id)).toEqual([held.id, other.id]);
 });
 
 describe("lease store scoping, lifecycle and validation", () => {

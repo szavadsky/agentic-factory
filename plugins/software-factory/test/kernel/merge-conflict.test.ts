@@ -8,13 +8,13 @@ import { runDispatch } from "../../src/kernel/dispatch.js";
 import { ensureTaskWorktree } from "../../src/kernel/worktree.js";
 import { noBound } from "../helpers/consult-bound.js";
 import { cause, task } from "./helpers.js";
+import { promptWithFolder } from "./launch-folder-helpers.js";
 import {
   landIntegrationChange,
   scriptConflict,
   scriptResolveLeavesConflict,
   stewardAliases,
 } from "./merge-conflict-steward-helpers.js";
-import { runDispatchScenario } from "./scenario-helpers.js";
 import {
   cleanupProbe,
   gateLines,
@@ -30,8 +30,8 @@ import {
   whenTurn,
   writeTask,
 } from "./s2-helpers.js";
+import { runDispatchScenario } from "./scenario-helpers.js";
 import { outcome } from "./test-env.js";
-import { promptWithFolder } from "./launch-folder-helpers.js";
 
 function registerMergeConflictsPart1(): void {
   it("defers a steward leg that stops on infra and names it at the stop", async () => {
@@ -197,6 +197,7 @@ function registerStewardPart1(): void {
             outcome({
               summary: "clean task",
               changeSummary: "add clean.txt",
+              ending: { ending: "integrate" },
             }),
           );
           return fakeTurnResult(req);
@@ -207,6 +208,7 @@ function registerStewardPart1(): void {
               summary: "approved",
               verdict: "approve",
               changeSummary: "add clean.txt",
+              ending: { ending: "integrate" },
             }),
           );
           return fakeTurnResult(req);
@@ -238,7 +240,11 @@ async function scriptInFlowResolve(
         resolvedContent,
         "utf8",
       );
-      ctx.writeOutcome(outcome({ summary: "resolved the conflict" }));
+      ctx.writeOutcome(
+        outcome({
+          summary: "resolved the conflict",
+        }),
+      );
       return fakeTurnResult(req);
     },
     { when: whenTurn({ step: "resolve" }) },

@@ -256,15 +256,17 @@ for (const signal of ["SIGINT", "SIGTERM"] as const) {
 let gateLease: Awaited<ReturnType<typeof acquireTestsGateLease>>;
 const endSlotWait = beginRunWait();
 try {
-  gateLease = await acquireTestsGateLease({
-    declaredIn: import.meta.path,
-    label: "tests gate",
-    signal: abortController.signal,
-  });
+  // Slot first: a slow suite queued on the slow sub-pool slot must not hold
+  // a shared tests-gate lease while it waits, or it starves the fast lane.
   await acquireRunSlot({
     slotRefusalPath,
     cancelled: () => interrupted !== undefined,
     isSlowSuite: suiteName !== undefined && suiteName !== FAST_SUITE,
+  });
+  gateLease = await acquireTestsGateLease({
+    declaredIn: import.meta.path,
+    label: "tests gate",
+    signal: abortController.signal,
   });
 } finally {
   endSlotWait();

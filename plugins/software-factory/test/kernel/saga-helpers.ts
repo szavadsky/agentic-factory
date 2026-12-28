@@ -14,10 +14,11 @@ import {
   fakeTurnIdentity,
   fakeTurnResult,
 } from "../../src/harness/fake/index.js";
+import { holdsDir } from "../../src/kernel/mailbox.js";
 import { PLAN_REVIEW_STEP } from "../../src/kernel/plan-review.js";
 import type { createFolderStore } from "../../src/kernel/store.js";
-import { holdsDir } from "../../src/kernel/mailbox.js";
 import { type makeGoal, stateOf, storeOf } from "./e2e-helpers.js";
+import { promptWithFolder } from "./launch-folder-helpers.js";
 import {
   epicOf,
   iterationOf,
@@ -27,7 +28,6 @@ import {
   turnRecord,
 } from "./saga-turns.js";
 import { outcome } from "./test-env.js";
-import { promptWithFolder } from "./launch-folder-helpers.js";
 
 export const SAGA_PROCESS = "hierarchy:\n  depth: 2\n";
 
@@ -84,13 +84,24 @@ export function implementer(
     await before?.();
     fs.writeFileSync(path.join(req.cwd!, file), `${file}\n`, "utf8");
     const msg = `${file} created`;
-    ctx.writeOutcome(outcome({ summary: msg, changeSummary: msg }));
+    ctx.writeOutcome(
+      outcome({
+        summary: msg,
+        changeSummary: msg,
+        ending: { ending: "integrate" },
+      }),
+    );
     return fakeTurnResult(req);
   };
 }
 
 export function approver(summary = "approved"): FakeTurnHandler {
-  const patch = { summary, verdict: "approve", changeSummary: summary };
+  const patch = {
+    summary,
+    verdict: "approve",
+    changeSummary: summary,
+    ending: { ending: "integrate" },
+  };
   return (req, ctx) => {
     ctx.writeOutcome(outcome(patch));
     return fakeTurnResult(req);
@@ -278,6 +289,7 @@ export function scriptConcernTasks(harness: FakeHarness): void {
           outcome({
             summary: `${file} created`,
             changeSummary: file,
+            ending: { ending: "integrate" },
             concerns: [
               {
                 kind: "risk",

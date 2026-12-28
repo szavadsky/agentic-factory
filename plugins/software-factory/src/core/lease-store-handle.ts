@@ -3,9 +3,9 @@
 import { Database } from "bun:sqlite";
 import fs from "node:fs";
 import path from "node:path";
-import { logger } from "./logger.js";
 import {
   deleteLeaseRow,
+  deleteLeaseRows,
   insertLeaseChild,
   openLeaseDatabase,
   retryOnBusy,
@@ -18,7 +18,7 @@ import {
   removeLeaseFile,
   writeLeaseFile,
 } from "./lease-store-nested.js";
-import { pruneDeadLeases } from "./lease-store-owner.js";
+import { probeDeadLeases } from "./lease-store-owner.js";
 import { tryGrantQueue } from "./lease-store-queue.js";
 import type {
   AcquireLeaseOptions,
@@ -29,6 +29,7 @@ import type {
   LeaseSemaphoreConflict,
   NormalizedSemaphore,
 } from "./lease-store-types.js";
+import { logger } from "./logger.js";
 
 /** Default cross-namespace heartbeat expiry window (ms). */
 export const DEFAULT_HEARTBEAT_TTL_MS = 30_000;
@@ -162,9 +163,10 @@ export function releaseLeaseRow(
   if (!fs.existsSync(dbPath)) return false;
   const db = openLeaseDatabase(dbPath);
   try {
+    const tickNow = now();
+    const deadLeases = probeDeadLeases(db, os, tickNow);
     return withImmediateTransaction(db, (tx) => {
-      const tickNow = now();
-      pruneDeadLeases(tx, os, tickNow);
+      deleteLeaseRows(tx, deadLeases);
       const removed = deleteLeaseRow(tx, id);
       tryGrantQueue(tx, tickNow, skipLimit);
       return removed;
@@ -281,9 +283,10 @@ function deleteRowBestEffort(
   now: () => number,
   skipLimit: number,
 ): void {
+  const tickNow = now();
+  const deadLeases = probeDeadLeases(db, os, tickNow);
   withImmediateTransaction(db, (tx) => {
-    const tickNow = now();
-    pruneDeadLeases(tx, os, tickNow);
+    deleteLeaseRows(tx, deadLeases);
     deleteLeaseRow(tx, id);
     tryGrantQueue(tx, tickNow, skipLimit);
   });

@@ -157,7 +157,8 @@ await lease.release();
     const dir = makeTempDir("repo-gate-cli-");
     const dbPath = path.join(dir, "leases.sqlite");
     const marker = path.join(dir, "cli-ran.txt");
-    const inner = `require("node:fs").writeFileSync(${JSON.stringify(marker)}, "done")`;
+    // Git sh on Windows halves doubled backslashes in its command line.
+    const inner = `require("node:fs").writeFileSync(${JSON.stringify(marker.replaceAll("\\", "/"))}, "done")`;
     const command = [
       shellQuote(process.execPath),
       shellQuote(FACTORY_BIN),

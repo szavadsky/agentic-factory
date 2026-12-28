@@ -1,7 +1,12 @@
 /** Lease owner liveness checks and dead-lease pruning. */
 
 import type { Database } from "bun:sqlite";
-import type { LeaseOsProbes, LeaseRow } from "./lease-store-types.js";
+import { retryOnBusy } from "./lease-store-db.js";
+import type {
+  DeadLeaseSnapshot,
+  LeaseOsProbes,
+  LeaseRow,
+} from "./lease-store-types.js";
 
 function isCrossNamespaceOwnerAlive(
   owner: {
@@ -76,33 +81,34 @@ export function isLeaseOwnerAlive(
   return true;
 }
 
-/** Deletes all held and waiting leases whose owning process is dead, reused, or expired across namespaces. */
-export function pruneDeadLeases(
+/** Probes stored owners without holding a SQLite write lock. */
+export function probeDeadLeases(
   db: Database,
   os: LeaseOsProbes,
   now: number = Date.now(),
-): number {
-  const rows = db
-    .query<
-      Pick<
-        LeaseRow,
-        | "id"
-        | "owner_pid"
-        | "owner_start_time"
-        | "owner_boot_id"
-        | "pid_ns"
-        | "heartbeat_at"
-        | "expires_at"
-      >,
-      []
-    >(
-      `SELECT id, owner_pid, owner_start_time, owner_boot_id, pid_ns,
+): DeadLeaseSnapshot[] {
+  const rows = retryOnBusy(() =>
+    db
+      .query<
+        Pick<
+          LeaseRow,
+          | "id"
+          | "owner_pid"
+          | "owner_start_time"
+          | "owner_boot_id"
+          | "pid_ns"
+          | "heartbeat_at"
+          | "expires_at"
+        >,
+        []
+      >(
+        `SELECT id, owner_pid, owner_start_time, owner_boot_id, pid_ns,
               heartbeat_at, expires_at
          FROM leases`,
-    )
-    .all();
-  const deleteStmt = db.query("DELETE FROM leases WHERE id = ?");
-  let pruned = 0;
+      )
+      .all(),
+  );
+  const dead: DeadLeaseSnapshot[] = [];
   for (const row of rows) {
     const alive = isLeaseOwnerAlive(
       {
@@ -116,10 +122,7 @@ export function pruneDeadLeases(
       os,
       now,
     );
-    if (!alive) {
-      deleteStmt.run(row.id);
-      pruned += 1;
-    }
+    if (!alive) dead.push({ id: row.id, expires_at: row.expires_at });
   }
-  return pruned;
+  return dead;
 }

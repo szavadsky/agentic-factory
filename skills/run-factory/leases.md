@@ -16,8 +16,9 @@ the same SQLite leases as the kernel (override the store path with
   nested `factory lease run`/`acquire` requests for the same semaphore are
   covered without waiting.
 - **Script form** (`factory lease acquire` / `factory lease release`): takes a
-  lease owned by the calling script (the parent process of the CLI call,
-  `process.ppid`). It prints the lease id to stdout (`--json` prints metadata)
+  lease owned by the calling script (the parent process of the CLI call, or the
+  script itself when the shell runs the call in a forked subshell such as
+  `$(…)`). It prints the lease id to stdout (`--json` prints metadata)
   and stays held until `factory lease release <id>` runs or the calling script
   dies. Releasing is idempotent. Commands started by the calling script
   inherit the lease by process ancestry.

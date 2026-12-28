@@ -272,6 +272,16 @@ export function linuxOs(primitives: OsPrimitives): Os {
     processes: () => linuxProcessTable(primitives),
     processCommand: (pid) => linuxProcessCommand(primitives, pid),
     lockingProcesses: (paths) => linuxLockingProcesses(primitives, paths),
+    processLineage: (pid) => {
+      try {
+        const fields = statFields(primitives.readText(`/proc/${pid}/stat`));
+        if (fields === undefined) return undefined;
+        const command = primitives.readText(`/proc/${pid}/cmdline`);
+        return { ppid: fields.ppid, command };
+      } catch {
+        return undefined;
+      }
+    },
     processStartTime: (pid) => {
       try {
         return statStartTime(primitives.readText(`/proc/${pid}/stat`));
