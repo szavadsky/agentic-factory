@@ -5,7 +5,7 @@
  * from any real red the run also produced.
  */
 import type { ProcessResult } from "../core/proc.js";
-import { deadlineExpiredError } from "./dev-cicd-deadline.js";
+import { deadlineExpired, deadlineExpiredError } from "./dev-cicd-deadline.js";
 import type {
   ConfirmationDeadline,
   DevPipelineError,
@@ -88,10 +88,9 @@ export function runnerInfrastructureError(
 ): DevPipelineError | undefined {
   const cause = runnerInfrastructureCause(result);
   if (cause === undefined) return undefined;
-  const expiredSuffix =
-    Date.now() >= deadline.expiresAtMs
-      ? `; ${deadlineExpiredError(kind, deadline, `the re-run of ${label} finished`).error}`
-      : "";
+  const expiredSuffix = deadlineExpired(deadline)
+    ? `; ${deadlineExpiredError(kind, deadline, `the re-run of ${label} finished`).error}`
+    : "";
   return {
     error: `${kind} concern re-run could not run: ${cause}${expiredSuffix}`,
     couldNotStart: true,

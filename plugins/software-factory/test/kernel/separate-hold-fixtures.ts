@@ -17,13 +17,11 @@ import { outcome } from "./test-env.js";
 
 export const SEPARATE_CONCERN = {
   kind: "risk" as const,
-  calibration: "architect" as const,
   text: "the e2e suite fails on token refresh",
 };
 export const SEPARATE_CONCERN_ID = recordedConcernId(SEPARATE_CONCERN);
 export const SEPARATE_CONCERN_B = {
   kind: "risk" as const,
-  calibration: "architect" as const,
   text: "the ui suite fails on snapshot drift",
 };
 export const SEPARATE_CONCERN_B_ID = recordedConcernId(SEPARATE_CONCERN_B);

@@ -79,7 +79,6 @@ function rendersIdenticalBytesIdenticalPart2(
       {
         id: "c-watchit",
         source: "a review r1",
-        calibration: "architect",
         kind: "risk",
         text: "watch it",
       },
@@ -171,7 +170,6 @@ function bulkPointerMailFragment() {
       {
         id: "c-bulk003",
         source: "bulk-003 review r1",
-        calibration: "architect",
         kind: "debt",
         text: "retry window drops head names",
         evidence: "src/kernel/baseline.ts:175",
@@ -179,7 +177,6 @@ function bulkPointerMailFragment() {
       {
         id: "c-bulk004",
         source: "bulk-004 review r1",
-        calibration: "architect",
         kind: "risk",
         text: "flaky gate on macOS",
       },
@@ -362,13 +359,9 @@ function registerContextPackPart3(): void {
 }
 
 function registerContextPackPart4(): void {
-  it("deduplicates forwarded concerns by fingerprint and drops fyi", () => {
-    const concern = (
-      calibration: "fyi" | "architect" | "owner",
-      text: string,
-    ) => ({
+  it("deduplicates forwarded concerns by fingerprint and keeps remarkables out", () => {
+    const concern = (text: string) => ({
       kind: "risk" as const,
-      calibration,
       text,
       evidence: "src/x.ts:1",
     });
@@ -378,10 +371,8 @@ function registerContextPackPart4(): void {
         outcome: {
           status: "done",
           summary: "r1",
-          concerns: [
-            concern("architect", "The migration can lose writes"),
-            concern("fyi", "naming nit"),
-          ],
+          remarkables: ["naming nit"],
+          concerns: [concern("The migration can lose writes")],
           forward: ["Do the small thing first"],
         },
       }),
@@ -392,8 +383,8 @@ function registerContextPackPart4(): void {
           status: "done",
           summary: "r2",
           concerns: [
-            concern("architect", "The migration can lose writes"),
-            concern("owner", "The migration can lose writes"),
+            concern("The migration can lose writes"),
+            concern("The migration can lose writes"),
           ],
           forward: [],
         },
@@ -401,7 +392,6 @@ function registerContextPackPart4(): void {
     ];
     const forwarded = forwardedConcerns(records);
     const risk = forwarded.find((c) => c.kind === "risk");
-    expect(risk?.calibration).toBe("owner");
     expect(risk?.occurrences).toBe(3);
     expect(forwarded.some((c) => c.text === "naming nit")).toBe(false);
     expect(forwarded.find((c) => c.kind === "forward")?.text).toBe(
@@ -421,7 +411,6 @@ function registerContextPackPart5(): void {
           concerns: [
             {
               kind: "risk" as const,
-              calibration: "architect" as const,
               text: `distinct risk ${i + 1}`,
             },
           ],

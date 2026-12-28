@@ -6,6 +6,8 @@ import { hostOs, type Os, type SandboxCommand } from "./os/index.js";
 import type { SpawnedProcess } from "./os/types.js";
 import { mergeJob, type ProcessJob } from "./proc-job.js";
 import { spawnErrorMessage, spawnForRun } from "./proc-spawn.js";
+import { runWaitsMs } from "./run-budget.js";
+import type { RunBudgetWatch } from "./run-budget-types.js";
 import { spawnSeamProcess } from "./seam-job.js";
 import {
   maySignalClaim,
@@ -26,6 +28,9 @@ export type { ProcessResult, RunProcessOptions, StdinPipe } from "./types.js";
  * Also lets a signalled leader's exit be observed under load.
  */
 const STREAM_GRACE_MS = 300;
+
+/** Polling interval for active-time budget enforcement. */
+const BUDGET_POLL_MS = 50;
 
 /** SIGKILL the child's process group; without a group, kill the child alone. */
 function killGroupNow(child: SpawnedProcess, os: Os): void {
@@ -60,15 +65,15 @@ function commandSpec(
 }
 
 /**
- * The child environment: the effective TMPDIR's derived TMP/TEMP over the factory's inherited environment.
+ * The child environment: a caller's TMPDIR (a gate's config `env`) must reach
+ * TMP/TEMP because Windows `os.tmpdir()` and native tools read TMP/TEMP, not
+ * TMPDIR. Explicit caller TMP/TEMP still win, and an inherited
+ * TMPDIR/TMP/TEMP pass through unchanged.
  */
 function processEnv(options: RunProcessOptions): Record<string, string> {
-  // A caller's TMPDIR (a gate's `env`) replaces the factory's and gets the same
-  // TMP/TEMP derivation, because Windows `os.tmpdir()` reads TMP/TEMP, not
-  // TMPDIR; explicit caller TMP/TEMP still win over the derivation.
-  const tmpDir = options.env?.TMPDIR || process.env.TMPDIR;
+  const tmpDir = options.env?.TMPDIR;
   const tmpEnv: Record<string, string> = tmpDir
-    ? { TMPDIR: tmpDir, TMP: tmpDir, TEMP: tmpDir }
+    ? { TMP: tmpDir, TEMP: tmpDir }
     : {};
   const setEnv: Record<string, string> = {};
   const deletedNames: string[] = [];
@@ -124,6 +129,7 @@ class ProcessRun {
   private exitCode: number | null = null;
   private exitSignal: string | undefined;
   private activeTimer: { cancel: () => void } | undefined;
+  private budgetTimer: NodeJS.Timeout | undefined;
   private graceTimer: NodeJS.Timeout | undefined;
   private graceImmediate: NodeJS.Immediate | undefined;
   private onAbort: (() => void) | undefined;
@@ -237,17 +243,38 @@ class ProcessRun {
 
   private armTimeout(): void {
     const { timeoutSec } = this.options;
-    if (!timeoutSec || timeoutSec <= 0) return;
-    this.activeTimer = createActiveTimer(
-      timeoutSec * 1000,
-      () => {
-        this.timedOut = true;
-        this.terminationCause ??= "timeout";
-        this.killGroup();
-        this.scheduleGraceFinish();
-      },
-      this.clock,
-    );
+    if (timeoutSec && timeoutSec > 0) {
+      this.activeTimer = createActiveTimer(
+        timeoutSec * 1000,
+        () => {
+          this.timedOut = true;
+          this.terminationCause ??= "timeout";
+          this.killGroup();
+          this.scheduleGraceFinish();
+        },
+        this.clock,
+      );
+    }
+    if (this.options.budget) this.armBudget(this.options.budget);
+  }
+
+  /** Polls active (non-wait) time against the run budget. */
+  private armBudget(budget: RunBudgetWatch): void {
+    this.budgetTimer = setInterval(() => {
+      if (this.settled) return;
+      const waitsPath = budget.waitsPath;
+      const waited = waitsPath ? runWaitsMs(waitsPath, this.clock.now()) : 0;
+      const active = this.clock.monotonic() - this.startMono - waited;
+      if (active < budget.limitMs) return;
+      if (this.budgetTimer) {
+        clearInterval(this.budgetTimer);
+        this.budgetTimer = undefined;
+      }
+      this.timedOut = true;
+      this.terminationCause ??= "timeout";
+      this.killGroup();
+      this.scheduleGraceFinish();
+    }, BUDGET_POLL_MS);
   }
 
   private wireExit(): void {
@@ -353,6 +380,10 @@ class ProcessRun {
     // 'wireExit', and a replacement under a reused pid keeps its own claim.
     if (this.leaderExited) unregisterChildGroup(this.leaderStart);
     if (this.activeTimer) this.activeTimer.cancel();
+    if (this.budgetTimer) {
+      clearInterval(this.budgetTimer);
+      this.budgetTimer = undefined;
+    }
     if (this.graceTimer) {
       clearTimeout(this.graceTimer);
       this.graceTimer = undefined;

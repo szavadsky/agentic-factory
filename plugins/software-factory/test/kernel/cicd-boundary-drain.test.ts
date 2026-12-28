@@ -430,7 +430,6 @@ describe("cicd advisory and blocking drains", () => {
           concerns: [
             {
               kind: "risk",
-              calibration: "architect",
               text: escalationText,
               evidence: "raised by dev-1",
             },

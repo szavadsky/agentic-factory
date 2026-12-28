@@ -436,9 +436,7 @@ describe("PM publication alias batch", () => {
         ok: true,
         outcome: outcome({
           summary: "raised a risk",
-          concerns: [
-            { kind: "risk", calibration: "architect", text: RISK_TEXT },
-          ],
+          concerns: [{ kind: "risk", text: RISK_TEXT }],
         }),
       },
     );

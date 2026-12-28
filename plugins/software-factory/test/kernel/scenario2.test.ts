@@ -61,7 +61,6 @@ describe("KERNEL0 scenario 2 — last-call review decisions", () => {
               concerns: [
                 {
                   kind: "risk",
-                  calibration: "architect",
                   text: "alpha is shaky",
                 },
               ],
@@ -202,7 +201,6 @@ describe("KERNEL0 scenario 2 — last-call review decisions", () => {
               concerns: [
                 {
                   kind: "risk",
-                  calibration: "architect",
                   text: "first concern",
                 },
               ],
@@ -226,7 +224,6 @@ describe("KERNEL0 scenario 2 — last-call review decisions", () => {
               concerns: [
                 {
                   kind: "uncertainty",
-                  calibration: "architect",
                   text: "last concern",
                 },
               ],

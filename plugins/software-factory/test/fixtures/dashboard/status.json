@@ -85,7 +85,6 @@
     {
       "id": "c-5f1c0f0a11",
       "kind": "risk",
-      "calibration": "owner",
       "text": "<script>alert(\"plan\")</script> & owner must confirm",
       "evidence": "plan.md",
       "source": "goal architect r1",
@@ -94,7 +93,6 @@
     {
       "id": "00002-i1-merged1-implement-r1#1",
       "kind": "debt",
-      "calibration": "architect",
       "text": "Cache invalidation needs <follow-up>",
       "evidence": "src/cache.ts",
       "source": "merged1 implement r1",

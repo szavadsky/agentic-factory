@@ -79,10 +79,10 @@ p { margin: .3rem 0; }
   font-size: .68rem; font-weight: 700; letter-spacing: .04em; text-transform: uppercase;
   white-space: nowrap;
 }
-.badge-pending, .badge-ready, .badge-running, .badge-open, .cal-architect, .kind-debt, .intent-planned { --tone: var(--warn); }
-.badge-merged, .goal-done, .cal-fyi, .intent-satisfied { --tone: var(--good); }
+.badge-pending, .badge-ready, .badge-running, .badge-open, .kind-debt, .intent-planned { --tone: var(--warn); }
+.badge-merged, .goal-done, .intent-satisfied { --tone: var(--good); }
 .badge-finished, .kind-uncertainty { --tone: var(--info); }
-.badge-parked, .goal-blocked, .cal-owner, .kind-risk, .intent-tbd, .intent-unnamed { --tone: var(--bad); }
+.badge-parked, .goal-blocked, .kind-risk, .intent-tbd, .intent-unnamed { --tone: var(--bad); }
 .badge-cancelled { --tone: var(--pico-muted-color); }
 .goal-active, .kind-choice { --tone: var(--pico-primary); }
 .stop-iteration-limit, .stop-launch-bound, .stop-stop-file, .stop-promote, .steer-routed { --tone: var(--info); }
@@ -339,16 +339,15 @@ ${DASHBOARD_ARCHITECT_SECTION}
 <section id="concerns" class="panel" aria-labelledby="concerns-heading">
   <h2 id="concerns-heading">Open concerns <span class="count">{{ summary.concerns.open }}</span></h2>
   {% if summary.concerns.open > 0 %}
-  <p class="muted">{{ summary.concerns.recorded }} concerns recorded; FYI notes and answered ones are not listed.</p>
+  <p class="muted">{{ summary.concerns.recorded }} concerns recorded; answered ones are not listed.</p>
   <div class="table-wrap">
   <table>
-    <thead><tr><th scope="col">Concern</th><th scope="col">Kind</th><th scope="col">Calibration</th><th scope="col">Source</th><th scope="col">Record</th></tr></thead>
+    <thead><tr><th scope="col">Concern</th><th scope="col">Kind</th><th scope="col">Source</th><th scope="col">Record</th></tr></thead>
     <tbody>
     {% for concern in summary.openConcerns %}
       <tr{% if concern.id %} title="{{ concern.id | escape }}"{% endif %}>
         <td>{{ concern.text | escape }}{% if concern.evidence %}<code class="evidence">{{ concern.evidence | escape }}</code>{% endif %}</td>
         <td><span class="badge kind-{{ concern.kind | escape }}">{{ concern.kind | escape }}</span></td>
-        <td><span class="badge cal-{{ concern.calibration | escape }}">{{ concern.calibration | escape }}</span></td>
         <td>{{ concern.source | escape }}</td>
         <td>{% if concern.record %}<a class="record" href="{{ concern.record | escape }}/" title="{{ concern.record | escape }}">{{ concern.record | split: "/" | last | escape }}</a>{% else %}<span class="muted">—</span>{% endif %}</td>
       </tr>
@@ -357,7 +356,7 @@ ${DASHBOARD_ARCHITECT_SECTION}
   </table>
   </div>
   {% else %}
-  <p class="empty">No open concerns. {{ summary.concerns.recorded }} recorded; FYI notes and answered ones are not listed.</p>
+  <p class="empty">No open concerns. {{ summary.concerns.recorded }} recorded; answered ones are not listed.</p>
   {% endif %}
 </section>
 

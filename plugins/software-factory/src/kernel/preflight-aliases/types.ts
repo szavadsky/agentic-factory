@@ -1,5 +1,4 @@
-/** The alias check's public context: the live model and auth probes and the shared findings state. */
-
+/** The alias check's public context: the live model and auth probes and their leg verdicts. */
 import type {
   AuthFault,
   AuthProbe,
@@ -24,25 +23,61 @@ export interface PreflightWarning {
   message: string;
 }
 
-/** One configured leg paired with its auth verdict. */
+/** One confirmed-dead or uncertain outcome on a leg. */
+export interface LegIssue {
+  kind: "dead" | "uncertain";
+  /** The config key the issue is reported against. */
+  key: string;
+  message: string;
+  /** Whether this issue is reported as its own warning finding. */
+  warn: boolean;
+}
+
+/** One configured leg paired with its probe verdict. */
 export interface AliasLeg {
   key: string;
   harness: string;
   model: string;
   auth?: LegAuth;
+  issues: LegIssue[];
+}
+
+/** A fallback tier that reuses another alias's whole ladder. */
+export interface FallbackRef {
+  alias: string;
+  key: string;
 }
 
 /** One alias's literal fallback legs and the alias ladders its fallbacks name. */
 export interface FallbackScan {
   legs: AliasLeg[];
-  refs: string[];
+  refs: FallbackRef[];
 }
 
 export interface AliasContext {
-  findings: Finding[];
   files: ConfigFiles;
   harnesses: ReadonlyMap<string, Harness>;
   unavailable: ReadonlySet<string>;
   probeCache: Map<string, Promise<ModelProbe>>;
   authCache: Map<string, Promise<AuthProbe>>;
+}
+
+/** The findings and non-fatal warnings produced while resolving an alias. */
+export interface AliasResolution {
+  /** Findings raised by the alias check. */
+  findings: Finding[];
+  /** Non-fatal probe failures that still allow the launch to proceed. */
+  warnings: PreflightWarning[];
+}
+
+/** The outcome of checking a configured model and its effort support. */
+export interface CheckedModel {
+  /** Whether the model passed the check. */
+  ok: boolean;
+  /** The effort levels the model supports, when known (`null` when unsupported). */
+  effort?: readonly string[] | null;
+  /** The model-specific effort value, when present. */
+  modelEffort?: string;
+  /** The leg issue explaining a failed check, when present. */
+  issue?: LegIssue;
 }

@@ -30,11 +30,16 @@ import os from "node:os";
 import path from "node:path";
 import type { Readable } from "node:stream";
 import { isWindowsPath } from "../src/core/checks/paths.js";
+import { hostOs } from "../src/core/os/index.js";
 import { stampScratchOwner } from "../src/core/scratch-owner.js";
+import {
+  TEST_DURATIONS_PATH_ENV,
+  testDurationsPath,
+} from "../src/core/test-durations.js";
 import { errorMessage, escapeRegExp } from "../src/core/text.js";
 import { gateArtifactRoot, gateTreeRoot } from "../src/kernel/gate-roots.js";
 import { ANSI } from "../src/kernel/gates-normalise.js";
-import { evictStaleTmp, STALE_TMP_MINUTES } from "./stale-tmp.js";
+import { STALE_TMP_MINUTES, sweepStaleTmpRoots } from "./stale-tmp.js";
 
 /** Repo-config gate id to commands (`bun` args); `schema` is the short alias. */
 const GATE_COMMANDS = new Map<string, readonly (readonly string[])[]>([
@@ -246,6 +251,9 @@ async function runScript(
 async function main(): Promise<number> {
   const [packageArg, gateArg] = process.argv.slice(2);
   const pkg = path.resolve(packageArg || path.resolve(import.meta.dir, ".."));
+  if (!process.env[TEST_DURATIONS_PATH_ENV]?.trim()) {
+    process.env[TEST_DURATIONS_PATH_ENV] = testDurationsPath(pkg);
+  }
   const commands = gateCommands(gateArg || "all");
   const cwd = process.cwd();
   process.env.FACTORY_REPO_ROOT = gateArtifactRoot(cwd);
@@ -256,7 +264,12 @@ async function main(): Promise<number> {
   stampScratchOwner(tmp);
   const rewrite = exportPathRewriter(tmp);
   try {
-    evictStaleTmp(tmpRoot, STALE_TMP_MINUTES, path.basename(tmp));
+    sweepStaleTmpRoots(
+      tmpRoot,
+      [os.tmpdir(), hostOs().nativeTempRoot()],
+      STALE_TMP_MINUTES,
+      path.basename(tmp),
+    );
     try {
       exportPackage(pkg, tmp);
     } catch (error) {
@@ -287,7 +300,12 @@ async function main(): Promise<number> {
     return 0;
   } finally {
     try {
-      fs.rmSync(tmp, { recursive: true, force: true });
+      fs.rmSync(tmp, {
+        recursive: true,
+        force: true,
+        maxRetries: 8,
+        retryDelay: 50,
+      });
     } catch (error) {
       console.error(
         producerDiagnostic(

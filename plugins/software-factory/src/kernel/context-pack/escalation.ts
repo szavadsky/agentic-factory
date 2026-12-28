@@ -46,9 +46,7 @@ export function appendEscalation(
   for (const concern of escalation.concerns) {
     const evidence = concern.evidence ? ` (${concern.evidence})` : "";
     const dismissed = concern.dismiss ? ` (dismissed: ${concern.dismiss})` : "";
-    lines.push(
-      `  - [${concern.calibration}/${concern.kind}] ${concern.text}${evidence}${dismissed}`,
-    );
+    lines.push(`  - [${concern.kind}] ${concern.text}${evidence}${dismissed}`);
   }
 }
 

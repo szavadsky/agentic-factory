@@ -40,13 +40,11 @@ function debtRecords() {
         concerns: [
           {
             kind: "debt",
-            calibration: "architect",
             text: "retry window drops head names",
             id: "00001#1",
           },
           {
             kind: "debt",
-            calibration: "fyi",
             text: "nit: rename the helper",
             id: "00001#2",
           },
@@ -147,12 +145,20 @@ describe("report view listings", () => {
 });
 
 describe("report view distance", () => {
-  it("keeps material debt only, with the record its id names", () => {
+  it("lists every open debt with the record its id names", () => {
     expect(debtView(debtRecords()).distance.openDebt).toEqual([
       {
+        evidence: undefined,
         id: "00001#1",
         text: "retry window drops head names",
-        calibration: "architect",
+        source: "a review r1",
+        iteration: 1,
+        record: "records/00001",
+      },
+      {
+        evidence: undefined,
+        id: "00001#2",
+        text: "nit: rename the helper",
         source: "a review r1",
         iteration: 1,
         record: "records/00001",
@@ -176,6 +182,8 @@ describe("report view distance", () => {
       },
     });
 
-    expect(debtView([...debtRecords(), closure]).distance.openDebt).toEqual([]);
+    expect(
+      debtView([...debtRecords(), closure]).distance.openDebt.map((d) => d.id),
+    ).toEqual(["00001#2"]);
   });
 });

@@ -22,8 +22,6 @@ function listsEveryOpenDebtIdDropsClosedOnePart1() {
         concerns: [
           {
             kind: "debt" as const,
-            calibration:
-              seq % 2 === 0 ? ("fyi" as const) : ("architect" as const),
             text,
             id,
           },
@@ -85,7 +83,7 @@ function listsEveryOpenDebtIdDropsClosedOnePart2(
   });
   const register = pack.slice(pack.indexOf("## Debt register"));
   for (const debt of debts) {
-    expect(register).toContain(`${debt.id} [${debt.calibration}] ${debt.text}`);
+    expect(register).toContain(`${debt.id} ${debt.text}`);
   }
   expect(register).not.toContain("retired shim");
   expect(register).not.toContain("00026#1");
@@ -106,7 +104,6 @@ function routesTaskDebtOnlyEpicSDebtPart1() {
         concerns: [
           {
             kind: "debt" as const,
-            calibration: "architect" as const,
             text: "alpha-only debt",
           },
         ],
@@ -122,7 +119,6 @@ function routesTaskDebtOnlyEpicSDebtPart1() {
         concerns: [
           {
             kind: "debt" as const,
-            calibration: "architect" as const,
             text: "beta-only debt",
           },
         ],
@@ -187,7 +183,7 @@ const LIVE_EPIC_DEBT = "beta is still open: cache keys can collide";
 function epicDebtRecord(
   seq: number,
   slug: string,
-  debts: { text: string; id: string; calibration: "architect" | "fyi" }[],
+  debts: { text: string; id: string }[],
 ): ReturnType<typeof rec> {
   return rec(seq, {
     slug,
@@ -197,7 +193,6 @@ function epicDebtRecord(
       summary: `${slug} shipped`,
       concerns: debts.map((debt) => ({
         kind: "debt" as const,
-        calibration: debt.calibration,
         text: debt.text,
         id: debt.id,
       })),
@@ -236,12 +231,10 @@ function escalatesFinishedEpicDebtPart1() {
   const betaDebtId = "00002-i1-beta.build-implement-r1#1";
   const records = [
     epicDebtRecord(1, "alpha.build", [
-      { text: FINISHED_EPIC_DEBT, id: alphaDebtId, calibration: "architect" },
-      { text: FINISHED_EPIC_NOTE, id: alphaNoteId, calibration: "fyi" },
+      { text: FINISHED_EPIC_DEBT, id: alphaDebtId },
+      { text: FINISHED_EPIC_NOTE, id: alphaNoteId },
     ]),
-    epicDebtRecord(2, "beta.build", [
-      { text: LIVE_EPIC_DEBT, id: betaDebtId, calibration: "architect" },
-    ]),
+    epicDebtRecord(2, "beta.build", [{ text: LIVE_EPIC_DEBT, id: betaDebtId }]),
     script(3, { step: "merge", slug: "alpha.build", ok: true }),
     script(4, { step: "merge", slug: "beta.build", ok: true }),
     epicDecision(5, "alpha", "done"),
@@ -258,13 +251,19 @@ function escalatesFinishedEpicDebtPart2(
   const { chained, records, state, alphaDebtId, alphaNoteId } = scope;
   expect(state.epics.alpha?.done).toBe(true);
   expect(state.epics.beta?.done).toBe(false);
-  // The finished epic's blocking debt escalates; its fyi note and the live
-  // epic's debt stay inside their own registers.
+  // With no who-acts mark, both of the finished epic's debts escalate; the
+  // live epic's debt stays inside its own register.
   expect(openDebts(goalDebtRecords(records, chained, state.epics))).toEqual([
     {
       id: alphaDebtId,
       text: FINISHED_EPIC_DEBT,
-      calibration: "architect",
+      source: "alpha.build implement r1",
+      iteration: 1,
+      seq: 1,
+    },
+    {
+      id: alphaNoteId,
+      text: FINISHED_EPIC_NOTE,
       source: "alpha.build implement r1",
       iteration: 1,
       seq: 1,
@@ -304,7 +303,6 @@ function keepsEveryTaskReviewDebtListedPart2(
         concerns: [
           {
             kind: "debt" as const,
-            calibration: "architect" as const,
             text: taskDebt.text,
             id: taskDebt.id,
           },
@@ -320,7 +318,6 @@ function keepsEveryTaskReviewDebtListedPart2(
         concerns: [
           {
             kind: "debt" as const,
-            calibration: "architect" as const,
             text: reviewDebt.text,
             id: reviewDebt.id,
           },
@@ -363,8 +360,8 @@ function keepsEveryTaskReviewDebtListedPart3(
   const open = openDebts(records);
   expect(open.map((debt) => debt.id)).toEqual([taskDebt.id, reviewDebt.id]);
   const listed = registerFor(open);
-  expect(listed).toContain(`${taskDebt.id} [architect] ${taskDebt.text}`);
-  expect(listed).toContain(`${reviewDebt.id} [architect] ${reviewDebt.text}`);
+  expect(listed).toContain(`${taskDebt.id} ${taskDebt.text}`);
+  expect(listed).toContain(`${reviewDebt.id} ${reviewDebt.text}`);
 
   const ownById = `- env-allowlist-v2 — Remove the dead allowlist (${taskDebt.id})`;
   const owned = openDebts(records, ownById);

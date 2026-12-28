@@ -21,6 +21,7 @@ import type {
   GoalRoots,
   HarnessConfig,
   ProcessConfig,
+  SlowFastMode,
 } from "../types.js";
 import {
   escalationFindings,
@@ -31,6 +32,7 @@ import {
   subscriptionPoolFindings,
   trivialFollowUpFindings,
 } from "./checks.js";
+import { effectiveFlow } from "./effective.js";
 import { requiredAliases, roleAliasFindings } from "./required-aliases.js";
 import { writableRoot } from "./writable.js";
 
@@ -116,11 +118,12 @@ function rootFinding(
   }
 }
 
-/** Aliases the process config names but the run config lacks. */
+/** Aliases the process config names but the run config lacks; only active-mode needs block. */
 function requiredAliasFindings(
   process: ProcessConfig,
   aliases: Record<string, AliasConfig>,
   file: string,
+  needed: ReadonlySet<string>,
 ): Finding[] {
   const findings: Finding[] = [];
   for (const [alias, ref] of requiredAliases(process, aliases)) {
@@ -129,6 +132,7 @@ function requiredAliasFindings(
         file,
         key: `aliases.${alias}`,
         message: `required by ${ref} but missing`,
+        ...(needed.has(alias) ? {} : { scope: "warning" as const }),
       });
     }
   }
@@ -342,40 +346,66 @@ export async function unconfiguredTaskFindings(
     }));
 }
 
-/** The static config findings: aliases, fallbacks, pools, process types, tiers, semaphores. */
+/**
+ * The static config findings: aliases, fallbacks, pools, process types, tiers,
+ * semaphores. Slow/fast mode decides which references block pre-flight and
+ * which are warnings.
+ */
 export async function configFindings(
   configs: ConfigBundle,
   files: ReturnType<typeof configFilePaths>,
   store?: ArtifactStore,
+  options: { slowFastMode?: SlowFastMode } = {},
 ): Promise<Finding[]> {
   const findings: Finding[] = [];
+  const effective = effectiveFlow(configs, options.slowFastMode);
+  const warning = (items: Finding[]): Finding[] =>
+    items.map((finding) => ({ ...finding, scope: "warning" as const }));
   findings.push(...sameRepoMultiRepoFindings(configs, files.repo));
   findings.push(
-    ...requiredAliasFindings(configs.process, configs.run.aliases, files.run),
+    ...requiredAliasFindings(
+      configs.process,
+      configs.run.aliases,
+      files.run,
+      new Set(effective.needed.keys()),
+    ),
   );
   findings.push(
-    ...roleAliasFindings(configs.process, configs.run.aliases, files.run),
+    ...roleAliasFindings(
+      configs.process,
+      configs.run.aliases,
+      files.run,
+      effective.activeRefs,
+    ),
   );
-  findings.push(...escalationFindings(configs.run.aliases, files.run));
-  findings.push(...fallbackAliasFindings(configs.run.aliases, files.run));
-  findings.push(...subscriptionPoolFindings(configs.run.aliases, files.run));
+  findings.push(...warning(escalationFindings(configs.run.aliases, files.run)));
+  findings.push(
+    ...warning(fallbackAliasFindings(configs.run.aliases, files.run)),
+  );
+  findings.push(
+    ...warning(subscriptionPoolFindings(configs.run.aliases, files.run)),
+  );
   findings.push(...acpxOptionFindings(configs.run.harnesses, files.run));
 
   // A task type owns its flow and output schema. A type naming either one
   // wrongly would quarantine every task of that type or fail mid-turn, after
-  // the plan spent, so pre-flight refuses the config instead.
+  // the plan spent, so pre-flight warns instead of refusing the config.
   const processFile = processFilePath(files);
-  findings.push(...semaphoreFindings(configs, files, processFile));
-  findings.push(...taskTypeFindings(configs.process, processFile));
-  findings.push(...flowStepSchemaFindings(configs.process, processFile));
+  findings.push(...warning(semaphoreFindings(configs, files, processFile)));
+  findings.push(...warning(taskTypeFindings(configs.process, processFile)));
+  findings.push(
+    ...warning(flowStepSchemaFindings(configs.process, processFile)),
+  );
   // A trivial task implements in the front's session, so a follow-up declared
-  // on a step of that flow would never run: refuse it instead of letting the
+  // on a step of that flow would never run: warn instead of letting the
   // config claim a mode the turn ignores.
-  findings.push(...trivialFollowUpFindings(configs.process, processFile));
+  findings.push(
+    ...warning(trivialFollowUpFindings(configs.process, processFile)),
+  );
   // An escalated task naming a missing alias would fail only mid-turn, after
-  // the plan spent.
+  // the plan spent, so it is a warning too.
   if (store) {
-    findings.push(...(await tierFindings(store, configs.run.aliases)));
+    findings.push(...warning(await tierFindings(store, configs.run.aliases)));
   }
   return findings;
 }

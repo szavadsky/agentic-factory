@@ -1,6 +1,6 @@
 /**
- * The pre-flight checks that read no model: `preflight` refuses a launch on
- * them and `factory validate` reports them without building a harness.
+ * The pre-flight checks that read no model: `preflight` blocks or warns on
+ * these findings and `factory validate` reports them without building a harness.
  */
 
 import type { Finding } from "../findings.js";
@@ -18,6 +18,11 @@ import {
   uniqueFindings,
   usedHarnesses,
 } from "./config.js";
+import {
+  classifyBinaryFindings,
+  effectiveFlow,
+  staticRoleFindings,
+} from "./effective.js";
 import type { NonModelInput, NonModelResult } from "./types.js";
 
 interface NonModelCheck {
@@ -42,33 +47,43 @@ export function launchBinaries(
   );
 }
 
-/** A launch refuses on `blocking`; `prompt-contract` findings only warn. */
+/** A launch refuses on `blocking`; `prompt-contract` and `warning` findings only warn. */
 export function splitLaunchFindings(findings: readonly Finding[]): {
   blocking: Finding[];
   promptFindings: Finding[];
+  findingWarnings: Finding[];
 } {
   return {
-    blocking: findings.filter((f) => f.scope !== "prompt-contract"),
+    blocking: findings.filter((f) => f.scope === undefined),
     promptFindings: findings.filter((f) => f.scope === "prompt-contract"),
+    findingWarnings: findings.filter((f) => f.scope === "warning"),
   };
+}
+
+/** The warning line a launch and `factory validate` print for a scoped finding. */
+export function findingWarning(finding: Finding): string {
+  return `${finding.file}: ${finding.key}: ${finding.message}`;
 }
 
 /** The warning line a launch and `factory validate` print for a prompt finding. */
 export function promptWarning(finding: Finding): string {
-  return `prompt contract: ${finding.file}: ${finding.key}: ${finding.message}`;
+  return `prompt contract: ${findingWarning(finding)}`;
 }
 
 /**
- * Everything a launch refuses on without reading a model. Model, effort and
- * scout probes, the base branch and the base gates stay with `preflight`; a
- * store, root or harness set the caller omits skips the checks needing it.
+ * Everything a launch checks without reading a model; `warning`-scoped findings never refuse.
+ * Model, effort and scout probes, the base branch and the base gates stay with
+ * `preflight`; a store, root or harness set the caller omits skips the checks
+ * needing it.
  */
 const NON_MODEL_CHECKS: readonly NonModelCheck[] = [
   {
     id: "config",
     async run(input, result) {
       result.findings.push(
-        ...(await configFindings(input.configs, input.files, input.store)),
+        ...(await configFindings(input.configs, input.files, input.store, {
+          slowFastMode: input.slowFastMode,
+        })),
       );
     },
   },
@@ -84,7 +99,12 @@ const NON_MODEL_CHECKS: readonly NonModelCheck[] = [
           input.configs,
           input.target,
           input.files,
-          input.goalDir !== undefined ? { goalDir: input.goalDir } : undefined,
+          {
+            ...(input.goalDir !== undefined ? { goalDir: input.goalDir } : {}),
+            ...(input.slowFastMode !== undefined
+              ? { slowFastMode: input.slowFastMode }
+              : {}),
+          },
         ),
       );
     },
@@ -93,13 +113,16 @@ const NON_MODEL_CHECKS: readonly NonModelCheck[] = [
     id: "harnesses",
     run(input, result) {
       if (!input.harnesses) return;
-      result.findings.push(
+      const findings = [
         ...harnessRegistrationFindings(
           input.configs,
           input.files.run,
           input.harnesses,
         ),
         ...portabilityFindings(input.configs, input.files.run, input.harnesses),
+      ];
+      result.findings.push(
+        ...findings.map((f) => ({ ...f, scope: "warning" as const })),
       );
     },
   },
@@ -125,6 +148,26 @@ const NON_MODEL_CHECKS: readonly NonModelCheck[] = [
     },
   },
   {
+    id: "roles",
+    run(input, result) {
+      if (!input.harnesses) return;
+      const effective = effectiveFlow(input.configs, input.slowFastMode);
+      const staticRoles = staticRoleFindings({
+        configs: input.configs,
+        effective,
+        registered: input.harnesses,
+        unavailable: result.unavailable,
+        file: input.files.run,
+      });
+      classifyBinaryFindings(
+        result.findings,
+        input.binaries,
+        staticRoles.blockedHarnesses,
+      );
+      result.findings.push(...staticRoles.findings);
+    },
+  },
+  {
     id: "roots",
     async run(input, result) {
       const roots = [input.roots, ...(input.repoRoots ?? [])].filter(
@@ -142,7 +185,8 @@ const NON_MODEL_CHECKS: readonly NonModelCheck[] = [
     id: "tasks",
     async run(input, result) {
       if (!input.store) return;
-      result.findings.push(...(await unconfiguredTaskFindings(input.store)));
+      const findings = await unconfiguredTaskFindings(input.store);
+      result.findings.push(...findings);
     },
   },
 ];

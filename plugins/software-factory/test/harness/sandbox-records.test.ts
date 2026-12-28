@@ -6,6 +6,7 @@ import { runProcess } from "../../src/core/proc.js";
 import { linuxOs } from "../../src/core/os/linux.js";
 import type { SandboxCommand } from "../../src/core/os/index.js";
 import { makeTmp } from "../helpers/tmp.js";
+import { shellQuote } from "../../src/core/shell-quote.js";
 
 /** The linux driver for pure profile building; `turnSandbox` touches no primitive. */
 const SANDBOX_OS = linuxOs({
@@ -129,12 +130,11 @@ describe("records root sandboxing", () => {
         fs.mkdirSync(path.dirname(seeded), { recursive: true });
         fs.mkdirSync(cwd, { recursive: true });
         fs.writeFileSync(seeded, "seeded record\n");
-        const q = (value: string) => `'${value.replaceAll("'", "'\\''")}'`;
         const script = [
-          `printf 'listing=<%s>\\n' "$(ls -A ${q(recordsRoot)} | tr '\\n' ',')"`,
-          `cat ${q(seeded)} 2>/dev/null || printf 'record=unreadable\\n'`,
-          `if printf tamper >> ${q(seeded)} 2>/dev/null; then printf 'tamper=ok\\n'; else printf 'tamper=denied\\n'; fi`,
-          `if printf breach > ${q(breach)} 2>/dev/null; then printf 'write=ok\\n'; else printf 'write=denied\\n'; fi`,
+          `printf 'listing=<%s>\\n' "$(ls -A ${shellQuote(recordsRoot)} | tr '\\n' ',')"`,
+          `cat ${shellQuote(seeded)} 2>/dev/null || printf 'record=unreadable\\n'`,
+          `if printf tamper >> ${shellQuote(seeded)} 2>/dev/null; then printf 'tamper=ok\\n'; else printf 'tamper=denied\\n'; fi`,
+          `if printf breach > ${shellQuote(breach)} 2>/dev/null; then printf 'write=ok\\n'; else printf 'write=denied\\n'; fi`,
         ].join("; ");
         const sandbox = (grant: boolean) =>
           SANDBOX_OS.turnSandbox(bwrapBase(), {

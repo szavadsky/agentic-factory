@@ -24,7 +24,13 @@ const CYCLES = 25;
 const RECORD_COUNT = SLUGS * CYCLES * STEPS.length;
 
 function outcome(summary: string): RecordedOutcome {
-  return { status: "done", summary, concerns: [], forward: [] };
+  return {
+    status: "done",
+    summary,
+    concerns: [],
+    forward: [],
+    remarkables: [],
+  };
 }
 
 interface Fixture {

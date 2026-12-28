@@ -138,9 +138,14 @@ async function probeRenderedLegs(
       `leg probe warning: alias "${w.alias}" ${w.primary ? "primary" : "fallback"} leg ${w.leg}: ${w.message}`,
     );
   }
-  if (findings.length > 0) {
+  const blocking = findings.filter((finding) => finding.scope === undefined);
+  const scoped = findings.filter((finding) => finding.scope !== undefined);
+  for (const { file, key, message } of scoped) {
+    logger.warn(`leg probe warning: ${file}: ${key}: ${message}`);
+  }
+  if (blocking.length > 0) {
     throw new Error(
-      `rendered config failed the leg probe, nothing written:\n${findings
+      `rendered config failed the leg probe, nothing written:\n${blocking
         .map((finding) => `${finding.file}: ${finding.key}: ${finding.message}`)
         .join("\n")}`,
     );

@@ -27,22 +27,18 @@ Nothing to dispatch yet; the plan is the architect's.
 
 const REGISTER_DEBT = {
   kind: "debt" as const,
-  calibration: "architect" as const,
   text: "the retry helper duplicates the gate probe",
 };
 const FOLDED_CONCERN = {
   kind: "risk" as const,
-  calibration: "architect" as const,
   text: "the probe rename breaks the old dashboard",
 };
 const STALE_CONCERN = {
   kind: "risk" as const,
-  calibration: "architect" as const,
   text: "an old note about the dashboard",
 };
 const CROSS_CONCERN = {
   kind: "risk" as const,
-  calibration: "architect" as const,
   text: "the interface changes across layers",
   evidence: "plan.md",
 };

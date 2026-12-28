@@ -8,6 +8,7 @@ import { FILE_READ_CONCURRENCY, mapBounded } from "../../core/concurrency.js";
 import { reportSlow } from "../../core/progress.js";
 import { writeYamlAtomic } from "../../core/records/io.js";
 import { readCause } from "../cause.js";
+import { legacyFyiConcernIndexes } from "../legacy-outcome.js";
 import { hostOs } from "../../core/os/index.js";
 import { currentLaunchId } from "../../core/seam-marker.js";
 import { keepsTestRuntimes } from "../test-runtimes.js";
@@ -86,15 +87,31 @@ function normalizeOutcome(raw: unknown, recordId: string): RecordedOutcome {
   const outcome = {
     ...(migrateStallRoutes(raw) as Record<string, unknown>),
   } as any;
+  const legacyFyi = legacyFyiConcernIndexes(raw);
 
   // Normalize
+  outcome.remarkables = Array.isArray(outcome.remarkables)
+    ? outcome.remarkables.filter(
+        (entry: unknown): entry is string =>
+          typeof entry === "string" && entry.length > 0,
+      )
+    : [];
   const concerns: unknown[] = Array.isArray(outcome.concerns)
     ? outcome.concerns
     : [];
-  outcome.concerns = concerns.map((concern, index) => ({
-    ...(isPlainObject(concern) ? concern : {}),
-    id: `${recordId}#${index + 1}`,
-  }));
+  outcome.concerns = concerns.map((concern, index) => {
+    const {
+      calibration: _dropped,
+      open,
+      ...rest
+    } = isPlainObject(concern) ? concern : {};
+    const forceClosed = legacyFyi.has(index) || open === false;
+    return {
+      ...rest,
+      ...(forceClosed ? { open: false } : {}),
+      id: `${recordId}#${index + 1}`,
+    };
+  });
   outcome.forward = Array.isArray(outcome.forward) ? outcome.forward : [];
   if (outcome.debtClosed !== undefined)
     outcome.debtClosed = sanitizeEntries(
@@ -225,7 +242,8 @@ async function readRecordDir(
   const record = mergeRecord(started as unknown as StepRecord, ended);
   // Old records store a message; this is the one ingest point that turns it
   // into a typed cause. A typed cause passes through unchanged.
-  record.cause = readCause(ended.cause);
+  const cause = readCause(ended.cause);
+  if (cause !== undefined) record.cause = cause;
   // Script steps carry their outcome in end.yaml; an agent's own
   // the outcome file wins when both exist.
   const stored = delivered ?? record.outcome;

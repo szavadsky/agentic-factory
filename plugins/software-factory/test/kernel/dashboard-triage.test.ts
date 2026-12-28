@@ -63,22 +63,19 @@ async function writeTriageConcerns(store: TriageStore): Promise<string> {
     {
       ok: true,
       outcome: outcome({
+        remarkables: ["FYI note <hidden>"],
         concerns: [
-          { kind: "risk", calibration: "fyi", text: "FYI note <hidden>" },
           {
             kind: "risk",
-            calibration: "owner",
             text: "Open risk <shown>",
             evidence: "plan.md",
           },
           {
             kind: "uncertainty",
-            calibration: "architect",
             text: "Answered risk <gone>",
           },
           {
             kind: "risk",
-            calibration: "architect",
             text: "Closed hold <gone>",
           },
         ],
@@ -93,13 +90,11 @@ async function writeTriageConcerns(store: TriageStore): Promise<string> {
         concerns: [
           {
             kind: "debt",
-            calibration: "architect",
             text: "Open debt <shown>",
             evidence: "src/a.ts",
           },
           {
             kind: "debt",
-            calibration: "architect",
             text: "Closed debt <gone>",
           },
         ],
@@ -108,7 +103,7 @@ async function writeTriageConcerns(store: TriageStore): Promise<string> {
   );
   const closedId = `${recordDirName(implement.seq, implement)}#2`;
   await store.appendRecord(
-    { ...TRIAGE_AGENT, step: "architect" },
+    { ...TRIAGE_AGENT, step: "architect", shownConcerns: [] },
     {
       ok: true,
       outcome: outcome({ debtClosed: [{ id: closedId, reason: "removed" }] }),
@@ -241,7 +236,7 @@ it("lists the store's open non-FYI concerns with their record links", async () =
       "Open debt <shown>",
       "Open risk <shown>",
     ]);
-    expect(stored.recordedConcerns).toBe(6);
+    expect(stored.recordedConcerns).toBe(5);
     const html = (await found.store.readFile("dashboard.html"))!;
     expect(html).toContain("Open risk &lt;shown&gt;");
     expect(html).toContain("Open debt &lt;shown&gt;");

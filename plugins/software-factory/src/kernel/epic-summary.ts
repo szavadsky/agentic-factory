@@ -29,7 +29,7 @@ function epicStatus(
 function epicConcernLines(record: StepRecord): string[] {
   return (record.outcome?.concerns ?? []).map(
     (concern) =>
-      `- [${concern.kind}/${concern.calibration}] ${concern.text}${
+      `- [${concern.kind}] ${concern.text}${
         concern.evidence ? ` (${concern.evidence})` : ""
       }`,
   );

@@ -6,6 +6,7 @@ import type { TurnResult } from "../../src/harness/types.js";
 import { derive } from "../../src/kernel/derive.js";
 import { runDispatch } from "../../src/kernel/dispatch.js";
 import { pricedRecord } from "../../src/kernel/pricing.js";
+import { scriptMeta } from "../../src/kernel/record.js";
 import { ensureTaskWorktree } from "../../src/kernel/worktree.js";
 import { noBound } from "../helpers/consult-bound.js";
 import { causeText, task } from "./helpers.js";
@@ -167,8 +168,49 @@ function turnFailuresOutcomeCrashWallClockPart2() {
       script: () => {},
       assert: ({ runtime, harness, dispatch }) => {
         expect(runtime.limits.iterationWallMs).toBe(0);
+        expect(runtime.limits.launchWallMs).toBeUndefined();
         expect(dispatch.reason).toBe("drained");
-        expect(causeText(dispatch.cause)).toContain("wall limit");
+        expect(dispatch.cause?.kind).toBe("boundary");
+        expect(causeText(dispatch.cause)).toContain("iteration wall limit");
+        expect(harness.calls).toHaveLength(0);
+      },
+    });
+  });
+
+  it("does not enforce limits.wallMinutes as an iteration wall bound", async () => {
+    const oldStart = new Date(Date.now() - 20 * 60_000).toISOString();
+    await runDispatchScenario({
+      repo: { limits: { wallMinutes: 10 } },
+      tasks: [task("a", { scope: ["a.txt"] })],
+      script: (harness) => {
+        scriptImplementAndApprove(harness);
+      },
+      prime: async (runtime) => {
+        await runtime.store.appendRecord(
+          { ...scriptMeta(1, "seed"), startedAt: oldStart },
+          { ok: true },
+        );
+      },
+      assert: ({ runtime, harness, dispatch }) => {
+        expect(dispatch.reason).toBe("boundary");
+        expect(harness.calls.length).toBeGreaterThan(0);
+        expect(runtime.limits.launchWallMs).toBe(10 * 60_000);
+        expect(runtime.limits.iterationWallMs).toBeUndefined();
+      },
+    });
+  });
+
+  it("enforces limits.wallMinutes as a launch wall bound when iterationMinutes is looser", async () => {
+    await runDispatchScenario({
+      repo: { limits: { wallMinutes: 0.000001, iterationMinutes: 10 } },
+      tasks: [task("a", { scope: ["a.txt"] })],
+      script: () => {},
+      assert: ({ runtime, harness, dispatch }) => {
+        expect(runtime.limits.launchWallMs).toBe(0);
+        expect(runtime.limits.iterationWallMs).toBe(10 * 60_000);
+        expect(dispatch.reason).toBe("drained");
+        expect(dispatch.cause?.kind).toBe("budget");
+        expect(causeText(dispatch.cause)).toContain("launch wall limit");
         expect(harness.calls).toHaveLength(0);
       },
     });

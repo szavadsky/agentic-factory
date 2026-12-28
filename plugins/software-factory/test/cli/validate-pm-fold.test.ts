@@ -37,7 +37,7 @@ function concernRecord(root: string): void {
     root,
     ".records/demo/00005-i1-alpha-implement-r1",
     "seq: 5\niteration: 1\nslug: alpha\nstep: implement\nround: 1\nactor: agent\n",
-    "  status: done\n  summary: shipped with a risk\n  concerns:\n    - kind: risk\n      calibration: architect\n      text: the retry window drops head names\n  forward: []\n",
+    "  status: done\n  summary: shipped with a risk\n  concerns:\n    - kind: risk\n      text: the retry window drops head names\n  forward: []\n",
   );
 }
 
@@ -273,7 +273,7 @@ describe("validate: PM fold preview", () => {
         root,
         ".records/demo/00049-i1-alpha-implement-r2",
         "seq: 49\niteration: 1\nslug: alpha\nstep: implement\nround: 2\nactor: agent\n",
-        `  status: done\n  summary: shipped with a later risk\n  concerns:\n    - kind: risk\n      calibration: architect\n      text: ${laterText}\n  forward: []\n`,
+        `  status: done\n  summary: shipped with a later risk\n  concerns:\n    - kind: risk\n      text: ${laterText}\n  forward: []\n`,
       );
       writeSnapshot(root, 50, {
         alpha: taskText("alpha", 1, "alpha exists"),

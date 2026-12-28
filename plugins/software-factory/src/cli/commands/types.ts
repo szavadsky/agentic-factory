@@ -22,6 +22,8 @@ export interface StatusResult {
   preflightWarnings: string[];
   /** Record-store warnings derived now: one line per seq several records share. */
   recordWarnings: string[];
+  /** Pin warnings derived now for self-build repos (e.g. red latest promotion). */
+  pinWarnings: string[];
   /** The derived status JSON text `factory status --json` prints; set when asked. */
   statusJson?: string;
   /** The same snapshot as YAML; set when `--yaml` asked for it. */

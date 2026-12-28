@@ -147,7 +147,7 @@ function processRunnerOutputCapping59Part3() {
 }
 
 function processRunnerOutputCapping59Part4() {
-  it("derives TMP and TEMP from TMPDIR for the child", async () => {
+  it("keeps inherited TMPDIR, TMP and TEMP when no caller sets TMPDIR", async () => {
     const previous = {
       TMPDIR: process.env.TMPDIR,
       TMP: process.env.TMP,
@@ -155,15 +155,16 @@ function processRunnerOutputCapping59Part4() {
     };
     const tmp = makeTmp("proc-tmp-");
     process.env.TMPDIR = tmp;
-    process.env.TMP = path.join(tmp, "ignored-tmp");
-    process.env.TEMP = path.join(tmp, "ignored-temp");
+    process.env.TMP = path.join(tmp, "inherited-tmp");
+    process.env.TEMP = path.join(tmp, "inherited-temp");
     try {
-      const res = await runProcess({
-        cmd: TMP_ENV_CMD,
-        cwd: process.cwd(),
-      });
+      const res = await runProcess({ cmd: TMP_ENV_CMD, cwd: process.cwd() });
       expect(res.code).toBe(0);
-      expect(JSON.parse(res.stdout)).toEqual([tmp, tmp, tmp]);
+      expect(JSON.parse(res.stdout)).toEqual([
+        tmp,
+        process.env.TMP,
+        process.env.TEMP,
+      ]);
     } finally {
       for (const key of ["TMPDIR", "TMP", "TEMP"] as const) {
         if (previous[key] === undefined) delete process.env[key];
@@ -202,32 +203,44 @@ function processRunnerOutputCapping59Part4() {
   });
 
   it("derives TMP and TEMP from a caller-supplied TMPDIR for the child's os.tmpdir()", async () => {
-    const previousTmpdir = process.env.TMPDIR;
+    const previous = {
+      TMPDIR: process.env.TMPDIR,
+      TMP: process.env.TMP,
+      TEMP: process.env.TEMP,
+    };
     const factoryTmp = makeTmp("proc-factory-tmp-");
     const callerTmp = makeTmp("proc-caller-tmp-");
+    const report = bunChild(
+      "const os = require('node:os'); process.stdout.write(JSON.stringify([process.env.TMPDIR, process.env.TMP, process.env.TEMP, os.tmpdir()]))",
+    );
     process.env.TMPDIR = factoryTmp;
+    process.env.TMP = factoryTmp;
+    process.env.TEMP = factoryTmp;
     try {
-      async function childTmpdir(env?: Record<string, string>) {
-        const res = await runProcess({
-          cmd: [
-            process.execPath,
-            "-e",
-            "console.log(require('node:os').tmpdir())",
-          ],
-          cwd: process.cwd(),
-          env,
-        });
+      const read = async (env?: Record<string, string>) => {
+        const res = await runProcess({ cmd: report, cwd: process.cwd(), env });
         expect(res.code).toBe(0);
-        return res.stdout.trim();
-      }
-
-      expect(await childTmpdir()).toBe(factoryTmp);
-      expect(await childTmpdir({ TMPDIR: callerTmp })).toBe(callerTmp);
+        return JSON.parse(res.stdout);
+      };
+      expect(await read()).toEqual([
+        factoryTmp,
+        factoryTmp,
+        factoryTmp,
+        factoryTmp,
+      ]);
+      expect(await read({ TMPDIR: callerTmp })).toEqual([
+        callerTmp,
+        callerTmp,
+        callerTmp,
+        callerTmp,
+      ]);
     } finally {
-      if (previousTmpdir === undefined) delete process.env.TMPDIR;
-      else process.env.TMPDIR = previousTmpdir;
+      for (const key of ["TMPDIR", "TMP", "TEMP"] as const) {
+        if (previous[key] === undefined) delete process.env[key];
+        else process.env[key] = previous[key];
+      }
     }
-  }); // two child spawns
+  }); // four child spawns
 
   it("kills the child and reports aborted when the signal fires", async () => {
     const controller = new AbortController();

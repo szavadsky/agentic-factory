@@ -4,8 +4,10 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { hostOs } from "../../src/core/os/index.js";
-import { MAX_TEST_WORKERS } from "../../scripts/run-tests-slot-admission.js";
-import { acquireTestSlot } from "../../src/core/test-slots.js";
+import {
+  MAX_TEST_WORKERS,
+  acquireTestSlot,
+} from "../../src/core/test-slots.js";
 import { writeStubExecutable } from "../helpers/stub-exe.js";
 import { makeTmp } from "../helpers/tmp.js";
 

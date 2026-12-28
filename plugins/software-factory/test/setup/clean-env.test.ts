@@ -2,6 +2,7 @@ import { describe, expect, it } from "bun:test";
 import { spawn, spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
+import { acquireLease } from "../../src/core/lease-store.js";
 import { hostOs } from "../../src/core/os/index.js";
 import { runProcess } from "../../src/core/proc.js";
 import { acquireTestSlot } from "../../src/core/test-slots.js";
@@ -31,6 +32,84 @@ function writeTestFile(dir: string, name: string, body: string): string {
 describe("clean-env preload", () => {
   it("test runs do not inherit the operator's FACTORY_RUN_CONFIG", () => {
     expect(process.env.FACTORY_RUN_CONFIG).toBeUndefined();
+  });
+
+  it("isolates default lease store reads and writes from host-wide stores", async () => {
+    const dir = makeTmp("clean-env-lease-");
+    const hostHome = path.join(dir, "host-home");
+    const hostXdgState = path.join(dir, "host-xdg-state");
+    const hostHomeDb = path.join(
+      hostHome,
+      ".local",
+      "state",
+      "factory",
+      "leases.sqlite",
+    );
+    const hostXdgDb = path.join(hostXdgState, "factory", "leases.sqlite");
+    const hostEnvDb = path.join(dir, "host-env", "leases.sqlite");
+    const hold = (dbPath: string, name: string) =>
+      acquireLease(
+        {
+          semaphores: [{ name, max: 1, declaredIn: `${name}.yaml` }],
+          priority: 1,
+          waitLimitMs: 1_000,
+        },
+        { dbPath },
+      );
+    const hostLeases = await Promise.all([
+      hold(hostHomeDb, "host-home-lease"),
+      hold(hostXdgDb, "host-xdg-lease"),
+      hold(hostEnvDb, "host-env-lease"),
+    ]);
+
+    const statusMod = path.resolve(PACKAGE_ROOT, "src/kernel/status.ts");
+    const folderMod = path.resolve(PACKAGE_ROOT, "src/kernel/store/folder.ts");
+    const leaseMod = path.resolve(PACKAGE_ROOT, "src/core/lease-store.ts");
+    const testFile = writeTestFile(
+      dir,
+      "lease-isolation.test.ts",
+      [
+        'import { expect, it } from "bun:test";',
+        `import { acquireLease, defaultLeaseStorePath } from ${JSON.stringify(leaseMod)};`,
+        `import { collectStatus } from ${JSON.stringify(statusMod)};`,
+        `import { createFolderStore } from ${JSON.stringify(folderMod)};`,
+        'it("sees only its own default-store lease", async () => {',
+        `  for (const db of ${JSON.stringify([hostHomeDb, hostXdgDb, hostEnvDb])}) {`,
+        "    expect(defaultLeaseStorePath()).not.toBe(db);",
+        "  }",
+        `  const store = createFolderStore(${JSON.stringify(path.join(dir, "goal"))}, undefined, {}, undefined, ${JSON.stringify(path.join(dir, "records"))});`,
+        "  await store.ensureLayout();",
+        "  expect((await collectStatus({ store, flows: {} })).leases).toBeUndefined();",
+        '  await using _own = await acquireLease({ semaphores: [{ name: "own-lease", max: 1, declaredIn: "suite.yaml" }], priority: 1, waitLimitMs: 1_000 });',
+        "  const after = await collectStatus({ store, flows: {} });",
+        "  const names = (after.leases?.holds ?? []).flatMap((h) => h.semaphores.map((s) => s.name));",
+        '  expect(names).toEqual(["own-lease"]);',
+        "}, 60_000);",
+      ].join("\n"),
+    );
+
+    const env: NodeJS.ProcessEnv = {
+      ...process.env,
+      HOME: hostHome,
+      USERPROFILE: hostHome,
+      XDG_STATE_HOME: hostXdgState,
+      FACTORY_LEASE_DB: hostEnvDb,
+    };
+    delete env.FACTORY_JUNIT_PATH;
+    delete env.FACTORY_FLAKE_PATH;
+
+    try {
+      const result = spawnSync(process.execPath, ["test", testFile], {
+        cwd: PACKAGE_ROOT,
+        encoding: "utf8",
+        env,
+        timeout: 60_000,
+      });
+      expect(result.error).toBeUndefined();
+      expect(result.status).toBe(0);
+    } finally {
+      await Promise.all(hostLeases.map((lease) => lease.release()));
+    }
   });
 
   it("exposes FACTORY_TEST_SLOT_HELD and clears runner and worker markers", () => {

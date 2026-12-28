@@ -97,7 +97,7 @@ function testerConcernLine(
   routedByGate: ReadonlyMap<string, readonly GateFailureIdentity[]>,
 ) {
   const evidence = concern.evidence ? ` (evidence: ${concern.evidence})` : "";
-  return `- ${recordId}#${index + 1} [${concern.kind}, ${concern.calibration}]: ${concern.text}${evidence}${gateFailure(concern, routedByGate)}`;
+  return `- ${recordId}#${index + 1} [${concern.kind}]: ${concern.text}${evidence}${gateFailure(concern, routedByGate)}`;
 }
 
 /**
@@ -123,7 +123,6 @@ function redGateConcerns(
     .map(
       (check): Concern => ({
         kind: "risk",
-        calibration: "architect",
         text: gateConcernText(check.name),
         evidence: check.name,
       }),

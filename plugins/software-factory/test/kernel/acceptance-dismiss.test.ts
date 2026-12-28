@@ -21,7 +21,6 @@ import { setupAgentRuntime } from "./agent-runtime-fixtures.js";
 const NOTE = "invocation schema: $.concerns[0].dismiss: unexpected field";
 const MARKED_DEBT = {
   kind: "debt",
-  calibration: "architect",
   text: "retry path has no test",
   dismiss: "immaterial",
 };

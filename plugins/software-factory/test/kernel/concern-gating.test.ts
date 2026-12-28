@@ -58,7 +58,7 @@ function escalationRecord(gating: boolean, text: string): StepRecord {
     },
     outcome: outcome({
       summary: "escalated",
-      concerns: [{ kind: "risk", calibration: "architect", text }],
+      concerns: [{ kind: "risk", text }],
     }),
   }) as StepRecord;
 }
@@ -140,7 +140,6 @@ async function raiseConcerns(
         summary: "raised risks",
         concerns: texts.map((text) => ({
           kind: "risk" as const,
-          calibration: "architect" as const,
           text,
         })),
       }),
@@ -270,8 +269,8 @@ describe("development-lane gating policy", () => {
       outcome: outcome({
         summary: "raised",
         concerns: [
-          { kind: "risk", calibration: "architect", text: RISK_TEXT },
-          { kind: "risk", calibration: "architect", text: OTHER_TEXT },
+          { kind: "risk", text: RISK_TEXT },
+          { kind: "risk", text: OTHER_TEXT },
         ],
       }),
     });
@@ -361,7 +360,6 @@ describe("gating concern holds and recorded resolution", () => {
     const riskConcern = {
       id: RISK_ID,
       source: "dev-a implement r1",
-      calibration: "architect",
       kind: "risk",
       text: RISK_TEXT,
     };

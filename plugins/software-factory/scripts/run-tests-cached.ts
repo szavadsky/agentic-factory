@@ -35,12 +35,14 @@
  *
  * Cache dir: TURBO_CACHE_DIR, default ~/.cache/factory/turbo.
  *
- * A gate deadline the kernel exports as FACTORY_GATE_DEADLINE_AT_MS (epoch
- * ms) is translated here — and only here — into the inner runner's
- * FACTORY_SUITE_TIMEOUT_SEC budget: remaining seconds capped by a tighter
- * exported suite timeout. The value rides turbo's loose env through to the
- * task unhashed, so it never keys the cache; without a usable deadline the
- * environment is untouched and the runner's defaults apply.
+ * A run budget handed down by the kernel rides turbo's loose env unchanged
+ * to the inner runner, unhashed so it never keys the cache. A gate deadline
+ * exported as FACTORY_GATE_DEADLINE_AT_MS (epoch ms) without such a budget
+ * is still translated here — and only here — into the inner runner's
+ * FACTORY_SUITE_TIMEOUT_SEC as the legacy cap: remaining seconds capped by
+ * a tighter exported suite timeout. With neither a handed-down budget nor a
+ * usable deadline the environment is untouched and the runner's defaults
+ * apply.
  */
 import { randomUUID } from "node:crypto";
 import fs from "node:fs";
@@ -116,7 +118,7 @@ const {
   resolveSuite,
   settlementFailureMessage,
   slotRefusalHolders,
-  suiteInputs,
+  suiteTaskConfig,
   suiteTimeoutSecFromGateDeadline,
   treeInputsKey,
 } = await importDependency(
@@ -151,8 +153,8 @@ const turbo = guardInitialization("resolving the turbo binary", () =>
 if (turbo === undefined) fail("turbo is not installed; run bun install");
 
 const { listTestFiles, loadSuites, suiteProblems } = await importDependency(
-  "./test-suites.js",
-  () => import("./test-suites.js"),
+  "../src/core/test-suites.js",
+  () => import("../src/core/test-suites.js"),
 );
 const { deliverSuiteReport, formatSkippedOnlyFiles, selectedSuiteFiles } =
   await importDependency(
@@ -217,188 +219,193 @@ const { suite, skipKey, treeKey, selectedFiles, allSkipped } =
     return { suite, skipKey, treeKey, selectedFiles, allSkipped };
   });
 
-const {
-  junit,
-  junitRel,
-  conditions,
-  slotRefusal,
-  slotRefusalRel,
-  settlement,
-  settlementToken,
-  declaredJunitPath,
-  declaredConditionsPath,
-  cache,
-  config,
-} = guardInitialization("setting up scratch and cache directories", () => {
-  const workDir = path.join(packageDir, WORK_DIR);
-  fs.mkdirSync(workDir, { recursive: true });
-  const config = path.join(workDir, `${suiteName}.turbo.json`);
-  // The generated config is itself an input: the shared inputs cover the whole
-  // test tree, so without it the key would tell suites apart only through env
-  // and output hashing — and a suite could replay another suite's log.
-  const inputs = [
-    ...suiteInputs(suite.files),
-    `${WORK_DIR}/${suiteName}.turbo.json`,
-  ];
-  const junitRel = `${WORK_DIR}/${suiteName}.xml`;
-  const junit = path.join(packageDir, junitRel);
-  const conditionsRel = `${WORK_DIR}/${suiteName}.conditions.json`;
-  const conditions = path.join(packageDir, conditionsRel);
-  // The slot-refusal record (see the header): deliberately not a turbo
-  // output, so a cache hit or replay can never restore a stale one.
-  const slotRefusalRel = `${WORK_DIR}/${suiteName}.slot-refusal.json`;
-  const slotRefusal = path.join(packageDir, slotRefusalRel);
-  // The sweep-settlement record (see the header): deliberately not a turbo
-  // output, token-stamped per invocation so a foreign or stale record cannot
-  // pass for this run's.
-  const settlement = path.join(
-    packageDir,
-    `${WORK_DIR}/${suiteName}.settlement.json`,
-  );
-  const settlementToken = randomUUID();
-  const taskConfig = {
-    $schema: "https://turborepo.com/schema.json",
-    tasks: {
-      suite: {
-        inputs,
-        outputs: [junitRel, conditionsRel],
-        env: ["FACTORY_SUITE", "FACTORY_SKIP_KEY", "FACTORY_TREE_KEY"],
-      },
-    },
-  };
-  fs.writeFileSync(config, JSON.stringify(taskConfig, null, 2));
-  // A report, conditions, slot-refusal or settlement record from an earlier
-  // run must not pass for this one's.
-  fs.rmSync(junit, { force: true });
-  fs.rmSync(conditions, { force: true });
-  fs.rmSync(slotRefusal, { force: true });
-  fs.rmSync(settlement, { force: true });
-
-  const cache = cacheDir();
-  fs.mkdirSync(cache, { recursive: true });
-  purgeStaleEntries(cache);
-
-  const declaredJunit = process.env.FACTORY_JUNIT_PATH;
-  const declaredConditions = process.env.FACTORY_RUN_CONDITIONS_PATH;
-  const declaredFlakes = process.env.FACTORY_FLAKE_PATH;
-  const declaredJunitPath = declaredJunit
-    ? path.resolve(declaredJunit)
-    : undefined;
-  const declaredConditionsPath = declaredConditions
-    ? path.resolve(declaredConditions)
-    : undefined;
-  // A hit runs no tests, so it must not inherit the previous run's records.
-  if (declaredFlakes) fs.rmSync(path.resolve(declaredFlakes), { force: true });
-  if (declaredJunitPath) fs.rmSync(declaredJunitPath, { force: true });
-  if (declaredConditionsPath)
-    fs.rmSync(declaredConditionsPath, { force: true });
-  return {
-    junit,
-    junitRel,
-    conditions,
-    conditionsRel,
-    slotRefusal,
-    slotRefusalRel,
-    settlement,
-    settlementToken,
-    declaredJunitPath,
-    declaredConditionsPath,
-    cache,
-    config,
-  };
-});
-
-// No outer timeout here — the inner runner's slot-wait and suite deadlines
-// bound the work, with the gate's own timeout as the outer bound.
-// The one translation of a gate deadline into the inner runner's
-// sweep-plus-retry budget (see the header): remaining seconds at this
-// launch, capped by a tighter exported suite timeout.
-const gateDeadlineSuiteTimeoutSec = suiteTimeoutSecFromGateDeadline(
-  process.env[GATE_DEADLINE_ENV],
-  process.env.FACTORY_SUITE_TIMEOUT_SEC,
-  Date.now(),
+const workDir = path.join(packageDir, WORK_DIR);
+const config = path.join(workDir, `${suiteName}.turbo.json`);
+const junitRel = `${WORK_DIR}/${suiteName}.xml`;
+const junit = path.join(packageDir, junitRel);
+const conditions = path.join(
+  packageDir,
+  `${WORK_DIR}/${suiteName}.conditions.json`,
 );
-const run = await runProcess({
-  cmd: [
-    turbo,
-    "run",
-    "suite",
-    "--root-turbo-json",
-    config,
-    "--cache-dir",
-    cache,
-    "--env-mode=loose",
-    "--ui=stream",
-    "--log-prefix=none",
-  ],
-  cwd: packageDir,
-  env: {
-    FACTORY_SUITE: suiteName,
-    FACTORY_SKIP_KEY: skipKey,
-    FACTORY_TREE_KEY: treeKey,
-    FACTORY_JUNIT_PATH: junit,
-    FACTORY_RUN_CONDITIONS_PATH: conditions,
-    FACTORY_SLOT_REFUSAL_PATH: slotRefusal,
-    FACTORY_SETTLEMENT_PATH: settlement,
-    FACTORY_SETTLEMENT_TOKEN: settlementToken,
-    ...(gateDeadlineSuiteTimeoutSec !== undefined
-      ? {
-          // Positive because the runner treats a non-positive budget as
-          // unset; an already-passed deadline must expire at once instead
-          // of falling back to its default.
-          FACTORY_SUITE_TIMEOUT_SEC: String(
-            Math.max(gateDeadlineSuiteTimeoutSec, 0.001),
-          ),
-        }
-      : {}),
-    TURBO_TELEMETRY_DISABLED: "1",
-    DO_NOT_TRACK: "1",
-  },
-  maxOutputBytes: 64 * 1024 * 1024,
-  onOutput: (stream, chunk) => {
-    (stream === "stderr" ? process.stderr : process.stdout).write(chunk);
-  },
-});
+// The slot-refusal and settlement records are deliberately not turbo outputs.
+const slotRefusalRel = `${WORK_DIR}/${suiteName}.slot-refusal.json`;
+const slotRefusal = path.join(packageDir, slotRefusalRel);
+const settlement = path.join(
+  packageDir,
+  `${WORK_DIR}/${suiteName}.settlement.json`,
+);
+const settlementToken = randomUUID();
 
-const output = `${run.stdout}${run.stderr}`;
-const cacheOutcome = cacheState(output);
-if (run.spawnFailed !== undefined) {
-  fail(`turbo could not be started (infra): ${run.spawnFailed}`);
+function removeSuiteScratch(): void {
+  for (const file of [config, junit, conditions, slotRefusal, settlement]) {
+    try {
+      fs.rmSync(file, { force: true });
+    } catch (error) {
+      console.error(
+        `tests cache: could not remove ${file}: ${errorMessage(error)}`,
+      );
+    }
+  }
+  for (const dir of [workDir, path.dirname(workDir)]) {
+    try {
+      fs.rmdirSync(dir);
+    } catch (error) {
+      const code = (error as NodeJS.ErrnoException).code;
+      if (code === "ENOENT" || code === "ENOTEMPTY" || code === "EEXIST") break;
+      console.error(
+        `tests cache: could not remove ${dir}: ${errorMessage(error)}`,
+      );
+      break;
+    }
+  }
 }
-// A fresh slot refusal rides its record, not turbo's rewritten exit code,
-// and is read ahead of report delivery: absent JUnit must not rewrite an
-// occupied pool as a red run. A fresh report proves admission passed, so a
-// refusal record beside one cannot count either.
-if (run.code !== 0 && !fs.existsSync(junit) && fs.existsSync(slotRefusal)) {
-  let slotRefusalText: string;
+
+const abortController = new AbortController();
+let interrupted: NodeJS.Signals | undefined;
+for (const signal of ["SIGINT", "SIGTERM"] as const) {
+  process.on(signal, () => {
+    interrupted = signal;
+    abortController.abort();
+    removeSuiteScratch();
+  });
+}
+
+let exitCode: number | undefined;
+try {
+  let cache: string;
+  let declaredJunitPath: string | undefined;
+  let declaredConditionsPath: string | undefined;
   try {
-    slotRefusalText = fs.readFileSync(slotRefusal, "utf8");
+    fs.mkdirSync(workDir, { recursive: true });
+    fs.writeFileSync(
+      config,
+      JSON.stringify(
+        suiteTaskConfig(WORK_DIR, suiteName, suite.files),
+        null,
+        2,
+      ),
+    );
+    // A report, conditions, slot-refusal or settlement record from an earlier
+    // run must not pass for this one's.
+    fs.rmSync(junit, { force: true });
+    fs.rmSync(conditions, { force: true });
+    fs.rmSync(slotRefusal, { force: true });
+    fs.rmSync(settlement, { force: true });
+
+    cache = cacheDir();
+    fs.mkdirSync(cache, { recursive: true });
+    purgeStaleEntries(cache);
+
+    const declaredJunit = process.env.FACTORY_JUNIT_PATH;
+    const declaredConditions = process.env.FACTORY_RUN_CONDITIONS_PATH;
+    const declaredFlakes = process.env.FACTORY_FLAKE_PATH;
+    declaredJunitPath = declaredJunit ? path.resolve(declaredJunit) : undefined;
+    declaredConditionsPath = declaredConditions
+      ? path.resolve(declaredConditions)
+      : undefined;
+    // A hit runs no tests, so it must not inherit the previous run's records.
+    if (declaredFlakes)
+      fs.rmSync(path.resolve(declaredFlakes), { force: true });
+    if (declaredJunitPath) fs.rmSync(declaredJunitPath, { force: true });
+    if (declaredConditionsPath)
+      fs.rmSync(declaredConditionsPath, { force: true });
   } catch (error) {
-    fail(`slot refusal record unreadable (infra): ${errorMessage(error)}`);
+    throw new Error(
+      `initialization failed (infra) during setting up scratch and cache directories: ${thrownMessage(error)}`,
+    );
   }
-  const holders = slotRefusalHolders(slotRefusalText);
-  if (holders === undefined) {
-    fail(`slot refusal record unreadable: ${slotRefusalRel}`);
-  }
-  const holderText = holders.length > 0 ? holders.join(", ") : "none recorded";
-  console.error(
-    `tests gate: suite ${suiteName}: host test slot refusal (infra): ${holderText}`,
+  // No outer timeout here — the inner runner's slot-wait and suite deadlines
+  // bound the work, with the gate's own timeout as the outer bound.
+  const gateDeadlineSuiteTimeoutSec = suiteTimeoutSecFromGateDeadline(
+    process.env[GATE_DEADLINE_ENV],
+    process.env.FACTORY_SUITE_TIMEOUT_SEC,
+    Date.now(),
   );
-  process.exit(126);
-}
-// An unresolved sweep settlement rides its own token-stamped record (see
-// the header) and is read whether or not a report exists. A fresh report is
-// delivered first so any underlying red survives; invalid, foreign or
-// unreadable records fall through to normal delivery.
-if (run.code !== 0 && fs.existsSync(settlement)) {
-  let settlementText: string | undefined;
-  try {
-    settlementText = fs.readFileSync(settlement, "utf8");
-  } catch {
-    settlementText = undefined;
+  const run = await runProcess({
+    cmd: [
+      turbo,
+      "run",
+      "suite",
+      "--root-turbo-json",
+      config,
+      "--cache-dir",
+      cache,
+      "--env-mode=loose",
+      "--ui=stream",
+      "--log-prefix=none",
+    ],
+    cwd: packageDir,
+    env: {
+      FACTORY_SUITE: suiteName,
+      FACTORY_SKIP_KEY: skipKey,
+      FACTORY_TREE_KEY: treeKey,
+      FACTORY_JUNIT_PATH: junit,
+      FACTORY_RUN_CONDITIONS_PATH: conditions,
+      FACTORY_SLOT_REFUSAL_PATH: slotRefusal,
+      FACTORY_SETTLEMENT_PATH: settlement,
+      FACTORY_SETTLEMENT_TOKEN: settlementToken,
+      ...(gateDeadlineSuiteTimeoutSec !== undefined
+        ? {
+            // Positive because the runner treats a non-positive budget as
+            // unset; an already-passed deadline must expire at once instead
+            // of falling back to its default.
+            FACTORY_SUITE_TIMEOUT_SEC: String(
+              Math.max(gateDeadlineSuiteTimeoutSec, 0.001),
+            ),
+          }
+        : {}),
+      TURBO_TELEMETRY_DISABLED: "1",
+      DO_NOT_TRACK: "1",
+    },
+    maxOutputBytes: 64 * 1024 * 1024,
+    signal: abortController.signal,
+    onOutput: (stream, chunk) => {
+      (stream === "stderr" ? process.stderr : process.stdout).write(chunk);
+    },
+  });
+
+  const output = `${run.stdout}${run.stderr}`;
+  const cacheOutcome = cacheState(output);
+  function infraFail(message: string): never {
+    throw new Error(message);
   }
-  if (settlementText !== undefined) {
-    const message = settlementFailureMessage(settlementText, settlementToken);
+  if (interrupted) exitCode = interrupted === "SIGINT" ? 130 : 143;
+  else if (run.spawnFailed !== undefined) {
+    infraFail(`turbo could not be started (infra): ${run.spawnFailed}`);
+  } else if (
+    run.code !== 0 &&
+    !fs.existsSync(junit) &&
+    fs.existsSync(slotRefusal)
+  ) {
+    let slotRefusalText: string;
+    try {
+      slotRefusalText = fs.readFileSync(slotRefusal, "utf8");
+    } catch (error) {
+      infraFail(
+        `slot refusal record unreadable (infra): ${errorMessage(error)}`,
+      );
+    }
+    const holders = slotRefusalHolders(slotRefusalText);
+    if (holders === undefined) {
+      infraFail(`slot refusal record unreadable: ${slotRefusalRel}`);
+    }
+    const holderText =
+      holders.length > 0 ? holders.join(", ") : "none recorded";
+    console.error(
+      `tests gate: suite ${suiteName}: host test slot refusal (infra): ${holderText}`,
+    );
+    exitCode = 126;
+  } else if (run.code !== 0 && fs.existsSync(settlement)) {
+    let settlementText: string | undefined;
+    try {
+      settlementText = fs.readFileSync(settlement, "utf8");
+    } catch {
+      settlementText = undefined;
+    }
+    const message =
+      settlementText === undefined
+        ? undefined
+        : settlementFailureMessage(settlementText, settlementToken);
     if (message) {
       if (
         declaredJunitPath &&
@@ -417,64 +424,79 @@ if (run.code !== 0 && fs.existsSync(settlement)) {
       console.error(
         `tests gate: suite ${suiteName}: sweep settlement unresolved (infra): ${message}`,
       );
-      process.exit(126);
+      exitCode = 126;
     }
   }
-}
-// The inner runner's 126/127 is host infra (it could not run or settle);
-// pass it through instead of reporting a missing report as a red test run.
-if (run.code === 126 || run.code === 127) process.exit(run.code);
+  if (exitCode === undefined) {
+    if (run.code === 126 || run.code === 127) {
+      exitCode = run.code;
+    } else {
+      if (declaredConditionsPath) {
+        let workers = reportedWorkers(output);
+        if (fs.existsSync(conditions)) {
+          try {
+            const recorded = parseGateRunConditions(
+              fs.readFileSync(conditions, "utf8"),
+            );
+            workers = recorded.workers;
+          } catch (error) {
+            infraFail(`run conditions unreadable: ${errorMessage(error)}`);
+          }
+        }
+        const recorded: GateRunConditions = {
+          cache: cacheOutcome,
+          workers,
+          suite: suiteName,
+        };
+        try {
+          fs.mkdirSync(path.dirname(declaredConditionsPath), {
+            recursive: true,
+          });
+          fs.writeFileSync(
+            declaredConditionsPath,
+            `${JSON.stringify(recorded)}\n`,
+          );
+        } catch (error) {
+          infraFail(
+            `run conditions unwritable (infra): ${errorMessage(error)}`,
+          );
+        }
+      }
 
-if (declaredConditionsPath) {
-  let workers = reportedWorkers(output);
-  if (fs.existsSync(conditions)) {
-    try {
-      const recorded = parseGateRunConditions(
-        fs.readFileSync(conditions, "utf8"),
-      );
-      workers = recorded.workers;
-    } catch (error) {
-      fail(`run conditions unreadable: ${errorMessage(error)}`);
+      const verdict = deliverSuiteReport({
+        reportPath: junit,
+        ...(declaredJunitPath ? { declaredPath: declaredJunitPath } : {}),
+        selected: selectedFiles,
+        base: packageDir,
+        label: `suite ${suiteName}`,
+        reportRel: junitRel,
+        allSkipped,
+        requireExecuted: true,
+      });
+      if (verdict.status === "failed") {
+        console.error(verdict.message);
+        exitCode = 1;
+      } else if (verdict.status === "skipped") {
+        console.error(
+          `tests gate: suite ${suiteName}: all selected files are disabled by the CI/CD skip list or quarantined; no executed cases, no report written`,
+        );
+        exitCode = 1;
+      } else {
+        if (verdict.skippedOnly) {
+          const line = formatSkippedOnlyFiles(
+            `suite ${suiteName}`,
+            verdict.skippedOnly,
+          );
+          if (!output.includes(line)) console.error(line);
+        }
+        exitCode = run.code ?? 1;
+      }
     }
   }
-  const recorded: GateRunConditions = {
-    cache: cacheOutcome,
-    workers,
-    suite: suiteName,
-  };
-  try {
-    fs.mkdirSync(path.dirname(declaredConditionsPath), { recursive: true });
-    fs.writeFileSync(declaredConditionsPath, `${JSON.stringify(recorded)}\n`);
-  } catch (error) {
-    fail(`run conditions unwritable (infra): ${errorMessage(error)}`);
-  }
+} catch (error) {
+  console.error(`tests cache: ${thrownMessage(error)}`);
+  exitCode = 126;
+} finally {
+  removeSuiteScratch();
 }
-
-const verdict = deliverSuiteReport({
-  reportPath: junit,
-  ...(declaredJunitPath ? { declaredPath: declaredJunitPath } : {}),
-  selected: selectedFiles,
-  base: packageDir,
-  label: `suite ${suiteName}`,
-  reportRel: junitRel,
-  allSkipped,
-  requireExecuted: true,
-});
-if (verdict.status === "failed") {
-  console.error(verdict.message);
-  process.exit(1);
-}
-if (verdict.status === "skipped") {
-  console.error(
-    `tests gate: suite ${suiteName}: all selected files are disabled by the CI/CD skip list or quarantined; no executed cases, no report written`,
-  );
-  process.exit(1);
-}
-if (verdict.skippedOnly) {
-  const line = formatSkippedOnlyFiles(
-    `suite ${suiteName}`,
-    verdict.skippedOnly,
-  );
-  if (!output.includes(line)) console.error(line);
-}
-process.exit(run.code ?? 1);
+process.exit(exitCode ?? 1);

@@ -1,6 +1,7 @@
 import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
 import type { CheckResult } from "../../src/core/checks/types.js";
+import { shellQuote } from "../../src/core/shell-quote.js";
 import { preexistingRed } from "../../src/kernel/baseline.js";
 import {
   GATE_OUTPUT_CAP,
@@ -21,7 +22,7 @@ function padGateLog(lines: number): string {
 
 function longLogCommand(extra: string): string {
   const head = extra
-    ? `echo 'error: early failure'; echo '${extra}';`
+    ? `echo 'error: early failure'; echo ${shellQuote(extra)};`
     : "echo 'error: early failure';";
   return `${head} ${padGateLog(300)}; exit 1`;
 }

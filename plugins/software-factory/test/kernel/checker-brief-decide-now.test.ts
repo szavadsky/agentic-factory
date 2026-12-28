@@ -15,27 +15,22 @@ import { task } from "./helpers.js";
 describe("checker decide-now brief", () => {
   const A = {
     kind: "risk",
-    calibration: "architect",
     text: "auth leaks across layers",
   };
   const B = {
     kind: "risk",
-    calibration: "architect",
     text: "billing retries lose the head",
   };
   const C = {
     kind: "risk",
-    calibration: "architect",
     text: "goal check skips a round",
   };
   const D = {
     kind: "risk",
-    calibration: "architect",
     text: "folded local helper",
   };
   const E = {
     kind: "risk",
-    calibration: "architect",
     text: "closed stale note",
   };
   const A_ID = recordedConcernId(A);
@@ -64,8 +59,7 @@ describe("checker decide-now brief", () => {
       closed: "already fixed",
     },
   ];
-  const risk = (text: string) =>
-    ({ kind: "risk", calibration: "architect", text }) as const;
+  const risk = (text: string) => ({ kind: "risk", text }) as const;
   const blockingState = {
     tasks: { follower: { status: "pending", deps: ["alpha"] } },
   } as unknown as State;
@@ -109,19 +103,16 @@ describe("checker decide-now brief", () => {
     const debtRecords = [
       raisedRecord(1, "epic-auth", {
         kind: "debt",
-        calibration: "architect",
         text: "auth debt text alpha",
         id: "r1#0",
       }),
       raisedRecord(2, "epic-billing", {
         kind: "debt",
-        calibration: "architect",
         text: "billing debt text beta",
         id: "r2#0",
       }),
       raisedRecord(3, "goal", {
         kind: "debt",
-        calibration: "architect",
         text: "goal debt text gamma",
         id: "r3#0",
       }),
@@ -215,7 +206,6 @@ describe("checker decide-now brief", () => {
           ? risk(`mixed risk ${seq}`)
           : {
               kind: "debt",
-              calibration: "architect",
               text: `mixed debt ${seq}`,
               id: `r${seq}#0`,
             },

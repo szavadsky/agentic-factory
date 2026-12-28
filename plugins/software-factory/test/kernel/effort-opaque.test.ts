@@ -213,7 +213,7 @@ function effortPart3(): void {
     }
   });
 
-  it("rejects a fallback effort outside the fallback model's own list", async () => {
+  it("warns about a fallback effort outside the fallback model's own list", async () => {
     const f = await fixture(
       runConfig(
         NO_EFFORT_ALIAS("architect"),
@@ -221,10 +221,11 @@ function effortPart3(): void {
       ),
     );
     try {
-      const err = await preflightRefusal(f.input);
-      expect(err.findings).toContainEqual(
+      const result = await preflight(f.input);
+      expect(result.findingWarnings).toContainEqual(
         expect.objectContaining({
           key: "aliases.implementer.fallbacks.0.effort",
+          scope: "warning",
         }),
       );
     } finally {

@@ -207,16 +207,12 @@ export function summaryParkedByKind(
   return parkedByKind;
 }
 
-export function ownerRemarkableLines(recs: StepRecord[]): string[] {
-  const dispositions = deriveConcerns(recs).dispositions;
+/** Outcome remarkables from every turn in the iteration; never open, never routed. */
+export function remarkableLines(recs: StepRecord[]): string[] {
   return recs.flatMap((rec) =>
-    (rec.outcome?.concerns ?? [])
-      .filter(
-        (concern) =>
-          concern.calibration === "owner" &&
-          !isConcernDismissed(dispositions, rec, concern),
-      )
-      .map((concern) => concernLine(rec, concern, `[${concern.kind}] `)),
+    (rec.outcome?.remarkables ?? []).map((text) =>
+      rec.slug ? `${rec.slug}: ${text}` : text,
+    ),
   );
 }
 
@@ -259,6 +255,7 @@ export function summaryRemarks(
       remarks.push(`${rec.step}: ${formatCause(rec.cause)}`);
     }
   }
+  remarks.push(...remarkableLines(recs));
   return remarks;
 }
 

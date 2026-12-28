@@ -3,6 +3,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { ensureWorktreeSetup } from "../../src/core/checks/setup.js";
 import { GitError } from "../../src/core/git/exec.js";
+import { shellQuote } from "../../src/core/shell-quote.js";
 import { syncBranch } from "../../src/kernel/worktree/sync.js";
 import { makeTmp } from "../helpers/tmp.js";
 import { createTmpRepo, type TmpRepo } from "../helpers/tmp-repo.js";
@@ -25,7 +26,7 @@ function countGitSpawns(): void {
   const realGit = Bun.which("git") as string;
   fs.writeFileSync(
     path.join(bin, "git"),
-    `#!/bin/sh\necho "$*" >> "${spawnLog}"\nexec "${realGit}" "$@"\n`,
+    `#!/bin/sh\necho "$*" >> ${shellQuote(spawnLog)}\nexec ${shellQuote(realGit)} "$@"\n`,
     { mode: 0o755 },
   );
   process.env.PATH = `${bin}:${realPath}`;

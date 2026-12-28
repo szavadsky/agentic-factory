@@ -1,6 +1,6 @@
 /**
  * Architect turn disposal in the derivation: a concern shown in a turn's
- * pack settles, subject to the calibration, recipient and re-raise rules.
+ * pack settles, subject to the recipient and re-raise rules.
  * The other derivation-side rules live in
  * concern-disposition-turn-derivation.test.ts; dispatch-level trigger
  * tests live in concern-disposition-turn.test.ts,
@@ -38,7 +38,6 @@ describe("architect turn disposal", () => {
         concerns: [
           {
             kind: "risk",
-            calibration: "architect",
             text: CONCERN_TEXT,
             evidence,
             ...patch,
@@ -84,7 +83,7 @@ describe("architect turn disposal", () => {
     expect(open[0]?.occurrences).toBe(3);
   });
 
-  it("leaves debt and owner-calibrated concerns travelling", () => {
+  it("leaves debt open and addresses non-debt concerns shown to the architect turn", () => {
     const debt = rec(1, {
       slug: "alpha",
       outcome: {
@@ -93,7 +92,6 @@ describe("architect turn disposal", () => {
         concerns: [
           {
             kind: "debt",
-            calibration: "architect",
             text: "the shim hides the clock",
             evidence: "src/shim.ts",
           },
@@ -101,20 +99,18 @@ describe("architect turn disposal", () => {
         forward: [],
       } as never,
     });
-    const owner = evidencedRaise(2, "alpha", "src/retry.ts:10", {
-      calibration: "owner",
-    });
+    const shownRisk = evidencedRaise(2, "alpha", "src/retry.ts:10", {});
     const debtId = recordedConcernId({
       kind: "debt",
       text: "the shim hides the clock",
     });
-    const records = [debt, owner, mainTurn(3, [ID, debtId])];
+    const records = [debt, shownRisk, mainTurn(3, [ID, debtId])];
     const texts = undisposedConcerns(records)
       .map((c) => c.text)
       .sort();
-    expect(texts).toEqual(["the shim hides the clock", CONCERN_TEXT].sort());
+    expect(texts).toEqual(["the shim hides the clock"]);
     const { dispositions } = deriveConcerns(records);
-    expect(dispositions.get(ID)).toBeUndefined();
+    expect(dispositions.get(ID)?.kind).toBe("addressed");
     expect(
       dispositions.get(
         recordedConcernId({ kind: "debt", text: "the shim hides the clock" }),
@@ -156,7 +152,6 @@ describe("architect turn disposal", () => {
         concerns: [
           {
             kind: "risk",
-            calibration: "architect",
             text: "slow gate e2e is red",
             evidence: "e2e",
           },
@@ -275,7 +270,6 @@ describe("architect turn disposal", () => {
         concerns: [
           {
             kind: "risk",
-            calibration: "architect",
             text: CONCERN_TEXT,
             evidence: "src/retry.ts:10",
           },
@@ -300,7 +294,6 @@ describe("architect turn disposal", () => {
         concerns: [
           {
             kind: "risk",
-            calibration: "architect",
             text: CONCERN_TEXT,
             evidence: "src/retry.ts:10",
           },

@@ -54,24 +54,12 @@ export function recordsForAudience(
   );
 }
 
-/** The record with its fyi debts dropped: a finished epic's notes need not travel. */
-function blockingDebtOnly(record: StepRecord): StepRecord {
-  const outcome = record.outcome;
-  if (!outcome) return record;
-  const concerns = outcome.concerns.filter(
-    (concern) => concern.kind !== "debt" || concern.calibration !== "fyi",
-  );
-  if (concerns.length === outcome.concerns.length) return record;
-  return { ...record, outcome: { ...outcome, concerns } };
-}
-
 /**
  * The records the goal architect's debt register reads: every goal-level
- * record plus the blocking debt of epics that finished. Strict-chain routing
- * keeps a live epic's task concerns inside it; a finished epic has no architect
- * left to close what it left open, so its blocking debt rides up to the
- * architect that can close it. The finished epic's fyi notes stay behind, as
- * calibration says they need not travel.
+ * record plus the debt of epics that finished. Strict-chain routing keeps a
+ * live epic's task concerns inside it; a finished epic has no architect left
+ * to close what it left open, so its debt rides up to the architect that can
+ * close it.
  */
 export function goalDebtRecords(
   records: readonly StepRecord[],
@@ -87,7 +75,7 @@ export function goalDebtRecords(
     }
     const epic = record.slug ? bySlug.get(record.slug) : undefined;
     if (epic !== undefined && epics[epic]?.done === true) {
-      kept.push(blockingDebtOnly(record));
+      kept.push(record);
     }
   }
   return kept;

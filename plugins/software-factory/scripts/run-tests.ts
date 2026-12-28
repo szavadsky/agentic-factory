@@ -24,8 +24,8 @@
  * its failure record (with this invocation's token) at
  * FACTORY_SETTLEMENT_PATH when declared, ahead of the exit 126.
  *
- * `--suite <name>` runs the files config/test-suites.json assigns to that
- * suite (see scripts/test-suites.ts), as one parallel run; an unknown name or
+ * `--suite <name>` runs the files src/core/test-suites.ts assigns to that
+ * suite, as one parallel run; an unknown name or
  * a manifest that does not partition the test files exits 1 before any test
  * runs. Extra argv after it still forwards. When the gate exports
  * FACTORY_RUN_CONDITIONS_PATH the run writes its worker count and suite there
@@ -45,6 +45,10 @@
  * outer test process) skips admission; a slot-wait timeout exits 126 and
  * records its holders at FACTORY_SLOT_REFUSAL_PATH when declared.
  *
+ * Run limit: the gate computes its wall from persisted per-file durations
+ * adjusted for host speed, or uses a run budget handed by the kernel; finished
+ * file durations are persisted back for later runs.
+ *
  * Extra argv forwards to `bun test`: a focused run names exact files.
  */
 import fs from "node:fs";
@@ -55,12 +59,25 @@ import {
   hasTimeout,
   mergeJunitReports,
 } from "../src/core/checks/junit.js";
+import {
+  readHostSpeedSeedEnv,
+  type HostSpeedMeasurement,
+} from "../src/core/host-speed.js";
 import { hostOs } from "../src/core/os/index.js";
+import { beginRunWait, type RunBudget } from "../src/core/run-budget.js";
 import { stampScratchOwner } from "../src/core/scratch-owner.js";
 import { SeamCleanupUnresolvedError } from "../src/core/seam-processes.js";
+import { testWorkers } from "../src/core/test-slots.js";
+import { errorMessage } from "../src/core/text.js";
 import { skippedTestFiles } from "../src/kernel/cicd-skip.js";
 import type { GateRunConditions } from "../src/kernel/run-conditions-types.js";
 import { type FlakeRecord, recoveredFlakes } from "./run-tests-flakes.js";
+import {
+  isTestFileArg,
+  printRunBudget,
+  recordRunDurations,
+  resolveRunWall,
+} from "./run-tests-limit.js";
 import { createRunnerHostSpeed } from "./run-tests-host-speed.js";
 import {
   reportRetryDeadline,
@@ -71,14 +88,15 @@ import {
 } from "./run-tests-run.js";
 import type { BunRunContext, BunRunResult } from "./run-tests-run-types.js";
 import { scratchRoot, sweepStaleScratch } from "./run-tests-scratch.js";
+import { displayPath, resolvedDir, suiteFiles } from "./run-tests-selection.js";
 import {
   declaredSettlementPath,
   declaredSettlementToken,
   recordSettlementFailure,
 } from "./run-tests-settlement.js";
-import { acquireRunSlot, testWorkers } from "./run-tests-slot-admission.js";
+import { acquireRunSlot } from "./run-tests-slot-admission.js";
 import { declaredSlotRefusalPath } from "./run-tests-slot-refusal.js";
-import { awaitGateKill, runWallSec } from "./run-tests-wall.js";
+import { awaitGateKill } from "./run-tests-wall.js";
 import {
   checkSuiteReport,
   formatSkippedOnlyFiles,
@@ -89,22 +107,10 @@ import { loadQuarantine, quarantinedFiles } from "./test-quarantine.js";
 import {
   FAST_SUITE,
   listTestFiles,
-  loadSuites,
   omitSkipped,
-  suiteProblems,
-} from "./test-suites.js";
+} from "../src/core/test-suites.js";
 
 const WORKERS = testWorkers();
-
-function isTestFileArg(arg: string): boolean {
-  return /\.test\.[cm]?[jt]sx?$/.test(arg);
-}
-
-/** A path shown in gate messages, relative to the runner's cwd when possible. */
-function displayPath(file: string): string {
-  const relative = hostOs().repoPath(path.relative(process.cwd(), file));
-  return relative === "" ? path.basename(file) : relative;
-}
 
 /**
  * Scratch dir for this run, created only after the slot is acquired (below)
@@ -114,9 +120,21 @@ let tmpDir: string | undefined;
 let timingsPath = "";
 let retryJunitPath = "";
 
-/** Remove the scratch dir if it was created. */
+/** Remove the scratch dir if it was created, retrying transient locks. */
 function removeScratch(): void {
-  if (tmpDir !== undefined) fs.rmSync(tmpDir, { recursive: true, force: true });
+  const dir = tmpDir;
+  if (dir === undefined) return;
+  tmpDir = undefined;
+  try {
+    fs.rmSync(dir, {
+      recursive: true,
+      force: true,
+      maxRetries: 8,
+      retryDelay: 50,
+    });
+  } catch (error) {
+    console.error(`tests gate: could not remove ${dir}: ${String(error)}`);
+  }
 }
 /**
  * Where this run writes its JUnit report. A gate that declares
@@ -139,27 +157,6 @@ const settlementPath = declaredSettlementPath();
 const settlementToken = declaredSettlementToken();
 const flakes: FlakeRecord[] = [];
 
-/**
- * Files selected by `--suite`, or [] for an unfocused run. The manifest must
- * validate before any test process starts.
- */
-function suiteFiles(): string[] {
-  if (suiteName === undefined) return [];
-  const suites = loadSuites(packageDir);
-  const problems = suiteProblems(suites, listTestFiles(packageDir));
-  if (problems.length > 0) {
-    for (const problem of problems) console.error(`tests gate: ${problem}`);
-    process.exit(1);
-  }
-  const suite = suites.find((candidate) => candidate.name === suiteName);
-  if (suite === undefined) {
-    const known = suites.map((candidate) => candidate.name).join(", ");
-    console.error(`tests gate: unknown suite ${suiteName}; known: ${known}`);
-    process.exit(1);
-  }
-  return suite.files.map((file) => `./${file}`);
-}
-
 const packageDir = path.resolve(import.meta.dir, "..");
 const argv = process.argv.slice(2);
 const suiteFlag = argv.indexOf("--suite");
@@ -173,7 +170,7 @@ const rest =
     ? argv.filter((_, i) => i !== suiteFlag && i !== suiteFlag + 1)
     : argv;
 const skipped = skippedTestFiles(process.env);
-const suiteSelected = suiteFiles();
+const suiteSelected = suiteFiles(packageDir, suiteName);
 const selected = [...suiteSelected, ...rest];
 const platform = hostOs().platform;
 const quarantined = quarantinedFiles(loadQuarantine(packageDir), platform);
@@ -184,27 +181,9 @@ const omissions = quarantineApplies ? [...skipped, ...quarantined] : skipped;
  * selected and the cwd resolves to the package dir. A sweep from another
  * cwd keeps bun discovery there instead of forwarding this package's files.
  */
-function resolvedDir(dir: string): string {
-  let resolved: string;
-  try {
-    const realpath = fs.realpathSync.native ?? fs.realpathSync;
-    resolved = realpath(dir);
-  } catch {
-    resolved = path.resolve(dir);
-  }
-  if (platform === "windows") {
-    if (resolved.startsWith("\\\\?\\UNC\\")) {
-      resolved = `\\\\${resolved.slice(8)}`;
-    } else if (resolved.startsWith("\\\\?\\")) {
-      resolved = resolved.slice(4);
-    }
-    return resolved.toLowerCase();
-  }
-  return resolved;
-}
 const sweepingPackage =
   selected.length === 0 &&
-  resolvedDir(process.cwd()) === resolvedDir(packageDir);
+  resolvedDir(process.cwd(), platform) === resolvedDir(packageDir, platform);
 const baseList =
   sweepingPackage && omissions.length > 0
     ? listTestFiles(packageDir).map((file) => `./${file}`)
@@ -265,38 +244,69 @@ for (const signal of ["SIGINT", "SIGTERM"] as const) {
   });
 }
 
-await acquireRunSlot({
-  slotRefusalPath,
-  cancelled: () => interrupted !== undefined,
-  isSlowSuite: suiteName !== undefined && suiteName !== FAST_SUITE,
-});
-sweepStaleScratch();
-tmpDir = fs.mkdtempSync(path.join(scratchRoot(), "factory-tests-"));
-stampScratchOwner(tmpDir);
-timingsPath = path.join(tmpDir, "timings.json");
-retryJunitPath = path.join(tmpDir, "retry-junit.xml");
-if (!declaredJunit) junitPath = path.join(tmpDir, "junit.xml");
-const junitRel = displayPath(junitPath);
-const retryRel = displayPath(retryJunitPath);
-const started = performance.now();
-const hostSpeed = createRunnerHostSpeed(tmpDir);
-let currentHostSpeed = await hostSpeed.measure();
-const wallSec = runWallSec(suiteName);
-const wallDeadlineAt = started + wallSec * 1000;
-const sweepContext: BunRunContext = {
-  timingsPath,
-  deadlineAt: wallDeadlineAt,
-  signal: abortController.signal,
-  hostSpeedSlowdown: currentHostSpeed.slowdown,
-};
-
-function runBun(argv: string[]): Promise<BunRunResult> {
-  // Each run's report must describe that run, not the previous run's.
-  fs.rmSync(junitPath, { force: true });
-  return runBunTest(sweepContext, argv, junitPath, true);
-}
-
+const endSlotWait = beginRunWait();
 try {
+  await acquireRunSlot({
+    slotRefusalPath,
+    cancelled: () => interrupted !== undefined,
+    isSlowSuite: suiteName !== undefined && suiteName !== FAST_SUITE,
+  });
+} finally {
+  endSlotWait();
+}
+sweepStaleScratch();
+try {
+  tmpDir = fs.mkdtempSync(path.join(scratchRoot(), "factory-tests-"));
+  stampScratchOwner(tmpDir);
+  timingsPath = path.join(tmpDir, "timings.json");
+  retryJunitPath = path.join(tmpDir, "retry-junit.xml");
+  if (!declaredJunit) junitPath = path.join(tmpDir, "junit.xml");
+  const junitRel = displayPath(junitPath);
+  const retryRel = displayPath(retryJunitPath);
+  const started = performance.now();
+  let hostSpeedSeed: HostSpeedMeasurement | undefined;
+  try {
+    hostSpeedSeed = readHostSpeedSeedEnv();
+  } catch (error) {
+    console.error(
+      `tests gate: host speed seed unreadable: ${errorMessage(error)}; measuring host speed`,
+    );
+  }
+  const hostSpeed = createRunnerHostSpeed(tmpDir, undefined, hostSpeedSeed);
+  let currentHostSpeed = await hostSpeed.measure();
+  const sweepHostSpeed = currentHostSpeed;
+  let runBudget: RunBudget;
+  let wallSec: number;
+  try {
+    ({ budget: runBudget, wallSec } = resolveRunWall({
+      packageDir,
+      cwd: process.cwd(),
+      forwarded,
+      expectedFiles,
+      sweepingPackage,
+      workers: WORKERS,
+      hostSlowdown: sweepHostSpeed.slowdown,
+    }));
+  } catch (error) {
+    console.error(`tests gate: ${errorMessage(error)}`);
+    removeScratch();
+    process.exit(1);
+  }
+  printRunBudget(runBudget);
+  const wallDeadlineAt = started + wallSec * 1000;
+  const sweepContext: BunRunContext = {
+    timingsPath,
+    deadlineAt: wallDeadlineAt,
+    signal: abortController.signal,
+    hostSpeedSlowdown: sweepHostSpeed.slowdown,
+  };
+
+  function runBun(argv: string[]): Promise<BunRunResult> {
+    // Each run's report must describe that run, not the previous run's.
+    fs.rmSync(junitPath, { force: true });
+    return runBunTest(sweepContext, argv, junitPath, true);
+  }
+
   let failed = false;
   // True once a deadline killed the sweep or the retry.
   let cut = false;
@@ -416,6 +426,12 @@ try {
       }
     }
   }
+  recordRunDurations({
+    cwd: process.cwd(),
+    timingsPath,
+    hostSlowdown: sweepHostSpeed.slowdown,
+    env: process.env,
+  });
   if (flakePath && flakes.length > 0) {
     fs.writeFileSync(flakePath, `${JSON.stringify(flakes, null, 2)}\n`);
   }

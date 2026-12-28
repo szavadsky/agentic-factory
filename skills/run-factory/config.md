@@ -478,9 +478,8 @@ sandbox: { binary: /usr/bin/bwrap, args: [--ro-bind, /, /, --dev, /dev, --proc, 
   `.factory/artifacts/<goal>/lsp.json`), using a portable
   launcher script run by Bun: it prefers a provisioned
   `yaml-language-server` (PATH or the pinned local package) and otherwise
-  runs `bun x --bun yaml-language-server@2.0.0 --stdio` with a freshly
-  allocated private writable temp cache, preserving the operator's home and
-  registry configuration; pre-flight refuses the launch when `bun` is not on PATH. A harness config file
+  runs `bun x --bun yaml-language-server@2.0.0 --stdio` in the inherited
+  environment; pre-flight warns when `bun` is not on PATH. A harness config file
   with an `lsp` block receives those servers under its `at` key; one with a `path` is installed into each
   turn's cwd, added to the clone's `.git/info/exclude` and never committed, and only while `lsp` is on.
   The root install supplies the local `tsc`, biome and server binaries used
@@ -515,9 +514,8 @@ sandbox: { binary: /usr/bin/bwrap, args: [--ro-bind, /, /, --dev, /dev, --proc, 
   park are gone); it goes to the infra agent once with evidence — red parks the
   task blocked in dispatch while launch recovery stops resumably, a prescribed
   retry reseeds/reloads and retries once (in recovery it reruns recovery),
-  anything else stops the launch resumably. Known limitation: `wallMinutes` sets
-  both the launch wall and the iteration wall (`iterationMinutes` overrides only
-  the iteration wall).
+  anything else stops the launch resumably. `wallMinutes` bounds the launch
+  wall only; `iterationMinutes` is the optional per-iteration wall bound.
 - `slowFastGate` sets the per-launch slow/fast mode: `mode` is `off`, `steer`
   or `separate`, or a list of them that rotates so each launch takes the entry
   after the last recorded one (each mode once); `slow.prompt` is the slow tier's prompt; `maxSeparateIterations` (default 3) caps how many iterations an open tester concern holds non-fix work in `separate`, after which the hold lifts and an architect concern is raised. A task fixing any one of the holding concerns is exempt from every separate hold, so two independent reds each let their matching fix run while unrelated work stays held. A failing-gate concern keeps its hold across architect turns (its pack line stands only once the PM forwards it) and is not disposed there; a PM hold close with a reason dismisses it and lifts its hold until the gate's next green goal-head run ends the close (a red after that green reopens the concern and re-holds non-fix work), while a fix's merge or the cap lifts only the hold. A task names the concerns it fixes with `fixes: [<concern id>]`; a tester concern id is its failing gate plus test identity (the gate script when the report names no test identities), cited from the brief. Each
@@ -778,15 +776,27 @@ bun bin/factory.ts prompts --dry-run --repo "$REPO" --out "$REPO/.factory/prompt
 `run` resolves every alias and fallback through its harness and checks the
 model list, effort level, auth, binaries, base branch, writable roots outside
 the repo, the free space on `TMPDIR` (`limits.minTmpFreeBytes`, default 2 GiB) and
-the base gates. A failure is reported before any session, lock or record is
-written; a shortfall in `TMPDIR` exits 1 naming the directory, the free bytes
-and `operator: purge <tmpdir>`. `effort` must be a level the harness probe
-reports for that model; a model that reports no effort negotiates none, so any
-configured level is refused and an absent one leaves the model default. A
-model alias (`acpx.aliases`) must be one the harness lists, and resolves to the
-concrete model it starts; effort, auth, records and prices then use that model.
-Auth is probed per configured leg by opening a session with its model; no prompt is sent. A missing credential (`config` fault) refuses the launch. Any other auth failure — a transient probe failure or a probe that cannot answer — is a warning naming the alias, the leg and whether it is a primary; the warning goes to the launch log, the preflight record and `factory status`, and the launch proceeds on the configured chain, where turn-time fallback handles a dead leg. Only config faults refuse the launch: an unregistered harness, an unknown model, or a missing credential. A quota, rate or timeout answer leaves the model check's
-verdict standing.
+the base gates. Pre-flight refuses before any session or lock is written only
+when a role the effective flow needs has every leg confirmed unusable — an
+unregistered harness, a missing executable, an unlisted model, an unsupported
+effort level or a logged-out credential across the whole ladder — naming the
+role; or when a needed file cannot be read (including an unrenderable prompt
+an active step needs) or a launch prerequisite fails (a missing base branch, an
+unwritable root, a missing sandbox binary, or insufficient `TMPDIR` headroom,
+where exit 1 names the directory, the free bytes and `operator: purge <tmpdir>`).
+Everything else is a warning listed in the launch log, the pre-flight record and
+`factory status`, and the launch proceeds: unknown config keys are ignored
+with a warning, dead legs behind a live one warn, unused aliases and dead
+alternates or escalations warn, uncertain probe errors and timeouts warn,
+missing optional tools warn, and a step switched off by config needs nothing.
+Effort and model alias checks feed the leg verdicts: `effort` must be a level
+the harness probe reports for that model (a model that reports no effort
+negotiates none, so a configured level makes that leg unusable while an absent
+one leaves the model default), and a model alias (`acpx.aliases`) must be one
+the harness lists and resolves to the concrete model it starts, with effort,
+auth, records and prices then using that model. Auth is probed per configured
+leg by opening a session with its model; no prompt is sent. A probe that fails
+or times out proves neither and warns; turn-time fallback handles a dead leg.
 
 See [SKILL.md](SKILL.md) for the run walkthrough and [kernel.md](kernel.md) for
 what the commands do.
@@ -798,7 +808,7 @@ config (and for the repo and process files beside it). A run file named
 `run.yaml` also validates positionally; any other name needs the flag, as in
 `factory validate --run-config custom-run.yaml`. That flag
 also selects the run layer when a repo or process file is the positional
-file. One call takes several files and exits 1 if any has a finding. It never launches a harness:
+file. One call takes several files and exits 1 if any has a blocking finding. It never launches a harness:
 no process is spawned, no model list is probed, no pool is called. It loads
 the three layers exactly as a launch would and reports, naming the owning
 file and key:
@@ -833,10 +843,14 @@ file and key:
 - a `worktreeRoot` or `sessions.dir` inside the repository, or a configured
   root that is not writable.
 
+Blocking findings are those that leave a needed role with no usable leg or a
+needed file unreadable; the remaining non-model findings print as warnings and
+do not fail the command.
+
 A scratch run file outside a repo is checked against the process defaults and
 an optional `--repo` fallback; a file inside a repo is checked against that
 repo's process override. A scratch file has no repository roots to judge, so
 those checks need a repo file or `--repo`. The checks are the launch
 pre-flight's non-model list; the pre-flight also does the live checks (model
 lists, effort probe, base branch, base gates), while this command launches
-nothing and probes no model. As at launch, prompt-contract findings (an over-budget render among them) print as warnings and do not fail.
+nothing and probes no model. As at launch, prompt-contract and other warning findings print as warnings and do not fail.

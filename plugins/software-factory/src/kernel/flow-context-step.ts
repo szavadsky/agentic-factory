@@ -49,6 +49,16 @@ export function findStep(flow: FlowDefinition, id: string): FlowStep {
   return step;
 }
 
+/** A candidate alias applies only when the run config defines it. */
+function configuredAlias(
+  candidate: string | undefined,
+  aliases: KernelRuntime["configs"]["run"]["aliases"],
+): string | undefined {
+  return candidate && Object.prototype.hasOwnProperty.call(aliases, candidate)
+    ? candidate
+    : undefined;
+}
+
 /**
  * Gates run after a productive turn, immediately before an acceptance step
  * (QA or review, or the end). QA and the reviewer read the already-gated tree.
@@ -104,7 +114,8 @@ function isFollowUpTurn(
 
 /**
  * The prompt and alias that actually run this step: a `different-model`
- * follow-up turn keeps the step's prompt and moves to the follow-up alias.
+ * follow-up turn keeps the step's prompt and moves to the follow-up alias when
+ * it names a configured alias.
  */
 function stepTurn(
   runtime: KernelRuntime,
@@ -114,7 +125,8 @@ function stepTurn(
 ): TurnSpec {
   const flow = flowOf(runtime, task);
   const step = findStep(flow, stepId);
-  const resolvedAlias = resolveRoleAlias(step, runtime.configs.run.aliases);
+  const aliases = runtime.configs.run.aliases;
+  const resolvedAlias = resolveRoleAlias(step, aliases);
   if (!step.prompt || !resolvedAlias) {
     throw new Error(
       `flow "${task.flow}": step "${stepId}" needs a prompt and an alias`,
@@ -125,14 +137,9 @@ function stepTurn(
     followUp?.mode === "different-model" &&
     isFollowUpTurn(flow, state, stepId)
   ) {
-    if (!followUp.alias) {
-      throw new Error(
-        `flow "${task.flow}": step "${stepId}" different-model follow-up needs an alias`,
-      );
-    }
     return {
       prompt: step.prompt,
-      alias: followUp.alias,
+      alias: configuredAlias(followUp.alias, aliases) ?? resolvedAlias,
       repairPrompt: step.repairPrompt,
       unfinishedPrompt: step.unfinishedPrompt,
       deliverable: step.deliverable,
@@ -402,17 +409,22 @@ export function stepTarget(
   const flow = flowOf(runtime, task);
   const step = findStep(flow, stepId);
   const turn = stepTurn(runtime, task, state, stepId);
-  const alternate = alternateAlias(
-    step,
-    alternatePosition(records, task.slug, stepId, flow),
+  const aliases = runtime.configs.run.aliases;
+  const alternate = configuredAlias(
+    alternateAlias(step, alternatePosition(records, task.slug, stepId, flow)),
+    aliases,
   );
-  const escalated = escalationAlias(step, records, task.slug, task.revision);
+  const escalated = configuredAlias(
+    escalationAlias(step, records, task.slug, task.revision),
+    aliases,
+  );
   // Escalation (launch-count threshold) is more specific than the step's
   // alternates but less specific than a `different-model` follow-up (which
   // names the fix turn's own alias) and the task tier override. A task tier
-  // still escalates the producer, alias or not.
+  // still escalates the producer, alias or not. Unconfigured escalations and
+  // alternates are skipped in favor of the next configured option.
   const alias =
-    turn.alias === resolveRoleAlias(step, runtime.configs.run.aliases)
+    turn.alias === resolveRoleAlias(step, aliases)
       ? (escalated ?? alternate ?? turn.alias)
       : turn.alias;
   const tierOverride = isVerdictStep(step) ? undefined : task.tier;

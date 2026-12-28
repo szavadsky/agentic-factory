@@ -2,6 +2,7 @@
 
 export interface JsonNode {
   type?: string;
+  const?: unknown;
   enum?: unknown[];
   anyOf?: JsonNode[];
   description?: string;

@@ -25,13 +25,11 @@ import { rec, task } from "./helpers.js";
 
 const RISK = {
   kind: "risk",
-  calibration: "architect",
   text: "cross-layer risk",
 } as const;
 const RISK_ID = recordedConcernId(RISK);
 const OWNER_RISK = {
   kind: "risk",
-  calibration: "owner",
   text: "owner-decided risk",
 } as const;
 const OWNER_ID = recordedConcernId(OWNER_RISK);
@@ -160,7 +158,6 @@ describe("unjudged concerns stay in the open queue, out of the architect pack", 
     const debts = [
       raisedRecord(1, "alpha", {
         kind: "debt",
-        calibration: "architect",
         text: DEBT_TEXT,
       }),
     ];
@@ -193,13 +190,13 @@ describe("explicit referrals reach the architect pack", () => {
         outcome: { status: "done", summary: "seen", concerns: [], forward: [] },
       }),
     ];
-    // The turn disposed the architect-calibrated concern it showed.
+    // The turn disposed the concern its pack showed.
     expect(forwardedIds(shown, tasks, { holds: forwardHold(RISK_ID) })).toEqual(
       [],
     );
   });
 
-  it("brings an owner-calibrated referral once until a fresh raise", () => {
+  it("brings a referral once until a fresh raise with new evidence", () => {
     const tasks = [task("alpha")];
     const raise = raisedRecord(1, "alpha", OWNER_RISK);
     const shown = [
@@ -214,24 +211,36 @@ describe("explicit referrals reach the architect pack", () => {
     ];
     const holds = forwardHold(OWNER_ID);
     expect(forwardedIds([raise], tasks, { holds })).toEqual([OWNER_ID]);
-    // Owner concerns stay open across the turn, but arrive only once.
     expect(forwardedIds(shown, tasks, { holds })).toEqual([]);
+    // Same evidence keeps the addressed disposition.
     expect(
       forwardedIds([...shown, raisedRecord(3, "alpha", OWNER_RISK)], tasks, {
         holds,
       }),
+    ).toEqual([]);
+    // New evidence reopens the concern for the next consult.
+    expect(
+      forwardedIds(
+        [
+          ...shown,
+          raisedRecord(4, "alpha", {
+            ...OWNER_RISK,
+            evidence: "src/new-evidence.ts:1",
+          }),
+        ],
+        tasks,
+        { holds },
+      ),
     ).toEqual([OWNER_ID]);
   });
 
   it("keeps a chained second upscope out of the architect pack until the checker refers or dismisses it", () => {
     const raiseA = raisedRecord(1, "a", {
       kind: "upscope",
-      calibration: "architect",
       text: "upscope remainder for a: second seam",
     });
     const raiseB = raisedRecord(2, "b", {
       kind: "upscope",
-      calibration: "architect",
       text: "upscope remainder for b: third seam",
     });
     const idB = recordedConcernId({
@@ -372,7 +381,8 @@ describe("explicit referrals reach the architect pack", () => {
     expect(forwardedIds(shown, tasks, { audience: { kind: "goal" } })).toEqual(
       [],
     );
-    // A later report pass re-raises it upward: a new evidence epoch.
+    // A later report pass with the same evidence keeps the addressed disposition;
+    // new evidence reopens it for the goal audience.
     const reportedAgain = rec(3, {
       slug: undefined,
       step: "subarchitect",
@@ -380,7 +390,7 @@ describe("explicit referrals reach the architect pack", () => {
       outcome: {
         status: "done",
         summary: "alpha reports upward again",
-        concerns: [OWNER_RISK],
+        concerns: [{ ...OWNER_RISK, evidence: "epic/e1:new" }],
         forward: [],
         decision: "continue",
       },

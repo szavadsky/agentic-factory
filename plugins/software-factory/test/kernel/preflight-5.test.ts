@@ -17,7 +17,7 @@ import {
 } from "./preflight-helpers.js";
 
 function registerPreFlightPart36(): void {
-  it("refuses a fallback that names no alias", async () => {
+  it("warns about a fallback that names no alias", async () => {
     const f = await preflightFixture(
       RUN_HEAD_NO_HIGHEST.replace(
         "implementer: { harness: fake, model: impl }",
@@ -25,12 +25,13 @@ function registerPreFlightPart36(): void {
       ),
     );
     try {
-      const err = await preflightRefusal(f.input);
-      expect(err.findings).toContainEqual(
+      const result = await preflight(f.input);
+      expect(result.findingWarnings).toContainEqual(
         expect.objectContaining({
           file: path.join(f.repo.dir, ".factory/run.yaml"),
           key: "aliases.implementer.fallbacks.0.alias",
           message: 'fallback alias "ghost" names no run-config alias',
+          scope: "warning",
         }),
       );
     } finally {
@@ -38,7 +39,7 @@ function registerPreFlightPart36(): void {
     }
   });
 
-  it("refuses a fallback that names its own alias", async () => {
+  it("warns about a fallback that names its own alias", async () => {
     const f = await preflightFixture(
       RUN_HEAD_NO_HIGHEST.replace(
         "implementer: { harness: fake, model: impl }",
@@ -46,10 +47,11 @@ function registerPreFlightPart36(): void {
       ),
     );
     try {
-      const err = await preflightRefusal(f.input);
-      const finding = err.findings.find(
+      const result = await preflight(f.input);
+      const finding = (result.findingWarnings ?? []).find(
         (item) => item.key === "aliases.implementer.fallbacks.0.alias",
       );
+      expect(finding?.scope).toBe("warning");
       expect(finding?.message).toContain("cycle");
       expect(finding?.message).toContain("implementer -> implementer");
     } finally {
@@ -59,7 +61,7 @@ function registerPreFlightPart36(): void {
 }
 
 function registerPreFlightPart37(): void {
-  it("refuses a mutual fallback alias cycle", async () => {
+  it("warns about a mutual fallback alias cycle", async () => {
     const f = await preflightFixture(
       RUN_HEAD_NO_HIGHEST.replace(
         "implementer: { harness: fake, model: impl }",
@@ -70,18 +72,21 @@ function registerPreFlightPart37(): void {
       ),
     );
     try {
-      const err = await preflightRefusal(f.input);
-      const findings = err.findings.filter((item) =>
+      const result = await preflight(f.input);
+      const findings = (result.findingWarnings ?? []).filter((item) =>
         item.key.endsWith(".fallbacks.0.alias"),
       );
       expect(findings.map((item) => item.key).sort()).toEqual([
         "aliases.implementer.fallbacks.0.alias",
         "aliases.reviewer.fallbacks.0.alias",
       ]);
+      expect(findings.map((item) => item.scope).sort()).toEqual([
+        "warning",
+        "warning",
+      ]);
       expect(findings.map((item) => item.message)).toContain(
         "fallback alias chain forms a cycle: implementer -> reviewer -> implementer",
       );
-      expect(err.report).toContain("cycle");
     } finally {
       f.repo.cleanup();
     }
@@ -339,7 +344,7 @@ function registerPreFlightPart44(): void {
 }
 
 function registerPreFlightPart45(): void {
-  it("a fallback cycle outside the walk root rejects with one message at preflight and at ladder resolution", () => {
+  it("a fallback cycle outside the walk root warns at preflight and is skipped at ladder resolution", () => {
     const aliases = {
       a: { harness: "fake", model: "a", fallbacks: [{ alias: "b" }] },
       b: { harness: "fake", model: "b", fallbacks: [{ alias: "c" }] },
@@ -348,9 +353,11 @@ function registerPreFlightPart45(): void {
     expect(
       fallbackAliasFindings(aliases, "run.yaml").map((f) => f.message),
     ).toContain("fallback alias chain forms a cycle: b -> c -> b");
-    expect(() => aliasTiers(aliases, "a")).toThrow(
-      "fallback alias chain forms a cycle: b -> c -> b",
-    );
+    expect(
+      aliasTiers(aliases, "a").map((tier) =>
+        typeof tier === "object" ? tier.alias : tier,
+      ),
+    ).toEqual(["a", "b", "c"]);
   });
 
   it("an escalateTo cycle rejects with one message at preflight and in the shared walk", () => {

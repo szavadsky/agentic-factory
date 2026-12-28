@@ -16,7 +16,7 @@ import type { FieldDescriptionSource } from "./field-descriptions-types.js";
  * The YAML language server binary name. A harness's built-in entry may name
  * it and not ship it, so the artifact config runs a portable Bun launcher
  * that prefers a provisioned yaml-language-server 2.0.0 and falls back to
- * `bun x` with a writable temp cache.
+ * `bun x` in the inherited environment.
  */
 export const YAML_LSP_BINARY = "yaml-language-server";
 

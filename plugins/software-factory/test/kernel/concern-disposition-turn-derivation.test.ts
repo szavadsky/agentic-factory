@@ -51,9 +51,7 @@ function raised(seq: number, slug: string) {
     outcome: {
       status: "done",
       summary: "x",
-      concerns: [
-        { kind: "risk", calibration: "architect", text: CONCERN_TEXT },
-      ],
+      concerns: [{ kind: "risk", text: CONCERN_TEXT }],
       forward: [],
     } as never,
   });
@@ -64,7 +62,6 @@ function derived(patch: Partial<DerivedConcern> = {}): DerivedConcern {
   return {
     id: CONCERN_ID,
     kind: "risk",
-    calibration: "architect",
     text: CONCERN_TEXT,
     source: "alpha implement r1",
     occurrences: 1,
@@ -73,7 +70,6 @@ function derived(patch: Partial<DerivedConcern> = {}): DerivedConcern {
     firstSeq: 1,
     lastSeq: 1,
     firstText: CONCERN_TEXT,
-    firstCalibration: "architect",
     firstSource: "alpha implement r1",
     firstIteration: 1,
     ...patch,
@@ -81,24 +77,18 @@ function derived(patch: Partial<DerivedConcern> = {}): DerivedConcern {
 }
 
 describe("fast-path predicate", () => {
-  it("takes an upscope-kind concern always, even FYI with no dependents", () => {
-    expect(
-      isFastPathConcern(
-        derived({ kind: "upscope", calibration: "fyi" }),
-        new Set(),
-      ),
-    ).toBe(true);
+  it("takes an upscope-kind concern always, even with no dependents", () => {
+    expect(isFastPathConcern(derived({ kind: "upscope" }), new Set())).toBe(
+      true,
+    );
   });
 
-  it("takes a non-FYI concern whose raiser has a pending dependent", () => {
+  it("takes a concern whose raiser has a pending dependent", () => {
     expect(isFastPathConcern(derived(), new Set(["alpha"]))).toBe(true);
     expect(isFastPathConcern(derived(), new Set(["beta"]))).toBe(false);
   });
 
-  it("leaves FYI and dependent-free concerns to the debounce", () => {
-    expect(
-      isFastPathConcern(derived({ calibration: "fyi" }), new Set(["alpha"])),
-    ).toBe(false);
+  it("leaves dependent-free concerns to the debounce", () => {
     expect(isFastPathConcern(derived(), new Set())).toBe(false);
   });
 
@@ -277,7 +267,6 @@ describe("debt leave", () => {
   const records = [
     raisedRecord(1, "alpha", {
       kind: "debt",
-      calibration: "architect",
       text: DEBT_TEXT,
       id: "r1#0",
     }),
@@ -306,7 +295,6 @@ describe("forwarded-by-id concern", () => {
   const forwarded2Id = forwardConcernId(forwardedId);
   const raise = raisedRecord(1, "alpha", {
     kind: "risk",
-    calibration: "architect",
     text: CONCERN_TEXT,
   });
   const pmForward = (seq: number, text: string) =>
@@ -378,7 +366,6 @@ describe("forwarded-by-id concern", () => {
       ...chained,
       raisedRecord(4, "beta", {
         kind: "risk",
-        calibration: "architect",
         text: independentText,
       }),
     ];

@@ -103,7 +103,6 @@ function concernsRaised(window: readonly StepRecord[]): SinceConcern[] {
   return deliveredConcerns(window).map(({ record, concern }) => ({
     ...(concern.id !== undefined ? { id: concern.id } : {}),
     kind: concern.kind,
-    calibration: concern.calibration,
     text: concern.text,
     ...(concern.evidence !== undefined ? { evidence: concern.evidence } : {}),
     step: record.step,

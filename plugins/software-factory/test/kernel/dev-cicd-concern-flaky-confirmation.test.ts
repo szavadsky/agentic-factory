@@ -1,9 +1,16 @@
 import { afterEach, describe, expect, it } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
+import { pathToFileURL } from "node:url";
 import { CICD_REPAIR_TYPE } from "../../src/kernel/cicd-repair-types.js";
 import { readSkips } from "../../src/kernel/cicd-skip.js";
 import { runDevPipeline } from "../../src/kernel/dev-cicd.js";
+import { parseRunBudget } from "../../src/core/run-budget.js";
+import {
+  testDurationsPath,
+  writeTestDurations,
+} from "../../src/core/test-durations.js";
+import { shellQuote } from "../../src/core/shell-quote.js";
 import { taskWorktreePath } from "../../src/kernel/worktree/names.js";
 import {
   cleanupFallbackRepos,
@@ -306,6 +313,85 @@ describe("dev CI/CD concern pipeline wall", () => {
     expect(linux.record.cicdPipeline?.summary).toContain("fixed");
   });
 
+  it("passes the computed run budget and durations path to a custom devPipeline", async () => {
+    const flowRepo = setupFlowRepo({
+      git: false,
+      gates: [
+        {
+          id: "tests",
+          command: "cd pkg && bun x --suite fast",
+        },
+      ],
+    });
+    repos.push(flowRepo.repo);
+    const { repo, goal } = flowRepo;
+    const observedPath = path.join(repo.dir, "observed-budget.txt");
+    const cmd = writePipelineScript(
+      repo,
+      [
+        `printf '%s\\n%s\\n' "$FACTORY_RUN_BUDGET" "$FACTORY_TEST_DURATIONS_PATH" > ${shellQuote(observedPath)}`,
+        `printf 'outcome: ok\\nsummary: computed budget\\n' > "$FACTORY_CICD_OUTCOME_PATH"`,
+      ].join("\n"),
+      { commit: false },
+    );
+    setDevPipeline(repo, [cmd], { commit: false });
+    const runtime = await makeRuntime(
+      repo,
+      goal,
+      {},
+      { prepareIntegrationCheckout: false },
+    );
+    await writeTask(runtime, task("dev-1"));
+    const pkg = path.join(taskWorktreePath(runtime, "dev-1"), "pkg");
+    fs.mkdirSync(path.join(pkg, "config"), { recursive: true });
+    fs.mkdirSync(path.join(pkg, "test"), { recursive: true });
+    fs.writeFileSync(path.join(pkg, "test", "a.test.ts"), "");
+    fs.writeFileSync(
+      path.join(pkg, "config", "test-suites.json"),
+      JSON.stringify({
+        suites: [
+          {
+            name: "fast",
+            description: "fixture fast suite",
+            hangBoundSec: 60,
+            files: ["test/a.test.ts"],
+          },
+        ],
+      }),
+    );
+    writeTestDurations(testDurationsPath(pkg), {
+      version: 1,
+      files: {
+        "test/a.test.ts": { durationMs: 1, hostSlowdown: 1 },
+      },
+    });
+
+    const res = await runDevPipeline(
+      runtime,
+      1,
+      concern("dev-1", "pipeline flakes"),
+      [],
+      "linux",
+    );
+    expect(res.ok).toBe(true);
+    expect(res.outcome).toBe("ok");
+
+    const [budgetLine = "", durationsLine = ""] = fs
+      .readFileSync(observedPath, "utf8")
+      .trim()
+      .split("\n");
+    const budget = parseRunBudget(budgetLine);
+    expect(budget.parts.find((part) => part.name === "selected")?.value).toBe(
+      "1",
+    );
+    expect(budget.parts.find((part) => part.name === "recorded")?.value).toBe(
+      "1",
+    );
+    expect(budget.limitMs).toBeGreaterThanOrEqual(30_000);
+    expect(budget.limitMs).toBeLessThan(900_000);
+    expect(durationsLine).toBe(testDurationsPath(pkg));
+  });
+
   it("confirms named files under the effective wall and keeps the tighter bound timeout", async () => {
     const flowRepo = setupFlowRepo({
       git: false,
@@ -362,5 +448,51 @@ describe("dev CI/CD concern pipeline wall", () => {
     expect(linux.record.cicdPipeline?.summary).toContain(
       "green on attempt 1 of 2",
     );
+  });
+
+  it("excludes recorded waits from a custom devPipeline bound and cleans the wait log", async () => {
+    const flowRepo = setupFlowRepo({
+      git: false,
+      gates: [{ id: "tests", command: GATE_COMMAND, timeoutSec: 2 }],
+    });
+    repos.push(flowRepo.repo);
+    const { repo, goal } = flowRepo;
+    const observed = path.join(repo.dir, "waits-path.txt");
+    const budgetModule = pathToFileURL(
+      path.resolve(import.meta.dir, "../../src/core/run-budget.ts"),
+    ).href;
+    const waitScript = [
+      `import { beginRunWait } from ${JSON.stringify(budgetModule)};`,
+      `await Bun.write(${JSON.stringify(observed)}, process.env.FACTORY_RUN_WAITS_PATH ?? "");`,
+      "const end = beginRunWait();",
+      "await Bun.sleep(2_600);",
+      "end();",
+      "console.log(`outcome: ok\\nsummary: waited past bound`);",
+    ].join("\n");
+    const cmd = writePipelineScript(repo, `bun -e ${shellQuote(waitScript)}`, {
+      commit: false,
+    });
+    setDevPipeline(repo, [cmd], { commit: false });
+    const runtime = await makeRuntime(
+      repo,
+      goal,
+      {},
+      { prepareIntegrationCheckout: false },
+    );
+    await writeTask(runtime, task("dev-1"));
+    fs.mkdirSync(taskWorktreePath(runtime, "dev-1"), { recursive: true });
+    const res = await runDevPipeline(
+      runtime,
+      1,
+      concern("dev-1", "pipeline waits"),
+      [],
+      "linux",
+    );
+    expect(res.ok).toBe(true);
+    expect(res.outcome).toBe("ok");
+    const waitsPath = fs.readFileSync(observed, "utf8").trim();
+    expect(waitsPath).not.toBe("");
+    expect(fs.existsSync(waitsPath)).toBe(false);
+    expect(fs.existsSync(path.dirname(waitsPath))).toBe(false);
   });
 });

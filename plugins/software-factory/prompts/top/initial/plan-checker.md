@@ -9,7 +9,7 @@ TT
 A bullet whose type does not fit its `use when` is a plan gap, not a mechanical follow-up.
 
 {% include 'rules/proportion' %}
-A clear goal needs no formal done-when; broad optimization or exploration carries a broad one. Over-prescription — a done-when, limit or check its work does not require — is a concern in your outcome, calibrated to the architect: never a follow-up, never a re-plan.
+A clear goal needs no formal done-when; broad optimization or exploration carries a broad one. Over-prescription — a done-when, limit or check its work does not require — is a concern in your outcome: never a follow-up, never a re-plan.
 
 ## Procedure
 

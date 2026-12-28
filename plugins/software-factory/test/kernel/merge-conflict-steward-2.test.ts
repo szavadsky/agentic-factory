@@ -2,6 +2,7 @@ import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
 import yaml from "yaml";
+import { shellQuote } from "../../src/core/shell-quote.js";
 import {
   FakeHarness,
   type FakeTurnHandler,
@@ -292,16 +293,16 @@ async function secondConflictScope(
 ) {
   const repoYaml = yaml.parse(repo.readFile(".factory/repo.yaml"));
   const move = [
-    `if [ ! -f "${marker}" ] && grep -q resolved conflict.txt; then`,
-    `touch "${marker}";`,
-    `printf "moved\\n" > "${checkout}/conflict.txt" &&`,
-    `git -C "${checkout}" add conflict.txt &&`,
-    `git -C "${checkout}" commit -m moved &&`,
-    `git -C "${checkout}" checkout -- conflict.txt;`,
+    `if [ ! -f ${shellQuote(marker)} ] && grep -q resolved conflict.txt; then`,
+    `touch ${shellQuote(marker)};`,
+    `printf "moved\\n" > ${shellQuote(`${checkout}/conflict.txt`)} &&`,
+    `git -C ${shellQuote(checkout)} add conflict.txt &&`,
+    `git -C ${shellQuote(checkout)} commit -m moved &&`,
+    `git -C ${shellQuote(checkout)} checkout -- conflict.txt;`,
     `fi`,
   ].join(" ");
   repoYaml.gates = [
-    { id: "move", command: `sh -c '${move}'` },
+    { id: "move", command: `sh -c ${shellQuote(move)}` },
     { id: "readme", command: "test -f README.md" },
   ];
   repo.writeFile(".factory/repo.yaml", yaml.stringify(repoYaml));

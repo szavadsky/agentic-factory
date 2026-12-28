@@ -120,7 +120,7 @@ export function forwardedLine(
   const holds =
     held.length > 0 ? ` · holds ${[...held].sort().join(", ")}` : "";
   const decision = concern.reason ? ` · decision: ${concern.reason}` : "";
-  return `- [${concern.calibration}/${concern.kind}]${repeats} ${concern.text}${
+  return `- [${concern.kind}]${repeats} ${concern.text}${
     concern.evidence ? ` (${concern.evidence})` : ""
   }${holds}${decision} — ${concern.source}`;
 }
@@ -155,7 +155,7 @@ export function forwardedPreviewLine(
   const pointer = truncated
     ? ` — ${forwardedExactEntryPointer(concern.id, dataPath)}`
     : "";
-  return `- [${concern.calibration}/${concern.kind}]${repeats} \`${concern.id}\` ${text.text}${evidencePart}${holds}${decisionPart} — ${source.text}${pointer}`;
+  return `- [${concern.kind}]${repeats} \`${concern.id}\` ${text.text}${evidencePart}${holds}${decisionPart} — ${source.text}${pointer}`;
 }
 
 interface ForwardedBoundsOptions {

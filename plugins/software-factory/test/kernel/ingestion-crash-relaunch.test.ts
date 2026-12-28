@@ -92,7 +92,6 @@ async function killDuringScout(goal: Goal): Promise<void> {
           concerns: [
             {
               kind: "risk",
-              calibration: "fyi",
               text: "map skips vendored code",
               dismiss: "immaterial",
             },
@@ -124,11 +123,13 @@ async function relaunchAfterScoutCrash(goal: Goal): Promise<FakeHarness> {
   });
   second.script(
     (req, ctx) => {
-      writeTask(goal.goalDir, simpleTask("alpha", "alpha.txt"));
+      if (!fs.existsSync(path.join(goal.goalDir, "tasks", "alpha.md"))) {
+        writeTask(goal.goalDir, simpleTask("alpha", "alpha.txt"));
+      }
       ctx.writeOutcome(outcome({ summary: "filed alpha" }));
       return fakeTurnResult(req);
     },
-    { when: whenTurn({ step: "pm" }) },
+    { when: whenTurn({ step: "pm" }), fallback: true },
   );
   second.script(implementerTurn("alpha.txt"), {
     when: whenTurn({ slug: "alpha", step: "implement" }),

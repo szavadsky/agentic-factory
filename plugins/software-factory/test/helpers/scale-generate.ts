@@ -26,7 +26,6 @@ import {
   shuffled,
   toStepRecord,
   type BuiltTask,
-  type Calibration,
   type ConcernKind,
   type ConcernText,
   type Group,
@@ -181,17 +180,9 @@ function buildConcerns(
           : kindRoll < 0.85
             ? "uncertainty"
             : "choice";
-    const calRoll = rng();
-    const calibration: Calibration =
-      calRoll < (kind === "debt" ? 0.1 : 0.25)
-        ? "fyi"
-        : calRoll < 0.65
-          ? "architect"
-          : "owner";
     texts.push({
       idx,
       kind,
-      calibration,
       text: makeConcernText(rng, idx, kind, opts.prefix),
       ...(rng() < 0.95 ? { evidence: makeEvidence(rng, idx, 0) } : {}),
     });
@@ -204,7 +195,6 @@ function buildConcerns(
   ) => {
     slots.get(slug)![slot].outcome!.concerns.push({
       kind: text.kind,
-      calibration: text.calibration,
       text: text.text,
       ...(evidence !== undefined ? { evidence } : {}),
     });

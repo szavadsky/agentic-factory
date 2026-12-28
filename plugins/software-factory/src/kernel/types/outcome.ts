@@ -3,9 +3,11 @@
 import { z } from "zod";
 import { gateAdjudicationSchema } from "./gate-adjudication.js";
 
+/** Contract version stamped on new outcome records; unversioned records are legacy. */
+export const OUTCOME_CONTRACT_VERSION = 2;
+
 export const concernSchema = z.object({
-  kind: z.enum(["debt", "risk", "uncertainty", "choice", "upscope"]),
-  calibration: z.enum(["fyi", "architect", "owner"]),
+  kind: z.enum(["debt", "risk", "uncertainty", "plan", "choice", "upscope"]),
   text: z.string().min(1),
   evidence: z.string().optional(),
   dismiss: z.enum(["immaterial"]).optional(),
@@ -15,7 +17,11 @@ export const concernSchema = z.object({
 export type ConcernId = string;
 
 /** A concern as the kernel read it back from a record: ingest assigns `id`, agents never write one. */
-export type RecordedConcern = Concern & { id?: ConcernId };
+export type RecordedConcern = Concern & {
+  id?: ConcernId;
+  /** Kernel ingest only: false on a legacy `fyi` entry; absent means open. */
+  open?: boolean;
+};
 
 /** One debt's closure: the id the kernel assigned, and what removed the debt. */
 const debtClosedEntrySchema = z.object({
@@ -299,8 +305,10 @@ export type ArchitectDecision = z.infer<typeof architectDecisionSchema>;
  * kernel-only behavior.
  */
 export const baseOutcomeSchema = z.object({
+  version: z.literal(OUTCOME_CONTRACT_VERSION).optional(),
   status: z.enum(["done", "blocked", "failed", "upscope"]),
   summary: z.string(),
+  remarkables: z.array(z.string().min(1)).optional(),
   concerns: z.array(concernSchema).default([]),
   // Parse-only: old records close debts and answer steers here, and no prompt
   // asks for a line; `debtClosed` and `steerAnswers` are the protocol. Kept
@@ -357,6 +365,7 @@ export const outcomeRoleFields = {
 export const outcomeSchema = baseOutcomeSchema.extend(outcomeRoleFields);
 
 export type Concern = z.infer<typeof concernSchema>;
+export type StepOutcome = z.infer<typeof baseOutcomeSchema>;
 export type Outcome = z.infer<typeof outcomeSchema>;
 /** One record's outcome as ingested: the same shape, its concerns carrying kernel ids. */
 export type RecordedOutcome = Omit<Outcome, "concerns"> & {

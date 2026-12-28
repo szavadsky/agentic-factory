@@ -19,7 +19,6 @@ import type { KernelRuntime } from "../../src/kernel/types.js";
 import { createTmpRepo, type TmpRepo } from "../helpers/tmp-repo.js";
 import { createAcpxStub } from "../harness/acpx-stub.js";
 import type { AcpxStub } from "../harness/acpx-stub-types.js";
-import { preflightRefusal } from "./preflight-helpers.js";
 
 const FIXTURE_DIR = path.resolve(import.meta.dir, "../fixtures/run-configs");
 const REPO_YAML =
@@ -265,14 +264,14 @@ async function expectMissingAliasRefused(): Promise<void> {
   const f = await fixtureRuntime("overlay.yaml", dir);
   try {
     expect(f.configs.run.aliases["implementer-b"]).toBeUndefined();
-    // The overlay loaded: a surviving alias proves the refusal is the drop.
+    // The overlay loaded: a surviving alias proves the warning is the drop.
     expect(f.configs.run.aliases.implementer).toBeDefined();
-    const err = await preflightRefusal(f.input);
-    const finding = err.findings.find(
+    const result = await preflight(f.input);
+    const finding = (result.findingWarnings ?? []).find(
       (entry) => entry.key === "aliases.implementer-b",
     );
     expect(finding?.message).toContain("required by");
-    expect(err.report).toContain("aliases.implementer-b");
+    expect(finding?.scope).toBe("warning");
   } finally {
     cleanup(f);
     fs.rmSync(dir, { recursive: true, force: true });
@@ -320,7 +319,7 @@ describe("fake run-config fixtures", () => {
   }
 
   it(
-    "refuses a variant that drops a required alias",
+    "warns about a variant that drops an alternate alias",
     expectMissingAliasRefused,
   );
 

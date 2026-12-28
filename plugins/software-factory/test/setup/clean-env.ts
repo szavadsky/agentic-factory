@@ -40,6 +40,15 @@ if (process.platform === "win32") {
 }
 process.env.HOME = testHome;
 process.env.USERPROFILE = testHome;
+// Keep default lease store reads and writes inside the test's temp home,
+// overriding any host FACTORY_LEASE_DB, XDG_STATE_HOME, or ~/.local/state store.
+process.env.FACTORY_LEASE_DB = path.join(
+  testHome,
+  ".local",
+  "state",
+  "factory",
+  "leases.sqlite",
+);
 removeAtFileEnd(() => {
   fs.rmSync(testHome, { recursive: true, force: true });
 });

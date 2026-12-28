@@ -29,7 +29,6 @@ function forwardedConcern(
   return {
     id: `c-scale-${String(index).padStart(3, "0")}`,
     source: `scale task review r${index + 1}`,
-    calibration: index % 2 === 0 ? "architect" : "owner",
     kind: "risk",
     text,
     evidence: `src/scale/file-${index}.ts:${index + 1}`,
@@ -72,9 +71,7 @@ describe("bounded context pack", () => {
     expect(Buffer.byteLength(block, "utf8")).toBeLessThan(
       PACK_SECTION_MAX_BYTES,
     );
-    expect(block).toContain(
-      "- 240 forwarded concerns (120 owner, 120 architect)",
-    );
+    expect(block).toContain("- 240 forwarded concerns");
     expect(block).toContain(`- full: ${DATA} (#forwarded)`);
     const previewLines = block
       .split("\n")
@@ -150,7 +147,7 @@ describe("bounded context pack", () => {
     expect(line("c-scale-000")).toContain("decision: escalate the third seam");
     expect(line("c-scale-000")).toContain("scale task review r1");
     expect(block).toContain(
-      "- [owner/risk] `c-scale-001` held seam risk (src/scale/file-1.ts:2) — scale task review r2",
+      "- [risk] `c-scale-001` held seam risk (src/scale/file-1.ts:2) — scale task review r2",
     );
     expect(block).toContain(forwardedExactEntryPointer("c-scale-002", DATA));
     expect(line("c-scale-002")).toContain("decide the seam");
@@ -239,7 +236,6 @@ describe("bounded context pack", () => {
         concerns: [
           {
             kind: "risk" as const,
-            calibration: "architect" as const,
             text: "critical reason remains visible",
             evidence: "wall.txt:1",
           },
@@ -290,7 +286,6 @@ describe("bounded context pack", () => {
         summary: "needs architecture",
         concerns: Array.from({ length: 140 }, (_, i) => ({
           kind: "risk" as const,
-          calibration: "architect" as const,
           text: `critical ${i} ${"x".repeat(80)}`,
           evidence: `wall.ts:${i}`,
         })),
@@ -329,14 +324,12 @@ describe("bounded context pack", () => {
       {
         id: "c-one",
         source: "review r1",
-        calibration: "architect",
         kind: "risk",
         text: "short risk one",
       },
       {
         id: "c-two",
         source: "review r2",
-        calibration: "owner",
         kind: "debt",
         text: "short debt two",
         evidence: "src/a.ts:1",
@@ -345,20 +338,16 @@ describe("bounded context pack", () => {
     const input = packInput({ forwarded });
     const full = render(input);
     expect(full.calls).toEqual([["c-one", "c-two"]]);
+    expect(full.pack).toContain("- [risk] short risk one — review r1");
     expect(full.pack).toContain(
-      "- [architect/risk] short risk one — review r1",
-    );
-    expect(full.pack).toContain(
-      "- [owner/debt] short debt two (src/a.ts:1) — review r2",
+      "- [debt] short debt two (src/a.ts:1) — review r2",
     );
     expect(full.pack).not.toContain("(#forwarded)");
     expect(full.pack).toContain("| alpha | ready |");
 
     const collapsed = render({ ...input, fullSections: [] });
     expect(collapsed.calls).toEqual([["c-one", "c-two"]]);
-    expect(collapsed.pack).toContain(
-      "- 2 forwarded concerns (1 owner, 1 architect)",
-    );
+    expect(collapsed.pack).toContain("- 2 forwarded concerns");
     expect(collapsed.pack).toContain(`- full: ${DATA} (#forwarded)`);
     expect(collapsed.pack).toContain("`c-one`");
     expect(collapsed.pack).toContain("`c-two`");

@@ -241,7 +241,6 @@ describe("PM self-check over task files naming the records root", () => {
     const concern: ForwardedConcern = {
       id: "c-1",
       source: "qa",
-      calibration: "architect",
       kind: "debt",
       text: "the retry path is untested",
     };

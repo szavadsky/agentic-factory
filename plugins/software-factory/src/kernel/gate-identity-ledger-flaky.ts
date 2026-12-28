@@ -314,7 +314,6 @@ async function appendFlakyDebt(
 ): Promise<{ seq: number; ids: string[] }> {
   const concerns: Concern[] = items.map(({ identity, flips, episode }) => ({
     kind: "debt",
-    calibration: "architect",
     text: flakyDebtText(identity, flips, episode),
     evidence: identity.gate,
   }));

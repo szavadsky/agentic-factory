@@ -46,8 +46,8 @@ function concernRecords(records: readonly StepRecord[]): Map<string, string> {
 }
 
 /**
- * Open, non-FYI concerns: the one undisposed view is the list. Debt is a kind
- * inside it, so there is no second append.
+ * Open concerns: the one undisposed view is the list. Debt is a kind inside
+ * it, so there is no second append.
  */
 export function openConcernEntries(
   records: readonly StepRecord[],
@@ -56,11 +56,9 @@ export function openConcernEntries(
 ): StatusOpenConcern[] {
   const recordsById = concernRecords(records);
   return undisposedConcerns(records, tasks, holds)
-    .filter((concern) => concern.calibration !== "fyi")
     .map((concern) => ({
       id: concern.id as StatusOpenConcern["id"],
       kind: concern.kind as StatusOpenConcern["kind"],
-      calibration: concern.calibration as StatusOpenConcern["calibration"],
       text: concern.text,
       ...(concern.evidence ? { evidence: concern.evidence } : {}),
       source: concern.source,

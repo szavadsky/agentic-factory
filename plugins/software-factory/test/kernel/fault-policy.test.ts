@@ -3,6 +3,7 @@ import fs from "node:fs";
 import path from "node:path";
 import yaml from "yaml";
 import { logger } from "../../src/core/logger.js";
+import { shellQuote } from "../../src/core/shell-quote.js";
 import {
   FakeHarness,
   fakeTurnIdentity,
@@ -62,7 +63,7 @@ describe("fault policy end-to-end", () => {
   it("merges a task whose setup fails twice and then succeeds with growing pauses and zero turns charged", async () => {
     const dir = makeTmp("fault-policy-setup-");
     const counter = path.join(dir, "attempts.txt");
-    const setupCmd = `n=$(cat '${counter}' 2>/dev/null || echo 0); n=$((n+1)); echo $n > '${counter}'; [ "$n" -ge 3 ]`;
+    const setupCmd = `n=$(cat ${shellQuote(counter)} 2>/dev/null || echo 0); n=$((n+1)); echo $n > ${shellQuote(counter)}; [ "$n" -ge 3 ]`;
     const { repo, goal } = setupFlowRepo({
       setup: [setupCmd],
       limits: { infraRetrySeconds: 0.01 },
@@ -195,7 +196,7 @@ describe("fault policy end-to-end", () => {
     const dir = makeTmp("fault-policy-concurrent-");
     const log = path.join(dir, "attempts.log");
     const flag = path.join(dir, "fixed.flag");
-    const setupCmd = `echo x >> '${log}'; [ -f '${flag}' ]`;
+    const setupCmd = `echo x >> ${shellQuote(log)}; [ -f ${shellQuote(flag)} ]`;
     const { repo, goalDir, goal } = setupFlowRepo({
       setup: [setupCmd],
       limits: { infraRetrySeconds: 0.01 },

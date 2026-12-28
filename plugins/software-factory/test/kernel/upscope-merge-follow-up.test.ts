@@ -365,7 +365,6 @@ describe("legacy upscope park stores", () => {
         concerns: [
           {
             kind: "upscope",
-            calibration: "architect",
             text: "upscope remainder for a: second seam",
             evidence: "seam a; branch b; head h",
           },
@@ -389,7 +388,6 @@ describe("upscope escalation across iterations", () => {
       concerns: [
         {
           kind: "risk",
-          calibration: "architect",
           text: "split needed",
           evidence: "solo.txt",
         },

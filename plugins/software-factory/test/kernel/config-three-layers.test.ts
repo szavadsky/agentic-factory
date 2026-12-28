@@ -4,7 +4,6 @@ import path from "node:path";
 import { makeTmp } from "../helpers/tmp.js";
 import {
   architectureSchema,
-  ConfigError,
   loadConfigs,
   resolveGoalPaths,
   toLimits,
@@ -127,43 +126,43 @@ function threeConfigLayersPart16() {
     fs.rmSync(root, { recursive: true, force: true });
   });
 
-  it("refuses a boundary step the kernel does not run", () => {
+  it("warns about a boundary step the kernel does not run", () => {
     const root = tmpRepo();
     fs.mkdirSync(path.join(root, ".factory"), { recursive: true });
+    const overrideFile = path.join(root, ".factory/process.yaml");
     fs.writeFileSync(
-      path.join(root, ".factory/process.yaml"),
+      overrideFile,
       "boundary:\n  reviewer: { prompt: reviewer, alias: reviewer }\n",
     );
-    let error: ConfigError | undefined;
-    try {
-      loadConfigs(root);
-    } catch (err) {
-      error = err as ConfigError;
-    }
-    expect(error).toBeInstanceOf(ConfigError);
-    expect(error!.report).toContain("reviewer");
+    const configs = loadConfigs(root);
+    expect(configs.process.boundary.architect).toBeDefined();
+    const warnings = configs.configWarnings ?? [];
+    expect(warnings).toContainEqual(
+      expect.objectContaining({
+        file: overrideFile,
+        message: expect.stringContaining("reviewer"),
+        scope: "warning",
+      }),
+    );
     fs.rmSync(root, { recursive: true, force: true });
   });
 }
 
 function threeConfigLayersPart17() {
-  it("fails loud on a repo process file that still carries itemTurns", () => {
+  it("warns about a repo process file that still carries itemTurns", () => {
     const root = tmpRepo();
     fs.mkdirSync(path.join(root, ".factory"), { recursive: true });
     const override = path.join(root, ".factory/process.yaml");
     fs.writeFileSync(override, "itemTurns: 8\n");
-    let error: ConfigError | undefined;
-    try {
-      loadConfigs(root);
-    } catch (err) {
-      error = err as ConfigError;
-    }
-    expect(error).toBeInstanceOf(ConfigError);
-    expect(error!.findings).toContainEqual({
-      file: override,
-      key: "(root)",
-      message: expect.stringContaining("itemTurns"),
-    });
+    const configs = loadConfigs(root);
+    expect(configs.configWarnings ?? []).toContainEqual(
+      expect.objectContaining({
+        file: override,
+        key: "itemTurns",
+        message: expect.stringContaining("unknown key"),
+        scope: "warning",
+      }),
+    );
     fs.rmSync(root, { recursive: true, force: true });
   });
 
@@ -223,7 +222,7 @@ function threeConfigLayersPart18() {
 }
 
 function threeConfigLayersPart19() {
-  it("maps the optional turn/iteration minute knobs into the limits", () => {
+  it("maps wallMinutes and the optional turn/iteration minute knobs independently", () => {
     const root = tmpRepo();
     fs.mkdirSync(path.join(root, ".factory"), { recursive: true });
     const runYaml = path.join(root, ".factory/run.yaml");
@@ -231,17 +230,28 @@ function threeConfigLayersPart19() {
       runYaml,
       "limits: { iterations: 1, turnMinutes: 5, iterationMinutes: 7 }\n",
     );
-    const limits = toLimits(loadConfigs(root));
-    expect(limits.turnMinutes).toBe(5);
-    expect(limits.iterationWallMs).toBe(7 * 60_000);
-    // The minutes knob wins over wallMinutes when both are set.
+    const iterOnly = toLimits(loadConfigs(root));
+    expect(iterOnly.turnMinutes).toBe(5);
+    expect(iterOnly.iterationWallMs).toBe(7 * 60_000);
+    expect(iterOnly.launchWallMs).toBeUndefined();
+    fs.writeFileSync(runYaml, "limits: { iterations: 1, wallMinutes: 3 }\n");
+    const launchOnly = toLimits(loadConfigs(root));
+    expect(launchOnly.launchWallMs).toBe(3 * 60_000);
+    expect(launchOnly.iterationWallMs).toBeUndefined();
     fs.writeFileSync(
       runYaml,
       "limits: { iterations: 1, wallMinutes: 3, iterationMinutes: 7 }\n",
     );
-    expect(toLimits(loadConfigs(root)).iterationWallMs).toBe(7 * 60_000);
+    const both = toLimits(loadConfigs(root));
+    expect(both.launchWallMs).toBe(3 * 60_000);
+    expect(both.iterationWallMs).toBe(7 * 60_000);
     fs.writeFileSync(runYaml, "limits: { iterations: 1, turnMinutes: 0 }\n");
     expect(() => loadConfigs(root)).toThrow(/turnMinutes/);
+    fs.writeFileSync(
+      runYaml,
+      "limits: { iterations: 1, iterationMinutes: 0 }\n",
+    );
+    expect(() => loadConfigs(root)).toThrow(/iterationMinutes/);
     fs.rmSync(root, { recursive: true, force: true });
   });
 }

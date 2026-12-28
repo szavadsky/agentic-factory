@@ -1,6 +1,8 @@
 /**
  * The pin gate: one `gate.yaml` per pinned build, written by promote after it
- * gates the clean export. A launch reads its own pin: it refuses a pin with no record or an unreadable one, and warns on a red gate.
+ * gates the clean export. A launch reads its own pin: it refuses a pin with no
+ * record or an unreadable one, refuses an unpromoted self-build tree, and warns
+ * on a red gate or a red latest promotion.
  */
 
 import fs from "node:fs";
@@ -13,6 +15,25 @@ import type { PinFinding, PinGate } from "./types.js";
 
 /** The record promote writes at the pin build's root. */
 export const PIN_GATE_FILE = "gate.yaml";
+
+/** The promote command a self-build refusal and red-gate warning name. */
+export const PROMOTE_COMMAND = "bootstrap/promote.sh";
+
+/** The ways on after a red gate, named by both red-pin and red-promotion warnings. */
+export const RED_GATE_REMEDY = `Repair or steer, then promote again (${PROMOTE_COMMAND}).`;
+
+/**
+ * True when `repoRoot` is a self-build checkout: it carries both the promote
+ * script and this package's manifest.
+ */
+export function isSelfBuildRepo(repoRoot: string): boolean {
+  return (
+    fs.existsSync(path.join(repoRoot, PROMOTE_COMMAND)) &&
+    fs.existsSync(
+      path.join(repoRoot, "plugins", "software-factory", "package.json"),
+    )
+  );
+}
 
 const verdictSchema = z.enum(["pass", "fail"]);
 
@@ -103,8 +124,54 @@ function readGate(build: string): GateRead {
   return { ok: true, gate: parsed.data };
 }
 
-/** The one remedy both findings name. */
+/** The remedy named when a pin's record is missing or unreadable. */
 const REMEDY = "Re-promote the revision.";
+
+function redGateVerdicts(gate: PinGate): PinGateVerdictKey[] {
+  return VERDICT_KEYS.filter((key) => gate[key] === "fail");
+}
+
+function formatRedGate(
+  gate: PinGate,
+  red: readonly PinGateVerdictKey[],
+): string {
+  const failed = red.map((key) => `${key} fail`).join(", ");
+  return `${failed} (recorded ${gate.at}, rev ${gate.rev})`;
+}
+
+/**
+ * The current pinned build's resolved directory when `pins/current` points to
+ * an existing directory, else undefined.
+ */
+function currentPinPath(pinsDir: string): string | undefined {
+  const link = path.join(pinsDir, "current");
+  if (!fs.existsSync(link)) return undefined;
+  try {
+    return fs.realpathSync(link);
+  } catch {
+    return undefined;
+  }
+}
+
+/**
+ * Refusal when a self-build launch runs directly from an unpromoted tree,
+ * whether no promoted build exists or one is installed beside it.
+ */
+export function unpromotedBuildFinding(
+  packageDir: string,
+  pinsDir: string = pinsRoot(),
+): PinFinding {
+  const resolved = path.resolve(packageDir);
+  const current = currentPinPath(pinsDir);
+  const installed =
+    current === undefined
+      ? "no promoted build installed"
+      : `promoted build installed at ${current}`;
+  return {
+    refuses: true,
+    message: `self-build cannot launch from unpromoted tree ${resolved} (${installed}); run ${PROMOTE_COMMAND} and launch from the pinned build.`,
+  };
+}
 
 /**
  * Undefined when the pin's recorded gate is all-pass. A record that cannot be
@@ -118,12 +185,80 @@ export function pinFinding(build: string): PinFinding | undefined {
       message: `pin ${build} cannot launch: ${read.problem}. ${REMEDY}`,
     };
   const gate = read.gate;
-  const red = VERDICT_KEYS.filter((key) => gate[key] === "fail");
+  const red = redGateVerdicts(gate);
   if (red.length === 0) return undefined;
-  const failed = red.map((key) => `${key} fail`).join(", ");
-  const recorded = `recorded ${gate.at}, rev ${gate.rev}`;
   return {
     refuses: false,
-    message: `pin ${build} gate red: ${failed} (${recorded}). ${REMEDY}`,
+    message: `pin ${build} gate red: ${formatRedGate(gate, red)}. ${RED_GATE_REMEDY}`,
   };
+}
+
+interface PinGateEntry {
+  build: string;
+  gate: PinGate;
+  mtimeNs: bigint;
+}
+
+/**
+ * Reads every valid `gate.yaml` directly under `pinsDir`, returning the most
+ * recently written promotion (by `gate.at`, then file mtime). Missing,
+ * unreadable or malformed records are skipped so status stays up.
+ */
+function latestPromotion(pinsDir: string): PinGateEntry | undefined {
+  let entries: fs.Dirent[];
+  try {
+    entries = fs.readdirSync(pinsDir, { withFileTypes: true });
+  } catch (err) {
+    if ((err as NodeJS.ErrnoException).code === "ENOENT") return undefined;
+    throw err;
+  }
+  let latest: PinGateEntry | undefined;
+  for (const entry of entries) {
+    if (entry.name === "current" || entry.name.startsWith(".")) continue;
+    if (!entry.isDirectory()) continue;
+    const build = path.join(pinsDir, entry.name);
+    const read = readGate(build);
+    if (!read.ok) continue;
+    let mtimeNs: bigint;
+    try {
+      mtimeNs = fs.statSync(path.join(build, PIN_GATE_FILE), {
+        bigint: true,
+      }).mtimeNs;
+    } catch {
+      continue;
+    }
+    const atMs = Date.parse(read.gate.at);
+    const latestMs = latest
+      ? Date.parse(latest.gate.at)
+      : Number.NEGATIVE_INFINITY;
+    if (
+      latest === undefined ||
+      atMs > latestMs ||
+      (atMs === latestMs && mtimeNs > latest.mtimeNs)
+    ) {
+      latest = { build, gate: read.gate, mtimeNs };
+    }
+  }
+  return latest;
+}
+
+/**
+ * Warning for `factory status` when the most recent promotion under `pinsDir`
+ * is red; undefined when no pin exists or the latest promotion passed.
+ */
+export function redPromotionWarning(
+  pinsDir: string = pinsRoot(),
+): string | undefined {
+  const latest = latestPromotion(pinsDir);
+  if (latest === undefined) return undefined;
+  const red = redGateVerdicts(latest.gate);
+  if (red.length === 0) return undefined;
+  const current = currentPinPath(pinsDir);
+  const currentNote =
+    current === undefined
+      ? "no current build is linked"
+      : canonicalPath(current) === canonicalPath(latest.build)
+        ? `current still points at ${current}`
+        : `current stays on ${current}`;
+  return `last promotion ${latest.build} gate red: ${formatRedGate(latest.gate, red)}; ${currentNote}. ${RED_GATE_REMEDY}`;
 }

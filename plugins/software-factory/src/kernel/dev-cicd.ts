@@ -1,6 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import yaml from "yaml";
+import { getClock } from "../core/clock.js";
 import { hostOs } from "../core/os/index.js";
 import type { HostPlatform } from "../core/os/types.js";
 import { runProcess } from "../core/proc.js";
@@ -37,6 +38,20 @@ import {
 } from "./types.js";
 import { ensureTaskWorktree } from "./worktree.js";
 import { taskWorktreePath } from "./worktree/names.js";
+import { HOST_SPEED_MEASUREMENT_ENV } from "../core/host-speed.js";
+import {
+  encodeRunBudget,
+  RUN_BUDGET_ENV,
+  RUN_WAITS_PATH_ENV,
+  runWaitsMs,
+} from "../core/run-budget.js";
+import { TEST_DURATIONS_PATH_ENV } from "../core/test-durations.js";
+import { GATE_DEADLINE_ENV } from "./gates-deadline.js";
+import type { ResolvedGateBudget } from "./gate-budget-types.js";
+import { createGateWaitLog, resolveGateRunBudget } from "./gate-budget.js";
+
+// Room above a computed tests-gate budget for non-suite devPipeline steps.
+const DEV_PIPELINE_OVERHEAD_MS = 180_000;
 
 /**
  * Derives the pending dev-raised CI/CD incident, if any: the earliest raise
@@ -170,54 +185,59 @@ async function resolveConcernWorktree(
   return wt;
 }
 
-/** Runs the configured commands under a single shared wall; the first failure names its command, and one that outlives the wall is advisory. */
+/** Runs the configured commands under a single shared active budget that excludes recorded waits; the first failure names its command, and one that outlives the budget is advisory. */
 async function runPipelineCommands(
   commands: readonly string[],
   worktree: string,
-  env: Record<string, string>,
-  timeoutSec: number,
+  env: Record<string, string | undefined>,
+  limitMs: number,
 ): Promise<{ outputs: string[] } | DevPipelineError> {
   const outputs: string[] = [];
-  const deadline = Date.now() + timeoutSec * 1000;
-  for (const cmd of commands) {
-    const remainingSec = (deadline - Date.now()) / 1000;
-    if (remainingSec <= 0) {
-      return {
-        error: `devPipeline command timed out after ${timeoutSec}s: ${cmd}`,
-        couldNotStart: true,
-      };
-    }
-    const res = await runProcess({
-      cmd,
-      cwd: worktree,
-      env,
-      timeoutSec: remainingSec,
-    });
-    if (res.stdout.trim().length > 0) outputs.push(res.stdout);
-    const cleanupSuffix = res.cleanupUnresolved
-      ? `; ${res.cleanupUnresolved}`
-      : "";
-    if (res.aborted)
-      return { error: `devPipeline command aborted: ${cmd}${cleanupSuffix}` };
-    if (res.timedOut) {
-      return {
-        error: `devPipeline command timed out after ${timeoutSec}s: ${cmd}${cleanupSuffix}`,
-        couldNotStart: true,
-      };
-    }
-    if (res.code !== 0) {
-      const detail =
-        res.stderr.trim() || res.stdout.trim() || `exit ${res.code}`;
-      if (res.code === 126 || res.code === 127) {
-        return {
-          error: `devPipeline command could not start (${cmd}): ${detail}`,
-          couldNotStart: true,
-        };
+  const timeoutLabel = `${limitMs / 1000}s`;
+  const timeout = (cmd: string, suffix = ""): DevPipelineError => ({
+    error: `devPipeline command timed out after ${timeoutLabel}: ${cmd}${suffix}`,
+    couldNotStart: true,
+  });
+  const waitLog = createGateWaitLog();
+  const runEnv = { ...env, [RUN_WAITS_PATH_ENV]: waitLog.waitsPath };
+  const clock = getClock();
+  try {
+    let remainingMs = limitMs;
+    for (const cmd of commands) {
+      if (remainingMs <= 0) return timeout(cmd);
+      fs.writeFileSync(waitLog.waitsPath, "");
+      const startedMono = clock.monotonic();
+      const res = await runProcess({
+        cmd,
+        cwd: worktree,
+        env: runEnv,
+        budget: { limitMs: remainingMs, waitsPath: waitLog.waitsPath },
+      });
+      if (res.stdout.trim().length > 0) outputs.push(res.stdout);
+      const cleanupSuffix = res.cleanupUnresolved
+        ? `; ${res.cleanupUnresolved}`
+        : "";
+      if (res.aborted)
+        return { error: `devPipeline command aborted: ${cmd}${cleanupSuffix}` };
+      if (res.timedOut) return timeout(cmd, cleanupSuffix);
+      if (res.code !== 0) {
+        const detail =
+          res.stderr.trim() || res.stdout.trim() || `exit ${res.code}`;
+        if (res.code === 126 || res.code === 127) {
+          return {
+            error: `devPipeline command could not start (${cmd}): ${detail}`,
+            couldNotStart: true,
+          };
+        }
+        return { error: `devPipeline failed (${cmd}): ${detail}` };
       }
-      return { error: `devPipeline failed (${cmd}): ${detail}` };
+      const waitedMs = runWaitsMs(waitLog.waitsPath, clock.now());
+      remainingMs -= Math.max(0, clock.monotonic() - startedMono - waitedMs);
     }
+    return { outputs };
+  } finally {
+    fs.rmSync(waitLog.dir, { recursive: true, force: true });
   }
-  return { outputs };
 }
 
 async function runCustomDevPipeline(
@@ -227,7 +247,8 @@ async function runCustomDevPipeline(
   worktree: string,
   commands: readonly string[],
   outcomePath: string,
-  timeoutSec: number,
+  limitMs: number,
+  gateBudget: ResolvedGateBudget | undefined,
 ): Promise<DevPipelineBodyResult | DevPipelineError> {
   const gateName = devCicdGateName(runtime, concern);
   const candidateIdentities = customPipelineCandidates(
@@ -254,15 +275,23 @@ async function runCustomDevPipeline(
       flippedIdentities: [],
     };
   }
-  const env: Record<string, string> = {
+  const env: Record<string, string | undefined> = {
     FACTORY_CICD_CONCERN_KIND: concern.kind,
     FACTORY_CICD_CONCERN_SUMMARY: concern.summary,
     FACTORY_CICD_CONCERN_SEQ: String(concern.concernSeq),
     FACTORY_CICD_CONCERN_SLUG: concern.slug,
     FACTORY_CICD_WORKTREE: worktree,
     FACTORY_CICD_OUTCOME_PATH: outcomePath,
+    [GATE_DEADLINE_ENV]: undefined,
+    [RUN_BUDGET_ENV]: gateBudget
+      ? encodeRunBudget(gateBudget.budget)
+      : undefined,
+    [HOST_SPEED_MEASUREMENT_ENV]: gateBudget?.hostSpeed
+      ? JSON.stringify(gateBudget.hostSpeed)
+      : undefined,
+    [TEST_DURATIONS_PATH_ENV]: gateBudget?.durationsPath,
   };
-  const run = await runPipelineCommands(commands, worktree, env, timeoutSec);
+  const run = await runPipelineCommands(commands, worktree, env, limitMs);
   if ("error" in run) return run;
   const parsed = parseDevPipelineOutput(run.outputs.join("\n"), outcomePath);
   if ("error" in parsed) return parsed;
@@ -274,6 +303,37 @@ async function runCustomDevPipeline(
     candidateIdentities,
     consulted.newOrRegressed,
   );
+}
+
+async function resolvePipelineBound(
+  runtime: KernelRuntime,
+  worktree: string,
+  platform: HostPlatform,
+  turnAbortSec: number,
+  hasPipeline: boolean,
+): Promise<{
+  boundSec: number;
+  limitMs: number;
+  gateBudget?: ResolvedGateBudget;
+}> {
+  const testsGate = declaredTestsGate(runtime);
+  if (!testsGate) {
+    return { boundSec: turnAbortSec, limitMs: Math.round(turnAbortSec * 1000) };
+  }
+  const gateBudget = await resolveGateRunBudget({
+    cwd: worktree,
+    gate: testsGate,
+    command: testsGate.command,
+    platform,
+    env: process.env,
+  });
+  if (gateBudget) {
+    const limitMs =
+      gateBudget.budget.limitMs + (hasPipeline ? DEV_PIPELINE_OVERHEAD_MS : 0);
+    return { boundSec: limitMs / 1000, limitMs, gateBudget };
+  }
+  const boundSec = gateTimeoutSec(testsGate, platform);
+  return { boundSec, limitMs: Math.round(boundSec * 1000) };
 }
 
 /**
@@ -351,10 +411,17 @@ export async function runDevPipeline(
     ? runtime.limits.turnMinutes * 60
     : Math.ceil(DEFAULT_TIMEOUTS.abortMs / 1000);
   const commands: readonly string[] = runtime.configs.repo.devPipeline ?? [];
-  const testsGate = declaredTestsGate(runtime);
-  const pipelineBoundSec = testsGate
-    ? gateTimeoutSec(testsGate, platform)
-    : turnAbortSec;
+  const {
+    boundSec: pipelineBoundSec,
+    limitMs,
+    gateBudget,
+  } = await resolvePipelineBound(
+    runtime,
+    worktree,
+    platform,
+    turnAbortSec,
+    commands.length > 0,
+  );
 
   let body: DevPipelineBodyResult;
   try {
@@ -383,7 +450,8 @@ export async function runDevPipeline(
         worktree,
         commands,
         turn.outcomePath,
-        pipelineBoundSec,
+        limitMs,
+        gateBudget,
       );
       if ("error" in custom) return finishFailed(custom);
       body = custom;

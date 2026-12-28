@@ -65,15 +65,13 @@ function boundaryMoment(
 }
 
 /**
- * An architect turn addresses the architect-calibrated concerns its pack
- * showed: the ids its pack recorded carrying. The snapshot is what the pack
- * rendered, so a raise that landed after the pack was written is not shown.
- * Debt keeps its register, a failing-check concern waits for its recorded
- * exits (a green goal-head run, a landed owner or a PM hold close), and
- * owner-calibrated concerns stay until an owner steer or hold close, so none
- * is disposed here; a concern an earlier recorded fact already closed keeps
- * that disposition, while a later raise with new evidence reopens any addressed
- * concern.
+ * An architect turn addresses the non-debt, non-gate concerns its pack showed:
+ * the ids its pack recorded carrying. The snapshot is what the pack rendered,
+ * so a raise that landed after the pack was written is not shown. Debt keeps
+ * its register and a failing-check concern waits for its recorded exits (a
+ * green goal-head run, a landed owner or a PM hold close); a concern an
+ * earlier recorded fact already closed keeps that disposition, while a later
+ * raise with new evidence reopens any addressed concern.
  */
 export function applyArchitectTurn(
   states: Map<string, State>,
@@ -89,9 +87,9 @@ export function applyArchitectTurn(
     shown === undefined ? boundaryMoment(records, rec) : rec.startedAt;
   for (const state of states.values()) {
     if (!dispositionLeavesOpen(state.disposition)) continue;
+    if (state.derived.open === false) continue;
     if (state.derived.kind === "debt") continue;
     if (state.derived.gate !== undefined) continue;
-    if (state.derived.calibration !== "architect") continue;
     const addressed =
       carried !== undefined
         ? carried.has(state.derived.id)

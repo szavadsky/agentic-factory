@@ -161,7 +161,6 @@ async function expireUnansweredSteer(
         concerns: [
           {
             kind: "debt",
-            calibration: "architect",
             text: `steer ${steer.id} is unanswered after a second boundary; its hold expired and held work resumed`,
             evidence: steer.relPath,
           },

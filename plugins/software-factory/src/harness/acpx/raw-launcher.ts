@@ -22,6 +22,9 @@ const realHome =
 const executable =
   executableArg ?? failLauncher("usage: <realHome> <executable> [args...]", 2);
 
+// Restore USERPROFILE: the enclosing acpx process ran with USERPROFILE aimed
+// at the factory-owned acpx home to read its generated config, and the agent
+// itself must get the user's real profile back.
 process.env.USERPROFILE = realHome;
 
 function spawnAgent(executablePath: string): ReturnType<typeof spawn> | Error {

@@ -1,6 +1,7 @@
 /** Repository, run and fallback configuration shapes. */
 
 import type { FindingSeverity } from "../../core/checks/findings.js";
+import type { Finding } from "../findings-types.js";
 import type { Repo } from "../../core/git/repo.js";
 import type { SandboxCommand } from "../../core/os/index.js";
 import type { SemaphoreDeclaration } from "../../core/semaphores-types.js";
@@ -408,6 +409,8 @@ export interface ConfigBundle {
   files?: ConfigFiles;
   /** Snapshot of per-layer content hashes at load, for per-turn reload. */
   hashes?: ConfigHashes;
+  /** Non-fatal warnings collected while loading the configuration layers. */
+  configWarnings?: Finding[];
 }
 
 /**

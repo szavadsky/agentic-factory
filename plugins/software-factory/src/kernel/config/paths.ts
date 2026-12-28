@@ -277,9 +277,7 @@ export function toLimits(configs: ConfigBundle): Limits {
     iterationWallMs:
       runLimits.iterationMinutes !== undefined
         ? Math.round(runLimits.iterationMinutes * 60_000)
-        : runLimits.wallMinutes
-          ? Math.round(runLimits.wallMinutes * 60_000)
-          : undefined,
+        : undefined,
     iterationUsd: runLimits.iterationUsd,
     ...(runLimits.wallMinutes !== undefined
       ? { launchWallMs: Math.round(runLimits.wallMinutes * 60_000) }

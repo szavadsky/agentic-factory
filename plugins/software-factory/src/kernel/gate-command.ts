@@ -4,9 +4,11 @@
  */
 import fs from "node:fs";
 import path from "node:path";
+import { logger } from "../core/logger.js";
 import { hostOs } from "../core/os/index.js";
 import type { HostPlatform } from "../core/os/types.js";
 import { type ProcessResult, runProcess } from "../core/proc.js";
+import { removeDirWithRetry } from "../core/remove-dir.js";
 import { newSeamId } from "../core/seam-marker.js";
 import {
   captureSeamTree,
@@ -15,8 +17,17 @@ import {
   trackSeamGroup,
 } from "../core/seam-processes.js";
 import { trackedEntryFor } from "../core/seam-registry.js";
+import { HOST_SPEED_MEASUREMENT_ENV } from "../core/host-speed.js";
+import {
+  encodeRunBudget,
+  RUN_BUDGET_ENV,
+  RUN_WAITS_PATH_ENV,
+} from "../core/run-budget.js";
+import type { RunBudget } from "../core/run-budget-types.js";
+import { TEST_DURATIONS_PATH_ENV } from "../core/test-durations.js";
 import { wasTerminated } from "../core/shutdown.js";
 import { errorMessage } from "../core/text.js";
+import { createGateWaitLog, resolveGateRunBudget } from "./gate-budget.js";
 import { withGateLoad } from "./gate-load.js";
 import { hostFault } from "./infra-gates.js";
 import type { CapturedGroup, SeamRoot } from "../core/types.js";
@@ -27,6 +38,7 @@ import type {
   GateOs,
 } from "./gates-types.js";
 import {
+  GATE_DEADLINE_ENV,
   gateDeadlineEnv,
   validWallSec,
   windowsOverrideSec,
@@ -51,6 +63,15 @@ export function gateTimeoutSec(
     validWallSec(gate.timeoutSec) ??
     GATE_TIMEOUT_SEC
   );
+}
+
+/** The wall a gate runs under: its computed budget when it has one, else its declared wall. */
+export function gateRunWallSec(
+  gate: Pick<GateConfig, "timeoutSec" | "windowsTimeoutSec">,
+  platform: HostPlatform = hostOs().platform,
+  budget?: RunBudget,
+): number {
+  return budget ? budget.limitMs / 1000 : gateTimeoutSec(gate, platform);
 }
 
 /**
@@ -112,6 +133,95 @@ function createGateEnvDirs(plan: GateEnvPlan["toCreate"]): void {
   }
 }
 
+function removeEmptyAncestors(dir: string, stopAt: string): void {
+  const root = path.resolve(stopAt);
+  let parent = path.dirname(path.resolve(dir));
+  while (parent !== root) {
+    const rel = path.relative(root, parent);
+    if (rel === "" || rel.startsWith("..") || path.isAbsolute(rel)) return;
+    try {
+      fs.rmdirSync(parent);
+    } catch (err) {
+      const code = (err as NodeJS.ErrnoException).code;
+      if (code === "ENOENT" || code === "ENOTEMPTY" || code === "EEXIST")
+        return;
+      logger.warn(
+        `[factory] could not remove empty gate env parent ${parent}: ${errorMessage(err)}`,
+      );
+      return;
+    }
+    parent = path.dirname(parent);
+  }
+}
+
+function isInsideRoot(root: string, target: string): boolean {
+  const rel = path.relative(root, target);
+  return rel !== "" && !rel.startsWith("..") && !path.isAbsolute(rel);
+}
+
+/**
+ * Verifies every segment from `root` to `dir` is a real directory (not a
+ * symlink or file) and that the resolved target stays strictly inside
+ * `realRoot`.
+ */
+function isRealDirInsideRoot(
+  root: string,
+  realRoot: string,
+  rel: string,
+  dir: string,
+  realpath: (target: string) => string,
+): boolean {
+  let current = root;
+  for (const part of rel.split(path.sep)) {
+    current = path.join(current, part);
+    if (!fs.lstatSync(current, { throwIfNoEntry: false })?.isDirectory()) {
+      return false;
+    }
+  }
+  return isInsideRoot(realRoot, realpath(dir));
+}
+
+/**
+ * Removes the worktree-relative directories a gate declared in `env` once the
+ * gate and its report reads have ended. Absolute values, escaping paths, `.`,
+ * symlinks (leaf or ancestor) and non-directory files are never deleted.
+ * Failures warn instead of masking the gate's verdict.
+ */
+export async function removeGateEnvDirs(
+  cwd: string,
+  gate: Pick<GateConfig, "id" | "env">,
+): Promise<void> {
+  const realpath = fs.realpathSync.native ?? fs.realpathSync;
+  const root = path.resolve(cwd);
+  let realRoot: string;
+  try {
+    realRoot = realpath(root);
+  } catch (err) {
+    const code = (err as NodeJS.ErrnoException).code;
+    if (code === "ENOENT" || code === "ENOTDIR") return;
+    logger.warn(
+      `[factory] gate "${gate.id}" could not resolve worktree root ${root}: ${errorMessage(err)}`,
+    );
+    return;
+  }
+  for (const declared of gateScratchDirs([gate])) {
+    const dir = path.resolve(root, declared);
+    const rel = path.relative(root, dir);
+    if (!isInsideRoot(root, dir)) continue;
+    try {
+      if (!isRealDirInsideRoot(root, realRoot, rel, dir, realpath)) continue;
+      await removeDirWithRetry(dir);
+      removeEmptyAncestors(dir, root);
+    } catch (err) {
+      const code = (err as NodeJS.ErrnoException).code;
+      if (code === "ENOENT" || code === "ENOTDIR") continue;
+      logger.warn(
+        `[factory] gate "${gate.id}" could not remove env dir ${dir}: ${errorMessage(err)}`,
+      );
+    }
+  }
+}
+
 /**
  * The directory names a gate declares in `env` that name something inside the
  * worktree. Absolute values, values that lexically escape the worktree, and
@@ -164,6 +274,8 @@ async function runGateInSeam(
   env: Record<string, string | undefined> | undefined,
   signal: AbortSignal | undefined,
   platform: HostPlatform,
+  budget?: RunBudget,
+  waitsPath?: string,
 ): Promise<{ result: ProcessResult; cleanup?: GateCleanupFailure }> {
   const seamId = newSeamId();
   let pgid: number | undefined;
@@ -177,7 +289,14 @@ async function runGateInSeam(
       env,
       signal,
       seam: seamId,
-      timeoutSec: gateTimeoutSec(gate, platform),
+      ...(budget
+        ? {
+            budget: {
+              limitMs: budget.limitMs,
+              ...(waitsPath ? { waitsPath } : {}),
+            },
+          }
+        : { timeoutSec: gateTimeoutSec(gate, platform) }),
       maxOutputBytes: GATE_CAPTURE_CAP,
       onSpawn: (pid) => {
         pgid = pid;
@@ -254,52 +373,95 @@ export async function runGateCommand(
   signal?: AbortSignal,
   os: GateOs = hostOs(),
 ): Promise<GateCommandRun> {
-  let roots: string[] = [cwd];
-  const { result: outcome, load } = await withGateLoad(async () => {
-    const plan = planGateEnv(cwd, gate.env);
-    roots = [...new Set([cwd, ...plan.roots])];
-    const scratch = os.shellScratchProblems();
-    if (scratch.length > 0) {
-      return {
-        result: {
-          code: 126,
-          stdout: "",
-          stderr: scratch.join("\n"),
-          timedOut: false,
-          aborted: false,
-          durationMs: 0,
-        },
-      };
-    }
-    try {
-      createGateEnvDirs(plan.toCreate);
-    } catch (error) {
-      // An env dir that cannot be created is an environment failure, not a
-      // verdict on the tree: report it as a command that could not start so
-      // callers record infra instead of rejecting the whole run.
-      return {
-        result: {
-          code: 126,
-          stdout: "",
-          stderr: errorMessage(error),
-          timedOut: false,
-          aborted: false,
-          durationMs: 0,
-        },
-      };
-    }
-    const platform = os.platform ?? hostOs().platform;
-    const env = {
-      ...plan.vars,
-      ...gateDeadlineEnv(gate, platform),
-      ...extraEnv,
-    };
-    return runGateInSeam(cwd, gate, command, env, signal, platform);
+  const platform = os.platform ?? hostOs().platform;
+  const resolved = await resolveGateRunBudget({
+    cwd,
+    gate,
+    command,
+    platform,
+    env: extraEnv,
   });
-  return {
-    result: outcome.result,
-    load,
-    roots,
-    ...(outcome.cleanup ? { cleanup: outcome.cleanup } : {}),
-  };
+  const waitLog = resolved ? createGateWaitLog() : undefined;
+  try {
+    let roots: string[] = [cwd];
+    const { result: outcome, load } = await withGateLoad(async () => {
+      const plan = planGateEnv(cwd, gate.env);
+      roots = [...new Set([cwd, ...plan.roots])];
+      const scratch = os.shellScratchProblems();
+      if (scratch.length > 0) {
+        return {
+          result: {
+            code: 126,
+            stdout: "",
+            stderr: scratch.join("\n"),
+            timedOut: false,
+            aborted: false,
+            durationMs: 0,
+          },
+        };
+      }
+      try {
+        createGateEnvDirs(plan.toCreate);
+      } catch (error) {
+        // An env dir that cannot be created is an environment failure, not a
+        // verdict on the tree: report it as a command that could not start so
+        // callers record infra instead of rejecting the whole run.
+        return {
+          result: {
+            code: 126,
+            stdout: "",
+            stderr: errorMessage(error),
+            timedOut: false,
+            aborted: false,
+            durationMs: 0,
+          },
+        };
+      }
+      const runtimeEnv = resolved
+        ? {
+            [GATE_DEADLINE_ENV]: undefined,
+            [RUN_BUDGET_ENV]: encodeRunBudget(resolved.budget),
+            [RUN_WAITS_PATH_ENV]: waitLog?.waitsPath,
+            [TEST_DURATIONS_PATH_ENV]: resolved.durationsPath,
+            ...(resolved.hostSpeed
+              ? {
+                  [HOST_SPEED_MEASUREMENT_ENV]: JSON.stringify(
+                    resolved.hostSpeed,
+                  ),
+                }
+              : {}),
+          }
+        : {
+            ...gateDeadlineEnv(gate, platform),
+            [RUN_BUDGET_ENV]: undefined,
+            [RUN_WAITS_PATH_ENV]: undefined,
+            [TEST_DURATIONS_PATH_ENV]: undefined,
+            [HOST_SPEED_MEASUREMENT_ENV]: undefined,
+          };
+      const env = {
+        ...plan.vars,
+        ...runtimeEnv,
+        ...extraEnv,
+      };
+      return runGateInSeam(
+        cwd,
+        gate,
+        command,
+        env,
+        signal,
+        platform,
+        resolved?.budget,
+        waitLog?.waitsPath,
+      );
+    });
+    return {
+      result: outcome.result,
+      load,
+      roots,
+      ...(outcome.cleanup ? { cleanup: outcome.cleanup } : {}),
+      ...(resolved ? { runBudget: resolved.budget } : {}),
+    };
+  } finally {
+    if (waitLog) fs.rmSync(waitLog.dir, { recursive: true, force: true });
+  }
 }

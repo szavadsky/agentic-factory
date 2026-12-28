@@ -1,7 +1,8 @@
-import { describe, expect, it } from "bun:test";
+import { describe, expect, it, spyOn } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
 import { probeAcpxAuth } from "../../src/harness/acpx/probe.js";
+import * as seamProcesses from "../../src/core/seam-processes.js";
 import type { AcpxRuntime } from "../../src/harness/acpx/turn/types.js";
 import { writeStubExecutable } from "../helpers/stub-exe.js";
 import { makeTmp } from "../helpers/tmp.js";
@@ -62,4 +63,80 @@ describe.skipIf(process.platform !== "win32")("acpx probe slots", () => {
       fs.rmSync(dir, { recursive: true, force: true });
     }
   }, 60_000);
+});
+
+describe("acpx probe folder cleanup retry", () => {
+  it("retries probe cwd removal after reaping so a pass is not turned into a failure", async () => {
+    const dir = makeTmp("acpx-probe-retry-");
+    const binary = writeStubExecutable(dir, "fake-acpx", "process.exit(0);\n");
+    const runtime: AcpxRuntime = {
+      id: "agent-a",
+      command: { binary, prefix: [] },
+      acpx: { agent: "agent-a" },
+      retention: "short",
+      sessionDir: dir,
+    };
+    const realRm = fs.promises.rm.bind(fs.promises);
+    let attempts = 0;
+    const rmSpy = spyOn(fs.promises, "rm").mockImplementation(
+      async (target, options) => {
+        if (String(target).includes("preflight-acpx-auth-")) {
+          attempts += 1;
+          if (attempts === 1) {
+            const err = Object.assign(new Error("busy"), { code: "EBUSY" });
+            throw err;
+          }
+        }
+        return await realRm(target, options);
+      },
+    );
+    const reapSpy = spyOn(seamProcesses, "reapGateProcesses");
+    try {
+      const outcome = await probeAcpxAuth(runtime, runtime.acpx, {
+        id: "model-ok",
+      });
+      expect(outcome).toEqual({ ok: true });
+      expect(attempts).toBe(2);
+      expect(reapSpy).toHaveBeenCalled();
+    } finally {
+      rmSpy.mockRestore();
+      reapSpy.mockRestore();
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it("still throws when probe cwd removal fails after retrying", async () => {
+    const dir = makeTmp("acpx-probe-retry-fail-");
+    const binary = writeStubExecutable(dir, "fake-acpx", "process.exit(0);\n");
+    const runtime: AcpxRuntime = {
+      id: "agent-a",
+      command: { binary, prefix: [] },
+      acpx: { agent: "agent-a" },
+      retention: "short",
+      sessionDir: dir,
+    };
+    const realRm = fs.promises.rm.bind(fs.promises);
+    let leaked: string | undefined;
+    let attempts = 0;
+    const rmSpy = spyOn(fs.promises, "rm").mockImplementation(
+      async (target, options) => {
+        if (String(target).includes("preflight-acpx-auth-")) {
+          leaked = String(target);
+          attempts += 1;
+          throw Object.assign(new Error("still busy"), { code: "EBUSY" });
+        }
+        return await realRm(target, options);
+      },
+    );
+    try {
+      await expect(
+        probeAcpxAuth(runtime, runtime.acpx, { id: "model-ok" }),
+      ).rejects.toThrow("still busy");
+      expect(attempts).toBe(2);
+    } finally {
+      rmSpy.mockRestore();
+      if (leaked) fs.rmSync(leaked, { recursive: true, force: true });
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
 });

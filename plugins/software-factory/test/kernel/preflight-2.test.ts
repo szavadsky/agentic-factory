@@ -23,13 +23,15 @@ function registerPreFlightPart9(): void {
       "flows:\n  just-implement:\n    steps:\n      - id: implement\n        prompt: implementer\n        alias: implementer\n        followUp: { mode: de-novo }\n      - id: resolve\n        prompt: steward\n        alias: steward\n",
     );
     try {
-      const err = await preflightRefusal(f.input);
-      expect(err.findings).toContainEqual({
-        file: path.join(f.repo.dir, ".factory", "process.yaml"),
-        key: "flows.just-implement.steps.implement.followUp",
-        message:
-          'step "implement" of flow "just-implement" declares a follow-up, but a trivial task implements in the front\'s session and never follows up',
-      });
+      const result = await preflight(f.input);
+      expect(result.findingWarnings).toContainEqual(
+        expect.objectContaining({
+          file: path.join(f.repo.dir, ".factory", "process.yaml"),
+          key: "flows.just-implement.steps.implement.followUp",
+          message:
+            'step "implement" of flow "just-implement" declares a follow-up, but a trivial task implements in the front\'s session and never follows up',
+        }),
+      );
     } finally {
       f.repo.cleanup();
     }
@@ -153,9 +155,36 @@ function registerPreFlightPart12(): void {
         ["fake", rejectModels("fake", ["ghost", "gone/model"])],
       ]);
       const err = await preflightRefusal({ ...f.input, harnesses });
-      const keys = err.findings.map((x) => x.key);
-      expect(keys).toContain("aliases.pm.model");
-      expect(keys).toContain("aliases.architect.fallbacks.0.model");
+      expect(err.findings).toContainEqual(
+        expect.objectContaining({
+          key: "aliases.pm",
+          message: expect.stringContaining('role "pm" has no usable leg'),
+        }),
+      );
+      expect(err.findings.map((x) => x.key)).toContain("aliases.pm.model");
+      expect(err.findings.map((x) => x.key)).not.toContain(
+        "aliases.architect.fallbacks.0.model",
+      );
+    } finally {
+      f.repo.cleanup();
+    }
+  });
+
+  it("warns about a fallback the harness does not list", async () => {
+    const f = await preflightFixture(
+      RUN_HEAD_NO_HIGHEST.replace(
+        "model: arch",
+        "model: arch, fallbacks: [{ model: gone/model }]",
+      ),
+    );
+    try {
+      const harnesses = new Map<string, Harness>([
+        ["fake", rejectModels("fake", ["gone/model"])],
+      ]);
+      const result = await preflight({ ...f.input, harnesses });
+      expect(result.findingWarnings).toContainEqual(
+        expect.objectContaining({ key: "aliases.architect.fallbacks.0.model" }),
+      );
     } finally {
       f.repo.cleanup();
     }
@@ -171,10 +200,18 @@ function registerPreFlightPart13(): void {
       ),
     );
     try {
+      const other = rejectModels("other", ["far"]);
+      const probe = other.probe!;
+      const seen: string[] = [];
+      other.probe = (model) => {
+        seen.push(model.id);
+        return probe(model);
+      };
       const harnesses = new Map(f.input.harnesses);
-      harnesses.set("other", rejectModels("other", ["far"]));
-      const err = await preflightRefusal({ ...f.input, harnesses });
-      expect(err.findings).toContainEqual(
+      harnesses.set("other", other);
+      const result = await preflight({ ...f.input, harnesses });
+      expect(seen).toContain("far");
+      expect(result.findingWarnings).toContainEqual(
         expect.objectContaining({
           key: "aliases.implementer.fallbacks.0.model",
           message:

@@ -54,7 +54,6 @@ function registerReviewFindingsCarryPart1(): void {
         concerns: [
           {
             kind: "debt",
-            calibration: "architect",
             text: "retry helper duplicates backoff",
             evidence: "src/z.ts:3",
           },

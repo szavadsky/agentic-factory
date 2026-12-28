@@ -6,15 +6,11 @@ import { childEnv } from "../../src/core/env.js";
 import { hostOs } from "../../src/core/os/index.js";
 import { newSeamId } from "../../src/core/seam-marker.js";
 import { trackSeamGroup } from "../../src/core/seam-processes.js";
+import { shellQuote } from "../../src/core/shell-quote.js";
 import { SPAWN_ALLOWANCE_MS } from "./host-latency.js";
 
 /** Base wait scaled by the host spawn allowance on loaded hosts. */
 const PROCESS_WAIT_MS = 5_000 + SPAWN_ALLOWANCE_MS;
-
-/** Single-quotes `value` as one shell word. */
-function quoteShell(value: string): string {
-  return `'${value.replaceAll("'", "'\\''")}'`;
-}
 
 /** One fixture process proven by its native pid and the host start token. */
 export interface OwnedProcess {
@@ -240,14 +236,14 @@ export function detachedCommand(command: string): string {
  * (Git Bash winpid on Windows) and stays live for 120s.
  */
 export function seamWorkerCommand(identityFile: string, cwd?: string): string {
-  const prefix = cwd !== undefined ? `cd ${quoteShell(cwd)}; ` : "";
+  const prefix = cwd !== undefined ? `cd ${shellQuote(cwd)}; ` : "";
   const inner = `${prefix}${shellNativePidCommand(identityFile)}; sleep 120`;
-  return `sh -c ${quoteShell(inner)}`;
+  return `sh -c ${shellQuote(inner)}`;
 }
 
 /** POSIX sh snippet writing this shell's native pid (Git Bash winpid on Windows). */
 export function shellNativePidCommand(file: string): string {
-  const target = quoteShell(file);
+  const target = shellQuote(file);
   return `if [ -r /proc/$$/winpid ]; then cat /proc/$$/winpid > ${target}; else printf '%s\\n' "$$" > ${target}; fi`;
 }
 

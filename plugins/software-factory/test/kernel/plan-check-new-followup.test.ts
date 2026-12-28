@@ -252,7 +252,6 @@ describe("plan-check new follow-up routing", () => {
     await writeTask(runtime, task("alpha", { milestone: "m1-shape" }));
     const concern = {
       kind: "risk",
-      calibration: "architect",
       text: "the gap spans the milestone",
     } as const;
     const id = recordedConcernId(concern);

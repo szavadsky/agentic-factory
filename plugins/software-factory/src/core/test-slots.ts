@@ -56,6 +56,10 @@ export const TEST_SLOT_HELD_ENV = "FACTORY_TEST_SLOT_HELD";
  * `TEST_SLOT_HELD_ENV` for its test workers.
  */
 export const TEST_SLOT_RUNNER_ENV = "FACTORY_TEST_SLOT_RUNNER";
+/** Overrides the exported CPU cap on workers for a test run. */
+export const GATE_CPUS_ENV = "FACTORY_GATE_CPUS";
+/** Caps the workers a single test run may use. */
+export const MAX_TEST_WORKERS = 6;
 
 /** The `tests-gate` semaphore's max in `.factory/repo.yaml`. */
 const DEFAULT_SLOTS = 2;
@@ -104,6 +108,24 @@ export function testSlotWaitMs(env: NodeJS.ProcessEnv): number {
 /** Workers one holder may run: an equal share of the cores, at least one. */
 export function workersPerSlot(cpus: number, slots: number): number {
   return Math.max(1, Math.floor(cpus / slots));
+}
+
+/** Exported CPU cap for test workers, when a positive safe integer. */
+function exportedWorkers(env: NodeJS.ProcessEnv): number | undefined {
+  const gateCpus = Number(env[GATE_CPUS_ENV]);
+  return Number.isSafeInteger(gateCpus) && gateCpus > 0 ? gateCpus : undefined;
+}
+
+/** Workers for one test run: a capped share of the host's CPUs and exported CPUs. */
+export function testWorkers(
+  env: NodeJS.ProcessEnv = process.env,
+  cpuCount: number = os.cpus().length,
+): number {
+  return Math.min(
+    MAX_TEST_WORKERS,
+    workersPerSlot(cpuCount, testSlotCount(env)),
+    exportedWorkers(env) ?? Number.POSITIVE_INFINITY,
+  );
 }
 
 /** The per-user slot directory, unless the environment names one. */

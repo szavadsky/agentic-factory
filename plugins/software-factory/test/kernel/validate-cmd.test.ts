@@ -3,6 +3,7 @@ import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { parse } from "shell-quote";
 import { makeTmp } from "../helpers/tmp.js";
 import {
   loadConfigs,
@@ -12,9 +13,10 @@ import {
 import {
   loadPromptLibrary,
   loadPrompts,
-  shellQuote,
   validateCmd,
 } from "../../src/kernel/prompts.js";
+import { hostOs } from "../../src/core/os/index.js";
+import { shellQuote } from "../../src/core/shell-quote.js";
 import type { ProcessConfig } from "../../src/kernel/types.js";
 import { runValidate, taskFile, writeFile } from "../helpers/validate.js";
 import { TEST_BOUNDARY } from "./helpers.js";
@@ -141,7 +143,7 @@ async function checksDebtClosedIdAgainstRecordPart1(worktree: string) {
   );
   fs.writeFileSync(
     path.join(raise, "outcome.yaml"),
-    `${VALID_OUTCOME}verdict: approve\nconcerns: [{kind: debt, calibration: architect, text: shim in the writer}]\n`,
+    `${VALID_OUTCOME}verdict: approve\nconcerns: [{kind: debt, text: shim in the writer}]\n`,
   );
   const close = path.join(records, "00002-i1-alpha-architect-r1");
   fs.mkdirSync(close, { recursive: true });
@@ -180,7 +182,7 @@ async function checksDebtClosedIdAgainstRecordPart2(
       "status: done",
       "summary: closed its own debt",
       "decision: continue",
-      "concerns: [{kind: debt, calibration: fyi, text: shim in the reader}]",
+      "concerns: [{kind: debt, text: shim in the reader}]",
       'debtClosed: [{id: "00002-i1-alpha-architect-r1#1", reason: "shim removed"}]',
       "",
     ].join("\n"),
@@ -205,17 +207,46 @@ function validateCmdPart1() {
 
   it("quotes a build path or runtime path with spaces", () => {
     expect(validateCmd("/tmp/with space/bin/factory.ts")).toBe(
-      `${shellQuote(process.execPath)} "/tmp/with space/bin/factory.ts" validate`,
+      `${shellQuote(process.execPath)} '/tmp/with space/bin/factory.ts' validate`,
     );
     expect(
       validateCmd("/tmp/with space/bin/factory.ts", "/tmp/my bun/bun"),
-    ).toBe('"/tmp/my bun/bun" "/tmp/with space/bin/factory.ts" validate');
+    ).toBe("'/tmp/my bun/bun' '/tmp/with space/bin/factory.ts' validate");
   });
 
   it("carries the run config path when one is given", () => {
     expect(validateCmd("/bin/factory.ts", "/bin/bun", "/tmp/my run.yaml")).toBe(
-      '/bin/bun /bin/factory.ts validate --run-config "/tmp/my run.yaml"',
+      "/bin/bun /bin/factory.ts validate --run-config '/tmp/my run.yaml'",
     );
+  });
+
+  it("quotes Windows paths and shell metacharacters as one literal shell word", () => {
+    expect(shellQuote("C:\\Program Files\\factory")).toBe(
+      "'C:\\Program Files\\factory'",
+    );
+    const winPath = "C:\\Users\\O'Brien\\bin\\factory.ts";
+    expect(shellQuote(winPath)).toBe(
+      `"C:\\\\Users\\\\O'Brien\\\\bin\\\\factory.ts"`,
+    );
+    const word = [
+      "C:\\Program Files\\factory",
+      `"it's"`,
+      "$HOME",
+      "`whoami`",
+      "!",
+      "a;b&c|d",
+    ].join(" ");
+    for (const target of [winPath, word]) {
+      const quoted = shellQuote(target);
+      expect(parse(quoted)).toEqual([target]);
+      const spec = hostOs().shell(`printf '%s' ${quoted}`);
+      const result = spawnSync(spec.executable, spec.args, {
+        encoding: "utf8",
+        env: { ...process.env, ...spec.env },
+      });
+      expect(result.status).toBe(0);
+      expect(result.stdout).toBe(target);
+    }
   });
 
   it("fills every render as a default; an explicit var wins", () => {

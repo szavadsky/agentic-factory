@@ -3,7 +3,6 @@ import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { suiteTimeoutSecFromGateDeadline } from "../../scripts/run-tests-cached-core.js";
-import { DEFAULT_SUITE_TIMEOUT_SEC } from "../../scripts/run-tests-wall.js";
 import { GATE_DEADLINE_ENV } from "../../src/kernel/gates-deadline.js";
 import {
   HIT,
@@ -84,14 +83,14 @@ describe("run-tests-cached gate deadline", () => {
     return Number(fs.readFileSync(file, "utf8").trim());
   }
 
-  it("admits work beyond the default suite timeout inside a larger gate deadline on a forced miss", () => {
+  it("admits work inside a larger gate deadline on a forced miss with the computed suite limit", () => {
     const pkg = observerPackage();
     const cache = makeTmp("turbo-cache-");
     const junit = path.join(makeTmp("junit-"), "junit.xml");
     const run = runWithDeadline(pkg, cache, junit, deadlineEnv(2_400_000));
     expect(run.code).toBe(0);
     expect(run.output).toMatch(MISS);
-    expect(observedTimeout(pkg)).toBeGreaterThan(DEFAULT_SUITE_TIMEOUT_SEC);
+    expect(run.output).toContain("tests gate: run budget ");
     expect(observedTimeout(pkg)).toBeLessThanOrEqual(2400);
     const hit = runWithDeadline(pkg, cache, junit, deadlineEnv(2_500_000));
     expect(hit.code).toBe(0);

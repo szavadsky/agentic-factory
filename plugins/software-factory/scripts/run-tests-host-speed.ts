@@ -1,7 +1,8 @@
 /**
- * Host speed wiring for the tests gate runner: measures once at run start,
- * writes the JSON record, logs one summary line, and re-measures after a
- * timeout so the retry or subsequent reader sees current host load.
+ * Host speed wiring for the tests gate runner: publishes the initial measurement
+ * (seeded or measured once at run start), writes the JSON record, logs one
+ * summary line, and re-measures after a timeout so the retry or subsequent
+ * reader sees current host load.
  */
 import path from "node:path";
 import {
@@ -31,15 +32,24 @@ export interface RunnerHostSpeed {
 /**
  * Creates the runner's host-speed tracker rooted at `scratchDir`. Measurements
  * persist to `outputPath` when declared, otherwise `scratchDir/host-speed.json`.
+ * When `seed` is provided, the first measurement uses it; timeout-driven
+ * re-measurements always perform a fresh measurement.
  */
 export function createRunnerHostSpeed(
   scratchDir: string,
   outputPath: string | undefined = declaredHostSpeedPath(),
+  seed?: HostSpeedMeasurement,
 ): RunnerHostSpeed {
   const recordPath = outputPath ?? path.join(scratchDir, "host-speed.json");
-  const tracker = createHostSpeedTracker(() =>
-    measureHostSpeed({ scratchRoot: scratchDir }),
-  );
+  let seedMeasurement = seed;
+  const tracker = createHostSpeedTracker(async () => {
+    if (seedMeasurement !== undefined) {
+      const measurement = seedMeasurement;
+      seedMeasurement = undefined;
+      return measurement;
+    }
+    return measureHostSpeed({ scratchRoot: scratchDir });
+  });
 
   function publish(
     measurement: HostSpeedMeasurement,
@@ -58,6 +68,7 @@ export function createRunnerHostSpeed(
       return publish(await tracker.current());
     },
     async remeasureAfterTimeout(): Promise<HostSpeedMeasurement> {
+      seedMeasurement = undefined;
       tracker.recordTimeout();
       return publish(await tracker.current(), "timeout");
     },

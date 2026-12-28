@@ -12,7 +12,6 @@
  * least one host slot unblocked by slow suites without increasing total
  * host concurrency or changing the claim file format.
  */
-import os from "node:os";
 import path from "node:path";
 import { hostOs } from "../src/core/os/index.js";
 import {
@@ -23,10 +22,8 @@ import {
   testSlotCount,
   testSlotDir,
   testSlotWaitMs,
-  workersPerSlot,
 } from "../src/core/test-slots.js";
 import type { SlotRelease } from "../src/core/test-slots-types.js";
-import { GATE_CPUS_ENV } from "../src/kernel/gates-cpus.js";
 import { GATE_DEADLINE_ENV } from "../src/kernel/gates-deadline.js";
 import { recordSlotRefusal } from "./run-tests-slot-refusal.js";
 
@@ -47,16 +44,6 @@ const SLOT_WAIT_ANNOUNCE_MS = 10_000;
 export const SLOT_RUN_RESERVE_MS = 240_000;
 
 /**
- * Hard cap on parallel test workers per slot. Two concurrent slots at 10
- * workers each oversubscribed this 20-thread (10-core) host (peak load 38.4,
- * paired fast wall 106.4-113.6s); capping at 6 keeps two slots at 12 workers
- * total (peak load 21.0, paired fast wall 85.5-85.6s, single idle 50.9s vs
- * 51.2s at 10), leaving headroom for other gates, agent turns, and each
- * worker's temp repo in tmpfs.
- */
-export const MAX_TEST_WORKERS = 6;
-
-/**
  * Positive finite number from an environment variable, or undefined when
  * absent, blank, or invalid.
  */
@@ -71,31 +58,13 @@ function positiveEnvNumber(
 }
 
 /**
- * The CPU budget exported by an outer gate, when it is a positive integer.
+ * Positive gate deadline timestamp in milliseconds from the environment, or
+ * undefined when absent, blank, or invalid.
  */
-function exportedWorkers(env: NodeJS.ProcessEnv): number | undefined {
-  const raw = env[GATE_CPUS_ENV];
-  if (raw === undefined) return undefined;
-  const workers = Number(raw);
-  return Number.isSafeInteger(workers) && workers > 0 ? workers : undefined;
-}
-
-/**
- * Parallel test workers. The cap is one slot's share of the cores, so a full
- * pool never oversubscribes the host; the gate's exported CPU budget can lower
- * it but never raise it. Also caps at `MAX_TEST_WORKERS` to prevent
- * concurrent slots and subprocess-heavy tests from oversubscribing the host
- * or exhausting small tmpfs.
- */
-export function testWorkers(
+export function gateDeadlineMs(
   env: NodeJS.ProcessEnv = process.env,
-  cpuCount: number = os.cpus().length,
-): number {
-  return Math.min(
-    MAX_TEST_WORKERS,
-    workersPerSlot(cpuCount, testSlotCount(env)),
-    exportedWorkers(env) ?? Number.POSITIVE_INFINITY,
-  );
+): number | undefined {
+  return positiveEnvNumber(env, GATE_DEADLINE_ENV);
 }
 
 /**
@@ -121,7 +90,7 @@ export function slotWaitBudgetMs(
   if (positiveEnvNumber(env, TEST_SLOT_WAIT_ENV) !== undefined) {
     return testSlotWaitMs(env);
   }
-  const gateDeadlineAtMs = positiveEnvNumber(env, GATE_DEADLINE_ENV);
+  const gateDeadlineAtMs = gateDeadlineMs(env);
   if (gateDeadlineAtMs !== undefined) {
     return Math.max(0, gateDeadlineAtMs - nowMs - SLOT_RUN_RESERVE_MS);
   }
@@ -140,7 +109,7 @@ export function remainingSuiteTimeoutSec(
   env: NodeJS.ProcessEnv = process.env,
   nowMs: number = Date.now(),
 ): number {
-  const gateDeadlineAtMs = positiveEnvNumber(env, GATE_DEADLINE_ENV);
+  const gateDeadlineAtMs = gateDeadlineMs(env);
   if (gateDeadlineAtMs === undefined) return suiteTimeoutSec;
   const remainingSec = Math.max(0.001, (gateDeadlineAtMs - nowMs) / 1000);
   return Math.min(suiteTimeoutSec, Number(remainingSec.toFixed(3)));

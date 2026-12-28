@@ -63,7 +63,6 @@ describe("gate-identity-ledger: unresolved seam cleanup", () => {
       await store.ensureLayout();
       const concern = {
         kind: "risk" as const,
-        calibration: "architect" as const,
         text: "slow gate e2e is red",
         evidence: "e2e",
       };

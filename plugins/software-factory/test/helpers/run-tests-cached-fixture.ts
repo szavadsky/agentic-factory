@@ -1,7 +1,7 @@
 import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
-import { loadSuites, type TestSuite } from "../../scripts/test-suites.js";
+import { loadSuites, type TestSuite } from "../../src/core/test-suites.js";
 import { linkDir } from "./dir-link.js";
 import { makeTmp } from "./tmp.js";
 

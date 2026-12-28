@@ -7,6 +7,7 @@ import {
   acquireLease,
   readLeaseStoreStatus,
 } from "../../src/core/lease-store.js";
+import { readLine, spawnBun, waitFor } from "../helpers/lease-process.js";
 import { hostOs } from "../../src/core/os/index.js";
 import { statusSchema } from "../../src/kernel/status-schema.js";
 import { collectStatus } from "../../src/kernel/status.js";
@@ -24,77 +25,6 @@ function makeTempDir(prefix = "lease-proc-"): string {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), prefix));
   tempDirs.push(dir);
   return dir;
-}
-
-function spawnBun(
-  script: string,
-  env: Record<string, string | undefined> = {},
-): ReturnType<typeof Bun.spawn> {
-  const child = Bun.spawn([process.execPath, "-e", script], {
-    stdin: "pipe",
-    stdout: "pipe",
-    stderr: "pipe",
-    env: { ...process.env, ...env },
-  });
-  spawned.push(child);
-  return child;
-}
-
-async function readLine(
-  stream: ReadableStream<Uint8Array>,
-  prefix: string,
-  timeoutMs = 10_000,
-): Promise<string> {
-  const reader = stream.getReader();
-  const decoder = new TextDecoder();
-  let buf = "";
-  const deadline = Date.now() + timeoutMs;
-  try {
-    for (;;) {
-      const nl = buf.indexOf("\n");
-      if (nl >= 0) {
-        const line = buf.slice(0, nl).trim();
-        buf = buf.slice(nl + 1);
-        if (line.startsWith(prefix)) return line;
-        continue;
-      }
-      const remaining = deadline - Date.now();
-      if (remaining <= 0) {
-        throw new Error(`timed out waiting for "${prefix}" (got: ${buf})`);
-      }
-      const result = await Promise.race([
-        reader.read(),
-        new Promise<{ done: true; value: undefined }>((resolve) =>
-          setTimeout(
-            () => resolve({ done: true, value: undefined }),
-            remaining,
-          ),
-        ),
-      ]);
-      if (result.done || !result.value) {
-        throw new Error(`stream ended before "${prefix}" (got: ${buf})`);
-      }
-      buf += decoder.decode(result.value, { stream: true });
-    }
-  } finally {
-    reader.releaseLock();
-  }
-}
-
-async function waitFor<T>(
-  check: () => T | undefined,
-  label: string,
-  timeoutMs = 5_000,
-): Promise<T> {
-  const deadline = Date.now() + timeoutMs;
-  for (;;) {
-    const value = check();
-    if (value !== undefined) return value;
-    if (Date.now() >= deadline) {
-      throw new Error(`timed out waiting for ${label}`);
-    }
-    await new Promise((resolve) => setTimeout(resolve, 15));
-  }
 }
 
 afterEach(async () => {
@@ -123,7 +53,7 @@ describe("lease store with real processes", () => {
       console.log("HELD:" + process.pid);
       setInterval(() => {}, 60_000);
     `;
-    const holder = spawnBun(holderScript);
+    const holder = spawnBun(holderScript, spawned);
     const heldLine = await readLine(
       holder.stdout as ReadableStream<Uint8Array>,
       "HELD:",
@@ -168,6 +98,7 @@ describe("lease store with real processes", () => {
     const dbPath = path.join(makeTempDir(), "leases.sqlite");
     const sleeper = spawnBun(
       "console.log('READY'); setInterval(() => {}, 60_000);",
+      spawned,
     );
     await readLine(sleeper.stdout as ReadableStream<Uint8Array>, "READY");
 
@@ -214,7 +145,7 @@ describe("lease store with real processes", () => {
       console.log("ACQUIRED:" + lease.id);
     `;
     expect(hostOs().isProcessAlive(sleeper.pid)).toBe(true);
-    const acquirer = spawnBun(acquirerScript);
+    const acquirer = spawnBun(acquirerScript, spawned);
     await readLine(acquirer.stdout as ReadableStream<Uint8Array>, "ACQUIRED:");
     expect(await acquirer.exited).toBe(0);
     expect(hostOs().isProcessAlive(sleeper.pid)).toBe(true);
@@ -236,9 +167,9 @@ describe("lease store with real processes", () => {
       await new Promise((resolve) => setTimeout(resolve, 60));
       console.log("DONE:" + lease.id);
     `;
-    const p1 = spawnBun(makeWorker(["alpha", "beta"]));
-    const p2 = spawnBun(makeWorker(["beta", "gamma"]));
-    const p3 = spawnBun(makeWorker(["gamma", "alpha"]));
+    const p1 = spawnBun(makeWorker(["alpha", "beta"]), spawned);
+    const p2 = spawnBun(makeWorker(["beta", "gamma"]), spawned);
+    const p3 = spawnBun(makeWorker(["gamma", "alpha"]), spawned);
 
     const [c1, c2, c3] = await Promise.all([p1.exited, p2.exited, p3.exited]);
     expect([c1, c2, c3]).toEqual([0, 0, 0]);
@@ -283,10 +214,10 @@ describe("lease store with real processes", () => {
       record("release");
     `;
 
-    const pTwo = spawnBun(workerScript("two", 2, cfgTwo));
+    const pTwo = spawnBun(workerScript("two", 2, cfgTwo), spawned);
     await readLine(pTwo.stdout as ReadableStream<Uint8Array>, "HELD:two");
 
-    const pOne = spawnBun(workerScript("one", 1, cfgOne));
+    const pOne = spawnBun(workerScript("one", 1, cfgOne), spawned);
     const prevLeaseEnv = process.env.FACTORY_LEASE_DB;
     process.env.FACTORY_LEASE_DB = dbPath;
     try {

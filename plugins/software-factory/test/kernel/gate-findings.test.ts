@@ -207,7 +207,8 @@ describe("gate env values", () => {
       const absolute = `${path.join(root, "absolute")}/`;
       const gate = {
         id: "env",
-        command: 'printf "%s\\n%s\\n" "$ABS_DIR" "$REL_DIR" > env.txt',
+        command:
+          'test -d "$REL_DIR" && printf "%s\\n%s\\n" "$ABS_DIR" "$REL_DIR" > env.txt',
         env: { ABS_DIR: absolute, REL_DIR: "relative" },
       };
       const [run] = await runGates(runtimeWith(root, [gate]), root);
@@ -218,7 +219,27 @@ describe("gate env values", () => {
         .split("\n");
       expect(lines[0]).toBe(absolute);
       expect(lines[1]).toBe(path.join(root, "relative"));
-      expect(fs.statSync(path.join(root, "relative")).isDirectory()).toBe(true);
+      expect(fs.existsSync(path.join(root, "relative"))).toBe(false);
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  it("reads a report written inside a gate env dir and removes the dir on failure too", async () => {
+    const root = makeTmp("gate-env-report-");
+    try {
+      const gate = {
+        id: "unit",
+        command:
+          'printf \'%s\\n\' \'<?xml version="1.0"?><testsuites tests="1" failures="1" errors="0"><testsuite name="s" tests="1" failures="1" errors="0"><testcase name="t"><failure message="boom"/></testcase></testsuite></testsuites>\' > "$TMPDIR/junit.xml"; exit 1',
+        env: { TMPDIR: ".cache/gate" },
+        format: { junit: ".cache/gate/junit.xml" },
+      };
+      const [run] = await runGates(runtimeWith(root, [gate]), root);
+      expect(run!.ok).toBe(false);
+      expect(run!.summary).toContain("1 failing");
+      expect(fs.existsSync(path.join(root, ".cache/gate"))).toBe(false);
+      expect(fs.existsSync(path.join(root, ".cache"))).toBe(false);
     } finally {
       fs.rmSync(root, { recursive: true, force: true });
     }

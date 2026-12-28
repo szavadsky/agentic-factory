@@ -40,13 +40,11 @@ import {
 
 const e2eConcern = {
   kind: "risk" as const,
-  calibration: "architect" as const,
   text: "slow gate e2e is red",
   evidence: "e2e",
 };
 const ownerConcern = {
   kind: "risk" as const,
-  calibration: "architect" as const,
   text: "existing open owner",
   evidence: "e2e",
 };

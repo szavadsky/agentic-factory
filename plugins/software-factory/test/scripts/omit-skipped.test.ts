@@ -1,5 +1,5 @@
 import { describe, expect, it } from "bun:test";
-import { omitSkipped } from "../../scripts/test-suites.js";
+import { omitSkipped } from "../../src/core/test-suites.js";
 
 describe("omitSkipped", () => {
   it("drops a file whose repo-relative path ends with a skipped entry and keeps the rest", () => {

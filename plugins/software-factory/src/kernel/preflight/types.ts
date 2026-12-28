@@ -13,6 +13,7 @@ import type {
   GoalRoots,
   LaunchTarget,
   LaunchTargetKind,
+  SlowFastMode,
 } from "../types.js";
 import type { TaskWorktreeHeal } from "../worktree/types.js";
 import type { pinGateSchema } from "./pin.js";
@@ -45,6 +46,8 @@ export interface PreflightInput {
   harnesses: ReadonlyMap<string, Harness>;
   /** Resolved harness executables; omitted skips the binary check. */
   binaries?: Record<string, string | undefined>;
+  /** This launch's resolved slow/fast mode; omitted resolves from run config. */
+  slowFastMode?: SlowFastMode;
   /** Tests may skip the scratch-worktree gate run. */
   baseGates?: boolean;
 }
@@ -65,6 +68,8 @@ export interface PreflightResult {
   bases?: Promise<BaselineResult[]>;
   /** Probe failures that do not refuse the launch; the chain stays as configured. */
   warnings: PreflightWarning[];
+  /** Non-blocking lint findings: unknown keys, dead optional legs, uncertain probes. */
+  findingWarnings?: Finding[];
   /** The launch shape preflight resolved and reported. */
   launchShape?: LaunchShape;
   /** Task worktrees found detached at their branch tip and reattached before dispatch. */
@@ -91,6 +96,8 @@ export interface NonModelInput {
   target?: LaunchTarget;
   /** Goal directory for launch prompt defaults when prompt layers are checked. */
   goalDir?: string;
+  /** This launch's resolved slow/fast mode; omitted resolves from run config. */
+  slowFastMode?: SlowFastMode;
   /**
    * Harnesses a launch must find an executable for, mapped to the resolved
    * executable. The map's keys are the check's harness list: both callers name
@@ -129,10 +136,44 @@ export interface LegProbeInput {
   binaries?: Record<string, string | undefined>;
   /** Harnesses whose executable could not be found, already known by the caller. */
   unavailable?: ReadonlySet<string>;
+  /** This launch's resolved slow/fast mode; omitted resolves from run config. */
+  slowFastMode?: SlowFastMode;
 }
 
 export interface LegProbeResult {
   findings: Finding[];
   /** Auth probe failures, one per leg; none refuses the launch. */
   warnings: PreflightWarning[];
+}
+
+/** The active flow's static references, before model probes. */
+export interface EffectiveFlow {
+  /** Refs needed by the active flow. */
+  needed: Map<string, string>;
+  /** The alias refs active for this launch's slow/fast mode. */
+  activeRefs: Set<string>;
+}
+
+/** A prompt reference required by the active flow and its active status. */
+export interface RequiredPrompt {
+  ref: string;
+  active: boolean;
+}
+
+/** Static harness legs available to a launch alias, and why any legs are dead. */
+export interface AliasStaticLegs {
+  /** Harnesses reachable through the alias's static legs. */
+  harnesses: string[];
+  /** Why each statically dead leg was excluded, keyed by leg. */
+  deadReasons: string[];
+}
+
+/** Findings and blocked/dead legs from static role checks. */
+export interface StaticRoleResult {
+  /** Non-blocking lint findings from static role checks. */
+  findings: Finding[];
+  /** Harnesses blocked by static role configuration. */
+  blockedHarnesses: Set<string>;
+  /** Statically dead legs. */
+  staticDead: Set<string>;
 }

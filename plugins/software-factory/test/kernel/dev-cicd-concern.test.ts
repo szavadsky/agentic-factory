@@ -74,7 +74,6 @@ describe("dev CI/CD concern schemas", () => {
           concerns: [
             {
               kind: "risk",
-              calibration: "architect",
               text: "CI/CD workflow is failing on main",
             },
           ],
@@ -325,7 +324,6 @@ describe("dev CI/CD concern pure state", () => {
           concerns: [
             {
               kind: "risk",
-              calibration: "architect",
               text: "CI failure needs architectural investigation",
             },
           ],

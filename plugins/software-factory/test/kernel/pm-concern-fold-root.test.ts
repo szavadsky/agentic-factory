@@ -128,11 +128,7 @@ async function concernTurn(
   harness.script(
     async (req, ctx) => {
       seen.folder = folderOf(req.prompt);
-      seen.shown = shownText(
-        seen.folder,
-        "concerns.md",
-        `- ${id} [risk/architect]: `,
-      );
+      seen.shown = shownText(seen.folder, "concerns.md", `- ${id} [risk]: `);
       seen.file = answer(runtime, write, id, quoteOf(seen.shown));
       const delivered = outcome({ summary: "judged the concern" });
       ctx.writeOutcome(delivered);

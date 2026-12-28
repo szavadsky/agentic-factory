@@ -125,9 +125,7 @@ function scriptDecider(
           ...(concern === undefined
             ? {}
             : {
-                concerns: [
-                  { kind: "risk", calibration: "architect", text: concern },
-                ],
+                concerns: [{ kind: "risk", text: concern }],
               }),
         }),
       );

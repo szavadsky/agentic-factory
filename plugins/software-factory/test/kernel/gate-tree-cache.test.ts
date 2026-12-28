@@ -3,6 +3,7 @@ import fs from "node:fs";
 import path from "node:path";
 import yaml from "yaml";
 import { commitAll } from "../../src/core/git/commit.js";
+import { shellQuote } from "../../src/core/shell-quote.js";
 import { fakeTurnResult } from "../../src/harness/fake/index.js";
 import { checkBase } from "../../src/kernel/baseline.js";
 import { judgeGoalHead } from "../../src/kernel/integrate.js";
@@ -27,10 +28,8 @@ import {
 } from "./s2-helpers.js";
 import { outcome } from "./test-env.js";
 
-const quote = (value: string): string => `'${value}'`;
-
 function greenCommand(probe: Probe): string {
-  return `echo run >> ${quote(probe.count)}`;
+  return `echo run >> ${shellQuote(probe.count)}`;
 }
 
 /** The task's checks records, in record order. */
@@ -89,7 +88,7 @@ describe("tree-keyed task gate reuse", () => {
     const probe = makeProbe("factory-tree-inherited-");
     const { repo, goal } = setupFlowRepo({
       gates: [
-        { id: "red", command: `echo run >> ${quote(probe.count)}; false` },
+        { id: "red", command: `echo run >> ${shellQuote(probe.count)}; false` },
       ],
     });
     try {
@@ -250,7 +249,7 @@ describe("cross-step reuse under a pre-existing red", () => {
     const probe = makeProbe("factory-inherited-head-");
     const { repo, goal } = setupFlowRepo({
       gates: [
-        { id: "red", command: `echo run >> ${quote(probe.count)}; false` },
+        { id: "red", command: `echo run >> ${shellQuote(probe.count)}; false` },
       ],
     });
     try {

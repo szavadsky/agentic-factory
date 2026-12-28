@@ -3,10 +3,19 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { parse as parseYaml } from "yaml";
+import { schemaCheck } from "../../src/schema-check.js";
+import { recordedConcernId } from "../../src/core/concerns.js";
+import { OUTCOME_CONTRACT_VERSION } from "../../src/kernel/types/outcome.js";
 import { FakeHarness, fakeTurnResult } from "../../src/harness/fake/index.js";
 import { runAgentTurn } from "../../src/kernel/agent.js";
+import {
+  deriveConcerns,
+  undisposedConcerns,
+} from "../../src/kernel/concern-dispositions.js";
 import { resolveTurn } from "../../src/kernel/flow-context.js";
+import { forwardedConcerns } from "../../src/kernel/context-pack/misc.js";
 import { recoverLaunch } from "../../src/kernel/recovery.js";
+import { openConcernEntries } from "../../src/kernel/status-triage.js";
 import { type KernelRuntime, outcomeSchema } from "../../src/kernel/types.js";
 import { setupAgentRuntime } from "./agent-runtime-fixtures.js";
 import { recordStart } from "./helpers.js";
@@ -22,6 +31,7 @@ import {
 import { makeRuntime, setupFlowRepo } from "./s2-helpers.js";
 
 const WITHHELD = "<records root withheld>";
+const PACKAGE_ROOT = path.join(import.meta.dir, "..", "..");
 
 /** Scripts one turn that writes `outcome` where the instruction asks. */
 function deliver(fake: FakeHarness, summary: string): void {
@@ -236,7 +246,7 @@ describe("recovery of a folder-delivered outcome", () => {
       runtime.store.pathOf({ area: "goal", rel: "code-map.md" }),
       "- src — two files\n",
     );
-    return runtime;
+    return { runtime, repo };
   }
 
   const startScout = (runtime: KernelRuntime, iteration: number) =>
@@ -249,18 +259,19 @@ describe("recovery of a folder-delivered outcome", () => {
       }),
     );
 
-  function deliverToFolder(runtime: KernelRuntime, outcomePath: string): void {
+  function deliverToFolder(
+    runtime: KernelRuntime,
+    outcomePath: string,
+    outcome = "status: done\nsummary: mapped the checkout\nconcerns: []\nforward: []\n",
+  ): void {
     const session = launchSession(runtime, { step: "scout", outcomePath });
     expect(session.outcomePath).not.toBe(outcomePath);
     fs.mkdirSync(path.dirname(session.outcomePath), { recursive: true });
-    fs.writeFileSync(
-      session.outcomePath,
-      "status: done\nsummary: mapped the checkout\nconcerns: []\nforward: []\n",
-    );
+    fs.writeFileSync(session.outcomePath, outcome);
   }
 
   it("adopts a killed non-granted ingestion turn's folder outcome", async () => {
-    const runtime = await stagedScout();
+    const { runtime, repo } = await stagedScout();
     const turn = await startScout(runtime, 1);
     deliverToFolder(runtime, turn.outcomePath);
     expect(await recoverLaunch(runtime)).toBe(1);
@@ -268,13 +279,25 @@ describe("recovery of a folder-delivered outcome", () => {
     expect(adopted?.ok).toBe(true);
     expect(adopted?.stop).toEqual({ kind: "done" });
     expect(adopted?.outcome?.summary).toBe("mapped the checkout");
+    expect(adopted?.outcome?.version).toBe(OUTCOME_CONTRACT_VERSION);
+    const outcomeFile = runtime.store.records.file(adopted!, "outcome.yaml");
+    expect(
+      (parseYaml(fs.readFileSync(outcomeFile, "utf8")) as { version?: unknown })
+        .version,
+    ).toBe(OUTCOME_CONTRACT_VERSION);
+    const gate = await schemaCheck({
+      packageRoot: PACKAGE_ROOT,
+      artifactRoot: repo.dir,
+    });
+    expect(gate.code).toBe(0);
+    expect(gate.out.join("\n")).not.toContain("legacy unversioned outcome");
     expect(fs.readFileSync(turn.outcomePath, "utf8")).toContain(
       "mapped the checkout",
     );
   });
 
   it("never adopts an earlier turn's folder outcome for a turn killed before delivering", async () => {
-    const runtime = await stagedScout();
+    const { runtime } = await stagedScout();
     const first = await startScout(runtime, 1);
     await startScout(runtime, 2);
     deliverToFolder(runtime, first.outcomePath);
@@ -284,5 +307,42 @@ describe("recovery of a folder-delivered outcome", () => {
     const killed = records.find((record) => record.iteration === 2);
     expect(killed?.stop).toEqual({ kind: "infra", cause: "crash" });
     expect(killed?.outcome).toBeUndefined();
+  });
+
+  it("keeps an adopted legacy fyi concern not open after stamping version 2", async () => {
+    const { runtime, repo } = await stagedScout();
+    const turn = await startScout(runtime, 1);
+    const concernText = "legacy fyi note";
+    const concernId = recordedConcernId({ kind: "risk", text: concernText });
+    deliverToFolder(
+      runtime,
+      turn.outcomePath,
+      `status: done\nsummary: mapped the checkout\nconcerns:\n  - kind: risk\n    calibration: fyi\n    text: ${concernText}\nforward: []\n`,
+    );
+    expect(await recoverLaunch(runtime)).toBe(1);
+    const [adopted] = await runtime.store.listRecords();
+    expect(adopted?.outcome?.version).toBe(OUTCOME_CONTRACT_VERSION);
+    const outcomeFile = runtime.store.records.file(adopted!, "outcome.yaml");
+    const raw = fs.readFileSync(outcomeFile, "utf8");
+    expect(raw).toContain(`version: ${OUTCOME_CONTRACT_VERSION}`);
+    expect(raw).not.toContain("calibration");
+    const parsed = parseYaml(raw) as {
+      concerns: { kind: string; text: string; calibration?: unknown }[];
+    };
+    expect(parsed.concerns.length).toBe(1);
+    expect(parsed.concerns[0]?.text).toBe(concernText);
+    expect(parsed.concerns[0]?.calibration).toBeUndefined();
+    const derived = deriveConcerns([adopted!]).concerns.get(concernId);
+    expect(derived?.text).toBe(concernText);
+    expect(derived?.open).toBe(false);
+    expect(undisposedConcerns([adopted!])).toEqual([]);
+    expect(forwardedConcerns([adopted!])).toEqual([]);
+    expect(openConcernEntries([adopted!])).toEqual([]);
+    const gate = await schemaCheck({
+      packageRoot: PACKAGE_ROOT,
+      artifactRoot: repo.dir,
+    });
+    expect(gate.code).toBe(0);
+    expect(gate.out.join("\n")).not.toContain("legacy unversioned outcome");
   });
 });

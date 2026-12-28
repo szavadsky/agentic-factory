@@ -21,7 +21,8 @@ import type {
   InvocationSchemaContract,
   InvocationSchemaEntry,
 } from "../invocation-schema-types.js";
-import { type PromptLibrary, shellQuote } from "../prompts.js";
+import type { PromptLibrary } from "../prompts.js";
+import { shellQuote } from "../../core/shell-quote.js";
 import { MAIN_ARCHITECT } from "../tasks.js";
 import type { GoalPaths, KernelRuntime, RecordStart } from "../types.js";
 import { renderPreparedAsk } from "./launch-folder-ask.js";

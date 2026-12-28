@@ -21,9 +21,7 @@ function registerDoneWithOpenDebt(): void {
           outcome: {
             status: "done",
             summary: "approved with debt",
-            concerns: [
-              { kind: "debt", calibration: "architect", text: debtText },
-            ],
+            concerns: [{ kind: "debt", text: debtText }],
             forward: [],
             verdict: "approve",
           },

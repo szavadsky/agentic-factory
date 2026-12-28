@@ -72,9 +72,9 @@ and stale worktrees, then alternates one architect boundary with task dispatch.
 Launch bounds (--iterations, --plan-check-rounds, --wall-minutes, --usd,
 --subscription-use) and --on-infra default from the run config; creating the
 stop file (default <goal>/STOP) halts new agentic launches gracefully.
-Prompt-contract findings and a red pin gate warn in status; a missing or
-unreadable pin gate record, or a required prompt that cannot be rendered,
-refuses the launch.
+Prompt-contract findings and a red pin gate warn in status; an unpromoted
+self-build tree, a missing or unreadable pin gate record, or a required prompt
+that cannot be rendered, refuses the launch.
 State is derived from <artifactRoot>/<goal>/tasks and <recordsRoot>/<goal> (default <worktreeRoot>/.records/<goal>); there is no state
 file. Exit: 0 done, 1 failure, 2 blocked, 3 launch bound / stop file / promote, 130/143 signal.`,
   },

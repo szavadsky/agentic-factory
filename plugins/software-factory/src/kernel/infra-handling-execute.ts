@@ -164,7 +164,7 @@ function moveToFallback(
   };
 }
 
-/** `escalate`: one architect-calibrated concern the pack forwards. */
+/** `escalate`: one concern raised for the infra incident. */
 async function forwardConcern(
   opts: ApplyOptions,
   decision: Decision,
@@ -177,7 +177,6 @@ async function forwardConcern(
   const text = `infra incident on ${where} (${opts.source}): gate ${gates} reported ${infraStopCause(opts.red)}${why}; the architect owns the next move`;
   const concern = {
     kind: "risk" as const,
-    calibration: "architect" as const,
     text,
     evidence: opts.worktree,
   };

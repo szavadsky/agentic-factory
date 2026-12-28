@@ -229,4 +229,36 @@ describe("tests runner host speed", () => {
     ) as HostSpeedMeasurement;
     expect(new Date(record.measuredAt).getTime()).toBeGreaterThanOrEqual(stamp);
   });
+
+  it("removes its factory-tests-* scratch dir when hostSpeed.measure fails at startup", () => {
+    const scratch = makeTmp("run-tests-speed-scratch-");
+    const badSpeedPath = path.join(scratch, "speed-dir");
+    fs.mkdirSync(badSpeedPath, { recursive: true });
+    const result = spawnSync(
+      process.execPath,
+      [RUNNER, "exposes-env.test.ts"],
+      {
+        cwd: root,
+        encoding: "utf8",
+        env: {
+          ...process.env,
+          TMPDIR: scratch,
+          TMP: scratch,
+          TEMP: scratch,
+          FACTORY_JUNIT_PATH: undefined,
+          FACTORY_FLAKE_PATH: undefined,
+          FACTORY_RUN_CONDITIONS_PATH: undefined,
+          FACTORY_SUITE_TIMEOUT_SEC: "30",
+          [GATE_DEADLINE_ENV]: undefined,
+          FACTORY_TEST_SLOT_HELD: "1",
+          [HOST_SPEED_PATH_ENV]: badSpeedPath,
+        },
+      },
+    );
+    expect(result.status).not.toBe(0);
+    const leftover = fs
+      .readdirSync(scratch)
+      .filter((entry) => entry.startsWith("factory-tests-"));
+    expect(leftover).toEqual([]);
+  });
 });

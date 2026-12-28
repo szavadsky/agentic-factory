@@ -140,7 +140,7 @@ function registerTreeUnderTestPart2(): void {
           writeInto(
             artifacts,
             ".factory/artifacts/demo/records/00001-i1-demo.task-implement-r1/outcome.yaml",
-            "status: shipped\n",
+            "version: 2\nstatus: shipped\n",
           ),
       });
       const result = await twoRootRun();

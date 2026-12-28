@@ -1,1 +1,1 @@
-the concern's kind: `debt`, `risk`, `uncertainty`{% if offered contains "upscope" %}, `choice` or `upscope`; `upscope` marks the remainder of a standalone task that the delivered part does not cover{% else %} or `choice`{% endif %}
+the concern's kind: `debt`, `risk`, `uncertainty`, `plan`{% if offered contains "upscope" %}, `choice` or `upscope`; `upscope` marks the remainder of a standalone task that the delivered part does not cover{% else %} or `choice`{% endif %}

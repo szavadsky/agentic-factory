@@ -5,6 +5,7 @@ import { fingerprintText } from "../core/fingerprint.js";
 import { git } from "../core/git/exec.js";
 import type { HostPlatform } from "../core/os/types.js";
 import type { ProcessResult } from "../core/proc.js";
+import type { RunBudget } from "../core/run-budget-types.js";
 import { AcquireTimeoutError } from "../core/semaphores.js";
 import { errorMessage } from "../core/text.js";
 import { resetBaselineWorktree } from "./baseline-reuse.js";
@@ -13,7 +14,7 @@ import {
   capGateOutput,
   type GateInfra,
   gateOsForPlatform,
-  gateTimeoutSec,
+  gateRunWallSec,
   reapGateProcesses,
   runDeclaredGate,
 } from "./gates.js";
@@ -51,11 +52,12 @@ function gateCheck(
   res: ProcessResult,
   check: CheckResult,
   platform?: HostPlatform,
+  runBudget?: RunBudget,
 ): CheckResult {
   if (res.timedOut) {
     return infra(
       gate.id,
-      `timed out after ${gateTimeoutSec(gate, platform)}s`,
+      `timed out after ${Number(gateRunWallSec(gate, platform, runBudget).toPrecision(4))}s`,
       check.output,
       check.details,
     );
@@ -122,7 +124,7 @@ export async function runBaseGates(
     const checks: CheckResult[] = [];
     for (const gate of gates) {
       try {
-        const { res, check } = await runDeclaredGate(
+        const run = await runDeclaredGate(
           dir,
           gate,
           semaphores,
@@ -130,7 +132,9 @@ export async function runBaseGates(
           undefined,
           gateOsForPlatform(platform),
         );
-        checks.push(gateCheck(gate, res, check, platform));
+        checks.push(
+          gateCheck(gate, run.res, run.check, platform, run.runBudget),
+        );
       } catch (err) {
         if (err instanceof AcquireTimeoutError) {
           checks.push(infra(gate.id, errorMessage(err)));

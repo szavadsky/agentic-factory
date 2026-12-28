@@ -21,9 +21,9 @@ export function reviewItems(outcome: Outcome): ReviewItem[] {
   return items;
 }
 
-/** A recorded concern rendered as `[kind/calibration] text`, plus `(evidence)` when present. */
+/** A recorded concern rendered as `[kind] text`, plus `(evidence)` when present. */
 export function reviewConcernText(concern: RecordedConcern): string {
-  const rendered = `[${concern.kind}/${concern.calibration}] ${concern.text}`;
+  const rendered = `[${concern.kind}] ${concern.text}`;
   return concern.evidence ? `${rendered} (${concern.evidence})` : rendered;
 }
 

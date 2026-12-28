@@ -44,9 +44,7 @@ export async function recordConcern(
       outcome: {
         status: "done",
         summary: `${slug} shipped with a risk`,
-        concerns: [
-          { kind: "risk", calibration: "architect", text: CONCERN_TEXT },
-        ],
+        concerns: [{ kind: "risk", text: CONCERN_TEXT }],
         forward: [],
       },
     },
@@ -66,7 +64,7 @@ export async function recordRisk(
       outcome: {
         status: "done",
         summary: `${slug} shipped with a risk`,
-        concerns: [{ kind: "risk", calibration: "architect", text }],
+        concerns: [{ kind: "risk", text }],
         forward: [],
       },
     },

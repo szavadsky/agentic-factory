@@ -7,7 +7,7 @@ import type { ConsultContext } from "./boundary-types.js";
 import { deriveConcerns, isConcernDismissed } from "./concern-dispositions.js";
 import type { ArchitectReason } from "./types.js";
 
-/** Non-FYI, non-dismissed concerns the previous iteration recorded. */
+/** Open, non-dismissed concerns the previous iteration recorded. */
 function previousConcerns(context: ConsultContext): boolean {
   const dispositions = deriveConcerns(context.records).dispositions;
   return context.records.some(
@@ -16,7 +16,7 @@ function previousConcerns(context: ConsultContext): boolean {
       record.endedAt !== undefined &&
       (record.outcome?.concerns ?? []).some(
         (concern) =>
-          concern.calibration !== "fyi" &&
+          concern.open !== false &&
           !isConcernDismissed(dispositions, record, concern),
       ),
   );

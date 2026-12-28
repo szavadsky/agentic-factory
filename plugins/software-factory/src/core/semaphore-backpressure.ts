@@ -131,11 +131,16 @@ export function findTurnToGateBackpressurePath(
   return undefined;
 }
 
-function validateOneRule(
+/**
+ * Validates one backpressure rule from `source` against `declaredNames` and
+ * returns its normalized form. When `seenTargets` is supplied, also rejects
+ * duplicate rules targeting the same semaphore.
+ */
+export function validateBackpressureRule(
   source: string,
   rule: SemaphoreBackpressureRule,
-  declaredNames: ReadonlySet<string>,
-  seenTargets: Set<string>,
+  declaredNames?: ReadonlySet<string>,
+  seenTargets?: Set<string>,
 ): NormalizedBackpressureRule {
   if (rule.target === "") {
     throw new Error(
@@ -147,17 +152,19 @@ function validateOneRule(
       `semaphore "${source}" cannot apply backpressure to itself`,
     );
   }
-  if (!declaredNames.has(rule.target)) {
+  if (declaredNames !== undefined && !declaredNames.has(rule.target)) {
     throw new Error(
       `semaphore "${source}" backpressure target "${rule.target}" is not declared`,
     );
   }
-  if (seenTargets.has(rule.target)) {
-    throw new Error(
-      `semaphore "${source}" declares backpressure on "${rule.target}" twice`,
-    );
+  if (seenTargets !== undefined) {
+    if (seenTargets.has(rule.target)) {
+      throw new Error(
+        `semaphore "${source}" declares backpressure on "${rule.target}" twice`,
+      );
+    }
+    seenTargets.add(rule.target);
   }
-  seenTargets.add(rule.target);
   if (!Number.isInteger(rule.triggerAt) || rule.triggerAt < 1) {
     throw new Error(
       `semaphore "${source}" backpressure triggerAt must be a positive integer, got ${rule.triggerAt}`,
@@ -180,6 +187,15 @@ function validateOneRule(
     );
   }
   return normalized;
+}
+
+function validateOneRule(
+  source: string,
+  rule: SemaphoreBackpressureRule,
+  declaredNames: ReadonlySet<string>,
+  seenTargets: Set<string>,
+): NormalizedBackpressureRule {
+  return validateBackpressureRule(source, rule, declaredNames, seenTargets);
 }
 
 /** Validates all backpressure rules across `declarations` and returns normalized entries. */

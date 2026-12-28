@@ -201,7 +201,6 @@ function scriptPassI2Reports(ctx: SagaPassCtx): void {
           concerns: [
             {
               kind: "risk",
-              calibration: "architect",
               text: "beta needs a goal-level decision",
               evidence: "beta.txt:1",
             },

@@ -34,7 +34,8 @@ setup:
 # quarantine) — blocking development only for a gating `failing` red; `flaky` and
 # `too-slow` stay urgent but never blocking, since one green run does not refute
 # them. The pipeline never invokes the architect; what the repair cannot fix goes
-# up the concerns funnel. The kernel bounds it by the tests gate's timeoutSec.
+# up the concerns funnel. The kernel bounds it actively around the tests gate's
+# run limit plus room for non-suite steps, excluding slot waits.
 # Inline shell, no script file, so it also runs in worktrees forked before any
 # helper lands.
 devPipeline:
@@ -66,14 +67,8 @@ gates:
     # environment exported to the command, with each directory created per worktree
     env:
       TMPDIR: .cache/gate # this gate's own scratch root, never shared with another worktree
-    # ~51 s alone / ~86 s paired at 6 workers/slot (peak load 21.0 vs 38.4 at 10);
-    # 900 is the kernel default; the sweep gets the wall and the retry up to
-    # 120 s of what is left, while a queued run waits for the shared tests-gate
-    timeoutSec: 900
-    # on Windows the cold fast suite outruns 900 s under load (measured 607.5 s
-    # pre-rebalance); the effective wall reaches the launcher as a gate deadline
-    # on every platform, keeping 900 s elsewhere and 1800 s on Windows
-    windowsTimeoutSec: 1800
+    # the run limit is computed per run from recorded test durations, workers,
+    # measured host speed and room for repeats
     # at most two run at once across worktrees, and the CPU share follows that cap
     semaphores: [tests-gate]
     # the machine report the kernel reads to name failed cases on base too
@@ -89,6 +84,7 @@ gates:
         - "^-{3,}$"
         - '^bun test v\d'
         - '^tests gate: wall \d'
+        - "^tests gate: run budget "
         - '^\d+ (?:pass|fail|skip|todo|errors?)\b'
         - '^\d+ expect\(\) calls$'
         - '^Ran \d+ tests? across '
@@ -120,9 +116,7 @@ gates:
     command: plugins/software-factory/scripts/gates.sh plugins/software-factory fast
     env:
       TMPDIR: .cache/gate # this gate's own scratch root, never shared with another worktree
-    timeoutSec: 900
-    # Windows pays the export, fresh install and fast gates serially; 30 min wall
-    windowsTimeoutSec: 1800
+    # the run limit is computed from the fast suite budget plus package-gate overhead
     semaphores: [tests-gate]
     format:
       junit: .cache/gate/junit-package-gates.xml
@@ -135,10 +129,7 @@ gates:
     command: cd plugins/software-factory && bun scripts/run-tests-cached.ts --suite agent-flow
     env:
       TMPDIR: .cache/gate # this gate's own scratch root, never shared with another worktree
-    # green in 1015 s at load 25-33; the sweep gets the 1800 s wall and a queued
-    # run also waits for the single slow-suite slot inside this wall
-    timeoutSec: 1800
-    windowsTimeoutSec: 1800
+    # the run limit is computed per run from recorded durations and host speed
     semaphores: [tests-gate]
     format:
       junit: .cache/gate/junit-agent-flow.xml
@@ -150,10 +141,7 @@ gates:
     command: cd plugins/software-factory && bun scripts/run-tests-cached.ts --suite merge-landing
     env:
       TMPDIR: .cache/gate # this gate's own scratch root, never shared with another worktree
-    # 561 s alone at load 25-30, after up to a whole agent-flow run queued on the
-    # single slow-suite slot inside this wall
-    timeoutSec: 1800
-    windowsTimeoutSec: 1800
+    # the run limit is computed per run from recorded durations and host speed
     semaphores: [tests-gate]
     format:
       junit: .cache/gate/junit-merge-landing.xml
@@ -165,14 +153,7 @@ gates:
     command: cd plugins/software-factory && bun scripts/run-tests-cached.ts --suite state-steering
     env:
       TMPDIR: .cache/gate # this gate's own scratch root, never shared with another worktree
-    # Largest suite (184 files, including multi-launch store-backend tests):
-    # green in 695.7 s at load 5-9 and 1405 s at load 33-35 (c-8cc4f74f9d).
-    # The sweep gets the whole 1800 s wall (matching windowsTimeoutSec); a
-    # retry of red files gets up to 120 s of what the sweep leaves.
-    timeoutSec: 1800
-    # Explicit Windows wall matching timeoutSec; the launcher exports it as
-    # FACTORY_GATE_DEADLINE_AT_MS which bounds the inner runner.
-    windowsTimeoutSec: 1800
+    # the run limit is computed per run from recorded durations and host speed
     semaphores: [tests-gate]
     format:
       junit: .cache/gate/junit-state-steering.xml
@@ -184,10 +165,6 @@ gates:
     command: cd plugins/software-factory && bun scripts/run-tests-cached.ts --suite plan-scenarios
     env:
       TMPDIR: .cache/gate # this gate's own scratch root, never shared with another worktree
-    timeoutSec: 900
-    # on Windows the suite needs more wall under host load; it reaches the
-    # launcher as a gate deadline, while the shared wall stays 900 s elsewhere
-    windowsTimeoutSec: 1800
     semaphores: [tests-gate]
     format:
       junit: .cache/gate/junit-plan-scenarios.xml
@@ -199,10 +176,6 @@ gates:
     command: cd plugins/software-factory && bun scripts/run-tests-cached.ts --suite kernel-contracts
     env:
       TMPDIR: .cache/gate # this gate's own scratch root, never shared with another worktree
-    timeoutSec: 900
-    # on Windows the suite needs more wall under host load; it reaches the
-    # launcher as a gate deadline, while the shared wall stays 900 s elsewhere
-    windowsTimeoutSec: 1800
     semaphores: [tests-gate]
     format:
       junit: .cache/gate/junit-kernel-contracts.xml
@@ -214,10 +187,6 @@ gates:
     command: cd plugins/software-factory && bun scripts/run-tests-cached.ts --suite runtime-harness
     env:
       TMPDIR: .cache/gate # this gate's own scratch root, never shared with another worktree
-    timeoutSec: 900
-    # on Windows the suite needs more wall under host load; it reaches the
-    # launcher as a gate deadline, while the shared wall stays 900 s elsewhere
-    windowsTimeoutSec: 1800
     semaphores: [tests-gate]
     format:
       junit: .cache/gate/junit-runtime-harness.xml
@@ -229,10 +198,6 @@ gates:
     command: cd plugins/software-factory && bun scripts/run-tests-cached.ts --suite cli-tooling
     env:
       TMPDIR: .cache/gate # this gate's own scratch root, never shared with another worktree
-    timeoutSec: 900
-    # on Windows the suite needs more wall under host load; it reaches the
-    # launcher as a gate deadline, while the shared wall stays 900 s elsewhere
-    windowsTimeoutSec: 1800
     semaphores: [tests-gate]
     format:
       junit: .cache/gate/junit-cli-tooling.xml

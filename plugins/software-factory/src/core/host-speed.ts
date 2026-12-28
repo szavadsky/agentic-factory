@@ -34,6 +34,9 @@ export const HOST_SPEED_PATH_ENV = "FACTORY_HOST_SPEED_PATH";
 /** Environment variable carrying the scalar slowdown factor (>= 1) into a test run. */
 export const HOST_SPEED_SLOWDOWN_ENV = "FACTORY_HOST_SPEED_SLOWDOWN";
 
+/** Environment variable carrying a serialized host speed measurement into a test run. */
+export const HOST_SPEED_MEASUREMENT_ENV = "FACTORY_HOST_SPEED_MEASUREMENT";
+
 /** Default timed iterations per operation; median ignores a single cold-start outlier. */
 export const DEFAULT_HOST_SPEED_ITERATIONS = 3;
 
@@ -317,4 +320,93 @@ export function formatHostSpeedLine(measurement: HostSpeedMeasurement): string {
     `gitCommit=${gitCommit.medianMs.toFixed(1)}ms ` +
     `in ${measurement.elapsedMs.toFixed(0)}ms)`
   );
+}
+
+/** Parses and validates a serialized host speed measurement. */
+export function parseHostSpeedMeasurement(raw: string): HostSpeedMeasurement {
+  const parsed: unknown = JSON.parse(raw);
+  const isRecord = (value: unknown): value is Record<string, unknown> =>
+    typeof value === "object" && value !== null && !Array.isArray(value);
+  const isFiniteNumber = (
+    value: unknown,
+    min: number,
+    inclusive = true,
+  ): value is number =>
+    typeof value === "number" &&
+    Number.isFinite(value) &&
+    (inclusive ? value >= min : value > min);
+
+  if (!isRecord(parsed)) {
+    throw new Error(
+      "invalid host speed measurement: measurement must be an object",
+    );
+  }
+  if (!isFiniteNumber(parsed.slowdown, 1)) {
+    throw new Error(
+      "invalid host speed measurement: slowdown must be a finite number >= 1",
+    );
+  }
+  if (!isFiniteNumber(parsed.elapsedMs, 0)) {
+    throw new Error(
+      "invalid host speed measurement: elapsedMs must be a finite number >= 0",
+    );
+  }
+  if (typeof parsed.measuredAt !== "string") {
+    throw new Error(
+      "invalid host speed measurement: measuredAt must be a string",
+    );
+  }
+  const operations = parsed.operations;
+  if (!isRecord(operations)) {
+    throw new Error(
+      "invalid host speed measurement: operations must be an object",
+    );
+  }
+
+  for (const op of OPERATIONS) {
+    const label = `operations.${op}`;
+    const timing = operations[op];
+    if (!isRecord(timing)) {
+      throw new Error(
+        `invalid host speed measurement: ${label} must be an object`,
+      );
+    }
+    if (!isFiniteNumber(timing.medianMs, 0)) {
+      throw new Error(
+        `invalid host speed measurement: ${label}.medianMs must be a finite number >= 0`,
+      );
+    }
+    if (!isFiniteNumber(timing.baselineMs, 0, false)) {
+      throw new Error(
+        `invalid host speed measurement: ${label}.baselineMs must be a finite number > 0`,
+      );
+    }
+    if (!isFiniteNumber(timing.slowdown, 1)) {
+      throw new Error(
+        `invalid host speed measurement: ${label}.slowdown must be a finite number >= 1`,
+      );
+    }
+    if (
+      !Array.isArray(timing.samplesMs) ||
+      !timing.samplesMs.every(
+        (sample: unknown) =>
+          typeof sample === "number" && Number.isFinite(sample),
+      )
+    ) {
+      throw new Error(
+        `invalid host speed measurement: ${label}.samplesMs must be an array of finite numbers`,
+      );
+    }
+  }
+  return parsed as unknown as HostSpeedMeasurement;
+}
+
+/** Reads and parses a host speed measurement seed from `env`, if present. */
+export function readHostSpeedSeedEnv(
+  env: NodeJS.ProcessEnv = process.env,
+): HostSpeedMeasurement | undefined {
+  const raw = env[HOST_SPEED_MEASUREMENT_ENV];
+  return raw === undefined || raw.trim() === ""
+    ? undefined
+    : parseHostSpeedMeasurement(raw);
 }

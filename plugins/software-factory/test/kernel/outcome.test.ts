@@ -181,7 +181,6 @@ function dismissOutcomeYaml(extra = ""): string {
     extra,
     "concerns:",
     "  - kind: risk",
-    "    calibration: architect",
     "    text: retry window drops head names",
     "    dismiss: immaterial",
   ]
@@ -204,7 +203,7 @@ function registerOutcomeDeliveryPart8(): void {
     }
     expect(() =>
       parseOutcome(
-        "status: done\nsummary: ok\nverdict: approve\nconcerns:\n  - kind: risk\n    calibration: architect\n    text: x\n    dismiss: wrong\n",
+        "status: done\nsummary: ok\nverdict: approve\nconcerns:\n  - kind: risk\n    text: x\n    dismiss: wrong\n",
       ),
     ).toThrow(/dismiss/);
   });
@@ -227,7 +226,6 @@ function registerOutcomeDeliveryPart5(): void {
           concerns: [
             {
               kind: "debt" as const,
-              calibration: "architect" as const,
               text: "cache invalidation needs a follow-up task",
               id: "00001-i1-a-review-r1#1",
             },
@@ -368,7 +366,7 @@ function registerOutcomeDeliveryPart9(): void {
 }
 
 describe("outcome schema asks", () => {
-  it("models a calibrated concern in every level's example, never the fyi default", () => {
+  it("models both remarkables and concerns without a calibration mark in every level's example", () => {
     for (const [prompt, expectation] of [
       ["implementer", "any"],
       ["reviewer", "review"],
@@ -378,7 +376,9 @@ describe("outcome schema asks", () => {
     ] as const) {
       const schema = expectation === "qa" ? qaOutcomeSchema : outcomeSchema;
       const example = outcomeExamples(prompt, expectation, schema).primary;
-      expect(example.concerns[0]?.calibration, prompt).toBe("architect");
+      expect(example.version, prompt).toBe(2);
+      expect(example.remarkables?.length, prompt).toBeGreaterThan(0);
+      expect(example.concerns[0], prompt).not.toHaveProperty("calibration");
     }
   });
 });

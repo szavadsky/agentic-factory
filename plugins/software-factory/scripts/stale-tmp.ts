@@ -59,10 +59,39 @@ export function evictStaleTmp(
     }
     if (verdict.verdict !== "abandoned") continue;
     try {
-      fs.rmSync(full, { recursive: true, force: true });
+      fs.rmSync(full, {
+        recursive: true,
+        force: true,
+        maxRetries: 8,
+        retryDelay: 50,
+      });
     } catch {
       failed = true;
     }
   }
   if (failed) warnStaleTmp(dir);
+}
+
+/**
+ * Sweeps `primary` (keeping `keep` if given) and any existing distinct
+ * `extras` directories. Paths are deduplicated by `path.resolve`, so a shared
+ * root is swept once.
+ */
+export function sweepStaleTmpRoots(
+  primary: string,
+  extras: readonly (string | undefined)[],
+  minutes = STALE_TMP_MINUTES,
+  keep = "",
+): void {
+  const primaryResolved = path.resolve(primary);
+  const seen = new Set<string>([primaryResolved]);
+  evictStaleTmp(primary, minutes, keep);
+  for (const extra of extras) {
+    if (!extra) continue;
+    const resolved = path.resolve(extra);
+    if (seen.has(resolved)) continue;
+    seen.add(resolved);
+    if (!fs.existsSync(resolved)) continue;
+    evictStaleTmp(resolved, minutes);
+  }
 }

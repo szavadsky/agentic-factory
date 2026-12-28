@@ -356,9 +356,7 @@ describe("decider bound", () => {
                 outcome({
                   summary: "ship the red gate as accepted debt",
                   verdict: "approve",
-                  concerns: [
-                    { kind: "risk", calibration: "architect", text: debtText },
-                  ],
+                  concerns: [{ kind: "risk", text: debtText }],
                 }),
               );
             } else {

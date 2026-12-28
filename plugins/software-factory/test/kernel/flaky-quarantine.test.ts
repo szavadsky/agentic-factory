@@ -72,7 +72,6 @@ describe("flaky-quarantine: repeated flips route once as flaky debt", () => {
       expect(concerns).toHaveLength(1);
       expect(concerns[0]).toMatchObject({
         kind: "debt",
-        calibration: "architect",
       });
       expect(concerns[0]!.text).toContain("tests");
       expect(concerns[0]!.text).toContain("quarantined until fixed");
@@ -141,7 +140,6 @@ describe("flaky-quarantine: repeated flips route once as flaky debt", () => {
       });
       const regression = {
         kind: "risk" as const,
-        calibration: "architect" as const,
         text: "slow gate tests is red",
         evidence: "tests",
       };

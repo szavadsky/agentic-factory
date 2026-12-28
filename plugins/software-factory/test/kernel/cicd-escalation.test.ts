@@ -170,7 +170,6 @@ describe("writeDueCicdEscalations", () => {
     expect(escalation.outcome?.concerns).toHaveLength(1);
     expect(escalation.outcome?.concerns[0]).toMatchObject({
       kind: "risk",
-      calibration: "architect",
       text: `flaky CI/CD concern still open after repair ${repairSlug} closed parked (gates: still red): flaky goal gates`,
       evidence:
         "skipped flaky test; repair cause: gates: still red; raised by dev-1",

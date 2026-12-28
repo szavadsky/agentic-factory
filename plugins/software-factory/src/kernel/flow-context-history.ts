@@ -244,7 +244,7 @@ export function authorConcerns(
         continue;
       byId.set(
         recordedConcernId(concern),
-        `- [${concern.kind}/${concern.calibration}] ${concern.text}${
+        `- [${concern.kind}] ${concern.text}${
           concern.evidence ? ` (${concern.evidence})` : ""
         } — ${rec.step} r${rec.round}`,
       );

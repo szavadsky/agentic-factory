@@ -8,7 +8,7 @@
  */
 import { setDefaultTimeout } from "bun:test";
 import path from "node:path";
-import { loadSuites } from "../../scripts/test-suites.js";
+import { loadSuites } from "../../src/core/test-suites.js";
 import { hostOs } from "../../src/core/os/index.js";
 
 const PACKAGE_ROOT = path.resolve(import.meta.dir, "../..");

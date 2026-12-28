@@ -18,7 +18,7 @@ import { task } from "./helpers.js";
 const WORKER_EFFORT = ["low", "medium", "high", "max"];
 
 function registerPreFlightPart28(): void {
-  it("refuses a harness semaphore that names no declared semaphore", async () => {
+  it("warns about a harness semaphore that names no declared semaphore", async () => {
     const f = await preflightFixture(
       RUN_HEAD_NO_HIGHEST.replace(
         "limits: { iterations: 1 }",
@@ -26,10 +26,10 @@ function registerPreFlightPart28(): void {
       ),
     );
     try {
-      const err = await preflightRefusal(f.input);
-      const keys = err.findings.map((x) => x.key);
-      expect(keys).toContain("harnesses.fake.semaphore");
-      expect(keys).toContain("limits.overallSemaphore");
+      const result = await preflight(f.input);
+      const warnings = result.findingWarnings ?? [];
+      expect(warnings.map((w) => w.key)).toContain("harnesses.fake.semaphore");
+      expect(warnings.map((w) => w.key)).toContain("limits.overallSemaphore");
     } finally {
       f.repo.cleanup();
     }
@@ -184,24 +184,21 @@ function registerPreFlightPart32(): void {
 }
 
 function registerPreFlightPart33(): void {
-  it("refuses a task tier that names no alias, ignoring `default`", async () => {
+  it("warns about a task tier that names no alias, ignoring `default`", async () => {
     const f = await preflightFixture();
     try {
       await f.input.store.writeTask(task("escalated", { tier: "escalation" }));
       await f.input.store.writeTask(task("plain", { tier: "default" }));
-      const err = await preflightRefusal(f.input);
-      const tierFindings = err.findings.filter(
-        (finding) => finding.key === "tier",
-      );
+      const result = await preflight(f.input);
+      const warnings = result.findingWarnings ?? [];
+      const tierFindings = warnings.filter((f) => f.key === "tier");
       expect(tierFindings).toHaveLength(1);
       expect(tierFindings[0]).toEqual(
         expect.objectContaining({
           file: path.join(f.input.store.tasksDir, "escalated.md"),
           message: 'tier "escalation" names no run-config alias',
+          scope: "warning",
         }),
-      );
-      expect(err.report).toContain(
-        'tier "escalation" names no run-config alias',
       );
     } finally {
       f.repo.cleanup();
@@ -226,7 +223,7 @@ function registerPreFlightPart33(): void {
 }
 
 function registerPreFlightPart34(): void {
-  it("refuses an escalateTo that names no alias", async () => {
+  it("warns about an escalateTo that names no alias", async () => {
     const f = await preflightFixture(
       RUN_HEAD_NO_HIGHEST.replace(
         "pm: { harness: fake, model: pm }",
@@ -234,15 +231,16 @@ function registerPreFlightPart34(): void {
       ),
     );
     try {
-      const err = await preflightRefusal(f.input);
-      expect(err.findings).toContainEqual(
+      const result = await preflight(f.input);
+      const warnings = result.findingWarnings ?? [];
+      expect(warnings).toContainEqual(
         expect.objectContaining({
           file: path.join(f.repo.dir, ".factory/run.yaml"),
           key: "aliases.pm.escalateTo",
           message: 'escalateTo "ghost" names no run-config alias',
+          scope: "warning",
         }),
       );
-      expect(err.report).toContain("aliases.pm.escalateTo");
     } finally {
       f.repo.cleanup();
     }
@@ -250,7 +248,7 @@ function registerPreFlightPart34(): void {
 }
 
 function registerPreFlightPart35(): void {
-  it("refuses an escalateTo of the reserved tier name `default`", async () => {
+  it("warns about an escalateTo of the reserved tier name `default`", async () => {
     const f = await preflightFixture(
       RUN_HEAD_NO_HIGHEST.replace(
         "pm: { harness: fake, model: pm }",
@@ -258,20 +256,20 @@ function registerPreFlightPart35(): void {
       ),
     );
     try {
-      const err = await preflightRefusal(f.input);
-      expect(err.findings).toContainEqual(
-        expect.objectContaining({
-          key: "aliases.pm.escalateTo",
-          message:
-            'escalateTo "default" is reserved for "no tier override"; it would re-run the PM\'s own alias',
-        }),
+      const result = await preflight(f.input);
+      const warnings = result.findingWarnings ?? [];
+      const finding = warnings.find(
+        (item) => item.key === "aliases.pm.escalateTo",
+      );
+      expect(finding?.message).toContain(
+        'escalateTo "default" is reserved for "no tier override"; it would re-run the PM\'s own alias',
       );
     } finally {
       f.repo.cleanup();
     }
   });
 
-  it("refuses an escalateTo chain that forms a cycle", async () => {
+  it("warns about an escalateTo chain that forms a cycle", async () => {
     const f = await preflightFixture(
       RUN_HEAD_NO_HIGHEST.replace(
         "pm: { harness: fake, model: pm }",
@@ -279,8 +277,9 @@ function registerPreFlightPart35(): void {
       ),
     );
     try {
-      const err = await preflightRefusal(f.input);
-      const finding = err.findings.find(
+      const result = await preflight(f.input);
+      const warnings = result.findingWarnings ?? [];
+      const finding = warnings.find(
         (item) => item.key === "aliases.pm.escalateTo",
       );
       expect(finding?.message).toContain("cycle");

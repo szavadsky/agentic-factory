@@ -19,6 +19,10 @@ import { summaryRelPath } from "../../kernel/context-pack.js";
 import { derive } from "../../kernel/derive.js";
 import { devCicdGateCatalog } from "../../kernel/dev-cicd-gates.js";
 import { PREFLIGHT_WARNING_STEP } from "../../kernel/launch-setup.js";
+import {
+  isSelfBuildRepo,
+  redPromotionWarning,
+} from "../../kernel/preflight.js";
 import { aliasEffortLevels } from "../../kernel/pricing.js";
 import { type GoalLockProbe, readGoalLock } from "../lock.js";
 import {
@@ -163,6 +167,11 @@ export async function statusGoal(
         .sort()
         .join(", ")}`,
   );
+  const pinWarnings: string[] = [];
+  if (isSelfBuildRepo(paths.repoRoot)) {
+    const warning = redPromotionWarning();
+    if (warning !== undefined) pinWarnings.push(warning);
+  }
   return {
     goal,
     state,
@@ -170,6 +179,7 @@ export async function statusGoal(
     goalDir: paths.goalDir,
     preflightWarnings,
     recordWarnings,
+    pinWarnings,
     ...(statusJson !== undefined ? { statusJson } : {}),
     ...(statusYaml !== undefined ? { statusYaml } : {}),
   };

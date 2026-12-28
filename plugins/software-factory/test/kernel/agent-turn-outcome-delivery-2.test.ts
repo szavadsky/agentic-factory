@@ -67,7 +67,6 @@ async function resolvesDebtClosedIdAgainstRecordsPart1(
       concerns: [
         {
           kind: "debt",
-          calibration: "architect",
           text: "shim in the writer",
         },
       ],
@@ -305,7 +304,6 @@ function registerDeliveryGuardPart4(): void {
           concerns: [
             {
               kind: "debt",
-              calibration: "fyi",
               text: "shim in the reader",
             },
           ],

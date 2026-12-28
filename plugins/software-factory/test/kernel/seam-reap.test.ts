@@ -2,6 +2,7 @@ import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
 import { hostOs } from "../../src/core/os/index.js";
+import { shellQuote } from "../../src/core/shell-quote.js";
 import { runDeclaredGate } from "../../src/kernel/gates.js";
 import type { GateConfig } from "../../src/kernel/types.js";
 import { SPAWN_ALLOWANCE_MS } from "../helpers/host-latency.js";
@@ -22,7 +23,6 @@ import {
   DETACH,
   isUnderDir,
   killGroupBestEffort,
-  quote,
 } from "./seam-reap-helpers.js";
 
 // Spawn-inclusive timers must let the worker prove its live identity first;
@@ -47,7 +47,7 @@ describe("seam reap rule", () => {
       try {
         const gate: GateConfig = {
           id: "green-setsid",
-          command: `${DETACH} sh -c ${quote(`echo $$ > ${quote(childFile)}; sleep 10`)} &`,
+          command: `${DETACH} sh -c ${shellQuote(`echo $$ > ${shellQuote(childFile)}; sleep 10`)} &`,
           timeoutSec: 10,
         };
         const { res, check } = await runDeclaredGate(dir, gate);
@@ -73,10 +73,10 @@ describe("seam reap rule", () => {
     const childFile = path.join(dir, "child.pid");
     let child: number | undefined;
     try {
-      const inner = `trap "" TERM; echo $$ > ${quote(childFile)}; sleep 10`;
+      const inner = `trap "" TERM; echo $$ > ${shellQuote(childFile)}; sleep 10`;
       const gate: GateConfig = {
         id: "green-term-ignore",
-        command: `${DETACH} sh -c ${quote(inner)} &`,
+        command: `${DETACH} sh -c ${shellQuote(inner)} &`,
         timeoutSec: 10,
       };
       const { res, check } = await runDeclaredGate(dir, gate);
@@ -105,8 +105,8 @@ describe("seam reap rule", () => {
         command: [
           `${seamWorkerCommand(memberFile)} &`,
           `${detachedCommand(seamWorkerCommand(childFile))} &`,
-          `while [ ! -s ${quote(memberFile)} ] || [ ! -s ${quote(childFile)} ]; do sleep 0.02; done`,
-          `while [ ! -f ${quote(releaseFile)} ]; do sleep 0.02; done`,
+          `while [ ! -s ${shellQuote(memberFile)} ] || [ ! -s ${shellQuote(childFile)} ]; do sleep 0.02; done`,
+          `while [ ! -f ${shellQuote(releaseFile)} ]; do sleep 0.02; done`,
         ].join("\n"),
         timeoutSec: 5 + SETUP_ALLOWANCE_MS / 1000,
       };
@@ -146,7 +146,7 @@ describe("seam reap rule", () => {
           `trap "" TERM`,
           shellNativePidCommand(leaderFile),
           `${detachedCommand(seamWorkerCommand(childFile, outside))} &`,
-          `while [ ! -s ${quote(childFile)} ]; do sleep 0.02; done`,
+          `while [ ! -s ${shellQuote(childFile)} ]; do sleep 0.02; done`,
           "wait",
         ].join("\n"),
         timeoutSec,
@@ -181,7 +181,7 @@ describe("seam reap rule", () => {
       let child: number | undefined;
       let running: ReturnType<typeof runDeclaredGate> | undefined;
       try {
-        const inner = `cd ${quote(outside)}; echo $$ > ${quote(childFile)}; sleep 10`;
+        const inner = `cd ${shellQuote(outside)}; echo $$ > ${shellQuote(childFile)}; sleep 10`;
         const abort = new AbortController();
         running = runDeclaredGate(
           dir,
@@ -189,8 +189,8 @@ describe("seam reap rule", () => {
             id: "abort-tree",
             command: [
               `trap "" TERM`,
-              `echo $$ > ${quote(leaderFile)}`,
-              `${DETACH} sh -c ${quote(inner)} &`,
+              `echo $$ > ${shellQuote(leaderFile)}`,
+              `${DETACH} sh -c ${shellQuote(inner)} &`,
               "wait",
             ].join("\n"),
             timeoutSec: 10,

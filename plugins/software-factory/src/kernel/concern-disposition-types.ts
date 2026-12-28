@@ -36,7 +36,8 @@ interface ConcernRaiser {
 export interface DerivedConcern {
   id: string;
   kind: string;
-  calibration: string;
+  /** Legacy ingest only: false for an old `fyi` entry that was never open. */
+  open?: boolean;
   text: string;
   evidence?: string;
   source: string;
@@ -49,7 +50,6 @@ export interface DerivedConcern {
   /** First raise, for views that register the first carrier (the debt register). */
   firstText: string;
   firstEvidence?: string;
-  firstCalibration: string;
   firstSource: string;
   firstIteration: number;
   firstIngestId?: string;
@@ -79,7 +79,6 @@ export interface DeriveConcernOptions {
 export interface UndisposedConcern {
   id: string;
   kind: string;
-  calibration: string;
   text: string;
   evidence?: string;
   source: string;

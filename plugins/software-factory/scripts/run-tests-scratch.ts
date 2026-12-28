@@ -8,7 +8,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { hostOs } from "../src/core/os/index.js";
-import { evictStaleTmp, STALE_TMP_MINUTES } from "./stale-tmp.js";
+import { STALE_TMP_MINUTES, sweepStaleTmpRoots } from "./stale-tmp.js";
 
 /** Whether `dir` is inside a git checkout (a `.git` entry at or above it). */
 function insideGitRepo(dir: string): boolean {
@@ -37,9 +37,11 @@ export function scratchRoot(): string {
   return root;
 }
 
-/** Evict stale stamped scratch dirs left under either scratch root. */
+/** Evict stale stamped scratch dirs left under the real scratch and temp roots. */
 export function sweepStaleScratch(): void {
-  for (const root of [...new Set([scratchRoot(), os.tmpdir()])]) {
-    evictStaleTmp(root, STALE_TMP_MINUTES);
-  }
+  sweepStaleTmpRoots(
+    scratchRoot(),
+    [os.tmpdir(), process.env.TMPDIR],
+    STALE_TMP_MINUTES,
+  );
 }

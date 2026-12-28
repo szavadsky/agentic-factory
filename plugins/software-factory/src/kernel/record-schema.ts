@@ -169,6 +169,8 @@ const baseFallbackSchema = z.object({
 const recordedConcernSchema = concernSchema.extend({
   /** The kernel's ingest id; agents never write one. */
   id: z.string().min(1).optional(),
+  /** Kernel ingest only: false on a legacy `fyi` entry; absent means open. */
+  open: z.boolean().optional(),
 });
 
 const recordedOutcomeSchema = outcomeSchema.extend({

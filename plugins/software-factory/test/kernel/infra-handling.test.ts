@@ -1,6 +1,7 @@
 import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
+import { shellQuote } from "../../src/core/shell-quote.js";
 import { FakeHarness, fakeTurnIdentity } from "../../src/harness/fake/index.js";
 import { forwardedConcerns } from "../../src/kernel/context-pack/misc.js";
 import { runDispatch } from "../../src/kernel/dispatch.js";
@@ -300,7 +301,6 @@ function testEscalate(): void {
         expect(escalated).toHaveLength(1);
         expect(escalated[0]?.outcome?.concerns[0]).toMatchObject({
           kind: "risk",
-          calibration: "architect",
         });
         expect(
           forwardedConcerns(records).some((concern) =>
@@ -315,7 +315,7 @@ function testEscalate(): void {
 function testRepeatEscalates(): void {
   it("the same incident twice escalates instead of running its handling again", async () => {
     const counter = path.join(makeTmp("factory-infra-repeat-"), "runs");
-    const command = `printf x >> '${counter}'; exit 126`;
+    const command = `printf x >> ${shellQuote(counter)}; exit 126`;
     const { repo, goalDir, goal } = setupFlowRepo({
       gates: [{ id: "broken", command }],
     });

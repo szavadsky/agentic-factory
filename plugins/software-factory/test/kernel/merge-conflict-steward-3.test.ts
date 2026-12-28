@@ -198,7 +198,6 @@ function registerStewardPart6(): void {
         c.text.startsWith("steward: task unmerged"),
       );
       expect(pointers.length).toBe(1);
-      expect(pointers[0]!.calibration).toBe("architect");
       expect(pointers[0]!.text).toContain("factory-task/demo/task");
       expect(pointers[0]!.text).toContain("worktree");
     } finally {

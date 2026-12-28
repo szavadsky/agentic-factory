@@ -1,10 +1,11 @@
 /** Pre-flight questions one throwaway, no-prompt acpx session answers. */
 
 import { randomUUID } from "node:crypto";
-import fs from "node:fs";
 import { parseJsonLine } from "../../core/json.js";
 import { makeLaunchScratchDir } from "../../core/launch-scratch.js";
+import { removeDirWithRetry } from "../../core/remove-dir.js";
 import { scrubSecrets } from "../details.js";
+import { isStartupFailure } from "../prerequisite.js";
 import type { AuthProbe, ModelProbe, ModelRef } from "../types.js";
 import { classifyErrorText } from "./classify.js";
 import type { AcpxRunConfig } from "./config.js";
@@ -279,7 +280,7 @@ async function cleanup(step: () => Promise<unknown>): Promise<unknown[]> {
 }
 
 function removeCwd(cwd: string): Promise<unknown[]> {
-  return cleanup(() => fs.promises.rm(cwd, { recursive: true, force: true }));
+  return cleanup(() => removeDirWithRetry(cwd));
 }
 
 /** The probe's binding and route in `cwd`, removing the scratch dir when either fails. */
@@ -385,15 +386,12 @@ function authRejected(
   };
 }
 
-const STARTUP_FAILURE =
-  /ENOENT|command not found|not found on PATH|not recognized as an internal or external command|failed to (?:launch|spawn|start)|cannot (?:launch|spawn|start)|exited before initialize|before initialize completed|startup (?:failed|timed out)|timed out before (?:initialize|session\/new) completed/i;
-
 /** A downstream launcher/adapter that never started is a missing prerequisite, not transient auth. */
 function prerequisiteRejected(
   result: ProbeProcessResult,
 ): AuthProbe | undefined {
   const text = probeFailureText(result);
-  if (!STARTUP_FAILURE.test(text)) return undefined;
+  if (!isStartupFailure(text)) return undefined;
   return {
     ok: false,
     details: text,

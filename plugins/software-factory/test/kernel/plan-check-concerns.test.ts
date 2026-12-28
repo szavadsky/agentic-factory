@@ -48,7 +48,6 @@ const ALIASES = {
 const CONCERN_TEXT = "the retry window drops head names";
 const CONCERN = {
   kind: "risk" as const,
-  calibration: "architect" as const,
   text: CONCERN_TEXT,
 };
 const CONCERN_ID = recordedConcernId(CONCERN);
@@ -127,10 +126,10 @@ function registerConcernFiltering(): void {
   it("formats the open concern line with the id the checker names and any PM mark", () => {
     const [concern] = openConcerns([concernRaised(1)]);
     expect(formatOpenConcern(concern!)).toBe(
-      `- ${CONCERN_ID} [risk/architect]: ${CONCERN_TEXT} — beta implement r1`,
+      `- ${CONCERN_ID} [risk]: ${CONCERN_TEXT} — beta implement r1`,
     );
     expect(formatOpenConcern(concern!, ["gamma", "alpha"])).toBe(
-      `- ${CONCERN_ID} [risk/architect]: ${CONCERN_TEXT} · holds alpha, gamma — beta implement r1`,
+      `- ${CONCERN_ID} [risk]: ${CONCERN_TEXT} · holds alpha, gamma — beta implement r1`,
     );
   });
 
@@ -181,7 +180,6 @@ function registerConcernFiltering(): void {
 
 const DEBT = {
   kind: "debt" as const,
-  calibration: "architect" as const,
   text: "the shim hides the retry clock",
   id: "00001#1",
 };
@@ -254,7 +252,7 @@ function registerDebtKindPack(): void {
 
     const pack = packFor(records);
     expect(pack).toContain("## Forwarded concerns");
-    expect(pack).toContain("- 00001#1 [architect]");
+    expect(pack).toContain("- 00001#1 ");
     expect(pack).not.toContain(DEBT_ID);
     // Once, in the register; the forwarded section never repeats it.
     expect(pack.split(DEBT.text)).toHaveLength(2);
@@ -444,9 +442,7 @@ function registerConcernsInCheckTurn(): void {
         state,
       });
       expect(checked.verdict).toBe("progress");
-      expect(prompt).toContain(
-        `- ${CONCERN_ID} [risk/architect]: ${CONCERN_TEXT}`,
-      );
+      expect(prompt).toContain(`- ${CONCERN_ID} [risk]: ${CONCERN_TEXT}`);
       expect(openConcerns(await runtime.store.listRecords())).toEqual([]);
     } finally {
       cleanupFlowRepo(repo);
@@ -466,7 +462,7 @@ function registerConcernsInCheckTurn(): void {
 
       await runPlanCheck(runtime, { iteration: 1, round: 1, state });
       expect(heldPrompt).toContain(
-        `- ${CONCERN_ID} [risk/architect]: ${CONCERN_TEXT} · holds beta — beta implement r1`,
+        `- ${CONCERN_ID} [risk]: ${CONCERN_TEXT} · holds beta — beta implement r1`,
       );
 
       // A forwarded hold (slugs: []) leaves the line without a holds suffix.
@@ -479,7 +475,7 @@ function registerConcernsInCheckTurn(): void {
 
       await runPlanCheck(runtime, { iteration: 1, round: 2, state });
       expect(forwardPrompt).toContain(
-        `- ${CONCERN_ID} [risk/architect]: ${CONCERN_TEXT} — beta implement r1`,
+        `- ${CONCERN_ID} [risk]: ${CONCERN_TEXT} — beta implement r1`,
       );
     } finally {
       cleanupFlowRepo(repo);

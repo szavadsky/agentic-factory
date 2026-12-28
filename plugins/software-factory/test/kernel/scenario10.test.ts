@@ -230,7 +230,6 @@ function kERNEL0Scenario10ReviewReplyRoundPart3() {
               concerns: [
                 {
                   kind: "uncertainty",
-                  calibration: "architect",
                   text: "one finding remains",
                 },
               ],

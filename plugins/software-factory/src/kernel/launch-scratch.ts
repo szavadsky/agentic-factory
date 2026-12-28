@@ -36,7 +36,12 @@ export function createLaunchScratchRoot(
     if (entry === launchId) continue;
     const stale = path.join(parent, entry);
     try {
-      fs.rmSync(stale, { recursive: true, force: true });
+      fs.rmSync(stale, {
+        recursive: true,
+        force: true,
+        maxRetries: 8,
+        retryDelay: 50,
+      });
     } catch (err) {
       logger.warn(
         `[factory] could not prune stale launch scratch ${stale}: ${errorMessage(err)}`,
@@ -55,7 +60,12 @@ export function createLaunchScratchRoot(
  */
 export function removeLaunchScratchRoot(dir: string): void {
   try {
-    fs.rmSync(dir, { recursive: true, force: true });
+    fs.rmSync(dir, {
+      recursive: true,
+      force: true,
+      maxRetries: 8,
+      retryDelay: 50,
+    });
   } catch (err) {
     logger.warn(
       `[factory] could not remove launch scratch ${dir}: ${errorMessage(err)}`,

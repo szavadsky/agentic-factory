@@ -14,18 +14,37 @@ export function gateAt(build: string): PinGate {
   );
 }
 
+export const PIN_TEST_REV = "0123456789ab";
+const GREEN_AT = "2026-11-23T00:00:00.000Z";
+
+/** Writes a pin gate record for `build`, defaulting verdicts to pass. */
+export function writeGate(build: string, gate: Partial<PinGate>): void {
+  const record: PinGate = {
+    rev: path.basename(build),
+    typecheck: "pass",
+    tests: "pass",
+    at: GREEN_AT,
+    ...gate,
+  };
+  fs.writeFileSync(path.join(build, PIN_GATE_FILE), JSON.stringify(record));
+}
+
+/** A pin build dir named by its rev, with the given gate record (null omits it). */
+export function pinDir(
+  root: string,
+  rev = PIN_TEST_REV,
+  gate: Partial<PinGate> | null = {},
+): string {
+  const build = path.join(root, "pins", rev);
+  fs.mkdirSync(build, { recursive: true });
+  if (gate !== null) writeGate(build, gate);
+  return build;
+}
+
 /** A pin build whose recorded gate is red on typecheck. */
 export function redPin(root: string): string {
-  const build = path.join(root, "pins", "0123456789ab");
-  fs.mkdirSync(build, { recursive: true });
-  fs.writeFileSync(
-    path.join(build, PIN_GATE_FILE),
-    JSON.stringify({
-      rev: "0123456789ab",
-      typecheck: "fail",
-      tests: "pass",
-      at: "2026-01-02T03:04:05.000Z",
-    }),
-  );
-  return build;
+  return pinDir(root, PIN_TEST_REV, {
+    typecheck: "fail",
+    at: "2026-01-02T03:04:05.000Z",
+  });
 }
