@@ -110,7 +110,7 @@ function agentTurnPromptSizePart1() {
     const runtime = runtimeFor(fake, root);
     await runtime.store.ensureLayout();
     fake.script((req, ctx) => {
-      ctx.writeOutcome({ status: "done", summary: "ok" });
+      ctx.writeOutcome({ ending: { ending: "integrate" }, summary: "ok" });
       return fakeTurnResult(req);
     });
 

@@ -22,7 +22,7 @@ function qaOutcome(
   summary = "qa",
 ): StepRecord["outcome"] {
   return {
-    status: "done",
+    ending: { ending: "integrate" },
     summary,
     concerns: [],
     forward: [],
@@ -49,13 +49,13 @@ function qaRecord(
 function scriptAcceptFlow(harness: FakeHarness): void {
   harness.script((req: TurnRequest, ctx) => {
     fs.writeFileSync(path.join(req.cwd!, "task.txt"), "v1\n", "utf8");
-    ctx.writeOutcome(outcome({ summary: "v1", changeSummary: "add task.txt" }));
+    ctx.writeOutcome(outcome({ ending: { ending: "integrate" },  summary: "v1", changeSummary: "add task.txt" }));
     return fakeTurnResult(req);
   });
   harness.script(
     (req: TurnRequest, ctx) => {
       ctx.writeOutcome(
-        outcome({ summary: "accepted", qa: { verdict: "accept" } }),
+        outcome({ ending: { ending: "integrate" },  summary: "accepted", qa: { verdict: "accept" } }),
       );
       return fakeTurnResult(req);
     },
@@ -64,6 +64,7 @@ function scriptAcceptFlow(harness: FakeHarness): void {
   harness.script((req: TurnRequest, ctx) => {
     ctx.writeOutcome(
       outcome({
+        ending: { ending: "integrate" },
         summary: "approved",
         verdict: "approve",
         changeSummary: "add task.txt",
@@ -77,13 +78,14 @@ function scriptAcceptFlow(harness: FakeHarness): void {
 function scriptQaChangesFlow(harness: FakeHarness): void {
   harness.script((req: TurnRequest, ctx) => {
     fs.writeFileSync(path.join(req.cwd!, "task.txt"), "v1\n", "utf8");
-    ctx.writeOutcome(outcome({ summary: "v1", changeSummary: "add task.txt" }));
+    ctx.writeOutcome(outcome({ ending: { ending: "integrate" },  summary: "v1", changeSummary: "add task.txt" }));
     return fakeTurnResult(req);
   });
   harness.script(
     (req: TurnRequest, ctx) => {
       ctx.writeOutcome(
         outcome({
+          ending: { ending: "integrate" },
           summary: "needs another pass",
           qa: { verdict: "changes", findings: ["task.txt:1 needs v2"] },
         }),
@@ -97,6 +99,7 @@ function scriptQaChangesFlow(harness: FakeHarness): void {
     fs.writeFileSync(path.join(req.cwd!, "task.txt"), "v2\n", "utf8");
     ctx.writeOutcome(
       outcome({
+        ending: { ending: "integrate" },
         summary: "raised to v2",
         changeSummary: "update task.txt to v2",
         replies: [{ finding: 1, reply: "raised to v2" }],
@@ -109,7 +112,7 @@ function scriptQaChangesFlow(harness: FakeHarness): void {
       expect(promptWithFolder(req)).toContain("1. task.txt:1 needs v2");
       expect(promptWithFolder(req)).toContain("finding 1: raised to v2");
       ctx.writeOutcome(
-        outcome({ summary: "accepted", qa: { verdict: "accept" } }),
+        outcome({ ending: { ending: "integrate" },  summary: "accepted", qa: { verdict: "accept" } }),
       );
       return fakeTurnResult(req);
     },
@@ -118,6 +121,7 @@ function scriptQaChangesFlow(harness: FakeHarness): void {
   harness.script((req: TurnRequest, ctx) => {
     ctx.writeOutcome(
       outcome({
+        ending: { ending: "integrate" },
         summary: "approved",
         verdict: "approve",
         changeSummary: "add task.txt",
@@ -131,7 +135,7 @@ function scriptQaChangesFlow(harness: FakeHarness): void {
 function scriptQaEditFlow(harness: FakeHarness): void {
   harness.script((req: TurnRequest, ctx) => {
     fs.writeFileSync(path.join(req.cwd!, "task.txt"), "v1\n", "utf8");
-    ctx.writeOutcome(outcome({ summary: "v1", changeSummary: "add task.txt" }));
+    ctx.writeOutcome(outcome({ ending: { ending: "integrate" },  summary: "v1", changeSummary: "add task.txt" }));
     return fakeTurnResult(req);
   });
   harness.script(
@@ -142,7 +146,7 @@ function scriptQaEditFlow(harness: FakeHarness): void {
         "utf8",
       );
       ctx.writeOutcome(
-        outcome({ summary: "added coverage", qa: { verdict: "accept" } }),
+        outcome({ ending: { ending: "integrate" },  summary: "added coverage", qa: { verdict: "accept" } }),
       );
       return fakeTurnResult(req);
     },
@@ -151,6 +155,7 @@ function scriptQaEditFlow(harness: FakeHarness): void {
   harness.script((req: TurnRequest, ctx) => {
     ctx.writeOutcome(
       outcome({
+        ending: { ending: "integrate" },
         summary: "approved",
         verdict: "approve",
         changeSummary: "approve coverage",
@@ -209,13 +214,13 @@ describe("default development flow", () => {
         harness.script((req: TurnRequest, ctx) => {
           fs.writeFileSync(path.join(req.cwd!, "task.txt"), "v1\n", "utf8");
           ctx.writeOutcome(
-            outcome({ summary: "v1", changeSummary: "add task.txt" }),
+            outcome({ ending: { ending: "integrate" },  summary: "v1", changeSummary: "add task.txt" }),
           );
           return fakeTurnResult(req);
         });
         harness.script(
           (req: TurnRequest, ctx) => {
-            ctx.writeOutcome(outcome({ summary: "no verdict yet" }));
+            ctx.writeOutcome(outcome({ ending: { ending: "integrate" },  summary: "no verdict yet" }));
             return fakeTurnResult(req);
           },
           { when: whenTurn({ step: "qa" }) },
@@ -223,6 +228,7 @@ describe("default development flow", () => {
         harness.script((req: TurnRequest, ctx) => {
           ctx.writeOutcome(
             outcome({
+              ending: { ending: "integrate" },
               summary: "approved",
               verdict: "approve",
               changeSummary: "add task.txt",
@@ -361,7 +367,7 @@ describe("default development flow", () => {
                 "utf8",
               );
               ctx.writeOutcome(
-                outcome({ summary: slug, changeSummary: `add ${slug}.txt` }),
+                outcome({ ending: { ending: "integrate" },  summary: slug, changeSummary: `add ${slug}.txt` }),
               );
               return fakeTurnResult(req);
             },
@@ -371,7 +377,7 @@ describe("default development flow", () => {
             (req, ctx) => {
               promptsByTurn.set(`${slug}:qa`, promptWithFolder(req));
               ctx.writeOutcome(
-                outcome({ summary: "accepted", qa: { verdict: "accept" } }),
+                outcome({ ending: { ending: "integrate" },  summary: "accepted", qa: { verdict: "accept" } }),
               );
               return fakeTurnResult(req);
             },
@@ -382,6 +388,7 @@ describe("default development flow", () => {
               promptsByTurn.set(`${slug}:review`, promptWithFolder(req));
               ctx.writeOutcome(
                 outcome({
+                  ending: { ending: "integrate" },
                   summary: "approved",
                   verdict: "approve",
                   changeSummary: `add ${slug}.txt`,

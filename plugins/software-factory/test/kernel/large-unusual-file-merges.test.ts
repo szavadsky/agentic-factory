@@ -33,6 +33,7 @@ describe("large and unusual files merge without a cleanliness check", () => {
             );
             ctx.writeOutcome(
               outcome({
+                ending: { ending: "integrate" },
                 summary: "added benchmark files",
                 changeSummary: "add big.bin, model.pt, and data.xyz",
               }),
@@ -45,6 +46,7 @@ describe("large and unusual files merge without a cleanliness check", () => {
           (req, ctx) => {
             ctx.writeOutcome(
               outcome({
+                ending: { ending: "integrate" },
                 summary: "accepted",
                 qa: { verdict: "accept" },
               }),
@@ -57,6 +59,7 @@ describe("large and unusual files merge without a cleanliness check", () => {
           (req, ctx) => {
             ctx.writeOutcome(
               outcome({
+                ending: { ending: "integrate" },
                 summary: "approved",
                 verdict: "approve",
                 changeSummary: "add big.bin, model.pt, and data.xyz",

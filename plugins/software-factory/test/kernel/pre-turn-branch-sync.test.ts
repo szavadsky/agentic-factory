@@ -17,7 +17,7 @@ import {
 import { outcome } from "./test-env.js";
 
 const KERNEL = { name: "Kernel Test", email: "kernel@test" };
-const done = (summary: string) => outcome({ summary, changeSummary: summary });
+const done = (summary: string) => outcome({ ending: { ending: "integrate" },  summary, changeSummary: summary });
 
 async function runStep(
   runtime: KernelRuntime,
@@ -200,6 +200,7 @@ async function turnSyncsToAdvancedHead(): Promise<void> {
       probe.sawMerged = fs.existsSync(path.join(req.cwd!, "merged-since.txt"));
       ctx.writeOutcome(
         outcome({
+          ending: { ending: "integrate" },
           summary: "alpha approved",
           verdict: "approve",
           changeSummary: "add alpha.txt",
@@ -333,6 +334,7 @@ async function redAfterMergeGetsFixTurn(): Promise<void> {
       (req, ctx) => {
         ctx.writeOutcome(
           outcome({
+            ending: { ending: "integrate" },
             summary: "delta needs changes",
             qa: { verdict: "changes", findings: ["delta.txt:1 needs v2"] },
           }),
@@ -375,6 +377,7 @@ async function redAfterMergeGetsFixTurn(): Promise<void> {
       (req, ctx) => {
         ctx.writeOutcome(
           outcome({
+            ending: { ending: "integrate" },
             summary: "the merged red is broken by the task branch",
             verdict: "changes",
           }),
@@ -432,6 +435,7 @@ async function fixConflictResolvesInTurn(): Promise<void> {
       (req, ctx) => {
         ctx.writeOutcome(
           outcome({
+            ending: { ending: "integrate" },
             summary: "gamma needs changes",
             qa: { verdict: "changes", findings: ["gamma.txt:1 needs v2"] },
           }),

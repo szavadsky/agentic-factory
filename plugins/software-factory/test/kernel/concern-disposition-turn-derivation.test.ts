@@ -49,7 +49,7 @@ function raised(seq: number, slug: string) {
   return rec(seq, {
     slug,
     outcome: {
-      status: "done",
+      ending: { ending: "integrate" },
       summary: "x",
       concerns: [{ kind: "risk", text: CONCERN_TEXT }],
       forward: [],

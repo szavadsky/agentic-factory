@@ -33,7 +33,7 @@ async function approveAt(
     {
       ok: true,
       outcome: {
-        status: "done",
+        ending: { ending: "integrate" },
         summary: "ok",
         verdict: "approve",
         concerns: [],
@@ -313,6 +313,7 @@ describe("kept-land", () => {
           );
           ctx.writeOutcome(
             outcome({
+              ending: { ending: "integrate" },
               summary: "implemented",
               changeSummary: "add feature.txt",
             }),
@@ -330,6 +331,7 @@ describe("kept-land", () => {
           );
           ctx.writeOutcome(
             outcome({
+              ending: { ending: "integrate" },
               summary: "approved with a stray comparison file",
               verdict: "approve",
               changeSummary: "add feature.txt",

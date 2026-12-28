@@ -46,7 +46,8 @@ scope:
 done when: the demo works
 `;
 
-const VALID_OUTCOME = "version: 2\nstatus: done\nsummary: landed\n";
+const VALID_OUTCOME =
+  "version: 2\nending:\n  ending: integrate\nsummary: landed\n";
 const VALID_HOLD = "slugs: [demo.task]\ngoal: false\n";
 
 beforeAll(() => {

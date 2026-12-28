@@ -92,7 +92,7 @@ function writes(file: string, text: string): FakeTurnHandler {
   return (req, ctx) => {
     writeFile(req.cwd!, file, text);
     ctx.writeOutcome(
-      outcome({ summary: `${file} written`, changeSummary: `add ${file}` }),
+      outcome({ ending: { ending: "integrate" },  summary: `${file} written`, changeSummary: `add ${file}` }),
     );
     return fakeTurnResult(req);
   };

@@ -192,7 +192,7 @@ function scriptComputerUse(goal: E2EGoal, packPath: string): FakeHarness {
   harness.script((req, ctx) => {
     fs.writeFileSync(path.join(req.cwd!, "page.txt"), "page\n", "utf8");
     ctx.writeOutcome(
-      outcome({ summary: "built the page", changeSummary: "add page.txt" }),
+      outcome({ ending: { ending: "integrate" },  summary: "built the page", changeSummary: "add page.txt" }),
     );
     return fakeTurnResult(req);
   });
@@ -200,6 +200,7 @@ function scriptComputerUse(goal: E2EGoal, packPath: string): FakeHarness {
     expect(promptWithFolder(req)).toContain("## Browser acceptance");
     ctx.writeOutcome(
       outcome({
+        ending: { ending: "integrate" },
         summary: "browser path works",
         qa: { verdict: "accept", findings: [] },
       }),
@@ -209,6 +210,7 @@ function scriptComputerUse(goal: E2EGoal, packPath: string): FakeHarness {
   harness.script((req, ctx) => {
     ctx.writeOutcome(
       outcome({
+        ending: { ending: "integrate" },
         summary: "code QA accepts",
         qa: { verdict: "accept", findings: [] },
       }),
@@ -293,6 +295,7 @@ function implementsTask(slug: string): FakeTurnHandler {
     fs.writeFileSync(path.join(req.cwd!, `${slug}.txt`), `${slug}\n`, "utf8");
     ctx.writeOutcome(
       outcome({
+        ending: { ending: "integrate" },
         summary: `${slug} implemented`,
         changeSummary: `add ${slug}.txt`,
       }),
@@ -386,7 +389,7 @@ function scriptNoqa(goal: E2EGoal, packPath: string): FakeHarness {
   harness.script((req, ctx) => {
     fs.writeFileSync(path.join(req.cwd!, "docs.md"), "docs\n", "utf8");
     ctx.writeOutcome(
-      outcome({ summary: "updated the docs", changeSummary: "update docs.md" }),
+      outcome({ ending: { ending: "integrate" },  summary: "updated the docs", changeSummary: "update docs.md" }),
     );
     return fakeTurnResult(req);
   });

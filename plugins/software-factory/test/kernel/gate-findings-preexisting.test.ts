@@ -224,7 +224,7 @@ describe("the pre-existing mark reaches the reviewer's input", () => {
         base: "c0",
         startedAt: new Date(2).toISOString(),
         outcome: {
-          status: "done",
+          ending: { ending: "integrate" },
           summary: "implemented",
           concerns: [],
           forward: [],
@@ -323,7 +323,7 @@ describe("mixed gate handoff", () => {
       rec(3, {
         step: "stopped-task-settler",
         outcome: {
-          status: "done",
+          ending: { ending: "integrate" },
           summary: "the new failure belongs to the task",
           verdict: "changes",
           findings: ["fix brand-new-failure-line"],

@@ -138,12 +138,12 @@ describe("per-role outcome schemas: flow, upscope, and pre-change derive", () =>
             slug: "t-adj",
             step: "qa",
             tree: "t1",
-            outcome: outcome({ qa: { verdict: "accept", findings: [] } }),
+            outcome: outcome({ ending: { ending: "integrate" },  qa: { verdict: "accept", findings: [] } }),
           }),
           rec(4, {
             slug: "t-adj",
             step: "review",
-            outcome: outcome({ verdict: "changes" }),
+            outcome: outcome({ ending: { ending: "integrate" },  verdict: "changes" }),
           }),
           rec(5, {
             slug: "t-adj",

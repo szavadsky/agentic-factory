@@ -67,7 +67,7 @@ function implement(seq: number, tree = "tree-1"): StepRecord {
     base: "c0",
     startedAt: new Date(seq).toISOString(),
     outcome: {
-      status: "done",
+      ending: { ending: "integrate" },
       summary: "implemented",
       concerns: [],
       forward: [],
@@ -282,6 +282,7 @@ function scriptImplementTurns(harness: FakeHarness, prompts: string[]): void {
       );
       ctx.writeOutcome(
         outcome({
+          ending: { ending: "integrate" },
           summary: "added the benchmark fixture",
           changeSummary: "add big.ts fixture",
         }),

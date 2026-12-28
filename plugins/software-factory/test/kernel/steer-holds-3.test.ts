@@ -55,6 +55,7 @@ async function ignoresMalformedHoldSteerTurnPart1(
     if (slug === "alpha") await postSteer(runtime.store, "s1", "Structure me.");
     ctx.writeOutcome(
       outcome({
+        ending: { ending: "integrate" },
         summary: `${slug} implemented`,
         changeSummary: `add ${slug}.txt`,
       }),
@@ -317,6 +318,7 @@ function registerMidRunSteerHoldsPart7(): void {
         fs.writeFileSync(path.join(req.cwd!, "alpha.txt"), "alpha\n", "utf8");
         ctx.writeOutcome(
           outcome({
+            ending: { ending: "integrate" },
             summary: "alpha implemented",
             changeSummary: "add alpha.txt",
           }),

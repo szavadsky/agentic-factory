@@ -251,11 +251,11 @@ async function probesDuePoolOncePart1(
   a.script(async (req, ctx) => {
     sawProbe();
     await gate;
-    ctx.writeOutcome(outcome({ summary: "served on the probed pool" }));
+    ctx.writeOutcome(outcome({ ending: { ending: "integrate" }, summary: "served on the probed pool" }));
     return fakeTurnResult(req);
   });
   b.script((req, ctx) => {
-    ctx.writeOutcome(outcome({ summary: "served on the fallback pool" }));
+    ctx.writeOutcome(outcome({ ending: { ending: "integrate" }, summary: "served on the fallback pool" }));
     return fakeTurnResult(req);
   });
 
@@ -301,7 +301,7 @@ async function probesDuePoolOncePart3(
 ) {
   const { runtime, a } = scope;
   a.script((req, ctx) => {
-    ctx.writeOutcome(outcome({ summary: "served on the recovered pool" }));
+    ctx.writeOutcome(outcome({ ending: { ending: "integrate" }, summary: "served on the recovered pool" }));
     return fakeTurnResult(req);
   });
   const later = await runAgentTurn(runtime, {
@@ -364,7 +364,7 @@ function registerProbeRelatch(): void {
         },
       });
       b.script((req, ctx) => {
-        ctx.writeOutcome(outcome({ summary: "done on b" }));
+        ctx.writeOutcome(outcome({ ending: { ending: "integrate" }, summary: "done on b" }));
         return fakeTurnResult(req);
       });
 
@@ -377,7 +377,7 @@ function registerProbeRelatch(): void {
         expectation: "any",
       });
 
-      expect(result.outcome?.status).toBe("done");
+      expect(result.outcome?.ending).toEqual({ ending: "integrate" });
       const resetAt = runtime.exhaustedPools.get("pool-a")!.resetAt;
       expect(resetAt).toBeGreaterThanOrEqual(before + 33 * 60_000);
       expect(resetAt).toBeLessThanOrEqual(Date.now() + 33 * 60_000);

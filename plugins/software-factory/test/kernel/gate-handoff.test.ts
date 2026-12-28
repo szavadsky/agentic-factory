@@ -20,6 +20,7 @@ describe("gate-handoff-log", () => {
           fs.writeFileSync(path.join(req.cwd!, "broken.txt"), "bad\n", "utf8");
           ctx.writeOutcome(
             outcome({
+              ending: { ending: "integrate" },
               summary: "wrote broken",
               changeSummary: "add broken.txt",
             }),
@@ -31,6 +32,7 @@ describe("gate-handoff-log", () => {
           (req, ctx) => {
             ctx.writeOutcome(
               outcome({
+                ending: { ending: "integrate" },
                 summary: "the unit gate is broken by the task",
                 verdict: "changes",
               }),
@@ -44,6 +46,7 @@ describe("gate-handoff-log", () => {
           fs.writeFileSync(path.join(req.cwd!, "fixed.txt"), "fixed\n", "utf8");
           ctx.writeOutcome(
             outcome({
+              ending: { ending: "integrate" },
               summary: "fixed the gate",
               changeSummary: "add fixed.txt",
             }),
@@ -55,6 +58,7 @@ describe("gate-handoff-log", () => {
           prompts.push(promptWithFolder(req));
           ctx.writeOutcome(
             outcome({
+              ending: { ending: "integrate" },
               summary: "approved",
               verdict: "approve",
               changeSummary: "add fixed.txt",

@@ -222,6 +222,7 @@ async function verifySyncAndCombinedGates(
       );
       ctx.writeOutcome(
         outcome({
+          ending: { ending: "integrate" },
           summary: "resolved sync conflict",
           changeSummary: "resolve clash.txt conflict",
         }),
@@ -251,6 +252,7 @@ async function verifySyncAndCombinedGates(
     fixture.harness.script((req, ctx) => {
       ctx.writeOutcome(
         outcome({
+          ending: { ending: "integrate" },
           summary: "alpha approved",
           verdict: "approve",
           changeSummary: "approve alpha change",

@@ -118,13 +118,14 @@ describe("merged fixture runtime retention", () => {
       harness.script((req, ctx) => {
         fs.writeFileSync(path.join(req.cwd!, "task.txt"), "v1\n", "utf8");
         ctx.writeOutcome(
-          outcome({ summary: "v1", changeSummary: "add task.txt" }),
+          outcome({ ending: { ending: "integrate" },  summary: "v1", changeSummary: "add task.txt" }),
         );
         return fakeTurnResult(req);
       });
       harness.script((req, ctx) => {
         ctx.writeOutcome(
           outcome({
+            ending: { ending: "integrate" },
             summary: "approved",
             verdict: "approve",
             changeSummary: "add task.txt",

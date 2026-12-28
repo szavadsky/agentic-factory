@@ -104,7 +104,7 @@ function trivialImplement(): FakeTurnHandler {
     if (!match?.[1]) throw new Error("implement prompt names no worktree");
     fs.writeFileSync(path.join(match[1], "tiny.txt"), "tiny\n", "utf8");
     ctx.writeOutcome(
-      outcome({ summary: "tiny.txt created", changeSummary: "add tiny.txt" }),
+      outcome({ ending: { ending: "integrate" },  summary: "tiny.txt created", changeSummary: "add tiny.txt" }),
     );
     return fakeTurnResult(req);
   };

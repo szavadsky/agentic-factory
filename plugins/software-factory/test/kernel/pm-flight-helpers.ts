@@ -93,6 +93,7 @@ export function gatedImplement(
     fs.writeFileSync(path.join(req.cwd!, `${slug}.txt`), `${slug}\n`, "utf8");
     ctx.writeOutcome(
       outcome({
+        ending: { ending: "integrate" },
         summary: `${slug} implemented`,
         changeSummary: `add ${slug}.txt`,
       }),

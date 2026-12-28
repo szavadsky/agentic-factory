@@ -71,7 +71,7 @@ async function retryScope() {
   const runtime = await makeRuntime(repo, goal, { a, b });
   runtime.exhaustedPools.set("pool-a", { resetAt: Date.now() - 60_000 });
   b.script((req, ctx) => {
-    ctx.writeOutcome(outcome({ summary: "served on the fallback pool" }));
+    ctx.writeOutcome(outcome({ ending: { ending: "integrate" }, summary: "served on the fallback pool" }));
     return fakeTurnResult(req);
   });
   return { repo, runtime, a, b };
@@ -95,7 +95,7 @@ async function retryTurn(scope: RetryScope) {
 function scriptProbeRetry(scope: RetryScope, stop: Stop): void {
   scope.a.scriptResult({ stop });
   scope.a.script((req, ctx) => {
-    ctx.writeOutcome(outcome({ summary: "served on the recovered pool" }));
+    ctx.writeOutcome(outcome({ ending: { ending: "integrate" }, summary: "served on the recovered pool" }));
     return fakeTurnResult(req);
   });
 }
@@ -111,7 +111,7 @@ function statedQuotaRetry(): void {
       });
       const result = await retryTurn(scope);
 
-      expect(result.outcome?.status).toBe("done");
+      expect(result.outcome?.ending).toEqual({ ending: "integrate" });
       expect(result.record.model?.id).toBe("ma");
       expect(scope.a.calls).toHaveLength(2);
       expect(scope.a.sleeps).toEqual([100]);
@@ -131,7 +131,7 @@ function transientBackoffRetry(): void {
       scriptProbeRetry(scope, { kind: "infra", cause: "rate" });
       const result = await retryTurn(scope);
 
-      expect(result.outcome?.status).toBe("done");
+      expect(result.outcome?.ending).toEqual({ ending: "integrate" });
       expect(result.record.model?.id).toBe("ma");
       expect(scope.a.calls).toHaveLength(2);
       expect(scope.a.sleeps).toEqual([1_000]);
@@ -166,7 +166,7 @@ function siblingLatchNoRetry(): void {
       const result = await retryTurn(scope);
 
       // The probe's quota stop is final: the turn lands on the other pool.
-      expect(result.outcome?.status).toBe("done");
+      expect(result.outcome?.ending).toEqual({ ending: "integrate" });
       expect(result.record.model?.id).toBe("mb");
       expect(scope.a.calls).toHaveLength(1);
       expect(scope.a.sleeps).toEqual([]);

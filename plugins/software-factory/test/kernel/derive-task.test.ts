@@ -101,7 +101,7 @@ function continuationCarryPart4() {
           commit: "c2",
           base: "b0",
           outcome: {
-            status: "done",
+            ending: { ending: "integrate" },
             summary: "replied without a change",
             concerns: [],
             forward: [],
@@ -134,7 +134,7 @@ function continuationCarryPart5() {
           commit: "c2",
           base: "b0",
           outcome: {
-            status: "done",
+            ending: { ending: "integrate" },
             summary: "replied without a change",
             concerns: [],
             forward: [],
@@ -198,7 +198,7 @@ function continuationCarryPart7() {
           commit: "c2",
           base: "b0",
           outcome: {
-            status: "done",
+            ending: { ending: "integrate" },
             summary: "replied without a change",
             concerns: [],
             forward: [],

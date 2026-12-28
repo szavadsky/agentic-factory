@@ -91,7 +91,7 @@ const settlerRecord = (
     round,
     startedAt: new Date(seq).toISOString(),
     outcome: {
-      status: "done",
+      ending: { ending: "integrate" },
       summary: `decided ${verdict}`,
       concerns: [],
       forward: [],
@@ -369,7 +369,7 @@ describe("kernel parks route to an agent", () => {
         step: "qa",
         startedAt: new Date(2).toISOString(),
         outcome: {
-          status: "done",
+          ending: { ending: "integrate" },
           summary: "qa silent",
           concerns: [],
           forward: [],

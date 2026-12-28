@@ -13,13 +13,14 @@ export function scriptConflict(harness: FakeHarness): void {
   harness.script((req, ctx) => {
     fs.writeFileSync(path.join(req.cwd!, "conflict.txt"), "task\n", "utf8");
     ctx.writeOutcome(
-      outcome({ summary: "task side", changeSummary: "write conflict.txt" }),
+      outcome({ ending: { ending: "integrate" },  summary: "task side", changeSummary: "write conflict.txt" }),
     );
     return fakeTurnResult(req);
   });
   harness.script((req, ctx) => {
     ctx.writeOutcome(
       outcome({
+        ending: { ending: "integrate" },
         summary: "approved",
         verdict: "approve",
         changeSummary: "write conflict.txt",

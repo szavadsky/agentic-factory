@@ -72,7 +72,7 @@ describe("resume is normal dispatch", () => {
         rec(1, {
           step: "implement",
           ok: true,
-          outcome: outcome({ summary: "done", changeSummary: "done" }),
+          outcome: outcome({ ending: { ending: "integrate" },  summary: "done", changeSummary: "done" }),
         }),
         script(2, { step: "checks", ok: false, stop: BARE_CRASH }),
         script(3, { step: "checks", ok: false, stop: BARE_CRASH }),
@@ -114,7 +114,7 @@ describe("resume is normal dispatch", () => {
         rec(1, {
           step: "implement",
           ok: true,
-          outcome: outcome({ summary: "done", changeSummary: "done" }),
+          outcome: outcome({ ending: { ending: "integrate" },  summary: "done", changeSummary: "done" }),
         }),
         script(2, { step: "checks", ok: false, stop: BARE_CRASH }),
         script(3, { step: "checks", ok: false, stop: BARE_CRASH }),
@@ -131,7 +131,7 @@ describe("resume is normal dispatch", () => {
       harness.script((req, ctx) => {
         fs.writeFileSync(path.join(req.cwd!, "sim.txt"), "ok\n", "utf8");
         ctx.writeOutcome(
-          outcome({ summary: "done", changeSummary: "add sim.txt" }),
+          outcome({ ending: { ending: "integrate" },  summary: "done", changeSummary: "add sim.txt" }),
         );
         return fakeTurnResult(req);
       });

@@ -152,13 +152,14 @@ export async function runFirstLaunch(goal: BackendGoal): Promise<void> {
   harness.script((req, ctx) => {
     fs.writeFileSync(path.join(req.cwd!, "alpha.txt"), "alpha\n", "utf8");
     ctx.writeOutcome(
-      outcome({ summary: "alpha added", changeSummary: "add alpha.txt" }),
+      outcome({ ending: { ending: "integrate" },  summary: "alpha added", changeSummary: "add alpha.txt" }),
     );
     return fakeTurnResult(req);
   });
   harness.script((req, ctx) => {
     ctx.writeOutcome(
       outcome({
+        ending: { ending: "integrate" },
         summary: "alpha is correct",
         verdict: "approve",
         changeSummary: "add alpha.txt",

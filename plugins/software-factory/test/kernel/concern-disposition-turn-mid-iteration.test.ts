@@ -66,6 +66,7 @@ function scriptFlows(
       fs.writeFileSync(path.join(req.cwd!, `${slug}.txt`), `${slug}\n`, "utf8");
       ctx.writeOutcome(
         outcome({
+          ending: { ending: "integrate" },
           summary: `${slug} implemented`,
           changeSummary: `add ${slug}.txt`,
           ...(slug === "alpha" && hooks.alphaConcern
@@ -305,6 +306,7 @@ describe("background concern PM turns", () => {
             );
             ctx.writeOutcome(
               outcome({
+                ending: { ending: "integrate" },
                 summary: `${slug} implemented`,
                 changeSummary: `add ${slug}.txt`,
               }),
@@ -367,6 +369,7 @@ describe("background concern PM turns at wave end", () => {
         {
           ok: true,
           outcome: outcome({
+            ending: { ending: "integrate" },
             summary: "raised an upscope concern",
             concerns: [
               {

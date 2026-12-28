@@ -41,6 +41,7 @@ function reviewChanges(seq: number, round: number): StepRecord {
     step: "review",
     round,
     outcome: outcome({
+      ending: { ending: "integrate" },
       summary: "1. solo.txt must say v2",
       verdict: "changes",
     }),

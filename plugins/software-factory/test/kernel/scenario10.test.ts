@@ -39,13 +39,14 @@ function kERNEL0Scenario10ReviewReplyRoundPart1() {
         harness.script((req, ctx) => {
           fs.writeFileSync(path.join(req.cwd!, "task.txt"), "v1\n", "utf8");
           ctx.writeOutcome(
-            outcome({ summary: "implemented", changeSummary: "add task.txt" }),
+            outcome({ ending: { ending: "integrate" },  summary: "implemented", changeSummary: "add task.txt" }),
           );
           return fakeTurnResult(req);
         });
         harness.script((req, ctx) => {
           ctx.writeOutcome(
             outcome({
+              ending: { ending: "integrate" },
               summary: FINDINGS,
               verdict: "changes",
               changeSummary: "request changes",
@@ -56,6 +57,7 @@ function kERNEL0Scenario10ReviewReplyRoundPart1() {
         harness.script((req, ctx) => {
           ctx.writeOutcome(
             outcome({
+              ending: { ending: "integrate" },
               summary: "replied without a change",
               changeSummary: "reply to findings",
               replies,
@@ -66,6 +68,7 @@ function kERNEL0Scenario10ReviewReplyRoundPart1() {
         harness.script((req, ctx) => {
           ctx.writeOutcome(
             outcome({
+              ending: { ending: "integrate" },
               summary: "both findings answered",
               verdict: "approve",
               changeSummary: "approve task.txt",
@@ -111,13 +114,14 @@ function kERNEL0Scenario10ReviewReplyRoundPart2() {
         harness.script((req, ctx) => {
           fs.writeFileSync(path.join(req.cwd!, "task.txt"), "v1\n", "utf8");
           ctx.writeOutcome(
-            outcome({ summary: "implemented", changeSummary: "add task.txt" }),
+            outcome({ ending: { ending: "integrate" },  summary: "implemented", changeSummary: "add task.txt" }),
           );
           return fakeTurnResult(req);
         });
         harness.script((req, ctx) => {
           ctx.writeOutcome(
             outcome({
+              ending: { ending: "integrate" },
               summary: FINDINGS,
               verdict: "changes",
               changeSummary: "request changes",
@@ -128,6 +132,17 @@ function kERNEL0Scenario10ReviewReplyRoundPart2() {
         harness.script((req, ctx) => {
           ctx.writeOutcome(
             outcome({
+              ending: { ending: "integrate" },
+              summary: "nothing to report",
+              changeSummary: "no changes",
+            }),
+          );
+          return fakeTurnResult(req);
+        });
+        harness.script((req, ctx) => {
+          ctx.writeOutcome(
+            outcome({
+              ending: { ending: "integrate" },
               summary: "nothing to report",
               changeSummary: "no changes",
             }),
@@ -159,7 +174,7 @@ function kERNEL0Scenario10ReviewReplyRoundPart2() {
         ).toHaveLength(1);
         expect(
           records.filter((r) => r.slug === "task" && r.step === "implement"),
-        ).toHaveLength(2);
+        ).toHaveLength(3);
       },
     });
   });
@@ -197,13 +212,14 @@ function kERNEL0Scenario10ReviewReplyRoundPart3() {
         harness.script((req, ctx) => {
           fs.writeFileSync(path.join(req.cwd!, "task.txt"), "v1\n", "utf8");
           ctx.writeOutcome(
-            outcome({ summary: "implemented", changeSummary: "add task.txt" }),
+            outcome({ ending: { ending: "integrate" },  summary: "implemented", changeSummary: "add task.txt" }),
           );
           return fakeTurnResult(req);
         });
         harness.script((req, ctx) => {
           ctx.writeOutcome(
             outcome({
+              ending: { ending: "integrate" },
               summary: FINDINGS,
               verdict: "changes",
               changeSummary: "request changes",
@@ -214,6 +230,7 @@ function kERNEL0Scenario10ReviewReplyRoundPart3() {
         harness.script((req, ctx) => {
           ctx.writeOutcome(
             outcome({
+              ending: { ending: "integrate" },
               summary: "replied without a change",
               changeSummary: "reply to findings",
               replies: [
@@ -227,6 +244,7 @@ function kERNEL0Scenario10ReviewReplyRoundPart3() {
         harness.script((req, ctx) => {
           ctx.writeOutcome(
             outcome({
+              ending: { ending: "integrate" },
               summary: "1. one finding remains; shipping with it recorded",
               verdict: "approve",
               changeSummary: "approve with recorded concern",

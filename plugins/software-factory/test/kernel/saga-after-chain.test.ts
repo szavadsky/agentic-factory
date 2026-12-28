@@ -110,7 +110,7 @@ function scriptChain(goal: ReturnType<typeof makeGoal>, harness: FakeHarness) {
       const file = `${fakeTurnIdentity(req).slug?.split(".")[0]}.txt`;
       fs.writeFileSync(path.join(req.cwd!, file), "x\n", "utf8");
       ctx.writeOutcome(
-        outcome({ summary: "created", changeSummary: `add ${file}` }),
+        outcome({ ending: { ending: "integrate" },  summary: "created", changeSummary: `add ${file}` }),
       );
       return fakeTurnResult(req);
     },
@@ -123,6 +123,7 @@ function scriptChain(goal: ReturnType<typeof makeGoal>, harness: FakeHarness) {
     (req, ctx) => {
       ctx.writeOutcome(
         outcome({
+          ending: { ending: "integrate" },
           summary: "ok",
           verdict: "approve",
           changeSummary: "approve",

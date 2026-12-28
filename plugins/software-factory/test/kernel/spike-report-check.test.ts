@@ -64,6 +64,7 @@ function approveTurn(harness: FakeHarness): void {
   harness.script((req, ctx) => {
     ctx.writeOutcome(
       outcome({
+        ending: { ending: "integrate" },
         summary: "finding holds",
         verdict: "approve",
         changeSummary: "approve finding",
@@ -216,7 +217,7 @@ describe("spikeFinding", () => {
 
 function spikeFindingPart1() {
   const withOutcome = (summary: string): StepRecord[] => [
-    rec(1, { slug: "probe", step: "implement", outcome: outcome({ summary }) }),
+    rec(1, { slug: "probe", step: "implement", outcome: outcome({ ending: { ending: "integrate" },  summary }) }),
   ];
   const withReport = (ref: string): StepRecord[] => [
     rec(2, { slug: "probe", step: "finish", actor: "script", report: ref }),
@@ -330,6 +331,7 @@ function spikeReportCheckPart1() {
           (req, ctx) => {
             ctx.writeOutcome(
               outcome({
+                ending: { ending: "integrate" },
                 summary: "the missing report is the task's; fix it",
                 verdict: "changes",
               }),
@@ -429,7 +431,7 @@ function spikeReportCheckPart4() {
         harness.script((req, ctx) => {
           fs.writeFileSync(path.join(req.cwd!, "dev.txt"), "dev\n", "utf8");
           ctx.writeOutcome(
-            outcome({ summary: "built", changeSummary: "add dev.txt" }),
+            outcome({ ending: { ending: "integrate" },  summary: "built", changeSummary: "add dev.txt" }),
           );
           return fakeTurnResult(req);
         });

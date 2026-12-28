@@ -48,7 +48,7 @@ async function skipsBaseAnotherTaskContinuesPart1(
   scriptImplementApprove(harness, "alpha.txt", "alpha\n");
   harness.script((req, ctx) => {
     ctx.writeOutcome(
-      outcome({ summary: "nothing to fix", changeSummary: "no fix needed" }),
+      outcome({ ending: { ending: "integrate" },  summary: "nothing to fix", changeSummary: "no fix needed" }),
     );
     return fakeTurnResult(req);
   });
@@ -108,7 +108,7 @@ async function landsWhenWaveEndReRunFlipsRedGatePart1(
   scriptImplementApprove(harness, "feature.txt", "feature\n");
   harness.script((req, ctx) => {
     ctx.writeOutcome(
-      outcome({ summary: "nothing to fix", changeSummary: "no fix needed" }),
+      outcome({ ending: { ending: "integrate" },  summary: "nothing to fix", changeSummary: "no fix needed" }),
     );
     return fakeTurnResult(req);
   });
@@ -166,13 +166,13 @@ async function landsJustImplementBranchGreenPart1(
   harness.script((req, ctx) => {
     fs.writeFileSync(path.join(req.cwd!, "feature.txt"), "feature\n", "utf8");
     ctx.writeOutcome(
-      outcome({ summary: "implemented", changeSummary: "add feature.txt" }),
+      outcome({ ending: { ending: "integrate" },  summary: "implemented", changeSummary: "add feature.txt" }),
     );
     return fakeTurnResult(req);
   });
   harness.script((req, ctx) => {
     ctx.writeOutcome(
-      outcome({ summary: "nothing to fix", changeSummary: "no fix needed" }),
+      outcome({ ending: { ending: "integrate" },  summary: "nothing to fix", changeSummary: "no fix needed" }),
     );
     return fakeTurnResult(req);
   });
@@ -232,7 +232,7 @@ function scriptVoidedApprove(harness: FakeHarness): void {
   harness.script((req, ctx) => {
     fs.writeFileSync(path.join(req.cwd!, "fix.txt"), "fix\n", "utf8");
     ctx.writeOutcome(
-      outcome({ summary: "gate fix attempt", changeSummary: "add fix.txt" }),
+      outcome({ ending: { ending: "integrate" },  summary: "gate fix attempt", changeSummary: "add fix.txt" }),
     );
     return fakeTurnResult(req);
   });

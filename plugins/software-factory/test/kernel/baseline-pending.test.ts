@@ -78,6 +78,7 @@ describe("pending base checks", () => {
           );
           ctx.writeOutcome(
             outcome({
+              ending: { ending: "integrate" },
               summary: "added feature.txt",
               changeSummary: "add feature.txt",
             }),
@@ -88,6 +89,7 @@ describe("pending base checks", () => {
           prompts.push(promptWithFolder(req));
           ctx.writeOutcome(
             outcome({
+              ending: { ending: "integrate" },
               summary: "approved",
               verdict: "approve",
               changeSummary: "add feature.txt",

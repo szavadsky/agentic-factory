@@ -418,7 +418,7 @@ describe("mid-run reclaim in a multi-iteration launch", () => {
             "utf8",
           );
           ctx.writeOutcome(
-            outcome({ summary: "alpha done", changeSummary: "add alpha.txt" }),
+            outcome({ ending: { ending: "integrate" },  summary: "alpha done", changeSummary: "add alpha.txt" }),
           );
           return fakeTurnResult(req);
         },

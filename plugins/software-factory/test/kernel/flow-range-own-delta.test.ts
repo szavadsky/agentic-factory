@@ -62,7 +62,7 @@ function captureRange(
     seen.base = base;
     seen.files = changedFiles(repo, req.cwd!, base, head);
     seen.session = req.session?.id;
-    ctx.writeOutcome(outcome({ changeSummary: "review range", ...verdict }));
+    ctx.writeOutcome(outcome({ ending: { ending: "integrate" },  changeSummary: "review range", ...verdict }));
     return fakeTurnResult(req);
   };
 }
@@ -144,6 +144,7 @@ describe("the acceptance range judges only the task's own changes", () => {
         fs.writeFileSync(path.join(req.cwd!, "alpha.txt"), "alpha\n", "utf8");
         ctx.writeOutcome(
           outcome({
+            ending: { ending: "integrate" },
             summary: "alpha implemented",
             changeSummary: "add alpha.txt",
           }),
@@ -191,7 +192,7 @@ describe("the acceptance range judges only the task's own changes", () => {
       harness.script((req, ctx) => {
         fs.writeFileSync(path.join(req.cwd!, "alpha.txt"), "v1\n", "utf8");
         ctx.writeOutcome(
-          outcome({ summary: "alpha v1", changeSummary: "add alpha.txt v1" }),
+          outcome({ ending: { ending: "integrate" },  summary: "alpha v1", changeSummary: "add alpha.txt v1" }),
         );
         return fakeTurnResult(req);
       });
@@ -201,6 +202,7 @@ describe("the acceptance range judges only the task's own changes", () => {
         (req, ctx) => {
           ctx.writeOutcome(
             outcome({
+              ending: { ending: "integrate" },
               summary: "alpha needs v2",
               verdict: "changes",
               changeSummary: "request v2",
@@ -232,6 +234,7 @@ describe("the acceptance range judges only the task's own changes", () => {
           fs.writeFileSync(path.join(req.cwd!, "alpha.txt"), "v2\n", "utf8");
           ctx.writeOutcome(
             outcome({
+              ending: { ending: "integrate" },
               summary: "alpha v2",
               changeSummary: "update alpha.txt v2",
             }),
@@ -269,7 +272,7 @@ describe("the acceptance range judges only the task's own changes", () => {
       harness.script((req, ctx) => {
         fs.writeFileSync(path.join(req.cwd!, "alpha.txt"), "v1\n", "utf8");
         ctx.writeOutcome(
-          outcome({ summary: "alpha v1", changeSummary: "add alpha.txt v1" }),
+          outcome({ ending: { ending: "integrate" },  summary: "alpha v1", changeSummary: "add alpha.txt v1" }),
         );
         return fakeTurnResult(req);
       });
@@ -279,6 +282,7 @@ describe("the acceptance range judges only the task's own changes", () => {
         (req, ctx) => {
           ctx.writeOutcome(
             outcome({
+              ending: { ending: "integrate" },
               summary: "alpha needs v2",
               verdict: "changes",
               changeSummary: "request v2",
@@ -299,6 +303,7 @@ describe("the acceptance range judges only the task's own changes", () => {
           fs.writeFileSync(path.join(req.cwd!, "alpha.txt"), "v2\n", "utf8");
           ctx.writeOutcome(
             outcome({
+              ending: { ending: "integrate" },
               summary: "alpha v2",
               changeSummary: "update alpha.txt v2",
             }),

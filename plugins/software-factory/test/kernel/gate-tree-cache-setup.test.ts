@@ -323,7 +323,7 @@ describe("merge-check setup reuse", () => {
             "work\n",
             "utf8",
           );
-          ctx.writeOutcome(outcome({ summary: `${slug} implemented` }));
+          ctx.writeOutcome(outcome({ ending: { ending: "integrate" },  summary: `${slug} implemented` }));
           return fakeTurnResult(req);
         },
         { when: whenTurn({ step: "implement" }), fallback: true },
@@ -331,7 +331,7 @@ describe("merge-check setup reuse", () => {
       harness.script(
         (req, ctx) => {
           ctx.writeOutcome(
-            outcome({ summary: "approved", verdict: "approve" }),
+            outcome({ ending: { ending: "integrate" },  summary: "approved", verdict: "approve" }),
           );
           return fakeTurnResult(req);
         },

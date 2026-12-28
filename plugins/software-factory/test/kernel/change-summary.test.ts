@@ -52,10 +52,14 @@ function summaryRec(
   changeSummary?: string,
   slug = "alpha",
 ): StepRecord {
+  const patch = {
+    ...(step === "resolve" ? {} : { ending: { ending: "integrate" } }),
+    ...(changeSummary === undefined ? {} : { changeSummary }),
+  };
   return rec(seq, {
     slug,
     step,
-    outcome: outcome(changeSummary === undefined ? {} : { changeSummary }),
+    outcome: outcome(patch),
   });
 }
 

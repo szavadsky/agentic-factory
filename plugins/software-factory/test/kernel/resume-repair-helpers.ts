@@ -95,7 +95,7 @@ export async function interruptedAfterAlpha(): Promise<{
     first.script((req, ctx) => {
       fs.writeFileSync(path.join(req.cwd!, "alpha.txt"), "alpha\n", "utf8");
       ctx.writeOutcome(
-        outcome({ summary: "alpha added", changeSummary: "add alpha.txt" }),
+        outcome({ ending: { ending: "integrate" },  summary: "alpha added", changeSummary: "add alpha.txt" }),
       );
       return fakeTurnResult(req);
     });
@@ -103,6 +103,7 @@ export async function interruptedAfterAlpha(): Promise<{
       controller.handleSignal("SIGINT");
       ctx.writeOutcome(
         outcome({
+          ending: { ending: "integrate" },
           summary: "alpha approved",
           verdict: "approve",
           changeSummary: "add alpha.txt",
@@ -132,7 +133,7 @@ function implementsFile(slug: string, file: string): FakeTurnHandler {
   return (req, ctx) => {
     fs.writeFileSync(path.join(req.cwd!, file), `${file}\n`, "utf8");
     ctx.writeOutcome(
-      outcome({ summary: `${slug} added`, changeSummary: `add ${file}` }),
+      outcome({ ending: { ending: "integrate" },  summary: `${slug} added`, changeSummary: `add ${file}` }),
     );
     return fakeTurnResult(req);
   };
@@ -142,6 +143,7 @@ export function approves(slug: string): FakeTurnHandler {
   return (req, ctx) => {
     ctx.writeOutcome(
       outcome({
+        ending: { ending: "integrate" },
         summary: `${slug} approved`,
         verdict: "approve",
         changeSummary: `add ${slug}`,

@@ -205,13 +205,14 @@ function registerWorktreeSetupPart1(): void {
         harness.script((req, ctx) => {
           fs.writeFileSync(path.join(req.cwd!, "task.txt"), "task\n", "utf8");
           ctx.writeOutcome(
-            outcome({ summary: "implemented", changeSummary: "add task.txt" }),
+            outcome({ ending: { ending: "integrate" },  summary: "implemented", changeSummary: "add task.txt" }),
           );
           return fakeTurnResult(req);
         });
         harness.script((req, ctx) => {
           ctx.writeOutcome(
             outcome({
+              ending: { ending: "integrate" },
               summary: "approved",
               verdict: "approve",
               changeSummary: "add task.txt",
@@ -282,7 +283,7 @@ describe("checks step bound and last call", () => {
       (req, ctx) => {
         prompts.push(promptWithFolder(req));
         fs.writeFileSync(path.join(req.cwd!, file), content, "utf8");
-        ctx.writeOutcome(outcome({ summary, changeSummary: `add ${file}` }));
+        ctx.writeOutcome(outcome({ ending: { ending: "integrate" },  summary, changeSummary: `add ${file}` }));
         return fakeTurnResult(req);
       };
     await runDispatchScenario({
@@ -317,6 +318,7 @@ describe("checks step bound and last call", () => {
           (req, ctx) => {
             ctx.writeOutcome(
               outcome({
+                ending: { ending: "integrate" },
                 summary: "the unit gate is broken by the task",
                 verdict: "changes",
               }),

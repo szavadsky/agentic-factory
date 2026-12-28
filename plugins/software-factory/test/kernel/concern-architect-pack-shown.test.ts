@@ -49,6 +49,7 @@ function evidencedRaise(
   return rec(seq, {
     slug: "alpha",
     outcome: outcome({
+      ending: { ending: "integrate" },
       summary: "x",
       concerns: [{ kind: "risk", text, evidence: "e.ts:1" }],
     }),
@@ -221,7 +222,7 @@ describe("architect turn reads the written pack's carried set", () => {
       { iteration: 1, round: 1, slug, step: "implement", actor: "agent" },
       {
         ok: true,
-        outcome: outcome({ summary: `${slug} shipped`, concerns: [concern] }),
+        outcome: outcome({ ending: { ending: "integrate" },  summary: `${slug} shipped`, concerns: [concern] }),
       },
     );
   }
@@ -282,7 +283,11 @@ describe("architect turn reads the written pack's carried set", () => {
 
       await open.finish({
         ok: true,
-        outcome: outcome({ summary: "alpha shipped", concerns: [STALE] }),
+        outcome: outcome({
+          ending: { ending: "integrate" },
+          summary: "alpha shipped",
+          concerns: [STALE],
+        }),
       });
       const staleId = recordedConcernId(STALE);
       expect(openIds(await runtime.store.listRecords())).toContain(staleId);
@@ -382,6 +387,7 @@ describe("forwarded concerns are brought once per evidence epoch", () => {
     rec(seq, {
       slug: "alpha",
       outcome: outcome({
+        ending: { ending: "integrate" },
         summary: "x",
         concerns: [{ kind: "risk", text: CONCERN_TEXT }],
       }),

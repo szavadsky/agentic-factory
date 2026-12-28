@@ -113,7 +113,7 @@ function fallbackRecords(): StepRecord[] {
       launchKind: "change-request",
       usage: paid(50, 0.02),
       outcome: {
-        status: "done",
+        ending: { ending: "integrate" },
         summary: "changes requested",
         concerns: [],
         forward: [],

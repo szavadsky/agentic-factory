@@ -51,7 +51,7 @@ function writesAfterMerge(
   return async (req, ctx) => {
     await waitForMerge(holds.runtime!, after);
     fs.writeFileSync(path.join(req.cwd!, `${own}.txt`), `${own}\n`, "utf8");
-    ctx.writeOutcome(outcome({ summary: `${own} implemented` }));
+    ctx.writeOutcome(outcome({ ending: { ending: "integrate" }, summary: `${own} implemented` }));
     return fakeTurnResult(req);
   };
 }

@@ -31,7 +31,7 @@ const GATE =
   'if [ -e base-broken.txt ]; then echo "reason X: base-broken.txt"; exit 1; fi';
 
 const done = (summary: string, extra: Record<string, unknown> = {}) =>
-  outcome({ summary, changeSummary: summary, ...extra });
+  outcome({ ending: { ending: "integrate" },  summary, changeSummary: summary, ...extra });
 
 function runGate(cwd: string, gate = GATE): { code: number; out: string } {
   const p = Bun.spawnSync(["bash", "-c", gate], {
@@ -85,6 +85,7 @@ describe("E5 inverted — inherited red is matched per failing signature", () =>
           (req, ctx) => {
             ctx.writeOutcome(
               outcome({
+                ending: { ending: "integrate" },
                 summary: "the task broke the package gate",
                 verdict: "changes",
               }),
@@ -254,7 +255,7 @@ describe("E5 inverted — inherited red is matched per failing signature", () =>
           harness.script((req, ctx) => {
             promptsSeen.push(promptWithFolder(req));
             fs.writeFileSync(path.join(req.cwd!, file), text, "utf8");
-            ctx.writeOutcome(outcome({ summary, changeSummary: summary }));
+            ctx.writeOutcome(outcome({ ending: { ending: "integrate" },  summary, changeSummary: summary }));
             return fakeTurnResult(req);
           });
         }
@@ -262,6 +263,7 @@ describe("E5 inverted — inherited red is matched per failing signature", () =>
           (req, ctx) => {
             ctx.writeOutcome(
               outcome({
+                ending: { ending: "integrate" },
                 summary: "the task broke the package gate",
                 verdict: "changes",
               }),

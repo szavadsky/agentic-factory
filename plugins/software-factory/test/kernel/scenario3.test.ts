@@ -115,9 +115,13 @@ function implement(harness: FakeHarness, crash = false): FakeHarness {
   return harness.script((req, ctx) => {
     if (crash) throw new Error("simulated kill during implement");
     fs.writeFileSync(path.join(req.cwd!, "alpha.txt"), "alpha\n", "utf8");
-    ctx.writeOutcome(
-      outcome({ summary: "alpha added", changeSummary: "add alpha.txt" }),
-    );
+    ctx.writeOutcome({
+      ending: { ending: "integrate" },
+      summary: "alpha added",
+      concerns: [],
+      forward: [],
+      changeSummary: "add alpha.txt",
+    });
     return fakeTurnResult(req);
   });
 }
@@ -126,13 +130,14 @@ function review(harness: FakeHarness, crash = false): FakeHarness {
   return harness.script((req, ctx) => {
     if (crash) throw new Error("simulated kill during review");
     expect(fs.existsSync(path.join(req.cwd!, "alpha.txt"))).toBe(true);
-    ctx.writeOutcome(
-      outcome({
-        summary: "alpha is correct",
-        verdict: "approve",
-        changeSummary: "add alpha.txt",
-      }),
-    );
+    ctx.writeOutcome({
+      ending: { ending: "integrate" },
+      summary: "alpha is correct",
+      concerns: [],
+      forward: [],
+      verdict: "approve",
+      changeSummary: "add alpha.txt",
+    });
     return fakeTurnResult(req);
   });
 }

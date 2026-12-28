@@ -158,7 +158,7 @@ function deliversLateLiveOutcome(): void {
           fs.mkdirSync(path.dirname(req.outcomePath!), { recursive: true });
           fs.writeFileSync(
             req.outcomePath!,
-            "status: done\nsummary: written after the settle\n",
+            "ending:\n  ending: integrate\nsummary: written after the settle\n",
           );
           live = false;
           exited?.();
@@ -190,7 +190,10 @@ function neverWaitsForDeadProcess(): void {
       };
       fake.script((req) => fakeTurnResult(req, { text: "nothing" }));
       fake.script((req, ctx) => {
-        ctx.writeOutcome({ status: "done", summary: "repaired" });
+        ctx.writeOutcome({
+          ending: { ending: "integrate" },
+          summary: "repaired",
+        });
         return fakeTurnResult(req);
       });
 
@@ -262,7 +265,7 @@ function deliversLateOutcomeAfterTurnWait(): void {
           fs.mkdirSync(path.dirname(req.outcomePath!), { recursive: true });
           fs.writeFileSync(
             req.outcomePath!,
-            "status: done\nsummary: after wait\n",
+            "ending:\n  ending: integrate\nsummary: after wait\n",
           );
           live = false;
           exited?.();
@@ -304,7 +307,10 @@ function sendsRepairAfterLiveExit(): void {
       let askedWhileLive = false;
       fake.script((req, ctx) => {
         askedWhileLive = live;
-        ctx.writeOutcome({ status: "done", summary: "repaired after exit" });
+        ctx.writeOutcome({
+          ending: { ending: "integrate" },
+          summary: "repaired after exit",
+        });
         return fakeTurnResult(req);
       });
 
@@ -330,7 +336,7 @@ function deliversLateWriteWithoutExit(): void {
           fs.mkdirSync(path.dirname(req.outcomePath!), { recursive: true });
           fs.writeFileSync(
             req.outcomePath!,
-            "status: done\nsummary: written while live\n",
+            "ending:\n  ending: integrate\nsummary: written while live\n",
           );
         }, OUTCOME_SETTLE_MS + 50);
         return fakeTurnResult(req, { text: "live" });
@@ -364,9 +370,12 @@ function survivesPartialLateWrite(): void {
           fs.mkdirSync(path.dirname(req.outcomePath!), { recursive: true });
           fs.writeFileSync(req.outcomePath!, body);
         };
-        setTimeout(() => write("status: do"), OUTCOME_SETTLE_MS - 200);
+        setTimeout(() => write("ending:\n  en"), OUTCOME_SETTLE_MS - 200);
         setTimeout(
-          () => write("status: done\nsummary: completed after partial\n"),
+          () =>
+            write(
+              "ending:\n  ending: integrate\nsummary: completed after partial\n",
+            ),
           OUTCOME_SETTLE_MS + 100,
         );
         return fakeTurnResult(req, { text: "live" });
@@ -393,12 +402,12 @@ function survivesPartialBeforeStop(): void {
       fake.waitExit = () => new Promise(() => {});
       fake.script((req) => {
         fs.mkdirSync(path.dirname(req.outcomePath!), { recursive: true });
-        fs.writeFileSync(req.outcomePath!, "status: do");
+        fs.writeFileSync(req.outcomePath!, "ending:\n  en");
         setTimeout(
           () =>
             fs.writeFileSync(
               req.outcomePath!,
-              "status: done\nsummary: completed from a partial\n",
+              "ending:\n  ending: integrate\nsummary: completed from a partial\n",
             ),
           OUTCOME_SETTLE_MS + 100,
         );

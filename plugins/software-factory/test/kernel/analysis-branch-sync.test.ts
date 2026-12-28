@@ -114,6 +114,7 @@ async function analysisCommitsSyncThenMerge(): Promise<void> {
       fs.writeFileSync(path.join(req.cwd!, "analysis.md"), "# Demarcation\n");
       ctx.writeOutcome(
         outcome({
+          ending: { ending: "integrate" },
           summary: "committed the analysis",
           changeSummary: "add analysis.md",
         }),
@@ -164,6 +165,7 @@ async function analysisCommitsSyncThenMerge(): Promise<void> {
       );
       ctx.writeOutcome(
         outcome({
+          ending: { ending: "integrate" },
           summary: "approved",
           verdict: "approve",
           changeSummary: "approve analysis",
@@ -208,6 +210,7 @@ async function analysisWithoutCommitsSkipsSync(): Promise<void> {
     harness.script((req, ctx) => {
       ctx.writeOutcome(
         outcome({
+          ending: { ending: "integrate" },
           summary: "weighed the options",
           changeSummary: "analyze options",
         }),
@@ -242,6 +245,7 @@ async function analysisWithoutCommitsSkipsSync(): Promise<void> {
       );
       ctx.writeOutcome(
         outcome({
+          ending: { ending: "integrate" },
           summary: "approved",
           verdict: "approve",
           changeSummary: "approve analysis",
@@ -275,6 +279,7 @@ async function analysisConflictRecordsSyncConflict(): Promise<void> {
       fs.writeFileSync(path.join(req.cwd!, "analysis.md"), "# Demarcation\n");
       ctx.writeOutcome(
         outcome({
+          ending: { ending: "integrate" },
           summary: "committed the analysis",
           changeSummary: "add analysis.md",
         }),

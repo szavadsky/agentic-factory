@@ -129,6 +129,7 @@ async function sendsResolveTurnSOutsideChangesPart1(
       probe.sawReview = true;
       ctx.writeOutcome(
         outcome({
+          ending: { ending: "integrate" },
           summary: "approved",
           verdict: "approve",
           changeSummary: "approve resolved conflict",
@@ -215,6 +216,7 @@ async function baseConflictRun(
     fs.writeFileSync(path.join(req.cwd!, "beta.txt"), "beta\n", "utf8");
     ctx.writeOutcome(
       outcome({
+        ending: { ending: "integrate" },
         summary: "beta left the conflict",
         changeSummary: "add beta.txt",
       }),
@@ -317,6 +319,7 @@ function registerStewardPart2(): void {
           );
           ctx.writeOutcome(
             outcome({
+              ending: { ending: "integrate" },
               summary: `${path.basename(req.cwd!)} implemented`,
               changeSummary: "write conflict.txt",
             }),
@@ -326,6 +329,7 @@ function registerStewardPart2(): void {
         const review: FakeTurnHandler = async (req, ctx) => {
           ctx.writeOutcome(
             outcome({
+              ending: { ending: "integrate" },
               summary: "approved",
               verdict: "approve",
               changeSummary: "write conflict.txt",

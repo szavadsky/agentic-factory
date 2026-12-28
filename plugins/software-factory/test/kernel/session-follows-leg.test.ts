@@ -197,7 +197,7 @@ function registerRunTests(): void {
     const t = await tierRuntime(chain);
     const session = sessionOn("a", "mb", t.repo.dir, true);
     t.a.script((req, ctx) => {
-      ctx.writeOutcome(outcome({ summary: "done on fallback" }));
+      ctx.writeOutcome(outcome({ ending: { ending: "integrate" }, summary: "done on fallback" }));
       return fakeTurnResult(req);
     });
     await runAgentTurn(t.runtime, {
@@ -220,7 +220,7 @@ function registerRunTests(): void {
     const session = sessionOn("b", "mb", t.repo.dir);
     t.b.scriptResult({ stop: { kind: "infra", cause: "unavailable" } });
     t.a.script((req, ctx) => {
-      ctx.writeOutcome(outcome({ summary: "done on primary" }));
+      ctx.writeOutcome(outcome({ ending: { ending: "integrate" }, summary: "done on primary" }));
       return fakeTurnResult(req);
     });
     await runAgentTurn(t.runtime, {
@@ -244,7 +244,7 @@ function registerRunTests(): void {
       path.join(t.repo.dir, "other-worktree"),
     );
     t.a.script((req, ctx) => {
-      ctx.writeOutcome(outcome({ summary: "done on fallback" }));
+      ctx.writeOutcome(outcome({ ending: { ending: "integrate" }, summary: "done on fallback" }));
       return fakeTurnResult(req);
     });
     await runAgentTurn(t.runtime, {

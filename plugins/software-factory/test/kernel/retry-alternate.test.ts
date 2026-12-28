@@ -173,6 +173,7 @@ async function countsOnlyFailureKindLaunchesInfraPart3(
         stepRec(1, {
           step: "review",
           outcome: outcome({
+            ending: { ending: "integrate" },
             summary: "rejected",
             verdict: "reject",
           }),
@@ -205,6 +206,7 @@ async function runsAmendedRetryNextAlternateAfterPart1(
       fs.writeFileSync(path.join(req.cwd!, "task.txt"), "second\n", "utf8");
       ctx.writeOutcome(
         outcome({
+          ending: { ending: "integrate" },
           summary: "implemented on the alternate",
           changeSummary: "add task.txt",
         }),
@@ -217,6 +219,7 @@ async function runsAmendedRetryNextAlternateAfterPart1(
     (req, ctx) => {
       ctx.writeOutcome(
         outcome({
+          ending: { ending: "integrate" },
           summary: "approved",
           verdict: "approve",
           changeSummary: "add task.txt",
@@ -303,6 +306,7 @@ async function staysStepAliasWhenReminderPart1(
     (req, ctx) => {
       ctx.writeOutcome(
         outcome({
+          ending: { ending: "integrate" },
           summary: "repaired delivery",
           changeSummary: "add task.txt",
         }),
@@ -315,6 +319,7 @@ async function staysStepAliasWhenReminderPart1(
     (req, ctx) => {
       ctx.writeOutcome(
         outcome({
+          ending: { ending: "integrate" },
           summary: "rejected",
           verdict: "reject",
           changeSummary: "reject task.txt",
@@ -330,6 +335,7 @@ async function staysStepAliasWhenReminderPart1(
       fs.writeFileSync(path.join(req.cwd!, "task.txt"), "second\n", "utf8");
       ctx.writeOutcome(
         outcome({
+          ending: { ending: "integrate" },
           summary: "implemented after amend",
           changeSummary: "update task.txt",
         }),
@@ -342,6 +348,7 @@ async function staysStepAliasWhenReminderPart1(
     (req, ctx) => {
       ctx.writeOutcome(
         outcome({
+          ending: { ending: "integrate" },
           summary: "approved",
           verdict: "approve",
           changeSummary: "update task.txt",

@@ -26,6 +26,7 @@ function scriptTurns(harness: FakeHarness): void {
         );
         ctx.writeOutcome(
           outcome({
+            ending: { ending: "integrate" },
             summary: `${slug} implemented`,
             changeSummary: `add ${slug}.txt`,
           }),
@@ -38,6 +39,7 @@ function scriptTurns(harness: FakeHarness): void {
     (req, ctx) => {
       ctx.writeOutcome(
         outcome({
+          ending: { ending: "integrate" },
           summary: "approved",
           verdict: "approve",
           changeSummary: "approve change",

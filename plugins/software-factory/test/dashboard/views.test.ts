@@ -178,7 +178,8 @@ describe("dashboard read-only API lists", () => {
         step: string;
         alias?: string;
         outcome?: {
-          status: string;
+          status?: string;
+          ending?: { ending: string };
           summary: string;
           concerns: Array<{ id: string }>;
         };
@@ -203,7 +204,7 @@ describe("dashboard read-only API lists", () => {
     expect(implement.transcriptId).toBe("launch-1/fake/sess-alpha");
     expect(
       body.records.find((record) => record.step === "review")?.outcome,
-    ).toMatchObject({ verdict: "approve", status: "done" });
+    ).toMatchObject({ verdict: "approve", ending: { ending: "integrate" } });
     expect(body.openConcerns.map((concern) => concern.id)).toEqual([
       "00002-i1-alpha-implement-r1#1",
     ]);

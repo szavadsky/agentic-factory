@@ -407,7 +407,7 @@ function registerDerivePart9(): void {
       slug: "auth.login",
       step: "review",
       outcome: {
-        status: "done",
+        ending: { ending: "integrate" },
         summary: "approved with debt",
         concerns: [
           {

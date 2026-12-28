@@ -78,6 +78,7 @@ function writesTaskFile(slug: string, file: string): FakeTurnHandler {
     fs.writeFileSync(path.join(req.cwd!, file), `${slug}\n`, "utf8");
     ctx.writeOutcome(
       outcome({
+        ending: { ending: "integrate" },
         summary: `${slug} added ${file}`,
         changeSummary: `add ${file}`,
       }),

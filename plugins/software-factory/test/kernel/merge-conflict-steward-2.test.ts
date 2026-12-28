@@ -50,6 +50,7 @@ function scriptConflictPair(harness: FakeHarness): void {
         );
         ctx.writeOutcome(
           outcome({
+            ending: { ending: "integrate" },
             summary: `${slug} side`,
             changeSummary: "write conflict.txt",
           }),
@@ -62,6 +63,7 @@ function scriptConflictPair(harness: FakeHarness): void {
       (req, ctx) => {
         ctx.writeOutcome(
           outcome({
+            ending: { ending: "integrate" },
             summary: "approved",
             verdict: "approve",
             changeSummary: "write conflict.txt",
@@ -320,6 +322,7 @@ async function secondConflictScope(
       );
       ctx.writeOutcome(
         outcome({
+          ending: { ending: "integrate" },
           summary: `implement turn ${implementTurns}`,
           changeSummary: "update conflict.txt",
         }),
@@ -332,6 +335,7 @@ async function secondConflictScope(
     (req, ctx) => {
       ctx.writeOutcome(
         outcome({
+          ending: { ending: "integrate" },
           summary: "approved",
           verdict: "approve",
           changeSummary: "update conflict.txt",

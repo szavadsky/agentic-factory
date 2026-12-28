@@ -138,6 +138,7 @@ function scriptAlphaAndReviews(harness: FakeHarness): void {
       fs.writeFileSync(path.join(req.cwd!, "alpha.txt"), "alpha\n", "utf8");
       ctx.writeOutcome(
         outcome({
+          ending: { ending: "integrate" },
           summary: "alpha implemented",
           changeSummary: "add alpha.txt",
         }),
@@ -148,7 +149,7 @@ function scriptAlphaAndReviews(harness: FakeHarness): void {
   );
   const approve: FakeTurnHandler = (req, ctx) => {
     ctx.writeOutcome(
-      outcome({ summary: "approved", verdict: "approve", changeSummary: "ok" }),
+      outcome({ ending: { ending: "integrate" },  summary: "approved", verdict: "approve", changeSummary: "ok" }),
     );
     return fakeTurnResult(req);
   };
@@ -173,7 +174,7 @@ function scriptBetaRetries(harness: FakeHarness, turns: { n: number }): void {
       fs.writeFileSync(path.join(req.cwd!, "beta.txt"), "beta\n", "utf8");
     }
     ctx.writeOutcome(
-      outcome({ summary: "beta implemented", changeSummary: "add beta.txt" }),
+      outcome({ ending: { ending: "integrate" },  summary: "beta implemented", changeSummary: "add beta.txt" }),
     );
     return fakeTurnResult(req);
   };
@@ -185,6 +186,7 @@ function scriptBetaRetries(harness: FakeHarness, turns: { n: number }): void {
     (req, ctx) => {
       ctx.writeOutcome(
         outcome({
+          ending: { ending: "integrate" },
           summary: "first red grants the fix turn",
           verdict: "changes",
         }),

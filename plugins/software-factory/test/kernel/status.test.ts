@@ -79,7 +79,7 @@ async function writeMergedTask(
       usage: usageCosting(0.5, 1000, 200),
       edits: { files: 2, added: 10, removed: 3 },
       outcome: {
-        status: "done",
+        ending: { ending: "integrate" },
         summary: "implemented",
         concerns: [
           {
@@ -357,7 +357,7 @@ describe("status refresh points", () => {
           capture();
           fs.writeFileSync(path.join(req.cwd!, "task.txt"), "task\n", "utf8");
           ctx.writeOutcome(
-            outcome({ summary: "implemented", changeSummary: "add task.txt" }),
+            outcome({ ending: { ending: "integrate" },  summary: "implemented", changeSummary: "add task.txt" }),
           );
           return fakeTurnResult(req, { usage: usageCosting(0.01, 10, 5) });
         });
@@ -365,6 +365,7 @@ describe("status refresh points", () => {
           capture();
           ctx.writeOutcome(
             outcome({
+              ending: { ending: "integrate" },
               summary: "approved",
               verdict: "approve",
               changeSummary: "add task.txt",

@@ -58,6 +58,7 @@ function concernRaised(seq: number) {
     slug: "beta",
     step: "implement",
     outcome: outcome({
+      ending: { ending: "integrate" },
       summary: "beta shipped with a risk",
       concerns: [CONCERN],
     }),
@@ -225,6 +226,7 @@ const DEBT_RAISED = rec(1, {
   slug: "beta",
   step: "implement",
   outcome: outcome({
+    ending: { ending: "integrate" },
     summary: "beta left a shim",
     concerns: [CONCERN, DEBT],
   }),
@@ -363,6 +365,7 @@ async function concernedCheckGoal(
     {
       ok: true,
       outcome: outcome({
+        ending: { ending: "integrate" },
         summary: "beta shipped with a risk",
         concerns: [CONCERN],
       }),

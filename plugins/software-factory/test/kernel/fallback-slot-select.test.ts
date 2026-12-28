@@ -51,7 +51,7 @@ function scriptFallbackOutcomes(
     (req, ctx) => {
       const model = req.model.id;
       if (model === "mb" || model === "mc") {
-        ctx.writeOutcome(outcome({ summary: `done on ${model}` }));
+        ctx.writeOutcome(outcome({ ending: { ending: "integrate" },  summary: `done on ${model}` }));
         return fakeTurnResult(req);
       }
       return fakeTurnResult(req, refusal());
@@ -290,7 +290,7 @@ async function dispatchDoesNotPinUnreservedFallback(): Promise<void> {
       req: Parameters<FakeHarness["turn"]>[0],
       ctx: Parameters<Parameters<FakeHarness["script"]>[0]>[1],
     ) => {
-      ctx.writeOutcome(outcome({ summary: "served" }));
+      ctx.writeOutcome(outcome({ ending: { ending: "integrate" }, summary: "served" }));
       return fakeTurnResult(req);
     };
     a.script(handler, { when: whenTurn({ step: "implement" }) });

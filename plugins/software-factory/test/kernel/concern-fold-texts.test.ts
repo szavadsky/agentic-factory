@@ -83,6 +83,7 @@ function raised(patch: Record<string, unknown> = {}): StepRecord {
     slug: "alpha",
     step: "implement",
     outcome: outcome({
+      ending: { ending: "integrate" },
       summary: "alpha shipped",
       concerns: [
         {
@@ -192,7 +193,7 @@ describe("fold brief texts", () => {
       rec(1, {
         slug: "alpha",
         step: "implement",
-        outcome: outcome({ summary: "alpha shipped", forward: [line] }),
+        outcome: outcome({ ending: { ending: "integrate" },  summary: "alpha shipped", forward: [line] }),
       }),
     ];
     const forward = forwardConcernId(line);
@@ -308,6 +309,7 @@ describe("legacy hold blocking", () => {
       slug: "beta",
       step: "review",
       outcome: outcome({
+        ending: { ending: "integrate" },
         summary: "reviewed",
         verdict: "approve",
         concerns: [
@@ -376,6 +378,7 @@ describe("author concern handoff", () => {
         revision: 0,
         checks: [gateCheck("fp-a")],
         outcome: outcome({
+          ending: { ending: "integrate" },
           summary: "alpha r1",
           concerns: [
             risk(CLOSED_TEXT, "e2e"),
@@ -415,6 +418,7 @@ describe("author concern handoff", () => {
         step: "review",
         round: 1,
         outcome: outcome({
+          ending: { ending: "integrate" },
           summary: "approve",
           verdict: "approve",
           concerns: [
@@ -428,6 +432,7 @@ describe("author concern handoff", () => {
         round: 2,
         revision: 1,
         outcome: outcome({
+          ending: { ending: "integrate" },
           summary: "alpha r2",
           concerns: [risk(REOPEN_TEXT, "cache.ts:99")],
         }),
@@ -458,6 +463,7 @@ describe("author concern handoff", () => {
       step: "implement",
       round: 1,
       outcome: outcome({
+        ending: { ending: "integrate" },
         summary: "alpha",
         concerns: [risk(OWNED_TEXT, "drain.ts:4")],
       }),

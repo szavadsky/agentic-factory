@@ -54,6 +54,7 @@ describe("fix-turn no-progress debounce in DAG flows", () => {
           (req, ctx) => {
             ctx.writeOutcome(
               outcome({
+                ending: { ending: "integrate" },
                 summary: "lint may be the task's; fix round",
                 verdict: "changes",
               }),
@@ -68,7 +69,7 @@ describe("fix-turn no-progress debounce in DAG flows", () => {
             if (implCount === 1) {
               fs.writeFileSync(path.join(req.cwd!, "task.txt"), "v1\n", "utf8");
               ctx.writeOutcome(
-                outcome({ summary: "v1", changeSummary: "add task.txt" }),
+                outcome({ ending: { ending: "integrate" },  summary: "v1", changeSummary: "add task.txt" }),
               );
             } else {
               fs.writeFileSync(
@@ -77,7 +78,7 @@ describe("fix-turn no-progress debounce in DAG flows", () => {
                 "utf8",
               );
               ctx.writeOutcome(
-                outcome({ summary: "fixed", changeSummary: "add fixed.txt" }),
+                outcome({ ending: { ending: "integrate" },  summary: "fixed", changeSummary: "add fixed.txt" }),
               );
             }
             return fakeTurnResult(req);
@@ -94,6 +95,7 @@ describe("fix-turn no-progress debounce in DAG flows", () => {
             );
             ctx.writeOutcome(
               outcome({
+                ending: { ending: "integrate" },
                 summary: `polish ${polishes}`,
                 changeSummary: "polish task.txt",
               }),
@@ -106,6 +108,7 @@ describe("fix-turn no-progress debounce in DAG flows", () => {
           (req, ctx) => {
             ctx.writeOutcome(
               outcome({
+                ending: { ending: "integrate" },
                 summary: "approved",
                 verdict: "approve",
                 changeSummary: "approve task.txt",

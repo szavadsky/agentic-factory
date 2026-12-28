@@ -104,7 +104,7 @@ function checksAndFallbackRecords(): StepRecord[] {
       alias: "implementer",
       usage: USAGE,
       edits: { files: 0, added: 0, removed: 0 },
-      outcome: outcome({ summary: "nothing to fix" }),
+      outcome: outcome({ ending: { ending: "integrate" },  summary: "nothing to fix" }),
     }),
     script(9, {
       slug: "foxtrot",
@@ -119,7 +119,7 @@ function checksAndFallbackRecords(): StepRecord[] {
       alias: "implementer",
       usage: USAGE,
       edits: { files: 0, added: 0, removed: 0 },
-      outcome: outcome({ summary: "still nothing" }),
+      outcome: outcome({ ending: { ending: "integrate" },  summary: "still nothing" }),
     }),
     script(11, {
       slug: "golf",
@@ -139,7 +139,7 @@ function reviewRecords(): StepRecord[] {
       step: "review",
       alias: "reviewer",
       usage: USAGE,
-      outcome: outcome({ verdict: "changes", summary: "needs a test" }),
+      outcome: outcome({ ending: { ending: "integrate" },  verdict: "changes", summary: "needs a test" }),
     }),
     rec(14, {
       slug: "alpha",
@@ -149,6 +149,7 @@ function reviewRecords(): StepRecord[] {
       usage: USAGE,
       edits: { files: 0, added: 0, removed: 0 },
       outcome: outcome({
+        ending: { ending: "integrate" },
         replies: [{ finding: 1, reply: "the test is already at line 40" }],
       }),
     }),
@@ -158,7 +159,7 @@ function reviewRecords(): StepRecord[] {
       round: 2,
       alias: "reviewer",
       usage: USAGE,
-      outcome: outcome({ verdict: "approve", summary: "the reply holds" }),
+      outcome: outcome({ ending: { ending: "integrate" },  verdict: "approve", summary: "the reply holds" }),
     }),
     rec(13, {
       slug: "bravo",
@@ -166,7 +167,7 @@ function reviewRecords(): StepRecord[] {
       round: 2,
       alias: "reviewer",
       usage: USAGE,
-      outcome: outcome({ verdict: "approve", summary: "fine" }),
+      outcome: outcome({ ending: { ending: "integrate" },  verdict: "approve", summary: "fine" }),
     }),
   ];
 }

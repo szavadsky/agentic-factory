@@ -43,7 +43,7 @@ describe("review adjudication", () => {
           (req, ctx) => {
             fs.writeFileSync(path.join(req.cwd!, "task.txt"), "v1\n", "utf8");
             ctx.writeOutcome(
-              outcome({ summary: "v1", changeSummary: "add task.txt" }),
+              outcome({ ending: { ending: "integrate" },  summary: "v1", changeSummary: "add task.txt" }),
             );
             return fakeTurnResult(req);
           },
@@ -53,6 +53,7 @@ describe("review adjudication", () => {
           (req, ctx) => {
             ctx.writeOutcome(
               outcome({
+                ending: { ending: "integrate" },
                 summary: "1. task.txt:1 must say v2",
                 verdict: "changes",
                 changeSummary: "request v2 changes",
@@ -66,6 +67,7 @@ describe("review adjudication", () => {
           (req, ctx) => {
             ctx.writeOutcome(
               outcome({
+                ending: { ending: "integrate" },
                 summary: "1. task.txt:1 must say v2",
                 verdict: "changes",
                 changeSummary: "keep finding 1",
@@ -82,6 +84,7 @@ describe("review adjudication", () => {
             );
             ctx.writeOutcome(
               outcome({
+                ending: { ending: "integrate" },
                 summary: "1. task.txt:1 must say v2",
                 verdict: "changes",
                 changeSummary: "keep finding 1",
@@ -100,6 +103,7 @@ describe("review adjudication", () => {
             fs.writeFileSync(path.join(req.cwd!, "task.txt"), "v2\n", "utf8");
             ctx.writeOutcome(
               outcome({
+                ending: { ending: "integrate" },
                 summary: "raised to v2",
                 changeSummary: "update task.txt to v2",
               }),
@@ -112,6 +116,7 @@ describe("review adjudication", () => {
           (req, ctx) => {
             ctx.writeOutcome(
               outcome({
+                ending: { ending: "integrate" },
                 summary: "approved",
                 verdict: "approve",
                 changeSummary: "approve task.txt v2",
@@ -146,7 +151,7 @@ describe("review adjudication", () => {
           (req, ctx) => {
             fs.writeFileSync(path.join(req.cwd!, "task.txt"), "v1\n", "utf8");
             ctx.writeOutcome(
-              outcome({ summary: "v1", changeSummary: "add task.txt" }),
+              outcome({ ending: { ending: "integrate" },  summary: "v1", changeSummary: "add task.txt" }),
             );
             return fakeTurnResult(req);
           },
@@ -156,6 +161,7 @@ describe("review adjudication", () => {
           (req, ctx) => {
             ctx.writeOutcome(
               outcome({
+                ending: { ending: "integrate" },
                 summary:
                   "1. task.txt:1 must say v2\n2. task.txt:1 is slop without a rule",
                 verdict: "changes",
@@ -178,6 +184,7 @@ describe("review adjudication", () => {
             // Finding 2 is taste without a rule: discard it, keep finding 1.
             ctx.writeOutcome(
               outcome({
+                ending: { ending: "integrate" },
                 summary: "1. task.txt:1 must say v2",
                 verdict: "changes",
                 changeSummary: "keep finding 1",
@@ -199,6 +206,7 @@ describe("review adjudication", () => {
             fs.writeFileSync(path.join(req.cwd!, "task.txt"), "v2\n", "utf8");
             ctx.writeOutcome(
               outcome({
+                ending: { ending: "integrate" },
                 summary: "raised to v2",
                 changeSummary: "update task.txt to v2",
                 replies: [{ finding: 1, reply: "raised to v2" }],
@@ -220,6 +228,7 @@ describe("review adjudication", () => {
             );
             ctx.writeOutcome(
               outcome({
+                ending: { ending: "integrate" },
                 summary: "approved",
                 verdict: "approve",
                 changeSummary: "approve task.txt v2",

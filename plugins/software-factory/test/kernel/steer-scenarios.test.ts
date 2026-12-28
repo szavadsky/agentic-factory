@@ -96,6 +96,7 @@ function scriptTaskTurns(harness: FakeHarness): void {
       fs.writeFileSync(path.join(req.cwd!, `${slug}.txt`), `${slug}\n`, "utf8");
       ctx.writeOutcome(
         outcome({
+          ending: { ending: "integrate" },
           summary: `${slug} implemented`,
           changeSummary: `add ${slug}.txt`,
         }),
@@ -108,6 +109,7 @@ function scriptTaskTurns(harness: FakeHarness): void {
     (req, ctx) => {
       ctx.writeOutcome(
         outcome({
+          ending: { ending: "integrate" },
           summary: "approved",
           verdict: "approve",
           changeSummary: "approve change",
@@ -130,6 +132,7 @@ function steerDropper(
     fs.writeFileSync(path.join(req.cwd!, `${slug}.txt`), `${slug}\n`, "utf8");
     ctx.writeOutcome(
       outcome({
+        ending: { ending: "integrate" },
         summary: `${slug} implemented`,
         changeSummary: `add ${slug}.txt`,
       }),

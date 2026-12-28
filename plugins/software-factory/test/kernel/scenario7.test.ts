@@ -2,6 +2,7 @@ import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
 import { FakeHarness, fakeTurnResult } from "../../src/harness/fake/index.js";
+import { recordedConcernId } from "../../src/core/concerns.js";
 import { ARCHIVED_MARKER } from "../../src/kernel/context-archive.js";
 import { createFolderStore } from "../../src/kernel/store.js";
 import {
@@ -16,7 +17,7 @@ import {
   writeTask,
 } from "./e2e-helpers.js";
 import { causeText } from "./helpers.js";
-import { scriptStallLeave, whenTurn } from "./s2-helpers.js";
+import { whenTurn } from "./s2-helpers.js";
 import { outcome } from "./test-env.js";
 import { promptWithFolder } from "./launch-folder-helpers.js";
 
@@ -71,13 +72,38 @@ function scriptFirstIteration(harness: FakeHarness, goalDir: string): void {
     );
     return fakeTurnResult(req);
   });
-  harness.script((req, ctx) => {
-    for (const task of [ALPHA, P, BETA_1, GAMMA]) writeTask(goalDir, task);
-    ctx.writeOutcome(outcome({ summary: "filed four tasks" }));
-    return fakeTurnResult(req);
-  });
-  // p parks while alpha merges: the wave-end stall owns the park.
-  scriptStallLeave(harness, ["p"]);
+  harness.script(
+    (req, ctx) => {
+      for (const task of [ALPHA, P, BETA_1, GAMMA]) writeTask(goalDir, task);
+      ctx.writeOutcome(outcome({ summary: "filed four tasks" }));
+      return fakeTurnResult(req);
+    },
+    { when: whenTurn({ step: "pm" }) },
+  );
+  // p parks while alpha merges; the PM leaves the decision to the architect.
+  harness.script(
+    (req, ctx) => {
+      const concern = "p blocked: p needs an owner decision";
+      fs.mkdirSync(path.join(goalDir, "mailbox/holds"), { recursive: true });
+      fs.writeFileSync(
+        path.join(
+          goalDir,
+          "mailbox/holds",
+          `${recordedConcernId({ kind: "plan", text: concern })}.yaml`,
+        ),
+        "slugs: []\ngoal: false\n",
+        "utf8",
+      );
+      ctx.writeOutcome(
+        outcome({
+          summary: "forwarded the concern",
+          stallRoutes: [{ slug: "p", action: "leave", reason: "left for the architect" }],
+        }),
+      );
+      return fakeTurnResult(req);
+    },
+    { when: whenTurn({ step: "pm" }), fallback: true },
+  );
   harness.script(implementerTurn("alpha.txt"), {
     when: whenTurn({ slug: "alpha", step: "implement" }),
   });
@@ -85,6 +111,7 @@ function scriptFirstIteration(harness: FakeHarness, goalDir: string): void {
     (req, ctx) => {
       ctx.writeOutcome(
         outcome({
+          ending: { ending: "integrate" },
           summary: "alpha is correct",
           verdict: "approve",
           changeSummary: "add alpha.txt",
@@ -97,7 +124,7 @@ function scriptFirstIteration(harness: FakeHarness, goalDir: string): void {
   harness.script(
     (req, ctx) => {
       ctx.writeOutcome(
-        outcome({ status: "blocked", summary: "p needs an owner decision" }),
+        outcome({ ending: { ending: "no-commit", why: "blocked", note: "p needs an owner decision" }, summary: "p needs an owner decision" }),
       );
       return fakeTurnResult(req);
     },
@@ -174,6 +201,7 @@ function scriptSecondIterationPart2(harness: FakeHarness, goalDir: string) {
     fs.writeFileSync(path.join(req.cwd!, "beta2.txt"), "beta2\n", "utf8");
     ctx.writeOutcome(
       outcome({
+        ending: { ending: "integrate" },
         summary: "beta2 created from the changed task",
         changeSummary: "add beta2.txt",
       }),
@@ -183,6 +211,7 @@ function scriptSecondIterationPart2(harness: FakeHarness, goalDir: string) {
   harness.script((req, ctx) => {
     ctx.writeOutcome(
       outcome({
+        ending: { ending: "integrate" },
         summary: "beta2 is correct",
         verdict: "approve",
         changeSummary: "add beta2.txt",
@@ -194,6 +223,7 @@ function scriptSecondIterationPart2(harness: FakeHarness, goalDir: string) {
   harness.script((req, ctx) => {
     ctx.writeOutcome(
       outcome({
+        ending: { ending: "integrate" },
         summary: "delta is correct",
         verdict: "approve",
         changeSummary: "add delta.txt",

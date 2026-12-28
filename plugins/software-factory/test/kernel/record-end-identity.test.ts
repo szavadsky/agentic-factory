@@ -283,6 +283,7 @@ describe("forced commit failures keep settling turn end.yaml free of identity ke
         lockGitIndex(req.cwd!);
         ctx.writeOutcome(
           outcome({
+            ending: { ending: "integrate" },
             summary: "implemented before lock",
             changeSummary: "add work.txt",
           }),

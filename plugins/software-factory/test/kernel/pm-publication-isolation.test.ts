@@ -446,6 +446,7 @@ describe("PM publication alias batch", () => {
       {
         ok: true,
         outcome: outcome({
+          ending: { ending: "integrate" },
           summary: "raised a risk",
           concerns: [{ kind: "risk", text: RISK_TEXT }],
         }),

@@ -119,7 +119,7 @@ async function seedReadyMerge(
       stop: { kind: "done" },
       commit,
       tree,
-      outcome: outcome({ summary: `${slug} implemented` }),
+      outcome: outcome({ ending: { ending: "integrate" },  summary: `${slug} implemented` }),
     },
   );
   await runtime.store.appendRecord(
@@ -133,6 +133,7 @@ async function seedReadyMerge(
       commit,
       tree,
       outcome: outcome({
+        ending: { ending: "integrate" },
         summary: `${slug} qa accepted`,
         qa: { verdict: "accept" },
       }),
@@ -150,7 +151,7 @@ async function seedReadyMerge(
       stop: { kind: "done" },
       commit,
       tree,
-      outcome: outcome({ summary: `${slug} approved`, verdict: "approve" }),
+      outcome: outcome({ ending: { ending: "integrate" },  summary: `${slug} approved`, verdict: "approve" }),
     },
   );
 }

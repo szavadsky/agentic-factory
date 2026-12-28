@@ -48,7 +48,7 @@ function writeSlugFile(
 ) {
   const name = `${path.basename(req.cwd!)}.txt`;
   fs.writeFileSync(path.join(req.cwd!, name), content, "utf8");
-  ctx.writeOutcome(outcome({ summary, changeSummary: summary }));
+  ctx.writeOutcome(outcome({ ending: { ending: "integrate" },  summary, changeSummary: summary }));
   return fakeTurnResult(req);
 }
 
@@ -72,6 +72,7 @@ async function resumedRoundSameLaunchKeepsSessionHarness(): Promise<void> {
       (req, ctx) => {
         ctx.writeOutcome(
           outcome({
+            ending: { ending: "integrate" },
             summary: "needs fix",
             verdict: "changes",
             changeSummary: "request fix",
@@ -188,6 +189,7 @@ async function resumedRoundAcrossFreshLaunch(): Promise<void> {
       (req, ctx) => {
         ctx.writeOutcome(
           outcome({
+            ending: { ending: "integrate" },
             summary: "needs fix",
             verdict: "changes",
             changeSummary: "request fix",

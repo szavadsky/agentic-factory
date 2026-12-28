@@ -332,22 +332,27 @@ function pmTurn(taskDir: string): FakeTurnHandler {
 function implementTurn(): FakeTurnHandler {
   return (req, ctx) => {
     fs.writeFileSync(path.join(req.cwd!, "alpha.txt"), "alpha\n");
-    ctx.writeOutcome(
-      outcome({ summary: "alpha added", changeSummary: "alpha added" }),
-    );
+    ctx.writeOutcome({
+      ending: { ending: "integrate" },
+      summary: "alpha added",
+      concerns: [],
+      forward: [],
+      changeSummary: "alpha added",
+    });
     return fakeTurnResult(req);
   };
 }
 
 function reviewTurn(): FakeTurnHandler {
   return (req, ctx) => {
-    ctx.writeOutcome(
-      outcome({
-        summary: "alpha is correct",
-        verdict: "approve",
-        changeSummary: "alpha is correct",
-      }),
-    );
+    ctx.writeOutcome({
+      ending: { ending: "integrate" },
+      summary: "alpha is correct",
+      concerns: [],
+      forward: [],
+      verdict: "approve",
+      changeSummary: "alpha is correct",
+    });
     return fakeTurnResult(req);
   };
 }

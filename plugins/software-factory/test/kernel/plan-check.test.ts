@@ -44,6 +44,7 @@ async function consultsArchitectArchitectVerdictPart1(
   harness.script((req, ctx) => {
     ctx.writeOutcome(
       outcome({
+        ending: { ending: "integrate" },
         summary: "alpha approved",
         verdict: "approve",
         changeSummary: "add alpha.txt",
@@ -55,6 +56,7 @@ async function consultsArchitectArchitectVerdictPart1(
   harness.script((req, ctx) => {
     ctx.writeOutcome(
       outcome({
+        ending: { ending: "integrate" },
         summary: "beta rejected",
         verdict: "reject",
         changeSummary: "reject beta",
@@ -136,6 +138,7 @@ async function stopsCheckingOnceRoundsArePart1(
   harness.script((req, ctx) => {
     ctx.writeOutcome(
       outcome({
+        ending: { ending: "integrate" },
         summary: "alpha approved",
         verdict: "approve",
         changeSummary: "add alpha.txt",
@@ -207,6 +210,7 @@ async function stopsCheckingOnceRoundsArePart2(
   harness.script((req, ctx) => {
     ctx.writeOutcome(
       outcome({
+        ending: { ending: "integrate" },
         summary: "beta-2 approved",
         verdict: "approve",
         changeSummary: "add beta.txt",
@@ -238,6 +242,7 @@ async function resumesDispatchProgressReRunsPart1() {
   harness.script((req, ctx) => {
     ctx.writeOutcome(
       outcome({
+        ending: { ending: "integrate" },
         summary: "alpha approved",
         verdict: "approve",
         changeSummary: "add alpha.txt",
@@ -264,6 +269,7 @@ async function resumesDispatchProgressReRunsPart1() {
     (req, ctx) => {
       ctx.writeOutcome(
         outcome({
+          ending: { ending: "integrate" },
           summary: "gamma rejected",
           verdict: "reject",
           changeSummary: "reject gamma.txt",
@@ -338,6 +344,7 @@ async function resumesDispatchProgressReRunsPart2(
   harness.script((req, ctx) => {
     ctx.writeOutcome(
       outcome({
+        ending: { ending: "integrate" },
         summary: "beta-2 approved",
         verdict: "approve",
         changeSummary: "add beta.txt",

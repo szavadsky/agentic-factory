@@ -50,7 +50,7 @@ export async function parksBaseConflictWhenMarkersRemainPart1(
     );
     fs.writeFileSync(path.join(req.cwd!, "beta.txt"), "beta\n", "utf8");
     ctx.writeOutcome(
-      outcome({ summary: "beta tried", changeSummary: "attempt beta.txt" }),
+      outcome({ ending: { ending: "integrate" },  summary: "beta tried", changeSummary: "attempt beta.txt" }),
     );
     return fakeTurnResult(req);
   });
@@ -137,6 +137,7 @@ export async function resolvesFirstTurnCreationConflictPart1(
     fs.writeFileSync(path.join(req.cwd!, "beta.txt"), "beta\n", "utf8");
     ctx.writeOutcome(
       outcome({
+        ending: { ending: "integrate" },
         summary: "beta resolved and implemented",
         changeSummary: "resolve clash.txt and add beta.txt",
       }),
@@ -146,6 +147,7 @@ export async function resolvesFirstTurnCreationConflictPart1(
   harness.script((req, ctx) => {
     ctx.writeOutcome(
       outcome({
+        ending: { ending: "integrate" },
         summary: "beta approved",
         verdict: "approve",
         changeSummary: "add beta.txt",

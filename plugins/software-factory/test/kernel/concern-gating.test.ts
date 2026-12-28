@@ -137,6 +137,7 @@ async function raiseConcerns(
     {
       ok: true,
       outcome: outcome({
+        ending: { ending: "integrate" },
         summary: "raised risks",
         concerns: texts.map((text) => ({
           kind: "risk" as const,
@@ -267,6 +268,7 @@ describe("development-lane gating policy", () => {
   it("derives unresolved gates and a clear path for only the resolved concern", () => {
     const raised = rec(1, {
       outcome: outcome({
+        ending: { ending: "integrate" },
         summary: "raised",
         concerns: [
           { kind: "risk", text: RISK_TEXT },

@@ -15,7 +15,7 @@ describe("metrics role forwarding", () => {
       findings: string[] = [],
     ): StepRecord["outcome"] =>
       ({
-        status: "done",
+        ending: { ending: "integrate" },
         summary: "qa outcome",
         concerns: [],
         forward: [],
@@ -26,7 +26,7 @@ describe("metrics role forwarding", () => {
       summary = "review outcome",
     ): StepRecord["outcome"] =>
       ({
-        status: "done",
+        ending: { ending: "integrate" },
         summary,
         concerns: [],
         forward: [],

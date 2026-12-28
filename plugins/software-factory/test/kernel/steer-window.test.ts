@@ -85,6 +85,7 @@ describe("steer dropped between the boundary read and dispatch start", () => {
       harness.script((req, ctx) => {
         ctx.writeOutcome(
           outcome({
+            ending: { ending: "integrate" },
             summary: "alpha is correct",
             verdict: "approve",
             changeSummary: "add alpha.txt",
@@ -140,6 +141,7 @@ async function boundaryReadSteerPart2(
   harness.script((req, ctx) => {
     ctx.writeOutcome(
       outcome({
+        ending: { ending: "integrate" },
         summary: "alpha is correct",
         verdict: "approve",
         changeSummary: "add alpha.txt",
@@ -343,6 +345,7 @@ function longImplementTurn(
     await opened?.();
     ctx.writeOutcome(
       flowOutcome({
+        ending: { ending: "integrate" },
         summary: "alpha implemented",
         changeSummary: "add alpha.txt",
       }),

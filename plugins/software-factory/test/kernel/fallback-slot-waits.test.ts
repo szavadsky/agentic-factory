@@ -193,7 +193,7 @@ async function repairWaitsOnSessionTier(): Promise<void> {
   );
   t.b.script(
     (req, ctx) => {
-      ctx.writeOutcome(outcome({ summary: "on fallback" }));
+      ctx.writeOutcome(outcome({ ending: { ending: "integrate" },  summary: "on fallback" }));
       return fakeTurnResult(req);
     },
     { when: whenTurn({ step: "implement" }), fallback: true },
@@ -229,7 +229,7 @@ async function queuedFallbackAbortsOnSecondSignal(): Promise<void> {
   });
   t.b.script(
     (req, ctx) => {
-      ctx.writeOutcome(outcome({ summary: "must not run" }));
+      ctx.writeOutcome(outcome({ ending: { ending: "integrate" },  summary: "must not run" }));
       return fakeTurnResult(req);
     },
     { when: whenTurn({ step: "implement" }), fallback: true },

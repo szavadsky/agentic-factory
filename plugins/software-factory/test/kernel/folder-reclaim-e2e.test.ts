@@ -99,7 +99,7 @@ describe("mid-run and goal-end launch folder reclaim in runGoal", () => {
           "utf8",
         );
         ctx.writeOutcome(
-          outcome({ summary: "alpha done", changeSummary: "add alpha.txt" }),
+          outcome({ ending: { ending: "integrate" },  summary: "alpha done", changeSummary: "add alpha.txt" }),
         );
         return fakeTurnResult(req);
       },

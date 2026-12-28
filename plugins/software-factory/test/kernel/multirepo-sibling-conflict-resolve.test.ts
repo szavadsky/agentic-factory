@@ -50,7 +50,7 @@ function scriptWrite(
     if (content !== null)
       fs.writeFileSync(path.join(worktree, file), content, "utf8");
     ctx.writeOutcome(
-      outcome({ summary: "turn done", changeSummary: `update ${file}` }),
+      outcome({ ending: { ending: "integrate" },  summary: "turn done", changeSummary: `update ${file}` }),
     );
     return fakeTurnResult(req);
   });

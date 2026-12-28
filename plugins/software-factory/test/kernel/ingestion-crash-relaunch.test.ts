@@ -138,6 +138,7 @@ async function relaunchAfterScoutCrash(goal: Goal): Promise<FakeHarness> {
     (req, ctx) => {
       ctx.writeOutcome(
         outcome({
+          ending: { ending: "integrate" },
           summary: "alpha approved",
           verdict: "approve",
           changeSummary: "add alpha.txt",
@@ -264,6 +265,7 @@ describe("crash in a front path", () => {
         (req, ctx) => {
           ctx.writeOutcome(
             outcome({
+              ending: { ending: "integrate" },
               summary: "alpha approved",
               verdict: "approve",
               changeSummary: "add alpha.txt",
@@ -389,7 +391,7 @@ describe("recovery adopts a delivered ingestion outcome", () => {
       );
       fs.writeFileSync(
         turn.outcomePath,
-        "status: done\nsummary: half the work\nconcerns: []\nforward: []\n",
+        "ending:\n  ending: integrate\nsummary: half the work\nconcerns: []\nforward: []\n",
         "utf8",
       );
 

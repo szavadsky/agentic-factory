@@ -87,7 +87,7 @@ export function scriptWriteTurn(
     (req, ctx) => {
       write(req.cwd!, `${slug}.txt`, text);
       ctx.writeOutcome(
-        outcome({ summary: `${slug} implemented`, changeSummary: `${slug}` }),
+        outcome({ ending: { ending: "integrate" },  summary: `${slug} implemented`, changeSummary: `${slug}` }),
       );
       return fakeTurnResult(req);
     },
@@ -104,7 +104,7 @@ export function scriptVerdictTurn(
 ): void {
   harness.script(
     (req, ctx) => {
-      ctx.writeOutcome(outcome({ summary, verdict, changeSummary: `${slug}` }));
+      ctx.writeOutcome(outcome({ ending: { ending: "integrate" },  summary, verdict, changeSummary: `${slug}` }));
       return fakeTurnResult(req);
     },
     { when: whenTurn({ slug, step: "review" }) },

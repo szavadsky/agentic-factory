@@ -27,7 +27,7 @@ function implementRecord(seq: number, round: number): StepRecord {
     step: "implement",
     round,
     edits: { files: 1, added: 4, removed: 0 },
-    outcome: outcome({ summary: "implemented" }),
+    outcome: outcome({ ending: { ending: "integrate" },  summary: "implemented" }),
   });
 }
 
@@ -37,6 +37,7 @@ function reviewChanges(seq: number): StepRecord {
     step: "review",
     round: 1,
     outcome: outcome({
+      ending: { ending: "integrate" },
       summary: "needs one test",
       verdict: "changes",
       findings: ["src/retry.ts:10 needs a test"],
@@ -51,6 +52,7 @@ function approvingReview(seq: number, round: number): StepRecord {
     step: "review",
     round,
     outcome: outcome({
+      ending: { ending: "integrate" },
       summary: "the reply holds",
       verdict: "approve",
       concerns: [{ ...DISPUTED, dismiss: "immaterial" }],
@@ -69,6 +71,7 @@ function shiftedRecords(next?: StepRecord): StepRecord[] {
       round: 3,
       edits: { files: 0, added: 0, removed: 0 },
       outcome: outcome({
+        ending: { ending: "integrate" },
         summary: "replied without a change",
         replies: [{ finding: 2, reply: REASON }],
       }),
@@ -88,6 +91,7 @@ function qaInterveningRecords(next?: StepRecord): StepRecord[] {
       step: "qa",
       round: 2,
       outcome: outcome({
+        ending: { ending: "integrate" },
         summary: "qa needs a test",
         qa: { verdict: "changes", findings: ["src/qa.ts:20 needs a test"] },
       }),
@@ -98,6 +102,7 @@ function qaInterveningRecords(next?: StepRecord): StepRecord[] {
       round: 3,
       edits: { files: 1, added: 3, removed: 0 },
       outcome: outcome({
+        ending: { ending: "integrate" },
         summary: "added the qa test",
         replies: [{ finding: 2, reply: "added the qa assert" }],
       }),
@@ -170,7 +175,7 @@ describe("review pushback answering-turn round shift", () => {
         slug: "beta",
         step: "review",
         round: 1,
-        outcome: outcome({ summary: "beta approved", verdict: "approve" }),
+        outcome: outcome({ ending: { ending: "integrate" },  summary: "beta approved", verdict: "approve" }),
       }),
       rec(4, {
         slug: "alpha",
@@ -178,6 +183,7 @@ describe("review pushback answering-turn round shift", () => {
         round: 3,
         edits: { files: 0, added: 0, removed: 0 },
         outcome: outcome({
+          ending: { ending: "integrate" },
           summary: "replied without a change",
           replies: [{ finding: 2, reply: REASON }],
         }),

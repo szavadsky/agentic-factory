@@ -68,7 +68,7 @@ async function launchWith(iterations: number, epicConsults?: number) {
         await postSteer(runtime.store, "s1", URGENT_ALPHA);
       }
       fs.writeFileSync(path.join(req.cwd!, `${slug}.txt`), `${slug}\n`, "utf8");
-      ctx.writeOutcome(outcome({ summary: "implemented" }));
+      ctx.writeOutcome(outcome({ ending: { ending: "integrate" }, summary: "implemented" }));
       return fakeTurnResult(req);
     };
     harness.script(implement, {
@@ -77,7 +77,7 @@ async function launchWith(iterations: number, epicConsults?: number) {
     });
     harness.script(
       (req, ctx) => {
-        ctx.writeOutcome(outcome({ summary: "approved", verdict: "approve" }));
+        ctx.writeOutcome(outcome({ ending: { ending: "integrate" },  summary: "approved", verdict: "approve" }));
         return fakeTurnResult(req);
       },
       { when: whenTurn({ step: "review" }), fallback: true },

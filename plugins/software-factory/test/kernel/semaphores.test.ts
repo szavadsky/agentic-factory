@@ -70,7 +70,7 @@ function registerOneNamePerTurn(): void {
       harness.script(
         (req, ctx) => {
           held.push(semaphoresFor(runtime.configs).held(SHARED));
-          ctx.writeOutcome(outcome({ summary: "fact found" }));
+          ctx.writeOutcome(outcome({ ending: { ending: "integrate" },  summary: "fact found" }));
           return fakeTurnResult(req);
         },
         { when: whenTurn({ step: "implement" }) },
@@ -116,7 +116,7 @@ function registerDistinctSourcesPerTurn(): void {
               names.map((name) => [name, semaphores.held(name)]),
             ),
           );
-          ctx.writeOutcome(outcome({ summary: "fact found" }));
+          ctx.writeOutcome(outcome({ ending: { ending: "integrate" },  summary: "fact found" }));
           return fakeTurnResult(req);
         },
         { when: whenTurn({ step: "implement" }) },
@@ -163,7 +163,7 @@ function registerGateTurnOverlap(): void {
         held.push(semaphoresFor(runtime.configs).held(SHARED));
         fs.appendFileSync(log, "turn-start\n");
         await new Promise((resolve) => setTimeout(resolve, 250));
-        ctx.writeOutcome(outcome({ summary: "live turn done" }));
+        ctx.writeOutcome(outcome({ ending: { ending: "integrate" }, summary: "live turn done" }));
         fs.appendFileSync(log, "turn-end\n");
         return fakeTurnResult(req);
       });
@@ -232,7 +232,7 @@ function registerFallbackTier(): void {
       expect(holdPrimary).toBeDefined();
       try {
         fallback.script((req, ctx) => {
-          ctx.writeOutcome(outcome({ summary: "fallback served" }));
+          ctx.writeOutcome(outcome({ ending: { ending: "integrate" }, summary: "fallback served" }));
           return fakeTurnResult(req);
         });
         await writeTask(runtime, task("probe", { type: "fact-finder" }));

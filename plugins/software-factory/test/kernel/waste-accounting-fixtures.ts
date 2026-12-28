@@ -21,7 +21,11 @@ export function pathOf(records: readonly StepRecord[], seq: number): string {
 }
 
 export function outcome(value: Partial<RecordedOutcome> = {}): RecordedOutcome {
-  return { status: "done", summary: "ok", concerns: [], forward: [], ...value };
+  const decision =
+    value.status !== undefined
+      ? {}
+      : { ending: { ending: "integrate" as const } };
+  return { ...decision, summary: "ok", concerns: [], forward: [], ...value };
 }
 
 export function check(name: string, ok: boolean): CheckResult {

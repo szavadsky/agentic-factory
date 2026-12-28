@@ -381,6 +381,7 @@ function registerSiblingsPart3(): void {
           slug: "dev-0",
           step: "implement",
           outcome: outcome({
+            ending: { ending: "integrate" },
             summary: "hit fast flake",
             cicdConcern: {
               kind: "failing",

@@ -17,7 +17,7 @@ function scriptTwoTasks(harness: FakeHarness): void {
       (req, ctx) => {
         fs.writeFileSync(path.join(req.cwd!, `${slug}.txt`), "ok\n");
         ctx.writeOutcome(
-          outcome({ summary: `added ${slug}`, changeSummary: `added ${slug}` }),
+          outcome({ ending: { ending: "integrate" },  summary: `added ${slug}`, changeSummary: `added ${slug}` }),
         );
         return fakeTurnResult(req);
       },
@@ -27,6 +27,7 @@ function scriptTwoTasks(harness: FakeHarness): void {
       (req, ctx) => {
         ctx.writeOutcome(
           outcome({
+            ending: { ending: "integrate" },
             summary: "approved",
             verdict: "approve",
             changeSummary: `approved ${slug}`,

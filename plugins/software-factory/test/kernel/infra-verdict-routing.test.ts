@@ -68,7 +68,7 @@ async function stageMergeVerdict(verdict: "red" | "infra", fixed?: string) {
       if (slug === "a" && implCalls >= 2 && fixed)
         fs.writeFileSync(fixed, "ok\n", "utf8");
       ctx.writeOutcome(
-        outcome({ summary: `${slug} impl`, changeSummary: `add ${slug}.txt` }),
+        outcome({ ending: { ending: "integrate" },  summary: `${slug} impl`, changeSummary: `add ${slug}.txt` }),
       );
       return fakeTurnResult(req);
     },
@@ -130,6 +130,7 @@ function testChecksRedVerdict() {
           if (implCalls >= 2) fs.writeFileSync(fixed, "ok\n", "utf8");
           ctx.writeOutcome(
             outcome({
+              ending: { ending: "integrate" },
               summary: `impl ${implCalls}`,
               changeSummary: "add a.txt",
             }),

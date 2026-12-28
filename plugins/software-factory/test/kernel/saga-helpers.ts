@@ -84,13 +84,18 @@ export function implementer(
     await before?.();
     fs.writeFileSync(path.join(req.cwd!, file), `${file}\n`, "utf8");
     const msg = `${file} created`;
-    ctx.writeOutcome(outcome({ summary: msg, changeSummary: msg }));
+    ctx.writeOutcome(outcome({ ending: { ending: "integrate" },  summary: msg, changeSummary: msg }));
     return fakeTurnResult(req);
   };
 }
 
 export function approver(summary = "approved"): FakeTurnHandler {
-  const patch = { summary, verdict: "approve", changeSummary: summary };
+  const patch = {
+    ending: { ending: "integrate" },
+    summary,
+    verdict: "approve",
+    changeSummary: summary,
+  };
   return (req, ctx) => {
     ctx.writeOutcome(outcome(patch));
     return fakeTurnResult(req);
@@ -276,6 +281,7 @@ export function scriptConcernTasks(harness: FakeHarness): void {
         fs.writeFileSync(path.join(req.cwd!, file), `${file}\n`, "utf8");
         ctx.writeOutcome(
           outcome({
+            ending: { ending: "integrate" },
             summary: `${file} created`,
             changeSummary: file,
             concerns: [

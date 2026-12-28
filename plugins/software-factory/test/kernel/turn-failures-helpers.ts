@@ -32,7 +32,7 @@ export async function recordsThrowingTaskAsInfraCrashPart1(
     (req, ctx) => {
       fs.writeFileSync(path.join(req.cwd!, "b.txt"), "b\n", "utf8");
       ctx.writeOutcome(
-        outcome({ summary: "b implemented", changeSummary: "add b.txt" }),
+        outcome({ ending: { ending: "integrate" },  summary: "b implemented", changeSummary: "add b.txt" }),
       );
       return fakeTurnResult(req);
     },
@@ -42,6 +42,7 @@ export async function recordsThrowingTaskAsInfraCrashPart1(
     (req, ctx) => {
       ctx.writeOutcome(
         outcome({
+          ending: { ending: "integrate" },
           summary: "b approved",
           verdict: "approve",
           changeSummary: "add b.txt",

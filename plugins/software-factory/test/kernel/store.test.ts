@@ -192,7 +192,7 @@ function registerCreateFolderStorePart5(): void {
     const store = createFolderStore(goalDir, undefined, {});
     const turn = await store.startRecord(start());
     const outcome = {
-      status: "done" as const,
+      ending: { ending: "integrate" as const },
       summary: "landed",
       concerns: [],
       forward: [],
@@ -237,7 +237,7 @@ function registerCreateFolderStorePart6(): void {
     const store = createFolderStore(goalDir, undefined, {});
     const first = await store.appendRecord(start(), { stop: { kind: "done" } });
     const reviewOutcome = {
-      status: "done" as const,
+      ending: { ending: "integrate" as const },
       summary: "looks good",
       concerns: [],
       forward: [] as string[],
@@ -316,7 +316,7 @@ function registerCreateFolderStorePart8(): void {
         },
       });
       const rewritten = {
-        status: "done" as const,
+        ending: { ending: "integrate" as const },
         summary: "fresh",
         concerns: [],
         forward: [],
@@ -335,7 +335,7 @@ function registerCreateFolderStorePart8(): void {
     // Truncated JSON mid-string, as a cut-off reviewer turn leaves it.
     await fs.promises.writeFile(
       turn.outcomePath,
-      '{\n  "status": "done",\n  "summary": "Deletions match the done-when exactly (docs/adr 22 files, docs/factory',
+      '{\n  "ending": { "ending": "integrate" },\n  "summary": "Deletions match the done-when exactly (docs/adr 22 files, docs/factory',
     );
     const records = await store.listRecords();
     expect(records).toHaveLength(1);
@@ -365,7 +365,7 @@ function registerCreateFolderStorePart10(): void {
 
     // Outcome without concerns or forward
     const incompleteOutcome = {
-      status: "done",
+      ending: { ending: "integrate" },
       summary: "incomplete",
     };
     await writeYamlAtomic(turn.outcomePath, incompleteOutcome);
@@ -373,7 +373,7 @@ function registerCreateFolderStorePart10(): void {
     // Outcome with concerns but no forward
     const turn2 = await store.startRecord(start());
     const concernsOnlyOutcome = {
-      status: "done",
+      ending: { ending: "integrate" },
       summary: "concerns only",
       concerns: [{ kind: "debt" as const, text: "fixme" }],
     };
@@ -402,7 +402,7 @@ function registerCreateFolderStorePart11(): void {
     const store = createFolderStore(goalDir, undefined, {});
     const turn = await store.startRecord(start());
     await writeYamlAtomic(turn.outcomePath, {
-      status: "done",
+      ending: { ending: "integrate" },
       summary: "two concerns",
       concerns: [
         {

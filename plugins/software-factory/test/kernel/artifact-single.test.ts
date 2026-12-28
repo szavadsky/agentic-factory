@@ -135,11 +135,13 @@ async function writesNoArtifactContentAtTwoPathsPart1(
     const file = path.join(req.cwd!, spikeReportPath("probe"));
     fs.mkdirSync(path.dirname(file), { recursive: true });
     fs.writeFileSync(file, REPORT, "utf8");
-    ctx.writeOutcome(outcome({ summary: "wrote the finding" }));
+    ctx.writeOutcome(
+      outcome({ ending: { ending: "integrate" }, summary: "wrote the finding" }),
+    );
     return fakeTurnResult(req);
   });
   harness.script((req, ctx) => {
-    ctx.writeOutcome(outcome({ summary: "finding holds", verdict: "approve" }));
+    ctx.writeOutcome(outcome({ ending: { ending: "integrate" },  summary: "finding holds", verdict: "approve" }));
     return fakeTurnResult(req);
   });
 

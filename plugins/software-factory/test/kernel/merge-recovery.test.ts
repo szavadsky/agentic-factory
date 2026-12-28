@@ -47,7 +47,7 @@ async function prepareApprovedTask(runtime: KernelRuntime) {
   const tree = await treeSha(ensured.path);
   await runtime.store.appendRecord(
     recordStart({ slug: "task", step: "implement", base: ensured.startPoint }),
-    { commit, tree, outcome: outcome({ summary: "implemented" }) },
+    { commit, tree, outcome: outcome({ ending: { ending: "integrate" },  summary: "implemented" }) },
   );
   await runtime.store.appendRecord(
     scriptMeta(1, "checks", { slug: "task", round: 1 }),
@@ -61,7 +61,7 @@ async function prepareApprovedTask(runtime: KernelRuntime) {
     {
       commit,
       tree,
-      outcome: outcome({ summary: "approved", verdict: "approve" }),
+      outcome: outcome({ ending: { ending: "integrate" },  summary: "approved", verdict: "approve" }),
     },
   );
   return { task, branch: taskBranchName(runtime, "task"), commit };

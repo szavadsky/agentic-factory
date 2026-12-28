@@ -70,6 +70,7 @@ function scriptRedAfterMerge(
       );
       ctx.writeOutcome(
         outcome({
+          ending: { ending: "integrate" },
           summary: "feature implemented",
           changeSummary: "add feature",
         }),
@@ -82,6 +83,7 @@ function scriptRedAfterMerge(
     (req, ctx) => {
       ctx.writeOutcome(
         outcome({
+          ending: { ending: "integrate" },
           summary: "approved",
           verdict: "approve",
           changeSummary: "approve feature",
@@ -119,6 +121,7 @@ function scriptGreenWave(harness: FakeHarness): void {
       );
       ctx.writeOutcome(
         outcome({
+          ending: { ending: "integrate" },
           summary: "feature implemented",
           changeSummary: "add feature",
         }),
@@ -131,6 +134,7 @@ function scriptGreenWave(harness: FakeHarness): void {
     (req, ctx) => {
       ctx.writeOutcome(
         outcome({
+          ending: { ending: "integrate" },
           summary: "approved",
           verdict: "approve",
           changeSummary: "approve feature",
@@ -458,7 +462,7 @@ function registerKeptLandSkip(): void {
         slug: "alpha",
         step: "review",
         commit: "c1",
-        outcome: outcome({ verdict: "approve" }),
+        outcome: outcome({ ending: { ending: "integrate" },  verdict: "approve" }),
       }),
     ];
 

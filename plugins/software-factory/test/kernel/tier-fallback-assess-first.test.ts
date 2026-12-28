@@ -106,7 +106,7 @@ function spec(
 
 function deliverOnB(b: FakeHarness): void {
   b.script((req, ctx) => {
-    ctx.writeOutcome(outcome({ summary: "done on b" }));
+    ctx.writeOutcome(outcome({ ending: { ending: "integrate" }, summary: "done on b" }));
     return fakeTurnResult(req);
   });
 }
@@ -326,7 +326,7 @@ function registerEditedFallbackNearCapNote(): void {
       t.b.script((req, ctx) => {
         fallbackPrompt = req.prompt;
         expect(fs.readFileSync(editedPath, "utf8")).toBe("edit\n");
-        ctx.writeOutcome(outcome({ summary: "fallback" }));
+        ctx.writeOutcome(outcome({ ending: { ending: "integrate" }, summary: "fallback" }));
         return fakeTurnResult(req);
       });
       const result = await runAgentTurn(t.runtime, spec(t.runtime, t.repo));

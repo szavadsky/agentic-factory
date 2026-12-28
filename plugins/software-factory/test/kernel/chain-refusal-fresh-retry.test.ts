@@ -103,7 +103,10 @@ describe("refusing resumed chain leg", () => {
     try {
       fake.script(refuse);
       fake.script((req, ctx) => {
-        ctx.writeOutcome({ status: "done", summary: "fresh served" });
+        ctx.writeOutcome({
+          ending: { ending: "integrate" },
+          summary: "fresh served",
+        });
         return fakeTurnResult(req);
       });
       const result = await turn(resumed);
@@ -149,7 +152,10 @@ describe("refusing resumed chain leg", () => {
         }),
       );
       fake.script((req, ctx) => {
-        ctx.writeOutcome({ status: "done", summary: "next legs fresh" });
+        ctx.writeOutcome({
+          ending: { ending: "integrate" },
+          summary: "next legs fresh",
+        });
         return fakeTurnResult(req);
       });
       const result = await turn(resumed);
@@ -195,7 +201,10 @@ describe("refusing resumed chain leg", () => {
       });
       fake.script((req, ctx) => {
         freshPrompt = req.prompt;
-        ctx.writeOutcome({ status: "done", summary: "fresh served" });
+        ctx.writeOutcome({
+          ending: { ending: "integrate" },
+          summary: "fresh served",
+        });
         return fakeTurnResult(req);
       });
       const result = await runAgentTurn(runtime, {

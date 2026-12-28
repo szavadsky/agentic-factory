@@ -210,6 +210,7 @@ async function skipsPoolRelaunchBeforeStoredResetPart1(
     fs.writeFileSync(path.join(req.cwd!, "alpha.txt"), "alpha\n", "utf8");
     ctx.writeOutcome(
       outcome({
+        ending: { ending: "integrate" },
         summary: "alpha on the fallback tier",
         changeSummary: "add alpha.txt",
       }),
@@ -219,6 +220,7 @@ async function skipsPoolRelaunchBeforeStoredResetPart1(
   first.script((req, ctx) => {
     ctx.writeOutcome(
       outcome({
+        ending: { ending: "integrate" },
         summary: "alpha approved",
         verdict: "approve",
         changeSummary: "add alpha.txt",
@@ -267,6 +269,7 @@ async function skipsPoolRelaunchBeforeStoredResetPart2(
     fs.writeFileSync(path.join(req.cwd!, "beta.txt"), "beta\n", "utf8");
     ctx.writeOutcome(
       outcome({
+        ending: { ending: "integrate" },
         summary: "beta on the recovered tier",
         changeSummary: "add beta.txt",
       }),
@@ -276,6 +279,7 @@ async function skipsPoolRelaunchBeforeStoredResetPart2(
   second.script((req, ctx) => {
     ctx.writeOutcome(
       outcome({
+        ending: { ending: "integrate" },
         summary: "beta approved",
         verdict: "approve",
         changeSummary: "add beta.txt",
@@ -334,7 +338,7 @@ function registerExhaustedPoolPersistencePart1(): void {
       const before = Date.now();
       a.scriptResult({ stop: { kind: "infra", cause: "quota" } });
       b.script((req, ctx) => {
-        ctx.writeOutcome(outcome({ summary: "done on b" }));
+        ctx.writeOutcome(outcome({ ending: { ending: "integrate" }, summary: "done on b" }));
         return fakeTurnResult(req);
       });
 
@@ -347,7 +351,7 @@ function registerExhaustedPoolPersistencePart1(): void {
       });
       const after = Date.now();
 
-      expect(result.outcome?.status).toBe("done");
+      expect(result.outcome?.ending).toEqual({ ending: "integrate" });
       expect(poolExhausted(runtime.exhaustedPools, "a+ma")).toBe(true);
 
       // The latch sits at the machine's session store root, outside every

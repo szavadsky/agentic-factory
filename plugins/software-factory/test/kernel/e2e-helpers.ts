@@ -394,6 +394,7 @@ export function implementerTurn(
     extra?.(req.cwd!);
     ctx.writeOutcome(
       outcome({
+        ending: { ending: "integrate" },
         summary: `${file} created`,
         changeSummary: `${file} created`,
       }),
@@ -428,12 +429,13 @@ export function doneHarness(): FakeHarness {
 export function scriptFix(harness: FakeHarness): void {
   harness.script((req, ctx) => {
     fs.writeFileSync(path.join(req.cwd!, "task.txt"), "v1\n", "utf8");
-    ctx.writeOutcome(outcome({ summary: "v1", changeSummary: "v1" }));
+    ctx.writeOutcome(outcome({ ending: { ending: "integrate" },  summary: "v1", changeSummary: "v1" }));
     return fakeTurnResult(req);
   });
   harness.script((req, ctx) => {
     ctx.writeOutcome(
       outcome({
+        ending: { ending: "integrate" },
         summary: "needs a fix",
         verdict: "changes",
         changeSummary: "v1 needs fix",
@@ -443,12 +445,13 @@ export function scriptFix(harness: FakeHarness): void {
   });
   harness.script((req, ctx) => {
     fs.writeFileSync(path.join(req.cwd!, "task.txt"), "v2\n", "utf8");
-    ctx.writeOutcome(outcome({ summary: "v2", changeSummary: "v2" }));
+    ctx.writeOutcome(outcome({ ending: { ending: "integrate" },  summary: "v2", changeSummary: "v2" }));
     return fakeTurnResult(req);
   });
   harness.script((req, ctx) => {
     ctx.writeOutcome(
       outcome({
+        ending: { ending: "integrate" },
         summary: "approved",
         verdict: "approve",
         changeSummary: "v2 approved",
@@ -475,17 +478,19 @@ export function scriptOrderedWork(
       fs.writeFileSync(path.join(req.cwd!, `${slug}.txt`), `${slug}\n`, "utf8");
       ctx.writeOutcome(
         outcome({
+          ending: { ending: "integrate" },
           summary: `${slug} implemented`,
           changeSummary: `${slug} implemented`,
         }),
       );
     } else if (step === "qa") {
       ctx.writeOutcome(
-        outcome({ summary: `${slug} qa accepted`, qa: { verdict: "accept" } }),
+        outcome({ ending: { ending: "integrate" },  summary: `${slug} qa accepted`, qa: { verdict: "accept" } }),
       );
     } else {
       ctx.writeOutcome(
         outcome({
+          ending: { ending: "integrate" },
           summary: `${slug} approved`,
           verdict: "approve",
           changeSummary: `${slug} approved`,

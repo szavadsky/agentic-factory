@@ -46,13 +46,14 @@ describe("one outcome file per flow step", () => {
         harness.script((req, ctx) => {
           fs.writeFileSync(path.join(req.cwd!, "task.txt"), "done\n", "utf8");
           ctx.writeOutcome(
-            outcome({ summary: "implemented", changeSummary: "add task.txt" }),
+            outcome({ ending: { ending: "integrate" },  summary: "implemented", changeSummary: "add task.txt" }),
           );
           return fakeTurnResult(req);
         });
         harness.script((req, ctx) => {
           ctx.writeOutcome(
             outcome({
+              ending: { ending: "integrate" },
               summary: "approved once",
               verdict: "approve",
               changeSummary: "approve task.txt",
@@ -63,6 +64,7 @@ describe("one outcome file per flow step", () => {
         harness.script((req, ctx) => {
           ctx.writeOutcome(
             outcome({
+              ending: { ending: "integrate" },
               summary: "approved twice",
               verdict: "approve",
               changeSummary: "approve task.txt again",

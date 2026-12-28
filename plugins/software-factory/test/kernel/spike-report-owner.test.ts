@@ -156,7 +156,7 @@ describe("spike report owner", () => {
         rec(1, {
           slug: "probe",
           step: "implement",
-          outcome: outcome({ summary: "fallback summary" }),
+          outcome: outcome({ ending: { ending: "integrate" },  summary: "fallback summary" }),
         }),
         finish,
       ];
@@ -311,6 +311,7 @@ describe("spike report owner", () => {
       harness.script((req, ctx) => {
         ctx.writeOutcome(
           outcome({
+            ending: { ending: "integrate" },
             summary: "approved",
             verdict: "approve",
             changeSummary: "approve secondary spike",

@@ -32,13 +32,14 @@ function registerIterationUSDBrakePart1(): void {
         harness.script((req, ctx) => {
           fs.writeFileSync(path.join(req.cwd!, "a.txt"), "a\n", "utf8");
           ctx.writeOutcome(
-            outcome({ summary: "a implemented", changeSummary: "add a.txt" }),
+            outcome({ ending: { ending: "integrate" },  summary: "a implemented", changeSummary: "add a.txt" }),
           );
           return fakeTurnResult(req, { usage: { costUsd: 0.7 } });
         });
         harness.script((req, ctx) => {
           ctx.writeOutcome(
             outcome({
+              ending: { ending: "integrate" },
               summary: "a approved",
               verdict: "approve",
               changeSummary: "add a.txt",
@@ -200,6 +201,7 @@ function registerIterationUSDBrakePart2(): void {
             if (fakeTurnIdentity(req).step === "review") {
               ctx.writeOutcome(
                 outcome({
+                  ending: { ending: "integrate" },
                   summary: `${slug} review`,
                   verdict: "approve",
                   changeSummary: `add ${slug}.txt`,
@@ -213,6 +215,7 @@ function registerIterationUSDBrakePart2(): void {
               );
               ctx.writeOutcome(
                 outcome({
+                  ending: { ending: "integrate" },
                   summary: `${slug} implemented`,
                   changeSummary: `add ${slug}.txt`,
                 }),
@@ -266,13 +269,14 @@ function registerIterationUSDBrakePart3(): void {
         harness.script((req, ctx) => {
           fs.writeFileSync(path.join(req.cwd!, "a.txt"), "a\n", "utf8");
           ctx.writeOutcome(
-            outcome({ summary: "a implemented", changeSummary: "add a.txt" }),
+            outcome({ ending: { ending: "integrate" },  summary: "a implemented", changeSummary: "add a.txt" }),
           );
           return fakeTurnResult(req, { usage: { in: 1_000_000 } });
         });
         harness.script((req, ctx) => {
           ctx.writeOutcome(
             outcome({
+              ending: { ending: "integrate" },
               summary: "a approved",
               verdict: "approve",
               changeSummary: "add a.txt",
@@ -323,7 +327,7 @@ function registerIterationUSDBrakePart4(): void {
         harness.script((req, ctx) => {
           fs.writeFileSync(path.join(req.cwd!, "task.txt"), "task\n", "utf8");
           ctx.writeOutcome(
-            outcome({ summary: "implemented", changeSummary: "add task.txt" }),
+            outcome({ ending: { ending: "integrate" },  summary: "implemented", changeSummary: "add task.txt" }),
           );
           return fakeTurnResult(req, {
             usage: { in: 5_000_000, out: 1_000_000 },
@@ -332,6 +336,7 @@ function registerIterationUSDBrakePart4(): void {
         harness.script((req, ctx) => {
           ctx.writeOutcome(
             outcome({
+              ending: { ending: "integrate" },
               summary: "approved",
               verdict: "approve",
               changeSummary: "add task.txt",
@@ -361,6 +366,7 @@ function registerIterationUSDBrakePart5(): void {
             if (fakeTurnIdentity(req).step === "review") {
               ctx.writeOutcome(
                 outcome({
+                  ending: { ending: "integrate" },
                   summary: `${slug} review`,
                   verdict: "approve",
                   changeSummary: `add ${slug}.txt`,
@@ -374,6 +380,7 @@ function registerIterationUSDBrakePart5(): void {
               );
               ctx.writeOutcome(
                 outcome({
+                  ending: { ending: "integrate" },
                   summary: `${slug} implemented`,
                   changeSummary: `add ${slug}.txt`,
                 }),

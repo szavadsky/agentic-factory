@@ -239,6 +239,7 @@ describe("dev CI/CD concern advisory derivation", () => {
       slug: "dev-1",
       step: "implement",
       outcome: outcome({
+        ending: { ending: "integrate" },
         summary: "CI red",
         cicdConcern: { kind: "failing", summary: "goal-branch red" },
       }),

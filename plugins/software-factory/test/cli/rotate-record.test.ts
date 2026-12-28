@@ -145,7 +145,10 @@ function registerZeroMergeTests(): void {
         {
           usage: fakeUsage(100, 50),
           edits: { files: 1, added: 1, removed: 0 },
-          outcome: makeOutcome({ status: "done", summary: "ok" }),
+          outcome: makeOutcome({
+            ending: { ending: "integrate" },
+            summary: "ok",
+          }),
         },
       );
       stampRecordTimes(

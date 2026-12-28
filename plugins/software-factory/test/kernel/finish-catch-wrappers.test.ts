@@ -81,13 +81,13 @@ async function prepareApprovedSingle(
   };
   await runtime.store.appendRecord(
     { ...base, step: "implement" },
-    { ok: true, outcome: outcome({ summary: "implemented" }) },
+    { ok: true, outcome: outcome({ ending: { ending: "integrate" },  summary: "implemented" }) },
   );
   await runtime.store.appendRecord(
     { ...base, step: "review" },
     {
       ok: true,
-      outcome: outcome({ summary: "approved", verdict: "approve" }),
+      outcome: outcome({ ending: { ending: "integrate" },  summary: "approved", verdict: "approve" }),
     },
   );
   return file;

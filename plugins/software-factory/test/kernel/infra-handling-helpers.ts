@@ -79,6 +79,7 @@ export function scriptImplement(
       onCall?.(calls, req.cwd!, slug, req.model.id);
       ctx.writeOutcome(
         outcome({
+          ending: { ending: "integrate" },
           summary: `implemented ${calls}`,
           changeSummary: `write ${slug}.txt`,
         }),

@@ -66,12 +66,13 @@ function crossHarnessFlow(otherModel: string) {
 function scriptCrossHarness(fake: FakeHarness, other: FakeHarness): void {
   fake.script((req, ctx) => {
     fs.writeFileSync(path.join(req.cwd!, "task.txt"), "v1\n", "utf8");
-    ctx.writeOutcome(outcome({ summary: "v1", changeSummary: "add task.txt" }));
+    ctx.writeOutcome(outcome({ ending: { ending: "integrate" },  summary: "v1", changeSummary: "add task.txt" }));
     return fakeTurnResult(req);
   });
   fake.script((req, ctx) => {
     ctx.writeOutcome(
       outcome({
+        ending: { ending: "integrate" },
         summary: "needs a fix",
         verdict: "changes",
         changeSummary: "request v2",
@@ -82,13 +83,13 @@ function scriptCrossHarness(fake: FakeHarness, other: FakeHarness): void {
   other.script((req, ctx) => {
     fs.writeFileSync(path.join(req.cwd!, "task.txt"), "v2\n", "utf8");
     ctx.writeOutcome(
-      outcome({ summary: "v2", changeSummary: "update task.txt" }),
+      outcome({ ending: { ending: "integrate" },  summary: "v2", changeSummary: "update task.txt" }),
     );
     return fakeTurnResult(req);
   });
   fake.script((req, ctx) => {
     ctx.writeOutcome(
-      outcome({ summary: "approved", verdict: "approve", changeSummary: "v2" }),
+      outcome({ ending: { ending: "integrate" },  summary: "approved", verdict: "approve", changeSummary: "v2" }),
     );
     return fakeTurnResult(req);
   });

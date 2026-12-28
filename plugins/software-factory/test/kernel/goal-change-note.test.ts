@@ -52,7 +52,7 @@ async function flowTask() {
       for (const [name, content] of Object.entries(files))
         fs.writeFileSync(path.join(req.cwd!, name), content);
       ctx.writeOutcome(
-        outcome({ summary: "done", changeSummary: "change beta", ...patch }),
+        outcome({ ending: { ending: "integrate" },  summary: "done", changeSummary: "change beta", ...patch }),
       );
       return fakeTurnResult(req);
     });
@@ -173,7 +173,7 @@ describe("goal change note after a merge that lost a goal change", () => {
       seq: 2,
       slug: "beta",
       goalChanges: first.changes,
-      outcome: { status: "done" },
+      outcome: { ending: { ending: "integrate" } },
     } as unknown as StepRecord;
     const rest = await goalChangeNote(
       t.runtime,
@@ -324,7 +324,7 @@ describe("goal change note with unreadable git evidence", () => {
     let restore = () => {};
     t.harness.script((req, ctx) => {
       fs.writeFileSync(path.join(req.cwd!, "beta.txt"), "task\n");
-      ctx.writeOutcome(outcome({ summary: "done", changeSummary: "beta" }));
+      ctx.writeOutcome(outcome({ ending: { ending: "integrate" },  summary: "done", changeSummary: "beta" }));
       restore = corruptObject(t.flow.repo.dir, baseTree);
       return fakeTurnResult(req);
     });
@@ -381,7 +381,7 @@ describe("goal change note across a repo set", () => {
     harness.script((req, ctx) => {
       fs.writeFileSync(path.join(siblingWt, "clash.txt"), "task\n");
       ctx.writeOutcome(
-        outcome({ summary: "resolved", changeSummary: "keep task clash" }),
+        outcome({ ending: { ending: "integrate" },  summary: "resolved", changeSummary: "keep task clash" }),
       );
       return fakeTurnResult(req);
     });

@@ -42,13 +42,14 @@ async function timesOutNeverResolvingHarnessAfterPart1(
   harness.script((req, ctx) => {
     fs.writeFileSync(path.join(req.cwd, "a.txt"), "a\n", "utf8");
     ctx.writeOutcome(
-      outcome({ summary: "a implemented", changeSummary: "add a.txt" }),
+      outcome({ ending: { ending: "integrate" },  summary: "a implemented", changeSummary: "add a.txt" }),
     );
     return fakeTurnResult(req);
   });
   harness.script((req, ctx) => {
     ctx.writeOutcome(
       outcome({
+        ending: { ending: "integrate" },
         summary: "a approved",
         verdict: "approve",
         changeSummary: "add a.txt",
@@ -226,7 +227,7 @@ function scriptImplementAndApprove(harness: FakeHarness): {
       seen = req.timeouts;
       fs.writeFileSync(path.join(req.cwd!, "a.txt"), "a\n", "utf8");
       ctx.writeOutcome(
-        outcome({ summary: "a implemented", changeSummary: "add a.txt" }),
+        outcome({ ending: { ending: "integrate" },  summary: "a implemented", changeSummary: "add a.txt" }),
       );
       return fakeTurnResult(req);
     },
@@ -236,6 +237,7 @@ function scriptImplementAndApprove(harness: FakeHarness): {
     (req, ctx) => {
       ctx.writeOutcome(
         outcome({
+          ending: { ending: "integrate" },
           summary: "a approved",
           verdict: "approve",
           changeSummary: "add a.txt",

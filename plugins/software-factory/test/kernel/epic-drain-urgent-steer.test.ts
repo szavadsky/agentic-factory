@@ -40,6 +40,7 @@ function droppingImplementer(
     fs.writeFileSync(path.join(req.cwd!, `${slug}.txt`), `${slug}\n`, "utf8");
     ctx.writeOutcome(
       outcome({
+        ending: { ending: "integrate" },
         summary: `${slug} implemented`,
         changeSummary: `add ${slug}.txt`,
       }),
@@ -55,7 +56,7 @@ function workingImplementer(): FakeTurnHandler {
     if (slug === undefined) throw new Error("implement turn names no slug");
     fs.writeFileSync(path.join(req.cwd!, `${slug}.txt`), `${slug}\n`, "utf8");
     ctx.writeOutcome(
-      outcome({ summary: "implemented", changeSummary: `add ${slug}.txt` }),
+      outcome({ ending: { ending: "integrate" },  summary: "implemented", changeSummary: `add ${slug}.txt` }),
     );
     return fakeTurnResult(req);
   };

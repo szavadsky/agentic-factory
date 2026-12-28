@@ -39,6 +39,7 @@ async function drainsFirstSignalFlightTaskPart1(
       if (step === "review") {
         ctx.writeOutcome(
           outcome({
+            ending: { ending: "integrate" },
             summary: `${slug} approved`,
             verdict: "approve",
             changeSummary: `add ${slug}.txt`,
@@ -47,6 +48,7 @@ async function drainsFirstSignalFlightTaskPart1(
       } else if (step === "qa") {
         ctx.writeOutcome(
           outcome({
+            ending: { ending: "integrate" },
             summary: `${slug} qa accepted`,
             qa: { verdict: "accept" },
           }),
@@ -61,6 +63,7 @@ async function drainsFirstSignalFlightTaskPart1(
         );
         ctx.writeOutcome(
           outcome({
+            ending: { ending: "integrate" },
             summary: `${slug} implemented`,
             changeSummary: `add ${slug}.txt`,
           }),
@@ -397,7 +400,7 @@ async function seedStartedTask(
         .git(["rev-parse", "HEAD"], { cwd: worktree.path })
         .stdout.trim(),
       tree,
-      outcome: outcome({ summary: `${slug} implemented` }),
+      outcome: outcome({ ending: { ending: "integrate" },  summary: `${slug} implemented` }),
     },
   );
   await runtime.store.appendRecord(

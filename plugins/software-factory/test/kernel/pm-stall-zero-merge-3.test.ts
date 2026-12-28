@@ -167,6 +167,7 @@ async function acceptsFreshTaskWithoutBaseWhenPart2(
       fs.writeFileSync(path.join(req.cwd!, "alpha.txt"), "alpha\n", "utf8");
       ctx.writeOutcome(
         outcome({
+          ending: { ending: "integrate" },
           summary: "alpha-fresh implemented",
           changeSummary: "add alpha.txt",
         }),
@@ -179,6 +180,7 @@ async function acceptsFreshTaskWithoutBaseWhenPart2(
     (req, ctx) => {
       ctx.writeOutcome(
         outcome({
+          ending: { ending: "integrate" },
           summary: "alpha-fresh approved",
           verdict: "approve",
           changeSummary: "add alpha.txt",

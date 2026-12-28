@@ -35,7 +35,7 @@ const implement = (slug: string, seq: number): StepRecord =>
     slug,
     step: "implement",
     outcome: {
-      status: "done",
+      ending: { ending: "integrate" },
       summary: "implemented",
       concerns: [],
       forward: [],

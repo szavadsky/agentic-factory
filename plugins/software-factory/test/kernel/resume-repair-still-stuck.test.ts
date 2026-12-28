@@ -45,6 +45,7 @@ async function endsStillStuckResumedIterationAtPart1(goalDir: string) {
     (req, ctx) => {
       ctx.writeOutcome(
         outcome({
+          ending: { ending: "integrate" },
           summary: "task branch does not exist; park it",
           verdict: "reject",
         }),

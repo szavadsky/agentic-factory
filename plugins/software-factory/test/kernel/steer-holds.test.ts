@@ -226,7 +226,7 @@ function registerMidRunSteerHoldsPart2(): void {
         harness.script(async (req, ctx) => {
           await postSteer(runtime.store, "s1", "Hold alpha.");
           ctx.writeOutcome(
-            outcome({ summary: "alpha unchanged", changeSummary: "no change" }),
+            outcome({ ending: { ending: "integrate" },  summary: "alpha unchanged", changeSummary: "no change" }),
           );
           return fakeTurnResult(req);
         });

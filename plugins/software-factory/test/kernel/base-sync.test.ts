@@ -266,6 +266,7 @@ function registerParkedContinuationSyncsToTheIntegrationHeadPart5(): void {
         fs.writeFileSync(path.join(req.cwd!, "beta.txt"), "beta\n", "utf8");
         ctx.writeOutcome(
           outcome({
+            ending: { ending: "integrate" },
             summary: "beta ignored the conflict",
             changeSummary: "add beta.txt",
           }),

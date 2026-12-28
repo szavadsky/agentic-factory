@@ -63,7 +63,11 @@ export function deliversOutside(
   return (req, ctx) => {
     fs.writeFileSync(file, text);
     ctx.writeOutcome(
-      outcome({ summary, ...(changeSummary ? { changeSummary } : {}) }),
+      outcome({
+        ending: { ending: "integrate" },
+        summary,
+        ...(changeSummary ? { changeSummary } : {}),
+      }),
     );
     return fakeTurnResult(req);
   };

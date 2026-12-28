@@ -219,7 +219,7 @@ function scriptLaunch2Tasks(second: FakeHarness): void {
       );
       write(req.cwd!, "beta2.txt", "beta2\n");
       turnedCtx.writeOutcome(
-        outcome({ summary: "beta2 done", changeSummary: "beta2" }),
+        outcome({ ending: { ending: "integrate" },  summary: "beta2 done", changeSummary: "beta2" }),
       );
       return fakeTurnResult(req);
     },
@@ -231,7 +231,7 @@ function scriptLaunch2Tasks(second: FakeHarness): void {
       expect(fs.existsSync(path.join(req.cwd!, "beta2.txt"))).toBe(true);
       write(req.cwd!, "gamma.txt", "gamma\n");
       turnedCtx.writeOutcome(
-        outcome({ summary: "gamma done", changeSummary: "gamma" }),
+        outcome({ ending: { ending: "integrate" },  summary: "gamma done", changeSummary: "gamma" }),
       );
       return fakeTurnResult(req);
     },

@@ -126,6 +126,7 @@ function registerDispatchAdmissionPart1(): void {
               if (fakeTurnIdentity(req).step === "review") {
                 ctx.writeOutcome(
                   outcome({
+                    ending: { ending: "integrate" },
                     summary: `${slug} approved`,
                     verdict: "approve",
                     changeSummary: "add shared.txt",
@@ -139,6 +140,7 @@ function registerDispatchAdmissionPart1(): void {
                 );
                 ctx.writeOutcome(
                   outcome({
+                    ending: { ending: "integrate" },
                     summary: `${slug} implemented`,
                     changeSummary: "add shared.txt",
                   }),
@@ -327,13 +329,14 @@ function registerDispatchAdmissionPart4(): void {
         harness.script((req, ctx) => {
           fs.writeFileSync(path.join(req.cwd!, "task.txt"), "task\n", "utf8");
           ctx.writeOutcome(
-            outcome({ summary: "implemented", changeSummary: "add task.txt" }),
+            outcome({ ending: { ending: "integrate" },  summary: "implemented", changeSummary: "add task.txt" }),
           );
           return fakeTurnResult(req);
         });
         harness.script((req, ctx) => {
           ctx.writeOutcome(
             outcome({
+              ending: { ending: "integrate" },
               summary: "approved",
               verdict: "approve",
               changeSummary: "add task.txt",

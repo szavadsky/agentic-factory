@@ -55,11 +55,11 @@ describe("kernel step role schemas", () => {
           ),
         );
         fs.writeFileSync(path.join(req.cwd!, "alpha.txt"), "done\n");
-        ctx.writeOutcome(outcome({ concern: [{ text: "lost" }] }));
+        ctx.writeOutcome(outcome({ ending: { ending: "integrate" }, concern: [{ text: "lost" }] }));
         return fakeTurnResult(req);
       });
       harness.script((req, ctx) => {
-        ctx.writeOutcome(outcome());
+        ctx.writeOutcome(outcome({ ending: { ending: "integrate" } }));
         return fakeTurnResult(req);
       });
       await runTaskSteps(runtime, alpha, ["implement"]);
@@ -68,7 +68,7 @@ describe("kernel step role schemas", () => {
         (r) => r.step === "implement" && r.actor === "agent",
       );
       expect(record?.repairFindings?.join("\n")).toContain('"concern"');
-      expect(record?.outcome?.status).toBe("done");
+      expect(record?.outcome?.ending).toEqual({ ending: "integrate" });
     } finally {
       cleanupFlowRepo(repo);
     }

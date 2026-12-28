@@ -159,6 +159,7 @@ printf 'outcome: %s\\nsummary: resolved as %s\\n' ${JSON.stringify(closingOutcom
               );
               ctx.writeOutcome(
                 outcome({
+                  ending: { ending: "integrate" },
                   summary: `${slug} implemented`,
                   changeSummary: `add ${slug}.txt`,
                   cicdConcern: {

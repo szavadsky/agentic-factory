@@ -19,7 +19,7 @@ function registerDoneWithOpenDebt(): void {
           slug: "a",
           step: "review",
           outcome: {
-            status: "done",
+            ending: { ending: "integrate" },
             summary: "approved with debt",
             concerns: [{ kind: "debt", text: debtText }],
             forward: [],

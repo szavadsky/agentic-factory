@@ -24,6 +24,7 @@ export function raise(
     step: "implement",
     round: 1,
     outcome: outcome({
+      ending: { ending: "integrate" },
       summary: "development turn",
       cicdConcern: {
         kind: patch.kind ?? "failing",

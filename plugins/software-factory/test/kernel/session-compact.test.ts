@@ -150,7 +150,7 @@ function registerEndOfTurnCompactionPart5(): void {
       harness.script((req, ctx) => {
         fs.writeFileSync(path.join(req.cwd!, "task.txt"), "v1\n", "utf8");
         ctx.writeOutcome(
-          outcome({ summary: "v1", changeSummary: "add task.txt" }),
+          outcome({ ending: { ending: "integrate" },  summary: "v1", changeSummary: "add task.txt" }),
         );
         const result = fakeTurnResult(req);
         // A turn longer than the TTL ends with a cold cache: compacting it
@@ -171,6 +171,7 @@ function registerEndOfTurnCompactionPart5(): void {
       harness.script((req, ctx) => {
         ctx.writeOutcome(
           outcome({
+            ending: { ending: "integrate" },
             summary: "approved",
             verdict: "approve",
             changeSummary: "add task.txt",
@@ -229,13 +230,14 @@ async function resumesRecordingHarnessPart1() {
     fake.script((req, ctx) => {
       fs.writeFileSync(path.join(req.cwd!, "task.txt"), "done\n", "utf8");
       ctx.writeOutcome(
-        outcome({ summary: "implemented", changeSummary: "add task.txt" }),
+        outcome({ ending: { ending: "integrate" },  summary: "implemented", changeSummary: "add task.txt" }),
       );
       return fakeTurnResult(req);
     });
     fake.script((req, ctx) => {
       ctx.writeOutcome(
         outcome({
+          ending: { ending: "integrate" },
           summary: "approved",
           verdict: "approve",
           changeSummary: "add task.txt",

@@ -16,7 +16,7 @@ async function setup(
 ) {
   const t = await tierRuntime({ harness: "a", model: "ma", fallbacks });
   t.b.script((req, ctx) => {
-    ctx.writeOutcome(outcome({ summary: "done on b" }));
+    ctx.writeOutcome(outcome({ ending: { ending: "integrate" }, summary: "done on b" }));
     return fakeTurnResult(req);
   });
   return t;
@@ -69,7 +69,7 @@ describe("fallback leg resumes its own compacted session", () => {
       // session is dropped for the primary and offered to each later leg.
       t.a.scriptResult(unavailable);
       t.b.script((req, ctx) => {
-        ctx.writeOutcome(outcome({ summary: "done again on b" }));
+        ctx.writeOutcome(outcome({ ending: { ending: "integrate" }, summary: "done again on b" }));
         return fakeTurnResult(req);
       });
       await turn(t, { droppedSession: ended });
@@ -91,7 +91,7 @@ describe("fallback leg resumes its own compacted session", () => {
 
       t.a.scriptResult(unavailable);
       t.b.script((req, ctx) => {
-        ctx.writeOutcome(outcome({ summary: "done on b" }));
+        ctx.writeOutcome(outcome({ ending: { ending: "integrate" }, summary: "done on b" }));
         return fakeTurnResult(req);
       });
       await turn(t, {
@@ -115,7 +115,7 @@ describe("fallback leg resumes its own compacted session", () => {
         stop: { kind: "refusal", reason: "policy" } as never,
       });
       t.b.script((req, ctx) => {
-        ctx.writeOutcome(outcome({ summary: "done on b" }));
+        ctx.writeOutcome(outcome({ ending: { ending: "integrate" }, summary: "done on b" }));
         return fakeTurnResult(req);
       });
       await turn(t, { droppedSession: ended });

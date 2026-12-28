@@ -29,6 +29,7 @@ function registerRefusalFallbackPart1(): void {
       t.b.script((req, ctx) => {
         ctx.writeOutcome(
           outcome({
+            ending: { ending: "integrate" },
             summary: "delivered on b",
             changeSummary: "add task file",
           }),
@@ -47,7 +48,7 @@ function registerRefusalFallbackPart1(): void {
 
       // The flow parks a refusal stop; a done stop with an outcome advances.
       expect(delivered.record.stop).toEqual({ kind: "done" });
-      expect(delivered.outcome?.status).toBe("done");
+      expect(delivered.outcome?.ending).toEqual({ ending: "integrate" });
       expect(delivered.record.model).toEqual({ id: "mb" });
       expect(
         delivered.record.attempts?.map((attempt) => [
@@ -68,7 +69,7 @@ function registerRefusalFallbackPart1(): void {
       expect(next.tierOffset).toBe(0);
 
       t.a.script((req, ctx) => {
-        ctx.writeOutcome(outcome({ summary: "delivered on a next turn" }));
+        ctx.writeOutcome(outcome({ ending: { ending: "integrate" }, summary: "delivered on a next turn" }));
         return fakeTurnResult(req);
       });
       const again = await runAgentTurn(t.runtime, {
@@ -128,6 +129,7 @@ function registerRefusalFallbackPart3(): void {
       t.b.script((req, ctx) => {
         ctx.writeOutcome(
           outcome({
+            ending: { ending: "integrate" },
             summary: "delivered on b",
             changeSummary: "add task file",
           }),
@@ -166,7 +168,7 @@ function registerRefusalFallbackPart4(): void {
         return fakeTurnResult(req, refusal());
       });
       t.b.script((req, ctx) => {
-        ctx.writeOutcome(outcome({ summary: "must not run" }));
+        ctx.writeOutcome(outcome({ ending: { ending: "integrate" }, summary: "must not run" }));
         return fakeTurnResult(req);
       });
 
@@ -201,7 +203,7 @@ function registerRefusalFallbackPart5(): void {
       try {
         t.a.scriptResult({ stop });
         t.b.script((req, ctx) => {
-          ctx.writeOutcome(outcome({ summary: "must not run" }));
+          ctx.writeOutcome(outcome({ ending: { ending: "integrate" }, summary: "must not run" }));
           return fakeTurnResult(req);
         });
 
@@ -246,7 +248,7 @@ function registerRefusalDropsSession(): void {
       });
       t.a.scriptResult(refusal());
       t.a.script((req, ctx) => {
-        ctx.writeOutcome(outcome({ summary: "delivered on ma2" }));
+        ctx.writeOutcome(outcome({ ending: { ending: "integrate" }, summary: "delivered on ma2" }));
         return fakeTurnResult(req);
       });
 
@@ -291,6 +293,7 @@ function registerRefusalDropsSession(): void {
       t.b.script((req, ctx) => {
         ctx.writeOutcome(
           outcome({
+            ending: { ending: "integrate" },
             summary: "delivered on b",
             changeSummary: "add task file",
           }),
@@ -332,7 +335,7 @@ function registerRefusalDropsSession(): void {
       t.a.scriptResult({ stop: { kind: "infra", cause: "quota" } as const });
       t.a.script((req, ctx) => {
         ctx.writeOutcome(
-          outcome({ summary: "delivered after infra fallback" }),
+          outcome({ ending: { ending: "integrate" }, summary: "delivered after infra fallback" }),
         );
         return fakeTurnResult(req);
       });
@@ -375,7 +378,7 @@ function registerLatchedSessionSkip(): void {
       latchFailedTier(t.runtime, target.tiers[1]!);
       t.a.scriptResult({ stop: { kind: "infra", cause: "quota" } as const });
       t.a.script((req, ctx) => {
-        ctx.writeOutcome(outcome({ summary: "delivered on resumed leg" }));
+        ctx.writeOutcome(outcome({ ending: { ending: "integrate" }, summary: "delivered on resumed leg" }));
         return fakeTurnResult(req);
       });
 
@@ -410,6 +413,7 @@ function registerLatchedSessionSkip(): void {
       t.b.script((req, ctx) => {
         ctx.writeOutcome(
           outcome({
+            ending: { ending: "integrate" },
             summary: "delivered on b",
             changeSummary: "add task file",
           }),

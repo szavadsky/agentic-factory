@@ -266,6 +266,7 @@ describe("plan-check new follow-up routing", () => {
       {
         ok: true,
         outcome: outcome({
+          ending: { ending: "integrate" },
           summary: "alpha shipped with a gap",
           concerns: [concern],
         }),

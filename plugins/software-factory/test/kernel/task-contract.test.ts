@@ -34,6 +34,7 @@ describe("task contract", () => {
           fs.writeFileSync(path.join(req.cwd!, "tune.txt"), "tuned\n", "utf8");
           ctx.writeOutcome(
             outcome({
+              ending: { ending: "integrate" },
               summary: "pursued the goal: tried batching and caching",
               changeSummary: "tune the slow path",
             }),
@@ -44,6 +45,7 @@ describe("task contract", () => {
           (req: TurnRequest, ctx) => {
             ctx.writeOutcome(
               outcome({
+                ending: { ending: "integrate" },
                 summary:
                   "exhausted: goal pursued (batching, caching tried); further gain limited by the serial gate",
                 qa: { verdict: "accept" },
@@ -62,6 +64,7 @@ describe("task contract", () => {
         harness.script((req: TurnRequest, ctx) => {
           ctx.writeOutcome(
             outcome({
+              ending: { ending: "integrate" },
               summary: "approved",
               verdict: "approve",
               changeSummary: "tune the slow path",
@@ -115,6 +118,7 @@ describe("task contract", () => {
             );
             ctx.writeOutcome(
               outcome({
+                ending: { ending: "integrate" },
                 summary: "shipped the better solution within the goal",
                 changeSummary: "replace the old API",
                 concerns: [
@@ -132,7 +136,7 @@ describe("task contract", () => {
         harness.script(
           (req: TurnRequest, ctx) => {
             ctx.writeOutcome(
-              outcome({ summary: "accepted", qa: { verdict: "accept" } }),
+              outcome({ ending: { ending: "integrate" },  summary: "accepted", qa: { verdict: "accept" } }),
             );
             return fakeTurnResult(req);
           },
@@ -142,6 +146,7 @@ describe("task contract", () => {
           (req: TurnRequest, ctx) => {
             ctx.writeOutcome(
               outcome({
+                ending: { ending: "integrate" },
                 summary: "approved",
                 verdict: "approve",
                 changeSummary: "replace the old API",

@@ -65,7 +65,7 @@ function registerConcurrentSerializationTest(): void {
     // Simulate a delivered outcome written on disk before finish runs.
     await writeYamlAtomic(
       badTurn.outcomePath,
-      outcome({ summary: "beta delivered" }),
+      outcome({ summary: "beta delivered", ending: { ending: "integrate" } }),
     );
 
     const warnSpy = spyOn(logger, "warn").mockImplementation(() => {});
@@ -78,7 +78,10 @@ function registerConcurrentSerializationTest(): void {
             : turn.finish({
                 stop: { kind: "done" },
                 ok: true,
-                outcome: outcome({ summary: `${turn.meta.slug} ok` }),
+                outcome: outcome({
+                  summary: `${turn.meta.slug} ok`,
+                  ending: { ending: "integrate" },
+                }),
               }),
         ),
       );

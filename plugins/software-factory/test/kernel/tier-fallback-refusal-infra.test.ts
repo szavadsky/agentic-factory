@@ -79,7 +79,7 @@ describe("latched last leg after a refused leg", () => {
     const turn = await latchedLastLegTurn((a) => {
       a.scriptResult(REFUSAL);
       a.script((req, ctx) => {
-        ctx.writeOutcome(outcome({ summary: "delivered on retry" }));
+        ctx.writeOutcome(outcome({ ending: { ending: "integrate" }, summary: "delivered on retry" }));
         return fakeTurnResult(req);
       });
     });
@@ -91,7 +91,7 @@ describe("latched last leg after a refused leg", () => {
     const turn = await latchedLastLegTurn((a) => {
       a.scriptResult(CRASH);
       a.script((req, ctx) => {
-        ctx.writeOutcome(outcome({ summary: "delivered on last leg" }));
+        ctx.writeOutcome(outcome({ ending: { ending: "integrate" }, summary: "delivered on last leg" }));
         return fakeTurnResult(req);
       });
     });
