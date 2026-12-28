@@ -443,3 +443,58 @@ describe("gate resource minimum schema and pre-flight", () => {
     expect(resourceFindings.every((f) => f.scope === undefined)).toBe(true);
   });
 });
+
+describe("lease reservation window", () => {
+  it("counts a fresh reservation and lets measured load stand after a minute", async () => {
+    const dbPath = makeDbPath();
+    const snapshot = makeSnapshot({ totalCores: 8, freeCores: 3 });
+    const now = Date.now();
+    const recent = await acquireLease(
+      {
+        semaphores: [{ name: "recent", max: 1, declaredIn: "test.yaml" }],
+        minimum: { cores: 3 },
+        priority: 0,
+        waitLimitMs: 1_000,
+      },
+      { dbPath, resources: () => snapshot, now: () => now - 30_000 },
+    );
+    try {
+      await expect(
+        acquireLease(
+          {
+            semaphores: [{ name: "wait", max: 1, declaredIn: "test.yaml" }],
+            minimum: { cores: 3 },
+            priority: 0,
+            waitLimitMs: 150,
+          },
+          { dbPath, pollMs: 10, resources: () => snapshot },
+        ),
+      ).rejects.toBeInstanceOf(LeaseWaitTimeoutError);
+    } finally {
+      await recent.release();
+    }
+    const old = await acquireLease(
+      {
+        semaphores: [{ name: "old", max: 1, declaredIn: "test.yaml" }],
+        minimum: { cores: 3 },
+        priority: 0,
+        waitLimitMs: 1_000,
+      },
+      { dbPath, resources: () => snapshot, now: () => now - 61_000 },
+    );
+    try {
+      const waiter = await acquireLease(
+        {
+          semaphores: [{ name: "after", max: 1, declaredIn: "test.yaml" }],
+          minimum: { cores: 3 },
+          priority: 0,
+          waitLimitMs: 1_000,
+        },
+        { dbPath, pollMs: 10, resources: () => snapshot },
+      );
+      await waiter.release();
+    } finally {
+      await old.release();
+    }
+  });
+});

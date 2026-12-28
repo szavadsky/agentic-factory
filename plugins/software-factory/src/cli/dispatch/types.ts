@@ -68,6 +68,8 @@ export interface ParsedArgs {
   configOnly?: boolean;
   /** `factory lease`: repeatable `<name>[=<max>]` semaphore requests. */
   semaphores?: string[];
+  /** `factory lease --gate <id>`: take a repo gate's semaphores and minimum from config. */
+  gate?: string;
   /** `factory lease --scope <scope>`: machine, repo, or explicit scope key. */
   scope?: string;
   /** `factory lease --wait-ms <ms>`: maximum queue wait before failing with exit 75. */

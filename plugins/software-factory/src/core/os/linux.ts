@@ -2,6 +2,7 @@
 
 import { SEAM_ENV } from "../seam-marker.js";
 import {
+  availableMemoryApi,
   consoleApi,
   noJobApi,
   packageBinaryApi,
@@ -211,6 +212,7 @@ export function linuxOs(primitives: OsPrimitives): Os {
     },
     ...signalApi(primitives),
     ...priorityApi(primitives),
+    ...availableMemoryApi(),
     ...noJobApi(),
     ...posixSpawnApi(),
     nativeTempRoot: posixTempRoot,

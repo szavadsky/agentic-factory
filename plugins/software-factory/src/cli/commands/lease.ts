@@ -22,6 +22,9 @@ import { logger } from "../../core/logger.js";
 import { hostOs } from "../../core/os/index.js";
 import { loadConfigs, resolveLaunchTarget } from "../../kernel/config.js";
 import { configuredSemaphoreLease } from "../../kernel/semaphore-leases.js";
+import { gateLeaseRequest } from "../../kernel/gate-lease-request.js";
+import { gateCpuShareFor } from "../../kernel/gates-cpus.js";
+import { GATE_CPUS_ENV } from "../../core/test-workers.js";
 import type { ConfigBundle } from "../../kernel/types.js";
 import type { CliDeps, ParsedArgs } from "../dispatch/types.js";
 import { runCommandUnderLease, signalExitCode } from "./lease-run.js";
@@ -96,17 +99,29 @@ function parseExplicitSemaphore(
   };
 }
 
-function buildLeaseRequest(
-  parsed: ParsedArgs,
-  subcommand: string,
-): LeaseRequest {
-  const specs = parsed.semaphores;
-  if (!specs || specs.length === 0) {
-    throw new Error(`lease ${subcommand} requires at least one --semaphore`);
-  }
+function semaphoreKeyOf(request: LeaseSemaphoreRequest): string {
+  return `${request.scope ?? MACHINE_LEASE_SCOPE}\0${request.name}`;
+}
 
-  let loaded: { configs: ConfigBundle; repoRoot: string } | undefined;
-  const loadOnce = () => {
+function leaseCpusEnv(
+  request: LeaseRequest,
+): Record<string, string | undefined> {
+  const max = request.semaphores.reduce(
+    (largest, semaphore) => Math.max(largest, semaphore.max),
+    0,
+  );
+  const share = gateCpuShareFor(request.minimum, max);
+  return { [GATE_CPUS_ENV]: share === undefined ? undefined : String(share) };
+}
+
+interface LoadedConfigs {
+  configs: ConfigBundle;
+  repoRoot: string;
+}
+
+function createConfigLoader(parsed: ParsedArgs): () => LoadedConfigs {
+  let loaded: LoadedConfigs | undefined;
+  return () => {
     if (loaded === undefined) {
       const target = resolveLaunchTarget(parsed.repo);
       loaded = {
@@ -116,10 +131,53 @@ function buildLeaseRequest(
     }
     return loaded;
   };
+}
 
-  const semaphores: LeaseSemaphoreRequest[] = specs.map((raw) => {
+function withScope(
+  request: LeaseSemaphoreRequest,
+  parsed: ParsedArgs,
+): LeaseSemaphoreRequest {
+  return {
+    ...request,
+    scope: resolveScope(
+      parsed.scope,
+      parsed.repo,
+      request.scope ?? MACHINE_LEASE_SCOPE,
+    ),
+  };
+}
+
+function addGateSemaphores(
+  parsed: ParsedArgs,
+  loadOnce: () => LoadedConfigs,
+  byKey: Map<string, LeaseSemaphoreRequest>,
+): LeaseResourceMinimum | undefined {
+  if (parsed.gate === undefined) return undefined;
+  const { configs, repoRoot } = loadOnce();
+  const gate = gateLeaseRequest(configs, repoRoot, parsed.gate);
+  if (gate === undefined) {
+    throw new Error(`unknown gate "${parsed.gate}" in ${repoRoot}`);
+  }
+  for (const request of gate.semaphores) {
+    const scoped = withScope(request, parsed);
+    byKey.set(semaphoreKeyOf(scoped), scoped);
+  }
+  return gate.minimum;
+}
+
+function addExplicitSemaphores(
+  specs: readonly string[],
+  parsed: ParsedArgs,
+  loadOnce: () => LoadedConfigs,
+  byKey: Map<string, LeaseSemaphoreRequest>,
+): void {
+  for (const raw of specs) {
     const spec = raw.trim();
-    if (spec.includes("=")) return parseExplicitSemaphore(spec, parsed);
+    if (spec.includes("=")) {
+      const explicit = parseExplicitSemaphore(spec, parsed);
+      byKey.set(semaphoreKeyOf(explicit), explicit);
+      continue;
+    }
     if (!spec) {
       throw new Error("--semaphore requires <name[=max]>");
     }
@@ -130,17 +188,25 @@ function buildLeaseRequest(
         `semaphore "${spec}" is not declared in config for ${repoRoot}; pass --semaphore ${spec}=<max> or declare it in repo/process/run config`,
       );
     }
-    return {
-      ...found,
-      scope: resolveScope(
-        parsed.scope,
-        parsed.repo,
-        found.scope ?? MACHINE_LEASE_SCOPE,
-      ),
-    };
-  });
+    const scoped = withScope(found, parsed);
+    byKey.set(semaphoreKeyOf(scoped), scoped);
+  }
+}
 
-  const minimum: LeaseResourceMinimum = {};
+function buildLeaseRequest(
+  parsed: ParsedArgs,
+  subcommand: string,
+): LeaseRequest {
+  const specs = parsed.semaphores ?? [];
+  if (specs.length === 0 && parsed.gate === undefined) {
+    throw new Error(`lease ${subcommand} requires --gate or --semaphore`);
+  }
+  const loadOnce = createConfigLoader(parsed);
+  const byKey = new Map<string, LeaseSemaphoreRequest>();
+  const gateMinimum = addGateSemaphores(parsed, loadOnce, byKey);
+  addExplicitSemaphores(specs, parsed, loadOnce, byKey);
+
+  const minimum: LeaseResourceMinimum = { ...(gateMinimum ?? {}) };
   if (parsed.minCores !== undefined) minimum.cores = parsed.minCores;
   if (parsed.minMemoryMb !== undefined) minimum.memoryMb = parsed.minMemoryMb;
   if (parsed.minCpuPercent !== undefined) {
@@ -148,7 +214,7 @@ function buildLeaseRequest(
   }
 
   return {
-    semaphores,
+    semaphores: [...byKey.values()],
     ...(Object.keys(minimum).length > 0 ? { minimum } : {}),
     priority: parsed.priority ?? DEFAULT_PRIORITY,
     waitLimitMs: parsed.waitMs ?? DEFAULT_WAIT_MS,
@@ -218,7 +284,12 @@ async function leaseRun(parsed: ParsedArgs): Promise<number> {
 
   const lease = acquired.lease;
   try {
-    return await runCommandUnderLease(executable, argv.slice(1), lease);
+    return await runCommandUnderLease(
+      executable,
+      argv.slice(1),
+      lease,
+      leaseCpusEnv(request),
+    );
   } finally {
     await lease.release();
   }

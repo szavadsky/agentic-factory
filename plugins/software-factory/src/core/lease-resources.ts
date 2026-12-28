@@ -8,6 +8,7 @@
  */
 
 import nodeOs from "node:os";
+import { hostOs } from "./os/index.js";
 import type {
   CpuTimesSample,
   LeaseResourceKind,
@@ -28,6 +29,9 @@ const RESOURCE_KINDS: readonly LeaseResourceKind[] = [
   "memoryMb",
   "cpuPercent",
 ];
+
+/** How long a held lease's reservation stands before measured load replaces it (ms). */
+export const LEASE_RESERVATION_WINDOW_MS = 60_000;
 
 function round2(value: number): number {
   return Math.round(value * 100) / 100;
@@ -122,7 +126,7 @@ export async function sampleMachineResources(
   const readCpus = deps.cpus ?? nodeOs.cpus;
   const readLoadavg = deps.loadavg ?? nodeOs.loadavg;
   const readTotalmem = deps.totalmem ?? nodeOs.totalmem;
-  const readFreemem = deps.freemem ?? nodeOs.freemem;
+  const readFreemem = deps.freemem ?? (() => hostOs().availableMemoryBytes());
   const sampleMs = deps.cpuSampleMs ?? DEFAULT_CPU_SAMPLE_MS;
   const sleep =
     deps.sleep ??
@@ -195,15 +199,22 @@ export function unmeetableMinimums(
   return issues;
 }
 
-/** Sums resource reservations across all currently held lease rows. */
+/** Sums resource reservations across held lease rows within the reservation window. */
 export function sumReservedResources(
   leases: readonly LeaseRow[],
+  now: number = Date.now(),
 ): ReservedResources {
   let cores = 0;
   let memoryMb = 0;
   let cpuPercent = 0;
   for (const row of leases) {
     if (row.state !== "held") continue;
+    if (
+      row.granted_at === null ||
+      now - row.granted_at >= LEASE_RESERVATION_WINDOW_MS
+    ) {
+      continue;
+    }
     cores += row.min_cores ?? 0;
     memoryMb += row.min_memory_mb ?? 0;
     cpuPercent += row.min_cpu_percent ?? 0;

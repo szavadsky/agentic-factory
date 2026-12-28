@@ -40,6 +40,18 @@ export const semaphore: ValueOptionSpec = {
   },
 };
 
+export const gate: ValueOptionSpec = {
+  type: "string",
+  flag: "--gate",
+  value: "<id>",
+  description:
+    "Repo gate whose semaphores and minimum the lease takes from config",
+  apply: (result, value) => {
+    if (!value.trim()) throw new Error("--gate requires a gate id");
+    result.gate = value.trim();
+  },
+};
+
 export const scope: ValueOptionSpec = {
   type: "string",
   flag: "--scope",
@@ -111,6 +123,7 @@ export const minCpuPercent: ValueOptionSpec = {
 
 export const LEASE_OPTIONS: readonly ValueOptionSpec[] = [
   semaphore,
+  gate,
   scope,
   waitMs,
   priority,

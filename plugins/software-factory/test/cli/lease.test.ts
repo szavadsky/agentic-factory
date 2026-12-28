@@ -506,3 +506,157 @@ describe("factory lease config lookup", () => {
     expect(bpConflict.stderr).toContain("backpressure rule targeting");
   });
 });
+
+describe("factory lease gate lookup", () => {
+  function writeGateRepo(repoDir: string): void {
+    fs.mkdirSync(path.join(repoDir, ".factory"), { recursive: true });
+    fs.writeFileSync(
+      path.join(repoDir, ".factory", "repo.yaml"),
+      [
+        "baseBranch: main",
+        "semaphores:",
+        "  - name: gate-sem",
+        "    max: 1",
+        "  - name: extra-sem",
+        "    max: 2",
+        "gates:",
+        "  - id: probe",
+        "    command: 'true'",
+        "    semaphores: [gate-sem]",
+        "    minimum:",
+        "      cores: 2",
+        "  - id: minimum-only",
+        "    command: 'true'",
+        "    minimum:",
+        "      memoryMb: 1",
+        "",
+      ].join("\n"),
+      "utf8",
+    );
+  }
+
+  it("takes the gate's semaphores and minimum, merges explicit options, and exports the CPU share", async () => {
+    const dir = makeTempDir(tempDirs);
+    const dbPath = path.join(dir, "leases.sqlite");
+    const repoDir = path.join(dir, "repo");
+    writeGateRepo(repoDir);
+    const holder = runFactory(
+      [
+        "lease",
+        "run",
+        "--repo",
+        repoDir,
+        "--gate",
+        "probe",
+        "--scope",
+        "repo",
+        "--semaphore",
+        "gate-sem=3",
+        "--semaphore",
+        "extra-sem",
+        "--min-memory-mb",
+        "128",
+        "--",
+        process.execPath,
+        "-e",
+        "console.log('SHARE:' + process.env.FACTORY_GATE_CPUS + ' HELD');process.stdin.once('data',()=>process.exit(0));process.stdin.resume();",
+      ],
+      dbPath,
+      spawned,
+    );
+    const line = await readLine(
+      holder.stdout as ReadableStream<Uint8Array>,
+      "SHARE:",
+    );
+    expect(line).toBe("SHARE:2 HELD");
+    const hold = readLeaseStoreStatus({ dbPath }).holds[0];
+    expect(hold?.minimum).toEqual({ cores: 2, memoryMb: 128 });
+    expect(
+      hold?.semaphores.map((sem) => `${sem.scope}:${sem.name}=${sem.max}`),
+    ).toEqual([
+      `${repoLeaseScope(repoDir)}:extra-sem=2`,
+      `${repoLeaseScope(repoDir)}:gate-sem=3`,
+    ]);
+    writeInput(holder, "go\n");
+    expect(await holder.exited).toBe(0);
+
+    const minimumOnly = await collect(
+      runFactory(
+        [
+          "lease",
+          "run",
+          "--repo",
+          repoDir,
+          "--gate",
+          "minimum-only",
+          "--",
+          process.execPath,
+          "-e",
+          "console.log('SHARE:' + (process.env.FACTORY_GATE_CPUS ?? 'unset'))",
+        ],
+        dbPath,
+        spawned,
+      ),
+    );
+    expect(minimumOnly.code).toBe(0);
+    expect(minimumOnly.stdout.trim()).toBe("SHARE:unset");
+  });
+
+  it("acquires a gate's request in script form and rejects an unknown gate", async () => {
+    const dir = makeTempDir(tempDirs);
+    const dbPath = path.join(dir, "leases.sqlite");
+    const repoDir = path.join(dir, "repo");
+    writeGateRepo(repoDir);
+    const acquired = await collect(
+      runFactory(
+        ["lease", "acquire", "--repo", repoDir, "--gate", "probe", "--json"],
+        dbPath,
+        spawned,
+      ),
+    );
+    expect(acquired.code).toBe(0);
+    const parsed = JSON.parse(acquired.stdout) as {
+      id: number;
+      semaphores: {
+        name: string;
+        max: number;
+        scope?: string;
+        declaredIn: string;
+      }[];
+      minimum?: { cores?: number };
+    };
+    expect(parsed.semaphores).toEqual([
+      {
+        name: "gate-sem",
+        max: 1,
+        declaredIn: expect.stringContaining("repo.yaml"),
+        scope: repoLeaseScope(repoDir),
+      },
+    ]);
+    expect(parsed.minimum).toEqual({ cores: 2 });
+    await collect(
+      runFactory(["lease", "release", String(parsed.id)], dbPath, spawned),
+    );
+
+    const unknown = await collect(
+      runFactory(
+        [
+          "lease",
+          "run",
+          "--repo",
+          repoDir,
+          "--gate",
+          "missing",
+          "--",
+          process.execPath,
+          "-e",
+          "process.exit(0)",
+        ],
+        dbPath,
+        spawned,
+      ),
+    );
+    expect(unknown.code).toBe(1);
+    expect(unknown.stderr).toContain('unknown gate "missing"');
+  });
+});

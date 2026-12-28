@@ -278,6 +278,7 @@
 				"test/kernel/gate-identity-replay-guards-rechecks.test.ts",
 				"test/kernel/gate-identity-replay-guards.test.ts",
 				"test/kernel/gate-identity-replay.test.ts",
+				"test/kernel/gate-lease.test.ts",
 				"test/kernel/gate-mixed-drift.test.ts",
 				"test/kernel/gate-parallel.test.ts",
 				"test/kernel/gate-processes.test.ts",

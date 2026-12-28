@@ -367,7 +367,7 @@ export function tryGrantQueue(
     leases,
     semaphoresByLease,
   );
-  const reservedTotals = sumReservedResources(leases);
+  const reservedTotals = sumReservedResources(leases, now);
   const tracker = new LeaseBackpressureTracker(
     db,
     leases,

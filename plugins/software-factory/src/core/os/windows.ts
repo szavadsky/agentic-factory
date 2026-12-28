@@ -19,7 +19,13 @@ import path from "node:path";
 import { makeLaunchScratchDir } from "../launch-scratch.js";
 import { logger } from "../logger.js";
 import { scriptPath } from "../package-root.js";
-import { pathApi, priorityApi, sandboxApi, signalApi } from "./shared.js";
+import {
+  availableMemoryApi,
+  pathApi,
+  priorityApi,
+  sandboxApi,
+  signalApi,
+} from "./shared.js";
 import type {
   Os,
   OsPrimitives,
@@ -381,6 +387,7 @@ export function windowsOs(
     },
     ...windowsSignalApi(primitives, readTable, killSymbols),
     ...priorityApi(primitives),
+    ...availableMemoryApi(),
     ...windowsShellScratchApi(primitives),
     ...pathApi(),
     ...sandboxApi(),
