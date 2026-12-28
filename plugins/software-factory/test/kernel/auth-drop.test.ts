@@ -8,9 +8,6 @@ import {
   fakeTurnResult,
 } from "../../src/harness/fake/index.js";
 import { contextPackRelPath } from "../../src/kernel/context-pack.js";
-import { runGoal } from "../../src/kernel/launch.js";
-import { PreflightError } from "../../src/kernel/preflight.js";
-import { testPriceSource } from "../helpers/price-source.js";
 import {
   cleanup,
   type E2EGoal,
@@ -197,7 +194,7 @@ describe("failed auth probes warn and never rewrite chains", () => {
     }
   });
 
-  it("refuses the launch when a leg names an unregistered harness", async () => {
+  it("warns when a leg names an unregistered harness", async () => {
     const goal = makeGoal({
       classYaml: null,
       runYaml: runConfig().replace(
@@ -208,18 +205,26 @@ describe("failed auth probes warn and never rewrite chains", () => {
     });
     try {
       const fake = harness("none");
-      const failed = await runGoal({
-        repo: goal.repo.dir,
-        goal: "demo",
-        iterations: 1,
-        harnesses: { fake },
-        priceSource: testPriceSource(goal.repo.dir),
-      }).catch((err) => err);
-      expect(failed).toBeInstanceOf(PreflightError);
-      expect((failed as PreflightError).findings).toContainEqual(
-        expect.objectContaining({ key: "aliases.front.fallbacks.0.harness" }),
-      );
-      expect(fake.calls).toEqual([]);
+      fake.script(trivialFront(goal));
+      fake.script(trivialImplement());
+
+      await expectLaunch(0, goal.repo, fake, 3);
+
+      const records = await recordsOf(goal);
+      expect(
+        records.some(
+          (r) =>
+            r.step === "preflight-warning" &&
+            r.cause?.detail.includes("aliases.front.fallbacks.0.harness"),
+        ),
+      ).toBe(true);
+      expect(launchLogs(goal)).toContain("aliases.front.fallbacks.0.harness");
+      const status = await statusGoal(goal.repo.dir, "demo");
+      expect(
+        status.preflightWarnings.some((w) =>
+          w.includes("aliases.front.fallbacks.0.harness"),
+        ),
+      ).toBe(true);
     } finally {
       cleanup(goal);
     }

@@ -1,0 +1,1 @@
+Pre-flight now refuses a launch only when a role the effective flow needs has every leg confirmed unusable or a needed file cannot be read; unknown config keys, dead optional/alternate/escalation legs, uncertain probes, missing optional tools and unrenderable prompts of off steps warn and the launch proceeds.

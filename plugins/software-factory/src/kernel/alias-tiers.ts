@@ -49,9 +49,9 @@ function pushAliasTier(
 }
 
 /**
- * The one rendering of a fallback-alias cycle shared by the preflight finding
- * and the ladder-resolution error: `undefined` when `target` is not on `path`,
- * else the cycle from `target`'s first occurrence back to `target`.
+ * The one rendering of a fallback-alias cycle used by the preflight finding
+ * and ladder resolution's cycle check: `undefined` when `target` is not on
+ * `path`, else the cycle from `target`'s first occurrence back to `target`.
  */
 export function fallbackAliasCycle(
   path: readonly string[],
@@ -89,8 +89,8 @@ export function escalateToCycle(
  * Appends one alias's ladder to `out`: its primary, then each fallback in
  * order. A fallback that names another alias contributes that alias's whole
  * ladder, so each of its legs keeps the named alias's own defaults and quota
- * pools. An alias already on `path` is a cycle, refused at pre-flight and
- * never walked twice here.
+ * pools. Missing alias targets and aliases already on `path` (cycles) are
+ * skipped here (pre-flight warns), so no ladder is walked twice.
  */
 function collectAliasTiers(
   aliases: Record<string, AliasConfig>,
@@ -111,12 +111,8 @@ function collectAliasTiers(
   for (const fallback of alias.fallbacks ?? []) {
     if ("alias" in fallback) {
       const target = fallback.alias;
-      if (!aliases[target])
-        throw new Error(
-          `fallback alias "${target}" names no run-config alias (needed by alias "${aliasName}")`,
-        );
-      const cycle = fallbackAliasCycle(path, target);
-      if (cycle !== undefined) throw new Error(cycle);
+      if (!aliases[target]) continue;
+      if (fallbackAliasCycle(path, target) !== undefined) continue;
       collectAliasTiers(aliases, target, [...path, target], out, seen);
       continue;
     }
@@ -142,7 +138,8 @@ function collectAliasTiers(
 /**
  * The alias's full ladder, primary first, deduplicated by harness, model and
  * effort. A fallback names a model on another harness, or another alias whose
- * ladder is reused as-is.
+ * ladder is reused as-is; broken fallback alias refs (missing or cyclical) are
+ * skipped (pre-flight warns).
  */
 export function aliasTiers(
   aliases: Record<string, AliasConfig>,

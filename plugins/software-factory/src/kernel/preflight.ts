@@ -11,6 +11,7 @@ export {
 export { acpxOptionFindings } from "./preflight/config.js";
 export { probeLegs } from "./preflight/legs.js";
 export {
+  findingWarning,
   launchBinaries,
   nonModelFindings,
   promptWarning,

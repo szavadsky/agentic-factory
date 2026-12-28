@@ -148,12 +148,13 @@ function registerPreFlightPart4(): void {
       "taskTypes:\n  odd: { flow: no-such-flow, kind: development, schema: outcome, group: delivery, useWhen: fixture work }\n",
     );
     try {
-      const err = await preflightRefusal(f.input);
-      expect(err.findings).toContainEqual(
+      const result = await preflight(f.input);
+      expect(result.findingWarnings).toContainEqual(
         expect.objectContaining({
           file: path.join(f.repo.dir, ".factory/process.yaml"),
           key: "taskTypes.odd.flow",
           message: 'flow "no-such-flow" is not configured',
+          scope: "warning",
         }),
       );
     } finally {
@@ -188,12 +189,13 @@ function registerPreFlightPart5(): void {
       "taskTypes:\n  odd: { flow: toString, kind: development, schema: outcome, group: delivery, useWhen: fixture work }\n",
     );
     try {
-      const err = await preflightRefusal(f.input);
-      expect(err.findings).toContainEqual(
+      const result = await preflight(f.input);
+      expect(result.findingWarnings).toContainEqual(
         expect.objectContaining({
           file: path.join(f.repo.dir, ".factory/process.yaml"),
           key: "taskTypes.odd.flow",
           message: 'flow "toString" is not configured',
+          scope: "warning",
         }),
       );
     } finally {
@@ -210,12 +212,13 @@ function registerPreFlightPart6(): void {
       "taskTypes:\n  odd: { flow: implement-review, kind: development, schema: nope, group: delivery, useWhen: fixture work }\n",
     );
     try {
-      const err = await preflightRefusal(f.input);
-      expect(err.findings).toContainEqual(
+      const result = await preflight(f.input);
+      expect(result.findingWarnings).toContainEqual(
         expect.objectContaining({
           file: path.join(f.repo.dir, ".factory/process.yaml"),
           key: "taskTypes.odd.schema",
           message: `schema "nope" is not a kernel outcome schema (${outcomeSchemaNames()})`,
+          scope: "warning",
         }),
       );
     } finally {
@@ -230,12 +233,13 @@ function registerPreFlightPart6(): void {
       "taskTypes:\n  odd: { flow: implement-review, kind: development, schema: constructor, group: delivery, useWhen: fixture work }\n",
     );
     try {
-      const err = await preflightRefusal(f.input);
-      expect(err.findings).toContainEqual(
+      const result = await preflight(f.input);
+      expect(result.findingWarnings).toContainEqual(
         expect.objectContaining({
           file: path.join(f.repo.dir, ".factory/process.yaml"),
           key: "taskTypes.odd.schema",
           message: `schema "constructor" is not a kernel outcome schema (${outcomeSchemaNames()})`,
+          scope: "warning",
         }),
       );
     } finally {
@@ -285,25 +289,26 @@ function registerPreFlightPart7(): void {
 }
 
 function registerPreFlightPart8(): void {
-  it("refuses an alternate alias the flow step names", async () => {
+  it("warns about an alternate alias the flow step names", async () => {
     const f = await preflightFixture();
     try {
       f.configs.process.flows["implement-review"]!.steps[0]!.alternates = [
         "implementer-backup",
       ];
-      const err = await preflightRefusal(f.input);
-      expect(err.findings).toContainEqual({
+      const result = await preflight(f.input);
+      expect(result.findingWarnings).toContainEqual({
         file: path.join(f.repo.dir, ".factory/run.yaml"),
         key: "aliases.implementer-backup",
         message:
           'required by flow "implement-review" step "implement" alternates but missing',
+        scope: "warning",
       });
     } finally {
       f.repo.cleanup();
     }
   });
 
-  it("refuses a different-model follow-up alias the step names", async () => {
+  it("warns about a different-model follow-up alias the step names", async () => {
     const f = await preflightFixture();
     try {
       f.configs.process.flows["implement-review"]!.steps[0]!.followUp = {
@@ -311,31 +316,33 @@ function registerPreFlightPart8(): void {
         alias: "implementer-backup",
         keepSession: true,
       };
-      const err = await preflightRefusal(f.input);
-      expect(err.findings).toContainEqual({
+      const result = await preflight(f.input);
+      expect(result.findingWarnings).toContainEqual({
         file: path.join(f.repo.dir, ".factory/run.yaml"),
         key: "aliases.implementer-backup",
         message:
           'required by flow "implement-review" step "implement" follow-up but missing',
+        scope: "warning",
       });
     } finally {
       f.repo.cleanup();
     }
   });
 
-  it("refuses an escalation alias the flow step names", async () => {
+  it("warns about an escalation alias the flow step names", async () => {
     const f = await preflightFixture();
     try {
       f.configs.process.flows["implement-review"]!.steps[2]!.escalation = {
         afterLaunches: 2,
         alias: "reviewer-strong",
       };
-      const err = await preflightRefusal(f.input);
-      expect(err.findings).toContainEqual({
+      const result = await preflight(f.input);
+      expect(result.findingWarnings).toContainEqual({
         file: path.join(f.repo.dir, ".factory/run.yaml"),
         key: "aliases.reviewer-strong",
         message:
           'required by flow "implement-review" step "review" escalation but missing',
+        scope: "warning",
       });
     } finally {
       f.repo.cleanup();

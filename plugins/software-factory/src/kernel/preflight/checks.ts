@@ -25,6 +25,7 @@ import type {
   FallbackModelConfig,
   ProcessConfig,
 } from "../types.js";
+import { registeredMessage } from "./effective.js";
 
 /** Free bytes the temp filesystem must hold when `limits.minTmpFreeBytes` is unset. */
 export const DEFAULT_MIN_TMP_FREE_BYTES = 2 * 1024 * 1024 * 1024;
@@ -113,9 +114,10 @@ export function escalationFindings(
 /**
  * A fallback may name another alias, so its ladder is that alias's chain. A
  * missing name or a cycle would only fail while resolving a turn, after the
- * plan spent, so pre-flight refuses either here. Every alias is a walk root,
- * so an edge another root already reached is walked again; key and message
- * identify it, and it is reported once.
+ * plan spent, so pre-flight warns about either here; ladder resolution skips
+ * unusable fallback refs. Every alias is a walk root, so an edge another root
+ * already reached is walked again; key and message identify it, and it is
+ * reported once.
  */
 export function fallbackAliasFindings(
   aliases: Record<string, AliasConfig>,
@@ -160,7 +162,7 @@ export function fallbackAliasFindings(
 /**
  * The front's trivial class implements in the front's own session, so no step
  * in that flow ever follows up: a `different-model` or `de-novo` follow-up
- * there would read as applied and change nothing. Pre-flight refuses it
+ * there would read as applied and change nothing. Pre-flight warns about it
  * rather than let the config claim a follow-up the turn ignores.
  */
 export function trivialFollowUpFindings(
@@ -212,13 +214,6 @@ export function flowStepSchemaFindings(
     }
   }
   return findings;
-}
-
-function registeredMessage(
-  harness: string,
-  registered: ReadonlySet<string>,
-): string {
-  return `harness "${harness}" is not registered (registered: ${[...registered].join(", ") || "none"})`;
 }
 
 /** Whether a binary is executable, by absolute path or through PATH. */

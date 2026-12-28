@@ -61,13 +61,14 @@ function registerPreFlightPart23(): void {
       ),
     );
     try {
-      const err = await preflightRefusal(f.input);
-      expect(err.findings).toContainEqual(
+      const result = await preflight(f.input);
+      expect(result.findingWarnings).toContainEqual(
         expect.objectContaining({
           key: "aliases.implementer.fallbacks.0.harness",
+          message: expect.stringContaining('harness "ghost" is not registered'),
+          scope: "warning",
         }),
       );
-      expect(err.report).toContain('harness "ghost" is not registered');
     } finally {
       f.repo.cleanup();
     }
@@ -83,17 +84,19 @@ function registerPreFlightPart24(): void {
       ),
     );
     try {
-      const err = await preflightRefusal(f.input);
-      expect(err.findings).toContainEqual(
+      const result = await preflight(f.input);
+      expect(result.findingWarnings).toContainEqual(
         expect.objectContaining({
           key: "portability.0.from",
           message: 'harness "ghost" is not registered (registered: fake)',
+          scope: "warning",
         }),
       );
-      expect(err.findings).toContainEqual(
+      expect(result.findingWarnings).toContainEqual(
         expect.objectContaining({
           key: "portability.1.to",
           message: 'harness "phantom" is not registered (registered: fake)',
+          scope: "warning",
         }),
       );
     } finally {
@@ -141,12 +144,13 @@ function registerPreFlightPart26(): void {
     try {
       const harnesses = new Map(f.input.harnesses);
       harnesses.set("plain", new FakeHarness({ id: "plain" }));
-      const err = await preflightRefusal({ ...f.input, harnesses });
-      expect(err.findings).toContainEqual(
+      const result = await preflight({ ...f.input, harnesses });
+      expect(result.findingWarnings).toContainEqual(
         expect.objectContaining({
           key: "aliases.implementer.effort",
           message:
             'effort "high" cannot be validated: harness "plain" does not report an effort surface for model "impl"',
+          scope: "warning",
         }),
       );
     } finally {

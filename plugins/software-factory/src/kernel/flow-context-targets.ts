@@ -236,33 +236,28 @@ interface ChainTiers {
 function pushTier(
   runtime: KernelRuntime,
   out: ChainTiers,
-  owner: string,
-  harnessId: string,
+  harness: Harness,
   modelId: string,
   effort: string | undefined,
   subscription: string | undefined,
 ): void {
-  const key = tierKey({ harness: harnessId, model: modelId, effort });
+  const key = tierKey({ harness: harness.id, model: modelId, effort });
   if (out.seen.has(key)) return;
   out.seen.add(key);
-  const harness = runtime.harnesses.get(harnessId);
-  if (!harness)
-    throw new Error(
-      `no harness "${harnessId}" registered for alias "${owner}"`,
-    );
   out.tiers.push({
     harness,
     model: { id: modelId, ...(effort ? { effort } : {}) },
     ...(effort ? { effort } : {}),
     ...(subscription ? { subscription } : {}),
-    opaque: runtime.configs.run.harnesses?.[harnessId]?.acpx,
+    opaque: runtime.configs.run.harnesses?.[harness.id]?.acpx,
   });
 }
 
 /**
  * The alias's full fallback chain, primary first, deduplicated by harness,
  * model and effort. A fallback names a model on another harness, or another
- * alias whose ladder is reused as-is.
+ * alias whose ladder is reused as-is. Legs naming an unregistered harness are
+ * skipped; an alias with no usable tier is an error.
  */
 function resolveChain(
   runtime: KernelRuntime,
@@ -270,15 +265,9 @@ function resolveChain(
 ): ResolvedTier[] {
   const out: ChainTiers = { seen: new Set(), tiers: [] };
   for (const leg of aliasTiers(runtime.configs.run.aliases, aliasName)) {
-    pushTier(
-      runtime,
-      out,
-      leg.alias,
-      leg.harness,
-      leg.model,
-      leg.effort,
-      leg.subscription,
-    );
+    const harness = runtime.harnesses.get(leg.harness);
+    if (!harness) continue;
+    pushTier(runtime, out, harness, leg.model, leg.effort, leg.subscription);
   }
   if (out.tiers.length === 0)
     throw new Error(
@@ -289,8 +278,8 @@ function resolveChain(
 
 /**
  * Resolves a configured prompt and alias. `aliasOverride` is a task tier or a
- * PM rung (`default` means no override); flows branch on the resolved alias,
- * never on a harness id.
+ * PM rung (`default` or an unknown alias means no override); flows branch on
+ * the resolved alias, never on a harness id.
  */
 export function resolveTurn(
   runtime: KernelRuntime,
@@ -301,7 +290,11 @@ export function resolveTurn(
 ): TurnTarget {
   reloadConfigsIfChanged(runtime);
   const override =
-    aliasOverride && aliasOverride !== "default" ? aliasOverride : undefined;
+    aliasOverride &&
+    aliasOverride !== "default" &&
+    runtime.configs.run.aliases[aliasOverride]
+      ? aliasOverride
+      : undefined;
   return targetForAlias(runtime, prompt, override ?? aliasName, session);
 }
 

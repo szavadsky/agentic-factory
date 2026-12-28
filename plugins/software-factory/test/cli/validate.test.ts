@@ -3,6 +3,7 @@ import path from "node:path";
 import { outcomeSchemaNames } from "../../src/kernel/outcome-schemas.js";
 import {
   runValidate,
+  runValidateWithWarnings,
   taskFile,
   validRunConfig,
   withTmp,
@@ -365,15 +366,16 @@ function registerFactoryValidateCrossLayerAliases(): void {
         "run.yaml",
         "harnesses: { worker: { acpx: { agent: worker } } }\naliases:\n  implementer: { harness: worker, model: m }\n",
       );
-      const result = await runValidate(file);
+      const result = await runValidateWithWarnings(file);
       expect(result.code).toBe(1);
       expect(result.err).toContain(
         `aliases.architect: required by boundary step "architect" but missing`,
       );
-      expect(result.err).toContain(
+      expect(result.err).toContain(file);
+      expect(result.warn).toContain(
         `aliases.implementer-b: required by flow "implement-review" step "implement" alternates but missing`,
       );
-      expect(result.err).toContain(file);
+      expect(result.warn).toContain(file);
     }),
   );
 }
@@ -389,13 +391,14 @@ function registerFactoryValidateCrossLayerReferences(): void {
         "taskTypes:\n  broken: { flow: ghost-flow, kind: development, schema: ghost-schema, group: delivery, useWhen: fixture work }\n",
       );
       const file = writeFile(root, ".factory/repo.yaml", "baseBranch: main\n");
-      const result = await runValidate(file);
-      expect(result.code).toBe(1);
-      expect(result.err).toContain(processFile);
-      expect(result.err).toContain(
+      const result = await runValidateWithWarnings(file);
+      expect(result.code).toBe(0);
+      expect(result.err).toBe("");
+      expect(result.warn).toContain(processFile);
+      expect(result.warn).toContain(
         `taskTypes.broken.flow: flow "ghost-flow" is not configured`,
       );
-      expect(result.err).toContain(
+      expect(result.warn).toContain(
         `taskTypes.broken.schema: schema "ghost-schema" is not a kernel outcome schema (${outcomeSchemaNames()})`,
       );
     }),
@@ -406,43 +409,46 @@ function registerFactoryValidateCrossLayerReferences(): void {
     withTmp(async (root) => {
       const config = `${validRunConfig()}limits: { overallSemaphore: ghost-sem }\n`;
       const file = writeFile(root, "run.yaml", config);
-      const result = await runValidate(file);
-      expect(result.code).toBe(1);
-      expect(result.err).toContain(
+      const result = await runValidateWithWarnings(file);
+      expect(result.code).toBe(0);
+      expect(result.err).toBe("");
+      expect(result.warn).toContain(
         'limits.overallSemaphore: no semaphore named "ghost-sem" is declared in any layer',
       );
-      expect(result.err).toContain(file);
+      expect(result.warn).toContain(file);
     }),
   );
 }
 
 function registerFactoryValidateCrossLayerChains(): void {
   it(
-    "reports a missing fallback alias class",
+    "warns about a missing fallback alias class",
     withTmp(async (root) => {
       const config = validRunConfig().replace(
         "implementer: { harness: worker, model: implementer-model }",
         "implementer: { harness: worker, model: implementer-model, fallbacks: [{ alias: ghost-alias }] }",
       );
       const file = writeFile(root, "run.yaml", config);
-      const result = await runValidate(file);
-      expect(result.code).toBe(1);
-      expect(result.err).toContain('fallback alias "ghost-alias"');
-      expect(result.err).toContain("aliases.implementer.fallbacks.0.alias");
+      const result = await runValidateWithWarnings(file);
+      expect(result.code).toBe(0);
+      expect(result.err).toBe("");
+      expect(result.warn).toContain('fallback alias "ghost-alias"');
+      expect(result.warn).toContain("aliases.implementer.fallbacks.0.alias");
     }),
   );
 
   it(
-    "reports a missing escalation alias class",
+    "warns about a missing escalation alias class",
     withTmp(async (root) => {
       const config = validRunConfig().replace(
         "implementer: { harness: worker, model: implementer-model }",
         "implementer: { harness: worker, model: implementer-model, escalateTo: ghost-escalation }",
       );
       const file = writeFile(root, "run.yaml", config);
-      const result = await runValidate(file);
-      expect(result.code).toBe(1);
-      expect(result.err).toContain(
+      const result = await runValidateWithWarnings(file);
+      expect(result.code).toBe(0);
+      expect(result.err).toBe("");
+      expect(result.warn).toContain(
         'escalateTo "ghost-escalation" names no run-config alias',
       );
     }),

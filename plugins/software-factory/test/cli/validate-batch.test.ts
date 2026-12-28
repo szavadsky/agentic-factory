@@ -45,15 +45,16 @@ describe("factory validate prompt findings", () => {
   );
 
   it(
-    "still fails on a config finding beside a prompt warning",
+    "warns on a config warning beside a prompt warning",
     withTmp(async (root) => {
       const { code, err, warns } = await validateConfig(
         root,
         "x".repeat(2000),
         "limits: { overallSemaphore: ghost-sem }\n",
       );
-      expect(code).toBe(1);
-      expect(err).toContain('no semaphore named "ghost-sem"');
+      expect(code).toBe(0);
+      expect(err).toBe("");
+      expect(warns).toContain('no semaphore named "ghost-sem"');
       expect(warns).toContain("rendered top/initial/implementer is");
     }),
   );

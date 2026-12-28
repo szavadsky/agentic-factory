@@ -41,6 +41,7 @@ import { migratePlanBulletSessions } from "./pm/plan-sessions.js";
 import {
   acpxOptionFindings,
   DEFAULT_MIN_TMP_FREE_BYTES,
+  findingWarning,
   PreflightError,
   type PreflightResult,
   pinBuildOf,
@@ -419,10 +420,12 @@ async function prepareRun(
       harnesses: new Map(Object.entries(harnesses)),
       binaries: opts.binaries,
       baseGates: opts.baseGates,
+      slowFastMode,
     });
     if (checked.base) basePromises.push(checked.base);
     if (checked.bases) basePromises.push(checked.bases);
     await reportWarnings(store, [
+      ...(checked.findingWarnings ?? []).map(findingWarning),
       ...checked.warnings.map(warningText),
       ...(checked.promptFindings ?? []).map(promptWarning),
     ]);

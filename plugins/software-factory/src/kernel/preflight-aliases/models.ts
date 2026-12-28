@@ -1,17 +1,15 @@
-/** Model and fallback checks: registry, effort, auth and quota. */
+/** Model, effort, auth and leg scanning: registry, effort, auth and quota. */
 
+import { isStartupFailure } from "../../harness/prerequisite.js";
 import type { AuthProbe, ModelProbe, ModelRef } from "../../harness/types.js";
 import type { AliasConfig } from "../types.js";
-import type { AliasContext, AliasLeg, LegAuth } from "./types.js";
-
-export function add(
-  ctx: AliasContext,
-  key: string,
-  message: string,
-  file = ctx.files.run,
-): void {
-  ctx.findings.push({ file, key, message });
-}
+import type {
+  AliasContext,
+  AliasLeg,
+  CheckedModel,
+  LegAuth,
+  LegIssue,
+} from "./types.js";
 
 async function liveProbe(
   ctx: AliasContext,
@@ -47,17 +45,12 @@ async function liveAuth(
   return pending;
 }
 
-interface CheckedModel {
-  /** The harness-probed effort surface; absent only for a probe-less harness. */
-  effort?: readonly string[] | null;
-  /** Effort named by the configured model-id suffix. */
-  modelEffort?: string;
-}
-
 /**
  * Checks one model against the harness's live session probe. Effort is opaque:
  * the kernel compares the configured string only against what the probe reports.
- * A harness without a probe (an injected one) leaves the model unchecked.
+ * A harness without a probe (an injected one) leaves the model unchecked; a
+ * confirmed startup failure is dead, while other probe failures or timeouts are
+ * uncertain, leaving the leg open to auth/config fault checks.
  */
 export async function checkedModel(
   ctx: AliasContext,
@@ -65,32 +58,42 @@ export async function checkedModel(
   harness: string,
   model: string,
   label: "model" | "fallback",
-): Promise<CheckedModel | undefined> {
+): Promise<CheckedModel> {
   let live: ModelProbe | undefined;
   try {
     live = await liveProbe(ctx, harness, { id: model });
   } catch (err) {
-    add(ctx, `${key}.model`, `cannot probe model: ${(err as Error).message}`);
-    return undefined;
+    const message = (err as Error).message;
+    return {
+      ok: false,
+      issue: {
+        kind: isStartupFailure(message) ? "dead" : "uncertain",
+        key: `${key}.model`,
+        message: `cannot probe model: ${message}`,
+        warn: true,
+      },
+    };
   }
   if (live) {
     if (!live.listed) {
-      add(
-        ctx,
-        `${key}.model`,
-        `${label} "${model}" is not listed by harness "${harness}"; available models: ${live.available.join(", ") || "none"}`,
-      );
-      return undefined;
+      return {
+        ok: false,
+        issue: {
+          kind: "dead",
+          key: `${key}.model`,
+          message: `${label} "${model}" is not listed by harness "${harness}"; available models: ${live.available.join(", ") || "none"}`,
+          warn: true,
+        },
+      };
     }
-    return { effort: live.effort, modelEffort: live.modelEffort };
+    return { ok: true, effort: live.effort, modelEffort: live.modelEffort };
   }
-
-  return {};
+  return { ok: true };
 }
 
 /**
- * Probes one leg's live credential health. A probe that cannot answer is a
- * transient failure of its own: pre-flight must not bless a leg it could not verify.
+ * Probes one leg's live credential health. A probe that cannot answer is
+ * uncertain: pre-flight warns and never refuses on a probe it could not finish.
  */
 export async function checkAuth(
   ctx: AliasContext,
@@ -119,89 +122,128 @@ export async function checkAuth(
 
 /**
  * Validates one configured effort against the harness's probe answer. An
- * absent effort means the harness default and always passes; a configured one
- * is refused before any turn starts when the model offers no effort (the probe
- * reports `null`), when its list does not name it, or when the harness has no
- * probe to report one.
+ * absent effort means the harness default and always passes; a probe surface
+ * that says no effort or lacks the level is a dead leg, while a harness with
+ * no probe surface leaves the level unconfirmed and warns.
  */
 export function checkEffort(
-  ctx: AliasContext,
+  _ctx: AliasContext,
   key: string,
   harness: string,
   model: string,
   effort: string | undefined,
   probed: readonly string[] | null | undefined,
-): void {
-  if (effort === undefined) return;
+): LegIssue | undefined {
+  if (effort === undefined) return undefined;
   if (probed === undefined) {
-    add(
-      ctx,
-      `${key}.effort`,
-      `effort "${effort}" cannot be validated: harness "${harness}" does not report an effort surface for model "${model}"`,
-    );
-    return;
+    return {
+      kind: "uncertain",
+      key: `${key}.effort`,
+      message: `effort "${effort}" cannot be validated: harness "${harness}" does not report an effort surface for model "${model}"`,
+      warn: true,
+    };
   }
   if (probed === null) {
-    add(
-      ctx,
-      `${key}.effort`,
-      `effort "${effort}" is not supported; model "${model}" on harness "${harness}" offers no effort`,
-    );
-    return;
+    return {
+      kind: "dead",
+      key: `${key}.effort`,
+      message: `effort "${effort}" is not supported; model "${model}" on harness "${harness}" offers no effort`,
+      warn: true,
+    };
   }
   if (!probed.includes(effort)) {
-    add(
-      ctx,
-      `${key}.effort`,
-      `effort "${effort}" is not supported; model accepts: ${probed.join(", ") || "none"}`,
-    );
+    return {
+      kind: "dead",
+      key: `${key}.effort`,
+      message: `effort "${effort}" is not supported; model accepts: ${probed.join(", ") || "none"}`,
+      warn: true,
+    };
   }
+  return undefined;
+}
+
+interface LegSpec {
+  key: string;
+  harness: string;
+  model: string;
+  effort?: string;
+  label: "model" | "fallback";
 }
 
 /**
- * Scans the alias's primary model, its configured effort, and its auth health,
- * returning the leg with its auth verdict.
+ * Scans one leg: harness, binary availability, model listing, effort and auth;
+ * dead legs stop early, while uncertain model failures still check auth/config faults.
  */
+async function scanLeg(ctx: AliasContext, spec: LegSpec): Promise<AliasLeg> {
+  const leg: AliasLeg = {
+    key: spec.key,
+    harness: spec.harness,
+    model: spec.model,
+    issues: [],
+  };
+  if (!ctx.harnesses.has(spec.harness)) {
+    leg.issues.push({
+      kind: "dead",
+      key: `${spec.key}.harness`,
+      message: `harness "${spec.harness}" is not registered (registered: ${[...ctx.harnesses.keys()].join(", ") || "none"})`,
+      warn: false,
+    });
+    return leg;
+  }
+  if (ctx.unavailable.has(spec.harness)) {
+    leg.issues.push({
+      kind: "dead",
+      key: `${spec.key}.binary`,
+      message: `harness "${spec.harness}" binary is not executable or not on PATH`,
+      warn: false,
+    });
+    return leg;
+  }
+  const model = await checkedModel(
+    ctx,
+    spec.key,
+    spec.harness,
+    spec.model,
+    spec.label,
+  );
+  if (!model.ok && model.issue) leg.issues.push(model.issue);
+  if (model.ok) {
+    const effortIssue = checkEffort(
+      ctx,
+      spec.key,
+      spec.harness,
+      spec.model,
+      spec.effort ?? model.modelEffort,
+      model.effort,
+    );
+    if (effortIssue) leg.issues.push(effortIssue);
+  }
+  if (leg.issues.some((issue) => issue.kind === "dead")) return leg;
+  leg.auth = await checkAuth(ctx, spec.harness, spec.model);
+  if (leg.auth.status === "failed") {
+    leg.issues.push({
+      kind: leg.auth.fault === "config" ? "dead" : "uncertain",
+      key: `${spec.key}.auth`,
+      message: leg.auth.message,
+      warn: false,
+    });
+  }
+  return leg;
+}
+
+/** Scans the alias's primary model, effort and auth health. */
 export async function scanPrimary(
   ctx: AliasContext,
   key: string,
   alias: AliasConfig,
 ): Promise<AliasLeg> {
-  const leg: AliasLeg = {
+  return await scanLeg(ctx, {
     key,
     harness: alias.harness,
     model: alias.model,
-  };
-  if (!(await checkPrimaryModel(ctx, key, alias))) return leg;
-  leg.auth = await checkAuth(ctx, alias.harness, alias.model);
-  return leg;
+    ...(alias.effort !== undefined ? { effort: alias.effort } : {}),
+    label: "model",
+  });
 }
 
-/**
- * Checks the alias's primary model and its configured effort. A false result
- * means the leg's model is unusable, so an auth probe would add only noise.
- */
-async function checkPrimaryModel(
-  ctx: AliasContext,
-  key: string,
-  alias: AliasConfig,
-): Promise<boolean> {
-  if (ctx.unavailable.has(alias.harness)) return false;
-  const primary = await checkedModel(
-    ctx,
-    key,
-    alias.harness,
-    alias.model,
-    "model",
-  );
-  if (!primary) return false;
-  checkEffort(
-    ctx,
-    key,
-    alias.harness,
-    alias.model,
-    alias.effort ?? primary.modelEffort,
-    primary.effort,
-  );
-  return true;
-}
+export { scanLeg };

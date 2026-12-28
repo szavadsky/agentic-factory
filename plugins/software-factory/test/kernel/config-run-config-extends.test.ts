@@ -237,7 +237,7 @@ function runConfigExtendsPart6(
   scope: ReturnType<typeof runConfigExtendsPart1>,
 ) {
   const { write } = scope;
-  it("refuses worktreeRoot in the repo layer", () => {
+  it("warns about worktreeRoot in the repo layer", () => {
     const root = tmpRepo();
     write(
       root,
@@ -245,17 +245,13 @@ function runConfigExtendsPart6(
       "baseBranch: main\nworktreeRoot: ../wt\n",
     );
 
-    let error: unknown;
-    try {
-      loadConfigs(root);
-    } catch (err) {
-      error = err;
-    }
-    expect(error).toBeInstanceOf(ConfigError);
-    expect((error as ConfigError).findings).toContainEqual(
+    const configs = loadConfigs(root);
+    expect(configs.configWarnings ?? []).toContainEqual(
       expect.objectContaining({
         file: path.join(root, ".factory/repo.yaml"),
-        message: expect.stringContaining("worktreeRoot"),
+        key: "worktreeRoot",
+        message: expect.stringContaining("unknown key"),
+        scope: "warning",
       }),
     );
     fs.rmSync(root, { recursive: true, force: true });

@@ -266,6 +266,7 @@ function acpxLivePreFlightPart4() {
       effortConfigId: "effort",
     });
     const text = `aliases:
+  architect: { harness: fake-harness, model: model-a }
   pm: { harness: fake-harness, model: model-a, fallbacks: [{ model: model-b, effort: highest }] }
   digest: { harness: fake-harness, model: model-a }
   implementer: { harness: fake-harness, model: model-a }
@@ -288,9 +289,14 @@ limits: { iterations: 1 }
 `;
     const f = await fixture(text, stub);
     try {
-      const err = await preflightRefusal(f.input);
-      expect(err.report).toContain(
-        'effort "highest" is not supported; model accepts: low, medium',
+      const warns = await preflight(f.input);
+      expect(warns.findingWarnings).toContainEqual(
+        expect.objectContaining({
+          key: "aliases.pm.fallbacks.0.effort",
+          message: expect.stringContaining(
+            'effort "highest" is not supported; model accepts: low, medium',
+          ),
+        }),
       );
     } finally {
       f.repo.cleanup();

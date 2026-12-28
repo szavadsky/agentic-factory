@@ -1,8 +1,9 @@
 /**
- * The one prompt problem that refuses a launch: a prompt a configured step
- * needs that no variable value can render, which the prompt library tells
- * without rendering. A trial render that fails only warns, like every other
- * contract finding: its failure depends on a value.
+ * The one prompt problem that refuses a launch: a prompt an active configured
+ * step needs that no variable value can render, which the prompt library tells
+ * without rendering. Everything else warns under `prompt-contract`: a trial
+ * render that fails only depends on a value, and prompts of inactive steps are
+ * not needed for this launch.
  */
 
 import { errorMessage } from "../core/text.js";
@@ -137,16 +138,18 @@ function trialValues(
   });
 }
 
-/** The refusal of a required prompt no value can render. */
+/** The finding for a required prompt no value can render. */
 function refusal(
   file: string,
   ref: string,
   identity: string,
   reason: string,
+  active: boolean,
 ): Finding {
   return {
     file,
     key: "required-prompt",
+    ...(!active ? { scope: "prompt-contract" as const } : {}),
     message: `${ref}: prompt "${identity}" cannot be rendered: ${reason}`,
   };
 }
@@ -154,18 +157,26 @@ function refusal(
 /**
  * The required prompts no layer has, naming `processFile`. Only looks the names
  * up: over shipped templates alone, what they render is the lint gate's to check.
+ * Refs outside `activeRefs` warn with `scope: "prompt-contract"` instead of
+ * refusing; omitting `activeRefs` treats every configured step as active.
  */
 export function missingPromptFindings(
   process: ProcessConfig,
   layers: readonly PromptLayer[],
   processFile: string,
+  activeRefs?: ReadonlySet<string>,
 ): Finding[] {
   const findings: Finding[] = [];
-  for (const [prompt, ref] of requiredPrompts(process)) {
+  for (const [prompt, { ref, active }] of requiredPrompts(
+    process,
+    activeRefs,
+  )) {
     try {
       loadFragment(layers, prompt);
     } catch (error) {
-      findings.push(refusal(processFile, ref, prompt, errorMessage(error)));
+      findings.push(
+        refusal(processFile, ref, prompt, errorMessage(error), active),
+      );
     }
   }
   return findings;
@@ -175,13 +186,15 @@ export function missingPromptFindings(
  * Checks every configured step's prompts, and the resumed variants a later
  * turn would use instead. `processFile` is named when no prompt file exists.
  * A prompt that only fails its trial render warns with
- * `scope: "prompt-contract"` instead of refusing.
+ * `scope: "prompt-contract"` instead of refusing, as do steps excluded from
+ * `activeRefs`; omitting `activeRefs` treats every configured step as active.
  */
 export function requiredPromptFindings(
   configs: ConfigBundle,
   layers: readonly PromptLayer[],
   library: PromptLibrary,
   processFile: string,
+  activeRefs?: ReadonlySet<string>,
 ): Finding[] {
   const tree: PromptTree = {
     layers,
@@ -195,7 +208,10 @@ export function requiredPromptFindings(
   };
   const trial = library.child(trialValues(configs, library));
   const findings: Finding[] = [];
-  for (const [prompt, ref] of requiredPrompts(configs.process)) {
+  for (const [prompt, { ref, active }] of requiredPrompts(
+    configs.process,
+    activeRefs,
+  )) {
     const asks = new Set([
       prompt,
       firstAskFragment(library, prompt, "resumed"),
@@ -205,7 +221,13 @@ export function requiredPromptFindings(
       const fault = certainFault(tree, identity);
       if (fault !== undefined) {
         findings.push(
-          refusal(fault.file ?? processFile, ref, identity, fault.reason),
+          refusal(
+            fault.file ?? processFile,
+            ref,
+            identity,
+            fault.reason,
+            active,
+          ),
         );
         continue;
       }

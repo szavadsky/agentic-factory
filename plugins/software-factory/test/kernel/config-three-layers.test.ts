@@ -4,7 +4,6 @@ import path from "node:path";
 import { makeTmp } from "../helpers/tmp.js";
 import {
   architectureSchema,
-  ConfigError,
   loadConfigs,
   resolveGoalPaths,
   toLimits,
@@ -127,43 +126,43 @@ function threeConfigLayersPart16() {
     fs.rmSync(root, { recursive: true, force: true });
   });
 
-  it("refuses a boundary step the kernel does not run", () => {
+  it("warns about a boundary step the kernel does not run", () => {
     const root = tmpRepo();
     fs.mkdirSync(path.join(root, ".factory"), { recursive: true });
+    const overrideFile = path.join(root, ".factory/process.yaml");
     fs.writeFileSync(
-      path.join(root, ".factory/process.yaml"),
+      overrideFile,
       "boundary:\n  reviewer: { prompt: reviewer, alias: reviewer }\n",
     );
-    let error: ConfigError | undefined;
-    try {
-      loadConfigs(root);
-    } catch (err) {
-      error = err as ConfigError;
-    }
-    expect(error).toBeInstanceOf(ConfigError);
-    expect(error!.report).toContain("reviewer");
+    const configs = loadConfigs(root);
+    expect(configs.process.boundary.architect).toBeDefined();
+    const warnings = configs.configWarnings ?? [];
+    expect(warnings).toContainEqual(
+      expect.objectContaining({
+        file: overrideFile,
+        message: expect.stringContaining("reviewer"),
+        scope: "warning",
+      }),
+    );
     fs.rmSync(root, { recursive: true, force: true });
   });
 }
 
 function threeConfigLayersPart17() {
-  it("fails loud on a repo process file that still carries itemTurns", () => {
+  it("warns about a repo process file that still carries itemTurns", () => {
     const root = tmpRepo();
     fs.mkdirSync(path.join(root, ".factory"), { recursive: true });
     const override = path.join(root, ".factory/process.yaml");
     fs.writeFileSync(override, "itemTurns: 8\n");
-    let error: ConfigError | undefined;
-    try {
-      loadConfigs(root);
-    } catch (err) {
-      error = err as ConfigError;
-    }
-    expect(error).toBeInstanceOf(ConfigError);
-    expect(error!.findings).toContainEqual({
-      file: override,
-      key: "(root)",
-      message: expect.stringContaining("itemTurns"),
-    });
+    const configs = loadConfigs(root);
+    expect(configs.configWarnings ?? []).toContainEqual(
+      expect.objectContaining({
+        file: override,
+        key: "itemTurns",
+        message: expect.stringContaining("unknown key"),
+        scope: "warning",
+      }),
+    );
     fs.rmSync(root, { recursive: true, force: true });
   });
 

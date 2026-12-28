@@ -19,6 +19,7 @@ import {
   harnessProfileDirs,
   parseLayer,
   parseLayerLenient,
+  parseLayerTolerant,
   readLayer,
   resolveLayoutFile,
 } from "./load.js";
@@ -62,7 +63,7 @@ export function loadProcessConfig(
 ): ProcessConfig {
   const files = configFilePaths(targetOrRoot);
   const findings: Finding[] = [];
-  const process = processLayer(files, findings);
+  const process = processLayer(files, findings, []);
   if (findings.length > 0) throw new ConfigError(findings);
   return process as ProcessConfig;
 }
@@ -92,12 +93,18 @@ function normalizeLegacyResolvePrompts(process: ProcessConfig): ProcessConfig {
 function processLayer(
   files: ConfigFiles,
   findings: Finding[],
-  lenient = false,
+  warnings: Finding[],
+  options: { lenient?: boolean; tolerateUnknownKeys?: boolean } = {},
 ): ProcessConfig | undefined {
   const baseLayer = readLayer(files.processDefault);
   const overrideLayer = readLayer(files.processOverride);
   findings.push(...baseLayer.findings, ...overrideLayer.findings);
-  const parse = lenient ? parseLayerLenient : parseLayer;
+  const parse: typeof parseLayer = (schema, data, fileFor, out) => {
+    if (options.lenient) return parseLayerLenient(schema, data, fileFor, out);
+    if (options.tolerateUnknownKeys)
+      return parseLayerTolerant(schema, data, fileFor, findings, warnings);
+    return parseLayer(schema, data, fileFor, out);
+  };
   const processData = parse(
     processConfigSchema,
     deepMerge(baseLayer.data ?? {}, overrideLayer.data),
@@ -250,11 +257,17 @@ function runLayer(
   file: string,
   profileDirs: readonly string[],
   findings: Finding[],
-  lenient = false,
+  warnings: Finding[],
+  options: { lenient?: boolean; tolerateUnknownKeys?: boolean } = {},
 ): RunConfig | undefined {
   const sources = resolveRunSources(file, findings);
   if (!sources) return undefined;
-  const parse = lenient ? parseLayerLenient : parseLayer;
+  const parse: typeof parseLayer = (schema, data, fileFor, out) => {
+    if (options.lenient) return parseLayerLenient(schema, data, fileFor, out);
+    if (options.tolerateUnknownKeys)
+      return parseLayerTolerant(schema, data, fileFor, findings, warnings);
+    return parseLayer(schema, data, fileFor, out);
+  };
   const profiles = harnessProfiles(
     mergeRunSources(sources),
     sources,
@@ -269,10 +282,11 @@ function runLayer(
   for (const { harness, file: profileFile, data } of profiles) {
     const position = profilePosition(chain, harness);
     if (position === undefined) continue;
-    if (!parse(harnessProfileSchema, data, profileFile, findings)) continue;
+    const parsed = parse(harnessProfileSchema, data, profileFile, findings);
+    if (!parsed) continue;
     joined[position]?.push({
       file: profileFile,
-      data: { harnesses: { [harness]: data } },
+      data: { harnesses: { [harness]: parsed } },
     });
   }
   const layered = joined.flatMap((group, index) => [
@@ -306,6 +320,7 @@ function repoConfigDirOf(file: string): string | undefined {
 export function loadRunConfig(file: string, configDir?: string): RunConfig {
   const resolved = path.resolve(file);
   const findings: Finding[] = [];
+  const warnings: Finding[] = [];
   if (!fs.existsSync(resolved)) {
     findings.push({ file: resolved, key: "(file)", message: "no such file" });
     throw new ConfigError(findings);
@@ -314,6 +329,7 @@ export function loadRunConfig(file: string, configDir?: string): RunConfig {
     resolved,
     harnessProfileDirs(configDir ?? repoConfigDirOf(resolved)),
     findings,
+    warnings,
   );
   if (!run || findings.length > 0) throw new ConfigError(findings);
   return run;
@@ -342,10 +358,15 @@ export function loadConfigs(
   const target = asLaunchTarget(targetOrRoot);
   const files = configFilePaths(target, opts);
   const findings: Finding[] = [];
+  const warnings: Finding[] = [];
   const repoLayer = readLayer(files.repo);
   findings.push(...repoLayer.findings);
 
-  const parse = opts.lenient === true ? parseLayerLenient : parseLayer;
+  const parse: typeof parseLayer = (schema, data, fileFor, out) => {
+    if (opts.lenient === true)
+      return parseLayerLenient(schema, data, fileFor, out);
+    return parseLayerTolerant(schema, data, fileFor, findings, warnings);
+  };
   const repo = parse(repoConfigSchema, repoLayer.data, files.repo, findings);
   if (
     repo?.codingRules !== undefined &&
@@ -367,13 +388,14 @@ export function loadConfigs(
       });
     }
   }
-  const processData = processLayer(files, findings, opts.lenient === true);
-  const run = runLayer(
-    files.run,
-    files.harnessProfiles,
-    findings,
-    opts.lenient === true,
-  );
+  const processData = processLayer(files, findings, warnings, {
+    lenient: opts.lenient === true,
+    tolerateUnknownKeys: opts.lenient !== true,
+  });
+  const run = runLayer(files.run, files.harnessProfiles, findings, warnings, {
+    lenient: opts.lenient === true,
+    tolerateUnknownKeys: opts.lenient !== true,
+  });
   if (processData && run?.preset && processData.presets) {
     if (
       Object.keys(processData.presets).length > 0 &&
@@ -395,5 +417,6 @@ export function loadConfigs(
     run: run as RunConfig,
     files,
     hashes: configContentHashes(files),
+    ...(warnings.length > 0 ? { configWarnings: warnings } : {}),
   };
 }

@@ -5,7 +5,6 @@ import { preflight } from "../../src/kernel/preflight.js";
 import { makeTmp } from "../helpers/tmp.js";
 import {
   preflightFixture,
-  preflightRefusal,
   RUN_HEAD_NO_HIGHEST,
   SPLIT_HARNESSES,
   splitHarnesses,
@@ -41,25 +40,26 @@ function preFlightArtifactLSPPart1() {
     });
   }
 
-  it("refuses worker with lsp enabled when the bun launcher is not on PATH", async () => {
+  it("warns about worker with lsp enabled when the bun launcher is not on PATH", async () => {
     const f = await preflightFixture(LSP_RUN);
     const empty = makeTmp("no-bun-");
     toolPath(empty);
     try {
-      const err = await withPath(empty, () =>
-        preflightRefusal({
+      const result = await withPath(empty, () =>
+        preflight({
           ...f.input,
           harnesses: splitHarnesses(f, WORKER_EFFORT),
           binaries,
         }),
       );
-      expect(err.findings).toContainEqual(
+      expect(result.findingWarnings).toContainEqual(
         expect.objectContaining({
           file: path.join(f.repo.dir, ".factory/run.yaml"),
           key: "lsp",
           message: expect.stringContaining(
             'lsp is enabled but "bun" is not on PATH',
           ),
+          scope: "warning",
         }),
       );
     } finally {

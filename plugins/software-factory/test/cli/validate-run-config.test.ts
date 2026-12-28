@@ -12,7 +12,6 @@ import {
 } from "../../src/kernel/config.js";
 import { writePriceCache } from "../../src/kernel/openrouter.js";
 import { PreflightError, preflight } from "../../src/kernel/preflight.js";
-import { outcomeSchemaNames } from "../../src/kernel/outcome-schemas.js";
 import { createFolderStore } from "../../src/kernel/store.js";
 import { makeTmp } from "../helpers/tmp.js";
 import { createTmpRepo } from "../helpers/tmp-repo.js";
@@ -389,36 +388,24 @@ async function preflightFindings(root: string): Promise<string[]> {
 /** Every finding the broken fixture must report, in the command's format. */
 function brokenConfigFindings(root: string): string[] {
   const run = path.join(root, ".factory/run.yaml");
-  const process = path.join(root, ".factory/process.yaml");
   return [
     `${run}: aliases.architect: required by boundary step "architect" but missing`,
     `${run}: aliases.digest: required by boundary step "digest" but missing`,
-    `${run}: aliases.pm: required by boundary step "front" but missing`,
+    `${run}: aliases.implementer: role "implementer" has no usable leg (flow "implement-review" step "implement"): harness "agent-a" binary is not executable or not on PATH; fallback alias chain forms a cycle: implementer -> implementer`,
     `${run}: aliases.intent: required by boundary step "intent" but missing`,
     `${run}: aliases.pack-preparer: required by boundary step "packprep" but missing`,
     `${run}: aliases.plan-checker: required by boundary step "plancheck" but missing`,
-    `${run}: aliases.steward: required by boundary step "steward" but missing`,
     `${run}: aliases.plan-reviewer: required by architecture reviewer but missing`,
-    `${run}: aliases.implementer-b: required by flow "implement-review" step "implement" alternates but missing`,
+    `${run}: aliases.pm: required by boundary step "front" but missing`,
     `${run}: aliases.qa: required by flow "implement-review" step "qa" but missing`,
     `${run}: aliases.researcher: required by flow "spike" step "implement" but missing`,
-    `${run}: aliases.reviewer.harness: harness "fake" is not registered (registered: agent-a)`,
-    `${run}: aliases.reviewer.fallbacks.0.harness: harness "phantom-tier" is not registered (registered: agent-a)`,
-    `${run}: aliases.implementer.escalateTo: escalateTo "ghost" names no run-config alias`,
-    `${run}: aliases.implementer.fallbacks.1.alias: fallback alias chain forms a cycle: implementer -> implementer`,
-    `${run}: harnesses.agent-a.semaphore: no semaphore named "ghost-harness-sem" is declared in any layer`,
-    `${run}: limits.overallSemaphore: no semaphore named "ghost-overall-sem" is declared in any layer`,
-    `${run}: aliases.implementer.fallbacks.0.subscription: fallback changes harness or model from the alias primary, so it cannot inherit subscription "pool"; name its own subscription or set sharesPool: true`,
-    `${run}: portability.0.from: harness "ghost" is not registered (registered: agent-a)`,
-    `${run}: portability.1.to: harness "phantom" is not registered (registered: agent-a)`,
+    `${run}: aliases.reviewer: role "reviewer" has no usable leg (flow "implement-review" step "review"): harness "fake" is not registered (registered: agent-a); harness "phantom-tier" is not registered (registered: agent-a)`,
+    `${run}: aliases.steward: required by boundary step "steward" but missing`,
     `${run}: harnesses.agent-a.options.args: Invalid "args" option: expected string array, got number`,
     `${run}: harnesses.agent-a.binary: binary "/nonexistent/acpx" is not executable or not on PATH`,
     `${run}: harnesses.agent-a.acpx.agent: binary "agent-a" is not executable or not on PATH`,
     `${run}: worktreeRoot: worktreeRoot "${path.join(root, ".worktrees", repositoryId(root))}" must be outside the repository (${root})`,
     `${run}: sessions.dir: sessions.dir "${path.join(root, ".sessions")}" must be outside the repository (${root})`,
-    `${process}: taskTypes.broken.flow: flow "ghost-flow" is not configured`,
-    `${process}: taskTypes.broken.schema: schema "ghost-schema" is not a kernel outcome schema (${outcomeSchemaNames()})`,
-    `${process}: flows.just-implement.steps.build.followUp: step "build" of flow "just-implement" declares a follow-up, but a trivial task implements in the front's session and never follows up`,
   ];
 }
 

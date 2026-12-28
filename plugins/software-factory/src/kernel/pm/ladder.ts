@@ -1,6 +1,5 @@
 import type { SessionRef } from "../../harness/types.js";
 import type { AgentTurnResult } from "../agent.js";
-import { escalateToCycle } from "../alias-tiers.js";
 import { formatStop } from "../cause.js";
 import { boundaryTarget, type TurnTarget } from "../flow-context.js";
 import { hasStopFile } from "../launch-bounds.js";
@@ -52,21 +51,26 @@ import type {
 
 /**
  * The ladder is the alias chain from the PM alias through `escalateTo`, two
- * turns per tier: the first and one de-novo retry. The chain is built once; a
- * cycle is a config error pre-flight rejects.
+ * turns per tier: the first and one de-novo retry. The walk stops before a
+ * repeated or missing alias; a missing start alias is a config error.
  */
 export function rungSteps(runtime: KernelRuntime): PmRungStep[] {
   const chain: string[] = [];
   const start = boundaryTarget(runtime, "pm").alias;
-  const cycle = escalateToCycle(runtime.configs.run.aliases, start);
-  if (cycle !== undefined) throw new Error(cycle);
+  const seen = new Set<string>();
   let name: string | undefined = start;
   while (name) {
+    if (seen.has(name)) break;
     const alias: AliasConfig | undefined = runtime.configs.run.aliases[name];
-    if (!alias)
-      throw new Error(
-        `run config has no alias "${name}" (needed by role "pm")`,
-      );
+    if (!alias) {
+      if (name === start) {
+        throw new Error(
+          `run config has no alias "${name}" (needed by role "pm")`,
+        );
+      }
+      break;
+    }
+    seen.add(name);
     chain.push(name);
     name = alias.escalateTo;
   }

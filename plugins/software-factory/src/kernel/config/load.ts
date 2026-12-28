@@ -2,8 +2,7 @@
 
 import fs from "node:fs";
 import path from "node:path";
-import type { z } from "zod";
-import { formatFindings, parseSchema, parseYaml } from "../findings.js";
+import { formatFindings, parseYaml } from "../findings.js";
 import type { Finding } from "../findings.js";
 import { isJsonObject } from "../json-schema.js";
 import type {
@@ -354,93 +353,7 @@ export function readLayer(file: string): Layer {
   };
 }
 
-export function parseLayer<T>(
-  schema: z.ZodType<T>,
-  data: unknown,
-  fileFor: string | ((issue: z.core.$ZodIssue) => string),
-  findings: Finding[],
-): T | undefined {
-  const result = parseSchema(schema, data, { empty: {} });
-  if (result.ok) return result.data;
-  pushLayerFindings(findings, fileFor, result.issues);
-  return undefined;
-}
-
-/** Records every issue as a finding against the file that owns it. */
-function pushLayerFindings(
-  findings: Finding[],
-  fileFor: string | ((issue: z.core.$ZodIssue) => string),
-  issues: readonly z.core.$ZodIssue[],
-): void {
-  for (const issue of issues) {
-    findings.push({
-      file: typeof fileFor === "string" ? fileFor : fileFor(issue),
-      key: issue.path.length > 0 ? issue.path.join(".") : "(root)",
-      message: issue.message,
-    });
-  }
-}
-
-/** An unrecognized-keys issue: the schema is strict and the data names extras. */
-function isUnrecognizedKeys(
-  issue: z.core.$ZodIssue,
-): issue is z.core.$ZodIssueUnrecognizedKeys {
-  return issue.code === "unrecognized_keys";
-}
-
-/**
- * The data with every unrecognized key removed, following each issue's path
- * to the object that carries the extras. The input is not modified.
- */
-function stripUnrecognizedKeys(
-  data: unknown,
-  issues: readonly z.core.$ZodIssue[],
-): unknown {
-  const clone: unknown = structuredClone(data ?? {});
-  for (const issue of issues) {
-    if (!isUnrecognizedKeys(issue)) continue;
-    let node: unknown = clone;
-    for (const segment of issue.path) {
-      if (typeof node !== "object" || node === null) {
-        node = undefined;
-        break;
-      }
-      node = (node as Record<PropertyKey, unknown>)[segment];
-    }
-    if (typeof node !== "object" || node === null) continue;
-    for (const key of issue.keys)
-      delete (node as Record<PropertyKey, unknown>)[key];
-  }
-  return clone;
-}
-
-/** How often a lenient parse retries after stripping unknown keys. */
-const LENIENT_ROUNDS = 10;
-
-/**
- * Parses a layer while tolerating unknown keys: retired or newer keys are
- * stripped and the parse retries, so a read-only tool keeps working across
- * config generations. Genuine type errors still land in `findings`, without the stripped keys beside them.
- */
-export function parseLayerLenient<T>(
-  schema: z.ZodType<T>,
-  data: unknown,
-  fileFor: string | ((issue: z.core.$ZodIssue) => string),
-  findings: Finding[],
-): T | undefined {
-  let current: unknown = data ?? {};
-  for (let round = 0; round < LENIENT_ROUNDS; round++) {
-    const result = parseSchema(schema, current);
-    if (result.ok) return result.data;
-    const issues = result.issues;
-    if (!issues.some(isUnrecognizedKeys)) {
-      pushLayerFindings(findings, fileFor, issues);
-      return undefined;
-    }
-    current = stripUnrecognizedKeys(current, issues);
-  }
-  return parseLayer(schema, current, fileFor, findings);
-}
+export { parseLayer, parseLayerLenient, parseLayerTolerant } from "./parse.js";
 
 interface MergeOptions {
   /** A `null` in the overlay removes the inherited key instead of replacing it. */

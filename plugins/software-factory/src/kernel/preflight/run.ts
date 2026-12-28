@@ -185,6 +185,7 @@ export async function preflight(
   const nonModel = await step("static checks", () =>
     nonModelFindings({
       configs,
+      slowFastMode: input.slowFastMode,
       files,
       target,
       // A launch builds only the harnesses it registers, so an unregistered bare
@@ -205,11 +206,12 @@ export async function preflight(
       goalDir: paths.goalDir,
     }),
   );
-  const findings = [...nonModel.findings];
+  const findings = [...(configs.configWarnings ?? []), ...nonModel.findings];
 
   const legs = await step("model and auth probes", () =>
     probeLegs({
       configs,
+      slowFastMode: input.slowFastMode,
       files,
       harnesses: input.harnesses,
       unavailable: nonModel.unavailable,
@@ -241,7 +243,7 @@ export async function preflight(
   );
   findings.push(...worktreeFindings);
 
-  const { blocking, promptFindings } = splitLaunchFindings(
+  const { blocking, promptFindings, findingWarnings } = splitLaunchFindings(
     uniqueFindings(findings),
   );
   if (blocking.length > 0) throw new PreflightError(blocking);
@@ -256,6 +258,7 @@ export async function preflight(
     warnings,
     launchShape,
     ...(promptFindings.length > 0 ? { promptFindings } : {}),
+    ...(findingWarnings.length > 0 ? { findingWarnings } : {}),
     ...(healed.length > 0 ? { healed } : {}),
   };
   if (input.baseGates !== false) {

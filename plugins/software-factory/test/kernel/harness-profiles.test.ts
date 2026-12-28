@@ -191,15 +191,17 @@ harnesses:
     expect(harness(same, "slow")?.config?.lsp?.path).toBe(".tool/lsp.json");
   });
 
-  it("blames the profile file for its own mistake", () => {
+  it("warns about a profile file's own unknown key", () => {
     const root = repoWith({
       "harness/tool-a.yaml": "acpx: { agent: tool-a, typo: 1 }\n",
       "run.yaml": "aliases: { pm: { harness: tool-a, model: m } }\n",
     });
-    expect(findingsOf(root)).toEqual([
+    const configs = loadConfigs(root);
+    expect(configs.configWarnings).toEqual([
       expect.objectContaining({
         file: path.join(root, ".factory", "harness", "tool-a.yaml"),
-        key: "acpx",
+        key: "acpx.typo",
+        scope: "warning",
       }),
     ]);
   });

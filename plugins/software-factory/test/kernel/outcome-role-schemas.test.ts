@@ -4,6 +4,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { validateFile } from "../../src/cli/commands.js";
 import { loadConfigs } from "../../src/kernel/config.js";
+import type { Finding } from "../../src/kernel/findings-types.js";
 import { invocationSchemas } from "../../src/kernel/invocation-schema.js";
 import type { InvocationSchemaContract } from "../../src/kernel/invocation-schema-types.js";
 import {
@@ -17,10 +18,17 @@ import {
   planReturnOutcomeSchema,
 } from "../../src/kernel/outcome-schemas.js";
 import { packPreparerOutcomeSchema } from "../../src/kernel/pack-prep-outcome.js";
+import { preflight, type PreflightInput } from "../../src/kernel/preflight.js";
 import { outcomeSchema } from "../../src/kernel/types.js";
 import { makeTmp } from "../helpers/tmp.js";
 import { writeFile } from "../helpers/validate.js";
-import { preflightFixture, preflightRefusal } from "./preflight-helpers.js";
+import { preflightFixture } from "./preflight-helpers.js";
+
+async function preflightFindingWarnings(
+  input: PreflightInput,
+): Promise<Finding[]> {
+  return (await preflight(input)).findingWarnings ?? [];
+}
 
 const STRICT_ROLE_NAMES = [
   "implement",
@@ -332,7 +340,7 @@ describe("per-role outcome schemas", () => {
     }
   });
 
-  it("refuses an unknown step.schema in preflight", async () => {
+  it("warns on an unknown step.schema in preflight", async () => {
     const f = await preflightFixture(
       [
         "aliases:",
@@ -362,12 +370,13 @@ describe("per-role outcome schemas", () => {
       ].join("\n"),
     );
     try {
-      const err = await preflightRefusal(f.input);
-      expect(err.findings).toContainEqual(
+      const warnings = await preflightFindingWarnings(f.input);
+      expect(warnings).toContainEqual(
         expect.objectContaining({
           file: path.join(f.repo.dir, ".factory/process.yaml"),
           key: "flows.custom.steps.work.schema",
           message: `schema "nonexistent" is not a kernel outcome schema (${outcomeSchemaNames()})`,
+          scope: "warning",
         }),
       );
     } finally {
@@ -375,7 +384,7 @@ describe("per-role outcome schemas", () => {
     }
   });
 
-  it("refuses in preflight a gated step whose schema takes no verdict", async () => {
+  it("warns in preflight on a gated step whose schema takes no verdict", async () => {
     const f = await preflightFixture(
       [
         "aliases:",
@@ -406,12 +415,14 @@ describe("per-role outcome schemas", () => {
       ].join("\n"),
     );
     try {
-      const err = await preflightRefusal(f.input);
-      expect(err.findings).toContainEqual(
+      const warnings = await preflightFindingWarnings(f.input);
+      expect(warnings).toContainEqual(
         expect.objectContaining({
+          file: path.join(f.repo.dir, ".factory/process.yaml"),
           key: "flows.custom.steps.review.schema",
           message:
             'schema "general" takes no `verdict`, which this step must deliver',
+          scope: "warning",
         }),
       );
     } finally {

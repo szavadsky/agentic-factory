@@ -6,6 +6,7 @@ import { packageRoot } from "../core/package-root.js";
 import { errorMessage } from "../core/text.js";
 import { asLaunchTarget } from "./config.js";
 import type { Finding } from "./findings-types.js";
+import { effectiveFlow } from "./preflight/effective.js";
 import {
   canonicalPromptLibrary,
   displayPathFor,
@@ -31,7 +32,12 @@ import type {
 } from "./prompt-contract-types.js";
 import { promptLayersFor, promptLibraryForLayers } from "./prompts.js";
 import type { PromptLayer, PromptLibrary } from "./prompts-types.js";
-import type { ConfigBundle, ConfigFiles, LaunchTarget } from "./types.js";
+import type {
+  ConfigBundle,
+  ConfigFiles,
+  LaunchTarget,
+  SlowFastMode,
+} from "./types.js";
 
 /** Runs every prompt contract rule over an effective layer stack. */
 export function analyzePromptContract(
@@ -141,13 +147,13 @@ function layerHasPromptContent(layer: PromptLayer): boolean {
 }
 
 /**
- * Prompt findings over a config's effective layers, for launch preflight and cross-layer `factory validate`. Findings scoped `prompt-contract` warn at launch; unscoped ones (layers that cannot be read, a required prompt certain not to render) refuse it.
+ * Prompt findings over a config's effective layers, for launch preflight and cross-layer `factory validate`. Findings scoped `prompt-contract` (including inactive-step prompts) warn at launch; unscoped ones (layers that cannot be read, a required active-step prompt certain not to render) refuse it.
  */
 export function configPromptContractFindings(
   configs: ConfigBundle,
   targetOrRoot: LaunchTarget | string,
   files?: ConfigFiles,
-  options?: { goalDir?: string },
+  options?: { goalDir?: string; slowFastMode?: SlowFastMode },
 ): Finding[] {
   const target = asLaunchTarget(targetOrRoot);
   const configFiles = files ?? configs.files;
@@ -180,10 +186,16 @@ export function configPromptContractFindings(
       : fs.existsSync(configFiles.processOverride)
         ? configFiles.processOverride
         : configFiles.processDefault;
+  const activeRefs = effectiveFlow(configs, options?.slowFastMode).activeRefs;
   // Shipped templates alone are the lint gate's to check: nothing to render,
   // only the configured names to look up.
   if (!layers.some(layerHasPromptContent)) {
-    return missingPromptFindings(configs.process, layers, processFile);
+    return missingPromptFindings(
+      configs.process,
+      layers,
+      processFile,
+      activeRefs,
+    );
   }
   let library: PromptLibrary;
   try {
@@ -216,6 +228,7 @@ export function configPromptContractFindings(
     layers,
     library,
     processFile,
+    activeRefs,
   );
   let analysis: PromptContractAnalysis;
   try {

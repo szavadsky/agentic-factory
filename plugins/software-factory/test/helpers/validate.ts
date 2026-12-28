@@ -90,7 +90,29 @@ export async function runValidate(
       args.push(file);
     }
     const code = await dispatch(args);
-    return { code, out: capture.text("log"), err: capture.text("error") };
+    return {
+      code,
+      out: capture.text("log"),
+      err: capture.text("error"),
+    };
+  } finally {
+    capture.release();
+  }
+}
+
+export async function runValidateWithWarnings(file: string): Promise<{
+  code: number;
+  out: string;
+  err: string;
+  warn: string;
+}> {
+  const capture = captureConsole(["warn"]);
+  try {
+    const result = await runValidate(file);
+    return {
+      ...result,
+      warn: capture.text("warn"),
+    };
   } finally {
     capture.release();
   }

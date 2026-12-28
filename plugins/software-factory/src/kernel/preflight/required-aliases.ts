@@ -19,6 +19,7 @@ import type {
   ProcessConfig,
   RoleAliasRef,
 } from "../types.js";
+import type { RequiredPrompt } from "./types.js";
 
 /**
  * Exactly the aliases process config names, each with the step that names it:
@@ -153,15 +154,31 @@ function eachStep(
 }
 
 /**
- * Every prompt a launch can render for a turn, each with what names it: the
- * configured steps, the architecture and hierarchy turns their settings leave
- * on, the turns kernel code selects itself, and the kernel-sent message
- * templates.
+ * Every prompt a launch can render for a turn, each with what names it and
+ * whether it is active: the configured steps, the architecture and hierarchy
+ * turns their settings leave on, the turns kernel code selects itself, and the
+ * kernel-sent message templates. When activeRefs is given, a prompt is active
+ * if any active step names it; kernel and special prompts are always active.
  */
-export function requiredPrompts(process: ProcessConfig): Map<string, string> {
-  const refs = new Map<string, string>();
+export function requiredPrompts(
+  process: ProcessConfig,
+  activeRefs?: ReadonlySet<string>,
+): Map<string, RequiredPrompt> {
+  const refs = new Map<string, RequiredPrompt>();
+  const note = (name: string, ref: string, active: boolean): void => {
+    const existing = refs.get(name);
+    if (existing) {
+      if (!existing.active && active) refs.set(name, { ref, active });
+    } else {
+      refs.set(name, { ref, active });
+    }
+  };
   const repair = process.repairPrompt ?? DEFAULT_REPAIR_PROMPT;
-  const add = (step: ConfiguredStep, ref: string): void => {
+  const add = (
+    step: ConfiguredStep,
+    ref: string,
+    alwaysActive = false,
+  ): void => {
     // A script-only step renders nothing.
     if (step.prompt === undefined) return;
     const names = new Set<string>();
@@ -171,24 +188,25 @@ export function requiredPrompts(process: ProcessConfig): Map<string, string> {
       step.repairPrompt ?? repair,
       step.unfinishedPrompt,
     );
-    for (const name of names) if (!refs.has(name)) refs.set(name, ref);
+    const active = alwaysActive || !activeRefs || activeRefs.has(ref);
+    for (const name of names) note(name, ref, active);
   };
   eachStep(process, add);
   const { planReview, planReturn, architectReturn } = process.architecture;
-  add(planReview, "architecture planReview");
+  add(planReview, "architecture planReview", true);
   if (planReturn && architectReturn !== "never") {
-    add(planReturn, "architecture planReturn");
+    add(planReturn, "architecture planReturn", true);
   }
   const hierarchical =
     (process.hierarchy?.depth ?? DEFAULT_HIERARCHY_DEPTH) !== 1;
   if (hierarchical && process.hierarchy) {
-    add(process.hierarchy.subarchitect, "hierarchy subarchitect");
+    add(process.hierarchy.subarchitect, "hierarchy subarchitect", true);
   }
   for (const name of KERNEL_TURN_PROMPTS) {
-    if (!refs.has(name)) refs.set(name, "kernel turn");
+    note(name, "kernel turn", true);
   }
   for (const name of KERNEL_MESSAGE_PROMPTS) {
-    if (!refs.has(name)) refs.set(name, "kernel message");
+    note(name, "kernel message", true);
   }
   return refs;
 }
@@ -196,11 +214,13 @@ export function requiredPrompts(process: ProcessConfig): Map<string, string> {
 /**
  * A step naming a role whose default alias is also undefined fails loudly
  * when run.yaml defines neither: resolution would otherwise surface mid-turn.
+ * When activeRefs is given, findings for steps outside it are warnings.
  */
 export function roleAliasFindings(
   process: ProcessConfig,
   aliases: Record<string, AliasConfig>,
   file: string,
+  activeRefs?: ReadonlySet<string>,
 ): Finding[] {
   const findings: Finding[] = [];
   eachStep(process, (step, ref) => {
@@ -213,6 +233,9 @@ export function roleAliasFindings(
         file,
         key: `role.${step.role}`,
         message: `${ref}: role "${step.role}" is not defined in run.yaml and the step declares no default alias`,
+        ...(activeRefs && !activeRefs.has(ref)
+          ? { scope: "warning" as const }
+          : {}),
       });
     }
   });
