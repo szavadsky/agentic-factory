@@ -54,6 +54,7 @@
         "test/kernel/section.test.ts",
         "test/kernel/turn-lease-child-binding.test.ts",
         "test/kernel/turn-lease-coverage.test.ts",
+        "test/kernel/turn-lease-sandbox.test.ts",
         "test/kernel/turn-lease-wiring.test.ts",
         "test/mutex.test.ts",
         "test/no-run-archive.test.ts",
