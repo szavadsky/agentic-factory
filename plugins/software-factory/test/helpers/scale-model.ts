@@ -17,7 +17,6 @@ import type {
   StepRecord,
 } from "../../src/kernel/types.js";
 
-export type Calibration = "fyi" | "architect" | "owner";
 export type ConcernKind = "debt" | "risk" | "uncertainty" | "choice";
 export type Group =
   "merged" | "finished" | "parked" | "cancelled" | "ready" | "pending";
@@ -55,7 +54,6 @@ export interface BuiltTask {
 export interface ConcernText {
   idx: number;
   kind: ConcernKind;
-  calibration: Calibration;
   text: string;
   evidence?: string;
 }

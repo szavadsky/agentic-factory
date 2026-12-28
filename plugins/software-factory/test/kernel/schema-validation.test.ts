@@ -46,7 +46,7 @@ scope:
 done when: the demo works
 `;
 
-const VALID_OUTCOME = "status: done\nsummary: landed\n";
+const VALID_OUTCOME = "version: 2\nstatus: done\nsummary: landed\n";
 const VALID_HOLD = "slugs: [demo.task]\ngoal: false\n";
 
 beforeAll(() => {
@@ -263,7 +263,7 @@ function schemaValidationPart3() {
       freshCase(() =>
         write(
           ".factory/artifacts/demo/records/00001-i1-demo.task-implement-r1/outcome.yaml",
-          "status: shipped\n",
+          "version: 2\nstatus: shipped\n",
         ),
       );
       const result = await validRun();

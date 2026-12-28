@@ -22,7 +22,6 @@ describe("second upscope in one chain", () => {
       concerns: [
         {
           kind: "upscope",
-          calibration: "architect",
           text: "upscope remainder for a: second seam",
           evidence: "seam a; branch b; head h",
         },
@@ -40,7 +39,6 @@ describe("second upscope in one chain", () => {
       concerns: [
         {
           kind: "upscope",
-          calibration: "architect",
           text: "upscope remainder for b: third seam",
           evidence: "seam b; branch b2; head h2",
         },

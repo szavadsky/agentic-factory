@@ -93,7 +93,7 @@ export function failureReasons(
   if (outcome && outcome.status !== "done") {
     reasons.push(`status ${outcome.status}: ${outcome.summary}`);
     for (const concern of outcome.concerns) {
-      reasons.push(`${concern.kind}/${concern.calibration}: ${concern.text}`);
+      reasons.push(`${concern.kind}: ${concern.text}`);
     }
   }
   reasons.push(...findings);

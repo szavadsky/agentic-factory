@@ -33,10 +33,9 @@ import {
 } from "./tester-helpers.js";
 
 const TESTER_CONCERNS = [
-  { kind: "risk", calibration: "architect", text: "e2e flakes on retry" },
+  { kind: "risk", text: "e2e flakes on retry" },
   {
     kind: "debt",
-    calibration: "fyi",
     text: "no coverage of export",
     evidence: "src/export.ts",
   },

@@ -108,10 +108,9 @@ function history(): StepRecord[] {
         status: "done",
         summary: "built",
         concerns: [
-          { kind: "risk", calibration: "architect", text: "flaky gate" },
+          { kind: "risk", text: "flaky gate" },
           {
             kind: "risk",
-            calibration: "fyi",
             text: "immaterial",
             dismiss: "immaterial",
           },
@@ -188,7 +187,6 @@ function history(): StepRecord[] {
         concerns: [
           {
             kind: "debt",
-            calibration: "architect",
             text: "debt text",
             evidence: "file.ts:1",
           },
@@ -419,7 +417,7 @@ describe("renderSince", () => {
       "tasks first touched (5):",
       "beta — Beta task [first 00005 implement] state=running",
       "concerns raised (2):",
-      "00005 risk/architect beta/implement: flaky gate",
+      "00005 risk beta/implement: flaky gate",
       "debt recorded (1):",
       "00013 alpha: 1 debt(s)",
       "implement rounds r2+ (1):",

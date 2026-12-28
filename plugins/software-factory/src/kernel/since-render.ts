@@ -72,7 +72,7 @@ function renderConcerns(concerns: readonly SinceConcern[]): string[] {
         ? `${concern.slug}/${concern.step}`
         : concern.step;
     lines.push(
-      `  ${pad(concern.record.seq)} ${concern.kind}/${concern.calibration} ${where}: ${clip(concern.text, 200)}`,
+      `  ${pad(concern.record.seq)} ${concern.kind} ${where}: ${clip(concern.text, 200)}`,
     );
   }
   return lines;

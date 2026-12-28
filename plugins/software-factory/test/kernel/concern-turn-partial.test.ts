@@ -130,9 +130,7 @@ describe("explicit concern disposition", () => {
           outcome: {
             status: "done",
             summary: "gamma shipped with a debt",
-            concerns: [
-              { kind: "debt", calibration: "architect", text: DEBT_TEXT },
-            ],
+            concerns: [{ kind: "debt", text: DEBT_TEXT }],
             forward: [],
           },
         },
@@ -379,7 +377,6 @@ describe("concern turn batch", () => {
     const concern = (id: string): ForwardedConcern => ({
       id,
       source: "alpha implement r1",
-      calibration: "architect",
       kind: "risk",
       text: `text ${id}`,
     });
@@ -390,7 +387,6 @@ describe("concern turn batch", () => {
     ): DerivedConcern => ({
       id,
       kind: "risk",
-      calibration: "architect",
       text: `text ${id}`,
       source: "alpha implement r1",
       occurrences: 1,
@@ -399,7 +395,6 @@ describe("concern turn batch", () => {
       firstSeq,
       lastSeq: firstSeq,
       firstText: `text ${id}`,
-      firstCalibration: "architect",
       firstSource: "alpha implement r1",
       firstIteration: 1,
     });
@@ -420,7 +415,6 @@ describe("concern turn batch", () => {
       {
         id: "d0",
         text: "debt zero",
-        calibration: "architect",
         source: "alpha implement r1",
         iteration: 1,
         seq: 1,
@@ -428,7 +422,6 @@ describe("concern turn batch", () => {
       {
         id: "d1",
         text: "debt one",
-        calibration: "architect",
         source: "alpha implement r1",
         iteration: 1,
         seq: 2,
@@ -442,7 +435,6 @@ describe("concern turn batch", () => {
       debt: {
         id: `o${seq}`,
         text: `owned ${seq}`,
-        calibration: "architect" as const,
         source: "alpha implement r1",
         iteration: 1,
         seq,

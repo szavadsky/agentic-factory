@@ -49,12 +49,30 @@ describe("schema validation of a declared outcome path", () => {
   });
 
   it.skipIf(process.platform === "win32")(
-    "fails an invalid declared outcome and names the file",
+    "fails an invalid versioned outcome and names the file",
     async () => {
-      write(`.factory/${RECORD}/verdicts/qa.yaml`, "status: shipped\n");
+      write(
+        `.factory/${RECORD}/verdicts/qa.yaml`,
+        "version: 2\nstatus: shipped\n",
+      );
       const result = await run();
       expect(result.code).toBe(1);
       expect(result.output).toContain(factory(`${RECORD}/verdicts/qa.yaml`));
+    },
+  );
+
+  it.skipIf(process.platform === "win32")(
+    "counts an unversioned legacy outcome without judging it",
+    async () => {
+      write(
+        `.factory/${RECORD}/verdicts/qa.yaml`,
+        "status: done\nsummary: legacy\nconcerns:\n  - kind: debt\n    calibration: fyi\n    text: old note\n",
+      );
+      const result = await run();
+      expect(result.code).toBe(0);
+      expect(result.output).toContain(
+        "1 legacy unversioned outcome file(s) skipped (not judged)",
+      );
     },
   );
 });

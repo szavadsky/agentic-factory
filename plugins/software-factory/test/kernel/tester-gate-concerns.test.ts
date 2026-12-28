@@ -76,7 +76,6 @@ describe("red slow gate raises a tester concern with no slow prompt", () => {
       const [concern] = record?.outcome?.concerns ?? [];
       expect(concern).toMatchObject({
         kind: "risk",
-        calibration: "architect",
         text: "slow gate e2e is red",
       });
       expect(concern?.evidence).toBe("e2e");
@@ -139,7 +138,6 @@ describe("red slow gate raises a tester concern with no slow prompt", () => {
               concerns: [
                 {
                   kind: "risk",
-                  calibration: "architect",
                   text: "e2e flakes on retry",
                 },
               ],

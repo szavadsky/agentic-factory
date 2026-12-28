@@ -54,7 +54,6 @@ export function pointerConcern(
     concerns: [
       {
         kind: "risk",
-        calibration: "architect",
         text: `steward: ${slug} unmerged (${formatCause(status)}); worktree ${worktree}; branch ${branch}`,
         evidence: `records steward ${slug}`,
       },

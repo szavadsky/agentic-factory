@@ -32,7 +32,6 @@ export function makeSlowJunitCheck(
 export function slowGateConcern(gate: string): Concern {
   return {
     kind: "risk",
-    calibration: "architect",
     text: `slow gate ${gate} is red`,
     evidence: gate,
   };

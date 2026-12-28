@@ -92,7 +92,6 @@ describe("incomplete evidence guards at comparison callers", () => {
       });
       const concern = {
         kind: "risk" as const,
-        calibration: "architect" as const,
         text: "slow gate unit is red",
         evidence: "unit",
       };

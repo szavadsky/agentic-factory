@@ -246,7 +246,6 @@ async function rePresentsUnansweredSteerThenPart2(
   expect(expired?.ok).toBe(false);
   expect(expired?.slug).toBe("s1");
   expect(causeText(expired?.cause)).toContain('"s1"');
-  expect(expired?.outcome?.concerns[0]?.calibration).toBe("architect");
   expect(expired?.outcome?.concerns[0]?.text).toContain("s1");
   expect(expired?.outcome?.concerns[0]?.evidence).toBe("mailbox/inbox/s1.md");
   const outbox = fs.readFileSync(

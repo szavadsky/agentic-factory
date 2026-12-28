@@ -805,17 +805,10 @@
               "debt",
               "risk",
               "uncertainty",
+              "plan",
               "choice",
               "upscope",
               "forward"
-            ]
-          },
-          "calibration": {
-            "type": "string",
-            "enum": [
-              "fyi",
-              "architect",
-              "owner"
             ]
           },
           "text": {
@@ -833,7 +826,6 @@
         },
         "required": [
           "kind",
-          "calibration",
           "text",
           "source"
         ],

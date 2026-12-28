@@ -91,7 +91,7 @@ export function appendPaths(lines: string[], input: ContextPackInput): void {
 /** One register line: the id the architect closes, then what the debt is and where it came from. */
 export function debtRegisterLine(debt: OpenDebt): string {
   const id = debt.id ? `${debt.id} ` : "";
-  return `- ${id}[${debt.calibration}] ${debt.text}${
+  return `- ${id}${debt.text}${
     debt.evidence ? ` (${debt.evidence})` : ""
   } — ${debt.source}`;
 }

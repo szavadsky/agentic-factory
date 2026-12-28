@@ -132,9 +132,7 @@ describe("pm fact-finder", () => {
           ok: true,
           outcome: outcome({
             summary: "the window needs a wider lookup",
-            concerns: [
-              { kind: "risk", calibration: "architect", text: RESIDUAL_TEXT },
-            ],
+            concerns: [{ kind: "risk", text: RESIDUAL_TEXT }],
           }),
         },
       );

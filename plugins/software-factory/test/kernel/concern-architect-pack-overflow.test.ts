@@ -39,12 +39,10 @@ import type { RecordedConcern } from "../../src/kernel/types.js";
 const OVERFLOW_CONCERNS = 80;
 const CROSS: RecordedConcern = {
   kind: "risk",
-  calibration: "architect",
   text: "the interface changes across layers",
 };
 const STALE: RecordedConcern = {
   kind: "risk",
-  calibration: "architect",
   text: "old note",
 };
 
@@ -54,7 +52,6 @@ function overflowEntries() {
     const text = `${marker} the shared surface changed in layer ${index} ${"detail ".repeat(40)}`;
     const concern: RecordedConcern = {
       kind: "risk",
-      calibration: "architect",
       text,
       evidence: `src/overflow-${index}.ts:1`,
     };

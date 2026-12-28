@@ -65,7 +65,6 @@ async function writeArchitect(
         concerns: [
           {
             kind: "risk",
-            calibration: "owner",
             text: "owner must confirm the API",
             evidence: "plan.md",
           },
@@ -90,7 +89,6 @@ async function writeMergedTask(
         concerns: [
           {
             kind: "debt",
-            calibration: "architect",
             text: "cache invalidation needs a follow-up",
             evidence: "src/cache.ts",
           },

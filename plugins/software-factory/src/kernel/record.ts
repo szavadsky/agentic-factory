@@ -205,12 +205,11 @@ export async function appendDebt(
     unconverted.length > 0
       ? unconverted.map((c) => ({
           kind: "debt",
-          calibration: c.calibration,
           text: c.text,
           ...(c.evidence ? { evidence: c.evidence } : {}),
         }))
       : concerns.length === 0
-        ? [{ kind: "debt", calibration: "architect", text: fallback }]
+        ? [{ kind: "debt", text: fallback }]
         : [];
   if (debt.length === 0) return;
   await store.appendRecord(scriptMeta(meta.iteration, "debt", meta), {

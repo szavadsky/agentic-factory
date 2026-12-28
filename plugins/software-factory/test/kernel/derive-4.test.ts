@@ -285,7 +285,6 @@ function registerDerivePart33(): void {
         concerns: [
           {
             kind: "debt",
-            calibration: "architect",
             text: "cache invalidation needs a follow-up task",
           },
         ],
@@ -322,7 +321,7 @@ function registerDerivePart34(): void {
       outcome: {
         status: "done",
         summary: "approved with debt",
-        concerns: [{ kind: "debt", calibration: "architect", text: debtText }],
+        concerns: [{ kind: "debt", text: debtText }],
         forward: [],
         verdict: "approve",
       },
@@ -357,7 +356,6 @@ function registerDerivePart35(): void {
         concerns: [
           {
             kind: "debt",
-            calibration: "architect",
             text: "cache invalidation needs a follow-up task",
             id: "00001-i1-a-review-r1#1",
           },

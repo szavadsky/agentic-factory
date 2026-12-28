@@ -38,7 +38,6 @@ describe("flaky-quarantine: legacy identity-less entries are inert", () => {
           concerns: [
             {
               kind: "debt",
-              calibration: "architect",
               text: "flaky gate quarantined until fixed",
               evidence: "tests",
             },

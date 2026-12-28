@@ -412,7 +412,6 @@ function registerDerivePart9(): void {
         concerns: [
           {
             kind: "debt",
-            calibration: "architect",
             text: "retry window drops head names",
           },
         ],

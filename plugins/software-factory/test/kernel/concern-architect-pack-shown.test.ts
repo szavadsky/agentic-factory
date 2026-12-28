@@ -6,6 +6,7 @@ import path from "node:path";
 import { recordedConcernId } from "../../src/core/concerns.js";
 import { FakeHarness } from "../../src/harness/fake/index.js";
 import { runBoundary } from "../../src/kernel/boundary.js";
+import { lastShownSeqs } from "../../src/kernel/concern-architect-turn.js";
 import { deriveConcerns } from "../../src/kernel/concern-dispositions.js";
 import { contextPackRelPath } from "../../src/kernel/context-pack.js";
 import { partitionConcerns } from "../../src/kernel/context-pack/misc.js";
@@ -49,9 +50,7 @@ function evidencedRaise(
     slug: "alpha",
     outcome: outcome({
       summary: "x",
-      concerns: [
-        { kind: "risk", calibration: "architect", text, evidence: "e.ts:1" },
-      ],
+      concerns: [{ kind: "risk", text, evidence: "e.ts:1" }],
     }),
     ...patch,
   });
@@ -206,12 +205,10 @@ describe("architect turn disposal from the recorded shown set", () => {
 describe("architect turn reads the written pack's carried set", () => {
   const CROSS = {
     kind: "risk" as const,
-    calibration: "architect" as const,
     text: "the interface changes across layers",
   };
   const STALE = {
     kind: "risk" as const,
-    calibration: "architect" as const,
     text: "old note",
   };
 
@@ -386,7 +383,7 @@ describe("forwarded concerns are brought once per evidence epoch", () => {
       slug: "alpha",
       outcome: outcome({
         summary: "x",
-        concerns: [{ kind: "risk", calibration: "owner", text: CONCERN_TEXT }],
+        concerns: [{ kind: "risk", text: CONCERN_TEXT }],
       }),
     });
   const epicPack = (seq: number, shownConcerns: string[]) =>
@@ -408,22 +405,30 @@ describe("forwarded concerns are brought once per evidence epoch", () => {
     expect(forwarded([ownerRaise(1)], GOAL)).toEqual([CONCERN_ID]);
   });
 
-  it("omits a concern the goal pack showed until a later raise lands", () => {
+  it("omits a concern the goal pack showed until a later raise with new evidence lands", () => {
     const shown = [ownerRaise(1), mainTurn(2, [CONCERN_ID])];
     expect(forwarded(shown, GOAL)).toEqual([]);
-    expect(forwarded([...shown, ownerRaise(3)], GOAL)).toEqual([CONCERN_ID]);
+    // Same evidence keeps the addressed disposition.
+    expect(forwarded([...shown, ownerRaise(3)], GOAL)).toEqual([]);
+    // New evidence reopens the concern for the next consult.
+    const withNewEvidence = ownerRaise(4);
+    withNewEvidence.outcome!.concerns[0]!.evidence = "src/new-evidence.ts:12";
+    expect(forwarded([...shown, withNewEvidence], GOAL)).toEqual([CONCERN_ID]);
   });
 
-  it("does not let a subarchitect's shown set hide the concern from the goal architect", () => {
-    expect(forwarded([ownerRaise(1), epicPack(2, [CONCERN_ID])], GOAL)).toEqual(
-      [CONCERN_ID],
-    );
+  it("keeps a subarchitect's shown set separate from the goal audience in lastShownSeqs", () => {
+    const records = [ownerRaise(1), epicPack(2, [CONCERN_ID])];
+    expect(lastShownSeqs(records, GOAL).has(CONCERN_ID)).toBe(false);
+    expect(lastShownSeqs(records, EPIC).get(CONCERN_ID)).toBe(2);
   });
 
-  it("hides the concern from its epic's later consults until a later raise lands", () => {
+  it("hides the concern from its epic's later consults until a later raise with new evidence lands", () => {
     const shown = [ownerRaise(1), epicPack(2, [CONCERN_ID])];
     expect(forwarded(shown, EPIC, epicTasks)).toEqual([]);
-    expect(forwarded([...shown, ownerRaise(3)], EPIC, epicTasks)).toEqual([
+    expect(forwarded([...shown, ownerRaise(3)], EPIC, epicTasks)).toEqual([]);
+    const withNewEvidence = ownerRaise(4);
+    withNewEvidence.outcome!.concerns[0]!.evidence = "src/new-evidence.ts:12";
+    expect(forwarded([...shown, withNewEvidence], EPIC, epicTasks)).toEqual([
       CONCERN_ID,
     ]);
   });

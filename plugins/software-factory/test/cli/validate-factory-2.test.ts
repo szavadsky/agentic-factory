@@ -319,7 +319,7 @@ function registerFactoryValidatePart20(): void {
       writeFile(
         root,
         "records/00010-i1-alpha-implement-r1/outcome.yaml",
-        `status: done\nsummary: alpha shipped\nconcerns:\n  - kind: risk\n    calibration: architect\n    text: ${concernText}\n`,
+        `status: done\nsummary: alpha shipped\nconcerns:\n  - kind: risk\n    text: ${concernText}\n`,
       );
       writeFile(root, "plan.md", "# Plan\n\n- beta — Beta works.\n");
       const record = "records/00042-i1-plancheck-r1";

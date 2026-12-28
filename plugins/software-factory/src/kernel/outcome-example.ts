@@ -13,8 +13,10 @@ import { type Outcome, outcomeSchema } from "./types.js";
 
 /** The unconditional outcome fields every turn delivers. */
 const BASE_OUTCOME_FIELDS = [
+  "version",
   "status",
   "summary",
+  "remarkables",
   "concerns",
   "steerAnswers",
   "debtClosed",
@@ -49,6 +51,7 @@ const PROMPT_OUTCOME_FIELDS: Record<string, string[]> = {
 /** Sample prose per schema leaf; the path includes `[]` for an array's items. */
 const SAMPLE_TEXT: Readonly<Record<string, string>> = {
   summary: "the requested work is complete and the gates pass",
+  "remarkables[]": "tests now run with at most 6 workers",
   "concerns[].text": "the retry path has no test without a live harness",
   "concerns[].evidence": "test/prompts.test.ts",
   "steerAnswers[].steer": "s1",
@@ -95,9 +98,6 @@ const SAMPLE_TEXT: Readonly<Record<string, string>> = {
 
 /** Enum leaves whose first value is not the illustrative one. */
 const SAMPLE_ENUM: Readonly<Record<string, string>> = {
-  // The example models a concern someone must act on; `fyi` is the enum's
-  // first value and would model noise in every prompt.
-  "concerns[].calibration": "architect",
   "cicdConcern.kind": "failing",
   "packFullSections[]": "planCheck",
   "planCheck.followUps[].kind": "missing-dep",
@@ -127,6 +127,7 @@ const PROSE_FIELDS: ReadonlySet<string> = new Set([
   "options",
   "rationale",
   "reason",
+  "remarkables",
   "reply",
   "summary",
   "text",
@@ -215,6 +216,7 @@ function sampleNode(
   path: string,
 ): unknown {
   const node = resolveNode(raw, defs);
+  if (node.const !== undefined) return node.const;
   if (node.enum) return enumSample(node, path);
   if (node.anyOf) return unionSample(node, defs, path);
   if (node.type === "array") return arraySample(node, defs, path);

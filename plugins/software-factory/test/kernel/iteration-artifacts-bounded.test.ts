@@ -122,11 +122,10 @@ describe("status packBytes and the undisposed panel", () => {
       outcome: {
         status: "done",
         summary: "first pack",
+        remarkables: ["fyi debt note", "fyi risk note"],
         concerns: [
-          { kind: "risk", calibration: "owner", text: "open risk note" },
-          { kind: "debt", calibration: "architect", text: "open debt note" },
-          { kind: "debt", calibration: "fyi", text: "fyi debt note" },
-          { kind: "risk", calibration: "fyi", text: "fyi risk note" },
+          { kind: "risk", text: "open risk note" },
+          { kind: "debt", text: "open debt note" },
         ],
         forward: ["an architect remark"],
       },
@@ -165,7 +164,7 @@ describe("status packBytes and the undisposed panel", () => {
       updatedAt: "2026-01-01T00:00:00.000Z",
     });
     expect(status.packBytes).toBe(12345);
-    expect(status.recordedConcerns).toBe(4);
+    expect(status.recordedConcerns).toBe(2);
     const noPack = buildStatus({
       goal: "demo",
       state: derive(tasks, []),

@@ -281,7 +281,7 @@ describe("per-role outcome schemas", () => {
         ["front", "status: done\nsummary: classified task\n"],
         [
           "tester",
-          "status: done\nsummary: slow gates green\nconcerns:\n  - kind: risk\n    calibration: architect\n    text: slow test takes 12m\n",
+          "status: done\nsummary: slow gates green\nconcerns:\n  - kind: risk\n    text: slow test takes 12m\n",
         ],
         ["digest", "status: done\nsummary: wrote digest\n"],
         [

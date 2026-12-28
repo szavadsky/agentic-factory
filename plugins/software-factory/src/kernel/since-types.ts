@@ -28,7 +28,6 @@ export interface SinceTaskTouched {
 export interface SinceConcern {
   id?: string;
   kind: Concern["kind"];
-  calibration: Concern["calibration"];
   text: string;
   evidence?: string;
   step: string;

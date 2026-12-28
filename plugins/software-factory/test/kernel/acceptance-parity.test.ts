@@ -247,9 +247,7 @@ describe("one step acceptance shared by kernel and factory validate", () => {
       summary: "routed the remainder",
       decision: "done",
       forward: [],
-      concerns: [
-        { kind: "upscope", calibration: "fyi", text: "a second seam" },
-      ],
+      concerns: [{ kind: "upscope", text: "a second seam" }],
     });
     expect(fake.calls).toHaveLength(1);
     expect(result.record.repairFindings).toBeUndefined();

@@ -58,9 +58,9 @@ const ALIASES = {
 const A_TEXT = "the retry window drops head names";
 const B_TEXT = "the cache never invalidates";
 const C_TEXT = "the interface changes across layers";
-const A = { kind: "risk", calibration: "architect", text: A_TEXT } as const;
-const B = { kind: "risk", calibration: "architect", text: B_TEXT } as const;
-const C = { kind: "risk", calibration: "architect", text: C_TEXT } as const;
+const A = { kind: "risk", text: A_TEXT } as const;
+const B = { kind: "risk", text: B_TEXT } as const;
+const C = { kind: "risk", text: C_TEXT } as const;
 const A_ID = recordedConcernId(A);
 const B_ID = recordedConcernId(B);
 const C_ID = recordedConcernId(C);
@@ -79,7 +79,7 @@ describe("checker concern brief", () => {
 
   it("lists only the undisposed concern; folded and closed leave the brief", () => {
     const brief = openConcernLines(records, tasks, holds);
-    expect(brief).toContain(`- ${C_ID} [risk/architect]: ${C_TEXT} — `);
+    expect(brief).toContain(`- ${C_ID} [risk]: ${C_TEXT} — `);
     expect(brief).not.toContain(A_TEXT);
     expect(brief).not.toContain(B_TEXT);
     expect(briefConcernIds(records, tasks, holds)).toEqual(new Set([C_ID]));
@@ -98,14 +98,14 @@ describe("checker concern brief", () => {
       tasks,
       holds,
     );
-    expect(unmarked).toContain(`- ${A_ID} [risk/architect]: ${A_TEXT} — `);
+    expect(unmarked).toContain(`- ${A_ID} [risk]: ${A_TEXT} — `);
     expect(unmarked).not.toContain("folded into");
   });
 
   it("renders holds on the concern line", () => {
     const [concern] = openConcerns([raisedRecord(1, "beta", A)]);
     expect(formatOpenConcern(concern!, ["gamma"])).toBe(
-      `- ${A_ID} [risk/architect]: ${A_TEXT} · holds gamma — beta implement r1`,
+      `- ${A_ID} [risk]: ${A_TEXT} · holds gamma — beta implement r1`,
     );
   });
 });
@@ -392,7 +392,7 @@ describe("checker concern chain", () => {
         round: 1,
         state: await stateOf(runtime),
       });
-      expect(first).toContain(`- ${C_ID} [risk/architect]: ${C_TEXT} — `);
+      expect(first).toContain(`- ${C_ID} [risk]: ${C_TEXT} — `);
       expect(first).not.toContain(A_TEXT);
       expect(first).not.toContain(B_TEXT);
 
@@ -455,7 +455,7 @@ describe("checker concern chain", () => {
         state: await stateOf(runtime),
       });
       expect(checked.verdict).toBe("architect");
-      expect(second).toContain(`- ${C_ID} [risk/architect]: ${C_TEXT} — `);
+      expect(second).toContain(`- ${C_ID} [risk]: ${C_TEXT} — `);
       expect(second).not.toContain(A_TEXT);
       expect(second).not.toContain(B_TEXT);
 

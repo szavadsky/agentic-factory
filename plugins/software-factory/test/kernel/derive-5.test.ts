@@ -16,9 +16,7 @@ function registerDerivePart36(): void {
       outcome: {
         status: "done",
         summary: "approved with debt",
-        concerns: [
-          { kind: "debt", calibration: "architect", text, id: "00001#1" },
-        ],
+        concerns: [{ kind: "debt", text, id: "00001#1" }],
         forward: [],
         verdict: "approve",
       },
@@ -29,9 +27,7 @@ function registerDerivePart36(): void {
       outcome: {
         status: "done",
         summary: "approved with debt",
-        concerns: [
-          { kind: "debt", calibration: "architect", text, id: "00002#1" },
-        ],
+        concerns: [{ kind: "debt", text, id: "00002#1" }],
         forward: [],
         verdict: "approve",
       },
@@ -65,11 +61,10 @@ function registerDerivePart37(): void {
         concerns: [
           {
             kind: "debt",
-            calibration: "architect",
             text: short,
             id: "00001#1",
           },
-          { kind: "debt", calibration: "architect", text: long, id: "00001#2" },
+          { kind: "debt", text: long, id: "00001#2" },
         ],
         forward: [],
         verdict: "approve",
@@ -91,7 +86,6 @@ function registerDerivePart37(): void {
       {
         id: "00001#2",
         text: long,
-        calibration: "architect",
         source: "a review r1",
         iteration: 1,
         seq: 1,
@@ -111,7 +105,6 @@ function registerDerivePart38(): void {
         concerns: [
           {
             kind: "debt",
-            calibration: "fyi",
             text: "nit: rename the helper",
             id: "00001#1",
           },
@@ -120,12 +113,19 @@ function registerDerivePart38(): void {
         verdict: "approve",
       },
     });
-    expect(materialOpenDebts([fyi])).toEqual([]);
+    expect(materialOpenDebts([fyi])).toEqual([
+      {
+        id: "00001#1",
+        text: "nit: rename the helper",
+        source: "a review r1",
+        iteration: 1,
+        seq: 1,
+      },
+    ]);
     expect(openDebts([fyi])).toEqual([
       {
         id: "00001#1",
         text: "nit: rename the helper",
-        calibration: "fyi",
         source: "a review r1",
         iteration: 1,
         seq: 1,
@@ -156,7 +156,7 @@ function registerDerivePart39(): void {
       outcome: {
         status: "done",
         summary: "note",
-        concerns: [{ kind: "debt", calibration: "fyi", text: "nit: rename" }],
+        concerns: [{ kind: "debt", text: "nit: rename" }],
         forward: [],
         verdict: "approve",
       },
@@ -182,7 +182,7 @@ function registerDerivePart39(): void {
       outcome: {
         status: "done",
         summary: "approved with debt",
-        concerns: [{ kind: "debt", calibration: "architect", text: debtText }],
+        concerns: [{ kind: "debt", text: debtText }],
         forward: [],
         verdict: "approve",
       },
@@ -220,7 +220,6 @@ function registerDerivePart40(): void {
         concerns: [
           {
             kind: "debt",
-            calibration: "owner",
             text: "public API needs a compatibility shim removal",
           },
         ],
@@ -252,7 +251,7 @@ function registerDerivePart41(): void {
       outcome: {
         status: "done",
         summary: "approved with debt",
-        concerns: [{ kind: "debt", calibration: "architect", text: debtText }],
+        concerns: [{ kind: "debt", text: debtText }],
         forward: [],
         verdict: "approve",
       },

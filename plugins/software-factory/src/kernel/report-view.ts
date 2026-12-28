@@ -83,7 +83,6 @@ function reportDebtEntry(debt: OpenDebt): ReportDebt {
     id: debt.id,
     text: debt.text,
     evidence: debt.evidence,
-    calibration: debt.calibration,
     source: debt.source,
     iteration: debt.iteration,
     record: dir ? `records/${dir}` : undefined,

@@ -1,0 +1,3 @@
+- Outcome schemas now carry `remarkables` and `concerns` without a who-acts mark (`calibration`), and stamp contract `version: 2` on new records.
+- Iteration summaries render outcome `remarkables` under `## Remarkable`; remarkables are never open or routed.
+- Unversioned legacy outcome files are skipped without failing `schema-validation` and still yield their concerns (without `calibration`), their open state, and decisions when read.

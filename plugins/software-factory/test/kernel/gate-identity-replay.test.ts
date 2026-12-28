@@ -307,7 +307,6 @@ describe("gate identity replay on the same evidence", () => {
     const legacy = legacyCheck("unit", "error: partial tail");
     const concern = {
       kind: "risk" as const,
-      calibration: "architect" as const,
       text: "slow gate unit is red",
       evidence: "unit",
     };

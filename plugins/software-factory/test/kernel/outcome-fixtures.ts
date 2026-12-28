@@ -33,7 +33,7 @@ export function writeRecordOutcome(
   );
   fs.writeFileSync(
     path.join(sibling, "outcome.yaml"),
-    "status: done\nsummary: seed\nverdict: approve\nconcerns: [{kind: debt, calibration: architect, text: shim in the writer}]\n",
+    "status: done\nsummary: seed\nverdict: approve\nconcerns: [{kind: debt, text: shim in the writer}]\n",
   );
   const record = path.join(records, `00002-i1-alpha-${step}-r1`);
   fs.mkdirSync(record, { recursive: true });

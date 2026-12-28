@@ -7,9 +7,9 @@
  * One disposition stands per identity, from the record stream plus task
  * citations and PM hold files (the legacy exits). Mechanical closes rest
  * only on recorded facts: owning task merged, follow-up merged, or failing
- * gate green on a tester run. An architect turn also addresses the non-debt,
- * architect-calibrated concerns its pack showed (see applyArchitectTurn); a
- * later raise with new evidence reopens them. A failing-check concern never
+ * gate green on a tester run. An architect turn also addresses the non-debt, non-gate
+ * concerns its pack showed (see applyArchitectTurn); a later raise
+ * with new evidence reopens them. A failing-check concern never
  * exits at an architect turn. Legacy ids from older versions resolve to the
  * new identity, so a HEAD-written store does not resurface disposed concerns.
  */
@@ -366,8 +366,8 @@ export function isConcernDismissed(
 
 /**
  * The one undisposed view: distinct identities with no standing disposition.
- * FYI entries never travel, debt-kind FYI included in the register's count
- * by its own view; here every kind but non-debt FYI is listed.
+ * Remarkables live in `outcome.remarkables` and never enter this view;
+ * legacy `fyi` entries are never open.
  */
 export function undisposedConcerns(
   records: readonly StepRecord[],
@@ -376,14 +376,14 @@ export function undisposedConcerns(
 ): UndisposedConcern[] {
   const { concerns, dispositions } = deriveConcerns(records, { tasks, holds });
   return [...concerns.values()]
-    .filter((concern) => dispositionLeavesOpen(dispositions.get(concern.id)))
     .filter(
-      (concern) => concern.calibration !== "fyi" || concern.kind === "debt",
+      (concern) =>
+        concern.open !== false &&
+        dispositionLeavesOpen(dispositions.get(concern.id)),
     )
     .map((concern) => ({
       id: concern.id,
       kind: concern.kind,
-      calibration: concern.calibration,
       text: concern.text,
       evidence: concern.evidence,
       source: concern.source,

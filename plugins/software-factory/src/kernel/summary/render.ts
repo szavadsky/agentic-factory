@@ -75,7 +75,7 @@ export function summaryHeadLines(render: SummaryRender): string[] {
     ...orNone(remarks.debtClosed),
     "",
     "## Owner attention",
-    ...orNone([...remarks.ownerRemarkable, ...remarks.unanswered]),
+    ...orNone(remarks.unanswered),
     "",
     "## Remarkable",
     ...orNone(remarks.remarks.map((r) => `- ${r}`)),

@@ -1,5 +1,6 @@
 import fs from "node:fs";
 import path from "node:path";
+import { parse as parseYaml } from "yaml";
 import {
   worktreeConflictDetail,
   worktreeConflicts,
@@ -17,6 +18,7 @@ import { BASELINE_INFRA_STEP } from "./baseline-state.js";
 import { formatCause } from "./cause.js";
 import { commitStep } from "./flow-commit.js";
 import { deliveredIngestionComplete, ingestionStepIds } from "./ingestion.js";
+import { legacyFyiConcernIndexes } from "./legacy-outcome.js";
 import { OutcomeInvalidError, readDeliveredOutcome } from "./outcome.js";
 import { dropUnofferedDismissals } from "./outcome-expectation.js";
 import { restorePendingTurnSnapshots } from "./pm/turn-snapshot.js";
@@ -30,6 +32,7 @@ import {
   type RecordOrphanEvidence,
   type StepRecord,
 } from "./types.js";
+import { OUTCOME_CONTRACT_VERSION } from "./types/outcome.js";
 import { ensureTaskWorktree, prepareIntegrationCheckout } from "./worktree.js";
 
 interface SettledRecords {
@@ -95,6 +98,21 @@ interface AdoptedOutcome {
   file: string;
   recordFile: string;
   advisories: string[];
+  stampVersion: boolean;
+}
+
+type StoredConcern = Outcome["concerns"][number] & { open?: boolean };
+
+/** Carries the legacy `fyi` not-open fact onto the versioned adopted outcome. */
+function withLegacyFyiNotOpen(
+  outcome: Outcome,
+  legacyFyi: ReadonlySet<number>,
+): Outcome {
+  if (legacyFyi.size === 0) return outcome;
+  const concerns: StoredConcern[] = outcome.concerns.map((concern, index) =>
+    legacyFyi.has(index) ? { ...concern, open: false } : concern,
+  );
+  return { ...outcome, concerns };
 }
 
 /**
@@ -130,12 +148,21 @@ function deliveredIngestionOutcome(
     recordFile,
   );
   try {
-    const outcome = readDeliveredOutcome(file, "", outcomeSchema)?.outcome;
-    if (outcome === undefined) return undefined;
+    const delivered = readDeliveredOutcome(file, "", outcomeSchema);
+    if (delivered === null) return undefined;
+    const outcome = delivered.outcome;
     // Ingestion turns run under the "any" expectation.
     const advisories = dropUnofferedDismissals(outcome, "any");
-    return deliveredIngestionComplete(runtime, record.step, outcome)
-      ? { outcome, file, recordFile, advisories }
+    const stampVersion = outcome.version === undefined;
+    const base: Outcome = stampVersion
+      ? { ...outcome, version: OUTCOME_CONTRACT_VERSION }
+      : outcome;
+    const legacyFyi = stampVersion
+      ? legacyFyiConcernIndexes(parseYaml(delivered.text))
+      : new Set<number>();
+    const adopted = withLegacyFyiNotOpen(base, legacyFyi);
+    return deliveredIngestionComplete(runtime, record.step, adopted)
+      ? { outcome: adopted, file, recordFile, advisories, stampVersion }
       : undefined;
   } catch (err) {
     if (err instanceof OutcomeInvalidError) return undefined;
@@ -152,6 +179,17 @@ export const PREFLIGHT_STEPS: ReadonlySet<string> = new Set([
   "baseline",
   BASELINE_INFRA_STEP,
 ]);
+
+/** Writes the adopted outcome into the record when a mark was dropped or the version stamped. */
+async function writeAdoptedOutcome(adopted: AdoptedOutcome): Promise<void> {
+  // Parity with a finished turn: the record holds its outcome file, which
+  // record reads take over `end.yaml`, so a dropped mark or a stamped
+  // contract version is rewritten there.
+  if (adopted.advisories.length > 0 || adopted.stampVersion)
+    await writeYamlAtomic(adopted.recordFile, adopted.outcome);
+  else if (adopted.file !== adopted.recordFile)
+    await fs.promises.copyFile(adopted.file, adopted.recordFile);
+}
 
 async function settleRecordDir(
   store: ArtifactStore,
@@ -196,12 +234,7 @@ async function settleRecordDir(
     checkedAt,
   };
   if (adopted !== undefined) {
-    // Parity with a finished turn: the record holds its outcome file, which
-    // record reads take over `end.yaml`, so a dropped mark is rewritten there.
-    if (adopted.advisories.length > 0)
-      await writeYamlAtomic(adopted.recordFile, adopted.outcome);
-    else if (adopted.file !== adopted.recordFile)
-      await fs.promises.copyFile(adopted.file, adopted.recordFile);
+    await writeAdoptedOutcome(adopted);
     await store.records.close(dir.name, {
       stop: { kind: "done" },
       ok: true,

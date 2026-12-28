@@ -5,7 +5,6 @@ import type { ModelRef } from "../../harness/types.js";
 import type { GoalDecision, TaskKind, TaskPhase, TaskStatus } from "./tasks.js";
 import type {
   CicdConcernKind,
-  Concern,
   ConcernId,
   DevPipelineOutcome,
   ReviewVerdict,
@@ -183,7 +182,6 @@ export interface ReportDebt {
   id?: ConcernId;
   text: string;
   evidence?: string;
-  calibration: Concern["calibration"];
   /** `slug step rN` of the record that raised it. */
   source: string;
   iteration: number;

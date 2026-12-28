@@ -14,11 +14,8 @@ import { mergedTask } from "./derive-builders.js";
 import { rec, script, task } from "./helpers.js";
 
 /** A scoped concern for the pack scoping test. */
-function scopedConcern(
-  text: string,
-  calibration: "architect" | "owner",
-): { kind: "risk"; calibration: "architect" | "owner"; text: string } {
-  return { kind: "risk", calibration, text };
+function scopedConcern(text: string): { kind: "risk"; text: string } {
+  return { kind: "risk", text };
 }
 
 /** The three shipped turns whose concerns must stay in their own packs. */
@@ -30,7 +27,7 @@ function contextPackTaskRecords(): ReturnType<typeof rec>[] {
       outcome: {
         status: "done",
         summary: "alpha shipped",
-        concerns: [scopedConcern("alpha task risk", "architect")],
+        concerns: [scopedConcern("alpha task risk")],
         forward: [],
       },
     }),
@@ -40,7 +37,7 @@ function contextPackTaskRecords(): ReturnType<typeof rec>[] {
       outcome: {
         status: "done",
         summary: "beta shipped",
-        concerns: [scopedConcern("beta task risk", "architect")],
+        concerns: [scopedConcern("beta task risk")],
         forward: [],
       },
     }),
@@ -50,7 +47,7 @@ function contextPackTaskRecords(): ReturnType<typeof rec>[] {
       outcome: {
         status: "done",
         summary: "goal work reviewed",
-        concerns: [scopedConcern("goal risk", "owner")],
+        concerns: [scopedConcern("goal risk")],
         forward: [],
         verdict: "approve",
       },
@@ -63,15 +60,13 @@ function contextPackBriefRecord(): ReturnType<typeof rec> {
   return rec(4, {
     slug: undefined,
     // The epic pack this turn read carried its task's concern.
-    shownConcerns: [
-      recordedConcernId(scopedConcern("alpha task risk", "architect")),
-    ],
+    shownConcerns: [recordedConcernId(scopedConcern("alpha task risk"))],
     step: "subarchitect",
     architect: "alpha",
     outcome: {
       status: "done",
       summary: "alpha risk escalated",
-      concerns: [scopedConcern("alpha brief risk", "architect")],
+      concerns: [scopedConcern("alpha brief risk")],
       forward: ["alpha carry"],
       decision: "done",
     },
@@ -145,7 +140,7 @@ function registerContextPackPart7(): void {
       { steer: goalRisk, slugs: ["alpha.build"], goal: false },
     ]);
     expect(forwardedLine(withHold, "goal risk")).toBe(
-      `- [owner/risk] goal risk · holds alpha.build — goal.close review r1`,
+      `- [risk] goal risk · holds alpha.build — goal.close review r1`,
     );
     // A concern the PM forwarded renders exactly as it did before the mark.
     expect(forwardedLine(withHold, "alpha task risk")).toBeUndefined();
@@ -160,7 +155,7 @@ function registerContextPackPart7(): void {
       { steer: goalRisk, slugs: [], goal: false },
     ]);
     expect(forwardedLine(pack, "goal risk")).toBe(
-      `- [owner/risk] goal risk — goal.close review r1`,
+      `- [risk] goal risk — goal.close review r1`,
     );
   });
 }

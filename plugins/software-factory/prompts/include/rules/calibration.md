@@ -1,6 +1,6 @@
-Concern calibration decides who acts: `fyi` need not travel; record only a real limitation worth keeping — never a turn's own success or a restatement of the summary. For `architect`, when in doubt pick this — the funnel settles what a task can own below the architect. For `owner`, name the default the factory proceeds with, if any.
+Every outcome carries two separate lists: `remarkables` (what differs from or adds to the plan; nobody has to decide anything; never open) and `concerns` (what needs a decision or action above this turn: debt, risk, uncertainty or plan issue). Do not mark who acts — the concerns funnel decides that.
 
-Calibrate by who acts, not felt notability: name the action and actor; drop it when neither exists. A mostly-`fyi` set is a log the next stage stops reading, burying blocking entries.
+Record only a real limitation or plan deviation worth keeping — never a turn's own success or a restatement of the summary.
 
 {% include 'rules/remarkable' %}
 {% include 'rules/interaction' %}

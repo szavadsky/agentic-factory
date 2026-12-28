@@ -19,10 +19,6 @@ function evidenceKey(evidence: string | undefined): string {
   return normalizeConcernText(evidence ?? "");
 }
 
-function calibrationRank(calibration: string): number {
-  return calibration === "owner" ? 2 : calibration === "architect" ? 1 : 0;
-}
-
 function raiseSourceLabel(rec: StepRecord): string {
   return `${rec.slug ?? rec.architect ?? "goal"} ${rec.step} r${rec.round}`;
 }
@@ -30,7 +26,7 @@ function raiseSourceLabel(rec: StepRecord): string {
 interface RaiseFields {
   id: string;
   kind: string;
-  calibration: string;
+  open?: boolean;
   text: string;
   evidence?: string;
   gate?: string;
@@ -69,7 +65,7 @@ function addRaiseFact(
       derived: {
         id: fields.id,
         kind: fields.kind,
-        calibration: fields.calibration,
+        ...(fields.open === false ? { open: false } : {}),
         text: fields.text,
         evidence: fields.evidence,
         source: raiseSourceLabel(rec),
@@ -81,7 +77,6 @@ function addRaiseFact(
         ...(fields.gate ? { gate: fields.gate } : {}),
         firstText: fields.text,
         firstEvidence: fields.evidence,
-        firstCalibration: fields.calibration,
         firstSource: raiseSourceLabel(rec),
         firstIteration: rec.iteration,
         firstIngestId: fields.ingestId,
@@ -91,20 +86,16 @@ function addRaiseFact(
     states.set(fields.id, state);
   }
   const derived = state.derived;
+  if (fields.open !== false && derived.open === false) delete derived.open;
   derived.occurrences += 1;
   derived.raisers.push({ slug: rec.slug, seq: rec.seq, step: rec.step });
   derived.lastSeq = rec.seq;
   state.facts.push({ seq: rec.seq, record: rec, evidenceKey: key });
   if (fields.evidence && !derived.evidences.includes(fields.evidence))
     derived.evidences.push(fields.evidence);
-  if (
-    calibrationRank(fields.calibration) >= calibrationRank(derived.calibration)
-  ) {
-    derived.calibration = fields.calibration;
-    derived.kind = fields.kind;
-    derived.text = fields.text;
-    derived.evidence = fields.evidence;
-  }
+  derived.kind = fields.kind;
+  derived.text = fields.text;
+  if (fields.evidence !== undefined) derived.evidence = fields.evidence;
   derived.source = raiseSourceLabel(rec);
 }
 
@@ -125,7 +116,7 @@ export function applyOutcomeRaises(
       addRaiseFact(states, rec, {
         id,
         kind: concern.kind,
-        calibration: concern.calibration,
+        open: concern.open,
         text: concern.text,
         evidence: concern.evidence,
         gate: failing,
@@ -146,7 +137,6 @@ export function applyOutcomeRaises(
     addRaiseFact(states, rec, {
       id: forwardConcernId(text),
       kind: "forward",
-      calibration: "architect",
       text,
     });
   }

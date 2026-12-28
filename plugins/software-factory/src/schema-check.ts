@@ -37,12 +37,14 @@ import {
   gateTreeRoot,
   isExistingDir,
 } from "./kernel/gate-roots.js";
+import { outcomeSchema } from "./kernel/types/outcome.js";
 import type { ProcessConfig } from "./kernel/types.js";
 
 interface GateState {
   findings: string[];
   missing: string[];
   checked: number;
+  legacyOutcomes: number;
   /** Task types and flows; the tree's merged process layer, empty when unreadable. */
   taskConfig: Pick<ProcessConfig, "taskTypes" | "flows">;
 }
@@ -64,12 +66,42 @@ function validateYamlFile(
   );
 }
 
+/**
+ * One outcome file: unversioned plain-object records come from before the
+ * contract cutover and are counted without judging; versioned records (and
+ * malformed or unparseable files) are checked strictly against `outcomeSchema`.
+ */
+function checkOutcomeFile(gate: GateState, file: string): void {
+  const text = fs.readFileSync(file, "utf8");
+  let parsed: unknown;
+  try {
+    parsed = YAML.parse(text);
+  } catch (err) {
+    gate.findings.push(`${file}: invalid YAML: ${(err as Error).message}`);
+    return;
+  }
+  if (
+    typeof parsed === "object" &&
+    parsed !== null &&
+    !Array.isArray(parsed) &&
+    (parsed as Record<string, unknown>).version === undefined
+  ) {
+    gate.legacyOutcomes += 1;
+    return;
+  }
+  reportFindings(gate, schemaFindings(text, file, outcomeSchema));
+}
+
 /** One file through the shared check list. */
 async function checkKind(
   gate: GateState,
   file: string,
   kind: Parameters<typeof fileFindings>[0]["kind"],
 ): Promise<void> {
+  if (kind === "outcome") {
+    checkOutcomeFile(gate, file);
+    return;
+  }
   reportFindings(
     gate,
     await fileFindings({
@@ -314,6 +346,7 @@ export async function schemaCheck(roots: {
     findings: [],
     missing: [],
     checked: 0,
+    legacyOutcomes: 0,
     taskConfig: { taskTypes: {}, flows: {} },
   };
   const artifactRoot =
@@ -343,6 +376,11 @@ export async function schemaCheck(roots: {
       : `tree ${treeRoot}, artifacts ${artifactRoot}`;
   const out = [
     `schema-check: ${gate.checked} schema-enforced file(s) valid under ${scope}`,
+    ...(gate.legacyOutcomes > 0
+      ? [
+          `schema-check: ${gate.legacyOutcomes} legacy unversioned outcome file(s) skipped (not judged)`,
+        ]
+      : []),
     ...gate.missing.map((entry) => `schema-check: not present: ${entry}`),
   ];
   return { code: gate.findings.length > 0 ? 1 : 0, out, err: gate.findings };

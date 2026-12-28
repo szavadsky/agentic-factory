@@ -50,7 +50,6 @@ describe("task contract", () => {
                 concerns: [
                   {
                     kind: "risk",
-                    calibration: "architect",
                     text: "further gain limited by the serial gate",
                   },
                 ],
@@ -121,7 +120,6 @@ describe("task contract", () => {
                 concerns: [
                   {
                     kind: "choice",
-                    calibration: "architect",
                     text: DEVIATION,
                   },
                 ],

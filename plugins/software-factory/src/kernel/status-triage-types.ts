@@ -5,14 +5,13 @@ import type { DrainSignal } from "./signals.js";
 import type { Concern, ConcernId, SteerRoute } from "./types.js";
 
 /**
- * One open concern the default view lists: no FYI notes, no debt the kernel
- * closed or the plan owns, and no concern a checker or merged follow-up
- * answered. Debt entries keep the id a `debtClosed` names.
+ * One open concern the default view lists: no debt the kernel closed or the
+ * plan owns, and no concern a checker or merged follow-up answered. Debt
+ * entries keep the id a `debtClosed` names.
  */
 export interface StatusOpenConcern {
   id?: ConcernId;
   kind: Concern["kind"] | "forward";
-  calibration: Concern["calibration"];
   text: string;
   evidence?: string;
   /** `slug step rN` of the record that raised it. */

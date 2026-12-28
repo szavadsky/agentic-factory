@@ -11,7 +11,6 @@ import type {
 import {
   closedDebtLines,
   concernLines,
-  ownerRemarkableLines,
   summaryParkedByKind,
   summaryRemarks,
   unansweredSteerLines,
@@ -52,7 +51,6 @@ export async function summaryRemarkFacts(
   recs: StepRecord[],
   budgetStop: string | undefined,
 ): Promise<SummaryRemarkFacts> {
-  const ownerRemarkable = ownerRemarkableLines(recs);
   const unanswered = await unansweredSteerLines(store);
   const remarks = summaryRemarks(input, architect, recs, budgetStop);
   const assumed = concernLines(
@@ -62,7 +60,6 @@ export async function summaryRemarkFacts(
   const debtOpened = concernLines(recs, "debt");
   const debtClosed = closedDebtLines(recs);
   return {
-    ownerRemarkable,
     unanswered,
     remarks,
     assumed,

@@ -7,7 +7,6 @@ import { taskFile, withTmp, writeFile } from "../helpers/validate.js";
 
 const CONCERN = {
   kind: "risk",
-  calibration: "architect",
   text: "auth leaks across layers",
 } as const;
 const ID = recordedConcernId(CONCERN);

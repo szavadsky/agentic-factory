@@ -292,7 +292,7 @@ describe("separate hold on a tester concern", () => {
       );
       expect(raised).toHaveLength(1);
       expect(raised[0]?.outcome?.concerns).toMatchObject([
-        { calibration: "architect", evidence: SEPARATE_CONCERN_ID },
+        { evidence: SEPARATE_CONCERN_ID },
       ]);
       // A later pass does not hold the concern again.
       await writeTask(runtime, separateFeatureTask("feat-c"));

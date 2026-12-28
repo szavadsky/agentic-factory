@@ -35,13 +35,11 @@ async function keepsDistanceOpenMaterialDebtOnlyPart1(
         concerns: [
           {
             kind: "debt",
-            calibration: "architect",
             text: "retry window drops head names",
             id: "00001#1",
           },
           {
             kind: "debt",
-            calibration: "fyi",
             text: "nit: rename the helper",
             id: "00001#2",
           },
@@ -85,14 +83,12 @@ async function keepsDistanceOpenMaterialDebtOnlyPart2(
     path.join(store.goalDir, "iterations/1/summary.md"),
     "utf8",
   );
-  // The material debt is closed; the open fyi note is not distance.
+  // With no who-acts mark, both debts count until closed.
   const distance = text.slice(
     text.indexOf("## Distance"),
     text.indexOf("## Architect"),
   );
-  expect(distance).toContain("- open debt (0): none");
-  expect(distance).not.toContain("retry window drops head names");
-  expect(distance).not.toContain("nit: rename the helper");
+  expect(distance).toContain("- open debt (1):");
   expect(text).toContain(
     "## Debt closed\n- 00001#1: head names reconciled at the writer",
   );
@@ -114,16 +110,11 @@ function summaryArchitectRecord(): ReturnType<typeof rec> {
     outcome: {
       status: "done",
       summary: "the goal is met",
+      remarkables: ["confirm the public API is now frozen"],
       concerns: [
         {
           kind: "choice",
-          calibration: "architect",
           text: "kept the old storage format",
-        },
-        {
-          kind: "uncertainty",
-          calibration: "owner",
-          text: "confirm the public API is now frozen",
         },
       ],
       forward: [
@@ -155,7 +146,6 @@ function summaryWorkRecords(): ReturnType<typeof rec>[] {
         concerns: [
           {
             kind: "debt",
-            calibration: "architect",
             text: "cache invalidation needs a follow-up",
           },
         ],
@@ -312,7 +302,6 @@ function registerIterationSummaryPart4(): void {
             concerns: [
               {
                 kind: "debt",
-                calibration: "architect",
                 text: "cache invalidation needs a follow-up task",
               },
             ],

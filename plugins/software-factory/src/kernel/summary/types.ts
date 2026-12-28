@@ -58,7 +58,6 @@ export interface SummaryTaskFacts {
 
 /** The remark/assumption/debt lines one summary renders. */
 export interface SummaryRemarkFacts {
-  ownerRemarkable: string[];
   unanswered: string[];
   remarks: string[];
   assumed: string[];

@@ -130,9 +130,7 @@ function summarizeSpikeProposals(input: ContextPackInput): string {
 }
 
 function summarizeForwarded(input: ContextPackInput): string {
-  const owner = input.forwarded.filter((c) => c.calibration === "owner").length;
-  const architect = input.forwarded.length - owner;
-  return `${input.forwarded.length} forwarded ${input.forwarded.length === 1 ? "concern" : "concerns"} (${owner} owner, ${architect} architect)`;
+  return `${input.forwarded.length} forwarded ${input.forwarded.length === 1 ? "concern" : "concerns"}`;
 }
 
 function summarizeInfra(input: ContextPackInput): string {

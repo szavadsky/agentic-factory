@@ -192,7 +192,6 @@ function scriptBoundaryI2Report(ctx: SagaBoundaryCtx): void {
           concerns: [
             {
               kind: "risk",
-              calibration: "architect",
               text: ALPHA_BRIEF,
               evidence: "alpha.txt:1",
             },

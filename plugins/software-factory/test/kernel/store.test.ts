@@ -198,12 +198,13 @@ function registerCreateFolderStorePart5(): void {
       forward: [],
     };
     const finished = await turn.finish({ stop: { kind: "done" }, outcome });
+    const stored = { version: 2 as const, ...outcome };
 
     expect(finished.seq).toBe(1);
     expect(finished.endedAt).toMatch(/^\d{4}-\d{2}-\d{2}T/);
     expect(finished.stop).toEqual({ kind: "done" });
-    expect(finished.outcome).toEqual(outcome);
-    expect(await readYaml(turn.outcomePath)).toEqual(outcome);
+    expect(finished.outcome).toEqual(stored);
+    expect(await readYaml(turn.outcomePath)).toEqual(stored);
 
     const endRaw = fs.readFileSync(path.join(turn.dir, "end.yaml"), "utf8");
     expect(endRaw).not.toContain("undefined");
@@ -215,7 +216,7 @@ function registerCreateFolderStorePart5(): void {
     }>(path.join(turn.dir, "end.yaml"));
     expect(end.endedAt).toBe(finished.endedAt!);
     expect(end.stop).toEqual({ kind: "done" });
-    expect(end.outcome).toEqual(outcome);
+    expect(end.outcome).toEqual(stored);
 
     expect(
       fs.readdirSync(turn.dir).filter((name) => name.includes(".tmp")),
@@ -227,7 +228,7 @@ function registerCreateFolderStorePart5(): void {
     const records = await store.listRecords();
     expect(records).toHaveLength(1);
     expect(records[0]!.endedAt).toBe(finished.endedAt!);
-    expect(records[0]!.outcome).toEqual(outcome);
+    expect(records[0]!.outcome).toEqual({ ...stored, remarkables: [] });
   });
 }
 
@@ -250,7 +251,7 @@ function registerCreateFolderStorePart6(): void {
     const listed = await store.listRecords();
     expect(listed.map((r) => r.seq)).toEqual([1, 2]);
     expect(listed[1]!.step).toBe("review");
-    expect(second.outcome).toEqual(reviewOutcome);
+    expect(second.outcome).toEqual({ version: 2, ...reviewOutcome });
     expect(second.endedAt!).toMatch(/^\d{4}-\d{2}-\d{2}T/);
 
     fs.mkdirSync(
@@ -324,7 +325,7 @@ function registerCreateFolderStorePart8(): void {
 
       const records = await store.listRecords();
       expect(records).toHaveLength(1);
-      expect(records[0]!.outcome).toEqual(rewritten);
+      expect(records[0]!.outcome).toEqual({ ...rewritten, remarkables: [] });
     },
   );
 
@@ -374,9 +375,7 @@ function registerCreateFolderStorePart10(): void {
     const concernsOnlyOutcome = {
       status: "done",
       summary: "concerns only",
-      concerns: [
-        { kind: "debt" as const, calibration: "fyi" as const, text: "fixme" },
-      ],
+      concerns: [{ kind: "debt" as const, text: "fixme" }],
     };
     await writeYamlAtomic(turn2.outcomePath, concernsOnlyOutcome);
 
@@ -408,11 +407,10 @@ function registerCreateFolderStorePart11(): void {
       concerns: [
         {
           kind: "debt",
-          calibration: "architect",
           text: "first",
           id: "agent-written#7",
         },
-        { kind: "risk", calibration: "owner", text: "second" },
+        { kind: "risk", text: "second" },
       ],
       forward: [],
     });
@@ -438,7 +436,7 @@ function registerCreateFolderStorePart12(): void {
       outcome: {
         status: "done",
         summary: "script outcome",
-        concerns: [{ kind: "debt", calibration: "fyi", text: "left a shim" }],
+        concerns: [{ kind: "debt", text: "left a shim" }],
         forward: [],
       },
     });

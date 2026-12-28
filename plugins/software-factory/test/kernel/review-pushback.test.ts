@@ -19,13 +19,11 @@ const OTHER_TEXT = "cache eviction threshold is unclear";
 const REASON = "the retry window is bounded by maxHeadNames in config";
 const DISPUTED = {
   kind: "risk",
-  calibration: "architect",
   text: DISPUTED_TEXT,
   evidence: "src/retry.ts:10",
 };
 const OTHER = {
   kind: "uncertainty",
-  calibration: "architect",
   text: OTHER_TEXT,
   evidence: "src/cache.ts:4",
 };
@@ -96,9 +94,7 @@ describe("review pushback formatting", () => {
     });
     const text = formatReviewFindings(review);
     expect(text).toContain("1. src/retry.ts:10 needs a test");
-    expect(text).toContain(
-      `2. [risk/architect] ${DISPUTED_TEXT} (src/retry.ts:10)`,
-    );
+    expect(text).toContain(`2. [risk] ${DISPUTED_TEXT} (src/retry.ts:10)`);
     expect(text).not.toContain(OTHER_TEXT);
     const dispositions = formatFixDispositions(
       outcome({
@@ -112,7 +108,7 @@ describe("review pushback formatting", () => {
     );
     expect(dispositions).toContain("- finding 1: test added");
     expect(dispositions).toContain(
-      `- finding 2 (concern [risk/architect] ${DISPUTED_TEXT} (src/retry.ts:10)): ${REASON}`,
+      `- finding 2 (concern [risk] ${DISPUTED_TEXT} (src/retry.ts:10)): ${REASON}`,
     );
   });
 });
@@ -151,7 +147,6 @@ describe("review pushback dispositions", () => {
         reviewResult(4, "approve", [
           {
             kind: "risk",
-            calibration: "architect",
             text: "an unrelated concern",
             dismiss: "immaterial",
           },
@@ -273,10 +268,10 @@ describe("review pushback prompts", () => {
       "review",
     );
     expect(reviewVars.prior_findings).toContain(
-      `2. [risk/architect] ${DISPUTED_TEXT} (src/retry.ts:10)`,
+      `2. [risk] ${DISPUTED_TEXT} (src/retry.ts:10)`,
     );
     expect(reviewVars.fix_dispositions).toContain(
-      `- finding 2 (concern [risk/architect] ${DISPUTED_TEXT} (src/retry.ts:10)): ${REASON}`,
+      `- finding 2 (concern [risk] ${DISPUTED_TEXT} (src/retry.ts:10)): ${REASON}`,
     );
     const implementVars = promptVars(
       runtime,
@@ -288,9 +283,7 @@ describe("review pushback prompts", () => {
       undefined,
       "implement",
     );
-    expect(implementVars.findings).toContain(
-      `2. [risk/architect] ${DISPUTED_TEXT}`,
-    );
+    expect(implementVars.findings).toContain(`2. [risk] ${DISPUTED_TEXT}`);
   });
 
   it("keeps the pushback reply in the next review prompt after a same-round gate-fix turn", () => {
@@ -317,10 +310,10 @@ describe("review pushback prompts", () => {
       "review",
     );
     expect(reviewVars.prior_findings).toContain(
-      `2. [risk/architect] ${DISPUTED_TEXT} (src/retry.ts:10)`,
+      `2. [risk] ${DISPUTED_TEXT} (src/retry.ts:10)`,
     );
     expect(reviewVars.fix_dispositions).toContain(
-      `- finding 2 (concern [risk/architect] ${DISPUTED_TEXT} (src/retry.ts:10)): ${REASON}`,
+      `- finding 2 (concern [risk] ${DISPUTED_TEXT} (src/retry.ts:10)): ${REASON}`,
     );
     expect(reviewVars.fix_dispositions).not.toContain("fixed typecheck");
   });
@@ -370,11 +363,9 @@ describe("review pushback prompts", () => {
       undefined,
       "review",
     );
-    expect(reviewVars.prior_findings).toContain(
-      `2. [risk/architect] ${DISPUTED_TEXT}`,
-    );
+    expect(reviewVars.prior_findings).toContain(`2. [risk] ${DISPUTED_TEXT}`);
     expect(reviewVars.fix_dispositions).toContain(
-      `finding 2 (concern [risk/architect] ${DISPUTED_TEXT} (src/retry.ts:10)): ${REASON}`,
+      `finding 2 (concern [risk] ${DISPUTED_TEXT} (src/retry.ts:10)): ${REASON}`,
     );
     expect(reviewVars.fix_dispositions).not.toMatch(
       /retry window drops head names[^\n]*added the qa assert/,
@@ -401,7 +392,6 @@ describe("review pushback prompts", () => {
           concerns: [
             {
               kind: "uncertainty",
-              calibration: "architect",
               text: "qa concern text",
               evidence: "src/x.ts:1",
             },

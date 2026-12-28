@@ -11,13 +11,11 @@ const DISPUTED_TEXT = "retry window drops head names";
 const REASON = "the retry window is bounded by maxHeadNames in config";
 const DISPUTED = {
   kind: "risk",
-  calibration: "architect",
   text: DISPUTED_TEXT,
   evidence: "src/retry.ts:10",
 };
 const OTHER = {
   kind: "uncertainty",
-  calibration: "architect",
   text: "cache eviction threshold is unclear",
   evidence: "src/cache.ts:4",
 };
@@ -144,7 +142,7 @@ describe("review pushback answering-turn round shift", () => {
       "review",
     );
     expect(reviewVars.fix_dispositions).toContain(
-      `- finding 2 (concern [risk/architect] ${DISPUTED_TEXT} (src/retry.ts:10)): ${REASON}`,
+      `- finding 2 (concern [risk] ${DISPUTED_TEXT} (src/retry.ts:10)): ${REASON}`,
     );
   });
 

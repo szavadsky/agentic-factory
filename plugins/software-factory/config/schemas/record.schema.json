@@ -1233,6 +1233,10 @@
     "outcome": {
       "type": "object",
       "properties": {
+        "version": {
+          "type": "number",
+          "const": 2
+        },
         "status": {
           "type": "string",
           "enum": [
@@ -1245,6 +1249,13 @@
         "summary": {
           "type": "string"
         },
+        "remarkables": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
         "concerns": {
           "type": "array",
           "items": {
@@ -1256,16 +1267,9 @@
                   "debt",
                   "risk",
                   "uncertainty",
+                  "plan",
                   "choice",
                   "upscope"
-                ]
-              },
-              "calibration": {
-                "type": "string",
-                "enum": [
-                  "fyi",
-                  "architect",
-                  "owner"
                 ]
               },
               "text": {
@@ -1284,11 +1288,13 @@
               "id": {
                 "type": "string",
                 "minLength": 1
+              },
+              "open": {
+                "type": "boolean"
               }
             },
             "required": [
               "kind",
-              "calibration",
               "text"
             ]
           }

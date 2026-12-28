@@ -37,7 +37,6 @@ function raised(
       concerns: [
         {
           kind: "risk",
-          calibration: "architect",
           text: TEXT,
           evidence: "src/retry.ts:10",
           ...patch,
@@ -61,7 +60,6 @@ function reviewDismiss(
       concerns: [
         {
           kind: "risk",
-          calibration: "architect",
           text: TEXT,
           dismiss: "immaterial",
           ...patch,
@@ -101,7 +99,7 @@ describe("concern identity", () => {
     expect(openConcerns(records)[0]?.occurrences).toBe(2);
   });
 
-  it("keeps a forward line as one architect-calibrated undisposed concern", () => {
+  it("keeps a forward line as one undisposed concern", () => {
     const records = [
       rec(1, {
         slug: "alpha",
@@ -122,7 +120,6 @@ describe("concern identity", () => {
     ];
     const undisposed = undisposedConcerns(records);
     expect(undisposed).toHaveLength(1);
-    expect(undisposed[0]?.calibration).toBe("architect");
     expect(undisposed[0]?.occurrences).toBe(2);
     // The pack forwards it and the PM judges it like any other concern.
     expect(forwardedConcerns(records).map((c) => c.text)).toEqual([
@@ -231,7 +228,6 @@ function gateRaised(seq: number, check: CheckResult): StepRecord {
       concerns: [
         {
           kind: "risk",
-          calibration: "architect",
           text: "slow gate e2e is red",
           evidence: "e2e",
         },
@@ -387,7 +383,6 @@ describe("legacy HEAD-written store", () => {
         concerns: [
           {
             kind: "debt",
-            calibration: "architect",
             text: "the shim hides the retry clock",
             evidence: "src/shim.ts",
             id: "00001#1",

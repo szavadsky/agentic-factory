@@ -271,7 +271,6 @@ function packInput(): ContextPackInput {
       {
         id: "r1#1",
         text: "tidy the register",
-        calibration: "architect",
         source: "alpha implement r1",
         iteration: 1,
         seq: 1,

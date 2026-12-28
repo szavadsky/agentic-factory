@@ -48,7 +48,7 @@ function scriptFlows(
   hooks: {
     betaGate?: Promise<void>;
     onImplement?: (slug: string) => void;
-    alphaConcern?: { kind: string; calibration: string; text: string };
+    alphaConcern?: { kind: string; text: string };
   },
   seen: { betaStarted: boolean; betaDone: boolean; gammaStarted: boolean },
 ): void {
@@ -120,7 +120,6 @@ describe("mid-iteration concern disposition", () => {
             betaGate,
             alphaConcern: {
               kind: "risk",
-              calibration: "architect",
               text: CONCERN_TEXT,
             },
           },
@@ -215,7 +214,6 @@ describe("mid-iteration concern disposition", () => {
           {
             alphaConcern: {
               kind: "risk",
-              calibration: "architect",
               text: CONCERN_TEXT,
             },
           },
@@ -372,7 +370,6 @@ describe("background concern PM turns at wave end", () => {
             concerns: [
               {
                 kind: "upscope",
-                calibration: "architect",
                 text: upscopeText,
               },
             ],

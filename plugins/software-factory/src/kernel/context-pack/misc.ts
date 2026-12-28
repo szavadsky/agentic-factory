@@ -27,7 +27,6 @@ function toForwarded(
   return {
     id: concern.id,
     source: concern.source,
-    calibration: concern.calibration,
     kind: concern.kind,
     text: concern.text,
     evidence: concern.evidence,
@@ -59,11 +58,11 @@ function refsById(
  * disposition that closes it, whether or not a lower authority has judged
  * it yet. Deduplicated by identity (kind + normalized text, gate + test for
  * failing checks): the same concern raised every round is one line with a
- * count and its raisers; an owner calibration outranks an architect one.
- * FYI entries and debt-kind concerns do not travel here; the debt register
- * owns debt. Disposed concerns never travel: one answered by the checker,
- * folded into an open task, closed by the PM, mechanically closed by a
- * merged owner or a green goal-head gate is excluded. Legacy exits
+ * count and its raisers. Legacy fyi entries and debt-kind concerns do not
+ * travel here; the debt register owns debt. Disposed concerns never travel:
+ * one answered by the checker, folded into an open task, closed by the PM,
+ * mechanically closed by a merged owner or a green goal-head gate is
+ * excluded. Legacy exits
  * (evidence-based ids, ingest ids, hold files) resolve to the same
  * identities. Without an audience, every record counts: the depth-1 pack's
  * single architect. The queue is not architect delivery: `funnelSections`
@@ -86,7 +85,7 @@ export function partitionConcerns(
   const refs = refsById(aliases);
   const open: ForwardedConcern[] = [];
   for (const concern of concerns.values()) {
-    if (concern.kind === "debt" || concern.calibration === "fyi") continue;
+    if (concern.kind === "debt" || concern.open === false) continue;
     const disposition = dispositions.get(concern.id);
     if (
       disposition?.kind === "task" ||

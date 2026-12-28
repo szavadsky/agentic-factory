@@ -145,7 +145,6 @@ function registerFixDispositionsCarryPart4(): void {
             concerns: [
               {
                 kind: "risk",
-                calibration: "architect",
                 text: "null check may race retries",
                 evidence: "src/x.ts:41",
               },
@@ -178,7 +177,7 @@ function registerFixDispositionsCarryPart4(): void {
         "review",
       );
       expect(vars.fix_dispositions).toContain(
-        "- finding 2 (concern [risk/architect] null check may race retries (src/x.ts:41)): guarded by the retry bound at src/x.ts:52",
+        "- finding 2 (concern [risk] null check may race retries (src/x.ts:41)): guarded by the retry bound at src/x.ts:52",
       );
     } finally {
       cleanupFlowRepo(repo);

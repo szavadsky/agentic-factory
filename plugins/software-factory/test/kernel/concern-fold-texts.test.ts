@@ -49,7 +49,6 @@ function gateRaised(check: CheckResult): StepRecord {
       concerns: [
         {
           kind: "risk",
-          calibration: "architect",
           text: "slow gate e2e is red",
           evidence: "e2e",
         },
@@ -88,7 +87,6 @@ function raised(patch: Record<string, unknown> = {}): StepRecord {
       concerns: [
         {
           kind: "risk",
-          calibration: "architect",
           text: TEXT,
           evidence: "src/retry.ts:10",
           ...patch,
@@ -315,7 +313,6 @@ describe("legacy hold blocking", () => {
         concerns: [
           {
             kind: "risk",
-            calibration: "architect",
             text: TEXT,
             dismiss: "immaterial",
           },
@@ -353,7 +350,6 @@ function risk(
 ): Record<string, unknown> {
   return {
     kind: "risk",
-    calibration: "architect",
     text,
     evidence,
     ...patch,
@@ -444,9 +440,9 @@ describe("author concern handoff", () => {
     const text = authorConcerns(records, "alpha", AUTHOR_FLOW, [alpha, beta]);
     expect(text).toBe(
       [
-        `- [risk/architect] ${REOPEN_TEXT} (cache.ts:99) — implement r2`,
-        `- [risk/architect] ${OPEN_TEXT} (retry.ts:10) — implement r1`,
-        `- [risk/architect] ${OWNED_TEXT} (drain.ts:4) — implement r1`,
+        `- [risk] ${REOPEN_TEXT} (cache.ts:99) — implement r2`,
+        `- [risk] ${OPEN_TEXT} (retry.ts:10) — implement r1`,
+        `- [risk] ${OWNED_TEXT} (drain.ts:4) — implement r1`,
       ].join("\n"),
     );
     expect(text).not.toContain(CLOSED_TEXT);
@@ -478,7 +474,7 @@ describe("author concern handoff", () => {
     } as unknown as KernelRuntime;
     const vars = promptVars(runtime, alpha, "/wt", [record], 2, AUTHOR_FLOW);
     expect(vars.prior_concerns).toBe(
-      `- [risk/architect] ${OWNED_TEXT} (drain.ts:4) — implement r1`,
+      `- [risk] ${OWNED_TEXT} (drain.ts:4) — implement r1`,
     );
   });
 });

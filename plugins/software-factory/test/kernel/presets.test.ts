@@ -3,7 +3,10 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { makeTmp } from "../helpers/tmp.js";
-import { processConfigSchema } from "../../src/kernel/config.js";
+import {
+  loadProcessConfig,
+  processConfigSchema,
+} from "../../src/kernel/config.js";
 import { loadPrompts } from "../../src/kernel/prompts.js";
 import type { ProcessConfig, RunConfig } from "../../src/kernel/types.js";
 import { TEST_ARCHITECTURE, TEST_BOUNDARY } from "./helpers.js";
@@ -12,6 +15,7 @@ describe("presets", () => {
   presetsPart1();
   presetsPart2();
   presetsPart4();
+  presetsPart5();
   presetsPart6();
 });
 
@@ -163,6 +167,26 @@ function presetsPart4() {
       } as RunConfig;
       const lib = loadPrompts(process, os.tmpdir(), { run });
       expect(lib.render("include/rules/calibration", {})).toBe(builtinAlone);
+    }
+  });
+}
+
+function presetsPart5() {
+  it("renders shipped preset calibration without who-acts marks", () => {
+    const process = loadProcessConfig(os.tmpdir());
+    const presetNames = ["autonomous", "principal", "detailed"];
+    expect(Object.keys(process.presets ?? {})).toEqual(
+      expect.arrayContaining(presetNames),
+    );
+    for (const preset of presetNames) {
+      const lib = loadPrompts(process, os.tmpdir(), {
+        run: { preset } as RunConfig,
+      });
+      const rendered = lib.render("include/rules/calibration", {});
+      expect(rendered).toContain(`Human involvement (\`${preset}\`)`);
+      expect(rendered).toContain("remarkables");
+      expect(rendered).toContain("concerns");
+      expect(rendered).not.toMatch(/\bowner\b/i);
     }
   });
 }

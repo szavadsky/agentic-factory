@@ -3,7 +3,7 @@
 import { deriveConcerns, isConcernDismissed } from "../concern-dispositions.js";
 import type { ConcernDisposition } from "../concern-disposition-types.js";
 import { quotes } from "../text-match.js";
-import type { Concern, ConcernId, StepRecord, TaskFile } from "../types.js";
+import type { ConcernId, StepRecord, TaskFile } from "../types.js";
 import type { DebtPartition, OpenDebt } from "./types.js";
 
 function normalizeDebtText(text: string): string {
@@ -105,7 +105,6 @@ export function partitionDebts(
       ...(concern.firstIngestId ? { id: concern.firstIngestId } : {}),
       text: concern.firstText,
       ...(concern.firstEvidence ? { evidence: concern.firstEvidence } : {}),
-      calibration: concern.firstCalibration as Concern["calibration"],
       source: concern.firstSource,
       iteration: concern.firstIteration,
       seq: concern.firstSeq,
@@ -121,7 +120,7 @@ export function partitionDebts(
 }
 
 /**
- * Every open debt-kind concern, any calibration, deduplicated by text and
+ * Every open debt-kind concern, deduplicated by text and
  * carrying the id of the record that first raised it. A debt a task owns while
  * it is open is handled below and not listed; `partitionDebts` names it.
  */
@@ -133,9 +132,9 @@ export function openDebts(
   return partitionDebts(records, plan, tasks).open;
 }
 
-/** The open debts the summary's distance reports: architect/owner calibration. */
+/** Every open debt-kind concern, deduplicated by text and carrying the id of the record that first raised it. */
 export function materialOpenDebts(records: readonly StepRecord[]): OpenDebt[] {
-  return openDebts(records).filter((debt) => debt.calibration !== "fyi");
+  return openDebts(records);
 }
 
 /** The ids ingest assigned to debt concerns; a `debtClosed` id must name one. */

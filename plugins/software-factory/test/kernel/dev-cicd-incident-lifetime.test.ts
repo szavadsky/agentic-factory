@@ -13,7 +13,6 @@ import { script, task } from "./helpers.js";
 const TASKS = [task("dev-1"), task("dev-2")];
 const ESCALATED_CONCERN = {
   kind: "risk" as const,
-  calibration: "architect" as const,
   text: `failing CI/CD concern still open after repair cicd-repair-1 closed parked: ${SUMMARY}`,
 };
 

@@ -135,7 +135,6 @@ function registerSameLaunchUpscope(): void {
               concerns: [
                 {
                   kind: "risk",
-                  calibration: "architect",
                   text: concernText,
                   evidence: "solo.txt",
                 },
@@ -207,7 +206,7 @@ function registerSameLaunchUpscope(): void {
         expect(pack).toContain("- branch: factory-task/demo/solo");
         expect(pack).toContain(`- worktree: ${implementerWorktree}`);
         expect(pack).toContain(`- head: ${branchTip}`);
-        expect(pack).toContain(`[architect/risk] ${concernText} (solo.txt)`);
+        expect(pack).toContain(`[risk] ${concernText} (solo.txt)`);
       } finally {
         cleanupGoal(goal);
       }

@@ -33,7 +33,6 @@ describe("gate-identity-ledger: holds read failures", () => {
 
       const concern: Concern = {
         kind: "risk",
-        calibration: "architect",
         text: "slow gate e2e is red",
         evidence: "e2e",
       };

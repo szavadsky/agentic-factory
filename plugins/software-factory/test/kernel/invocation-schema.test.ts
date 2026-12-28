@@ -85,7 +85,7 @@ function enumOf(node: SchemaObj | undefined): unknown[] {
 }
 
 function concern(extra: SchemaObj = {}): SchemaObj {
-  return { kind: "debt", calibration: "fyi", text: "x", ...extra };
+  return { kind: "debt", text: "x", ...extra };
 }
 
 function note(path: string, message: string): string {

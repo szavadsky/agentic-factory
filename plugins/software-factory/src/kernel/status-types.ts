@@ -111,7 +111,7 @@ export interface StatusDocument {
   recordedConcerns: number;
   /** Last pack's measured bytes from the latest record that stamped one; absent before any pack turn. */
   packBytes?: number;
-  /** Open, non-FYI concerns: what the dashboard's default view lists. */
+  /** Open concerns: what the dashboard's default view lists. */
   openConcerns: StatusOpenConcern[];
   /** Repeats coalesced to owned CI/CD incidents: source and disposition stay visible. */
   cicdCoalesced?: CoalescedCicdConcern[];

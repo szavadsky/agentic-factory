@@ -194,9 +194,7 @@ describe("status readers under a duplicate seq", () => {
       rec(3, {
         step,
         outcome: outcome({
-          concerns: [
-            { kind: "risk", calibration: "architect", text, evidence: step },
-          ],
+          concerns: [{ kind: "risk", text, evidence: step }],
         }),
       });
     const a = concernTwin("implement", "twin-a debt");
@@ -246,14 +244,14 @@ describe("status readers under a duplicate seq", () => {
     const a = rec(3, {
       step: "implement",
       outcome: outcome({
-        concerns: [{ kind: "risk", calibration: "owner", text: "twin-a" }],
+        concerns: [{ kind: "risk", text: "twin-a" }],
       }),
     });
     const b = rec(3, {
       step: "review",
       startedAt: new Date(500).toISOString(),
       outcome: outcome({
-        concerns: [{ kind: "risk", calibration: "owner", text: "twin-b" }],
+        concerns: [{ kind: "risk", text: "twin-b" }],
       }),
     });
     const windowed = windowRecords([rec(1), a, b], { kind: "seq", seq: 3 });

@@ -71,7 +71,7 @@ describe("record outcome paths", () => {
     await writeYamlAtomic(path.join(turn.dir, "outcome.yaml"), legacy);
 
     const [record] = await store.listRecords();
-    expect(record!.outcome).toEqual(legacy);
+    expect(record!.outcome).toEqual({ ...legacy, remarkables: [] });
     expect(store.records.file(record!, "outcome.yaml")).toBe(
       path.join(turn.dir, "outcome.yaml"),
     );

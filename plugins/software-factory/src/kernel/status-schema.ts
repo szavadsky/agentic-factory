@@ -26,11 +26,11 @@ const concernKindSchema = z.enum([
   "debt",
   "risk",
   "uncertainty",
+  "plan",
   "choice",
   "upscope",
   "forward",
 ]);
-const calibrationSchema = z.enum(["fyi", "architect", "owner"]);
 const steerStateSchema = z.enum(["waiting", "routed", "answered", "processed"]);
 
 const taskSchema = z
@@ -53,7 +53,6 @@ const openConcernSchema = z
   .object({
     id: z.string().optional(),
     kind: concernKindSchema,
-    calibration: calibrationSchema,
     text: z.string(),
     evidence: z.string().optional(),
     source: z.string(),

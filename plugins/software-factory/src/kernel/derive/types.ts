@@ -1,7 +1,7 @@
 /** Shapes the derivation reads out of records and returns to callers. */
 
 import type { reduceTask } from "../derive-task.js";
-import type { Concern, ConcernId } from "../types.js";
+import type { ConcernId } from "../types.js";
 
 /** One debt-kind concern the kernel recorded, with the id ingest assigned it. */
 export interface OpenDebt {
@@ -9,7 +9,6 @@ export interface OpenDebt {
   id?: ConcernId;
   text: string;
   evidence?: string;
-  calibration: Concern["calibration"];
   /** `slug step rN` of the first record that raised it. */
   source: string;
   iteration: number;

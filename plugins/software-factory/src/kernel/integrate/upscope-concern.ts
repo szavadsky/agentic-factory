@@ -174,9 +174,7 @@ export async function recordUpscopeRemainder(
       outcome: {
         status: "done",
         summary: text,
-        concerns: [
-          { kind: "upscope", calibration: "architect", text, evidence },
-        ],
+        concerns: [{ kind: "upscope", text, evidence }],
         forward: [],
       },
     },

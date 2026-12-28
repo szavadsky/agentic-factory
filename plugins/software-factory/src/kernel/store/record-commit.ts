@@ -8,6 +8,7 @@ import { readYaml, writeYamlAtomic } from "../../core/records/io.js";
 import { errorMessage } from "../../core/text.js";
 import { makeCause } from "../cause.js";
 import { withoutTestRuntimes } from "../test-runtimes.js";
+import { OUTCOME_CONTRACT_VERSION } from "../types/outcome.js";
 import type { RecordEnd, StepRecord } from "../types.js";
 import { stripRecordIdentity } from "./record-identity.js";
 
@@ -192,11 +193,23 @@ export async function commitRecordEnd(
     try {
       await unsealRecord(dir, sealTarget);
       const { cleaned } = stripRecordIdentity(end);
+      // Stamp the outcome contract version on newly written records so the
+      // schema gate distinguishes them from unversioned legacy records.
+      const versioned: RecordEnd =
+        cleaned.outcome !== undefined && cleaned.outcome.version === undefined
+          ? {
+              ...cleaned,
+              outcome: {
+                version: OUTCOME_CONTRACT_VERSION,
+                ...cleaned.outcome,
+              },
+            }
+          : cleaned;
       // Per-test runtime maps are kept only for steps that run tests.
       const settledEnd =
-        !opts.filterChecks || !cleaned.checks
-          ? cleaned
-          : { ...cleaned, checks: withoutTestRuntimes(cleaned.checks) };
+        !opts.filterChecks || !versioned.checks
+          ? versioned
+          : { ...versioned, checks: withoutTestRuntimes(versioned.checks) };
       if (opts.writeOutcomeFile && opts.outcomePath && settledEnd.outcome) {
         await writeYamlAtomic(opts.outcomePath, settledEnd.outcome);
       }

@@ -29,7 +29,6 @@ export const disposition: CicdIncidentDisposition = {
 
 export const ESCALATION_CONCERN: RecordedConcern = {
   kind: "risk",
-  calibration: "architect",
   text: `failing CI/CD concern still open after repair cicd-repair-1 closed parked: ${SUMMARY}`,
 };
 

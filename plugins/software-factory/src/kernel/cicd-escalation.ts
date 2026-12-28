@@ -44,7 +44,6 @@ export async function writeDueCicdEscalations(
       .join("; ");
     const concern: Concern = {
       kind: "risk",
-      calibration: "architect",
       text,
       evidence,
     };

@@ -436,11 +436,14 @@ describe("prompts: outcome example scalars", () => {
       "finding",
       "planLine",
       "reason",
+      "remarkables",
       "reply",
       "summary",
       "text",
     ]) {
-      expect(text, `${field} is not a block scalar`).toContain(`${field}: |-`);
+      expect(text, `${field} is not a block scalar`).toMatch(
+        new RegExp(`${field}:(?: \\|-|\\n\\s+- \\|-)`),
+      );
     }
     // A sequence of prose renders each item as its own block scalar.
     expect(text).toMatch(/findings:\n\s+- \|-/);
@@ -448,7 +451,6 @@ describe("prompts: outcome example scalars", () => {
     for (const plain of [
       "status: done",
       "kind: debt",
-      "calibration: architect",
       "verdict: approve",
       "upscope: no",
       "steer: s1",
@@ -456,5 +458,6 @@ describe("prompts: outcome example scalars", () => {
     ]) {
       expect(text, `${plain} is not plain`).toContain(plain);
     }
+    expect(text).not.toContain("calibration:");
   });
 });

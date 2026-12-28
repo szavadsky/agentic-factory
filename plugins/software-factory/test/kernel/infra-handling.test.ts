@@ -300,7 +300,6 @@ function testEscalate(): void {
         expect(escalated).toHaveLength(1);
         expect(escalated[0]?.outcome?.concerns[0]).toMatchObject({
           kind: "risk",
-          calibration: "architect",
         });
         expect(
           forwardedConcerns(records).some((concern) =>

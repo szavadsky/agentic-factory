@@ -55,7 +55,7 @@ export function openConcernBrief(
     return "none";
   const lines = concerns.map(
     (concern) =>
-      `- ${concern.id} [${concern.kind}/${concern.calibration}]: ${concern.text}${
+      `- ${concern.id} [${concern.kind}]: ${concern.text}${
         concern.evidence ? ` (${concern.evidence})` : ""
       }\n  raised by ${concern.source}`,
   );

@@ -14,11 +14,14 @@ import {
   type TaskFile,
   type TaskTypeDefinition,
 } from "./types.js";
+import type { StepOutcome } from "./types/outcome.js";
 
+export type { StepOutcome };
 export { normalizeSlug, outcomeSchema, outcomeSlugSchema };
 
 /** The shared base alone, for `any`-expectation kernel steps and configured steps with no role schema. */
-export const generalOutcomeSchema = baseOutcomeSchema.strict();
+export const generalOutcomeSchema: z.ZodType<StepOutcome> =
+  baseOutcomeSchema.strict();
 
 /** Strict implementer outcome: base + replies, CI/CD concern, change summary, and standalone upscope. */
 const implementOutcomeSchema = baseOutcomeSchema

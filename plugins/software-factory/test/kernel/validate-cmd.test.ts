@@ -141,7 +141,7 @@ async function checksDebtClosedIdAgainstRecordPart1(worktree: string) {
   );
   fs.writeFileSync(
     path.join(raise, "outcome.yaml"),
-    `${VALID_OUTCOME}verdict: approve\nconcerns: [{kind: debt, calibration: architect, text: shim in the writer}]\n`,
+    `${VALID_OUTCOME}verdict: approve\nconcerns: [{kind: debt, text: shim in the writer}]\n`,
   );
   const close = path.join(records, "00002-i1-alpha-architect-r1");
   fs.mkdirSync(close, { recursive: true });
@@ -180,7 +180,7 @@ async function checksDebtClosedIdAgainstRecordPart2(
       "status: done",
       "summary: closed its own debt",
       "decision: continue",
-      "concerns: [{kind: debt, calibration: fyi, text: shim in the reader}]",
+      "concerns: [{kind: debt, text: shim in the reader}]",
       'debtClosed: [{id: "00002-i1-alpha-architect-r1#1", reason: "shim removed"}]',
       "",
     ].join("\n"),

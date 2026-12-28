@@ -66,7 +66,7 @@ export function separateHoldConcern(owner: string): string | undefined {
     : undefined;
 }
 
-/** Ids of the concerns the tester raised that carry weight (not fyi, not debt), with latest raise seq. */
+/** Ids of the non-debt, open tester concerns, with latest raise seq. */
 function testerConcernRaises(
   records: readonly StepRecord[],
 ): Map<string, number> {
@@ -74,7 +74,7 @@ function testerConcernRaises(
   for (const record of records) {
     if (record.step !== TESTER_STEP) continue;
     for (const concern of record.outcome?.concerns ?? []) {
-      if (concern.calibration === "fyi" || concern.kind === "debt") continue;
+      if (concern.kind === "debt" || concern.open === false) continue;
       for (const id of concernIdentitiesForRecord(record, concern)) {
         raised.set(id, Math.max(raised.get(id) ?? -1, record.seq));
       }
@@ -196,7 +196,6 @@ async function liftAtCap(
     await expireHold(runtime.store, `${SEPARATE_HOLD_PREFIX}${concernId}`);
   const concern = {
     kind: "risk" as const,
-    calibration: "architect" as const,
     text: `tester concern ${concernId} held non-fix work for ${max} iteration(s) without resolving; the hold is lifted and held work resumes`,
     evidence: concernId,
   };

@@ -46,7 +46,6 @@ export async function fixture(
   });
   const concern = {
     kind: "risk" as const,
-    calibration: "architect" as const,
     text: "slow gate e2e is red",
     evidence: "e2e",
   };

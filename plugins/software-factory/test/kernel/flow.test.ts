@@ -231,7 +231,6 @@ describe("just-implement", () => {
               concerns: [
                 {
                   kind: "debt",
-                  calibration: "architect",
                   text: "retry policy is untested",
                 },
               ],

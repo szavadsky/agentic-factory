@@ -143,9 +143,7 @@ beforeAll(() => {
     "outcome.yaml": {
       status: "done",
       summary: "one finding",
-      concerns: [
-        { kind: "uncertainty", calibration: "fyi", text: "flake watch" },
-      ],
+      concerns: [{ kind: "uncertainty", text: "flake watch" }],
       forward: [],
       qa: { verdict: "changes", findings: ["gap"] },
     },
@@ -171,7 +169,7 @@ describe("factory since", () => {
       "tasks first touched (1):",
       "beta — Beta [first 00004 qa]",
       "concerns raised (1):",
-      "00004 uncertainty/fyi beta/qa: flake watch",
+      "00004 uncertainty beta/qa: flake watch",
       "qa findings (1):",
       "00004 beta: 1 finding(s) — gap",
       "merges (1):",

@@ -184,7 +184,6 @@ describe("review last call", () => {
               concerns: [
                 {
                   kind: "risk",
-                  calibration: "architect",
                   text: "last call concern",
                 },
               ],

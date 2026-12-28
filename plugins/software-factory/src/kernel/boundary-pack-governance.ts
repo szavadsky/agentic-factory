@@ -130,7 +130,6 @@ function turnBudgetConcerns(context: ConsultContext): ForwardedConcern[] {
     {
       id: TURN_BUDGET_ID,
       source: "goal archive",
-      calibration: "architect",
       kind: "risk",
       text: `turn budget over envelope: the iteration ${budget.iteration} architect re-plan turn read ${budget.cachedInputTokens} cached input tokens, over the 24.2M baseline; the archive has not shrunk the re-plan turn's context`,
       evidence: `archive/report-${context.iteration}.json${packBytes === null ? "" : ` (pack ${packBytes} bytes)`}`,

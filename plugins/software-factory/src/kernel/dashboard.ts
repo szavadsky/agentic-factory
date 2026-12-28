@@ -107,7 +107,6 @@ interface StatusView {
 interface OpenConcernRow {
   id: string | null;
   kind: string;
-  calibration: string;
   text: string;
   evidence: string | null;
   source: string;
@@ -400,7 +399,6 @@ function concernRow(concern: StatusOpenConcern): OpenConcernRow {
   return {
     id: concern.id ?? null,
     kind: concern.kind,
-    calibration: concern.calibration,
     text: concern.text,
     evidence: concern.evidence ?? null,
     source: concern.source,

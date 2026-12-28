@@ -19,7 +19,7 @@ You implement one task in one worktree. `T` is the assignment: its done-when, ed
 
 - {% include 'rules/scope' -%}
 - Run only the tests for the files your change touches: a red you caused there is yours to fix; a red elsewhere you cannot explain ships as `done` with a concern, never `failed`.
-- Questions and doubts go into the outcome, not to the owner; use the calibration filter.
+- Questions and doubts go into the outcome as concerns; the funnel decides who acts.
 
 {% include 'rules/clean-code' %}
 {% include 'rules/calibration' %}

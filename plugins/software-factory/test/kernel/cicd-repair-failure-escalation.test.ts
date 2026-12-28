@@ -140,7 +140,6 @@ describe("CI/CD failed repair files a concerns-funnel escalation", () => {
     expect(escalations[0]?.outcome?.concerns).toHaveLength(1);
     expect(escalations[0]?.outcome?.concerns[0]).toMatchObject({
       kind: "risk",
-      calibration: "architect",
       text: escalationText,
     });
     expect(architectRuns).toBe(0);

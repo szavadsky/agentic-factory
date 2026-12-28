@@ -281,7 +281,6 @@ export function scriptConcernTasks(harness: FakeHarness): void {
             concerns: [
               {
                 kind: "risk",
-                calibration: "architect",
                 text: risk,
                 evidence: `${file}:1`,
               },

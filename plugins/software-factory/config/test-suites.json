@@ -705,6 +705,7 @@
         "test/kernel/outcome-role-schemas-flow.test.ts",
         "test/kernel/outcome-role-schemas-live.test.ts",
         "test/kernel/outcome-role-schemas.test.ts",
+        "test/kernel/outcome-two-lists.test.ts",
         "test/kernel/outcome.test.ts",
         "test/kernel/presets.test.ts",
         "test/kernel/project-type-guard.test.ts",
