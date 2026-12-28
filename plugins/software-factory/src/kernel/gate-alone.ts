@@ -5,6 +5,10 @@
  */
 import type { CheckResult } from "../core/checks/types.js";
 import {
+  currentLeaseSemaphoreNames,
+  currentLeaseTokens,
+} from "../core/lease-context.js";
+import {
   acquireLease,
   LeaseAbortedError,
   LeaseWaitTimeoutError,
@@ -97,9 +101,18 @@ async function acquireGateLease(
 ): Promise<Lease | undefined> {
   if (requests.length === 0) return undefined;
   try {
+    const outerTokens = currentLeaseTokens();
     return await acquireLease(
-      { semaphores: requests, priority: 0, waitLimitMs: waitMs },
-      { signal, writeLeaseFile: true },
+      {
+        semaphores: requests,
+        priority: 0,
+        waitLimitMs: waitMs,
+      },
+      {
+        signal,
+        writeLeaseFile: true,
+        ...(outerTokens.length > 0 ? { outerTokens: [...outerTokens] } : {}),
+      },
     );
   } catch (error) {
     if (error instanceof LeaseAbortedError) throw new AcquireAborted();
@@ -126,6 +139,15 @@ async function acquireGateLease(
 }
 
 /**
+ * Gate semaphores the active enclosing lease does not already cover; those
+ * would deadlock if acquired again in-process.
+ */
+function localGateNames(names: readonly string[]): string[] {
+  const covered = currentLeaseSemaphoreNames();
+  return names.filter((name) => !covered.has(name));
+}
+
+/**
  * Runs `run` holding the gate's semaphores (both in-process and machine-wide),
  * and once more holding all of their slots when the host failed the first run
  * or the in-process semaphore wait was refused. A first run that cannot be
@@ -141,6 +163,7 @@ export async function runGateHolding(
   leaseOptions?: GateLeaseOptions,
 ): Promise<DeclaredGateRun> {
   const names = gate.semaphores ?? [];
+  const localNames = localGateNames(names);
   const leaseRequests = gateLeaseRequests(names, semaphores, leaseOptions);
   const acquireLeaseOrRelease = async (
     release: Release | undefined,
@@ -181,11 +204,14 @@ export async function runGateHolding(
   let fault: GateFirstRun | undefined;
   let permit: Release | undefined;
   try {
-    permit = await semaphores?.acquire(
-      names,
-      signal,
-      waitMs ?? GATE_SEMAPHORE_WAIT_MS,
-    );
+    permit =
+      localNames.length > 0
+        ? await semaphores?.acquire(
+            localNames,
+            signal,
+            waitMs ?? GATE_SEMAPHORE_WAIT_MS,
+          )
+        : undefined;
   } catch (error) {
     if (!(error instanceof AcquireTimeoutError)) throw error;
     fault = { summary: error.message, output: "" };
@@ -204,11 +230,14 @@ export async function runGateHolding(
   let release: Release | undefined;
   let aloneLease: Lease | undefined;
   try {
-    release = await semaphores?.acquireAll(
-      names,
-      signal,
-      waitMs ?? GATE_ALONE_WAIT_MS,
-    );
+    release =
+      localNames.length > 0
+        ? await semaphores?.acquireAll(
+            localNames,
+            signal,
+            waitMs ?? GATE_ALONE_WAIT_MS,
+          )
+        : undefined;
     aloneLease = await acquireLeaseOrRelease(release, true);
   } catch (error) {
     if (!(error instanceof AcquireTimeoutError) || !first) throw error;

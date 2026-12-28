@@ -1,0 +1,1 @@
+Kernel turns, script phases, and dev pipelines hold machine-wide semaphore leases, and nested gates recognize the parent lease by env or, with cleared env, by process ancestry so capacity is counted once.

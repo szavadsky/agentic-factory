@@ -34,7 +34,7 @@ describe("factory lease script form", () => {
       const dbPath = path.join(makeTempDir(tempDirs), "leases.sqlite");
       const script = [
         "set -eu",
-        `LEASE_ID="$(${JSON.stringify(process.execPath)} ${JSON.stringify(FACTORY_BIN)} lease acquire --semaphore script=1 --min-cores 1)"`,
+        `LEASE_ID="$(${JSON.stringify(process.execPath)} ${JSON.stringify(FACTORY_BIN)} lease acquire --semaphore script=1 --min-memory-mb 1)"`,
         'echo "HELD:$$:$LEASE_ID"',
         "read _",
         `${JSON.stringify(process.execPath)} ${JSON.stringify(FACTORY_BIN)} lease release "$LEASE_ID"`,
@@ -58,7 +58,7 @@ describe("factory lease script form", () => {
       const hold = readLeaseStoreStatus({ dbPath }).holds[0];
       expect(hold?.id).toBe(Number(idStr));
       expect(hold?.ownerPid).toBe(Number(pidStr));
-      expect(hold?.minimum?.cores).toBe(1);
+      expect(hold?.minimum?.memoryMb).toBe(1);
 
       const blockedRes = await collect(
         runFactory(
@@ -278,14 +278,14 @@ describe("factory lease script form startup ownership", () => {
       );
       spawned.push(initiator);
 
+      const config =
+        "baseBranch: main\nsemaphores:\n  - name: gate\n    max: 1\n";
       const pids: number[] = [];
       let stopServing = false;
       // Gate only the first config read: the initiator dies while acquire is
       // blocked on the FIFO, and the path becomes a regular file before that
       // read is fed, so no later read can race the writer.
       const serveConfig = async (): Promise<void> => {
-        const config =
-          "baseBranch: main\nsemaphores:\n  - name: gate\n    max: 1\n";
         while (!stopServing) {
           let fd: number;
           try {
@@ -302,8 +302,9 @@ describe("factory lease script form startup ownership", () => {
           try {
             initiator.kill("SIGKILL");
             await initiator.exited;
-            fs.writeFileSync(`${configFifo}.regular`, config);
-            fs.renameSync(`${configFifo}.regular`, configFifo);
+            const regularConfig = `${configFifo}.regular`;
+            fs.writeFileSync(regularConfig, config);
+            fs.renameSync(regularConfig, configFifo);
             fs.writeFileSync(fd, config);
           } finally {
             fs.closeSync(fd);

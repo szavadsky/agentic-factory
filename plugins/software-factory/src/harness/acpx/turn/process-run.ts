@@ -1,6 +1,6 @@
 /** One prompt process run: its child, streams and the three tier bounds. */
-
 import { childEnv } from "../../../core/env.js";
+import { currentLease } from "../../../core/lease-context.js";
 import { ConsoleReportChannel } from "../../../core/os/console-report.js";
 import { hostOs } from "../../../core/os/index.js";
 import type { SpawnedProcess } from "../../../core/os/types.js";
@@ -42,7 +42,6 @@ import type {
   PromptProcessResult,
   PromptRunRequest,
 } from "./types.js";
-
 /** Stdout lines kept as evidence, and each line's cut. */
 const TRANSCRIPT_TAIL_LINES = 5;
 const MAX_TAIL_LINE_CHARS = 400;
@@ -215,6 +214,7 @@ export class PromptProcessRun {
     }
     this.pid = this.child.pid ?? 0;
     if (this.pid > 0) {
+      currentLease()?.bindChild(this.pid);
       const claim = registerChildGroup(this.pid);
       this.leaderStart = claim;
       this.seam.spawn(this.pid, this.seamSpawnedAt);

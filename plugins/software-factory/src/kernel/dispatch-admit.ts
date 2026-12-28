@@ -7,9 +7,9 @@
 
 import { errorMessage } from "../core/text.js";
 import { makeCause } from "./cause.js";
-import { devLaneAllows } from "./dev-gating.js";
 import { runDevPipeline } from "./dev-cicd.js";
 import { DEV_PIPELINE_RUNNING_KEY } from "./dev-cicd-types.js";
+import { devLaneAllows } from "./dev-gating.js";
 import {
   dispatchable,
   noteInfra,
@@ -17,13 +17,13 @@ import {
   startAction,
 } from "./dispatch-start.js";
 import { iterationSpend, iterationStart } from "./dispatch-state.js";
-import { aliasEffortLevels } from "./pricing.js";
 import type {
   ActiveHolds,
   DispatchState,
   SteerPoll,
 } from "./dispatch-types.js";
 import { applyUrgentDrain } from "./dispatch-urgent.js";
+import { withScriptSlot } from "./flow.js";
 import { findStep, flowOf, stepTarget } from "./flow-context.js";
 import {
   hasStopFile,
@@ -32,11 +32,8 @@ import {
 } from "./launch-bounds.js";
 import { hasOwnerOnlyFault } from "./owner-only-faults.js";
 import { loadPriceTable } from "./openrouter.js";
-import {
-  availableAgentTier,
-  releaseSlot,
-  tryAcquireScriptSlot,
-} from "./turn-slots.js";
+import { aliasEffortLevels } from "./pricing.js";
+import { availableAgentTier, tryAcquireScriptSlot } from "./turn-slots.js";
 import type {
   Action,
   State,
@@ -242,7 +239,11 @@ function admitDevPipeline(
   }
   const script = tryAcquireScriptSlot(state.runtime);
   if (script === undefined) return;
-  const promise = runDevPipeline(state.runtime, state.iteration, concern, tasks)
+  const promise = withScriptSlot(
+    state.runtime,
+    { script, notify: () => state.slotWake?.notify() },
+    () => runDevPipeline(state.runtime, state.iteration, concern, tasks),
+  )
     .then((res) => {
       if (!res.ok) {
         state.cicdPipelineFailed = res.error ?? "dev-pipeline failed";
@@ -254,7 +255,6 @@ function admitDevPipeline(
     })
     .finally(() => {
       state.running.delete(DEV_PIPELINE_RUNNING_KEY);
-      releaseSlot(script, () => state.slotWake?.notify());
     });
   state.running.set(DEV_PIPELINE_RUNNING_KEY, { promise, agent: false });
 }
