@@ -339,6 +339,7 @@ export function windowsOs(
   };
   return {
     platform: "windows",
+    processLineage: () => undefined,
     processes: () => {
       const rows = table();
       return rows?.map((row) => {

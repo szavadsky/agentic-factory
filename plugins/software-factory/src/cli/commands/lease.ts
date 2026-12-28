@@ -19,6 +19,7 @@ import type {
   LeaseSemaphoreRequest,
 } from "../../core/lease-store-types.js";
 import { logger } from "../../core/logger.js";
+import { hostOs } from "../../core/os/index.js";
 import { loadConfigs, resolveLaunchTarget } from "../../kernel/config.js";
 import { configuredSemaphoreLease } from "../../kernel/semaphore-leases.js";
 import type { ConfigBundle } from "../../kernel/types.js";
@@ -223,6 +224,24 @@ async function leaseRun(parsed: ParsedArgs): Promise<number> {
   }
 }
 
+/**
+ * The calling script behind `callerPid`. A shell runs `$(…)` in a forked
+ * subshell that exits with the substitution (macOS `sh` always does), so climb
+ * while the caller is a fork of its parent: the same command line.
+ */
+function scriptOwnerPid(callerPid: number): number {
+  const os = hostOs();
+  let pid = callerPid;
+  let own = os.processLineage(pid);
+  while (own !== undefined && own.ppid > 1) {
+    const parent = os.processLineage(own.ppid);
+    if (parent === undefined || parent.command !== own.command) break;
+    pid = own.ppid;
+    own = parent;
+  }
+  return pid;
+}
+
 async function leaseAcquire(
   parsed: ParsedArgs,
   callerPid: number = process.ppid,
@@ -233,17 +252,13 @@ async function leaseAcquire(
     );
   }
   const request = buildLeaseRequest(parsed, "acquire");
-  const acquired = await acquireWithSignalAbort(
-    request,
-    callerPid,
-    true,
-    false,
-  );
+  const owner = scriptOwnerPid(callerPid);
+  const acquired = await acquireWithSignalAbort(request, owner, true, false);
   if (acquired.kind === "timeout") return LEASE_WAIT_TIMEOUT_EXIT_CODE;
   if (acquired.kind === "aborted") return signalExitCode(acquired.signal);
 
   const lease = acquired.lease;
-  lease.bindChild(callerPid);
+  lease.bindChild(owner);
   if (parsed.json) {
     logger.info(
       JSON.stringify({

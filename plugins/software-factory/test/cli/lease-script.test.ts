@@ -33,7 +33,7 @@ describe("factory lease script form", () => {
       const dbPath = path.join(makeTempDir(tempDirs), "leases.sqlite");
       const script = [
         "set -eu",
-        `LEASE_ID="$(${JSON.stringify(process.execPath)} ${JSON.stringify(FACTORY_BIN)} lease acquire --semaphore script=1 --min-cores 1)"`,
+        `LEASE_ID="$(${JSON.stringify(process.execPath)} ${JSON.stringify(FACTORY_BIN)} lease acquire --semaphore script=1 --min-memory-mb 1)"`,
         'echo "HELD:$$:$LEASE_ID"',
         "read _",
         `${JSON.stringify(process.execPath)} ${JSON.stringify(FACTORY_BIN)} lease release "$LEASE_ID"`,
@@ -56,7 +56,7 @@ describe("factory lease script form", () => {
       const hold = readLeaseStoreStatus({ dbPath }).holds[0];
       expect(hold?.id).toBe(Number(idStr));
       expect(hold?.ownerPid).toBe(Number(pidStr));
-      expect(hold?.minimum?.cores).toBe(1);
+      expect(hold?.minimum?.memoryMb).toBe(1);
 
       const blockedRes = await collect(
         runFactory(
