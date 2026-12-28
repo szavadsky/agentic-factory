@@ -43,3 +43,15 @@ export interface WorktreeConflicts {
   /** Repo-relative paths whose contents contain conflict markers. */
   markers: string[];
 }
+
+/** Resolved repo-local `info/exclude` target for a file under a work tree. */
+export interface GitExcludeEntry {
+  /** This worktree's own git directory. */
+  gitDir: string;
+  /** True when this checkout is a linked worktree beside the main clone. */
+  linked: boolean;
+  /** The clone's shared `info/exclude` file. */
+  excludeFile: string;
+  /** Anchored gitignore-syntax pattern hiding the target file. */
+  line: string;
+}
