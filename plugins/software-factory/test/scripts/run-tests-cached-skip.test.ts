@@ -58,21 +58,23 @@ describe("run-tests-cached with a CI/CD skip list", () => {
             { tests: skipped, cause: "x", concernSeq: 1, repairSlug: "r" },
           ]),
         );
+        const env: NodeJS.ProcessEnv = {
+          ...process.env,
+          TURBO_CACHE_DIR: path.join(dir, "turbo-cache"),
+          FACTORY_JUNIT_PATH: junit,
+          FACTORY_RUN_CONDITIONS_PATH: conditions,
+          FACTORY_SKIP_TESTS_PATH: skipFile,
+          FACTORY_RUN_WAITS_PATH: undefined,
+          FACTORY_RUN_BUDGET: undefined,
+        };
+        delete env.FACTORY_TREE_ROOT;
         const result = spawnSync(
           process.execPath,
           [WRAPPER, "--suite", "fast"],
           {
             cwd: dir,
             encoding: "utf8",
-            env: {
-              ...process.env,
-              TURBO_CACHE_DIR: path.join(dir, "turbo-cache"),
-              FACTORY_JUNIT_PATH: junit,
-              FACTORY_RUN_CONDITIONS_PATH: conditions,
-              FACTORY_SKIP_TESTS_PATH: skipFile,
-              FACTORY_RUN_WAITS_PATH: undefined,
-              FACTORY_RUN_BUDGET: undefined,
-            },
+            env,
           },
         );
         const files = new Set(
@@ -96,6 +98,7 @@ describe("run-tests-cached with a CI/CD skip list", () => {
       /** The uncached runner in the same fixture package. */
       const runDirect = (junitPath: string) => {
         const env = { ...process.env };
+        delete env.FACTORY_TREE_ROOT;
         delete env.FACTORY_RUN_CONDITIONS_PATH;
         delete env.FACTORY_FLAKE_PATH;
         delete env.FACTORY_RUN_WAITS_PATH;

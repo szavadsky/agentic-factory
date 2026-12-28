@@ -1,5 +1,10 @@
 /** Admission wait limit, refusal record and holder naming shared by test runners. */
-import type { LeaseStoreStatus } from "../src/core/lease-store-types.js";
+import { formatWaitReasons } from "../src/core/lease-resources.js";
+import type { LeaseWaitTimeoutError } from "../src/core/lease-store.js";
+import type {
+  LeaseStoreStatus,
+  LeaseWaitReason,
+} from "../src/core/lease-store-types.js";
 
 /** Overrides the admission wait limit, in seconds. */
 export const TESTS_GATE_WAIT_ENV = "FACTORY_TESTS_GATE_WAIT_SEC";
@@ -12,6 +17,9 @@ export const TESTS_GATE_REFUSAL_PATH_ENV = "FACTORY_TESTS_GATE_REFUSAL_PATH";
 
 /** Record kind a timed-out gate admission writes. */
 export const TESTS_GATE_REFUSAL_KIND = "tests-gate-lease-timeout";
+
+/** Set by the runner for the bun test children whose gate lease it already holds. */
+export const TESTS_GATE_RUNNER_ENV = "FACTORY_TESTS_GATE_RUNNER";
 
 /**
  * Admission wait bound: a positive finite override in seconds, else the
@@ -41,4 +49,33 @@ export function gateLeaseHolders(
     );
   }
   return lines;
+}
+
+/**
+ * What a timed-out admission should report: the lease error's waiting
+ * reasons, plus holder lines only when a semaphore is among those reasons.
+ */
+export function gateLeaseTimeoutDetail(error: LeaseWaitTimeoutError): {
+  detail: string;
+  holders: string[];
+  waitingFor: readonly LeaseWaitReason[];
+} {
+  const waitingFor = error.waitingFor ?? [];
+  const semaphoreNames = [
+    ...new Set(
+      waitingFor
+        .filter((reason) => reason.kind === "semaphore")
+        .map((reason) => reason.name),
+    ),
+  ];
+  const holders =
+    semaphoreNames.length > 0
+      ? gateLeaseHolders(error.status, semaphoreNames)
+      : [];
+  const reasonText = waitingFor.length > 0 ? formatWaitReasons(waitingFor) : "";
+  const detail =
+    reasonText === "" || error.message.includes(reasonText)
+      ? error.message
+      : `${error.message}; waiting for: ${reasonText}`;
+  return { detail, holders, waitingFor };
 }

@@ -15,13 +15,19 @@ export function gateCpuShare(
   totalCores: number = os.cpus().length,
 ): number | undefined {
   if (minimum === undefined) return undefined;
-  if (minimum.cores === undefined && minimum.cpuPercent === undefined) {
-    return undefined;
-  }
+  const cores =
+    minimum.cores !== undefined && minimum.cores > 0
+      ? Math.floor(minimum.cores)
+      : undefined;
+  const cpuPercent =
+    minimum.cpuPercent !== undefined && minimum.cpuPercent > 0
+      ? minimum.cpuPercent
+      : undefined;
+  if (cores === undefined && cpuPercent === undefined) return undefined;
   return Math.max(
     1,
-    minimum.cores ?? 0,
-    Math.floor((totalCores * (minimum.cpuPercent ?? 0)) / 100),
+    cores ?? 0,
+    Math.floor((totalCores * (cpuPercent ?? 0)) / 100),
   );
 }
 

@@ -351,6 +351,47 @@ describe("standalone test runner and gates.ts lease ownership", () => {
     fs.mkdirSync(pkgDir, { recursive: true });
     fs.writeFileSync(
       path.join(pkgDir, "package.json"),
+      JSON.stringify({
+        name: "tiny",
+        scripts: { typecheck: "true", "test:gate": "true" },
+      }),
+    );
+
+    const holderScript = `
+      import { acquireLease, repoLeaseScope } from ${JSON.stringify(STORE_MODULE)};
+      const lease = await acquireLease(
+        { semaphores: [{ name: "tests-gate", max: 1, declaredIn: ".factory/repo.yaml", scope: repoLeaseScope(${JSON.stringify(dir)}) }], priority: 0, waitLimitMs: 5000 },
+        { dbPath: ${JSON.stringify(dbPath)}, pollMs: 10 },
+      );
+      console.log("HELD:" + lease.id);
+      setInterval(() => {}, 60_000);
+    `;
+    const holder = spawnBun(holderScript, spawned);
+    await readLine(holder.stdout as ReadableStream<Uint8Array>, "HELD:");
+
+    const result = spawnSync(process.execPath, [GATES_TS, pkgDir, "tests"], {
+      cwd: dir,
+      encoding: "utf8",
+      env: {
+        ...process.env,
+        FACTORY_LEASE_DB: dbPath,
+        FACTORY_TESTS_GATE_WAIT_SEC: "0.3",
+        FACTORY_LEASE_TOKEN: "",
+        FACTORY_LEASE_FILE: "",
+      },
+    });
+    expect(result.status).toBe(126);
+    expect(result.stderr).toContain("gates: lease wait exceeded:");
+  });
+
+  it("gates.ts typecheck takes no tests-gate lease while a holder is live", async () => {
+    const dir = makeTempDir("gates-typecheck-");
+    const dbPath = path.join(dir, "leases.sqlite");
+    const pkgDir = path.join(dir, "pkg");
+    writeTestsGateRepo(dir);
+    fs.mkdirSync(pkgDir, { recursive: true });
+    fs.writeFileSync(
+      path.join(pkgDir, "package.json"),
       JSON.stringify({ name: "tiny", scripts: { typecheck: "true" } }),
     );
 
@@ -381,8 +422,8 @@ describe("standalone test runner and gates.ts lease ownership", () => {
         },
       },
     );
-    expect(result.status).toBe(126);
-    expect(result.stderr).toContain("gates: lease wait exceeded:");
+    expect(result.status).toBe(0);
+    expect(result.stderr).not.toContain("lease wait exceeded");
   });
 
   it("gates.ts runs under an outer tests-gate lease (max 1) without waiting", async () => {

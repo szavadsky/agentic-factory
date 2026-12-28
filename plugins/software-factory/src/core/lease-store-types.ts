@@ -61,9 +61,9 @@ export interface MachineCapacity {
 
 /** Measured machine capacity and currently free resources before live reservations. */
 export interface MachineResourceSnapshot extends MachineCapacity {
-  freeCores: number;
-  freeMemoryMb: number;
-  freeCpuPercent: number;
+  freeCores?: number;
+  freeMemoryMb?: number;
+  freeCpuPercent?: number;
 }
 
 /** Cumulative resources reserved by currently held live leases. */
@@ -324,16 +324,6 @@ export interface ReadLeaseStatusOptions {
   dbPath?: string;
   os?: LeaseOsProbes;
   now?: () => number;
-}
-
-/** Optional overrides for reading the lease coverage inherited by a process. */
-export interface LeaseCoverageOptions {
-  dbPath?: string;
-  os?: LeaseOsProbes;
-  pid?: number;
-  env?: NodeJS.ProcessEnv;
-  outerTokens?: readonly string[];
-  leaseFile?: string;
 }
 
 /** Optional overrides for releasing a lease by id across processes. */

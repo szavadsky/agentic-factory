@@ -97,7 +97,6 @@ function findJoinableLease(
     minimum: LeaseResourceMinimum | undefined;
   },
 ): JoinableLease | undefined {
-  if (input.semaphores.length === 0) return undefined;
   const rows = db
     .query<
       {

@@ -74,8 +74,9 @@ describe("lease resource sampling", () => {
       { sampleCpu: false },
     );
     expect(slept).toBe(false);
-    expect(snap.freeCores).toBe(1);
-    expect(snap.freeCpuPercent).toBe(100);
+    expect(snap.freeCores).toBeUndefined();
+    expect(snap.freeCpuPercent).toBeUndefined();
+    expect(snap.freeMemoryMb).toBe(512);
     expect(
       cpuBusyFractionFromSamples(
         { idle: 10, total: 100 },
@@ -88,5 +89,26 @@ describe("lease resource sampling", () => {
         { idle: 200, total: 120 },
       ),
     ).toBe(0);
+  });
+
+  it("skips memory sampling when sampleMemory is false", async () => {
+    let freememCalls = 0;
+    const snap = await sampleMachineResources(
+      {
+        cpus: () => [cpuEntry(10, 5, 85)],
+        loadavg: () => [0.5, 0.5, 0.5],
+        totalmem: () => 4 * 1024 * 1024 * 1024,
+        freemem: () => {
+          freememCalls++;
+          return 2 * 1024 * 1024 * 1024;
+        },
+        sleep: async () => {
+          throw new Error("should not sleep");
+        },
+      },
+      { sampleMemory: false },
+    );
+    expect(freememCalls).toBe(0);
+    expect(snap.freeMemoryMb).toBeUndefined();
   });
 });

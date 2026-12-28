@@ -1,6 +1,7 @@
 import { Database } from "bun:sqlite";
 import { afterEach, describe, expect, it } from "bun:test";
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import {
   acquireLease,
@@ -524,7 +525,7 @@ describe("factory lease gate lookup", () => {
         "    command: 'true'",
         "    semaphores: [gate-sem]",
         "    minimum:",
-        "      cores: 2",
+        "      memoryMb: 1",
         "  - id: minimum-only",
         "    command: 'true'",
         "    minimum:",
@@ -554,8 +555,6 @@ describe("factory lease gate lookup", () => {
         "gate-sem=3",
         "--semaphore",
         "extra-sem",
-        "--min-memory-mb",
-        "128",
         "--",
         process.execPath,
         "-e",
@@ -568,9 +567,11 @@ describe("factory lease gate lookup", () => {
       holder.stdout as ReadableStream<Uint8Array>,
       "SHARE:",
     );
-    expect(line).toBe("SHARE:2 HELD");
+    expect(line).toBe(
+      `SHARE:${Math.max(1, Math.floor(os.cpus().length / 3))} HELD`,
+    );
     const hold = readLeaseStoreStatus({ dbPath }).holds[0];
-    expect(hold?.minimum).toEqual({ cores: 2, memoryMb: 128 });
+    expect(hold?.minimum).toEqual({ memoryMb: 1 });
     expect(
       hold?.semaphores.map((sem) => `${sem.scope}:${sem.name}=${sem.max}`),
     ).toEqual([
@@ -623,7 +624,7 @@ describe("factory lease gate lookup", () => {
         scope?: string;
         declaredIn: string;
       }[];
-      minimum?: { cores?: number };
+      minimum?: { cores?: number; memoryMb?: number };
     };
     expect(parsed.semaphores).toEqual([
       {
@@ -633,7 +634,7 @@ describe("factory lease gate lookup", () => {
         scope: repoLeaseScope(repoDir),
       },
     ]);
-    expect(parsed.minimum).toEqual({ cores: 2 });
+    expect(parsed.minimum).toEqual({ memoryMb: 1 });
     await collect(
       runFactory(["lease", "release", String(parsed.id)], dbPath, spawned),
     );
@@ -658,5 +659,102 @@ describe("factory lease gate lookup", () => {
     );
     expect(unknown.code).toBe(1);
     expect(unknown.stderr).toContain('unknown gate "missing"');
+  });
+
+  it("keeps an enclosing lease's CPU share in nested lease run", async () => {
+    const dir = makeTempDir(tempDirs);
+    const dbPath = path.join(dir, "leases.sqlite");
+    const repoDir = path.join(dir, "repo");
+    writeGateRepo(repoDir);
+    const result = await collect(
+      runFactory(
+        [
+          "lease",
+          "run",
+          "--repo",
+          repoDir,
+          "--semaphore",
+          "outer-sem=1",
+          "--min-cores",
+          "2",
+          "--",
+          process.execPath,
+          FACTORY_BIN,
+          "lease",
+          "run",
+          "--repo",
+          repoDir,
+          "--gate",
+          "minimum-only",
+          "--",
+          process.execPath,
+          "-e",
+          "console.log('NESTED:' + (process.env.FACTORY_GATE_CPUS ?? 'unset'))",
+        ],
+        dbPath,
+        spawned,
+      ),
+    );
+    expect(result.code).toBe(0);
+    expect(result.stdout).toContain("NESTED:2");
+    expect(readLeaseStoreStatus({ dbPath }).holds).toHaveLength(0);
+  });
+
+  it("keeps gate semaphore scopes when --scope is passed", async () => {
+    const dir = makeTempDir(tempDirs);
+    const dbPath = path.join(dir, "leases.sqlite");
+    const repoDir = path.join(dir, "repo");
+    fs.mkdirSync(path.join(repoDir, ".factory"), { recursive: true });
+    fs.writeFileSync(
+      path.join(repoDir, ".factory", "repo.yaml"),
+      [
+        "baseBranch: main",
+        "semaphores:",
+        "  - name: gate-sem",
+        "    max: 1",
+        "gates:",
+        "  - id: probe",
+        "    command: 'true'",
+        "    semaphores: [gate-sem, heavy]",
+        "",
+      ].join("\n"),
+      "utf8",
+    );
+    fs.writeFileSync(
+      path.join(repoDir, ".factory", "process.yaml"),
+      ["semaphores:", "  - name: heavy", "    max: 1", ""].join("\n"),
+      "utf8",
+    );
+    const holder = runFactory(
+      [
+        "lease",
+        "run",
+        "--repo",
+        repoDir,
+        "--gate",
+        "probe",
+        "--scope",
+        "repo",
+        "--semaphore",
+        "gate-sem=3",
+        "--",
+        process.execPath,
+        "-e",
+        "console.log('HELD');process.stdin.once('data',()=>process.exit(0));process.stdin.resume();",
+      ],
+      dbPath,
+      spawned,
+    );
+    await readLine(holder.stdout as ReadableStream<Uint8Array>, "HELD");
+    const hold = readLeaseStoreStatus({ dbPath }).holds[0];
+    expect(
+      hold?.semaphores
+        .map((sem) => `${sem.scope}:${sem.name}=${sem.max}`)
+        .sort(),
+    ).toEqual(
+      [`${repoLeaseScope(repoDir)}:gate-sem=3`, "machine:heavy=1"].sort(),
+    );
+    writeInput(holder, "go\n");
+    expect(await holder.exited).toBe(0);
   });
 });

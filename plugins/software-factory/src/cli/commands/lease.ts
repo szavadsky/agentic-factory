@@ -103,15 +103,37 @@ function semaphoreKeyOf(request: LeaseSemaphoreRequest): string {
   return `${request.scope ?? MACHINE_LEASE_SCOPE}\0${request.name}`;
 }
 
+type AcquiredLease = Awaited<ReturnType<typeof acquireLease>>;
+
 function leaseCpusEnv(
   request: LeaseRequest,
+  lease: AcquiredLease,
 ): Record<string, string | undefined> {
   const max = request.semaphores.reduce(
     (largest, semaphore) => Math.max(largest, semaphore.max),
     0,
   );
-  const share = gateCpuShareFor(request.minimum, max);
-  return { [GATE_CPUS_ENV]: share === undefined ? undefined : String(share) };
+  const computed = gateCpuShareFor(request.minimum, max);
+  const inherited = process.env[GATE_CPUS_ENV];
+  const inheritedNumber =
+    inherited !== undefined && inherited.trim() !== ""
+      ? Number(inherited)
+      : undefined;
+  const cap =
+    inheritedNumber !== undefined && Number.isFinite(inheritedNumber)
+      ? inheritedNumber
+      : undefined;
+  const covered =
+    Boolean(lease.nested) || (lease.lineageTokens?.length ?? 0) > 1;
+  const share =
+    computed === undefined
+      ? covered
+        ? inherited
+        : undefined
+      : covered && cap !== undefined
+        ? String(Math.min(cap, computed))
+        : String(computed);
+  return { [GATE_CPUS_ENV]: share };
 }
 
 interface LoadedConfigs {
@@ -159,8 +181,7 @@ function addGateSemaphores(
     throw new Error(`unknown gate "${parsed.gate}" in ${repoRoot}`);
   }
   for (const request of gate.semaphores) {
-    const scoped = withScope(request, parsed);
-    byKey.set(semaphoreKeyOf(scoped), scoped);
+    byKey.set(semaphoreKeyOf(request), request);
   }
   return gate.minimum;
 }
@@ -288,7 +309,7 @@ async function leaseRun(parsed: ParsedArgs): Promise<number> {
       executable,
       argv.slice(1),
       lease,
-      leaseCpusEnv(request),
+      leaseCpusEnv(request, lease),
     );
   } finally {
     await lease.release();

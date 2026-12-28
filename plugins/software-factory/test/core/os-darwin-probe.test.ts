@@ -140,4 +140,25 @@ describe("macOS available memory", () => {
     );
     expect(failing.availableMemoryBytes()).toBeGreaterThanOrEqual(0);
   });
+
+  it("reuses a vm_stat reading for about a second", async () => {
+    let count = 0;
+    const os = darwinOs(
+      primitives({
+        exec: (exe) => {
+          if (exe === "/usr/bin/vm_stat") {
+            count += 1;
+            return VM_STAT;
+          }
+          throw errno("ENOENT");
+        },
+      }),
+    );
+    expect(os.availableMemoryBytes()).toBe((100 + 200 + 50) * 16384);
+    expect(os.availableMemoryBytes()).toBe((100 + 200 + 50) * 16384);
+    expect(count).toBe(1);
+    await Bun.sleep(1050);
+    expect(os.availableMemoryBytes()).toBe((100 + 200 + 50) * 16384);
+    expect(count).toBe(2);
+  });
 });

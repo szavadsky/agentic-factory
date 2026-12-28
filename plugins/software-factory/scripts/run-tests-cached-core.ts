@@ -149,13 +149,19 @@ export function resolveSuite(
       };
 }
 
+/** The parsed fields of a fresh tests-gate lease refusal record. */
+export type GateRefusalRecord = {
+  holders: string[];
+  detail?: string;
+};
+
 /**
- * Holder lines from a fresh tests-gate lease refusal record, or undefined when
+ * The fields from a fresh tests-gate lease refusal record, or undefined when
  * the text is not a well-formed one: a garbled record must not pass for an
  * admission failure. An empty holder list is well-formed (no holder could be
- * named).
+ * named), and `detail` carries an optional diagnostic string.
  */
-export function gateRefusalHolders(text: string): string[] | undefined {
+export function gateRefusalRecord(text: string): GateRefusalRecord | undefined {
   let parsed: unknown;
   try {
     parsed = JSON.parse(text);
@@ -163,7 +169,11 @@ export function gateRefusalHolders(text: string): string[] | undefined {
     return undefined;
   }
   if (typeof parsed !== "object" || parsed === null) return undefined;
-  const record = parsed as { kind?: unknown; holders?: unknown };
+  const record = parsed as {
+    kind?: unknown;
+    holders?: unknown;
+    detail?: unknown;
+  };
   if (record.kind !== TESTS_GATE_REFUSAL_KIND) return undefined;
   if (
     !Array.isArray(record.holders) ||
@@ -171,7 +181,22 @@ export function gateRefusalHolders(text: string): string[] | undefined {
   ) {
     return undefined;
   }
-  return record.holders;
+  if (record.detail !== undefined && typeof record.detail !== "string") {
+    return undefined;
+  }
+  return record.detail === undefined
+    ? { holders: record.holders }
+    : { holders: record.holders, detail: record.detail };
+}
+
+/**
+ * Holder lines from a fresh tests-gate lease refusal record, or undefined when
+ * the text is not a well-formed one: a garbled record must not pass for an
+ * admission failure. An empty holder list is well-formed (no holder could be
+ * named).
+ */
+export function gateRefusalHolders(text: string): string[] | undefined {
+  return gateRefusalRecord(text)?.holders;
 }
 
 /** The record kind a sweep-settlement failure writes when it is unresolved. */

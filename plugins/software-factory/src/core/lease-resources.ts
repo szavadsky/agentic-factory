@@ -117,11 +117,12 @@ export function readMachineCapacity(
 /**
  * Samples live machine resources. Uses 1-minute load average when positive;
  * falls back to sampling `os.cpus()` tick deltas when load average reads zero
- * and CPU sampling is requested.
+ * and CPU sampling is requested. Free fields are omitted when their sampling
+ * is disabled or no CPU measurement is available.
  */
 export async function sampleMachineResources(
   deps: ResourceProbeDeps = {},
-  options: { sampleCpu?: boolean } = {},
+  options: { sampleCpu?: boolean; sampleMemory?: boolean } = {},
 ): Promise<MachineResourceSnapshot> {
   const readCpus = deps.cpus ?? nodeOs.cpus;
   const readLoadavg = deps.loadavg ?? nodeOs.loadavg;
@@ -135,11 +136,14 @@ export async function sampleMachineResources(
   const firstCpus = readCpus();
   const totalCores = firstCpus.length;
   const totalMemoryMb = round2(readTotalmem() / BYTES_PER_MIB);
-  const freeMemoryMb = round2(Math.max(0, readFreemem() / BYTES_PER_MIB));
+  const freeMemoryMb =
+    options.sampleMemory !== false
+      ? round2(Math.max(0, readFreemem() / BYTES_PER_MIB))
+      : undefined;
   const load1m = readLoadavg()[0] ?? 0;
 
-  let busyFraction = 0;
-  let busyCores = 0;
+  let busyFraction: number | undefined;
+  let busyCores: number | undefined;
   if (load1m > 0 && totalCores > 0) {
     busyCores = load1m;
     busyFraction = Math.min(1, Math.max(0, load1m / totalCores));
@@ -154,11 +158,17 @@ export async function sampleMachineResources(
   return {
     totalCores,
     totalMemoryMb,
-    freeCores: round2(Math.max(0, totalCores - busyCores)),
-    freeMemoryMb,
-    freeCpuPercent: round2(
-      Math.min(100, Math.max(0, (1 - busyFraction) * 100)),
-    ),
+    ...(busyCores !== undefined
+      ? { freeCores: round2(Math.max(0, totalCores - busyCores)) }
+      : {}),
+    ...(freeMemoryMb !== undefined ? { freeMemoryMb } : {}),
+    ...(busyFraction !== undefined
+      ? {
+          freeCpuPercent: round2(
+            Math.min(100, Math.max(0, (1 - busyFraction) * 100)),
+          ),
+        }
+      : {}),
   };
 }
 
@@ -233,6 +243,30 @@ export function addReservedResources(
   reserved.cpuPercent += minimum.cpuPercent ?? 0;
 }
 
+/** Returns the sampled free amount of `kind`, or `undefined` when unavailable. */
+function resourceFreeValue(
+  kind: LeaseResourceKind,
+  snapshot: MachineResourceSnapshot,
+): number | undefined {
+  return kind === "cores"
+    ? snapshot.freeCores
+    : kind === "memoryMb"
+      ? snapshot.freeMemoryMb
+      : snapshot.freeCpuPercent;
+}
+
+/** Returns the total capacity for `kind` used in wait-reason diagnostics. */
+function resourceTotalValue(
+  kind: LeaseResourceKind,
+  snapshot: MachineResourceSnapshot,
+): number {
+  return kind === "cores"
+    ? snapshot.totalCores
+    : kind === "memoryMb"
+      ? snapshot.totalMemoryMb
+      : 100;
+}
+
 /** Returns wait reasons for any resource minimum that cannot currently be met or is reserved by a starved waiter. */
 export function resourceWaitReasons(
   minimum: LeaseResourceMinimum | undefined,
@@ -244,24 +278,15 @@ export function resourceWaitReasons(
   const reasons: LeaseWaitReason[] = [];
   for (const kind of RESOURCE_KINDS) {
     const required = minimum[kind];
-    if (required === undefined) continue;
-    const free =
-      kind === "cores"
-        ? snapshot.freeCores
-        : kind === "memoryMb"
-          ? snapshot.freeMemoryMb
-          : snapshot.freeCpuPercent;
-    const total =
-      kind === "cores"
-        ? snapshot.totalCores
-        : kind === "memoryMb"
-          ? snapshot.totalMemoryMb
-          : 100;
+    if (required === undefined || required <= 0) continue;
+    const free = resourceFreeValue(kind, snapshot);
+    const total = resourceTotalValue(kind, snapshot);
     const reservedAmt = round2(reserved[kind]);
-    const available = round2(Math.max(0, free - reserved[kind]));
+    const available =
+      free === undefined ? 0 : round2(Math.max(0, free - reserved[kind]));
     if (available < required) {
       reasons.push({ kind, required, available, reserved: reservedAmt, total });
-    } else if (required > 0 && reservedResources.has(kind)) {
+    } else if (reservedResources.has(kind)) {
       reasons.push({
         kind,
         required,
@@ -304,11 +329,13 @@ export function createResourceSampler(
 ): () => Promise<MachineResourceSnapshot | undefined> {
   if (!hasResourceMinimum(minimum)) return async () => undefined;
   const sampleCpu =
-    minimum.cores !== undefined || minimum.cpuPercent !== undefined;
+    requestsPositiveResource(minimum, "cores") ||
+    requestsPositiveResource(minimum, "cpuPercent");
+  const sampleMemory = requestsPositiveResource(minimum, "memoryMb");
   return async () =>
     override !== undefined
       ? await override()
-      : await sampleMachineResources(undefined, { sampleCpu });
+      : await sampleMachineResources(undefined, { sampleCpu, sampleMemory });
 }
 
 /** Formats wait reasons into a concise diagnostic string for errors and logs. */

@@ -6,6 +6,7 @@ import {
   readLeaseStoreStatus,
   repoLeaseScope,
 } from "../../src/core/lease-store.js";
+import { readMachineCapacity } from "../../src/core/lease-resources.js";
 import {
   GATE_CPUS_ENV,
   MAX_TEST_WORKERS,
@@ -13,6 +14,7 @@ import {
 } from "../../src/core/test-workers.js";
 import { GATE_DEADLINE_ENV } from "../../src/kernel/gates-deadline.js";
 import {
+  TESTS_GATE_REFUSAL_PATH_ENV,
   TESTS_GATE_WAIT_ENV,
   testsGateWaitMs,
 } from "../../scripts/gate-lease-env.js";
@@ -283,6 +285,170 @@ describe("test gate lease admission", () => {
       expect(fs.readFileSync(fixture.log, "utf8")).toContain("queued:start:");
     } finally {
       await Promise.all(releases.map((release) => release()));
+    }
+  }, 60_000);
+
+  it("exits 126 with a refusal record when the gate minimum is impossible", async () => {
+    const fixture = setupGateAdmission({
+      minimum: { memoryMb: readMachineCapacity().totalMemoryMb + 100_000 },
+    });
+    const record = path.join(fixture.dir, "refusal.json");
+    const result = await startRunner(fixture, ["green.test.ts"], {
+      SHIM_LABEL: "impossible",
+      [TESTS_GATE_REFUSAL_PATH_ENV]: record,
+    }).done;
+    expect(result.code).toBe(126);
+    expect(result.stderr).toContain("cannot be met");
+    expect(result.stderr).not.toContain("    at ");
+    const refusal = JSON.parse(fs.readFileSync(record, "utf8")) as {
+      kind?: string;
+      detail?: string;
+    };
+    expect(refusal.kind).toBe("tests-gate-lease-timeout");
+    expect(refusal.detail).toContain("cannot be met");
+  }, 60_000);
+
+  it("exits 126 with one line and a record when the factory config cannot be resolved", async () => {
+    const fixture = setupGateAdmission();
+    fs.writeFileSync(fixture.configPath, "baseBranch: [invalid\n");
+    const record = path.join(fixture.dir, "refusal-config.json");
+    const result = await startRunner(fixture, ["green.test.ts"], {
+      SHIM_LABEL: "badconfig",
+      [TESTS_GATE_REFUSAL_PATH_ENV]: record,
+    }).done;
+    expect(result.code).toBe(126);
+    expect(result.stderr).toContain("lease admission failed");
+    expect(result.stderr.trim().split(/\r?\n/)).toHaveLength(1);
+    const refusal = JSON.parse(fs.readFileSync(record, "utf8")) as {
+      detail?: string;
+    };
+    expect(refusal.detail?.length ?? 0).toBeGreaterThan(0);
+  }, 60_000);
+
+  it("names the blocking memory reason instead of an unrelated semaphore holder", async () => {
+    const capacity = readMachineCapacity();
+    const fixture = setupGateAdmission({
+      max: 8,
+      minimum: { memoryMb: capacity.totalMemoryMb },
+    });
+    const record = path.join(fixture.dir, "refusal-memory.json");
+    const releases = await occupyGateUnits(fixture, 8, 1);
+    try {
+      const result = await startRunner(fixture, ["green.test.ts"], {
+        SHIM_LABEL: "memory",
+        [TESTS_GATE_WAIT_ENV]: "0.5",
+        [TESTS_GATE_REFUSAL_PATH_ENV]: record,
+      }).done;
+      expect(result.code).toBe(126);
+      expect(result.stderr).toContain("memoryMb");
+      expect(result.stderr).not.toContain(`held by pid ${process.pid}`);
+      const refusal = JSON.parse(fs.readFileSync(record, "utf8")) as {
+        detail?: string;
+        holders?: string[];
+        waitingFor?: unknown[];
+      };
+      expect(refusal.detail).toContain("memoryMb");
+      expect(refusal.holders).toEqual([]);
+      expect(refusal.waitingFor?.length ?? 0).toBeGreaterThan(0);
+    } finally {
+      await Promise.all(releases.map((release) => release()));
+    }
+  }, 60_000);
+
+  it("takes the lease of the suite's own gate, not always tests", async () => {
+    const fixture = setupGateAdmission({ max: 1 });
+    fs.writeFileSync(
+      fixture.configPath,
+      [
+        "baseBranch: main",
+        "gates:",
+        "  - id: tests",
+        '    command: "bun test"',
+        "    semaphores: [tests-gate]",
+        "    minimum:",
+        "      memoryMb: 512",
+        "  - id: agent-flow",
+        '    command: "bun test"',
+        "    semaphores: [agent-flow]",
+        "    minimum:",
+        "      memoryMb: 512",
+        "semaphores:",
+        "  - name: tests-gate",
+        "    max: 1",
+        "  - name: agent-flow",
+        "    max: 1",
+        "",
+      ].join("\n"),
+    );
+    fs.copyFileSync(
+      path.join(fixture.dir, "green.test.ts"),
+      path.join(fixture.dir, "other.test.ts"),
+    );
+    const suitesDir = path.join(fixture.dir, "config");
+    fs.mkdirSync(suitesDir, { recursive: true });
+    fs.writeFileSync(
+      path.join(suitesDir, "test-suites.json"),
+      JSON.stringify({
+        suites: [
+          {
+            name: "fast",
+            description: "Fast tests",
+            files: ["green.test.ts"],
+            hangBoundSec: 60,
+          },
+          {
+            name: "agent-flow",
+            description: "Agent flow tests",
+            files: ["other.test.ts"],
+            hangBoundSec: 60,
+          },
+        ],
+      }),
+    );
+
+    const holdGate = async (name: string) =>
+      acquireLease(
+        {
+          semaphores: [
+            {
+              name,
+              max: 1,
+              declaredIn: fixture.configPath,
+              scope: repoLeaseScope(fixture.dir),
+            },
+          ],
+          priority: 0,
+          waitLimitMs: 5_000,
+        },
+        { dbPath: fixture.dbPath, inheritable: false },
+      );
+
+    const testsGate = await holdGate("tests-gate");
+    try {
+      const result = await startRunner(fixture, ["--suite", "agent-flow"], {
+        SHIM_LABEL: "suite-gate",
+        SHIM_SLEEP_MS: "50",
+        [TESTS_GATE_WAIT_ENV]: "0.3",
+      }).done;
+      expect(result.code).toBe(0);
+      expect(fs.readFileSync(fixture.log, "utf8")).toContain(
+        "suite-gate:start:",
+      );
+    } finally {
+      await testsGate.release();
+    }
+
+    const agentFlowGate = await holdGate("agent-flow");
+    try {
+      const result = await startRunner(fixture, ["--suite", "agent-flow"], {
+        SHIM_LABEL: "suite-gate",
+        SHIM_SLEEP_MS: "50",
+        [TESTS_GATE_WAIT_ENV]: "0.3",
+      }).done;
+      expect(result.code).toBe(126);
+      expect(result.stderr).toContain("agent-flow");
+    } finally {
+      await agentFlowGate.release();
     }
   }, 60_000);
 });

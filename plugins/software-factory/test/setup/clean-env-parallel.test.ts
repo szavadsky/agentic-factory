@@ -196,4 +196,29 @@ describe("clean-env parallel preload sharing", () => {
     expect(result.status).toBe(0);
     expect(fs.existsSync(innerMarker)).toBe(true);
   });
+
+  it("stops a parallel raw admission refusal after one wait", async () => {
+    const fixture = setupGateFixture({ max: 1 });
+    const marker = path.join(fixture.dir, "completed");
+    const files = ["a", "b", "c", "d", "e", "f", "g", "h"].map((letter) =>
+      writePassingTest(fixture.dir, `${letter}.test.ts`, marker),
+    );
+    const releases = await occupyGate(fixture, 1, 1);
+    try {
+      const started = Date.now();
+      const result = runFixtureTest(fixture, ["--parallel=2", ...files], {
+        [TESTS_GATE_WAIT_ENV]: "1",
+      });
+      const elapsed = Date.now() - started;
+      expect(result.status).not.toBe(0);
+      const output = `${result.stdout ?? ""}${result.stderr ?? ""}`;
+      expect(output.match(/bun test: lease wait exceeded/g) ?? []).toHaveLength(
+        1,
+      );
+      expect(elapsed).toBeLessThan(3500);
+      expect(fs.existsSync(marker)).toBe(false);
+    } finally {
+      await releases[0]!();
+    }
+  });
 });

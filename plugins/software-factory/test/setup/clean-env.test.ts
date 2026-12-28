@@ -23,6 +23,16 @@ import {
 import { waitFor } from "../helpers/lease-process.js";
 import { makeTmp } from "../helpers/tmp.js";
 
+function canBwrapPidNamespace(): boolean {
+  if (process.platform !== "linux" || !Bun.which("bwrap")) return false;
+  const probe = spawnSync(
+    "bwrap",
+    ["--unshare-pid", "--dev-bind", "/", "/", "--proc", "/proc", "true"],
+    { stdio: "ignore" },
+  );
+  return probe.status === 0;
+}
+
 describe("clean-env preload", () => {
   it("test runs do not inherit the operator's FACTORY_RUN_CONFIG", () => {
     expect(process.env.FACTORY_RUN_CONFIG).toBeUndefined();
@@ -319,5 +329,71 @@ describe("clean-env preload", () => {
     expect(result.status).toBe(0);
     expect(fs.existsSync(marker)).toBe(true);
     expect(gateHolders(fixture.dbPath)).toEqual([]);
+  });
+});
+
+describe("clean-env preload lease lifecycle", () => {
+  it.skipIf(!canBwrapPidNamespace())(
+    "releases the raw-run lease when the invocation ends in a PID namespace",
+    async () => {
+      const fixture = setupGateFixture({ max: 1 });
+      writePassingTest(fixture.dir, "ns.test.ts");
+      const result = spawnSync(
+        "bwrap",
+        [
+          "--unshare-pid",
+          "--dev-bind",
+          "/",
+          "/",
+          "--proc",
+          "/proc",
+          "--chdir",
+          fixture.dir,
+          process.execPath,
+          "test",
+          "ns.test.ts",
+        ],
+        {
+          encoding: "utf8",
+          env: fixtureEnv(fixture),
+          timeout: 60_000,
+        },
+      );
+      expect(result.error).toBeUndefined();
+      expect(result.status).toBe(0);
+      await waitFor(
+        () => (gateHolders(fixture.dbPath).length === 0 ? true : undefined),
+        "PID namespace lease release",
+        5_000,
+      );
+      const next = runFixtureTest(fixture, ["ns.test.ts"], {
+        [TESTS_GATE_WAIT_ENV]: "1",
+      });
+      expect(next.status).toBe(0);
+    },
+  );
+
+  it("resolves the factory config once per invocation and reuses it across files", () => {
+    const fixture = setupGateFixture({ max: 1 });
+    const marker = path.join(fixture.dir, "ran.txt");
+    writeTestFile(
+      fixture.dir,
+      "a.test.ts",
+      [
+        'import { it } from "bun:test";',
+        'import fs from "node:fs";',
+        'it("breaks the config", () => {',
+        `  fs.writeFileSync(${JSON.stringify(fixture.configPath)}, ${JSON.stringify("baseBranch: [\n")});`,
+        "});",
+      ].join("\n"),
+    );
+    writePassingTest(fixture.dir, "b.test.ts", marker);
+    const result = runFixtureTest(fixture, [
+      "--parallel=1",
+      "a.test.ts",
+      "b.test.ts",
+    ]);
+    expect(result.status).toBe(0);
+    expect(fs.existsSync(marker)).toBe(true);
   });
 });

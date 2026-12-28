@@ -1,11 +1,8 @@
-import { Database } from "bun:sqlite";
 import { describe, expect, it } from "bun:test";
 import { spawn } from "node:child_process";
-import fs from "node:fs";
 import path from "node:path";
 import {
   acquireLease,
-  isSemaphoreCovered,
   LeaseWaitTimeoutError,
   readLeaseStoreStatus,
   releaseLeaseById,
@@ -40,118 +37,6 @@ function gateRequest(name = "tests-gate", max = 2) {
     waitLimitMs: 5_000,
   };
 }
-
-describe("tests-gate lease coverage query", () => {
-  it("is false for a missing store and never creates one", () => {
-    const dir = makeTmp("lease-coverage-missing-");
-    const dbPath = path.join(dir, "leases.sqlite");
-    expect(
-      isSemaphoreCovered({ name: "tests-gate", scope: "machine" }, { dbPath }),
-    ).toBe(false);
-    expect(fs.existsSync(dbPath)).toBe(false);
-  });
-
-  it("matches tokens, lease files, inheritable ancestry and bound children, ignoring dead rows", async () => {
-    const dir = makeTmp("lease-coverage-");
-    const dbPath = path.join(dir, "leases.sqlite");
-    const leaseFile = path.join(dir, "outer-lease.json");
-    const probes = fixedProbes([1000, 2000, 3000]);
-    const target = { name: "tests-gate", scope: "machine" };
-    const outer = await acquireLease(gateRequest(), {
-      dbPath,
-      os: probes,
-      pid: 2000,
-      inheritable: true,
-      writeLeaseFile: leaseFile,
-    });
-    const bound = await acquireLease(gateRequest("bound-gate", 1), {
-      dbPath,
-      os: probes,
-      pid: 1000,
-      inheritable: false,
-    });
-    bound.bindChild(3000);
-
-    // Token and lease-file coverage, independent of pid ancestry.
-    expect(
-      isSemaphoreCovered(target, {
-        dbPath,
-        os: probes,
-        pid: 9000,
-        outerTokens: [outer.token],
-      }),
-    ).toBe(true);
-    expect(
-      isSemaphoreCovered(target, {
-        dbPath,
-        os: probes,
-        pid: 9000,
-        leaseFile,
-      }),
-    ).toBe(true);
-    expect(
-      isSemaphoreCovered(target, {
-        dbPath,
-        os: probes,
-        pid: 9000,
-        outerTokens: ["not-a-token"],
-      }),
-    ).toBe(false);
-    expect(
-      isSemaphoreCovered(
-        { name: "tests-gate", scope: "other-repo" },
-        { dbPath, os: probes, pid: 9000, outerTokens: [outer.token] },
-      ),
-    ).toBe(false);
-
-    // Inheritable ancestry covers strict descendants only.
-    expect(isSemaphoreCovered(target, { dbPath, os: probes, pid: 3000 })).toBe(
-      true,
-    );
-    expect(isSemaphoreCovered(target, { dbPath, os: probes, pid: 2000 })).toBe(
-      false,
-    );
-    expect(isSemaphoreCovered(target, { dbPath, os: probes, pid: 1000 })).toBe(
-      false,
-    );
-
-    // Bound child coverage needs the exact child process and its start token.
-    expect(
-      isSemaphoreCovered(
-        { name: "bound-gate", scope: "machine" },
-        { dbPath, os: probes, pid: 3000 },
-      ),
-    ).toBe(true);
-    expect(
-      isSemaphoreCovered(
-        { name: "bound-gate", scope: "machine" },
-        { dbPath, os: probes, pid: 2000 },
-      ),
-    ).toBe(false);
-
-    // A dead owner's row does not cover, and the read-only check leaves the row.
-    const deadProbes = fixedProbes([3000]);
-    expect(
-      isSemaphoreCovered(target, {
-        dbPath,
-        os: deadProbes,
-        pid: 9000,
-        outerTokens: [outer.token],
-      }),
-    ).toBe(false);
-    const raw = new Database(dbPath, { readonly: true });
-    try {
-      const count = raw
-        .query<{ count: number }, [string]>(
-          "SELECT COUNT(*) AS count FROM leases WHERE token = ?",
-        )
-        .get(outer.token)?.count;
-      expect(count).toBe(1);
-    } finally {
-      raw.close();
-    }
-  });
-});
 
 describe("shared-owner acquisition", () => {
   it("joins the same owner's waiting or held row and keeps it on joined release", async () => {

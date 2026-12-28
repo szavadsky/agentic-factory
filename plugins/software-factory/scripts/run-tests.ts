@@ -109,7 +109,11 @@ import {
   type ResolvedGateLeaseRequest,
 } from "./gate-lease-config.js";
 import { acquireRunGateLease } from "./run-tests-gate-admission.js";
-import { declaredGateRefusalPath } from "./run-tests-gate-refusal.js";
+import {
+  declaredGateRefusalPath,
+  failGateAdmission,
+} from "./run-tests-gate-refusal.js";
+import { testsGateWaitMs } from "./gate-lease-env.js";
 import { awaitGateKill } from "./run-tests-wall.js";
 import {
   checkSuiteReport,
@@ -250,7 +254,22 @@ const reportLabel =
     : expectedFiles !== undefined
       ? "focused run"
       : "tests run";
-const gateLeaseRequest = resolveGateLeaseRequest({ gateId: "tests" });
+const leaseGateId =
+  suiteName === undefined || suiteName === "fast" ? "tests" : suiteName;
+let gateLeaseRequest: ResolvedGateLeaseRequest | undefined;
+try {
+  gateLeaseRequest = resolveGateLeaseRequest({ gateId: leaseGateId });
+} catch (error) {
+  failGateAdmission({
+    label: "tests gate",
+    recordPath: gateRefusalPath,
+    detail: errorMessage(error),
+    semaphores: [],
+    timeoutMs: testsGateWaitMs(process.env),
+    holders: [],
+    exceeded: false,
+  });
+}
 const WORKERS = workersForGate(process.env, gateLeaseRequest);
 const runs: string[][] =
   forwarded.length > 0
@@ -269,6 +288,7 @@ let gateLease: Awaited<ReturnType<typeof acquireRunGateLease>>;
 const endAdmissionWait = beginRunWait();
 try {
   gateLease = await acquireRunGateLease({
+    label: "tests gate",
     request: gateLeaseRequest,
     refusalPath: gateRefusalPath,
     signal: abortController.signal,

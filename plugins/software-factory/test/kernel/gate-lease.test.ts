@@ -2,16 +2,21 @@ import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { readMachineCapacity } from "../../src/core/lease-resources.js";
 import {
   readLeaseStoreStatus,
   repoLeaseScope,
 } from "../../src/core/lease-store.js";
-import { Semaphores } from "../../src/core/semaphores.js";
+import { AcquireTimeoutError, Semaphores } from "../../src/core/semaphores.js";
 import { shellQuote } from "../../src/core/shell-quote.js";
 import { GATE_CPUS_ENV } from "../../src/core/test-workers.js";
 import { gateLeaseRequest } from "../../src/kernel/gate-lease-request.js";
 import { gateCpuShare, gateCpusEnv } from "../../src/kernel/gates-cpus.js";
-import { runGates } from "../../src/kernel/gates.js";
+import {
+  isInfraCheck,
+  runDeclaredGate,
+  runGates,
+} from "../../src/kernel/gates.js";
 import type {
   ConfigBundle,
   GateConfig,
@@ -160,10 +165,17 @@ describe("gate lease requests", () => {
 
   it("derives the gate CPU share from its minimum", () => {
     expect(gateCpuShare({ cores: 2 })).toBe(2);
+    expect(gateCpuShare({ cores: 2.5 }, 8)).toBe(2);
+    expect(gateCpuShare({ cores: 0 }, 8)).toBeUndefined();
     expect(gateCpuShare({ cpuPercent: 50 }, 8)).toBe(4);
+    expect(gateCpuShare({ cores: 0, cpuPercent: 0 }, 8)).toBeUndefined();
+    expect(gateCpuShare({ cores: 0, cpuPercent: 50 }, 8)).toBe(4);
     expect(gateCpuShare({ memoryMb: 512 }, 8)).toBeUndefined();
     expect(gateCpusEnv([], new Semaphores([]), { cores: 3 })).toEqual({
       [GATE_CPUS_ENV]: "3",
+    });
+    expect(gateCpusEnv([], new Semaphores([]), { cores: 2.5 })).toEqual({
+      [GATE_CPUS_ENV]: "2",
     });
     expect(
       gateCpusEnv(
@@ -199,5 +211,72 @@ describe("gate lease requests", () => {
       semaphores: [],
       expectedShare: "unset",
     });
+  });
+
+  it("reports an impossible gate minimum as infra and continues with later gates", async () => {
+    const capacity = readMachineCapacity();
+    const root = makeTmp("gate-lease-impossible-");
+    const dbPath = path.join(root, "leases.sqlite");
+    const configs = makeConfigs(
+      [
+        {
+          id: "huge",
+          command: "true",
+          minimum: { cores: capacity.totalCores + 1 },
+        },
+        { id: "normal", command: "true" },
+      ],
+      [],
+    );
+    const runtime = {
+      paths: { repoRoot: root },
+      store: { goalDir: root },
+      configs,
+    } as unknown as KernelRuntime;
+    try {
+      const checks = await withLeaseDb(dbPath, () => runGates(runtime, root));
+      expect(checks.map((check) => check.name)).toEqual(["huge", "normal"]);
+      expect(checks[0]?.ok).toBe(false);
+      expect(isInfraCheck(checks[0]!)).toBe(true);
+      expect(checks[0]?.summary).toContain("cannot be met");
+      expect(checks[1]?.ok).toBe(true);
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  it("names the missing resource when a gate minimum wait times out", async () => {
+    const root = makeTmp("gate-lease-timeout-");
+    const dbPath = path.join(root, "leases.sqlite");
+    const capacity = readMachineCapacity();
+    let caught: unknown;
+    try {
+      await withLeaseDb(dbPath, async () => {
+        try {
+          await runDeclaredGate(
+            root,
+            {
+              id: "mem-wait",
+              command: "true",
+              minimum: { memoryMb: capacity.totalMemoryMb },
+            },
+            undefined,
+            undefined,
+            undefined,
+            undefined,
+            150,
+          );
+        } catch (error) {
+          caught = error;
+        }
+      });
+      expect(caught).toBeInstanceOf(AcquireTimeoutError);
+      expect((caught as Error).message).toContain("memoryMb");
+      expect((caught as Error).message).not.toContain(
+        "timed out after 150ms ()",
+      );
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+    }
   });
 });

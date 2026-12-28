@@ -21,7 +21,8 @@
  * A tests-gate admission refusal is neither: turbo rewrites the inner runner's
  * exit code, so the refusal rides its own record file, deleted before the
  * run and read after it ahead of report delivery. The record is never a
- * turbo output, so a hit cannot replay a stale refusal.
+ * turbo output, so a hit cannot replay a stale refusal; its detail and
+ * holders are printed (each falling back to "none recorded").
  *
  * An unresolved sweep settlement likewise rides its own token-stamped
  * record, never a turbo output, read after the run whether or not a report
@@ -122,10 +123,10 @@ const { TIMING_CONCERNS_PATH_ENV } = await importDependency(
 );
 const {
   cacheState,
+  gateRefusalRecord,
   reportedWorkers,
   resolveSuite,
   settlementFailureMessage,
-  gateRefusalHolders,
   suiteTaskConfig,
   suiteTimeoutSecFromGateDeadline,
   treeInputsKey,
@@ -399,14 +400,15 @@ try {
         `gate refusal record unreadable (infra): ${errorMessage(error)}`,
       );
     }
-    const holders = gateRefusalHolders(gateRefusalText);
-    if (holders === undefined) {
+    const refusal = gateRefusalRecord(gateRefusalText);
+    if (refusal === undefined) {
       infraFail(`gate refusal record unreadable: ${gateRefusalRel}`);
     }
+    const detailText = refusal.detail ?? "none recorded";
     const holderText =
-      holders.length > 0 ? holders.join(", ") : "none recorded";
+      refusal.holders.length > 0 ? refusal.holders.join(", ") : "none recorded";
     console.error(
-      `tests gate: suite ${suiteName}: tests-gate lease refusal (infra): ${holderText}`,
+      `tests gate: suite ${suiteName}: tests-gate lease refusal (infra): ${detailText}${refusal.holders.length > 0 ? `; ${holderText}` : ""}`,
     );
     exitCode = 126;
   } else if (run.code !== 0 && fs.existsSync(settlement)) {

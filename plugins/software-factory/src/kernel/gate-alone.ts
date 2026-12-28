@@ -8,6 +8,7 @@ import { hasResourceMinimum } from "../core/lease-resources.js";
 import {
   acquireLease,
   LeaseAbortedError,
+  LeaseImpossibleMinimumError,
   LeaseWaitTimeoutError,
 } from "../core/lease-store.js";
 import type {
@@ -57,6 +58,24 @@ function aloneCheck(check: CheckResult, first: GateFirstRun): CheckResult {
     ...check,
     summary: `${check.summary}; host-load note: passed alone after ${first.summary}${load ? ` (${load})` : ""}`,
     details,
+  };
+}
+
+/** Keeps a host-faulted first run when the alone run could not get every slot. */
+function aloneRefusedResult(
+  first: DeclaredGateRun,
+  error: AcquireTimeoutError,
+): DeclaredGateRun {
+  return {
+    res: first.res,
+    check: {
+      ...first.check,
+      summary: `${first.check.summary}; not run alone, its semaphores stayed busy`,
+      details: {
+        ...detailsOf(first.check),
+        aloneRefused: error.message,
+      },
+    },
   };
 }
 
@@ -113,6 +132,22 @@ function gateLeaseFor(
   };
 }
 
+/** Snapshot of a gate's declared semaphores when a lease wait or minimum fails. */
+function semaphoreSnapshot(
+  request: GateLeaseRequest,
+  error: LeaseWaitTimeoutError | LeaseImpossibleMinimumError,
+) {
+  const holds: readonly { semaphores: readonly { name: string }[] }[] =
+    error instanceof LeaseWaitTimeoutError ? error.status.holds : [];
+  return request.semaphores.map(({ name, max }) => ({
+    name,
+    held: holds.filter((hold) =>
+      hold.semaphores.some((sem) => sem.name === name),
+    ).length,
+    max,
+  }));
+}
+
 /** Acquires the machine-wide lease for a gate, translating wait faults into semaphore errors. */
 async function acquireGateLease(
   request: GateLeaseRequest,
@@ -136,18 +171,61 @@ async function acquireGateLease(
     );
   } catch (error) {
     if (error instanceof LeaseAbortedError) throw new AcquireAborted();
-    if (error instanceof LeaseWaitTimeoutError) {
-      const snapshot = request.semaphores.map(({ name, max }) => ({
-        name,
-        held: error.status.holds.filter((hold) =>
-          hold.semaphores.some((sem) => sem.name === name),
-        ).length,
-        max,
-      }));
-      throw new AcquireTimeoutError(waitMs, snapshot);
+    if (
+      error instanceof LeaseWaitTimeoutError ||
+      error instanceof LeaseImpossibleMinimumError
+    ) {
+      throw new AcquireTimeoutError(
+        waitMs,
+        semaphoreSnapshot(request, error),
+        error.message,
+      );
     }
     throw error;
   }
+}
+
+type FirstAttempt =
+  | { done: true; result: DeclaredGateRun }
+  | { done: false; first: DeclaredGateRun | undefined; fault: GateFirstRun };
+
+/**
+ * First run under the normal permits. A semaphore wait timeout becomes the
+ * fault for a run alone; a timeout while holding the lease propagates, since
+ * retrying acquireAll on the in-process pool cannot free an external holder.
+ */
+async function firstAttempt(
+  names: readonly string[],
+  semaphores: Semaphores | undefined,
+  signal: AbortSignal | undefined,
+  waitMs: number | undefined,
+  holding: (release: Release | undefined) => Promise<DeclaredGateRun>,
+): Promise<FirstAttempt> {
+  let permit: Release | undefined;
+  try {
+    permit = await semaphores?.acquire(
+      names,
+      signal,
+      waitMs ?? GATE_SEMAPHORE_WAIT_MS,
+    );
+  } catch (error) {
+    if (!(error instanceof AcquireTimeoutError)) throw error;
+    return {
+      done: false,
+      first: undefined,
+      fault: { summary: error.message, output: "" },
+    };
+  }
+  const first = await holding(permit);
+  if (!hostFault(first.res) || signal?.aborted) {
+    return { done: true, result: first };
+  }
+  const { summary, output, details } = first.check;
+  return {
+    done: false,
+    first,
+    fault: { summary, output, ...gateLoadOf(details) },
+  };
 }
 
 /**
@@ -186,31 +264,15 @@ export async function runGateHolding(
     }
   };
 
-  let first: DeclaredGateRun | undefined;
-  let fault: GateFirstRun;
-  let leaseTimedOut = false;
-  try {
-    const permit = await semaphores?.acquire(
-      names,
-      signal,
-      waitMs ?? GATE_SEMAPHORE_WAIT_MS,
-    );
-    try {
-      first = await holding(permit);
-    } catch (error) {
-      if (error instanceof AcquireTimeoutError) leaseTimedOut = true;
-      throw error;
-    }
-    if (!hostFault(first.res) || signal?.aborted) return first;
-    const { summary, output, details } = first.check;
-    fault = { summary, output, ...gateLoadOf(details) };
-  } catch (error) {
-    if (!(error instanceof AcquireTimeoutError)) throw error;
-    // A machine-wide lease wait timeout means another process holds the limit;
-    // retrying acquireAll on the in-process pool cannot free an external holder.
-    if (leaseTimedOut) throw error;
-    fault = { summary: error.message, output: "" };
-  }
+  const attempt = await firstAttempt(
+    names,
+    semaphores,
+    signal,
+    waitMs,
+    holding,
+  );
+  if (attempt.done) return attempt.result;
+  const { first, fault } = attempt;
 
   logger.warn(`[factory] gate ${gate.id}: ${fault.summary}; running it alone`);
   let release: Release | undefined;
@@ -222,18 +284,14 @@ export async function runGateHolding(
     );
   } catch (error) {
     if (!(error instanceof AcquireTimeoutError) || !first) throw error;
-    return {
-      res: first.res,
-      check: {
-        ...first.check,
-        summary: `${first.check.summary}; not run alone, its semaphores stayed busy`,
-        details: {
-          ...detailsOf(first.check),
-          aloneRefused: error.message,
-        },
-      },
-    };
+    return aloneRefusedResult(first, error);
   }
-  const alone = await holding(release);
+  let alone: DeclaredGateRun;
+  try {
+    alone = await holding(release);
+  } catch (error) {
+    if (!(error instanceof AcquireTimeoutError) || !first) throw error;
+    return aloneRefusedResult(first, error);
+  }
   return { res: alone.res, check: aloneCheck(alone.check, fault) };
 }

@@ -150,6 +150,7 @@ describe("tests gate runner quarantine", () => {
     delete env.FACTORY_GATE_CPUS;
     delete env.FACTORY_RUN_WAITS_PATH;
     delete env.FACTORY_RUN_BUDGET;
+    delete env.FACTORY_TREE_ROOT;
     env.FACTORY_JUNIT_PATH = junit;
     const result = spawnSync(
       process.execPath,

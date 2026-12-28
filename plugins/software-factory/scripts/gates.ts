@@ -90,6 +90,13 @@ function gateCommands(gate: string): (readonly string[])[] {
   return [...commandsFor(gate)];
 }
 
+/** Only gates that run the test suite contend for the tests-gate lease. */
+function leaseGateFor(gate: string): "tests" | undefined {
+  return gate === "tests" || gate === "fast" || gate === "all"
+    ? "tests"
+    : undefined;
+}
+
 /** Copies the package tree without node_modules/.git, as tar's excludes did. */
 function exportPackage(pkg: string, destination: string): void {
   for (const entry of fs.readdirSync(pkg, { withFileTypes: true })) {
@@ -254,17 +261,21 @@ async function runScript(
 }
 
 async function main(): Promise<number> {
-  const [packageArg, gateArg] = process.argv.slice(2);
+  const [packageArg, rawGateArg] = process.argv.slice(2);
+  const gateArg = rawGateArg || "all";
   const pkg = path.resolve(packageArg || path.resolve(import.meta.dir, ".."));
   if (!process.env[TEST_DURATIONS_PATH_ENV]?.trim()) {
     process.env[TEST_DURATIONS_PATH_ENV] = testDurationsPath(pkg);
   }
-  const commands = gateCommands(gateArg || "all");
+  const commands = gateCommands(gateArg);
   const cwd = process.cwd();
   process.env.FACTORY_REPO_ROOT = gateArtifactRoot(cwd);
   process.env.FACTORY_TREE_ROOT = gateTreeRoot(cwd);
 
-  const lease = await acquireTestsGateLease({ label: "gates" });
+  const leaseGateId = leaseGateFor(gateArg);
+  const lease = leaseGateId
+    ? await acquireTestsGateLease({ label: "gates", gateId: leaseGateId })
+    : undefined;
   const tmpRoot = (process.env.TMPDIR || os.tmpdir()).replace(/\/+$/, "");
   const tmp = fs.mkdtempSync(`${tmpRoot}/factory-gates.`);
   stampScratchOwner(tmp);

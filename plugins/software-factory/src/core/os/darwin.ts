@@ -28,6 +28,7 @@ const PS_ENV_ARGS = ["eww", "-ax", "-o", "pid=,command="] as const;
 const LSOF = "/usr/sbin/lsof";
 const LSOF_ARGS = ["-a", "-d", "cwd", "-Fpn"] as const;
 const VM_STAT = "/usr/bin/vm_stat";
+const MEMORY_CACHE_MS = 1_000;
 
 /** One `pid ppid pgid` line per process; other lines are ignored. */
 function parsePs(text: string): OsProcess[] {
@@ -188,6 +189,7 @@ export function darwinOs(primitives: OsPrimitives): Os {
   const signal = signalApi(primitives);
   let bootProbed = false;
   let boot: string | undefined;
+  let memoryCache: { at: number; bytes: number } | undefined;
   return {
     platform: "darwin",
     processes: () => darwinProcessTable(primitives),
@@ -256,16 +258,22 @@ export function darwinOs(primitives: OsPrimitives): Os {
     ...pathApi(),
     ...consoleApi(),
     ...sandboxApi(),
+    // vm_stat is sampled at most once per second; the cached value covers
+    // both successful reads and the freemem fallback.
     availableMemoryBytes: () => {
+      const now = Date.now();
+      if (memoryCache !== undefined && now - memoryCache.at < MEMORY_CACHE_MS) {
+        return memoryCache.bytes;
+      }
+      let bytes: number | undefined;
       try {
-        const available = parseVmStatAvailableBytes(
-          primitives.exec(VM_STAT, []),
-        );
-        if (available !== undefined) return available;
+        bytes = parseVmStatAvailableBytes(primitives.exec(VM_STAT, []));
       } catch {
         // Unreadable vm_stat output; fall back to Node's estimate.
       }
-      return nodeOs.freemem();
+      const result = bytes ?? nodeOs.freemem();
+      memoryCache = { at: now, bytes: result };
+      return result;
     },
     // macOS has shipped bash at this path since 10.0; the default zsh is not
     // a drop-in for gate commands written for bash.

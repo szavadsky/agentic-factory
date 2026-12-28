@@ -399,7 +399,7 @@ it("sees the outer repo-scoped tests-gate hold", () => {
     try {
       const result = spawnSync(
         process.execPath,
-        [GATES_TS, path.join(dir, "pkg"), "typecheck"],
+        [GATES_TS, path.join(dir, "pkg"), "tests"],
         {
           cwd: dir,
           encoding: "utf8",

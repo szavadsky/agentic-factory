@@ -33,11 +33,16 @@ export class AcquireTimeoutError extends Error {
   readonly timeoutMs: number;
   readonly snapshot: readonly AcquireTimeoutEntry[];
 
-  constructor(timeoutMs: number, snapshot: readonly AcquireTimeoutEntry[]) {
+  constructor(
+    timeoutMs: number,
+    snapshot: readonly AcquireTimeoutEntry[],
+    message?: string,
+  ) {
     super(
-      `semaphore wait timed out after ${timeoutMs}ms (${snapshot
-        .map(({ name, held, max }) => `${name}: ${held}/${max}`)
-        .join(", ")})`,
+      message ??
+        `semaphore wait timed out after ${timeoutMs}ms (${snapshot
+          .map(({ name, held, max }) => `${name}: ${held}/${max}`)
+          .join(", ")})`,
     );
     this.name = "AcquireTimeoutError";
     this.timeoutMs = timeoutMs;

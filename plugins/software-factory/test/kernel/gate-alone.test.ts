@@ -6,6 +6,7 @@ import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
 import type { CheckResult } from "../../src/core/checks/types.js";
+import { acquireLease } from "../../src/core/lease-store.js";
 import {
   AcquireAborted,
   AcquireTimeoutError,
@@ -15,6 +16,7 @@ import { isInfraCheck, runDeclaredGate } from "../../src/kernel/gates.js";
 import { hostFaultFingerprint } from "../../src/kernel/infra-fingerprint.js";
 import { isKilledGate, isTimeoutGate } from "../../src/kernel/infra-gates.js";
 import type { GateConfig } from "../../src/kernel/types.js";
+import { withLeaseDb } from "../helpers/lease-process.js";
 import { makeTmp } from "../helpers/tmp.js";
 import { waitUntil } from "./pm-flight-helpers.js";
 
@@ -175,6 +177,49 @@ describe("gate run alone", () => {
     expect(isInfraCheck(check)).toBe(true);
     expect(semaphores.held("tests-gate")).toBe(1);
     holder();
+  });
+
+  it("keeps the first result when the alone run cannot get its lease", async () => {
+    const dir = makeTmp("gate-alone-refused-");
+    const dbPath = path.join(dir, "leases.sqlite");
+    const started = path.join(dir, "started");
+    const gate = countedGate(
+      `echo first-log; touch ${JSON.stringify(started)}; sleep 1; exit 127`,
+      "echo alone-log; exit 0",
+      { semaphores: ["gate"] },
+    );
+    const run = withLeaseDb(dbPath, () =>
+      runDeclaredGate(
+        dir,
+        gate,
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        1_000,
+        {
+          semaphores: [{ name: "gate", max: 1, declaredIn: "repo.yaml" }],
+        },
+      ),
+    );
+    await waitUntil(() => fs.existsSync(started));
+    const competing = acquireLease(
+      {
+        semaphores: [{ name: "gate", max: 1, declaredIn: "repo.yaml" }],
+        priority: 0,
+        waitLimitMs: 5_000,
+      },
+      { dbPath, pollMs: 10 },
+    );
+    const { check } = await run;
+    const lease = await competing;
+    await lease.release();
+    expect(runCount(dir)).toBe(1);
+    expect(check.summary).toBe(
+      "exit 127; not run alone, its semaphores stayed busy",
+    );
+    expect(check.output).toContain("first-log");
+    expect(isInfraCheck(check)).toBe(true);
   });
 });
 

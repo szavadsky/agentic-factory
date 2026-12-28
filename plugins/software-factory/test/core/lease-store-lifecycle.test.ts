@@ -11,6 +11,7 @@ import {
   readLeaseStoreStatus,
   repoLeaseScope,
 } from "../../src/core/lease-store.js";
+import { sampleMachineResources } from "../../src/core/lease-resources.js";
 import type { LeaseOsProbes } from "../../src/core/lease-store-types.js";
 import { derive } from "../../src/kernel/derive.js";
 import { statusSchema } from "../../src/kernel/status-schema.js";
@@ -410,5 +411,65 @@ describe("lease store scoping, lifecycle and validation", () => {
     // Once committed, repeated release() calls are no-ops.
     await lease.release();
     expect(readLeaseStoreStatus({ dbPath }).holds).toHaveLength(0);
+  });
+});
+
+describe("lease store resource sampling interaction", () => {
+  it("does not grant a CPU-bound waiter from an unsampled CPU snapshot", async () => {
+    const dbPath = makeDbPath();
+    const saturated = {
+      totalCores: 8,
+      totalMemoryMb: 16_384,
+      freeCores: 6,
+      freeMemoryMb: 16_384,
+      freeCpuPercent: 0,
+    };
+    const cpuWaiter = acquireLease(
+      {
+        semaphores: [{ name: "cpu", max: 1, declaredIn: "local.yaml" }],
+        minimum: { cpuPercent: 25 },
+        priority: 0,
+        waitLimitMs: 300,
+      },
+      { dbPath, pollMs: 10, resources: () => saturated },
+    );
+    await tick(30);
+    expect(
+      readLeaseStoreStatus({ dbPath }).waiting.some((w) =>
+        w.waitingFor?.some((r) => r.kind === "cpuPercent"),
+      ),
+    ).toBe(true);
+    const unsampled = await sampleMachineResources(
+      {
+        cpus: () => [
+          {
+            times: { user: 1, nice: 0, sys: 0, idle: 99, irq: 0 },
+          },
+        ],
+        loadavg: () => [0, 0, 0],
+        totalmem: () => 16 * 1024 * 1024 * 1024,
+        freemem: () => 16 * 1024 * 1024 * 1024,
+      },
+      { sampleCpu: false },
+    );
+    expect(unsampled.freeCpuPercent).toBeUndefined();
+    const memoryOnly = await acquireLease(
+      {
+        semaphores: [{ name: "mem", max: 1, declaredIn: "local.yaml" }],
+        minimum: { memoryMb: 256 },
+        priority: 0,
+        waitLimitMs: 500,
+      },
+      { dbPath, pollMs: 10, resources: () => unsampled },
+    );
+    expect(
+      readLeaseStoreStatus({ dbPath }).waiting.some(
+        (w) =>
+          w.semaphores[0]?.name === "cpu" &&
+          w.waitingFor?.some((r) => r.kind === "cpuPercent"),
+      ),
+    ).toBe(true);
+    await memoryOnly.release();
+    await expect(cpuWaiter).rejects.toBeInstanceOf(LeaseWaitTimeoutError);
   });
 });

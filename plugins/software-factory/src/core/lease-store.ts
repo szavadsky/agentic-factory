@@ -13,7 +13,6 @@ import fs from "node:fs";
 import nodeOs from "node:os";
 import path from "node:path";
 import { planLease, runPlannedLease } from "./lease-store-acquire-run.js";
-import { semaphoreKey } from "./lease-store-backpressure.js";
 import {
   createResourceSampler,
   unmeetableMinimums,
@@ -23,24 +22,17 @@ import {
   LeaseImpossibleMinimumError,
   LeaseWaitTimeoutError,
 } from "./lease-store-errors.js";
-import {
-  isLeaseOwnerAlive,
-  loadAllRows,
-  openLeaseDatabase,
-  retryOnBusy,
-} from "./lease-store-db.js";
+import { openLeaseDatabase, retryOnBusy } from "./lease-store-db.js";
 export { repoLeaseScope } from "./lease-store-scope.js";
 import { releaseLeaseRow, resolveLeaseFilePath } from "./lease-store-handle.js";
 import {
   CONTAINER_LEASE_FILE,
   LEASE_FILE_ENV,
   LEASE_TOKEN_ENV,
-  findCoveringLeases,
   resolveOuterLeaseTokens,
 } from "./lease-store-nested.js";
 import {
   DEFAULT_SKIP_LIMIT,
-  MACHINE_LEASE_SCOPE,
   readStatusFromDb,
   validateAndNormalizeSemaphores,
 } from "./lease-store-queue.js";
@@ -48,10 +40,8 @@ export { LEASE_WAIT_TIMEOUT_EXIT_CODE } from "./lease-store-queue.js";
 import type {
   AcquireLeaseOptions,
   Lease,
-  LeaseCoverageOptions,
   LeaseRequest,
   LeaseSemaphoreConflict,
-  LeaseSemaphoreRequest,
   LeaseStoreStatus,
   ReadLeaseStatusOptions,
   ReleaseLeaseOptions,
@@ -173,72 +163,6 @@ export async function acquireLease(
       const finished = await runPlannedLease(setup, initial, planAt);
       if (finished !== undefined) return finished;
     }
-  } finally {
-    db.close();
-  }
-}
-
-/**
- * Read-only: whether a live outer lease already covers `semaphore` for this
- * process, using the same rules as `planInitialLease` (lease tokens, lease
- * files, inheritable and bound-child ancestry) after ignoring dead leases.
- * Never creates or modifies the store.
- */
-export function isSemaphoreCovered(
-  semaphore: Pick<LeaseSemaphoreRequest, "name" | "scope">,
-  options: LeaseCoverageOptions = {},
-): boolean {
-  const env = options.env ?? process.env;
-  const dbPath = options.dbPath ?? defaultLeaseStorePath(env);
-  if (!fs.existsSync(dbPath)) return false;
-  const os = options.os ?? hostOs();
-  const outerTokens = resolveOuterLeaseTokens({
-    env,
-    ...(options.outerTokens !== undefined
-      ? { outerTokens: options.outerTokens }
-      : {}),
-    ...(options.leaseFile !== undefined
-      ? { leaseFile: options.leaseFile }
-      : {}),
-  });
-  const db = new Database(dbPath, { readonly: true });
-  try {
-    return retryOnBusy(() => {
-      db.exec("PRAGMA busy_timeout = 5000;");
-      const leasesTable = db
-        .query<{ name: string }, []>(
-          "SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'leases'",
-        )
-        .get();
-      if (leasesTable === null) return false;
-      const { leases } = loadAllRows(db);
-      const liveLeaseIds = new Set<number>();
-      for (const row of leases) {
-        if (
-          isLeaseOwnerAlive(
-            {
-              pid: row.owner_pid,
-              startTime: row.owner_start_time,
-              bootId: row.owner_boot_id,
-              pidNs: row.pid_ns,
-            },
-            os,
-          )
-        ) {
-          liveLeaseIds.add(row.id);
-        }
-      }
-      if (liveLeaseIds.size === 0) return false;
-      const covering = findCoveringLeases(db, {
-        outerTokens,
-        startPid: options.pid ?? process.pid,
-        currentPidNs: os.pidNamespace?.(),
-        os,
-        liveLeaseIds,
-      });
-      const scope = semaphore.scope ?? MACHINE_LEASE_SCOPE;
-      return covering.coveredKeys.has(semaphoreKey(scope, semaphore.name));
-    });
   } finally {
     db.close();
   }
