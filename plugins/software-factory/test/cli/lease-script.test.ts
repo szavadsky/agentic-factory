@@ -268,10 +268,13 @@ describe("factory lease script form startup ownership", () => {
 
       const pids: number[] = [];
       let stopServing = false;
-      let initiatorKilled = false;
+      // Gate only the first config read: the initiator dies while acquire is
+      // blocked on the FIFO, and the path becomes a regular file before that
+      // read is fed, so no later read can race the writer.
       const serveConfig = async (): Promise<void> => {
-        for (;;) {
-          if (stopServing) return;
+        const config =
+          "baseBranch: main\nsemaphores:\n  - name: gate\n    max: 1\n";
+        while (!stopServing) {
           let fd: number;
           try {
             fd = fs.openSync(
@@ -285,25 +288,16 @@ describe("factory lease script form startup ownership", () => {
             continue;
           }
           try {
-            if (!initiatorKilled) {
-              initiatorKilled = true;
-              initiator.kill("SIGKILL");
-              await initiator.exited;
-            }
-            try {
-              fs.writeFileSync(
-                fd,
-                "baseBranch: main\nsemaphores:\n  - name: gate\n    max: 1\n",
-              );
-            } catch (error) {
-              // The reader may exit between open and write (two sequential
-              // FIFO reads per acquire); keep serving instead of rejecting.
-              if ((error as NodeJS.ErrnoException).code !== "EPIPE")
-                throw error;
-            }
+            initiator.kill("SIGKILL");
+            await initiator.exited;
+            const regular = `${configFifo}.regular`;
+            fs.writeFileSync(regular, config);
+            fs.renameSync(regular, configFifo);
+            fs.writeFileSync(fd, config);
           } finally {
             fs.closeSync(fd);
           }
+          return;
         }
       };
       let serving: Promise<void> | undefined;
