@@ -1,9 +1,10 @@
 /**
  * Environment decisions shared by the tests gate runners: positive-second
- * timeout knobs, and the names the `bun test` child must not inherit from
- * its gate (the report variables name that gate's report, and the skip
- * list applied to its file selection must not leak into a nested runner);
- * those names are deleted explicitly via `testEnvSet`'s `undefined` values.
+ * timeout knobs and the timeout-attempt knob, and the names the `bun test`
+ * child must not inherit from its gate (the report variables name that gate's
+ * report, and the skip list applied to its file selection must not leak into
+ * a nested runner); those names are deleted explicitly via `testEnvSet`'s
+ * `undefined` values.
  */
 import {
   HOST_SPEED_MEASUREMENT_ENV,
@@ -32,6 +33,25 @@ export function positiveSecEnv(
   return Number.isFinite(parsed) && parsed > 0 ? parsed : fallback;
 }
 
+export const TIMEOUT_ATTEMPTS_ENV = "FACTORY_TIMEOUT_ATTEMPTS";
+export const DEFAULT_TIMEOUT_ATTEMPTS = 3;
+
+/**
+ * Read a positive whole timeout-attempt count from `TIMEOUT_ATTEMPTS_ENV`:
+ * the parsed value when it is an integer >= 1, otherwise
+ * `DEFAULT_TIMEOUT_ATTEMPTS` (unset, blank, or invalid).
+ */
+export function timeoutAttemptsFromEnv(
+  env: NodeJS.ProcessEnv = process.env,
+): number {
+  const raw = env[TIMEOUT_ATTEMPTS_ENV];
+  if (raw === undefined || raw.trim() === "") return DEFAULT_TIMEOUT_ATTEMPTS;
+  const parsed = Number(raw);
+  return Number.isInteger(parsed) && parsed >= 1
+    ? parsed
+    : DEFAULT_TIMEOUT_ATTEMPTS;
+}
+
 /**
  * The test process's environment overrides. The `undefined` values delete
  * even names the inherited environment carries; the preload re-derives
@@ -57,5 +77,6 @@ export function testEnvSet(): Record<string, string | undefined> {
     [SKIP_TESTS_ENV]: undefined,
     [SKIP_EXCEPT_ENV]: undefined,
     [TEST_SLOT_HELD_ENV]: undefined,
+    [TIMEOUT_ATTEMPTS_ENV]: undefined,
   };
 }

@@ -2,6 +2,7 @@ import { describe, expect, it } from "bun:test";
 import {
   failedFiles,
   failedTests,
+  mergeJunitReports,
   parseJunit,
 } from "../../../src/core/checks/junit.js";
 
@@ -116,7 +117,125 @@ describe("parseJunit", () => {
     expect(failedFiles(report)).toEqual([]);
   });
 
+  it("flags TimeoutError and untyped timeout failures, not other error types mentioning timed out", () => {
+    const report = parseJunit(
+      '<testsuites><testsuite name="test/timeout.test.ts" file="test/timeout.test.ts">' +
+        '<testcase name="assertion mentions timed out" file="test/timeout.test.ts">' +
+        '<failure type="AssertionError" message="expected false to be true: timed out">stack</failure>' +
+        "</testcase>" +
+        '<testcase name="error mentions timed out" file="test/timeout.test.ts">' +
+        '<failure type="Error" message="timed out waiting for fixture">stack</failure>' +
+        "</testcase>" +
+        '<testcase name="acquire timeout error" file="test/timeout.test.ts">' +
+        '<failure type="AcquireTimeoutError" message="test timed out after 5000ms">stack</failure>' +
+        "</testcase>" +
+        '<testcase name="lease wait timeout error" file="test/timeout.test.ts">' +
+        '<failure type="LeaseWaitTimeoutError" message="test timed out after 5000ms">stack</failure>' +
+        "</testcase>" +
+        '<testcase name="test slot timeout error" file="test/timeout.test.ts">' +
+        '<failure type="TestSlotTimeoutError" message="test timed out after 5000ms">stack</failure>' +
+        "</testcase>" +
+        '<testcase name="typed timeout" file="test/timeout.test.ts">' +
+        '<failure type="TimeoutError" message="test timed out after 5000ms">timeout</failure>' +
+        "</testcase>" +
+        '<testcase name="untyped timeout" file="test/timeout.test.ts">' +
+        '<failure message="test timed out after 5000ms">timeout</failure>' +
+        "</testcase>" +
+        "</testsuite></testsuites>",
+    );
+    expect(report.cases).toEqual([
+      {
+        name: "assertion mentions timed out",
+        status: "fail",
+        file: "test/timeout.test.ts",
+      },
+      {
+        name: "error mentions timed out",
+        status: "fail",
+        file: "test/timeout.test.ts",
+      },
+      {
+        name: "acquire timeout error",
+        status: "fail",
+        file: "test/timeout.test.ts",
+      },
+      {
+        name: "lease wait timeout error",
+        status: "fail",
+        file: "test/timeout.test.ts",
+      },
+      {
+        name: "test slot timeout error",
+        status: "fail",
+        file: "test/timeout.test.ts",
+      },
+      {
+        name: "typed timeout",
+        status: "fail",
+        file: "test/timeout.test.ts",
+        timedOut: true,
+      },
+      {
+        name: "untyped timeout",
+        status: "fail",
+        file: "test/timeout.test.ts",
+        timedOut: true,
+      },
+    ]);
+  });
+
   it("rejects a malformed report instead of reading part of it", () => {
     expect(() => parseJunit("<testsuite><testcase")).toThrow();
+  });
+});
+
+describe("mergeJunitReports", () => {
+  it("recovers a timed-out case from the retry without hiding other failures", () => {
+    const sweep = `<testsuites name="bun test" tests="4" failures="2">
+      <testsuite name="test/flaky.test.ts" file="test/flaky.test.ts" tests="3" failures="2">
+        <testcase name="flaky > times out" classname="" file="test/flaky.test.ts">
+          <failure type="TimeoutError" message="test timed out after 5000ms">timeout</failure>
+        </testcase>
+        <testcase name="flaky > asserts" classname="" file="test/flaky.test.ts">
+          <failure type="AssertionError" message="expect(received).toBe(expected)">stack</failure>
+        </testcase>
+        <testcase name="flaky > passes" classname="" file="test/flaky.test.ts" />
+      </testsuite>
+      <testsuite name="test/other.test.ts" file="test/other.test.ts" tests="1" failures="0">
+        <testcase name="other > passes" classname="" file="test/other.test.ts" />
+      </testsuite>
+    </testsuites>`;
+    const retry = `<testsuites name="bun test" tests="1" failures="0">
+      <testsuite name="test/flaky.test.ts" file="test/flaky.test.ts" tests="1" failures="0">
+        <testcase name="flaky > times out" classname="" file="test/flaky.test.ts" />
+      </testsuite>
+    </testsuites>`;
+
+    const merged = mergeJunitReports(sweep, retry, [
+      { file: "test/flaky.test.ts", name: "flaky > times out" },
+    ]);
+    const report = parseJunit(merged);
+
+    expect(report.cases).toHaveLength(4);
+    expect(report.cases).toEqual(
+      expect.arrayContaining([
+        {
+          name: "flaky > times out",
+          status: "pass",
+          file: "test/flaky.test.ts",
+        },
+        { name: "flaky > asserts", status: "fail", file: "test/flaky.test.ts" },
+        { name: "flaky > passes", status: "pass", file: "test/flaky.test.ts" },
+        { name: "other > passes", status: "pass", file: "test/other.test.ts" },
+      ]),
+    );
+    expect(report.suiteFailed).toBe(true);
+    expect(failedTests(report)).toEqual([
+      "test/flaky.test.ts > flaky > asserts",
+    ]);
+
+    const root = merged.match(/<testsuite[s]?\b[^>]*>/)?.[0];
+    expect(root).toContain('tests="4"');
+    expect(root).toContain('failures="1"');
   });
 });

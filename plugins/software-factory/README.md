@@ -73,6 +73,9 @@ Each test file runs under its suite's `hangBoundSec`
 timing is what it asserts. The whole run's limit is computed per run from
 recorded test durations, workers and measured host speed and handed down as
 a run budget, with a generous default for tests without a recorded duration.
+Timed-out cases are rerun by file and case name up to
+`FACTORY_TIMEOUT_ATTEMPTS` timeouts in a row (default 3, counting the first);
+assertions and crashes fail at once and retry results merge by case.
 The plugin manifest is
 `.claude-plugin/plugin.json`.
 

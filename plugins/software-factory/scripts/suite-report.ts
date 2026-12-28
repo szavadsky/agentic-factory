@@ -126,25 +126,53 @@ export function reportedCaseFiles(
   return files;
 }
 
+/** Normalized identity of one case to reconcile against a retry report. */
+export type RetryCase = {
+  key: string;
+  label: string;
+  file: string;
+  name: string;
+};
+
 /** Normalized identity of one case, or undefined when it names no file. */
 export function normalizedCase(
   test: ParsedCase,
   base: string,
-): { key: string; label: string } | undefined {
+): RetryCase | undefined {
   if (!test.file) return undefined;
   const file = normalizeReportFile(test.file, base);
   if (file === "") return undefined;
   const name = test.name ?? "";
-  return { key: `${file}\0${name}`, label: `${file} > ${name}` };
+  return { key: `${file}\0${name}`, label: `${file} > ${name}`, file, name };
 }
 
 /**
- * Sweep-failed cases (`file > name`, normalized, deduped, in report order)
- * that no non-skip retry case accounts for. A retry case that fails again
- * still accounts for the case; a skipped retry case does not.
+ * Normalized unique failed cases (`file > name`, normalized, deduped, in
+ * report order) with `timedOut` set.
+ */
+export function timedOutCases(
+  report: ParsedJunit | undefined,
+  base: string,
+): RetryCase[] {
+  const cases: RetryCase[] = [];
+  const seen = new Set<string>();
+  for (const test of report?.cases ?? []) {
+    if (test.status !== "fail" || !test.timedOut) continue;
+    const normalized = normalizedCase(test, base);
+    if (normalized === undefined || seen.has(normalized.key)) continue;
+    seen.add(normalized.key);
+    cases.push(normalized);
+  }
+  return cases;
+}
+
+/**
+ * Labels of expected cases (`file > name`, normalized, deduped in order) that
+ * no non-skip retry case accounts for. A retry case that fails again still
+ * accounts for the case; a skipped retry case does not.
  */
 export function unresolvedRetryCases(
-  sweep: ParsedJunit | undefined,
+  expected: readonly RetryCase[],
   retry: ParsedJunit | undefined,
   base: string,
 ): string[] {
@@ -156,13 +184,10 @@ export function unresolvedRetryCases(
   }
   const unresolved: string[] = [];
   const seen = new Set<string>();
-  for (const test of sweep?.cases ?? []) {
-    const status: string = test.status;
-    if (status !== "fail" && status !== "failed") continue;
-    const normalized = normalizedCase(test, base);
-    if (normalized === undefined || seen.has(normalized.key)) continue;
-    seen.add(normalized.key);
-    if (!retryKeys.has(normalized.key)) unresolved.push(normalized.label);
+  for (const test of expected) {
+    if (seen.has(test.key) || retryKeys.has(test.key)) continue;
+    seen.add(test.key);
+    unresolved.push(test.label);
   }
   return unresolved;
 }

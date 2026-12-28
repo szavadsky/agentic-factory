@@ -17,13 +17,19 @@ function isSkipped(node: XML.Node): boolean {
   return node.name === "skipped";
 }
 
-const TIMEOUT_PATTERN = /\btimed? ?out\b/i;
+// Only a genuine timeout counts: exact `TimeoutError` or a word-bounded
+// "timed out" / "timeout" phrase. Do not allow arbitrary prefixes (e.g.
+// `AcquireTimeoutError`), and only use `message` when the failure is untyped.
+const TIMEOUT_WORD_PATTERN = /\btimed? ?out\b/i;
 
 function isTimeoutFailure(node: XML.Node): boolean {
-  const type = node.attributes.type ?? "";
-  if (type === "TimeoutError") return true;
+  const type = (node.attributes.type ?? "").trim();
+  if (type !== "") {
+    return type === "TimeoutError" || TIMEOUT_WORD_PATTERN.test(type);
+  }
+  // Message fallback is only for untyped failures.
   const message = node.attributes.message ?? "";
-  return TIMEOUT_PATTERN.test(type) || TIMEOUT_PATTERN.test(message);
+  return TIMEOUT_WORD_PATTERN.test(message);
 }
 
 function caseStatus(node: XML.Node): {
@@ -86,73 +92,182 @@ export function parseJunit(xml: string): ParsedJunit {
   return { cases, suiteFailed: hasFailure(root) };
 }
 
-/** The suite elements a report holds: bun wraps one per file in testsuites. */
-function reportSuites(root: XML.Node): XML.Node[] {
-  if (root.name === "testsuite") return [root];
-  return root.children.filter(
-    (child): child is XML.Node =>
-      isJunitNode(child) && child.name === "testsuite",
-  );
+type LocatedCase = {
+  node: XML.Node;
+  key: string;
+  suites: XML.Node[];
+};
+
+function locateReportCases(
+  node: XML.Node,
+  inheritedFile: string | undefined,
+  suites: XML.Node[],
+  normalizeFile: (file: string) => string,
+  out: LocatedCase[],
+): void {
+  if (node.name === "testcase") {
+    const name = node.attributes.name;
+    const file =
+      node.attributes.file || inheritedFile || node.attributes.classname;
+    if (name !== undefined && file !== undefined && file !== "") {
+      out.push({
+        node,
+        key: `${normalizeFile(file)}\0${name}`,
+        suites,
+      });
+    }
+    return;
+  }
+  const file = node.attributes.file || inheritedFile;
+  const childSuites = node.name === "testsuite" ? [...suites, node] : suites;
+  for (const child of node.children) {
+    if (isJunitNode(child)) {
+      locateReportCases(child, file, childSuites, normalizeFile, out);
+    }
+  }
 }
 
-function suiteCases(suite: XML.Node, cases: XML.Node[]): void {
-  for (const child of suite.children) {
+function numericReportAttribute(
+  node: XML.Node,
+  name: string,
+): number | undefined {
+  const raw = node.attributes[name];
+  if (raw === undefined) return undefined;
+  const value = Number(raw);
+  return Number.isFinite(value) ? value : undefined;
+}
+
+function adjustSuiteMetric(
+  suites: readonly XML.Node[],
+  name: string,
+  delta: number,
+): void {
+  if (delta === 0) return;
+  for (const suite of suites) {
+    const current = numericReportAttribute(suite, name);
+    if (current !== undefined) suite.attributes[name] = String(current + delta);
+  }
+}
+
+function replaceTestCaseNode(target: XML.Node, source: XML.Node): void {
+  target.attributes = { ...source.attributes };
+  target.children = [...source.children];
+}
+
+function refreshCaseCounts(node: XML.Node): {
+  tests: number;
+  failures: number;
+  skipped: number;
+} {
+  if (node.name === "testcase") {
+    const children = node.children.filter(isJunitNode);
+    const names = new Set(children.map((child) => child.name));
+    return {
+      tests: 1,
+      failures: names.has("failure") || names.has("error") ? 1 : 0,
+      skipped: names.has("skipped") ? 1 : 0,
+    };
+  }
+  let tests = 0;
+  let failures = 0;
+  let skipped = 0;
+  for (const child of node.children) {
     if (!isJunitNode(child)) continue;
-    if (child.name === "testcase") cases.push(child);
-    else suiteCases(child, cases);
+    const counts = refreshCaseCounts(child);
+    tests += counts.tests;
+    failures += counts.failures;
+    skipped += counts.skipped;
+  }
+  if (node.name === "testsuite") {
+    node.attributes.tests = String(tests);
+    node.attributes.failures = String(failures);
+    node.attributes.skipped = String(skipped);
+  }
+  return { tests, failures, skipped };
+}
+
+function replacementCases(
+  retry: XML.Node,
+  replacedKeys: ReadonlySet<string>,
+  normalizeFile: (file: string) => string,
+): Map<string, XML.Node> {
+  const replacements = new Map<string, XML.Node>();
+  const retryCases: LocatedCase[] = [];
+  locateReportCases(retry, undefined, [], normalizeFile, retryCases);
+  for (const entry of retryCases) {
+    if (replacedKeys.has(entry.key)) {
+      replacements.set(entry.key, entry.node);
+    }
+  }
+  return replacements;
+}
+
+function applyCaseReplacements(
+  sweep: XML.Node,
+  replacements: Map<string, XML.Node>,
+  normalizeFile: (file: string) => string,
+): void {
+  const sweepCases: LocatedCase[] = [];
+  locateReportCases(sweep, undefined, [], normalizeFile, sweepCases);
+  for (const entry of sweepCases) {
+    const replacement = replacements.get(entry.key);
+    if (replacement === undefined) continue;
+    for (const metric of ["assertions", "time"] as const) {
+      const before = numericReportAttribute(entry.node, metric);
+      const after = numericReportAttribute(replacement, metric);
+      if (before === undefined && after === undefined) continue;
+      adjustSuiteMetric(entry.suites, metric, (after ?? 0) - (before ?? 0));
+    }
+    replaceTestCaseNode(entry.node, replacement);
+    replacements.delete(entry.key);
+  }
+}
+
+function updateReportTotals(root: XML.Node): void {
+  const counts = refreshCaseCounts(root);
+  if (root.name === "testsuites" || root.name === "testsuite") {
+    const suites =
+      root.name === "testsuite"
+        ? [root]
+        : root.children.filter(
+            (child): child is XML.Node =>
+              isJunitNode(child) && child.name === "testsuite",
+          );
+    let assertions = 0;
+    let time = 0;
+    for (const suite of suites) {
+      assertions += numericReportAttribute(suite, "assertions") ?? 0;
+      time += numericReportAttribute(suite, "time") ?? 0;
+    }
+    root.attributes.tests = String(counts.tests);
+    root.attributes.assertions = String(assertions);
+    root.attributes.failures = String(counts.failures);
+    root.attributes.skipped = String(counts.skipped);
+    root.attributes.time = String(time);
   }
 }
 
 /**
- * Merges a sweep report with the retry report: the suites of the retried files
- * are replaced by the retry's, and the root totals are recomputed. `normalizeFile`
- * maps a report or selection path into one namespace so aliases replace the
- * same suite.
+ * Merges a sweep report with a retry report case by case: each retried
+ * `{ file, name }` case is replaced by the retry's testcase, every other case
+ * and suite stays, and the suite and root totals are recomputed. `normalizeFile`
+ * maps a report or selection path into one namespace so aliases match.
  */
 export function mergeJunitReports(
   sweepXml: string,
   retryXml: string,
-  replaced: readonly string[],
+  replaced: readonly { file: string; name: string }[],
   normalizeFile: (file: string) => string = (file) => file,
 ): string {
   const sweep = XML.parse(sweepXml, { compact: false });
   const retry = XML.parse(retryXml, { compact: false });
-  const replacedFiles = new Set(replaced.map(normalizeFile));
-  const kept = reportSuites(sweep).filter((suite) => {
-    const file = suite.attributes.file ?? suite.attributes.name;
-    return file === undefined || !replacedFiles.has(normalizeFile(file));
-  });
-  const suites = [...kept, ...reportSuites(retry)];
-  const cases: XML.Node[] = [];
-  for (const suite of suites) suiteCases(suite, cases);
-  let failures = 0;
-  let skipped = 0;
-  for (const c of cases) {
-    const names = new Set(
-      c.children.filter(isJunitNode).map((child) => child.name),
-    );
-    if (names.has("failure") || names.has("error")) failures++;
-    if (names.has("skipped")) skipped++;
-  }
-  let assertions = 0;
-  let time = 0;
-  for (const suite of suites) {
-    assertions += Number(suite.attributes.assertions ?? 0);
-    time += Number(suite.attributes.time ?? 0);
-  }
-  const root: XML.Node = {
-    name: "testsuites",
-    attributes: {
-      ...sweep.attributes,
-      tests: String(cases.length),
-      assertions: String(assertions),
-      failures: String(failures),
-      skipped: String(skipped),
-      time: String(time),
-    },
-    children: suites.flatMap((suite) => ["\n  ", suite]),
-  };
-  return `<?xml version="1.0" encoding="UTF-8"?>\n${XML.stringify(root, null, 2)}\n`;
+  const replacedKeys = new Set(
+    replaced.map((entry) => `${normalizeFile(entry.file)}\0${entry.name}`),
+  );
+  const replacements = replacementCases(retry, replacedKeys, normalizeFile);
+  applyCaseReplacements(sweep, replacements, normalizeFile);
+  updateReportTotals(sweep);
+  return `<?xml version="1.0" encoding="UTF-8"?>\n${XML.stringify(sweep, null, 2)}\n`;
 }
 
 /** Files whose cases failed, in report order; empty when no report was read. */

@@ -3,8 +3,8 @@ import path from "node:path";
 import { writeStubExecutable } from "./stub-exe.js";
 
 /**
- * A `bun` stand-in for the tests gate runner: the first logged call answers
- * red (one failing `fails` case in fake.test.ts), later calls green. SHIM_RETRY_RED
+ * A `bun` stand-in for the tests gate runner: the first logged call times out
+ * (one `fails` case in fake.test.ts), later calls green. SHIM_RETRY_RED
  * keeps every call red; SHIM_CRASH exits red without writing a JUnit report.
  * `SHIM_LINGER` appends the pid of a background process the shim leaves running
  * (`TERM/INT`-ignoring on POSIX, detached on Windows), `SHIM_OVERLAP` receives
@@ -42,7 +42,7 @@ fi
 if [ -n "$SHIM_CRASH" ]; then exit 1; fi
 if [ "$(wc -l < "$SHIM_LOG")" -eq 1 ] || [ -n "$SHIM_RETRY_RED" ]; then
   failures=1
-  failure='<failure message="boom">boom</failure>'
+  failure='<failure type="TimeoutError" message="test timed out">test timed out</failure>'
   status=1
 else
   failures=0
@@ -100,7 +100,7 @@ const WINDOWS_SHIM = [
   'const calls = fs.readFileSync(log, "utf8").split("\\n").filter((line) => line !== "").length;',
   "const red = calls === 1 || process.env.SHIM_RETRY_RED !== undefined;",
   "const status = red ? 1 : 0;",
-  `const failure = red ? '<failure message="boom">boom</failure>' : "";`,
+  `const failure = red ? '<failure type="TimeoutError" message="test timed out">test timed out</failure>' : "";`,
   "const xml = [",
   `  '<?xml version="1.0" encoding="UTF-8"?>',`,
   `  "<testsuites>",`,

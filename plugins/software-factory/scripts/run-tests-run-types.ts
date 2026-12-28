@@ -22,9 +22,10 @@ export interface BunRunResult {
   timedOut: boolean;
 }
 
-/** Everything the red-file retry run needs from the runner that owns it. */
+/** Everything the timed-out case retry run needs from the runner that owns it. */
 export interface RetryRunOptions {
-  red: readonly string[];
+  file: string;
+  testNamePattern: string;
   retryStarted: number;
   timingsPath: string;
   reportPath: string;
@@ -34,7 +35,7 @@ export interface RetryRunOptions {
   hostSpeedSlowdown: number;
 }
 
-/** The outcome of one red-file retry run and the budget it was given. */
+/** The outcome of one timed-out case retry and the budget it was given. */
 export interface RetryRunResult {
   status: number | null;
   timedOut: boolean;

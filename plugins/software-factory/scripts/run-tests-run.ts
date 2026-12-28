@@ -2,7 +2,8 @@
  * One `bun test` run of the tests gate: spawned through the production
  * `runProcess` under its own seam, so the timeout/abort group kill bounds
  * it and ending the seam reaps surviving workers before return. Also the
- * suite and retry deadline reports and the timings reads behind the gate's wall line.
+ * suite deadline report, the retry of timed-out cases, and the timings reads
+ * behind the gate's wall line.
  */
 import fs from "node:fs";
 import { HOST_SPEED_SLOWDOWN_ENV } from "../src/core/host-speed.js";
@@ -90,15 +91,15 @@ export function reportSuiteDeadline(
   );
 }
 
-/** Report that the retry of red files ran past its deadline. */
+/** Report that the retry of timed-out cases ran past its deadline. */
 export function reportRetryDeadline(
   retryBudgetSec: number,
   suiteTimeoutSec: number,
-  retriedFiles: readonly string[],
+  retriedCases: readonly string[],
 ): void {
   const seconds = (sec: number) => Number(sec.toPrecision(4));
   console.error(
-    `tests gate: retry deadline ${seconds(retryBudgetSec)}s exceeded (suite timeout ${seconds(suiteTimeoutSec)}s; retrying: ${retriedFiles.join(", ")})`,
+    `tests gate: retry deadline ${seconds(retryBudgetSec)}s exceeded (suite timeout ${seconds(suiteTimeoutSec)}s; retrying: ${retriedCases.join(", ")})`,
   );
 }
 
@@ -147,6 +148,7 @@ export async function runBunTest(
           ? ["--timings", context.timingsPath, "--update-timings"]
           : []),
         "--reporter=junit",
+        "--reporter-junit-suites=flat",
         `--reporter-outfile=${reportPath}`,
         `--timeout=${TEST_TIMEOUT_MS}`,
         ...argv,
@@ -196,9 +198,9 @@ export async function runBunTest(
 }
 
 /**
- * Runs the one retry of red files under a fresh report and the retry budget.
+ * Runs one timed-out case retry under a fresh report and the retry budget.
  */
-export async function runRedRetry(
+export async function runTimeoutRetry(
   options: RetryRunOptions,
 ): Promise<RetryRunResult> {
   fs.rmSync(options.reportPath, { force: true });
@@ -216,7 +218,11 @@ export async function runRedRetry(
       signal: options.signal,
       hostSpeedSlowdown: options.hostSpeedSlowdown,
     },
-    [`--parallel=${options.workers}`, ...options.red],
+    [
+      `--parallel=${options.workers}`,
+      `--test-name-pattern=${options.testNamePattern}`,
+      options.file,
+    ],
     options.reportPath,
     false,
   );
