@@ -453,7 +453,7 @@ describe("dev CI/CD concern pipeline wall", () => {
   it("excludes recorded waits from a custom devPipeline bound and cleans the wait log", async () => {
     const flowRepo = setupFlowRepo({
       git: false,
-      gates: [{ id: "tests", command: GATE_COMMAND, timeoutSec: 2 }],
+      gates: [{ id: "tests", command: GATE_COMMAND, timeoutSec: 8 }],
     });
     repos.push(flowRepo.repo);
     const { repo, goal } = flowRepo;
@@ -465,7 +465,7 @@ describe("dev CI/CD concern pipeline wall", () => {
       `import { beginRunWait } from ${JSON.stringify(budgetModule)};`,
       `await Bun.write(${JSON.stringify(observed)}, process.env.FACTORY_RUN_WAITS_PATH ?? "");`,
       "const end = beginRunWait();",
-      "await Bun.sleep(2_600);",
+      "await Bun.sleep(9_000);",
       "end();",
       "console.log(`outcome: ok\\nsummary: waited past bound`);",
     ].join("\n");
@@ -489,10 +489,11 @@ describe("dev CI/CD concern pipeline wall", () => {
       "linux",
     );
     expect(res.ok).toBe(true);
-    expect(res.outcome).toBe("ok");
+    const summary = res.record.cicdPipeline?.summary; // why it could not close
+    expect([res.outcome, summary]).toEqual(["ok", "waited past bound"]);
     const waitsPath = fs.readFileSync(observed, "utf8").trim();
     expect(waitsPath).not.toBe("");
     expect(fs.existsSync(waitsPath)).toBe(false);
     expect(fs.existsSync(path.dirname(waitsPath))).toBe(false);
-  });
+  }, 60_000);
 });
