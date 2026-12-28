@@ -51,7 +51,6 @@ import {
   pinFinding,
   preflight,
   promptWarning,
-  sameRepoMultiRepoFindings,
   sandboxFindings,
   tmpHeadroom,
 } from "./preflight.js";
@@ -400,10 +399,7 @@ async function prepareRun(
   teardown.push(() => lock.release());
   try {
     const files = setup.configs.files ?? configFilePaths(setup.target);
-    const earlyFindings = [
-      ...sandboxFindings(setup.configs, files.run),
-      ...sameRepoMultiRepoFindings(setup.configs, files.repo),
-    ];
+    const earlyFindings = [...sandboxFindings(setup.configs, files.run)];
     if (earlyFindings.length > 0) throw new PreflightError(earlyFindings);
     const store = await openStore(opts, setup);
     // Session handles move out of a pre-split goal.

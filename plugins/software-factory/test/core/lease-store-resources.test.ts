@@ -406,7 +406,9 @@ describe("gate resource minimum schema and pre-flight", () => {
       },
     ]);
 
-    const findings = resourceMinimumFindings(configs, repoFile, capacity);
+    const findings = await resourceMinimumFindings(configs, repoFile, {
+      capacity,
+    });
     expect(findings).toHaveLength(2);
     expect(findings.map((f) => f.key)).toEqual([
       "gates.too-big.minimum.cores",
@@ -441,5 +443,58 @@ describe("gate resource minimum schema and pre-flight", () => {
     );
     expect(resourceFindings).toHaveLength(2);
     expect(resourceFindings.every((f) => f.scope === undefined)).toBe(true);
+  });
+
+  it("reports gate minimums above current availability as warnings", async () => {
+    const repoFile = "/repo/.factory/repo.yaml";
+    const snapshot = makeSnapshot({
+      totalCores: 8,
+      totalMemoryMb: 16_384,
+      freeCores: 4,
+      freeMemoryMb: 8_192,
+      freeCpuPercent: 50,
+    });
+    const reserved = { cores: 2, memoryMb: 4_096, cpuPercent: 20 };
+    const configs = makeConfigs([
+      {
+        id: "fits",
+        command: "true",
+        minimum: { cores: 2, memoryMb: 4_096, cpuPercent: 30 },
+      },
+      {
+        id: "busy",
+        command: "true",
+        minimum: { cores: 4, memoryMb: 6_144, cpuPercent: 40 },
+      },
+      {
+        id: "impossible",
+        command: "true",
+        minimum: { cores: 10, memoryMb: 32_768 },
+      },
+    ]);
+
+    const findings = await resourceMinimumFindings(configs, repoFile, {
+      snapshot,
+      reserved,
+    });
+    expect(
+      findings
+        .filter((finding) => finding.scope === "warning")
+        .map((finding) => finding.key)
+        .sort(),
+    ).toEqual([
+      "gates.busy.minimum.cores",
+      "gates.busy.minimum.cpuPercent",
+      "gates.busy.minimum.memoryMb",
+    ]);
+    expect(
+      findings
+        .filter((finding) => finding.scope === undefined)
+        .map((finding) => finding.key)
+        .sort(),
+    ).toEqual([
+      "gates.impossible.minimum.cores",
+      "gates.impossible.minimum.memoryMb",
+    ]);
   });
 });

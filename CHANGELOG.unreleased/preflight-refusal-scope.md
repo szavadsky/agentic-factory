@@ -1,0 +1,1 @@
+Pre-flight now warns instead of refusing for gate minimums only currently unavailable, same-repo artifacts with a multi-repo backend, unconfigured task types, `sessions.dir`/`records.dir` root findings, and unused legacy flow roles; a never-meetable minimum, an unwritable `worktreeRoot`, the other launch limits and the self-build pin gate still refuse.

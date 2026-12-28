@@ -33,8 +33,9 @@ Repo/process/run layers merge and validate with one report naming file and key:
   flows, task types, boundary roles, plan review.
 - **Run** — transient: aliases, harnesses, limits, roots, prices; defaults to
   `.factory/run.yaml`, else `--run-config`/`FACTORY_RUN_CONFIG`.
-- Worktree and session roots are run-layer and outside the repo; pre-flight
-  refuses a root inside it.
+- Worktree, session and record roots are run-layer and outside the repo;
+  pre-flight refuses a `worktreeRoot` inside it and warns on
+  `sessions.dir`/`records.dir` findings.
 - Run-config `sandbox` wraps every child a launch starts (`git`, setup, gates, harness processes and pre-flight probes) with one operator-supplied wrapper passed verbatim before `--`; the kernel builds no per-turn profile. Pre-flight checks its binary: [sandbox.md](sandbox.md).
 
 ## 3. Launch

@@ -126,18 +126,21 @@ function rootFinding(
   dir: string,
   repoRoot: string,
   problem?: string,
+  scope?: "warning",
 ): void {
   if (inside(dir, repoRoot)) {
     findings.push({
       file,
       key,
       message: `${key} "${dir}" must be outside the repository (${repoRoot})`,
+      ...(scope ? { scope } : {}),
     });
   } else if (problem) {
     findings.push({
       file,
       key,
       message: `${key} "${dir}" is not writable: ${problem}`,
+      ...(scope ? { scope } : {}),
     });
   }
 }
@@ -297,7 +300,10 @@ export function harnessBinaries(
   return { findings, unavailable };
 }
 
-/** Writable-root checks for the scratch worktree root, the sessions dir and the records root. */
+/**
+ * Writable-root checks: worktreeRoot blocks pre-flight, while sessions.dir and
+ * records.dir warn (a misconfigured dir fails only when those paths are used).
+ */
 export async function rootFindings(
   roots: GoalRoots,
   files: ReturnType<typeof configFilePaths>,
@@ -324,6 +330,7 @@ export async function rootFindings(
     roots.sessionsDir,
     roots.repoRoot,
     sessionsProblem,
+    "warning",
   );
   const recordsProblem = inside(roots.recordsRoot, roots.repoRoot)
     ? undefined
@@ -335,6 +342,7 @@ export async function rootFindings(
     roots.recordsRoot,
     roots.repoRoot,
     recordsProblem,
+    "warning",
   );
   return findings;
 }
@@ -372,7 +380,7 @@ export function uniqueFindings(findings: Finding[]): Finding[] {
   return [...unique.values()];
 }
 
-/** Task files whose type the config does not define. */
+/** Task files whose type the config does not define (a task-level warning). */
 export async function unconfiguredTaskFindings(
   store: ArtifactStore,
 ): Promise<Finding[]> {
@@ -383,6 +391,7 @@ export async function unconfiguredTaskFindings(
       file: finding.file,
       key: "task",
       message: `${finding.kind}: ${finding.reason}`,
+      scope: "warning" as const,
     }));
 }
 
@@ -408,7 +417,7 @@ export async function configFindings(
   );
   const warning = (items: Finding[]): Finding[] =>
     items.map((finding) => ({ ...finding, scope: "warning" as const }));
-  findings.push(...sameRepoMultiRepoFindings(configs, files.repo));
+  findings.push(...warning(sameRepoMultiRepoFindings(configs, files.repo)));
   findings.push(
     ...requiredAliasFindings(
       configs.process,
@@ -440,7 +449,7 @@ export async function configFindings(
       files.run,
     ),
   );
-  findings.push(...resourceMinimumFindings(configs, files.repo));
+  findings.push(...(await resourceMinimumFindings(configs, files.repo)));
 
   // A task type owns its flow and output schema. A type naming either one
   // wrongly would quarantine every task of that type or fail mid-turn, after

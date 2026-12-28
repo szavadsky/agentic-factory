@@ -17,6 +17,7 @@ import { makeTmp } from "../helpers/tmp.js";
 import { createTmpRepo } from "../helpers/tmp-repo.js";
 import {
   runValidate,
+  runValidateWithWarnings,
   validRunConfig,
   withTmp,
   writeFile,
@@ -405,7 +406,6 @@ function brokenConfigFindings(root: string): string[] {
     `${run}: harnesses.agent-a.binary: binary "/nonexistent/acpx" is not executable or not on PATH`,
     `${run}: harnesses.agent-a.acpx.agent: binary "agent-a" is not executable or not on PATH`,
     `${run}: worktreeRoot: worktreeRoot "${path.join(root, ".worktrees", repositoryId(root))}" must be outside the repository (${root})`,
-    `${run}: sessions.dir: sessions.dir "${path.join(root, ".sessions")}" must be outside the repository (${root})`,
   ];
 }
 
@@ -415,11 +415,16 @@ describe("factory validate: non-model pre-flight checks", () => {
     withTmp(async (root) => {
       writeBrokenFixture(root);
       const paths = resolveGoalPaths(loadConfigs(root), root, "demo");
-      const result = await runValidate(path.join(root, ".factory/repo.yaml"));
+      const result = await runValidateWithWarnings(
+        path.join(root, ".factory/repo.yaml"),
+      );
       expect(result.code).toBe(1);
       expect(result.out).toBe("");
       expect(result.err.split("\n").sort()).toEqual(
         brokenConfigFindings(root).sort(),
+      );
+      expect(result.warn).toContain(
+        `${path.join(root, ".factory/run.yaml")}: sessions.dir: sessions.dir "${path.join(root, ".sessions")}" must be outside the repository (${root})`,
       );
       expect(fs.existsSync(paths.recordsRoot)).toBe(false);
       expect(fs.existsSync(brokenRecordsRoot(root))).toBe(false);

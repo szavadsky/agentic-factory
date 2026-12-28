@@ -2,7 +2,7 @@ import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
 import yaml from "yaml";
-import { initGoal } from "../../src/cli/commands.js";
+import { initGoal, statusGoal } from "../../src/cli/commands.js";
 import { type CliDeps, dispatch } from "../../src/cli/dispatch.js";
 import { FakeHarness } from "../../src/harness/fake/index.js";
 import { cleanGoal } from "../../src/kernel/clean.js";
@@ -13,18 +13,15 @@ import {
   resolveRoots,
 } from "../../src/kernel/config.js";
 import { runGoal } from "../../src/kernel/launch.js";
-import {
-  nonModelFindings,
-  PreflightError,
-  preflight,
-} from "../../src/kernel/preflight.js";
+import { nonModelFindings, preflight } from "../../src/kernel/preflight.js";
 import { dryRunPrompts } from "../../src/kernel/prompt-dry-run.js";
 import type { GoalStats } from "../../src/kernel/stats-types.js";
 import { createArtifactStore } from "../../src/kernel/store-backend.js";
 import { testPriceSource } from "../helpers/price-source.js";
+import { captureConsole } from "../helpers/console-capture.js";
 import { makeTmp } from "../helpers/tmp.js";
 import { createTmpRepo, type TmpRepo } from "../helpers/tmp-repo.js";
-import { DEFAULT_RUN_YAML } from "./e2e-helpers.js";
+import { DEFAULT_RUN_YAML, doneHarness } from "./e2e-helpers.js";
 import { cleanupProbe, makeProbe } from "./multirepo-landing-helpers.js";
 import {
   captureConsoleLog,
@@ -231,7 +228,7 @@ describe("multi-repo separate state", () => {
     },
   );
 
-  it("refuses artifacts.backend: same-repo with a multi-repo gitBackEnd in preflight, validate, and runGoal", async () => {
+  it("warns on artifacts.backend: same-repo with a multi-repo gitBackEnd in preflight, validate, and runGoal", async () => {
     const fixture = buildDefaultMultiRepo("repo");
     const priceDir = makeProbe("factory-mr-same-repo-");
     try {
@@ -267,6 +264,7 @@ describe("multi-repo separate state", () => {
         expect.objectContaining({
           file: path.join(fixture.launchDir, ".factory/repo.yaml"),
           key: "artifacts.backend",
+          scope: "warning",
           message: expect.stringMatching(/primary/i),
         }),
       );
@@ -276,49 +274,58 @@ describe("multi-repo separate state", () => {
       expect(msg).toMatch(/landing/i);
       expect(msg).toMatch(/primary/i);
 
-      try {
-        await preflight({
-          configs,
-          paths,
-          repoPaths,
-          store,
-          harnesses,
-          baseGates: false,
-        });
-        throw new Error("expected PreflightError");
-      } catch (err) {
-        expect(err).toBeInstanceOf(PreflightError);
-        const pf = err as PreflightError;
-        expect(pf.findings).toContainEqual(
-          expect.objectContaining({
-            key: "artifacts.backend",
-            message: expect.stringMatching(/primary/i),
-          }),
-        );
-      }
+      const checked = await preflight({
+        configs,
+        paths,
+        repoPaths,
+        store,
+        harnesses,
+        baseGates: false,
+      });
+      expect(checked.findingWarnings).toContainEqual(
+        expect.objectContaining({
+          file: path.join(fixture.launchDir, ".factory/repo.yaml"),
+          key: "artifacts.backend",
+          message: expect.stringMatching(/primary/i),
+          scope: "warning",
+        }),
+      );
 
+      const capture = captureConsole(["warn"]);
       const validateOut = await runCli([
         "validate",
         path.join(fixture.launchDir, ".factory/repo.yaml"),
       ]);
-      expect(validateOut.code).toBe(1);
-      expect(validateOut.err).toContain("artifacts.backend");
-      expect(validateOut.err).toMatch(/primary/i);
+      const warn = capture.text("warn");
+      capture.release();
+      expect(validateOut.err).not.toContain("artifacts.backend");
+      expect(warn).toContain("artifacts.backend");
+      expect(warn).toMatch(/primary/i);
 
-      await expect(
-        runGoal({
-          repo: fixture.launchDir,
-          goal: "demo",
-          harnesses: { fake: new FakeHarness({ id: "fake" }) },
-          priceSource: testPriceSource(priceDir.dir),
-          baseGates: false,
-        }),
-      ).rejects.toBeInstanceOf(PreflightError);
-
-      expect(
-        fs.existsSync(path.join(fixture.app.dir, ".factory/artifacts")),
-      ).toBe(false);
-      expect(fixture.app.git(["status", "--porcelain"]).stdout).toBe("");
+      const intentFile = path.join(fixture.baseDir, "INTENT.md");
+      fs.writeFileSync(intentFile, "# Goal\n\nShip both repos.\n", "utf8");
+      const initRes = await initGoal({
+        repo: fixture.launchDir,
+        goal: "demo",
+        intent: intentFile,
+      });
+      fs.writeFileSync(
+        path.join(initRes.goalDir, "class.yaml"),
+        "class: bigger\n",
+        "utf8",
+      );
+      const runResult = await runGoal({
+        repo: fixture.launchDir,
+        goal: "demo",
+        harnesses: { fake: doneHarness() },
+        priceSource: testPriceSource(priceDir.dir),
+        baseGates: false,
+      });
+      expect(runResult.stop).toBe("done");
+      const status = await statusGoal(fixture.launchDir, "demo");
+      expect(status.preflightWarnings).toContainEqual(
+        expect.stringContaining("artifacts.backend"),
+      );
     } finally {
       cleanupProbe(priceDir);
       cleanupFixture(fixture);
