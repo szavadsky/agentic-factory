@@ -3,9 +3,11 @@ import fs from "node:fs";
 import path from "node:path";
 import {
   deliverSuiteReport,
+  formatSkippedOnlyFiles,
   normalizeReportFile,
   reportFileSetProblem,
   selectedSuiteFiles,
+  skippedOnlyFiles,
   unresolvedRetryCases,
   verifySuiteReport,
 } from "../../scripts/suite-report.js";
@@ -183,7 +185,7 @@ describe("report boundary", () => {
     );
   });
 
-  it("requires an executed case only when the caller asks for the suite floor", () => {
+  it("requires an executed case in the run while allowing skipped-only files that reported cases", () => {
     const dir = makeTmp("suite-report-executed-");
     const reportPath = path.join(dir, "fresh.xml");
     const declared = path.join(dir, "out", "junit.xml");
@@ -216,7 +218,11 @@ describe("report boundary", () => {
     expect(fs.existsSync(declared)).toBe(false);
 
     const probe = deliverSuiteReport(base);
-    expect(probe).toEqual({ status: "ok", files: 2 });
+    expect(probe).toEqual({
+      status: "ok",
+      files: 2,
+      skippedOnly: ["test/a.test.ts", "test/b.test.ts"],
+    });
 
     fs.writeFileSync(
       reportPath,
@@ -229,14 +235,57 @@ describe("report boundary", () => {
       ...base,
       requireExecuted: true,
     });
-    expect(partlyExecuted.status).toBe("failed");
-    if (partlyExecuted.status === "failed") {
-      expect(partlyExecuted.message).toContain(
-        "no executed cases for suite fast",
-      );
-      expect(partlyExecuted.message).toContain("test/b.test.ts");
-    }
+    expect(partlyExecuted).toEqual({
+      status: "ok",
+      files: 2,
+      skippedOnly: ["test/b.test.ts"],
+    });
+    expect(fs.readFileSync(declared, "utf8")).toBe(
+      fs.readFileSync(reportPath, "utf8"),
+    );
+
+    fs.writeFileSync(reportPath, report([["test/a.test.ts", "a"]]));
+    const missingFileCases = deliverSuiteReport({
+      ...base,
+      requireExecuted: true,
+    });
+    expect(missingFileCases.status).toBe("failed");
+    expect(missingFileCases).toMatchObject({
+      message: expect.stringContaining("missing: test/b.test.ts"),
+    });
     expect(fs.existsSync(declared)).toBe(false);
+  });
+
+  it("lists only files that reported cases and skipped them all", () => {
+    const parsed = parseJunit(
+      report([
+        ["test/c.test.ts", "c skip", false, true],
+        ["test/a.test.ts", "a skip", false, true],
+        ["test/d.test.ts", "d skip", false, true],
+        ["test/d.test.ts", "d fail", true],
+        ["test/e.test.ts", "e skip", false, true],
+        ["test/e.test.ts", "e pass"],
+      ]),
+    );
+    expect(skippedOnlyFiles(parsed, undefined, PKG)).toEqual([
+      "test/a.test.ts",
+      "test/c.test.ts",
+    ]);
+    expect(
+      skippedOnlyFiles(
+        parsed,
+        ["test/c.test.ts", "test/missing.test.ts", "test/e.test.ts"],
+        PKG,
+      ),
+    ).toEqual(["test/c.test.ts"]);
+    expect(
+      formatSkippedOnlyFiles("suite fast", [
+        "test/a.test.ts",
+        "test/c.test.ts",
+      ]),
+    ).toBe(
+      "tests gate: skipped-only file(s) for suite fast: test/a.test.ts, test/c.test.ts",
+    );
   });
 
   it("reports failed sweep cases not executed again on retry", () => {

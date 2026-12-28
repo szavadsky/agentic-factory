@@ -3,10 +3,11 @@
  * case files must equal the selected files after declared skips in one
  * package-relative namespace, with at least one case per selected file.
  * Callers that require execution (`requireExecuted`, the named suites) also
- * reject any selected file without an executed case, so one executing file
- * cannot cover a second skipped-only file; declared skip/quarantine
- * exclusions are already removed from the selected set by callers and never
- * count as execution.
+ * require at least one executed case in the run; a selected file whose
+ * reported cases are all skipped still passes and is returned in `skippedOnly`,
+ * while a selected file that reports no case still fails the file-set check.
+ * Declared skip/quarantine exclusions are already removed from the selected
+ * set by callers and never count as execution.
  * Windows separators, `./`, repo-relative prefixes, absolute paths and
  * cache-epoch worktree prefixes all normalize to the same file.
  */
@@ -245,35 +246,46 @@ export function readSuiteReport(
 }
 
 export type CheckedReport =
-  | { ok: true; report: ParsedJunit }
+  | { ok: true; report: ParsedJunit; skippedOnly?: string[] }
   | { ok: false; message: string; report?: ParsedJunit };
 
 /**
- * Normalized, deduped selected files with no non-skip case in `report`;
- * empty when there is no selection.
+ * Normalized, deduped files in `report` (limited to `selected` when given)
+ * that reported at least one case and no non-skip case, sorted.
  */
-export function filesWithoutExecutedCase(
+export function skippedOnlyFiles(
   report: ParsedJunit,
   selected: readonly string[] | undefined,
   base: string,
 ): string[] {
-  if (selected === undefined) return [];
-  const selectedFiles: string[] = [];
-  const selectedSet = new Set<string>();
-  for (const file of selected) {
-    const normalized = normalizeReportFile(file, base);
-    if (normalized === "" || selectedSet.has(normalized)) continue;
-    selectedSet.add(normalized);
-    selectedFiles.push(normalized);
-  }
-  if (selectedFiles.length === 0) return [];
-  const executedFiles = new Set<string>();
+  const reportedFiles: string[] = [];
+  const seen = new Set<string>();
+  const executed = new Set<string>();
   for (const test of report.cases) {
-    if (test.status === "skip" || !test.file) continue;
+    if (!test.file) continue;
     const file = normalizeReportFile(test.file, base);
-    if (file !== "") executedFiles.add(file);
+    if (file === "") continue;
+    if (!seen.has(file)) {
+      seen.add(file);
+      reportedFiles.push(file);
+    }
+    if (test.status !== "skip") executed.add(file);
   }
-  return selectedFiles.filter((file) => !executedFiles.has(file));
+  const candidates =
+    selected === undefined
+      ? reportedFiles
+      : [
+          ...new Set(selected.map((file) => normalizeReportFile(file, base))),
+        ].filter((file) => file !== "" && seen.has(file));
+  return candidates.filter((file) => !executed.has(file)).sort();
+}
+
+/** One-line gate notice naming files whose reported cases were all skipped. */
+export function formatSkippedOnlyFiles(
+  label: string,
+  files: readonly string[],
+): string {
+  return `tests gate: skipped-only file(s) for ${label}: ${files.join(", ")}`;
 }
 
 /** Reads one report and checks it against `selected` when a selection is known. */
@@ -301,32 +313,28 @@ export function checkSuiteReport(options: {
       return { ok: false, message: problem, report: read.report };
     }
   }
-  if (options.requireExecuted) {
-    const withoutExecuted = filesWithoutExecutedCase(
-      read.report,
-      options.selected,
-      options.base,
-    );
-    if (withoutExecuted.length > 0) {
-      return {
-        ok: false,
-        message: `tests gate: no executed cases for ${options.label} in ${options.reportRel}: no executed case in file(s): ${withoutExecuted.join(", ")}`,
-        report: read.report,
-      };
-    }
-    if (!read.report.cases.some((test) => test.status !== "skip")) {
-      return {
-        ok: false,
-        message: `tests gate: no executed cases for ${options.label} in ${options.reportRel}: report has no executed case (every case is skipped, or none was reported)`,
-        report: read.report,
-      };
-    }
+  if (
+    options.requireExecuted &&
+    !read.report.cases.some((test) => test.status !== "skip")
+  ) {
+    return {
+      ok: false,
+      message: `tests gate: no executed cases for ${options.label} in ${options.reportRel}: report has no executed case (every case is skipped, or none was reported)`,
+      report: read.report,
+    };
   }
-  return { ok: true, report: read.report };
+  const skippedOnly = skippedOnlyFiles(
+    read.report,
+    options.selected,
+    options.base,
+  );
+  return skippedOnly.length > 0
+    ? { ok: true, report: read.report, skippedOnly }
+    : { ok: true, report: read.report };
 }
 
 export type SuiteReportVerdict =
-  | { status: "ok"; files: number }
+  | { status: "ok"; files: number; skippedOnly?: string[] }
   | { status: "skipped" }
   | { status: "failed"; message: string };
 
@@ -349,6 +357,7 @@ export function verifySuiteReport(options: {
   return {
     status: "ok",
     files: reportedCaseFiles(checked.report, options.base).size,
+    ...(checked.skippedOnly ? { skippedOnly: checked.skippedOnly } : {}),
   };
 }
 

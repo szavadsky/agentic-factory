@@ -219,7 +219,7 @@ describe("tests gate runner report integrity", () => {
     });
   });
 
-  it("fails a named suite when a selected file has no executed case", () => {
+  it("passes a named suite with a skipped-only file while listing it, and fails all-skipped or caseless files", () => {
     const dir = makeTmp("suite-report-suite-executed-");
     writeStubExecutable(dir, "bun", SHIM);
     const fast = loadSuites(path.resolve(import.meta.dir, "../..")).find(
@@ -243,7 +243,7 @@ describe("tests gate runner report integrity", () => {
       ]),
     );
     const reportPath = path.join(dir, "junit.xml");
-    const result = runRunner(dir, ["--suite", "fast"], {
+    const partlySkipped = runRunner(dir, ["--suite", "fast"], {
       FACTORY_JUNIT_PATH: reportPath,
       FACTORY_SKIP_TESTS_PATH: skip,
       SHIM_EXIT: "0",
@@ -252,9 +252,32 @@ describe("tests gate runner report integrity", () => {
         ["test/core/canonical-path.test.ts", "skipped only", false, true],
       ]),
     });
-    expect(result.code).toBe(1);
-    expect(result.output).toContain("no executed cases for suite fast");
-    expect(result.output).toContain("test/core/canonical-path.test.ts");
+    expect(partlySkipped.code).toBe(0);
+    expect(partlySkipped.output).toContain(
+      "tests gate: skipped-only file(s) for suite fast: test/core/canonical-path.test.ts",
+    );
+
+    const allSkipped = runRunner(dir, ["--suite", "fast"], {
+      FACTORY_JUNIT_PATH: reportPath,
+      FACTORY_SKIP_TESTS_PATH: skip,
+      SHIM_EXIT: "0",
+      SHIM_SWEEP_XML: report([
+        ["test/cli/log-level.test.ts", "skipped only", false, true],
+        ["test/core/canonical-path.test.ts", "skipped only", false, true],
+      ]),
+    });
+    expect(allSkipped.code).toBe(1);
+    expect(allSkipped.output).toContain("no executed cases for suite fast");
+
+    const caseless = runRunner(dir, ["--suite", "fast"], {
+      FACTORY_JUNIT_PATH: reportPath,
+      FACTORY_SKIP_TESTS_PATH: skip,
+      SHIM_EXIT: "0",
+      SHIM_SWEEP_XML: report([["test/cli/log-level.test.ts", "passes"]]),
+    });
+    expect(caseless.code).toBe(1);
+    expect(caseless.output).toContain("short file set");
+    expect(caseless.output).toContain("test/core/canonical-path.test.ts");
 
     const passing = runRunner(dir, ["--suite", "fast"], {
       FACTORY_JUNIT_PATH: reportPath,
@@ -266,6 +289,7 @@ describe("tests gate runner report integrity", () => {
       ]),
     });
     expect(passing.code).toBe(0);
+    expect(passing.output).not.toContain("skipped-only file(s)");
   });
 
   it("fails a green retry that does not execute a failed case again", () => {

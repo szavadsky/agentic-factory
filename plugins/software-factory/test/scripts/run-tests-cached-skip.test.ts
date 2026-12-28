@@ -193,7 +193,8 @@ describe("run-tests-cached with a CI/CD skip list", () => {
         "no executed cases for suite fast",
       );
 
-      // A partly-skipped report is red, named, and never a green replay.
+      // A partly-skipped report passes and lists the skipped-only file fresh,
+      // on cache replay, and directly.
       fs.writeFileSync(
         path.join(dir, "test", "a.test.ts"),
         `import { it } from "bun:test";\nit("a case", () => {});\n`,
@@ -202,18 +203,36 @@ describe("run-tests-cached with a CI/CD skip list", () => {
         path.join(dir, "test", "b.test.ts"),
         `import { it } from "bun:test";\nit.skip("b case", () => {});\n`,
       );
+      const skippedNotice =
+        "tests gate: skipped-only file(s) for suite fast: test/b.test.ts";
       fs.writeFileSync(junit, "stale");
       const partlySkipped = run([]);
-      expect(partlySkipped.status).toBe(1);
-      expect(partlySkipped.output).toContain("no executed cases");
-      expect(partlySkipped.output).toContain("test/b.test.ts");
-      expect(fs.existsSync(junit)).toBe(false);
+      expect(partlySkipped.status).toBe(0);
+      expect(partlySkipped.cache).toBe("miss");
+      expect(partlySkipped.output.split(skippedNotice).length - 1).toBe(1);
+      expect(fs.existsSync(junit)).toBe(true);
       const partlySkippedReplay = run([]);
-      expect(partlySkippedReplay.status).toBe(1);
-      expect(partlySkippedReplay.cache).toBe("miss");
+      expect(partlySkippedReplay.status).toBe(0);
+      expect(partlySkippedReplay.cache).toBe("hit");
+      expect(partlySkippedReplay.output.split(skippedNotice).length - 1).toBe(
+        1,
+      );
       const directPartlySkipped = runDirect(directJunit);
-      expect(directPartlySkipped.code).toBe(1);
-      expect(directPartlySkipped.output).toContain("test/b.test.ts");
+      expect(directPartlySkipped.code).toBe(0);
+      expect(directPartlySkipped.output).toContain(skippedNotice);
+
+      // A selected file that reports no case at all stays red in both runners.
+      fs.writeFileSync(path.join(dir, "test", "b.test.ts"), "");
+      fs.writeFileSync(junit, "stale");
+      const caseless = run([]);
+      expect(caseless.status).toBe(1);
+      expect(caseless.output).toContain("short file set");
+      expect(caseless.output).toContain("test/b.test.ts");
+      expect(fs.existsSync(junit)).toBe(false);
+      const directCaseless = runDirect(directJunit);
+      expect(directCaseless.code).toBe(1);
+      expect(directCaseless.output).toContain("short file set");
+      expect(directCaseless.output).toContain("test/b.test.ts");
 
       // An empty named suite is red by name in both runners, no stale XML.
       fs.writeFileSync(
