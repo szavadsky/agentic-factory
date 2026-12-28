@@ -42,6 +42,7 @@
         "test/scripts/run-tests-cached-skip.test.ts",
         "test/scripts/run-tests-cached-suites.test.ts",
         "test/scripts/run-tests-cached.test.ts",
+        "test/semaphore-backpressure.test.ts",
         "test/semaphores.test.ts"
       ]
     },
@@ -450,6 +451,7 @@
         "test/kernel/seam-reap.test.ts",
         "test/kernel/seam-reap-non-trapping.test.ts",
         "test/kernel/seam-reap-gate.test.ts",
+        "test/kernel/semaphore-backpressure.test.ts",
         "test/kernel/semaphore-retune-timeout.test.ts",
         "test/kernel/semaphores-implicit.test.ts",
         "test/kernel/semaphores.test.ts",
