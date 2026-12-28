@@ -17,7 +17,6 @@ import { hostOs } from "../src/core/os/index.js";
 import {
   acquireTestSlot,
   TEST_SLOT_HELD_ENV,
-  TEST_SLOT_WAIT_ENV,
   TestSlotTimeoutError,
   testSlotCount,
   testSlotDir,
@@ -34,14 +33,6 @@ import { recordSlotRefusal } from "./run-tests-slot-refusal.js";
  * stderr line as the 126 cause).
  */
 const SLOT_WAIT_ANNOUNCE_MS = 10_000;
-
-/**
- * Minimum wall time reserved for a queued run after it acquires a slot when
- * sizing the wait bound against an exported gate deadline (240s covers the
- * measured 6-worker fast-suite walls of 46s-241s so a gate does not exit 126
- * at 600s while enough wall remains, nor start too late to finish).
- */
-export const SLOT_RUN_RESERVE_MS = 240_000;
 
 /**
  * Positive finite number from an environment variable, or undefined when
@@ -76,24 +67,12 @@ export function slowSlotCount(slots: number): number {
 }
 
 /**
- * Slot-wait budget for this runner: an explicit `FACTORY_SLOT_WAIT_SEC`
- * always wins; otherwise, when an outer gate exported
- * `FACTORY_GATE_DEADLINE_AT_MS`, wait up to the remaining gate wall minus
- * `SLOT_RUN_RESERVE_MS` (clamped at 0 so a free slot still claims immediately
- * while a full pool refuses as infra 126 instead of running out of time);
- * otherwise fall back to `testSlotWaitMs` (600s default).
+ * Slot-wait budget for this runner: `testSlotWaitMs` (an explicit
+ * `FACTORY_SLOT_WAIT_SEC` positive-seconds override or the 600s default). A
+ * gate wall is an active-time run budget, not a wall deadline, so the wait has
+ * its own limit and never derives from `FACTORY_GATE_DEADLINE_AT_MS`.
  */
-export function slotWaitBudgetMs(
-  env: NodeJS.ProcessEnv = process.env,
-  nowMs: number = Date.now(),
-): number {
-  if (positiveEnvNumber(env, TEST_SLOT_WAIT_ENV) !== undefined) {
-    return testSlotWaitMs(env);
-  }
-  const gateDeadlineAtMs = gateDeadlineMs(env);
-  if (gateDeadlineAtMs !== undefined) {
-    return Math.max(0, gateDeadlineAtMs - nowMs - SLOT_RUN_RESERVE_MS);
-  }
+export function slotWaitBudgetMs(env: NodeJS.ProcessEnv = process.env): number {
   return testSlotWaitMs(env);
 }
 

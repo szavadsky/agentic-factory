@@ -118,11 +118,19 @@ export function createRunWaitLog(prefix = "factory-run-"): {
   return { dir, waitsPath };
 }
 
+/** End functions for waits still open in this process, flushed at exit. */
+const openWaitEnds = new Set<() => void>();
+let exitHookInstalled = false;
+
+function closeOpenWaitsOnExit(): void {
+  for (const end of [...openWaitEnds]) end();
+}
+
 /**
  * Starts recording a wait against the shared wait log, when the environment
- * names one. The returned end function appends the closing event once; a
- * process that exits while still waiting leaves the interval open, and readers
- * stop counting it once its owner process is gone.
+ * names one. The returned end function appends the closing event once, and an
+ * exit hook closes waits still open when the process exits. Readers still stop
+ * counting open waits whose owner died without running exit hooks.
  */
 export function beginRunWait(env: NodeJS.ProcessEnv = process.env): () => void {
   const waitsPath = env[RUN_WAITS_PATH_ENV];
@@ -141,11 +149,18 @@ export function beginRunWait(env: NodeJS.ProcessEnv = process.env): () => void {
   };
   append("start");
   let ended = false;
-  return () => {
+  const end = (): void => {
     if (ended) return;
     ended = true;
+    openWaitEnds.delete(end);
     append("end");
   };
+  openWaitEnds.add(end);
+  if (!exitHookInstalled) {
+    exitHookInstalled = true;
+    process.once("exit", closeOpenWaitsOnExit);
+  }
+  return end;
 }
 
 /**

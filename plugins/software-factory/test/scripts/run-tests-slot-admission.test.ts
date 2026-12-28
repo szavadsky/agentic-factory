@@ -5,13 +5,21 @@ import path from "node:path";
 import { slotRefusalHolders } from "../../scripts/run-tests-cached-core.js";
 import {
   remainingSuiteTimeoutSec,
-  SLOT_RUN_RESERVE_MS,
   slotWaitBudgetMs,
   slowSlotCount,
 } from "../../scripts/run-tests-slot-admission.js";
+import { HOST_SPEED_MEASUREMENT_ENV } from "../../src/core/host-speed.js";
+import {
+  launchScratchRoot,
+  setLaunchScratchRoot,
+} from "../../src/core/launch-scratch.js";
 import { hostOs } from "../../src/core/os/index.js";
+import { shellQuote } from "../../src/core/shell-quote.js";
 import { acquireTestSlot } from "../../src/core/test-slots.js";
+import { runGateCommand } from "../../src/kernel/gate-command.js";
 import { GATE_DEADLINE_ENV } from "../../src/kernel/gates-deadline.js";
+import { releaseWhenWaitStarts } from "../helpers/gate-wait.js";
+import { hostSpeed } from "../helpers/host-speed.js";
 import { writeStubExecutable } from "../helpers/stub-exe.js";
 import { makeTmp } from "../helpers/tmp.js";
 
@@ -182,40 +190,28 @@ describe("slot admission budgets", () => {
     expect(slowSlotCount(4)).toBe(3);
   });
 
-  it("sizes slot wait to remaining gate wall minus run reserve unless overridden", () => {
-    expect(slotWaitBudgetMs({}, now)).toBe(600_000);
-    expect(slotWaitBudgetMs({ [GATE_DEADLINE_ENV]: at(900_000) }, now)).toBe(
-      900_000 - SLOT_RUN_RESERVE_MS,
-    );
-    expect(slotWaitBudgetMs({ [GATE_DEADLINE_ENV]: at(1_800_000) }, now)).toBe(
-      1_800_000 - SLOT_RUN_RESERVE_MS,
-    );
+  it("uses the slot wait limit and ignores an exported gate deadline", () => {
+    expect(slotWaitBudgetMs({})).toBe(600_000);
+    expect(slotWaitBudgetMs({ FACTORY_SLOT_WAIT_SEC: "12" })).toBe(12_000);
     expect(
-      slotWaitBudgetMs(
-        { [GATE_DEADLINE_ENV]: at(SLOT_RUN_RESERVE_MS - 10_000) },
-        now,
-      ),
-    ).toBe(0);
-    expect(
-      slotWaitBudgetMs(
-        {
-          FACTORY_SLOT_WAIT_SEC: "12",
-          [GATE_DEADLINE_ENV]: at(900_000),
-        },
-        now,
-      ),
+      slotWaitBudgetMs({
+        FACTORY_SLOT_WAIT_SEC: "12",
+        [GATE_DEADLINE_ENV]: at(60_000),
+      }),
     ).toBe(12_000);
-    expect(
-      slotWaitBudgetMs(
-        {
-          FACTORY_SLOT_WAIT_SEC: "0",
-          [GATE_DEADLINE_ENV]: at(900_000),
-        },
-        now,
-      ),
-    ).toBe(900_000 - SLOT_RUN_RESERVE_MS);
     for (const raw of ["", "abc", "0", "-10"]) {
-      expect(slotWaitBudgetMs({ [GATE_DEADLINE_ENV]: raw }, now)).toBe(600_000);
+      expect(slotWaitBudgetMs({ FACTORY_SLOT_WAIT_SEC: raw })).toBe(600_000);
+      expect(
+        slotWaitBudgetMs({
+          FACTORY_SLOT_WAIT_SEC: raw,
+          [GATE_DEADLINE_ENV]: at(60_000),
+        }),
+      ).toBe(600_000);
+    }
+    for (const offset of [-60_000, 60_000, 900_000, 1_800_000]) {
+      expect(slotWaitBudgetMs({ [GATE_DEADLINE_ENV]: at(offset) })).toBe(
+        600_000,
+      );
     }
   });
 
@@ -320,26 +316,32 @@ describe("slow-suite slot reservation", () => {
     }
   });
 
-  it("exits 126 immediately on a full pool when remaining gate wall is inside the run reserve", async () => {
+  it("waits for the slot limit rather than a tight gate deadline on a full pool", async () => {
     const fixture = setup();
     const releaseBoth = await occupyTwoSlots(fixture.slotDir);
+    const record = path.join(fixture.dir, "refusal.json");
     try {
       const started = Date.now();
       const res = await runSuite(fixture, "fast", {
         FACTORY_TEST_SLOTS: "2",
+        FACTORY_SLOT_WAIT_SEC: "1",
+        FACTORY_SLOT_REFUSAL_PATH: record,
         [GATE_DEADLINE_ENV]: String(Date.now() + 60_000),
         SHIM_LABEL: "fastTight",
       });
       expect(res.code).toBe(126);
       expect(res.stderr).toContain("tests gate: test slot wait exceeded:");
-      expect(Date.now() - started).toBeLessThan(15_000);
+      expect(Date.now() - started).toBeGreaterThanOrEqual(900);
+      expect(slotRefusalHolders(fs.readFileSync(record, "utf8"))?.length).toBe(
+        2,
+      );
       expect(fs.existsSync(fixture.log)).toBe(false);
     } finally {
       releaseBoth();
     }
   });
 
-  it("claims a free slot even when remaining gate wall is inside the run reserve", async () => {
+  it("claims a free slot under a tight gate deadline", async () => {
     const fixture = setup();
     const res = await runSuite(fixture, "fast", {
       FACTORY_TEST_SLOTS: "2",
@@ -349,5 +351,115 @@ describe("slow-suite slot reservation", () => {
     });
     expect(res.code).toBe(0);
     expect(fs.existsSync(fixture.log)).toBe(true);
+  });
+});
+
+describe("gate run budget across slot waits", () => {
+  const GATE_WALL_SEC = 4;
+  const SLOT_WAIT_SEC = 5;
+  const RELEASE_DELAY_MS = 4_500;
+
+  function hostSpeedEnv(): Record<string, string> {
+    return {
+      [HOST_SPEED_MEASUREMENT_ENV]: JSON.stringify(hostSpeed(1)),
+    };
+  }
+
+  function gateCommand(): string {
+    return `${shellQuote(process.execPath)} ${shellQuote(RUNNER)} pass.test.ts`;
+  }
+
+  function gateEnv(
+    fixture: Fixture,
+    extra: NodeJS.ProcessEnv,
+  ): NodeJS.ProcessEnv {
+    return {
+      PATH: `${fixture.dir}${path.delimiter}${process.env.PATH ?? ""}`,
+      SHIM_LOG: fixture.log,
+      FACTORY_TEST_SLOTS: "2",
+      FACTORY_GATE_CPUS: "1",
+      FACTORY_TEST_SLOT_DIR: fixture.slotDir,
+      FACTORY_TEST_SLOT_HELD: undefined,
+      ...extra,
+    };
+  }
+
+  it("waits within the slot limit and expires as infra from it without touching the gate wall", async () => {
+    const fixture = setup();
+    fs.writeFileSync(path.join(fixture.dir, "pass.test.ts"), "");
+    const releaseBoth = await occupyTwoSlots(fixture.slotDir);
+    const record = path.join(fixture.dir, "refusal.json");
+    const command = gateCommand();
+    try {
+      const run = await runGateCommand(
+        fixture.dir,
+        { id: "tests", command, timeoutSec: GATE_WALL_SEC },
+        command,
+        gateEnv(fixture, {
+          ...hostSpeedEnv(),
+          FACTORY_SLOT_WAIT_SEC: String(SLOT_WAIT_SEC),
+          FACTORY_SLOT_REFUSAL_PATH: record,
+        }),
+        undefined,
+        { platform: "linux", shellScratchProblems: () => [] },
+      );
+      expect(run.result.code).toBe(126);
+      expect(run.result.timedOut).toBe(false);
+      expect(run.result.stderr).toContain(
+        "tests gate: test slot wait exceeded:",
+      );
+      expect(run.result.waitedMs ?? 0).toBeGreaterThanOrEqual(
+        SLOT_WAIT_SEC * 1000 - 200,
+      );
+      expect(run.result.waitedMs ?? 0).toBeGreaterThan(GATE_WALL_SEC * 1000);
+      expect(slotRefusalHolders(fs.readFileSync(record, "utf8"))?.length).toBe(
+        2,
+      );
+      expect(fs.existsSync(fixture.log)).toBe(false);
+    } finally {
+      releaseBoth();
+    }
+  });
+
+  it("passes after a slot wait outlasts a small declared gate wall", async () => {
+    const fixture = setup();
+    fs.writeFileSync(path.join(fixture.dir, "pass.test.ts"), "");
+    const releaseBoth = await occupyTwoSlots(fixture.slotDir);
+    let released = false;
+    const release = () => {
+      if (released) return;
+      released = true;
+      releaseBoth();
+    };
+    const previousScratchRoot = launchScratchRoot();
+    let cancel: (() => void) | undefined;
+    const command = gateCommand();
+    try {
+      setLaunchScratchRoot(fixture.dir);
+      cancel = releaseWhenWaitStarts(fixture.dir, RELEASE_DELAY_MS, release);
+      const run = await runGateCommand(
+        fixture.dir,
+        { id: "tests", command, timeoutSec: GATE_WALL_SEC },
+        command,
+        gateEnv(fixture, {
+          ...hostSpeedEnv(),
+          SHIM_SLEEP_MS: "200",
+          FACTORY_SLOT_WAIT_SEC: String(SLOT_WAIT_SEC + 5),
+        }),
+        undefined,
+        { platform: "linux", shellScratchProblems: () => [] },
+      );
+      expect(run.result.code).toBe(0);
+      expect(run.result.timedOut).toBe(false);
+      expect(run.result.waitedMs ?? 0).toBeGreaterThan(GATE_WALL_SEC * 1000);
+      expect(run.result.waitedMs ?? 0).toBeGreaterThanOrEqual(
+        RELEASE_DELAY_MS - 200,
+      );
+      expect(fs.readFileSync(fixture.log, "utf8")).toContain("run:end");
+    } finally {
+      cancel?.();
+      release();
+      setLaunchScratchRoot(previousScratchRoot);
+    }
   });
 });
