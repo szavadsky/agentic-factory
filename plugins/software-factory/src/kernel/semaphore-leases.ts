@@ -1,0 +1,112 @@
+/** Resolves one configured semaphore name to its lease request declaration. */
+
+import fs from "node:fs";
+import path from "node:path";
+import { repoLeaseScope } from "../core/lease-store.js";
+import { MACHINE_LEASE_SCOPE } from "../core/lease-store-queue.js";
+import type { LeaseSemaphoreRequest } from "../core/lease-store-types.js";
+import { processFilePath } from "./config/load.js";
+import { mergeSemaphoreDeclarations } from "./semaphores.js";
+import type { ConfigBundle } from "./types.js";
+
+interface SemaphoreLayer {
+  list: ConfigBundle["repo"]["semaphores"] | undefined;
+  declaredIn: string;
+  scope: string;
+}
+
+function semaphoreLayers(
+  configs: ConfigBundle,
+  repoRoot: string,
+): SemaphoreLayer[] {
+  return [
+    {
+      list: configs.repo?.semaphores,
+      declaredIn: configs.files?.repo ?? ".factory/repo.yaml",
+      scope: repoLeaseScope(repoRoot),
+    },
+    {
+      list: configs.process?.semaphores,
+      declaredIn:
+        configs.files !== undefined
+          ? processFilePath(configs.files)
+          : ".factory/process.yaml",
+      scope: MACHINE_LEASE_SCOPE,
+    },
+    {
+      list: configs.run?.semaphores,
+      declaredIn: configs.files?.run ?? ".factory/run.yaml",
+      scope: MACHINE_LEASE_SCOPE,
+    },
+  ];
+}
+
+/**
+ * The first config layer declaring `name` owns its scope and declaredIn path;
+ * the merged declaration supplies max and any cross-layer backpressure rules.
+ * Returns undefined when no layer declares the name.
+ */
+export function configuredSemaphoreLease(
+  name: string,
+  configs: ConfigBundle,
+  repoRoot: string,
+): LeaseSemaphoreRequest | undefined {
+  const layer = semaphoreLayers(configs, repoRoot).find((candidate) =>
+    candidate.list?.some((entry) => entry.name === name),
+  );
+  if (layer === undefined) return undefined;
+
+  const { declarations, conflicts } = mergeSemaphoreDeclarations(configs);
+  const conflict = conflicts.find((candidate) => candidate.name === name);
+  if (conflict !== undefined) {
+    if (conflict.message !== undefined) {
+      throw new Error(
+        `semaphore "${conflict.name}" in the ${conflict.layer} layer: ${conflict.message}`,
+      );
+    }
+    throw new Error(
+      `semaphore "${conflict.name}" is declared with max ${conflict.max} in the ${conflict.layer} layer and max ${conflict.previousMax} elsewhere`,
+    );
+  }
+  const merged = declarations.find((entry) => entry.name === name);
+  if (merged === undefined) return undefined;
+
+  return {
+    name: merged.name,
+    max: merged.max,
+    declaredIn: layer.declaredIn,
+    scope: layer.scope,
+    ...(merged.backpressure && merged.backpressure.length > 0
+      ? { backpressure: merged.backpressure }
+      : {}),
+  };
+}
+
+/**
+ * Resolves the lease scope for a config file recorded as `declaredIn`.
+ * `repo.yaml` declarations are scoped to the repository that owns the config;
+ * process and run declarations are machine-scoped.
+ */
+export function scopeFromDeclaredIn(declaredIn: string, cwd: string): string {
+  if (path.basename(declaredIn) !== "repo.yaml") return MACHINE_LEASE_SCOPE;
+
+  const declaredDir = path.dirname(path.resolve(cwd, declaredIn));
+  let dir = declaredDir;
+  for (;;) {
+    if (
+      fs.existsSync(path.join(dir, ".git")) ||
+      fs.existsSync(path.join(dir, ".factory", "repo.yaml"))
+    ) {
+      return repoLeaseScope(dir);
+    }
+    const parent = path.dirname(dir);
+    if (parent === dir) {
+      return repoLeaseScope(
+        path.basename(declaredDir) === ".factory"
+          ? path.dirname(declaredDir)
+          : declaredDir,
+      );
+    }
+    dir = parent;
+  }
+}

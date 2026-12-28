@@ -155,6 +155,7 @@ export async function runBunTest(
       ],
       cwd: process.cwd(),
       env: {
+        ...(context.lease ? context.lease.env() : {}),
         ...testEnvSet(),
         ...(context.hostSpeedSlowdown !== undefined
           ? { [HOST_SPEED_SLOWDOWN_ENV]: String(context.hostSpeedSlowdown) }
@@ -167,6 +168,7 @@ export async function runBunTest(
         (stream === "stderr" ? process.stderr : process.stdout).write(chunk);
       },
       onSpawn: (p) => {
+        context.lease?.bindChild(p);
         pid = p;
         release = trackSeamGroup(process.cwd(), p, seamId);
       },
@@ -217,6 +219,7 @@ export async function runTimeoutRetry(
       deadlineAt,
       signal: options.signal,
       hostSpeedSlowdown: options.hostSpeedSlowdown,
+      lease: options.lease,
     },
     [
       `--parallel=${options.workers}`,

@@ -14,6 +14,7 @@ import fs from "node:fs";
 import nodeOs from "node:os";
 import path from "node:path";
 import { canonicalPath, isENOENT } from "./fs.js";
+import { planInitialLease, relevantConflicts } from "./lease-store-acquire.js";
 import {
   createResourceSampler,
   unmeetableMinimums,
@@ -25,13 +26,24 @@ import {
 } from "./lease-store-errors.js";
 import {
   deleteLeaseRow,
-  insertWaitingLease,
   openLeaseDatabase,
   pruneDeadLeases,
   readLeaseRowState,
   retryOnBusy,
   withImmediateTransaction,
 } from "./lease-store-db.js";
+import {
+  finalizeAcquiredLease,
+  finishFullyCoveredLease,
+  releaseLeaseRow,
+  resolveLeaseFilePath,
+} from "./lease-store-handle.js";
+import {
+  CONTAINER_LEASE_FILE,
+  LEASE_FILE_ENV,
+  LEASE_TOKEN_ENV,
+  resolveOuterLeaseTokens,
+} from "./lease-store-nested.js";
 import {
   DEFAULT_SKIP_LIMIT,
   readStatusFromDb,
@@ -41,9 +53,7 @@ import {
 import type {
   AcquireLeaseOptions,
   Lease,
-  LeaseOsProbes,
   LeaseRequest,
-  LeaseResourceMinimum,
   LeaseSemaphoreConflict,
   LeaseStoreStatus,
   MachineResourceSnapshot,
@@ -53,6 +63,7 @@ import type {
 } from "./lease-store-types.js";
 import { hostOs } from "./os/index.js";
 
+export { CONTAINER_LEASE_FILE, LEASE_FILE_ENV, LEASE_TOKEN_ENV };
 export {
   LeaseAbortedError,
   LeaseImpossibleMinimumError,
@@ -123,14 +134,6 @@ export function repoLeaseScope(repoRoot: string): string {
   return `repo:${label}-${digest}`;
 }
 
-function relevantConflicts(
-  conflicts: readonly LeaseSemaphoreConflict[],
-  semaphores: readonly NormalizedSemaphore[],
-): LeaseSemaphoreConflict[] {
-  const keys = new Set(semaphores.map((s) => `${s.scope}\0${s.name}`));
-  return conflicts.filter((c) => keys.has(`${c.scope}\0${c.name}`));
-}
-
 function conflictSignature(
   conflicts: readonly LeaseSemaphoreConflict[],
 ): string {
@@ -150,78 +153,6 @@ function sleepAbortable(ms: number, signal?: AbortSignal): Promise<void> {
     }, ms);
     signal?.addEventListener("abort", onAbort, { once: true });
   });
-}
-
-function releaseLeaseRow(
-  dbPath: string,
-  id: number,
-  os: LeaseOsProbes,
-  now: () => number,
-  skipLimit: number,
-): boolean {
-  if (!fs.existsSync(dbPath)) return false;
-  const db = openLeaseDatabase(dbPath);
-  try {
-    return withImmediateTransaction(db, (tx) => {
-      pruneDeadLeases(tx, os);
-      const removed = deleteLeaseRow(tx, id);
-      tryGrantQueue(tx, now(), skipLimit);
-      return removed;
-    });
-  } finally {
-    db.close();
-  }
-}
-
-function buildLeaseHandle(input: {
-  id: number;
-  dbPath: string;
-  ownerPid: number;
-  ownerStartTime: string | undefined;
-  ownerBootId: string | undefined;
-  semaphores: readonly NormalizedSemaphore[];
-  minimum: LeaseResourceMinimum | undefined;
-  grantedAt: number;
-  waitMs: number;
-  conflicts: readonly LeaseSemaphoreConflict[];
-  os: LeaseOsProbes;
-  now: () => number;
-  skipLimit: number;
-}): Lease {
-  let released = false;
-  const release = async (): Promise<void> => {
-    if (released) return;
-    releaseLeaseRow(
-      input.dbPath,
-      input.id,
-      input.os,
-      input.now,
-      input.skipLimit,
-    );
-    released = true;
-  };
-  return {
-    id: input.id,
-    ownerPid: input.ownerPid,
-    ...(input.ownerStartTime !== undefined
-      ? { ownerStartTime: input.ownerStartTime }
-      : {}),
-    ...(input.ownerBootId !== undefined
-      ? { ownerBootId: input.ownerBootId }
-      : {}),
-    semaphores: input.semaphores.map(({ scope, name, max, declaredIn }) => ({
-      scope,
-      name,
-      max,
-      declaredIn,
-    })),
-    ...(input.minimum !== undefined ? { minimum: { ...input.minimum } } : {}),
-    grantedAt: input.grantedAt,
-    waitMs: input.waitMs,
-    conflicts: input.conflicts,
-    release,
-    [Symbol.asyncDispose]: release,
-  };
 }
 
 function resolveAcquireOptions(options: AcquireLeaseOptions) {
@@ -247,6 +178,7 @@ function resolveAcquireOptions(options: AcquireLeaseOptions) {
     signal: options.signal,
     onConflict: options.onConflict,
     resources: options.resources,
+    inheritable: options.inheritable === true,
   };
 }
 
@@ -369,30 +301,46 @@ export async function acquireLease(
 
   const ownerStartTime = cfg.os.processStartTime(cfg.ownerPid);
   const ownerBootId = cfg.os.bootId();
+  const ownerPidNs = cfg.os.pidNamespace?.();
+  const outerTokens = resolveOuterLeaseTokens(options);
   const enqueuedAt = cfg.now();
   const notifyConflicts = createConflictNotifier(cfg.onConflict);
+  const leaseFile = resolveLeaseFilePath(options.writeLeaseFile);
 
   const db = openLeaseDatabase(cfg.dbPath);
   try {
-    const initial = withImmediateTransaction(db, (tx) => {
-      pruneDeadLeases(tx, cfg.os);
-      const id = insertWaitingLease(tx, {
+    const initial = withImmediateTransaction(db, (tx) =>
+      planInitialLease(tx, {
+        request,
+        semaphores,
         ownerPid: cfg.ownerPid,
         ownerStartTime,
         ownerBootId,
-        priority: request.priority,
+        ownerPidNs,
+        inheritable: cfg.inheritable,
+        outerTokens,
         enqueuedAt,
-        waitLimitMs: request.waitLimitMs,
-        minimum: request.minimum,
-        semaphores,
+        skipLimit: cfg.skipLimit,
+        os: cfg.os,
+        initialResources,
+      }),
+    );
+
+    if (!initial.ownRow) {
+      return finishFullyCoveredLease({
+        covering: initial.covering,
+        covered: initial.covered,
+        leaseFile,
+        dbPath: cfg.dbPath,
+        ownerPid: cfg.ownerPid,
+        ownerStartTime,
+        ownerBootId,
+        enqueuedAt,
+        os: cfg.os,
+        now: cfg.now,
+        skipLimit: cfg.skipLimit,
       });
-      const conflicts = relevantConflicts(
-        tryGrantQueue(tx, enqueuedAt, cfg.skipLimit, id, initialResources),
-        semaphores,
-      );
-      const state = readLeaseRowState(tx, id);
-      return { id, state, conflicts };
-    });
+    }
 
     notifyConflicts(initial.conflicts);
     const grant =
@@ -409,7 +357,7 @@ export async function acquireLease(
             deadline: enqueuedAt + request.waitLimitMs,
             pollMs: cfg.pollMs,
             skipLimit: cfg.skipLimit,
-            semaphores,
+            semaphores: initial.missing,
             os: cfg.os,
             now: cfg.now,
             signal: cfg.signal,
@@ -417,17 +365,21 @@ export async function acquireLease(
             sampleResources,
           });
 
-    return buildLeaseHandle({
+    return finalizeAcquiredLease({
+      db,
       id: initial.id,
+      token: initial.token,
+      coveringTokens: initial.covering.coveringTokens,
+      covered: initial.covered,
+      missing: initial.missing,
+      leaseFile,
       dbPath: cfg.dbPath,
       ownerPid: cfg.ownerPid,
       ownerStartTime,
       ownerBootId,
-      semaphores,
-      minimum: request.minimum,
-      grantedAt: grant.grantedAt,
-      waitMs: Math.max(0, grant.grantedAt - enqueuedAt),
-      conflicts: grant.conflicts,
+      minimum: initial.minimum,
+      enqueuedAt,
+      grant,
       os: cfg.os,
       now: cfg.now,
       skipLimit: cfg.skipLimit,

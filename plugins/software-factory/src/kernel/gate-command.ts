@@ -4,6 +4,7 @@
  */
 import fs from "node:fs";
 import path from "node:path";
+import type { Lease } from "../core/lease-store-types.js";
 import { logger } from "../core/logger.js";
 import { hostOs } from "../core/os/index.js";
 import type { HostPlatform } from "../core/os/types.js";
@@ -274,6 +275,7 @@ async function runGateInSeam(
   env: Record<string, string | undefined> | undefined,
   signal: AbortSignal | undefined,
   platform: HostPlatform,
+  lease: Lease | undefined,
   budget?: RunBudget,
   waitsPath?: string,
 ): Promise<{ result: ProcessResult; cleanup?: GateCleanupFailure }> {
@@ -299,6 +301,7 @@ async function runGateInSeam(
         : { timeoutSec: gateTimeoutSec(gate, platform) }),
       maxOutputBytes: GATE_CAPTURE_CAP,
       onSpawn: (pid) => {
+        lease?.bindChild(pid);
         pgid = pid;
         release = trackSeamGroup(cwd, pid, seamId);
       },
@@ -372,6 +375,7 @@ export async function runGateCommand(
   extraEnv?: Record<string, string | undefined>,
   signal?: AbortSignal,
   os: GateOs = hostOs(),
+  lease?: Lease,
 ): Promise<GateCommandRun> {
   const platform = os.platform ?? hostOs().platform;
   const resolved = await resolveGateRunBudget({
@@ -441,6 +445,7 @@ export async function runGateCommand(
       const env = {
         ...plan.vars,
         ...runtimeEnv,
+        ...(lease ? lease.env() : {}),
         ...extraEnv,
       };
       return runGateInSeam(
@@ -450,6 +455,7 @@ export async function runGateCommand(
         env,
         signal,
         platform,
+        lease,
         resolved?.budget,
         waitLog?.waitsPath,
       );

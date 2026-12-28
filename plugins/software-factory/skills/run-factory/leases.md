@@ -12,12 +12,15 @@ the same SQLite leases as the kernel (override the store path with
   (POSIX) or Job Object (Windows) when the command finishes or receives
   `SIGINT`/`SIGTERM`/`SIGHUP`, releases the lease, and passes through the
   command's exit code (`128+signal` on signal, `127` when not found, `126` on
-  permission denied).
+  permission denied). The command and its descendants inherit the lease, so
+  nested `factory lease run`/`acquire` requests for the same semaphore are
+  covered without waiting.
 - **Script form** (`factory lease acquire` / `factory lease release`): takes a
   lease owned by the calling script (the parent process of the CLI call,
   `process.ppid`). It prints the lease id to stdout (`--json` prints metadata)
   and stays held until `factory lease release <id>` runs or the calling script
-  dies. Releasing is idempotent.
+  dies. Releasing is idempotent. Commands started by the calling script
+  inherit the lease by process ancestry.
 
 ## Options
 
@@ -33,7 +36,8 @@ the same SQLite leases as the kernel (override the store path with
   default `300000`). A wait timeout is an infrastructure fault, never a red gate.
 - `--priority <n>`: queue priority rank (lower served first; default `0`).
 - `--min-cores <n>`, `--min-memory-mb <n>`, `--min-cpu-percent <n>`: optional
-  resource minimums reserved alongside the semaphore permits.
+  resource minimums reserved alongside the semaphore permits. Nested leases
+  reserve only the part not already held by an enclosing lease.
 - `--repo <path>`, `--run-config <path>`: target repo and run config for bare
   semaphore lookup and `--scope repo`.
 - `--json`: print lease metadata as JSON (`lease acquire` only).

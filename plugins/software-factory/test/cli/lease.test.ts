@@ -10,6 +10,7 @@ import { hostOs } from "../../src/core/os/index.js";
 import {
   cleanupLeaseTest,
   collect,
+  FACTORY_BIN,
   IS_WIN,
   makeTempDir,
   runFactory,
@@ -212,6 +213,46 @@ describe("factory lease run", () => {
       spawned,
     );
     expect((await collect(child)).code).toBe(127);
+    expect(readLeaseStoreStatus({ dbPath }).holds).toHaveLength(0);
+  });
+});
+
+describe("factory lease nested run", () => {
+  it("allows a nested lease run to reuse the same machine-scoped semaphore", async () => {
+    const dbPath = path.join(makeTempDir(tempDirs), "leases.sqlite");
+    const result = await collect(
+      runFactory(
+        [
+          "lease",
+          "run",
+          "--semaphore",
+          "gate=1",
+          "--scope",
+          "machine",
+          "--wait-ms",
+          "1000",
+          "--",
+          process.execPath,
+          FACTORY_BIN,
+          "lease",
+          "run",
+          "--semaphore",
+          "gate=1",
+          "--scope",
+          "machine",
+          "--wait-ms",
+          "600",
+          "--",
+          process.execPath,
+          "-e",
+          "console.log('NESTED_OK')",
+        ],
+        dbPath,
+        spawned,
+      ),
+    );
+    expect(result.code).toBe(0);
+    expect(result.stdout).toContain("NESTED_OK");
     expect(readLeaseStoreStatus({ dbPath }).holds).toHaveLength(0);
   });
 });

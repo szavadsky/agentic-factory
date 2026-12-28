@@ -19,9 +19,13 @@ function writeFixture(name: string, lines: string[]): void {
   fs.writeFileSync(path.join(root, name), lines.join("\n"));
 }
 
-function run(patterns: string[], env: Record<string, string> = {}): Run {
+function run(
+  patterns: string[],
+  env: Record<string, string | undefined> = {},
+  cwd: string = root,
+): Run {
   const result = spawnSync(process.execPath, [RUNNER, ...patterns], {
-    cwd: root,
+    cwd,
     encoding: "utf8",
     env: {
       ...process.env,
@@ -370,5 +374,65 @@ describe("tests gate timeout-only retries", () => {
     expect(failed[0]?.name).toBe("crashes with AcquireTimeoutError");
     expect(failed[0]?.timedOut).toBeUndefined();
     expect(result.output).not.toContain("re-running");
+  });
+
+  it("passes its acquired lease token to a timed-out case's retry child", () => {
+    const leaseRepo = path.join(root, "lease-repo");
+    fs.mkdirSync(path.join(leaseRepo, ".factory"), { recursive: true });
+    fs.writeFileSync(
+      path.join(leaseRepo, ".factory", "repo.yaml"),
+      [
+        "baseBranch: main",
+        "semaphores:",
+        "  - name: tests-gate",
+        "    max: 1",
+        "gates:",
+        "  - id: unused",
+        '    command: "true"',
+        "    semaphores: [tests-gate]",
+        "    timeoutSec: 30",
+        "",
+      ].join("\n"),
+    );
+    fs.writeFileSync(
+      path.join(leaseRepo, "lease-token.test.ts"),
+      [
+        'import { expect, it } from "bun:test";',
+        'import fs from "node:fs";',
+        'import path from "node:path";',
+        "",
+        'const marker = path.join(import.meta.dir, "lease-token.marker");',
+        'const seen = path.join(import.meta.dir, "lease-token.txt");',
+        'it("retries with the runner lease token", async () => {',
+        "  if (!fs.existsSync(marker)) {",
+        '    fs.writeFileSync(marker, "once");',
+        "    await Bun.sleep(800);",
+        "  }",
+        '  const token = process.env.FACTORY_LEASE_TOKEN ?? "";',
+        '  expect(token).not.toBe("");',
+        "  fs.writeFileSync(seen, token);",
+        "}, 500);",
+        "",
+      ].join("\n"),
+    );
+
+    const result = run(
+      ["lease-token.test.ts"],
+      {
+        FACTORY_LEASE_DB: path.join(leaseRepo, "leases.sqlite"),
+        FACTORY_LEASE_TOKEN: undefined,
+        FACTORY_LEASE_FILE: undefined,
+        FACTORY_TEST_SLOTS: "1",
+        FACTORY_SLOT_WAIT_SEC: "2",
+      },
+      leaseRepo,
+    );
+    expect(result.code).toBe(0);
+    expect(result.output).toContain(
+      "re-running 1 timed-out case(s) (attempt 2/3)",
+    );
+    expect(
+      fs.readFileSync(path.join(leaseRepo, "lease-token.txt"), "utf8"),
+    ).not.toBe("");
   });
 });

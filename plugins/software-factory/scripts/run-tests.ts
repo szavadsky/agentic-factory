@@ -87,7 +87,11 @@ import {
   slowestFiles,
 } from "./run-tests-run.js";
 import type { BunRunContext, BunRunResult } from "./run-tests-run-types.js";
-import { scratchRoot, sweepStaleScratch } from "./run-tests-scratch.js";
+import {
+  removeScratchDir,
+  scratchRoot,
+  sweepStaleScratch,
+} from "./run-tests-scratch.js";
 import { displayPath, resolvedDir, suiteFiles } from "./run-tests-selection.js";
 import {
   declaredSettlementPath,
@@ -96,6 +100,7 @@ import {
 } from "./run-tests-settlement.js";
 import { acquireRunSlot } from "./run-tests-slot-admission.js";
 import { declaredSlotRefusalPath } from "./run-tests-slot-refusal.js";
+import { acquireTestsGateLease } from "./tests-gate-lease.js";
 import { awaitGateKill } from "./run-tests-wall.js";
 import {
   checkSuiteReport,
@@ -122,19 +127,10 @@ let retryJunitPath = "";
 
 /** Remove the scratch dir if it was created, retrying transient locks. */
 function removeScratch(): void {
+  if (tmpDir === undefined) return;
   const dir = tmpDir;
-  if (dir === undefined) return;
   tmpDir = undefined;
-  try {
-    fs.rmSync(dir, {
-      recursive: true,
-      force: true,
-      maxRetries: 8,
-      retryDelay: 50,
-    });
-  } catch (error) {
-    console.error(`tests gate: could not remove ${dir}: ${String(error)}`);
-  }
+  removeScratchDir(dir);
 }
 /**
  * Where this run writes its JUnit report. A gate that declares
@@ -252,8 +248,14 @@ for (const signal of ["SIGINT", "SIGTERM"] as const) {
   });
 }
 
+let gateLease: Awaited<ReturnType<typeof acquireTestsGateLease>>;
 const endSlotWait = beginRunWait();
 try {
+  gateLease = await acquireTestsGateLease({
+    declaredIn: import.meta.path,
+    label: "tests gate",
+    signal: abortController.signal,
+  });
   await acquireRunSlot({
     slotRefusalPath,
     cancelled: () => interrupted !== undefined,
@@ -307,6 +309,7 @@ try {
     deadlineAt: wallDeadlineAt,
     signal: abortController.signal,
     hostSpeedSlowdown: sweepHostSpeed.slowdown,
+    lease: gateLease,
   };
 
   function runBun(argv: string[]): Promise<BunRunResult> {
@@ -362,6 +365,7 @@ try {
           hostSpeedTracker: hostSpeed,
           flakes,
           timeoutAttempts,
+          lease: gateLease,
         });
         currentHostSpeed = retry.hostSpeed;
         cut = retry.cut;

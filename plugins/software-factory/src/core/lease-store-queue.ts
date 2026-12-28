@@ -170,6 +170,7 @@ export function readStatusFromDb(
         pid: row.owner_pid,
         startTime: row.owner_start_time,
         bootId: row.owner_boot_id,
+        pidNs: row.pid_ns,
       },
       os,
     ),

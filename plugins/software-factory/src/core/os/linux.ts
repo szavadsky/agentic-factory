@@ -191,6 +191,14 @@ export function linuxOs(primitives: OsPrimitives): Os {
         return undefined;
       }
     },
+    pidNamespace: () => {
+      try {
+        const ns = primitives.readLink("/proc/self/ns/pid").trim();
+        return ns === "" ? undefined : ns;
+      } catch {
+        return undefined;
+      }
+    },
     ...signalApi(primitives),
     ...priorityApi(primitives),
     ...noJobApi(),

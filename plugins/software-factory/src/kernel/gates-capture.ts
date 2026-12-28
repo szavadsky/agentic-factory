@@ -1,10 +1,20 @@
 /** The capture evidence and record details a gate run keeps. */
 
-import type { Finding, FindingOverflow } from "../core/checks/findings.js";
+import {
+  findingErrorCount,
+  type Finding,
+  type FindingOverflow,
+} from "../core/checks/findings.js";
+import { errorMessage } from "../core/text.js";
 import type { ProcessResult } from "../core/proc.js";
 import type { HostPlatform } from "../core/os/types.js";
 import { gateRunWallSec } from "./gate-command.js";
-import { gateEvidenceLines, gateStartCause } from "./gates-normalise.js";
+import {
+  gateEvidenceLines,
+  gateStartCause,
+  readGateFlakes,
+  readGateTimingConcerns,
+} from "./gates-normalise.js";
 import { hostFault, killedSummary } from "./infra-gates.js";
 import type {
   CappedGateOutput,
@@ -91,6 +101,111 @@ export function captureSuffix(capture: GateCapture): string {
   if (capture.droppedBytes > 0)
     return `; output truncated at capture (${capture.droppedBytes} bytes dropped)`;
   return capture.displayTruncated ? "; output truncated for display" : "";
+}
+
+/** A gate is green on a clean exit, and on a deciding report with no error. */
+export function gatePassed(
+  res: ProcessResult,
+  findings: readonly Finding[],
+  reportDecides: boolean,
+  overflow: FindingOverflow | undefined,
+): boolean {
+  if (res.timedOut || res.code !== 0) return false;
+  if (!reportDecides) return true;
+  return findingErrorCount(findings, overflow) === 0;
+}
+
+/** The flake record a runner left, or the fault that made it unreadable. */
+export function readFlakes(flakePath: string | undefined): {
+  flaky: string[];
+  error?: string;
+} {
+  if (!flakePath) return { flaky: [] };
+  try {
+    return { flaky: readGateFlakes(flakePath) };
+  } catch (error) {
+    return {
+      flaky: [],
+      error: errorMessage(error),
+    };
+  }
+}
+
+/** Advisory timing concerns a runner left, or the fault that made them unreadable. */
+export function readTimingConcerns(timingConcernsPath: string | undefined): {
+  concerns: FlowSlowdownConcern[];
+  note?: string;
+} {
+  if (!timingConcernsPath) return { concerns: [] };
+  try {
+    return { concerns: readGateTimingConcerns(timingConcernsPath) };
+  } catch (error) {
+    return {
+      concerns: [],
+      note: errorMessage(error),
+    };
+  }
+}
+
+/** Cases a red gate's summary names before it counts the rest. */
+const SUMMARY_CASES = 5;
+/** Characters of one case name in a summary. */
+const SUMMARY_NAME_CHARS = 120;
+
+/** A finding's stable display label: its file, then its rule or message. */
+function findingLabel(finding: Finding): string {
+  const name = finding.rule ?? finding.message;
+  return finding.file ? `${finding.file} > ${name}` : name;
+}
+
+/** A red test report's summary names what failed; other gates keep exit code. */
+function reportSummary(
+  findings: readonly Finding[],
+  overflow: FindingOverflow | undefined,
+): string {
+  const failing = findingErrorCount(findings, overflow);
+  const shown = findings
+    .filter((finding) => finding.severity === "error")
+    .slice(0, SUMMARY_CASES)
+    .map((finding) => findingLabel(finding).slice(0, SUMMARY_NAME_CHARS));
+  const rest = failing - shown.length;
+  return `${failing} failing: ${shown.join(", ")}${rest > 0 ? `, +${rest} more` : ""}`;
+}
+
+/** The one line a fix turn reads: why the gate is red, or `pass`. */
+export function gateSummary(
+  gate: GateConfig,
+  platform: HostPlatform,
+  res: ProcessResult,
+  findings: readonly Finding[],
+  overflow: FindingOverflow | undefined,
+  note: string | undefined,
+  flakeError: string | undefined,
+  ok: boolean,
+  reportDecides: boolean,
+  capture: GateCapture,
+  runBudget?: RunBudget,
+  timingConcernCount = 0,
+): string {
+  const suffix = note ? `; note: ${note}` : "";
+  const timingSuffix =
+    timingConcernCount > 0
+      ? `; ${timingConcernCount} timing ${timingConcernCount === 1 ? "concern" : "concerns"}`
+      : "";
+  if (ok) return `pass${timingSuffix}${suffix}`;
+  if (res.timedOut)
+    return `timed out after ${Number(
+      gateRunWallSec(gate, platform, runBudget).toPrecision(4),
+    )}s`;
+  if (res.code === 126 || res.code === 127) return `exit ${res.code}`;
+  const fault = hostFault(res);
+  if (fault === "killed") return killedSummary(res);
+  if (fault === "start")
+    return `could not start: ${gateStartCause(res.stderr, res.code ?? 1)}`;
+  if (flakeError) return `${flakeError}${captureSuffix(capture)}`;
+  if (reportDecides && findingErrorCount(findings, overflow) > 0)
+    return `${reportSummary(findings, overflow)}${suffix}${captureSuffix(capture)}`;
+  return `exit ${res.code}${suffix}${captureSuffix(capture)}`;
 }
 
 /**

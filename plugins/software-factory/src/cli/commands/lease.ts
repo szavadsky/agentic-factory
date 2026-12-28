@@ -3,7 +3,6 @@
  * over the machine-wide SQLite lease store.
  */
 
-import fs from "node:fs";
 import {
   acquireLease,
   LeaseAbortedError,
@@ -20,7 +19,7 @@ import type {
 } from "../../core/lease-store-types.js";
 import { logger } from "../../core/logger.js";
 import { loadConfigs, resolveLaunchTarget } from "../../kernel/config.js";
-import { mergeSemaphoreDeclarations } from "../../kernel/semaphores.js";
+import { configuredSemaphoreLease } from "../../kernel/semaphore-leases.js";
 import type { ConfigBundle } from "../../kernel/types.js";
 import type { CliDeps, ParsedArgs } from "../dispatch/types.js";
 import { runCommandUnderLease, signalExitCode } from "./lease-run.js";
@@ -67,67 +66,7 @@ function lookupConfiguredSemaphore(
   configs: ConfigBundle,
   repoRoot: string,
 ): LeaseSemaphoreRequest | undefined {
-  const layers: Array<{
-    list:
-      | readonly {
-          name: string;
-          max: number;
-          backpressure?: LeaseSemaphoreRequest["backpressure"];
-        }[]
-      | undefined;
-    declaredIn: string;
-    scope: string;
-  }> = [
-    {
-      list: configs.repo?.semaphores,
-      declaredIn: configs.files?.repo ?? ".factory/repo.yaml",
-      scope: repoLeaseScope(repoRoot),
-    },
-    {
-      list: configs.process?.semaphores,
-      declaredIn:
-        configs.files !== undefined
-          ? fs.existsSync(configs.files.processOverride)
-            ? configs.files.processOverride
-            : configs.files.processDefault
-          : "process.yaml",
-      scope: MACHINE_LEASE_SCOPE,
-    },
-    {
-      list: configs.run?.semaphores,
-      declaredIn: configs.files?.run ?? ".factory/run.yaml",
-      scope: MACHINE_LEASE_SCOPE,
-    },
-  ];
-  const firstLayer = layers.find((layer) =>
-    layer.list?.some((entry) => entry.name === name),
-  );
-  if (firstLayer === undefined) return undefined;
-
-  const { declarations, conflicts } = mergeSemaphoreDeclarations(configs);
-  const conflict = conflicts.find((c) => c.name === name);
-  if (conflict !== undefined) {
-    if (conflict.message !== undefined) {
-      throw new Error(
-        `semaphore "${conflict.name}" in the ${conflict.layer} layer: ${conflict.message}`,
-      );
-    }
-    throw new Error(
-      `semaphore "${conflict.name}" is declared with max ${conflict.max} in the ${conflict.layer} layer and max ${conflict.previousMax} elsewhere`,
-    );
-  }
-  const merged = declarations.find((entry) => entry.name === name);
-  if (merged === undefined) return undefined;
-
-  return {
-    name: merged.name,
-    max: merged.max,
-    declaredIn: firstLayer.declaredIn,
-    scope: firstLayer.scope,
-    ...(merged.backpressure && merged.backpressure.length > 0
-      ? { backpressure: merged.backpressure }
-      : {}),
-  };
+  return configuredSemaphoreLease(name, configs, repoRoot);
 }
 
 function parseExplicitSemaphore(
@@ -215,7 +154,12 @@ function buildLeaseRequest(
   };
 }
 
-async function acquireWithSignalAbort(request: LeaseRequest, ownerPid: number) {
+async function acquireWithSignalAbort(
+  request: LeaseRequest,
+  ownerPid: number,
+  inheritable: boolean,
+  writeLeaseFile: boolean,
+) {
   const controller = new AbortController();
   let interruptedBy: NodeJS.Signals | undefined;
   const listeners = new Map<NodeJS.Signals, () => void>();
@@ -232,6 +176,8 @@ async function acquireWithSignalAbort(request: LeaseRequest, ownerPid: number) {
     const lease = await acquireLease(request, {
       pid: ownerPid,
       signal: controller.signal,
+      inheritable,
+      writeLeaseFile,
       onConflict: (conflicts) => {
         logger.warn(formatConflictWarning(conflicts));
       },
@@ -260,13 +206,18 @@ async function leaseRun(parsed: ParsedArgs): Promise<number> {
     throw new Error("lease run requires a command after --");
   }
   const request = buildLeaseRequest(parsed, "run");
-  const acquired = await acquireWithSignalAbort(request, process.pid);
+  const acquired = await acquireWithSignalAbort(
+    request,
+    process.pid,
+    true,
+    true,
+  );
   if (acquired.kind === "timeout") return LEASE_WAIT_TIMEOUT_EXIT_CODE;
   if (acquired.kind === "aborted") return signalExitCode(acquired.signal);
 
   const lease = acquired.lease;
   try {
-    return await runCommandUnderLease(executable, argv.slice(1));
+    return await runCommandUnderLease(executable, argv.slice(1), lease);
   } finally {
     await lease.release();
   }
@@ -282,11 +233,17 @@ async function leaseAcquire(
     );
   }
   const request = buildLeaseRequest(parsed, "acquire");
-  const acquired = await acquireWithSignalAbort(request, callerPid);
+  const acquired = await acquireWithSignalAbort(
+    request,
+    callerPid,
+    true,
+    false,
+  );
   if (acquired.kind === "timeout") return LEASE_WAIT_TIMEOUT_EXIT_CODE;
   if (acquired.kind === "aborted") return signalExitCode(acquired.signal);
 
   const lease = acquired.lease;
+  lease.bindChild(callerPid);
   if (parsed.json) {
     logger.info(
       JSON.stringify({

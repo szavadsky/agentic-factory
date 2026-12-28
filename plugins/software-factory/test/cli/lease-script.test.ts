@@ -184,6 +184,54 @@ describe("factory lease script form", () => {
   );
 });
 
+describe("factory lease nested script form", () => {
+  it.skipIf(IS_WIN)(
+    "reuses an ancestor script lease for a nested lease acquire and releases it once",
+    async () => {
+      const dbPath = path.join(makeTempDir(tempDirs), "leases.sqlite");
+      const bin = `${JSON.stringify(process.execPath)} ${JSON.stringify(FACTORY_BIN)}`;
+      const script = [
+        "set -eu",
+        "OUTER_CODE=0",
+        `OUTER_ID="$(${bin} lease acquire --semaphore gate=1 --scope machine --wait-ms 1000)" || OUTER_CODE=$?`,
+        "NESTED_CODE=0",
+        `NESTED_ID="$(${bin} lease acquire --semaphore gate=1 --scope machine --wait-ms 600)" || NESTED_CODE=$?`,
+        'echo "HELD:$OUTER_CODE:$OUTER_ID:$NESTED_CODE:$NESTED_ID"',
+        "read _",
+        `${bin} lease release "$OUTER_ID"`,
+        'echo "RELEASED"',
+      ].join("\n");
+      const proc = Bun.spawn(["sh", "-c", script], {
+        stdin: "pipe",
+        stdout: "pipe",
+        stderr: "pipe",
+        env: { ...process.env, FACTORY_LEASE_DB: dbPath },
+      });
+      spawned.push(proc);
+
+      const line = await readLine(
+        proc.stdout as ReadableStream<Uint8Array>,
+        "HELD:",
+      );
+      const [, outerCodeStr, outerIdStr, nestedCodeStr, nestedIdStr] =
+        line.split(":");
+      expect(outerCodeStr).toBe("0");
+      expect(nestedCodeStr).toBe("0");
+      expect(nestedIdStr).toBe(outerIdStr);
+      const holds = readLeaseStoreStatus({ dbPath }).holds;
+      expect(holds).toHaveLength(1);
+      expect(holds[0]?.id).toBe(Number(outerIdStr));
+
+      writeInput(proc, "go\n");
+      expect(
+        await readLine(proc.stdout as ReadableStream<Uint8Array>, "RELEASED"),
+      ).toBe("RELEASED");
+      expect(await proc.exited).toBe(0);
+      expect(readLeaseStoreStatus({ dbPath }).holds).toHaveLength(0);
+    },
+  );
+});
+
 describe("factory lease script form startup ownership", () => {
   it.skipIf(IS_WIN)(
     "frees a script lease when the calling script dies while lease acquire is starting",

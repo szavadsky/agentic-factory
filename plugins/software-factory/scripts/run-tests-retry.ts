@@ -16,6 +16,7 @@ import {
   type ParsedJunit,
 } from "../src/core/checks/junit.js";
 import type { HostSpeedMeasurement } from "../src/core/host-speed.js";
+import type { Lease } from "../src/core/lease-store-types.js";
 import { escapeRegExp } from "../src/core/text.js";
 import { recoveredFlakes, type FlakeRecord } from "./run-tests-flakes.js";
 import type { RunnerHostSpeed } from "./run-tests-host-speed.js";
@@ -45,6 +46,7 @@ export interface TimeoutRetryOptions {
   hostSpeedTracker: RunnerHostSpeed;
   flakes: FlakeRecord[];
   timeoutAttempts: number;
+  lease?: Lease;
 }
 
 export interface TimeoutRetryResult {
@@ -153,6 +155,7 @@ async function retryOneFile(
     signal: options.signal,
     workers: options.workers,
     hostSpeedSlowdown: hostSpeed.slowdown,
+    lease: options.lease,
   });
   if (retry.timedOut) {
     return { kind: "deadline", retryBudgetSec: retry.retryBudgetSec };

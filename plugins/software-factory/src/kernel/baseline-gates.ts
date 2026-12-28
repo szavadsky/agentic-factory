@@ -20,6 +20,7 @@ import {
 } from "./gates.js";
 import { gateStartCause } from "./gates-normalise.js";
 import { semaphoresFor } from "./semaphores.js";
+import { configuredSemaphoreLease } from "./semaphore-leases.js";
 import type { ConfigBundle, GateConfig } from "./types.js";
 
 /** A check that could not run; `checkBase` refuses to record it as red. */
@@ -87,6 +88,11 @@ export async function runBaseGates(
   if (gates.length === 0 && configs.repo.setup.length === 0) return [];
   const root = path.resolve(repoRoot);
   const semaphores = semaphoresFor(configs);
+  const gateLease = {
+    declaredIn: configs.files?.repo,
+    resolve: (name: string) =>
+      configuredSemaphoreLease(name, configs, repoRoot),
+  };
   const ready = await resetBaselineWorktree(root, dir, commit);
   if (!ready.ok) {
     return [
@@ -131,6 +137,8 @@ export async function runBaseGates(
           undefined,
           undefined,
           gateOsForPlatform(platform),
+          undefined,
+          gateLease,
         );
         checks.push(
           gateCheck(gate, run.res, run.check, platform, run.runBudget),

@@ -2,6 +2,7 @@
 
 import type { Finding, FindingOverflow } from "../core/checks/findings.js";
 import type { CheckResult } from "../core/checks/types.js";
+import type { LeaseSemaphoreRequest } from "../core/lease-store-types.js";
 import type { Os } from "../core/os/index.js";
 import type { ProcessResult } from "../core/proc.js";
 import type { RunBudget } from "../core/run-budget-types.js";
@@ -123,6 +124,15 @@ export interface DeclaredGateRun {
   /** The budget that bounded this declared gate run. */
   runBudget?: RunBudget;
 }
+
+/** Per-semaphore resolution and fallbacks for gate lease declarations. */
+export interface GateLeaseDeclarations {
+  declaredIn?: string;
+  scope?: string;
+  resolve?: (name: string) => LeaseSemaphoreRequest | undefined;
+}
+/** Source metadata for a gate's lease requests. */
+export type GateLeaseOptions = string | GateLeaseDeclarations;
 
 /** Normalised findings and optional passing per-test runtimes from one gate's reports. */
 export interface NormalisedGateReports {

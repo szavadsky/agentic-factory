@@ -191,6 +191,12 @@ export interface Os {
    * mistakes a reused pid for an earlier launch. Absent when unavailable.
    */
   bootId(): string | undefined;
+  /**
+   * An opaque token for this process's PID namespace (Linux `/proc/self/ns/pid`),
+   * so a container with its own process space never mistakes foreign PIDs for
+   * its own or evicts host leases. Absent on platforms without PID namespaces.
+   */
+  pidNamespace?(): string | undefined;
   /** True when the group has a member; `EPERM` counts as alive. */
   isGroupAlive(pgid: number): boolean;
   /**

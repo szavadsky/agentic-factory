@@ -8,6 +8,7 @@ import { spawn } from "node:child_process";
 import nodeOs from "node:os";
 import { terminateAndDrainJob } from "../../core/job-drain.js";
 import { logger } from "../../core/logger.js";
+import type { Lease } from "../../core/lease-store-types.js";
 import { hostOs } from "../../core/os/index.js";
 import type { JobContainment, Os } from "../../core/os/types.js";
 
@@ -63,6 +64,7 @@ async function runPosixCommand(
   os: Os,
   executable: string,
   args: readonly string[],
+  lease: Lease | undefined,
 ): Promise<number> {
   let childPid: number | undefined;
   let interruptedBy: NodeJS.Signals | undefined;
@@ -95,12 +97,13 @@ async function runPosixCommand(
     >((resolve) => {
       const child = spawn(executable, [...args], {
         cwd: process.cwd(),
-        env: process.env,
+        env: { ...process.env, ...(lease ? lease.env() : {}) },
         detached: true,
         stdio: "inherit",
         windowsHide: true,
       });
       childPid = child.pid;
+      if (child.pid !== undefined) lease?.bindChild(child.pid);
       let settled = false;
       child.once("error", (error) => {
         if (settled) return;
@@ -138,6 +141,7 @@ async function runWindowsJobCommand(
   job: JobContainment,
   executable: string,
   args: readonly string[],
+  lease: Lease | undefined,
 ): Promise<number> {
   let interruptedBy: NodeJS.Signals | undefined;
   let termination: Promise<void> | undefined;
@@ -178,11 +182,12 @@ async function runWindowsJobCommand(
           executable,
           args,
           cwd: process.cwd(),
-          env: process.env,
+          env: { ...process.env, ...(lease ? lease.env() : {}) },
           detached: true,
         },
         job,
       );
+      if (child.pid !== undefined) lease?.bindChild(child.pid);
     } catch (err) {
       const error =
         err instanceof Error
@@ -276,11 +281,12 @@ async function runWindowsJobCommand(
 export async function runCommandUnderLease(
   executable: string,
   args: readonly string[],
+  lease?: Lease,
 ): Promise<number> {
   const os = hostOs();
   const job = os.createJobContainment();
   if (job !== undefined) {
-    return runWindowsJobCommand(os, job, executable, args);
+    return runWindowsJobCommand(os, job, executable, args, lease);
   }
-  return runPosixCommand(os, executable, args);
+  return runPosixCommand(os, executable, args, lease);
 }
