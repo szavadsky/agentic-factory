@@ -24,6 +24,12 @@ import type { InfraIncident } from "./infra-types.js";
 import { adjudicateKernelException } from "./infra-verdict.js";
 import type { MergeResult } from "./integrate.js";
 import { hasStopFile } from "./launch-bounds.js";
+import {
+  handleDiskFullFault,
+  hasOwnerOnlyFault,
+  isDiskFullError,
+  isDiskFullText,
+} from "./owner-only-faults.js";
 import { appendPark, scriptMeta } from "./record.js";
 import { taskArchitect } from "./tasks.js";
 import {
@@ -161,6 +167,7 @@ export function noteInfra(
     due: false,
     retry:
       !down &&
+      !hasOwnerOnlyFault(state.runtime) &&
       isRetryableFaultCause(storedCause) &&
       retries < FAULT_RETRY_COUNT,
   };
@@ -335,6 +342,38 @@ async function settleKernelIncident(
   noteInfra(state, slug, cause);
 }
 
+async function settleActionResult(
+  state: DispatchState,
+  action: Action & { slug: string },
+  taskState: TaskState,
+  ended: EndedAction,
+): Promise<void> {
+  if (ended?.reason === "cancelled" && hasStopFile(state.runtime)) {
+    state.infra.delete(action.slug);
+    return;
+  }
+  if (hasOwnerOnlyFault(state.runtime)) {
+    // An owner-only fault ends the launch directly; never retry or charge the task.
+    state.infra.delete(action.slug);
+    return;
+  }
+  if (ended?.reason === "infra" && ended.cause === "setup") {
+    await settleSetupFault(state, action, taskState, ended.details, noteInfra);
+    return;
+  }
+  if (ended?.reason === "infra" && isDiskFullText(ended.details ?? "")) {
+    const recovery = handleDiskFullFault(state.runtime, {
+      paths: [state.runtime.paths.worktreeRoot],
+    });
+    if (recovery.recovered) {
+      state.infra.delete(action.slug);
+      return;
+    }
+    if (recovery.fault) return;
+  }
+  settleEnded(state, action.slug, ended);
+}
+
 async function executeAndRecord(
   state: DispatchState,
   action: Action & { slug: string },
@@ -353,22 +392,23 @@ async function executeAndRecord(
       holds,
     );
     if ("deferred" in result && result.deferred) return true;
-    const ended = agentStop(result);
-    if (ended?.reason === "cancelled" && hasStopFile(state.runtime)) {
-      state.infra.delete(action.slug);
-    } else if (ended?.reason === "infra" && ended.cause === "setup") {
-      await settleSetupFault(
-        state,
-        action,
-        taskState,
-        ended.details,
-        noteInfra,
-      );
-    } else {
-      settleEnded(state, action.slug, ended);
-    }
+    await settleActionResult(state, action, taskState, agentStop(result));
     return false;
   } catch (err) {
+    if (hasOwnerOnlyFault(state.runtime)) {
+      state.infra.delete(action.slug);
+      return false;
+    }
+    if (isDiskFullError(err)) {
+      const recovery = handleDiskFullFault(state.runtime, {
+        paths: [state.runtime.paths.worktreeRoot],
+      });
+      if (recovery.recovered) {
+        state.infra.delete(action.slug);
+        return false;
+      }
+      if (recovery.fault) return false;
+    }
     const cause = await recordCrash(state, action, taskState, err);
     await settleKernelException(state, action, taskState, task, err, cause);
     return false;

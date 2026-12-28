@@ -5,6 +5,7 @@ import { addUsage, reportsUsage, zeroUsage } from "../../harness/usage.js";
 import { isFaultDown } from "../fault-policy.js";
 import { noLiveTierCause, tierFailed } from "../flow-context.js";
 import { hasStopFile } from "../launch-bounds.js";
+import { ownerOnlyFault, ownerOnlyFaultStop } from "../owner-only-faults.js";
 import { tierKey } from "../tier-latch.js";
 import type { KernelRuntime } from "../types.js";
 import type { AgentTurnSpec, ChainResult, ChainState, Tier } from "./types.js";
@@ -52,6 +53,21 @@ function noLiveTierResult(
   };
 }
 
+function ownerOnlyTurnResult(
+  runtime: KernelRuntime,
+  spec: AgentTurnSpec,
+): TurnResult | undefined {
+  const fault = ownerOnlyFault(runtime);
+  if (fault === undefined) return undefined;
+  return {
+    stop: { kind: "infra", ...ownerOnlyFaultStop(fault) },
+    text: "",
+    usage: zeroUsage(),
+    model: spec.target.model,
+    attempts: [],
+  };
+}
+
 /** A turn ended by STOP or abort before any tier call ran. */
 export function cancelledTurnResult(spec: AgentTurnSpec): TurnResult {
   return {
@@ -74,7 +90,7 @@ export function chainOutcome(
   if (result === undefined) {
     result = hasStopFile(runtime)
       ? cancelledTurnResult(spec)
-      : noLiveTierResult(runtime, spec);
+      : (ownerOnlyTurnResult(runtime, spec) ?? noLiveTierResult(runtime, spec));
     absorbChainCall(state, result, spec.target.harness.id);
   }
   if (state.usage === undefined) {

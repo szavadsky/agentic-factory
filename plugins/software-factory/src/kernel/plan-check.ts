@@ -4,15 +4,16 @@ import { formatCause, isCountedRecord, makeCause } from "./cause.js";
 import type { PlanCheckPack } from "./context-pack.js";
 import { openTask } from "./derive.js";
 import { boundaryTarget } from "./flow-context.js";
-import { readHolds, type Hold } from "./mailbox.js";
-import { KERNEL_TURN_STEPS } from "./outcome.js";
-import { kernelStepOutcomeSchema } from "./outcome-schemas.js";
+import { type Hold, readHolds } from "./mailbox.js";
 import {
   classifyTurn,
   outageStopOf,
   runWithOutageRetry,
   waitForOutageRetry,
 } from "./outage-retry.js";
+import { KERNEL_TURN_STEPS } from "./outcome.js";
+import { kernelStepOutcomeSchema } from "./outcome-schemas.js";
+import { ownerOnlyFault, ownerOnlyFaultStop } from "./owner-only-faults.js";
 import { checkerConcernBatch } from "./plan-check-concerns.js";
 import type {
   PlanCheckRound,
@@ -254,12 +255,24 @@ async function recordDiscardedWrites(
 }
 
 /**
- * The turn result: infra, no verdict, or the checker's verdict. An outage
- * carries its infra stop so the caller can propagate it.
+ * The turn result: infra, no verdict, or the checker's verdict. An outage or a
+ * recorded owner-only fault carries its infra stop so the caller can propagate
+ * it.
  */
 function planCheckTurnResult(
+  runtime: KernelRuntime,
   result: Awaited<ReturnType<typeof runAgentTurn>>,
 ): PlanCheckTurn {
+  const fault = ownerOnlyFault(runtime);
+  if (fault) {
+    return {
+      verdict: "architect",
+      evidence: [],
+      followUps: [],
+      outcome: result.outcome,
+      infra: ownerOnlyFaultStop(fault),
+    };
+  }
   const classified = classifyTurn(result);
   if (classified.kind === "outage") {
     return {
@@ -376,7 +389,7 @@ async function runPlanCheckTurn(
     opts,
     await restoreTurn(runtime, snapshot),
   );
-  return planCheckTurnResult(result);
+  return planCheckTurnResult(runtime, result);
 }
 
 /**

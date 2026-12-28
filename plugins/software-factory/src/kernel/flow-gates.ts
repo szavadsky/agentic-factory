@@ -18,7 +18,7 @@ import {
   runGates,
 } from "./gates.js";
 import { adjudicateInfraChecks, rerunGateSubset } from "./infra-verdict.js";
-import { markInfraGates } from "./infra-gates.js";
+import { markInfraGates, recoverDiskFullChecks } from "./infra-gates.js";
 import { fastTierOnly } from "./slow-fast.js";
 import {
   appendPark,
@@ -124,6 +124,27 @@ export async function runTaskGates(
           owner: task.slug,
         });
     if (!reused) markInfraGates(checks);
+    if (!reused) {
+      const recovered = await recoverDiskFullChecks(
+        runtime,
+        gateCwd,
+        checks,
+        (targets) =>
+          runGates(runtime, gateCwd, {
+            ...fastTierOnly(runtime),
+            only: targets,
+            owner: task.slug,
+          }),
+      );
+      checks = recovered.checks;
+      if (recovered.ownerOnly) {
+        await finishChecks(gate, checks, { preexisting, tree });
+        return {
+          checks,
+          infra: { cause: "crash", details: recovered.ownerOnly.message },
+        };
+      }
+    }
     if (reused) {
       if (task.advisory) checks = advisoryChecks(checks);
       await finishChecks(gate, checks, {

@@ -34,6 +34,7 @@ import {
 } from "./launch-resume.js";
 import type { GoalRun, IterationRun } from "./launch-run.js";
 import { collectSteerRoutes, scanInbox, sweepHolds } from "./mailbox.js";
+import { ownerOnlyFault } from "./owner-only-faults.js";
 import { planCheckSummonsArchitect } from "./resume.js";
 import { runResumeRepair } from "./resume-repair.js";
 import type { State } from "./types.js";
@@ -117,9 +118,12 @@ async function runFrontPhase(it: IterationRun): Promise<FrontResult> {
     it.stopCause = makeCause("boundary", cause);
   }
   if (front.action === "infra") {
-    const cause = `${front.step ?? "front"} turn ended the launch as infra: ${
-      front.cause ?? "unknown cause"
-    }; relaunch to retry`;
+    const ownerOnly = ownerOnlyFault(runtime);
+    const cause =
+      ownerOnly?.message ??
+      `${front.step ?? "front"} turn ended the launch as infra: ${
+        front.cause ?? "unknown cause"
+      }; relaunch to retry`;
     it.lastSummary = await writeIterationFacts(
       runtime,
       it.iteration,
@@ -228,11 +232,13 @@ async function runDispatchStage(it: IterationRun): Promise<void> {
     return;
   it.ended = it.dispatched.reason;
   if (it.dispatched.reason !== "infra") return;
+  const ownerOnly = ownerOnlyFault(it.run.runtime);
   it.dispatchCause = makeCause(
     "boundary",
-    `infrastructure stop during iteration ${it.iteration}: ${
-      it.dispatched.cause ? formatCause(it.dispatched.cause) : "unknown cause"
-    }; relaunch to retry`,
+    ownerOnly?.message ??
+      `infrastructure stop during iteration ${it.iteration}: ${
+        it.dispatched.cause ? formatCause(it.dispatched.cause) : "unknown cause"
+      }; relaunch to retry`,
   );
   it.stopCause = it.dispatchCause;
 }

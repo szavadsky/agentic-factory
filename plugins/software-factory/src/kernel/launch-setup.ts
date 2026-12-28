@@ -39,6 +39,7 @@ import {
   type LaunchResult,
   type RunGoalOptions,
 } from "./launch-types.js";
+import { reclaimScratchForLaunchHeadroom } from "./owner-only-faults.js";
 import { migratePlanBulletSessions } from "./pm/plan-sessions.js";
 import { effectiveFlow } from "./preflight/effective.js";
 import {
@@ -52,7 +53,6 @@ import {
   preflight,
   promptWarning,
   sandboxFindings,
-  tmpHeadroom,
 } from "./preflight.js";
 import { loadPrompts } from "./prompts.js";
 import { loadPoolResets } from "./quota-pools.js";
@@ -131,12 +131,17 @@ function resolveLaunch(opts: RunGoalOptions): LaunchSetup {
   });
   const { paths, repoPaths } = resolveGoalRepos(configs, target, opts.goal);
   // First: everything below writes to disk, and a full tmp filesystem must
-  // read as infrastructure loss, not as a failure of the work.
-  const headroom = tmpHeadroom(
-    os.tmpdir(),
-    fs.statfsSync,
-    toLimits(configs).minTmpFreeBytes ?? DEFAULT_MIN_TMP_FREE_BYTES,
-  );
+  // read as infrastructure loss, not as a failure of the work. Reclaim any
+  // abandoned temp dirs and stale launch scratch roots before refusing.
+  const minFreeBytes =
+    toLimits(configs).minTmpFreeBytes ?? DEFAULT_MIN_TMP_FREE_BYTES;
+  const headroom = reclaimScratchForLaunchHeadroom({
+    tmpdir: os.tmpdir(),
+    minFreeBytes,
+    repoRoot: target.root,
+    worktreeRoot: paths.worktreeRoot,
+    goal: opts.goal,
+  });
   if (!headroom.ok) throw new LaunchError(headroom.cause);
   return { target, repoRoot: target.root, configs, paths, repoPaths };
 }
