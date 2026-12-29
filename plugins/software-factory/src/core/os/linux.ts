@@ -53,20 +53,13 @@ function statusNsPid(status: string): number | undefined {
   return inner !== undefined && /^\d+$/.test(inner) ? Number(inner) : undefined;
 }
 
+/** Whether the `/proc` entry is the live process `nsPid` of its namespace. */
 function checkNamespaceProcEntry(
   primitives: OsPrimitives,
   entry: string,
-  pidNs: string,
   nsPid: number,
   startTime: string | undefined,
 ): boolean | undefined {
-  let entryNs: string;
-  try {
-    entryNs = primitives.readLink(`/proc/${entry}/ns/pid`).trim();
-  } catch {
-    return undefined;
-  }
-  if (entryNs !== pidNs) return undefined;
   let status: string;
   try {
     status = primitives.readText(`/proc/${entry}/status`);
@@ -81,7 +74,7 @@ function checkNamespaceProcEntry(
     return true;
   }
   const fields = statFields(stat);
-  if (fields?.state === "Z" || fields?.state === "X") return undefined;
+  if (fields?.state === "Z" || fields?.state === "X") return false;
   if (startTime !== undefined) {
     const currentStart = statStartTime(stat);
     if (currentStart !== undefined && currentStart !== startTime) return false;
@@ -89,17 +82,41 @@ function checkNamespaceProcEntry(
   return true;
 }
 
+/** Linux `PROC_PID_INIT_INO`: the initial PID namespace, an ancestor of every other. */
+const INITIAL_PID_NAMESPACE = "pid:[4026531836]";
+const SYSTEM_INITS: ReadonlySet<string> = new Set(["systemd", "init"]);
+
+/**
+ * Whether `/proc` shows every process of a sandbox in `pidNs`, so that finding
+ * none means it is gone: we are in the initial PID namespace, or in one run by
+ * a system init (a WSL distribution, for instance), whose sandboxes all descend
+ * from it. A sandbox's own PID 1 is its launcher.
+ */
+function seesSandbox(primitives: OsPrimitives, pidNs: string): boolean {
+  try {
+    const own = primitives.readLink("/proc/self/ns/pid").trim();
+    if (own === INITIAL_PID_NAMESPACE) return true;
+    // Nothing below the initial namespace can see into it.
+    if (pidNs === INITIAL_PID_NAMESPACE) return false;
+    return SYSTEM_INITS.has(primitives.readText("/proc/1/comm").trim());
+  } catch {
+    return false;
+  }
+}
+
 /**
  * Checks a PID belonging to another PID namespace via `/proc/<host>/ns/pid`,
- * `NSpid`, and `stat` start time. Returns `true` when a matching live process
- * is visible, `false` when that namespace PID has a different start time (PID
- * reuse), and `undefined` when visibility cannot settle liveness.
+ * `NSpid`, and `stat` start time. `true`: a matching live process is visible.
+ * `false`: it is dead or its PID reused, or its namespace is visible without it
+ * (or, with `unrenewed`, gone from our sight altogether). `undefined`: we
+ * cannot tell.
  */
 function linuxIsProcessAliveInNamespace(
   primitives: OsPrimitives,
   pidNs: string,
   nsPid: number,
   startTime?: string,
+  unrenewed?: boolean,
 ): boolean | undefined {
   let entries: string[];
   try {
@@ -107,18 +124,24 @@ function linuxIsProcessAliveInNamespace(
   } catch {
     return undefined;
   }
+  let visible = false;
   for (const entry of entries) {
     if (!/^\d+$/.test(entry)) continue;
-    const match = checkNamespaceProcEntry(
-      primitives,
-      entry,
-      pidNs,
-      nsPid,
-      startTime,
-    );
+    try {
+      if (primitives.readLink(`/proc/${entry}/ns/pid`).trim() !== pidNs) {
+        continue;
+      }
+    } catch {
+      continue;
+    }
+    visible = true;
+    const match = checkNamespaceProcEntry(primitives, entry, nsPid, startTime);
     if (match !== undefined) return match;
   }
-  return undefined;
+  if (visible) return false;
+  return unrenewed === true && seesSandbox(primitives, pidNs)
+    ? false
+    : undefined;
 }
 
 /** A process's working directory, without the kernel's deleted marker. */
@@ -308,8 +331,14 @@ export function linuxOs(primitives: OsPrimitives): Os {
         return undefined;
       }
     },
-    isProcessAliveInNamespace: (pidNs, nsPid, startTime) =>
-      linuxIsProcessAliveInNamespace(primitives, pidNs, nsPid, startTime),
+    isProcessAliveInNamespace: (pidNs, nsPid, startTime, unrenewed) =>
+      linuxIsProcessAliveInNamespace(
+        primitives,
+        pidNs,
+        nsPid,
+        startTime,
+        unrenewed,
+      ),
     ...signalApi(primitives),
     ...priorityApi(primitives),
     ...availableMemoryApi(),

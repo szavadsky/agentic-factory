@@ -207,13 +207,15 @@ describe("clean-env parallel preload sharing", () => {
     try {
       const started = Date.now();
       const result = runFixtureTest(fixture, ["--parallel=2", ...files], {
-        [TESTS_GATE_WAIT_ENV]: "1",
+        [TESTS_GATE_WAIT_ENV]: "6",
       });
       const elapsed = Date.now() - started;
       expect(result.status).not.toBe(0);
       const output = `${result.stdout ?? ""}${result.stderr ?? ""}`;
       expect(output).toContain("bun test: lease wait exceeded");
-      expect(elapsed).toBeLessThan(3500);
+      // Eight files waiting in turn would take four waits; one leaves a busy
+      // machine a whole wait to start the processes.
+      expect(elapsed).toBeLessThan(12_000);
       expect(fs.existsSync(marker)).toBe(false);
     } finally {
       await releases[0]!();

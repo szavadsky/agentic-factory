@@ -45,12 +45,17 @@ export function resolveGateLeaseRequest(options: {
   env?: NodeJS.ProcessEnv;
   cwd?: string;
   repoRoot?: string;
+  /** The run config to read instead of the environment's or the repo's. */
+  runConfigPath?: string | undefined;
 }): ResolvedGateLeaseRequest | undefined {
   const env = options.env ?? process.env;
   const cwd = options.cwd ?? process.cwd();
   const repoRoot = discoverRepoRoot(env, cwd, options.repoRoot);
   if (repoRoot === undefined) return undefined;
-  const configs = loadConfigs(repoRoot);
+  const configs = loadConfigs(
+    repoRoot,
+    options.runConfigPath ? { runConfigPath: options.runConfigPath } : {},
+  );
   const request = gateLeaseRequest(configs, repoRoot, options.gateId);
   if (request === undefined) return undefined;
   const semaphores = [...request.semaphores];

@@ -153,6 +153,7 @@ export function resolveSuite(
 export type GateRefusalRecord = {
   holders: string[];
   detail?: string;
+  token?: string;
 };
 
 /**
@@ -173,6 +174,7 @@ export function gateRefusalRecord(text: string): GateRefusalRecord | undefined {
     kind?: unknown;
     holders?: unknown;
     detail?: unknown;
+    token?: unknown;
   };
   if (record.kind !== TESTS_GATE_REFUSAL_KIND) return undefined;
   if (
@@ -184,9 +186,11 @@ export function gateRefusalRecord(text: string): GateRefusalRecord | undefined {
   if (record.detail !== undefined && typeof record.detail !== "string") {
     return undefined;
   }
-  return record.detail === undefined
-    ? { holders: record.holders }
-    : { holders: record.holders, detail: record.detail };
+  return {
+    holders: record.holders,
+    ...(record.detail === undefined ? {} : { detail: record.detail }),
+    ...(typeof record.token === "string" ? { token: record.token } : {}),
+  };
 }
 
 /**

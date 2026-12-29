@@ -5,6 +5,7 @@
  * timeout or lease fault records its reason and exits 126, and a cancelled
  * wait exits 1.
  */
+import { declaredSettlementToken } from "./run-tests-settlement.js";
 import {
   acquireLease,
   LeaseAbortedError,
@@ -56,6 +57,7 @@ export function failRunGateLeaseLost(
     timeoutMs: testsGateWaitMs(process.env, request),
     holders: [],
     exceeded: false,
+    token: declaredSettlementToken(),
   });
 }
 

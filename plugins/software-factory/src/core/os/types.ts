@@ -217,14 +217,16 @@ export interface Os {
   /**
    * Checks a PID belonging to another PID namespace where the host can inspect
    * it (Linux `/proc/<hostPid>/ns/pid`, `NSpid`, and `stat` start time).
-   * Returns `true` when the matching live process is visible, `false` when the
-   * namespace PID was reused with a different start time, and `undefined` when
-   * visibility cannot settle liveness.
+   * `true`: the matching live process is visible. `false`: it is dead or its PID
+   * reused. `undefined`: visibility cannot settle liveness. With `unrenewed`
+   * (no heartbeat will ever free the row), a namespace we can see into with
+   * nothing left in it is `false` too.
    */
   isProcessAliveInNamespace?(
     pidNs: string,
     nsPid: number,
     startTime?: string,
+    unrenewed?: boolean,
   ): boolean | undefined;
   /** True when the group has a member; `EPERM` counts as alive. */
   isGroupAlive(pgid: number): boolean;

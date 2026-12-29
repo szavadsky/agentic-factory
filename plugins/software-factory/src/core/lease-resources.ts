@@ -2,14 +2,15 @@
  * Machine resource measurement, reservation accounting and unmeetable-minimum
  * checks for the lease store and pre-flight.
  *
- * When the host's 1-minute load average reads zero (for example on Windows or
- * an idle host), CPU utilization is sampled from two `os.cpus()` time
- * snapshots separated by a short delay.
+ * CPU use is measured from `os.cpus()` times on every platform. The load
+ * average counts runnable and blocked tasks over the last minute, so it keeps
+ * reporting a busy host long after the CPUs are idle again.
  */
 
 import nodeOs from "node:os";
 import { hostOs } from "./os/index.js";
 import type {
+  CpuHistory,
   CpuTimesSample,
   LeaseResourceKind,
   LeaseResourceMinimum,
@@ -22,7 +23,10 @@ import type {
   UnmeetableMinimum,
 } from "./lease-store-types.js";
 
-const DEFAULT_CPU_SAMPLE_MS = 50;
+/** Window of a one-shot CPU reading; a much shorter one is too noisy to decide on. */
+const DEFAULT_CPU_SAMPLE_MS = 300;
+/** Window of a repeated reading, diffed against the previous one without sleeping. */
+const CPU_WINDOW_MS = 1_000;
 const BYTES_PER_MIB = 1024 * 1024;
 const RESOURCE_KINDS: readonly LeaseResourceKind[] = [
   "cores",
@@ -115,20 +119,22 @@ export function readMachineCapacity(
 }
 
 /**
- * Samples live machine resources. Uses 1-minute load average when positive;
- * falls back to sampling `os.cpus()` tick deltas when load average reads zero
- * and CPU sampling is requested. Free fields are omitted when their sampling
- * is disabled or no CPU measurement is available.
+ * Samples live machine resources. A caller that samples repeatedly passes the
+ * same `history`: only its first CPU reading sleeps, later ones cover the time
+ * since the previous one. Free fields are omitted when their sampling is
+ * disabled.
  */
 export async function sampleMachineResources(
   deps: ResourceProbeDeps = {},
-  options: { sampleCpu?: boolean; sampleMemory?: boolean } = {},
+  options: {
+    sampleCpu?: boolean;
+    sampleMemory?: boolean;
+    history?: CpuHistory;
+  } = {},
 ): Promise<MachineResourceSnapshot> {
   const readCpus = deps.cpus ?? nodeOs.cpus;
-  const readLoadavg = deps.loadavg ?? nodeOs.loadavg;
   const readTotalmem = deps.totalmem ?? nodeOs.totalmem;
   const readFreemem = deps.freemem ?? (() => hostOs().availableMemoryBytes());
-  const sampleMs = deps.cpuSampleMs ?? DEFAULT_CPU_SAMPLE_MS;
   const sleep =
     deps.sleep ??
     ((ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms)));
@@ -140,30 +146,32 @@ export async function sampleMachineResources(
     options.sampleMemory !== false
       ? round2(Math.max(0, readFreemem() / BYTES_PER_MIB))
       : undefined;
-  const load1m = readLoadavg()[0] ?? 0;
 
   let busyFraction: number | undefined;
-  let busyCores: number | undefined;
-  if (load1m > 0 && totalCores > 0) {
-    busyCores = load1m;
-    busyFraction = Math.min(1, Math.max(0, load1m / totalCores));
-  } else if (totalCores > 0 && options.sampleCpu !== false) {
-    const first = cpuTimesSnapshot(firstCpus);
-    if (sampleMs > 0) await sleep(sampleMs);
-    const second = cpuTimesSnapshot(readCpus());
-    busyFraction = cpuBusyFractionFromSamples(first, second);
-    busyCores = totalCores * busyFraction;
+  if (totalCores > 0 && options.sampleCpu !== false) {
+    let reading = options.history?.previous;
+    if (reading === undefined) {
+      const first = cpuTimesSnapshot(firstCpus);
+      await sleep(deps.cpuSampleMs ?? DEFAULT_CPU_SAMPLE_MS);
+      const times = cpuTimesSnapshot(readCpus());
+      const busy = cpuBusyFractionFromSamples(first, times);
+      reading = { times, busy, at: performance.now() };
+    } else if (performance.now() - reading.at >= CPU_WINDOW_MS) {
+      const times = cpuTimesSnapshot(firstCpus);
+      const busy = cpuBusyFractionFromSamples(reading.times, times);
+      reading = { times, busy, at: performance.now() };
+    }
+    if (options.history !== undefined) options.history.previous = reading;
+    busyFraction = reading.busy;
   }
 
   return {
     totalCores,
     totalMemoryMb,
-    ...(busyCores !== undefined
-      ? { freeCores: round2(Math.max(0, totalCores - busyCores)) }
-      : {}),
     ...(freeMemoryMb !== undefined ? { freeMemoryMb } : {}),
     ...(busyFraction !== undefined
       ? {
+          freeCores: round2(Math.max(0, totalCores * (1 - busyFraction))),
           freeCpuPercent: round2(
             Math.min(100, Math.max(0, (1 - busyFraction) * 100)),
           ),
@@ -383,6 +391,7 @@ export async function sampleResourcesForMinimums(
   override?: (
     minimum: LeaseResourceMinimum | undefined,
   ) => MachineResourceSnapshot | Promise<MachineResourceSnapshot>,
+  history?: CpuHistory,
 ): Promise<MachineResourceSnapshot | undefined> {
   const minimum = unionResourceMinimums(minimums);
   if (!hasResourceMinimum(minimum)) return undefined;
@@ -392,7 +401,11 @@ export async function sampleResourcesForMinimums(
   const sampleMemory = requestsPositiveResource(minimum, "memoryMb");
   return override !== undefined
     ? await override(minimum)
-    : await sampleMachineResources(undefined, { sampleCpu, sampleMemory });
+    : await sampleMachineResources(undefined, {
+        sampleCpu,
+        sampleMemory,
+        ...(history !== undefined ? { history } : {}),
+      });
 }
 
 /** Formats wait reasons into a concise diagnostic string for errors and logs. */

@@ -67,6 +67,7 @@ async function runPosixCommand(
   args: readonly string[],
   lease: Lease | undefined,
   extraEnv?: Record<string, string | undefined>,
+  stop?: AbortSignal,
 ): Promise<number> {
   let childPid: number | undefined;
   let interruptedBy: NodeJS.Signals | undefined;
@@ -91,6 +92,8 @@ async function runPosixCommand(
     listeners.set(sig, handler);
     process.on(sig, handler);
   }
+  const onStop = () => void ensureTerminated();
+  stop?.addEventListener("abort", onStop);
 
   try {
     const result = await new Promise<
@@ -134,6 +137,7 @@ async function runPosixCommand(
     if (result.signal !== null) return signalExitCode(result.signal);
     return result.code ?? 1;
   } finally {
+    stop?.removeEventListener("abort", onStop);
     for (const [sig, handler] of listeners) {
       process.removeListener(sig, handler);
     }
@@ -147,6 +151,7 @@ async function runWindowsJobCommand(
   args: readonly string[],
   lease: Lease | undefined,
   extraEnv?: Record<string, string | undefined>,
+  stop?: AbortSignal,
 ): Promise<number> {
   let interruptedBy: NodeJS.Signals | undefined;
   let termination: Promise<void> | undefined;
@@ -177,6 +182,8 @@ async function runWindowsJobCommand(
     listeners.set(sig, handler);
     process.on(sig, handler);
   }
+  const onStop = () => void ensureTerminated();
+  stop?.addEventListener("abort", onStop);
 
   let childStdin: NodeJS.WritableStream | undefined;
   try {
@@ -269,6 +276,7 @@ async function runWindowsJobCommand(
       process.stdin.unpipe(childStdin);
       process.stdin.pause();
     }
+    stop?.removeEventListener("abort", onStop);
     for (const [sig, handler] of listeners) {
       process.removeListener(sig, handler);
     }
@@ -282,19 +290,28 @@ async function runWindowsJobCommand(
 
 /**
  * Spawns `executable` with `args`, passes stdio through, terminates all of
- * its descendants when it exits or receives a termination signal, and returns
- * the command's exit code.
+ * its descendants when it exits, receives a termination signal or `stop`
+ * aborts, and returns the command's exit code.
  */
 export async function runCommandUnderLease(
   executable: string,
   args: readonly string[],
   lease?: Lease,
   extraEnv?: Record<string, string | undefined>,
+  stop?: AbortSignal,
 ): Promise<number> {
   const os = hostOs();
   const job = os.createJobContainment();
   if (job !== undefined) {
-    return runWindowsJobCommand(os, job, executable, args, lease, extraEnv);
+    return runWindowsJobCommand(
+      os,
+      job,
+      executable,
+      args,
+      lease,
+      extraEnv,
+      stop,
+    );
   }
-  return runPosixCommand(os, executable, args, lease, extraEnv);
+  return runPosixCommand(os, executable, args, lease, extraEnv, stop);
 }

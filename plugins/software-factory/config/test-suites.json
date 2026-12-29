@@ -24,6 +24,7 @@
         "test/core/lease-store-all-slots.test.ts",
         "test/core/lease-store-backpressure.test.ts",
         "test/core/lease-store-coverage.test.ts",
+        "test/core/lease-store-lifetime.test.ts",
         "test/core/lease-store-cross-namespace.test.ts",
         "test/core/lease-store-lifecycle.test.ts",
         "test/core/lease-store-nested-resources.test.ts",

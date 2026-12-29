@@ -7,6 +7,11 @@ import {
   acquireLease,
   readLeaseStoreStatus,
 } from "../../src/core/lease-store.js";
+import {
+  deleteLeaseRows,
+  readLeaseRowState,
+} from "../../src/core/lease-store-db.js";
+import { probeDeadLeaseIds } from "../../src/core/lease-store-owner.js";
 import type { LeaseOsProbes } from "../../src/core/lease-store-types.js";
 import { hostOs } from "../../src/core/os/index.js";
 import {
@@ -46,130 +51,89 @@ afterEach(async () => {
 });
 
 describe("cross-namespace lease liveness and expiry", () => {
-  it("prunes a dead foreign-namespace holder after expiry and spares it before expiry", async () => {
-    const dir = makeTempDir("lease-xns-expiry-");
-    const dbPath = path.join(dir, "leases.sqlite");
-    const containerProbes: LeaseOsProbes = {
-      isProcessAlive: (pid) => pid === 2,
-      processStartTime: (pid) => (pid === 2 ? "c-2" : undefined),
-      bootId: () => "boot-1",
-      pidNamespace: () => "pid:[container]",
-    };
-    const hostProbes: LeaseOsProbes = {
-      isProcessAlive: (pid) => pid === 100,
-      processStartTime: (pid) => (pid === 100 ? "h-100" : undefined),
-      bootId: () => "boot-1",
-      pidNamespace: () => "pid:[host]",
-      isProcessAliveInNamespace: () => undefined,
-    };
+  const hostProbes: LeaseOsProbes = {
+    isProcessAlive: (pid) => pid === 100,
+    processStartTime: (pid) => (pid === 100 ? "h-100" : undefined),
+    bootId: () => "boot-1",
+    pidNamespace: () => "pid:[host]",
+    isProcessAliveInNamespace: () => undefined,
+  };
+  const containerProbes: LeaseOsProbes = {
+    isProcessAlive: (pid) => pid === 2,
+    processStartTime: (pid) => (pid === 2 ? "c-2" : undefined),
+    bootId: () => "boot-1",
+    pidNamespace: () => "pid:[container]",
+  };
+  const request = {
+    semaphores: [{ name: "xns", max: 1, declaredIn: "repo.yaml" }],
+    priority: 0,
+    waitLimitMs: 60_000,
+  };
 
-    const deadHolder = await acquireLease(
-      {
-        semaphores: [{ name: "xns", max: 1, declaredIn: "container.yaml" }],
-        priority: 0,
-        waitLimitMs: 1_000,
-      },
-      {
-        dbPath,
-        os: containerProbes,
-        pid: 2,
-        now: () => 1_000,
-        heartbeatTtlMs: 500,
-      },
-    );
+  /** A foreign holder nothing renews, with a heartbeat of 1000 expiring at 1600. */
+  async function deadForeignHolder(dbPath: string): Promise<number> {
+    const holder = await acquireLease(request, {
+      dbPath,
+      os: containerProbes,
+      pid: 2,
+      now: () => 1_000,
+      heartbeatTtlMs: false,
+    });
+    writeHeartbeat(dbPath, holder.id, 1_000);
+    return holder.id;
+  }
 
-    // Before expiry, host cannot prune the foreign holder.
-    expect(
-      readLeaseStoreStatus({ dbPath, os: hostProbes, now: () => 1_499 }).holds,
-    ).toHaveLength(1);
+  function writeHeartbeat(dbPath: string, id: number, at: number): void {
+    const db = new Database(dbPath);
+    try {
+      db.query(
+        "UPDATE leases SET heartbeat_at = ?, expires_at = ? WHERE id = ?",
+      ).run(at, at + 600, id);
+    } finally {
+      db.close();
+    }
+  }
 
-    // Once expiry passes with no visible live process in that namespace, host
-    // prunes the dead row and acquires the freed permit immediately.
-    expect(
-      readLeaseStoreStatus({ dbPath, os: hostProbes, now: () => 1_500 }).holds,
-    ).toHaveLength(0);
-    const hostLease = await acquireLease(
-      {
-        semaphores: [{ name: "xns", max: 1, declaredIn: "host.yaml" }],
-        priority: 0,
-        waitLimitMs: 500,
-      },
-      { dbPath, os: hostProbes, pid: 100, now: () => 1_500 },
-    );
-    expect(hostLease.ownerPid).toBe(100);
-    expect(
-      readLeaseStoreStatus({ dbPath, os: hostProbes, now: () => 1_500 }).holds,
-    ).toHaveLength(1);
-
-    await hostLease.release();
-    await deadHolder.release();
+  it("spares an expired foreign row until its heartbeat stayed put for a renewal period", async () => {
+    const dbPath = path.join(makeTempDir("lease-xns-grace-"), "leases.sqlite");
+    const id = await deadForeignHolder(dbPath);
+    const db = new Database(dbPath);
+    try {
+      const expired = new Map<number, { heartbeatAt: number; since: number }>();
+      const probe = (now: number) =>
+        probeDeadLeaseIds(db, hostProbes, now, expired);
+      // Unexpired, then just expired: a waiter woken by a resume lands here.
+      expect(probe(1_599)).toEqual([]);
+      expect(probe(5_000)).toEqual([]);
+      writeHeartbeat(dbPath, id, 1_200);
+      const renewedAt = performance.now();
+      const dead = await waitFor(() => {
+        const rows = probe(5_000);
+        return rows.length > 0 ? rows : undefined;
+      }, "unchanged heartbeat declared dead");
+      expect(performance.now() - renewedAt).toBeGreaterThanOrEqual(200);
+      // A renewal committed after the probe saves the row.
+      writeHeartbeat(dbPath, id, 1_400);
+      deleteLeaseRows(db, dead);
+      expect(readLeaseRowState(db, id)?.state).toBe("held");
+    } finally {
+      db.close();
+    }
   });
 
-  it("prunes a dead foreign-namespace waiter after expiry", async () => {
-    const dir = makeTempDir("lease-xns-waiter-");
-    const dbPath = path.join(dir, "leases.sqlite");
-    const hostProbes: LeaseOsProbes = {
-      isProcessAlive: (pid) => pid === 100,
-      processStartTime: (pid) => (pid === 100 ? "h-100" : undefined),
-      bootId: () => "boot-1",
-      pidNamespace: () => "pid:[host]",
-      isProcessAliveInNamespace: () => undefined,
-    };
-    const containerProbes: LeaseOsProbes = {
-      isProcessAlive: (pid) => pid === 2,
-      processStartTime: (pid) => (pid === 2 ? "c-2" : undefined),
-      bootId: () => "boot-1",
-      pidNamespace: () => "pid:[container]",
-    };
-
-    let hostClock = 1_000;
-    const holder = await acquireLease(
-      {
-        semaphores: [{ name: "xns-q", max: 1, declaredIn: "host.yaml" }],
-        priority: 0,
-        waitLimitMs: 1_000,
-      },
-      { dbPath, os: hostProbes, pid: 100, now: () => hostClock },
-    );
-
-    const waiterPromise = acquireLease(
-      {
-        semaphores: [{ name: "xns-q", max: 1, declaredIn: "container.yaml" }],
-        priority: 0,
-        waitLimitMs: 2_000,
-      },
-      {
-        dbPath,
-        os: containerProbes,
-        pid: 2,
-        now: () => 1_000,
-        heartbeatTtlMs: 300,
-        pollMs: 50,
-      },
-    );
-
-    await waitFor(
-      () =>
-        readLeaseStoreStatus({ dbPath, os: hostProbes, now: () => 1_100 })
-          .waiting.length === 1
-          ? true
-          : undefined,
-      "foreign waiter queued",
-    );
-
+  it("frees a dead foreign-namespace holder's permit to a waiter", async () => {
+    const dbPath = path.join(makeTempDir("lease-xns-dead-"), "leases.sqlite");
+    await deadForeignHolder(dbPath);
+    await using lease = await acquireLease(request, {
+      dbPath,
+      os: hostProbes,
+      pid: 100,
+      now: () => 1_600,
+      pollMs: 10,
+    });
     expect(
-      readLeaseStoreStatus({ dbPath, os: hostProbes, now: () => 1_299 })
-        .waiting,
-    ).toHaveLength(1);
-    expect(
-      readLeaseStoreStatus({ dbPath, os: hostProbes, now: () => 1_300 })
-        .waiting,
-    ).toHaveLength(0);
-
-    // Release triggers dead-lease pruning at 1_300, removing the expired waiter.
-    hostClock = 1_300;
-    await holder.release();
-    await expect(waiterPromise).rejects.toThrow("vanished while waiting");
+      readLeaseStoreStatus({ dbPath, os: hostProbes }).holds.map((h) => h.id),
+    ).toEqual([lease.id]);
   });
 
   it("renews a live foreign-namespace waiter's heartbeat past its initial TTL", async () => {

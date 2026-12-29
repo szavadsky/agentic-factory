@@ -15,11 +15,12 @@
  * 4. Death and namespaces: a same-namespace dead owner is pruned immediately
  *    (ESRCH), and a reused pid does not count as alive. For a foreign PID
  *    namespace, unreadable/unknown `/proc` state (permission errors, invisible
- *    descendants) is unknown: a fresh heartbeat keeps the row alive, and once
- *    expiry passes with no visible live owner the row is void. Killed and
- *    parallel sandbox runs therefore free capacity by expiry without depending
- *    on `/proc/1` visibility. A heartbeat-less legacy foreign row stays
- *    conservatively alive while unknown.
+ *    descendants) is unknown: a fresh heartbeat keeps the row alive, and a
+ *    waiter voids it once it saw the expired heartbeat stay unchanged for a
+ *    renewal period. Killed and parallel sandbox runs therefore free capacity
+ *    by expiry without depending on `/proc/1` visibility. A heartbeat-less
+ *    foreign row stays until a process that can see its namespace finds
+ *    nothing alive in it.
  * 5. Lost lease: a held row vanishing or changing token is an infrastructure
  *    fault, never a green run. Raw admission exits 126; the tests-gate runner
  *    aborts and reaps its child group before reporting and exiting 126; a
@@ -105,9 +106,21 @@ describe("raw-run lease invariants", () => {
       expect(
         readLeaseStoreStatus({ dbPath, os: reused, now: () => 1_499 }).holds,
       ).toHaveLength(0);
+      // The reclaimer's own row is judged by these probes too.
+      const reclaimer = { ...unknown, isProcessAlive: () => true };
+      await using reclaimed = await acquireLease(
+        {
+          semaphores: [
+            { name: "inv-unknown", max: 1, declaredIn: "repo.yaml" },
+          ],
+          priority: 0,
+          waitLimitMs: 60_000,
+        },
+        { dbPath, os: reclaimer, now: () => 1_500, pollMs: 10 },
+      );
       expect(
-        readLeaseStoreStatus({ dbPath, os: unknown, now: () => 1_500 }).holds,
-      ).toHaveLength(0);
+        readLeaseStoreStatus({ dbPath, os: reclaimer }).holds.map((h) => h.id),
+      ).toEqual([reclaimed.id]);
     } finally {
       await holder.release();
     }

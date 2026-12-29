@@ -246,6 +246,18 @@ const settlement = path.join(
 );
 const settlementToken = randomUUID();
 
+/** Whether the refusal record carries this invocation's token (a lease lost mid-run). */
+function recordsThisRun(record: string): boolean {
+  try {
+    return (
+      gateRefusalRecord(fs.readFileSync(record, "utf8"))?.token ===
+      settlementToken
+    );
+  } catch {
+    return false;
+  }
+}
+
 function removeSuiteScratch(): void {
   for (const file of [config, junit, conditions, gateRefusal, settlement]) {
     try {
@@ -389,8 +401,9 @@ try {
     infraFail(`turbo could not be started (infra): ${run.spawnFailed}`);
   } else if (
     run.code !== 0 &&
-    !fs.existsSync(junit) &&
-    fs.existsSync(gateRefusal)
+    fs.existsSync(gateRefusal) &&
+    // Beside a report only this run's own record counts: a test can forge one.
+    (!fs.existsSync(junit) || recordsThisRun(gateRefusal))
   ) {
     let gateRefusalText: string;
     try {

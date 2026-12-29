@@ -1,7 +1,7 @@
 /** Lease wait loop and plan completion helpers for `acquireLease`. */
 import type { Database } from "bun:sqlite";
-import { planInitialLease } from "./lease-store-acquire.js";
 import { hasResourceMinimum } from "./lease-resources.js";
+import { planInitialLease } from "./lease-store-acquire.js";
 import { withImmediateTransaction } from "./lease-store-db.js";
 import { LeaseWaitTimeoutError } from "./lease-store-errors.js";
 import type { LeaseLostError } from "./lease-store-errors.js";
@@ -202,9 +202,10 @@ async function finishOwnLease(
     }
     grant = waited.grant;
   }
-  return finalizeAcquiredLease({
+  const lease = await finalizeAcquiredLease({
     db: setup.db,
     id: initial.id,
+    ownRow: true,
     token: initial.token,
     coveringTokens: initial.covering.coveringTokens,
     covered: initial.covered,
@@ -223,6 +224,8 @@ async function finishOwnLease(
     heartbeatTtlMs: setup.cfg.heartbeatTtlMs,
     onLeaseLost: setup.cfg.onLeaseLost,
   });
+  // Only a joined row returns undefined; an own row that vanished throws.
+  return lease!;
 }
 
 async function finishJoinedLease(

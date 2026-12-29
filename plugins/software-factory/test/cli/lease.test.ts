@@ -111,6 +111,34 @@ describe("factory lease run", () => {
     expect(readLeaseStoreStatus({ dbPath }).holds).toHaveLength(0);
   });
 
+  it("stops the command and exits 126 when its lease is lost", async () => {
+    const dbPath = path.join(makeTempDir(tempDirs), "leases.sqlite");
+    const child = runFactory(
+      [
+        "lease",
+        "run",
+        "--semaphore",
+        "lost=1",
+        "--",
+        process.execPath,
+        "-e",
+        "console.log('PID:' + process.pid);setInterval(() => {}, 60_000);",
+      ],
+      dbPath,
+      spawned,
+    );
+    const line = await readLine(
+      child.stdout as ReadableStream<Uint8Array>,
+      "PID:",
+    );
+    const hold = readLeaseStoreStatus({ dbPath }).holds[0]!;
+    expect(releaseLeaseById(hold.id, { dbPath })).toBe(true);
+    expect(await child.exited).toBe(126);
+    expect(hostOs().isProcessAlive(Number(line.slice("PID:".length)))).toBe(
+      false,
+    );
+  });
+
   it("records a granted queue wait in the shared wait log", async () => {
     const dir = makeTempDir(tempDirs);
     const dbPath = path.join(dir, "leases.sqlite");
@@ -669,20 +697,34 @@ describe("factory lease gate lookup", () => {
     const dbPath = path.join(dir, "leases.sqlite");
     const repoDir = path.join(dir, "repo");
     writeGateRepo(repoDir);
+    // Held here on a fixed snapshot: the host's free cores decide nothing.
+    await using outer = await acquireLease(
+      {
+        semaphores: [
+          {
+            name: "outer-sem",
+            max: 1,
+            declaredIn: "test",
+            scope: repoLeaseScope(repoDir),
+          },
+        ],
+        minimum: { cores: 2 },
+        priority: 0,
+        waitLimitMs: 0,
+      },
+      {
+        dbPath,
+        resources: () => ({
+          totalCores: 8,
+          totalMemoryMb: 16_384,
+          freeCores: 8,
+          freeCpuPercent: 100,
+        }),
+      },
+    );
     const result = await collect(
       runFactory(
         [
-          "lease",
-          "run",
-          "--repo",
-          repoDir,
-          "--semaphore",
-          "outer-sem=1",
-          "--min-cores",
-          "2",
-          "--",
-          process.execPath,
-          FACTORY_BIN,
           "lease",
           "run",
           "--repo",
@@ -696,11 +738,12 @@ describe("factory lease gate lookup", () => {
         ],
         dbPath,
         spawned,
+        // What an enclosing `lease run` exports to its command.
+        { env: { ...outer.env(), FACTORY_GATE_CPUS: "2" } },
       ),
     );
     expect(result.code).toBe(0);
     expect(result.stdout).toContain("NESTED:2");
-    expect(readLeaseStoreStatus({ dbPath }).holds).toHaveLength(0);
   });
 
   it("keeps gate semaphore scopes when --scope is passed", async () => {

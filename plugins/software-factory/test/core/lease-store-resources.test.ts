@@ -438,7 +438,6 @@ describe("lease store resource sampling interaction", () => {
             times: { user: 1, nice: 0, sys: 0, idle: 99, irq: 0 },
           },
         ],
-        loadavg: () => [0, 0, 0],
         totalmem: () => 16 * 1024 * 1024 * 1024,
         freemem: () => 16 * 1024 * 1024 * 1024,
       },
