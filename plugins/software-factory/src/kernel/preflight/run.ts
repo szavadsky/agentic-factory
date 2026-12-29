@@ -53,6 +53,7 @@ async function checkRepoBase(
   store: ArtifactStore,
   repo: GoalPaths,
   repoId?: string,
+  signal?: AbortSignal,
 ): Promise<BaselineResult | undefined> {
   const target = await resolveGoalFollowTarget(
     repo.repoRoot,
@@ -69,6 +70,8 @@ async function checkRepoBase(
       target.commit,
       repoId,
       repo.goalCheckout,
+      undefined,
+      signal,
     );
   const integrationCommit = await resolveBaseCommit(
     repo.repoRoot,
@@ -83,6 +86,8 @@ async function checkRepoBase(
         integrationCommit,
         repoId,
         repo.goalCheckout,
+        undefined,
+        signal,
       )
     : undefined;
 }
@@ -103,6 +108,7 @@ function repoBaseResults(
   store: ArtifactStore,
   branchChecks: readonly BranchCheck[],
   multi: boolean,
+  signal: AbortSignal | undefined,
 ): {
   base: Promise<BaselineResult | undefined>;
   bases?: Promise<BaselineResult[]>;
@@ -125,6 +131,7 @@ function repoBaseResults(
             store,
             entry.paths,
             multi ? repositoryId(entry.paths.repoRoot) : undefined,
+            signal,
           );
           if (checked) results.push(checked);
         } finally {
@@ -266,7 +273,10 @@ export async function preflight(
     ...(healed.length > 0 ? { healed } : {}),
   };
   if (input.baseGates !== false) {
-    Object.assign(result, repoBaseResults(configs, store, branchChecks, multi));
+    Object.assign(
+      result,
+      repoBaseResults(configs, store, branchChecks, multi, input.signal),
+    );
   }
   return result;
 }

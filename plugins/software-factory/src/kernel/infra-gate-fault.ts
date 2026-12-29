@@ -137,7 +137,12 @@ export async function adjudicateGateFault(
 
   if (decision.action === "wait") {
     const outcome = await waitForFaultConsult(runtime, "gate", target);
-    if (outcome === "cancelled") return { checks, cancelled: true };
+    if (outcome === "cancelled") {
+      if (runtime.signals?.aborted || hasStopFile(runtime))
+        return { checks, cancelled: true };
+      const details = `gate "${target}": the infra consult only waited for capacity`;
+      return { checks, infra: { cause: "lease-wait", details } };
+    }
     const details =
       outcome === "fixed"
         ? `gate fault fixed during concurrent infra consult: ${target}`

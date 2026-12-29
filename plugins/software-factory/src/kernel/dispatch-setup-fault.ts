@@ -131,13 +131,10 @@ export async function settleSetupFault(
   });
   if (decision.action === "wait") {
     const outcome = await waitForFaultConsult(state.runtime, "setup", target);
-    if (outcome === "fixed") {
-      state.infra.delete(slug);
-    } else if (outcome === "cancelled" && !hasStopFile(state.runtime)) {
-      state.cancelled = true;
-    } else {
-      recordNoteInfra(state, slug, "setup", details);
-    }
+    if (outcome === "fixed") state.infra.delete(slug);
+    else if (outcome === "down") recordNoteInfra(state, slug, "setup", details);
+    else if (state.runtime.signals?.aborted) state.cancelled = true;
+    else recordNoteInfra(state, slug, "lease-wait", details);
     return;
   }
   if (decision.action !== "consult-infra") {

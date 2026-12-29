@@ -234,6 +234,7 @@ export async function checkBase(
   repo?: string,
   goalCheckout?: string,
   platform?: HostPlatform,
+  signal?: AbortSignal,
 ): Promise<BaselineResult> {
   return trackedBaseCheck(
     baseCheckKey(
@@ -255,6 +256,7 @@ export async function checkBase(
         repo,
         goalCheckout,
         platform,
+        signal,
       ),
   );
 }
@@ -268,6 +270,7 @@ async function runCheckBase(
   repo?: string,
   goalCheckout?: string,
   platform?: HostPlatform,
+  signal?: AbortSignal,
 ): Promise<BaselineResult> {
   // Same naming as resolveGoalPaths: the goal's stable integration branch.
   const integrationBranch = `factory/${path.basename(store.goalDir)}`;
@@ -331,6 +334,7 @@ async function runCheckBase(
     target,
     mergeFrom,
     platform,
+    signal,
   );
   const wall: BaselineWall = {
     startedAt,

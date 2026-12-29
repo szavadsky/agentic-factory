@@ -48,6 +48,8 @@ export interface PreflightInput {
   binaries?: Record<string, string | undefined>;
   /** This launch's resolved slow/fast mode; omitted resolves from run config. */
   slowFastMode?: SlowFastMode;
+  /** Ends the background base gates, queued or running, on an operator abort. */
+  signal?: AbortSignal;
   /** Tests may skip the scratch-worktree gate run. */
   baseGates?: boolean;
 }

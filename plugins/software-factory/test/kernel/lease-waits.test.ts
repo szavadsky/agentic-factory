@@ -17,7 +17,9 @@ import {
   readLeaseStoreStatus,
 } from "../../src/core/lease-store.js";
 import { logger } from "../../src/core/logger.js";
+import { AcquireAborted } from "../../src/core/semaphores.js";
 import { FakeHarness, fakeTurnResult } from "../../src/harness/fake/index.js";
+import { checkBase } from "../../src/kernel/baseline.js";
 import { derive } from "../../src/kernel/derive.js";
 import { runDispatch } from "../../src/kernel/dispatch.js";
 import { executeTaskAction } from "../../src/kernel/flow.js";
@@ -168,7 +170,14 @@ describe("a launch and lease waits", () => {
       try {
         await adjudicate("first");
         await adjudicate("second");
-        expect((await adjudicate("third")).infra?.cause).toBe("lease-wait");
+        // A task waiting on that consult is retried too, never cancelled.
+        const [third, peer] = await Promise.all([
+          adjudicate("third"),
+          adjudicate("peer"),
+        ]);
+        expect(third.infra?.cause).toBe("lease-wait");
+        expect(peer.infra?.cause).toBe("lease-wait");
+        expect(peer.cancelled).toBeUndefined();
         expect((await adjudicate("fourth")).infra?.cause).toBe("lease-wait");
         expect(turns).toBe(2);
         expect(
@@ -243,6 +252,39 @@ describe("a launch and lease waits", () => {
         expect(await checks).toEqual({ cancelled: true });
         const records = await runtime.store.listRecords();
         expect(records.filter((record) => record.ok === true)).toEqual([]);
+      } finally {
+        await holder.release();
+      }
+    });
+  });
+
+  it("ranks base gates as merge work and ends them on abort without a verdict", async () => {
+    const dbPath = path.join(tempDir(), "leases.sqlite");
+    const { repo, runtime } = await gatedRuntime();
+    const stop = new AbortController();
+    await withLeaseDb(dbPath, async () => {
+      const holder = await holdGate(runtime, dbPath);
+      try {
+        const base = checkBase(
+          runtime.configs,
+          runtime.store,
+          repo.dir,
+          "main",
+          repo.git(["rev-parse", "main"]).stdout.trim(),
+          undefined,
+          undefined,
+          undefined,
+          stop.signal,
+        ).catch((error: unknown) => error);
+        const queued = await queuedRequest(dbPath, "tests-gate");
+        expect(queued.priority).toBe(MERGE_LEASE_PRIORITY);
+        stop.abort();
+        expect(await base).toBeInstanceOf(AcquireAborted);
+        expect(
+          (await runtime.store.listRecords()).some(
+            (record) => record.checks !== undefined,
+          ),
+        ).toBe(false);
       } finally {
         await holder.release();
       }

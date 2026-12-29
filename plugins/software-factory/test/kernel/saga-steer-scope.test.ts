@@ -129,9 +129,9 @@ function scriptAlphaPm(
         (t) => t.startedAt > afterPost,
         "beta steer sighted by watch",
       );
-      const targetNow = advanceClock(DEBOUNCE_SECONDS * 1000 + 1);
+      advanceClock(DEBOUNCE_SECONDS * 1000 + 1);
       await watch.waitForTick(
-        (t) => t.now >= targetNow && t.announced,
+        (t) => t.announcedIds.includes(S2),
         "beta steer evaluated and refused live injection",
       );
       expect(ctx.injected).toEqual([]);

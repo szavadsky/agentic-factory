@@ -447,6 +447,7 @@ async function prepareRun(
       binaries: opts.binaries,
       baseGates: opts.baseGates,
       slowFastMode,
+      signal: signals.signal,
     });
     if (checked.base) basePromises.push(checked.base);
     if (checked.bases) basePromises.push(checked.bases);

@@ -301,10 +301,10 @@ function registerQueuedSteerPart1(): void {
                 (t) => t.startedAt > afterPost,
                 "s2 sighted by watch",
               );
-              const targetNow = seen.now + DEBOUNCE_SECONDS * 1000 + 1;
-              clock.advanceTo(targetNow);
+              clock.advanceTo(seen.now + DEBOUNCE_SECONDS * 1000 + 1);
+              // A stalled host can outlast the debounce before the clock moves.
               await watch.waitForTick(
-                (t) => t.now >= targetNow && t.announced,
+                (t) => t.announcedIds.includes("s2"),
                 "s2 announced by watch while PM runs",
               );
             },
