@@ -11,6 +11,7 @@ import type {
   LeaseSemaphoreRequest,
 } from "../core/lease-store-types.js";
 import { logger } from "../core/logger.js";
+import { hasStopFile } from "./launch-bounds.js";
 import { AcquireAborted } from "../core/semaphores.js";
 import type { Release } from "../core/semaphores-types.js";
 import { configuredSemaphoreLease } from "./semaphore-leases.js";
@@ -22,6 +23,28 @@ import type { KernelRuntime } from "./types.js";
 
 /** A turn's queue wait bound; reaching it is an infrastructure fault. */
 export const TURN_LEASE_WAIT_MS = 24 * 60 * 60 * 1000;
+
+/** How often a queued wait looks for the STOP file. */
+const STOP_POLL_MS = 250;
+
+/** Runs a queued wait that the STOP file ends too: what it waits for could no longer start. */
+export async function endedByStop<T>(
+  runtime: KernelRuntime,
+  signal: AbortSignal | undefined,
+  wait: (signal: AbortSignal) => Promise<T>,
+): Promise<T> {
+  const stop = new AbortController();
+  const watch = setInterval(() => {
+    if (hasStopFile(runtime)) stop.abort();
+  }, STOP_POLL_MS);
+  try {
+    return await wait(
+      signal ? AbortSignal.any([signal, stop.signal]) : stop.signal,
+    );
+  } finally {
+    clearInterval(watch);
+  }
+}
 
 /** One lease request per semaphore among `names`, declared or implicit. */
 export function turnLeaseRequests(

@@ -240,6 +240,7 @@ export function clearInfraStamps(
 
 /** The stop cause for the infra gates an incident was opened on. */
 export function infraStopCause(checks: readonly CheckResult[]): InfraCause {
+  if (checks.some(isLeaseWaitGate)) return "lease-wait";
   return checks.some(isTimeoutGate) ? "timeout" : "crash";
 }
 

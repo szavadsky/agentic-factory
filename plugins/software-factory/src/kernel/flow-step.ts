@@ -336,7 +336,7 @@ async function runStepBody(
   slots: StepSlots,
 ): Promise<TaskActionResult> {
   try {
-    await slots.holdScript();
+    await slots.holdScript(true);
     await maybeReloadConfigs(deps.runtime, {
       iteration: deps.iteration,
       slug: deps.task.slug,

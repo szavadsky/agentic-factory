@@ -1,4 +1,5 @@
 import { Database } from "bun:sqlite";
+import { readLeaseStoreStatus } from "../../src/core/lease-store.js";
 
 /** Child-process helpers for lease-store process tests. */
 
@@ -113,4 +114,15 @@ export async function withLeaseDb<T>(
     if (prev === undefined) delete process.env.FACTORY_LEASE_DB;
     else process.env.FACTORY_LEASE_DB = prev;
   }
+}
+
+/** The first request queued in the store at `dbPath` for the semaphore `name`. */
+export function queuedRequest(dbPath: string, name: string) {
+  return waitFor(
+    () =>
+      readLeaseStoreStatus({ dbPath }).waiting.find((lease) =>
+        lease.semaphores.some((sem) => sem.name === name),
+      ),
+    `a request waiting for ${name}`,
+  );
 }

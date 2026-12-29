@@ -17,6 +17,7 @@ import { type MergeResult, mergeTask } from "./integrate.js";
 import { recordUpscopeRemainder } from "./integrate/upscope-concern.js";
 import { runWithLeaseContext } from "../core/lease-context.js";
 import { acquireScriptLease, scriptAdmissionFailure } from "./turn-leases.js";
+import { acquireScriptSlot, releaseSlot } from "./turn-slots.js";
 import type { TurnLeaseOptions } from "./turn-leases-types.js";
 import { taskLeasePriority } from "./next.js";
 import type { DrainController } from "./signals.js";
@@ -106,6 +107,43 @@ export async function withScriptSlot<T>(
   }
 }
 
+async function endTask(
+  runtime: KernelRuntime,
+  task: TaskFile,
+  action: Extract<Action, { kind: "finish" | "park" }>,
+  iteration: number,
+  state: TaskState,
+): Promise<TaskActionResult> {
+  if (action.kind === "finish") {
+    await recordUpscopeRemainder(runtime, task, iteration, state.round);
+    await appendFinish(
+      runtime.store,
+      await spikeFinishTargets(runtime, task, state.commit),
+      taskMeta(task, state, iteration),
+      task,
+      state.commit,
+    );
+    await reclaimTaskTree(runtime, task.slug);
+    return {};
+  }
+  const commit = state.parkEvidence?.commit ?? state.commit;
+  const branch = task.nogit
+    ? undefined
+    : taskBranchNameIfKnown(runtime, task.slug);
+  const evidence: ParkEvidence = {
+    ...state.parkEvidence,
+    ...(branch !== undefined ? { branch } : {}),
+    ...(commit !== undefined ? { commit } : {}),
+  };
+  await appendPark(
+    runtime.store,
+    taskMeta(task, state, iteration),
+    action.cause,
+    evidence,
+  );
+  return {};
+}
+
 /** Executes one dispatch action; every script step writes its own record. */
 export async function executeTaskAction(
   runtime: KernelRuntime,
@@ -139,6 +177,16 @@ export async function executeTaskAction(
         : {}),
     });
   }
+  if (action.kind === "finish" || action.kind === "park") {
+    // Dispatch runs these inline and they only write records and reclaim a
+    // worktree: the local slot alone, so no other launch's lease stalls it.
+    const script = holds?.script ?? (await acquireScriptSlot(runtime));
+    try {
+      return await endTask(runtime, task, action, iteration, state);
+    } finally {
+      releaseSlot(script, holds?.notify);
+    }
+  }
   return withScriptSlot(
     runtime,
     holds,
@@ -148,36 +196,6 @@ export async function executeTaskAction(
       }
       if (action.kind === "merge") {
         return mergeTask(runtime, task, iteration, state);
-      }
-      if (action.kind === "finish") {
-        await recordUpscopeRemainder(runtime, task, iteration, state.round);
-        await appendFinish(
-          runtime.store,
-          await spikeFinishTargets(runtime, task, state.commit),
-          taskMeta(task, state, iteration),
-          task,
-          state.commit,
-        );
-        await reclaimTaskTree(runtime, task.slug);
-        return {};
-      }
-      if (action.kind === "park") {
-        const commit = state.parkEvidence?.commit ?? state.commit;
-        const branch = task.nogit
-          ? undefined
-          : taskBranchNameIfKnown(runtime, task.slug);
-        const evidence: ParkEvidence = {
-          ...state.parkEvidence,
-          ...(branch !== undefined ? { branch } : {}),
-          ...(commit !== undefined ? { commit } : {}),
-        };
-        await appendPark(
-          runtime.store,
-          taskMeta(task, state, iteration),
-          action.cause,
-          evidence,
-        );
-        return {};
       }
       return {};
     },

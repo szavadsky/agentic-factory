@@ -10,6 +10,7 @@ import {
   worktreeConflicts,
 } from "../../core/git/merge.js";
 import { errorMessage } from "../../core/text.js";
+import { taskLeasePriority } from "../next.js";
 import type { SessionRef } from "../../harness/types.js";
 import { runAgentTurn } from "../agent.js";
 import { formatCause, makeCause } from "../cause.js";
@@ -392,6 +393,10 @@ async function runStewardTurn(
     expectation: KERNEL_TURN_STEPS.steward,
     outcomeSchema: kernelStepOutcomeSchema("steward"),
     session: localSession,
+    leasePriority: taskLeasePriority(
+      { ...state, started: true, phase: "merge" },
+      runtime.configs.process.flows,
+    ),
     settle: stewardSettle(runtime, task, iteration, state.round, ensured),
   });
   return { result };

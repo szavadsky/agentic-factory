@@ -8,7 +8,7 @@ import type {
   ResolvedTier,
   TurnTarget,
 } from "./flow-types.js";
-import { acquireScriptLease } from "./turn-leases.js";
+import { acquireScriptLease, endedByStop } from "./turn-leases.js";
 import type { TurnLeaseOptions } from "./turn-leases-types.js";
 import {
   acquireAgentSlot,
@@ -47,11 +47,20 @@ export class StepSlots {
     return runInLeaseHolder(this.leaseHolder, fn);
   }
 
-  async holdScript(): Promise<void> {
+  /** `untilStop` is the pre-turn wait, which a STOP file ends; a settled turn's wait must not end. */
+  async holdScript(untilStop = false): Promise<void> {
     if (this.leased) return;
     const local = this.script; // acquireScriptLease releases the slot itself when it fails.
     this.script = undefined;
-    const hold = await acquireScriptLease(this.runtime, this.options, local);
+    const acquire = (signal?: AbortSignal) =>
+      acquireScriptLease(
+        this.runtime,
+        { ...this.options, ...(signal ? { signal } : {}) },
+        local,
+      );
+    const hold = untilStop
+      ? await endedByStop(this.runtime, this.options.signal, acquire)
+      : await acquire(this.options.signal);
     this.script = hold.release;
     this.leased = true;
     this.leaseHolder.set(hold.lease);

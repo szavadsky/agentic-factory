@@ -19,7 +19,7 @@ import {
   newGateFailures,
   runGates,
 } from "../../src/kernel/gates.js";
-import { rerunGateSubset } from "../../src/kernel/infra-verdict.js";
+import { rerunGateSubset } from "../../src/kernel/infra-rerun.js";
 import { scriptMeta } from "../../src/kernel/record.js";
 import type { OpenDevCicdConcern } from "../../src/kernel/types.js";
 import { taskWorktreePath } from "../../src/kernel/worktree/names.js";

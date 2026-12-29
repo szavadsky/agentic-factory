@@ -82,7 +82,8 @@ async function consultProbeFault(
       );
       return;
     }
-    if (adjudication.cancelled) {
+    // A consult that only waited for capacity decided nothing about the probe.
+    if (adjudication.cancelled || adjudication.infra?.cause === "lease-wait") {
       finishFaultConsult(runtime, "probe", target, "cancelled");
       return;
     }

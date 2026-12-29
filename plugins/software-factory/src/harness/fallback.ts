@@ -29,7 +29,8 @@ const DEFAULT_RETRY_POLICY: RetryPolicy = {
 
 /**
  * Provider-side trouble a wait outlasts is an outage: quota and pool
- * exhaustion, saturation, transport loss, auth and unavailable. Readiness
+ * exhaustion, saturation, transport loss, auth, unavailable and a lease wait
+ * that outlived its limit. Readiness
  * timeouts wait too: the provider never became ready, so waiting out the
  * startup is the remedy. Overflow, a bare timeout, crash, glitch, protocol
  * and killed are not.
@@ -40,7 +41,8 @@ export function isOutageCause(cause: string): boolean {
     cause === "rate" ||
     cause === "network" ||
     cause === "auth" ||
-    cause === "unavailable"
+    cause === "unavailable" ||
+    cause === "lease-wait"
   );
 }
 
