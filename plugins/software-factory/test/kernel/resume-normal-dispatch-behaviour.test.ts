@@ -21,7 +21,7 @@ import {
   whenTurn,
   writeTask,
 } from "./s2-helpers.js";
-import { outcome } from "./test-env.js";
+import { outcome, integrated } from "./test-env.js";
 
 describe("hasUnreadableArtifact", () => {
   it("reports a task or hold quarantine record from the resumed iteration", () => {
@@ -295,8 +295,7 @@ describe("resume is normal dispatch — the relaunch runs the next step", () => 
         (req, ctx) => {
           fs.writeFileSync(path.join(req.cwd!, "beta.txt"), "beta\n", "utf8");
           ctx.writeOutcome(
-            outcome({
-              ending: { ending: "integrate" },
+            integrated({
               summary: "beta added",
               changeSummary: "add beta.txt",
             }),
@@ -308,8 +307,7 @@ describe("resume is normal dispatch — the relaunch runs the next step", () => 
       second.script(
         (req, ctx) => {
           ctx.writeOutcome(
-            outcome({
-              ending: { ending: "integrate" },
+            integrated({
               summary: "beta approved",
               verdict: "approve",
               changeSummary: "add beta.txt",
@@ -403,8 +401,7 @@ describe("resume is normal dispatch — the relaunch runs the next step", () => 
       second.script((req, ctx) => {
         fs.writeFileSync(path.join(req.cwd!, "beta.txt"), "beta\n", "utf8");
         ctx.writeOutcome(
-          outcome({
-            ending: { ending: "integrate" },
+          integrated({
             summary: "beta added",
             changeSummary: "add beta.txt",
           }),
@@ -413,8 +410,7 @@ describe("resume is normal dispatch — the relaunch runs the next step", () => 
       });
       second.script((req, ctx) => {
         ctx.writeOutcome(
-          outcome({
-            ending: { ending: "integrate" },
+          integrated({
             summary: "beta approved",
             verdict: "approve",
             changeSummary: "add beta.txt",

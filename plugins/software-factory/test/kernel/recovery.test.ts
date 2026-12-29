@@ -12,7 +12,7 @@ import { ensureTaskWorktree, treeSha } from "../../src/kernel/worktree.js";
 import { recordStart, task } from "./helpers.js";
 import { cleanupFlowRepo, makeRuntime, setupFlowRepo } from "./s2-helpers.js";
 import { runDispatchScenario } from "./scenario-helpers.js";
-import { outcome } from "./test-env.js";
+import { outcome, integrated } from "./test-env.js";
 
 describe("script-step recovery", () => {
   recoveryRerunsChecksTest();
@@ -35,8 +35,7 @@ function recoveryRerunsChecksTest(): void {
       script: (harness) => {
         harness.script((req, ctx) => {
           ctx.writeOutcome(
-            outcome({
-              ending: { ending: "integrate" },
+            integrated({
               summary: "approved",
               verdict: "approve",
               changeSummary: "approved",
@@ -60,10 +59,7 @@ function recoveryRerunsChecksTest(): void {
           {
             commit,
             tree: await treeSha(ensured.path),
-            outcome: outcome({
-              ending: { ending: "integrate" },
-              summary: "implemented",
-            }),
+            outcome: integrated({ summary: "implemented" }),
           },
         );
       },
@@ -93,11 +89,7 @@ function recoverySealsRecordTest(): void {
       );
       await legacy.finish({
         ok: true,
-        outcome: outcome({
-          ending: { ending: "integrate" },
-          summary: "old",
-          verdict: "approve",
-        }),
+        outcome: integrated({ summary: "old", verdict: "approve" }),
       });
       // A record closed before the kernel sealed them read-only.
       fs.chmodSync(legacy.outcomePath, 0o644);
@@ -173,10 +165,7 @@ function recoveryKeepsSealedCacheTest(): void {
         recordStart({ slug: "done", step: "implement", iteration: 1 }),
         {
           ok: true,
-          outcome: outcome({
-            ending: { ending: "integrate" },
-            summary: "done",
-          }),
+          outcome: integrated({ summary: "done" }),
         },
       );
       await runtime.store.iterations.write(1, "summary.md", "summary\\n");
@@ -213,14 +202,14 @@ function summaryBackfillCheapCheckTest(): void {
         recordStart({ slug: "a", step: "implement", iteration: 1 }),
         {
           ok: true,
-          outcome: outcome({ ending: { ending: "integrate" }, summary: "a" }),
+          outcome: integrated({ summary: "a" }),
         },
       );
       await runtime.store.appendRecord(
         recordStart({ slug: "b", step: "implement", iteration: 2 }),
         {
           ok: true,
-          outcome: outcome({ ending: { ending: "integrate" }, summary: "b" }),
+          outcome: integrated({ summary: "b" }),
         },
       );
       for (const dir of ["04322-i9-plancheck-r1", "04323-i9-plancheck-r1"]) {

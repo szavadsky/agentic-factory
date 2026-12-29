@@ -24,7 +24,7 @@ import {
 } from "./s2-helpers.js";
 import { approver } from "./saga-helpers.js";
 import { oneStepFlow } from "./semaphores-helpers.js";
-import { outcome } from "./test-env.js";
+import { outcome, integrated } from "./test-env.js";
 
 const BASE_ALIASES = {
   architect: { harness: "a", model: "ma-arch" },
@@ -63,11 +63,7 @@ function implementAfterBarrier(barrier: () => Promise<void>): FakeTurnHandler {
       "utf8",
     );
     ctx.writeOutcome(
-      outcome({
-        ending: { ending: "integrate" },
-        summary: "implemented",
-        changeSummary: "add task file",
-      }),
+      integrated({ summary: "implemented", changeSummary: "add task file" }),
     );
     return fakeTurnResult(req);
   };
@@ -163,8 +159,7 @@ function heldPools(): HeldPools {
     }
     fs.writeFileSync(path.join(req.cwd!, `${slug}.txt`), "done\n", "utf8");
     ctx.writeOutcome(
-      outcome({
-        ending: { ending: "integrate" },
+      integrated({
         summary: "implemented",
         changeSummary: `add ${slug}.txt`,
       }),
@@ -345,11 +340,7 @@ async function fallbackTierAcquiresItsOwnSubscriptionSlot(): Promise<void> {
     );
     b.script(
       (req, ctx) => {
-        ctx.writeOutcome(
-          outcome({
-            summary: "served by fallback",
-          }),
-        );
+        ctx.writeOutcome(outcome({ summary: "served by fallback" }));
         return fakeTurnResult(req);
       },
       { when: whenTurn({ step: "implement" }) },
@@ -435,11 +426,7 @@ async function admittedFallbackTierAcquiresNextTierSlot(): Promise<void> {
     );
     c.script(
       (req, ctx) => {
-        ctx.writeOutcome(
-          outcome({
-            summary: "served by next tier",
-          }),
-        );
+        ctx.writeOutcome(outcome({ summary: "served by next tier" }));
         return fakeTurnResult(req);
       },
       { when: whenTurn({ step: "implement" }) },

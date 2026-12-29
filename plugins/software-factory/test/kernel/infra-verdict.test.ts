@@ -28,7 +28,7 @@ import {
   writeTask,
 } from "./s2-helpers.js";
 import { runDispatchScenario } from "./scenario-helpers.js";
-import { outcome } from "./test-env.js";
+import { outcome, integrated } from "./test-env.js";
 
 const INFRA_INGESTION = {
   ingestion: [
@@ -63,8 +63,7 @@ function scriptSimpleImplement(harness: FakeHarness, fileName = "a.txt"): void {
     (req, ctx) => {
       fs.writeFileSync(path.join(req.cwd!, fileName), "v1\n", "utf8");
       ctx.writeOutcome(
-        outcome({
-          ending: { ending: "integrate" },
+        integrated({
           summary: "implemented",
           changeSummary: `add ${fileName}`,
         }),
@@ -229,19 +228,10 @@ function testFreshWhenUnrecorded() {
       script: (harness, { repo, goalDir }) => {
         fs.mkdirSync(
           path.join(repo.dir, ".factory", "prompts", "top", "initial"),
-          {
-            recursive: true,
-          },
+          { recursive: true },
         );
         fs.writeFileSync(
-          path.join(
-            repo.dir,
-            ".factory",
-            "prompts",
-            "top",
-            "initial",
-            "infra-custom.md",
-          ),
+          path.join(repo.dir, ".factory/prompts/top/initial/infra-custom.md"),
           "Custom infra for {{incident_evidence}}\nCurrent:\n{{current_infra}}\nPath: {{infra_path}}\n",
           "utf8",
         );

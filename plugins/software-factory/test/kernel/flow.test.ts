@@ -23,7 +23,7 @@ import {
   writeTask,
 } from "./s2-helpers.js";
 import { runDispatchScenario } from "./scenario-helpers.js";
-import { outcome } from "./test-env.js";
+import { delivers, integrated, outcome } from "./test-env.js";
 
 const strongAliases = {
   architect: { harness: "fake", model: "fake-architect" },
@@ -48,22 +48,14 @@ async function parksAfterRedMergedGateLetsOneGatePart1(
   harness.script((req, ctx) => {
     fs.writeFileSync(path.join(req.cwd!, "task.txt"), "v1\n", "utf8");
     ctx.writeOutcome(
-      outcome({
-        ending: { ending: "integrate" },
-        summary: "v1",
-        changeSummary: "add task.txt",
-      }),
+      integrated({ summary: "v1", changeSummary: "add task.txt" }),
     );
     return fakeTurnResult(req);
   });
   harness.script((req, ctx) => {
     fs.writeFileSync(path.join(req.cwd!, "task.txt"), "v2\n", "utf8");
     ctx.writeOutcome(
-      outcome({
-        ending: { ending: "integrate" },
-        summary: "v2",
-        changeSummary: "update task.txt",
-      }),
+      integrated({ summary: "v2", changeSummary: "update task.txt" }),
     );
     return fakeTurnResult(req);
   });
@@ -174,11 +166,7 @@ describe("flow data drives the steps", () => {
         harness.script((req, ctx) => {
           fs.writeFileSync(path.join(req.cwd!, "task.txt"), "draft\n", "utf8");
           ctx.writeOutcome(
-            outcome({
-              ending: { ending: "integrate" },
-              summary: "drafted",
-              changeSummary: "draft task.txt",
-            }),
+            integrated({ summary: "drafted", changeSummary: "draft task.txt" }),
           );
           return fakeTurnResult(req);
         });
@@ -190,25 +178,20 @@ describe("flow data drives the steps", () => {
             "utf8",
           );
           ctx.writeOutcome(
-            outcome({
-              ending: { ending: "integrate" },
+            integrated({
               summary: "polished",
               changeSummary: "polish task.txt",
             }),
           );
           return fakeTurnResult(req);
         });
-        harness.script((req, ctx) => {
-          ctx.writeOutcome(
-            outcome({
-              ending: { ending: "integrate" },
-              summary: "approved",
-              verdict: "approve",
-              changeSummary: "approve task.txt",
-            }),
-          );
-          return fakeTurnResult(req);
-        });
+        harness.script(
+          delivers({
+            summary: "approved",
+            verdict: "approve",
+            changeSummary: "approve task.txt",
+          }),
+        );
       },
       assert: ({ dispatch, records, repo }) => {
         expect(dispatch.reason).toBe("boundary");
@@ -243,8 +226,7 @@ describe("just-implement", () => {
         harness.script((req, ctx) => {
           fs.writeFileSync(path.join(req.cwd!, "task.txt"), "done\n", "utf8");
           ctx.writeOutcome(
-            outcome({
-              ending: { ending: "integrate" },
+            integrated({
               summary: "implemented directly",
               changeSummary: "add task.txt",
               concerns: [
@@ -411,47 +393,23 @@ describe("fix-turn no-progress debounce", () => {
         harness.script((req, ctx) => {
           fs.writeFileSync(path.join(req.cwd!, "task.txt"), "v1\n", "utf8");
           ctx.writeOutcome(
-            outcome({
-              ending: { ending: "integrate" },
-              summary: "v1",
-              changeSummary: "add task.txt",
-            }),
+            integrated({ summary: "v1", changeSummary: "add task.txt" }),
           );
           return fakeTurnResult(req);
         });
         harness.script(
-          (req, ctx) => {
-            ctx.writeOutcome(
-              outcome({
-                ending: { ending: "integrate" },
-                summary: "lint may be the task's; fix round",
-                verdict: "changes",
-              }),
-            );
-            return fakeTurnResult(req);
-          },
+          delivers({
+            summary: "lint may be the task's; fix round",
+            verdict: "changes",
+          }),
           { when: whenTurn({ step: "stopped-task-settler" }) },
         );
-        harness.script((req, ctx) => {
-          ctx.writeOutcome(
-            outcome({
-              ending: { ending: "integrate" },
-              summary: "no change 1",
-              changeSummary: "no change",
-            }),
-          );
-          return fakeTurnResult(req);
-        });
-        harness.script((req, ctx) => {
-          ctx.writeOutcome(
-            outcome({
-              ending: { ending: "integrate" },
-              summary: "no change 2",
-              changeSummary: "no change",
-            }),
-          );
-          return fakeTurnResult(req);
-        });
+        harness.script(
+          delivers({ summary: "no change 1", changeSummary: "no change" }),
+        );
+        harness.script(
+          delivers({ summary: "no change 2", changeSummary: "no change" }),
+        );
         scriptSettler(harness, {
           summary: "empty fix twice, still red",
           verdict: "reject",
@@ -494,35 +452,21 @@ describe("fix-turn no-progress debounce", () => {
         harness.script((req, ctx) => {
           fs.writeFileSync(path.join(req.cwd!, "task.txt"), "v1\n", "utf8");
           ctx.writeOutcome(
-            outcome({
-              ending: { ending: "integrate" },
-              summary: "v1",
-              changeSummary: "add task.txt",
-            }),
+            integrated({ summary: "v1", changeSummary: "add task.txt" }),
           );
           return fakeTurnResult(req);
         });
         harness.script(
-          (req, ctx) => {
-            ctx.writeOutcome(
-              outcome({
-                ending: { ending: "integrate" },
-                summary: "lint may be the task's; fix round",
-                verdict: "changes",
-              }),
-            );
-            return fakeTurnResult(req);
-          },
+          delivers({
+            summary: "lint may be the task's; fix round",
+            verdict: "changes",
+          }),
           { when: whenTurn({ step: "stopped-task-settler" }) },
         );
         harness.script((req, ctx) => {
           fs.writeFileSync(path.join(req.cwd!, "fixed.txt"), "fixed\n", "utf8");
           ctx.writeOutcome(
-            outcome({
-              ending: { ending: "integrate" },
-              summary: "fixed",
-              changeSummary: "add fixed.txt",
-            }),
+            integrated({ summary: "fixed", changeSummary: "add fixed.txt" }),
           );
           return fakeTurnResult(req);
         });

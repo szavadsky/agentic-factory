@@ -1,6 +1,10 @@
 import path from "node:path";
 import { Repo } from "../../src/core/git/repo.js";
-import type { FakeHarness } from "../../src/harness/fake/index.js";
+import {
+  type FakeHarness,
+  type FakeTurnHandler,
+  fakeTurnResult,
+} from "../../src/harness/fake/index.js";
 import { loadPrompts } from "../../src/kernel/prompts.js";
 import { createFolderStore } from "../../src/kernel/store.js";
 import type {
@@ -22,6 +26,27 @@ export function outcome(patch: Record<string, unknown> = {}): Outcome {
     forward: [],
     ...patch,
   } as Outcome;
+}
+
+/** A task step's outcome that ends ready to merge; `patch` overrides. */
+export function integrated(patch: Record<string, unknown> = {}): Outcome {
+  return outcome({ ending: { ending: "integrate" }, ...patch });
+}
+
+/** The patch of a task step that stops blocked: nothing to commit, the task parks. */
+export function blocked(note: string) {
+  return {
+    ending: { ending: "no-commit", why: "blocked", note },
+    summary: note,
+  } as const;
+}
+
+/** A scripted turn that writes `patch` as an integrate outcome. */
+export function delivers(patch: Record<string, unknown>): FakeTurnHandler {
+  return (req, ctx) => {
+    ctx.writeOutcome(integrated(patch));
+    return fakeTurnResult(req);
+  };
 }
 
 /**

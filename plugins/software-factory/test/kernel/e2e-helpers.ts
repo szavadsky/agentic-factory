@@ -20,7 +20,7 @@ import { testPriceSource } from "../helpers/price-source.js";
 import { createTmpRepo, type TmpRepo } from "../helpers/tmp-repo.js";
 import { scriptKernelRoleFallbacks } from "./fake-defaults.js";
 import { whenTurn } from "./s2-helpers.js";
-import { outcome } from "./test-env.js";
+import { outcome, integrated } from "./test-env.js";
 
 export interface E2EGoal {
   repo: TmpRepo;
@@ -390,13 +390,7 @@ export function implementerTurn(
     fs.writeFileSync(path.join(req.cwd!, file), `${file}\n`, "utf8");
     extra?.(req.cwd!);
     const summary = `${file} created`;
-    ctx.writeOutcome(
-      outcome({
-        summary,
-        changeSummary: summary,
-        ending: { ending: "integrate" },
-      }),
-    );
+    ctx.writeOutcome(integrated({ summary, changeSummary: summary }));
     return fakeTurnResult(req);
   };
 }
@@ -427,19 +421,12 @@ export function doneHarness(): FakeHarness {
 export function scriptFix(harness: FakeHarness): void {
   harness.script((req, ctx) => {
     fs.writeFileSync(path.join(req.cwd!, "task.txt"), "v1\n", "utf8");
-    ctx.writeOutcome(
-      outcome({
-        ending: { ending: "integrate" },
-        summary: "v1",
-        changeSummary: "v1",
-      }),
-    );
+    ctx.writeOutcome(integrated({ summary: "v1", changeSummary: "v1" }));
     return fakeTurnResult(req);
   });
   harness.script((req, ctx) => {
     ctx.writeOutcome(
-      outcome({
-        ending: { ending: "integrate" },
+      integrated({
         summary: "needs a fix",
         verdict: "changes",
         changeSummary: "v1 needs fix",
@@ -449,19 +436,12 @@ export function scriptFix(harness: FakeHarness): void {
   });
   harness.script((req, ctx) => {
     fs.writeFileSync(path.join(req.cwd!, "task.txt"), "v2\n", "utf8");
-    ctx.writeOutcome(
-      outcome({
-        ending: { ending: "integrate" },
-        summary: "v2",
-        changeSummary: "v2",
-      }),
-    );
+    ctx.writeOutcome(integrated({ summary: "v2", changeSummary: "v2" }));
     return fakeTurnResult(req);
   });
   harness.script((req, ctx) => {
     ctx.writeOutcome(
-      outcome({
-        ending: { ending: "integrate" },
+      integrated({
         summary: "approved",
         verdict: "approve",
         changeSummary: "v2 approved",
@@ -487,24 +467,21 @@ export function scriptOrderedWork(
     if (step === "implement") {
       fs.writeFileSync(path.join(req.cwd!, `${slug}.txt`), `${slug}\n`, "utf8");
       ctx.writeOutcome(
-        outcome({
-          ending: { ending: "integrate" },
+        integrated({
           summary: `${slug} implemented`,
           changeSummary: `${slug} implemented`,
         }),
       );
     } else if (step === "qa") {
       ctx.writeOutcome(
-        outcome({
-          ending: { ending: "integrate" },
+        integrated({
           summary: `${slug} qa accepted`,
           qa: { verdict: "accept" },
         }),
       );
     } else {
       ctx.writeOutcome(
-        outcome({
-          ending: { ending: "integrate" },
+        integrated({
           summary: `${slug} approved`,
           verdict: "approve",
           changeSummary: `${slug} approved`,

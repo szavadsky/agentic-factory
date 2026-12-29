@@ -20,7 +20,7 @@ import {
   taskStateOf,
 } from "./multirepo-landing-helpers.js";
 import { cleanupFlowRepo, runTaskSteps } from "./s2-helpers.js";
-import { outcome } from "./test-env.js";
+import { outcome, integrated } from "./test-env.js";
 import { promptWithFolder } from "./launch-folder-helpers.js";
 
 const MARKERS = "<<<<<<< ours\ntask\n=======\ngoal\n>>>>>>> theirs\n";
@@ -50,11 +50,7 @@ function scriptWrite(
     if (content !== null)
       fs.writeFileSync(path.join(worktree, file), content, "utf8");
     ctx.writeOutcome(
-      outcome({
-        ending: { ending: "integrate" },
-        summary: "turn done",
-        changeSummary: `update ${file}`,
-      }),
+      integrated({ summary: "turn done", changeSummary: `update ${file}` }),
     );
     return fakeTurnResult(req);
   });

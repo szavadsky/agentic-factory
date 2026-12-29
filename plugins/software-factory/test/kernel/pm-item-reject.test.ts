@@ -26,7 +26,7 @@ import {
   setupFlowRepo,
   whenTurn,
 } from "./s2-helpers.js";
-import { outcome } from "./test-env.js";
+import { outcome, integrated } from "./test-env.js";
 
 const BROKEN_UNPARSEABLE = [
   "---",
@@ -127,8 +127,7 @@ describe("PM per-item edit rejection", () => {
           }
           if (id.step === "review") {
             ctx.writeOutcome(
-              outcome({
-                ending: { ending: "integrate" },
+              integrated({
                 summary: "approved",
                 verdict: "approve",
                 findings: [],
