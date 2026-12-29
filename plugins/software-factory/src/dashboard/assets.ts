@@ -143,6 +143,7 @@ async function memoryAssetStore(
     entrypoints: [webEntry],
     target: "browser",
     minify: false,
+    throw: false,
   });
   if (!built.success) {
     const details = built.logs.map((log) => log.message).join("\n");

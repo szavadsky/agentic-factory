@@ -16,6 +16,30 @@ async function pickFreePort(host = "127.0.0.1"): Promise<number> {
   return port;
 }
 
+describe("dashboard assets", () => {
+  it("builds the page when the launch runs outside the plugin directory", () => {
+    const assets = path.resolve(
+      import.meta.dir,
+      "../../src/dashboard/assets.ts",
+    );
+    const child = Bun.spawnSync(
+      [
+        process.execPath,
+        "-e",
+        `const { loadDashboardAssets } = await import(${JSON.stringify(assets)});
+const store = await loadDashboardAssets();
+const page = await store.serve("/").text();
+const linked = [...page.matchAll(/(?:href|src)="\\.\\/([^"]+)"/g)].map((m) => m[1]);
+console.log(JSON.stringify(linked.map((name) => store.serve("/" + name)?.status)));`,
+      ],
+      { cwd: makeTmp("dashboard-cwd-"), stdout: "pipe", stderr: "pipe" },
+    );
+    expect(child.stderr.toString()).toBe("");
+    // One stylesheet and one script, both served.
+    expect(JSON.parse(child.stdout.toString())).toEqual([200, 200]);
+  });
+});
+
 describe("dashboard server startup cleanup", () => {
   it("stops the bound server and frees the port when writing the redirect page fails", async () => {
     const root = makeTmp("dashboard-redirect-fail-");
