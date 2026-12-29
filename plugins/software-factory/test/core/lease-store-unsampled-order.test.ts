@@ -189,13 +189,14 @@ describe("lease store union resource sampling", () => {
       await tick(10);
     }
     expect(readLeaseStoreStatus({ dbPath }).waiting).toHaveLength(1);
+    const lowAbort = new AbortController();
     const low = acquireLease(
       {
         semaphores: [{ name: "shared", max: 1, declaredIn: "local.yaml" }],
         priority: 9,
-        waitLimitMs: 500,
+        waitLimitMs: 60_000,
       },
-      { dbPath, pollMs: 10 },
+      { dbPath, pollMs: 10, signal: lowAbort.signal },
     ).catch((error: unknown) => error);
     for (let i = 0; i < 200; i += 1) {
       if (readLeaseStoreStatus({ dbPath }).waiting.length === 2) break;
@@ -206,7 +207,8 @@ describe("lease store union resource sampling", () => {
     await holder.release();
     const highLease = await high;
     expect(readLeaseStoreStatus({ dbPath }).waiting).toHaveLength(1);
-    expect(await low).toBeInstanceOf(LeaseWaitTimeoutError);
+    lowAbort.abort();
+    expect(await low).toBeInstanceOf(LeaseAbortedError);
     await highLease.release();
   });
 });

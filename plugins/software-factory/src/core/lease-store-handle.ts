@@ -3,7 +3,10 @@
 import type { Database } from "bun:sqlite";
 import fs from "node:fs";
 import path from "node:path";
-import { logger } from "./logger.js";
+import {
+  startLeaseHeartbeat,
+  updateLeaseHeartbeat,
+} from "./lease-heartbeat.js";
 import { LeaseLostError } from "./lease-store-errors.js";
 import {
   deleteLeaseRow,
@@ -11,6 +14,7 @@ import {
   deleteLeaseRows,
   insertLeaseChild,
   openLeaseDatabase,
+  readLeaseRowState,
   withImmediateTransaction,
 } from "./lease-store-db.js";
 import {
@@ -31,136 +35,6 @@ import type {
   LeaseSemaphoreConflict,
   NormalizedSemaphore,
 } from "./lease-store-types.js";
-
-/** Default cross-namespace heartbeat expiry window (ms). */
-export const DEFAULT_HEARTBEAT_TTL_MS = 30_000;
-
-/** Validates and resolves the heartbeat TTL (`undefined` disables heartbeat). */
-export function resolveHeartbeatTtlMs(
-  option: AcquireLeaseOptions["heartbeatTtlMs"],
-): number | undefined {
-  if (option === false) return undefined;
-  const ttlMs = option ?? DEFAULT_HEARTBEAT_TTL_MS;
-  if (!Number.isFinite(ttlMs) || ttlMs <= 0) {
-    throw new Error(
-      `lease heartbeatTtlMs must be a positive finite number or false, got ${ttlMs}`,
-    );
-  }
-  return ttlMs;
-}
-
-/** Renewal cadence for a given heartbeat TTL (ms). */
-export function heartbeatIntervalMs(ttlMs: number): number {
-  return Math.max(10, Math.min(10_000, Math.floor(ttlMs / 3)));
-}
-
-/** Updates a lease row's heartbeat and expiry timestamps; returns whether the row still exists. */
-export function updateLeaseHeartbeat(
-  db: Database,
-  leaseId: number,
-  token: string,
-  heartbeatAt: number,
-  expiresAt: number,
-): boolean {
-  const result = db
-    .query(
-      `UPDATE leases
-          SET heartbeat_at = ?, expires_at = ?
-        WHERE id = ? AND token = ?`,
-    )
-    .run(heartbeatAt, expiresAt, leaseId, token);
-  return result.changes > 0;
-}
-
-/** Bun's worker can leave the event loop; the DOM's `Worker` type lacks these. */
-type BunWorker = Worker & { ref(): void; unref(): void };
-
-function startLeaseHeartbeat(input: {
-  dbPath: string;
-  id: number;
-  token: string;
-  now: () => number;
-  ttlMs: number;
-  isReleased: () => boolean;
-  onLeaseLost?: (error: LeaseLostError) => void;
-}): () => Promise<void> {
-  let stopped = false;
-  let worker: BunWorker | undefined;
-  let stopping: Promise<void> | undefined;
-  // Bun's Worker.terminate() returns nothing; only `close` says the thread and
-  // its database handle are gone.
-  let closed: Promise<void> | undefined;
-  const stop = (): Promise<void> => {
-    if (stopping !== undefined) return stopping;
-    stopped = true;
-    if (worker === undefined || closed === undefined) {
-      stopping = Promise.resolve();
-      return stopping;
-    }
-    worker.ref();
-    worker.terminate();
-    stopping = closed;
-    return stopping;
-  };
-  try {
-    worker = new Worker(
-      new URL("./lease-heartbeat-worker.ts", import.meta.url),
-    ) as BunWorker;
-    const started = worker;
-    closed = new Promise<void>((resolve) => {
-      started.addEventListener("close", () => resolve());
-    });
-    worker.unref();
-    worker.onmessage = (event: { data?: unknown }) => {
-      if (stopped) return;
-      const report = event.data as
-        | { type?: unknown; detail?: unknown }
-        | undefined;
-      if (report?.type === "lost") {
-        if (input.isReleased()) {
-          stop();
-          return;
-        }
-        stop();
-        const error = new LeaseLostError(
-          input.id,
-          typeof report.detail === "string" ? report.detail : undefined,
-        );
-        if (input.onLeaseLost !== undefined) {
-          input.onLeaseLost(error);
-        } else {
-          logger.error(`[lease] ${error.message}`);
-          process.exitCode = 126;
-        }
-      } else if (report?.type === "error") {
-        logger.warn(
-          `[lease] heartbeat failed for lease ${input.id}: ${typeof report.detail === "string" ? report.detail : "unknown error"}`,
-        );
-      }
-    };
-    worker.onerror = (event: { message?: string }) => {
-      if (!stopped) {
-        logger.warn(
-          `[lease] heartbeat worker failed for lease ${input.id}: ${event.message ?? "unknown error"}`,
-        );
-      }
-    };
-    worker.postMessage({
-      dbPath: input.dbPath,
-      id: input.id,
-      token: input.token,
-      ttlMs: input.ttlMs,
-      intervalMs: heartbeatIntervalMs(input.ttlMs),
-      clockBase: input.now(),
-      epochBase: Date.now(),
-    });
-  } catch (err) {
-    logger.warn(
-      `[lease] heartbeat worker could not start for lease ${input.id}: ${err instanceof Error ? err.message : String(err)}`,
-    );
-  }
-  return stop;
-}
 
 /** Resolves the optional lease token file path requested by `writeLeaseFile`. */
 export function resolveLeaseFilePath(
@@ -241,24 +115,11 @@ export function buildLeaseHandle(input: {
   os: LeaseOsProbes;
   now: () => number;
   skipLimit: number;
-  heartbeatTtlMs?: number | undefined;
-  onLeaseLost?: (error: LeaseLostError) => void;
+  stopHeartbeat?: (() => Promise<void>) | undefined;
 }): Lease {
   let releasing = false;
   let released = false;
   let heartbeatStopped: Promise<void> = Promise.resolve();
-  const stopHeartbeat =
-    input.heartbeatTtlMs !== undefined
-      ? startLeaseHeartbeat({
-          dbPath: input.dbPath,
-          id: input.id,
-          token: input.token,
-          now: input.now,
-          ttlMs: input.heartbeatTtlMs,
-          isReleased: () => released || releasing,
-          onLeaseLost: input.onLeaseLost,
-        })
-      : undefined;
   const releaseSync = (): void => {
     if (released || releasing) return;
     releasing = true;
@@ -274,7 +135,7 @@ export function buildLeaseHandle(input: {
         );
       }
       if (input.leaseFile !== undefined) removeLeaseFile(input.leaseFile);
-      heartbeatStopped = stopHeartbeat?.() ?? Promise.resolve();
+      heartbeatStopped = input.stopHeartbeat?.() ?? Promise.resolve();
       released = true;
     } finally {
       releasing = false;
@@ -389,11 +250,15 @@ export function finishFullyCoveredLease(input: {
   });
 }
 
-/** Writes the optional lineage token file and returns the handle for a newly granted lease row. */
-export function finalizeAcquiredLease(input: {
+/**
+ * Writes the optional lineage token file, starts the heartbeat and returns the
+ * handle for a granted row. A joined row its owner released meanwhile returns
+ * undefined, so the caller plans again.
+ */
+export async function finalizeAcquiredLease(input: {
   db: Database;
   id: number;
-  ownRow?: boolean;
+  ownRow: boolean;
   token: string;
   coveringTokens: readonly string[];
   covered: readonly NormalizedSemaphore[];
@@ -409,40 +274,56 @@ export function finalizeAcquiredLease(input: {
   os: LeaseOsProbes;
   now: () => number;
   skipLimit: number;
-  heartbeatTtlMs?: number | undefined;
-  onLeaseLost?: (error: LeaseLostError) => void;
-}): Lease {
+  heartbeatTtlMs: number | undefined;
+  onLeaseLost: ((error: LeaseLostError) => void) | undefined;
+}): Promise<Lease | undefined> {
   const lineageTokens = mergeLeaseTokens(input.coveringTokens, [input.token]);
   if (input.leaseFile !== undefined) {
     try {
       writeLeaseFile(input.leaseFile, lineageTokens);
     } catch (err) {
-      deleteRowBestEffort(
-        input.db,
-        input.id,
-        input.token,
-        input.os,
-        input.now,
-        input.skipLimit,
-      );
+      if (input.ownRow) {
+        deleteRowBestEffort(
+          input.db,
+          input.id,
+          input.token,
+          input.os,
+          input.now,
+          input.skipLimit,
+        );
+      }
       throw err;
     }
   }
-  if (input.heartbeatTtlMs !== undefined) {
-    const heartbeatAt = input.now();
-    withImmediateTransaction(input.db, (tx) => {
-      updateLeaseHeartbeat(
-        tx,
-        input.id,
-        input.token,
-        heartbeatAt,
-        heartbeatAt + input.heartbeatTtlMs!,
-      );
-    });
+  const ttlMs = input.heartbeatTtlMs;
+  const stopHeartbeat =
+    ttlMs === undefined
+      ? undefined
+      : await startLeaseHeartbeat({
+          dbPath: input.dbPath,
+          id: input.id,
+          token: input.token,
+          now: input.now,
+          ttlMs,
+          onLeaseLost: input.onLeaseLost,
+        });
+  // Checked after the last await: the row must still exist when it is handed out.
+  const granted = withImmediateTransaction(input.db, (tx) => {
+    if (ttlMs === undefined) {
+      return readLeaseRowState(tx, input.id) !== undefined;
+    }
+    const at = input.now();
+    return updateLeaseHeartbeat(tx, input.id, input.token, at, at + ttlMs);
+  });
+  if (!granted) {
+    await stopHeartbeat?.();
+    if (input.leaseFile !== undefined) removeLeaseFile(input.leaseFile);
+    if (!input.ownRow) return undefined;
+    throw new LeaseLostError(input.id, "row removed before hand-out");
   }
   return buildLeaseHandle({
     id: input.id,
-    ownRow: input.ownRow ?? true,
+    ownRow: input.ownRow,
     token: input.token,
     lineageTokens,
     nested: input.covered.length > 0,
@@ -460,7 +341,6 @@ export function finalizeAcquiredLease(input: {
     os: input.os,
     now: input.now,
     skipLimit: input.skipLimit,
-    heartbeatTtlMs: input.heartbeatTtlMs,
-    onLeaseLost: input.onLeaseLost,
+    stopHeartbeat,
   });
 }

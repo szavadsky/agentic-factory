@@ -83,6 +83,11 @@ export interface CpuTimesSample {
   total: number;
 }
 
+/** The previous CPU reading of a caller that samples repeatedly. */
+export interface CpuHistory {
+  previous?: { times: CpuTimesSample; busy: number; at: number };
+}
+
 /** One resource minimum that exceeds this machine's total capacity. */
 export interface UnmeetableMinimum {
   resource: LeaseResourceKind;
@@ -102,10 +107,9 @@ export interface ResourceProbeDeps {
       irq: number;
     };
   }[];
-  loadavg?: () => number[];
   totalmem?: () => number;
   freemem?: () => number;
-  /** Delay between the two CPU samples when load average reads zero (ms). */
+  /** Delay between the two samples of a first CPU reading (ms). */
   cpuSampleMs?: number;
   sleep?: (ms: number) => Promise<void>;
 }
@@ -263,13 +267,16 @@ export interface AcquireLeaseOptions {
   /** Override the wall clock (epoch ms). */
   now?: () => number;
   /**
-   * Maximum number of earlier-overlapping requests that may be passed before a
-   * blocked waiter reserves its keys and prevents starvation.
+   * Maximum number of times the oldest overlapping request may be passed by
+   * later requests before it reserves its keys and prevents starvation.
    */
   skipLimit?: number;
   /** Called whenever the conflict set affecting this request changes while waiting. */
   onConflict?: (conflicts: readonly LeaseSemaphoreConflict[]) => void;
-  /** Called when a held lease's heartbeat finds its store row was lost. */
+  /**
+   * Called when a held lease's heartbeat finds its store row was lost. Without
+   * it the loss is one warning and the holder keeps running.
+   */
   onLeaseLost?: (error: LeaseLostError) => void;
   /**
    * Override machine resource sampling for tests or callers with a custom probe.
@@ -280,10 +287,10 @@ export interface AcquireLeaseOptions {
   ) => MachineResourceSnapshot | Promise<MachineResourceSnapshot>;
   /**
    * Cross-namespace heartbeat TTL in ms. While the returned `Lease` handle is
-   * held, it renews `heartbeat_at` / `expires_at` so a dead foreign-namespace
-   * holder becomes prunable once expiry passes without any process in that
-   * namespace running. Pass `false` for detached script-form leases whose CLI
-   * exits before the owning process finishes.
+   * held, it renews `heartbeat_at` / `expires_at`. A foreign namespace that
+   * cannot inspect the owner treats an expired heartbeat as dead only after it
+   * has stayed unchanged for one renewal interval. Pass `false` for detached
+   * script-form leases whose CLI exits before the owning process finishes.
    */
   heartbeatTtlMs?: number | false;
 }
@@ -325,6 +332,20 @@ export interface NormalizedSemaphore {
 /** Owners holding reservations, keyed by semaphore key `(scope, name)` or resource kind. */
 export type ReservationOwners<K extends string = string> = Map<K, Set<number>>;
 
+/** What one renewal loop needs; posted to the worker as is. */
+export interface HeartbeatStart {
+  dbPath: string;
+  id: number;
+  token: string;
+  ttlMs: number;
+  intervalMs: number;
+  clockBase: number;
+  epochBase: number;
+}
+
+export type HeartbeatReport =
+  { type: "lost"; detail: string } | { type: "error"; detail: string };
+
 /** Internal SQLite row shape for the `leases` table. */
 export interface LeaseRow {
   id: number;
@@ -347,6 +368,9 @@ export interface LeaseRow {
   heartbeat_at: number | null;
   expires_at: number | null;
 }
+
+/** Minimal lease fields needed to decide whether a dead lease can be pruned. */
+export type DeadLease = Pick<LeaseRow, "id" | "heartbeat_at" | "expires_at">;
 
 /** Internal SQLite row shape for the `lease_semaphores` table. */
 export interface SemaphoreRow {

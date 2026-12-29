@@ -50,33 +50,12 @@ export function reservedKeysFor<K extends string>(
   return keys;
 }
 
-/** Counts held slots on each all-slots semaphore supplied by covering outer leases. */
-export function coveringHeldCounts(
-  sems: readonly SemaphoreRow[],
-  coveringIds: ReadonlySet<number> | undefined,
-  heldKeysByLease: ReadonlyMap<number, ReadonlySet<string>>,
-): Map<string, number> {
-  const counts = new Map<string, number>();
-  if (coveringIds === undefined) return counts;
-  for (const sem of sems) {
-    if (sem.all_slots !== 1) continue;
-    const key = semaphoreKey(sem.scope, sem.name);
-    let held = 0;
-    for (const id of coveringIds) {
-      if (heldKeysByLease.get(id)?.has(key)) held += 1;
-    }
-    if (held > 0) counts.set(key, held);
-  }
-  return counts;
-}
-
 /** Evaluates semaphore and resource blockers for a waiting lease request. */
 export function evaluateWaitReasons(
   sems: readonly SemaphoreRow[],
   minimum: LeaseResourceMinimum | undefined,
   heldCounts: ReadonlyMap<string, number>,
   heldAllSlots: ReadonlySet<string>,
-  coveringHeld: ReadonlyMap<string, number>,
   effectiveMax: ReadonlyMap<string, number>,
   reserved: ReadonlySet<string>,
   drained: ReadonlySet<string>,
@@ -88,19 +67,17 @@ export function evaluateWaitReasons(
   for (const sem of sems) {
     const key = semaphoreKey(sem.scope, sem.name);
     const held = heldCounts.get(key) ?? 0;
-    const covered = sem.all_slots === 1 ? (coveringHeld.get(key) ?? 0) : 0;
-    const effectiveHeld = Math.max(0, held - covered);
     const limit = effectiveMax.get(key) ?? sem.max;
     const reservedByStarved = reserved.has(key);
     const exclusiveHeld = heldAllSlots.has(key);
     const draining = drained.has(key);
-    const waitsForEmpty = sem.all_slots === 1 && effectiveHeld > 0;
+    const waitsForEmpty = sem.all_slots === 1 && held > 0;
     if (
       reservedByStarved ||
       exclusiveHeld ||
       draining ||
       waitsForEmpty ||
-      effectiveHeld >= limit
+      held >= limit
     ) {
       reasons.push({
         kind: "semaphore",

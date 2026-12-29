@@ -5,6 +5,7 @@ import os from "node:os";
 import path from "node:path";
 import {
   acquireLease,
+  LeaseAbortedError,
   LeaseWaitTimeoutError,
   readLeaseStoreStatus,
 } from "../../src/core/lease-store.js";
@@ -240,120 +241,53 @@ describe("allSlots machine-wide leases", () => {
 });
 
 describe("nested allSlots and gate-alone coverage", () => {
-  it("counts a partial outer hold toward nested allSlots and blocks peers while waiting and held", async () => {
+  it("covers nested allSlots under a partial outer hold without upgrading it", async () => {
     const dbPath = makeDbPath();
-    const osProbes = fakeOs({ 100: 1, 200: 100, 300: 100, 400: 100 });
+    const osProbes = fakeOs({ 100: 1, 200: 100, 300: 100 });
     const status = () => readLeaseStoreStatus({ dbPath, os: osProbes });
-    const outer = await acquireLease(
-      {
-        semaphores: [{ name: "s-partial", max: 3, declaredIn: "a.yaml" }],
-        priority: 0,
-        waitLimitMs: 1_000,
-      },
-      { dbPath, os: osProbes, pid: 100 },
-    );
-    const allSlots = (waitLimitMs: number) =>
-      acquireLease(
-        {
-          semaphores: [
-            {
-              name: "s-partial",
-              max: 3,
-              declaredIn: "a.yaml",
-              allSlots: true,
-            },
-          ],
-          priority: 0,
-          waitLimitMs,
-        },
-        { dbPath, os: osProbes, pid: 200, env: outer.env(), pollMs: 10 },
-      );
-
-    // With no other holder, the covering outer slot completes allSlots.
-    const alone = await allSlots(500);
-    expect(alone.semaphores.map((s) => s.name)).toEqual(["s-partial"]);
-    expect(status().holds).toHaveLength(2);
-    // The held allSlots row blocks peers (outer + alone hold 2 < max 3).
-    await expect(
-      acquireLease(
-        {
-          semaphores: [{ name: "s-partial", max: 3, declaredIn: "b.yaml" }],
-          priority: 0,
-          waitLimitMs: 80,
-        },
-        { dbPath, os: osProbes, pid: 300, pollMs: 10 },
-      ),
-    ).rejects.toBeInstanceOf(LeaseWaitTimeoutError);
-    await alone.release();
-
-    // A non-covering holder keeps the nested allSlots request waiting.
-    const holder = await acquireLease(
-      {
-        semaphores: [{ name: "s-partial", max: 3, declaredIn: "a.yaml" }],
-        priority: 0,
-        waitLimitMs: 1_000,
-      },
-      { dbPath, os: osProbes, pid: 300 },
-    );
-    const events: string[] = [];
-    const waiting = allSlots(2_000).then((lease) => {
-      events.push("alone-granted");
-      return lease;
+    const request = (allSlots: boolean, waitLimitMs: number) => ({
+      semaphores: [
+        { name: "s-partial", max: 3, declaredIn: "a.yaml", allSlots },
+      ],
+      priority: 0,
+      waitLimitMs,
     });
+    await using outer = await acquireLease(request(false, 1_000), {
+      dbPath,
+      os: osProbes,
+      pid: 100,
+    });
+    // A queued exclusive request must not stall the covered one: it waits for
+    // the outer lease, which waits for its child.
+    const abort = new AbortController();
+    const queued = acquireLease(request(true, 60_000), {
+      dbPath,
+      os: osProbes,
+      pid: 300,
+      signal: abort.signal,
+      pollMs: 10,
+    }).catch((error: unknown) => error);
     await waitFor(
       () => (status().waiting.length === 1 ? true : undefined),
-      "nested allSlots queued behind non-covering holder",
+      "exclusive peer queued behind the outer hold",
     );
-    const queued = status().waiting[0]!;
-    expect(queued.semaphores[0]?.allSlots).toBe(true);
-    expect(queued.waitingFor?.[0]).toEqual({
-      kind: "semaphore",
-      scope: "machine",
-      name: "s-partial",
-      held: 2,
-      limit: 3,
-    });
 
-    // A later peer that would fit the free slot queues behind the draining request.
-    const late = acquireLease(
-      {
-        semaphores: [{ name: "s-partial", max: 3, declaredIn: "b.yaml" }],
-        priority: 0,
-        waitLimitMs: 2_000,
-      },
-      { dbPath, os: osProbes, pid: 400, pollMs: 10 },
-    ).then((lease) => {
-      events.push("late-granted");
-      return lease;
+    await using nested = await acquireLease(request(true, 0), {
+      dbPath,
+      os: osProbes,
+      pid: 200,
+      env: outer.env(),
     });
-    await waitFor(
-      () => (status().waiting.length === 2 ? true : undefined),
-      "late peer queued behind draining nested allSlots",
-    );
-    expect(events).toEqual([]);
-
-    await holder.release();
-    const grantedAlone = await waiting;
-    expect(events).toEqual(["alone-granted"]);
-    const heldStatus = status();
-    expect(heldStatus.holds).toHaveLength(2);
-    expect(heldStatus.holds[1]?.semaphores[0]?.allSlots).toBe(true);
-    expect(heldStatus.waiting[0]?.waitingFor?.[0]).toMatchObject({
-      kind: "semaphore",
-      name: "s-partial",
-      held: 3,
-      limit: 3,
-    });
-
-    await grantedAlone.release();
-    const lateLease = await late;
-    expect(events).toEqual(["alone-granted", "late-granted"]);
-    await lateLease.release();
-    await outer.release();
-    expect(status().holds).toHaveLength(0);
+    expect(nested.coveredSemaphores).toEqual([
+      { scope: "machine", name: "s-partial" },
+    ]);
+    expect(nested.semaphores).toEqual([]);
+    expect(status().holds).toHaveLength(1);
+    abort.abort();
+    expect(await queued).toBeInstanceOf(LeaseAbortedError);
   });
 
-  it("runs a host-faulted gate alone under a partial outer lease instead of self-waiting", async () => {
+  it("runs a host-faulted gate again under a partial outer lease instead of self-waiting", async () => {
     const dbPath = makeDbPath();
     const dir = path.dirname(dbPath);
     const file = (name: string) => path.join(dir, name);
@@ -387,24 +321,8 @@ describe("nested allSlots and gate-alone coverage", () => {
             () => (fs.existsSync(file("alone")) ? true : undefined),
             "host-faulted gate entered alone",
           );
-          const holds = readLeaseStoreStatus({ dbPath }).holds;
-          expect(holds).toHaveLength(2);
-          expect(
-            holds.filter((hold) => Boolean(hold.semaphores[0]?.allSlots)),
-          ).toHaveLength(1);
-
-          await expect(
-            acquireLease(
-              {
-                semaphores: [
-                  { name: "tests-gate", max: 2, declaredIn: "b.yaml" },
-                ],
-                priority: 0,
-                waitLimitMs: 80,
-              },
-              { dbPath, env: {}, pollMs: 10 },
-            ),
-          ).rejects.toBeInstanceOf(LeaseWaitTimeoutError);
+          // The outer lease covers the gate: no second row, no exclusivity.
+          expect(readLeaseStoreStatus({ dbPath }).holds).toHaveLength(1);
 
           fs.writeFileSync(file("go"), "go");
           const { check } = await gate;

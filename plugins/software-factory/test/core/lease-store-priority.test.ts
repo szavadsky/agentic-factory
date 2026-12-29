@@ -109,4 +109,43 @@ describe("lease priority defaults and ordering", () => {
     await Promise.all(waiters);
     expect(order).toEqual([4, 3, 2, 1, 0]);
   });
+
+  it("lets one overtaken gate, not the whole backlog, go ahead of later repairs", async () => {
+    const dbPath = makeDbPath();
+    const semaphores = [{ name: "gate", max: 1, declaredIn: "local.yaml" }];
+    const holder = await acquireLease(
+      { semaphores, priority: 0, waitLimitMs: 1_000 },
+      { dbPath },
+    );
+    const order: string[] = [];
+    const waiters: Promise<void>[] = [];
+    const queue = async (name: string, priority: number) => {
+      waiters.push(
+        acquireLease(
+          { semaphores, priority, waitLimitMs: 60_000 },
+          { dbPath, pollMs: 10 },
+        ).then(async (lease) => {
+          order.push(name);
+          await lease.release();
+        }),
+      );
+      await waitForCondition(
+        () =>
+          readLeaseStoreStatus({ dbPath }).waiting.length === waiters.length,
+        `${name} queued`,
+      );
+    };
+    for (const name of ["gate1", "gate2", "gate3"]) await queue(name, 9);
+    for (const name of ["repair1", "repair2", "repair3"]) await queue(name, 1);
+    await holder.release();
+    await Promise.all(waiters);
+    expect(order).toEqual([
+      "repair1",
+      "repair2",
+      "gate1",
+      "repair3",
+      "gate2",
+      "gate3",
+    ]);
+  });
 });

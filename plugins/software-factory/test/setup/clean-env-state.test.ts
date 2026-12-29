@@ -3,6 +3,7 @@ import { spawn } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import {
+  acquireLease,
   readLeaseStoreStatus,
   releaseLeaseById,
 } from "../../src/core/lease-store.js";
@@ -108,6 +109,52 @@ describe("clean-env invocation state", () => {
     expect(rawGateFiles(tempRoot)).toEqual([]);
   });
 
+  it("admits a raw run against the caller's run config", async () => {
+    const fixture = setupGateFixture();
+    // The gate names a semaphore only the selected run config declares.
+    fs.writeFileSync(
+      fixture.configPath,
+      "baseBranch: main\ngates:\n  - id: tests\n    command: bun test\n    semaphores: [operator-gate]\n",
+    );
+    const runConfig = path.join(fixture.dir, "operator.yaml");
+    fs.writeFileSync(
+      runConfig,
+      "semaphores:\n  - name: operator-gate\n    max: 1\n",
+    );
+    writePassingTest(fixture.dir, "raw.test.ts");
+    const hold = await acquireLease(
+      {
+        semaphores: [{ name: "operator-gate", max: 1, declaredIn: runConfig }],
+        priority: 0,
+        waitLimitMs: 1_000,
+      },
+      { dbPath: fixture.dbPath },
+    );
+    try {
+      const result = runFixtureTest(fixture, ["raw.test.ts"], {
+        FACTORY_RUN_CONFIG: runConfig,
+        [TESTS_GATE_WAIT_ENV]: "0.4",
+      });
+      expect(result.status).toBe(126);
+      expect(result.stderr).toContain("lease wait exceeded");
+    } finally {
+      await hold.release();
+    }
+  });
+
+  it("runs an ungated checkout although its state path is rejected", () => {
+    const fixture = setupGateFixture({ gate: false });
+    const tempRoot = path.join(fixture.dir, "tmp");
+    fs.mkdirSync(tempRoot);
+    // A regular file where the per-user state directory goes.
+    fs.writeFileSync(rawStateDirectory(tempRoot), "");
+    writePassingTest(fixture.dir, "raw.test.ts");
+    const result = runFixtureTest(fixture, ["raw.test.ts"], {
+      TMPDIR: tempRoot,
+    });
+    expect(result.status).toBe(0);
+  });
+
   it("exits 126 as infra when the admission lease row is lost", async () => {
     const fixture = setupGateFixture({ max: 1 });
     writeTestFile(
@@ -115,7 +162,9 @@ describe("clean-env invocation state", () => {
       "slow-lost.test.ts",
       [
         'import { expect, it } from "bun:test";',
+        'import fs from "node:fs";',
         'it("slow", async () => {',
+        '  fs.writeFileSync("running", "");',
         "  await Bun.sleep(3000);",
         "  expect(true).toBe(true);",
         "}, 60_000);",
@@ -129,14 +178,14 @@ describe("clean-env invocation state", () => {
     });
     const resultPromise = waitPreloadExit(child);
     try {
-      const holds = await waitFor(
-        () => {
-          const status = readLeaseStoreStatus({ dbPath: fixture.dbPath });
-          return status.holds.length === 1 ? status.holds : undefined;
-        },
-        "raw run lease hold",
+      // Lost mid-run: the test file runs only once admission handed out the row.
+      await waitFor(
+        () =>
+          fs.existsSync(path.join(fixture.dir, "running")) ? true : undefined,
+        "admitted test run",
         20_000,
       );
+      const holds = readLeaseStoreStatus({ dbPath: fixture.dbPath }).holds;
       expect(releaseLeaseById(holds[0]!.id, { dbPath: fixture.dbPath })).toBe(
         true,
       );

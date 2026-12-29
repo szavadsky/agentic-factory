@@ -13,6 +13,7 @@ import {
 } from "../../core/lease-store.js";
 import { MACHINE_LEASE_SCOPE } from "../../core/lease-store-queue.js";
 import type {
+  AcquireLeaseOptions,
   LeaseRequest,
   LeaseResourceMinimum,
   LeaseSemaphoreConflict,
@@ -36,6 +37,8 @@ import { runCommandUnderLease, signalExitCode } from "./lease-run.js";
 export { LEASE_WAIT_TIMEOUT_EXIT_CODE };
 
 const DEFAULT_WAIT_MS = 300_000;
+/** An infra fault, as for a refused tests gate: the command ran unprotected. */
+const LEASE_LOST_EXIT_CODE = 126;
 const ABORT_SIGNALS: readonly NodeJS.Signals[] = [
   "SIGINT",
   "SIGTERM",
@@ -250,7 +253,7 @@ async function acquireWithSignalAbort(
   ownerPid: number,
   inheritable: boolean,
   writeLeaseFile: boolean,
-  heartbeatTtlMs?: number | false,
+  lifetime: Pick<AcquireLeaseOptions, "heartbeatTtlMs" | "onLeaseLost">,
 ) {
   const controller = new AbortController();
   let interruptedBy: NodeJS.Signals | undefined;
@@ -270,7 +273,7 @@ async function acquireWithSignalAbort(
       signal: controller.signal,
       inheritable,
       writeLeaseFile,
-      ...(heartbeatTtlMs !== undefined ? { heartbeatTtlMs } : {}),
+      ...lifetime,
       onConflict: (conflicts) => {
         logger.warn(formatConflictWarning(conflicts));
       },
@@ -300,21 +303,35 @@ async function leaseRun(parsed: ParsedArgs): Promise<number> {
   }
   const request = buildLeaseRequest(parsed, "run");
   const priority = request.priority ?? leasePriorityFromEnv(process.env);
+  const lost = new AbortController();
   const acquired = await acquireWithSignalAbort(
     request,
     process.pid,
     true,
     true,
+    {
+      onLeaseLost: (error) => {
+        logger.error(`Error: ${error.message}; stopping the command (infra)`);
+        lost.abort();
+      },
+    },
   );
   if (acquired.kind === "timeout") return LEASE_WAIT_TIMEOUT_EXIT_CODE;
   if (acquired.kind === "aborted") return signalExitCode(acquired.signal);
 
   const lease = acquired.lease;
   try {
-    return await runCommandUnderLease(executable, argv.slice(1), lease, {
-      ...leaseCpusEnv(request, lease),
-      [LEASE_PRIORITY_ENV]: String(priority),
-    });
+    const code = await runCommandUnderLease(
+      executable,
+      argv.slice(1),
+      lease,
+      {
+        ...leaseCpusEnv(request, lease),
+        [LEASE_PRIORITY_ENV]: String(priority),
+      },
+      lost.signal,
+    );
+    return lost.signal.aborted ? LEASE_LOST_EXIT_CODE : code;
   } finally {
     await lease.release();
   }
@@ -356,7 +373,7 @@ async function leaseAcquire(
     true,
     false,
     // Script-form CLI exits before the caller finishes, so no handle can renew a heartbeat.
-    false,
+    { heartbeatTtlMs: false },
   );
   if (acquired.kind === "timeout") return LEASE_WAIT_TIMEOUT_EXIT_CODE;
   if (acquired.kind === "aborted") return signalExitCode(acquired.signal);

@@ -10,6 +10,7 @@ import { Database } from "bun:sqlite";
 import fs from "node:fs";
 import path from "node:path";
 import type {
+  DeadLease,
   LeaseResourceMinimum,
   LeaseRow,
   NormalizedSemaphore,
@@ -52,12 +53,6 @@ CREATE TABLE IF NOT EXISTS lease_semaphores (
   declared_in TEXT NOT NULL,
   all_slots INTEGER NOT NULL DEFAULT 0,
   PRIMARY KEY (lease_id, scope, name)
-);
-
-CREATE TABLE IF NOT EXISTS lease_coverers (
-  lease_id INTEGER NOT NULL REFERENCES leases(id) ON DELETE CASCADE,
-  covering_lease_id INTEGER NOT NULL REFERENCES leases(id) ON DELETE CASCADE,
-  PRIMARY KEY (lease_id, covering_lease_id)
 );
 
 CREATE TABLE IF NOT EXISTS lease_children (
@@ -264,15 +259,18 @@ export function loadAllRows(db: Database): {
   return { leases, semaphoresByLease };
 }
 
-/** Deletes lease rows by id, returning the total number of deleted rows. */
-export function deleteLeaseRows(db: Database, ids: readonly number[]): number {
-  if (ids.length === 0) return 0;
-  const deleteStmt = db.query("DELETE FROM leases WHERE id = ?");
-  let deleted = 0;
-  for (const id of ids) {
-    deleted += deleteStmt.run(id).changes;
+/** Deletes probed rows, each only if its heartbeat is still the probed one. */
+export function deleteLeaseRows(
+  db: Database,
+  rows: readonly DeadLease[],
+): void {
+  if (rows.length === 0) return;
+  const deleteStmt = db.query(
+    "DELETE FROM leases WHERE id = ? AND heartbeat_at IS ? AND expires_at IS ?",
+  );
+  for (const row of rows) {
+    deleteStmt.run(row.id, row.heartbeat_at, row.expires_at);
   }
-  return deleted;
 }
 
 /** Inserts a new waiting lease row and its deduplicated semaphore rows. */
@@ -290,7 +288,6 @@ export function insertWaitingLease(
     waitLimitMs: number;
     minimum: LeaseResourceMinimum | undefined;
     semaphores: readonly NormalizedSemaphore[];
-    coveringLeaseIds: readonly number[];
     heartbeatAt?: number | undefined;
     expiresAt?: number | undefined;
   },
@@ -367,13 +364,6 @@ export function insertWaitingLease(
         JSON.stringify(sem.backpressure),
       );
     }
-  }
-  const insertCoverer = db.query(
-    `INSERT OR IGNORE INTO lease_coverers (lease_id, covering_lease_id)
-     VALUES (?, ?)`,
-  );
-  for (const coveringLeaseId of input.coveringLeaseIds) {
-    insertCoverer.run(result.id, coveringLeaseId);
   }
   return result.id;
 }

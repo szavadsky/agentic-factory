@@ -24,6 +24,8 @@ export interface GateAdmissionRefusal {
   detail: string;
   holders: readonly string[];
   waitingFor?: readonly LeaseWaitReason[];
+  /** This run's token; `JSON.stringify` drops it when undeclared. */
+  token?: string | undefined;
 }
 
 /**
@@ -52,6 +54,7 @@ export function recordGateRefusal(
     timeoutMs: input.timeoutMs,
     detail: input.detail,
     holders: [...input.holders],
+    token: input.token,
     ...(input.waitingFor === undefined
       ? {}
       : { waitingFor: [...input.waitingFor] }),
@@ -75,6 +78,7 @@ export function failGateAdmission(options: {
   holders?: readonly string[];
   waitingFor?: readonly LeaseWaitReason[];
   exceeded?: boolean;
+  token?: string | undefined;
 }): never {
   const detail =
     options.detail
@@ -92,6 +96,7 @@ export function failGateAdmission(options: {
       timeoutMs: options.timeoutMs ?? 0,
       detail,
       holders,
+      token: options.token,
       ...(options.waitingFor !== undefined
         ? { waitingFor: options.waitingFor }
         : {}),

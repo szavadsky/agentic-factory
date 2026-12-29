@@ -17,45 +17,36 @@ import {
 import {
   heartbeatIntervalMs,
   updateLeaseHeartbeat,
-} from "./lease-store-handle.js";
+} from "./lease-heartbeat.js";
 import { probeDeadLeaseIds } from "./lease-store-owner.js";
 import { readStatusFromDb, tryGrantQueue } from "./lease-store-queue.js";
 import type {
+  DeadLease,
   LeaseSemaphoreConflict,
   LeaseStoreStatus,
   MachineResourceSnapshot,
   WaitForLeaseGrantContext,
 } from "./lease-store-types.js";
 
-const DEAD_LEASE_PRUNE_INTERVAL_MS = 1_000;
+/**
+ * Longest sleep between looks at its row: what a grant may lag a release. Each
+ * wake-up costs CPU, and many processes can wait at once.
+ */
+const POLL_MAX_MS = 200;
+/** Longest gap between a waiter's sampling and dead-owner probes. */
+const MAINTENANCE_MAX_MS = 1_000;
 
-function shouldSkipWaitTick(
-  ctx: WaitForLeaseGrantContext,
-  tickNow: number,
-  aborted: boolean,
-  pruneDue: boolean,
-  heartbeatDue: boolean,
-): boolean {
-  return (
-    !aborted &&
-    !ctx.hasMinimum &&
-    tickNow < ctx.deadline &&
-    !pruneDue &&
-    !heartbeatDue &&
-    retryOnBusy(
-      () => readLeaseRowState(ctx.db, ctx.leaseId)?.state === "waiting",
-    )
+/** Changes whenever a lease is granted or released. */
+function readHeldSignature(db: Database): string {
+  return retryOnBusy(
+    () =>
+      db
+        .query<{ signature: string }, []>(
+          `SELECT count(*) || ':' || total(id) AS signature
+             FROM leases WHERE state = 'held'`,
+        )
+        .get()!.signature,
   );
-}
-
-function collectDueDeadLeaseIds(
-  ctx: WaitForLeaseGrantContext,
-  state: { lastPruneAt: number },
-  tickNow: number,
-): number[] {
-  if (tickNow - state.lastPruneAt < DEAD_LEASE_PRUNE_INTERVAL_MS) return [];
-  state.lastPruneAt = tickNow;
-  return probeDeadLeaseIds(ctx.db, ctx.os, tickNow);
 }
 
 type WaitTickStep =
@@ -94,7 +85,7 @@ function applyWaitTick(
   ctx: WaitForLeaseGrantContext,
   tickNow: number,
   aborted: boolean,
-  deadIds: readonly number[],
+  deadIds: readonly DeadLease[],
   resources: MachineResourceSnapshot | undefined,
   heartbeatDue: boolean,
 ): WaitTickStep {
@@ -125,85 +116,141 @@ function applyWaitTick(
   return { kind: "waiting", conflicts };
 }
 
-function heartbeatDue(
-  ctx: WaitForLeaseGrantContext,
-  renewEveryMs: number | undefined,
-  lastHeartbeatAt: number,
-  tickNow: number,
-): boolean {
-  return (
-    ctx.heartbeatTtlMs !== undefined &&
-    renewEveryMs !== undefined &&
-    tickNow >= lastHeartbeatAt + renewEveryMs
-  );
+/** When one waiter looks again: soon after a change, backing off while nothing moves. */
+interface WaitPace {
+  sleepMs: number;
+  maintenanceMs: number;
+  lastMaintenanceAt: number;
+  /** Watched only with a resource minimum: a release promotes the rest itself. */
+  holds: string | undefined;
+  expired: Map<number, { heartbeatAt: number; since: number }>;
 }
 
-export async function waitForLeaseGrant(ctx: WaitForLeaseGrantContext): Promise<
+async function pauseUntilNextPoll(
+  ctx: WaitForLeaseGrantContext,
+  pace: WaitPace,
+): Promise<void> {
+  const remaining = ctx.deadline - ctx.now();
+  if (remaining <= 0 || ctx.signal?.aborted) return;
+  await sleepAbortable(Math.min(pace.sleepMs, remaining), ctx.signal);
+  pace.sleepMs = Math.min(pace.sleepMs * 2, Math.max(ctx.pollMs, POLL_MAX_MS));
+}
+
+/** Whether the watched holds moved since the last look. */
+function noteHolds(ctx: WaitForLeaseGrantContext, pace: WaitPace): boolean {
+  if (pace.holds === undefined) return false;
+  const holds = readHeldSignature(ctx.db);
+  if (holds === pace.holds) return false;
+  pace.holds = holds;
+  pace.sleepMs = ctx.pollMs;
+  return true;
+}
+
+/** Samples the machine and probes owners, then schedules the next time. */
+async function maintain(
+  ctx: WaitForLeaseGrantContext,
+  pace: WaitPace,
+  tickNow: number,
+  holdsChanged: boolean,
+): Promise<{
+  resources: MachineResourceSnapshot | undefined;
+  deadIds: DeadLease[];
+}> {
+  const resources = await ctx.sampleResources(
+    readWaitingResourceMinimums(ctx.db),
+  );
+  const deadIds = probeDeadLeaseIds(ctx.db, ctx.os, tickNow, pace.expired);
+  pace.lastMaintenanceAt = performance.now();
+  pace.maintenanceMs = holdsChanged
+    ? ctx.pollMs
+    : Math.min(MAINTENANCE_MAX_MS, pace.maintenanceMs * 2);
+  return { resources, deadIds };
+}
+
+type WaitOutcome =
   | {
       kind: "held";
       grantedAt: number;
       conflicts: readonly LeaseSemaphoreConflict[];
     }
-  | { kind: "missing"; conflicts: readonly LeaseSemaphoreConflict[] }
-> {
+  | { kind: "missing"; conflicts: readonly LeaseSemaphoreConflict[] };
+
+/** The wait's outcome, or undefined to keep waiting; abort and timeout throw. */
+function settleWaitStep(
+  ctx: WaitForLeaseGrantContext,
+  step: WaitTickStep,
+  tickNow: number,
+): WaitOutcome | undefined {
+  if (step.kind === "aborted") throw new LeaseAbortedError();
+  ctx.notifyConflicts(step.conflicts);
+  if (step.kind === "timeout") {
+    throw new LeaseWaitTimeoutError(ctx.waitLimitMs, step.status, ctx.leaseId);
+  }
+  if (step.kind === "held") {
+    return {
+      kind: "held",
+      grantedAt: step.state.grantedAt ?? tickNow,
+      conflicts: step.conflicts,
+    };
+  }
+  return step.kind === "missing"
+    ? { kind: "missing", conflicts: step.conflicts }
+    : undefined;
+}
+
+export async function waitForLeaseGrant(
+  ctx: WaitForLeaseGrantContext,
+): Promise<WaitOutcome> {
   const renewEveryMs =
     ctx.heartbeatTtlMs !== undefined
       ? heartbeatIntervalMs(ctx.heartbeatTtlMs)
       : undefined;
   let lastHeartbeatAt = ctx.enqueuedAt;
-  const pruneState = { lastPruneAt: ctx.now() };
+  const pace: WaitPace = {
+    sleepMs: ctx.pollMs,
+    maintenanceMs: ctx.pollMs,
+    lastMaintenanceAt: performance.now(),
+    holds: ctx.hasMinimum ? readHeldSignature(ctx.db) : undefined,
+    expired: new Map(),
+  };
   for (;;) {
-    const remaining = ctx.deadline - ctx.now();
-    if (remaining > 0 && !ctx.signal?.aborted) {
-      await sleepAbortable(Math.min(ctx.pollMs, remaining), ctx.signal);
-    }
+    await pauseUntilNextPoll(ctx, pace);
     const tickNow = ctx.now();
     const aborted = ctx.signal?.aborted === true;
-    const pruneDue =
-      tickNow - pruneState.lastPruneAt >= DEAD_LEASE_PRUNE_INTERVAL_MS;
-    const heartbeatDueNow = heartbeatDue(
-      ctx,
-      renewEveryMs,
-      lastHeartbeatAt,
-      tickNow,
-    );
-    if (shouldSkipWaitTick(ctx, tickNow, aborted, pruneDue, heartbeatDueNow))
+    const holdsChanged = noteHolds(ctx, pace);
+    const maintenanceDue =
+      !aborted &&
+      (holdsChanged ||
+        tickNow >= ctx.deadline ||
+        performance.now() - pace.lastMaintenanceAt >= pace.maintenanceMs);
+    const heartbeatDue =
+      renewEveryMs !== undefined && tickNow >= lastHeartbeatAt + renewEveryMs;
+    if (
+      !aborted &&
+      !maintenanceDue &&
+      !heartbeatDue &&
+      retryOnBusy(
+        () => readLeaseRowState(ctx.db, ctx.leaseId)?.state === "waiting",
+      )
+    )
       continue;
-    const resources = aborted
-      ? undefined
-      : await ctx.sampleResources(readWaitingResourceMinimums(ctx.db));
-    const deadIds = collectDueDeadLeaseIds(ctx, pruneState, tickNow);
+    const maintained = maintenanceDue
+      ? await maintain(ctx, pace, tickNow, holdsChanged)
+      : undefined;
     const step = withImmediateTransaction(ctx.db, (tx) =>
       applyWaitTick(
         tx,
         ctx,
         tickNow,
         aborted,
-        deadIds,
-        resources,
-        heartbeatDueNow,
+        maintained?.deadIds ?? [],
+        maintained?.resources,
+        heartbeatDue,
       ),
     );
-    if (heartbeatDueNow) lastHeartbeatAt = tickNow;
-    if (step.kind === "aborted") throw new LeaseAbortedError();
-    ctx.notifyConflicts(step.conflicts);
-    if (step.kind === "held") {
-      return {
-        kind: "held",
-        grantedAt: step.state.grantedAt ?? tickNow,
-        conflicts: step.conflicts,
-      };
-    }
-    if (step.kind === "timeout") {
-      throw new LeaseWaitTimeoutError(
-        ctx.waitLimitMs,
-        step.status,
-        ctx.leaseId,
-      );
-    }
-    if (step.kind === "missing") {
-      return { kind: "missing", conflicts: step.conflicts };
-    }
+    if (heartbeatDue) lastHeartbeatAt = tickNow;
+    const outcome = settleWaitStep(ctx, step, tickNow);
+    if (outcome !== undefined) return outcome;
   }
 }
 

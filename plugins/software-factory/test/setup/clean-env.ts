@@ -1,7 +1,8 @@
 // The factory runs gates with its own FACTORY_RUN_CONFIG (real harness
 // aliases) in the environment. config.ts reads it for every launch, so an
 // inherited value made fake-harness launches stop as infra. Tests carry their
-// own run.yaml or pass --run-config.
+// own run.yaml or pass --run-config. Raw admission alone reads the caller's.
+const callerRunConfig = process.env.FACTORY_RUN_CONFIG;
 delete process.env.FACTORY_RUN_CONFIG;
 
 // Tests name tmp paths lexically and compare them with paths git, the kernel
@@ -293,6 +294,7 @@ async function resolveSharedGateRequest(): Promise<
   const request = resolveGateLeaseRequest({
     gateId: "tests",
     env: process.env,
+    runConfigPath: callerRunConfig,
   });
   if (
     request === undefined ||
@@ -361,7 +363,8 @@ async function admitRawRun(): Promise<void> {
     gateRequest === undefined ||
     (gateRequest.semaphores.length === 0 && gateRequest.minimum === undefined)
   ) {
-    fs.rmSync(requestFile, { force: true });
+    // `force` ignores only a missing file, not a rejected state directory.
+    if (stateTrusted) fs.rmSync(requestFile, { force: true });
     return;
   }
   const names = gateRequest.semaphores.map((sem) => sem.name);

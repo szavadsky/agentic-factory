@@ -12,6 +12,7 @@ import {
 import { findCoveringLeases } from "./lease-store-nested.js";
 import { tryGrantQueue } from "./lease-store-queue.js";
 import type {
+  DeadLease,
   JoinableLease,
   LeaseOsProbes,
   LeaseRequest,
@@ -52,6 +53,7 @@ function sameSemaphores(
     name: string;
     max: number;
     declared_in: string;
+    all_slots: number;
   }[],
   semaphores: readonly NormalizedSemaphore[],
 ): boolean {
@@ -62,7 +64,8 @@ function sameSemaphores(
     if (
       row === undefined ||
       row.max !== sem.max ||
-      row.declared_in !== sem.declaredIn
+      row.declared_in !== sem.declaredIn ||
+      (sem.allSlots && row.all_slots !== 1)
     ) {
       return false;
     }
@@ -125,10 +128,16 @@ function findJoinableLease(
       input.ownerPidNs ?? null,
     );
   const semStmt = db.query<
-    { scope: string; name: string; max: number; declared_in: string },
+    {
+      scope: string;
+      name: string;
+      max: number;
+      declared_in: string;
+      all_slots: number;
+    },
     [number]
   >(
-    "SELECT scope, name, max, declared_in FROM lease_semaphores WHERE lease_id = ?",
+    "SELECT scope, name, max, declared_in, all_slots FROM lease_semaphores WHERE lease_id = ?",
   );
   for (const row of rows) {
     if (!sameSemaphores(semStmt.all(row.id), input.semaphores)) continue;
@@ -159,7 +168,7 @@ export function planInitialLease(
     enqueuedAt: number;
     skipLimit: number;
     os: LeaseOsProbes;
-    deadLeaseIds: readonly number[];
+    deadLeaseIds: readonly DeadLease[];
     initialResources: MachineResourceSnapshot | undefined;
     joinOwner?: boolean;
     heartbeatTtlMs?: number | undefined;
@@ -192,9 +201,7 @@ export function planInitialLease(
   });
   const isCovered = (sem: NormalizedSemaphore): boolean => {
     const key = semaphoreKey(sem.scope, sem.name);
-    return sem.allSlots
-      ? covering.coveredAllSlotsKeys.has(key)
-      : covering.coveredKeys.has(key);
+    return covering.coveredKeys.has(key);
   };
   const covered = semaphores.filter(isCovered);
   const missing = semaphores.filter((sem) => !isCovered(sem));
@@ -249,7 +256,6 @@ export function planInitialLease(
     waitLimitMs: request.waitLimitMs,
     minimum: effectiveMinimum,
     semaphores: missing,
-    coveringLeaseIds: covering.coveringLeaseIds,
     ...(heartbeatTtlMs !== undefined
       ? { heartbeatAt: enqueuedAt, expiresAt: enqueuedAt + heartbeatTtlMs }
       : {}),

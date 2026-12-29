@@ -21,9 +21,7 @@ import {
   loadBackpressureRules,
   semaphoreKey,
 } from "./lease-store-backpressure.js";
-import { loadLeaseCoverers } from "./lease-store-nested.js";
 import {
-  coveringHeldCounts,
   dropWaitReservations,
   evaluateWaitReasons,
   reserveBlockedRequest,
@@ -169,20 +167,20 @@ export function readStatusFromDb(
   now: number,
 ): LeaseStoreStatus {
   const { leases, semaphoresByLease } = loadAllRows(db);
-  const live = leases.filter((row) =>
-    isLeaseOwnerAlive(
+  const live = leases.filter((row) => {
+    const alive = isLeaseOwnerAlive(
       {
         pid: row.owner_pid,
         startTime: row.owner_start_time,
         bootId: row.owner_boot_id,
         pidNs: row.pid_ns,
-        heartbeatAt: row.heartbeat_at,
         expiresAt: row.expires_at,
       },
       os,
-      now,
-    ),
-  );
+    );
+    // A reader cannot watch a heartbeat: it shows an expired foreign row as gone.
+    return alive ?? (row.expires_at === null || now < row.expires_at);
+  });
   const { conflicts } = computeMaximaAndConflicts(live, semaphoresByLease);
   const holds: LeaseSnapshotEntry[] = [];
   const waiting: LeaseSnapshotEntry[] = [];
@@ -226,6 +224,7 @@ function bumpSkippedWaiters(
   bumpSkipStmt: ReturnType<Database["query"]>,
 ): void {
   if (grantedKeys.size === 0 && !hasResourceMinimum(grantedMin)) return;
+  let oldest: LeaseRow | undefined;
   for (const other of waiting) {
     if (other.id === grantedRow.id || grantedIds.has(other.id)) continue;
     if (!arrivedBefore(other, grantedRow)) continue;
@@ -234,10 +233,12 @@ function bumpSkippedWaiters(
       overlaps(otherSems, grantedKeys) ||
       overlapsResources(minimumFromRow(other), grantedMin)
     ) {
-      other.skip_count += 1;
-      bumpSkipStmt.run(other.id);
+      if (oldest === undefined || arrivedBefore(other, oldest)) oldest = other;
     }
   }
+  if (oldest === undefined) return;
+  oldest.skip_count += 1;
+  bumpSkipStmt.run(oldest.id);
 }
 
 function partitionQueueState(
@@ -246,28 +247,23 @@ function partitionQueueState(
 ): {
   heldCounts: Map<string, number>;
   heldAllSlots: Set<string>;
-  heldKeysByLease: Map<number, Set<string>>;
   waiting: LeaseRow[];
 } {
   const heldCounts = new Map<string, number>();
   const heldAllSlots = new Set<string>();
-  const heldKeysByLease = new Map<number, Set<string>>();
   const waiting: LeaseRow[] = [];
   for (const row of leases) {
     if (row.state === "held") {
-      const keys = new Set<string>();
       for (const sem of semaphoresByLease.get(row.id) ?? []) {
         const key = semaphoreKey(sem.scope, sem.name);
-        keys.add(key);
         heldCounts.set(key, (heldCounts.get(key) ?? 0) + 1);
         if (sem.all_slots === 1) heldAllSlots.add(key);
       }
-      heldKeysByLease.set(row.id, keys);
     } else {
       waiting.push(row);
     }
   }
-  return { heldCounts, heldAllSlots, heldKeysByLease, waiting };
+  return { heldCounts, heldAllSlots, waiting };
 }
 
 function countQueuedWaiters(
@@ -354,13 +350,14 @@ export function tryGrantQueue(
   resources?: MachineResourceSnapshot,
 ): LeaseSemaphoreConflict[] {
   const { leases, semaphoresByLease } = loadAllRows(db);
-  const coverers = loadLeaseCoverers(db);
   const { effectiveMax, conflicts } = computeMaximaAndConflicts(
     leases,
     semaphoresByLease,
   );
-  const { heldCounts, heldAllSlots, heldKeysByLease, waiting } =
-    partitionQueueState(leases, semaphoresByLease);
+  const { heldCounts, heldAllSlots, waiting } = partitionQueueState(
+    leases,
+    semaphoresByLease,
+  );
   const reservedTotals = sumReservedResources(leases, now);
   const tracker = new LeaseBackpressureTracker(
     db,
@@ -438,7 +435,6 @@ export function tryGrantQueue(
       minimum,
       heldCounts,
       heldAllSlots,
-      coveringHeldCounts(sems, coverers.get(row.id), heldKeysByLease),
       limits,
       reservedKeysFor(reserved, row.id),
       reservedKeysFor(drained, row.id),

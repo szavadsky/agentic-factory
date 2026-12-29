@@ -29,9 +29,9 @@ import {
   retryOnBusy,
 } from "./lease-store-db.js";
 export { repoLeaseScope } from "./lease-store-scope.js";
+import { resolveHeartbeatTtlMs } from "./lease-heartbeat.js";
 import {
   releaseLeaseRowById,
-  resolveHeartbeatTtlMs,
   resolveLeaseFilePath,
 } from "./lease-store-handle.js";
 import {
@@ -48,6 +48,7 @@ import {
 export { LEASE_WAIT_TIMEOUT_EXIT_CODE } from "./lease-store-queue.js";
 import type {
   AcquireLeaseOptions,
+  CpuHistory,
   Lease,
   LeaseRequest,
   LeaseResourceMinimum,
@@ -150,9 +151,10 @@ export async function acquireLease(
   const semaphores = validateAndNormalizeSemaphores(effective);
   const cfg = resolveAcquireOptions(options);
   if (cfg.signal?.aborted) throw new LeaseAbortedError();
+  const history: CpuHistory = {};
   const sampleResources = (
     minimums: readonly (LeaseResourceMinimum | undefined)[],
-  ) => sampleResourcesForMinimums(minimums, cfg.resources);
+  ) => sampleResourcesForMinimums(minimums, cfg.resources, history);
   const initialMinimums: (LeaseResourceMinimum | undefined)[] = [
     effective.minimum,
   ];
