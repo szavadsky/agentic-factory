@@ -69,7 +69,7 @@
 - [[ArchitecturalResponsibilitiesPrompt]] The requirements below are traced to the prompts and output shapes of the architect flow's agents.
 - [[ArchitectureRoleAllocation]] Who does what in the architecture group of the shipped config. The architect's prompt always carries every duty below, except the second opinion. Where a separate agent has taken one, the only difference is a line pointing to its report: "Already considered by a peer model in {file}. Build on it; check for yourself what looks wrong, and overrule it where you disagree." Switching the agent on or off is the whole configuration.
     - Architect, always: tradeoff analysis, demarcation, interface direction, decomposition, the plan and the closing report.
-    - Code review (software projects; separate agent, on): quality and correctness of the code as far as they matter for the goal or the subarchitect's area, compactness, test quality.
+    - Code review (software projects; separate agent, on or handled by architect): quality and correctness of the code as far as they matter for the goal or the subarchitect's area, compactness, test quality, run before architect
     - Delivery review (separate agent, on), the voice of the customer: delivered scope and its quality, usability, documentation, tutorials.
     - Previous-run assessment (self-build only; separate agent, on): how the factory behaved in its own run against the intent (see BootstrapPreviousRunAssessor).
     - Second opinion (separate agent, on): another model reads the plan or the closing report and answers in writing; the architect is asked to consider it thoroughly and improve. One pass, no cycle, no veto (see AdvisoryPlanReview). With the agent off there is none: nobody gives himself a second opinion.

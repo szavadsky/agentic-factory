@@ -57,7 +57,15 @@
     - The branch is kept, and the DAG continues until all unblocked items are done (the PM calls what is blocked/unblocked).
     - What becomes of the task is decided by whoever settles the concern, within its scope of ownership: the PM and the plan checker ensure the plan progresses, the architect that the project does. Normally the task is amended (same slug), or cancelled, replaced or split (new slugs). Or the decision is "integrate as it is": the kernel brings the branch up to date, runs the gates and merges it at once, with no new task. No kept branch lands by itself.
 - [[PreTurnBranchSync]] Before any check or agentic turn on a task branch, the current feature branch is merged into the task branch. A conflict or a test failure from the sync is the task dev's to address, on an extra turn outside the flow's change-request bounds.
-    - A clean merge is not second-guessed: a goal change the task's tree no longer carries is one line for the next author and reviewer, who keep or restore it.
+  
 - [[ModelDiversityRotation]] When several suitable models are available (there are many at task and mechanical level), different steps of the same flow are assigned to different models — config-driven, with aliases in the factory config. E.g. task implementer: switch model on retry, especially inside one multi-model harness that can reuse the compacted transcript.
 - [[TaskEscalationAlias]] Escalation to an expensive implementer-tier model (Sonnet/Terra class) has two routes. The first is the architect's advance flag: when planning, he marks a task complex. Complex is not large — a large scope is divided into several tasks, never escalated as one. The second is a deterministic kernel escalation when a task goes wrong. The architect may also call it on review. Minimize its use.
     - Per-agent escalation is config: any agent in a flow — implementer, QA, reviewer, review checker — may name a threshold (after N launches of that agent in the flow, the same count used by ReviewBoundsAndLaunchAccounting) and an escalation alias for its following turns. Escalation is an alias mapped to a stronger model in the local config, not a separate tier.
+
+## Default and configured task flows
+- [[MenuOfCofigiredTaskFlows]] Each configured task/spike flow have short description (use when), and prompts of agents who emit/review tasks have table of slugs + description assembled by prompt template system from config
+- [[DefaultFlowsConfigured]]
+   - Tasks: normal with and without compute use
+   - ComplexTask: rarely used, needed for complex debugging, non trivial API definition, etc
+   - Research Spike
+   - Analysis flow (with reviewer) : check implementation (code review, opportunities to debloat, tests, desig, usability, analyze implementation option) 
