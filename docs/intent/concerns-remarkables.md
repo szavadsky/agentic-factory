@@ -40,3 +40,19 @@
     - All agents of the architect flow have access to it: architect, subarchitects, code and delivery reviewers, second opinion, previous-run assessor. The context pack summarizes what was decided since the last plan and names the file, for reading on demand. A concern dismissed below may still make the architect rethink the plan: he brings it back by changing the plan, a reviewer by a finding to him. Nobody has to confirm the decisions.
     - The same concern raised again is one concern with a count, and its decision stands. With new evidence it is judged again, the earlier decision attached.
     - The user can override a decision (see AllConcernsAndRemarkables).
+
+- [[ConcernIsNotAHospel]] All flows with appropriate kernel checks must be configured to allow concerns to be reviwed and dismissed. It is well known then human and agents alike tends to have unnessary broad concernns. Specifically
+  - [[ConcernsByDeveloper]] Concerns by developer agents are first adjudicated by Reviwer in default flow, and if not dimissed, go up to the funnel
+  - [[ConcernsByQA]] Concerns by QA specific to task can be pushed back by developer, on surrouncding code are first adjudicated by Reviwer if not dimissed, go up to the funnel
+  - [[ConcernsByReviwer]] Concerns by last agent in task flow (or to be more precise concerns  that left task flow) are 
+     - Configuration driven : can be filtered  by separate agent(s) - claude approach or 
+        - Pushed back by developer
+        - On last turn, see DismissionOfTrivialUpscope
+  - [[DismissionOfTrivialUpscope]] If simple upscope follow up task is emitted by PM without technical review, first agent in task chain prompt/it's output schema advised to review if it is a valid concern and dismiss otherwise. Task flow stops if task is just to address upscope, or continue on the rest of task if added to normal development tasks.
+  - [[CodeReviewerConcerns]] If (optional) Code Review happens before architect, Architect take concerns only under advisement
+  - [[PlanCheckerConcers]] Taken by Architect under advisement only
+  - [[SubArchitectConcerns]] Subarchitect have option to raise concers on issues outside of their domain. Such concerns are 
+      - Section in their plan
+      - Get critized by PlanChecker
+      - Go to top Architect on his next turn
+- [[ArchitectCanReviewConcerns]] Architect (and subarchitects) get access to folder with concerns and their handling, and can adjust plan to change handling
