@@ -412,8 +412,8 @@ describe("sandbox wrapper exclusion", () => {
     dir: string,
     shebang?: string,
   ): Promise<void> {
-    const timeouts = { responseMs: 0, noProgressMs: 1_000, abortMs: 4_000 };
-    const run = (name: string, body: string) => {
+    const run = (name: string, body: string, abortMs: number) => {
+      const timeouts = { responseMs: 0, noProgressMs: 1_000, abortMs };
       const script = writeToolScript(dir, `${name}.js`, body, shebang);
       if (!shebang) {
         return runInSandbox(
@@ -427,10 +427,12 @@ describe("sandbox wrapper exclusion", () => {
         runCommand(dir, link, [], timeouts, `${prefix}-${name}`),
       );
     };
-    const idle = await run("idle", NEVER_RETURNING_TOOL);
+    // Silence counts from the first frame, which a loaded host delays by its
+    // spawn latency; only a real hang reaches this abort bound.
+    const idle = await run("idle", NEVER_RETURNING_TOOL, 60_000);
     expect(idle.timedOut).toBe(true);
     expect(idle.timeoutTier).toBe("no-progress");
-    const live = await run("live", HUNG_LIVE_TOOL);
+    const live = await run("live", HUNG_LIVE_TOOL, 4_000);
     expect(live.timedOut).toBe(true);
     expect(live.timeoutTier).toBe("abort");
   }
