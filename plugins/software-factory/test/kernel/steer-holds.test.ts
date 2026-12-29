@@ -14,6 +14,7 @@ import {
   makeRuntime,
   scriptSettler,
   scriptStallLeave,
+  whenTurn,
   setupFlowRepo,
   writeTask,
 } from "./s2-helpers.js";
@@ -26,7 +27,7 @@ import {
   writeHold,
   writePlan,
 } from "./steer-holds-helpers.js";
-import { outcome } from "./test-env.js";
+import { delivers, outcome } from "./test-env.js";
 
 async function holdsUnstartedTasksWithoutParkingPart1(
   repo: ReturnType<typeof setupFlowRepo>["repo"],
@@ -125,8 +126,8 @@ async function holdsUnstartedTasksWithoutParkingPart2(
     records.find(
       (r) =>
         r.slug === "alpha" && r.actor === "agent" && r.step === "implement",
-    )?.outcome?.status,
-  ).toBe("done");
+    )?.outcome?.ending,
+  ).toEqual({ ending: "integrate" });
   expect(records.some((r) => r.slug === "alpha" && r.step === "park")).toBe(
     false,
   );
@@ -223,22 +224,32 @@ function registerMidRunSteerHoldsPart2(): void {
       prime: (runtime, { harness }) => {
         // The step commits nothing, so derive has already decided alpha must
         // park; the steer arrives in that same turn and must not hide the cause.
-        harness.script(async (req, ctx) => {
-          await postSteer(runtime.store, "s1", "Hold alpha.");
-          ctx.writeOutcome(
-            outcome({
-              ending: { ending: "integrate" },
+        harness.script(
+          async (req, ctx) => {
+            await postSteer(runtime.store, "s1", "Hold alpha.");
+            return delivers({
               summary: "alpha unchanged",
               changeSummary: "no change",
-            }),
-          );
-          return fakeTurnResult(req);
-        });
-        harness.script((req, ctx) => {
-          writeHold(runtime, "s1", ["alpha"]);
-          ctx.writeOutcome(outcome({ summary: "held alpha" }));
-          return fakeTurnResult(req);
-        });
+            })(req, ctx);
+          },
+          { when: whenTurn({ step: "implement" }) },
+        );
+        // The empty turn is asked again, and again changes nothing.
+        harness.script(
+          delivers({
+            summary: "still unchanged",
+            changeSummary: "no change",
+          }),
+          { when: whenTurn({ step: "implement" }) },
+        );
+        harness.script(
+          (req, ctx) => {
+            writeHold(runtime, "s1", ["alpha"]);
+            ctx.writeOutcome(outcome({ summary: "held alpha" }));
+            return fakeTurnResult(req);
+          },
+          { when: whenTurn({ step: "pm" }) },
+        );
         scriptStallLeave(harness, ["alpha"]);
       },
       assert: ({ dispatch, state, records }) => {

@@ -23,7 +23,7 @@ import {
 } from "./s2-helpers.js";
 import { runDispatchScenario } from "./scenario-helpers.js";
 import { writeHold } from "./steer-helpers.js";
-import { outcome } from "./test-env.js";
+import { blocked, outcome } from "./test-env.js";
 import { promptWithFolder } from "./launch-folder-helpers.js";
 
 const PLAN = "# Plan\n\n## alpha\nDo alpha.\n";
@@ -172,18 +172,16 @@ function registerDispatchPassSignalsPart3(): void {
         task("alpha", { scope: ["alpha.txt"] }),
         task("beta", { scope: ["beta.txt"] }),
       ],
-      script: (harness) => {
+      script: (harness, ctx) => {
         scriptWork(harness);
         harness.script(
           (req, ctx) => {
-            ctx.writeOutcome(
-              outcome({ status: "failed", summary: "runner crashed mid-turn" }),
-            );
+            ctx.writeOutcome(outcome(blocked("runner crashed mid-turn")));
             return fakeTurnResult(req);
           },
           { when: whenTurn({ slug: "beta", step: "implement" }) },
         );
-        scriptStallLeave(harness, ["beta"]);
+        scriptStallLeave(harness, ["beta"], undefined, () => ctx.runtime);
       },
       prime: (runtime) =>
         writePlan(runtime, "# Plan\n\n- alpha — Alpha.\n- beta — Beta.\n"),

@@ -9,7 +9,7 @@ import { resolveTurn } from "../../src/kernel/flow-context.js";
 import { latchFailedTier } from "../../src/kernel/tier-latch.js";
 import { task } from "./helpers.js";
 import { cleanupFlowRepo, runTaskSteps, writeTask } from "./s2-helpers.js";
-import { outcome } from "./test-env.js";
+import { delivers } from "./test-env.js";
 import { implementerVars, tierRuntime } from "./tier-fallback-helpers.js";
 
 /** A provider refusal: content-specific, so the leg itself is not at fault. */
@@ -26,16 +26,12 @@ function registerRefusalFallbackPart1(): void {
     });
     try {
       t.a.scriptResult(refusal());
-      t.b.script((req, ctx) => {
-        ctx.writeOutcome(
-          outcome({
-            ending: { ending: "integrate" },
-            summary: "delivered on b",
-            changeSummary: "add task file",
-          }),
-        );
-        return fakeTurnResult(req);
-      });
+      t.b.script(
+        delivers({
+          summary: "delivered on b",
+          changeSummary: "add task file",
+        }),
+      );
       const spec = {
         target: resolveTurn(t.runtime, "implementer", "implementer"),
         cwd: t.repo.dir,
@@ -68,15 +64,11 @@ function registerRefusalFallbackPart1(): void {
       expect(next.harness.id).toBe("a");
       expect(next.tierOffset).toBe(0);
 
-      t.a.script((req, ctx) => {
-        ctx.writeOutcome(
-          outcome({
-            ending: { ending: "integrate" },
-            summary: "delivered on a next turn",
-          }),
-        );
-        return fakeTurnResult(req);
-      });
+      t.a.script(
+        delivers({
+          summary: "delivered on a next turn",
+        }),
+      );
       const again = await runAgentTurn(t.runtime, {
         ...spec,
         target: next,
@@ -131,16 +123,12 @@ function registerRefusalFallbackPart3(): void {
     });
     try {
       t.a.scriptResult(refusal());
-      t.b.script((req, ctx) => {
-        ctx.writeOutcome(
-          outcome({
-            ending: { ending: "integrate" },
-            summary: "delivered on b",
-            changeSummary: "add task file",
-          }),
-        );
-        return fakeTurnResult(req);
-      });
+      t.b.script(
+        delivers({
+          summary: "delivered on b",
+          changeSummary: "add task file",
+        }),
+      );
       const file = task("a");
       await writeTask(t.runtime, file);
 
@@ -172,12 +160,7 @@ function registerRefusalFallbackPart4(): void {
         fs.writeFileSync(path.join(t.runtime.paths.goalDir, "STOP"), "stop\n");
         return fakeTurnResult(req, refusal());
       });
-      t.b.script((req, ctx) => {
-        ctx.writeOutcome(
-          outcome({ ending: { ending: "integrate" }, summary: "must not run" }),
-        );
-        return fakeTurnResult(req);
-      });
+      t.b.script(delivers({ summary: "must not run" }));
 
       const result = await runAgentTurn(t.runtime, {
         target: resolveTurn(t.runtime, "implementer", "implementer"),
@@ -209,15 +192,11 @@ function registerRefusalFallbackPart5(): void {
       });
       try {
         t.a.scriptResult({ stop });
-        t.b.script((req, ctx) => {
-          ctx.writeOutcome(
-            outcome({
-              ending: { ending: "integrate" },
-              summary: "must not run",
-            }),
-          );
-          return fakeTurnResult(req);
-        });
+        t.b.script(
+          delivers({
+            summary: "must not run",
+          }),
+        );
 
         const result = await runAgentTurn(t.runtime, {
           target: resolveTurn(t.runtime, "implementer", "implementer"),
@@ -259,15 +238,11 @@ function registerRefusalDropsSession(): void {
         return fakeTurnResult(req, refusal());
       });
       t.a.scriptResult(refusal());
-      t.a.script((req, ctx) => {
-        ctx.writeOutcome(
-          outcome({
-            ending: { ending: "integrate" },
-            summary: "delivered on ma2",
-          }),
-        );
-        return fakeTurnResult(req);
-      });
+      t.a.script(
+        delivers({
+          summary: "delivered on ma2",
+        }),
+      );
 
       await runAgentTurn(t.runtime, {
         target: resolveTurn(t.runtime, "implementer", "implementer"),
@@ -307,16 +282,12 @@ function registerRefusalDropsSession(): void {
       };
       t.a.scriptResult(refusal());
       t.a.scriptResult(refusal());
-      t.b.script((req, ctx) => {
-        ctx.writeOutcome(
-          outcome({
-            ending: { ending: "integrate" },
-            summary: "delivered on b",
-            changeSummary: "add task file",
-          }),
-        );
-        return fakeTurnResult(req);
-      });
+      t.b.script(
+        delivers({
+          summary: "delivered on b",
+          changeSummary: "add task file",
+        }),
+      );
 
       await runAgentTurn(t.runtime, {
         target: resolveTurn(t.runtime, "implementer", "implementer"),
@@ -350,15 +321,11 @@ function registerRefusalDropsSession(): void {
         compacted: false,
       };
       t.a.scriptResult({ stop: { kind: "infra", cause: "quota" } as const });
-      t.a.script((req, ctx) => {
-        ctx.writeOutcome(
-          outcome({
-            ending: { ending: "integrate" },
-            summary: "delivered after infra fallback",
-          }),
-        );
-        return fakeTurnResult(req);
-      });
+      t.a.script(
+        delivers({
+          summary: "delivered after infra fallback",
+        }),
+      );
 
       await runAgentTurn(t.runtime, {
         target: resolveTurn(t.runtime, "implementer", "implementer"),
@@ -397,15 +364,11 @@ function registerLatchedSessionSkip(): void {
       const target = resolveTurn(t.runtime, "implementer", "implementer");
       latchFailedTier(t.runtime, target.tiers[1]!);
       t.a.scriptResult({ stop: { kind: "infra", cause: "quota" } as const });
-      t.a.script((req, ctx) => {
-        ctx.writeOutcome(
-          outcome({
-            ending: { ending: "integrate" },
-            summary: "delivered on resumed leg",
-          }),
-        );
-        return fakeTurnResult(req);
-      });
+      t.a.script(
+        delivers({
+          summary: "delivered on resumed leg",
+        }),
+      );
 
       await runAgentTurn(t.runtime, {
         target,
@@ -435,16 +398,12 @@ function registerLatchedSessionSkip(): void {
       latchFailedTier(t.runtime, target.tiers[1]!);
       t.a.scriptResult(refusal());
       t.a.scriptResult(refusal());
-      t.b.script((req, ctx) => {
-        ctx.writeOutcome(
-          outcome({
-            ending: { ending: "integrate" },
-            summary: "delivered on b",
-            changeSummary: "add task file",
-          }),
-        );
-        return fakeTurnResult(req);
-      });
+      t.b.script(
+        delivers({
+          summary: "delivered on b",
+          changeSummary: "add task file",
+        }),
+      );
 
       await runAgentTurn(t.runtime, {
         target,

@@ -383,7 +383,7 @@ async function staysStepAliasWhenReminderPart2(
   const firstImplement = (await runtime.store.listRecords()).find(
     (r) => r.slug === "task" && r.step === "implement" && r.actor === "agent",
   )!;
-  expect(firstImplement.outcome?.status).toBe("done");
+  expect(firstImplement.outcome?.ending).toEqual({ ending: "integrate" });
   expect(firstImplement.repairFindings?.length).toBeGreaterThan(0);
   expect(firstImplement.launchKind).toBeUndefined();
   expect(

@@ -21,6 +21,13 @@ export function writeFile(root: string, rel: string, content: string): string {
 export const STARTED = (step: string, round = 1, revision?: number): string =>
   `seq: 42\niteration: 1\nstep: ${step}\nround: ${round}\nactor: agent\n${revision === undefined ? "" : `revision: ${revision}\n`}`;
 
+/** A task step's started.yaml: the slug is what makes its outcome an ending. */
+export const TASK_STARTED = (
+  step: string,
+  round = 1,
+  revision?: number,
+): string => `${STARTED(step, round, revision)}slug: alpha\n`;
+
 /**
  * An earlier ended launch of the same step, recorded as a change request — or
  * as a QA finding for a `qa` step. `recordDir` is relative to the repo root.
@@ -44,6 +51,17 @@ export function priorChange(
     `${recordDir}/end.yaml`,
     `endedAt: 2024-01-01T00:00:00.000Z\nlaunchKind: ${step === "qa" ? "qa-finding" : "change-request"}\n`,
   );
+}
+
+/** `priorChange` for the task `TASK_STARTED` names. */
+export function priorTaskChange(
+  root: string,
+  recordDir: string,
+  step: string,
+  seq: number,
+  revision?: number,
+): void {
+  priorChange(root, recordDir, step, seq, revision, "alpha");
 }
 
 /**

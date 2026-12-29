@@ -1,8 +1,9 @@
 import { describe, expect, it } from "bun:test";
 import {
-  priorChange,
+  priorTaskChange,
   runValidate,
   STARTED,
+  TASK_STARTED,
   taskFile,
   withTmp,
   writeFile,
@@ -224,7 +225,7 @@ function registerFactoryValidatePart11(): void {
     withTmp(async (root) => {
       writeFile(root, ".factory/process.yaml", CUSTOM_FLOW);
       const record = "records/00042-alpha-review-r1";
-      writeFile(root, `${record}/started.yaml`, STARTED("audit"));
+      writeFile(root, `${record}/started.yaml`, TASK_STARTED("audit"));
       const file = writeFile(
         root,
         `${record}/outcome.yaml`,
@@ -254,7 +255,7 @@ function registerFactoryValidatePart12(): void {
     withTmp(async (root) => {
       writeFile(root, ".factory/process.yaml", CUSTOM_FLOW);
       const record = "records/00042-alpha-review-r3";
-      writeFile(root, `${record}/started.yaml`, STARTED("audit", 3));
+      writeFile(root, `${record}/started.yaml`, TASK_STARTED("audit", 3));
       const file = writeFile(
         root,
         `${record}/outcome.yaml`,
@@ -264,9 +265,9 @@ function registerFactoryValidatePart12(): void {
       expect(first.code).toBe(0);
       expect(first.out).toContain(": valid");
 
-      priorChange(root, "records/00001-alpha-review-r1", "audit", 1);
-      priorChange(root, "records/00002-alpha-review-r2", "audit", 2);
-      writeFile(root, `${record}/started.yaml`, STARTED("audit", 1));
+      priorTaskChange(root, "records/00001-alpha-review-r1", "audit", 1);
+      priorTaskChange(root, "records/00002-alpha-review-r2", "audit", 2);
+      writeFile(root, `${record}/started.yaml`, TASK_STARTED("audit", 1));
       const spent = await runValidate(file);
       expect(spent.code).toBe(1);
       expect(spent.err).toContain(
@@ -433,22 +434,8 @@ function registerFactoryValidatePart18(): void {
         `${record}/outcome.yaml`,
         "ending:\n  ending: integrate\nsummary: reviewed\nverdict: changes\nchangeSummary: request changes\n",
       );
-      priorChange(
-        root,
-        "records/00001-alpha-review-r1",
-        "review",
-        1,
-        undefined,
-        "alpha",
-      );
-      priorChange(
-        root,
-        "records/00002-alpha-review-r2",
-        "review",
-        2,
-        undefined,
-        "alpha",
-      );
+      priorTaskChange(root, "records/00001-alpha-review-r1", "review", 1);
+      priorTaskChange(root, "records/00002-alpha-review-r2", "review", 2);
       const result = await runValidate(file);
       expect(result.code).toBe(1);
       expect(result.err).toContain(
@@ -464,14 +451,14 @@ function registerFactoryValidatePart17(): void {
     withTmp(async (root) => {
       writeFile(root, ".factory/process.yaml", VALIDATE_FLOW);
       const record = "records/00042-alpha-audit-r3";
-      writeFile(root, `${record}/started.yaml`, STARTED("audit", 3));
+      writeFile(root, `${record}/started.yaml`, TASK_STARTED("audit", 3));
       const file = writeFile(
         root,
         `${record}/outcome.yaml`,
         "ending:\n  ending: integrate\nsummary: reviewed\nverdict: changes\n",
       );
-      priorChange(root, "records/00001-alpha-audit-r1", "audit", 1);
-      priorChange(root, "records/00002-alpha-audit-r2", "audit", 2);
+      priorTaskChange(root, "records/00001-alpha-audit-r1", "audit", 1);
+      priorTaskChange(root, "records/00002-alpha-audit-r2", "audit", 2);
       const result = await runValidate(file);
       expect(result.code).toBe(0);
       expect(result.out).toContain(": valid");

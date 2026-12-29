@@ -89,7 +89,7 @@ describe("readiness timeout retry", () => {
       expectation: "any",
     });
 
-    expect(result.outcome?.status).toBe("done");
+    expect(result.outcome?.ending).toEqual({ ending: "integrate" });
     expect(harness.calls.map((call) => call.model.id)).toEqual([
       "fake-impl-a",
       "fake-impl-a",
@@ -150,7 +150,7 @@ describe("readiness timeout retry", () => {
     expect(alphaImpl[0]?.stop).toEqual(READINESS);
     expect(alphaImpl[0]?.outcome).toBeUndefined();
     expect(alphaImpl[1]?.stop).toEqual({ kind: "done" });
-    expect(alphaImpl[1]?.outcome?.status).toBe("done");
+    expect(alphaImpl[1]?.outcome?.ending).toEqual({ ending: "integrate" });
 
     const state = derive(
       await runtime.store.listTasks(),

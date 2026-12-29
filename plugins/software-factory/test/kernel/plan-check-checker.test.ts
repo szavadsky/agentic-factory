@@ -20,7 +20,7 @@ import {
   whenTurn,
   writeTask,
 } from "./s2-helpers.js";
-import { outcome } from "./test-env.js";
+import { blocked, outcome } from "./test-env.js";
 
 const ALIASES = {
   architect: { harness: "fake", model: "fake-architect" },
@@ -52,14 +52,11 @@ async function discardsWhateverCheckerWritesPart1(
     return fakeTurnResult(req);
   });
   harness.script((req, ctx) => {
-    ctx.writeOutcome(
-      outcome({ status: "failed", summary: "runner crashed mid-turn" }),
-    );
+    ctx.writeOutcome(outcome(blocked("runner crashed mid-turn")));
     return fakeTurnResult(req);
   });
-
-  scriptStallLeave(harness, ["beta"]);
   const runtime = await makeRuntime(repo, goal, { fake: harness });
+  scriptStallLeave(harness, ["beta"], undefined, runtime);
   const planPath = path.join(runtime.store.goalDir, "plan.md");
   fs.writeFileSync(
     planPath,

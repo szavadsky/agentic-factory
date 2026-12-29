@@ -28,7 +28,7 @@ import {
 import { causeText } from "./helpers.js";
 import { promptWithFolder } from "./launch-folder-helpers.js";
 import { scriptStallLeave, whenTurn } from "./s2-helpers.js";
-import { outcome } from "./test-env.js";
+import { delivers, outcome } from "./test-env.js";
 
 function taskFront(goal: E2EGoal, slug: string): FakeTurnHandler {
   return (req, ctx) => {
@@ -383,6 +383,10 @@ function registerFrontLadderPart10(): void {
         );
         return fakeTurnResult(req);
       });
+      // The empty turn is asked again; the second one changes nothing either.
+      harness.script(
+        delivers({ summary: "still nothing", changeSummary: "add oops.txt" }),
+      );
       harness.script(
         (req, ctx) => {
           ctx.writeOutcome(

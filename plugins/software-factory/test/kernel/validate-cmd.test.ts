@@ -339,7 +339,7 @@ function validateCmdPart4() {
       fs.mkdirSync(record, { recursive: true });
       fs.writeFileSync(
         path.join(record, "started.yaml"),
-        "seq: 42\niteration: 1\nstep: review\nround: 1\nactor: agent\n",
+        "seq: 42\niteration: 1\nstep: review\nround: 1\nactor: agent\nslug: alpha\n",
       );
       const outcome = path.join(record, "outcome.yaml");
       const run = () => runValidate(outcome, ["--repo", worktree]);

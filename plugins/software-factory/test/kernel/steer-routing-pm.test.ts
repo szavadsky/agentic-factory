@@ -29,7 +29,7 @@ import {
   writeHold,
   writePlan,
 } from "./steer-helpers.js";
-import { outcome } from "./test-env.js";
+import { integrated, outcome } from "./test-env.js";
 import { runDispatchScenario } from "./scenario-helpers.js";
 import { promptWithFolder } from "./launch-folder-helpers.js";
 
@@ -170,7 +170,7 @@ async function spikeWritesStandaloneTaskWhosePart2(
     const report = path.join(req.cwd!, spikeReportPath("probe-page"));
     fs.mkdirSync(path.dirname(report), { recursive: true });
     fs.writeFileSync(report, "# Finding\n\nCursor pagination wins.\n", "utf8");
-    ctx.writeOutcome(outcome({ summary: "cursor pagination wins" }));
+    ctx.writeOutcome(integrated({ summary: "cursor pagination wins" }));
     return fakeTurnResult(req);
   });
   harness.script(approver("finding is solid"));

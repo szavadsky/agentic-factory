@@ -67,12 +67,13 @@ function scriptImplementSecondWrites(harness: FakeHarness): void {
   harness.script(
     (req, ctx) => {
       calls += 1;
-      if (calls === 2) writeWorktreeFile(req.cwd);
+      // The first empty turn is asked again; the second raises the signal.
+      if (calls === 3) writeWorktreeFile(req.cwd);
       ctx.writeOutcome(
         outcome({
           ending: { ending: "integrate" },
-          summary: calls === 1 ? "nothing to change" : "wrote the file",
-          changeSummary: calls === 1 ? "no change" : "write worktree file",
+          summary: calls < 3 ? "nothing to change" : "wrote the file",
+          changeSummary: calls < 3 ? "no change" : "write worktree file",
         }),
       );
       return fakeTurnResult(req);
@@ -127,6 +128,7 @@ function scriptSettler(
     (req, ctx) => {
       ctx.writeOutcome(
         outcome({
+          ending: { ending: "integrate" },
           summary,
           verdict,
           ...(concern === undefined
@@ -167,20 +169,10 @@ function registerApproveShips(): void {
         );
       },
       assert: ({ dispatch, harness, records, state }) => {
-        console.log(
-          JSON.stringify(
-            records.map((r) => ({
-              step: r.step,
-              alias: r.alias,
-              cause: (r as unknown as { cause?: unknown }).cause,
-              stop: (r as unknown as { stop?: unknown }).stop,
-            })),
-          ),
-        );
         expect(dispatch.reason).toBe("boundary");
         expect(
           records.filter((record) => record.step === "implement"),
-        ).toHaveLength(2);
+        ).toHaveLength(3);
         expect(settlerCalls(harness)).toHaveLength(1);
         // The settler borrows the reviewer's live session.
         expect(settlerCalls(harness)[0]!.session).toBeDefined();
@@ -212,11 +204,11 @@ function registerChangesContinues(): void {
         const implemented = records.filter(
           (record) => record.step === "implement",
         );
-        expect(implemented.map((record) => record.round)).toEqual([1, 2]);
-        const second = harness.calls.filter(
+        expect(implemented.map((record) => record.round)).toEqual([1, 1, 2]);
+        const afterSettler = harness.calls.filter(
           (call) => fakeTurnIdentity(call).step === "implement",
-        )[1]!;
-        expect(promptWithFolder(second)).toContain(
+        )[2]!;
+        expect(promptWithFolder(afterSettler)).toContain(
           "write task.txt with the done-when evidence",
         );
         // No reviewer session exists on this flow: a fresh reviewer-alias turn.
@@ -391,7 +383,8 @@ function registerChangesFixRound(): void {
         checks(2),
         review(3, "changes"),
         implement(4, 2, { tree: "tree-1", commit: "c2", base: "c0" }),
-        settlerVerdict(5, "changes", 2),
+        implement(5, 2, { tree: "tree-1", commit: "c2", base: "c0" }),
+        settlerVerdict(6, "changes", 2),
       ],
       FLOW,
     );

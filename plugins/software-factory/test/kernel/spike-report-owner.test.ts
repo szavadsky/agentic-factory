@@ -28,7 +28,7 @@ import {
   makeWorkspace,
 } from "./multirepo-landing-helpers.js";
 import { cleanupFlowRepo } from "./s2-helpers.js";
-import { outcome } from "./test-env.js";
+import { integrated, outcome } from "./test-env.js";
 
 const spike = (slug: string) =>
   task(slug, { kind: "spike", flow: "spike", scope: ["spike area"] });
@@ -308,7 +308,7 @@ describe("spike report owner", () => {
           cwd: secondaryWt,
         });
         secondaryHead = await headSha(secondaryWt);
-        ctx.writeOutcome(outcome({ summary: "secondary spike done" }));
+        ctx.writeOutcome(integrated({ summary: "secondary spike done" }));
         return fakeTurnResult(req);
       });
       harness.script((req, ctx) => {

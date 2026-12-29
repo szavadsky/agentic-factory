@@ -8,7 +8,7 @@ import {
 import { PLAN_CHECK_STEP } from "../../src/kernel/plan-check.js";
 import { task } from "./helpers.js";
 import { runDispatchScenario } from "./scenario-helpers.js";
-import { outcome } from "./test-env.js";
+import { blocked, outcome } from "./test-env.js";
 
 describe("infra-aware drain", () => {
   it("skips steward, stall-PM and checker stages when a drain ends in an infra fault", async () => {
@@ -38,9 +38,7 @@ describe("infra-aware drain", () => {
         );
         harness.script(
           (req, ctx) => {
-            ctx.writeOutcome(
-              outcome({ status: "failed", summary: "beta failed" }),
-            );
+            ctx.writeOutcome(outcome(blocked("beta failed")));
             return fakeTurnResult(req, { usage: { costUsd: 0.75 } });
           },
           {

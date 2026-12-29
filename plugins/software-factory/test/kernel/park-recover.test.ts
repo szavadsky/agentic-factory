@@ -33,7 +33,7 @@ import {
   whenTurn,
   writeTask,
 } from "./s2-helpers.js";
-import { outcome } from "./test-env.js";
+import { delivers, integrated, outcome } from "./test-env.js";
 
 /** One red gate, then the fix arm: the first red asks for a fix, the second parks. */
 const process = {
@@ -137,8 +137,7 @@ function scriptAlphaAndReviews(harness: FakeHarness): void {
     (req, ctx) => {
       fs.writeFileSync(path.join(req.cwd!, "alpha.txt"), "alpha\n", "utf8");
       ctx.writeOutcome(
-        outcome({
-          ending: { ending: "integrate" },
+        integrated({
           summary: "alpha implemented",
           changeSummary: "add alpha.txt",
         }),
@@ -147,17 +146,11 @@ function scriptAlphaAndReviews(harness: FakeHarness): void {
     },
     { when: whenTurn({ slug: "alpha", step: "implement" }) },
   );
-  const approve: FakeTurnHandler = (req, ctx) => {
-    ctx.writeOutcome(
-      outcome({
-        ending: { ending: "integrate" },
-        summary: "approved",
-        verdict: "approve",
-        changeSummary: "ok",
-      }),
-    );
-    return fakeTurnResult(req);
-  };
+  const approve = delivers({
+    summary: "approved",
+    verdict: "approve",
+    changeSummary: "ok",
+  });
   harness.script(approve, { when: whenTurn({ step: "review" }) });
   harness.script(approve, { when: whenTurn({ step: "review" }) });
 }
@@ -179,8 +172,7 @@ function scriptBetaRetries(harness: FakeHarness, turns: { n: number }): void {
       fs.writeFileSync(path.join(req.cwd!, "beta.txt"), "beta\n", "utf8");
     }
     ctx.writeOutcome(
-      outcome({
-        ending: { ending: "integrate" },
+      integrated({
         summary: "beta implemented",
         changeSummary: "add beta.txt",
       }),
@@ -192,16 +184,7 @@ function scriptBetaRetries(harness: FakeHarness, turns: { n: number }): void {
       when: whenTurn({ slug: "beta", step: "implement" }),
     });
   harness.script(
-    (req, ctx) => {
-      ctx.writeOutcome(
-        outcome({
-          ending: { ending: "integrate" },
-          summary: "first red grants the fix turn",
-          verdict: "changes",
-        }),
-      );
-      return fakeTurnResult(req);
-    },
+    delivers({ summary: "first red grants the fix turn", verdict: "changes" }),
     { when: whenTurn({ step: STOPPED_TASK_SETTLER_STEP }) },
   );
   scriptSettler(harness, {

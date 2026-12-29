@@ -10,7 +10,7 @@ import { qaRecord, review, settlerVerdict } from "./derive-builders.js";
 import { cause, rec, script, task } from "./helpers.js";
 import { scriptSettler, whenTurn } from "./s2-helpers.js";
 import { runDispatchScenario } from "./scenario-helpers.js";
-import { outcome } from "./test-env.js";
+import { delivers, outcome } from "./test-env.js";
 
 const flow = {
   "implement-review": {
@@ -395,16 +395,10 @@ describe("a settler-sent correction lands without the verdict turn's file", () =
           { when: whenTurn({ slug: "task", step: "implement" }) },
         );
         harness.script(
-          (req, ctx) => {
-            ctx.writeOutcome(
-              outcome({
-                ending: { ending: "integrate" },
-                summary: "accepted",
-                qa: { verdict: "accept" },
-              }),
-            );
-            return fakeTurnResult(req);
-          },
+          delivers({
+            summary: "accepted",
+            qa: { verdict: "accept" },
+          }),
           { when: whenTurn({ slug: "task", step: "qa" }) },
         );
         harness.script(
@@ -445,30 +439,18 @@ describe("a settler-sent correction lands without the verdict turn's file", () =
           { when: whenTurn({ slug: "task", step: "implement" }) },
         );
         harness.script(
-          (req, ctx) => {
-            ctx.writeOutcome(
-              outcome({
-                ending: { ending: "integrate" },
-                summary: "accepted",
-                qa: { verdict: "accept" },
-              }),
-            );
-            return fakeTurnResult(req);
-          },
+          delivers({
+            summary: "accepted",
+            qa: { verdict: "accept" },
+          }),
           { when: whenTurn({ slug: "task", step: "qa" }) },
         );
         harness.script(
-          (req, ctx) => {
-            ctx.writeOutcome(
-              outcome({
-                ending: { ending: "integrate" },
-                summary: "approved",
-                verdict: "approve",
-                changeSummary: "remove comparison.yaml",
-              }),
-            );
-            return fakeTurnResult(req);
-          },
+          delivers({
+            summary: "approved",
+            verdict: "approve",
+            changeSummary: "remove comparison.yaml",
+          }),
           { when: whenTurn({ slug: "task", step: "review" }) },
         );
       },

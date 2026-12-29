@@ -14,6 +14,7 @@ import {
   type setupFlowRepo,
   whenTurn,
 } from "./s2-helpers.js";
+import { scriptStallTurn } from "./stall-helpers.js";
 import { outcome } from "./test-env.js";
 
 export function bumpRevision(
@@ -38,7 +39,14 @@ export function scriptMovedHeadTurns(harness: FakeHarness): void {
     (req, ctx) => {
       fs.writeFileSync(path.join(req.cwd!, "clash.txt"), "beta\n", "utf8");
       ctx.writeOutcome(
-        outcome({ status: "failed", summary: "beta left the clash open" }),
+        outcome({
+          ending: {
+            ending: "do-not-integrate",
+            wrong: "beta left the clash open",
+            wouldHelp: "settle the clash against the moved head",
+          },
+          summary: "beta left the clash open",
+        }),
       );
       return fakeTurnResult(req);
     },
@@ -106,26 +114,23 @@ export function scriptMovedHeadAmend(
   repo: ReturnType<typeof setupFlowRepo>["repo"],
   onHead: (head: string) => void,
 ): void {
-  harness.script(
-    (req, ctx) => {
-      onHead(repo.git(["rev-parse", "factory/demo"]).stdout.trim());
-      bumpRevision(runtime, "beta");
-      ctx.writeOutcome(
-        outcome({
-          summary: "amend beta",
-          stallRoutes: [
-            {
-              slug: "beta",
-              action: "amend",
-              reason: "the kept clash resolution is worth keeping",
-            },
-          ],
-        }),
-      );
-      return fakeTurnResult(req);
-    },
-    { when: whenTurn({ step: "pm" }) },
-  );
+  scriptStallTurn(harness, runtime, (req, ctx) => {
+    onHead(repo.git(["rev-parse", "factory/demo"]).stdout.trim());
+    bumpRevision(runtime, "beta");
+    ctx.writeOutcome(
+      outcome({
+        summary: "amend beta",
+        stallRoutes: [
+          {
+            slug: "beta",
+            action: "amend",
+            reason: "the kept clash resolution is worth keeping",
+          },
+        ],
+      }),
+    );
+    return fakeTurnResult(req);
+  });
 }
 
 /** Asserts the amended turn merged the head and resolved the clash in-turn. */

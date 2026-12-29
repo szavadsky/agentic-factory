@@ -25,7 +25,6 @@ import {
   cleanupFlowRepo,
   makeRuntime,
   scriptSettler,
-  scriptStallJudgedNothing,
   scriptStallLeave,
   setupFlowRepo,
   writeTask,
@@ -280,7 +279,6 @@ function registerKeptLandPart1(): void {
       scriptVoidedApprove(harness);
       const runtime = await makeRuntime(repo, goal, { fake: harness });
       scriptStallLeave(harness, ["kept-void"], undefined, runtime);
-      scriptStallJudgedNothing(harness);
       const file = task("kept-void", { scope: ["feature.txt"] });
       await writeTask(runtime, file);
       writePlan(runtime, ["kept-void"]);

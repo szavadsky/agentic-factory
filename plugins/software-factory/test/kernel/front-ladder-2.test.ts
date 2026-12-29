@@ -11,7 +11,12 @@ import {
   writeTask,
 } from "./e2e-helpers.js";
 import { workCalls } from "./fake-defaults.js";
-import { trivialFront, writeClass, writePack } from "./front-ladder-helpers.js";
+import {
+  goalRuntime,
+  trivialFront,
+  writeClass,
+  writePack,
+} from "./front-ladder-helpers.js";
 import { scriptStallLeave } from "./s2-helpers.js";
 import { outcome } from "./test-env.js";
 import { promptWithFolder } from "./launch-folder-helpers.js";
@@ -102,7 +107,7 @@ function registerFrontLadderPart12(): void {
         );
         return fakeTurnResult(req);
       });
-      scriptStallLeave(harness, ["tiny"]);
+      scriptStallLeave(harness, ["tiny"], undefined, goalRuntime(goal));
 
       await expectLaunch(2, goal.repo, harness, 3);
 

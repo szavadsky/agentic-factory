@@ -7,8 +7,16 @@ import {
   fakeTurnResult,
 } from "../../src/harness/fake/index.js";
 import { contextPackRelPath } from "../../src/kernel/context-pack.js";
+import type { KernelRuntime } from "../../src/kernel/types.js";
 import { type E2EGoal, simpleTask, writeTask } from "./e2e-helpers.js";
+import { makeRuntime } from "./s2-helpers.js";
 import { outcome } from "./test-env.js";
+
+/** The goal's store for a scripted turn of a launch that owns its own runtime. */
+export function goalRuntime(goal: E2EGoal): () => Promise<KernelRuntime> {
+  return () =>
+    makeRuntime(goal.repo, "demo", {}, { prepareIntegrationCheckout: false });
+}
 
 export function writeClass(goal: E2EGoal, text: string): void {
   fs.writeFileSync(path.join(goal.goalDir, "class.yaml"), text, "utf8");

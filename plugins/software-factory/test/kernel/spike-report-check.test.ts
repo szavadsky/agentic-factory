@@ -37,7 +37,7 @@ import {
   whenTurn,
 } from "./s2-helpers.js";
 import { runDispatchScenario } from "./scenario-helpers.js";
-import { outcome } from "./test-env.js";
+import { integrated, outcome } from "./test-env.js";
 
 const spike = (slug: string) =>
   task(slug, { kind: "spike", flow: "spike", scope: ["spike area"] });
@@ -55,7 +55,7 @@ function implementTurn(
       fs.mkdirSync(path.dirname(file), { recursive: true });
       fs.writeFileSync(file, report, "utf8");
     }
-    ctx.writeOutcome(outcome({ summary }));
+    ctx.writeOutcome(integrated({ summary }));
     return fakeTurnResult(req);
   });
 }
@@ -375,7 +375,7 @@ function spikeReportCheckPart2() {
   it("parks after the gate-fix rounds run out and names the report path", async () => {
     await runDispatchScenario({
       tasks: [spike("never")],
-      script: (harness) => {
+      script: (harness, ctx) => {
         for (const n of [1, 2, 3, 4]) {
           implementTurn(
             harness,
@@ -388,7 +388,7 @@ function spikeReportCheckPart2() {
           summary: "the report is empty; the spike cannot ship",
           verdict: "reject",
         });
-        scriptStallLeave(harness, ["never"]);
+        scriptStallLeave(harness, ["never"], undefined, () => ctx.runtime);
       },
       assert: async ({ runtime }) => {
         const parked = (await stateOf(runtime)).tasks.never!;

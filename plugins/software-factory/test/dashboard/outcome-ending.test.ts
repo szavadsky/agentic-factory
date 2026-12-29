@@ -155,8 +155,11 @@ describe("dashboard task-ending outcomes", () => {
       running,
       `/api/records?q=${encodeURIComponent("outcome.ending:integrate")}`,
     );
+    // The shared fixture's own task turns end with integrate too.
     expect(byIntegrate.records.map((record) => record.id)).toEqual([
       INTEGRATE_ID,
+      "00004-i1-alpha-review-r2",
+      "00002-i1-alpha-implement-r1",
     ]);
 
     const oldStyle = await fetchJson<{ records: RecordView[] }>(

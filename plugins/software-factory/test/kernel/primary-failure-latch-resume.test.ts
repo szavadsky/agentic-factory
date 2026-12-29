@@ -317,7 +317,7 @@ async function preResolvedTargetKeepsSessionAfterConcurrentLatch(): Promise<void
       session: priorSession,
     });
 
-    expect(resumed.outcome?.status).toBe("done");
+    expect(resumed.outcome?.ending).toEqual({ ending: "integrate" });
     expect(resumed.record.session?.id).toBe("prior-a-session");
     expect(a.calls).toHaveLength(2);
     expect(a.calls[1]!.session?.id).toBe("prior-a-session");
