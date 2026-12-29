@@ -4,6 +4,7 @@
 
 - [[MachineWideSemaphores]] The semaphores of ConfigSemaphores hold across processes. Every launch, gate script, agent-run command and hand-run script of one user on one machine counts against the same maximum: a limit that only one kernel process sees does not protect the machine, because agents and people start builds and tests too.
     - A semaphore declared in the local config is shared by everything on the machine. One declared by a repo is shared by all worktrees and launches of that repo, and is separate from a semaphore of the same name in another repo.
+- [[SideBySideWork]] Several factories, and development that does not use the factory, can run in parallel on the same machine. They may share a semaphore set, and then count against the same maximums.
 - [[LeaseLifetime]] A **lease** is what a process holds while it uses capacity: one permit from each semaphore it names, plus the resources it reserves (see ResourceRequests).
     - A lease belongs to a live process. Once that process is dead, however it died, the lease is void and its capacity is free again, with no cleanup by hand. A reused process id does not keep it alive.
     - In factory code a lease is bound to a scope (RAII): it is released when the scope ends, on every path.
@@ -22,6 +23,7 @@
     - 0: agentic runs, the top tier;
     - 5: test executions;
     - +10 (10, 15): internal, for tests that override the real top-level semaphores.
+    - The tier is a field of the semaphore in config. Its default is 0 for what an agent's turn takes (overall, harness, subscription, flow step, agent) and 5 for what a gate or a script takes.
     - Acquisition through the API is atomic, all or nothing: nothing is acquired while waiting.
     - Acquiring a semaphore of a higher tier (e.g. 0) while one of a lower tier (e.g. 5) is held is a deterministic exception (a bug).
     - Acquiring at the tier of the lowest one already held is a no-op when all the requested semaphores are already held, and a deterministic exception (a bug) when it would add any.
