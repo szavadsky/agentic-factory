@@ -20,30 +20,33 @@ describe("gate-handoff-log", () => {
           fs.writeFileSync(path.join(req.cwd!, "broken.txt"), "bad\n", "utf8");
           ctx.writeOutcome(
             outcome({
+              ending: { ending: "integrate" },
               summary: "wrote broken",
               changeSummary: "add broken.txt",
             }),
           );
           return fakeTurnResult(req);
         });
-        // The first red gate goes to the decider before any fix round.
+        // The first red gate goes to the settler before any fix round.
         harness.script(
           (req, ctx) => {
             ctx.writeOutcome(
               outcome({
+                ending: { ending: "integrate" },
                 summary: "the unit gate is broken by the task",
                 verdict: "changes",
               }),
             );
             return fakeTurnResult(req);
           },
-          { when: whenTurn({ step: "decide" }) },
+          { when: whenTurn({ step: "stopped-task-settler" }) },
         );
         // The gate-fix turn makes the gate green and gives the branch a real diff.
         harness.script((req, ctx) => {
           fs.writeFileSync(path.join(req.cwd!, "fixed.txt"), "fixed\n", "utf8");
           ctx.writeOutcome(
             outcome({
+              ending: { ending: "integrate" },
               summary: "fixed the gate",
               changeSummary: "add fixed.txt",
             }),
@@ -55,6 +58,7 @@ describe("gate-handoff-log", () => {
           prompts.push(promptWithFolder(req));
           ctx.writeOutcome(
             outcome({
+              ending: { ending: "integrate" },
               summary: "approved",
               verdict: "approve",
               changeSummary: "add fixed.txt",

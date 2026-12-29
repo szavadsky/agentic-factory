@@ -200,6 +200,7 @@ describe("checker turn with PM marks", () => {
         {
           ok: true,
           outcome: outcome({
+            ending: { ending: "integrate" },
             summary: "beta shipped with risks",
             concerns: [A, B],
           }),
@@ -309,6 +310,7 @@ describe("checker concern chain", () => {
         {
           ok: true,
           outcome: outcome({
+            ending: { ending: "integrate" },
             summary: "raiser shipped with three risks",
             concerns: [A, B, C],
           }),
@@ -408,6 +410,7 @@ describe("checker concern chain", () => {
         {
           ok: true,
           outcome: outcome({
+            ending: { ending: "integrate" },
             summary: "raiser still sees the stale cache",
             concerns: [B],
           }),
@@ -424,6 +427,7 @@ describe("checker concern chain", () => {
         {
           ok: true,
           outcome: outcome({
+            ending: { ending: "integrate" },
             summary: `addressed the folded concern: ${A_TEXT}`,
             concerns: [],
           }),

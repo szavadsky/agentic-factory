@@ -2,7 +2,7 @@
 
 import { z } from "zod";
 import type { ModelRef } from "../../harness/types.js";
-import type { GoalDecision, TaskKind, TaskPhase, TaskStatus } from "./tasks.js";
+import type { VerdictEditDelta } from "../verdict-edit-types.js";
 import type {
   CicdConcernKind,
   ConcernId,
@@ -10,7 +10,7 @@ import type {
   ReviewVerdict,
 } from "./outcome.js";
 import type { ParkEvidence } from "./records.js";
-import type { VerdictEditDelta } from "../verdict-edit-types.js";
+import type { GoalDecision, TaskKind, TaskPhase, TaskStatus } from "./tasks.js";
 
 /**
  * A park or failure cause, closed by `kind`: the kernel switches on it and
@@ -33,7 +33,10 @@ export const causeKindSchema = z.enum([
   "integration-moved",
   "budget",
   "steer",
+  "already-done",
   "blocked",
+  "moot",
+  "do-not-integrate",
   "failed",
   "refused",
   "invalid-outcome",
@@ -85,7 +88,7 @@ export interface StepLaunches {
 
 /**
  * A mechanical signal a turn raised instead of parking it in the kernel: the
- * decider turn reads it, the branch and the checks log, then decides through
+ * settler turn reads it, the branch and the checks log, then decides through
  * its outcome. `evidence` is the sentence the park would have carried.
  */
 export interface PendingSignal {
@@ -99,6 +102,8 @@ export interface TaskState {
   epic?: string;
   /** The task file's plan start sequence, copied so dispatch orders ready work across epics. */
   order?: number;
+  /** Normalized ordinal of `order` among the plan's distinct finite orders, for lease priority. */
+  orderRank?: number;
   /** The task file's milestone, copied so dep consumers resolve milestone deps from state. */
   milestone?: string;
   /** The task's dependency edges, copied so dispatch can order ready work. */
@@ -136,11 +141,13 @@ export interface TaskState {
   gateFix?: boolean;
   /** True when this gate-fix turn is the last allowed fix turn before red gates park. */
   gateLastCall?: boolean;
-  /** decide calls this revision ended; the dispatch last-call flag reads it. */
-  decideCalls?: number;
-  /** A mechanical signal awaiting its decide turn; the next action is `decide`. */
+  /** settler calls this revision ended; the dispatch last-call flag reads it. */
+  settlerCalls?: number;
+  /** A mechanical signal awaiting its settler turn; the next action is `stopped-task-settler`. */
   pendingSignal?: PendingSignal;
-  /** The verdict-edit delta this task carries into its next decide turn. */
+  /** Set after a refused sync is settled: the refused sync stays skipped through non-authoring turns and the next authoring turn's pre-step until an authoring turn has run to clear it. */
+  syncRetry?: boolean;
+  /** The verdict-edit delta this task carries into its next settler turn. */
   verdictEdit?: VerdictEditDelta;
 }
 

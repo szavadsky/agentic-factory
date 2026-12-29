@@ -17,7 +17,8 @@ import {
 import { outcome } from "./test-env.js";
 
 const KERNEL = { name: "Kernel Test", email: "kernel@test" };
-const done = (summary: string) => outcome({ summary, changeSummary: summary });
+const done = (summary: string) =>
+  outcome({ ending: { ending: "integrate" }, summary, changeSummary: summary });
 
 async function runStep(
   runtime: KernelRuntime,
@@ -200,6 +201,7 @@ async function turnSyncsToAdvancedHead(): Promise<void> {
       probe.sawMerged = fs.existsSync(path.join(req.cwd!, "merged-since.txt"));
       ctx.writeOutcome(
         outcome({
+          ending: { ending: "integrate" },
           summary: "alpha approved",
           verdict: "approve",
           changeSummary: "add alpha.txt",
@@ -333,6 +335,7 @@ async function redAfterMergeGetsFixTurn(): Promise<void> {
       (req, ctx) => {
         ctx.writeOutcome(
           outcome({
+            ending: { ending: "integrate" },
             summary: "delta needs changes",
             qa: { verdict: "changes", findings: ["delta.txt:1 needs v2"] },
           }),
@@ -365,7 +368,7 @@ async function redAfterMergeGetsFixTurn(): Promise<void> {
     expect(red?.checks?.some((check) => check.name === "red")).toBe(true);
     const waiting = (await deriveState(runtime)).tasks.delta!;
     expect(waiting.gateFix).toBeUndefined();
-    expect(waiting.phase).toBe("decide");
+    expect(waiting.phase).toBe("stopped-task-settler");
     expect(waiting.pendingSignal?.kind).toBe("gates");
 
     // The red buys one extra dev turn; it adds the file the gate expects and
@@ -375,15 +378,16 @@ async function redAfterMergeGetsFixTurn(): Promise<void> {
       (req, ctx) => {
         ctx.writeOutcome(
           outcome({
+            ending: { ending: "integrate" },
             summary: "the merged red is broken by the task branch",
             verdict: "changes",
           }),
         );
         return fakeTurnResult(req);
       },
-      { when: whenTurn({ step: "decide" }) },
+      { when: whenTurn({ step: "stopped-task-settler" }) },
     );
-    await runStep(runtime, delta, "decide");
+    await runStep(runtime, delta, "stopped-task-settler");
     harness.script((req, ctx) => {
       fs.writeFileSync(path.join(req.cwd!, "f.txt"), "fixed\n", "utf8");
       fs.writeFileSync(path.join(req.cwd!, "delta.txt"), "delta v3\n", "utf8");
@@ -432,6 +436,7 @@ async function fixConflictResolvesInTurn(): Promise<void> {
       (req, ctx) => {
         ctx.writeOutcome(
           outcome({
+            ending: { ending: "integrate" },
             summary: "gamma needs changes",
             qa: { verdict: "changes", findings: ["gamma.txt:1 needs v2"] },
           }),

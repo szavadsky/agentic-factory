@@ -1,7 +1,6 @@
 import { expect } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
-import { setTimeout as sleep } from "node:timers/promises";
 import { FakeHarness, fakeTurnResult } from "../../src/harness/fake/index.js";
 import type { LiveTurn } from "../../src/harness/types.js";
 import { postSteer } from "../../src/kernel/mailbox.js";
@@ -18,8 +17,7 @@ import { outcome } from "./test-env.js";
 import { promptWithFolder } from "./launch-folder-helpers.js";
 
 export const WATCH_TICK_MS = 20;
-const DEBOUNCE_SECONDS = 0.03;
-export const SETTLE_WAIT_MS = 120;
+export const DEBOUNCE_SECONDS = 0.03;
 
 export { deferred } from "./helpers.js";
 
@@ -78,12 +76,12 @@ export function scriptUrgentPm(
   runtime: KernelRuntime,
   {
     text,
-    wait = false,
+    waitForWatch,
     afterWait,
     done,
   }: {
     text: string;
-    wait?: boolean;
+    waitForWatch?: () => Promise<void>;
     afterWait?: () => Promise<void> | void;
     done: () => void;
   },
@@ -92,8 +90,8 @@ export function scriptUrgentPm(
     async (req, ctx) => {
       expect(promptWithFolder(req)).toContain("s1");
       await postSteer(runtime.store, "s2", `---\nurgent: true\n---\n${text}`);
-      if (wait) {
-        await sleep(SETTLE_WAIT_MS);
+      if (waitForWatch) {
+        await waitForWatch();
         await afterWait?.();
       }
       fs.appendFileSync(

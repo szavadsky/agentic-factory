@@ -42,6 +42,7 @@ function writeRepoGateConfig(
     command: string;
     semaphore: { name: string; max: number };
     env?: Record<string, string>;
+    includeTestsGate?: boolean;
   },
 ): string {
   fs.mkdirSync(path.join(repoDir, ".factory"), { recursive: true });
@@ -59,6 +60,16 @@ function writeRepoGateConfig(
           timeoutSec: 30,
           ...(options.env ? { env: options.env } : {}),
         },
+        ...(options.includeTestsGate
+          ? [
+              {
+                id: "tests",
+                command: "true",
+                semaphores: [options.semaphore.name],
+                timeoutSec: 30,
+              },
+            ]
+          : []),
       ],
     }),
   );
@@ -253,7 +264,6 @@ while (!fs.existsSync(${JSON.stringify(release)})) await Bun.sleep(20);
   it("run-tests.ts takes repo-scoped tests-gate from config and nests under the kernel gate", async () => {
     const dir = makeTempDir("runner-repo-nest-");
     const dbPath = path.join(dir, "leases.sqlite");
-    const slotDir = path.join(dir, "slots");
     const configPath = path.join(dir, ".factory", "repo.yaml");
     const probe = path.join(dir, "probe.test.ts");
     fs.writeFileSync(
@@ -276,10 +286,9 @@ it("sees the outer repo-scoped tests-gate hold", () => {
       command: `${shellQuote(process.execPath)} ${shellQuote(RUNNER)} probe.test.ts`,
       semaphore: { name: "tests-gate", max: 1 },
       env: {
-        FACTORY_TEST_SLOTS: "1",
-        FACTORY_SLOT_WAIT_SEC: "2",
-        FACTORY_TEST_SLOT_DIR: slotDir,
+        FACTORY_TESTS_GATE_WAIT_SEC: "2",
       },
+      includeTestsGate: true,
     });
 
     const checks = await withLeaseDb(dbPath, async () =>
@@ -292,7 +301,6 @@ it("sees the outer repo-scoped tests-gate hold", () => {
   it("run-tests.ts uses repo declaration scope: another repo's hold does not block it", async () => {
     const root = makeTempDir("runner-repo-isolation-");
     const dbPath = path.join(root, "leases.sqlite");
-    const slotDir = path.join(root, "slots");
     const repoA = path.join(root, "repo-a");
     const repoB = path.join(root, "repo-b");
     fs.mkdirSync(repoA);
@@ -304,11 +312,13 @@ it("sees the outer repo-scoped tests-gate hold", () => {
       gateId: "unused-a",
       command: "true",
       semaphore: { name: "tests-gate", max: 1 },
+      includeTestsGate: true,
     });
     writeRepoGateConfig(repoB, {
       gateId: "unused-b",
       command: "true",
       semaphore: { name: "tests-gate", max: 1 },
+      includeTestsGate: true,
     });
     const hold = await acquireLease(
       {
@@ -328,9 +338,7 @@ it("sees the outer repo-scoped tests-gate hold", () => {
     const env = {
       ...process.env,
       FACTORY_LEASE_DB: dbPath,
-      FACTORY_TEST_SLOTS: "1",
-      FACTORY_SLOT_WAIT_SEC: "0.4",
-      FACTORY_TEST_SLOT_DIR: slotDir,
+      FACTORY_TESTS_GATE_WAIT_SEC: "0.4",
       FACTORY_LEASE_TOKEN: "",
       FACTORY_LEASE_FILE: "",
     };
@@ -364,6 +372,13 @@ it("sees the outer repo-scoped tests-gate hold", () => {
       yaml.stringify({
         baseBranch: "main",
         semaphores: [{ name: "tests-gate", max: 1 }],
+        gates: [
+          {
+            id: "tests",
+            command: "true",
+            semaphores: ["tests-gate"],
+          },
+        ],
       }),
     );
     const hold = await acquireLease(
@@ -384,15 +399,14 @@ it("sees the outer repo-scoped tests-gate hold", () => {
     try {
       const result = spawnSync(
         process.execPath,
-        [GATES_TS, path.join(dir, "pkg"), "typecheck"],
+        [GATES_TS, path.join(dir, "pkg"), "tests"],
         {
           cwd: dir,
           encoding: "utf8",
           env: {
             ...process.env,
             FACTORY_LEASE_DB: dbPath,
-            FACTORY_TEST_SLOTS: "1",
-            FACTORY_SLOT_WAIT_SEC: "0.4",
+            FACTORY_TESTS_GATE_WAIT_SEC: "0.4",
             FACTORY_LEASE_TOKEN: "",
             FACTORY_LEASE_FILE: "",
           },

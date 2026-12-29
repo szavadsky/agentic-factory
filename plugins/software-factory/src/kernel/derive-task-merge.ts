@@ -4,22 +4,22 @@
  */
 import { formatCause } from "./cause.js";
 import { mergeGateNames, redChecksText } from "./derive-task-facts.js";
-import type { ReduceContext, ReduceState } from "./derive-types.js";
 import {
   clearEmptyFixStreak,
   raisePendingSignal,
 } from "./derive-task-state.js";
-import { attributedFailures } from "./gates.js";
+import type { ReduceContext, ReduceState } from "./derive-types.js";
 import {
   gateAdjudicationCoverage,
   latestGateAdjudications,
 } from "./gate-adjudication.js";
+import { attributedFailures } from "./gates.js";
 import { checksFixLimit, isLastChecksFixCall } from "./review.js";
 import type { Cause, StepRecord } from "./types.js";
 
 /**
  * A merge outcome: done, a gate fix, a conflict's resolve turn, or the
- * decider's signal — a landing failure never parks mechanically.
+ * settler's signal — a landing failure never parks mechanically.
  */
 export function applyMerge(
   context: ReduceContext,
@@ -67,7 +67,7 @@ export function applyMerge(
   }
 }
 
-/** A red merge's gate fix: one fix turn, then the signal the decider answers. */
+/** A red merge's gate fix: one fix turn, then the signal the settler answers. */
 function applyMergeGates(
   context: ReduceContext,
   state: ReduceState,
@@ -116,7 +116,7 @@ function applyMergeGates(
     return;
   }
   // The merged result is still red after its gate fix: the goal branch the task
-  // would land on is red. The decider retries the landing, grants a fix or parks.
+  // would land on is red. The settler retries the landing, grants a fix or parks.
   state.gateFailure = redChecksText(rec) ?? cause.detail;
   const names = [...mergeGateNames(rec)].sort();
   state.gateRed = names.length > 0 ? names : undefined;
@@ -134,7 +134,7 @@ function applyMergeGates(
   state.pendingChecks = null;
 }
 
-/** A conflict either gets the flow's single resolve turn or the decider's call. */
+/** A conflict either gets the flow's single resolve turn or the settler's call. */
 function applyMergeConflict(
   context: ReduceContext,
   state: ReduceState,
@@ -144,7 +144,7 @@ function applyMergeConflict(
   if (state.resolveRan || !resolveStep) {
     // The one resolve turn already ran for this merge attempt, or the flow
     // config has no resolve step: a retry cannot settle it mechanically, so the
-    // decider judges whether the branch still ships, needs a fix, or parks.
+    // settler judges whether the branch still ships, needs a fix, or parks.
     raisePendingSignal(
       state,
       {

@@ -21,6 +21,7 @@ import {
   writePipelineScript,
 } from "./dev-cicd-dispatch-helpers.js";
 import { task } from "./helpers.js";
+import { promptWithFolder } from "./launch-folder-helpers.js";
 import {
   cleanupFlowRepo,
   makeRuntime,
@@ -28,7 +29,6 @@ import {
   writeTask,
 } from "./s2-helpers.js";
 import { outcome } from "./test-env.js";
-import { promptWithFolder } from "./launch-folder-helpers.js";
 
 describe("dev CI/CD concern pipeline and spike dispatch", () => {
   const reposToClean: ReturnType<typeof setupFlowRepo>["repo"][] = [];
@@ -147,7 +147,12 @@ printf 'outcome: %s\\nsummary: resolved as %s\\n' ${JSON.stringify(closingOutcom
               const reportPath = path.join(req.cwd!, spikeReportPath("spk"));
               fs.mkdirSync(path.dirname(reportPath), { recursive: true });
               fs.writeFileSync(reportPath, "# Finding\n\nSpike ok.\n", "utf8");
-              ctx.writeOutcome(outcome({ summary: "spk implemented" }));
+              ctx.writeOutcome(
+                outcome({
+                  summary: "spk implemented",
+                  ending: { ending: "integrate" },
+                }),
+              );
               return fakeTurnResult(req);
             }
             if (slug === "dev-raise" && step === "implement") {
@@ -159,6 +164,7 @@ printf 'outcome: %s\\nsummary: resolved as %s\\n' ${JSON.stringify(closingOutcom
               );
               ctx.writeOutcome(
                 outcome({
+                  ending: { ending: "integrate" },
                   summary: `${slug} implemented`,
                   changeSummary: `add ${slug}.txt`,
                   cicdConcern: {

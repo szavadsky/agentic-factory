@@ -162,12 +162,13 @@ describe("CLI stop-file scenario", () => {
         (req, ctx) => {
           fs.writeFileSync(path.join(goalDir, "STOP"), "pause\n", "utf8");
           fs.writeFileSync(path.join(req.cwd!, "a.txt"), "a\n", "utf8");
-          ctx.writeOutcome(
-            outcome({
-              summary: "a implemented",
-              changeSummary: "a implemented",
-            }),
-          );
+          ctx.writeOutcome({
+            ending: { ending: "integrate" },
+            summary: "a implemented",
+            changeSummary: "a implemented",
+            concerns: [],
+            forward: [],
+          });
           return fakeTurnResult(req);
         },
         { when: (req) => fakeTurnIdentity(req).step === "implement" },
@@ -322,12 +323,13 @@ describe("CLI wait-and-retry infra mode", () => {
       harness.script(
         (req, ctx) => {
           fs.writeFileSync(path.join(req.cwd!, "a.txt"), "a\n", "utf8");
-          ctx.writeOutcome(
-            outcome({
-              summary: "a implemented",
-              changeSummary: "a implemented",
-            }),
-          );
+          ctx.writeOutcome({
+            ending: { ending: "integrate" },
+            summary: "a implemented",
+            changeSummary: "a implemented",
+            concerns: [],
+            forward: [],
+          });
           return fakeTurnResult(req);
         },
         {
@@ -338,22 +340,27 @@ describe("CLI wait-and-retry infra mode", () => {
       );
       harness.script(
         (req, ctx) => {
-          ctx.writeOutcome(
-            outcome({ summary: "qa ok", qa: { verdict: "accept" } }),
-          );
+          ctx.writeOutcome({
+            ending: { ending: "integrate" },
+            summary: "qa ok",
+            qa: { verdict: "accept", findings: [] },
+            concerns: [],
+            forward: [],
+          });
           return fakeTurnResult(req);
         },
         { when: (req) => fakeTurnIdentity(req).step === "qa" },
       );
       harness.script(
         (req, ctx) => {
-          ctx.writeOutcome(
-            outcome({
-              summary: "approved",
-              verdict: "approve",
-              changeSummary: "approved a",
-            }),
-          );
+          ctx.writeOutcome({
+            ending: { ending: "integrate" },
+            summary: "approved",
+            verdict: "approve",
+            changeSummary: "approved a",
+            concerns: [],
+            forward: [],
+          });
           return fakeTurnResult(req);
         },
         { when: (req) => fakeTurnIdentity(req).step === "review" },

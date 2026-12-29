@@ -24,13 +24,7 @@ import type {
   StatusSteer,
   SteerState,
 } from "./status-triage-types.js";
-export type {
-  StatusMailbox,
-  StatusOpenConcern,
-  StatusSteer,
-  StatusStop,
-  SteerState,
-} from "./status-triage-types.js";
+export type { StatusMailbox, StatusStop } from "./status-triage-types.js";
 
 /** The latest record that raised each concern fingerprint, for the dashboard's link. */
 function concernRecords(records: readonly StepRecord[]): Map<string, string> {

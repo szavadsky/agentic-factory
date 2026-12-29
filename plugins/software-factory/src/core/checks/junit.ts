@@ -86,7 +86,7 @@ function collectCases(
 
 /**
  * Reads one JUnit report, whatever runner wrote it. Throws a `SyntaxError` on a
- * malformed document: the tests-gate runner reports the red from its own lines
+ * malformed document: the test gate runner reports the red from its own lines
  * instead of using the report to name failures.
  */
 export function parseJunit(xml: string): ParsedJunit {

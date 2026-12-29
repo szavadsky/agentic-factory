@@ -215,6 +215,7 @@ export function scriptTwoRepoGoal(
         }
         ctx.writeOutcome(
           outcome({
+            ending: { ending: "integrate" },
             summary: "implemented alpha in both repos",
             changeSummary: "add alpha.txt in both repos",
           }),
@@ -224,6 +225,7 @@ export function scriptTwoRepoGoal(
       if (step === "review") {
         ctx.writeOutcome(
           outcome({
+            ending: { ending: "integrate" },
             summary: "approved",
             verdict: "approve",
             changeSummary: "add alpha.txt in both repos",

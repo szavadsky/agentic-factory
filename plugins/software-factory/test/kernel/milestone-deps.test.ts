@@ -105,7 +105,7 @@ function depFindingsPart(): void {
         slug: "probe",
         step: "implement",
         outcome: {
-          status: "done",
+          ending: { ending: "integrate" },
           summary: "cursor wins",
           concerns: [],
           forward: [],

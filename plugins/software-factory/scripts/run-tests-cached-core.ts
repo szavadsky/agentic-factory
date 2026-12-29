@@ -1,7 +1,7 @@
 /**
  * The pure decisions behind `scripts/run-tests-cached.ts`: the turbo inputs
  * one suite keys on, the cache outcome and worker count parsed from runner
- * output, the suite resolution, and the slot-refusal and settlement
+ * output, the suite resolution, and the gate-refusal and settlement
  * records. Split out so the tests pin them by direct call instead of a
  * turbo round-trip each.
  */
@@ -12,6 +12,9 @@ import { walkFiles } from "../src/core/files.js";
 import { hostOs } from "../src/core/os/index.js";
 import type { RunCacheState } from "../src/kernel/run-conditions-types.js";
 import type { TestSuite } from "../src/core/test-suites.js";
+import { TESTS_GATE_REFUSAL_KIND } from "./gate-lease-env.js";
+
+export { TESTS_GATE_REFUSAL_KIND };
 
 /** Files and trees every suite's result depends on. */
 const SHARED_INPUTS = [
@@ -146,18 +149,20 @@ export function resolveSuite(
       };
 }
 
-/**
- * The record kind a slot-admission refusal writes (`scripts/run-tests.ts`,
- * admission); anything else is not a refusal record.
- */
-export const SLOT_REFUSAL_KIND = "host-test-slot-timeout";
+/** The parsed fields of a fresh tests-gate lease refusal record. */
+export type GateRefusalRecord = {
+  holders: string[];
+  detail?: string;
+  token?: string;
+};
 
 /**
- * Holder lines from a fresh slot-refusal record, or undefined when the text
- * is not a well-formed one: a garbled record must not pass for an admission
- * failure. An empty holder list is well-formed (no holder could be named).
+ * The fields from a fresh tests-gate lease refusal record, or undefined when
+ * the text is not a well-formed one: a garbled record must not pass for an
+ * admission failure. An empty holder list is well-formed (no holder could be
+ * named), and `detail` carries an optional diagnostic string.
  */
-export function slotRefusalHolders(text: string): string[] | undefined {
+export function gateRefusalRecord(text: string): GateRefusalRecord | undefined {
   let parsed: unknown;
   try {
     parsed = JSON.parse(text);
@@ -165,15 +170,37 @@ export function slotRefusalHolders(text: string): string[] | undefined {
     return undefined;
   }
   if (typeof parsed !== "object" || parsed === null) return undefined;
-  const record = parsed as { kind?: unknown; holders?: unknown };
-  if (record.kind !== SLOT_REFUSAL_KIND) return undefined;
+  const record = parsed as {
+    kind?: unknown;
+    holders?: unknown;
+    detail?: unknown;
+    token?: unknown;
+  };
+  if (record.kind !== TESTS_GATE_REFUSAL_KIND) return undefined;
   if (
     !Array.isArray(record.holders) ||
     record.holders.some((holder) => typeof holder !== "string")
   ) {
     return undefined;
   }
-  return record.holders;
+  if (record.detail !== undefined && typeof record.detail !== "string") {
+    return undefined;
+  }
+  return {
+    holders: record.holders,
+    ...(record.detail === undefined ? {} : { detail: record.detail }),
+    ...(typeof record.token === "string" ? { token: record.token } : {}),
+  };
+}
+
+/**
+ * Holder lines from a fresh tests-gate lease refusal record, or undefined when
+ * the text is not a well-formed one: a garbled record must not pass for an
+ * admission failure. An empty holder list is well-formed (no holder could be
+ * named).
+ */
+export function gateRefusalHolders(text: string): string[] | undefined {
+  return gateRefusalRecord(text)?.holders;
 }
 
 /** The record kind a sweep-settlement failure writes when it is unresolved. */

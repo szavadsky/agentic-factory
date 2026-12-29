@@ -12,14 +12,14 @@ import { reloadConfigsIfChanged } from "./config-reload.js";
 import { latchFailedTier, resolveTurn } from "./flow-context.js";
 import type { TurnTarget } from "./flow-types.js";
 import { isInfraCheck, newGateFailures, runGates } from "./gates.js";
+import { clearHostEpoch } from "./infra-fingerprint.js";
+import type { HostFaultVerdict } from "./infra-fingerprint-types.js";
 import {
   clearInfraStamps,
   infraStopCause,
   infraStopDetails,
   markInfraGates,
 } from "./infra-gates.js";
-import { clearHostEpoch } from "./infra-fingerprint.js";
-import type { HostFaultVerdict } from "./infra-fingerprint-types.js";
 import type {
   ApplyOptions,
   Decision,
@@ -28,6 +28,7 @@ import type {
 import { loadPrompts } from "./prompts.js";
 import { scriptMeta } from "./record.js";
 import { resolveRoleAlias } from "./role-alias.js";
+import { carrySemaphoresAcrossReload } from "./semaphores.js";
 import type { KernelRuntime } from "./types.js";
 
 /** `fallback` moves the task's fix step; its first configured agent step owns it. */
@@ -99,6 +100,8 @@ function reloadConfigs(runtime: KernelRuntime): void {
       ? { subscriptionUse: limits.subscriptionUse }
       : {}),
   });
+  // Carry the live in-process semaphore pool across the reload so current holders keep counting.
+  carrySemaphoresAcrossReload(runtime.configs, configs);
   runtime.configs = configs;
   runtime.limits = toLimits(configs);
   runtime.prompts = loadPrompts(configs.process, target, {
@@ -124,7 +127,10 @@ async function retryAfterFix(opts: ApplyOptions): Promise<HandlingResult> {
       },
     };
   }
-  const fresh = await runGates(opts.runtime, opts.worktree, { only: names });
+  const fresh = await runGates(opts.runtime, opts.worktree, {
+    only: names,
+    leasePriority: opts.leasePriority,
+  });
   markInfraGates(fresh);
   const byName = new Map(fresh.map((check) => [check.name, check]));
   const checks = opts.checks.flatMap((check) => {

@@ -1,23 +1,28 @@
 import { describe, expect, it } from "bun:test";
-import { setTimeout as sleep } from "node:timers/promises";
 import { FakeHarness } from "../../src/harness/fake/index.js";
 import { createSteerWatch } from "../../src/kernel/dispatch-watch.js";
 import { postSteer, type Steer } from "../../src/kernel/mailbox.js";
 import type { ArtifactStore, KernelRuntime } from "../../src/kernel/types.js";
+import { waitForCondition } from "../helpers/process.js";
 import { cleanupFlowRepo, makeRuntime, setupFlowRepo } from "./s2-helpers.js";
 import { inboxHas, writePlan } from "./steer-helpers.js";
+import { steerWatchObserver } from "./steer-watch-helpers.js";
 
 const WATCH_TICK_MS = 20;
 const DEBOUNCE_SECONDS = 0.03;
-const SETTLE_WAIT_MS = 300;
 
 async function watchWoke(
   store: ArtifactStore,
+  expectWake: boolean,
   opts: { deliver?: (steer: Steer) => Promise<boolean> } = {},
-): Promise<boolean> {
+): Promise<{ woke: boolean; announcedIds: string[] }> {
+  const observer = steerWatchObserver();
+  let fakeNow = 1_000;
   const watch = createSteerWatch(store, new Set(), {
     tickMs: WATCH_TICK_MS,
     debounceMs: DEBOUNCE_SECONDS * 1000,
+    now: () => fakeNow,
+    onTick: observer.onTick,
     ...opts,
   });
   let woke = false;
@@ -25,8 +30,28 @@ async function watchWoke(
     void watch.wake().then(() => {
       woke = true;
     });
-    await sleep(SETTLE_WAIT_MS);
-    return woke;
+    if (expectWake) {
+      await waitForCondition(
+        () => woke && observer.ticks.some((t) => t.announced),
+        "steer watch wake",
+        2_000,
+      );
+    } else {
+      const firstTick = await observer.waitForTick(
+        (t) => t.scanned > 0,
+        "initial steer watch tick",
+      );
+      fakeNow = firstTick.now + DEBOUNCE_SECONDS * 1000 + 1;
+      const targetNow = fakeNow;
+      await observer.waitForTick(
+        (t) => t.now >= targetNow,
+        "steer watch tick past debounce",
+      );
+    }
+    return {
+      woke,
+      announcedIds: observer.ticks.flatMap((t) => t.announcedIds),
+    };
   } finally {
     watch.stop();
   }
@@ -53,7 +78,9 @@ describe("the inbox watch's due rule", () => {
         "s-both",
         "---\nurgent: true\n---\nWe will revisit this at the next boundary.",
       );
-      expect(await watchWoke(runtime.store)).toBe(true);
+      const result = await watchWoke(runtime.store, true);
+      expect(result.woke).toBe(true);
+      expect(result.announcedIds).toEqual(["s-both"]);
     } finally {
       cleanupFlowRepo(repo);
     }
@@ -69,13 +96,14 @@ describe("the inbox watch's due rule", () => {
         "Wait for the boundary before re-planning beta.",
       );
       const delivered: string[] = [];
-      const woke = await watchWoke(runtime.store, {
+      const result = await watchWoke(runtime.store, false, {
         deliver: async (steer) => {
           delivered.push(steer.id);
           return false;
         },
       });
-      expect(woke).toBe(false);
+      expect(result.woke).toBe(false);
+      expect(result.announcedIds).toEqual([]);
       expect(delivered).toEqual([]);
       expect(inboxHas(runtime, "s-wait")).toBe(true);
     } finally {

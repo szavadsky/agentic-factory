@@ -19,6 +19,8 @@ const ALLOWLIST: Record<string, string> = {
     "test double shapes: imported only by the fake harness, never by production code",
   "src/schema-check.ts":
     "standalone schema-validation entrypoint invoked by bun, not imported by production",
+  "src/core/lease-heartbeat-worker.ts":
+    "worker-thread entrypoint loaded by URL from the lease heartbeat, not imported statically",
   "src/kernel/gate-roots.ts":
     "shared gate root resolution for the schema-check entrypoint and gate scripts, not imported by production",
   "src/harness/lsp/frontmatter.ts":

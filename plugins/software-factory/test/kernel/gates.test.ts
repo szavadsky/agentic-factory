@@ -19,7 +19,7 @@ import { runDispatchScenario } from "./scenario-helpers.js";
 import { makeTmp } from "../helpers/tmp.js";
 import { runtimeWith, task } from "./helpers.js";
 import { whenTurn } from "./s2-helpers.js";
-import { outcome } from "./test-env.js";
+import { integrated } from "./test-env.js";
 
 function check(patch: Partial<CheckResult> = {}): CheckResult {
   return {
@@ -42,7 +42,10 @@ function scriptAdvisoryTask(harness: FakeHarness): void {
     (req, ctx) => {
       fs.writeFileSync(path.join(req.cwd!, "feature.txt"), "ok\n");
       ctx.writeOutcome(
-        outcome({ summary: "added the feature", changeSummary: "add feature" }),
+        integrated({
+          summary: "added the feature",
+          changeSummary: "add feature",
+        }),
       );
       return fakeTurnResult(req);
     },
@@ -51,7 +54,7 @@ function scriptAdvisoryTask(harness: FakeHarness): void {
   harness.script(
     (req, ctx) => {
       ctx.writeOutcome(
-        outcome({
+        integrated({
           summary: "approved",
           verdict: "approve",
           changeSummary: "add feature",
@@ -254,9 +257,7 @@ describe("declared gate report failures", () => {
       const [run] = await runGates(runtimeWith(root, [gate]), root);
       expect(run!.ok).toBe(true);
       expect(run!.summary).toBe("pass; note: CTRF report is empty");
-      expect(run!.details).toMatchObject({
-        note: "CTRF report is empty",
-      });
+      expect(run!.details).toMatchObject({ note: "CTRF report is empty" });
     } finally {
       fs.rmSync(root, { recursive: true, force: true });
     }
@@ -336,9 +337,7 @@ describe("per-gate walls", () => {
     expect(
       gateTimeoutSec(declaredGate({ id: "tests", timeoutSec: 1800 })),
     ).toBe(1800);
-    expect(gateTimeoutSec(declaredGate({ id: "typecheck" }))).toBe(
-      GATE_TIMEOUT_SEC,
-    );
+    expect(gateTimeoutSec(declaredGate({ id: "x" }))).toBe(GATE_TIMEOUT_SEC);
     expect(GATE_TIMEOUT_SEC).toBe(900);
   });
 

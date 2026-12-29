@@ -298,7 +298,7 @@ describe("launch folder prepare", () => {
     secondRuntime.paths.worktreeRoot = worktrees;
     await secondRuntime.store.ensureLayout();
     secondFake.script((req, ctx) => {
-      ctx.writeOutcome({ status: "done", summary: "resumed" });
+      ctx.writeOutcome({ ending: { ending: "integrate" }, summary: "resumed" });
       return fakeTurnResult(req);
     });
     await runAgentTurn(secondRuntime, {

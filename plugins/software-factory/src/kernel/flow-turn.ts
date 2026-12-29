@@ -24,8 +24,14 @@ import {
   settleMergeTurn,
   unresolvedResolve,
 } from "./merge-conflict.js";
+import { taskLeasePriority } from "./next.js";
 import { flowStepOutcomeContract } from "./outcome.js";
 import { taskOutcomeSchema } from "./outcome-schemas.js";
+import {
+  hasOutcomeDecision,
+  isIntegrateOutcome,
+  outcomeLabel,
+} from "./task-ending.js";
 import { materialHash } from "./task-material.js";
 import type { StepRecord } from "./types.js";
 import { headTreePair, settleTaskBranches } from "./worktree.js";
@@ -193,6 +199,7 @@ export async function runTurn(
     expectation: contract.expectation,
     outcomeSchema: contract.schema,
     taskKind: task.kind,
+    leasePriority: taskLeasePriority(run.state, runtime.configs.process.flows),
     ...(contract.requireChangeSummary ? { requireChangeSummary: true } : {}),
     ...(contract.requireFindingsForChanges
       ? { requireFindingsForChanges: true }
@@ -219,8 +226,9 @@ async function settleResolveTurn(
   result: Awaited<ReturnType<typeof runTurn>>,
 ): Promise<TaskActionResult | undefined> {
   const stop = result.record.stop;
+  const hasOutcome = hasOutcomeDecision(result.outcome);
   const status = result.outcome?.status;
-  if (!status && stop?.kind === "infra") {
+  if (!hasOutcome && stop?.kind === "infra") {
     // The merge stays in flight: a retry resumes the partial resolution.
     return {
       infra: {
@@ -229,8 +237,8 @@ async function settleResolveTurn(
       },
     };
   }
-  if (!status && stop?.kind === "cancelled") return { cancelled: true };
-  if (status === "done") {
+  if (!hasOutcome && stop?.kind === "cancelled") return { cancelled: true };
+  if (isIntegrateOutcome(result.outcome)) {
     const problem = await unresolvedResolve(
       run.ensured.path,
       run.resolve!.head,
@@ -243,11 +251,11 @@ async function settleResolveTurn(
         run.runtime,
         taskMeta(run.task, run.state, run.iteration),
         makeCause("conflict", problem),
-        turnParkEvidence(run, status),
+        turnParkEvidence(run, outcomeLabel(result.outcome) ?? status),
       );
       return {};
     }
-  } else if (status || stop?.kind === "refusal") {
+  } else if (hasOutcome || stop?.kind === "refusal") {
     // The turn reported the conflict unresolvable: never leave the merge in
     // flight for the next turn to inherit.
     await abortMerge(run.ensured.path);
@@ -263,7 +271,7 @@ async function settlePendingTurn(
   if (run.tracked!.timedOut()) return undefined;
   const stop = result.record.stop;
   const resumable =
-    !result.outcome?.status &&
+    !hasOutcomeDecision(result.outcome) &&
     (stop?.kind === "infra" ||
       stop?.kind === "cancelled" ||
       stop?.kind === "truncated");
@@ -271,9 +279,9 @@ async function settlePendingTurn(
   return (await pendingMergeLanded(run)) ? undefined : {};
 }
 
-/** The outcome's verdict when it carries one, otherwise its status. */
+/** The outcome's verdict when it carries one, otherwise its ending or status. */
 function outcomeVerdict(outcome: StepRecord["outcome"]): string | undefined {
-  return outcome?.verdict ?? outcome?.status;
+  return outcomeLabel(outcome);
 }
 
 /** Post-turn: a failed turn parks with its cause; the merge states the turn may have settled are handled by the caller. */

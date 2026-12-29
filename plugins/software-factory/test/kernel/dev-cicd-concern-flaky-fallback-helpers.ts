@@ -1,5 +1,8 @@
+import { expect } from "bun:test";
+import { readPids, waitDead } from "../helpers/process.js";
 import fs from "node:fs";
 import path from "node:path";
+import { LEASE_PRIORITY_ENV } from "../../src/core/lease-priority.js";
 import { runDevPipeline } from "../../src/kernel/dev-cicd.js";
 import { recoverCicdConcern } from "../../src/kernel/dev-cicd-flaky.js";
 import type { OpenDevCicdConcern } from "../../src/kernel/types.js";
@@ -31,6 +34,7 @@ export async function setup(opts: {
   runnerExit?: number;
   gateExit?: number;
   runnerSleep?: boolean;
+  /** Simulation sleep for a slow runner, in milliseconds. */
   runnerSleepMs?: number;
   tier?: "fast" | "slow";
   runnerStderr?: readonly string[];
@@ -44,6 +48,7 @@ export async function setup(opts: {
   const { repo, goal } = flowRepo;
   const runnerLog = path.join(repo.dir, "runner.log");
   const gateLog = path.join(repo.dir, "gate.log");
+  const priorityLog = path.join(repo.dir, "runner-priority.log");
   repo.writeFile(
     ".factory/tests-gate.sh",
     [
@@ -64,8 +69,9 @@ export async function setup(opts: {
           : []),
         'import fs from "node:fs";',
         `fs.appendFileSync(${JSON.stringify(runnerLog)}, JSON.stringify({ cwd: process.cwd(), argv: process.argv.slice(2) }) + "\\n");`,
+        `fs.appendFileSync(${JSON.stringify(priorityLog)}, (process.env[${JSON.stringify(LEASE_PRIORITY_ENV)}] ?? "unset") + "\\n");`,
         (opts.runnerSleepMs ?? (opts.runnerSleep ? 30_000 : 0)) > 0
-          ? `await Bun.sleep(${opts.runnerSleepMs ?? (opts.runnerSleep ? 30_000 : 0)});`
+          ? `// simulation sleep for a slow runner\nawait Bun.sleep(${opts.runnerSleepMs ?? (opts.runnerSleep ? 30_000 : 0)});`
           : "",
         ...(opts.runnerStderr ?? ["runner red"]).map(
           (line) => `console.error(${JSON.stringify(line)});`,
@@ -79,11 +85,18 @@ export async function setup(opts: {
   repo.commit("add runner and tests");
   const runtime = await makeRuntime(repo, goal, {});
   await seedCommittedTask(repo, runtime, "dev-1");
-  return { repo, runtime, runnerLog, gateLog };
+  return { repo, runtime, runnerLog, gateLog, runnerPriorityLog: priorityLog };
 }
 
 export const readLines = (file: string): string[] =>
   fs.existsSync(file) ? fs.readFileSync(file, "utf8").trim().split("\n") : [];
+
+/** Verifies a fixture wrote at least one PID to `pidFile` and every PID exited. */
+export async function expectPidFileDead(pidFile: string): Promise<void> {
+  const pids = readPids(pidFile);
+  expect(pids.length).toBeGreaterThan(0);
+  expect(await waitDead(pids)).toEqual([]);
+}
 
 export async function runDeadlineScenario(opts: {
   kind?: string;

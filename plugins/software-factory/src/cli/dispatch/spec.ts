@@ -1,6 +1,7 @@
 /** Every CLI command and the flags each takes; dispatch's names and the help pages come from here. */
 
 import {
+  gate,
   minCores,
   minCpuPercent,
   minMemoryMb,
@@ -10,6 +11,7 @@ import {
   waitMs,
 } from "./lease-options.js";
 import {
+  acceptance,
   bigger,
   cause,
   configOnly,
@@ -36,7 +38,6 @@ import {
   runConfig,
   since,
   step,
-  acceptance,
   stopFile,
   subscriptionUse,
   usd,
@@ -81,9 +82,9 @@ and stale worktrees, then alternates one architect boundary with task dispatch.
 Launch bounds (--iterations, --plan-check-rounds, --wall-minutes, --usd,
 --subscription-use) and --on-infra default from the run config; creating the
 stop file (default <goal>/STOP) halts new agentic launches gracefully.
-Prompt-contract findings and a red pin gate warn in status; an unpromoted
-self-build tree, a missing or unreadable pin gate record, or a required prompt
-that cannot be rendered, refuses the launch.
+Prompt-contract findings and a red pin gate warn in status; a missing or
+unreadable pin gate record, or a required prompt that cannot be rendered,
+refuses the launch.
 State is derived from <artifactRoot>/<goal>/tasks and <recordsRoot>/<goal> (default <worktreeRoot>/.records/<goal>); there is no state
 file. Exit: 0 done, 1 failure, 2 blocked, 3 launch bound / stop file / promote, 130/143 signal.`,
   },
@@ -368,7 +369,8 @@ for subcommand details.`,
         summary: "Run one command under a lease and end its processes with it",
         positionals: "-- <command> [args...]",
         options: [
-          { option: semaphore, required: true },
+          { option: gate },
+          { option: semaphore },
           { option: scope },
           { option: repo },
           { option: runConfig },
@@ -378,17 +380,19 @@ for subcommand details.`,
           { option: minMemoryMb },
           { option: minCpuPercent },
         ],
-        description: `Acquires all requested semaphores atomically, runs <command> [args...] with
-inherited stdio, terminates the command's process group (POSIX) or Job Object
-(Windows) when it finishes or receives SIGINT/SIGTERM/SIGHUP, releases the
-lease, and passes through the command's exit code (128+signal on signal, 127
-when not found, 126 on permission denied). Exits 75 when --wait-ms expires.`,
+        description: `Acquires the requested semaphores and resource minimum atomically, runs <command>
+[args...] with inherited stdio, terminates the command's process group (POSIX)
+or Job Object (Windows) when it finishes or receives SIGINT/SIGTERM/SIGHUP,
+releases the lease, and passes through the command's exit code (128+signal on
+signal, 127 when not found, 126 on permission denied). Exits 75 when --wait-ms
+expires.`,
       },
       {
         name: "acquire",
         summary: "Acquire a lease owned by the calling script process",
         options: [
-          { option: semaphore, required: true },
+          { option: gate },
+          { option: semaphore },
           { option: scope },
           { option: repo },
           { option: runConfig },
@@ -399,10 +403,10 @@ when not found, 126 on permission denied). Exits 75 when --wait-ms expires.`,
           { option: minCpuPercent },
           { option: json },
         ],
-        description: `Acquires all requested semaphores for the calling script (the parent process
-of this CLI call) and prints the lease id to stdout (--json prints metadata).
-The lease stays held until \`factory lease release <id>\` runs or the calling
-script dies. Exits 75 when --wait-ms expires.`,
+        description: `Acquires the requested semaphores and resource minimum for the calling script (the
+parent process of this CLI call) and prints the lease id to stdout (--json
+prints metadata). The lease stays held until \`factory lease release <id>\` runs
+or the calling script dies. Exits 75 when --wait-ms expires.`,
       },
       {
         name: "release",
@@ -415,6 +419,7 @@ Idempotent: releasing an already-released or dead lease exits 0.`,
     ],
     description: `Gives shell, PowerShell, Python and hand-run scripts access to the same
 SQLite lease store the kernel uses (override path with FACTORY_LEASE_DB).
-Run \`factory lease <sub> --help\` for subcommand details.`,
+--gate and --semaphore are optional ways to name what a lease holds; pass at
+least one. Run \`factory lease <sub> --help\` for subcommand details.`,
   },
 ];

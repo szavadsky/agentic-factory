@@ -10,6 +10,7 @@
     - Everything a lease asks for is granted together or not at all, so two waiting processes never hold what the other needs. Waiting requests are served by priority (see ParallelPriorityKernel), then by arrival; small requests do not pass a large one forever.
 - [[ResourceRequests]] A semaphore is a maximum. A lease may also ask for a minimum: free cores, free memory, and overall CPU availability in percent. Compile and test gates have such minimums, set in config.
     - What live leases have reserved counts as used, beside the measured load: work that has just started does not show in the measurement yet.
+    - A held lease's reservation counts for one minute after its grant; after that the measured load stands for the work it started.
     - When resources are short, the request waits up to a configured limit, and status shows what it waits for. Reaching the limit is an infra failure (see InfraAgent), never a red gate.
     - A minimum that the machine can never meet is reported at pre-flight.
 - [[LeaseCli]] The factory CLI gives a lease to any script, in shell, PowerShell, Python or another language, the same way on Linux, macOS and Windows. The documentation has an example to copy for each.

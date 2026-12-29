@@ -11,14 +11,18 @@ import type {
   SignalResume,
   TerminalFact,
 } from "./derive-types.js";
-import { DECIDE_STEP, decideCallLimit } from "./pending-signal.js";
+import { launchKindOf } from "./metrics.js";
+import {
+  STOPPED_TASK_SETTLER_STEP,
+  stoppedTaskSettlerCallLimit,
+} from "./pending-signal.js";
 import {
   countLaunch,
   emptyLaunches,
   isAcceptanceStep,
   isValidateReviewStep,
 } from "./review.js";
-import { launchKindOf } from "./metrics.js";
+import { outcomeLabel } from "./task-ending.js";
 import type { Cause, PendingSignal, StepRecord } from "./types.js";
 import { verdictEditEvidence } from "./verdict-edit.js";
 
@@ -46,10 +50,11 @@ export function createReduceState(
     creationAdvance: null,
     seenCountedTurn: false,
     turns: 0,
-    decideCalls: 0,
+    settlerCalls: 0,
     resolveRan: false,
     pendingSignal: null,
     signalResume: null,
+    syncRetry: false,
     seen: new Map(),
     infraRepeatCount: 0,
     validateHasFindings: false,
@@ -69,8 +74,7 @@ export function setPark(
   state.park = cause;
   state.phase = "parked";
   const verdict =
-    rec.outcome?.verdict ??
-    rec.outcome?.status ??
+    outcomeLabel(rec.outcome) ??
     (rec.stop?.kind === "refusal" ? "refused" : undefined);
   const commit = rec.commit ?? state.commit;
   state.parkEvidence = {
@@ -123,7 +127,7 @@ export function routeResolve(
 ): void {
   state.resolveRan = true;
   state.commit = rec.commit ?? state.commit;
-  // The script resolve merge moved the tree; the next decide turn must not
+  // The script resolve merge moved the tree; the next settler turn must not
   // read that merge as its own edit.
   if (rec.ok && rec.tree !== undefined) {
     state.verdictTree = rec.tree;
@@ -162,7 +166,7 @@ export function routeResolve(
 
 /**
  * Raises a mechanical signal instead of parking: the phase the next action
- * reads becomes the decide turn, and the resume point says what an approve
+ * reads becomes the settler turn, and the resume point says what an approve
  * continues to.
  */
 export function raisePendingSignal(
@@ -172,10 +176,10 @@ export function raisePendingSignal(
 ): void {
   state.pendingSignal = signal;
   state.signalResume = resume;
-  state.phase = DECIDE_STEP;
+  state.phase = STOPPED_TASK_SETTLER_STEP;
 }
 
-/** A breached turn is the decider's to answer; evidence comes from the turn record's containment cause. */
+/** A breached turn is the settler's to answer; evidence comes from the turn record's containment cause. */
 export function raiseContainmentSignal(
   state: ReduceState,
   evidence: string,
@@ -193,7 +197,7 @@ export function raiseContainmentSignal(
 
 /**
  * Raises the verdict-edit signal for a verdict edit when the task is about to
- * land: landing stays blocked on the decide turn until the edit is judged.
+ * land: landing stays blocked on the settler turn until the edit is judged.
  */
 export function raiseVerdictEditIfLanding(state: ReduceState): void {
   if (
@@ -216,24 +220,24 @@ export function raiseVerdictEditIfLanding(state: ReduceState): void {
 }
 
 /**
- * Bounds the decide turn: once the decider has spent its call limit and the
+ * Bounds the settler turn: once the settler has spent its call limit and the
  * signal is still pending, park instead of letting the turn repeat forever.
  */
-export function settleDecideBound(
+export function applySettlerBound(
   context: ReduceContext,
   state: ReduceState,
   rec: StepRecord,
 ): void {
   const signal = state.pendingSignal;
   if (!signal || state.park || state.terminal) return;
-  const limit = decideCallLimit(context.flow);
-  if (state.decideCalls < limit) return;
+  const limit = stoppedTaskSettlerCallLimit(context.flow);
+  if (state.settlerCalls < limit) return;
   setPark(
     state,
     rec,
     makeCause(
       signal.kind,
-      `${signal.evidence}; the decider spent its ${limit} calls`,
+      `${signal.evidence}; the settler spent its ${limit} calls`,
     ),
   );
   state.pendingSignal = null;

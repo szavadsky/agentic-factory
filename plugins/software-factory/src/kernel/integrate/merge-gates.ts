@@ -2,6 +2,7 @@
 
 import { ensureWorktreeSetup } from "../../core/checks/setup.js";
 import type { CheckResult } from "../../core/checks/types.js";
+import { resolveLeasePriority } from "../../core/lease-priority.js";
 import { makeCause } from "../cause.js";
 import { clearFaultTarget, setupFaultTarget } from "../fault-policy.js";
 import {
@@ -11,9 +12,10 @@ import {
   runGates,
   stampAttribution,
 } from "../gates.js";
-import { markInfraGates } from "../infra-gates.js";
+import { markInfraGates, recoverDiskFullChecks } from "../infra-gates.js";
 import { fastTierOnly } from "../slow-fast.js";
-import { adjudicateInfraChecks, rerunGateSubset } from "../infra-verdict.js";
+import { rerunGateSubset } from "../infra-rerun.js";
+import { adjudicateInfraChecks } from "../infra-verdict.js";
 import { taskArchitect } from "../tasks.js";
 import { finishChecks, finishWithInfraError, startChecks } from "../record.js";
 import type { Cause, KernelRuntime, StepRecord, TaskFile } from "../types.js";
@@ -69,6 +71,8 @@ async function settleMergeChecks(
   mergedTree: string,
   preexisting: ReadonlySet<string>,
   scratchSlot: number,
+  leasePriority: number,
+  mergeNotes?: readonly string[],
 ): Promise<MergeChecksOutcome> {
   const meta = {
     iteration,
@@ -84,8 +88,37 @@ async function settleMergeChecks(
     ran = await runGates(runtime, gateCwd, {
       ...fastTierOnly(runtime),
       owner: task.slug,
+      leasePriority,
     });
     markInfraGates(ran);
+    const recovered = await recoverDiskFullChecks(
+      runtime,
+      gateCwd,
+      ran,
+      (targets) =>
+        runGates(runtime, gateCwd, {
+          ...fastTierOnly(runtime),
+          only: targets,
+          owner: task.slug,
+          leasePriority,
+        }),
+    );
+    ran = recovered.checks;
+    if (recovered.ownerOnly) {
+      record = await finishChecks(gate, ran, {
+        preexisting,
+        tree: mergedTree,
+      });
+      await removeMergeScratches(runtime, scratchSlot);
+      return {
+        kind: "infra",
+        infra: {
+          kind: "infra",
+          cause: "crash",
+          details: recovered.ownerOnly.message,
+        },
+      };
+    }
     if (task.advisory) ran = advisoryChecks(ran);
     ran = await rerunMergeGates(
       runtime,
@@ -94,6 +127,7 @@ async function settleMergeChecks(
       mergedTree,
       ran,
       preexisting,
+      leasePriority,
     );
     adjudicated = await adjudicateInfraChecks(
       runtime,
@@ -102,7 +136,7 @@ async function settleMergeChecks(
       gateCwd,
       ran,
       preexisting,
-      { slug: task.slug, round, lock: false },
+      { slug: task.slug, round, lock: false, leasePriority },
     );
     ran = adjudicated.checks;
     record = await finishChecks(gate, ran, {
@@ -137,6 +171,7 @@ async function settleMergeChecks(
       record.seq,
       undefined,
       scratchSlot,
+      mergeNotes,
     );
     return { kind: "failed" };
   }
@@ -152,7 +187,9 @@ export async function mergeChecks(
   landing: MergePlan,
   records: StepRecord[],
   preexisting: ReadonlySet<string>,
+  leasePriority?: number,
 ): Promise<MergeChecksOutcome> {
+  const priority = resolveLeasePriority(leasePriority);
   const scratchByRepo = new Map(landing.scratches);
   const mergedTree = await mergeTreeTuple(runtime, scratchByRepo);
   const judged = judgedMergeChecks(records, task.slug, mergedTree, preexisting);
@@ -184,6 +221,8 @@ export async function mergeChecks(
     mergedTree,
     preexisting,
     landing.scratchSlot,
+    priority,
+    landing.mergeNotes,
   );
 }
 
@@ -203,11 +242,15 @@ async function rerunMergeGates(
   tree: string,
   checks: CheckResult[],
   preexisting: ReadonlySet<string>,
+  leasePriority: number,
 ): Promise<CheckResult[]> {
   const targets = new Set(
     mergeGateFailures(checks, preexisting)
       .filter((check) => !isInfraCheck(check))
       .map((check) => check.name),
   );
-  return rerunGateSubset(runtime, gateCwd, tree, checks, targets, { meta });
+  return rerunGateSubset(runtime, gateCwd, tree, checks, targets, {
+    meta,
+    leasePriority,
+  });
 }

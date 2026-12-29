@@ -10,11 +10,12 @@ import type { Action } from "../../src/kernel/types.js";
 import { noBound } from "../helpers/consult-bound.js";
 import { scriptFix } from "./e2e-helpers.js";
 import { causeText, followUpFlow, task } from "./helpers.js";
+import { promptWithFolder } from "./launch-folder-helpers.js";
 import {
   cleanupFlowRepo,
   goalCheckout,
   makeRuntime,
-  scriptDecider,
+  scriptSettler,
   scriptStallJudgedNothing,
   scriptStallLeave,
   setupFlowRepo,
@@ -22,8 +23,7 @@ import {
   writeTask,
 } from "./s2-helpers.js";
 import { runDispatchScenario } from "./scenario-helpers.js";
-import { outcome } from "./test-env.js";
-import { promptWithFolder } from "./launch-folder-helpers.js";
+import { delivers, integrated, outcome } from "./test-env.js";
 
 const strongAliases = {
   architect: { harness: "fake", model: "fake-architect" },
@@ -47,17 +47,19 @@ async function parksAfterRedMergedGateLetsOneGatePart1(
   const harness = new FakeHarness({ id: "fake" });
   harness.script((req, ctx) => {
     fs.writeFileSync(path.join(req.cwd!, "task.txt"), "v1\n", "utf8");
-    ctx.writeOutcome(outcome({ summary: "v1", changeSummary: "add task.txt" }));
+    ctx.writeOutcome(
+      integrated({ summary: "v1", changeSummary: "add task.txt" }),
+    );
     return fakeTurnResult(req);
   });
   harness.script((req, ctx) => {
     fs.writeFileSync(path.join(req.cwd!, "task.txt"), "v2\n", "utf8");
     ctx.writeOutcome(
-      outcome({ summary: "v2", changeSummary: "update task.txt" }),
+      integrated({ summary: "v2", changeSummary: "update task.txt" }),
     );
     return fakeTurnResult(req);
   });
-  scriptDecider(harness, {
+  scriptSettler(harness, {
     summary: "the head is poisoned; keep the branch for the steward",
     verdict: "reject",
   });
@@ -98,7 +100,6 @@ async function parksAfterRedMergedGateLetsOneGatePart1(
   expect(result.reason).toBe("boundary");
 
   const records = await runtime.store.listRecords();
-
   return { harness, runtime, records };
 }
 
@@ -165,7 +166,7 @@ describe("flow data drives the steps", () => {
         harness.script((req, ctx) => {
           fs.writeFileSync(path.join(req.cwd!, "task.txt"), "draft\n", "utf8");
           ctx.writeOutcome(
-            outcome({ summary: "drafted", changeSummary: "draft task.txt" }),
+            integrated({ summary: "drafted", changeSummary: "draft task.txt" }),
           );
           return fakeTurnResult(req);
         });
@@ -177,20 +178,20 @@ describe("flow data drives the steps", () => {
             "utf8",
           );
           ctx.writeOutcome(
-            outcome({ summary: "polished", changeSummary: "polish task.txt" }),
-          );
-          return fakeTurnResult(req);
-        });
-        harness.script((req, ctx) => {
-          ctx.writeOutcome(
-            outcome({
-              summary: "approved",
-              verdict: "approve",
-              changeSummary: "approve task.txt",
+            integrated({
+              summary: "polished",
+              changeSummary: "polish task.txt",
             }),
           );
           return fakeTurnResult(req);
         });
+        harness.script(
+          delivers({
+            summary: "approved",
+            verdict: "approve",
+            changeSummary: "approve task.txt",
+          }),
+        );
       },
       assert: ({ dispatch, records, repo }) => {
         expect(dispatch.reason).toBe("boundary");
@@ -225,7 +226,7 @@ describe("just-implement", () => {
         harness.script((req, ctx) => {
           fs.writeFileSync(path.join(req.cwd!, "task.txt"), "done\n", "utf8");
           ctx.writeOutcome(
-            outcome({
+            integrated({
               summary: "implemented directly",
               changeSummary: "add task.txt",
               concerns: [
@@ -392,35 +393,24 @@ describe("fix-turn no-progress debounce", () => {
         harness.script((req, ctx) => {
           fs.writeFileSync(path.join(req.cwd!, "task.txt"), "v1\n", "utf8");
           ctx.writeOutcome(
-            outcome({ summary: "v1", changeSummary: "add task.txt" }),
+            integrated({ summary: "v1", changeSummary: "add task.txt" }),
           );
           return fakeTurnResult(req);
         });
         harness.script(
-          (req, ctx) => {
-            ctx.writeOutcome(
-              outcome({
-                summary: "lint may be the task's; fix round",
-                verdict: "changes",
-              }),
-            );
-            return fakeTurnResult(req);
-          },
-          { when: whenTurn({ step: "decide" }) },
+          delivers({
+            summary: "lint may be the task's; fix round",
+            verdict: "changes",
+          }),
+          { when: whenTurn({ step: "stopped-task-settler" }) },
         );
-        harness.script((req, ctx) => {
-          ctx.writeOutcome(
-            outcome({ summary: "no change 1", changeSummary: "no change" }),
-          );
-          return fakeTurnResult(req);
-        });
-        harness.script((req, ctx) => {
-          ctx.writeOutcome(
-            outcome({ summary: "no change 2", changeSummary: "no change" }),
-          );
-          return fakeTurnResult(req);
-        });
-        scriptDecider(harness, {
+        harness.script(
+          delivers({ summary: "no change 1", changeSummary: "no change" }),
+        );
+        harness.script(
+          delivers({ summary: "no change 2", changeSummary: "no change" }),
+        );
+        scriptSettler(harness, {
           summary: "empty fix twice, still red",
           verdict: "reject",
         });
@@ -441,12 +431,14 @@ describe("fix-turn no-progress debounce", () => {
         expect(trees.size).toBe(1);
         expect(checks[0]!.tree).toBe([...trees][0]);
         expect(
-          records.some((r) => r.slug === "task" && r.step === "decide"),
+          records.some(
+            (r) => r.slug === "task" && r.step === "stopped-task-settler",
+          ),
         ).toBe(true);
-        const deciderPrompt = harness.calls
+        const settlerPrompt = harness.calls
           .map((call) => promptWithFolder(call) ?? "")
           .find((prompt) => prompt.includes("empty-diff"));
-        expect(deciderPrompt).toBeDefined();
+        expect(settlerPrompt).toBeDefined();
         expect(state.tasks.task!.status).toBe("parked");
       },
     });
@@ -460,26 +452,21 @@ describe("fix-turn no-progress debounce", () => {
         harness.script((req, ctx) => {
           fs.writeFileSync(path.join(req.cwd!, "task.txt"), "v1\n", "utf8");
           ctx.writeOutcome(
-            outcome({ summary: "v1", changeSummary: "add task.txt" }),
+            integrated({ summary: "v1", changeSummary: "add task.txt" }),
           );
           return fakeTurnResult(req);
         });
         harness.script(
-          (req, ctx) => {
-            ctx.writeOutcome(
-              outcome({
-                summary: "lint may be the task's; fix round",
-                verdict: "changes",
-              }),
-            );
-            return fakeTurnResult(req);
-          },
-          { when: whenTurn({ step: "decide" }) },
+          delivers({
+            summary: "lint may be the task's; fix round",
+            verdict: "changes",
+          }),
+          { when: whenTurn({ step: "stopped-task-settler" }) },
         );
         harness.script((req, ctx) => {
           fs.writeFileSync(path.join(req.cwd!, "fixed.txt"), "fixed\n", "utf8");
           ctx.writeOutcome(
-            outcome({ summary: "fixed", changeSummary: "add fixed.txt" }),
+            integrated({ summary: "fixed", changeSummary: "add fixed.txt" }),
           );
           return fakeTurnResult(req);
         });

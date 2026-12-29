@@ -9,9 +9,11 @@ import { devCicdGateCatalog } from "../dev-cicd-gates.js";
 import { preexistingWithLedger } from "../gate-identity-ledger.js";
 import { integrationExclusive } from "../integration-lock.js";
 import { taskMeta } from "../flow-meta.js";
+import { taskLeasePriority } from "../next.js";
 import { appendFinish, finishWithInfraError, scriptMeta } from "../record.js";
 import { taskArchitect } from "../tasks.js";
 import type {
+  Cause,
   KernelRuntime,
   StepRecord,
   TaskFile,
@@ -23,7 +25,11 @@ import {
   releaseMergeScratchSlot,
   removeMergeScratches,
 } from "../worktree.js";
-import { IntegrationMovedError, refMoveAndSync } from "./merge.js";
+import {
+  IntegrationMovedError,
+  refMoveAndSync,
+  withMergeNotes,
+} from "./merge.js";
 import { mergePlanStale, rollbackRefMoves } from "./landing-journal.js";
 import { squashTaskBranches, taskBranchAhead } from "./landing.js";
 import { recoverOpenMerge } from "./landing-recovery.js";
@@ -35,6 +41,16 @@ import type {
   MergePlan,
   MergeResult,
 } from "./types.js";
+
+/** Combines a skip cause and merge notes into a single note cause, if any. */
+function mergeNoteCause(
+  skipCause: Cause | undefined,
+  notes: readonly string[] | undefined,
+): Cause | undefined {
+  if (!notes?.length) return skipCause;
+  const details = [skipCause?.detail, ...notes].filter(Boolean).join("; ");
+  return makeCause("note", details);
+}
 
 /**
  * Serial squash-merge queue. The squash commit is built and gated in a scratch
@@ -51,6 +67,7 @@ async function landMergedTask(
   checked: Extract<MergeChecksOutcome, { kind: "ok" }>,
 ): Promise<void> {
   const { checks, skipCause, testRuntimesFrom } = checked;
+  const mergeNotes = landing.mergeNotes;
   const turn = await runtime.store.startRecord({
     ...scriptMeta(iteration, "merge", {
       slug: task.slug,
@@ -82,12 +99,13 @@ async function landMergedTask(
           ? `; could not roll back: ${failedRepos.join(", ")}`
           : ""
       }`;
+      const failure =
+        err instanceof IntegrationMovedError
+          ? makeCause("integration-moved", `${err.detail}${note}`)
+          : makeCause("merge-failed", `${errorMessage(err)}${note}`);
       await turn.finish({
         ok: false,
-        cause:
-          err instanceof IntegrationMovedError
-            ? makeCause("integration-moved", `${err.detail}${note}`)
-            : makeCause("merge-failed", `${errorMessage(err)}${note}`),
+        cause: withMergeNotes(failure, mergeNotes),
         refMoves: [],
       });
     } catch (rollbackErr) {
@@ -96,12 +114,13 @@ async function landMergedTask(
     }
     return;
   }
+  const cause = mergeNoteCause(skipCause, mergeNotes);
   await turn.finish({
     ok: true,
     commit: landing.commit,
     refMoves: landing.refMoves,
     checks,
-    ...(skipCause ? { cause: skipCause } : {}),
+    ...(cause ? { cause } : {}),
     ...(testRuntimesFrom !== undefined ? { testRuntimesFrom } : {}),
   });
 }
@@ -239,6 +258,10 @@ async function landingPlanOrSettled(
       runtime.repoPaths.map((p) => p.goalCheckout),
       taskMeta(task, state, iteration),
       task,
+      undefined,
+      planned.mergeNotes?.length
+        ? makeCause("note", planned.mergeNotes.join("; "))
+        : undefined,
     );
     await reclaimTaskTree(runtime, task.slug);
     return undefined;
@@ -340,6 +363,10 @@ async function mergeTaskAttempts(
       landing,
       records,
       preexisting,
+      taskLeasePriority(
+        { ...state, started: true, phase: "merge" },
+        runtime.configs.process.flows,
+      ),
     );
     if (checked.kind === "failed") return {};
     if (checked.kind === "infra") {

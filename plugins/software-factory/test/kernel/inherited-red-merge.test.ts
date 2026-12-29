@@ -103,6 +103,7 @@ describe("a red merge record carries the stamp", () => {
           fs.writeFileSync(path.join(req.cwd!, "feature.txt"), "ok\n");
           ctx.writeOutcome(
             outcome({
+              ending: { ending: "integrate" },
               summary: "added the feature",
               changeSummary: "added the feature",
             }),

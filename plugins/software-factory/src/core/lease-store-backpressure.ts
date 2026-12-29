@@ -22,6 +22,7 @@ interface RuleRow {
   scope: string;
   source: string;
   target: string;
+  target_scope: string;
   trigger_at: number;
   release_at: number;
   limit_value: number;
@@ -31,6 +32,7 @@ interface BackpressureRule {
   scope: string;
   source: string;
   target: string;
+  targetScope: string;
   triggerAt: number;
   releaseAt: number;
   limit: number;
@@ -44,6 +46,7 @@ function ruleKey(rule: BackpressureRule): string {
   return [
     rule.scope,
     rule.source,
+    rule.targetScope,
     rule.target,
     rule.triggerAt,
     rule.releaseAt,
@@ -56,6 +59,7 @@ function rowToRule(row: RuleRow): BackpressureRule {
     scope: row.scope,
     source: row.source,
     target: row.target,
+    targetScope: row.target_scope,
     triggerAt: row.trigger_at,
     releaseAt: row.release_at,
     limit: row.limit_value,
@@ -109,6 +113,7 @@ function parseStoredRules(row: LeaseBackpressureRuleRow): BackpressureRule[] {
     scope: row.scope,
     source: row.name,
     target: rule.target,
+    targetScope: rule.targetScope ?? row.scope,
     triggerAt: rule.triggerAt,
     releaseAt: rule.releaseAt,
     limit: rule.limit,
@@ -139,17 +144,18 @@ export class LeaseBackpressureTracker {
     }
     this.insertActive = db.query(
       `INSERT OR IGNORE INTO lease_backpressure_active
-         (scope, source, target, trigger_at, release_at, limit_value)
-       VALUES (?, ?, ?, ?, ?, ?)`,
+         (scope, source, target, target_scope, trigger_at, release_at, limit_value)
+       VALUES (?, ?, ?, ?, ?, ?, ?)`,
     );
     this.deleteActive = db.query(
       `DELETE FROM lease_backpressure_active
         WHERE scope = ? AND source = ? AND target = ?
+          AND target_scope = ?
           AND trigger_at = ? AND release_at = ? AND limit_value = ?`,
     );
     const rows = db
       .query<RuleRow, []>(
-        `SELECT scope, source, target, trigger_at, release_at, limit_value
+        `SELECT scope, source, target, target_scope, trigger_at, release_at, limit_value
            FROM lease_backpressure_active`,
       )
       .all();
@@ -168,7 +174,7 @@ export class LeaseBackpressureTracker {
     const caps = new Map<string, number>();
     for (const rule of this.rules.values()) {
       if (!this.nextActive(rule, queuedCounts)) continue;
-      const targetKey = semaphoreKey(rule.scope, rule.target);
+      const targetKey = semaphoreKey(rule.targetScope, rule.target);
       const previous = caps.get(targetKey);
       if (previous === undefined || rule.limit < previous) {
         caps.set(targetKey, rule.limit);
@@ -207,6 +213,7 @@ export class LeaseBackpressureTracker {
       rule.scope,
       rule.source,
       rule.target,
+      rule.targetScope,
       rule.triggerAt,
       rule.releaseAt,
       rule.limit,
@@ -219,6 +226,7 @@ export class LeaseBackpressureTracker {
       rule.scope,
       rule.source,
       rule.target,
+      rule.targetScope,
       rule.triggerAt,
       rule.releaseAt,
       rule.limit,
@@ -239,4 +247,24 @@ export function applyBackpressureLimits(
     limits.set(key, Math.max(1, Math.min(max, cap)));
   }
   return limits;
+}
+
+/** Loads all stored backpressure rules grouped by lease id. */
+export function loadBackpressureRules(
+  db: Database,
+): Map<number, LeaseBackpressureRuleRow[]> {
+  const rows = db
+    .query<LeaseBackpressureRuleRow, []>(
+      `SELECT lease_id, scope, name, rule_json
+         FROM lease_backpressure_rules
+        ORDER BY lease_id ASC, scope ASC, name ASC`,
+    )
+    .all();
+  const rulesByLease = new Map<number, LeaseBackpressureRuleRow[]>();
+  for (const row of rows) {
+    const list = rulesByLease.get(row.lease_id);
+    if (list !== undefined) list.push(row);
+    else rulesByLease.set(row.lease_id, [row]);
+  }
+  return rulesByLease;
 }

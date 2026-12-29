@@ -13,6 +13,7 @@ import { logger } from "../core/logger.js";
 import { runInSandbox } from "../core/sandbox.js";
 import { reapLaunchProcesses } from "../core/seam-processes.js";
 import { errorMessage } from "../core/text.js";
+import { acpxOptionProblems } from "../harness/acpx/options.js";
 import type { Harness } from "../harness/types.js";
 import { artifactLspConfigPath } from "./artifact-lsp.js";
 import { waitForInFlightBaseChecks } from "./baseline-recheck.js";
@@ -38,23 +39,22 @@ import {
   type LaunchResult,
   type RunGoalOptions,
 } from "./launch-types.js";
+import { reclaimScratchForLaunchHeadroom } from "./owner-only-faults.js";
 import { migratePlanBulletSessions } from "./pm/plan-sessions.js";
+import { effectiveFlow } from "./preflight/effective.js";
 import {
   acpxOptionFindings,
   DEFAULT_MIN_TMP_FREE_BYTES,
   findingWarning,
-  isSelfBuildRepo,
   PreflightError,
   type PreflightResult,
   pinBuildOf,
   pinFinding,
   preflight,
   promptWarning,
-  sameRepoMultiRepoFindings,
   sandboxFindings,
-  tmpHeadroom,
-  unpromotedBuildFinding,
 } from "./preflight.js";
+import { retryPreflightAuthProbes } from "./preflight-fault-retry.js";
 import { loadPrompts } from "./prompts.js";
 import { loadPoolResets } from "./quota-pools.js";
 import { scriptMeta } from "./record.js";
@@ -72,14 +72,10 @@ import type { KernelRuntime, RepoConfig, SlowFastMode } from "./types.js";
 
 export type { PreparedLaunch } from "./launch-setup-types.js";
 
-/** The pin gate this launch runs under: the named build, the running pin, or a refusal on an unpromoted self-build tree. */
-function pinFindingFor(
-  opts: RunGoalOptions,
-  selfBuild: boolean,
-): ReturnType<typeof pinFinding> {
+/** The pin gate this launch runs under: the named build, or the running package when it is a pin. */
+function pinFindingFor(opts: RunGoalOptions): ReturnType<typeof pinFinding> {
   const build = opts.pinBuild ?? pinBuildOf(packageRoot);
-  if (build !== undefined) return pinFinding(build);
-  return selfBuild ? unpromotedBuildFinding(packageRoot) : undefined;
+  return build === undefined ? undefined : pinFinding(build);
 }
 
 /** Step of the script record that keeps one preflight warning for `factory status`. */
@@ -136,12 +132,17 @@ function resolveLaunch(opts: RunGoalOptions): LaunchSetup {
   });
   const { paths, repoPaths } = resolveGoalRepos(configs, target, opts.goal);
   // First: everything below writes to disk, and a full tmp filesystem must
-  // read as infrastructure loss, not as a failure of the work.
-  const headroom = tmpHeadroom(
-    os.tmpdir(),
-    fs.statfsSync,
-    toLimits(configs).minTmpFreeBytes ?? DEFAULT_MIN_TMP_FREE_BYTES,
-  );
+  // read as infrastructure loss, not as a failure of the work. Reclaim any
+  // abandoned temp dirs and stale launch scratch roots before refusing.
+  const minFreeBytes =
+    toLimits(configs).minTmpFreeBytes ?? DEFAULT_MIN_TMP_FREE_BYTES;
+  const headroom = reclaimScratchForLaunchHeadroom({
+    tmpdir: os.tmpdir(),
+    minFreeBytes,
+    repoRoot: target.root,
+    worktreeRoot: paths.worktreeRoot,
+    goal: opts.goal,
+  });
   if (!headroom.ok) throw new LaunchError(headroom.cause);
   return { target, repoRoot: target.root, configs, paths, repoPaths };
 }
@@ -169,21 +170,39 @@ async function buildHarnesses(
   opts: RunGoalOptions,
   setup: LaunchSetup,
   sessionDir: string,
+  slowFastMode: SlowFastMode,
 ): Promise<Record<string, Harness>> {
   if (opts.harnesses) return opts.harnesses;
   if (!opts.harnessFactory) return {};
   const { configs } = setup;
-  // The acpx adapter refuses a malformed `args`/`env` when constructed, and
-  // that happens before pre-flight; report the same shape as a finding so the
-  // operator sees the config key instead of a constructor stack.
+  const files = configs.files ?? configFilePaths(setup.target);
+  const needed = new Set(effectiveFlow(configs, slowFastMode).needed.keys());
+  // The acpx adapter refuses a malformed `args`/`env`/`envAppend` when
+  // constructed, before pre-flight: malformed options on needed entries are
+  // blocking findings so the operator sees the config key instead of a
+  // constructor stack, while unneeded malformed entries are left unregistered.
   const optionFindings = acpxOptionFindings(
     configs.run.harnesses,
-    (configs.files ?? configFilePaths(setup.target)).run,
+    configs.run.aliases,
+    needed,
+    files.run,
   );
-  if (optionFindings.length > 0) throw new PreflightError(optionFindings);
+  const blockingFindings = optionFindings.filter(
+    (finding) => finding.scope !== "warning",
+  );
+  if (blockingFindings.length > 0) throw new PreflightError(blockingFindings);
+  const harnesses = Object.fromEntries(
+    Object.entries(configs.run.harnesses ?? {}).filter(
+      ([, entry]) =>
+        !entry.acpx ||
+        acpxOptionProblems(entry.options).every(
+          (problem) => problem.kind !== "shape",
+        ),
+    ),
+  );
   return opts.harnessFactory({
     sessionDir,
-    harnesses: configs.run.harnesses,
+    harnesses,
     retention: configs.run.sessions.retention,
     ...(configs.run.lsp
       ? { lsp: { config: artifactLspConfigPath(setup.paths.goalDir) } }
@@ -360,8 +379,7 @@ async function prepareRun(
   opts: RunGoalOptions,
   setup: LaunchSetup,
 ): Promise<PreparedLaunch> {
-  const primaryRepo = setup.repoPaths[0]?.repoRoot ?? setup.target.root;
-  const pin = pinFindingFor(opts, isSelfBuildRepo(primaryRepo));
+  const pin = pinFindingFor(opts);
   if (pin?.refuses) throw new LaunchError(pin.message);
   // The lock and its signal handlers come first: a concurrent launch of the
   // same goal fails here, before any store, session or run-log write, and a
@@ -387,10 +405,7 @@ async function prepareRun(
   teardown.push(() => lock.release());
   try {
     const files = setup.configs.files ?? configFilePaths(setup.target);
-    const earlyFindings = [
-      ...sandboxFindings(setup.configs, files.run),
-      ...sameRepoMultiRepoFindings(setup.configs, files.repo),
-    ];
+    const earlyFindings = [...sandboxFindings(setup.configs, files.run)];
     if (earlyFindings.length > 0) throw new PreflightError(earlyFindings);
     const store = await openStore(opts, setup);
     // Session handles move out of a pre-split goal.
@@ -416,7 +431,12 @@ async function prepareRun(
     if (pin) await reportWarnings(store, [pin.message]);
     await reapAcpxSessions(setup.configs.run.sessions, opts);
     const slowFastMode = await recordSlowFastMode(store, setup.configs.run);
-    const harnesses = await buildHarnesses(opts, setup, sessions.dir);
+    const harnesses = await buildHarnesses(
+      opts,
+      setup,
+      sessions.dir,
+      slowFastMode,
+    );
     const checked = await preflight({
       configs: setup.configs,
       target: setup.target,
@@ -427,6 +447,7 @@ async function prepareRun(
       binaries: opts.binaries,
       baseGates: opts.baseGates,
       slowFastMode,
+      signal: signals.signal,
     });
     if (checked.base) basePromises.push(checked.base);
     if (checked.bases) basePromises.push(checked.bases);
@@ -444,6 +465,7 @@ async function prepareRun(
       slowFastMode,
       signals,
     );
+    await retryPreflightAuthProbes(runtime, checked.warnings);
     return {
       setup,
       store,

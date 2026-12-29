@@ -19,7 +19,7 @@ import {
   newGateFailures,
   runGates,
 } from "../../src/kernel/gates.js";
-import { rerunGateSubset } from "../../src/kernel/infra-verdict.js";
+import { rerunGateSubset } from "../../src/kernel/infra-rerun.js";
 import { scriptMeta } from "../../src/kernel/record.js";
 import type { OpenDevCicdConcern } from "../../src/kernel/types.js";
 import { taskWorktreePath } from "../../src/kernel/worktree/names.js";
@@ -123,6 +123,7 @@ describe("flaky-quarantine: repeated flips route once as flaky debt", () => {
         {
           ok: true,
           outcome: outcome({
+            ending: { ending: "integrate" },
             summary: "stabilized the test",
             debtClosed: [{ id: concerns[0]!.id!, reason: "fixed" }],
           }),

@@ -34,8 +34,6 @@ function cleanEnv(extra: Record<string, string>): NodeJS.ProcessEnv {
     "FACTORY_JUNIT_PATH",
     "FACTORY_FLAKE_PATH",
     "FACTORY_GATE_CPUS",
-    "FACTORY_TEST_SLOT_HELD",
-    "FACTORY_TEST_SLOT_RUNNER",
     "FACTORY_SEAM",
     "FACTORY_RUN_WAITS_PATH",
     "FACTORY_RUN_BUDGET",
@@ -71,7 +69,6 @@ describe("tests gate sweep ownership", () => {
             PATH: `${dir}${path.delimiter}${process.env.PATH ?? ""}`,
             FACTORY_JUNIT_PATH: path.join(dir, "junit.xml"),
             FACTORY_SEAM: marker,
-            FACTORY_TEST_SLOT_HELD: "1",
             SHIM_LOG: log,
             SHIM_LINGER: pidsFile,
             SHIM_SETSID: "1",
@@ -116,7 +113,6 @@ describe("tests gate sweep ownership", () => {
           PATH: `${dir}${path.delimiter}${process.env.PATH ?? ""}`,
           FACTORY_JUNIT_PATH: path.join(dir, "junit.xml"),
           FACTORY_SEAM: marker,
-          FACTORY_TEST_SLOT_HELD: "1",
           SHIM_LOG: log,
           SHIM_LINGER: pidsFile,
           SHIM_SETSID: "1",
@@ -171,7 +167,6 @@ describe("tests gate sweep ownership", () => {
         env: cleanEnv({
           PATH: `${dir}${path.delimiter}${process.env.PATH ?? ""}`,
           FACTORY_JUNIT_PATH: path.join(dir, "junit.xml"),
-          FACTORY_TEST_SLOT_HELD: "1",
           SHIM_LOG: log,
         }),
       });
@@ -240,7 +235,6 @@ describe("tests gate sweep ownership", () => {
             env: cleanEnv({
               TURBO_CACHE_DIR: path.join(dir, "turbo-cache"),
               FACTORY_JUNIT_PATH: junit,
-              FACTORY_TEST_SLOT_HELD: "1",
             }),
           },
         );

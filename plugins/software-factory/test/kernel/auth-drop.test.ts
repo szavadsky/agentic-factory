@@ -62,13 +62,17 @@ function runConfig(fallback?: { model: string } | { alias: string }): string {
   ].join("\n");
 }
 
-/** A fake harness whose auth probe answers dead for one model. */
+/** A fake harness whose auth probe answers dead (`config` fault) for one model. */
 function harness(deadModel: string): FakeHarness {
   return new FakeHarness({
     id: "fake",
     auth: (model) =>
       model.id === deadModel
-        ? { ok: false, details: "401 Unauthorized: invalid api key" }
+        ? {
+            ok: false,
+            details: "401 Unauthorized: invalid api key",
+            fault: "config",
+          }
         : { ok: true },
   });
 }
@@ -100,7 +104,11 @@ function trivialImplement(): FakeTurnHandler {
     if (!match?.[1]) throw new Error("implement prompt names no worktree");
     fs.writeFileSync(path.join(match[1], "tiny.txt"), "tiny\n", "utf8");
     ctx.writeOutcome(
-      outcome({ summary: "tiny.txt created", changeSummary: "add tiny.txt" }),
+      outcome({
+        ending: { ending: "integrate" },
+        summary: "tiny.txt created",
+        changeSummary: "add tiny.txt",
+      }),
     );
     return fakeTurnResult(req);
   };
@@ -158,15 +166,30 @@ describe("failed auth probes warn and never rewrite chains", () => {
     }
   });
 
-  it("resolves a transiently failing primary as the first tier", async () => {
+  it("resolves a transiently failing primary as the first tier after retry recovers", async () => {
     const goal = trivialGoal({ fallback: { model: "fake-front-backup" } });
     try {
-      const fake = harness("fake-front");
+      let primaryCalls = 0;
+      const fake = new FakeHarness({
+        id: "fake",
+        auth: (model) => {
+          if (model.id !== "fake-front") return { ok: true };
+          primaryCalls += 1;
+          return primaryCalls === 1
+            ? {
+                ok: false,
+                details: "temporary auth outage",
+                fault: "transient",
+              }
+            : { ok: true };
+        },
+      });
       fake.script(trivialFront(goal));
       fake.script(trivialImplement());
 
       await expectLaunch(0, goal.repo, fake, 3);
 
+      expect(primaryCalls).toBe(2);
       const records = await recordsOf(goal);
       expect(records.find((r) => r.step === "front")?.model?.id).toBe(
         "fake-front",
@@ -180,14 +203,29 @@ describe("failed auth probes warn and never rewrite chains", () => {
     }
   });
 
-  it("warns, not refuses, when the role's only leg fails auth", async () => {
+  it("warns, not refuses, when the role's only leg fails auth transiently", async () => {
     const goal = trivialGoal({});
     try {
-      const fake = harness("fake-front");
+      let calls = 0;
+      const fake = new FakeHarness({
+        id: "fake",
+        auth: (model) => {
+          if (model.id !== "fake-front") return { ok: true };
+          calls += 1;
+          return calls === 1
+            ? {
+                ok: false,
+                details: "temporary auth outage",
+                fault: "transient",
+              }
+            : { ok: true };
+        },
+      });
       fake.script(trivialFront(goal));
       fake.script(trivialImplement());
 
       await expectLaunch(0, goal.repo, fake, 3);
+      expect(calls).toBe(2);
       await expectWarned(goal, 'alias "front" primary leg');
     } finally {
       cleanup(goal);

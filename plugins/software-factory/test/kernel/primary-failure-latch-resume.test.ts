@@ -48,7 +48,13 @@ function writeSlugFile(
 ) {
   const name = `${path.basename(req.cwd!)}.txt`;
   fs.writeFileSync(path.join(req.cwd!, name), content, "utf8");
-  ctx.writeOutcome(outcome({ summary, changeSummary: summary }));
+  ctx.writeOutcome(
+    outcome({
+      ending: { ending: "integrate" },
+      summary,
+      changeSummary: summary,
+    }),
+  );
   return fakeTurnResult(req);
 }
 
@@ -72,6 +78,7 @@ async function resumedRoundSameLaunchKeepsSessionHarness(): Promise<void> {
       (req, ctx) => {
         ctx.writeOutcome(
           outcome({
+            ending: { ending: "integrate" },
             summary: "needs fix",
             verdict: "changes",
             changeSummary: "request fix",
@@ -188,6 +195,7 @@ async function resumedRoundAcrossFreshLaunch(): Promise<void> {
       (req, ctx) => {
         ctx.writeOutcome(
           outcome({
+            ending: { ending: "integrate" },
             summary: "needs fix",
             verdict: "changes",
             changeSummary: "request fix",
@@ -309,7 +317,7 @@ async function preResolvedTargetKeepsSessionAfterConcurrentLatch(): Promise<void
       session: priorSession,
     });
 
-    expect(resumed.outcome?.status).toBe("done");
+    expect(resumed.outcome?.ending).toEqual({ ending: "integrate" });
     expect(resumed.record.session?.id).toBe("prior-a-session");
     expect(a.calls).toHaveLength(2);
     expect(a.calls[1]!.session?.id).toBe("prior-a-session");

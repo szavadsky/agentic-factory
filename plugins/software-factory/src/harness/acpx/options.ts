@@ -1,7 +1,7 @@
 /**
  * The three harness-entry `options` keys the acpx adapter reads: `args`, `env`,
- * and `envAppend`. Pre-flight checks these shapes and refuses any other key
- * before an adapter is constructed.
+ * and `envAppend`. Malformed shapes are reported as shape problems and any
+ * other key as an unknown key, rather than refusing the entry at load time.
  */
 
 import path from "node:path";
@@ -76,15 +76,18 @@ export function acpxOptionProblems(
 ): AcpxOptionProblem[] {
   const problems: AcpxOptionProblem[] = [];
   const args = argsProblem(options?.args);
-  if (args) problems.push({ key: "args", message: args });
+  if (args) problems.push({ key: "args", kind: "shape", message: args });
   const env = envProblem(options?.env);
-  if (env) problems.push({ key: "env", message: env });
+  if (env) problems.push({ key: "env", kind: "shape", message: env });
   const envAppend = envAppendProblem(options?.envAppend);
-  if (envAppend) problems.push({ key: "envAppend", message: envAppend });
+  if (envAppend) {
+    problems.push({ key: "envAppend", kind: "shape", message: envAppend });
+  }
   for (const key of Object.keys(options ?? {})) {
     if (key === "args" || key === "env" || key === "envAppend") continue;
     problems.push({
       key,
+      kind: "unknown",
       message:
         "is not an acpx process option (args, env, envAppend); harness settings go in a config file under `config`",
     });

@@ -40,6 +40,18 @@ export const semaphore: ValueOptionSpec = {
   },
 };
 
+export const gate: ValueOptionSpec = {
+  type: "string",
+  flag: "--gate",
+  value: "<id>",
+  description:
+    "Repo gate whose semaphores and minimum the lease takes from config",
+  apply: (result, value) => {
+    if (!value.trim()) throw new Error("--gate requires a gate id");
+    result.gate = value.trim();
+  },
+};
+
 export const scope: ValueOptionSpec = {
   type: "string",
   flag: "--scope",
@@ -67,7 +79,8 @@ export const priority: ValueOptionSpec = {
   type: "string",
   flag: "--priority",
   value: "<n>",
-  description: "Queue priority rank (lower served first; default 0)",
+  description:
+    "Queue priority rank (lower served first; default FACTORY_LEASE_PRIORITY, else 0)",
   apply: (result, value) => {
     result.priority = parseFinite("--priority", value);
   },
@@ -111,6 +124,7 @@ export const minCpuPercent: ValueOptionSpec = {
 
 export const LEASE_OPTIONS: readonly ValueOptionSpec[] = [
   semaphore,
+  gate,
   scope,
   waitMs,
   priority,

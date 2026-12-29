@@ -3,14 +3,7 @@ import {
   findBackpressureCycle,
   findTurnToGateBackpressurePath,
 } from "../src/core/semaphore-backpressure.js";
-import {
-  AcquireAborted,
-  AcquireTimeoutError,
-  Semaphores,
-} from "../src/core/semaphores.js";
-
-const tick = (): Promise<void> =>
-  new Promise((resolve) => setTimeout(resolve, 10));
+import { AcquireAborted, Semaphores } from "../src/core/semaphores.js";
 
 describe("semaphore backpressure", () => {
   it("applies hysteresis: engages at triggerAt, holds in deadband, releases at releaseAt", async () => {
@@ -178,7 +171,7 @@ describe("semaphore backpressure", () => {
       grantedAfterAbort = true;
       return release;
     });
-    await tick();
+    expect(semaphores.queued("tasks")).toBe(1);
     expect(grantedAfterAbort).toBe(false);
 
     // Aborting the queued gate clears pressure and grants the waiting task immediately.
@@ -190,14 +183,6 @@ describe("semaphore backpressure", () => {
     expect(semaphores.held("tasks")).toBe(2);
     task2();
 
-    // Timeout on a queued gate also clears pressure and wakes the target waiter.
-    const timedOutGate = semaphores.acquire(["gates"], undefined, 25);
-    expect(semaphores.effectiveLimit("tasks")).toBe(1);
-    const waitingTask2 = semaphores.acquire(["tasks"]);
-    await expect(timedOutGate).rejects.toBeInstanceOf(AcquireTimeoutError);
-    const task3 = await waitingTask2;
-    expect(releases).toBe(2);
-    task3();
     taskHold();
     gateHold();
   });
@@ -284,7 +269,7 @@ describe("semaphore backpressure", () => {
       t2Granted = true;
       return release;
     });
-    await tick();
+    expect(semaphores.queued("tasks")).toBe(1);
     expect(t2Granted).toBe(false);
 
     semaphores.retune([
@@ -335,7 +320,7 @@ describe("semaphore backpressure retune and graph validation", () => {
     });
     const buildsHold1 = await semaphores.acquire(["builds"]);
     const buildsHold2 = await semaphores.acquire(["builds"]);
-    await tick();
+    expect(semaphores.queued("tasks")).toBe(1);
     expect(tasksGranted).toBe(false);
 
     // Both sources already have queued waiters when the rule set is swapped.

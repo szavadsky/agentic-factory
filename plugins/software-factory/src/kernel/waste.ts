@@ -3,6 +3,7 @@ import { formatCause, stopDetail } from "./cause.js";
 import { isGlitchTurn } from "./glitch.js";
 import { foldFirstBySeq, recordPath } from "./store.js";
 import { KERNEL_STEPS } from "./types.js";
+import { isFailedOrBlockedOutcome, outcomeLabel } from "./task-ending.js";
 import type { Cause, StoredCauseKind, StepRecord } from "./types.js";
 import { isQuotaStop, quotaStopsOf } from "./waste-quota.js";
 import { rebuttedReviewsOf } from "./waste-rebutted.js";
@@ -298,15 +299,12 @@ function ownCandidate(rec: StepRecord, role: string): Candidate | undefined {
       detail: summaryLine(stopDetail(rec.stop)),
     };
   }
-  if (
-    isFlowWorkTurn(rec, role) &&
-    (rec.outcome?.status === "failed" || rec.outcome?.status === "blocked")
-  ) {
+  if (isFlowWorkTurn(rec, role) && isFailedOrBlockedOutcome(rec.outcome)) {
     return {
       reason: "implementerFailure",
       priority: PRIORITY.implementerFailure,
       evidence: rec,
-      detail: `outcome ${rec.outcome.status}: ${summaryLine(rec.outcome.summary)}`,
+      detail: `outcome ${outcomeLabel(rec.outcome)}: ${summaryLine(rec.outcome!.summary)}`,
     };
   }
   const repairs =

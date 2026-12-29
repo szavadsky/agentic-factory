@@ -18,7 +18,6 @@ import {
   writeTask,
 } from "./s2-helpers.js";
 import { runDispatchScenario, scriptPmNote } from "./scenario-helpers.js";
-import { outcome } from "./test-env.js";
 
 function writeClass(goalDir: string, text: string): void {
   fs.writeFileSync(path.join(goalDir, "class.yaml"), text, "utf8");
@@ -28,39 +27,46 @@ function readClass(goalDir: string): unknown {
   return yaml.parse(fs.readFileSync(path.join(goalDir, "class.yaml"), "utf8"));
 }
 
-function scriptReviewApprove(harness: FakeHarness, upscopeYes: boolean): void {
+function scriptReviewApprove(harness: FakeHarness, upscopeText?: string): void {
   harness.script((req, ctx) => {
-    ctx.writeOutcome(
-      outcome({
-        summary: "looks right",
-        verdict: "approve",
-        changeSummary: "add task.txt",
-        ...(upscopeYes ? { upscope: "yes" } : {}),
-      }),
-    );
+    ctx.writeOutcome({
+      ending: {
+        ending: "integrate",
+        ...(upscopeText ? { upscope: upscopeText } : {}),
+      },
+      summary: "looks right",
+      verdict: "approve",
+      changeSummary: "add task.txt",
+      concerns: [],
+      forward: [],
+    });
     return fakeTurnResult(req);
   });
 }
 
-/** The CLI self-check of a `upscope: yes` answer against the review record's own turn. */
+/** The CLI self-check of a review ending against the review record's own turn. */
 async function selfCheckReviewUpscope(
   repo: string,
   recordsDir: string,
+  upscopeText?: string,
 ): Promise<string[]> {
   const record = fs
     .readdirSync(recordsDir)
     .find((name) => name.includes("-review-"));
   const file = path.join(recordsDir, record!, "outcome.yaml");
+  const ending = upscopeText
+    ? `ending:\n  ending: integrate\n  upscope: ${upscopeText}\n`
+    : "ending:\n  ending: integrate\n";
   fs.writeFileSync(
     file,
-    "status: done\nsummary: s\nverdict: approve\nchangeSummary: c\nupscope: yes\n",
+    `${ending}summary: s\nverdict: approve\nchangeSummary: c\n`,
     "utf8",
   );
   return (await validateFile(file, { repo })).findings;
 }
 
 describe("standalone upscope", () => {
-  it("keeps the normal verdict path on review upscope=no", async () => {
+  it("keeps the normal verdict path on review integrate without upscope", async () => {
     const prompts: string[] = [];
     await runDispatchScenario({
       tasks: [task("solo", { scope: ["task.txt"] })],
@@ -68,21 +74,25 @@ describe("standalone upscope", () => {
         harness.script((req, ctx) => {
           prompts.push(promptWithFolder(req));
           fs.writeFileSync(path.join(req.cwd!, "task.txt"), "v1\n", "utf8");
-          ctx.writeOutcome(
-            outcome({ summary: "implemented", changeSummary: "add task.txt" }),
-          );
+          ctx.writeOutcome({
+            ending: { ending: "integrate" },
+            summary: "implemented",
+            changeSummary: "add task.txt",
+            concerns: [],
+            forward: [],
+          });
           return fakeTurnResult(req);
         });
         harness.script((req, ctx) => {
           prompts.push(promptWithFolder(req));
-          ctx.writeOutcome(
-            outcome({
-              summary: "looks right",
-              verdict: "approve",
-              changeSummary: "add task.txt",
-              upscope: "no",
-            }),
-          );
+          ctx.writeOutcome({
+            ending: { ending: "integrate" },
+            summary: "looks right",
+            verdict: "approve",
+            changeSummary: "add task.txt",
+            concerns: [],
+            forward: [],
+          });
           return fakeTurnResult(req);
         });
       },
@@ -93,7 +103,7 @@ describe("standalone upscope", () => {
 
         const reviewerPrompt = prompts.at(-1) ?? "";
         expect(reviewerPrompt).toContain("- standalone upscope:");
-        expect(reviewerPrompt).toMatch(/^upscope: no$/m);
+        expect(reviewerPrompt).toContain("ending: integrate");
 
         expect(state.tasks.solo!.status).toBe("merged");
         expect(readClass(goalDir)).toEqual({ class: "task", slug: "solo" });
@@ -102,29 +112,23 @@ describe("standalone upscope", () => {
     });
   });
 
-  it("rejects reviewer upscope on a planned task and lands it without an upscope concern", async () => {
+  it("merges a planned task with ending.upscope and records the remainder", async () => {
     await runDispatchScenario({
       tasks: [task("planned", { scope: ["task.txt"] })],
       script: (harness) => {
         harness.script((req, ctx) => {
           fs.writeFileSync(path.join(req.cwd!, "task.txt"), "v1\n", "utf8");
-          ctx.writeOutcome(
-            outcome({ summary: "implemented", changeSummary: "add task.txt" }),
-          );
+          ctx.writeOutcome({
+            ending: { ending: "integrate" },
+            summary: "implemented",
+            changeSummary: "add task.txt",
+            concerns: [],
+            forward: [],
+          });
           return fakeTurnResult(req);
         });
-        harness.script((req, ctx) => {
-          ctx.writeOutcome(
-            outcome({
-              summary: "hallucinated escalation",
-              verdict: "approve",
-              changeSummary: "add task.txt",
-              upscope: "yes",
-            }),
-          );
-          return fakeTurnResult(req);
-        });
-        scriptReviewApprove(harness, false);
+        scriptReviewApprove(harness, "remainder outside seam");
+        scriptPmNote(harness);
       },
       prime: (runtime) => {
         const vars = promptVars(
@@ -140,19 +144,18 @@ describe("standalone upscope", () => {
       assert: async ({ dispatch, records, state, repo, recordsDir }) => {
         expect(dispatch.reason).toBe("boundary");
         expect(state.tasks.planned?.status).toBe("merged");
-        const review = records.find(
-          (r) => r.slug === "planned" && r.step === "review",
+        const remainders = records.filter((r) => r.step === "upscope-concern");
+        expect(remainders).toHaveLength(1);
+        expect(remainders[0]?.outcome?.concerns[0]?.text).toContain(
+          "remainder outside seam",
         );
-        expect(review?.repairFindings?.join("\n")).toContain(
-          "upscope is not asked of this turn",
-        );
-        expect(review?.outcome?.upscope).toBeUndefined();
         expect(
-          records.filter((r) => r.step === "upscope-concern"),
-        ).toHaveLength(0);
-        expect(await selfCheckReviewUpscope(repo.dir, recordsDir)).toEqual([
-          expect.stringContaining("upscope is not asked of this turn"),
-        ]);
+          await selfCheckReviewUpscope(
+            repo.dir,
+            recordsDir,
+            "remainder outside seam",
+          ),
+        ).toEqual([]);
       },
     });
   });
@@ -163,15 +166,19 @@ describe("standalone upscope", () => {
       script: (harness) => {
         harness.script((req, ctx) => {
           fs.writeFileSync(path.join(req.cwd!, "task.txt"), "v1\n", "utf8");
-          ctx.writeOutcome(
-            outcome({
-              status: "upscope",
-              summary: "needs architecture input",
-            }),
-          );
+          ctx.writeOutcome({
+            ending: {
+              ending: "integrate",
+              upscope: "needs architecture input",
+            },
+            summary: "needs architecture input",
+            changeSummary: "add task.txt",
+            concerns: [],
+            forward: [],
+          });
           return fakeTurnResult(req);
         });
-        scriptReviewApprove(harness, false);
+        scriptReviewApprove(harness);
         scriptPmNote(harness);
       },
       assert: ({ dispatch, goalDir, records, state }) => {
@@ -202,12 +209,15 @@ describe("standalone upscope", () => {
       const harness = new FakeHarness({ id: "fake" });
       harness.script((req, ctx) => {
         fs.writeFileSync(path.join(req.cwd!, "task.txt"), "v1\n", "utf8");
-        ctx.writeOutcome(
-          outcome({
-            status: "upscope",
-            summary: "needs architecture input",
-          }),
-        );
+        ctx.writeOutcome({
+          ending: {
+            ending: "integrate",
+            upscope: "needs architecture input",
+          },
+          summary: "needs architecture input",
+          concerns: [],
+          forward: [],
+        });
         return fakeTurnResult(req);
       });
       scriptStallLeave(harness, ["solo"]);
@@ -240,15 +250,19 @@ describe("standalone upscope", () => {
       script: (harness) => {
         harness.script((req, ctx) => {
           fs.writeFileSync(path.join(req.cwd!, "task.txt"), "v1\n", "utf8");
-          ctx.writeOutcome(
-            outcome({
-              status: "upscope",
-              summary: "needs architecture input",
-            }),
-          );
+          ctx.writeOutcome({
+            ending: {
+              ending: "integrate",
+              upscope: "needs architecture input",
+            },
+            summary: "needs architecture input",
+            changeSummary: "add task.txt",
+            concerns: [],
+            forward: [],
+          });
           return fakeTurnResult(req);
         });
-        scriptReviewApprove(harness, false);
+        scriptReviewApprove(harness);
         scriptPmNote(harness);
       },
       prime: (_runtime, { goalDir }) => writeClass(goalDir, "class: bigger\n"),
@@ -282,13 +296,16 @@ describe("standalone reviewer-less upscope", () => {
           // A trivial turn keeps the front session's cwd; the work goes to the
           // task's own worktree.
           fs.writeFileSync(path.join(worktree, "task.txt"), "v1\n", "utf8");
-          ctx.writeOutcome(
-            outcome({
-              summary: "needs an architect: two seams, not one",
-              upscope: "yes",
-              changeSummary: "add task.txt",
-            }),
-          );
+          ctx.writeOutcome({
+            ending: {
+              ending: "integrate",
+              upscope: "needs an architect: two seams, not one",
+            },
+            summary: "needs an architect: two seams, not one",
+            changeSummary: "add task.txt",
+            concerns: [],
+            forward: [],
+          });
           return fakeTurnResult(req);
         });
         scriptPmNote(harness);
@@ -371,7 +388,7 @@ describe("standalone reviewer-less upscope", () => {
 
         const pack = path.join(goalDir, "iterations/1/context-pack.md");
         expect(prompt).toContain(pack);
-        expect(prompt).toMatch(/^upscope: no$/m);
+        expect(prompt).toContain("ending: integrate");
 
         expect(state.tasks.solo!.status).toBe("merged");
 

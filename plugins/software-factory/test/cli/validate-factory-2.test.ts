@@ -1,9 +1,10 @@
 import { describe, expect, it } from "bun:test";
 import { recordedConcernId } from "../../src/core/concerns.js";
 import {
-  priorChange,
+  priorTaskChange,
   runValidate,
   STARTED,
+  TASK_STARTED,
   withTmp,
   writeFile,
 } from "../helpers/validate.js";
@@ -19,7 +20,7 @@ function priorPark(
   writeFile(
     root,
     `${record}/started.yaml`,
-    `seq: ${seq}\niteration: 1\nstep: park\nround: 1\nactor: script\nrevision: ${revision}\n`,
+    `seq: ${seq}\niteration: 1\nstep: park\nround: 1\nactor: script\nslug: alpha\nrevision: ${revision}\n`,
   );
   writeFile(
     root,
@@ -35,19 +36,19 @@ function factoryValidateQAOutcomesPart1() {
       writeFile(
         root,
         "artifacts/demo/records/00001-i1-alpha-qa-r1/started.yaml",
-        STARTED("qa", 1),
+        TASK_STARTED("qa", 1),
       );
       const accepted = writeFile(
         root,
         "artifacts/demo/records/00001-i1-alpha-qa-r1/outcome.yaml",
-        "status: done\nsummary: accepted\nqa:\n  verdict: accept\n",
+        "ending:\n  ending: integrate\nsummary: accepted\nqa:\n  verdict: accept\n",
       );
       expect((await runValidate(accepted)).code).toBe(0);
 
       const changed = writeFile(
         root,
         "artifacts/demo/records/00001-i1-alpha-qa-r1/outcome.yaml",
-        'status: done\nsummary: needs work\nqa:\n  verdict: changes\n  findings: ["task.txt:1 needs v2"]\n',
+        'ending:\n  ending: integrate\nsummary: needs work\nqa:\n  verdict: changes\n  findings: ["task.txt:1 needs v2"]\n',
       );
       expect((await runValidate(changed)).code).toBe(0);
     }),
@@ -59,12 +60,12 @@ function factoryValidateQAOutcomesPart1() {
       writeFile(
         root,
         "artifacts/demo/records/00001-i1-alpha-qa-r1/started.yaml",
-        STARTED("qa", 1),
+        TASK_STARTED("qa", 1),
       );
       const file = writeFile(
         root,
         "artifacts/demo/records/00001-i1-alpha-qa-r1/outcome.yaml",
-        "status: done\nsummary: needs work\nqa:\n  verdict: changes\n",
+        "ending:\n  ending: integrate\nsummary: needs work\nqa:\n  verdict: changes\n",
       );
       const result = await runValidate(file);
       expect(result.code).toBe(1);
@@ -80,23 +81,33 @@ function factoryValidateQAOutcomesPart2() {
       writeFile(
         root,
         "artifacts/demo/records/00001-i1-alpha-qa-r1/started.yaml",
-        STARTED("qa", 3),
+        TASK_STARTED("qa", 3),
       );
       const file = writeFile(
         root,
         "artifacts/demo/records/00001-i1-alpha-qa-r1/outcome.yaml",
-        'status: done\nsummary: needs work\nqa:\n  verdict: changes\n  findings: ["task.txt:1 needs v2"]\n',
+        'ending:\n  ending: integrate\nsummary: needs work\nqa:\n  verdict: changes\n  findings: ["task.txt:1 needs v2"]\n',
       );
       const first = await runValidate(file);
       expect(first.code).toBe(0);
       expect(first.out).toContain(": valid");
 
-      priorChange(root, "artifacts/demo/records/00002-i1-alpha-qa-r1", "qa", 2);
-      priorChange(root, "artifacts/demo/records/00003-i1-alpha-qa-r2", "qa", 3);
+      priorTaskChange(
+        root,
+        "artifacts/demo/records/00002-i1-alpha-qa-r1",
+        "qa",
+        2,
+      );
+      priorTaskChange(
+        root,
+        "artifacts/demo/records/00003-i1-alpha-qa-r2",
+        "qa",
+        3,
+      );
       writeFile(
         root,
         "artifacts/demo/records/00001-i1-alpha-qa-r1/started.yaml",
-        STARTED("qa", 1),
+        TASK_STARTED("qa", 1),
       );
       const spent = await runValidate(file);
       expect(spent.code).toBe(1);
@@ -110,12 +121,12 @@ function factoryValidateQAOutcomesPart2() {
       writeFile(
         root,
         "artifacts/demo/records/00001-i1-alpha-qa-r1/started.yaml",
-        STARTED("qa", 1),
+        TASK_STARTED("qa", 1),
       );
       const file = writeFile(
         root,
         "artifacts/demo/records/00001-i1-alpha-qa-r1/outcome.yaml",
-        "status: done\nsummary: no verdict\n",
+        "ending:\n  ending: integrate\nsummary: no verdict\n",
       );
       const result = await runValidate(file);
       expect(result.code).toBe(1);
@@ -131,20 +142,20 @@ function factoryValidateQAOutcomesPart3() {
       writeFile(
         root,
         "artifacts/demo/records/00001-i1-alpha-qa-r1/started.yaml",
-        STARTED("qa", 1),
+        TASK_STARTED("qa", 1),
       );
       const file = writeFile(
         root,
         "artifacts/demo/records/00001-i1-alpha-qa-r1/outcome.yaml",
-        'status: done\nsummary: needs work\nqa:\n  verdict: changes\n  findings: ["task.txt:1 needs v2"]\n',
+        'ending:\n  ending: integrate\nsummary: needs work\nqa:\n  verdict: changes\n  findings: ["task.txt:1 needs v2"]\n',
       );
-      priorChange(
+      priorTaskChange(
         root,
         "artifacts/demo/records/00043-i1-alpha-qa-r2",
         "qa",
         43,
       );
-      priorChange(
+      priorTaskChange(
         root,
         "artifacts/demo/records/00044-i1-alpha-qa-r3",
         "qa",
@@ -162,21 +173,21 @@ function factoryValidateQAOutcomesPart3() {
       writeFile(
         root,
         "artifacts/demo/records/00001-i1-alpha-qa-r1/started.yaml",
-        STARTED("qa", 1, 1),
+        TASK_STARTED("qa", 1, 1),
       );
       const file = writeFile(
         root,
         "artifacts/demo/records/00001-i1-alpha-qa-r1/outcome.yaml",
-        'status: done\nsummary: needs work\nqa:\n  verdict: changes\n  findings: ["task.txt:1 needs v2"]\n',
+        'ending:\n  ending: integrate\nsummary: needs work\nqa:\n  verdict: changes\n  findings: ["task.txt:1 needs v2"]\n',
       );
-      priorChange(
+      priorTaskChange(
         root,
         "artifacts/demo/records/00002-i1-alpha-qa-r1",
         "qa",
         2,
         0,
       );
-      priorChange(
+      priorTaskChange(
         root,
         "artifacts/demo/records/00003-i1-alpha-qa-r2",
         "qa",
@@ -319,7 +330,7 @@ function registerFactoryValidatePart20(): void {
       writeFile(
         root,
         "records/00010-i1-alpha-implement-r1/outcome.yaml",
-        `status: done\nsummary: alpha shipped\nconcerns:\n  - kind: risk\n    text: ${concernText}\n`,
+        `ending:\n  ending: integrate\nsummary: alpha shipped\nconcerns:\n  - kind: risk\n    text: ${concernText}\n`,
       );
       writeFile(root, "plan.md", "# Plan\n\n- beta — Beta works.\n");
       const record = "records/00042-i1-plancheck-r1";

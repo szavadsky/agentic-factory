@@ -3,29 +3,31 @@
  * and agent rule modules, then the terminal fact and pending work folded into
  * the phase the caller acts on.
  */
+
+import { settleDag } from "./derive-task-dag.js";
 import { revisionStart, terminalFactFromRecords } from "./derive-task-facts.js";
-import { DEV_PIPELINE_STEP } from "./dev-cicd-types.js";
-import type {
-  ReduceContext,
-  ReduceState,
-  TaskReduction,
-} from "./derive-types.js";
 import {
   applyChecks,
   applyScriptFailure,
   applySyncConflict,
 } from "./derive-task-gates.js";
 import { applyMerge } from "./derive-task-merge.js";
-import { settleDag } from "./derive-task-dag.js";
 import {
+  applySettlerBound,
   createReduceState,
   raiseVerdictEditIfLanding,
   recordLaunch,
   routeResolve,
-  settleDecideBound,
 } from "./derive-task-state.js";
 import { applyAgentTurn } from "./derive-task-turn.js";
 import { raiseBudgetSignal } from "./derive-task-verdict.js";
+import type {
+  ReduceContext,
+  ReduceState,
+  TaskReduction,
+} from "./derive-types.js";
+import { DEV_PIPELINE_STEP } from "./dev-cicd-types.js";
+import { STOPPED_TASK_SETTLER_STEP } from "./pending-signal.js";
 import { agentSteps } from "./review.js";
 import type {
   FlowDefinition,
@@ -33,6 +35,7 @@ import type {
   TaskFile,
   TaskPhase,
 } from "./types.js";
+import { isNonAuthoringVerdictStep } from "./verdict-edit.js";
 
 /** Script records that never move the phase or count a turn. */
 const FREE_STEPS = new Set([
@@ -51,12 +54,25 @@ function advanceVerdictTree(state: ReduceState, rec: StepRecord): void {
   }
 }
 
+/** A refused sync stays settled until an authoring turn has run to clear it. */
+function clearSyncRetryOnAuthoringTurn(
+  context: ReduceContext,
+  state: ReduceState,
+  rec: StepRecord,
+): void {
+  if (rec.actor !== "agent") return;
+  const index = context.flowIndex.get(rec.step);
+  const step = index === undefined ? undefined : context.steps[index];
+  if (!isNonAuthoringVerdictStep(step, rec.step)) state.syncRetry = false;
+}
+
 /** One record's rule: commit/base-advance facts, script phases, or an agent turn. */
 function applyRecord(
   context: ReduceContext,
   state: ReduceState,
   rec: StepRecord,
 ): void {
+  clearSyncRetryOnAuthoringTurn(context, state, rec);
   if (rec.step === "commit") {
     state.lastTree = rec.tree ?? state.lastTree;
     // Mechanical commits (settle merges, sync commits) move the tree without
@@ -124,7 +140,7 @@ function applyRecord(
  */
 function settlePhase(state: ReduceState): TaskPhase {
   if (state.park) return "parked";
-  if (state.pendingSignal) return "decide";
+  if (state.pendingSignal) return STOPPED_TASK_SETTLER_STEP;
   if (state.pendingChecks && state.emptyFixStreak === 0) return "checks";
   return state.phase;
 }
@@ -151,7 +167,7 @@ function finishReduction(
     turns: state.turns,
     started,
     verdict: state.verdict,
-    decideCalls: state.decideCalls,
+    settlerCalls: state.settlerCalls,
     commit: state.commit,
     park: terminal ? undefined : state.park,
     parkEvidence: terminal ? terminal.parkEvidence : state.parkEvidence,
@@ -161,6 +177,8 @@ function finishReduction(
       ? undefined
       : (state.gateFix && state.gateLastCall) || undefined,
     verdictEdit: state.verdictEdit,
+    syncRetry:
+      terminal || state.park ? undefined : state.syncRetry || undefined,
     pendingSignal:
       terminal || state.park ? undefined : (state.pendingSignal ?? undefined),
   };
@@ -198,12 +216,12 @@ export function reduceTask(
     // A record that settles the flow on an acceptance step past its own call
     // bound raises the signal before the next dispatch, never a kernel park.
     raiseBudgetSignal(context, state);
-    settleDecideBound(context, state, rec);
+    applySettlerBound(context, state, rec);
   }
   settleDag(context, state, owned);
   raiseVerdictEditIfLanding(state);
   raiseBudgetSignal(context, state);
   const lastEnded = [...owned].reverse().find((rec) => rec.endedAt);
-  if (lastEnded) settleDecideBound(context, state, lastEnded);
+  if (lastEnded) applySettlerBound(context, state, lastEnded);
   return finishReduction(state, terminal, started);
 }

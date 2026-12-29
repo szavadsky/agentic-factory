@@ -13,17 +13,24 @@ import {
 } from "./flow-context.js";
 import { redGateCause, runTaskGates } from "./flow-gates.js";
 import { taskMeta } from "./flow-meta.js";
+import { taskLeasePriority } from "./next.js";
+import type { TaskActionResult } from "./flow-state.js";
 import {
   branchSyncDue,
   recordSyncConflict,
+  recordSyncRefusal,
   syncTaskBranch,
 } from "./flow-sync.js";
-import type { TaskActionResult } from "./flow-state.js";
 import type { TaskMeta } from "./flow-types.js";
-import { isDecideStep, isLastDecideCall } from "./pending-signal.js";
+import {
+  isLastStoppedTaskSettlerCall,
+  isStoppedTaskSettlerStep,
+} from "./pending-signal.js";
 import { qaReportOf } from "./qa.js";
+import { settleStoppingEnding } from "./flow-ending.js";
 import { appendDebt, appendPark } from "./record.js";
 import { isLastReviewCall, launchCounts } from "./review.js";
+import { endingUpscopeText, outcomeLabel } from "./task-ending.js";
 import type {
   FlowDefinition,
   FlowStep,
@@ -150,6 +157,7 @@ export async function handleStepResult(
     task,
     step,
     flow,
+    state,
     meta,
     worktree,
     preexisting,
@@ -161,7 +169,7 @@ export async function handleStepResult(
   return base.infra || base.cancelled ? base : gated;
 }
 
-/** True when the step kind settled the record itself (park, debt, or a waited verdict). */
+/** True when the step kind settled the record itself (ending, park, debt, or a waited verdict). */
 async function settleOutcome(
   runtime: KernelRuntime,
   task: TaskFile,
@@ -173,10 +181,24 @@ async function settleOutcome(
   prior: readonly StepRecord[],
   record: StepRecord,
 ): Promise<boolean> {
-  const status = outcome?.status;
-  if (status === "upscope" || outcome?.upscope === "yes") {
+  const ending = outcome?.ending;
+  if (endingUpscopeText(outcome) !== undefined) {
     noteUpscopeRaise(runtime, task);
   }
+  if (ending !== undefined && ending.ending !== "integrate") {
+    const label = ending.ending === "no-commit" ? ending.why : ending.ending;
+    await settleStoppingEnding(
+      runtime,
+      task,
+      state,
+      meta,
+      record,
+      ending,
+      parkEvidence(runtime, task, record, label, record.commit ?? state.commit),
+    );
+    return true;
+  }
+  const status = outcome?.status;
   if (status === "blocked" || status === "failed") {
     await appendPark(
       runtime.store,
@@ -186,12 +208,12 @@ async function settleOutcome(
     );
     return true;
   }
-  // The decide turn's verdict is read by derive against its signal, never
+  // The settler turn's verdict is read by derive against its signal, never
   // parked or debited here — but an approve on the last call still leaves its
   // material concerns as debt.
-  if (isDecideStep(step)) {
+  if (isStoppedTaskSettlerStep(step)) {
     if (
-      isLastDecideCall(flow, state.decideCalls ?? 0) &&
+      isLastStoppedTaskSettlerCall(flow, state.settlerCalls ?? 0) &&
       outcome?.verdict === "approve" &&
       outcome.concerns.some((c) => c.dismiss !== "immaterial")
     ) {
@@ -200,7 +222,7 @@ async function settleOutcome(
         meta,
         outcome.concerns.filter((c) => c.dismiss !== "immaterial"),
         outcome.summary,
-        "last-call decide concerns recorded as debt",
+        "last-call settler concerns recorded as debt",
       );
     }
     return false;
@@ -240,7 +262,7 @@ async function settleOutcome(
 function qaStepOutcome(outcome: StepRecord["outcome"]): boolean {
   // A last-call change request is refused by the outcome validator; a record
   // that carries one still reaches derive, which raises the signal the
-  // decider answers.
+  // settler answers.
   return qaReportOf(outcome)?.verdict !== "accept";
 }
 
@@ -362,13 +384,12 @@ function skipGatesForEmptyFix(
   const recs = [...prior.filter((r) => r.slug === task.slug), record];
   const reduction = reduceTask(task, recs, flow);
   if (
-    reduction.phase === "decide" &&
+    reduction.phase === "stopped-task-settler" &&
     reduction.pendingSignal?.kind === "empty-diff"
   )
     return true;
   return (
     reduction.emptyFixStreak === 1 &&
-    reduction.gateFix === true &&
     reduction.phase !== "checks" &&
     !reduction.pendingSignal &&
     !reduction.park
@@ -381,6 +402,7 @@ async function settleGates(
   task: TaskFile,
   step: FlowStep,
   flow: FlowDefinition,
+  state: TaskState,
   meta: TaskMeta,
   worktree: string,
   preexisting: ReadonlySet<string>,
@@ -398,7 +420,10 @@ async function settleGates(
       await recordSyncConflict(runtime, meta, synced.paths);
       return {};
     }
-    if (synced.kind === "refused") return {};
+    if (synced.kind === "refused") {
+      await recordSyncRefusal(runtime, meta, synced.detail);
+      return {};
+    }
   }
   // QA may accept the very tree the preceding checks judged. Its own edits
   // change the tree, so they still gate before the reviewer reads them.
@@ -415,6 +440,10 @@ async function settleGates(
     worktree,
     preexisting,
     prior,
+    taskLeasePriority(
+      { ...state, started: true, phase: "checks" },
+      runtime.configs.process.flows,
+    ),
   );
   if (gated.infra) return { infra: gated.infra };
   if (gated.cancelled) return { cancelled: true };
@@ -432,7 +461,7 @@ async function settleGates(
           runtime,
           task,
           record,
-          outcome?.verdict ?? outcome?.status,
+          outcomeLabel(outcome),
           record.commit,
         ),
       );

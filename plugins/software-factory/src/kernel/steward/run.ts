@@ -1,5 +1,6 @@
 /** The steward wave entry point. */
 
+import { AcquireAborted } from "../../core/semaphores.js";
 import { isOutageFault } from "../../harness/fallback.js";
 import type { SessionRef } from "../../harness/types.js";
 import { derive } from "../derive.js";
@@ -43,6 +44,24 @@ import { baseConflictsOnOtherEpicWork } from "./cross-epic.js";
  * continuations on the new head through the existing `base:` path.
  */
 export async function runSteward(
+  runtime: KernelRuntime,
+  iteration: number,
+  opts: StewardOptions = {},
+): Promise<StewardResult> {
+  try {
+    return await runStewardWave(runtime, iteration, opts);
+  } catch (error) {
+    // The launch's abort ended a goal-head gate: nothing was judged.
+    if (!(error instanceof AcquireAborted)) throw error;
+    return {
+      ...cancelledResult([], [], [], []),
+      crossEpic: false,
+      headStillRed: false,
+    };
+  }
+}
+
+async function runStewardWave(
   runtime: KernelRuntime,
   iteration: number,
   opts: StewardOptions = {},

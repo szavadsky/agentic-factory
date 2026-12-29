@@ -42,12 +42,23 @@ function fixtureImplementRecords(fixture: FullFixture): StepRecord[] {
       ...(turn.outcome === undefined
         ? {}
         : {
-            outcome: {
-              status: turn.outcome,
-              summary: "",
-              concerns: [],
-              forward: [],
-            },
+            outcome:
+              turn.outcome === "upscope"
+                ? {
+                    ending: {
+                      ending: "integrate" as const,
+                      upscope: "outside seam",
+                    },
+                    summary: "",
+                    concerns: [],
+                    forward: [],
+                  }
+                : {
+                    status: turn.outcome,
+                    summary: "",
+                    concerns: [],
+                    forward: [],
+                  },
           }),
       ...(turn.resolved ? { repairFindingsResolved: true } : {}),
       ...(turn.unresolved

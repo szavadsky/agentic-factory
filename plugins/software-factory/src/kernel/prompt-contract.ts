@@ -153,7 +153,11 @@ export function configPromptContractFindings(
   configs: ConfigBundle,
   targetOrRoot: LaunchTarget | string,
   files?: ConfigFiles,
-  options?: { goalDir?: string; slowFastMode?: SlowFastMode },
+  options?: {
+    goalDir?: string;
+    slowFastMode?: SlowFastMode;
+    taskFlows?: ReadonlySet<string>;
+  },
 ): Finding[] {
   const target = asLaunchTarget(targetOrRoot);
   const configFiles = files ?? configs.files;
@@ -186,7 +190,11 @@ export function configPromptContractFindings(
       : fs.existsSync(configFiles.processOverride)
         ? configFiles.processOverride
         : configFiles.processDefault;
-  const activeRefs = effectiveFlow(configs, options?.slowFastMode).activeRefs;
+  const activeRefs = effectiveFlow(
+    configs,
+    options?.slowFastMode,
+    options?.taskFlows,
+  ).activeRefs;
   // Shipped templates alone are the lint gate's to check: nothing to render,
   // only the configured names to look up.
   if (!layers.some(layerHasPromptContent)) {

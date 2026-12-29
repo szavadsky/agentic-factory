@@ -6,6 +6,7 @@ import { hostOs } from "../core/os/index.js";
 import type { HostPlatform } from "../core/os/types.js";
 import { runProcess } from "../core/proc.js";
 import { errorMessage } from "../core/text.js";
+import { AcquireAborted } from "../core/semaphores.js";
 import {
   DEV_PIPELINE_STEP,
   type DevPipelineBodyResult,
@@ -40,6 +41,7 @@ import {
 import { ensureTaskWorktree } from "./worktree.js";
 import { taskWorktreePath } from "./worktree/names.js";
 import { HOST_SPEED_MEASUREMENT_ENV } from "../core/host-speed.js";
+import { LEASE_PRIORITY_ENV } from "../core/lease-priority.js";
 import {
   encodeRunBudget,
   RUN_BUDGET_ENV,
@@ -50,8 +52,9 @@ import { TEST_DURATIONS_PATH_ENV } from "../core/test-durations.js";
 import { GATE_DEADLINE_ENV } from "./gates-deadline.js";
 import type { ResolvedGateBudget } from "./gate-budget-types.js";
 import { createGateWaitLog, resolveGateRunBudget } from "./gate-budget.js";
+import { REPAIR_LEASE_PRIORITY } from "./next.js";
 
-// Room above a computed tests-gate budget for non-suite devPipeline steps.
+// Room above a computed test gate budget for non-suite devPipeline steps.
 const DEV_PIPELINE_OVERHEAD_MS = 180_000;
 
 /**
@@ -287,6 +290,7 @@ async function runCustomDevPipeline(
       ? JSON.stringify(gateBudget.hostSpeed)
       : undefined,
     [TEST_DURATIONS_PATH_ENV]: gateBudget?.durationsPath,
+    [LEASE_PRIORITY_ENV]: String(REPAIR_LEASE_PRIORITY),
   };
   const run = await runPipelineCommands(commands, worktree, env, limitMs);
   if ("error" in run) return run;
@@ -476,6 +480,8 @@ export async function runDevPipeline(
     return { record, ok: true, outcome: body.outcome };
   } catch (err) {
     const record = await finishWithInfraError(turn, err);
+    // The launch's abort is a cancellation, not a failed pipeline.
+    if (err instanceof AcquireAborted) throw err;
     return { record, ok: false, error: errorMessage(err) };
   }
 }

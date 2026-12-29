@@ -13,6 +13,7 @@ import { causeText, task } from "./helpers.js";
 import { cleanupFlowRepo, makeRuntime, whenTurn } from "./s2-helpers.js";
 import { runDispatchScenario } from "./scenario-helpers.js";
 import { ALPHA_BODY, pmCalls, stallSetup } from "./stall-pm-helpers.js";
+import { holdOpenConcerns } from "./stall-helpers.js";
 import { outcome } from "./test-env.js";
 
 async function startsAmendedTaskFreshWhenParkKeptPart1(
@@ -40,7 +41,8 @@ async function startsAmendedTaskFreshWhenParkKeptPart2(
 ) {
   const { runtime } = scope;
   harness.script(
-    (req, ctx) => {
+    async (req, ctx) => {
+      await holdOpenConcerns(runtime);
       // The park never dispatched a turn, so there is no branch to keep.
       expect(
         repo.git(
@@ -91,6 +93,7 @@ async function startsAmendedTaskFreshWhenParkKeptPart3(
       fs.writeFileSync(path.join(req.cwd!, "alpha.txt"), "alpha\n", "utf8");
       ctx.writeOutcome(
         outcome({
+          ending: { ending: "integrate" },
           summary: "alpha implemented",
           changeSummary: "add alpha.txt",
         }),
@@ -134,7 +137,14 @@ async function splitsParkedParkIntoOneTaskPerPart1(
   harness.script(
     (req, ctx) => {
       ctx.writeOutcome(
-        outcome({ status: "blocked", summary: "alpha too big" }),
+        outcome({
+          ending: {
+            ending: "no-commit",
+            why: "blocked",
+            note: "alpha too big",
+          },
+          summary: "alpha too big",
+        }),
       );
       return fakeTurnResult(req);
     },
@@ -150,7 +160,8 @@ async function splitsParkedParkIntoOneTaskPerPart2(
 ) {
   const { runtime } = scope;
   harness.script(
-    (req, ctx) => {
+    async (req, ctx) => {
+      await holdOpenConcerns(runtime);
       fs.writeFileSync(
         path.join(runtime.store.tasksDir, "alpha-a.md"),
         renderTaskFile(
@@ -209,6 +220,7 @@ async function splitsParkedParkIntoOneTaskPerPart3(
         );
         ctx.writeOutcome(
           outcome({
+            ending: { ending: "integrate" },
             summary: `${half} implemented`,
             changeSummary: `add ${half}.txt`,
           }),
@@ -221,6 +233,7 @@ async function splitsParkedParkIntoOneTaskPerPart3(
       (req, ctx) => {
         ctx.writeOutcome(
           outcome({
+            ending: { ending: "integrate" },
             summary: `${half} approved`,
             verdict: "approve",
             changeSummary: `add ${half}.txt`,
@@ -298,7 +311,14 @@ function registerStallPMZeroMergeStallInTheRunningIterationPart5(): void {
         harness.script(
           (req, ctx) => {
             ctx.writeOutcome(
-              outcome({ status: "blocked", summary: "alpha stuck" }),
+              outcome({
+                ending: {
+                  ending: "no-commit",
+                  why: "blocked",
+                  note: "alpha stuck",
+                },
+                summary: "alpha stuck",
+              }),
             );
             return fakeTurnResult(req);
           },
@@ -324,7 +344,14 @@ function registerStallPMZeroMergeStallInTheRunningIterationPart6(): void {
         harness.script(
           (req, ctx) => {
             ctx.writeOutcome(
-              outcome({ status: "blocked", summary: "alpha stuck" }),
+              outcome({
+                ending: {
+                  ending: "no-commit",
+                  why: "blocked",
+                  note: "alpha stuck",
+                },
+                summary: "alpha stuck",
+              }),
             );
             return fakeTurnResult(req);
           },

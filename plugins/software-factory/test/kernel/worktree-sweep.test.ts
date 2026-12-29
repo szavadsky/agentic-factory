@@ -23,15 +23,17 @@ import {
   writePlan,
 } from "./e2e-helpers.js";
 import { withKernelRoleFallbacks } from "./fake-defaults.js";
+import { goalRuntime } from "./front-ladder-helpers.js";
 import { task } from "./helpers.js";
 import {
   cleanupFlowRepo,
   makeRuntime,
+  scriptStallLeave,
   setupFlowRepo,
   whenTurn,
   writeTask,
 } from "./s2-helpers.js";
-import { outcome, outcome as typedOutcome } from "./test-env.js";
+import { blocked, outcome, outcome as typedOutcome } from "./test-env.js";
 
 function externalRoot(kind: string): string {
   return makeTmp(`factory-${kind}-root-`);
@@ -100,7 +102,11 @@ function scriptImplement(
     (req, ctx) => {
       fs.writeFileSync(path.join(req.cwd!, file), `${file}\n`, "utf8");
       ctx.writeOutcome(
-        outcome({ summary: `${slug} done`, changeSummary: `add ${file}` }),
+        outcome({
+          ending: { ending: "integrate" },
+          summary: `${slug} done`,
+          changeSummary: `add ${file}`,
+        }),
       );
       return fakeTurnResult(req);
     },
@@ -111,28 +117,10 @@ function scriptImplement(
 function scriptParked(harness: FakeHarness, slug: string): void {
   harness.script(
     (req, ctx) => {
-      ctx.writeOutcome(
-        outcome({ status: "blocked", summary: `${slug} needs an input` }),
-      );
+      ctx.writeOutcome(outcome(blocked(`${slug} needs an input`)));
       return fakeTurnResult(req);
     },
     { when: whenTurn({ slug, step: "implement" }) },
-  );
-}
-
-/** The boundary PM and the wave-end stall both answer on this step. */
-function scriptPmLeaves(harness: FakeHarness, slug: string): void {
-  harness.script(
-    (req, ctx) => {
-      ctx.writeOutcome(
-        outcome({
-          summary: `left ${slug} parked`,
-          stallRoutes: [{ slug, action: "leave", reason: "left for later" }],
-        }),
-      );
-      return fakeTurnResult(req);
-    },
-    { when: whenTurn({ step: "pm" }), fallback: true },
   );
 }
 
@@ -159,7 +147,7 @@ function doneGoalHarness(goal: E2EGoal): FakeHarness {
   scriptPlanCheckProgress(harness);
   scriptImplement(harness, "alpha", "alpha.txt");
   scriptParked(harness, "beta");
-  scriptPmLeaves(harness, "beta");
+  scriptStallLeave(harness, ["beta"], "left for later", goalRuntime(goal));
   return withKernelRoleFallbacks(harness);
 }
 

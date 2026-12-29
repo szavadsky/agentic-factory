@@ -1,7 +1,7 @@
 import { describe, expect, it } from "bun:test";
-import Ajv2020 from "ajv/dist/2020.js";
 import fs from "node:fs";
 import path from "node:path";
+import Ajv2020 from "ajv/dist/2020.js";
 import { validateFile } from "../../src/cli/commands.js";
 import { loadConfigs } from "../../src/kernel/config.js";
 import type { Finding } from "../../src/kernel/findings-types.js";
@@ -18,7 +18,7 @@ import {
   planReturnOutcomeSchema,
 } from "../../src/kernel/outcome-schemas.js";
 import { packPreparerOutcomeSchema } from "../../src/kernel/pack-prep-outcome.js";
-import { preflight, type PreflightInput } from "../../src/kernel/preflight.js";
+import { type PreflightInput, preflight } from "../../src/kernel/preflight.js";
 import { outcomeSchema } from "../../src/kernel/types.js";
 import { makeTmp } from "../helpers/tmp.js";
 import { writeFile } from "../helpers/validate.js";
@@ -115,6 +115,48 @@ const STRICT_ROLE_TURNS: Record<StrictRole, StrictRoleTurn> = {
   },
 };
 
+describe("outcomeSchema decision exclusivity", () => {
+  it("requires exactly one of status or ending on outcomeSchema", () => {
+    const base = {
+      version: 2,
+      summary: "ok",
+      concerns: [],
+      forward: [],
+    };
+    expect(outcomeSchema.safeParse(base).success).toBe(false);
+    expect(
+      outcomeSchema.safeParse({
+        ...base,
+        status: "done",
+        ending: { ending: "integrate" },
+      }).success,
+    ).toBe(false);
+    expect(outcomeSchema.safeParse({ ...base, status: "done" }).success).toBe(
+      true,
+    );
+    expect(
+      outcomeSchema.safeParse({
+        ...base,
+        ending: { ending: "integrate" },
+      }).success,
+    ).toBe(true);
+  });
+});
+
+const TASK_OUTCOME_ROLES = new Set([
+  "implement",
+  "review",
+  "adjudication",
+  "qa",
+  "stopped-task-settler",
+]);
+
+function outcomeHeader(roleOrStep: string): string {
+  return TASK_OUTCOME_ROLES.has(roleOrStep)
+    ? "ending:\n  ending: integrate"
+    : "status: done";
+}
+
 describe("per-role outcome schemas", () => {
   it("maps every outcomeSchema field to at least one strict role and rejects cross-role fields", () => {
     const covered = new Set<string>();
@@ -146,7 +188,7 @@ describe("per-role outcome schemas", () => {
       ["plan-checker", "steerRoutes: []", "steerRoutes"],
       ["plan-review", "planCheck:\n  verdict: progress", "planCheck"],
     ] as const) {
-      const text = `status: done\nsummary: ok\n${body}\n`;
+      const text = `${outcomeHeader(role)}\nsummary: ok\n${body}\n`;
       expect(
         () => parseOutcome(text, OUTCOME_SCHEMAS[role]),
         `${role} ${field}`,
@@ -209,9 +251,15 @@ describe("per-role outcome schemas", () => {
         ].join("\n"),
       );
       for (const [step, body] of [
-        ["implement", "status: done\nsummary: done\n"],
-        ["review", "status: done\nsummary: ok\nverdict: approve\n"],
-        ["adjudicate", "status: done\nsummary: ok\nverdict: approve\n"],
+        ["implement", "ending:\n  ending: integrate\nsummary: done\n"],
+        [
+          "review",
+          "ending:\n  ending: integrate\nsummary: ok\nverdict: approve\n",
+        ],
+        [
+          "adjudicate",
+          "ending:\n  ending: integrate\nsummary: ok\nverdict: approve\n",
+        ],
       ] as const) {
         const missing = writeFile(root, `rec-${step}/outcome.yaml`, body);
         const failed = await validateFile(missing, { step, repo: root });
@@ -240,7 +288,7 @@ describe("per-role outcome schemas", () => {
     ].join("\n");
 
     const review = parseOutcome(
-      `status: done\nsummary: ok\nverdict: approve\nchangeSummary: ok\n${adjudications}\n`,
+      `ending:\n  ending: integrate\nsummary: ok\nverdict: approve\nchangeSummary: ok\n${adjudications}\n`,
       OUTCOME_SCHEMAS.review,
     );
     expect(review.gateAdjudications).toEqual([
@@ -252,7 +300,7 @@ describe("per-role outcome schemas", () => {
       },
     ]);
     const adjudication = parseOutcome(
-      `status: done\nsummary: ok\nverdict: approve\nchangeSummary: ok\n${adjudications}\n`,
+      `ending:\n  ending: integrate\nsummary: ok\nverdict: approve\nchangeSummary: ok\n${adjudications}\n`,
       OUTCOME_SCHEMAS.adjudication,
     );
     expect(adjudication.gateAdjudications?.[0]?.disposition).toBe("flaky");
@@ -277,7 +325,10 @@ describe("per-role outcome schemas", () => {
       const anyKernelFixtures: [string, string][] = [
         ["steward", "status: done\nsummary: resolved merge\n"],
         ["resolve", "status: done\nsummary: resolved merge\n"],
-        ["decide", "status: done\nsummary: ship\nverdict: approve\n"],
+        [
+          "stopped-task-settler",
+          "ending:\n  ending: integrate\nsummary: ship\nverdict: approve\n",
+        ],
         ["front", "status: done\nsummary: classified task\n"],
         [
           "tester",
@@ -298,7 +349,7 @@ describe("per-role outcome schemas", () => {
       for (const [step, yamlText] of anyKernelFixtures) {
         const contract = processStepOutcomeContract(step, configs.process);
         const expected =
-          step === "decide"
+          step === "stopped-task-settler"
             ? OUTCOME_SCHEMAS.review
             : step === "packprep"
               ? packPreparerOutcomeSchema
@@ -326,9 +377,13 @@ describe("per-role outcome schemas", () => {
         ["note", "concern: []", "concern"],
         ["front", "verdict: approve", "verdict"],
         ["resolve", "changeSummary: merged", "changeSummary"],
-        ["decide", "verdict: approve\ndecision: continue", "decision"],
+        [
+          "stopped-task-settler",
+          "verdict: approve\ndecision: continue",
+          "decision",
+        ],
       ] as const) {
-        const yamlText = `status: done\nsummary: ok\n${body}\n`;
+        const yamlText = `${outcomeHeader(step)}\nsummary: ok\n${body}\n`;
         const { schema } = processStepOutcomeContract(step, configs.process);
         expect(() => parseOutcome(yamlText, schema), step).toThrow(field);
         const file = writeFile(root, `bad-${step}/outcome.yaml`, yamlText);

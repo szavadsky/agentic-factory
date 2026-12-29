@@ -7,9 +7,9 @@
 
 import { errorMessage } from "../core/text.js";
 import { makeCause } from "./cause.js";
-import { devLaneAllows } from "./dev-gating.js";
 import { runDevPipeline } from "./dev-cicd.js";
 import { DEV_PIPELINE_RUNNING_KEY } from "./dev-cicd-types.js";
+import { devLaneAllows } from "./dev-gating.js";
 import {
   dispatchable,
   noteInfra,
@@ -17,25 +17,25 @@ import {
   startAction,
 } from "./dispatch-start.js";
 import { iterationSpend, iterationStart } from "./dispatch-state.js";
-import { aliasEffortLevels } from "./pricing.js";
 import type {
   ActiveHolds,
   DispatchState,
   SteerPoll,
 } from "./dispatch-types.js";
 import { applyUrgentDrain } from "./dispatch-urgent.js";
+import { withScriptSlot } from "./flow.js";
 import { findStep, flowOf, stepTarget } from "./flow-context.js";
 import {
   hasStopFile,
   launchBoundCause,
   stopFileCause,
 } from "./launch-bounds.js";
+import { hasOwnerOnlyFault } from "./owner-only-faults.js";
 import { loadPriceTable } from "./openrouter.js";
-import {
-  availableAgentTier,
-  releaseSlot,
-  tryAcquireScriptSlot,
-} from "./turn-slots.js";
+import { aliasEffortLevels } from "./pricing.js";
+import { REPAIR_LEASE_PRIORITY } from "./next.js";
+import { scriptAdmissionFailure } from "./turn-leases.js";
+import { availableAgentTier, tryAcquireScriptSlot } from "./turn-slots.js";
 import type {
   Action,
   State,
@@ -235,25 +235,48 @@ function admitDevPipeline(
     state.cancelled ||
     hasStopFile(state.runtime) ||
     state.opts.signals?.shouldStop() ||
+    !dispatchable(state, DEV_PIPELINE_RUNNING_KEY) ||
     state.cicdPipelineFailed !== undefined
   ) {
     return;
   }
   const script = tryAcquireScriptSlot(state.runtime);
   if (script === undefined) return;
-  const promise = runDevPipeline(state.runtime, state.iteration, concern, tasks)
+  const promise = withScriptSlot(
+    state.runtime,
+    { script, notify: () => state.slotWake?.notify() },
+    () => runDevPipeline(state.runtime, state.iteration, concern, tasks),
+    {
+      priority: REPAIR_LEASE_PRIORITY,
+      signal: (state.opts.signals ?? state.runtime.signals)?.signal,
+    },
+  )
     .then((res) => {
+      state.infra.delete(DEV_PIPELINE_RUNNING_KEY);
       if (!res.ok) {
         state.cicdPipelineFailed = res.error ?? "dev-pipeline failed";
       }
     })
     .catch((err) => {
+      const admission = scriptAdmissionFailure(err);
+      if (admission?.cancelled) {
+        state.cancelled = true;
+        return;
+      }
+      if (admission?.infra) {
+        noteInfra(
+          state,
+          DEV_PIPELINE_RUNNING_KEY,
+          admission.infra.cause,
+          admission.infra.details,
+        );
+        return;
+      }
       const msg = errorMessage(err);
       state.cicdPipelineFailed = `dev-pipeline crashed: ${msg}`;
     })
     .finally(() => {
       state.running.delete(DEV_PIPELINE_RUNNING_KEY);
-      releaseSlot(script, () => state.slotWake?.notify());
     });
   state.running.set(DEV_PIPELINE_RUNNING_KEY, { promise, agent: false });
 }
@@ -280,7 +303,12 @@ export async function admitAction(
   }
   if (runningAtRead.has(action.slug) || state.running.has(action.slug))
     return false;
-  if (state.cancelled || !dispatchable(state, action.slug)) return false;
+  if (
+    state.cancelled ||
+    hasOwnerOnlyFault(state.runtime) ||
+    !dispatchable(state, action.slug)
+  )
+    return false;
   // A signal or stop file raised while a turn was awaited must refuse the next start.
   if (state.drain === undefined && state.opts.signals?.shouldStop()) {
     state.drain = makeCause("boundary", "signal: drain requested");

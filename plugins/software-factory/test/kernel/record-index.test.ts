@@ -25,7 +25,7 @@ const RECORD_COUNT = SLUGS * CYCLES * STEPS.length;
 
 function outcome(summary: string): RecordedOutcome {
   return {
-    status: "done",
+    ending: { ending: "integrate" },
     summary,
     concerns: [],
     forward: [],

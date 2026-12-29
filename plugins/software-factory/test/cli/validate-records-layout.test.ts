@@ -121,7 +121,7 @@ function newLayoutConcerns(): void {
       writeFile(
         root,
         ".records/demo/00010-i1-alpha-implement-r1/outcome.yaml",
-        `status: done\nsummary: alpha shipped\nconcerns:\n  - kind: risk\n    text: ${concernText}\n`,
+        `ending:\n  ending: integrate\nsummary: alpha shipped\nconcerns:\n  - kind: risk\n    text: ${concernText}\n`,
       );
       const ghost = await runValidate(
         writeFile(
@@ -164,7 +164,7 @@ function newLayoutTaskResolvedConcern(): void {
       writeFile(
         root,
         ".records/demo/00010-i1-alpha-implement-r1/outcome.yaml",
-        `status: done\nsummary: alpha shipped\nconcerns:\n  - kind: risk\n    text: ${concernText}\n`,
+        `ending:\n  ending: integrate\nsummary: alpha shipped\nconcerns:\n  - kind: risk\n    text: ${concernText}\n`,
       );
       writeFile(
         root,

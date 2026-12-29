@@ -111,11 +111,11 @@ async function quarantineHold(
 /**
  * The launch's one hold quarantine, run under the run lock: parks every
  * malformed or unknown-slug hold with a record. A slug whose task file the
- * scan reports as an unconfigured type is not unknown: pre-flight refuses that
- * launch, and the hold stays for when the type is configured. A holds read that
- * fails decides nothing: it is recorded as a quarantine so a resumed pass gets
- * the repair turn, and dispatch still reports the unreadable holds as its infra
- * stop.
+ * scan reports as an unconfigured type is not unknown: it is warned by
+ * pre-flight, and the hold stays for when the type is configured. A holds
+ * read that fails decides nothing: it is recorded as a quarantine so a
+ * resumed pass gets the repair turn, and dispatch still reports the
+ * unreadable holds as its infra stop.
  */
 export async function sweepHolds(
   store: ArtifactStore,

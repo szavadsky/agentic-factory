@@ -2,7 +2,9 @@
  * Gate timeout and cannot-start adjudication: routes persistent infra gate
  * failures to a resumable infra turn, returning either a `red` verdict
  * (unstamped so normal gate adjudication runs) or an `infra` verdict stop.
- * Gate-start host faults share one turn and one cached verdict per launch epoch (infra-fingerprint); timeouts keep per-task turns.
+ * Gate-start host faults share one turn and one cached verdict per launch epoch
+ * (infra-fingerprint); gate timeouts and host kills go through the launch's
+ * 3-strike fault policy (infra-gate-fault).
  */
 import type { CheckResult } from "../core/checks/types.js";
 import type { InfraCause, SessionRef } from "../harness/types.js";
@@ -13,21 +15,10 @@ import {
 } from "./architect-session.js";
 import { formatStop } from "./cause.js";
 import { reloadConfigsIfChanged } from "./config-reload.js";
+import { clearGateFaults } from "./fault-policy.js";
 import { resolveTurn } from "./flow-context-targets.js";
 import type { TurnTarget } from "./flow-types.js";
-import {
-  ledgerCheckIdentities,
-  recordGateFlips,
-} from "./gate-identity-ledger.js";
-import type { GateFailureIdentity } from "./gate-identity-ledger-types.js";
-import {
-  isCleanupUnresolved,
-  isIncompleteGateEvidence,
-  isInfraCheck,
-  newGateFailures,
-  runGates,
-} from "./gates.js";
-import { gateFlakeTests } from "./gates.js";
+import { isInfraCheck, newGateFailures } from "./gates.js";
 import { applyInfraHandling } from "./infra-handling.js";
 import {
   formatIncidentEvidence,
@@ -36,15 +27,15 @@ import {
 import {
   clearHostEpoch,
   dropHostVerdictsExcept,
+  gateFaultTarget,
   getHostVerdict,
   hostFaultFingerprint,
   rememberHostVerdict,
   singleFlightHostFault,
 } from "./infra-fingerprint.js";
 import type { HostFaultVerdict } from "./infra-fingerprint-types.js";
-import { devCicdGateCatalog } from "./dev-cicd-gates.js";
-import { clearInfraStamps, markInfraGates } from "./infra-gates.js";
-import { appendGateFlake } from "./record.js";
+import { adjudicateGateFault } from "./infra-gate-fault.js";
+import { clearInfraStamps, isLeaseWaitGate } from "./infra-gates.js";
 import { generalOutcomeSchema } from "./outcome-schemas.js";
 import { resolveRoleAlias } from "./role-alias.js";
 import { InfraError, type InfraReport, readInfra } from "./infra.js";
@@ -55,6 +46,7 @@ import type {
 } from "./infra-types.js";
 import { hasStopFile } from "./launch-bounds.js";
 import { integrationExclusive } from "./integration-lock.js";
+import { MERGE_LEASE_PRIORITY } from "./next.js";
 import type { KernelRuntime, StepRecord } from "./types.js";
 
 /** The infra turn's own records: the session its next turn resumes. */
@@ -84,7 +76,7 @@ async function runInfraIncidentTurn(
   iteration: number,
   evidence: string,
   lock: boolean,
-  opts: { retryLostResume?: boolean } = {},
+  opts: { retryLostResume?: boolean; leasePriority?: number | undefined } = {},
 ) {
   const run = async () => {
     const records = await runtime.store.listRecords();
@@ -121,6 +113,7 @@ async function runInfraIncidentTurn(
         expectation: "any",
         outcomeSchema: generalOutcomeSchema,
         session: resumed,
+        leasePriority: opts.leasePriority ?? MERGE_LEASE_PRIORITY,
         ...(priorSessionDropped ? { priorSessionDropped: true } : {}),
         checks: [{ kind: "infra-incident" }],
       });
@@ -130,7 +123,8 @@ async function runInfraIncidentTurn(
       session !== undefined &&
       !result.outcome &&
       stop?.kind === "infra" &&
-      stop.cause !== "overflow";
+      stop.cause !== "overflow" &&
+      stop.cause !== "lease-wait";
     if (lostResume && opts.retryLostResume !== false) {
       result = await call(undefined, baseRound + 1, true);
     }
@@ -155,76 +149,6 @@ function turnFailureCause(
   };
 }
 
-/** Flip identities for flaky quarantine; incomplete evidence cannot name one. */
-export function flakeFlipIdentities(
-  checks: readonly CheckResult[],
-): GateFailureIdentity[] {
-  return checks.flatMap((check) =>
-    isIncompleteGateEvidence(check) || isCleanupUnresolved(check)
-      ? []
-      : ledgerCheckIdentities(check),
-  );
-}
-
-/**
- * Re-runs a subset of gates once on the same tree, recording a `gate-flake`
- * when any flips green. A target keeps its original red if the re-run hits
- * infra.
- */
-export async function rerunGateSubset(
-  runtime: KernelRuntime,
-  cwd: string,
-  tree: string,
-  checks: CheckResult[],
-  targets: ReadonlySet<string>,
-  opts: {
-    meta?: {
-      iteration: number;
-      slug: string;
-      round: number;
-      architect?: string;
-    };
-  } = {},
-): Promise<CheckResult[]> {
-  if (targets.size === 0) return checks;
-  const rerun = await runGates(runtime, cwd, { only: targets });
-  markInfraGates(rerun);
-  const fresh = new Map(rerun.map((check) => [check.name, check]));
-  const flipped = checks.filter((check) => {
-    const freshCheck = fresh.get(check.name);
-    return (
-      targets.has(check.name) &&
-      !isCleanupUnresolved(check) &&
-      !check.ok &&
-      freshCheck !== undefined &&
-      freshCheck.ok &&
-      !isCleanupUnresolved(freshCheck) &&
-      !isInfraCheck(freshCheck)
-    );
-  });
-  if (flipped.length > 0 && opts.meta) {
-    await appendGateFlake(runtime.store, opts.meta, {
-      tree,
-      flakes: flipped.map((check) => ({
-        gate: check.name,
-        tests: gateFlakeTests(check),
-      })),
-      checks: flipped,
-    });
-  }
-  if (flipped.length > 0) {
-    await recordGateFlips(runtime.store, flakeFlipIdentities(flipped), {
-      ...(opts.meta ? { meta: opts.meta } : {}),
-      gateCatalog: devCicdGateCatalog(runtime),
-    });
-  }
-  return checks.map((check) => {
-    const next = fresh.get(check.name);
-    if (!next || (!next.ok && isInfraCheck(next))) return check;
-    return next;
-  });
-}
-
 type InfraTurnOutcome =
   | { kind: "cancelled" }
   | { kind: "failed"; infra: NonNullable<InfraAdjudicationResult["infra"]> }
@@ -243,8 +167,17 @@ async function runInfraTurnOutcome(
   evidence: string,
   lock: boolean,
   fingerprint?: string,
+  leasePriority?: number,
 ): Promise<InfraTurnOutcome> {
-  const result = await runInfraIncidentTurn(runtime, iteration, evidence, lock);
+  const result = await runInfraIncidentTurn(
+    runtime,
+    iteration,
+    evidence,
+    lock,
+    {
+      leasePriority,
+    },
+  );
   if (!result.outcome && result.record.stop?.kind === "cancelled") {
     return { kind: "cancelled" };
   }
@@ -291,6 +224,7 @@ async function settleInfraOutcome(
   red: CheckResult[],
   preexisting: ReadonlySet<string>,
   slug?: string,
+  leasePriority?: number,
 ): Promise<InfraAdjudicationResult> {
   if (outcome.kind === "cancelled") {
     return { checks, cancelled: true };
@@ -314,12 +248,29 @@ async function settleInfraOutcome(
     red,
     incident: outcome.incident,
     preexisting,
+    leasePriority,
   });
   return {
     checks: handled.checks,
     incident: outcome.incident,
     ...(handled.infra ? { infra: handled.infra } : {}),
   };
+}
+
+function clearHealthyGates(
+  runtime: KernelRuntime,
+  checks: readonly CheckResult[],
+): void {
+  if (checks.length === 0) return;
+  if (!checks.some((check) => !check.ok && isInfraCheck(check))) {
+    clearHostEpoch(runtime);
+  }
+  const recovered = new Set(
+    checks
+      .filter((check) => check.ok || !isInfraCheck(check))
+      .map((check) => check.name),
+  );
+  clearGateFaults(runtime, recovered);
 }
 
 /**
@@ -335,44 +286,51 @@ export async function adjudicateInfraChecks(
   worktree: string,
   checks: CheckResult[],
   preexisting: ReadonlySet<string>,
-  opts: { slug?: string; round?: number; lock: boolean },
+  opts: {
+    slug?: string;
+    round?: number;
+    lock: boolean;
+    leasePriority?: number;
+  },
 ): Promise<InfraAdjudicationResult> {
-  const red = newGateFailures(checks, preexisting);
   const stopped = hasStopFile(runtime);
+  if (!stopped) clearHealthyGates(runtime, checks);
+  const red = newGateFailures(checks, preexisting);
   if (red.length === 0 || !red.every(isInfraCheck) || stopped) {
-    if (
-      !stopped &&
-      checks.length > 0 &&
-      !checks.some((check) => !check.ok && isInfraCheck(check))
-    ) {
-      clearHostEpoch(runtime);
-    }
     return { checks };
   }
+  // A gate that never got its capacity ran nothing: no agent judges it and no strike counts.
+  const waited = red.filter(isLeaseWaitGate);
+  if (waited.length > 0) {
+    return {
+      checks,
+      infra: {
+        cause: "lease-wait",
+        details: waited
+          .map((check) => `${check.name}: ${check.summary}`)
+          .join("; "),
+      },
+    };
+  }
+  const evidence = formatIncidentEvidence(runtime, source, worktree, red, opts);
+  const settle = (outcome: InfraTurnOutcome) =>
+    settleInfraOutcome(
+      outcome,
+      runtime,
+      iteration,
+      source,
+      worktree,
+      checks,
+      red,
+      preexisting,
+      opts.slug,
+      opts.leasePriority,
+    );
   const fingerprint = hostFaultFingerprint(red);
   if (fingerprint) {
     const cached = getHostVerdict(runtime, fingerprint);
-    if (cached) {
-      return settleInfraOutcome(
-        hostOutcome(cached),
-        runtime,
-        iteration,
-        source,
-        worktree,
-        checks,
-        red,
-        preexisting,
-        opts.slug,
-      );
-    }
+    if (cached) return settle(hostOutcome(cached));
     dropHostVerdictsExcept(runtime, fingerprint);
-    const evidence = formatIncidentEvidence(
-      runtime,
-      source,
-      worktree,
-      red,
-      opts,
-    );
     const outcome = await singleFlightHostFault(
       runtime,
       `${fingerprint}|${opts.lock ? "lock" : "contained"}`,
@@ -386,41 +344,43 @@ export async function adjudicateInfraChecks(
             evidence,
             false,
             fingerprint,
+            opts.leasePriority,
           );
         };
         return opts.lock ? integrationExclusive(runtime, turn) : turn();
       },
     );
-    return settleInfraOutcome(
-      outcome,
+    return settle(outcome);
+  }
+  const gateFault = gateFaultTarget(red);
+  if (gateFault) {
+    return adjudicateGateFault({
       runtime,
-      iteration,
-      source,
-      worktree,
       checks,
       red,
-      preexisting,
-      opts.slug,
-    );
+      target: gateFault.target,
+      signature: gateFault.signature,
+      runTurn: () =>
+        runInfraTurnOutcome(
+          runtime,
+          iteration,
+          evidence,
+          opts.lock,
+          undefined,
+          opts.leasePriority,
+        ),
+      settle,
+    });
   }
-  const evidence = formatIncidentEvidence(runtime, source, worktree, red, opts);
-  const outcome = await runInfraTurnOutcome(
-    runtime,
-    iteration,
-    evidence,
-    opts.lock,
-    undefined,
-  );
-  return settleInfraOutcome(
-    outcome,
-    runtime,
-    iteration,
-    source,
-    worktree,
-    checks,
-    red,
-    preexisting,
-    opts.slug,
+  return settle(
+    await runInfraTurnOutcome(
+      runtime,
+      iteration,
+      evidence,
+      opts.lock,
+      undefined,
+      opts.leasePriority,
+    ),
   );
 }
 

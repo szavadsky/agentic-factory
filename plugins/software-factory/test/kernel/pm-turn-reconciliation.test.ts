@@ -150,7 +150,7 @@ async function keepsDroppedTaskOpenCancelsOnlyPart2(
       commit: "c0ffee",
       tree: "t0",
       outcome: {
-        status: "done",
+        ending: { ending: "integrate" },
         summary: "committed before the plan changed",
         concerns: [],
         forward: [],

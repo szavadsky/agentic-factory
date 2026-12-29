@@ -1,5 +1,8 @@
 import { describe, expect, it } from "bun:test";
-import { darwinOs } from "../../src/core/os/darwin.js";
+import {
+  darwinOs,
+  parseVmStatAvailableBytes,
+} from "../../src/core/os/darwin.js";
 import { errno, primitives } from "./os-test-helpers.js";
 
 describe("macOS process liveness", () => {
@@ -93,5 +96,69 @@ describe("macOS process liveness", () => {
         "signal:50",
       ]);
     }
+  });
+});
+
+const VM_STAT = [
+  "Mach Virtual Memory Statistics: (page size of 16384 bytes)",
+  "Pages free:                               100.",
+  "Pages active:                             900.",
+  "Pages inactive:                           200.",
+  "Pages speculative:                         50.",
+  "",
+].join("\n");
+
+describe("macOS available memory", () => {
+  it("parses free, inactive and speculative pages into bytes", () => {
+    expect(parseVmStatAvailableBytes(VM_STAT)).toBe((100 + 200 + 50) * 16384);
+    expect(
+      parseVmStatAvailableBytes("Mach Virtual Memory Statistics"),
+    ).toBeUndefined();
+    expect(
+      parseVmStatAvailableBytes(
+        VM_STAT.replace("Pages speculative:", "Pages wired:"),
+      ),
+    ).toBeUndefined();
+  });
+
+  it("reads available memory from vm_stat and falls back when it cannot run", () => {
+    const os = darwinOs(
+      primitives({
+        exec: (exe) => {
+          if (exe === "/usr/bin/vm_stat") return VM_STAT;
+          throw errno("ENOENT");
+        },
+      }),
+    );
+    expect(os.availableMemoryBytes()).toBe((100 + 200 + 50) * 16384);
+    const failing = darwinOs(
+      primitives({
+        exec: () => {
+          throw errno("ENOENT");
+        },
+      }),
+    );
+    expect(failing.availableMemoryBytes()).toBeGreaterThanOrEqual(0);
+  });
+
+  it("reuses a vm_stat reading for about a second", async () => {
+    let count = 0;
+    const os = darwinOs(
+      primitives({
+        exec: (exe) => {
+          if (exe === "/usr/bin/vm_stat") {
+            count += 1;
+            return VM_STAT;
+          }
+          throw errno("ENOENT");
+        },
+      }),
+    );
+    expect(os.availableMemoryBytes()).toBe((100 + 200 + 50) * 16384);
+    expect(os.availableMemoryBytes()).toBe((100 + 200 + 50) * 16384);
+    expect(count).toBe(1);
+    await Bun.sleep(1050);
+    expect(os.availableMemoryBytes()).toBe((100 + 200 + 50) * 16384);
+    expect(count).toBe(2);
   });
 });

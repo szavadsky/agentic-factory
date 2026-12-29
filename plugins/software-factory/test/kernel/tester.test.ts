@@ -6,10 +6,16 @@ import {
   fakeTurnIdentity,
   fakeTurnResult,
 } from "../../src/harness/fake/index.js";
+import {
+  acquireLease,
+  readLeaseStoreStatus,
+  repoLeaseScope,
+} from "../../src/core/lease-store.js";
 import { judgedTesterChecks } from "../../src/kernel/gate-tree.js";
 import { runGates } from "../../src/kernel/gates.js";
-import { semaphoresFor } from "../../src/kernel/semaphores.js";
 import type { KernelRuntime, StepRecord } from "../../src/kernel/types.js";
+import { withLeaseDb } from "../helpers/lease-process.js";
+import { waitForCondition } from "../helpers/process.js";
 import { makeTmp } from "../helpers/tmp.js";
 import { cleanup, makeGoal, recordsOf } from "./e2e-helpers.js";
 import { outcome as goalOutcome } from "./test-env.js";
@@ -21,6 +27,25 @@ import {
   runYaml,
   until,
 } from "./tester-helpers.js";
+
+/** The one tests-gate permit of the repo at `root`, held from outside the run. */
+function holdGateSlot(dbPath: string, root: string) {
+  return acquireLease(
+    {
+      semaphores: [
+        {
+          name: "tests-gate",
+          max: 1,
+          declaredIn: "repo.yaml",
+          scope: repoLeaseScope(root),
+        },
+      ],
+      priority: 0,
+      waitLimitMs: 60_000,
+    },
+    { dbPath },
+  );
+}
 
 const testerCalls = (harness: FakeHarness) =>
   harness.calls.filter((call) => fakeTurnIdentity(call).step === "tester");
@@ -278,21 +303,24 @@ describe("slow gate queued on a semaphore when the launch drains", () => {
           },
         },
       } as unknown as KernelRuntime;
-      const release = await semaphoresFor(runtime.configs).acquire([
-        "tests-gate",
-      ]);
-      const abort = new AbortController();
-      const running = runGates(runtime, root, {
-        only: new Set(["e2e"]),
-        signal: abort.signal,
+      const dbPath = path.join(root, "leases.sqlite");
+      await withLeaseDb(dbPath, async () => {
+        const holder = await holdGateSlot(dbPath, root);
+        const abort = new AbortController();
+        const running = runGates(runtime, root, {
+          only: new Set(["e2e"]),
+          signal: abort.signal,
+        });
+        await waitForCondition(
+          () => readLeaseStoreStatus({ dbPath }).waiting.length === 1,
+          "slow gate queued",
+        );
+        abort.abort();
+        expect(await running).toEqual([]);
+        await holder.release();
+        expect(fs.existsSync(marker)).toBe(false);
+        expect(readLeaseStoreStatus({ dbPath }).holds).toEqual([]);
       });
-      await new Promise((resolve) => setTimeout(resolve, 50));
-      abort.abort();
-      expect(await running).toEqual([]);
-      release();
-      await new Promise((resolve) => setTimeout(resolve, 50));
-      expect(fs.existsSync(marker)).toBe(false);
-      expect(semaphoresFor(runtime.configs).held("tests-gate")).toBe(0);
     } finally {
       fs.rmSync(root, { recursive: true, force: true });
     }
@@ -320,20 +348,24 @@ describe("slow gate queued on a semaphore when the launch drains", () => {
           },
         },
       } as unknown as KernelRuntime;
-      const semaphores = semaphoresFor(runtime.configs);
-      const release = await semaphores.acquire(["tests-gate"]);
-      const abort = new AbortController();
-      const running = runGates(runtime, root, {
-        only: new Set(["e2e"]),
-        signal: abort.signal,
+      const dbPath = path.join(root, "leases.sqlite");
+      await withLeaseDb(dbPath, async () => {
+        const holder = await holdGateSlot(dbPath, root);
+        const abort = new AbortController();
+        const running = runGates(runtime, root, {
+          only: new Set(["e2e"]),
+          signal: abort.signal,
+        });
+        await waitForCondition(
+          () => readLeaseStoreStatus({ dbPath }).waiting.length === 1,
+          "slow gate queued",
+        );
+        holder.releaseSync();
+        abort.abort();
+        expect(await running).toEqual([]);
+        expect(fs.existsSync(marker)).toBe(false);
+        expect(readLeaseStoreStatus({ dbPath }).holds).toEqual([]);
       });
-      await new Promise((resolve) => setTimeout(resolve, 50));
-      release();
-      abort.abort();
-      expect(await running).toEqual([]);
-      await new Promise((resolve) => setTimeout(resolve, 50));
-      expect(fs.existsSync(marker)).toBe(false);
-      expect(semaphores.held("tests-gate")).toBe(0);
     } finally {
       fs.rmSync(root, { recursive: true, force: true });
     }

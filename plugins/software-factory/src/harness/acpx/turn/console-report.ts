@@ -40,6 +40,11 @@ export class AcpxConsoleReport {
     return this.harnessRoot?.pid ?? 0;
   }
 
+  /** The harness pid reported so far, without consuming the final report. */
+  peekHarnessPid(): number | undefined {
+    return this.harnessRoot?.pid ?? this.channel?.peekPid();
+  }
+
   /** Attaches the wrapped spawn's side channel. */
   attach(channel: ConsoleReportChannel): void {
     this.channel = channel;

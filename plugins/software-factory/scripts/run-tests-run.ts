@@ -21,6 +21,7 @@ import {
 } from "../src/core/seam-processes.js";
 import { normalizeTestFile } from "../src/core/test-durations.js";
 import type { CapturedGroup } from "../src/core/types.js";
+import { TESTS_GATE_RUNNER_ENV } from "./gate-lease-env.js";
 import { testEnvSet } from "./run-tests-env.js";
 import { retryBudgetMsFor } from "./run-tests-wall.js";
 import type {
@@ -156,6 +157,7 @@ export async function runBunTest(
       cwd: process.cwd(),
       env: {
         ...(context.lease ? context.lease.env() : {}),
+        [TESTS_GATE_RUNNER_ENV]: "1",
         ...testEnvSet(),
         ...(context.hostSpeedSlowdown !== undefined
           ? { [HOST_SPEED_SLOWDOWN_ENV]: String(context.hostSpeedSlowdown) }

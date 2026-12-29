@@ -1,0 +1,1 @@
+task-flow ending: `integrate` (ready to merge or finish; optional `upscope` remainder), `no-commit` (`already-done`, `blocked`, or `moot`, with `note`), or `do-not-integrate` (commit kept on branch, with `wrong` and `wouldHelp`). `no-commit` and `do-not-integrate` end the flow immediately; a reviewer uses `do-not-integrate` only on its last call.

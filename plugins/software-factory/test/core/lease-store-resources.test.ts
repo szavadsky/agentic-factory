@@ -3,26 +3,20 @@ import { afterEach, describe, expect, it } from "bun:test";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { readMachineCapacity } from "../../src/core/lease-resources.js";
+import { sampleMachineResources } from "../../src/core/lease-resources.js";
 import {
   acquireLease,
+  LeaseAbortedError,
   LeaseImpossibleMinimumError,
   LeaseWaitTimeoutError,
   readLeaseStoreStatus,
 } from "../../src/core/lease-store.js";
-import type { MachineResourceSnapshot } from "../../src/core/lease-store-types.js";
-import {
-  configFilePaths,
-  loadConfigs,
-  repoTarget,
-} from "../../src/kernel/config.js";
 import { repoConfigSchema } from "../../src/kernel/config/repo-schema.js";
 import { derive } from "../../src/kernel/derive.js";
-import { nonModelFindings } from "../../src/kernel/preflight/non-model.js";
-import { resourceMinimumFindings } from "../../src/kernel/preflight/resource-findings.js";
 import { statusSchema } from "../../src/kernel/status-schema.js";
 import { buildStatus } from "../../src/kernel/status.js";
-import type { ConfigBundle } from "../../src/kernel/types.js";
+import { makeSnapshot } from "../helpers/resource-fixtures.js";
+import { waitForCondition } from "../helpers/process.js";
 
 const tempDirs: string[] = [];
 
@@ -36,47 +30,16 @@ function makeDbPath(): string {
   return path.join(makeTempDir(), "leases.sqlite");
 }
 
-function makeSnapshot(
-  overrides: Partial<MachineResourceSnapshot> = {},
-): MachineResourceSnapshot {
-  return {
-    totalCores: 8,
-    totalMemoryMb: 16_384,
-    freeCores: 6,
-    freeMemoryMb: 10_240,
-    freeCpuPercent: 75,
-    ...overrides,
-  };
-}
-
-function makeConfigs(gates: ConfigBundle["repo"]["gates"]): ConfigBundle {
-  return {
-    repo: {
-      baseBranch: "main",
-      artifactRoot: ".factory/artifacts",
-      setup: [],
-      gates,
-      semaphores: [],
-      requireGates: false,
-      gateBaseline: false,
-    },
-    process: {
-      taskTypes: {},
-      flows: {},
-      boundary: {},
-      semaphores: [],
-    },
-    run: {
-      aliases: {},
-      harnesses: {},
-      limits: { maxParallel: 1 },
-      semaphores: [],
-    },
-  } as unknown as ConfigBundle;
-}
-
-const tick = (ms = 20): Promise<void> =>
-  new Promise((resolve) => setTimeout(resolve, ms));
+const waitForWaiter = (dbPath: string, name?: string, withReason = false) =>
+  waitForCondition(
+    () =>
+      readLeaseStoreStatus({ dbPath }).waiting.some(
+        (w) =>
+          (name === undefined || w.semaphores.some((s) => s.name === name)) &&
+          (!withReason || w.waitingFor?.length === 1),
+      ),
+    `${name ?? "resource"} waiter queued`,
+  );
 
 afterEach(() => {
   while (tempDirs.length > 0) {
@@ -116,7 +79,7 @@ describe("lease store resource reservations and wait status", () => {
       { dbPath, pollMs: 10, resources: () => snapshot },
     );
 
-    await tick(30);
+    await waitForWaiter(dbPath);
     const status = readLeaseStoreStatus({ dbPath });
     expect(status.waiting).toHaveLength(1);
     expect(status.waiting[0]?.waitingFor).toEqual([
@@ -211,10 +174,9 @@ describe("lease store resource reservations and wait status", () => {
       { dbPath, pollMs: 10, skipLimit: 2, resources: () => snapshot },
     ).then(async (lease) => {
       order.push("large");
-      await tick(25);
       await lease.release();
     });
-    await tick(25);
+    await waitForWaiter(dbPath, "big");
 
     const s1 = await acquireLease(
       {
@@ -268,7 +230,7 @@ describe("lease store resource reservations and wait status", () => {
     order.push("disjoint");
     await disjoint.release();
 
-    await tick(35);
+    await waitForWaiter(dbPath, "s3", true);
     expect(s3Granted).toBe(false);
     const waiting = readLeaseStoreStatus({ dbPath }).waiting;
     const s3Wait = waiting.find((w) => w.semaphores[0]?.name === "s3");
@@ -312,26 +274,17 @@ describe("lease store resource reservations and wait status", () => {
     const legacy = new Database(dbPath, { create: true });
     legacy.exec(`
       CREATE TABLE leases (
-        id INTEGER PRIMARY KEY AUTOINCREMENT,
-        owner_pid INTEGER NOT NULL,
-        owner_start_time TEXT,
-        owner_boot_id TEXT,
-        priority INTEGER NOT NULL,
-        enqueued_at INTEGER NOT NULL,
-        granted_at INTEGER,
+        id INTEGER PRIMARY KEY AUTOINCREMENT, owner_pid INTEGER NOT NULL,
+        owner_start_time TEXT, owner_boot_id TEXT, priority INTEGER NOT NULL,
+        enqueued_at INTEGER NOT NULL, granted_at INTEGER,
         state TEXT NOT NULL CHECK (state IN ('waiting', 'held')),
-        wait_limit_ms INTEGER NOT NULL,
-        min_cores REAL,
-        min_memory_mb REAL,
-        min_cpu_percent REAL,
-        skip_count INTEGER NOT NULL DEFAULT 0
+        wait_limit_ms INTEGER NOT NULL, min_cores REAL, min_memory_mb REAL,
+        min_cpu_percent REAL, skip_count INTEGER NOT NULL DEFAULT 0
       );
       CREATE TABLE lease_semaphores (
         lease_id INTEGER NOT NULL REFERENCES leases(id) ON DELETE CASCADE,
-        scope TEXT NOT NULL,
-        name TEXT NOT NULL,
-        max INTEGER NOT NULL CHECK (max >= 1),
-        declared_in TEXT NOT NULL,
+        scope TEXT NOT NULL, name TEXT NOT NULL,
+        max INTEGER NOT NULL CHECK (max >= 1), declared_in TEXT NOT NULL,
         PRIMARY KEY (lease_id, scope, name)
       );
     `);
@@ -389,57 +342,126 @@ describe("gate resource minimum schema and pre-flight", () => {
       }),
     ).toThrow();
   });
+});
 
-  it("reports gate minimums this machine can never meet in pre-flight", async () => {
-    const repoFile = "/repo/.factory/repo.yaml";
-    const capacity = { totalCores: 4, totalMemoryMb: 8_192 };
-    const configs = makeConfigs([
+describe("lease reservation window", () => {
+  it("counts a fresh reservation and lets measured load stand after a minute", async () => {
+    const dbPath = makeDbPath();
+    const snapshot = makeSnapshot({ totalCores: 8, freeCores: 3 });
+    const now = Date.now();
+    const recent = await acquireLease(
       {
-        id: "ok",
-        command: "true",
-        minimum: { cores: 4, memoryMb: 8_192, cpuPercent: 100 },
+        semaphores: [{ name: "recent", max: 1, declaredIn: "test.yaml" }],
+        minimum: { cores: 3 },
+        priority: 0,
+        waitLimitMs: 1_000,
+      },
+      { dbPath, resources: () => snapshot, now: () => now - 30_000 },
+    );
+    try {
+      await expect(
+        acquireLease(
+          {
+            semaphores: [{ name: "wait", max: 1, declaredIn: "test.yaml" }],
+            minimum: { cores: 3 },
+            priority: 0,
+            waitLimitMs: 150,
+          },
+          { dbPath, pollMs: 10, resources: () => snapshot },
+        ),
+      ).rejects.toBeInstanceOf(LeaseWaitTimeoutError);
+    } finally {
+      await recent.release();
+    }
+    const old = await acquireLease(
+      {
+        semaphores: [{ name: "old", max: 1, declaredIn: "test.yaml" }],
+        minimum: { cores: 3 },
+        priority: 0,
+        waitLimitMs: 1_000,
+      },
+      { dbPath, resources: () => snapshot, now: () => now - 61_000 },
+    );
+    try {
+      const waiter = await acquireLease(
+        {
+          semaphores: [{ name: "after", max: 1, declaredIn: "test.yaml" }],
+          minimum: { cores: 3 },
+          priority: 0,
+          waitLimitMs: 1_000,
+        },
+        { dbPath, pollMs: 10, resources: () => snapshot },
+      );
+      await waiter.release();
+    } finally {
+      await old.release();
+    }
+  });
+});
+
+describe("lease store resource sampling interaction", () => {
+  it("does not grant a CPU-bound waiter from an unsampled CPU snapshot", async () => {
+    const dbPath = makeDbPath();
+    const saturated = {
+      totalCores: 8,
+      totalMemoryMb: 16_384,
+      freeCores: 6,
+      freeMemoryMb: 16_384,
+      freeCpuPercent: 0,
+    };
+    const stop = new AbortController();
+    const cpuWaiter = acquireLease(
+      {
+        semaphores: [{ name: "cpu", max: 1, declaredIn: "local.yaml" }],
+        minimum: { cpuPercent: 25 },
+        priority: 0,
+        waitLimitMs: 60_000,
       },
       {
-        id: "too-big",
-        command: "true",
-        minimum: { cores: 8, memoryMb: 16_384 },
+        dbPath,
+        pollMs: 10,
+        resources: () => saturated,
+        signal: stop.signal,
       },
-    ]);
-
-    const findings = resourceMinimumFindings(configs, repoFile, capacity);
-    expect(findings).toHaveLength(2);
-    expect(findings.map((f) => f.key)).toEqual([
-      "gates.too-big.minimum.cores",
-      "gates.too-big.minimum.memoryMb",
-    ]);
-    expect(findings.every((f) => f.scope === undefined)).toBe(true);
-
-    // Non-model pre-flight integrates the check against the real host capacity.
-    const host = readMachineCapacity();
-    const root = makeTempDir("preflight-min-");
-    fs.mkdirSync(path.join(root, ".factory"), { recursive: true });
-    fs.writeFileSync(
-      path.join(root, ".factory", "repo.yaml"),
-      [
-        "baseBranch: main",
-        "gates:",
-        "  - id: huge",
-        '    command: "true"',
-        "    minimum:",
-        `      cores: ${host.totalCores + 1}`,
-        `      memoryMb: ${host.totalMemoryMb + 1_024}`,
-        "",
-      ].join("\n"),
-      "utf8",
     );
-    const target = repoTarget(root);
-    const files = configFilePaths(target);
-    const hostConfigs = loadConfigs(target);
-    const result = await nonModelFindings({ configs: hostConfigs, files });
-    const resourceFindings = result.findings.filter((f) =>
-      f.key.startsWith("gates.huge.minimum."),
+    await waitForCondition(
+      () =>
+        readLeaseStoreStatus({ dbPath }).waiting.some((w) =>
+          w.waitingFor?.some((r) => r.kind === "cpuPercent"),
+        ),
+      "waiter names the missing cpu",
     );
-    expect(resourceFindings).toHaveLength(2);
-    expect(resourceFindings.every((f) => f.scope === undefined)).toBe(true);
+    const unsampled = await sampleMachineResources(
+      {
+        cpus: () => [
+          {
+            times: { user: 1, nice: 0, sys: 0, idle: 99, irq: 0 },
+          },
+        ],
+        totalmem: () => 16 * 1024 * 1024 * 1024,
+        freemem: () => 16 * 1024 * 1024 * 1024,
+      },
+      { sampleCpu: false },
+    );
+    expect(unsampled.freeCpuPercent).toBeUndefined();
+    const memoryOnly = await acquireLease(
+      {
+        semaphores: [{ name: "mem", max: 1, declaredIn: "local.yaml" }],
+        minimum: { memoryMb: 256 },
+        priority: 0,
+        waitLimitMs: 10_000,
+      },
+      { dbPath, pollMs: 10, resources: () => unsampled },
+    );
+    expect(
+      readLeaseStoreStatus({ dbPath }).waiting.some(
+        (w) =>
+          w.semaphores[0]?.name === "cpu" &&
+          w.waitingFor?.some((r) => r.kind === "cpuPercent"),
+      ),
+    ).toBe(true);
+    await memoryOnly.release();
+    stop.abort();
+    await expect(cpuWaiter).rejects.toBeInstanceOf(LeaseAbortedError);
   });
 });

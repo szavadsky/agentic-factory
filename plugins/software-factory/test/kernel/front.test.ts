@@ -19,9 +19,13 @@ import {
   taskWorktreeOf,
 } from "./e2e-helpers.js";
 import { workCalls } from "./fake-defaults.js";
-import { statusLine, trivialFront } from "./front-ladder-helpers.js";
+import {
+  goalRuntime,
+  statusLine,
+  trivialFront,
+} from "./front-ladder-helpers.js";
 import { scriptStallLeave } from "./s2-helpers.js";
-import { outcome } from "./test-env.js";
+import { blocked, outcome } from "./test-env.js";
 import { promptWithFolder } from "./launch-folder-helpers.js";
 
 /**
@@ -39,7 +43,11 @@ function trivialImplementerTurn(
     const worktree = taskWorktreeOf(goal, slug);
     fs.writeFileSync(path.join(worktree, file), `${file}\n`, "utf8");
     ctx.writeOutcome(
-      outcome({ summary: `${file} created`, changeSummary: `add ${file}` }),
+      outcome({
+        ending: { ending: "integrate" },
+        summary: `${file} created`,
+        changeSummary: `add ${file}`,
+      }),
     );
     return fakeTurnResult(req);
   };
@@ -89,7 +97,11 @@ async function runsTrivialTaskSImplementTurnFrontPart2(
       const worktree = taskWorktreeOf(goal, "tiny");
       fs.writeFileSync(path.join(worktree, "tiny.txt"), "tiny\n", "utf8");
       ctx.writeOutcome(
-        outcome({ summary: "tiny.txt created", changeSummary: "add tiny.txt" }),
+        outcome({
+          ending: { ending: "integrate" },
+          summary: "tiny.txt created",
+          changeSummary: "add tiny.txt",
+        }),
       );
       return fakeTurnResult(req);
     });
@@ -120,12 +132,10 @@ async function resumesBlockedFrontGoalWaitingPart1(goal: E2EGoal) {
   const harness = new FakeHarness({ id: "fake" });
   harness.script(trivialFront(goal, "tiny"));
   harness.script((req, ctx) => {
-    ctx.writeOutcome(
-      outcome({ status: "blocked", summary: "missing an input" }),
-    );
+    ctx.writeOutcome(outcome(blocked("missing an input")));
     return fakeTurnResult(req);
   });
-  scriptStallLeave(harness, ["tiny"]);
+  scriptStallLeave(harness, ["tiny"], undefined, goalRuntime(goal));
 
   await expectLaunch(2, goal.repo, harness, 3);
   expect((await stateOf(goal.goalDir)).goal).toBe("blocked");
@@ -204,7 +214,11 @@ async function implementsTrivialGoalFrontSOwnPart1(goal: E2EGoal) {
     ).toContain("one file");
     fs.writeFileSync(path.join(worktree, "tiny.txt"), "tiny\n", "utf8");
     ctx.writeOutcome(
-      outcome({ summary: "tiny.txt created", changeSummary: "add tiny.txt" }),
+      outcome({
+        ending: { ending: "integrate" },
+        summary: "tiny.txt created",
+        changeSummary: "add tiny.txt",
+      }),
     );
     return fakeTurnResult(req);
   });
@@ -308,12 +322,10 @@ function registerFrontLadderPart2(): void {
       const harness = new FakeHarness({ id: "fake" });
       harness.script(trivialFront(goal, "tiny"));
       harness.script((req, ctx) => {
-        ctx.writeOutcome(
-          outcome({ status: "blocked", summary: "missing an input" }),
-        );
+        ctx.writeOutcome(outcome(blocked("missing an input")));
         return fakeTurnResult(req);
       });
-      scriptStallLeave(harness, ["tiny"]);
+      scriptStallLeave(harness, ["tiny"], undefined, goalRuntime(goal));
 
       await expectLaunch(2, goal.repo, harness, 3);
 

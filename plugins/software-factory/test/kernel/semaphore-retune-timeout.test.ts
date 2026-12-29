@@ -1,18 +1,22 @@
 import { describe, expect, it } from "bun:test";
 import path from "node:path";
-import { AcquireTimeoutError, Semaphores } from "../../src/core/semaphores.js";
-import { runDeclaredGate } from "../../src/kernel/gates.js";
+import type { CheckResult } from "../../src/core/checks/types.js";
+import { Semaphores } from "../../src/core/semaphores.js";
+import { FakeHarness } from "../../src/harness/fake/index.js";
+import { execute } from "../../src/kernel/infra-handling-execute.js";
+import type { ApplyOptions } from "../../src/kernel/infra-handling-types.js";
 import {
   carrySemaphoresAcrossReload,
   semaphoresFor,
 } from "../../src/kernel/semaphores.js";
-import type { ConfigBundle, GateConfig } from "../../src/kernel/types.js";
+import type { ConfigBundle } from "../../src/kernel/types.js";
 import {
   claimMergeScratchSlot,
   MERGE_SCRATCH_SLOTS,
   releaseMergeScratchSlot,
 } from "../../src/kernel/worktree/merge-slots.js";
 import { makeTmp } from "../helpers/tmp.js";
+import { cleanupFlowRepo, makeRuntime, setupFlowRepo } from "./s2-helpers.js";
 
 function bundleWith(semaphores: { name: string; max: number }[]): ConfigBundle {
   return {
@@ -80,62 +84,56 @@ describe("semaphore retune across config reload", () => {
     expect(semaphoresFor(after).limit("tests-gate")).toBe(5);
   });
 
+  it("keeps live holders counting across an infra retry config reload", async () => {
+    const { repo, goal } = setupFlowRepo({
+      gates: [{ id: "tests", command: "exit 0" }],
+    });
+    const runtime = await makeRuntime(repo, goal, {
+      fake: new FakeHarness({ id: "fake" }),
+    });
+    const hold = semaphoresFor(runtime.configs).tryAcquire(["overall"]);
+    expect(hold).toBeDefined();
+    const red: CheckResult = {
+      name: "tests",
+      ok: false,
+      summary: "timeout",
+      output: "",
+      fingerprint: "timeout",
+    };
+    try {
+      const result = await execute(
+        {
+          runtime,
+          iteration: 1,
+          source: "checks",
+          slug: "a",
+          worktree: runtime.paths.goalCheckout,
+          checks: [red],
+          red: [red],
+          incident: { verdict: "infra", handling: "retry" },
+          preexisting: new Set<string>(),
+        } as unknown as ApplyOptions,
+        { handling: "retry" },
+        ["tests"],
+        [],
+      );
+      expect(result.infra).toBeUndefined();
+      expect(semaphoresFor(runtime.configs).held("overall")).toBe(1);
+      expect(
+        semaphoresFor(runtime.configs).tryAcquire(["overall"]),
+      ).toBeUndefined();
+    } finally {
+      hold?.();
+      cleanupFlowRepo(repo);
+    }
+  });
+
   it("rejects an invalid retune set without changing the pool", async () => {
     const semaphores = new Semaphores([{ name: "a", max: 2 }]);
     expect(() => semaphores.retune([{ name: "a", max: 0 }])).toThrow();
     expect(semaphores.limit("a")).toBe(2);
     const release = await semaphores.acquire(["a"]);
     release();
-  });
-});
-
-describe("bounded semaphore waits", () => {
-  it("times out a queued acquire naming held/max per waited name", async () => {
-    const semaphores = new Semaphores([{ name: "tests-gate", max: 1 }]);
-    const held = await semaphores.acquire(["tests-gate"]);
-    const err = await semaphores
-      .acquire(["tests-gate"], undefined, 30)
-      .catch((caught: unknown) => caught);
-    expect(err).toBeInstanceOf(AcquireTimeoutError);
-    expect((err as AcquireTimeoutError).snapshot).toEqual([
-      { name: "tests-gate", held: 1, max: 1 },
-    ]);
-    expect((err as Error).message).toContain("tests-gate: 1/1");
-    // The timed-out waiter is gone: releasing the holder admits the next.
-    held();
-    const next = await semaphores.acquire(["tests-gate"], undefined, 30);
-    next();
-  });
-
-  it("grants before the bound and never rejects after", async () => {
-    const semaphores = new Semaphores([{ name: "a", max: 1 }]);
-    const held = await semaphores.acquire(["a"]);
-    const waiting = semaphores.acquire(["a"], undefined, 60);
-    held();
-    const release = await waiting;
-    release();
-  });
-
-  it("bounds a declared gate's semaphore wait instead of holding the seat", async () => {
-    const semaphores = new Semaphores([{ name: "tests-gate", max: 1 }]);
-    const held = await semaphores.acquire(["tests-gate"]);
-    const gate = {
-      id: "tests",
-      command: "true",
-      semaphores: ["tests-gate"],
-    } as unknown as GateConfig;
-    const err = await runDeclaredGate(
-      makeTmp("gate-wait-"),
-      gate,
-      semaphores,
-      undefined,
-      undefined,
-      undefined,
-      30,
-    ).catch((caught: unknown) => caught);
-    expect(err).toBeInstanceOf(AcquireTimeoutError);
-    expect((err as Error).message).toContain("tests-gate: 1/1");
-    held();
   });
 });
 
@@ -161,7 +159,7 @@ describe("merge scratch slots", () => {
       thirdResolved = true;
       return lease;
     });
-    await new Promise((resolve) => setTimeout(resolve, 20));
+    await new Promise((resolve) => setImmediate(resolve));
     expect(thirdResolved).toBe(false);
 
     releaseMergeScratchSlot(runtime, claimed[0]!);
@@ -179,7 +177,7 @@ describe("merge scratch slots", () => {
       fourthResolved = true;
       return lease;
     });
-    await new Promise((resolve) => setTimeout(resolve, 20));
+    await new Promise((resolve) => setImmediate(resolve));
     expect(fourthResolved).toBe(false);
     // The waiter's own release hands its slot to the fourth claimant.
     releaseMergeScratchSlot(runtime, thirdLease);

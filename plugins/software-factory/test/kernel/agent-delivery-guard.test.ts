@@ -91,7 +91,10 @@ function registerDeliveryGuardPart5(): void {
     try {
       fake.script((req) => fakeTurnResult(req, { text: "nothing" }));
       fake.script((req, ctx) => {
-        ctx.writeOutcome({ status: "done", summary: "recovered" });
+        ctx.writeOutcome({
+          ending: { ending: "integrate" },
+          summary: "recovered",
+        });
         return fakeTurnResult(req);
       });
 

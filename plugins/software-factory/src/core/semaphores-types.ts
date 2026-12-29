@@ -4,6 +4,8 @@
 export interface SemaphoreBackpressureRule {
   /** Declared semaphore whose new starts slow while the owning semaphore queues. */
   target: string;
+  /** Resolved scope of the target for machine-wide leases. */
+  targetScope?: string;
   /** Queued waiter count that activates pressure (>= 1). */
   triggerAt: number;
   /** Queued waiter count that clears pressure (strictly lower than `triggerAt`, >= 0). */
@@ -16,6 +18,8 @@ export interface SemaphoreBackpressureRule {
 export interface NormalizedBackpressureRule {
   /** Declared semaphore whose new starts slow while the owning semaphore queues. */
   target: string;
+  /** Resolved scope of the target for machine-wide leases. */
+  targetScope?: string;
   /** Queued waiter count that activates pressure (>= 1). */
   triggerAt: number;
   /** Queued waiter count that clears pressure (strictly lower than `triggerAt`, >= 0). */
@@ -39,11 +43,4 @@ export type Release = () => void;
 export interface SlotHold {
   release: Release;
   releaseNames(names: Iterable<string>): void;
-}
-
-/** A per-name snapshot of a timed-out wait: how many were held against the configured max. */
-export interface AcquireTimeoutEntry {
-  name: string;
-  held: number;
-  max: number;
 }

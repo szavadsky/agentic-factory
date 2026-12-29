@@ -17,7 +17,6 @@ import {
   writeTask,
 } from "./e2e-helpers.js";
 import { workCalls } from "./fake-defaults.js";
-import { promptWithFolder } from "./launch-folder-helpers.js";
 import {
   classifyOnlyFront,
   SPIKE_ONLY_DEFAULTS,
@@ -27,6 +26,7 @@ import {
   writeClass,
   writePack,
 } from "./front-task-type-fixtures.js";
+import { promptWithFolder } from "./launch-folder-helpers.js";
 import { outcome } from "./test-env.js";
 
 /** A process layer whose own development type runs a one-step flow. */
@@ -187,8 +187,8 @@ function registerCustomTypeDispatch(): void {
       const records = await recordsOf(goal);
       expect(
         records.find((r) => r.slug === "feat" && r.step === "implement")
-          ?.outcome?.status,
-      ).toBe("done");
+          ?.outcome?.ending?.ending,
+      ).toBe("integrate");
       // The custom flow has no review step: the type's own flow ran.
       expect(records.filter((r) => r.step === "review")).toEqual([]);
       expect(

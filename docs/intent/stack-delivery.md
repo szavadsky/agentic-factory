@@ -9,6 +9,7 @@
 ### Delivery
 
 - [[FactoryPluginDelivery]] The factory is a plugin with a skill "run factory": where to put the intent, how to configure, what to launch, what to see, where the user sees the HTML; kernel and config are skill resources. Harness agnostic: Claude Code plugin manifest format and SKILL.md skills.
+- [[LaunchFromCheckout]] Every launch, dogfooding or not, works directly from a source checkout; a release or pin is a supported option, not a requirement.
 - [[PromptGuide]] The skill's config guide explains how to change prompts in config and overlay them (see PromptOverlay).
 - [[RootReadme]] A root `README.md`, absolute minimum: what it is, how to install, pointers to the skill and docs. The factory's own reference docs live in the skill's resource files, not in a long plugin README. Principles and their rationale live only in INTENT: no second principles document that can drift from it. README shall include 1-2 anomated screenshots taken during dogfeeding from dashboard.
 - [[SelfImprovementPlugin]] The repo contains an extra self-improvement plugin: the bootstrap-specific, reusable part (flows) plus a skill for the self-improvement runner; machine-specific config (harnesses, subscriptions, folders, sandbox) only as an example.

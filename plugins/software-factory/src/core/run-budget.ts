@@ -6,7 +6,7 @@
 import { randomUUID } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
-import { getClock } from "./clock.js";
+import { getClock, MAX_TIMER_DELAY_MS } from "./clock.js";
 import { makeLaunchScratchDir } from "./launch-scratch.js";
 import { hostOs } from "./os/index.js";
 import type {
@@ -118,11 +118,19 @@ export function createRunWaitLog(prefix = "factory-run-"): {
   return { dir, waitsPath };
 }
 
+/** End functions for waits still open in this process, flushed at exit. */
+const openWaitEnds = new Set<() => void>();
+let exitHookInstalled = false;
+
+function closeOpenWaitsOnExit(): void {
+  for (const end of [...openWaitEnds]) end();
+}
+
 /**
  * Starts recording a wait against the shared wait log, when the environment
- * names one. The returned end function appends the closing event once; a
- * process that exits while still waiting leaves the interval open, and readers
- * stop counting it once its owner process is gone.
+ * names one. The returned end function appends the closing event once, and an
+ * exit hook closes waits still open when the process exits. Readers still stop
+ * counting open waits whose owner died without running exit hooks.
  */
 export function beginRunWait(env: NodeJS.ProcessEnv = process.env): () => void {
   const waitsPath = env[RUN_WAITS_PATH_ENV];
@@ -141,11 +149,18 @@ export function beginRunWait(env: NodeJS.ProcessEnv = process.env): () => void {
   };
   append("start");
   let ended = false;
-  return () => {
+  const end = (): void => {
     if (ended) return;
     ended = true;
+    openWaitEnds.delete(end);
     append("end");
   };
+  openWaitEnds.add(end);
+  if (!exitHookInstalled) {
+    exitHookInstalled = true;
+    process.once("exit", closeOpenWaitsOnExit);
+  }
+  return end;
 }
 
 /**
@@ -195,8 +210,7 @@ function waitOwnerPid(id: string): number | undefined {
 /** A wait counts until its owner dies; legacy ids without a pid count as alive. */
 function waitOwnerAlive(id: string): boolean {
   const pid = waitOwnerPid(id);
-  if (pid === undefined) return true;
-  return hostOs().isProcessAlive(pid);
+  return pid === undefined || hostOs().isProcessAlive(pid);
 }
 
 /** Parses one JSONL wait-event line, skipping blank or malformed lines. */
@@ -361,7 +375,10 @@ export function armRunDeadline(
   };
   const remaining = meter.remainingMs(limitMs);
   if (meter.waitsPath === undefined || remaining <= 0) {
-    timeout = setTimeout(fire, Math.max(0, remaining));
+    timeout = setTimeout(
+      fire,
+      Math.min(MAX_TIMER_DELAY_MS, Math.max(0, remaining)),
+    );
     if (options.unref) timeout.unref?.();
   } else {
     interval = setInterval(() => {

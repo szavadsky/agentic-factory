@@ -2,6 +2,7 @@ import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
 import {
+  armRunDeadline,
   beginRunWait,
   encodeRunBudget,
   formatDurationSec,
@@ -11,6 +12,7 @@ import {
   RUN_WAITS_PATH_ENV,
   readRunBudgetEnv,
   runWaitsMs,
+  startRunWaitMeter,
   withRunWait,
 } from "../../src/core/run-budget.js";
 import type { RunBudget } from "../../src/core/run-budget-types.js";
@@ -59,6 +61,16 @@ describe("run budget env and formatting", () => {
 });
 
 describe("shared wait log", () => {
+  it("does not fire at once for a budget longer than a timer can hold", async () => {
+    let fired = false;
+    const cancel = armRunDeadline(startRunWaitMeter(), 2_581_000_000, () => {
+      fired = true;
+    });
+    await Bun.sleep(50);
+    cancel();
+    expect(fired).toBe(false);
+  });
+
   it("sums closed and open waits while skipping a malformed line", () => {
     const root = makeTmp("run-waits-");
     const waits = path.join(root, "waits.jsonl");
@@ -184,6 +196,100 @@ describe("shared wait log", () => {
     } finally {
       if (!stopped) {
         child.kill();
+        await child.exited;
+      }
+      fs.rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  it("closes an open wait when its process exits so parents keep excluding it", async () => {
+    const root = makeTmp("run-waits-exit-");
+    const waits = path.join(root, "waits.jsonl");
+    fs.writeFileSync(waits, "");
+    const modulePath = path.resolve(
+      import.meta.dir,
+      "../../src/core/run-budget.ts",
+    );
+    const scriptPath = path.join(root, "waiter.ts");
+    fs.writeFileSync(
+      scriptPath,
+      `import { beginRunWait } from ${JSON.stringify(modulePath)};\nbeginRunWait();\nawait Bun.sleep(250);\nprocess.exit(126);\n`,
+    );
+    const child = Bun.spawn([process.execPath, scriptPath], {
+      env: { ...process.env, [RUN_WAITS_PATH_ENV]: waits },
+      stdout: "ignore",
+      stderr: "inherit",
+    });
+    let stopped = false;
+    try {
+      expect(await child.exited).toBe(126);
+      stopped = true;
+      const closed = runWaitsMs(waits);
+      expect(closed).toBeGreaterThanOrEqual(150);
+      expect(runWaitsMs(waits, Date.now() + 100)).toBe(closed);
+      const phases = fs
+        .readFileSync(waits, "utf8")
+        .trim()
+        .split("\n")
+        .map((line) => (JSON.parse(line) as { phase: string }).phase);
+      expect(phases).toEqual(["start", "end"]);
+    } finally {
+      if (!stopped) {
+        child.kill("SIGKILL");
+        await child.exited;
+      }
+      fs.rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  it("stops pausing a budget meter once a waiting process is killed", async () => {
+    const root = makeTmp("run-waits-killed-budget-");
+    const waits = path.join(root, "waits.jsonl");
+    fs.writeFileSync(waits, "");
+    const modulePath = path.resolve(
+      import.meta.dir,
+      "../../src/core/run-budget.ts",
+    );
+    const meter = startRunWaitMeter(waits);
+    let fired = false;
+    const cancel = armRunDeadline(
+      meter,
+      1_000,
+      () => {
+        fired = true;
+      },
+      { pollMs: 20 },
+    );
+    const child = Bun.spawn(
+      [
+        process.execPath,
+        "-e",
+        `import { beginRunWait } from ${JSON.stringify(modulePath)}; beginRunWait(); setInterval(() => {}, 1000);`,
+      ],
+      {
+        env: { ...process.env, [RUN_WAITS_PATH_ENV]: waits },
+        stdout: "ignore",
+        stderr: "inherit",
+      },
+    );
+    let stopped = false;
+    try {
+      for (let i = 0; i < 100 && meter.waitedMs() < 150; i += 1) {
+        await Bun.sleep(10);
+      }
+      expect(meter.waitedMs()).toBeGreaterThanOrEqual(150);
+      expect(fired).toBe(false);
+      expect(meter.activeMs()).toBeLessThan(750);
+      child.kill("SIGKILL");
+      await child.exited;
+      stopped = true;
+      const deadline = Date.now() + 2_000;
+      while (!fired && Date.now() < deadline) await Bun.sleep(20);
+      expect(fired).toBe(true);
+    } finally {
+      cancel();
+      if (!stopped) {
+        child.kill("SIGKILL");
         await child.exited;
       }
       fs.rmSync(root, { recursive: true, force: true });

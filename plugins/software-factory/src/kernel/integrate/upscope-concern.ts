@@ -13,6 +13,7 @@ import { upscopeRaised } from "../cause.js";
 import { bySeq, scriptMeta } from "../record.js";
 import { isVerdictStep } from "../review.js";
 import { revisionStart } from "../revision-start.js";
+import { endingUpscopeText, isIntegrateOutcome } from "../task-ending.js";
 import { taskArchitect } from "../tasks.js";
 import type {
   FlowDefinition,
@@ -91,7 +92,7 @@ function openUpscopeRaiseOf(
       rec.seq > raise.seq &&
       rec.round > raise.round &&
       productive.has(rec.step) &&
-      rec.outcome?.status === "done",
+      isIntegrateOutcome(rec.outcome),
   );
   return completed ? undefined : raise;
 }
@@ -106,7 +107,11 @@ export function openUpscopeRaiseText(
 ): string {
   const raise = openUpscopeRaiseOf(records, slug, round, flow, revision);
   if (raise === undefined) return "";
-  const summary = raise.outcome?.summary ?? raise.cause?.detail ?? "no summary";
+  const summary =
+    endingUpscopeText(raise.outcome) ??
+    raise.outcome?.summary ??
+    raise.cause?.detail ??
+    "no summary";
   return `round ${raise.round}: ${oneLine(summary)}`;
 }
 
@@ -149,7 +154,8 @@ export async function recordUpscopeRemainder(
   const records = await runtime.store.listRecords();
   const raise = upscopeRaiseOf(records, task.slug, round, task.revision);
   if (!raise) return;
-  const summary = raise.outcome?.summary ?? "no summary";
+  const summary =
+    endingUpscopeText(raise.outcome) ?? raise.outcome?.summary ?? "no summary";
   const text = upscopeConcernText(task.slug, summary);
   const recorded = records.some(
     (rec) =>

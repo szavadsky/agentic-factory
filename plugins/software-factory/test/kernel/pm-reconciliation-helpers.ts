@@ -3,6 +3,8 @@
 import fs from "node:fs";
 import path from "node:path";
 import { FakeHarness } from "../../src/harness/fake/index.js";
+import { derive } from "../../src/kernel/derive.js";
+import { runPm } from "../../src/kernel/pm.js";
 import { parseTaskFile } from "../../src/kernel/tasks.js";
 import type { KernelRuntime } from "../../src/kernel/types.js";
 import { makeTmp } from "../helpers/tmp.js";
@@ -68,6 +70,22 @@ export function readTaskFile(runtime: KernelRuntime, slug: string) {
     slug,
     runtime.configs.process.taskTypes,
   );
+}
+
+/** Run one PM turn for `iteration` from the tasks and records in the store. */
+export async function runIterPm(
+  runtime: KernelRuntime,
+  iteration: number,
+  cwd: string,
+) {
+  return runPm(runtime, {
+    iteration,
+    state: derive(
+      await runtime.store.listTasks(),
+      await runtime.store.listRecords(),
+    ),
+    cwd,
+  });
 }
 
 export async function pmValidateRejections(

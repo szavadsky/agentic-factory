@@ -184,8 +184,6 @@ describe("settlement record", () => {
       "FACTORY_JUNIT_PATH",
       "FACTORY_FLAKE_PATH",
       "FACTORY_GATE_CPUS",
-      "FACTORY_TEST_SLOT_HELD",
-      "FACTORY_TEST_SLOT_RUNNER",
       "FACTORY_SEAM",
       "FACTORY_SUITE",
       "FACTORY_SETTLEMENT_PATH",
@@ -196,7 +194,6 @@ describe("settlement record", () => {
     env.PATH = `${shimDir}${path.delimiter}${process.env.PATH ?? ""}`;
     env.SHIM_LOG = log;
     env.SHIM_CRASH = "1";
-    env.FACTORY_TEST_SLOT_HELD = "1";
     env.FACTORY_JUNIT_PATH = junit;
     env.FACTORY_SETTLEMENT_PATH = record;
     env.FACTORY_SETTLEMENT_TOKEN = "invocation-token";

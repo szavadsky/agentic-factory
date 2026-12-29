@@ -6,6 +6,9 @@
 
 import type { Readable, Writable } from "node:stream";
 
+/** One process's command line: exact NUL-split argv when readable, or a single raw line. */
+export type ProcessCommand = { argv: readonly string[] } | { line: string };
+
 /** One process as the host reports it; `cwd` is absent when unreadable. */
 export interface OsProcess {
   pid: number;
@@ -13,6 +16,8 @@ export interface OsProcess {
   pgid: number;
   /** The creation instant in epoch ms when the host reports it; Windows reads it from the native table. */
   startedAt?: number;
+  /** Lowercase executable base name when the host reports it; Windows reads it from the native table. */
+  name?: string;
   cwd?: string;
   /** The `FACTORY_SEAM` value in its environment; absent when unmarked or unreadable. */
   seam?: string;
@@ -114,6 +119,8 @@ export interface WindowsProcessRow {
   ppid: number;
   /** Creation time: 100 ns ticks since 1601-01-01 UTC; 0 when not reported. */
   createTicks: bigint;
+  /** Executable image path or base name when the table reports it. */
+  imageName?: string;
 }
 
 /** Reads the Windows process table; tests inject rows instead of ntdll. */
@@ -178,6 +185,8 @@ export interface Os {
   readonly platform: HostPlatform;
   /** Live processes; undefined when the table cannot be read, empty only when a successful read verifiably found none. */
   processes(): OsProcess[] | undefined;
+  /** One process's command line, or undefined when unavailable or exited. */
+  processCommand?(pid: number): ProcessCommand | undefined;
   /** True when the pid exists; only `ESRCH` or a non-positive pid proves absence, and denied/other probe failures count as alive. */
   isProcessAlive(pid: number): boolean;
   /**
@@ -197,12 +206,28 @@ export interface Os {
    * mistakes a reused pid for an earlier launch. Absent when unavailable.
    */
   bootId(): string | undefined;
+  /** Memory available to new work, in bytes (on macOS includes reclaimable inactive and speculative pages). */
+  availableMemoryBytes(): number;
   /**
    * An opaque token for this process's PID namespace (Linux `/proc/self/ns/pid`),
    * so a container with its own process space never mistakes foreign PIDs for
    * its own or evicts host leases. Absent on platforms without PID namespaces.
    */
   pidNamespace?(): string | undefined;
+  /**
+   * Checks a PID belonging to another PID namespace where the host can inspect
+   * it (Linux `/proc/<hostPid>/ns/pid`, `NSpid`, and `stat` start time).
+   * `true`: the matching live process is visible. `false`: it is dead or its PID
+   * reused. `undefined`: visibility cannot settle liveness. With `unrenewed`
+   * (no heartbeat will ever free the row), a namespace we can see into with
+   * nothing left in it is `false` too.
+   */
+  isProcessAliveInNamespace?(
+    pidNs: string,
+    nsPid: number,
+    startTime?: string,
+    unrenewed?: boolean,
+  ): boolean | undefined;
   /** True when the group has a member; `EPERM` counts as alive. */
   isGroupAlive(pgid: number): boolean;
   /**

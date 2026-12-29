@@ -2,6 +2,7 @@ import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
 import type { CheckResult } from "../../src/core/checks/types.js";
+import { LEASE_PRIORITY_ENV } from "../../src/core/lease-priority.js";
 import { FakeHarness, fakeTurnResult } from "../../src/harness/fake/index.js";
 import { derive } from "../../src/kernel/derive.js";
 import { runDispatch } from "../../src/kernel/dispatch.js";
@@ -23,7 +24,7 @@ import {
   cleanupFlowRepo,
   goalCheckout,
   makeRuntime,
-  scriptDecider,
+  scriptSettler,
   setupFlowRepo,
   whenTurn,
   writeTask,
@@ -70,6 +71,7 @@ function scriptRedAfterMerge(
       );
       ctx.writeOutcome(
         outcome({
+          ending: { ending: "integrate" },
           summary: "feature implemented",
           changeSummary: "add feature",
         }),
@@ -82,6 +84,7 @@ function scriptRedAfterMerge(
     (req, ctx) => {
       ctx.writeOutcome(
         outcome({
+          ending: { ending: "integrate" },
           summary: "approved",
           verdict: "approve",
           changeSummary: "approve feature",
@@ -91,12 +94,13 @@ function scriptRedAfterMerge(
     },
     { when: whenTurn({ step: "review" }), fallback: true },
   );
-  scriptDecider(harness, {
+  scriptSettler(harness, {
     summary: "the merged result is red; the steward owns the repair",
     verdict: "reject",
   });
   harness.script(
     (req, ctx) => {
+      expect(Number(req.env?.[LEASE_PRIORITY_ENV])).toBeLessThan(-2); // merge rank
       onStewardTurn(promptWithFolder(req));
       fs.writeFileSync(path.join(req.cwd!, "check.txt"), "repair\n", "utf8");
       ctx.writeOutcome(outcome({ summary: "steward restored the gate file" }));
@@ -119,6 +123,7 @@ function scriptGreenWave(harness: FakeHarness): void {
       );
       ctx.writeOutcome(
         outcome({
+          ending: { ending: "integrate" },
           summary: "feature implemented",
           changeSummary: "add feature",
         }),
@@ -131,6 +136,7 @@ function scriptGreenWave(harness: FakeHarness): void {
     (req, ctx) => {
       ctx.writeOutcome(
         outcome({
+          ending: { ending: "integrate" },
           summary: "approved",
           verdict: "approve",
           changeSummary: "approve feature",
@@ -458,7 +464,10 @@ function registerKeptLandSkip(): void {
         slug: "alpha",
         step: "review",
         commit: "c1",
-        outcome: outcome({ verdict: "approve" }),
+        outcome: outcome({
+          ending: { ending: "integrate" },
+          verdict: "approve",
+        }),
       }),
     ];
 

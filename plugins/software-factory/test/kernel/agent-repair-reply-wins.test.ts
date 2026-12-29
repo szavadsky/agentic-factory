@@ -61,7 +61,8 @@ async function setup() {
 function correctedOutcome(summary: string): string {
   return [
     "```yaml",
-    "status: done",
+    "ending:",
+    "  ending: integrate",
     "summary: |-",
     `  ${summary}`,
     "verdict: approve",
@@ -94,7 +95,7 @@ describe("agent repair: reply wins", () => {
       // still fails the contract for the missing verdict.
       fake.script((req, ctx) => {
         ctx.writeOutcome({
-          status: "done",
+          ending: { ending: "integrate" },
           summary: "reviewed without a verdict",
         });
         return fakeTurnResult(req);
@@ -123,14 +124,14 @@ describe("agent repair: reply wins", () => {
     try {
       fake.script((req, ctx) => {
         ctx.writeOutcome({
-          status: "done",
+          ending: { ending: "integrate" },
           summary: "reviewed without a verdict",
         });
         return fakeTurnResult(req);
       });
       fake.script((req, ctx) => {
         ctx.writeOutcome({
-          status: "done",
+          ending: { ending: "integrate" },
           summary: "reviewed in the file",
           verdict: "approve",
         });
@@ -152,14 +153,14 @@ describe("agent repair: reply wins", () => {
     try {
       fake.script((req, ctx) => {
         ctx.writeOutcome({
-          status: "done",
+          ending: { ending: "integrate" },
           summary: "reviewed without a verdict",
         });
         return fakeTurnResult(req);
       });
       fake.script((req) =>
         fakeTurnResult(req, {
-          text: "```yaml\nstatus: done\nsummary: [unclosed\n```",
+          text: "```yaml\nending:\n  ending: integrate\nsummary: [unclosed\n```",
         }),
       );
 
@@ -215,7 +216,7 @@ describe("agent repair: i1 outcome-channel fixtures", () => {
           if (!outcomePath) throw new Error("request has no outcome path");
           fs.writeFileSync(
             outcomePath,
-            `status: done\nsummary: ${failed}\n`,
+            `ending:\n  ending: integrate\nsummary: ${failed}\n`,
             "utf8",
           );
           return fakeTurnResult(req);
@@ -243,7 +244,9 @@ describe("agent repair: i1 outcome-channel fixtures", () => {
         expect(promptWithFolder(fake.calls[1]!), record).toContain(
           "not valid YAML: Nested mappings are not allowed in compact mappings",
         );
-        expect(result.outcome?.status, record).toBe("done");
+        expect(result.outcome?.ending, record).toEqual({
+          ending: "integrate",
+        });
         expect(result.outcome?.summary.trim(), record).toBe(accepted.trim());
       } finally {
         fs.rmSync(root, { recursive: true, force: true });

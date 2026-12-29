@@ -45,7 +45,13 @@ function implementHandler(summary = "implemented") {
   return (req: TurnRequest, ctx: { writeOutcome(v: unknown): void }) => {
     const name = `${path.basename(req.cwd!)}.txt`;
     fs.writeFileSync(path.join(req.cwd!, name), "done\n", "utf8");
-    ctx.writeOutcome(outcome({ summary, changeSummary: summary }));
+    ctx.writeOutcome(
+      outcome({
+        ending: { ending: "integrate" },
+        summary,
+        changeSummary: summary,
+      }),
+    );
     return fakeTurnResult(req);
   };
 }
@@ -325,7 +331,7 @@ async function quotaDoesNotUsePrimaryFailureLatch(): Promise<void> {
       },
       expectation: "any",
     });
-    expect(first.outcome?.status).toBe("done");
+    expect(first.outcome?.ending).toEqual({ ending: "integrate" });
     expect(runtime.exhaustedPools.has("pool-a")).toBe(true);
     expect(runtime.failedTiers?.size ?? 0).toBe(0);
 

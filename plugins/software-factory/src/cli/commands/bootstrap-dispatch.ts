@@ -15,11 +15,12 @@
  * `.factory/prompts/` overlay; the rest is node builtins plus local modules.
  */
 
-import fs from "node:fs";
 import { spawn } from "node:child_process";
+import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { createInterface } from "node:readline";
+import { MAX_TIMER_DELAY_MS } from "../../core/clock.js";
 import { envOr } from "../../core/env.js";
 import { parseJsonLine } from "../../core/json.js";
 import { logger } from "../../core/logger.js";
@@ -123,7 +124,6 @@ const DURATION_UNITS_MS: Record<string, number> = {
 };
 
 /** The longest delay a timer takes (a signed 32-bit millisecond count). */
-const MAX_TIMER_MS = 2 ** 31 - 1;
 
 /**
  * Milliseconds of a GNU `timeout` duration (`NUMBER[s|m|h|d]`, seconds without
@@ -134,7 +134,7 @@ export function parseTimeoutInterval(text: string): number | undefined {
   const match = /^(\d+(?:\.\d+)?|\.\d+)([smhd]?)$/.exec(text.trim());
   if (!match) throw new DispatchError(`invalid time interval '${text}'`, 1);
   const ms = Number(match[1]) * (DURATION_UNITS_MS[match[2] || "s"] ?? 1000);
-  return ms === 0 ? undefined : Math.min(ms, MAX_TIMER_MS);
+  return ms === 0 ? undefined : Math.min(ms, MAX_TIMER_DELAY_MS);
 }
 
 async function assignmentMessage(name: string, wt: string): Promise<string> {

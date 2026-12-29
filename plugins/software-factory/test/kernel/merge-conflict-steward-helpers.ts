@@ -13,13 +13,18 @@ export function scriptConflict(harness: FakeHarness): void {
   harness.script((req, ctx) => {
     fs.writeFileSync(path.join(req.cwd!, "conflict.txt"), "task\n", "utf8");
     ctx.writeOutcome(
-      outcome({ summary: "task side", changeSummary: "write conflict.txt" }),
+      outcome({
+        summary: "task side",
+        changeSummary: "write conflict.txt",
+        ending: { ending: "integrate" },
+      }),
     );
     return fakeTurnResult(req);
   });
   harness.script((req, ctx) => {
     ctx.writeOutcome(
       outcome({
+        ending: { ending: "integrate" },
         summary: "approved",
         verdict: "approve",
         changeSummary: "write conflict.txt",
@@ -53,7 +58,11 @@ export function landIntegrationChange(repo: TmpRepo, checkout: string): void {
 export function scriptResolveLeavesConflict(harness: FakeHarness): void {
   harness.script(
     (req, ctx) => {
-      ctx.writeOutcome(outcome({ summary: "resolve left the conflict" }));
+      ctx.writeOutcome(
+        outcome({
+          summary: "resolve left the conflict",
+        }),
+      );
       return fakeTurnResult(req);
     },
     { when: whenTurn({ step: "resolve" }), fallback: true },

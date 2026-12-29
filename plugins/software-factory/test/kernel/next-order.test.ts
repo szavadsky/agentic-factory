@@ -1,9 +1,26 @@
 import { describe, expect, it } from "bun:test";
 import { CICD_REPAIR_TYPE } from "../../src/kernel/cicd-repair-types.js";
+import { DEFAULT_LEASE_PRIORITY } from "../../src/core/lease-priority.js";
 import { derive } from "../../src/kernel/derive.js";
-import { next } from "../../src/kernel/next.js";
-import type { Limits, StepRecord } from "../../src/kernel/types.js";
-import { implement, mergedTask, qaRecord, review } from "./derive-builders.js";
+import {
+  next,
+  REPAIR_LEASE_PRIORITY,
+  taskLeasePriority,
+  TESTER_LEASE_PRIORITY,
+} from "../../src/kernel/next.js";
+import type {
+  FlowDefinition,
+  Limits,
+  State,
+  StepRecord,
+} from "../../src/kernel/types.js";
+import {
+  implement,
+  mergedTask,
+  parkTask,
+  qaRecord,
+  review,
+} from "./derive-builders.js";
 import { script, task } from "./helpers.js";
 
 const limits: Limits = {
@@ -148,5 +165,120 @@ describe("next task order priority", () => {
       "delta.fewer-b",
       "gamma.fewer-a",
     ]);
+  });
+
+  it("sorts ready tasks in the same order as next for valid orders and landing states", () => {
+    const flow = "implement-review";
+    const tasks = [
+      task("aaa.fresh-1", { flow, order: 1 }),
+      task("bbb.fresh-5", { flow, order: 5 }),
+      task("ccc.fresh-unordered", { flow }),
+      task("ddd.repair", { flow, type: CICD_REPAIR_TYPE, order: 999 }),
+      task("base.parked", { flow, order: 20 }),
+      task("eee.continuation", { flow, base: "base.parked", order: 9 }),
+      task("fff.started-impl", { flow, order: 4 }),
+      task("ggg.started-merge", { flow, order: 2 }),
+    ];
+    const records = [
+      parkTask("base.parked", 1),
+      implement(2, 1, { slug: "fff.started-impl" }),
+      implement(3, 1, { slug: "ggg.started-merge" }),
+      { ...check(4), slug: "ggg.started-merge" },
+      { ...review(5, "approve"), slug: "ggg.started-merge" },
+    ];
+    const state = derive(tasks, records, limits.flows);
+    const nextOrder = actionSlugs(next(state, limits, new Set()));
+    const rankOf = (slug: string) =>
+      taskLeasePriority(state.tasks[slug]!, limits.flows, state.tasks);
+    for (let index = 1; index < nextOrder.length; index += 1) {
+      expect(rankOf(nextOrder[index - 1]!)).toBeLessThan(
+        rankOf(nextOrder[index]!),
+      );
+    }
+  });
+
+  it("strictly orders distinct finite plan orders that floating-point compression would tie", () => {
+    const state = derive(
+      [task("alpha.zero", { order: 0 }), task("beta.tiny", { order: 1e-20 })],
+      [],
+      limits.flows,
+    );
+    expect(actionSlugs(next(state, limits, new Set()))).toEqual([
+      "alpha.zero",
+      "beta.tiny",
+    ]);
+    const zero = state.tasks["alpha.zero"]!;
+    const tiny = state.tasks["beta.tiny"]!;
+    expect(taskLeasePriority(zero, limits.flows, state.tasks)).toBeLessThan(
+      taskLeasePriority(tiny, limits.flows, state.tasks),
+    );
+    expect(taskLeasePriority(zero, limits.flows)).toBeLessThan(
+      taskLeasePriority(tiny, limits.flows),
+    );
+  });
+
+  it("encodes repair, started depth, unstarted order, default, and tester bands for extreme depths and orders", () => {
+    const steps = Array.from({ length: 999 }, (_, index) => ({
+      id: `step-${index}`,
+      prompt: "implementer",
+      alias: "implementer",
+    }));
+    const flows = {
+      deep: { steps },
+    } as unknown as Record<string, FlowDefinition>;
+    const taskRank = (
+      patch: Partial<{
+        type: string;
+        started: boolean;
+        phase: string;
+        order: number;
+      }>,
+      orders?: readonly number[],
+    ) =>
+      taskLeasePriority(
+        {
+          type: "development",
+          started: false,
+          phase: "step-0",
+          flow: "deep",
+          ...patch,
+        },
+        flows,
+        orders === undefined
+          ? undefined
+          : (Object.fromEntries(
+              orders.map((order, index) => [`order-${index}`, { order }]),
+            ) as unknown as State["tasks"]),
+      );
+    const repair = taskRank({
+      type: CICD_REPAIR_TYPE,
+      started: true,
+      phase: "merge",
+      order: 999,
+    });
+    const deep = taskRank({ started: true, phase: "merge", order: 0 });
+    const shallow = taskRank({ started: true, phase: "step-0", order: 0 });
+    const planned = taskRank({ order: 1 });
+    const unordered = taskRank({});
+    expect(repair).toBe(REPAIR_LEASE_PRIORITY);
+    expect(repair).toBeLessThan(deep);
+    expect(deep).toBeLessThan(shallow);
+    expect(shallow).toBeLessThan(planned);
+    expect(planned).toBeLessThan(unordered);
+    expect(unordered).toBeLessThan(DEFAULT_LEASE_PRIORITY);
+    expect(DEFAULT_LEASE_PRIORITY).toBe(0);
+    expect(DEFAULT_LEASE_PRIORITY).toBeLessThan(TESTER_LEASE_PRIORITY);
+    for (const [lo, hi] of [
+      [-Number.MAX_VALUE, -1e100],
+      [-1, 0],
+      [0, 1],
+      [1e100, Number.MAX_VALUE],
+    ] as const) {
+      const low = taskRank({ order: lo }, [lo, hi]);
+      const high = taskRank({ order: hi }, [lo, hi]);
+      expect(low).toBeLessThan(high);
+      expect(high).toBeLessThan(DEFAULT_LEASE_PRIORITY);
+      expect(low).toBeGreaterThan(shallow);
+    }
   });
 });

@@ -11,7 +11,7 @@ import {
   recordGoalGateRun,
 } from "../../src/kernel/gate-identity-ledger.js";
 import { newGateFailures } from "../../src/kernel/gates.js";
-import { rerunGateSubset } from "../../src/kernel/infra-verdict.js";
+import { rerunGateSubset } from "../../src/kernel/infra-rerun.js";
 import type { KernelRuntime, TaskFile } from "../../src/kernel/types.js";
 import { makeTmp } from "../helpers/tmp.js";
 import { makeRuntime } from "./flaky-quarantine-setup.js";

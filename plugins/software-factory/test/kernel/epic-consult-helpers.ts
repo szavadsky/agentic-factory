@@ -140,7 +140,11 @@ function working(): FakeTurnHandler {
     if (slug === undefined) throw new Error("implement turn names no slug");
     fs.writeFileSync(path.join(req.cwd!, `${slug}.txt`), `${slug}\n`, "utf8");
     turned.writeOutcome(
-      outcome({ summary: "implemented", changeSummary: `add ${slug}.txt` }),
+      outcome({
+        ending: { ending: "integrate" },
+        summary: "implemented",
+        changeSummary: `add ${slug}.txt`,
+      }),
     );
     return fakeTurnResult(req);
   };
@@ -222,6 +226,7 @@ export async function midWaveDrain(
     (req, turned) => {
       turned.writeOutcome(
         outcome({
+          ending: { ending: "integrate" },
           summary: "approved",
           verdict: "approve",
           changeSummary: "approve change",

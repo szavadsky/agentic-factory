@@ -430,7 +430,7 @@ registry below remains for single cases.
 
 ## test/kernel/turn-end-commit.test.ts (3)
 
-- every turn end commits its worktree > a breaching turn commits its worktree files before the decider rejects it
+- every turn end commits its worktree > a breaching turn commits its worktree files before the settler rejects it
 - every turn end commits its worktree > a failed turn commits its files and leaves a clean tree
 - every turn end commits its worktree > a timed-out turn commits once its orphan is reaped; the retry sees its files
 
@@ -483,7 +483,7 @@ registry below remains for single cases.
 
 - run-tests-cached > misses after an edit to a test helper no suite imports
 - run-tests-cached > replays an unchanged suite from the cache on another export and records hit and miss conditions
-- run-tests-cached > takes no host test slot for a cache hit but takes one for a miss
+- run-tests-cached > takes no gate lease for a cache hit but takes one for a miss
 
 ## test/scripts/shell-lint.test.ts (1)
 
@@ -529,8 +529,7 @@ latency/timeouts made the tests too slow or unreliable to run there.
 
 - Newly added: `test/kernel/base-red-signatures-inherited-red.test.ts`
 - Re-enabled after the merged darwin contract fix (39 pass):
-  `test/core/os-darwin-probe.test.ts` and
-  `test/scripts/run-tests-slot-probes.test.ts`
+  `test/core/os-darwin-probe.test.ts`
 
 ## Added after run 49680894335 (frozen-head stabilization)
 

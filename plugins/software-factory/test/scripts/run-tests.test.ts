@@ -4,11 +4,8 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { parseJunit } from "../../src/core/checks/junit.js";
-import { hostOs } from "../../src/core/os/index.js";
-import {
-  acquireTestSlot,
-  MAX_TEST_WORKERS,
-} from "../../src/core/test-slots.js";
+import { acquireLease, repoLeaseScope } from "../../src/core/lease-store.js";
+import { MAX_TEST_WORKERS } from "../../src/core/test-workers.js";
 import { writeBunShim } from "../helpers/bun-shim.js";
 import { makeTmp } from "../helpers/tmp.js";
 
@@ -85,6 +82,21 @@ function writeFixture(name: string, lines: string[]): void {
 
 beforeAll(() => {
   root = makeTmp("run-tests-");
+  fs.mkdirSync(path.join(root, ".factory"), { recursive: true });
+  fs.writeFileSync(
+    path.join(root, ".factory", "repo.yaml"),
+    [
+      "baseBranch: main",
+      "gates:",
+      "  - id: tests",
+      "    command: bun test",
+      "    semaphores: [tests-gate]",
+      "semaphores:",
+      "  - name: tests-gate",
+      "    max: 1",
+      "",
+    ].join("\n"),
+  );
   writeFixture("green.test.ts", [
     'import { expect, it } from "bun:test";',
     "",
@@ -181,21 +193,28 @@ describe("tests gate runner", () => {
     );
   });
 
-  it("exits 126 naming the holder when the slot wait times out", async () => {
-    const slotDir = makeTmp("run-tests-slot-");
-    const release = await acquireTestSlot({
-      dir: slotDir,
-      slots: 1,
-      hostOs: hostOs(),
-    });
-    expect(release).toBeDefined();
+  it("exits 126 naming the holder when the tests-gate wait times out", async () => {
+    const leaseDb = path.join(makeTmp("run-tests-lease-"), "leases.sqlite");
+    const hold = await acquireLease(
+      {
+        semaphores: [
+          {
+            name: "tests-gate",
+            max: 1,
+            declaredIn: path.join(root, ".factory", "repo.yaml"),
+            scope: repoLeaseScope(root),
+          },
+        ],
+        priority: 0,
+        waitLimitMs: 5000,
+      },
+      { dbPath: leaseDb },
+    );
     try {
       const env = runnerEnv({
-        FACTORY_TEST_SLOTS: "1",
-        FACTORY_SLOT_WAIT_SEC: "1",
-        FACTORY_TEST_SLOT_DIR: slotDir,
+        FACTORY_LEASE_DB: leaseDb,
+        FACTORY_TESTS_GATE_WAIT_SEC: "1",
       });
-      delete env.FACTORY_TEST_SLOT_HELD;
       const result = spawnSync(process.execPath, [RUNNER, "green.test.ts"], {
         cwd: root,
         encoding: "utf8",
@@ -205,12 +224,12 @@ describe("tests gate runner", () => {
       const output = `${result.stdout ?? ""}${result.stderr ?? ""}`;
       expect(
         (output.split(/\r?\n/)[0] ?? "").startsWith(
-          "tests gate: test slot wait exceeded:",
+          "tests gate: lease wait exceeded:",
         ),
       ).toBe(true);
-      expect(output).toContain(String(process.pid));
+      expect(output).toContain(`held by pid ${process.pid}`);
     } finally {
-      release?.();
+      await hold.release();
     }
   });
 
@@ -355,8 +374,7 @@ describe("tests gate worker share", () => {
       PATH: `${dir}${path.delimiter}${process.env.PATH ?? ""}`,
       SHIM_LOG: log,
       FACTORY_JUNIT_PATH: path.join(dir, "junit.xml"),
-      // One slot: each run's share is every core, as before pooling.
-      FACTORY_TEST_SLOTS: "1",
+      // One tests-gate unit: each run's share is every core.
     };
     if (cpus !== undefined) env.FACTORY_GATE_CPUS = cpus;
     return env;
@@ -375,8 +393,7 @@ describe("tests gate worker share", () => {
       );
       const calls = fs.readFileSync(exported, "utf8").trim().split("\n");
       expect(calls).toHaveLength(2);
-      for (const call of calls)
-        expect(call).toContain(`--parallel=${Math.min(3, cores)}`);
+      for (const call of calls) expect(call).toContain("--parallel=3");
 
       const capped = path.join(dir, "capped.log");
       const cappedRun = run(root, ["fake.test.ts"], shimEnv(dir, capped, "99"));
@@ -384,9 +401,7 @@ describe("tests gate worker share", () => {
       const cappedCalls = fs.readFileSync(capped, "utf8").trim().split("\n");
       expect(cappedCalls).toHaveLength(2);
       for (const call of cappedCalls)
-        expect(call).toContain(
-          `--parallel=${Math.min(MAX_TEST_WORKERS, cores)}`,
-        );
+        expect(call).toContain(`--parallel=${MAX_TEST_WORKERS}`);
     } finally {
       fs.rmSync(dir, { recursive: true, force: true });
     }
@@ -405,8 +420,7 @@ describe("tests gate worker share", () => {
       const calls = fs.readFileSync(log, "utf8").trim().split("\n");
       expect(calls).toHaveLength(2);
       expect(calls[0]).not.toContain(".test.ts");
-      for (const call of calls)
-        expect(call).toContain(`--parallel=${Math.min(5, cores)}`);
+      for (const call of calls) expect(call).toContain("--parallel=5");
     } finally {
       fs.rmSync(dir, { recursive: true, force: true });
     }
@@ -414,7 +428,10 @@ describe("tests gate worker share", () => {
 
   it("falls back to the CPU-bound worker share for missing or invalid exports", () => {
     const dir = makeTmp("run-tests-shim-");
-    const parallel = Math.min(MAX_TEST_WORKERS, os.cpus().length);
+    const parallel = Math.min(
+      MAX_TEST_WORKERS,
+      Math.max(2, Math.floor(cores / 2)),
+    );
     try {
       writeBunShim(dir);
       for (const [index, cpus] of [undefined, "0", "abc"].entries()) {

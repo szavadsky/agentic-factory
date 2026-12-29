@@ -23,7 +23,11 @@ function readClass(goalDir: string): unknown {
 function scriptReviewApprove(harness: FakeHarness): void {
   harness.script((req, ctx) => {
     ctx.writeOutcome(
-      outcome({ verdict: "approve", changeSummary: "add solo.txt" }),
+      outcome({
+        ending: { ending: "integrate" },
+        verdict: "approve",
+        changeSummary: "add solo.txt",
+      }),
     );
     return fakeTurnResult(req);
   });
@@ -41,8 +45,12 @@ function registerImplementerUpscopeInSameLaunch(): void {
         fs.writeFileSync(path.join(req.cwd!, "solo.txt"), "v1\n", "utf8");
         ctx.writeOutcome(
           outcome({
-            status: "upscope",
+            ending: {
+              ending: "integrate",
+              upscope: "needs an architect: two services, not one",
+            },
             summary: "needs an architect: two services, not one",
+            changeSummary: "add solo.txt",
           }),
         );
         return fakeTurnResult(req);
@@ -119,6 +127,7 @@ function registerSameLaunchUpscope(): void {
           fs.writeFileSync(path.join(req.cwd!, "solo.txt"), "v1\n", "utf8");
           ctx.writeOutcome(
             outcome({
+              ending: { ending: "integrate" },
               summary: "implemented the first seam",
               changeSummary: "add solo.txt",
             }),
@@ -128,10 +137,13 @@ function registerSameLaunchUpscope(): void {
         harness.script((req, ctx) => {
           ctx.writeOutcome(
             outcome({
+              ending: {
+                ending: "integrate",
+                upscope: "needs an architect: two services, not one",
+              },
               summary: "needs an architect: two services, not one",
               verdict: "approve",
               changeSummary: "add solo.txt",
-              upscope: "yes",
               concerns: [
                 {
                   kind: "risk",

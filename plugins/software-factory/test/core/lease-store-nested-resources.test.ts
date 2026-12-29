@@ -199,4 +199,74 @@ describe("nested lease resource minimums", () => {
     ).rejects.toThrow(/cores \(need 3, available 2, reserved 3, total 8\)/);
     await outer.release();
   });
+
+  it("joins one same-owner row when only a minimum is left beyond a semaphore-only outer lease", async () => {
+    const dbPath = makeDbPath();
+    const resources = makeSnapshot();
+    const outer = await acquireLease(
+      {
+        semaphores: [{ name: "S", max: 1, declaredIn: "test.yaml" }],
+        priority: 0,
+        waitLimitMs: 1_000,
+      },
+      { dbPath, resources, pollMs: 10 },
+    );
+    const request = {
+      semaphores: [{ name: "S", max: 1, declaredIn: "test.yaml" }],
+      minimum: { memoryMb: 384 },
+      priority: 0,
+      waitLimitMs: 1_000,
+    };
+    const first = await acquireLease(request, {
+      dbPath,
+      resources,
+      pollMs: 10,
+      pid: process.pid,
+      joinOwner: true,
+      outerTokens: [outer.token],
+    });
+    const second = await acquireLease(request, {
+      dbPath,
+      resources,
+      pollMs: 10,
+      pid: process.pid,
+      joinOwner: true,
+      outerTokens: [outer.token],
+    });
+    expect(second.id).toBe(first.id);
+    expect(first.minimum).toEqual({ memoryMb: 384 });
+    expect(readLeaseStoreStatus({ dbPath }).holds).toHaveLength(2);
+    await first.release();
+    await second.release();
+    await outer.release();
+  });
+
+  it("joins one same-owner row for a minimum-only gate", async () => {
+    const dbPath = makeDbPath();
+    const resources = makeSnapshot();
+    const request = {
+      semaphores: [],
+      minimum: { memoryMb: 384 },
+      priority: 0,
+      waitLimitMs: 1_000,
+    };
+    const first = await acquireLease(request, {
+      dbPath,
+      resources,
+      pollMs: 10,
+      pid: process.pid,
+      joinOwner: true,
+    });
+    const second = await acquireLease(request, {
+      dbPath,
+      resources,
+      pollMs: 10,
+      pid: process.pid,
+      joinOwner: true,
+    });
+    expect(second.id).toBe(first.id);
+    expect(readLeaseStoreStatus({ dbPath }).holds).toHaveLength(1);
+    await first.release();
+    await second.release();
+  });
 });

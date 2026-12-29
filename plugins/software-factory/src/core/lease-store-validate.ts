@@ -44,11 +44,41 @@ function validateMinimum(minimum: LeaseResourceMinimum | undefined): void {
   }
 }
 
+function mergeSemaphoreEntry(
+  existing: NormalizedSemaphore | undefined,
+  sem: LeaseRequest["semaphores"][number],
+  scope: string,
+): NormalizedSemaphore {
+  const backpressure = normalizeLeaseBackpressure(sem.name, sem.backpressure);
+  if (existing === undefined) {
+    return {
+      scope,
+      name: sem.name,
+      max: sem.max,
+      declaredIn: sem.declaredIn,
+      backpressure,
+      allSlots: sem.allSlots === true,
+    };
+  }
+  return {
+    scope,
+    name: sem.name,
+    max: Math.min(existing.max, sem.max),
+    declaredIn: sem.max < existing.max ? sem.declaredIn : existing.declaredIn,
+    backpressure: mergeLeaseBackpressure(
+      sem.name,
+      existing.backpressure,
+      backpressure,
+    ),
+    allSlots: existing.allSlots || sem.allSlots === true,
+  };
+}
+
 /** Validates a `LeaseRequest` and deduplicates repeated `(scope, name)` entries. */
 export function validateAndNormalizeSemaphores(
   request: LeaseRequest,
 ): NormalizedSemaphore[] {
-  if (!Number.isFinite(request.priority)) {
+  if (request.priority !== undefined && !Number.isFinite(request.priority)) {
     throw new Error(`lease priority must be finite, got ${request.priority}`);
   }
   if (!Number.isFinite(request.waitLimitMs) || request.waitLimitMs < 0) {
@@ -74,25 +104,7 @@ export function validateAndNormalizeSemaphores(
     }
     const scope = sem.scope ?? MACHINE_LEASE_SCOPE;
     const key = semaphoreKey(scope, sem.name);
-    const backpressure = normalizeLeaseBackpressure(sem.name, sem.backpressure);
-    const existing = byKey.get(key);
-    byKey.set(key, {
-      scope,
-      name: sem.name,
-      max: existing === undefined ? sem.max : Math.min(existing.max, sem.max),
-      declaredIn:
-        existing === undefined || sem.max < existing.max
-          ? sem.declaredIn
-          : existing.declaredIn,
-      backpressure:
-        existing === undefined
-          ? backpressure
-          : mergeLeaseBackpressure(
-              sem.name,
-              existing.backpressure,
-              backpressure,
-            ),
-    });
+    byKey.set(key, mergeSemaphoreEntry(byKey.get(key), sem, scope));
   }
   return [...byKey.values()].sort(
     (a, b) => a.scope.localeCompare(b.scope) || a.name.localeCompare(b.name),

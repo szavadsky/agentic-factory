@@ -2,20 +2,17 @@ import fs from "node:fs";
 import type { Finding, FindingOverflow } from "../core/checks/findings.js";
 import type { CheckAttribution, CheckResult } from "../core/checks/types.js";
 import { fingerprintText } from "../core/fingerprint.js";
+import {
+  LEASE_PRIORITY_ENV,
+  resolveLeasePriority,
+} from "../core/lease-priority.js";
 import type { Lease } from "../core/lease-store-types.js";
 import { hostOs } from "../core/os/index.js";
 import type { HostPlatform } from "../core/os/types.js";
+import { AcquireAborted } from "../core/semaphores.js";
 import { TIMING_CONCERNS_PATH_ENV } from "../core/test-durations.js";
 import { errorMessage } from "../core/text.js";
-import {
-  AcquireAborted,
-  AcquireTimeoutError,
-  type Semaphores,
-} from "../core/semaphores.js";
-import {
-  isKnownRed,
-  ledgerPreexistingKey,
-} from "./gate-identity-ledger-identities.js";
+import { SKIP_EXCEPT_ENV, SKIP_TESTS_ENV, skipListPath } from "./cicd-skip.js";
 import { runGateHolding } from "./gate-alone.js";
 import {
   GATE_TIMEOUT_SEC,
@@ -25,8 +22,11 @@ import {
   removeGateEnvDirs,
   runGateCommand,
 } from "./gate-command.js";
-import { SKIP_EXCEPT_ENV, SKIP_TESTS_ENV, skipListPath } from "./cicd-skip.js";
-import { gateCpusEnv } from "./gates-cpus.js";
+import { gateLeaseRequest, gateLimitSnapshot } from "./gate-lease-request.js";
+import {
+  isKnownRed,
+  ledgerPreexistingKey,
+} from "./gate-identity-ledger-identities.js";
 import {
   gateCapture,
   gateDetails,
@@ -35,6 +35,8 @@ import {
   readFlakes,
   readTimingConcerns,
 } from "./gates-capture.js";
+import { GateLeaseWaitError } from "./gate-lease-wait-error.js";
+import { gateCpusEnv } from "./gates-cpus.js";
 import {
   blockingFailures,
   capGateOutput,
@@ -61,10 +63,10 @@ import type {
   FindingSource,
   GateLeaseOptions,
   GateOs,
+  SemaphoreLimits,
 } from "./gates-types.js";
 import { resolveGates } from "./infra.js";
 import type { TestRunConditions } from "./run-conditions-types.js";
-import { semaphoresFor } from "./semaphores.js";
 import {
   configuredSemaphoreLease,
   scopeFromDeclaredIn,
@@ -94,17 +96,18 @@ export { GATE_TIMEOUT_SEC, gateOsForPlatform, gateRunWallSec, gateTimeoutSec };
  * Runs one gate holding the semaphores it declares, so a live turn naming the
  * same semaphore finishes first. Names are global: a gate and a turn share one
  * count, whichever layer declared the limit. A run the host failed is repeated
- * alone (`gate-alone`); AcquireTimeoutError means no run happened at all.
+ * alone (`gate-alone`); GateLeaseWaitError means no run happened at all.
  */
 export async function runDeclaredGate(
   cwd: string,
   gate: GateConfig,
-  semaphores?: Semaphores,
+  semaphores?: SemaphoreLimits,
   signal?: AbortSignal,
   skipEnv?: Record<string, string>,
   os?: GateOs,
   waitMs?: number,
   leaseOptions?: GateLeaseOptions,
+  leasePriority?: number,
 ): Promise<DeclaredGateRun> {
   const leaseOpts =
     typeof leaseOptions === "string"
@@ -113,19 +116,22 @@ export async function runDeclaredGate(
           scope: scopeFromDeclaredIn(leaseOptions, cwd),
         }
       : leaseOptions;
+  const priority = resolveLeasePriority(leasePriority);
   return runGateHolding(
     gate,
     semaphores,
     signal,
     waitMs,
-    (lease) => {
+    (lease, gateSignal) => {
       const env = {
-        ...gateCpusEnv(gate.semaphores ?? [], semaphores),
+        ...gateCpusEnv(gate.semaphores ?? [], semaphores, gate.minimum),
+        [LEASE_PRIORITY_ENV]: String(priority),
         ...(skipEnv ?? {}),
       };
-      return runGateUnheld(cwd, gate, env, signal, os, lease);
+      return runGateUnheld(cwd, gate, env, gateSignal, os, lease);
     },
     leaseOpts,
+    priority,
   );
 }
 
@@ -163,7 +169,7 @@ function prepareGateSidecars(
  * written to its worktree-relative path — `junit` and `sarif` are also
  * exported as `FACTORY_JUNIT_PATH` and `FACTORY_SARIF_PATH` for runners that
  * honour them — and read once into the one findings model; a declared report
- * anomaly is a note beside the exit code, never the decider; an unreadable
+ * anomaly is a note beside the exit code, never the settler; an unreadable
  * flake record still fails loudly. `extraEnv` carries the gate's exported CPU
  * share.
  */
@@ -308,48 +314,59 @@ export async function runGates(
   cwd: string,
   opts: {
     only?: ReadonlySet<string>;
+    /** Absent reads the launch's, whose abort then throws AcquireAborted. */
     signal?: AbortSignal;
     /** The task the gates run for: its own CI/CD skip entries stay off. */
     owner?: string;
     /** The platform the gates run under; absent reads the host's. */
     platform?: HostPlatform;
+    /** Priority for acquiring gate leases; absent uses the default. */
+    leasePriority?: number;
   } = {},
 ): Promise<CheckResult[]> {
+  // One snapshot for command, CPU share and lease: a reload mid-run swaps the bundle.
+  const configs = runtime.configs;
+  const signal = opts.signal ?? runtime.signals?.signal;
   const results: CheckResult[] = [];
   const only = opts.only;
   const declared = resolveGates(
     runtime.store.goalDir,
-    runtime.configs.repo.gates,
+    configs.repo.gates,
     runtime.infraHandling?.advisoryGates,
   );
   const gates =
     only === undefined
       ? declared
       : declared.filter((gate) => only.has(gate.id));
+  const semaphores = gateLimitSnapshot(configs, gates);
   const gateLease: GateLeaseOptions = {
-    declaredIn: runtime.configs.files?.repo,
+    declaredIn: configs.files?.repo,
     resolve: (name) =>
-      configuredSemaphoreLease(name, runtime.configs, runtime.paths.repoRoot),
+      configuredSemaphoreLease(name, configs, runtime.paths.repoRoot),
   };
+  const priority = resolveLeasePriority(opts.leasePriority);
   for (const gate of gates) {
-    if (opts.signal?.aborted) break;
+    if (signal?.aborted) break;
+    const leaseOptions =
+      gateLeaseRequest(configs, runtime.paths.repoRoot, gate.id) ?? gateLease;
     try {
       const { check } = await runDeclaredGate(
         cwd,
         gate,
-        semaphoresFor(runtime.configs),
-        opts.signal,
+        semaphores,
+        signal,
         {
           [SKIP_TESTS_ENV]: skipListPath(runtime.store.goalDir),
           ...(opts.owner ? { [SKIP_EXCEPT_ENV]: opts.owner } : {}),
         },
         gateOsForPlatform(opts.platform),
         undefined,
-        gateLease,
+        leaseOptions,
+        priority,
       );
       results.push(check);
     } catch (error) {
-      if (error instanceof AcquireTimeoutError) {
+      if (error instanceof GateLeaseWaitError) {
         results.push(gateWaitInfraCheck(gate, error));
         continue;
       }
@@ -357,6 +374,8 @@ export async function runGates(
       throw error;
     }
   }
+  // A partial list must never be judged: the launch's abort ends the caller too.
+  if (opts.signal === undefined && signal?.aborted) throw new AcquireAborted();
   return results;
 }
 

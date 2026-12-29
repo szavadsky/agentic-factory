@@ -24,8 +24,7 @@ import { causeText, task } from "./helpers.js";
 import {
   cleanupFlowRepo,
   makeRuntime,
-  scriptDecider,
-  scriptStallJudgedNothing,
+  scriptSettler,
   scriptStallLeave,
   setupFlowRepo,
   writeTask,
@@ -48,11 +47,15 @@ async function skipsBaseAnotherTaskContinuesPart1(
   scriptImplementApprove(harness, "alpha.txt", "alpha\n");
   harness.script((req, ctx) => {
     ctx.writeOutcome(
-      outcome({ summary: "nothing to fix", changeSummary: "no fix needed" }),
+      outcome({
+        ending: { ending: "integrate" },
+        summary: "nothing to fix",
+        changeSummary: "no fix needed",
+      }),
     );
     return fakeTurnResult(req);
   });
-  scriptDecider(harness, {
+  scriptSettler(harness, {
     summary: "the merged gate is red; a continuation carries this branch",
     verdict: "reject",
   });
@@ -108,11 +111,15 @@ async function landsWhenWaveEndReRunFlipsRedGatePart1(
   scriptImplementApprove(harness, "feature.txt", "feature\n");
   harness.script((req, ctx) => {
     ctx.writeOutcome(
-      outcome({ summary: "nothing to fix", changeSummary: "no fix needed" }),
+      outcome({
+        ending: { ending: "integrate" },
+        summary: "nothing to fix",
+        changeSummary: "no fix needed",
+      }),
     );
     return fakeTurnResult(req);
   });
-  scriptDecider(harness, {
+  scriptSettler(harness, {
     summary: "the merged gate is red; the wave-end re-run owns the verdict",
     verdict: "reject",
   });
@@ -166,17 +173,25 @@ async function landsJustImplementBranchGreenPart1(
   harness.script((req, ctx) => {
     fs.writeFileSync(path.join(req.cwd!, "feature.txt"), "feature\n", "utf8");
     ctx.writeOutcome(
-      outcome({ summary: "implemented", changeSummary: "add feature.txt" }),
+      outcome({
+        ending: { ending: "integrate" },
+        summary: "implemented",
+        changeSummary: "add feature.txt",
+      }),
     );
     return fakeTurnResult(req);
   });
   harness.script((req, ctx) => {
     ctx.writeOutcome(
-      outcome({ summary: "nothing to fix", changeSummary: "no fix needed" }),
+      outcome({
+        ending: { ending: "integrate" },
+        summary: "nothing to fix",
+        changeSummary: "no fix needed",
+      }),
     );
     return fakeTurnResult(req);
   });
-  scriptDecider(harness, {
+  scriptSettler(harness, {
     summary: "the merged gate is red; keep the branch for the wave end",
     verdict: "reject",
   });
@@ -227,16 +242,20 @@ function scriptStewardNoRepair(harness: FakeHarness): void {
   });
 }
 
-/** A fix turn that commits a later change, and the decider's park for it. */
+/** A fix turn that commits a later change, and the settler's park for it. */
 function scriptVoidedApprove(harness: FakeHarness): void {
   harness.script((req, ctx) => {
     fs.writeFileSync(path.join(req.cwd!, "fix.txt"), "fix\n", "utf8");
     ctx.writeOutcome(
-      outcome({ summary: "gate fix attempt", changeSummary: "add fix.txt" }),
+      outcome({
+        ending: { ending: "integrate" },
+        summary: "gate fix attempt",
+        changeSummary: "add fix.txt",
+      }),
     );
     return fakeTurnResult(req);
   });
-  scriptDecider(harness, {
+  scriptSettler(harness, {
     summary: "the fix commit voided the approve; the branch stays parked",
     verdict: "reject",
   });
@@ -260,7 +279,6 @@ function registerKeptLandPart1(): void {
       scriptVoidedApprove(harness);
       const runtime = await makeRuntime(repo, goal, { fake: harness });
       scriptStallLeave(harness, ["kept-void"], undefined, runtime);
-      scriptStallJudgedNothing(harness);
       const file = task("kept-void", { scope: ["feature.txt"] });
       await writeTask(runtime, file);
       writePlan(runtime, ["kept-void"]);

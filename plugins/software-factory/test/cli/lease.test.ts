@@ -1,6 +1,7 @@
 import { Database } from "bun:sqlite";
 import { afterEach, describe, expect, it } from "bun:test";
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import {
   acquireLease,
@@ -8,6 +9,7 @@ import {
   releaseLeaseById,
   repoLeaseScope,
 } from "../../src/core/lease-store.js";
+import { LEASE_PRIORITY_ENV } from "../../src/core/lease-priority.js";
 import { hostOs } from "../../src/core/os/index.js";
 import { RUN_WAITS_PATH_ENV, runWaitsMs } from "../../src/core/run-budget.js";
 import {
@@ -109,6 +111,34 @@ describe("factory lease run", () => {
     expect(readLeaseStoreStatus({ dbPath }).holds).toHaveLength(0);
   });
 
+  it("stops the command and exits 126 when its lease is lost", async () => {
+    const dbPath = path.join(makeTempDir(tempDirs), "leases.sqlite");
+    const child = runFactory(
+      [
+        "lease",
+        "run",
+        "--semaphore",
+        "lost=1",
+        "--",
+        process.execPath,
+        "-e",
+        "console.log('PID:' + process.pid);setInterval(() => {}, 60_000);",
+      ],
+      dbPath,
+      spawned,
+    );
+    const line = await readLine(
+      child.stdout as ReadableStream<Uint8Array>,
+      "PID:",
+    );
+    const hold = readLeaseStoreStatus({ dbPath }).holds[0]!;
+    expect(releaseLeaseById(hold.id, { dbPath })).toBe(true);
+    expect(await child.exited).toBe(126);
+    expect(hostOs().isProcessAlive(Number(line.slice("PID:".length)))).toBe(
+      false,
+    );
+  });
+
   it("records a granted queue wait in the shared wait log", async () => {
     const dir = makeTempDir(tempDirs);
     const dbPath = path.join(dir, "leases.sqlite");
@@ -136,8 +166,10 @@ describe("factory lease run", () => {
             : undefined,
         "waiter queued",
       );
-      await Bun.sleep(200);
-      expect(runWaitsMs(waitsPath)).toBeGreaterThanOrEqual(150);
+      await waitFor(
+        () => (runWaitsMs(waitsPath) >= 150 ? true : undefined),
+        "wait log reaching 150ms",
+      );
       await hold.release();
       const result = await collect(waiter);
       expect(result.code).toBe(0);
@@ -449,6 +481,7 @@ describe("factory lease config lookup", () => {
       expect(JSON.parse(rows[0]!.rule_json)).toEqual([
         {
           target: "tasks",
+          targetScope: "machine",
           triggerAt: 2,
           releaseAt: 0,
           limit: 1,
@@ -504,5 +537,367 @@ describe("factory lease config lookup", () => {
     expect(bpConflict.code).toBe(1);
     expect(bpConflict.stderr).toContain('semaphore "conflict-bp"');
     expect(bpConflict.stderr).toContain("backpressure rule targeting");
+  });
+});
+
+describe("factory lease gate lookup", () => {
+  function writeGateRepo(repoDir: string): void {
+    fs.mkdirSync(path.join(repoDir, ".factory"), { recursive: true });
+    fs.writeFileSync(
+      path.join(repoDir, ".factory", "repo.yaml"),
+      [
+        "baseBranch: main",
+        "semaphores:",
+        "  - name: gate-sem",
+        "    max: 1",
+        "  - name: extra-sem",
+        "    max: 2",
+        "gates:",
+        "  - id: probe",
+        "    command: 'true'",
+        "    semaphores: [gate-sem]",
+        "    minimum:",
+        "      memoryMb: 1",
+        "  - id: minimum-only",
+        "    command: 'true'",
+        "    minimum:",
+        "      memoryMb: 1",
+        "",
+      ].join("\n"),
+      "utf8",
+    );
+  }
+
+  it("takes the gate's semaphores and minimum, merges explicit options, and exports the CPU share", async () => {
+    const dir = makeTempDir(tempDirs);
+    const dbPath = path.join(dir, "leases.sqlite");
+    const repoDir = path.join(dir, "repo");
+    writeGateRepo(repoDir);
+    const holder = runFactory(
+      [
+        "lease",
+        "run",
+        "--repo",
+        repoDir,
+        "--gate",
+        "probe",
+        "--scope",
+        "repo",
+        "--semaphore",
+        "gate-sem=3",
+        "--semaphore",
+        "extra-sem",
+        "--",
+        process.execPath,
+        "-e",
+        "console.log('SHARE:' + process.env.FACTORY_GATE_CPUS + ' HELD');process.stdin.once('data',()=>process.exit(0));process.stdin.resume();",
+      ],
+      dbPath,
+      spawned,
+    );
+    const line = await readLine(
+      holder.stdout as ReadableStream<Uint8Array>,
+      "SHARE:",
+    );
+    expect(line).toBe(
+      `SHARE:${Math.max(1, Math.floor(os.cpus().length / 3))} HELD`,
+    );
+    const hold = readLeaseStoreStatus({ dbPath }).holds[0];
+    expect(hold?.minimum).toEqual({ memoryMb: 1 });
+    expect(
+      hold?.semaphores.map((sem) => `${sem.scope}:${sem.name}=${sem.max}`),
+    ).toEqual([
+      `${repoLeaseScope(repoDir)}:extra-sem=2`,
+      `${repoLeaseScope(repoDir)}:gate-sem=3`,
+    ]);
+    writeInput(holder, "go\n");
+    expect(await holder.exited).toBe(0);
+
+    const minimumOnly = await collect(
+      runFactory(
+        [
+          "lease",
+          "run",
+          "--repo",
+          repoDir,
+          "--gate",
+          "minimum-only",
+          "--",
+          process.execPath,
+          "-e",
+          "console.log('SHARE:' + (process.env.FACTORY_GATE_CPUS ?? 'unset'))",
+        ],
+        dbPath,
+        spawned,
+      ),
+    );
+    expect(minimumOnly.code).toBe(0);
+    expect(minimumOnly.stdout.trim()).toBe("SHARE:unset");
+  });
+
+  it("acquires a gate's request in script form and rejects an unknown gate", async () => {
+    const dir = makeTempDir(tempDirs);
+    const dbPath = path.join(dir, "leases.sqlite");
+    const repoDir = path.join(dir, "repo");
+    writeGateRepo(repoDir);
+    const acquired = await collect(
+      runFactory(
+        ["lease", "acquire", "--repo", repoDir, "--gate", "probe", "--json"],
+        dbPath,
+        spawned,
+      ),
+    );
+    expect(acquired.code).toBe(0);
+    const parsed = JSON.parse(acquired.stdout) as {
+      id: number;
+      semaphores: {
+        name: string;
+        max: number;
+        scope?: string;
+        declaredIn: string;
+      }[];
+      minimum?: { cores?: number; memoryMb?: number };
+    };
+    expect(parsed.semaphores).toEqual([
+      {
+        name: "gate-sem",
+        max: 1,
+        declaredIn: expect.stringContaining("repo.yaml"),
+        scope: repoLeaseScope(repoDir),
+      },
+    ]);
+    expect(parsed.minimum).toEqual({ memoryMb: 1 });
+    await collect(
+      runFactory(["lease", "release", String(parsed.id)], dbPath, spawned),
+    );
+
+    const unknown = await collect(
+      runFactory(
+        [
+          "lease",
+          "run",
+          "--repo",
+          repoDir,
+          "--gate",
+          "missing",
+          "--",
+          process.execPath,
+          "-e",
+          "process.exit(0)",
+        ],
+        dbPath,
+        spawned,
+      ),
+    );
+    expect(unknown.code).toBe(1);
+    expect(unknown.stderr).toContain('unknown gate "missing"');
+  });
+
+  it("keeps an enclosing lease's CPU share in nested lease run", async () => {
+    const dir = makeTempDir(tempDirs);
+    const dbPath = path.join(dir, "leases.sqlite");
+    const repoDir = path.join(dir, "repo");
+    writeGateRepo(repoDir);
+    // Held here on a fixed snapshot: the host's free cores decide nothing.
+    await using outer = await acquireLease(
+      {
+        semaphores: [
+          {
+            name: "outer-sem",
+            max: 1,
+            declaredIn: "test",
+            scope: repoLeaseScope(repoDir),
+          },
+        ],
+        minimum: { cores: 2 },
+        priority: 0,
+        waitLimitMs: 0,
+      },
+      {
+        dbPath,
+        resources: () => ({
+          totalCores: 8,
+          totalMemoryMb: 16_384,
+          freeCores: 8,
+          freeCpuPercent: 100,
+        }),
+      },
+    );
+    const result = await collect(
+      runFactory(
+        [
+          "lease",
+          "run",
+          "--repo",
+          repoDir,
+          "--gate",
+          "minimum-only",
+          "--",
+          process.execPath,
+          "-e",
+          "console.log('NESTED:' + (process.env.FACTORY_GATE_CPUS ?? 'unset'))",
+        ],
+        dbPath,
+        spawned,
+        // What an enclosing `lease run` exports to its command.
+        { env: { ...outer.env(), FACTORY_GATE_CPUS: "2" } },
+      ),
+    );
+    expect(result.code).toBe(0);
+    expect(result.stdout).toContain("NESTED:2");
+  });
+
+  it("keeps gate semaphore scopes when --scope is passed", async () => {
+    const dir = makeTempDir(tempDirs);
+    const dbPath = path.join(dir, "leases.sqlite");
+    const repoDir = path.join(dir, "repo");
+    fs.mkdirSync(path.join(repoDir, ".factory"), { recursive: true });
+    fs.writeFileSync(
+      path.join(repoDir, ".factory", "repo.yaml"),
+      [
+        "baseBranch: main",
+        "semaphores:",
+        "  - name: gate-sem",
+        "    max: 1",
+        "gates:",
+        "  - id: probe",
+        "    command: 'true'",
+        "    semaphores: [gate-sem, heavy]",
+        "",
+      ].join("\n"),
+      "utf8",
+    );
+    fs.writeFileSync(
+      path.join(repoDir, ".factory", "process.yaml"),
+      ["semaphores:", "  - name: heavy", "    max: 1", ""].join("\n"),
+      "utf8",
+    );
+    const holder = runFactory(
+      [
+        "lease",
+        "run",
+        "--repo",
+        repoDir,
+        "--gate",
+        "probe",
+        "--scope",
+        "repo",
+        "--semaphore",
+        "gate-sem=3",
+        "--",
+        process.execPath,
+        "-e",
+        "console.log('HELD');process.stdin.once('data',()=>process.exit(0));process.stdin.resume();",
+      ],
+      dbPath,
+      spawned,
+    );
+    await readLine(holder.stdout as ReadableStream<Uint8Array>, "HELD");
+    const hold = readLeaseStoreStatus({ dbPath }).holds[0];
+    expect(
+      hold?.semaphores
+        .map((sem) => `${sem.scope}:${sem.name}=${sem.max}`)
+        .sort(),
+    ).toEqual(
+      [`${repoLeaseScope(repoDir)}:gate-sem=3`, "machine:heavy=1"].sort(),
+    );
+    writeInput(holder, "go\n");
+    expect(await holder.exited).toBe(0);
+  });
+});
+
+describe("factory lease priority", () => {
+  it("defaults priority from FACTORY_LEASE_PRIORITY and lets --priority win", async () => {
+    const dir = makeTempDir(tempDirs);
+    const dbPath = path.join(dir, "leases.sqlite");
+    const env = { [LEASE_PRIORITY_ENV]: "7" };
+    const fromEnv = await collect(
+      runFactory(
+        ["lease", "acquire", "--semaphore", "env-pri=2", "--json"],
+        dbPath,
+        spawned,
+        { env },
+      ),
+    );
+    expect(fromEnv.code).toBe(0);
+    const envLease = JSON.parse(fromEnv.stdout) as {
+      id: number;
+      priority: number;
+    };
+    expect(envLease.priority).toBe(7);
+    expect(
+      readLeaseStoreStatus({ dbPath }).holds.find((h) => h.id === envLease.id)
+        ?.priority,
+    ).toBe(7);
+    await collect(
+      runFactory(["lease", "release", String(envLease.id)], dbPath, spawned),
+    );
+
+    const explicit = await collect(
+      runFactory(
+        [
+          "lease",
+          "acquire",
+          "--semaphore",
+          "env-pri=2",
+          "--priority",
+          "2",
+          "--json",
+        ],
+        dbPath,
+        spawned,
+        { env },
+      ),
+    );
+    expect(explicit.code).toBe(0);
+    const explicitLease = JSON.parse(explicit.stdout) as {
+      id: number;
+      priority: number;
+    };
+    expect(explicitLease.priority).toBe(2);
+    expect(
+      readLeaseStoreStatus({ dbPath }).holds.find(
+        (h) => h.id === explicitLease.id,
+      )?.priority,
+    ).toBe(2);
+    await collect(
+      runFactory(
+        ["lease", "release", String(explicitLease.id)],
+        dbPath,
+        spawned,
+      ),
+    );
+  });
+
+  it("exports the resolved priority to a lease run command", async () => {
+    const dir = makeTempDir(tempDirs);
+    const dbPath = path.join(dir, "leases.sqlite");
+    const runWith = (args: string[], env: Record<string, string>) =>
+      collect(
+        runFactory(
+          [
+            "lease",
+            "run",
+            ...args,
+            "--",
+            process.execPath,
+            "-e",
+            `console.log('PRIORITY:' + (process.env[${JSON.stringify(LEASE_PRIORITY_ENV)}] ?? 'unset'))`,
+          ],
+          dbPath,
+          spawned,
+          { env },
+        ),
+      );
+    const inherited = await runWith(["--semaphore", "p=1"], {
+      [LEASE_PRIORITY_ENV]: "7",
+    });
+    expect(inherited.code).toBe(0);
+    expect(inherited.stdout.trim()).toBe("PRIORITY:7");
+    const explicit = await runWith(["--semaphore", "p=1", "--priority", "3"], {
+      [LEASE_PRIORITY_ENV]: "7",
+    });
+    expect(explicit.code).toBe(0);
+    expect(explicit.stdout.trim()).toBe("PRIORITY:3");
   });
 });

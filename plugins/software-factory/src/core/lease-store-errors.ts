@@ -6,6 +6,10 @@ import type {
   UnmeetableMinimum,
 } from "./lease-store-types.js";
 
+type WaitingForReason = NonNullable<
+  LeaseStoreStatus["waiting"][number]["waitingFor"]
+>[number];
+
 /** Raised when `acquireLease` is cancelled via `AbortSignal` while waiting. */
 export class LeaseAbortedError extends Error {
   constructor() {
@@ -33,6 +37,7 @@ export class LeaseImpossibleMinimumError extends Error {
 export class LeaseWaitTimeoutError extends Error {
   readonly waitLimitMs: number;
   readonly status: LeaseStoreStatus;
+  readonly waitingFor: readonly WaitingForReason[];
 
   constructor(waitLimitMs: number, status: LeaseStoreStatus, leaseId?: number) {
     const conflicts = status.conflicts
@@ -47,9 +52,10 @@ export class LeaseWaitTimeoutError extends Error {
       leaseId !== undefined
         ? status.waiting.find((w) => w.id === leaseId)
         : status.waiting[0];
+    const waitingFor: WaitingForReason[] = [...(entry?.waitingFor ?? [])];
     const waiting =
-      entry?.waitingFor && entry.waitingFor.length > 0
-        ? `; waiting for: ${formatWaitReasons(entry.waitingFor)}`
+      waitingFor.length > 0
+        ? `; waiting for: ${formatWaitReasons(waitingFor)}`
         : "";
     const conflictSuffix =
       conflicts.length > 0 ? `; conflicts: ${conflicts}` : "";
@@ -59,5 +65,17 @@ export class LeaseWaitTimeoutError extends Error {
     this.name = "LeaseWaitTimeoutError";
     this.waitLimitMs = waitLimitMs;
     this.status = status;
+    this.waitingFor = waitingFor;
+  }
+}
+
+/** Raised when a held lease's store row disappears before release. */
+export class LeaseLostError extends Error {
+  readonly leaseId: number;
+
+  constructor(leaseId: number, detail = "row vanished from the lease store") {
+    super(`lease ${leaseId} lost: ${detail}`);
+    this.name = "LeaseLostError";
+    this.leaseId = leaseId;
   }
 }

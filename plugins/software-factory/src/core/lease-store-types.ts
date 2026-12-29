@@ -1,5 +1,7 @@
 /** Public shapes for the machine-wide SQLite lease store. */
 
+import type { Database } from "bun:sqlite";
+import type { LeaseLostError } from "./lease-store-errors.js";
 import type { Os } from "./os/types.js";
 import type {
   NormalizedBackpressureRule,
@@ -20,6 +22,8 @@ export interface LeaseSemaphoreRequest {
   scope?: string;
   /** Optional backpressure rules targeting names in this semaphore's scope. */
   backpressure?: readonly SemaphoreBackpressureRule[];
+  /** Hold every slot of this semaphore exclusively (used by rerun-alone gates). */
+  allSlots?: boolean;
 }
 
 /** Optional minimum machine resources a lease reserves alongside permits. */
@@ -61,9 +65,9 @@ export interface MachineCapacity {
 
 /** Measured machine capacity and currently free resources before live reservations. */
 export interface MachineResourceSnapshot extends MachineCapacity {
-  freeCores: number;
-  freeMemoryMb: number;
-  freeCpuPercent: number;
+  freeCores?: number;
+  freeMemoryMb?: number;
+  freeCpuPercent?: number;
 }
 
 /** Cumulative resources reserved by currently held live leases. */
@@ -77,6 +81,11 @@ export interface ReservedResources {
 export interface CpuTimesSample {
   idle: number;
   total: number;
+}
+
+/** The previous CPU reading of a caller that samples repeatedly. */
+export interface CpuHistory {
+  previous?: { times: CpuTimesSample; busy: number; at: number };
 }
 
 /** One resource minimum that exceeds this machine's total capacity. */
@@ -98,10 +107,9 @@ export interface ResourceProbeDeps {
       irq: number;
     };
   }[];
-  loadavg?: () => number[];
   totalmem?: () => number;
   freemem?: () => number;
-  /** Delay between the two CPU samples when load average reads zero (ms). */
+  /** Delay between the two samples of a first CPU reading (ms). */
   cpuSampleMs?: number;
   sleep?: (ms: number) => Promise<void>;
 }
@@ -110,8 +118,8 @@ export interface ResourceProbeDeps {
 export interface LeaseRequest {
   semaphores: readonly LeaseSemaphoreRequest[];
   minimum?: LeaseResourceMinimum;
-  /** Kernel priority rank; lower numbers are served first, then arrival order. */
-  priority: number;
+  /** Absent defaults to FACTORY_LEASE_PRIORITY, else 0. */
+  priority?: number;
   /** Maximum time spent waiting in the queue before failing with a timeout. */
   waitLimitMs: number;
 }
@@ -149,6 +157,7 @@ export interface LeaseSnapshotEntry {
     name: string;
     max: number;
     declaredIn: string;
+    allSlots?: boolean;
   }[];
   minimum?: LeaseResourceMinimum;
   /** Why this waiting request is currently blocked; omitted when held or unknown. */
@@ -208,7 +217,15 @@ export type LeaseOsProbes = Pick<
   Os,
   "isProcessAlive" | "processStartTime" | "bootId"
 > &
-  Partial<Pick<Os, "processes" | "processLineage" | "pidNamespace">>;
+  Partial<
+    Pick<
+      Os,
+      | "processes"
+      | "processLineage"
+      | "pidNamespace"
+      | "isProcessAliveInNamespace"
+    >
+  >;
 
 /** Optional overrides for `acquireLease` (store path, probes, abort, fairness, nesting). */
 export interface AcquireLeaseOptions {
@@ -236,6 +253,13 @@ export interface AcquireLeaseOptions {
    * removes it on release. `true` chooses a temp path; a string uses that path.
    */
   writeLeaseFile?: boolean | string;
+  /** Called once when this acquire enters the wait queue. */
+  onWait?: () => void;
+  /**
+   * Join an existing waiting or held lease row of the same owner identity and
+   * the same semaphores instead of inserting a second row.
+   */
+  joinOwner?: boolean;
   /** Cancels a queued wait with `LeaseAbortedError`. */
   signal?: AbortSignal;
   /** Poll interval while waiting in the queue (ms). */
@@ -243,14 +267,55 @@ export interface AcquireLeaseOptions {
   /** Override the wall clock (epoch ms). */
   now?: () => number;
   /**
-   * Maximum number of earlier-overlapping requests that may be passed before a
-   * blocked waiter reserves its keys and prevents starvation.
+   * Maximum number of times the oldest overlapping request may be passed by
+   * later requests before it reserves its keys and prevents starvation.
    */
   skipLimit?: number;
   /** Called whenever the conflict set affecting this request changes while waiting. */
   onConflict?: (conflicts: readonly LeaseSemaphoreConflict[]) => void;
-  /** Override machine resource sampling for tests or callers with a custom probe. */
-  resources?: () => MachineResourceSnapshot | Promise<MachineResourceSnapshot>;
+  /**
+   * Called when a held lease's heartbeat finds its store row was lost. Without
+   * it the loss is one warning and the holder keeps running.
+   */
+  onLeaseLost?: (error: LeaseLostError) => void;
+  /**
+   * Override machine resource sampling for tests or callers with a custom probe.
+   * Receives the union of requested resource kinds as a `LeaseResourceMinimum`.
+   */
+  resources?: (
+    minimum?: LeaseResourceMinimum,
+  ) => MachineResourceSnapshot | Promise<MachineResourceSnapshot>;
+  /**
+   * Cross-namespace heartbeat TTL in ms. While the returned `Lease` handle is
+   * held, it renews `heartbeat_at` / `expires_at`. A foreign namespace that
+   * cannot inspect the owner treats an expired heartbeat as dead only after it
+   * has stayed unchanged for another full TTL. Pass `false` for detached
+   * script-form leases whose CLI exits before the owning process finishes.
+   */
+  heartbeatTtlMs?: number | false;
+}
+
+/** Context for one waiting lease's poll loop. */
+export interface WaitForLeaseGrantContext {
+  db: Database;
+  leaseId: number;
+  token: string;
+  enqueuedAt: number;
+  heartbeatTtlMs: number | undefined;
+  ownerPid: number;
+  waitLimitMs: number;
+  deadline: number;
+  pollMs: number;
+  skipLimit: number;
+  hasMinimum: boolean;
+  semaphores: readonly NormalizedSemaphore[];
+  os: NonNullable<AcquireLeaseOptions["os"]>;
+  now: () => number;
+  signal: AbortSignal | undefined;
+  notifyConflicts: (conflicts: readonly LeaseSemaphoreConflict[]) => void;
+  sampleResources: (
+    minimums: readonly (LeaseResourceMinimum | undefined)[],
+  ) => Promise<MachineResourceSnapshot | undefined>;
 }
 
 /** Internal normalized semaphore declaration keyed by `(scope, name)`. */
@@ -260,10 +325,25 @@ export interface NormalizedSemaphore {
   max: number;
   declaredIn: string;
   backpressure: readonly NormalizedBackpressureRule[];
+  allSlots: boolean;
 }
 
 /** Owners holding reservations, keyed by semaphore key `(scope, name)` or resource kind. */
 export type ReservationOwners<K extends string = string> = Map<K, Set<number>>;
+
+/** What one renewal loop needs; posted to the worker as is. */
+export interface HeartbeatStart {
+  dbPath: string;
+  id: number;
+  token: string;
+  ttlMs: number;
+  intervalMs: number;
+  clockBase: number;
+  epochBase: number;
+}
+
+export type HeartbeatReport =
+  { type: "lost"; detail: string } | { type: "error"; detail: string };
 
 /** Internal SQLite row shape for the `leases` table. */
 export interface LeaseRow {
@@ -284,7 +364,12 @@ export interface LeaseRow {
   min_cpu_percent: number | null;
   skip_count: number;
   waiting_for: string | null;
+  heartbeat_at: number | null;
+  expires_at: number | null;
 }
+
+/** Minimal lease fields needed to decide whether a dead lease can be pruned. */
+export type DeadLease = Pick<LeaseRow, "id" | "heartbeat_at" | "expires_at">;
 
 /** Internal SQLite row shape for the `lease_semaphores` table. */
 export interface SemaphoreRow {
@@ -293,6 +378,7 @@ export interface SemaphoreRow {
   name: string;
   max: number;
   declared_in: string;
+  all_slots: number;
 }
 
 /** Internal SQLite row shape for the `lease_backpressure_rules` table. */
@@ -301,6 +387,15 @@ export interface LeaseBackpressureRuleRow {
   scope: string;
   name: string;
   rule_json: string;
+}
+
+/** A waiting or held lease row of the same owner identity and semaphores to join. */
+export interface JoinableLease {
+  id: number;
+  token: string;
+  state: "waiting" | "held";
+  enqueuedAt: number;
+  grantedAt: number | null;
 }
 
 /** Optional overrides for reading lease store status. */

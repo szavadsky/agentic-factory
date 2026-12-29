@@ -1,6 +1,6 @@
 /**
  * The empty-diff rules of a reduction: what a zero-edit productive turn
- * means — nothing, a first zero-edit gate fix, or the decider's signal — and
+ * means — nothing, a first zero-edit gate fix, or the settler's signal — and
  * whether the turn stops or advances.
  */
 import { upscopeRaised } from "./cause.js";
@@ -81,8 +81,10 @@ function emptyFixEvidence(state: ReduceState, rec: StepRecord): string {
 }
 
 /**
- * What an empty productive turn means: nothing, a first zero-edit gate fix, or the decider's signal.
- * An upscope-raised turn advances like a productive turn: what it leaves mergeable is settled at merge, never by an empty-diff signal.
+ * What an empty productive turn means: nothing, a first zero-edit reminder
+ * (asking the implementer again), or the settler's signal on repeat.
+ * An upscope-raised turn advances like a productive turn: what it leaves
+ * mergeable is settled at merge, never by an empty-diff signal.
  */
 export function classifyEmptyDiff(
   context: ReduceContext,
@@ -101,24 +103,26 @@ export function classifyEmptyDiff(
     (state.changesPending && replyCount > 0)
   )
     return { kind: "none" };
-  if (carriedWork !== false && state.gateFix) {
-    if (rec.tree !== undefined && rec.tree === state.lastChecksTree)
-      return { kind: "none" };
-    if (state.emptyFixStreak > 0 && sameEmptyFix(state, rec)) {
-      return { kind: "signal", evidence: emptyFixEvidence(state, rec) };
-    }
-    return { kind: "reminder" };
+  if (carriedWork === false) {
+    return {
+      kind: "signal",
+      evidence: `${rec.step} r${rec.round} kept work is already on the head`,
+    };
   }
-  return {
-    kind: "signal",
-    evidence:
-      carriedWork === false
-        ? `${rec.step} r${rec.round} kept work is already on the head`
-        : `${rec.step} r${rec.round} committed no changes`,
-  };
+  if (
+    state.gateFix &&
+    rec.tree !== undefined &&
+    rec.tree === state.lastChecksTree
+  ) {
+    return { kind: "none" };
+  }
+  if (state.emptyFixStreak > 0 && sameEmptyFix(state, rec)) {
+    return { kind: "signal", evidence: emptyFixEvidence(state, rec) };
+  }
+  return { kind: "reminder" };
 }
 
-/** A mechanical signal replaces the kernel park: the decide turn owns the call. */
+/** A mechanical signal replaces the kernel park: the settler turn owns the call. */
 function raiseSignal(
   context: ReduceContext,
   state: ReduceState,

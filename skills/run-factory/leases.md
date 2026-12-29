@@ -12,33 +12,50 @@ the same SQLite leases as the kernel (override the store path with
   (POSIX) or Job Object (Windows) when the command finishes or receives
   `SIGINT`/`SIGTERM`/`SIGHUP`, releases the lease, and passes through the
   command's exit code (`128+signal` on signal, `127` when not found, `126` on
-  permission denied). The command and its descendants inherit the lease, so
+  permission denied).
+  It exports the lease's CPU share as FACTORY_GATE_CPUS and its queue priority
+  as FACTORY_LEASE_PRIORITY to the command.
+  The command and its descendants inherit the lease, so
   nested `factory lease run`/`acquire` requests for the same semaphore are
-  covered without waiting.
+  covered without waiting, also when they ask for all its slots. If the lease
+  is lost while the command runs, the command is stopped and `lease run` exits
+  `126`.
 - **Script form** (`factory lease acquire` / `factory lease release`): takes a
   lease owned by the calling script (the parent process of the CLI call, or the
   script itself when the shell runs the call in a forked subshell such as
   `$(…)`). It prints the lease id to stdout (`--json` prints metadata)
   and stays held until `factory lease release <id>` runs or the calling script
   dies. Releasing is idempotent. Commands started by the calling script
-  inherit the lease by process ancestry.
+  inherit the lease by process ancestry. When a script inside a PID sandbox
+  dies with its sandbox, a waiter on the host (the initial PID namespace, or one
+  run by `systemd` or `init`, as in a WSL distribution) frees its lease.
 
 ## Options
 
-- `--semaphore <name[=max]>` (required, repeatable): pass `<name>=<max>` for an
-  explicit limit without reading config (defaults to `machine` scope; pass
-  `--scope repo` to contend with a repo-declared semaphore), or a bare `<name>`
-  to read `max`, `declaredIn`, merged `backpressure` rules and default scope
-  from `--repo`'s config layers (repo declarations use the repo scope;
-  process/run declarations use `machine`).
+- `--gate <id>`: take the repo gate's semaphores and resource minimum from
+  `--repo`'s config layers. Pass explicit `--semaphore` or `--min-*` options
+  to add to or override the gate's request. Unknown gate ids are a usage error.
+- `--semaphore <name[=max]>` (repeatable; pass --gate or --semaphore): pass
+  `<name>=<max>` for an explicit limit without reading config (defaults to
+  `machine` scope; pass `--scope repo` to contend with a repo-declared
+  semaphore); an explicit `<name>=<max>` overrides the gate's same-scope
+  declaration. A bare `<name>` reads `max`, `declaredIn`, merged
+  `backpressure` rules and default scope from `--repo`'s config layers (repo
+  declarations use the repo scope; process/run declarations use `machine`).
 - `--scope <scope>`: override scope (`machine`, `repo` for `--repo`, or an
   explicit scope key).
 - `--wait-ms <ms>`: maximum queue wait before exiting `75` (`EX_TEMPFAIL`;
   default `300000`). A wait timeout is an infrastructure fault, never a red gate.
-- `--priority <n>`: queue priority rank (lower served first; default `0`).
+- `--priority <n>`: queue priority rank (lower served first; default
+  `FACTORY_LEASE_PRIORITY` when set, else `0`). An explicit `--priority` wins.
+  The kernel exports its dispatch rank as `FACTORY_LEASE_PRIORITY` to gate
+  commands and agent turns: CI/CD repair first, then started task flows (deeper
+  in the flow first), then unstarted work (merge-side continuations before plan
+  order), then the unranked default `0`; background slow-gate tester runs last.
 - `--min-cores <n>`, `--min-memory-mb <n>`, `--min-cpu-percent <n>`: optional
   resource minimums reserved alongside the semaphore permits. Nested leases
-  reserve only the part not already held by an enclosing lease.
+  reserve only the part not already held by an enclosing lease. CPU minimums are
+  checked against measured CPU idle time, not the load average.
 - `--repo <path>`, `--run-config <path>`: target repo and run config for bare
   semaphore lookup and `--scope repo`.
 - `--json`: print lease metadata as JSON (`lease acquire` only).
@@ -46,11 +63,15 @@ the same SQLite leases as the kernel (override the store path with
 Conflicts between live processes declaring different maxima for the same
 `(scope, name)` print to stderr; the lowest declared maximum binds everyone.
 
+Requests are served by priority, then arrival, except that each grant passing
+earlier waiters counts against the oldest of them not yet passed twice, and a
+waiter passed twice goes first.
+
 ## Exit codes
 
 | Subcommand | Codes |
 | --- | --- |
-| `lease run` | Command exit code (`128+signal` on signal, `127` not found, `126` permission denied); `75` on wait timeout; `1` on invalid arguments/config |
+| `lease run` | Command exit code (`128+signal` on signal, `127` not found, `126` permission denied); `126` when the lease is lost; `75` on wait timeout; `1` on invalid arguments/config |
 | `lease acquire` | `0` with lease id on stdout; `75` on wait timeout; `128+signal` if interrupted while waiting; `1` on invalid arguments/config |
 | `lease release` | `0` (idempotent); `1` on invalid lease id/error |
 

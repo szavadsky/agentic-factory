@@ -3,6 +3,7 @@
   "ignoreExportsUsedInFile": true,
   "ignore": ["vendor/**"],
   "ignoreDependencies": ["turbo", "@biomejs/biome"],
+  "ignoreBinaries": ["bwrap"],
   "entry": [
     "scripts/run-tests-cached.ts",
     "scripts/promote.ts",
@@ -13,7 +14,7 @@
     "scripts/release-notes.ts",
     "src/core/os/console-wrapper.ts",
     "src/dashboard/server-entry.ts",
-    "src/dashboard/web/app.js",
+    "src/dashboard/web/app.tsx",
     "src/harness/acpx/raw-launcher.ts"
   ]
 }

@@ -21,6 +21,12 @@ export interface PreflightWarning {
   leg: string;
   primary: boolean;
   message: string;
+  /** Auth fault classification when this warning came from an auth probe. */
+  fault?: AuthFault;
+  /** Harness id of the warned leg when available. */
+  harness?: string;
+  /** Model id of the warned leg when available. */
+  model?: string;
 }
 
 /** One confirmed-dead or uncertain outcome on a leg. */

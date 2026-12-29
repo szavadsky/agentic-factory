@@ -1,5 +1,6 @@
 /** The zero-edit park rate and the turns each repair ask recovered. */
 
+import { endingUpscopeText, isIntegrateOutcome } from "../task-ending.js";
 import type { StepRecord } from "../types.js";
 import type {
   AskRecoveryCounts,
@@ -113,7 +114,11 @@ export function askRecoveryCounts(
   const counts: AskRecoveryCounts = { unfinished: 0, rescue: 0 };
   for (const turn of turns) {
     if (turn.repairFindingsResolved !== true) continue;
-    if (turn.outcome?.status !== "done") continue;
+    if (
+      !isIntegrateOutcome(turn.outcome) ||
+      endingUpscopeText(turn.outcome) !== undefined
+    )
+      continue;
     const ask = turn.asks?.at(-1);
     if (ask === "rescue") {
       counts.rescue += 1;

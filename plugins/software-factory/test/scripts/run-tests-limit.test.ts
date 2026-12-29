@@ -36,7 +36,6 @@ function writePassingTest(root: string, name: string): void {
 }
 
 function runnerEnv(
-  root: string,
   extra: Record<string, string | undefined>,
 ): NodeJS.ProcessEnv {
   const env: NodeJS.ProcessEnv = {
@@ -51,10 +50,7 @@ function runnerEnv(
     [RUN_BUDGET_ENV]: undefined,
     [RUN_WAITS_PATH_ENV]: undefined,
     [TEST_DURATIONS_PATH_ENV]: undefined,
-    FACTORY_TEST_SLOTS: "1",
     FACTORY_GATE_CPUS: "1",
-    FACTORY_TEST_SLOT_HELD: "1",
-    FACTORY_TEST_SLOT_DIR: path.join(root, "slots"),
     ...extra,
   };
   return env;
@@ -68,7 +64,7 @@ function runRunner(
   const result = spawnSync(process.execPath, [RUNNER, ...args], {
     cwd: root,
     encoding: "utf8",
-    env: runnerEnv(root, extra),
+    env: runnerEnv(extra),
   });
   return {
     code: result.status ?? -1,
@@ -95,7 +91,7 @@ describe("computed run limit in the tests runner", () => {
     });
     expect(first.code).toBe(0);
     expect(first.stderr).toContain(
-      "tests gate: run budget 405s (selected=2 recorded=1 unknown=1 unknownDefault=60s expected=125s workers=1 hostSpeed=2.00x safetyMargin=1.5x repeatRoom=2x overhead=30s)",
+      "tests gate: run budget 390s (selected=2 recorded=1 unknown=1 unknownDefault=60s expected=120s workers=2 hostSpeed=2.00x safetyMargin=1.5x repeatRoom=2x overhead=30s)",
     );
 
     const saved = readTestDurations(testDurationsPath(root));
@@ -119,7 +115,7 @@ describe("computed run limit in the tests runner", () => {
     const run = runRunner(root, ["only.test.ts"]);
     expect(run.code).toBe(0);
     expect(run.stderr).toContain(
-      "tests gate: run budget 210s (selected=1 recorded=0 unknown=1 unknownDefault=60s expected=60s workers=1 hostSpeed=1.00x safetyMargin=1.5x repeatRoom=2x overhead=30s)",
+      "tests gate: run budget 210s (selected=1 recorded=0 unknown=1 unknownDefault=60s expected=60s workers=2 hostSpeed=1.00x safetyMargin=1.5x repeatRoom=2x overhead=30s)",
     );
     expect(fs.existsSync(testDurationsPath(root))).toBe(true);
   });
@@ -155,12 +151,11 @@ describe("computed run limit in the tests runner", () => {
     expect(run.output).not.toContain("bun test v");
   });
 
-  it("records its slot wait in the shared wait log handed down by the gate", () => {
+  it("records its gate wait in the shared wait log handed down by the gate", () => {
     const root = makeTmp("run-tests-limit-waits-");
     writePassingTest(root, "only.test.ts");
     const waitsPath = path.join(root, "waits.jsonl");
     const run = runRunner(root, ["only.test.ts"], {
-      FACTORY_TEST_SLOT_HELD: undefined,
       [RUN_BUDGET_ENV]: encodeRunBudget({
         version: 1,
         limitMs: 600_000,

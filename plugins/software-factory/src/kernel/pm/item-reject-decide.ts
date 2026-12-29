@@ -15,6 +15,7 @@ import type {
   TaskFile,
 } from "../types.js";
 import {
+  decidedPmItems,
   formatRejectedPmItems,
   partitionItemRejections,
   restoreRejectedItems,
@@ -352,21 +353,36 @@ export async function settleDeriveItemOutcome(
       texts: input.texts,
       tasks: input.tasks,
     });
-    const priorOpenSlugs = new Set(priorOpen.map((item) => item.slug));
-    // Carried-over missing bullets keep firing missingBulletFindings on the
-    // next turn's round 1; settle them directly instead of exhausting the ladder.
-    const retryOfPriorOpen =
+    const decided = decidedPmItems(
+      (await runtime.store.listRecords()).filter(
+        (r) => r.architect === scopeEpic(input.setup.scope),
+      ),
+    );
+    const carried = [
+      ...priorOpen,
+      ...decided.filter((item) => {
+        const current = partition.findingsBySlug.get(item.slug);
+        return (
+          current !== undefined &&
+          current.every((finding) => item.findings.includes(finding))
+        );
+      }),
+    ];
+    const carriedSlugs = new Set(carried.map((item) => item.slug));
+    // Carried-over missing bullets (open or checker-decided) keep firing
+    // missingBulletFindings on the next turn's round 1; settle them with the
+    // checker instead of exhausting the retry ladder. Decided items are
+    // re-sent by name.
+    const retryOfCarried =
       pendingReject === undefined &&
       input.round === 1 &&
       partition.kept.size === 0 &&
-      priorOpenSlugs.size > 0 &&
-      partition.rejectedSlugs.every((slug) => priorOpenSlugs.has(slug));
+      carriedSlugs.size > 0 &&
+      partition.rejectedSlugs.every((slug) => carriedSlugs.has(slug));
     if (
       partition.unattributable.length === 0 &&
       partition.rejectedSlugs.length > 0 &&
-      (partition.kept.size > 0 ||
-        pendingReject !== undefined ||
-        retryOfPriorOpen)
+      (partition.kept.size > 0 || pendingReject !== undefined || retryOfCarried)
     ) {
       const restoredFiles = await restoreRejectedItems(
         runtime,
@@ -391,7 +407,7 @@ export async function settleDeriveItemOutcome(
         model: input.target.model.id,
         failure: detail.join("; "),
       });
-      if (!pendingReject && !retryOfPriorOpen) {
+      if (!pendingReject && !retryOfCarried) {
         const revertedTexts = new Map(
           partition.rejectedSlugs.map((slug) => [
             slug,
@@ -413,7 +429,13 @@ export async function settleDeriveItemOutcome(
         round: input.round,
         state: input.state,
         pending:
-          pendingReject ?? priorOpenPending(priorOpen, setup.taskSnapshot),
+          pendingReject ??
+          priorOpenPending(
+            carried.filter((item) =>
+              partition.rejectedSlugs.includes(item.slug),
+            ),
+            setup.taskSnapshot,
+          ),
         texts: input.texts,
         pmAnswer: outcome.summary,
         stillInvalid: items,

@@ -14,7 +14,7 @@ function step(
     round,
     tree,
     outcome: {
-      status: "done",
+      ending: { ending: "integrate" },
       summary: "step",
       concerns: [],
       forward: [],

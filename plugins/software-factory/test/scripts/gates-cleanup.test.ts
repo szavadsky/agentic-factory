@@ -332,6 +332,7 @@ describe("gates direct run scratch ownership", () => {
     const run = spawnSync(process.execPath, [gatesScript, pkg, "lint"], {
       encoding: "utf8",
       timeout: 120_000,
+      cwd: root,
       env: { ...process.env, TMPDIR: root },
     });
 
@@ -368,7 +369,6 @@ describe("tests runner scratch reclamation", () => {
       TMPDIR: root,
       TMP: root,
       TEMP: root,
-      FACTORY_TEST_SLOT_HELD: "1",
     };
     // Gate-report env vars set by a wrapping gates run must not leak
     // into the child runner: its report would go to the outer sink.
@@ -473,6 +473,7 @@ describe("gates native temp root sweep", () => {
       spawnSync(process.execPath, [gatesScript, pkg, "lint"], {
         encoding: "utf8",
         timeout: 120_000,
+        cwd: root,
         env: { ...process.env, TMPDIR: gateTmp },
       });
 

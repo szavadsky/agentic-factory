@@ -8,7 +8,6 @@ import {
   undisposedConcerns,
 } from "../../src/kernel/concern-dispositions.js";
 import { forwardedConcerns } from "../../src/kernel/context-pack/misc.js";
-import { renderDashboard } from "../../src/kernel/dashboard.js";
 import { derive } from "../../src/kernel/derive.js";
 import {
   NARROWED_OUTCOME_SCHEMAS,
@@ -81,7 +80,7 @@ describe("outcome two lists (remarkables and concerns)", () => {
         step: "implement",
         outcome: {
           version: OUTCOME_CONTRACT_VERSION,
-          status: "done",
+          ending: { ending: "integrate" },
           summary: "done",
           remarkables: [remarkable],
           concerns: [],
@@ -235,14 +234,14 @@ describe("outcome two lists (remarkables and concerns)", () => {
     );
   });
 
-  it("renders dashboard open concerns without a calibration column or badge", () => {
+  it("exposes buildStatus open concerns without a calibration property", () => {
     const records = [
       rec(1, {
         slug: "alpha",
         step: "implement",
         outcome: {
           version: OUTCOME_CONTRACT_VERSION,
-          status: "done",
+          ending: { ending: "integrate" },
           summary: "done",
           concerns: [{ kind: "risk", text: "open risk entry" }],
           forward: [],
@@ -257,12 +256,9 @@ describe("outcome two lists (remarkables and concerns)", () => {
       records,
       updatedAt: "2026-01-01T00:00:00.000Z",
     });
-    const html = renderDashboard(status);
-    expect(html).toContain("open risk entry");
-    expect(html).not.toContain("<th>Calibration</th>");
-    expect(html).not.toContain('<th scope="col">Calibration</th>');
-    expect(html).not.toContain("cal-architect");
-    expect(html).not.toContain("cal-fyi");
-    expect(html).not.toContain("cal-owner");
+    expect(status.openConcerns.map((c) => c.text)).toContain("open risk entry");
+    for (const concern of status.openConcerns) {
+      expect(Object.keys(concern)).not.toContain("calibration");
+    }
   });
 });

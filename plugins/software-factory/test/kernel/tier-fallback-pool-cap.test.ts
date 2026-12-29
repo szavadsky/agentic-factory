@@ -1,4 +1,4 @@
-import { describe, expect, it } from "bun:test";
+import { describe, expect, it, spyOn } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
 import {
@@ -24,7 +24,7 @@ import {
 } from "./s2-helpers.js";
 import { approver } from "./saga-helpers.js";
 import { oneStepFlow } from "./semaphores-helpers.js";
-import { outcome } from "./test-env.js";
+import { outcome, integrated } from "./test-env.js";
 
 const BASE_ALIASES = {
   architect: { harness: "a", model: "ma-arch" },
@@ -63,7 +63,7 @@ function implementAfterBarrier(barrier: () => Promise<void>): FakeTurnHandler {
       "utf8",
     );
     ctx.writeOutcome(
-      outcome({ summary: "implemented", changeSummary: "add task file" }),
+      integrated({ summary: "implemented", changeSummary: "add task file" }),
     );
     return fakeTurnResult(req);
   };
@@ -159,7 +159,10 @@ function heldPools(): HeldPools {
     }
     fs.writeFileSync(path.join(req.cwd!, `${slug}.txt`), "done\n", "utf8");
     ctx.writeOutcome(
-      outcome({ summary: "implemented", changeSummary: `add ${slug}.txt` }),
+      integrated({
+        summary: "implemented",
+        changeSummary: `add ${slug}.txt`,
+      }),
     );
     return fakeTurnResult(req);
   };
@@ -204,16 +207,42 @@ async function waitsWhileEveryPoolIsCapped(): Promise<void> {
       await writeTask(runtime, task(slug, { scope: [`${slug}-area`] }));
     }
 
-    const dispatch = runDispatch(runtime, { ...noBound, iteration: 1 });
-    await held.bothHeld();
-    // Give the dispatch loop time to try gamma while both pools are full.
-    await new Promise((resolve) => setTimeout(resolve, 500));
-    held.release();
-    const result = await dispatch;
+    const semaphores = semaphoresFor(runtime.configs);
+    let gammaProbedWhileBothHeld = false;
+    const origTryAcquireHold = semaphores.tryAcquireHold.bind(semaphores);
+    const semSpy = spyOn(semaphores, "tryAcquireHold").mockImplementation(
+      (names) => {
+        const hold = origTryAcquireHold(names);
+        if (
+          hold === undefined &&
+          semaphores.held("pool-a") >= 1 &&
+          semaphores.held("pool-b") >= 1 &&
+          (names.includes("pool-a") || names.includes("pool-b"))
+        ) {
+          gammaProbedWhileBothHeld = true;
+        }
+        return hold;
+      },
+    );
+    try {
+      const dispatch = runDispatch(runtime, { ...noBound, iteration: 1 });
+      await held.bothHeld();
+      // Wait until dispatch probes the capped pools for gamma while both remain full.
+      await waitForCondition(
+        () => gammaProbedWhileBothHeld,
+        "dispatch probing capped pools for gamma",
+        10_000,
+      );
+      held.release();
+      const result = await dispatch;
 
-    expect(result.reason).toBe("boundary");
-    expect(held.ranWhileBothHeld()).toBe(false);
-    expect(held.gammaRanAfterRelease()).toBe(true);
+      expect(result.reason).toBe("boundary");
+      expect(held.ranWhileBothHeld()).toBe(false);
+      expect(held.gammaRanAfterRelease()).toBe(true);
+    } finally {
+      semSpy.mockRestore();
+      held.release();
+    }
   } finally {
     cleanupFlowRepo(repo);
   }

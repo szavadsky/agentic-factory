@@ -1,5 +1,6 @@
 /** Reducing records and tasks into the goal's task, epic and status state. */
 
+import { planOrderRanks } from "../../core/lease-priority.js";
 import { makeCause } from "../cause.js";
 import { DEFAULT_FLOWS, reduceTask } from "../derive-task.js";
 import {
@@ -14,8 +15,8 @@ import {
   type TaskStatus,
 } from "../types.js";
 import {
-  FRONT_STOP_STEP,
   baseContinuations,
+  FRONT_STOP_STEP,
   landingFacts,
   milestoneMembers,
   openTask,
@@ -172,6 +173,7 @@ function taskStateFor(
   status: TaskStatus,
   supersededBy: string | undefined,
   waiting: readonly string[],
+  orderRank: number | undefined,
 ): TaskState {
   const terminal = reduction.terminal;
   const parkEvidence = terminal
@@ -185,6 +187,7 @@ function taskStateFor(
     status,
     ...(task.epic !== undefined ? { epic: task.epic } : {}),
     ...(task.order !== undefined ? { order: task.order } : {}),
+    ...(orderRank !== undefined ? { orderRank } : {}),
     ...(task.milestone !== undefined ? { milestone: task.milestone } : {}),
     deps: task.deps,
     ...(task.base !== undefined ? { base: task.base } : {}),
@@ -205,9 +208,10 @@ function taskStateFor(
     ...(parkEvidence !== undefined ? { parkEvidence } : {}),
     gateFix: terminal ? undefined : reduction.gateFix,
     gateLastCall: terminal ? undefined : reduction.gateLastCall,
-    decideCalls: reduction.decideCalls,
+    settlerCalls: reduction.settlerCalls,
     pendingSignal: terminal ? undefined : reduction.pendingSignal,
     verdictEdit: reduction.verdictEdit,
+    ...(reduction.syncRetry ? { syncRetry: true } : {}),
   };
 }
 
@@ -220,6 +224,7 @@ export function buildTaskStates(
   taskStates: Record<string, TaskState>,
   epics: Record<string, EpicState>,
 ): void {
+  const orderRanks = planOrderRanks(tasks);
   const continuations = baseContinuations(tasks);
   const milestones = milestoneMembers(tasks);
   const landings = landingFacts(sorted);
@@ -246,6 +251,7 @@ export function buildTaskStates(
       status,
       supersedingContinuation(task.slug, landings, statuses, continuations),
       waiting,
+      task.order === undefined ? undefined : orderRanks.get(task.order),
     );
     if (task.epic !== undefined) {
       const group = epics[task.epic] ?? { tasks: [], done: false };

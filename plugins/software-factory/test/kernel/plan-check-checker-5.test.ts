@@ -26,7 +26,7 @@ import {
   writeTask,
 } from "./s2-helpers.js";
 import { runDispatchScenario } from "./scenario-helpers.js";
-import { outcome } from "./test-env.js";
+import { blocked, outcome } from "./test-env.js";
 import { promptWithFolder } from "./launch-folder-helpers.js";
 
 const ALIASES = {
@@ -49,11 +49,12 @@ function registerPlanCheckerPart11(): void {
         task("alpha", { scope: ["alpha.txt"] }),
         task("beta", { scope: ["beta.txt"] }),
       ],
-      script: (harness) => {
+      script: (harness, ctx) => {
         harness.script(writeFileTurn("alpha.txt", "alpha implemented"));
         harness.script((req, ctx) => {
           ctx.writeOutcome(
             outcome({
+              ending: { ending: "integrate" },
               summary: "alpha approved",
               verdict: "approve",
               changeSummary: "add alpha.txt",
@@ -62,13 +63,11 @@ function registerPlanCheckerPart11(): void {
           return fakeTurnResult(req);
         });
         harness.script((req, ctx) => {
-          ctx.writeOutcome(
-            outcome({ status: "failed", summary: "runner crashed mid-turn" }),
-          );
+          ctx.writeOutcome(outcome(blocked("runner crashed mid-turn")));
           return fakeTurnResult(req);
         });
 
-        scriptStallLeave(harness, ["beta"]);
+        scriptStallLeave(harness, ["beta"], undefined, () => ctx.runtime);
       },
       assert: ({ dispatch: result, records }) => {
         // No plan on disk and no checker script: the front path dispatches

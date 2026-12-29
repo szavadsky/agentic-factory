@@ -15,7 +15,7 @@ import { resolveGoalFollowTarget } from "../goal-base.js";
 import type { ArtifactStore, ConfigBundle, GoalPaths } from "../types.js";
 import { ensureSiblingGoalCheckouts } from "../worktree/sibling-checkout.js";
 import { PreflightError } from "./checks.js";
-import { baseBranchFindings, uniqueFindings } from "./config.js";
+import { baseBranchFindings, liveTaskFlows, uniqueFindings } from "./config.js";
 import { probeLegs } from "./legs.js";
 import {
   launchBinaries,
@@ -53,6 +53,7 @@ async function checkRepoBase(
   store: ArtifactStore,
   repo: GoalPaths,
   repoId?: string,
+  signal?: AbortSignal,
 ): Promise<BaselineResult | undefined> {
   const target = await resolveGoalFollowTarget(
     repo.repoRoot,
@@ -69,6 +70,8 @@ async function checkRepoBase(
       target.commit,
       repoId,
       repo.goalCheckout,
+      undefined,
+      signal,
     );
   const integrationCommit = await resolveBaseCommit(
     repo.repoRoot,
@@ -83,6 +86,8 @@ async function checkRepoBase(
         integrationCommit,
         repoId,
         repo.goalCheckout,
+        undefined,
+        signal,
       )
     : undefined;
 }
@@ -103,6 +108,7 @@ function repoBaseResults(
   store: ArtifactStore,
   branchChecks: readonly BranchCheck[],
   multi: boolean,
+  signal: AbortSignal | undefined,
 ): {
   base: Promise<BaselineResult | undefined>;
   bases?: Promise<BaselineResult[]>;
@@ -125,6 +131,7 @@ function repoBaseResults(
             store,
             entry.paths,
             multi ? repositoryId(entry.paths.repoRoot) : undefined,
+            signal,
           );
           if (checked) results.push(checked);
         } finally {
@@ -182,8 +189,9 @@ export async function preflight(
 
   const binaries = input.binaries;
   const registered: ReadonlySet<string> = new Set(input.harnesses.keys());
-  const nonModel = await step("static checks", () =>
-    nonModelFindings({
+  const { nonModel, taskFlows } = await step("static checks", async () => {
+    const liveFlows = await liveTaskFlows(store);
+    const checked = await nonModelFindings({
       configs,
       slowFastMode: input.slowFastMode,
       files,
@@ -204,8 +212,10 @@ export async function preflight(
       store,
       harnesses: registered,
       goalDir: paths.goalDir,
-    }),
-  );
+      taskFlows: liveFlows,
+    });
+    return { nonModel: checked, taskFlows: liveFlows };
+  });
   const findings = [...(configs.configWarnings ?? []), ...nonModel.findings];
 
   const legs = await step("model and auth probes", () =>
@@ -215,6 +225,7 @@ export async function preflight(
       files,
       harnesses: input.harnesses,
       unavailable: nonModel.unavailable,
+      taskFlows,
     }),
   );
   findings.push(...legs.findings);
@@ -262,7 +273,10 @@ export async function preflight(
     ...(healed.length > 0 ? { healed } : {}),
   };
   if (input.baseGates !== false) {
-    Object.assign(result, repoBaseResults(configs, store, branchChecks, multi));
+    Object.assign(
+      result,
+      repoBaseResults(configs, store, branchChecks, multi, input.signal),
+    );
   }
   return result;
 }

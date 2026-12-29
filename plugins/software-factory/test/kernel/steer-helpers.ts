@@ -54,6 +54,7 @@ export function implementer(
     fs.writeFileSync(path.join(req.cwd!, file), `${file}\n`, "utf8");
     ctx.writeOutcome(
       outcome({
+        ending: { ending: "integrate" },
         summary: `${file} implemented`,
         changeSummary: `${file} implemented`,
       }),

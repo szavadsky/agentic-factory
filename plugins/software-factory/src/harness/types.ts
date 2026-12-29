@@ -80,6 +80,7 @@ export type Stop =
    * its `remedy`; the relaunch prompt tells the task what to change.
    * `unavailable` means the turn never reached a harness: its alias had no live
    * tier, and `details` names the exhausted pools and their stored resets.
+   * `lease-wait` means lease admission expired before the turn was dispatched.
    * `killed` is an acpx child that died from an outside SIGINT (exit 130, no
    * signal) with no result; `evidence` holds what the factory could capture.
    */
@@ -94,6 +95,7 @@ export type Stop =
         | "overflow"
         | "timeout"
         | "unavailable"
+        | "lease-wait"
         // Only in records of earlier releases; an empty turn now stops as "rate".
         | "glitch"
         | "protocol"
@@ -268,6 +270,8 @@ export interface TurnRequest {
    * (response, no-progress, abort). Absent means no wait log is shared.
    */
   waitsPath?: string;
+  /** Extra child-process environment entries for this turn. */
+  env?: Record<string, string>;
   /**
    * Mid-turn silence probe (FI-103): text the adapter sends when no-progress
    * fires on a probeable harness, and the lenient Silent N
@@ -309,8 +313,15 @@ export interface TurnRequest {
    * Adapter's abort-deadline report: every extension and probe outcome.
    * `deadlineMs` is absolute (`Date.now`); `note` is the probe engagement.
    * Kernel re-arms its wall, never shortens, ignores late signals.
+   * `declaredWait` marks a deadline from a declared `Silent N` wait, which the
+   * kernel wall may follow past its `2x abortMs` cap; absent reports stay capped.
    */
-  onDeadline?: (event: { deadlineMs: number; note?: string }) => void;
+  onDeadline?: (event: {
+    deadlineMs: number;
+    note?: string;
+    /** Deadline from a declared `Silent N` wait. */
+    declaredWait?: true;
+  }) => void;
 }
 
 export type TurnResult = {

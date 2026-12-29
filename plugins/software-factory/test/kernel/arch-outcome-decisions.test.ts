@@ -1,7 +1,6 @@
 import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
-import { renderDashboard } from "../../src/kernel/dashboard.js";
 import { derive } from "../../src/kernel/derive.js";
 import { parseOutcome } from "../../src/kernel/outcome.js";
 import { OUTCOME_SCHEMAS } from "../../src/kernel/outcome-schemas.js";
@@ -69,7 +68,9 @@ describe("architect outcome decisions", () => {
     ).toBe("layer the store");
     expect(() =>
       parseOutcome(
-        `${body}changeSummary: x\n`.replace("decision: continue\n", ""),
+        `${body}changeSummary: x\n`
+          .replace("status: done\n", "ending:\n  ending: integrate\n")
+          .replace("decision: continue\n", ""),
         OUTCOME_SCHEMAS.implement,
       ),
     ).toThrow(/decisions/);
@@ -102,7 +103,7 @@ describe("architect outcome decisions", () => {
     }
   });
 
-  it("renders decisions with options and rationale in the dashboard beside delivery", () => {
+  it("carries decisions with options and rationale in status beside delivery", () => {
     const records = [
       rec(1, { step: "architect", outcome: architectOutcome() }),
     ];
@@ -117,19 +118,15 @@ describe("architect outcome decisions", () => {
       ],
       updatedAt: "2026-01-02T03:04:05.000Z",
     });
-    expect(status.architect?.decisions).toHaveLength(2);
-    const html = renderDashboard(status);
-    const section = html.slice(
-      html.indexOf('id="architect"'),
-      html.indexOf('id="tasks"'),
-    );
+    const decisions = status.architect?.decisions ?? [];
+    expect(decisions).toHaveLength(2);
     for (const entry of twoDecisions()) {
-      expect(section).toContain(entry.decision);
-      for (const option of entry.options) expect(section).toContain(option);
-      expect(section).toContain(entry.rationale);
+      expect(decisions).toContainEqual(entry);
     }
-    expect(section).toContain("extra prompt tokens for a fuller example");
-    expect(html).toContain("`src/alpha.ts`");
+    expect(status.architect?.tradeoffs).toEqual([
+      "extra prompt tokens for a fuller example",
+    ]);
+    expect(status.delivery?.[0]?.satisfied).toBe("`src/alpha.ts`");
   });
 
   it("renders per-slug satisfied rows with the decisions on a done outcome", async () => {

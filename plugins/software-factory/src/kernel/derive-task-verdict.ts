@@ -4,22 +4,22 @@
  * starts the next fix round below it.
  */
 import { phaseAfter } from "./derive-task-facts.js";
-import type { ReduceContext, ReduceState } from "./derive-types.js";
+import { applyReject, startFixRound } from "./derive-task-reject.js";
 import {
   clearEmptyFixStreak,
   raisePendingSignal,
 } from "./derive-task-state.js";
+import type { ReduceContext, ReduceState } from "./derive-types.js";
 import { qaReportOf } from "./qa.js";
-import { applyReject, startFixRound } from "./derive-task-reject.js";
 import {
   adjudicationDue,
   emptyLaunches,
   hasReviewFindings,
   isAcceptanceStep,
   isAdjudicatorStep,
+  isLastReviewCall,
   isValidateAdjudicator,
   isValidateReviewStep,
-  isLastReviewCall,
   launchCounts,
   reviewRoundLimit,
   validateAuthorStep,
@@ -264,7 +264,7 @@ function applyVerdict(
       );
     if (isLastReview) {
       // The outcome validator refuses this, so a delivered record is a
-      // contract breach: the decider reads the request and decides ship, fix,
+      // contract breach: the settler reads the request and decides ship, fix,
       // or park.
       raisePendingSignal(
         state,
@@ -338,7 +338,7 @@ function phaseAfterStep(context: ReduceContext, index: number) {
 
 /**
  * The acceptance calls a step may run: its configured change requests plus the
- * last call, plus the calls a decider's `changes` bought for that step. When
+ * last call, plus the calls a settler's `changes` bought for that step. When
  * the flow settles on an acceptance step past that bound, the signal replaces
  * the kernel's park: the round limit is a mechanical fact, never the decision.
  * The count is the step's own, so one agent's spend never stops another, and a
@@ -415,7 +415,7 @@ function applyQaChanges(
     )
   ) {
     // The outcome validator refuses this, so a delivered record is a contract
-    // breach: the decider reads the request and decides ship, fix, or park.
+    // breach: the settler reads the request and decides ship, fix, or park.
     raisePendingSignal(
       state,
       {

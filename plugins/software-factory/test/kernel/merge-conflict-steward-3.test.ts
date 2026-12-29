@@ -12,6 +12,7 @@ import { noBound } from "../helpers/consult-bound.js";
 import type { TmpRepo } from "../helpers/tmp-repo.js";
 import { implementerTurn } from "./e2e-helpers.js";
 import { task } from "./helpers.js";
+import { promptWithFolder } from "./launch-folder-helpers.js";
 import {
   landIntegrationChange,
   scriptConflict,
@@ -30,7 +31,6 @@ import {
 } from "./s2-helpers.js";
 import { approver } from "./saga-helpers.js";
 import { outcome } from "./test-env.js";
-import { promptWithFolder } from "./launch-folder-helpers.js";
 
 /** Alpha merges clean; beta conflicts with work that landed while it waited. */
 function scriptAlphaAndBeta(harness: FakeHarness): void {
@@ -299,13 +299,18 @@ function scriptGatedStewardResolve(
   harness.script((req, ctx) => {
     fs.writeFileSync(path.join(req.cwd!, "conflict.txt"), "fixed\n", "utf8");
     ctx.writeOutcome(
-      outcome({ summary: "continuation fix", changeSummary: "fix conflict" }),
+      outcome({
+        summary: "continuation fix",
+        changeSummary: "fix conflict",
+        ending: { ending: "integrate" },
+      }),
     );
     return fakeTurnResult(req);
   });
   harness.script((req, ctx) => {
     ctx.writeOutcome(
       outcome({
+        ending: { ending: "integrate" },
         summary: "approved",
         verdict: "approve",
         changeSummary: "fix conflict",

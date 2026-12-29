@@ -3,8 +3,20 @@ import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { droppedImplementDiff } from "../../src/kernel/integrate/preservation.js";
+import { mergeTask } from "../../src/kernel/integrate/merge-task.js";
+import type { KernelRuntime, TaskFile } from "../../src/kernel/types.js";
+import { integrationHead } from "../../src/kernel/worktree.js";
+import { FakeHarness } from "../../src/harness/fake/index.js";
+import { realGitPath } from "../helpers/real-git.js";
+import { writeStubExecutable } from "../helpers/stub-exe.js";
+import { makeTmp } from "../helpers/tmp.js";
 import { createTmpRepo, type TmpRepo } from "../helpers/tmp-repo.js";
-
+import {
+  prepareApprovedTask,
+  runChecksFor,
+  taskStateOf,
+} from "./multirepo-landing-helpers.js";
+import { cleanupFlowRepo, makeRuntime, setupFlowRepo } from "./s2-helpers.js";
 let repo: TmpRepo | undefined;
 
 afterEach(() => {
@@ -334,5 +346,132 @@ describe("droppedImplementDiff on a tree larger than the bounded capture", () =>
     await expect(
       droppedImplementDiff(repo!.dir, head, branch, "bogus-result-rev"),
     ).rejects.toThrow();
+  });
+});
+
+const MERGE_NOTE_PRESERVATION = "preservation evidence incomplete";
+
+interface LandingFixture {
+  repo: TmpRepo;
+  runtime: KernelRuntime;
+  file: TaskFile;
+  worktree: string;
+}
+
+/** A single-repo approved task ready to land. */
+async function approvedTaskForLanding(): Promise<LandingFixture> {
+  const { repo, goal } = setupFlowRepo({
+    gates: [{ id: "green", command: "true" }],
+  });
+  const runtime = await makeRuntime(repo, goal, {
+    fake: new FakeHarness({ id: "fake" }),
+  });
+  const { file, ensured } = await prepareApprovedTask(
+    runtime,
+    [repo],
+    "merge-note",
+    true,
+  );
+  await runChecksFor(runtime, file, ensured.path);
+  return { repo, runtime, file, worktree: ensured.path };
+}
+
+/**
+ * Put a git shim first on PATH that fails the first `merge-base` call once.
+ * `droppedImplementDiff` surfaces that failure as incomplete evidence while
+ * the rest of the landing runs the real git binary.
+ */
+function failFirstMergeBase(): () => void {
+  const shimDir = makeTmp("factory-preservation-shim-");
+  const marker = path.join(shimDir, "merge-base-failed");
+  const realGit = realGitPath();
+  writeStubExecutable(
+    shimDir,
+    "git",
+    [
+      'import fs from "node:fs";',
+      "const args = process.argv.slice(2);",
+      `const marker = ${JSON.stringify(marker)};`,
+      'if (args.includes("merge-base") && !fs.existsSync(marker)) {',
+      '  fs.writeFileSync(marker, "failed");',
+      '  process.stderr.write("simulated git failure\\n");',
+      "  process.exit(128);",
+      "}",
+      `const child = Bun.spawn([${JSON.stringify(realGit)}, ...args], {`,
+      "  windowsHide: true,",
+      '  stdin: "inherit",',
+      '  stdout: "inherit",',
+      '  stderr: "inherit",',
+      "});",
+      "process.exit(await child.exited);",
+    ].join("\n"),
+  );
+  const previousPath = process.env.PATH;
+  process.env.PATH = `${shimDir}${path.delimiter}${previousPath ?? ""}`;
+  return () => {
+    if (previousPath === undefined) delete process.env.PATH;
+    else process.env.PATH = previousPath;
+    fs.rmSync(shimDir, { recursive: true, force: true });
+  };
+}
+
+describe("merge landing with incomplete preservation evidence", () => {
+  it("lands and records the preservation note on the successful merge record", async () => {
+    const { repo, runtime, file } = await approvedTaskForLanding();
+    const restoreGit = failFirstMergeBase();
+    try {
+      await mergeTask(runtime, file, 1, await taskStateOf(runtime, file.slug));
+      const records = await runtime.store.listRecords();
+      const merge = records.find(
+        (record) =>
+          record.slug === file.slug &&
+          record.step === "merge" &&
+          record.ok === true,
+      );
+      expect(merge).toBeDefined();
+      expect(merge?.cause?.kind).toBe("note");
+      expect(merge?.cause?.detail).toContain(MERGE_NOTE_PRESERVATION);
+      expect(merge?.cause?.detail).toContain("simulated git failure");
+      expect(
+        records.some(
+          (record) =>
+            record.slug === file.slug &&
+            record.step === "merge" &&
+            record.ok === false,
+        ),
+      ).toBe(false);
+    } finally {
+      restoreGit();
+      cleanupFlowRepo(repo);
+    }
+  });
+
+  it("records the preservation note on the finish record for an empty squash", async () => {
+    const { repo, runtime, file, worktree } = await approvedTaskForLanding();
+    const head = await integrationHead(runtime);
+    repo.git(["reset", "--hard", head], { cwd: worktree });
+    const restoreGit = failFirstMergeBase();
+    try {
+      await mergeTask(runtime, file, 1, await taskStateOf(runtime, file.slug));
+      const records = await runtime.store.listRecords();
+      const finish = records.find(
+        (record) =>
+          record.slug === file.slug &&
+          record.step === "finish" &&
+          record.ok === true,
+      );
+      expect(finish).toBeDefined();
+      expect(finish?.cause?.kind).toBe("note");
+      expect(finish?.cause?.detail).toContain(MERGE_NOTE_PRESERVATION);
+      expect(await integrationHead(runtime)).toBe(head);
+      expect(
+        records.some(
+          (record) => record.slug === file.slug && record.step === "merge",
+        ),
+      ).toBe(false);
+    } finally {
+      restoreGit();
+      cleanupFlowRepo(repo);
+    }
   });
 });

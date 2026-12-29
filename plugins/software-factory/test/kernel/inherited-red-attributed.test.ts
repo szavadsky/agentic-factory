@@ -29,10 +29,10 @@ import {
   script,
   task,
 } from "./helpers.js";
-import { runDispatchScenario } from "./scenario-helpers.js";
-import { whenTurn } from "./s2-helpers.js";
-import { outcome } from "./test-env.js";
 import { promptWithFolder } from "./launch-folder-helpers.js";
+import { whenTurn } from "./s2-helpers.js";
+import { runDispatchScenario } from "./scenario-helpers.js";
+import { outcome } from "./test-env.js";
 
 function check(
   name: string,
@@ -67,7 +67,7 @@ function implement(seq: number, tree = "tree-1"): StepRecord {
     base: "c0",
     startedAt: new Date(seq).toISOString(),
     outcome: {
-      status: "done",
+      ending: { ending: "integrate" },
       summary: "implemented",
       concerns: [],
       forward: [],
@@ -177,7 +177,7 @@ describe("a stamped record still charges a new failure", () => {
       [implement(1), checksRecord(2, reds)],
       ONE_FIX_FLOW,
     );
-    expect(first.phase).toBe("decide");
+    expect(first.phase).toBe("stopped-task-settler");
     expect(first.gateFix).toBeUndefined();
     expect(first.pendingSignal).toEqual({
       kind: "gates",
@@ -194,7 +194,7 @@ describe("a stamped record still charges a new failure", () => {
       ],
       ONE_FIX_FLOW,
     );
-    expect(parked.phase).toBe("decide");
+    expect(parked.phase).toBe("stopped-task-settler");
     expect(parked.park).toBeUndefined();
     expect(parked.pendingSignal).toEqual({
       kind: "gates",
@@ -282,6 +282,7 @@ function scriptImplementTurns(harness: FakeHarness, prompts: string[]): void {
       );
       ctx.writeOutcome(
         outcome({
+          ending: { ending: "integrate" },
           summary: "added the benchmark fixture",
           changeSummary: "add big.ts fixture",
         }),

@@ -101,7 +101,7 @@ const adjudicateRecord = (
     round,
     startedAt: new Date(seq).toISOString(),
     outcome: {
-      status: "done",
+      ending: { ending: "integrate" },
       summary: `adjudicate r${round}`,
       concerns: [],
       forward: [],
@@ -121,6 +121,7 @@ const namedReview = (
     round,
     startedAt: new Date(seq).toISOString(),
     outcome: outcome({
+      ending: { ending: "integrate" },
       summary: `${step} r${round}`,
       verdict,
       changeSummary: `${step} r${round}`,

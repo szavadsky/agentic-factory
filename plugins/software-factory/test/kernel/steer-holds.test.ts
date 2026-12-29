@@ -8,14 +8,17 @@ import { runDispatch } from "../../src/kernel/dispatch.js";
 import { holdsDir, postSteer } from "../../src/kernel/mailbox.js";
 import { noBound } from "../helpers/consult-bound.js";
 import { cause, task } from "./helpers.js";
+import { promptWithFolder } from "./launch-folder-helpers.js";
 import {
   cleanupFlowRepo,
   makeRuntime,
-  scriptDecider,
+  scriptSettler,
   scriptStallLeave,
+  whenTurn,
   setupFlowRepo,
   writeTask,
 } from "./s2-helpers.js";
+import { runDispatchScenario } from "./scenario-helpers.js";
 import {
   approver,
   editPlan,
@@ -24,9 +27,7 @@ import {
   writeHold,
   writePlan,
 } from "./steer-holds-helpers.js";
-import { outcome } from "./test-env.js";
-import { runDispatchScenario } from "./scenario-helpers.js";
-import { promptWithFolder } from "./launch-folder-helpers.js";
+import { delivers, outcome } from "./test-env.js";
 
 async function holdsUnstartedTasksWithoutParkingPart1(
   repo: ReturnType<typeof setupFlowRepo>["repo"],
@@ -125,8 +126,8 @@ async function holdsUnstartedTasksWithoutParkingPart2(
     records.find(
       (r) =>
         r.slug === "alpha" && r.actor === "agent" && r.step === "implement",
-    )?.outcome?.status,
-  ).toBe("done");
+    )?.outcome?.ending,
+  ).toEqual({ ending: "integrate" });
   expect(records.some((r) => r.slug === "alpha" && r.step === "park")).toBe(
     false,
   );
@@ -215,7 +216,7 @@ function registerMidRunSteerHoldsPart2(): void {
     await runDispatchScenario({
       tasks: [task("alpha", { scope: ["alpha.txt"] })],
       script: (harness) => {
-        scriptDecider(harness, {
+        scriptSettler(harness, {
           summary: "the branch committed no changes",
           verdict: "reject",
         });
@@ -223,18 +224,32 @@ function registerMidRunSteerHoldsPart2(): void {
       prime: (runtime, { harness }) => {
         // The step commits nothing, so derive has already decided alpha must
         // park; the steer arrives in that same turn and must not hide the cause.
-        harness.script(async (req, ctx) => {
-          await postSteer(runtime.store, "s1", "Hold alpha.");
-          ctx.writeOutcome(
-            outcome({ summary: "alpha unchanged", changeSummary: "no change" }),
-          );
-          return fakeTurnResult(req);
-        });
-        harness.script((req, ctx) => {
-          writeHold(runtime, "s1", ["alpha"]);
-          ctx.writeOutcome(outcome({ summary: "held alpha" }));
-          return fakeTurnResult(req);
-        });
+        harness.script(
+          async (req, ctx) => {
+            await postSteer(runtime.store, "s1", "Hold alpha.");
+            return delivers({
+              summary: "alpha unchanged",
+              changeSummary: "no change",
+            })(req, ctx);
+          },
+          { when: whenTurn({ step: "implement" }) },
+        );
+        // The empty turn is asked again, and again changes nothing.
+        harness.script(
+          delivers({
+            summary: "still unchanged",
+            changeSummary: "no change",
+          }),
+          { when: whenTurn({ step: "implement" }) },
+        );
+        harness.script(
+          (req, ctx) => {
+            writeHold(runtime, "s1", ["alpha"]);
+            ctx.writeOutcome(outcome({ summary: "held alpha" }));
+            return fakeTurnResult(req);
+          },
+          { when: whenTurn({ step: "pm" }) },
+        );
         scriptStallLeave(harness, ["alpha"]);
       },
       assert: ({ dispatch, state, records }) => {
@@ -243,7 +258,7 @@ function registerMidRunSteerHoldsPart2(): void {
         expect(state.tasks.alpha!.cause).toEqual({
           kind: "empty-diff",
           detail:
-            "implement r1 committed no changes; the decider rejected: the branch committed no changes",
+            "implement r1 committed no changes; the settler rejected: the branch committed no changes",
         });
         expect(
           records.filter((r) => r.slug === "alpha" && r.step === "park"),
@@ -253,7 +268,7 @@ function registerMidRunSteerHoldsPart2(): void {
         ).toEqual({
           kind: "empty-diff",
           detail:
-            "implement r1 committed no changes; the decider rejected: the branch committed no changes",
+            "implement r1 committed no changes; the settler rejected: the branch committed no changes",
         });
         expect(
           records.some((r) => r.slug === "alpha" && r.step === "merge"),

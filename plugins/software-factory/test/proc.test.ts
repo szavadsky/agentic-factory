@@ -5,6 +5,7 @@ import { runProcess } from "../src/core/proc.js";
 import { hostOs } from "../src/core/os/index.js";
 import { waitDead, waitForCondition } from "./helpers/process.js";
 import { makeTmp } from "./helpers/tmp.js";
+import { spyOnTimeout } from "./helpers/timer-spy.js";
 
 // Every test here spawns a child; on Windows a bare spawn costs ~1.3s idle
 // and ~10s under gate load (antivirus), so spawning tests carry explicit
@@ -333,6 +334,7 @@ function processRunnerOutputCapping59Part7() {
     const signals: Array<{ pgid: number; signal: NodeJS.Signals }> = [];
     const controller = new AbortController();
     let pid: number | undefined;
+    const timerSpy = spyOnTimeout(500);
     os.processStartTime = () => "owned";
     os.killGroup = (pgid, signal) => {
       signals.push({ pgid, signal });
@@ -364,13 +366,16 @@ function processRunnerOutputCapping59Part7() {
       process.kill(leader, "SIGKILL");
       const result = await pending;
       expect(result.aborted).toBe(true);
-      await new Promise((resolve) => setTimeout(resolve, 600));
+      expect(timerSpy.handle()).toBeDefined();
+      expect(timerSpy.cleared()).toBe(true);
+      timerSpy.fire();
       expect(
         signals.filter(
           (call) => call.pgid === leader && call.signal === "SIGKILL",
         ),
       ).toEqual([]);
     } finally {
+      timerSpy.restore();
       os.killGroup = originalKillGroup;
       os.processStartTime = originalStartTime;
       if (pid !== undefined) {
@@ -408,25 +413,23 @@ function processRunnerOutputCapping59Part8() {
   });
 
   it("deletes a base-inherited env name given an undefined value", async () => {
-    const previous = process.env.FACTORY_TEST_SLOT_HELD;
-    process.env.FACTORY_TEST_SLOT_HELD = "1";
+    const previous = process.env.FACTORY_TESTS_GATE_WAIT_SEC;
+    process.env.FACTORY_TESTS_GATE_WAIT_SEC = "1";
     try {
       const res = await runProcess({
         cmd: bunChild(
-          'process.stdout.write((process.env.FACTORY_TEST_SLOT_HELD ?? "unset") + "|" + (process.env.FACTORY_TEST_SLOT_RUNNER ?? "unset"))',
+          'process.stdout.write((process.env.FACTORY_TESTS_GATE_WAIT_SEC ?? "unset") + "|" + (process.env.FACTORY_GATE_CPUS ?? "unset"))',
         ),
         cwd: process.cwd(),
-        env: {
-          FACTORY_TEST_SLOT_HELD: undefined,
-          FACTORY_TEST_SLOT_RUNNER: "1",
-        },
+        env: { FACTORY_TESTS_GATE_WAIT_SEC: undefined, FACTORY_GATE_CPUS: "1" },
       });
 
       expect(res.code).toBe(0);
       expect(res.stdout.trim()).toBe("unset|1");
     } finally {
-      if (previous === undefined) delete process.env.FACTORY_TEST_SLOT_HELD;
-      else process.env.FACTORY_TEST_SLOT_HELD = previous;
+      if (previous === undefined)
+        delete process.env.FACTORY_TESTS_GATE_WAIT_SEC;
+      else process.env.FACTORY_TESTS_GATE_WAIT_SEC = previous;
     }
   });
 

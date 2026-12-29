@@ -23,6 +23,7 @@ function raise(seq: number, summary: string, evidence: string): StepRecord {
     slug: "dev-1",
     step: "implement",
     outcome: outcome({
+      ending: { ending: "integrate" },
       cicdConcern: { kind: "failing", summary, evidence },
     }),
   });

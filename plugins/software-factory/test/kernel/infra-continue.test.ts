@@ -23,7 +23,7 @@ import {
   whenTurn,
   writeTask,
 } from "./s2-helpers.js";
-import { outcome } from "./test-env.js";
+import { blocked, outcome } from "./test-env.js";
 
 const ALIASES: FlowRepoOptions["aliases"] = {
   architect: { harness: "fake", model: "fake-architect" },
@@ -72,6 +72,7 @@ async function backsOffSkipsExhaustedPoolLandsPart1(
       fs.writeFileSync(path.join(req.cwd!, "alpha.txt"), "alpha\n", "utf8");
       ctx.writeOutcome(
         outcome({
+          ending: { ending: "integrate" },
           summary: "alpha implemented",
           changeSummary: "add alpha.txt",
         }),
@@ -84,6 +85,7 @@ async function backsOffSkipsExhaustedPoolLandsPart1(
     (req, ctx) => {
       ctx.writeOutcome(
         outcome({
+          ending: { ending: "integrate" },
           summary: "approved",
           verdict: "approve",
           changeSummary: "add alpha.txt",
@@ -170,16 +172,13 @@ async function runsStewardStallPMPlanCheckBeforePart1(
   );
   harness.script(
     (req, ctx) => {
-      ctx.writeOutcome(
-        outcome({ status: "failed", summary: "runner crashed mid-turn" }),
-      );
+      ctx.writeOutcome(outcome(blocked("runner crashed mid-turn")));
       return fakeTurnResult(req);
     },
     { when: whenTurn({ slug: "beta", step: "implement" }) },
   );
-  scriptStallLeave(harness, ["beta"]);
-
   const runtime = await makeRuntime(repo, goal, { fake: harness });
+  scriptStallLeave(harness, ["beta"], undefined, runtime);
   fs.writeFileSync(
     path.join(runtime.store.goalDir, "plan.md"),
     "# Plan\n\n## alpha\nDo alpha.\n\n## beta\nDo beta.\n",

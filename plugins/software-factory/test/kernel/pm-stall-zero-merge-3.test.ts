@@ -20,6 +20,7 @@ import {
   whenTurn,
 } from "./s2-helpers.js";
 import { ALPHA_BODY, stallFixture, stallSetup } from "./stall-pm-helpers.js";
+import { holdOpenConcerns } from "./stall-helpers.js";
 import { outcome } from "./test-env.js";
 
 async function refusesAmendMergedTaskRestoresFilePart1(runtime: KernelRuntime) {
@@ -53,7 +54,8 @@ async function refusesAmendMergedTaskRestoresFilePart2(
   const { donePath, merged } = scope;
   for (let i = 0; i < 2; i++) {
     harness.script(
-      (req, ctx) => {
+      async (req, ctx) => {
+        await holdOpenConcerns(runtime);
         const current = parseTaskFile(
           fs.readFileSync(donePath, "utf8"),
           "done",
@@ -119,13 +121,19 @@ async function acceptsFreshTaskWithoutBaseWhenPart1(
   );
   harness.script(
     (req, ctx) => {
-      ctx.writeOutcome(outcome({ status: "blocked", summary: "alpha stuck" }));
+      ctx.writeOutcome(
+        outcome({
+          ending: { ending: "no-commit", why: "blocked", note: "alpha stuck" },
+          summary: "alpha stuck",
+        }),
+      );
       return fakeTurnResult(req);
     },
     { when: whenTurn({ slug: "alpha", step: "implement" }) },
   );
   harness.script(
-    (req, ctx) => {
+    async (req, ctx) => {
+      await holdOpenConcerns(runtime);
       fs.writeFileSync(
         path.join(runtime.store.tasksDir, "alpha-fresh.md"),
         renderTaskFile(
@@ -167,6 +175,7 @@ async function acceptsFreshTaskWithoutBaseWhenPart2(
       fs.writeFileSync(path.join(req.cwd!, "alpha.txt"), "alpha\n", "utf8");
       ctx.writeOutcome(
         outcome({
+          ending: { ending: "integrate" },
           summary: "alpha-fresh implemented",
           changeSummary: "add alpha.txt",
         }),
@@ -179,6 +188,7 @@ async function acceptsFreshTaskWithoutBaseWhenPart2(
     (req, ctx) => {
       ctx.writeOutcome(
         outcome({
+          ending: { ending: "integrate" },
           summary: "alpha-fresh approved",
           verdict: "approve",
           changeSummary: "add alpha.txt",
@@ -261,7 +271,8 @@ function registerStallPMValidationPart2(): void {
     const { repo, runtime, harness, state } = await stallFixture(["alpha"]);
     try {
       harness.script(
-        (req, ctx) => {
+        async (req, ctx) => {
+          await holdOpenConcerns(runtime);
           writeAlpha2(runtime, { base: "alpha" });
           ctx.writeOutcome(replaceOutcome());
           return fakeTurnResult(req);
@@ -288,7 +299,8 @@ function registerStallPMValidationPart2(): void {
     try {
       for (let i = 0; i < 2; i++) {
         harness.script(
-          (req, ctx) => {
+          async (req, ctx) => {
+            await holdOpenConcerns(runtime);
             writeAlpha2(runtime, {});
             ctx.writeOutcome(replaceOutcome());
             return fakeTurnResult(req);
@@ -324,7 +336,8 @@ function registerStallPMValidationPart2(): void {
     );
     try {
       harness.script(
-        (req, ctx) => {
+        async (req, ctx) => {
+          await holdOpenConcerns(runtime);
           const file = path.join(runtime.store.tasksDir, "alpha.md");
           const current = parseTaskFile(fs.readFileSync(file, "utf8"), "alpha");
           fs.writeFileSync(
@@ -392,7 +405,8 @@ function registerStallPMValidationPart3(): void {
     try {
       for (let i = 0; i < 2; i++) {
         harness.script(
-          (req, ctx) => {
+          async (req, ctx) => {
+            await holdOpenConcerns(runtime);
             fs.appendFileSync(
               path.join(runtime.store.tasksDir, "alpha.md"),
               "\nRetry with more direction.\n",

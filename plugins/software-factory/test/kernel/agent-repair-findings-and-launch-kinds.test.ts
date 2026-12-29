@@ -48,7 +48,10 @@ function registerRepairFindingsAndLaunchKindsPart3(): void {
         fakeTurnResult(req, { stop: { kind: "infra", cause: "quota" } }),
       );
       fake.script((req, ctx) => {
-        ctx.writeOutcome({ status: "done", summary: "via fallback" });
+        ctx.writeOutcome({
+          ending: { ending: "integrate" },
+          summary: "via fallback",
+        });
         return fakeTurnResult(req);
       });
 
@@ -87,7 +90,10 @@ function registerRepairFindingsAndLaunchKindsPart4(): void {
           fakeTurnResult(req, { stop: { kind: "infra", cause } }),
         );
         fake.script((req, ctx) => {
-          ctx.writeOutcome({ status: "done", summary: "delivered" });
+          ctx.writeOutcome({
+            ending: { ending: "integrate" },
+            summary: "delivered",
+          });
           return fakeTurnResult(req);
         });
 
@@ -113,7 +119,7 @@ function registerRepairFindingsAndLaunchKindsPart5(): void {
     try {
       fake.script((req, ctx) => {
         ctx.writeOutcome({
-          status: "done",
+          ending: { ending: "integrate" },
           summary: "needs work",
           verdict: "changes",
         });
@@ -178,7 +184,10 @@ function registerRepairFindingsAndLaunchKindsPart6(): void {
       fake.script((req) => fakeTurnResult(req, { text: "nothing" }));
       fake.script((req) => fakeTurnResult(req, { text: "still nothing" }));
       fake.script((req, ctx) => {
-        ctx.writeOutcome({ status: "done", summary: "recovered on 2" });
+        ctx.writeOutcome({
+          ending: { ending: "integrate" },
+          summary: "recovered on 2",
+        });
         return fakeTurnResult(req);
       });
       const two = await runAgentTurn(runtime, {

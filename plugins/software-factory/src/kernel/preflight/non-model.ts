@@ -13,6 +13,7 @@ import {
 import {
   configFindings,
   harnessBinaries,
+  liveTaskFlows,
   rootFindings,
   unconfiguredTaskFindings,
   uniqueFindings,
@@ -83,6 +84,9 @@ const NON_MODEL_CHECKS: readonly NonModelCheck[] = [
       result.findings.push(
         ...(await configFindings(input.configs, input.files, input.store, {
           slowFastMode: input.slowFastMode,
+          ...(input.taskFlows !== undefined
+            ? { taskFlows: input.taskFlows }
+            : {}),
         })),
       );
     },
@@ -103,6 +107,9 @@ const NON_MODEL_CHECKS: readonly NonModelCheck[] = [
             ...(input.goalDir !== undefined ? { goalDir: input.goalDir } : {}),
             ...(input.slowFastMode !== undefined
               ? { slowFastMode: input.slowFastMode }
+              : {}),
+            ...(input.taskFlows !== undefined
+              ? { taskFlows: input.taskFlows }
               : {}),
           },
         ),
@@ -151,7 +158,11 @@ const NON_MODEL_CHECKS: readonly NonModelCheck[] = [
     id: "roles",
     run(input, result) {
       if (!input.harnesses) return;
-      const effective = effectiveFlow(input.configs, input.slowFastMode);
+      const effective = effectiveFlow(
+        input.configs,
+        input.slowFastMode,
+        input.taskFlows,
+      );
       const staticRoles = staticRoleFindings({
         configs: input.configs,
         effective,
@@ -195,8 +206,14 @@ const NON_MODEL_CHECKS: readonly NonModelCheck[] = [
 export async function nonModelFindings(
   input: NonModelInput,
 ): Promise<NonModelResult> {
+  const resolved: NonModelInput = {
+    ...input,
+    ...(input.taskFlows === undefined && input.store !== undefined
+      ? { taskFlows: await liveTaskFlows(input.store) }
+      : {}),
+  };
   const result: NonModelResult = { findings: [], unavailable: new Set() };
-  for (const check of NON_MODEL_CHECKS) await check.run(input, result);
+  for (const check of NON_MODEL_CHECKS) await check.run(resolved, result);
   return {
     findings: uniqueFindings(result.findings),
     unavailable: result.unavailable,

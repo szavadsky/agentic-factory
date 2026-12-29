@@ -36,15 +36,17 @@ import {
   writePlan,
 } from "./e2e-helpers.js";
 import { withKernelRoleFallbacks } from "./fake-defaults.js";
+import { goalRuntime } from "./front-ladder-helpers.js";
 import { deriveState, task } from "./helpers.js";
 import {
   cleanupFlowRepo,
   makeRuntime,
+  scriptStallLeave,
   setupFlowRepo,
   whenTurn,
   writeTask,
 } from "./s2-helpers.js";
-import { outcome } from "./test-env.js";
+import { blocked, outcome } from "./test-env.js";
 
 function taskWtPath(goal: E2EGoal, slug: string): string {
   const paths = resolveGoalPaths(
@@ -418,7 +420,11 @@ describe("mid-run reclaim in a multi-iteration launch", () => {
             "utf8",
           );
           ctx.writeOutcome(
-            outcome({ summary: "alpha done", changeSummary: "add alpha.txt" }),
+            outcome({
+              ending: { ending: "integrate" },
+              summary: "alpha done",
+              changeSummary: "add alpha.txt",
+            }),
           );
           return fakeTurnResult(req);
         },
@@ -426,27 +432,12 @@ describe("mid-run reclaim in a multi-iteration launch", () => {
       );
       harness.script(
         (req, ctx) => {
-          ctx.writeOutcome(
-            outcome({ status: "blocked", summary: "beta needs an input" }),
-          );
+          ctx.writeOutcome(outcome(blocked("beta needs an input")));
           return fakeTurnResult(req);
         },
         { when: whenTurn({ slug: "beta", step: "implement" }) },
       );
-      harness.script(
-        (req, ctx) => {
-          ctx.writeOutcome(
-            outcome({
-              summary: "left beta parked",
-              stallRoutes: [
-                { slug: "beta", action: "leave", reason: "left for later" },
-              ],
-            }),
-          );
-          return fakeTurnResult(req);
-        },
-        { when: whenTurn({ step: "pm" }), fallback: true },
-      );
+      scriptStallLeave(harness, ["beta"], "left for later", goalRuntime(goal));
       const result = await runGoal({
         repo: goal.repo.dir,
         goal: "demo",

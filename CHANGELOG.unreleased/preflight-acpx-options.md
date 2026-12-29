@@ -1,0 +1,1 @@
+- Pre-flight now warns on unknown acpx option keys and on option problems in harness entries no needed alias uses; a malformed `args`/`env`/`envAppend` shape on a needed harness entry still refuses by name.

@@ -1,8 +1,19 @@
 /** One tier call: its quota pool, semaphore, harness dispatch and probe/quota settling. */
 
+import { runWithLeaseContext } from "../../core/lease-context.js";
+import {
+  LEASE_PRIORITY_ENV,
+  resolveLeasePriority,
+} from "../../core/lease-priority.js";
+import {
+  LeaseAbortedError,
+  LeaseWaitTimeoutError,
+} from "../../core/lease-store.js";
+import type { Lease } from "../../core/lease-store-types.js";
 import { reapSeamStrays } from "../../core/seam-processes.js";
 import type { Release } from "../../core/semaphores-types.js";
 import type { PoolLatch, SessionRef, TurnResult } from "../../harness/types.js";
+import { zeroUsage } from "../../harness/usage.js";
 import { tierPoolKey } from "../flow-context.js";
 import type { TierSlotUse } from "../flow-types.js";
 import {
@@ -15,7 +26,13 @@ import {
   settlePoolProbe,
   writePoolResets,
 } from "../quota-pools.js";
-import { semaphoresFor, turnSemaphoreNames } from "../semaphores.js";
+import {
+  semaphoresFor,
+  tierSemaphoreNames,
+  turnBoundSemaphoreNames,
+  turnSemaphoreNames,
+} from "../semaphores.js";
+import { acquireTurnLease, endedByStop } from "../turn-leases.js";
 import type { Timeouts } from "../types/flow.js";
 import type { KernelRuntime } from "../types.js";
 import { turnWithTimeout } from "./turn-timeout.js";
@@ -83,6 +100,11 @@ async function runChainTier(
         ...(current ? { session: current } : {}),
         outcomePath,
         ...(spec.waitsPath ? { waitsPath: spec.waitsPath } : {}),
+        env: {
+          [LEASE_PRIORITY_ENV]: String(
+            resolveLeasePriority(spec.leasePriority),
+          ),
+        },
         timeouts,
         opaque: tier.opaque,
         pool: tierPool(runtime, tier, call),
@@ -164,6 +186,32 @@ export function perCallTierSlots(
   };
 }
 
+/** Semaphore names a turn lease holds for one tier call. */
+function tierLeaseNames(
+  runtime: KernelRuntime,
+  spec: AgentTurnSpec,
+  tier: Tier,
+): readonly string[] {
+  const bounds = spec.tierSlots
+    ? turnBoundSemaphoreNames(runtime.configs, spec.semaphores)
+    : (spec.semaphores ?? []);
+  return [...bounds, ...tierSemaphoreNames(runtime.configs, tier)];
+}
+
+/** A turn whose lease failed never reached the harness, so it has zero usage. */
+function leaseFailedResult(
+  spec: AgentTurnSpec,
+  stop: TurnResult["stop"],
+): TurnResult {
+  return {
+    stop,
+    text: "",
+    usage: zeroUsage(),
+    model: spec.target.model,
+    attempts: [],
+  };
+}
+
 /**
  * One tier call with its pool decision: a latched pool makes no call, and a
  * probe is settled before the chain reads the next tier. A quota answer has
@@ -178,24 +226,62 @@ export async function runTierCall(
   current: SessionRef | undefined,
   outcomePath: string,
   timeouts: Timeouts,
-): Promise<TurnResult> {
+  stillWanted: () => boolean,
+): Promise<TurnResult | undefined> {
   const pool = tierPoolKey(tier);
+  const waitSignal = spec.waitSignal ?? spec.signal;
+  let lease: Lease | undefined;
+  try {
+    lease = await endedByStop(runtime, waitSignal, (signal) =>
+      acquireTurnLease(runtime, tierLeaseNames(runtime, spec, tier), {
+        signal,
+        ...(spec.waitsPath !== undefined ? { waitsPath: spec.waitsPath } : {}),
+        ...(spec.leaseWaitMs !== undefined ? { waitMs: spec.leaseWaitMs } : {}),
+        priority: spec.leasePriority,
+      }),
+    );
+  } catch (err) {
+    if (call.kind === "probe")
+      await settleProbe(runtime, pool, call.claim, false);
+    if (err instanceof LeaseAbortedError)
+      // A wait the caller did not abort was ended by STOP: nothing runs.
+      return waitSignal?.aborted
+        ? leaseFailedResult(spec, { kind: "cancelled" })
+        : undefined;
+    if (err instanceof LeaseWaitTimeoutError)
+      return leaseFailedResult(spec, {
+        kind: "infra",
+        cause: "lease-wait",
+        details: err.message,
+      });
+    throw err;
+  }
   let result: TurnResult;
   try {
-    result = await runChainTier(
-      runtime,
-      spec,
-      tier,
-      call,
-      tierAsk,
-      current,
-      outcomePath,
-      timeouts,
+    // The grant can follow a long wait: STOP or another leg's latch may have landed.
+    if (!stillWanted()) {
+      if (call.kind === "probe")
+        await settleProbe(runtime, pool, call.claim, false);
+      return undefined;
+    }
+    result = await runWithLeaseContext(lease, () =>
+      runChainTier(
+        runtime,
+        spec,
+        tier,
+        call,
+        tierAsk,
+        current,
+        outcomePath,
+        timeouts,
+      ),
     );
   } catch (err) {
     if (call.kind === "probe")
       await settleProbe(runtime, pool, call.claim, false);
     throw err;
+  } finally {
+    lease?.releaseSync();
   }
   await markTierQuota(runtime, tier, result);
   if (call.kind === "probe")

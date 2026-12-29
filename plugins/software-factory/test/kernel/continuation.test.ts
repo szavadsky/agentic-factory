@@ -26,7 +26,7 @@ import {
   cleanupFlowRepo,
   goalCheckout,
   makeRuntime,
-  scriptDecider,
+  scriptSettler,
   scriptStallJudgedNothing,
   scriptStallLeave,
   setupFlowRepo,
@@ -52,6 +52,7 @@ describe("parked continuation", () => {
           fs.writeFileSync(path.join(req.cwd!, "alpha.txt"), "alpha\n", "utf8");
           ctx.writeOutcome(
             outcome({
+              ending: { ending: "integrate" },
               summary: "alpha implemented",
               changeSummary: "add alpha.txt",
             }),
@@ -61,6 +62,7 @@ describe("parked continuation", () => {
         harness.script((req, ctx) => {
           ctx.writeOutcome(
             outcome({
+              ending: { ending: "integrate" },
               summary: "alpha is not acceptable",
               verdict: "reject",
               changeSummary: "reject alpha",
@@ -73,6 +75,7 @@ describe("parked continuation", () => {
           fs.writeFileSync(path.join(req.cwd!, "beta.txt"), "beta\n", "utf8");
           ctx.writeOutcome(
             outcome({
+              ending: { ending: "integrate" },
               summary: "beta on top of alpha",
               changeSummary: "add beta.txt",
             }),
@@ -82,6 +85,7 @@ describe("parked continuation", () => {
         harness.script((req, ctx) => {
           ctx.writeOutcome(
             outcome({
+              ending: { ending: "integrate" },
               summary: "beta approved",
               verdict: "approve",
               changeSummary: "add beta.txt",
@@ -141,11 +145,15 @@ async function landsFlakeParkedKeptBranchNoNewPart1(
   scriptImplementApprove(harness, "feature.txt", "feature\n");
   harness.script((req, ctx) => {
     ctx.writeOutcome(
-      outcome({ summary: "nothing to fix", changeSummary: "no fix needed" }),
+      outcome({
+        ending: { ending: "integrate" },
+        summary: "nothing to fix",
+        changeSummary: "no fix needed",
+      }),
     );
     return fakeTurnResult(req);
   });
-  scriptDecider(harness, {
+  scriptSettler(harness, {
     summary: "the merged gate is red and the fix changed nothing",
     verdict: "reject",
   });
@@ -292,11 +300,15 @@ async function handsRedKeptBranchToStewardPart1(
   scriptImplementApprove(harness, "feature.txt", "feature\n");
   harness.script((req, ctx) => {
     ctx.writeOutcome(
-      outcome({ summary: "nothing to fix", changeSummary: "no fix needed" }),
+      outcome({
+        ending: { ending: "integrate" },
+        summary: "nothing to fix",
+        changeSummary: "no fix needed",
+      }),
     );
     return fakeTurnResult(req);
   });
-  scriptDecider(harness, {
+  scriptSettler(harness, {
     summary: "the red repeats on this tip; the steward owns the repair",
     verdict: "reject",
   });
@@ -434,13 +446,18 @@ function registerKeptLandPart3(): void {
           "utf8",
         );
         ctx.writeOutcome(
-          outcome({ summary: "implemented", changeSummary: "add feature.txt" }),
+          outcome({
+            ending: { ending: "integrate" },
+            summary: "implemented",
+            changeSummary: "add feature.txt",
+          }),
         );
         return fakeTurnResult(req);
       });
       harness.script((req, ctx) => {
         ctx.writeOutcome(
           outcome({
+            ending: { ending: "integrate" },
             summary: "not acceptable",
             verdict: "reject",
             changeSummary: "reject feature.txt",

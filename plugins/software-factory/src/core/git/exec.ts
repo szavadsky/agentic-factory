@@ -123,6 +123,25 @@ function droppedBytesField(res: { outputDroppedBytes?: number }): {
 }
 
 /**
+ * `worktree list` dies when a concurrent `worktree add`, e.g. another goal's
+ * launch, removes its temporary `locked` marker between the check and the read;
+ * only that failure is run again.
+ */
+async function pastWorktreeListRace(
+  args: readonly string[],
+  run: () => ReturnType<typeof runProcess>,
+): ReturnType<typeof runProcess> {
+  let res = await run();
+  if (args[0] !== "worktree" || args[1] !== "list") return res;
+  const raced = /failed to read '[^']*locked'/;
+  for (let retry = 1; retry <= 5 && raced.test(res.stderr); retry++) {
+    await Bun.sleep(retry * 10);
+    res = await run();
+  }
+  return res;
+}
+
+/**
  * Executes a hardened git command.
  * - Always prepends: -c gc.auto=0 -c maintenance.auto=false -c core.quotepath=off -c advice.detachedHead=false
  * - Disables repo hooks (core.hooksPath=/dev/null) so target-repo pre-commit/
@@ -164,14 +183,16 @@ export async function git(
     ...(opts?.env ?? {}),
   };
 
-  const res = await runProcess({
-    cmd: ["git", ...baseArgs],
-    cwd,
-    env: mergedEnv,
-    stdin: opts?.input,
-    timeoutSec: opts?.timeoutSec,
-    maxOutputBytes: opts?.maxOutputBytes,
-  });
+  const res = await pastWorktreeListRace(args, () =>
+    runProcess({
+      cmd: ["git", ...baseArgs],
+      cwd,
+      env: mergedEnv,
+      stdin: opts?.input,
+      timeoutSec: opts?.timeoutSec,
+      maxOutputBytes: opts?.maxOutputBytes,
+    }),
+  );
 
   const rawStdout = res.stdout;
   const stdout =

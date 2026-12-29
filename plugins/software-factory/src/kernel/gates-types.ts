@@ -6,6 +6,7 @@ import type { LeaseSemaphoreRequest } from "../core/lease-store-types.js";
 import type { Os } from "../core/os/index.js";
 import type { ProcessResult } from "../core/proc.js";
 import type { RunBudget } from "../core/run-budget-types.js";
+import type { GateLeaseRequest } from "./gate-lease-request.js";
 import type { TestRunConditions } from "./run-conditions-types.js";
 
 /** Where a gate's findings came from: a report file or the captured stream. */
@@ -111,7 +112,7 @@ export interface GateArtifacts {
 
 export interface GateReports {
   contents: Pick<GateArtifacts, "junit" | "ctrf" | "sarif" | "conditions">;
-  /** A missing, empty or unreadable report is a note, never the decider. */
+  /** A missing, empty or unreadable report is a note, never the settler. */
   note?: string;
   /** Error findings inside a well-formed junit, ctrf or sarif report are part of the verdict alongside the exit code. */
   reportDecides: boolean;
@@ -125,6 +126,11 @@ export interface DeclaredGateRun {
   runBudget?: RunBudget;
 }
 
+/** Where a gate reads a semaphore's declared maximum; it never queues here. */
+export interface SemaphoreLimits {
+  limit(name: string): number | undefined;
+}
+
 /** Per-semaphore resolution and fallbacks for gate lease declarations. */
 export interface GateLeaseDeclarations {
   declaredIn?: string;
@@ -132,7 +138,8 @@ export interface GateLeaseDeclarations {
   resolve?: (name: string) => LeaseSemaphoreRequest | undefined;
 }
 /** Source metadata for a gate's lease requests. */
-export type GateLeaseOptions = string | GateLeaseDeclarations;
+export type GateLeaseOptions =
+  string | GateLeaseRequest | GateLeaseDeclarations;
 
 /** Normalised findings and optional passing per-test runtimes from one gate's reports. */
 export interface NormalisedGateReports {

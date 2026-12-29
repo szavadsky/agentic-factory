@@ -10,11 +10,12 @@ import type { Action } from "../../src/kernel/types.js";
 import { integrationHead } from "../../src/kernel/worktree.js";
 import { noBound } from "../helpers/consult-bound.js";
 import { causeText, task } from "./helpers.js";
+import { promptWithFolder } from "./launch-folder-helpers.js";
 import {
   cleanupFlowRepo,
   goalCheckout,
   makeRuntime,
-  scriptDecider,
+  scriptSettler,
   scriptStallLeave,
   setupFlowRepo,
   whenTurn,
@@ -22,7 +23,6 @@ import {
 } from "./s2-helpers.js";
 import { runDispatchScenario } from "./scenario-helpers.js";
 import { outcome } from "./test-env.js";
-import { promptWithFolder } from "./launch-folder-helpers.js";
 
 // One coarse gate, like the self repo's former single `package` gate: it is red
 // for whichever file is present and names the reason on stdout.
@@ -31,7 +31,12 @@ const GATE =
   'if [ -e base-broken.txt ]; then echo "reason X: base-broken.txt"; exit 1; fi';
 
 const done = (summary: string, extra: Record<string, unknown> = {}) =>
-  outcome({ summary, changeSummary: summary, ...extra });
+  outcome({
+    ending: { ending: "integrate" },
+    summary,
+    changeSummary: summary,
+    ...extra,
+  });
 
 function runGate(cwd: string, gate = GATE): { code: number; out: string } {
   const p = Bun.spawnSync(["bash", "-c", gate], {
@@ -85,13 +90,14 @@ describe("E5 inverted — inherited red is matched per failing signature", () =>
           (req, ctx) => {
             ctx.writeOutcome(
               outcome({
+                ending: { ending: "integrate" },
                 summary: "the task broke the package gate",
                 verdict: "changes",
               }),
             );
             return fakeTurnResult(req);
           },
-          { when: whenTurn({ step: "decide" }) },
+          { when: whenTurn({ step: "stopped-task-settler" }) },
         );
         harness.script((req, ctx) => {
           fs.writeFileSync(
@@ -111,7 +117,7 @@ describe("E5 inverted — inherited red is matched per failing signature", () =>
           ctx.writeOutcome(done("still no change to make"));
           return fakeTurnResult(req);
         });
-        scriptDecider(harness, { summary: "package red", verdict: "reject" });
+        scriptSettler(harness, { summary: "package red", verdict: "reject" });
         scriptStallLeave(harness, ["task"]);
       },
       prime: async (runtime) => {
@@ -254,7 +260,13 @@ describe("E5 inverted — inherited red is matched per failing signature", () =>
           harness.script((req, ctx) => {
             promptsSeen.push(promptWithFolder(req));
             fs.writeFileSync(path.join(req.cwd!, file), text, "utf8");
-            ctx.writeOutcome(outcome({ summary, changeSummary: summary }));
+            ctx.writeOutcome(
+              outcome({
+                ending: { ending: "integrate" },
+                summary,
+                changeSummary: summary,
+              }),
+            );
             return fakeTurnResult(req);
           });
         }
@@ -262,15 +274,16 @@ describe("E5 inverted — inherited red is matched per failing signature", () =>
           (req, ctx) => {
             ctx.writeOutcome(
               outcome({
+                ending: { ending: "integrate" },
                 summary: "the task broke the package gate",
                 verdict: "changes",
               }),
             );
             return fakeTurnResult(req);
           },
-          { when: whenTurn({ step: "decide" }) },
+          { when: whenTurn({ step: "stopped-task-settler" }) },
         );
-        scriptDecider(harness, {
+        scriptSettler(harness, {
           summary:
             "the task broke the package gate and the fixes did not restore it",
           verdict: "reject",
@@ -401,8 +414,8 @@ async function failsMergeWhoseNewFailureHidesPart3(
   await drive({ kind: "merge", slug: "task" });
   await drive({ kind: "step", slug: "task", step: "implement", round: 1 });
   await drive({ kind: "merge", slug: "task" });
-  // The gate fix is spent; the decider leaves the red merged result to the steward.
-  scriptDecider(harness, {
+  // The gate fix is spent; the settler leaves the red merged result to the steward.
+  scriptSettler(harness, {
     summary: "the merged result is red; the steward owns the repair",
     verdict: "reject",
   });

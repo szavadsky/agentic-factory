@@ -73,7 +73,12 @@ describe("failed attempt boundaries", () => {
       );
       b.script(
         (req, ctx) => {
-          ctx.writeOutcome(outcome({ summary: "recovered on b" }));
+          ctx.writeOutcome(
+            outcome({
+              ending: { ending: "integrate" },
+              summary: "recovered on b",
+            }),
+          );
           return fakeTurnResult(req, { usage: { in: 1200, out: 34 } });
         },
         { when: bind },

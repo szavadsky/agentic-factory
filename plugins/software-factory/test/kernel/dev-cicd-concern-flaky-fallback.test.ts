@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
+import { REPAIR_LEASE_PRIORITY } from "../../src/kernel/next.js";
 import { FakeHarness, fakeTurnIdentity } from "../../src/harness/fake/index.js";
 import { CICD_REPAIR_TYPE } from "../../src/kernel/cicd-repair-types.js";
 import { readSkips } from "../../src/kernel/cicd-skip.js";
@@ -144,6 +145,29 @@ describe("dev CI/CD concern flaky runner lookup and fallback", () => {
     expect(readLines(gateLog)).toEqual([]);
   });
 
+  it("passes the repair lease priority to the focused runner", async () => {
+    const { runtime, runnerPriorityLog } = await setup({ runnerExit: 0 });
+    await runDevPipeline(
+      runtime,
+      1,
+      concern("dev-1", "pkg/test/a.test.ts flakes"),
+      [],
+    );
+
+    expect(readLines(runnerPriorityLog)).toEqual([
+      String(REPAIR_LEASE_PRIORITY),
+    ]);
+  });
+
+  it("passes the repair lease priority to the full-suite runner", async () => {
+    const { runtime, runnerPriorityLog } = await setup({ runnerExit: 0 });
+    await runDevPipeline(runtime, 1, concern("dev-1", "widget flakes"), []);
+
+    expect(readLines(runnerPriorityLog)).toEqual([
+      String(REPAIR_LEASE_PRIORITY),
+    ]);
+  });
+
   it("re-runs the nested runner once more and opens a cannot-close emergency repair for a persistent red", async () => {
     const { runtime, runnerLog } = await setup({ runnerExit: 1 });
     const res = await runDevPipeline(
@@ -258,9 +282,6 @@ describe("dev CI/CD concern flaky runner lookup and fallback", () => {
     expect(res.record.cicdPipeline?.outcome).toBe("cannot close");
     expect(res.record.cicdPipeline?.couldNotStart).toBe(true);
     expect(res.record.cicdPipeline?.summary).toContain("timed out after");
-
-    // the killed runner's worktree releases a moment after the wall on Windows, so cleanup must not race the lock
-    await Bun.sleep(2_000);
   });
 
   it("excludes recorded waits from a focused recovery deadline", async () => {
@@ -296,7 +317,7 @@ describe("dev CI/CD concern flaky runner lookup and fallback", () => {
         `import { beginRunWait } from ${JSON.stringify(budgetModule)};`,
         `fs.writeFileSync(${JSON.stringify(observedPath)}, process.env.FACTORY_RUN_WAITS_PATH ?? "");`,
         "const end = beginRunWait();",
-        "await Bun.sleep(2_600);",
+        "await Bun.sleep(2_600); // simulation sleep for a recorded wait past bound",
         "end();",
       ].join("\n"),
     );

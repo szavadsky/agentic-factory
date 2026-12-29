@@ -17,6 +17,8 @@ import { noBound } from "../helpers/consult-bound.js";
 import type { TmpRepo } from "../helpers/tmp-repo.js";
 import { commitIn, parkAlpha } from "./base-sync-helpers.js";
 import { cause, causeText, task } from "./helpers.js";
+import { lastCallReviewFlows } from "./last-call-flows.js";
+import { promptWithFolder } from "./launch-folder-helpers.js";
 import {
   landIntegrationChange,
   scriptConflict,
@@ -33,10 +35,8 @@ import {
   whenTurn,
   writeTask,
 } from "./s2-helpers.js";
-import { lastCallReviewFlows } from "./last-call-flows.js";
 import { runDispatchScenario } from "./scenario-helpers.js";
 import { outcome } from "./test-env.js";
-import { promptWithFolder } from "./launch-folder-helpers.js";
 
 async function parksRedGateAfterFlowResolvePart1(
   repo: TmpRepo,
@@ -48,7 +48,11 @@ async function parksRedGateAfterFlowResolvePart1(
   harness.script(
     (req, ctx) => {
       fs.writeFileSync(path.join(req.cwd!, "conflict.txt"), "broken\n", "utf8");
-      ctx.writeOutcome(outcome({ summary: "resolved badly" }));
+      ctx.writeOutcome(
+        outcome({
+          summary: "resolved badly",
+        }),
+      );
       return fakeTurnResult(req);
     },
     { when: whenTurn({ step: "resolve" }) },
@@ -118,7 +122,11 @@ async function sendsResolveTurnSOutsideChangesPart1(
         "unreviewed\n",
         "utf8",
       );
-      ctx.writeOutcome(outcome({ summary: "resolved and touched a new file" }));
+      ctx.writeOutcome(
+        outcome({
+          summary: "resolved and touched a new file",
+        }),
+      );
       return fakeTurnResult(req);
     },
     { when: whenTurn({ step: "resolve" }) },
@@ -129,6 +137,7 @@ async function sendsResolveTurnSOutsideChangesPart1(
       probe.sawReview = true;
       ctx.writeOutcome(
         outcome({
+          ending: { ending: "integrate" },
           summary: "approved",
           verdict: "approve",
           changeSummary: "approve resolved conflict",
@@ -215,6 +224,7 @@ async function baseConflictRun(
     fs.writeFileSync(path.join(req.cwd!, "beta.txt"), "beta\n", "utf8");
     ctx.writeOutcome(
       outcome({
+        ending: { ending: "integrate" },
         summary: "beta left the conflict",
         changeSummary: "add beta.txt",
       }),
@@ -317,6 +327,7 @@ function registerStewardPart2(): void {
           );
           ctx.writeOutcome(
             outcome({
+              ending: { ending: "integrate" },
               summary: `${path.basename(req.cwd!)} implemented`,
               changeSummary: "write conflict.txt",
             }),
@@ -326,6 +337,7 @@ function registerStewardPart2(): void {
         const review: FakeTurnHandler = async (req, ctx) => {
           ctx.writeOutcome(
             outcome({
+              ending: { ending: "integrate" },
               summary: "approved",
               verdict: "approve",
               changeSummary: "write conflict.txt",
@@ -346,7 +358,9 @@ function registerStewardPart2(): void {
               "utf8",
             );
             ctx.writeOutcome(
-              outcome({ summary: "resolved the merge conflict in-flow" }),
+              outcome({
+                summary: "resolved the merge conflict in-flow",
+              }),
             );
             return fakeTurnResult(req);
           },

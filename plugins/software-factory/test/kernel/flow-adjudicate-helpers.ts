@@ -83,6 +83,7 @@ export function reviewChangesRecord(seq: number, round: number): StepRecord {
     round,
     launchKind: "change-request",
     outcome: outcome({
+      ending: { ending: "integrate" },
       summary: "1. task.txt:1 needs v2",
       verdict: "changes",
     }),

@@ -1,0 +1,1 @@
+Gates lease by their configured resource minimum, not only their semaphores, and `factory lease run --gate <id>` takes a repo gate's semaphores and minimum from config and exports the CPU share. Held-lease resource reservations expire after one minute so measured load stands for running work; macOS lease minimums read available memory instead of only free pages.

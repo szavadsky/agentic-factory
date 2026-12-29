@@ -290,7 +290,11 @@ async function relaunchInterruptedTurn(
       ).toBe("half");
       fs.writeFileSync(path.join(req.cwd!, "beta.txt"), "beta\n", "utf8");
       ctx.writeOutcome(
-        outcome({ summary: "beta finished", changeSummary: "add beta.txt" }),
+        outcome({
+          ending: { ending: "integrate" },
+          summary: "beta finished",
+          changeSummary: "add beta.txt",
+        }),
       );
       return fakeTurnResult(req);
     },
@@ -300,6 +304,7 @@ async function relaunchInterruptedTurn(
     (req, ctx) => {
       ctx.writeOutcome(
         outcome({
+          ending: { ending: "integrate" },
           summary: "beta approved",
           verdict: "approve",
           changeSummary: "add beta.txt",
@@ -361,7 +366,11 @@ async function dispatchAfterBoundary(repo: Repo): Promise<FakeHarness> {
       (req, ctx) => {
         fs.writeFileSync(path.join(req.cwd!, file), `${slug}\n`, "utf8");
         ctx.writeOutcome(
-          outcome({ summary: `${slug} added`, changeSummary: `add ${file}` }),
+          outcome({
+            ending: { ending: "integrate" },
+            summary: `${slug} added`,
+            changeSummary: `add ${file}`,
+          }),
         );
         return fakeTurnResult(req);
       },
@@ -371,6 +380,7 @@ async function dispatchAfterBoundary(repo: Repo): Promise<FakeHarness> {
       (req, ctx) => {
         ctx.writeOutcome(
           outcome({
+            ending: { ending: "integrate" },
             summary: `${slug} approved`,
             verdict: "approve",
             changeSummary: `add ${file}`,

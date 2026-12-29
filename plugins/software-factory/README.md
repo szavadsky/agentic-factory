@@ -67,7 +67,7 @@ from the lockfile, and runs typecheck, the fast suite, format, lint
 Note `gates.sh all` runs full promotion parity (all declared package scripts,
 including the full no-model suite).
 
-`bun run test:gate` runs the full suite; `bun run test` runs it directly.
+Both `bun run test:gate` and `bun run test` run the full suite through the tests gate runner (admission lease included).
 Each test file runs under its suite's `hangBoundSec`
 (`config/test-suites.json`); a case states a timeout of its own only when
 timing is what it asserts. The whole run's limit is computed per run from

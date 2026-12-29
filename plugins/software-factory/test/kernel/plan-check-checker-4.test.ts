@@ -22,7 +22,7 @@ import {
   writeTask,
 } from "./s2-helpers.js";
 import { runDispatchScenario } from "./scenario-helpers.js";
-import { outcome } from "./test-env.js";
+import { blocked, outcome } from "./test-env.js";
 
 const ALIASES = {
   architect: { harness: "fake", model: "fake-architect" },
@@ -301,11 +301,12 @@ function registerPlanCheckerPart10(): void {
         task("alpha", { scope: ["alpha.txt"] }),
         task("beta", { scope: ["beta.txt"] }),
       ],
-      script: (harness) => {
+      script: (harness, ctx) => {
         harness.script(writeFileTurn("alpha.txt", "alpha implemented"));
         harness.script((req, ctx) => {
           ctx.writeOutcome(
             outcome({
+              ending: { ending: "integrate" },
               summary: "alpha approved",
               verdict: "approve",
               changeSummary: "add alpha.txt",
@@ -314,9 +315,7 @@ function registerPlanCheckerPart10(): void {
           return fakeTurnResult(req);
         });
         harness.script((req, ctx) => {
-          ctx.writeOutcome(
-            outcome({ status: "failed", summary: "runner crashed mid-turn" }),
-          );
+          ctx.writeOutcome(outcome(blocked("runner crashed mid-turn")));
           return fakeTurnResult(req);
         });
         harness.script(
@@ -342,7 +341,7 @@ function registerPlanCheckerPart10(): void {
           { when: whenTurn({ step: PLAN_CHECK_STEP }) },
         );
         // Both ladder rungs answer without routes; the writes roll back.
-        scriptStallLeave(harness, ["beta"]);
+        scriptStallLeave(harness, ["beta"], undefined, () => ctx.runtime);
         harness.script((req, ctx) => {
           ctx.writeOutcome(outcome({ summary: "no routes" }));
           return fakeTurnResult(req);

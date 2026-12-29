@@ -53,23 +53,40 @@ describe("run-tests-cached", () => {
   );
 
   it.skipIf(process.platform === "win32")(
-    "takes no host test slot for a cache hit but takes one for a miss",
+    "takes no gate lease for a cache hit but takes one for a miss",
     () => {
       const cache = makeTmp("turbo-cache-");
       const first = miniPackage();
       const second = miniPackage();
+      for (const pkg of [first, second]) {
+        fs.mkdirSync(path.join(pkg, ".factory"), { recursive: true });
+        fs.writeFileSync(
+          path.join(pkg, ".factory", "repo.yaml"),
+          [
+            "baseBranch: main",
+            "gates:",
+            "  - id: tests",
+            "    command: bun test",
+            "    semaphores: [tests-gate]",
+            "semaphores:",
+            "  - name: tests-gate",
+            "    max: 8",
+            "",
+          ].join("\n"),
+        );
+      }
       const junit = path.join(makeTmp("junit-"), "out", "junit.xml");
-      const slotDir = path.join(makeTmp("slots-"), "pool");
+      const leaseDb = path.join(makeTmp("miss-lease-"), "leases.sqlite");
 
-      const miss = cached(first, "fast", cache, junit, undefined, slotDir);
+      const miss = cached(first, "fast", cache, junit, undefined, leaseDb);
       expect(miss.output).toMatch(MISS);
-      expect(fs.existsSync(slotDir)).toBe(true);
-      fs.rmSync(slotDir, { recursive: true });
+      expect(fs.existsSync(leaseDb)).toBe(true);
 
-      const hit = cached(second, "fast", cache, junit, undefined, slotDir);
+      const hitDb = path.join(makeTmp("hit-lease-"), "leases.sqlite");
+      const hit = cached(second, "fast", cache, junit, undefined, hitDb);
       expect(hit.code).toBe(0);
       expect(hit.output).toMatch(HIT);
-      expect(fs.existsSync(slotDir)).toBe(false);
+      expect(fs.existsSync(hitDb)).toBe(false);
     },
   );
 

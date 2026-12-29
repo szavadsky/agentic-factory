@@ -26,6 +26,8 @@ aliases:
         subscription: opencode-go
   digest: { alias: free }
   intent: { alias: free }
+  # Stopped-task settler alias (flow stopped-task-settler.alias); resolves to the free legs.
+  stopped-task-settler: { alias: free }
 
   # The agy agent advertises effort-less ids; helium xhigh is selected by the
   # model id the agent accepts (`gemini-helium`), no effort option exists.
@@ -36,6 +38,10 @@ aliases:
     model: gemini-helium
     subscription: agy
     fallbacks:
+      - harness: omp
+        model: anthropic/claude-sonnet-5-6
+        effort: high
+        subscription: claude
       - harness: omp
         model: opencode-go/deepseek-v4.1-flash
         effort: max

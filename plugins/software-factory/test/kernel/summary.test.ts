@@ -30,7 +30,7 @@ async function keepsDistanceOpenMaterialDebtOnlyPart1(
       slug: "open1",
       step: "review",
       outcome: {
-        status: "done",
+        ending: { ending: "integrate" },
         summary: "approved with debt",
         concerns: [
           {
@@ -141,7 +141,7 @@ function summaryWorkRecords(): ReturnType<typeof rec>[] {
       slug: "merged1",
       step: "review",
       outcome: {
-        status: "done",
+        ending: { ending: "integrate" },
         summary: "approved with a debt note",
         concerns: [
           {
@@ -297,7 +297,7 @@ function registerIterationSummaryPart4(): void {
           slug: "pending1",
           step: "review",
           outcome: {
-            status: "done",
+            ending: { ending: "integrate" },
             summary: "approved with debt",
             concerns: [
               {

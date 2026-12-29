@@ -264,7 +264,9 @@ async function ruleRuntime(rule: SharedRuleCase) {
   const b = new FakeHarness({ id: "b" });
   const target = rule.target.harness === "a" ? a : b;
   target.script((req, ctx) => {
-    ctx.writeOutcome(outcome({ summary: "done" }));
+    ctx.writeOutcome(
+      outcome({ ending: { ending: "integrate" }, summary: "done" }),
+    );
     return fakeTurnResult(req);
   });
   const runtime = await makeRuntime(repo, goal, { a, b });

@@ -144,7 +144,8 @@ describe("factory lease run configured backpressure", () => {
         leasesNamed(dbPath, "gates").waiting.length === 1 ? true : undefined,
       "one gate still queued after the holder releases",
     );
-    await new Promise((resolve) => setTimeout(resolve, 150));
+    // gateHolder's release transaction already ran tryGrantQueue synchronously
+    // before gateWaiter1 printed HELD; taskE stays queued while 1 gate waits (> releaseAt: 0).
     expect(leasesNamed(dbPath, "tasks").waiting).toHaveLength(1);
     expect(leasesNamed(dbPath, "tasks").holds).toHaveLength(1);
     expect(taskE.exitCode).toBeNull();

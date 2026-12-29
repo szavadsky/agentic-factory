@@ -13,6 +13,15 @@ function outcome(summary = "ok") {
   return { status: "done" as const, summary, concerns: [], forward: [] };
 }
 
+function taskOutcome(summary = "ok") {
+  return {
+    ending: { ending: "integrate" as const },
+    summary,
+    concerns: [],
+    forward: [],
+  };
+}
+
 function fixtureRecordsPart1() {
   return [
     rec(1, {
@@ -28,12 +37,12 @@ function fixtureRecordsPart1() {
     rec(3, {
       step: "implement",
       slug: "a",
-      outcome: outcome("implemented"),
+      outcome: taskOutcome("implemented"),
     }),
     rec(4, {
       step: "review",
       slug: "a",
-      outcome: outcome("approved"),
+      outcome: taskOutcome("approved"),
     }),
     script(5, { slug: "a", step: "merge", ok: true }),
   ];
@@ -54,7 +63,7 @@ function fixtureRecordsPart3() {
     rec(3, {
       step: "implement",
       slug: "a",
-      outcome: outcome("implemented"),
+      outcome: taskOutcome("implemented"),
     }),
   ];
 }
@@ -71,7 +80,7 @@ function fixtureRecordsPart4() {
       iteration: 1,
       step: "implement",
       slug: "a",
-      outcome: outcome("implemented"),
+      outcome: taskOutcome("implemented"),
     }),
   ];
   const records2 = [
@@ -92,13 +101,13 @@ function fixtureRecordsPart4() {
       iteration: 2,
       step: "implement",
       slug: "b",
-      outcome: outcome("implemented"),
+      outcome: taskOutcome("implemented"),
     }),
     rec(6, {
       iteration: 2,
       step: "review",
       slug: "b",
-      outcome: outcome("approved"),
+      outcome: taskOutcome("approved"),
     }),
   ];
   return { records1, records2 };
@@ -153,12 +162,12 @@ function registerArchitectTurnSharePart2(): void {
         rec(1, {
           step: "implement",
           slug: "a",
-          outcome: outcome("implemented"),
+          outcome: taskOutcome("implemented"),
         }),
         rec(2, {
           step: "review",
           slug: "a",
-          outcome: outcome("approved"),
+          outcome: taskOutcome("approved"),
         }),
       ];
       const state = derive([task("a")], records);

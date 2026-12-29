@@ -15,18 +15,17 @@ import { integrationHead } from "../../src/kernel/worktree.js";
 import { noBound } from "../helpers/consult-bound.js";
 import { scriptStewardNoRepair } from "./continuation-helpers.js";
 import { causeText, task } from "./helpers.js";
+import { promptWithFolder } from "./launch-folder-helpers.js";
 import {
   cleanupFlowRepo,
   goalCheckout,
   makeRuntime,
-  scriptDecider,
+  scriptSettler,
   scriptStallLeave,
   setupFlowRepo,
   writeTask,
 } from "./s2-helpers.js";
 import { runDispatchScenario } from "./scenario-helpers.js";
-import { outcome } from "./test-env.js";
-import { promptWithFolder } from "./launch-folder-helpers.js";
 
 /** Drives one real action and returns the freshly derived state. */
 async function step(
@@ -73,22 +72,24 @@ function registerKERNEL0Scenario5RedGatesOnTheMergedResultPart1(): void {
             "feature\n",
             "utf8",
           );
-          ctx.writeOutcome(
-            outcome({
-              summary: "feature implemented",
-              changeSummary: "feature implemented",
-            }),
-          );
+          ctx.writeOutcome({
+            ending: { ending: "integrate" },
+            summary: "feature implemented",
+            changeSummary: "feature implemented",
+            concerns: [],
+            forward: [],
+          });
           return fakeTurnResult(req);
         });
         harness.script((req, ctx) => {
-          ctx.writeOutcome(
-            outcome({
-              summary: "approved",
-              verdict: "approve",
-              changeSummary: "feature approved",
-            }),
-          );
+          ctx.writeOutcome({
+            ending: { ending: "integrate" },
+            summary: "approved",
+            verdict: "approve",
+            changeSummary: "feature approved",
+            concerns: [],
+            forward: [],
+          });
           return fakeTurnResult(req);
         });
       },
@@ -149,37 +150,40 @@ function scriptRedMergedResultHarness(): FakeHarness {
   const harness = new FakeHarness({ id: "fake" });
   harness.script((req, ctx) => {
     fs.writeFileSync(path.join(req.cwd!, "feature.txt"), "feature\n", "utf8");
-    ctx.writeOutcome(
-      outcome({
-        summary: "feature implemented",
-        changeSummary: "feature implemented",
-      }),
-    );
+    ctx.writeOutcome({
+      ending: { ending: "integrate" },
+      summary: "feature implemented",
+      changeSummary: "feature implemented",
+      concerns: [],
+      forward: [],
+    });
     return fakeTurnResult(req);
   });
   harness.script((req, ctx) => {
-    ctx.writeOutcome(
-      outcome({
-        summary: "feature approved",
-        verdict: "approve",
-        changeSummary: "feature approved",
-      }),
-    );
+    ctx.writeOutcome({
+      ending: { ending: "integrate" },
+      summary: "feature approved",
+      verdict: "approve",
+      changeSummary: "feature approved",
+      concerns: [],
+      forward: [],
+    });
     return fakeTurnResult(req);
   });
   harness.script((req, ctx) => {
     expect(promptWithFolder(req)).toContain("poison-gate");
     fs.writeFileSync(path.join(req.cwd!, "fix.txt"), "fix\n", "utf8");
-    ctx.writeOutcome(
-      outcome({
-        summary: "gate fix attempt",
-        changeSummary: "gate fix attempt",
-      }),
-    );
+    ctx.writeOutcome({
+      ending: { ending: "integrate" },
+      summary: "gate fix attempt",
+      changeSummary: "gate fix attempt",
+      concerns: [],
+      forward: [],
+    });
     return fakeTurnResult(req);
   });
-  // The merge gates' red is the head's, not the branch's: the decider parks it.
-  scriptDecider(harness, {
+  // The merge gates' red is the head's, not the branch's: the settler parks it.
+  scriptSettler(harness, {
     summary: "the merged head is red; the branch holds the fix that stayed red",
     verdict: "reject",
   });

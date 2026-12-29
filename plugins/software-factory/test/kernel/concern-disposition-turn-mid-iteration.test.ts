@@ -6,7 +6,7 @@
  * single-flight rules live in concern-disposition-turn.test.ts.
  */
 
-import { describe, expect, it } from "bun:test";
+import { describe, expect, it, spyOn } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
 import { recordedConcernId } from "../../src/core/concerns.js";
@@ -18,6 +18,7 @@ import {
 import { deriveConcerns } from "../../src/kernel/concern-dispositions.js";
 import { derive } from "../../src/kernel/derive.js";
 import { runDispatch } from "../../src/kernel/dispatch.js";
+import * as dispatchPmTurn from "../../src/kernel/dispatch-pm-turn.js";
 import { holdsDir, readHolds } from "../../src/kernel/mailbox.js";
 import { noBound } from "../helpers/consult-bound.js";
 import { CONCERN_ID, CONCERN_TEXT, recordRisk } from "./concern-fixtures.js";
@@ -65,6 +66,7 @@ function scriptFlows(
       fs.writeFileSync(path.join(req.cwd!, `${slug}.txt`), `${slug}\n`, "utf8");
       ctx.writeOutcome(
         outcome({
+          ending: { ending: "integrate" },
           summary: `${slug} implemented`,
           changeSummary: `add ${slug}.txt`,
           ...(slug === "alpha" && hooks.alphaConcern
@@ -304,6 +306,7 @@ describe("background concern PM turns", () => {
             );
             ctx.writeOutcome(
               outcome({
+                ending: { ending: "integrate" },
                 summary: `${slug} implemented`,
                 changeSummary: `add ${slug}.txt`,
               }),
@@ -366,6 +369,7 @@ describe("background concern PM turns at wave end", () => {
         {
           ok: true,
           outcome: outcome({
+            ending: { ending: "integrate" },
             summary: "raised an upscope concern",
             concerns: [
               {
@@ -393,6 +397,14 @@ describe("background concern PM turns at wave end", () => {
         { when: whenTurn({ step: "pm" }), fallback: true },
       );
       scriptWork(harness);
+      let awaitingPm = false;
+      const origAwaitPmTurn = dispatchPmTurn.awaitPmTurn;
+      const awaitSpy = spyOn(dispatchPmTurn, "awaitPmTurn").mockImplementation(
+        async (state) => {
+          awaitingPm = true;
+          return origAwaitPmTurn(state);
+        },
+      );
       try {
         let returned = false;
         const dispatched = runDispatch(runtime, {
@@ -406,24 +418,25 @@ describe("background concern PM turns at wave end", () => {
         });
         const deadline = Date.now() + 30_000;
         let finished = false;
-        while (Date.now() < deadline && !finished) {
+        while (Date.now() < deadline && !(finished && awaitingPm)) {
           const state = derive(
             await runtime.store.listTasks(),
             await runtime.store.listRecords(),
             runtime.configs.process.flows,
           );
           finished = state.tasks.probe?.status === "finished";
-          if (!finished)
+          if (!(finished && awaitingPm))
             await new Promise((resolve) => setTimeout(resolve, 20));
         }
         expect(finished).toBe(true);
-        await new Promise((resolve) => setTimeout(resolve, 100));
+        expect(awaitingPm).toBe(true);
         expect(returned).toBe(false);
         expect(pmCalls).toBe(1);
         releasePm();
         expect((await dispatched).reason).toBe("boundary");
         expect(pmCalls).toBe(1);
       } finally {
+        awaitSpy.mockRestore();
         releasePm();
       }
     });

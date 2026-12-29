@@ -103,7 +103,7 @@ function registerDerivePart57(): void {
       [recoverySealed(1), liveCrash(2), liveCrash(3)],
     );
     expect(twoLive.tasks.a!.turns).toBe(2);
-    expect(twoLive.tasks.a!.phase).toBe("decide");
+    expect(twoLive.tasks.a!.phase).toBe("stopped-task-settler");
     expect(twoLive.tasks.a!.pendingSignal).toEqual({
       kind: "infra",
       evidence: "implement reported crash: worker died twice",
@@ -164,7 +164,7 @@ function registerDerivePart57(): void {
       [...prefix, script(4, { step: "checks", ok: false, stop: liveStop })],
     );
     expect(twoLive.tasks.a!.turns).toBe(3);
-    expect(twoLive.tasks.a!.phase).toBe("decide");
+    expect(twoLive.tasks.a!.phase).toBe("stopped-task-settler");
     expect(twoLive.tasks.a!.pendingSignal).toEqual({
       kind: "infra",
       evidence: "checks reported crash: worker died twice",

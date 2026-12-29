@@ -224,7 +224,18 @@ function startBaselineRecheck(
     repoPaths: runtime.repoPaths,
     records,
     now: state.now,
-    runCheck: checkBase,
+    runCheck: (configs, store, repoRoot, branch, commit, repo, goalCheckout) =>
+      checkBase(
+        configs,
+        store,
+        repoRoot,
+        branch,
+        commit,
+        repo,
+        goalCheckout,
+        undefined,
+        runtime.signals?.signal,
+      ),
   }).catch((error) => {
     logger.warn(
       `[factory] baseline recheck scan failed: ${error instanceof Error ? error.message : String(error)}`,
@@ -311,6 +322,7 @@ function createDispatchWatch(
     now: state.now,
     debounceMs,
     deliver: (steer) => state.liveSteers.inject(steer),
+    ...(opts.onSteerWatchTick ? { onTick: opts.onSteerWatchTick } : {}),
   });
 }
 

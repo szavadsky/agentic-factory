@@ -1,8 +1,12 @@
+import { orderRankFor, planOrderRanks } from "../core/lease-priority.js";
 import { makeCause } from "./cause.js";
 import { CICD_REPAIR_TYPE } from "./cicd-repair-types.js";
 import { milestoneMembers } from "./derive/shared.js";
 import { DEV_PIPELINE_RUNNING_KEY } from "./dev-cicd-types.js";
-import { DECIDE_STEP } from "./pending-signal.js";
+import {
+  isStoppedTaskSettlerStep,
+  STOPPED_TASK_SETTLER_STEP,
+} from "./pending-signal.js";
 import { agentSteps } from "./review.js";
 import { baseFinding, taskStatuses } from "./tasks.js";
 import type {
@@ -53,7 +57,7 @@ function agentStepAction(
       makeCause("stuck", `flow "${task.flow}" has no step "${task.phase}"`),
     );
   // A spent round bound raises a signal in derive, never a park here: the
-  // decider owns the limit.
+  // settler owns the limit.
   return { kind: "step", slug, step: step.id, round: task.round };
 }
 
@@ -63,7 +67,12 @@ function readyTaskAction(
   limits: Limits,
 ): Action {
   if (task.pendingSignal)
-    return { kind: "step", slug, step: DECIDE_STEP, round: task.round };
+    return {
+      kind: "step",
+      slug,
+      step: STOPPED_TASK_SETTLER_STEP,
+      round: task.round,
+    };
   if (task.park) return park(slug, task.park);
   const flow = limits.flows[task.flow];
   if (!flow)
@@ -102,14 +111,20 @@ function blockedDependents(tasks: State["tasks"]): Map<string, number> {
   return counts;
 }
 
+type MergeSideTask = Pick<
+  TaskState,
+  "started" | "phase" | "gateFix" | "pendingSignal" | "base"
+>;
+
 /**
  * Merge-side work: the next action lands, resolves or repairs a branch that
  * already exists instead of opening a fresh development turn. Started work
  * owns a branch already — a fix round, review, checks, a merge step, conflict
- * resolution, a gate-failure rerun or a decide unblock — and an unstarted
+ * resolution, a gate-failure rerun or a settler unblock — and an unstarted
  * `base:` task is a park continuation once its base task is actually parked.
+ * Without `tasks`, an unstarted `base:` task counts as merge-side work.
  */
-function mergeSide(task: TaskState, tasks: State["tasks"]): boolean {
+function isMergeSideWork(task: MergeSideTask, tasks?: State["tasks"]): boolean {
   if (task.started === true) return true;
   if (
     task.phase === "merge" ||
@@ -119,26 +134,31 @@ function mergeSide(task: TaskState, tasks: State["tasks"]): boolean {
   ) {
     return true;
   }
-  return task.base !== undefined && tasks[task.base]?.status === "parked";
+  if (task.base === undefined) return false;
+  return tasks === undefined ? true : tasks[task.base]?.status === "parked";
+}
+
+function mergeSide(task: TaskState, tasks: State["tasks"]): boolean {
+  return isMergeSideWork(task, tasks);
 }
 
 /**
  * How deep a started task is in its flow: the agent-step index, so a review
  * turn outranks QA and QA outranks implement. Script phases past the agent
- * sequence sort deeper still — a decide unblock, then landing work (merge,
+ * sequence sort deeper still — a settler unblock, then landing work (merge,
  * conflict resolve, spike finish) — while `checks` (productive work done,
  * gates pending) reads as deep as the first step. Terminal and unknown phases
  * sort below every step; they park rather than dispatch.
  */
 function flowDepth(
-  task: TaskState,
+  task: Pick<TaskState, "flow" | "phase">,
   flows: Record<string, FlowDefinition>,
 ): number {
   const steps = agentSteps(flows[task.flow] ?? { steps: [] });
   const at = steps.findIndex((step) => step.id === task.phase);
   if (at >= 0) return at;
   if (task.phase === "checks") return 0;
-  if (task.phase === DECIDE_STEP) return steps.length;
+  if (isStoppedTaskSettlerStep(task.phase)) return steps.length;
   if (
     task.phase === "merge" ||
     task.phase === "resolve" ||
@@ -147,6 +167,79 @@ function flowDepth(
     return steps.length + 1;
   }
   return -1;
+}
+
+/** Priority bands for lease scheduling: lower values take a lease first. */
+export const REPAIR_LEASE_PRIORITY = -1_000_000_000_000;
+export const TESTER_LEASE_PRIORITY = 1_000_000_000;
+/** Goal-wide merge and repair work (goal head, infra): past every task flow, under CI/CD repair. */
+export const MERGE_LEASE_PRIORITY = -100;
+const STARTED_LEASE_BASE = -2;
+const MERGE_SIDE_LEASE_BASE = -1.5;
+const PLAN_LEASE_BASE = -0.5;
+const ORDER_WIDTH = 0.25;
+const DEPTH_STEP = 1;
+
+/**
+ * Order offset within a lease-priority band, scaled by `ORDER_WIDTH` so
+ * explicit plan orders sort earlier than missing ones without crossing bands.
+ * With `tasks`, rank the order against their plan orders; otherwise use the
+ * task's stored `orderRank`, falling back to ranking its order alone.
+ */
+function orderOffset(
+  task: Pick<TaskState, "order" | "orderRank">,
+  tasks?: State["tasks"],
+): number {
+  const ranks = planOrderRanks(tasks ? Object.values(tasks) : [task]);
+  const rank = tasks
+    ? orderRankFor(task.order, ranks)
+    : (task.orderRank ?? orderRankFor(task.order, ranks));
+  return ORDER_WIDTH * rank;
+}
+
+/**
+ * Scalar lease priority for a task: lower numbers take a lease first. Bands,
+ * highest priority first, are CI/CD repair (`REPAIR_LEASE_PRIORITY`), started
+ * work (`STARTED_LEASE_BASE`, minus `DEPTH_STEP` per step of flow depth),
+ * merge-side unstarted work (`MERGE_SIDE_LEASE_BASE`), planned work
+ * (`PLAN_LEASE_BASE`), and tester work (`TESTER_LEASE_PRIORITY`). Each band
+ * adds `orderOffset(task, tasks)`, the task's plan-order rank scaled by
+ * `ORDER_WIDTH` so explicit orders sort earlier than missing ones without
+ * crossing bands; negative flow depths clamp to zero. When `tasks` is passed,
+ * the rank uses its plan orders, otherwise `task.orderRank` is used with a
+ * fallback to the task's own order. `tasks` also resolves whether an
+ * unstarted `base:` task's base is parked; when omitted, such a task counts as
+ * merge-side.
+ */
+export function taskLeasePriority(
+  task: Pick<
+    TaskState,
+    | "type"
+    | "started"
+    | "phase"
+    | "flow"
+    | "order"
+    | "orderRank"
+    | "base"
+    | "gateFix"
+    | "pendingSignal"
+  >,
+  flows: Record<string, FlowDefinition>,
+  tasks?: State["tasks"],
+): number {
+  const offset = orderOffset(task, tasks);
+  if (task.type === CICD_REPAIR_TYPE) return REPAIR_LEASE_PRIORITY;
+  if (task.started === true) {
+    return (
+      STARTED_LEASE_BASE -
+      DEPTH_STEP * Math.max(0, flowDepth(task, flows)) +
+      offset
+    );
+  }
+  if (isMergeSideWork(task, tasks)) {
+    return MERGE_SIDE_LEASE_BASE + offset;
+  }
+  return PLAN_LEASE_BASE + offset;
 }
 
 /**

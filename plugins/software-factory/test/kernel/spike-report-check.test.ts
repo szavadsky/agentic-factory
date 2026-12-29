@@ -6,14 +6,14 @@ import {
   type FakeHarness,
   fakeTurnResult,
 } from "../../src/harness/fake/index.js";
-import { formatCause } from "../../src/kernel/cause.js";
-import { depFindingsText } from "../../src/kernel/dep-findings.js";
 import {
   spikeAnswer,
   spikeFindings,
 } from "../../src/kernel/boundary-context.js";
-import { appendFinish } from "../../src/kernel/record.js";
+import { formatCause } from "../../src/kernel/cause.js";
+import { depFindingsText } from "../../src/kernel/dep-findings.js";
 import { loadPromptLibrary } from "../../src/kernel/prompts.js";
+import { appendFinish } from "../../src/kernel/record.js";
 import {
   checkSpikeReport,
   SPIKE_REPORT_CHECK,
@@ -31,13 +31,13 @@ import { stateOf } from "./continuation-helpers.js";
 import { rec, task } from "./helpers.js";
 import {
   cleanupFlowRepo,
-  scriptDecider,
+  scriptSettler,
   scriptStallLeave,
   setupFlowRepo,
   whenTurn,
 } from "./s2-helpers.js";
 import { runDispatchScenario } from "./scenario-helpers.js";
-import { outcome } from "./test-env.js";
+import { integrated, outcome } from "./test-env.js";
 
 const spike = (slug: string) =>
   task(slug, { kind: "spike", flow: "spike", scope: ["spike area"] });
@@ -55,7 +55,7 @@ function implementTurn(
       fs.mkdirSync(path.dirname(file), { recursive: true });
       fs.writeFileSync(file, report, "utf8");
     }
-    ctx.writeOutcome(outcome({ summary }));
+    ctx.writeOutcome(integrated({ summary }));
     return fakeTurnResult(req);
   });
 }
@@ -64,6 +64,7 @@ function approveTurn(harness: FakeHarness): void {
   harness.script((req, ctx) => {
     ctx.writeOutcome(
       outcome({
+        ending: { ending: "integrate" },
         summary: "finding holds",
         verdict: "approve",
         changeSummary: "approve finding",
@@ -216,7 +217,11 @@ describe("spikeFinding", () => {
 
 function spikeFindingPart1() {
   const withOutcome = (summary: string): StepRecord[] => [
-    rec(1, { slug: "probe", step: "implement", outcome: outcome({ summary }) }),
+    rec(1, {
+      slug: "probe",
+      step: "implement",
+      outcome: outcome({ ending: { ending: "integrate" }, summary }),
+    }),
   ];
   const withReport = (ref: string): StepRecord[] => [
     rec(2, { slug: "probe", step: "finish", actor: "script", report: ref }),
@@ -330,13 +335,14 @@ function spikeReportCheckPart1() {
           (req, ctx) => {
             ctx.writeOutcome(
               outcome({
+                ending: { ending: "integrate" },
                 summary: "the missing report is the task's; fix it",
                 verdict: "changes",
               }),
             );
             return fakeTurnResult(req);
           },
-          { when: whenTurn({ step: "decide" }) },
+          { when: whenTurn({ step: "stopped-task-settler" }) },
         );
         implementTurn(harness, "no-report", "wrote it down", "# Finding\nA.\n");
         approveTurn(harness);
@@ -346,7 +352,7 @@ function spikeReportCheckPart1() {
         expect(names(records)).toEqual([
           "implement",
           "checks",
-          "decide",
+          "stopped-task-settler",
           "implement",
           "checks",
           "review",
@@ -369,7 +375,7 @@ function spikeReportCheckPart2() {
   it("parks after the gate-fix rounds run out and names the report path", async () => {
     await runDispatchScenario({
       tasks: [spike("never")],
-      script: (harness) => {
+      script: (harness, ctx) => {
         for (const n of [1, 2, 3, 4]) {
           implementTurn(
             harness,
@@ -378,11 +384,11 @@ function spikeReportCheckPart2() {
             n === 4 ? "  \n\t\n" : undefined,
           );
         }
-        scriptDecider(harness, {
+        scriptSettler(harness, {
           summary: "the report is empty; the spike cannot ship",
           verdict: "reject",
         });
-        scriptStallLeave(harness, ["never"]);
+        scriptStallLeave(harness, ["never"], undefined, () => ctx.runtime);
       },
       assert: async ({ runtime }) => {
         const parked = (await stateOf(runtime)).tasks.never!;
@@ -429,7 +435,11 @@ function spikeReportCheckPart4() {
         harness.script((req, ctx) => {
           fs.writeFileSync(path.join(req.cwd!, "dev.txt"), "dev\n", "utf8");
           ctx.writeOutcome(
-            outcome({ summary: "built", changeSummary: "add dev.txt" }),
+            outcome({
+              ending: { ending: "integrate" },
+              summary: "built",
+              changeSummary: "add dev.txt",
+            }),
           );
           return fakeTurnResult(req);
         });

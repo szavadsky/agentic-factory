@@ -44,7 +44,9 @@ function registerAliasFallbackTiersPart1(): void {
     try {
       t.a.scriptResult(quota());
       t.b.script((req, ctx) => {
-        ctx.writeOutcome(outcome({ summary: "done on b" }));
+        ctx.writeOutcome(
+          outcome({ ending: { ending: "integrate" }, summary: "done on b" }),
+        );
         return fakeTurnResult(req);
       });
       t.runtime.configs.run.harnesses = {
@@ -86,7 +88,7 @@ function registerAliasFallbackTiersPart1(): void {
         ["a", "ma", "infra"],
         ["b", "mb", "done"],
       ]);
-      expect(result.outcome?.status).toBe("done");
+      expect(result.outcome?.ending).toEqual({ ending: "integrate" });
       expect(t.runtime.exhaustedPools.has("a+ma")).toBe(true);
     } finally {
       cleanupFlowRepo(t.repo);
@@ -104,7 +106,9 @@ function registerAliasFallbackTiersPart2(): void {
     try {
       latchPool(t.runtime, "a+ma");
       t.b.script((req, ctx) => {
-        ctx.writeOutcome(outcome({ summary: "done on b" }));
+        ctx.writeOutcome(
+          outcome({ ending: { ending: "integrate" }, summary: "done on b" }),
+        );
         return fakeTurnResult(req);
       });
 
@@ -124,7 +128,7 @@ function registerAliasFallbackTiersPart2(): void {
 
       expect(t.a.calls).toHaveLength(0);
       expect(t.b.calls).toHaveLength(1);
-      expect(result.outcome?.status).toBe("done");
+      expect(result.outcome?.ending).toEqual({ ending: "integrate" });
     } finally {
       cleanupFlowRepo(t.repo);
     }
@@ -141,7 +145,9 @@ function registerAliasFallbackTiersPart3(): void {
     try {
       t.a.scriptResult(quota());
       t.a.script((req, ctx) => {
-        ctx.writeOutcome(outcome({ summary: "done on ma2" }));
+        ctx.writeOutcome(
+          outcome({ ending: { ending: "integrate" }, summary: "done on ma2" }),
+        );
         return fakeTurnResult(req);
       });
 
@@ -159,7 +165,7 @@ function registerAliasFallbackTiersPart3(): void {
       expect(t.a.calls[1]!.model).toEqual({ id: "ma2" });
       expect(t.a.calls[1]!.session?.id).toBe("prior-session");
       expect(result.record.model).toEqual({ id: "ma2" });
-      expect(result.outcome?.status).toBe("done");
+      expect(result.outcome?.ending).toEqual({ ending: "integrate" });
     } finally {
       cleanupFlowRepo(t.repo);
     }
@@ -176,7 +182,9 @@ function registerAliasFallbackTiersPart4(): void {
     try {
       t.a.scriptResult(quota());
       t.b.script((req, ctx) => {
-        ctx.writeOutcome(outcome({ summary: "done on b" }));
+        ctx.writeOutcome(
+          outcome({ ending: { ending: "integrate" }, summary: "done on b" }),
+        );
         return fakeTurnResult(req);
       });
 
@@ -209,7 +217,9 @@ function registerAliasFallbackTiersPart5(): void {
     try {
       t.a.scriptResult(quota());
       t.b.script((req, ctx) => {
-        ctx.writeOutcome(outcome({ summary: "done on b" }));
+        ctx.writeOutcome(
+          outcome({ ending: { ending: "integrate" }, summary: "done on b" }),
+        );
         return fakeTurnResult(req);
       });
       t.runtime.configs.run.portability = [{ from: "a", to: "b" }];
@@ -282,7 +292,12 @@ function registerAliasFallbackTiersPart7(): void {
       try {
         t.a.scriptResult({ stop: { kind: "infra", cause } });
         t.b.script((req, ctx) => {
-          ctx.writeOutcome(outcome({ summary: "fallback delivered" }));
+          ctx.writeOutcome(
+            outcome({
+              ending: { ending: "integrate" },
+              summary: "fallback delivered",
+            }),
+          );
           return fakeTurnResult(req);
         });
 
@@ -294,7 +309,7 @@ function registerAliasFallbackTiersPart7(): void {
           expectation: "any" as const,
         };
         const first = await runAgentTurn(t.runtime, spec);
-        expect(first.outcome?.status).toBe("done");
+        expect(first.outcome?.ending).toEqual({ ending: "integrate" });
         expect(t.runtime.exhaustedPools.size).toBe(0);
 
         // Next turn in this launch starts at the fallback harness/model.

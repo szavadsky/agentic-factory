@@ -16,6 +16,7 @@ import { applyDispositions } from "./scale-dispose.js";
 import {
   SCALE_EPICS,
   agentOutcome,
+  taskOutcome,
   architectSpec,
   fakeHash,
   makeConcernText,
@@ -120,7 +121,7 @@ function taskSpecs(built: readonly BuiltTask[]): {
       round: 1,
       actor: "agent",
       alias: "implementer",
-      outcome: agentOutcome(`${file.slug} implemented`),
+      outcome: taskOutcome(`${file.slug} implemented`),
     };
     const review: Spec = {
       iteration: 1,
@@ -129,7 +130,7 @@ function taskSpecs(built: readonly BuiltTask[]): {
       round: 1,
       actor: "agent",
       alias: "reviewer",
-      outcome: { ...agentOutcome(`${file.slug} reviewed`), verdict: "approve" },
+      outcome: { ...taskOutcome(`${file.slug} reviewed`), verdict: "approve" },
     };
     slots.set(file.slug, { implement, review });
     specs.push(implement, review, {

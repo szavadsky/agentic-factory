@@ -21,7 +21,7 @@ import {
   writeTask,
 } from "./s2-helpers.js";
 import { lastCallReviewFlows } from "./last-call-flows.js";
-import { outcome } from "./test-env.js";
+import { blocked, outcome } from "./test-env.js";
 
 const ALIASES = {
   architect: { harness: "fake", model: "fake-architect" },
@@ -44,6 +44,7 @@ async function consultsArchitectArchitectVerdictPart1(
   harness.script((req, ctx) => {
     ctx.writeOutcome(
       outcome({
+        ending: { ending: "integrate" },
         summary: "alpha approved",
         verdict: "approve",
         changeSummary: "add alpha.txt",
@@ -55,6 +56,7 @@ async function consultsArchitectArchitectVerdictPart1(
   harness.script((req, ctx) => {
     ctx.writeOutcome(
       outcome({
+        ending: { ending: "integrate" },
         summary: "beta rejected",
         verdict: "reject",
         changeSummary: "reject beta",
@@ -84,9 +86,8 @@ async function consultsArchitectArchitectVerdictPart1(
     },
     { when: whenTurn({ step: PLAN_CHECK_STEP }) },
   );
-
-  scriptStallLeave(harness, ["beta"]);
   const runtime = await makeRuntime(repo, goal, { fake: harness });
+  scriptStallLeave(harness, ["beta"], undefined, runtime);
   await writeTask(runtime, task("alpha", { scope: ["alpha.txt"] }));
   await writeTask(runtime, task("beta", { scope: ["beta.txt"] }));
 
@@ -136,6 +137,7 @@ async function stopsCheckingOnceRoundsArePart1(
   harness.script((req, ctx) => {
     ctx.writeOutcome(
       outcome({
+        ending: { ending: "integrate" },
         summary: "alpha approved",
         verdict: "approve",
         changeSummary: "add alpha.txt",
@@ -144,9 +146,7 @@ async function stopsCheckingOnceRoundsArePart1(
     return fakeTurnResult(req);
   });
   harness.script((req, ctx) => {
-    ctx.writeOutcome(
-      outcome({ status: "failed", summary: "runner crashed mid-turn" }),
-    );
+    ctx.writeOutcome(outcome(blocked("runner crashed mid-turn")));
     return fakeTurnResult(req);
   });
   harness.script(
@@ -171,9 +171,8 @@ async function stopsCheckingOnceRoundsArePart1(
     },
     { when: whenTurn({ step: PLAN_CHECK_STEP }) },
   );
-
-  scriptStallLeave(harness, ["beta"]);
   const runtime = await makeRuntime(repo, goal, { fake: harness });
+  scriptStallLeave(harness, ["beta"], undefined, runtime);
 
   return { harness, runtime };
 }
@@ -207,6 +206,7 @@ async function stopsCheckingOnceRoundsArePart2(
   harness.script((req, ctx) => {
     ctx.writeOutcome(
       outcome({
+        ending: { ending: "integrate" },
         summary: "beta-2 approved",
         verdict: "approve",
         changeSummary: "add beta.txt",
@@ -238,6 +238,7 @@ async function resumesDispatchProgressReRunsPart1() {
   harness.script((req, ctx) => {
     ctx.writeOutcome(
       outcome({
+        ending: { ending: "integrate" },
         summary: "alpha approved",
         verdict: "approve",
         changeSummary: "add alpha.txt",
@@ -248,9 +249,7 @@ async function resumesDispatchProgressReRunsPart1() {
   // Beta's runner crashes mid-turn: a mechanical park with turns left.
   harness.script(
     (req, ctx) => {
-      ctx.writeOutcome(
-        outcome({ status: "failed", summary: "runner crashed mid-turn" }),
-      );
+      ctx.writeOutcome(outcome(blocked("runner crashed mid-turn")));
       return fakeTurnResult(req);
     },
     { when: whenTurn({ slug: "beta", step: "implement" }) },
@@ -264,6 +263,7 @@ async function resumesDispatchProgressReRunsPart1() {
     (req, ctx) => {
       ctx.writeOutcome(
         outcome({
+          ending: { ending: "integrate" },
           summary: "gamma rejected",
           verdict: "reject",
           changeSummary: "reject gamma.txt",
@@ -311,8 +311,8 @@ async function resumesDispatchProgressReRunsPart2(
   scope: Awaited<ReturnType<typeof resumesDispatchProgressReRunsPart1>>,
 ) {
   const { harness } = scope;
-  scriptStallLeave(harness, ["beta", "gamma"]);
   const runtime = await makeRuntime(repo, goal, { fake: harness });
+  scriptStallLeave(harness, ["beta", "gamma"], undefined, runtime);
   harness.script((req, ctx) => {
     const cont = task("beta-2", {
       base: "beta",
@@ -338,6 +338,7 @@ async function resumesDispatchProgressReRunsPart2(
   harness.script((req, ctx) => {
     ctx.writeOutcome(
       outcome({
+        ending: { ending: "integrate" },
         summary: "beta-2 approved",
         verdict: "approve",
         changeSummary: "add beta.txt",

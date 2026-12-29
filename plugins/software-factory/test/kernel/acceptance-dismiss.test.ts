@@ -104,7 +104,7 @@ describe("a concern's dismiss mark is the reviewer's alone", () => {
       root,
       "standalone/outcome.yaml",
       JSON.stringify({
-        status: "done",
+        ending: { ending: "integrate" },
         summary: "implemented",
         changeSummary: "add retry",
         concerns: [MARKED_DEBT],
@@ -122,12 +122,16 @@ describe("a concern's dismiss mark is the reviewer's alone", () => {
   it("keeps a review turn's mark, with no note and no debt", async () => {
     const { runtime, record } = await markedTurn(
       {
-        status: "done",
+        ending: { ending: "integrate" },
         summary: "approved",
         verdict: "approve",
         concerns: [MARKED_DEBT],
       },
-      { expectation: "review", outcomeSchema: outcomeSchemaFor("review") },
+      {
+        meta: { iteration: 1, slug: "a", step: "review", round: 1 },
+        expectation: "review",
+        outcomeSchema: outcomeSchemaFor("review"),
+      },
     );
 
     expect(record.repairFindings).toBeUndefined();

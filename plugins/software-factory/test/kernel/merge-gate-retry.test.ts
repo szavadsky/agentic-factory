@@ -15,6 +15,7 @@ import type { KernelRuntime, TaskFile } from "../../src/kernel/types.js";
 import { noBound } from "../helpers/consult-bound.js";
 import { driveAction } from "./drive-action.js";
 import { causeText, task } from "./helpers.js";
+import { promptWithFolder } from "./launch-folder-helpers.js";
 import {
   cleanupProbe,
   type GateProbe,
@@ -31,7 +32,6 @@ import {
   writeTask,
 } from "./s2-helpers.js";
 import { outcome } from "./test-env.js";
-import { promptWithFolder } from "./launch-folder-helpers.js";
 
 function greenGate(probe: GateProbe): string {
   return `echo run >> ${shellQuote(probe.count)}`;
@@ -94,7 +94,11 @@ function scriptSimpleImplementAndApprove(harness: FakeHarness): void {
     (req, ctx) => {
       fs.writeFileSync(path.join(req.cwd!, "feature.txt"), "feature\n", "utf8");
       ctx.writeOutcome(
-        outcome({ summary: "implemented", changeSummary: "add feature.txt" }),
+        outcome({
+          ending: { ending: "integrate" },
+          summary: "implemented",
+          changeSummary: "add feature.txt",
+        }),
       );
       return fakeTurnResult(req);
     },
@@ -104,6 +108,7 @@ function scriptSimpleImplementAndApprove(harness: FakeHarness): void {
     (req, ctx) => {
       ctx.writeOutcome(
         outcome({
+          ending: { ending: "integrate" },
           summary: "approved",
           verdict: "approve",
           changeSummary: "add feature.txt",
@@ -116,7 +121,7 @@ function scriptSimpleImplementAndApprove(harness: FakeHarness): void {
 }
 
 describe("normal-landing merge gate retry", () => {
-  it("re-runs a red merge gate once on normal landing and lands with no decide turn when green", async () => {
+  it("re-runs a red merge gate once on normal landing and lands with no settler turn when green", async () => {
     const green = makeGateProbe("factory-merge-retry-");
     const flaky = makeGateProbe("factory-merge-retry-");
     const { repo, goal } = setupFlowRepo({
@@ -144,7 +149,9 @@ describe("normal-landing merge gate retry", () => {
       );
       expect(state.tasks.task!.status).toBe("merged");
 
-      expect(records.filter((r) => r.step === "decide")).toHaveLength(0);
+      expect(
+        records.filter((r) => r.step === "stopped-task-settler"),
+      ).toHaveLength(0);
       expect(records.filter((r) => r.step === "infra")).toHaveLength(0);
       expect(
         records.filter((r) => r.slug === "task" && r.step === "implement"),
@@ -191,6 +198,7 @@ describe("normal-landing merge gate retry", () => {
           );
           ctx.writeOutcome(
             outcome({
+              ending: { ending: "integrate" },
               summary: `impl ${implementCalls}`,
               changeSummary: "update feature.txt",
             }),
@@ -203,6 +211,7 @@ describe("normal-landing merge gate retry", () => {
         (req, ctx) => {
           ctx.writeOutcome(
             outcome({
+              ending: { ending: "integrate" },
               summary: "approved",
               verdict: "approve",
               changeSummary: "update feature.txt",
@@ -217,11 +226,15 @@ describe("normal-landing merge gate retry", () => {
         (req, ctx) => {
           decidePrompt = promptWithFolder(req);
           ctx.writeOutcome(
-            outcome({ summary: "merge gate stayed red", verdict: "reject" }),
+            outcome({
+              ending: { ending: "integrate" },
+              summary: "merge gate stayed red",
+              verdict: "reject",
+            }),
           );
           return fakeTurnResult(req);
         },
-        { when: whenTurn({ step: "decide" }) },
+        { when: whenTurn({ step: "stopped-task-settler" }) },
       );
       harness.script(
         (req, ctx) => {
@@ -264,10 +277,10 @@ describe("normal-landing merge gate retry", () => {
       // 2 merge-attempt runs + 6 fix-check runs + 1 goal-head run.
       expect(runs(red)).toBe(9);
 
-      const decideCalls = harness.calls.filter(
-        (c) => fakeTurnIdentity(c).step === "decide",
+      const settlerCalls = harness.calls.filter(
+        (c) => fakeTurnIdentity(c).step === "stopped-task-settler",
       );
-      expect(decideCalls).toHaveLength(1);
+      expect(settlerCalls).toHaveLength(1);
       expect(decidePrompt).toContain("unit");
     } finally {
       cleanupFlowRepo(repo);
@@ -308,10 +321,17 @@ describe("normal-landing merge gate retry", () => {
       );
 
       const runtime = await makeRuntime(repo, goal, { fake: harness });
+      runtime.sleep = async () => {};
       const file = task("task", { scope: ["feature.txt"] });
       await writeTask(runtime, file);
       await prepareMergeWithHeadMove(repo, runtime, goal, file);
 
+      expect(
+        (await runDispatch(runtime, { ...noBound, iteration: 1 })).reason,
+      ).toBe("infra");
+      expect(
+        (await runDispatch(runtime, { ...noBound, iteration: 1 })).reason,
+      ).toBe("infra");
       const result = await runDispatch(runtime, { ...noBound, iteration: 1 });
       expect(result.reason).toBe("infra");
 
@@ -319,7 +339,9 @@ describe("normal-landing merge gate retry", () => {
       expect(
         records.filter((r) => r.slug === "task" && r.step === "merge"),
       ).toHaveLength(0);
-      expect(records.filter((r) => r.step === "decide")).toHaveLength(0);
+      expect(
+        records.filter((r) => r.step === "stopped-task-settler"),
+      ).toHaveLength(0);
       expect(records.filter((r) => r.step === "park")).toHaveLength(0);
       expect(
         records.filter((r) => r.slug === "task" && r.step === "implement"),
@@ -338,8 +360,8 @@ describe("normal-landing merge gate retry", () => {
       expect(infraPrompt).toContain("merge-checks");
       expect(infraPrompt).toContain("(timed out, again when run alone");
       expect(infraPrompt).toContain("first run: timed out after 0.2s");
-      // One gate run and its run alone; no further retry.
-      expect(runs(timedOut)).toBe(2);
+      // Three identical timeouts, each with one gate run and its run alone.
+      expect(runs(timedOut)).toBe(6);
     } finally {
       cleanupFlowRepo(repo);
       cleanupProbe(timedOut);

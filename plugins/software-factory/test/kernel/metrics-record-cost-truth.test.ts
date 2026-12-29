@@ -115,7 +115,7 @@ async function writesPricedCostListPriceIntoEveryPart3(
     await runtime.store.ensureLayout();
     fake.script((req, ctx) => {
       ctx.writeOutcome({
-        status: "done",
+        ending: { ending: "integrate" },
         summary: "ok",
         concerns: [],
         forward: [],

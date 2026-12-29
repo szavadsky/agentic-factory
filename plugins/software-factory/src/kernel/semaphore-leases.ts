@@ -44,17 +44,20 @@ function semaphoreLayers(
 /**
  * The first config layer declaring `name` owns its scope and declaredIn path;
  * the merged declaration supplies max and any cross-layer backpressure rules.
- * Returns undefined when no layer declares the name.
+ * Implicit semaphore declarations (no declaring layer) are machine-scoped.
+ * Returns undefined for unknown names.
  */
 export function configuredSemaphoreLease(
   name: string,
   configs: ConfigBundle,
   repoRoot: string,
 ): LeaseSemaphoreRequest | undefined {
-  const layer = semaphoreLayers(configs, repoRoot).find((candidate) =>
-    candidate.list?.some((entry) => entry.name === name),
-  );
-  if (layer === undefined) return undefined;
+  const layers = semaphoreLayers(configs, repoRoot);
+  const layerFor = (semaphore: string) =>
+    layers.find((layer) =>
+      layer.list?.some((entry) => entry.name === semaphore),
+    );
+  const layer = layerFor(name);
 
   const { declarations, conflicts } = mergeSemaphoreDeclarations(configs);
   const conflict = conflicts.find((candidate) => candidate.name === name);
@@ -74,10 +77,15 @@ export function configuredSemaphoreLease(
   return {
     name: merged.name,
     max: merged.max,
-    declaredIn: layer.declaredIn,
-    scope: layer.scope,
+    declaredIn: layer?.declaredIn ?? configs.files?.run ?? ".factory/run.yaml",
+    scope: layer?.scope ?? MACHINE_LEASE_SCOPE,
     ...(merged.backpressure && merged.backpressure.length > 0
-      ? { backpressure: merged.backpressure }
+      ? {
+          backpressure: merged.backpressure.map((rule) => ({
+            ...rule,
+            targetScope: layerFor(rule.target)?.scope ?? MACHINE_LEASE_SCOPE,
+          })),
+        }
       : {}),
   };
 }

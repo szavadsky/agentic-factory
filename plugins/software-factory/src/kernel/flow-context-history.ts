@@ -10,7 +10,7 @@ import {
   deriveConcerns,
   isConcernDismissed,
 } from "./concern-dispositions.js";
-import { DECIDE_STEP } from "./pending-signal.js";
+import { isStoppedTaskSettlerStep } from "./pending-signal.js";
 import { qaReportOf } from "./qa.js";
 import {
   bySeq,
@@ -253,13 +253,15 @@ export function authorConcerns(
   return [...byId.values()].join("\n");
 }
 
-/** The latest decide turn's outcome, the findings a `changes` decision hands on. */
-export function lastDecide(
+/** The latest settler turn's outcome, the findings a `changes` decision hands on. */
+export function lastSettler(
   records: StepRecord[],
   slug: string,
 ): StepRecord | undefined {
   return records
-    .filter((r) => r.slug === slug && r.step === DECIDE_STEP && r.outcome)
+    .filter(
+      (r) => r.slug === slug && isStoppedTaskSettlerStep(r.step) && r.outcome,
+    )
     .sort(bySeq)
     .at(-1);
 }

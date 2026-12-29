@@ -41,7 +41,7 @@ describe("schema validation of a declared outcome path", () => {
   it("accepts a valid outcome outside outcome/ that started.yaml declares", async () => {
     write(
       `.factory/${RECORD}/verdicts/qa.yaml`,
-      "status: done\nsummary: landed\n",
+      "version: 2\nending:\n  ending: integrate\nsummary: landed\n",
     );
     const result = await run();
     expect(result.output).not.toContain("verdicts/qa.yaml");

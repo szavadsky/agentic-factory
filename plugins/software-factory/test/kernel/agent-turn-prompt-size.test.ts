@@ -168,7 +168,10 @@ function registerBoundedRepairsPart2(): void {
       fake.script((req) => fakeTurnResult(req, { text: "nothing" }));
       fake.script((req) => fakeTurnResult(req, { text: "still nothing" }));
       fake.script((req, ctx) => {
-        ctx.writeOutcome({ status: "done", summary: "recovered on repair 2" });
+        ctx.writeOutcome({
+          ending: { ending: "integrate" },
+          summary: "recovered on repair 2",
+        });
         return fakeTurnResult(req);
       });
 
@@ -182,7 +185,7 @@ function registerBoundedRepairsPart2(): void {
       });
 
       expect(fake.calls).toHaveLength(3);
-      expect(result.outcome?.status).toBe("done");
+      expect(result.outcome?.ending).toEqual({ ending: "integrate" });
       expect(result.outcome?.summary).toBe("recovered on repair 2");
       expect(result.record.attempts).toHaveLength(3);
       expect(countOutcomeRepairs(result.record.attempts)).toBe(2);
@@ -200,7 +203,10 @@ function registerBoundedRepairsPart3(): void {
       fake.script((req) => fakeTurnResult(req, { text: "still nothing" }));
       fake.script((req) => fakeTurnResult(req, { text: "still nothing" }));
       fake.script((req, ctx) => {
-        ctx.writeOutcome({ status: "done", summary: "recovered on repair 3" });
+        ctx.writeOutcome({
+          ending: { ending: "integrate" },
+          summary: "recovered on repair 3",
+        });
         return fakeTurnResult(req);
       });
 
@@ -214,7 +220,7 @@ function registerBoundedRepairsPart3(): void {
       });
 
       expect(fake.calls).toHaveLength(4);
-      expect(result.outcome?.status).toBe("done");
+      expect(result.outcome?.ending).toEqual({ ending: "integrate" });
       expect(result.outcome?.summary).toBe("recovered on repair 3");
       expect(result.record.attempts).toHaveLength(4);
       expect(countOutcomeRepairs(result.record.attempts)).toBe(3);
@@ -229,7 +235,7 @@ function registerBoundedRepairsPart4(): void {
     const { root, fake, runtime } = await setupAgentRuntime("factory-repair-");
     try {
       fake.script((req, ctx) => {
-        ctx.writeOutcome({ status: "done", summary: "clean" });
+        ctx.writeOutcome({ ending: { ending: "integrate" }, summary: "clean" });
         return fakeTurnResult(req);
       });
 
@@ -262,7 +268,7 @@ function registerBoundedRepairsPart5(): void {
           fs.mkdirSync(path.dirname(outcomePath), { recursive: true });
           fs.writeFileSync(
             outcomePath,
-            "status: done\nsummary: written late\n",
+            "ending:\n  ending: integrate\nsummary: written late\n",
             "utf8",
           );
         }, 10);
@@ -278,7 +284,7 @@ function registerBoundedRepairsPart5(): void {
       });
 
       expect(fake.calls).toHaveLength(1);
-      expect(result.outcome?.status).toBe("done");
+      expect(result.outcome?.ending).toEqual({ ending: "integrate" });
       expect(result.outcome?.summary).toBe("written late");
       expect(result.record.repairFindings).toBeUndefined();
     } finally {

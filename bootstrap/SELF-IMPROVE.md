@@ -1,5 +1,7 @@
 # Self-improvement campaign — operator runbook
 
+Written for the `factory-v3` campaign. How to launch, land and use a pin today is in `RUN-SELF.md`; where the commands below differ, that file wins.
+
 For the operator session, at any model grade. Owner intent: `INTENT.md`. Requirements of the current phase: `Phase1.md`. Journal: `bootstrap/LOG.md`.
 
 Paths: `V3=/home/slava/aiexp/agentic-swarm.wt/v3` (branch `factory-v3`), `MAIN=/home/slava/aiexp/agentic-swarm` (branch `main`), `PIN=$HOME/.local/share/factory/pins/current`, goal dir `$V3/.factory/artifacts/<goal>`.

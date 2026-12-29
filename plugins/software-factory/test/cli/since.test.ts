@@ -103,7 +103,7 @@ beforeAll(() => {
     },
     "end.yaml": { endedAt: "2026-11-29T10:00:03Z" },
     "outcome.yaml": {
-      status: "done",
+      ending: { ending: "integrate" },
       summary: "built",
       concerns: [],
       forward: [],
@@ -141,7 +141,7 @@ beforeAll(() => {
       endedAt: "2026-11-29T10:00:05Z",
     },
     "outcome.yaml": {
-      status: "done",
+      ending: { ending: "integrate" },
       summary: "one finding",
       concerns: [{ kind: "uncertainty", text: "flake watch" }],
       forward: [],

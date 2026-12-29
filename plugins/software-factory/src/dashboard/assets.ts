@@ -98,6 +98,39 @@ function diskAssetStore(publicDir: string): DashboardAssetStore {
   };
 }
 
+function vendorAssetStore(vendorDir: string): DashboardAssetStore {
+  const root = path.resolve(vendorDir);
+  return {
+    serve(pathname: string): Response | null {
+      const rel = normalizedAssetPath(pathname);
+      if (rel === null || !rel.startsWith("vendor/")) return null;
+      const subrel = rel.slice("vendor/".length);
+      if (subrel === "") return null;
+      const target = path.resolve(root, subrel);
+      const inside = path.relative(root, target);
+      if (inside.startsWith("..") || path.isAbsolute(inside)) return null;
+      let stat: fs.Stats;
+      try {
+        stat = fs.statSync(target);
+      } catch {
+        return null;
+      }
+      if (!stat.isFile()) return null;
+      const bytes = fs.readFileSync(target);
+      return makeAssetResponse(bytes, rel, contentTypeFor(target));
+    },
+  };
+}
+
+function withVendorFallback(store: DashboardAssetStore): DashboardAssetStore {
+  const vendor = vendorAssetStore(path.join(packageRoot, "vendor"));
+  return {
+    serve(pathname: string): Response | null {
+      return store.serve(pathname) ?? vendor.serve(pathname);
+    },
+  };
+}
+
 interface MemoryAsset {
   bytes: Uint8Array;
   contentType: string;
@@ -110,6 +143,7 @@ async function memoryAssetStore(
     entrypoints: [webEntry],
     target: "browser",
     minify: false,
+    throw: false,
   });
   if (!built.success) {
     const details = built.logs.map((log) => log.message).join("\n");
@@ -146,7 +180,7 @@ export async function loadDashboardAssets(opts?: {
 }): Promise<DashboardAssetStore> {
   const publicDir = opts?.publicDir ?? DEFAULT_PUBLIC_DIR;
   if (fs.existsSync(path.join(publicDir, "index.html"))) {
-    return diskAssetStore(publicDir);
+    return withVendorFallback(diskAssetStore(publicDir));
   }
   const webEntry = opts?.webEntry ?? DEFAULT_WEB_ENTRY;
   if (!fs.existsSync(webEntry)) {
@@ -154,5 +188,5 @@ export async function loadDashboardAssets(opts?: {
       `dashboard web assets missing: neither ${path.join(publicDir, "index.html")} nor ${webEntry} exists`,
     );
   }
-  return memoryAssetStore(webEntry);
+  return withVendorFallback(await memoryAssetStore(webEntry));
 }

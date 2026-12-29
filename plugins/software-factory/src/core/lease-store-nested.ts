@@ -329,6 +329,29 @@ function coveringAncestorSets(
   return ancestorPidSets(input.startPid, input.os);
 }
 
+function coveredSemaphoresFor(
+  db: Database,
+  coveringLeaseIds: readonly number[],
+): Set<string> {
+  const idSet = new Set(coveringLeaseIds);
+  const semRows = db
+    .query<
+      {
+        lease_id: number;
+        scope: string;
+        name: string;
+      },
+      []
+    >("SELECT lease_id, scope, name FROM lease_semaphores")
+    .all();
+  const coveredKeys = new Set<string>();
+  for (const sem of semRows) {
+    if (!idSet.has(sem.lease_id)) continue;
+    coveredKeys.add(semaphoreKey(sem.scope, sem.name));
+  }
+  return coveredKeys;
+}
+
 /**
  * Finds live held outer leases covering this caller (after dead leases have
  * already been pruned inside the same transaction).
@@ -423,18 +446,7 @@ export function findCoveringLeases(
     };
   }
 
-  const idSet = new Set(coveringLeaseIds);
-  const semRows = db
-    .query<{ lease_id: number; scope: string; name: string }, []>(
-      "SELECT lease_id, scope, name FROM lease_semaphores",
-    )
-    .all();
-  const coveredKeys = new Set<string>();
-  for (const sem of semRows) {
-    if (idSet.has(sem.lease_id)) {
-      coveredKeys.add(semaphoreKey(sem.scope, sem.name));
-    }
-  }
+  const coveredKeys = coveredSemaphoresFor(db, coveringLeaseIds);
   return {
     coveringLeaseIds,
     coveringTokens: mergeLeaseTokens(coveringTokens),

@@ -6,7 +6,6 @@ import { dispatch } from "../../src/cli/dispatch.js";
 import { logger } from "../../src/core/logger.js";
 import { hostOs } from "../../src/core/os/index.js";
 import { FakeHarness, fakeTurnResult } from "../../src/harness/fake/index.js";
-import { DASHBOARD_REL_PATH } from "../../src/kernel/dashboard.js";
 import { runGoal } from "../../src/kernel/launch.js";
 import {
   STATUS_REL_PATH,
@@ -63,7 +62,7 @@ describe("status --json derives fresh state", () => {
         {
           ok: true,
           outcome: {
-            status: "done",
+            ending: { ending: "integrate" },
             summary: "done",
             concerns: [],
             forward: [],
@@ -150,7 +149,7 @@ describe("status --json derives fresh state", () => {
         {
           ok: true,
           outcome: {
-            status: "done",
+            ending: { ending: "integrate" },
             summary: "done",
             concerns: [],
             forward: [],
@@ -173,7 +172,6 @@ describe("status --json derives fresh state", () => {
       ]);
       expect(parsed.tasks.open[0]?.turns).toBe(1);
       expect(fs.existsSync(path.join(goalDir, STATUS_REL_PATH))).toBe(false);
-      expect(fs.existsSync(path.join(goalDir, DASHBOARD_REL_PATH))).toBe(false);
     } finally {
       repo.cleanup();
     }

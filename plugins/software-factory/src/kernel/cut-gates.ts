@@ -280,6 +280,7 @@ async function recordFreshCut(
     only: ReadonlySet<string>;
     setupDirs?: readonly string[];
     cause?: Cause;
+    leasePriority?: number;
   },
 ): Promise<void> {
   const turn = await startChecks(
@@ -305,6 +306,7 @@ async function recordFreshCut(
         : await runGates(runtime, opts.gateCwd, {
             only: opts.only,
             owner: task.slug,
+            leasePriority: opts.leasePriority,
           });
     markInfraGates(checks);
     const record = await finishChecks(turn, checks, {
@@ -432,6 +434,7 @@ export async function ensureCutBaseline(
   task: TaskFile,
   ensured: EnsuredWorktree,
   meta: { iteration: number; round: number },
+  leasePriority?: number,
 ): Promise<void> {
   if (runtime.configs.repo.gateBaseline !== true || task.nogit) return;
   const records = await runtime.store.listRecords();
@@ -472,6 +475,7 @@ export async function ensureCutBaseline(
       tree: candidate.tree,
       gateCwd: taskWorktreesRoot(runtime, task.slug),
       only,
+      leasePriority,
       ...causeOpt,
     });
     return;
@@ -484,6 +488,7 @@ export async function ensureCutBaseline(
       gateCwd: scratch.root,
       only,
       setupDirs: scratch.dirs,
+      leasePriority,
       ...causeOpt,
     });
   } finally {

@@ -8,7 +8,7 @@ import {
 } from "../../src/harness/fake/index.js";
 import { derive } from "../../src/kernel/derive.js";
 import { runDispatch } from "../../src/kernel/dispatch.js";
-import { DECIDE_STEP } from "../../src/kernel/pending-signal.js";
+import { STOPPED_TASK_SETTLER_STEP } from "../../src/kernel/pending-signal.js";
 import { createDrainController } from "../../src/kernel/signals.js";
 import { ensureTaskWorktree } from "../../src/kernel/worktree.js";
 import { noBound } from "../helpers/consult-bound.js";
@@ -17,7 +17,7 @@ import { causeText, task } from "./helpers.js";
 import {
   cleanupFlowRepo,
   makeRuntime,
-  scriptDecider,
+  scriptSettler,
   scriptStallLeave,
   setupFlowRepo,
   writeTask,
@@ -39,6 +39,7 @@ async function drainsFirstSignalFlightTaskPart1(
       if (step === "review") {
         ctx.writeOutcome(
           outcome({
+            ending: { ending: "integrate" },
             summary: `${slug} approved`,
             verdict: "approve",
             changeSummary: `add ${slug}.txt`,
@@ -47,6 +48,7 @@ async function drainsFirstSignalFlightTaskPart1(
       } else if (step === "qa") {
         ctx.writeOutcome(
           outcome({
+            ending: { ending: "integrate" },
             summary: `${slug} qa accepted`,
             qa: { verdict: "accept" },
           }),
@@ -61,6 +63,7 @@ async function drainsFirstSignalFlightTaskPart1(
         );
         ctx.writeOutcome(
           outcome({
+            ending: { ending: "integrate" },
             summary: `${slug} implemented`,
             changeSummary: `add ${slug}.txt`,
           }),
@@ -174,7 +177,7 @@ function registerDispatchAdmissionPart6(): void {
 }
 
 function registerScriptCrashBudgetPart1(): void {
-  it("routes a deterministically throwing step to the decider after the same budget as a harness crash, across relaunches", async () => {
+  it("routes a deterministically throwing step to the settler after the same budget as a harness crash, across relaunches", async () => {
     const { repo, goal } = setupFlowRepo({});
     try {
       const scope = await scriptCrashBudgetFirstLaunch(repo, goal);
@@ -195,7 +198,7 @@ async function scriptCrashBudgetFirstLaunch(
   };
   harness.script(throwing);
   harness.script(throwing);
-  scriptDecider(harness, { summary: "park it", verdict: "reject" });
+  scriptSettler(harness, { summary: "park it", verdict: "reject" });
   scriptStallLeave(harness, ["alpha"]);
   const runtime = await makeRuntime(repo, goal, { fake: harness });
   await writeTask(runtime, task("alpha", { scope: ["alpha-area"] }));
@@ -235,13 +238,13 @@ async function scriptCrashBudgetRelaunches(
     runtime.configs.process.flows,
   );
   expect(state.tasks.alpha!.turns).toBe(2);
-  expect(state.tasks.alpha!.phase).toBe("decide");
+  expect(state.tasks.alpha!.phase).toBe("stopped-task-settler");
   expect(state.tasks.alpha!.park).toBeUndefined();
   expect(state.tasks.alpha!.pendingSignal?.kind).toBe("infra");
   expect(state.tasks.alpha!.pendingSignal?.evidence).toContain("twice");
   const third = await runDispatch(runtime, { ...noBound, iteration: 3 });
   expect(third.reason).toBe("boundary");
-  // two throws, two one-time infra consults (one leg each), the decide turn and the stall PM.
+  // two throws, two one-time infra consults (one leg each), the settler turn and the stall PM.
   expect(harness.calls).toHaveLength(6);
   records = await runtime.store.listRecords();
   const scriptCrashes = records.filter(
@@ -256,7 +259,9 @@ async function scriptCrashBudgetRelaunches(
   const settledAgentTurns = records.filter(
     (r) => r.slug === "alpha" && r.actor === "agent" && r.endedAt,
   );
-  expect(settledAgentTurns.map((r) => r.step)).toEqual([DECIDE_STEP]);
+  expect(settledAgentTurns.map((r) => r.step)).toEqual([
+    STOPPED_TASK_SETTLER_STEP,
+  ]);
 }
 
 function registerScriptCrashBudgetPart2(): void {
@@ -395,7 +400,10 @@ async function seedStartedTask(
         .git(["rev-parse", "HEAD"], { cwd: worktree.path })
         .stdout.trim(),
       tree,
-      outcome: outcome({ summary: `${slug} implemented` }),
+      outcome: outcome({
+        ending: { ending: "integrate" },
+        summary: `${slug} implemented`,
+      }),
     },
   );
   await runtime.store.appendRecord(

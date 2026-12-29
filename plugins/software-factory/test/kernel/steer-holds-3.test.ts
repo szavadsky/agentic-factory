@@ -33,7 +33,7 @@ import {
   writeHold,
   writePlan,
 } from "./steer-holds-helpers.js";
-import { outcome } from "./test-env.js";
+import { integrated, outcome } from "./test-env.js";
 import { runDispatchScenario } from "./scenario-helpers.js";
 
 async function ignoresMalformedHoldSteerTurnPart1(
@@ -55,6 +55,7 @@ async function ignoresMalformedHoldSteerTurnPart1(
     if (slug === "alpha") await postSteer(runtime.store, "s1", "Structure me.");
     ctx.writeOutcome(
       outcome({
+        ending: { ending: "integrate" },
         summary: `${slug} implemented`,
         changeSummary: `add ${slug}.txt`,
       }),
@@ -118,8 +119,8 @@ async function ignoresMalformedHoldSteerTurnPart2(
   expect(
     records.find(
       (record) => record.slug === "beta" && record.step === "implement",
-    )?.outcome?.status,
-  ).toBe("done");
+    )?.outcome?.ending,
+  ).toEqual({ ending: "integrate" });
   const state = await tasks(runtime);
   expect(state.tasks.alpha!.status).toBe("merged");
   expect(state.tasks.beta!.status).toBe("merged");
@@ -224,7 +225,7 @@ async function expiresHoldNamesOwnSteerSSpikePart2(
     );
     fs.mkdirSync(path.dirname(report), { recursive: true });
     fs.writeFileSync(report, "# Finding\n\nKeep the detector.\n", "utf8");
-    ctx.writeOutcome(outcome({ summary: "keep the detector" }));
+    ctx.writeOutcome(integrated({ summary: "keep the detector" }));
     return fakeTurnResult(req);
   });
 
@@ -251,7 +252,7 @@ async function expiresHoldNamesOwnSteerSSpikePart3(
       (record) =>
         record.slug === "no-outcome-forensics-spike" &&
         record.step === "implement" &&
-        record.outcome?.status === "done",
+        record.outcome?.ending?.ending === "integrate",
     ),
   ).toBe(true);
 }
@@ -317,6 +318,7 @@ function registerMidRunSteerHoldsPart7(): void {
         fs.writeFileSync(path.join(req.cwd!, "alpha.txt"), "alpha\n", "utf8");
         ctx.writeOutcome(
           outcome({
+            ending: { ending: "integrate" },
             summary: "alpha implemented",
             changeSummary: "add alpha.txt",
           }),

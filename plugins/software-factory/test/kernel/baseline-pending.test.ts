@@ -24,7 +24,7 @@ describe("pending base checks", () => {
       settled = true;
     });
     settleA();
-    await new Promise((resolve) => setTimeout(resolve, 25));
+    await new Promise((resolve) => setImmediate(resolve));
     expect(settled).toBe(false);
     settleB();
     await waiter;
@@ -53,7 +53,7 @@ describe("pending base checks", () => {
       fresh: true,
     });
     await manual;
-    await new Promise((resolve) => setTimeout(resolve, 25));
+    await new Promise((resolve) => setImmediate(resolve));
     expect(settled).toBe(false);
     settlePending();
     await waiter;
@@ -78,6 +78,7 @@ describe("pending base checks", () => {
           );
           ctx.writeOutcome(
             outcome({
+              ending: { ending: "integrate" },
               summary: "added feature.txt",
               changeSummary: "add feature.txt",
             }),
@@ -88,6 +89,7 @@ describe("pending base checks", () => {
           prompts.push(promptWithFolder(req));
           ctx.writeOutcome(
             outcome({
+              ending: { ending: "integrate" },
               summary: "approved",
               verdict: "approve",
               changeSummary: "add feature.txt",

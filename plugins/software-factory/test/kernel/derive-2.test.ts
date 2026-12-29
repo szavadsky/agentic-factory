@@ -1,6 +1,6 @@
 import { describe, expect, it } from "bun:test";
 import { derive } from "../../src/kernel/derive.js";
-import { DECIDE_STEP } from "../../src/kernel/pending-signal.js";
+import { STOPPED_TASK_SETTLER_STEP } from "../../src/kernel/pending-signal.js";
 import type { StepRecord } from "../../src/kernel/types.js";
 import { doneCheck, implement, redCheck, review } from "./derive-builders.js";
 import { cause, rec, script, task } from "./helpers.js";
@@ -87,7 +87,7 @@ function registerDerivePart47(): void {
       doneCheck(5),
       script(6, { step: "merge", ok: false, cause: cause("gates: unit") }),
     ]);
-    expect(signalled.tasks.a!.phase).toBe("decide");
+    expect(signalled.tasks.a!.phase).toBe("stopped-task-settler");
     expect(signalled.tasks.a!.park).toBeUndefined();
     expect(signalled.tasks.a!.pendingSignal).toEqual({
       kind: "gates",
@@ -110,7 +110,7 @@ function registerDerivePart48(): void {
         commit: "c1",
         base: "c0",
         outcome: {
-          status: "done",
+          ending: { ending: "integrate" },
           summary: "declined F1: out of scope per done-when; F2 already fixed",
           concerns: [],
           forward: [],
@@ -135,19 +135,28 @@ function registerDerivePart48(): void {
 }
 
 function registerDerivePart49(): void {
-  it("raises the empty-diff signal for an empty fix after changes with no replies", () => {
-    const state = derive(
+  it("re-asks once then raises the empty-diff signal for an empty fix after changes with no replies", () => {
+    const firstRecords = [
+      implement(1, 1, { tree: "tree-1", commit: "c1", base: "c0" }),
+      script(2, { step: "commit", ok: true, commit: "c1", tree: "tree-1" }),
+      doneCheck(3),
+      review(4, "changes", 1),
+      implement(5, 2, { tree: "tree-1", commit: "c1", base: "c0" }),
+    ];
+    const first = derive([task("a")], firstRecords);
+    expect(first.tasks.a!.phase).toBe("implement");
+    expect(first.tasks.a!.pendingSignal).toBeUndefined();
+    expect(first.tasks.a!.park).toBeUndefined();
+
+    const second = derive(
       [task("a")],
       [
-        implement(1, 1, { tree: "tree-1", commit: "c1", base: "c0" }),
-        script(2, { step: "commit", ok: true, commit: "c1", tree: "tree-1" }),
-        doneCheck(3),
-        review(4, "changes", 1),
-        implement(5, 2, { tree: "tree-1", commit: "c1", base: "c0" }),
+        ...firstRecords,
+        implement(6, 2, { tree: "tree-1", commit: "c1", base: "c0" }),
       ],
     );
-    expect(state.tasks.a!.phase).toBe("decide");
-    expect(state.tasks.a!.pendingSignal?.evidence).toStartWith(
+    expect(second.tasks.a!.phase).toBe("stopped-task-settler");
+    expect(second.tasks.a!.pendingSignal?.evidence).toStartWith(
       "implement r2 committed no changes",
     );
   });
@@ -181,7 +190,7 @@ function registerDerivePart50(): void {
           commit: "c1",
           base: "c0",
           outcome: {
-            status: "done",
+            ending: { ending: "integrate" },
             summary: "replied without a change",
             concerns: [],
             forward: [],
@@ -194,8 +203,8 @@ function registerDerivePart50(): void {
       flows,
     );
     // The reply-only fix returns to review and consumes the single change
-    // request, so the next changes is a last-call breach the decider answers.
-    expect(state.tasks.a!.phase).toBe("decide");
+    // request, so the next changes is a last-call breach the settler answers.
+    expect(state.tasks.a!.phase).toBe("stopped-task-settler");
     expect(state.tasks.a!.park).toBeUndefined();
     expect(state.tasks.a!.pendingSignal).toEqual({
       kind: "invalid-outcome",
@@ -206,14 +215,14 @@ function registerDerivePart50(): void {
 }
 
 function registerDerivePart51(): void {
-  it("sends the first red task checks to the decider and names them when the repeated checks still fail", () => {
+  it("sends the first red task checks to the settler and names them when the repeated checks still fail", () => {
     const tasks = [task("a")];
     const prefix = [
       implement(1, 1, { tree: "tree-1", commit: "c1", base: "c0" }),
       redCheck(2),
     ];
     const looped = derive(tasks, prefix);
-    expect(looped.tasks.a!.phase).toBe("decide");
+    expect(looped.tasks.a!.phase).toBe("stopped-task-settler");
     expect(looped.tasks.a!.round).toBe(1);
     expect(looped.tasks.a!.gateFix).toBeUndefined();
     expect(looped.tasks.a!.pendingSignal).toEqual({
@@ -235,7 +244,7 @@ function registerDerivePart51(): void {
       implement(3, 1, { tree: "tree-1", commit: "c1", base: "c0" }),
       redCheck(4),
     ]);
-    expect(state.tasks.a!.phase).toBe("decide");
+    expect(state.tasks.a!.phase).toBe("stopped-task-settler");
     expect(state.tasks.a!.park).toBeUndefined();
     expect(state.tasks.a!.pendingSignal).toEqual({
       kind: "empty-diff",
@@ -271,7 +280,7 @@ function registerDerivePart52(): void {
 
     // Failure 4 -> the red base signal
     const r4 = derive(tasks, redFixCycles(4));
-    expect(r4.tasks.a!.phase).toBe("decide");
+    expect(r4.tasks.a!.phase).toBe("stopped-task-settler");
     expect(r4.tasks.a!.park).toBeUndefined();
     expect(r4.tasks.a!.pendingSignal).toEqual({
       kind: "gates",
@@ -301,7 +310,7 @@ function registerDerivePart53(): void {
 
     // Failure 3 -> the red base signal
     const r3 = derive(tasks, redFixCycles(3), flows);
-    expect(r3.tasks.a!.phase).toBe("decide");
+    expect(r3.tasks.a!.phase).toBe("stopped-task-settler");
     expect(r3.tasks.a!.park).toBeUndefined();
     expect(r3.tasks.a!.pendingSignal).toEqual({
       kind: "gates",
@@ -334,7 +343,7 @@ function registerDerivePart54(): void {
         ],
       );
       expect(second.tasks.a!.turns).toBe(2);
-      expect(second.tasks.a!.phase).toBe("decide");
+      expect(second.tasks.a!.phase).toBe("stopped-task-settler");
       expect(second.tasks.a!.pendingSignal).toEqual({
         kind: "infra",
         evidence: `implement reported ${infraCause}: ${infraCause} externally twice`,
@@ -343,8 +352,8 @@ function registerDerivePart54(): void {
       const decideParked = derive(
         [task("a")],
         [
-          rec(1, { step: DECIDE_STEP, stop, outcome: undefined }),
-          rec(2, { step: DECIDE_STEP, stop, outcome: undefined }),
+          rec(1, { step: STOPPED_TASK_SETTLER_STEP, stop, outcome: undefined }),
+          rec(2, { step: STOPPED_TASK_SETTLER_STEP, stop, outcome: undefined }),
         ],
       );
       expect(decideParked.tasks.a!.phase).toBe("parked");
@@ -377,7 +386,7 @@ function registerDerivePart55(): void {
         ],
       );
       expect(second.tasks.a!.turns).toBe(2);
-      expect(second.tasks.a!.phase).toBe("decide");
+      expect(second.tasks.a!.phase).toBe("stopped-task-settler");
       expect(second.tasks.a!.pendingSignal).toEqual({
         kind: "infra",
         evidence: `implement reported ${infraCause}: pre-harness abort twice`,

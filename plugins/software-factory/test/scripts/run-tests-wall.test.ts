@@ -100,8 +100,6 @@ describe("tests gate wall", () => {
       FACTORY_SUITE_TIMEOUT_SEC: undefined,
       FACTORY_TIMEOUT_ATTEMPTS: undefined,
       [GATE_DEADLINE_ENV]: undefined,
-      // Nested run: a killed case's slot claim must not queue the next one.
-      FACTORY_TEST_SLOT_HELD: "1",
       ...env,
     };
   }

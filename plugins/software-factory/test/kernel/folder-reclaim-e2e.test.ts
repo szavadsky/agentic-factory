@@ -99,7 +99,11 @@ describe("mid-run and goal-end launch folder reclaim in runGoal", () => {
           "utf8",
         );
         ctx.writeOutcome(
-          outcome({ summary: "alpha done", changeSummary: "add alpha.txt" }),
+          outcome({
+            ending: { ending: "integrate" },
+            summary: "alpha done",
+            changeSummary: "add alpha.txt",
+          }),
         );
         return fakeTurnResult(req);
       },
@@ -108,7 +112,14 @@ describe("mid-run and goal-end launch folder reclaim in runGoal", () => {
     harness.script(
       (req, ctx) => {
         ctx.writeOutcome(
-          outcome({ status: "blocked", summary: "beta needs an input" }),
+          outcome({
+            ending: {
+              ending: "no-commit",
+              why: "blocked",
+              note: "beta needs an input",
+            },
+            summary: "beta needs an input",
+          }),
         );
         return fakeTurnResult(req);
       },

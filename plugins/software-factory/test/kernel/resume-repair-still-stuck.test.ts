@@ -45,13 +45,14 @@ async function endsStillStuckResumedIterationAtPart1(goalDir: string) {
     (req, ctx) => {
       ctx.writeOutcome(
         outcome({
+          ending: { ending: "integrate" },
           summary: "task branch does not exist; park it",
           verdict: "reject",
         }),
       );
       return fakeTurnResult(req);
     },
-    { when: whenTurn({ step: "decide" }) },
+    { when: whenTurn({ step: "stopped-task-settler" }) },
   );
   // The architect-summoning resume does not consume the pass budget: the
   // boundary runs at iteration 2 in the same launch.

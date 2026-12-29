@@ -29,7 +29,7 @@ function implement(
 
 function doneOutcome() {
   return {
-    status: "done" as const,
+    ending: { ending: "integrate" as const },
     summary: "done",
     concerns: [],
     forward: [],
@@ -196,7 +196,7 @@ function zeroEditParkRateRecords(): StepRecord[] {
     // A cause the rate leaves out.
     implement(16, "upscoped", {
       outcome: {
-        status: "upscope",
+        ending: { ending: "integrate", upscope: "different seam" },
         summary: "different seam",
         concerns: [],
         forward: [],
@@ -302,7 +302,7 @@ function unrecoveredAskRecords(): StepRecord[] {
       ...resolved,
       asks: ["rescue"],
       outcome: {
-        status: "upscope",
+        ending: { ending: "integrate", upscope: "different seam" },
         summary: "different seam",
         concerns: [],
         forward: [],

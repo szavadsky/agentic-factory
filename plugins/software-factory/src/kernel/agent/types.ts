@@ -1,6 +1,7 @@
 /** The agent turn's public spec, result and internal turn state. */
 
 import type { z } from "zod";
+import type { RunWaitMeter } from "../../core/run-budget.js";
 import type {
   LiveTurn,
   ModelRef,
@@ -11,7 +12,6 @@ import type {
   TurnResult,
   Usage,
 } from "../../harness/types.js";
-import type { RunWaitMeter } from "../../core/run-budget.js";
 import type { AcceptanceFacts, StepCheck } from "../acceptance/types.js";
 import type { TurnTarget } from "../flow-context.js";
 import type { TierSlotUse } from "../flow-types.js";
@@ -103,6 +103,8 @@ export interface AgentTurnSpec {
    */
   foreignSession?: boolean;
   timeouts?: Timeouts;
+  /** Queue priority exported to the harness child as FACTORY_LEASE_PRIORITY. */
+  leasePriority?: number;
   /** Kernel-owned shared wait log for this turn; set by runAgentTurn. */
   waitsPath?: string;
   /** Outcome reminders after the first attempt; defaults to process `reminders`. */
@@ -111,6 +113,8 @@ export interface AgentTurnSpec {
   signal?: AbortSignal;
   /** Aborts a queued semaphore wait without killing an in-flight harness call. */
   waitSignal?: AbortSignal;
+  /** Bound on waiting for the turn's machine-wide lease; tests shorten it. */
+  leaseWaitMs?: number;
   /** The running turn's handle; text steered into it is delivered as cause messages. */
   onLive?: (turn: LiveTurn) => void;
   /**
@@ -154,6 +158,38 @@ export interface ChainState {
   usage: Usage | undefined;
   /** Bytes of the first instruction actually dispatched by this chain, if any. */
   firstDispatch?: ChainDispatch;
+}
+
+/** What one chain hands each of its legs. */
+export interface ChainRun {
+  runtime: KernelRuntime;
+  spec: AgentTurnSpec;
+  outcomePath: string;
+  timeouts: Timeouts;
+  ask: ChainAsk;
+  chainSession: SessionRef | undefined;
+  droppedSession: SessionRef | undefined;
+  state: ChainState;
+  slots: TierSlotUse;
+  fallbackCache: { note?: string };
+}
+
+/** The picked leg and what earlier legs left it. */
+export interface LegStart {
+  index: number;
+  tier: Tier;
+  gate: RunLegGate;
+  current: SessionRef | undefined;
+  priorSession: SessionRef | undefined;
+  previousRefused: boolean;
+  noteEdited: boolean;
+}
+
+export interface LegRun {
+  result: TurnResult;
+  resumed: SessionRef | undefined;
+  /** The first call refused, whatever its retry did. */
+  refused: boolean;
 }
 
 export interface ChainResult {

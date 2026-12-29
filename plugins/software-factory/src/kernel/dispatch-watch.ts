@@ -152,13 +152,13 @@ async function dueSteers(
 async function deliverDue(
   state: WatchState,
   due: Steer[],
-  announce: () => void,
+  announce: (steer: Steer) => void,
 ): Promise<void> {
   for (const steer of due) {
     const delivered = steer.urgent
       ? false
       : ((await state.deliver?.(steer)) ?? false);
-    if (!delivered) announce();
+    if (!delivered) announce(steer);
   }
 }
 
@@ -192,16 +192,38 @@ export function createSteerWatch(
   };
 
   const tick = async (): Promise<void> => {
+    const startedAt = performance.now();
     let steers: Steer[];
     try {
       steers = await scanInbox(store, { settleMs: 0 });
     } catch (err) {
       error = `steer watch: ${errorMessage(err)}`;
       announce();
+      opts.onTick?.({
+        startedAt,
+        now: now(),
+        scanned: 0,
+        due: 0,
+        announced: true,
+        announcedIds: [],
+      });
       return;
     }
-    const due = await dueSteers(store, state, steers, now());
-    await deliverDue(state, due, announce);
+    const tickNow = now();
+    const due = await dueSteers(store, state, steers, tickNow);
+    const announcedIds: string[] = [];
+    await deliverDue(state, due, (steer) => {
+      announcedIds.push(steer.id);
+      announce();
+    });
+    opts.onTick?.({
+      startedAt,
+      now: tickNow,
+      scanned: steers.length,
+      due: due.length,
+      announced: announcedIds.length > 0,
+      announcedIds,
+    });
   };
 
   const timer = setInterval(

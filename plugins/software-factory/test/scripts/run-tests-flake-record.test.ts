@@ -33,7 +33,6 @@ function run(
       FACTORY_TIMEOUT_ATTEMPTS: undefined,
       FACTORY_SKIP_TESTS_PATH: undefined,
       FACTORY_SKIP_TESTS_EXCEPT: undefined,
-      FACTORY_TEST_SLOT_HELD: "1",
       ...env,
     },
   });

@@ -2,6 +2,7 @@
 
 import { SEAM_ENV } from "../seam-marker.js";
 import {
+  availableMemoryApi,
   consoleApi,
   noJobApi,
   packageBinaryApi,
@@ -12,7 +13,13 @@ import {
   sandboxApi,
   signalApi,
 } from "./shared.js";
-import type { LockingProcess, Os, OsPrimitives, OsProcess } from "./types.js";
+import type {
+  LockingProcess,
+  Os,
+  OsPrimitives,
+  OsProcess,
+  ProcessCommand,
+} from "./types.js";
 
 /** The kernel marks a working directory that no longer exists this way. */
 const DELETED_SUFFIX = " (deleted)";
@@ -35,6 +42,111 @@ function statStartTime(stat: string): string | undefined {
   const fields = stat.slice(stat.lastIndexOf(")") + 2).split(" ");
   const start = fields[19];
   return start !== undefined && /^\d+$/.test(start) ? start : undefined;
+}
+
+/** Last entry of `NSpid:` in `/proc/<pid>/status`: PID in the innermost namespace. */
+function statusNsPid(status: string): number | undefined {
+  const match = /^NSpid:\s*(.+)$/m.exec(status);
+  if (!match?.[1]) return undefined;
+  const parts = match[1].trim().split(/\s+/);
+  const inner = parts[parts.length - 1];
+  return inner !== undefined && /^\d+$/.test(inner) ? Number(inner) : undefined;
+}
+
+/** A zombie or dead entry: it runs nothing, though signal 0 still reaches it. */
+function hasExited(stat: string): boolean {
+  const state = statFields(stat)?.state;
+  return state === "Z" || state === "X";
+}
+
+/** Whether the `/proc` entry is the live process `nsPid` of its namespace. */
+function checkNamespaceProcEntry(
+  primitives: OsPrimitives,
+  entry: string,
+  nsPid: number,
+  startTime: string | undefined,
+): boolean | undefined {
+  let status: string;
+  try {
+    status = primitives.readText(`/proc/${entry}/status`);
+  } catch {
+    return undefined;
+  }
+  if (statusNsPid(status) !== nsPid) return undefined;
+  let stat: string;
+  try {
+    stat = primitives.readText(`/proc/${entry}/stat`);
+  } catch {
+    return true;
+  }
+  if (hasExited(stat)) return false;
+  if (startTime !== undefined) {
+    const currentStart = statStartTime(stat);
+    if (currentStart !== undefined && currentStart !== startTime) return false;
+  }
+  return true;
+}
+
+/** Linux `PROC_PID_INIT_INO`: the initial PID namespace, an ancestor of every other. */
+const INITIAL_PID_NAMESPACE = "pid:[4026531836]";
+const SYSTEM_INITS: ReadonlySet<string> = new Set(["systemd", "init"]);
+
+/**
+ * Whether `/proc` shows every process of a sandbox in `pidNs`, so that finding
+ * none means it is gone: we are in the initial PID namespace, or in one run by
+ * a system init (a WSL distribution, for instance), whose sandboxes all descend
+ * from it. A sandbox's own PID 1 is its launcher.
+ */
+function seesSandbox(primitives: OsPrimitives, pidNs: string): boolean {
+  try {
+    const own = primitives.readLink("/proc/self/ns/pid").trim();
+    if (own === INITIAL_PID_NAMESPACE) return true;
+    // Nothing below the initial namespace can see into it.
+    if (pidNs === INITIAL_PID_NAMESPACE) return false;
+    return SYSTEM_INITS.has(primitives.readText("/proc/1/comm").trim());
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Checks a PID belonging to another PID namespace via `/proc/<host>/ns/pid`,
+ * `NSpid`, and `stat` start time. `true`: a matching live process is visible.
+ * `false`: it is dead or its PID reused, or its namespace is visible without it
+ * (or, with `unrenewed`, gone from our sight altogether). `undefined`: we
+ * cannot tell.
+ */
+function linuxIsProcessAliveInNamespace(
+  primitives: OsPrimitives,
+  pidNs: string,
+  nsPid: number,
+  startTime?: string,
+  unrenewed?: boolean,
+): boolean | undefined {
+  let entries: string[];
+  try {
+    entries = primitives.listDir("/proc");
+  } catch {
+    return undefined;
+  }
+  let visible = false;
+  for (const entry of entries) {
+    if (!/^\d+$/.test(entry)) continue;
+    try {
+      if (primitives.readLink(`/proc/${entry}/ns/pid`).trim() !== pidNs) {
+        continue;
+      }
+    } catch {
+      continue;
+    }
+    visible = true;
+    const match = checkNamespaceProcEntry(primitives, entry, nsPid, startTime);
+    if (match !== undefined) return match;
+  }
+  if (visible) return false;
+  return unrenewed === true && seesSandbox(primitives, pidNs)
+    ? false
+    : undefined;
 }
 
 /** A process's working directory, without the kernel's deleted marker. */
@@ -168,11 +280,27 @@ function linuxLockingProcesses(
   return locking;
 }
 
+/** Exact argv from `/proc/<pid>/cmdline`, or undefined when unreadable or empty. */
+function linuxProcessCommand(
+  primitives: OsPrimitives,
+  pid: number,
+): ProcessCommand | undefined {
+  try {
+    const argv = primitives.readText(`/proc/${pid}/cmdline`).split("\0");
+    while (argv.length > 0 && argv[argv.length - 1] === "") argv.pop();
+    return argv.length > 0 ? { argv } : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
 /** The Linux driver over injected primitives. */
 export function linuxOs(primitives: OsPrimitives): Os {
+  const signals = signalApi(primitives);
   return {
     platform: "linux",
     processes: () => linuxProcessTable(primitives),
+    processCommand: (pid) => linuxProcessCommand(primitives, pid),
     lockingProcesses: (paths) => linuxLockingProcesses(primitives, paths),
     processLineage: (pid) => {
       try {
@@ -209,8 +337,26 @@ export function linuxOs(primitives: OsPrimitives): Os {
         return undefined;
       }
     },
-    ...signalApi(primitives),
+    isProcessAliveInNamespace: (pidNs, nsPid, startTime, unrenewed) =>
+      linuxIsProcessAliveInNamespace(
+        primitives,
+        pidNs,
+        nsPid,
+        startTime,
+        unrenewed,
+      ),
+    ...signals,
+    // An unreaped process keeps its pid and start time, so it would keep its lease.
+    isProcessAlive: (pid) => {
+      if (!signals.isProcessAlive(pid)) return false;
+      try {
+        return !hasExited(primitives.readText(`/proc/${pid}/stat`));
+      } catch {
+        return true;
+      }
+    },
     ...priorityApi(primitives),
+    ...availableMemoryApi(),
     ...noJobApi(),
     ...posixSpawnApi(),
     nativeTempRoot: posixTempRoot,

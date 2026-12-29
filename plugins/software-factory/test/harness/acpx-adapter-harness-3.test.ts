@@ -184,6 +184,8 @@ function acpxHarnessPromptResultPrecedencePart3(
         cause: "timeout",
         details: "response timeout 150ms exceeded",
       });
+      // Silent turn with no live process ends at response limit and retries.
+      expect(result.attempts).toHaveLength(3);
     } finally {
       stub.cleanup();
     }

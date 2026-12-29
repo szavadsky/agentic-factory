@@ -371,22 +371,26 @@ function failRuntime(
   } as unknown as Parameters<typeof failOnDroppedDiff>[0];
 }
 
+function failPaths(): Parameters<typeof failOnDroppedDiff>[4] {
+  return {
+    repoRoot: repo!.dir,
+    integrationBranch: "main",
+    goalDir: path.join(repo!.dir, "goal"),
+    goalCheckout: path.join(repo!.dir, "goal", "checkout"),
+  } as unknown as Parameters<typeof failOnDroppedDiff>[4];
+}
+
 describe("failOnDroppedDiff on incomplete evidence and bounded display", () => {
-  it("fails and records a merge-failed cause when preservation evidence is incomplete", async () => {
+  it("passes with a note and records no merge failure when preservation evidence is incomplete", async () => {
     const { head, branch } = history();
-    const paths = {
-      repoRoot: repo!.dir,
-      integrationBranch: "main",
-      goalDir: path.join(repo!.dir, "goal"),
-      goalCheckout: path.join(repo!.dir, "goal", "checkout"),
-    } as unknown as Parameters<typeof failOnDroppedDiff>[4];
+    const paths = failPaths();
     const task = {} as unknown as Parameters<typeof failOnDroppedDiff>[1];
     const recorded: Array<{
       cause: { kind: string; detail: string };
       droppedDiff?: string[];
     }> = [];
     const runtime = failRuntime(recorded);
-    const result = head;
+    const notes: string[] = [];
     const failed = await failOnDroppedDiff(
       runtime,
       task,
@@ -395,13 +399,55 @@ describe("failOnDroppedDiff on incomplete evidence and bounded display", () => {
       paths,
       "bogus-head-rev",
       branch,
-      { commit: result },
+      { commit: head },
+      notes,
+    );
+    expect(failed).toBe(false);
+    expect(notes).toHaveLength(1);
+    expect(notes[0]).toContain("preservation evidence incomplete");
+    expect(recorded).toHaveLength(0);
+  });
+
+  it("includes an earlier incomplete-evidence note in a later dropped-diff failure", async () => {
+    const { head, branch } = history();
+    const paths = failPaths();
+    const task = {} as unknown as Parameters<typeof failOnDroppedDiff>[1];
+    const recorded: Array<{
+      cause: { kind: string; detail: string };
+      droppedDiff?: string[];
+    }> = [];
+    const runtime = failRuntime(recorded);
+    const notes: string[] = [];
+    const passed = await failOnDroppedDiff(
+      runtime,
+      task,
+      1,
+      1,
+      paths,
+      "bogus-head-rev",
+      branch,
+      { commit: head },
+      notes,
+    );
+    expect(passed).toBe(false);
+    expect(notes).toHaveLength(1);
+    expect(notes[0]).toContain("preservation evidence incomplete");
+    const failed = await failOnDroppedDiff(
+      runtime,
+      task,
+      1,
+      1,
+      paths,
+      head,
+      branch,
+      { commit: head },
+      notes,
     );
     expect(failed).toBe(true);
     expect(recorded).toHaveLength(1);
     expect(recorded[0]!.cause.kind).toBe("merge-failed");
-    expect(recorded[0]!.cause.detail).toContain(
-      "preservation evidence incomplete",
+    expect(recorded[0]!.cause.detail).toMatch(
+      /squash merge dropped implement changes.*preservation evidence incomplete/s,
     );
   });
 
@@ -421,18 +467,14 @@ describe("failOnDroppedDiff on incomplete evidence and bounded display", () => {
       repo.writeFile(file, `implement ${file}\n`);
     }
     const branch = repo.commit("implement");
-    const paths = {
-      repoRoot: repo!.dir,
-      integrationBranch: "main",
-      goalDir: path.join(repo!.dir, "goal"),
-      goalCheckout: path.join(repo!.dir, "goal", "checkout"),
-    } as unknown as Parameters<typeof failOnDroppedDiff>[4];
+    const paths = failPaths();
     const task = {} as unknown as Parameters<typeof failOnDroppedDiff>[1];
     const recorded: Array<{
       cause: { kind: string; detail: string };
       droppedDiff?: string[];
     }> = [];
     const runtime = failRuntime(recorded);
+    const notes: string[] = [];
     // The result is the goal head, so every implement file is dropped.
     const result = head;
     const failed = await failOnDroppedDiff(
@@ -444,6 +486,7 @@ describe("failOnDroppedDiff on incomplete evidence and bounded display", () => {
       head,
       branch,
       { commit: result },
+      notes,
     );
     expect(failed).toBe(true);
     expect(recorded).toHaveLength(1);

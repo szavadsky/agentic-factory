@@ -410,6 +410,7 @@ function registerHeldPendingTests(): void {
           {
             ok: true,
             outcome: outcome({
+              ending: { ending: "integrate" },
               summary: "CI is red",
               cicdConcern: {
                 kind: "failing",

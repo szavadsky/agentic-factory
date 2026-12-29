@@ -118,7 +118,11 @@ function scriptFinishedRelaunch(harness: FakeHarness, worktree: string): void {
       );
       fs.writeFileSync(path.join(req.cwd!, "alpha.txt"), "alpha\n", "utf8");
       ctx.writeOutcome(
-        outcome({ summary: "alpha finished", changeSummary: "add alpha.txt" }),
+        outcome({
+          ending: { ending: "integrate" },
+          summary: "alpha finished",
+          changeSummary: "add alpha.txt",
+        }),
       );
       return fakeTurnResult(req);
     },
@@ -128,6 +132,7 @@ function scriptFinishedRelaunch(harness: FakeHarness, worktree: string): void {
     (req, ctx) => {
       ctx.writeOutcome(
         outcome({
+          ending: { ending: "integrate" },
           summary: "alpha approved",
           verdict: "approve",
           changeSummary: "add alpha.txt",
@@ -197,7 +202,7 @@ describe("an operator abort commits the turn and ends its record", () => {
         expect(implAfter).toHaveLength(2);
         expect(implAfter[0]!.stop).toEqual({ kind: "cancelled" });
         expect(implAfter[0]!.commit).toBe(impl[0]!.commit);
-        expect(implAfter[1]!.outcome?.status).toBe("done");
+        expect(implAfter[1]!.outcome?.ending).toEqual({ ending: "integrate" });
         expect(commitRecords(after).map((record) => record.commit)).toContain(
           implAfter[1]!.commit,
         );
@@ -232,6 +237,7 @@ describe("an operator abort commits the turn and ends its record", () => {
           );
           ctx.writeOutcome(
             outcome({
+              ending: { ending: "integrate" },
               summary: "delivered before the abort",
               changeSummary: "add partial.txt",
             }),
@@ -256,7 +262,7 @@ describe("an operator abort commits the turn and ends its record", () => {
           (record) => record.slug === "a" && record.step === "implement",
         );
         expect(implement?.endedAt).toBeDefined();
-        expect(implement?.outcome?.status).toBe("done");
+        expect(implement?.outcome?.ending).toEqual({ ending: "integrate" });
         expect(implement?.commit).toBeDefined();
         expect(
           repo

@@ -19,7 +19,11 @@ describe("review adjudication", () => {
           (req, ctx) => {
             fs.writeFileSync(path.join(req.cwd!, "task.txt"), "v1\n", "utf8");
             ctx.writeOutcome(
-              outcome({ summary: "v1", changeSummary: "add task.txt" }),
+              outcome({
+                ending: { ending: "integrate" },
+                summary: "v1",
+                changeSummary: "add task.txt",
+              }),
             );
             return fakeTurnResult(req);
           },
@@ -29,6 +33,7 @@ describe("review adjudication", () => {
           (req, ctx) => {
             ctx.writeOutcome(
               outcome({
+                ending: { ending: "integrate" },
                 summary: "1. task.txt:1 must say v2",
                 verdict: "changes",
                 changeSummary: "request v2",
@@ -47,6 +52,7 @@ describe("review adjudication", () => {
             fs.writeFileSync(path.join(req.cwd!, "task.txt"), "v2\n", "utf8");
             ctx.writeOutcome(
               outcome({
+                ending: { ending: "integrate" },
                 summary: "raised to v2",
                 changeSummary: "update task.txt to v2",
                 replies: [{ finding: 1, reply: "raised to v2" }],
@@ -60,6 +66,7 @@ describe("review adjudication", () => {
           (req, ctx) => {
             ctx.writeOutcome(
               outcome({
+                ending: { ending: "integrate" },
                 summary: "1. task.txt:1 still reads v2",
                 verdict: "changes",
                 changeSummary: "flag v2 finding",
@@ -77,6 +84,7 @@ describe("review adjudication", () => {
             );
             ctx.writeOutcome(
               outcome({
+                ending: { ending: "integrate" },
                 summary: "finding discarded",
                 verdict: "approve",
                 changeSummary: "approve task.txt v2",
@@ -125,6 +133,7 @@ describe("review adjudication", () => {
               );
               ctx.writeOutcome(
                 outcome({
+                  ending: { ending: "integrate" },
                   summary: version,
                   changeSummary: `write task.txt ${version}`,
                 }),
@@ -137,6 +146,7 @@ describe("review adjudication", () => {
             (req, ctx) => {
               ctx.writeOutcome(
                 outcome({
+                  ending: { ending: "integrate" },
                   summary: finding,
                   verdict: "changes",
                   changeSummary: `request ${
@@ -153,6 +163,7 @@ describe("review adjudication", () => {
               expect(promptWithFolder(req)).toContain(finding);
               ctx.writeOutcome(
                 outcome({
+                  ending: { ending: "integrate" },
                   summary: "the work must not ship",
                   verdict: "reject",
                   changeSummary: `reject ${version}`,

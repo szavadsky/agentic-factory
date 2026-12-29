@@ -75,16 +75,23 @@ function registerStandaloneUpscopePart1(): void {
       harness.script((req, ctx) => {
         fs.writeFileSync(path.join(req.cwd!, "solo.txt"), "v1\n", "utf8");
         ctx.writeOutcome(
-          outcome({ summary: "implemented", changeSummary: "add solo.txt" }),
+          outcome({
+            ending: { ending: "integrate" },
+            summary: "implemented",
+            changeSummary: "add solo.txt",
+          }),
         );
         return fakeTurnResult(req);
       });
       harness.script((req, ctx) => {
         ctx.writeOutcome(
           outcome({
+            ending: {
+              ending: "integrate",
+              upscope: "needs an architect: two services, not one",
+            },
             summary: "needs an architect: two services, not one",
             verdict: "approve",
-            upscope: "yes",
             changeSummary: "upscope needed",
           }),
         );
@@ -142,7 +149,7 @@ function registerStandaloneUpscopePart1(): void {
   });
 }
 function registerGateFlakeReRunPart2(): void {
-  it("sends a still-red gate to the decider with no gate-flake record", async () => {
+  it("sends a still-red gate to the settler with no gate-flake record", async () => {
     const green = makeGateProbe("factory-flake-");
     const red = makeGateProbe("factory-flake-");
     const { repo, goal } = setupFlowRepo({
@@ -156,7 +163,11 @@ function registerGateFlakeReRunPart2(): void {
       harness.script((req, ctx) => {
         fs.writeFileSync(path.join(req.cwd!, "task.txt"), "v1\n", "utf8");
         ctx.writeOutcome(
-          outcome({ summary: "v1", changeSummary: "add task.txt" }),
+          outcome({
+            ending: { ending: "integrate" },
+            summary: "v1",
+            changeSummary: "add task.txt",
+          }),
         );
         return fakeTurnResult(req);
       });
@@ -170,7 +181,7 @@ function registerGateFlakeReRunPart2(): void {
         step: "implement",
         round: 1,
       });
-      expect(after.phase).toBe("decide");
+      expect(after.phase).toBe("stopped-task-settler");
       expect(after.round).toBe(1);
       expect(after.gateFix).toBeUndefined();
       expect(after.pendingSignal).toEqual({
@@ -209,7 +220,11 @@ function registerGateFlakeReRunPart3(): void {
       harness.script((req, ctx) => {
         fs.writeFileSync(path.join(req.cwd!, "task.txt"), "v1\n", "utf8");
         ctx.writeOutcome(
-          outcome({ summary: "v1", changeSummary: "add task.txt" }),
+          outcome({
+            ending: { ending: "integrate" },
+            summary: "v1",
+            changeSummary: "add task.txt",
+          }),
         );
         return fakeTurnResult(req);
       });
@@ -217,20 +232,25 @@ function registerGateFlakeReRunPart3(): void {
         (req, ctx) => {
           ctx.writeOutcome(
             outcome({
+              ending: { ending: "integrate" },
               summary: "unit is broken by the task",
               verdict: "changes",
             }),
           );
           return fakeTurnResult(req);
         },
-        { when: whenTurn({ step: "decide" }) },
+        { when: whenTurn({ step: "stopped-task-settler" }) },
       );
       let fixPrompt = "";
       harness.script((req, ctx) => {
         fixPrompt = promptWithFolder(req);
         fs.writeFileSync(path.join(req.cwd!, "task.txt"), "v2\n", "utf8");
         ctx.writeOutcome(
-          outcome({ summary: "v2", changeSummary: "update task.txt" }),
+          outcome({
+            ending: { ending: "integrate" },
+            summary: "v2",
+            changeSummary: "update task.txt",
+          }),
         );
         return fakeTurnResult(req);
       });
@@ -244,7 +264,7 @@ function registerGateFlakeReRunPart3(): void {
         step: "implement",
         round: 1,
       });
-      expect(after.phase).toBe("decide");
+      expect(after.phase).toBe("stopped-task-settler");
       expect(after.gateFix).toBeUndefined();
 
       const records = await runtime.store.listRecords();
@@ -260,7 +280,7 @@ function registerGateFlakeReRunPart3(): void {
       const decided = await driveAction(runtime, file, {
         kind: "step",
         slug: "task",
-        step: "decide",
+        step: "stopped-task-settler",
         round: 1,
       });
       expect(decided.phase).toBe("implement");

@@ -99,6 +99,22 @@ export function miniPackage(options: { turbo?: boolean } = {}): string {
     fs.mkdirSync(path.dirname(path.join(pkg, file)), { recursive: true });
     fs.writeFileSync(path.join(pkg, file), content);
   }
+  fs.copyFileSync(
+    path.join(REAL, "config", "process.yaml"),
+    path.join(pkg, "config", "process.yaml"),
+  );
+  const softwarePrompt = path.join(
+    pkg,
+    "prompts",
+    "include",
+    "project-type",
+    "software.md",
+  );
+  fs.mkdirSync(path.dirname(softwarePrompt), { recursive: true });
+  fs.copyFileSync(
+    path.join(REAL, "prompts", "include", "project-type", "software.md"),
+    softwarePrompt,
+  );
   return pkg;
 }
 
@@ -136,13 +152,10 @@ export function wrapperEnv(
   cache: string,
   junit: string,
   conditions?: string,
-  slotDir?: string,
+  leaseDb?: string,
 ): NodeJS.ProcessEnv {
   const env = { ...process.env };
-  if (slotDir) {
-    delete env.FACTORY_TEST_SLOT_HELD;
-    env.FACTORY_TEST_SLOT_DIR = slotDir;
-  }
+  if (leaseDb) env.FACTORY_LEASE_DB = leaseDb;
   delete env.FACTORY_GATE_CPUS;
   delete env.FACTORY_TREE_ROOT;
   delete env.FACTORY_FLAKE_PATH;
@@ -170,13 +183,13 @@ export function cached(
   cache: string,
   junit: string,
   conditions?: string,
-  slotDir?: string,
+  leaseDb?: string,
 ): CachedRun {
   const result = spawnSync(process.execPath, wrapperArgs(suite), {
     windowsHide: true,
     cwd: pkg,
     encoding: "utf8",
-    env: wrapperEnv(cache, junit, conditions, slotDir),
+    env: wrapperEnv(cache, junit, conditions, leaseDb),
   });
   return {
     code: result.status ?? -1,

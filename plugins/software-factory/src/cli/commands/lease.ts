@@ -13,15 +13,24 @@ import {
 } from "../../core/lease-store.js";
 import { MACHINE_LEASE_SCOPE } from "../../core/lease-store-queue.js";
 import type {
+  AcquireLeaseOptions,
   LeaseRequest,
   LeaseResourceMinimum,
   LeaseSemaphoreConflict,
   LeaseSemaphoreRequest,
 } from "../../core/lease-store-types.js";
+import {
+  LEASE_PRIORITY_ENV,
+  leasePriorityFromEnv,
+} from "../../core/lease-priority.js";
 import { logger } from "../../core/logger.js";
 import { hostOs } from "../../core/os/index.js";
+import type { Os } from "../../core/os/types.js";
 import { loadConfigs, resolveLaunchTarget } from "../../kernel/config.js";
 import { configuredSemaphoreLease } from "../../kernel/semaphore-leases.js";
+import { gateLeaseRequest } from "../../kernel/gate-lease-request.js";
+import { gateCpuShareFor } from "../../kernel/gates-cpus.js";
+import { GATE_CPUS_ENV } from "../../core/test-workers.js";
 import type { ConfigBundle } from "../../kernel/types.js";
 import type { CliDeps, ParsedArgs } from "../dispatch/types.js";
 import { runCommandUnderLease, signalExitCode } from "./lease-run.js";
@@ -29,7 +38,8 @@ import { runCommandUnderLease, signalExitCode } from "./lease-run.js";
 export { LEASE_WAIT_TIMEOUT_EXIT_CODE };
 
 const DEFAULT_WAIT_MS = 300_000;
-const DEFAULT_PRIORITY = 0;
+/** An infra fault, as for a refused tests gate: the command ran unprotected. */
+const LEASE_LOST_EXIT_CODE = 126;
 const ABORT_SIGNALS: readonly NodeJS.Signals[] = [
   "SIGINT",
   "SIGTERM",
@@ -96,17 +106,51 @@ function parseExplicitSemaphore(
   };
 }
 
-function buildLeaseRequest(
-  parsed: ParsedArgs,
-  subcommand: string,
-): LeaseRequest {
-  const specs = parsed.semaphores;
-  if (!specs || specs.length === 0) {
-    throw new Error(`lease ${subcommand} requires at least one --semaphore`);
-  }
+function semaphoreKeyOf(request: LeaseSemaphoreRequest): string {
+  return `${request.scope ?? MACHINE_LEASE_SCOPE}\0${request.name}`;
+}
 
-  let loaded: { configs: ConfigBundle; repoRoot: string } | undefined;
-  const loadOnce = () => {
+type AcquiredLease = Awaited<ReturnType<typeof acquireLease>>;
+
+function leaseCpusEnv(
+  request: LeaseRequest,
+  lease: AcquiredLease,
+): Record<string, string | undefined> {
+  const max = request.semaphores.reduce(
+    (largest, semaphore) => Math.max(largest, semaphore.max),
+    0,
+  );
+  const computed = gateCpuShareFor(request.minimum, max);
+  const inherited = process.env[GATE_CPUS_ENV];
+  const inheritedNumber =
+    inherited !== undefined && inherited.trim() !== ""
+      ? Number(inherited)
+      : undefined;
+  const cap =
+    inheritedNumber !== undefined && Number.isFinite(inheritedNumber)
+      ? inheritedNumber
+      : undefined;
+  const covered =
+    Boolean(lease.nested) || (lease.lineageTokens?.length ?? 0) > 1;
+  const share =
+    computed === undefined
+      ? covered
+        ? inherited
+        : undefined
+      : covered && cap !== undefined
+        ? String(Math.min(cap, computed))
+        : String(computed);
+  return { [GATE_CPUS_ENV]: share };
+}
+
+interface LoadedConfigs {
+  configs: ConfigBundle;
+  repoRoot: string;
+}
+
+function createConfigLoader(parsed: ParsedArgs): () => LoadedConfigs {
+  let loaded: LoadedConfigs | undefined;
+  return () => {
     if (loaded === undefined) {
       const target = resolveLaunchTarget(parsed.repo);
       loaded = {
@@ -116,10 +160,52 @@ function buildLeaseRequest(
     }
     return loaded;
   };
+}
 
-  const semaphores: LeaseSemaphoreRequest[] = specs.map((raw) => {
+function withScope(
+  request: LeaseSemaphoreRequest,
+  parsed: ParsedArgs,
+): LeaseSemaphoreRequest {
+  return {
+    ...request,
+    scope: resolveScope(
+      parsed.scope,
+      parsed.repo,
+      request.scope ?? MACHINE_LEASE_SCOPE,
+    ),
+  };
+}
+
+function addGateSemaphores(
+  parsed: ParsedArgs,
+  loadOnce: () => LoadedConfigs,
+  byKey: Map<string, LeaseSemaphoreRequest>,
+): LeaseResourceMinimum | undefined {
+  if (parsed.gate === undefined) return undefined;
+  const { configs, repoRoot } = loadOnce();
+  const gate = gateLeaseRequest(configs, repoRoot, parsed.gate);
+  if (gate === undefined) {
+    throw new Error(`unknown gate "${parsed.gate}" in ${repoRoot}`);
+  }
+  for (const request of gate.semaphores) {
+    byKey.set(semaphoreKeyOf(request), request);
+  }
+  return gate.minimum;
+}
+
+function addExplicitSemaphores(
+  specs: readonly string[],
+  parsed: ParsedArgs,
+  loadOnce: () => LoadedConfigs,
+  byKey: Map<string, LeaseSemaphoreRequest>,
+): void {
+  for (const raw of specs) {
     const spec = raw.trim();
-    if (spec.includes("=")) return parseExplicitSemaphore(spec, parsed);
+    if (spec.includes("=")) {
+      const explicit = parseExplicitSemaphore(spec, parsed);
+      byKey.set(semaphoreKeyOf(explicit), explicit);
+      continue;
+    }
     if (!spec) {
       throw new Error("--semaphore requires <name[=max]>");
     }
@@ -130,17 +216,25 @@ function buildLeaseRequest(
         `semaphore "${spec}" is not declared in config for ${repoRoot}; pass --semaphore ${spec}=<max> or declare it in repo/process/run config`,
       );
     }
-    return {
-      ...found,
-      scope: resolveScope(
-        parsed.scope,
-        parsed.repo,
-        found.scope ?? MACHINE_LEASE_SCOPE,
-      ),
-    };
-  });
+    const scoped = withScope(found, parsed);
+    byKey.set(semaphoreKeyOf(scoped), scoped);
+  }
+}
 
-  const minimum: LeaseResourceMinimum = {};
+function buildLeaseRequest(
+  parsed: ParsedArgs,
+  subcommand: string,
+): LeaseRequest {
+  const specs = parsed.semaphores ?? [];
+  if (specs.length === 0 && parsed.gate === undefined) {
+    throw new Error(`lease ${subcommand} requires --gate or --semaphore`);
+  }
+  const loadOnce = createConfigLoader(parsed);
+  const byKey = new Map<string, LeaseSemaphoreRequest>();
+  const gateMinimum = addGateSemaphores(parsed, loadOnce, byKey);
+  addExplicitSemaphores(specs, parsed, loadOnce, byKey);
+
+  const minimum: LeaseResourceMinimum = { ...(gateMinimum ?? {}) };
   if (parsed.minCores !== undefined) minimum.cores = parsed.minCores;
   if (parsed.minMemoryMb !== undefined) minimum.memoryMb = parsed.minMemoryMb;
   if (parsed.minCpuPercent !== undefined) {
@@ -148,9 +242,9 @@ function buildLeaseRequest(
   }
 
   return {
-    semaphores,
+    semaphores: [...byKey.values()],
     ...(Object.keys(minimum).length > 0 ? { minimum } : {}),
-    priority: parsed.priority ?? DEFAULT_PRIORITY,
+    ...(parsed.priority !== undefined ? { priority: parsed.priority } : {}),
     waitLimitMs: parsed.waitMs ?? DEFAULT_WAIT_MS,
   };
 }
@@ -160,6 +254,7 @@ async function acquireWithSignalAbort(
   ownerPid: number,
   inheritable: boolean,
   writeLeaseFile: boolean,
+  lifetime: Pick<AcquireLeaseOptions, "heartbeatTtlMs" | "onLeaseLost">,
 ) {
   const controller = new AbortController();
   let interruptedBy: NodeJS.Signals | undefined;
@@ -179,10 +274,16 @@ async function acquireWithSignalAbort(
       signal: controller.signal,
       inheritable,
       writeLeaseFile,
+      ...lifetime,
       onConflict: (conflicts) => {
         logger.warn(formatConflictWarning(conflicts));
       },
     });
+    // A signal after the grant aborts nothing inside `acquireLease`.
+    if (interruptedBy !== undefined) {
+      await lease.release();
+      return { kind: "aborted" as const, signal: interruptedBy };
+    }
     return { kind: "ok" as const, lease };
   } catch (err) {
     if (err instanceof LeaseWaitTimeoutError) {
@@ -207,18 +308,36 @@ async function leaseRun(parsed: ParsedArgs): Promise<number> {
     throw new Error("lease run requires a command after --");
   }
   const request = buildLeaseRequest(parsed, "run");
+  const priority = request.priority ?? leasePriorityFromEnv(process.env);
+  const lost = new AbortController();
   const acquired = await acquireWithSignalAbort(
     request,
     process.pid,
     true,
     true,
+    {
+      onLeaseLost: (error) => {
+        logger.error(`Error: ${error.message}; stopping the command (infra)`);
+        lost.abort();
+      },
+    },
   );
   if (acquired.kind === "timeout") return LEASE_WAIT_TIMEOUT_EXIT_CODE;
   if (acquired.kind === "aborted") return signalExitCode(acquired.signal);
 
   const lease = acquired.lease;
   try {
-    return await runCommandUnderLease(executable, argv.slice(1), lease);
+    const code = await runCommandUnderLease(
+      executable,
+      argv.slice(1),
+      lease,
+      {
+        ...leaseCpusEnv(request, lease),
+        [LEASE_PRIORITY_ENV]: String(priority),
+      },
+      lost.signal,
+    );
+    return lost.signal.aborted ? LEASE_LOST_EXIT_CODE : code;
   } finally {
     await lease.release();
   }
@@ -229,8 +348,16 @@ async function leaseRun(parsed: ParsedArgs): Promise<number> {
  * subshell that exits with the substitution (macOS `sh` always does), so climb
  * while the caller is a fork of its parent: the same command line.
  */
-function scriptOwnerPid(callerPid: number): number {
-  const os = hostOs();
+export function scriptOwnerPid(
+  callerPid: number,
+  os: Pick<Os, "platform" | "processes" | "processLineage"> = hostOs(),
+): number {
+  if (os.platform === "windows") {
+    // `bun add -g` installs a factory.exe that runs the CLI as its child and
+    // exits with it, so the script is the launcher's parent.
+    const caller = os.processes()?.find((row) => row.pid === callerPid);
+    return caller?.name === "factory.exe" ? caller.ppid : callerPid;
+  }
   let pid = callerPid;
   let own = os.processLineage(pid);
   while (own !== undefined && own.ppid > 1) {
@@ -252,8 +379,16 @@ async function leaseAcquire(
     );
   }
   const request = buildLeaseRequest(parsed, "acquire");
+  const priority = request.priority ?? leasePriorityFromEnv(process.env);
   const owner = scriptOwnerPid(callerPid);
-  const acquired = await acquireWithSignalAbort(request, owner, true, false);
+  const acquired = await acquireWithSignalAbort(
+    request,
+    owner,
+    true,
+    false,
+    // Script-form CLI exits before the caller finishes, so no handle can renew a heartbeat.
+    { heartbeatTtlMs: false },
+  );
   if (acquired.kind === "timeout") return LEASE_WAIT_TIMEOUT_EXIT_CODE;
   if (acquired.kind === "aborted") return signalExitCode(acquired.signal);
 
@@ -264,6 +399,7 @@ async function leaseAcquire(
       JSON.stringify({
         id: lease.id,
         ownerPid: lease.ownerPid,
+        priority,
         semaphores: lease.semaphores,
         ...(lease.minimum !== undefined ? { minimum: lease.minimum } : {}),
         grantedAt: lease.grantedAt,

@@ -143,7 +143,6 @@ describe("tests runner host speed", () => {
         FACTORY_SUITE_TIMEOUT_SEC: "30",
         FACTORY_TIMEOUT_ATTEMPTS: undefined,
         [GATE_DEADLINE_ENV]: undefined,
-        FACTORY_TEST_SLOT_HELD: "1",
         [HOST_SPEED_PATH_ENV]: speedPath,
       },
     });
@@ -249,7 +248,6 @@ describe("tests runner host speed", () => {
           FACTORY_RUN_CONDITIONS_PATH: undefined,
           FACTORY_SUITE_TIMEOUT_SEC: "30",
           [GATE_DEADLINE_ENV]: undefined,
-          FACTORY_TEST_SLOT_HELD: "1",
           [HOST_SPEED_PATH_ENV]: badSpeedPath,
         },
       },

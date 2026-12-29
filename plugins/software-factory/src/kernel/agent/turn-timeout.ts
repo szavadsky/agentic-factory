@@ -35,6 +35,30 @@ export function liveSettleTimeoutStop(graceMs: number): Stop {
   };
 }
 
+function wallTimeoutStop(
+  abortMs: number,
+  lastNote: string | undefined,
+  capped: boolean,
+  declaredBoundMs: number | undefined,
+): Stop {
+  const base = timeoutTierDetails("abort", abortMs);
+  const suffix: string[] = [];
+  if (lastNote) suffix.push(`probe: ${lastNote}`);
+  if (declaredBoundMs !== undefined) {
+    suffix.push(`declared wait bound ${declaredBoundMs}ms`);
+  } else if (capped) {
+    suffix.push(`wall capped at ${2 * abortMs}ms`);
+  }
+  if (suffix.length === 0) {
+    return { kind: "infra", cause: "timeout", details: base };
+  }
+  return {
+    kind: "infra",
+    cause: "timeout",
+    details: `${base} (${suffix.join("; ")})`,
+  };
+}
+
 /**
  * Runs one harness turn under the request's abort bound. When the bound fires
  * the harness child is aborted so it cannot write past the bound, and the race
@@ -51,9 +75,11 @@ export function liveSettleTimeoutStop(graceMs: number): Stop {
  * The wall follows the adapter's reported abort deadline (the `onDeadline`
  * upcall): each report re-arms the wall to the reported deadline plus the
  * settle grace so the adapter's precise stop wins the race,
- * hard-capped at 2 x abortMs of active run time. The wall never shortens;
- * late reports after the turn ended are ignored. The synthesized stop names
- * the abort tier, the last probe note and the cap when it cut the wall.
+ * hard-capped at 2 x abortMs of active run time. Reports with a declared
+ * wait allowance (`declaredWait`) may extend past that cap to the declared
+ * wait bound. The wall never shortens; late reports after the turn ended are
+ * ignored. The synthesized stop names the abort tier, the last probe note,
+ * and the declared wait bound or the cap when it cut the wall.
  */
 export async function turnWithTimeout(
   harness: Harness,
@@ -68,20 +94,7 @@ export async function turnWithTimeout(
   let cancelWall: (() => void) | undefined;
   let lastNote: string | undefined;
   let capped = false;
-  const wallStop = (): Stop => {
-    const base = timeoutTierDetails("abort", abortMs);
-    const suffix: string[] = [];
-    if (lastNote) suffix.push(`probe: ${lastNote}`);
-    if (capped) suffix.push(`wall capped at ${2 * abortMs}ms`);
-    if (suffix.length === 0) {
-      return { kind: "infra", cause: "timeout", details: base };
-    }
-    return {
-      kind: "infra",
-      cause: "timeout",
-      details: `${base} (${suffix.join("; ")})`,
-    };
-  };
+  let declaredBoundMs: number | undefined;
   const controller = new AbortController();
   let settled = false;
   const streamedAttempts: TurnAttempt[] = [];
@@ -94,7 +107,7 @@ export async function turnWithTimeout(
     cancelWall?.();
     if (Number.isFinite(wallLimitActiveMs)) {
       cancelWall = armRunDeadline(meter, wallLimitActiveMs, () =>
-        end(wallStop()),
+        end(wallTimeoutStop(abortMs, lastNote, capped, declaredBoundMs)),
       );
     }
   };
@@ -119,19 +132,29 @@ export async function turnWithTimeout(
       if (settled || ended) return;
       if (abortMs <= 0) return;
       if (event.note !== undefined) lastNote = event.note;
-      const offset = event.deadlineMs + graceMs - Date.now();
+      const active = meter.activeMs();
+      const now = Date.now();
+      const offset = event.deadlineMs + graceMs - now;
       if (!Number.isFinite(offset)) {
         request.onDeadline?.(event);
         return;
       }
-      let next = meter.activeMs() + Math.max(0, offset);
-      if (next > capActiveMs) {
-        next = capActiveMs;
-        capped = true;
-      }
+      let next = active + Math.max(0, offset);
+      const declared = event.declaredWait === true;
+      const clamped = !declared && next > capActiveMs;
+      if (clamped) next = capActiveMs;
       request.onDeadline?.(event);
       if (next <= wallLimitActiveMs) return;
       wallLimitActiveMs = next;
+      if (declared) {
+        declaredBoundMs = Math.round(
+          active + Math.max(0, event.deadlineMs - now),
+        );
+        capped = false;
+      } else {
+        declaredBoundMs = undefined;
+        if (clamped) capped = true;
+      }
       armWall();
     },
   };

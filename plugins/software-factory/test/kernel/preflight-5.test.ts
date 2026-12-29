@@ -149,7 +149,7 @@ function registerPreFlightPart39(): void {
     }
   });
 
-  it("refuses session and worktree roots inside the repository", async () => {
+  it("refuses a worktree root inside the repository", async () => {
     const f = await preflightFixture(
       RUN_HEAD_NO_HIGHEST +
         "sessions: { dir: .factory/sessions, keepRuns: 2, retention: short }\nworktreeRoot: .factory/worktrees\nrecords: { dir: RECORDS_DIR }\n",
@@ -157,8 +157,8 @@ function registerPreFlightPart39(): void {
     try {
       const err = await preflightRefusal(f.input);
       const keys = err.findings.map((x) => x.key);
-      expect(keys).toContain("sessions.dir");
       expect(keys).toContain("worktreeRoot");
+      expect(keys).not.toContain("sessions.dir");
       expect(err.report).toContain("must be outside the repository");
     } finally {
       f.repo.cleanup();

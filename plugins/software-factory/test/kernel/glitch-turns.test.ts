@@ -268,7 +268,7 @@ const reviewChanges = (seq: number, round: number): StepRecord =>
     round,
     tree: `tree-${round}`,
     outcome: {
-      status: "done",
+      ending: { ending: "integrate" },
       summary: `1. finding ${round}`,
       concerns: [],
       forward: [],
@@ -302,7 +302,7 @@ function registerFallbackLaunchPart(): void {
         tree: "tree-2",
         attempts: fallbackAttempts,
         outcome: {
-          status: "done",
+          ending: { ending: "integrate" },
           summary: "1. finding 2",
           concerns: [],
           forward: [],
@@ -324,7 +324,7 @@ function registerFallbackLaunchPart(): void {
       [...records, reviewChanges(4, 4)],
       flow,
     );
-    expect(lastCall.phase).toBe("decide");
+    expect(lastCall.phase).toBe("stopped-task-settler");
     expect(lastCall.park).toBeUndefined();
     expect(lastCall.pendingSignal?.kind).toBe("invalid-outcome");
   });

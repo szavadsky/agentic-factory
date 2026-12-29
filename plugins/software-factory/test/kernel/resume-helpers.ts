@@ -139,7 +139,11 @@ export function scriptInterruptedFirstLaunch(
   first.script((req, ctx) => {
     fs.writeFileSync(path.join(req.cwd!, "alpha.txt"), "alpha\n", "utf8");
     ctx.writeOutcome(
-      outcome({ summary: "alpha added", changeSummary: "add alpha.txt" }),
+      outcome({
+        ending: { ending: "integrate" },
+        summary: "alpha added",
+        changeSummary: "add alpha.txt",
+      }),
     );
     return fakeTurnResult(req);
   });
@@ -147,6 +151,7 @@ export function scriptInterruptedFirstLaunch(
     controller.handleSignal("SIGINT");
     ctx.writeOutcome(
       outcome({
+        ending: { ending: "integrate" },
         summary: "alpha approved",
         verdict: "approve",
         changeSummary: "add alpha.txt",
@@ -248,7 +253,11 @@ export async function drainedAfterAlpha(): Promise<{
     first.script((req, ctx) => {
       fs.writeFileSync(path.join(req.cwd!, "alpha.txt"), "alpha\n", "utf8");
       ctx.writeOutcome(
-        outcome({ summary: "alpha added", changeSummary: "add alpha.txt" }),
+        outcome({
+          ending: { ending: "integrate" },
+          summary: "alpha added",
+          changeSummary: "add alpha.txt",
+        }),
       );
       return fakeTurnResult(req);
     });
@@ -256,6 +265,7 @@ export async function drainedAfterAlpha(): Promise<{
       controller.handleSignal("SIGINT");
       ctx.writeOutcome(
         outcome({
+          ending: { ending: "integrate" },
           summary: "alpha approved",
           verdict: "approve",
           changeSummary: "add alpha.txt",

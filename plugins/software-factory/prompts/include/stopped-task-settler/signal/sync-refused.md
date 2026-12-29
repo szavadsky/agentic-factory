@@ -1,0 +1,1 @@
+- `sync-refused`: git refused to merge the goal head into the task branch because the worktree already carries unmerged entries or conflict markers; the refusal is the evidence.

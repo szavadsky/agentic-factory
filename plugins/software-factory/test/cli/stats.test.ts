@@ -58,7 +58,10 @@ describe("factory stats", () => {
         },
         {
           usage: usageCosting(0, 7, 3),
-          outcome: outcome({ verdict: "approve" }),
+          outcome: outcome({
+            ending: { ending: "integrate" },
+            verdict: "approve",
+          }),
         },
       );
 
@@ -86,7 +89,10 @@ describe("factory stats", () => {
         },
         {
           usage: usageCosting(0.1, 10, 5),
-          outcome: outcome({ summary: "done" }),
+          outcome: outcome({
+            ending: { ending: "integrate" },
+            summary: "done",
+          }),
         },
       );
 

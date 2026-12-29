@@ -1,9 +1,9 @@
-import { statedWaitMs } from "./stated-wait.js";
 import type {
   AttemptOutput,
   FallbackResult,
   RetryPolicy,
 } from "./fallback-types.js";
+import { statedWaitMs } from "./stated-wait.js";
 import type { ModelRef, PoolLatch, Stop, TurnAttempt } from "./types.js";
 
 export type {
@@ -29,7 +29,8 @@ const DEFAULT_RETRY_POLICY: RetryPolicy = {
 
 /**
  * Provider-side trouble a wait outlasts is an outage: quota and pool
- * exhaustion, saturation, transport loss, auth and unavailable. Readiness
+ * exhaustion, saturation, transport loss, auth, unavailable and a lease wait
+ * that outlived its limit. Readiness
  * timeouts wait too: the provider never became ready, so waiting out the
  * startup is the remedy. Overflow, a bare timeout, crash, glitch, protocol
  * and killed are not.
@@ -40,12 +41,25 @@ export function isOutageCause(cause: string): boolean {
     cause === "rate" ||
     cause === "network" ||
     cause === "auth" ||
-    cause === "unavailable"
+    cause === "unavailable" ||
+    cause === "lease-wait"
   );
 }
 
 /** Readiness timeout details: the provider never became ready to take the turn. */
 const READINESS_TIMEOUT = /readiness|\bready\b/i;
+
+/** Auth stop details indicating the operator must log back in; waiting does not cure it. */
+const LOGGED_OUT_PATTERN =
+  /logged\s+out|not\s+logged\s+in|log\s+in\s+again|re-?authenticate|sign\s+in\s+again|please\s+(?:log|sign)\s+in|auth(?:entication)?\s+(?:expired|required)|session\s+expired|run\s+.*\blogin\b/i;
+
+/** True when auth-stop text indicates a logged-out account rather than a transient outage. */
+export function isLoggedOutText(text: string | undefined): boolean {
+  return text !== undefined && LOGGED_OUT_PATTERN.test(text);
+}
+
+/** Response timeout details: a silent turn ended before responding. */
+const RESPONSE_TIMEOUT = /^response timeout \d+ms exceeded\b/i;
 
 /** Whether an infra fault (cause plus optional details) is an outage. */
 export function isOutageFault(cause: string, details?: string): boolean {
@@ -64,13 +78,30 @@ export function isReadinessTimeout(stop: Stop | undefined): boolean {
   );
 }
 
+/** Whether a stop is a response timeout rather than a bare/no-progress/abort timeout. */
+export function isResponseTimeout(stop: Stop | undefined): boolean {
+  return (
+    stop?.kind === "infra" &&
+    stop.cause === "timeout" &&
+    RESPONSE_TIMEOUT.test(stop.details ?? "")
+  );
+}
+
 /** Whether a stop is an outage eligible to wait and retry. */
 export function isOutageStop(stop: Stop | undefined): boolean {
   return stop?.kind === "infra" && isOutageFault(stop.cause, stop.details);
 }
 
+/** Whether one leg retries in place; logged-out auth falls through to the chain and the kernel's ladder check. */
 export function isRetryableInfra(stop: Stop): boolean {
-  return isOutageStop(stop);
+  if (
+    stop.kind === "infra" &&
+    stop.cause === "auth" &&
+    isLoggedOutText(stop.details)
+  ) {
+    return false;
+  }
+  return isOutageStop(stop) || isResponseTimeout(stop);
 }
 
 /**

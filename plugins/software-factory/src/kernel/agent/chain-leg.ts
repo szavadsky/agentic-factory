@@ -10,6 +10,7 @@ import {
 } from "../flow-context.js";
 import type { TierSlotUse } from "../flow-types.js";
 import { hasStopFile } from "../launch-bounds.js";
+import { hasOwnerOnlyFault } from "../owner-only-faults.js";
 import {
   type PoolReset,
   poolExhausted,
@@ -100,7 +101,7 @@ export function releaseAbandonedProbes(
  * Revalidates a gate after its semaphore slot was obtained: another leg may
  * have latched the pool or tier while this one waited.
  */
-function gateStillLive(
+export function gateStillLive(
   runtime: KernelRuntime,
   spec: AgentTurnSpec,
   tier: Tier,
@@ -193,7 +194,7 @@ export function chainStop(
   spec: AgentTurnSpec,
 ): "stop" | "abort" | undefined {
   if (waitSignalOf(spec)?.aborted) return "abort";
-  if (hasStopFile(runtime)) return "stop";
+  if (hasStopFile(runtime) || hasOwnerOnlyFault(runtime)) return "stop";
   return undefined;
 }
 

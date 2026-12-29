@@ -215,6 +215,7 @@ async function holdsSteerPMTurnUntilMergeReleasesPart1(
       fs.writeFileSync(path.join(req.cwd!, `${slug}.txt`), `${slug}\n`, "utf8");
       ctx.writeOutcome(
         outcome({
+          ending: { ending: "integrate" },
           summary: `${slug} implemented`,
           changeSummary: `add ${slug}.txt`,
         }),
@@ -251,6 +252,7 @@ async function holdsSteerPMTurnUntilMergeReleasesPart2(
     (req, ctx) => {
       ctx.writeOutcome(
         outcome({
+          ending: { ending: "integrate" },
           summary: "approved",
           verdict: "approve",
           changeSummary: "approve change",

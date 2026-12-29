@@ -9,9 +9,11 @@ function fencedYamlBlocks(text: string): string[] {
   );
 }
 
-/** The outcome examples of a render: fenced blocks that start with `status`. */
+/** The outcome examples of a render: fenced blocks that declare `status` or `ending`. */
 export function outcomeBlocks(text: string): string[] {
-  return fencedYamlBlocks(text).filter((block) => /^status:/m.test(block));
+  return fencedYamlBlocks(text).filter((block) =>
+    /^(?:status|ending):/m.test(block),
+  );
 }
 
 /**
@@ -29,17 +31,17 @@ export function writeRecordOutcome(
   fs.mkdirSync(sibling, { recursive: true });
   fs.writeFileSync(
     path.join(sibling, "started.yaml"),
-    "seq: 1\niteration: 1\nstep: review\nround: 1\nactor: agent\n",
+    "seq: 1\niteration: 1\nslug: alpha\nstep: review\nround: 1\nactor: agent\n",
   );
   fs.writeFileSync(
     path.join(sibling, "outcome.yaml"),
-    "status: done\nsummary: seed\nverdict: approve\nconcerns: [{kind: debt, text: shim in the writer}]\n",
+    "ending:\n  ending: integrate\nsummary: seed\nverdict: approve\nconcerns: [{kind: debt, text: shim in the writer}]\n",
   );
   const record = path.join(records, `00002-i1-alpha-${step}-r1`);
   fs.mkdirSync(record, { recursive: true });
   fs.writeFileSync(
     path.join(record, "started.yaml"),
-    `seq: 2\niteration: 1\nstep: ${step}\nround: 1\nactor: agent\n`,
+    `seq: 2\niteration: 1\nslug: alpha\nstep: ${step}\nround: 1\nactor: agent\n`,
   );
   const file = path.join(record, "outcome.yaml");
   fs.writeFileSync(file, block);

@@ -16,24 +16,28 @@ import {
   phaseAfter,
   sameFailingSet,
 } from "./derive-task-facts.js";
-import type {
-  PendingChecks,
-  ReduceContext,
-  ReduceState,
-} from "./derive-types.js";
+import { hasOutcomeDecision } from "./task-ending.js";
 import {
   clearEmptyFixStreak,
   raisePendingSignal,
   raiseVerdictEditIfLanding,
   setPark,
 } from "./derive-task-state.js";
-import { attributedFailures, isInfraCheck } from "./gates.js";
+import type {
+  PendingChecks,
+  ReduceContext,
+  ReduceState,
+} from "./derive-types.js";
 import {
   gateAdjudicationCoverage,
   latestGateAdjudications,
   legacyGateFixFollows,
 } from "./gate-adjudication.js";
-import { isDecideStep } from "./pending-signal.js";
+import { attributedFailures, isInfraCheck } from "./gates.js";
+import {
+  isStoppedTaskSettlerStep,
+  SYNC_REFUSED_EVIDENCE_PREFIX,
+} from "./pending-signal.js";
 import { checksFixLimit, isLastChecksFixCall } from "./review.js";
 import type { StepRecord } from "./types.js";
 
@@ -65,7 +69,7 @@ export function applyChecks(
   if (
     state.pendingChecks &&
     rec.ok !== true &&
-    !rec.outcome?.status &&
+    !hasOutcomeDecision(rec.outcome) &&
     isTimeoutOrCrashStop(rec.stop)
   ) {
     if (!isRecoverySealedCrash(rec))
@@ -158,7 +162,7 @@ function settleUncoveredRedChecks(
   if (coverage?.covered) return false;
   // An infra-adjudicated red (its cleared stamp survives on the checks
   // record) already has its handling — the fallback fix turn — and never
-  // reaches the decider.
+  // reaches the settler.
   const infraAdjudicated = red.every((check) => {
     const details = check.details;
     return (
@@ -197,7 +201,7 @@ function settleRedChecks(
   state.gateFixCount += 1;
   if (state.gateFixCount > checksFixLimit(context.flow)) {
     // The fix rounds are spent and the task checks are still red: the branch
-    // sits on a red base. The decider accepts the red, grants one more fix or
+    // sits on a red base. The settler accepts the red, grants one more fix or
     // parks; the kernel no longer parks on its own count.
     const spent = state.gateFixCount - 1;
     raiseRedChecksSignal(
@@ -236,7 +240,7 @@ export function applyScriptFailure(
   const timeoutOrCrash = isTimeoutOrCrashStop(stop);
   if (
     !timeoutOrCrash ||
-    rec.outcome?.status ||
+    hasOutcomeDecision(rec.outcome) ||
     isRecoverySealedCrash(rec) ||
     !context.flowIndex.has(rec.step)
   )
@@ -266,7 +270,7 @@ export function recordStepCrashRepeat(
   }
   state.turns += 1;
   if (state.infraRepeatCount < 2) return;
-  if (isDecideStep(step)) {
+  if (isStoppedTaskSettlerStep(step)) {
     // The deciding agent itself stopped twice: keep the signal it owed for the
     // PM instead of redispatching the same turn forever.
     setPark(
@@ -274,7 +278,7 @@ export function recordStepCrashRepeat(
       rec,
       makeCause(
         state.pendingSignal?.kind ?? "infra",
-        `${state.pendingSignal?.evidence ?? infraDetail(stop)}; the decide turn stopped twice`,
+        `${state.pendingSignal?.evidence ?? infraDetail(stop)}; the settler turn stopped twice`,
       ),
     );
     return;
@@ -299,7 +303,7 @@ function infraDetail(stop: StepRecord["stop"]): string {
  * A pre-check or pre-turn sync conflict hands the flow one extra dev turn
  * instead of parking: the merge stays in flight in the same worktree, the
  * phase restarts at the first productive step, and the flow re-gates and
- * re-reviews the merged tree after that turn. A decide signal is paused so
+ * re-reviews the merged tree after that turn. A settler signal is paused so
  * the extra turn runs first; its turn's end restores the signal.
  */
 export function applySyncConflict(
@@ -308,11 +312,31 @@ export function applySyncConflict(
   rec: StepRecord,
 ): void {
   const cause = rec.cause;
-  if (rec.ok !== false || cause?.kind !== "base-conflict") return;
+  if (rec.ok !== false) return;
+  if (cause?.kind === "conflict") {
+    if (state.terminal || state.park) return;
+    const evidence = `${SYNC_REFUSED_EVIDENCE_PREFIX}${cause.detail}`;
+    if (state.pendingSignal) {
+      state.pendingSignal = {
+        ...state.pendingSignal,
+        evidence: `${state.pendingSignal.evidence}; ${evidence}`,
+      };
+    } else {
+      raisePendingSignal(
+        state,
+        { kind: "conflict", evidence },
+        isStoppedTaskSettlerStep(state.phase)
+          ? { kind: "past-step", index: state.stepIndex }
+          : { kind: "retry-step", step: state.phase },
+      );
+    }
+    return;
+  }
+  if (cause?.kind !== "base-conflict") return;
   if (state.terminal || state.park) return;
   if (state.pendingSignal?.kind === "conflict") {
     // The extra turn resolves the very merge this signal raised; its normal
-    // continuation is the signal's own resume, not another decide call.
+    // continuation is the signal's own resume, not another settler call.
     state.pendingSignal = null;
     state.signalResume = null;
   } else if (state.pendingSignal && state.syncSignal === undefined) {

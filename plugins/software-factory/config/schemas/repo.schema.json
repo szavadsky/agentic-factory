@@ -126,6 +126,25 @@
               "minLength": 1
             }
           },
+          "minimum": {
+            "type": "object",
+            "properties": {
+              "cores": {
+                "type": "number",
+                "minimum": 0
+              },
+              "memoryMb": {
+                "type": "number",
+                "minimum": 0
+              },
+              "cpuPercent": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 100
+              }
+            },
+            "additionalProperties": false
+          },
           "timeoutSec": {
             "type": "number"
           },
@@ -310,7 +329,10 @@
           "integration-moved",
           "budget",
           "steer",
+          "already-done",
           "blocked",
+          "moot",
+          "do-not-integrate",
           "failed",
           "refused",
           "invalid-outcome",

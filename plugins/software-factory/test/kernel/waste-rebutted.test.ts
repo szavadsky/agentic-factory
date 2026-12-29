@@ -44,6 +44,7 @@ function changeRequestRecords(
     }),
     taskTurn(2, "review", 1, {
       outcome: outcome({
+        ending: { ending: "integrate" },
         verdict: "changes",
         summary: "add a regression test",
       }),

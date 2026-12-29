@@ -1,3 +1,4 @@
+import { AcquireAborted } from "../core/semaphores.js";
 import path from "node:path";
 import { ensureWorktreeSetup } from "../core/checks/setup.js";
 import type { CheckResult } from "../core/checks/types.js";
@@ -7,7 +8,6 @@ import { LEASE_WAIT_TIMEOUT_EXIT_CODE } from "../core/lease-store.js";
 import type { HostPlatform } from "../core/os/types.js";
 import type { ProcessResult } from "../core/proc.js";
 import type { RunBudget } from "../core/run-budget-types.js";
-import { AcquireTimeoutError } from "../core/semaphores.js";
 import { errorMessage } from "../core/text.js";
 import { resetBaselineWorktree } from "./baseline-reuse.js";
 import { gateLoadOf } from "./gate-load.js";
@@ -20,8 +20,12 @@ import {
   runDeclaredGate,
 } from "./gates.js";
 import { gateStartCause } from "./gates-normalise.js";
+import { isDiskFullGate } from "./infra-gates.js";
 import { semaphoresFor } from "./semaphores.js";
 import { configuredSemaphoreLease } from "./semaphore-leases.js";
+import { gateLeaseRequest } from "./gate-lease-request.js";
+import { GateLeaseWaitError } from "./gate-lease-wait-error.js";
+import { MERGE_LEASE_PRIORITY } from "./next.js";
 import type { ConfigBundle, GateConfig } from "./types.js";
 
 /** A check that could not run; `checkBase` refuses to record it as red. */
@@ -77,6 +81,14 @@ function gateCheck(
       check.details,
     );
   }
+  if (isDiskFullGate(check)) {
+    return infra(
+      gate.id,
+      `disk full: ${check.summary}`,
+      check.output,
+      check.details,
+    );
+  }
   return check;
 }
 
@@ -88,6 +100,7 @@ export async function runBaseGates(
   commit: string,
   mergeFrom?: string,
   platform?: HostPlatform,
+  signal?: AbortSignal,
 ): Promise<CheckResult[]> {
   if (gates.length === 0 && configs.repo.setup.length === 0) return [];
   const root = path.resolve(repoRoot);
@@ -138,17 +151,20 @@ export async function runBaseGates(
           dir,
           gate,
           semaphores,
-          undefined,
+          signal,
           undefined,
           gateOsForPlatform(platform),
           undefined,
-          gateLease,
+          gateLeaseRequest(configs, repoRoot, gate.id) ?? gateLease,
+          MERGE_LEASE_PRIORITY,
         );
+        // An aborted command says nothing about the base; record no verdict.
+        if (signal?.aborted) throw new AcquireAborted();
         checks.push(
           gateCheck(gate, run.res, run.check, platform, run.runBudget),
         );
       } catch (err) {
-        if (err instanceof AcquireTimeoutError) {
+        if (err instanceof GateLeaseWaitError) {
           checks.push(infra(gate.id, errorMessage(err)));
           continue;
         }

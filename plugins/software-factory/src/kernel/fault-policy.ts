@@ -4,9 +4,11 @@
  * consult the infra agent once after three identical faults, then mark that
  * leg, gate or step down with a single operator message. All waits go through
  * `waitInfraBackoff` so total infra waiting per launch stays bounded by config.
+ * Gate streaks and down marks persist under the goal's records root so three
+ * identical gate timeouts or host kills reach one consult across relaunches.
  */
 import { logger } from "../core/logger.js";
-import type { TurnAttempt } from "../harness/types.js";
+import type { Harness, ModelRef, TurnAttempt } from "../harness/types.js";
 import { classifyInfraFault } from "./fault-class.js";
 import type {
   EmptyDeliveryResult,
@@ -16,6 +18,11 @@ import type {
   FaultTarget,
   MarkedDownFault,
 } from "./fault-policy-types.js";
+import { loadGateFaultState, saveGateFaultState } from "./gate-fault-store.js";
+import type {
+  PersistedGateFaultDown,
+  PersistedGateFaultStreak,
+} from "./gate-fault-store-types.js";
 import { normaliseGateStartCause } from "./infra-fingerprint.js";
 import { latchFailedTier, tierKey } from "./tier-latch.js";
 import type { TierLeg } from "./tier-latch-types.js";
@@ -66,6 +73,68 @@ interface FaultLedger {
 }
 
 const ledgersByRuntime = new WeakMap<KernelRuntime, FaultLedger>();
+const GATE_TARGET_PREFIX = "gate|";
+
+function gateRecordsDir(runtime: KernelRuntime): string | undefined {
+  return runtime.paths?.recordsDir || undefined;
+}
+
+/** Loads persisted gate streaks and down marks the first time a runtime touches the ledger. */
+function hydrateGateFaults(runtime: KernelRuntime, ledger: FaultLedger): void {
+  const recordsDir = gateRecordsDir(runtime);
+  if (!recordsDir) return;
+  const stored = loadGateFaultState(recordsDir);
+  for (const entry of stored.streaks) {
+    ledger.streaks.set(targetId("gate", entry.target), {
+      signature: entry.signature,
+      count: entry.count,
+      consulted: entry.consulted,
+      consulting: false,
+    });
+  }
+  for (const entry of stored.down) {
+    const id = targetId("gate", entry.target);
+    ledger.down.set(id, {
+      kind: "gate",
+      target: entry.target,
+      signature: entry.signature,
+      reason: entry.reason,
+      at: entry.at,
+    });
+    ledger.notified.add(id);
+  }
+}
+
+/**
+ * Snapshots the gate subset of the ledger. A consult-in-flight streak keeps its
+ * last settled count here, so a crash mid-consult re-consults instead of
+ * marking down without one.
+ */
+function persistGateFaults(runtime: KernelRuntime, ledger: FaultLedger): void {
+  const recordsDir = gateRecordsDir(runtime);
+  if (!recordsDir) return;
+  const streaks: PersistedGateFaultStreak[] = [];
+  for (const [id, streak] of ledger.streaks) {
+    if (!id.startsWith(GATE_TARGET_PREFIX) || streak.consulting) continue;
+    streaks.push({
+      target: id.slice(GATE_TARGET_PREFIX.length),
+      signature: streak.signature,
+      count: streak.count,
+      consulted: streak.consulted,
+    });
+  }
+  const down: PersistedGateFaultDown[] = [];
+  for (const entry of ledger.down.values()) {
+    if (entry.kind !== "gate") continue;
+    down.push({
+      target: entry.target,
+      signature: entry.signature,
+      reason: entry.reason,
+      at: entry.at,
+    });
+  }
+  saveGateFaultState(recordsDir, { version: 1, streaks, down });
+}
 
 function ledgerOf(runtime: KernelRuntime): FaultLedger {
   let ledger = ledgersByRuntime.get(runtime);
@@ -77,6 +146,7 @@ function ledgerOf(runtime: KernelRuntime): FaultLedger {
       notified: new Set(),
       emptyDeliveries: new Map(),
     };
+    hydrateGateFaults(runtime, ledger);
     ledgersByRuntime.set(runtime, ledger);
   }
   return ledger;
@@ -136,6 +206,16 @@ export function setupFaultTarget(
   return commands.length > 0 ? commands.join(" && ") : "setup";
 }
 
+/** Canonical target id for a harness+model auth probe within a launch. */
+export function probeFaultTarget(
+  harness: Harness | string,
+  model: ModelRef | string,
+): string {
+  const harnessId = typeof harness === "string" ? harness : harness.id;
+  const modelId = typeof model === "string" ? model : model.id;
+  return `${harnessId}\u0000${modelId}`;
+}
+
 /**
  * Whether a dispatch fault cause is eligible for bounded growing-pause retries
  * inside a wave: provider outages plus setup failures.
@@ -148,8 +228,10 @@ export function isRetryableFaultCause(cause: string): boolean {
 }
 
 /**
- * Marks a leg, gate, setup step, or probe down for the rest of this launch and
- * emits exactly one operator message. Returns true only on the first notice.
+ * Marks a leg, gate, setup step, or probe down and emits exactly one operator
+ * message. Returns true only on the first notice. Gate marks survive relaunches
+ * until the gate recovers or an infra fix resets them; other marks stay
+ * launch-scoped.
  */
 export function markFaultDown(
   runtime: KernelRuntime,
@@ -175,18 +257,21 @@ export function markFaultDown(
   logger.warn(
     `[factory] fault policy: marked ${fault.kind} "${fault.target}" down for this launch (${reason})`,
   );
+  if (fault.kind === "gate") persistGateFaults(runtime, ledger);
   return true;
 }
 
-/** True when a leg, gate, setup step, or probe has been marked down for this launch. */
+/**
+ * True when a leg, gate, setup step, or probe has been marked down. Gate marks
+ * survive relaunches until the gate recovers or an infra fix resets them; other
+ * marks stay launch-scoped.
+ */
 export function isFaultDown(
   runtime: KernelRuntime,
   kind: FaultKind,
   target: string,
 ): boolean {
-  return (
-    ledgersByRuntime.get(runtime)?.down.has(targetId(kind, target)) === true
-  );
+  return ledgerOf(runtime).down.has(targetId(kind, target));
 }
 
 /**
@@ -219,6 +304,7 @@ export function recordFault(
   }
   streak.count += 1;
   if (streak.count < FAULT_INFRA_AGENT_THRESHOLD) {
+    if (fault.kind === "gate") persistGateFaults(runtime, ledger);
     return {
       action: "retry",
       delayMs: faultRetryDelayMs(runtime, streak.count - 1),
@@ -263,14 +349,17 @@ export function finishFaultConsult(
   if (!ledger) return;
   const id = targetId(kind, target);
   const streak = ledger.streaks.get(id);
+  let changed = false;
   if (streak?.consulting) {
     streak.consulting = false;
+    changed = true;
     if (outcome === "cancelled") {
       streak.consulted = false;
       streak.count = Math.max(0, FAULT_INFRA_AGENT_THRESHOLD - 1);
     }
   }
   settleConsult(ledger, id, outcome);
+  if (changed && kind === "gate") persistGateFaults(runtime, ledger);
 }
 
 /** Clears the active consecutive-fault streak after a target succeeds. */
@@ -283,7 +372,37 @@ export function clearFaultTarget(
   if (!ledger) return;
   const id = targetId(kind, target);
   if (ledger.streaks.get(id)?.consulting) return;
-  ledger.streaks.delete(id);
+  const deleted = ledger.streaks.delete(id);
+  if (deleted && kind === "gate") persistGateFaults(runtime, ledger);
+}
+
+/**
+ * Clears gate fault streaks and down marks involving any recovered gate name.
+ * Multi-gate timeout/kill streaks are keyed by their comma-joined target, so
+ * recovery is matched on the same target identity rather than one exact name.
+ */
+export function clearGateFaults(
+  runtime: KernelRuntime,
+  recovered: ReadonlySet<string>,
+): void {
+  if (recovered.size === 0) return;
+  const ledger = ledgerOf(runtime);
+  let changed = false;
+  for (const [id, streak] of [...ledger.streaks]) {
+    if (!id.startsWith(GATE_TARGET_PREFIX) || streak.consulting) continue;
+    const names = id.slice(GATE_TARGET_PREFIX.length).split(",");
+    if (!names.some((name) => recovered.has(name))) continue;
+    ledger.streaks.delete(id);
+    changed = true;
+  }
+  for (const [id, entry] of [...ledger.down]) {
+    if (entry.kind !== "gate") continue;
+    if (!entry.target.split(",").some((name) => recovered.has(name))) continue;
+    ledger.down.delete(id);
+    ledger.notified.delete(id);
+    changed = true;
+  }
+  if (changed) persistGateFaults(runtime, ledger);
 }
 
 /** Clears both the streak and down mark after an infra agent fix prescribed retry. */
@@ -299,6 +418,7 @@ export function resetFaultAfterFix(
   ledger.down.delete(id);
   ledger.notified.delete(id);
   settleConsult(ledger, id, "fixed");
+  if (kind === "gate") persistGateFaults(runtime, ledger);
 }
 
 /**

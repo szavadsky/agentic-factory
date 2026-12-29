@@ -1,6 +1,6 @@
 /**
  * A fix round after an earlier upscope raise carries that raise: the prompt
- * names the latest open raise's round and summary and keeps `status: upscope`
+ * names the latest open raise's round and summary and keeps `ending.upscope`
  * for the part still outside the seam, so answering the findings does not drop
  * the remainder the landing round files.
  */
@@ -19,7 +19,7 @@ const RE_RAISE = "the sibling repo seam stays open";
 function implement(
   seq: number,
   round: number,
-  status: "done" | "upscope",
+  upscope: string | undefined,
   summary: string,
   revision = 0,
 ): StepRecord {
@@ -28,7 +28,10 @@ function implement(
     step: "implement",
     round,
     revision,
-    outcome: outcome({ status, summary }),
+    outcome: outcome({
+      ending: { ending: "integrate", ...(upscope ? { upscope } : {}) },
+      summary,
+    }),
   });
 }
 
@@ -38,6 +41,7 @@ function reviewChanges(seq: number, round: number): StepRecord {
     step: "review",
     round,
     outcome: outcome({
+      ending: { ending: "integrate" },
       summary: "1. solo.txt must say v2",
       verdict: "changes",
     }),
@@ -81,22 +85,22 @@ async function build(
 describe("fix-round upscope carry", () => {
   it("gives the fix round the earlier raise and the upscope rule", async () => {
     const { vars, prompt } = await build(
-      [implement(1, 1, "upscope", RAISE), reviewChanges(2, 1)],
+      [implement(1, 1, RAISE, RAISE), reviewChanges(2, 1)],
       2,
     );
     expect(vars.upscope_raise).toBe(`round 1: ${RAISE}`);
     expect(prompt).toContain(`- open upscope raise: round 1: ${RAISE}`);
     expect(prompt).toContain(
-      "keep `status: upscope` for the part still outside the seam",
+      "keep `ending.upscope` set for the part still outside the seam",
     );
   });
 
   it("gives the round after a re-raise the latest raise", async () => {
     const { vars, prompt } = await build(
       [
-        implement(1, 1, "upscope", RAISE),
+        implement(1, 1, RAISE, RAISE),
         reviewChanges(2, 1),
-        implement(3, 2, "upscope", RE_RAISE),
+        implement(3, 2, RE_RAISE, RE_RAISE),
         reviewChanges(4, 2),
       ],
       3,
@@ -107,7 +111,10 @@ describe("fix-round upscope carry", () => {
 
   it("gives a slug that never raised none", async () => {
     const { vars, prompt } = await build(
-      [implement(1, 1, "done", "delivered in the seam"), reviewChanges(2, 1)],
+      [
+        implement(1, 1, undefined, "delivered in the seam"),
+        reviewChanges(2, 1),
+      ],
       2,
     );
     expect(vars.upscope_raise).toBe("");
@@ -117,9 +124,9 @@ describe("fix-round upscope carry", () => {
   it("gives no raise once a later round completed it", async () => {
     const { vars, prompt } = await build(
       [
-        implement(1, 1, "upscope", RAISE),
+        implement(1, 1, RAISE, RAISE),
         reviewChanges(2, 1),
-        implement(3, 2, "done", "second seam delivered"),
+        implement(3, 2, undefined, "second seam delivered"),
         reviewChanges(4, 2),
       ],
       3,
@@ -136,7 +143,7 @@ describe("fix-round upscope carry", () => {
       outcome: outcome({ summary: "synced the goal head" }),
     });
     const { vars } = await build(
-      [implement(1, 1, "upscope", RAISE), reviewChanges(2, 1), resolved],
+      [implement(1, 1, RAISE, RAISE), reviewChanges(2, 1), resolved],
       3,
     );
     expect(vars.upscope_raise).toBe(`round 1: ${RAISE}`);
@@ -151,7 +158,7 @@ describe("fix-round upscope carry", () => {
       actor: "script",
     });
     const { vars } = await build(
-      [implement(1, 1, "upscope", RAISE, 0), parked],
+      [implement(1, 1, RAISE, RAISE, 0), parked],
       2,
       1,
     );
@@ -167,7 +174,7 @@ describe("fix-round upscope carry", () => {
       actor: "script",
     });
     const { vars } = await build(
-      [implement(1, 1, "upscope", RAISE, 1), otherPark],
+      [implement(1, 1, RAISE, RAISE, 1), otherPark],
       2,
       1,
     );

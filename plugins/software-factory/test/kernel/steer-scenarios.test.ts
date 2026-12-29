@@ -31,7 +31,7 @@ import {
   writeHold,
   writePlan,
 } from "./steer-helpers.js";
-import { outcome } from "./test-env.js";
+import { outcome, integrated } from "./test-env.js";
 import { promptWithFolder } from "./launch-folder-helpers.js";
 /** Where the steer lands relative to the run it interrupts. */
 type Arrival = "before-plan" | "architect" | "in-flight";
@@ -95,7 +95,7 @@ function scriptTaskTurns(harness: FakeHarness): void {
       const slug = fakeTurnIdentity(req).slug!;
       fs.writeFileSync(path.join(req.cwd!, `${slug}.txt`), `${slug}\n`, "utf8");
       ctx.writeOutcome(
-        outcome({
+        integrated({
           summary: `${slug} implemented`,
           changeSummary: `add ${slug}.txt`,
         }),
@@ -107,7 +107,7 @@ function scriptTaskTurns(harness: FakeHarness): void {
   harness.script(
     (req, ctx) => {
       ctx.writeOutcome(
-        outcome({
+        integrated({
           summary: "approved",
           verdict: "approve",
           changeSummary: "approve change",
@@ -129,7 +129,7 @@ function steerDropper(
     await postSteer(runtime.store, "s1", steer);
     fs.writeFileSync(path.join(req.cwd!, `${slug}.txt`), `${slug}\n`, "utf8");
     ctx.writeOutcome(
-      outcome({
+      integrated({
         summary: `${slug} implemented`,
         changeSummary: `add ${slug}.txt`,
       }),

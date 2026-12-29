@@ -10,6 +10,7 @@
 
 import os from "node:os";
 import path from "node:path";
+import { currentLeaseEnv } from "./lease-context.js";
 import { SEAM_ENV, seamMarker } from "./seam-marker.js";
 import type { ChildEnvOptions } from "./types.js";
 
@@ -24,6 +25,8 @@ export function childEnv(
     if (value === undefined) continue;
     env[name] = value;
   }
+  for (const [name, value] of Object.entries(currentLeaseEnv()))
+    env[name] = value;
   for (const [name, value] of Object.entries(options.set ?? {})) {
     if (value === undefined) {
       delete env[name];

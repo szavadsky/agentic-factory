@@ -315,7 +315,7 @@ export async function seedApprovedReview(
     {
       ok: true,
       outcome: {
-        status: "done",
+        ending: { ending: "integrate" },
         summary: "approved",
         verdict: "approve",
         concerns: [],

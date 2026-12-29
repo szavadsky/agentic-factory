@@ -71,7 +71,7 @@ async function writeSplitCostGoal(
     {
       usage: usageCosting(0.25, 0, 0),
       outcome: {
-        status: "done",
+        ending: { ending: "integrate" },
         summary: "implemented",
         concerns: [],
         forward: [],
@@ -85,7 +85,7 @@ async function writeSplitCostGoal(
     {
       usage: SILENT,
       outcome: {
-        status: "done",
+        ending: { ending: "integrate" },
         verdict: "approve",
         summary: "reviewed",
         concerns: [],
@@ -99,7 +99,7 @@ async function writeSplitCostGoal(
     {
       usage: SILENT,
       outcome: {
-        status: "done",
+        ending: { ending: "integrate" },
         verdict: "approve",
         summary: "reviewed again",
         concerns: [],
@@ -112,7 +112,7 @@ async function writeSplitCostGoal(
     {
       usage: SILENT,
       outcome: {
-        status: "done",
+        ending: { ending: "integrate" },
         summary: "checked",
         concerns: [],
         forward: [],

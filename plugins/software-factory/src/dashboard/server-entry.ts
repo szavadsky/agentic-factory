@@ -11,6 +11,7 @@ interface ServerCliArgs {
   goal: string;
   goalDir: string;
   recordsDir: string;
+  sessionsDir?: string;
   host?: string;
   portMin?: number;
   portMax?: number;
@@ -24,19 +25,47 @@ function parsePort(flag: string, value: string): number {
   return n;
 }
 
+type StringArgKey = "goal" | "goalDir" | "recordsDir" | "sessionsDir" | "host";
+type PortArgKey = "portMin" | "portMax";
+
+const STRING_FLAGS = new Map<string, StringArgKey>([
+  ["--goal", "goal"],
+  ["--goal-dir", "goalDir"],
+  ["--records-dir", "recordsDir"],
+  ["--sessions-dir", "sessionsDir"],
+  ["--host", "host"],
+]);
+
+const PORT_FLAGS = new Map<string, PortArgKey>([
+  ["--port-min", "portMin"],
+  ["--port-max", "portMax"],
+]);
+
+function applyArg(
+  values: Partial<ServerCliArgs>,
+  flag: string,
+  next: string,
+): void {
+  const stringKey = STRING_FLAGS.get(flag);
+  if (stringKey !== undefined) {
+    values[stringKey] = next;
+    return;
+  }
+  const portKey = PORT_FLAGS.get(flag);
+  if (portKey !== undefined) {
+    values[portKey] = parsePort(flag, next);
+    return;
+  }
+  throw new Error(`unknown argument: ${flag}`);
+}
+
 function parseArgs(argv: readonly string[]): ServerCliArgs {
   const values: Partial<ServerCliArgs> = {};
   for (let i = 0; i < argv.length; i++) {
     const flag = argv[i] ?? "";
     const next = argv[++i];
     if (next === undefined) throw new Error(`${flag} requires a value`);
-    if (flag === "--goal") values.goal = next;
-    else if (flag === "--goal-dir") values.goalDir = next;
-    else if (flag === "--records-dir") values.recordsDir = next;
-    else if (flag === "--host") values.host = next;
-    else if (flag === "--port-min") values.portMin = parsePort(flag, next);
-    else if (flag === "--port-max") values.portMax = parsePort(flag, next);
-    else throw new Error(`unknown argument: ${flag}`);
+    applyArg(values, flag, next);
   }
   if (!values.goal || !values.goalDir || !values.recordsDir) {
     throw new Error(
@@ -63,6 +92,9 @@ async function main(): Promise<void> {
     goal: args.goal,
     goalDir: args.goalDir,
     recordsDir: args.recordsDir,
+    ...(args.sessionsDir !== undefined
+      ? { sessionsDir: args.sessionsDir }
+      : {}),
     config: {
       ...(args.host !== undefined ? { host: args.host } : {}),
       ...(args.portMin !== undefined ? { portMin: args.portMin } : {}),

@@ -41,7 +41,7 @@ function deliver(fake: FakeHarness, summary: string): void {
     fs.writeFileSync(
       file,
       JSON.stringify({
-        status: "done",
+        ending: { ending: "integrate" },
         summary,
         concerns: [],
         forward: [],

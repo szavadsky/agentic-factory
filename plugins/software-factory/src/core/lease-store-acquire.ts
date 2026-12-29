@@ -12,6 +12,8 @@ import {
 import { findCoveringLeases } from "./lease-store-nested.js";
 import { tryGrantQueue } from "./lease-store-queue.js";
 import type {
+  DeadLease,
+  JoinableLease,
   LeaseOsProbes,
   LeaseRequest,
   LeaseResourceMinimum,
@@ -45,11 +47,117 @@ function remainingResourceMinimum(
   return hasResourceMinimum(remaining) ? remaining : undefined;
 }
 
+function sameSemaphores(
+  rows: readonly {
+    scope: string;
+    name: string;
+    max: number;
+    declared_in: string;
+    all_slots: number;
+  }[],
+  semaphores: readonly NormalizedSemaphore[],
+): boolean {
+  if (rows.length !== semaphores.length) return false;
+  const byKey = new Map(rows.map((row) => [`${row.scope}\0${row.name}`, row]));
+  for (const sem of semaphores) {
+    const row = byKey.get(`${sem.scope}\0${sem.name}`);
+    if (
+      row === undefined ||
+      row.max !== sem.max ||
+      row.declared_in !== sem.declaredIn ||
+      (sem.allSlots && row.all_slots !== 1)
+    ) {
+      return false;
+    }
+  }
+  return true;
+}
+
+function minimumCovers(
+  row: {
+    min_cores: number | null;
+    min_memory_mb: number | null;
+    min_cpu_percent: number | null;
+  },
+  minimum: LeaseResourceMinimum | undefined,
+): boolean {
+  if (minimum === undefined) return true;
+  return (
+    (row.min_cores ?? 0) >= (minimum.cores ?? 0) &&
+    (row.min_memory_mb ?? 0) >= (minimum.memoryMb ?? 0) &&
+    (row.min_cpu_percent ?? 0) >= (minimum.cpuPercent ?? 0)
+  );
+}
+
+function findJoinableLease(
+  db: Database,
+  input: {
+    ownerPid: number;
+    ownerStartTime: string | undefined;
+    ownerBootId: string | undefined;
+    ownerPidNs: string | undefined;
+    semaphores: readonly NormalizedSemaphore[];
+    minimum: LeaseResourceMinimum | undefined;
+  },
+): JoinableLease | undefined {
+  const rows = db
+    .query<
+      {
+        id: number;
+        token: string;
+        state: "waiting" | "held";
+        enqueued_at: number;
+        granted_at: number | null;
+        min_cores: number | null;
+        min_memory_mb: number | null;
+        min_cpu_percent: number | null;
+      },
+      [number, string | null, string | null, string | null]
+    >(
+      `SELECT id, token, state, enqueued_at, granted_at,
+              min_cores, min_memory_mb, min_cpu_percent
+         FROM leases
+        WHERE owner_pid = ? AND owner_start_time IS ? AND owner_boot_id IS ?
+          AND pid_ns IS ? AND token IS NOT NULL
+        ORDER BY id ASC`,
+    )
+    .all(
+      input.ownerPid,
+      input.ownerStartTime ?? null,
+      input.ownerBootId ?? null,
+      input.ownerPidNs ?? null,
+    );
+  const semStmt = db.query<
+    {
+      scope: string;
+      name: string;
+      max: number;
+      declared_in: string;
+      all_slots: number;
+    },
+    [number]
+  >(
+    "SELECT scope, name, max, declared_in, all_slots FROM lease_semaphores WHERE lease_id = ?",
+  );
+  for (const row of rows) {
+    if (!sameSemaphores(semStmt.all(row.id), input.semaphores)) continue;
+    if (!minimumCovers(row, input.minimum)) continue;
+    return {
+      id: row.id,
+      token: row.token,
+      state: row.state,
+      enqueuedAt: row.enqueued_at,
+      grantedAt: row.granted_at,
+    };
+  }
+  return undefined;
+}
+
 /** Plans an acquire inside its transaction: passthrough when fully covered, else insert and try to grant. */
 export function planInitialLease(
   tx: Database,
   input: {
-    request: LeaseRequest;
+    request: LeaseRequest & { priority: number };
     semaphores: readonly NormalizedSemaphore[];
     ownerPid: number;
     ownerStartTime: string | undefined;
@@ -60,8 +168,10 @@ export function planInitialLease(
     enqueuedAt: number;
     skipLimit: number;
     os: LeaseOsProbes;
-    deadLeaseIds: readonly number[];
+    deadLeaseIds: readonly DeadLease[];
     initialResources: MachineResourceSnapshot | undefined;
+    joinOwner?: boolean;
+    heartbeatTtlMs?: number | undefined;
   },
 ) {
   const {
@@ -78,6 +188,8 @@ export function planInitialLease(
     os,
     deadLeaseIds,
     initialResources,
+    joinOwner,
+    heartbeatTtlMs,
   } = input;
 
   deleteLeaseRows(tx, deadLeaseIds);
@@ -87,12 +199,12 @@ export function planInitialLease(
     currentPidNs: ownerPidNs,
     os,
   });
-  const covered = semaphores.filter((sem) =>
-    covering.coveredKeys.has(semaphoreKey(sem.scope, sem.name)),
-  );
-  const missing = semaphores.filter(
-    (sem) => !covering.coveredKeys.has(semaphoreKey(sem.scope, sem.name)),
-  );
+  const isCovered = (sem: NormalizedSemaphore): boolean => {
+    const key = semaphoreKey(sem.scope, sem.name);
+    return covering.coveredKeys.has(key);
+  };
+  const covered = semaphores.filter(isCovered);
+  const missing = semaphores.filter((sem) => !isCovered(sem));
   const effectiveMinimum = remainingResourceMinimum(
     request.minimum,
     covering.coveringReserved,
@@ -104,11 +216,32 @@ export function planInitialLease(
   ) {
     return {
       ownRow: false as const,
+      joined: undefined,
       covering,
       covered,
       missing,
       minimum: effectiveMinimum,
     };
+  }
+  if (joinOwner === true) {
+    const joined = findJoinableLease(tx, {
+      ownerPid,
+      ownerStartTime,
+      ownerBootId,
+      ownerPidNs,
+      semaphores: missing,
+      minimum: effectiveMinimum,
+    });
+    if (joined !== undefined) {
+      return {
+        ownRow: false as const,
+        joined,
+        covering,
+        covered,
+        missing,
+        minimum: effectiveMinimum,
+      };
+    }
   }
   const token = randomUUID();
   const id = insertWaitingLease(tx, {
@@ -123,6 +256,9 @@ export function planInitialLease(
     waitLimitMs: request.waitLimitMs,
     minimum: effectiveMinimum,
     semaphores: missing,
+    ...(heartbeatTtlMs !== undefined
+      ? { heartbeatAt: enqueuedAt, expiresAt: enqueuedAt + heartbeatTtlMs }
+      : {}),
   });
   const conflicts = relevantConflicts(
     tryGrantQueue(tx, enqueuedAt, skipLimit, id, initialResources),

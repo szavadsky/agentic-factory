@@ -14,7 +14,7 @@ import {
   INFRA_REDISPATCH_DELAYS_MS,
   runDispatch,
 } from "../../src/kernel/dispatch.js";
-import { DECIDE_STEP } from "../../src/kernel/pending-signal.js";
+import { STOPPED_TASK_SETTLER_STEP } from "../../src/kernel/pending-signal.js";
 import type { KernelRuntime } from "../../src/kernel/types.js";
 import { ensureTaskWorktree } from "../../src/kernel/worktree.js";
 import { noBound } from "../helpers/consult-bound.js";
@@ -36,6 +36,7 @@ import {
   whenTurn,
   writeTask,
 } from "./s2-helpers.js";
+import { approver } from "./saga-helpers.js";
 import { outcome } from "./test-env.js";
 
 /** Scripts implement+review for two slugs; each writes the same conflicted file. */
@@ -50,6 +51,7 @@ function scriptConflictPair(harness: FakeHarness): void {
         );
         ctx.writeOutcome(
           outcome({
+            ending: { ending: "integrate" },
             summary: `${slug} side`,
             changeSummary: "write conflict.txt",
           }),
@@ -58,19 +60,9 @@ function scriptConflictPair(harness: FakeHarness): void {
       },
       { when: whenTurn({ slug, step: "implement" }) },
     );
-    harness.script(
-      (req, ctx) => {
-        ctx.writeOutcome(
-          outcome({
-            summary: "approved",
-            verdict: "approve",
-            changeSummary: "write conflict.txt",
-          }),
-        );
-        return fakeTurnResult(req);
-      },
-      { when: whenTurn({ slug, step: "review" }) },
-    );
+    harness.script(approver("write conflict.txt"), {
+      when: whenTurn({ slug, step: "review" }),
+    });
   }
 }
 
@@ -320,6 +312,7 @@ async function secondConflictScope(
       );
       ctx.writeOutcome(
         outcome({
+          ending: { ending: "integrate" },
           summary: `implement turn ${implementTurns}`,
           changeSummary: "update conflict.txt",
         }),
@@ -332,6 +325,7 @@ async function secondConflictScope(
     (req, ctx) => {
       ctx.writeOutcome(
         outcome({
+          ending: { ending: "integrate" },
           summary: "approved",
           verdict: "approve",
           changeSummary: "update conflict.txt",
@@ -348,7 +342,11 @@ async function secondConflictScope(
         "resolved\n",
         "utf8",
       );
-      ctx.writeOutcome(outcome({ summary: "resolved the first head" }));
+      ctx.writeOutcome(
+        outcome({
+          summary: "resolved the first head",
+        }),
+      );
       return fakeTurnResult(req);
     },
     { when: whenTurn({ step: "resolve" }) },
@@ -375,7 +373,9 @@ async function secondConflictScope(
   // The second conflict surfaced at the next verdict turn's pre-turn sync and
   // went to one dev turn; the resolve step ran only for the first merge.
   expect(
-    records.filter((r) => r.slug === "task" && r.step === DECIDE_STEP),
+    records.filter(
+      (r) => r.slug === "task" && r.step === STOPPED_TASK_SETTLER_STEP,
+    ),
   ).toHaveLength(0);
   expect(
     records.filter(

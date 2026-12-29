@@ -1,8 +1,9 @@
-import type { AgentTurnResult } from "../../agent.js";
 import { presentedText } from "../../agent/launch-folder-records.js";
+import type { AgentTurnResult } from "../../agent.js";
 import { makeCause } from "../../cause.js";
 import { boundaryTarget } from "../../flow-context.js";
 import { classifyTurn, outageStopOf } from "../../outage-retry.js";
+import { ownerOnlyFault, ownerOnlyFaultStop } from "../../owner-only-faults.js";
 import { scriptMeta } from "../../record.js";
 import { absorbOtherWrites, withPmWriter } from "../../task-writer.js";
 import type {
@@ -15,8 +16,8 @@ import { concernTexts } from "../concern-fold.js";
 import { failureReasons, rungSteps, setupPmTurn } from "../ladder.js";
 import { openTaskTexts, refreshBulletRevisions } from "../plan-bullets.js";
 import { NO_TURN_INPUTS, runPmTurn } from "../pm-turn.js";
-import { planCheckPmBrief } from "../prompts-briefs.js";
 import { planCheckLadderNote } from "../prompts.js";
+import { planCheckPmBrief } from "../prompts-briefs.js";
 import { readTasks, unfixedBaseline } from "../reconcile.js";
 import { recordPmRejection } from "../reject.js";
 import { scopeEpic } from "../scope.js";
@@ -171,7 +172,10 @@ async function rejectPlanCheckRung(
     scopeEpic(opts.scope ?? { kind: "goal" }),
   );
   const failure = detail;
-  const stop = outageStopOf(classifyTurn(result));
+  const fault = ownerOnlyFault(runtime);
+  const stop = fault
+    ? ownerOnlyFaultStop(fault)
+    : outageStopOf(classifyTurn(result));
   if (!stop) return { exit: undefined, failure };
   await recordPlanCheckFailure(
     runtime,

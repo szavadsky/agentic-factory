@@ -15,12 +15,12 @@ import { parseIntentSlugs } from "../../src/kernel/intent-slugs.js";
 import type { PriceSource } from "../../src/kernel/openrouter.js";
 import { createFolderStore } from "../../src/kernel/store.js";
 import type { ArtifactStore, State } from "../../src/kernel/types.js";
+import { taskWorktreePath } from "../../src/kernel/worktree/names.js";
 import { testPriceSource } from "../helpers/price-source.js";
 import { createTmpRepo, type TmpRepo } from "../helpers/tmp-repo.js";
-import { taskWorktreePath } from "../../src/kernel/worktree/names.js";
 import { scriptKernelRoleFallbacks } from "./fake-defaults.js";
 import { whenTurn } from "./s2-helpers.js";
-import { outcome } from "./test-env.js";
+import { outcome, integrated } from "./test-env.js";
 
 export interface E2EGoal {
   repo: TmpRepo;
@@ -131,10 +131,7 @@ function launchArgs(repo: TmpRepo, iterations: number): string[] {
   ];
 }
 
-/**
- * Hermetic prices for CLI-driven tests: the repo's own (usually missing)
- * cache, never the network. An explicit `priceSource` in `deps` wins.
- */
+/** CLI tests use the repo price cache, not the network; explicit deps win. */
 function hermeticPriceSource(argv: string[]): PriceSource {
   let repo = process.cwd();
   for (let i = 0; i < argv.length; i += 1) {
@@ -392,12 +389,8 @@ export function implementerTurn(
   return (req, ctx) => {
     fs.writeFileSync(path.join(req.cwd!, file), `${file}\n`, "utf8");
     extra?.(req.cwd!);
-    ctx.writeOutcome(
-      outcome({
-        summary: `${file} created`,
-        changeSummary: `${file} created`,
-      }),
-    );
+    const summary = `${file} created`;
+    ctx.writeOutcome(integrated({ summary, changeSummary: summary }));
     return fakeTurnResult(req);
   };
 }
@@ -428,12 +421,12 @@ export function doneHarness(): FakeHarness {
 export function scriptFix(harness: FakeHarness): void {
   harness.script((req, ctx) => {
     fs.writeFileSync(path.join(req.cwd!, "task.txt"), "v1\n", "utf8");
-    ctx.writeOutcome(outcome({ summary: "v1", changeSummary: "v1" }));
+    ctx.writeOutcome(integrated({ summary: "v1", changeSummary: "v1" }));
     return fakeTurnResult(req);
   });
   harness.script((req, ctx) => {
     ctx.writeOutcome(
-      outcome({
+      integrated({
         summary: "needs a fix",
         verdict: "changes",
         changeSummary: "v1 needs fix",
@@ -443,12 +436,12 @@ export function scriptFix(harness: FakeHarness): void {
   });
   harness.script((req, ctx) => {
     fs.writeFileSync(path.join(req.cwd!, "task.txt"), "v2\n", "utf8");
-    ctx.writeOutcome(outcome({ summary: "v2", changeSummary: "v2" }));
+    ctx.writeOutcome(integrated({ summary: "v2", changeSummary: "v2" }));
     return fakeTurnResult(req);
   });
   harness.script((req, ctx) => {
     ctx.writeOutcome(
-      outcome({
+      integrated({
         summary: "approved",
         verdict: "approve",
         changeSummary: "v2 approved",
@@ -474,18 +467,21 @@ export function scriptOrderedWork(
     if (step === "implement") {
       fs.writeFileSync(path.join(req.cwd!, `${slug}.txt`), `${slug}\n`, "utf8");
       ctx.writeOutcome(
-        outcome({
+        integrated({
           summary: `${slug} implemented`,
           changeSummary: `${slug} implemented`,
         }),
       );
     } else if (step === "qa") {
       ctx.writeOutcome(
-        outcome({ summary: `${slug} qa accepted`, qa: { verdict: "accept" } }),
+        integrated({
+          summary: `${slug} qa accepted`,
+          qa: { verdict: "accept" },
+        }),
       );
     } else {
       ctx.writeOutcome(
-        outcome({
+        integrated({
           summary: `${slug} approved`,
           verdict: "approve",
           changeSummary: `${slug} approved`,

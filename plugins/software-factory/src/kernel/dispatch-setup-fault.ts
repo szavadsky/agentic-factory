@@ -18,6 +18,11 @@ import {
 } from "./fault-policy.js";
 import { adjudicateKernelException } from "./infra-verdict.js";
 import { hasStopFile } from "./launch-bounds.js";
+import {
+  handleDiskFullFault,
+  hasOwnerOnlyFault,
+  isDiskFullText,
+} from "./owner-only-faults.js";
 import type { Action, TaskState } from "./types.js";
 
 type RecordNoteInfra = (
@@ -68,6 +73,12 @@ async function runSetupConsult(
     }
     return;
   }
+  // The consult only waited for capacity: nothing is decided about setup.
+  if (adjudication.infra?.cause === "lease-wait") {
+    finishFaultConsult(state.runtime, "setup", target, "cancelled");
+    recordNoteInfra(state, slug, "lease-wait", adjudication.infra.details);
+    return;
+  }
   if (adjudication.infra) {
     markFaultDown(
       state.runtime,
@@ -102,6 +113,17 @@ export async function settleSetupFault(
   const slug = action.slug;
   const target = setupFaultTarget(state.runtime);
   const signature = details ?? "setup failed";
+  if (hasOwnerOnlyFault(state.runtime)) return;
+  if (isDiskFullText(signature)) {
+    const recovery = handleDiskFullFault(state.runtime, {
+      paths: [state.runtime.paths.worktreeRoot],
+    });
+    if (recovery.recovered) {
+      state.infra.delete(slug);
+      return;
+    }
+    if (recovery.fault) return;
+  }
   const decision = recordFault(state.runtime, {
     kind: "setup",
     target,
@@ -109,13 +131,10 @@ export async function settleSetupFault(
   });
   if (decision.action === "wait") {
     const outcome = await waitForFaultConsult(state.runtime, "setup", target);
-    if (outcome === "fixed") {
-      state.infra.delete(slug);
-    } else if (outcome === "cancelled" && !hasStopFile(state.runtime)) {
-      state.cancelled = true;
-    } else {
-      recordNoteInfra(state, slug, "setup", details);
-    }
+    if (outcome === "fixed") state.infra.delete(slug);
+    else if (outcome === "down") recordNoteInfra(state, slug, "setup", details);
+    else if (state.runtime.signals?.aborted) state.cancelled = true;
+    else recordNoteInfra(state, slug, "lease-wait", details);
     return;
   }
   if (decision.action !== "consult-infra") {

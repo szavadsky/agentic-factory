@@ -33,8 +33,9 @@ Repo/process/run layers merge and validate with one report naming file and key:
   flows, task types, boundary roles, plan review.
 - **Run** — transient: aliases, harnesses, limits, roots, prices; defaults to
   `.factory/run.yaml`, else `--run-config`/`FACTORY_RUN_CONFIG`.
-- Worktree and session roots are run-layer and outside the repo; pre-flight
-  refuses a root inside it.
+- Worktree, session and record roots are run-layer and outside the repo;
+  pre-flight refuses a `worktreeRoot` inside it and warns on
+  `sessions.dir`/`records.dir` findings.
 - Run-config `sandbox` wraps every child a launch starts (`git`, setup, gates, harness processes and pre-flight probes) with one operator-supplied wrapper passed verbatim before `--`; the kernel builds no per-turn profile. Pre-flight checks its binary: [sandbox.md](sandbox.md).
 
 ## 3. Launch
@@ -145,11 +146,18 @@ watch it until the first turn dispatches.
   atomic-write leftovers under the artifact folder, and session runs past
   `run.sessions.keepRuns`; refuses while the goal runs, keeps unmerged or dirty
   worktrees.
-- Dashboard — `<artifact root>/<goal>/dashboard.html`, static, beside
-  `status.json`; assets vendored under `vendor/`, loaded locally. Leads with the
-  PM's latest summary (else the kernel's mechanical account), one row per intent
-  slug of `delivery-status.md`; refresh it; updates only when the kernel writes
-  a snapshot.
+- Dashboard — `factory dashboard <goal>` serves the read-only dashboard from
+  the goal on disk (also started beside an enabled `factory run`). Open the
+  goal folder's `dashboard-open.html` redirect page to sign in. Views cover
+  landing statistics, tasks as hierarchy and dependency graph, task details
+  with every agent's outcome, goal-level agents, live and kept transcripts
+  tailed backwards in growing chunks, metrics and iterations, delivery status,
+  open concerns and steers; every list accepts field:text exact filters,
+  substring text and /regex/flags expressions matched per field. Assets are
+  vendored in the package's `vendor/` directory and served locally; no request
+  leaves the host.
+  `status.json` remains the machine-readable snapshot in `status --json`'s
+  shape.
 - Iteration record — `<artifact root>/<goal>/iterations/<n>/summary.md` and
   `metrics.yaml`.
 - References: [kernel.md](kernel.md) (command surface, goal layout, records,

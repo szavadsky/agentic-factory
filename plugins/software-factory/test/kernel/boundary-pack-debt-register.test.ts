@@ -72,6 +72,7 @@ describe("boundary debt register", () => {
         {
           ok: true,
           outcome: outcome({
+            ending: { ending: "integrate" },
             summary: "raiser shipped",
             concerns: [
               REGISTER_DEBT,

@@ -16,10 +16,7 @@ import {
   TEST_DURATIONS_PATH_ENV,
   TIMING_CONCERNS_PATH_ENV,
 } from "../src/core/test-durations.js";
-import {
-  TEST_SLOT_HELD_ENV,
-  TEST_SLOT_RUNNER_ENV,
-} from "../src/core/test-slots.js";
+import { TESTS_GATE_REFUSAL_PATH_ENV } from "./gate-lease-env.js";
 import { SKIP_EXCEPT_ENV, SKIP_TESTS_ENV } from "../src/kernel/cicd-skip.js";
 
 /**
@@ -58,20 +55,18 @@ export function timeoutAttemptsFromEnv(
 
 /**
  * The test process's environment overrides. The `undefined` values delete
- * even names the inherited environment carries; the preload re-derives
- * `TEST_SLOT_HELD_ENV` from `TEST_SLOT_RUNNER_ENV` for the child.
- * `FACTORY_SLOT_REFUSAL_PATH` names this runner's admission record, so a
+ * even names the inherited environment carries;
+ * `FACTORY_TESTS_GATE_REFUSAL_PATH` names this runner's admission record, so a
  * test worker holding it could forge a refusal this run never made.
  * The settlement path/token name this runner's record and invocation
  * token, so a test worker holding them could forge a settlement failure.
  */
 export function testEnvSet(): Record<string, string | undefined> {
   return {
-    [TEST_SLOT_RUNNER_ENV]: "1",
     FACTORY_JUNIT_PATH: undefined,
     FACTORY_FLAKE_PATH: undefined,
     [TIMING_CONCERNS_PATH_ENV]: undefined,
-    FACTORY_SLOT_REFUSAL_PATH: undefined,
+    [TESTS_GATE_REFUSAL_PATH_ENV]: undefined,
     FACTORY_SETTLEMENT_PATH: undefined,
     FACTORY_SETTLEMENT_TOKEN: undefined,
     [HOST_SPEED_PATH_ENV]: undefined,
@@ -80,7 +75,6 @@ export function testEnvSet(): Record<string, string | undefined> {
     [TEST_DURATIONS_PATH_ENV]: undefined,
     [SKIP_TESTS_ENV]: undefined,
     [SKIP_EXCEPT_ENV]: undefined,
-    [TEST_SLOT_HELD_ENV]: undefined,
     [TIMEOUT_ATTEMPTS_ENV]: undefined,
   };
 }

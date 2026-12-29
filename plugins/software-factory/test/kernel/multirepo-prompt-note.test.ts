@@ -82,7 +82,7 @@ describe("multi-repo prompt note", () => {
         ["browser-qa", "computer-use", "browser"],
         ["reviewer", "implement-review", "review"],
         ["resolve", "implement-review", "resolve"],
-        ["decider", "implement-review", "decide"],
+        ["stopped-task-settler", "implement-review", "stopped-task-settler"],
         ["adjudicator", "implement-review", "adjudicate"],
       ] as const;
       for (const [prompt, flowName, step] of roles) {

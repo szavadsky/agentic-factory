@@ -1,53 +1,73 @@
-/** The mechanical-signal vocabulary, and the kernel turn that decides it. */
-import type { FlowDefinition, FlowStep } from "./types.js";
-import {
-  DEFAULT_CHANGE_REQUESTS,
-  callLimitForBound,
-} from "./change-request-default.js";
+/** The mechanical-signal vocabulary, and the kernel turn that settles it. */
 
-/** The record step and phase of one decide turn. */
-export const DECIDE_STEP = "decide";
+import {
+  callLimitForBound,
+  DEFAULT_CHANGE_REQUESTS,
+} from "./change-request-default.js";
+import type { FlowDefinition, FlowStep } from "./types.js";
+
+/** The record step and phase of one stopped-task settler turn. */
+export const STOPPED_TASK_SETTLER_STEP = "stopped-task-settler";
+
+/** Prefix for evidence records noting that a branch sync was refused. */
+export const SYNC_REFUSED_EVIDENCE_PREFIX = "branch sync refused: ";
+
+/** Whether an evidence record notes a refused branch sync. */
+export function isSyncRefusedEvidence(evidence: string | undefined): boolean {
+  return (evidence ?? "").startsWith(SYNC_REFUSED_EVIDENCE_PREFIX);
+}
 
 /**
- * The decide turn is not a configured flow step: a signal raises it, so it
- * reuses the reviewer's prompt role and alias without entering any step
- * sequence. Its verdict makes it a verdict step, never a productive one.
+ * The stopped-task settler turn is not a configured flow step: a signal raises
+ * it, so an explicit `stopped-task-settler.alias` names the settler alias with
+ * no borrowed role. Otherwise it reuses the reviewer's prompt role and alias
+ * without entering any step sequence. Its verdict makes it a verdict step,
+ * never a productive one.
  */
-export function decideStep(flow: FlowDefinition): FlowStep {
+export function stoppedTaskSettlerStep(flow: FlowDefinition): FlowStep {
   const review = flow.steps.find((step) => step.review === true);
+  const settlerAlias = flow["stopped-task-settler"]?.alias;
   return {
-    id: DECIDE_STEP,
-    prompt: "decider",
-    // The decide turn borrows the reviewer's role so the same choke point
-    // (`stepTurn`) resolves it; the reviewer's default alias is the fallback.
-    ...(review?.role !== undefined ? { role: review.role } : {}),
-    alias: review?.alias ?? "reviewer",
+    id: STOPPED_TASK_SETTLER_STEP,
+    prompt: "stopped-task-settler",
+    // A configured settler alias resolves the turn directly; otherwise borrow
+    // the reviewer's role so the same choke point (`stepTurn`) resolves it,
+    // with the reviewer's default alias as the fallback.
+    ...(settlerAlias === undefined && review?.role !== undefined
+      ? { role: review.role }
+      : {}),
+    alias:
+      settlerAlias === undefined ? (review?.alias ?? "reviewer") : settlerAlias,
     review: true,
     deliverable: "verdict",
-    changeRequests: decideChangeRequestBound(flow),
+    changeRequests: stoppedTaskSettlerBound(flow),
   };
 }
 
-/** The configured change request bound for decide turns. */
-function decideChangeRequestBound(flow: FlowDefinition): number {
-  return flow.decide?.changeRequests ?? DEFAULT_CHANGE_REQUESTS;
+/** The configured change request bound for stopped-task settler turns. */
+function stoppedTaskSettlerBound(flow: FlowDefinition): number {
+  return (
+    flow["stopped-task-settler"]?.changeRequests ?? DEFAULT_CHANGE_REQUESTS
+  );
 }
 
-/** The total calls a decide turn may make. */
-export function decideCallLimit(flow: FlowDefinition): number {
-  return callLimitForBound(decideChangeRequestBound(flow));
+/** The total calls a stopped-task settler turn may make. */
+export function stoppedTaskSettlerCallLimit(flow: FlowDefinition): number {
+  return callLimitForBound(stoppedTaskSettlerBound(flow));
 }
 
 /** Whether the prior calls exhaust the bound; every call counts, approve included. */
-export function isLastDecideCall(
+export function isLastStoppedTaskSettlerCall(
   flow: FlowDefinition,
   priorCalls: number,
 ): boolean {
-  return priorCalls >= decideChangeRequestBound(flow);
+  return priorCalls >= stoppedTaskSettlerBound(flow);
 }
 
-export function isDecideStep(step: FlowStep | string | undefined): boolean {
+export function isStoppedTaskSettlerStep(
+  step: FlowStep | string | undefined,
+): boolean {
   return typeof step === "string"
-    ? step === DECIDE_STEP
-    : step?.id === DECIDE_STEP;
+    ? step === STOPPED_TASK_SETTLER_STEP
+    : step?.id === STOPPED_TASK_SETTLER_STEP;
 }

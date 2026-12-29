@@ -7,16 +7,16 @@ import { runDispatch } from "../../src/kernel/dispatch.js";
 import type { StepRecord } from "../../src/kernel/types.js";
 import { noBound } from "../helpers/consult-bound.js";
 import { task } from "./helpers.js";
-import { runDispatchScenario } from "./scenario-helpers.js";
 import {
-  DEFAULT_ALIASES,
   cleanupFlowRepo,
+  DEFAULT_ALIASES,
   makeRuntime,
   scriptStallLeave,
   setupFlowRepo,
   whenTurn,
   writeTask,
 } from "./s2-helpers.js";
+import { runDispatchScenario } from "./scenario-helpers.js";
 import { outcome } from "./test-env.js";
 
 const sleep = (ms: number): Promise<void> =>
@@ -78,6 +78,7 @@ describe("every turn end commits its worktree", () => {
             );
             ctx.writeOutcome(
               outcome({
+                ending: { ending: "integrate" },
                 summary: "finished after timeout",
                 changeSummary: "add timed.txt",
               }),
@@ -111,6 +112,7 @@ describe("every turn end commits its worktree", () => {
           (req, ctx) => {
             ctx.writeOutcome(
               outcome({
+                ending: { ending: "integrate" },
                 summary: "approved",
                 verdict: "approve",
                 changeSummary: "add timed.txt",
@@ -193,7 +195,7 @@ describe("every turn end commits its worktree", () => {
   );
 
   it.skipIf(process.platform === "win32")(
-    "a branch-switching turn commits its files and settles onto its task branch with no decider",
+    "a branch-switching turn commits its files and settles onto its task branch with no settler",
     async () => {
       let worktree = "";
       await runDispatchScenario({
@@ -206,6 +208,7 @@ describe("every turn end commits its worktree", () => {
             fs.writeFileSync(path.join(req.cwd!, "task.txt"), "task\n", "utf8");
             ctx.writeOutcome(
               outcome({
+                ending: { ending: "integrate" },
                 summary: "implemented",
                 changeSummary: "add task.txt",
               }),
@@ -294,6 +297,7 @@ describe("branch-switch settle at turn end", () => {
             );
             ctx.writeOutcome(
               outcome({
+                ending: { ending: "integrate" },
                 summary: "implemented",
                 changeSummary: "add rogue2.txt",
               }),
@@ -372,6 +376,7 @@ describe("branch-switch settle at turn end", () => {
             );
             ctx.writeOutcome(
               outcome({
+                ending: { ending: "integrate" },
                 summary: "implemented",
                 changeSummary: "add rogue2.txt",
               }),

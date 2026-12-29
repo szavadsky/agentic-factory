@@ -12,6 +12,7 @@ export function turnConfig(
 ): AcpxRunConfig {
   const opaque = req.opaque as AcpxTurnOpaque | undefined;
   const config = { ...runtime.acpx, ...opaque };
+  if (req.env !== undefined) config.env = { ...(config.env ?? {}), ...req.env };
   if (typeof config.agent !== "string" || !config.agent) {
     throw new Error(`acpx harness "${runtime.id}" has no agent configured`);
   }

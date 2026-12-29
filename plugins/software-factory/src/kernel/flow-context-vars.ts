@@ -13,7 +13,6 @@ import {
   withUnrunGates,
 } from "./baseline.js";
 import { cutPreexisting } from "./cut-gates.js";
-import { deciderSignalKey } from "./decider-fragments.js";
 import { frontPack, standaloneUpscopeAsk } from "./flow-context-front.js";
 import {
   authorConcerns,
@@ -21,9 +20,9 @@ import {
   fixDispositions,
   lastAcceptance,
   lastChecks,
-  lastDecide,
   lastMergeChecks,
   lastReview,
+  lastSettler,
   validateReviewOutcomes,
 } from "./flow-context-history.js";
 import {
@@ -61,6 +60,7 @@ import {
 } from "./review.js";
 import { slowGatesText } from "./slow-fast.js";
 import { spikeReportPath } from "./spike-report.js";
+import { stoppedTaskSettlerSignalKey } from "./stopped-task-settler-fragments.js";
 import type {
   FlowDefinition,
   KernelRuntime,
@@ -145,11 +145,11 @@ function combineFindings(
 }
 
 /**
- * A decide turn's findings. A decider-granted gate fix keeps the failing
- * gate output the checks handoff gave, alongside the decider's ask.
+ * A settler turn's findings. A settler-granted gate fix keeps the failing
+ * gate output the checks handoff gave, alongside the settler's ask.
  */
-function decideFindings(
-  decide: StepRecord,
+function settlerFindings(
+  settler: StepRecord,
   gateFix: boolean,
   checks: StepRecord | undefined,
   mergeChecks: StepRecord | undefined,
@@ -157,8 +157,8 @@ function decideFindings(
   slug: string,
   latest: VerdictSets,
 ): string {
-  const findings = decide.outcome
-    ? formatAcceptanceFindings(decide.outcome)
+  const findings = settler.outcome
+    ? formatAcceptanceFindings(settler.outcome)
     : "";
   if (!gateFix) return findings;
   const gateChecks = [checks, mergeChecks]
@@ -205,13 +205,13 @@ function readHandoff(
 ): Handoff {
   const review = lastReview(records, task.slug, flow);
   const acceptance = lastAcceptance(records, task.slug, flow);
-  const decide = lastDecide(records, task.slug);
+  const settler = lastSettler(records, task.slug);
   const qaStep = flow.steps.find((step) => step.id === stepId)?.qa === true;
   const checks = lastChecks(records, task.slug);
   const mergeChecks = lastMergeChecks(records, task.slug);
-  // A decide turn's `changes` verdict is the next fix turn's findings, like a
+  // A settler turn's `changes` verdict is the next fix turn's findings, like a
   // review's: it is the ask that sent the work back.
-  const latest = [acceptance, decide, checks, mergeChecks]
+  const latest = [acceptance, settler, checks, mergeChecks]
     .filter((r): r is StepRecord => Boolean(r))
     .sort(bySeq)
     .at(-1);
@@ -220,9 +220,9 @@ function readHandoff(
   let findings = "";
   if (latest === acceptance && acceptance?.outcome)
     findings = formatAcceptanceFindings(acceptance.outcome);
-  else if (latest === decide && decide?.outcome)
-    findings = decideFindings(
-      decide,
+  else if (latest === settler && settler?.outcome)
+    findings = settlerFindings(
+      settler,
       state?.gateFix === true,
       checks,
       mergeChecks,
@@ -287,9 +287,9 @@ function commonVars(
   repos?: readonly Pick<TaskTreeRepo, "repoRoot" | "path">[],
 ): Record<string, string> {
   const { checks } = handoff;
-  // The decider renders only the pending signal's fragments; other turns carry
+  // The settler renders only the pending signal's fragments; other turns carry
   // no signal, so the includes stay empty there.
-  const signalKey = deciderSignalKey(
+  const signalKey = stoppedTaskSettlerSignalKey(
     state?.pendingSignal?.kind,
     state?.pendingSignal?.evidence,
   );
@@ -428,7 +428,7 @@ export function promptVars(
   // `upscope`. QA/validate findings and the outcome example are deferred until
   // a prompt (or its builder) reads them.
   defineLazyPromptVar(vars, "upscope_ask", () =>
-    lastAgent && outcomeSchemaTakes(contractOf().schema, "upscope")
+    lastAgent && outcomeSchemaTakes(contractOf().schema, "ending")
       ? standaloneUpscopeAsk(runtime, task, records)
       : "",
   );
@@ -470,7 +470,6 @@ export function promptVars(
   defineLazyPromptVar(vars, "outcome_schema", () => {
     const contract = contractOf();
     const askFields = [
-      ...(vars.upscope_ask !== "" ? ["upscope"] : []),
       ...contract.extraFields,
       ...(task.kind === "development" &&
       (step?.prompt ?? "implementer") === "implementer"

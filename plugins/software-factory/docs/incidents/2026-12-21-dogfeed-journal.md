@@ -1177,7 +1177,7 @@ escape path, and disposition.
   later shows as red tests, and the rerun-alone rule of entry 25 does not see a
   full disk. The QA turn in between (`02419-i6-prompt-code-compact-qa-r2`) is
   the incorrect rejection.
-- **Disposition:** host failure, settled by the decider's `unrelated`
+- **Disposition:** host failure, settled by the settler's `unrelated`
   adjudication (`02417-i6-prompt-code-compact-decide-r2`) and the rerun.
   Parked: the space is the owner's to clear, and the factory does not delete
   what it did not create.

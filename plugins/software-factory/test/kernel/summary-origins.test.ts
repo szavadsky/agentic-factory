@@ -105,7 +105,7 @@ describe("iteration summary origins and summons", () => {
           slug: "open1",
           step: "implement",
           outcome: {
-            status: "done",
+            ending: { ending: "integrate" },
             summary: "implemented",
             concerns: [],
             forward: [],

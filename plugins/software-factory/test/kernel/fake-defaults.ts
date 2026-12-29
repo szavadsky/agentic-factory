@@ -1,14 +1,14 @@
+import fs from "node:fs";
+import path from "node:path";
 import {
   type FakeHarness,
   type FakeTurnHandler,
   fakeTurnIdentity,
   fakeTurnResult,
 } from "../../src/harness/fake/index.js";
-import fs from "node:fs";
-import path from "node:path";
+import { PACK_SECTIONS } from "../../src/kernel/context-pack.js";
 import { INFRA_FILE } from "../../src/kernel/infra.js";
 import { CODE_MAP_FILE } from "../../src/kernel/ingestion.js";
-import { PACK_SECTIONS } from "../../src/kernel/context-pack.js";
 import { PACK_PREP_STEP } from "../../src/kernel/pack-prep.js";
 import { PLAN_CHECK_STEP } from "../../src/kernel/plan-check.js";
 import { PLAN_REVIEW_STEP } from "../../src/kernel/plan-review.js";
@@ -63,8 +63,10 @@ const digestFallback: FakeTurnHandler = (req, ctx) => {
 
 const decideFallback: FakeTurnHandler = (req, ctx) => {
   ctx.writeOutcome({
-    ...EMPTY,
-    summary: "fallback decider rejected the signal",
+    ending: { ending: "integrate" },
+    summary: "fallback settler rejected the signal",
+    concerns: [],
+    forward: [],
     verdict: "reject",
   });
   return fakeTurnResult(req);
@@ -102,8 +104,10 @@ const testerFallback: FakeTurnHandler = (req, ctx) => {
 
 const qaFallback: FakeTurnHandler = (req, ctx) => {
   ctx.writeOutcome({
-    ...EMPTY,
+    ending: { ending: "integrate" },
     summary: "qa accepted",
+    concerns: [],
+    forward: [],
     qa: { verdict: "accept", findings: [] },
   });
   return fakeTurnResult(req);
@@ -134,7 +138,7 @@ export function scriptKernelRoleFallbacks(harness: FakeHarness): void {
   background(harness, "digest", digestFallback);
   // The shipped ingestion sequence discovers gates and scouts a bigger goal
   // before the architect; tests focused on other turns still run those steps.
-  background(harness, "decide", decideFallback);
+  background(harness, "stopped-task-settler", decideFallback);
   background(harness, "infra", infraFallback);
   background(harness, "scout", scoutFallback);
   background(harness, "tester", testerFallback);

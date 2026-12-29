@@ -34,10 +34,7 @@ function runRunner(
       FACTORY_GATE_DEADLINE_AT_MS: undefined,
       [TIMING_CONCERNS_PATH_ENV]: undefined,
       [HOST_SPEED_MEASUREMENT_ENV]: JSON.stringify(hostSpeed(1)),
-      FACTORY_TEST_SLOTS: "1",
       FACTORY_GATE_CPUS: "1",
-      FACTORY_TEST_SLOT_HELD: "1",
-      FACTORY_TEST_SLOT_DIR: path.join(root, "slots"),
       ...extra,
     },
   });

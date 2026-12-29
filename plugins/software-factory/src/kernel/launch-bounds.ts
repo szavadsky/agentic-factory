@@ -163,7 +163,9 @@ function recordSubscriptionUse(
   aliases: Record<string, AliasConfig>,
 ): number {
   if (rec.actor !== "agent" || !rec.endedAt || !rec.alias) return 0;
-  if (rec.stop?.kind === "infra" && rec.stop.cause === "unavailable") return 0;
+  // Neither cause reached a harness.
+  const cause = rec.stop?.kind === "infra" ? rec.stop.cause : undefined;
+  if (cause === "unavailable" || cause === "lease-wait") return 0;
   // A record from an earlier config: its alias names no ladder today.
   if (!aliases[rec.alias]) return 0;
   const tiers = aliasTiers(aliases, rec.alias);

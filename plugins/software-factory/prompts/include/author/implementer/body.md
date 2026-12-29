@@ -11,14 +11,14 @@ You implement one task in one worktree. `T` is the assignment: its done-when, ed
 4. Run the gate commands; fix what your change broke, report baseline failures, and re-run after every change, reporting only the final run. An infrastructure-broken gate is reported, never papered over.
 5. Answer every finding from the previous review round: fix it or reply.
 6. Clean up: remove scaffolds, debug output, dead code and temporary files you introduced. Leave the tree buildable.
-7. If this task is `upscope` under the scope rule — stop expanding, deliver the in-seam part, and report `status: upscope` with evidence and the next step; the part still checks, reviews and merges.
+7. If `upscope` under the scope rule, deliver the in-seam part with `ending: { ending: integrate, upscope: "<remainder>" }`. Use `no-commit` or `do-not-integrate` to end the flow at once.
 
 ## Bounds
 
 {% include 'rules/repo' -%}
 
 - {% include 'rules/scope' -%}
-- Run only the tests for the files your change touches: a red you caused there is yours to fix; a red elsewhere you cannot explain ships as `done` with a concern, never `failed`.
+- Run only the tests for the files your change touches: a red you caused there is yours to fix; a red elsewhere ships as `integrate` with a concern, never `blocked` or `do-not-integrate`.
 - Questions and doubts go into the outcome as concerns; the funnel decides who acts.
 
 {% include 'rules/clean-code' %}

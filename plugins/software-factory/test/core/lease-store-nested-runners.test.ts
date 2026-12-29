@@ -43,7 +43,17 @@ function writeTestsGateRepo(dir: string): void {
   fs.mkdirSync(path.join(dir, ".factory"), { recursive: true });
   fs.writeFileSync(
     path.join(dir, ".factory", "repo.yaml"),
-    "baseBranch: main\nsemaphores:\n  - name: tests-gate\n    max: 1\n",
+    [
+      "baseBranch: main",
+      "gates:",
+      "  - id: tests",
+      "    command: bun test",
+      "    semaphores: [tests-gate]",
+      "semaphores:",
+      "  - name: tests-gate",
+      "    max: 1",
+      "",
+    ].join("\n"),
   );
 }
 
@@ -227,9 +237,14 @@ describe("legacy lease migration and foreign PID namespaces", () => {
       );
       db.close();
       if (
-        !["token", "pid_ns", "inheritable", "waiting_for"].every((name) =>
-          columns.has(name),
-        )
+        ![
+          "token",
+          "pid_ns",
+          "inheritable",
+          "waiting_for",
+          "heartbeat_at",
+          "expires_at",
+        ].every((name) => columns.has(name))
       ) {
         process.exit(3);
       }
@@ -258,7 +273,7 @@ describe("legacy lease migration and foreign PID namespaces", () => {
       expect(result.stderr).toBe("");
       expect(result.code).toBe(0);
     }
-    expect(leaseColumnCount(dbPath)).toBe(17);
+    expect(leaseColumnCount(dbPath)).toBe(19);
     expect(readLeaseStoreStatus({ dbPath }).holds).toEqual([]);
   });
 });
@@ -267,7 +282,6 @@ describe("standalone test runner and gates.ts lease ownership", () => {
   it("run-tests.ts exits 126 when another process holds tests-gate (max 1)", async () => {
     const dir = makeTempDir("runner-lease-");
     const dbPath = path.join(dir, "leases.sqlite");
-    const slotDir = path.join(dir, "slots");
     writeTestsGateRepo(dir);
     fs.writeFileSync(
       path.join(dir, "green.test.ts"),
@@ -292,9 +306,7 @@ describe("standalone test runner and gates.ts lease ownership", () => {
       env: {
         ...process.env,
         FACTORY_LEASE_DB: dbPath,
-        FACTORY_TEST_SLOTS: "1",
-        FACTORY_SLOT_WAIT_SEC: "0.3",
-        FACTORY_TEST_SLOT_DIR: slotDir,
+        FACTORY_TESTS_GATE_WAIT_SEC: "0.3",
         FACTORY_LEASE_TOKEN: "",
         FACTORY_LEASE_FILE: "",
       },
@@ -306,7 +318,6 @@ describe("standalone test runner and gates.ts lease ownership", () => {
   it("run-tests.ts runs under an outer tests-gate lease (max 1) without waiting", async () => {
     const dir = makeTempDir("runner-nested-");
     const dbPath = path.join(dir, "leases.sqlite");
-    const slotDir = path.join(dir, "slots");
     writeTestsGateRepo(dir);
     fs.writeFileSync(
       path.join(dir, "green.test.ts"),
@@ -326,9 +337,7 @@ describe("standalone test runner and gates.ts lease ownership", () => {
         sems,
         undefined,
         {
-          FACTORY_TEST_SLOTS: "1",
-          FACTORY_SLOT_WAIT_SEC: "2",
-          FACTORY_TEST_SLOT_DIR: slotDir,
+          FACTORY_TESTS_GATE_WAIT_SEC: "2",
         },
         undefined,
         undefined,
@@ -341,6 +350,47 @@ describe("standalone test runner and gates.ts lease ownership", () => {
 
   it("gates.ts exits 126 when another process holds tests-gate (max 1)", async () => {
     const dir = makeTempDir("gates-lease-");
+    const dbPath = path.join(dir, "leases.sqlite");
+    const pkgDir = path.join(dir, "pkg");
+    writeTestsGateRepo(dir);
+    fs.mkdirSync(pkgDir, { recursive: true });
+    fs.writeFileSync(
+      path.join(pkgDir, "package.json"),
+      JSON.stringify({
+        name: "tiny",
+        scripts: { typecheck: "true", "test:gate": "true" },
+      }),
+    );
+
+    const holderScript = `
+      import { acquireLease, repoLeaseScope } from ${JSON.stringify(STORE_MODULE)};
+      const lease = await acquireLease(
+        { semaphores: [{ name: "tests-gate", max: 1, declaredIn: ".factory/repo.yaml", scope: repoLeaseScope(${JSON.stringify(dir)}) }], priority: 0, waitLimitMs: 5000 },
+        { dbPath: ${JSON.stringify(dbPath)}, pollMs: 10 },
+      );
+      console.log("HELD:" + lease.id);
+      setInterval(() => {}, 60_000);
+    `;
+    const holder = spawnBun(holderScript, spawned);
+    await readLine(holder.stdout as ReadableStream<Uint8Array>, "HELD:");
+
+    const result = spawnSync(process.execPath, [GATES_TS, pkgDir, "tests"], {
+      cwd: dir,
+      encoding: "utf8",
+      env: {
+        ...process.env,
+        FACTORY_LEASE_DB: dbPath,
+        FACTORY_TESTS_GATE_WAIT_SEC: "0.3",
+        FACTORY_LEASE_TOKEN: "",
+        FACTORY_LEASE_FILE: "",
+      },
+    });
+    expect(result.status).toBe(126);
+    expect(result.stderr).toContain("gates: lease wait exceeded:");
+  });
+
+  it("gates.ts typecheck takes no tests-gate lease while a holder is live", async () => {
+    const dir = makeTempDir("gates-typecheck-");
     const dbPath = path.join(dir, "leases.sqlite");
     const pkgDir = path.join(dir, "pkg");
     writeTestsGateRepo(dir);
@@ -371,15 +421,14 @@ describe("standalone test runner and gates.ts lease ownership", () => {
         env: {
           ...process.env,
           FACTORY_LEASE_DB: dbPath,
-          FACTORY_TEST_SLOTS: "1",
-          FACTORY_SLOT_WAIT_SEC: "0.3",
+          FACTORY_TESTS_GATE_WAIT_SEC: "0.3",
           FACTORY_LEASE_TOKEN: "",
           FACTORY_LEASE_FILE: "",
         },
       },
     );
-    expect(result.status).toBe(126);
-    expect(result.stderr).toContain("gates: lease wait exceeded:");
+    expect(result.status).toBe(0);
+    expect(result.stderr).not.toContain("lease wait exceeded");
   });
 
   it("gates.ts runs under an outer tests-gate lease (max 1) without waiting", async () => {
@@ -411,8 +460,7 @@ describe("standalone test runner and gates.ts lease ownership", () => {
         sems,
         undefined,
         {
-          FACTORY_TEST_SLOTS: "1",
-          FACTORY_SLOT_WAIT_SEC: "0.5",
+          FACTORY_TESTS_GATE_WAIT_SEC: "0.5",
         },
         undefined,
         undefined,

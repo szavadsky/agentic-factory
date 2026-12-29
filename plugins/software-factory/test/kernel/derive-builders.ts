@@ -1,6 +1,6 @@
 /** Step-record builders shared by the derive tests. */
 
-import { DECIDE_STEP } from "../../src/kernel/pending-signal.js";
+import { STOPPED_TASK_SETTLER_STEP } from "../../src/kernel/pending-signal.js";
 import type { StepRecord } from "../../src/kernel/types.js";
 import { cause, rec, script } from "./helpers.js";
 
@@ -37,7 +37,7 @@ export const review = (
     round,
     startedAt: new Date(seq).toISOString(),
     outcome: {
-      status: "done",
+      ending: { ending: "integrate" },
       summary: `review r${round}`,
       concerns: [],
       forward: [],
@@ -55,7 +55,7 @@ export const implement = (
     round,
     startedAt: new Date(seq).toISOString(),
     outcome: {
-      status: "done",
+      ending: { ending: "integrate" },
       summary: "implemented",
       concerns: [],
       forward: [],
@@ -108,18 +108,18 @@ export const advance = (
     startedAt: new Date(seq).toISOString(),
   });
 
-export const decide = (
+export const settlerVerdict = (
   seq: number,
   verdict: "approve" | "changes" | "reject",
   round = 1,
   summary = `decided ${verdict}`,
 ): StepRecord =>
   rec(seq, {
-    step: DECIDE_STEP,
+    step: STOPPED_TASK_SETTLER_STEP,
     round,
     startedAt: new Date(seq).toISOString(),
     outcome: {
-      status: "done",
+      ending: { ending: "integrate" },
       summary,
       concerns: [],
       forward: [],
@@ -155,7 +155,7 @@ export const qaRecord = (
     round,
     startedAt: new Date(seq).toISOString(),
     outcome: {
-      status: "done",
+      ending: { ending: "integrate" },
       summary: `qa r${round}`,
       concerns: [],
       forward: [],

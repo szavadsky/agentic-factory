@@ -288,7 +288,7 @@ describe("mixed gate handoff preservation across baseline and cut replacement", 
     }
   });
 
-  it("decider-granted gate-fix findings keep the stamped cut-mixed charge across a later cut replacement", () => {
+  it("settler-granted gate-fix findings keep the stamped cut-mixed charge across a later cut replacement", () => {
     const mixed = redCheck(
       "unit",
       "(fail) old case [0.2ms]\n(fail) new case [0.2ms]",
@@ -312,9 +312,9 @@ describe("mixed gate handoff preservation across baseline and cut replacement", 
         ],
       }),
       rec(4, {
-        step: "decide",
+        step: "stopped-task-settler",
         outcome: {
-          status: "done",
+          ending: { ending: "integrate" },
           summary: "the new failure belongs to the task",
           verdict: "changes",
           findings: ["fix the new case"],
@@ -399,7 +399,7 @@ describe("mixed gate handoff preservation across baseline and cut replacement", 
     expect(vars.checks_result).not.toMatch(/charged/i);
   });
 
-  it("merge-checks stamped cut-mixed decide gate-fix findings keep the charged difference across a later cut replacement", () => {
+  it("merge-checks stamped cut-mixed settler gate-fix findings keep the charged difference across a later cut replacement", () => {
     const mixed = redCheck(
       "unit",
       "(fail) old case [0.2ms]\n(fail) new case [0.2ms]",
@@ -430,9 +430,9 @@ describe("mixed gate handoff preservation across baseline and cut replacement", 
         ],
       }),
       rec(4, {
-        step: "decide",
+        step: "stopped-task-settler",
         outcome: {
-          status: "done",
+          ending: { ending: "integrate" },
           summary: "the new failure belongs to the task",
           verdict: "changes",
           findings: ["fix the new case"],

@@ -2,9 +2,14 @@ import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { resolveHarnessBinaries } from "../../src/cli/harnesses.js";
+import {
+  createRealHarnesses,
+  resolveHarnessBinaries,
+} from "../../src/cli/harnesses.js";
+import { statusGoal } from "../../src/cli/commands.js";
 import { FakeHarness } from "../../src/harness/fake/index.js";
 import { preflight } from "../../src/kernel/preflight.js";
+import { runGoal } from "../../src/kernel/launch.js";
 import {
   RUN_HEAD_NO_HIGHEST,
   SPLIT_HARNESSES,
@@ -12,6 +17,13 @@ import {
   preflightRefusal,
   splitHarnesses,
 } from "./preflight-helpers.js";
+import { testPriceSource } from "../helpers/price-source.js";
+import {
+  cleanup,
+  DEFAULT_RUN_YAML,
+  doneHarness,
+  makeGoal,
+} from "./e2e-helpers.js";
 import { task } from "./helpers.js";
 
 /** The worker effort ladder for the split-harness cases. */
@@ -290,6 +302,54 @@ function registerPreFlightPart35(): void {
   });
 }
 
+function registerPreFlightPart36(): void {
+  it("launches with warnings for acpx option problems that cannot stop a role", async () => {
+    const goal = makeGoal({
+      runYaml: `${DEFAULT_RUN_YAML}harnesses:
+  fake:
+    acpx: { agent: fake }
+    compaction: { enabled: false, reason: test harness has no compact command }
+    options: { approveAll: true }
+  unused-bad:
+    acpx: { agent: unused-bad }
+    compaction: { enabled: false, reason: test harness has no compact command }
+    options: { args: "--approve-all" }
+`,
+    });
+    try {
+      const result = await runGoal({
+        repo: goal.repo.dir,
+        goal: "demo",
+        iterations: 1,
+        harnessFactory: (ctx) => ({
+          ...createRealHarnesses(ctx),
+          fake: doneHarness(),
+        }),
+        priceSource: testPriceSource(goal.repo.dir),
+      });
+      expect(result.stop).toBe("done");
+      const status = await statusGoal(goal.repo.dir, "demo");
+      const runFile = path.join(goal.repo.dir, ".factory", "run.yaml");
+      expect(
+        status.preflightWarnings.some(
+          (warning) =>
+            warning.includes(runFile) &&
+            warning.includes("harnesses.fake.options.approveAll"),
+        ),
+      ).toBe(true);
+      expect(
+        status.preflightWarnings.some(
+          (warning) =>
+            warning.includes(runFile) &&
+            warning.includes("harnesses.unused-bad.options.args"),
+        ),
+      ).toBe(true);
+    } finally {
+      cleanup(goal);
+    }
+  });
+}
+
 describe("pre-flight", () => {
   registerPreFlightPart28();
 
@@ -306,4 +366,6 @@ describe("pre-flight", () => {
   registerPreFlightPart34();
 
   registerPreFlightPart35();
+
+  registerPreFlightPart36();
 });

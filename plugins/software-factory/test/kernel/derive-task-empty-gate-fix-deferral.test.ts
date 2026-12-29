@@ -1,7 +1,7 @@
 import { describe, expect, it } from "bun:test";
 import { DEFAULT_FLOWS, reduceTask } from "../../src/kernel/derive-task.js";
 import type { StepRecord } from "../../src/kernel/types.js";
-import { decide, implement, review } from "./derive-builders.js";
+import { implement, review, settlerVerdict } from "./derive-builders.js";
 import { cause, script, task } from "./helpers.js";
 
 function emptyGateFixDeferralPart1() {
@@ -98,7 +98,7 @@ function emptyGateFixDeferralPart2(
       ],
       flow,
     );
-    expect(reduction.phase).toBe("decide");
+    expect(reduction.phase).toBe("stopped-task-settler");
     expect(reduction.park).toBeUndefined();
     expect(reduction.pendingSignal).toEqual({
       kind: "empty-diff",
@@ -186,7 +186,7 @@ function emptyGateFixDeferralPart4(
       ],
       flow,
     );
-    expect(reduction.phase).toBe("decide");
+    expect(reduction.phase).toBe("stopped-task-settler");
     expect(reduction.park).toBeUndefined();
     expect(reduction.pendingSignal).toEqual({
       kind: "empty-diff",
@@ -195,7 +195,7 @@ function emptyGateFixDeferralPart4(
     });
   });
 
-  it("the decider's reject parks the empty-diff signal as empty-diff", () => {
+  it("the settler's reject parks the empty-diff signal as empty-diff", () => {
     const flow = DEFAULT_FLOWS["implement-review"]!;
     const reduction = reduceTask(
       task("a"),
@@ -204,14 +204,14 @@ function emptyGateFixDeferralPart4(
         failedChecks(2, ["unit"], ["lint"]),
         implement(3, 1, { tree: "tree-1", commit: "c1", base: "c0" }),
         failedChecks(4, ["unit"], ["lint"]),
-        decide(5, "reject"),
+        settlerVerdict(5, "reject"),
       ],
       flow,
     );
     expect(reduction.park).toEqual({
       kind: "empty-diff",
       detail:
-        "implement r1 committed no changes after red checks: unit (exit 1); the decider rejected: decided reject",
+        "implement r1 committed no changes after red checks: unit (exit 1); the settler rejected: decided reject",
     });
     expect(reduction.phase).toBe("parked");
   });
@@ -358,7 +358,7 @@ function emptyGateFixDeferralPart6(
       ],
       flow,
     );
-    expect(reduction.phase).toBe("decide");
+    expect(reduction.phase).toBe("stopped-task-settler");
     expect(reduction.park).toBeUndefined();
     expect(reduction.pendingSignal).toEqual({
       kind: "empty-diff",

@@ -48,13 +48,18 @@ describe("KERNEL0 scenario 2 — last-call review decisions", () => {
         harness.script((req, ctx) => {
           fs.writeFileSync(path.join(req.cwd!, "alpha.txt"), "v1\n", "utf8");
           ctx.writeOutcome(
-            outcome({ summary: "alpha v1", changeSummary: "add alpha.txt v1" }),
+            outcome({
+              ending: { ending: "integrate" },
+              summary: "alpha v1",
+              changeSummary: "add alpha.txt v1",
+            }),
           );
           return fakeTurnResult(req);
         });
         harness.script((req, ctx) => {
           ctx.writeOutcome(
             outcome({
+              ending: { ending: "integrate" },
               summary: "alpha needs work",
               verdict: "changes",
               changeSummary: "request alpha v2",
@@ -72,6 +77,7 @@ describe("KERNEL0 scenario 2 — last-call review decisions", () => {
           fs.writeFileSync(path.join(req.cwd!, "alpha.txt"), "v2\n", "utf8");
           ctx.writeOutcome(
             outcome({
+              ending: { ending: "integrate" },
               summary: "alpha v2",
               changeSummary: "update alpha.txt v2",
             }),
@@ -81,6 +87,7 @@ describe("KERNEL0 scenario 2 — last-call review decisions", () => {
         harness.script((req, ctx) => {
           ctx.writeOutcome(
             outcome({
+              ending: { ending: "integrate" },
               summary: "not salvageable",
               verdict: "reject",
               changeSummary: "reject alpha",
@@ -92,6 +99,7 @@ describe("KERNEL0 scenario 2 — last-call review decisions", () => {
           fs.writeFileSync(path.join(req.cwd!, "beta.txt"), "beta\n", "utf8");
           ctx.writeOutcome(
             outcome({
+              ending: { ending: "integrate" },
               summary: "beta implemented",
               changeSummary: "add beta.txt",
             }),
@@ -101,6 +109,7 @@ describe("KERNEL0 scenario 2 — last-call review decisions", () => {
         harness.script((req, ctx) => {
           ctx.writeOutcome(
             outcome({
+              ending: { ending: "integrate" },
               summary: "beta approved",
               verdict: "approve",
               changeSummary: "add beta.txt",
@@ -188,13 +197,18 @@ describe("KERNEL0 scenario 2 — last-call review decisions", () => {
         harness.script((req, ctx) => {
           fs.writeFileSync(path.join(req.cwd!, "task.txt"), "v1\n", "utf8");
           ctx.writeOutcome(
-            outcome({ summary: "v1", changeSummary: "add task.txt v1" }),
+            outcome({
+              ending: { ending: "integrate" },
+              summary: "v1",
+              changeSummary: "add task.txt v1",
+            }),
           );
           return fakeTurnResult(req);
         });
         harness.script((req, ctx) => {
           ctx.writeOutcome(
             outcome({
+              ending: { ending: "integrate" },
               summary: "first pass needs work",
               verdict: "changes",
               changeSummary: "request v2 changes",
@@ -211,13 +225,18 @@ describe("KERNEL0 scenario 2 — last-call review decisions", () => {
         harness.script((req, ctx) => {
           fs.writeFileSync(path.join(req.cwd!, "task.txt"), "v2\n", "utf8");
           ctx.writeOutcome(
-            outcome({ summary: "v2", changeSummary: "update task.txt v2" }),
+            outcome({
+              ending: { ending: "integrate" },
+              summary: "v2",
+              changeSummary: "update task.txt v2",
+            }),
           );
           return fakeTurnResult(req);
         });
         harness.script((req, ctx) => {
           ctx.writeOutcome(
             outcome({
+              ending: { ending: "integrate" },
               summary: "ships with its remaining risk recorded",
               verdict: "approve",
               changeSummary: "approve task.txt v2",

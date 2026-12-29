@@ -142,7 +142,10 @@ function registerOutcomeDeliveryPart3(): void {
   it("enforces the per-step contract", () => {
     const done = parseOutcome("status: done\nsummary: x\n");
     expect(validateExpectation(done, "architect")).toHaveLength(1);
-    expect(validateExpectation(done, "review")).toHaveLength(1);
+    const integrated = parseOutcome(
+      "ending:\n  ending: integrate\nsummary: x\n",
+    );
+    expect(validateExpectation(integrated, "review")).toHaveLength(1);
     expect(
       validateExpectation(
         parseOutcome("status: failed\nsummary: x\n"),
@@ -155,7 +158,7 @@ function registerOutcomeDeliveryPart3(): void {
 function registerOutcomeDeliveryPart4(): void {
   it("refuses changes on the last review call", () => {
     const changes = parseOutcome(
-      "status: done\nsummary: fixed\nverdict: changes\n",
+      "ending:\n  ending: integrate\nsummary: fixed\nverdict: changes\n",
     );
     expect(validateExpectation(changes, "review")).toEqual([]);
     expect(validateExpectation(changes, "review", { lastCall: false })).toEqual(
@@ -174,9 +177,9 @@ function registerOutcomeDeliveryPart4(): void {
   });
 }
 
-function dismissOutcomeYaml(extra = ""): string {
+function dismissOutcomeYaml(extra = "", header = "status: done"): string {
   return [
-    "status: done",
+    header,
     "summary: approved",
     extra,
     "concerns:",
@@ -190,12 +193,16 @@ function dismissOutcomeYaml(extra = ""): string {
 
 function registerOutcomeDeliveryPart8(): void {
   it("keeps dismiss: immaterial for reviews and drops it, with a note, elsewhere", () => {
-    const dismissed = parseOutcome(dismissOutcomeYaml("verdict: approve"));
+    const dismissed = parseOutcome(
+      dismissOutcomeYaml("verdict: approve", "ending:\n  ending: integrate"),
+    );
     expect(dropUnofferedDismissals(dismissed, "review")).toEqual([]);
     expect(dismissed.concerns[0]?.dismiss).toBe("immaterial");
 
     for (const expectation of ["any", "qa", "architect"] as const) {
-      const marked = parseOutcome(dismissOutcomeYaml());
+      const header =
+        expectation === "qa" ? "ending:\n  ending: integrate" : "status: done";
+      const marked = parseOutcome(dismissOutcomeYaml("", header));
       expect(dropUnofferedDismissals(marked, expectation)).toEqual([
         "invocation schema: $.concerns[0].dismiss: unexpected field",
       ]);
@@ -203,7 +210,7 @@ function registerOutcomeDeliveryPart8(): void {
     }
     expect(() =>
       parseOutcome(
-        "status: done\nsummary: ok\nverdict: approve\nconcerns:\n  - kind: risk\n    text: x\n    dismiss: wrong\n",
+        "ending:\n  ending: integrate\nsummary: ok\nverdict: approve\nconcerns:\n  - kind: risk\n    text: x\n    dismiss: wrong\n",
       ),
     ).toThrow(/dismiss/);
   });
@@ -221,7 +228,7 @@ function registerOutcomeDeliveryPart5(): void {
         actor: "agent" as const,
         startedAt: new Date(0).toISOString(),
         outcome: {
-          status: "done" as const,
+          ending: { ending: "integrate" as const },
           summary: "approved with debt",
           concerns: [
             {
@@ -327,7 +334,7 @@ function registerOutcomeDeliveryPart7(): void {
 function registerOutcomeDeliveryPart9(): void {
   it("requires findings on an adjudicator's changes verdict", () => {
     const changes = parseOutcome(
-      "status: done\nsummary: needs work\nverdict: changes\n",
+      "ending:\n  ending: integrate\nsummary: needs work\nverdict: changes\n",
     );
     // A plain review may send changes without structured findings.
     expect(validateExpectation(changes, "review")).toEqual([]);
@@ -337,7 +344,7 @@ function registerOutcomeDeliveryPart9(): void {
       }),
     ).toEqual(["verdict changes needs at least one finding"]);
     const withFindings = parseOutcome(
-      "status: done\nsummary: needs work\nverdict: changes\nfindings: ['task.txt:1 needs v2']\n",
+      "ending:\n  ending: integrate\nsummary: needs work\nverdict: changes\nfindings: ['task.txt:1 needs v2']\n",
     );
     expect(
       validateExpectation(withFindings, "review", {

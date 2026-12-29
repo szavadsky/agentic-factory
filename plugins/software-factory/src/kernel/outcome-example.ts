@@ -15,6 +15,7 @@ import { type Outcome, outcomeSchema } from "./types.js";
 const BASE_OUTCOME_FIELDS = [
   "version",
   "status",
+  "ending",
   "summary",
   "remarkables",
   "concerns",
@@ -45,7 +46,7 @@ const PROMPT_OUTCOME_FIELDS: Record<string, string[]> = {
   "review-architect": ["planReview"],
   reviewer: ["findings", "gateAdjudications"],
   adjudicator: ["findings", "gateAdjudications"],
-  decider: ["gateAdjudications"],
+  "stopped-task-settler": ["gateAdjudications"],
 };
 
 /** Sample prose per schema leaf; the path includes `[]` for an array's items. */
@@ -101,7 +102,6 @@ const SAMPLE_ENUM: Readonly<Record<string, string>> = {
   "cicdConcern.kind": "failing",
   "packFullSections[]": "planCheck",
   "planCheck.followUps[].kind": "missing-dep",
-  upscope: "no",
 };
 
 /**
@@ -169,7 +169,7 @@ function unionSample(
   defs: Record<string, JsonNode>,
   path: string,
 ): unknown {
-  const [first] = node.anyOf ?? [];
+  const [first] = node.anyOf ?? (node as { oneOf?: JsonNode[] }).oneOf ?? [];
   if (!first) throw new Error(`schema union at ${path} has no branch`);
   return sampleNode(first, defs, path);
 }
@@ -218,7 +218,8 @@ function sampleNode(
   const node = resolveNode(raw, defs);
   if (node.const !== undefined) return node.const;
   if (node.enum) return enumSample(node, path);
-  if (node.anyOf) return unionSample(node, defs, path);
+  if (node.anyOf || (node as { oneOf?: JsonNode[] }).oneOf)
+    return unionSample(node, defs, path);
   if (node.type === "array") return arraySample(node, defs, path);
   if (node.type === "object") return objectSample(node, defs, path);
   return scalarSample(node, path);
@@ -281,6 +282,33 @@ function withValidPlanCheck(planCheck: Record<string, unknown>): void {
   planCheck.concerns = [];
 }
 
+const TASK_PROMPTS = new Set([
+  "implementer",
+  "adjudicator",
+  "stopped-task-settler",
+]);
+
+function droppedDecisionField(
+  prompt: string,
+  expectation: OutcomeExpectation,
+  properties: Record<string, JsonNode>,
+  fields: Set<string>,
+): "status" | "ending" | undefined {
+  if (
+    !fields.has("status") ||
+    !fields.has("ending") ||
+    !("status" in properties) ||
+    !("ending" in properties)
+  ) {
+    return undefined;
+  }
+  const pickEnding =
+    expectation === "review" ||
+    expectation === "qa" ||
+    TASK_PROMPTS.has(prompt);
+  return pickEnding ? "status" : "ending";
+}
+
 /** One schema's filled sample for a step, narrowed to the fields it writes. */
 function sampleOutcome(
   prompt: string,
@@ -294,9 +322,17 @@ function sampleOutcome(
   }
   const fields = exampleFields(prompt, expectation, extraFields);
   const defs = root.$defs ?? {};
+  const dropped = droppedDecisionField(
+    prompt,
+    expectation,
+    root.properties,
+    fields,
+  );
   const sample: Record<string, unknown> = {};
   for (const [key, value] of Object.entries(root.properties)) {
-    if (fields.has(key)) sample[key] = sampleNode(value, defs, key);
+    if (!fields.has(key) || key === dropped) continue;
+    sample[key] =
+      key === "ending" ? { ending: "integrate" } : sampleNode(value, defs, key);
   }
   if (expectation === "qa") {
     sample.qa = { verdict: "accept", findings: [] };

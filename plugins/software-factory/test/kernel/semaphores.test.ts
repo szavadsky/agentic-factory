@@ -4,7 +4,7 @@ import os from "node:os";
 import path from "node:path";
 import { Semaphores } from "../../src/core/semaphores.js";
 import { shellQuote } from "../../src/core/shell-quote.js";
-import { GATE_CPUS_ENV } from "../../src/core/test-slots.js";
+import { GATE_CPUS_ENV } from "../../src/core/test-workers.js";
 import { FakeHarness, fakeTurnResult } from "../../src/harness/fake/index.js";
 import { runAgentTurn } from "../../src/kernel/agent.js";
 import { runDispatch } from "../../src/kernel/dispatch.js";
@@ -163,7 +163,11 @@ function registerGateTurnOverlap(): void {
         held.push(semaphoresFor(runtime.configs).held(SHARED));
         fs.appendFileSync(log, "turn-start\n");
         await new Promise((resolve) => setTimeout(resolve, 250));
-        ctx.writeOutcome(outcome({ summary: "live turn done" }));
+        ctx.writeOutcome(
+          outcome({
+            summary: "live turn done",
+          }),
+        );
         fs.appendFileSync(log, "turn-end\n");
         return fakeTurnResult(req);
       });
@@ -232,7 +236,11 @@ function registerFallbackTier(): void {
       expect(holdPrimary).toBeDefined();
       try {
         fallback.script((req, ctx) => {
-          ctx.writeOutcome(outcome({ summary: "fallback served" }));
+          ctx.writeOutcome(
+            outcome({
+              summary: "fallback served",
+            }),
+          );
           return fakeTurnResult(req);
         });
         await writeTask(runtime, task("probe", { type: "fact-finder" }));

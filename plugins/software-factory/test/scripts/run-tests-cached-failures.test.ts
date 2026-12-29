@@ -117,6 +117,40 @@ describe("run-tests-cached launcher initialization", () => {
     expect(fs.existsSync(junit)).toBe(false);
   });
 
+  it.skipIf(process.platform === "win32")(
+    "reports a lease lost after the report was written as infra",
+    () => {
+      const pkg = miniPackage();
+      // A runner that lost its lease mid-run: report first, then its record.
+      fs.writeFileSync(
+        path.join(pkg, "scripts", "run-tests.ts"),
+        [
+          'import fs from "node:fs";',
+          'fs.writeFileSync(process.env.FACTORY_JUNIT_PATH!, "<testsuites/>");',
+          "fs.writeFileSync(",
+          "  process.env.FACTORY_TESTS_GATE_REFUSAL_PATH!,",
+          "  JSON.stringify({",
+          '    kind: "tests-gate-lease-timeout",',
+          "    holders: [],",
+          '    detail: "lease lost: row vanished",',
+          "    token: process.env.FACTORY_SETTLEMENT_TOKEN,",
+          "  }),",
+          ");",
+          "process.exit(126);",
+          "",
+        ].join("\n"),
+      );
+      const result = cached(
+        pkg,
+        "fast",
+        makeTmp("turbo-cache-"),
+        path.join(makeTmp("junit-"), "junit.xml"),
+      );
+      expect(result.code).toBe(126);
+      expect(result.output).toContain("(infra): lease lost: row vanished");
+    },
+  );
+
   it("still exits 1 with a failure junit for a real test failure", () => {
     const pkg = miniPackage();
     const cache = makeTmp("turbo-cache-");

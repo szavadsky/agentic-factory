@@ -11,7 +11,7 @@ import type {
   StatusOpenConcern,
   StatusSteer,
   StatusStop,
-} from "./status-triage.js";
+} from "./status-triage-types.js";
 import type { StatusSummary } from "./status-summary.js";
 import type { DeliveryRow } from "./delivery-status-types.js";
 import type { SummonTrigger, TaskOrigin } from "./origin-metrics-types.js";

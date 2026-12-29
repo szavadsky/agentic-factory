@@ -14,9 +14,9 @@ import type { FlowDefinition, StepRecord } from "../../src/kernel/types.js";
 import { FIXTURE_PROCESS_DEFAULT } from "../helpers/fixture-process.js";
 import { makeTmp } from "../helpers/tmp.js";
 import { rec, task } from "./helpers.js";
+import { promptWithFolder } from "./launch-folder-helpers.js";
 import { whenTurn } from "./s2-helpers.js";
 import { runDispatchScenario } from "./scenario-helpers.js";
-import { promptWithFolder } from "./launch-folder-helpers.js";
 import { outcome } from "./test-env.js";
 
 const CUSTOM_FLOW: FlowDefinition = {
@@ -52,18 +52,26 @@ function summaryRec(
   changeSummary?: string,
   slug = "alpha",
 ): StepRecord {
+  const patch = {
+    ...(step === "resolve" ? {} : { ending: { ending: "integrate" } }),
+    ...(changeSummary === undefined ? {} : { changeSummary }),
+  };
   return rec(seq, {
     slug,
     step,
-    outcome: outcome(changeSummary === undefined ? {} : { changeSummary }),
+    outcome: outcome(patch),
   });
 }
 
 describe("changeSummaryOf", () => {
-  it("prefers the latest reviewer or adjudicator summary over implementer, QA, resolve, or decide", () => {
+  it("prefers the latest reviewer or adjudicator summary over implementer, QA, resolve, or settler", () => {
     const records: StepRecord[] = [
       summaryRec(5, "resolve", "steward summary should be ignored"),
-      summaryRec(4, "decide", "decider summary should be ignored"),
+      summaryRec(
+        4,
+        "stopped-task-settler",
+        "settler summary should be ignored",
+      ),
       summaryRec(3, "audit", "round 1 audit summary"),
       summaryRec(1, "build", "implement summary"),
       summaryRec(2, "check-qa", "qa summary should be ignored"),
@@ -176,10 +184,16 @@ describe("shared step -> changeSummary contract", () => {
                 "v1\n",
                 "utf8",
               );
-              ctx.writeOutcome(outcome({ summary: "alpha implemented" }));
+              ctx.writeOutcome(
+                outcome({
+                  ending: { ending: "integrate" },
+                  summary: "alpha implemented",
+                }),
+              );
             } else {
               ctx.writeOutcome(
                 outcome({
+                  ending: { ending: "integrate" },
                   summary: "alpha implemented",
                   changeSummary: "add alpha.txt",
                 }),
@@ -198,11 +212,16 @@ describe("shared step -> changeSummary contract", () => {
             expect(promptWithFolder(req)).toContain("changeSummary:");
             if (reviewCalls === 1) {
               ctx.writeOutcome(
-                outcome({ summary: "approved", verdict: "approve" }),
+                outcome({
+                  ending: { ending: "integrate" },
+                  summary: "approved",
+                  verdict: "approve",
+                }),
               );
             } else {
               ctx.writeOutcome(
                 outcome({
+                  ending: { ending: "integrate" },
                   summary: "approved",
                   verdict: "approve",
                   changeSummary: "reviewed alpha.txt addition",
@@ -219,7 +238,12 @@ describe("shared step -> changeSummary contract", () => {
             const report = path.join(req.cwd!, ".factory/spikes/probe.md");
             fs.mkdirSync(path.dirname(report), { recursive: true });
             fs.writeFileSync(report, "# Finding\n\nConfirmed.\n", "utf8");
-            ctx.writeOutcome(outcome({ summary: "spike done" }));
+            ctx.writeOutcome(
+              outcome({
+                ending: { ending: "integrate" },
+                summary: "spike done",
+              }),
+            );
             return fakeTurnResult(req);
           },
           { when: whenTurn({ slug: "probe", step: "implement" }) },
@@ -228,7 +252,11 @@ describe("shared step -> changeSummary contract", () => {
           (req, ctx) => {
             expect(promptWithFolder(req)).not.toContain("changeSummary");
             ctx.writeOutcome(
-              outcome({ summary: "spike approved", verdict: "approve" }),
+              outcome({
+                ending: { ending: "integrate" },
+                summary: "spike approved",
+                verdict: "approve",
+              }),
             );
             return fakeTurnResult(req);
           },
@@ -326,7 +354,7 @@ describe("shared step -> changeSummary contract", () => {
         "00001-i1-alpha-implement-r1",
         "alpha",
         "implement",
-        "status: done\nsummary: done\n",
+        "ending:\n  ending: integrate\nsummary: done\n",
       );
       expect(
         (await validateFile(missingImpl, { repo: root })).findings[0],
@@ -336,17 +364,27 @@ describe("shared step -> changeSummary contract", () => {
         "00002-i1-alpha-implement-r1",
         "alpha",
         "implement",
-        "status: upscope\nsummary: needs bigger plan\n",
+        "ending:\n  ending: integrate\n  upscope: needs bigger plan\nsummary: needs bigger plan\n",
       );
       expect(
-        (await validateFile(upscopeImpl, { repo: root })).findings,
+        (await validateFile(upscopeImpl, { repo: root })).findings[0],
+      ).toContain("changeSummary is required");
+
+      const blockedImpl = writeRec(
+        "00004-i1-alpha-implement-r1",
+        "alpha",
+        "implement",
+        "ending:\n  ending: no-commit\n  why: blocked\n  note: waiting on dep\nsummary: blocked\n",
+      );
+      expect(
+        (await validateFile(blockedImpl, { repo: root })).findings,
       ).toEqual([]);
 
       const spikeImpl = writeRec(
         "00003-i1-probe-implement-r1",
         "probe",
         "implement",
-        "status: done\nsummary: probed\n",
+        "ending:\n  ending: integrate\nsummary: probed\n",
       );
       expect((await validateFile(spikeImpl, { repo: root })).findings).toEqual(
         [],

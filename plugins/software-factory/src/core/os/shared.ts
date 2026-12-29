@@ -5,6 +5,7 @@
 
 import { spawn } from "node:child_process";
 import fs from "node:fs";
+import nodeOs from "node:os";
 import path from "node:path";
 import { logger } from "../logger.js";
 import { nodeSpawnedProcess } from "./spawned-process.js";
@@ -160,5 +161,12 @@ export function posixSpawnApi(): Pick<Os, "spawnProcess"> {
       });
       return nodeSpawnedProcess(child, request.executable);
     },
+  };
+}
+
+/** Host-reported free memory on Linux and Windows. */
+export function availableMemoryApi(): Pick<Os, "availableMemoryBytes"> {
+  return {
+    availableMemoryBytes: () => nodeOs.freemem(),
   };
 }

@@ -31,10 +31,7 @@ import {
 import { listTestFiles } from "../src/core/test-suites.js";
 import { walkFiles } from "../src/core/files.js";
 import { positiveSecEnv } from "./run-tests-env.js";
-import {
-  gateDeadlineMs,
-  remainingSuiteTimeoutSec,
-} from "./run-tests-slot-admission.js";
+import { GATE_DEADLINE_ENV } from "../src/kernel/gates-deadline.js";
 import { normalizeReportFile } from "./suite-report.js";
 
 /** Whether one path argument names a test file bun can run. */
@@ -90,6 +87,37 @@ export interface ResolvedRunWall {
   budget: RunBudget;
   /** Effective wall in seconds from this point on (never below 0.001). */
   wallSec: number;
+}
+
+/**
+ * Positive gate deadline timestamp in milliseconds from the environment, or
+ * undefined when absent, blank, or invalid.
+ */
+export function gateDeadlineMs(
+  env: NodeJS.ProcessEnv = process.env,
+): number | undefined {
+  const raw = env[GATE_DEADLINE_ENV];
+  if (raw === undefined || raw.trim() === "") return undefined;
+  const parsed = Number(raw);
+  return Number.isFinite(parsed) && parsed > 0 ? parsed : undefined;
+}
+
+/**
+ * Effective sweep-plus-retry budget in seconds after admission returns:
+ * clamps `suiteTimeoutSec` to the remaining time until
+ * `FACTORY_GATE_DEADLINE_AT_MS` when set (floored at 0.001s so an already
+ * expired deadline stays positive), so time spent waiting before the run is
+ * counted against the gate wall rather than resetting it.
+ */
+export function remainingSuiteTimeoutSec(
+  suiteTimeoutSec: number,
+  env: NodeJS.ProcessEnv = process.env,
+  nowMs: number = Date.now(),
+): number {
+  const gateDeadlineAtMs = gateDeadlineMs(env);
+  if (gateDeadlineAtMs === undefined) return suiteTimeoutSec;
+  const remainingSec = Math.max(0.001, (gateDeadlineAtMs - nowMs) / 1000);
+  return Math.min(suiteTimeoutSec, Number(remainingSec.toFixed(3)));
 }
 
 /**

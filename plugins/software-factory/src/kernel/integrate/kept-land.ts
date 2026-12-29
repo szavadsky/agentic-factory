@@ -5,7 +5,7 @@ import { errorMessage } from "../../core/text.js";
 import { makeCause } from "../cause.js";
 import { derive } from "../derive.js";
 import { DEFAULT_FLOWS } from "../derive-task.js";
-import { scriptMeta } from "../record.js";
+import { bySeq, scriptMeta } from "../record.js";
 import { taskArchitect } from "../tasks.js";
 import type {
   KernelRuntime,
@@ -19,7 +19,6 @@ import {
   MERGE_SCRATCH_SLOTS,
   taskBranchName,
 } from "../worktree.js";
-import { bySeq } from "../record.js";
 import { mergeTask } from "./merge-task.js";
 import type { KeptLandResult } from "./types.js";
 
@@ -37,7 +36,7 @@ function deterministicRed(records: StepRecord[], slug: string): boolean {
         r.slug === slug &&
         r.actor === "agent" &&
         r.endedAt &&
-        // A verdict turn (a review, or the decider the kernel raises) reads
+        // A verdict turn (a review, or the settler the kernel raises) reads
         // the tip; it never moves it, so it is not the anchor the reds date
         // from.
         r.outcome?.verdict === undefined,

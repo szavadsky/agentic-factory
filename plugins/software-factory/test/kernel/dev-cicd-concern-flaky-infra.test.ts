@@ -17,19 +17,19 @@ afterEach(() => {
 });
 
 describe("dev CI/CD concern infrastructure classification", () => {
-  it("classifies a test-slot refusal as advisory infrastructure, not a red test", async () => {
+  it("classifies a tests-gate lease refusal as advisory infrastructure, not a red test", async () => {
     const { runtime, res, runnerLog, summary } = await runDeadlineScenario({
       kind: "failing",
       sleepMs: 0,
       runnerExit: 126,
-      runnerStderr: ["tests gate: test slot wait exceeded: holder pid 42"],
+      runnerStderr: ["tests gate: lease wait exceeded: holder pid 42"],
       summary: "pkg/test/a.test.ts fails",
     });
 
     expect(res.ok).toBe(true);
     expect(res.outcome).toBe("cannot close");
     expect(res.record.cicdPipeline?.couldNotStart).toBe(true);
-    expect(summary).toContain("test slot wait exceeded: holder pid 42");
+    expect(summary).toContain("lease wait exceeded: holder pid 42");
     expect(summary).toContain("could not run");
     expect(summary).not.toContain("skipping");
     expect(summary).not.toContain("also red");
@@ -130,8 +130,6 @@ describe("dev CI/CD concern infrastructure classification", () => {
         expect(recovered.error).not.toContain("exceeded suite bound");
       }
       expect(readLines(runnerLog)).toHaveLength(1);
-
-      await Bun.sleep(2_000);
     },
   );
 

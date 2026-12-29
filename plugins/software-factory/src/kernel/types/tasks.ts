@@ -62,7 +62,7 @@ export interface TaskFile {
   order?: number;
   tier?: string;
   /**
-   * The decider's revision of this task, 0 until it amends a park under the
+   * The PM's revision of this task, 0 until it amends a park under the
    * same slug. Derive counts only records after the park an earlier revision
    * ended, so a bump restarts the flow with its counts while the kept branch
    * and the records stay.

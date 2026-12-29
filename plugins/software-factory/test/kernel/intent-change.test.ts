@@ -328,6 +328,7 @@ function scriptConcurrentTasks(
       );
       ctx.writeOutcome(
         outcome({
+          ending: { ending: "integrate" },
           summary: "alpha implemented",
           changeSummary: "add alpha.txt",
         }),

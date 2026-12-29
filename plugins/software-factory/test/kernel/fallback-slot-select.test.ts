@@ -51,7 +51,12 @@ function scriptFallbackOutcomes(
     (req, ctx) => {
       const model = req.model.id;
       if (model === "mb" || model === "mc") {
-        ctx.writeOutcome(outcome({ summary: `done on ${model}` }));
+        ctx.writeOutcome(
+          outcome({
+            ending: { ending: "integrate" },
+            summary: `done on ${model}`,
+          }),
+        );
         return fakeTurnResult(req);
       }
       return fakeTurnResult(req, refusal());

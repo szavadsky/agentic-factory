@@ -1,8 +1,9 @@
-import { describe, expect, it } from "bun:test";
+import { describe, expect, it, spyOn } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
 import yaml from "yaml";
 import { validateFile } from "../../src/cli/commands/validate.js";
+import { logger } from "../../src/core/logger.js";
 import { shellQuote } from "../../src/core/shell-quote.js";
 import {
   FakeHarness,
@@ -27,7 +28,7 @@ import {
   writeTask,
 } from "./s2-helpers.js";
 import { runDispatchScenario } from "./scenario-helpers.js";
-import { outcome } from "./test-env.js";
+import { outcome, integrated } from "./test-env.js";
 
 const INFRA_INGESTION = {
   ingestion: [
@@ -62,7 +63,10 @@ function scriptSimpleImplement(harness: FakeHarness, fileName = "a.txt"): void {
     (req, ctx) => {
       fs.writeFileSync(path.join(req.cwd!, fileName), "v1\n", "utf8");
       ctx.writeOutcome(
-        outcome({ summary: "implemented", changeSummary: `add ${fileName}` }),
+        integrated({
+          summary: "implemented",
+          changeSummary: `add ${fileName}`,
+        }),
       );
       return fakeTurnResult(req);
     },
@@ -147,11 +151,18 @@ function testResumableTimeout() {
         sessionId: "ingest-infra-sess",
       });
     try {
+      runtime.sleep = async () => {};
       scriptSimpleImplement(harness);
       await writeTask(
         runtime,
         task("a", { flow: "just-implement", scope: ["a.txt"] }),
       );
+      expect(
+        (await runDispatch(runtime, { ...noBound, iteration: 1 })).reason,
+      ).toBe("infra");
+      expect(
+        (await runDispatch(runtime, { ...noBound, iteration: 1 })).reason,
+      ).toBe("infra");
       expect(
         (await runDispatch(runtime, { ...noBound, iteration: 1 })).reason,
       ).toBe("infra");
@@ -217,19 +228,10 @@ function testFreshWhenUnrecorded() {
       script: (harness, { repo, goalDir }) => {
         fs.mkdirSync(
           path.join(repo.dir, ".factory", "prompts", "top", "initial"),
-          {
-            recursive: true,
-          },
+          { recursive: true },
         );
         fs.writeFileSync(
-          path.join(
-            repo.dir,
-            ".factory",
-            "prompts",
-            "top",
-            "initial",
-            "infra-custom.md",
-          ),
+          path.join(repo.dir, ".factory/prompts/top/initial/infra-custom.md"),
           "Custom infra for {{incident_evidence}}\nCurrent:\n{{current_infra}}\nPath: {{infra_path}}\n",
           "utf8",
         );
@@ -248,8 +250,15 @@ function testFreshWhenUnrecorded() {
           { when: whenTurn({ step: "infra" }) },
         );
       },
-      assert: ({ dispatch, goalDir, harness }) => {
+      assert: async ({ dispatch, goalDir, harness, runtime }) => {
         expect(dispatch.reason).toBe("infra");
+        runtime.sleep = async () => {};
+        expect(
+          (await runDispatch(runtime, { ...noBound, iteration: 1 })).reason,
+        ).toBe("infra");
+        expect(
+          (await runDispatch(runtime, { ...noBound, iteration: 1 })).reason,
+        ).toBe("infra");
         const infraCalls = harness.calls.filter(
           (c) => fakeTurnIdentity(c).step === "infra",
         );
@@ -276,11 +285,20 @@ function testFreshOnUnportableSession() {
       caps: { resume: false },
     });
     try {
+      noResume.runtime.sleep = async () => {};
       scriptSimpleImplement(noResume.harness);
       await writeTask(
         noResume.runtime,
         task("a", { flow: "just-implement", scope: ["a.txt"] }),
       );
+      expect(
+        (await runDispatch(noResume.runtime, { ...noBound, iteration: 1 }))
+          .reason,
+      ).toBe("infra");
+      expect(
+        (await runDispatch(noResume.runtime, { ...noBound, iteration: 1 }))
+          .reason,
+      ).toBe("infra");
       expect(
         (await runDispatch(noResume.runtime, { ...noBound, iteration: 1 }))
           .reason,
@@ -344,11 +362,18 @@ function testLostResumeRetry() {
         iteration: 1,
         state: await emptyState(runtime),
       });
+      runtime.sleep = async () => {};
       scriptSimpleImplement(harness);
       await writeTask(
         runtime,
         task("a", { flow: "just-implement", scope: ["a.txt"] }),
       );
+      expect(
+        (await runDispatch(runtime, { ...noBound, iteration: 1 })).reason,
+      ).toBe("infra");
+      expect(
+        (await runDispatch(runtime, { ...noBound, iteration: 1 })).reason,
+      ).toBe("infra");
       expect(
         (await runDispatch(runtime, { ...noBound, iteration: 1 })).reason,
       ).toBe("infra");
@@ -403,8 +428,65 @@ function testSingleTimeoutFlake() {
   });
 }
 
+function testRelaunchGateFaultStreak() {
+  it("persists a task gate timeout streak across relaunches: third fault consults once and marks down once", async () => {
+    const { repo, harness, runtime } = await setupIngestedInfra({
+      gates: [{ id: "hang", command: "sleep 10", timeoutSec: 0.2 }],
+      sessionId: "relaunch-infra-sess",
+    });
+    const warn = spyOn(logger, "warn").mockImplementation(() => {});
+    try {
+      runtime.sleep = async () => {};
+      scriptSimpleImplement(harness);
+      await writeTask(
+        runtime,
+        task("a", { flow: "just-implement", scope: ["a.txt"] }),
+      );
+      const infraCalls = () =>
+        harness.calls.filter((call) => fakeTurnIdentity(call).step === "infra")
+          .length;
+      const downWarnings = () =>
+        warn.mock.calls.filter(([message]) =>
+          String(message).includes('marked gate "hang" down'),
+        ).length;
+      const infraBefore = infraCalls();
+      const relaunch = async () => {
+        const next = await makeRuntime(repo, "demo", { fake: harness });
+        next.sleep = async () => {};
+        return next;
+      };
+      expect(
+        (await runDispatch(runtime, { ...noBound, iteration: 1 })).reason,
+      ).toBe("infra");
+      expect(infraCalls()).toBe(infraBefore);
+      expect(downWarnings()).toBe(0);
+      expect(
+        (await runDispatch(await relaunch(), { ...noBound, iteration: 1 }))
+          .reason,
+      ).toBe("infra");
+      expect(infraCalls()).toBe(infraBefore);
+      expect(downWarnings()).toBe(0);
+      expect(
+        (await runDispatch(await relaunch(), { ...noBound, iteration: 1 }))
+          .reason,
+      ).toBe("infra");
+      expect(infraCalls()).toBe(infraBefore + 1);
+      expect(downWarnings()).toBe(1);
+      expect(
+        (await runDispatch(await relaunch(), { ...noBound, iteration: 1 }))
+          .reason,
+      ).toBe("infra");
+      expect(infraCalls()).toBe(infraBefore + 1);
+      expect(downWarnings()).toBe(1);
+    } finally {
+      warn.mockRestore();
+      cleanupFlowRepo(repo);
+    }
+  });
+}
 describe("infra verdict session & timeout routing", () => {
   testResumableTimeout();
+  testRelaunchGateFaultStreak();
   testFreshWhenUnrecorded();
   testFreshOnUnportableSession();
   testLostResumeRetry();

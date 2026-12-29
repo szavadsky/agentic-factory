@@ -11,20 +11,20 @@ import { runDispatch } from "../../src/kernel/dispatch.js";
 import { spikeReportPath } from "../../src/kernel/spike-report.js";
 import { noBound } from "../helpers/consult-bound.js";
 import { causeText, task } from "./helpers.js";
+import { lastCallReviewFlows, lastCallSpikeFlows } from "./last-call-flows.js";
+import { promptWithFolder } from "./launch-folder-helpers.js";
 import {
   cleanupFlowRepo,
   goalCheckout,
   makeRuntime,
-  scriptDecider,
+  scriptSettler,
   scriptStallJudgedNothing,
   scriptStallLeave,
   setupFlowRepo,
   writeTask,
 } from "./s2-helpers.js";
-import { lastCallReviewFlows, lastCallSpikeFlows } from "./last-call-flows.js";
 import { runDispatchScenario } from "./scenario-helpers.js";
 import { outcome } from "./test-env.js";
-import { promptWithFolder } from "./launch-folder-helpers.js";
 
 function reviewCalls(harness: FakeHarness) {
   return harness.calls.filter((req) => fakeTurnIdentity(req).step === "review");
@@ -38,13 +38,18 @@ async function parksEmptyDiffWhenKeptWorkAlreadyPart1(
   harness.script((req, ctx) => {
     fs.writeFileSync(path.join(req.cwd!, "alpha.txt"), "alpha\n", "utf8");
     ctx.writeOutcome(
-      outcome({ summary: "alpha implemented", changeSummary: "add alpha.txt" }),
+      outcome({
+        ending: { ending: "integrate" },
+        summary: "alpha implemented",
+        changeSummary: "add alpha.txt",
+      }),
     );
     return fakeTurnResult(req);
   });
   harness.script((req, ctx) => {
     ctx.writeOutcome(
       outcome({
+        ending: { ending: "integrate" },
         summary: "alpha rejected",
         verdict: "reject",
         changeSummary: "reject alpha",
@@ -67,13 +72,18 @@ async function parksEmptyDiffWhenKeptWorkAlreadyPart1(
 
   harness.script((req, ctx) => {
     ctx.writeOutcome(
-      outcome({ summary: "nothing to do", changeSummary: "no change" }),
+      outcome({
+        ending: { ending: "integrate" },
+        summary: "nothing to do",
+        changeSummary: "no change",
+      }),
     );
     return fakeTurnResult(req);
   });
   harness.script((req, ctx) => {
     ctx.writeOutcome(
       outcome({
+        ending: { ending: "integrate" },
         summary: "should never review",
         verdict: "approve",
         changeSummary: "approve",
@@ -81,7 +91,7 @@ async function parksEmptyDiffWhenKeptWorkAlreadyPart1(
     );
     return fakeTurnResult(req);
   });
-  scriptDecider(harness, {
+  scriptSettler(harness, {
     summary: "the kept work is already on the head",
     verdict: "reject",
   });
@@ -111,7 +121,9 @@ async function parksEmptyDiffWhenKeptWorkAlreadyPart2(
     "the kept work is already on the head",
   );
   expect(
-    records.filter((r) => r.slug === "beta" && r.step === "decide"),
+    records.filter(
+      (r) => r.slug === "beta" && r.step === "stopped-task-settler",
+    ),
   ).toHaveLength(1);
   expect(
     records.filter((r) => r.slug === "beta" && r.step === "review"),
@@ -157,6 +169,7 @@ describe("review last call", () => {
           );
           ctx.writeOutcome(
             outcome({
+              ending: { ending: "integrate" },
               summary: `wrote ${content}`,
               changeSummary: `write ${content}`,
             }),
@@ -165,7 +178,12 @@ describe("review last call", () => {
         };
         const changes = (summary: string) => (req: any, ctx: any) => {
           ctx.writeOutcome(
-            outcome({ summary, verdict: "changes", changeSummary: summary }),
+            outcome({
+              ending: { ending: "integrate" },
+              summary,
+              verdict: "changes",
+              changeSummary: summary,
+            }),
           );
           return fakeTurnResult(req);
         };
@@ -178,6 +196,7 @@ describe("review last call", () => {
         harness.script((req, ctx) => {
           ctx.writeOutcome(
             outcome({
+              ending: { ending: "integrate" },
               summary: "ships with recorded debt",
               verdict: "approve",
               changeSummary: "approve task.txt v3",
@@ -245,12 +264,21 @@ describe("review last call", () => {
             "# Finding\n\nUse the cache.\n",
             "utf8",
           );
-          ctx.writeOutcome(outcome({ summary: "finding written" }));
+          ctx.writeOutcome(
+            outcome({
+              ending: { ending: "integrate" },
+              summary: "finding written",
+            }),
+          );
           return fakeTurnResult(req);
         });
         harness.script((req, ctx) => {
           ctx.writeOutcome(
-            outcome({ summary: "not worth shipping", verdict: "reject" }),
+            outcome({
+              ending: { ending: "integrate" },
+              summary: "not worth shipping",
+              verdict: "reject",
+            }),
           );
           return fakeTurnResult(req);
         });
@@ -285,13 +313,18 @@ describe("review last call", () => {
         harness.script((req, ctx) => {
           fs.writeFileSync(path.join(req.cwd!, "task.txt"), "v1\n", "utf8");
           ctx.writeOutcome(
-            outcome({ summary: "v1", changeSummary: "add task.txt" }),
+            outcome({
+              ending: { ending: "integrate" },
+              summary: "v1",
+              changeSummary: "add task.txt",
+            }),
           );
           return fakeTurnResult(req);
         });
         harness.script((req, ctx) => {
           ctx.writeOutcome(
             outcome({
+              ending: { ending: "integrate" },
               summary: "1. task.txt: needs v2",
               verdict: "changes",
               changeSummary: "request v2",
@@ -302,6 +335,7 @@ describe("review last call", () => {
         harness.script((req, ctx) => {
           ctx.writeOutcome(
             outcome({
+              ending: { ending: "integrate" },
               summary: "replied without a change",
               changeSummary: "reply to finding",
               replies: [{ finding: 1, reply: "already covered in v1" }],
@@ -312,6 +346,7 @@ describe("review last call", () => {
         harness.script((req, ctx) => {
           ctx.writeOutcome(
             outcome({
+              ending: { ending: "integrate" },
               summary: "1. task.txt: still needs v2",
               verdict: "changes",
               changeSummary: "request v2 again",
@@ -322,13 +357,18 @@ describe("review last call", () => {
         harness.script((req, ctx) => {
           fs.writeFileSync(path.join(req.cwd!, "task.txt"), "v2\n", "utf8");
           ctx.writeOutcome(
-            outcome({ summary: "v2", changeSummary: "update task.txt to v2" }),
+            outcome({
+              ending: { ending: "integrate" },
+              summary: "v2",
+              changeSummary: "update task.txt to v2",
+            }),
           );
           return fakeTurnResult(req);
         });
         harness.script((req, ctx) => {
           ctx.writeOutcome(
             outcome({
+              ending: { ending: "integrate" },
               summary: "approved",
               verdict: "approve",
               changeSummary: "approve v2",

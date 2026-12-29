@@ -1,7 +1,6 @@
 import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
-import { makeTmp } from "../helpers/tmp.js";
 import { makeFinding } from "../../src/core/checks/findings.js";
 import type { CheckResult } from "../../src/core/checks/types.js";
 import {
@@ -21,6 +20,7 @@ import { gateSignatures, newGateFailures } from "../../src/kernel/gates.js";
 import { finishChecks, startChecks } from "../../src/kernel/record.js";
 import { createFolderStore } from "../../src/kernel/store.js";
 import type { StepRecord, TaskState } from "../../src/kernel/types.js";
+import { makeTmp } from "../helpers/tmp.js";
 import {
   checksRecord,
   promptVarsRuntime,
@@ -224,7 +224,7 @@ describe("the pre-existing mark reaches the reviewer's input", () => {
         base: "c0",
         startedAt: new Date(2).toISOString(),
         outcome: {
-          status: "done",
+          ending: { ending: "integrate" },
           summary: "implemented",
           concerns: [],
           forward: [],
@@ -297,7 +297,7 @@ describe("the pre-existing mark reaches the pack", () => {
 });
 
 describe("mixed gate handoff", () => {
-  it("decider-granted gate-fix findings name the charged difference in a mixed gate", () => {
+  it("settler-granted gate-fix findings name the charged difference in a mixed gate", () => {
     const inherited: CheckResult = {
       name: "unit",
       ok: false,
@@ -321,9 +321,9 @@ describe("mixed gate handoff", () => {
         },
       ]),
       rec(3, {
-        step: "decide",
+        step: "stopped-task-settler",
         outcome: {
-          status: "done",
+          ending: { ending: "integrate" },
           summary: "the new failure belongs to the task",
           verdict: "changes",
           findings: ["fix brand-new-failure-line"],
@@ -342,7 +342,7 @@ describe("mixed gate handoff", () => {
       { gateFix: true } as unknown as TaskState,
       "implement",
     );
-    // The decider-granted gate fix keeps its ask and the charged gate
+    // The settler-granted gate fix keeps its ask and the charged gate
     // output, and names the new line instead of a whole-gate bypass.
     expect(vars.findings).toContain("1. fix brand-new-failure-line");
     expect(vars.findings).toContain("brand-new-failure-line");

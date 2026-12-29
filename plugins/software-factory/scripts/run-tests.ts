@@ -22,7 +22,7 @@
  *
  * Each bun test run goes through `runProcess` under its own seam, so the
  * production timeout/abort group kill bounds it and ending the seam reaps
- * surviving workers before a retry or slot release; no bun worker outlives
+ * surviving workers before a retry or lease release; no bun worker outlives
  * this runner. A nested sweep seam likewise settles its workers, and an
  * unresolved settlement exits 126 as infra before any retry. It also leaves
  * its failure record (with this invocation's token) at
@@ -42,12 +42,12 @@
  * check. Selected files whose reported cases are all skipped are listed in
  * the gate result. Explicit non-suite file probes keep the declared-skip exit.
  *
- * Admission: a run that is not nested waits for one of the host's test slots
- * (src/core/test-slots.ts) before it spawns bun, so concurrent runs from any
- * process hold at most `slots` at once; a holder runs at most
- * `floor(cpus / slots)` workers. A nested run (TEST_SLOT_HELD_ENV set by its
- * outer test process) skips admission; a slot-wait timeout exits 126 and
- * records its holders at FACTORY_SLOT_REFUSAL_PATH when declared.
+ * Admission: a run takes the repo's configured test gate lease (its
+ * semaphores and resource minimum) before spawning bun; a repo with no test
+ * gate runs without a lease. A run already covered by an outer lease acquires
+ * nothing extra. Workers follow FACTORY_GATE_CPUS when exported, else the
+ * lease's CPU share, capped at 6. A wait timeout exits 126 and records its
+ * holders at FACTORY_TESTS_GATE_REFUSAL_PATH when declared.
  *
  * Run limit: the gate computes its wall from persisted per-file durations
  * adjusted for host speed, or uses a run budget handed by the kernel; finished
@@ -71,7 +71,7 @@ import {
 } from "../src/core/run-budget.js";
 import { stampScratchOwner } from "../src/core/scratch-owner.js";
 import { SeamCleanupUnresolvedError } from "../src/core/seam-processes.js";
-import { testWorkers } from "../src/core/test-slots.js";
+import type { LeaseLostError } from "../src/core/lease-store-errors.js";
 import { errorMessage } from "../src/core/text.js";
 import { skippedTestFiles } from "../src/kernel/cicd-skip.js";
 import type { GateRunConditions } from "../src/kernel/run-conditions-types.js";
@@ -103,9 +103,20 @@ import {
   declaredSettlementToken,
   recordSettlementFailure,
 } from "./run-tests-settlement.js";
-import { acquireRunSlot } from "./run-tests-slot-admission.js";
-import { declaredSlotRefusalPath } from "./run-tests-slot-refusal.js";
-import { acquireTestsGateLease } from "./tests-gate-lease.js";
+import {
+  resolveGateLeaseRequest,
+  type ResolvedGateLeaseRequest,
+} from "./gate-lease-config.js";
+import {
+  acquireRunGateLease,
+  failRunGateLeaseLost,
+  workersForGate,
+} from "./run-tests-gate-admission.js";
+import {
+  declaredGateRefusalPath,
+  failGateAdmission,
+} from "./run-tests-gate-refusal.js";
+import { testsGateWaitMs } from "./gate-lease-env.js";
 import { awaitGateKill } from "./run-tests-wall.js";
 import {
   checkSuiteReport,
@@ -113,19 +124,10 @@ import {
   timedOutCases,
 } from "./suite-report.js";
 import { loadQuarantine, quarantinedFiles } from "./test-quarantine.js";
-import {
-  FAST_SUITE,
-  listTestFiles,
-  omitSkipped,
-} from "../src/core/test-suites.js";
+import { listTestFiles, omitSkipped } from "../src/core/test-suites.js";
 import { TIMING_CONCERNS_PATH_ENV } from "../src/core/test-durations.js";
 
-const WORKERS = testWorkers();
-
-/**
- * Scratch dir for this run, created only after the slot is acquired (below)
- * and removed on every exit path via `removeScratch()`.
- */
+/** Scratch dir for this run, created after the lease and removed on exit. */
 let tmpDir: string | undefined;
 let timingsPath = "";
 let retryJunitPath = "";
@@ -161,7 +163,7 @@ if (timingConcernsPath) {
   fs.mkdirSync(path.dirname(timingConcernsPath), { recursive: true });
   fs.rmSync(timingConcernsPath, { force: true });
 }
-const slotRefusalPath = declaredSlotRefusalPath();
+const gateRefusalPath = declaredGateRefusalPath();
 const settlementPath = declaredSettlementPath();
 const settlementToken = declaredSettlementToken();
 const flakes: FlakeRecord[] = [];
@@ -240,12 +242,30 @@ const reportLabel =
     : expectedFiles !== undefined
       ? "focused run"
       : "tests run";
+const leaseGateId =
+  suiteName === undefined || suiteName === "fast" ? "tests" : suiteName;
+let gateLeaseRequest: ResolvedGateLeaseRequest | undefined;
+try {
+  gateLeaseRequest = resolveGateLeaseRequest({ gateId: leaseGateId });
+} catch (error) {
+  failGateAdmission({
+    label: "tests gate",
+    recordPath: gateRefusalPath,
+    detail: errorMessage(error),
+    semaphores: [],
+    timeoutMs: testsGateWaitMs(process.env),
+    holders: [],
+    exceeded: false,
+  });
+}
+const WORKERS = workersForGate(process.env, gateLeaseRequest);
 const runs: string[][] =
   forwarded.length > 0
     ? [[`--parallel=${WORKERS}`, ...forwarded]]
     : [[`--parallel=${WORKERS}`]];
 const abortController = new AbortController();
 let interrupted: NodeJS.Signals | undefined;
+let leaseLost: LeaseLostError | undefined;
 for (const signal of ["SIGINT", "SIGTERM"] as const) {
   process.on(signal, () => {
     interrupted = signal;
@@ -253,23 +273,21 @@ for (const signal of ["SIGINT", "SIGTERM"] as const) {
   });
 }
 
-let gateLease: Awaited<ReturnType<typeof acquireTestsGateLease>>;
-const endSlotWait = beginRunWait();
+let gateLease: Awaited<ReturnType<typeof acquireRunGateLease>>;
+const endAdmissionWait = beginRunWait();
 try {
-  // Slot first: a slow suite queued on the slow sub-pool slot must not hold
-  // a shared tests-gate lease while it waits, or it starves the fast lane.
-  await acquireRunSlot({
-    slotRefusalPath,
-    cancelled: () => interrupted !== undefined,
-    isSlowSuite: suiteName !== undefined && suiteName !== FAST_SUITE,
-  });
-  gateLease = await acquireTestsGateLease({
-    declaredIn: import.meta.path,
+  gateLease = await acquireRunGateLease({
     label: "tests gate",
+    request: gateLeaseRequest,
+    refusalPath: gateRefusalPath,
     signal: abortController.signal,
+    onLeaseLost: (error) => {
+      leaseLost = error;
+      abortController.abort();
+    },
   });
 } finally {
-  endSlotWait();
+  endAdmissionWait();
 }
 sweepStaleScratch();
 try {
@@ -331,8 +349,9 @@ try {
   let cut = false;
   const timeoutAttempts = timeoutAttemptsFromEnv(process.env);
   for (const argv of runs) {
-    if (interrupted) break;
+    if (interrupted || leaseLost !== undefined) break;
     const result = await runBun(argv);
+    if (leaseLost !== undefined) break;
     if (result.timedOut) {
       reportSuiteDeadline(
         timingsPath,
@@ -394,6 +413,10 @@ try {
         break;
       }
     }
+  }
+  if (leaseLost !== undefined) {
+    removeScratch();
+    failRunGateLeaseLost(gateLeaseRequest, leaseLost, gateRefusalPath);
   }
   recordRunDurations({
     cwd: process.cwd(),
@@ -461,6 +484,8 @@ try {
   }
   removeScratch();
   if (cut) await awaitGateKill();
+  if (leaseLost !== undefined)
+    failRunGateLeaseLost(gateLeaseRequest, leaseLost, gateRefusalPath);
   process.exit(failed || interrupted ? 1 : 0);
 } catch (error) {
   removeScratch();

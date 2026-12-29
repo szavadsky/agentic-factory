@@ -6,6 +6,43 @@ import { gateAdjudicationSchema } from "./gate-adjudication.js";
 /** Contract version stamped on new outcome records; unversioned records are legacy. */
 export const OUTCOME_CONTRACT_VERSION = 2;
 
+/**
+ * How a task-flow step ends the task:
+ * - `integrate`: ready to merge (or finish for a spike); optional `upscope` remainder.
+ * - `no-commit`: no commit; `already-done` closes as done and starts dependents,
+ *   while `blocked` / `moot` raise a concern and hold only dependents.
+ * - `do-not-integrate`: commit kept on the branch; raises a concern and holds only dependents.
+ */
+export const taskEndingSchema = z.discriminatedUnion("ending", [
+  z
+    .object({
+      ending: z.literal("integrate"),
+      upscope: z.string().min(1).optional(),
+    })
+    .strict(),
+  z
+    .object({
+      ending: z.literal("no-commit"),
+      why: z.enum(["already-done", "blocked", "moot"]),
+      note: z.string().min(1),
+    })
+    .strict(),
+  z
+    .object({
+      ending: z.literal("do-not-integrate"),
+      wrong: z.string().min(1),
+      wouldHelp: z.string().min(1),
+    })
+    .strict(),
+]);
+export type Ending = z.infer<typeof taskEndingSchema>;
+
+/** The non-last-call review ending union: `do-not-integrate` is last-call only. */
+export const nonLastReviewEndingSchema = z.discriminatedUnion("ending", [
+  taskEndingSchema.options[0],
+  taskEndingSchema.options[1],
+]);
+
 export const concernSchema = z.object({
   kind: z.enum(["debt", "risk", "uncertainty", "plan", "choice", "upscope"]),
   text: z.string().min(1),
@@ -80,7 +117,7 @@ const optionalOutcomeSlugSchema = z.preprocess(
 );
 
 /**
- * What the decider does with one parked slug: amend keeps the slug (a new
+ * What the PM does with one parked slug: amend keeps the slug (a new
  * revision of its file), cancel spends it, replace and split continue the kept
  * branch under new slugs, leave defers to the architect.
  */
@@ -132,7 +169,7 @@ export type PlanCheckEvidence = z.infer<typeof planCheckEvidenceSchema>;
 
 /**
  * One follow-up the checker names without new direction. A parked slug gets
- * the decider's four decisions — amend under the same slug, cancel, replace
+ * the PM's four decisions — amend under the same slug, cancel, replace
  * with one new task, split into several; a dead dep or unmerged work keeps its
  * mechanical fix; `new` asks for a fresh task under an existing milestone.
  */
@@ -300,13 +337,12 @@ export const architectDecisionSchema = z
 export type ArchitectDecision = z.infer<typeof architectDecisionSchema>;
 
 /**
- * Shared base outcome fields present on every step's outcome schema. Field
- * descriptions live in prompt include field files; comments below keep
- * kernel-only behavior.
+ * Outcome fields shared across both non-task (`status`) and task (`ending`)
+ * outcome schemas. Field descriptions live in prompt include field files;
+ * comments below keep kernel-only behavior.
  */
-export const baseOutcomeSchema = z.object({
+const sharedOutcomeFields = {
   version: z.literal(OUTCOME_CONTRACT_VERSION).optional(),
-  status: z.enum(["done", "blocked", "failed", "upscope"]),
   summary: z.string(),
   remarkables: z.array(z.string().min(1)).optional(),
   concerns: z.array(concernSchema).default([]),
@@ -319,6 +355,18 @@ export const baseOutcomeSchema = z.object({
   debtClosed: z.array(debtClosedEntrySchema).optional(),
   // The architect answers every pending steer from its pack's steer list.
   steerAnswers: z.array(steerAnswerSchema).optional(),
+} as const;
+
+/** Shared base outcome schema for non-task steps (requires `status`). */
+export const baseOutcomeSchema = z.object({
+  ...sharedOutcomeFields,
+  status: z.enum(["done", "blocked", "failed"]),
+});
+
+/** Shared base outcome schema for task-flow steps (requires `ending`). */
+export const taskOutcomeBaseSchema = z.object({
+  ...sharedOutcomeFields,
+  ending: taskEndingSchema,
 });
 
 /** Role-specific outcome fields, shared across `outcomeSchema` and strict per-role schemas. */
@@ -332,10 +380,6 @@ export const outcomeRoleFields = {
   // epics get the top-down direction pass after its turn;
   // absent keeps every active epic.
   epicConsults: z.array(z.string().min(1)).optional(),
-  // `yes` records the remainder for a follow-up and (standalone only) rewrites
-  // the front class to bigger; the delivered part still runs checks, review and
-  // merge; `no` and absent keep the normal path.
-  upscope: z.enum(["yes", "no"]).optional(),
   // Absent on a legacy steer turn means every steer goes to the architect.
   steerRoutes: z.array(steerRouteEntrySchema).optional(),
   // The kernel resumes amend/replace/split slugs, cancels `cancel` slugs and
@@ -358,11 +402,30 @@ export const outcomeRoleFields = {
 } as const;
 
 /**
- * Full ingested/legacy outcome union covering every role's fields. Stored
- * records and tolerant reads use this contract; live delivery validation uses
- * the step's strict schema from `OUTCOME_SCHEMAS` (`general` is the shared base alone).
+ * Full ingested/stored outcome union covering both non-task (`status`) and
+ * task (`ending`) outcomes and every role's fields. Stored records and
+ * tolerant reads use this contract; live delivery validation uses the step's
+ * strict schema from `OUTCOME_SCHEMAS`.
  */
-export const outcomeSchema = baseOutcomeSchema.extend(outcomeRoleFields);
+export const outcomeSchema = z
+  .object({
+    ...sharedOutcomeFields,
+    status: z.enum(["done", "blocked", "failed"]).optional(),
+    ending: taskEndingSchema.optional(),
+    ...outcomeRoleFields,
+  })
+  .superRefine((value, ctx) => {
+    const hasStatus = value.status !== undefined;
+    const hasEnding = value.ending !== undefined;
+    if (hasStatus === hasEnding) {
+      ctx.addIssue({
+        code: "custom",
+        message: hasStatus
+          ? "outcome must set only one of status or ending, not both"
+          : "outcome must set either status or ending",
+      });
+    }
+  });
 
 export type Concern = z.infer<typeof concernSchema>;
 export type StepOutcome = z.infer<typeof baseOutcomeSchema>;

@@ -13,10 +13,11 @@ import { RESUME_FALLBACK_STEP } from "../../src/kernel/flow-context-sessions.js"
 import { noBound } from "../helpers/consult-bound.js";
 import { scriptFix } from "./e2e-helpers.js";
 import { followUpFlow, task } from "./helpers.js";
+import { promptWithFolder } from "./launch-folder-helpers.js";
 import {
   cleanupFlowRepo,
   makeRuntime,
-  scriptDecider,
+  scriptSettler,
   scriptStallLeave,
   setupFlowRepo,
   whenTurn,
@@ -24,7 +25,6 @@ import {
 } from "./s2-helpers.js";
 import { runDispatchScenario } from "./scenario-helpers.js";
 import { outcome } from "./test-env.js";
-import { promptWithFolder } from "./launch-folder-helpers.js";
 
 /** A harness whose capability probe throws; its turns run as the fake's. */
 class ProbeFailsHarness extends FakeHarness {
@@ -205,13 +205,18 @@ function registerWorktreeSetupPart1(): void {
         harness.script((req, ctx) => {
           fs.writeFileSync(path.join(req.cwd!, "task.txt"), "task\n", "utf8");
           ctx.writeOutcome(
-            outcome({ summary: "implemented", changeSummary: "add task.txt" }),
+            outcome({
+              ending: { ending: "integrate" },
+              summary: "implemented",
+              changeSummary: "add task.txt",
+            }),
           );
           return fakeTurnResult(req);
         });
         harness.script((req, ctx) => {
           ctx.writeOutcome(
             outcome({
+              ending: { ending: "integrate" },
               summary: "approved",
               verdict: "approve",
               changeSummary: "add task.txt",
@@ -282,7 +287,13 @@ describe("checks step bound and last call", () => {
       (req, ctx) => {
         prompts.push(promptWithFolder(req));
         fs.writeFileSync(path.join(req.cwd!, file), content, "utf8");
-        ctx.writeOutcome(outcome({ summary, changeSummary: `add ${file}` }));
+        ctx.writeOutcome(
+          outcome({
+            ending: { ending: "integrate" },
+            summary,
+            changeSummary: `add ${file}`,
+          }),
+        );
         return fakeTurnResult(req);
       };
     await runDispatchScenario({
@@ -310,24 +321,25 @@ describe("checks step bound and last call", () => {
             "",
           ].join("\n"),
         );
-        // Initial turn creates broken.txt; the first red goes to the decider,
+        // Initial turn creates broken.txt; the first red goes to the settler,
         // whose changes grants the fix budget for fix 1 and fix 2 (last call).
         harness.script(turn("broken.txt", "bad\n", "wrote broken"));
         harness.script(
           (req, ctx) => {
             ctx.writeOutcome(
               outcome({
+                ending: { ending: "integrate" },
                 summary: "the unit gate is broken by the task",
                 verdict: "changes",
               }),
             );
             return fakeTurnResult(req);
           },
-          { when: whenTurn({ step: "decide" }) },
+          { when: whenTurn({ step: "stopped-task-settler" }) },
         );
         harness.script(turn("fix-1.txt", "f1\n", "fix 1"));
         harness.script(turn("fix-2.txt", "f2\n", "fix 2"));
-        scriptDecider(harness, {
+        scriptSettler(harness, {
           summary:
             "the red repeats after the last gate fix; keep the branch parked",
           verdict: "reject",

@@ -48,6 +48,8 @@ export interface PreflightInput {
   binaries?: Record<string, string | undefined>;
   /** This launch's resolved slow/fast mode; omitted resolves from run config. */
   slowFastMode?: SlowFastMode;
+  /** Ends the background base gates, queued or running, on an operator abort. */
+  signal?: AbortSignal;
   /** Tests may skip the scratch-worktree gate run. */
   baseGates?: boolean;
 }
@@ -116,6 +118,8 @@ export interface NonModelInput {
   repoRoots?: readonly GoalRoots[];
   /** The goal's artifact store; omitted skips the task-file checks. */
   store?: ArtifactStore;
+  /** Flows named by live task files; omitted derives them from the store when supplied. */
+  taskFlows?: ReadonlySet<string>;
 }
 
 export interface NonModelResult {
@@ -138,6 +142,8 @@ export interface LegProbeInput {
   unavailable?: ReadonlySet<string>;
   /** This launch's resolved slow/fast mode; omitted resolves from run config. */
   slowFastMode?: SlowFastMode;
+  /** Flows named by live task files; omitted counts none. */
+  taskFlows?: ReadonlySet<string>;
 }
 
 export interface LegProbeResult {

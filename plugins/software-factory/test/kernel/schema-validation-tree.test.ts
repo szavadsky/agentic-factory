@@ -21,7 +21,8 @@ scope:
 done when: the demo works
 `;
 
-const VALID_OUTCOME = "status: done\nsummary: landed\n";
+const VALID_OUTCOME =
+  "version: 2\nending:\n  ending: integrate\nsummary: landed\n";
 
 /**
  * A branch that drops a run-config key and migrates its run config, beside

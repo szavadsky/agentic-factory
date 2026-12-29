@@ -10,10 +10,10 @@ import { isInfraCheck, runGates } from "../../src/kernel/gates.js";
 import { infraPath } from "../../src/kernel/infra.js";
 import { makeTmp } from "../helpers/tmp.js";
 import { runtimeWith, task } from "./helpers.js";
-import { runDispatchScenario } from "./scenario-helpers.js";
-import { whenTurn } from "./s2-helpers.js";
-import { outcome } from "./test-env.js";
 import { promptWithFolder } from "./launch-folder-helpers.js";
+import { whenTurn } from "./s2-helpers.js";
+import { runDispatchScenario } from "./scenario-helpers.js";
+import { outcome } from "./test-env.js";
 
 function testScriptExitsNonZero() {
   it("script exits non-zero: fail with the tail", async () => {
@@ -143,6 +143,7 @@ function bindGreenTurns(
     fs.writeFileSync(path.join(req.cwd!, "artifact.txt"), "built\n", "utf8");
     ctx.writeOutcome(
       outcome({
+        ending: { ending: "integrate" },
         summary: "artifact generated",
         changeSummary: "add artifact.txt",
       }),
@@ -153,7 +154,11 @@ function bindGreenTurns(
     (req: TurnRequest, ctx) => {
       seen.qa = true;
       ctx.writeOutcome(
-        outcome({ summary: "qa accepted", qa: { verdict: "accept" } }),
+        outcome({
+          ending: { ending: "integrate" },
+          summary: "qa accepted",
+          qa: { verdict: "accept" },
+        }),
       );
       return fakeTurnResult(req);
     },
@@ -163,6 +168,7 @@ function bindGreenTurns(
     seen.review = true;
     ctx.writeOutcome(
       outcome({
+        ending: { ending: "integrate" },
         summary: "approved",
         verdict: "approve",
         changeSummary: "add artifact.txt",
@@ -205,7 +211,11 @@ function bindFixTurns(harness: FakeHarness, seen: { fix: boolean }) {
   harness.script((req: TurnRequest, ctx) => {
     fs.writeFileSync(path.join(req.cwd!, "temp.txt"), "temp\n", "utf8");
     ctx.writeOutcome(
-      outcome({ summary: "attempt 1", changeSummary: "add temp.txt" }),
+      outcome({
+        ending: { ending: "integrate" },
+        summary: "attempt 1",
+        changeSummary: "add temp.txt",
+      }),
     );
     return fakeTurnResult(req);
   });
@@ -213,13 +223,14 @@ function bindFixTurns(harness: FakeHarness, seen: { fix: boolean }) {
     (req: TurnRequest, ctx) => {
       ctx.writeOutcome(
         outcome({
+          ending: { ending: "integrate" },
           summary: "check-script may be the task's; fix round",
           verdict: "changes",
         }),
       );
       return fakeTurnResult(req);
     },
-    { when: whenTurn({ step: "decide" }) },
+    { when: whenTurn({ step: "stopped-task-settler" }) },
   );
   harness.script((req: TurnRequest, ctx) => {
     expect(promptWithFolder(req)).toContain("### check-script: exit 1");
@@ -228,6 +239,7 @@ function bindFixTurns(harness: FakeHarness, seen: { fix: boolean }) {
     fs.writeFileSync(path.join(req.cwd!, "fixed.txt"), "fixed\n", "utf8");
     ctx.writeOutcome(
       outcome({
+        ending: { ending: "integrate" },
         summary: "fixed missing file",
         changeSummary: "add fixed.txt",
       }),
@@ -237,7 +249,11 @@ function bindFixTurns(harness: FakeHarness, seen: { fix: boolean }) {
   harness.script(
     (req: TurnRequest, ctx) => {
       ctx.writeOutcome(
-        outcome({ summary: "accepted", qa: { verdict: "accept" } }),
+        outcome({
+          ending: { ending: "integrate" },
+          summary: "accepted",
+          qa: { verdict: "accept" },
+        }),
       );
       return fakeTurnResult(req);
     },
@@ -246,6 +262,7 @@ function bindFixTurns(harness: FakeHarness, seen: { fix: boolean }) {
   harness.script((req: TurnRequest, ctx) => {
     ctx.writeOutcome(
       outcome({
+        ending: { ending: "integrate" },
         summary: "approved",
         verdict: "approve",
         changeSummary: "add fixed.txt",
@@ -288,7 +305,11 @@ function testScriptGateTimeoutInfra() {
           (req: TurnRequest, ctx) => {
             fs.writeFileSync(path.join(req.cwd!, "hang.txt"), "hang\n", "utf8");
             ctx.writeOutcome(
-              outcome({ summary: "v1", changeSummary: "add hang.txt" }),
+              outcome({
+                ending: { ending: "integrate" },
+                summary: "v1",
+                changeSummary: "add hang.txt",
+              }),
             );
             return fakeTurnResult(req);
           },

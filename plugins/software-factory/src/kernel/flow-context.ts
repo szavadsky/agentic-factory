@@ -4,8 +4,6 @@
  * `flow-context-*.ts` own the bodies; importers keep using this path.
  */
 
-export type { FrontClass, TurnTarget } from "./flow-types.js";
-export { classSchema } from "./flow-types.js";
 export {
   escalateFrontClassToBigger,
   FrontClassError,
@@ -18,14 +16,13 @@ export {
 } from "./flow-context-history.js";
 export {
   compactSession,
-  deciderSession,
   followUpResume,
   followUpSession,
   priorStepCommit,
   resumeNote,
+  settlerSession,
   trivialResumeSession,
 } from "./flow-context-sessions.js";
-export { resumeBlocker } from "./sessions.js";
 export {
   alternatePosition,
   checksDue,
@@ -33,9 +30,9 @@ export {
   flowOf,
   isFixTurn,
   isRelaunchStep,
+  isTrivialImplementTurn,
   relaunchesDeNovo,
   relaunchRemedy,
-  isTrivialImplementTurn,
   stepLaunchTotal,
   stepTarget,
 } from "./flow-context-step.js";
@@ -49,6 +46,10 @@ export {
   tierIdentity,
   tierPoolKey,
 } from "./flow-context-targets.js";
+export { promptVars } from "./flow-context-vars.js";
+export type { FrontClass, TurnTarget } from "./flow-types.js";
+export { classSchema } from "./flow-types.js";
+export { resumeBlocker } from "./sessions.js";
 export {
   latchFailedTier,
   settleTierProbe,
@@ -57,4 +58,3 @@ export {
   tierLatchState,
   tierProbeOutcome,
 } from "./tier-latch.js";
-export { promptVars } from "./flow-context-vars.js";

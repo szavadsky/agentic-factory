@@ -69,7 +69,6 @@ export async function acceptanceFindings(
   const findings = validateExpectation(outcome, turn.expectation, {
     lastCall: turn.lastCall,
     taskStep: Boolean(turn.slug),
-    standaloneUpscope: turn.standaloneUpscope,
     requireChangeSummary: turn.requireChangeSummary,
     requireFindingsForChanges: turn.requireFindingsForChanges,
     knownDebts: turn.debtIds,

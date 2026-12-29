@@ -5,6 +5,7 @@
  */
 import type { CheckResult } from "../core/checks/types.js";
 import { commitAll } from "../core/git/commit.js";
+import { resolveLeasePriority } from "../core/lease-priority.js";
 import { errorMessage } from "../core/text.js";
 import { makeCause } from "./cause.js";
 import { nogitWithoutCommits } from "./flow-sync.js";
@@ -17,8 +18,9 @@ import {
   newGateFailures,
   runGates,
 } from "./gates.js";
-import { adjudicateInfraChecks, rerunGateSubset } from "./infra-verdict.js";
-import { markInfraGates } from "./infra-gates.js";
+import { rerunGateSubset } from "./infra-rerun.js";
+import { adjudicateInfraChecks } from "./infra-verdict.js";
+import { markInfraGates, recoverDiskFullChecks } from "./infra-gates.js";
 import { fastTierOnly } from "./slow-fast.js";
 import {
   appendPark,
@@ -68,6 +70,7 @@ async function rerunRedGates(
   preexisting: ReadonlySet<string>,
   prior: readonly StepRecord[],
   tree: string,
+  leasePriority?: number,
 ): Promise<CheckResult[]> {
   const reran = prior.some(
     (rec) =>
@@ -82,7 +85,10 @@ async function rerunRedGates(
       .filter((check) => !isInfraCheck(check))
       .map((check) => check.name),
   );
-  return rerunGateSubset(runtime, gateCwd, tree, checks, targets, { meta });
+  return rerunGateSubset(runtime, gateCwd, tree, checks, targets, {
+    meta,
+    leasePriority,
+  });
 }
 
 /**
@@ -104,7 +110,9 @@ export async function runTaskGates(
   worktree: string,
   preexisting: ReadonlySet<string>,
   prior: readonly StepRecord[],
+  leasePriority?: number,
 ): Promise<TaskGateRun> {
+  const priority = resolveLeasePriority(leasePriority);
   const tree = await taskTreeTuple(runtime, task.slug, worktree);
   const gateCwd = taskWorktreesRoot(runtime, task.slug);
   const gate = await startChecks(runtime.store, meta);
@@ -122,8 +130,31 @@ export async function runTaskGates(
       : await runGates(runtime, gateCwd, {
           ...fastTierOnly(runtime),
           owner: task.slug,
+          leasePriority: priority,
         });
     if (!reused) markInfraGates(checks);
+    if (!reused) {
+      const recovered = await recoverDiskFullChecks(
+        runtime,
+        gateCwd,
+        checks,
+        (targets) =>
+          runGates(runtime, gateCwd, {
+            ...fastTierOnly(runtime),
+            only: targets,
+            owner: task.slug,
+            leasePriority: priority,
+          }),
+      );
+      checks = recovered.checks;
+      if (recovered.ownerOnly) {
+        await finishChecks(gate, checks, { preexisting, tree });
+        return {
+          checks,
+          infra: { cause: "crash", details: recovered.ownerOnly.message },
+        };
+      }
+    }
     if (reused) {
       if (task.advisory) checks = advisoryChecks(checks);
       await finishChecks(gate, checks, {
@@ -142,6 +173,7 @@ export async function runTaskGates(
       preexisting,
       prior,
       tree,
+      priority,
     );
     // A spike's product is its committed report, gated like a repo gate but
     // never re-run: it reads the commit, which a re-run cannot change. A
@@ -164,7 +196,12 @@ export async function runTaskGates(
       gateCwd,
       checks,
       preexisting,
-      { slug: meta.slug, round: meta.round, lock: true },
+      {
+        slug: meta.slug,
+        round: meta.round,
+        lock: true,
+        leasePriority: priority,
+      },
     );
     checks = adjudicated.checks;
     await finishChecks(gate, checks, { preexisting, tree });
@@ -197,6 +234,7 @@ export async function finishCleanResolve(
   worktree: string,
   preexisting: ReadonlySet<string>,
   prior: readonly StepRecord[],
+  leasePriority?: number,
 ): Promise<TaskActionResult> {
   const before = await headSha(worktree);
   const branch = taskBranchName(runtime, task.slug);
@@ -244,6 +282,7 @@ export async function finishCleanResolve(
     worktree,
     preexisting,
     prior,
+    leasePriority,
   );
   if (gated.infra) return { infra: gated.infra };
   if (gated.cancelled) return { cancelled: true };

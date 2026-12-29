@@ -13,7 +13,7 @@ import {
   cleanupFlowRepo,
   goalCheckout,
   makeRuntime,
-  scriptDecider,
+  scriptSettler,
   scriptStallLeave,
   setupFlowRepo,
   whenTurn,
@@ -34,23 +34,31 @@ async function parkKeptRevision(
   landOnHead?: (checkout: string) => void,
 ) {
   const harness = new FakeHarness({ id: "fake" });
+  let runtime: KernelRuntime | undefined;
   harness.script(
     (req, ctx) => {
       fs.writeFileSync(path.join(req.cwd!, "beta.txt"), "beta\n", "utf8");
       ctx.writeOutcome(
-        outcome({ status: "failed", summary: "beta written, then stopped" }),
+        outcome({
+          ending: {
+            ending: "do-not-integrate",
+            wrong: "beta is half done",
+            wouldHelp: "another turn",
+          },
+          summary: "beta written, then stopped",
+        }),
       );
       return fakeTurnResult(req);
     },
     { when: whenTurn({ slug: "beta", step: "implement" }) },
   );
-  scriptStallLeave(harness, ["beta"]);
-  const runtime = await makeRuntime(repo, goal, { fake: harness });
+  scriptStallLeave(harness, ["beta"], undefined, () => runtime);
+  runtime = await makeRuntime(repo, goal, { fake: harness });
   await writeTask(runtime, task("beta", { scope: ["beta.txt"] }));
   await runDispatch(runtime, { ...noBound, iteration: 1 });
   if (landOnHead) landOnHead(goalCheckout(repo, goal));
   bumpRevision(runtime, "beta");
-  scriptStallLeave(harness, ["beta"]);
+  scriptStallLeave(harness, ["beta"], undefined, runtime);
   return { harness, runtime };
 }
 
@@ -63,6 +71,7 @@ function scriptZeroEditRevision(harness: FakeHarness): void {
       );
       ctx.writeOutcome(
         outcome({
+          ending: { ending: "integrate" },
           summary: "the kept work already meets the done-when",
           changeSummary: "keep beta.txt",
         }),
@@ -75,6 +84,7 @@ function scriptZeroEditRevision(harness: FakeHarness): void {
     (req, ctx) => {
       ctx.writeOutcome(
         outcome({
+          ending: { ending: "integrate" },
           summary: "approved",
           verdict: "approve",
           changeSummary: "keep beta.txt",
@@ -84,7 +94,7 @@ function scriptZeroEditRevision(harness: FakeHarness): void {
     },
     { when: whenTurn({ step: "review" }) },
   );
-  scriptDecider(harness, {
+  scriptSettler(harness, {
     summary: "the kept work is already on the head",
     verdict: "reject",
   });
@@ -192,7 +202,9 @@ async function expectEqualTreeParks(repo: Repo, goal: string) {
   expect(causeText(state.tasks.beta!.cause)).toContain(
     "the kept work is already on the head",
   );
-  expect(revisionRecords(records, (r) => r.step === "decide")).toHaveLength(1);
+  expect(
+    revisionRecords(records, (r) => r.step === "stopped-task-settler"),
+  ).toHaveLength(1);
   expect(revisionRecords(records, (r) => r.step === "review")).toEqual([]);
   expect(revisionRecords(records, (r) => r.step === "merge")).toEqual([]);
 }

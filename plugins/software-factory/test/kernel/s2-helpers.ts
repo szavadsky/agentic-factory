@@ -20,7 +20,7 @@ import { executeTaskAction } from "../../src/kernel/flow.js";
 import { loadInfraHandling } from "../../src/kernel/infra-handling.js";
 import { writePriceCache } from "../../src/kernel/openrouter.js";
 import { PACK_PREP_STEP } from "../../src/kernel/pack-prep.js";
-import { DECIDE_STEP } from "../../src/kernel/pending-signal.js";
+import { STOPPED_TASK_SETTLER_STEP } from "../../src/kernel/pending-signal.js";
 import type { PriceTable } from "../../src/kernel/pricing.js";
 import { loadPrompts } from "../../src/kernel/prompts.js";
 import { spikeReportPath } from "../../src/kernel/spike-report.js";
@@ -412,11 +412,13 @@ export function twoPartyBarrier(timeoutMs = 10_000): () => Promise<void> {
 function workOutcome(slug: string, isReview: boolean): Outcome {
   return isReview
     ? outcome({
+        ending: { ending: "integrate" },
         summary: `${slug} approved`,
         verdict: "approve",
         changeSummary: `${slug} reviewed`,
       })
     : outcome({
+        ending: { ending: "integrate" },
         summary: `${slug} implemented`,
         changeSummary: `${slug} implemented`,
       });
@@ -476,20 +478,23 @@ export function scriptWork(harness: FakeHarness): void {
  * dispatches that stall on purpose: the turn answers, the reasons land in
  * the stall-routes record, and dispatch ends at the boundary as today.
  */
-/** Binds the kernel decide turn's verdict; it persists for every decide call. */
-export function scriptDecider(
+/** Binds the kernel settler turn's verdict; it persists for every settler call. */
+export function scriptSettler(
   harness: FakeHarness,
   patch: { summary: string; verdict: "approve" | "changes" | "reject" },
 ): void {
   let handler: FakeTurnHandler;
   const register = () =>
-    harness.script(handler, { when: whenTurn({ step: DECIDE_STEP }) });
+    harness.script(handler, {
+      when: whenTurn({ step: STOPPED_TASK_SETTLER_STEP }),
+    });
   handler = (req, ctx) => {
     register();
-    ctx.writeOutcome(outcome(patch));
+    const { status: _s, ...base } = outcome(patch);
+    ctx.writeOutcome({ ...base, ending: { ending: "integrate" } });
     return fakeTurnResult(req);
   };
   register();
 }
 
-export { scriptStallLeave, scriptStallJudgedNothing } from "./stall-helpers.js";
+export { scriptStallJudgedNothing, scriptStallLeave } from "./stall-helpers.js";

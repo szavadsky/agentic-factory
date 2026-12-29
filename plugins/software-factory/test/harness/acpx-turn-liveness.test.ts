@@ -29,6 +29,7 @@ function silentTurn(): void {
       const result = await pending;
       expect(result.timedOut).toBe(true);
       expect(result.timeoutTier).toBe("no-progress");
+      expect(result.timeoutMs).toBe(100);
       expect(result.probeNote).toMatch(
         /^unprobeable: the run has no session to steer; last progress \d+s ago$/,
       );
@@ -270,6 +271,105 @@ setInterval(() => {}, 1_000);
       const elapsed = Date.now() - started;
       expect(elapsed).toBeGreaterThanOrEqual(800);
       expect(elapsed).toBeLessThan(15_000);
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it("lets a silent open tool call with a live subprocess finish past the no-progress limit", async () => {
+    const dir = makeTmp("acpx-tool-call-live-");
+    try {
+      const script = path.join(dir, "tool-call-live.js");
+      // Emit tool_call, spawn a silent child that outlasts 3 * noProgressMs,
+      // then close the tool call and exit cleanly once the child finishes.
+      fs.writeFileSync(
+        script,
+        `const { spawn } = require("node:child_process");
+const fs = require("node:fs");
+const write = (message) => fs.writeSync(1, JSON.stringify(message) + "\\n");
+write({
+  jsonrpc: "2.0",
+  method: "session/update",
+  params: {
+    sessionId: "liveness",
+    update: {
+      sessionUpdate: "tool_call",
+      toolCallId: "t1",
+      title: "silent build",
+      kind: "execute",
+      status: "in_progress",
+    },
+  },
+});
+const child = spawn(process.execPath, ["-e", "setTimeout(() => {}, 1100)"], { stdio: "ignore" });
+child.on("exit", () => {
+  write({
+    jsonrpc: "2.0",
+    method: "session/update",
+    params: {
+      sessionId: "liveness",
+      update: {
+        sessionUpdate: "tool_call_update",
+        toolCallId: "t1",
+        status: "completed",
+      },
+    },
+  });
+  process.exit(0);
+});
+`,
+      );
+      const timeouts = { responseMs: 0, noProgressMs: 200, abortMs: 30_000 };
+      const started = Date.now();
+      const { pending } = runScript(dir, script, timeouts, "tool-call-live");
+      const result = await pending;
+      expect(result.timedOut).toBe(false);
+      expect(result.aborted).toBe(false);
+      expect(result.code).toBe(0);
+      expect(Date.now() - started).toBeGreaterThanOrEqual(1_000);
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it("ends a silent open tool call with a live subprocess at the abort limit", async () => {
+    const dir = makeTmp("acpx-tool-call-live-abort-");
+    try {
+      const script = path.join(dir, "tool-call-live-abort.js");
+      fs.writeFileSync(
+        script,
+        `const { spawn } = require("node:child_process");
+const fs = require("node:fs");
+const write = (message) => fs.writeSync(1, JSON.stringify(message) + "\\n");
+write({
+  jsonrpc: "2.0",
+  method: "session/update",
+  params: {
+    sessionId: "liveness",
+    update: {
+      sessionUpdate: "tool_call",
+      toolCallId: "t1",
+      title: "hung build",
+      kind: "execute",
+      status: "in_progress",
+    },
+  },
+});
+spawn(process.execPath, ["-e", "setInterval(() => {}, 1000)"], { stdio: "ignore" });
+setInterval(() => {}, 1_000);
+`,
+      );
+      // Generous windows: spawn startup on Windows can outlast a few no-progress fires.
+      const timeouts = { responseMs: 0, noProgressMs: 500, abortMs: 3_000 };
+      const { pending } = runScript(
+        dir,
+        script,
+        timeouts,
+        "tool-call-live-abort",
+      );
+      const result = await pending;
+      expect(result.timedOut).toBe(true);
+      expect(result.timeoutTier).toBe("abort");
     } finally {
       fs.rmSync(dir, { recursive: true, force: true });
     }

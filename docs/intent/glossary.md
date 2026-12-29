@@ -22,7 +22,7 @@
 - **Park / kept branch**: a task that was not integrated; its branch is kept so the work can continue or be integrated as it is (see AgenticParkAndKeptBranches).
 - **Upscope**: the part of a task that goes beyond its scope; the delivered part merges, the rest becomes a follow-up (see TaskContract).
 - **Operator**: the session that sets the phase, launches, lands and reports incidents as steers (bootstrap only).
-- **Pin**: the last-good factory build that a run executes from.
+- **Pin**: a recorded last-good factory build, used to recover when the live code cannot launch (see LaunchFromCheckout, BootstrapPinnedPromotion).
 - **Goal branch**: the branch a goal's tasks merge into (see GoalBranchAndSteward).
 - **Kernel records / artifacts**: what only the script reads and writes, vs what agents read and write (see KernelRecordsSeparation).
 - **Semaphore**: a named maximum of concurrent turns, gate runs or other work, shared by all processes on the machine (see ConfigSemaphores, MachineWideSemaphores).

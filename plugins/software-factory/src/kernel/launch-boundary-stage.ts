@@ -12,6 +12,7 @@ import {
 } from "./launch-bounds.js";
 import { interruptedRelaunch } from "./launch-resume.js";
 import type { IterationRun } from "./launch-run.js";
+import { ownerOnlyFault } from "./owner-only-faults.js";
 
 export async function stopForBoundOrFile(
   it: IterationRun,
@@ -54,10 +55,12 @@ export async function admitBoundary(
   it.decision = it.boundary.decision;
   it.seenSteers = it.boundary.seenSteers;
   if (it.boundary.stop) {
+    const ownerOnly = ownerOnlyFault(runtime);
     it.ended = "infra";
     it.stopCause = makeCause(
       "boundary",
-      `infrastructure stop during iteration ${it.iteration}: ${infraCause(it.boundary.stop)}; relaunch to retry`,
+      ownerOnly?.message ??
+        `infrastructure stop during iteration ${it.iteration}: ${infraCause(it.boundary.stop)}; relaunch to retry`,
     );
   } else if (it.boundary.stoppedByFile || hasStopFile(runtime)) {
     it.ended = "stop-file";

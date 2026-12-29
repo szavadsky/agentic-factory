@@ -1,9 +1,6 @@
 import { describe, expect, it } from "bun:test";
 import { AcquireAborted, Semaphores } from "../src/core/semaphores.js";
 
-const tick = (): Promise<void> =>
-  new Promise((resolve) => setTimeout(resolve, 5));
-
 describe("named counting semaphores", () => {
   it("takes one count per distinct name per holder", async () => {
     const semaphores = new Semaphores([
@@ -44,13 +41,13 @@ describe("named counting semaphores", () => {
       return release;
     });
 
-    await tick();
+    expect(semaphores.queued("one")).toBe(2);
     expect(order).toEqual(["first"]);
 
     first();
     first();
     const secondRelease = await second;
-    await tick();
+    expect(semaphores.queued("one")).toBe(1);
     expect(semaphores.held("one")).toBe(1);
     expect(order).toEqual(["first", "second"]);
 

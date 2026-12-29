@@ -244,6 +244,7 @@ describe("status readers under a duplicate seq", () => {
     const a = rec(3, {
       step: "implement",
       outcome: outcome({
+        ending: { ending: "integrate" },
         concerns: [{ kind: "risk", text: "twin-a" }],
       }),
     });
@@ -251,6 +252,7 @@ describe("status readers under a duplicate seq", () => {
       step: "review",
       startedAt: new Date(500).toISOString(),
       outcome: outcome({
+        ending: { ending: "integrate" },
         concerns: [{ kind: "risk", text: "twin-b" }],
       }),
     });
@@ -429,7 +431,10 @@ describe("waste under a duplicate seq", () => {
     const second = rec(5, {
       slug: "b",
       startedAt: new Date(500).toISOString(),
-      outcome: outcome({ status: "done", summary: "twin-b clean" }),
+      outcome: outcome({
+        ending: { ending: "integrate" },
+        summary: "twin-b clean",
+      }),
     });
     const records = [first, second];
     expect(duplicateSeqs(records)).toEqual([
@@ -445,7 +450,10 @@ describe("waste under a duplicate seq", () => {
   it("skips the second twin instead of pairing its failure with the first twin's turn", () => {
     const first = rec(5, {
       slug: "a",
-      outcome: outcome({ status: "done", summary: "twin-a clean" }),
+      outcome: outcome({
+        ending: { ending: "integrate" },
+        summary: "twin-a clean",
+      }),
     });
     const second = rec(5, {
       slug: "b",

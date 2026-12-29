@@ -6,7 +6,12 @@ import { AcpxHarness } from "../../src/harness/acpx/harness.js";
 import { probeAcpxAuth } from "../../src/harness/acpx/probe.js";
 import type { AcpxRuntime } from "../../src/harness/acpx/turn/types.js";
 import type { TurnRequest } from "../../src/harness/types.js";
-import { killPids, waitDead, waitForPids } from "../helpers/process.js";
+import {
+  killPids,
+  waitDead,
+  waitForPids,
+  waitForCondition,
+} from "../helpers/process.js";
 import { STUB_HANG, writeStubExecutable } from "../helpers/stub-exe.js";
 import { makeTmp } from "../helpers/tmp.js";
 
@@ -30,12 +35,15 @@ interface SetupFake {
 async function reapAndRemove(pids: number[], dir: string): Promise<void> {
   killPids(pids);
   await waitDead(pids);
-  fs.rmSync(dir, {
-    recursive: true,
-    force: true,
-    maxRetries: 10,
-    retryDelay: 100,
-  });
+  // A handle can outlive its process for a moment, and Bun's rmSync does not retry.
+  await waitForCondition(() => {
+    try {
+      fs.rmSync(dir, { recursive: true, force: true });
+      return true;
+    } catch {
+      return false;
+    }
+  }, "the test directory is released");
 }
 
 function createSetupFake(dir: string, failSetup: boolean): SetupFake {

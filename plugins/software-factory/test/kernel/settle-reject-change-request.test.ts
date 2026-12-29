@@ -99,7 +99,7 @@ const adjudicateReject = (seq: number, round = 1): StepRecord =>
     step: "adjudicate",
     round,
     outcome: {
-      status: "done",
+      ending: { ending: "integrate" },
       summary: `adjudicate r${round}`,
       concerns: [],
       forward: [],

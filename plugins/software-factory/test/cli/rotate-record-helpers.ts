@@ -25,7 +25,7 @@ export interface RepoFixture {
 }
 
 export function makeOutcome(
-  partial: Partial<Outcome> & Pick<Outcome, "status" | "summary">,
+  partial: Partial<Outcome> & Pick<Outcome, "summary">,
 ): Outcome {
   return {
     concerns: [],
@@ -281,7 +281,10 @@ export async function seedLaunchOne(fx: RepoFixture): Promise<void> {
     {
       usage: fakeUsage(300, 200, 5.0),
       edits: { files: 1, added: 5, removed: 0 },
-      outcome: makeOutcome({ status: "done", summary: "fixed" }),
+      outcome: makeOutcome({
+        ending: { ending: "integrate" },
+        summary: "fixed",
+      }),
     },
   );
   stampRecordTimes(
@@ -303,7 +306,7 @@ export async function seedLaunchOne(fx: RepoFixture): Promise<void> {
     {
       usage: fakeUsage(150, 50, 1.0),
       outcome: makeOutcome({
-        status: "done",
+        ending: { ending: "integrate" },
         verdict: "approve",
         summary: "ok",
       }),
@@ -371,7 +374,10 @@ export async function seedLaunchTwo(fx: RepoFixture): Promise<void> {
       {
         usage: fakeUsage(200, 100, 999.0),
         edits: { files: 1, added: 3, removed: 1 },
-        outcome: makeOutcome({ status: "done", summary: `done ${slug}` }),
+        outcome: makeOutcome({
+          ending: { ending: "integrate" },
+          summary: `done ${slug}`,
+        }),
       },
     );
     stampRecordTimes(fx.recordsDir, impl, implStart, implStart);
@@ -388,7 +394,7 @@ export async function seedLaunchTwo(fx: RepoFixture): Promise<void> {
       {
         usage: fakeUsage(200, 100, 1.0),
         outcome: makeOutcome({
-          status: "done",
+          ending: { ending: "integrate" },
           verdict: "approve",
           summary: "ok",
         }),

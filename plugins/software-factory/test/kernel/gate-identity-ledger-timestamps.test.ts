@@ -299,6 +299,7 @@ describe("gate-identity-ledger: durable flaky debt owners", () => {
       await store.appendRecord(scriptMeta(2, "implement", { slug: "task-b" }), {
         ok: true,
         outcome: outcome({
+          ending: { ending: "integrate" },
           summary: "fixed A",
           debtClosed: [{ id: entryA!.owner!.id, reason: "fixed" }],
         }),

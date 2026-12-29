@@ -6,7 +6,7 @@ import { runGoal } from "../../src/kernel/launch.js";
 import { createFolderStore } from "../../src/kernel/store.js";
 import { testPriceSource } from "../helpers/price-source.js";
 import { makeTmp } from "../helpers/tmp.js";
-import { cleanup, makeGoal, storeOf } from "./e2e-helpers.js";
+import { cleanup, doneHarness, makeGoal, storeOf } from "./e2e-helpers.js";
 import { withKernelRoleFallbacks } from "./fake-defaults.js";
 import { outcome } from "./test-env.js";
 
@@ -149,7 +149,7 @@ function registerTaskReadPurePart2(): void {
 }
 
 function registerTaskReadPurePart3(): void {
-  it("runGoal refuses launch for unconfigured task type", async () => {
+  it("warns and launches with an unconfigured task type", async () => {
     const goal = makeGoal();
     try {
       fs.mkdirSync(goal.tasksDir, { recursive: true });
@@ -164,36 +164,25 @@ function registerTaskReadPurePart3(): void {
         "utf8",
       );
 
-      const run = () =>
-        runGoal({
-          repo: goal.repo.dir,
-          goal: "demo",
-          iterations: 1,
-          harnesses: {},
-          baseGates: false,
-          priceSource: testPriceSource(goal.repo.dir),
-        });
+      const result = await runGoal({
+        repo: goal.repo.dir,
+        goal: "demo",
+        iterations: 1,
+        harnesses: { fake: doneHarness() },
+        baseGates: false,
+        priceSource: testPriceSource(goal.repo.dir),
+      });
+      expect(result.stop).toBe("done");
 
-      await expect(run()).rejects.toThrow(
-        /tasks\/unconfigured.md:.*task "unconfigured" has type "unknown"/,
+      const warned = (await storeOf(goal).listRecords()).some(
+        (record) =>
+          record.step === "preflight-warning" &&
+          record.cause?.detail.includes(
+            'task "unconfigured" has type "unknown"',
+          ),
       );
-
-      // Verify no records appended
-      expect(
-        await createFolderStore(
-          goal.goalDir,
-          undefined,
-          {},
-          undefined,
-          goal.recordsDir,
-        ).listRecords(),
-      ).toEqual([]);
-
-      // Verify files in place
+      expect(warned).toBe(true);
       expect(fs.existsSync(path.join(goal.tasksDir, "unconfigured.md"))).toBe(
-        true,
-      );
-      expect(fs.existsSync(path.join(goal.tasksDir, "malformed.md"))).toBe(
         true,
       );
     } finally {

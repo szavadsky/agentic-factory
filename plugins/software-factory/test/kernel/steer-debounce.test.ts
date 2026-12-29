@@ -26,6 +26,7 @@ import {
 } from "./steer-holds-helpers.js";
 import { outcome } from "./test-env.js";
 import { promptWithFolder } from "./launch-folder-helpers.js";
+import { steerWatchObserver } from "./steer-watch-helpers.js";
 
 const TICK_MS = 20;
 
@@ -89,6 +90,7 @@ describe("steers dropped inside one debounce", () => {
           );
           ctx.writeOutcome(
             outcome({
+              ending: { ending: "integrate" },
               summary: `${slug} implemented`,
               changeSummary: `add ${slug}.txt`,
             }),
@@ -189,6 +191,37 @@ describe("steers dropped inside one debounce", () => {
         when: whenTurn({ step: "pm" }),
       });
 
+      let fakeNow = Date.now();
+      let releaseSleep!: () => void;
+      let allowAdvance = false;
+      const sleepEntered = new Promise<void>((resolve) => {
+        releaseSleep = resolve;
+      });
+      let resumeSleep!: () => void;
+      const advanceGate = new Promise<void>((resolve) => {
+        resumeSleep = resolve;
+      });
+      const fakeSleep = async (
+        ms: number,
+        opts?: { signal?: AbortSignal },
+      ): Promise<void> => {
+        releaseSleep();
+        if (!allowAdvance) {
+          if (opts?.signal?.aborted) return;
+          await new Promise<void>((resolve) => {
+            const onAbort = () => resolve();
+            opts?.signal?.addEventListener("abort", onAbort, { once: true });
+            void advanceGate.then(() => {
+              opts?.signal?.removeEventListener("abort", onAbort);
+              resolve();
+            });
+          });
+          if (opts?.signal?.aborted) return;
+        }
+        fakeNow += ms;
+      };
+      const watch = steerWatchObserver();
+
       await postSteer(runtime.store, ids[0]!, steers[0]!);
 
       const dispatched = runDispatch(runtime, {
@@ -196,12 +229,31 @@ describe("steers dropped inside one debounce", () => {
         iteration: 1,
         seenSteers: [],
         steerWatchTickMs: TICK_MS,
+        now: () => fakeNow,
+        sleep: fakeSleep,
+        onSteerWatchTick: watch.onTick,
       });
 
-      await sleep(200);
+      await sleepEntered;
+      fakeNow += 200;
       await postSteer(runtime.store, ids[1]!, steers[1]!);
-      await sleep(200);
+      const afterSecond = performance.now();
+      await watch.waitForTick(
+        (t) => t.startedAt > afterSecond,
+        "second steer sighted inside debounce window",
+      );
+      fakeNow += 200;
       await postSteer(runtime.store, ids[2]!, steers[2]!);
+      const afterThird = performance.now();
+      await watch.waitForTick(
+        (t) => t.startedAt > afterThird,
+        "third steer sighted inside debounce window",
+      );
+      expect(
+        harness.calls.filter((call) => fakeTurnIdentity(call).step === "pm"),
+      ).toHaveLength(0);
+      allowAdvance = true;
+      resumeSleep();
 
       expect((await dispatched).reason).toBe("boundary");
       const pm = harness.calls.filter(
@@ -265,6 +317,7 @@ describe("background steer PM turns", () => {
         );
         ctx.writeOutcome(
           outcome({
+            ending: { ending: "integrate" },
             summary: `${slug} implemented`,
             changeSummary: `add ${slug}.txt`,
           }),

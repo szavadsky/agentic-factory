@@ -6,6 +6,7 @@
 
 import { spawn } from "node:child_process";
 import nodeOs from "node:os";
+import { childEnv } from "../../core/env.js";
 import { terminateAndDrainJob } from "../../core/job-drain.js";
 import { logger } from "../../core/logger.js";
 import type { Lease } from "../../core/lease-store-types.js";
@@ -65,6 +66,8 @@ async function runPosixCommand(
   executable: string,
   args: readonly string[],
   lease: Lease | undefined,
+  extraEnv?: Record<string, string | undefined>,
+  stop?: AbortSignal,
 ): Promise<number> {
   let childPid: number | undefined;
   let interruptedBy: NodeJS.Signals | undefined;
@@ -89,6 +92,8 @@ async function runPosixCommand(
     listeners.set(sig, handler);
     process.on(sig, handler);
   }
+  const onStop = () => void ensureTerminated();
+  stop?.addEventListener("abort", onStop);
 
   try {
     const result = await new Promise<
@@ -97,7 +102,9 @@ async function runPosixCommand(
     >((resolve) => {
       const child = spawn(executable, [...args], {
         cwd: process.cwd(),
-        env: { ...process.env, ...(lease ? lease.env() : {}) },
+        env: childEnv({
+          set: { ...(lease ? lease.env() : {}), ...(extraEnv ?? {}) },
+        }),
         detached: true,
         stdio: "inherit",
         windowsHide: true,
@@ -130,6 +137,7 @@ async function runPosixCommand(
     if (result.signal !== null) return signalExitCode(result.signal);
     return result.code ?? 1;
   } finally {
+    stop?.removeEventListener("abort", onStop);
     for (const [sig, handler] of listeners) {
       process.removeListener(sig, handler);
     }
@@ -142,6 +150,8 @@ async function runWindowsJobCommand(
   executable: string,
   args: readonly string[],
   lease: Lease | undefined,
+  extraEnv?: Record<string, string | undefined>,
+  stop?: AbortSignal,
 ): Promise<number> {
   let interruptedBy: NodeJS.Signals | undefined;
   let termination: Promise<void> | undefined;
@@ -172,6 +182,8 @@ async function runWindowsJobCommand(
     listeners.set(sig, handler);
     process.on(sig, handler);
   }
+  const onStop = () => void ensureTerminated();
+  stop?.addEventListener("abort", onStop);
 
   let childStdin: NodeJS.WritableStream | undefined;
   try {
@@ -182,7 +194,9 @@ async function runWindowsJobCommand(
           executable,
           args,
           cwd: process.cwd(),
-          env: { ...process.env, ...(lease ? lease.env() : {}) },
+          env: childEnv({
+            set: { ...(lease ? lease.env() : {}), ...(extraEnv ?? {}) },
+          }),
           detached: true,
         },
         job,
@@ -262,6 +276,7 @@ async function runWindowsJobCommand(
       process.stdin.unpipe(childStdin);
       process.stdin.pause();
     }
+    stop?.removeEventListener("abort", onStop);
     for (const [sig, handler] of listeners) {
       process.removeListener(sig, handler);
     }
@@ -275,18 +290,28 @@ async function runWindowsJobCommand(
 
 /**
  * Spawns `executable` with `args`, passes stdio through, terminates all of
- * its descendants when it exits or receives a termination signal, and returns
- * the command's exit code.
+ * its descendants when it exits, receives a termination signal or `stop`
+ * aborts, and returns the command's exit code.
  */
 export async function runCommandUnderLease(
   executable: string,
   args: readonly string[],
   lease?: Lease,
+  extraEnv?: Record<string, string | undefined>,
+  stop?: AbortSignal,
 ): Promise<number> {
   const os = hostOs();
   const job = os.createJobContainment();
   if (job !== undefined) {
-    return runWindowsJobCommand(os, job, executable, args, lease);
+    return runWindowsJobCommand(
+      os,
+      job,
+      executable,
+      args,
+      lease,
+      extraEnv,
+      stop,
+    );
   }
-  return runPosixCommand(os, executable, args, lease);
+  return runPosixCommand(os, executable, args, lease, extraEnv, stop);
 }
