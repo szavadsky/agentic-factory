@@ -284,8 +284,7 @@ describe("probe kernel wall", () => {
         timeouts: { responseMs: 0, noProgressMs: 0, abortMs: 1_000 },
         waitsPath,
       };
-      // The wait outlasts the wall; what is left of it covers a slow lease hand-out.
-      const timer = setTimeout(() => void hold.release(), 2_000);
+      const timer = setTimeout(() => void hold.release(), 2_000); // outlasts the wall, with room for a slow hand-out
       try {
         const result = await turnWithTimeout(waiting, request, { graceMs: 50 });
         expect(result.stop.kind).toBe("done");
