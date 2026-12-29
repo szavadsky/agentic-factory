@@ -31,7 +31,7 @@
 - **Backpressure**: a queue at one semaphore slowing new starts at another (see SemaphoreBackpressure).
 - **Asynchronous gate**: a gate that runs elsewhere and is asked for its result (see AsyncGates).
 - **Host speed**: how fast this machine performs the key operations at the start of a run (see MeasuredHostSpeed).
-- **Plan checker / second opinion**: the plan checker is the orchestration role that decides whether the plan is complete and which concerns and follow-up tasks are worth acting on (see PlanCompletenessChecker, FollowUpReview); the second opinion, also called plan review, is the optional written review of the architect's output (see AdvisoryPlanReview).
+- **Plan checker / second opinion**: the plan checker is the orchestration role that decides whether the plan is complete and which concerns and follow-up tasks are worth acting on (see PlanCompletenessChecker, FollowUpReview); the second opinion is the optional written review of the architect's output (see AdvisoryPlanReview).
 - **Code reviewer / delivery reviewer**: the architecture-level reviewers of the code and of what the customer gets (see ArchitectureRoleAllocation); the task's own **Reviewer** is separate.
 - **QA / user tester / review checker**: agents of the task flow — QA owns the tests, the user tester tries the product as a user would, the review checker tries to refute the reviewer's findings (see DefaultTaskFlow, ReviewAdjudicationAgent).
 - **Harness profile**: the data that sets one harness apart — a partial harness entry shipped as one YAML file, overlaid by the repo and the run config; adding a harness is adding one (see AcpxDefaultAndAdapterPolicy).

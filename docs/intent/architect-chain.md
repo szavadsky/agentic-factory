@@ -39,6 +39,9 @@
     - intent: goal slugs by name, new slugs with their text, what is not in it
     - design topics it builds on, epics it comes after
 
+    ## Concerns (subarchitect, see SubArchitectConcerns)
+    - issues outside the epic's domain, for the top architect
+
     ## Open questions
     - slug or topic TBD: what is unknown, what settles it (a spike, the owner), what waits for it, the default until then
 
@@ -69,7 +72,7 @@
 - [[ArchitecturalResponsibilitiesPrompt]] The requirements below are traced to the prompts and output shapes of the architect flow's agents.
 - [[ArchitectureRoleAllocation]] Who does what in the architecture group of the shipped config. The architect's prompt always carries every duty below, except the second opinion. Where a separate agent has taken one, the only difference is a line pointing to its report: "Already considered by a peer model in {file}. Build on it; check for yourself what looks wrong, and overrule it where you disagree." Switching the agent on or off is the whole configuration.
     - Architect, always: tradeoff analysis, demarcation, interface direction, decomposition, the plan and the closing report.
-    - Code review (software projects; separate agent, on or handled by architect): quality and correctness of the code as far as they matter for the goal or the subarchitect's area, compactness, test quality, run before architect
+    - Code review (software projects; separate agent, on; when off, the architect does it himself): quality and correctness of the code as far as they matter for the goal or the subarchitect's area, compactness, test quality. It runs before the architect.
     - Delivery review (separate agent, on), the voice of the customer: delivered scope and its quality, usability, documentation, tutorials.
     - Previous-run assessment (self-build only; separate agent, on): how the factory behaved in its own run against the intent (see BootstrapPreviousRunAssessor).
     - Second opinion (separate agent, on): another model reads the plan or the closing report and answers in writing; the architect is asked to consider it thoroughly and improve. One pass, no cycle, no veto (see AdvisoryPlanReview). With the agent off there is none: nobody gives himself a second opinion.

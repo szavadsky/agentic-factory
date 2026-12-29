@@ -10,21 +10,21 @@
 - [Continuous integration](docs/intent/continuous-integration.md) — CI/CD failure handling on the feature branch
 - [Overall flow](docs/intent/overall-flow.md) — end-to-end flow diagram, launch bounds, DAG dispatch
 - [Iteration](docs/intent/iteration.md) — architect iterations, merge ladder, crash resume
-- [Concerns and remarkables](docs/intent/concerns-remarkables.md) — remarkables and concerns, the concerns funnel, the review of follow-up tasks, the history of decisions
-- [Task flow](docs/intent/task-flow.md) — how a task flow ends, its agents and their git access, review and push-back, task contract
+- [Concerns and remarkables](docs/intent/concerns-remarkables.md) — remarkables and concerns, the concerns funnel, the review of follow-up tasks, who judges a concern, the history of decisions
+- [Task flow](docs/intent/task-flow.md) — how a task flow ends, its agents and their git access, review and push-back, default flows, task contract
 - [Schemas and plan](docs/intent/schemas-plan.md) — kernel schemas, plan-to-task reconciliation
 - [Configuration](docs/intent/configuration.md) — configurable flows and options in three layers, the three agent groups
 - [Prompts](docs/intent/prompts.md) — templating engine, overlays, no-hydration prompts, per-launch folders, schema files in the folder
 - [Context economy](docs/intent/context-economy.md) — same-context rule, compaction, the context pack
 - [Steering](docs/intent/steering.md) — steer mailbox, steer triage, intent-change steers
 - [Parallel execution](docs/intent/parallel.md) — maximum parallel, the DAG, stopping and debt
-- [Semaphores and leases](docs/intent/semaphores-leases.md) — machine-wide limits, leases for scripts, resource minimums, backpressure, asynchronous gates
+- [Semaphores and leases](docs/intent/semaphores-leases.md) — machine-wide limits, deadlock-free tiers, leases for scripts, resource minimums, backpressure, asynchronous gates
 - [Dashboard](docs/intent/dashboard.md) — the dashboard, its access and its controls
-- [Observability](docs/intent/observability.md) — usage and test-runtime tracking
+- [Observability](docs/intent/observability.md) — usage and test-runtime tracking, periodic reports
 - [Harnesses, quota and fallback](docs/intent/harnesses-quota.md) — supported harnesses, kernel routing, quota fallback
 - [Workspace, git and repos](docs/intent/workspace-git.md) — worktrees, mechanical commits, merges to the goal branch, multi-repo
 - [Sandbox, OS and artifacts](docs/intent/sandbox-artifacts.md) — process sandbox, multi-OS support, artifact backends
-- [Stack and delivery](docs/intent/stack-delivery.md) — the TypeScript stack, plugin delivery, repo docs
+- [Stack and delivery](docs/intent/stack-delivery.md) — the TypeScript stack, dependency licensing, plugin delivery, repo docs
 - [Dogfooding](docs/intent/dogfooding.md) — how the factory is bootstrapped by running itself
 - [Mechanics](docs/DESIGN.md) — defaults, not intent
 - [Factory own Gates](docs/intent/factory-gates.md) — the factory's own gates; defaults, not intent

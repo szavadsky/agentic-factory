@@ -5,10 +5,13 @@
 - [[TaskFlowEndings]] A task flow ends in one of three ways, with a structured outcome: what was achieved, remarkables, concerns (see RemarkablesCalibration).
     - **Integrate**: a commit that is ready. The kernel merges it. Concerns may come with it; they go up the funnel and do not hold the merge. Only here can there be an upscope: the delivered part merges, the rest becomes a follow-up (see TaskContract).
     - **No commit**, and a note that says why:
-        - already done, with the evidence ("commit abc123 raised the limits, the check passes"). This is not a concern: the task is closed as done and its dependents start;
+        - already done, with the evidence ("commit abc123 raised the limits, the check passes"), or a simple upscope found not valid (see DismissalOfTrivialUpscope). This is not a concern: the task is closed and its dependents start;
         - blocked (what is missing) or moot (why the task no longer makes sense). This is a concern.
     - **Do not integrate**: a commit, and a concern that says what is wrong with it and what would help. The branch is kept (see AgenticParkAndKeptBranches).
-    - The implementer may say "no commit" or "do not integrate" at any time. That ends the flow at once; no other agent confirms it. The plan checker compares the plan with the repo at the end of the iteration and finds a wrong "already done". The reviewer says "do not integrate" only on its last call (see ReviewBoundsAndLaunchAccounting).
+    - The implementer may say "no commit" or "do not integrate" at any time.
+        - "Already done" and "moot" end the flow at once; no other agent confirms them. The plan checker compares the plan with the repo at the end of the iteration and finds a wrong "already done".
+        - "Blocked" and "do not integrate" go to the reviewer, past QA. If he agrees, the flow ends; if not, and his bound allows it, it is a change request to the implementer (see ReviewBoundsAndLaunchAccounting). Without a reviewer in the flow they end it at once.
+        - Of his own, the reviewer says "do not integrate" only on his last call.
     - Tasks that depend on a blocked, moot or not integrated one wait until it is decided (see ConcernUrgency).
     - A turn that changes nothing and does not say why is asked again (see DeliveryReminderEnforcement). Infrastructure trouble is not an ending (see InfraRetry).
     - For a spike the finding takes the place of the commit, and nothing is merged by default (see SpikeVsDevTaskContract).
@@ -35,7 +38,7 @@
     - Without QA the implementer owns the tests and tries the product by hand, and the reviewer may run tests and judges a red gate. Without a reviewer the last agent of the flow filters the concerns and decides how the task ends.
     - Review round-trip: review → findings → implementer (change and/or reply, both in the outcome schema) → review. A round that only replies, with no code change, is valid, not a fault.
     - Self-improvement samples what QA catches that the gates and the reviewer miss, and how often the implementer refuses a finding; the default flow keeps the QA step on that evidence.
-- [[ReviewerContextAndPromptReuse]] The reviewer's context differs from developer/QA: tailored to the focus of the review — not the implementer's edits, not its reasoning about what to edit. The reviewer's prompt is mostly the author's prompt, included whole through the templating engine, so the common part is the same text — the same assignment, bounds and standard — plus the review focus and verdict. This holds for every reviewer, the plan reviewer included.
+- [[ReviewerContextAndPromptReuse]] The reviewer's context differs from developer/QA: tailored to the focus of the review — not the implementer's edits, not its reasoning about what to edit. The reviewer's prompt is mostly the author's prompt, included whole through the templating engine, so the common part is the same text — the same assignment, bounds and standard — plus the review focus and verdict. This holds for every reviewer, the second opinion included.
 - [[ReviewAdjudicationAgent]] Review is not gospel: the Anthropic ship review process and other review studies report that more than half of review findings are not useful. A finding deserves a change only when it is real and material and the change is a net gain. Who checks that is chosen by config per flow and task type:
     - Push-back, the default: the implementer. Its prompt says plainly that refusing is expected: it applies what is a net gain and in scope and refuses the rest with the reason, a minor follow-up included. A refused finding is dismissed when the reviewer agrees on the next turn.
     - Review checker, optional: a separate agent with fresh context that tries to refute each finding. It keeps, merges or drops them and writes one outcome in the same role schema; the implementer gets only what is left, and does it. With several reviews in one flow it gets them all. The kernel skips it when no review reports findings; otherwise the kernel acts only on its outcome, and when nothing is left the task proceeds. The flow config says whether what is left starts another round, counted against the implementer's bound.
@@ -43,6 +46,17 @@
 - [[ReviewBoundsAndLaunchAccounting]] Change-request bounds are per agent, in config: every agent in a config-defined flow that can request changes has its own maximum. Task review defaults to three rounds — the reviewer may request changes on the first two (its bound is 2); the third is the last call, with a different prompt: integrate when the work is net positive, with a minor follow-up and concerns recorded if need be, or do not integrate. Before the last call a "no" is a change request like any other, counted against the same bound — no separate reject counter. An approval with a minor follow-up is not a change request.
     - Review retries are configurable, with follow-up options: same agent on compacted context, a different model, or de novo.
     - Counting: the kernel keeps, idempotently, a count of each agent's launches in the flow, and keeps three kinds apart — technical glitches (e.g. a fallback), bona fide change requests and bona fide failures.
+
+## Default and configured task flows
+
+- [[MenuOfConfiguredTaskFlows]] Each configured task or spike flow has a short "use when" description. The prompts of agents that emit or review tasks have a table of slugs and descriptions, assembled from config by the prompt template system.
+- [[DefaultFlowsConfigured]] The shipped config has at least these flows, and may have others:
+    - normal task, with and without computer use (see DefaultTaskFlow);
+    - trivial task: the implementer only;
+    - documentation only;
+    - complex task: rarely used, for complex debugging, a non-trivial API definition, etc. (see TaskEscalationAlias);
+    - research spike;
+    - analysis, with a reviewer: checks the implementation — code review, opportunities to debloat, tests, design, usability, analysis of implementation options.
 
 ## The task
 
@@ -57,15 +71,6 @@
     - The branch is kept, and the DAG continues until all unblocked items are done (the PM calls what is blocked/unblocked).
     - What becomes of the task is decided by whoever settles the concern, within its scope of ownership: the PM and the plan checker ensure the plan progresses, the architect that the project does. Normally the task is amended (same slug), or cancelled, replaced or split (new slugs). Or the decision is "integrate as it is": the kernel brings the branch up to date, runs the gates and merges it at once, with no new task. No kept branch lands by itself.
 - [[PreTurnBranchSync]] Before any check or agentic turn on a task branch, the current feature branch is merged into the task branch. A conflict or a test failure from the sync is the task dev's to address, on an extra turn outside the flow's change-request bounds.
-  
 - [[ModelDiversityRotation]] When several suitable models are available (there are many at task and mechanical level), different steps of the same flow are assigned to different models — config-driven, with aliases in the factory config. E.g. task implementer: switch model on retry, especially inside one multi-model harness that can reuse the compacted transcript.
-- [[TaskEscalationAlias]] Escalation to an expensive implementer-tier model (Sonnet/Terra class) has two routes. The first is the architect's advance flag: when planning, he marks a task complex. Complex is not large — a large scope is divided into several tasks, never escalated as one. The second is a deterministic kernel escalation when a task goes wrong. The architect may also call it on review. Minimize its use.
+- [[TaskEscalationAlias]] Escalation to an expensive implementer-tier model (Sonnet/Terra class) has two routes. The first is the architect's advance flag: when planning, he marks a task complex, which selects the complex task flow (see DefaultFlowsConfigured) with a stronger alias set in config. Complex is not large — a large scope is divided into several tasks, never escalated as one. The second is a deterministic kernel escalation when a task goes wrong. The architect may also call it on review. Minimize its use.
     - Per-agent escalation is config: any agent in a flow — implementer, QA, reviewer, review checker — may name a threshold (after N launches of that agent in the flow, the same count used by ReviewBoundsAndLaunchAccounting) and an escalation alias for its following turns. Escalation is an alias mapped to a stronger model in the local config, not a separate tier.
-
-## Default and configured task flows
-- [[MenuOfCofigiredTaskFlows]] Each configured task/spike flow have short description (use when), and prompts of agents who emit/review tasks have table of slugs + description assembled by prompt template system from config
-- [[DefaultFlowsConfigured]]
-   - Tasks: normal with and without compute use
-   - ComplexTask: rarely used, needed for complex debugging, non trivial API definition, etc
-   - Research Spike
-   - Analysis flow (with reviewer) : check implementation (code review, opportunities to debloat, tests, desig, usability, analyze implementation option) 

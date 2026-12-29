@@ -17,10 +17,17 @@
     - Command form: run one command under a lease. Output and exit code pass through, and the command's processes end with the lease.
     - Script form: take a lease that covers several commands. It belongs to the calling script, the parent process of the CLI call, until the script releases it or dies.
     - Where the factory is not installed, the script runs its commands without a lease. The documented examples include this fallback.
-    - Where factory is not used, but code is available, the script only needs minimum config (portion of factory config) and not required to load full factory code
-- [[NestedLease]] A gate script takes its own lease, so it is also limited when an agent or a person runs it; the kernel takes a lease for each gate it runs. A request made inside work that already holds a lease is covered by that lease: nothing is counted twice, and nothing deadlocks.
+    - Where the factory code is available but the factory is not used, a script needs only a minimum config (a portion of the factory config) and does not load the full factory code.
+- [[NoDeadlocksSemaphore]] The semaphore system never allows a deadlock. Every semaphore belongs to a tier:
+    - 0: agentic runs, the top tier;
+    - 5: test executions;
+    - +10 (10, 15): internal, for tests that override the real top-level semaphores.
+    - Acquisition through the API is atomic, all or nothing: nothing is acquired while waiting.
+    - Acquiring a semaphore of a higher tier (e.g. 0) while one of a lower tier (e.g. 5) is held is a deterministic exception (a bug).
+    - Acquiring at the tier of the lowest one already held is a no-op when all the requested semaphores are already held, and a deterministic exception (a bug) when it would add any.
+- [[NestedLease]] A gate script takes its own lease, so it is also limited when an agent or a person runs it; the kernel takes a lease for each gate it runs. A request made inside work that already holds a lease, for what that lease holds, is covered by it: nothing is counted twice, and nothing deadlocks.
     - A lease is taken before the container or sandbox it covers is started.
-    - A nested request for more than the outer lease holds (e.g. an agent's turn that starts a test gate) waits only for the missing part. The order is fixed: a turn may wait for gate capacity, a gate never waits for turn capacity.
+    - A nested request for a lower tier (e.g. an agent's turn that starts a test gate) waits for it while the outer lease stays held. The tiers fix the order: a turn may wait for gate capacity, a gate never waits for turn capacity (see NoDeadlocksSemaphore).
     - How a nested request finds the outer lease (e.g. a lease id in the environment, or the parent processes) is an implementation decision.
 - [[QueueWaitNotCounted]] Time spent waiting for a lease or for an asynchronous gate never counts against a gate, test or agent timeout. The kernel knows when a command it started is waiting, also when the script takes the lease itself. Queue wait and run time are recorded and shown separately; queue wait has its own limit.
 - [[SemaphoreBackpressure]] Config may let one semaphore put backpressure on another: e.g. while gates are queueing, fewer new tasks start. It slows new starts only. Running work is never stopped, at least one start stays possible, and the pressure ends at a lower level than the one that triggered it, so it does not switch on and off.
@@ -29,10 +36,3 @@
     - The id of the remote run is recorded: a resumed launch follows that run and does not start a second one. The result is keyed by tree like any gate result (see TreeKeyedGateCache).
     - Config says whether the merge waits for the result, or the result arrives later as a concern.
 - [[ctxOnly:LeaseFoundation]] No daemon, and existing foundations before own code. A survey in December 2026 found no single tool that covers counting, release on process death, resource minimums, nested requests and all three platforms. The closest bases are an embedded database holding a lease table and the operating system's file locks; the CLI, the minimums and the nesting are ours to build.
-- [[NoDeadlocksSemaphore]] Semaphore  system shall never allow to deadlock. All semaphores are associated with Tiers:
-   - 0 - agentic runs, top level
-   - 5 - test executions
-   - +10 (10, 15) - internal, in test use of overriding top level real semaphores
-  - API cals to acquire semaphores are atomic "all or nothing". Nothing is acquired during wait. 
-  - Attempt to acquire higher level semaphore (eg 0) when lower level is held is a determenistic exception(bug). 
-  - Attempt to acquire same as lowest level already held semaphore is no-op if attempted semaphores are already held, and determenistic exception (bug) if anyhow additive 

@@ -31,5 +31,5 @@
 - When md is output (architect), the output shape/sections, with semantically compressed, minimum prose on what to put in the section.
 
 #### Prompt content
-- [[NoUselessCeremony]] All agents, especially the architect, focus on technical work. All agents involved in task definitions and acceptance (architect, plan/task reviewers, implementers, code reviewers) shall get a reminder. Agents create and deliver work under git, with named artefacts. Reviewers/QAs are not to demand a burden of proof.
+- [[NoUselessCeremony]] All agents, especially the architect, focus on technical work. All agents involved in task definitions and acceptance (architect, second opinion, task reviewers, implementers, code reviewers) shall get a reminder. Agents create and deliver work under git, with named artefacts. Reviewers/QAs are not to demand a burden of proof.
 - [[PromptDebloatCompliance]] All prompts shall be semantically compressed: no filler, no repeats, no restatement of the output schema in prose, no useless "you are", "make no mistakes". What to do (e.g. for a reviewer: validate the commit against the base for correctness, lean code, resolve concerns), the output shape, assumptions, how.

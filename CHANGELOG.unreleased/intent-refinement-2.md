@@ -1,0 +1,1 @@
+Intent: who judges a concern (dismissal of trivial upscopes, reviewer confirms "blocked" and "do not integrate"), deadlock-free semaphore tiers, periodic reports, default task flows and dependency licensing; parallel architect flows and the kernel check register are dropped.
