@@ -1,44 +1,55 @@
 # How to run factory for self improvement
 
-Campaign (stages, decision rules, pitfalls): `SELF-IMPROVE.md`. Intent: `INTENT.md`; current scope: `Phase1.md`.
+Campaign (stages, decision rules, pitfalls): `SELF-IMPROVE.md`. Intent: `INTENT.md`.
 
-Goal `self` in `/home/slava/aiexp/agentic-swarm.wt/v3` (branch `factory-v3`). Product: `plugins/software-factory`. The factory runs from a pin; one iteration per launch.
+The factory runs from a source checkout of this repo, on this repo, one iteration per
+launch. The commands below share these variables:
+
+```bash
+REPO=/home/slava/aiexp/agentic-swarm     # the checkout to run from and build
+GOAL=self                                # or the goal to resume
+BIN=$REPO/plugins/software-factory/bin/factory.ts
+RUN=$REPO/bootstrap/run/self.yaml
+```
 
 ## Pre-flight: no run live
 
 - `pgrep -af "factory.ts run"` must print nothing.
-- `cd /home/slava/aiexp/agentic-swarm.wt/v3 && git status --short` must be clean.
+- `git -C "$REPO" status --short` must be clean.
+- `bun "$BIN" validate --repo "$REPO" --run-config "$RUN"` must pass.
+- From a coding agent's shell, unset the harness variables it exports
+  (`BUN_OPTIONS`, `NODE_OPTIONS` and its own session variables).
 
 ## Launch one iteration
 
 ```bash
-cd /home/slava/aiexp/agentic-swarm.wt/v3
-./bootstrap/promote.sh > /tmp/promote.log 2>&1   # typecheck + tests, records <pin>/gate.yaml, links HEAD
-PIN=$HOME/.local/share/factory/pins/current
-bun run $PIN/bin/factory.ts run --repo /home/slava/aiexp/agentic-swarm.wt/v3 --goal self --run-config /home/slava/aiexp/agentic-swarm.wt/v3/bootstrap/run/self.yaml --iterations 1 > /tmp/self-iN.log 2>&1
+bun "$BIN" init --repo "$REPO" --goal "$GOAL" --intent "$REPO/INTENT.md"   # a new goal only
+bun "$BIN" run --repo "$REPO" --goal "$GOAL" --run-config "$RUN" --iterations 1 > "/tmp/$GOAL.log" 2>&1
+bun "$BIN" status --repo "$REPO" --goal "$GOAL" --run-config "$RUN"
 ```
 
-The launch refuses a pin whose `gate.yaml` is missing or unreadable. A red
-promote leaves `current` on the previous pin, so there is nothing to fix; a
-recorded-red pin launched on an owner ruling warns in `factory status`.
+The same `run` command resumes a stopped goal; remove
+`$REPO/.factory/artifacts/$GOAL/STOP` first when that file ended the last launch.
+Takes ~2–6 h. Exit `3` (`iteration-limit`) is the normal ending.
 
-Takes ~2–6 h, ~$2. Exit 3 (`iteration-limit`) is the normal ending. Use absolute paths and redirect output; `cd` does not survive across commands.
+A pin is optional: `./bootstrap/promote.sh [rev]` gates a clean export of one commit,
+records `<pin>/gate.yaml` and links `~/.local/share/factory/pins/current` when every gate
+passes. Run its `bin/factory.ts` as `BIN` to keep a last-good build to fall back to.
+
+Test gates and test runs of every launch, agent and person on the machine share one lease
+queue (`skills/run-factory/leases.md`); `status` shows what holds and what waits.
 
 ## Rotate the next launch
 
-The rotation policy lives at `bootstrap/run/rotation-policy.yaml` (the machine's copy
-alongside the run configs; `plugins/self-improve/config/rotation-policy.yaml` is the
-shipped example). The journal is `bootstrap/LOG.md`. Run these through the pinned build:
+The shipped rotation policy is `plugins/self-improve/config/rotation-policy.yaml`; point
+`POLICY` at a machine-local copy to change it. The journal is `bootstrap/LOG.md`.
 
 ```bash
-cd /home/slava/aiexp/agentic-swarm.wt/v3
-PIN=$HOME/.local/share/factory/pins/current
-POLICY=/home/slava/aiexp/agentic-swarm.wt/v3/bootstrap/run/rotation-policy.yaml
-RUN=/home/slava/aiexp/agentic-swarm.wt/v3/bootstrap/run/self.yaml
-JOURNAL=/home/slava/aiexp/agentic-swarm.wt/v3/bootstrap/LOG.md
-bun run $PIN/bin/factory.ts rotate list --policy $POLICY --run-config $RUN --repo /home/slava/aiexp/agentic-swarm.wt/v3
-bun run $PIN/bin/factory.ts rotate propose --policy $POLICY --run-config $RUN --journal $JOURNAL
-bun run $PIN/bin/factory.ts rotate render --policy $POLICY --run-config $RUN --journal $JOURNAL --out /home/slava/aiexp/agentic-swarm.wt/v3/bootstrap/run/self-next.yaml --probe
+POLICY=$REPO/plugins/self-improve/config/rotation-policy.yaml
+JOURNAL=$REPO/bootstrap/LOG.md
+bun "$BIN" rotate list --policy $POLICY --run-config $RUN --repo $REPO
+bun "$BIN" rotate propose --policy $POLICY --run-config $RUN --journal $JOURNAL
+bun "$BIN" rotate render --policy $POLICY --run-config $RUN --journal $JOURNAL --out $REPO/bootstrap/run/self-next.yaml --probe
 ```
 
 `list` prints each dimension with its layer, location, value set and current value;
@@ -56,7 +67,7 @@ fast-forward the clone). Before a launch against the umbrella, validate it with 
 umbrella has no `run.yaml`, so `--run-config` names the file to validate):
 
 ```bash
-bun run $PIN/bin/factory.ts validate --repo <umbrella> --run-config /home/slava/aiexp/agentic-swarm.wt/v3/bootstrap/run/self-next.yaml
+bun "$BIN" validate --repo <umbrella> --run-config $REPO/bootstrap/run/self-next.yaml
 ```
 
 After the launch, record with the rendered child the launch ran with (`record`
@@ -64,7 +75,7 @@ requires `--run-config`; without it the run log and recorded values resolve agai
 the wrong config):
 
 ```bash
-bun run $PIN/bin/factory.ts rotate record --policy $POLICY --repo /home/slava/aiexp/agentic-swarm.wt/v3 --goal self --launch <runId> --journal $JOURNAL --run-config /home/slava/aiexp/agentic-swarm.wt/v3/bootstrap/run/self-next.yaml
+bun "$BIN" rotate record --policy $POLICY --repo $REPO --goal "$GOAL" --launch <runId> --journal $JOURNAL --run-config $REPO/bootstrap/run/self-next.yaml
 ```
 
 `record` appends one fenced `rotation` YAML block to the journal and prints the
@@ -84,19 +95,19 @@ it here.
 
 ## After it finishes
 
-1. Read `.factory/artifacts/self/iterations/N/summary.md` (outcome, parks, metrics).
-2. `git merge --no-ff factory/self -m "merge self-run iteration N: ..."`
-3. `cd plugins/software-factory && bun run typecheck && bun test`
-4. Land on main: `git -C /home/slava/aiexp/agentic-swarm merge --no-ff factory-v3`.
-5. Journal in `bootstrap/LOG.md`, commit, land on main again.
-6. Promote + relaunch (above).
+1. Read `$REPO/.factory/artifacts/$GOAL/iterations/N/summary.md` (outcome, parks, metrics).
+2. Open a pull request from `factory/$GOAL` to `main` and fix what CI finds; the launch
+   itself ran only the fast suite.
+3. Journal in `bootstrap/LOG.md`.
+4. Bring the merged `main` into `factory/$GOAL`, then relaunch (above).
 
 ## Steering
 
-- Drop a file in `.factory/artifacts/self/mailbox/inbox/`; the next boundary reads it. The live iteration cannot be steered — the mailbox is read at boundaries only.
-- Run config: `bootstrap/run/self.yaml` (PM deepseek, `escalateTo` escalation/sonnet, beam-free at max).
+- `bun "$BIN" steer --repo "$REPO" --goal "$GOAL" note.md` posts a steer; a running launch
+  picks it up, and `urgent: true` in its front matter drains dispatch first.
+- Run config: `bootstrap/run/self.yaml`.
 
 ## If it breaks
 
-- Read `/tmp/self-iN.log` tail, then `iterations/N/summary.md`, then `records/` for the failed turn.
-- Fix between runs, promote, relaunch. Never commit mid-run.
+- Read the tail of `/tmp/$GOAL.log`, then `iterations/N/summary.md`, then `records/` for the failed turn.
+- Fix between runs and relaunch. Never commit mid-run.
