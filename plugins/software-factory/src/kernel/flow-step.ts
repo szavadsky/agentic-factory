@@ -53,6 +53,7 @@ import type {
   FlowDefinition,
   FlowStep,
   KernelRuntime,
+  StepRecord,
   TaskFile,
   TaskState,
 } from "./types.js";
@@ -184,6 +185,10 @@ async function prepareBase(
   return syncTurn(run);
 }
 
+function isBaseRunRecord(record: StepRecord): boolean {
+  return record.step === "baseline" || record.step === BASELINE_INFRA_STEP;
+}
+
 /**
  * A clean head resolve commits and gates without a turn; a conflicted one
  * becomes the turn's job. Every repo merges its own fresh head: the primary's
@@ -210,14 +215,11 @@ async function prepareResolveStage(
   if (run.resolveStep) {
     run.records = records;
   } else {
-    const seen = new Set(run.records.map((r) => r.seq));
+    // The step's snapshot may hold a base record that was still being written:
+    // the settled listing replaces every base record it holds.
     run.records = [
-      ...run.records,
-      ...records.filter(
-        (r) =>
-          (r.step === "baseline" || r.step === BASELINE_INFRA_STEP) &&
-          !seen.has(r.seq),
-      ),
+      ...run.records.filter((r) => !isBaseRunRecord(r)),
+      ...records.filter(isBaseRunRecord),
     ];
   }
   if (!run.resolveStep) return undefined;

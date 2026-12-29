@@ -6,6 +6,10 @@
     - For the factory's own code, lint enforces, as failures (see LintFailOrOff), code complexity, file size, function length and separation of interface from implementation, with thresholds in the lint config — e.g. functions up to ~120 lines in source and ~300 in tests, with complexity limits split the same way where the linter allows. For target repos, separate files stay a preference.
     - `.sh`: minimize; ZERO real logic in sh.
 
+### Dependencies
+
+- [[DependencyLicensing]] No dependency, front end or back end, may restrict what adopters of this MIT project can do with it. This covers runtime, optional and development dependencies, their transitive dependencies, icons and fonts. Allowed: permissive licenses (such as MIT, ISC, BSD, Apache-2.0, BlueOak), and weak copyleft (LGPL, MPL, EPL) for libraries used unmodified as ordinary packages (such as `elkjs` under its EPL-2.0 option). No GPL, AGPL, SSPL, source-available or proprietary licenses. Dual licensed (eg GPL and MIT) are ok.  From open-core products use only the open-source edition: no license key, watermark or paid-tier feature (such as AG Grid Enterprise, SVAR Gantt PRO, MUI X Pro). The one exception is a harness vendor's own SDK pulled in by an optional harness adapter (such as the Claude Agent SDK behind `claude-agent-acp`), installed from the vendor's package and never bundled or redistributed by us. The license is checked when the dependency is added or upgraded across a major version; licenses change between majors (such as PrimeReact, no longer MIT at 11).
+
 ### Delivery
 
 - [[FactoryPluginDelivery]] The factory is a plugin with a skill "run factory": where to put the intent, how to configure, what to launch, what to see, where the user sees the HTML; kernel and config are skill resources. Harness agnostic: Claude Code plugin manifest format and SKILL.md skills.

@@ -261,11 +261,16 @@ describe("launch ledger snapshot reap", () => {
 
   it("keeps a POSIX group anchored to a captured startedAt member after the leader exits during grace", () => {
     const { lockPath, ledgerPath } = writeLedger("ledger-startedat-member", {
-      pgid: 5101,
+      pgid: 5005101,
       startedAt: 100,
     });
-    const leader = { pid: 5101, pgid: 5101, ppid: 1, startedAt: 100 };
-    const member = { pid: 5102, pgid: 5101, ppid: 5101, startedAt: 200 };
+    const leader = { pid: 5005101, pgid: 5005101, ppid: 1, startedAt: 100 };
+    const member = {
+      pid: 5005102,
+      pgid: 5005101,
+      ppid: 5005101,
+      startedAt: 200,
+    };
     let table = [leader, member];
     const processes = spyOn(hostOs(), "processes").mockImplementation(
       () => table,
@@ -288,8 +293,8 @@ describe("launch ledger snapshot reap", () => {
       processes.mockRestore();
     }
     expect(signals).toEqual([
-      [5101, "SIGTERM"],
-      [5101, "SIGKILL"],
+      [5005101, "SIGTERM"],
+      [5005101, "SIGKILL"],
     ]);
     expect(fs.existsSync(ledgerPath)).toBe(false);
   });

@@ -31,7 +31,7 @@ flowchart TD
     parks --> checker{"plan checker"}
     checker -- "natural iteration end only: follow-up tasks, up to N rounds" --> waves
     checker -- "next iteration" --> boundary["boundary"] --> arch
-    drainc["drain: dispatch stops, goal-wide or one epic (ParallelArchitectFlows); in-flight work finishes"] -- "forced consult: checker status only" --> checker
+    drainc["drain: dispatch stops; in-flight work finishes"] -- "forced consult: checker status only" --> checker
     steer[/"steer in the mailbox"/] --> triage["PM triage; before the first plan, a steer goes to the architect turn"]
     triage -- "task, spike, redo" --> waves
     triage -- "intent change" --> intentag["intent agent carries the edit into the intent; PM marks mooted tasks"] --> waves
@@ -70,9 +70,12 @@ flowchart TD
     type -- spike --> spike["spike flow from config: findings, optional PoC; not merged by default"] --> report(["report to the owner; concerns funnel up"])
     type -- development --> sync["before every turn or check: merge the goal branch into the task branch; fallout is an extra turn for the same dev, outside the bounds"]
     sync --> dev["implementer: the task plus a working test; escalation alias when the task goes wrong"]
-    dev -- "no commit: already done" --> closed(["closed as done; dependents start"])
-    dev -- "no commit: blocked or moot" --> funnel
-    dev -- "do not integrate" --> kept
+    dev -- "no commit: already done, or a trivial upscope dismissed" --> closed(["closed; dependents start"])
+    dev -- "no commit: moot" --> funnel
+    dev -- "no commit: blocked, or do not integrate" --> confirm{"reviewer, when the flow has one: agrees?"}
+    confirm -- "blocked: yes, or no reviewer" --> funnel
+    confirm -- "do not integrate: yes, or no reviewer" --> kept
+    confirm -- "no: change request" --> dev
     dev -- "work done" --> commit["mechanical commit after every read-write agent, before any check; what a read-only agent leaves is dropped; gates run once per tree"]
     commit --> gate{"gates"}
     gate -- "timeout or cannot start" --> rerun["rerun alone, holding every slot"] --> infraag["infra agent"]

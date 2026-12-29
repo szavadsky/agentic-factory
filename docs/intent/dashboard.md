@@ -1,6 +1,7 @@
 # Dashboard
 
 - [[DashboardAccess]] As the factory launches for a particular goal, it creates in the goal folder an html file that has a unique URL redirecting to the actual factory runtime webserver with a randomly generated secure number. The dashboard must be reachable where it is needed; where it binds is up to the architect and may be platform dependent (localhost forwarded into Windows from WSL, or a LAN address where it must be reached from elsewhere), on a port selected from an available range (html page updated on each launch accordingly). Without the randomly generated secure number, the factory web server denies all requests and advises launching through the local folder.
+- [[DashboardPortPickup]] Several factories can run in parallel on the same machine: each dashboard picks up a free port of its own automatically, with no per-factory port config.
 - [[WslToWindows]] If the factory runs in WSL, the dashboard is reachable from Windows and, where configured, from an external ethernet connection.
 - [[LandingPage]] Landing page shows key statistics, status, active tasks, agentic turns, costs, etc., and pointers to all subpages.
 - [[MinimizeFirstHandCode]] Minimize DIY code for both the web front end and backend; use SOTA frameworks and libraries while providing a well-designed, functional dashboard. All dependencies shall be listed as project dependencies and served locally.
