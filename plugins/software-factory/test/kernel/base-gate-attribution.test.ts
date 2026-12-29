@@ -7,6 +7,7 @@ import {
   recordedBaseGates,
 } from "../../src/kernel/baseline.js";
 import {
+  beginPendingBaseCheck,
   hasInfraBaseline,
   maybeStartBaselineRecheck,
   resolveBaseCommit,
@@ -79,6 +80,37 @@ describe("base gate walls", () => {
   });
 });
 
+function scriptImplementThenApprove(
+  harness: FakeHarness,
+  prompts: string[],
+): void {
+  // The gate stays red: the implementer adds work, not the fix.
+  harness.script((req, ctx) => {
+    prompts.push(promptWithFolder(req));
+    fs.writeFileSync(path.join(req.cwd!, "feature.txt"), "feature\n", "utf8");
+    ctx.writeOutcome(
+      outcome({
+        ending: { ending: "integrate" },
+        summary: "added feature.txt",
+        changeSummary: "add feature.txt",
+      }),
+    );
+    return fakeTurnResult(req);
+  });
+  harness.script((req, ctx) => {
+    prompts.push(promptWithFolder(req));
+    ctx.writeOutcome(
+      outcome({
+        ending: { ending: "integrate" },
+        summary: "approved",
+        verdict: "approve",
+        changeSummary: "add feature.txt",
+      }),
+    );
+    return fakeTurnResult(req);
+  });
+}
+
 describe("base gate attribution", () => {
   it("hands the implementer and the reviewer the base tree's recorded red", async () => {
     const prompts: string[] = [];
@@ -86,37 +118,7 @@ describe("base gate attribution", () => {
     await runDispatchScenario({
       repo: { gates: [{ id: "package", command: "test -f fixed.txt" }] },
       tasks: [task("task", { scope: ["feature.txt"] })],
-      script: (harness) => {
-        // The gate stays red: the implementer adds work, not the fix.
-        harness.script((req, ctx) => {
-          prompts.push(promptWithFolder(req));
-          fs.writeFileSync(
-            path.join(req.cwd!, "feature.txt"),
-            "feature\n",
-            "utf8",
-          );
-          ctx.writeOutcome(
-            outcome({
-              ending: { ending: "integrate" },
-              summary: "added feature.txt",
-              changeSummary: "add feature.txt",
-            }),
-          );
-          return fakeTurnResult(req);
-        });
-        harness.script((req, ctx) => {
-          prompts.push(promptWithFolder(req));
-          ctx.writeOutcome(
-            outcome({
-              ending: { ending: "integrate" },
-              summary: "approved",
-              verdict: "approve",
-              changeSummary: "add feature.txt",
-            }),
-          );
-          return fakeTurnResult(req);
-        });
-      },
+      script: (harness) => scriptImplementThenApprove(harness, prompts),
       // Pre-flight records the red base once; tasks start from this tree.
       prime: async (runtime) => {
         pre = await preflight({
@@ -136,6 +138,47 @@ describe("base gate attribution", () => {
           expect(prompt).toContain(recorded);
           expect(prompt).toContain("### package: exit 1");
         }
+      },
+    });
+  });
+
+  it("tells the implementer a red base that settles while its step opens", async () => {
+    const prompts: string[] = [];
+    await runDispatchScenario({
+      tasks: [task("task", { scope: ["feature.txt"] })],
+      script: (harness) => scriptImplementThenApprove(harness, prompts),
+      // The base record is still open when the step first lists the records.
+      prime: async (runtime) => {
+        const settle = beginPendingBaseCheck(runtime.store.goalDir);
+        const record = await runtime.store.startRecord({
+          iteration: 0,
+          step: "baseline",
+          round: 1,
+          actor: "script",
+          base: "feedfacefeedfacefeedfacefeedfacefeedface",
+        });
+        setTimeout(() => {
+          void record
+            .finish({
+              ok: false,
+              wallMs: 0,
+              checks: [
+                {
+                  name: "package",
+                  ok: false,
+                  summary: "exit 1",
+                  output: "",
+                  fingerprint: "package:exit 1",
+                },
+              ],
+            })
+            .finally(settle);
+        }, 1000);
+      },
+      assert: () => {
+        expect(prompts[0]).toContain(
+          "base feedfacefe was red before any task (pre-existing):",
+        );
       },
     });
   });
