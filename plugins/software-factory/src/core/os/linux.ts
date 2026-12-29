@@ -53,6 +53,12 @@ function statusNsPid(status: string): number | undefined {
   return inner !== undefined && /^\d+$/.test(inner) ? Number(inner) : undefined;
 }
 
+/** A zombie or dead entry: it runs nothing, though signal 0 still reaches it. */
+function hasExited(stat: string): boolean {
+  const state = statFields(stat)?.state;
+  return state === "Z" || state === "X";
+}
+
 /** Whether the `/proc` entry is the live process `nsPid` of its namespace. */
 function checkNamespaceProcEntry(
   primitives: OsPrimitives,
@@ -73,8 +79,7 @@ function checkNamespaceProcEntry(
   } catch {
     return true;
   }
-  const fields = statFields(stat);
-  if (fields?.state === "Z" || fields?.state === "X") return false;
+  if (hasExited(stat)) return false;
   if (startTime !== undefined) {
     const currentStart = statStartTime(stat);
     if (currentStart !== undefined && currentStart !== startTime) return false;
@@ -291,6 +296,7 @@ function linuxProcessCommand(
 
 /** The Linux driver over injected primitives. */
 export function linuxOs(primitives: OsPrimitives): Os {
+  const signals = signalApi(primitives);
   return {
     platform: "linux",
     processes: () => linuxProcessTable(primitives),
@@ -339,7 +345,16 @@ export function linuxOs(primitives: OsPrimitives): Os {
         startTime,
         unrenewed,
       ),
-    ...signalApi(primitives),
+    ...signals,
+    // An unreaped process keeps its pid and start time, so it would keep its lease.
+    isProcessAlive: (pid) => {
+      if (!signals.isProcessAlive(pid)) return false;
+      try {
+        return !hasExited(primitives.readText(`/proc/${pid}/stat`));
+      } catch {
+        return true;
+      }
+    },
     ...priorityApi(primitives),
     ...availableMemoryApi(),
     ...noJobApi(),

@@ -94,7 +94,7 @@ describe("cross-namespace lease liveness and expiry", () => {
     }
   }
 
-  it("spares an expired foreign row until its heartbeat stayed put for a renewal period", async () => {
+  it("spares an expired foreign row until its heartbeat stayed put for another TTL", async () => {
     const dbPath = path.join(makeTempDir("lease-xns-grace-"), "leases.sqlite");
     const id = await deadForeignHolder(dbPath);
     const db = new Database(dbPath);
@@ -111,7 +111,7 @@ describe("cross-namespace lease liveness and expiry", () => {
         const rows = probe(5_000);
         return rows.length > 0 ? rows : undefined;
       }, "unchanged heartbeat declared dead");
-      expect(performance.now() - renewedAt).toBeGreaterThanOrEqual(200);
+      expect(performance.now() - renewedAt).toBeGreaterThanOrEqual(600);
       // A renewal committed after the probe saves the row.
       writeHeartbeat(dbPath, id, 1_400);
       deleteLeaseRows(db, dead);

@@ -31,6 +31,7 @@ import {
 export { repoLeaseScope } from "./lease-store-scope.js";
 import { resolveHeartbeatTtlMs } from "./lease-heartbeat.js";
 import {
+  deleteRowBestEffort,
   releaseLeaseRowById,
   resolveLeaseFilePath,
 } from "./lease-store-handle.js";
@@ -197,8 +198,23 @@ export async function acquireLease(
     for (;;) {
       const planAt = cfg.now();
       const initial = planLease(setup, planAt);
-      const finished = await runPlannedLease(setup, initial, planAt);
-      if (finished !== undefined) return finished;
+      try {
+        const finished = await runPlannedLease(setup, initial, planAt);
+        if (finished !== undefined) return finished;
+      } catch (error) {
+        // Left behind, this row would be granted later with nobody to release it.
+        if (initial.ownRow) {
+          deleteRowBestEffort(
+            db,
+            initial.id,
+            initial.token,
+            cfg.os,
+            cfg.now,
+            cfg.skipLimit,
+          );
+        }
+        throw error;
+      }
     }
   } finally {
     db.close();

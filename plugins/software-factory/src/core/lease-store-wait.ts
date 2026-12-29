@@ -3,7 +3,6 @@
 import type { Database } from "bun:sqlite";
 import { relevantConflicts } from "./lease-store-acquire.js";
 import {
-  deleteLeaseRowByToken,
   deleteLeaseRows,
   readLeaseRowState,
   readWaitingResourceMinimums,
@@ -50,7 +49,6 @@ function readHeldSignature(db: Database): string {
 }
 
 type WaitTickStep =
-  | { kind: "aborted" }
   | {
       kind: "held";
       state: {
@@ -84,20 +82,12 @@ function applyWaitTick(
   tx: Database,
   ctx: WaitForLeaseGrantContext,
   tickNow: number,
-  aborted: boolean,
   deadIds: readonly DeadLease[],
   resources: MachineResourceSnapshot | undefined,
   heartbeatDue: boolean,
 ): WaitTickStep {
   if (heartbeatDue) renewWaitingHeartbeat(tx, ctx, tickNow);
   deleteLeaseRows(tx, deadIds);
-  if (aborted) {
-    if (ctx.ownsRow) {
-      deleteLeaseRowByToken(tx, ctx.leaseId, ctx.token);
-      tryGrantQueue(tx, tickNow, ctx.skipLimit);
-    }
-    return { kind: "aborted" };
-  }
   const conflicts = relevantConflicts(
     tryGrantQueue(tx, tickNow, ctx.skipLimit, undefined, resources),
     ctx.semaphores,
@@ -107,10 +97,6 @@ function applyWaitTick(
   if (state === undefined) return { kind: "missing", conflicts };
   if (tickNow >= ctx.deadline) {
     const status = readStatusFromDb(tx, ctx.os, tickNow);
-    if (ctx.ownsRow) {
-      deleteLeaseRowByToken(tx, ctx.leaseId, ctx.token);
-      tryGrantQueue(tx, tickNow, ctx.skipLimit);
-    }
     return { kind: "timeout", status, conflicts };
   }
   return { kind: "waiting", conflicts };
@@ -175,13 +161,12 @@ type WaitOutcome =
     }
   | { kind: "missing"; conflicts: readonly LeaseSemaphoreConflict[] };
 
-/** The wait's outcome, or undefined to keep waiting; abort and timeout throw. */
+/** The wait's outcome, or undefined to keep waiting; a timeout throws. */
 function settleWaitStep(
   ctx: WaitForLeaseGrantContext,
   step: WaitTickStep,
   tickNow: number,
 ): WaitOutcome | undefined {
-  if (step.kind === "aborted") throw new LeaseAbortedError();
   ctx.notifyConflicts(step.conflicts);
   if (step.kind === "timeout") {
     throw new LeaseWaitTimeoutError(ctx.waitLimitMs, step.status, ctx.leaseId);
@@ -215,18 +200,17 @@ export async function waitForLeaseGrant(
   };
   for (;;) {
     await pauseUntilNextPoll(ctx, pace);
+    // `acquireLease` removes the row of a failed wait, this one included.
+    if (ctx.signal?.aborted) throw new LeaseAbortedError();
     const tickNow = ctx.now();
-    const aborted = ctx.signal?.aborted === true;
     const holdsChanged = noteHolds(ctx, pace);
     const maintenanceDue =
-      !aborted &&
-      (holdsChanged ||
-        tickNow >= ctx.deadline ||
-        performance.now() - pace.lastMaintenanceAt >= pace.maintenanceMs);
+      holdsChanged ||
+      tickNow >= ctx.deadline ||
+      performance.now() - pace.lastMaintenanceAt >= pace.maintenanceMs;
     const heartbeatDue =
       renewEveryMs !== undefined && tickNow >= lastHeartbeatAt + renewEveryMs;
     if (
-      !aborted &&
       !maintenanceDue &&
       !heartbeatDue &&
       retryOnBusy(
@@ -242,7 +226,6 @@ export async function waitForLeaseGrant(
         tx,
         ctx,
         tickNow,
-        aborted,
         maintained?.deadIds ?? [],
         maintained?.resources,
         heartbeatDue,

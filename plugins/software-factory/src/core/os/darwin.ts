@@ -219,8 +219,16 @@ export function darwinOs(primitives: OsPrimitives): Os {
     },
     processStartTime: (pid) => {
       try {
+        // The text is compared across processes: `ps` formats it in the
+        // caller's time zone and locale unless both are pinned.
         const start = primitives
-          .exec(PS, [...PS_START_ARGS, String(pid)])
+          .exec("/usr/bin/env", [
+            "TZ=UTC",
+            "LC_ALL=C",
+            PS,
+            ...PS_START_ARGS,
+            String(pid),
+          ])
           .trim();
         return start === "" ? undefined : start;
       } catch {

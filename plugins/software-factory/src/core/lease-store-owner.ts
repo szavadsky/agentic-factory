@@ -1,7 +1,6 @@
 /** Lease owner liveness checks and dead-lease pruning. */
 
 import type { Database } from "bun:sqlite";
-import { heartbeatIntervalMs } from "./lease-heartbeat.js";
 import { retryOnBusy } from "./lease-store-db.js";
 import type {
   DeadLease,
@@ -106,10 +105,7 @@ export function probeDeadLeaseIds(
     const previous = expired.get(row.id);
     if (previous?.heartbeatAt !== heartbeatAt) {
       expired.set(row.id, { heartbeatAt, since: monotonicNow });
-    } else if (
-      monotonicNow - previous.since >=
-      heartbeatIntervalMs(expiresAt - heartbeatAt)
-    ) {
+    } else if (monotonicNow - previous.since >= expiresAt - heartbeatAt) {
       dead.push(row);
     }
   }

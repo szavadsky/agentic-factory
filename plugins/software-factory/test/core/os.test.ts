@@ -458,7 +458,8 @@ describe("macOS start time", () => {
     expect(os.processStartTime(42)).toBe("Thu Dec  3 10:00:01 2026");
     expect(os.processStartTime(43)).toBeUndefined();
     expect(os.processStartTime(44)).toBeUndefined();
-    expect(calls[0]).toEqual(["-o", "lstart=", "-p", "42"]);
+    expect(calls[0]?.slice(0, 2)).toEqual(["TZ=UTC", "LC_ALL=C"]);
+    expect(calls[0]?.slice(-4)).toEqual(["-o", "lstart=", "-p", "42"]);
   });
 
   it("reads kern.bootsessionuuid via sysctl and returns undefined on failure", () => {

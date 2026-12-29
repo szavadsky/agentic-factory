@@ -289,7 +289,7 @@ export interface AcquireLeaseOptions {
    * Cross-namespace heartbeat TTL in ms. While the returned `Lease` handle is
    * held, it renews `heartbeat_at` / `expires_at`. A foreign namespace that
    * cannot inspect the owner treats an expired heartbeat as dead only after it
-   * has stayed unchanged for one renewal interval. Pass `false` for detached
+   * has stayed unchanged for another full TTL. Pass `false` for detached
    * script-form leases whose CLI exits before the owning process finishes.
    */
   heartbeatTtlMs?: number | false;
@@ -307,7 +307,6 @@ export interface WaitForLeaseGrantContext {
   deadline: number;
   pollMs: number;
   skipLimit: number;
-  ownsRow: boolean;
   hasMinimum: boolean;
   semaphores: readonly NormalizedSemaphore[];
   os: NonNullable<AcquireLeaseOptions["os"]>;

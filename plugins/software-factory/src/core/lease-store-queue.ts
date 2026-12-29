@@ -222,12 +222,15 @@ function bumpSkippedWaiters(
   grantedMin: LeaseResourceMinimum | undefined,
   semaphoresByLease: ReadonlyMap<number, readonly SemaphoreRow[]>,
   bumpSkipStmt: ReturnType<Database["query"]>,
+  skipLimit: number,
 ): void {
   if (grantedKeys.size === 0 && !hasResourceMinimum(grantedMin)) return;
   let oldest: LeaseRow | undefined;
   for (const other of waiting) {
     if (other.id === grantedRow.id || grantedIds.has(other.id)) continue;
     if (!arrivedBefore(other, grantedRow)) continue;
+    // A starved row reserves what it needs already: the credit goes to the next.
+    if (other.skip_count >= skipLimit) continue;
     const otherSems = semaphoresByLease.get(other.id) ?? [];
     if (
       overlaps(otherSems, grantedKeys) ||
@@ -413,6 +416,7 @@ export function tryGrantQueue(
       minimum,
       semaphoresByLease,
       bumpSkipStmt,
+      skipLimit,
     );
     limits = refreshLimits();
   };

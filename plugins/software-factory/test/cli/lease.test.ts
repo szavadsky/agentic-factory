@@ -481,6 +481,7 @@ describe("factory lease config lookup", () => {
       expect(JSON.parse(rows[0]!.rule_json)).toEqual([
         {
           target: "tasks",
+          targetScope: "machine",
           triggerAt: 2,
           releaseAt: 0,
           limit: 1,

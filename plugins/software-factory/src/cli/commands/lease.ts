@@ -25,6 +25,7 @@ import {
 } from "../../core/lease-priority.js";
 import { logger } from "../../core/logger.js";
 import { hostOs } from "../../core/os/index.js";
+import type { Os } from "../../core/os/types.js";
 import { loadConfigs, resolveLaunchTarget } from "../../kernel/config.js";
 import { configuredSemaphoreLease } from "../../kernel/semaphore-leases.js";
 import { gateLeaseRequest } from "../../kernel/gate-lease-request.js";
@@ -278,6 +279,11 @@ async function acquireWithSignalAbort(
         logger.warn(formatConflictWarning(conflicts));
       },
     });
+    // A signal after the grant aborts nothing inside `acquireLease`.
+    if (interruptedBy !== undefined) {
+      await lease.release();
+      return { kind: "aborted" as const, signal: interruptedBy };
+    }
     return { kind: "ok" as const, lease };
   } catch (err) {
     if (err instanceof LeaseWaitTimeoutError) {
@@ -342,8 +348,16 @@ async function leaseRun(parsed: ParsedArgs): Promise<number> {
  * subshell that exits with the substitution (macOS `sh` always does), so climb
  * while the caller is a fork of its parent: the same command line.
  */
-function scriptOwnerPid(callerPid: number): number {
-  const os = hostOs();
+export function scriptOwnerPid(
+  callerPid: number,
+  os: Pick<Os, "platform" | "processes" | "processLineage"> = hostOs(),
+): number {
+  if (os.platform === "windows") {
+    // `bun add -g` installs a factory.exe that runs the CLI as its child and
+    // exits with it, so the script is the launcher's parent.
+    const caller = os.processes()?.find((row) => row.pid === callerPid);
+    return caller?.name === "factory.exe" ? caller.ppid : callerPid;
+  }
   let pid = callerPid;
   let own = os.processLineage(pid);
   while (own !== undefined && own.ppid > 1) {

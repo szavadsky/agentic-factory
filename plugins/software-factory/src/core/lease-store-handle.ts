@@ -7,6 +7,8 @@ import {
   startLeaseHeartbeat,
   updateLeaseHeartbeat,
 } from "./lease-heartbeat.js";
+import { logger } from "./logger.js";
+import { errorMessage } from "./text.js";
 import { LeaseLostError } from "./lease-store-errors.js";
 import {
   deleteLeaseRow,
@@ -192,7 +194,8 @@ export function buildLeaseHandle(input: {
   };
 }
 
-function deleteRowBestEffort(
+/** Removes a failed acquisition's row; never masks why it failed. */
+export function deleteRowBestEffort(
   db: Database,
   id: number,
   token: string,
@@ -200,13 +203,17 @@ function deleteRowBestEffort(
   now: () => number,
   skipLimit: number,
 ): void {
-  const deadIds = probeDeadLeaseIds(db, os, now());
-  withImmediateTransaction(db, (tx) => {
-    const tickNow = now();
-    deleteLeaseRows(tx, deadIds);
-    deleteLeaseRowByToken(tx, id, token);
-    tryGrantQueue(tx, tickNow, skipLimit);
-  });
+  try {
+    const deadIds = probeDeadLeaseIds(db, os, now());
+    withImmediateTransaction(db, (tx) => {
+      const tickNow = now();
+      deleteLeaseRows(tx, deadIds);
+      deleteLeaseRowByToken(tx, id, token);
+      tryGrantQueue(tx, tickNow, skipLimit);
+    });
+  } catch (error) {
+    logger.warn(`[lease] could not remove lease ${id}: ${errorMessage(error)}`);
+  }
 }
 
 /** Builds a passthrough handle when outer live leases already cover every requested semaphore. */
@@ -279,45 +286,37 @@ export async function finalizeAcquiredLease(input: {
 }): Promise<Lease | undefined> {
   const lineageTokens = mergeLeaseTokens(input.coveringTokens, [input.token]);
   if (input.leaseFile !== undefined) {
-    try {
-      writeLeaseFile(input.leaseFile, lineageTokens);
-    } catch (err) {
-      if (input.ownRow) {
-        deleteRowBestEffort(
-          input.db,
-          input.id,
-          input.token,
-          input.os,
-          input.now,
-          input.skipLimit,
-        );
-      }
-      throw err;
-    }
+    writeLeaseFile(input.leaseFile, lineageTokens);
   }
   const ttlMs = input.heartbeatTtlMs;
-  const stopHeartbeat =
-    ttlMs === undefined
-      ? undefined
-      : await startLeaseHeartbeat({
-          dbPath: input.dbPath,
-          id: input.id,
-          token: input.token,
-          now: input.now,
-          ttlMs,
-          onLeaseLost: input.onLeaseLost,
-        });
-  // Checked after the last await: the row must still exist when it is handed out.
-  const granted = withImmediateTransaction(input.db, (tx) => {
-    if (ttlMs === undefined) {
-      return readLeaseRowState(tx, input.id) !== undefined;
+  let stopHeartbeat: (() => Promise<void>) | undefined;
+  let granted = false;
+  try {
+    if (ttlMs !== undefined) {
+      stopHeartbeat = await startLeaseHeartbeat({
+        dbPath: input.dbPath,
+        id: input.id,
+        token: input.token,
+        now: input.now,
+        ttlMs,
+        onLeaseLost: input.onLeaseLost,
+      });
     }
-    const at = input.now();
-    return updateLeaseHeartbeat(tx, input.id, input.token, at, at + ttlMs);
-  });
+    // Checked after the last await: the row must still exist when handed out.
+    granted = withImmediateTransaction(input.db, (tx) => {
+      if (ttlMs === undefined) {
+        return readLeaseRowState(tx, input.id) !== undefined;
+      }
+      const at = input.now();
+      return updateLeaseHeartbeat(tx, input.id, input.token, at, at + ttlMs);
+    });
+  } finally {
+    if (!granted) {
+      await stopHeartbeat?.();
+      if (input.leaseFile !== undefined) removeLeaseFile(input.leaseFile);
+    }
+  }
   if (!granted) {
-    await stopHeartbeat?.();
-    if (input.leaseFile !== undefined) removeLeaseFile(input.leaseFile);
     if (!input.ownRow) return undefined;
     throw new LeaseLostError(input.id, "row removed before hand-out");
   }

@@ -148,4 +148,62 @@ describe("lease priority defaults and ordering", () => {
       "gate3",
     ]);
   });
+
+  it("moves the skip credit on once the oldest waiter is starved on another semaphore", async () => {
+    const dbPath = makeDbPath();
+    const resources = () => ({
+      totalCores: 8,
+      totalMemoryMb: 16_384,
+      freeMemoryMb: 16_384,
+    });
+    const request = (name: string, priority: number) => ({
+      semaphores: [{ name, max: 1, declaredIn: "local.yaml" }],
+      minimum: { memoryMb: 1 },
+      priority,
+      waitLimitMs: 60_000,
+    });
+    const heldOther = await acquireLease(request("other", 0), {
+      dbPath,
+      resources,
+    });
+    const holder = await acquireLease(request("gate", 0), {
+      dbPath,
+      resources,
+    });
+    const order: string[] = [];
+    const waiters: Promise<void>[] = [];
+    const queue = async (name: string, semaphore: string, priority: number) => {
+      waiters.push(
+        acquireLease(request(semaphore, priority), {
+          dbPath,
+          resources,
+          pollMs: 10,
+        }).then(async (lease) => {
+          order.push(name);
+          await lease.release();
+        }),
+      );
+      await waitForCondition(
+        () =>
+          readLeaseStoreStatus({ dbPath }).waiting.length === waiters.length,
+        `${name} queued`,
+      );
+    };
+    await queue("stuck", "other", 5);
+    await queue("late", "gate", 5);
+    for (let i = 1; i <= 5; i += 1) await queue(`repair${i}`, "gate", 1);
+    await holder.release();
+    await waitForCondition(() => order.length === 6, "gate queue drained");
+    await heldOther.release();
+    await Promise.all(waiters);
+    expect(order).toEqual([
+      "repair1",
+      "repair2",
+      "repair3",
+      "repair4",
+      "late",
+      "repair5",
+      "stuck",
+    ]);
+  });
 });

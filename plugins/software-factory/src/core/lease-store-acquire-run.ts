@@ -65,7 +65,6 @@ async function waitForGrant(input: {
   enqueuedAt: number;
   semaphores: readonly NormalizedSemaphore[];
   deadline: number;
-  ownsRow: boolean;
   notifyConflicts: (conflicts: readonly LeaseSemaphoreConflict[]) => void;
   sampleResources: (
     minimums: readonly (LeaseResourceMinimum | undefined)[],
@@ -99,7 +98,6 @@ async function waitForGrant(input: {
         pollMs: input.cfg.pollMs,
         skipLimit: input.cfg.skipLimit,
         heartbeatTtlMs: input.cfg.heartbeatTtlMs,
-        ownsRow: input.ownsRow,
         hasMinimum: hasResourceMinimum(input.request.minimum),
         semaphores: input.semaphores,
         os: input.cfg.os,
@@ -190,7 +188,6 @@ async function finishOwnLease(
       enqueuedAt: planAt,
       semaphores: initial.missing,
       deadline: setup.deadline,
-      ownsRow: true,
       notifyConflicts: setup.notifyConflicts,
       sampleResources: setup.sampleResources,
       waitsPath: setup.cfg.waitsPath,
@@ -251,7 +248,6 @@ async function finishJoinedLease(
       enqueuedAt: joined.enqueuedAt,
       semaphores: initial.missing,
       deadline: setup.deadline,
-      ownsRow: false,
       notifyConflicts: setup.notifyConflicts,
       sampleResources: setup.sampleResources,
       waitsPath: setup.cfg.waitsPath,

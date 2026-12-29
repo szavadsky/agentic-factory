@@ -16,8 +16,8 @@
  *    (ESRCH), and a reused pid does not count as alive. For a foreign PID
  *    namespace, unreadable/unknown `/proc` state (permission errors, invisible
  *    descendants) is unknown: a fresh heartbeat keeps the row alive, and a
- *    waiter voids it once it saw the expired heartbeat stay unchanged for a
- *    renewal period. Killed and parallel sandbox runs therefore free capacity
+ *    waiter voids it once it saw the expired heartbeat stay unchanged for
+ *    another full TTL. Killed and parallel sandbox runs therefore free capacity
  *    by expiry without depending on `/proc/1` visibility. A heartbeat-less
  *    foreign row stays until a process that can see its namespace finds
  *    nothing alive in it.

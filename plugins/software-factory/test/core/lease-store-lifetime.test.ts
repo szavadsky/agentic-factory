@@ -2,6 +2,8 @@ import { Database } from "bun:sqlite";
 import { describe, expect, it, spyOn } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
+import { parseCliArgs } from "../../src/cli/dispatch/args.js";
+import { leaseCommand, scriptOwnerPid } from "../../src/cli/commands/lease.js";
 import {
   acquireLease,
   LeaseLostError,
@@ -12,7 +14,7 @@ import {
 import type { LeaseRequest } from "../../src/core/lease-store-types.js";
 import { logger } from "../../src/core/logger.js";
 import { linuxOs } from "../../src/core/os/linux.js";
-import { waitFor } from "../helpers/lease-process.js";
+import { readLine, waitFor, withLeaseDb } from "../helpers/lease-process.js";
 import { makeTmp } from "../helpers/tmp.js";
 import { errno, primitives } from "./os-test-helpers.js";
 
@@ -178,6 +180,90 @@ describe("lease hand-out", () => {
         { dbPath, joinOwner: true },
       ),
     ).rejects.toBeInstanceOf(LeaseWaitTimeoutError);
+  });
+
+  it("leaves no queued row behind when a wait throws", async () => {
+    const dbPath = makeDbPath();
+    const holder = await acquireLease(request(), { dbPath });
+    await expect(
+      acquireLease(request(), {
+        dbPath,
+        onWait: () => {
+          throw new Error("wait log unwritable");
+        },
+      }),
+    ).rejects.toThrow("wait log unwritable");
+    await holder.release();
+    expect(readLeaseStoreStatus({ dbPath })).toMatchObject({
+      holds: [],
+      waiting: [],
+    });
+  });
+
+  it("does not start a command whose signal arrived during the hand-out", async () => {
+    const dbPath = makeDbPath();
+    const marker = path.join(path.dirname(dbPath), "ran");
+    const run = parseCliArgs([
+      "lease",
+      "run",
+      "--semaphore",
+      "signal=1",
+      "--",
+      process.execPath,
+      "-e",
+      `require("node:fs").writeFileSync(${JSON.stringify(marker)}, "")`,
+    ]);
+    await withWorker(
+      (worker) => {
+        process.emit("SIGTERM");
+        worker.onmessage?.({ data: { type: "ready" } });
+      },
+      () =>
+        withLeaseDb(dbPath, async () => {
+          expect(await leaseCommand(run)).toBe(143);
+        }),
+    );
+    expect(fs.existsSync(marker)).toBe(false);
+    expect(readLeaseStoreStatus({ dbPath }).holds).toEqual([]);
+  });
+
+  it.skipIf(process.platform !== "linux")(
+    "frees the lease of a killed owner nobody has reaped",
+    async () => {
+      // The shell's child stays a zombie: the `sleep` it became never reaps.
+      const parent = Bun.spawn(
+        ["sh", "-c", "sleep 600 & echo $!; exec sleep 600"],
+        { stdout: "pipe" },
+      );
+      try {
+        const pid = Number(await readLine(parent.stdout, ""));
+        const dbPath = makeDbPath();
+        const owned = await acquireLease(request(), {
+          dbPath,
+          pid,
+          heartbeatTtlMs: false,
+        });
+        process.kill(pid, "SIGKILL");
+        await using next = await acquireLease(request(), { dbPath });
+        expect(next.id).not.toBe(owned.id);
+      } finally {
+        parent.kill("SIGKILL");
+        await parent.exited;
+      }
+    },
+  );
+
+  it("takes a script's lease for the parent of bun's Windows launcher", () => {
+    const windows = {
+      platform: "windows" as const,
+      processLineage: () => undefined,
+      processes: () => [
+        { pid: 10, ppid: 4, pgid: 10, name: "pwsh.exe" },
+        { pid: 20, ppid: 10, pgid: 20, name: "factory.exe" },
+      ],
+    };
+    expect(scriptOwnerPid(20, windows)).toBe(10);
+    expect(scriptOwnerPid(10, windows)).toBe(10);
   });
 
   it("only warns when a holder without a loss callback loses its row", async () => {

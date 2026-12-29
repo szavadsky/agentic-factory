@@ -64,8 +64,8 @@ Conflicts between live processes declaring different maxima for the same
 `(scope, name)` print to stderr; the lowest declared maximum binds everyone.
 
 Requests are served by priority, then arrival, except that each grant passing
-earlier waiters counts against the oldest of them only, and a waiter passed
-twice goes first.
+earlier waiters counts against the oldest of them not yet passed twice, and a
+waiter passed twice goes first.
 
 ## Exit codes
 
