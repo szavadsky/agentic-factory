@@ -405,7 +405,7 @@ describe("gate lease requests", () => {
   it("passes task dispatch ranks into the agent turn env and gate env", async () => {
     const outDir = makeTmp("task-rank-");
     const gatePriorityFile = path.join(outDir, "gate-priority");
-    const gateScript = `require("node:fs").writeFileSync(${JSON.stringify(gatePriorityFile)}, process.env[${JSON.stringify(LEASE_PRIORITY_ENV)}] ?? "unset");`;
+    const gateScript = `require("node:fs").writeFileSync(${JSON.stringify(gatePriorityFile.replaceAll("\\", "/"))}, process.env[${JSON.stringify(LEASE_PRIORITY_ENV)}] ?? "unset");`;
     const { repo, goal } = setupFlowRepo({
       process: oneStepFlow([]),
       gates: [
