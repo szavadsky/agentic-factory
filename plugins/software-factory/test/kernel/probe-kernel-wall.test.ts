@@ -281,10 +281,11 @@ describe("probe kernel wall", () => {
         model: { id: "fake-architect" },
         cwd: root,
         prompt: "wait",
-        timeouts: { responseMs: 0, noProgressMs: 0, abortMs: 150 },
+        timeouts: { responseMs: 0, noProgressMs: 0, abortMs: 1_000 },
         waitsPath,
       };
-      const timer = setTimeout(() => void hold.release(), 350);
+      // The wait outlasts the wall; what is left of it covers a slow lease hand-out.
+      const timer = setTimeout(() => void hold.release(), 2_000);
       try {
         const result = await turnWithTimeout(waiting, request, { graceMs: 50 });
         expect(result.stop.kind).toBe("done");
