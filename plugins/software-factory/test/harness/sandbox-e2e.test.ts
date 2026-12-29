@@ -92,7 +92,7 @@ if (rawOutcomePath && isFront) {
   if (rawOutcomePath) {
     fs.writeFileSync(
       rawOutcomePath,
-      "status: done\\nsummary: feat implemented\\nchangeSummary: feat implemented\\nconcerns: []\\nforward: []\\n",
+      "ending:\\n  ending: integrate\\nsummary: feat implemented\\nchangeSummary: feat implemented\\nconcerns: []\\nforward: []\\n",
     );
   }
 }
@@ -293,12 +293,13 @@ describe("sandboxed run wraps every child of the launch", () => {
       });
       harness.script((req, ctx) => {
         fs.writeFileSync(path.join(req.cwd!, "feat.txt"), "feat\n", "utf8");
-        ctx.writeOutcome(
-          outcome({
-            summary: "feat implemented",
-            changeSummary: "feat implemented",
-          }),
-        );
+        ctx.writeOutcome({
+          ending: { ending: "integrate" },
+          summary: "feat implemented",
+          changeSummary: "feat implemented",
+          concerns: [],
+          forward: [],
+        });
         return fakeTurnResult(req);
       });
       await expectLaunch(0, goal.repo, harness, 3);

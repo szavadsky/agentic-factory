@@ -1,6 +1,7 @@
 /** The agent turn's public spec, result and internal turn state. */
 
 import type { z } from "zod";
+import type { RunWaitMeter } from "../../core/run-budget.js";
 import type {
   LiveTurn,
   ModelRef,
@@ -11,7 +12,6 @@ import type {
   TurnResult,
   Usage,
 } from "../../harness/types.js";
-import type { RunWaitMeter } from "../../core/run-budget.js";
 import type { AcceptanceFacts, StepCheck } from "../acceptance/types.js";
 import type { TurnTarget } from "../flow-context.js";
 import type { TierSlotUse } from "../flow-types.js";
@@ -113,6 +113,8 @@ export interface AgentTurnSpec {
   signal?: AbortSignal;
   /** Aborts a queued semaphore wait without killing an in-flight harness call. */
   waitSignal?: AbortSignal;
+  /** Bound on waiting for the turn's machine-wide lease; tests shorten it. */
+  leaseWaitMs?: number;
   /** The running turn's handle; text steered into it is delivered as cause messages. */
   onLive?: (turn: LiveTurn) => void;
   /**

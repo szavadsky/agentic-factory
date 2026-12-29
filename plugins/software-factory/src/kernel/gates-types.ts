@@ -126,6 +126,11 @@ export interface DeclaredGateRun {
   runBudget?: RunBudget;
 }
 
+/** Where a gate reads a semaphore's declared maximum; it never queues here. */
+export interface SemaphoreLimits {
+  limit(name: string): number | undefined;
+}
+
 /** Per-semaphore resolution and fallbacks for gate lease declarations. */
 export interface GateLeaseDeclarations {
   declaredIn?: string;

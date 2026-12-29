@@ -20,6 +20,8 @@ export interface DashboardServerOptions {
   goalDir: string;
   /** Absolute kernel records directory for this goal. */
   recordsDir: string;
+  /** Absolute goal session-store directory holding launch transcript folders; optional for record-only views. */
+  sessionsDir?: string;
   /** Bind address and port range; absent uses loopback `127.0.0.1` ports `4340-4399`. */
   config?: Partial<DashboardConfig>;
   /** Explicit access token; absent generates a fresh cryptographic token. */
@@ -33,6 +35,14 @@ export interface DashboardServerOptions {
     request: Request,
     url: URL,
   ) => Response | null | Promise<Response | null>;
+}
+
+export interface DashboardApiContext {
+  goal: string;
+  goalDir: string;
+  recordsDir: string;
+  sessionsDir?: string;
+  onApiRequest?: DashboardServerOptions["onApiRequest"];
 }
 
 export interface DashboardServerHandle {
@@ -62,6 +72,7 @@ export interface DashboardLaunchOptions {
   goal: string;
   goalDir: string;
   recordsDir: string;
+  sessionsDir?: string;
   config?: Partial<DashboardConfig>;
   /** Bounded wait for the child server's ready line; defaults to 5000 ms. */
   readyTimeoutMs?: number;

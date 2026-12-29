@@ -386,7 +386,7 @@ describe("queued gates apply backpressure in dispatch", () => {
         () => started.length === 1,
         "one task started under backpressure",
       );
-      await new Promise((resolve) => setTimeout(resolve, 40));
+      await new Promise((resolve) => setImmediate(resolve));
       expect(started).toHaveLength(1);
 
       // Releasing the gate drains the queue and wakes dispatch while the first task is still running.

@@ -97,6 +97,8 @@ export interface DispatchOptions {
    * virtual time.
    */
   now?: () => number;
+  /** Observes each completed inbox-watch tick (scan, due count, announce). */
+  onSteerWatchTick?: (tick: SteerWatchTick) => void;
 }
 
 interface Running {
@@ -187,6 +189,19 @@ export interface SteerBatch {
   waitMs: number;
 }
 
+/** One completed inbox-watch tick: when it started, its clock reading, and outcome. */
+export interface SteerWatchTick {
+  /** Monotonic `performance.now()` timestamp recorded just before scanning the inbox. */
+  startedAt: number;
+  /** Value returned by the watch's `now` clock when evaluating due steers. */
+  now: number;
+  scanned: number;
+  due: number;
+  announced: boolean;
+  /** Ids of steers announced during this tick (empty when only a scan error woke the loop). */
+  announcedIds: readonly string[];
+}
+
 /** The urgent steers of one scan: the goal-wide one that wins, else each epic's. */
 export interface UrgentSteers {
   goal?: string;
@@ -271,6 +286,8 @@ export interface SteerWatchOptions {
    * own PM turn, which is the queue path.
    */
   deliver?: (steer: Steer) => Promise<boolean>;
+  /** Invoked after each tick completes its scan, evaluation, and delivery. */
+  onTick?: (tick: SteerWatchTick) => void;
 }
 
 export interface SteerWatch {

@@ -14,7 +14,6 @@
 import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
-import { setTimeout as sleep } from "node:timers/promises";
 import { FakeHarness, fakeTurnResult } from "../../src/harness/fake/index.js";
 import { forwardConcernId } from "../../src/kernel/concern-identities.js";
 import { runDispatch } from "../../src/kernel/dispatch.js";
@@ -22,6 +21,7 @@ import { holdsDir } from "../../src/kernel/mailbox.js";
 import { FOLD_VALIDITY_ASK } from "../../src/kernel/pm/concern-fold.js";
 import { concernsToJudge } from "../../src/kernel/pm/holds.js";
 import type { KernelRuntime, TaskFile } from "../../src/kernel/types.js";
+import { mergeScratchRoot } from "../../src/kernel/worktree.js";
 import { noBound } from "../helpers/consult-bound.js";
 import { makeTmp } from "../helpers/tmp.js";
 import { CONCERN_ID, CONCERN_TEXT, recordRisk } from "./concern-fixtures.js";
@@ -53,6 +53,29 @@ const POOL_ONE: FlowRepoOptions = {
   limits: { overallSemaphore: "overall" },
   subscriptions: { implementer: "pool" },
 };
+
+/**
+ * Waits until alpha's review is done and its merge has entered preparation
+ * (where it blocks on the PM flight's integration lock). Waiting only for the
+ * review record leaves the review turn's post-record commit and slot release
+ * racing a subsequent rung rollback.
+ */
+async function waitForAlphaMergeQueued(runtime: KernelRuntime): Promise<void> {
+  const scratchRoot = mergeScratchRoot(runtime);
+  expect(
+    await waitUntilAsync(
+      async () =>
+        fs.existsSync(scratchRoot) &&
+        (await runtime.store.listRecords()).some(
+          (record) =>
+            record.slug === "alpha" &&
+            record.step === "review" &&
+            record.outcome?.status === "done",
+        ),
+      60_000,
+    ),
+  ).toBe(true);
+}
 
 /** A valid fold of the fast-path concern into `base`: citation plus brief text. */
 function withFold(base: TaskFile): TaskFile {
@@ -140,7 +163,7 @@ describe("PM publication isolation", () => {
           await waitUntil(() => pm.wrote && active.has("alpha"), 60_000),
         ).toBe(true);
         alphaGate.release();
-        await sleep(2_000);
+        await waitForAlphaMergeQueued(runtime);
         expect(calls).not.toContain("fresh");
         expect(calls).not.toContain("beta");
         expect(calls).not.toContain("gamma");
@@ -312,24 +335,12 @@ describe("PM publication isolation", () => {
         alphaGate.release();
         // A task turn ending between the rung-1 rollback and the repair write
         // runs an admission pass that may rightly start beta on its committed
-        // brief. Alpha's merge waits for the flight, so its review is the last.
-        expect(
-          await waitUntilAsync(
-            async () =>
-              (await runtime.store.listRecords()).some(
-                (record) =>
-                  record.slug === "alpha" &&
-                  record.step === "review" &&
-                  record.outcome?.status === "done",
-              ),
-            60_000,
-          ),
-        ).toBe(true);
-        await sleep(2_000);
+        // brief. Wait until alpha's review has settled and its merge is queued
+        // behind the flight's integration lock before releasing rung 1.
+        await waitForAlphaMergeQueued(runtime);
         expect(calls).not.toContain("beta");
         gate1.release();
         expect(await waitUntil(() => pm.wroteValid, 60_000)).toBe(true);
-        await sleep(1_000);
         expect(calls).not.toContain("beta");
         gate2.release();
         expect(await waitUntil(() => calls.includes("beta"), 60_000)).toBe(

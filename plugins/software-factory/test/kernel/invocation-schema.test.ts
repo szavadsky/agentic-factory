@@ -30,19 +30,14 @@ import {
 type Contract = InvocationSchemaContract;
 type Removed = readonly string[];
 
-const IMPLEMENT_REMOVED = [
-  "forward",
-  "upscope",
-  "changeSummary",
-  "cicdConcern",
-];
-const REVIEW_REMOVED = ["forward", "upscope", "changeSummary"];
+const IMPLEMENT_REMOVED = ["forward", "changeSummary", "cicdConcern"];
+const REVIEW_REMOVED = ["forward", "changeSummary"];
 const SHIPPED: readonly [string, string, OutcomeExpectation, Removed][] = [
   ["general", "general", "any", ["forward"]],
   ["implement", "implementer", "any", IMPLEMENT_REMOVED],
   ["review", "reviewer", "review", REVIEW_REMOVED],
   ["adjudication", "adjudicator", "review", REVIEW_REMOVED],
-  ["qa", "qa", "qa", ["forward", "upscope"]],
+  ["qa", "qa", "qa", ["forward"]],
   ["architect", "architect", "architect", ["forward"]],
   ["pm", "pm", "any", ["forward"]],
   ["plan-checker", "plan-checker", "any", ["forward"]],
@@ -105,13 +100,9 @@ function expectExportedOffer(
   const baseProps = props(base);
   const offered = props(schema);
   const verdict = contract.lastCall ? "changes" : undefined;
+  const removedWithEnding = taskStep ? removed : [...removed, "ending"];
   expect(offerOf(schema), label).toEqual(
-    narrowedOffer(
-      base,
-      removed,
-      { status: taskStep ? undefined : "upscope", verdict },
-      added,
-    ),
+    narrowedOffer(base, removedWithEnding, { verdict }, added),
   );
   expect(offerOf(itemsOf(offered.concerns)), label).toEqual(
     narrowedOffer(
@@ -208,7 +199,6 @@ describe("invocationSchemas narrowing", () => {
   it("exports each shipped outcome's offer and names every narrowing difference from it", () => {
     const removable: Record<string, unknown> = {
       forward: [],
-      upscope: "no",
       verdict: "approve",
       decision: "done",
       planCheck: { verdict: "progress" },
@@ -250,10 +240,6 @@ describe("invocationSchemas narrowing", () => {
       }
       push({ ...example, concerns: [concern({ invented: 1 })] }, []);
       const taskStep = contract.isTaskStep === true;
-      push(
-        { ...example, status: "upscope" },
-        keep(taskStep, note("status", 'unexpected value "upscope"')),
-      );
       push(
         { ...example, concerns: [concern(), concern({ kind: "upscope" })] },
         keep(taskStep, note("concerns[1].kind", 'unexpected value "upscope"')),
@@ -306,18 +292,22 @@ describe("invocationSchemas narrowing", () => {
       }
     };
 
+    const TASK_SCHEMAS = new Set(["implement", "review", "adjudication", "qa"]);
     for (const [name, prompt, expectation, removed] of SHIPPED) {
       const outcomeSchema = NARROWED_OUTCOME_SCHEMAS[name];
       if (!outcomeSchema)
         throw new Error(`missing narrowed outcome schema for "${name}"`);
-      check(contractFor(outcomeSchema, prompt, expectation), removed);
+      const base = contractFor(outcomeSchema, prompt, expectation);
+      check(
+        TASK_SCHEMAS.has(name) ? variant(base, { isTaskStep: true }) : base,
+        removed,
+      );
     }
     const task = variant(
       contractFor(OUTCOME_SCHEMAS.implement, "implementer", "any"),
       { isTaskStep: true },
     );
-    check(task, ["forward", "upscope", "changeSummary", "cicdConcern"]);
-    check(variant(task, { extraFields: ["upscope"] }), without("upscope"));
+    check(task, ["forward", "changeSummary", "cicdConcern"]);
     check(
       variant(task, {
         taskKind: "development",
@@ -331,7 +321,7 @@ describe("invocationSchemas narrowing", () => {
         isTaskStep: true,
         lastCall: true,
       }),
-      ["forward", "upscope", "changeSummary"],
+      ["forward", "changeSummary"],
     );
     check(
       variant(contractFor(OUTCOME_SCHEMAS.review, "reviewer", "review"), {
@@ -389,23 +379,21 @@ describe("invocationSchemas narrowing", () => {
     );
     expect(
       narrowingAdvisories(
-        stringifyYaml({ status: "upscope", summary: "x", forward: [] }),
+        stringifyYaml({ status: "done", summary: "x", forward: [] }),
         architect,
       ),
     ).toEqual([
       note("decision", "missing required field"),
-      note("status", 'unexpected value "upscope"'),
       note("forward", "unexpected field"),
     ]);
     expect(
       narrowingAdvisories(
-        stringifyYaml({ forward: [], status: "upscope", summary: "x" }),
+        stringifyYaml({ forward: [], status: "done", summary: "x" }),
         architect,
       ),
     ).toEqual([
       note("decision", "missing required field"),
       note("forward", "unexpected field"),
-      note("status", 'unexpected value "upscope"'),
     ]);
   });
 });

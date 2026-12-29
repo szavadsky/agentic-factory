@@ -5,10 +5,8 @@ import { derive } from "../../src/kernel/derive.js";
 import { admitAction } from "../../src/kernel/dispatch-admit.js";
 import type { DispatchState } from "../../src/kernel/dispatch-types.js";
 import { stepTarget } from "../../src/kernel/flow-context.js";
-import { LiveSteerSessions } from "../../src/kernel/sessions.js";
-import { semaphoresFor } from "../../src/kernel/semaphores.js";
-import { createSlotWake } from "../../src/kernel/slot-wake.js";
 import { StepSlots } from "../../src/kernel/flow-step.js";
+import { semaphoresFor } from "../../src/kernel/semaphores.js";
 import {
   acquireAgentSlot,
   releaseSlot,
@@ -20,7 +18,7 @@ import type {
   State,
   TaskFile,
 } from "../../src/kernel/types.js";
-import { noBound } from "../helpers/consult-bound.js";
+import { slotTestState } from "./dispatch-state-helpers.js";
 import { task } from "./helpers.js";
 import {
   cleanupFlowRepo,
@@ -65,32 +63,6 @@ async function flowRuntime(
     throw new Error("test stopped before record work");
   };
   return { repo, runtime };
-}
-
-function slotTestState(runtime: KernelRuntime): DispatchState {
-  return {
-    runtime,
-    opts: { ...noBound },
-    iteration: 1,
-    taskTurnsStarted: 0,
-    planCheckFindings: [],
-    running: new Map(),
-    started: new Set(),
-    infra: new Map(),
-    infraConsultedSlugs: new Set(),
-    cancelled: false,
-    epicDrains: new Map(),
-    epicConsultsInFlight: new Set(),
-    boundarySteers: new Set(),
-    seenSteers: new Set(),
-    holds: [],
-    liveSteers: new LiveSteerSessions(),
-    slotWake: createSlotWake(),
-    sleep: async () => {},
-    now: Date.now,
-    launchStartedAt: 0,
-    launchSeqAfter: 0,
-  };
 }
 
 async function seededTasks(runtime: KernelRuntime): Promise<{

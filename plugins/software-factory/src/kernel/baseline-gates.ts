@@ -7,7 +7,6 @@ import { LEASE_WAIT_TIMEOUT_EXIT_CODE } from "../core/lease-store.js";
 import type { HostPlatform } from "../core/os/types.js";
 import type { ProcessResult } from "../core/proc.js";
 import type { RunBudget } from "../core/run-budget-types.js";
-import { AcquireTimeoutError } from "../core/semaphores.js";
 import { errorMessage } from "../core/text.js";
 import { resetBaselineWorktree } from "./baseline-reuse.js";
 import { gateLoadOf } from "./gate-load.js";
@@ -24,6 +23,7 @@ import { isDiskFullGate } from "./infra-gates.js";
 import { semaphoresFor } from "./semaphores.js";
 import { configuredSemaphoreLease } from "./semaphore-leases.js";
 import { gateLeaseRequest } from "./gate-lease-request.js";
+import { GateLeaseWaitError } from "./gate-lease-wait-error.js";
 import type { ConfigBundle, GateConfig } from "./types.js";
 
 /** A check that could not run; `checkBase` refuses to record it as red. */
@@ -158,7 +158,7 @@ export async function runBaseGates(
           gateCheck(gate, run.res, run.check, platform, run.runBudget),
         );
       } catch (err) {
-        if (err instanceof AcquireTimeoutError) {
+        if (err instanceof GateLeaseWaitError) {
           checks.push(infra(gate.id, errorMessage(err)));
           continue;
         }

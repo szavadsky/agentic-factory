@@ -43,6 +43,8 @@ export interface TaskReduction {
   /** Settler calls this revision already ended. */
   settlerCalls: number;
   pendingSignal?: PendingSignal;
+  /** A refused sync stays skipped until an authoring turn has run to clear it. */
+  syncRetry?: boolean;
 }
 
 export interface PendingChecks {
@@ -140,6 +142,8 @@ export interface ReduceState {
   pendingSignal: PendingSignal | null;
   /** Where the signal stopped the flow; its settler turn's approve resumes there. */
   signalResume: SignalResume | null;
+  /** A refused sync stays skipped until an authoring turn has run to clear it. */
+  syncRetry: boolean;
   /** The settler signal a pre-turn sync conflict paused; the extra dev turn's end restores it. */
   syncSignal?: { signal: PendingSignal; resume: SignalResume | null };
   seen: Map<string, { step: string; round: number }>;
@@ -151,6 +155,8 @@ export interface ReduceState {
   settlerCalls: number;
   /** A validate-run review already reported structured findings this round. */
   validateHasFindings: boolean;
+  /** True when an agent ending (`already-done`) closed the flow before later steps. */
+  endedByAgent?: boolean;
 }
 
 export type EmptyDiff =

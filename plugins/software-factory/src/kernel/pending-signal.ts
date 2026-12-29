@@ -9,6 +9,14 @@ import type { FlowDefinition, FlowStep } from "./types.js";
 /** The record step and phase of one stopped-task settler turn. */
 export const STOPPED_TASK_SETTLER_STEP = "stopped-task-settler";
 
+/** Prefix for evidence records noting that a branch sync was refused. */
+export const SYNC_REFUSED_EVIDENCE_PREFIX = "branch sync refused: ";
+
+/** Whether an evidence record notes a refused branch sync. */
+export function isSyncRefusedEvidence(evidence: string | undefined): boolean {
+  return (evidence ?? "").startsWith(SYNC_REFUSED_EVIDENCE_PREFIX);
+}
+
 /**
  * The stopped-task settler turn is not a configured flow step: a signal raises
  * it, so an explicit `stopped-task-settler.alias` names the settler alias with

@@ -9,12 +9,12 @@ import type { KernelRuntime } from "../../src/kernel/types.js";
 import { makeTmp } from "../helpers/tmp.js";
 import { implementerTurn } from "./e2e-helpers.js";
 import { task } from "./helpers.js";
+import { folderOf, promptWithFolder } from "./launch-folder-helpers.js";
 import {
   type DispatchScenarioResult,
   runDispatchScenario,
 } from "./scenario-helpers.js";
 import { makeTestEnv, outcome } from "./test-env.js";
-import { folderOf, promptWithFolder } from "./launch-folder-helpers.js";
 
 const implementerVars = {
   task_path: "/g/tasks/a.md",
@@ -369,6 +369,7 @@ function landsEditsInShippedFlow(): void {
               summary: "approved",
               verdict: "approve",
               changeSummary: "add task.txt",
+              ending: { ending: "integrate" },
             }),
           );
           return fakeTurnResult(req);

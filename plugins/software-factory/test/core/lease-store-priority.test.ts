@@ -1,0 +1,112 @@
+import { describe, expect, it } from "bun:test";
+import path from "node:path";
+import {
+  DEFAULT_LEASE_PRIORITY,
+  LEASE_PRIORITY_ENV,
+} from "../../src/core/lease-priority.js";
+import {
+  acquireLease,
+  readLeaseStoreStatus,
+} from "../../src/core/lease-store.js";
+import {
+  REPAIR_LEASE_PRIORITY,
+  taskLeasePriority,
+  TESTER_LEASE_PRIORITY,
+} from "../../src/kernel/next.js";
+import type { FlowDefinition } from "../../src/kernel/types.js";
+import { waitForCondition } from "../helpers/process.js";
+import { makeTmp } from "../helpers/tmp.js";
+
+function makeDbPath(): string {
+  return path.join(makeTmp("lease-priority-"), "leases.sqlite");
+}
+
+describe("lease priority defaults and ordering", () => {
+  it("defaults priority from FACTORY_LEASE_PRIORITY unless an explicit priority wins", async () => {
+    const dbPath = makeDbPath();
+    const semaphores = [
+      { name: "env-priority", max: 1, declaredIn: "local.yaml" },
+    ];
+    const env = { [LEASE_PRIORITY_ENV]: "7" };
+    const fromEnv = await acquireLease(
+      { semaphores, waitLimitMs: 1_000 },
+      { dbPath, pollMs: 10, env },
+    );
+    expect(
+      readLeaseStoreStatus({ dbPath }).holds.find((h) => h.id === fromEnv.id)
+        ?.priority,
+    ).toBe(7);
+    await fromEnv.release();
+    const explicit = await acquireLease(
+      { semaphores, priority: -3, waitLimitMs: 1_000 },
+      { dbPath, pollMs: 10, env },
+    );
+    expect(
+      readLeaseStoreStatus({ dbPath }).holds.find((h) => h.id === explicit.id)
+        ?.priority,
+    ).toBe(-3);
+    await explicit.release();
+  });
+
+  it("grants higher dispatch ranks first among queued waiters", async () => {
+    const dbPath = makeDbPath();
+    const flows = {
+      probe: {
+        steps: [
+          { id: "implement", prompt: "implementer", alias: "implementer" },
+        ],
+      },
+    } as unknown as Record<string, FlowDefinition>;
+    const planRank = taskLeasePriority(
+      {
+        type: "development",
+        started: false,
+        phase: "implement",
+        flow: "probe",
+        order: 1,
+      },
+      flows,
+    );
+    const startedRank = taskLeasePriority(
+      {
+        type: "development",
+        started: true,
+        phase: "implement",
+        flow: "probe",
+        order: 1,
+      },
+      flows,
+    );
+    const ranks = [
+      TESTER_LEASE_PRIORITY, // positive tester last
+      DEFAULT_LEASE_PRIORITY, // unranked default
+      planRank,
+      startedRank,
+      REPAIR_LEASE_PRIORITY,
+    ];
+    const semaphores = [
+      { name: "rank-queue", max: 1, declaredIn: "local.yaml" },
+    ];
+    const blocker = await acquireLease(
+      { semaphores, priority: 0, waitLimitMs: 1_000 },
+      { dbPath, pollMs: 10 },
+    );
+    const order: number[] = [];
+    const waiters = ranks.map((priority, index) =>
+      acquireLease(
+        { semaphores, priority, waitLimitMs: 5_000 },
+        { dbPath, pollMs: 10, skipLimit: 100 },
+      ).then(async (lease) => {
+        order.push(index);
+        await lease.release();
+      }),
+    );
+    await waitForCondition(
+      () => readLeaseStoreStatus({ dbPath }).waiting.length === ranks.length,
+      "every ranked waiter queued",
+    );
+    await blocker.release();
+    await Promise.all(waiters);
+    expect(order).toEqual([4, 3, 2, 1, 0]);
+  });
+});

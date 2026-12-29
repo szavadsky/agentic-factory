@@ -1,5 +1,4 @@
 import { describe, expect, it } from "bun:test";
-import { renderDashboard } from "../../src/kernel/dashboard.js";
 import { derive } from "../../src/kernel/derive.js";
 import {
   stallStageNeeds,
@@ -210,6 +209,7 @@ describe("status distance and dashboard", () => {
       updatedAt: "2026-01-02T03:04:05.000Z",
     });
 
+    expect(status.tasks.merged).toHaveLength(1);
     expect(status.tasks.parked.map((entry) => entry.slug)).toEqual(["live"]);
     expect(status.tasks.superseded.map((entry) => entry.slug)).toEqual([
       "base",
@@ -217,11 +217,6 @@ describe("status distance and dashboard", () => {
     expect(status.tasks.superseded[0]!.supersededBy).toBe("base-next");
     expect(status.distance.parks).toEqual(["live"]);
     expect(reportView({ state }).distance.parks).toEqual(["live"]);
-
-    const html = renderDashboard(status);
-    expect(html).toContain("1 merged");
-    expect(html).toContain("1 parked");
-    expect(html).not.toContain('task-base"');
   });
 });
 

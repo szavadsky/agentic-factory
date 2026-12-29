@@ -139,6 +139,22 @@ interface ResolvedEntry {
   scan: FallbackScan;
 }
 
+function legAuthWarning(
+  name: string,
+  leg: AliasLeg,
+): PreflightWarning | undefined {
+  if (leg.auth?.status !== "failed") return undefined;
+  return {
+    alias: name,
+    leg: leg.key,
+    primary: leg.key === `aliases.${name}`,
+    message: leg.auth.message,
+    fault: leg.auth.fault,
+    harness: leg.harness,
+    model: leg.model,
+  };
+}
+
 function collectLegResults(
   entries: readonly ResolvedEntry[],
   refused: ReadonlySet<string>,
@@ -157,14 +173,8 @@ function collectLegResults(
   };
   for (const { name, scan } of entries) {
     for (const leg of scan.legs) {
-      if (leg.auth?.status === "failed") {
-        warnings.push({
-          alias: name,
-          leg: leg.key,
-          primary: leg.key === `aliases.${name}`,
-          message: leg.auth.message,
-        });
-      }
+      const warning = legAuthWarning(name, leg);
+      if (warning) warnings.push(warning);
       for (const issue of leg.issues) {
         if (refused.has(name)) report(issue.key, issue.message);
         else if (issue.warn) report(issue.key, issue.message, "warning");

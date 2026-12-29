@@ -1,0 +1,1 @@
+Gate timeout and host-kill streaks now follow the fault policy across relaunches: three identical faults consult infra once and mark the gate down with one warning, and transient preflight auth-probe faults retry only for aliases the launch needs.

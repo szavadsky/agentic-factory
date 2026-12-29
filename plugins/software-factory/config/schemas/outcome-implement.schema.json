@@ -7,16 +7,6 @@
       "const": 2,
       "description": "outcome contract version stamped on new records (`2`); unversioned records are legacy"
     },
-    "status": {
-      "type": "string",
-      "enum": [
-        "done",
-        "blocked",
-        "failed",
-        "upscope"
-      ],
-      "description": "`done` — requested work complete; `blocked` — an unobtainable input is missing: name it and the stage that owns it; `failed` — attempted, not completed: cite evidence; `upscope` on task steps only — the delivered part fits the seam and the remainder needs a separate follow-up"
-    },
     "summary": {
       "type": "string",
       "description": "what is achieved: what changed or what was found, with the evidence that shows it; never intent, method or a restated assignment; for the architect, the goal's paragraph in the iteration summary; for a subarchitect, the parent's one-paragraph brief — epic status, decisions, what crosses the epic boundary"
@@ -125,6 +115,86 @@
       },
       "description": "one `{steer, answer}` entry per pending steer, steer id from the steer list; silence is not an answer"
     },
+    "ending": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "ending": {
+              "type": "string",
+              "const": "integrate",
+              "description": "ending discriminant: `integrate`"
+            },
+            "upscope": {
+              "type": "string",
+              "minLength": 1,
+              "description": "optional remainder beyond this task's seam when ending with `integrate`; the delivered part proceeds through checks, review and merge, and the kernel files this remainder as an upscope concern"
+            }
+          },
+          "required": [
+            "ending"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "ending": {
+              "type": "string",
+              "const": "no-commit",
+              "description": "ending discriminant: `no-commit`"
+            },
+            "why": {
+              "type": "string",
+              "enum": [
+                "already-done",
+                "blocked",
+                "moot"
+              ],
+              "description": "reason for `no-commit`: `already-done` (closes task as done and starts dependents; not a concern), `blocked` (missing prerequisite; raises a concern and holds only dependents), or `moot` (no longer makes sense; raises a concern and holds only dependents)"
+            },
+            "note": {
+              "type": "string",
+              "minLength": 1,
+              "description": "evidence or explanation for `no-commit`: cite the commit/check for `already-done`, what is missing for `blocked`, or why the task is moot"
+            }
+          },
+          "required": [
+            "ending",
+            "why",
+            "note"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "ending": {
+              "type": "string",
+              "const": "do-not-integrate",
+              "description": "ending discriminant: `do-not-integrate` (last call only for review steps)"
+            },
+            "wrong": {
+              "type": "string",
+              "minLength": 1,
+              "description": "what is wrong with the kept commit when ending with `do-not-integrate`"
+            },
+            "wouldHelp": {
+              "type": "string",
+              "minLength": 1,
+              "description": "what would help resolve the kept commit when ending with `do-not-integrate`"
+            }
+          },
+          "required": [
+            "ending",
+            "wrong",
+            "wouldHelp"
+          ],
+          "additionalProperties": false
+        }
+      ],
+      "description": "task-flow ending: `integrate` (ready to merge or finish; optional `upscope` remainder), `no-commit` (`already-done`, `blocked`, or `moot`, with `note`), or `do-not-integrate` (commit kept on branch, with `wrong` and `wouldHelp`). `no-commit` and `do-not-integrate` end the flow immediately; a reviewer uses `do-not-integrate` only on its last call."
+    },
     "replies": {
       "type": "array",
       "items": {
@@ -182,20 +252,12 @@
     "changeSummary": {
       "type": "string",
       "minLength": 1,
-      "description": "development implement and review steps only: concise summary of the changes made for the commit message; required when `status: done`"
-    },
-    "upscope": {
-      "type": "string",
-      "enum": [
-        "yes",
-        "no"
-      ],
-      "description": "standalone review escalation: answer with the verdict; `yes` records the remainder for a follow-up and still runs checks, review and merge for the delivered part, then escalates to bigger; `no` judges normally"
+      "description": "development implement and review steps only: concise summary of the changes made for the commit message; required when `ending.ending: integrate`"
     }
   },
   "required": [
-    "status",
-    "summary"
+    "summary",
+    "ending"
   ],
   "additionalProperties": false
 }

@@ -29,5 +29,6 @@ export function gateLeaseRequest(
   return {
     semaphores,
     ...(hasResourceMinimum(gate.minimum) ? { minimum: gate.minimum } : {}),
+    ...(gate.waitSec !== undefined ? { waitMs: gate.waitSec * 1000 } : {}),
   };
 }

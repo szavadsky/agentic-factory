@@ -123,9 +123,9 @@ describe("config reload before infra step selection", () => {
         {
           name,
           ok: false,
-          summary: "gate timed out twice",
-          output: "gate timed out twice",
-          details: { kind: "infra" },
+          summary: "exit 126",
+          output: `gate ${name} could not start`,
+          details: { kind: "infra", cause: `gate ${name} could not start` },
         },
       ];
       await adjudicateInfraChecks(
@@ -155,7 +155,7 @@ describe("config reload before infra step selection", () => {
         1,
         "checks",
         worktree,
-        checks("hang") as never,
+        checks("hang2") as never,
         new Set(),
         {
           lock: false,

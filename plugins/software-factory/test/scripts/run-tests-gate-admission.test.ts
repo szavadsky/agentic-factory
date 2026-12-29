@@ -6,6 +6,7 @@ import {
   readLeaseStoreStatus,
   repoLeaseScope,
 } from "../../src/core/lease-store.js";
+import { DEFAULT_GATE_LEASE_WAIT_MS } from "../../src/core/test-workers.js";
 import { readMachineCapacity } from "../../src/core/lease-resources.js";
 import {
   GATE_CPUS_ENV,
@@ -52,10 +53,14 @@ function gateHolds(fixture: GateAdmissionFixture) {
 }
 
 describe("test gate admission budgets", () => {
-  it("bounds the wait from FACTORY_TESTS_GATE_WAIT_SEC (600 s default), never a gate deadline", () => {
+  it("bounds the wait by the env override, then the gate config, then the shared default", () => {
     const now = 1_700_000_000_000;
-    expect(testsGateWaitMs({})).toBe(600_000);
-    expect(testsGateWaitMs({ [TESTS_GATE_WAIT_ENV]: "12" })).toBe(12_000);
+    const config = { waitMs: 90_000 };
+    expect(testsGateWaitMs({})).toBe(DEFAULT_GATE_LEASE_WAIT_MS);
+    expect(testsGateWaitMs({}, config)).toBe(90_000);
+    expect(testsGateWaitMs({ [TESTS_GATE_WAIT_ENV]: "12" }, config)).toBe(
+      12_000,
+    );
     expect(
       testsGateWaitMs({
         [TESTS_GATE_WAIT_ENV]: "12",
@@ -63,7 +68,7 @@ describe("test gate admission budgets", () => {
       }),
     ).toBe(12_000);
     expect(testsGateWaitMs({ [GATE_DEADLINE_ENV]: String(now + 1) })).toBe(
-      600_000,
+      DEFAULT_GATE_LEASE_WAIT_MS,
     );
     for (const raw of ["", "abc", "0", "-10"]) {
       expect(
@@ -71,7 +76,7 @@ describe("test gate admission budgets", () => {
           [TESTS_GATE_WAIT_ENV]: raw,
           [GATE_DEADLINE_ENV]: String(now + 900_000),
         }),
-      ).toBe(600_000);
+      ).toBe(DEFAULT_GATE_LEASE_WAIT_MS);
     }
   });
 

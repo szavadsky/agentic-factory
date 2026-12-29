@@ -54,6 +54,7 @@ import {
   promptWarning,
   sandboxFindings,
 } from "./preflight.js";
+import { retryPreflightAuthProbes } from "./preflight-fault-retry.js";
 import { loadPrompts } from "./prompts.js";
 import { loadPoolResets } from "./quota-pools.js";
 import { scriptMeta } from "./record.js";
@@ -463,6 +464,7 @@ async function prepareRun(
       slowFastMode,
       signals,
     );
+    await retryPreflightAuthProbes(runtime, checked.warnings);
     return {
       setup,
       store,

@@ -53,7 +53,7 @@ export function failRunGateLeaseLost(
     recordPath,
     detail: `lease lost: ${error.message}`,
     semaphores: request?.semaphores.map((sem) => sem.name) ?? [],
-    timeoutMs: testsGateWaitMs(process.env),
+    timeoutMs: testsGateWaitMs(process.env, request),
     holders: [],
     exceeded: false,
   });
@@ -83,7 +83,7 @@ export async function acquireRunGateLease(options: {
       {
         semaphores: request.semaphores,
         ...(request.minimum !== undefined ? { minimum: request.minimum } : {}),
-        waitLimitMs: testsGateWaitMs(process.env),
+        waitLimitMs: testsGateWaitMs(process.env, request),
       },
       {
         env: process.env,
@@ -107,7 +107,7 @@ export async function acquireRunGateLease(options: {
             recordPath: options.refusalPath,
             detail: error.message,
             semaphores: names,
-            timeoutMs: testsGateWaitMs(process.env),
+            timeoutMs: testsGateWaitMs(process.env, request),
             holders: [],
             exceeded: false,
           });
@@ -138,7 +138,7 @@ export async function acquireRunGateLease(options: {
       recordPath: options.refusalPath,
       detail: errorMessage(error),
       semaphores: names,
-      timeoutMs: testsGateWaitMs(process.env),
+      timeoutMs: testsGateWaitMs(process.env, request),
       holders: [],
       exceeded: false,
     });

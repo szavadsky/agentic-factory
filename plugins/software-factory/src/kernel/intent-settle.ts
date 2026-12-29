@@ -72,7 +72,7 @@ export function editableRels(turn: IntentTurn): string {
 async function restoreIntentTurn(
   runtime: KernelRuntime,
   turn: IntentTurn,
-  outcome: { status: string } | undefined,
+  outcome: { status?: string } | undefined,
   after: string | null,
   noteChanged: boolean,
   foreign: string[],
@@ -141,7 +141,7 @@ function carriedIntentChanges(
 export async function settleIntent(
   runtime: KernelRuntime,
   turn: IntentTurn,
-  outcome: { status: string } | undefined,
+  outcome: { status?: string } | undefined,
 ): Promise<RecordEnd> {
   const after = readFile(turn.file);
   const noteChanged =

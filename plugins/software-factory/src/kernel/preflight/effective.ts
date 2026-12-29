@@ -12,6 +12,7 @@ import {
   type AliasConfig,
   type BuiltinIngestionId,
   type ConfigBundle,
+  type FlowStep,
   type ProcessConfig,
   type SlowFastMode,
 } from "../types.js";
@@ -174,6 +175,79 @@ export function effectiveFlow(
     needed,
     activeRefs,
   };
+}
+
+function noteStepRetryAliases(
+  aliases: Set<string>,
+  step: FlowStep,
+  runAliases: ConfigBundle["run"]["aliases"],
+): void {
+  if (resolveRoleAlias(step, runAliases) === undefined) return;
+  for (const alternate of step.alternates ?? []) aliases.add(alternate);
+  if (step.escalation) aliases.add(step.escalation.alias);
+  if (step.followUp?.mode === "different-model" && step.followUp.alias) {
+    aliases.add(step.followUp.alias);
+  }
+}
+
+function addActiveFlowRetryAliases(
+  aliases: Set<string>,
+  configs: ConfigBundle,
+  taskFlows?: ReadonlySet<string>,
+): void {
+  const flows = activeTaskFlows(configs.process, taskFlows);
+  for (const [name, flow] of Object.entries(configs.process.flows)) {
+    if (!flows.has(name)) continue;
+    for (const step of flow.steps) {
+      noteStepRetryAliases(aliases, step, configs.run.aliases);
+    }
+  }
+}
+
+function aliasLadderRefs(alias: AliasConfig): string[] {
+  return [
+    ...(alias.escalateTo !== undefined ? [alias.escalateTo] : []),
+    ...(alias.fallbacks ?? []).flatMap((fallback) =>
+      "alias" in fallback ? [fallback.alias] : [],
+    ),
+  ];
+}
+
+function addAliasLadderRetryAliases(
+  aliases: Set<string>,
+  configs: ConfigBundle,
+): void {
+  const pending = [...aliases];
+  while (pending.length > 0) {
+    const name = pending.pop();
+    if (name === undefined) continue;
+    const alias = configs.run.aliases[name];
+    if (!alias) continue;
+    for (const ref of aliasLadderRefs(alias)) {
+      if (aliases.has(ref)) continue;
+      aliases.add(ref);
+      pending.push(ref);
+    }
+  }
+}
+
+/**
+ * Aliases whose preflight probe faults the launch retries under the fault
+ * policy: the effective flow's aliases plus the alternates, different-model
+ * follow-ups and escalations of its active task-flow steps, closed over alias
+ * ladder references. Off-step and unused aliases stay out so their outages
+ * consume no launch wait budget.
+ */
+export function effectiveRetryAliases(
+  configs: ConfigBundle,
+  slowFastMode?: SlowFastMode,
+  taskFlows?: ReadonlySet<string>,
+): Set<string> {
+  const { needed } = effectiveFlow(configs, slowFastMode, taskFlows);
+  const aliases = new Set(needed.keys());
+  addActiveFlowRetryAliases(aliases, configs, taskFlows);
+  addAliasLadderRetryAliases(aliases, configs);
+  return aliases;
 }
 
 /** Statically enumerates an alias's leg harnesses without touching a harness. */

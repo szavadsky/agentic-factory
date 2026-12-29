@@ -157,13 +157,13 @@ async function repairWaitsOnSessionTier(): Promise<void> {
   let heldA: (() => void) | undefined;
   let waitedOnA = false;
   let armHold = true;
-  semaphores.acquire = (names, signal, timeoutMs) => {
+  semaphores.acquire = (names, signal) => {
     if (heldA !== undefined && names.includes("pool-a")) {
       waitedOnA = true;
       heldA();
       heldA = undefined;
     }
-    return originalAcquire.call(semaphores, names, signal, timeoutMs);
+    return originalAcquire.call(semaphores, names, signal);
   };
   semaphores.tryAcquire = (names) => {
     const hold = originalTryAcquire.call(semaphores, names);
@@ -245,9 +245,9 @@ async function queuedFallbackAbortsOnSecondSignal(): Promise<void> {
   const onWait = new Promise<void>((resolve) => {
     waiting = resolve;
   });
-  semaphores.acquire = (names, signal, timeoutMs) => {
+  semaphores.acquire = (names, signal) => {
     if (names.includes("pool-b")) waiting();
-    return originalAcquire.call(semaphores, names, signal, timeoutMs);
+    return originalAcquire.call(semaphores, names, signal);
   };
   try {
     const turn = runTurn(t);

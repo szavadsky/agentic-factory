@@ -3,7 +3,6 @@ import fs from "node:fs";
 import path from "node:path";
 import { makeTmp } from "../helpers/tmp.js";
 import { offlinePrices } from "../helpers/price-source.js";
-import { DASHBOARD_REL_PATH } from "../../src/kernel/dashboard.js";
 import { derive } from "../../src/kernel/derive.js";
 import {
   buildStatus,
@@ -140,13 +139,6 @@ describe("status summary", () => {
         iteration: 1,
         record: "records/00003-i1-pm-r1",
       });
-      const dashboard = fs.readFileSync(
-        path.join(store.goalDir, DASHBOARD_REL_PATH),
-        "utf8",
-      );
-      expect(dashboard).toContain("Derived two task files and landed one.");
-      expect(dashboard).toContain("PM summary, iteration 1");
-      expect(dashboard).toContain('href="records/00003-i1-pm-r1/"');
     } finally {
       fs.rmSync(root, { recursive: true, force: true });
     }
@@ -171,14 +163,6 @@ describe("PM summary across turns", () => {
         iteration: 2,
         record: "records/00004-i2-pm-r1",
       });
-      const dashboard = fs.readFileSync(
-        path.join(store.goalDir, DASHBOARD_REL_PATH),
-        "utf8",
-      );
-      expect(dashboard).toContain("second iteration finished both tasks");
-      expect(dashboard).toContain("PM summary, iteration 2");
-      expect(dashboard).toContain('href="records/00004-i2-pm-r1/"');
-      expect(dashboard).not.toContain("first turn");
     } finally {
       fs.rmSync(root, { recursive: true, force: true });
     }

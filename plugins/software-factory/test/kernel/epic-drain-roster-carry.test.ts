@@ -38,14 +38,25 @@ function scriptTaskTurns(harness: FakeHarness): void {
         `implemented ${fakeTurnIdentity(req).slug}\n`,
         "utf8",
       );
-      ctx.writeOutcome(outcome({ summary: "implemented" }));
+      ctx.writeOutcome(
+        outcome({
+          ending: { ending: "integrate" },
+          summary: "implemented",
+        }),
+      );
       return fakeTurnResult(req);
     },
     { when: whenTurn({ step: "implement" }), fallback: true },
   );
   harness.script(
     (req, ctx) => {
-      ctx.writeOutcome(outcome({ summary: "approved", verdict: "approve" }));
+      ctx.writeOutcome(
+        outcome({
+          ending: { ending: "integrate" },
+          summary: "approved",
+          verdict: "approve",
+        }),
+      );
       return fakeTurnResult(req);
     },
     { when: whenTurn({ step: "review" }), fallback: true },
@@ -222,8 +233,12 @@ describe("drained-epic roster escalated boundary", () => {
           );
           ctx.writeOutcome(
             outcome({
-              status: "upscope",
+              ending: {
+                ending: "integrate",
+                upscope: "gamma needs an architect",
+              },
               summary: "gamma needs an architect",
+              changeSummary: "add gamma.build.txt",
             }),
           );
           return fakeTurnResult(req);

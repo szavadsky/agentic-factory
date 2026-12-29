@@ -173,7 +173,7 @@ describe("demarcation field descriptions", () => {
 
   it("renders a field with the values each turn accepts, through one source", () => {
     const prompts = path.join(makeTmp("factory-field-offered-"), "prompts");
-    for (const field of ["status", "verdict", "summary"]) {
+    for (const field of ["status", "ending.ending", "verdict", "summary"]) {
       writeFixtureField(
         prompts,
         `outcome/${field}.md`,
@@ -181,7 +181,7 @@ describe("demarcation field descriptions", () => {
       );
     }
     const source = fieldDescriptionsFromDir(prompts);
-    const described = (isTaskStep: boolean, lastCall: boolean) => {
+    const endingDescriptions = (isTaskStep: boolean, lastCall: boolean) => {
       const [entry] = invocationSchemas(
         {
           prompt: "reviewer",
@@ -194,20 +194,47 @@ describe("demarcation field descriptions", () => {
         source,
       );
       const properties = (entry!.schema as JsonSchema).properties!;
-      return ["status", "verdict", "summary"].map(
-        (field) => properties[field]?.description,
-      );
+      const endingBranches = (
+        properties.ending as
+          | { oneOf?: { properties?: { ending?: { description?: string } } }[] }
+          | undefined
+      )?.oneOf?.map((branch) => branch.properties?.ending?.description);
+      return {
+        endingBranches,
+        verdict: properties.verdict?.description,
+        summary: properties.summary?.description,
+      };
     };
-    expect(described(true, false)).toEqual([
-      "offered: done blocked failed upscope",
-      "offered: approve changes reject",
-      "offered:",
-    ]);
-    expect(described(false, true)).toEqual([
-      "offered: done blocked failed",
-      "offered: approve reject",
-      "offered:",
-    ]);
+    expect(endingDescriptions(true, false)).toEqual({
+      endingBranches: ["offered: integrate", "offered: no-commit"],
+      verdict: "offered: approve changes reject",
+      summary: "offered:",
+    });
+    expect(endingDescriptions(true, true)).toEqual({
+      endingBranches: [
+        "offered: integrate",
+        "offered: no-commit",
+        "offered: do-not-integrate",
+      ],
+      verdict: "offered: approve reject",
+      summary: "offered:",
+    });
+    expect(endingDescriptions(false, true).endingBranches).toBeUndefined();
+
+    const [nonTask] = invocationSchemas(
+      {
+        prompt: "steward",
+        expectation: "any",
+        isTaskStep: false,
+        lastCall: false,
+        outcomeSchema: OUTCOME_SCHEMAS.general,
+        deliverables: ["outcome"],
+      },
+      source,
+    );
+    expect(
+      (nonTask!.schema as JsonSchema).properties?.status?.description,
+    ).toBe("offered: done blocked failed");
   });
 
   it("renders the task skeleton through the supplied source", () => {

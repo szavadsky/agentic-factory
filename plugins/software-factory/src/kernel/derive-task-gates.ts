@@ -16,6 +16,7 @@ import {
   phaseAfter,
   sameFailingSet,
 } from "./derive-task-facts.js";
+import { hasOutcomeDecision } from "./task-ending.js";
 import {
   clearEmptyFixStreak,
   raisePendingSignal,
@@ -33,7 +34,10 @@ import {
   legacyGateFixFollows,
 } from "./gate-adjudication.js";
 import { attributedFailures, isInfraCheck } from "./gates.js";
-import { isStoppedTaskSettlerStep } from "./pending-signal.js";
+import {
+  isStoppedTaskSettlerStep,
+  SYNC_REFUSED_EVIDENCE_PREFIX,
+} from "./pending-signal.js";
 import { checksFixLimit, isLastChecksFixCall } from "./review.js";
 import type { StepRecord } from "./types.js";
 
@@ -65,7 +69,7 @@ export function applyChecks(
   if (
     state.pendingChecks &&
     rec.ok !== true &&
-    !rec.outcome?.status &&
+    !hasOutcomeDecision(rec.outcome) &&
     isTimeoutOrCrashStop(rec.stop)
   ) {
     if (!isRecoverySealedCrash(rec))
@@ -236,7 +240,7 @@ export function applyScriptFailure(
   const timeoutOrCrash = isTimeoutOrCrashStop(stop);
   if (
     !timeoutOrCrash ||
-    rec.outcome?.status ||
+    hasOutcomeDecision(rec.outcome) ||
     isRecoverySealedCrash(rec) ||
     !context.flowIndex.has(rec.step)
   )
@@ -308,7 +312,27 @@ export function applySyncConflict(
   rec: StepRecord,
 ): void {
   const cause = rec.cause;
-  if (rec.ok !== false || cause?.kind !== "base-conflict") return;
+  if (rec.ok !== false) return;
+  if (cause?.kind === "conflict") {
+    if (state.terminal || state.park) return;
+    const evidence = `${SYNC_REFUSED_EVIDENCE_PREFIX}${cause.detail}`;
+    if (state.pendingSignal) {
+      state.pendingSignal = {
+        ...state.pendingSignal,
+        evidence: `${state.pendingSignal.evidence}; ${evidence}`,
+      };
+    } else {
+      raisePendingSignal(
+        state,
+        { kind: "conflict", evidence },
+        isStoppedTaskSettlerStep(state.phase)
+          ? { kind: "past-step", index: state.stepIndex }
+          : { kind: "retry-step", step: state.phase },
+      );
+    }
+    return;
+  }
+  if (cause?.kind !== "base-conflict") return;
   if (state.terminal || state.park) return;
   if (state.pendingSignal?.kind === "conflict") {
     // The extra turn resolves the very merge this signal raised; its normal

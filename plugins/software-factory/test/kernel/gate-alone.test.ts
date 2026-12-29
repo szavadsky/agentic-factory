@@ -9,6 +9,7 @@ import path from "node:path";
 import type { CheckResult } from "../../src/core/checks/types.js";
 import {
   acquireLease,
+  LeaseWaitTimeoutError,
   readLeaseStoreStatus,
 } from "../../src/core/lease-store.js";
 import { Semaphores } from "../../src/core/semaphores.js";
@@ -144,69 +145,43 @@ describe("gate run alone", () => {
     expect(runCount(dir)).toBe(1);
   });
 
-  it("waits for peers and holds every slot while it runs alone", async () => {
+  it("waits for peers and holds every permit while it runs alone", async () => {
     const dir = makeTmp("gate-alone-");
-    const semaphores = new Semaphores([{ name: "tests-gate", max: 2 }]);
-    const peer = await semaphores.acquire(["tests-gate"]);
-    const run = runDeclaredGate(
-      dir,
-      countedGate("exit 127", "while [ ! -f go ]; do sleep 0.05; done", {
-        semaphores: ["tests-gate"],
-      }),
-      semaphores,
+    const dbPath = path.join(dir, "leases.sqlite");
+    const semaphores = [
+      { name: "tests-gate", max: 2, declaredIn: "repo.yaml" },
+    ];
+    const lease = (waitLimitMs: number) =>
+      acquireLease(
+        { semaphores, priority: 0, waitLimitMs },
+        { dbPath, pollMs: 10 },
+      );
+    const peer = await lease(1_000);
+    const run = withLeaseDb(dbPath, () =>
+      runDeclaredGate(
+        dir,
+        countedGate("exit 127", "while [ ! -f go ]; do sleep 0.05; done", {
+          semaphores: ["tests-gate"],
+        }),
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        { semaphores },
+      ),
     );
     // The first run ran beside the peer; the run alone queues behind it.
     await waitUntil(
-      () => runCount(dir) === 1 && semaphores.held("tests-gate") === 1,
+      () => readLeaseStoreStatus({ dbPath }).waiting.length === 1,
     );
-    expect(semaphores.tryAcquire(["tests-gate"])).toBeUndefined();
     expect(runCount(dir)).toBe(1);
-    peer();
+    await peer.release();
     await waitUntil(() => runCount(dir) === 2);
-    expect(semaphores.held("tests-gate")).toBe(2);
+    await expect(lease(50)).rejects.toBeInstanceOf(LeaseWaitTimeoutError);
     fs.writeFileSync(path.join(dir, "go"), "");
     expect((await run).check.ok).toBe(true);
-    expect(semaphores.held("tests-gate")).toBe(0);
-  });
-
-  it("runs a gate refused its semaphore wait alone once the holder leaves", async () => {
-    const dir = makeTmp("gate-alone-");
-    const semaphores = new Semaphores([{ name: "tests-gate", max: 1 }]);
-    const holder = await semaphores.acquire(["tests-gate"]);
-    setTimeout(holder, 1_500);
-    const { check } = await runDeclaredGate(
-      dir,
-      countedGate("true", "false", { semaphores: ["tests-gate"] }),
-      semaphores,
-      undefined,
-      undefined,
-      undefined,
-      1_000,
-    );
-    expect(runCount(dir)).toBe(1);
-    expect(check.summary).toContain("passed alone after semaphore wait");
-  });
-
-  it("keeps the first result when the slots never free up", async () => {
-    const dir = makeTmp("gate-alone-");
-    const semaphores = new Semaphores([{ name: "tests-gate", max: 2 }]);
-    const holder = await semaphores.acquire(["tests-gate"]);
-    const { check } = await runDeclaredGate(
-      dir,
-      countedGate("exit 127", "true", { semaphores: ["tests-gate"] }),
-      semaphores,
-      undefined,
-      undefined,
-      undefined,
-      100,
-    );
-    expect(runCount(dir)).toBe(1);
-    expect(check.summary).toBe(
-      "exit 127; not run alone, its semaphores stayed busy",
-    );
-    expect(isInfraCheck(check)).toBe(true);
-    expect(semaphores.held("tests-gate")).toBe(1);
-    holder();
+    expect(readLeaseStoreStatus({ dbPath }).holds).toEqual([]);
   });
 
   it("keeps the first result when the alone run cannot get its lease", async () => {

@@ -1,1 +1,1 @@
-`done` — requested work complete; `blocked` — an unobtainable input is missing: name it and the stage that owns it; `failed` — attempted, not completed: cite evidence{% if offered contains "upscope" %}; `upscope` on task steps only — the delivered part fits the seam and the remainder needs a separate follow-up{% endif %}
+`done` — requested work complete; `blocked` — an unobtainable input is missing: name it and the stage that owns it; `failed` — attempted, not completed: cite evidence

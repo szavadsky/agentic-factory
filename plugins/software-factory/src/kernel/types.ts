@@ -26,6 +26,7 @@ export {
   steerAnswerSchema,
   steerRouteSchema,
   steerRouteEntrySchema,
+  taskOutcomeBaseSchema,
 } from "./types/outcome.js";
 export { gateAdjudicationSchema } from "./types/gate-adjudication.js";
 export type { GateAdjudication } from "./types/gate-adjudication.js";
@@ -34,6 +35,7 @@ export type {
   Concern,
   DevPipelineOutcome,
   ConcernId,
+  Ending,
   Outcome,
   PlanCheck,
   PlanCheckConcern,

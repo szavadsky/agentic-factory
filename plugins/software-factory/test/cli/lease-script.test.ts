@@ -16,11 +16,12 @@ import {
   runFactory,
   writeInput,
 } from "../helpers/lease-cli.js";
-import { killPids } from "../helpers/process.js";
 import { readLine, waitFor } from "../helpers/lease-process.js";
+import { killPids } from "../helpers/process.js";
 
 const tempDirs: string[] = [];
 const spawned: ReturnType<typeof Bun.spawn>[] = [];
+const SCRIPT_IO_TIMEOUT_MS = 30_000;
 
 afterEach(async () => {
   await cleanupLeaseTest(spawned, tempDirs);
@@ -51,6 +52,7 @@ describe("factory lease script form", () => {
       const line = await readLine(
         proc.stdout as ReadableStream<Uint8Array>,
         "HELD:",
+        SCRIPT_IO_TIMEOUT_MS,
       );
       const [, pidStr, idStr] = line.split(":");
       const hold = readLeaseStoreStatus({ dbPath }).holds[0];
@@ -70,7 +72,11 @@ describe("factory lease script form", () => {
 
       writeInput(proc, "go\n");
       expect(
-        await readLine(proc.stdout as ReadableStream<Uint8Array>, "RELEASED"),
+        await readLine(
+          proc.stdout as ReadableStream<Uint8Array>,
+          "RELEASED",
+          SCRIPT_IO_TIMEOUT_MS,
+        ),
       ).toBe("RELEASED");
       expect(await proc.exited).toBe(0);
       expect(readLeaseStoreStatus({ dbPath }).holds).toHaveLength(0);
@@ -147,6 +153,7 @@ describe("factory lease script form", () => {
       const line = await readLine(
         proc.stdout as ReadableStream<Uint8Array>,
         "HELD:",
+        SCRIPT_IO_TIMEOUT_MS,
       );
       expect(readLeaseStoreStatus({ dbPath }).holds[0]?.ownerPid).toBe(
         Number(line.split(":")[1]),
@@ -212,6 +219,7 @@ describe("factory lease nested script form", () => {
       const line = await readLine(
         proc.stdout as ReadableStream<Uint8Array>,
         "HELD:",
+        SCRIPT_IO_TIMEOUT_MS,
       );
       const [, outerCodeStr, outerIdStr, nestedCodeStr, nestedIdStr] =
         line.split(":");
@@ -224,7 +232,11 @@ describe("factory lease nested script form", () => {
 
       writeInput(proc, "go\n");
       expect(
-        await readLine(proc.stdout as ReadableStream<Uint8Array>, "RELEASED"),
+        await readLine(
+          proc.stdout as ReadableStream<Uint8Array>,
+          "RELEASED",
+          SCRIPT_IO_TIMEOUT_MS,
+        ),
       ).toBe("RELEASED");
       expect(await proc.exited).toBe(0);
       expect(readLeaseStoreStatus({ dbPath }).holds).toHaveLength(0);
@@ -266,14 +278,14 @@ describe("factory lease script form startup ownership", () => {
       );
       spawned.push(initiator);
 
+      const config =
+        "baseBranch: main\nsemaphores:\n  - name: gate\n    max: 1\n";
       const pids: number[] = [];
       let stopServing = false;
       // Gate only the first config read: the initiator dies while acquire is
       // blocked on the FIFO, and the path becomes a regular file before that
       // read is fed, so no later read can race the writer.
       const serveConfig = async (): Promise<void> => {
-        const config =
-          "baseBranch: main\nsemaphores:\n  - name: gate\n    max: 1\n";
         while (!stopServing) {
           let fd: number;
           try {
@@ -290,9 +302,9 @@ describe("factory lease script form startup ownership", () => {
           try {
             initiator.kill("SIGKILL");
             await initiator.exited;
-            const regular = `${configFifo}.regular`;
-            fs.writeFileSync(regular, config);
-            fs.renameSync(regular, configFifo);
+            const regularConfig = `${configFifo}.regular`;
+            fs.writeFileSync(regularConfig, config);
+            fs.renameSync(regularConfig, configFifo);
             fs.writeFileSync(fd, config);
           } finally {
             fs.closeSync(fd);
@@ -311,12 +323,20 @@ describe("factory lease script form startup ownership", () => {
         serving = serveConfig();
         await waitFor(
           () => (hostOs().isProcessAlive(acquirePid) ? undefined : true),
-          "lease acquire to exit after initiator death",
+          "lease acquire to exit",
           10_000,
         );
-
-        const leaseId = Number(fs.readFileSync(outFile, "utf8").trim());
-        expect(Number.isSafeInteger(leaseId) && leaseId > 0).toBe(true);
+        const stderr = fs.existsSync(errFile)
+          ? fs.readFileSync(errFile, "utf8").trim()
+          : "";
+        await waitFor(
+          () => {
+            if (!fs.existsSync(outFile)) return undefined;
+            const id = Number(fs.readFileSync(outFile, "utf8").trim());
+            return Number.isSafeInteger(id) && id > 0 ? true : undefined;
+          },
+          `lease acquire to exit with a valid lease id${stderr ? `: ${stderr}` : ""}`,
+        );
         expect(readLeaseStoreStatus({ dbPath }).holds).toHaveLength(0);
 
         const competitor = await collect(

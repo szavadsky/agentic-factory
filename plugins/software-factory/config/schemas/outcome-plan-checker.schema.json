@@ -7,16 +7,6 @@
       "const": 2,
       "description": "outcome contract version stamped on new records (`2`); unversioned records are legacy"
     },
-    "status": {
-      "type": "string",
-      "enum": [
-        "done",
-        "blocked",
-        "failed",
-        "upscope"
-      ],
-      "description": "`done` — requested work complete; `blocked` — an unobtainable input is missing: name it and the stage that owns it; `failed` — attempted, not completed: cite evidence; `upscope` on task steps only — the delivered part fits the seam and the remainder needs a separate follow-up"
-    },
     "summary": {
       "type": "string",
       "description": "what is achieved: what changed or what was found, with the evidence that shows it; never intent, method or a restated assignment; for the architect, the goal's paragraph in the iteration summary; for a subarchitect, the parent's one-paragraph brief — epic status, decisions, what crosses the epic boundary"
@@ -124,6 +114,15 @@
         ]
       },
       "description": "one `{steer, answer}` entry per pending steer, steer id from the steer list; silence is not an answer"
+    },
+    "status": {
+      "type": "string",
+      "enum": [
+        "done",
+        "blocked",
+        "failed"
+      ],
+      "description": "`done` — requested work complete; `blocked` — an unobtainable input is missing: name it and the stage that owns it; `failed` — attempted, not completed: cite evidence"
     },
     "planCheck": {
       "type": "object",
@@ -273,8 +272,8 @@
     }
   },
   "required": [
-    "status",
-    "summary"
+    "summary",
+    "status"
   ],
   "additionalProperties": false
 }

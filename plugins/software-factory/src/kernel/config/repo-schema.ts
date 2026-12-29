@@ -65,6 +65,8 @@ const gateSchema = z
     semaphores: z.array(z.string().min(1)).optional(),
     /** Minimum free machine resources this gate's lease reserves. */
     minimum: gateMinimumSchema.optional(),
+    /** Longest wait for this gate's lease in seconds; a longer one is an infrastructure fault. Absent uses 3600. */
+    waitSec: z.number().positive().finite().optional(),
     /** Per-gate wall in seconds; non-positive falls back to the 900 s default. */
     timeoutSec: z.number().optional(),
     /** Per-gate wall on Windows in seconds; overrides timeoutSec there. */

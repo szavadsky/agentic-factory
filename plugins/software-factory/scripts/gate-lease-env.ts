@@ -1,4 +1,5 @@
 /** Admission wait limit, refusal record and holder naming shared by test runners. */
+import { DEFAULT_GATE_LEASE_WAIT_MS } from "../src/core/test-workers.js";
 import { formatWaitReasons } from "../src/core/lease-resources.js";
 import type { LeaseWaitTimeoutError } from "../src/core/lease-store.js";
 import type {
@@ -11,9 +12,6 @@ export const TESTS_GATE_WAIT_ENV = "FACTORY_TESTS_GATE_WAIT_SEC";
 
 export const TESTS_GATE_HEARTBEAT_ENV = "FACTORY_TESTS_GATE_HEARTBEAT_MS";
 
-/** Default admission wait limit in milliseconds (600 s). */
-export const DEFAULT_TESTS_GATE_WAIT_MS = 600_000;
-
 /** Declared refusal-record path for a timed-out gate admission. */
 export const TESTS_GATE_REFUSAL_PATH_ENV = "FACTORY_TESTS_GATE_REFUSAL_PATH";
 
@@ -24,14 +22,17 @@ export const TESTS_GATE_REFUSAL_KIND = "tests-gate-lease-timeout";
 export const TESTS_GATE_RUNNER_ENV = "FACTORY_TESTS_GATE_RUNNER";
 
 /**
- * Admission wait bound: a positive finite override in seconds, else the
- * 600 s default. Independent of any gate deadline.
+ * How long a run waits for its gate lease: the environment override, else the
+ * gate's configured limit, else the default every gate shares.
  */
-export function testsGateWaitMs(env: NodeJS.ProcessEnv = process.env): number {
+export function testsGateWaitMs(
+  env: NodeJS.ProcessEnv = process.env,
+  request?: { waitMs?: number },
+): number {
   const seconds = Number(env[TESTS_GATE_WAIT_ENV]);
   return Number.isFinite(seconds) && seconds > 0
     ? seconds * 1000
-    : DEFAULT_TESTS_GATE_WAIT_MS;
+    : (request?.waitMs ?? DEFAULT_GATE_LEASE_WAIT_MS);
 }
 
 /**

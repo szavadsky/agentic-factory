@@ -72,6 +72,9 @@ export function updateLeaseHeartbeat(
   return result.changes > 0;
 }
 
+/** Bun's worker can leave the event loop; the DOM's `Worker` type lacks these. */
+type BunWorker = Worker & { ref(): void; unref(): void };
+
 function startLeaseHeartbeat(input: {
   dbPath: string;
   id: number;
@@ -82,7 +85,7 @@ function startLeaseHeartbeat(input: {
   onLeaseLost?: (error: LeaseLostError) => void;
 }): () => Promise<void> {
   let stopped = false;
-  let worker: Worker | undefined;
+  let worker: BunWorker | undefined;
   let stopping: Promise<void> | undefined;
   // Bun's Worker.terminate() returns nothing; only `close` says the thread and
   // its database handle are gone.
@@ -94,7 +97,7 @@ function startLeaseHeartbeat(input: {
       stopping = Promise.resolve();
       return stopping;
     }
-    worker.ref?.();
+    worker.ref();
     worker.terminate();
     stopping = closed;
     return stopping;
@@ -102,12 +105,12 @@ function startLeaseHeartbeat(input: {
   try {
     worker = new Worker(
       new URL("./lease-heartbeat-worker.ts", import.meta.url),
-    );
+    ) as BunWorker;
     const started = worker;
     closed = new Promise<void>((resolve) => {
       started.addEventListener("close", () => resolve());
     });
-    worker.unref?.();
+    worker.unref();
     worker.onmessage = (event: { data?: unknown }) => {
       if (stopped) return;
       const report = event.data as

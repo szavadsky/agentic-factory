@@ -15,9 +15,9 @@ import { parseIntentSlugs } from "../../src/kernel/intent-slugs.js";
 import type { PriceSource } from "../../src/kernel/openrouter.js";
 import { createFolderStore } from "../../src/kernel/store.js";
 import type { ArtifactStore, State } from "../../src/kernel/types.js";
+import { taskWorktreePath } from "../../src/kernel/worktree/names.js";
 import { testPriceSource } from "../helpers/price-source.js";
 import { createTmpRepo, type TmpRepo } from "../helpers/tmp-repo.js";
-import { taskWorktreePath } from "../../src/kernel/worktree/names.js";
 import { scriptKernelRoleFallbacks } from "./fake-defaults.js";
 import { whenTurn } from "./s2-helpers.js";
 import { outcome } from "./test-env.js";
@@ -131,10 +131,7 @@ function launchArgs(repo: TmpRepo, iterations: number): string[] {
   ];
 }
 
-/**
- * Hermetic prices for CLI-driven tests: the repo's own (usually missing)
- * cache, never the network. An explicit `priceSource` in `deps` wins.
- */
+/** CLI tests use the repo price cache, not the network; explicit deps win. */
 function hermeticPriceSource(argv: string[]): PriceSource {
   let repo = process.cwd();
   for (let i = 0; i < argv.length; i += 1) {
@@ -392,10 +389,12 @@ export function implementerTurn(
   return (req, ctx) => {
     fs.writeFileSync(path.join(req.cwd!, file), `${file}\n`, "utf8");
     extra?.(req.cwd!);
+    const summary = `${file} created`;
     ctx.writeOutcome(
       outcome({
-        summary: `${file} created`,
-        changeSummary: `${file} created`,
+        summary,
+        changeSummary: summary,
+        ending: { ending: "integrate" },
       }),
     );
     return fakeTurnResult(req);

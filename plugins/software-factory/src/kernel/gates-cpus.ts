@@ -2,8 +2,8 @@
 
 import os from "node:os";
 import type { LeaseResourceMinimum } from "../core/lease-store-types.js";
-import type { Semaphores } from "../core/semaphores.js";
 import { GATE_CPUS_ENV } from "../core/test-workers.js";
+import type { SemaphoreLimits } from "./gates-types.js";
 
 /**
  * The share of the host a declared resource minimum needs: its declared cores
@@ -56,7 +56,7 @@ export function gateCpuShareFor(
  */
 export function gateCpusEnv(
   names: readonly string[],
-  semaphores: Semaphores | undefined,
+  semaphores: SemaphoreLimits | undefined,
   minimum?: LeaseResourceMinimum,
 ): Record<string, string | undefined> {
   let max = 0;

@@ -1,4 +1,5 @@
 import { fingerprintText } from "../core/fingerprint.js";
+import { outcomeLabel } from "./task-ending.js";
 import type { StepRecord, TaskKind } from "./types.js";
 
 /**
@@ -21,7 +22,9 @@ export function stepFingerprint(
   }
   if (!outcome && record.stop?.kind !== "refusal") return null;
 
-  const status = outcome?.status ?? "stopped";
+  const status =
+    outcomeLabel({ ending: outcome?.ending, status: outcome?.status }) ??
+    "stopped";
   const verdict = outcome?.verdict ?? "-";
   let result: string | undefined;
   if (kind === "spike") {

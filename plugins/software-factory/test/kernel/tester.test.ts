@@ -10,6 +10,7 @@ import { judgedTesterChecks } from "../../src/kernel/gate-tree.js";
 import { runGates } from "../../src/kernel/gates.js";
 import { semaphoresFor } from "../../src/kernel/semaphores.js";
 import type { KernelRuntime, StepRecord } from "../../src/kernel/types.js";
+import { waitForCondition } from "../helpers/process.js";
 import { makeTmp } from "../helpers/tmp.js";
 import { cleanup, makeGoal, recordsOf } from "./e2e-helpers.js";
 import { outcome as goalOutcome } from "./test-env.js";
@@ -286,11 +287,13 @@ describe("slow gate queued on a semaphore when the launch drains", () => {
         only: new Set(["e2e"]),
         signal: abort.signal,
       });
-      await new Promise((resolve) => setTimeout(resolve, 50));
+      await waitForCondition(
+        () => semaphoresFor(runtime.configs).queued("tests-gate") === 1,
+        "slow gate queued",
+      );
       abort.abort();
       expect(await running).toEqual([]);
       release();
-      await new Promise((resolve) => setTimeout(resolve, 50));
       expect(fs.existsSync(marker)).toBe(false);
       expect(semaphoresFor(runtime.configs).held("tests-gate")).toBe(0);
     } finally {
@@ -327,11 +330,13 @@ describe("slow gate queued on a semaphore when the launch drains", () => {
         only: new Set(["e2e"]),
         signal: abort.signal,
       });
-      await new Promise((resolve) => setTimeout(resolve, 50));
+      await waitForCondition(
+        () => semaphores.queued("tests-gate") === 1,
+        "slow gate queued",
+      );
       release();
       abort.abort();
       expect(await running).toEqual([]);
-      await new Promise((resolve) => setTimeout(resolve, 50));
       expect(fs.existsSync(marker)).toBe(false);
       expect(semaphores.held("tests-gate")).toBe(0);
     } finally {

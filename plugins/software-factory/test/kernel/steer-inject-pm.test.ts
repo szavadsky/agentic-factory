@@ -30,6 +30,11 @@ import {
 } from "./steer-helpers.js";
 import { outcome } from "./test-env.js";
 import { promptWithFolder } from "./launch-folder-helpers.js";
+import {
+  jumpableClock,
+  steerWatchObserver,
+  type SteerWatchObserver,
+} from "./steer-watch-helpers.js";
 
 /** Watch cadence and settle window for the two mid-PM steer tests. */
 const WATCH_TICK_MS = 20;
@@ -101,7 +106,7 @@ function injectedPmTurn(
         10_000,
         "the running PM turn was not steered",
       );
-      if (holdMs > 0) await sleep(holdMs);
+      if (holdMs > 0) await sleep(holdMs); // simulation sleep for slow turn handling
       // Live injections arrive as cause messages; expand before asserting.
       const expandedMessage = promptWithFolder({ prompt: message });
       expect(expandedMessage).toContain("s2");
@@ -223,7 +228,7 @@ function registerSlowDeliveryPart1(): void {
       steer: async (message) => {
         injected.push(message);
         firstInjection.resolve(message);
-        await sleep(100);
+        await sleep(100); // simulation sleep for slow live delivery
       },
     };
     const { repo, runtime, harness } = await steerDispatchScope({
@@ -275,6 +280,8 @@ function registerQueuedSteerPart1(): void {
     "queues a steer for the next PM turn when the harness cannot inject",
     async () => {
       const { repo, runtime, harness } = await steerDispatchScope();
+      const watch = steerWatchObserver();
+      const clock = jumpableClock();
       try {
         await postSteer(runtime.store, "s1", "Keep alpha small.");
         const pm = pmTurns();
@@ -289,9 +296,17 @@ function registerQueuedSteerPart1(): void {
             },
             before: async () => {
               await postSteer(runtime.store, "s2", "Second steer: keep beta.");
-              // Longer than the debounce: the watch has announced s2, but the
-              // blocked loop cannot run its PM turn until this one ends.
-              await sleep(250);
+              const afterPost = performance.now();
+              const seen = await watch.waitForTick(
+                (t) => t.startedAt > afterPost,
+                "s2 sighted by watch",
+              );
+              const targetNow = seen.now + DEBOUNCE_SECONDS * 1000 + 1;
+              clock.advanceTo(targetNow);
+              await watch.waitForTick(
+                (t) => t.now >= targetNow && t.announced,
+                "s2 announced by watch while PM runs",
+              );
             },
           }),
           { when: whenTurn({ step: "pm" }) },
@@ -317,6 +332,8 @@ function registerQueuedSteerPart1(): void {
           ...noBound,
           iteration: 1,
           steerWatchTickMs: WATCH_TICK_MS,
+          now: clock.now,
+          onSteerWatchTick: watch.onTick,
         });
 
         expect(dispatched.reason).toBe("boundary");
@@ -356,6 +373,7 @@ function scriptRefusedSteer(
   runtime: KernelRuntime,
   pm: ReturnType<typeof pmTurns>,
   attempted: Promise<void>,
+  watch: SteerWatchObserver,
 ): void {
   harness.script(
     queuedPmTurn(runtime, pm, {
@@ -372,8 +390,11 @@ function scriptRefusedSteer(
           10_000,
           "the live session was never offered the steer",
         );
-        // Let the refused delivery's wake land before this turn ends.
-        await sleep(50);
+        // Wait for the refused delivery's wake to finish announcing before this turn ends.
+        await watch.waitForTick(
+          (t) => t.announcedIds.includes("s2"),
+          "refused delivery watch announcement",
+        );
       },
     }),
     { when: whenTurn({ step: "pm" }) },
@@ -415,12 +436,14 @@ function registerRefusedSteerPart1(): void {
     try {
       await postSteer(runtime.store, "s1", "Keep alpha small.");
       const pm = pmTurns();
-      scriptRefusedSteer(harness, runtime, pm, attempted.promise);
+      const watch = steerWatchObserver();
+      scriptRefusedSteer(harness, runtime, pm, attempted.promise, watch);
 
       const dispatched = await runDispatch(runtime, {
         ...noBound,
         iteration: 1,
         steerWatchTickMs: WATCH_TICK_MS,
+        onSteerWatchTick: watch.onTick,
       });
 
       expect(dispatched.reason).toBe("boundary");

@@ -214,10 +214,21 @@ function registerDerivePart23(): void {
 }
 
 function registerDerivePart24(): void {
-  it("keeps the plain empty-diff signal for a first turn with no commit", () => {
-    const state = derive(
+  it("re-asks once then keeps the plain empty-diff signal for a first turn with no commit", () => {
+    const first = derive(
       [task("a")],
       [implement(1, 1, { tree: "tree-0", commit: "c0", base: "c0" })],
+    );
+    expect(first.tasks.a!.phase).toBe("implement");
+    expect(first.tasks.a!.park).toBeUndefined();
+    expect(first.tasks.a!.pendingSignal).toBeUndefined();
+
+    const state = derive(
+      [task("a")],
+      [
+        implement(1, 1, { tree: "tree-0", commit: "c0", base: "c0" }),
+        implement(2, 1, { tree: "tree-0", commit: "c0", base: "c0" }),
+      ],
     );
     expect(state.tasks.a!.phase).toBe("stopped-task-settler");
     expect(state.tasks.a!.park).toBeUndefined();

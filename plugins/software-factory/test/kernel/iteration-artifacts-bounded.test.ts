@@ -5,7 +5,6 @@ import path from "node:path";
 import { derive } from "../../src/kernel/derive.js";
 import { storePlanBulletBaseline } from "../../src/kernel/pm/plan-bullets.js";
 import type { OpenTask } from "../../src/kernel/pm/plan-bullets-types.js";
-import { renderDashboard } from "../../src/kernel/dashboard.js";
 import { buildStatus, type StatusDocument } from "../../src/kernel/status.js";
 import { openConcernEntries } from "../../src/kernel/status-triage.js";
 import {
@@ -95,21 +94,15 @@ describe("scale fixture: closed history does not grow the bounded artifacts", ()
         baseStatus.openConcerns
           .filter((entry) => entry.kind === "debt")
           .map((entry) => entry.text)
-          // The raw text is the needle in both status.json and dashboard
-          // html, so escaped HTML/JSON characters would never match.
+          // The raw text is the needle in status.json, so escaped JSON
+          // characters would never match.
           .filter((text) => !/[<>&"'\\]/.test(text)),
       ),
     ];
     expect(debtTexts.length).toBeGreaterThan(0);
-    const dashboards = {
-      base: renderDashboard(baseStatus),
-      doubled: renderDashboard(doubledStatus),
-    };
     for (const debtText of debtTexts) {
       expect(occurrences(base.texts.status, debtText)).toBe(1);
       expect(occurrences(doubled.texts.status, debtText)).toBe(1);
-      expect(occurrences(dashboards.base, debtText)).toBe(1);
-      expect(occurrences(dashboards.doubled, debtText)).toBe(1);
     }
   });
 });

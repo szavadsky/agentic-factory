@@ -4,6 +4,12 @@ import os from "node:os";
 
 /** Overrides the exported CPU cap on workers for a test run. */
 export const GATE_CPUS_ENV = "FACTORY_GATE_CPUS";
+/**
+ * How long a gate or raw test run waits for its lease before the wait itself is
+ * an infrastructure fault. Holders end within their own run limits, so a longer
+ * queue is one that never clears.
+ */
+export const DEFAULT_GATE_LEASE_WAIT_MS = 3_600_000;
 /** Caps the workers a single test run may use. */
 export const MAX_TEST_WORKERS = 6;
 

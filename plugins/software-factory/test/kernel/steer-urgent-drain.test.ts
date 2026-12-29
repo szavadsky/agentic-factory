@@ -1,5 +1,4 @@
 import { describe, expect, it } from "bun:test";
-import { setTimeout as sleep } from "node:timers/promises";
 import {
   fakeTurnIdentity,
   fakeTurnResult,
@@ -15,18 +14,19 @@ import { inboxHas, outboxOf, stateOf } from "./steer-helpers.js";
 import {
   deferred,
   liveRecorder,
-  SETTLE_WAIT_MS,
   scriptConsultAnswers,
   scriptTask,
   scriptUrgentPm,
   setupScope,
   WATCH_TICK_MS,
 } from "./steer-urgent-boundary-helpers.js";
+import { steerWatchObserver } from "./steer-watch-helpers.js";
 import { outcome } from "./test-env.js";
 
 describe("urgent steers arriving mid-PM-turn", () => {
   it("starts the drain immediately without injecting into a live PM turn", async () => {
     const live = liveRecorder();
+    const watch = steerWatchObserver();
     const { repo, runtime, harness } = await setupScope({
       live: () => live.agents,
     });
@@ -35,7 +35,12 @@ describe("urgent steers arriving mid-PM-turn", () => {
       await postSteer(runtime.store, "s1", "Add edge X to alpha.");
       scriptUrgentPm(harness, runtime, {
         text: "Stop the rollout and consult me.",
-        wait: true,
+        waitForWatch: async () => {
+          await watch.waitForTick(
+            (t) => t.announcedIds.includes("s2"),
+            "urgent steer watch announcement",
+          );
+        },
         afterWait: () => {
           expect(live.injected).toEqual([]);
         },
@@ -49,6 +54,7 @@ describe("urgent steers arriving mid-PM-turn", () => {
         ...noBound,
         iteration: 1,
         steerWatchTickMs: WATCH_TICK_MS,
+        onSteerWatchTick: watch.onTick,
       });
 
       expect(dispatched.reason).toBe("drained");
@@ -152,6 +158,7 @@ describe("urgent steers arriving mid-PM-turn", () => {
   });
 
   it("drains when an urgent steer with boundary prose arrives during an implement turn", async () => {
+    const watch = steerWatchObserver();
     const { repo, runtime, harness } = await setupScope({ overall: 1 });
     try {
       scriptTask(harness, "alpha", async () => {
@@ -160,12 +167,16 @@ describe("urgent steers arriving mid-PM-turn", () => {
           "s-both",
           "---\nurgent: true\n---\nWe will revisit this at the next boundary.",
         );
-        await sleep(SETTLE_WAIT_MS);
+        await watch.waitForTick(
+          (t) => t.announcedIds.includes("s-both"),
+          "urgent boundary steer watch announcement",
+        );
       });
       const dispatched = await runDispatch(runtime, {
         ...noBound,
         iteration: 1,
         steerWatchTickMs: WATCH_TICK_MS,
+        onSteerWatchTick: watch.onTick,
       });
 
       expect(dispatched.reason).toBe("drained");

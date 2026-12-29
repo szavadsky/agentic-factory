@@ -36,6 +36,7 @@ import {
   whenTurn,
   writeTask,
 } from "./s2-helpers.js";
+import { approver } from "./saga-helpers.js";
 import { outcome } from "./test-env.js";
 
 /** Scripts implement+review for two slugs; each writes the same conflicted file. */
@@ -52,25 +53,16 @@ function scriptConflictPair(harness: FakeHarness): void {
           outcome({
             summary: `${slug} side`,
             changeSummary: "write conflict.txt",
+            ending: { ending: "integrate" },
           }),
         );
         return fakeTurnResult(req);
       },
       { when: whenTurn({ slug, step: "implement" }) },
     );
-    harness.script(
-      (req, ctx) => {
-        ctx.writeOutcome(
-          outcome({
-            summary: "approved",
-            verdict: "approve",
-            changeSummary: "write conflict.txt",
-          }),
-        );
-        return fakeTurnResult(req);
-      },
-      { when: whenTurn({ slug, step: "review" }) },
-    );
+    harness.script(approver("write conflict.txt"), {
+      when: whenTurn({ slug, step: "review" }),
+    });
   }
 }
 
@@ -322,6 +314,7 @@ async function secondConflictScope(
         outcome({
           summary: `implement turn ${implementTurns}`,
           changeSummary: "update conflict.txt",
+          ending: { ending: "integrate" },
         }),
       );
       return fakeTurnResult(req);
@@ -335,6 +328,7 @@ async function secondConflictScope(
           summary: "approved",
           verdict: "approve",
           changeSummary: "update conflict.txt",
+          ending: { ending: "integrate" },
         }),
       );
       return fakeTurnResult(req);
@@ -348,7 +342,11 @@ async function secondConflictScope(
         "resolved\n",
         "utf8",
       );
-      ctx.writeOutcome(outcome({ summary: "resolved the first head" }));
+      ctx.writeOutcome(
+        outcome({
+          summary: "resolved the first head",
+        }),
+      );
       return fakeTurnResult(req);
     },
     { when: whenTurn({ step: "resolve" }) },

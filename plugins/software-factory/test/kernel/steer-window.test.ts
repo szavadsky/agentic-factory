@@ -1,7 +1,6 @@
 import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
-import { setTimeout as sleep } from "node:timers/promises";
 import {
   FakeHarness,
   type FakeTurnHandler,
@@ -24,6 +23,7 @@ import {
   writeTask,
 } from "./e2e-helpers.js";
 import { task, within } from "./helpers.js";
+import { promptWithFolder } from "./launch-folder-helpers.js";
 import {
   cleanupFlowRepo,
   makeRuntime,
@@ -36,8 +36,12 @@ import {
   tasks as flowTasks,
   writePlan as writeFlowPlan,
 } from "./steer-holds-helpers.js";
+import {
+  jumpableClock,
+  steerWatchObserver,
+  waitPastDebounce,
+} from "./steer-watch-helpers.js";
 import { outcome as flowOutcome, outcome } from "./test-env.js";
-import { promptWithFolder } from "./launch-folder-helpers.js";
 
 const PLAN = `# Milestone 1
 
@@ -78,16 +82,7 @@ describe("steer dropped between the boundary read and dispatch start", () => {
         return fakeTurnResult(req);
       });
       harness.script(implementerTurn("alpha.txt"));
-      harness.script((req, ctx) => {
-        ctx.writeOutcome(
-          outcome({
-            summary: "alpha is correct",
-            verdict: "approve",
-            changeSummary: "add alpha.txt",
-          }),
-        );
-        return fakeTurnResult(req);
-      });
+      harness.script(approver("add alpha.txt"));
 
       await launch(goal.repo, harness, 1);
 
@@ -133,16 +128,7 @@ async function boundaryReadSteerPart2(
     return fakeTurnResult(req);
   });
   harness.script(implementerTurn("alpha.txt"));
-  harness.script((req, ctx) => {
-    ctx.writeOutcome(
-      outcome({
-        summary: "alpha is correct",
-        verdict: "approve",
-        changeSummary: "add alpha.txt",
-      }),
-    );
-    return fakeTurnResult(req);
-  });
+  harness.script(approver("add alpha.txt"));
 
   await launch(goal.repo, harness, 1);
 
@@ -341,6 +327,7 @@ function longImplementTurn(
       flowOutcome({
         summary: "alpha implemented",
         changeSummary: "add alpha.txt",
+        ending: { ending: "integrate" },
       }),
     );
     await within(
@@ -376,6 +363,7 @@ async function runSteerScenario(
   scope: SteerScope,
   steers: string[],
   opened?: () => Promise<void>,
+  dispatchOpts?: Partial<Parameters<typeof runDispatch>[1]>,
 ) {
   const { harness, runtime } = scope;
   harness.script(longImplementTurn(scope, steers, opened), {
@@ -397,6 +385,7 @@ async function runSteerScenario(
     iteration: 1,
     seenSteers: [],
     steerWatchTickMs: TICK_MS,
+    ...dispatchOpts,
   });
 }
 
@@ -450,30 +439,35 @@ function registerLongTurnSteerPart2(): void {
 function registerLongTurnSteerPart3(): void {
   it("waits in the inbox for the plan, then takes its turn", async () => {
     const scope = await steerScope(false);
+    const watch = steerWatchObserver();
+    const clock = jumpableClock();
+    const pmCount = async () =>
+      (await scope.runtime.store.listRecords()).filter((r) => r.step === "pm")
+        .length;
+    const opened = async () => {
+      await waitPastDebounce(
+        watch,
+        performance.now(),
+        DEBOUNCE_SECONDS * 1000,
+        clock.advanceTo,
+        "pre-plan",
+      );
+      expect(await pmCount()).toBe(0);
+      writeFlowPlan(scope.runtime);
+    };
     try {
       const steer = "Amend the plan before alpha starts.";
-      const dispatched = await runSteerScenario(scope, [steer], async () => {
-        // Watch ticks pass with the steer stable and due; without a plan it is
-        // not claimed and no PM turn runs for it.
-        await sleep(200);
-        expect(
-          (await scope.runtime.store.listRecords()).filter(
-            (record) => record.step === "pm",
-          ),
-        ).toHaveLength(0);
-        writeFlowPlan(scope.runtime);
+      const dispatched = await runSteerScenario(scope, [steer], opened, {
+        now: clock.now,
+        onSteerWatchTick: watch.onTick,
       });
-
       expect(dispatched.reason).toBe("boundary");
-      const pm = (await scope.runtime.store.listRecords()).filter(
-        (record) => record.step === "pm",
+      expect(await pmCount()).toBe(1);
+      const inbox = path.join(
+        scope.runtime.store.goalDir,
+        "mailbox/inbox/s1.md",
       );
-      expect(pm).toHaveLength(1);
-      expect(
-        fs.existsSync(
-          path.join(scope.runtime.store.goalDir, "mailbox/inbox/s1.md"),
-        ),
-      ).toBe(true);
+      expect(fs.existsSync(inbox)).toBe(true);
     } finally {
       cleanupFlowRepo(scope.repo);
     }
@@ -482,8 +476,6 @@ function registerLongTurnSteerPart3(): void {
 
 describe("steer dropped during a long turn", () => {
   registerLongTurnSteerPart1();
-
   registerLongTurnSteerPart2();
-
   registerLongTurnSteerPart3();
 });

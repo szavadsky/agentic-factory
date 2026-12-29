@@ -8,7 +8,6 @@
  */
 
 import { describe, expect, it } from "bun:test";
-import { setTimeout as sleep } from "node:timers/promises";
 import { runDispatch } from "../../src/kernel/dispatch.js";
 import { integrationExclusive } from "../../src/kernel/integration-lock.js";
 import type { KernelRuntime } from "../../src/kernel/types.js";
@@ -157,7 +156,6 @@ describe("PM settlement fence", () => {
           await integrationExclusive(runtime, async () => {});
           // Holds reload inside turn work completes before settled flag
           // while wave parked.
-          await sleep(10_000);
           finishGate.release();
           expect((await dispatched).reason).toBe("boundary");
           expect(pm.count).toBe(1);
@@ -216,7 +214,6 @@ describe("PM settlement fence", () => {
           ).toBe(true);
           pmGate.release();
           await integrationExclusive(runtime, async () => {});
-          await sleep(5_000);
           finishGate.release();
           const result = await dispatched;
           expect(result.reason).toBe("infra");

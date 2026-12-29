@@ -130,8 +130,6 @@ describe("dev CI/CD concern infrastructure classification", () => {
         expect(recovered.error).not.toContain("exceeded suite bound");
       }
       expect(readLines(runnerLog)).toHaveLength(1);
-
-      await Bun.sleep(2_000);
     },
   );
 

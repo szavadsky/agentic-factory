@@ -55,6 +55,8 @@ export interface GateConfig {
   semaphores?: string[];
   /** Minimum free machine resources this gate's lease reserves. */
   minimum?: LeaseResourceMinimum;
+  /** Longest wait for this gate's lease in seconds; a longer one is an infrastructure fault. */
+  waitSec?: number;
   /**
    * Environment variables mapped to directories. A relative value is created
    * under the worktree and exported absolute, so two worktrees get two dirs; an

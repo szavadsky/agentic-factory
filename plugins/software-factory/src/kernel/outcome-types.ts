@@ -47,14 +47,8 @@ export interface ExpectationOptions {
   /** A review's or QA's last call: a change request is not accepted then. */
   lastCall?: boolean;
   /**
-   * Whether the turn was asked for the standalone `upscope` answer; `false`
-   * rejects the field. Absent when no turn is reachable (a standalone outcome
-   * file).
-   */
-  standaloneUpscope?: boolean;
-  /**
-   * Whether the turn works a task; `false` rejects `status: upscope`, which
-   * only a task can raise. Absent when no turn is reachable.
+   * Whether the turn works a task; `false` rejects `ending`, which only a task
+   * step can emit. Absent when no turn is reachable.
    */
   taskStep?: boolean;
   /** Completed outcomes of development implementer/reviewer steps require `changeSummary`. */

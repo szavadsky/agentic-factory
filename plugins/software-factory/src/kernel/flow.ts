@@ -15,6 +15,10 @@ import { runStep } from "./flow-step.js";
 import type { ActionSlotHolds } from "./flow-types.js";
 import { type MergeResult, mergeTask } from "./integrate.js";
 import { recordUpscopeRemainder } from "./integrate/upscope-concern.js";
+import { runWithLeaseContext } from "../core/lease-context.js";
+import type { Lease } from "../core/lease-store-types.js";
+import { scriptSemaphoreNames } from "./semaphores.js";
+import { acquireTurnLease } from "./turn-leases.js";
 import type { DrainController } from "./signals.js";
 import { acquireScriptSlot, releaseSlot } from "./turn-slots.js";
 import { appendFinish, appendPark, type SpikeFinishTarget } from "./record.js";
@@ -90,9 +94,15 @@ export async function withScriptSlot<T>(
   run: () => Promise<T>,
 ): Promise<T> {
   const script = holds?.script ?? (await acquireScriptSlot(runtime));
+  let lease: Lease | undefined;
   try {
-    return await run();
+    lease = await acquireTurnLease(
+      runtime,
+      scriptSemaphoreNames(runtime.configs),
+    );
+    return await runWithLeaseContext(lease, run);
   } finally {
+    lease?.releaseSync();
     releaseSlot(script, holds?.notify);
   }
 }

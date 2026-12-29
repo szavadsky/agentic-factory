@@ -272,6 +272,7 @@ describe("disk-full owner-only faults during dispatch", () => {
           fs.writeFileSync(path.join(req.cwd!, "alpha.txt"), "ok\n", "utf8");
           ctx.writeOutcome(
             outcome({
+              ending: { ending: "integrate" },
               summary: "implemented alpha",
               changeSummary: "add alpha.txt",
             }),
@@ -284,6 +285,7 @@ describe("disk-full owner-only faults during dispatch", () => {
         (req, ctx) => {
           ctx.writeOutcome(
             outcome({
+              ending: { ending: "integrate" },
               summary: "approved",
               verdict: "approve",
               changeSummary: "add alpha.txt",
@@ -380,6 +382,7 @@ describe("disk-full owner-only faults during dispatch", () => {
           fs.writeFileSync(path.join(req.cwd!, "alpha.txt"), "ok\n", "utf8");
           ctx.writeOutcome(
             outcome({
+              ending: { ending: "integrate" },
               summary: "implemented alpha",
               changeSummary: "add alpha.txt",
             }),

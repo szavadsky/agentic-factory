@@ -54,7 +54,7 @@ export async function acquireTestsGateLease(options: {
       {
         semaphores: request.semaphores,
         ...(request.minimum !== undefined ? { minimum: request.minimum } : {}),
-        waitLimitMs: testsGateWaitMs(env),
+        waitLimitMs: testsGateWaitMs(env, request),
       },
       {
         env,
@@ -67,7 +67,7 @@ export async function acquireTestsGateLease(options: {
             recordPath,
             detail: error.message,
             semaphores: names,
-            timeoutMs: testsGateWaitMs(env),
+            timeoutMs: testsGateWaitMs(env, request),
             holders: [],
             exceeded: false,
           });

@@ -13,6 +13,7 @@ import {
   type ArchitectReason,
   type RecordEnd,
 } from "../../src/kernel/types.js";
+import { waitForCondition } from "../helpers/process.js";
 import { createTmpRepo, type TmpRepo } from "../helpers/tmp-repo.js";
 import { boundaryFixture, type Fixture } from "./boundary-gate-helpers.js";
 import { reviewed } from "./plan-review-fixtures.js";
@@ -355,7 +356,12 @@ const runs: Case[] = [
       await seedReview(fx);
       merge.publish();
       // Record stamps have millisecond resolution.
-      await Bun.sleep(2);
+      const publishedAt = Date.now();
+      await waitForCondition(
+        () => Date.now() > publishedAt,
+        "next millisecond",
+        200,
+      );
       await merge.turn.finish({ ok: true });
     },
   },

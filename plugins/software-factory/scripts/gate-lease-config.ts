@@ -16,6 +16,7 @@ const PACKAGE_DIR = path.resolve(import.meta.dir, "..");
 export interface ResolvedGateLeaseRequest {
   semaphores: LeaseSemaphoreRequest[];
   minimum?: LeaseResourceMinimum;
+  waitMs?: number;
 }
 
 function discoverRepoRoot(
@@ -58,5 +59,6 @@ export function resolveGateLeaseRequest(options: {
   return {
     semaphores,
     ...(minimum !== undefined ? { minimum: { ...minimum } } : {}),
+    ...(request.waitMs !== undefined ? { waitMs: request.waitMs } : {}),
   };
 }

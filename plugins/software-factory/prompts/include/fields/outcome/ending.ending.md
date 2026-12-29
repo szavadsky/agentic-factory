@@ -1,0 +1,1 @@
+ending discriminant{% if offered contains "integrate" %}: `integrate`{% endif %}{% if offered contains "no-commit" %}: `no-commit`{% endif %}{% if offered contains "do-not-integrate" %}: `do-not-integrate` (last call only for review steps){% endif %}

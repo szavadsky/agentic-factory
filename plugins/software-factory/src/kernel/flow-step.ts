@@ -28,22 +28,19 @@ import {
 } from "./flow-pending.js";
 import { handleStepResult } from "./flow-result.js";
 import type { StepRun, TaskActionResult } from "./flow-state.js";
+import { StepSlots } from "./flow-step-slots.js";
+export { StepSlots } from "./flow-step-slots.js";
 import {
   branchSyncDue,
   conflictedRepos,
   recordSyncConflict,
+  recordSyncRefusal,
   syncTaskBranch,
 } from "./flow-sync.js";
 import { turnTimeouts } from "./flow-timeouts.js";
 import { runTurn, settleAfterTurn, trackedTarget } from "./flow-turn.js";
 import { buildVars } from "./flow-turn-vars.js";
-import type {
-  AgentGate,
-  AgentLease,
-  AgentSlotLease,
-  ResolvedTier,
-  TurnTarget,
-} from "./flow-types.js";
+import type { AgentGate, AgentLease } from "./flow-types.js";
 import { openTaskWorktree } from "./flow-worktree.js";
 import { preexistingWithLedger } from "./gate-identity-ledger.js";
 import { abortMerge, prepareResolve } from "./merge-conflict.js";
@@ -51,13 +48,6 @@ import { taskLeasePriority } from "./next.js";
 import { isStoppedTaskSettlerStep } from "./pending-signal.js";
 import { isAcceptanceStep, isVerdictStep } from "./review.js";
 import type { DrainController } from "./signals.js";
-import {
-  acquireAgentSlot,
-  acquireScriptSlot,
-  invalidateAgentGate,
-  releaseAgentGate,
-  releaseSlot,
-} from "./turn-slots.js";
 import type {
   AdmittedTier,
   FlowDefinition,
@@ -158,21 +148,22 @@ async function initialConflict(
 }
 
 /**
- * Every turn starts from a tree that includes the current goal head. A clean
- * merge is committed and recorded as the turn's baseline. A conflict on a
- * productive (dev) step stays in flight for this turn to resolve; a verdict
- * turn cannot edit the tree it judges, so the flow gets one extra dev turn
- * instead. An already-up-to-date head merges nothing, a dirty tree is committed
- * by the sync first.
+ * Syncs the turn's worktree to the goal head; a refused sync waits for the stopped-task settler.
  */
 async function syncTurn(run: StepRun): Promise<TaskActionResult | undefined> {
   if (run.resolveStep || run.pendingResolve) return undefined;
+  if (run.state.syncRetry) return undefined;
   if (!(await branchSyncDue(run.runtime, run.task))) return undefined;
   const meta = taskMeta(run.task, run.state, run.iteration);
   const synced = await syncTaskBranch(run.runtime, meta, run.ensured, {
     recordCurrent: run.keptBranch && run.state.turns === 0,
   });
-  if (synced.kind === "refused") return {};
+  if (synced.kind === "refused") {
+    // The stopped-task settler answers the refusal even while the worktree still refuses.
+    if (isStoppedTaskSettlerStep(run.step)) return undefined;
+    await recordSyncRefusal(run.runtime, meta, synced.detail);
+    return {};
+  }
   if (synced.kind === "conflict") {
     if (isVerdictStep(run.step)) {
       await recordSyncConflict(run.runtime, meta, synced.paths);
@@ -339,104 +330,10 @@ async function chooseSession(
   return undefined;
 }
 
-export class StepSlots {
-  private script?: Release;
-  private lease?: AgentSlotLease;
-  private readonly agentGate?: AgentGate;
-  private agentTicket?: number;
-  private readonly agentLease?: AgentLease;
-
-  constructor(
-    private readonly runtime: KernelRuntime,
-    private readonly stepSemaphores: FlowStep["semaphores"],
-    private readonly notify?: () => void,
-    initialScript?: Release,
-    agentGate?: AgentGate,
-    agentTicket?: number,
-    agentLease?: AgentLease,
-  ) {
-    this.script = initialScript;
-    this.agentGate = agentGate;
-    this.agentTicket = agentTicket;
-    this.agentLease = agentLease;
-  }
-
-  async holdScript(): Promise<void> {
-    if (this.script !== undefined) return;
-    this.script = await acquireScriptSlot(this.runtime);
-  }
-
-  async enterAgent(
-    target: TurnTarget,
-    admitted: (target: TurnTarget) => void,
-  ): Promise<boolean> {
-    if (target.tiers.length === 0) return true;
-    this.releaseScript();
-    const lease = await acquireAgentSlot(
-      this.runtime,
-      target,
-      this.stepSemaphores,
-      this.notify,
-    );
-    if (lease === undefined) return false;
-    releaseAgentGate(this.agentGate, this.agentTicket);
-    this.agentTicket = undefined;
-    this.lease = lease;
-    if (this.agentLease !== undefined) {
-      this.agentLease.release = lease.release;
-      this.agentLease.acquired = true;
-    }
-    admitted(lease.target);
-    this.notify?.();
-    return true;
-  }
-
-  tryUseTier(tier: ResolvedTier): boolean {
-    return this.lease === undefined || this.lease.tryUseTier(tier);
-  }
-
-  async useTier(tier: ResolvedTier, signal?: AbortSignal): Promise<void> {
-    await this.lease?.useTier(tier, signal);
-  }
-
-  async enterScript(): Promise<void> {
-    this.releaseAgent();
-    await this.holdScript();
-  }
-
-  releaseAgent(): void {
-    const lease = this.lease;
-    if (lease === undefined) return;
-    this.lease = undefined;
-    if (this.agentLease !== undefined) this.agentLease.release = undefined;
-    invalidateAgentGate(this.agentGate);
-    lease.release();
-    this.notify?.();
-  }
-
-  releaseScript(): void {
-    this.script = releaseSlot(this.script, this.notify);
-  }
-
-  dispose(): void {
-    this.releaseAgent();
-    releaseAgentGate(this.agentGate, this.agentTicket);
-    this.agentTicket = undefined;
-    this.script = releaseSlot(this.script, undefined);
-  }
-}
-
-/** One agent step: prepare, turn, settle, then the record's step contract. */
-export async function runStep(deps: StepDeps): Promise<TaskActionResult> {
-  const slots = new StepSlots(
-    deps.runtime,
-    deps.step.semaphores,
-    deps.notifySlot,
-    deps.scriptRelease,
-    deps.agentGate,
-    deps.agentTicket,
-    deps.agentLease,
-  );
+async function runStepBody(
+  deps: StepDeps,
+  slots: StepSlots,
+): Promise<TaskActionResult> {
   try {
     await slots.holdScript();
     await maybeReloadConfigs(deps.runtime, {
@@ -497,4 +394,18 @@ export async function runStep(deps: StepDeps): Promise<TaskActionResult> {
   } finally {
     slots.dispose();
   }
+}
+
+/** One agent step: prepare, turn, settle, then the record's step contract. */
+export async function runStep(deps: StepDeps): Promise<TaskActionResult> {
+  const slots = new StepSlots(
+    deps.runtime,
+    deps.step.semaphores,
+    deps.notifySlot,
+    deps.scriptRelease,
+    deps.agentGate,
+    deps.agentTicket,
+    deps.agentLease,
+  );
+  return slots.runInLeaseContext(() => runStepBody(deps, slots));
 }

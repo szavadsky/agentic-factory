@@ -311,6 +311,7 @@ function createDispatchWatch(
     now: state.now,
     debounceMs,
     deliver: (steer) => state.liveSteers.inject(steer),
+    ...(opts.onSteerWatchTick ? { onTick: opts.onSteerWatchTick } : {}),
   });
 }
 

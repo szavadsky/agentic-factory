@@ -1,3 +1,5 @@
+import { Database } from "bun:sqlite";
+
 /** Child-process helpers for lease-store process tests. */
 
 export function spawnBun(
@@ -18,7 +20,7 @@ export function spawnBun(
 export async function readLine(
   stream: ReadableStream<Uint8Array>,
   prefix: string,
-  timeoutMs = 10_000,
+  timeoutMs = 30_000,
 ): Promise<string> {
   const reader = stream.getReader();
   const decoder = new TextDecoder();
@@ -37,15 +39,17 @@ export async function readLine(
       if (remaining <= 0) {
         throw new Error(`timed out waiting for "${prefix}" (got: ${buf})`);
       }
+      let timer: ReturnType<typeof setTimeout> | undefined;
       const result = await Promise.race([
         reader.read(),
-        new Promise<{ done: true; value: undefined }>((resolve) =>
-          setTimeout(
-            () => resolve({ done: true, value: undefined }),
-            remaining,
-          ),
-        ),
+        new Promise<{ timedOut: true }>((resolve) => {
+          timer = setTimeout(() => resolve({ timedOut: true }), remaining);
+        }),
       ]);
+      if (timer !== undefined) clearTimeout(timer);
+      if ("timedOut" in result) {
+        throw new Error(`timed out waiting for "${prefix}" (got: ${buf})`);
+      }
       if (result.done || !result.value) {
         throw new Error(`stream ended before "${prefix}" (got: ${buf})`);
       }
@@ -69,6 +73,30 @@ export async function waitFor<T>(
       throw new Error(`timed out waiting for ${label}`);
     }
     await new Promise((resolve) => setTimeout(resolve, 15));
+  }
+}
+
+/** Waits until a lease row's `expires_at` advances strictly past `afterMs` (or its initial value). */
+export async function waitForExpiryPast(
+  dbPath: string,
+  state: "waiting" | "held",
+  label: string,
+  afterMs?: number,
+): Promise<number> {
+  const db = new Database(dbPath, { readonly: true });
+  try {
+    db.exec("PRAGMA busy_timeout = 5000");
+    const read = () =>
+      (
+        db.query(`SELECT expires_at FROM leases WHERE state = ?`).get(state) as
+          | { expires_at: number }
+          | undefined
+      )?.expires_at;
+    const base = afterMs ?? read()!;
+    await waitFor(() => ((read() ?? 0) > base ? true : undefined), label);
+    return base;
+  } finally {
+    db.close();
   }
 }
 

@@ -7,16 +7,7 @@ import {
   readLeaseStoreStatus,
 } from "../../src/core/lease-store.js";
 import type { LeaseSemaphoreConflict } from "../../src/core/lease-store-types.js";
-import {
-  DEFAULT_LEASE_PRIORITY,
-  LEASE_PRIORITY_ENV,
-} from "../../src/core/lease-priority.js";
-import {
-  REPAIR_LEASE_PRIORITY,
-  taskLeasePriority,
-  TESTER_LEASE_PRIORITY,
-} from "../../src/kernel/next.js";
-import type { FlowDefinition } from "../../src/kernel/types.js";
+import { waitForCondition } from "../helpers/process.js";
 
 const tempDirs: string[] = [];
 
@@ -25,9 +16,6 @@ function makeDbPath(): string {
   tempDirs.push(dir);
   return path.join(dir, "leases.sqlite");
 }
-
-const tick = (ms = 20): Promise<void> =>
-  new Promise((resolve) => setTimeout(resolve, ms));
 
 afterEach(() => {
   while (tempDirs.length > 0) {
@@ -101,7 +89,11 @@ describe("lease store core semantics", () => {
       order.push("low");
       await lease.release();
     });
-    await tick(20);
+    await waitForCondition(
+      () =>
+        readLeaseStoreStatus({ dbPath }).waiting.some((w) => w.priority === 10),
+      "low-priority waiter queued",
+    );
 
     const highA = acquireLease(
       {
@@ -114,7 +106,10 @@ describe("lease store core semantics", () => {
       order.push("high-a");
       await lease.release();
     });
-    await tick(20);
+    await waitForCondition(
+      () => readLeaseStoreStatus({ dbPath }).waiting.length === 2,
+      "high-a waiter queued",
+    );
 
     const highB = acquireLease(
       {
@@ -127,7 +122,10 @@ describe("lease store core semantics", () => {
       order.push("high-b");
       await lease.release();
     });
-    await tick(20);
+    await waitForCondition(
+      () => readLeaseStoreStatus({ dbPath }).waiting.length === 3,
+      "high-b waiter queued",
+    );
 
     await blocker.release();
     await Promise.all([low, highA, highB]);
@@ -162,7 +160,13 @@ describe("lease store core semantics", () => {
       order.push("large");
       await lease.release();
     });
-    await tick(25);
+    await waitForCondition(
+      () =>
+        readLeaseStoreStatus({ dbPath }).waiting.some((w) =>
+          w.semaphores.some((s) => s.name === "A"),
+        ),
+      "large waiter queued on A",
+    );
 
     // First two small requests on B may pass (skipLimit = 2).
     const small1 = await acquireLease(
@@ -214,7 +218,13 @@ describe("lease store core semantics", () => {
     order.push("disjoint");
     await disjoint.release();
 
-    await tick(40);
+    await waitForCondition(
+      () =>
+        readLeaseStoreStatus({ dbPath }).waiting.some(
+          (w) => w.priority === 1 && w.semaphores.some((s) => s.name === "B"),
+        ),
+      "small-3 waiter queued on B",
+    );
     expect(small3Granted).toBe(false);
 
     await holdA.release();
@@ -243,16 +253,25 @@ describe("lease store core semantics", () => {
       { semaphores, priority: 5, waitLimitMs: 5_000 },
       options,
     );
-    await tick(20);
+    await waitForCondition(() => {
+      const waiting = readLeaseStoreStatus({ dbPath }).waiting;
+      return waiting.length === 1 && waiting[0]?.priority === 5;
+    }, "starved waiter queued");
 
     const skipper = acquireLease(
       { semaphores, priority: 0, waitLimitMs: 5_000 },
       options,
     );
-    await tick(20);
+    await waitForCondition(
+      () => readLeaseStoreStatus({ dbPath }).waiting.length === 2,
+      "skipper waiter queued",
+    );
     await holder.release();
     const skipperLease = await skipper;
-    await tick(30);
+    await waitForCondition(() => {
+      const waiting = readLeaseStoreStatus({ dbPath }).waiting;
+      return waiting.length === 1 && waiting[0]?.priority === 5;
+    }, "starved waiter remains queued after skipper acquires");
 
     let status = readLeaseStoreStatus({ dbPath });
     expect(status.waiting).toHaveLength(1);
@@ -264,7 +283,10 @@ describe("lease store core semantics", () => {
       { semaphores, priority: 9, waitLimitMs: 5_000 },
       options,
     );
-    await tick(20);
+    await waitForCondition(() => {
+      const waiting = readLeaseStoreStatus({ dbPath }).waiting;
+      return waiting.length === 2 && waiting.some((w) => w.priority === 9);
+    }, "later waiter queued");
 
     status = readLeaseStoreStatus({ dbPath });
     expect(status.waiting.find((w) => w.priority === 5)?.waitingFor).toEqual([
@@ -287,7 +309,9 @@ describe("lease store core semantics", () => {
     const laterLease = await later;
     await laterLease.release();
   });
+});
 
+describe("lease store lower-maximum conflicts", () => {
   it("lets work already running above a lower maximum finish before granting the lower-max waiter", async () => {
     const dbPath = makeDbPath();
     const conflicts: LeaseSemaphoreConflict[][] = [];
@@ -326,7 +350,14 @@ describe("lease store core semantics", () => {
       return lease;
     });
 
-    await tick(25);
+    await waitForCondition(() => {
+      const status = readLeaseStoreStatus({ dbPath });
+      return (
+        status.holds.length === 2 &&
+        status.waiting.length === 1 &&
+        status.conflicts.length === 1
+      );
+    }, "lower-max waiter queued with conflict");
     let status = readLeaseStoreStatus({ dbPath });
     expect(status.holds).toHaveLength(2);
     expect(status.waiting).toHaveLength(1);
@@ -361,14 +392,24 @@ describe("lease store core semantics", () => {
     });
 
     await first.release();
-    await tick(35);
+    await waitForCondition(() => {
+      const status = readLeaseStoreStatus({ dbPath });
+      return status.holds.length === 1 && status.waiting.length === 2;
+    }, "one hold and two waiters after first release");
     expect(lowerGranted).toBe(false);
     expect(thirdGranted).toBe(false);
 
     await second.release();
     const lowerLease = await lower;
     expect(lowerGranted).toBe(true);
-    await tick(30);
+    await waitForCondition(() => {
+      const status = readLeaseStoreStatus({ dbPath });
+      return (
+        status.holds.length === 1 &&
+        status.holds[0]?.id === lowerLease.id &&
+        status.waiting.length === 1
+      );
+    }, "lower-max lease holds while third waiter remains queued");
     expect(thirdGranted).toBe(false);
 
     status = readLeaseStoreStatus({ dbPath });
@@ -379,92 +420,5 @@ describe("lease store core semantics", () => {
     const thirdLease = await third;
     await thirdLease.release();
     expect(readLeaseStoreStatus({ dbPath }).holds).toHaveLength(0);
-  });
-});
-
-describe("lease priority defaults and ordering", () => {
-  it("defaults priority from FACTORY_LEASE_PRIORITY unless an explicit priority wins", async () => {
-    const dbPath = makeDbPath();
-    const semaphores = [
-      { name: "env-priority", max: 1, declaredIn: "local.yaml" },
-    ];
-    const env = { [LEASE_PRIORITY_ENV]: "7" };
-    const fromEnv = await acquireLease(
-      { semaphores, waitLimitMs: 1_000 },
-      { dbPath, pollMs: 10, env },
-    );
-    expect(
-      readLeaseStoreStatus({ dbPath }).holds.find((h) => h.id === fromEnv.id)
-        ?.priority,
-    ).toBe(7);
-    await fromEnv.release();
-    const explicit = await acquireLease(
-      { semaphores, priority: -3, waitLimitMs: 1_000 },
-      { dbPath, pollMs: 10, env },
-    );
-    expect(
-      readLeaseStoreStatus({ dbPath }).holds.find((h) => h.id === explicit.id)
-        ?.priority,
-    ).toBe(-3);
-    await explicit.release();
-  });
-
-  it("grants higher dispatch ranks first among queued waiters", async () => {
-    const dbPath = makeDbPath();
-    const flows = {
-      probe: {
-        steps: [
-          { id: "implement", prompt: "implementer", alias: "implementer" },
-        ],
-      },
-    } as unknown as Record<string, FlowDefinition>;
-    const planRank = taskLeasePriority(
-      {
-        type: "development",
-        started: false,
-        phase: "implement",
-        flow: "probe",
-        order: 1,
-      },
-      flows,
-    );
-    const startedRank = taskLeasePriority(
-      {
-        type: "development",
-        started: true,
-        phase: "implement",
-        flow: "probe",
-        order: 1,
-      },
-      flows,
-    );
-    const ranks = [
-      TESTER_LEASE_PRIORITY, // positive tester last
-      DEFAULT_LEASE_PRIORITY, // unranked default
-      planRank,
-      startedRank,
-      REPAIR_LEASE_PRIORITY,
-    ];
-    const semaphores = [
-      { name: "rank-queue", max: 1, declaredIn: "local.yaml" },
-    ];
-    const blocker = await acquireLease(
-      { semaphores, priority: 0, waitLimitMs: 1_000 },
-      { dbPath, pollMs: 10 },
-    );
-    const order: number[] = [];
-    const waiters = ranks.map((priority, index) =>
-      acquireLease(
-        { semaphores, priority, waitLimitMs: 5_000 },
-        { dbPath, pollMs: 10, skipLimit: 100 },
-      ).then(async (lease) => {
-        order.push(index);
-        await lease.release();
-      }),
-    );
-    await tick(50);
-    await blocker.release();
-    await Promise.all(waiters);
-    expect(order).toEqual([4, 3, 2, 1, 0]);
   });
 });

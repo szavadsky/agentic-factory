@@ -70,10 +70,9 @@ it into the repository or a separate one). The goal name must be kebab-case.
   infra.yaml                  # the infra turn's gates, tiers and observed status
   mailbox/{inbox,processed,outbox,holds}/
   iterations/<n>/{context-pack.md,summary.md,metrics.yaml,plan-bullets.json}
-  vendor/{pico.min.css,chart.umd.min.js}
   metrics.yaml
   status.json                 # machine-readable snapshot
-  dashboard.html              # static page rendered from status.json (delivery rows from delivery-status.md)
+  dashboard-open.html         # redirect page to the goal's served dashboard
 ```
 
 `plan.md` has two parts: the design — implementation flow, edge cases,
@@ -106,7 +105,7 @@ finding.
    the task files plus the append-only records, so a crash never needs a state
    repair.
 5. The iteration writes one `iterations/<n>/summary.md` and `metrics.yaml`, then
-   `status.json` and `dashboard.html`. See [metrics.md](metrics.md) for what
+   `status.json`. See [metrics.md](metrics.md) for what
    those report.
 
 A `done` decision closes the goal only when no open task or debt remains;
@@ -348,18 +347,19 @@ removed. A concern's or debt's empty hold records its judgement and parks nothin
 
 ## Status and dashboard
 
-- `status.json` and `dashboard.html` sit beside the goal's task files. The
-  kernel rewrites both after each agent launch and finish; `status --json`
-  derives fresh state in the same shape.
-- `dashboard.html` is fully static: the kernel vendors Pico CSS and Chart.js
-  under `vendor/` and links them locally; no request leaves disk and every
-  value is escaped. It leads with the status paragraph: the newest PM turn's
-  summary, or the kernel's own mechanical account (goal, iteration, landed,
-  open and parked tasks) when no PM turn wrote one, so records never read as
-  an unknown status. The goal's delivery status is one input of that page:
-  its section renders one row per slug of `delivery-status.md`, and says
-  `not reported` when the file is absent instead of deriving it from tasks. Open the file directly in a browser
-  and refresh after a launch.
+- `status.json` sits beside the goal's task files; the kernel rewrites it after
+  each agent launch and finish, and `status --json` derives fresh state in the
+  same shape.
+- `factory dashboard <goal>` (also started beside an enabled `factory run`)
+  serves the read-only dashboard from disk behind the `dashboard-open.html`
+  redirect page token. Views cover landing statistics, tasks as hierarchy and
+  dependency graph, task details with every agent's outcome, goal-level
+  agents, live and kept transcripts tailed backwards in growing chunks, metrics
+  and iteration summaries, delivery status, open concerns and steers. Every
+  list accepts `field:value` exact filters, substring text and `/regex/flags`
+  expressions matched against individual field values (anchored expressions
+  match one field's whole value). Pico CSS and Chart.js are vendored in the
+  package's `vendor/` directory and served locally; no request leaves the host.
 - `status` text is the quick read; `--json` is for editors, scripts and the
   dashboard's data source. Both derive from the same records.
 

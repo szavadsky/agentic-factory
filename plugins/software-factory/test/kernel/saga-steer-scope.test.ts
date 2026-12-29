@@ -7,7 +7,6 @@
 import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
-import { setTimeout as sleep } from "node:timers/promises";
 import {
   FakeHarness,
   type FakeTurnHandler,
@@ -43,6 +42,11 @@ import {
 } from "./saga-helpers.js";
 import { outcome } from "./test-env.js";
 import { promptWithFolder } from "./launch-folder-helpers.js";
+import {
+  jumpableClock,
+  steerWatchObserver,
+  type SteerWatchObserver,
+} from "./steer-watch-helpers.js";
 
 const WATCH_TICK_MS = 20;
 const DEBOUNCE_SECONDS = 0.02;
@@ -107,16 +111,29 @@ async function scopeCtx(live: boolean): Promise<ScopeCtx> {
 }
 
 /** One steer at the live PM turn: alpha's PM posts a beta steer and routes s1. */
-function scriptAlphaPm(ctx: ScopeCtx): void {
+function scriptAlphaPm(
+  ctx: ScopeCtx,
+  watch: SteerWatchObserver,
+  advanceClock: (ms: number) => number,
+): void {
   ctx.harness.script(
     async (req, turnedCtx) => {
       expect(pmScopeOf(req)).toBe("alpha");
       expect(promptWithFolder(req)).toContain(S1_TEXT);
       expect(promptWithFolder(req)).not.toContain(S2_TEXT);
       await ctx.runtime.store.mailbox.publish(`${S2}.md`, S2_STEER);
-      // Longer than the watch tick plus debounce: a scope-blind sink would have
-      // injected s2 by now and its text would be in this turn's claim.
-      await sleep(WATCH_TICK_MS * 10);
+      const afterPost = performance.now();
+      // Sight s2, advance past debounce, and wait for the watch to evaluate it:
+      // a scope-blind sink would inject s2 before announcing.
+      await watch.waitForTick(
+        (t) => t.startedAt > afterPost,
+        "beta steer sighted by watch",
+      );
+      const targetNow = advanceClock(DEBOUNCE_SECONDS * 1000 + 1);
+      await watch.waitForTick(
+        (t) => t.now >= targetNow && t.announced,
+        "beta steer evaluated and refused live injection",
+      );
       expect(ctx.injected).toEqual([]);
       expect(promptWithFolder(req)).not.toContain(S2_TEXT);
       turnedCtx.writeOutcome(
@@ -157,7 +174,11 @@ function scriptBetaPm(ctx: ScopeCtx): void {
 }
 
 /** Alpha's task turn posts s1; both epic PM handlers are bound. */
-function scriptLiveScope(ctx: ScopeCtx): void {
+function scriptLiveScope(
+  ctx: ScopeCtx,
+  watch: SteerWatchObserver,
+  advanceClock: (ms: number) => number,
+): void {
   ctx.harness.script(
     implementer("alpha.txt", () =>
       ctx.runtime.store.mailbox.publish(`${S1}.md`, S1_STEER),
@@ -167,7 +188,7 @@ function scriptLiveScope(ctx: ScopeCtx): void {
   ctx.harness.script(approver("alpha is correct"), {
     when: whenTurn({ slug: "alpha.build", step: "review" }),
   });
-  scriptAlphaPm(ctx);
+  scriptAlphaPm(ctx, watch, advanceClock);
   scriptBetaPm(ctx);
 }
 
@@ -189,12 +210,16 @@ async function routesOf(
 function registerLiveSteerScope(): void {
   it("queues a steer of another epic instead of injecting it into the live PM", async () => {
     const ctx = await scopeCtx(true);
+    const watch = steerWatchObserver();
+    const clock = jumpableClock();
     try {
-      scriptLiveScope(ctx);
+      scriptLiveScope(ctx, watch, clock.advanceBy);
       const dispatched = await runDispatch(ctx.runtime, {
         ...noBound,
         iteration: 1,
         steerWatchTickMs: WATCH_TICK_MS,
+        now: clock.now,
+        onSteerWatchTick: watch.onTick,
       });
       expect(dispatched.reason).toBe("boundary");
       expect(ctx.injected).toEqual([]);

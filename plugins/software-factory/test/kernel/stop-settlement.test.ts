@@ -220,7 +220,7 @@ async function stopDuringExceptionAdjudicatorWait(): Promise<void> {
   expect(held).toBeDefined();
   const originalAcquire = semaphores.acquire;
   let wroteStop = false;
-  semaphores.acquire = (names, signal, timeoutMs) => {
+  semaphores.acquire = (names, signal) => {
     if (!wroteStop && names.includes("pool-pm")) {
       wroteStop = true;
       fs.writeFileSync(path.join(goalDir, "STOP"), "stop\n", "utf8");
@@ -228,7 +228,7 @@ async function stopDuringExceptionAdjudicatorWait(): Promise<void> {
       held = undefined;
       release?.();
     }
-    return originalAcquire.call(semaphores, names, signal, timeoutMs);
+    return originalAcquire.call(semaphores, names, signal);
   };
   try {
     const result = await runDispatch(runtime, {
@@ -293,8 +293,8 @@ async function abortedArchitectTurnLeavesPendingSteers(): Promise<void> {
   });
   const originalAcquire = semaphores.acquire;
   let sawWait = false;
-  semaphores.acquire = (names, signal, timeoutMs) => {
-    const pending = originalAcquire.call(semaphores, names, signal, timeoutMs);
+  semaphores.acquire = (names, signal) => {
+    const pending = originalAcquire.call(semaphores, names, signal);
     if (!sawWait && names.includes("harness-fake")) {
       sawWait = true;
       enteredWait();

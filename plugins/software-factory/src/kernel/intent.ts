@@ -192,7 +192,7 @@ function annotationFindings(turn: IntentTurn, after: string): string[] {
 export async function intentFindings(
   runtime: StepEnv,
   turn: IntentTurn,
-  outcome: { status: string },
+  outcome: { status?: string },
 ): Promise<string[]> {
   if (outcome.status !== "done") return [];
   const after = readFile(turn.file);

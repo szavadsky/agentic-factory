@@ -3,8 +3,10 @@ import { afterEach, describe, expect, it } from "bun:test";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { sampleMachineResources } from "../../src/core/lease-resources.js";
 import {
   acquireLease,
+  LeaseAbortedError,
   LeaseImpossibleMinimumError,
   LeaseWaitTimeoutError,
   readLeaseStoreStatus,
@@ -14,6 +16,7 @@ import { derive } from "../../src/kernel/derive.js";
 import { statusSchema } from "../../src/kernel/status-schema.js";
 import { buildStatus } from "../../src/kernel/status.js";
 import { makeSnapshot } from "../helpers/resource-fixtures.js";
+import { waitForCondition } from "../helpers/process.js";
 
 const tempDirs: string[] = [];
 
@@ -27,8 +30,16 @@ function makeDbPath(): string {
   return path.join(makeTempDir(), "leases.sqlite");
 }
 
-const tick = (ms = 20): Promise<void> =>
-  new Promise((resolve) => setTimeout(resolve, ms));
+const waitForWaiter = (dbPath: string, name?: string, withReason = false) =>
+  waitForCondition(
+    () =>
+      readLeaseStoreStatus({ dbPath }).waiting.some(
+        (w) =>
+          (name === undefined || w.semaphores.some((s) => s.name === name)) &&
+          (!withReason || w.waitingFor?.length === 1),
+      ),
+    `${name ?? "resource"} waiter queued`,
+  );
 
 afterEach(() => {
   while (tempDirs.length > 0) {
@@ -68,7 +79,7 @@ describe("lease store resource reservations and wait status", () => {
       { dbPath, pollMs: 10, resources: () => snapshot },
     );
 
-    await tick(30);
+    await waitForWaiter(dbPath);
     const status = readLeaseStoreStatus({ dbPath });
     expect(status.waiting).toHaveLength(1);
     expect(status.waiting[0]?.waitingFor).toEqual([
@@ -163,10 +174,9 @@ describe("lease store resource reservations and wait status", () => {
       { dbPath, pollMs: 10, skipLimit: 2, resources: () => snapshot },
     ).then(async (lease) => {
       order.push("large");
-      await tick(25);
       await lease.release();
     });
-    await tick(25);
+    await waitForWaiter(dbPath, "big");
 
     const s1 = await acquireLease(
       {
@@ -220,7 +230,7 @@ describe("lease store resource reservations and wait status", () => {
     order.push("disjoint");
     await disjoint.release();
 
-    await tick(35);
+    await waitForWaiter(dbPath, "s3", true);
     expect(s3Granted).toBe(false);
     const waiting = readLeaseStoreStatus({ dbPath }).waiting;
     const s3Wait = waiting.find((w) => w.semaphores[0]?.name === "s3");
@@ -264,26 +274,17 @@ describe("lease store resource reservations and wait status", () => {
     const legacy = new Database(dbPath, { create: true });
     legacy.exec(`
       CREATE TABLE leases (
-        id INTEGER PRIMARY KEY AUTOINCREMENT,
-        owner_pid INTEGER NOT NULL,
-        owner_start_time TEXT,
-        owner_boot_id TEXT,
-        priority INTEGER NOT NULL,
-        enqueued_at INTEGER NOT NULL,
-        granted_at INTEGER,
+        id INTEGER PRIMARY KEY AUTOINCREMENT, owner_pid INTEGER NOT NULL,
+        owner_start_time TEXT, owner_boot_id TEXT, priority INTEGER NOT NULL,
+        enqueued_at INTEGER NOT NULL, granted_at INTEGER,
         state TEXT NOT NULL CHECK (state IN ('waiting', 'held')),
-        wait_limit_ms INTEGER NOT NULL,
-        min_cores REAL,
-        min_memory_mb REAL,
-        min_cpu_percent REAL,
-        skip_count INTEGER NOT NULL DEFAULT 0
+        wait_limit_ms INTEGER NOT NULL, min_cores REAL, min_memory_mb REAL,
+        min_cpu_percent REAL, skip_count INTEGER NOT NULL DEFAULT 0
       );
       CREATE TABLE lease_semaphores (
         lease_id INTEGER NOT NULL REFERENCES leases(id) ON DELETE CASCADE,
-        scope TEXT NOT NULL,
-        name TEXT NOT NULL,
-        max INTEGER NOT NULL CHECK (max >= 1),
-        declared_in TEXT NOT NULL,
+        scope TEXT NOT NULL, name TEXT NOT NULL,
+        max INTEGER NOT NULL CHECK (max >= 1), declared_in TEXT NOT NULL,
         PRIMARY KEY (lease_id, scope, name)
       );
     `);
@@ -395,5 +396,73 @@ describe("lease reservation window", () => {
     } finally {
       await old.release();
     }
+  });
+});
+
+describe("lease store resource sampling interaction", () => {
+  it("does not grant a CPU-bound waiter from an unsampled CPU snapshot", async () => {
+    const dbPath = makeDbPath();
+    const saturated = {
+      totalCores: 8,
+      totalMemoryMb: 16_384,
+      freeCores: 6,
+      freeMemoryMb: 16_384,
+      freeCpuPercent: 0,
+    };
+    const stop = new AbortController();
+    const cpuWaiter = acquireLease(
+      {
+        semaphores: [{ name: "cpu", max: 1, declaredIn: "local.yaml" }],
+        minimum: { cpuPercent: 25 },
+        priority: 0,
+        waitLimitMs: 60_000,
+      },
+      {
+        dbPath,
+        pollMs: 10,
+        resources: () => saturated,
+        signal: stop.signal,
+      },
+    );
+    await waitForCondition(
+      () =>
+        readLeaseStoreStatus({ dbPath }).waiting.some((w) =>
+          w.waitingFor?.some((r) => r.kind === "cpuPercent"),
+        ),
+      "waiter names the missing cpu",
+    );
+    const unsampled = await sampleMachineResources(
+      {
+        cpus: () => [
+          {
+            times: { user: 1, nice: 0, sys: 0, idle: 99, irq: 0 },
+          },
+        ],
+        loadavg: () => [0, 0, 0],
+        totalmem: () => 16 * 1024 * 1024 * 1024,
+        freemem: () => 16 * 1024 * 1024 * 1024,
+      },
+      { sampleCpu: false },
+    );
+    expect(unsampled.freeCpuPercent).toBeUndefined();
+    const memoryOnly = await acquireLease(
+      {
+        semaphores: [{ name: "mem", max: 1, declaredIn: "local.yaml" }],
+        minimum: { memoryMb: 256 },
+        priority: 0,
+        waitLimitMs: 10_000,
+      },
+      { dbPath, pollMs: 10, resources: () => unsampled },
+    );
+    expect(
+      readLeaseStoreStatus({ dbPath }).waiting.some(
+        (w) =>
+          w.semaphores[0]?.name === "cpu" &&
+          w.waitingFor?.some((r) => r.kind === "cpuPercent"),
+      ),
+    ).toBe(true);
+    await memoryOnly.release();
+    stop.abort();
+    await expect(cpuWaiter).rejects.toBeInstanceOf(LeaseAbortedError);
   });
 });

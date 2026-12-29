@@ -151,14 +151,24 @@ function continuationCarryPart5() {
 }
 
 function continuationCarryPart6() {
-  it("derives old base-advance records without headTree as today", () => {
+  it("derives old base-advance records without headTree by re-asking once then raising empty-diff", () => {
     const t = task("beta", { base: "alpha" });
     const flow = DEFAULT_FLOWS["implement-review"]!;
+    const firstRecords = [
+      advance(1, "tree-kept"),
+      implement(2, 1, { tree: "tree-kept", commit: "c1", base: "b0" }),
+    ];
+    const first = reduceTask(t, firstRecords, flow);
+    expect(first.phase).toBe("implement");
+    expect(first.park).toBeUndefined();
+    expect(first.pendingSignal).toBeUndefined();
+    expect(first.emptyFixStreak).toBe(1);
+
     const reduction = reduceTask(
       t,
       [
-        advance(1, "tree-kept"),
-        implement(2, 1, { tree: "tree-kept", commit: "c1", base: "b0" }),
+        ...firstRecords,
+        implement(3, 1, { tree: "tree-kept", commit: "c1", base: "b0" }),
       ],
       flow,
     );
@@ -236,17 +246,27 @@ function revisionAdvanceCarryPart1() {
 }
 
 function revisionAdvanceCarryPart2() {
-  it("raises the empty-diff signal for a later empty turn after the first turn carried kept work", () => {
+  it("re-asks once then raises the empty-diff signal for a later empty turn after the first turn carried kept work", () => {
     const t = task("beta", { base: "alpha" });
     const flow = DEFAULT_FLOWS["implement-review"]!;
+    const firstRecords = [
+      advance(1, "tree-kept", "tree-head"),
+      implement(2, 1, { tree: "tree-kept", commit: "c1", base: "b0" }),
+      checks(3),
+      review(4, "changes", 1),
+      implement(5, 2, { tree: "tree-kept", commit: "c2", base: "b0" }),
+    ];
+    const first = reduceTask(t, firstRecords, flow);
+    expect(first.phase).toBe("implement");
+    expect(first.park).toBeUndefined();
+    expect(first.pendingSignal).toBeUndefined();
+    expect(first.emptyFixStreak).toBe(1);
+
     const reduction = reduceTask(
       t,
       [
-        advance(1, "tree-kept", "tree-head"),
-        implement(2, 1, { tree: "tree-kept", commit: "c1", base: "b0" }),
-        checks(3),
-        review(4, "changes", 1),
-        implement(5, 2, { tree: "tree-kept", commit: "c2", base: "b0" }),
+        ...firstRecords,
+        implement(6, 2, { tree: "tree-kept", commit: "c2", base: "b0" }),
       ],
       flow,
     );

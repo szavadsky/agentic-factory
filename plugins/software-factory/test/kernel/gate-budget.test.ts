@@ -7,7 +7,11 @@ import {
   acquireLease,
   readLeaseStoreStatus,
 } from "../../src/core/lease-store.js";
-import { parseRunBudget } from "../../src/core/run-budget.js";
+import {
+  parseRunBudget,
+  RUN_WAITS_PATH_ENV,
+  runWaitsMs,
+} from "../../src/core/run-budget.js";
 import { shellQuote } from "../../src/core/shell-quote.js";
 import {
   readTestDurations,
@@ -357,6 +361,8 @@ describe("kernel gate run budget lease waits", () => {
     const root = makeTmp("gate-wait-budget-");
     const dbPath = path.join(root, "leases.sqlite");
     const marker = path.join(root, "ran.txt");
+    const waitsPathFile = path.join(root, "waits-path.txt");
+    const tmpWaitsPathFile = `${waitsPathFile}.tmp`;
     const hold = await acquireLease(
       {
         semaphores: [{ name: "waitgate", max: 1, declaredIn: "test.yaml" }],
@@ -368,10 +374,18 @@ describe("kernel gate run budget lease waits", () => {
     try {
       const cli = `${shellQuote(process.execPath)} ${shellQuote(FACTORY_BIN)}`;
       // Git sh on Windows halves doubled backslashes in its command line.
+      const recordWaitsPath = shellQuote(
+        [
+          'const fs = require("node:fs");',
+          `fs.writeFileSync(${JSON.stringify(tmpWaitsPathFile.replaceAll("\\", "/"))}, process.env[${JSON.stringify(RUN_WAITS_PATH_ENV)}] ?? "");`,
+          `fs.renameSync(${JSON.stringify(tmpWaitsPathFile.replaceAll("\\", "/"))}, ${JSON.stringify(waitsPathFile.replaceAll("\\", "/"))});`,
+        ].join(" "),
+      );
       const inner = shellQuote(
         `require("node:fs").writeFileSync(${JSON.stringify(marker.replaceAll("\\", "/"))}, "ran")`,
       );
-      const command = `${cli} lease run --semaphore waitgate=1 --wait-ms 15000 -- ${shellQuote(process.execPath)} -e ${inner}`;
+      const command = `${shellQuote(process.execPath)} -e ${recordWaitsPath} && ${cli} lease run --semaphore waitgate=1 --wait-ms 15000 -- ${shellQuote(process.execPath)} -e ${inner}`;
+      let settled = false;
       const running = runDeclaredGate(
         root,
         // Wall well above CLI startup on Windows; the hold outlasts it.
@@ -379,18 +393,42 @@ describe("kernel gate run budget lease waits", () => {
         undefined,
         undefined,
         { FACTORY_LEASE_DB: dbPath },
+      ).then(
+        (value) => {
+          settled = true;
+          return { ok: true as const, value };
+        },
+        (error: unknown) => {
+          settled = true;
+          return { ok: false as const, error };
+        },
       );
       await waitFor(
         () =>
-          readLeaseStoreStatus({ dbPath }).waiting.length === 1
+          settled || readLeaseStoreStatus({ dbPath }).waiting.length === 1
             ? true
             : undefined,
         "gate lease waiter queued",
         20_000,
       );
-      await Bun.sleep(6_300);
+      if (!settled) {
+        await waitFor(
+          () => {
+            if (settled) return true;
+            if (!fs.existsSync(waitsPathFile)) return undefined;
+            const waitsPath = fs.readFileSync(waitsPathFile, "utf8").trim();
+            return waitsPath !== "" && runWaitsMs(waitsPath) >= 6_000
+              ? true
+              : undefined;
+          },
+          "gate lease wait exceeding the active wall",
+          12_000,
+        );
+      }
       await hold.release();
-      const run = await running;
+      const outcome = await running;
+      if (!outcome.ok) throw outcome.error;
+      const run = outcome.value;
       expect(run.res.code).toBe(0);
       expect(run.check.ok).toBe(true);
       expect(fs.readFileSync(marker, "utf8")).toBe("ran");

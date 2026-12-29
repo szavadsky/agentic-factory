@@ -11,6 +11,7 @@ import type { TerminalFact } from "./derive-types.js";
 import { attributedFailures, checksAttributed, isInfraCheck } from "./gates.js";
 import { agentSteps, isAdjudicatorStep } from "./review.js";
 import { SPIKE_REPORT_CHECK, spikeReportPath } from "./spike-report.js";
+import { isIntegrateOutcome } from "./task-ending.js";
 import type {
   FlowDefinition,
   StepRecord,
@@ -128,7 +129,11 @@ function terminalOf(rec: StepRecord, kind: TaskKind): TerminalFact | null {
     };
   }
   if (rec.step === "finish" && rec.ok === true) {
-    return { status: "finished", commit: rec.commit };
+    return {
+      status: "finished",
+      commit: rec.commit,
+      ...(rec.cause !== undefined ? { cause: rec.cause } : {}),
+    };
   }
   return null;
 }
@@ -156,7 +161,7 @@ export function committedNothing(
   if (
     task.kind === "spike" ||
     task.nogit === true ||
-    rec.outcome?.status !== "done" ||
+    !isIntegrateOutcome(rec.outcome) ||
     rec.tree === undefined
   )
     return false;

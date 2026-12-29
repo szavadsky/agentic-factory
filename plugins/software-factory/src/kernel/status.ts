@@ -5,11 +5,6 @@ import { logger } from "../core/logger.js";
 import { readLeaseStoreStatus } from "../core/lease-store.js";
 import type { LeaseStoreStatus } from "../core/lease-store-types.js";
 import { errorMessage } from "../core/text.js";
-import {
-  DASHBOARD_REL_PATH,
-  renderDashboard,
-  writeDashboardAssets,
-} from "./dashboard.js";
 import { DELIVERY_STATUS_REL, parseDeliveryStatus } from "./delivery-status.js";
 import type { DeliveryRow } from "./delivery-status-types.js";
 import { derive } from "./derive.js";
@@ -52,24 +47,12 @@ import type {
 } from "./status-types.js";
 import type { ArtifactStore, KernelRuntime, StepRecord } from "./types.js";
 
-export type {
-  StatusArchitect,
-  StatusArchitectDecision,
-  StatusCost,
-  StatusDocument,
-  StatusTask,
-  StatusWork,
-} from "./status-types.js";
+export type { StatusDocument } from "./status-types.js";
 
 /** Goal-relative path of the machine-readable status snapshot. */
 export const STATUS_REL_PATH = "status.json";
 
-export type {
-  StatusOpenConcern,
-  StatusSteer,
-  StatusStop,
-  SteerState,
-} from "./status-triage.js";
+export type { StatusStop } from "./status-triage.js";
 
 /** The counts the mechanical account names, from the grouped tasks. */
 function taskCounts(tasks: StatusDocument["tasks"]): StatusTaskCounts {
@@ -268,18 +251,13 @@ export async function collectStatus(
   });
 }
 
-/** Rewrites `status.json` and its dashboard after an agent launch or finish. */
+/** Rewrites `status.json` after an agent launch or finish. */
 export async function writeStatus(
   source: StatusSource,
   stop?: StatusStop,
 ): Promise<string> {
   const status = await collectStatus(source, stop);
-  // Render before either write: a template failure never leaves a fresh
-  // status.json beside a dashboard describing the previous snapshot.
-  const dashboard = renderDashboard(status);
-  await writeDashboardAssets(source.store);
   await source.store.writeFile(STATUS_REL_PATH, renderStatus(status));
-  await source.store.writeFile(DASHBOARD_REL_PATH, dashboard);
   return STATUS_REL_PATH;
 }
 

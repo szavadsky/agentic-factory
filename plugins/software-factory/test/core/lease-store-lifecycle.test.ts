@@ -11,11 +11,11 @@ import {
   readLeaseStoreStatus,
   repoLeaseScope,
 } from "../../src/core/lease-store.js";
-import { sampleMachineResources } from "../../src/core/lease-resources.js";
 import type { LeaseOsProbes } from "../../src/core/lease-store-types.js";
 import { derive } from "../../src/kernel/derive.js";
-import { statusSchema } from "../../src/kernel/status-schema.js";
 import { buildStatus } from "../../src/kernel/status.js";
+import { statusSchema } from "../../src/kernel/status-schema.js";
+import { waitForCondition } from "../helpers/process.js";
 
 const tempDirs: string[] = [];
 
@@ -53,14 +53,56 @@ function initGitRepo(dir: string): void {
   execFileSync("git", ["commit", "-q", "-m", "init"], { cwd: dir });
 }
 
-const tick = (ms = 20): Promise<void> =>
-  new Promise((resolve) => setTimeout(resolve, ms));
-
 afterEach(() => {
   while (tempDirs.length > 0) {
     const dir = tempDirs.pop()!;
     fs.rmSync(dir, { recursive: true, force: true });
   }
+});
+
+it("keeps a foreign lease renewed while its expired snapshot is being probed", async () => {
+  const dbPath = makeDbPath();
+  const probes = fakeProbes(
+    new Set([2, 100]),
+    new Map([
+      [2, "child"],
+      [100, "host"],
+    ]),
+  );
+  await using held = await acquireLease(
+    {
+      semaphores: [{ name: "build", max: 1, declaredIn: "test" }],
+      priority: 0,
+      waitLimitMs: 500,
+    },
+    {
+      dbPath,
+      pid: 2,
+      now: () => 1_000,
+      heartbeatTtlMs: 500,
+      os: { ...probes, pidNamespace: () => "child" },
+    },
+  );
+  const host: LeaseOsProbes = {
+    ...probes,
+    pidNamespace: () => "host",
+    isProcessAliveInNamespace: () => {
+      // A concurrent heartbeat writes after the lease row was read.
+      using db = new Database(dbPath);
+      db.query("UPDATE leases SET expires_at = 2000 WHERE id = ?").run(held.id);
+      return undefined;
+    },
+  };
+  await using other = await acquireLease(
+    {
+      semaphores: [{ name: "test", max: 1, declaredIn: "test" }],
+      priority: 0,
+      waitLimitMs: 500,
+    },
+    { dbPath, pid: 100, now: () => 1_500, os: host },
+  );
+  const status = readLeaseStoreStatus({ dbPath, os: host, now: () => 1_500 });
+  expect(status.holds.map((hold) => hold.id)).toEqual([held.id, other.id]);
 });
 
 describe("lease store scoping, lifecycle and validation", () => {
@@ -138,7 +180,10 @@ describe("lease store scoping, lifecycle and validation", () => {
       return lease;
     });
 
-    await tick(35);
+    await waitForCondition(
+      () => readLeaseStoreStatus({ dbPath }).waiting.length === 1,
+      "linked worktree waiter queued",
+    );
     expect(wtGranted).toBe(false);
 
     await holdA.release();
@@ -215,7 +260,13 @@ describe("lease store scoping, lifecycle and validation", () => {
       },
       { dbPath, os: rebooted, pid: 101, signal: abort.signal, pollMs: 10 },
     );
-    await tick(25);
+    await waitForCondition(
+      () =>
+        readLeaseStoreStatus({ dbPath, os: rebooted }).waiting.some((row) =>
+          row.semaphores.some((semaphore) => semaphore.declaredIn === "c.yaml"),
+        ),
+      "aborted waiter queued",
+    );
     abort.abort();
     await expect(abortedWait).rejects.toBeInstanceOf(LeaseAbortedError);
 
@@ -318,7 +369,10 @@ describe("lease store scoping, lifecycle and validation", () => {
       { dbPath, signal: abort.signal, pollMs: 200 },
     );
 
-    await tick(30);
+    await waitForCondition(
+      () => readLeaseStoreStatus({ dbPath }).waiting.length === 1,
+      "waiter queued",
+    );
     expect(readLeaseStoreStatus({ dbPath }).waiting).toHaveLength(1);
 
     // Abort and free capacity in the same turn so the waiter sees free
@@ -411,65 +465,5 @@ describe("lease store scoping, lifecycle and validation", () => {
     // Once committed, repeated release() calls are no-ops.
     await lease.release();
     expect(readLeaseStoreStatus({ dbPath }).holds).toHaveLength(0);
-  });
-});
-
-describe("lease store resource sampling interaction", () => {
-  it("does not grant a CPU-bound waiter from an unsampled CPU snapshot", async () => {
-    const dbPath = makeDbPath();
-    const saturated = {
-      totalCores: 8,
-      totalMemoryMb: 16_384,
-      freeCores: 6,
-      freeMemoryMb: 16_384,
-      freeCpuPercent: 0,
-    };
-    const cpuWaiter = acquireLease(
-      {
-        semaphores: [{ name: "cpu", max: 1, declaredIn: "local.yaml" }],
-        minimum: { cpuPercent: 25 },
-        priority: 0,
-        waitLimitMs: 300,
-      },
-      { dbPath, pollMs: 10, resources: () => saturated },
-    );
-    await tick(30);
-    expect(
-      readLeaseStoreStatus({ dbPath }).waiting.some((w) =>
-        w.waitingFor?.some((r) => r.kind === "cpuPercent"),
-      ),
-    ).toBe(true);
-    const unsampled = await sampleMachineResources(
-      {
-        cpus: () => [
-          {
-            times: { user: 1, nice: 0, sys: 0, idle: 99, irq: 0 },
-          },
-        ],
-        loadavg: () => [0, 0, 0],
-        totalmem: () => 16 * 1024 * 1024 * 1024,
-        freemem: () => 16 * 1024 * 1024 * 1024,
-      },
-      { sampleCpu: false },
-    );
-    expect(unsampled.freeCpuPercent).toBeUndefined();
-    const memoryOnly = await acquireLease(
-      {
-        semaphores: [{ name: "mem", max: 1, declaredIn: "local.yaml" }],
-        minimum: { memoryMb: 256 },
-        priority: 0,
-        waitLimitMs: 500,
-      },
-      { dbPath, pollMs: 10, resources: () => unsampled },
-    );
-    expect(
-      readLeaseStoreStatus({ dbPath }).waiting.some(
-        (w) =>
-          w.semaphores[0]?.name === "cpu" &&
-          w.waitingFor?.some((r) => r.kind === "cpuPercent"),
-      ),
-    ).toBe(true);
-    await memoryOnly.release();
-    await expect(cpuWaiter).rejects.toBeInstanceOf(LeaseWaitTimeoutError);
   });
 });

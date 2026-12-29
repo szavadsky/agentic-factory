@@ -163,8 +163,12 @@ const NARROWING: [
     ["verdict", "decision", "steerRoutes"],
   ],
   ["implementer", "any", ["cicdConcern"], [], { extra: ["cicdConcern"] }],
-  ["reviewer", "review", ["verdict"], ["upscope", "decision", "planCheck"]],
-  ["reviewer", "review", ["upscope"], [], { extra: ["upscope"] }],
+  [
+    "reviewer",
+    "review",
+    ["verdict", "ending"],
+    ["upscope", "decision", "planCheck"],
+  ],
   [
     "architect",
     "architect",
@@ -411,7 +415,7 @@ const CASES: [
   extra: string[],
 ][] = [
   ["implementer", "any", ["changeSummary"]],
-  ["reviewer", "review", ["upscope", "changeSummary"]],
+  ["reviewer", "review", ["changeSummary"]],
   ["architect", "architect", []],
   ["pm", "any", []],
   ["plan-checker", "any", []],
@@ -453,7 +457,7 @@ describe("prompts: outcome example scalars", () => {
       "status: done",
       "kind: debt",
       "verdict: approve",
-      "upscope: no",
+      "ending: integrate",
       "steer: s1",
       "dep: beta",
     ]) {

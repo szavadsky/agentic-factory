@@ -76,6 +76,40 @@ describe("real-names gate", () => {
       fs.rmSync(dir, { recursive: true, force: true });
     }
   });
+
+  it("scans .tsx sources under src and test", () => {
+    const dir = makeTmp("real-names-gate-");
+    try {
+      makeFixture(dir, {
+        "src/Widget.tsx": "export const Widget = () => <div>fake</div>;\n",
+        "test/Widget.test.tsx": 'it("x", () => { expect(1).toBe(1); });\n',
+      });
+      expect(runGate([dir]).status).toBe(0);
+
+      const inSrc = gateAfterWrite(
+        dir,
+        "src/Widget.tsx",
+        "export const Widget = () => <div>realharness</div>;\n",
+      );
+      expect(inSrc.status).toBe(1);
+      expect(inSrc.out).toContain("src/Widget.tsx:1");
+
+      gateAfterWrite(
+        dir,
+        "src/Widget.tsx",
+        "export const Widget = () => <div>fake</div>;\n",
+      );
+      const inTest = gateAfterWrite(
+        dir,
+        "test/Widget.test.tsx",
+        'it("x", () => { expect(1).toBe(1); }); // realmodel\n',
+      );
+      expect(inTest.status).toBe(1);
+      expect(inTest.out).toContain("test/Widget.test.tsx:1");
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
 });
 
 describe("real-names gate exemptions", () => {

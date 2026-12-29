@@ -211,6 +211,7 @@ function taskStateFor(
     settlerCalls: reduction.settlerCalls,
     pendingSignal: terminal ? undefined : reduction.pendingSignal,
     verdictEdit: reduction.verdictEdit,
+    ...(reduction.syncRetry ? { syncRetry: true } : {}),
   };
 }
 

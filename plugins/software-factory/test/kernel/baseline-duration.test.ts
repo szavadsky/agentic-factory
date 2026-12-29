@@ -57,9 +57,14 @@ async function gateShare(runtime: FlowRuntime) {
   );
 }
 
-/** Lets a later record's start clear the previous record's end. */
-async function tick(): Promise<void> {
-  await new Promise((resolve) => setTimeout(resolve, 5));
+/** Waits until `Date.now()` moves strictly past the latest record's end stamp. */
+async function waitPastLastEnd(runtime: FlowRuntime): Promise<void> {
+  const records = await runtime.store.listRecords();
+  const latest = records[records.length - 1];
+  const stamp = latest?.endedAt ? Date.parse(latest.endedAt) : Date.now();
+  while (Date.now() <= stamp) {
+    await Bun.sleep(1);
+  }
 }
 
 describe("baseline gate wall", () => {
@@ -94,14 +99,14 @@ describe("baseline gate wall", () => {
 
       // A resumed launch's pre-flight runs inside the iteration: its wall still
       // belongs to this iteration's share.
-      await tick();
+      await waitPastLastEnd(runtime);
       await appendBaseline(runtime, commit, 50);
       await appendChecks(runtime);
       expect((await gateShare(runtime)).gateWallMs).toBe(baseline.wallMs! + 50);
 
       // A run after the iteration's last record is the next launch's setup and
       // is not charged to this iteration.
-      await tick();
+      await waitPastLastEnd(runtime);
       await appendBaseline(runtime, commit, 75);
       expect((await gateShare(runtime)).gateWallMs).toBe(baseline.wallMs! + 50);
     } finally {

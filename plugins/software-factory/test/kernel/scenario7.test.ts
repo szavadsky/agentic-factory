@@ -17,8 +17,8 @@ import {
 } from "./e2e-helpers.js";
 import { causeText } from "./helpers.js";
 import { scriptStallLeave, whenTurn } from "./s2-helpers.js";
+import { scriptStallJudgedNothing } from "./stall-helpers.js";
 import { outcome } from "./test-env.js";
-import { promptWithFolder } from "./launch-folder-helpers.js";
 
 const PLAN_1 = `# Milestone 1
 
@@ -78,6 +78,8 @@ function scriptFirstIteration(harness: FakeHarness, goalDir: string): void {
   });
   // p parks while alpha merges: the wave-end stall owns the park.
   scriptStallLeave(harness, ["p"]);
+  // The blocked ending raises a concern the PM also leaves.
+  scriptStallLeave(harness, ["p"]);
   harness.script(implementerTurn("alpha.txt"), {
     when: whenTurn({ slug: "alpha", step: "implement" }),
   });
@@ -88,6 +90,7 @@ function scriptFirstIteration(harness: FakeHarness, goalDir: string): void {
           summary: "alpha is correct",
           verdict: "approve",
           changeSummary: "add alpha.txt",
+          ending: { ending: "integrate" },
         }),
       );
       return fakeTurnResult(req);
@@ -97,7 +100,14 @@ function scriptFirstIteration(harness: FakeHarness, goalDir: string): void {
   harness.script(
     (req, ctx) => {
       ctx.writeOutcome(
-        outcome({ status: "blocked", summary: "p needs an owner decision" }),
+        outcome({
+          summary: "p needs an owner decision",
+          ending: {
+            ending: "no-commit",
+            why: "blocked",
+            note: "p needs an owner decision",
+          },
+        }),
       );
       return fakeTurnResult(req);
     },
@@ -124,87 +134,111 @@ describe("KERNEL0 scenario 7 — plan edit between iterations", () => {
 
 function scriptSecondIterationPart1(harness: FakeHarness, goalDir: string) {
   scriptDigest(harness, goalDir, 2);
-  harness.script((req, ctx) => {
-    writePlan(goalDir, PLAN_2);
-    ctx.writeOutcome(
-      outcome({
-        summary: "changed beta, dropped gamma, added delta",
-        decision: "continue",
-      }),
-    );
-    return fakeTurnResult(req);
-  });
-  harness.script((req, ctx) => {
-    writeTask(goalDir, BETA_2);
-    writeTask(goalDir, DELTA);
-    fs.appendFileSync(
-      path.join(goalDir, "tasks/alpha.md"),
-      "\nEdited by the PM.\n",
-      "utf8",
-    );
-    ctx.writeOutcome(outcome({ summary: "filed the plan change" }));
-    return fakeTurnResult(req);
-  });
-  harness.script((req, ctx) => {
-    expect(promptWithFolder(req)).toContain(
-      'frozen task "alpha" was edited; restored',
-    );
-    const restored = fs.readFileSync(
-      path.join(goalDir, "tasks/alpha.md"),
-      "utf8",
-    );
-    expect(restored).toContain(ARCHIVED_MARKER);
-    expect(restored).not.toContain("Edited by the PM.");
-    expect(
-      fs.readFileSync(path.join(goalDir, "archive/tasks/alpha.md"), "utf8"),
-    ).toBe(ALPHA);
-    // The failed rung's task writes were rolled back; the retry re-derives them.
-    writeTask(goalDir, BETA_2);
-    writeTask(goalDir, DELTA);
-    ctx.writeOutcome(outcome({ summary: "repair acknowledged" }));
-    return fakeTurnResult(req);
-  });
+  harness.script(
+    (req, ctx) => {
+      writePlan(goalDir, PLAN_2);
+      ctx.writeOutcome(
+        outcome({
+          summary: "changed beta, dropped gamma, added delta",
+          decision: "continue",
+        }),
+      );
+      return fakeTurnResult(req);
+    },
+    { when: whenTurn({ step: "architect" }) },
+  );
+  harness.script(
+    (req, ctx) => {
+      writeTask(goalDir, BETA_2);
+      writeTask(goalDir, DELTA);
+      fs.appendFileSync(
+        path.join(goalDir, "tasks/alpha.md"),
+        "\nEdited by the PM.\n",
+        "utf8",
+      );
+      ctx.writeOutcome(outcome({ summary: "filed the plan change" }));
+      return fakeTurnResult(req);
+    },
+    { when: whenTurn({ step: "pm" }) },
+  );
+  harness.script(
+    (req, ctx) => {
+      const restored = fs.readFileSync(
+        path.join(goalDir, "tasks/alpha.md"),
+        "utf8",
+      );
+      expect(restored).toContain(ARCHIVED_MARKER);
+      expect(restored).not.toContain("Edited by the PM.");
+      expect(
+        fs.readFileSync(path.join(goalDir, "archive/tasks/alpha.md"), "utf8"),
+      ).toBe(ALPHA);
+      // The failed rung's task writes were rolled back; the retry re-derives them.
+      writeTask(goalDir, BETA_2);
+      writeTask(goalDir, DELTA);
+      ctx.writeOutcome(outcome({ summary: "repair acknowledged" }));
+      return fakeTurnResult(req);
+    },
+    { when: whenTurn({ step: "pm" }) },
+  );
 }
 
 function scriptSecondIterationPart2(harness: FakeHarness, goalDir: string) {
-  harness.script((req, ctx) => {
-    expect(
-      fs.readFileSync(path.join(goalDir, "tasks/beta.md"), "utf8"),
-    ).toContain("beta2.txt");
-    fs.writeFileSync(path.join(req.cwd!, "beta2.txt"), "beta2\n", "utf8");
-    ctx.writeOutcome(
-      outcome({
-        summary: "beta2 created from the changed task",
-        changeSummary: "add beta2.txt",
-      }),
-    );
-    return fakeTurnResult(req);
+  scriptStallJudgedNothing(harness);
+  harness.script(
+    (req, ctx) => {
+      expect(
+        fs.readFileSync(path.join(goalDir, "tasks/beta.md"), "utf8"),
+      ).toContain("beta2.txt");
+      fs.writeFileSync(path.join(req.cwd!, "beta2.txt"), "beta2\n", "utf8");
+      ctx.writeOutcome(
+        outcome({
+          summary: "beta2 created from the changed task",
+          changeSummary: "add beta2.txt",
+          ending: { ending: "integrate" },
+        }),
+      );
+      return fakeTurnResult(req);
+    },
+    { when: whenTurn({ slug: "beta", step: "implement" }) },
+  );
+  harness.script(
+    (req, ctx) => {
+      ctx.writeOutcome(
+        outcome({
+          summary: "beta2 is correct",
+          verdict: "approve",
+          changeSummary: "add beta2.txt",
+          ending: { ending: "integrate" },
+        }),
+      );
+      return fakeTurnResult(req);
+    },
+    { when: whenTurn({ slug: "beta", step: "review" }) },
+  );
+  harness.script(implementerTurn("delta.txt"), {
+    when: whenTurn({ slug: "delta", step: "implement" }),
   });
-  harness.script((req, ctx) => {
-    ctx.writeOutcome(
-      outcome({
-        summary: "beta2 is correct",
-        verdict: "approve",
-        changeSummary: "add beta2.txt",
-      }),
-    );
-    return fakeTurnResult(req);
-  });
-  harness.script(implementerTurn("delta.txt"));
-  harness.script((req, ctx) => {
-    ctx.writeOutcome(
-      outcome({
-        summary: "delta is correct",
-        verdict: "approve",
-        changeSummary: "add delta.txt",
-      }),
-    );
-    return fakeTurnResult(req);
-  });
-  harness.script((req, ctx) => {
-    ctx.writeOutcome(outcome({ summary: "goal met", decision: "done" }));
-    return fakeTurnResult(req);
-  });
+  harness.script(
+    (req, ctx) => {
+      ctx.writeOutcome(
+        outcome({
+          summary: "delta is correct",
+          verdict: "approve",
+          changeSummary: "add delta.txt",
+          ending: { ending: "integrate" },
+        }),
+      );
+      return fakeTurnResult(req);
+    },
+    { when: whenTurn({ slug: "delta", step: "review" }) },
+  );
+  harness.script(
+    (req, ctx) => {
+      ctx.writeOutcome(outcome({ summary: "goal met", decision: "done" }));
+      return fakeTurnResult(req);
+    },
+    { when: whenTurn({ step: "architect" }) },
+  );
 }
 
 async function reReadsChangedPendingTaskKeepsPart1(

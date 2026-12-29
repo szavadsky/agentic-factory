@@ -71,6 +71,7 @@ async function settleMergeChecks(
   preexisting: ReadonlySet<string>,
   scratchSlot: number,
   leasePriority: number,
+  mergeNotes?: readonly string[],
 ): Promise<MergeChecksOutcome> {
   const meta = {
     iteration,
@@ -169,6 +170,7 @@ async function settleMergeChecks(
       record.seq,
       undefined,
       scratchSlot,
+      mergeNotes,
     );
     return { kind: "failed" };
   }
@@ -219,6 +221,7 @@ export async function mergeChecks(
     preexisting,
     landing.scratchSlot,
     priority,
+    landing.mergeNotes,
   );
 }
 

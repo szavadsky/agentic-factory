@@ -75,16 +75,23 @@ function registerStandaloneUpscopePart1(): void {
       harness.script((req, ctx) => {
         fs.writeFileSync(path.join(req.cwd!, "solo.txt"), "v1\n", "utf8");
         ctx.writeOutcome(
-          outcome({ summary: "implemented", changeSummary: "add solo.txt" }),
+          outcome({
+            ending: { ending: "integrate" },
+            summary: "implemented",
+            changeSummary: "add solo.txt",
+          }),
         );
         return fakeTurnResult(req);
       });
       harness.script((req, ctx) => {
         ctx.writeOutcome(
           outcome({
+            ending: {
+              ending: "integrate",
+              upscope: "needs an architect: two services, not one",
+            },
             summary: "needs an architect: two services, not one",
             verdict: "approve",
-            upscope: "yes",
             changeSummary: "upscope needed",
           }),
         );
@@ -156,7 +163,11 @@ function registerGateFlakeReRunPart2(): void {
       harness.script((req, ctx) => {
         fs.writeFileSync(path.join(req.cwd!, "task.txt"), "v1\n", "utf8");
         ctx.writeOutcome(
-          outcome({ summary: "v1", changeSummary: "add task.txt" }),
+          outcome({
+            ending: { ending: "integrate" },
+            summary: "v1",
+            changeSummary: "add task.txt",
+          }),
         );
         return fakeTurnResult(req);
       });
@@ -209,7 +220,11 @@ function registerGateFlakeReRunPart3(): void {
       harness.script((req, ctx) => {
         fs.writeFileSync(path.join(req.cwd!, "task.txt"), "v1\n", "utf8");
         ctx.writeOutcome(
-          outcome({ summary: "v1", changeSummary: "add task.txt" }),
+          outcome({
+            ending: { ending: "integrate" },
+            summary: "v1",
+            changeSummary: "add task.txt",
+          }),
         );
         return fakeTurnResult(req);
       });
@@ -217,6 +232,7 @@ function registerGateFlakeReRunPart3(): void {
         (req, ctx) => {
           ctx.writeOutcome(
             outcome({
+              ending: { ending: "integrate" },
               summary: "unit is broken by the task",
               verdict: "changes",
             }),
@@ -230,7 +246,11 @@ function registerGateFlakeReRunPart3(): void {
         fixPrompt = promptWithFolder(req);
         fs.writeFileSync(path.join(req.cwd!, "task.txt"), "v2\n", "utf8");
         ctx.writeOutcome(
-          outcome({ summary: "v2", changeSummary: "update task.txt" }),
+          outcome({
+            ending: { ending: "integrate" },
+            summary: "v2",
+            changeSummary: "update task.txt",
+          }),
         );
         return fakeTurnResult(req);
       });

@@ -9,11 +9,7 @@ import {
 import type { Lease } from "../core/lease-store-types.js";
 import { hostOs } from "../core/os/index.js";
 import type { HostPlatform } from "../core/os/types.js";
-import {
-  AcquireAborted,
-  AcquireTimeoutError,
-  type Semaphores,
-} from "../core/semaphores.js";
+import { AcquireAborted } from "../core/semaphores.js";
 import { TIMING_CONCERNS_PATH_ENV } from "../core/test-durations.js";
 import { errorMessage } from "../core/text.js";
 import { SKIP_EXCEPT_ENV, SKIP_TESTS_ENV, skipListPath } from "./cicd-skip.js";
@@ -39,6 +35,7 @@ import {
   readFlakes,
   readTimingConcerns,
 } from "./gates-capture.js";
+import { GateLeaseWaitError } from "./gate-lease-wait-error.js";
 import { gateCpusEnv } from "./gates-cpus.js";
 import {
   blockingFailures,
@@ -66,6 +63,7 @@ import type {
   FindingSource,
   GateLeaseOptions,
   GateOs,
+  SemaphoreLimits,
 } from "./gates-types.js";
 import { resolveGates } from "./infra.js";
 import type { TestRunConditions } from "./run-conditions-types.js";
@@ -99,12 +97,12 @@ export { GATE_TIMEOUT_SEC, gateOsForPlatform, gateRunWallSec, gateTimeoutSec };
  * Runs one gate holding the semaphores it declares, so a live turn naming the
  * same semaphore finishes first. Names are global: a gate and a turn share one
  * count, whichever layer declared the limit. A run the host failed is repeated
- * alone (`gate-alone`); AcquireTimeoutError means no run happened at all.
+ * alone (`gate-alone`); GateLeaseWaitError means no run happened at all.
  */
 export async function runDeclaredGate(
   cwd: string,
   gate: GateConfig,
-  semaphores?: Semaphores,
+  semaphores?: SemaphoreLimits,
   signal?: AbortSignal,
   skipEnv?: Record<string, string>,
   os?: GateOs,
@@ -365,7 +363,7 @@ export async function runGates(
       );
       results.push(check);
     } catch (error) {
-      if (error instanceof AcquireTimeoutError) {
+      if (error instanceof GateLeaseWaitError) {
         results.push(gateWaitInfraCheck(gate, error));
         continue;
       }

@@ -18,7 +18,12 @@ import {
 } from "../../src/kernel/launch-setup.js";
 import type { LaunchSetup } from "../../src/kernel/launch-setup-types.js";
 import type { RunGoalOptions } from "../../src/kernel/launch-types.js";
-import { killPids, waitDead, waitForPid } from "../helpers/process.js";
+import {
+  killPids,
+  waitDead,
+  waitForCondition,
+  waitForPid,
+} from "../helpers/process.js";
 import { makeTmp, removeTree } from "../helpers/tmp.js";
 
 const SRC = path.resolve(import.meta.dir, "../../src");
@@ -127,8 +132,12 @@ describe("launch ledger reap", () => {
       groups.push(childPid, memberPid);
       const lockPath = getRunLockPath(root, task, { runtimeDir });
       const ledgerPath = launchLedgerPathForLock(lockPath);
-      await Bun.sleep(50);
-      expect(fs.existsSync(ledgerPath)).toBe(true);
+      await waitForCondition(() => {
+        if (!fs.existsSync(ledgerPath)) return false;
+        const line =
+          fs.readFileSync(ledgerPath, "utf8").trim().split("\n").at(-1) ?? "";
+        return line.endsWith("}") && line.includes(`"pgid":${childPid}`);
+      }, "launch ledger entry");
       const entry = JSON.parse(
         fs.readFileSync(ledgerPath, "utf8").trim().split("\n").at(-1) ?? "",
       );

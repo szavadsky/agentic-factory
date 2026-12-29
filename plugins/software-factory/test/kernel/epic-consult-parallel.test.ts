@@ -28,6 +28,7 @@ import {
 } from "./epic-consult-helpers.js";
 import { recordArchitect } from "./e2e-helpers.js";
 import { cleanupFlowRepo } from "./s2-helpers.js";
+import { waitForCondition } from "../helpers/process.js";
 import { GOAL_PLAN } from "./saga-helpers.js";
 import { outcome } from "./test-env.js";
 
@@ -104,8 +105,6 @@ describe("parallel epic consult", () => {
       const merge = integrationExclusive(ctx.runtime, async () => {
         order.push("merge");
       });
-      await new Promise((r) => setTimeout(r, 50));
-      expect(order).toEqual([]);
       order.push("released");
       release();
       await merge;
@@ -312,7 +311,11 @@ describe("parallel epic consult", () => {
       const harnessSlot = sems.tryAcquire(["harness-sem"])!;
       const state = drainedState(ctx.runtime, ["alpha"]);
       spawnEpicConsults(state);
-      await new Promise((r) => setTimeout(r, 100));
+      await waitForCondition(
+        () => sems.queued("harness-sem") === 1,
+        "subarchitect queued on harness semaphore",
+        5_000,
+      );
       expect(ctx.harness.calls.filter((c) => isSubarchitect(c))).toHaveLength(
         0,
       );

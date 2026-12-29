@@ -164,6 +164,7 @@ export async function squashTaskBranches(
     repos.push({ paths, head, ahead });
   }
 
+  const mergeNotes: string[] = [];
   const scratches = new Map<string, string>();
   for (const { paths, head } of repos) {
     scratches.set(
@@ -190,6 +191,7 @@ export async function squashTaskBranches(
         head,
         branch,
         squashed,
+        mergeNotes,
         scratchSlot,
       )
     )
@@ -206,6 +208,7 @@ export async function squashTaskBranches(
         undefined,
         undefined,
         scratchSlot,
+        mergeNotes,
       );
       return { kind: "failed" };
     }
@@ -231,11 +234,12 @@ export async function squashTaskBranches(
         undefined,
         undefined,
         scratchSlot,
+        mergeNotes,
       );
       return { kind: "failed" };
     }
     await removeMergeScratches(runtime, scratchSlot);
-    return { kind: "finish" };
+    return { kind: "finish", ...(mergeNotes.length > 0 ? { mergeNotes } : {}) };
   }
   const refMoves: RefMovePlan[] = squashes.map((squash) => ({
     repoRoot: squash.paths.repoRoot,
@@ -252,6 +256,7 @@ export async function squashTaskBranches(
       refMoves,
       commit: squashes[0]!.commit,
       scratches,
+      ...(mergeNotes.length > 0 ? { mergeNotes } : {}),
     },
   };
 }

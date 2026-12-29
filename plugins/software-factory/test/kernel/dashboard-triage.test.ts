@@ -1,28 +1,14 @@
-import { describe, expect, it } from "bun:test";
+import { expect, it } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
 import yaml from "yaml";
 import { makeTmp } from "../helpers/tmp.js";
 import { offlinePrices } from "../helpers/price-source.js";
 import { recordedConcernId } from "../../src/core/concerns.js";
-import { renderDashboard } from "../../src/kernel/dashboard.js";
 import { holdsDir } from "../../src/kernel/mailbox.js";
 import { createFolderStore, recordDirName } from "../../src/kernel/store.js";
 import { writeStatus } from "../../src/kernel/status.js";
-import type { StatusDocument } from "../../src/kernel/status.js";
 import type { Outcome } from "../../src/kernel/types.js";
-
-const FIXTURE = path.join(
-  import.meta.dir,
-  "..",
-  "fixtures",
-  "dashboard",
-  "status.json",
-);
-
-function fixture(): StatusDocument {
-  return JSON.parse(fs.readFileSync(FIXTURE, "utf8")) as StatusDocument;
-}
 
 function outcome(patch: Partial<Outcome> = {}): Outcome {
   return {
@@ -185,8 +171,8 @@ async function triageFixture(): Promise<TriageFixture> {
 
 interface StoredTriageStatus {
   recordedConcerns: number;
-  openConcerns: { text: string }[];
-  steers: { id: string; state: string }[];
+  openConcerns: { text: string; record?: string }[];
+  steers: { id: string; state: string; answer?: string }[];
   stop?: typeof TRIAGE_STOP;
 }
 
@@ -195,38 +181,6 @@ async function triageStored(store: TriageStore): Promise<StoredTriageStatus> {
     (await store.readFile("status.json"))!,
   ) as StoredTriageStatus;
 }
-
-describe("dashboard triage", () => {
-  it("shows only open non-FYI concerns with their record links", () => {
-    const html = renderDashboard(fixture());
-
-    expect(html).toContain("owner must confirm");
-    expect(html).toContain("Cache invalidation needs &lt;follow-up&gt;");
-    expect(html).toContain('href="records/00001-i1-architect-r1/"');
-    expect(html).toContain('title="c-5f1c0f0a11"');
-    expect(html).not.toContain("FYI: the fixture records an fyi note");
-  });
-
-  it("hides the stop badge for a done or blocked stop", () => {
-    for (const reason of ["done", "blocked"] as const) {
-      const html = renderDashboard({ ...fixture(), stop: { reason } });
-      expect(html).not.toContain('class="badge stop-');
-      expect(html).not.toContain("stopped:");
-    }
-  });
-
-  it("shows each steer's state and answer", () => {
-    const html = renderDashboard(fixture());
-
-    expect(html).toContain('<span class="badge steer-waiting">waiting</span>');
-    expect(html).toContain('<span class="badge steer-routed">routed</span>');
-    expect(html).toContain(
-      '<span class="badge steer-answered">answered</span>',
-    );
-    expect(html).toContain("Filed as &lt;task&gt; &amp; done");
-    expect(html).toContain('href="records/00009-i2-architect-r1/"');
-  });
-});
 
 it("lists the store's open non-FYI concerns with their record links", async () => {
   const found = await triageFixture();
@@ -237,14 +191,24 @@ it("lists the store's open non-FYI concerns with their record links", async () =
       "Open risk <shown>",
     ]);
     expect(stored.recordedConcerns).toBe(5);
-    const html = (await found.store.readFile("dashboard.html"))!;
-    expect(html).toContain("Open risk &lt;shown&gt;");
-    expect(html).toContain("Open debt &lt;shown&gt;");
-    expect(html).not.toContain("FYI note &lt;hidden&gt;");
-    expect(html).not.toContain("Answered risk &lt;gone&gt;");
-    expect(html).not.toContain("Closed hold &lt;gone&gt;");
-    expect(html).not.toContain("Closed debt &lt;gone&gt;");
-    expect(html).toContain(`href="records/${found.architectRecord}/"`);
+    expect(stored.openConcerns.every((concern) => concern.record)).toBe(true);
+    expect(
+      stored.openConcerns.some(
+        (concern) => concern.record === `records/${found.architectRecord}`,
+      ),
+    ).toBe(true);
+    expect(stored.openConcerns.map((concern) => concern.text)).not.toContain(
+      "FYI note <hidden>",
+    );
+    expect(stored.openConcerns.map((concern) => concern.text)).not.toContain(
+      "Answered risk <gone>",
+    );
+    expect(stored.openConcerns.map((concern) => concern.text)).not.toContain(
+      "Closed hold <gone>",
+    );
+    expect(stored.openConcerns.map((concern) => concern.text)).not.toContain(
+      "Closed debt <gone>",
+    );
   } finally {
     fs.rmSync(found.root, { recursive: true, force: true });
   }
@@ -260,16 +224,9 @@ it("shows the mailbox steers with state and answer", async () => {
       ["s-routed", "routed"],
       ["s-waiting", "waiting"],
     ]);
-    const html = (await found.store.readFile("dashboard.html"))!;
-    expect(html).toContain('<span class="badge steer-waiting">waiting</span>');
-    expect(html).toContain(
-      '<span class="badge steer-processed">processed</span>',
-    );
-    expect(html).toContain('<span class="badge steer-routed">routed</span>');
-    expect(html).toContain(
-      '<span class="badge steer-answered">answered</span>',
-    );
-    expect(html).toContain("Filed &lt;as&gt; &amp; done");
+    expect(
+      stored.steers.find((steer) => steer.id === "s-answered")?.answer,
+    ).toBe("Filed <as> & done");
   } finally {
     fs.rmSync(found.root, { recursive: true, force: true });
   }
@@ -279,11 +236,6 @@ it("shows the launch stop reason in the header badge", async () => {
   const found = await triageFixture();
   try {
     expect((await triageStored(found.store)).stop).toEqual(TRIAGE_STOP);
-    const html = (await found.store.readFile("dashboard.html"))!;
-    expect(html).toContain(
-      '<span class="badge stop-infra">stopped: infrastructure stop</span>',
-    );
-    expect(html).toContain(TRIAGE_STOP.cause);
   } finally {
     fs.rmSync(found.root, { recursive: true, force: true });
   }

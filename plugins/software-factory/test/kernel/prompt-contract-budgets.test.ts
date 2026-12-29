@@ -119,8 +119,8 @@ describe("prompt contract: budgets, fields and variants", () => {
   it("fails a field file naming a value some turn is refused, naming both", () => {
     top("initial", "alpha");
     write(
-      "prompts/include/fields/outcome/status.md",
-      "`done`, or upscope on task steps.\n",
+      "prompts/include/fields/outcome/ending.ending.md",
+      '{% if offered contains "integrate" %}`integrate`{% endif %}, or do-not-integrate on last-call reviews.\n',
     );
     write(
       "prompts/include/fields/outcome/verdict.md",
@@ -135,7 +135,7 @@ describe("prompt contract: budgets, fields and variants", () => {
       .map(({ file, message }) => ({ file, message }));
     expect(refused).toEqual(
       [
-        ["status", "upscope"],
+        ["ending.ending", "do-not-integrate"],
         ["qa.verdict", "changes"],
       ].map(([field, value]) => ({
         file: path.join(

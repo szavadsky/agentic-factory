@@ -4,6 +4,8 @@
  * `launch-setup.ts`; the phases in `launch-phases.ts`.
  */
 
+import * as path from "node:path";
+
 import { currentLaunchId } from "../core/seam-marker.js";
 import { hostOs } from "../core/os/index.js";
 import { logger } from "../core/logger.js";
@@ -285,6 +287,7 @@ async function runPreparedLaunch(
       goal: opts.goal,
       goalDir: setup.paths.goalDir,
       recordsDir: setup.paths.recordsDir,
+      sessionsDir: path.join(setup.paths.sessionsDir, opts.goal),
       config: runtime.configs.run.dashboard,
     });
     try {

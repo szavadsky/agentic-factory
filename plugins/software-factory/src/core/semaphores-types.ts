@@ -40,10 +40,3 @@ export interface SlotHold {
   release: Release;
   releaseNames(names: Iterable<string>): void;
 }
-
-/** A per-name snapshot of a timed-out wait: how many were held against the configured max. */
-export interface AcquireTimeoutEntry {
-  name: string;
-  held: number;
-  max: number;
-}

@@ -9,4 +9,6 @@ import type {
 export interface GateLeaseRequest {
   semaphores: LeaseSemaphoreRequest[];
   minimum?: LeaseResourceMinimum;
+  /** The gate's configured wait limit; absent uses the shared default. */
+  waitMs?: number;
 }

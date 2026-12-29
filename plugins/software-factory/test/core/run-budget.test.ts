@@ -226,8 +226,7 @@ describe("shared wait log", () => {
       stopped = true;
       const closed = runWaitsMs(waits);
       expect(closed).toBeGreaterThanOrEqual(150);
-      await Bun.sleep(100);
-      expect(runWaitsMs(waits)).toBe(closed);
+      expect(runWaitsMs(waits, Date.now() + 100)).toBe(closed);
       const phases = fs
         .readFileSync(waits, "utf8")
         .trim()

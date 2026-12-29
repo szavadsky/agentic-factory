@@ -9,12 +9,12 @@ import {
   consoleApi,
   errorCode,
   noJobApi,
-  sandboxApi,
   packageBinaryApi,
   pathApi,
   posixSpawnApi,
   posixTempRoot,
   priorityApi,
+  sandboxApi,
   signalApi,
 } from "./shared.js";
 import type { LockingProcess, Os, OsPrimitives, OsProcess } from "./types.js";

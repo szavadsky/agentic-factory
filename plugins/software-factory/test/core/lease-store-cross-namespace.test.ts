@@ -9,7 +9,11 @@ import {
 } from "../../src/core/lease-store.js";
 import type { LeaseOsProbes } from "../../src/core/lease-store-types.js";
 import { hostOs } from "../../src/core/os/index.js";
-import { readLine, waitFor } from "../helpers/lease-process.js";
+import {
+  readLine,
+  waitFor,
+  waitForExpiryPast,
+} from "../helpers/lease-process.js";
 
 const STORE_MODULE = path.resolve(
   import.meta.dir,
@@ -162,7 +166,7 @@ describe("cross-namespace lease liveness and expiry", () => {
         .waiting,
     ).toHaveLength(0);
 
-    // Release triggers pruneDeadLeases at 1_300, removing the expired waiter.
+    // Release triggers dead-lease pruning at 1_300, removing the expired waiter.
     hostClock = 1_300;
     await holder.release();
     await expect(waiterPromise).rejects.toThrow("vanished while waiting");
@@ -228,18 +232,12 @@ describe("cross-namespace lease liveness and expiry", () => {
 
       // Past the initial expiry (1_100), the live waiter must keep renewing its heartbeat.
       waiterClock = 1_200;
-      const db = new Database(dbPath, { readonly: true });
-      try {
-        db.exec("PRAGMA busy_timeout = 5000");
-        await waitFor(() => {
-          const row = db
-            .query(`SELECT expires_at FROM leases WHERE state = 'waiting'`)
-            .get() as { expires_at: number } | undefined;
-          return (row?.expires_at ?? 0) > 1_100 ? true : undefined;
-        }, "foreign waiter heartbeat renewed");
-      } finally {
-        db.close();
-      }
+      await waitForExpiryPast(
+        dbPath,
+        "waiting",
+        "foreign waiter heartbeat renewed",
+        1_100,
+      );
 
       hostClock = 1_200;
       expect(

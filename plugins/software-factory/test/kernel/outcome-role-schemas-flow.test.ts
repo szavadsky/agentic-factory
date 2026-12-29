@@ -29,6 +29,7 @@ describe("per-role outcome schemas: flow, upscope, and pre-change derive", () =>
               fs.writeFileSync(path.join(req.cwd!, "a.txt"), "v1\n", "utf8");
               ctx.writeOutcome(
                 outcome({
+                  ending: { ending: "integrate" },
                   summary: "implemented",
                   changeSummary: "add a.txt",
                   decision: "continue",
@@ -38,6 +39,7 @@ describe("per-role outcome schemas: flow, upscope, and pre-change derive", () =>
               repairPrompt = promptWithFolder(req);
               ctx.writeOutcome(
                 outcome({
+                  ending: { ending: "integrate" },
                   summary: "implemented cleanly",
                   changeSummary: "add a.txt",
                 }),
@@ -54,6 +56,7 @@ describe("per-role outcome schemas: flow, upscope, and pre-change derive", () =>
           (req, ctx) => {
             ctx.writeOutcome(
               outcome({
+                ending: { ending: "integrate" },
                 summary: "qa ok",
                 qa: { verdict: "accept", findings: [] },
               }),
@@ -66,6 +69,7 @@ describe("per-role outcome schemas: flow, upscope, and pre-change derive", () =>
           (req, ctx) => {
             ctx.writeOutcome(
               outcome({
+                ending: { ending: "integrate" },
                 summary: "approved",
                 verdict: "approve",
                 changeSummary: "add a.txt",
@@ -98,9 +102,12 @@ describe("per-role outcome schemas: flow, upscope, and pre-change derive", () =>
             step: "qa",
             tree: "t1",
             outcome: outcome({
+              ending: {
+                ending: "integrate",
+                upscope: "needs bigger design",
+              },
               summary: "needs bigger design",
               qa: { verdict: "accept", findings: [] },
-              upscope: "yes",
             }),
           }),
         ],
@@ -142,9 +149,12 @@ describe("per-role outcome schemas: flow, upscope, and pre-change derive", () =>
             slug: "t-adj",
             step: "adjudicate",
             outcome: outcome({
+              ending: {
+                ending: "integrate",
+                upscope: "adjudicator sees upscope",
+              },
               summary: "adjudicator sees upscope",
               verdict: "approve",
-              upscope: "yes",
             }),
           }),
         ],
@@ -158,7 +168,7 @@ describe("per-role outcome schemas: flow, upscope, and pre-change derive", () =>
       const qaFile = writeFile(
         root,
         "qa/outcome.yaml",
-        "status: done\nsummary: too broad\nqa:\n  verdict: accept\n  findings: []\nupscope: yes\n",
+        "ending:\n  ending: integrate\n  upscope: too broad\nsummary: too broad\nqa:\n  verdict: accept\n  findings: []\n",
       );
       expect(
         (await validateFile(qaFile, { step: "qa", repo: root })).findings,
