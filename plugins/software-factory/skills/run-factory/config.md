@@ -26,6 +26,8 @@ gates:
     command: ./scripts/integration-tests
     format: { ctrf: reports/ctrf.json }        # standard test report
     semaphores: [integration]                  # semaphores held for the whole command
+    minimum: { cpuPercent: 25, memoryMb: 1536 } # optional; free resources the run needs
+    waitSec: 1800                              # optional; longest wait for both
     env: { TMPDIR: .cache/gate }               # per-worktree scratch directory
 semaphores:
   - { name: integration, max: 1 }              # named limits shared by gates and turns
@@ -43,8 +45,13 @@ commitMessageTemplate: 'ABCD {{taskSlug}}: {{taskShortDescription}}\n\n{{shortAg
   creates and exports absolute, so two worktrees never share one; an absolute
   value passes to the command as written; config validation never fails on an
   env value. Mechanical commits exclude the relative directories.
-- Gate runs in different worktrees run in parallel. A gate waits only for the
-  semaphores it names in `semaphores`, and a gate that names none never waits.
+- Gate runs in different worktrees run in parallel. A gate waits only for its
+  lease: one permit of each semaphore it names in `semaphores` plus the free
+  resources in `minimum` (`{ cores, memoryMb, cpuPercent }`), granted together
+  across every launch, agent and person on the machine, highest dispatch rank
+  first ([leases.md](leases.md)). A gate that names neither never waits. The
+  wait never counts against `timeoutSec`; past `waitSec` (default 3600) it is an
+  infrastructure fault, never a red gate.
 - `format` names the report the command writes (`junit`, `ctrf` or `sarif`);
   the verdict is the command's exit code plus timeout, plus error findings
   inside a well-formed report (`junit`, `ctrf` and `sarif` alike — a runner
