@@ -18,6 +18,8 @@ function proc(pid: number, ppid: number, pgid: number): OsProcess {
   return { pid, ppid, pgid };
 }
 
+// Fake pids must be above any pid a host hands out (Linux caps at 4194304): the
+// reaper spares the group holding the test process's own pid.
 /**
  * Replaces the host process table with a fake one. Start tokens are only
  * reported while the pid is in the table; `killGroup` records signals and
@@ -346,26 +348,26 @@ describe("launch ledger member continuity", () => {
   });
 
   it("anchors the group SIGKILL on a verified member even when the leader pid is reused during grace", () => {
-    const leader = proc(4301, 1, 4301);
-    const member = proc(4302, 4301, 4301);
+    const leader = proc(5004301, 1, 5004301);
+    const member = proc(5004302, 5004301, 5004301);
     const { lockPath, ledgerPath } = writeLedger(
       "ledger-member-reused-leader",
       {
-        pgid: 4301,
+        pgid: 5004301,
         startTime: "leader-token",
       },
     );
     const fake = fakeLedgerTable(
       [leader, member],
       new Map([
-        [4301, "leader-token"],
-        [4302, "member-token"],
+        [5004301, "leader-token"],
+        [5004302, "member-token"],
       ]),
     );
     fake.onKill((_pgid, signal) => {
       if (signal === "SIGTERM") {
-        fake.set([proc(4301, 1, 4301), member]);
-        fake.setToken(4301, "replacement");
+        fake.set([proc(5004301, 1, 5004301), member]);
+        fake.setToken(5004301, "replacement");
       } else fake.set([]);
     });
     try {
@@ -374,30 +376,30 @@ describe("launch ledger member continuity", () => {
       fake.restore();
     }
     expect(fake.signals).toEqual([
-      [4301, "SIGTERM"],
-      [4301, "SIGKILL"],
+      [5004301, "SIGTERM"],
+      [5004301, "SIGKILL"],
     ]);
     expect(fs.existsSync(ledgerPath)).toBe(false);
   });
 
   it("keeps the ledger when member proof is unreadable at SIGKILL", () => {
-    const leader = proc(4401, 1, 4401);
-    const member = proc(4402, 4401, 4401);
+    const leader = proc(5004401, 1, 5004401);
+    const member = proc(5004402, 5004401, 5004401);
     const { lockPath, ledgerPath } = writeLedger("ledger-member-unreadable", {
-      pgid: 4401,
+      pgid: 5004401,
       startTime: "leader-token",
     });
     const fake = fakeLedgerTable(
       [leader, member],
       new Map([
-        [4401, "leader-token"],
-        [4402, "member-token"],
+        [5004401, "leader-token"],
+        [5004402, "member-token"],
       ]),
     );
     fake.onKill((_pgid, signal) => {
       if (signal === "SIGTERM") {
         fake.set([member]);
-        fake.setToken(4402, undefined);
+        fake.setToken(5004402, undefined);
       }
     });
     try {
@@ -407,22 +409,22 @@ describe("launch ledger member continuity", () => {
     } finally {
       fake.restore();
     }
-    expect(fake.signals).toEqual([[4401, "SIGTERM"]]);
+    expect(fake.signals).toEqual([[5004401, "SIGTERM"]]);
     expect(fs.existsSync(ledgerPath)).toBe(true);
   });
 
   it("keeps the ledger when SIGKILL leaves the group alive", () => {
-    const leader = proc(4501, 1, 4501);
-    const member = proc(4502, 4501, 4501);
+    const leader = proc(5004501, 1, 5004501);
+    const member = proc(5004502, 5004501, 5004501);
     const { lockPath, ledgerPath } = writeLedger("ledger-kill-survivor", {
-      pgid: 4501,
+      pgid: 5004501,
       startTime: "leader-token",
     });
     const fake = fakeLedgerTable(
       [leader, member],
       new Map([
-        [4501, "leader-token"],
-        [4502, "member-token"],
+        [5004501, "leader-token"],
+        [5004502, "member-token"],
       ]),
     );
     fake.onKill((_pgid, signal) => {
@@ -436,24 +438,24 @@ describe("launch ledger member continuity", () => {
       fake.restore();
     }
     expect(fake.signals).toEqual([
-      [4501, "SIGTERM"],
-      [4501, "SIGKILL"],
+      [5004501, "SIGTERM"],
+      [5004501, "SIGKILL"],
     ]);
     expect(fs.existsSync(ledgerPath)).toBe(true);
   });
 
   it("keeps takeover unresolved when ledger removal fails after a verified stop", () => {
-    const leader = proc(4601, 1, 4601);
-    const member = proc(4602, 4601, 4601);
+    const leader = proc(5004601, 1, 5004601);
+    const member = proc(5004602, 5004601, 5004601);
     const { lockPath, ledgerPath } = writeLedger("ledger-removal-failure", {
-      pgid: 4601,
+      pgid: 5004601,
       startTime: "leader-token",
     });
     const fake = fakeLedgerTable(
       [leader, member],
       new Map([
-        [4601, "leader-token"],
-        [4602, "member-token"],
+        [5004601, "leader-token"],
+        [5004602, "member-token"],
       ]),
     );
     fake.onKill((_pgid, signal) => {
@@ -472,8 +474,8 @@ describe("launch ledger member continuity", () => {
       fake.restore();
     }
     expect(fake.signals).toEqual([
-      [4601, "SIGTERM"],
-      [4601, "SIGKILL"],
+      [5004601, "SIGTERM"],
+      [5004601, "SIGKILL"],
     ]);
     expect(fs.existsSync(ledgerPath)).toBe(true);
   });
