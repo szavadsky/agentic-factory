@@ -124,7 +124,10 @@ async function retryAfterFix(opts: ApplyOptions): Promise<HandlingResult> {
       },
     };
   }
-  const fresh = await runGates(opts.runtime, opts.worktree, { only: names });
+  const fresh = await runGates(opts.runtime, opts.worktree, {
+    only: names,
+    leasePriority: opts.leasePriority,
+  });
   markInfraGates(fresh);
   const byName = new Map(fresh.map((check) => [check.name, check]));
   const checks = opts.checks.flatMap((check) => {

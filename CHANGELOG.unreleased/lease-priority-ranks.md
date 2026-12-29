@@ -1,0 +1,1 @@
+Leases queue by kernel dispatch rank (CI/CD repair, started flows deeper first, unstarted merge-side continuations then plan order, unranked default, background tester); the kernel exports the rank as FACTORY_LEASE_PRIORITY to gates and agent turns, and the library and CLI use it as the default while explicit priorities win.

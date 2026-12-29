@@ -83,7 +83,6 @@ export async function acquireRunGateLease(options: {
       {
         semaphores: request.semaphores,
         ...(request.minimum !== undefined ? { minimum: request.minimum } : {}),
-        priority: 0,
         waitLimitMs: testsGateWaitMs(process.env),
       },
       {

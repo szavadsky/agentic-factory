@@ -13,6 +13,7 @@ import {
 } from "./flow-context.js";
 import { redGateCause, runTaskGates } from "./flow-gates.js";
 import { taskMeta } from "./flow-meta.js";
+import { taskLeasePriority } from "./next.js";
 import type { TaskActionResult } from "./flow-state.js";
 import {
   branchSyncDue,
@@ -153,6 +154,7 @@ export async function handleStepResult(
     task,
     step,
     flow,
+    state,
     meta,
     worktree,
     preexisting,
@@ -384,6 +386,7 @@ async function settleGates(
   task: TaskFile,
   step: FlowStep,
   flow: FlowDefinition,
+  state: TaskState,
   meta: TaskMeta,
   worktree: string,
   preexisting: ReadonlySet<string>,
@@ -418,6 +421,10 @@ async function settleGates(
     worktree,
     preexisting,
     prior,
+    taskLeasePriority(
+      { ...state, started: true, phase: "checks" },
+      runtime.configs.process.flows,
+    ),
   );
   if (gated.infra) return { infra: gated.infra };
   if (gated.cancelled) return { cancelled: true };

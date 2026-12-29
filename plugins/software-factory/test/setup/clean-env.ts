@@ -383,7 +383,6 @@ async function admitRawRun(): Promise<void> {
       {
         semaphores: gateRequest.semaphores,
         minimum: { memoryMb: 384 },
-        priority: 0,
         waitLimitMs: testsGateWaitMs(process.env),
       },
       {

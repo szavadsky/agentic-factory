@@ -1,5 +1,9 @@
 /** One tier call: its quota pool, semaphore, harness dispatch and probe/quota settling. */
 
+import {
+  LEASE_PRIORITY_ENV,
+  resolveLeasePriority,
+} from "../../core/lease-priority.js";
 import { reapSeamStrays } from "../../core/seam-processes.js";
 import type { Release } from "../../core/semaphores-types.js";
 import type { PoolLatch, SessionRef, TurnResult } from "../../harness/types.js";
@@ -83,6 +87,11 @@ async function runChainTier(
         ...(current ? { session: current } : {}),
         outcomePath,
         ...(spec.waitsPath ? { waitsPath: spec.waitsPath } : {}),
+        env: {
+          [LEASE_PRIORITY_ENV]: String(
+            resolveLeasePriority(spec.leasePriority),
+          ),
+        },
         timeouts,
         opaque: tier.opaque,
         pool: tierPool(runtime, tier, call),

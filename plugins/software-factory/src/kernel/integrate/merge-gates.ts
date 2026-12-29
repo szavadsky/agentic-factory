@@ -2,6 +2,7 @@
 
 import { ensureWorktreeSetup } from "../../core/checks/setup.js";
 import type { CheckResult } from "../../core/checks/types.js";
+import { resolveLeasePriority } from "../../core/lease-priority.js";
 import { makeCause } from "../cause.js";
 import { clearFaultTarget, setupFaultTarget } from "../fault-policy.js";
 import {
@@ -69,6 +70,7 @@ async function settleMergeChecks(
   mergedTree: string,
   preexisting: ReadonlySet<string>,
   scratchSlot: number,
+  leasePriority: number,
 ): Promise<MergeChecksOutcome> {
   const meta = {
     iteration,
@@ -84,6 +86,7 @@ async function settleMergeChecks(
     ran = await runGates(runtime, gateCwd, {
       ...fastTierOnly(runtime),
       owner: task.slug,
+      leasePriority,
     });
     markInfraGates(ran);
     const recovered = await recoverDiskFullChecks(
@@ -95,6 +98,7 @@ async function settleMergeChecks(
           ...fastTierOnly(runtime),
           only: targets,
           owner: task.slug,
+          leasePriority,
         }),
     );
     ran = recovered.checks;
@@ -121,6 +125,7 @@ async function settleMergeChecks(
       mergedTree,
       ran,
       preexisting,
+      leasePriority,
     );
     adjudicated = await adjudicateInfraChecks(
       runtime,
@@ -129,7 +134,7 @@ async function settleMergeChecks(
       gateCwd,
       ran,
       preexisting,
-      { slug: task.slug, round, lock: false },
+      { slug: task.slug, round, lock: false, leasePriority },
     );
     ran = adjudicated.checks;
     record = await finishChecks(gate, ran, {
@@ -179,7 +184,9 @@ export async function mergeChecks(
   landing: MergePlan,
   records: StepRecord[],
   preexisting: ReadonlySet<string>,
+  leasePriority?: number,
 ): Promise<MergeChecksOutcome> {
+  const priority = resolveLeasePriority(leasePriority);
   const scratchByRepo = new Map(landing.scratches);
   const mergedTree = await mergeTreeTuple(runtime, scratchByRepo);
   const judged = judgedMergeChecks(records, task.slug, mergedTree, preexisting);
@@ -211,6 +218,7 @@ export async function mergeChecks(
     mergedTree,
     preexisting,
     landing.scratchSlot,
+    priority,
   );
 }
 
@@ -230,11 +238,15 @@ async function rerunMergeGates(
   tree: string,
   checks: CheckResult[],
   preexisting: ReadonlySet<string>,
+  leasePriority: number,
 ): Promise<CheckResult[]> {
   const targets = new Set(
     mergeGateFailures(checks, preexisting)
       .filter((check) => !isInfraCheck(check))
       .map((check) => check.name),
   );
-  return rerunGateSubset(runtime, gateCwd, tree, checks, targets, { meta });
+  return rerunGateSubset(runtime, gateCwd, tree, checks, targets, {
+    meta,
+    leasePriority,
+  });
 }

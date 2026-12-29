@@ -1,6 +1,7 @@
 /** The agent turn entry point. */
 
 import fs from "node:fs";
+import { resolveLeasePriority } from "../../core/lease-priority.js";
 import { createRunWaitLog } from "../../core/run-budget.js";
 import { maybeReloadConfigs } from "../config-reload.js";
 import { undescribedFieldFiles } from "../field-descriptions.js";
@@ -28,10 +29,13 @@ export async function runAgentTurn(
   runtime: KernelRuntime,
   spec: AgentTurnSpec,
 ): Promise<AgentTurnResult> {
-  const effective =
-    spec.waitSignal === undefined && runtime.signals !== undefined
-      ? { ...spec, waitSignal: runtime.signals.signal }
-      : spec;
+  const effective: AgentTurnSpec = {
+    ...spec,
+    leasePriority: resolveLeasePriority(spec.leasePriority),
+    ...(spec.waitSignal === undefined && runtime.signals !== undefined
+      ? { waitSignal: runtime.signals.signal }
+      : {}),
+  };
   // The launch log's turn boundaries: the start line before dispatch, the end
   // line once the turn settles, errors included, so a silent log means a dead
   // launch and never a quiet turn.

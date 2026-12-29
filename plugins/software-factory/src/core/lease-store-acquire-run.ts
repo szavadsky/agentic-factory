@@ -41,7 +41,7 @@ type AcquireSetup = {
     heartbeatTtlMs: number | undefined;
     onLeaseLost: ((error: LeaseLostError) => void) | undefined;
   };
-  request: LeaseRequest;
+  request: LeaseRequest & { priority: number };
   semaphores: readonly NormalizedSemaphore[];
   ownerStartTime: string | undefined;
   ownerBootId: string | undefined;

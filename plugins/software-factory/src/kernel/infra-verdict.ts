@@ -184,10 +184,14 @@ export async function rerunGateSubset(
       round: number;
       architect?: string;
     };
+    leasePriority?: number;
   } = {},
 ): Promise<CheckResult[]> {
   if (targets.size === 0) return checks;
-  const rerun = await runGates(runtime, cwd, { only: targets });
+  const rerun = await runGates(runtime, cwd, {
+    only: targets,
+    leasePriority: opts.leasePriority,
+  });
   markInfraGates(rerun);
   const fresh = new Map(rerun.map((check) => [check.name, check]));
   const flipped = checks.filter((check) => {
@@ -291,6 +295,7 @@ async function settleInfraOutcome(
   red: CheckResult[],
   preexisting: ReadonlySet<string>,
   slug?: string,
+  leasePriority?: number,
 ): Promise<InfraAdjudicationResult> {
   if (outcome.kind === "cancelled") {
     return { checks, cancelled: true };
@@ -314,6 +319,7 @@ async function settleInfraOutcome(
     red,
     incident: outcome.incident,
     preexisting,
+    leasePriority,
   });
   return {
     checks: handled.checks,
@@ -335,7 +341,12 @@ export async function adjudicateInfraChecks(
   worktree: string,
   checks: CheckResult[],
   preexisting: ReadonlySet<string>,
-  opts: { slug?: string; round?: number; lock: boolean },
+  opts: {
+    slug?: string;
+    round?: number;
+    lock: boolean;
+    leasePriority?: number;
+  },
 ): Promise<InfraAdjudicationResult> {
   const red = newGateFailures(checks, preexisting);
   const stopped = hasStopFile(runtime);
@@ -363,6 +374,7 @@ export async function adjudicateInfraChecks(
         red,
         preexisting,
         opts.slug,
+        opts.leasePriority,
       );
     }
     dropHostVerdictsExcept(runtime, fingerprint);
@@ -401,6 +413,7 @@ export async function adjudicateInfraChecks(
       red,
       preexisting,
       opts.slug,
+      opts.leasePriority,
     );
   }
   const evidence = formatIncidentEvidence(runtime, source, worktree, red, opts);
@@ -421,6 +434,7 @@ export async function adjudicateInfraChecks(
     red,
     preexisting,
     opts.slug,
+    opts.leasePriority,
   );
 }
 

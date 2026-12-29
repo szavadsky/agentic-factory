@@ -5,6 +5,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { makeLaunchScratchDir } from "../core/launch-scratch.js";
+import { LEASE_PRIORITY_ENV } from "../core/lease-priority.js";
 import { hostOs } from "../core/os/index.js";
 import type { HostPlatform } from "../core/os/types.js";
 import { runProcess } from "../core/proc.js";
@@ -35,6 +36,7 @@ import type {
   DevPipelineError,
 } from "./dev-cicd-types.js";
 import type { GateFailureIdentity } from "./gate-identity-ledger.js";
+import { REPAIR_LEASE_PRIORITY } from "./next.js";
 import type { GateConfig, KernelRuntime, OpenDevCicdConcern } from "./types.js";
 import type { CicdConcernKind } from "./types/outcome.js";
 
@@ -430,6 +432,7 @@ async function runFocusedTests(
       env: {
         FACTORY_JUNIT_PATH: path.join(tmp, "junit.xml"),
         [RUN_WAITS_PATH_ENV]: waitsPath,
+        [LEASE_PRIORITY_ENV]: String(REPAIR_LEASE_PRIORITY),
       },
       budget: {
         limitMs: Math.round(effectiveTimeoutSec * 1000),

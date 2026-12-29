@@ -2,6 +2,10 @@ import fs from "node:fs";
 import type { Finding, FindingOverflow } from "../core/checks/findings.js";
 import type { CheckAttribution, CheckResult } from "../core/checks/types.js";
 import { fingerprintText } from "../core/fingerprint.js";
+import {
+  LEASE_PRIORITY_ENV,
+  resolveLeasePriority,
+} from "../core/lease-priority.js";
 import type { Lease } from "../core/lease-store-types.js";
 import { hostOs } from "../core/os/index.js";
 import type { HostPlatform } from "../core/os/types.js";
@@ -106,6 +110,7 @@ export async function runDeclaredGate(
   os?: GateOs,
   waitMs?: number,
   leaseOptions?: GateLeaseOptions,
+  leasePriority?: number,
 ): Promise<DeclaredGateRun> {
   const leaseOpts =
     typeof leaseOptions === "string"
@@ -114,6 +119,7 @@ export async function runDeclaredGate(
           scope: scopeFromDeclaredIn(leaseOptions, cwd),
         }
       : leaseOptions;
+  const priority = resolveLeasePriority(leasePriority);
   return runGateHolding(
     gate,
     semaphores,
@@ -122,11 +128,13 @@ export async function runDeclaredGate(
     (lease, gateSignal) => {
       const env = {
         ...gateCpusEnv(gate.semaphores ?? [], semaphores, gate.minimum),
+        [LEASE_PRIORITY_ENV]: String(priority),
         ...(skipEnv ?? {}),
       };
       return runGateUnheld(cwd, gate, env, gateSignal, os, lease);
     },
     leaseOpts,
+    priority,
   );
 }
 
@@ -314,6 +322,8 @@ export async function runGates(
     owner?: string;
     /** The platform the gates run under; absent reads the host's. */
     platform?: HostPlatform;
+    /** Priority for acquiring gate leases; absent uses the default. */
+    leasePriority?: number;
   } = {},
 ): Promise<CheckResult[]> {
   const results: CheckResult[] = [];
@@ -332,6 +342,7 @@ export async function runGates(
     resolve: (name) =>
       configuredSemaphoreLease(name, runtime.configs, runtime.paths.repoRoot),
   };
+  const priority = resolveLeasePriority(opts.leasePriority);
   for (const gate of gates) {
     if (opts.signal?.aborted) break;
     const leaseOptions =
@@ -350,6 +361,7 @@ export async function runGates(
         gateOsForPlatform(opts.platform),
         undefined,
         leaseOptions,
+        priority,
       );
       results.push(check);
     } catch (error) {

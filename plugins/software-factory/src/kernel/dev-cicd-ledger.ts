@@ -36,6 +36,7 @@ import {
   UNIDENTIFIED_GATE_FAILURE,
 } from "./gates.js";
 import { resolveGates } from "./infra.js";
+import { REPAIR_LEASE_PRIORITY } from "./next.js";
 import { scriptMeta } from "./record.js";
 import { fastGates } from "./slow-fast.js";
 import { recordDirName } from "./store.js";
@@ -387,6 +388,7 @@ export async function runDeclaredTestsGate(
   const checks = await runGates(runtime, worktree, {
     only: new Set([gate.id]),
     platform: opts.platform,
+    leasePriority: REPAIR_LEASE_PRIORITY,
   });
   const elapsedMs = performance.now() - startedAt;
   const infra = checks.find(
