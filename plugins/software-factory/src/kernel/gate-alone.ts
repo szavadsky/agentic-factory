@@ -53,6 +53,23 @@ function aloneCheck(check: CheckResult, first: GateFirstRun): CheckResult {
   };
 }
 
+/** The kernel's own lease waits join the command's queue time, apart from its run time. */
+function withQueueWait(
+  run: DeclaredGateRun,
+  queuedMs: number,
+): DeclaredGateRun {
+  if (queuedMs === 0) return run;
+  const details = detailsOf(run.check);
+  const waited = (details?.gateQueueWaitMs as number | undefined) ?? 0;
+  return {
+    ...run,
+    check: {
+      ...run.check,
+      details: { ...details, gateQueueWaitMs: waited + queuedMs },
+    },
+  };
+}
+
 /** Keeps a host-faulted first run when the alone run could not get every permit. */
 function aloneRefusedResult(
   first: DeclaredGateRun,
@@ -233,7 +250,8 @@ async function acquireGateLease(
 
 /**
  * Runs `run` under the gate's lease, and once more holding every permit of its
- * semaphores when the host failed the first run. A first run that cannot be
+ * semaphores (one an outer lease already holds stays covered) when the host
+ * failed the first run. A first run that cannot be
  * repeated alone keeps its own result; a gate that never ran rejects with
  * GateLeaseWaitError. `waitMs` overrides the gate's configured wait limit.
  */
@@ -248,6 +266,7 @@ export async function runGateHolding(
 ): Promise<DeclaredGateRun> {
   const priority = resolveLeasePriority(leasePriority);
   const leaseRequest = gateLeaseFor(gate, semaphores, leaseOptions);
+  let queuedMs = 0;
   const holding = async (
     request: GateLeaseRequest,
   ): Promise<DeclaredGateRun> => {
@@ -282,6 +301,7 @@ export async function runGateHolding(
       }
       if (signal?.aborted) throw new AcquireAborted();
       if (lost !== undefined) return leaseLostRun(gate, lost);
+      queuedMs += lease?.waitMs ?? 0;
       const result = await run(lease, controller.signal);
       return lost !== undefined ? leaseLostRun(gate, lost, result) : result;
     } finally {
@@ -291,7 +311,8 @@ export async function runGateHolding(
   };
 
   const first = await holding(leaseRequest);
-  if (!hostFault(first.res) || signal?.aborted) return first;
+  if (!hostFault(first.res) || signal?.aborted)
+    return withQueueWait(first, queuedMs);
   const { summary, output, details } = first.check;
   const fault: GateFirstRun = { summary, output, ...gateLoadOf(details) };
 
@@ -307,7 +328,10 @@ export async function runGateHolding(
     });
   } catch (error) {
     if (!(error instanceof GateLeaseWaitError)) throw error;
-    return aloneRefusedResult(first, error);
+    return withQueueWait(aloneRefusedResult(first, error), queuedMs);
   }
-  return { res: alone.res, check: aloneCheck(alone.check, fault) };
+  return withQueueWait(
+    { res: alone.res, check: aloneCheck(alone.check, fault) },
+    queuedMs,
+  );
 }

@@ -80,6 +80,7 @@ export type Stop =
    * its `remedy`; the relaunch prompt tells the task what to change.
    * `unavailable` means the turn never reached a harness: its alias had no live
    * tier, and `details` names the exhausted pools and their stored resets.
+   * `lease-wait` means lease admission expired before the turn was dispatched.
    * `killed` is an acpx child that died from an outside SIGINT (exit 130, no
    * signal) with no result; `evidence` holds what the factory could capture.
    */
@@ -94,6 +95,7 @@ export type Stop =
         | "overflow"
         | "timeout"
         | "unavailable"
+        | "lease-wait"
         // Only in records of earlier releases; an empty turn now stops as "rate".
         | "glitch"
         | "protocol"

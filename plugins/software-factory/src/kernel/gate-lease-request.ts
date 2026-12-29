@@ -3,7 +3,9 @@
 import { hasResourceMinimum } from "../core/lease-resources.js";
 import type { LeaseSemaphoreRequest } from "../core/lease-store-types.js";
 import type { GateLeaseRequest } from "./gate-lease-request-types.js";
+import type { SemaphoreLimits } from "./gates-types.js";
 import { configuredSemaphoreLease } from "./semaphore-leases.js";
+import { semaphoresFor } from "./semaphores.js";
 import type { ConfigBundle } from "./types.js";
 
 export type { GateLeaseRequest } from "./gate-lease-request-types.js";
@@ -31,4 +33,18 @@ export function gateLeaseRequest(
     ...(hasResourceMinimum(gate.minimum) ? { minimum: gate.minimum } : {}),
     ...(gate.waitSec !== undefined ? { waitMs: gate.waitSec * 1000 } : {}),
   };
+}
+
+/** The gates' semaphore maxima read once: a config reload retunes the live pool in place. */
+export function gateLimitSnapshot(
+  configs: ConfigBundle,
+  gates: readonly { semaphores?: readonly string[] }[],
+): SemaphoreLimits {
+  const pool = semaphoresFor(configs);
+  const maxima = new Map(
+    gates
+      .flatMap((gate) => gate.semaphores ?? [])
+      .map((name) => [name, pool.limit(name)]),
+  );
+  return { limit: (name) => maxima.get(name) };
 }

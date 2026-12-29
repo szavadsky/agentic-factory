@@ -186,6 +186,7 @@
                       "overflow",
                       "timeout",
                       "unavailable",
+                      "lease-wait",
                       "glitch",
                       "protocol",
                       "killed"
@@ -538,6 +539,7 @@
                 "overflow",
                 "timeout",
                 "unavailable",
+                "lease-wait",
                 "glitch",
                 "protocol",
                 "killed"

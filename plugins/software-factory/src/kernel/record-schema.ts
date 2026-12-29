@@ -78,6 +78,7 @@ const stopSchema = z.discriminatedUnion("kind", [
       "overflow",
       "timeout",
       "unavailable",
+      "lease-wait",
       "glitch",
       "protocol",
       "killed",

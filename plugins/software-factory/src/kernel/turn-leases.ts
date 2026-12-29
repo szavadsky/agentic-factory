@@ -1,13 +1,22 @@
 /** Machine-wide lease requests and acquisition for kernel turns and script work. */
+import { resolveLeasePriority } from "../core/lease-priority.js";
 import { currentLeaseTokens } from "../core/lease-context.js";
-import { acquireLease } from "../core/lease-store.js";
-import { MACHINE_LEASE_SCOPE } from "../core/lease-store-queue.js";
+import {
+  acquireLease,
+  LeaseAbortedError,
+  LeaseWaitTimeoutError,
+} from "../core/lease-store.js";
 import type {
   Lease,
   LeaseSemaphoreRequest,
 } from "../core/lease-store-types.js";
+import { logger } from "../core/logger.js";
+import { AcquireAborted } from "../core/semaphores.js";
+import type { Release } from "../core/semaphores-types.js";
 import { configuredSemaphoreLease } from "./semaphore-leases.js";
-import { mergeSemaphoreDeclarations } from "./semaphores.js";
+import { scriptSemaphoreNames } from "./semaphores.js";
+import { acquireScriptSlot, releaseSlot } from "./turn-slots.js";
+import type { TaskActionResult } from "./flow-types.js";
 import type { TurnLeaseOptions } from "./turn-leases-types.js";
 import type { KernelRuntime } from "./types.js";
 
@@ -22,27 +31,9 @@ export function turnLeaseRequests(
   const repoRoot =
     runtime.paths?.repoRoot ?? runtime.target?.root ?? process.cwd();
   const requests: LeaseSemaphoreRequest[] = [];
-  let implicit: ReturnType<typeof mergeSemaphoreDeclarations> | undefined;
   for (const name of [...new Set(names)].sort()) {
     const declared = configuredSemaphoreLease(name, runtime.configs, repoRoot);
-    if (declared !== undefined) {
-      requests.push(declared);
-      continue;
-    }
-    implicit ??= mergeSemaphoreDeclarations(runtime.configs);
-    const declaration = implicit.declarations.find(
-      (entry) => entry.name === name,
-    );
-    if (declaration === undefined) continue;
-    requests.push({
-      name: declaration.name,
-      max: declaration.max,
-      declaredIn: runtime.configs.files?.run ?? ".factory/run.yaml",
-      scope: MACHINE_LEASE_SCOPE,
-      ...(declaration.backpressure && declaration.backpressure.length > 0
-        ? { backpressure: declaration.backpressure }
-        : {}),
-    });
+    if (declared !== undefined) requests.push(declared);
   }
   return requests;
 }
@@ -59,11 +50,13 @@ export async function acquireTurnLease(
   return acquireLease(
     {
       semaphores: requests,
-      priority: 0,
+      priority: resolveLeasePriority(options.priority),
       waitLimitMs: options.waitMs ?? TURN_LEASE_WAIT_MS,
     },
     {
       writeLeaseFile: true,
+      onLeaseLost: (error) =>
+        logger.warn(`[factory] ${error.message}; continuing work`),
       ...(options.signal !== undefined ? { signal: options.signal } : {}),
       ...(options.waitsPath !== undefined
         ? { waitsPath: options.waitsPath }
@@ -71,4 +64,45 @@ export async function acquireTurnLease(
       ...(outerTokens.length > 0 ? { outerTokens: [...outerTokens] } : {}),
     },
   );
+}
+
+export function scriptAdmissionFailure(
+  error: unknown,
+): TaskActionResult | undefined {
+  if (error instanceof AcquireAborted || error instanceof LeaseAbortedError)
+    return { cancelled: true };
+  if (error instanceof LeaseWaitTimeoutError)
+    return { infra: { cause: "lease-wait", details: error.message } };
+  return undefined;
+}
+
+export async function acquireScriptLease(
+  runtime: KernelRuntime,
+  options: TurnLeaseOptions,
+  script?: Release,
+  notify?: () => void,
+): Promise<{ lease: Lease | undefined; release: Release }> {
+  const names = scriptSemaphoreNames(runtime.configs);
+  const local = script ?? (await acquireScriptSlot(runtime, options.signal));
+  try {
+    if (options.signal?.aborted) throw new AcquireAborted();
+    const lease = await acquireTurnLease(runtime, names, options);
+    if (options.signal?.aborted) {
+      lease?.releaseSync();
+      throw new AcquireAborted();
+    }
+    return {
+      lease,
+      release: () => {
+        try {
+          lease?.releaseSync();
+        } finally {
+          releaseSlot(local, notify);
+        }
+      },
+    };
+  } catch (error) {
+    releaseSlot(local, notify);
+    throw error;
+  }
 }
