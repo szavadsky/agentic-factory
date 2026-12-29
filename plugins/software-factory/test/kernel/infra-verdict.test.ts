@@ -63,7 +63,11 @@ function scriptSimpleImplement(harness: FakeHarness, fileName = "a.txt"): void {
     (req, ctx) => {
       fs.writeFileSync(path.join(req.cwd!, fileName), "v1\n", "utf8");
       ctx.writeOutcome(
-        outcome({ summary: "implemented", changeSummary: `add ${fileName}` }),
+        outcome({
+          ending: { ending: "integrate" },
+          summary: "implemented",
+          changeSummary: `add ${fileName}`,
+        }),
       );
       return fakeTurnResult(req);
     },

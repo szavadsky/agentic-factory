@@ -56,7 +56,7 @@ export function scriptMovedHeadTurns(harness: FakeHarness): void {
       fs.writeFileSync(path.join(req.cwd!, "beta.txt"), "beta\n", "utf8");
       ctx.writeOutcome(
         outcome({
-          status: "done",
+          ending: { ending: "integrate" },
           summary: "beta resolved the clash",
           changeSummary: "resolve clash",
         }),
@@ -75,6 +75,7 @@ export function scriptZetaAndReviews(harness: FakeHarness): void {
       fs.writeFileSync(path.join(req.cwd!, "clash.txt"), "zeta\n", "utf8");
       ctx.writeOutcome(
         outcome({
+          ending: { ending: "integrate" },
           summary: "zeta implemented",
           changeSummary: "add zeta and clash",
         }),
@@ -86,6 +87,7 @@ export function scriptZetaAndReviews(harness: FakeHarness): void {
   const approve: FakeTurnHandler = (req, ctx) => {
     ctx.writeOutcome(
       outcome({
+        ending: { ending: "integrate" },
         summary: "approved",
         verdict: "approve",
         changeSummary: "approve change",

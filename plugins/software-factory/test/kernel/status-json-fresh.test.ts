@@ -62,7 +62,7 @@ describe("status --json derives fresh state", () => {
         {
           ok: true,
           outcome: {
-            status: "done",
+            ending: { ending: "integrate" },
             summary: "done",
             concerns: [],
             forward: [],
@@ -149,7 +149,7 @@ describe("status --json derives fresh state", () => {
         {
           ok: true,
           outcome: {
-            status: "done",
+            ending: { ending: "integrate" },
             summary: "done",
             concerns: [],
             forward: [],

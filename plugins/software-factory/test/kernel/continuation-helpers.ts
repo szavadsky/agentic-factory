@@ -95,13 +95,18 @@ export function scriptImplementApprove(
   harness.script((req, ctx) => {
     fs.writeFileSync(path.join(req.cwd!, file), content, "utf8");
     ctx.writeOutcome(
-      outcome({ summary: "implemented", changeSummary: `add ${file}` }),
+      outcome({
+        ending: { ending: "integrate" },
+        summary: "implemented",
+        changeSummary: `add ${file}`,
+      }),
     );
     return fakeTurnResult(req);
   });
   harness.script((req, ctx) => {
     ctx.writeOutcome(
       outcome({
+        ending: { ending: "integrate" },
         summary: "approved",
         verdict: "approve",
         changeSummary: `add ${file}`,

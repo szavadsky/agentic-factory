@@ -14,7 +14,7 @@ function registerDerivePart36(): void {
       slug: "a",
       step: "review",
       outcome: {
-        status: "done",
+        ending: { ending: "integrate" },
         summary: "approved with debt",
         concerns: [{ kind: "debt", text, id: "00001#1" }],
         forward: [],
@@ -25,7 +25,7 @@ function registerDerivePart36(): void {
       slug: "a",
       step: "review",
       outcome: {
-        status: "done",
+        ending: { ending: "integrate" },
         summary: "approved with debt",
         concerns: [{ kind: "debt", text, id: "00002#1" }],
         forward: [],
@@ -56,7 +56,7 @@ function registerDerivePart37(): void {
       slug: "a",
       step: "review",
       outcome: {
-        status: "done",
+        ending: { ending: "integrate" },
         summary: "approved with debt",
         concerns: [
           {
@@ -100,7 +100,7 @@ function registerDerivePart38(): void {
       slug: "a",
       step: "review",
       outcome: {
-        status: "done",
+        ending: { ending: "integrate" },
         summary: "note",
         concerns: [
           {
@@ -136,7 +136,7 @@ function registerDerivePart38(): void {
       slug: "a",
       step: "review",
       outcome: {
-        status: "done",
+        ending: { ending: "integrate" },
         summary: "renamed",
         concerns: [],
         forward: [],
@@ -154,7 +154,7 @@ function registerDerivePart39(): void {
       slug: "a",
       step: "review",
       outcome: {
-        status: "done",
+        ending: { ending: "integrate" },
         summary: "note",
         concerns: [{ kind: "debt", text: "nit: rename" }],
         forward: [],
@@ -180,7 +180,7 @@ function registerDerivePart39(): void {
       slug: "a",
       step: "review",
       outcome: {
-        status: "done",
+        ending: { ending: "integrate" },
         summary: "approved with debt",
         concerns: [{ kind: "debt", text: debtText }],
         forward: [],
@@ -215,7 +215,7 @@ function registerDerivePart40(): void {
       slug: "a",
       step: "review",
       outcome: {
-        status: "done",
+        ending: { ending: "integrate" },
         summary: "approved with debt",
         concerns: [
           {
@@ -249,7 +249,7 @@ function registerDerivePart41(): void {
       slug: "a",
       step: "review",
       outcome: {
-        status: "done",
+        ending: { ending: "integrate" },
         summary: "approved with debt",
         concerns: [{ kind: "debt", text: debtText }],
         forward: [],
@@ -273,7 +273,7 @@ function registerDerivePart41(): void {
       slug: "a",
       step: "review",
       outcome: {
-        status: "done",
+        ending: { ending: "integrate" },
         summary: "closed the debt",
         concerns: [],
         forward: [`debt closed: ${debtText}`],

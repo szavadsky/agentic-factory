@@ -63,6 +63,7 @@ function scriptZeroEditRevision(harness: FakeHarness): void {
       );
       ctx.writeOutcome(
         outcome({
+          ending: { ending: "integrate" },
           summary: "the kept work already meets the done-when",
           changeSummary: "keep beta.txt",
         }),
@@ -75,6 +76,7 @@ function scriptZeroEditRevision(harness: FakeHarness): void {
     (req, ctx) => {
       ctx.writeOutcome(
         outcome({
+          ending: { ending: "integrate" },
           summary: "approved",
           verdict: "approve",
           changeSummary: "keep beta.txt",

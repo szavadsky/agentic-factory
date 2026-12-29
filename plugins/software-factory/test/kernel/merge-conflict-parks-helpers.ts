@@ -88,9 +88,9 @@ export function scriptImplement(
       fs.writeFileSync(path.join(req.cwd!, file), `${text}\n`, "utf8");
       ctx.writeOutcome(
         outcome({
+          ending: { ending: "integrate" },
           summary: `${slug} implemented`,
           changeSummary: `add ${file}`,
-          ending: { ending: "integrate" },
         }),
       );
       return fakeTurnResult(req);
@@ -101,10 +101,10 @@ export function scriptImplement(
     (req, ctx) => {
       ctx.writeOutcome(
         outcome({
+          ending: { ending: "integrate" },
           summary: "approved",
           verdict: "approve",
           changeSummary: `add ${file}`,
-          ending: { ending: "integrate" },
         }),
       );
       return fakeTurnResult(req);

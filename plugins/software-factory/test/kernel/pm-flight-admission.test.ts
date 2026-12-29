@@ -156,6 +156,7 @@ describe("PM flight admission continuity", () => {
             );
             ctx.writeOutcome(
               outcome({
+                ending: { ending: "integrate" },
                 summary: `${slug} implemented`,
                 changeSummary: `add ${slug}.txt`,
               }),

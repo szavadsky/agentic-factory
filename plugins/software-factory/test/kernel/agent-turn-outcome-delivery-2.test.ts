@@ -62,7 +62,7 @@ async function resolvesDebtClosedIdAgainstRecordsPart1(
   await seed.finish({
     stop: { kind: "done" },
     outcome: {
-      status: "done",
+      ending: { ending: "integrate" },
       summary: "raised a debt",
       concerns: [
         {
@@ -78,7 +78,7 @@ async function resolvesDebtClosedIdAgainstRecordsPart1(
 
   fake.script((req, ctx) => {
     ctx.writeOutcome({
-      status: "done",
+      ending: { ending: "integrate" },
       summary: "closed",
       debtClosed: [{ id: debtId, reason: "shim removed" }],
     });
@@ -101,7 +101,7 @@ async function resolvesDebtClosedIdAgainstRecordsPart2(
 ) {
   fake.script((req, ctx) => {
     ctx.writeOutcome({
-      status: "done",
+      ending: { ending: "integrate" },
       summary: "closed the wrong id",
       debtClosed: [{ id: "nope#1", reason: "shim removed" }],
     });
@@ -110,7 +110,7 @@ async function resolvesDebtClosedIdAgainstRecordsPart2(
   let repairAsk = "";
   fake.script((req, ctx) => {
     repairAsk = promptWithFolder(req);
-    ctx.writeOutcome({ status: "done", summary: "repaired" });
+    ctx.writeOutcome({ ending: { ending: "integrate" }, summary: "repaired" });
     return fakeTurnResult(req);
   });
   const repaired = await runAgentTurn(runtime, {
@@ -191,20 +191,32 @@ function registerDeliveryGuardPart1(): void {
     try {
       let repair = "";
       fake.script((req, ctx) => {
-        ctx.writeOutcome({ status: "done", summary: "looks fine" });
+        ctx.writeOutcome({
+          ending: { ending: "integrate" },
+          summary: "looks fine",
+        });
         return fakeTurnResult(req);
       });
       fake.script((req, ctx) => {
         repair = promptWithFolder(req);
-        ctx.writeOutcome({ status: "done", summary: "still no verdict" });
+        ctx.writeOutcome({
+          ending: { ending: "integrate" },
+          summary: "still no verdict",
+        });
         return fakeTurnResult(req);
       });
       fake.script((req, ctx) => {
-        ctx.writeOutcome({ status: "done", summary: "still no verdict" });
+        ctx.writeOutcome({
+          ending: { ending: "integrate" },
+          summary: "still no verdict",
+        });
         return fakeTurnResult(req);
       });
       fake.script((req, ctx) => {
-        ctx.writeOutcome({ status: "done", summary: "still no verdict" });
+        ctx.writeOutcome({
+          ending: { ending: "integrate" },
+          summary: "still no verdict",
+        });
         return fakeTurnResult(req);
       });
 
@@ -238,7 +250,7 @@ function registerDeliveryGuardPart2(): void {
         fake.script((req, ctx) => {
           if (attempt === 1) repairAsk = promptWithFolder(req);
           ctx.writeOutcome({
-            status: "done",
+            ending: { ending: "integrate" },
             summary: "more work remains",
             verdict: "changes",
           });
@@ -299,7 +311,7 @@ function registerDeliveryGuardPart4(): void {
         if (!req.outcomePath) throw new Error("turn has no outcome path");
         ownId = `${path.basename(path.dirname(path.dirname(req.outcomePath)))}#1`;
         ctx.writeOutcome({
-          status: "done",
+          ending: { ending: "integrate" },
           summary: "raised and closed its own debt",
           concerns: [
             {
@@ -314,7 +326,10 @@ function registerDeliveryGuardPart4(): void {
       let repairAsk = "";
       fake.script((req, ctx) => {
         repairAsk = promptWithFolder(req);
-        ctx.writeOutcome({ status: "done", summary: "repaired" });
+        ctx.writeOutcome({
+          ending: { ending: "integrate" },
+          summary: "repaired",
+        });
         return fakeTurnResult(req);
       });
       const repaired = await runAgentTurn(runtime, {

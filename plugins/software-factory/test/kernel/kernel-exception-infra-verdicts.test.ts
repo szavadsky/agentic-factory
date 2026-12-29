@@ -238,7 +238,11 @@ describe("kernel exception verdicts clear and retry", () => {
             impl.calls += 1;
             fs.writeFileSync(path.join(req.cwd!, "alpha.txt"), "v1\n", "utf8");
             ctx.writeOutcome(
-              outcome({ summary: "implemented", changeSummary: "add alpha" }),
+              outcome({
+                ending: { ending: "integrate" },
+                summary: "implemented",
+                changeSummary: "add alpha",
+              }),
             );
             return fakeTurnResult(req);
           },

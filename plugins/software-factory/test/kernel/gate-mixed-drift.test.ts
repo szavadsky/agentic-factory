@@ -314,7 +314,7 @@ describe("mixed gate handoff preservation across baseline and cut replacement", 
       rec(4, {
         step: "stopped-task-settler",
         outcome: {
-          status: "done",
+          ending: { ending: "integrate" },
           summary: "the new failure belongs to the task",
           verdict: "changes",
           findings: ["fix the new case"],
@@ -432,7 +432,7 @@ describe("mixed gate handoff preservation across baseline and cut replacement", 
       rec(4, {
         step: "stopped-task-settler",
         outcome: {
-          status: "done",
+          ending: { ending: "integrate" },
           summary: "the new failure belongs to the task",
           verdict: "changes",
           findings: ["fix the new case"],

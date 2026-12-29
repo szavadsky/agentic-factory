@@ -41,7 +41,7 @@ function implement(seq: number, tree: string, round = 1): StepRecord {
     commit: `c${seq}`,
     base: "c0",
     outcome: {
-      status: "done",
+      ending: { ending: "integrate" },
       summary: "implemented",
       concerns: [],
       forward: [],

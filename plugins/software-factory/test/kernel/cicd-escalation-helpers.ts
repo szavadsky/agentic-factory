@@ -28,7 +28,7 @@ export async function parkedRepairIncident(
   const raise = await turn.finish({
     ok: true,
     outcome: {
-      status: "done",
+      ending: { ending: "integrate" },
       summary: "dev done",
       concerns: [],
       forward: [],

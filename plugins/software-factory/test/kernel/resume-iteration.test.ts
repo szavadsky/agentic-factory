@@ -70,7 +70,11 @@ async function givesUnclaimedSteerPMSteerTurnPart1(
   first.script((req, ctx) => {
     fs.writeFileSync(path.join(req.cwd!, "alpha.txt"), "alpha\n", "utf8");
     ctx.writeOutcome(
-      outcome({ summary: "alpha added", changeSummary: "add alpha.txt" }),
+      outcome({
+        ending: { ending: "integrate" },
+        summary: "alpha added",
+        changeSummary: "add alpha.txt",
+      }),
     );
     return fakeTurnResult(req);
   });
@@ -78,6 +82,7 @@ async function givesUnclaimedSteerPMSteerTurnPart1(
     controller.handleSignal("SIGINT");
     ctx.writeOutcome(
       outcome({
+        ending: { ending: "integrate" },
         summary: "alpha approved",
         verdict: "approve",
         changeSummary: "add alpha.txt",
@@ -125,13 +130,18 @@ async function givesUnclaimedSteerPMSteerTurnPart2(
   second.script((req, ctx) => {
     fs.writeFileSync(path.join(req.cwd!, "beta.txt"), "beta\n", "utf8");
     ctx.writeOutcome(
-      outcome({ summary: "beta added", changeSummary: "add beta.txt" }),
+      outcome({
+        ending: { ending: "integrate" },
+        summary: "beta added",
+        changeSummary: "add beta.txt",
+      }),
     );
     return fakeTurnResult(req);
   });
   second.script((req, ctx) => {
     ctx.writeOutcome(
       outcome({
+        ending: { ending: "integrate" },
         summary: "beta approved",
         verdict: "approve",
         changeSummary: "add beta.txt",

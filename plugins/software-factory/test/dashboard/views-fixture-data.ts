@@ -71,7 +71,7 @@ function writeRecords(recordsDir: string, alphaTranscript: string): void {
       },
     },
     {
-      status: "done",
+      ending: { ending: "integrate" },
       summary: "Implemented alpha",
       concerns: [
         {
@@ -96,7 +96,7 @@ function writeRecords(recordsDir: string, alphaTranscript: string): void {
     agent(4, "review", { slug: "alpha", round: 2, alias: "codereviewer" }),
     ended(4),
     {
-      status: "done",
+      ending: { ending: "integrate" },
       summary: "Reviewed alpha",
       concerns: [],
       forward: [],

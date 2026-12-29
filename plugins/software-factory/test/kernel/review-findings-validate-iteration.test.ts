@@ -66,7 +66,11 @@ describe("review findings validate: aggregation", () => {
           (req, ctx) => {
             fs.writeFileSync(path.join(req.cwd!, "task.txt"), "v1\n", "utf8");
             ctx.writeOutcome(
-              outcome({ summary: "v1", changeSummary: "add task.txt" }),
+              outcome({
+                ending: { ending: "integrate" },
+                summary: "v1",
+                changeSummary: "add task.txt",
+              }),
             );
             return fakeTurnResult(req);
           },
@@ -76,6 +80,7 @@ describe("review findings validate: aggregation", () => {
           (_req, ctx) => {
             ctx.writeOutcome(
               outcome({
+                ending: { ending: "integrate" },
                 summary: "one finding",
                 verdict: "changes",
                 findings: ["task.txt:1 needs a guard"],
@@ -90,6 +95,7 @@ describe("review findings validate: aggregation", () => {
           (_req, ctx) => {
             ctx.writeOutcome(
               outcome({
+                ending: { ending: "integrate" },
                 summary: "second clean",
                 verdict: "approve",
                 changeSummary: "second clean",
@@ -105,6 +111,7 @@ describe("review findings validate: aggregation", () => {
             adjudicatorPrompt = promptWithFolder(req);
             ctx.writeOutcome(
               outcome({
+                ending: { ending: "integrate" },
                 summary: "merged",
                 verdict: "approve",
                 findings: [],
@@ -145,6 +152,7 @@ describe("review findings validate: author iteration", () => {
           );
           ctx.writeOutcome(
             outcome({
+              ending: { ending: "integrate" },
               summary: `v${version}`,
               changeSummary: `write v${version}`,
             }),
@@ -157,6 +165,7 @@ describe("review findings validate: author iteration", () => {
           reviewCalls += 1;
           ctx.writeOutcome(
             outcome({
+              ending: { ending: "integrate" },
               summary: "review finding",
               verdict: "changes",
               findings: ["task.txt:1 reviewer wants a guard"],
@@ -169,6 +178,7 @@ describe("review findings validate: author iteration", () => {
           reviewCalls += 1;
           ctx.writeOutcome(
             outcome({
+              ending: { ending: "integrate" },
               summary: "clean",
               verdict: "approve",
               changeSummary: "clean",
@@ -185,6 +195,7 @@ describe("review findings validate: author iteration", () => {
             adjudications += 1;
             ctx.writeOutcome(
               outcome({
+                ending: { ending: "integrate" },
                 summary: "adjudicated",
                 verdict: "changes",
                 findings: ["task.txt:1 merged guard"],

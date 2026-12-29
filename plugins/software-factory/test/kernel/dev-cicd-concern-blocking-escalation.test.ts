@@ -34,6 +34,7 @@ describe("dev CI/CD concern blocking and escalation", () => {
           slug: "dev-1",
           step: "implement",
           outcome: outcome({
+            ending: { ending: "integrate" },
             summary: "done",
             cicdConcern: { kind, summary: `${kind} CI incident` },
           }),
@@ -88,6 +89,7 @@ describe("dev CI/CD concern blocking and escalation", () => {
         slug: "dev-1",
         step: "implement",
         outcome: outcome({
+          ending: { ending: "integrate" },
           summary: "done",
           cicdConcern: {
             kind: "failing",
@@ -164,6 +166,7 @@ describe("dev CI/CD concern blocking and escalation", () => {
         slug: "dev-1",
         step: "implement",
         outcome: outcome({
+          ending: { ending: "integrate" },
           summary: "done",
           cicdConcern: {
             kind: "failing",

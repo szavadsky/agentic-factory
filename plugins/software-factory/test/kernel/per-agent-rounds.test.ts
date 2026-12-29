@@ -18,7 +18,13 @@ const implement =
   (version: string): FakeTurnHandler =>
   (req: TurnRequest, ctx: WriteCtx) => {
     fs.writeFileSync(path.join(req.cwd!, "task.txt"), `${version}\n`, "utf8");
-    ctx.writeOutcome(outcome({ summary: version, changeSummary: version }));
+    ctx.writeOutcome(
+      outcome({
+        ending: { ending: "integrate" },
+        summary: version,
+        changeSummary: version,
+      }),
+    );
     return fakeTurnResult(req);
   };
 
@@ -27,6 +33,7 @@ const qaChanges =
   (req: TurnRequest, ctx: WriteCtx) => {
     ctx.writeOutcome(
       outcome({
+        ending: { ending: "integrate" },
         summary: finding,
         qa: { verdict: "changes", findings: [finding] },
       }),
@@ -35,7 +42,13 @@ const qaChanges =
   };
 
 const qaAccept: FakeTurnHandler = (req: TurnRequest, ctx: WriteCtx) => {
-  ctx.writeOutcome(outcome({ summary: "accepted", qa: { verdict: "accept" } }));
+  ctx.writeOutcome(
+    outcome({
+      ending: { ending: "integrate" },
+      summary: "accepted",
+      qa: { verdict: "accept" },
+    }),
+  );
   return fakeTurnResult(req);
 };
 
@@ -45,6 +58,7 @@ const reviewChanges =
     reviews.push(req.prompt);
     ctx.writeOutcome(
       outcome({
+        ending: { ending: "integrate" },
         summary: `1. ${finding}`,
         verdict: "changes",
         changeSummary: "request changes",
@@ -59,6 +73,7 @@ const reviewApprove =
     reviews.push(req.prompt);
     ctx.writeOutcome(
       outcome({
+        ending: { ending: "integrate" },
         summary: "approved",
         verdict: "approve",
         changeSummary: "approve task.txt",

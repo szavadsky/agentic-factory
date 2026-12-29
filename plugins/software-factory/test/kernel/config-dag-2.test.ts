@@ -50,7 +50,7 @@ function reversedRecords(): {
         step: "draft",
         round,
         outcome: {
-          status: "done",
+          ending: { ending: "integrate" },
           summary: "drafted",
           concerns: [],
           forward: [],
@@ -61,7 +61,7 @@ function reversedRecords(): {
         step: "polish",
         round,
         outcome: {
-          status: "done",
+          ending: { ending: "integrate" },
           summary: "polished",
           concerns: [],
           forward: [],
@@ -73,7 +73,7 @@ function reversedRecords(): {
         step: "critique",
         round,
         outcome: {
-          status: "done",
+          ending: { ending: "integrate" },
           summary: "review",
           concerns: [],
           forward: [],
@@ -222,7 +222,12 @@ function stepAfterAcceptanceRecords(): {
   const done = (seq: number, step: string) =>
     rec(seq, {
       step,
-      outcome: { status: "done", summary: "s", concerns: [], forward: [] },
+      outcome: {
+        ending: { ending: "integrate" },
+        summary: "s",
+        concerns: [],
+        forward: [],
+      },
     });
   return {
     flows: { step: flowDef },
@@ -234,7 +239,7 @@ function stepAfterAcceptanceRecords(): {
       rec(seq, {
         step: "critique",
         outcome: {
-          status: "done",
+          ending: { ending: "integrate" },
           summary: "review",
           concerns: [],
           forward: [],
@@ -279,7 +284,7 @@ function workAfterAcceptanceRecords(): {
       rec(seq, {
         step: "gate",
         outcome: {
-          status: "done",
+          ending: { ending: "integrate" },
           summary: "review",
           concerns: [],
           forward: [],
@@ -289,7 +294,12 @@ function workAfterAcceptanceRecords(): {
     work: (seq) =>
       rec(seq, {
         step: "work",
-        outcome: { status: "done", summary: "w", concerns: [], forward: [] },
+        outcome: {
+          ending: { ending: "integrate" },
+          summary: "w",
+          concerns: [],
+          forward: [],
+        },
       }),
     check: (seq) => script(seq, { step: "checks", ok: true, checks: [] }),
   };
@@ -390,7 +400,12 @@ function changeRoundScopeRecords(): {
     rec(seq, {
       step,
       round,
-      outcome: { status: "done", summary: "s", concerns: [], forward: [] },
+      outcome: {
+        ending: { ending: "integrate" },
+        summary: "s",
+        concerns: [],
+        forward: [],
+      },
     });
   return {
     flows: { scope: flowDef },
@@ -403,7 +418,7 @@ function changeRoundScopeRecords(): {
         step: "critique",
         round,
         outcome: {
-          status: "done",
+          ending: { ending: "integrate" },
           summary: "review",
           concerns: [],
           forward: [],

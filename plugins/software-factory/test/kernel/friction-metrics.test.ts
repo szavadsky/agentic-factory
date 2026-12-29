@@ -29,7 +29,7 @@ function implement(
 
 function doneOutcome() {
   return {
-    status: "done" as const,
+    ending: { ending: "integrate" as const },
     summary: "done",
     concerns: [],
     forward: [],

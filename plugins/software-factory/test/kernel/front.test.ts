@@ -39,7 +39,11 @@ function trivialImplementerTurn(
     const worktree = taskWorktreeOf(goal, slug);
     fs.writeFileSync(path.join(worktree, file), `${file}\n`, "utf8");
     ctx.writeOutcome(
-      outcome({ summary: `${file} created`, changeSummary: `add ${file}` }),
+      outcome({
+        ending: { ending: "integrate" },
+        summary: `${file} created`,
+        changeSummary: `add ${file}`,
+      }),
     );
     return fakeTurnResult(req);
   };
@@ -89,7 +93,11 @@ async function runsTrivialTaskSImplementTurnFrontPart2(
       const worktree = taskWorktreeOf(goal, "tiny");
       fs.writeFileSync(path.join(worktree, "tiny.txt"), "tiny\n", "utf8");
       ctx.writeOutcome(
-        outcome({ summary: "tiny.txt created", changeSummary: "add tiny.txt" }),
+        outcome({
+          ending: { ending: "integrate" },
+          summary: "tiny.txt created",
+          changeSummary: "add tiny.txt",
+        }),
       );
       return fakeTurnResult(req);
     });
@@ -204,7 +212,11 @@ async function implementsTrivialGoalFrontSOwnPart1(goal: E2EGoal) {
     ).toContain("one file");
     fs.writeFileSync(path.join(worktree, "tiny.txt"), "tiny\n", "utf8");
     ctx.writeOutcome(
-      outcome({ summary: "tiny.txt created", changeSummary: "add tiny.txt" }),
+      outcome({
+        ending: { ending: "integrate" },
+        summary: "tiny.txt created",
+        changeSummary: "add tiny.txt",
+      }),
     );
     return fakeTurnResult(req);
   });

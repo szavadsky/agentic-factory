@@ -43,6 +43,7 @@ async function discardsWhateverCheckerWritesPart1(
   harness.script((req, ctx) => {
     ctx.writeOutcome(
       outcome({
+        ending: { ending: "integrate" },
         summary: "alpha approved",
         verdict: "approve",
         changeSummary: "add alpha.txt",
@@ -192,6 +193,7 @@ async function unblocksTaskWaitingDeadDepThroughPart2(
   harness.script((req, ctx) => {
     ctx.writeOutcome(
       outcome({
+        ending: { ending: "integrate" },
         summary: "app approved",
         verdict: "approve",
         changeSummary: "add app.txt",

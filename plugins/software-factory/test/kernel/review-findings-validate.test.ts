@@ -61,7 +61,7 @@ function validateDefinition(iterateAuthor: boolean): FlowDefinition {
 describe("review findings validate: schemas", () => {
   it("rejects findings on implement and accepts them on review and adjudication", () => {
     const withFindings = {
-      status: "done",
+      ending: { ending: "integrate" },
       summary: "ok",
       concerns: [],
       forward: [],
@@ -93,7 +93,11 @@ describe("review findings validate: dispatch", () => {
           (req, ctx) => {
             fs.writeFileSync(path.join(req.cwd!, "task.txt"), "v1\n", "utf8");
             ctx.writeOutcome(
-              outcome({ summary: "v1", changeSummary: "add task.txt" }),
+              outcome({
+                ending: { ending: "integrate" },
+                summary: "v1",
+                changeSummary: "add task.txt",
+              }),
             );
             return fakeTurnResult(req);
           },
@@ -104,6 +108,7 @@ describe("review findings validate: dispatch", () => {
             (_req, ctx) => {
               ctx.writeOutcome(
                 outcome({
+                  ending: { ending: "integrate" },
                   summary: "clean",
                   verdict: "approve",
                   changeSummary: `approve ${step}`,
@@ -119,6 +124,7 @@ describe("review findings validate: dispatch", () => {
             adjudications += 1;
             ctx.writeOutcome(
               outcome({
+                ending: { ending: "integrate" },
                 summary: "should not run",
                 verdict: "approve",
                 changeSummary: "no adjudication",
@@ -150,7 +156,11 @@ describe("review findings validate: dispatch", () => {
           (req, ctx) => {
             fs.writeFileSync(path.join(req.cwd!, "task.txt"), "v1\n", "utf8");
             ctx.writeOutcome(
-              outcome({ summary: "v1", changeSummary: "add task.txt" }),
+              outcome({
+                ending: { ending: "integrate" },
+                summary: "v1",
+                changeSummary: "add task.txt",
+              }),
             );
             return fakeTurnResult(req);
           },
@@ -160,6 +170,7 @@ describe("review findings validate: dispatch", () => {
           (_req, ctx) => {
             ctx.writeOutcome(
               outcome({
+                ending: { ending: "integrate" },
                 summary: "first review",
                 verdict: "changes",
                 findings: ["task.txt:1 first wants v2"],
@@ -174,6 +185,7 @@ describe("review findings validate: dispatch", () => {
           (_req, ctx) => {
             ctx.writeOutcome(
               outcome({
+                ending: { ending: "integrate" },
                 summary: "second review",
                 verdict: "changes",
                 findings: ["task.txt:1 second wants a test"],
@@ -190,6 +202,7 @@ describe("review findings validate: dispatch", () => {
             adjudicatorPrompt = promptWithFolder(req);
             ctx.writeOutcome(
               outcome({
+                ending: { ending: "integrate" },
                 summary: "merged",
                 verdict: "approve",
                 findings: [],
@@ -223,6 +236,7 @@ describe("review findings validate: reduce", () => {
         round: 1,
         launchKind: "change-request",
         outcome: outcome({
+          ending: { ending: "integrate" },
           summary: "first",
           verdict: "changes",
           findings: ["task.txt:1 first"],
@@ -235,6 +249,7 @@ describe("review findings validate: reduce", () => {
         round: 1,
         launchKind: "change-request",
         outcome: outcome({
+          ending: { ending: "integrate" },
           summary: "second",
           verdict: "changes",
           findings: ["task.txt:1 second"],
@@ -247,6 +262,7 @@ describe("review findings validate: reduce", () => {
         round: 1,
         launchKind: "change-request",
         outcome: outcome({
+          ending: { ending: "integrate" },
           summary: "surviving",
           verdict: "changes",
           findings: ["task.txt:1 merged"],
@@ -273,6 +289,7 @@ describe("review findings validate: reduce", () => {
           round: 1,
           launchKind: "change-request",
           outcome: outcome({
+            ending: { ending: "integrate" },
             summary: "first",
             verdict: "changes",
             findings: ["task.txt:1 first"],
@@ -293,6 +310,7 @@ describe("review findings validate: reduce", () => {
           round: 1,
           launchKind: "change-request",
           outcome: outcome({
+            ending: { ending: "integrate" },
             summary: "first",
             verdict: "changes",
             findings: ["task.txt:1 first"],
@@ -305,6 +323,7 @@ describe("review findings validate: reduce", () => {
           round: 1,
           launchKind: "change-request",
           outcome: outcome({
+            ending: { ending: "integrate" },
             summary: "second",
             verdict: "changes",
             findings: ["task.txt:1 second"],
@@ -317,6 +336,7 @@ describe("review findings validate: reduce", () => {
           round: 1,
           launchKind: "change-request",
           outcome: outcome({
+            ending: { ending: "integrate" },
             summary: "surviving",
             verdict: "changes",
             findings: ["task.txt:1 merged"],
@@ -338,6 +358,7 @@ describe("review findings validate: reduce", () => {
     const file = task("task", { scope: ["task.txt"] });
     const changes = (summary: string) =>
       outcome({
+        ending: { ending: "integrate" },
         summary,
         verdict: "changes",
         findings: ["task.txt:1 merged"],
@@ -351,6 +372,7 @@ describe("review findings validate: reduce", () => {
         round,
         launchKind: "change-request",
         outcome: outcome({
+          ending: { ending: "integrate" },
           summary: "first",
           verdict: "changes",
           findings: ["task.txt:1 first"],
@@ -363,6 +385,7 @@ describe("review findings validate: reduce", () => {
         round,
         launchKind: "change-request",
         outcome: outcome({
+          ending: { ending: "integrate" },
           summary: "second",
           verdict: "changes",
           findings: ["task.txt:1 second"],
@@ -400,6 +423,7 @@ describe("review findings validate: reduce", () => {
           round: 1,
           launchKind: "change-request",
           outcome: outcome({
+            ending: { ending: "integrate" },
             summary: "first",
             verdict: "changes",
             findings: ["task.txt:1 first"],
@@ -412,6 +436,7 @@ describe("review findings validate: reduce", () => {
           round: 1,
           launchKind: "change-request",
           outcome: outcome({
+            ending: { ending: "integrate" },
             summary: "second",
             verdict: "changes",
             findings: ["task.txt:1 second"],
@@ -424,6 +449,7 @@ describe("review findings validate: reduce", () => {
           round: 1,
           launchKind: "change-request",
           outcome: outcome({
+            ending: { ending: "integrate" },
             summary: "surviving",
             verdict: "changes",
             findings: ["task.txt:1 merged"],

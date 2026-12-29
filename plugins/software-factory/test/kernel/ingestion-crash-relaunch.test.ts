@@ -370,7 +370,7 @@ describe("recovery adopts a delivered ingestion outcome", () => {
       );
       fs.writeFileSync(
         turn.outcomePath,
-        "status: done\nsummary: half the work\nconcerns: []\nforward: []\n",
+        "ending:\n  ending: integrate\nsummary: half the work\nconcerns: []\nforward: []\n",
         "utf8",
       );
 

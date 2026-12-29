@@ -357,7 +357,12 @@ describe("queued gates apply backpressure in dispatch", () => {
           }
           await gates[slug]!.promise;
           active -= 1;
-          ctx.writeOutcome(outcome({ summary: `${slug} done` }));
+          ctx.writeOutcome(
+            outcome({
+              ending: { ending: "integrate" },
+              summary: `${slug} done`,
+            }),
+          );
           return fakeTurnResult(req);
         },
         { when: whenTurn({ step: "implement" }), fallback: true },

@@ -24,10 +24,10 @@ export function scriptConflict(harness: FakeHarness): void {
   harness.script((req, ctx) => {
     ctx.writeOutcome(
       outcome({
+        ending: { ending: "integrate" },
         summary: "approved",
         verdict: "approve",
         changeSummary: "write conflict.txt",
-        ending: { ending: "integrate" },
       }),
     );
     return fakeTurnResult(req);

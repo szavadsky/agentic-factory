@@ -53,7 +53,10 @@ function registerBoundedRepairsPart7(): void {
       });
       fake.script((req, ctx) => {
         secondAsk = promptWithFolder(req);
-        ctx.writeOutcome({ status: "done", summary: "recovered" });
+        ctx.writeOutcome({
+          ending: { ending: "integrate" },
+          summary: "recovered",
+        });
         return fakeTurnResult(req);
       });
 
@@ -242,7 +245,10 @@ function registerRepairFindingsAndLaunchKindsPart1(): void {
         return fakeTurnResult(req);
       });
       fake.script((req, ctx) => {
-        ctx.writeOutcome({ status: "done", summary: "recovered" });
+        ctx.writeOutcome({
+          ending: { ending: "integrate" },
+          summary: "recovered",
+        });
         return fakeTurnResult(req);
       });
 
@@ -255,7 +261,7 @@ function registerRepairFindingsAndLaunchKindsPart1(): void {
       });
 
       expect(fake.calls).toHaveLength(2);
-      expect(result.outcome?.status).toBe("done");
+      expect(result.outcome?.ending).toEqual({ ending: "integrate" });
       expect(result.record.repairFindings?.join("\n")).toContain(
         "not valid YAML",
       );

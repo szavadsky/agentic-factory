@@ -11,6 +11,7 @@ export function approveReview(harness: FakeHarness): void {
     (req, ctx) => {
       ctx.writeOutcome(
         outcome({
+          ending: { ending: "integrate" },
           summary: "approved",
           verdict: "approve",
           changeSummary: "approve change",

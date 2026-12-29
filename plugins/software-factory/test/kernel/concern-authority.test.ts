@@ -71,7 +71,7 @@ describe("unjudged concerns stay in the open queue, out of the architect pack", 
         slug: "alpha",
         step: "review",
         outcome: {
-          status: "done",
+          ending: { ending: "integrate" },
           summary: "approved",
           concerns: [],
           forward: [],

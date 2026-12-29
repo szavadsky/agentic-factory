@@ -64,7 +64,14 @@ async function recoversMergeKilledRefMoveWindowPart1(
       step: "implement",
       base: ensured.startPoint,
     }),
-    { commit, tree, outcome: outcome({ summary: "alpha implemented" }) },
+    {
+      commit,
+      tree,
+      outcome: outcome({
+        ending: { ending: "integrate" },
+        summary: "alpha implemented",
+      }),
+    },
   );
   await crashes.store.appendRecord(
     scriptMeta(1, "checks", { slug: "alpha", round: 1 }),
@@ -78,7 +85,11 @@ async function recoversMergeKilledRefMoveWindowPart1(
     {
       commit,
       tree,
-      outcome: outcome({ summary: "alpha approved", verdict: "approve" }),
+      outcome: outcome({
+        ending: { ending: "integrate" },
+        summary: "alpha approved",
+        verdict: "approve",
+      }),
     },
   );
 
@@ -129,13 +140,18 @@ async function recoversMergeKilledRefMoveWindowPart2(
   harness.script((req, ctx) => {
     fs.writeFileSync(path.join(req.cwd!, "beta.txt"), "beta\n", "utf8");
     ctx.writeOutcome(
-      outcome({ summary: "beta implemented", changeSummary: "add beta.txt" }),
+      outcome({
+        ending: { ending: "integrate" },
+        summary: "beta implemented",
+        changeSummary: "add beta.txt",
+      }),
     );
     return fakeTurnResult(req);
   });
   harness.script((req, ctx) => {
     ctx.writeOutcome(
       outcome({
+        ending: { ending: "integrate" },
         summary: "beta approved",
         verdict: "approve",
         changeSummary: "add beta.txt",

@@ -33,7 +33,7 @@ export function unserializableEnd(withOutcome = false): RecordEnd {
     ...(withOutcome
       ? {
           outcome: {
-            status: "done",
+            ending: { ending: "integrate" },
             summary: "delivered",
             concerns: [],
             forward: [],

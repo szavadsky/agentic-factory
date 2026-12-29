@@ -94,7 +94,11 @@ function scriptSimpleImplementAndApprove(harness: FakeHarness): void {
     (req, ctx) => {
       fs.writeFileSync(path.join(req.cwd!, "feature.txt"), "feature\n", "utf8");
       ctx.writeOutcome(
-        outcome({ summary: "implemented", changeSummary: "add feature.txt" }),
+        outcome({
+          ending: { ending: "integrate" },
+          summary: "implemented",
+          changeSummary: "add feature.txt",
+        }),
       );
       return fakeTurnResult(req);
     },
@@ -104,6 +108,7 @@ function scriptSimpleImplementAndApprove(harness: FakeHarness): void {
     (req, ctx) => {
       ctx.writeOutcome(
         outcome({
+          ending: { ending: "integrate" },
           summary: "approved",
           verdict: "approve",
           changeSummary: "add feature.txt",
@@ -193,6 +198,7 @@ describe("normal-landing merge gate retry", () => {
           );
           ctx.writeOutcome(
             outcome({
+              ending: { ending: "integrate" },
               summary: `impl ${implementCalls}`,
               changeSummary: "update feature.txt",
             }),
@@ -205,6 +211,7 @@ describe("normal-landing merge gate retry", () => {
         (req, ctx) => {
           ctx.writeOutcome(
             outcome({
+              ending: { ending: "integrate" },
               summary: "approved",
               verdict: "approve",
               changeSummary: "update feature.txt",
@@ -219,7 +226,11 @@ describe("normal-landing merge gate retry", () => {
         (req, ctx) => {
           decidePrompt = promptWithFolder(req);
           ctx.writeOutcome(
-            outcome({ summary: "merge gate stayed red", verdict: "reject" }),
+            outcome({
+              ending: { ending: "integrate" },
+              summary: "merge gate stayed red",
+              verdict: "reject",
+            }),
           );
           return fakeTurnResult(req);
         },

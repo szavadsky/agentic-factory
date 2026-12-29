@@ -58,19 +58,28 @@ describe("delivery guard", () => {
         harness.script((req, ctx) => {
           fs.writeFileSync(path.join(req.cwd!, "task.txt"), "v1\n", "utf8");
           ctx.writeOutcome(
-            outcome({ summary: "v1", changeSummary: "add task.txt" }),
-          );
-          return fakeTurnResult(req);
-        });
-        harness.script((req, ctx) => {
-          ctx.writeOutcome(
-            outcome({ summary: "no verdict yet", changeSummary: "reviewing" }),
+            outcome({
+              ending: { ending: "integrate" },
+              summary: "v1",
+              changeSummary: "add task.txt",
+            }),
           );
           return fakeTurnResult(req);
         });
         harness.script((req, ctx) => {
           ctx.writeOutcome(
             outcome({
+              ending: { ending: "integrate" },
+              summary: "no verdict yet",
+              changeSummary: "reviewing",
+            }),
+          );
+          return fakeTurnResult(req);
+        });
+        harness.script((req, ctx) => {
+          ctx.writeOutcome(
+            outcome({
+              ending: { ending: "integrate" },
               summary: "still no verdict",
               changeSummary: "reviewing",
             }),
@@ -101,13 +110,18 @@ describe("delivery guard", () => {
         harness.script((req) => fakeTurnResult(req, { text: "still nothing" }));
         harness.script((req, ctx) => {
           ctx.writeOutcome(
-            outcome({ summary: "v1 recovered", changeSummary: "add task.txt" }),
+            outcome({
+              ending: { ending: "integrate" },
+              summary: "v1 recovered",
+              changeSummary: "add task.txt",
+            }),
           );
           return fakeTurnResult(req);
         });
         harness.script((req, ctx) => {
           ctx.writeOutcome(
             outcome({
+              ending: { ending: "integrate" },
               summary: "approved",
               verdict: "approve",
               changeSummary: "add task.txt",
@@ -169,13 +183,18 @@ describe("gate flake re-run", () => {
           harness.script((req, ctx) => {
             fs.writeFileSync(path.join(req.cwd!, "task.txt"), "v1\n", "utf8");
             ctx.writeOutcome(
-              outcome({ summary: "v1", changeSummary: "add task.txt" }),
+              outcome({
+                ending: { ending: "integrate" },
+                summary: "v1",
+                changeSummary: "add task.txt",
+              }),
             );
             return fakeTurnResult(req);
           });
           harness.script((req, ctx) => {
             ctx.writeOutcome(
               outcome({
+                ending: { ending: "integrate" },
                 summary: "approved",
                 verdict: "approve",
                 changeSummary: "add task.txt",

@@ -195,9 +195,9 @@ function registerStewardPart1(): void {
           fs.writeFileSync(path.join(req.cwd!, "clean.txt"), "task\n", "utf8");
           ctx.writeOutcome(
             outcome({
+              ending: { ending: "integrate" },
               summary: "clean task",
               changeSummary: "add clean.txt",
-              ending: { ending: "integrate" },
             }),
           );
           return fakeTurnResult(req);
@@ -205,10 +205,10 @@ function registerStewardPart1(): void {
         harness.script((req, ctx) => {
           ctx.writeOutcome(
             outcome({
+              ending: { ending: "integrate" },
               summary: "approved",
               verdict: "approve",
               changeSummary: "add clean.txt",
-              ending: { ending: "integrate" },
             }),
           );
           return fakeTurnResult(req);

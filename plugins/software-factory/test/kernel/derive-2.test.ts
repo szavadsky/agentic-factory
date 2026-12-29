@@ -110,7 +110,7 @@ function registerDerivePart48(): void {
         commit: "c1",
         base: "c0",
         outcome: {
-          status: "done",
+          ending: { ending: "integrate" },
           summary: "declined F1: out of scope per done-when; F2 already fixed",
           concerns: [],
           forward: [],
@@ -190,7 +190,7 @@ function registerDerivePart50(): void {
           commit: "c1",
           base: "c0",
           outcome: {
-            status: "done",
+            ending: { ending: "integrate" },
             summary: "replied without a change",
             concerns: [],
             forward: [],

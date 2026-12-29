@@ -76,14 +76,21 @@ async function sameHarnessFallbackSkipsBusyLegAfterInfra(): Promise<void> {
   );
   t.a.script(
     (req, ctx) => {
-      ctx.writeOutcome(outcome({ summary: "wrong same-harness leg" }));
+      ctx.writeOutcome(
+        outcome({
+          ending: { ending: "integrate" },
+          summary: "wrong same-harness leg",
+        }),
+      );
       return fakeTurnResult(req);
     },
     { when: (req) => req.model.id === "mb", fallback: true },
   );
   t.b.script(
     (req, ctx) => {
-      ctx.writeOutcome(outcome({ summary: "later free leg" }));
+      ctx.writeOutcome(
+        outcome({ ending: { ending: "integrate" }, summary: "later free leg" }),
+      );
       return fakeTurnResult(req);
     },
     { when: (req) => req.model.id === "mc", fallback: true },

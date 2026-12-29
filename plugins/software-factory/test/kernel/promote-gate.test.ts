@@ -73,15 +73,13 @@ function fakeRepo(): TmpRepo {
     "plugins/software-factory/src/cli/commands/promote.ts",
     fs.readFileSync(PROMOTE_LOGIC, "utf8"),
   );
-  repo.writeFile(
-    "plugins/software-factory/src/core/env.ts",
-    fs.readFileSync(path.join(PACKAGE_ROOT, "src/core/env.ts"), "utf8"),
-  );
-  repo.writeFile(
-    "plugins/software-factory/src/core/seam-marker.ts",
-    fs.readFileSync(path.join(PACKAGE_ROOT, "src/core/seam-marker.ts"), "utf8"),
-  );
-  for (const rel of ["src/core/logger.ts", "src/core/logger-types.ts"]) {
+  for (const rel of [
+    "src/core/env.ts",
+    "src/core/lease-context.ts",
+    "src/core/seam-marker.ts",
+    "src/core/logger.ts",
+    "src/core/logger-types.ts",
+  ]) {
     repo.writeFile(
       `plugins/software-factory/${rel}`,
       fs.readFileSync(path.join(PACKAGE_ROOT, rel), "utf8"),

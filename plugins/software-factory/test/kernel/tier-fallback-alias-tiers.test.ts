@@ -67,7 +67,11 @@ async function skipsExhaustedPoolRestDispatchPart1(
           "utf8",
         );
         ctx.writeOutcome(
-          outcome({ summary: "implemented", changeSummary: "add task file" }),
+          outcome({
+            ending: { ending: "integrate" },
+            summary: "implemented",
+            changeSummary: "add task file",
+          }),
         );
         return fakeTurnResult(req);
       },
@@ -77,6 +81,7 @@ async function skipsExhaustedPoolRestDispatchPart1(
       (req, ctx) => {
         ctx.writeOutcome(
           outcome({
+            ending: { ending: "integrate" },
             summary: "approved",
             verdict: "approve",
             changeSummary: "add task file",
@@ -283,7 +288,12 @@ function registerAliasFallbackTiersPart13(): void {
     try {
       t.a.scriptResult(quota());
       t.b.script((req, ctx) => {
-        ctx.writeOutcome(outcome({ summary: "done on backup" }));
+        ctx.writeOutcome(
+          outcome({
+            ending: { ending: "integrate" },
+            summary: "done on backup",
+          }),
+        );
         return fakeTurnResult(req);
       });
 

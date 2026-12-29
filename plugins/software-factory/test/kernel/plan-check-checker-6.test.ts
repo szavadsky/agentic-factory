@@ -138,6 +138,7 @@ async function checksBeforeArchitectAtBoundaryPart3(
       fs.writeFileSync(path.join(req.cwd!, "beta.txt"), "beta\n", "utf8");
       ctx.writeOutcome(
         outcome({
+          ending: { ending: "integrate" },
           summary: "beta-2 implemented",
           changeSummary: "add beta.txt",
         }),
@@ -150,6 +151,7 @@ async function checksBeforeArchitectAtBoundaryPart3(
     (req, ctx) => {
       ctx.writeOutcome(
         outcome({
+          ending: { ending: "integrate" },
           summary: "beta-2 approved",
           verdict: "approve",
           changeSummary: "add beta.txt",

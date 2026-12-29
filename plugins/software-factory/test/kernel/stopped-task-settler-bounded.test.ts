@@ -61,7 +61,7 @@ const implement = (seq: number, round = 1): StepRecord =>
     base: "c0",
     startedAt: new Date(seq).toISOString(),
     outcome: {
-      status: "done",
+      ending: { ending: "integrate" },
       summary: `implemented r${round}`,
       concerns: [],
       forward: [],
@@ -93,7 +93,7 @@ const settlerRecord = (
     step: STOPPED_TASK_SETTLER_STEP,
     startedAt: new Date(seq).toISOString(),
     outcome: {
-      status: "done",
+      ending: { ending: "integrate" },
       summary: `decided ${verdict}`,
       concerns,
       forward: [],
@@ -261,6 +261,7 @@ describe("settler bound", () => {
             );
             ctx.writeOutcome(
               outcome({
+                ending: { ending: "integrate" },
                 summary: `implemented v${implemented}`,
                 changeSummary: `implemented v${implemented}`,
               }),
@@ -275,6 +276,7 @@ describe("settler bound", () => {
             decideRound += 1;
             ctx.writeOutcome(
               outcome({
+                ending: { ending: "integrate" },
                 summary:
                   decideRound === 2 ? "ship the red gate" : "1. make it green",
                 verdict: decideRound === 2 ? "approve" : "changes",
@@ -345,6 +347,7 @@ describe("settler bound", () => {
             );
             ctx.writeOutcome(
               outcome({
+                ending: { ending: "integrate" },
                 summary: `implemented v${implemented}`,
                 changeSummary: `implemented v${implemented}`,
               }),
@@ -361,6 +364,7 @@ describe("settler bound", () => {
             if (decideRound === 2) {
               ctx.writeOutcome(
                 outcome({
+                  ending: { ending: "integrate" },
                   summary: "ship the red gate as accepted debt",
                   verdict: "approve",
                   concerns: [{ kind: "risk", text: debtText }],
@@ -369,6 +373,7 @@ describe("settler bound", () => {
             } else {
               ctx.writeOutcome(
                 outcome({
+                  ending: { ending: "integrate" },
                   summary: "1. make the gate green",
                   verdict: "changes",
                 }),

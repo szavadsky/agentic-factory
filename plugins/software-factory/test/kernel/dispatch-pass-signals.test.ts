@@ -331,7 +331,12 @@ function registerDispatchPassSignalsPart7(): void {
           fs.writeFileSync(inbox, "not a mailbox\n", "utf8");
           await new Promise((resolve) => setTimeout(resolve, 200));
           fs.writeFileSync(path.join(req.cwd!, "alpha.txt"), "alpha\n", "utf8");
-          ctx.writeOutcome(outcome({ summary: "alpha implemented" }));
+          ctx.writeOutcome(
+            outcome({
+              ending: { ending: "integrate" },
+              summary: "alpha implemented",
+            }),
+          );
           return fakeTurnResult(req);
         },
         { when: whenTurn({ slug: "alpha", step: "implement" }) },

@@ -57,7 +57,7 @@ describe("dev CI/CD concern schemas", () => {
     ).toThrow(/resolveCicdConcern/);
     expect(() =>
       parseOutcome(
-        `status: done\nsummary: rev\nconcerns: []\nverdict: approve\nresolveCicdConcern: false\n`,
+        `ending:\n  ending: integrate\nsummary: rev\nconcerns: []\nverdict: approve\nresolveCicdConcern: false\n`,
         OUTCOME_SCHEMAS.review,
       ),
     ).toThrow(/resolveCicdConcern/);
@@ -70,6 +70,7 @@ describe("dev CI/CD concern schemas", () => {
         slug: "dev-1",
         step: "implement",
         outcome: outcome({
+          ending: { ending: "integrate" },
           summary: "goal-branch CI/CD is failing and flaky and too slow",
           concerns: [
             {
@@ -108,6 +109,7 @@ describe("dev CI/CD concern pure state", () => {
         slug: "dev-1",
         step: "implement",
         outcome: outcome({
+          ending: { ending: "integrate" },
           summary: "done",
           cicdConcern: {
             kind: "failing",
@@ -193,6 +195,7 @@ describe("dev CI/CD concern pure state", () => {
         slug: "dev-1",
         step: "implement",
         outcome: outcome({
+          ending: { ending: "integrate" },
           summary: "done",
           cicdConcern: {
             kind: "failing",
@@ -261,6 +264,7 @@ describe("dev CI/CD concern pure state", () => {
         slug: "dev-1",
         step: "implement",
         outcome: outcome({
+          ending: { ending: "integrate" },
           summary: "done",
           cicdConcern: {
             kind: "failing",
@@ -347,6 +351,7 @@ describe("dev CI/CD concern pure state", () => {
           slug: "dev-2",
           step: "implement",
           outcome: outcome({
+            ending: { ending: "integrate" },
             summary: "done",
             cicdConcern: {
               kind: "failing",

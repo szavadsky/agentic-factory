@@ -90,6 +90,7 @@ describe("steers dropped inside one debounce", () => {
           );
           ctx.writeOutcome(
             outcome({
+              ending: { ending: "integrate" },
               summary: `${slug} implemented`,
               changeSummary: `add ${slug}.txt`,
             }),
@@ -316,6 +317,7 @@ describe("background steer PM turns", () => {
         );
         ctx.writeOutcome(
           outcome({
+            ending: { ending: "integrate" },
             summary: `${slug} implemented`,
             changeSummary: `add ${slug}.txt`,
           }),

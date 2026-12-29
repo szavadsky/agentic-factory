@@ -123,6 +123,7 @@ describe("flaky-quarantine: repeated flips route once as flaky debt", () => {
         {
           ok: true,
           outcome: outcome({
+            ending: { ending: "integrate" },
             summary: "stabilized the test",
             debtClosed: [{ id: concerns[0]!.id!, reason: "fixed" }],
           }),

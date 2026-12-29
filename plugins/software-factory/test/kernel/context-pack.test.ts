@@ -16,7 +16,7 @@ function rendersIdenticalBytesIdenticalPart1() {
     rec(1, {
       step: "review",
       outcome: {
-        status: "done",
+        ending: { ending: "integrate" },
         summary: "r",
         concerns: [],
         forward: ["watch it"],
@@ -369,7 +369,7 @@ function registerContextPackPart4(): void {
       rec(1, {
         step: "review",
         outcome: {
-          status: "done",
+          ending: { ending: "integrate" },
           summary: "r1",
           remarkables: ["naming nit"],
           concerns: [concern("The migration can lose writes")],
@@ -380,7 +380,7 @@ function registerContextPackPart4(): void {
         slug: "b",
         step: "review",
         outcome: {
-          status: "done",
+          ending: { ending: "integrate" },
           summary: "r2",
           concerns: [
             concern("The migration can lose writes"),
@@ -406,7 +406,7 @@ function registerContextPackPart5(): void {
       rec(i + 1, {
         step: "review",
         outcome: {
-          status: "done",
+          ending: { ending: "integrate" },
           summary: `r${i + 1}`,
           concerns: [
             {

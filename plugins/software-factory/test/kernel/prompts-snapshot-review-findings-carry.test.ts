@@ -21,7 +21,11 @@ function registerReviewFindingsCarryPart3(): void {
           slug: "alpha",
           step: "review",
           round: 1,
-          outcome: outcome({ summary, verdict: "changes" }),
+          outcome: outcome({
+            ending: { ending: "integrate" },
+            summary,
+            verdict: "changes",
+          }),
         }),
         rec(3, {
           slug: "alpha",

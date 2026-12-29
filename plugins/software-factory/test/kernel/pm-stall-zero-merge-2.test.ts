@@ -91,6 +91,7 @@ async function startsAmendedTaskFreshWhenParkKeptPart3(
       fs.writeFileSync(path.join(req.cwd!, "alpha.txt"), "alpha\n", "utf8");
       ctx.writeOutcome(
         outcome({
+          ending: { ending: "integrate" },
           summary: "alpha implemented",
           changeSummary: "add alpha.txt",
         }),
@@ -209,6 +210,7 @@ async function splitsParkedParkIntoOneTaskPerPart3(
         );
         ctx.writeOutcome(
           outcome({
+            ending: { ending: "integrate" },
             summary: `${half} implemented`,
             changeSummary: `add ${half}.txt`,
           }),
@@ -221,6 +223,7 @@ async function splitsParkedParkIntoOneTaskPerPart3(
       (req, ctx) => {
         ctx.writeOutcome(
           outcome({
+            ending: { ending: "integrate" },
             summary: `${half} approved`,
             verdict: "approve",
             changeSummary: `add ${half}.txt`,

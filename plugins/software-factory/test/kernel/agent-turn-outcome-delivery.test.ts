@@ -56,7 +56,7 @@ async function retriesOnceDeNovoFullPromptChargesPart1(
     {
       stop: { kind: "done" },
       outcome: {
-        status: "done",
+        ending: { ending: "integrate" },
         summary: "implemented",
         concerns: [],
         forward: [],
@@ -90,7 +90,7 @@ async function retriesOnceDeNovoFullPromptChargesPart2(
     {
       stop: { kind: "done" },
       outcome: {
-        status: "done",
+        ending: { ending: "integrate" },
         summary: "needs a fix",
         concerns: [],
         forward: [],
@@ -109,7 +109,10 @@ async function retriesOnceDeNovoFullPromptChargesPart2(
   });
   fake.script((req, ctx) => {
     asks.push(promptWithFolder(req));
-    ctx.writeOutcome({ status: "done", summary: "implemented" });
+    ctx.writeOutcome({
+      ending: { ending: "integrate" },
+      summary: "implemented",
+    });
     return fakeTurnResult(req, { usage: { in: 2 } });
   });
 
@@ -137,7 +140,7 @@ async function retriesOnceDeNovoFullPromptChargesPart3(
   expect(asks[1]).toContain("You implement one task in one worktree.");
   expect(fake.calls[1]!.prompt).not.toBe(fake.calls[0]!.prompt);
   expect(result.record.stop).toEqual({ kind: "done" });
-  expect(result.outcome?.status).toBe("done");
+  expect(result.outcome?.ending).toEqual({ ending: "integrate" });
   expect(result.record.usage?.in).toBe(42);
   expect(result.record.session?.id).not.toBe("prior-session");
 
@@ -205,7 +208,7 @@ function resumedOverflowPart2(scope: ReturnType<typeof resumedOverflowPart1>) {
       fs.writeFileSync(
         req.outcomePath!,
         JSON.stringify({
-          status: "done",
+          ending: { ending: "integrate" },
           summary: "stale from the resumed attempt",
         }),
       );
@@ -215,7 +218,10 @@ function resumedOverflowPart2(scope: ReturnType<typeof resumedOverflowPart1>) {
     });
     fake.script((req) => fakeTurnResult(req));
     fake.script((req, ctx) => {
-      ctx.writeOutcome({ status: "done", summary: "delivered after retry" });
+      ctx.writeOutcome({
+        ending: { ending: "integrate" },
+        summary: "delivered after retry",
+      });
       return fakeTurnResult(req);
     });
 

@@ -128,7 +128,7 @@ describe("explicit concern disposition", () => {
         {
           ok: true,
           outcome: {
-            status: "done",
+            ending: { ending: "integrate" },
             summary: "gamma shipped with a debt",
             concerns: [{ kind: "debt", text: DEBT_TEXT }],
             forward: [],

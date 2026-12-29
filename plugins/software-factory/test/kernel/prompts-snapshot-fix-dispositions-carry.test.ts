@@ -28,6 +28,7 @@ function registerFixDispositionsCarryPart1(): void {
           step: "review",
           round: 1,
           outcome: outcome({
+            ending: { ending: "integrate" },
             summary: "1. src/x.ts:41 needs a null check",
             verdict: "changes",
           }),
@@ -36,7 +37,11 @@ function registerFixDispositionsCarryPart1(): void {
           slug: "alpha",
           step: "implement",
           round: 2,
-          outcome: outcome({ summary: dispositions, replies }),
+          outcome: outcome({
+            ending: { ending: "integrate" },
+            summary: dispositions,
+            replies,
+          }),
         }),
       ];
       const vars = promptVars(
@@ -64,6 +69,7 @@ function registerFixDispositionsCarryPart2(): void {
     const summary = "replied without a change";
     const text = formatFixDispositions(
       outcome({
+        ending: { ending: "integrate" },
         summary,
         replies: [
           { finding: 1, reply: "already guarded" },
@@ -91,7 +97,10 @@ function registerFixDispositionsCarryPart3(): void {
           slug: "alpha",
           step: "implement",
           round: 1,
-          outcome: outcome({ summary: "implemented" }),
+          outcome: outcome({
+            ending: { ending: "integrate" },
+            summary: "implemented",
+          }),
         }),
       ];
       const round1 = promptVars(
@@ -132,13 +141,17 @@ function registerFixDispositionsCarryPart4(): void {
           slug: "alpha",
           step: "implement",
           round: 1,
-          outcome: outcome({ summary: "implemented" }),
+          outcome: outcome({
+            ending: { ending: "integrate" },
+            summary: "implemented",
+          }),
         }),
         rec(2, {
           slug: "alpha",
           step: "review",
           round: 1,
           outcome: outcome({
+            ending: { ending: "integrate" },
             summary: "needs work",
             verdict: "changes",
             findings: ["src/x.ts:41 needs a null check"],
@@ -156,6 +169,7 @@ function registerFixDispositionsCarryPart4(): void {
           step: "implement",
           round: 3,
           outcome: outcome({
+            ending: { ending: "integrate" },
             summary: "replied without a change",
             replies: [
               {

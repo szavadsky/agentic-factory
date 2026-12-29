@@ -307,6 +307,7 @@ describe("rotate fixture multirepo", () => {
           source.git(["commit", "-m", "alpha work"], { cwd: selfTree });
           ctx.writeOutcome(
             outcome({
+              ending: { ending: "integrate" },
               summary: "implemented alpha",
               changeSummary: "implemented alpha",
             }),
@@ -314,6 +315,7 @@ describe("rotate fixture multirepo", () => {
         } else {
           ctx.writeOutcome(
             outcome({
+              ending: { ending: "integrate" },
               summary: "approved",
               verdict: "approve",
               changeSummary: "approved alpha",

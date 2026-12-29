@@ -101,7 +101,7 @@ function registerForcedTests(): void {
         await turn.finish({
           ok: true,
           outcome: {
-            status: "done",
+            ending: { ending: "integrate" },
             summary: "alpha done",
             concerns: [],
             forward: [],

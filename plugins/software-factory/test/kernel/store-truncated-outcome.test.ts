@@ -27,7 +27,8 @@ describe("agent-written truncated outcome", () => {
       fs.writeFileSync(
         path.join(goalDir, "records", dir!.name, "outcome.yaml"),
         [
-          "status: done",
+          "ending:",
+          "  ending: integrate",
           "summary: partial write",
           "concerns: []",
           "forward: []",

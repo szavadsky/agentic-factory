@@ -72,6 +72,7 @@ async function backsOffSkipsExhaustedPoolLandsPart1(
       fs.writeFileSync(path.join(req.cwd!, "alpha.txt"), "alpha\n", "utf8");
       ctx.writeOutcome(
         outcome({
+          ending: { ending: "integrate" },
           summary: "alpha implemented",
           changeSummary: "add alpha.txt",
         }),
@@ -84,6 +85,7 @@ async function backsOffSkipsExhaustedPoolLandsPart1(
     (req, ctx) => {
       ctx.writeOutcome(
         outcome({
+          ending: { ending: "integrate" },
           summary: "approved",
           verdict: "approve",
           changeSummary: "add alpha.txt",

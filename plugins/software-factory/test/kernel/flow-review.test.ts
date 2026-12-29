@@ -30,13 +30,18 @@ async function landsNoChangeFirstTurnCarryingKeptPart1(
   harness.script((req, ctx) => {
     fs.writeFileSync(path.join(req.cwd!, "alpha.txt"), "alpha\n", "utf8");
     ctx.writeOutcome(
-      outcome({ summary: "alpha implemented", changeSummary: "add alpha.txt" }),
+      outcome({
+        ending: { ending: "integrate" },
+        summary: "alpha implemented",
+        changeSummary: "add alpha.txt",
+      }),
     );
     return fakeTurnResult(req);
   });
   harness.script((req, ctx) => {
     ctx.writeOutcome(
       outcome({
+        ending: { ending: "integrate" },
         summary: "alpha rejected",
         verdict: "reject",
         changeSummary: "reject alpha",
@@ -52,6 +57,7 @@ async function landsNoChangeFirstTurnCarryingKeptPart1(
   harness.script((req, ctx) => {
     ctx.writeOutcome(
       outcome({
+        ending: { ending: "integrate" },
         summary: "kept branch already meets done-when",
         changeSummary: "keep alpha.txt",
       }),
@@ -108,13 +114,18 @@ async function landsNoChangeFirstTurnCarryingKeptPart1_1(
   harness.script((req, ctx) => {
     fs.writeFileSync(path.join(req.cwd!, "alpha.txt"), "alpha\n", "utf8");
     ctx.writeOutcome(
-      outcome({ summary: "alpha implemented", changeSummary: "add alpha.txt" }),
+      outcome({
+        ending: { ending: "integrate" },
+        summary: "alpha implemented",
+        changeSummary: "add alpha.txt",
+      }),
     );
     return fakeTurnResult(req);
   });
   harness.script((req, ctx) => {
     ctx.writeOutcome(
       outcome({
+        ending: { ending: "integrate" },
         summary: "alpha rejected",
         verdict: "reject",
         changeSummary: "reject alpha",
@@ -132,6 +143,7 @@ async function landsNoChangeFirstTurnCarryingKeptPart1_1(
     sawAlpha = fs.existsSync(path.join(req.cwd!, "alpha.txt"));
     ctx.writeOutcome(
       outcome({
+        ending: { ending: "integrate" },
         summary: "kept branch already meets done-when",
         changeSummary: "keep alpha.txt",
       }),
@@ -141,6 +153,7 @@ async function landsNoChangeFirstTurnCarryingKeptPart1_1(
   harness.script((req, ctx) => {
     ctx.writeOutcome(
       outcome({
+        ending: { ending: "integrate" },
         summary: "beta approved",
         verdict: "approve",
         changeSummary: "keep alpha.txt",
@@ -205,6 +218,17 @@ describe("empty diff", () => {
         harness.script((req, ctx) => {
           ctx.writeOutcome(
             outcome({
+              ending: { ending: "integrate" },
+              summary: "reported done without a change",
+              changeSummary: "no change",
+            }),
+          );
+          return fakeTurnResult(req);
+        });
+        harness.script((req, ctx) => {
+          ctx.writeOutcome(
+            outcome({
+              ending: { ending: "integrate" },
               summary: "reported done without a change",
               changeSummary: "no change",
             }),
@@ -221,8 +245,8 @@ describe("empty diff", () => {
         expect(dispatch.reason).toBe("boundary");
         expect(state.tasks.task!.status).toBe("parked");
         expect(state.tasks.task!.cause?.kind).toBe("empty-diff");
-        // The implementer, its settler and the PM stall turn; no reviewer.
-        expect(harness.calls.length).toBe(3);
+        // Two implement turns, its settler and the PM stall turn; no reviewer.
+        expect(harness.calls.length).toBe(4);
         expect(
           records.filter((r) => r.slug === "task" && r.step === "review"),
         ).toEqual([]);
@@ -267,7 +291,11 @@ describe("empty diff", () => {
           harness.script((req, ctx) => {
             fs.writeFileSync(path.join(req.cwd!, "task.txt"), "v1\n", "utf8");
             ctx.writeOutcome(
-              outcome({ summary: "v1", changeSummary: "add task.txt" }),
+              outcome({
+                ending: { ending: "integrate" },
+                summary: "v1",
+                changeSummary: "add task.txt",
+              }),
             );
             return fakeTurnResult(req);
           });
@@ -275,6 +303,7 @@ describe("empty diff", () => {
             (req, ctx) => {
               ctx.writeOutcome(
                 outcome({
+                  ending: { ending: "integrate" },
                   summary: "unit may be the task; fix round",
                   verdict: "changes",
                 }),
@@ -287,6 +316,7 @@ describe("empty diff", () => {
             // Writes nothing: the failure did not reproduce.
             ctx.writeOutcome(
               outcome({
+                ending: { ending: "integrate" },
                 summary: "verified done; no change needed",
                 changeSummary: "verify task.txt",
               }),
@@ -296,6 +326,7 @@ describe("empty diff", () => {
           harness.script((req, ctx) => {
             ctx.writeOutcome(
               outcome({
+                ending: { ending: "integrate" },
                 summary: "verified again; still no change",
                 changeSummary: "verify task.txt",
               }),
@@ -309,7 +340,11 @@ describe("empty diff", () => {
           harness.script(
             (req, ctx) => {
               ctx.writeOutcome(
-                outcome({ summary: "qa accepted", qa: { verdict: "accept" } }),
+                outcome({
+                  ending: { ending: "integrate" },
+                  summary: "qa accepted",
+                  qa: { verdict: "accept" },
+                }),
               );
               return fakeTurnResult(req);
             },
@@ -319,6 +354,7 @@ describe("empty diff", () => {
             (req, ctx) => {
               ctx.writeOutcome(
                 outcome({
+                  ending: { ending: "integrate" },
                   summary: "approved",
                   verdict: "approve",
                   changeSummary: "add task.txt",
@@ -367,6 +403,7 @@ describe("empty diff", () => {
         harness.script((req, ctx) => {
           ctx.writeOutcome(
             outcome({
+              ending: { ending: "integrate" },
               summary: "the cache approach holds; no artifact needed",
             }),
           );
@@ -376,6 +413,7 @@ describe("empty diff", () => {
           (req, ctx) => {
             ctx.writeOutcome(
               outcome({
+                ending: { ending: "integrate" },
                 summary: "the missing report is the task's; fix it",
                 verdict: "changes",
               }),
@@ -393,12 +431,21 @@ describe("empty diff", () => {
             "# Finding\n\nThe cache approach holds.\n",
             "utf8",
           );
-          ctx.writeOutcome(outcome({ summary: "report committed" }));
+          ctx.writeOutcome(
+            outcome({
+              ending: { ending: "integrate" },
+              summary: "report committed",
+            }),
+          );
           return fakeTurnResult(req);
         });
         harness.script((req, ctx) => {
           ctx.writeOutcome(
-            outcome({ summary: "finding is sound", verdict: "approve" }),
+            outcome({
+              ending: { ending: "integrate" },
+              summary: "finding is sound",
+              verdict: "approve",
+            }),
           );
           return fakeTurnResult(req);
         });

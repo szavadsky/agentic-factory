@@ -87,10 +87,10 @@ function scriptFirstIteration(harness: FakeHarness, goalDir: string): void {
     (req, ctx) => {
       ctx.writeOutcome(
         outcome({
+          ending: { ending: "integrate" },
           summary: "alpha is correct",
           verdict: "approve",
           changeSummary: "add alpha.txt",
-          ending: { ending: "integrate" },
         }),
       );
       return fakeTurnResult(req);

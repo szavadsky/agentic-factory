@@ -68,7 +68,11 @@ async function appendConcerns(
     { iteration: 1, round: 1, slug, step: "implement", actor: "agent" },
     {
       ok: true,
-      outcome: outcome({ summary: `${slug} shipped`, concerns: [...concerns] }),
+      outcome: outcome({
+        ending: { ending: "integrate" },
+        summary: `${slug} shipped`,
+        concerns: [...concerns],
+      }),
     },
   );
   for (const concern of concerns)

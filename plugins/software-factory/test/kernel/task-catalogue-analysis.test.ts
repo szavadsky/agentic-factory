@@ -84,6 +84,7 @@ describe("analysis task type", () => {
         fs.writeFileSync(path.join(req.cwd!, "analysis.md"), "# Demarcation\n");
         ctx.writeOutcome(
           outcome({
+            ending: { ending: "integrate" },
             summary: "committed the analysis",
             changeSummary: "add analysis.md",
           }),

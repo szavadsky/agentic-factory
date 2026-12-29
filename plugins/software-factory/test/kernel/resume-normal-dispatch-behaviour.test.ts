@@ -295,7 +295,11 @@ describe("resume is normal dispatch — the relaunch runs the next step", () => 
         (req, ctx) => {
           fs.writeFileSync(path.join(req.cwd!, "beta.txt"), "beta\n", "utf8");
           ctx.writeOutcome(
-            outcome({ summary: "beta added", changeSummary: "add beta.txt" }),
+            outcome({
+              ending: { ending: "integrate" },
+              summary: "beta added",
+              changeSummary: "add beta.txt",
+            }),
           );
           return fakeTurnResult(req);
         },
@@ -305,6 +309,7 @@ describe("resume is normal dispatch — the relaunch runs the next step", () => 
         (req, ctx) => {
           ctx.writeOutcome(
             outcome({
+              ending: { ending: "integrate" },
               summary: "beta approved",
               verdict: "approve",
               changeSummary: "add beta.txt",
@@ -399,6 +404,7 @@ describe("resume is normal dispatch — the relaunch runs the next step", () => 
         fs.writeFileSync(path.join(req.cwd!, "beta.txt"), "beta\n", "utf8");
         ctx.writeOutcome(
           outcome({
+            ending: { ending: "integrate" },
             summary: "beta added",
             changeSummary: "add beta.txt",
           }),
@@ -408,6 +414,7 @@ describe("resume is normal dispatch — the relaunch runs the next step", () => 
       second.script((req, ctx) => {
         ctx.writeOutcome(
           outcome({
+            ending: { ending: "integrate" },
             summary: "beta approved",
             verdict: "approve",
             changeSummary: "add beta.txt",

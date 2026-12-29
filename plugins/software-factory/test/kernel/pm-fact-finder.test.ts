@@ -110,7 +110,13 @@ describe("pm fact-finder", () => {
           round: 1,
           actor: "agent",
         },
-        { ok: true, outcome: outcome({ summary: "alpha progresses" }) },
+        {
+          ok: true,
+          outcome: outcome({
+            ending: { ending: "integrate" },
+            summary: "alpha progresses",
+          }),
+        },
       );
       expect(
         openConcerns(
@@ -131,6 +137,7 @@ describe("pm fact-finder", () => {
         {
           ok: true,
           outcome: outcome({
+            ending: { ending: "integrate" },
             summary: "the window needs a wider lookup",
             concerns: [{ kind: "risk", text: RESIDUAL_TEXT }],
           }),

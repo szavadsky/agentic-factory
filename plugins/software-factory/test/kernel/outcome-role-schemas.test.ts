@@ -143,6 +143,20 @@ describe("outcomeSchema decision exclusivity", () => {
   });
 });
 
+const TASK_OUTCOME_ROLES = new Set([
+  "implement",
+  "review",
+  "adjudication",
+  "qa",
+  "stopped-task-settler",
+]);
+
+function outcomeHeader(roleOrStep: string): string {
+  return TASK_OUTCOME_ROLES.has(roleOrStep)
+    ? "ending:\n  ending: integrate"
+    : "status: done";
+}
+
 describe("per-role outcome schemas", () => {
   it("maps every outcomeSchema field to at least one strict role and rejects cross-role fields", () => {
     const covered = new Set<string>();
@@ -174,7 +188,7 @@ describe("per-role outcome schemas", () => {
       ["plan-checker", "steerRoutes: []", "steerRoutes"],
       ["plan-review", "planCheck:\n  verdict: progress", "planCheck"],
     ] as const) {
-      const text = `status: done\nsummary: ok\n${body}\n`;
+      const text = `${outcomeHeader(role)}\nsummary: ok\n${body}\n`;
       expect(
         () => parseOutcome(text, OUTCOME_SCHEMAS[role]),
         `${role} ${field}`,
@@ -369,7 +383,7 @@ describe("per-role outcome schemas", () => {
           "decision",
         ],
       ] as const) {
-        const yamlText = `status: done\nsummary: ok\n${body}\n`;
+        const yamlText = `${outcomeHeader(step)}\nsummary: ok\n${body}\n`;
         const { schema } = processStepOutcomeContract(step, configs.process);
         expect(() => parseOutcome(yamlText, schema), step).toThrow(field);
         const file = writeFile(root, `bad-${step}/outcome.yaml`, yamlText);

@@ -325,9 +325,9 @@ function longImplementTurn(
     await opened?.();
     ctx.writeOutcome(
       flowOutcome({
+        ending: { ending: "integrate" },
         summary: "alpha implemented",
         changeSummary: "add alpha.txt",
-        ending: { ending: "integrate" },
       }),
     );
     await within(

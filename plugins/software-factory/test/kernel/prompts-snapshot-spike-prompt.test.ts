@@ -50,6 +50,7 @@ function registerReviewFindingsCarryPart1(): void {
       "1. src/x.ts:41 needs a null check\n2. test/y.ts:9 asserts nothing";
     const text = formatReviewFindings(
       outcome({
+        ending: { ending: "integrate" },
         summary,
         concerns: [
           {
@@ -88,7 +89,11 @@ function registerReviewFindingsCarryPart2(): void {
           slug: "alpha",
           step: "review",
           round: 1,
-          outcome: outcome({ summary, verdict: "changes" }),
+          outcome: outcome({
+            ending: { ending: "integrate" },
+            summary,
+            verdict: "changes",
+          }),
         }),
       ];
       const vars = promptVars(

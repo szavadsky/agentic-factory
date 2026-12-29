@@ -51,7 +51,12 @@ function lateStepRecords(): {
     rec(seq, {
       step,
       round,
-      outcome: { status: "done", summary: "s", concerns: [], forward: [] },
+      outcome: {
+        ending: { ending: "integrate" },
+        summary: "s",
+        concerns: [],
+        forward: [],
+      },
     });
   return {
     flows: { late: flowDef },
@@ -64,7 +69,7 @@ function lateStepRecords(): {
         step: "critique",
         round,
         outcome: {
-          status: "done",
+          ending: { ending: "integrate" },
           summary: "review",
           concerns: [],
           forward: [],
@@ -197,7 +202,12 @@ function qaChangeRoundRecords(): {
     rec(seq, {
       step,
       round,
-      outcome: { status: "done", summary: "s", concerns: [], forward: [] },
+      outcome: {
+        ending: { ending: "integrate" },
+        summary: "s",
+        concerns: [],
+        forward: [],
+      },
     });
   return {
     flows: { "qa-late": flowDef },
@@ -211,7 +221,7 @@ function qaChangeRoundRecords(): {
         step: "qa",
         round,
         outcome: {
-          status: "done",
+          ending: { ending: "integrate" },
           summary: "qa",
           concerns: [],
           forward: [],
@@ -341,7 +351,12 @@ function unstartedSiblingRecords(): {
     rec(seq, {
       step,
       round,
-      outcome: { status: "done", summary: "s", concerns: [], forward: [] },
+      outcome: {
+        ending: { ending: "integrate" },
+        summary: "s",
+        concerns: [],
+        forward: [],
+      },
     });
   return {
     flows: { sibling: flowDef },
@@ -354,7 +369,7 @@ function unstartedSiblingRecords(): {
         step: "critique",
         round,
         outcome: {
-          status: "done",
+          ending: { ending: "integrate" },
           summary: "review",
           concerns: [],
           forward: [],

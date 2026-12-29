@@ -175,14 +175,21 @@ describe("flag-on goal-wide causes keep the goal drain", () => {
       await runtime.store.appendRecord(meta, {
         ok: true,
         commit: tip,
-        outcome: outcome({ summary: "implemented" }),
+        outcome: outcome({
+          ending: { ending: "integrate" },
+          summary: "implemented",
+        }),
       });
       await runtime.store.appendRecord(
         { ...meta, step: "review", alias: "reviewer" },
         {
           ok: true,
           commit: tip,
-          outcome: outcome({ summary: "approved", verdict: "approve" }),
+          outcome: outcome({
+            ending: { ending: "integrate" },
+            summary: "approved",
+            verdict: "approve",
+          }),
         },
       );
       await parked(runtime, alpha.slug, "gates: check");

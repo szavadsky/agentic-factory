@@ -33,6 +33,7 @@ function raised(
     slug,
     step: "implement",
     outcome: outcome({
+      ending: { ending: "integrate" },
       summary: `${slug} shipped`,
       concerns: [
         {
@@ -55,6 +56,7 @@ function reviewDismiss(
     slug,
     step: "review",
     outcome: outcome({
+      ending: { ending: "integrate" },
       summary: "reviewed",
       verdict: "approve",
       concerns: [
@@ -105,6 +107,7 @@ describe("concern identity", () => {
         slug: "alpha",
         step: "implement",
         outcome: outcome({
+          ending: { ending: "integrate" },
           summary: "shipped",
           forward: ["watch the cache warm-up on cold start"],
         }),
@@ -113,6 +116,7 @@ describe("concern identity", () => {
         slug: "beta",
         step: "implement",
         outcome: outcome({
+          ending: { ending: "integrate" },
           summary: "shipped too",
           forward: ["watch the cache warm-up on cold start"],
         }),
@@ -379,6 +383,7 @@ describe("legacy HEAD-written store", () => {
       slug: "alpha",
       step: "implement",
       outcome: outcome({
+        ending: { ending: "integrate" },
         summary: "shipped",
         concerns: [
           {

@@ -28,7 +28,7 @@ function implement(seq: number, tree: string): StepRecord {
     commit: `c${seq}`,
     base: "c0",
     outcome: {
-      status: "done",
+      ending: { ending: "integrate" },
       summary: "implemented",
       concerns: [],
       forward: [],
@@ -385,6 +385,7 @@ describe("a settler-sent correction lands without the verdict turn's file", () =
             fs.writeFileSync(path.join(req.cwd!, "task.txt"), "task\n", "utf8");
             ctx.writeOutcome(
               outcome({
+                ending: { ending: "integrate" },
                 summary: "implemented",
                 changeSummary: "add task.txt",
               }),
@@ -397,6 +398,7 @@ describe("a settler-sent correction lands without the verdict turn's file", () =
           (req, ctx) => {
             ctx.writeOutcome(
               outcome({
+                ending: { ending: "integrate" },
                 summary: "accepted",
                 qa: { verdict: "accept" },
               }),
@@ -414,6 +416,7 @@ describe("a settler-sent correction lands without the verdict turn's file", () =
             );
             ctx.writeOutcome(
               outcome({
+                ending: { ending: "integrate" },
                 summary: "approved",
                 verdict: "approve",
                 changeSummary: "add task.txt",
@@ -432,6 +435,7 @@ describe("a settler-sent correction lands without the verdict turn's file", () =
             fs.rmSync(path.join(req.cwd!, "comparison.yaml"), { force: true });
             ctx.writeOutcome(
               outcome({
+                ending: { ending: "integrate" },
                 summary: "removed comparison.yaml",
                 changeSummary: "remove comparison.yaml",
               }),
@@ -444,6 +448,7 @@ describe("a settler-sent correction lands without the verdict turn's file", () =
           (req, ctx) => {
             ctx.writeOutcome(
               outcome({
+                ending: { ending: "integrate" },
                 summary: "accepted",
                 qa: { verdict: "accept" },
               }),
@@ -456,6 +461,7 @@ describe("a settler-sent correction lands without the verdict turn's file", () =
           (req, ctx) => {
             ctx.writeOutcome(
               outcome({
+                ending: { ending: "integrate" },
                 summary: "approved",
                 verdict: "approve",
                 changeSummary: "remove comparison.yaml",

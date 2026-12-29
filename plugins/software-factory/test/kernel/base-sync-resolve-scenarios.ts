@@ -53,6 +53,7 @@ export async function resolvesReusedWorktreeFirstTurnPart1(
     fs.writeFileSync(path.join(req.cwd!, "beta.txt"), "beta\n", "utf8");
     ctx.writeOutcome(
       outcome({
+        ending: { ending: "integrate" },
         summary: "beta resolved on reuse",
         changeSummary: "resolve clash.txt and add beta.txt",
       }),
@@ -62,6 +63,7 @@ export async function resolvesReusedWorktreeFirstTurnPart1(
   harness.script((req, ctx) => {
     ctx.writeOutcome(
       outcome({
+        ending: { ending: "integrate" },
         summary: "beta approved",
         verdict: "approve",
         changeSummary: "add beta.txt",
@@ -107,7 +109,11 @@ export async function parksEmptyDiffWhenRedChecksFixTurnPart1(
   harness.script((req, ctx) => {
     fs.writeFileSync(path.join(req.cwd!, "beta.txt"), "beta\n", "utf8");
     ctx.writeOutcome(
-      outcome({ summary: "beta implemented", changeSummary: "add beta.txt" }),
+      outcome({
+        ending: { ending: "integrate" },
+        summary: "beta implemented",
+        changeSummary: "add beta.txt",
+      }),
     );
     return fakeTurnResult(req);
   });
@@ -157,6 +163,7 @@ export async function parksEmptyDiffWhenRedChecksFixTurnPart1(
     (req, ctx) => {
       ctx.writeOutcome(
         outcome({
+          ending: { ending: "integrate" },
           summary: "the red is broken by the task branch",
           verdict: "changes",
         }),
@@ -170,7 +177,11 @@ export async function parksEmptyDiffWhenRedChecksFixTurnPart1(
     sawSince = fs.existsSync(path.join(req.cwd!, "merged-since.txt"));
     // Writes nothing: the tree stays at the post-advance head.
     ctx.writeOutcome(
-      outcome({ summary: "beta fixed", changeSummary: "no-op fix" }),
+      outcome({
+        ending: { ending: "integrate" },
+        summary: "beta fixed",
+        changeSummary: "no-op fix",
+      }),
     );
     return fakeTurnResult(req);
   });
@@ -178,7 +189,11 @@ export async function parksEmptyDiffWhenRedChecksFixTurnPart1(
   // is the deterministic red the settler answers.
   harness.script((req, ctx) => {
     ctx.writeOutcome(
-      outcome({ summary: "beta fixed", changeSummary: "no-op fix" }),
+      outcome({
+        ending: { ending: "integrate" },
+        summary: "beta fixed",
+        changeSummary: "no-op fix",
+      }),
     );
     return fakeTurnResult(req);
   });
@@ -321,6 +336,7 @@ export async function resumesFirstTurnResolveAfterCrashPart2(
     fs.writeFileSync(path.join(req.cwd!, "beta.txt"), "beta\n", "utf8");
     ctx.writeOutcome(
       outcome({
+        ending: { ending: "integrate" },
         summary: "beta resolved after crash",
         changeSummary: "resolve clash.txt and add beta.txt",
       }),
@@ -330,6 +346,7 @@ export async function resumesFirstTurnResolveAfterCrashPart2(
   harness.script((req, ctx) => {
     ctx.writeOutcome(
       outcome({
+        ending: { ending: "integrate" },
         summary: "beta approved",
         verdict: "approve",
         changeSummary: "add beta.txt",
@@ -363,13 +380,18 @@ export async function advancesReusedBaseWorktreeToIntegrationHeadPart1(
   harness.script((req, ctx) => {
     fs.writeFileSync(path.join(req.cwd!, "beta.txt"), "beta\n", "utf8");
     ctx.writeOutcome(
-      outcome({ summary: "beta implemented", changeSummary: "add beta.txt" }),
+      outcome({
+        ending: { ending: "integrate" },
+        summary: "beta implemented",
+        changeSummary: "add beta.txt",
+      }),
     );
     return fakeTurnResult(req);
   });
   harness.script((req, ctx) => {
     ctx.writeOutcome(
       outcome({
+        ending: { ending: "integrate" },
         summary: "beta needs changes",
         verdict: "changes",
         changeSummary: "request changes on beta.txt",
@@ -405,13 +427,18 @@ export async function advancesReusedBaseWorktreeToIntegrationHeadPart2(
   harness.script((req, ctx) => {
     sawSince = fs.existsSync(path.join(req.cwd!, "merged-since.txt"));
     ctx.writeOutcome(
-      outcome({ summary: "beta fixed", changeSummary: "update beta.txt" }),
+      outcome({
+        ending: { ending: "integrate" },
+        summary: "beta fixed",
+        changeSummary: "update beta.txt",
+      }),
     );
     return fakeTurnResult(req);
   });
   harness.script((req, ctx) => {
     ctx.writeOutcome(
       outcome({
+        ending: { ending: "integrate" },
         summary: "beta approved",
         verdict: "approve",
         changeSummary: "update beta.txt",

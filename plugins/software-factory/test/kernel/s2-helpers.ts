@@ -412,11 +412,13 @@ export function twoPartyBarrier(timeoutMs = 10_000): () => Promise<void> {
 function workOutcome(slug: string, isReview: boolean): Outcome {
   return isReview
     ? outcome({
+        ending: { ending: "integrate" },
         summary: `${slug} approved`,
         verdict: "approve",
         changeSummary: `${slug} reviewed`,
       })
     : outcome({
+        ending: { ending: "integrate" },
         summary: `${slug} implemented`,
         changeSummary: `${slug} implemented`,
       });

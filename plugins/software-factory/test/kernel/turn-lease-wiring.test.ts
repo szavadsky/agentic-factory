@@ -157,7 +157,9 @@ describe("kernel turn leases", () => {
     harness.script(async (req, ctx) => {
       started.resolve();
       await release.promise;
-      ctx.writeOutcome(outcome({ summary: "done" }));
+      ctx.writeOutcome(
+        outcome({ ending: { ending: "integrate" }, summary: "done" }),
+      );
       return fakeTurnResult(req);
     });
     const runtime = await makeRuntime(
@@ -327,7 +329,9 @@ await lease.release();
       nestedResult.resolve(
         await childOutput(runChildScript(nestedScript, repo.dir, childEnv())),
       );
-      ctx.writeOutcome(outcome({ summary: "done" }));
+      ctx.writeOutcome(
+        outcome({ ending: { ending: "integrate" }, summary: "done" }),
+      );
       return fakeTurnResult(req);
     });
     const runtime = await makeRuntime(

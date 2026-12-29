@@ -23,7 +23,8 @@ export type Group =
 export type Slot = "implement" | "review";
 
 export interface DraftOutcome {
-  status: "done";
+  status?: "done";
+  ending?: { ending: "integrate" };
   summary: string;
   concerns: Omit<RecordedConcern, "id">[];
   forward: string[];
@@ -211,6 +212,15 @@ export function makeForwardText(rng: () => number, idx: number): string {
 
 export function agentOutcome(summary: string): DraftOutcome {
   return { status: "done", summary, concerns: [], forward: [] };
+}
+
+export function taskOutcome(summary: string): DraftOutcome {
+  return {
+    ending: { ending: "integrate" },
+    summary,
+    concerns: [],
+    forward: [],
+  };
 }
 
 export function architectSpec(

@@ -337,7 +337,7 @@ function records(): {
         step: "draft",
         round,
         outcome: {
-          status: "done",
+          ending: { ending: "integrate" },
           summary: "drafted",
           concerns: [],
           forward: [],
@@ -349,7 +349,7 @@ function records(): {
         step: "critique",
         round,
         outcome: {
-          status: "done",
+          ending: { ending: "integrate" },
           summary: "review",
           concerns: [],
           forward: [],
@@ -361,7 +361,7 @@ function records(): {
         step: "polish",
         round,
         outcome: {
-          status: "done",
+          ending: { ending: "integrate" },
           summary: "polished",
           concerns: [],
           forward: [],

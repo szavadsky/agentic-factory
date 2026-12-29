@@ -37,7 +37,7 @@ export const review = (
     round,
     startedAt: new Date(seq).toISOString(),
     outcome: {
-      status: "done",
+      ending: { ending: "integrate" },
       summary: `review r${round}`,
       concerns: [],
       forward: [],
@@ -55,7 +55,7 @@ export const implement = (
     round,
     startedAt: new Date(seq).toISOString(),
     outcome: {
-      status: "done",
+      ending: { ending: "integrate" },
       summary: "implemented",
       concerns: [],
       forward: [],
@@ -119,7 +119,7 @@ export const settlerVerdict = (
     round,
     startedAt: new Date(seq).toISOString(),
     outcome: {
-      status: "done",
+      ending: { ending: "integrate" },
       summary,
       concerns: [],
       forward: [],
@@ -155,7 +155,7 @@ export const qaRecord = (
     round,
     startedAt: new Date(seq).toISOString(),
     outcome: {
-      status: "done",
+      ending: { ending: "integrate" },
       summary: `qa r${round}`,
       concerns: [],
       forward: [],

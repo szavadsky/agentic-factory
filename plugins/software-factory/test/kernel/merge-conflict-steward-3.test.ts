@@ -310,10 +310,10 @@ function scriptGatedStewardResolve(
   harness.script((req, ctx) => {
     ctx.writeOutcome(
       outcome({
+        ending: { ending: "integrate" },
         summary: "approved",
         verdict: "approve",
         changeSummary: "fix conflict",
-        ending: { ending: "integrate" },
       }),
     );
     return fakeTurnResult(req);

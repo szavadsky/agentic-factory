@@ -31,6 +31,7 @@ async function amendsParkedTaskUnderSlugResumesPart1(
       fs.writeFileSync(path.join(req.cwd!, "alpha.txt"), "alpha\n", "utf8");
       ctx.writeOutcome(
         outcome({
+          ending: { ending: "integrate" },
           summary: "alpha implemented",
           changeSummary: "add alpha.txt",
         }),
@@ -43,6 +44,7 @@ async function amendsParkedTaskUnderSlugResumesPart1(
     (req, ctx) => {
       ctx.writeOutcome(
         outcome({
+          ending: { ending: "integrate" },
           summary: "1. alpha.txt needs a test that reads it",
           verdict: "changes",
           changeSummary: "request test for alpha.txt",
@@ -57,6 +59,7 @@ async function amendsParkedTaskUnderSlugResumesPart1(
       fs.appendFileSync(path.join(req.cwd!, "alpha.txt"), "more\n", "utf8");
       ctx.writeOutcome(
         outcome({
+          ending: { ending: "integrate" },
           summary: "added the test",
           replies: [{ finding: 1, reply: "added a test that reads alpha.txt" }],
           changeSummary: "update alpha.txt",
@@ -79,6 +82,7 @@ async function amendsParkedTaskUnderSlugResumesPart2(
     (req, ctx) => {
       ctx.writeOutcome(
         outcome({
+          ending: { ending: "integrate" },
           summary: "1. alpha.txt still misses the alpha line",
           verdict: "reject",
           changeSummary: "reject alpha.txt",
@@ -138,6 +142,7 @@ async function amendsParkedTaskUnderSlugResumesPart3(
       fs.appendFileSync(path.join(req.cwd!, "alpha.txt"), "test\n", "utf8");
       ctx.writeOutcome(
         outcome({
+          ending: { ending: "integrate" },
           summary: "amended brief implemented",
           changeSummary: "update alpha.txt",
         }),
@@ -150,6 +155,7 @@ async function amendsParkedTaskUnderSlugResumesPart3(
     (req, ctx) => {
       ctx.writeOutcome(
         outcome({
+          ending: { ending: "integrate" },
           summary: "alpha approved",
           verdict: "approve",
           changeSummary: "approve alpha.txt",

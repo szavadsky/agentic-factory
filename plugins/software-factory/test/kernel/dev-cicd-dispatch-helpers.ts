@@ -85,7 +85,11 @@ export async function seedConcernRaise(
       stop: { kind: "done" },
       commit,
       tree,
-      outcome: outcome({ summary: `CI ${cicdConcern.kind}`, cicdConcern }),
+      outcome: outcome({
+        ending: { ending: "integrate" },
+        summary: `CI ${cicdConcern.kind}`,
+        cicdConcern,
+      }),
     },
   );
 }
@@ -100,9 +104,9 @@ export function handleStandardTaskStep(
     fs.writeFileSync(path.join(req.cwd!, `${slug}.txt`), `${slug}\n`, "utf8");
     ctx.writeOutcome(
       outcome({
+        ending: { ending: "integrate" },
         summary: `${slug} implemented`,
         changeSummary: `add ${slug}.txt`,
-        ending: { ending: "integrate" },
       }),
     );
   } else if (step === "qa") {
@@ -116,10 +120,10 @@ export function handleStandardTaskStep(
   } else if (step === "review" || step === "adjudicate") {
     ctx.writeOutcome(
       outcome({
+        ending: { ending: "integrate" },
         summary: `${slug} approved`,
         verdict: "approve",
         changeSummary: `add ${slug}.txt`,
-        ending: { ending: "integrate" },
       }),
     );
   } else {

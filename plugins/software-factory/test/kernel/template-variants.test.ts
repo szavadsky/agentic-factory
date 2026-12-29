@@ -159,7 +159,9 @@ describe("declined session and fallback leg", () => {
 
         t.a.scriptResult({ stop: { kind: "infra", cause: "unavailable" } });
         t.b.script((req, ctx) => {
-          ctx.writeOutcome(outcome({ summary: "ok" }));
+          ctx.writeOutcome(
+            outcome({ ending: { ending: "integrate" }, summary: "ok" }),
+          );
           return fakeTurnResult(req);
         });
         await runAgentTurn(t.runtime, {
@@ -189,7 +191,9 @@ describe("declined session and fallback leg", () => {
           fakeTurnResult(req, { stop: { kind: "refusal", details: "r" } }),
         );
         t.a.script((req, ctx) => {
-          ctx.writeOutcome(outcome({ summary: "ok" }));
+          ctx.writeOutcome(
+            outcome({ ending: { ending: "integrate" }, summary: "ok" }),
+          );
           return fakeTurnResult(req);
         });
         await runAgentTurn(t.runtime, {
@@ -214,7 +218,9 @@ describe("declined session and fallback leg", () => {
       const target = resolveTurn(t.runtime, "implementer", "implementer");
       const droppedSession = makeSession("b", "old-b", t.repo.dir, "mb");
       t.a.script((req, ctx) => {
-        ctx.writeOutcome(outcome({ summary: "ok" }));
+        ctx.writeOutcome(
+          outcome({ ending: { ending: "integrate" }, summary: "ok" }),
+        );
         return fakeTurnResult(req);
       });
       await runAgentTurn(t.runtime, {

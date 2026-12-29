@@ -91,6 +91,7 @@ describe("templated landing commit message", () => {
         {
           ok: true,
           outcome: outcome({
+            ending: { ending: "integrate" },
             summary: "implemented",
             changeSummary: "implementer summary",
           }),
@@ -101,6 +102,7 @@ describe("templated landing commit message", () => {
         {
           ok: true,
           outcome: outcome({
+            ending: { ending: "integrate" },
             summary: "approved",
             verdict: "approve",
             changeSummary: "Rendered landing messages across repos",
@@ -220,6 +222,7 @@ describe("templated landing commit message", () => {
           fs.writeFileSync(path.join(req.cwd, "beta.txt"), "beta\n", "utf8");
           ctx.writeOutcome(
             outcome({
+              ending: { ending: "integrate" },
               summary: "beta left the conflict",
               changeSummary: "Added beta feature with conflict resolution",
             }),
@@ -317,6 +320,7 @@ describe("cross-epic attribution with templated landings", () => {
         {
           ok: true,
           outcome: outcome({
+            ending: { ending: "integrate" },
             summary: "impl",
             changeSummary: "own epic change",
           }),
@@ -365,6 +369,7 @@ describe("cross-epic attribution with templated landings", () => {
         {
           ok: true,
           outcome: outcome({
+            ending: { ending: "integrate" },
             summary: "impl",
             changeSummary: "other epic change",
           }),

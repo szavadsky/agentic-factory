@@ -128,6 +128,7 @@ describe("PM per-item edit rejection", () => {
           if (id.step === "review") {
             ctx.writeOutcome(
               outcome({
+                ending: { ending: "integrate" },
                 summary: "approved",
                 verdict: "approve",
                 findings: [],

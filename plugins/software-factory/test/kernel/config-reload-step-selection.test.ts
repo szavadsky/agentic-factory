@@ -231,6 +231,7 @@ describe("config reload before infra step selection", () => {
             fs.writeFileSync(path.join(req.cwd!, "fixed.txt"), "ok\n");
           ctx.writeOutcome(
             outcome({
+              ending: { ending: "integrate" },
               summary: `implemented ${calls}`,
               changeSummary: "write a.txt",
             }),

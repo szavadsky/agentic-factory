@@ -105,7 +105,7 @@ describe("merge failure disposition", () => {
         rec(5, {
           step: STOPPED_TASK_SETTLER_STEP,
           outcome: {
-            status: "done",
+            ending: { ending: "integrate" },
             summary: "judged nothing",
             concerns: [],
             forward: [],

@@ -80,7 +80,7 @@ describe("outcome two lists (remarkables and concerns)", () => {
         step: "implement",
         outcome: {
           version: OUTCOME_CONTRACT_VERSION,
-          status: "done",
+          ending: { ending: "integrate" },
           summary: "done",
           remarkables: [remarkable],
           concerns: [],
@@ -241,7 +241,7 @@ describe("outcome two lists (remarkables and concerns)", () => {
         step: "implement",
         outcome: {
           version: OUTCOME_CONTRACT_VERSION,
-          status: "done",
+          ending: { ending: "integrate" },
           summary: "done",
           concerns: [{ kind: "risk", text: "open risk entry" }],
           forward: [],

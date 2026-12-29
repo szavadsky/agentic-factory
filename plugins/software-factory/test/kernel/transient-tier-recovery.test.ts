@@ -41,7 +41,13 @@ const INFRA_RETRY_MS = INFRA_RETRY_SECONDS * 1_000;
 
 function succeeds(summary: string) {
   return (req: TurnRequest, ctx: { writeOutcome(v: unknown): void }) => {
-    ctx.writeOutcome(outcome({ summary, changeSummary: summary }));
+    ctx.writeOutcome(
+      outcome({
+        ending: { ending: "integrate" },
+        summary,
+        changeSummary: summary,
+      }),
+    );
     return fakeTurnResult(req);
   };
 }
@@ -299,7 +305,11 @@ function registerTurnRecovery(): void {
       });
       t.a.script(async (req, ctx) => {
         ctx.writeOutcome(
-          outcome({ summary: "probe recovered", changeSummary: "probe" }),
+          outcome({
+            ending: { ending: "integrate" },
+            summary: "probe recovered",
+            changeSummary: "probe",
+          }),
         );
         await gate;
         return fakeTurnResult(req);

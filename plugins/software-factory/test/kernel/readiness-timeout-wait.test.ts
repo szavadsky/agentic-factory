@@ -68,6 +68,7 @@ describe("readiness timeout retry", () => {
         fs.writeFileSync(path.join(req.cwd!, "alpha.txt"), "alpha\n");
         ctx.writeOutcome(
           outcome({
+            ending: { ending: "integrate" },
             summary: "implemented alpha",
             changeSummary: "add alpha.txt",
           }),
@@ -114,6 +115,7 @@ describe("readiness timeout retry", () => {
         fs.writeFileSync(path.join(req.cwd!, "beta.txt"), "beta\n");
         ctx.writeOutcome(
           outcome({
+            ending: { ending: "integrate" },
             summary: "implemented beta",
             changeSummary: "add beta.txt",
           }),

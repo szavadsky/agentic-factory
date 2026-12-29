@@ -138,6 +138,7 @@ export async function verifyNestedWorkspace(
     fixture.harness.script((req, ctx) => {
       ctx.writeOutcome(
         outcome({
+          ending: { ending: "integrate" },
           summary: "alpha approved",
           verdict: "approve",
           changeSummary: "approve alpha change",

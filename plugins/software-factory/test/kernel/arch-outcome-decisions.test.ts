@@ -68,7 +68,9 @@ describe("architect outcome decisions", () => {
     ).toBe("layer the store");
     expect(() =>
       parseOutcome(
-        `${body}changeSummary: x\n`.replace("decision: continue\n", ""),
+        `${body}changeSummary: x\n`
+          .replace("status: done\n", "ending:\n  ending: integrate\n")
+          .replace("decision: continue\n", ""),
         OUTCOME_SCHEMAS.implement,
       ),
     ).toThrow(/decisions/);

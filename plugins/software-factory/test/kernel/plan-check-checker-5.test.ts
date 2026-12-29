@@ -54,6 +54,7 @@ function registerPlanCheckerPart11(): void {
         harness.script((req, ctx) => {
           ctx.writeOutcome(
             outcome({
+              ending: { ending: "integrate" },
               summary: "alpha approved",
               verdict: "approve",
               changeSummary: "add alpha.txt",

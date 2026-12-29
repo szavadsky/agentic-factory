@@ -25,7 +25,7 @@ function contextPackTaskRecords(): ReturnType<typeof rec>[] {
       slug: "alpha.build",
       step: "implement",
       outcome: {
-        status: "done",
+        ending: { ending: "integrate" },
         summary: "alpha shipped",
         concerns: [scopedConcern("alpha task risk")],
         forward: [],
@@ -35,7 +35,7 @@ function contextPackTaskRecords(): ReturnType<typeof rec>[] {
       slug: "beta.build",
       step: "implement",
       outcome: {
-        status: "done",
+        ending: { ending: "integrate" },
         summary: "beta shipped",
         concerns: [scopedConcern("beta task risk")],
         forward: [],
@@ -45,7 +45,7 @@ function contextPackTaskRecords(): ReturnType<typeof rec>[] {
       slug: "goal.close",
       step: "review",
       outcome: {
-        status: "done",
+        ending: { ending: "integrate" },
         summary: "goal work reviewed",
         concerns: [scopedConcern("goal risk")],
         forward: [],

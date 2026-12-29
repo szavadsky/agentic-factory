@@ -42,15 +42,30 @@ function registerAgentFinalizeTest(): void {
     dirs.push(repo.dir);
     const harness = new FakeHarness({ id: "fake" });
     harness.script((req, ctx) => {
-      ctx.writeOutcome(outcome({ summary: "agent delivered" }));
+      ctx.writeOutcome(
+        outcome({
+          summary: "agent delivered",
+          ending: { ending: "integrate" },
+        }),
+      );
       return fakeTurnResult(req);
     });
     harness.script((req, ctx) => {
-      ctx.writeOutcome(outcome({ summary: "agent delivered 2" }));
+      ctx.writeOutcome(
+        outcome({
+          summary: "agent delivered 2",
+          ending: { ending: "integrate" },
+        }),
+      );
       return fakeTurnResult(req);
     });
     harness.script((req, ctx) => {
-      ctx.writeOutcome(outcome({ summary: "agent delivered 3" }));
+      ctx.writeOutcome(
+        outcome({
+          summary: "agent delivered 3",
+          ending: { ending: "integrate" },
+        }),
+      );
       return fakeTurnResult(req);
     });
     const runtime = makeTestEnv(repo.dir, {

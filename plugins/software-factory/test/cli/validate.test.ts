@@ -318,7 +318,7 @@ function registerFactoryValidatePart9(): void {
       const file = writeFile(
         root,
         "outcome.yaml",
-        "status: done\nsummary: reviewed\n",
+        "ending:\n  ending: integrate\nsummary: reviewed\n",
       );
       const result = await runValidate(file, ["--step", "review"]);
       expect(result.code).toBe(1);
@@ -334,7 +334,7 @@ function registerFactoryValidatePart9(): void {
       const file = writeFile(
         root,
         "outcome.yaml",
-        "status: done\nsummary: reviewed\nverdict: approve\n",
+        "ending:\n  ending: integrate\nsummary: reviewed\nverdict: approve\n",
       );
       const result = await runValidate(file, ["--step", "review"]);
       expect(result.code).toBe(1);
@@ -348,7 +348,7 @@ function registerFactoryValidatePart9(): void {
       const file = writeFile(
         root,
         "outcome.yaml",
-        "status: done\nsummary: reviewed\nverdict: approve\nchangeSummary: approve reviewed changes\n",
+        "ending:\n  ending: integrate\nsummary: reviewed\nverdict: approve\nchangeSummary: approve reviewed changes\n",
       );
       const result = await runValidate(file, ["--step", "review"]);
       expect(result.code).toBe(0);

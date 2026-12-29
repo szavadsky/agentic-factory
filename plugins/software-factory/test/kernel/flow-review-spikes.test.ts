@@ -28,12 +28,21 @@ describe("spikes", () => {
             "# Finding\n\nUse the cache.\n",
             "utf8",
           );
-          ctx.writeOutcome(outcome({ summary: "finding written" }));
+          ctx.writeOutcome(
+            outcome({
+              ending: { ending: "integrate" },
+              summary: "finding written",
+            }),
+          );
           return fakeTurnResult(req);
         });
         harness.script((req, ctx) => {
           ctx.writeOutcome(
-            outcome({ summary: "finding is sound", verdict: "approve" }),
+            outcome({
+              ending: { ending: "integrate" },
+              summary: "finding is sound",
+              verdict: "approve",
+            }),
           );
           return fakeTurnResult(req);
         });

@@ -97,6 +97,7 @@ describe("base gate attribution", () => {
           );
           ctx.writeOutcome(
             outcome({
+              ending: { ending: "integrate" },
               summary: "added feature.txt",
               changeSummary: "add feature.txt",
             }),
@@ -107,6 +108,7 @@ describe("base gate attribution", () => {
           prompts.push(promptWithFolder(req));
           ctx.writeOutcome(
             outcome({
+              ending: { ending: "integrate" },
               summary: "approved",
               verdict: "approve",
               changeSummary: "add feature.txt",
@@ -338,6 +340,7 @@ describe("baseline recheck", () => {
             );
             ctx.writeOutcome(
               outcome({
+                ending: { ending: "integrate" },
                 summary: "added feature.txt",
                 changeSummary: "add feature.txt",
               }),
@@ -347,6 +350,7 @@ describe("baseline recheck", () => {
           harness.script((req, ctx) => {
             ctx.writeOutcome(
               outcome({
+                ending: { ending: "integrate" },
                 summary: "approved",
                 verdict: "approve",
                 changeSummary: "add feature.txt",

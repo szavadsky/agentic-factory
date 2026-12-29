@@ -66,7 +66,7 @@ function decideWith(
   return rec(seq, {
     step: STOPPED_TASK_SETTLER_STEP,
     outcome: {
-      status: "done",
+      ending: { ending: "integrate" },
       summary: `decided ${verdict}`,
       concerns: [],
       forward: [],
@@ -259,7 +259,7 @@ describe("settleGateAdjudications", () => {
       rec(3, {
         step: "review",
         outcome: {
-          status: "done",
+          ending: { ending: "integrate" },
           summary: "reviewed",
           concerns: [],
           forward: [],
@@ -391,7 +391,7 @@ describe("settleGateAdjudications", () => {
       rec(3, {
         step: "review",
         outcome: {
-          status: "done",
+          ending: { ending: "integrate" },
           summary: "reviewed",
           concerns: [],
           forward: [],

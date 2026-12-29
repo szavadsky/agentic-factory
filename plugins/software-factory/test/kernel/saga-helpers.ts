@@ -287,9 +287,9 @@ export function scriptConcernTasks(harness: FakeHarness): void {
         fs.writeFileSync(path.join(req.cwd!, file), `${file}\n`, "utf8");
         ctx.writeOutcome(
           outcome({
+            ending: { ending: "integrate" },
             summary: `${file} created`,
             changeSummary: file,
-            ending: { ending: "integrate" },
             concerns: [
               {
                 kind: "risk",

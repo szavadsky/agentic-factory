@@ -86,7 +86,10 @@ function asksNoOutcomeNoEditToFinish(): void {
       fake.script((req) => fakeTurnResult(req, { text: "planned only" }));
       fake.script((req, ctx) => {
         askText = promptWithFolder(req);
-        ctx.writeOutcome({ status: "done", summary: "finished" });
+        ctx.writeOutcome({
+          ending: { ending: "integrate" },
+          summary: "finished",
+        });
         return fakeTurnResult(req);
       });
 
@@ -117,7 +120,10 @@ function asksAfterPartialEdits(): void {
         return fakeTurnResult(req, { text: "started the edit" });
       });
       fake.script((req, ctx) => {
-        ctx.writeOutcome({ status: "done", summary: "finished" });
+        ctx.writeOutcome({
+          ending: { ending: "integrate" },
+          summary: "finished",
+        });
         return fakeTurnResult(req);
       });
 
@@ -126,7 +132,7 @@ function asksAfterPartialEdits(): void {
       });
 
       expect(result.record.asks).toEqual(["unfinished"]);
-      expect(result.outcome?.status).toBe("done");
+      expect(result.outcome?.ending).toEqual({ ending: "integrate" });
     } finally {
       fs.rmSync(root, { recursive: true, force: true });
     }
@@ -146,7 +152,10 @@ function keepsOutcomeAskForMalformedOutcome(): void {
       });
       fake.script((req, ctx) => {
         askText = promptWithFolder(req);
-        ctx.writeOutcome({ status: "done", summary: "recovered" });
+        ctx.writeOutcome({
+          ending: { ending: "integrate" },
+          summary: "recovered",
+        });
         return fakeTurnResult(req);
       });
 
@@ -171,13 +180,16 @@ function keepsOutcomeAskWhenExpectationFails(): void {
     try {
       let askText = "";
       fake.script((req, ctx) => {
-        ctx.writeOutcome({ status: "done", summary: "no verdict yet" });
+        ctx.writeOutcome({
+          ending: { ending: "integrate" },
+          summary: "no verdict yet",
+        });
         return fakeTurnResult(req);
       });
       fake.script((req, ctx) => {
         askText = promptWithFolder(req);
         ctx.writeOutcome({
-          status: "done",
+          ending: { ending: "integrate" },
           summary: "recovered",
           verdict: "approve",
         });
@@ -217,7 +229,10 @@ function rendersTodaysAskWithoutUnfinishedPrompt(): void {
       });
       fake.script((req, ctx) => {
         askText = promptWithFolder(req);
-        ctx.writeOutcome({ status: "done", summary: "recovered" });
+        ctx.writeOutcome({
+          ending: { ending: "integrate" },
+          summary: "recovered",
+        });
         return fakeTurnResult(req);
       });
 
@@ -247,7 +262,10 @@ function showsTheSameOutcomeExampleInTheRepairAsk(): void {
       fake.script((req) => fakeTurnResult(req, { text: "nothing" }));
       fake.script((req, ctx) => {
         secondVisible = promptWithFolder(req);
-        ctx.writeOutcome({ status: "done", summary: "recovered" });
+        ctx.writeOutcome({
+          ending: { ending: "integrate" },
+          summary: "recovered",
+        });
         return fakeTurnResult(req);
       });
 
@@ -257,7 +275,7 @@ function showsTheSameOutcomeExampleInTheRepairAsk(): void {
       const examples = (text: string) =>
         [...text.matchAll(/```ya?ml\n([\s\S]*?)```/g)]
           .map((match) => match[1]!)
-          .filter((block) => /^status:/m.test(block));
+          .filter((block) => /^(?:status|ending):/m.test(block));
       const first = fake.calls[0]!.prompt;
       expect(examples(first)).toHaveLength(0);
       expect(first).toContain(
@@ -366,10 +384,10 @@ function landsEditsInShippedFlow(): void {
         harness.script((req, ctx) => {
           ctx.writeOutcome(
             outcome({
+              ending: { ending: "integrate" },
               summary: "approved",
               verdict: "approve",
               changeSummary: "add task.txt",
-              ending: { ending: "integrate" },
             }),
           );
           return fakeTurnResult(req);

@@ -10,7 +10,13 @@ import { outcome } from "./test-env.js";
 export function writeFileTurn(file: string, summary: string): FakeTurnHandler {
   return (req, ctx) => {
     fs.writeFileSync(path.join(req.cwd!, file), `${file}\n`, "utf8");
-    ctx.writeOutcome(outcome({ summary, changeSummary: `add ${file}` }));
+    ctx.writeOutcome(
+      outcome({
+        ending: { ending: "integrate" },
+        summary,
+        changeSummary: `add ${file}`,
+      }),
+    );
     return fakeTurnResult(req);
   };
 }

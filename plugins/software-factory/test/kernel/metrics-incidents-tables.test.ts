@@ -123,7 +123,7 @@ function launchKindTurnRecords(): StepRecord[] {
       usage: usageCosting(0.01, 10, 1),
       launchKind: "change-request",
       outcome: {
-        status: "done",
+        ending: { ending: "integrate" },
         summary: "needs work",
         concerns: [],
         forward: [],
@@ -166,7 +166,7 @@ function launchKindLateRecords(): StepRecord[] {
       usage: usageCosting(0.01, 10, 1),
       launchKind: "qa-finding",
       outcome: {
-        status: "done",
+        ending: { ending: "integrate" },
         summary: "needs work",
         concerns: [],
         forward: [],
@@ -279,7 +279,7 @@ function registerIterationMetricsIncidentsAndSpendTablesPart7(): void {
     // Legacy records carry no stored launch kind: the delivery decides.
     const delivered = rec(1, {
       outcome: {
-        status: "done",
+        ending: { ending: "integrate" },
         summary: "repaired",
         concerns: [],
         forward: [],

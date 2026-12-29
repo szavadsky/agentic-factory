@@ -181,6 +181,7 @@ function scriptAlpha2Continuation(harness: FakeHarness): void {
       fs.writeFileSync(path.join(req.cwd!, "alpha.txt"), "alpha\n", "utf8");
       ctx.writeOutcome(
         outcome({
+          ending: { ending: "integrate" },
           summary: "alpha-2 implemented",
           changeSummary: "add alpha.txt",
         }),
@@ -193,6 +194,7 @@ function scriptAlpha2Continuation(harness: FakeHarness): void {
     (req, ctx) => {
       ctx.writeOutcome(
         outcome({
+          ending: { ending: "integrate" },
           summary: "alpha-2 approved",
           verdict: "approve",
           changeSummary: "add alpha.txt",

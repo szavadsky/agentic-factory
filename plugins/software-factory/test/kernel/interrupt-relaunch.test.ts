@@ -118,7 +118,11 @@ function scriptFinishedRelaunch(harness: FakeHarness, worktree: string): void {
       );
       fs.writeFileSync(path.join(req.cwd!, "alpha.txt"), "alpha\n", "utf8");
       ctx.writeOutcome(
-        outcome({ summary: "alpha finished", changeSummary: "add alpha.txt" }),
+        outcome({
+          ending: { ending: "integrate" },
+          summary: "alpha finished",
+          changeSummary: "add alpha.txt",
+        }),
       );
       return fakeTurnResult(req);
     },
@@ -128,6 +132,7 @@ function scriptFinishedRelaunch(harness: FakeHarness, worktree: string): void {
     (req, ctx) => {
       ctx.writeOutcome(
         outcome({
+          ending: { ending: "integrate" },
           summary: "alpha approved",
           verdict: "approve",
           changeSummary: "add alpha.txt",
@@ -232,6 +237,7 @@ describe("an operator abort commits the turn and ends its record", () => {
           );
           ctx.writeOutcome(
             outcome({
+              ending: { ending: "integrate" },
               summary: "delivered before the abort",
               changeSummary: "add partial.txt",
             }),

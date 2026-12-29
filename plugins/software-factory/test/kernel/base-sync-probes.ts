@@ -43,6 +43,7 @@ export function scriptSyncedHeadTurns(
     fs.writeFileSync(path.join(req.cwd!, "beta.txt"), "beta\n", "utf8");
     ctx.writeOutcome(
       outcome({
+        ending: { ending: "integrate" },
         summary: "beta on the synced head",
         changeSummary: "add beta.txt",
       }),
@@ -55,6 +56,7 @@ export function scriptSyncedHeadTurns(
     );
     ctx.writeOutcome(
       outcome({
+        ending: { ending: "integrate" },
         summary: "beta approved",
         verdict: "approve",
         changeSummary: "add beta.txt",

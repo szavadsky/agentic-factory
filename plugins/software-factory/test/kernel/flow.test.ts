@@ -47,13 +47,23 @@ async function parksAfterRedMergedGateLetsOneGatePart1(
   const harness = new FakeHarness({ id: "fake" });
   harness.script((req, ctx) => {
     fs.writeFileSync(path.join(req.cwd!, "task.txt"), "v1\n", "utf8");
-    ctx.writeOutcome(outcome({ summary: "v1", changeSummary: "add task.txt" }));
+    ctx.writeOutcome(
+      outcome({
+        ending: { ending: "integrate" },
+        summary: "v1",
+        changeSummary: "add task.txt",
+      }),
+    );
     return fakeTurnResult(req);
   });
   harness.script((req, ctx) => {
     fs.writeFileSync(path.join(req.cwd!, "task.txt"), "v2\n", "utf8");
     ctx.writeOutcome(
-      outcome({ summary: "v2", changeSummary: "update task.txt" }),
+      outcome({
+        ending: { ending: "integrate" },
+        summary: "v2",
+        changeSummary: "update task.txt",
+      }),
     );
     return fakeTurnResult(req);
   });
@@ -164,7 +174,11 @@ describe("flow data drives the steps", () => {
         harness.script((req, ctx) => {
           fs.writeFileSync(path.join(req.cwd!, "task.txt"), "draft\n", "utf8");
           ctx.writeOutcome(
-            outcome({ summary: "drafted", changeSummary: "draft task.txt" }),
+            outcome({
+              ending: { ending: "integrate" },
+              summary: "drafted",
+              changeSummary: "draft task.txt",
+            }),
           );
           return fakeTurnResult(req);
         });
@@ -176,13 +190,18 @@ describe("flow data drives the steps", () => {
             "utf8",
           );
           ctx.writeOutcome(
-            outcome({ summary: "polished", changeSummary: "polish task.txt" }),
+            outcome({
+              ending: { ending: "integrate" },
+              summary: "polished",
+              changeSummary: "polish task.txt",
+            }),
           );
           return fakeTurnResult(req);
         });
         harness.script((req, ctx) => {
           ctx.writeOutcome(
             outcome({
+              ending: { ending: "integrate" },
               summary: "approved",
               verdict: "approve",
               changeSummary: "approve task.txt",
@@ -225,6 +244,7 @@ describe("just-implement", () => {
           fs.writeFileSync(path.join(req.cwd!, "task.txt"), "done\n", "utf8");
           ctx.writeOutcome(
             outcome({
+              ending: { ending: "integrate" },
               summary: "implemented directly",
               changeSummary: "add task.txt",
               concerns: [
@@ -391,7 +411,11 @@ describe("fix-turn no-progress debounce", () => {
         harness.script((req, ctx) => {
           fs.writeFileSync(path.join(req.cwd!, "task.txt"), "v1\n", "utf8");
           ctx.writeOutcome(
-            outcome({ summary: "v1", changeSummary: "add task.txt" }),
+            outcome({
+              ending: { ending: "integrate" },
+              summary: "v1",
+              changeSummary: "add task.txt",
+            }),
           );
           return fakeTurnResult(req);
         });
@@ -399,6 +423,7 @@ describe("fix-turn no-progress debounce", () => {
           (req, ctx) => {
             ctx.writeOutcome(
               outcome({
+                ending: { ending: "integrate" },
                 summary: "lint may be the task's; fix round",
                 verdict: "changes",
               }),
@@ -409,13 +434,21 @@ describe("fix-turn no-progress debounce", () => {
         );
         harness.script((req, ctx) => {
           ctx.writeOutcome(
-            outcome({ summary: "no change 1", changeSummary: "no change" }),
+            outcome({
+              ending: { ending: "integrate" },
+              summary: "no change 1",
+              changeSummary: "no change",
+            }),
           );
           return fakeTurnResult(req);
         });
         harness.script((req, ctx) => {
           ctx.writeOutcome(
-            outcome({ summary: "no change 2", changeSummary: "no change" }),
+            outcome({
+              ending: { ending: "integrate" },
+              summary: "no change 2",
+              changeSummary: "no change",
+            }),
           );
           return fakeTurnResult(req);
         });
@@ -461,7 +494,11 @@ describe("fix-turn no-progress debounce", () => {
         harness.script((req, ctx) => {
           fs.writeFileSync(path.join(req.cwd!, "task.txt"), "v1\n", "utf8");
           ctx.writeOutcome(
-            outcome({ summary: "v1", changeSummary: "add task.txt" }),
+            outcome({
+              ending: { ending: "integrate" },
+              summary: "v1",
+              changeSummary: "add task.txt",
+            }),
           );
           return fakeTurnResult(req);
         });
@@ -469,6 +506,7 @@ describe("fix-turn no-progress debounce", () => {
           (req, ctx) => {
             ctx.writeOutcome(
               outcome({
+                ending: { ending: "integrate" },
                 summary: "lint may be the task's; fix round",
                 verdict: "changes",
               }),
@@ -480,7 +518,11 @@ describe("fix-turn no-progress debounce", () => {
         harness.script((req, ctx) => {
           fs.writeFileSync(path.join(req.cwd!, "fixed.txt"), "fixed\n", "utf8");
           ctx.writeOutcome(
-            outcome({ summary: "fixed", changeSummary: "add fixed.txt" }),
+            outcome({
+              ending: { ending: "integrate" },
+              summary: "fixed",
+              changeSummary: "add fixed.txt",
+            }),
           );
           return fakeTurnResult(req);
         });

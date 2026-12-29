@@ -19,7 +19,7 @@ describe("record outcome paths", () => {
   it("keeps one outcome file per step and honors a declared path", async () => {
     const store = createFolderStore(goalDir, undefined, {});
     const outcome = (summary: string) => ({
-      status: "done" as const,
+      ending: { ending: "integrate" as const },
       summary,
       concerns: [],
       forward: [],
@@ -62,6 +62,8 @@ describe("record outcome paths", () => {
   it("reads a legacy outcome.yaml record and resolves it through the store", async () => {
     const store = createFolderStore(goalDir, undefined, {});
     const turn = await store.startRecord(start());
+    // Legacy fixture: older runs wrote a root outcome.yaml with a top-level
+    // status field instead of a per-step outcome/<step>.yaml with an ending.
     const legacy = {
       status: "done" as const,
       summary: "legacy",
@@ -80,6 +82,8 @@ describe("record outcome paths", () => {
   it("prefers outcome/<step>.yaml over a stale legacy outcome.yaml", async () => {
     const store = createFolderStore(goalDir, undefined, {});
     const turn = await store.startRecord({ ...start(), step: "review" });
+    // Legacy stale fixture: simulate a leftover root outcome.yaml from an older
+    // run so the per-step outcome/<step>.yaml must take precedence over it.
     const stale = {
       status: "done" as const,
       summary: "stale legacy",
@@ -90,7 +94,7 @@ describe("record outcome paths", () => {
     await turn.finish({
       stop: { kind: "done" },
       outcome: {
-        status: "done",
+        ending: { ending: "integrate" },
         summary: "current step outcome",
         concerns: [],
         forward: [],
@@ -119,7 +123,7 @@ describe("record outcome paths", () => {
       false,
     );
     await writeYamlAtomic(declared, {
-      status: "done",
+      ending: { ending: "integrate" },
       summary: "deep",
       concerns: [],
       forward: [],

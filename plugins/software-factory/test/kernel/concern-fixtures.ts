@@ -42,7 +42,7 @@ export async function recordConcern(
     {
       ok: true,
       outcome: {
-        status: "done",
+        ending: { ending: "integrate" },
         summary: `${slug} shipped with a risk`,
         concerns: [{ kind: "risk", text: CONCERN_TEXT }],
         forward: [],
@@ -62,7 +62,7 @@ export async function recordRisk(
     {
       ok: true,
       outcome: {
-        status: "done",
+        ending: { ending: "integrate" },
         summary: `${slug} shipped with a risk`,
         concerns: [{ kind: "risk", text }],
         forward: [],
@@ -79,7 +79,12 @@ export function raisedRecord(
 ): StepRecord {
   return rec(seq, {
     slug,
-    outcome: { status: "done", summary: "x", concerns, forward: [] } as never,
+    outcome: {
+      ending: { ending: "integrate" },
+      summary: "x",
+      concerns,
+      forward: [],
+    } as never,
   });
 }
 
@@ -232,6 +237,7 @@ export function scriptTask(harness: FakeHarness, slug: string): void {
       );
       ctx.writeOutcome(
         outcome({
+          ending: { ending: "integrate" },
           summary: `${slug} implemented`,
           changeSummary: `${slug} implemented`,
         }),
@@ -244,6 +250,7 @@ export function scriptTask(harness: FakeHarness, slug: string): void {
     (req, ctx) => {
       ctx.writeOutcome(
         outcome({
+          ending: { ending: "integrate" },
           summary: `${slug} approved`,
           verdict: "approve",
           changeSummary: `${slug} approved`,

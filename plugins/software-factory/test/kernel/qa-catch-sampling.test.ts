@@ -16,7 +16,7 @@ function qaOutcome(
   findings: string[] = [],
 ): StepRecord["outcome"] {
   return {
-    status: "done",
+    ending: { ending: "integrate" },
     summary: "qa outcome",
     concerns: [],
     forward: [],
@@ -29,7 +29,7 @@ function reviewOutcome(
   summary = "review outcome",
 ): StepRecord["outcome"] {
   return {
-    status: "done",
+    ending: { ending: "integrate" },
     summary,
     concerns: [],
     forward: [],

@@ -20,6 +20,16 @@ function outcome(patch: Partial<Outcome> = {}): Outcome {
   } as Outcome;
 }
 
+function taskOutcome(patch: Partial<Outcome> = {}): Outcome {
+  return {
+    ending: { ending: "integrate" },
+    summary: "ok",
+    concerns: [],
+    forward: [],
+    ...patch,
+  } as Outcome;
+}
+
 type TriageStore = ReturnType<typeof createFolderStore>;
 
 const TRIAGE_AGENT = {
@@ -72,7 +82,7 @@ async function writeTriageConcerns(store: TriageStore): Promise<string> {
     { ...TRIAGE_AGENT, step: "implement", slug: "task" },
     {
       ok: true,
-      outcome: outcome({
+      outcome: taskOutcome({
         concerns: [
           {
             kind: "debt",

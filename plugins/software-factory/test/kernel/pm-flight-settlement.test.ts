@@ -50,6 +50,7 @@ async function seedFinishedSpike(
     {
       stop: { kind: "done" },
       outcome: outcome({
+        ending: { ending: "integrate" },
         summary: `${slug} spiked`,
         changeSummary: "spike report",
       }),
@@ -68,6 +69,7 @@ async function seedFinishedSpike(
     {
       stop: { kind: "done" },
       outcome: outcome({
+        ending: { ending: "integrate" },
         summary: "approved",
         verdict: "approve",
         changeSummary: "approved",

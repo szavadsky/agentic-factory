@@ -38,13 +38,17 @@ function pushbackRecords(next?: StepRecord): StepRecord[] {
       step: "implement",
       round: 1,
       edits: { files: 1, added: 4, removed: 0 },
-      outcome: outcome({ summary: "implemented" }),
+      outcome: outcome({
+        ending: { ending: "integrate" },
+        summary: "implemented",
+      }),
     }),
     rec(2, {
       slug: "alpha",
       step: "review",
       round: 1,
       outcome: outcome({
+        ending: { ending: "integrate" },
         summary: "needs one test",
         verdict: "changes",
         findings: ["src/retry.ts:10 needs a test"],
@@ -57,6 +61,7 @@ function pushbackRecords(next?: StepRecord): StepRecord[] {
       round: 2,
       edits: { files: 0, added: 0, removed: 0 },
       outcome: outcome({
+        ending: { ending: "integrate" },
         summary: "replied without a change",
         replies: [{ finding: 2, reply: REASON }],
       }),
@@ -87,6 +92,7 @@ function reviewResult(
 describe("review pushback formatting", () => {
   it("numbers non-dismissed concerns after findings and names a disputed concern beside its reply", () => {
     const review = outcome({
+      ending: { ending: "integrate" },
       summary: "needs one test",
       verdict: "changes",
       findings: ["src/retry.ts:10 needs a test"],
@@ -98,6 +104,7 @@ describe("review pushback formatting", () => {
     expect(text).not.toContain(OTHER_TEXT);
     const dispositions = formatFixDispositions(
       outcome({
+        ending: { ending: "integrate" },
         summary: "replied",
         replies: [
           { finding: 1, reply: "test added" },
@@ -175,6 +182,7 @@ describe("review pushback dispositions", () => {
         step: "review",
         round: 3,
         outcome: outcome({
+          ending: { ending: "integrate" },
           summary: "the window still drops names under load",
           verdict: "changes",
           findings: ["re-test the retry window under load"],
@@ -198,6 +206,7 @@ describe("review pushback dispositions", () => {
         step: "qa",
         round: 2,
         outcome: outcome({
+          ending: { ending: "integrate" },
           summary: "qa needs a test",
           qa: { verdict: "changes", findings: ["src/qa.ts:20 needs a test"] },
         }),
@@ -208,6 +217,7 @@ describe("review pushback dispositions", () => {
         round: 3,
         edits: { files: 1, added: 3, removed: 0 },
         outcome: outcome({
+          ending: { ending: "integrate" },
           summary: "added the qa test",
           replies: [{ finding: 1, reply: "added the qa test" }],
         }),
@@ -217,6 +227,7 @@ describe("review pushback dispositions", () => {
         step: "review",
         round: 3,
         outcome: outcome({
+          ending: { ending: "integrate" },
           summary: "the reply holds",
           verdict: "approve",
           concerns: [{ ...DISPUTED, dismiss: "immaterial" }],
@@ -237,6 +248,7 @@ describe("review pushback dispositions", () => {
         step: "review",
         round: 4,
         outcome: outcome({
+          ending: { ending: "integrate" },
           summary: "the window still drops names under load",
           verdict: "changes",
           findings: ["re-test the retry window under load"],
@@ -295,7 +307,10 @@ describe("review pushback prompts", () => {
         step: "implement",
         round: 2,
         edits: { files: 1, added: 2, removed: 0 },
-        outcome: outcome({ summary: "fixed typecheck" }),
+        outcome: outcome({
+          ending: { ending: "integrate" },
+          summary: "fixed typecheck",
+        }),
       }),
     );
     const taskFile = task("alpha", { scope: ["task.txt"] });
@@ -328,6 +343,7 @@ describe("review pushback prompts", () => {
         step: "qa",
         round: 2,
         outcome: outcome({
+          ending: { ending: "integrate" },
           summary: "qa needs a test",
           qa: {
             verdict: "changes",
@@ -344,6 +360,7 @@ describe("review pushback prompts", () => {
         round: 3,
         edits: { files: 1, added: 3, removed: 0 },
         outcome: outcome({
+          ending: { ending: "integrate" },
           summary: "added the qa test",
           replies: [
             { finding: 1, reply: "added the qa test" },
@@ -381,13 +398,17 @@ describe("review pushback prompts", () => {
         step: "implement",
         round: 1,
         edits: { files: 1, added: 4, removed: 0 },
-        outcome: outcome({ summary: "implemented" }),
+        outcome: outcome({
+          ending: { ending: "integrate" },
+          summary: "implemented",
+        }),
       }),
       rec(2, {
         slug: "alpha",
         step: "qa",
         round: 1,
         outcome: outcome({
+          ending: { ending: "integrate" },
           summary: "qa sent back",
           concerns: [
             {
@@ -408,6 +429,7 @@ describe("review pushback prompts", () => {
         round: 2,
         edits: { files: 1, added: 3, removed: 0 },
         outcome: outcome({
+          ending: { ending: "integrate" },
           summary: "fixed qa finding",
           replies: [{ finding: 1, reply: "fixed qa finding one" }],
         }),

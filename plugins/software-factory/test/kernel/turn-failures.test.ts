@@ -48,7 +48,11 @@ async function deliversKeptOutcomeOnInfraStop(
   harness.script((req, ctx) => {
     fs.writeFileSync(path.join(req.cwd!, "a.txt"), "a\n", "utf8");
     ctx.writeOutcome(
-      outcome({ summary: "a implemented", changeSummary: "add a.txt" }),
+      outcome({
+        ending: { ending: "integrate" },
+        summary: "a implemented",
+        changeSummary: "add a.txt",
+      }),
     );
     return fakeTurnResult(req, {
       stop: { kind: "infra", cause: "timeout", details: "idle 30m" },
@@ -57,6 +61,7 @@ async function deliversKeptOutcomeOnInfraStop(
   harness.script((req, ctx) => {
     ctx.writeOutcome(
       outcome({
+        ending: { ending: "integrate" },
         summary: "a approved",
         verdict: "approve",
         changeSummary: "add a.txt",
@@ -131,13 +136,18 @@ function registerTurnFailuresOutcomeCrashAndWallClockHandlingPart2(): void {
       harness.script((req, ctx) => {
         fs.writeFileSync(path.join(req.cwd!, "a.txt"), "a\n", "utf8");
         ctx.writeOutcome(
-          outcome({ summary: "a implemented", changeSummary: "add a.txt" }),
+          outcome({
+            ending: { ending: "integrate" },
+            summary: "a implemented",
+            changeSummary: "add a.txt",
+          }),
         );
         return fakeTurnResult(req, { stop: { kind: "cancelled" } });
       });
       harness.script((req, ctx) => {
         ctx.writeOutcome(
           outcome({
+            ending: { ending: "integrate" },
             summary: "a approved",
             verdict: "approve",
             changeSummary: "add a.txt",
@@ -190,14 +200,22 @@ function registerTurnFailuresOutcomeCrashAndWallClockHandlingPart3(): void {
         harness.script((req, ctx) => {
           fs.writeFileSync(path.join(req.cwd!, "a.txt"), "a\n", "utf8");
           ctx.writeOutcome(
-            outcome({ summary: "a implemented", changeSummary: "add a.txt" }),
+            outcome({
+              ending: { ending: "integrate" },
+              summary: "a implemented",
+              changeSummary: "add a.txt",
+            }),
           );
           return fakeTurnResult(req);
         });
         harness.script((req, ctx) => {
           // The retry commits nothing: the red stays the task's own.
           ctx.writeOutcome(
-            outcome({ summary: "nothing to fix", changeSummary: "no change" }),
+            outcome({
+              ending: { ending: "integrate" },
+              summary: "nothing to fix",
+              changeSummary: "no change",
+            }),
           );
           return fakeTurnResult(req);
         });
@@ -234,7 +252,11 @@ function registerTurnFailuresOutcomeCrashAndWallClockHandlingPart4(): void {
           (req, ctx) => {
             fs.writeFileSync(path.join(req.cwd!, "a.txt"), "a\n", "utf8");
             ctx.writeOutcome(
-              outcome({ summary: "a implemented", changeSummary: "add a.txt" }),
+              outcome({
+                ending: { ending: "integrate" },
+                summary: "a implemented",
+                changeSummary: "add a.txt",
+              }),
             );
             return fakeTurnResult(req);
           },
@@ -424,7 +446,9 @@ function registerTurnFailuresOutcomeCrashAndWallClockHandlingPart9(): void {
     try {
       const harness = new FakeHarness({ id: "fake" });
       harness.script(async (req, ctx) => {
-        ctx.writeOutcome(outcome({ status: "done", summary: "early" }));
+        ctx.writeOutcome(
+          outcome({ ending: { ending: "integrate" }, summary: "early" }),
+        );
         fs.writeFileSync(path.join(req.cwd, "orphan.txt"), "before\n", "utf8");
         await new Promise((resolve) => setTimeout(resolve, 150));
         // The fake ends on abort like a signalled harness child, so a
@@ -450,7 +474,7 @@ function registerTurnFailuresOutcomeCrashAndWallClockHandlingPart9(): void {
       if (turn?.stop?.kind === "infra") {
         expect(turn.stop.cause).toBe("timeout");
       }
-      expect(turn?.outcome?.status).toBe("done");
+      expect(turn?.outcome?.ending).toEqual({ ending: "integrate" });
       expect(turn?.outcome?.summary).toBe("early");
       expect(turn?.commit).toBeDefined();
       const commit = turn?.commit;

@@ -78,6 +78,7 @@ describe("every turn end commits its worktree", () => {
             );
             ctx.writeOutcome(
               outcome({
+                ending: { ending: "integrate" },
                 summary: "finished after timeout",
                 changeSummary: "add timed.txt",
               }),
@@ -111,6 +112,7 @@ describe("every turn end commits its worktree", () => {
           (req, ctx) => {
             ctx.writeOutcome(
               outcome({
+                ending: { ending: "integrate" },
                 summary: "approved",
                 verdict: "approve",
                 changeSummary: "add timed.txt",
@@ -206,6 +208,7 @@ describe("every turn end commits its worktree", () => {
             fs.writeFileSync(path.join(req.cwd!, "task.txt"), "task\n", "utf8");
             ctx.writeOutcome(
               outcome({
+                ending: { ending: "integrate" },
                 summary: "implemented",
                 changeSummary: "add task.txt",
               }),
@@ -294,6 +297,7 @@ describe("branch-switch settle at turn end", () => {
             );
             ctx.writeOutcome(
               outcome({
+                ending: { ending: "integrate" },
                 summary: "implemented",
                 changeSummary: "add rogue2.txt",
               }),
@@ -372,6 +376,7 @@ describe("branch-switch settle at turn end", () => {
             );
             ctx.writeOutcome(
               outcome({
+                ending: { ending: "integrate" },
                 summary: "implemented",
                 changeSummary: "add rogue2.txt",
               }),

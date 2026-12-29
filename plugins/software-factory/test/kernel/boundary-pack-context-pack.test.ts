@@ -115,7 +115,7 @@ async function dropsOwnedDebtFromPackArchitectPart1(
   await runtime.store.appendRecord(meta, {
     ok: true,
     outcome: {
-      status: "done",
+      ending: { ending: "integrate" },
       summary: "approved with debt",
       concerns: [{ kind: "debt", text: debtText }],
       forward: [],
@@ -178,7 +178,7 @@ async function seedFinishedEpicDebt(
   const debtRecord = await runtime.store.appendRecord(implementMeta, {
     ok: true,
     outcome: {
-      status: "done",
+      ending: { ending: "integrate" },
       summary: "shipped with debt",
       concerns: [{ kind: "debt", text: debtText }],
       forward: [],

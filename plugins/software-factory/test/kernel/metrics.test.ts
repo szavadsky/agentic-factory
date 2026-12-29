@@ -39,6 +39,16 @@ function outcome(value: Record<string, unknown>) {
   return { status: "done", summary: "ok", concerns: [], forward: [], ...value };
 }
 
+function taskOutcome(value: Record<string, unknown>) {
+  return {
+    ending: { ending: "integrate" },
+    summary: "ok",
+    concerns: [],
+    forward: [],
+    ...value,
+  };
+}
+
 function handled(
   harness: FakeHarness,
   usageValue: Usage,
@@ -117,12 +127,12 @@ async function matchesUsageRecordsScriptedRunPart2(
   handled(harness, usageCosting(0.2, 200, 20), (req, ctx) => {
     fs.writeFileSync(path.join(req.cwd!, "alpha.txt"), "alpha\n", "utf8");
     ctx.writeOutcome(
-      outcome({ summary: "alpha added", changeSummary: "add alpha.txt" }),
+      taskOutcome({ summary: "alpha added", changeSummary: "add alpha.txt" }),
     );
   });
   handled(harness, usageCosting(0.08, 80, 8), (_req, ctx) => {
     ctx.writeOutcome(
-      outcome({
+      taskOutcome({
         summary: "alpha is correct",
         verdict: "approve",
         changeSummary: "add alpha.txt",

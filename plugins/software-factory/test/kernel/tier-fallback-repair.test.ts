@@ -29,7 +29,12 @@ describe("alias fallback tiers", () => {
     t.a.script((req) => fakeTurnResult(req, { text: "nothing" }));
     t.a.script((req) => fakeTurnResult(req, { text: "nothing" }));
     t.b.script((req, ctx) => {
-      ctx.writeOutcome(outcome({ summary: "delivered after missing outcome" }));
+      ctx.writeOutcome(
+        outcome({
+          ending: { ending: "integrate" },
+          summary: "delivered after missing outcome",
+        }),
+      );
       return fakeTurnResult(req);
     });
     const result = await t.run();

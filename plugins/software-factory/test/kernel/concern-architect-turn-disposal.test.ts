@@ -33,7 +33,7 @@ describe("architect turn disposal", () => {
     return rec(seq, {
       slug,
       outcome: {
-        status: "done",
+        ending: { ending: "integrate" },
         summary: "x",
         concerns: [
           {
@@ -87,7 +87,7 @@ describe("architect turn disposal", () => {
     const debt = rec(1, {
       slug: "alpha",
       outcome: {
-        status: "done",
+        ending: { ending: "integrate" },
         summary: "x",
         concerns: [
           {
@@ -189,7 +189,7 @@ describe("architect turn disposal", () => {
       rec(seq, {
         slug: "alpha",
         outcome: {
-          status: "done",
+          ending: { ending: "integrate" },
           summary: "x",
           concerns: [],
           forward: [line],

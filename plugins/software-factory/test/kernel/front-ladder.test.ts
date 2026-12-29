@@ -87,6 +87,7 @@ function registerFrontLadderPart4(): void {
         fs.writeFileSync(path.join(req.cwd!, "alpha.txt"), "alpha\n", "utf8");
         ctx.writeOutcome(
           outcome({
+            ending: { ending: "integrate" },
             summary: "alpha.txt created",
             changeSummary: "add alpha.txt",
           }),
@@ -96,6 +97,7 @@ function registerFrontLadderPart4(): void {
       harness.script((req, ctx) => {
         ctx.writeOutcome(
           outcome({
+            ending: { ending: "integrate" },
             summary: "approved",
             verdict: "approve",
             changeSummary: "add alpha.txt",
@@ -144,13 +146,18 @@ function registerFrontLadderPart5(): void {
         expect(req.session).toBeUndefined();
         fs.writeFileSync(path.join(req.cwd!, "alpha.txt"), "v1\n", "utf8");
         ctx.writeOutcome(
-          outcome({ summary: "alpha v1", changeSummary: "add alpha.txt v1" }),
+          outcome({
+            ending: { ending: "integrate" },
+            summary: "alpha v1",
+            changeSummary: "add alpha.txt v1",
+          }),
         );
         return fakeTurnResult(req);
       });
       harness.script((req, ctx) => {
         ctx.writeOutcome(
           outcome({
+            ending: { ending: "integrate" },
             summary: "needs a change",
             verdict: "changes",
             changeSummary: "request v2 change",
@@ -163,6 +170,7 @@ function registerFrontLadderPart5(): void {
         fs.writeFileSync(path.join(req.cwd!, "alpha.txt"), "v2\n", "utf8");
         ctx.writeOutcome(
           outcome({
+            ending: { ending: "integrate" },
             summary: "alpha v2",
             changeSummary: "update alpha.txt v2",
           }),
@@ -172,6 +180,7 @@ function registerFrontLadderPart5(): void {
       harness.script((req, ctx) => {
         ctx.writeOutcome(
           outcome({
+            ending: { ending: "integrate" },
             summary: "approved",
             verdict: "approve",
             changeSummary: "update alpha.txt v2",
@@ -367,6 +376,7 @@ function registerFrontLadderPart10(): void {
         fs.writeFileSync(path.join(req.cwd!, "oops.txt"), "oops\n", "utf8");
         ctx.writeOutcome(
           outcome({
+            ending: { ending: "integrate" },
             summary: "wrote to the wrong tree",
             changeSummary: "add oops.txt",
           }),
@@ -377,6 +387,7 @@ function registerFrontLadderPart10(): void {
         (req, ctx) => {
           ctx.writeOutcome(
             outcome({
+              ending: { ending: "integrate" },
               summary: "approved",
               verdict: "approve",
               changeSummary: "add oops.txt",

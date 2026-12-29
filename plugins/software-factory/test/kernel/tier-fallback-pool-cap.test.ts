@@ -63,7 +63,11 @@ function implementAfterBarrier(barrier: () => Promise<void>): FakeTurnHandler {
       "utf8",
     );
     ctx.writeOutcome(
-      outcome({ summary: "implemented", changeSummary: "add task file" }),
+      outcome({
+        ending: { ending: "integrate" },
+        summary: "implemented",
+        changeSummary: "add task file",
+      }),
     );
     return fakeTurnResult(req);
   };
@@ -159,7 +163,11 @@ function heldPools(): HeldPools {
     }
     fs.writeFileSync(path.join(req.cwd!, `${slug}.txt`), "done\n", "utf8");
     ctx.writeOutcome(
-      outcome({ summary: "implemented", changeSummary: `add ${slug}.txt` }),
+      outcome({
+        ending: { ending: "integrate" },
+        summary: "implemented",
+        changeSummary: `add ${slug}.txt`,
+      }),
     );
     return fakeTurnResult(req);
   };
@@ -337,7 +345,12 @@ async function fallbackTierAcquiresItsOwnSubscriptionSlot(): Promise<void> {
     );
     b.script(
       (req, ctx) => {
-        ctx.writeOutcome(outcome({ summary: "served by fallback" }));
+        ctx.writeOutcome(
+          outcome({
+            ending: { ending: "integrate" },
+            summary: "served by fallback",
+          }),
+        );
         return fakeTurnResult(req);
       },
       { when: whenTurn({ step: "implement" }) },
@@ -423,7 +436,12 @@ async function admittedFallbackTierAcquiresNextTierSlot(): Promise<void> {
     );
     c.script(
       (req, ctx) => {
-        ctx.writeOutcome(outcome({ summary: "served by next tier" }));
+        ctx.writeOutcome(
+          outcome({
+            ending: { ending: "integrate" },
+            summary: "served by next tier",
+          }),
+        );
         return fakeTurnResult(req);
       },
       { when: whenTurn({ step: "implement" }) },

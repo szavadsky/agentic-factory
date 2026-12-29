@@ -280,7 +280,7 @@ function registerDerivePart33(): void {
       slug: "a",
       step: "review",
       outcome: {
-        status: "done",
+        ending: { ending: "integrate" },
         summary: "approved with debt",
         concerns: [
           {
@@ -319,7 +319,7 @@ function registerDerivePart34(): void {
       slug: "a",
       step: "review",
       outcome: {
-        status: "done",
+        ending: { ending: "integrate" },
         summary: "approved with debt",
         concerns: [{ kind: "debt", text: debtText }],
         forward: [],
@@ -351,7 +351,7 @@ function registerDerivePart35(): void {
       slug: "a",
       step: "review",
       outcome: {
-        status: "done",
+        ending: { ending: "integrate" },
         summary: "approved with debt",
         concerns: [
           {

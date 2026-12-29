@@ -123,6 +123,8 @@ function renderPrompt(role: string): string {
 }
 
 const VALID_OUTCOME = "status: done\nsummary: did the thing\n";
+const VALID_TASK_OUTCOME =
+  "ending:\n  ending: integrate\nsummary: did the thing\n";
 const INVALID_OUTCOME = "status: done\n";
 
 describe("validate_cmd", () => {
@@ -143,7 +145,7 @@ async function checksDebtClosedIdAgainstRecordPart1(worktree: string) {
   );
   fs.writeFileSync(
     path.join(raise, "outcome.yaml"),
-    `${VALID_OUTCOME}verdict: approve\nconcerns: [{kind: debt, text: shim in the writer}]\n`,
+    `${VALID_TASK_OUTCOME}verdict: approve\nconcerns: [{kind: debt, text: shim in the writer}]\n`,
   );
   const close = path.join(records, "00002-i1-alpha-architect-r1");
   fs.mkdirSync(close, { recursive: true });
@@ -342,14 +344,14 @@ function validateCmdPart4() {
       const outcome = path.join(record, "outcome.yaml");
       const run = () => runValidate(outcome, ["--repo", worktree]);
 
-      fs.writeFileSync(outcome, VALID_OUTCOME);
+      fs.writeFileSync(outcome, VALID_TASK_OUTCOME);
       const missing = await run();
       expect(missing.code).not.toBe(0);
       expect(missing.err).toContain("verdict is required");
 
       fs.writeFileSync(
         outcome,
-        `${VALID_OUTCOME}verdict: approve\nchangeSummary: approved change\n`,
+        `${VALID_TASK_OUTCOME}verdict: approve\nchangeSummary: approved change\n`,
       );
       const valid = await run();
       expect(valid.code).toBe(0);

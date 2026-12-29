@@ -17,7 +17,7 @@ function listsEveryOpenDebtIdDropsClosedOnePart1() {
     rec(seq, {
       step: "review",
       outcome: {
-        status: "done",
+        ending: { ending: "integrate" },
         summary: `r${seq}`,
         concerns: [
           {
@@ -99,7 +99,7 @@ function routesTaskDebtOnlyEpicSDebtPart1() {
       slug: "alpha.build",
       step: "implement",
       outcome: {
-        status: "done",
+        ending: { ending: "integrate" },
         summary: "alpha shipped",
         concerns: [
           {
@@ -114,7 +114,7 @@ function routesTaskDebtOnlyEpicSDebtPart1() {
       slug: "beta.build",
       step: "implement",
       outcome: {
-        status: "done",
+        ending: { ending: "integrate" },
         summary: "beta shipped",
         concerns: [
           {
@@ -189,7 +189,7 @@ function epicDebtRecord(
     slug,
     step: "implement",
     outcome: {
-      status: "done",
+      ending: { ending: "integrate" },
       summary: `${slug} shipped`,
       concerns: debts.map((debt) => ({
         kind: "debt" as const,
@@ -298,7 +298,7 @@ function keepsEveryTaskReviewDebtListedPart2(
     rec(1, {
       step: "implement",
       outcome: {
-        status: "done",
+        ending: { ending: "integrate" },
         summary: "shipped with a shim",
         concerns: [
           {
@@ -313,7 +313,7 @@ function keepsEveryTaskReviewDebtListedPart2(
     rec(2, {
       step: "review",
       outcome: {
-        status: "done",
+        ending: { ending: "integrate" },
         summary: "approved with debt",
         concerns: [
           {

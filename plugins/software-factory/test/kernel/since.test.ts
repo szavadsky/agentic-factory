@@ -82,7 +82,12 @@ function history(): StepRecord[] {
       seq: 2,
       slug: "alpha",
       actor: "agent",
-      outcome: { status: "done", summary: "built", concerns: [], forward: [] },
+      outcome: {
+        ending: { ending: "integrate" },
+        summary: "built",
+        concerns: [],
+        forward: [],
+      },
     }),
     rec({
       seq: 3,
@@ -105,7 +110,7 @@ function history(): StepRecord[] {
       slug: "beta",
       actor: "agent",
       outcome: {
-        status: "done",
+        ending: { ending: "integrate" },
         summary: "built",
         concerns: [
           { kind: "risk", text: "flaky gate" },
@@ -125,7 +130,7 @@ function history(): StepRecord[] {
       actor: "agent",
       launchKind: "qa-finding",
       outcome: {
-        status: "done",
+        ending: { ending: "integrate" },
         summary: "two findings",
         concerns: [],
         forward: [],
@@ -137,7 +142,12 @@ function history(): StepRecord[] {
       slug: "alpha",
       round: 2,
       actor: "agent",
-      outcome: { status: "done", summary: "fixed", concerns: [], forward: [] },
+      outcome: {
+        ending: { ending: "integrate" },
+        summary: "fixed",
+        concerns: [],
+        forward: [],
+      },
     }),
     rec({
       seq: 8,
@@ -200,7 +210,7 @@ function history(): StepRecord[] {
       step: "qa",
       actor: "agent",
       outcome: {
-        status: "done",
+        ending: { ending: "integrate" },
         summary: "one finding",
         concerns: [],
         forward: [],

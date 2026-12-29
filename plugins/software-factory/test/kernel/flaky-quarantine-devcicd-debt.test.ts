@@ -158,6 +158,7 @@ describe("flaky-quarantine: dev-cicd debt ownership", () => {
       {
         ok: true,
         outcome: outcome({
+          ending: { ending: "integrate" },
           summary: "fixed",
           debtClosed: [{ id: oldId, reason: "fixed" }],
         }),

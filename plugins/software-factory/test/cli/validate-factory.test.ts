@@ -228,7 +228,7 @@ function registerFactoryValidatePart11(): void {
       const file = writeFile(
         root,
         `${record}/outcome.yaml`,
-        "status: done\nsummary: reviewed\n",
+        "ending:\n  ending: integrate\nsummary: reviewed\n",
       );
       const missing = await runValidate(file);
       expect(missing.code).toBe(1);
@@ -239,7 +239,7 @@ function registerFactoryValidatePart11(): void {
       writeFile(
         root,
         `${record}/outcome.yaml`,
-        "status: done\nsummary: reviewed\nverdict: approve\n",
+        "ending:\n  ending: integrate\nsummary: reviewed\nverdict: approve\n",
       );
       const valid = await runValidate(file);
       expect(valid.code).toBe(0);
@@ -258,7 +258,7 @@ function registerFactoryValidatePart12(): void {
       const file = writeFile(
         root,
         `${record}/outcome.yaml`,
-        "status: done\nsummary: reviewed\nverdict: changes\n",
+        "ending:\n  ending: integrate\nsummary: reviewed\nverdict: changes\n",
       );
       const first = await runValidate(file);
       expect(first.code).toBe(0);
@@ -286,7 +286,7 @@ function registerFactoryValidatePart13(): void {
       const file = writeFile(
         root,
         `${record}/outcome.yaml`,
-        "status: done\nsummary: reviewed\n",
+        "ending:\n  ending: integrate\nsummary: reviewed\n",
       );
       const inferred = await runValidate(file);
       expect(inferred.code).toBe(1);
@@ -297,7 +297,7 @@ function registerFactoryValidatePart13(): void {
       const standalone = writeFile(
         root,
         "scratch/outcome.yaml",
-        "status: done\nsummary: reviewed\n",
+        "ending:\n  ending: integrate\nsummary: reviewed\n",
       );
       const explicit = await runValidate(standalone, ["--step", "reveiw"]);
       expect(explicit.code).toBe(1);
@@ -315,7 +315,7 @@ function registerFactoryValidatePart14(): void {
       const file = writeFile(
         root,
         "scratch/outcome.yaml",
-        "status: done\nsummary: reviewed\n",
+        "ending:\n  ending: integrate\nsummary: reviewed\n",
       );
       const result = await runValidate(file);
       expect(result.code).toBe(0);
@@ -431,7 +431,7 @@ function registerFactoryValidatePart18(): void {
       const file = writeFile(
         root,
         `${record}/outcome.yaml`,
-        "status: done\nsummary: reviewed\nverdict: changes\nchangeSummary: request changes\n",
+        "ending:\n  ending: integrate\nsummary: reviewed\nverdict: changes\nchangeSummary: request changes\n",
       );
       priorChange(
         root,
@@ -468,7 +468,7 @@ function registerFactoryValidatePart17(): void {
       const file = writeFile(
         root,
         `${record}/outcome.yaml`,
-        "status: done\nsummary: reviewed\nverdict: changes\n",
+        "ending:\n  ending: integrate\nsummary: reviewed\nverdict: changes\n",
       );
       priorChange(root, "records/00001-alpha-audit-r1", "audit", 1);
       priorChange(root, "records/00002-alpha-audit-r2", "audit", 2);
