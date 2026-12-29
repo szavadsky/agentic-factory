@@ -32,7 +32,7 @@ import {
   turnBoundSemaphoreNames,
   turnSemaphoreNames,
 } from "../semaphores.js";
-import { acquireTurnLease } from "../turn-leases.js";
+import { acquireTurnLease, endedByStop } from "../turn-leases.js";
 import type { Timeouts } from "../types/flow.js";
 import type { KernelRuntime } from "../types.js";
 import { turnWithTimeout } from "./turn-timeout.js";
@@ -232,21 +232,22 @@ export async function runTierCall(
   const waitSignal = spec.waitSignal ?? spec.signal;
   let lease: Lease | undefined;
   try {
-    lease = await acquireTurnLease(
-      runtime,
-      tierLeaseNames(runtime, spec, tier),
-      {
-        ...(waitSignal !== undefined ? { signal: waitSignal } : {}),
+    lease = await endedByStop(runtime, waitSignal, (signal) =>
+      acquireTurnLease(runtime, tierLeaseNames(runtime, spec, tier), {
+        signal,
         ...(spec.waitsPath !== undefined ? { waitsPath: spec.waitsPath } : {}),
         ...(spec.leaseWaitMs !== undefined ? { waitMs: spec.leaseWaitMs } : {}),
         priority: spec.leasePriority,
-      },
+      }),
     );
   } catch (err) {
     if (call.kind === "probe")
       await settleProbe(runtime, pool, call.claim, false);
     if (err instanceof LeaseAbortedError)
-      return leaseFailedResult(spec, { kind: "cancelled" });
+      // A wait the caller did not abort was ended by STOP: nothing runs.
+      return waitSignal?.aborted
+        ? leaseFailedResult(spec, { kind: "cancelled" })
+        : undefined;
     if (err instanceof LeaseWaitTimeoutError)
       return leaseFailedResult(spec, {
         kind: "infra",

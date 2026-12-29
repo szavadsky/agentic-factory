@@ -314,6 +314,7 @@ export async function runGates(
   cwd: string,
   opts: {
     only?: ReadonlySet<string>;
+    /** Absent reads the launch's, whose abort then throws AcquireAborted. */
     signal?: AbortSignal;
     /** The task the gates run for: its own CI/CD skip entries stay off. */
     owner?: string;
@@ -325,6 +326,7 @@ export async function runGates(
 ): Promise<CheckResult[]> {
   // One snapshot for command, CPU share and lease: a reload mid-run swaps the bundle.
   const configs = runtime.configs;
+  const signal = opts.signal ?? runtime.signals?.signal;
   const results: CheckResult[] = [];
   const only = opts.only;
   const declared = resolveGates(
@@ -344,7 +346,7 @@ export async function runGates(
   };
   const priority = resolveLeasePriority(opts.leasePriority);
   for (const gate of gates) {
-    if (opts.signal?.aborted) break;
+    if (signal?.aborted) break;
     const leaseOptions =
       gateLeaseRequest(configs, runtime.paths.repoRoot, gate.id) ?? gateLease;
     try {
@@ -352,7 +354,7 @@ export async function runGates(
         cwd,
         gate,
         semaphores,
-        opts.signal,
+        signal,
         {
           [SKIP_TESTS_ENV]: skipListPath(runtime.store.goalDir),
           ...(opts.owner ? { [SKIP_EXCEPT_ENV]: opts.owner } : {}),
@@ -372,6 +374,8 @@ export async function runGates(
       throw error;
     }
   }
+  // A partial list must never be judged: the launch's abort ends the caller too.
+  if (opts.signal === undefined && signal?.aborted) throw new AcquireAborted();
   return results;
 }
 

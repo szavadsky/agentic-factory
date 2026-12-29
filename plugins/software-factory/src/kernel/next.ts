@@ -172,6 +172,8 @@ function flowDepth(
 /** Priority bands for lease scheduling: lower values take a lease first. */
 export const REPAIR_LEASE_PRIORITY = -1_000_000_000_000;
 export const TESTER_LEASE_PRIORITY = 1_000_000_000;
+/** Goal-wide merge and repair work (goal head, infra): past every task flow, under CI/CD repair. */
+export const MERGE_LEASE_PRIORITY = -100;
 const STARTED_LEASE_BASE = -2;
 const MERGE_SIDE_LEASE_BASE = -1.5;
 const PLAN_LEASE_BASE = -0.5;

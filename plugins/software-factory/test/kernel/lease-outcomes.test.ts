@@ -21,7 +21,7 @@ import { logger } from "../../src/core/logger.js";
 import { FakeHarness, fakeTurnResult } from "../../src/harness/fake/index.js";
 import { runAgentTurn } from "../../src/kernel/agent.js";
 import { derive } from "../../src/kernel/derive.js";
-import { executeTaskAction } from "../../src/kernel/flow.js";
+import { executeTaskAction, withScriptSlot } from "../../src/kernel/flow.js";
 import { resolveTurn } from "../../src/kernel/flow-context.js";
 import { runGates } from "../../src/kernel/gates.js";
 import { markInfraGates } from "../../src/kernel/infra-gates.js";
@@ -29,7 +29,11 @@ import { adjudicateInfraChecks } from "../../src/kernel/infra-verdict.js";
 import { taskLeasePriority } from "../../src/kernel/next.js";
 import { semaphoresFor } from "../../src/kernel/semaphores.js";
 import { createDrainController } from "../../src/kernel/signals.js";
-import { waitFor, withLeaseDb } from "../helpers/lease-process.js";
+import {
+  queuedRequest,
+  waitFor,
+  withLeaseDb,
+} from "../helpers/lease-process.js";
 import { makeTmp } from "../helpers/tmp.js";
 import { task } from "./helpers.js";
 import {
@@ -86,16 +90,6 @@ function holdAll(dbPath: string, name: string) {
   );
 }
 
-function waiter(dbPath: string, name: string) {
-  return waitFor(
-    () =>
-      readLeaseStoreStatus({ dbPath }).waiting.find((lease) =>
-        lease.semaphores.some((sem) => sem.name === name),
-      ),
-    `a request waiting for ${name}`,
-  );
-}
-
 function turnSpec(runtime: Awaited<ReturnType<typeof flowRuntime>>["runtime"]) {
   return {
     target: resolveTurn(runtime, "implementer", "implementer"),
@@ -110,7 +104,7 @@ function turnSpec(runtime: Awaited<ReturnType<typeof flowRuntime>>["runtime"]) {
 const BLOCKED = { semaphores: [{ name: "blocked", max: 1 }] };
 
 describe("script action leases", () => {
-  async function parkWaiting() {
+  async function checksWaiting() {
     const dbPath = leaseDb();
     const { runtime } = await flowRuntime({
       semaphores: [{ name: "script", max: 1 }],
@@ -124,21 +118,22 @@ describe("script action leases", () => {
       executeTaskAction(
         runtime,
         file!,
-        { kind: "park", slug: "a", cause: { kind: "blocked", detail: "x" } },
+        { kind: "checks", slug: "a" },
         1,
         state,
         signals,
       );
-    return { dbPath, runtime, state, flows, signals, run };
+    return { dbPath, runtime, file: file!, state, flows, signals, run };
   }
 
   it("queues at the task's rank and stops waiting on operator abort", async () => {
-    const { dbPath, runtime, state, flows, signals, run } = await parkWaiting();
+    const { dbPath, runtime, state, flows, signals, run } =
+      await checksWaiting();
     await withLeaseDb(dbPath, async () => {
       const holder = await holdAll(dbPath, "script");
       try {
         const action = run();
-        const queued = await waiter(dbPath, "script");
+        const queued = await queuedRequest(dbPath, "script");
         expect(queued.priority).toBe(taskLeasePriority(state, flows));
         signals.handleSignal("SIGTERM");
         signals.handleSignal("SIGTERM");
@@ -152,12 +147,12 @@ describe("script action leases", () => {
   });
 
   it("reports a wait that outlives its limit as lease-wait infra", async () => {
-    const { dbPath, runtime, run } = await parkWaiting();
+    const { dbPath, runtime, run } = await checksWaiting();
     await withLeaseDb(dbPath, async () => {
       const holder = await holdAll(dbPath, "script");
       try {
         const action = run();
-        await waiter(dbPath, "script");
+        await queuedRequest(dbPath, "script");
         setSystemTime(new Date(Date.now() + 25 * 60 * 60 * 1000));
         expect(await action).toMatchObject({ infra: { cause: "lease-wait" } });
         expect(semaphoresFor(runtime.configs).held("script")).toBe(0);
@@ -173,29 +168,37 @@ describe("script action leases", () => {
     const { runtime } = await flowRuntime({
       semaphores: [{ name: "script", max: 1 }],
     });
-    await writeTask(runtime, task("a"));
-    const [file] = await runtime.store.listTasks();
-    const state = derive([file!], [], runtime.configs.process.flows).tasks.a!;
-    // The park's own record write breaks the store while its lease is held.
-    const start = runtime.store.startRecord.bind(runtime.store);
-    runtime.store.startRecord = async (...args) => {
-      for (const suffix of ["", "-wal", "-shm"]) {
-        fs.rmSync(`${dbPath}${suffix}`, { force: true });
-      }
-      fs.mkdirSync(dbPath);
-      return start(...args);
-    };
     await withLeaseDb(dbPath, async () => {
-      await expect(
-        executeTaskAction(
+      const broken = withScriptSlot(runtime, undefined, async () => {
+        for (const suffix of ["", "-wal", "-shm"]) {
+          fs.rmSync(`${dbPath}${suffix}`, { force: true });
+        }
+        fs.mkdirSync(dbPath);
+      });
+      await expect(broken).rejects.toThrow();
+      expect(semaphoresFor(runtime.configs).held("script")).toBe(0);
+    });
+  });
+
+  it("parks under the local slot alone, whoever holds the machine lease", async () => {
+    const { dbPath, runtime, file, state } = await checksWaiting();
+    await withLeaseDb(dbPath, async () => {
+      const holder = await holdAll(dbPath, "script");
+      try {
+        const cause = { kind: "blocked" as const, detail: "x" };
+        await executeTaskAction(
           runtime,
-          file!,
-          { kind: "park", slug: "a", cause: { kind: "blocked", detail: "x" } },
+          file,
+          { kind: "park", slug: "a", cause },
           1,
           state,
-        ),
-      ).rejects.toThrow();
-      expect(semaphoresFor(runtime.configs).held("script")).toBe(0);
+        );
+        expect((await runtime.store.listRecords()).map((r) => r.step)).toEqual([
+          "park",
+        ]);
+      } finally {
+        await holder.release();
+      }
     });
   });
 });
@@ -214,7 +217,7 @@ describe("turn leases", () => {
           leasePriority: -7,
           signal: caller.signal,
         });
-        expect((await waiter(dbPath, "blocked")).priority).toBe(
+        expect((await queuedRequest(dbPath, "blocked")).priority).toBe(
           resolveLeasePriority(-7),
         );
         caller.abort();
@@ -226,19 +229,19 @@ describe("turn leases", () => {
     });
   });
 
-  it("starts no harness call when STOP lands during the wait", async () => {
+  it("leaves the queue and calls no harness when STOP lands during the wait", async () => {
     const dbPath = leaseDb();
     const { runtime, harness } = await flowRuntime(BLOCKED);
     await withLeaseDb(dbPath, async () => {
       const holder = await holdAll(dbPath, "blocked");
       try {
         const turn = runAgentTurn(runtime, turnSpec(runtime));
-        await waiter(dbPath, "blocked");
+        await queuedRequest(dbPath, "blocked");
         fs.writeFileSync(path.join(runtime.paths.goalDir, "STOP"), "");
-        await holder.release();
+        // The holder keeps its permit: STOP alone ends the queued wait.
         await turn;
         expect(harness.calls).toHaveLength(0);
-        expect(readLeaseStoreStatus({ dbPath }).holds).toEqual([]);
+        expect(readLeaseStoreStatus({ dbPath }).waiting).toEqual([]);
       } finally {
         await holder.release();
       }
@@ -375,7 +378,7 @@ describe("gate leases", () => {
         delete reloaded.repo.gates![1]!.semaphores;
         runtime.configs = reloaded;
         fs.writeFileSync(release, "");
-        await waiter(dbPath, "script");
+        await queuedRequest(dbPath, "script");
         await holder.release();
         const checks = await running;
         expect(checks.map((check) => check.ok)).toEqual([true, true]);

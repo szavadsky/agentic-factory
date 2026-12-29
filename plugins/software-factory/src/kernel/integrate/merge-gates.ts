@@ -14,7 +14,8 @@ import {
 } from "../gates.js";
 import { markInfraGates, recoverDiskFullChecks } from "../infra-gates.js";
 import { fastTierOnly } from "../slow-fast.js";
-import { adjudicateInfraChecks, rerunGateSubset } from "../infra-verdict.js";
+import { rerunGateSubset } from "../infra-rerun.js";
+import { adjudicateInfraChecks } from "../infra-verdict.js";
 import { taskArchitect } from "../tasks.js";
 import { finishChecks, finishWithInfraError, startChecks } from "../record.js";
 import type { Cause, KernelRuntime, StepRecord, TaskFile } from "../types.js";

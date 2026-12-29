@@ -7,6 +7,7 @@
  * and down mark persist in the goal's gate fault store across relaunches.
  */
 import type { CheckResult } from "../core/checks/types.js";
+import { AcquireAborted } from "../core/semaphores.js";
 import { errorMessage } from "../core/text.js";
 import {
   FAULT_INFRA_AGENT_THRESHOLD,
@@ -60,7 +61,11 @@ async function runGateFaultConsult(
       );
       throw err;
     }
-    if (outcome.kind === "cancelled") {
+    // A consult that only waited for capacity decided nothing, like a cancelled one.
+    if (
+      outcome.kind === "cancelled" ||
+      (outcome.kind === "failed" && outcome.infra.cause === "lease-wait")
+    ) {
       finishFaultConsult(runtime, "gate", target, "cancelled");
       return opts.settle(outcome);
     }
@@ -77,6 +82,11 @@ async function runGateFaultConsult(
       return opts.settle(outcome);
     }
     const settled = await opts.settle(outcome);
+    // Nor did a retried gate that never got its capacity.
+    if (settled.infra?.cause === "lease-wait") {
+      finishFaultConsult(runtime, "gate", target, "cancelled");
+      return settled;
+    }
     if (outcome.incident.handling === "retry" && !settled.infra) {
       resetFaultAfterFix(runtime, "gate", target);
       return settled;
@@ -91,6 +101,12 @@ async function runGateFaultConsult(
       `no fix after ${FAULT_INFRA_AGENT_THRESHOLD} identical gate faults (verdict: ${outcome.incident.verdict}, handling: ${outcome.incident.handling ?? "none"})`,
     );
     return settled;
+  } catch (error) {
+    // The launch's abort ended a retried gate: the consult is not spent.
+    if (error instanceof AcquireAborted) {
+      finishFaultConsult(runtime, "gate", target, "cancelled");
+    }
+    throw error;
   } finally {
     // Safeguard against an unexpected throw (e.g. handling I/O) stranding waiters.
     finishFaultConsult(runtime, "gate", target, "down");

@@ -73,6 +73,12 @@ async function runSetupConsult(
     }
     return;
   }
+  // The consult only waited for capacity: nothing is decided about setup.
+  if (adjudication.infra?.cause === "lease-wait") {
+    finishFaultConsult(state.runtime, "setup", target, "cancelled");
+    recordNoteInfra(state, slug, "lease-wait", adjudication.infra.details);
+    return;
+  }
   if (adjudication.infra) {
     markFaultDown(
       state.runtime,

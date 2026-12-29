@@ -18,19 +18,7 @@ import { reloadConfigsIfChanged } from "./config-reload.js";
 import { clearGateFaults } from "./fault-policy.js";
 import { resolveTurn } from "./flow-context-targets.js";
 import type { TurnTarget } from "./flow-types.js";
-import {
-  ledgerCheckIdentities,
-  recordGateFlips,
-} from "./gate-identity-ledger.js";
-import type { GateFailureIdentity } from "./gate-identity-ledger-types.js";
-import {
-  isCleanupUnresolved,
-  isIncompleteGateEvidence,
-  isInfraCheck,
-  newGateFailures,
-  runGates,
-} from "./gates.js";
-import { gateFlakeTests } from "./gates.js";
+import { isInfraCheck, newGateFailures } from "./gates.js";
 import { applyInfraHandling } from "./infra-handling.js";
 import {
   formatIncidentEvidence,
@@ -47,13 +35,7 @@ import {
 } from "./infra-fingerprint.js";
 import type { HostFaultVerdict } from "./infra-fingerprint-types.js";
 import { adjudicateGateFault } from "./infra-gate-fault.js";
-import { devCicdGateCatalog } from "./dev-cicd-gates.js";
-import {
-  clearInfraStamps,
-  isLeaseWaitGate,
-  markInfraGates,
-} from "./infra-gates.js";
-import { appendGateFlake } from "./record.js";
+import { clearInfraStamps, isLeaseWaitGate } from "./infra-gates.js";
 import { generalOutcomeSchema } from "./outcome-schemas.js";
 import { resolveRoleAlias } from "./role-alias.js";
 import { InfraError, type InfraReport, readInfra } from "./infra.js";
@@ -64,6 +46,7 @@ import type {
 } from "./infra-types.js";
 import { hasStopFile } from "./launch-bounds.js";
 import { integrationExclusive } from "./integration-lock.js";
+import { MERGE_LEASE_PRIORITY } from "./next.js";
 import type { KernelRuntime, StepRecord } from "./types.js";
 
 /** The infra turn's own records: the session its next turn resumes. */
@@ -93,7 +76,7 @@ async function runInfraIncidentTurn(
   iteration: number,
   evidence: string,
   lock: boolean,
-  opts: { retryLostResume?: boolean } = {},
+  opts: { retryLostResume?: boolean; leasePriority?: number | undefined } = {},
 ) {
   const run = async () => {
     const records = await runtime.store.listRecords();
@@ -130,6 +113,7 @@ async function runInfraIncidentTurn(
         expectation: "any",
         outcomeSchema: generalOutcomeSchema,
         session: resumed,
+        leasePriority: opts.leasePriority ?? MERGE_LEASE_PRIORITY,
         ...(priorSessionDropped ? { priorSessionDropped: true } : {}),
         checks: [{ kind: "infra-incident" }],
       });
@@ -165,80 +149,6 @@ function turnFailureCause(
   };
 }
 
-/** Flip identities for flaky quarantine; incomplete evidence cannot name one. */
-export function flakeFlipIdentities(
-  checks: readonly CheckResult[],
-): GateFailureIdentity[] {
-  return checks.flatMap((check) =>
-    isIncompleteGateEvidence(check) || isCleanupUnresolved(check)
-      ? []
-      : ledgerCheckIdentities(check),
-  );
-}
-
-/**
- * Re-runs a subset of gates once on the same tree, recording a `gate-flake`
- * when any flips green. A target keeps its original red if the re-run hits
- * infra.
- */
-export async function rerunGateSubset(
-  runtime: KernelRuntime,
-  cwd: string,
-  tree: string,
-  checks: CheckResult[],
-  targets: ReadonlySet<string>,
-  opts: {
-    meta?: {
-      iteration: number;
-      slug: string;
-      round: number;
-      architect?: string;
-    };
-    leasePriority?: number;
-  } = {},
-): Promise<CheckResult[]> {
-  if (targets.size === 0) return checks;
-  const rerun = await runGates(runtime, cwd, {
-    only: targets,
-    leasePriority: opts.leasePriority,
-  });
-  markInfraGates(rerun);
-  const fresh = new Map(rerun.map((check) => [check.name, check]));
-  const flipped = checks.filter((check) => {
-    const freshCheck = fresh.get(check.name);
-    return (
-      targets.has(check.name) &&
-      !isCleanupUnresolved(check) &&
-      !check.ok &&
-      freshCheck !== undefined &&
-      freshCheck.ok &&
-      !isCleanupUnresolved(freshCheck) &&
-      !isInfraCheck(freshCheck)
-    );
-  });
-  if (flipped.length > 0 && opts.meta) {
-    await appendGateFlake(runtime.store, opts.meta, {
-      tree,
-      flakes: flipped.map((check) => ({
-        gate: check.name,
-        tests: gateFlakeTests(check),
-      })),
-      checks: flipped,
-    });
-  }
-  if (flipped.length > 0) {
-    await recordGateFlips(runtime.store, flakeFlipIdentities(flipped), {
-      ...(opts.meta ? { meta: opts.meta } : {}),
-      gateCatalog: devCicdGateCatalog(runtime),
-    });
-  }
-  return checks.map((check) => {
-    const next = fresh.get(check.name);
-    if (!next || (!next.ok && isInfraCheck(next))) return check;
-    return next;
-  });
-}
-
 type InfraTurnOutcome =
   | { kind: "cancelled" }
   | { kind: "failed"; infra: NonNullable<InfraAdjudicationResult["infra"]> }
@@ -257,8 +167,17 @@ async function runInfraTurnOutcome(
   evidence: string,
   lock: boolean,
   fingerprint?: string,
+  leasePriority?: number,
 ): Promise<InfraTurnOutcome> {
-  const result = await runInfraIncidentTurn(runtime, iteration, evidence, lock);
+  const result = await runInfraIncidentTurn(
+    runtime,
+    iteration,
+    evidence,
+    lock,
+    {
+      leasePriority,
+    },
+  );
   if (!result.outcome && result.record.stop?.kind === "cancelled") {
     return { kind: "cancelled" };
   }
@@ -425,6 +344,7 @@ export async function adjudicateInfraChecks(
             evidence,
             false,
             fingerprint,
+            opts.leasePriority,
           );
         };
         return opts.lock ? integrationExclusive(runtime, turn) : turn();
@@ -441,7 +361,14 @@ export async function adjudicateInfraChecks(
       target: gateFault.target,
       signature: gateFault.signature,
       runTurn: () =>
-        runInfraTurnOutcome(runtime, iteration, evidence, opts.lock, undefined),
+        runInfraTurnOutcome(
+          runtime,
+          iteration,
+          evidence,
+          opts.lock,
+          undefined,
+          opts.leasePriority,
+        ),
       settle,
     });
   }
@@ -452,6 +379,7 @@ export async function adjudicateInfraChecks(
       evidence,
       opts.lock,
       undefined,
+      opts.leasePriority,
     ),
   );
 }

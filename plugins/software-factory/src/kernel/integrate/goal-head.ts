@@ -14,6 +14,7 @@ import { markInfraGates, recoverDiskFullChecks } from "../infra-gates.js";
 import { fastTierOnly } from "../slow-fast.js";
 import { adjudicateInfraChecks } from "../infra-verdict.js";
 import { integrationExclusive } from "../integration-lock.js";
+import { MERGE_LEASE_PRIORITY } from "../next.js";
 import { finishChecks, finishWithInfraError, scriptMeta } from "../record.js";
 import type { KernelRuntime, StepRecord } from "../types.js";
 import {
@@ -60,7 +61,10 @@ async function runGoalHeadScratchChecks(
       scriptMeta(iteration, GOAL_HEAD_STEP),
     );
     try {
-      let checks = await runGates(runtime, scratch, fastTierOnly(runtime));
+      let checks = await runGates(runtime, scratch, {
+        ...fastTierOnly(runtime),
+        leasePriority: MERGE_LEASE_PRIORITY,
+      });
       markInfraGates(checks);
       const recovered = await recoverDiskFullChecks(
         runtime,
@@ -70,6 +74,7 @@ async function runGoalHeadScratchChecks(
           runGates(runtime, scratch, {
             ...fastTierOnly(runtime),
             only: targets,
+            leasePriority: MERGE_LEASE_PRIORITY,
           }),
       );
       checks = recovered.checks;
@@ -84,7 +89,7 @@ async function runGoalHeadScratchChecks(
         scratch,
         checks,
         preexisting,
-        { lock: false },
+        { lock: false, leasePriority: MERGE_LEASE_PRIORITY },
       );
       checks = judgedChecks.checks;
       const record = await finishChecks(turn, checks, { preexisting, tree });

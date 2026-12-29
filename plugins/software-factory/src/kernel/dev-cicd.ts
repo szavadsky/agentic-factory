@@ -6,6 +6,7 @@ import { hostOs } from "../core/os/index.js";
 import type { HostPlatform } from "../core/os/types.js";
 import { runProcess } from "../core/proc.js";
 import { errorMessage } from "../core/text.js";
+import { AcquireAborted } from "../core/semaphores.js";
 import {
   DEV_PIPELINE_STEP,
   type DevPipelineBodyResult,
@@ -479,6 +480,8 @@ export async function runDevPipeline(
     return { record, ok: true, outcome: body.outcome };
   } catch (err) {
     const record = await finishWithInfraError(turn, err);
+    // The launch's abort is a cancellation, not a failed pipeline.
+    if (err instanceof AcquireAborted) throw err;
     return { record, ok: false, error: errorMessage(err) };
   }
 }

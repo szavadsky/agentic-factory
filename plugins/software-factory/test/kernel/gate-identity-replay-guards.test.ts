@@ -13,7 +13,7 @@ import {
   isInfraCheck,
   UNIDENTIFIED_GATE_FAILURE,
 } from "../../src/kernel/gates.js";
-import { flakeFlipIdentities } from "../../src/kernel/infra-verdict.js";
+import { flakeFlipIdentities } from "../../src/kernel/infra-rerun.js";
 import { judgedChecks } from "../../src/kernel/integrate/merge.js";
 import { mergeGateFailures } from "../../src/kernel/integrate/merge-gates.js";
 import { judgeGoalHead } from "../../src/kernel/integrate/goal-head.js";
