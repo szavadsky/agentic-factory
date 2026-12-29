@@ -226,7 +226,8 @@ export async function runTierCall(
   current: SessionRef | undefined,
   outcomePath: string,
   timeouts: Timeouts,
-): Promise<TurnResult> {
+  stillWanted: () => boolean,
+): Promise<TurnResult | undefined> {
   const pool = tierPoolKey(tier);
   const waitSignal = spec.waitSignal ?? spec.signal;
   let lease: Lease | undefined;
@@ -238,6 +239,7 @@ export async function runTierCall(
         ...(waitSignal !== undefined ? { signal: waitSignal } : {}),
         ...(spec.waitsPath !== undefined ? { waitsPath: spec.waitsPath } : {}),
         ...(spec.leaseWaitMs !== undefined ? { waitMs: spec.leaseWaitMs } : {}),
+        priority: spec.leasePriority,
       },
     );
   } catch (err) {
@@ -248,13 +250,19 @@ export async function runTierCall(
     if (err instanceof LeaseWaitTimeoutError)
       return leaseFailedResult(spec, {
         kind: "infra",
-        cause: "crash",
+        cause: "lease-wait",
         details: err.message,
       });
     throw err;
   }
   let result: TurnResult;
   try {
+    // The grant can follow a long wait: STOP or another leg's latch may have landed.
+    if (!stillWanted()) {
+      if (call.kind === "probe")
+        await settleProbe(runtime, pool, call.claim, false);
+      return undefined;
+    }
     result = await runWithLeaseContext(lease, () =>
       runChainTier(
         runtime,

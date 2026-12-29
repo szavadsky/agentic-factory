@@ -25,6 +25,9 @@ export function normalizeBackpressureRule(
 ): NormalizedBackpressureRule {
   return {
     target: rule.target,
+    ...(rule.targetScope !== undefined
+      ? { targetScope: rule.targetScope }
+      : {}),
     triggerAt: rule.triggerAt,
     releaseAt: rule.releaseAt,
     limit: rule.limit ?? 1,
@@ -40,6 +43,7 @@ export function sameBackpressureRule(
   const nb = normalizeBackpressureRule(b);
   return (
     na.target === nb.target &&
+    na.targetScope === nb.targetScope &&
     na.triggerAt === nb.triggerAt &&
     na.releaseAt === nb.releaseAt &&
     na.limit === nb.limit

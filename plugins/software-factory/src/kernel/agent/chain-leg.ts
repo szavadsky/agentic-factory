@@ -101,7 +101,7 @@ export function releaseAbandonedProbes(
  * Revalidates a gate after its semaphore slot was obtained: another leg may
  * have latched the pool or tier while this one waited.
  */
-function gateStillLive(
+export function gateStillLive(
   runtime: KernelRuntime,
   spec: AgentTurnSpec,
   tier: Tier,

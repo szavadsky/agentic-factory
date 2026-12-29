@@ -120,7 +120,8 @@ export function settleTierProbe(
 export function tierProbeOutcome(stop: Stop): TierProbeOutcome {
   if (stop.kind === "infra") {
     if (stop.cause === "quota") return "served";
-    if (stop.cause === "unavailable") return "inconclusive";
+    if (stop.cause === "unavailable" || stop.cause === "lease-wait")
+      return "inconclusive";
     return "failed";
   }
   return stop.kind === "cancelled" ? "inconclusive" : "served";

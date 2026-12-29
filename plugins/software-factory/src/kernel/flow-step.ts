@@ -56,6 +56,7 @@ import type {
   TaskFile,
   TaskState,
 } from "./types.js";
+import { scriptAdmissionFailure } from "./turn-leases.js";
 
 interface StepDeps {
   runtime: KernelRuntime;
@@ -362,22 +363,28 @@ async function runStepBody(
       return { deferred: true };
     }
     const target = trackedTarget(run);
-    let result: Awaited<ReturnType<typeof runTurn>>;
-    let failed = false;
-    try {
-      result = await runTurn(run, target, () => slots.enterScript(), slots);
-    } catch (error) {
-      failed = true;
-      throw error;
-    } finally {
-      if (!failed) await slots.holdScript();
-    }
+    let admission: TaskActionResult | undefined;
+    const result = await runTurn(
+      run,
+      target,
+      async () => {
+        try {
+          await slots.enterScript();
+        } catch (error) {
+          admission = scriptAdmissionFailure(error);
+          if (admission === undefined) throw error;
+          // A turn that already ran must commit its edits even without a script slot.
+        }
+      },
+      slots,
+    );
+    if (admission !== undefined) return admission;
     // An operator-aborted turn has settled and committed above; no gates or park
     // run on it — the relaunch dispatches the step again from the committed tree.
     if (run.signals?.aborted === true) return { cancelled: true };
     const settled = await settleAfterTurn(run, result);
     if (settled) return settled;
-    return handleStepResult(
+    return await handleStepResult(
       run.runtime,
       run.task,
       run.step,
@@ -391,6 +398,10 @@ async function runStepBody(
       result.record.stop,
       result.outcome,
     );
+  } catch (error) {
+    const result = scriptAdmissionFailure(error);
+    if (result === undefined) throw error;
+    return result;
   } finally {
     slots.dispose();
   }
@@ -406,6 +417,13 @@ export async function runStep(deps: StepDeps): Promise<TaskActionResult> {
     deps.agentGate,
     deps.agentTicket,
     deps.agentLease,
+    {
+      priority: taskLeasePriority(
+        deps.state,
+        deps.runtime.configs.process.flows,
+      ),
+      signal: (deps.signals ?? deps.runtime.signals)?.signal,
+    },
   );
   return slots.runInLeaseContext(() => runStepBody(deps, slots));
 }

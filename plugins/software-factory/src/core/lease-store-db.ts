@@ -88,17 +88,18 @@ CREATE TABLE IF NOT EXISTS lease_backpressure_active (
   scope TEXT NOT NULL,
   source TEXT NOT NULL,
   target TEXT NOT NULL,
+  target_scope TEXT NOT NULL,
   trigger_at INTEGER NOT NULL,
   release_at INTEGER NOT NULL,
   limit_value INTEGER NOT NULL,
-  PRIMARY KEY (scope, source, target, trigger_at, release_at, limit_value)
+  PRIMARY KEY (scope, source, target, target_scope, trigger_at, release_at, limit_value)
 );
 `;
 
 /** Returns the set of column names currently present on `table`. */
 function tableColumns(
   db: Database,
-  table: "leases" | "lease_semaphores",
+  table: "leases" | "lease_semaphores" | "lease_backpressure_active",
 ): Set<string> {
   return new Set(
     db
@@ -127,6 +128,14 @@ function migrateLeasesTable(db: Database): void {
   db.exec(
     "CREATE UNIQUE INDEX IF NOT EXISTS idx_leases_token ON leases (token);",
   );
+}
+
+/** Active rows are transient hysteresis state: an older shape is simply rebuilt. */
+function dropOutdatedBackpressureState(db: Database): void {
+  const columns = tableColumns(db, "lease_backpressure_active");
+  if (columns.size > 0 && !columns.has("target_scope")) {
+    db.exec("DROP TABLE lease_backpressure_active;");
+  }
 }
 
 function isBusyError(err: unknown): boolean {
@@ -179,6 +188,7 @@ export function openLeaseDatabase(dbPath: string): Database {
       db.exec("PRAGMA foreign_keys = ON;");
     });
     withImmediateTransaction(db, (tx) => {
+      dropOutdatedBackpressureState(tx);
       tx.exec(SCHEMA_SQL);
       migrateLeasesTable(tx);
       migrateLeaseSemaphoresTable(tx);

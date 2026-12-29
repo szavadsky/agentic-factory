@@ -48,7 +48,11 @@ import {
 import type { HostFaultVerdict } from "./infra-fingerprint-types.js";
 import { adjudicateGateFault } from "./infra-gate-fault.js";
 import { devCicdGateCatalog } from "./dev-cicd-gates.js";
-import { clearInfraStamps, markInfraGates } from "./infra-gates.js";
+import {
+  clearInfraStamps,
+  isLeaseWaitGate,
+  markInfraGates,
+} from "./infra-gates.js";
 import { appendGateFlake } from "./record.js";
 import { generalOutcomeSchema } from "./outcome-schemas.js";
 import { resolveRoleAlias } from "./role-alias.js";
@@ -135,7 +139,8 @@ async function runInfraIncidentTurn(
       session !== undefined &&
       !result.outcome &&
       stop?.kind === "infra" &&
-      stop.cause !== "overflow";
+      stop.cause !== "overflow" &&
+      stop.cause !== "lease-wait";
     if (lostResume && opts.retryLostResume !== false) {
       result = await call(undefined, baseRound + 1, true);
     }
@@ -374,6 +379,19 @@ export async function adjudicateInfraChecks(
   const red = newGateFailures(checks, preexisting);
   if (red.length === 0 || !red.every(isInfraCheck) || stopped) {
     return { checks };
+  }
+  // A gate that never got its capacity ran nothing: no agent judges it and no strike counts.
+  const waited = red.filter(isLeaseWaitGate);
+  if (waited.length > 0) {
+    return {
+      checks,
+      infra: {
+        cause: "lease-wait",
+        details: waited
+          .map((check) => `${check.name}: ${check.summary}`)
+          .join("; "),
+      },
+    };
   }
   const evidence = formatIncidentEvidence(runtime, source, worktree, red, opts);
   const settle = (outcome: InfraTurnOutcome) =>

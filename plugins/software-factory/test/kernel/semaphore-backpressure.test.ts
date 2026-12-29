@@ -1,4 +1,9 @@
 import { describe, expect, it } from "bun:test";
+import path from "node:path";
+import {
+  acquireLease,
+  readLeaseStoreStatus,
+} from "../../src/core/lease-store.js";
 import {
   FakeHarness,
   fakeTurnIdentity,
@@ -6,6 +11,7 @@ import {
 } from "../../src/harness/fake/index.js";
 import { semaphoreDeclarationsSchema } from "../../src/kernel/config/semaphore-schema.js";
 import { runDispatch } from "../../src/kernel/dispatch.js";
+import { gateLeaseRequest } from "../../src/kernel/gate-lease-request.js";
 import { runGates } from "../../src/kernel/gates.js";
 import { nonModelFindings } from "../../src/kernel/preflight.js";
 import {
@@ -13,6 +19,7 @@ import {
   semaphoresFor,
 } from "../../src/kernel/semaphores.js";
 import { noBound } from "../helpers/consult-bound.js";
+import { withLeaseDb } from "../helpers/lease-process.js";
 import { waitForCondition } from "../helpers/process.js";
 import { task } from "./helpers.js";
 import {
@@ -338,8 +345,6 @@ describe("queued gates apply backpressure in dispatch", () => {
         "task-c": deferred(),
       };
       const started: string[] = [];
-      let active = 0;
-      let peakWhilePressured = 0;
 
       harness.script(
         async (req, ctx) => {
@@ -351,12 +356,7 @@ describe("queued gates apply backpressure in dispatch", () => {
             );
           }
           started.push(slug);
-          active += 1;
-          if (semaphores.queued("tests-gate") > 0) {
-            peakWhilePressured = Math.max(peakWhilePressured, active);
-          }
           await gates[slug]!.promise;
-          active -= 1;
           ctx.writeOutcome(
             outcome({
               ending: { ending: "integrate" },
@@ -372,47 +372,60 @@ describe("queued gates apply backpressure in dispatch", () => {
       await writeTask(runtime, task("task-b", { type: "fact-finder" }));
       await writeTask(runtime, task("task-c", { type: "fact-finder" }));
 
-      // Start one gate holder externally and queue one gate wait so pressure is active before dispatch.
-      const gateHolder = await semaphores.acquire(["tests-gate"]);
-      const gateRun = runGates(runtime, repo.dir);
-      await waitForCondition(
-        () => semaphores.queued("tests-gate") === 1,
-        "gate wait queued",
-      );
-      expect(semaphores.effectiveLimit("overall")).toBe(1);
+      const dbPath = path.join(repo.dir, "..", "leases.sqlite");
+      await withLeaseDb(dbPath, async () => {
+        const waiting = () =>
+          readLeaseStoreStatus({ dbPath }).waiting.map((lease) =>
+            lease.semaphores.map((sem) => sem.name).join("+"),
+          );
+        // Hold the gate's lease externally and queue one gate wait, so pressure
+        // is active before dispatch.
+        const gateHolder = await acquireLease(
+          {
+            ...gateLeaseRequest(runtime.configs, repo.dir, "tests")!,
+            priority: 0,
+            waitLimitMs: 60_000,
+          },
+          { dbPath },
+        );
+        const gateRun = runGates(runtime, repo.dir);
+        await waitForCondition(
+          () => waiting().includes("tests-gate"),
+          "gate wait queued",
+        );
 
-      const dispatchPromise = runDispatch(runtime, {
-        ...noBound,
-        iteration: 1,
+        const dispatchPromise = runDispatch(runtime, {
+          ...noBound,
+          iteration: 1,
+        });
+
+        // One task starts even while pressured; the other two queue behind the
+        // gate's cap on the machine-scoped turn semaphore.
+        await waitForCondition(
+          () =>
+            started.length === 1 &&
+            waiting().filter((names) => names.includes("overall")).length === 2,
+          "one task started under backpressure",
+        );
+        expect(started).toHaveLength(1);
+
+        // Releasing the gate drains the queue and wakes dispatch while the first
+        // task is still running.
+        await gateHolder.release();
+        const gateResults = await gateRun;
+        expect(gateResults.map((c) => c.ok)).toEqual([true]);
+
+        await waitForCondition(
+          () => started.length === 3,
+          "all three tasks started after backpressure release",
+        );
+        gates["task-a"]!.resolve();
+        gates["task-b"]!.resolve();
+        gates["task-c"]!.resolve();
+        await dispatchPromise;
       });
 
-      // One task starts even while pressured; the other two wait behind backpressure.
-      await waitForCondition(
-        () => started.length === 1,
-        "one task started under backpressure",
-      );
-      await new Promise((resolve) => setImmediate(resolve));
-      expect(started).toHaveLength(1);
-
-      // Releasing the gate drains the queue and wakes dispatch while the first task is still running.
-      gateHolder();
-      const gateResults = await gateRun;
-      expect(gateResults.map((c) => c.ok)).toEqual([true]);
-
-      await waitForCondition(
-        () => started.length === 3,
-        "all three tasks started after backpressure release",
-      );
-      expect(peakWhilePressured).toBe(1);
-
-      // Finish all three running tasks.
-      gates["task-a"]!.resolve();
-      gates["task-b"]!.resolve();
-      gates["task-c"]!.resolve();
-      await dispatchPromise;
-
       expect(semaphores.held("overall")).toBe(0);
-      expect(semaphores.effectiveLimit("overall")).toBe(3);
     } finally {
       cleanupFlowRepo(repo);
     }

@@ -72,9 +72,13 @@ export function tryAcquireScriptSlot(
 }
 
 /** Takes one script slot, queuing behind the script limit when it is full. */
-export function acquireScriptSlot(runtime: KernelRuntime): Promise<Release> {
+export function acquireScriptSlot(
+  runtime: KernelRuntime,
+  signal?: AbortSignal,
+): Promise<Release> {
   return semaphoresFor(runtime.configs).acquire(
     scriptSemaphoreNames(runtime.configs),
+    signal,
   );
 }
 

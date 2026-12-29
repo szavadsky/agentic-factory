@@ -1,6 +1,5 @@
 /** Script and agent semaphore slots for one flow step, including its store lease. */
 import { MutableLeaseHolder, runInLeaseHolder } from "../core/lease-context.js";
-import type { Lease } from "../core/lease-store-types.js";
 import type { Release } from "../core/semaphores-types.js";
 import type {
   AgentGate,
@@ -9,21 +8,19 @@ import type {
   ResolvedTier,
   TurnTarget,
 } from "./flow-types.js";
-import { scriptSemaphoreNames } from "./semaphores.js";
-import { acquireTurnLease } from "./turn-leases.js";
+import { acquireScriptLease } from "./turn-leases.js";
+import type { TurnLeaseOptions } from "./turn-leases-types.js";
 import {
   acquireAgentSlot,
-  acquireScriptSlot,
   invalidateAgentGate,
   releaseAgentGate,
-  releaseSlot,
 } from "./turn-slots.js";
 import type { FlowStep, KernelRuntime } from "./types.js";
 
 export class StepSlots {
+  /** The pre-turn's bare local slot, or after `holdScript` the slot plus its lease. */
   private script?: Release;
-  private scriptLease?: Lease;
-  private scriptLeaseChecked = false;
+  private leased = false;
   private readonly leaseHolder = new MutableLeaseHolder();
   private lease?: AgentSlotLease;
   private readonly agentGate?: AgentGate;
@@ -38,6 +35,7 @@ export class StepSlots {
     agentGate?: AgentGate,
     agentTicket?: number,
     agentLease?: AgentLease,
+    private readonly options: TurnLeaseOptions = {},
   ) {
     this.script = initialScript;
     this.agentGate = agentGate;
@@ -50,18 +48,13 @@ export class StepSlots {
   }
 
   async holdScript(): Promise<void> {
-    if (this.script === undefined) {
-      this.script = await acquireScriptSlot(this.runtime);
-    }
-    if (!this.scriptLeaseChecked) {
-      const lease = await acquireTurnLease(
-        this.runtime,
-        scriptSemaphoreNames(this.runtime.configs),
-      );
-      this.scriptLease = lease;
-      this.scriptLeaseChecked = true;
-      this.leaseHolder.set(lease);
-    }
+    if (this.leased) return;
+    const local = this.script; // acquireScriptLease releases the slot itself when it fails.
+    this.script = undefined;
+    const hold = await acquireScriptLease(this.runtime, this.options, local);
+    this.script = hold.release;
+    this.leased = true;
+    this.leaseHolder.set(hold.lease);
   }
 
   async enterAgent(
@@ -113,12 +106,16 @@ export class StepSlots {
   }
 
   releaseScript(notify = true): void {
-    const lease = this.scriptLease;
-    this.scriptLease = undefined;
-    this.scriptLeaseChecked = false;
+    const release = this.script;
+    this.script = undefined;
+    this.leased = false;
     this.leaseHolder.set(undefined);
-    lease?.releaseSync();
-    this.script = releaseSlot(this.script, notify ? this.notify : undefined);
+    if (release === undefined) return;
+    try {
+      release();
+    } finally {
+      if (notify) this.notify?.();
+    }
   }
 
   dispose(): void {

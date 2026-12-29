@@ -160,6 +160,38 @@ export interface ChainState {
   firstDispatch?: ChainDispatch;
 }
 
+/** What one chain hands each of its legs. */
+export interface ChainRun {
+  runtime: KernelRuntime;
+  spec: AgentTurnSpec;
+  outcomePath: string;
+  timeouts: Timeouts;
+  ask: ChainAsk;
+  chainSession: SessionRef | undefined;
+  droppedSession: SessionRef | undefined;
+  state: ChainState;
+  slots: TierSlotUse;
+  fallbackCache: { note?: string };
+}
+
+/** The picked leg and what earlier legs left it. */
+export interface LegStart {
+  index: number;
+  tier: Tier;
+  gate: RunLegGate;
+  current: SessionRef | undefined;
+  priorSession: SessionRef | undefined;
+  previousRefused: boolean;
+  noteEdited: boolean;
+}
+
+export interface LegRun {
+  result: TurnResult;
+  resumed: SessionRef | undefined;
+  /** The first call refused, whatever its retry did. */
+  refused: boolean;
+}
+
 export interface ChainResult {
   result: TurnResult;
   endIndex: number;

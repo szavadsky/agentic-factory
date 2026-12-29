@@ -296,7 +296,7 @@ describe("turn lease coverage", () => {
         expect(harness.calls).toHaveLength(0);
         expect(result.record.stop).toMatchObject({
           kind: "infra",
-          cause: "crash",
+          cause: "lease-wait",
         });
         const details =
           result.record.stop?.kind === "infra"

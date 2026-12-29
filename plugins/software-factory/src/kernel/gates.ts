@@ -22,7 +22,7 @@ import {
   removeGateEnvDirs,
   runGateCommand,
 } from "./gate-command.js";
-import { gateLeaseRequest } from "./gate-lease-request.js";
+import { gateLeaseRequest, gateLimitSnapshot } from "./gate-lease-request.js";
 import {
   isKnownRed,
   ledgerPreexistingKey,
@@ -71,7 +71,6 @@ import {
   configuredSemaphoreLease,
   scopeFromDeclaredIn,
 } from "./semaphore-leases.js";
-import { semaphoresFor } from "./semaphores.js";
 import type { GateConfig, KernelRuntime } from "./types.js";
 
 export { reapGateProcesses } from "../core/seam-processes.js";
@@ -324,33 +323,35 @@ export async function runGates(
     leasePriority?: number;
   } = {},
 ): Promise<CheckResult[]> {
+  // One snapshot for command, CPU share and lease: a reload mid-run swaps the bundle.
+  const configs = runtime.configs;
   const results: CheckResult[] = [];
   const only = opts.only;
   const declared = resolveGates(
     runtime.store.goalDir,
-    runtime.configs.repo.gates,
+    configs.repo.gates,
     runtime.infraHandling?.advisoryGates,
   );
   const gates =
     only === undefined
       ? declared
       : declared.filter((gate) => only.has(gate.id));
+  const semaphores = gateLimitSnapshot(configs, gates);
   const gateLease: GateLeaseOptions = {
-    declaredIn: runtime.configs.files?.repo,
+    declaredIn: configs.files?.repo,
     resolve: (name) =>
-      configuredSemaphoreLease(name, runtime.configs, runtime.paths.repoRoot),
+      configuredSemaphoreLease(name, configs, runtime.paths.repoRoot),
   };
   const priority = resolveLeasePriority(opts.leasePriority);
   for (const gate of gates) {
     if (opts.signal?.aborted) break;
     const leaseOptions =
-      gateLeaseRequest(runtime.configs, runtime.paths.repoRoot, gate.id) ??
-      gateLease;
+      gateLeaseRequest(configs, runtime.paths.repoRoot, gate.id) ?? gateLease;
     try {
       const { check } = await runDeclaredGate(
         cwd,
         gate,
-        semaphoresFor(runtime.configs),
+        semaphores,
         opts.signal,
         {
           [SKIP_TESTS_ENV]: skipListPath(runtime.store.goalDir),

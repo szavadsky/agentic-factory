@@ -42,12 +42,24 @@ export function isKilledGate(check: { ok: boolean; summary: string }): boolean {
   return !check.ok && check.summary.startsWith(KILLED_SUMMARY);
 }
 
+/** True when a check never got its capacity: a queue limit, not a hung command. */
+export function isLeaseWaitGate(check: {
+  ok: boolean;
+  summary: string;
+}): boolean {
+  return !check.ok && check.summary.includes("lease wait timed out");
+}
+
 /** True when a failing check timed out under the kernel's wall clock. */
 export function isTimeoutGate(check: {
   ok: boolean;
   summary: string;
 }): boolean {
-  return !check.ok && check.summary.toLowerCase().includes("timed out");
+  return (
+    !check.ok &&
+    !isLeaseWaitGate(check) &&
+    check.summary.toLowerCase().includes("timed out")
+  );
 }
 
 /** True when a failing check carries unambiguous full-disk evidence. */
@@ -95,7 +107,7 @@ function isInfraGate(check: {
 }): boolean {
   if (check.ok) return false;
   if (isTimeoutGate(check)) return true;
-  if (check.summary.includes("lease wait timed out")) return true;
+  if (isLeaseWaitGate(check)) return true;
   if (/exit 12[67]/.test(check.summary)) return true;
   if (isDiskFullGate(check)) return true;
   if (
@@ -154,7 +166,7 @@ function clearDiskFullStamps(
     delete details.reason;
     const preserveInfra =
       isTimeoutGate(check) ||
-      check.summary.includes("lease wait timed out") ||
+      isLeaseWaitGate(check) ||
       /exit 12[67]/.test(check.summary) ||
       typeof details.cause === "string";
     if (!preserveInfra) {

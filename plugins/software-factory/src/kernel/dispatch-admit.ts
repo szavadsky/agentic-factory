@@ -33,6 +33,8 @@ import {
 import { hasOwnerOnlyFault } from "./owner-only-faults.js";
 import { loadPriceTable } from "./openrouter.js";
 import { aliasEffortLevels } from "./pricing.js";
+import { REPAIR_LEASE_PRIORITY } from "./next.js";
+import { scriptAdmissionFailure } from "./turn-leases.js";
 import { availableAgentTier, tryAcquireScriptSlot } from "./turn-slots.js";
 import type {
   Action,
@@ -233,6 +235,7 @@ function admitDevPipeline(
     state.cancelled ||
     hasStopFile(state.runtime) ||
     state.opts.signals?.shouldStop() ||
+    !dispatchable(state, DEV_PIPELINE_RUNNING_KEY) ||
     state.cicdPipelineFailed !== undefined
   ) {
     return;
@@ -243,13 +246,32 @@ function admitDevPipeline(
     state.runtime,
     { script, notify: () => state.slotWake?.notify() },
     () => runDevPipeline(state.runtime, state.iteration, concern, tasks),
+    {
+      priority: REPAIR_LEASE_PRIORITY,
+      signal: (state.opts.signals ?? state.runtime.signals)?.signal,
+    },
   )
     .then((res) => {
+      state.infra.delete(DEV_PIPELINE_RUNNING_KEY);
       if (!res.ok) {
         state.cicdPipelineFailed = res.error ?? "dev-pipeline failed";
       }
     })
     .catch((err) => {
+      const admission = scriptAdmissionFailure(err);
+      if (admission?.cancelled) {
+        state.cancelled = true;
+        return;
+      }
+      if (admission?.infra) {
+        noteInfra(
+          state,
+          DEV_PIPELINE_RUNNING_KEY,
+          admission.infra.cause,
+          admission.infra.details,
+        );
+        return;
+      }
       const msg = errorMessage(err);
       state.cicdPipelineFailed = `dev-pipeline crashed: ${msg}`;
     })
