@@ -70,7 +70,7 @@ async function waitForAlphaMergeQueued(runtime: KernelRuntime): Promise<void> {
           (record) =>
             record.slug === "alpha" &&
             record.step === "review" &&
-            record.outcome?.status === "done",
+            record.outcome?.ending?.ending === "integrate",
         ),
       60_000,
     ),
@@ -266,7 +266,7 @@ describe("PM publication isolation", () => {
               (record) =>
                 record.slug === "beta" &&
                 record.step === "implement" &&
-                record.outcome?.status === "done",
+                record.outcome?.ending?.ending === "integrate",
             ),
           ).toBe(true);
         } finally {

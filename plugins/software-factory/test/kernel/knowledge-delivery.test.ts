@@ -195,7 +195,12 @@ describe("a fact finder delivering outside git", () => {
       const file = factFinder("fact");
       await writeTask(runtime, file);
       harness.script((req, ctx) => {
-        ctx.writeOutcome(outcome({ summary: "the library retries forever" }));
+        ctx.writeOutcome(
+          outcome({
+            ending: { ending: "integrate" },
+            summary: "the library retries forever",
+          }),
+        );
         return fakeTurnResult(req);
       });
       await runImplement(runtime, file);
@@ -230,7 +235,12 @@ describe("a fact finder delivering outside git", () => {
       await writeTask(runtime, file);
       harness.script((req, ctx) => {
         fs.writeFileSync(path.join(req.cwd!, "finding.md"), "# Finding\n");
-        ctx.writeOutcome(outcome({ summary: "committed a finding file" }));
+        ctx.writeOutcome(
+          outcome({
+            ending: { ending: "integrate" },
+            summary: "committed a finding file",
+          }),
+        );
         return fakeTurnResult(req);
       });
       await runImplement(runtime, file);
@@ -265,7 +275,12 @@ describe("a fact finder delivering outside git", () => {
         const report = path.join(req.cwd!, spikeReportPath("probe-spike"));
         fs.mkdirSync(path.dirname(report), { recursive: true });
         fs.writeFileSync(report, "# Finding\n");
-        ctx.writeOutcome(outcome({ summary: "answered the question" }));
+        ctx.writeOutcome(
+          outcome({
+            ending: { ending: "integrate" },
+            summary: "answered the question",
+          }),
+        );
         return fakeTurnResult(req);
       });
       await runImplement(runtime, file);

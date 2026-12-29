@@ -70,9 +70,7 @@ function registerOneNamePerTurn(): void {
       harness.script(
         (req, ctx) => {
           held.push(semaphoresFor(runtime.configs).held(SHARED));
-          ctx.writeOutcome(
-            outcome({ ending: { ending: "integrate" }, summary: "fact found" }),
-          );
+          ctx.writeOutcome(outcome({ summary: "fact found" }));
           return fakeTurnResult(req);
         },
         { when: whenTurn({ step: "implement" }) },
@@ -118,9 +116,7 @@ function registerDistinctSourcesPerTurn(): void {
               names.map((name) => [name, semaphores.held(name)]),
             ),
           );
-          ctx.writeOutcome(
-            outcome({ ending: { ending: "integrate" }, summary: "fact found" }),
-          );
+          ctx.writeOutcome(outcome({ summary: "fact found" }));
           return fakeTurnResult(req);
         },
         { when: whenTurn({ step: "implement" }) },
@@ -169,7 +165,6 @@ function registerGateTurnOverlap(): void {
         await new Promise((resolve) => setTimeout(resolve, 250));
         ctx.writeOutcome(
           outcome({
-            ending: { ending: "integrate" },
             summary: "live turn done",
           }),
         );
@@ -243,7 +238,6 @@ function registerFallbackTier(): void {
         fallback.script((req, ctx) => {
           ctx.writeOutcome(
             outcome({
-              ending: { ending: "integrate" },
               summary: "fallback served",
             }),
           );

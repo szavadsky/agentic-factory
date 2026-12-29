@@ -347,7 +347,6 @@ async function fallbackTierAcquiresItsOwnSubscriptionSlot(): Promise<void> {
       (req, ctx) => {
         ctx.writeOutcome(
           outcome({
-            ending: { ending: "integrate" },
             summary: "served by fallback",
           }),
         );
@@ -438,7 +437,6 @@ async function admittedFallbackTierAcquiresNextTierSlot(): Promise<void> {
       (req, ctx) => {
         ctx.writeOutcome(
           outcome({
-            ending: { ending: "integrate" },
             summary: "served by next tier",
           }),
         );

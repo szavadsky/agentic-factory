@@ -112,7 +112,14 @@ describe("mid-run and goal-end launch folder reclaim in runGoal", () => {
     harness.script(
       (req, ctx) => {
         ctx.writeOutcome(
-          outcome({ status: "blocked", summary: "beta needs an input" }),
+          outcome({
+            ending: {
+              ending: "no-commit",
+              why: "blocked",
+              note: "beta needs an input",
+            },
+            summary: "beta needs an input",
+          }),
         );
         return fakeTurnResult(req);
       },

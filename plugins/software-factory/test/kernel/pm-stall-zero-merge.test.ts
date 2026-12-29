@@ -14,6 +14,7 @@ import { promptWithFolder } from "./launch-folder-helpers.js";
 import { cleanupFlowRepo, makeRuntime, whenTurn } from "./s2-helpers.js";
 import { oneChangeReviewFlows } from "./last-call-flows.js";
 import { ALPHA_BODY, pmCalls, stallSetup } from "./stall-pm-helpers.js";
+import { holdOpenConcerns } from "./stall-helpers.js";
 import { outcome } from "./test-env.js";
 
 async function amendsParkedTaskUnderSlugResumesPart1(
@@ -93,7 +94,8 @@ async function amendsParkedTaskUnderSlugResumesPart2(
     { when: whenTurn({ slug: "alpha", step: "review" }) },
   );
   harness.script(
-    (req, ctx) => {
+    async (req, ctx) => {
+      await holdOpenConcerns(runtime);
       const file = path.join(runtime.store.tasksDir, "alpha.md");
       const current = parseTaskFile(fs.readFileSync(file, "utf8"), "alpha");
       fs.writeFileSync(
@@ -219,13 +221,19 @@ async function runsSecondStallWhenContinuationPart1(
   );
   harness.script(
     (req, ctx) => {
-      ctx.writeOutcome(outcome({ status: "blocked", summary: "alpha stuck" }));
+      ctx.writeOutcome(
+        outcome({
+          ending: { ending: "no-commit", why: "blocked", note: "alpha stuck" },
+          summary: "alpha stuck",
+        }),
+      );
       return fakeTurnResult(req);
     },
     { when: whenTurn({ slug: "alpha", step: "implement" }) },
   );
   harness.script(
-    (req, ctx) => {
+    async (req, ctx) => {
+      await holdOpenConcerns(runtime);
       fs.writeFileSync(
         path.join(runtime.store.tasksDir, "alpha-2.md"),
         renderTaskFile(
@@ -261,7 +269,14 @@ async function runsSecondStallWhenContinuationPart2(
   harness.script(
     (req, ctx) => {
       ctx.writeOutcome(
-        outcome({ status: "blocked", summary: "alpha-2 stuck too" }),
+        outcome({
+          ending: {
+            ending: "no-commit",
+            why: "blocked",
+            note: "alpha-2 stuck too",
+          },
+          summary: "alpha-2 stuck too",
+        }),
       );
       return fakeTurnResult(req);
     },
@@ -269,7 +284,8 @@ async function runsSecondStallWhenContinuationPart2(
   );
   let secondBrief = "";
   harness.script(
-    (req, ctx) => {
+    async (req, ctx) => {
+      await holdOpenConcerns(runtime);
       secondBrief = promptWithFolder(req);
       ctx.writeOutcome(
         outcome({

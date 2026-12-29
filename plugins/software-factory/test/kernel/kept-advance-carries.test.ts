@@ -34,23 +34,31 @@ async function parkKeptRevision(
   landOnHead?: (checkout: string) => void,
 ) {
   const harness = new FakeHarness({ id: "fake" });
+  let runtime: KernelRuntime | undefined;
   harness.script(
     (req, ctx) => {
       fs.writeFileSync(path.join(req.cwd!, "beta.txt"), "beta\n", "utf8");
       ctx.writeOutcome(
-        outcome({ status: "failed", summary: "beta written, then stopped" }),
+        outcome({
+          ending: {
+            ending: "do-not-integrate",
+            wrong: "beta is half done",
+            wouldHelp: "another turn",
+          },
+          summary: "beta written, then stopped",
+        }),
       );
       return fakeTurnResult(req);
     },
     { when: whenTurn({ slug: "beta", step: "implement" }) },
   );
-  scriptStallLeave(harness, ["beta"]);
-  const runtime = await makeRuntime(repo, goal, { fake: harness });
+  scriptStallLeave(harness, ["beta"], undefined, () => runtime);
+  runtime = await makeRuntime(repo, goal, { fake: harness });
   await writeTask(runtime, task("beta", { scope: ["beta.txt"] }));
   await runDispatch(runtime, { ...noBound, iteration: 1 });
   if (landOnHead) landOnHead(goalCheckout(repo, goal));
   bumpRevision(runtime, "beta");
-  scriptStallLeave(harness, ["beta"]);
+  scriptStallLeave(harness, ["beta"], undefined, runtime);
   return { harness, runtime };
 }
 

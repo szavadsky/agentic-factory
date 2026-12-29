@@ -295,9 +295,7 @@ async function dispatchDoesNotPinUnreservedFallback(): Promise<void> {
       req: Parameters<FakeHarness["turn"]>[0],
       ctx: Parameters<Parameters<FakeHarness["script"]>[0]>[1],
     ) => {
-      ctx.writeOutcome(
-        outcome({ ending: { ending: "integrate" }, summary: "served" }),
-      );
+      ctx.writeOutcome(outcome({ summary: "served" }));
       return fakeTurnResult(req);
     };
     a.script(handler, { when: whenTurn({ step: "implement" }) });

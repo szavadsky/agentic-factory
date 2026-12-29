@@ -36,6 +36,7 @@ import {
   whenTurn,
 } from "./s2-helpers.js";
 import { ALPHA_BODY, pmCalls, stallSetup } from "./stall-pm-helpers.js";
+import { holdOpenConcerns } from "./stall-helpers.js";
 import { outcome } from "./test-env.js";
 
 function registerPMLadderBaselinePart4(): void {
@@ -140,7 +141,8 @@ function scriptStallReplace(
   onPrompt: (prompt: string) => void,
 ): void {
   harness.script(
-    (req, ctx) => {
+    async (req, ctx) => {
+      await holdOpenConcerns(runtime);
       onPrompt(promptWithFolder(req));
       fs.writeFileSync(
         path.join(runtime.store.tasksDir, "alpha-2.md"),
@@ -255,7 +257,14 @@ function registerStallPMZeroMergeStallInTheRunningIterationPart1(): void {
         harness.script(
           (req, ctx) => {
             ctx.writeOutcome(
-              outcome({ status: "blocked", summary: "alpha stuck on the API" }),
+              outcome({
+                ending: {
+                  ending: "no-commit",
+                  why: "blocked",
+                  note: "alpha stuck on the API",
+                },
+                summary: "alpha stuck on the API",
+              }),
             );
             return fakeTurnResult(req);
           },
@@ -295,7 +304,14 @@ function registerStallPMZeroMergeStallInTheRunningIterationPart2(): void {
       harness.script(
         (req, ctx) => {
           ctx.writeOutcome(
-            outcome({ status: "blocked", summary: "alpha stuck on the API" }),
+            outcome({
+              ending: {
+                ending: "no-commit",
+                why: "blocked",
+                note: "alpha stuck on the API",
+              },
+              summary: "alpha stuck on the API",
+            }),
           );
           return fakeTurnResult(req);
         },
@@ -305,6 +321,7 @@ function registerStallPMZeroMergeStallInTheRunningIterationPart2(): void {
         harness,
         ["alpha"],
         "direction is wrong; needs architect",
+        runtime,
       );
 
       const result = await runDispatch(runtime, { ...noBound, iteration: 1 });

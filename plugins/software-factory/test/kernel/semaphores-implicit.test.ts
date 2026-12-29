@@ -106,9 +106,7 @@ describe("implicit subscription semaphores", () => {
       harness.script(
         (req, ctx) => {
           held.push(semaphores.held("pool"));
-          ctx.writeOutcome(
-            outcome({ ending: { ending: "integrate" }, summary: "fact found" }),
-          );
+          ctx.writeOutcome(outcome({ summary: "fact found" }));
           return fakeTurnResult(req);
         },
         { when: whenTurn({ step: "implement" }) },

@@ -91,7 +91,14 @@ function registerFrontLadderPart12(): void {
       harness.script(trivialFront(goal, "tiny"));
       harness.script((req, ctx) => {
         ctx.writeOutcome(
-          outcome({ status: "blocked", summary: "missing an input" }),
+          outcome({
+            ending: {
+              ending: "no-commit",
+              why: "blocked",
+              note: "missing an input",
+            },
+            summary: "missing an input",
+          }),
         );
         return fakeTurnResult(req);
       });
