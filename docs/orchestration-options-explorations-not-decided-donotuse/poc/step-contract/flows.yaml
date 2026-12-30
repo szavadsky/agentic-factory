@@ -1,0 +1,122 @@
+# All three legs in the proposed shape: architecture, plan, and the eight package
+# task flows, plus one custom flow (`ui`).
+# Prompts, aliases and bounds are those of plugins/software-factory/config/process.yaml.
+tries: 2
+
+steps:
+  implement:
+    {
+      prompt: implementer,
+      alias: implementer,
+      alternates: [implementer-b],
+      git: write,
+      output: implement,
+      repairs: true,
+    }
+  research:
+    {
+      extends: implement,
+      alias: researcher,
+      alternates: [implementer, reviewer],
+      output: report,
+    }
+  qa: { prompt: qa, alias: qa, git: write, output: qa, changes: { max: 2 } }
+  browser: { extends: qa, prompt: browser-qa }
+  review:
+    {
+      prompt: reviewer,
+      alias: reviewer,
+      git: read,
+      output: review,
+      changes: { max: 2 },
+    }
+
+  # For trouble only, see `on` below.
+  resolve:
+    {
+      prompt: resolve,
+      alias: steward,
+      git: write,
+      output: implement,
+    }
+  settle:
+    {
+      prompt: stopped-task-settler,
+      alias: reviewer,
+      output: review,
+      changes: { max: 2 },
+    }
+
+  # Optional: N reviewers report, one checker with fresh context decides.
+  report:
+    { prompt: reviewer, alias: reviewer, git: read, output: findings }
+  check:
+    {
+      extends: review,
+      prompt: adjudicator,
+      output: adjudication,
+      when: findings,
+    }
+
+  # Architecture and plan legs: no worktree of their own, so no merge.
+  architect:
+    { prompt: architect, alias: architect, output: done, files: [plan.md] }
+  opinion:
+    {
+      prompt: review-architect,
+      alias: plan-reviewer,
+      output: opinion,
+      optional: true,
+    }
+  answer:
+    { extends: architect, prompt: architect-review-return, when: findings }
+  pm: { prompt: pm, alias: pm, output: pm }
+  tasks: { run: tasks, output: done }
+  plan-check:
+    {
+      prompt: plan-checker,
+      alias: plan-checker,
+      output: plan-check,
+      changes: { max: 2, to: pm },
+      optional: true,
+    }
+
+# Never on the normal path: who takes a merge conflict, and who decides when the
+# flow is stuck (crashed twice, nothing delivered, gates still red at landing).
+# A step of the flow works as well: `conflict: implement` gives conflicts to the author,
+# `stuck: review` lets the reviewer decide.
+on: { conflict: resolve, stuck: settle }
+
+# The normal order of each flow.
+flows:
+  architecture: [architect, opinion, answer]
+  plan: [pm, tasks, plan-check]
+
+  implement-review: [implement, qa, review]
+  just-implement: [implement]
+  spike: [research, { extends: review, changes: { max: 0 } }]
+  fact-find: [research]
+  analysis: [research, review]
+  poc: [{ extends: implement, output: report }, review]
+  computer-use: [implement, browser, qa, review]
+  noqa: [implement, review]
+
+  # A project's own flow: a read-only designer whose mock-up is a required file,
+  # design findings that go back to the styler and not to the implementer.
+  ui:
+    - {
+        id: design,
+        prompt: ui-design,
+        alias: researcher,
+        git: read,
+        output: implement,
+        files: [design/mockup.html],
+      }
+    - implement
+    - { extends: implement, id: style, prompt: ui-style }
+    - {
+        extends: browser,
+        changes: { max: 1, to: style },
+        files: [shots/after.png],
+      }
+    - review

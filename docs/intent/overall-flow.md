@@ -21,8 +21,8 @@ flowchart TD
     arch -- plan --> pm["PM: plan to task files, DAG, dispatch sets; saga: active subarchitects, then a PM per epic plan"]
     pm --> waves["waves: task flows in worktrees within the DAG and semaphores; CI/CD repair first, then started flows; concerns funnel up"]
     waves --> merge["the kernel merges each task as it passes, one at a time"]
-    merge --> wend{"wave end: conflict or red goal branch?"}
-    wend -- yes --> steward["steward: merge, resolve, run CI/CD, fix the obvious; unmerged tasks are relaunched to port"]
+    merge --> wend{"wave end: red goal branch?"}
+    wend -- yes --> steward["steward: run CI/CD, fix the obvious; unmerged tasks are relaunched to port"]
     wend -- no --> left{"dispatchable work left?"}
     steward --> left
     steward -- "unresolvable" --> drainc
@@ -97,11 +97,12 @@ flowchart TD
     esc[/"escalation (config): any agent after N launches"/] -.-> dev
     esc -.-> qa
     esc -.-> rev
-    signal[/"mechanical signal: gates stay red, round limit, failed turn, unreadable outcome"/] --> fixer["the agent that can fix it; if that does not help, the last agent of the flow decides how the task ends"]
+    signal[/"mechanical signal: gates stay red, round limit, failed turn, unreadable outcome"/] --> fixer["the agent that can fix it; if that does not help, the step that the config names for a stuck flow decides how the task ends"]
     fixer -- fixed --> commit
     fixer -- "do not integrate" --> kept
     glitch[/"no usage and no output, quota, outage"/] --> route["kernel routing: retry or fail over (a glitch spends no reminder), alternate model, fallback in the same worktree, or postpone"] --> dev
-    merge -- "conflict or red goal branch" --> steward["steward at wave end; unmerged tasks are relaunched to port"]
+    merge -- "conflict" --> resolve["the step that the config names for conflicts, at once"] --> commit
+    merge -- "red goal branch" --> steward["steward at wave end; unmerged tasks are relaunched to port"]
 ```
 - [[LaunchBoundsAndDrain]] A launch stops on: goal done | blocked on user | a launch bound — top-architect iterations, plan checker rounds, time, budget or subscription use | infra: at once when it stops all work and only the owner can fix it (see InfraRetry), otherwise only when nothing can run and the launch was asked to stop on it (default: wait and retry, subject to the configurable infra-wait limit) | the stop file.
     - Launch bounds are launch arguments, with defaults in the local config. Optional per-iteration limits ($, subscription use, time) exist too.
