@@ -79,14 +79,17 @@ async function trackedSource(
 
 /**
  * The repo file a pointer note names as the intent's source of truth, or
- * undefined when the note is the intent itself. Only a backticked, tracked,
- * checkout-relative path on a line that calls it the source counts: a plain
- * mention of another repo file never redirects the intent turn.
+ * undefined when the note is the intent itself. A note that carries a slug
+ * annotation is the intent itself: a passing file mention never redirects
+ * the turn. Otherwise only a backticked, tracked, checkout-relative path on
+ * a line that calls it the source counts: a plain mention of another repo
+ * file never redirects the intent turn.
  */
 async function intentSource(
   runtime: KernelRuntime,
   note: string,
 ): Promise<IntentSourceFile | undefined> {
+  if (parseIntentSlugs(note).length > 0) return undefined;
   const checkout = path.resolve(runtime.paths.goalCheckout);
   for (const token of sourceReferenceTokens(note)) {
     const source = await trackedSource(checkout, token);
@@ -248,12 +251,13 @@ interface IntentTurnRequest {
 /**
  * One intent turn with the configured intent agent: it preserves the owner's
  * wording, consolidates superseded text and adds no interpretation. When the
- * goal note points at a tracked repo file as the intent's source of truth, the
- * turn edits that file and consolidates it on the goal branch; the note stays
- * untouched. A triage turn adds slug annotations in place instead of carrying
- * a steer, and runs on an intent with no annotation or with an unannotated
- * slice beside annotated siblings. A turn that delivers `done` must have changed the intent; the reminder asks it again, and a still-
- * unchanged outcome fails.
+ * goal note carries no slug annotation and points at a tracked repo file as
+ * the intent's source of truth, the turn edits that file and consolidates it
+ * on the goal branch; the note stays untouched. A triage turn adds slug
+ * annotations in place instead of carrying a steer, and runs on an intent with
+ * no annotation or with an unannotated slice beside annotated siblings. A
+ * turn that delivers `done` must have changed the intent; the reminder asks
+ * it again, and a still-unchanged outcome fails.
  */
 async function runIntentTurn(
   runtime: KernelRuntime,

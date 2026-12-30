@@ -77,18 +77,19 @@ export function scriptArchitect(
 }
 
 /**
- * Drives one iteration to its boundary with a pending intent-routed steer on a
- * pointer-note goal: alpha merges, the held beta never starts, and the plan
- * check falls through to the boundary.
+ * Drives one iteration to its boundary with a pending intent-routed steer and a
+ * caller-provided intent note: alpha merges, the held beta never starts, and
+ * the plan check falls through to the boundary.
  */
 export async function dispatchPointerSteer(
   harness: FakeHarness,
   runtime: KernelRuntime,
+  note: string = POINTER,
 ) {
   writePlan(runtime);
   await writeTask(runtime, task("alpha", { scope: ["alpha.txt"] }));
   await writeTask(runtime, task("beta", { scope: ["beta.txt"] }));
-  fs.writeFileSync(intentPath(runtime), POINTER, "utf8");
+  fs.writeFileSync(intentPath(runtime), note, "utf8");
   harness.script(
     implementer("alpha.txt", async () => {
       await postSteer(runtime.store, "s1", "Amend intent: export is in scope.");
