@@ -1,13 +1,13 @@
 # Config
 
-[[ctxOnly:ConfigLayersAndValidation]] Merged in order: package defaults, then the repo layer, then the run layer.
+Merged in order: package defaults, then the repo layer, then the run layer.
 Every layer is validated on load and one report names the file and key that
 failed. `factory validate <.factory/repo.yaml|run.yaml|process.yaml>...` checks
 each named file with the gate's validators; for a repo, process or run file it also
 checks the three layers together (see
 [Validating a run config](#validating-a-run-config)).
 
-## Repo layer — `.factory/repo.yaml` [[RepoLayerConfig]]
+## Repo layer — `.factory/repo.yaml`
 
 Tracked. Names the base branch, the project layout, the artifact backend and
 root, the setup commands and the gates every task branch runs.
@@ -179,7 +179,7 @@ commitMessageTemplate: 'ABCD {{taskSlug}}: {{taskShortDescription}}\n\n{{shortAg
   network. A same-repo root must be inside the repository and a git-repo root
   outside it, so one repository never absorbs the other's history.
 
-### Adding and tiering checks (architect procedure) [[AddingAndTieringChecks]]
+### Adding and tiering checks (architect procedure)
 
 Checks change through a plan task that edits `.factory/repo.yaml` `gates[]`;
 there is no CLI to edit gates.
@@ -207,7 +207,7 @@ there is no CLI to edit gates.
   `speed`) are persisted into `repo.yaml` `gates[]`, `speed` becoming `tier`,
   so later launches run configured gates instead of rediscovering them.
 
-## Process layer — `config/process.yaml` and `.factory/process.yaml` [[ProcessLayerConfig]]
+## Process layer — `config/process.yaml` and `.factory/process.yaml`
 
 The package file is the default; the repo file is an optional override. The
 override merges key by key, so it may retarget one flow, boundary step or
@@ -395,7 +395,7 @@ hierarchy:
   launch folder, and the kernel copies the delivered outcome into the turn's
   record.
 
-## Run layer — `.factory/run.yaml` or `--run-config` [[RunLayerConfig]]
+## Run layer — `.factory/run.yaml` or `--run-config`
 
 Transient: model aliases, harness bindings, limits and the roots for this
 launch. `--run-config <file>` and `FACTORY_RUN_CONFIG` override the default
@@ -621,7 +621,7 @@ sandbox:
 - `portability: [{ from, to }]` declares harness edges a session may resume
   across. A harness's subagent model is its own setting, in its config file.
 
-## Harness profiles [[HarnessProfiles]]
+## Harness profiles
 
 Every harness runs through acpx; what sets one apart is its profile, a partial
 `harnesses.<id>` entry. The package ships one per known harness in
@@ -702,14 +702,14 @@ acpx:
 # run config: implementer: { harness: myagent, model: "@task" }
 ```
 
-[[MidTurnSteering]] Mid-turn steering goes through `acpx steer` for every harness: it carries the
+Mid-turn steering goes through `acpx steer` for every harness: it carries the
 silence probe and an operator steer into the running PM turn. An agent that
 cannot be steered counts as unprobeable, and so does one inside a tool call
 unless its profile says `answersDuringTools: true`. The factory passes no tool
 list; a harness runs with its own tools, plus the artifact LSP.
 Verified behaviour per harness is in `acpx-verify.md` of the source repository.
 
-## Prompt overrides and the dry run [[PromptOverridesAndDryRun]]
+## Prompt overrides and the dry run
 
 Every layer mirrors the prompts tree: top prompts live at
 `top/initial/<name>.md` and `top/messages/<name>.md`, shared partials under
@@ -791,7 +791,7 @@ bun bin/factory.ts prompts --dry-run --repo "$REPO"
 bun bin/factory.ts prompts --dry-run --repo "$REPO" --out "$REPO/.factory/prompt-renders"
 ```
 
-## Pre-flight [[LaunchPreFlight]]
+## Pre-flight
 
 `run` resolves every alias and fallback through its harness and checks the
 model list, effort level, auth, binaries, base branch, the writable worktree root outside
@@ -821,7 +821,7 @@ or times out proves neither and warns; turn-time fallback handles a dead leg.
 See [SKILL.md](SKILL.md) for the run walkthrough and [kernel.md](kernel.md) for
 what the commands do.
 
-## Validating a run config [[ValidatingRunConfig]]
+## Validating a run config
 
 `factory validate --run-config <file>` is the operator's check for a real run
 config (and for the repo and process files beside it). A run file named
