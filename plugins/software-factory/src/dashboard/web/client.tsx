@@ -1,7 +1,8 @@
 /** Browser-side fetch hooks, hash routing and local query filtering. */
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { QueryError, filterItems } from "../search.js";
+import { useRefreshTick } from "./refresh.js";
 
 export interface ApiState<T> {
   data: T | null;
@@ -59,6 +60,39 @@ async function fetchInto<T>(
   }
 }
 
+/** Starts one fetch generation (and optional poll interval) for a URL, returning cleanup. */
+export function startApiEffect<T>(
+  url: string,
+  initial: boolean,
+  pollMs: number | undefined,
+  callbacks: {
+    setData: (value: T) => void;
+    setError: (value: string | null) => void;
+    setLoading: (value: boolean) => void;
+  },
+): () => void {
+  let cancelled = false;
+  const run = async (markLoading: boolean) => {
+    if (markLoading) callbacks.setLoading(true);
+    await fetchInto<T>(
+      url,
+      () => cancelled,
+      callbacks.setData,
+      callbacks.setError,
+    );
+    if (!cancelled) callbacks.setLoading(false);
+  };
+  void run(initial);
+  const timer =
+    pollMs !== undefined && pollMs > 0
+      ? setInterval(() => void run(false), pollMs)
+      : undefined;
+  return () => {
+    cancelled = true;
+    if (timer !== undefined) clearInterval(timer);
+  };
+}
+
 /** Fetches a dashboard API URL, optionally polling it for live updates. */
 export function useApi<T>(
   url: string | null,
@@ -68,30 +102,26 @@ export function useApi<T>(
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(url !== null);
   const [nonce, setNonce] = useState(0);
+  const lastUrlRef = useRef<string | null>(null);
+  const refreshTick = useRefreshTick();
   const pollMs = opts?.pollMs;
 
   useEffect(() => {
     void nonce;
+    void refreshTick;
     if (url === null) {
+      lastUrlRef.current = null;
       setLoading(false);
       return;
     }
-    let cancelled = false;
-    const run = async (initial: boolean) => {
-      if (initial) setLoading(true);
-      await fetchInto<T>(url, () => cancelled, setData, setError);
-      if (!cancelled && initial) setLoading(false);
-    };
-    void run(true);
-    const timer =
-      pollMs !== undefined && pollMs > 0
-        ? setInterval(() => void run(false), pollMs)
-        : undefined;
-    return () => {
-      cancelled = true;
-      if (timer !== undefined) clearInterval(timer);
-    };
-  }, [url, pollMs, nonce]);
+    const isUrlChange = lastUrlRef.current !== url;
+    lastUrlRef.current = url;
+    return startApiEffect<T>(url, isUrlChange, pollMs, {
+      setData,
+      setError,
+      setLoading,
+    });
+  }, [url, pollMs, nonce, refreshTick]);
 
   const reload = useCallback(() => setNonce((value) => value + 1), []);
   return { data, error, loading, reload };

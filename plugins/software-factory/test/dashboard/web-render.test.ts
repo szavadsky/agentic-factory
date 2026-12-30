@@ -1,15 +1,25 @@
+import { theme } from "antd";
 import { describe, expect, it } from "bun:test";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import type {
+  ConcernsView,
   OverviewView,
   RecordView,
   TaskDetailView,
 } from "../../src/dashboard/view-types.js";
 import { Markdown } from "../../src/dashboard/web/components.js";
+import {
+  ConcernsContent,
+  handleVirtualHolderKeyDown,
+} from "../../src/dashboard/web/concerns-page.js";
 import { OverviewStats } from "../../src/dashboard/web/overview-page.js";
 import { RecordCard } from "../../src/dashboard/web/record-view.js";
 import { TaskDetailContent } from "../../src/dashboard/web/task-detail-page.js";
+import {
+  DashboardThemeProvider,
+  dashboardThemeConfig,
+} from "../../src/dashboard/web/theme.js";
 
 const overview: OverviewView = {
   goal: "fixture-goal",
@@ -228,5 +238,205 @@ describe("dashboard web rendering", () => {
     expect(detailHtml).toContain("ending: integrate");
     expect(detailHtml).toContain("upscope: Retention metrics");
     expect(detailHtml).toContain("outcome.ending.ending:integrate");
+  });
+
+  it("switches Ant Design theme algorithm between light and dark", () => {
+    expect(dashboardThemeConfig("light").algorithm).toBe(
+      theme.defaultAlgorithm,
+    );
+    expect(dashboardThemeConfig("dark").algorithm).toBe(theme.darkAlgorithm);
+  });
+
+  it("renders concerns page summary, links, filtering, syntax errors and empty state on Ant Design", () => {
+    const view: ConcernsView = {
+      open: 2,
+      openDebt: 1,
+      recorded: 5,
+      concerns: [
+        {
+          id: "c-debt",
+          kind: "debt",
+          text: "Need cleanup pass",
+          evidence: "src/a.ts:12",
+          source: "architect r1",
+          taskSlug: "alpha",
+          record: "records/00010-i2-alpha-implement-r2",
+        },
+        {
+          id: "c-risk",
+          kind: "risk",
+          text: "Race condition on restart",
+          source: "review",
+        },
+      ],
+    };
+
+    const render = (
+      data: ConcernsView | null,
+      query: string,
+      error: string | null = null,
+    ) =>
+      renderToStaticMarkup(
+        createElement(
+          DashboardThemeProvider,
+          null,
+          createElement(ConcernsContent, {
+            data,
+            error,
+            loading: false,
+            query,
+            onQueryChange: () => {},
+          }),
+        ),
+      );
+
+    const allHtml = render(view, "");
+    expect(allHtml).toContain("Open concerns");
+    expect(allHtml).toContain("Open debt");
+    expect(allHtml).toContain("Recorded concerns");
+    expect(allHtml).toContain("2/2");
+    expect(allHtml).toContain("c-debt");
+    expect(allHtml).toContain("src/a.ts:12");
+    expect(allHtml).toContain('href="#/tasks/alpha"');
+    expect(allHtml).toContain('href="#/records/00010-i2-alpha-implement-r2"');
+    expect(allHtml).toContain(
+      'placeholder="kind:debt source:/architect/ c-52f5"',
+    );
+    expect(allHtml).not.toContain("source:architect ");
+    expect(allHtml).toContain('tabindex="0"');
+    expect(allHtml).toContain('aria-label="Open concerns rows"');
+
+    const sourceRegexHtml = render(view, "source:/architect/");
+    expect(sourceRegexHtml).toContain("1/2");
+    expect(sourceRegexHtml).toContain("Need cleanup pass");
+
+    const sourceExactMismatchHtml = render(view, "source:architect");
+    expect(sourceExactMismatchHtml).toContain("0/2");
+
+    const debtHtml = render(view, "kind:debt");
+    expect(debtHtml).toContain("1/2");
+    expect(debtHtml).toContain("Need cleanup pass");
+    expect(debtHtml).not.toContain("Race condition on restart");
+
+    const emptyHtml = render(view, "no-such-concern");
+    expect(emptyHtml).toContain("0/2");
+    expect(emptyHtml).toContain("No matching open concerns.");
+
+    const invalidQueryHtml = render(view, "/[unclosed/");
+    expect(invalidQueryHtml).toContain('role="alert"');
+    expect(invalidQueryHtml).toContain("0/2");
+
+    const missingHtml = render(null, "", "boom");
+    expect(missingHtml).toContain('role="alert"');
+    expect(missingHtml).toContain("boom");
+  });
+
+  it("scrolls virtual concerns table holder via keyboard and guards boundaries", () => {
+    const holder = {
+      scrollTop: 0,
+      scrollHeight: 2000,
+      clientHeight: 560,
+    } as HTMLElement;
+    const scrolled: number[] = [];
+    const dispatch = (
+      key: string,
+      overrides: {
+        shiftKey?: boolean;
+        ctrlKey?: boolean;
+        target?: EventTarget;
+      } = {},
+    ) => {
+      let prevented = false;
+      const handled = handleVirtualHolderKeyDown(
+        {
+          key,
+          altKey: false,
+          ctrlKey: overrides.ctrlKey ?? false,
+          metaKey: false,
+          shiftKey: overrides.shiftKey ?? false,
+          target: overrides.target ?? holder,
+          currentTarget: holder,
+          preventDefault: () => {
+            prevented = true;
+          },
+        },
+        (top) => {
+          scrolled.push(top);
+          holder.scrollTop = top;
+        },
+      );
+      return { handled, prevented, top: holder.scrollTop };
+    };
+
+    expect(dispatch("ArrowDown")).toEqual({
+      handled: true,
+      prevented: true,
+      top: 40,
+    });
+    expect(dispatch("PageDown")).toEqual({
+      handled: true,
+      prevented: true,
+      top: 560,
+    });
+    expect(dispatch("ArrowUp")).toEqual({
+      handled: true,
+      prevented: true,
+      top: 520,
+    });
+    expect(dispatch("PageUp")).toEqual({
+      handled: true,
+      prevented: true,
+      top: 0,
+    });
+    expect(dispatch("ArrowUp")).toEqual({
+      handled: false,
+      prevented: false,
+      top: 0,
+    });
+    expect(dispatch(" ")).toEqual({
+      handled: true,
+      prevented: true,
+      top: 520,
+    });
+    expect(dispatch(" ", { shiftKey: true })).toEqual({
+      handled: true,
+      prevented: true,
+      top: 0,
+    });
+    expect(dispatch("End")).toEqual({
+      handled: true,
+      prevented: true,
+      top: 1440,
+    });
+    expect(dispatch("End")).toEqual({
+      handled: false,
+      prevented: false,
+      top: 1440,
+    });
+    expect(dispatch("Home")).toEqual({
+      handled: true,
+      prevented: true,
+      top: 0,
+    });
+    expect(dispatch(" ", { target: {} as EventTarget })).toEqual({
+      handled: false,
+      prevented: false,
+      top: 0,
+    });
+    expect(dispatch("ArrowDown", { ctrlKey: true })).toEqual({
+      handled: false,
+      prevented: false,
+      top: 0,
+    });
+    expect(
+      dispatch("ArrowDown", {
+        target: { tagName: "INPUT" } as unknown as EventTarget,
+      }),
+    ).toEqual({
+      handled: false,
+      prevented: false,
+      top: 0,
+    });
+    expect(scrolled).toEqual([40, 560, 520, 0, 520, 0, 1440, 0]);
   });
 });

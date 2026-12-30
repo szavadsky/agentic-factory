@@ -1,5 +1,5 @@
 {
-  "lockfileHash": "9fc3dd6a11aa35be396c8f883ff2bedc2810a5e4dea613e68b76b57c6db151f2",
+  "lockfileHash": "88df94a62aac5bfecf363e13d5568ec72d4df17bf003fe3d5bfa04227f575180",
   "packages": {
     "@agentclientprotocol/claude-agent-acp@0.120.1": {
       "name": "@agentclientprotocol/claude-agent-acp",
@@ -23,6 +23,54 @@
       "name": "@agentclientprotocol/sdk",
       "version": "2.16.0",
       "license": "Apache-2.0",
+      "source": "installed"
+    },
+    "@ant-design/colors@8.0.1": {
+      "name": "@ant-design/colors",
+      "version": "8.0.1",
+      "license": "MIT",
+      "source": "installed"
+    },
+    "@ant-design/cssinjs-utils@2.1.3": {
+      "name": "@ant-design/cssinjs-utils",
+      "version": "2.1.3",
+      "license": "MIT",
+      "source": "installed"
+    },
+    "@ant-design/cssinjs@2.1.2": {
+      "name": "@ant-design/cssinjs",
+      "version": "2.1.2",
+      "license": "MIT",
+      "source": "installed"
+    },
+    "@ant-design/cssinjs@2.2.1": {
+      "name": "@ant-design/cssinjs",
+      "version": "2.2.1",
+      "license": "MIT",
+      "source": "installed"
+    },
+    "@ant-design/fast-color@3.0.1": {
+      "name": "@ant-design/fast-color",
+      "version": "3.0.1",
+      "license": "MIT",
+      "source": "installed"
+    },
+    "@ant-design/icons-svg@4.6.0": {
+      "name": "@ant-design/icons-svg",
+      "version": "4.6.0",
+      "license": "MIT",
+      "source": "installed"
+    },
+    "@ant-design/icons@6.3.4": {
+      "name": "@ant-design/icons",
+      "version": "6.3.4",
+      "license": "MIT",
+      "source": "installed"
+    },
+    "@ant-design/react-slick@2.0.0": {
+      "name": "@ant-design/react-slick",
+      "version": "2.0.0",
+      "license": "MIT",
       "source": "installed"
     },
     "@anthropic-ai/claude-agent-sdk-darwin-arm64@0.3.355": {
@@ -88,6 +136,12 @@
     "@babel/runtime@7.29.20": {
       "name": "@babel/runtime",
       "version": "7.29.20",
+      "license": "MIT",
+      "source": "installed"
+    },
+    "@babel/runtime@8.1.8": {
+      "name": "@babel/runtime",
+      "version": "8.1.8",
       "license": "MIT",
       "source": "installed"
     },
@@ -198,6 +252,18 @@
       "version": "2.2.0",
       "license": "MIT",
       "source": "registry"
+    },
+    "@emotion/hash@0.8.0": {
+      "name": "@emotion/hash",
+      "version": "0.8.0",
+      "license": "MIT",
+      "source": "installed"
+    },
+    "@emotion/unitless@0.7.5": {
+      "name": "@emotion/unitless",
+      "version": "0.7.5",
+      "license": "MIT",
+      "source": "installed"
     },
     "@esbuild/aix-ppc64@0.28.2": {
       "name": "@esbuild/aix-ppc64",
@@ -859,6 +925,264 @@
       "license": "MIT",
       "source": "registry"
     },
+    "@rc-component/async-validator@6.0.1": {
+      "name": "@rc-component/async-validator",
+      "version": "6.0.1",
+      "license": "MIT",
+      "source": "installed"
+    },
+    "@rc-component/cascader@1.26.0": {
+      "name": "@rc-component/cascader",
+      "version": "1.26.0",
+      "license": "MIT",
+      "source": "installed"
+    },
+    "@rc-component/checkbox@2.0.0": {
+      "name": "@rc-component/checkbox",
+      "version": "2.0.0",
+      "license": "MIT",
+      "source": "installed"
+    },
+    "@rc-component/collapse@1.3.0": {
+      "name": "@rc-component/collapse",
+      "version": "1.3.0",
+      "license": "MIT",
+      "source": "installed"
+    },
+    "@rc-component/color-picker@3.1.1": {
+      "name": "@rc-component/color-picker",
+      "version": "3.1.1",
+      "license": "MIT",
+      "source": "installed"
+    },
+    "@rc-component/context@2.0.2": {
+      "name": "@rc-component/context",
+      "version": "2.0.2",
+      "license": "MIT",
+      "source": "installed"
+    },
+    "@rc-component/dialog@1.10.0": {
+      "name": "@rc-component/dialog",
+      "version": "1.10.0",
+      "license": "MIT",
+      "source": "installed"
+    },
+    "@rc-component/drawer@1.4.4": {
+      "name": "@rc-component/drawer",
+      "version": "1.4.4",
+      "license": "MIT",
+      "source": "installed"
+    },
+    "@rc-component/dropdown@2.0.2": {
+      "name": "@rc-component/dropdown",
+      "version": "2.0.2",
+      "license": "MIT",
+      "source": "installed"
+    },
+    "@rc-component/form@1.8.6": {
+      "name": "@rc-component/form",
+      "version": "1.8.6",
+      "license": "MIT",
+      "source": "installed"
+    },
+    "@rc-component/image@1.10.1": {
+      "name": "@rc-component/image",
+      "version": "1.10.1",
+      "license": "MIT",
+      "source": "installed"
+    },
+    "@rc-component/input-number@1.8.1": {
+      "name": "@rc-component/input-number",
+      "version": "1.8.1",
+      "license": "MIT",
+      "source": "installed"
+    },
+    "@rc-component/input@1.4.2": {
+      "name": "@rc-component/input",
+      "version": "1.4.2",
+      "license": "MIT",
+      "source": "installed"
+    },
+    "@rc-component/listy@1.5.0": {
+      "name": "@rc-component/listy",
+      "version": "1.5.0",
+      "license": "MIT",
+      "source": "installed"
+    },
+    "@rc-component/mentions@1.14.1": {
+      "name": "@rc-component/mentions",
+      "version": "1.14.1",
+      "license": "MIT",
+      "source": "installed"
+    },
+    "@rc-component/menu@1.6.3": {
+      "name": "@rc-component/menu",
+      "version": "1.6.3",
+      "license": "MIT",
+      "source": "installed"
+    },
+    "@rc-component/mini-decimal@1.1.4": {
+      "name": "@rc-component/mini-decimal",
+      "version": "1.1.4",
+      "license": "MIT",
+      "source": "installed"
+    },
+    "@rc-component/motion@1.4.0": {
+      "name": "@rc-component/motion",
+      "version": "1.4.0",
+      "license": "MIT",
+      "source": "installed"
+    },
+    "@rc-component/mutate-observer@2.0.2": {
+      "name": "@rc-component/mutate-observer",
+      "version": "2.0.2",
+      "license": "MIT",
+      "source": "installed"
+    },
+    "@rc-component/notification@2.1.1": {
+      "name": "@rc-component/notification",
+      "version": "2.1.1",
+      "license": "MIT",
+      "source": "installed"
+    },
+    "@rc-component/overflow@1.0.2": {
+      "name": "@rc-component/overflow",
+      "version": "1.0.2",
+      "license": "MIT",
+      "source": "installed"
+    },
+    "@rc-component/pagination@1.7.0": {
+      "name": "@rc-component/pagination",
+      "version": "1.7.0",
+      "license": "MIT",
+      "source": "installed"
+    },
+    "@rc-component/picker@1.17.0": {
+      "name": "@rc-component/picker",
+      "version": "1.17.0",
+      "license": "MIT",
+      "source": "installed"
+    },
+    "@rc-component/portal@2.2.1": {
+      "name": "@rc-component/portal",
+      "version": "2.2.1",
+      "license": "MIT",
+      "source": "installed"
+    },
+    "@rc-component/progress@1.1.0": {
+      "name": "@rc-component/progress",
+      "version": "1.1.0",
+      "license": "MIT",
+      "source": "installed"
+    },
+    "@rc-component/qrcode@2.0.0": {
+      "name": "@rc-component/qrcode",
+      "version": "2.0.0",
+      "license": "MIT",
+      "source": "installed"
+    },
+    "@rc-component/rate@1.0.2": {
+      "name": "@rc-component/rate",
+      "version": "1.0.2",
+      "license": "MIT",
+      "source": "installed"
+    },
+    "@rc-component/resize-observer@1.1.2": {
+      "name": "@rc-component/resize-observer",
+      "version": "1.1.2",
+      "license": "MIT",
+      "source": "installed"
+    },
+    "@rc-component/segmented@1.4.0": {
+      "name": "@rc-component/segmented",
+      "version": "1.4.0",
+      "license": "MIT",
+      "source": "installed"
+    },
+    "@rc-component/select@1.12.1": {
+      "name": "@rc-component/select",
+      "version": "1.12.1",
+      "license": "MIT",
+      "source": "installed"
+    },
+    "@rc-component/slider@1.2.2": {
+      "name": "@rc-component/slider",
+      "version": "1.2.2",
+      "license": "MIT",
+      "source": "installed"
+    },
+    "@rc-component/steps@1.2.5": {
+      "name": "@rc-component/steps",
+      "version": "1.2.5",
+      "license": "MIT",
+      "source": "installed"
+    },
+    "@rc-component/switch@1.0.4": {
+      "name": "@rc-component/switch",
+      "version": "1.0.4",
+      "license": "MIT",
+      "source": "installed"
+    },
+    "@rc-component/table@1.12.1": {
+      "name": "@rc-component/table",
+      "version": "1.12.1",
+      "license": "MIT",
+      "source": "installed"
+    },
+    "@rc-component/tabs@2.0.0": {
+      "name": "@rc-component/tabs",
+      "version": "2.0.0",
+      "license": "MIT",
+      "source": "installed"
+    },
+    "@rc-component/tooltip@1.5.3": {
+      "name": "@rc-component/tooltip",
+      "version": "1.5.3",
+      "license": "MIT",
+      "source": "installed"
+    },
+    "@rc-component/tour@2.4.1": {
+      "name": "@rc-component/tour",
+      "version": "2.4.1",
+      "license": "MIT",
+      "source": "installed"
+    },
+    "@rc-component/tree-select@1.19.0": {
+      "name": "@rc-component/tree-select",
+      "version": "1.19.0",
+      "license": "MIT",
+      "source": "installed"
+    },
+    "@rc-component/tree@1.5.3": {
+      "name": "@rc-component/tree",
+      "version": "1.5.3",
+      "license": "MIT",
+      "source": "installed"
+    },
+    "@rc-component/trigger@3.10.1": {
+      "name": "@rc-component/trigger",
+      "version": "3.10.1",
+      "license": "MIT",
+      "source": "installed"
+    },
+    "@rc-component/upload@1.1.1": {
+      "name": "@rc-component/upload",
+      "version": "1.1.1",
+      "license": "MIT",
+      "source": "installed"
+    },
+    "@rc-component/util@1.14.1": {
+      "name": "@rc-component/util",
+      "version": "1.14.1",
+      "license": "MIT",
+      "source": "installed"
+    },
+    "@rc-component/virtual-list@1.6.1": {
+      "name": "@rc-component/virtual-list",
+      "version": "1.6.1",
+      "license": "MIT",
+      "source": "installed"
+    },
     "@stablelib/base64@1.0.1": {
       "name": "@stablelib/base64",
       "version": "1.0.1",
@@ -1225,6 +1549,12 @@
       "license": "MIT",
       "source": "installed"
     },
+    "antd@6.7.5": {
+      "name": "antd",
+      "version": "6.7.5",
+      "license": "MIT",
+      "source": "installed"
+    },
     "b4a@1.9.1": {
       "name": "b4a",
       "version": "1.9.1",
@@ -1363,6 +1693,12 @@
       "license": "ISC",
       "source": "installed"
     },
+    "clsx@2.1.1": {
+      "name": "clsx",
+      "version": "2.1.1",
+      "license": "MIT",
+      "source": "installed"
+    },
     "comma-separated-tokens@2.0.3": {
       "name": "comma-separated-tokens",
       "version": "2.0.3",
@@ -1378,6 +1714,12 @@
     "commander@15.1.0": {
       "name": "commander",
       "version": "15.1.0",
+      "license": "MIT",
+      "source": "installed"
+    },
+    "compute-scroll-into-view@3.2.2": {
+      "name": "compute-scroll-into-view",
+      "version": "3.2.2",
       "license": "MIT",
       "source": "installed"
     },
@@ -1493,6 +1835,12 @@
       "name": "d3-zoom",
       "version": "3.0.1",
       "license": "ISC",
+      "source": "installed"
+    },
+    "dayjs@1.11.23": {
+      "name": "dayjs",
+      "version": "1.11.23",
+      "license": "MIT",
       "source": "installed"
     },
     "debug@4.4.3": {
@@ -1939,6 +2287,12 @@
       "license": "MIT",
       "source": "installed"
     },
+    "is-mobile@5.0.0": {
+      "name": "is-mobile",
+      "version": "5.0.0",
+      "license": "MIT",
+      "source": "installed"
+    },
     "is-plain-obj@4.1.0": {
       "name": "is-plain-obj",
       "version": "4.1.0",
@@ -1997,6 +2351,12 @@
       "name": "json-schema-typed",
       "version": "8.0.2",
       "license": "BSD-2-Clause",
+      "source": "installed"
+    },
+    "json2mq@0.2.0": {
+      "name": "json2mq",
+      "version": "0.2.0",
+      "license": "MIT",
       "source": "installed"
     },
     "jsonfile@6.2.1": {
@@ -2545,6 +2905,12 @@
       "license": "MIT",
       "source": "installed"
     },
+    "react-is@19.3.1": {
+      "name": "react-is",
+      "version": "19.3.1",
+      "license": "MIT",
+      "source": "installed"
+    },
     "react-markdown@10.1.0": {
       "name": "react-markdown",
       "version": "10.1.0",
@@ -2632,6 +2998,12 @@
     "scheduler@0.28.0": {
       "name": "scheduler",
       "version": "0.28.0",
+      "license": "MIT",
+      "source": "installed"
+    },
+    "scroll-into-view-if-needed@3.2.1": {
+      "name": "scroll-into-view-if-needed",
+      "version": "3.2.1",
       "license": "MIT",
       "source": "installed"
     },
@@ -2761,6 +3133,12 @@
       "license": "MIT",
       "source": "installed"
     },
+    "string-convert@0.2.1": {
+      "name": "string-convert",
+      "version": "0.2.1",
+      "license": "MIT",
+      "source": "installed"
+    },
     "string-width@7.2.0": {
       "name": "string-width",
       "version": "7.2.0",
@@ -2803,6 +3181,12 @@
       "license": "MIT",
       "source": "installed"
     },
+    "stylis@4.4.0": {
+      "name": "stylis",
+      "version": "4.4.0",
+      "license": "MIT",
+      "source": "installed"
+    },
     "tar-stream@3.3.0": {
       "name": "tar-stream",
       "version": "3.3.0",
@@ -2819,6 +3203,12 @@
       "name": "text-decoder",
       "version": "1.2.7",
       "license": "Apache-2.0",
+      "source": "installed"
+    },
+    "throttle-debounce@5.0.2": {
+      "name": "throttle-debounce",
+      "version": "5.0.2",
+      "license": "MIT",
       "source": "installed"
     },
     "tinyexec@1.5.0": {

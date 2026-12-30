@@ -10,6 +10,7 @@
     "src/dashboard/web/**/*.tsx",
     "src/dashboard/search.ts",
     "src/dashboard/view-types.ts",
+    "test/dashboard/web-client.test.ts",
     "test/dashboard/web-render.test.ts"
   ],
   "exclude": []

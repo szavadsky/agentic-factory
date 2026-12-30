@@ -421,6 +421,7 @@
         "test/dashboard/views-overview.test.ts",
         "test/dashboard/outcome-ending.test.ts",
         "test/dashboard/status-shape.test.ts",
+        "test/dashboard/web-client.test.ts",
         "test/dashboard/web-render.test.ts",
         "test/kernel/delivery-status-milestone.test.ts",
         "test/kernel/delivery-status.test.ts",

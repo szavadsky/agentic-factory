@@ -14,11 +14,14 @@
     "lsp:schemas": "bun plugins/software-factory/bin/factory.ts schemas --out plugins/software-factory/config/schemas"
   },
   "dependencies": {
+    "@ant-design/cssinjs": "^2.2.1",
+    "@ant-design/icons": "^6.3.4",
     "@dagrejs/dagre": "^1.1.4",
     "@osdlc/file-lock": "^0.5.1",
     "@tanstack/react-table": "^8.21.3",
     "@xyflow/react": "^12.6.0",
     "ajv-draft-04": "^1.0.0",
+    "antd": "^6.7.5",
     "ctrf": "^0.6.0",
     "diff": "^10.0.1",
     "junit-to-ctrf": "^0.2.2",

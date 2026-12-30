@@ -15,5 +15,9 @@
     "esModuleInterop": true
   },
   "include": ["src/**/*", "test/**/*", "bin/**/*", "scripts/**/*"],
-  "exclude": ["src/dashboard/web", "test/dashboard/web-render.test.ts"]
+  "exclude": [
+    "src/dashboard/web",
+    "test/dashboard/web-client.test.ts",
+    "test/dashboard/web-render.test.ts"
+  ]
 }

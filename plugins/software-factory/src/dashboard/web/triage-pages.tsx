@@ -1,7 +1,7 @@
-/** Open concerns and steers views, linking records and tasks. */
+/** Steers view, linking records and tasks. */
 
 import { useState } from "react";
-import type { ConcernsView, SteersView } from "../view-types.js";
+import type { SteersView } from "../view-types.js";
 import { useApi, useLocalFilter } from "./client.js";
 import {
   Badge,
@@ -11,69 +11,8 @@ import {
   Panel,
   RecordLink,
   SearchBox,
-  StatCard,
   TaskLink,
 } from "./components.js";
-
-export function ConcernsPage() {
-  const { data, error, loading } = useApi<ConcernsView>("/api/concerns", {
-    pollMs: 10_000,
-  });
-  const [query, setQuery] = useState("");
-  const { items, error: filterError } = useLocalFilter(data?.concerns, query);
-  if (loading && !data) return <LoadingNotice />;
-  if (!data) return <ErrorNotice error={error ?? "concerns unavailable"} />;
-  return (
-    <div className="page-stack">
-      <ErrorNotice error={error} />
-      <div className="cards-grid">
-        <StatCard label="Open concerns" value={data.open} />
-        <StatCard label="Open debt" value={data.openDebt} />
-        <StatCard label="Recorded concerns" value={data.recorded} />
-      </div>
-      <Panel
-        title="Open concerns"
-        count={`${items.length}/${data.concerns.length}`}
-      >
-        <SearchBox
-          value={query}
-          onChange={setQuery}
-          error={filterError}
-          placeholder="kind:debt source:architect c-52f5"
-        />
-        {items.length === 0 ? (
-          <Empty>No matching open concerns.</Empty>
-        ) : (
-          <ul className="concern-list">
-            {items.map((concern, index) => (
-              <li key={concern.id ?? `${concern.source}-${index}`}>
-                <div className="concern-head">
-                  <Badge tone={concern.kind}>{concern.kind}</Badge>
-                  {concern.id ? <code>{concern.id}</code> : null}
-                  {concern.taskSlug ? (
-                    <TaskLink slug={concern.taskSlug} />
-                  ) : null}
-                  {concern.record ? (
-                    <RecordLink id={concern.record.replace(/^records\//, "")}>
-                      <code>{concern.record.split("/").at(-1)}</code>
-                    </RecordLink>
-                  ) : null}
-                </div>
-                <p>{concern.text}</p>
-                {concern.evidence ? (
-                  <p className="muted">
-                    evidence: <code>{concern.evidence}</code>
-                  </p>
-                ) : null}
-                <p className="muted">source: {concern.source}</p>
-              </li>
-            ))}
-          </ul>
-        )}
-      </Panel>
-    </div>
-  );
-}
 
 function routeLabel(route: unknown): string | undefined {
   if (typeof route === "string") return route;

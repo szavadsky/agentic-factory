@@ -1,0 +1,1 @@
+Moved the dashboard shell, navigation, light/dark theme toggle, and open concerns page (with virtual scrolling and column filtering) to Ant Design 6, and made the header Refresh button reload the active page as well as status.
