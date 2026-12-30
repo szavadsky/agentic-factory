@@ -56,17 +56,18 @@ export function presentedText(
 }
 
 /**
- * Where a step is told to write its outcome: the record's own file when the
- * step may see it, else a file in its step folder named for that record, so an
- * earlier turn's delivery is never read as this one's.
+ * Where a step is told to write its outcome: a file in its step folder named
+ * for the record whenever the record outcome path sits under the records root,
+ * so even a confined harness writes inside its working directory and an earlier
+ * turn's delivery is never read as this one's. The kernel copies the outcome
+ * into the record when the turn ends (or on recovery).
  */
 export function presentedOutcomePath(
-  runtime: KernelRuntime,
-  step: string,
+  runtime: Pick<KernelRuntime, "paths">,
   recordOutcomePath: string,
   stepDir: string,
 ): string {
-  const root = withheldRoot(runtime, step);
+  const root = runtime.paths.recordsRoot;
   if (root === "" || segmentsBelow(root, recordOutcomePath).length === 0)
     return recordOutcomePath;
   const key = createHash("sha256")
@@ -136,7 +137,6 @@ export function launchFolderRecords(
   const { runtime, step } = options;
   const outcomePath = presentedOutcomePath(
     runtime,
-    step,
     options.outcomePath,
     stepDir,
   );

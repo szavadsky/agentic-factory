@@ -90,6 +90,7 @@
         "test/kernel/agent-turn-prompt-size.test.ts",
         "test/kernel/launch-diffs.test.ts",
         "test/kernel/launch-folder.test.ts",
+        "test/kernel/launch-folder-confined.test.ts",
         "test/kernel/launch-folder-validate.test.ts",
         "test/kernel/launch-folder-records.test.ts",
         "test/kernel/launch-folder-store.test.ts",

@@ -1,0 +1,1 @@
+Launch folders now sit inside each turn's working directory (`.folders`, excluded from git via `.git/info/exclude`) so confined harnesses can read inputs and write outcomes without leaving `cwd`; outcomes are copied into kernel records when the turn ends, and legacy folders beside worktrees are still swept.

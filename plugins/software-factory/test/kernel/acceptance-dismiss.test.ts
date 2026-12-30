@@ -81,7 +81,7 @@ describe("a concern's dismiss mark is the reviewer's alone", () => {
     // The folder self-check, on the outcome as the agent wrote it.
     const identity = launchIdentityFor(runtime, { step: "architect" });
     const facts = path.join(
-      launchFolderPath(runtime.paths, identity),
+      launchFolderPath(root, identity),
       "steps",
       "architect",
       ACCEPTANCE_FILE,

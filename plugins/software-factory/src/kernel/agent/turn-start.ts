@@ -26,6 +26,7 @@ import {
   launchIdentityFor,
   launchIdentityKey,
 } from "./launch-folder.js";
+import { ensureLaunchFoldersExcluded } from "./launch-folder-store.js";
 import type { ReferencedChange } from "./launch-folder-types.js";
 import { deliverableTargetsFor } from "./launch-folder-validation.js";
 import { definePreparedContextVars } from "./prepared-context.js";
@@ -212,6 +213,7 @@ async function prepareTurn(
     planEdit,
     pmCheck: spec.pmCheck,
   });
+  await ensureLaunchFoldersExcluded(spec.cwd);
   const launchFolder = new LaunchFolderSession({
     runtime,
     facts,

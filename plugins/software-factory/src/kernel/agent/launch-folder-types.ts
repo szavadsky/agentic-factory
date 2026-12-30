@@ -57,7 +57,7 @@ export interface LaunchFolderSessionOptions {
   identity: LaunchFolderIdentity;
   step: string;
   promptName: string;
-  /** Record outcome path; non-granted steps are given a folder-local outcome path instead. */
+  /** Record outcome path; paths under the records root are mapped into the step folder instead. */
   outcomePath: string;
   cwd: string;
   meta: LaunchFolderMeta;

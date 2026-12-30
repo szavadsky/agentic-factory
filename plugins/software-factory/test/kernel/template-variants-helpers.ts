@@ -112,9 +112,10 @@ export async function withTierPrompts(
 
 export function expectedFolder(
   runtime: KernelRuntime,
+  cwd: string,
   meta: { step: string; slug?: string; architect?: string },
 ): string {
-  return launchFolderPath(runtime.paths, launchIdentityFor(runtime, meta));
+  return launchFolderPath(cwd, launchIdentityFor(runtime, meta));
 }
 
 export async function makeHarnessRuntime(

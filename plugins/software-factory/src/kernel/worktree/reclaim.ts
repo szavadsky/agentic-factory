@@ -36,11 +36,13 @@ async function reclaimSlug(
   if (state.records.some((r) => r.slug === slug && !r.endedAt)) return [];
   reclaimTaskBaseline(runtime.paths.recordsDir, slug);
   const seam = taskTreeSeam(runtime);
-  const removed = seam
-    ? await reclaimBackendTree(runtime, seam, slug)
-    : await reclaimKernelTrees(runtime, slug);
-  const wtFailed = reclaimStateFor(runtime).failed.has(slug);
   const folders = reclaimLaunchFolders(runtime, state, slug);
+  const removed = folders.failed
+    ? []
+    : seam
+      ? await reclaimBackendTree(runtime, seam, slug)
+      : await reclaimKernelTrees(runtime, slug);
+  const wtFailed = reclaimStateFor(runtime).failed.has(slug);
   if (wtFailed || folders.failed) reclaimStateFor(runtime).failed.add(slug);
   else reclaimStateFor(runtime).failed.delete(slug);
   return removed;

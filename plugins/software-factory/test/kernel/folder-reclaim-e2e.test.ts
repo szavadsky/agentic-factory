@@ -1,9 +1,18 @@
 import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
-import { parse as parseYaml } from "yaml";
+import { parse as parseYaml, stringify as stringifyYaml } from "yaml";
 import { FakeHarness, fakeTurnResult } from "../../src/harness/fake/index.js";
-import { launchFolderPath } from "../../src/kernel/agent/launch-folder.js";
+import {
+  launchFolderPath,
+  launchIdentityFor,
+  legacyLaunchFoldersRoot,
+} from "../../src/kernel/agent/launch-folder.js";
+import {
+  reclaimTaskTree,
+  sweepWorktrees,
+  taskWorktreesRoot,
+} from "../../src/kernel/worktree.js";
 import { loadConfigs, resolveGoalPaths } from "../../src/kernel/config.js";
 import { runGoal } from "../../src/kernel/launch.js";
 import { PLAN_CHECK_STEP } from "../../src/kernel/plan-check.js";
@@ -16,7 +25,14 @@ import {
   writePlan,
 } from "./e2e-helpers.js";
 import { withKernelRoleFallbacks } from "./fake-defaults.js";
-import { whenTurn } from "./s2-helpers.js";
+import { terminalRecord } from "./drive-action.js";
+import { task } from "./helpers.js";
+import {
+  makeRuntime,
+  setupFlowRepo,
+  whenTurn,
+  writeTask,
+} from "./s2-helpers.js";
 import { outcome } from "./test-env.js";
 
 function goalPaths(goal: E2EGoal) {
@@ -45,19 +61,22 @@ describe("mid-run and goal-end launch folder reclaim in runGoal", () => {
       simpleTask("beta", "beta.txt", { flow: "just-implement" }),
     );
     const paths = goalPaths(goal);
-    const alphaFolder = launchFolderPath(paths, {
-      kind: "task",
-      goal: "demo",
-      slug: "alpha",
-      step: "implement",
-    });
-    const betaFolder = launchFolderPath(paths, {
+    const alphaFolder = launchFolderPath(
+      taskWorktreesRoot({ paths }, "alpha"),
+      {
+        kind: "task",
+        goal: "demo",
+        slug: "alpha",
+        step: "implement",
+      },
+    );
+    const betaFolder = launchFolderPath(taskWorktreesRoot({ paths }, "beta"), {
       kind: "task",
       goal: "demo",
       slug: "beta",
       step: "implement",
     });
-    const architectFolder = launchFolderPath(paths, {
+    const architectFolder = launchFolderPath(paths.goalCheckout, {
       kind: "architect",
       goal: "demo",
       owner: "main",
@@ -166,5 +185,57 @@ describe("mid-run and goal-end launch folder reclaim in runGoal", () => {
         "refs/heads/factory-task/demo/beta",
       ]).code,
     ).toBe(0);
+  });
+
+  it("still sweeps legacy launch folders sitting beside worktrees under worktreeRoot/.folders", async () => {
+    const { repo, goal } = setupFlowRepo({ goal: "legacy-folder-sweep" });
+    const runtime = await makeRuntime(repo, goal, {});
+    const legacyRoot = path.dirname(legacyLaunchFoldersRoot(runtime.paths));
+
+    const writeLegacy = (identity: ReturnType<typeof launchIdentityFor>) => {
+      const folder = launchFolderPath(legacyRoot, identity);
+      fs.mkdirSync(path.join(folder, "steps"), { recursive: true });
+      fs.writeFileSync(
+        path.join(folder, "manifest.yaml"),
+        stringifyYaml({ version: 1, identity }),
+      );
+      return folder;
+    };
+
+    const mergedLegacy = writeLegacy({
+      kind: "task",
+      goal,
+      slug: "merged",
+      step: "implement",
+    });
+    const parkedLegacy = writeLegacy({
+      kind: "task",
+      goal,
+      slug: "parked",
+      step: "implement",
+    });
+    const architectLegacy = writeLegacy({
+      kind: "architect",
+      goal,
+      owner: "main",
+    });
+
+    await writeTask(runtime, task("merged"));
+    await terminalRecord(runtime, "merged", "merge");
+    await writeTask(runtime, task("parked"));
+    await terminalRecord(runtime, "parked", "park");
+
+    await reclaimTaskTree(runtime, "merged");
+    expect(fs.existsSync(mergedLegacy)).toBe(false);
+    expect(fs.existsSync(parkedLegacy)).toBe(true);
+    expect(fs.existsSync(architectLegacy)).toBe(true);
+
+    await runtime.store.records.append(
+      { iteration: 1, step: "architect", round: 1, actor: "agent" },
+      { outcome: outcome({ summary: "goal met", decision: "done" }) },
+    );
+    await sweepWorktrees(runtime);
+    expect(fs.existsSync(architectLegacy)).toBe(false);
+    expect(fs.existsSync(parkedLegacy)).toBe(true);
   });
 });

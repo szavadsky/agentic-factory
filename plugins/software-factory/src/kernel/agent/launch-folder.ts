@@ -1,7 +1,8 @@
 /**
- * One agent's launch folder: identity-derived path, idempotent atomic prepare
- * and per-step files. The folder sits outside the artifacts tree and kernel
- * records and is reclaimed only when its owner retires (never at turn end).
+ * One agent's launch folder: identity-derived path inside its working
+ * directory (excluded from git via `.git/info/exclude`), idempotent atomic
+ * prepare and per-step files. Reclaimed only when its owner retires (never at
+ * turn end).
  */
 
 import { createHash } from "node:crypto";
@@ -42,7 +43,7 @@ import {
   validationScriptSource,
 } from "./launch-folder-validation.js";
 
-/** Directory under the worktree root holding every launch folder. */
+/** Directory under the working directory holding every launch folder. */
 export const LAUNCH_FOLDERS_DIR = ".folders";
 
 const SHARED_ARCHITECT_STEPS = new Set([
@@ -60,8 +61,13 @@ export function goalSegmentOf(goal: string): string {
   return goal.replace(/[^A-Za-z0-9._-]+/g, "-") || "goal";
 }
 
-/** Root every goal's launch folders live under (beside `.records`/`.sessions`). */
-export function launchFoldersRoot(
+/** Root under `cwd` holding launch folders (inside the agent's working directory). */
+export function launchFoldersRoot(cwd: string): string {
+  return path.join(cwd, LAUNCH_FOLDERS_DIR);
+}
+
+/** Legacy root beside worktrees (`.folders` under `worktreeRoot`), still swept on reclaim. */
+export function legacyLaunchFoldersRoot(
   paths: Pick<GoalPaths, "worktreeRoot">,
 ): string {
   return path.join(paths.worktreeRoot, LAUNCH_FOLDERS_DIR);
@@ -122,13 +128,13 @@ export function launchIdentityKey(identity: LaunchFolderIdentity): string {
     .slice(0, 12);
 }
 
-/** Pure short path of one identity's launch folder. */
+/** Pure short path of one identity's launch folder inside its working directory. */
 export function launchFolderPath(
-  paths: Pick<GoalPaths, "worktreeRoot">,
+  cwd: string,
   identity: LaunchFolderIdentity,
 ): string {
   return path.join(
-    launchFoldersRoot(paths),
+    launchFoldersRoot(cwd),
     goalSegmentOf(identity.goal),
     launchIdentityKey(identity),
   );
@@ -136,11 +142,11 @@ export function launchFolderPath(
 
 /** One step's directory inside its identity's launch folder. */
 export function launchStepDir(
-  paths: Pick<GoalPaths, "worktreeRoot">,
+  cwd: string,
   identity: LaunchFolderIdentity,
   step: string,
 ): string {
-  return path.join(launchFolderPath(paths, identity), "steps", step);
+  return path.join(launchFolderPath(cwd, identity), "steps", step);
 }
 
 /** Git HEAD of `cwd`, or undefined when `cwd` is not a readable git worktree. */
@@ -196,13 +202,9 @@ export class LaunchFolderSession {
     this.meta = options.meta;
     this.head = options.head;
     this.library = options.library;
-    this.folderPath = launchFolderPath(options.runtime.paths, options.identity);
+    this.folderPath = launchFolderPath(options.cwd, options.identity);
     this.manifestPath = path.join(this.folderPath, "manifest.yaml");
-    this.stepDir = launchStepDir(
-      options.runtime.paths,
-      options.identity,
-      options.step,
-    );
+    this.stepDir = launchStepDir(options.cwd, options.identity, options.step);
     const records = launchFolderRecords(options, this.stepDir);
     this.outcomePath = records.outcomePath;
     this.redact = records.redact;
