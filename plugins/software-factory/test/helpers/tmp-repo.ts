@@ -71,19 +71,17 @@ function removeSiblingDirs(dir: string): void {
 }
 
 /**
- * The kernel's `.factory-worktrees/<name>` checkout root beside `dir`, then
- * the `.factory-worktrees` parent. Tests sharing the tmp base may still use
- * the parent, so it goes only when empty.
+ * The kernel's `.factory-worktrees/<name>` checkout root beside `dir`. The
+ * `.factory-worktrees` parent stays: test processes share it, and removing it,
+ * even empty, fails another's recursive mkdir under it with ENOENT.
  */
 function removeFactoryWorktrees(dir: string): void {
-  const parent = path.resolve(dir, "..", ".factory-worktrees");
-  removeTree(path.join(parent, path.basename(dir)));
-  try {
-    fs.rmdirSync(parent);
-  } catch (error) {
-    const code = (error as NodeJS.ErrnoException).code;
-    if (code !== "ENOTEMPTY" && code !== "ENOENT") throw error;
-  }
+  removeTree(
+    path.join(
+      path.resolve(dir, "..", ".factory-worktrees"),
+      path.basename(dir),
+    ),
+  );
 }
 
 /**

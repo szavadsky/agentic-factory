@@ -1,0 +1,8 @@
+{
+  "name": "one-merge-poc",
+  "type": "module",
+  "private": true,
+  "scripts": {
+    "test": "bun test"
+  }
+}

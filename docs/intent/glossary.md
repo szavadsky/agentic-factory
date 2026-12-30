@@ -13,7 +13,7 @@
 - **Milestone**: a demoable, checkable achievement; the logical flow of development.
 - **Spike**: a task whose product is knowledge (a finding, optionally a PoC); not merged by default.
 - **Wave**: a set of work items without logical dependencies, executable in parallel subject to limits.
-- **Script / orchestrator / kernel**: deterministic code. **PM**: the paper-pusher that converts the architect's bullet-point vision into actual tasks. **Reviewer**: the per-task agent after the implementer, prompt and context tailored to the review focus. **Steward**: the merge agent, invoked at wave end on conflicts or a red goal branch.
+- **Script / orchestrator / kernel**: deterministic code. **PM**: the paper-pusher that converts the architect's bullet-point vision into actual tasks. **Reviewer**: the per-task agent after the implementer, prompt and context tailored to the review focus. **Steward**: a dedicated agent config may choose to repair conflicts or red gates, or to handle goal-branch CI/CD. Repairs do not wait for wave end.
 - **Remarkable**: something different from or additive to the plan that the next stage should know; nobody has to decide anything. **Concern**: a claim that somebody above has to decide or act on; it ends with one recorded decision (see RemarkablesCalibration, ConcernsFunnel).
 - **Context pack**: the architect's index of status, commands and code facts — links by default (see ContextPackPreparer).
 - **Front agent**: the cheap triage agent; it classifies the goal, implements trivial goals and prepares the context pack.
