@@ -9,16 +9,16 @@ import {
   getRunLockPath,
   isRunLockFree,
 } from "../../src/cli/lock.js";
-import { hostOs } from "../../src/core/os/index.js";
 import {
   launchLedgerPathForLock,
   setLaunchLedgerPath,
 } from "../../src/core/launch-ledger.js";
+import { hostOs } from "../../src/core/os/index.js";
 import { errno } from "../core/os-test-helpers.js";
 import { darwinProbeOs } from "../helpers/darwin-probe.js";
 import { writeStaleLock } from "../helpers/lock-fixture.js";
 import { killPids, waitDead } from "../helpers/process.js";
-import { makeTmp, removeTree } from "../helpers/tmp.js";
+import { disposeTree, makeTmp } from "../helpers/tmp.js";
 
 function spawnSleeper(): number {
   const child = spawn("sleep", ["30"], { detached: true, stdio: "ignore" });
@@ -42,7 +42,7 @@ describe("launch ledger probe ownership", () => {
     for (const handle of handles.splice(0).reverse()) handle.release();
     setLaunchLedgerPath(undefined);
     killPids(groups.splice(0));
-    removeTree(root);
+    disposeTree(root);
   });
 
   it("keeps a live goal run lock and its ledger through an uncertain macOS probe", () => {

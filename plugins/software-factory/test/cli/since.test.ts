@@ -3,6 +3,7 @@ import fs from "node:fs";
 import path from "node:path";
 import yaml from "yaml";
 import { dispatch } from "../../src/cli/dispatch.js";
+import { removeTreeSync } from "../../src/core/fs-retry.js";
 import { loadConfigs, resolveGoalPaths } from "../../src/kernel/config.js";
 import type { SinceReport } from "../../src/kernel/since-types.js";
 import { makeTmp } from "../helpers/tmp.js";
@@ -151,7 +152,7 @@ beforeAll(() => {
 });
 
 afterAll(() => {
-  fs.rmSync(repoDir, { recursive: true, force: true });
+  removeTreeSync(repoDir);
 });
 
 function runSince(args: string[]): Promise<RunResult> {
@@ -242,7 +243,7 @@ describe("factory since", () => {
       expect(result.out).toContain("parks (1):");
       expect(result.out).toContain("00005 beta cause=gates: tests");
     } finally {
-      fs.rmSync(alt, { recursive: true, force: true });
+      removeTreeSync(alt);
     }
   });
 

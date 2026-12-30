@@ -1,6 +1,7 @@
 import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
+import { removeTreeSync } from "../../src/core/fs-retry.js";
 import {
   architectDeliveryFindings,
   epicDeliveryFindings,
@@ -47,7 +48,7 @@ describe("delivery status against milestone sections", () => {
     try {
       return await architectDeliveryFindings(store, outcome(decision));
     } finally {
-      fs.rmSync(root, { recursive: true, force: true });
+      removeTreeSync(root);
     }
   }
 
@@ -82,7 +83,7 @@ describe("delivery status against milestone sections", () => {
         'epics/alpha/delivery-status.md:1: "Alpha" planned: `a-gone` is no task bullet or milestone in epics/alpha.md',
       ]);
     } finally {
-      fs.rmSync(root, { recursive: true, force: true });
+      removeTreeSync(root);
     }
   });
 
@@ -127,9 +128,9 @@ describe("delivery status against milestone sections", () => {
         'epics/alpha.md:5: milestone "a-shape" `limits:` entry has no `— <reason>`',
       ]);
     } finally {
-      fs.rmSync(bad.root, { recursive: true, force: true });
-      fs.rmSync(weak.root, { recursive: true, force: true });
-      fs.rmSync(epicBad.root, { recursive: true, force: true });
+      removeTreeSync(bad.root);
+      removeTreeSync(weak.root);
+      removeTreeSync(epicBad.root);
     }
   });
 
@@ -200,9 +201,9 @@ describe("delivery status against milestone sections", () => {
         'epics/alpha.md:6: milestone "a-shape" `after:` names unknown milestone "m1-shape"',
       ]);
     } finally {
-      fs.rmSync(goalBad.root, { recursive: true, force: true });
-      fs.rmSync(goalClean.root, { recursive: true, force: true });
-      fs.rmSync(epicBad.root, { recursive: true, force: true });
+      removeTreeSync(goalBad.root);
+      removeTreeSync(goalClean.root);
+      removeTreeSync(epicBad.root);
     }
   });
 });

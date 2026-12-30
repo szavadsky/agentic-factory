@@ -4,6 +4,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { isRunLockFree } from "../../cli/lock.js";
 import { canonicalPath } from "../../core/fs.js";
+import { removeTreeSync } from "../../core/fs-retry.js";
 import type { WorktreeEntry } from "../../core/git/types.js";
 import { logger } from "../../core/logger.js";
 import { reapGateProcesses } from "../gates.js";
@@ -128,7 +129,7 @@ async function pruneOrphanDirs(
     if (registered.has(abs)) continue;
     if (!fs.existsSync(abs)) continue;
     await reapGateProcesses(abs);
-    fs.rmSync(abs, { recursive: true, force: true });
+    removeTreeSync(abs);
     logger.info(`pruned leftover worktree: ${abs}`);
     removed.push(abs);
   }

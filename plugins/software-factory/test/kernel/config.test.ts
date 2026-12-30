@@ -2,6 +2,7 @@ import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
 import yaml from "yaml";
+import { removeTreeSync } from "../../src/core/fs-retry.js";
 import {
   loadConfigs,
   resolveGoalPaths,
@@ -25,7 +26,7 @@ function threeConfigLayersPart1() {
     expect(paths.goalDir).toBe(path.join(root, ".factory/artifacts/demo"));
     expect(paths.goalCheckout.startsWith(root)).toBe(false);
     expect(paths.integrationBranch).toBe("factory/demo");
-    fs.rmSync(root, { recursive: true, force: true });
+    removeTreeSync(root);
   });
 }
 
@@ -39,7 +40,7 @@ function threeConfigLayersPart2() {
     expect(loadConfigs(root).run.portability).toEqual([
       { from: "agent-c", to: "worker" },
     ]);
-    fs.rmSync(root, { recursive: true, force: true });
+    removeTreeSync(root);
   });
 
   it("reads the quota window and its cap", () => {
@@ -59,7 +60,7 @@ function threeConfigLayersPart2() {
       maxResetMinutes: 600,
       perSubscription: {},
     });
-    fs.rmSync(root, { recursive: true, force: true });
+    removeTreeSync(root);
   });
 }
 
@@ -74,7 +75,7 @@ function threeConfigLayersPart3() {
     expect(() => loadConfigs(root)).toThrow(
       /taskTypes\.stray\.group.*task type "stray" names group "ghost"/,
     );
-    fs.rmSync(root, { recursive: true, force: true });
+    removeTreeSync(root);
   });
 }
 
@@ -90,7 +91,7 @@ function nogitTaskTypes(): void {
       kind: "development",
       nogit: true,
     });
-    fs.rmSync(root, { recursive: true, force: true });
+    removeTreeSync(root);
   });
 }
 
@@ -105,7 +106,7 @@ function promoteTaskType(): void {
     expect(() => loadConfigs(root)).toThrow(
       /promote task type needs kind spike/,
     );
-    fs.rmSync(root, { recursive: true, force: true });
+    removeTreeSync(root);
   });
 }
 
@@ -131,7 +132,7 @@ function threeConfigLayersPart4() {
       ].join("\n"),
     );
     expect(() => loadConfigs(root)).toThrow(/either a review or a QA/);
-    fs.rmSync(root, { recursive: true, force: true });
+    removeTreeSync(root);
   });
 }
 
@@ -163,7 +164,7 @@ function threeConfigLayersPart5() {
     expect(() => loadConfigs(root)).toThrow(
       /an adjudicate step is neither a review nor a QA/,
     );
-    fs.rmSync(root, { recursive: true, force: true });
+    removeTreeSync(root);
   });
 }
 
@@ -190,7 +191,7 @@ function threeConfigLayersPart6() {
     expect(() => loadConfigs(root)).toThrow(
       /an adjudicate step must directly follow a review step/,
     );
-    fs.rmSync(root, { recursive: true, force: true });
+    removeTreeSync(root);
   });
 }
 
@@ -222,7 +223,7 @@ function threeConfigLayersPart7() {
     expect(() => loadConfigs(root)).toThrow(
       /an adjudicate step takes no changeRequests/,
     );
-    fs.rmSync(root, { recursive: true, force: true });
+    removeTreeSync(root);
   });
 }
 
@@ -258,7 +259,7 @@ function threeConfigLayersPart9() {
       toLimits(configs).flows["implement-review"]!.steps[1]!.changeRequests,
     ).toBe(4);
     expect(toLimits(configs).iterations).toBe(2);
-    fs.rmSync(root, { recursive: true, force: true });
+    removeTreeSync(root);
   });
 }
 
@@ -291,7 +292,7 @@ function threeConfigLayersPart10() {
     const configs = loadConfigs(root);
     const steps = configs.process.flows["two-reviews"]!.steps;
     expect(steps.map((step) => step.changeRequests)).toEqual([undefined, 0, 3]);
-    fs.rmSync(root, { recursive: true, force: true });
+    removeTreeSync(root);
   });
 }
 
@@ -327,7 +328,7 @@ function threeConfigLayersPart11() {
       qa: false,
       changeRequests: 1,
     });
-    fs.rmSync(root, { recursive: true, force: true });
+    removeTreeSync(root);
   });
 }
 
@@ -355,7 +356,7 @@ function threeConfigLayersPart12() {
     const shipped = loadConfigs(root);
     expect(shipped.process.flows).toHaveProperty("just-implement");
     expect(shipped.process.flows).not.toHaveProperty("caller-implement");
-    fs.rmSync(root, { recursive: true, force: true });
+    removeTreeSync(root);
   });
 }
 
@@ -370,7 +371,7 @@ function threeConfigLayersHierarchy() {
     fs.writeFileSync(processDefault, yaml.stringify(fixture));
     const configs = loadConfigs(root, { processDefaultPath: processDefault });
     expect(configs.process.hierarchy?.depth).toBe(2);
-    fs.rmSync(root, { recursive: true, force: true });
+    removeTreeSync(root);
   });
 
   it("keeps the package subarchitect prompt when a repo override lowers depth", () => {
@@ -383,7 +384,7 @@ function threeConfigLayersHierarchy() {
     const configs = loadConfigs(root);
     expect(configs.process.hierarchy?.depth).toBe(1);
     expect(configs.process.hierarchy?.subarchitect.prompt).toBe("subarchitect");
-    fs.rmSync(root, { recursive: true, force: true });
+    removeTreeSync(root);
   });
 }
 

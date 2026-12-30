@@ -1,16 +1,17 @@
 import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
-import {
-  type FakeHarness,
-  fakeTurnIdentity,
-  fakeTurnResult,
-} from "../../src/harness/fake/index.js";
+import { removeTreeSync } from "../../src/core/fs-retry.js";
 import {
   acquireLease,
   readLeaseStoreStatus,
   repoLeaseScope,
 } from "../../src/core/lease-store.js";
+import {
+  type FakeHarness,
+  fakeTurnIdentity,
+  fakeTurnResult,
+} from "../../src/harness/fake/index.js";
 import { judgedTesterChecks } from "../../src/kernel/gate-tree.js";
 import { runGates } from "../../src/kernel/gates.js";
 import type { KernelRuntime, StepRecord } from "../../src/kernel/types.js";
@@ -18,8 +19,8 @@ import { withLeaseDb } from "../helpers/lease-process.js";
 import { waitForCondition } from "../helpers/process.js";
 import { makeTmp } from "../helpers/tmp.js";
 import { cleanup, makeGoal, recordsOf } from "./e2e-helpers.js";
-import { outcome as goalOutcome } from "./test-env.js";
 import { promptWithFolder } from "./launch-folder-helpers.js";
+import { outcome as goalOutcome } from "./test-env.js";
 import {
   gatesYaml,
   harnessHolding,
@@ -123,7 +124,7 @@ describe("tester beside the iteration loop", () => {
         expect(wrapper?.skipped).toBe(true);
         expect(testerCalls(harness)).toHaveLength(0);
       } finally {
-        fs.rmSync(path.dirname(pidFile), { recursive: true, force: true });
+        removeTreeSync(path.dirname(pidFile));
         cleanup(goal);
       }
     },
@@ -149,7 +150,7 @@ describe("tester beside the iteration loop", () => {
           (await recordsOf(goal)).filter((r) => r.step === "tester"),
         ).toHaveLength(0);
       } finally {
-        fs.rmSync(path.dirname(marker), { recursive: true, force: true });
+        removeTreeSync(path.dirname(marker));
         cleanup(goal);
       }
     },
@@ -206,7 +207,7 @@ describe("tester beside the iteration loop", () => {
         expect(wrapper?.skipped).toBeUndefined();
         expect(fs.existsSync(marker)).toBe(false);
       } finally {
-        fs.rmSync(path.dirname(marker), { recursive: true, force: true });
+        removeTreeSync(path.dirname(marker));
         cleanup(goal);
       }
     },
@@ -273,7 +274,7 @@ describe("tester beside the iteration loop", () => {
         expect(second?.reusedFrom).toBe(first?.seq);
         expect(second?.checks?.map((c) => c.name)).toEqual(["e2e"]);
       } finally {
-        fs.rmSync(path.dirname(marker), { recursive: true, force: true });
+        removeTreeSync(path.dirname(marker));
         cleanup(goal);
       }
     },
@@ -322,7 +323,7 @@ describe("slow gate queued on a semaphore when the launch drains", () => {
         expect(readLeaseStoreStatus({ dbPath }).holds).toEqual([]);
       });
     } finally {
-      fs.rmSync(root, { recursive: true, force: true });
+      removeTreeSync(root);
     }
   });
 
@@ -367,7 +368,7 @@ describe("slow gate queued on a semaphore when the launch drains", () => {
         expect(readLeaseStoreStatus({ dbPath }).holds).toEqual([]);
       });
     } finally {
-      fs.rmSync(root, { recursive: true, force: true });
+      removeTreeSync(root);
     }
   });
 });
@@ -446,7 +447,7 @@ describe("tester verdict reuse", () => {
         const [, second] = await finished();
         expect(second?.reusedFrom).toBeUndefined();
       } finally {
-        fs.rmSync(path.dirname(marker), { recursive: true, force: true });
+        removeTreeSync(path.dirname(marker));
         cleanup(goal);
       }
     },

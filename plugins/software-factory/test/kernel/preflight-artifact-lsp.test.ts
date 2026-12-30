@@ -1,6 +1,7 @@
 import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
+import { removeTreeSync } from "../../src/core/fs-retry.js";
 import { preflight } from "../../src/kernel/preflight.js";
 import { makeTmp } from "../helpers/tmp.js";
 import {
@@ -64,7 +65,7 @@ function preFlightArtifactLSPPart1() {
       );
     } finally {
       f.repo.cleanup();
-      fs.rmSync(empty, { recursive: true, force: true });
+      removeTreeSync(empty);
     }
   });
 
@@ -92,7 +93,7 @@ function preFlightArtifactLSPPart2(
       );
     } finally {
       f.repo.cleanup();
-      fs.rmSync(bin, { recursive: true, force: true });
+      removeTreeSync(bin);
     }
   });
 
@@ -107,7 +108,7 @@ function preFlightArtifactLSPPart2(
       expect(f.configs.run.aliases.architect!.effort).toBe("max");
     } finally {
       f.repo.cleanup();
-      fs.rmSync(empty, { recursive: true, force: true });
+      removeTreeSync(empty);
     }
   });
 }

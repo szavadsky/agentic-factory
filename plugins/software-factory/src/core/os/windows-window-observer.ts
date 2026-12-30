@@ -13,6 +13,7 @@ import { FFIType, JSCallback } from "bun:ffi";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { removeTreeSync } from "../fs-retry.js";
 import { stampScratchOwner } from "../scratch-owner.js";
 import type {
   DedicatedWindow,
@@ -34,7 +35,6 @@ import {
   PSEUDO_CONSOLE_WINDOW_CLASS,
   TERMINAL_WINDOW_CLASS,
 } from "./window-surfaces.js";
-import { WindowsWindowTracker } from "./windows-window-tracker.js";
 import {
   EVENT_OBJECT_CREATE,
   EVENT_OBJECT_DESTROY,
@@ -52,6 +52,7 @@ import {
   WM_CLOSE,
   WM_QUIT,
 } from "./windows-window-api.js";
+import { WindowsWindowTracker } from "./windows-window-tracker.js";
 import type { WindowInfo } from "./windows-window-types.js";
 
 /** Message-pump period while armed; a created surface is resolved within it. */
@@ -423,7 +424,7 @@ class WindowsWindowSource implements WindowObserverSource {
     this.listener = undefined;
     this.lossListener = undefined;
     if (this.seedDir !== undefined) {
-      fs.rmSync(this.seedDir, { recursive: true, force: true });
+      removeTreeSync(this.seedDir);
       this.seedDir = undefined;
       this.seedScript = undefined;
     }

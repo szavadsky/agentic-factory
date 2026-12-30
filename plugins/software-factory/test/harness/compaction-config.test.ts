@@ -1,14 +1,15 @@
+import { describe, expect, it } from "bun:test";
+import fs from "node:fs";
+import path from "node:path";
+import { createRealHarnesses } from "../../src/cli/harnesses.js";
+import { removeTreeSync } from "../../src/core/fs-retry.js";
+import { AcpxHarness } from "../../src/harness/acpx/harness.js";
+import { FakeHarness } from "../../src/harness/fake/index.js";
+import { CACHE_TTLS, type SessionRef } from "../../src/harness/types.js";
 import {
   compactionSchema,
   harnessEntrySchema,
 } from "../../src/kernel/config/harness-entry-schema.js";
-import { describe, expect, it } from "bun:test";
-import fs from "node:fs";
-import path from "node:path";
-import { AcpxHarness } from "../../src/harness/acpx/harness.js";
-import { createRealHarnesses } from "../../src/cli/harnesses.js";
-import { FakeHarness } from "../../src/harness/fake/index.js";
-import { CACHE_TTLS, type SessionRef } from "../../src/harness/types.js";
 import { runConfigSchema } from "../../src/kernel/config/run-schema.js";
 import { loadRunConfig } from "../../src/kernel/config.js";
 import { compactSession } from "../../src/kernel/flow-context.js";
@@ -76,7 +77,7 @@ function cacheTtlSchemaTests(): void {
       fs.writeFileSync(file, "sessions: { dir: sessions }\n", "utf8");
       expect(() => loadRunConfig(file)).toThrow(/sessions\.retention/);
     } finally {
-      fs.rmSync(dir, { recursive: true, force: true });
+      removeTreeSync(dir);
     }
   });
 }
@@ -305,7 +306,7 @@ function compactionRequiredTests(): void {
         /harnesses\.worker\.compaction/,
       );
     } finally {
-      fs.rmSync(dir, { recursive: true, force: true });
+      removeTreeSync(dir);
     }
   });
 }
@@ -418,7 +419,7 @@ function compactionCommandTests(): void {
       );
     } finally {
       stub.cleanup();
-      fs.rmSync(dir, { recursive: true, force: true });
+      removeTreeSync(dir);
     }
   });
 }

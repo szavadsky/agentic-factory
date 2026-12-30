@@ -1,6 +1,7 @@
 import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
+import { renameSyncWithRetry } from "../../src/core/fs-retry.js";
 import { loadRunConfig } from "../../src/kernel/config.js";
 import type { RotationPolicy } from "../../src/kernel/types.js";
 import {
@@ -329,7 +330,7 @@ describe("rotate render", () => {
       );
       expect((await renderIn(f)).code).toBe(0);
       const previous = path.join(root, "run/previous.yaml");
-      fs.renameSync(f.out, previous);
+      renameSyncWithRetry(f.out, previous);
       appendEntry(f.journal, "impl-model");
 
       const res = await renderIn(f, previous);

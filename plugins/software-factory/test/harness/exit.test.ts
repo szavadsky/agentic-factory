@@ -2,6 +2,7 @@ import { describe, expect, it } from "bun:test";
 import { spawn } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
+import { removeTreeSync } from "../../src/core/fs-retry.js";
 import { closeHarnessChild } from "../../src/harness/exit.js";
 import type { HarnessExitHandle } from "../../src/harness/types.js";
 import { waitDead, waitForPids } from "../helpers/process.js";
@@ -58,7 +59,7 @@ async function removeDir(dir: string): Promise<void> {
   const deadline = Date.now() + 2000;
   while (true) {
     try {
-      fs.rmSync(dir, { recursive: true, force: true });
+      removeTreeSync(dir);
       return;
     } catch {
       if (Date.now() >= deadline) {

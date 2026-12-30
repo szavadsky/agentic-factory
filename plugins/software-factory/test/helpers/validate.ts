@@ -3,8 +3,8 @@ import path from "node:path";
 import { dispatch } from "../../src/cli/dispatch.js";
 import { stampScratchOwner } from "../../src/core/scratch-owner.js";
 import { BOUNDARY_STEPS } from "../../src/kernel/types.js";
-import { removeTree, tmpBase } from "./tmp.js";
 import { captureConsole } from "./console-capture.js";
+import { disposeTree, tmpBase } from "./tmp.js";
 
 export function taskFile(slug: string, deps: string[]): string {
   return `---\nslug: ${slug}\ntitle: ${slug}\nkind: task\nflow: implement-review\ndeps: [${deps.join(", ")}]\nscope:\n  - "src/**"\n---\n\nDone when: ${slug} works\n`;
@@ -159,7 +159,7 @@ export function withTmp(
       } else {
         process.env.GIT_CEILING_DIRECTORIES = priorCeiling;
       }
-      removeTree(root);
+      disposeTree(root);
     }
   };
 }

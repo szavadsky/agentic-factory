@@ -4,6 +4,7 @@ import path from "node:path";
 import yaml from "yaml";
 import { initGoal, statusGoal } from "../../src/cli/commands.js";
 import { dispatch } from "../../src/cli/dispatch.js";
+import { renameSyncWithRetry } from "../../src/core/fs-retry.js";
 import { FakeHarness } from "../../src/harness/fake/index.js";
 import { cleanGoal } from "../../src/kernel/clean.js";
 import {
@@ -358,7 +359,7 @@ describe("git umbrella resolution", () => {
         }),
         "utf8",
       );
-      fs.renameSync(
+      renameSyncWithRetry(
         path.join(umbrellaFixture.launchDir, ".factory/repos.xml"),
         path.join(umbrellaFixture.launchDir, "repos.xml"),
       );
@@ -411,7 +412,7 @@ describe("git umbrella resolution", () => {
         }),
         "utf8",
       );
-      fs.renameSync(
+      renameSyncWithRetry(
         path.join(repoFixture.launchDir, "repos.xml"),
         path.join(repoFixture.launchDir, ".factory/repos.xml"),
       );

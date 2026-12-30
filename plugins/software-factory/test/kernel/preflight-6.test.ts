@@ -1,19 +1,20 @@
 import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
+import { removeTreeSync } from "../../src/core/fs-retry.js";
 import { shellQuote } from "../../src/core/shell-quote.js";
-import { makeTmp } from "../helpers/tmp.js";
 import { FakeHarness } from "../../src/harness/fake/index.js";
 import type { Harness, ModelProbe, ModelRef } from "../../src/harness/types.js";
 import { recordedBaseGates } from "../../src/kernel/baseline.js";
 import { ConfigError, loadConfigs } from "../../src/kernel/config.js";
 import { preflight } from "../../src/kernel/preflight.js";
+import { makeTmp } from "../helpers/tmp.js";
 import { createTmpRepo } from "../helpers/tmp-repo.js";
 import {
-  RUN_HEAD_NO_HIGHEST,
-  rejectModels,
   preflightFixture,
   preflightRefusal,
+  RUN_HEAD_NO_HIGHEST,
+  rejectModels,
 } from "./preflight-helpers.js";
 
 /** A fake harness whose live session probe is its only model source. */
@@ -96,7 +97,7 @@ function registerPreFlightPart46(): void {
         if (previousTmp === undefined) delete process.env.TMPDIR;
         else process.env.TMPDIR = previousTmp;
         f.repo.cleanup();
-        fs.rmSync(tmp, { recursive: true, force: true });
+        removeTreeSync(tmp);
       }
     },
   );

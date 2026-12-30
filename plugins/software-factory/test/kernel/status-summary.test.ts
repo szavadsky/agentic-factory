@@ -1,8 +1,6 @@
 import { describe, expect, it } from "bun:test";
-import fs from "node:fs";
 import path from "node:path";
-import { makeTmp } from "../helpers/tmp.js";
-import { offlinePrices } from "../helpers/price-source.js";
+import { removeTreeSync } from "../../src/core/fs-retry.js";
 import { derive } from "../../src/kernel/derive.js";
 import {
   buildStatus,
@@ -12,6 +10,8 @@ import {
 import { mechanicalSummary } from "../../src/kernel/status-summary.js";
 import { createFolderStore } from "../../src/kernel/store.js";
 import type { Outcome, StepRecord } from "../../src/kernel/types.js";
+import { offlinePrices } from "../helpers/price-source.js";
+import { makeTmp } from "../helpers/tmp.js";
 import { task } from "./helpers.js";
 
 type Store = ReturnType<typeof createFolderStore>;
@@ -119,7 +119,7 @@ describe("status summary", () => {
         iteration: 1,
       });
     } finally {
-      fs.rmSync(root, { recursive: true, force: true });
+      removeTreeSync(root);
     }
   });
 
@@ -140,7 +140,7 @@ describe("status summary", () => {
         record: "records/00003-i1-pm-r1",
       });
     } finally {
-      fs.rmSync(root, { recursive: true, force: true });
+      removeTreeSync(root);
     }
   });
 });
@@ -164,7 +164,7 @@ describe("PM summary across turns", () => {
         record: "records/00004-i2-pm-r1",
       });
     } finally {
-      fs.rmSync(root, { recursive: true, force: true });
+      removeTreeSync(root);
     }
   });
 
@@ -180,7 +180,7 @@ describe("PM summary across turns", () => {
         record: "records/00003-i1-pm-r1",
       });
     } finally {
-      fs.rmSync(root, { recursive: true, force: true });
+      removeTreeSync(root);
     }
   });
 });

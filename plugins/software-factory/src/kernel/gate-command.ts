@@ -4,12 +4,21 @@
  */
 import fs from "node:fs";
 import path from "node:path";
+import { removeTreeSync } from "../core/fs-retry.js";
+import { HOST_SPEED_MEASUREMENT_ENV } from "../core/host-speed.js";
 import type { Lease } from "../core/lease-store-types.js";
 import { logger } from "../core/logger.js";
 import { hostOs } from "../core/os/index.js";
 import type { HostPlatform } from "../core/os/types.js";
 import { type ProcessResult, runProcess } from "../core/proc.js";
 import { removeDirWithRetry } from "../core/remove-dir.js";
+import {
+  encodeRunBudget,
+  formatDurationSec,
+  RUN_BUDGET_ENV,
+  RUN_WAITS_PATH_ENV,
+} from "../core/run-budget.js";
+import type { RunBudget } from "../core/run-budget-types.js";
 import { newSeamId } from "../core/seam-marker.js";
 import {
   captureSeamTree,
@@ -18,32 +27,24 @@ import {
   trackSeamGroup,
 } from "../core/seam-processes.js";
 import { trackedEntryFor } from "../core/seam-registry.js";
-import { HOST_SPEED_MEASUREMENT_ENV } from "../core/host-speed.js";
-import {
-  encodeRunBudget,
-  formatDurationSec,
-  RUN_BUDGET_ENV,
-  RUN_WAITS_PATH_ENV,
-} from "../core/run-budget.js";
-import type { RunBudget } from "../core/run-budget-types.js";
-import { TEST_DURATIONS_PATH_ENV } from "../core/test-durations.js";
 import { wasTerminated } from "../core/shutdown.js";
+import { TEST_DURATIONS_PATH_ENV } from "../core/test-durations.js";
 import { errorMessage } from "../core/text.js";
+import type { CapturedGroup, SeamRoot } from "../core/types.js";
 import { createGateWaitLog, resolveGateRunBudget } from "./gate-budget.js";
 import { withGateLoad } from "./gate-load.js";
-import { hostFault } from "./infra-gates.js";
-import type { CapturedGroup, SeamRoot } from "../core/types.js";
+import {
+  GATE_DEADLINE_ENV,
+  validWallSec,
+  windowsOverrideSec,
+} from "./gates-deadline.js";
 import { GATE_CAPTURE_CAP } from "./gates-normalise.js";
 import type {
   GateCleanupFailure,
   GateCommandRun,
   GateOs,
 } from "./gates-types.js";
-import {
-  GATE_DEADLINE_ENV,
-  validWallSec,
-  windowsOverrideSec,
-} from "./gates-deadline.js";
+import { hostFault } from "./infra-gates.js";
 import type { GateConfig } from "./types.js";
 
 export const GATE_TIMEOUT_SEC = 900;
@@ -466,6 +467,6 @@ export async function runGateCommand(
       runBudget: budget,
     };
   } finally {
-    fs.rmSync(waitLog.dir, { recursive: true, force: true });
+    removeTreeSync(waitLog.dir);
   }
 }

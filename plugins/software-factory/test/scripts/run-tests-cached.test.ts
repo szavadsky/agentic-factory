@@ -9,9 +9,14 @@ import {
 } from "../../scripts/run-tests-cached-core.js";
 import { purgeStaleEntries } from "../../scripts/turbo-cache.js";
 import {
+  removeFileSync,
+  removeTreeSync,
+  renameSyncWithRetry,
+} from "../../src/core/fs-retry.js";
+import {
+  cached,
   HIT,
   MISS,
-  cached,
   manifestSuites,
   miniPackage,
 } from "../helpers/run-tests-cached-fixture.js";
@@ -37,7 +42,7 @@ describe("run-tests-cached", () => {
       const missConditions = JSON.parse(fs.readFileSync(conditions, "utf8"));
       expect(missConditions).toMatchObject({ cache: "miss", suite: "fast" });
       expect(missConditions.workers).toBeGreaterThan(0);
-      fs.rmSync(junit);
+      removeFileSync(junit);
 
       const hitStart = performance.now();
       const hit = cached(second, "fast", cache, junit, conditions);
@@ -117,7 +122,7 @@ describe("run-tests-cached", () => {
       const tree = makeTmp("tree-");
       const pkg = path.join(tree, "plugins", "software-factory");
       fs.mkdirSync(path.dirname(pkg));
-      fs.renameSync(miniPackage(), pkg);
+      renameSyncWithRetry(miniPackage(), pkg);
       const ignore = path.join(tree, ".gitignore");
       fs.writeFileSync(ignore, "node_modules/\n.review-tmp/\n");
       const junit = path.join(makeTmp("junit-"), "junit.xml");
@@ -204,13 +209,13 @@ describe("run-tests-cached", () => {
     expect(keyOf(treeWithReads())).toBe(original);
 
     const script = path.join(tree, "bootstrap", "shakedown", "run.sh");
-    fs.renameSync(script, `${script}.bak`);
+    renameSyncWithRetry(script, `${script}.bak`);
     const renamed = keyOf(tree);
     expect(renamed).not.toBe(original);
 
-    fs.rmSync(`${script}.bak`);
+    removeFileSync(`${script}.bak`);
     expect(keyOf(tree)).not.toBe(renamed);
-    fs.rmSync(path.join(tree, "bootstrap"), { recursive: true });
+    removeTreeSync(path.join(tree, "bootstrap"));
     expect(keyOf(tree)).not.toBe(original);
   });
 

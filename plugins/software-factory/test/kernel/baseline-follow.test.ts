@@ -2,6 +2,7 @@ import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
 import type { CheckResult } from "../../src/core/checks/types.js";
+import { removeFileSync } from "../../src/core/fs-retry.js";
 import { FakeHarness } from "../../src/harness/fake/index.js";
 import {
   checkBase,
@@ -151,7 +152,7 @@ function registerMergePreviewRecheck(): void {
 
         // Base fixes its own red: a baseline keyed by the integration commit
         // alone would keep suppressing reason X for a task that never saw it.
-        fs.rmSync(path.join(repo.dir, "base-broken.txt"));
+        removeFileSync(path.join(repo.dir, "base-broken.txt"));
         repo.commit("base fixed");
 
         const green = await preflight({

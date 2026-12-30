@@ -1,7 +1,7 @@
 import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
-import { makeTmp } from "../helpers/tmp.js";
+import { removeTreeSync } from "../../src/core/fs-retry.js";
 import { derive } from "../../src/kernel/derive.js";
 import { createFolderStore } from "../../src/kernel/store.js";
 import {
@@ -9,6 +9,7 @@ import {
   parseTaskFile,
   taskFrontmatterSchema,
 } from "../../src/kernel/tasks.js";
+import { makeTmp } from "../helpers/tmp.js";
 import { causeText } from "./helpers.js";
 import { TEXT } from "./tasks-fixtures.js";
 
@@ -51,7 +52,7 @@ function registerUnreadableTaskFilesPart1(): void {
         'task "broken" has no --- frontmatter ---',
       );
     } finally {
-      fs.rmSync(root, { recursive: true, force: true });
+      removeTreeSync(root);
     }
   });
 }
@@ -110,7 +111,7 @@ function registerUnreadableTaskFilesPart2(): void {
         ),
       ).toHaveLength(terminal.length);
     } finally {
-      fs.rmSync(root, { recursive: true, force: true });
+      removeTreeSync(root);
     }
   });
 }

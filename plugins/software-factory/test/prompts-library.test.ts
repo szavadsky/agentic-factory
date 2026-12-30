@@ -3,7 +3,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { loadPromptLibrary, loadPrompts } from "../src/kernel/prompts.js";
 import type { ProcessConfig, RunConfig } from "../src/kernel/types.js";
-import { makeTmp, removeTree, writeTmpFile } from "./helpers/tmp.js";
+import { disposeTree, makeTmp, writeTmpFile } from "./helpers/tmp.js";
 import { TEST_BOUNDARY } from "./kernel/helpers.js";
 import { defs } from "./kernel/prompt-contract-helpers.js";
 
@@ -25,7 +25,7 @@ describe("prompts: PromptLibrary", () => {
   });
 
   afterEach(() => {
-    removeTree(dir);
+    disposeTree(dir);
   });
 
   it("renders includes and leaves no unresolved variables", () => {
@@ -147,7 +147,7 @@ describe("prompts: PromptLibrary", () => {
       });
       expect(lib.render("steps/develop", { task: "x" })).toBe("override x");
     } finally {
-      removeTree(overrideDir);
+      disposeTree(overrideDir);
     }
   });
 
@@ -245,7 +245,7 @@ describe("prompts: PromptLibrary", () => {
       fs.writeFileSync(path.join(dir, "steps", "added.md"), "added later");
       expect(() => lib.render("steps/added", {})).toThrow("not found");
     } finally {
-      removeTree(overlay);
+      disposeTree(overlay);
     }
   });
   it("validates a frozen snapshot layout from captured files", () => {
@@ -258,7 +258,7 @@ describe("prompts: PromptLibrary", () => {
         loadPromptLibrary({ builtinDir: bad, snapshotBuiltin: true }),
       ).toThrow("prompt layout: flat file");
     } finally {
-      removeTree(bad);
+      disposeTree(bad);
     }
   });
 
@@ -281,7 +281,7 @@ describe("prompts: PromptLibrary", () => {
       });
       expect(lib.render("include/part", {})).toBe("upper text");
     } finally {
-      removeTree(upper);
+      disposeTree(upper);
     }
   });
 });
@@ -294,7 +294,7 @@ describe("prompts: definitions block includes", () => {
   });
 
   afterEach(() => {
-    removeTree(root);
+    disposeTree(root);
   });
 
   it("keeps a guarded/defaulted rule included from a definitions block optional", () => {

@@ -11,6 +11,11 @@ import {
   type LockData,
 } from "../../src/cli/lock.js";
 import {
+  removeFileSync,
+  removeTreeSync,
+  renameSyncWithRetry,
+} from "../../src/core/fs-retry.js";
+import {
   appendLaunchLedger,
   launchLedgerPathForLock,
 } from "../../src/core/launch-ledger.js";
@@ -31,7 +36,7 @@ function writeAtomic(target: string, raw: string): void {
   fs.mkdirSync(path.dirname(target), { recursive: true });
   const tmp = `${target}.tmp-${process.pid}-${Date.now()}-${Math.random().toString(16).slice(2)}`;
   fs.writeFileSync(tmp, raw, "utf8");
-  fs.renameSync(tmp, target);
+  renameSyncWithRetry(tmp, target);
 }
 
 function spawnSleeper(): { pid: number; kill: () => void } {
@@ -67,7 +72,7 @@ describe("Run lock edge cases", () => {
 
   afterEach(() => {
     for (const sleeper of sleepers.splice(0)) sleeper.kill();
-    fs.rmSync(root, { recursive: true, force: true });
+    removeTreeSync(root);
   });
 
   it("re-reads lock state before takeover so a concurrent live lock is not clobbered", () => {
@@ -245,7 +250,7 @@ describe("Run lock edge cases", () => {
       expect(isRunLockFree(root, task, { runtimeDir }).free).toBe(false);
       expect(acquireRunLock(root, task, { runtimeDir })).toBeNull();
 
-      fs.rmSync(lockPath, { force: true });
+      removeFileSync(lockPath);
       const handle = acquireRunLock(root, task, { runtimeDir });
       expect(handle).not.toBeNull();
       const written = JSON.parse(fs.readFileSync(lockPath, "utf8")) as LockData;
@@ -367,7 +372,7 @@ describe("Run lock edge cases", () => {
     handle?.release();
 
     // Ensure a clean slate so we can tell whether the append recreates it.
-    fs.rmSync(ledgerPath, { force: true });
+    removeFileSync(ledgerPath);
 
     appendLaunchLedger(424_242, "424242");
 

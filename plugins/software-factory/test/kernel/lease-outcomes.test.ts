@@ -11,8 +11,8 @@ import {
 } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
+import { removeFileSync, removeTreeSync } from "../../src/core/fs-retry.js";
 import { resolveLeasePriority } from "../../src/core/lease-priority.js";
-import { gateLeaseRequest } from "../../src/kernel/gate-lease-request.js";
 import {
   acquireLease,
   readLeaseStoreStatus,
@@ -23,6 +23,7 @@ import { runAgentTurn } from "../../src/kernel/agent.js";
 import { derive } from "../../src/kernel/derive.js";
 import { executeTaskAction, withScriptSlot } from "../../src/kernel/flow.js";
 import { resolveTurn } from "../../src/kernel/flow-context.js";
+import { gateLeaseRequest } from "../../src/kernel/gate-lease-request.js";
 import { runGates } from "../../src/kernel/gates.js";
 import { markInfraGates } from "../../src/kernel/infra-gates.js";
 import { adjudicateInfraChecks } from "../../src/kernel/infra-verdict.js";
@@ -55,7 +56,7 @@ afterEach(() => {
   setSystemTime();
   for (const repo of repos.splice(0)) cleanupFlowRepo(repo);
   for (const dir of dirs.splice(0)) {
-    fs.rmSync(dir, { recursive: true, force: true });
+    removeTreeSync(dir);
   }
 });
 
@@ -171,7 +172,7 @@ describe("script action leases", () => {
     await withLeaseDb(dbPath, async () => {
       const broken = withScriptSlot(runtime, undefined, async () => {
         for (const suffix of ["", "-wal", "-shm"]) {
-          fs.rmSync(`${dbPath}${suffix}`, { force: true });
+          removeFileSync(`${dbPath}${suffix}`);
         }
         fs.mkdirSync(dbPath);
       });

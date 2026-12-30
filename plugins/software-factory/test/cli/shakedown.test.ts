@@ -2,12 +2,13 @@ import { describe, expect, it } from "bun:test";
 import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
+import { treeFile } from "../../scripts/tree-file.js";
 import {
   makeShakedownRepo,
   runShakedown,
 } from "../../src/cli/commands/shakedown.js";
+import { removeTreeSync } from "../../src/core/fs-retry.js";
 import { linkDir } from "../helpers/dir-link.js";
-import { treeFile } from "../../scripts/tree-file.js";
 import { makeTmp } from "../helpers/tmp.js";
 import { createTmpRepo, type TmpRepo } from "../helpers/tmp-repo.js";
 
@@ -142,8 +143,8 @@ describe("makeShakedownRepo", () => {
         const calls = fs.readFileSync(argvLog, "utf8").trim().split("\n");
         expect(calls).toEqual(["install --silent", "test", "run typecheck"]);
       } finally {
-        fs.rmSync(tmp, { recursive: true, force: true });
-        fs.rmSync(bunDir, { recursive: true, force: true });
+        removeTreeSync(tmp);
+        removeTreeSync(bunDir);
       }
     },
   );
@@ -158,7 +159,7 @@ describe("makeShakedownRepo", () => {
         `refusing to overwrite ${tmp}`,
       );
     } finally {
-      fs.rmSync(tmp, { recursive: true, force: true });
+      removeTreeSync(tmp);
     }
   });
 
@@ -181,8 +182,8 @@ describe("makeShakedownRepo", () => {
         });
         expect(gitLog.status).not.toBe(0);
       } finally {
-        fs.rmSync(tmp, { recursive: true, force: true });
-        fs.rmSync(bunDir, { recursive: true, force: true });
+        removeTreeSync(tmp);
+        removeTreeSync(bunDir);
       }
     },
   );
@@ -200,7 +201,7 @@ describe("runShakedown", () => {
         }),
       ).toThrow("no pinned build: run bootstrap/promote.sh first");
     } finally {
-      fs.rmSync(pinRoot, { recursive: true, force: true });
+      removeTreeSync(pinRoot);
     }
   });
 
@@ -247,8 +248,8 @@ describe("runShakedown", () => {
         ]);
       } finally {
         console.log = origLog;
-        fs.rmSync(root, { recursive: true, force: true });
-        fs.rmSync(bunDir, { recursive: true, force: true });
+        removeTreeSync(root);
+        removeTreeSync(bunDir);
       }
     },
   );
@@ -282,8 +283,8 @@ describe("runShakedown", () => {
         ),
       ).toBe(true);
     } finally {
-      fs.rmSync(root, { recursive: true, force: true });
-      fs.rmSync(bunDir, { recursive: true, force: true });
+      removeTreeSync(root);
+      removeTreeSync(bunDir);
     }
   });
 });
@@ -337,8 +338,8 @@ describe.skipIf(
         );
       } finally {
         repo.cleanup();
-        fs.rmSync(tmp, { recursive: true, force: true });
-        fs.rmSync(bunDir, { recursive: true, force: true });
+        removeTreeSync(tmp);
+        removeTreeSync(bunDir);
       }
     },
   );

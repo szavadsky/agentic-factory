@@ -1,6 +1,7 @@
 import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
+import { removeTreeSync } from "../../src/core/fs-retry.js";
 import { FakeHarness, fakeTurnResult } from "../../src/harness/fake/index.js";
 import type { Caps } from "../../src/harness/types.js";
 import { derive } from "../../src/kernel/derive.js";
@@ -9,9 +10,9 @@ import type { KernelRuntime } from "../../src/kernel/types.js";
 import { makeTmp } from "../helpers/tmp.js";
 import { simpleTask } from "./e2e-helpers.js";
 import { withKernelRoleFallbacks } from "./fake-defaults.js";
+import { promptWithFolder } from "./launch-folder-helpers.js";
 import { pmWriteTaskText } from "./pm-reconciliation-helpers.js";
 import { makeTestEnv, outcome } from "./test-env.js";
-import { promptWithFolder } from "./launch-folder-helpers.js";
 
 /** A persisted task file; `revision` marks the rewrite a changed bullet requires. */
 function taskFile(slug: string, revision = 0): string {
@@ -112,7 +113,7 @@ describe("PM plan diff and session continuity", () => {
       );
       expect(secondPrompt).toContain("cancelled:\n  - gamma — obsolete");
     } finally {
-      fs.rmSync(root, { recursive: true, force: true });
+      removeTreeSync(root);
     }
   });
 });
@@ -157,7 +158,7 @@ describe("PM session across models", () => {
         await runDerive(runtime, root, 2);
         expect(fake.calls.at(-1)?.model.id).toBe("fake-pm-strong");
       } finally {
-        fs.rmSync(root, { recursive: true, force: true });
+        removeTreeSync(root);
       }
     });
   }
@@ -192,7 +193,7 @@ describe("PM plan diff without resume", () => {
       expect(secondPrompt).toContain("added:");
       expect(secondPrompt).toContain("- beta — Create beta.");
     } finally {
-      fs.rmSync(root, { recursive: true, force: true });
+      removeTreeSync(root);
     }
   });
 });
@@ -229,7 +230,7 @@ describe("PM plan diff on a same-iteration re-derive", () => {
         "changed:\n  - alpha — Create alpha revised.",
       );
     } finally {
-      fs.rmSync(root, { recursive: true, force: true });
+      removeTreeSync(root);
     }
   });
 });

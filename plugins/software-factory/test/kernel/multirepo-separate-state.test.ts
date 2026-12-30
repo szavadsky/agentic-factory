@@ -4,6 +4,7 @@ import path from "node:path";
 import yaml from "yaml";
 import { initGoal, statusGoal } from "../../src/cli/commands.js";
 import { type CliDeps, dispatch } from "../../src/cli/dispatch.js";
+import { removeTreeSync } from "../../src/core/fs-retry.js";
 import { FakeHarness } from "../../src/harness/fake/index.js";
 import { cleanGoal } from "../../src/kernel/clean.js";
 import {
@@ -17,8 +18,8 @@ import { nonModelFindings, preflight } from "../../src/kernel/preflight.js";
 import { dryRunPrompts } from "../../src/kernel/prompt-dry-run.js";
 import type { GoalStats } from "../../src/kernel/stats-types.js";
 import { createArtifactStore } from "../../src/kernel/store-backend.js";
-import { testPriceSource } from "../helpers/price-source.js";
 import { captureConsole } from "../helpers/console-capture.js";
+import { testPriceSource } from "../helpers/price-source.js";
 import { makeTmp } from "../helpers/tmp.js";
 import { createTmpRepo, type TmpRepo } from "../helpers/tmp-repo.js";
 import { DEFAULT_RUN_YAML, doneHarness } from "./e2e-helpers.js";
@@ -82,8 +83,8 @@ function cleanupFixture(fixture: DefaultMultiRepoFixture): void {
   );
   cleanupFlowRepo(fixture.app);
   cleanupFlowRepo(fixture.lib);
-  fs.rmSync(worktreesBase, { recursive: true, force: true });
-  fs.rmSync(fixture.baseDir, { recursive: true, force: true });
+  removeTreeSync(worktreesBase);
+  removeTreeSync(fixture.baseDir);
 }
 
 async function runCli(

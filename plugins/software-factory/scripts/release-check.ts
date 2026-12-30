@@ -15,9 +15,10 @@ import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { packRelease } from "./pack-release.js";
-import { stampScratchOwner } from "../src/core/scratch-owner.js";
 import { walkFiles } from "../src/core/files.js";
+import { removeTreeSync } from "../src/core/fs-retry.js";
+import { stampScratchOwner } from "../src/core/scratch-owner.js";
+import { packRelease } from "./pack-release.js";
 import {
   changelogSection,
   compareVersions,
@@ -365,7 +366,7 @@ function smokePacked(pack: PackResult, problems: string[]): void {
       );
     }
   } finally {
-    fs.rmSync(cwd, { recursive: true, force: true });
+    removeTreeSync(cwd);
   }
 }
 
@@ -398,7 +399,7 @@ function checkPack(
     }
     smokePacked(result, problems);
   } finally {
-    fs.rmSync(outDir, { recursive: true, force: true });
+    removeTreeSync(outDir);
   }
 }
 

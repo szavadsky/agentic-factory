@@ -1,6 +1,7 @@
 import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
+import { removeTreeSync } from "../../src/core/fs-retry.js";
 import { ConfigError, loadConfigs } from "../../src/kernel/config.js";
 import { makeTmp } from "../helpers/tmp.js";
 
@@ -20,7 +21,7 @@ describe("config yaml cache", () => {
     expect(loadConfigs(root).run.limits.iterations).toBe(1);
     writeRun(root, "limits: { iterations: 7 }\n");
     expect(loadConfigs(root).run.limits.iterations).toBe(7);
-    fs.rmSync(root, { recursive: true, force: true });
+    removeTreeSync(root);
   });
 
   it("keeps loads distinct when two repos share yaml text", () => {
@@ -37,8 +38,7 @@ describe("config yaml cache", () => {
     expect(a.process.flows).not.toBe(b.process.flows);
     b.run.limits.iterations = 9;
     expect(loadConfigs(first).run.limits.iterations).toBe(2);
-    for (const root of [first, second])
-      fs.rmSync(root, { recursive: true, force: true });
+    for (const root of [first, second]) removeTreeSync(root);
   });
 
   it("does not share a z.unknown leaf between loads", () => {
@@ -64,7 +64,7 @@ describe("config yaml cache", () => {
     const second = loadConfigs(root);
     expect(second.run.harnesses?.fake?.options?.nested).toEqual({ a: 1 });
     expect(second.run.harnesses?.fake?.options?.nested).not.toBe(nested);
-    fs.rmSync(root, { recursive: true, force: true });
+    removeTreeSync(root);
   });
 
   it("reports a yaml error every load instead of a stale value", () => {
@@ -74,6 +74,6 @@ describe("config yaml cache", () => {
     expect(() => loadConfigs(root)).toThrow(ConfigError);
     writeRun(root, "limits: { iterations: 3 }\n");
     expect(loadConfigs(root).run.limits.iterations).toBe(3);
-    fs.rmSync(root, { recursive: true, force: true });
+    removeTreeSync(root);
   });
 });

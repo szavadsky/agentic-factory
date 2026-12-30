@@ -1,7 +1,7 @@
 import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
-import { makeTmp } from "../helpers/tmp.js";
+import { removeTreeSync } from "../../src/core/fs-retry.js";
 import { FakeHarness, fakeTurnResult } from "../../src/harness/fake/index.js";
 import { postDigestSteer, writeLaunchDigest } from "../../src/kernel/digest.js";
 import {
@@ -11,6 +11,7 @@ import {
 import { writePriceCache } from "../../src/kernel/openrouter.js";
 import type { PriceTable } from "../../src/kernel/pricing.js";
 import type { KernelRuntime } from "../../src/kernel/types.js";
+import { makeTmp } from "../helpers/tmp.js";
 import { usage } from "../helpers/usage.js";
 import { digestCostRows, runtimeFor } from "./digest-fixtures.js";
 import { promptWithFolder } from "./launch-folder-helpers.js";
@@ -372,7 +373,7 @@ function launchDigestPart1() {
       );
       await writesScriptFactsThenScoutAddsPart3(runtime, scope2);
     } finally {
-      fs.rmSync(root, { recursive: true, force: true });
+      removeTreeSync(root);
     }
   });
 
@@ -389,7 +390,7 @@ function launchDigestPart1() {
       const scope2 = await pricesCostTableLikeMetricsKeepsPart2(runtime, fake);
       await pricesCostTableLikeMetricsKeepsPart3(prices, scope2);
     } finally {
-      fs.rmSync(root, { recursive: true, force: true });
+      removeTreeSync(root);
     }
   });
 }
@@ -412,7 +413,7 @@ function launchDigestPart2() {
       );
       await agreesMetricsAllZeroMultiAttemptPart3(scope2);
     } finally {
-      fs.rmSync(root, { recursive: true, force: true });
+      removeTreeSync(root);
     }
   });
 
@@ -423,7 +424,7 @@ function launchDigestPart2() {
       await runtime.store.ensureLayout();
       expect(await writeLaunchDigest(runtime, 1, [])).toBeNull();
     } finally {
-      fs.rmSync(root, { recursive: true, force: true });
+      removeTreeSync(root);
     }
   });
 }
@@ -449,7 +450,7 @@ describe("digest steer", () => {
       expect(clean?.text).not.toContain("tasks/quarantine/beta.md");
       expect(broken?.text).toContain("- tasks/quarantine/beta.md");
     } finally {
-      fs.rmSync(root, { recursive: true, force: true });
+      removeTreeSync(root);
     }
   });
 });

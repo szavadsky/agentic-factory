@@ -1,13 +1,14 @@
 import { afterEach, describe, expect, it, spyOn } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
+import { removeTreeSync } from "../../src/core/fs-retry.js";
 import { logger } from "../../src/core/logger.js";
 import { FakeHarness, fakeTurnResult } from "../../src/harness/fake/index.js";
 import { runAgentTurn } from "../../src/kernel/agent.js";
 import { commitStep } from "../../src/kernel/flow-commit.js";
 import { runTaskGates } from "../../src/kernel/flow-gates.js";
-import { settleAfterTurn } from "../../src/kernel/flow-turn.js";
 import type { StepRun } from "../../src/kernel/flow-state.js";
+import { settleAfterTurn } from "../../src/kernel/flow-turn.js";
 import type { TaskFile } from "../../src/kernel/types.js";
 import { makeTmp } from "../helpers/tmp.js";
 import { createTmpRepo } from "../helpers/tmp-repo.js";
@@ -27,7 +28,7 @@ function tmpDir(prefix = "factory-finish-minimal-"): string {
 
 afterEach(() => {
   while (dirs.length > 0) {
-    fs.rmSync(dirs.pop()!, { recursive: true, force: true });
+    removeTreeSync(dirs.pop()!);
   }
 });
 

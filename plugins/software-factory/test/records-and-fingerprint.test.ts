@@ -6,6 +6,7 @@ import yaml from "yaml";
 import { writeTextAtomic } from "../src/core/atomic-write.js";
 import { type ConcernInput, concernFingerprint } from "../src/core/concerns.js";
 import { fingerprintText } from "../src/core/fingerprint.js";
+import { removeTreeSync } from "../src/core/fs-retry.js";
 import { readText, readYaml, writeYamlAtomic } from "../src/core/records/io.js";
 import { forceHostPlatform } from "./helpers/platform.js";
 import { makeTmp } from "./helpers/tmp.js";
@@ -52,7 +53,7 @@ describe("record IO", () => {
   });
 
   afterAll(() => {
-    fs.rmSync(dir, { recursive: true, force: true });
+    removeTreeSync(dir);
   });
 
   it("writes text atomically and reads it back", async () => {

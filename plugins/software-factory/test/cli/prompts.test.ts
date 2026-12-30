@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
+import { removeTreeSync } from "../../src/core/fs-retry.js";
 import { loadConfigs, resolveRoots } from "../../src/kernel/config.js";
 import { dryRunRenderNames } from "../../src/kernel/prompt-dry-run.js";
 import { runPrompts } from "../helpers/prompts-cli.js";
@@ -60,7 +61,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
-  fs.rmSync(root, { recursive: true, force: true });
+  removeTreeSync(root);
 });
 
 describe("factory prompts --dry-run", () => {

@@ -22,6 +22,7 @@ import path from "node:path";
 import { createInterface } from "node:readline";
 import { MAX_TIMER_DELAY_MS } from "../../core/clock.js";
 import { envOr } from "../../core/env.js";
+import { removeFileSync } from "../../core/fs-retry.js";
 import { parseJsonLine } from "../../core/json.js";
 import { logger } from "../../core/logger.js";
 import { hostOs } from "../../core/os/index.js";
@@ -332,7 +333,7 @@ export function tryTakeSlot(lock: string): boolean {
   const claimed = Number.isNaN(holder)
     ? Date.now() - fs.statSync(lock).mtimeMs > UNWRITTEN_CLAIM_MS
     : !hostOs().isProcessAlive(holder);
-  if (claimed) fs.rmSync(lock, { force: true });
+  if (claimed) removeFileSync(lock);
   return false;
 }
 
@@ -347,7 +348,7 @@ async function withSlot<T>(lock: string, run: () => Promise<T>): Promise<T> {
   try {
     return await run();
   } finally {
-    fs.rmSync(lock, { force: true });
+    removeFileSync(lock);
   }
 }
 

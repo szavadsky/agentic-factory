@@ -2,9 +2,11 @@ import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { removeAtFileEnd } from "../setup/tmp-cleanup.js";
-import { makeTmp, makeTmpPath, removeTree, tmpBase } from "./tmp.js";
+import { removeFileSync, removeTreeSync } from "../../src/core/fs-retry.js";
+import { retrySync } from "../../src/core/retry.js";
 import { SCRATCH_OWNER_FILE } from "../../src/core/scratch-owner.js";
+import { removeAtFileEnd } from "../setup/tmp-cleanup.js";
+import { disposeTree, makeTmp, makeTmpPath, tmpBase } from "./tmp.js";
 
 export interface TmpRepo {
   dir: string;
@@ -47,7 +49,7 @@ function removeWorktrees(
       runGit(["worktree", "remove", "--force", wt], { allowFail: true });
     } catch {}
     try {
-      removeTree(wt);
+      disposeTree(wt);
     } catch {}
   }
   try {
@@ -64,7 +66,7 @@ function removeSiblingDirs(dir: string): void {
     for (const entry of fs.readdirSync(parentDir)) {
       if (!entry.includes(baseName) || entry === baseName) continue;
       try {
-        removeTree(path.join(parentDir, entry));
+        disposeTree(path.join(parentDir, entry));
       } catch {}
     }
   } catch {}
@@ -76,7 +78,7 @@ function removeSiblingDirs(dir: string): void {
  * even empty, fails another's recursive mkdir under it with ENOENT.
  */
 function removeFactoryWorktrees(dir: string): void {
-  removeTree(
+  disposeTree(
     path.join(
       path.resolve(dir, "..", ".factory-worktrees"),
       path.basename(dir),
@@ -105,7 +107,7 @@ function sweepStaleProbeDirs(): void {
       try {
         const st = fs.statSync(path.join(tmp, entry));
         if (st.mtimeMs < cutoff) {
-          fs.rmSync(path.join(tmp, entry), { recursive: true, force: true });
+          removeTreeSync(path.join(tmp, entry));
         }
       } catch {}
     }
@@ -257,14 +259,11 @@ function templateFor(message: string): string {
  * is safe.
  */
 function copyTemplateWithRetry(src: string, dest: string): void {
-  for (let attempt = 1; ; attempt++) {
-    try {
-      fs.cpSync(src, dest, { recursive: true });
-      return;
-    } catch (err: any) {
-      if (err?.code !== "ENOENT" || attempt >= 5) throw err;
-    }
-  }
+  retrySync(() => fs.cpSync(src, dest, { recursive: true }), {
+    attempts: 5,
+    transient: (error) => (error as NodeJS.ErrnoException).code === "ENOENT",
+    delayMs: () => 0,
+  });
 }
 
 export function createTmpRepo(options?: {
@@ -290,7 +289,7 @@ export function createTmpRepo(options?: {
       dir,
     );
   }
-  fs.rmSync(path.join(dir, SCRATCH_OWNER_FILE), { force: true });
+  removeFileSync(path.join(dir, SCRATCH_OWNER_FILE));
 
   const repo: TmpRepo = {
     dir,
@@ -304,7 +303,7 @@ export function createTmpRepo(options?: {
       removeFactoryWorktrees(dir);
       sweepStaleProbeDirs();
       try {
-        removeTree(dir);
+        disposeTree(dir);
       } catch {}
     },
   };

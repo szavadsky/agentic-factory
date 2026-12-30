@@ -4,15 +4,16 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import yaml from "yaml";
-import { writePinGate } from "../../src/cli/commands/promote.js";
 import { statusGoal } from "../../src/cli/commands/goal.js";
+import { writePinGate } from "../../src/cli/commands/promote.js";
+import { removeTreeSync } from "../../src/core/fs-retry.js";
 import { runGoal } from "../../src/kernel/launch.js";
 import { pinsRoot } from "../../src/kernel/pins-root.js";
 import {
   PIN_GATE_FILE,
   pinBuildOf,
-  pinGateSchema,
   pinFinding,
+  pinGateSchema,
 } from "../../src/kernel/preflight/pin.js";
 import type { PinGate } from "../../src/kernel/preflight/types.js";
 import { createFolderStore } from "../../src/kernel/store.js";
@@ -125,7 +126,7 @@ describe("pin gate record", () => {
         "typecheck fail, tests fail",
       );
     } finally {
-      fs.rmSync(root, { recursive: true, force: true });
+      removeTreeSync(root);
     }
   });
 
@@ -140,7 +141,7 @@ describe("pin gate record", () => {
       );
       expect(finding.message).toContain("built before the gate record");
     } finally {
-      fs.rmSync(root, { recursive: true, force: true });
+      removeTreeSync(root);
     }
   });
 });
@@ -165,7 +166,7 @@ describe("pin gate record validation", () => {
         refused(`records rev deadbeefcafe, not this build ${REV}`),
       );
     } finally {
-      fs.rmSync(root, { recursive: true, force: true });
+      removeTreeSync(root);
     }
   });
 
@@ -190,7 +191,7 @@ describe("pin gate record validation", () => {
         writePin(build, "maybe" as PinGate["typecheck"], "pass"),
       ).toThrow("typecheck must be pass or fail");
     } finally {
-      fs.rmSync(root, { recursive: true, force: true });
+      removeTreeSync(root);
     }
   });
 });
@@ -226,7 +227,7 @@ describe("pin build detection", () => {
       linkDir(moved, path.join(relocated, "current"));
       expect(pinBuildOf(moved, path.join(root, "other-pins"))).toBe(moved);
     } finally {
-      fs.rmSync(root, { recursive: true, force: true });
+      removeTreeSync(root);
     }
   });
 });
@@ -247,7 +248,7 @@ describe("factory run under a pin gate", () => {
       expect(result.stop).toBe("done");
     } finally {
       cleanup(goal);
-      fs.rmSync(root, { recursive: true, force: true });
+      removeTreeSync(root);
     }
   });
 
@@ -268,7 +269,7 @@ describe("factory run under a pin gate", () => {
       expect(fs.existsSync(path.join(goal.goalDir, "records"))).toBe(false);
     } finally {
       cleanup(goal);
-      fs.rmSync(root, { recursive: true, force: true });
+      removeTreeSync(root);
     }
   });
 
@@ -298,7 +299,7 @@ describe("factory run under a pin gate", () => {
       expect(records.some((record) => record.actor === "agent")).toBe(true);
     } finally {
       cleanup(goal);
-      fs.rmSync(root, { recursive: true, force: true });
+      removeTreeSync(root);
     }
   });
 });
@@ -317,7 +318,7 @@ describe("factory run, the binary", () => {
         expect(fs.existsSync(path.join(goal.goalDir, "records"))).toBe(false);
       } finally {
         cleanup(goal);
-        fs.rmSync(root, { recursive: true, force: true });
+        removeTreeSync(root);
       }
     },
   );
@@ -339,7 +340,7 @@ describe("factory run, the binary", () => {
         expect(err).toContain("pre-flight refused");
       } finally {
         cleanup(goal);
-        fs.rmSync(root, { recursive: true, force: true });
+        removeTreeSync(root);
       }
     },
   );

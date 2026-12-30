@@ -10,7 +10,7 @@ import { runPromptProcess } from "../../src/harness/acpx/turn/process.js";
 import { AcpxSeam } from "../../src/harness/acpx/turn/seam.js";
 import type { AcpxRuntime } from "../../src/harness/acpx/turn/types.js";
 import { killPids, waitForPid } from "../helpers/process.js";
-import { makeTmp, removeTree } from "../helpers/tmp.js";
+import { disposeTree, makeTmp } from "../helpers/tmp.js";
 
 /** A child that ignores every signal it can and never exits on its own. */
 const STUBBORN = `
@@ -70,7 +70,7 @@ describe("harness settlement", () => {
         hostOs().killGroup(pid, "SIGKILL");
       }
       await seam.end();
-      removeTree(dir);
+      disposeTree(dir);
     }
   });
 
@@ -100,7 +100,7 @@ describe("harness settlement", () => {
         .filter((line) => line.includes("missing-harness-binary"));
       expect(matchingLines).toHaveLength(1);
     } finally {
-      removeTree(dir);
+      disposeTree(dir);
     }
   });
 
@@ -153,7 +153,7 @@ setInterval(() => {}, 1000);
         os.killGroup(pid, "SIGKILL");
       }
       await seam.end();
-      removeTree(dir);
+      disposeTree(dir);
     }
   });
 
@@ -194,7 +194,7 @@ setInterval(() => {}, 1000);
         expect(calls).toEqual(["terminate", "close"]);
       } finally {
         createJob.mockRestore();
-        removeTree(dir);
+        disposeTree(dir);
       }
     },
   );
@@ -237,7 +237,7 @@ setInterval(() => {}, 1000);
         expect(calls).toEqual(["terminate", "close"]);
       } finally {
         createJob.mockRestore();
-        removeTree(dir);
+        disposeTree(dir);
       }
     },
   );

@@ -1,5 +1,5 @@
-import fs from "node:fs";
 import { afterAll, beforeAll, describe, expect, it } from "bun:test";
+import { removeTreeSync } from "../../src/core/fs-retry.js";
 import {
   readRecords,
   taskRecordSummary,
@@ -87,7 +87,7 @@ beforeAll(async () => {
 
 afterAll(async () => {
   await running?.handle.stop();
-  if (fixture) fs.rmSync(fixture.root, { recursive: true, force: true });
+  if (fixture) removeTreeSync(fixture.root);
 });
 
 describe("dashboard task-ending outcomes", () => {

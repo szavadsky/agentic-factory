@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it } from "bun:test";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { removeTreeSync } from "../../src/core/fs-retry.js";
 import {
   acquireLease,
   readLeaseStoreStatus,
@@ -37,7 +38,7 @@ function sumCoresHeld(dbPath: string): number {
 
 afterEach(() => {
   while (tempDirs.length > 0) {
-    fs.rmSync(tempDirs.pop()!, { recursive: true, force: true });
+    removeTreeSync(tempDirs.pop()!);
   }
 });
 

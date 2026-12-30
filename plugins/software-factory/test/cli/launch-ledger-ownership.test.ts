@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, spyOn } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
 import { getRunLockPath } from "../../src/cli/lock.js";
+import { removeFileSync, removeTreeSync } from "../../src/core/fs-retry.js";
 import {
   LaunchLedgerUnresolvedError,
   launchLedgerPathForLock,
@@ -87,7 +88,7 @@ beforeEach(() => {
 afterEach(() => {
   setLaunchLedgerPath(undefined);
   killPids(groups.splice(0));
-  fs.rmSync(root, { recursive: true, force: true });
+  removeTreeSync(root);
 });
 
 /** Waits until the host reports `pid`'s opaque start token. */
@@ -462,7 +463,7 @@ describe("launch ledger member continuity", () => {
       if (signal === "SIGTERM") fake.set([member]);
       else {
         fake.set([]);
-        fs.rmSync(ledgerPath, { force: true });
+        removeFileSync(ledgerPath);
         fs.mkdirSync(ledgerPath, { recursive: true });
       }
     });

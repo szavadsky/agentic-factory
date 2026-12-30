@@ -1,6 +1,7 @@
 import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
+import { removeTreeSync } from "../../src/core/fs-retry.js";
 import {
   type FakeHarness,
   fakeTurnResult,
@@ -34,7 +35,7 @@ function testScriptExitsNonZero() {
       });
       expect(run!.details).not.toHaveProperty("truncated");
     } finally {
-      fs.rmSync(root, { recursive: true, force: true });
+      removeTreeSync(root);
     }
   });
 }
@@ -59,7 +60,7 @@ function testScriptKilledByTimeout() {
         roots: [root],
       });
     } finally {
-      fs.rmSync(root, { recursive: true, force: true });
+      removeTreeSync(root);
     }
   });
 }
@@ -76,7 +77,7 @@ function testScriptWithNoOutput() {
       expect(run!.output).toBe("");
       expect(isInfraCheck(run!)).toBe(false);
     } finally {
-      fs.rmSync(root, { recursive: true, force: true });
+      removeTreeSync(root);
     }
   });
 
@@ -94,7 +95,7 @@ function testScriptWithNoOutput() {
       expect(run!.details).not.toHaveProperty("captureDroppedBytes");
       expect(run!.details).not.toHaveProperty("evidenceLines");
     } finally {
-      fs.rmSync(root, { recursive: true, force: true });
+      removeTreeSync(root);
     }
   });
 }
@@ -130,7 +131,7 @@ function testLogRegexGates() {
         ],
       });
     } finally {
-      fs.rmSync(root, { recursive: true, force: true });
+      removeTreeSync(root);
     }
   });
 }

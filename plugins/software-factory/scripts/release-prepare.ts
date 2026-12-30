@@ -7,6 +7,7 @@
  */
 import fs from "node:fs";
 import path from "node:path";
+import { removeFileSync } from "../src/core/fs-retry.js";
 
 const DEFAULT_ROOT = path.resolve(import.meta.dir, "../../..");
 const PLUGIN_REL = path.join("plugins", "software-factory");
@@ -228,7 +229,7 @@ export function prepareRelease(
       `${JSON.stringify({ ...rootPackage, version }, null, 2)}\n`,
     );
   }
-  for (const name of files) fs.rmSync(path.join(unreleasedDir, name));
+  for (const name of files) removeFileSync(path.join(unreleasedDir, name));
   return { version, date, files };
 }
 

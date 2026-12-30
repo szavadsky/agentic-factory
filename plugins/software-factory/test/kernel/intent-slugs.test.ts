@@ -1,8 +1,8 @@
 import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
-import { makeTmp } from "../helpers/tmp.js";
 import { validateFile } from "../../src/cli/commands.js";
+import { removeTreeSync } from "../../src/core/fs-retry.js";
 import { packageRoot } from "../../src/kernel/config.js";
 import {
   intentProse,
@@ -10,6 +10,7 @@ import {
   parseIntentSlugs,
   unannotatedSections,
 } from "../../src/kernel/intent-slugs.js";
+import { makeTmp } from "../helpers/tmp.js";
 import { COMPLETE_STATUS, INTENT } from "./intent-slugs-fixtures.js";
 import { writeRecordOutcome } from "./outcome-fixtures.js";
 
@@ -178,7 +179,7 @@ describe("linkedIntentSlugs", () => {
         linkedIntentSlugs(intentAbs, root, central).files.map((f) => f.rel),
       ).toEqual(["docs/intent/area.md", "intent/area.md"]);
     } finally {
-      fs.rmSync(root, { recursive: true, force: true });
+      removeTreeSync(root);
     }
   });
 });
@@ -228,7 +229,7 @@ describe("factory validate delivery status", () => {
       });
       return result.findings;
     } finally {
-      fs.rmSync(root, { recursive: true, force: true });
+      removeTreeSync(root);
     }
   }
 

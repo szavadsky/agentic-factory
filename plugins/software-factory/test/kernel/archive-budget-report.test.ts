@@ -1,6 +1,11 @@
 import { describe, expect, it } from "bun:test";
-import fs from "node:fs";
 import path from "node:path";
+import { removeTreeSync } from "../../src/core/fs-retry.js";
+import {
+  prepareBoundary,
+  writeDigest,
+  writePack,
+} from "../../src/kernel/boundary-stage.js";
 import {
   ARCHIVE_TURN_BASELINE_CACHED_INPUT,
   type ArchiveReport,
@@ -9,18 +14,13 @@ import {
   archiveTurnBudget,
   previousArchitectTurn,
 } from "../../src/kernel/context-archive.js";
-import {
-  prepareBoundary,
-  writeDigest,
-  writePack,
-} from "../../src/kernel/boundary-stage.js";
 import { createFolderStore } from "../../src/kernel/store.js";
 import type {
   ArtifactStore,
   RecordEnd,
   RecordStart,
 } from "../../src/kernel/types.js";
-import { makeTmp, removeTree } from "../helpers/tmp.js";
+import { disposeTree, makeTmp } from "../helpers/tmp.js";
 import { usage } from "../helpers/usage.js";
 import { cleanupFlowRepo, makeRuntime, setupFlowRepo } from "./s2-helpers.js";
 
@@ -86,7 +86,7 @@ describe("archive budget report", () => {
         seq: edge.seq,
       });
     } finally {
-      fs.rmSync(root, { recursive: true, force: true });
+      removeTreeSync(root);
     }
   });
 
@@ -139,7 +139,7 @@ describe("archive budget report", () => {
         detail: "no baseline turn",
       });
     } finally {
-      fs.rmSync(root, { recursive: true, force: true });
+      removeTreeSync(root);
     }
   });
 
@@ -177,7 +177,7 @@ describe("archive budget report", () => {
         });
         expect(report.packBytes).toBe(111);
       } finally {
-        fs.rmSync(root, { recursive: true, force: true });
+        removeTreeSync(root);
       }
       // Only stopped records: no usable turn to measure.
       const crashed = makeTmp(`factory-archive-budget-${cause}-only-`);
@@ -214,7 +214,7 @@ describe("archive budget report", () => {
         expect(report.turnBudget.detail).toBe("no baseline turn");
         expect(report.packBytes).toBeNull();
       } finally {
-        fs.rmSync(crashed, { recursive: true, force: true });
+        removeTreeSync(crashed);
       }
     }
   });
@@ -252,7 +252,7 @@ describe("archive budget report", () => {
         });
         expect(report.packBytes).toBe(111);
       } finally {
-        fs.rmSync(root, { recursive: true, force: true });
+        removeTreeSync(root);
       }
     }
   });
@@ -301,7 +301,7 @@ describe("archive budget report", () => {
         });
         expect((await archiveTerminalTasks(bareStore, 2)).packBytes).toBeNull();
       } finally {
-        removeTree(bare);
+        disposeTree(bare);
       }
       // A first boundary has neither a pack nor a turn.
       const first = makeTmp("factory-archive-budget-first-");
@@ -316,10 +316,10 @@ describe("archive budget report", () => {
         expect(firstReport.packBytes).toBeNull();
         expect(firstReport.turnBudget.detail).toBe("no baseline turn");
       } finally {
-        removeTree(first);
+        disposeTree(first);
       }
     } finally {
-      removeTree(root);
+      disposeTree(root);
     }
   });
 
@@ -339,7 +339,7 @@ describe("archive budget report", () => {
       );
       expect(await readPersistedReport(store, 2)).toEqual(written);
     } finally {
-      fs.rmSync(root, { recursive: true, force: true });
+      removeTreeSync(root);
     }
   });
 });

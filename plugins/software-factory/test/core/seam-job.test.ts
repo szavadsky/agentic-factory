@@ -2,19 +2,20 @@ import { describe, expect, it, spyOn } from "bun:test";
 import { spawn } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
+import { removeTreeSync } from "../../src/core/fs-retry.js";
 import { hostOs } from "../../src/core/os/index.js";
 import type { JobContainment } from "../../src/core/os/types.js";
 import { windowsJobApi } from "../../src/core/os/windows-job.js";
 import type { WindowsJobSymbols } from "../../src/core/os/windows-job-types.js";
 import { runProcess } from "../../src/core/proc.js";
-import { newSeamId } from "../../src/core/seam-marker.js";
 import {
   JOB_DRAIN_MS,
   spawnSeamProcess,
   terminateSeamJob,
 } from "../../src/core/seam-job.js";
-import { SeamCleanupUnresolvedError } from "../../src/core/seam-registry.js";
+import { newSeamId } from "../../src/core/seam-marker.js";
 import { endSeam, trackSeamGroup } from "../../src/core/seam-processes.js";
+import { SeamCleanupUnresolvedError } from "../../src/core/seam-registry.js";
 import { killPids, waitDead } from "../helpers/process.js";
 import { makeTmp } from "../helpers/tmp.js";
 
@@ -418,7 +419,7 @@ process.exit(7);
       } finally {
         await terminateSeamJob(seamId);
         spy.mockRestore();
-        fs.rmSync(dir, { recursive: true, force: true });
+        removeTreeSync(dir);
       }
       expect(calls).toEqual(["terminate", "close"]);
     },

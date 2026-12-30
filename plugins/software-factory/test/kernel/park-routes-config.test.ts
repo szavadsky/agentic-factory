@@ -1,8 +1,9 @@
 import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
-import { makeTmp } from "../helpers/tmp.js";
+import { removeTreeSync } from "../../src/core/fs-retry.js";
 import { loadConfigs } from "../../src/kernel/config.js";
+import { makeTmp } from "../helpers/tmp.js";
 
 /** Run one check over a repo whose only file is the given repo-layer YAML. */
 function withRepo(yaml: string, run: (root: string) => void): void {
@@ -12,7 +13,7 @@ function withRepo(yaml: string, run: (root: string) => void): void {
   try {
     run(root);
   } finally {
-    fs.rmSync(root, { recursive: true, force: true });
+    removeTreeSync(root);
   }
 }
 

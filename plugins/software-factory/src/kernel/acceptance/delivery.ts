@@ -3,6 +3,7 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { removeTreeSync } from "../../core/fs-retry.js";
 import {
   flowStepOutcomeContract,
   OutcomeInvalidError,
@@ -87,7 +88,7 @@ async function scratchFindings(
       finding.replaceAll(goalDir, facts.goalDir),
     );
   } finally {
-    fs.rmSync(scratch, { recursive: true, force: true });
+    removeTreeSync(scratch);
   }
 }
 

@@ -1,19 +1,20 @@
 import { describe, expect, it, spyOn } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
+import { removeTreeSync } from "../../src/core/fs-retry.js";
 import { logger } from "../../src/core/logger.js";
 import { AcpxHarness } from "../../src/harness/acpx/harness.js";
-import type { KillEvidence } from "../../src/harness/types.js";
 import {
   emptyUsage,
   FakeHarness,
   fakeTurnResult,
 } from "../../src/harness/fake/index.js";
+import type { KillEvidence } from "../../src/harness/types.js";
 import { runAgentTurn } from "../../src/kernel/agent.js";
 import { derive } from "../../src/kernel/derive.js";
 import { boundaryTarget } from "../../src/kernel/flow-context.js";
 import { writePriceCache } from "../../src/kernel/openrouter.js";
-import { pricedRecord, type PriceTable } from "../../src/kernel/pricing.js";
+import { type PriceTable, pricedRecord } from "../../src/kernel/pricing.js";
 import { createAcpxStub } from "../harness/acpx-stub.js";
 import { makeTmp } from "../helpers/tmp.js";
 import { runtimeFor } from "./agent-runtime-fixtures.js";
@@ -67,7 +68,7 @@ function registerAgentTurnOutcomeDeliveryPart1(): void {
     expect(fake.calls[1]!.session?.id).toBe("fake-session-1");
     expect(result.outcome?.decision).toBe("continue");
     expect(result.record.usage?.in).toBe(13);
-    fs.rmSync(root, { recursive: true, force: true });
+    removeTreeSync(root);
   });
 }
 
@@ -122,7 +123,7 @@ function registerAgentTurnOutcomeDeliveryPart2(): void {
       );
     } finally {
       stub.cleanup();
-      fs.rmSync(root, { recursive: true, force: true });
+      removeTreeSync(root);
     }
   });
 }
@@ -179,7 +180,7 @@ function registerAgentTurnOutcomeDeliveryPart3(): void {
     expect(result.record.served?.[1]?.usage.costUsd).toBeCloseTo(4, 10);
     expect(result.record.usage?.in).toBe(2_000_000);
     expect(result.record.usage?.costUsd).toBeCloseTo(4, 10);
-    fs.rmSync(root, { recursive: true, force: true });
+    removeTreeSync(root);
   });
 }
 
@@ -205,7 +206,7 @@ function registerAgentTurnOutcomeDeliveryPart4(): void {
     expect(result.outcome?.summary).toContain("invalid outcome");
     expect(result.record.repairFindingsResolved).toBeUndefined();
     expect(derive([], await runtime.store.listRecords()).iteration).toBe(1);
-    fs.rmSync(root, { recursive: true, force: true });
+    removeTreeSync(root);
   });
 }
 
@@ -274,7 +275,7 @@ function registerAgentTurnOutcomeDeliveryPart5(): void {
       expect(persisted.details?.length ?? 0).toBeLessThanOrEqual(501);
     } finally {
       stub.cleanup();
-      fs.rmSync(root, { recursive: true, force: true });
+      removeTreeSync(root);
     }
   });
 }
@@ -335,7 +336,7 @@ function registerAgentTurnOutcomeDeliveryPart6(): void {
       expect(persisted?.usage?.costUsd).toBeCloseTo(14, 10);
       expect(persisted?.usage?.listCostUsd).toBeCloseTo(14, 10);
     } finally {
-      fs.rmSync(root, { recursive: true, force: true });
+      removeTreeSync(root);
     }
   });
 }
@@ -420,7 +421,7 @@ function registerAgentTurnStatusFailureTest(): void {
     } finally {
       loggerSpy.mockRestore();
       fs.promises.rename = originalRename;
-      fs.rmSync(root, { recursive: true, force: true });
+      removeTreeSync(root);
     }
   });
 }

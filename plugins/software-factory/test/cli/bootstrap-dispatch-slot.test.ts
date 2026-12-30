@@ -5,17 +5,18 @@ import {
   parseTimeoutInterval,
   tryTakeSlot,
 } from "../../src/cli/commands/bootstrap-dispatch.js";
+import { removeFileSync, removeTreeSync } from "../../src/core/fs-retry.js";
 import { hostOs } from "../../src/core/os/index.js";
+import { errno } from "../core/os-test-helpers.js";
 import {
   AGENTD_HANGS,
   AGENTD_SLOT_PROBE,
+  cleanupRun,
   FAKE_BIN,
   type RunSetup,
-  cleanupRun,
   runIt,
   setup,
 } from "../helpers/bootstrap-dispatch.js";
-import { errno } from "../core/os-test-helpers.js";
 import { darwinProbeOs } from "../helpers/darwin-probe.js";
 import { makeTmp } from "../helpers/tmp.js";
 
@@ -108,7 +109,7 @@ describe("dispatch slot lock", () => {
       let ranBeforeRelease: boolean | undefined;
       setTimeout(() => {
         ranBeforeRelease = fs.existsSync(probe);
-        fs.rmSync(lock, { force: true });
+        removeFileSync(lock);
       }, 1500);
       expect(await runFree(s, probe)).toBe(0);
       expect(ranBeforeRelease).toBe(false);
@@ -170,10 +171,10 @@ describe("dispatch slot lock", () => {
           alive.mockRestore();
         }
         expect(fs.readFileSync(lock, "utf8")).toBe(`${process.pid}\n`);
-        fs.rmSync(lock, { force: true });
+        removeFileSync(lock);
       }
     } finally {
-      fs.rmSync(dir, { recursive: true, force: true });
+      removeTreeSync(dir);
     }
   });
 });

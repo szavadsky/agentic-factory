@@ -2,6 +2,7 @@ import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
 import { acquireRunLock } from "../../src/cli/lock.js";
+import { removeTreeSync } from "../../src/core/fs-retry.js";
 import { FakeHarness, fakeTurnResult } from "../../src/harness/fake/index.js";
 import { loadConfigs, resolveGoalPaths } from "../../src/kernel/config.js";
 import { runGoal } from "../../src/kernel/launch.js";
@@ -161,7 +162,7 @@ function registerHoldReadPurePart1(): void {
         expect(fs.existsSync(quarantineDir(store))).toBe(false);
         expect(await store.listRecords()).toEqual([]);
       } finally {
-        fs.rmSync(root, { recursive: true, force: true });
+        removeTreeSync(root);
       }
     },
   );
@@ -196,7 +197,7 @@ function registerHoldReadPurePart2(): void {
         'unknown-slug hold "s2.yaml"',
       );
     } finally {
-      fs.rmSync(root, { recursive: true, force: true });
+      removeTreeSync(root);
     }
   });
 }
@@ -221,7 +222,7 @@ function registerHoldReadPurePart3(): void {
       expect(fs.readdirSync(dir)).toEqual(["s1.yaml"]);
       expect(fs.readdirSync(quarantineDir(store))).toEqual(["s2.yaml"]);
     } finally {
-      fs.rmSync(root, { recursive: true, force: true });
+      removeTreeSync(root);
     }
   });
 

@@ -1,8 +1,9 @@
 import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
-import { makeTmp } from "../helpers/tmp.js";
+import { removeTreeSync } from "../../src/core/fs-retry.js";
 import { createFolderStore } from "../../src/kernel/store.js";
+import { makeTmp } from "../helpers/tmp.js";
 
 describe("agent-written truncated outcome", () => {
   it("drops malformed debtClosed/steerAnswers/replies entries instead of crashing derive", async () => {
@@ -58,7 +59,7 @@ describe("agent-written truncated outcome", () => {
       expect(outcome?.replies).toEqual([{ finding: 1, reply: "done" }]);
       await turn.finish({ ok: true });
     } finally {
-      fs.rmSync(goalDir, { recursive: true, force: true });
+      removeTreeSync(goalDir);
     }
   });
 });

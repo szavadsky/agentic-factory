@@ -1,6 +1,7 @@
 import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
+import { removeTreeSync } from "../../src/core/fs-retry.js";
 import { FakeHarness, fakeTurnResult } from "../../src/harness/fake/index.js";
 import { runAgentTurn } from "../../src/kernel/agent.js";
 import { resolveTurn } from "../../src/kernel/flow-context.js";
@@ -106,7 +107,7 @@ function asksNoOutcomeNoEditToFinish(): void {
       expect(fake.knownSessions().size).toBe(1);
       expect(result.outcome?.summary).toBe("finished");
     } finally {
-      fs.rmSync(root, { recursive: true, force: true });
+      removeTreeSync(root);
     }
   });
 }
@@ -134,7 +135,7 @@ function asksAfterPartialEdits(): void {
       expect(result.record.asks).toEqual(["unfinished"]);
       expect(result.outcome?.ending).toEqual({ ending: "integrate" });
     } finally {
-      fs.rmSync(root, { recursive: true, force: true });
+      removeTreeSync(root);
     }
   });
 }
@@ -169,7 +170,7 @@ function keepsOutcomeAskForMalformedOutcome(): void {
       expect(result.outcome?.summary).toBe("recovered");
       expect(outcomePath).not.toBe("");
     } finally {
-      fs.rmSync(root, { recursive: true, force: true });
+      removeTreeSync(root);
     }
   });
 }
@@ -212,7 +213,7 @@ function keepsOutcomeAskWhenExpectationFails(): void {
       expect(askText).toContain("verdict is required");
       expect(result.outcome?.verdict).toBe("approve");
     } finally {
-      fs.rmSync(root, { recursive: true, force: true });
+      removeTreeSync(root);
     }
   });
 }
@@ -249,7 +250,7 @@ function rendersTodaysAskWithoutUnfinishedPrompt(): void {
       expect(askText).toContain(implementerVars.task_path);
       expect(askText).toContain(root);
     } finally {
-      fs.rmSync(root, { recursive: true, force: true });
+      removeTreeSync(root);
     }
   });
 }
@@ -302,7 +303,7 @@ function showsTheSameOutcomeExampleInTheRepairAsk(): void {
         examples(outcomeExampleVar("implementer", "any")),
       );
     } finally {
-      fs.rmSync(root, { recursive: true, force: true });
+      removeTreeSync(root);
     }
   });
 }
@@ -323,7 +324,7 @@ function sendsNoAskAfterHaltedStop(): void {
       expect(result.record.asks).toBeUndefined();
       expect(result.outcome).toBeUndefined();
     } finally {
-      fs.rmSync(root, { recursive: true, force: true });
+      removeTreeSync(root);
     }
   });
 }

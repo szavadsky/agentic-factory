@@ -8,7 +8,7 @@ import { packageBinDir } from "../src/harness/acpx/command.js";
 import type { AcpxConfig } from "../src/harness/acpx/config.js";
 import { AcpxHarness } from "../src/harness/acpx/harness.js";
 import { createAcpxStub } from "./harness/acpx-stub.js";
-import { makeTmp, removeTree } from "./helpers/tmp.js";
+import { disposeTree, makeTmp } from "./helpers/tmp.js";
 
 /** Planted in the factory's own environment; children inherit it unless a caller deletes or overrides it. */
 const PLANTED = "FACTORY_PLANTED_SECRET";
@@ -174,7 +174,7 @@ function spawnedChildEnvironmentsPart4() {
     } finally {
       delete process.env[PLANTED];
       stub.cleanup();
-      removeTree(dir);
+      disposeTree(dir);
     }
   });
 }
@@ -205,7 +205,7 @@ function spawnedChildEnvironmentsPart5() {
     } finally {
       delete process.env[PLANTED];
       stub.cleanup();
-      removeTree(dir);
+      disposeTree(dir);
     }
   });
 }

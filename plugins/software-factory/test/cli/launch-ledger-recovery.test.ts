@@ -6,13 +6,13 @@ import {
   getRunLockPath,
   isRunLockFree,
 } from "../../src/cli/lock.js";
-import { hostOs } from "../../src/core/os/index.js";
 import {
   LaunchLedgerUnresolvedError,
   launchLedgerPathForLock,
   reapLaunchLedger,
   setLaunchLedgerPath,
 } from "../../src/core/launch-ledger.js";
+import { hostOs } from "../../src/core/os/index.js";
 import { LaunchTakeoverUnresolvedError } from "../../src/core/seam-registry.js";
 import {
   acquireLaunchLock,
@@ -21,7 +21,7 @@ import {
 import type { LaunchSetup } from "../../src/kernel/launch-setup-types.js";
 import type { RunGoalOptions } from "../../src/kernel/launch-types.js";
 import { writeStaleLock } from "../helpers/lock-fixture.js";
-import { makeTmp, removeTree } from "../helpers/tmp.js";
+import { disposeTree, makeTmp } from "../helpers/tmp.js";
 
 describe("launch takeover recovery", () => {
   let root = "";
@@ -36,7 +36,7 @@ describe("launch takeover recovery", () => {
   afterEach(() => {
     for (const handle of handles.splice(0).reverse()) handle.release();
     setLaunchLedgerPath(undefined);
-    removeTree(root);
+    disposeTree(root);
   });
 
   it("stops on an unreadable prior ledger and preserves it and the launch marker for the next claim", () => {

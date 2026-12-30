@@ -7,6 +7,7 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { removeTreeSync } from "../src/core/fs-retry.js";
 import { hostOs } from "../src/core/os/index.js";
 import { STALE_TMP_MINUTES, sweepStaleTmpRoots } from "./stale-tmp.js";
 
@@ -49,12 +50,7 @@ export function sweepStaleScratch(): void {
 /** Remove a tests-gate scratch dir, retrying transient locks. */
 export function removeScratchDir(dir: string): void {
   try {
-    fs.rmSync(dir, {
-      recursive: true,
-      force: true,
-      maxRetries: 8,
-      retryDelay: 50,
-    });
+    removeTreeSync(dir);
   } catch (error) {
     console.error(`tests gate: could not remove ${dir}: ${String(error)}`);
   }

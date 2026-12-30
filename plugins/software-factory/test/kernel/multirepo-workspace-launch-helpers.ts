@@ -2,6 +2,7 @@ import { expect } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
 import yaml from "yaml";
+import { removeTreeSync } from "../../src/core/fs-retry.js";
 import {
   type FakeHarness,
   fakeTurnIdentity,
@@ -11,9 +12,9 @@ import { makeTmp } from "../helpers/tmp.js";
 import { createTmpRepo, type TmpRepo } from "../helpers/tmp-repo.js";
 import { DEFAULT_RUN_YAML } from "./e2e-helpers.js";
 import { scriptKernelRoleFallbacks } from "./fake-defaults.js";
+import { promptWithFolder } from "./launch-folder-helpers.js";
 import { cleanupFlowRepo } from "./s2-helpers.js";
 import { outcome } from "./test-env.js";
-import { promptWithFolder } from "./launch-folder-helpers.js";
 
 export interface LaunchShapeCase {
   label: string;
@@ -132,7 +133,7 @@ export function cleanupWorkspaceFixture(fixture: WorkspaceFixture): void {
   cleanupFlowRepo(fixture.app);
   cleanupFlowRepo(fixture.lib);
   if (fixture.umbrella) cleanupFlowRepo(fixture.umbrella);
-  fs.rmSync(fixture.baseDir, { recursive: true, force: true });
+  removeTreeSync(fixture.baseDir);
 }
 
 export function scriptTwoRepoGoal(

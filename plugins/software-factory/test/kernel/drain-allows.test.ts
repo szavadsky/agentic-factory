@@ -1,19 +1,20 @@
 import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
+import { removeTreeSync } from "../../src/core/fs-retry.js";
 import { makeCause } from "../../src/kernel/cause.js";
-import { drainAllows } from "../../src/kernel/dispatch-admit.js";
-import type { DispatchState } from "../../src/kernel/dispatch-types.js";
-import { loadProcessConfig } from "../../src/kernel/config.js";
 import {
   hierarchyOverrideSchema,
   hierarchySchema,
 } from "../../src/kernel/config/flow-schema.js";
+import { loadProcessConfig } from "../../src/kernel/config.js";
+import { drainAllows } from "../../src/kernel/dispatch-admit.js";
+import type { DispatchState } from "../../src/kernel/dispatch-types.js";
 import { LiveSteerSessions } from "../../src/kernel/sessions.js";
 import type { Cause, KernelRuntime } from "../../src/kernel/types.js";
+import { noBound } from "../helpers/consult-bound.js";
 import { makeTmp } from "../helpers/tmp.js";
 import { task } from "./helpers.js";
-import { noBound } from "../helpers/consult-bound.js";
 
 /** A dispatch state carrying only the drain fields the predicate reads. */
 function state(overrides: {
@@ -123,7 +124,7 @@ function flagSchemaPart(): void {
     expect(merged?.allowParallelArchitectFlows).toBe(true);
     expect(merged?.depth).toBe(2);
     expect(merged?.subarchitect.prompt).toBe("subarchitect");
-    fs.rmSync(root, { recursive: true, force: true });
+    removeTreeSync(root);
   });
 }
 

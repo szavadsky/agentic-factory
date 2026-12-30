@@ -22,7 +22,7 @@ import {
   waitDead,
   waitForPids,
 } from "../helpers/process.js";
-import { makeTmp, removeTree } from "../helpers/tmp.js";
+import { disposeTree, makeTmp } from "../helpers/tmp.js";
 
 const PACKAGE_DIR = path.resolve(import.meta.dir, "../..");
 const RUNNER = path.join(PACKAGE_DIR, "scripts/run-tests.ts");
@@ -92,7 +92,7 @@ describe("tests gate sweep ownership", () => {
           hostOs().killGroup(sibling.pid, "SIGKILL");
         }
         killPids(readPids(pidsFile));
-        removeTree(dir);
+        disposeTree(dir);
       }
     },
   );
@@ -145,7 +145,7 @@ describe("tests gate sweep ownership", () => {
           // Already gone.
         }
         killPids(pids);
-        removeTree(dir);
+        disposeTree(dir);
       }
     },
   );
@@ -176,7 +176,7 @@ describe("tests gate sweep ownership", () => {
       expect(output).toContain("seam cleanup unresolved");
       expect(fs.readFileSync(log, "utf8").trim().split("\n")).toHaveLength(1);
     } finally {
-      removeTree(dir);
+      disposeTree(dir);
     }
   });
 
@@ -241,7 +241,7 @@ describe("tests gate sweep ownership", () => {
         expect(result.status).toBe(126);
         expect(fs.existsSync(junit)).toBe(false);
       } finally {
-        removeTree(dir);
+        disposeTree(dir);
       }
     },
   );
@@ -286,8 +286,8 @@ describe("tests gate sweep ownership", () => {
     } finally {
       if (savedTmpdir === undefined) delete process.env.TMPDIR;
       else process.env.TMPDIR = savedTmpdir;
-      removeTree(inNative);
-      removeTree(dir);
+      disposeTree(inNative);
+      disposeTree(dir);
     }
   });
 });

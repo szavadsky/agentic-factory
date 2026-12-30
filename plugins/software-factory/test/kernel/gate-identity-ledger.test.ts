@@ -2,6 +2,7 @@ import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
 import { recordedConcernId } from "../../src/core/concerns.js";
+import { removeTreeSync } from "../../src/core/fs-retry.js";
 import {
   commitGateLedgerRoutes,
   evaluateTesterChecks,
@@ -160,7 +161,7 @@ describe("gate-identity-ledger: persistence, replay dedupe, regression, and new 
       );
       expect(repeatAfterRegression.size).toBe(0);
     } finally {
-      fs.rmSync(root, { recursive: true, force: true });
+      removeTreeSync(root);
     }
   });
 
@@ -224,7 +225,7 @@ describe("gate-identity-ledger: persistence, replay dedupe, regression, and new 
       });
       expect(second.get("e2e")).toHaveLength(1);
     } finally {
-      fs.rmSync(root, { recursive: true, force: true });
+      removeTreeSync(root);
     }
   });
 });

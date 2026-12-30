@@ -3,6 +3,7 @@ import { spawn } from "node:child_process";
 import fs from "node:fs";
 import nodeOs from "node:os";
 import path from "node:path";
+import { removeTreeSync } from "../../src/core/fs-retry.js";
 import {
   ConsoleReportChannel,
   parseConsoleReport,
@@ -99,7 +100,7 @@ describe("console report parsing", () => {
       expect(first?.exit).toEqual({ code: 2, signal: null });
       expect(fs.existsSync(dir)).toBe(false);
     } finally {
-      fs.rmSync(dir, { recursive: true, force: true });
+      removeTreeSync(dir);
     }
   });
 
@@ -115,7 +116,7 @@ describe("console report parsing", () => {
       expect(fs.existsSync(dir)).toBe(false);
       expect(channel.take()).toBeUndefined();
     } finally {
-      fs.rmSync(dir, { recursive: true, force: true });
+      removeTreeSync(dir);
     }
   });
 
@@ -178,10 +179,7 @@ console.log(JSON.stringify({ pid: process.pid, window, consolePids }));
         expect(fs.existsSync(spec.reportPath ?? "")).toBe(false);
       } finally {
         if (spec.reportPath !== undefined) {
-          fs.rmSync(path.dirname(spec.reportPath), {
-            recursive: true,
-            force: true,
-          });
+          removeTreeSync(path.dirname(spec.reportPath));
         }
       }
     });
@@ -213,10 +211,7 @@ console.log(JSON.stringify({ pid: process.pid, window, consolePids }));
         ).toBe(false);
       } finally {
         if (spec.reportPath !== undefined) {
-          fs.rmSync(path.dirname(spec.reportPath), {
-            recursive: true,
-            force: true,
-          });
+          removeTreeSync(path.dirname(spec.reportPath));
         }
       }
     });
@@ -247,10 +242,7 @@ console.log(JSON.stringify({ pid: process.pid, window, consolePids }));
           spec.reportPath !== undefined && fs.existsSync(spec.reportPath),
         ).toBe(true);
         if (spec.reportPath !== undefined) {
-          fs.rmSync(path.dirname(spec.reportPath), {
-            recursive: true,
-            force: true,
-          });
+          removeTreeSync(path.dirname(spec.reportPath));
         }
         const code = await new Promise<number | null>((resolve) => {
           child.on("close", (closed) => resolve(closed));
@@ -259,10 +251,7 @@ console.log(JSON.stringify({ pid: process.pid, window, consolePids }));
         expect(stderr).not.toContain("ENOENT");
       } finally {
         if (spec.reportPath !== undefined) {
-          fs.rmSync(path.dirname(spec.reportPath), {
-            recursive: true,
-            force: true,
-          });
+          removeTreeSync(path.dirname(spec.reportPath));
         }
       }
     });
@@ -299,10 +288,7 @@ console.log(JSON.stringify({ pid: process.pid, window, consolePids }));
         expect(state.consolePids).toContain(child.pid as number);
       } finally {
         if (spec.reportPath !== undefined) {
-          fs.rmSync(path.dirname(spec.reportPath), {
-            recursive: true,
-            force: true,
-          });
+          removeTreeSync(path.dirname(spec.reportPath));
         }
       }
     });
@@ -328,10 +314,7 @@ console.log(JSON.stringify({ pid: process.pid, window, consolePids }));
         expect(report?.pid).toBeUndefined();
       } finally {
         if (spec.reportPath !== undefined) {
-          fs.rmSync(path.dirname(spec.reportPath), {
-            recursive: true,
-            force: true,
-          });
+          removeTreeSync(path.dirname(spec.reportPath));
         }
       }
     });

@@ -3,6 +3,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { statusGoal } from "../../src/cli/commands.js";
 import type { CheckResult } from "../../src/core/checks/types.js";
+import { removeTreeSync } from "../../src/core/fs-retry.js";
 import { logger } from "../../src/core/logger.js";
 import {
   loadConfigs,
@@ -29,8 +30,8 @@ import {
   suiteWalls,
   testRuntimeComparison,
 } from "../../src/kernel/test-runtimes.js";
-import { wasteAccounting } from "../../src/kernel/waste.js";
 import type { StepRecord } from "../../src/kernel/types.js";
+import { wasteAccounting } from "../../src/kernel/waste.js";
 import { testPriceSource } from "../helpers/price-source.js";
 import { makeTmp } from "../helpers/tmp.js";
 import { createTmpRepo } from "../helpers/tmp-repo.js";
@@ -116,7 +117,7 @@ describe("record index under a duplicate seq", () => {
         warnSpy.mockRestore();
       }
     } finally {
-      fs.rmSync(root, { recursive: true, force: true });
+      removeTreeSync(root);
     }
   });
 
@@ -144,7 +145,7 @@ describe("record index under a duplicate seq", () => {
         warnSpy.mockRestore();
       }
     } finally {
-      fs.rmSync(root, { recursive: true, force: true });
+      removeTreeSync(root);
     }
   });
 });

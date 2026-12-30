@@ -2,13 +2,14 @@ import { expect, it } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
 import yaml from "yaml";
-import { makeTmp } from "../helpers/tmp.js";
-import { offlinePrices } from "../helpers/price-source.js";
 import { recordedConcernId } from "../../src/core/concerns.js";
+import { removeTreeSync } from "../../src/core/fs-retry.js";
 import { holdsDir } from "../../src/kernel/mailbox.js";
-import { createFolderStore, recordDirName } from "../../src/kernel/store.js";
 import { writeStatus } from "../../src/kernel/status.js";
+import { createFolderStore, recordDirName } from "../../src/kernel/store.js";
 import type { Outcome } from "../../src/kernel/types.js";
+import { offlinePrices } from "../helpers/price-source.js";
+import { makeTmp } from "../helpers/tmp.js";
 
 function outcome(patch: Partial<Outcome> = {}): Outcome {
   return {
@@ -220,7 +221,7 @@ it("lists the store's open non-FYI concerns with their record links", async () =
       "Closed debt <gone>",
     );
   } finally {
-    fs.rmSync(found.root, { recursive: true, force: true });
+    removeTreeSync(found.root);
   }
 });
 
@@ -238,7 +239,7 @@ it("shows the mailbox steers with state and answer", async () => {
       stored.steers.find((steer) => steer.id === "s-answered")?.answer,
     ).toBe("Filed <as> & done");
   } finally {
-    fs.rmSync(found.root, { recursive: true, force: true });
+    removeTreeSync(found.root);
   }
 });
 
@@ -247,6 +248,6 @@ it("shows the launch stop reason in the header badge", async () => {
   try {
     expect((await triageStored(found.store)).stop).toEqual(TRIAGE_STOP);
   } finally {
-    fs.rmSync(found.root, { recursive: true, force: true });
+    removeTreeSync(found.root);
   }
 });

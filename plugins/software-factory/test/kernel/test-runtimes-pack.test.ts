@@ -2,6 +2,7 @@ import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
 import type { CTRFReport } from "ctrf";
+import { removeTreeSync } from "../../src/core/fs-retry.js";
 import { FakeHarness, fakeTurnResult } from "../../src/harness/fake/index.js";
 import { runBoundary } from "../../src/kernel/boundary.js";
 import {
@@ -11,8 +12,8 @@ import {
 import { runGates } from "../../src/kernel/gates.js";
 import { PACK_PREP_STEP } from "../../src/kernel/pack-prep.js";
 import { finishChecks, startChecks } from "../../src/kernel/record.js";
-import { testRuntimeComparison } from "../../src/kernel/test-runtimes.js";
 import { recordDirName } from "../../src/kernel/store/folder-records.js";
+import { testRuntimeComparison } from "../../src/kernel/test-runtimes.js";
 import { makeTmp } from "../helpers/tmp.js";
 import { basePackInput, runtimeWith, script } from "./helpers.js";
 import {
@@ -418,8 +419,8 @@ describe("boundary pack CTRF comparison", () => {
         );
         await finishChecks(turn, [curCheck]);
       } finally {
-        fs.rmSync(workA, { recursive: true, force: true });
-        fs.rmSync(workB, { recursive: true, force: true });
+        removeTreeSync(workA);
+        removeTreeSync(workB);
       }
 
       harness.script(

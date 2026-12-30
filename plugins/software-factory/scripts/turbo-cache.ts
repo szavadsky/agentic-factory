@@ -6,6 +6,7 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { removeTreeSync } from "../src/core/fs-retry.js";
 
 const WEEK_MS = 7 * 24 * 60 * 60 * 1000;
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -34,7 +35,7 @@ export function purgeStaleEntries(dir: string, now = Date.now()): void {
     if (entry.name === PURGE_MARKER) continue;
     const full = path.join(dir, entry.name);
     if (now - fs.statSync(full).mtimeMs > WEEK_MS) {
-      fs.rmSync(full, { recursive: true, force: true });
+      removeTreeSync(full);
     }
   }
   fs.writeFileSync(marker, "");

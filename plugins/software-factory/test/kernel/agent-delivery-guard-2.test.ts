@@ -1,13 +1,18 @@
 import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
+import {
+  removeFileSync,
+  removeTree,
+  removeTreeSync,
+} from "../../src/core/fs-retry.js";
 import { FakeHarness, fakeTurnResult } from "../../src/harness/fake/index.js";
 import { runAgentTurn } from "../../src/kernel/agent.js";
 import { boundaryTarget, resolveTurn } from "../../src/kernel/flow-context.js";
 import type { KernelRuntime } from "../../src/kernel/types.js";
 import { makeTmp } from "../helpers/tmp.js";
 import { runtimeFor, setupAgentRuntime } from "./agent-runtime-fixtures.js";
-import { cleanup, promptWithFolder } from "./launch-folder-helpers.js";
+import { promptWithFolder } from "./launch-folder-helpers.js";
 
 const vars = {
   turn: "boundary",
@@ -127,7 +132,7 @@ function agentTurnPromptSizePart1() {
     );
     expect(result.record.promptBytes).toBeGreaterThan(0);
     expect(result.record.iterationPackBytes).toBeNull();
-    await cleanup(root);
+    await removeTree(root);
   });
 }
 
@@ -142,7 +147,7 @@ function registerDeliveryGuardPart10(): void {
       );
       await repairsArchitectContinueOverPart2(fake, scope1);
     } finally {
-      fs.rmSync(root, { recursive: true, force: true });
+      removeTreeSync(root);
     }
   });
 }
@@ -180,7 +185,7 @@ function registerDeliveryGuardPart11(): void {
         expectation: "architect",
       });
       expect(edited.outcome?.decision).toBe("continue");
-      fs.rmSync(planPath);
+      removeFileSync(planPath);
       const created = await runAgentTurn(runtime, {
         target: boundaryTarget(runtime, "architect"),
         cwd: root,
@@ -191,7 +196,7 @@ function registerDeliveryGuardPart11(): void {
       expect(created.outcome?.decision).toBe("continue");
       expect(fake.calls).toHaveLength(2);
     } finally {
-      fs.rmSync(root, { recursive: true, force: true });
+      removeTreeSync(root);
     }
   });
 }
@@ -230,7 +235,7 @@ function registerDeliveryGuardPart12(): void {
       expect(fake.calls).toHaveLength(2);
       expect(result.outcome?.decision).toBe("continue");
     } finally {
-      fs.rmSync(root, { recursive: true, force: true });
+      removeTreeSync(root);
     }
   });
 }
@@ -246,7 +251,7 @@ function registerDeliveryGuardPart13(): void {
         return fakeTurnResult(req);
       });
       fake.script((req, ctx) => {
-        fs.rmSync(planPath);
+        removeFileSync(planPath);
         ctx.writeOutcome({
           status: "blocked",
           summary: "stuck",
@@ -273,7 +278,7 @@ function registerDeliveryGuardPart13(): void {
       expect(blockedTurn.outcome?.decision).toBe("blocked");
       expect(fake.calls).toHaveLength(2);
     } finally {
-      fs.rmSync(root, { recursive: true, force: true });
+      removeTreeSync(root);
     }
   });
 }

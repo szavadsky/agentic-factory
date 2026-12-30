@@ -1,13 +1,14 @@
 import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
-import { makeTmp } from "../helpers/tmp.js";
+import { removeTreeSync } from "../../src/core/fs-retry.js";
 import {
   architectureSchema,
   loadConfigs,
   resolveGoalPaths,
   toLimits,
 } from "../../src/kernel/config.js";
+import { makeTmp } from "../helpers/tmp.js";
 
 function tmpRepo(): string {
   return makeTmp("factory-config-");
@@ -47,7 +48,7 @@ function threeConfigLayersPart12() {
       ].join("\n"),
     );
     expect(() => loadConfigs(root)).toThrow(/alternates need a step alias/);
-    fs.rmSync(root, { recursive: true, force: true });
+    removeTreeSync(root);
   });
 }
 
@@ -72,7 +73,7 @@ function threeConfigLayersPart14() {
     const architecture = loadConfigs(root).process.architecture;
     expect(architecture.reviewers).toEqual(["reviewer", "plan-reviewer"]);
     expect(architecture.planReview.prompt).toBe("review-architect");
-    fs.rmSync(root, { recursive: true, force: true });
+    removeTreeSync(root);
   });
 }
 
@@ -85,7 +86,7 @@ function threeConfigLayersPart15() {
       "flows:\n  custom:\n    steps:\n      - id: implement\n        prompt: implementer\n",
     );
     expect(() => loadConfigs(root)).toThrow(/prompt and an alias/);
-    fs.rmSync(root, { recursive: true, force: true });
+    removeTreeSync(root);
   });
 
   it("refuses a step's different-model follow-up that names no alias", () => {
@@ -98,7 +99,7 @@ function threeConfigLayersPart15() {
     expect(() => loadConfigs(root)).toThrow(
       /different-model follow-up needs an alias/,
     );
-    fs.rmSync(root, { recursive: true, force: true });
+    removeTreeSync(root);
   });
 }
 
@@ -123,7 +124,7 @@ function threeConfigLayersPart16() {
     expect(() => loadConfigs(root)).toThrow(
       /keepSession needs a different-model/,
     );
-    fs.rmSync(root, { recursive: true, force: true });
+    removeTreeSync(root);
   });
 
   it("warns about a boundary step the kernel does not run", () => {
@@ -144,7 +145,7 @@ function threeConfigLayersPart16() {
         scope: "warning",
       }),
     );
-    fs.rmSync(root, { recursive: true, force: true });
+    removeTreeSync(root);
   });
 }
 
@@ -163,7 +164,7 @@ function threeConfigLayersPart17() {
         scope: "warning",
       }),
     );
-    fs.rmSync(root, { recursive: true, force: true });
+    removeTreeSync(root);
   });
 
   it("keeps alias timeouts partial per tier with legacy spellings", () => {
@@ -191,7 +192,7 @@ function threeConfigLayersPart17() {
       noProgressMs: 7000,
       abortMs: 8000,
     });
-    fs.rmSync(root, { recursive: true, force: true });
+    removeTreeSync(root);
   });
 }
 
@@ -206,7 +207,7 @@ function threeConfigLayersPart18() {
     expect(toLimits(loadConfigs(root)).iterationUsd).toBeUndefined();
     fs.writeFileSync(runYaml, "limits: { iterations: 1, iterationUsd: 0 }\n");
     expect(() => loadConfigs(root)).toThrow(/iterationUsd/);
-    fs.rmSync(root, { recursive: true, force: true });
+    removeTreeSync(root);
   });
 
   it("maps limits.parkAmends and refuses a negative bound", () => {
@@ -217,7 +218,7 @@ function threeConfigLayersPart18() {
     expect(toLimits(loadConfigs(root)).parkAmends).toBe(2);
     fs.writeFileSync(runYaml, "limits: { iterations: 1, parkAmends: -1 }\n");
     expect(() => loadConfigs(root)).toThrow(/parkAmends/);
-    fs.rmSync(root, { recursive: true, force: true });
+    removeTreeSync(root);
   });
 }
 
@@ -252,7 +253,7 @@ function threeConfigLayersPart19() {
       "limits: { iterations: 1, iterationMinutes: 0 }\n",
     );
     expect(() => loadConfigs(root)).toThrow(/iterationMinutes/);
-    fs.rmSync(root, { recursive: true, force: true });
+    removeTreeSync(root);
   });
 }
 
@@ -269,7 +270,7 @@ function threeConfigLayersPart20() {
     const configs = loadConfigs(root);
     expect(configs.run.semaphores).toEqual([{ name: "all-turns", max: 3 }]);
     expect(configs.run.limits.overallSemaphore).toBe("all-turns");
-    fs.rmSync(root, { recursive: true, force: true });
+    removeTreeSync(root);
   });
 }
 
@@ -293,7 +294,7 @@ function threeConfigLayersPart21() {
     expect(alias.fallbacks).toEqual([
       { harness: "agent-c", model: "g", effort: "high", subscription: "ag" },
     ]);
-    fs.rmSync(root, { recursive: true, force: true });
+    removeTreeSync(root);
   });
 
   it("parses a fallback that names another alias and refuses a mixed tier", () => {
@@ -315,7 +316,7 @@ function threeConfigLayersPart21() {
     ]);
     fs.writeFileSync(runYaml, config("{ alias: backup, model: m }"));
     expect(() => loadConfigs(root)).toThrow(/fallbacks\.0/);
-    fs.rmSync(root, { recursive: true, force: true });
+    removeTreeSync(root);
   });
 }
 
@@ -326,7 +327,7 @@ function threeConfigLayersPart22() {
     expect(() => resolveGoalPaths(configs, root, "BadName")).toThrow(
       /kebab-case/,
     );
-    fs.rmSync(root, { recursive: true, force: true });
+    removeTreeSync(root);
   });
 
   it("allows gate format", () => {
@@ -356,7 +357,7 @@ function threeConfigLayersPart22() {
     expect(format1).toEqual({
       regex: [{ pattern: "^FAILED (?<rule>\\S+)$" }],
     });
-    fs.rmSync(root, { recursive: true, force: true });
+    removeTreeSync(root);
   });
 }
 
@@ -380,7 +381,7 @@ function threeConfigLayersPart23() {
     for (const refused of ["0.0001", "0", "1.0e+306", "1.0e+13", ".inf"]) {
       expect(() => loadRetry(refused)).toThrow(/infraRetrySeconds/);
     }
-    fs.rmSync(root, { recursive: true, force: true });
+    removeTreeSync(root);
   });
 }
 

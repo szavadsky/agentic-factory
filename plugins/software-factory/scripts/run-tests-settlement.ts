@@ -10,6 +10,7 @@
  */
 import fs from "node:fs";
 import path from "node:path";
+import { removeFileSync } from "../src/core/fs-retry.js";
 import type { SeamCleanupUnresolvedError } from "../src/core/seam-processes.js";
 
 /**
@@ -23,7 +24,7 @@ export function declaredSettlementPath(): string | undefined {
   if (!declared) return undefined;
   const record = path.resolve(declared);
   fs.mkdirSync(path.dirname(record), { recursive: true });
-  fs.rmSync(record, { force: true });
+  removeFileSync(record);
   return record;
 }
 

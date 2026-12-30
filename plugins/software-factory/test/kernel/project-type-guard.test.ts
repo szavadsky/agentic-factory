@@ -5,7 +5,7 @@ import { ConfigError, loadConfigs } from "../../src/kernel/config.js";
 import { validProjectTypes } from "../../src/kernel/project-types.js";
 import { loadPrompts } from "../../src/kernel/prompts.js";
 import { FIXTURE_PROCESS_DEFAULT } from "../helpers/fixture-process.js";
-import { makeTmp, removeTree } from "../helpers/tmp.js";
+import { disposeTree, makeTmp } from "../helpers/tmp.js";
 import { runValidate, validRunConfig, writeFile } from "../helpers/validate.js";
 
 let root: string;
@@ -15,7 +15,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
-  removeTree(root);
+  disposeTree(root);
 });
 
 describe("projectType guard", () => {

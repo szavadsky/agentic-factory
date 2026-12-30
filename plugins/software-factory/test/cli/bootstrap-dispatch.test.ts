@@ -11,6 +11,7 @@ import {
   stampNow,
   summarizeLog,
 } from "../../src/cli/commands/bootstrap-dispatch.js";
+import { removeFileSync, removeTreeSync } from "../../src/core/fs-retry.js";
 import {
   AGENTD_OK,
   AGENTD_RED,
@@ -67,7 +68,7 @@ describe("dispatch helpers", () => {
         finalText: "last",
       });
     } finally {
-      fs.rmSync(dir, { recursive: true, force: true });
+      removeTreeSync(dir);
     }
   });
 });
@@ -121,7 +122,7 @@ describe("dispatch logic", () => {
         // A crashed or externally cleaned run leaves the registration behind
         // with its directory gone; the next dispatch recreates the tree on the
         // same branch.
-        fs.rmSync(s.wt, { recursive: true, force: true });
+        removeTreeSync(s.wt);
         expect(
           s.repo.git(["worktree", "list", "--porcelain"]).stdout,
         ).toContain(s.wt);
@@ -204,7 +205,7 @@ describe("dispatch settings", () => {
         }),
       ).rejects.toThrow("FACTORY_DISPATCH_MODEL is not set");
     } finally {
-      fs.rmSync(root, { recursive: true, force: true });
+      removeTreeSync(root);
     }
   });
 });
@@ -239,7 +240,7 @@ describe("bootstrap-assignment template errors", () => {
   it("throws DispatchError when neither override nor built-in template exists", () => {
     const s = setup(AGENTD_OK);
     try {
-      fs.rmSync(
+      removeFileSync(
         path.join(
           s.repo.dir,
           "plugins/software-factory/prompts/top/messages/bootstrap-assignment.md",
@@ -419,7 +420,7 @@ describe("dispatch settings treat empty as unset", () => {
         }),
       ).rejects.toThrow("FACTORY_DISPATCH_MODEL is not set");
     } finally {
-      fs.rmSync(root, { recursive: true, force: true });
+      removeTreeSync(root);
     }
   });
 });

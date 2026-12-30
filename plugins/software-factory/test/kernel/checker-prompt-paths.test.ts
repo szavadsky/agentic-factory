@@ -1,6 +1,7 @@
 import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
+import { retryFsSync } from "../../src/core/fs-retry.js";
 import {
   FakeHarness,
   type FakeTurnHandler,
@@ -25,7 +26,7 @@ import {
   sagaGoal,
 } from "./epic-drain-helpers.js";
 import { task } from "./helpers.js";
-import { runDispatchScenario } from "./scenario-helpers.js";
+import { promptWithFolder } from "./launch-folder-helpers.js";
 import {
   cleanupFlowRepo,
   makeRuntime,
@@ -33,8 +34,8 @@ import {
   whenTurn,
   writeTask,
 } from "./s2-helpers.js";
+import { runDispatchScenario } from "./scenario-helpers.js";
 import { outcome } from "./test-env.js";
-import { promptWithFolder } from "./launch-folder-helpers.js";
 
 const ALIASES = {
   architect: { harness: "fake", model: "fake-architect" },
@@ -314,7 +315,7 @@ describe("plan-check prompt paths", () => {
           "schemas",
           "task.schema.json",
         );
-        fs.unlinkSync(schemaPath);
+        retryFsSync(() => fs.unlinkSync(schemaPath));
       });
       try {
         expect(pm.prompt).toContain(schemaPath);
@@ -336,7 +337,7 @@ describe("plan-check prompt paths", () => {
         // Deleting the run file before a fresh boundary trips config reload
         // (alias-less bundle) before any turn runs, so replaying capture on the
         // real PM request isolates existence at turn time for this path.
-        fs.unlinkSync(runConfigPath);
+        retryFsSync(() => fs.unlinkSync(runConfigPath));
         const replay: Captured = { prompt: "", missing: [] };
         capturePrompt(pm.req!, replay);
         expect(replay.missing).toContain(runConfigPath);

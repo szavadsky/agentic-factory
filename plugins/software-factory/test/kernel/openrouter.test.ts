@@ -1,16 +1,17 @@
 import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
-import { makeTmp } from "../helpers/tmp.js";
+import { removeTreeSync } from "../../src/core/fs-retry.js";
 import {
   loadPriceTable,
-  parseOpenRouterModels,
   PRICE_CACHE_TTL_MS,
+  parseOpenRouterModels,
   readCachedPriceTable,
   readPriceCache,
   writePriceCache,
 } from "../../src/kernel/openrouter.js";
 import { priceUsage } from "../../src/kernel/pricing.js";
+import { makeTmp } from "../helpers/tmp.js";
 
 function payload(models: Array<Record<string, unknown>>): unknown {
   return { data: models };
@@ -144,7 +145,7 @@ function registerPriceCacheLoadingPart1(): void {
       expect(Date.parse(cached.fetchedAt)).toBeLessThanOrEqual(Date.now());
       expect(cached.prices["vendor/mini-flash"]?.input).toBeCloseTo(0.0507, 10);
     } finally {
-      fs.rmSync(path.dirname(cachePath), { recursive: true, force: true });
+      removeTreeSync(path.dirname(cachePath));
     }
   });
 }
@@ -169,7 +170,7 @@ function registerPriceCacheLoadingPart2(): void {
       });
       expect(table["vendor/mini-flash"]?.input).toBeCloseTo(0.0507, 10);
     } finally {
-      fs.rmSync(path.dirname(cachePath), { recursive: true, force: true });
+      removeTreeSync(path.dirname(cachePath));
     }
   });
 }
@@ -228,7 +229,7 @@ function registerPriceCacheLoadingPart3(): void {
       expect(offline["vendor/mini-flash"]).toEqual(stale);
     } finally {
       for (const cachePath of [refreshedPath, offlinePath]) {
-        fs.rmSync(path.dirname(cachePath), { recursive: true, force: true });
+        removeTreeSync(path.dirname(cachePath));
       }
     }
   });
@@ -247,7 +248,7 @@ function registerPriceCacheLoadingPart4(): void {
       expect(table).toEqual({});
       expect(fs.existsSync(cachePath)).toBe(false);
     } finally {
-      fs.rmSync(path.dirname(cachePath), { recursive: true, force: true });
+      removeTreeSync(path.dirname(cachePath));
     }
   });
 
@@ -273,7 +274,7 @@ function registerPriceCacheLoadingPart4(): void {
       });
       expect(fetched["vendor/mini-flash"]?.input).toBeCloseTo(0.0507, 10);
     } finally {
-      fs.rmSync(path.dirname(cachePath), { recursive: true, force: true });
+      removeTreeSync(path.dirname(cachePath));
     }
   });
 }
@@ -310,7 +311,7 @@ function registerPriceCacheLoadingPart5(): void {
       expect(backedOff).toEqual({});
       expect(calls).toBe(1);
     } finally {
-      fs.rmSync(path.dirname(cachePath), { recursive: true, force: true });
+      removeTreeSync(path.dirname(cachePath));
     }
   });
 
@@ -340,7 +341,7 @@ function registerPriceCacheLoadingPart5(): void {
       expect(fetched["vendor/mini-flash"]?.input).toBeCloseTo(0.0507, 10);
       expect(calls).toBe(2);
     } finally {
-      fs.rmSync(path.dirname(cachePath), { recursive: true, force: true });
+      removeTreeSync(path.dirname(cachePath));
     }
   });
 
@@ -366,7 +367,7 @@ function registerPriceCacheLoadingPart5(): void {
       expect(table["vendor/mini-flash"]?.input).toBeCloseTo(0.0507, 10);
       expect(calls).toBe(0);
     } finally {
-      fs.rmSync(path.dirname(cachePath), { recursive: true, force: true });
+      removeTreeSync(path.dirname(cachePath));
     }
   });
 }

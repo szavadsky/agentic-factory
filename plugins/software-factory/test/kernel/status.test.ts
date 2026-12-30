@@ -2,6 +2,7 @@ import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
 import { statusGoal } from "../../src/cli/commands.js";
+import { removeTreeSync } from "../../src/core/fs-retry.js";
 import { fakeTurnResult } from "../../src/harness/fake/index.js";
 import { derive } from "../../src/kernel/derive.js";
 import {
@@ -170,7 +171,7 @@ describe("status tasks and distance", () => {
       expect(text.endsWith("\n")).toBe(true);
       expect(JSON.parse(text)).toEqual(status);
     } finally {
-      fs.rmSync(root, { recursive: true, force: true });
+      removeTreeSync(root);
     }
   });
 });
@@ -220,7 +221,7 @@ describe("status concerns and metrics", () => {
       });
       expect(status.work.byModel.fake!.edits).toBe(2);
     } finally {
-      fs.rmSync(root, { recursive: true, force: true });
+      removeTreeSync(root);
     }
   });
 });
@@ -251,7 +252,7 @@ describe("status file", () => {
         `${file} is not valid JSON`,
       );
     } finally {
-      fs.rmSync(root, { recursive: true, force: true });
+      removeTreeSync(root);
     }
   });
 });
@@ -285,7 +286,7 @@ describe("status delivery rows", () => {
         { slug: "Steering", line: 4, planned: [], tbd: "no plan yet" },
       ]);
     } finally {
-      fs.rmSync(root, { recursive: true, force: true });
+      removeTreeSync(root);
     }
   });
 });

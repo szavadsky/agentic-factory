@@ -1,6 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
+import { removeFileSync, removeTreeSync } from "../src/core/fs-retry.js";
 import { GitError, git } from "../src/core/git/exec.js";
 import { makeTmpPath } from "./helpers/tmp.js";
 import { createTmpRepo, type TmpRepo } from "./helpers/tmp-repo.js";
@@ -71,8 +72,8 @@ function registerHardenedGitExecution27Part1(): void {
         expect(res.code).not.toBe(0);
         expect(res.stderr).toContain("timed out");
       } finally {
-        fs.rmSync(work, { recursive: true, force: true });
-        fs.rmSync(bare, { recursive: true, force: true });
+        removeTreeSync(work);
+        removeTreeSync(bare);
       }
     },
   );
@@ -108,7 +109,7 @@ function registerHardenedGitExecution27Part2(): void {
       ]);
       expect(logRes.stdout).toBe("Software Factory <factory@local>");
     } finally {
-      fs.rmSync(unconfiguredDir, { recursive: true, force: true });
+      removeTreeSync(unconfiguredDir);
     }
   });
 }
@@ -127,7 +128,7 @@ function registerHardenedGitExecution27Part3(): void {
       const logRes = await git(repo.dir, ["log", "-1", "--pretty=%s"]);
       expect(logRes.stdout).toBe("hook bypass");
     } finally {
-      fs.rmSync(hookPath, { force: true });
+      removeFileSync(hookPath);
     }
   });
 

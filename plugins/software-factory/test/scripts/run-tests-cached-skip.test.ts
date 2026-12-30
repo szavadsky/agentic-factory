@@ -5,7 +5,7 @@ import path from "node:path";
 import { parseJunit } from "../../src/core/checks/junit.js";
 import { linkDir } from "../helpers/dir-link.js";
 import { copyRunner } from "../helpers/run-tests-cached-fixture.js";
-import { makeTmp, removeTree } from "../helpers/tmp.js";
+import { disposeTree, makeTmp } from "../helpers/tmp.js";
 
 const WRAPPER = path.join("scripts", "run-tests-cached.ts");
 const PACKAGE = path.resolve(import.meta.dir, "../..");
@@ -265,7 +265,7 @@ describe("run-tests-cached with a CI/CD skip list", () => {
       expect(directEmpty.output).toContain("empty suite");
       expect(fs.existsSync(directJunit)).toBe(false);
     } finally {
-      removeTree(dir);
+      disposeTree(dir);
     }
   });
 });

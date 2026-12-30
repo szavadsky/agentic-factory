@@ -2,6 +2,7 @@ import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
 import { validateFile } from "../../src/cli/commands/validate.js";
+import { removeTreeSync } from "../../src/core/fs-retry.js";
 import { FakeHarness } from "../../src/harness/fake/index.js";
 import { contextPackRelPath } from "../../src/kernel/context-pack.js";
 import { runFront } from "../../src/kernel/front.js";
@@ -20,9 +21,9 @@ import {
 import { makeTmp } from "../helpers/tmp.js";
 import {
   biggerFront,
-  INFRA_STEP,
   DISCOVERED,
   emptyState,
+  INFRA_STEP,
   packText,
   runBiggerFront,
 } from "./infra-fixtures.js";
@@ -117,7 +118,7 @@ describe("infra.yaml schema", () => {
       expect(findings).toHaveLength(1);
       expect(findings[0]).toContain("status");
     } finally {
-      fs.rmSync(dir, { recursive: true, force: true });
+      removeTreeSync(dir);
     }
   });
 });

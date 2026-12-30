@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it } from "bun:test";
-import fs from "node:fs";
+import { removeTreeSync } from "../../src/core/fs-retry.js";
 import {
   type DashboardFixture,
   fetchJson,
@@ -18,7 +18,7 @@ beforeAll(async () => {
 
 afterAll(async () => {
   await running?.handle.stop();
-  if (fixture) fs.rmSync(fixture.root, { recursive: true, force: true });
+  if (fixture) removeTreeSync(fixture.root);
 });
 
 describe("dashboard read-only API lists", () => {

@@ -1,6 +1,7 @@
 import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
+import { removeTreeSync } from "../../src/core/fs-retry.js";
 import { FakeHarness } from "../../src/harness/fake/index.js";
 import { writeLaunchDigest } from "../../src/kernel/digest.js";
 import { writePriceCache } from "../../src/kernel/openrouter.js";
@@ -170,7 +171,7 @@ describe("digest record scope", () => {
       expect(digest).not.toContain("current-alias");
       expect(digest).not.toContain("implementer-pending");
     } finally {
-      fs.rmSync(root, { recursive: true, force: true });
+      removeTreeSync(root);
     }
   });
 
@@ -203,7 +204,7 @@ describe("digest record scope", () => {
         await writeLaunchDigest(runtime, 2, await runtime.store.listRecords()),
       ).toBeNull();
     } finally {
-      fs.rmSync(root, { recursive: true, force: true });
+      removeTreeSync(root);
     }
   });
 });

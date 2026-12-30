@@ -4,6 +4,7 @@
  */
 import fs from "node:fs";
 import path from "node:path";
+import { removeTreeSync } from "../core/fs-retry.js";
 import { makeLaunchScratchDir } from "../core/launch-scratch.js";
 import { LEASE_PRIORITY_ENV } from "../core/lease-priority.js";
 import { hostOs } from "../core/os/index.js";
@@ -31,14 +32,14 @@ import {
   targetFileIdentity,
 } from "./dev-cicd-ledger.js";
 import type {
-  ConfirmationDeadline,
   ConcernRecovery,
+  ConfirmationDeadline,
   DevPipelineError,
 } from "./dev-cicd-types.js";
 import type { GateFailureIdentity } from "./gate-identity-ledger.js";
 import { REPAIR_LEASE_PRIORITY } from "./next.js";
-import type { GateConfig, KernelRuntime, OpenDevCicdConcern } from "./types.js";
 import type { CicdConcernKind } from "./types/outcome.js";
+import type { GateConfig, KernelRuntime, OpenDevCicdConcern } from "./types.js";
 
 /** Re-runs of a named flaky file before its red is judged real. */
 const NAMED_RERUN_ATTEMPTS = 2;
@@ -484,6 +485,6 @@ async function runFocusedTests(
       detail: failureDetail(result),
     };
   } finally {
-    fs.rmSync(tmp, { recursive: true, force: true });
+    removeTreeSync(tmp);
   }
 }

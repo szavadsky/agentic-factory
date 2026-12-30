@@ -1,14 +1,15 @@
 import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
-import { makeTmp } from "../helpers/tmp.js";
-import { usage } from "../helpers/usage.js";
 import yaml from "yaml";
+import { removeTreeSync } from "../../src/core/fs-retry.js";
 import { derive } from "../../src/kernel/derive.js";
 import { type GoalMetrics, writeMetrics } from "../../src/kernel/metrics.js";
 import type { PriceTable } from "../../src/kernel/pricing.js";
 import { createFolderStore } from "../../src/kernel/store.js";
 import { writeIterationSummary } from "../../src/kernel/summary.js";
+import { makeTmp } from "../helpers/tmp.js";
+import { usage } from "../helpers/usage.js";
 import { rec, script, task } from "./helpers.js";
 
 const TABLE: PriceTable = {
@@ -294,7 +295,7 @@ function registerPricedMetricsAndSummaryPart1(): void {
       const scope1 = await pricesPerRoleCostCountsUnpricedPart1(store);
       await pricesPerRoleCostCountsUnpricedPart2(store, scope1);
     } finally {
-      fs.rmSync(root, { recursive: true, force: true });
+      removeTreeSync(root);
     }
   });
 
@@ -305,7 +306,7 @@ function registerPricedMetricsAndSummaryPart1(): void {
       const scope1 = await countsHarnessZeroAbsentModelUsagePart1(store);
       await countsHarnessZeroAbsentModelUsagePart2(store, scope1);
     } finally {
-      fs.rmSync(root, { recursive: true, force: true });
+      removeTreeSync(root);
     }
   });
 }
@@ -360,7 +361,7 @@ function registerPricedMetricsAndSummaryPart2(): void {
         "- list-price estimate by role: architect $4.0000; implementer $0.0000; reviewer unknown (1 unpriced turn)",
       );
     } finally {
-      fs.rmSync(root, { recursive: true, force: true });
+      removeTreeSync(root);
     }
   });
 }
@@ -419,7 +420,7 @@ function registerPricedMetricsAndSummaryPart3(): void {
       );
       expect(text).not.toContain("- harness-reported cost: $0.0000");
     } finally {
-      fs.rmSync(root, { recursive: true, force: true });
+      removeTreeSync(root);
     }
   });
 }
@@ -432,7 +433,7 @@ function registerPricedMetricsAndSummaryPart4(): void {
       const scope1 = await pricesEveryReportedAttemptOncePart1(store);
       await pricesEveryReportedAttemptOncePart2(store, scope1);
     } finally {
-      fs.rmSync(root, { recursive: true, force: true });
+      removeTreeSync(root);
     }
   });
 }

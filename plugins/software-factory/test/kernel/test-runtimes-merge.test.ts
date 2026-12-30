@@ -2,6 +2,7 @@ import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
 import type { CTRFReport } from "ctrf";
+import { removeTreeSync } from "../../src/core/fs-retry.js";
 import { FakeHarness, fakeTurnResult } from "../../src/harness/fake/index.js";
 import {
   PACK_SECTIONS,
@@ -255,7 +256,7 @@ describe("merged fixture runtime retention", () => {
       expect(fallbackPack).toContain("- current: not recorded");
     } finally {
       cleanupFlowRepo(repo);
-      fs.rmSync(baseWork, { recursive: true, force: true });
+      removeTreeSync(baseWork);
     }
   });
 });

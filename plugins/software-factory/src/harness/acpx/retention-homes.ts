@@ -3,6 +3,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { isENOENT } from "../../core/fs.js";
+import { removeTree } from "../../core/fs-retry.js";
 
 async function storeIsEmpty(
   sessionsDir: string,
@@ -65,7 +66,7 @@ export async function pruneFactoryAcpxHomes(
       continue;
     }
     try {
-      await fs.promises.rm(home, { recursive: true, force: true });
+      await removeTree(home);
     } catch (err) {
       if (!isENOENT(err)) options.fail(home, err);
       continue;

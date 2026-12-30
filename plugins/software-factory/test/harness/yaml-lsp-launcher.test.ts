@@ -1,9 +1,10 @@
 import { describe, expect, it } from "bun:test";
-import type { Subprocess } from "bun";
 import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import zlib from "node:zlib";
+import type { Subprocess } from "bun";
+import { removeTreeSync } from "../../src/core/fs-retry.js";
 import { resolveYamlLspLaunch } from "../../src/harness/lsp/yaml-server.js";
 import { makeTmp } from "../helpers/tmp.js";
 
@@ -192,7 +193,7 @@ describe("portable YAML LSP launcher", () => {
         args: [bin, "--stdio"],
       });
     } finally {
-      fs.rmSync(root, { recursive: true, force: true });
+      removeTreeSync(root);
     }
   });
 
@@ -217,7 +218,7 @@ describe("portable YAML LSP launcher", () => {
         args: ["--stdio"],
       });
     } finally {
-      fs.rmSync(root, { recursive: true, force: true });
+      removeTreeSync(root);
     }
   });
 
@@ -230,7 +231,7 @@ describe("portable YAML LSP launcher", () => {
         args: ["x", "--bun", SPEC, "--stdio"],
       });
     } finally {
-      fs.rmSync(root, { recursive: true, force: true });
+      removeTreeSync(root);
     }
   });
 
@@ -259,7 +260,7 @@ describe("portable YAML LSP launcher", () => {
       expect(code).toBe(0);
       expect(JSON.parse(out)).toEqual({ argv: ["--stdio"] });
     } finally {
-      fs.rmSync(root, { recursive: true, force: true });
+      removeTreeSync(root);
     }
   });
 
@@ -394,7 +395,7 @@ describe("portable YAML LSP launcher", () => {
         proc.kill();
       }
       server.stop(true);
-      fs.rmSync(root, { recursive: true, force: true });
+      removeTreeSync(root);
     }
   });
 });

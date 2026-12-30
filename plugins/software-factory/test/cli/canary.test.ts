@@ -4,6 +4,7 @@ import os from "node:os";
 import path from "node:path";
 import yaml from "yaml";
 import { dispatch } from "../../src/cli/dispatch.js";
+import { removeTreeSync } from "../../src/core/fs-retry.js";
 import { setLogLevel } from "../../src/core/logger.js";
 import { SCRATCH_OWNER_FILE } from "../../src/core/scratch-owner.js";
 import { FakeHarness, fakeTurnResult } from "../../src/harness/fake/index.js";
@@ -462,8 +463,8 @@ function registerCanaryCleanup(): void {
       const spy = spyOn(fs, "rmSync").mockImplementation(
         (target: fs.PathLike, options?: fs.RmOptions) => {
           if (root && target === root) {
-            throw Object.assign(new Error("EBUSY: resource busy or locked"), {
-              code: "EBUSY",
+            throw Object.assign(new Error("EIO: i/o error"), {
+              code: "EIO",
             });
           }
           return originalRmSync(target, options);
@@ -482,8 +483,7 @@ function registerCanaryCleanup(): void {
         expect(result.err).not.toContain("canary left");
       } finally {
         spy.mockRestore();
-        if (root !== undefined)
-          fs.rmSync(root, { recursive: true, force: true });
+        if (root !== undefined) removeTreeSync(root);
       }
     } finally {
       repo.cleanup();

@@ -1,7 +1,6 @@
 import { describe, expect, it } from "bun:test";
-import fs from "node:fs";
 import path from "node:path";
-import { makeTmp } from "../helpers/tmp.js";
+import { removeTreeSync } from "../../src/core/fs-retry.js";
 import { Repo } from "../../src/core/git/repo.js";
 import { FakeHarness, fakeTurnResult } from "../../src/harness/fake/index.js";
 import { runAgentTurn } from "../../src/kernel/agent.js";
@@ -17,6 +16,7 @@ import type {
   RepoConfig,
   RunConfig,
 } from "../../src/kernel/types.js";
+import { makeTmp } from "../helpers/tmp.js";
 import { TEST_ARCHITECTURE, TEST_BOUNDARY } from "./helpers.js";
 
 const PRICES: PriceTable = {
@@ -152,7 +152,7 @@ async function writesPricedCostListPriceIntoEveryPart3(
     expect(result.record.usage?.harnessCostUsd).toBe(0);
     expect(result.record.attempts?.[0]?.usage.costUsd).toBeCloseTo(4, 10);
   } finally {
-    fs.rmSync(root, { recursive: true, force: true });
+    removeTreeSync(root);
   }
 }
 

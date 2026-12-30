@@ -2,6 +2,7 @@
 
 import fs from "node:fs";
 import path from "node:path";
+import { removeFileSync, renameSyncWithRetry } from "../core/fs-retry.js";
 import {
   appendExcludeLine,
   isGitIgnored,
@@ -105,9 +106,9 @@ export async function writeRedirectPage(
   const html = renderRedirectHtml(input);
   try {
     fs.writeFileSync(tmp, html, { encoding: "utf8", mode: 0o600 });
-    fs.renameSync(tmp, target);
+    renameSyncWithRetry(tmp, target);
   } catch (err) {
-    fs.rmSync(tmp, { force: true });
+    removeFileSync(tmp);
     throw err;
   }
   return target;

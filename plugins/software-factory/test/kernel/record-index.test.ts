@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, spyOn } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
-import { makeTmp } from "../helpers/tmp.js";
+import { removeTreeSync } from "../../src/core/fs-retry.js";
 import { writeYamlAtomic } from "../../src/core/records/io.js";
 import { derive } from "../../src/kernel/derive.js";
 import {
@@ -16,6 +16,7 @@ import type {
   StepRecord,
   TaskFile,
 } from "../../src/kernel/types.js";
+import { makeTmp } from "../helpers/tmp.js";
 import { task } from "./helpers.js";
 
 const STEPS = ["implement", "checks", "review", "merge"] as const;
@@ -167,7 +168,7 @@ describe("record index", () => {
   });
 
   afterEach(() => {
-    fs.rmSync(goalDir, { recursive: true, force: true });
+    removeTreeSync(goalDir);
   });
   registerRecordIndexPart1();
   registerRecordIndexPart2();

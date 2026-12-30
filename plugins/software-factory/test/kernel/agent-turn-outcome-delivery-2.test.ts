@@ -1,6 +1,6 @@
 import { describe, expect, it } from "bun:test";
-import fs from "node:fs";
 import path from "node:path";
+import { removeTreeSync } from "../../src/core/fs-retry.js";
 import { FakeHarness, fakeTurnResult } from "../../src/harness/fake/index.js";
 import { runAgentTurn } from "../../src/kernel/agent.js";
 import { boundaryTarget, resolveTurn } from "../../src/kernel/flow-context.js";
@@ -181,7 +181,7 @@ function registerAgentTurnOutcomeDeliveryPart6(): void {
       noProgressMs: 7,
       abortMs: 9,
     });
-    fs.rmSync(root, { recursive: true, force: true });
+    removeTreeSync(root);
   });
 }
 
@@ -236,7 +236,7 @@ function registerDeliveryGuardPart1(): void {
       expect(result.outcome?.status).toBe("failed");
       expect(result.outcome?.summary).toContain("verdict is required");
     } finally {
-      fs.rmSync(root, { recursive: true, force: true });
+      removeTreeSync(root);
     }
   });
 }
@@ -285,7 +285,7 @@ function registerDeliveryGuardPart2(): void {
         'verdict "changes" is not available on the last review call',
       );
     } finally {
-      fs.rmSync(root, { recursive: true, force: true });
+      removeTreeSync(root);
     }
   });
 }
@@ -297,7 +297,7 @@ function registerDeliveryGuardPart3(): void {
       await resolvesDebtClosedIdAgainstRecordsPart1(runtime, fake, root);
       await resolvesDebtClosedIdAgainstRecordsPart2(runtime, fake, root);
     } finally {
-      fs.rmSync(root, { recursive: true, force: true });
+      removeTreeSync(root);
     }
   });
 }
@@ -346,7 +346,7 @@ function registerDeliveryGuardPart4(): void {
       );
       expect(repaired.outcome?.summary).toBe("repaired");
     } finally {
-      fs.rmSync(root, { recursive: true, force: true });
+      removeTreeSync(root);
     }
   });
 }

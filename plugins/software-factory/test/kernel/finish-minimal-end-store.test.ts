@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, spyOn } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
+import { removeTreeSync } from "../../src/core/fs-retry.js";
 import { logger } from "../../src/core/logger.js";
 import { readYaml, writeYamlAtomic } from "../../src/core/records/io.js";
 import { FakeHarness } from "../../src/harness/fake/index.js";
@@ -30,7 +31,7 @@ function tmpDir(prefix = "factory-finish-minimal-"): string {
 
 afterEach(() => {
   while (dirs.length > 0) {
-    fs.rmSync(dirs.pop()!, { recursive: true, force: true });
+    removeTreeSync(dirs.pop()!);
   }
 });
 

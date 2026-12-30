@@ -1,8 +1,9 @@
 import fs from "node:fs";
 import path from "node:path";
+import { removeTreeSync } from "../src/core/fs-retry.js";
 import {
-  scratchVerdict,
   type ScratchLiveness,
+  scratchVerdict,
 } from "../src/core/scratch-owner.js";
 
 /**
@@ -59,12 +60,7 @@ export function evictStaleTmp(
     }
     if (verdict.verdict !== "abandoned") continue;
     try {
-      fs.rmSync(full, {
-        recursive: true,
-        force: true,
-        maxRetries: 8,
-        retryDelay: 50,
-      });
+      removeTreeSync(full);
     } catch {
       failed = true;
     }

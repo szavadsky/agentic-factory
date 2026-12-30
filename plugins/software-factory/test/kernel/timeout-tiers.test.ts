@@ -1,6 +1,7 @@
 import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
+import { removeTreeSync } from "../../src/core/fs-retry.js";
 import { timeoutTierDetails } from "../../src/harness/types.js";
 import { tierTimeoutStop } from "../../src/kernel/agent/turn-timeout.js";
 import { loadConfigs } from "../../src/kernel/config.js";
@@ -172,6 +173,6 @@ describe("three-tier timeouts", () => {
     const step = configs.process.flows.custom!.steps[0]!;
     expect(step.timeouts).toEqual({ noProgressMs: 7000 });
     expect(configs.run.limits.timeouts).toEqual({ abortMs: 9000 });
-    fs.rmSync(root, { recursive: true, force: true });
+    removeTreeSync(root);
   });
 });

@@ -3,6 +3,7 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { removeTreeSync } from "../../src/core/fs-retry.js";
 
 export const FACTORY_BIN = path.resolve(
   import.meta.dir,
@@ -63,6 +64,6 @@ export async function cleanupLeaseTest(
     }
   }
   while (tempDirs.length > 0) {
-    fs.rmSync(tempDirs.pop()!, { recursive: true, force: true });
+    removeTreeSync(tempDirs.pop()!);
   }
 }

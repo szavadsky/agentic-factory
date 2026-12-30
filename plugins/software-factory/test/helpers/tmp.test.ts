@@ -2,14 +2,15 @@ import { describe, expect, spyOn, test } from "bun:test";
 import { spawn, spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
+import { removeTreeSync } from "../../src/core/fs-retry.js";
 import { hostOs } from "../../src/core/os/index.js";
 import {
   SCRATCH_OWNER_FILE,
   type ScratchOwner,
 } from "../../src/core/scratch-owner.js";
 import { waitDead } from "./process.js";
-import { makeTmp, makeTmpPath, removeStubTree, tmpBase } from "./tmp.js";
 import { STUB_OWNERS, type StubOwner } from "./stub-owner.js";
+import { makeTmp, makeTmpPath, removeStubTree, tmpBase } from "./tmp.js";
 
 const PACKAGE_ROOT = path.resolve(import.meta.dir, "../..");
 const TMP_MODULE = path.join(import.meta.dir, "tmp.ts");
@@ -218,7 +219,7 @@ describe("removeStubTree", () => {
       expect(() => process.kill(holder.pid, 0)).not.toThrow();
     } finally {
       holder.stop();
-      fs.rmSync(dir, { recursive: true, force: true });
+      removeTreeSync(dir);
     }
   });
 
@@ -236,7 +237,7 @@ describe("removeStubTree", () => {
     } finally {
       startTime.mockRestore();
       holder.stop();
-      fs.rmSync(dir, { recursive: true, force: true });
+      removeTreeSync(dir);
     }
   });
 
@@ -258,7 +259,7 @@ describe("removeStubTree", () => {
     } finally {
       kill.mockRestore();
       holder.stop();
-      fs.rmSync(dir, { recursive: true, force: true });
+      removeTreeSync(dir);
     }
   });
 

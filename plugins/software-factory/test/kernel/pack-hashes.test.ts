@@ -1,6 +1,7 @@
 import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
+import { removeTreeSync } from "../../src/core/fs-retry.js";
 import { FakeHarness, fakeTurnResult } from "../../src/harness/fake/index.js";
 import { recordedGoalStart } from "../../src/kernel/baseline.js";
 import { runBoundary } from "../../src/kernel/boundary.js";
@@ -158,7 +159,7 @@ describe("recorded iteration head", () => {
       );
     } finally {
       console.warn = original;
-      fs.rmSync(goalDir, { recursive: true, force: true });
+      removeTreeSync(goalDir);
     }
   });
 });
@@ -183,7 +184,7 @@ describe("recorded pack hashes", () => {
         lastIterationHash: LAST_ITERATION,
       });
     } finally {
-      fs.rmSync(goalDir, { recursive: true, force: true });
+      removeTreeSync(goalDir);
     }
   });
 
@@ -195,7 +196,7 @@ describe("recorded pack hashes", () => {
         lastIterationHash: undefined,
       });
     } finally {
-      fs.rmSync(goalDir, { recursive: true, force: true });
+      removeTreeSync(goalDir);
     }
   });
 
@@ -207,7 +208,7 @@ describe("recorded pack hashes", () => {
         lastIterationHash: GOAL_START,
       });
     } finally {
-      fs.rmSync(goalDir, { recursive: true, force: true });
+      removeTreeSync(goalDir);
     }
   });
 });

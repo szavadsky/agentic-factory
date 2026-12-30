@@ -3,6 +3,7 @@ import fs from "node:fs";
 import path from "node:path";
 import yaml from "yaml";
 import { validateFile } from "../../src/cli/commands/validate.js";
+import { removeTreeSync } from "../../src/core/fs-retry.js";
 import { logger } from "../../src/core/logger.js";
 import { shellQuote } from "../../src/core/shell-quote.js";
 import {
@@ -18,8 +19,8 @@ import type { KernelRuntime, State } from "../../src/kernel/types.js";
 import { noBound } from "../helpers/consult-bound.js";
 import { makeTmp } from "../helpers/tmp.js";
 import { task } from "./helpers.js";
-import { promptWithFolder } from "./launch-folder-helpers.js";
 import { fakeSession, scriptBiggerFront } from "./infra-turn-helpers.js";
+import { promptWithFolder } from "./launch-folder-helpers.js";
 import {
   cleanupFlowRepo,
   makeRuntime,
@@ -28,7 +29,7 @@ import {
   writeTask,
 } from "./s2-helpers.js";
 import { runDispatchScenario } from "./scenario-helpers.js";
-import { outcome, integrated } from "./test-env.js";
+import { integrated, outcome } from "./test-env.js";
 
 const INFRA_INGESTION = {
   ingestion: [
@@ -423,7 +424,7 @@ function testSingleTimeoutFlake() {
         },
       });
     } finally {
-      fs.rmSync(probeDir, { recursive: true, force: true });
+      removeTreeSync(probeDir);
     }
   });
 }

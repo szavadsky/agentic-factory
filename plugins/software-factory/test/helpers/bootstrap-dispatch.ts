@@ -1,8 +1,9 @@
 import fs from "node:fs";
 import path from "node:path";
-import { dispatchAssignment } from "../../src/cli/commands/bootstrap-dispatch.js";
-import { linkDir } from "./dir-link.js";
 import { treeFile } from "../../scripts/tree-file.js";
+import { dispatchAssignment } from "../../src/cli/commands/bootstrap-dispatch.js";
+import { removeTreeSync } from "../../src/core/fs-retry.js";
+import { linkDir } from "./dir-link.js";
 import { writeStubExecutable } from "./stub-exe.js";
 import { makeTmp } from "./tmp.js";
 import { createTmpRepo, type TmpRepo } from "./tmp-repo.js";
@@ -128,10 +129,10 @@ export function setup(script: string): RunSetup {
 }
 
 export function cleanupRun(s: RunSetup): void {
-  fs.rmSync(s.wt, { recursive: true, force: true });
+  removeTreeSync(s.wt);
   s.repo.cleanup();
-  fs.rmSync(s.fakeBin, { recursive: true, force: true });
-  fs.rmSync(s.root, { recursive: true, force: true });
+  removeTreeSync(s.fakeBin);
+  removeTreeSync(s.root);
 }
 
 /** Runs one assignment, capturing the printed summary lines. */

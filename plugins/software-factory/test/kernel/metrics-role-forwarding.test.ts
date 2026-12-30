@@ -1,11 +1,11 @@
 import { describe, expect, it } from "bun:test";
-import fs from "node:fs";
 import path from "node:path";
-import { makeTmp } from "../helpers/tmp.js";
 import yaml from "yaml";
+import { removeTreeSync } from "../../src/core/fs-retry.js";
 import { type GoalMetrics, writeMetrics } from "../../src/kernel/metrics.js";
 import { createFolderStore } from "../../src/kernel/store.js";
 import type { StepRecord } from "../../src/kernel/types.js";
+import { makeTmp } from "../helpers/tmp.js";
 import { rec } from "./helpers.js";
 
 describe("metrics role forwarding", () => {
@@ -95,7 +95,7 @@ describe("metrics role forwarding", () => {
       expect(one.roles["acceptance"]).toBeUndefined();
       expect(one.roles["deep-review"]).toBeUndefined();
     } finally {
-      fs.rmSync(root, { recursive: true, force: true });
+      removeTreeSync(root);
     }
   });
 });

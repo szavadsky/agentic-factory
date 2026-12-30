@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
+import { removeTreeSync } from "../../src/core/fs-retry.js";
 import { writeYamlAtomic } from "../../src/core/records/io.js";
 import { createFolderStore } from "../../src/kernel/store.js";
 import { makeTmp } from "../helpers/tmp.js";
@@ -13,7 +14,7 @@ describe("record outcome paths", () => {
     goalDir = makeTmp("factory-store-outcome-");
   });
   afterEach(() => {
-    fs.rmSync(goalDir, { recursive: true, force: true });
+    removeTreeSync(goalDir);
   });
 
   it("keeps one outcome file per step and honors a declared path", async () => {

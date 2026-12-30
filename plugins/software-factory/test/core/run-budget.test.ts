@@ -1,6 +1,7 @@
 import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
+import { removeTreeSync } from "../../src/core/fs-retry.js";
 import {
   armRunDeadline,
   beginRunWait,
@@ -121,7 +122,7 @@ describe("shared wait log", () => {
       ].join("\n"),
     );
     expect(runWaitsMs(waits, 2_000)).toBe(1_200);
-    fs.rmSync(root, { recursive: true, force: true });
+    removeTreeSync(root);
   });
 
   it("records start and end events once when env names the log", () => {
@@ -198,7 +199,7 @@ describe("shared wait log", () => {
         child.kill();
         await child.exited;
       }
-      fs.rmSync(root, { recursive: true, force: true });
+      removeTreeSync(root);
     }
   });
 
@@ -238,7 +239,7 @@ describe("shared wait log", () => {
         child.kill("SIGKILL");
         await child.exited;
       }
-      fs.rmSync(root, { recursive: true, force: true });
+      removeTreeSync(root);
     }
   });
 
@@ -292,7 +293,7 @@ describe("shared wait log", () => {
         child.kill("SIGKILL");
         await child.exited;
       }
-      fs.rmSync(root, { recursive: true, force: true });
+      removeTreeSync(root);
     }
   });
 });

@@ -1,6 +1,7 @@
 import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
+import { removeTreeSync } from "../../src/core/fs-retry.js";
 import { hostOs } from "../../src/core/os/index.js";
 import { shellQuote } from "../../src/core/shell-quote.js";
 import { runDeclaredGate } from "../../src/kernel/gates.js";
@@ -63,7 +64,7 @@ describe("seam reap rule", () => {
         expect(survivors).toEqual([]);
       } finally {
         killGroupBestEffort(child);
-        fs.rmSync(dir, { recursive: true, force: true });
+        removeTreeSync(dir);
       }
     },
   );
@@ -87,7 +88,7 @@ describe("seam reap rule", () => {
       expect(await waitDead([child])).toEqual([]);
     } finally {
       killGroupBestEffort(child);
-      fs.rmSync(dir, { recursive: true, force: true });
+      removeTreeSync(dir);
     }
   });
 
@@ -126,7 +127,7 @@ describe("seam reap rule", () => {
       fs.writeFileSync(releaseFile, "");
       await running?.catch(() => undefined);
       cleanupOwned([member, child]);
-      fs.rmSync(dir, { recursive: true, force: true });
+      removeTreeSync(dir);
     }
   });
 
@@ -165,8 +166,8 @@ describe("seam reap rule", () => {
     } finally {
       cleanupOwned([leader, child]);
       await running?.catch(() => undefined);
-      fs.rmSync(outside, { recursive: true, force: true });
-      fs.rmSync(dir, { recursive: true, force: true });
+      removeTreeSync(outside);
+      removeTreeSync(dir);
     }
   });
 
@@ -209,8 +210,8 @@ describe("seam reap rule", () => {
         killGroupBestEffort(leader);
         killGroupBestEffort(child);
         await running?.catch(() => undefined);
-        fs.rmSync(outside, { recursive: true, force: true });
-        fs.rmSync(dir, { recursive: true, force: true });
+        removeTreeSync(outside);
+        removeTreeSync(dir);
       }
     },
   );

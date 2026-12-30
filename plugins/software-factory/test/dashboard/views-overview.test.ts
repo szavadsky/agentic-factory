@@ -1,11 +1,12 @@
 import { afterAll, beforeAll, describe, expect, it } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
+import { removeTreeSync } from "../../src/core/fs-retry.js";
 import { DASHBOARD_TOKEN_HEADER } from "../../src/dashboard/types.js";
+import { writeStatus } from "../../src/kernel/status.js";
+import { createFolderStore } from "../../src/kernel/store.js";
 import { offlinePrices } from "../helpers/price-source.js";
 import { makeTmp } from "../helpers/tmp.js";
-import { createFolderStore } from "../../src/kernel/store.js";
-import { writeStatus } from "../../src/kernel/status.js";
 import { task } from "../kernel/helpers.js";
 import {
   type DashboardFixture,
@@ -25,7 +26,7 @@ beforeAll(async () => {
 
 afterAll(async () => {
   await running?.handle.stop();
-  if (fixture) fs.rmSync(fixture.root, { recursive: true, force: true });
+  if (fixture) removeTreeSync(fixture.root);
 });
 
 describe("dashboard views, assets and retirement", () => {
@@ -185,7 +186,7 @@ describe("dashboard views, assets and retirement", () => {
       expect(fs.existsSync(path.join(goalDir, "dashboard.html"))).toBe(false);
       expect(fs.existsSync(path.join(goalDir, "vendor"))).toBe(false);
     } finally {
-      fs.rmSync(root, { recursive: true, force: true });
+      removeTreeSync(root);
     }
   });
 });

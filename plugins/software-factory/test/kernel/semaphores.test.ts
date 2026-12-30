@@ -2,6 +2,7 @@ import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { removeTreeSync } from "../../src/core/fs-retry.js";
 import { Semaphores } from "../../src/core/semaphores.js";
 import { shellQuote } from "../../src/core/shell-quote.js";
 import { GATE_CPUS_ENV } from "../../src/core/test-workers.js";
@@ -201,7 +202,7 @@ function registerGateTurnOverlap(): void {
       ]);
     } finally {
       cleanupFlowRepo(repo);
-      fs.rmSync(shared, { recursive: true, force: true });
+      removeTreeSync(shared);
     }
   });
 }
@@ -400,7 +401,7 @@ function registerGateAdmission(): void {
       expect(peak).toBe(2);
       expect([...shares]).toEqual([expectedCpus(2)]);
     } finally {
-      fs.rmSync(root, { recursive: true, force: true });
+      removeTreeSync(root);
     }
   });
 
@@ -427,7 +428,7 @@ function registerGateAdmission(): void {
       // its timer began; its command alone fits the wall.
       expect(wallSec).toBeGreaterThan(0.6);
     } finally {
-      fs.rmSync(root, { recursive: true, force: true });
+      removeTreeSync(root);
     }
   });
 
@@ -460,7 +461,7 @@ function registerGateAdmission(): void {
     } finally {
       if (saved === undefined) delete process.env[GATE_CPUS_ENV];
       else process.env[GATE_CPUS_ENV] = saved;
-      fs.rmSync(dir, { recursive: true, force: true });
+      removeTreeSync(dir);
     }
   });
 }

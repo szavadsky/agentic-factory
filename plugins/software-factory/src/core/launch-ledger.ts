@@ -22,6 +22,7 @@
 
 import fs from "node:fs";
 import { isENOENT } from "./fs.js";
+import { retryFsSync } from "./fs-retry.js";
 import {
   LaunchLedgerUnresolvedError,
   launchLedgerPathForLock,
@@ -57,7 +58,7 @@ const REAP_POLL_MS = 20;
  */
 function retireLaunchLedger(ledgerFile: string): void {
   try {
-    fs.unlinkSync(ledgerFile);
+    retryFsSync(() => fs.unlinkSync(ledgerFile));
   } catch (error) {
     if (isENOENT(error)) return;
     throw new LaunchLedgerUnresolvedError(

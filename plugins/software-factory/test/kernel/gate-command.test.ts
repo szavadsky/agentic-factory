@@ -1,13 +1,14 @@
 import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
+import { removeTreeSync } from "../../src/core/fs-retry.js";
 import { hostOs } from "../../src/core/os/index.js";
 import { runProcess } from "../../src/core/proc.js";
 import { shellQuote } from "../../src/core/shell-quote.js";
 import { runGateCommand } from "../../src/kernel/gate-command.js";
 import { isInfraCheck, runDeclaredGate } from "../../src/kernel/gates.js";
 import { waitDead } from "../helpers/process.js";
-import { makeTmp, removeTree } from "../helpers/tmp.js";
+import { disposeTree, makeTmp } from "../helpers/tmp.js";
 
 /** A gate scratch declaration; the test runs its command in each root. */
 const scratchGate = {
@@ -226,7 +227,7 @@ describe.skipIf(process.platform !== "win32")(
         expect(await processAlive(pid)).toBe(false);
       } finally {
         await removeHolder(pid, token);
-        removeTree(root);
+        disposeTree(root);
       }
     });
 
@@ -259,7 +260,7 @@ describe.skipIf(process.platform !== "win32")(
         expect(next.result.code).toBe(0);
       } finally {
         await removeHolder(pid, token);
-        removeTree(root);
+        disposeTree(root);
       }
     });
 
@@ -296,7 +297,7 @@ describe.skipIf(process.platform !== "win32")(
         expect(next.result.code).toBe(0);
       } finally {
         await removeHolder(pid, token);
-        removeTree(root);
+        disposeTree(root);
       }
     });
   },
@@ -328,7 +329,7 @@ describe("a gate refused by the shell-scratch preflight", () => {
 
       expect(fs.existsSync(path.join(root, "marker.txt"))).toBe(false);
     } finally {
-      fs.rmSync(root, { recursive: true, force: true });
+      removeTreeSync(root);
     }
   });
 });

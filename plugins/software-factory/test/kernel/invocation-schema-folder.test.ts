@@ -3,6 +3,7 @@ import fs from "node:fs";
 import path from "node:path";
 import Ajv2020 from "ajv/dist/2020.js";
 import { parse as parseYaml } from "yaml";
+import { removeFileSync, removeTreeSync } from "../../src/core/fs-retry.js";
 import { runProcess } from "../../src/core/proc.js";
 import { deliverableTargetsFor } from "../../src/kernel/agent/launch-folder-validation.js";
 import { defaultFieldDescriptions } from "../../src/kernel/field-descriptions.js";
@@ -96,7 +97,7 @@ describe("launch folder invocation schemas and deliverable validation", () => {
       const ok = await validate();
       expect(ok.code, ok.stderr + ok.stdout).toBe(0);
       const [file, text] = row.broken;
-      if (text === null) fs.rmSync(inGoal(file));
+      if (text === null) removeFileSync(inGoal(file));
       else fs.writeFileSync(inGoal(file), text);
       const broken = await validate();
       expect(broken.code).not.toBe(0);
@@ -124,7 +125,7 @@ describe("launch folder invocation schemas and deliverable validation", () => {
     expect(props(parsed).summary?.description).toContain(
       "REPO OVERLAY SUMMARY DESCRIPTION",
     );
-    fs.rmSync(session.schemasDir, { recursive: true, force: true });
+    removeTreeSync(session.schemasDir);
     session.render(large("BODY2"), { findings: large("BODY2") });
     expect(fs.existsSync(session.outcomeSchemaPath)).toBe(true);
   });

@@ -1,6 +1,7 @@
 import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
+import { removeTreeSync } from "../../src/core/fs-retry.js";
 import { commitAll } from "../../src/core/git/commit.js";
 import { FakeHarness, fakeTurnResult } from "../../src/harness/fake/index.js";
 import { mergeTask } from "../../src/kernel/integrate/merge-task.js";
@@ -8,6 +9,7 @@ import type { KernelRuntime, TaskFile } from "../../src/kernel/types.js";
 import { ensureTaskWorktree } from "../../src/kernel/worktree.js";
 import type { TmpRepo } from "../helpers/tmp-repo.js";
 import { task } from "./helpers.js";
+import { promptWithFolder } from "./launch-folder-helpers.js";
 import {
   commitOnBranch,
   commitWorktree,
@@ -20,8 +22,7 @@ import {
   taskStateOf,
 } from "./multirepo-landing-helpers.js";
 import { cleanupFlowRepo, runTaskSteps } from "./s2-helpers.js";
-import { outcome, integrated } from "./test-env.js";
-import { promptWithFolder } from "./launch-folder-helpers.js";
+import { integrated, outcome } from "./test-env.js";
 
 const MARKERS = "<<<<<<< ours\ntask\n=======\ngoal\n>>>>>>> theirs\n";
 
@@ -450,7 +451,7 @@ describe("multi-repo nested resolve prompts", () => {
       ).toBe("both");
     } finally {
       for (const repo of ws.projects) cleanupFlowRepo(repo);
-      fs.rmSync(ws.root, { recursive: true, force: true });
+      removeTreeSync(ws.root);
     }
   });
 

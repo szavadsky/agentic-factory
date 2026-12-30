@@ -1,6 +1,11 @@
 import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
+import { removeTree } from "../core/fs-retry.js";
+import { logger } from "../core/logger.js";
+import { writeYamlAtomic } from "../core/records/io.js";
+import { errorMessage } from "../core/text.js";
+import { pruneAcpxSessions } from "../harness/acpx/retention.js";
 import {
   type CacheTtl,
   type Caps,
@@ -9,13 +14,9 @@ import {
   portable,
   type SessionRef,
 } from "../harness/types.js";
-import { logger } from "../core/logger.js";
-import { errorMessage } from "../core/text.js";
-import { pruneAcpxSessions } from "../harness/acpx/retention.js";
-import { writeYamlAtomic } from "../core/records/io.js";
 import type { Steer } from "./mailbox.js";
-import type { KernelRuntime } from "./types.js";
 import type { LaunchSessions, LiveSteerSink } from "./sessions-types.js";
+import type { KernelRuntime } from "./types.js";
 
 function stamp(now: Date): string {
   return now.toISOString().replace(/[-:.]/g, "");
@@ -190,7 +191,7 @@ export async function pruneLaunchSessions(
   const removed: string[] = [];
   for (const name of names.slice(Math.max(1, keepRuns))) {
     const dir = path.join(goalRoot, name);
-    await fs.promises.rm(dir, { recursive: true, force: true });
+    await removeTree(dir);
     removed.push(dir);
   }
   return removed;

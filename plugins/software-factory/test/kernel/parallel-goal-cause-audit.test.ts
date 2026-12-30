@@ -1,6 +1,7 @@
 import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
+import { removeFileSync } from "../../src/core/fs-retry.js";
 import { FakeHarness, fakeTurnResult } from "../../src/harness/fake/index.js";
 import { drainAllows } from "../../src/kernel/dispatch-admit.js";
 import type {
@@ -64,7 +65,7 @@ function commitOnHead(
 ): void {
   const target = path.join(checkout, file);
   // An empty content removes the file: the red-head fixture loses its gated file.
-  if (content === "") fs.rmSync(target);
+  if (content === "") removeFileSync(target);
   else fs.writeFileSync(target, content, "utf8");
   repo.git(["add", "-A"], { cwd: checkout });
   repo.git(["commit", "-m", message], { cwd: checkout });

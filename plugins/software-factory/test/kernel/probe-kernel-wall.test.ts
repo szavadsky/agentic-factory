@@ -1,29 +1,30 @@
 import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
+import { removeTreeSync } from "../../src/core/fs-retry.js";
+import { acquireLease } from "../../src/core/lease-store.js";
+import {
+  beginRunWait,
+  RUN_WAITS_PATH_ENV,
+  runWaitsMs,
+} from "../../src/core/run-budget.js";
 import { AcpxHarness } from "../../src/harness/acpx/harness.js";
+import { SilenceProbe } from "../../src/harness/acpx/turn/silence.js";
+import {
+  AcpxTierBounds,
+  replyBoundMs,
+} from "../../src/harness/acpx/turn/tiers.js";
 import type {
   Harness,
   TurnRequest,
   TurnResult,
 } from "../../src/harness/types.js";
-import {
-  beginRunWait,
-  runWaitsMs,
-  RUN_WAITS_PATH_ENV,
-} from "../../src/core/run-budget.js";
-import { acquireLease } from "../../src/core/lease-store.js";
+import { zeroUsage } from "../../src/harness/usage.js";
 import { turnWithTimeout } from "../../src/kernel/agent/turn-timeout.js";
 import { trackHarnessTimeouts } from "../../src/kernel/flow-timeouts.js";
+import { createAcpxStub } from "../harness/acpx-stub.js";
 import { SPAWN_ALLOWANCE_MS } from "../helpers/host-latency.js";
 import { makeTmp } from "../helpers/tmp.js";
-import { createAcpxStub } from "../harness/acpx-stub.js";
-import {
-  AcpxTierBounds,
-  replyBoundMs,
-} from "../../src/harness/acpx/turn/tiers.js";
-import { SilenceProbe } from "../../src/harness/acpx/turn/silence.js";
-import { zeroUsage } from "../../src/harness/usage.js";
 
 async function cleanupStub(
   stub: ReturnType<typeof createAcpxStub>,
@@ -87,7 +88,7 @@ describe("probe kernel wall", () => {
       expect(elapsed).toBeGreaterThanOrEqual(600);
       expect(elapsed).toBeLessThan(5_000);
     } finally {
-      fs.rmSync(root, { recursive: true, force: true });
+      removeTreeSync(root);
     }
   });
 
@@ -228,7 +229,7 @@ describe("probe kernel wall", () => {
       });
       expect(elapsed).toBeLessThan(5_000);
     } finally {
-      fs.rmSync(root, { recursive: true, force: true });
+      removeTreeSync(root);
     }
   });
 
@@ -294,7 +295,7 @@ describe("probe kernel wall", () => {
       }
     } finally {
       await hold.release();
-      fs.rmSync(root, { recursive: true, force: true });
+      removeTreeSync(root);
     }
   });
 
@@ -343,7 +344,7 @@ describe("probe kernel wall", () => {
       expect(result.stop).toEqual({ kind: "done" });
       expect(tracker.timedOut()).toBe(false);
     } finally {
-      fs.rmSync(root, { recursive: true, force: true });
+      removeTreeSync(root);
     }
   });
 
@@ -376,7 +377,7 @@ describe("probe kernel wall", () => {
       expect(env[RUN_WAITS_PATH_ENV]).toBe(waitsPath);
     } finally {
       await cleanupStub(stub);
-      fs.rmSync(root, { recursive: true, force: true });
+      removeTreeSync(root);
     }
   });
 });
@@ -421,10 +422,9 @@ describe("declared wait wall bounds", () => {
       expect(elapsed).toBeGreaterThanOrEqual(900);
       expect(elapsed).toBeLessThan(5_000);
     } finally {
-      fs.rmSync(root, { recursive: true, force: true });
+      removeTreeSync(root);
     }
   });
-
   it("a declared Silent wait completes past the wall cap", async () => {
     const root = makeTmp("wall-silent-");
     let declared = false;
@@ -494,7 +494,7 @@ describe("declared wait wall bounds", () => {
       expect(declared).toBe(true);
       expect(elapsed).toBeGreaterThanOrEqual(400);
     } finally {
-      fs.rmSync(root, { recursive: true, force: true });
+      removeTreeSync(root);
     }
   });
 });

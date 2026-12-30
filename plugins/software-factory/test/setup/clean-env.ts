@@ -15,6 +15,19 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import {
+  type ResolvedGateLeaseRequest,
+  resolveGateLeaseRequest,
+} from "../../scripts/gate-lease-config.js";
+import {
+  gateLeaseTimeoutDetail,
+  TESTS_GATE_REFUSAL_PATH_ENV,
+  TESTS_GATE_RUNNER_ENV,
+  testsGateHeartbeatMs,
+  testsGateWaitMs,
+} from "../../scripts/gate-lease-env.js";
+import { recordGateRefusal } from "../../scripts/run-tests-gate-refusal.js";
+import { removeFileSync, removeTreeSync } from "../../src/core/fs-retry.js";
+import {
   acquireLease,
   defaultLeaseStorePath,
   LeaseAbortedError,
@@ -26,18 +39,6 @@ import type {
 } from "../../src/core/lease-store-types.js";
 import { hostOs } from "../../src/core/os/index.js";
 import { errorMessage } from "../../src/core/text.js";
-import {
-  resolveGateLeaseRequest,
-  type ResolvedGateLeaseRequest,
-} from "../../scripts/gate-lease-config.js";
-import {
-  gateLeaseTimeoutDetail,
-  TESTS_GATE_REFUSAL_PATH_ENV,
-  TESTS_GATE_RUNNER_ENV,
-  testsGateHeartbeatMs,
-  testsGateWaitMs,
-} from "../../scripts/gate-lease-env.js";
-import { recordGateRefusal } from "../../scripts/run-tests-gate-refusal.js";
 import {
   ensureRawStateDirectory,
   rawStateDirectory,
@@ -92,7 +93,7 @@ process.env.FACTORY_LEASE_DB = path.join(
   "leases.sqlite",
 );
 removeAtFileEnd(() => {
-  fs.rmSync(testHome, { recursive: true, force: true });
+  removeTreeSync(testHome);
 });
 
 /** Whether this process is a Bun test worker child of the top invocation. */
@@ -245,7 +246,7 @@ function sweepDeadStateFiles(): void {
     const owner = parseOwner(parsed.owner);
     if (owner === undefined || ownerAlive(owner)) continue;
     try {
-      fs.rmSync(file, { force: true });
+      removeFileSync(file);
     } catch {
       // Ignore cleanup failure.
     }
@@ -255,8 +256,8 @@ function sweepDeadStateFiles(): void {
 function cleanupInvocation(): void {
   heldLease?.releaseSync();
   if (!stateTrusted) return;
-  fs.rmSync(requestFile, { force: true });
-  fs.rmSync(refusedFile, { force: true });
+  removeFileSync(requestFile);
+  removeFileSync(refusedFile);
 }
 
 if (!runnerHeld && !worker && !isolatedRun) {
@@ -321,7 +322,7 @@ function refusalLine(): string | undefined {
   const owner = parseOwner(parsed.owner);
   if (owner === undefined || !ownerIsCurrent(owner) || !ownerAlive(owner)) {
     try {
-      fs.rmSync(refusedFile, { force: true });
+      removeFileSync(refusedFile);
     } catch {
       // Ignore cleanup failure.
     }
@@ -364,7 +365,7 @@ async function admitRawRun(): Promise<void> {
     (gateRequest.semaphores.length === 0 && gateRequest.minimum === undefined)
   ) {
     // `force` ignores only a missing file, not a rejected state directory.
-    if (stateTrusted) fs.rmSync(requestFile, { force: true });
+    if (stateTrusted) removeFileSync(requestFile);
     return;
   }
   const names = gateRequest.semaphores.map((sem) => sem.name);

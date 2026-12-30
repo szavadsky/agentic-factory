@@ -6,11 +6,11 @@ import type { Node, Program } from "oxc-parser";
 import {
   childNodes,
   lineOf,
-  parseSource,
   type ParsedSource,
+  parseSource,
 } from "../scripts/ast.js";
 import { hostOs } from "../src/core/os/index.js";
-import { makeTmp, removeTree } from "./helpers/tmp.js";
+import { disposeTree, makeTmp } from "./helpers/tmp.js";
 
 const PACKAGE_ROOT = path.join(import.meta.dir, "..");
 const TEST_ROOT = import.meta.dir;
@@ -295,7 +295,7 @@ function scanFixture(files: Record<string, string>): Resolution[] {
   try {
     return findEscapes(root, path.join(root, "test"));
   } finally {
-    removeTree(root);
+    disposeTree(root);
   }
 }
 

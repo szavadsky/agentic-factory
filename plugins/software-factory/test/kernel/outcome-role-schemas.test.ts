@@ -1,8 +1,8 @@
 import { describe, expect, it } from "bun:test";
-import fs from "node:fs";
 import path from "node:path";
 import Ajv2020 from "ajv/dist/2020.js";
 import { validateFile } from "../../src/cli/commands.js";
+import { removeTreeSync } from "../../src/core/fs-retry.js";
 import { loadConfigs } from "../../src/kernel/config.js";
 import type { Finding } from "../../src/kernel/findings-types.js";
 import { invocationSchemas } from "../../src/kernel/invocation-schema.js";
@@ -274,7 +274,7 @@ describe("per-role outcome schemas", () => {
         expect(passed.findings, step).toEqual([]);
       }
     } finally {
-      fs.rmSync(root, { recursive: true, force: true });
+      removeTreeSync(root);
     }
   });
 
@@ -391,7 +391,7 @@ describe("per-role outcome schemas", () => {
         expect(validated.findings.join("\n"), step).toContain(field);
       }
     } finally {
-      fs.rmSync(root, { recursive: true, force: true });
+      removeTreeSync(root);
     }
   });
 

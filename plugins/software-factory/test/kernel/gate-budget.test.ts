@@ -2,6 +2,7 @@ import { describe, expect, it } from "bun:test";
 import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
+import { removeTreeSync } from "../../src/core/fs-retry.js";
 import { parseHostSpeedMeasurement } from "../../src/core/host-speed.js";
 import {
   acquireLease,
@@ -26,7 +27,6 @@ import {
 import { isInfraCheck, runDeclaredGate } from "../../src/kernel/gates.js";
 import { FACTORY_BIN } from "../helpers/lease-cli.js";
 import { waitFor } from "../helpers/lease-process.js";
-
 import { makeTmp } from "../helpers/tmp.js";
 
 const PACKAGE_ROOT = path.resolve(import.meta.dir, "../..");
@@ -438,7 +438,7 @@ describe("kernel gate run budget lease waits", () => {
       expect(details.gateWallMs).toBeLessThan(6_000);
     } finally {
       await hold.release();
-      fs.rmSync(root, { recursive: true, force: true });
+      removeTreeSync(root);
     }
   });
 
@@ -474,7 +474,7 @@ describe("kernel gate run budget lease waits", () => {
       ).toBe("lease wait timed out");
     } finally {
       await hold.release();
-      fs.rmSync(root, { recursive: true, force: true });
+      removeTreeSync(root);
     }
   });
 

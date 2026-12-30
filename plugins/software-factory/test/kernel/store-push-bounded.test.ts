@@ -3,6 +3,7 @@ import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import yaml from "yaml";
+import { removeFileSync } from "../../src/core/fs-retry.js";
 import { FakeHarness, fakeTurnResult } from "../../src/harness/fake/index.js";
 import { createArtifactStore } from "../../src/kernel/store-backend.js";
 import {
@@ -63,11 +64,11 @@ function installHangingReceivePack(
     hangFile,
     startedFile,
     enableHang() {
-      fs.rmSync(startedFile, { force: true });
+      removeFileSync(startedFile);
       fs.writeFileSync(hangFile, "1\n", "utf8");
     },
     disableHang() {
-      fs.rmSync(hangFile, { force: true });
+      removeFileSync(hangFile);
     },
   };
 }

@@ -1,14 +1,15 @@
 import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
-import { makeTmp } from "../helpers/tmp.js";
 import yaml from "yaml";
+import { removeTreeSync } from "../../src/core/fs-retry.js";
 import { derive } from "../../src/kernel/derive.js";
 import { type GoalMetrics, writeMetrics } from "../../src/kernel/metrics.js";
 import { MAX_QA_CATCH_SAMPLES, qaCatches } from "../../src/kernel/qa.js";
 import { createFolderStore } from "../../src/kernel/store.js";
 import { writeIterationSummary } from "../../src/kernel/summary.js";
 import type { StepRecord } from "../../src/kernel/types.js";
+import { makeTmp } from "../helpers/tmp.js";
 import { rec, script } from "./helpers.js";
 
 function qaOutcome(
@@ -389,7 +390,7 @@ function registerMetricsSums() {
       });
       expect(metrics.totals.qaCatches.sample).toHaveLength(3);
     } finally {
-      fs.rmSync(root, { recursive: true, force: true });
+      removeTreeSync(root);
     }
   });
 }
@@ -439,7 +440,7 @@ function registerSummaryProvenance() {
         "  - task-a records/00002-i1-task-a-qa-r1: src/a.ts:40 missing bounds check in decoder (repeated by the reviewer after QA)",
       );
     } finally {
-      fs.rmSync(root, { recursive: true, force: true });
+      removeTreeSync(root);
     }
   });
 }
@@ -466,7 +467,7 @@ function registerSummaryZero() {
       );
       expect(text).not.toContain("- QA catch sample:");
     } finally {
-      fs.rmSync(root, { recursive: true, force: true });
+      removeTreeSync(root);
     }
   });
 }

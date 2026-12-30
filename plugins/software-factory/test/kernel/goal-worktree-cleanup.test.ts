@@ -2,6 +2,7 @@ import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
 import { canonicalPath } from "../../src/core/fs.js";
+import { removeTreeSync } from "../../src/core/fs-retry.js";
 import { LaunchBaseline } from "../../src/kernel/agent/launch-baseline.js";
 import type { KernelRuntime } from "../../src/kernel/types.js";
 import {
@@ -78,7 +79,7 @@ function startupNeverDeletesRoots(): void {
         expect(fs.existsSync(path.join(wt, "sessions-custom"))).toBe(true);
         expect(removed).toEqual([]);
       } finally {
-        fs.rmSync(wt, { recursive: true, force: true });
+        removeTreeSync(wt);
       }
     } finally {
       cleanupFlowRepo(repo);

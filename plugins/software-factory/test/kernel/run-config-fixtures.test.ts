@@ -1,8 +1,8 @@
 import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
-import { makeTmp } from "../helpers/tmp.js";
 import { createRealHarnesses } from "../../src/cli/harnesses.js";
+import { removeTreeSync } from "../../src/core/fs-retry.js";
 import { AcpxHarness } from "../../src/harness/acpx/harness.js";
 import { FakeHarness } from "../../src/harness/fake/index.js";
 import type { Harness } from "../../src/harness/types.js";
@@ -12,13 +12,14 @@ import {
   resolveGoalPaths,
 } from "../../src/kernel/config.js";
 import { resolveTurn } from "../../src/kernel/flow-context.js";
-import { matchPrice, type PriceTable } from "../../src/kernel/pricing.js";
 import { type PreflightInput, preflight } from "../../src/kernel/preflight.js";
+import { matchPrice, type PriceTable } from "../../src/kernel/pricing.js";
 import { createFolderStore } from "../../src/kernel/store.js";
 import type { KernelRuntime } from "../../src/kernel/types.js";
-import { createTmpRepo, type TmpRepo } from "../helpers/tmp-repo.js";
 import { createAcpxStub } from "../harness/acpx-stub.js";
 import type { AcpxStub } from "../harness/acpx-stub-types.js";
+import { makeTmp } from "../helpers/tmp.js";
+import { createTmpRepo, type TmpRepo } from "../helpers/tmp-repo.js";
 
 const FIXTURE_DIR = path.resolve(import.meta.dir, "../fixtures/run-configs");
 const REPO_YAML =
@@ -274,7 +275,7 @@ async function expectMissingAliasRefused(): Promise<void> {
     expect(finding?.scope).toBe("warning");
   } finally {
     cleanup(f);
-    fs.rmSync(dir, { recursive: true, force: true });
+    removeTreeSync(dir);
   }
 }
 
@@ -330,7 +331,7 @@ describe("fake run-config fixtures", () => {
         /aliases\.implementer: Unrecognized key: "rotate"/,
       );
     } finally {
-      fs.rmSync(dir, { recursive: true, force: true });
+      removeTreeSync(dir);
     }
   });
 });

@@ -1,19 +1,20 @@
 import { describe, expect, it, spyOn } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
+import { removeFileSync } from "../../src/core/fs-retry.js";
 import { aliasTiers, escalateToCycle } from "../../src/kernel/alias-tiers.js";
 import { recordedBaseGates } from "../../src/kernel/baseline.js";
+import { escalationFindings } from "../../src/kernel/preflight/checks.js";
+import { writableRoot } from "../../src/kernel/preflight/writable.js";
 import {
   fallbackAliasFindings,
   preflight,
 } from "../../src/kernel/preflight.js";
-import { escalationFindings } from "../../src/kernel/preflight/checks.js";
-import { writableRoot } from "../../src/kernel/preflight/writable.js";
 import { makeTmp } from "../helpers/tmp.js";
 import {
-  RUN_HEAD_NO_HIGHEST,
   preflightFixture,
   preflightRefusal,
+  RUN_HEAD_NO_HIGHEST,
 } from "./preflight-helpers.js";
 
 function registerPreFlightPart36(): void {
@@ -265,7 +266,7 @@ function registerPreFlightPart43(): void {
       f.repo.writeFile("broken.txt", "red\n");
       const redSha = f.repo.commit("base is red here");
       f.repo.git(["branch", f.paths.integrationBranch, redSha]);
-      fs.rmSync(path.join(f.repo.dir, "broken.txt"));
+      removeFileSync(path.join(f.repo.dir, "broken.txt"));
       const greenSha = f.repo.commit("base fixed");
 
       const result = await preflight(f.input);

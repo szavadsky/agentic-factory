@@ -1,5 +1,6 @@
 import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
+import { removeTreeSync } from "../../src/core/fs-retry.js";
 import {
   type FakeTurnHandler,
   fakeTurnResult,
@@ -127,7 +128,7 @@ describe("PM item decisions for a decided missing required bullet", () => {
       ).toBe(true);
       expect(openRejectedPmItems(records)).toEqual([]);
     } finally {
-      fs.rmSync(root, { recursive: true, force: true });
+      removeTreeSync(root);
     }
   });
 });

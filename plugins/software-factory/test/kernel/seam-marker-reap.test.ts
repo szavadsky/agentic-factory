@@ -1,16 +1,16 @@
 import { describe, expect, it } from "bun:test";
 import { spawn } from "node:child_process";
-import fs from "node:fs";
 import path from "node:path";
+import { removeTreeSync } from "../../src/core/fs-retry.js";
 import { hostOs } from "../../src/core/os/index.js";
 import { runProcess } from "../../src/core/proc.js";
 import { currentLaunchId, newSeamId } from "../../src/core/seam-marker.js";
-import { shellQuote } from "../../src/core/shell-quote.js";
 import {
   reapGateProcesses,
   reapSeam,
   trackSeamGroup,
 } from "../../src/core/seam-processes.js";
+import { shellQuote } from "../../src/core/shell-quote.js";
 import { runDeclaredGate } from "../../src/kernel/gates.js";
 import type { GateConfig } from "../../src/kernel/types.js";
 import { BWRAP, bwrapBase } from "../harness/sandbox-helpers.js";
@@ -55,8 +55,8 @@ describe("seam reap rule — env marker identity", () => {
         expect(await waitDead([child])).toEqual([]);
       } finally {
         killGroupBestEffort(child);
-        fs.rmSync(outside, { recursive: true, force: true });
-        fs.rmSync(dir, { recursive: true, force: true });
+        removeTreeSync(outside);
+        removeTreeSync(dir);
       }
     },
   );
@@ -85,7 +85,7 @@ describe("seam reap rule — env marker identity", () => {
       } finally {
         killGroupBestEffort(helperPid);
         await helper;
-        fs.rmSync(dir, { recursive: true, force: true });
+        removeTreeSync(dir);
       }
     },
   );
@@ -122,8 +122,8 @@ describe("seam reap rule — env marker identity", () => {
         releaseOther();
         killGroupBestEffort(targeted.pid);
         killGroupBestEffort(spared.pid);
-        fs.rmSync(outside, { recursive: true, force: true });
-        fs.rmSync(dir, { recursive: true, force: true });
+        removeTreeSync(outside);
+        removeTreeSync(dir);
       }
     },
   );
@@ -148,7 +148,7 @@ describe("seam reap rule — env marker identity", () => {
       });
       expect(stdout.trim()).toBe(`${currentLaunchId()}:${seamId}`);
     } finally {
-      fs.rmSync(dir, { recursive: true, force: true });
+      removeTreeSync(dir);
     }
   });
 });

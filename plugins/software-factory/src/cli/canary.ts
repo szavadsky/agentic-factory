@@ -8,6 +8,7 @@ import { randomBytes } from "node:crypto";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { removeTreeSync } from "../core/fs-retry.js";
 import { logger } from "../core/logger.js";
 import { runInSandbox } from "../core/sandbox.js";
 import { stampScratchOwner } from "../core/scratch-owner.js";
@@ -105,7 +106,7 @@ function canaryContext(
  */
 function removeCanaryDir(dir: string): void {
   try {
-    fs.rmSync(dir, { recursive: true, force: true });
+    removeTreeSync(dir);
   } catch (err) {
     throw new Error(`canary could not remove ${dir}: ${errorMessage(err)}`, {
       cause: err,

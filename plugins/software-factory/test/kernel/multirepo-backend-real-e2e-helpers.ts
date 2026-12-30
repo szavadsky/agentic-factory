@@ -4,6 +4,7 @@ import fs from "node:fs";
 import path from "node:path";
 import yaml from "yaml";
 import { initGoal } from "../../src/cli/commands.js";
+import { removeTreeSync } from "../../src/core/fs-retry.js";
 import { FakeHarness } from "../../src/harness/fake/index.js";
 import { loadConfigs, resolveGoalRepos } from "../../src/kernel/config.js";
 import { prepareLaunch } from "../../src/kernel/launch-setup.js";
@@ -135,7 +136,7 @@ export function buildFixture(spec: LayoutSpec): BackendFixture {
 export function cleanupFixture(fixture: BackendFixture): void {
   for (const repo of fixture.projects) cleanupFlowRepo(repo);
   cleanupProbe(fixture.probe);
-  fs.rmSync(fixture.root, { recursive: true, force: true });
+  removeTreeSync(fixture.root);
 }
 
 export async function withPreparedRuntime<T>(

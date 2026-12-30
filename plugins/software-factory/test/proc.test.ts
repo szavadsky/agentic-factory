@@ -1,11 +1,12 @@
 import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
-import { runProcess } from "../src/core/proc.js";
+import { removeTreeSync } from "../src/core/fs-retry.js";
 import { hostOs } from "../src/core/os/index.js";
+import { runProcess } from "../src/core/proc.js";
 import { waitDead, waitForCondition } from "./helpers/process.js";
-import { makeTmp } from "./helpers/tmp.js";
 import { spyOnTimeout } from "./helpers/timer-spy.js";
+import { makeTmp } from "./helpers/tmp.js";
 
 // Every test here spawns a child; on Windows a bare spawn costs ~1.3s idle
 // and ~10s under gate load (antivirus), so spawning tests carry explicit
@@ -67,7 +68,7 @@ function processRunnerOutputCapping59Part1() {
       expect(res.stdout.trim()).toBe("hi factory");
       expect(fs.existsSync(marker)).toBe(false);
     } finally {
-      fs.rmSync(home, { recursive: true, force: true });
+      removeTreeSync(home);
     }
   });
 }

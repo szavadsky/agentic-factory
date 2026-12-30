@@ -2,8 +2,9 @@ import { describe, expect, it } from "bun:test";
 import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
+import { renameSyncWithRetry, retryFsSync } from "../../src/core/fs-retry.js";
 import { GitArtifactWriter } from "../../src/kernel/store-git-writer.js";
-import { makeTmp, removeTree } from "../helpers/tmp.js";
+import { disposeTree, makeTmp } from "../helpers/tmp.js";
 import { createTmpRepo } from "../helpers/tmp-repo.js";
 
 /** Count Git process starts in the trace emitted since a byte offset. */
@@ -117,7 +118,7 @@ describe("GitArtifactWriter git process budget", () => {
       expect(created.total).toBe(3);
       expect(created.maintenance).toBe(0);
 
-      fs.unlinkSync(path.join(root, "fresh.txt"));
+      retryFsSync(() => fs.unlinkSync(path.join(root, "fresh.txt")));
       const deleted = await measure(tracePath, () => writer.commit("demo"));
       expect(deleted.value).toMatch(/^[0-9a-f]{40}$/);
       expect(deleted.value).toBe(headSha());
@@ -136,7 +137,7 @@ describe("GitArtifactWriter git process budget", () => {
       if (previousNoSystem === undefined)
         delete process.env.GIT_CONFIG_NOSYSTEM;
       else process.env.GIT_CONFIG_NOSYSTEM = previousNoSystem;
-      removeTree(tmpRoot);
+      disposeTree(tmpRoot);
     }
   });
 
@@ -157,7 +158,10 @@ describe("GitArtifactWriter git process budget", () => {
     expect(initial).toMatch(/^[0-9a-f]{40}$/);
     expect(status()).toBe("");
 
-    fs.renameSync(path.join(root, "before.txt"), path.join(root, "after.txt"));
+    renameSyncWithRetry(
+      path.join(root, "before.txt"),
+      path.join(root, "after.txt"),
+    );
     const renamed = await writer.commit("demo");
     expect(renamed).toMatch(/^[0-9a-f]{40}$/);
     expect(renamed).toBe(head());
@@ -165,7 +169,7 @@ describe("GitArtifactWriter git process budget", () => {
     expect(fs.existsSync(path.join(root, "after.txt"))).toBe(true);
     expect(fs.existsSync(path.join(root, "before.txt"))).toBe(false);
 
-    fs.unlinkSync(path.join(root, "after.txt"));
+    retryFsSync(() => fs.unlinkSync(path.join(root, "after.txt")));
     const deleted = await writer.commit("demo");
     expect(deleted).toMatch(/^[0-9a-f]{40}$/);
     expect(deleted).toBe(head());
@@ -175,7 +179,7 @@ describe("GitArtifactWriter git process budget", () => {
     const stagedPath = path.join(root, "staged.txt");
     fs.writeFileSync(stagedPath, "staged\n");
     repo.git(["add", ".factory/artifacts/demo/staged.txt"]);
-    fs.unlinkSync(stagedPath);
+    retryFsSync(() => fs.unlinkSync(stagedPath));
     expect(repo.git(["status", "--porcelain"]).stdout).toContain("AD");
     const dropped = await writer.commit("demo");
     expect(dropped).toBeNull();

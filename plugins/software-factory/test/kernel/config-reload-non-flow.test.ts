@@ -2,6 +2,7 @@ import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
 import yaml from "yaml";
+import { removeFileSync } from "../../src/core/fs-retry.js";
 import { FakeHarness, fakeTurnResult } from "../../src/harness/fake/index.js";
 import { runAgentTurn } from "../../src/kernel/agent.js";
 import {
@@ -13,8 +14,8 @@ import { derive } from "../../src/kernel/derive.js";
 import { boundaryTarget, resolveTurn } from "../../src/kernel/flow-context.js";
 import { generalOutcomeSchema } from "../../src/kernel/outcome-schemas.js";
 import { NO_TURN_INPUTS } from "../../src/kernel/pm/pm-turn.js";
-import { semaphoresFor } from "../../src/kernel/semaphores.js";
 import { pmTurnVars } from "../../src/kernel/pm/prompts.js";
+import { semaphoresFor } from "../../src/kernel/semaphores.js";
 import {
   cleanupFlowRepo,
   goalCheckout,
@@ -285,7 +286,7 @@ describe("config reload at target preparation", () => {
       expect(reloadRecords[0]!.ok).toBe(false);
       expect(reloadRecords.some((record) => record.ok === true)).toBe(false);
 
-      fs.rmSync(path.join(repo.dir, ".factory/prompts/stray.md"));
+      removeFileSync(path.join(repo.dir, ".factory/prompts/stray.md"));
       runData.semaphores = [{ name: "overall", max: 2 }];
       repo.writeFile(".factory/run.yaml", yaml.stringify(runData));
 

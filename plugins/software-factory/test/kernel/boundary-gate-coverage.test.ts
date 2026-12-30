@@ -1,6 +1,7 @@
 import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
+import { removeTreeSync } from "../../src/core/fs-retry.js";
 import {
   type FakeHarness,
   fakeTurnIdentity,
@@ -20,13 +21,13 @@ import {
 } from "./boundary-gate-helpers.js";
 import { CONCERN_ID, recordConcern } from "./concern-fixtures.js";
 import { cause, deriveState, task } from "./helpers.js";
-import { cleanupFlowRepo, whenTurn } from "./s2-helpers.js";
-import { writeHold } from "./steer-helpers.js";
-import { outcome } from "./test-env.js";
 import {
   planCheckFollowUpAsked,
   promptWithFolder,
 } from "./launch-folder-helpers.js";
+import { cleanupFlowRepo, whenTurn } from "./s2-helpers.js";
+import { writeHold } from "./steer-helpers.js";
+import { outcome } from "./test-env.js";
 
 const TWO_TASKS = [task("alpha"), task("beta", { deps: ["alpha"] })];
 
@@ -238,7 +239,7 @@ function registerSkipAndDispatchabilityTests(): void {
       tasks: TWO_TASKS,
       prepare: async (runtime) => {
         const holds = runtime.store.mailbox.holds;
-        fs.rmSync(holds, { recursive: true, force: true });
+        removeTreeSync(holds);
         fs.mkdirSync(path.dirname(holds), { recursive: true });
         fs.writeFileSync(holds, "not a directory\n", "utf8");
       },

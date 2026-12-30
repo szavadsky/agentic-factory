@@ -1,6 +1,7 @@
 import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
+import { removeTreeSync } from "../../src/core/fs-retry.js";
 import { FakeHarness, fakeTurnResult } from "../../src/harness/fake/index.js";
 import { runBoundary } from "../../src/kernel/boundary.js";
 import { loadConfigs } from "../../src/kernel/config.js";
@@ -8,6 +9,7 @@ import { loadPrompts } from "../../src/kernel/prompts.js";
 import { sagaReminderVar } from "../../src/kernel/saga-reminder.js";
 import { makeTmp } from "../helpers/tmp.js";
 import { task } from "./helpers.js";
+import { promptWithFolder } from "./launch-folder-helpers.js";
 import {
   cleanupFlowRepo,
   makeRuntime,
@@ -16,7 +18,6 @@ import {
   writeTask,
 } from "./s2-helpers.js";
 import { outcome } from "./test-env.js";
-import { promptWithFolder } from "./launch-folder-helpers.js";
 
 /** A repo whose only process override is the saga task count. */
 function repoWithThreshold(threshold: number): string {
@@ -85,7 +86,7 @@ describe("saga reminder", () => {
       expect(sagaReminderVar(prompts, 20, undefined)).toBe("");
       expect(sagaReminderVar(prompts, 21, 20)).toBe("21 tasks, past 20\n\n");
     } finally {
-      fs.rmSync(root, { recursive: true, force: true });
+      removeTreeSync(root);
     }
   });
 

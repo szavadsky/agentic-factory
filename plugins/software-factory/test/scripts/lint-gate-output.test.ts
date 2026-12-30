@@ -3,6 +3,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { assembleLintGate, runLintGate } from "../../scripts/lint.js";
 import { MANIFEST } from "../../scripts/plugin-manifest.js";
+import { removeTreeSync } from "../../src/core/fs-retry.js";
 import { GATE_OUTPUT_CAP } from "../../src/kernel/gates.js";
 import { writeStubExecutable } from "../helpers/stub-exe.js";
 import { makeTmp } from "../helpers/tmp.js";
@@ -22,7 +23,7 @@ describe("lint gate tool output", () => {
   });
 
   afterEach(() => {
-    fs.rmSync(root, { recursive: true, force: true });
+    removeTreeSync(root);
   });
 
   it("does not crash on tool output past the spawn buffer", () => {
@@ -131,7 +132,7 @@ describe("lint gate order", () => {
         "noExcessiveCognitiveComplexity",
       );
     } finally {
-      fs.rmSync(root, { recursive: true, force: true });
+      removeTreeSync(root);
     }
   });
 });

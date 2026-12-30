@@ -793,6 +793,7 @@
         "test/core/os-windows-scratch.test.ts",
         "test/core/os-windows-shell.test.ts",
         "test/core/os-windows.test.ts",
+        "test/core/fs-retry.test.ts",
         "test/core/os.test.ts",
         "test/core/proc-windows-abort-fake-table.test.ts",
         "test/core/proc-windows-abort.test.ts",

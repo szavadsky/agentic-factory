@@ -1,18 +1,19 @@
 import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
-import { makeTmp } from "../helpers/tmp.js";
 import type { CheckResult } from "../../src/core/checks/types.js";
+import { removeTreeSync } from "../../src/core/fs-retry.js";
 import { shellQuote } from "../../src/core/shell-quote.js";
 import { FakeHarness } from "../../src/harness/fake/index.js";
 import { commitTaskRepos } from "../../src/kernel/flow-commit.js";
-import type { GateLoad } from "../../src/kernel/gates-types.js";
 import {
   isInfraCheck,
   runDeclaredGate,
   runGates,
 } from "../../src/kernel/gates.js";
+import type { GateLoad } from "../../src/kernel/gates-types.js";
 import { semaphoresFor } from "../../src/kernel/semaphores.js";
+import { makeTmp } from "../helpers/tmp.js";
 import { cleanupFlowRepo, makeRuntime, setupFlowRepo } from "./s2-helpers.js";
 
 /**
@@ -128,7 +129,7 @@ function gateRunsAcrossWorktreesPart1() {
       }
     } finally {
       cleanupFlowRepo(repo);
-      fs.rmSync(shared, { recursive: true, force: true });
+      removeTreeSync(shared);
     }
   });
 }
@@ -175,7 +176,7 @@ function gateRunsAcrossWorktreesPart2() {
       );
     } finally {
       cleanupFlowRepo(repo);
-      fs.rmSync(shared, { recursive: true, force: true });
+      removeTreeSync(shared);
     }
   });
 }
@@ -298,7 +299,7 @@ function gateRunsAcrossWorktreesPart5() {
       expect(logKinds(log)).toEqual(["start", "end", "start", "end"]);
     } finally {
       cleanupFlowRepo(repo);
-      fs.rmSync(shared, { recursive: true, force: true });
+      removeTreeSync(shared);
     }
   });
 }
@@ -355,7 +356,7 @@ function gateRunsAcrossWorktreesPart6() {
     } finally {
       cleanupFlowRepo(first.repo);
       cleanupFlowRepo(second.repo);
-      fs.rmSync(shared, { recursive: true, force: true });
+      removeTreeSync(shared);
     }
   });
 }
@@ -431,7 +432,7 @@ function gateRunsAcrossWorktreesPart7() {
       expect(check.summary).toBe("exit 126");
       expect(fs.existsSync(path.join(root, "a"))).toBe(true);
     } finally {
-      fs.rmSync(root, { recursive: true, force: true });
+      removeTreeSync(root);
     }
   });
 
@@ -457,8 +458,8 @@ function gateRunsAcrossWorktreesPart7() {
           true,
         );
       } finally {
-        fs.rmSync(root, { recursive: true, force: true });
-        fs.rmSync(outside, { recursive: true, force: true });
+        removeTreeSync(root);
+        removeTreeSync(outside);
       }
     },
   );

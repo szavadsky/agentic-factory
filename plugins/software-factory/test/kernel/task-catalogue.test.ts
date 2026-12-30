@@ -1,6 +1,7 @@
 import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
+import { removeTreeSync } from "../../src/core/fs-retry.js";
 import {
   FakeHarness,
   type FakeTurnHandler,
@@ -23,6 +24,7 @@ import {
   writeTask,
 } from "./e2e-helpers.js";
 import { withKernelRoleFallbacks } from "./fake-defaults.js";
+import { promptWithFolder } from "./launch-folder-helpers.js";
 import {
   approve,
   architect,
@@ -32,7 +34,6 @@ import {
   typedTask,
 } from "./task-catalogue-helpers.js";
 import { outcome } from "./test-env.js";
-import { promptWithFolder } from "./launch-folder-helpers.js";
 
 /** A plan whose headings match the batch the PM files below. */
 const BATCH_PLAN = [
@@ -123,7 +124,7 @@ function registerFactFinder(): void {
       await expectFactFinder(goal, delivered.file);
       expect(goal.repo.git(["rev-parse", "factory/demo"]).stdout).toBe(mainTip);
     } finally {
-      fs.rmSync(delivered.dir, { recursive: true, force: true });
+      removeTreeSync(delivered.dir);
       cleanup(goal);
     }
   });
@@ -164,7 +165,7 @@ function registerPoc(): void {
       await runPoc(goal, delivered.file);
       await expectPoc(goal, delivered.file);
     } finally {
-      fs.rmSync(delivered.dir, { recursive: true, force: true });
+      removeTreeSync(delivered.dir);
       cleanup(goal);
     }
   });

@@ -1,8 +1,8 @@
 import { describe, expect, it } from "bun:test";
-import fs from "node:fs";
 import path from "node:path";
 import { makeFinding } from "../../src/core/checks/findings.js";
 import type { CheckResult } from "../../src/core/checks/types.js";
+import { removeTreeSync } from "../../src/core/fs-retry.js";
 import {
   type BaseGateState,
   formatBaseGates,
@@ -184,7 +184,7 @@ async function stampedRun(
       preexisting: preexistingRed(baseState),
     });
   } finally {
-    fs.rmSync(root, { recursive: true, force: true });
+    removeTreeSync(root);
   }
 }
 

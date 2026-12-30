@@ -1,7 +1,6 @@
 import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
-import { makeTmp, removeTree } from "../helpers/tmp.js";
 import type { Usage } from "../../src/harness/types.js";
 import { derive } from "../../src/kernel/derive.js";
 import {
@@ -14,9 +13,10 @@ import { statusAccounting } from "../../src/kernel/status-accounting.js";
 import { createFolderStore } from "../../src/kernel/store.js";
 import { writeIterationSummary } from "../../src/kernel/summary.js";
 import type { RecordStart, StepRecord } from "../../src/kernel/types.js";
-import { rec, script, task } from "./helpers.js";
 import { offlinePrices } from "../helpers/price-source.js";
+import { disposeTree, makeTmp } from "../helpers/tmp.js";
 import { usageCosting } from "../helpers/usage.js";
+import { rec, script, task } from "./helpers.js";
 
 const AGENT: RecordStart = {
   iteration: 1,
@@ -236,7 +236,7 @@ describe("status cost split", () => {
       });
       expectSummaryLegs(fs.readFileSync(path.join(store.goalDir, rel), "utf8"));
     } finally {
-      removeTree(root);
+      disposeTree(root);
     }
   });
 });
@@ -475,7 +475,7 @@ describe("incremental status accounting", () => {
       };
       expect(second.work.turns).toBe(1);
     } finally {
-      removeTree(root);
+      disposeTree(root);
     }
   });
 });

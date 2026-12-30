@@ -10,6 +10,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { isRunLockFree } from "../cli/lock.js";
+import { removeTreeSync } from "../core/fs-retry.js";
 import { launchScratchRoot } from "../core/launch-scratch.js";
 import { logger } from "../core/logger.js";
 import { type ScratchLiveness, scratchVerdict } from "../core/scratch-owner.js";
@@ -161,12 +162,7 @@ export function recordAllLegsLoggedOut(
 
 function removeFactoryScratchDir(dir: string, warn: boolean): boolean {
   try {
-    fs.rmSync(dir, {
-      recursive: true,
-      force: true,
-      maxRetries: 8,
-      retryDelay: 50,
-    });
+    removeTreeSync(dir);
     return true;
   } catch (err) {
     if (warn) {

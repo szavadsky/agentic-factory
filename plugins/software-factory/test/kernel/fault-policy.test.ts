@@ -2,6 +2,7 @@ import { describe, expect, it, spyOn } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
 import yaml from "yaml";
+import { removeTreeSync } from "../../src/core/fs-retry.js";
 import { logger } from "../../src/core/logger.js";
 import { shellQuote } from "../../src/core/shell-quote.js";
 import {
@@ -135,7 +136,7 @@ describe("fault policy end-to-end", () => {
       expect(state.tasks.alpha!.turns).toBe(1);
     } finally {
       cleanupFlowRepo(repo);
-      fs.rmSync(dir, { recursive: true, force: true });
+      removeTreeSync(dir);
     }
   });
 
@@ -294,7 +295,7 @@ describe("fault policy end-to-end", () => {
     } finally {
       warn.mockRestore();
       cleanupFlowRepo(repo);
-      fs.rmSync(dir, { recursive: true, force: true });
+      removeTreeSync(dir);
     }
   });
 

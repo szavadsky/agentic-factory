@@ -4,6 +4,7 @@ import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import { createRequire } from "node:module";
 import path from "node:path";
+import { removeFileSync, removeTreeSync } from "../src/core/fs-retry.js";
 import { stageRelease, verifyStage } from "./pack-release-files.js";
 import { writeDeterministicTarGz } from "./pack-release-tar.js";
 
@@ -149,8 +150,8 @@ export function packRelease(opts: PackReleaseOptions = {}): PackReleaseResult {
   const dir = path.join(outDir, name);
   const tarball = path.join(outDir, `${name}.tar.gz`);
 
-  fs.rmSync(dir, { recursive: true, force: true });
-  fs.rmSync(tarball, { force: true });
+  removeTreeSync(dir);
+  removeFileSync(tarball);
   fs.mkdirSync(dir, { recursive: true });
   bundleAll(pluginDir, dir);
   buildDashboardPublic(pluginDir, dir);

@@ -2,6 +2,7 @@ import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
 import { recordedConcernId } from "../../src/core/concerns.js";
+import { removeTreeSync } from "../../src/core/fs-retry.js";
 import { runDevPipeline } from "../../src/kernel/dev-cicd.js";
 import {
   commitGateLedgerRoutes,
@@ -165,7 +166,7 @@ describe("flaky-quarantine: repeated flips route once as flaky debt", () => {
       });
       expect(rerouted.size).toBe(0);
     } finally {
-      fs.rmSync(root, { recursive: true, force: true });
+      removeTreeSync(root);
     }
   });
 });
@@ -278,7 +279,7 @@ describe("flaky-quarantine: live debt across producers and gate runs", () => {
       expect(runs()).toBe(3);
       expect(await debtRecords()).toHaveLength(1);
     } finally {
-      fs.rmSync(root, { recursive: true, force: true });
+      removeTreeSync(root);
     }
   });
 
@@ -356,7 +357,7 @@ describe("flaky-quarantine: live debt across producers and gate runs", () => {
       );
       expect(newGateFailures(stillRed, preexisting)).toEqual([]);
     } finally {
-      fs.rmSync(root, { recursive: true, force: true });
+      removeTreeSync(root);
     }
   });
 
@@ -412,7 +413,7 @@ describe("flaky-quarantine: live debt across producers and gate runs", () => {
       expect(newGateFailures([other], preexisting)).toHaveLength(1);
       expect(await entry()).toMatchObject(debt);
     } finally {
-      fs.rmSync(root, { recursive: true, force: true });
+      removeTreeSync(root);
     }
   });
 });
@@ -487,7 +488,7 @@ describe("flaky-quarantine: silent reds never quarantine", () => {
         ),
       ).toEqual([]);
     } finally {
-      fs.rmSync(root, { recursive: true, force: true });
+      removeTreeSync(root);
     }
   });
 });

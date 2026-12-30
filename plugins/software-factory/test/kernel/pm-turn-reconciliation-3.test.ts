@@ -1,6 +1,7 @@
 import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
+import { removeTreeSync } from "../../src/core/fs-retry.js";
 import { FakeHarness, fakeTurnResult } from "../../src/harness/fake/index.js";
 import { derive } from "../../src/kernel/derive.js";
 import { runPm } from "../../src/kernel/pm.js";
@@ -15,9 +16,9 @@ import {
 } from "./e2e-helpers.js";
 import { withKernelRoleFallbacks } from "./fake-defaults.js";
 import { cause } from "./helpers.js";
+import { promptWithFolder } from "./launch-folder-helpers.js";
 import { pmLadderSetup, pmSetup } from "./pm-reconciliation-helpers.js";
 import { outcome } from "./test-env.js";
-import { promptWithFolder } from "./launch-folder-helpers.js";
 
 async function blocksIterationEveryRungAsAliasPart1(
   goal: ReturnType<typeof makeGoal>,
@@ -251,7 +252,7 @@ function registerPMTurnReconciliationPart13(): void {
         false,
       );
     } finally {
-      fs.rmSync(root, { recursive: true, force: true });
+      removeTreeSync(root);
     }
   });
 }
@@ -284,7 +285,7 @@ function registerPMTurnReconciliationPart14(): void {
       expect(fake.calls).toHaveLength(2);
       expect(result.rungs).toHaveLength(1);
     } finally {
-      fs.rmSync(root, { recursive: true, force: true });
+      removeTreeSync(root);
     }
   });
 }
@@ -340,7 +341,7 @@ function registerPMTurnReconciliationPart15(): void {
       });
       expect(result.status).toBe("done");
     } finally {
-      fs.rmSync(root, { recursive: true, force: true });
+      removeTreeSync(root);
     }
   });
 }

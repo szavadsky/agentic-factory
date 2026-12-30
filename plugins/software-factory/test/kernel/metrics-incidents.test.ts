@@ -1,8 +1,8 @@
 import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
-import { makeTmp } from "../helpers/tmp.js";
 import yaml from "yaml";
+import { removeTreeSync } from "../../src/core/fs-retry.js";
 import type { Stop } from "../../src/harness/types.js";
 import { countOutcomeRepairs } from "../../src/harness/usage.js";
 import { derive } from "../../src/kernel/derive.js";
@@ -13,8 +13,9 @@ import {
 } from "../../src/kernel/metrics.js";
 import { createFolderStore } from "../../src/kernel/store.js";
 import { writeIterationSummary } from "../../src/kernel/summary.js";
-import { rec, script, task, cause } from "./helpers.js";
+import { makeTmp } from "../helpers/tmp.js";
 import { attempt, usageCosting } from "../helpers/usage.js";
+import { cause, rec, script, task } from "./helpers.js";
 
 const OK: Stop = { kind: "done" };
 
@@ -266,7 +267,7 @@ function registerIterationMetricsIncidentsAndSpendTablesPart1(): void {
       const scope1 = await countsEachIncidentKindReportsPart1(store);
       await countsEachIncidentKindReportsPart2(store, scope1);
     } finally {
-      fs.rmSync(root, { recursive: true, force: true });
+      removeTreeSync(root);
     }
   });
 }
@@ -315,7 +316,7 @@ function registerIterationMetricsIncidentsAndSpendTablesPart2(): void {
       expect(metrics.iterations[0]!.incidents.roundLimitParks).toBe(0);
       expect(metrics.iterations[0]!.parked).toEqual(["a", "b"]);
     } finally {
-      fs.rmSync(root, { recursive: true, force: true });
+      removeTreeSync(root);
     }
   });
 }
@@ -364,7 +365,7 @@ function registerIterationMetricsIncidentsAndSpendTablesPart3(): void {
       expect(metrics.iterations[0]!.incidents.fallbackHops).toBe(1);
       expect(metrics.iterations[0]!.incidents.infraRetries).toBe(0);
     } finally {
-      fs.rmSync(root, { recursive: true, force: true });
+      removeTreeSync(root);
     }
   });
 }

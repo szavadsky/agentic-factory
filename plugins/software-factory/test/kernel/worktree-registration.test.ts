@@ -2,20 +2,21 @@ import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
 import { canonicalPath } from "../../src/core/fs.js";
+import { removeFileSync, removeTreeSync } from "../../src/core/fs-retry.js";
 import {
   baselineScratchPath,
   resetBaselineWorktree,
 } from "../../src/kernel/baseline-reuse.js";
 import { recoverLaunch } from "../../src/kernel/recovery.js";
+import { removeWorktree } from "../../src/kernel/worktree/sweep.js";
 import {
   ensureTaskWorktree,
   prepareIntegrationCheckout,
 } from "../../src/kernel/worktree.js";
-import { removeWorktree } from "../../src/kernel/worktree/sweep.js";
 import type { TmpRepo } from "../helpers/tmp-repo.js";
+import { withFlow } from "./flow-harness.js";
 import { task } from "./helpers.js";
 import { writeTask } from "./s2-helpers.js";
-import { withFlow } from "./flow-harness.js";
 
 /** Canonical paths git still registers in `repo`. */
 function registeredPaths(repo: TmpRepo): string[] {
@@ -51,7 +52,7 @@ describe("stale worktree registrations", () => {
 
         // The tree is gone but its registration remains: the state an fs.rm
         // fallback without a prune, or an external delete, leaves behind.
-        fs.rmSync(first.path, { recursive: true, force: true });
+        removeTreeSync(first.path);
         expect(fs.existsSync(first.path)).toBe(false);
         expect(registeredPaths(repo)).toContain(canonicalPath(first.path));
 
@@ -127,7 +128,7 @@ describe("stale worktree registrations", () => {
 
         // A live task's tree keeps its registration through the sweep, so only
         // an unconditional recovery prune can clear the stale entry.
-        fs.rmSync(ensured.path, { recursive: true, force: true });
+        removeTreeSync(ensured.path);
         expect(registeredPaths(repo)).toContain(canonicalPath(ensured.path));
 
         await recoverLaunch(runtime);
@@ -144,7 +145,7 @@ describe("stale worktree registrations", () => {
 
       // With the gitdir link gone, `git worktree remove` refuses and the
       // fs.rm fallback is the removal that actually happens.
-      fs.rmSync(path.join(ensured.path, ".git"));
+      removeFileSync(path.join(ensured.path, ".git"));
       expect(
         repo.git(["worktree", "remove", "--force", ensured.path], {
           allowFail: true,
@@ -173,7 +174,7 @@ describe("stale worktree registrations", () => {
       // A broken gitdir link makes the reset and the git removal fail; the
       // fs.rm fallback removes the directory and must prune its registration
       // before the re-add.
-      fs.rmSync(path.join(dir, ".git"));
+      removeFileSync(path.join(dir, ".git"));
       expect(await resetBaselineWorktree(repo.dir, dir, head)).toEqual({
         ok: true,
       });
@@ -201,7 +202,7 @@ describe("stale worktree registrations", () => {
 
         // The directory is gone but its registration remains: the reset must
         // prune before re-adding, or git refuses the add as already registered.
-        fs.rmSync(dir, { recursive: true, force: true });
+        removeTreeSync(dir);
         expect(registeredPaths(repo)).toContain(canonicalPath(dir));
         expect(await resetBaselineWorktree(repo.dir, dir, head)).toEqual({
           ok: true,

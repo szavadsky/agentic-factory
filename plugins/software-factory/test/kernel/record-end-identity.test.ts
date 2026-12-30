@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, spyOn } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
 import yaml from "yaml";
+import { removeTreeSync } from "../../src/core/fs-retry.js";
 import { logger } from "../../src/core/logger.js";
 import { writeYamlAtomic } from "../../src/core/records/io.js";
 import { FakeHarness, fakeTurnResult } from "../../src/harness/fake/index.js";
@@ -117,7 +118,7 @@ describe("record identity boundaries", () => {
   });
 
   afterEach(() => {
-    fs.rmSync(goalDir, { recursive: true, force: true });
+    removeTreeSync(goalDir);
   });
 
   it("strips every identity key on turn finish while keeping end-settled exclusions", async () => {

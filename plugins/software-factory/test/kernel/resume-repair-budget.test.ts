@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
+import { removeTreeSync } from "../../src/core/fs-retry.js";
 import {
   FakeHarness,
   type FakeTurnHandler,
@@ -318,7 +319,7 @@ describe("resume repair budget", () => {
 
     setLimits(repo, "resumeRepairTurns: 1");
     const holds = path.join(goalDir, "mailbox", "holds");
-    fs.rmSync(holds, { recursive: true, force: true });
+    removeTreeSync(holds);
     fs.writeFileSync(holds, "not a directory\n", "utf8");
     const harness = new FakeHarness({ id: "fake" });
     queueDigestSteer(harness, idleRepair);

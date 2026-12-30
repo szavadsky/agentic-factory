@@ -1,7 +1,6 @@
 import { describe, expect, it } from "bun:test";
-import fs from "node:fs";
 import path from "node:path";
-import { makeTmp } from "../helpers/tmp.js";
+import { removeTreeSync } from "../../src/core/fs-retry.js";
 import {
   PACK_SECTIONS,
   renderContextData,
@@ -11,6 +10,7 @@ import { derive } from "../../src/kernel/derive.js";
 import { createFolderStore } from "../../src/kernel/store.js";
 import { writeIterationSummary } from "../../src/kernel/summary.js";
 import { summaryWaste } from "../../src/kernel/waste-summary.js";
+import { makeTmp } from "../helpers/tmp.js";
 import { rec, task } from "./helpers.js";
 import { pathOf } from "./waste-accounting-fixtures.js";
 
@@ -22,7 +22,7 @@ describe("waste summary", () => {
       const scope1 = await carriesSummarySWasteSectionIntoPart1(store);
       await carriesSummarySWasteSectionIntoPart2(scope1);
     } finally {
-      fs.rmSync(root, { recursive: true, force: true });
+      removeTreeSync(root);
     }
   });
 

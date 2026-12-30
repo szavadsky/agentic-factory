@@ -1,15 +1,16 @@
 import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
-import { makeTmp } from "../helpers/tmp.js";
 import yaml from "yaml";
-import type { GateIdentityLedger } from "../../src/kernel/gate-identity-ledger-types.js";
+import { removeFileSync, removeTreeSync } from "../../src/core/fs-retry.js";
 import {
   loadReconciledLedger,
   writeGateLedger,
 } from "../../src/kernel/gate-identity-ledger-store.js";
+import type { GateIdentityLedger } from "../../src/kernel/gate-identity-ledger-types.js";
 import { type GoalMetrics, writeMetrics } from "../../src/kernel/metrics.js";
 import { createFolderStore } from "../../src/kernel/store.js";
+import { makeTmp } from "../helpers/tmp.js";
 import { rec, script } from "./helpers.js";
 
 describe("metrics test attribution", () => {
@@ -39,7 +40,7 @@ describe("metrics test attribution", () => {
       expect(one.roles["script"]!.testRuns).toBe(12);
       expect(one.testRuns).toBe(12);
     } finally {
-      fs.rmSync(root, { recursive: true, force: true });
+      removeTreeSync(root);
     }
   });
 });
@@ -115,8 +116,8 @@ describe("metrics write reuse", () => {
       expect(metrics.iterations[0]!.roles["implementer"]!.testRuns).toBe(0);
 
       // A missing old report is rebuilt even when the root already matches.
-      fs.rmSync(firstPath);
-      fs.rmSync(outboxPath);
+      removeFileSync(firstPath);
+      removeFileSync(outboxPath);
       const rootAfterTwo = fs.statSync(rootPath).mtimeMs;
       await writeMetrics(store, {
         iteration: 2,
@@ -173,7 +174,7 @@ describe("metrics write reuse", () => {
         metrics.iterations[0],
       );
     } finally {
-      fs.rmSync(root, { recursive: true, force: true });
+      removeTreeSync(root);
     }
   });
 });
@@ -193,17 +194,14 @@ describe("ledger load projections", () => {
     try {
       await store.ensureLayout();
       // Make each reconciliation context read fail if it is attempted.
-      fs.rmSync(path.join(goalDir, "tasks"), { recursive: true, force: true });
+      removeTreeSync(path.join(goalDir, "tasks"));
       fs.writeFileSync(path.join(goalDir, "tasks"), "not a directory\n");
-      fs.rmSync(path.join(goalDir, "mailbox", "holds"), {
-        recursive: true,
-        force: true,
-      });
+      removeTreeSync(path.join(goalDir, "mailbox", "holds"));
       fs.writeFileSync(
         path.join(goalDir, "mailbox", "holds"),
         "not a directory\n",
       );
-      fs.rmSync(recordsDir, { recursive: true, force: true });
+      removeTreeSync(recordsDir);
       fs.writeFileSync(recordsDir, "not a directory\n");
 
       const empty = await loadReconciledLedger(store);
@@ -256,7 +254,7 @@ describe("ledger load projections", () => {
         resolvedAt: "2026-01-02T00:00:00.000Z",
       });
     } finally {
-      fs.rmSync(root, { recursive: true, force: true });
+      removeTreeSync(root);
     }
   });
 });

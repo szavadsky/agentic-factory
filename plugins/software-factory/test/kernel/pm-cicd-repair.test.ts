@@ -1,15 +1,16 @@
 import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
+import { removeFileSync, removeTreeSync } from "../../src/core/fs-retry.js";
 import { fakeTurnResult } from "../../src/harness/fake/index.js";
 import { derive } from "../../src/kernel/derive.js";
 import { frontClassTypesVar } from "../../src/kernel/front-type.js";
 import { runPm } from "../../src/kernel/pm.js";
 import { taskTypesVar } from "../../src/kernel/prompt-schema.js";
 import type { TaskTypeDefinition } from "../../src/kernel/types.js";
+import { promptWithFolder } from "./launch-folder-helpers.js";
 import { pmSetup } from "./pm-reconciliation-helpers.js";
 import { outcome } from "./test-env.js";
-import { promptWithFolder } from "./launch-folder-helpers.js";
 
 const REPAIR = [
   "---",
@@ -67,7 +68,7 @@ describe("PM turns leave the kernel-authored cicd-repair task untouched", () => 
     ],
     [
       "a deletion",
-      (file: string) => fs.rmSync(file),
+      (file: string) => removeFileSync(file),
       'task "cicd-repair-1" was deleted; restored',
     ],
   ] as const) {
@@ -100,7 +101,7 @@ describe("PM turns leave the kernel-authored cicd-repair task untouched", () => 
         expect(fake.calls).toHaveLength(2);
         expect(fs.readFileSync(file, "utf8")).toBe(before);
       } finally {
-        fs.rmSync(root, { recursive: true, force: true });
+        removeTreeSync(root);
       }
     });
   }

@@ -2,17 +2,18 @@ import { afterEach, describe, expect, it } from "bun:test";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { renderInfraSection } from "../../src/kernel/infra.js";
-import { script } from "./helpers.js";
-import { fastGates } from "../../src/kernel/slow-fast.js";
+import { removeTreeSync } from "../../src/core/fs-retry.js";
 import {
   gateTiersText,
   INFRA_FILE,
   InfraError,
   packGates,
   readInfra,
+  renderInfraSection,
   resolveGates,
 } from "../../src/kernel/infra.js";
+import { fastGates } from "../../src/kernel/slow-fast.js";
+import { script } from "./helpers.js";
 
 const dirs: string[] = [];
 
@@ -24,8 +25,7 @@ function goalWith(infraYaml: string): string {
 }
 
 afterEach(() => {
-  for (const dir of dirs.splice(0))
-    fs.rmSync(dir, { recursive: true, force: true });
+  for (const dir of dirs.splice(0)) removeTreeSync(dir);
 });
 
 const gatesWith = (field: string): string =>

@@ -1,6 +1,7 @@
 import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
+import { removeTree } from "../../src/core/fs-retry.js";
 import {
   fakeTurnResult,
   visibleAskText,
@@ -12,7 +13,7 @@ import {
 import { runPm } from "../../src/kernel/pm.js";
 import { parseTaskFile } from "../../src/kernel/tasks.js";
 import type { KernelRuntime, TaskStatus } from "../../src/kernel/types.js";
-import { cleanup, promptWithFolder } from "./launch-folder-helpers.js";
+import { promptWithFolder } from "./launch-folder-helpers.js";
 import {
   pmRecords,
   setup,
@@ -180,7 +181,7 @@ describe("PM delta hydration on a resumed derive turn", () => {
         expect(lineOf(slug)).toBe("");
       }
     } finally {
-      await cleanup(root);
+      await removeTree(root);
     }
   });
 
@@ -230,7 +231,7 @@ describe("PM delta hydration on a resumed derive turn", () => {
       expect(secondChanges).not.toContain("status was new");
       expect(secondChanges).not.toContain("- created |");
     } finally {
-      await cleanup(root);
+      await removeTree(root);
     }
   });
 
@@ -263,7 +264,7 @@ describe("PM delta hydration on a resumed derive turn", () => {
       expect(contextSection(resumed, "task_changes")).toBe("");
       expect(contextSection(denovo, "task_changes")).toBe("");
     } finally {
-      await cleanup(root);
+      await removeTree(root);
     }
   });
 
@@ -349,7 +350,7 @@ describe("PM delta hydration baselines, fallbacks and scope", () => {
       expect(thirdChanges).toContain("status was pending");
       expect(thirdChanges).not.toContain("- keep |");
     } finally {
-      await cleanup(root);
+      await removeTree(root);
     }
   });
 
@@ -386,7 +387,7 @@ describe("PM delta hydration baselines, fallbacks and scope", () => {
       expect(secondPrompt).toContain("- keep |");
       expect(secondPrompt).toContain("- other |");
     } finally {
-      await cleanup(root);
+      await removeTree(root);
     }
   });
 
@@ -419,7 +420,7 @@ describe("PM delta hydration baselines, fallbacks and scope", () => {
       );
       expect(secondPrompt).toContain("- keep |");
     } finally {
-      await cleanup(root);
+      await removeTree(root);
     }
   });
 
@@ -472,7 +473,6 @@ describe("PM delta hydration baselines, fallbacks and scope", () => {
       expect(goalSecond.status).toBe("done");
       expect(prompts.at(-1)).toContain("- shared-task |");
       expect(prompts.at(-1)).toContain("status was pending");
-
       // The goal accept must not advance the epic baseline: the epic session
       // never saw the status change, so its next delta still names it.
       let epicSessionId: string | undefined;
@@ -494,7 +494,7 @@ describe("PM delta hydration baselines, fallbacks and scope", () => {
       expect(prompts.at(-1)).toContain("- shared-task |");
       expect(prompts.at(-1)).toContain("status was pending");
     } finally {
-      await cleanup(root);
+      await removeTree(root);
     }
   });
 });

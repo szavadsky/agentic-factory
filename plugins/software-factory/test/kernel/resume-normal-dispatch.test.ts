@@ -4,6 +4,7 @@ import os from "node:os";
 import path from "node:path";
 import { statusGoal } from "../../src/cli/commands.js";
 import { getRunLockPath } from "../../src/cli/lock.js";
+import { removeFileSync } from "../../src/core/fs-retry.js";
 import { fakeTurnResult } from "../../src/harness/fake/index.js";
 import {
   loadConfigs,
@@ -230,7 +231,7 @@ describe("resume is normal dispatch", () => {
           parsed.tasks.open.find((t) => t.slug === "dead-task")?.status,
         ).toBe("running");
       } finally {
-        fs.rmSync(lockPath, { force: true });
+        removeFileSync(lockPath);
       }
     } finally {
       repo.cleanup();

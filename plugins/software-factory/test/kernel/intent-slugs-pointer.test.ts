@@ -1,7 +1,7 @@
 import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
-import { makeTmp } from "../helpers/tmp.js";
+import { removeTreeSync } from "../../src/core/fs-retry.js";
 import { architectDeliveryFindings } from "../../src/kernel/delivery-status.js";
 import {
   parseIntentSlugs,
@@ -9,6 +9,7 @@ import {
 } from "../../src/kernel/intent-slugs.js";
 import { createFolderStore } from "../../src/kernel/store.js";
 import type { ArtifactStore } from "../../src/kernel/types.js";
+import { makeTmp } from "../helpers/tmp.js";
 import {
   archOutcome,
   COMPLETE_STATUS,
@@ -74,7 +75,7 @@ describe("pointer intent slugs", () => {
         pointerFindings(store, checkout, COMPLETE_STATUS),
       ).resolves.toEqual([]);
     } finally {
-      fs.rmSync(root, { recursive: true, force: true });
+      removeTreeSync(root);
     }
   });
 
@@ -92,7 +93,7 @@ describe("pointer intent slugs", () => {
         ),
       ).resolves.toEqual(['delivery-status.md:3: unknown intent slug "Nope"']);
     } finally {
-      fs.rmSync(root, { recursive: true, force: true });
+      removeTreeSync(root);
     }
   });
 
@@ -108,7 +109,7 @@ describe("pointer intent slugs", () => {
       expect(findings[0]).toContain("MISSING.md");
       expect(findings[0]).not.toContain("unknown intent slug");
     } finally {
-      fs.rmSync(root, { recursive: true, force: true });
+      removeTreeSync(root);
     }
   });
 
@@ -122,7 +123,7 @@ describe("pointer intent slugs", () => {
       expect(findings).toHaveLength(1);
       expect(findings[0]).toContain("../outside.md");
     } finally {
-      fs.rmSync(root, { recursive: true, force: true });
+      removeTreeSync(root);
     }
   });
 
@@ -155,7 +156,7 @@ describe("pointer intent slugs", () => {
         'delivery-status.md:2: unknown intent slug "KernelCore"',
       ]);
     } finally {
-      fs.rmSync(root, { recursive: true, force: true });
+      removeTreeSync(root);
     }
   });
 
@@ -200,7 +201,7 @@ describe("pointer intent slugs", () => {
         ),
       ).resolves.toEqual([]);
     } finally {
-      fs.rmSync(root, { recursive: true, force: true });
+      removeTreeSync(root);
     }
   });
 
@@ -238,7 +239,7 @@ describe("pointer intent slugs", () => {
         ),
       ).resolves.toEqual([]);
     } finally {
-      fs.rmSync(root, { recursive: true, force: true });
+      removeTreeSync(root);
     }
   });
 
@@ -258,7 +259,7 @@ describe("pointer intent slugs", () => {
         slugs: [],
       });
     } finally {
-      fs.rmSync(root, { recursive: true, force: true });
+      removeTreeSync(root);
     }
   });
 });

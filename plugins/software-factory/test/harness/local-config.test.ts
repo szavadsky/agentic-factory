@@ -4,6 +4,7 @@ import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
 import YAML from "yaml";
+import { removeFileSync } from "../../src/core/fs-retry.js";
 import { git } from "../../src/core/git/exec.js";
 import {
   expandConfigPaths,
@@ -235,7 +236,7 @@ describe("installed harness config", () => {
     // Nor is a file gone before removal then recreated with that content.
     fs.writeFileSync(target, "launch: b\n");
     await installInCwd(stateRoot, cwd, "tool.yaml", "launch: b\n");
-    fs.rmSync(target);
+    removeFileSync(target);
     await removeInstalled(stateRoot, cwd, "tool.yaml");
     fs.writeFileSync(target, "launch: b\n");
     await removeInstalled(stateRoot, cwd, "tool.yaml");

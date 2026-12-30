@@ -1,8 +1,7 @@
 import { describe, expect, it } from "bun:test";
-import fs from "node:fs";
 import path from "node:path";
-import { makeTmp } from "../helpers/tmp.js";
 import yaml from "yaml";
+import { removeTreeSync } from "../../src/core/fs-retry.js";
 import { derive } from "../../src/kernel/derive.js";
 import { type GoalMetrics, writeMetrics } from "../../src/kernel/metrics.js";
 import { createFolderStore } from "../../src/kernel/store.js";
@@ -10,6 +9,7 @@ import { writeIterationSummary } from "../../src/kernel/summary.js";
 import type { StepRecord } from "../../src/kernel/types.js";
 import { wasteAccounting } from "../../src/kernel/waste.js";
 import { summaryWaste } from "../../src/kernel/waste-summary.js";
+import { makeTmp } from "../helpers/tmp.js";
 import { cause, rec, script, task } from "./helpers.js";
 import {
   check,
@@ -352,7 +352,7 @@ function registerWasteAccountingPart1(): void {
       await countsEachReasonPerRoleAliasNamesPart2(store, scope1);
       await countsEachReasonPerRoleAliasNamesPart3(store, scope1);
     } finally {
-      fs.rmSync(root, { recursive: true, force: true });
+      removeTreeSync(root);
     }
   });
 }

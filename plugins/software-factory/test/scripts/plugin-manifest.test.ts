@@ -6,7 +6,7 @@ import {
   MANIFEST,
   pluginManifestProblems,
 } from "../../scripts/plugin-manifest.js";
-import { makeTmp, removeTree, writeTmpFile } from "../helpers/tmp.js";
+import { disposeTree, makeTmp, writeTmpFile } from "../helpers/tmp.js";
 import { stubTools } from "./lint-helpers.js";
 
 const PACKAGE = path.join(import.meta.dir, "..", "..");
@@ -27,7 +27,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
-  removeTree(root);
+  disposeTree(root);
 });
 
 function writeManifest(value: unknown): void {

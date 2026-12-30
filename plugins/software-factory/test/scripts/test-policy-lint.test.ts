@@ -1,8 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it } from "bun:test";
-import fs from "node:fs";
 import { runLintGate } from "../../scripts/lint.js";
 import { MANIFEST } from "../../scripts/plugin-manifest.js";
 import { testPolicyProblems } from "../../scripts/test-policy-lint.js";
+import { removeTreeSync } from "../../src/core/fs-retry.js";
 import { makeTmp, writeTmpFile } from "../helpers/tmp.js";
 import { stubTools } from "./lint-helpers.js";
 
@@ -13,7 +13,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
-  fs.rmSync(root, { recursive: true, force: true });
+  removeTreeSync(root);
 });
 
 const READS_SHIPPED_PROMPT = `

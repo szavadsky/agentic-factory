@@ -3,6 +3,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { z } from "zod";
 import { recordedConcernId } from "../../src/core/concerns.js";
+import { removeTreeSync } from "../../src/core/fs-retry.js";
 import {
   deriveConcerns,
   undisposedConcerns,
@@ -37,7 +38,7 @@ function tmp(prefix: string): string {
 
 afterEach(() => {
   for (const dir of tempDirs.splice(0)) {
-    fs.rmSync(dir, { recursive: true, force: true });
+    removeTreeSync(dir);
   }
 });
 

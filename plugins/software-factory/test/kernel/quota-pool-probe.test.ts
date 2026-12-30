@@ -2,6 +2,7 @@ import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
 import yaml from "yaml";
+import { removeTreeSync } from "../../src/core/fs-retry.js";
 import { FakeHarness, fakeTurnResult } from "../../src/harness/fake/index.js";
 import { runAgentTurn } from "../../src/kernel/agent.js";
 import {
@@ -61,7 +62,7 @@ describe("quota config", () => {
       fs.writeFileSync(run, "quota: { perSubscription: { pool-go: 0 } }\n");
       expect(() => loadConfigs(root)).toThrow(ConfigError);
     } finally {
-      fs.rmSync(root, { recursive: true, force: true });
+      removeTreeSync(root);
     }
   });
 });
@@ -103,7 +104,7 @@ describe("pool latch claim", () => {
       expect(pools.get("pool-a")?.resetAt).toBe(now + 33 * 60_000);
       expect(poolExhausted(pools, "pool-a", now)).toBe(true);
     } finally {
-      fs.rmSync(paths.sessionsDir, { recursive: true, force: true });
+      removeTreeSync(paths.sessionsDir);
     }
   });
 });

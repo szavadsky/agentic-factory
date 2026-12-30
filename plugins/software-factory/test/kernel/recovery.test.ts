@@ -1,18 +1,19 @@
 import { describe, expect, it, spyOn } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
+import { removeFileSync } from "../../src/core/fs-retry.js";
 import { commitAll } from "../../src/core/git/commit.js";
 import { FakeHarness, fakeTurnResult } from "../../src/harness/fake/index.js";
-import { recordOwnerIsLive, recoverLaunch } from "../../src/kernel/recovery.js";
-import type { OwnerLivenessOs } from "../../src/kernel/recovery-types.js";
 import { resolvePlan } from "../../src/kernel/plan-file.js";
 import { storePendingTurnSnapshot } from "../../src/kernel/pm/turn-snapshot.js";
+import { recordOwnerIsLive, recoverLaunch } from "../../src/kernel/recovery.js";
+import type { OwnerLivenessOs } from "../../src/kernel/recovery-types.js";
 import { backfillSummaries } from "../../src/kernel/summary.js";
 import { ensureTaskWorktree, treeSha } from "../../src/kernel/worktree.js";
 import { recordStart, task } from "./helpers.js";
 import { cleanupFlowRepo, makeRuntime, setupFlowRepo } from "./s2-helpers.js";
 import { runDispatchScenario } from "./scenario-helpers.js";
-import { outcome, integrated } from "./test-env.js";
+import { integrated, outcome } from "./test-env.js";
 
 describe("script-step recovery", () => {
   recoveryRerunsChecksTest();
@@ -241,7 +242,7 @@ function summaryBackfillCheapCheckTest(): void {
         }
       };
       await assertBackfillIsCheap();
-      fs.rmSync(runtime.store.iterations.path(2, "summary.md"));
+      removeFileSync(runtime.store.iterations.path(2, "summary.md"));
       await backfillSummaries(runtime);
       expect(
         await runtime.store.iterations.read(2, "summary.md"),

@@ -1,14 +1,16 @@
 import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
+import { removeTreeSync } from "../../src/core/fs-retry.js";
 import { hostOs } from "../../src/core/os/index.js";
+import { parseRunBudget } from "../../src/core/run-budget.js";
+import { checkBase } from "../../src/kernel/baseline.js";
+import { baseCheckKey } from "../../src/kernel/baseline-recheck.js";
 import {
   ConfigError,
   loadConfigs,
   repoConfigSchema,
 } from "../../src/kernel/config.js";
-import { checkBase } from "../../src/kernel/baseline.js";
-import { baseCheckKey } from "../../src/kernel/baseline-recheck.js";
 import { recoverCicdConcern } from "../../src/kernel/dev-cicd-flaky.js";
 import {
   GATE_TIMEOUT_SEC,
@@ -17,9 +19,9 @@ import {
   runGates,
 } from "../../src/kernel/gates.js";
 import { GATE_DEADLINE_ENV } from "../../src/kernel/gates-deadline.js";
-import { parseRunBudget } from "../../src/core/run-budget.js";
 import type { GateConfig, OpenDevCicdConcern } from "../../src/kernel/types.js";
 import { taskWorktreePath } from "../../src/kernel/worktree/names.js";
+import { makeTmp } from "../helpers/tmp.js";
 import { task } from "./helpers.js";
 import {
   cleanupFlowRepo,
@@ -27,7 +29,6 @@ import {
   setupFlowRepo,
   writeTask,
 } from "./s2-helpers.js";
-import { makeTmp } from "../helpers/tmp.js";
 
 function declaredGate(patch: Partial<GateConfig> = {}): GateConfig {
   return { id: "gate", command: "true", ...patch };
@@ -109,7 +110,7 @@ describe("Windows gate wall override", () => {
       );
       expect(() => loadConfigs(root)).toThrow(ConfigError);
     } finally {
-      fs.rmSync(root, { recursive: true, force: true });
+      removeTreeSync(root);
     }
   });
 
@@ -149,7 +150,7 @@ describe("Windows gate wall override", () => {
         expect(original.check.ok).toBe(true);
       }
     } finally {
-      fs.rmSync(root, { recursive: true, force: true });
+      removeTreeSync(root);
     }
   });
 
@@ -233,7 +234,7 @@ describe("Windows gate wall override", () => {
       } else {
         process.env[GATE_DEADLINE_ENV] = priorDeadlineEnv;
       }
-      fs.rmSync(root, { recursive: true, force: true });
+      removeTreeSync(root);
     }
   });
 });

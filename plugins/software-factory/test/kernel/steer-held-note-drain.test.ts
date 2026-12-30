@@ -1,10 +1,11 @@
 import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
-import { makeTmp } from "../helpers/tmp.js";
+import { removeTreeSync } from "../../src/core/fs-retry.js";
 import { drainHeldNotes, postSteer } from "../../src/kernel/mailbox.js";
 import { scriptMeta } from "../../src/kernel/record.js";
 import { createFolderStore } from "../../src/kernel/store.js";
+import { makeTmp } from "../helpers/tmp.js";
 
 function tempGoal(): string {
   return makeTmp("steer-held-note-");
@@ -59,7 +60,7 @@ describe("drainHeldNotes", () => {
       await drainHeldNotes(store);
       expect(outbox(store, "s1")).toBe(note);
     } finally {
-      fs.rmSync(goalDir, { recursive: true, force: true });
+      removeTreeSync(goalDir);
     }
   });
 
@@ -75,7 +76,7 @@ describe("drainHeldNotes", () => {
         true,
       );
     } finally {
-      fs.rmSync(goalDir, { recursive: true, force: true });
+      removeTreeSync(goalDir);
     }
   });
 
@@ -96,7 +97,7 @@ describe("drainHeldNotes", () => {
       expect(outbox(store, "s1")).not.toContain("Held, not yet processed");
       expect(outbox(store, "s1")).toContain("names stay, internals only");
     } finally {
-      fs.rmSync(goalDir, { recursive: true, force: true });
+      removeTreeSync(goalDir);
     }
   });
 });

@@ -2,6 +2,7 @@ import { describe, expect, it } from "bun:test";
 import { spawn } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
+import { removeTreeSync } from "../../src/core/fs-retry.js";
 import { AcpxHarness } from "../../src/harness/acpx/harness.js";
 import { probeAcpxAuth } from "../../src/harness/acpx/probe.js";
 import type { AcpxRuntime } from "../../src/harness/acpx/turn/types.js";
@@ -9,8 +10,8 @@ import type { TurnRequest } from "../../src/harness/types.js";
 import {
   killPids,
   waitDead,
-  waitForPids,
   waitForCondition,
+  waitForPids,
 } from "../helpers/process.js";
 import { STUB_HANG, writeStubExecutable } from "../helpers/stub-exe.js";
 import { makeTmp } from "../helpers/tmp.js";
@@ -38,7 +39,7 @@ async function reapAndRemove(pids: number[], dir: string): Promise<void> {
   // A handle can outlive its process for a moment, and Bun's rmSync does not retry.
   await waitForCondition(() => {
     try {
-      fs.rmSync(dir, { recursive: true, force: true });
+      removeTreeSync(dir);
       return true;
     } catch {
       return false;
@@ -406,9 +407,7 @@ describe("acpx setup seam", () => {
       expect(await waitDead(pids)).toEqual([]);
       expect(fs.readFileSync(fake.checkFile, "utf8").trim()).toBe("true");
       expect(unrelatedPids.every(isAlive)).toBe(true);
-      expect(() =>
-        fs.rmSync(cwd, { recursive: true, force: true }),
-      ).not.toThrow();
+      expect(() => removeTreeSync(cwd)).not.toThrow();
     } finally {
       await reapAndRemove([...pids, ...unrelatedPids], dir);
     }
@@ -437,9 +436,7 @@ describe("acpx setup seam", () => {
       expect(await waitDead(pids)).toEqual([]);
       expect(fs.existsSync(fake.checkFile)).toBe(false);
       expect(unrelatedPids.every(isAlive)).toBe(true);
-      expect(() =>
-        fs.rmSync(cwd, { recursive: true, force: true }),
-      ).not.toThrow();
+      expect(() => removeTreeSync(cwd)).not.toThrow();
     } finally {
       await reapAndRemove([...pids, ...unrelatedPids], dir);
     }
@@ -488,9 +485,7 @@ describe("acpx setup seam", () => {
       expect(
         fs.readFileSync(fake.checkFile, "utf8").trim().split(/\r?\n/),
       ).toEqual(["true", "true"]);
-      expect(() =>
-        fs.rmSync(cwd, { recursive: true, force: true }),
-      ).not.toThrow();
+      expect(() => removeTreeSync(cwd)).not.toThrow();
     } finally {
       await reapAndRemove(pids, dir);
     }

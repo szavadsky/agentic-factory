@@ -1,6 +1,7 @@
 import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
+import { removeFileSync } from "../../src/core/fs-retry.js";
 import {
   FakeHarness,
   type FakeTurnHandler,
@@ -20,9 +21,10 @@ import {
   stateOf,
   writePlan,
 } from "./e2e-helpers.js";
+import { promptWithFolder } from "./launch-folder-helpers.js";
 import { cleanupFlowRepo, makeRuntime, setupFlowRepo } from "./s2-helpers.js";
 import { outcome } from "./test-env.js";
-import { promptWithFolder } from "./launch-folder-helpers.js";
+
 const ANNOTATED = "# Goal\n\n[[TestGoal]] Test goal.\n";
 function intentPath(goalDir: string): string {
   return path.join(goalDir, "intent.md");
@@ -445,7 +447,7 @@ describe("slug triage turn", () => {
   it("does nothing when the goal has no intent file", async () => {
     const { repo, goalDir } = setupFlowRepo();
     try {
-      fs.rmSync(intentPath(goalDir));
+      removeFileSync(intentPath(goalDir));
       const harness = new FakeHarness({ id: "fake" });
       const runtime = await makeRuntime(repo, "demo", { fake: harness });
 
@@ -478,7 +480,6 @@ describe("slug triage turn", () => {
         return fakeTurnResult(req);
       });
       const runtime = await makeRuntime(repo, "demo", { fake: harness });
-
       expect(await triageIntentSlugs(runtime, 1)).toBeUndefined();
       expect(fs.readFileSync(intentPath(goalDir), "utf8")).toBe(ANNOTATED);
       expect(harness.calls).toHaveLength(2);

@@ -1,12 +1,13 @@
 import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
-import { makeTmp } from "../helpers/tmp.js";
 import yaml from "yaml";
+import { removeTreeSync } from "../../src/core/fs-retry.js";
 import {
   createLaunchSessions,
   newLaunchId,
 } from "../../src/kernel/sessions.js";
+import { makeTmp } from "../helpers/tmp.js";
 
 function tmpRoot(): string {
   return makeTmp("factory-sessions-");
@@ -58,7 +59,7 @@ function registerLaunchSessionStorePart1(): void {
       expect(demoAfter).toEqual(remaining);
       expect(fs.existsSync(other.dir)).toBe(true);
     } finally {
-      fs.rmSync(root, { recursive: true, force: true });
+      removeTreeSync(root);
     }
   });
 }
@@ -83,7 +84,7 @@ function registerLaunchSessionStorePart2(): void {
       );
       expect(fs.existsSync(path.join(launch.dir, "launch.yaml"))).toBe(true);
     } finally {
-      fs.rmSync(root, { recursive: true, force: true });
+      removeTreeSync(root);
     }
   });
 }

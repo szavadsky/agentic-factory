@@ -4,24 +4,24 @@ import fs from "node:fs";
 import path from "node:path";
 
 import { canonicalPath } from "../../core/fs.js";
+import { removeTreeSync } from "../../core/fs-retry.js";
 import { git } from "../../core/git/exec.js";
-import type { WorktreeEntry } from "../../core/git/types.js";
 import type { Repo } from "../../core/git/repo.js";
-import type {
-  CleanupRuntime,
-  KeptWorktree,
-  LandedGoalCleanup,
-} from "./types.js";
-
+import type { WorktreeEntry } from "../../core/git/types.js";
+import { reclaimGoalBaselines } from "../agent/launch-baseline.js";
 import type { GoalPaths } from "../types.js";
+import { touchedBlobsLanded } from "./landed-blobs.js";
 import {
   isUnder,
   listWorktrees,
   pruneSweptWorktrees,
   removeWorktree,
 } from "./sweep.js";
-import { touchedBlobsLanded } from "./landed-blobs.js";
-import { reclaimGoalBaselines } from "../agent/launch-baseline.js";
+import type {
+  CleanupRuntime,
+  KeptWorktree,
+  LandedGoalCleanup,
+} from "./types.js";
 
 /**
  * Why a worktree is kept instead of removed: it has uncommitted work, or its
@@ -354,7 +354,7 @@ function removeGoalContainers(
     if (isSheltered(sheltered, abs)) continue;
     if (kept.some(({ path: wt }) => isUnder(wt, abs))) continue;
     // A checkout or baseline that git still registers stays for its own repo pass.
-    fs.rmSync(abs, { recursive: true, force: true });
+    removeTreeSync(abs);
     if (removable.has(abs)) removed.push(abs);
   }
 }

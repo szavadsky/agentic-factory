@@ -1,7 +1,7 @@
 import { describe, expect, it } from "bun:test";
-import fs from "node:fs";
-import { makeTmp } from "../helpers/tmp.js";
+import { removeTreeSync } from "../../src/core/fs-retry.js";
 import { createFolderStore } from "../../src/kernel/store.js";
+import { makeTmp } from "../helpers/tmp.js";
 
 describe("record store under concurrent dispatch", () => {
   it("allocates unique sequence numbers for concurrent turns", async () => {
@@ -29,7 +29,7 @@ describe("record store under concurrent dispatch", () => {
       await Promise.all(turns.map((t) => t.finish({ ok: true })));
       expect((await store.listRecords()).length).toBe(20);
     } finally {
-      fs.rmSync(goalDir, { recursive: true, force: true });
+      removeTreeSync(goalDir);
     }
   });
 });

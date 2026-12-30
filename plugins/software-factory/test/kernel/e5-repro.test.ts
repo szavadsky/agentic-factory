@@ -1,6 +1,7 @@
 import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
+import { removeFileSync } from "../../src/core/fs-retry.js";
 import { FakeHarness, fakeTurnResult } from "../../src/harness/fake/index.js";
 import { formatCause } from "../../src/kernel/cause.js";
 import { derive } from "../../src/kernel/derive.js";
@@ -181,7 +182,7 @@ describe("E5 inverted — inherited red is matched per failing signature", () =>
         ctx.repo.commit("base broken for reason X");
 
         harness.script((req, ctx) => {
-          fs.rmSync(path.join(req.cwd!, "base-broken.txt"));
+          removeFileSync(path.join(req.cwd!, "base-broken.txt"));
           ctx.writeOutcome(done("removed the broken file"));
           return fakeTurnResult(req);
         });

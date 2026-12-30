@@ -3,14 +3,15 @@ import { spawn } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { childEnv } from "../../src/core/env.js";
+import { removeTreeSync } from "../../src/core/fs-retry.js";
 import { hostOs } from "../../src/core/os/index.js";
 import type { JobContainment } from "../../src/core/os/types.js";
-import { newSeamId } from "../../src/core/seam-marker.js";
 import {
   JOB_DRAIN_MS,
   spawnSeamProcess,
   terminateSeamJob,
 } from "../../src/core/seam-job.js";
+import { newSeamId } from "../../src/core/seam-marker.js";
 import {
   reapGateProcesses,
   trackSeamGroup,
@@ -19,7 +20,7 @@ import { shellQuote } from "../../src/core/shell-quote.js";
 import { runGateCommand } from "../../src/kernel/gate-command.js";
 import { runDeclaredGate } from "../../src/kernel/gates.js";
 import { waitDead } from "../helpers/process.js";
-import { makeTmp, removeTree } from "../helpers/tmp.js";
+import { disposeTree, makeTmp } from "../helpers/tmp.js";
 
 const DETACH = "perl -MPOSIX -e 'POSIX::setsid(); exec @ARGV'";
 const healthy = { shellScratchProblems: () => [] };
@@ -232,7 +233,7 @@ describe("gate seam job ownership", () => {
         await removeVerified(payload?.pid, observed?.bunToken);
         await removeVerified(payload?.ppid, observed?.setsidToken);
         await removeVerified(control, undefined);
-        removeTree(root);
+        disposeTree(root);
       }
     },
   );
@@ -320,7 +321,7 @@ describe("gate seam job ownership", () => {
         await removeVerified(payload?.pid, observed?.bunToken);
         await removeVerified(payload?.ppid, observed?.setsidToken);
         await removeVerified(control, undefined);
-        removeTree(dir);
+        disposeTree(dir);
       }
     },
   );
@@ -349,7 +350,7 @@ describe("gate seam job ownership", () => {
       expect(check.output).toContain("create boom");
     } finally {
       created.mockRestore();
-      fs.rmSync(root, { recursive: true, force: true });
+      removeTreeSync(root);
     }
   });
 
@@ -395,7 +396,7 @@ describe("gate seam job ownership", () => {
       } finally {
         created.mockRestore();
         await reapGateProcesses(root);
-        fs.rmSync(root, { recursive: true, force: true });
+        removeTreeSync(root);
       }
     },
   );
@@ -464,7 +465,7 @@ describe("gate seam job ownership", () => {
     } finally {
       created.mockRestore();
       await reapGateProcesses(root);
-      fs.rmSync(root, { recursive: true, force: true });
+      removeTreeSync(root);
     }
   });
 });

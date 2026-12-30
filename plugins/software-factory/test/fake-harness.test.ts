@@ -2,6 +2,7 @@ import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { removeTreeSync } from "../src/core/fs-retry.js";
 import {
   FakeHarness,
   fakeTurnIdentity,
@@ -152,7 +153,7 @@ function fakeHarnessKernelContractPart3() {
       expect(res.text).toBe("wrote files");
       expect(res.usage.in).toBe(1);
     } finally {
-      fs.rmSync(dir, { recursive: true, force: true });
+      removeTreeSync(dir);
     }
   });
 }
@@ -244,7 +245,7 @@ function fakeHarnessKernelContractPart6() {
       expect(beta.text).toBe("beta implement");
       expect(alpha.text).toBe("alpha implement");
     } finally {
-      fs.rmSync(dir, { recursive: true, force: true });
+      removeTreeSync(dir);
     }
   });
 }

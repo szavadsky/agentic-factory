@@ -2,57 +2,58 @@ import fs from "node:fs";
 import path from "node:path";
 import yaml from "yaml";
 import { getClock } from "../core/clock.js";
+import { removeTreeSync } from "../core/fs-retry.js";
+import { HOST_SPEED_MEASUREMENT_ENV } from "../core/host-speed.js";
+import { LEASE_PRIORITY_ENV } from "../core/lease-priority.js";
 import { hostOs } from "../core/os/index.js";
 import type { HostPlatform } from "../core/os/types.js";
 import { runProcess } from "../core/proc.js";
-import { errorMessage } from "../core/text.js";
-import { AcquireAborted } from "../core/semaphores.js";
-import {
-  DEV_PIPELINE_STEP,
-  type DevPipelineBodyResult,
-  type DevPipelineError,
-  type DevPipelineRunResult,
-} from "./dev-cicd-types.js";
-import { coalesceRepeat, finishFailedRun } from "./dev-cicd-admission.js";
-import { devCicdGateName, recoverCicdConcern } from "./dev-cicd-flaky.js";
-import { devCicdGateCatalog } from "./dev-cicd-gates.js";
-import { pipelineStartError } from "./dev-cicd-infra.js";
-import { deriveCicdIncidents } from "./dev-cicd-incidents.js";
-import { gateTimeoutSec } from "./gate-command.js";
-import {
-  customPipelineBody,
-  customPipelineCandidates,
-  declaredTestsGate,
-  settleDevPipelineLedger,
-} from "./dev-cicd-ledger.js";
-import { filterNewOrRegressedIdentities } from "./gate-identity-ledger.js";
-import { fencedOutcome } from "./outcome.js";
-import { finishWithInfraError, scriptMeta } from "./record.js";
-import {
-  DEFAULT_TIMEOUTS,
-  DEV_PIPELINE_OUTCOMES,
-  devPipelineOutcomeSchema,
-  type DevPipelineOutcome,
-  type KernelRuntime,
-  type OpenDevCicdConcern,
-  type StepRecord,
-  type TaskFile,
-} from "./types.js";
-import { ensureTaskWorktree } from "./worktree.js";
-import { taskWorktreePath } from "./worktree/names.js";
-import { HOST_SPEED_MEASUREMENT_ENV } from "../core/host-speed.js";
-import { LEASE_PRIORITY_ENV } from "../core/lease-priority.js";
 import {
   encodeRunBudget,
   RUN_BUDGET_ENV,
   RUN_WAITS_PATH_ENV,
   runWaitsMs,
 } from "../core/run-budget.js";
+import { AcquireAborted } from "../core/semaphores.js";
 import { TEST_DURATIONS_PATH_ENV } from "../core/test-durations.js";
-import { GATE_DEADLINE_ENV } from "./gates-deadline.js";
-import type { ResolvedGateBudget } from "./gate-budget-types.js";
+import { errorMessage } from "../core/text.js";
+import { coalesceRepeat, finishFailedRun } from "./dev-cicd-admission.js";
+import { devCicdGateName, recoverCicdConcern } from "./dev-cicd-flaky.js";
+import { devCicdGateCatalog } from "./dev-cicd-gates.js";
+import { deriveCicdIncidents } from "./dev-cicd-incidents.js";
+import { pipelineStartError } from "./dev-cicd-infra.js";
+import {
+  customPipelineBody,
+  customPipelineCandidates,
+  declaredTestsGate,
+  settleDevPipelineLedger,
+} from "./dev-cicd-ledger.js";
+import {
+  DEV_PIPELINE_STEP,
+  type DevPipelineBodyResult,
+  type DevPipelineError,
+  type DevPipelineRunResult,
+} from "./dev-cicd-types.js";
 import { createGateWaitLog, resolveGateRunBudget } from "./gate-budget.js";
+import type { ResolvedGateBudget } from "./gate-budget-types.js";
+import { gateTimeoutSec } from "./gate-command.js";
+import { filterNewOrRegressedIdentities } from "./gate-identity-ledger.js";
+import { GATE_DEADLINE_ENV } from "./gates-deadline.js";
 import { REPAIR_LEASE_PRIORITY } from "./next.js";
+import { fencedOutcome } from "./outcome.js";
+import { finishWithInfraError, scriptMeta } from "./record.js";
+import {
+  DEFAULT_TIMEOUTS,
+  DEV_PIPELINE_OUTCOMES,
+  type DevPipelineOutcome,
+  devPipelineOutcomeSchema,
+  type KernelRuntime,
+  type OpenDevCicdConcern,
+  type StepRecord,
+  type TaskFile,
+} from "./types.js";
+import { taskWorktreePath } from "./worktree/names.js";
+import { ensureTaskWorktree } from "./worktree.js";
 
 // Room above a computed test gate budget for non-suite devPipeline steps.
 const DEV_PIPELINE_OVERHEAD_MS = 180_000;
@@ -236,7 +237,7 @@ async function runPipelineCommands(
     }
     return { outputs };
   } finally {
-    fs.rmSync(waitLog.dir, { recursive: true, force: true });
+    removeTreeSync(waitLog.dir);
   }
 }
 

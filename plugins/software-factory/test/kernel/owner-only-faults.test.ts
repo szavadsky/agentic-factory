@@ -2,6 +2,7 @@ import { describe, expect, it, spyOn } from "bun:test";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { removeTreeSync } from "../../src/core/fs-retry.js";
 import {
   launchScratchRoot,
   setLaunchScratchRoot,
@@ -172,7 +173,7 @@ describe("owner-only fault detection and scratch reclamation", () => {
       expect(fs.existsSync(foreign)).toBe(true);
       expect(fs.existsSync(uncertain)).toBe(true);
     } finally {
-      fs.rmSync(root, { recursive: true, force: true });
+      removeTreeSync(root);
     }
   });
 
@@ -245,7 +246,7 @@ describe("owner-only fault detection and scratch reclamation", () => {
       expect(errorSpy).toHaveBeenCalledTimes(1);
     } finally {
       errorSpy.mockRestore();
-      fs.rmSync(tmpdir, { recursive: true, force: true });
+      removeTreeSync(tmpdir);
       cleanupFlowRepo(repo);
     }
   });

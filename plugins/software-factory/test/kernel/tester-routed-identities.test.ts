@@ -7,12 +7,13 @@ import {
   legacyRecordedConcernId,
   recordedConcernId,
 } from "../../src/core/concerns.js";
+import { removeTreeSync } from "../../src/core/fs-retry.js";
+import { concernIdentitiesForRecord } from "../../src/kernel/concern-dispositions.js";
 import {
   gateConcernIdentity,
   readTesterRoutedFingerprints,
   withTesterRoutedFingerprints,
 } from "../../src/kernel/concern-identities.js";
-import { concernIdentitiesForRecord } from "../../src/kernel/concern-dispositions.js";
 import {
   commitGateLedgerRoutes,
   evaluateTesterChecks,
@@ -225,7 +226,7 @@ describe("frozen tester routed identities", () => {
         await filterSeparateHoldConcerns(runtime.store, aliases, ctx),
       ).toEqual([]);
     } finally {
-      fs.rmSync(root, { recursive: true, force: true });
+      removeTreeSync(root);
     }
   });
 
@@ -306,7 +307,7 @@ describe("frozen tester routed identities", () => {
         await filterSeparateHoldConcerns(runtime.store, [gateIdentity], ctx),
       ).toEqual([]);
     } finally {
-      fs.rmSync(root, { recursive: true, force: true });
+      removeTreeSync(root);
     }
   });
 
@@ -399,7 +400,7 @@ describe("frozen tester routed identities", () => {
         }),
       ).toEqual([skippedId]);
     } finally {
-      fs.rmSync(root, { recursive: true, force: true });
+      removeTreeSync(root);
     }
   });
 
@@ -468,7 +469,7 @@ describe("frozen tester routed identities", () => {
         expect(owners.get(fpA)).toBe(fc(fpA));
         expect(owners.get(fpB)).toBe(fc(fpB));
       } finally {
-        fs.rmSync(dir, { recursive: true, force: true });
+        removeTreeSync(dir);
         cleanup(goal);
       }
     },

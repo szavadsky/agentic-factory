@@ -1,9 +1,9 @@
 import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
-import { makeTmp } from "../helpers/tmp.js";
 import type { CTRFReport } from "ctrf";
 import { ctrfTestRuntimes } from "../../src/core/checks/ctrf.js";
+import { removeTreeSync } from "../../src/core/fs-retry.js";
 import { runGates } from "../../src/kernel/gates.js";
 import {
   checkTestRuntimes,
@@ -12,6 +12,7 @@ import {
   testRuntimeComparison,
 } from "../../src/kernel/test-runtimes.js";
 import type { StepRecord } from "../../src/kernel/types.js";
+import { makeTmp } from "../helpers/tmp.js";
 import { rec, runtimeWith, script } from "./helpers.js";
 
 function makeCtrfReport(
@@ -170,8 +171,8 @@ describe("gate runtime extraction", () => {
         suite: "fast",
       });
     } finally {
-      fs.rmSync(rootA, { recursive: true, force: true });
-      fs.rmSync(rootB, { recursive: true, force: true });
+      removeTreeSync(rootA);
+      removeTreeSync(rootB);
     }
   });
 });

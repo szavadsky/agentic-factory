@@ -1,6 +1,7 @@
 import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
+import { removeTreeSync } from "../../src/core/fs-retry.js";
 import { derive } from "../../src/kernel/derive.js";
 import { parseOutcome } from "../../src/kernel/outcome.js";
 import { OUTCOME_SCHEMAS } from "../../src/kernel/outcome-schemas.js";
@@ -99,7 +100,7 @@ describe("architect outcome decisions", () => {
       }
       expect(text).toContain("extra prompt tokens for a fuller example");
     } finally {
-      fs.rmSync(root, { recursive: true, force: true });
+      removeTreeSync(root);
     }
   });
 
@@ -162,7 +163,7 @@ describe("architect outcome decisions", () => {
       expect(text).toContain("Alpha: `src/alpha.ts`");
       expect(text).toContain("Beta: `src/beta.ts`");
     } finally {
-      fs.rmSync(root, { recursive: true, force: true });
+      removeTreeSync(root);
     }
   });
 
@@ -189,7 +190,7 @@ describe("architect outcome decisions", () => {
       expect(text).toContain("layer the store behind a repository seam");
       expect(text).toContain("render dashboards from status.json only");
     } finally {
-      fs.rmSync(root, { recursive: true, force: true });
+      removeTreeSync(root);
     }
   });
 

@@ -3,6 +3,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { canonicalPath } from "../../src/core/fs.js";
+import { removeTreeSync } from "../../src/core/fs-retry.js";
 import { pinBuildOf } from "../../src/kernel/preflight/pin.js";
 import { linkDir } from "../helpers/dir-link.js";
 
@@ -17,7 +18,7 @@ function withLink(fn: (real: string, link: string) => void): void {
     linkDir(real, link);
     fn(real, link);
   } finally {
-    fs.rmSync(base, { recursive: true, force: true });
+    removeTreeSync(base);
   }
 }
 

@@ -18,6 +18,7 @@ import fs from "node:fs";
 import nodeOs from "node:os";
 import path from "node:path";
 import { isENOENT } from "./fs.js";
+import { removeFileSync, renameSyncWithRetry } from "./fs-retry.js";
 import { semaphoreKey } from "./lease-store-backpressure.js";
 import type { LeaseOsProbes, ReservedResources } from "./lease-store-types.js";
 
@@ -145,10 +146,10 @@ export function writeLeaseFile(
     fs.writeFileSync(tempPath, `${JSON.stringify(payload)}\n`, {
       mode: 0o644,
     });
-    fs.renameSync(tempPath, resolved);
+    renameSyncWithRetry(tempPath, resolved);
   } catch (err) {
     try {
-      fs.rmSync(tempPath, { force: true });
+      removeFileSync(tempPath);
     } catch {
       // Best-effort cleanup of failed atomic temp write.
     }
@@ -159,7 +160,7 @@ export function writeLeaseFile(
 /** Removes a lease token file if present. */
 export function removeLeaseFile(filePath: string): void {
   try {
-    fs.rmSync(filePath, { force: true });
+    removeFileSync(filePath);
   } catch {
     // Best-effort cleanup on release/exit; stale files point to dead tokens.
   }

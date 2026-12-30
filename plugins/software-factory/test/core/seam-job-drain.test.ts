@@ -1,10 +1,11 @@
 import { describe, expect, it, spyOn } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
+import { removeTreeSync } from "../../src/core/fs-retry.js";
 import { hostOs } from "../../src/core/os/index.js";
 import type { JobContainment } from "../../src/core/os/types.js";
-import { newSeamId } from "../../src/core/seam-marker.js";
 import { spawnSeamProcess } from "../../src/core/seam-job.js";
+import { newSeamId } from "../../src/core/seam-marker.js";
 import { endSeam, trackSeamGroup } from "../../src/core/seam-processes.js";
 import { killPids, waitForCondition } from "../helpers/process.js";
 import { makeTmp } from "../helpers/tmp.js";
@@ -45,13 +46,11 @@ describe("seam job drain", () => {
             abnormal: false,
             release,
           });
-          expect(() =>
-            fs.rmSync(dir, { recursive: true, force: true }),
-          ).not.toThrow();
+          expect(() => removeTreeSync(dir)).not.toThrow();
         }
       } finally {
         killPids([lastPid]);
-        fs.rmSync(root, { recursive: true, force: true });
+        removeTreeSync(root);
       }
     },
   );
@@ -114,7 +113,7 @@ describe("seam job drain", () => {
       } finally {
         spy.mockRestore();
         killPids(pids);
-        fs.rmSync(dir, { recursive: true, force: true });
+        removeTreeSync(dir);
       }
     },
   );

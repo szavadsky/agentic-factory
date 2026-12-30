@@ -2,6 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 import type { CTRFReport } from "ctrf";
 import { convertJUnitToCTRFReport } from "junit-to-ctrf";
+import { removeTreeSync } from "../fs-retry.js";
 import { makeLaunchScratchDir } from "../launch-scratch.js";
 import { GateReportError, parseReport } from "./findings.js";
 import { normalizeFindingFile } from "./paths.js";
@@ -37,6 +38,6 @@ export async function junitToCtrf(
       return report;
     });
   } finally {
-    fs.rmSync(dir, { recursive: true, force: true });
+    removeTreeSync(dir);
   }
 }

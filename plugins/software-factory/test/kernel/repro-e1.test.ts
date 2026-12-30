@@ -7,6 +7,7 @@ import {
   getRunLockPath,
   isRunLockFree,
 } from "../../src/cli/lock.js";
+import { removeTreeSync } from "../../src/core/fs-retry.js";
 import { Repo } from "../../src/core/git/repo.js";
 import { FakeHarness } from "../../src/harness/fake/index.js";
 import type { Harness } from "../../src/harness/types.js";
@@ -246,7 +247,7 @@ function cleanupSharedRepos(
 ): void {
   one.repo.cleanup();
   two.repo.cleanup();
-  fs.rmSync(shared, { recursive: true, force: true });
+  removeTreeSync(shared);
 }
 
 function registerE1ASecondGoalSRecoveryStaysInsideItsOwnGoalPart2(): void {
@@ -326,7 +327,7 @@ function registerE1ASecondGoalSRecoveryStaysInsideItsOwnGoalPart3(): void {
       } finally {
         one.repo.cleanup();
         two.repo.cleanup();
-        fs.rmSync(shared, { recursive: true, force: true });
+        removeTreeSync(shared);
       }
     },
   );

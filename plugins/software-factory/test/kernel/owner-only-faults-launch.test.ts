@@ -3,6 +3,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { acquireRunLock } from "../../src/cli/lock.js";
+import { removeTreeSync } from "../../src/core/fs-retry.js";
 import { loadConfigs, resolveGoalPaths } from "../../src/kernel/config.js";
 import { prepareLaunch } from "../../src/kernel/launch-setup.js";
 import { testPriceSource } from "../helpers/price-source.js";
@@ -95,7 +96,7 @@ describe("owner-only faults at launch start", () => {
       );
     } finally {
       statfsSpy.mockRestore();
-      fs.rmSync(foreign, { recursive: true, force: true });
+      removeTreeSync(foreign);
       cleanup(goal);
     }
   });

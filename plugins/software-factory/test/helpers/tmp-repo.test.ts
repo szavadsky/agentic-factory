@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
+import { removeFileSync } from "../../src/core/fs-retry.js";
 import { hostOs } from "../../src/core/os/index.js";
 import { SCRATCH_OWNER_FILE } from "../../src/core/scratch-owner.js";
 import { makeTmp, tmpBase } from "./tmp.js";
@@ -26,7 +27,7 @@ describe("createTmpRepo", () => {
       expect(path.dirname(worktree)).toBe(hostOs().nativeTempRoot());
       expect(fs.existsSync(path.join(tmpBase(), marker))).toBe(true);
     } finally {
-      fs.rmSync(path.join(tmpBase(), marker), { force: true });
+      removeFileSync(path.join(tmpBase(), marker));
       repo.cleanup();
       if (priorTmpdir === undefined) delete process.env.TMPDIR;
       else process.env.TMPDIR = priorTmpdir;

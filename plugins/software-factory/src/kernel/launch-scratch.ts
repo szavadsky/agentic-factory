@@ -6,6 +6,7 @@
  */
 import fs from "node:fs";
 import path from "node:path";
+import { removeTreeSync } from "../core/fs-retry.js";
 import {
   launchScratchRoot,
   setLaunchScratchRoot,
@@ -36,12 +37,7 @@ export function createLaunchScratchRoot(
     if (entry === launchId) continue;
     const stale = path.join(parent, entry);
     try {
-      fs.rmSync(stale, {
-        recursive: true,
-        force: true,
-        maxRetries: 8,
-        retryDelay: 50,
-      });
+      removeTreeSync(stale);
     } catch (err) {
       logger.warn(
         `[factory] could not prune stale launch scratch ${stale}: ${errorMessage(err)}`,
@@ -60,12 +56,7 @@ export function createLaunchScratchRoot(
  */
 export function removeLaunchScratchRoot(dir: string): void {
   try {
-    fs.rmSync(dir, {
-      recursive: true,
-      force: true,
-      maxRetries: 8,
-      retryDelay: 50,
-    });
+    removeTreeSync(dir);
   } catch (err) {
     logger.warn(
       `[factory] could not remove launch scratch ${dir}: ${errorMessage(err)}`,

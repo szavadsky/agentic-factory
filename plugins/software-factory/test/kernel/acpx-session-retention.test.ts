@@ -1,6 +1,7 @@
 import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
+import { removeFileSync } from "../../src/core/fs-retry.js";
 import {
   acpxSessionsDir,
   pruneAcpxSessions,
@@ -205,8 +206,8 @@ describe("acpx session store cleanup", () => {
       freshTime,
     );
     // Replace the old lock above so only the stream is recent.
-    fs.rmSync(path.join(dir, `${recentStreamId}.stream.lock`));
-    fs.rmSync(path.join(dir, `${recentStreamId}.stream.lock.guard`));
+    removeFileSync(path.join(dir, `${recentStreamId}.stream.lock`));
+    removeFileSync(path.join(dir, `${recentStreamId}.stream.lock.guard`));
 
     const recentLockId = "recent-lock";
     const { record: recentLockRecord } = writeOldRecord(dir, recentLockId);

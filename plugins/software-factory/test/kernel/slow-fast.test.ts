@@ -1,6 +1,7 @@
 import { describe, expect, it, spyOn } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
+import { removeTreeSync } from "../../src/core/fs-retry.js";
 import { FakeHarness, fakeTurnResult } from "../../src/harness/fake/index.js";
 import { checkBase } from "../../src/kernel/baseline.js";
 import { promptVars } from "../../src/kernel/flow-context-vars.js";
@@ -69,7 +70,7 @@ describe("gate tiers", () => {
       expect(fs.existsSync(path.join(root, "slow.ran"))).toBe(false);
       expect(fs.existsSync(path.join(root, "plain.ran"))).toBe(true);
     } finally {
-      fs.rmSync(root, { recursive: true, force: true });
+      removeTreeSync(root);
     }
   });
 
@@ -196,7 +197,7 @@ describe("slow/fast mode rotation", () => {
         .map((r) => r.slowFastMode);
       expect(recorded).toEqual(seen);
     } finally {
-      fs.rmSync(root, { recursive: true, force: true });
+      removeTreeSync(root);
     }
   });
 
@@ -223,7 +224,7 @@ describe("slow/fast mode rotation", () => {
         list.mockRestore();
       }
     } finally {
-      fs.rmSync(root, { recursive: true, force: true });
+      removeTreeSync(root);
     }
   });
 
@@ -284,7 +285,7 @@ describe("slow/fast mode rotation", () => {
         (await store.listRecords()).filter((r) => r.step === "slow-fast-mode"),
       ).toHaveLength(2);
     } finally {
-      fs.rmSync(root, { recursive: true, force: true });
+      removeTreeSync(root);
     }
   });
 
@@ -301,7 +302,7 @@ describe("slow/fast mode rotation", () => {
       expect(await recordSlowFastMode(store, {} as RunConfig)).toBe("off");
       expect(await store.listRecords()).toHaveLength(0);
     } finally {
-      fs.rmSync(root, { recursive: true, force: true });
+      removeTreeSync(root);
     }
   });
 });
@@ -460,7 +461,6 @@ describe("QA slow-suite overlay", () => {
         .trim(),
     );
   });
-
   it("promptVars carries the resolved mode's slow gates into the qa prompt", () => {
     const flow = {
       steps: [{ id: "qa", prompt: "qa", alias: "qa", qa: true }],

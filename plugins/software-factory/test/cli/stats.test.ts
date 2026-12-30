@@ -1,6 +1,7 @@
 import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
+import { removeTreeSync } from "../../src/core/fs-retry.js";
 import {
   loadConfigs,
   resolveArtifactRoot,
@@ -9,10 +10,10 @@ import {
 import type { GoalStats } from "../../src/kernel/stats-types.js";
 import { createArtifactStore } from "../../src/kernel/store-backend.js";
 import { testPriceSource } from "../helpers/price-source.js";
+import { usageCosting } from "../helpers/usage.js";
 import { task } from "../kernel/helpers.js";
 import { cleanupFlowRepo, setupFlowRepo } from "../kernel/s2-helpers.js";
 import { outcome } from "../kernel/test-env.js";
-import { usageCosting } from "../helpers/usage.js";
 import { runDispatch as run } from "./capture-helpers.js";
 
 /** One store per goal, from the repo config; used to seed records. */
@@ -153,7 +154,7 @@ describe("factory stats", () => {
   it("prints an empty report when the artifact root holds no goal", async () => {
     const goal = setupFlowRepo({ goal: "demo" });
     try {
-      fs.rmSync(goal.goalDir, { recursive: true, force: true });
+      removeTreeSync(goal.goalDir);
       const result = await run(["stats", "--repo", goal.repo.dir]);
       expect(result.code).toBe(0);
       expect(result.out).toContain("stats: no goals under");

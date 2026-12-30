@@ -2,11 +2,9 @@ import { describe, expect, it } from "bun:test";
 import { spawn } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
+import { removeTreeSync } from "../../src/core/fs-retry.js";
 import { hostOs } from "../../src/core/os/index.js";
 import { FakeHarness, fakeTurnResult } from "../../src/harness/fake/index.js";
-import { makeTmp } from "../helpers/tmp.js";
-import { spyOnInterval } from "../helpers/timer-spy.js";
-import { redPin } from "../helpers/pin-gate.js";
 import { runGoal } from "../../src/kernel/launch.js";
 import {
   installRunLogTee,
@@ -18,7 +16,10 @@ import {
 } from "../../src/kernel/run-log.js";
 import { readStatus, writeStatus } from "../../src/kernel/status.js";
 import { createFolderStore } from "../../src/kernel/store.js";
+import { redPin } from "../helpers/pin-gate.js";
 import { testPriceSource } from "../helpers/price-source.js";
+import { spyOnInterval } from "../helpers/timer-spy.js";
+import { makeTmp } from "../helpers/tmp.js";
 import { cleanup, doneHarness, makeGoal } from "./e2e-helpers.js";
 import { scriptKernelRoleFallbacks } from "./fake-defaults.js";
 import { outcome } from "./test-env.js";
@@ -71,7 +72,7 @@ describe("console tee", () => {
     } finally {
       close();
       console.warn = originalWarn;
-      fs.rmSync(root, { recursive: true, force: true });
+      removeTreeSync(root);
     }
   });
 
@@ -102,7 +103,7 @@ describe("console tee", () => {
       expect(content(second.path)).toBe(`${STAMP} second launch line\n`);
     } finally {
       console.warn = originalWarn;
-      fs.rmSync(root, { recursive: true, force: true });
+      removeTreeSync(root);
     }
   });
 });
@@ -131,7 +132,7 @@ describe("latest launch log", () => {
       );
       expect(await latestRunLog(path.join(root, "absent"))).toBeUndefined();
     } finally {
-      fs.rmSync(root, { recursive: true, force: true });
+      removeTreeSync(root);
     }
   });
 });
@@ -148,7 +149,7 @@ describe("a killed launch", () => {
       expect(lines[0]).toMatch(/^\d{4}-\d{2}-\d{2}T[\d:.]+Z first line$/);
       expect(lines[1]).toMatch(/^\d{4}-\d{2}-\d{2}T[\d:.]+Z second line$/);
     } finally {
-      fs.rmSync(root, { recursive: true, force: true });
+      removeTreeSync(root);
     }
   });
 });
@@ -310,7 +311,7 @@ describe("launch run log", () => {
       expect(await latestInStatus(goal)).toBe(logPath);
     } finally {
       cleanup(goal);
-      fs.rmSync(root, { recursive: true, force: true });
+      removeTreeSync(root);
     }
   });
 });
@@ -341,7 +342,7 @@ describe("turn boundaries", () => {
     } finally {
       closeFirst();
       closeSecond();
-      fs.rmSync(root, { recursive: true, force: true });
+      removeTreeSync(root);
     }
   });
 
@@ -367,7 +368,7 @@ describe("heartbeat", () => {
       for (const line of lines) expect(line).toBe(`${STAMP} heartbeat`);
     } finally {
       stop();
-      fs.rmSync(root, { recursive: true, force: true });
+      removeTreeSync(root);
     }
   });
 
@@ -389,7 +390,7 @@ describe("heartbeat", () => {
       expect(content(log.path)).toBe(frozen);
     } finally {
       timerSpy.restore();
-      fs.rmSync(root, { recursive: true, force: true });
+      removeTreeSync(root);
     }
   });
 
@@ -400,7 +401,7 @@ describe("heartbeat", () => {
       expect(() => startRunLogHeartbeat(log, 0)).toThrow(RangeError);
       expect(() => startRunLogHeartbeat(log, -5)).toThrow(RangeError);
     } finally {
-      fs.rmSync(root, { recursive: true, force: true });
+      removeTreeSync(root);
     }
   });
 });
@@ -460,7 +461,7 @@ describe("launch turn boundaries and heartbeat", () => {
       expect(mtimes[1]! - mtimes[0]!).toBeGreaterThan(0);
     } finally {
       cleanup(goal);
-      fs.rmSync(root, { recursive: true, force: true });
+      removeTreeSync(root);
     }
   });
 });

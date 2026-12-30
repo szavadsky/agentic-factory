@@ -96,21 +96,6 @@ export function planCheckFollowUpAsked(req: { prompt: string }): boolean {
   );
 }
 
-/** Remove a temp dir, retrying on Windows EBUSY file-lock flakes. */
-export async function cleanup(dir: string): Promise<void> {
-  for (let attempt = 0; attempt < 20; attempt++) {
-    try {
-      fs.rmSync(dir, { recursive: true, force: true });
-      return;
-    } catch (err) {
-      if ((err as NodeJS.ErrnoException)?.code !== "EBUSY" || attempt === 19) {
-        throw err;
-      }
-      await new Promise((resolve) => setTimeout(resolve, 25));
-    }
-  }
-}
-
 /** Recursively read every file under `dir`, keyed by path relative to `base`. */
 export function folderFiles(dir: string, base = dir): Record<string, string> {
   const files: Record<string, string> = {};

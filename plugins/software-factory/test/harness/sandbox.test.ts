@@ -1,9 +1,10 @@
 import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
+import { removeTreeSync } from "../../src/core/fs-retry.js";
+import type { SandboxCommand } from "../../src/core/os/index.js";
 import { runProcess } from "../../src/core/proc.js";
 import { runInSandbox } from "../../src/core/sandbox.js";
-import type { SandboxCommand } from "../../src/core/os/index.js";
 import { AcpxHarness } from "../../src/harness/acpx/harness.js";
 import { makeTmp } from "../helpers/tmp.js";
 import { createAcpxStub } from "./acpx-stub.js";
@@ -70,8 +71,8 @@ describe("run-wide sandbox wrapper", () => {
         expect(result.code).not.toBe(0);
         expect(fs.existsSync(path.join(outside, "outside.txt"))).toBe(false);
       } finally {
-        fs.rmSync(allowed, { recursive: true, force: true });
-        fs.rmSync(outside, { recursive: true, force: true });
+        removeTreeSync(allowed);
+        removeTreeSync(outside);
       }
     },
   );
@@ -87,8 +88,8 @@ describe("run-wide sandbox wrapper", () => {
       expect(result.code).toBe(0);
       expect(fs.existsSync(path.join(outside, "outside.txt"))).toBe(true);
     } finally {
-      fs.rmSync(allowed, { recursive: true, force: true });
-      fs.rmSync(outside, { recursive: true, force: true });
+      removeTreeSync(allowed);
+      removeTreeSync(outside);
     }
   });
 });
@@ -176,7 +177,7 @@ describe("wrapper around harness spawns", () => {
           }
         });
       } finally {
-        fs.rmSync(root, { recursive: true, force: true });
+        removeTreeSync(root);
       }
     },
   );

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "bun:test";
-import fs from "node:fs";
+import { removeTreeSync } from "../../src/core/fs-retry.js";
 import { fakeTurnResult } from "../../src/harness/fake/index.js";
 import { runAgentTurn } from "../../src/kernel/agent.js";
 import { resolveTurn } from "../../src/kernel/flow-context.js";
@@ -67,7 +67,7 @@ function registerRepairFindingsAndLaunchKindsPart3(): void {
       expect(result.record.launchKind).toBe("glitch");
       expect(runtime.exhaustedPools.has("fake+fake-a")).toBe(true);
     } finally {
-      fs.rmSync(root, { recursive: true, force: true });
+      removeTreeSync(root);
     }
   });
 }
@@ -107,7 +107,7 @@ function registerRepairFindingsAndLaunchKindsPart4(): void {
 
         expect(runtime.exhaustedPools.size).toBe(0);
       } finally {
-        fs.rmSync(root, { recursive: true, force: true });
+        removeTreeSync(root);
       }
     }
   });
@@ -159,7 +159,7 @@ function registerRepairFindingsAndLaunchKindsPart5(): void {
       expect(exhausted.outcome?.status).toBe("failed");
       expect(exhausted.record.launchKind).toBe("failure");
     } finally {
-      fs.rmSync(root, { recursive: true, force: true });
+      removeTreeSync(root);
     }
   });
 }
@@ -200,7 +200,7 @@ function registerRepairFindingsAndLaunchKindsPart6(): void {
       expect(fake.calls).toHaveLength(4);
       expect(two.outcome?.summary).toBe("recovered on 2");
     } finally {
-      fs.rmSync(root, { recursive: true, force: true });
+      removeTreeSync(root);
     }
   });
 }
@@ -251,7 +251,7 @@ function registerRepairFindingsAndLaunchKindsPart7(): void {
       );
       expect(records.find((r) => r.slug === "c")?.launchKind).toBe("failure");
     } finally {
-      fs.rmSync(root, { recursive: true, force: true });
+      removeTreeSync(root);
     }
   });
 }

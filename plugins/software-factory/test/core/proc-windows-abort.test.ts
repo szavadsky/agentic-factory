@@ -1,11 +1,11 @@
+import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
-import { describe, expect, it } from "bun:test";
 import { hostOs } from "../../src/core/os/index.js";
 import { runProcess } from "../../src/core/proc.js";
 import { terminateAllChildGroups } from "../../src/core/shutdown.js";
 import { waitDead, waitForCondition } from "../helpers/process.js";
-import { makeTmp, removeTree } from "../helpers/tmp.js";
+import { disposeTree, makeTmp } from "../helpers/tmp.js";
 import { DEATH_WAIT_MS } from "./proc-windows-abort-helpers.js";
 
 describe("runProcess abort immediacy (Windows)", () => {
@@ -94,7 +94,7 @@ describe("runProcess unverified termination recovery (real host)", () => {
         expect(await waitDead([pid], 250)).toEqual([]);
       } finally {
         if (pid > 0) hostOs().killGroup(pid, "SIGKILL");
-        removeTree(dir);
+        disposeTree(dir);
       }
     },
   );

@@ -3,6 +3,7 @@ import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import yaml from "yaml";
+import { removeTreeSync } from "../../src/core/fs-retry.js";
 import { FakeHarness, fakeTurnResult } from "../../src/harness/fake/index.js";
 import { loadConfigs, resolveGoalPaths } from "../../src/kernel/config.js";
 import { createArtifactStore } from "../../src/kernel/store-backend.js";
@@ -258,5 +259,5 @@ export function tempGoalPaths(repo: TmpRepo): GoalPaths {
 
 export function removeGoal(goal: BackendGoal): void {
   cleanup(goal);
-  fs.rmSync(goal.temp, { recursive: true, force: true });
+  removeTreeSync(goal.temp);
 }

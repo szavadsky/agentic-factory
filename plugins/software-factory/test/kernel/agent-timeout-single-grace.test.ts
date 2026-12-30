@@ -1,9 +1,7 @@
 import { describe, expect, it } from "bun:test";
 import { spawn } from "node:child_process";
-import fs from "node:fs";
-import { makeTmp } from "../helpers/tmp.js";
+import { removeTreeSync } from "../../src/core/fs-retry.js";
 import { newSeamId } from "../../src/core/seam-marker.js";
-import { seamEnv } from "../helpers/process.js";
 import { FakeHarness, fakeTurnResult } from "../../src/harness/fake/index.js";
 import type {
   Harness,
@@ -12,6 +10,8 @@ import type {
 } from "../../src/harness/types.js";
 import { turnWithTimeout } from "../../src/kernel/agent/turn-timeout.js";
 import { trackHarnessTimeouts } from "../../src/kernel/flow-timeouts.js";
+import { seamEnv } from "../helpers/process.js";
+import { makeTmp } from "../helpers/tmp.js";
 
 describe("one settle grace per timed-out or cancelled turn", () => {
   const hangingHarness: Harness = {
@@ -57,7 +57,7 @@ describe("one settle grace per timed-out or cancelled turn", () => {
       // The already-waited orphan draws no second grace sleep.
       expect(trackerSleeps).toEqual([]);
     } finally {
-      fs.rmSync(root, { recursive: true, force: true });
+      removeTreeSync(root);
     }
   });
 
@@ -94,7 +94,7 @@ describe("one settle grace per timed-out or cancelled turn", () => {
           "abort timeout 50ms exceeded (orphan unsettled after 80ms grace; session dropped)",
       });
     } finally {
-      fs.rmSync(root, { recursive: true, force: true });
+      removeTreeSync(root);
     }
   });
 
@@ -137,7 +137,7 @@ describe("one settle grace per timed-out or cancelled turn", () => {
       expect(result.orphanSettled).toBe(true);
       expect(result.session).toEqual(session);
     } finally {
-      fs.rmSync(root, { recursive: true, force: true });
+      removeTreeSync(root);
     }
   });
 
@@ -174,7 +174,7 @@ describe("one settle grace per timed-out or cancelled turn", () => {
       expect(elapsed).toBeLessThan(50 + 2 * graceMs - 300);
       expect(trackerSleeps).toEqual([]);
     } finally {
-      fs.rmSync(root, { recursive: true, force: true });
+      removeTreeSync(root);
     }
   });
 
@@ -219,7 +219,7 @@ describe("one settle grace per timed-out or cancelled turn", () => {
             // Already reaped.
           }
         }
-        fs.rmSync(root, { recursive: true, force: true });
+        removeTreeSync(root);
       }
     },
   );

@@ -9,10 +9,11 @@
 
 import fs from "node:fs";
 import path from "node:path";
+import { writeTextSync } from "../../core/atomic-write.js";
 import { isENOENT } from "../../core/fs.js";
+import { removeTreeSync } from "../../core/fs-retry.js";
 import { unifiedDiff } from "../intent-diff.js";
 import { planListPaths } from "../plan-file.js";
-import { writeTextSync } from "../../core/atomic-write.js";
 import type {
   LaunchFolderIdentity,
   ReferencedChange,
@@ -158,10 +159,7 @@ export class LaunchBaseline {
 
 /** Drops one retired task's baselines. */
 export function reclaimTaskBaseline(recordsDir: string, slug: string): void {
-  fs.rmSync(path.join(recordsDir, BASELINES_DIR, TASK_OWNERS_DIR, slug), {
-    recursive: true,
-    force: true,
-  });
+  removeTreeSync(path.join(recordsDir, BASELINES_DIR, TASK_OWNERS_DIR, slug));
 }
 
 /** Drops the baselines of every task `retired` names. */
@@ -185,8 +183,5 @@ export function reclaimRetiredBaselines(
 
 /** Drops every baseline of a goal whose owners are all retired. */
 export function reclaimGoalBaselines(recordsDir: string): void {
-  fs.rmSync(path.join(recordsDir, BASELINES_DIR), {
-    recursive: true,
-    force: true,
-  });
+  removeTreeSync(path.join(recordsDir, BASELINES_DIR));
 }

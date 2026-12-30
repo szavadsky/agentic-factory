@@ -1,9 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
-import { makeTmp } from "../helpers/tmp.js";
+import { removeFileSync, removeTreeSync } from "../../src/core/fs-retry.js";
 import { loadConfigs } from "../../src/kernel/config.js";
 import { loadPrompts } from "../../src/kernel/prompts.js";
+import { makeTmp } from "../helpers/tmp.js";
 
 let root: string;
 
@@ -12,7 +13,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
-  fs.rmSync(root, { recursive: true, force: true });
+  removeTreeSync(root);
 });
 
 function write(relPath: string, text: string): void {
@@ -81,19 +82,21 @@ describe("prompt overlay layers", () => {
       "run-layer-marker\n",
     );
 
-    fs.rmSync(path.join(root, "run-prompts/include/rules/plan-read-only.md"));
+    removeFileSync(
+      path.join(root, "run-prompts/include/rules/plan-read-only.md"),
+    );
     expect(library().render("include/rules/plan-read-only", {})).toBe(
       "repo-layer-marker\n",
     );
 
-    fs.rmSync(
+    removeFileSync(
       path.join(root, ".factory/prompts/include/rules/plan-read-only.md"),
     );
     expect(library().render("include/rules/plan-read-only", {})).toBe(
       "process-layer-marker\n",
     );
 
-    fs.rmSync(
+    removeFileSync(
       path.join(root, "process-prompts/include/rules/plan-read-only.md"),
     );
     const builtin = library().render("include/rules/plan-read-only", {});

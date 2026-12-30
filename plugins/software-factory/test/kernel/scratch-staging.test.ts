@@ -1,6 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
+import { treeFile } from "../../scripts/tree-file.js";
+import { removeTreeSync } from "../../src/core/fs-retry.js";
 import { commitAll } from "../../src/core/git/commit.js";
 import { git } from "../../src/core/git/exec.js";
 import { Repo } from "../../src/core/git/repo.js";
@@ -18,7 +20,6 @@ import type {
   StepRecord,
 } from "../../src/kernel/types.js";
 import { goalPaths } from "../helpers/goal-paths.js";
-import { treeFile } from "../../scripts/tree-file.js";
 import { makeTmp } from "../helpers/tmp.js";
 import { createTmpRepo, type TmpRepo } from "../helpers/tmp-repo.js";
 
@@ -177,7 +178,7 @@ describe("gate scratch staging across all three staging sites", () => {
   afterEach(() => {
     tmpRepo.cleanup();
     if (fs.existsSync(tmpDir)) {
-      fs.rmSync(tmpDir, { recursive: true, force: true });
+      removeTreeSync(tmpDir);
     }
   });
 
@@ -360,7 +361,7 @@ describe("gate scratch staging across all three staging sites", () => {
         expect(committed).toContain("work.txt");
         expect(committed).not.toContain(scratchRel);
       } finally {
-        fs.rmSync(unbornDir, { recursive: true, force: true });
+        removeTreeSync(unbornDir);
       }
     },
   );

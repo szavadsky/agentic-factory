@@ -2,11 +2,12 @@ import { afterEach, describe, expect, it } from "bun:test";
 import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
-import { droppedImplementDiff } from "../../src/kernel/integrate/preservation.js";
+import { removeFileSync, removeTreeSync } from "../../src/core/fs-retry.js";
+import { FakeHarness } from "../../src/harness/fake/index.js";
 import { mergeTask } from "../../src/kernel/integrate/merge-task.js";
+import { droppedImplementDiff } from "../../src/kernel/integrate/preservation.js";
 import type { KernelRuntime, TaskFile } from "../../src/kernel/types.js";
 import { integrationHead } from "../../src/kernel/worktree.js";
-import { FakeHarness } from "../../src/harness/fake/index.js";
 import { realGitPath } from "../helpers/real-git.js";
 import { writeStubExecutable } from "../helpers/stub-exe.js";
 import { makeTmp } from "../helpers/tmp.js";
@@ -17,6 +18,7 @@ import {
   taskStateOf,
 } from "./multirepo-landing-helpers.js";
 import { cleanupFlowRepo, makeRuntime, setupFlowRepo } from "./s2-helpers.js";
+
 let repo: TmpRepo | undefined;
 
 afterEach(() => {
@@ -255,7 +257,7 @@ function largeCommit(
   entries: Map<string, string>,
 ): string {
   const indexPath = path.join(repo!.dir, ".git", "large-tree-index");
-  fs.rmSync(indexPath, { force: true });
+  removeFileSync(indexPath);
   const env = {
     GIT_AUTHOR_NAME: "Merge Preservation Test",
     GIT_AUTHOR_EMAIL: "merge-preservation@example.com",
@@ -411,7 +413,7 @@ function failFirstMergeBase(): () => void {
   return () => {
     if (previousPath === undefined) delete process.env.PATH;
     else process.env.PATH = previousPath;
-    fs.rmSync(shimDir, { recursive: true, force: true });
+    removeTreeSync(shimDir);
   };
 }
 

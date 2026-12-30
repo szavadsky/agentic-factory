@@ -1,9 +1,10 @@
 import { afterAll, beforeAll, describe, expect, it } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
+import { removeTreeSync } from "../../src/core/fs-retry.js";
+import { runSchemaCheck, type SchemaRun } from "../helpers/schema-run.js";
 import { makeTmp, writeTmpFile } from "../helpers/tmp.js";
 import { runValidate } from "../helpers/validate.js";
-import { runSchemaCheck, type SchemaRun } from "../helpers/schema-run.js";
 
 const PACKAGE_ROOT = path.join(import.meta.dir, "..", "..");
 
@@ -64,12 +65,12 @@ beforeAll(() => {
 });
 
 afterAll(() => {
-  fs.rmSync(root, { recursive: true, force: true });
+  removeTreeSync(root);
 });
 
 function freshCase(mutate?: () => void): void {
-  fs.rmSync(path.join(root, ".factory"), { recursive: true, force: true });
-  fs.rmSync(path.join(root, "bootstrap"), { recursive: true, force: true });
+  removeTreeSync(path.join(root, ".factory"));
+  removeTreeSync(path.join(root, "bootstrap"));
   write(".factory/repo.yaml", "baseBranch: main\n");
   write(".factory/run.yaml", "aliases: {}\n");
   write(".factory/artifacts/demo/tasks/demo.task.md", VALID_TASK);
@@ -341,12 +342,12 @@ function schemaValidationPart4() {
       expect(result.code).toBe(1);
       expect(result.output).toContain(path.join(pkg, "config", "process.yaml"));
     } finally {
-      fs.rmSync(pkg, { recursive: true, force: true });
+      removeTreeSync(pkg);
     }
   });
 
   it("notes absent repo-level files without failing", async () => {
-    fs.rmSync(path.join(root, ".factory"), { recursive: true, force: true });
+    removeTreeSync(path.join(root, ".factory"));
     const result = await validRun();
     expect(result.code).toBe(0);
     expect(result.output).toContain("not present");

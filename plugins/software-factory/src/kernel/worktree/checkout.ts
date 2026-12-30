@@ -2,14 +2,15 @@
 
 import fs from "node:fs";
 import path from "node:path";
+import { canonicalPath } from "../../core/fs.js";
+import { removeTreeSync } from "../../core/fs-retry.js";
 import { isAncestor } from "../../core/git/commit.js";
 import { git } from "../../core/git/exec.js";
 import { WorktreeConflictError } from "../../core/git/merge.js";
-import { canonicalPath } from "../../core/fs.js";
 import type { Repo } from "../../core/git/repo.js";
 import { parseWorktreeList } from "../../core/git/status.js";
-import { reapGateProcesses } from "../gates.js";
 import { GATE_LEDGER_FILE } from "../gate-identity-ledger-types.js";
+import { reapGateProcesses } from "../gates.js";
 import {
   readGoalBaseBranch,
   recordGoalBaseBranch,
@@ -21,9 +22,10 @@ import {
   landStoreCommitsWithReport,
   type StorePickConflict,
 } from "../store-backend.js";
-import { addWorktree, branchExistsAt } from "./add.js";
-import { abortInFlightMerge, mergeRef } from "./merge-ref.js";
 import type { GoalPaths, KernelRuntime } from "../types.js";
+import { addWorktree, branchExistsAt } from "./add.js";
+import { pruneLandedAndLeftoverGoalWorktrees } from "./goal-leftover-prune.js";
+import { abortInFlightMerge, mergeRef } from "./merge-ref.js";
 import {
   goalWorktreeRoot,
   mergeScratchPath,
@@ -31,7 +33,6 @@ import {
 } from "./names.js";
 import { ensureSiblingGoalCheckouts } from "./sibling-checkout.js";
 import { pruneSweptWorktrees, sweepWorktrees } from "./sweep.js";
-import { pruneLandedAndLeftoverGoalWorktrees } from "./goal-leftover-prune.js";
 import type { MergeAttempt } from "./types.js";
 
 type RepoSetRuntime = Pick<KernelRuntime, "paths"> &
@@ -328,8 +329,7 @@ export async function removeMergeScratch(
       allowFail: true,
     });
   });
-  if (fs.existsSync(scratch))
-    fs.rmSync(scratch, { recursive: true, force: true });
+  if (fs.existsSync(scratch)) removeTreeSync(scratch);
   // Prune runs after the fallback removal, never before it: the registration only
   // becomes stale once its directory is gone.
   await pruneSweptWorktrees(paths.repoRoot);
@@ -349,10 +349,7 @@ export async function removeMergeScratches(
     const scratch = await removeMergeScratch(runtime, entry, slot);
     if (scratch !== undefined) removed.push(scratch);
   }
-  fs.rmSync(mergeScratchRoot(runtime, slot), {
-    recursive: true,
-    force: true,
-  });
+  removeTreeSync(mergeScratchRoot(runtime, slot));
   for (const entry of entries) {
     await pruneSweptWorktrees(entry.repoRoot);
   }

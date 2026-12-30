@@ -18,8 +18,9 @@ import {
   type ParsedJunit,
   parseJunit,
 } from "../src/core/checks/junit.js";
-import { errorMessage } from "../src/core/text.js";
+import { removeFileSync } from "../src/core/fs-retry.js";
 import { omitSkipped } from "../src/core/test-suites.js";
+import { errorMessage } from "../src/core/text.js";
 
 function toSlashes(file: string): string {
   return file.trim().replaceAll("\\", "/");
@@ -404,7 +405,7 @@ export function deliverSuiteReport(options: {
     options.declaredPath !== undefined &&
     path.resolve(options.declaredPath) === path.resolve(options.reportPath);
   if (options.declaredPath && !samePath) {
-    fs.rmSync(options.declaredPath, { force: true });
+    removeFileSync(options.declaredPath);
   }
   const verdict = verifySuiteReport(options);
   if (verdict.status !== "ok" || options.declaredPath === undefined) {

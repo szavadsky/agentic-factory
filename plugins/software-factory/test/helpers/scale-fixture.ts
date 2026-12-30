@@ -22,15 +22,16 @@
 import fs from "node:fs";
 import path from "node:path";
 import yaml from "yaml";
-import { loadConfigs } from "../../src/kernel/config.js";
+import { deriveConcerns } from "../../src/kernel/concern-dispositions.js";
 import { resolveRepoManifest } from "../../src/kernel/config/manifest.js";
+import { loadConfigs } from "../../src/kernel/config.js";
+import type { PackSection } from "../../src/kernel/context-pack/types.js";
 import {
   openConcerns,
   PACK_SECTIONS,
   renderContextData,
   renderContextPack,
 } from "../../src/kernel/context-pack.js";
-import type { PackSection } from "../../src/kernel/context-pack/types.js";
 import type { Hold } from "../../src/kernel/mailbox/types.js";
 import { readPlanDocuments } from "../../src/kernel/origin-metrics.js";
 import { KERNEL_TURN_STEPS } from "../../src/kernel/outcome.js";
@@ -42,15 +43,14 @@ import {
   formatPlanList,
   planBullets,
 } from "../../src/kernel/plan-file.js";
-import { NO_TURN_INPUTS } from "../../src/kernel/pm/pm-turn.js";
-import { openConcernBrief } from "../../src/kernel/pm/prompts-briefs.js";
-import { pmTurnVars } from "../../src/kernel/pm/prompts.js";
 import { concernTurnBatch, ownedDebts } from "../../src/kernel/pm/holds.js";
+import { NO_TURN_INPUTS } from "../../src/kernel/pm/pm-turn.js";
+import { pmTurnVars } from "../../src/kernel/pm/prompts.js";
+import { openConcernBrief } from "../../src/kernel/pm/prompts-briefs.js";
 import {
   unmarkedConcerns,
   unmarkedDebts,
 } from "../../src/kernel/pm/routes/stall.js";
-import { deriveConcerns } from "../../src/kernel/concern-dispositions.js";
 import type { PromptLibrary } from "../../src/kernel/prompts.js";
 import { builtinPrompts, loadPrompts } from "../../src/kernel/prompts.js";
 import { buildStatus, renderStatus } from "../../src/kernel/status.js";
@@ -76,7 +76,7 @@ import {
   doubledPackTexts as renderDoubledPackTexts,
   scalePackInputs,
 } from "./scale-packs.js";
-import { makeTmp, removeTree } from "./tmp.js";
+import { disposeTree, makeTmp } from "./tmp.js";
 
 /** Historic goal-record concern lengths the fixture texts are sampled from. */
 export const HISTORIC_CONCERN_LENGTHS = {
@@ -187,7 +187,7 @@ export async function buildScaleFixture(
   const goalDir = path.join(dir, "goal");
   const store = createFolderStore(goalDir, undefined, {});
   await store.ensureLayout();
-  const cleanup = () => removeTree(dir);
+  const cleanup = () => disposeTree(dir);
 
   try {
     const data = generateScaleData(

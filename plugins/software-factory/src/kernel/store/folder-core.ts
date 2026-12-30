@@ -2,9 +2,14 @@
 
 import fs from "node:fs";
 import path from "node:path";
-import { isENOENT } from "../../core/fs.js";
-import { AsyncMutex } from "../../core/mutex.js";
 import { writeTextAtomic } from "../../core/atomic-write.js";
+import { isENOENT } from "../../core/fs.js";
+import {
+  removeFile,
+  removeTree,
+  renameWithRetry,
+} from "../../core/fs-retry.js";
+import { AsyncMutex } from "../../core/mutex.js";
 import { readText, readYaml, writeYamlAtomic } from "../../core/records/io.js";
 import type { ArtifactRef, TaskTypeDefinition } from "../types.js";
 import type { ArtifactWriter } from "./types.js";
@@ -39,7 +44,7 @@ async function isDirectory(file: string): Promise<boolean> {
 
 /** Removes a file or directory tree; an absent path is not an error. */
 async function removePath(file: string): Promise<void> {
-  await fs.promises.rm(file, { recursive: true, force: true });
+  await removeTree(file);
 }
 
 /** The entries of a directory, or undefined when it is already gone. */
@@ -55,7 +60,7 @@ async function readArea(dir: string): Promise<fs.Dirent[] | undefined> {
 /** Moves one path, copying across filesystems (EXDEV). */
 async function movePath(source: string, target: string): Promise<void> {
   try {
-    await fs.promises.rename(source, target);
+    await renameWithRetry(source, target);
   } catch (err) {
     if ((err as NodeJS.ErrnoException).code !== "EXDEV") throw err;
     await fs.promises.cp(source, target, { recursive: true });
@@ -288,7 +293,7 @@ export abstract class FolderStoreCore {
   }
 
   protected async removeGoalFile(rel: string): Promise<void> {
-    await fs.promises.rm(path.join(this.goalDir, rel), { force: true });
+    await removeFile(path.join(this.goalDir, rel));
     await this.persist();
   }
 

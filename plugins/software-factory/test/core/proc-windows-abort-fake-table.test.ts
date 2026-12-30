@@ -1,12 +1,12 @@
+import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
 import { StringDecoder } from "node:string_decoder";
-import { describe, expect, it } from "bun:test";
 import { hostOs } from "../../src/core/os/index.js";
 import type { WindowsProcessRow } from "../../src/core/os/types.js";
 import { runProcess } from "../../src/core/proc.js";
 import { waitDead, waitForCondition } from "../helpers/process.js";
-import { makeTmp, removeTree } from "../helpers/tmp.js";
+import { disposeTree, makeTmp } from "../helpers/tmp.js";
 import {
   DEATH_WAIT_MS,
   fakeWindowsOs,
@@ -97,7 +97,7 @@ describe("runProcess late kill vs pid reuse (fake Windows table)", () => {
       };
     } finally {
       if (!settled && pid > 0) hostOs().killGroup(pid, "SIGKILL");
-      removeTree(dir);
+      disposeTree(dir);
     }
   }
 
@@ -208,7 +208,7 @@ describe("runProcess late kill vs pid reuse (fake Windows table)", () => {
       if (pid > 0) hostOs().killGroup(pid, "SIGKILL");
       await waitDead([pid]);
       if (abortTimer) clearTimeout(abortTimer);
-      removeTree(dir);
+      disposeTree(dir);
     }
   });
 });

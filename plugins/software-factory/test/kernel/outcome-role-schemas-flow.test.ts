@@ -3,6 +3,7 @@ import fs from "node:fs";
 import path from "node:path";
 import yaml from "yaml";
 import { validateFile } from "../../src/cli/commands.js";
+import { removeTreeSync } from "../../src/core/fs-retry.js";
 import { fakeTurnResult } from "../../src/harness/fake/index.js";
 import { loadConfigs } from "../../src/kernel/config.js";
 import { derive } from "../../src/kernel/derive.js";
@@ -10,10 +11,10 @@ import { createFolderStore } from "../../src/kernel/store.js";
 import { makeTmp } from "../helpers/tmp.js";
 import { writeFile } from "../helpers/validate.js";
 import { rec, script, task } from "./helpers.js";
+import { promptWithFolder } from "./launch-folder-helpers.js";
 import { whenTurn } from "./s2-helpers.js";
 import { runDispatchScenario } from "./scenario-helpers.js";
 import { outcome } from "./test-env.js";
-import { promptWithFolder } from "./launch-folder-helpers.js";
 
 describe("per-role outcome schemas: flow, upscope, and pre-change derive", () => {
   it("rejects an implementer outcome carrying decision and triggers a repair turn", async () => {
@@ -180,7 +181,7 @@ describe("per-role outcome schemas: flow, upscope, and pre-change derive", () =>
         (await validateFile(qaFile, { step: "qa", repo: root })).findings,
       ).toEqual([]);
     } finally {
-      fs.rmSync(root, { recursive: true, force: true });
+      removeTreeSync(root);
     }
   });
 
@@ -236,7 +237,7 @@ describe("per-role outcome schemas: flow, upscope, and pre-change derive", () =>
       expect(state.tasks.alpha?.status).toBe("ready");
       expect(state.tasks.alpha?.phase).toBe("checks");
     } finally {
-      fs.rmSync(root, { recursive: true, force: true });
+      removeTreeSync(root);
     }
   });
 });

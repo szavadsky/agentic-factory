@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
-import { REPAIR_LEASE_PRIORITY } from "../../src/kernel/next.js";
+import { removeTreeSync } from "../../src/core/fs-retry.js";
 import { FakeHarness, fakeTurnIdentity } from "../../src/harness/fake/index.js";
 import { CICD_REPAIR_TYPE } from "../../src/kernel/cicd-repair-types.js";
 import { readSkips } from "../../src/kernel/cicd-skip.js";
@@ -10,6 +10,7 @@ import { derive } from "../../src/kernel/derive.js";
 import { runDevPipeline } from "../../src/kernel/dev-cicd.js";
 import { DEV_PIPELINE_STEP } from "../../src/kernel/dev-cicd-types.js";
 import { runDispatch } from "../../src/kernel/dispatch.js";
+import { REPAIR_LEASE_PRIORITY } from "../../src/kernel/next.js";
 import { taskWorktreePath } from "../../src/kernel/worktree/names.js";
 import { noBound } from "../helpers/consult-bound.js";
 import {
@@ -32,6 +33,7 @@ import {
   setupFlowRepo,
   writeTask,
 } from "./s2-helpers.js";
+
 afterEach(() => {
   cleanupFallbackRepos();
 });
@@ -249,10 +251,7 @@ describe("dev CI/CD concern flaky runner lookup and fallback", () => {
 
   it("stops with an infra error when the raising turn's worktree was removed", async () => {
     const { runtime } = await setup({ runnerExit: 0 });
-    fs.rmSync(taskWorktreePath(runtime, "dev-1"), {
-      recursive: true,
-      force: true,
-    });
+    removeTreeSync(taskWorktreePath(runtime, "dev-1"));
     const res = await runDevPipeline(
       runtime,
       1,

@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from "bun:test";
-import fs from "node:fs";
 import path from "node:path";
+import { removeFileSync } from "../../src/core/fs-retry.js";
 import {
   droppedImplementDiff,
   failOnDroppedDiff,
@@ -28,7 +28,7 @@ function history(): { base: string; head: string; branch: string } {
   repo.git(["checkout", "-b", "implement", base]);
   repo.writeFile("ledger.test.ts", "implement ledger\n");
   repo.writeFile("both.txt", "first\nmid\nimplement tail\n");
-  fs.rmSync(path.join(repo.dir, "gone.txt"));
+  removeFileSync(path.join(repo.dir, "gone.txt"));
   const branch = repo.commit("implement");
   return { base, head, branch };
 }

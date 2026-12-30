@@ -2,6 +2,7 @@ import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
 import { validateFile } from "../../src/cli/commands.js";
+import { removeTreeSync } from "../../src/core/fs-retry.js";
 import { fakeTurnResult } from "../../src/harness/fake/index.js";
 import { changeSummaryOf } from "../../src/kernel/change-summary.js";
 import { loadConfigs } from "../../src/kernel/config.js";
@@ -156,7 +157,7 @@ describe("shared step -> changeSummary contract", () => {
         processStepOutcomeContract("resolve", configs.process).extraFields,
       ).toEqual([]);
     } finally {
-      fs.rmSync(root, { recursive: true, force: true });
+      removeTreeSync(root);
     }
   });
 
@@ -390,7 +391,7 @@ describe("shared step -> changeSummary contract", () => {
         [],
       );
     } finally {
-      fs.rmSync(root, { recursive: true, force: true });
+      removeTreeSync(root);
     }
   });
 });

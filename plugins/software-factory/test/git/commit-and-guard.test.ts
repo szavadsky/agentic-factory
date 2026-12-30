@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
+import { removeFileSync, removeTreeSync } from "../../src/core/fs-retry.js";
 import { commitAll, isAncestor } from "../../src/core/git/commit.js";
 import { git } from "../../src/core/git/exec.js";
 import { PrivateArtifactError } from "../../src/core/git/private-artifacts.js";
@@ -39,7 +40,7 @@ describe("Git commit and revision inspection (§7)", () => {
   afterEach(() => {
     tmpRepo.cleanup();
     if (fs.existsSync(wtRoot)) {
-      fs.rmSync(wtRoot, { recursive: true, force: true });
+      removeTreeSync(wtRoot);
     }
   });
 
@@ -156,7 +157,7 @@ async function refusesSeededTranscript(
   expect(history).not.toContain(SEEDED_TRANSCRIPT);
 
   // Dropping the file clears the refusal; the real work commits alone.
-  fs.rmSync(path.join(tmpRepo.dir, SEEDED_TRANSCRIPT));
+  removeFileSync(path.join(tmpRepo.dir, SEEDED_TRANSCRIPT));
   const sha = await commitAll(repo, tmpRepo.dir, "factory: task");
   expect(sha).toBeString();
   const committed = (
@@ -176,7 +177,7 @@ async function refusesEveryPrivateKind(
     await expect(
       commitAll(repo, tmpRepo.dir, `factory: ${rel}`),
     ).rejects.toThrow(rel);
-    fs.rmSync(path.join(tmpRepo.dir, rel));
+    removeFileSync(path.join(tmpRepo.dir, rel));
   }
 }
 
@@ -189,7 +190,7 @@ async function deletesAPrivateFileAlreadyInHistory(
   tmpRepo.writeFile(rel, '{"type":"session"}\n');
   // Seed history the way a pre-guard commit left it.
   tmpRepo.commit("legacy: raw io");
-  fs.rmSync(path.join(tmpRepo.dir, rel));
+  removeFileSync(path.join(tmpRepo.dir, rel));
 
   const sha = await commitAll(repo, tmpRepo.dir, "factory: drop the archive");
   expect(sha).toBeString();
@@ -343,7 +344,7 @@ async function commitsDeletedOnlyIndex(
   tmpRepo.writeFile(rel, "delete me\n");
   tmpRepo.commit("seed: deletion candidate");
 
-  fs.rmSync(path.join(tmpRepo.dir, rel));
+  removeFileSync(path.join(tmpRepo.dir, rel));
   await git(tmpRepo.dir, ["add", "-u", "--", rel]);
 
   const sha = await commitAll(repo, tmpRepo.dir, "factory: delete only");

@@ -3,15 +3,16 @@ import { afterEach, describe, expect, it } from "bun:test";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { removeTreeSync } from "../../src/core/fs-retry.js";
 import {
   acquireLease,
   LeaseAbortedError,
   LeaseWaitTimeoutError,
   readLeaseStoreStatus,
 } from "../../src/core/lease-store.js";
+import type { LeaseOsProbes } from "../../src/core/lease-store-types.js";
 import { Semaphores } from "../../src/core/semaphores.js";
 import { runDeclaredGate } from "../../src/kernel/gates.js";
-import type { LeaseOsProbes } from "../../src/core/lease-store-types.js";
 import { waitFor, withLeaseDb } from "../helpers/lease-process.js";
 
 const tempDirs: string[] = [];
@@ -40,7 +41,7 @@ function fakeOs(pids: Record<number, number>): LeaseOsProbes {
 afterEach(() => {
   while (tempDirs.length > 0) {
     const dir = tempDirs.pop()!;
-    fs.rmSync(dir, { recursive: true, force: true });
+    removeTreeSync(dir);
   }
 });
 

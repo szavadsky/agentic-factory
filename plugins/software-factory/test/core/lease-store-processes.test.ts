@@ -1,17 +1,18 @@
-import { afterEach, describe, expect, it } from "bun:test";
 import { Database } from "bun:sqlite";
+import { afterEach, describe, expect, it } from "bun:test";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { removeTreeSync } from "../../src/core/fs-retry.js";
 import {
   acquireLease,
   readLeaseStoreStatus,
 } from "../../src/core/lease-store.js";
-import { readLine, spawnBun, waitFor } from "../helpers/lease-process.js";
 import { hostOs } from "../../src/core/os/index.js";
-import { statusSchema } from "../../src/kernel/status-schema.js";
 import { collectStatus } from "../../src/kernel/status.js";
+import { statusSchema } from "../../src/kernel/status-schema.js";
 import { createFolderStore } from "../../src/kernel/store/folder.js";
+import { readLine, spawnBun, waitFor } from "../helpers/lease-process.js";
 
 const STORE_MODULE = path.resolve(
   import.meta.dir,
@@ -69,7 +70,7 @@ afterEach(async () => {
   }
   while (tempDirs.length > 0) {
     const dir = tempDirs.pop()!;
-    fs.rmSync(dir, { recursive: true, force: true });
+    removeTreeSync(dir);
   }
 });
 

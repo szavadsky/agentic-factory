@@ -1,8 +1,8 @@
 import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
-import { makeTmp } from "../helpers/tmp.js";
 import type { CheckResult } from "../../src/core/checks/types.js";
+import { removeTreeSync } from "../../src/core/fs-retry.js";
 import {
   checkBase,
   preexistingRed,
@@ -17,6 +17,7 @@ import {
 } from "../../src/kernel/gates.js";
 import { gateEvidenceLines } from "../../src/kernel/gates-normalise.js";
 import type { KernelRuntime } from "../../src/kernel/types.js";
+import { makeTmp } from "../helpers/tmp.js";
 import {
   base,
   check,
@@ -110,7 +111,7 @@ async function recordsPytestJUnitReportBaseSoPart2(
       newGateFailures([fresh!], preexistingRed(recorded)).map((c) => c.name),
     ).toEqual(["py"]);
   } finally {
-    fs.rmSync(taskRoot, { recursive: true, force: true });
+    removeTreeSync(taskRoot);
   }
 }
 
@@ -191,7 +192,7 @@ function registerInheritedRedIsMatchedPerSignatureNotPerGatePart11(): void {
         "package",
       ]);
     } finally {
-      fs.rmSync(root, { recursive: true, force: true });
+      removeTreeSync(root);
     }
   });
 }
@@ -247,7 +248,7 @@ function registerInheritedRedIsMatchedPerSignatureNotPerGatePart12(): void {
         ]);
         expect(newGateFailures([run!], preexistingRed(recorded))).toEqual([]);
       } finally {
-        fs.rmSync(taskRoot, { recursive: true, force: true });
+        removeTreeSync(taskRoot);
       }
     } finally {
       cleanupFlowRepo(repo);

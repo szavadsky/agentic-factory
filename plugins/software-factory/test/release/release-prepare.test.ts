@@ -1,11 +1,12 @@
 import { afterEach, describe, expect, it } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
+import { MANIFEST } from "../../scripts/plugin-manifest.js";
 import {
   changelogSection,
   prepareRelease,
 } from "../../scripts/release-prepare.js";
-import { MANIFEST } from "../../scripts/plugin-manifest.js";
+import { removeTreeSync } from "../../src/core/fs-retry.js";
 import { makeTmp, writeTmpFile } from "../helpers/tmp.js";
 
 const MANIFEST_PATH = `plugins/software-factory/${MANIFEST}`;
@@ -65,7 +66,7 @@ const roots: string[] = [];
 
 afterEach(() => {
   for (const root of roots.splice(0)) {
-    fs.rmSync(root, { recursive: true, force: true });
+    removeTreeSync(root);
   }
 });
 
