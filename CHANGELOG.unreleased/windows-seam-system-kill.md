@@ -1,0 +1,1 @@
+Windows: ending a timed-out or aborted command no longer kills system processes when its process id was once their parent's. This could take down the whole machine, and was the cause of CI Windows runners going silent.

@@ -9,6 +9,7 @@
 import type { OsProcess } from "./os/types.js";
 import { parseSeamMarker } from "./seam-marker.js";
 import { liveTrackedPgids } from "./seam-registry.js";
+import { predates } from "./seam-tree.js";
 
 /** No snapshot-proven non-target pids; the default for tables without start times. */
 const NO_REUSED_PIDS: ReadonlySet<number> = new Set();
@@ -84,15 +85,17 @@ function isTreeSeed(
   return proc.pid === pgid || proc.pgid === pgid;
 }
 
-/** Whether `child` joins the walk from `current`. */
+/** Whether `child` joins the walk from `parent`. */
 function isTreeChild(
   child: OsProcess,
+  parent: OsProcess,
   visited: ReadonlySet<number>,
   otherTracked: ReadonlySet<number>,
   reused: ReadonlySet<number>,
 ): boolean {
   if (child.pid === process.pid || visited.has(child.pid)) return false;
   if (reused.has(child.pid)) return false;
+  if (predates(child, parent)) return false;
   return !otherTracked.has(child.pgid);
 }
 
@@ -100,6 +103,7 @@ function isTreeChild(
  * Process groups in the tree rooted at `pgid` (including re-grouped
  * descendants), excluding init, the factory's own group, any other live
  * tracked seam group, and the pids `reused` proves are not targets.
+ * A row older than its parent is excluded: Windows keeps a dead parent's pid in `ppid`, so a seam leader reusing it would otherwise claim system processes.
  */
 export function treeGroupsFor(
   pgid: number,
@@ -131,7 +135,7 @@ export function treeGroupsFor(
       groups.add(current.pgid);
     }
     for (const child of childrenByPpid.get(current.pid) ?? []) {
-      if (!isTreeChild(child, visited, otherTracked, reused)) continue;
+      if (!isTreeChild(child, current, visited, otherTracked, reused)) continue;
       visited.add(child.pid);
       queue.push(child);
     }

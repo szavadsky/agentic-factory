@@ -135,8 +135,8 @@ export function occupantStartedAfter(
   return occupant?.startedAt !== undefined && occupant.startedAt > after;
 }
 
-/** Whether `child` provably started before `parent`, so it predates it. */
-function predates(child: OsProcess, parent: OsProcess): boolean {
+/** Whether `child` provably started before `parent`: its ppid names a reused pid, not this parent. */
+export function predates(child: OsProcess, parent: OsProcess): boolean {
   return (
     child.startedAt !== undefined &&
     parent.startedAt !== undefined &&
