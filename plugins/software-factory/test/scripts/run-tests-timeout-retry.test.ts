@@ -6,11 +6,11 @@ import { pathToFileURL } from "node:url";
 import { parseJunit } from "../../src/core/checks/junit.js";
 import {
   encodeRunBudget,
-  runWaitsMs,
   RUN_BUDGET_ENV,
   RUN_WAITS_PATH_ENV,
+  runWaitsMs,
 } from "../../src/core/run-budget.js";
-import { makeTmp } from "../helpers/tmp.js";
+import { makeTmp, removeTree } from "../helpers/tmp.js";
 
 const RUNNER = path.resolve(import.meta.dir, "../../scripts/run-tests.ts");
 
@@ -175,7 +175,7 @@ beforeAll(() => {
 });
 
 afterAll(() => {
-  fs.rmSync(root, { recursive: true, force: true });
+  removeTree(root);
 });
 
 describe("tests gate timeout-only retries", () => {

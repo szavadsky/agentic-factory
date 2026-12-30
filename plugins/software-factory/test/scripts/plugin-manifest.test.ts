@@ -1,13 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it } from "bun:test";
 import { spawnSync } from "node:child_process";
-import fs from "node:fs";
 import path from "node:path";
+import { runLintGate } from "../../scripts/lint.js";
 import {
   MANIFEST,
   pluginManifestProblems,
 } from "../../scripts/plugin-manifest.js";
-import { runLintGate } from "../../scripts/lint.js";
-import { makeTmp, writeTmpFile } from "../helpers/tmp.js";
+import { makeTmp, removeTree, writeTmpFile } from "../helpers/tmp.js";
 import { stubTools } from "./lint-helpers.js";
 
 const PACKAGE = path.join(import.meta.dir, "..", "..");
@@ -28,7 +27,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
-  fs.rmSync(root, { recursive: true, force: true });
+  removeTree(root);
 });
 
 function writeManifest(value: unknown): void {

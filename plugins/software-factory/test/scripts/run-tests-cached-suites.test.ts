@@ -12,7 +12,7 @@ import {
   wrapperArgs,
   wrapperEnv,
 } from "../helpers/run-tests-cached-fixture.js";
-import { makeTmp } from "../helpers/tmp.js";
+import { makeTmp, removeTree } from "../helpers/tmp.js";
 
 describe("run-tests-cached", () => {
   it.skipIf(process.platform === "win32")(
@@ -252,7 +252,7 @@ describe("run-tests-cached", () => {
         }
         for (const dir of [pkg, cache, junitDir]) {
           if (dir !== undefined) {
-            fs.rmSync(dir, { recursive: true, force: true });
+            removeTree(dir);
           }
         }
       }

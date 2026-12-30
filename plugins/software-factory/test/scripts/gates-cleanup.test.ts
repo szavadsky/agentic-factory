@@ -6,12 +6,12 @@ import { evictStaleTmp, sweepStaleTmpRoots } from "../../scripts/stale-tmp.js";
 import { hostOs } from "../../src/core/os/index.js";
 import {
   SCRATCH_OWNER_FILE,
-  scratchVerdict,
-  stampScratchOwner,
   type ScratchLiveness,
   type ScratchOwner,
+  scratchVerdict,
+  stampScratchOwner,
 } from "../../src/core/scratch-owner.js";
-import { makeTmp } from "../helpers/tmp.js";
+import { makeTmp, removeTree } from "../helpers/tmp.js";
 
 const HOUR_MS = 60 * 60 * 1000;
 
@@ -22,7 +22,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
-  fs.rmSync(root, { recursive: true, force: true });
+  removeTree(root);
 });
 
 /** What the planted dir's ownership stamp says: an owner, raw content, or none. */
@@ -297,7 +297,7 @@ describe("gates evictStaleTmp ownership", () => {
       expect(stamped.pid).toBe(process.pid);
       expect(scratchVerdict(dir)).toEqual({ verdict: "active" });
     } finally {
-      fs.rmSync(dir, { recursive: true, force: true });
+      removeTree(dir);
     }
   });
 });
@@ -479,7 +479,7 @@ describe("gates native temp root sweep", () => {
 
       expect(fs.existsSync(abandoned)).toBe(false);
     } finally {
-      fs.rmSync(abandoned, { recursive: true, force: true });
+      removeTree(abandoned);
     }
   });
 });
