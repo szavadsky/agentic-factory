@@ -59,4 +59,14 @@ describe("createTmpRepo", () => {
       repo.cleanup();
     }
   });
+
+  test("cleanup keeps the worktree parent that other test processes share", () => {
+    const repo = createTmpRepo();
+    const parent = path.join(tmpBase(), ".factory-worktrees");
+    const own = path.join(parent, path.basename(repo.dir));
+    fs.mkdirSync(own, { recursive: true });
+    repo.cleanup();
+    expect(fs.existsSync(own)).toBe(false);
+    expect(fs.existsSync(parent)).toBe(true);
+  });
 });
