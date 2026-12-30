@@ -3,7 +3,7 @@
 An agentic software factory: an orchestration layer above coding harnesses.
 The product lives in `plugins/software-factory` (TypeScript, Bun). Read
 `INTENT.md` — the binding intent and its rationale — before changing design,
-and `bootstrap/SELF-IMPROVE.md` for the operator runbook.
+and `plugins/self-improve/skills/run-self-improve/SKILL.md` for the operator runbook.
 
 ## Setup
 
@@ -90,9 +90,10 @@ same scripts promote runs on its clean export).
 
 Lint also runs the repository checks: the plugin manifest, prompt fragments
 and prose, duplicate helpers, the interface lint, file size, the root install
-copy (root `package.json` and `skills/` must match the plugin's), and the
-doc-link check over the root README, `CONTRIBUTING.md`, `docs/` and every
-plugin's README, `skills/` and `docs/`.
+(root `package.json` must match the plugin's runtime dependencies, and there is
+no root `skills/` copy — skills ship only in `plugins/software-factory/skills/`),
+and the doc-link check over the root README, `CONTRIBUTING.md`, `docs/` and
+every plugin's README, `skills/` and `docs/`.
 
 Typecheck, tests, format, lint and schema-validation all run green at head.
 Lint gates only on errors: warnings do not gate until `lint-warnings` raises
@@ -147,8 +148,8 @@ prompts, config) that links to or reads outside the plugin root.
 `dist/software-factory-<version>.tar.gz`. The repo root is also the published
 install entry: `bun add -g github:szavadsky/agentic-factory` links `factory`,
 and `omp plugin install github:szavadsky/agentic-factory` installs the omp
-plugin from the root `skills/` mirror; keep the root package version, runtime
-dependencies and skills mirror in sync with the plugin.
+plugin from `plugins/software-factory/skills/`; keep the root package version
+and runtime dependencies in sync with the plugin.
 
 1. Maintainer writes the remaining `CHANGELOG.unreleased/<task-slug>.md`
    entries, then runs

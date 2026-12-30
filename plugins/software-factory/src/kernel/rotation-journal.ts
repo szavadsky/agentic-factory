@@ -1,6 +1,6 @@
 /**
  * Parsing, validating, formatting and appending fenced `rotation` YAML blocks
- * in the operator rotation journal (e.g. `bootstrap/LOG.md`).
+ * in the operator rotation journal.
  */
 
 import fs from "node:fs";

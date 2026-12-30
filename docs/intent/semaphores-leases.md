@@ -24,7 +24,7 @@
     - 5: test executions;
     - +10 (10, 15): internal, for tests that override the real top-level semaphores.
     - The tier is a field of the semaphore in config. Its default is 0 for what an agent's turn takes (overall, harness, subscription, flow step, agent) and 5 for what a gate or a script takes.
-    - Acquisition through the API is atomic, all or nothing: nothing is acquired while waiting.
+    - Acquisition through the API is atomic, all (fallback aware) or nothing: nothing is acquired while waiting.
     - Acquiring a semaphore of a higher tier (e.g. 0) while one of a lower tier (e.g. 5) is held is a deterministic exception (a bug).
     - Acquiring at the tier of the lowest one already held is a no-op when all the requested semaphores are already held, and a deterministic exception (a bug) when it would add any.
 - [[NestedLease]] A gate script takes its own lease, so it is also limited when an agent or a person runs it; the kernel takes a lease for each gate it runs. A request made inside work that already holds a lease, for what that lease holds, is covered by it: nothing is counted twice, and nothing deadlocks.

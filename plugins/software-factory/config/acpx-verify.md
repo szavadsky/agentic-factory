@@ -3,8 +3,7 @@
 Harness details the acpx layer and the harness profiles (`config/harness/`)
 depend on, recorded once and kept out of source comments so the code carries
 no real harness names. Probe date
-2026-11-13; see `bootstrap/context/acpx-probe.md` §4–§5 and
-`bootstrap/context/compaction-probe.md` §0.
+2026-11-13.
 
 - Agent filesystem and workspace (probe 2026-12-21, acpx 0.27.1):
   - acpx's client fs callbacks (`FileSystemHandlers`) are rooted at the turn

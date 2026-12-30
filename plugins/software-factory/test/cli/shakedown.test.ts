@@ -84,7 +84,6 @@ function seedRepo(): TmpRepo {
     "scripts/shakedown-make-repo.ts",
     "scripts/shakedown-run.ts",
     "src/cli/commands/shakedown.ts",
-    "src/cli/commands/bootstrap-dispatch.ts",
     "src/cli/commands/promote.ts",
     "src/cli/commands/types.ts",
     "src/kernel/pins-root.ts",

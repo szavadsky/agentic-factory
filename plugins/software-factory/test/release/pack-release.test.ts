@@ -272,15 +272,13 @@ describe("packRelease", () => {
     );
     writeTmpFile(
       stage,
-      "prompts/top/messages/bootstrap-assignment.md",
-      "Read `bootstrap/assignments/RULES.md` in the target worktree.\n",
+      "prompts/top/messages/resume.md",
+      "Read `.factory/run.yaml` in the target worktree.\n",
     );
     const problems = repoTargetProblems(stage);
     expect(
       problems.some((line) => line.includes("skills/run-factory/SKILL.md")),
     ).toBe(true);
-    expect(problems.some((line) => line.includes("bootstrap-assignment"))).toBe(
-      false,
-    );
+    expect(problems.some((line) => line.includes("resume.md"))).toBe(false);
   });
 });

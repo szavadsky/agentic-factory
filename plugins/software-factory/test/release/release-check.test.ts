@@ -54,8 +54,6 @@ const RELEASE_FILES: Record<string, string> = {
   "plugins/software-factory/bin/factory.ts": "export {};\n",
   "plugins/software-factory/skills/run-factory/SKILL.md":
     "---\nname: run-factory\ndescription: Run it.\n---\n",
-  "skills/run-factory/SKILL.md":
-    "---\nname: run-factory\ndescription: Run it.\n---\n",
 };
 
 const roots: string[] = [];
@@ -138,22 +136,24 @@ describe("releaseCheckProblems", () => {
     ).toEqual([]);
   });
 
-  it("reports a missing root skills mirror when syncOnly is set", () => {
-    const root = makeTree();
-    removeTreeSync(path.join(root, "skills"));
+  it("reports a root skills copy when syncOnly is set", () => {
+    const root = makeTree({
+      "skills/run-factory/SKILL.md":
+        "---\nname: run-factory\ndescription: Run it.\n---\n",
+    });
 
     expect(releaseCheckProblems(root, { syncOnly: true })).toEqual([
-      "skills/run-factory/SKILL.md is missing from the root mirror (copy of plugins/software-factory/skills/run-factory/SKILL.md)",
+      "root skills/ copy exists; skills ship only in plugins/software-factory/skills/",
     ]);
   });
 
-  it("reports a missing root package.json and still checks the skills mirror", () => {
+  it("reports a missing root package.json and still checks for a root skills copy", () => {
     const root = makeTree({ "skills/run-factory/SKILL.md": "stale\n" });
     removeFileSync(path.join(root, "package.json"));
 
     const expected = [
       "missing root package.json",
-      "skills/run-factory/SKILL.md differs from plugins/software-factory/skills/run-factory/SKILL.md",
+      "root skills/ copy exists; skills ship only in plugins/software-factory/skills/",
     ];
     expect(releaseCheckProblems(root, { syncOnly: true })).toEqual(expected);
     expect(releaseCheckProblems(root, { tags: [], skipPack: true })).toEqual(
@@ -161,17 +161,17 @@ describe("releaseCheckProblems", () => {
     );
   });
 
-  it("names a missing plugin package.json and still checks the root mirror", () => {
+  it("names a missing plugin package.json and still checks for a root skills copy", () => {
     const root = makeTree({ "skills/run-factory/SKILL.md": "stale\n" });
     removeFileSync(path.join(root, "plugins/software-factory/package.json"));
 
     expect(releaseCheckProblems(root, { syncOnly: true })).toEqual([
       "missing plugin package.json",
-      "skills/run-factory/SKILL.md differs from plugins/software-factory/skills/run-factory/SKILL.md",
+      "root skills/ copy exists; skills ship only in plugins/software-factory/skills/",
     ]);
   });
 
-  it("still checks the root mirror when the plugin manifest is missing", () => {
+  it("still checks for a root skills copy when the plugin manifest is missing", () => {
     const root = makeTree({ "skills/run-factory/SKILL.md": "stale\n" });
     removeFileSync(path.join(root, MANIFEST_PATH));
     removeFileSync(path.join(root, "package.json"));
@@ -179,7 +179,7 @@ describe("releaseCheckProblems", () => {
     expect(releaseCheckProblems(root, { syncOnly: true })).toEqual([
       `missing plugin manifest: ${MANIFEST_PATH}`,
       "missing root package.json",
-      "skills/run-factory/SKILL.md differs from plugins/software-factory/skills/run-factory/SKILL.md",
+      "root skills/ copy exists; skills ship only in plugins/software-factory/skills/",
     ]);
   });
 
@@ -197,7 +197,6 @@ describe("releaseCheckProblems", () => {
         optionalDependencies: { yaml: "^2.9.1" },
       }),
     });
-    removeTreeSync(path.join(drifted, "skills"));
 
     expect(releaseCheckProblems(drifted, { tags: [], skipPack: true })).toEqual(
       [
@@ -206,7 +205,6 @@ describe("releaseCheckProblems", () => {
         "root package.json bin.factory target does not exist: plugins/software-factory/bin/missing.ts",
         "root package.json dependencies do not match plugin package.json dependencies",
         "root package.json optionalDependencies do not match plugin package.json optionalDependencies",
-        "skills/run-factory/SKILL.md is missing from the root mirror (copy of plugins/software-factory/skills/run-factory/SKILL.md)",
       ],
     );
   });
@@ -310,7 +308,6 @@ describe("root install in the lint gate", () => {
         '{"name": "software-factory", "version": "2.0.0", "skills": "./skills/"}\n',
       "plugins/software-factory/skills/run-factory/kernel.md": "# Kernel\n",
       "plugins/self-improve/prompts/README.md": "# Prompts\n",
-      "skills/run-factory/kernel.md": "# Kernel\n",
     };
     for (const [rel, content] of Object.entries(files)) {
       repo.writeFile(rel, content);
@@ -320,8 +317,6 @@ describe("root install in the lint gate", () => {
     expect(lintGate(pkg).code).toBe(0);
 
     repo.writeFile("skills/run-factory/SKILL.md", "stale\n");
-    repo.writeFile("skills/run-factory/orphan.md", "orphan\n");
-    removeFileSync(path.join(repo.dir, "skills/run-factory/kernel.md"));
     removeFileSync(path.join(repo.dir, "package.json"));
     // gates.sh runs the gate on a package copy and names the tree under test.
     const exported = makeTmp("release-check-export-");
@@ -333,20 +328,15 @@ describe("root install in the lint gate", () => {
       expect(result.code).toBe(1);
       for (const problem of [
         "missing root package.json",
-        "skills/run-factory/SKILL.md differs from",
-        "skills/run-factory/kernel.md is missing from the root mirror",
-        "skills/run-factory/orphan.md has no plugins/software-factory/skills/run-factory/orphan.md source",
+        "root skills/ copy exists; skills ship only in plugins/software-factory/skills/",
       ]) {
         expect(result.output).toContain(`root install lint: ${problem}`);
       }
     }
 
     removeTreeSync(path.join(repo.dir, "skills"));
-    const bare = lintGate(pkg);
-    expect(bare.code).toBe(1);
-    expect(bare.output).toContain(
-      "root install lint: skills/run-factory/SKILL.md is missing from the root mirror",
-    );
+    repo.writeFile("package.json", JSON.stringify(ROOT_PACKAGE));
+    expect(lintGate(pkg).code).toBe(0);
   });
 
   it("leaves a tree without this package alone", () => {
@@ -368,7 +358,7 @@ describe("root install in the lint gate", () => {
     expect(result.code).toBe(0);
   });
 
-  it("still checks the root mirror when the plugin package.json is missing", () => {
+  it("still checks for a root skills copy when the plugin package.json is missing", () => {
     const repo = createTmpRepo();
     const files = {
       ...RELEASE_FILES,
@@ -392,7 +382,7 @@ describe("root install in the lint gate", () => {
       "root install lint: missing plugin package.json",
     );
     expect(result.output).toContain(
-      "root install lint: skills/run-factory/SKILL.md differs from",
+      "root install lint: root skills/ copy exists; skills ship only in plugins/software-factory/skills/",
     );
   });
 

@@ -113,13 +113,14 @@ bun run "$SKILL/dogfood-loop.ts"
 
 ## 4b. Rotate the launch config
 
-Rotate the machine's launch config between launches; `factory rotate list` renders the dimension table, never restated. The live policy sits alongside the run configs (repo example: `bootstrap/run/rotation-policy.yaml`; shipped: `plugins/self-improve/config/rotation-policy.yaml`), adapted to live model ids, paths and relative weights.
+Rotate the machine's launch config between launches; `factory rotate list` renders the dimension table, never restated. The live policy sits alongside the run configs (shipped: `plugins/self-improve/config/rotation-policy.yaml`), adapted to live model ids, paths and relative weights. The journal is machine-local and must exist before `propose`.
 
 ```bash self-improve-rotate-example
 FACTORY=$V3/plugins/software-factory
-POLICY=$V3/bootstrap/run/rotation-policy.yaml
+POLICY=$V3/plugins/self-improve/config/rotation-policy.yaml
 RUN=$V3/bootstrap/run/self.yaml
-JOURNAL=$V3/bootstrap/LOG.md
+JOURNAL=$V3/.factory/rotation-journal.md
+touch "$JOURNAL"
 bun run $FACTORY/bin/factory.ts rotate list --policy $POLICY --run-config $RUN --repo $V3
 bun run $FACTORY/bin/factory.ts rotate propose --policy $POLICY --run-config $RUN --journal $JOURNAL
 bun run $FACTORY/bin/factory.ts rotate render --policy $POLICY --run-config $RUN --journal $JOURNAL --out $V3/bootstrap/run/self-next.yaml --probe

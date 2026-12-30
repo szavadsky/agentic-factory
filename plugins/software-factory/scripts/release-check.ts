@@ -8,14 +8,13 @@
  * Usage: bun scripts/release-check.ts [--root <dir>] [--skip-pack] [--sync-only] [--no-tags-from-git]
  *
  * `--sync-only` validates only the root install sync (package
- * version/dependencies and skills mirror); the lint gate runs the same
+ * version/dependencies, and no root skills/ copy — skills ship only in plugins/software-factory/skills/); the lint gate runs the same
  * rules on the tree under test.
  */
 import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { walkFiles } from "../src/core/files.js";
 import { removeTreeSync } from "../src/core/fs-retry.js";
 import { stampScratchOwner } from "../src/core/scratch-owner.js";
 import { packRelease } from "./pack-release.js";
@@ -53,7 +52,7 @@ export interface ReleaseCheckOptions {
   skipPack?: boolean;
   /**
    * Validate only the root install sync; the lint gate runs this mode so
-   * mirror drift cannot land.
+   * a root skills/ copy cannot land.
    */
   syncOnly?: boolean;
   pack?: PackFn;
@@ -197,43 +196,11 @@ function sameDependencyMap(left: unknown, right: unknown): boolean {
   return true;
 }
 
-function skillMirrorProblems(
-  root: string,
-  pluginDir: string,
-  problems: string[],
-): void {
-  const rootSkills = path.join(root, "skills");
-  const pluginSkills = path.join(pluginDir, "skills");
-  const rootFiles = new Set(
-    walkFiles(rootSkills, () => true).map((file) =>
-      path.relative(rootSkills, file).split(path.sep).join("/"),
-    ),
-  );
-  const pluginFiles = walkFiles(pluginSkills, () => true).map((file) =>
-    path.relative(pluginSkills, file).split(path.sep).join("/"),
-  );
-  const pluginSet = new Set(pluginFiles);
-  for (const rel of pluginFiles) {
-    const source = path.join(pluginSkills, rel);
-    const mirror = path.join(rootSkills, rel);
-    if (!rootFiles.has(rel)) {
-      problems.push(
-        `skills/${rel} is missing from the root mirror (copy of plugins/software-factory/skills/${rel})`,
-      );
-      continue;
-    }
-    if (!fs.readFileSync(mirror).equals(fs.readFileSync(source))) {
-      problems.push(
-        `skills/${rel} differs from plugins/software-factory/skills/${rel}`,
-      );
-    }
-  }
-  for (const rel of rootFiles) {
-    if (!pluginSet.has(rel)) {
-      problems.push(
-        `skills/${rel} has no plugins/software-factory/skills/${rel} source`,
-      );
-    }
+function rootSkillsProblems(root: string, problems: string[]): void {
+  if (fs.existsSync(path.join(root, "skills"))) {
+    problems.push(
+      "root skills/ copy exists; skills ship only in plugins/software-factory/skills/",
+    );
   }
 }
 
@@ -336,7 +303,7 @@ function checkRootInstall(
       }
     }
   }
-  skillMirrorProblems(root, pluginDir, problems);
+  rootSkillsProblems(root, problems);
 }
 
 function smokePacked(pack: PackResult, problems: string[]): void {

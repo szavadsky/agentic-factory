@@ -3,7 +3,7 @@
  * launch the shakedown goal from the pinned factory build.
  *
  * Runtime imports add the logger's loglevel sink to node builtins and the
- * sibling bootstrap helpers; everything else resolves locally.
+ * sibling helpers; everything else resolves locally.
  */
 
 import { spawnSync } from "node:child_process";
@@ -11,7 +11,6 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { logger } from "../../core/logger.js";
-import { stampNow } from "./bootstrap-dispatch.js";
 import { runSync } from "./promote.js";
 import type { ShakedownMakeRepoOptions, ShakedownRunOptions } from "./types.js";
 
@@ -26,6 +25,15 @@ export class ShakedownError extends Error {
     super(message);
     this.name = "ShakedownError";
   }
+}
+
+/** Local timestamp in the shell's `%Y%m%dT%H%M%S` shape. */
+function stampNow(date: Date = new Date()): string {
+  const two = (n: number): string => String(n).padStart(2, "0");
+  return (
+    `${date.getFullYear()}${two(date.getMonth() + 1)}${two(date.getDate())}` +
+    `T${two(date.getHours())}${two(date.getMinutes())}${two(date.getSeconds())}`
+  );
 }
 
 const KV_PACKAGE_JSON = `${JSON.stringify(

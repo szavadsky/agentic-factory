@@ -38,7 +38,7 @@ const REPO_ROOT_RULES: readonly RepoRootRule[] = [
   },
   {
     label: "repo-root bootstrap path",
-    pattern: /(?<![\w/])bootstrap\/(?!assignments\/)[^\s`"')]*/,
+    pattern: /(?<![\w/])bootstrap\/[^\s`"')]*/,
   },
   {
     label: "repo-root INTENT.md",

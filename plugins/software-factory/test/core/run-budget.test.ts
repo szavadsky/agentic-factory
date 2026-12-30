@@ -18,6 +18,7 @@ import {
 } from "../../src/core/run-budget.js";
 import type { RunBudget } from "../../src/core/run-budget-types.js";
 import { makeTmp } from "../helpers/tmp.js";
+import { waitFor } from "../helpers/lease-process.js";
 
 describe("run budget env and formatting", () => {
   const budget: RunBudget = {
@@ -186,9 +187,10 @@ describe("shared wait log", () => {
     );
     let stopped = false;
     try {
-      for (let i = 0; i < 100 && runWaitsMs(waits) === 0; i += 1) {
-        await Bun.sleep(10);
-      }
+      await waitFor(() => {
+        const waited = runWaitsMs(waits);
+        return waited > 0 ? waited : undefined;
+      }, "the spawned owner's open wait");
       expect(runWaitsMs(waits)).toBeGreaterThan(0);
       child.kill();
       await child.exited;
@@ -275,9 +277,10 @@ describe("shared wait log", () => {
     );
     let stopped = false;
     try {
-      for (let i = 0; i < 100 && meter.waitedMs() < 150; i += 1) {
-        await Bun.sleep(10);
-      }
+      await waitFor(() => {
+        const waited = meter.waitedMs();
+        return waited >= 150 ? waited : undefined;
+      }, "the budget meter to count the spawned owner's wait");
       expect(meter.waitedMs()).toBeGreaterThanOrEqual(150);
       expect(fired).toBe(false);
       expect(meter.activeMs()).toBeLessThan(750);

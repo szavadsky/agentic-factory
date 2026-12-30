@@ -159,27 +159,6 @@ export interface PromoteOptions {
   env?: NodeJS.ProcessEnv;
 }
 
-/** Aggregates of one harness JSONL event log, as the old jq pipes printed. */
-export interface LogSummary {
-  session: string;
-  steps: number;
-  toolCalls: number;
-  errors: unknown[];
-  finalText: string;
-}
-
-export interface DispatchOptions {
-  /** Repo root of the checkout running dispatch. */
-  root: string;
-  /** Assignment name; usage and exit 1 when missing. */
-  name?: string;
-  /** Model; `$FACTORY_DISPATCH_MODEL` when missing. */
-  model?: string;
-  env?: NodeJS.ProcessEnv;
-  /** Overrides the clock, for deterministic log names in tests. */
-  now?: Date;
-}
-
 export interface ShakedownMakeRepoOptions {
   /** Destination directory to initialize; must not already exist. */
   dest: string;

@@ -1,0 +1,1 @@
+- Removed the bootstrap dispatch script.

@@ -21,12 +21,6 @@ files, no duplicates). This file-level mechanism keeps the fast gate green
 while owners re-enable quarantined files, and the per-test `it.skipIf`
 registry below remains for single cases.
 
-## test/cli/bootstrap-dispatch.test.ts (3)
-
-- dispatch logic > recreates the worktree when its registration outlived the directory
-- dispatch shell defaults > defaults the logs dir when FACTORY_BOOTSTRAP_RUNS is empty
-- dispatch shell defaults > defaults the slot dir when FACTORY_SLOT_DIR is empty
-
 ## test/cli/clean.test.ts (2)
 
 - factory clean > keeps a landed goal's dirty checkout and reports why
