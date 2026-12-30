@@ -1,9 +1,18 @@
 # Orchestration: one flow engine for all three legs
 
-Proposal, not a decision; nothing here is wired into the factory. Paths are
-relative to `plugins/software-factory/src/kernel/`, sizes are lines at
-`b743d010d`, comments included. A number is measured unless it is marked
-*estimate*.
+**Go with B, one merge and a shared gate runner.** [DESIGN](../DESIGN.md#orchestration)
+records the decision. The code here is experimental, not the factory. The
+[implementation order](#8-order-of-work) and the intent linked below take
+precedence over the examples where they differ.
+
+The reason to share the engine is that the legs all need to check a delivery,
+ask for repairs and resume at the right step. The reducer must not schedule the whole goal:
+forcing PM work to wait for the task graph would delay steers and concerns.
+Keep those decisions outside the reducer. The line savings are estimates,
+not acceptance criteria.
+
+Kernel paths and baseline measurements refer to `plugins/software-factory/src/kernel/`
+at `b743d010d`, comments included. Prototype results are for the cases in section 4.
 
 The three legs are **architecture** (architect, second opinion, reviews),
 **plan** (ingestion, PM, plan checker, wave and iteration end) and **task**
@@ -14,14 +23,14 @@ The three legs are **architecture** (architect, second opinion, reviews),
 - **The opportunity.** Every leg answers the same two questions after a turn: is
   the output good, and what runs next. Each leg has its own code for both. That
   code is 15,022 lines: 9,150 for what runs next, 5,872 for checking outputs.
-- **Proposal.** One object per kind of output, with a `check` and a `decide`
+- **Decision.** One object per kind of output, with a `check` and a `decide`
   method, and one flow engine that every leg uses. A flow is a list of steps in
   config, and config also names who handles trouble.
-- **Size: 15,022 lines become about 4,300, 3.5 times less** (*estimate*). The
+- **Size: 15,022 lines become about 4,300** (*estimate*). The
   working core for all three legs is 619 lines
-  ([poc/step-contract](poc/step-contract/)). On the task leg it stands at the same
-  step as today's `reduceTask` in 59,106 compared positions, settler and conflict
-  turns included.
+  ([poc/step-contract](poc/step-contract/)). The task comparison counted
+  59,106 matching next positions before the first difference in each history.
+  It did not compare side effects.
 - **Git merges twice where once is enough.** The goal branch is merged into the
   task branch, then the task branch into the goal branch, with separate code. One
   merge does both: 2,108 lines become about 500 (*estimate*), with a tested core of
@@ -32,9 +41,8 @@ The three legs are **architecture** (architect, second opinion, reviews),
 - **All together** orchestration, git and leases go from about 61,000 lines to
   45,000 (*estimate*). The rest is prompts, records, processes and dispatch
   admission.
-- **Decided on 2026-12-29:** the behavior changes in
-  [section 7](#7-behavior-changes). Intent is updated. Implementation has not
-  started.
+- **Behavior changes and prototype differences:** see
+  [section 7](#7-behavior-changes). The prototypes do not implement all the decisions.
 
 ## 1. The same code, three times
 
@@ -66,7 +74,7 @@ What is missing is one definition of an output and one engine for the steps.
 | Option | Shares output checks | Shares transitions | 15,022 lines become | Verdict |
 |---|---|---|---:|---|
 | A. One output object | yes | no | 11,400 *estimate* | First step of B |
-| **B. One flow engine** | yes | yes | **4,300** *estimate* | **Recommended** |
+| **B. One flow engine** | yes | yes | **4,300** *estimate* | **Chosen** |
 | C. One base class per leg | partly | partly | about 13,400 *estimate* | Too little |
 | D. Everything is a task | yes | yes | not sized | Later, on top of B |
 | E. One nested flow for the goal | yes | yes | not sized | Does not fit work in parallel |
@@ -104,6 +112,8 @@ B connects the legs by start conditions instead.
 
 ### The three legs in one config
 
+This is the prototype's shorthand, not a shipped config. The lists order turns within a flow, not tasks within the DAG. The task graph can stay active while the scheduler starts a PM turn for a new event.
+
 ```yaml
 steps:                       # a library; a step may extend another
   architect:  { prompt: architect, alias: architect, output: done, files: [plan.md] }
@@ -134,7 +144,7 @@ flows:                       # the normal order of each flow
   implement-review: [implement, qa, review]
 ```
 
-| Key | What the kernel does with it |
+| Key | What the prototype does with it |
 |---|---|
 | `output` | Checks the delivery and reads one of three decisions from it: pass, changes, end |
 | `files` | Asks again when a required file is missing |
@@ -146,17 +156,23 @@ flows:                       # the normal order of each flow
 | `alternates` | The next alias after a turn that delivered nothing. This is the PM's retry ladder too |
 | `on` | Names the steps for a conflict and for a stuck flow, in flows that write code. A step of the flow works too |
 
-The kernel knows no author, resolver or settler. Config says which step answers
-which problem: `on: { conflict: implement, stuck: review }` gives conflicts to the
-author and lets the reviewer decide, with no other change. The shipped config and
-prompts support both ways for conflicts. `role`, `escalation`, `followUp`, `semaphores`, `timeouts` and the
-repair prompts stay as they are. All of this for the ten flows is 84 lines of config
-([flows.yaml](poc/step-contract/flows.yaml)); the eight task flows alone take 158
-today.
+The reducer does not recognize an agent by name. In this example `repairs`
+selects the implementer for a red gate and `on.conflict` selects a separate
+resolver. Config may name the same agent for both. A repair target must be
+able to write and may be outside the normal order. A repair is not a review
+change request; `changes.to` selects who answers those. The
+[prototype config](poc/step-contract/flows.yaml) illustrates ten flows and a
+custom one. Its loader ties gate repair to an in-list step and uses it as the
+default change target. Those are prototype shortcuts, not requirements.
+
+For the design, make the three targets explicit, for example
+`on: { conflict: resolve, red: implement, stuck: settle }`. Set `red: resolve`
+to use the same agent for both repairs without changing where review
+findings go. This is a design example, not syntax the prototype accepts.
 
 ### One object per output
 
-Everything the kernel knows about a kind of output is one class. Config picks one
+One class checks and interprets each kind of delivery. Config picks one
 by name; a new class is a kernel change, as
 [KernelSchemas](../intent/schemas-plan.md) requires.
 
@@ -168,7 +184,7 @@ abstract class Output {
   abstract decide(outcome): Decision;              // pass | changes | end
 }
 
-class PlanCheckOutput extends StatusOutput {       // the whole plan checker
+class PlanCheckOutput extends StatusOutput {       // example: natural iteration end
   judges = true;
   problems(o, turn) { return validatePlanCheck(turn.plans, o); }
   answer(o) {
@@ -193,65 +209,67 @@ Output
 The engine moves on with what `decide` returns. No other code reads an outcome to
 choose a next step.
 
-**Reminders, the same for every agent.** When `check` finds a problem, the runner
-asks the same agent again with those lines. Everything the turn edited stays; there
-is no rollback. Dispatch works from the last accepted state, so it does not see the
-edits until the whole turn passes. When the reminders are spent, the repair is asked
-once more in a fresh context, then on the next alias. After that the valid edits are
-accepted and each invalid one becomes a concern
-([DeliveryReminderEnforcement](../intent/iteration.md)).
+**One reminder mechanism, not one retry policy.** Keep editable work through
+reminders; dispatch reads the last accepted version. After reminders, try
+a fresh context and then the next leg. Accept valid edits and raise each
+remaining invalid item separately. A missing required decision still needs
+an answer. A turn with no usage and no output is an infra retry, not a
+reminder. A checker that cannot run or returns an unreadable report gets
+one try on another leg, then is reported as not run, never as a referral.
+See [DeliveryReminderEnforcement](../intent/iteration.md) and
+[PlanCompletenessChecker](../intent/actors.md).
 
-The PoC uses the outcome schemas the architecture leg has today.
-[MDPlanIsOnlyOutput](../intent/architect-chain.md) wants plain markdown there
-instead. That is one more output class, which checks the file and always passes;
-the `answer` step then runs whenever the opinion file is not empty. The engine
-does not change.
+The prototype uses today's architecture outcome schemas. In the factory the
+plan or closing report is markdown; check goal slug coverage except `ctxOnly`,
+not the contents of the plan. The other architecture agents write markdown
+too. A second opinion is advice to the author, not a veto or a routing schema
+([MDPlanIsOnlyOutput](../intent/architect-chain.md)).
 
 ### How a flow moves
 
-The normal path is only the list: `implement → gates → qa → review → merge`. A test
-pins that neither the settler nor the conflict step runs on it, for every flow.
-
-1. **Pass** goes to the next step. In a flow that writes code, a new tree is gated
-   before a judging step or the merge reads it.
-2. **Changes** goes to `changes.to`, at most `max` times. After that the check
-   refuses a change request, so the step accepts or ends the flow.
-3. **End** stops the flow with a reason: blocked, moot, already done, do not
-   integrate, or "architect" from the plan checker.
-4. **Red gates** go to the repairing step first, so a compile error never costs a QA
-   turn. What stays red after `tries` turns, or what that step calls "not ours",
-   goes to QA or the next judge with the log. At landing, where no judge follows, it
-   goes to the settler. No red tree merges unless one of them accepts it.
-5. **A conflict** goes to the `conflict` step, and the flow goes on where it was. If
-   it conflicts again right after that, the flow is stuck.
-6. **A flow is stuck** when a step crashes twice, delivers no usable outcome,
-   changes nothing without a reason, leaves a tree it left before, or when the merge
-   fails for another reason. The `stuck` step decides: go on, send the work back, or
-   end the task.
-7. The first repair at landing merges without a second look, the next one is judged
-   again. This is today's behavior.
-8. If the `stuck` step cannot deliver either, the flow is held with one message to
-   the operator. The architecture and plan flows have no such step and are held at
-   once.
-
-The state has 16 fields and is folded from the records, so a restart continues where
-the records end, in every leg.
+1. **Pass** advances. Run the applicable gates on changed trees before a judge
+   needs them and before landing. A spike can write a PoC and still finish with
+   a report, not a merge.
+2. **Changes** returns to the configured earlier step. Only change requests
+   spend that agent's bound. A reply without edits can be valid. An approved
+   minor follow-up gets gates but no second review.
+3. **End** carries a reason. Already done and moot are immediate. An
+   implementer's blocked or do-not-integrate proposal skips QA and waits for
+   the reviewer, if present. Agreement ends it; disagreement within the bound
+   is a change request. Keep the proposal across restart. No kept branch
+   lands without an explicit decision.
+4. **Conflict or red gate after retry** interrupts the flow at once, including
+   at landing. Send each to its configured repair step, outside review bounds.
+   Resume at the interrupted point with gates for the resulting tree. QA (last
+   agent without QA) judges each persistent or disputed failure with the log.
+   A general approval, including a stuck-flow decision, is not that verdict.
+5. **Stuck** is not an ending. Two consecutive crashes of a task step, an
+   unusable delivery after recovery, an unresolved conflict or repeated lack
+   of progress goes to the configured decision step. It may continue, request
+   changes or end the task. Retry infrastructure faults without spending task
+   bounds. Failure to get a decision is not a mechanical park.
+6. **Integration** starts as soon as an approved task needs it. CI judges
+   the up-to-date candidate; publication alone is serialized. A red goal
+   branch goes immediately to the configured high-priority CI pipeline.
+   There is no wave-end CI barrier or mandatory second steward turn.
 
 ### How the legs connect
 
-A flow starts when its condition holds and it is not already running for the same
-goal or epic. `architecture.flows[].when` works like this today; the plan flow gets
-the same key.
+The scheduler starts or resumes work from recorded events, not from a
+standing condition such as “the plan exists”. Scope each event to the goal,
+epic or task and the revision it concerns. A restart must neither lose the
+event nor act twice on it.
 
-| Flow | Starts when |
+| Work | When |
 |---|---|
-| Architecture | There is no plan, the plan flow ended with "architect", an urgent steer arrived, or the goal looks done |
-| Plan | The plan changed, a steer or a concern waits, or a task stopped |
-| Task | Its dependencies are done and dispatch admits it |
+| Architecture | Initial planning or a consult at a boundary. An urgent steer drains the whole goal first; an interrupted iteration resumes without a consult. |
+| PM | A plan is ready, or a steer, concern or stopped task needs attention. After the first plan, the PM can act while tasks are running. |
+| Plan checker | Check follow-ups before admission. Only the natural iteration end sends work back against the round bound. A forced consult gets one status pass. In a saga check active epics before the parent. |
+| Task | The DAG and admission allow it. A repair resumes that task, not the entire plan. |
 
-These conditions replace the consult gate, the checker referral readers and the
-order of recovery stages at wave end. Launch bounds, STOP, drain and infra waits
-stay in the loop that starts flows.
+STOP, drain, launch bounds, quotas and admission stay with the scheduler.
+Plan-orchestration roles can be known to the kernel, not hard-coded into
+the reducer ([AgentGroups](../intent/configuration.md)).
 
 ### A custom flow
 
@@ -271,7 +289,7 @@ flows:
 
 It needs the new prompt files, a task type that names the flow, and no code. A
 project extends the architecture or the plan flow the same way, for example with a
-risk scan before the PM. The loader refuses a flow that cannot work and names the
+risk scan before the PM. The prototype reports invalid change targets with the
 flow, the step and the reason.
 
 ## 4. What the PoCs show
@@ -286,11 +304,11 @@ schemas, validators and records in one, the git layer in the other.
 | Package task flows | All eight load with today's prompts, aliases and bounds |
 | Normal path of all flows | Only the steps in the list run |
 | Task leg against `reduceTask`, 8,000 random runs | Same position 59,106 times, 2,222 of them at the settler or the conflict step |
-| Where the two part | Only for the ten reasons listed in [section 7](#7-behavior-changes) |
-| Plan leg against today's `planCheckRouted` | The architect is asked in the same cases, for each verdict with and without follow-ups |
+| What was compared | Next position only, with finish mapped to merge and parked to ended. Each history stops at the first mismatch; the test classifies it, not the rest of the run. |
+| Plan leg against today's `planCheckRouted` | Same referral for two verdicts with and without follow-ups, assuming the PM continues every follow-up |
 | Architecture and plan flows | Second opinion answered only when it found something; checker sends work back at most twice; an optional step that cannot run is skipped |
 | Output check | Ten outputs of three legs through one `check`, ten kinds of bad delivery refused |
-| 20,000 random runs of all flows with failures | Every run ends, every bound holds, only an agent ends a task, no ungated or unaccepted red tree merges |
+| 20,000 random runs of all flows with failures | Each reached done, ended or held within 600 events; bounds held and merge required the current gated tree with the prototype's red flag clear |
 | Custom flow on a real git worktree | A missing file is reported, read-only edits are dropped, write edits are committed |
 
 ### [poc/one-merge](poc/one-merge/): 4 tests, about 12 seconds
@@ -299,15 +317,26 @@ schemas, validators and records in one, the git layer in the other.
 |---|---|
 | 60 random histories against today's `merge --squash` | Same tree in all 33 clean cases, a conflict in the same 27 |
 | The goal branch moves while the gates run | Merged and judged again, nothing lost, one commit per task |
-| Three repos | All land or none; one that moves meanwhile rolls the others back; an unchanged one gets no commit |
+| Three repos | A conflict leaves refs untouched; one concurrent move is retried successfully; no commit in the unchanged repo |
 | Red gates | The goal branch does not move |
 
-**Not covered:** start conditions, epics, launch counts, plan revisions, the
-acceptance of single red gates, the PM's checks on task files, recovery from a crash
-between two ref moves, and the rule that a conflict turn which edits other files
-goes back to review. Neither covers the reviewer's confirmation of "blocked" and
-"do not integrate" ([TaskFlowEndings](../intent/task-flow.md)): the PoC ends at
-once. The architecture leg is tested by scenarios, not against today's code.
+**What the tests do not establish:**
+
+- [The comparison](poc/step-contract/contract.test.ts) normalizes phases
+  and stops at a classified difference. It does not compare counters, pending
+  approvals, applied PM edits, downstream effects or recovery across a config
+  change. Architecture is scenario-tested. Start conditions, epics, launch
+  accounting, plan revisions and PM task-file checks are outside the proof.
+- [The fold](poc/step-contract/fold.ts) ends an unconfirmed proposal at once
+  and lets any passing judge clear the whole red flag. [The loader](poc/step-contract/flow.ts)
+  infers landing from write access. None implements the corresponding rules in
+  section 3. [The record adapter](poc/step-contract/records.ts) resets a read-only
+  worktree to `HEAD`, not the pre-turn commit if the agent made a local commit.
+- The conflict scenarios check the next step, not whether further edits during resolution received the required review. The PoC's first-versus-second landing repair rule is not a substitute for the configured review policy.
+- [The landing prototype](poc/one-merge/land.ts) reads the tree and infers
+  the parent **after** judging, omits unchanged repos from the ref check and
+  ignores a failed rollback. It does not recover a crash between moves. Keep
+  the factory's journal and recovery, not this retry loop.
 
 ## 5. Size
 
@@ -353,45 +382,56 @@ Today a task meets the goal branch twice, with separate code:
 | Conflict | Left in the tree for the `resolve` turn | A second conflict path |
 | Checks | Task gates | Merge gates, plus a comparison with an expected merge |
 
-The second merge is not needed. After the goal head is merged into the task branch
-and the gates are green, the tree of the task branch *is* the result. Landing is one
-commit of that tree on top of the goal head, and a ref move that fails if the goal
-branch moved meanwhile:
+Capture each goal head and merge that exact commit into its task branch.
+Record the resulting tree IDs **before** judging the combined candidate.
+One squash commit per changed repo can publish those same trees directly.
+Do not recalculate a parent with `merge-base` or read a new task `HEAD`
+after CI: neither identifies the candidate the gates saw.
 
 ```mermaid
 flowchart LR
-  U[merge goal head into the task branch] -->|conflict| C[the step named in on.conflict]
-  C --> U
-  U --> J[judge the tree]
-  J -->|red| F[flow rules 4 and 6]
-  J -->|green| L[commit that tree on the goal head]
-  L -->|goal branch moved| U
-  L --> D[landed]
+  U[Sync captured goal heads into task branches] -->|conflict| C[Configured conflict repair]
+  C -->|resolved| U
+  U -->|clean| J[Judge the combined tree]
+  J -->|red after retry| F[Configured gate repair and adjudication]
+  F -->|repaired| U
+  F -->|all failures accounted for| L
+  J -->|ready| L[Journal and publish the judged trees]
+  L -->|stale candidate after recovery| U
+  L -->|all moves complete| D[Landed]
 ```
 
-- The same function serves turns, checks, the steward, a new worktree and landing,
-  for the primary repo and its siblings.
-- A conflict can only appear in the task worktree, so there is one place to resolve
-  it and one step in config that does.
-- The gates have already judged exactly the tree that lands.
-  [TreeKeyedGateCache](../intent/checks.md) asks for this.
-- The squash, the scratch worktrees and their slots, the clean-resolve path, the
-  separate sibling and steward merges, and `preservation.ts` have no job left.
+Gate runs can overlap. Serialize publication and recheck the whole set of
+goal heads, including repos with no task changes. Journal each old and new
+ref before the first move. Compare-and-swap forward and on rollback;
+never reset over someone else's commit. A stale candidate goes back through
+sync and CI, not through an unconditional ref update. A lock or I/O error is
+not a stale head.
 
-The goal branch still gets one commit per task, and several repos still land
-together or not at all.
+Git has no atomic transaction across repos. On interruption compare the
+journal with actual refs: finish recording a completed landing, undo partial
+moves still owned by this attempt, and retain evidence of any outside move
+that prevents recovery. Do not mark the task done or retry over an unresolved
+partial result. Keep checkout synchronization and
+[landing recovery](../../plugins/software-factory/src/kernel/integrate/landing-recovery.ts).
+Remove the second merge, its scratch slots and its preservation check only
+when publication uses the exact judged trees.
 
 ### One way to judge a tree
 
-"Run the gates, mark host faults, free disk space and retry, rerun the reds, let the
-infra agent judge, write the record" is written out three times in full: for the
-task tree, the merged tree and the goal head. The base commit, the fresh worktree
-cut and the slow-gate tester each have a partial copy with their own rules. One
-`judgeTree(tree, options)` replaces them.
+Share gate execution and evidence, not the decision to integrate.
+[Tree reuse](../../plugins/software-factory/src/kernel/gate-tree.ts) already
+exists. Use the combined tree and the effective gate definition: a fast run
+does not cover a slow gate. Keep logs and retries. Follow a pending remote
+run by ID. Host failures retry alone; a pass alone is a note. An unfinished
+or infra-only run is not a verdict.
 
-With the result stored by tree, "was this gate red before the task" is a lookup of
-the base tree. Most of `baseline*.ts` and `cut-gates.ts` exists to answer that
-question from different records.
+The task's recorded cut tree answers “was this failing before the task?”,
+not a later goal head. The optional cut run and a later lookup use the same
+evidence. If test A was red at cut, test B failing in the same script is
+still new. Keep failure identities, task-specific adjudication and links to
+open repairs separate from the reusable result. See
+[CiCdFailureAdjudication](../intent/continuous-integration.md).
 
 ### One count for leases
 
@@ -408,18 +448,13 @@ Gates use only the store. This is a correctness problem more than a size problem
 [MachineWideSemaphores](../intent/semaphores-leases.md) asks for one count, and
 the tiers of [NoDeadlocksSemaphore](../intent/semaphores-leases.md) hold only if
 every acquisition goes through it. Give the
-store a "take it now or say no" call for dispatch and delete the pool, its own
-backpressure and the slot swapping: about 650 lines less. Another 400 go with
-`joinOwner`, which only this repo's test setup uses, old table migrations and two
-copies of the acquire code in scripts.
+store a “take now or say no” call for dispatch. It must honor queued priority, nesting, resource reservations and backpressure. Remove the second queue, not those guarantees. Lease work is independent of the flow engine.
 
 ### What stays
 
 - **Worktree create, repair and cleanup.** This code covers crashes, Windows locks
   and several repos.
-- **Following the base branch.** Intent does not mention it, but without it an
-  operator's fix on `main` never reaches the tasks. Keep it and add a line to
-  intent.
+- **Following the base branch.** This review does not change base-branch policy.
 - **Heartbeats, nesting and resource minimums of leases.** Each covers a case intent
   names or a holder inside a container.
 
@@ -429,7 +464,7 @@ copies of the acquire code in scripts.
 
 | # | Change | Lines it removes (*audit*) |
 |---|---|---:|
-| 1 | Red gates go to the repairing step first; QA or the next judge gets what stays red | – |
+| 1 | Conflicts and retried red gates go immediately to independently configured repair steps. QA or the last agent judges persistent or disputed reds. | – |
 | 4 | What a read-only agent leaves in the worktree is dropped | 205 |
 | 5 | Only change requests count against a reviewer's or QA's bound | 35 |
 | 7 | A flow is an ordered list; `after` goes away | 200 |
@@ -437,37 +472,36 @@ copies of the acquire code in scripts.
 | 9 | A plan check that cannot run is skipped, not sent to the architect | 50 |
 | 10 | Every reminder turn keeps its edits, for all agents and not only the PM. Dispatch does not process them until they are repaired | 260 |
 | 11 | A parked branch merges only by a decision, never by itself | 420 |
+| — | CI and landing start for each approved integration without waiting for wave end. A red goal uses the configured CI pipeline, not a mandatory steward pass. | – |
 
 ### Rejected, and how the design follows
 
-| # | Rejected | What the design does |
+| # | Rejected as a fixed rule | What the design does |
 |---|---|---|
-| 2 | The flow's last agent replaces the settler | The settler stays, as the step config names under `on.stuck` |
-| 3 | The author gets merge conflicts | The `resolve` step stays, as the step under `on.conflict`. The duplicate git code is solved by one merge instead |
-| 6 | The flow stops counting crashes, empty turns and repeated trees | They stay, as rule 6 in [section 3](#how-a-flow-moves) |
+| 2 | The flow's last agent replaces the settler | Config names the step under `on.stuck`; it may be the last agent or a separate one. |
+| 3 | The author gets merge conflicts | Config names the step under `on.conflict`; it may be the author or a dedicated agent. |
+| 6 | The flow stops counting crashes, empty turns and repeated trees | They stay, as signals, not mechanical task endings |
 
-Change 12, dropping the comparison after a clean squash, needs no decision any more:
-with one merge there is nothing to compare.
+Change 12 removes the second merge comparison only when the published tree is the one that passed CI. The per-task squash commit stays.
 
 ### Intent updated on 2026-12-29
 
 | Slug | Now says |
 |---|---|
-| [CiCdFailureAdjudication](../intent/continuous-integration.md) | A failed gate goes to the implementer; what stays red, or is not his, is judged by QA |
+| [CiCdFailureAdjudication](../intent/continuous-integration.md) | A retried failure goes to the configured repairer; QA or the last agent judges each disputed or remaining failure |
 | [ConfigurableFlowsAndOptions](../intent/configuration.md) | A flow is a list of steps in order, not a graph |
 | [AgenticParkAndKeptBranches](../intent/task-flow.md) | The step that the config names for a stuck flow decides how the task ends |
-| [PreTurnBranchSync](../intent/task-flow.md) | A conflict goes to the step that the config names for it. `WorkOnTip` said the same and is merged into this slug |
+| [PreTurnBranchSync](../intent/task-flow.md) | Independent conflict and gate repair targets; extra turns outside review bounds. Supersedes `WorkOnTip`. |
 | [InfraRetry](../intent/harnesses-quota.md) | A fault is counted but never charged to the task; two crashes in a row go to the step for a stuck flow |
-| [DeliveryReminderEnforcement](../intent/iteration.md) | A reminder rolls nothing back, dispatch waits for the repair, and the last try is in a fresh context |
-| [StewardMergeLadder](../intent/iteration.md), [GoalBranchAndSteward](../intent/actors.md) | A conflict is resolved at once by the step that the config names; the steward at wave end only turns a red goal branch green |
+| [DeliveryReminderEnforcement](../intent/iteration.md) | Keep edits through repair. After reminders, try a fresh context and then the next leg. |
+| [StewardMergeLadder](../intent/iteration.md), [GoalBranchAndSteward](../intent/actors.md) | CI and landing as soon as ready. No wave-end wait; the configured pipeline handles a red goal immediately. |
 | [DefaultTaskFlow](../intent/task-flow.md) | Without a reviewer the last agent ends the flow, but a stuck flow still goes to the step that the config names |
 
-### Smaller differences that remain
+### Prototype differences, not additional decisions
 
-The comparison with `reduceTask` found these beside changes 1 and 5. They follow from
-the simpler rules and can each be reversed.
+These observations from the reducer comparison do not override intent. In particular, an unchanged code tree does not mean a spike repeated its finding, and an infra failure cannot freeze a task.
 
-| Today | Proposed |
+| Baseline | Prototype |
 |---|---|
 | A second red merge wakes the settler | The repairing step gets `tries` turns, as for any red gate |
 | Every settler call counts against its bound | Its change requests count, like change 5 |
@@ -479,29 +513,27 @@ the simpler rules and can each be reversed.
 
 ## 8. Order of work
 
-Each step deletes what it replaces, in the same change.
+Migrate one leg at a time, taking its output checks with it. Remove each
+old path in the same change. No second engine behind a flag.
 
-| # | Step | Net lines (*estimate*) | Done when |
-|---|---|---:|---|
-| 1 | Output classes; all 17 agent starts pass an output instead of flags | −3,650 | No flag, check kind or file check is left outside the classes |
-| 2 | Task leg on the engine | −3,000 | The PoC comparison runs as a kernel test; differences are only those of section 7 |
-| 3 | Architecture leg on the engine | −1,000 | `architect-flow.ts` and `plan-review.ts` have no step names |
-| 4 | Plan leg on the engine, one PM output instead of four modes | −3,000 | Start conditions pass the existing consult-gate and wave-end scenarios |
-| 5 | One merge | −1,600 | Nothing merges into the goal branch; landing only commits a judged tree |
-| 6 | One `judgeTree` for all gate runs | −1,750 | Base, cut, task and goal-head runs share one function and one record |
-| 7 | One count for leases | −1,050 | No semaphore is taken outside the store; STOP ends every wait |
-| 8 | Change 11 and duplicate worktree helpers | −600 | One removal function, one listing |
+| Order | Evidence needed before removing the old path |
+|---|---|
+| 1. Task | Compare next action, counters, pending decisions and side effects, including resume from older records. Explain differences by intent. Exercise reviewer confirmation across a restart, a reply without edits, a writable spike, separate conflict and gate repairers, and a partial red-gate verdict. |
+| 2. Plan | Exercise a steer during active tasks, partially valid PM edits, checker outage, natural versus forced boundaries, launch limits and bottom-up epic checks. |
+| 3. Architecture | Exercise code and delivery review before planning, markdown-only plan and closing report, one advisory return and both saga passes. |
 
-Steps 5 to 8 do not depend on the engine and can run beside it. Step 5 is the best
-start: it is small, proven and removes a whole path.
+Two changes can proceed independently of the leg migration:
 
-Step 2 deletes or rewrites 12 test files (3,291 lines) that pin the rules it
-changes. Tasks in flight continue: finished ones are recognized before the fold runs,
-and the others resume at the step their records lead to.
+- **Gate runner:** prove reuse across identical candidates, a new failure
+  in an already red script, host retry, async resume and immediate goal CI
+  while unrelated work is running.
+- **One merge:** exercise conflicts at sync and landing, a moving head
+  (including an unchanged sibling), interrupted publication, failed rollback
+  and restart. Verify the committed tree IDs and parents, not just ref names.
 
-**Stop conditions.** Stop after step 2 if the task leg, engine included, is above
-1,200 lines, or if the engine needs a flag that names a role or a leg. Stop before
-step 4 if step 3 needed changes to the engine's rules.
+If a leg needs the reducer to recognize one of its agents by name, reconsider
+the boundary before migrating the next leg. Keep the comparisons as evidence,
+not tests that pin shipped config or prompt wording.
 
 ## 9. Considered and dismissed
 

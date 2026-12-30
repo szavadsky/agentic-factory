@@ -1,1 +1,1 @@
-Design and intent: one flow engine, one merge and one way to run gates are proposed (not built); a config-named step takes merge conflicts and stuck flows, and reminder repairs keep the turn's edits.
+Orchestration design (not yet implemented): approved tasks go to CI and landing without waiting for wave end; config can assign conflict and gate repairs to different agents.

@@ -6,29 +6,29 @@
 
 ## Orchestration
 
-Starting point, not built: the [proposal](orchestration-options-explorations-not-decided-donotuse/README.md) with its PoCs [step-contract](orchestration-options-explorations-not-decided-donotuse/poc/step-contract/) (transitions) and [one-merge](orchestration-options-explorations-not-decided-donotuse/poc/one-merge/) (merge). Each change deletes the code it replaces; no second path stays behind a flag.
+**Decision: one flow engine (option B), one merge and one way to run gates.** These are design defaults, not implemented behavior. The [comparison and prototypes](orchestration-options-explorations-not-decided-donotuse/README.md) show what can be shared, not what may be dropped. Each change removes the path it replaces.
 
 ### Transitions
 
-Serves `[[TaskFlowIsConfig]]`, `[[ConfigurableFlowsAndOptions]]`, `[[KernelSchemas]]`, `[[AgenticParkAndKeptBranches]]`.
+Serves `[[TaskFlowIsConfig]]`, `[[ConfigurableFlowsAndOptions]]`, `[[KernelSchemas]]`, `[[TaskFlowEndings]]`, `[[IdempotentCrashResume]]`.
 
-- [[OutputDecides]] One object per kind of output holds its schema, its check and `decide`, which returns pass, changes or end. A config step picks it by name; a new kind is a kernel change. The turn runner asks again while the check fails, the same for every agent. No other code reads an outcome to choose the next step.
-- [[OneFlowEngine]] Architecture, plan and task flows are step lists in one config, folded from the records by one reducer that knows no step or flow by name. A step says what the reducer needs: git access, who repairs red gates, who gets a change request and how often, whether it may be skipped, the alternate aliases. Config names the steps for a conflict and for a stuck flow. Legs connect by start conditions, not one nested flow: a steer or a concern needs the PM while tasks run.
-- [[EngineMovesLegByLeg]] Task leg first, compared position by position with today's reducer, then plan, then architecture. The PoC does not cover, so design with the leg that needs it: start conditions, epics, launch counts, plan revisions, and the confirmation of blocked and "do not integrate" (TaskFlowEndings; default: the reviewer step is marked as the one that confirms).
+- [[OutputDecides]] One object per output kind checks the delivery and translates it to pass, changes or end, with the facts the decision needs. Only this object interprets the raw output for routing. It uses the kernel schema for structured output; architecture writes markdown, not an outcome file. The runner owns reminders. Keep edits through repair and expose only accepted work to dispatch. A missing answer is not a decision.
+- [[OneFlowEngine]] One pure reducer advances an ordered list of steps from records, without knowing step or flow names. Config selects outputs, git access, change targets and bounds, optional steps, alternates and independent targets for conflicts, red gates and stuck flows. A repair resumes the interrupted work; it is not a change request. Write access alone does not mean a task lands. The scheduler owns the task DAG, admission, start conditions and drains. A PM can handle a steer while tasks run; an architect consult waits for the boundary.
+- [[EngineMovesLegByLeg]] Move task, then plan, then architecture. Compare the next action and its effects on recorded histories, including restart, not just the step name. Use stable step identities and the applicable flow and plan revision so a config edit cannot silently reinterpret earlier turns. Preserve launch accounting and pending decisions: for example, an implementer's blocked or do-not-integrate proposal skips QA and waits for the reviewer, if present. Verify plan checker rounds, forced consults and epic order before retiring the corresponding loops.
 
 ### Merge
 
-Serves `[[PreTurnBranchSync]]`, `[[GoalBranchAndSteward]]`, `[[StewardMergeLadder]]`.
+Serves `[[PreTurnBranchSync]]`, `[[GoalBranchAndSteward]]`, `[[StewardMergeLadder]]`, `[[MultiRepoProjects]]`.
 
-- [[OneMerge]] The goal head is merged into the task branch before every turn, check and landing, by one function; a conflict stays in that worktree for the step config names. Landing is one commit of the judged tree on the goal head and a ref move that fails if the goal branch moved, then merge and judge again. No second merge, scratch worktree, merge slot or preservation check.
-- [[LandAllReposOrNone]] With sibling repos the refs move in order, and a move that fails puts the moved ones back. A crash between two moves is finished or undone on resume from the merge record written before the first move.
+- [[OneMerge]] Merge the captured goal head into the task branch before each turn, check and landing. Resolve conflicts there. For an approved integration, judge the resulting tree immediately and publish that exact tree as one squash commit with the captured goal head as its only parent. Compare-and-swap against that head; if it moved, sync and judge again. No second merge, merge scratch worktree, slot or comparison with a second merge result.
+- [[LandAllReposOrNone]] Judge the combined tree, then serialize publication, not gate runs. Recheck all captured heads, including unchanged siblings. Journal old and new refs before moving any; only changed repos get commits. On failure undo moves by compare-and-swap. On resume reconcile the journal with actual refs before retrying. Never overwrite an outside commit or report a partial landing as success; retain unresolved moves for recovery.
 
 ### Gate runs
 
-Serves `[[TreeKeyedGateCache]]`, `[[FlakyGateFailure]]`, `[[InfraRetry]]`.
+Serves `[[TreeKeyedGateCache]]`, `[[CiCdFailureAdjudication]]`, `[[FlakyGateFailure]]`, `[[InfraRetry]]`, `[[AsyncGates]]`.
 
-- [[JudgeTree]] One function judges any tree (base, task, merged, goal head): run, mark host faults, free disk space and retry, rerun the reds, ask the infra agent, write one record.
-- [[BaseRedIsALookup]] Results are stored by tree, so "was this gate red before the task" is a lookup of the base tree's result, run when there is none; no separate baseline ledger or cut-gate records.
+- [[JudgeTree]] One runner for base, cut, task, integration, goal and tester gates. Share completed evidence and logs for the same tree (all repos) and gate definition. A pending run is followed, not restarted; an infra fault is not a verdict. Keep task decisions separate: QA, or the last agent without QA, judges each remaining or disputed failure. An approval alone cannot clear a red gate. A red goal starts the configured CI/CD pipeline immediately, not a second steward pass.
+- [[BaseRedIsALookup]] Record which tree the task started from. Look up failures on that tree, not today's goal head, by test when identified and otherwise by gate. The optional cut check populates the same store; run missing checks when needed. Share evidence, not a blanket exemption for a gate. Keep links to existing concerns and repair tasks instead of filing them twice.
 
 ## Dashboard
 
