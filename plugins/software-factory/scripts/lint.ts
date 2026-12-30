@@ -7,6 +7,7 @@ import { promptContractProblems } from "../src/kernel/prompt-contract.js";
 import { siblingPromptsDir } from "../src/kernel/prompt-contract-config.js";
 import { bootstrapRunProblems } from "./bootstrap-run-lint.js";
 import { ciWorkflowProblems } from "./ci-workflow-lint.js";
+import { dependencyLicenseProblems } from "./dependency-licenses.js";
 import { checkDocLinks } from "./doc-links.js";
 import { duplicateHelperProblems } from "./duplicate-helpers.js";
 import { fsRetryLintProblems } from "./fs-retry-lint.js";
@@ -64,6 +65,7 @@ export function lintGateProblems(root: string): string[] {
     ...bootstrapRunProblems(treeRoot),
     ...ciWorkflowProblems(treeRoot),
     ...rootInstallProblems(treeRoot),
+    ...dependencyLicenseProblems(root),
     ...checkDocLinks(root),
     ...testPolicyProblems(root),
   ];

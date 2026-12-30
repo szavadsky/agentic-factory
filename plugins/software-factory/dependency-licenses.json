@@ -1,0 +1,3083 @@
+{
+  "lockfileHash": "9fc3dd6a11aa35be396c8f883ff2bedc2810a5e4dea613e68b76b57c6db151f2",
+  "packages": {
+    "@agentclientprotocol/claude-agent-acp@0.120.1": {
+      "name": "@agentclientprotocol/claude-agent-acp",
+      "version": "0.120.1",
+      "license": "Apache-2.0",
+      "source": "installed"
+    },
+    "@agentclientprotocol/codex-acp@2.18.0": {
+      "name": "@agentclientprotocol/codex-acp",
+      "version": "2.18.0",
+      "license": "Apache-2.0",
+      "source": "installed"
+    },
+    "@agentclientprotocol/sdk@0.26.0": {
+      "name": "@agentclientprotocol/sdk",
+      "version": "0.26.0",
+      "license": "Apache-2.0",
+      "source": "installed"
+    },
+    "@agentclientprotocol/sdk@2.16.0": {
+      "name": "@agentclientprotocol/sdk",
+      "version": "2.16.0",
+      "license": "Apache-2.0",
+      "source": "installed"
+    },
+    "@anthropic-ai/claude-agent-sdk-darwin-arm64@0.3.355": {
+      "name": "@anthropic-ai/claude-agent-sdk-darwin-arm64",
+      "version": "0.3.355",
+      "license": "SEE LICENSE IN LICENSE.md",
+      "source": "registry"
+    },
+    "@anthropic-ai/claude-agent-sdk-darwin-x64@0.3.355": {
+      "name": "@anthropic-ai/claude-agent-sdk-darwin-x64",
+      "version": "0.3.355",
+      "license": "SEE LICENSE IN LICENSE.md",
+      "source": "registry"
+    },
+    "@anthropic-ai/claude-agent-sdk-linux-arm64-musl@0.3.355": {
+      "name": "@anthropic-ai/claude-agent-sdk-linux-arm64-musl",
+      "version": "0.3.355",
+      "license": "SEE LICENSE IN LICENSE.md",
+      "source": "registry"
+    },
+    "@anthropic-ai/claude-agent-sdk-linux-arm64@0.3.355": {
+      "name": "@anthropic-ai/claude-agent-sdk-linux-arm64",
+      "version": "0.3.355",
+      "license": "SEE LICENSE IN LICENSE.md",
+      "source": "registry"
+    },
+    "@anthropic-ai/claude-agent-sdk-linux-x64-musl@0.3.355": {
+      "name": "@anthropic-ai/claude-agent-sdk-linux-x64-musl",
+      "version": "0.3.355",
+      "license": "SEE LICENSE IN LICENSE.md",
+      "source": "registry"
+    },
+    "@anthropic-ai/claude-agent-sdk-linux-x64@0.3.355": {
+      "name": "@anthropic-ai/claude-agent-sdk-linux-x64",
+      "version": "0.3.355",
+      "license": "SEE LICENSE IN LICENSE.md",
+      "source": "installed"
+    },
+    "@anthropic-ai/claude-agent-sdk-win32-arm64@0.3.355": {
+      "name": "@anthropic-ai/claude-agent-sdk-win32-arm64",
+      "version": "0.3.355",
+      "license": "SEE LICENSE IN LICENSE.md",
+      "source": "registry"
+    },
+    "@anthropic-ai/claude-agent-sdk-win32-x64@0.3.355": {
+      "name": "@anthropic-ai/claude-agent-sdk-win32-x64",
+      "version": "0.3.355",
+      "license": "SEE LICENSE IN LICENSE.md",
+      "source": "registry"
+    },
+    "@anthropic-ai/claude-agent-sdk@0.3.355": {
+      "name": "@anthropic-ai/claude-agent-sdk",
+      "version": "0.3.355",
+      "license": "SEE LICENSE IN README.md",
+      "source": "installed"
+    },
+    "@anthropic-ai/sdk@1.23.0": {
+      "name": "@anthropic-ai/sdk",
+      "version": "1.23.0",
+      "license": "Apache-2.0",
+      "source": "installed"
+    },
+    "@babel/runtime@7.29.20": {
+      "name": "@babel/runtime",
+      "version": "7.29.20",
+      "license": "MIT",
+      "source": "installed"
+    },
+    "@biomejs/biome@2.6.12": {
+      "name": "@biomejs/biome",
+      "version": "2.6.12",
+      "license": "MIT OR Apache-2.0",
+      "source": "installed"
+    },
+    "@biomejs/cli-android-arm64@2.6.12": {
+      "name": "@biomejs/cli-android-arm64",
+      "version": "2.6.12",
+      "license": "MIT OR Apache-2.0",
+      "source": "registry"
+    },
+    "@biomejs/cli-android-x64@2.6.12": {
+      "name": "@biomejs/cli-android-x64",
+      "version": "2.6.12",
+      "license": "MIT OR Apache-2.0",
+      "source": "registry"
+    },
+    "@biomejs/cli-darwin-arm64@2.6.12": {
+      "name": "@biomejs/cli-darwin-arm64",
+      "version": "2.6.12",
+      "license": "MIT OR Apache-2.0",
+      "source": "registry"
+    },
+    "@biomejs/cli-darwin-x64@2.6.12": {
+      "name": "@biomejs/cli-darwin-x64",
+      "version": "2.6.12",
+      "license": "MIT OR Apache-2.0",
+      "source": "registry"
+    },
+    "@biomejs/cli-linux-arm64-musl@2.6.12": {
+      "name": "@biomejs/cli-linux-arm64-musl",
+      "version": "2.6.12",
+      "license": "MIT OR Apache-2.0",
+      "source": "registry"
+    },
+    "@biomejs/cli-linux-arm64@2.6.12": {
+      "name": "@biomejs/cli-linux-arm64",
+      "version": "2.6.12",
+      "license": "MIT OR Apache-2.0",
+      "source": "registry"
+    },
+    "@biomejs/cli-linux-x64-musl@2.6.12": {
+      "name": "@biomejs/cli-linux-x64-musl",
+      "version": "2.6.12",
+      "license": "MIT OR Apache-2.0",
+      "source": "registry"
+    },
+    "@biomejs/cli-linux-x64@2.6.12": {
+      "name": "@biomejs/cli-linux-x64",
+      "version": "2.6.12",
+      "license": "MIT OR Apache-2.0",
+      "source": "installed"
+    },
+    "@biomejs/cli-win32-arm64@2.6.12": {
+      "name": "@biomejs/cli-win32-arm64",
+      "version": "2.6.12",
+      "license": "MIT OR Apache-2.0",
+      "source": "registry"
+    },
+    "@biomejs/cli-win32-x64@2.6.12": {
+      "name": "@biomejs/cli-win32-x64",
+      "version": "2.6.12",
+      "license": "MIT OR Apache-2.0",
+      "source": "registry"
+    },
+    "@clack/core@1.6.1": {
+      "name": "@clack/core",
+      "version": "1.6.1",
+      "license": "MIT",
+      "source": "installed"
+    },
+    "@clack/prompts@1.9.1": {
+      "name": "@clack/prompts",
+      "version": "1.9.1",
+      "license": "MIT",
+      "source": "installed"
+    },
+    "@dagrejs/dagre@1.1.8": {
+      "name": "@dagrejs/dagre",
+      "version": "1.1.8",
+      "license": "MIT",
+      "source": "installed"
+    },
+    "@dagrejs/graphlib@2.2.4": {
+      "name": "@dagrejs/graphlib",
+      "version": "2.2.4",
+      "license": "MIT",
+      "source": "installed"
+    },
+    "@emnapi/core@2.0.0-beta.3": {
+      "name": "@emnapi/core",
+      "version": "2.0.0-beta.3",
+      "license": "MIT",
+      "source": "registry"
+    },
+    "@emnapi/runtime@2.0.0-beta.3": {
+      "name": "@emnapi/runtime",
+      "version": "2.0.0-beta.3",
+      "license": "MIT",
+      "source": "registry"
+    },
+    "@emnapi/wasi-threads@2.2.0": {
+      "name": "@emnapi/wasi-threads",
+      "version": "2.2.0",
+      "license": "MIT",
+      "source": "registry"
+    },
+    "@esbuild/aix-ppc64@0.28.2": {
+      "name": "@esbuild/aix-ppc64",
+      "version": "0.28.2",
+      "license": "MIT",
+      "source": "registry"
+    },
+    "@esbuild/android-arm64@0.28.2": {
+      "name": "@esbuild/android-arm64",
+      "version": "0.28.2",
+      "license": "MIT",
+      "source": "registry"
+    },
+    "@esbuild/android-arm@0.28.2": {
+      "name": "@esbuild/android-arm",
+      "version": "0.28.2",
+      "license": "MIT",
+      "source": "registry"
+    },
+    "@esbuild/android-x64@0.28.2": {
+      "name": "@esbuild/android-x64",
+      "version": "0.28.2",
+      "license": "MIT",
+      "source": "registry"
+    },
+    "@esbuild/darwin-arm64@0.28.2": {
+      "name": "@esbuild/darwin-arm64",
+      "version": "0.28.2",
+      "license": "MIT",
+      "source": "registry"
+    },
+    "@esbuild/darwin-x64@0.28.2": {
+      "name": "@esbuild/darwin-x64",
+      "version": "0.28.2",
+      "license": "MIT",
+      "source": "registry"
+    },
+    "@esbuild/freebsd-arm64@0.28.2": {
+      "name": "@esbuild/freebsd-arm64",
+      "version": "0.28.2",
+      "license": "MIT",
+      "source": "registry"
+    },
+    "@esbuild/freebsd-x64@0.28.2": {
+      "name": "@esbuild/freebsd-x64",
+      "version": "0.28.2",
+      "license": "MIT",
+      "source": "registry"
+    },
+    "@esbuild/linux-arm64@0.28.2": {
+      "name": "@esbuild/linux-arm64",
+      "version": "0.28.2",
+      "license": "MIT",
+      "source": "registry"
+    },
+    "@esbuild/linux-arm@0.28.2": {
+      "name": "@esbuild/linux-arm",
+      "version": "0.28.2",
+      "license": "MIT",
+      "source": "registry"
+    },
+    "@esbuild/linux-ia32@0.28.2": {
+      "name": "@esbuild/linux-ia32",
+      "version": "0.28.2",
+      "license": "MIT",
+      "source": "registry"
+    },
+    "@esbuild/linux-loong64@0.28.2": {
+      "name": "@esbuild/linux-loong64",
+      "version": "0.28.2",
+      "license": "MIT",
+      "source": "registry"
+    },
+    "@esbuild/linux-mips64el@0.28.2": {
+      "name": "@esbuild/linux-mips64el",
+      "version": "0.28.2",
+      "license": "MIT",
+      "source": "registry"
+    },
+    "@esbuild/linux-ppc64@0.28.2": {
+      "name": "@esbuild/linux-ppc64",
+      "version": "0.28.2",
+      "license": "MIT",
+      "source": "registry"
+    },
+    "@esbuild/linux-riscv64@0.28.2": {
+      "name": "@esbuild/linux-riscv64",
+      "version": "0.28.2",
+      "license": "MIT",
+      "source": "registry"
+    },
+    "@esbuild/linux-s390x@0.28.2": {
+      "name": "@esbuild/linux-s390x",
+      "version": "0.28.2",
+      "license": "MIT",
+      "source": "registry"
+    },
+    "@esbuild/linux-x64@0.28.2": {
+      "name": "@esbuild/linux-x64",
+      "version": "0.28.2",
+      "license": "MIT",
+      "source": "installed"
+    },
+    "@esbuild/netbsd-arm64@0.28.2": {
+      "name": "@esbuild/netbsd-arm64",
+      "version": "0.28.2",
+      "license": "MIT",
+      "source": "registry"
+    },
+    "@esbuild/netbsd-x64@0.28.2": {
+      "name": "@esbuild/netbsd-x64",
+      "version": "0.28.2",
+      "license": "MIT",
+      "source": "registry"
+    },
+    "@esbuild/openbsd-arm64@0.28.2": {
+      "name": "@esbuild/openbsd-arm64",
+      "version": "0.28.2",
+      "license": "MIT",
+      "source": "registry"
+    },
+    "@esbuild/openbsd-x64@0.28.2": {
+      "name": "@esbuild/openbsd-x64",
+      "version": "0.28.2",
+      "license": "MIT",
+      "source": "registry"
+    },
+    "@esbuild/openharmony-arm64@0.28.2": {
+      "name": "@esbuild/openharmony-arm64",
+      "version": "0.28.2",
+      "license": "MIT",
+      "source": "registry"
+    },
+    "@esbuild/sunos-x64@0.28.2": {
+      "name": "@esbuild/sunos-x64",
+      "version": "0.28.2",
+      "license": "MIT",
+      "source": "registry"
+    },
+    "@esbuild/win32-arm64@0.28.2": {
+      "name": "@esbuild/win32-arm64",
+      "version": "0.28.2",
+      "license": "MIT",
+      "source": "registry"
+    },
+    "@esbuild/win32-ia32@0.28.2": {
+      "name": "@esbuild/win32-ia32",
+      "version": "0.28.2",
+      "license": "MIT",
+      "source": "registry"
+    },
+    "@esbuild/win32-x64@0.28.2": {
+      "name": "@esbuild/win32-x64",
+      "version": "0.28.2",
+      "license": "MIT",
+      "source": "registry"
+    },
+    "@hono/node-server@2.1.13": {
+      "name": "@hono/node-server",
+      "version": "2.1.13",
+      "license": "MIT",
+      "source": "installed"
+    },
+    "@isaacs/nonrecursive-glob-match@1.1.0": {
+      "name": "@isaacs/nonrecursive-glob-match",
+      "version": "1.1.0",
+      "license": "BlueOak-1.0.0",
+      "source": "installed"
+    },
+    "@modelcontextprotocol/sdk@1.32.3": {
+      "name": "@modelcontextprotocol/sdk",
+      "version": "1.32.3",
+      "license": "MIT",
+      "source": "installed"
+    },
+    "@napi-rs/wasm-runtime@1.2.7": {
+      "name": "@napi-rs/wasm-runtime",
+      "version": "1.2.7",
+      "license": "MIT",
+      "source": "registry"
+    },
+    "@openai/codex@0.180.0": {
+      "name": "@openai/codex",
+      "version": "0.180.0",
+      "license": "Apache-2.0",
+      "source": "installed"
+    },
+    "@openai/codex@0.180.0-darwin-arm64": {
+      "name": "@openai/codex",
+      "version": "0.180.0-darwin-arm64",
+      "license": "Apache-2.0",
+      "source": "registry"
+    },
+    "@openai/codex@0.180.0-darwin-x64": {
+      "name": "@openai/codex",
+      "version": "0.180.0-darwin-x64",
+      "license": "Apache-2.0",
+      "source": "registry"
+    },
+    "@openai/codex@0.180.0-linux-arm64": {
+      "name": "@openai/codex",
+      "version": "0.180.0-linux-arm64",
+      "license": "Apache-2.0",
+      "source": "registry"
+    },
+    "@openai/codex@0.180.0-linux-x64": {
+      "name": "@openai/codex",
+      "version": "0.180.0-linux-x64",
+      "license": "Apache-2.0",
+      "source": "installed"
+    },
+    "@openai/codex@0.180.0-win32-arm64": {
+      "name": "@openai/codex",
+      "version": "0.180.0-win32-arm64",
+      "license": "Apache-2.0",
+      "source": "registry"
+    },
+    "@openai/codex@0.180.0-win32-x64": {
+      "name": "@openai/codex",
+      "version": "0.180.0-win32-x64",
+      "license": "Apache-2.0",
+      "source": "registry"
+    },
+    "@openclaw/fs-safe-android-arm64@0.29.1": {
+      "name": "@openclaw/fs-safe-android-arm64",
+      "version": "0.29.1",
+      "license": "MIT",
+      "source": "registry"
+    },
+    "@openclaw/fs-safe-darwin-arm64@0.29.1": {
+      "name": "@openclaw/fs-safe-darwin-arm64",
+      "version": "0.29.1",
+      "license": "MIT",
+      "source": "registry"
+    },
+    "@openclaw/fs-safe-darwin-x64@0.29.1": {
+      "name": "@openclaw/fs-safe-darwin-x64",
+      "version": "0.29.1",
+      "license": "MIT",
+      "source": "registry"
+    },
+    "@openclaw/fs-safe-freebsd-arm64@0.29.1": {
+      "name": "@openclaw/fs-safe-freebsd-arm64",
+      "version": "0.29.1",
+      "license": "MIT",
+      "source": "registry"
+    },
+    "@openclaw/fs-safe-freebsd-x64@0.29.1": {
+      "name": "@openclaw/fs-safe-freebsd-x64",
+      "version": "0.29.1",
+      "license": "MIT",
+      "source": "registry"
+    },
+    "@openclaw/fs-safe-linux-arm64-gnu@0.29.1": {
+      "name": "@openclaw/fs-safe-linux-arm64-gnu",
+      "version": "0.29.1",
+      "license": "MIT",
+      "source": "registry"
+    },
+    "@openclaw/fs-safe-linux-arm64-musl@0.29.1": {
+      "name": "@openclaw/fs-safe-linux-arm64-musl",
+      "version": "0.29.1",
+      "license": "MIT",
+      "source": "registry"
+    },
+    "@openclaw/fs-safe-linux-x64-gnu@0.29.1": {
+      "name": "@openclaw/fs-safe-linux-x64-gnu",
+      "version": "0.29.1",
+      "license": "MIT",
+      "source": "installed"
+    },
+    "@openclaw/fs-safe-linux-x64-musl@0.29.1": {
+      "name": "@openclaw/fs-safe-linux-x64-musl",
+      "version": "0.29.1",
+      "license": "MIT",
+      "source": "registry"
+    },
+    "@openclaw/fs-safe-win32-arm64-msvc@0.29.1": {
+      "name": "@openclaw/fs-safe-win32-arm64-msvc",
+      "version": "0.29.1",
+      "license": "MIT",
+      "source": "registry"
+    },
+    "@openclaw/fs-safe-win32-x64-msvc@0.29.1": {
+      "name": "@openclaw/fs-safe-win32-x64-msvc",
+      "version": "0.29.1",
+      "license": "MIT",
+      "source": "registry"
+    },
+    "@openclaw/fs-safe@0.29.1": {
+      "name": "@openclaw/fs-safe",
+      "version": "0.29.1",
+      "license": "MIT",
+      "source": "installed"
+    },
+    "@opentelemetry/api@1.10.0": {
+      "name": "@opentelemetry/api",
+      "version": "1.10.0",
+      "license": "Apache-2.0",
+      "source": "installed"
+    },
+    "@osdlc/file-lock@0.5.1": {
+      "name": "@osdlc/file-lock",
+      "version": "0.5.1",
+      "license": "MIT OR Apache-2.0",
+      "source": "installed"
+    },
+    "@oxc-parser/binding-android-arm-eabi@0.162.0": {
+      "name": "@oxc-parser/binding-android-arm-eabi",
+      "version": "0.162.0",
+      "license": "MIT",
+      "source": "registry"
+    },
+    "@oxc-parser/binding-android-arm-eabi@0.164.0": {
+      "name": "@oxc-parser/binding-android-arm-eabi",
+      "version": "0.164.0",
+      "license": "MIT",
+      "source": "registry"
+    },
+    "@oxc-parser/binding-android-arm64@0.162.0": {
+      "name": "@oxc-parser/binding-android-arm64",
+      "version": "0.162.0",
+      "license": "MIT",
+      "source": "registry"
+    },
+    "@oxc-parser/binding-android-arm64@0.164.0": {
+      "name": "@oxc-parser/binding-android-arm64",
+      "version": "0.164.0",
+      "license": "MIT",
+      "source": "registry"
+    },
+    "@oxc-parser/binding-darwin-arm64@0.162.0": {
+      "name": "@oxc-parser/binding-darwin-arm64",
+      "version": "0.162.0",
+      "license": "MIT",
+      "source": "registry"
+    },
+    "@oxc-parser/binding-darwin-arm64@0.164.0": {
+      "name": "@oxc-parser/binding-darwin-arm64",
+      "version": "0.164.0",
+      "license": "MIT",
+      "source": "registry"
+    },
+    "@oxc-parser/binding-darwin-x64@0.162.0": {
+      "name": "@oxc-parser/binding-darwin-x64",
+      "version": "0.162.0",
+      "license": "MIT",
+      "source": "registry"
+    },
+    "@oxc-parser/binding-darwin-x64@0.164.0": {
+      "name": "@oxc-parser/binding-darwin-x64",
+      "version": "0.164.0",
+      "license": "MIT",
+      "source": "registry"
+    },
+    "@oxc-parser/binding-freebsd-x64@0.162.0": {
+      "name": "@oxc-parser/binding-freebsd-x64",
+      "version": "0.162.0",
+      "license": "MIT",
+      "source": "registry"
+    },
+    "@oxc-parser/binding-freebsd-x64@0.164.0": {
+      "name": "@oxc-parser/binding-freebsd-x64",
+      "version": "0.164.0",
+      "license": "MIT",
+      "source": "registry"
+    },
+    "@oxc-parser/binding-linux-arm-gnueabihf@0.162.0": {
+      "name": "@oxc-parser/binding-linux-arm-gnueabihf",
+      "version": "0.162.0",
+      "license": "MIT",
+      "source": "registry"
+    },
+    "@oxc-parser/binding-linux-arm-gnueabihf@0.164.0": {
+      "name": "@oxc-parser/binding-linux-arm-gnueabihf",
+      "version": "0.164.0",
+      "license": "MIT",
+      "source": "registry"
+    },
+    "@oxc-parser/binding-linux-arm-musleabihf@0.162.0": {
+      "name": "@oxc-parser/binding-linux-arm-musleabihf",
+      "version": "0.162.0",
+      "license": "MIT",
+      "source": "registry"
+    },
+    "@oxc-parser/binding-linux-arm-musleabihf@0.164.0": {
+      "name": "@oxc-parser/binding-linux-arm-musleabihf",
+      "version": "0.164.0",
+      "license": "MIT",
+      "source": "registry"
+    },
+    "@oxc-parser/binding-linux-arm64-gnu@0.162.0": {
+      "name": "@oxc-parser/binding-linux-arm64-gnu",
+      "version": "0.162.0",
+      "license": "MIT",
+      "source": "registry"
+    },
+    "@oxc-parser/binding-linux-arm64-gnu@0.164.0": {
+      "name": "@oxc-parser/binding-linux-arm64-gnu",
+      "version": "0.164.0",
+      "license": "MIT",
+      "source": "registry"
+    },
+    "@oxc-parser/binding-linux-arm64-musl@0.162.0": {
+      "name": "@oxc-parser/binding-linux-arm64-musl",
+      "version": "0.162.0",
+      "license": "MIT",
+      "source": "registry"
+    },
+    "@oxc-parser/binding-linux-arm64-musl@0.164.0": {
+      "name": "@oxc-parser/binding-linux-arm64-musl",
+      "version": "0.164.0",
+      "license": "MIT",
+      "source": "registry"
+    },
+    "@oxc-parser/binding-linux-ppc64-gnu@0.162.0": {
+      "name": "@oxc-parser/binding-linux-ppc64-gnu",
+      "version": "0.162.0",
+      "license": "MIT",
+      "source": "registry"
+    },
+    "@oxc-parser/binding-linux-ppc64-gnu@0.164.0": {
+      "name": "@oxc-parser/binding-linux-ppc64-gnu",
+      "version": "0.164.0",
+      "license": "MIT",
+      "source": "registry"
+    },
+    "@oxc-parser/binding-linux-riscv64-gnu@0.162.0": {
+      "name": "@oxc-parser/binding-linux-riscv64-gnu",
+      "version": "0.162.0",
+      "license": "MIT",
+      "source": "registry"
+    },
+    "@oxc-parser/binding-linux-riscv64-gnu@0.164.0": {
+      "name": "@oxc-parser/binding-linux-riscv64-gnu",
+      "version": "0.164.0",
+      "license": "MIT",
+      "source": "registry"
+    },
+    "@oxc-parser/binding-linux-riscv64-musl@0.162.0": {
+      "name": "@oxc-parser/binding-linux-riscv64-musl",
+      "version": "0.162.0",
+      "license": "MIT",
+      "source": "registry"
+    },
+    "@oxc-parser/binding-linux-riscv64-musl@0.164.0": {
+      "name": "@oxc-parser/binding-linux-riscv64-musl",
+      "version": "0.164.0",
+      "license": "MIT",
+      "source": "registry"
+    },
+    "@oxc-parser/binding-linux-s390x-gnu@0.162.0": {
+      "name": "@oxc-parser/binding-linux-s390x-gnu",
+      "version": "0.162.0",
+      "license": "MIT",
+      "source": "registry"
+    },
+    "@oxc-parser/binding-linux-s390x-gnu@0.164.0": {
+      "name": "@oxc-parser/binding-linux-s390x-gnu",
+      "version": "0.164.0",
+      "license": "MIT",
+      "source": "registry"
+    },
+    "@oxc-parser/binding-linux-x64-gnu@0.162.0": {
+      "name": "@oxc-parser/binding-linux-x64-gnu",
+      "version": "0.162.0",
+      "license": "MIT",
+      "source": "installed"
+    },
+    "@oxc-parser/binding-linux-x64-gnu@0.164.0": {
+      "name": "@oxc-parser/binding-linux-x64-gnu",
+      "version": "0.164.0",
+      "license": "MIT",
+      "source": "installed"
+    },
+    "@oxc-parser/binding-linux-x64-musl@0.162.0": {
+      "name": "@oxc-parser/binding-linux-x64-musl",
+      "version": "0.162.0",
+      "license": "MIT",
+      "source": "installed"
+    },
+    "@oxc-parser/binding-linux-x64-musl@0.164.0": {
+      "name": "@oxc-parser/binding-linux-x64-musl",
+      "version": "0.164.0",
+      "license": "MIT",
+      "source": "registry"
+    },
+    "@oxc-parser/binding-openharmony-arm64@0.162.0": {
+      "name": "@oxc-parser/binding-openharmony-arm64",
+      "version": "0.162.0",
+      "license": "MIT",
+      "source": "registry"
+    },
+    "@oxc-parser/binding-openharmony-arm64@0.164.0": {
+      "name": "@oxc-parser/binding-openharmony-arm64",
+      "version": "0.164.0",
+      "license": "MIT",
+      "source": "registry"
+    },
+    "@oxc-parser/binding-win32-arm64-msvc@0.162.0": {
+      "name": "@oxc-parser/binding-win32-arm64-msvc",
+      "version": "0.162.0",
+      "license": "MIT",
+      "source": "registry"
+    },
+    "@oxc-parser/binding-win32-arm64-msvc@0.164.0": {
+      "name": "@oxc-parser/binding-win32-arm64-msvc",
+      "version": "0.164.0",
+      "license": "MIT",
+      "source": "registry"
+    },
+    "@oxc-parser/binding-win32-ia32-msvc@0.162.0": {
+      "name": "@oxc-parser/binding-win32-ia32-msvc",
+      "version": "0.162.0",
+      "license": "MIT",
+      "source": "registry"
+    },
+    "@oxc-parser/binding-win32-ia32-msvc@0.164.0": {
+      "name": "@oxc-parser/binding-win32-ia32-msvc",
+      "version": "0.164.0",
+      "license": "MIT",
+      "source": "registry"
+    },
+    "@oxc-parser/binding-win32-x64-msvc@0.162.0": {
+      "name": "@oxc-parser/binding-win32-x64-msvc",
+      "version": "0.162.0",
+      "license": "MIT",
+      "source": "registry"
+    },
+    "@oxc-parser/binding-win32-x64-msvc@0.164.0": {
+      "name": "@oxc-parser/binding-win32-x64-msvc",
+      "version": "0.164.0",
+      "license": "MIT",
+      "source": "registry"
+    },
+    "@oxc-project/types@0.162.0": {
+      "name": "@oxc-project/types",
+      "version": "0.162.0",
+      "license": "MIT",
+      "source": "installed"
+    },
+    "@oxc-project/types@0.164.0": {
+      "name": "@oxc-project/types",
+      "version": "0.164.0",
+      "license": "MIT",
+      "source": "installed"
+    },
+    "@oxc-resolver/binding-android-arm-eabi@11.25.0": {
+      "name": "@oxc-resolver/binding-android-arm-eabi",
+      "version": "11.25.0",
+      "license": "MIT",
+      "source": "registry"
+    },
+    "@oxc-resolver/binding-android-arm64@11.25.0": {
+      "name": "@oxc-resolver/binding-android-arm64",
+      "version": "11.25.0",
+      "license": "MIT",
+      "source": "registry"
+    },
+    "@oxc-resolver/binding-darwin-arm64@11.25.0": {
+      "name": "@oxc-resolver/binding-darwin-arm64",
+      "version": "11.25.0",
+      "license": "MIT",
+      "source": "registry"
+    },
+    "@oxc-resolver/binding-darwin-x64@11.25.0": {
+      "name": "@oxc-resolver/binding-darwin-x64",
+      "version": "11.25.0",
+      "license": "MIT",
+      "source": "registry"
+    },
+    "@oxc-resolver/binding-freebsd-x64@11.25.0": {
+      "name": "@oxc-resolver/binding-freebsd-x64",
+      "version": "11.25.0",
+      "license": "MIT",
+      "source": "registry"
+    },
+    "@oxc-resolver/binding-linux-arm-gnueabihf@11.25.0": {
+      "name": "@oxc-resolver/binding-linux-arm-gnueabihf",
+      "version": "11.25.0",
+      "license": "MIT",
+      "source": "registry"
+    },
+    "@oxc-resolver/binding-linux-arm-musleabihf@11.25.0": {
+      "name": "@oxc-resolver/binding-linux-arm-musleabihf",
+      "version": "11.25.0",
+      "license": "MIT",
+      "source": "registry"
+    },
+    "@oxc-resolver/binding-linux-arm64-gnu@11.25.0": {
+      "name": "@oxc-resolver/binding-linux-arm64-gnu",
+      "version": "11.25.0",
+      "license": "MIT",
+      "source": "registry"
+    },
+    "@oxc-resolver/binding-linux-arm64-musl@11.25.0": {
+      "name": "@oxc-resolver/binding-linux-arm64-musl",
+      "version": "11.25.0",
+      "license": "MIT",
+      "source": "registry"
+    },
+    "@oxc-resolver/binding-linux-ppc64-gnu@11.25.0": {
+      "name": "@oxc-resolver/binding-linux-ppc64-gnu",
+      "version": "11.25.0",
+      "license": "MIT",
+      "source": "registry"
+    },
+    "@oxc-resolver/binding-linux-riscv64-gnu@11.25.0": {
+      "name": "@oxc-resolver/binding-linux-riscv64-gnu",
+      "version": "11.25.0",
+      "license": "MIT",
+      "source": "registry"
+    },
+    "@oxc-resolver/binding-linux-riscv64-musl@11.25.0": {
+      "name": "@oxc-resolver/binding-linux-riscv64-musl",
+      "version": "11.25.0",
+      "license": "MIT",
+      "source": "registry"
+    },
+    "@oxc-resolver/binding-linux-s390x-gnu@11.25.0": {
+      "name": "@oxc-resolver/binding-linux-s390x-gnu",
+      "version": "11.25.0",
+      "license": "MIT",
+      "source": "registry"
+    },
+    "@oxc-resolver/binding-linux-x64-gnu@11.25.0": {
+      "name": "@oxc-resolver/binding-linux-x64-gnu",
+      "version": "11.25.0",
+      "license": "MIT",
+      "source": "installed"
+    },
+    "@oxc-resolver/binding-linux-x64-musl@11.25.0": {
+      "name": "@oxc-resolver/binding-linux-x64-musl",
+      "version": "11.25.0",
+      "license": "MIT",
+      "source": "installed"
+    },
+    "@oxc-resolver/binding-openharmony-arm64@11.25.0": {
+      "name": "@oxc-resolver/binding-openharmony-arm64",
+      "version": "11.25.0",
+      "license": "MIT",
+      "source": "registry"
+    },
+    "@oxc-resolver/binding-wasm32-wasi@11.25.0": {
+      "name": "@oxc-resolver/binding-wasm32-wasi",
+      "version": "11.25.0",
+      "license": "MIT",
+      "source": "registry"
+    },
+    "@oxc-resolver/binding-win32-arm64-msvc@11.25.0": {
+      "name": "@oxc-resolver/binding-win32-arm64-msvc",
+      "version": "11.25.0",
+      "license": "MIT",
+      "source": "registry"
+    },
+    "@oxc-resolver/binding-win32-x64-msvc@11.25.0": {
+      "name": "@oxc-resolver/binding-win32-x64-msvc",
+      "version": "11.25.0",
+      "license": "MIT",
+      "source": "registry"
+    },
+    "@stablelib/base64@1.0.1": {
+      "name": "@stablelib/base64",
+      "version": "1.0.1",
+      "license": "MIT",
+      "source": "installed"
+    },
+    "@standard-schema/spec@1.1.0": {
+      "name": "@standard-schema/spec",
+      "version": "1.1.0",
+      "license": "MIT",
+      "source": "installed"
+    },
+    "@tanstack/react-table@8.21.3": {
+      "name": "@tanstack/react-table",
+      "version": "8.21.3",
+      "license": "MIT",
+      "source": "installed"
+    },
+    "@tanstack/table-core@8.21.3": {
+      "name": "@tanstack/table-core",
+      "version": "8.21.3",
+      "license": "MIT",
+      "source": "installed"
+    },
+    "@turbo/darwin-64@2.11.17": {
+      "name": "@turbo/darwin-64",
+      "version": "2.11.17",
+      "license": "MIT",
+      "source": "registry"
+    },
+    "@turbo/darwin-arm64@2.11.17": {
+      "name": "@turbo/darwin-arm64",
+      "version": "2.11.17",
+      "license": "MIT",
+      "source": "registry"
+    },
+    "@turbo/linux-64@2.11.17": {
+      "name": "@turbo/linux-64",
+      "version": "2.11.17",
+      "license": "MIT",
+      "source": "installed"
+    },
+    "@turbo/linux-arm64@2.11.17": {
+      "name": "@turbo/linux-arm64",
+      "version": "2.11.17",
+      "license": "MIT",
+      "source": "registry"
+    },
+    "@turbo/windows-64@2.11.17": {
+      "name": "@turbo/windows-64",
+      "version": "2.11.17",
+      "license": "MIT",
+      "source": "registry"
+    },
+    "@turbo/windows-arm64@2.11.17": {
+      "name": "@turbo/windows-arm64",
+      "version": "2.11.17",
+      "license": "MIT",
+      "source": "registry"
+    },
+    "@tybys/wasm-util@0.10.4": {
+      "name": "@tybys/wasm-util",
+      "version": "0.10.4",
+      "license": "MIT",
+      "source": "registry"
+    },
+    "@types/bun@1.5.0": {
+      "name": "@types/bun",
+      "version": "1.5.0",
+      "license": "MIT",
+      "source": "installed"
+    },
+    "@types/d3-color@3.1.3": {
+      "name": "@types/d3-color",
+      "version": "3.1.3",
+      "license": "MIT",
+      "source": "installed"
+    },
+    "@types/d3-drag@3.0.7": {
+      "name": "@types/d3-drag",
+      "version": "3.0.7",
+      "license": "MIT",
+      "source": "installed"
+    },
+    "@types/d3-interpolate@3.0.4": {
+      "name": "@types/d3-interpolate",
+      "version": "3.0.4",
+      "license": "MIT",
+      "source": "installed"
+    },
+    "@types/d3-selection@3.0.14": {
+      "name": "@types/d3-selection",
+      "version": "3.0.14",
+      "license": "MIT",
+      "source": "installed"
+    },
+    "@types/d3-transition@3.0.9": {
+      "name": "@types/d3-transition",
+      "version": "3.0.9",
+      "license": "MIT",
+      "source": "installed"
+    },
+    "@types/d3-zoom@3.0.9": {
+      "name": "@types/d3-zoom",
+      "version": "3.0.9",
+      "license": "MIT",
+      "source": "installed"
+    },
+    "@types/debug@4.1.13": {
+      "name": "@types/debug",
+      "version": "4.1.13",
+      "license": "MIT",
+      "source": "installed"
+    },
+    "@types/estree-jsx@1.0.5": {
+      "name": "@types/estree-jsx",
+      "version": "1.0.5",
+      "license": "MIT",
+      "source": "installed"
+    },
+    "@types/estree@1.0.11": {
+      "name": "@types/estree",
+      "version": "1.0.11",
+      "license": "MIT",
+      "source": "installed"
+    },
+    "@types/hast@3.0.5": {
+      "name": "@types/hast",
+      "version": "3.0.5",
+      "license": "MIT",
+      "source": "installed"
+    },
+    "@types/mdast@4.0.4": {
+      "name": "@types/mdast",
+      "version": "4.0.4",
+      "license": "MIT",
+      "source": "installed"
+    },
+    "@types/ms@2.1.0": {
+      "name": "@types/ms",
+      "version": "2.1.0",
+      "license": "MIT",
+      "source": "installed"
+    },
+    "@types/node@26.6.6": {
+      "name": "@types/node",
+      "version": "26.6.6",
+      "license": "MIT",
+      "source": "installed"
+    },
+    "@types/react-dom@19.3.0": {
+      "name": "@types/react-dom",
+      "version": "19.3.0",
+      "license": "MIT",
+      "source": "installed"
+    },
+    "@types/react@19.3.4": {
+      "name": "@types/react",
+      "version": "19.3.4",
+      "license": "MIT",
+      "source": "installed"
+    },
+    "@types/sarif@2.1.7": {
+      "name": "@types/sarif",
+      "version": "2.1.7",
+      "license": "MIT",
+      "source": "installed"
+    },
+    "@types/unist@2.0.11": {
+      "name": "@types/unist",
+      "version": "2.0.11",
+      "license": "MIT",
+      "source": "installed"
+    },
+    "@types/unist@3.0.3": {
+      "name": "@types/unist",
+      "version": "3.0.3",
+      "license": "MIT",
+      "source": "installed"
+    },
+    "@typescript/typescript-aix-ppc64@7.1.2": {
+      "name": "@typescript/typescript-aix-ppc64",
+      "version": "7.1.2",
+      "license": "Apache-2.0",
+      "source": "registry"
+    },
+    "@typescript/typescript-android-arm64@7.1.2": {
+      "name": "@typescript/typescript-android-arm64",
+      "version": "7.1.2",
+      "license": "Apache-2.0",
+      "source": "registry"
+    },
+    "@typescript/typescript-darwin-arm64@7.1.2": {
+      "name": "@typescript/typescript-darwin-arm64",
+      "version": "7.1.2",
+      "license": "Apache-2.0",
+      "source": "registry"
+    },
+    "@typescript/typescript-darwin-x64@7.1.2": {
+      "name": "@typescript/typescript-darwin-x64",
+      "version": "7.1.2",
+      "license": "Apache-2.0",
+      "source": "registry"
+    },
+    "@typescript/typescript-freebsd-arm64@7.1.2": {
+      "name": "@typescript/typescript-freebsd-arm64",
+      "version": "7.1.2",
+      "license": "Apache-2.0",
+      "source": "registry"
+    },
+    "@typescript/typescript-freebsd-x64@7.1.2": {
+      "name": "@typescript/typescript-freebsd-x64",
+      "version": "7.1.2",
+      "license": "Apache-2.0",
+      "source": "registry"
+    },
+    "@typescript/typescript-linux-arm64@7.1.2": {
+      "name": "@typescript/typescript-linux-arm64",
+      "version": "7.1.2",
+      "license": "Apache-2.0",
+      "source": "registry"
+    },
+    "@typescript/typescript-linux-arm@7.1.2": {
+      "name": "@typescript/typescript-linux-arm",
+      "version": "7.1.2",
+      "license": "Apache-2.0",
+      "source": "registry"
+    },
+    "@typescript/typescript-linux-loong64@7.1.2": {
+      "name": "@typescript/typescript-linux-loong64",
+      "version": "7.1.2",
+      "license": "Apache-2.0",
+      "source": "registry"
+    },
+    "@typescript/typescript-linux-mips64el@7.1.2": {
+      "name": "@typescript/typescript-linux-mips64el",
+      "version": "7.1.2",
+      "license": "Apache-2.0",
+      "source": "registry"
+    },
+    "@typescript/typescript-linux-ppc64@7.1.2": {
+      "name": "@typescript/typescript-linux-ppc64",
+      "version": "7.1.2",
+      "license": "Apache-2.0",
+      "source": "registry"
+    },
+    "@typescript/typescript-linux-riscv64@7.1.2": {
+      "name": "@typescript/typescript-linux-riscv64",
+      "version": "7.1.2",
+      "license": "Apache-2.0",
+      "source": "registry"
+    },
+    "@typescript/typescript-linux-s390x@7.1.2": {
+      "name": "@typescript/typescript-linux-s390x",
+      "version": "7.1.2",
+      "license": "Apache-2.0",
+      "source": "registry"
+    },
+    "@typescript/typescript-linux-x64@7.1.2": {
+      "name": "@typescript/typescript-linux-x64",
+      "version": "7.1.2",
+      "license": "Apache-2.0",
+      "source": "installed"
+    },
+    "@typescript/typescript-netbsd-arm64@7.1.2": {
+      "name": "@typescript/typescript-netbsd-arm64",
+      "version": "7.1.2",
+      "license": "Apache-2.0",
+      "source": "registry"
+    },
+    "@typescript/typescript-netbsd-x64@7.1.2": {
+      "name": "@typescript/typescript-netbsd-x64",
+      "version": "7.1.2",
+      "license": "Apache-2.0",
+      "source": "registry"
+    },
+    "@typescript/typescript-openbsd-arm64@7.1.2": {
+      "name": "@typescript/typescript-openbsd-arm64",
+      "version": "7.1.2",
+      "license": "Apache-2.0",
+      "source": "registry"
+    },
+    "@typescript/typescript-openbsd-x64@7.1.2": {
+      "name": "@typescript/typescript-openbsd-x64",
+      "version": "7.1.2",
+      "license": "Apache-2.0",
+      "source": "registry"
+    },
+    "@typescript/typescript-sunos-x64@7.1.2": {
+      "name": "@typescript/typescript-sunos-x64",
+      "version": "7.1.2",
+      "license": "Apache-2.0",
+      "source": "registry"
+    },
+    "@typescript/typescript-win32-arm64@7.1.2": {
+      "name": "@typescript/typescript-win32-arm64",
+      "version": "7.1.2",
+      "license": "Apache-2.0",
+      "source": "registry"
+    },
+    "@typescript/typescript-win32-x64@7.1.2": {
+      "name": "@typescript/typescript-win32-x64",
+      "version": "7.1.2",
+      "license": "Apache-2.0",
+      "source": "registry"
+    },
+    "@ungap/structured-clone@1.4.1": {
+      "name": "@ungap/structured-clone",
+      "version": "1.4.1",
+      "license": "ISC",
+      "source": "installed"
+    },
+    "@xyflow/react@12.12.1": {
+      "name": "@xyflow/react",
+      "version": "12.12.1",
+      "license": "MIT",
+      "source": "installed"
+    },
+    "@xyflow/system@0.0.84": {
+      "name": "@xyflow/system",
+      "version": "0.0.84",
+      "license": "MIT",
+      "source": "installed"
+    },
+    "accepts@2.0.0": {
+      "name": "accepts",
+      "version": "2.0.0",
+      "license": "MIT",
+      "source": "installed"
+    },
+    "acpx@0.27.4": {
+      "name": "acpx",
+      "version": "0.27.4",
+      "license": "MIT",
+      "source": "installed"
+    },
+    "ajv-draft-04@1.0.0": {
+      "name": "ajv-draft-04",
+      "version": "1.0.0",
+      "license": "MIT",
+      "source": "installed"
+    },
+    "ajv-formats@3.0.1": {
+      "name": "ajv-formats",
+      "version": "3.0.1",
+      "license": "MIT",
+      "source": "installed"
+    },
+    "ajv@8.20.0": {
+      "name": "ajv",
+      "version": "8.20.0",
+      "license": "MIT",
+      "source": "installed"
+    },
+    "ansi-regex@6.6.0": {
+      "name": "ansi-regex",
+      "version": "6.6.0",
+      "license": "MIT",
+      "source": "installed"
+    },
+    "ansi-styles@6.2.3": {
+      "name": "ansi-styles",
+      "version": "6.2.3",
+      "license": "MIT",
+      "source": "installed"
+    },
+    "b4a@1.9.1": {
+      "name": "b4a",
+      "version": "1.9.1",
+      "license": "Apache-2.0",
+      "source": "installed"
+    },
+    "bail@2.0.2": {
+      "name": "bail",
+      "version": "2.0.2",
+      "license": "MIT",
+      "source": "installed"
+    },
+    "balanced-match@4.0.4": {
+      "name": "balanced-match",
+      "version": "4.0.4",
+      "license": "MIT",
+      "source": "installed"
+    },
+    "bare-buffer@3.7.4": {
+      "name": "bare-buffer",
+      "version": "3.7.4",
+      "license": "Apache-2.0",
+      "source": "installed"
+    },
+    "bare-events@2.10.3": {
+      "name": "bare-events",
+      "version": "2.10.3",
+      "license": "Apache-2.0",
+      "source": "installed"
+    },
+    "bare-fs@4.10.0": {
+      "name": "bare-fs",
+      "version": "4.10.0",
+      "license": "Apache-2.0",
+      "source": "installed"
+    },
+    "bare-path@3.1.3": {
+      "name": "bare-path",
+      "version": "3.1.3",
+      "license": "Apache-2.0",
+      "source": "installed"
+    },
+    "bare-stream@2.13.4": {
+      "name": "bare-stream",
+      "version": "2.13.4",
+      "license": "Apache-2.0",
+      "source": "installed"
+    },
+    "bare-url@2.7.0": {
+      "name": "bare-url",
+      "version": "2.7.0",
+      "license": "Apache-2.0",
+      "source": "installed"
+    },
+    "body-parser@2.4.0": {
+      "name": "body-parser",
+      "version": "2.4.0",
+      "license": "MIT",
+      "source": "installed"
+    },
+    "brace-expansion@5.1.0": {
+      "name": "brace-expansion",
+      "version": "5.1.0",
+      "license": "MIT",
+      "source": "installed"
+    },
+    "bun-types@1.5.0": {
+      "name": "bun-types",
+      "version": "1.5.0",
+      "license": "MIT",
+      "source": "installed"
+    },
+    "bundle-name@4.1.1": {
+      "name": "bundle-name",
+      "version": "4.1.1",
+      "license": "MIT",
+      "source": "installed"
+    },
+    "bytes@3.1.2": {
+      "name": "bytes",
+      "version": "3.1.2",
+      "license": "MIT",
+      "source": "installed"
+    },
+    "call-bind-apply-helpers@1.0.2": {
+      "name": "call-bind-apply-helpers",
+      "version": "1.0.2",
+      "license": "MIT",
+      "source": "installed"
+    },
+    "call-bound@1.0.4": {
+      "name": "call-bound",
+      "version": "1.0.4",
+      "license": "MIT",
+      "source": "installed"
+    },
+    "ccount@2.0.1": {
+      "name": "ccount",
+      "version": "2.0.1",
+      "license": "MIT",
+      "source": "installed"
+    },
+    "character-entities-html4@2.1.0": {
+      "name": "character-entities-html4",
+      "version": "2.1.0",
+      "license": "MIT",
+      "source": "installed"
+    },
+    "character-entities-legacy@3.0.0": {
+      "name": "character-entities-legacy",
+      "version": "3.0.0",
+      "license": "MIT",
+      "source": "installed"
+    },
+    "character-entities@2.0.2": {
+      "name": "character-entities",
+      "version": "2.0.2",
+      "license": "MIT",
+      "source": "installed"
+    },
+    "character-reference-invalid@2.0.1": {
+      "name": "character-reference-invalid",
+      "version": "2.0.1",
+      "license": "MIT",
+      "source": "installed"
+    },
+    "classcat@5.0.5": {
+      "name": "classcat",
+      "version": "5.0.5",
+      "license": "MIT",
+      "source": "installed"
+    },
+    "cliui@9.0.1": {
+      "name": "cliui",
+      "version": "9.0.1",
+      "license": "ISC",
+      "source": "installed"
+    },
+    "comma-separated-tokens@2.0.3": {
+      "name": "comma-separated-tokens",
+      "version": "2.0.3",
+      "license": "MIT",
+      "source": "installed"
+    },
+    "commander@10.0.1": {
+      "name": "commander",
+      "version": "10.0.1",
+      "license": "MIT",
+      "source": "installed"
+    },
+    "commander@15.1.0": {
+      "name": "commander",
+      "version": "15.1.0",
+      "license": "MIT",
+      "source": "installed"
+    },
+    "content-disposition@2.0.1": {
+      "name": "content-disposition",
+      "version": "2.0.1",
+      "license": "MIT",
+      "source": "installed"
+    },
+    "content-type@1.0.5": {
+      "name": "content-type",
+      "version": "1.0.5",
+      "license": "MIT",
+      "source": "installed"
+    },
+    "content-type@2.1.0": {
+      "name": "content-type",
+      "version": "2.1.0",
+      "license": "MIT",
+      "source": "installed"
+    },
+    "cookie-signature@1.2.2": {
+      "name": "cookie-signature",
+      "version": "1.2.2",
+      "license": "MIT",
+      "source": "installed"
+    },
+    "cookie@0.7.2": {
+      "name": "cookie",
+      "version": "0.7.2",
+      "license": "MIT",
+      "source": "installed"
+    },
+    "core-util-is@1.0.3": {
+      "name": "core-util-is",
+      "version": "1.0.3",
+      "license": "MIT",
+      "source": "installed"
+    },
+    "cors@2.8.6": {
+      "name": "cors",
+      "version": "2.8.6",
+      "license": "MIT",
+      "source": "installed"
+    },
+    "cross-spawn@7.1.2": {
+      "name": "cross-spawn",
+      "version": "7.1.2",
+      "license": "MIT",
+      "source": "installed"
+    },
+    "csstype@3.2.4": {
+      "name": "csstype",
+      "version": "3.2.4",
+      "license": "MIT",
+      "source": "installed"
+    },
+    "ctrf@0.6.0": {
+      "name": "ctrf",
+      "version": "0.6.0",
+      "license": "MIT",
+      "source": "installed"
+    },
+    "d3-color@3.1.1": {
+      "name": "d3-color",
+      "version": "3.1.1",
+      "license": "ISC",
+      "source": "installed"
+    },
+    "d3-dispatch@3.0.2": {
+      "name": "d3-dispatch",
+      "version": "3.0.2",
+      "license": "ISC",
+      "source": "installed"
+    },
+    "d3-drag@3.0.1": {
+      "name": "d3-drag",
+      "version": "3.0.1",
+      "license": "ISC",
+      "source": "installed"
+    },
+    "d3-ease@3.0.2": {
+      "name": "d3-ease",
+      "version": "3.0.2",
+      "license": "BSD-3-Clause",
+      "source": "installed"
+    },
+    "d3-interpolate@3.0.2": {
+      "name": "d3-interpolate",
+      "version": "3.0.2",
+      "license": "ISC",
+      "source": "installed"
+    },
+    "d3-selection@3.0.1": {
+      "name": "d3-selection",
+      "version": "3.0.1",
+      "license": "ISC",
+      "source": "installed"
+    },
+    "d3-timer@3.0.2": {
+      "name": "d3-timer",
+      "version": "3.0.2",
+      "license": "ISC",
+      "source": "installed"
+    },
+    "d3-transition@3.0.2": {
+      "name": "d3-transition",
+      "version": "3.0.2",
+      "license": "ISC",
+      "source": "installed"
+    },
+    "d3-zoom@3.0.1": {
+      "name": "d3-zoom",
+      "version": "3.0.1",
+      "license": "ISC",
+      "source": "installed"
+    },
+    "debug@4.4.3": {
+      "name": "debug",
+      "version": "4.4.3",
+      "license": "MIT",
+      "source": "installed"
+    },
+    "decode-named-character-reference@1.3.0": {
+      "name": "decode-named-character-reference",
+      "version": "1.3.0",
+      "license": "MIT",
+      "source": "installed"
+    },
+    "default-browser-id@5.0.1": {
+      "name": "default-browser-id",
+      "version": "5.0.1",
+      "license": "MIT",
+      "source": "installed"
+    },
+    "default-browser@5.5.1": {
+      "name": "default-browser",
+      "version": "5.5.1",
+      "license": "MIT",
+      "source": "installed"
+    },
+    "define-lazy-prop@3.0.0": {
+      "name": "define-lazy-prop",
+      "version": "3.0.0",
+      "license": "MIT",
+      "source": "installed"
+    },
+    "depd@2.0.0": {
+      "name": "depd",
+      "version": "2.0.0",
+      "license": "MIT",
+      "source": "installed"
+    },
+    "dequal@2.0.3": {
+      "name": "dequal",
+      "version": "2.0.3",
+      "license": "MIT",
+      "source": "installed"
+    },
+    "devlop@1.1.0": {
+      "name": "devlop",
+      "version": "1.1.0",
+      "license": "MIT",
+      "source": "installed"
+    },
+    "diff@10.0.1": {
+      "name": "diff",
+      "version": "10.0.1",
+      "license": "BSD-3-Clause",
+      "source": "installed"
+    },
+    "diff@9.0.0": {
+      "name": "diff",
+      "version": "9.0.0",
+      "license": "BSD-3-Clause",
+      "source": "installed"
+    },
+    "dunder-proto@1.0.1": {
+      "name": "dunder-proto",
+      "version": "1.0.1",
+      "license": "MIT",
+      "source": "installed"
+    },
+    "ee-first@1.1.1": {
+      "name": "ee-first",
+      "version": "1.1.1",
+      "license": "MIT",
+      "source": "installed"
+    },
+    "emoji-regex@10.6.0": {
+      "name": "emoji-regex",
+      "version": "10.6.0",
+      "license": "MIT",
+      "source": "installed"
+    },
+    "encodeurl@2.0.3": {
+      "name": "encodeurl",
+      "version": "2.0.3",
+      "license": "MIT",
+      "source": "installed"
+    },
+    "es-define-property@1.0.1": {
+      "name": "es-define-property",
+      "version": "1.0.1",
+      "license": "MIT",
+      "source": "installed"
+    },
+    "es-errors@1.3.0": {
+      "name": "es-errors",
+      "version": "1.3.0",
+      "license": "MIT",
+      "source": "installed"
+    },
+    "es-object-atoms@1.1.2": {
+      "name": "es-object-atoms",
+      "version": "1.1.2",
+      "license": "MIT",
+      "source": "installed"
+    },
+    "esbuild@0.28.2": {
+      "name": "esbuild",
+      "version": "0.28.2",
+      "license": "MIT",
+      "source": "installed"
+    },
+    "escalade@3.2.0": {
+      "name": "escalade",
+      "version": "3.2.0",
+      "license": "MIT",
+      "source": "installed"
+    },
+    "escape-html@1.0.3": {
+      "name": "escape-html",
+      "version": "1.0.3",
+      "license": "MIT",
+      "source": "installed"
+    },
+    "escape-string-regexp@5.0.0": {
+      "name": "escape-string-regexp",
+      "version": "5.0.0",
+      "license": "MIT",
+      "source": "installed"
+    },
+    "estree-util-is-identifier-name@3.0.0": {
+      "name": "estree-util-is-identifier-name",
+      "version": "3.0.0",
+      "license": "MIT",
+      "source": "installed"
+    },
+    "etag@1.8.1": {
+      "name": "etag",
+      "version": "1.8.1",
+      "license": "MIT",
+      "source": "installed"
+    },
+    "events-universal@1.0.1": {
+      "name": "events-universal",
+      "version": "1.0.1",
+      "license": "Apache-2.0",
+      "source": "installed"
+    },
+    "eventsource-parser@3.1.1": {
+      "name": "eventsource-parser",
+      "version": "3.1.1",
+      "license": "MIT",
+      "source": "installed"
+    },
+    "eventsource@3.0.7": {
+      "name": "eventsource",
+      "version": "3.0.7",
+      "license": "MIT",
+      "source": "installed"
+    },
+    "express-rate-limit@8.7.6": {
+      "name": "express-rate-limit",
+      "version": "8.7.6",
+      "license": "MIT",
+      "source": "installed"
+    },
+    "express@5.3.0": {
+      "name": "express",
+      "version": "5.3.0",
+      "license": "MIT",
+      "source": "installed"
+    },
+    "extend@3.0.2": {
+      "name": "extend",
+      "version": "3.0.2",
+      "license": "MIT",
+      "source": "installed"
+    },
+    "fast-deep-equal@3.1.3": {
+      "name": "fast-deep-equal",
+      "version": "3.1.3",
+      "license": "MIT",
+      "source": "installed"
+    },
+    "fast-fifo@1.3.2": {
+      "name": "fast-fifo",
+      "version": "1.3.2",
+      "license": "MIT",
+      "source": "installed"
+    },
+    "fast-sha256@1.3.0": {
+      "name": "fast-sha256",
+      "version": "1.3.0",
+      "license": "Unlicense",
+      "source": "installed"
+    },
+    "fast-string-truncated-width@3.0.3": {
+      "name": "fast-string-truncated-width",
+      "version": "3.0.3",
+      "license": "MIT",
+      "source": "installed"
+    },
+    "fast-string-width@3.0.2": {
+      "name": "fast-string-width",
+      "version": "3.0.2",
+      "license": "MIT",
+      "source": "installed"
+    },
+    "fast-uri@3.1.9": {
+      "name": "fast-uri",
+      "version": "3.1.9",
+      "license": "BSD-3-Clause",
+      "source": "installed"
+    },
+    "fast-wrap-ansi@0.2.4": {
+      "name": "fast-wrap-ansi",
+      "version": "0.2.4",
+      "license": "MIT",
+      "source": "installed"
+    },
+    "fd-package-json@2.0.0": {
+      "name": "fd-package-json",
+      "version": "2.0.0",
+      "license": "MIT",
+      "source": "installed"
+    },
+    "finalhandler@2.1.1": {
+      "name": "finalhandler",
+      "version": "2.1.1",
+      "license": "MIT",
+      "source": "installed"
+    },
+    "formatly@0.14.1": {
+      "name": "formatly",
+      "version": "0.14.1",
+      "license": "MIT",
+      "source": "installed"
+    },
+    "forwarded@0.2.0": {
+      "name": "forwarded",
+      "version": "0.2.0",
+      "license": "MIT",
+      "source": "installed"
+    },
+    "fresh@2.0.0": {
+      "name": "fresh",
+      "version": "2.0.0",
+      "license": "MIT",
+      "source": "installed"
+    },
+    "fs-extra@11.4.1": {
+      "name": "fs-extra",
+      "version": "11.4.1",
+      "license": "MIT",
+      "source": "installed"
+    },
+    "fsevents@2.3.3": {
+      "name": "fsevents",
+      "version": "2.3.3",
+      "license": "MIT",
+      "source": "registry"
+    },
+    "function-bind@1.1.2": {
+      "name": "function-bind",
+      "version": "1.1.2",
+      "license": "MIT",
+      "source": "installed"
+    },
+    "get-caller-file@2.0.5": {
+      "name": "get-caller-file",
+      "version": "2.0.5",
+      "license": "ISC",
+      "source": "installed"
+    },
+    "get-east-asian-width@1.7.0": {
+      "name": "get-east-asian-width",
+      "version": "1.7.0",
+      "license": "MIT",
+      "source": "installed"
+    },
+    "get-intrinsic@1.3.0": {
+      "name": "get-intrinsic",
+      "version": "1.3.0",
+      "license": "MIT",
+      "source": "installed"
+    },
+    "get-proto@1.0.1": {
+      "name": "get-proto",
+      "version": "1.0.1",
+      "license": "MIT",
+      "source": "installed"
+    },
+    "get-tsconfig@4.14.8": {
+      "name": "get-tsconfig",
+      "version": "4.14.8",
+      "license": "MIT",
+      "source": "installed"
+    },
+    "glob@14.0.6": {
+      "name": "glob",
+      "version": "14.0.6",
+      "license": "BlueOak-1.0.0",
+      "source": "installed"
+    },
+    "glob@15.0.0": {
+      "name": "glob",
+      "version": "15.0.0",
+      "license": "BlueOak-1.0.0",
+      "source": "installed"
+    },
+    "globster@1.0.2": {
+      "name": "globster",
+      "version": "1.0.2",
+      "license": "ISC",
+      "source": "installed"
+    },
+    "gopd@1.2.0": {
+      "name": "gopd",
+      "version": "1.2.0",
+      "license": "MIT",
+      "source": "installed"
+    },
+    "graceful-fs@4.2.12": {
+      "name": "graceful-fs",
+      "version": "4.2.12",
+      "license": "BlueOak-1.0.0",
+      "source": "installed"
+    },
+    "has-symbols@1.1.0": {
+      "name": "has-symbols",
+      "version": "1.1.0",
+      "license": "MIT",
+      "source": "installed"
+    },
+    "hasown@2.0.4": {
+      "name": "hasown",
+      "version": "2.0.4",
+      "license": "MIT",
+      "source": "installed"
+    },
+    "hast-util-to-jsx-runtime@2.3.7": {
+      "name": "hast-util-to-jsx-runtime",
+      "version": "2.3.7",
+      "license": "MIT",
+      "source": "installed"
+    },
+    "hast-util-whitespace@3.0.0": {
+      "name": "hast-util-whitespace",
+      "version": "3.0.0",
+      "license": "MIT",
+      "source": "installed"
+    },
+    "hono@4.13.27": {
+      "name": "hono",
+      "version": "4.13.27",
+      "license": "MIT",
+      "source": "installed"
+    },
+    "html-url-attributes@3.0.1": {
+      "name": "html-url-attributes",
+      "version": "3.0.1",
+      "license": "MIT",
+      "source": "installed"
+    },
+    "http-errors@2.0.1": {
+      "name": "http-errors",
+      "version": "2.0.1",
+      "license": "MIT",
+      "source": "installed"
+    },
+    "iconv-lite@0.7.3": {
+      "name": "iconv-lite",
+      "version": "0.7.3",
+      "license": "MIT",
+      "source": "installed"
+    },
+    "immediate@3.0.6": {
+      "name": "immediate",
+      "version": "3.0.6",
+      "license": "MIT",
+      "source": "installed"
+    },
+    "inherits@2.0.4": {
+      "name": "inherits",
+      "version": "2.0.4",
+      "license": "ISC",
+      "source": "installed"
+    },
+    "inline-style-parser@0.2.11": {
+      "name": "inline-style-parser",
+      "version": "0.2.11",
+      "license": "MIT",
+      "source": "installed"
+    },
+    "ip-address@10.7.7": {
+      "name": "ip-address",
+      "version": "10.7.7",
+      "license": "MIT",
+      "source": "installed"
+    },
+    "ipaddr.js@1.9.1": {
+      "name": "ipaddr.js",
+      "version": "1.9.1",
+      "license": "MIT",
+      "source": "installed"
+    },
+    "is-alphabetical@2.0.1": {
+      "name": "is-alphabetical",
+      "version": "2.0.1",
+      "license": "MIT",
+      "source": "installed"
+    },
+    "is-alphanumerical@2.0.1": {
+      "name": "is-alphanumerical",
+      "version": "2.0.1",
+      "license": "MIT",
+      "source": "installed"
+    },
+    "is-decimal@2.0.1": {
+      "name": "is-decimal",
+      "version": "2.0.1",
+      "license": "MIT",
+      "source": "installed"
+    },
+    "is-docker@3.0.0": {
+      "name": "is-docker",
+      "version": "3.0.0",
+      "license": "MIT",
+      "source": "installed"
+    },
+    "is-hexadecimal@2.0.1": {
+      "name": "is-hexadecimal",
+      "version": "2.0.1",
+      "license": "MIT",
+      "source": "installed"
+    },
+    "is-in-ssh@1.0.0": {
+      "name": "is-in-ssh",
+      "version": "1.0.0",
+      "license": "MIT",
+      "source": "installed"
+    },
+    "is-inside-container@1.0.0": {
+      "name": "is-inside-container",
+      "version": "1.0.0",
+      "license": "MIT",
+      "source": "installed"
+    },
+    "is-plain-obj@4.1.0": {
+      "name": "is-plain-obj",
+      "version": "4.1.0",
+      "license": "MIT",
+      "source": "installed"
+    },
+    "is-promise@4.0.0": {
+      "name": "is-promise",
+      "version": "4.0.0",
+      "license": "MIT",
+      "source": "installed"
+    },
+    "is-wsl@3.1.1": {
+      "name": "is-wsl",
+      "version": "3.1.1",
+      "license": "MIT",
+      "source": "installed"
+    },
+    "isarray@1.0.0": {
+      "name": "isarray",
+      "version": "1.0.0",
+      "license": "MIT",
+      "source": "installed"
+    },
+    "isexe@2.0.0": {
+      "name": "isexe",
+      "version": "2.0.0",
+      "license": "ISC",
+      "source": "installed"
+    },
+    "jiti@2.7.0": {
+      "name": "jiti",
+      "version": "2.7.0",
+      "license": "MIT",
+      "source": "installed"
+    },
+    "jose@6.3.1": {
+      "name": "jose",
+      "version": "6.3.1",
+      "license": "MIT",
+      "source": "installed"
+    },
+    "json-schema-to-ts@3.1.1": {
+      "name": "json-schema-to-ts",
+      "version": "3.1.1",
+      "license": "MIT",
+      "source": "installed"
+    },
+    "json-schema-traverse@1.0.0": {
+      "name": "json-schema-traverse",
+      "version": "1.0.0",
+      "license": "MIT",
+      "source": "installed"
+    },
+    "json-schema-typed@8.0.2": {
+      "name": "json-schema-typed",
+      "version": "8.0.2",
+      "license": "BSD-2-Clause",
+      "source": "installed"
+    },
+    "jsonfile@6.2.1": {
+      "name": "jsonfile",
+      "version": "6.2.1",
+      "license": "MIT",
+      "source": "installed"
+    },
+    "jszip@3.10.2": {
+      "name": "jszip",
+      "version": "3.10.2",
+      "license": "(MIT OR GPL-3.0-or-later)",
+      "source": "installed"
+    },
+    "junit-to-ctrf@0.2.2": {
+      "name": "junit-to-ctrf",
+      "version": "0.2.2",
+      "license": "MIT",
+      "source": "installed"
+    },
+    "knip@6.58.0": {
+      "name": "knip",
+      "version": "6.58.0",
+      "license": "ISC",
+      "source": "installed"
+    },
+    "lie@3.3.0": {
+      "name": "lie",
+      "version": "3.3.0",
+      "license": "MIT",
+      "source": "installed"
+    },
+    "liquidjs@10.31.1": {
+      "name": "liquidjs",
+      "version": "10.31.1",
+      "license": "MIT",
+      "source": "installed"
+    },
+    "loglevel@1.9.2": {
+      "name": "loglevel",
+      "version": "1.9.2",
+      "license": "MIT",
+      "source": "installed"
+    },
+    "longest-streak@3.1.0": {
+      "name": "longest-streak",
+      "version": "3.1.0",
+      "license": "MIT",
+      "source": "installed"
+    },
+    "lru-cache@11.5.3": {
+      "name": "lru-cache",
+      "version": "11.5.3",
+      "license": "BlueOak-1.0.0",
+      "source": "installed"
+    },
+    "markdown-table@3.1.0": {
+      "name": "markdown-table",
+      "version": "3.1.0",
+      "license": "MIT",
+      "source": "installed"
+    },
+    "math-intrinsics@1.1.0": {
+      "name": "math-intrinsics",
+      "version": "1.1.0",
+      "license": "MIT",
+      "source": "installed"
+    },
+    "mdast-util-find-and-replace@3.0.5": {
+      "name": "mdast-util-find-and-replace",
+      "version": "3.0.5",
+      "license": "MIT",
+      "source": "installed"
+    },
+    "mdast-util-from-markdown@2.1.0": {
+      "name": "mdast-util-from-markdown",
+      "version": "2.1.0",
+      "license": "MIT",
+      "source": "installed"
+    },
+    "mdast-util-gfm-autolink-literal@2.1.2": {
+      "name": "mdast-util-gfm-autolink-literal",
+      "version": "2.1.2",
+      "license": "MIT",
+      "source": "installed"
+    },
+    "mdast-util-gfm-footnote@2.1.0": {
+      "name": "mdast-util-gfm-footnote",
+      "version": "2.1.0",
+      "license": "MIT",
+      "source": "installed"
+    },
+    "mdast-util-gfm-strikethrough@2.0.1": {
+      "name": "mdast-util-gfm-strikethrough",
+      "version": "2.0.1",
+      "license": "MIT",
+      "source": "installed"
+    },
+    "mdast-util-gfm-table@2.0.1": {
+      "name": "mdast-util-gfm-table",
+      "version": "2.0.1",
+      "license": "MIT",
+      "source": "installed"
+    },
+    "mdast-util-gfm-task-list-item@2.0.1": {
+      "name": "mdast-util-gfm-task-list-item",
+      "version": "2.0.1",
+      "license": "MIT",
+      "source": "installed"
+    },
+    "mdast-util-gfm@3.1.0": {
+      "name": "mdast-util-gfm",
+      "version": "3.1.0",
+      "license": "MIT",
+      "source": "installed"
+    },
+    "mdast-util-mdx-expression@2.0.1": {
+      "name": "mdast-util-mdx-expression",
+      "version": "2.0.1",
+      "license": "MIT",
+      "source": "installed"
+    },
+    "mdast-util-mdx-jsx@3.2.2": {
+      "name": "mdast-util-mdx-jsx",
+      "version": "3.2.2",
+      "license": "MIT",
+      "source": "installed"
+    },
+    "mdast-util-mdxjs-esm@2.0.1": {
+      "name": "mdast-util-mdxjs-esm",
+      "version": "2.0.1",
+      "license": "MIT",
+      "source": "installed"
+    },
+    "mdast-util-phrasing@4.1.0": {
+      "name": "mdast-util-phrasing",
+      "version": "4.1.0",
+      "license": "MIT",
+      "source": "installed"
+    },
+    "mdast-util-to-hast@13.2.2": {
+      "name": "mdast-util-to-hast",
+      "version": "13.2.2",
+      "license": "MIT",
+      "source": "installed"
+    },
+    "mdast-util-to-markdown@2.2.6": {
+      "name": "mdast-util-to-markdown",
+      "version": "2.2.6",
+      "license": "MIT",
+      "source": "installed"
+    },
+    "mdast-util-to-string@4.0.0": {
+      "name": "mdast-util-to-string",
+      "version": "4.0.0",
+      "license": "MIT",
+      "source": "installed"
+    },
+    "media-typer@1.1.1": {
+      "name": "media-typer",
+      "version": "1.1.1",
+      "license": "MIT",
+      "source": "installed"
+    },
+    "merge-descriptors@2.0.0": {
+      "name": "merge-descriptors",
+      "version": "2.0.0",
+      "license": "MIT",
+      "source": "installed"
+    },
+    "micromark-core-commonmark@2.0.4": {
+      "name": "micromark-core-commonmark",
+      "version": "2.0.4",
+      "license": "MIT",
+      "source": "installed"
+    },
+    "micromark-extension-gfm-autolink-literal@2.1.0": {
+      "name": "micromark-extension-gfm-autolink-literal",
+      "version": "2.1.0",
+      "license": "MIT",
+      "source": "installed"
+    },
+    "micromark-extension-gfm-footnote@2.1.0": {
+      "name": "micromark-extension-gfm-footnote",
+      "version": "2.1.0",
+      "license": "MIT",
+      "source": "installed"
+    },
+    "micromark-extension-gfm-strikethrough@2.1.0": {
+      "name": "micromark-extension-gfm-strikethrough",
+      "version": "2.1.0",
+      "license": "MIT",
+      "source": "installed"
+    },
+    "micromark-extension-gfm-table@2.1.2": {
+      "name": "micromark-extension-gfm-table",
+      "version": "2.1.2",
+      "license": "MIT",
+      "source": "installed"
+    },
+    "micromark-extension-gfm-tagfilter@2.0.0": {
+      "name": "micromark-extension-gfm-tagfilter",
+      "version": "2.0.0",
+      "license": "MIT",
+      "source": "installed"
+    },
+    "micromark-extension-gfm-task-list-item@2.1.0": {
+      "name": "micromark-extension-gfm-task-list-item",
+      "version": "2.1.0",
+      "license": "MIT",
+      "source": "installed"
+    },
+    "micromark-extension-gfm@3.0.0": {
+      "name": "micromark-extension-gfm",
+      "version": "3.0.0",
+      "license": "MIT",
+      "source": "installed"
+    },
+    "micromark-factory-destination@2.0.1": {
+      "name": "micromark-factory-destination",
+      "version": "2.0.1",
+      "license": "MIT",
+      "source": "installed"
+    },
+    "micromark-factory-label@2.0.1": {
+      "name": "micromark-factory-label",
+      "version": "2.0.1",
+      "license": "MIT",
+      "source": "installed"
+    },
+    "micromark-factory-space@2.1.0": {
+      "name": "micromark-factory-space",
+      "version": "2.1.0",
+      "license": "MIT",
+      "source": "installed"
+    },
+    "micromark-factory-title@2.0.1": {
+      "name": "micromark-factory-title",
+      "version": "2.0.1",
+      "license": "MIT",
+      "source": "installed"
+    },
+    "micromark-factory-whitespace@2.0.1": {
+      "name": "micromark-factory-whitespace",
+      "version": "2.0.1",
+      "license": "MIT",
+      "source": "installed"
+    },
+    "micromark-util-character@2.1.1": {
+      "name": "micromark-util-character",
+      "version": "2.1.1",
+      "license": "MIT",
+      "source": "installed"
+    },
+    "micromark-util-chunked@2.0.1": {
+      "name": "micromark-util-chunked",
+      "version": "2.0.1",
+      "license": "MIT",
+      "source": "installed"
+    },
+    "micromark-util-classify-character@2.0.1": {
+      "name": "micromark-util-classify-character",
+      "version": "2.0.1",
+      "license": "MIT",
+      "source": "installed"
+    },
+    "micromark-util-combine-extensions@2.0.1": {
+      "name": "micromark-util-combine-extensions",
+      "version": "2.0.1",
+      "license": "MIT",
+      "source": "installed"
+    },
+    "micromark-util-decode-numeric-character-reference@2.0.2": {
+      "name": "micromark-util-decode-numeric-character-reference",
+      "version": "2.0.2",
+      "license": "MIT",
+      "source": "installed"
+    },
+    "micromark-util-decode-string@2.0.1": {
+      "name": "micromark-util-decode-string",
+      "version": "2.0.1",
+      "license": "MIT",
+      "source": "installed"
+    },
+    "micromark-util-edit-map@1.0.0": {
+      "name": "micromark-util-edit-map",
+      "version": "1.0.0",
+      "license": "MIT",
+      "source": "installed"
+    },
+    "micromark-util-encode@2.0.1": {
+      "name": "micromark-util-encode",
+      "version": "2.0.1",
+      "license": "MIT",
+      "source": "installed"
+    },
+    "micromark-util-html-tag-name@2.0.1": {
+      "name": "micromark-util-html-tag-name",
+      "version": "2.0.1",
+      "license": "MIT",
+      "source": "installed"
+    },
+    "micromark-util-normalize-identifier@2.0.1": {
+      "name": "micromark-util-normalize-identifier",
+      "version": "2.0.1",
+      "license": "MIT",
+      "source": "installed"
+    },
+    "micromark-util-resolve-all@2.0.1": {
+      "name": "micromark-util-resolve-all",
+      "version": "2.0.1",
+      "license": "MIT",
+      "source": "installed"
+    },
+    "micromark-util-sanitize-uri@2.0.1": {
+      "name": "micromark-util-sanitize-uri",
+      "version": "2.0.1",
+      "license": "MIT",
+      "source": "installed"
+    },
+    "micromark-util-subtokenize@2.1.0": {
+      "name": "micromark-util-subtokenize",
+      "version": "2.1.0",
+      "license": "MIT",
+      "source": "installed"
+    },
+    "micromark-util-symbol@2.0.1": {
+      "name": "micromark-util-symbol",
+      "version": "2.0.1",
+      "license": "MIT",
+      "source": "installed"
+    },
+    "micromark-util-types@2.0.3": {
+      "name": "micromark-util-types",
+      "version": "2.0.3",
+      "license": "MIT",
+      "source": "installed"
+    },
+    "micromark@4.0.3": {
+      "name": "micromark",
+      "version": "4.0.3",
+      "license": "MIT",
+      "source": "installed"
+    },
+    "mime-db@1.54.0": {
+      "name": "mime-db",
+      "version": "1.54.0",
+      "license": "MIT",
+      "source": "installed"
+    },
+    "mime-types@3.0.2": {
+      "name": "mime-types",
+      "version": "3.0.2",
+      "license": "MIT",
+      "source": "installed"
+    },
+    "minimatch@11.0.9": {
+      "name": "minimatch",
+      "version": "11.0.9",
+      "license": "BlueOak-1.0.0",
+      "source": "installed"
+    },
+    "minipass@7.1.3": {
+      "name": "minipass",
+      "version": "7.1.3",
+      "license": "BlueOak-1.0.0",
+      "source": "installed"
+    },
+    "ms@2.1.3": {
+      "name": "ms",
+      "version": "2.1.3",
+      "license": "MIT",
+      "source": "installed"
+    },
+    "negotiator@1.1.0": {
+      "name": "negotiator",
+      "version": "1.1.0",
+      "license": "MIT",
+      "source": "installed"
+    },
+    "object-assign@4.1.1": {
+      "name": "object-assign",
+      "version": "4.1.1",
+      "license": "MIT",
+      "source": "installed"
+    },
+    "object-inspect@1.14.0": {
+      "name": "object-inspect",
+      "version": "1.14.0",
+      "license": "MIT",
+      "source": "installed"
+    },
+    "on-finished@2.4.2": {
+      "name": "on-finished",
+      "version": "2.4.2",
+      "license": "MIT",
+      "source": "installed"
+    },
+    "once@1.4.0": {
+      "name": "once",
+      "version": "1.4.0",
+      "license": "ISC",
+      "source": "installed"
+    },
+    "open@11.0.4": {
+      "name": "open",
+      "version": "11.0.4",
+      "license": "MIT",
+      "source": "installed"
+    },
+    "oxc-parser@0.162.0": {
+      "name": "oxc-parser",
+      "version": "0.162.0",
+      "license": "MIT",
+      "source": "installed"
+    },
+    "oxc-parser@0.164.0": {
+      "name": "oxc-parser",
+      "version": "0.164.0",
+      "license": "MIT",
+      "source": "installed"
+    },
+    "oxc-resolver@11.25.0": {
+      "name": "oxc-resolver",
+      "version": "11.25.0",
+      "license": "MIT",
+      "source": "installed"
+    },
+    "package-manager-detector@1.9.0": {
+      "name": "package-manager-detector",
+      "version": "1.9.0",
+      "license": "MIT",
+      "source": "installed"
+    },
+    "pako@1.0.11": {
+      "name": "pako",
+      "version": "1.0.11",
+      "license": "(MIT AND Zlib)",
+      "source": "installed"
+    },
+    "parse-entities@4.0.2": {
+      "name": "parse-entities",
+      "version": "4.0.2",
+      "license": "MIT",
+      "source": "installed"
+    },
+    "parse-standard-args@0.6.0": {
+      "name": "parse-standard-args",
+      "version": "0.6.0",
+      "license": "MIT",
+      "source": "installed"
+    },
+    "parseurl@1.3.3": {
+      "name": "parseurl",
+      "version": "1.3.3",
+      "license": "MIT",
+      "source": "installed"
+    },
+    "path-key@3.1.1": {
+      "name": "path-key",
+      "version": "3.1.1",
+      "license": "MIT",
+      "source": "installed"
+    },
+    "path-scurry@3.0.0": {
+      "name": "path-scurry",
+      "version": "3.0.0",
+      "license": "BlueOak-1.0.0",
+      "source": "installed"
+    },
+    "path-scurry@4.1.1": {
+      "name": "path-scurry",
+      "version": "4.1.1",
+      "license": "BlueOak-1.0.0",
+      "source": "installed"
+    },
+    "path-to-regexp@8.4.2": {
+      "name": "path-to-regexp",
+      "version": "8.4.2",
+      "license": "MIT",
+      "source": "installed"
+    },
+    "pi-acp@0.0.36": {
+      "name": "pi-acp",
+      "version": "0.0.36",
+      "license": "MIT",
+      "source": "installed"
+    },
+    "picomatch@4.0.7": {
+      "name": "picomatch",
+      "version": "4.0.7",
+      "license": "MIT",
+      "source": "installed"
+    },
+    "pkce-challenge@5.0.2": {
+      "name": "pkce-challenge",
+      "version": "5.0.2",
+      "license": "MIT",
+      "source": "installed"
+    },
+    "powershell-utils@0.2.1": {
+      "name": "powershell-utils",
+      "version": "0.2.1",
+      "license": "MIT",
+      "source": "installed"
+    },
+    "process-nextick-args@2.0.1": {
+      "name": "process-nextick-args",
+      "version": "2.0.1",
+      "license": "MIT",
+      "source": "installed"
+    },
+    "property-information@7.2.0": {
+      "name": "property-information",
+      "version": "7.2.0",
+      "license": "MIT",
+      "source": "installed"
+    },
+    "proxy-addr@2.0.8": {
+      "name": "proxy-addr",
+      "version": "2.0.8",
+      "license": "MIT",
+      "source": "installed"
+    },
+    "qs@6.17.2": {
+      "name": "qs",
+      "version": "6.17.2",
+      "license": "BSD-3-Clause",
+      "source": "installed"
+    },
+    "range-parser@1.3.0": {
+      "name": "range-parser",
+      "version": "1.3.0",
+      "license": "MIT",
+      "source": "installed"
+    },
+    "raw-body@3.0.2": {
+      "name": "raw-body",
+      "version": "3.0.2",
+      "license": "MIT",
+      "source": "installed"
+    },
+    "react-dom@19.3.1": {
+      "name": "react-dom",
+      "version": "19.3.1",
+      "license": "MIT",
+      "source": "installed"
+    },
+    "react-markdown@10.1.0": {
+      "name": "react-markdown",
+      "version": "10.1.0",
+      "license": "MIT",
+      "source": "installed"
+    },
+    "react@19.3.1": {
+      "name": "react",
+      "version": "19.3.1",
+      "license": "MIT",
+      "source": "installed"
+    },
+    "readable-stream@2.3.8": {
+      "name": "readable-stream",
+      "version": "2.3.8",
+      "license": "MIT",
+      "source": "installed"
+    },
+    "remark-gfm@4.0.1": {
+      "name": "remark-gfm",
+      "version": "4.0.1",
+      "license": "MIT",
+      "source": "installed"
+    },
+    "remark-parse@11.0.0": {
+      "name": "remark-parse",
+      "version": "11.0.0",
+      "license": "MIT",
+      "source": "installed"
+    },
+    "remark-rehype@11.1.2": {
+      "name": "remark-rehype",
+      "version": "11.1.2",
+      "license": "MIT",
+      "source": "installed"
+    },
+    "remark-stringify@11.0.0": {
+      "name": "remark-stringify",
+      "version": "11.0.0",
+      "license": "MIT",
+      "source": "installed"
+    },
+    "require-from-string@2.0.2": {
+      "name": "require-from-string",
+      "version": "2.0.2",
+      "license": "MIT",
+      "source": "installed"
+    },
+    "resolve-pkg-maps@1.0.0": {
+      "name": "resolve-pkg-maps",
+      "version": "1.0.0",
+      "license": "MIT",
+      "source": "installed"
+    },
+    "router@2.3.0": {
+      "name": "router",
+      "version": "2.3.0",
+      "license": "MIT",
+      "source": "installed"
+    },
+    "run-applescript@7.1.0": {
+      "name": "run-applescript",
+      "version": "7.1.0",
+      "license": "MIT",
+      "source": "installed"
+    },
+    "safe-buffer@5.1.2": {
+      "name": "safe-buffer",
+      "version": "5.1.2",
+      "license": "MIT",
+      "source": "installed"
+    },
+    "safer-buffer@2.1.2": {
+      "name": "safer-buffer",
+      "version": "2.1.2",
+      "license": "MIT",
+      "source": "installed"
+    },
+    "sax@1.6.1": {
+      "name": "sax",
+      "version": "1.6.1",
+      "license": "BlueOak-1.0.0",
+      "source": "installed"
+    },
+    "scheduler@0.28.0": {
+      "name": "scheduler",
+      "version": "0.28.0",
+      "license": "MIT",
+      "source": "installed"
+    },
+    "send@1.2.1": {
+      "name": "send",
+      "version": "1.2.1",
+      "license": "MIT",
+      "source": "installed"
+    },
+    "serve-static@2.2.1": {
+      "name": "serve-static",
+      "version": "2.2.1",
+      "license": "MIT",
+      "source": "installed"
+    },
+    "setimmediate@1.0.5": {
+      "name": "setimmediate",
+      "version": "1.0.5",
+      "license": "MIT",
+      "source": "installed"
+    },
+    "setprototypeof@1.2.0": {
+      "name": "setprototypeof",
+      "version": "1.2.0",
+      "license": "ISC",
+      "source": "installed"
+    },
+    "shebang-command@2.0.0": {
+      "name": "shebang-command",
+      "version": "2.0.0",
+      "license": "MIT",
+      "source": "installed"
+    },
+    "shebang-regex@3.0.0": {
+      "name": "shebang-regex",
+      "version": "3.0.0",
+      "license": "MIT",
+      "source": "installed"
+    },
+    "shell-quote@1.12.1": {
+      "name": "shell-quote",
+      "version": "1.12.1",
+      "license": "MIT",
+      "source": "installed"
+    },
+    "side-channel-list@1.0.1": {
+      "name": "side-channel-list",
+      "version": "1.0.1",
+      "license": "MIT",
+      "source": "installed"
+    },
+    "side-channel-map@1.0.1": {
+      "name": "side-channel-map",
+      "version": "1.0.1",
+      "license": "MIT",
+      "source": "installed"
+    },
+    "side-channel-weakmap@1.0.2": {
+      "name": "side-channel-weakmap",
+      "version": "1.0.2",
+      "license": "MIT",
+      "source": "installed"
+    },
+    "side-channel@1.1.1": {
+      "name": "side-channel",
+      "version": "1.1.1",
+      "license": "MIT",
+      "source": "installed"
+    },
+    "sisteransi@2.0.1": {
+      "name": "sisteransi",
+      "version": "2.0.1",
+      "license": "MIT",
+      "source": "installed"
+    },
+    "skillflag@0.2.1": {
+      "name": "skillflag",
+      "version": "0.2.1",
+      "license": "MIT",
+      "source": "installed"
+    },
+    "smol-toml@1.9.1": {
+      "name": "smol-toml",
+      "version": "1.9.1",
+      "license": "BSD-3-Clause",
+      "source": "installed"
+    },
+    "space-separated-tokens@2.0.2": {
+      "name": "space-separated-tokens",
+      "version": "2.0.2",
+      "license": "MIT",
+      "source": "installed"
+    },
+    "spdx-exceptions@2.5.0": {
+      "name": "spdx-exceptions",
+      "version": "2.5.0",
+      "license": "CC-BY-3.0",
+      "source": "installed"
+    },
+    "spdx-expression-parse@5.0.0": {
+      "name": "spdx-expression-parse",
+      "version": "5.0.0",
+      "license": "MIT",
+      "source": "installed"
+    },
+    "spdx-license-ids@3.0.24": {
+      "name": "spdx-license-ids",
+      "version": "3.0.24",
+      "license": "CC0-1.0",
+      "source": "installed"
+    },
+    "standardwebhooks@1.3.0": {
+      "name": "standardwebhooks",
+      "version": "1.3.0",
+      "license": "MIT",
+      "source": "installed"
+    },
+    "statuses@2.0.2": {
+      "name": "statuses",
+      "version": "2.0.2",
+      "license": "MIT",
+      "source": "installed"
+    },
+    "streamx@2.28.1": {
+      "name": "streamx",
+      "version": "2.28.1",
+      "license": "MIT",
+      "source": "installed"
+    },
+    "string-width@7.2.0": {
+      "name": "string-width",
+      "version": "7.2.0",
+      "license": "MIT",
+      "source": "installed"
+    },
+    "string-width@8.3.0": {
+      "name": "string-width",
+      "version": "8.3.0",
+      "license": "MIT",
+      "source": "installed"
+    },
+    "string_decoder@1.1.1": {
+      "name": "string_decoder",
+      "version": "1.1.1",
+      "license": "MIT",
+      "source": "installed"
+    },
+    "stringify-entities@4.0.5": {
+      "name": "stringify-entities",
+      "version": "4.0.5",
+      "license": "MIT",
+      "source": "installed"
+    },
+    "strip-ansi@7.2.0": {
+      "name": "strip-ansi",
+      "version": "7.2.0",
+      "license": "MIT",
+      "source": "installed"
+    },
+    "strip-json-comments@5.0.3": {
+      "name": "strip-json-comments",
+      "version": "5.0.3",
+      "license": "MIT",
+      "source": "installed"
+    },
+    "style-to-object@2.0.4": {
+      "name": "style-to-object",
+      "version": "2.0.4",
+      "license": "MIT",
+      "source": "installed"
+    },
+    "tar-stream@3.3.0": {
+      "name": "tar-stream",
+      "version": "3.3.0",
+      "license": "MIT",
+      "source": "installed"
+    },
+    "teex@1.0.1": {
+      "name": "teex",
+      "version": "1.0.1",
+      "license": "MIT",
+      "source": "installed"
+    },
+    "text-decoder@1.2.7": {
+      "name": "text-decoder",
+      "version": "1.2.7",
+      "license": "Apache-2.0",
+      "source": "installed"
+    },
+    "tinyexec@1.5.0": {
+      "name": "tinyexec",
+      "version": "1.5.0",
+      "license": "MIT",
+      "source": "installed"
+    },
+    "toidentifier@1.0.1": {
+      "name": "toidentifier",
+      "version": "1.0.1",
+      "license": "MIT",
+      "source": "installed"
+    },
+    "trim-lines@3.0.1": {
+      "name": "trim-lines",
+      "version": "3.0.1",
+      "license": "MIT",
+      "source": "installed"
+    },
+    "trough@2.2.0": {
+      "name": "trough",
+      "version": "2.2.0",
+      "license": "MIT",
+      "source": "installed"
+    },
+    "ts-algebra@2.0.0": {
+      "name": "ts-algebra",
+      "version": "2.0.0",
+      "license": "MIT",
+      "source": "installed"
+    },
+    "tslib@2.9.1": {
+      "name": "tslib",
+      "version": "2.9.1",
+      "license": "0BSD",
+      "source": "registry"
+    },
+    "tsx@4.23.16": {
+      "name": "tsx",
+      "version": "4.23.16",
+      "license": "MIT",
+      "source": "installed"
+    },
+    "turbo@2.11.17": {
+      "name": "turbo",
+      "version": "2.11.17",
+      "license": "MIT",
+      "source": "installed"
+    },
+    "type-is@2.1.0": {
+      "name": "type-is",
+      "version": "2.1.0",
+      "license": "MIT",
+      "source": "installed"
+    },
+    "typescript@7.1.2": {
+      "name": "typescript",
+      "version": "7.1.2",
+      "license": "Apache-2.0",
+      "source": "installed"
+    },
+    "unbash@6.0.6": {
+      "name": "unbash",
+      "version": "6.0.6",
+      "license": "ISC",
+      "source": "installed"
+    },
+    "undici-types@8.12.4": {
+      "name": "undici-types",
+      "version": "8.12.4",
+      "license": "MIT",
+      "source": "installed"
+    },
+    "undici-types@8.9.0": {
+      "name": "undici-types",
+      "version": "8.9.0",
+      "license": "MIT",
+      "source": "installed"
+    },
+    "unified@11.0.5": {
+      "name": "unified",
+      "version": "11.0.5",
+      "license": "MIT",
+      "source": "installed"
+    },
+    "unist-util-is@6.0.1": {
+      "name": "unist-util-is",
+      "version": "6.0.1",
+      "license": "MIT",
+      "source": "installed"
+    },
+    "unist-util-position@5.0.0": {
+      "name": "unist-util-position",
+      "version": "5.0.0",
+      "license": "MIT",
+      "source": "installed"
+    },
+    "unist-util-stringify-position@4.0.0": {
+      "name": "unist-util-stringify-position",
+      "version": "4.0.0",
+      "license": "MIT",
+      "source": "installed"
+    },
+    "unist-util-visit-parents@6.1.0": {
+      "name": "unist-util-visit-parents",
+      "version": "6.1.0",
+      "license": "MIT",
+      "source": "installed"
+    },
+    "unist-util-visit@5.2.0": {
+      "name": "unist-util-visit",
+      "version": "5.2.0",
+      "license": "MIT",
+      "source": "installed"
+    },
+    "universalify@2.0.1": {
+      "name": "universalify",
+      "version": "2.0.1",
+      "license": "MIT",
+      "source": "installed"
+    },
+    "unpipe@1.0.0": {
+      "name": "unpipe",
+      "version": "1.0.0",
+      "license": "MIT",
+      "source": "installed"
+    },
+    "use-sync-external-store@1.7.0": {
+      "name": "use-sync-external-store",
+      "version": "1.7.0",
+      "license": "MIT",
+      "source": "installed"
+    },
+    "util-deprecate@1.0.2": {
+      "name": "util-deprecate",
+      "version": "1.0.2",
+      "license": "MIT",
+      "source": "installed"
+    },
+    "vary@1.1.2": {
+      "name": "vary",
+      "version": "1.1.2",
+      "license": "MIT",
+      "source": "installed"
+    },
+    "vfile-message@4.0.4": {
+      "name": "vfile-message",
+      "version": "4.0.4",
+      "license": "MIT",
+      "source": "installed"
+    },
+    "vfile@6.0.3": {
+      "name": "vfile",
+      "version": "6.0.3",
+      "license": "MIT",
+      "source": "installed"
+    },
+    "vscode-jsonrpc@9.0.3": {
+      "name": "vscode-jsonrpc",
+      "version": "9.0.3",
+      "license": "MIT",
+      "source": "installed"
+    },
+    "walk-up-path@4.0.0": {
+      "name": "walk-up-path",
+      "version": "4.0.0",
+      "license": "ISC",
+      "source": "installed"
+    },
+    "which@2.0.2": {
+      "name": "which",
+      "version": "2.0.2",
+      "license": "ISC",
+      "source": "installed"
+    },
+    "wrap-ansi@9.0.2": {
+      "name": "wrap-ansi",
+      "version": "9.0.2",
+      "license": "MIT",
+      "source": "installed"
+    },
+    "wrappy@1.0.2": {
+      "name": "wrappy",
+      "version": "1.0.2",
+      "license": "ISC",
+      "source": "installed"
+    },
+    "wsl-utils@1.0.1": {
+      "name": "wsl-utils",
+      "version": "1.0.1",
+      "license": "MIT",
+      "source": "installed"
+    },
+    "xml2js@0.6.2": {
+      "name": "xml2js",
+      "version": "0.6.2",
+      "license": "MIT",
+      "source": "installed"
+    },
+    "xmlbuilder@11.0.1": {
+      "name": "xmlbuilder",
+      "version": "11.0.1",
+      "license": "MIT",
+      "source": "installed"
+    },
+    "y18n@5.0.8": {
+      "name": "y18n",
+      "version": "5.0.8",
+      "license": "ISC",
+      "source": "installed"
+    },
+    "yaml@2.9.1": {
+      "name": "yaml",
+      "version": "2.9.1",
+      "license": "ISC",
+      "source": "installed"
+    },
+    "yargs-parser@22.0.0": {
+      "name": "yargs-parser",
+      "version": "22.0.0",
+      "license": "ISC",
+      "source": "installed"
+    },
+    "yargs@18.2.0": {
+      "name": "yargs",
+      "version": "18.2.0",
+      "license": "MIT",
+      "source": "installed"
+    },
+    "zod-to-json-schema@3.25.2": {
+      "name": "zod-to-json-schema",
+      "version": "3.25.2",
+      "license": "ISC",
+      "source": "installed"
+    },
+    "zod@3.25.76": {
+      "name": "zod",
+      "version": "3.25.76",
+      "license": "MIT",
+      "source": "installed"
+    },
+    "zod@4.6.7": {
+      "name": "zod",
+      "version": "4.6.7",
+      "license": "MIT",
+      "source": "installed"
+    },
+    "zustand@4.5.7": {
+      "name": "zustand",
+      "version": "4.5.7",
+      "license": "MIT",
+      "source": "installed"
+    },
+    "zwitch@2.0.4": {
+      "name": "zwitch",
+      "version": "2.0.4",
+      "license": "MIT",
+      "source": "installed"
+    }
+  }
+}
