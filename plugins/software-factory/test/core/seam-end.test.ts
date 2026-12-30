@@ -321,6 +321,39 @@ describe("endSeam", () => {
     }
   });
 
+  it("spares processes older than a leader that reused their dead parent's pid", async () => {
+    // 740 is a boot process whose long-gone parent had pid 100.
+    let current = [
+      proc(100, 1, 1200),
+      proc(101, 100, 1300),
+      proc(740, 100, 10),
+      proc(956, 740, 20),
+    ];
+    const processTable = spyOn(hostOs(), "processes").mockImplementation(
+      () => current,
+    );
+    const { kills, restore } = spyKills((pgid) => {
+      current = current.filter((item) => item.pgid !== pgid);
+    });
+
+    try {
+      await endSeam({
+        seamId: newSeamId(),
+        pid: 100,
+        roots: [ROOT],
+        abnormal: true,
+        release: () => {},
+      });
+
+      expect([...new Set(kills.map(([pgid]) => pgid))].sort()).toEqual([
+        100, 101,
+      ]);
+    } finally {
+      restore();
+      processTable.mockRestore();
+    }
+  });
+
   it("kills the exited leader's group on abnormal end of a POSIX-shaped table", async () => {
     const seamId = newSeamId();
     let current = [proc(201, 1, undefined, 100)];

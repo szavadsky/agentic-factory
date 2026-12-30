@@ -5,7 +5,7 @@ import path from "node:path";
 import { hostOs } from "../../src/core/os/index.js";
 import { runFormatGate } from "../../scripts/format-gate.js";
 import { exportPathRewriter, rewriteGateReport } from "../../scripts/gates.js";
-import { makeTmp } from "../helpers/tmp.js";
+import { makeTmp, removeTree } from "../helpers/tmp.js";
 import { writeStubExecutable } from "../helpers/stub-exe.js";
 
 const PACKAGE = path.join(import.meta.dir, "..", "..");
@@ -121,7 +121,7 @@ describe("format gate report", () => {
       // report just named: those are what a capture cap would drop.
       expect(result.output).not.toContain("Formatter would have printed");
     } finally {
-      fs.rmSync(root, { recursive: true, force: true });
+      removeTree(root);
     }
   });
 
@@ -148,7 +148,7 @@ describe("format gate report", () => {
         "Formatter would have printed",
       );
     } finally {
-      fs.rmSync(root, { recursive: true, force: true });
+      removeTree(root);
     }
   });
 
@@ -161,7 +161,7 @@ describe("format gate report", () => {
       expect(sarifFiles(reportFile)).toEqual([]);
       expect(result.output).not.toContain("schema version");
     } finally {
-      fs.rmSync(root, { recursive: true, force: true });
+      removeTree(root);
     }
   });
 
@@ -178,7 +178,7 @@ describe("format gate report", () => {
       expect(result.code).not.toBe(0);
       expect(fs.existsSync(reportFile)).toBe(false);
     } finally {
-      fs.rmSync(root, { recursive: true, force: true });
+      removeTree(root);
     }
   });
 
@@ -191,7 +191,7 @@ describe("format gate report", () => {
       expect(result.output).toContain("biome is not installed");
       expect(fs.existsSync(reportFile)).toBe(false);
     } finally {
-      fs.rmSync(root, { recursive: true, force: true });
+      removeTree(root);
     }
   });
 });
@@ -224,7 +224,7 @@ describe("gates report rewrite", () => {
       rewriteGateReport(exportPathRewriter(root), reportFile);
       expect(sarifFiles(reportFile)).toEqual(["src/bad.ts"]);
     } finally {
-      fs.rmSync(root, { recursive: true, force: true });
+      removeTree(root);
     }
   });
 
@@ -235,7 +235,7 @@ describe("gates report rewrite", () => {
       rewriteGateReport(exportPathRewriter(root), reportFile);
       expect(fs.existsSync(reportFile)).toBe(false);
     } finally {
-      fs.rmSync(root, { recursive: true, force: true });
+      removeTree(root);
     }
   });
 });

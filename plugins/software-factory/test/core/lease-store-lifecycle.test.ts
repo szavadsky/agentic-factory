@@ -89,6 +89,8 @@ it("keeps a foreign lease renewed while its expired snapshot is being probed", a
     isProcessAliveInNamespace: () => {
       // A concurrent heartbeat writes after the lease row was read.
       using db = new Database(dbPath);
+      // The holder's heartbeat worker writes this file too.
+      db.exec("PRAGMA busy_timeout = 5000;");
       db.query("UPDATE leases SET expires_at = 2000 WHERE id = ?").run(held.id);
       return undefined;
     },
