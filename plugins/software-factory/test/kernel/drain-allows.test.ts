@@ -18,7 +18,6 @@ import { task } from "./helpers.js";
 
 /** A dispatch state carrying only the drain fields the predicate reads. */
 function state(overrides: {
-  drain?: Cause;
   epicDrains?: Map<string, Cause>;
   started?: string[];
 }): DispatchState {
@@ -33,7 +32,6 @@ function state(overrides: {
     infra: new Map(),
     infraConsultedSlugs: new Set(),
     cancelled: false,
-    drain: overrides.drain,
     epicDrains: overrides.epicDrains ?? new Map(),
     epicConsultsInFlight: new Set(),
     boundarySteers: new Set(),
@@ -51,17 +49,7 @@ function epicDrain(epic: string): Map<string, Cause> {
   return new Map([[epic, makeCause("steer", `${epic} marked urgent`)]]);
 }
 
-function goalDrain(): Cause {
-  return makeCause("boundary", "iteration turn limit reached");
-}
-
 function refusesPart1(): void {
-  it("refuses every unstarted task on a goal drain, goal-level or epic", () => {
-    const drained = state({ drain: goalDrain() });
-    expect(drainAllows(drained, task("goal-level"))).toBe(false);
-    expect(drainAllows(drained, task("epic-task", { epic: "e1" }))).toBe(false);
-  });
-
   it("refuses only that epic's unstarted tasks on an epic drain", () => {
     const drained = state({ epicDrains: epicDrain("e1") });
     expect(drainAllows(drained, task("a", { epic: "e1" }))).toBe(false);
@@ -75,20 +63,12 @@ function refusesPart1(): void {
 }
 
 function refusesPart2(): void {
-  it("lets a started task finish its flow under either drain", () => {
-    const goalDrained = state({ drain: goalDrain(), started: ["a"] });
-    expect(drainAllows(goalDrained, task("a", { epic: "e1" }))).toBe(true);
+  it("lets a started task finish its flow under an epic drain", () => {
     const epicDrained = state({
       epicDrains: epicDrain("e1"),
       started: ["b"],
     });
     expect(drainAllows(epicDrained, task("b", { epic: "e1" }))).toBe(true);
-  });
-
-  it("allows everything when no drain is set", () => {
-    const open = state({});
-    expect(drainAllows(open, task("a", { epic: "e1" }))).toBe(true);
-    expect(drainAllows(open, task("goal-level"))).toBe(true);
   });
 }
 

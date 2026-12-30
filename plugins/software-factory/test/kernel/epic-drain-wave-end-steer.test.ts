@@ -25,7 +25,6 @@ import {
   sagaGoal,
   URGENT_ALPHA,
   URGENT_BETA,
-  URGENT_GOAL,
 } from "./epic-drain-helpers.js";
 import { causeText, noBound, task } from "./helpers.js";
 import { cleanupFlowRepo, whenTurn, writeTask } from "./s2-helpers.js";
@@ -150,20 +149,4 @@ describe("epic drain from a wave-end steer", () => {
       cleanupFlowRepo(ctx.repo);
     }
   });
-
-  it.skipIf(process.platform === "win32")(
-    "keeps the goal drain when a wave-end scan finds a goal-wide urgent steer after an epic one",
-    async () => {
-      const { ctx, dispatched } = await waveEndSteers([
-        ["s1", URGENT_ALPHA],
-        ["s2", URGENT_GOAL],
-      ]);
-      try {
-        expect(dispatched.reason).toBe("drained");
-        expect(causeText(dispatched.cause!)).toBe("steer: s2 marked urgent");
-      } finally {
-        cleanupFlowRepo(ctx.repo);
-      }
-    },
-  );
 });

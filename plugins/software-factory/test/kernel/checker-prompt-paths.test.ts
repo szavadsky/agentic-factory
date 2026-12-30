@@ -14,17 +14,10 @@ import {
   contextPackRelPath,
   epicContextPackRelPath,
 } from "../../src/kernel/context-pack.js";
-import { runEpicCheckStage } from "../../src/kernel/dispatch-epic-check.js";
 import { PLAN_CHECK_STEP } from "../../src/kernel/plan-check.js";
 import { parseTaskFile, renderTaskFile } from "../../src/kernel/tasks.js";
 import type { PlanCheck } from "../../src/kernel/types.js";
 import { scriptBoundaryFollowThrough } from "./boundary-helpers.js";
-import {
-  alphaCheck,
-  dispatchState,
-  FLAG_ON,
-  sagaGoal,
-} from "./epic-drain-helpers.js";
 import { task } from "./helpers.js";
 import { promptWithFolder } from "./launch-folder-helpers.js";
 import {
@@ -34,6 +27,7 @@ import {
   whenTurn,
   writeTask,
 } from "./s2-helpers.js";
+import { ALPHA_PLAN, BETA_PLAN, GOAL_PLAN } from "./saga-helpers.js";
 import { runDispatchScenario } from "./scenario-helpers.js";
 import { outcome } from "./test-env.js";
 
@@ -252,6 +246,58 @@ async function boundaryAmendCaptures(
   return { repo, runtime, checker, pm, boundary, stalePack };
 }
 
+/** A depth-2 boundary goal with two epics; the per-epic drain option stays unset. */
+async function boundaryEpicSetup() {
+  const { repo, goal } = setupFlowRepo({
+    aliases: ALIASES,
+    process: { hierarchy: { depth: 2 } },
+  });
+  const harness = new FakeHarness({ id: "fake" });
+  const runtime = await makeRuntime(repo, goal, { fake: harness });
+  await writeArtifactLsp(runtime.store.goalDir, runtime.store.recordsDir);
+  const goalDir = runtime.store.goalDir;
+  fs.mkdirSync(path.join(goalDir, "epics"), { recursive: true });
+  fs.writeFileSync(path.join(goalDir, "plan.md"), GOAL_PLAN, "utf8");
+  fs.writeFileSync(path.join(goalDir, "epics/alpha.md"), ALPHA_PLAN, "utf8");
+  fs.writeFileSync(path.join(goalDir, "epics/beta.md"), BETA_PLAN, "utf8");
+  await writeTask(runtime, task("alpha.build", { epic: "alpha" }));
+  // The goal already ran its first architect turn: the boundary runs the epic pass.
+  await runtime.store.appendRecord(
+    { iteration: 1, step: "architect", round: 1, actor: "agent" },
+    {
+      stop: { kind: "done" },
+      outcome: outcome({ summary: "registered alpha", decision: "continue" }),
+    },
+  );
+  return { repo, harness, runtime };
+}
+
+/** Alpha's epic check: its prompt names alpha's plan alone. */
+function alphaEpicCheck(req: TurnRequest): boolean {
+  if (!whenTurn({ step: PLAN_CHECK_STEP })(req)) return false;
+  const prompt = promptWithFolder(req);
+  return prompt.includes("epics/alpha.md") && !prompt.includes("epics/beta.md");
+}
+
+/** The other checker scopes pass without capturing. */
+function cleanCheck(): FakeTurnHandler {
+  return (req, ctx) => {
+    ctx.writeOutcome(
+      outcome({ summary: "checked", planCheck: PROGRESS_CHECK }),
+    );
+    return fakeTurnResult(req);
+  };
+}
+
+function scriptAlphaCheck(harness: FakeHarness, captured: Captured): void {
+  harness.script(checkerHandler(captured, PROGRESS_CHECK), {
+    when: alphaEpicCheck,
+  });
+  // Beta's epic check, then the goal check.
+  harness.script(cleanCheck(), { when: whenTurn({ step: PLAN_CHECK_STEP }) });
+  harness.script(cleanCheck(), { when: whenTurn({ step: PLAN_CHECK_STEP }) });
+}
+
 describe("plan-check prompt paths", () => {
   it.skipIf(process.platform === "win32")(
     "at a boundary names no pack path and only paths that exist when it runs",
@@ -414,53 +460,33 @@ describe("plan-check prompt paths", () => {
   });
 
   it.skipIf(process.platform === "win32")(
-    "mid-iteration epic checker names the written epic pack",
+    "at a boundary the epic checker names its own plan and no pack left at the iteration's path",
     async () => {
-      const ctx = await sagaGoal(FLAG_ON, { planCheckRounds: 1 });
+      const { repo, harness, runtime } = await boundaryEpicSetup();
       try {
-        await writeTask(ctx.runtime, task("alpha.build", { epic: "alpha" }));
-        const epicPack = path.join(
-          ctx.runtime.store.goalDir,
-          epicContextPackRelPath(1, "alpha"),
+        const staleEpicPack = path.join(
+          runtime.store.goalDir,
+          epicContextPackRelPath(2, "alpha"),
         );
-        fs.mkdirSync(path.dirname(epicPack), { recursive: true });
-        fs.writeFileSync(epicPack, "# epic pack\n", "utf8");
+        fs.mkdirSync(path.dirname(staleEpicPack), { recursive: true });
+        fs.writeFileSync(staleEpicPack, "# epic pack\n", "utf8");
         const captured: Captured = { prompt: "", missing: [] };
-        ctx.harness.script(checkerHandler(captured, PROGRESS_CHECK), {
-          when: alphaCheck,
+        scriptAlphaCheck(harness, captured);
+
+        const boundary = await runBoundary(runtime, {
+          iteration: 2,
+          relaunch: false,
         });
 
-        await runEpicCheckStage(dispatchState(ctx.runtime));
-
+        expect(boundary.decision).toBe("continue");
         expect(captured.prompt).not.toBe("");
-        expect(captured.prompt).toContain(epicPack);
-        // The goal's own pack is not the epic's pack.
-        expect(captured.prompt).not.toContain(
-          path.join(ctx.runtime.store.goalDir, contextPackRelPath(1)),
-        );
-      } finally {
-        cleanupFlowRepo(ctx.repo);
-      }
-    },
-  );
-
-  it.skipIf(process.platform === "win32")(
-    "mid-iteration epic checker with no epic pack written names none",
-    async () => {
-      const ctx = await sagaGoal(FLAG_ON, { planCheckRounds: 1 });
-      try {
-        await writeTask(ctx.runtime, task("alpha.build", { epic: "alpha" }));
-        const captured: Captured = { prompt: "", missing: [] };
-        ctx.harness.script(checkerHandler(captured, PROGRESS_CHECK), {
-          when: alphaCheck,
-        });
-
-        await runEpicCheckStage(dispatchState(ctx.runtime));
-
-        expect(captured.prompt).not.toBe("");
+        expect(captured.prompt).toContain("epics/alpha.md");
+        expect(captured.prompt).not.toContain("epics/beta.md");
         expect(captured.prompt).not.toContain("context-pack.md");
+        expect(captured.prompt).not.toContain(staleEpicPack);
+        expect(captured.missing).toEqual([]);
       } finally {
-        cleanupFlowRepo(ctx.repo);
+        cleanupFlowRepo(repo);
       }
     },
   );

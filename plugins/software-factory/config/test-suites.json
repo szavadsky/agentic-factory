@@ -427,6 +427,7 @@
         "test/kernel/digest-record-scope.test.ts",
         "test/kernel/digest.test.ts",
         "test/kernel/drain-allows.test.ts",
+        "test/kernel/drain-goal.test.ts",
         "test/kernel/drain-infra.test.ts",
         "test/kernel/epic-consult-launch-bound.test.ts",
         "test/kernel/epic-consult-parallel.test.ts",

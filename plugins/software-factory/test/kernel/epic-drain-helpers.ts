@@ -23,13 +23,11 @@ import { promptWithFolder } from "./launch-folder-helpers.js";
 export const FLAG_ON = {
   hierarchy: { depth: 2, allowParallelArchitectFlows: true },
 };
-export const FLAG_OFF = { hierarchy: { depth: 2 } };
 
 export const URGENT_ALPHA =
   "---\nepic: alpha\nurgent: true\n---\nStop the alpha rollout and consult me.\n";
 export const URGENT_BETA =
   "---\nepic: beta\nurgent: true\n---\nStop the beta rollout and consult me.\n";
-export const URGENT_GOAL = "---\nurgent: true\n---\nStop the whole goal now.\n";
 
 export interface SagaCtx {
   repo: ReturnType<typeof setupFlowRepo>["repo"];
