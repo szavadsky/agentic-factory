@@ -82,13 +82,19 @@ function makeFileWritable(file: string): void {
   }
 }
 
-/** `policy`, making the tree writable once before its first retry. */
+/**
+ * The removal policy for a tree. Windows refuses to delete read-only files, so
+ * there the tree is made writable once before the first retry. Elsewhere a
+ * read-only directory is a deliberate refusal and stays one.
+ */
 function treePolicy(dir: string, attempts: number): RetryPolicy {
   const policy = fsRetryPolicy(attempts);
   return {
     ...policy,
     delayMs: (attempt) => {
-      if (attempt === 1) chmodTreeWritable(dir);
+      if (attempt === 1 && hostOs().platform === "windows") {
+        chmodTreeWritable(dir);
+      }
       return policy.delayMs(attempt);
     },
   };
