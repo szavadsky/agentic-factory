@@ -125,8 +125,6 @@ export type {
   TurnSpec,
 } from "./types/flow.js";
 export type {
-  GoalChangeEvidenceFailure,
-  GoalChangeLoss,
   ParkEvidence,
   PmItemDecision,
   RecordEnd,

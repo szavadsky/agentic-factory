@@ -349,4 +349,46 @@ describe("records of earlier releases", () => {
     });
     expect(record.session).not.toHaveProperty("dir");
   });
+
+  it("reads legacy records carrying retired goal-change fields", () => {
+    const turn = stepRecordSchema.parse({
+      seq: 2,
+      iteration: 1,
+      slug: "alpha",
+      step: "implement",
+      round: 1,
+      actor: "agent",
+      startedAt: "2026-12-01T00:00:00Z",
+      endedAt: "2026-12-01T00:05:00Z",
+      goalChanges: ["abc1234567 beta.txt"],
+    });
+    expect(turn.seq).toBe(2);
+
+    const commit = stepRecordSchema.parse({
+      seq: 3,
+      iteration: 1,
+      slug: "alpha",
+      step: "commit",
+      round: 1,
+      actor: "script",
+      startedAt: "2026-12-01T00:05:00Z",
+      endedAt: "2026-12-01T00:05:01Z",
+      lostGoalChanges: [
+        {
+          commit: "abc1234567890",
+          prefix: "",
+          kind: "base",
+          goalPath: "beta.txt",
+        },
+      ],
+      goalChangeEvidenceErrors: [
+        {
+          prefix: "",
+          mergeCommit: "def1234567890",
+          message: "missing tree object",
+        },
+      ],
+    });
+    expect(commit.seq).toBe(3);
+  });
 });

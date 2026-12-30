@@ -3,16 +3,9 @@ import path from "node:path";
 import { commitAll } from "../core/git/commit.js";
 import { errorMessage } from "../core/text.js";
 import { gateScratchDirs } from "./gate-command.js";
-import { lostGoalChangesAtHead } from "./goal-change-note.js";
 import { makeCause, outcomeParkCause } from "./cause.js";
 import { commitEdits, scriptMeta } from "./record.js";
-import type {
-  Cause,
-  GoalChangeEvidenceFailure,
-  GoalChangeLoss,
-  KernelRuntime,
-  RecordEnd,
-} from "./types.js";
+import type { Cause, KernelRuntime, RecordEnd } from "./types.js";
 import type { WorkEdits } from "./types/records.js";
 import {
   headSha,
@@ -35,26 +28,21 @@ export async function commitTaskRepos(
   slug: string,
   cwd: string,
   message: string,
-  opts: { captureMergeLoss?: boolean } = {},
 ): Promise<{
   sha: string | null;
   edits: WorkEdits;
-  lostGoalChanges: GoalChangeLoss[];
-  goalChangeEvidenceErrors: GoalChangeEvidenceFailure[];
 }> {
   const worktrees = await taskRepoWorktrees(runtime, slug, cwd);
   const ordered = [...worktrees.slice(1), worktrees[0]!];
   const exclude = gateScratchDirs(runtime.configs.repo.gates);
   const edits: WorkEdits = { files: 0, added: 0, removed: 0 };
   const misses: string[] = [];
-  const heads = new Map<string, string | null>();
   let primary: string | null = null;
   for (const { paths, path: worktree } of ordered) {
     try {
       const sha = await commitAll(repoFor(runtime, paths), worktree, message, {
         exclude,
       });
-      heads.set(worktree, sha);
       const repoEdits = await commitEdits(worktree, sha);
       edits.files += repoEdits.files;
       edits.added += repoEdits.added;
@@ -67,23 +55,7 @@ export async function commitTaskRepos(
   if (misses.length > 0) {
     throw new Error(`multi-repo commit missed ${misses.join("; ")}`);
   }
-  const lostGoalChanges: GoalChangeLoss[] = [];
-  const goalChangeEvidenceErrors: GoalChangeEvidenceFailure[] = [];
-  if (opts.captureMergeLoss) {
-    const multi = worktrees.length > 1;
-    for (const { paths, path: worktree } of worktrees) {
-      const prefix = multi ? `${path.basename(paths.repoRoot)}/` : "";
-      const captured = await lostGoalChangesAtHead(
-        worktree,
-        prefix,
-        heads.get(worktree) ?? undefined,
-      );
-      lostGoalChanges.push(...captured.changes);
-      if (captured.error !== undefined)
-        goalChangeEvidenceErrors.push(captured.error);
-    }
-  }
-  return { sha: primary, edits, lostGoalChanges, goalChangeEvidenceErrors };
+  return { sha: primary, edits };
 }
 
 /**
@@ -117,7 +89,6 @@ export async function commitStep(
   meta: { iteration: number; slug: string; round: number },
   cwd: string,
   message: string,
-  opts: { captureMergeLoss?: boolean } = {},
 ): Promise<RecordEnd> {
   const turn = await runtime.store.startRecord(
     scriptMeta(meta.iteration, "commit", meta),
@@ -125,11 +96,8 @@ export async function commitStep(
   const started = Date.parse(turn.meta.startedAt);
   let sha!: string | null;
   let edits!: WorkEdits;
-  let lostGoalChanges!: GoalChangeLoss[];
-  let goalChangeEvidenceErrors!: GoalChangeEvidenceFailure[];
   try {
-    ({ sha, edits, lostGoalChanges, goalChangeEvidenceErrors } =
-      await commitTaskRepos(runtime, meta.slug, cwd, message, opts));
+    ({ sha, edits } = await commitTaskRepos(runtime, meta.slug, cwd, message));
   } catch (err) {
     // Finish the commit record, but return a bare end: the finished
     // StepRecord's header (seq/step/actor) must never leak into the
@@ -153,10 +121,6 @@ export async function commitStep(
     tree,
     edits,
     wallMs,
-    ...(lostGoalChanges.length > 0 ? { lostGoalChanges } : {}),
-    ...(goalChangeEvidenceErrors.length > 0
-      ? { goalChangeEvidenceErrors }
-      : {}),
   });
   return { commit, tree, edits };
 }

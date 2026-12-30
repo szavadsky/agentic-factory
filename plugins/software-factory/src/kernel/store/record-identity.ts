@@ -25,7 +25,6 @@ export const RECORD_IDENTITY_KEYS = [
   "standaloneUpscope",
   "revision",
   "base",
-  "goalChanges",
   "repo",
   "platform",
   "checkoutWrites",

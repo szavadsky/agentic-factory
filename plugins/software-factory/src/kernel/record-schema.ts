@@ -251,28 +251,6 @@ const parkEvidenceSchema = z
     message: "parkEvidence must contain at least one field",
   });
 
-const goalChangeLossSchema = z
-  .object({
-    commit: z.string().min(1),
-    prefix: z.string(),
-    kind: z.enum(["base", "added"]),
-    goalPath: z.string().min(1),
-    carriedPath: z.string().optional(),
-    baseEntry: z.string().optional(),
-    goalEntry: z.string().optional(),
-    taskEntry: z.string().optional(),
-    renameOnly: z.boolean().optional(),
-  })
-  .strict();
-
-const goalChangeEvidenceFailureSchema = z
-  .object({
-    prefix: z.string(),
-    mergeCommit: z.string().optional(),
-    message: z.string().min(1),
-  })
-  .strict();
-
 /**
  * One record: its start fields, the settled fields `end.yaml` commits, and the
  * agent outcome. Strict: a key here that the store does not read is drift.
@@ -302,7 +280,8 @@ const rawStepRecordSchema = z
     launchReason: z.enum(ARCHITECT_REASONS).optional(),
     cachedPrefix: z.boolean().optional(),
     taskHash: z.string().optional(),
-    goalChanges: z.array(z.string()).optional(),
+    /** Retired history: goal-change note lines earlier turns stamped. */
+    goalChanges: z.unknown().optional(),
     standaloneUpscope: z.boolean().optional(),
     revision: z.number().int().optional(),
     base: z.string().optional(),
@@ -338,10 +317,10 @@ const rawStepRecordSchema = z
     reusedFrom: z.number().int().optional(),
     testRuntimesFrom: z.number().int().optional(),
     droppedDiff: z.array(z.string()).optional(),
-    lostGoalChanges: z.array(goalChangeLossSchema).optional(),
-    goalChangeEvidenceErrors: z
-      .array(goalChangeEvidenceFailureSchema)
-      .optional(),
+    /** Retired history: merge losses earlier commit records stamped. */
+    lostGoalChanges: z.unknown().optional(),
+    /** Retired history: git evidence failures earlier commit records stamped. */
+    goalChangeEvidenceErrors: z.unknown().optional(),
     edits: workEditsSchema.optional(),
     testRuns: z.number().int().optional(),
     wallMs: z.number().int().optional(),
@@ -385,7 +364,12 @@ type _ExactStepRecord = AssertTrue<
   ExactKeys<
     StepRecord,
     z.infer<typeof rawStepRecordSchema>,
-    "packTruncated" | "reviewedHeads" | "spawns"
+    | "packTruncated"
+    | "reviewedHeads"
+    | "spawns"
+    | "goalChanges"
+    | "lostGoalChanges"
+    | "goalChangeEvidenceErrors"
   >
 >;
 type _ExactParkEvidence = AssertTrue<

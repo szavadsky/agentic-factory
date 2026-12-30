@@ -223,7 +223,6 @@
         "test/kernel/stop-details.test.ts",
         "test/kernel/stop-settlement.test.ts",
         "test/kernel/sync-refused-signal.test.ts",
-        "test/kernel/goal-change-note.test.ts",
         "test/kernel/task-contract.test.ts",
         "test/kernel/task-read-pure.test.ts",
         "test/kernel/tier-admission-identity.test.ts",

@@ -164,14 +164,6 @@ export interface PendingTarget {
   repoRoot: string;
 }
 
-/** The lost goal changes one author or reviewer turn is told about. */
-export interface GoalChangeNote {
-  /** `<goal commit> <path>` of each change named, stamped on the turn's record. */
-  changes: string[];
-  /** The rendered lines the turn's instruction ends with. */
-  lines: string[];
-}
-
 /** The pre-check/pre-turn sync result: ready, or a conflict. */
 export type TaskSync =
   | {
@@ -250,8 +242,6 @@ export interface StepRun {
   relaunchRemedy?: StopRemedy;
   turnCwd?: string;
   vars?: Record<string, string>;
-  /** Lost goal changes this author or reviewer turn is told about. */
-  goalNote?: GoalChangeNote;
   baseHash?: string;
   lastCall: boolean;
   timeouts?: TurnTimeouts;
