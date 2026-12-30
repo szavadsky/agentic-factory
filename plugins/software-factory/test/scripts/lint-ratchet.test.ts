@@ -7,7 +7,7 @@ import { interfaceLintProblems } from "../../scripts/interface-lint.js";
 import { runLintGate } from "../../scripts/lint.js";
 import { MANIFEST } from "../../scripts/plugin-manifest.js";
 import { hostOs } from "../../src/core/os/index.js";
-import { makeTmp } from "../helpers/tmp.js";
+import { makeTmp, removeTree } from "../helpers/tmp.js";
 import { stubTools } from "./lint-helpers.js";
 
 const PACKAGE = path.join(import.meta.dir, "..", "..");
@@ -37,7 +37,7 @@ function lintTempTree(files: Record<string, string>): {
       output: `${result.stdout}${result.stderr}`,
     };
   } finally {
-    fs.rmSync(dir, { recursive: true, force: true });
+    removeTree(dir);
   }
 }
 
@@ -131,7 +131,7 @@ describe("check-file-size", () => {
   });
 
   afterEach(() => {
-    fs.rmSync(root, { recursive: true, force: true });
+    removeTree(root);
   });
   registerCheckFileSizePart1();
 });
@@ -175,7 +175,7 @@ describe("interface lint", () => {
   });
 
   afterEach(() => {
-    fs.rmSync(root, { recursive: true, force: true });
+    removeTree(root);
   });
 
   it("fails an exported type declared in an implementation module", () => {
@@ -223,7 +223,7 @@ describe("interface lint reach", () => {
   });
 
   afterEach(() => {
-    fs.rmSync(root, { recursive: true, force: true });
+    removeTree(root);
   });
 
   it("reaches a kernel direct file that no scope list would name", () => {
@@ -298,7 +298,7 @@ describe("interface lint across the kernel's direct files", () => {
   });
 
   afterEach(() => {
-    fs.rmSync(root, { recursive: true, force: true });
+    removeTree(root);
   });
 
   it("holds every migrated kernel direct file, task side and the rest alike", () => {
@@ -350,7 +350,7 @@ describe("interface lint on the package", () => {
   });
 
   afterEach(() => {
-    fs.rmSync(root, { recursive: true, force: true });
+    removeTree(root);
   });
 
   it("holds every directory under src with no exclusion", () => {
@@ -400,7 +400,7 @@ describe("interface lint in the lint gate", () => {
   });
 
   afterEach(() => {
-    fs.rmSync(root, { recursive: true, force: true });
+    removeTree(root);
   });
 
   it("passes a clean src and rejects a new exported type in it", () => {

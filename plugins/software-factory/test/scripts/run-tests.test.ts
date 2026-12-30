@@ -7,7 +7,7 @@ import { parseJunit } from "../../src/core/checks/junit.js";
 import { acquireLease, repoLeaseScope } from "../../src/core/lease-store.js";
 import { MAX_TEST_WORKERS } from "../../src/core/test-workers.js";
 import { writeBunShim } from "../helpers/bun-shim.js";
-import { makeTmp } from "../helpers/tmp.js";
+import { makeTmp, removeTree } from "../helpers/tmp.js";
 
 const RUNNER = path.resolve(import.meta.dir, "../../scripts/run-tests.ts");
 const WALL = /^tests gate: wall \d+(?:\.\d+)?s \(/m;
@@ -163,7 +163,7 @@ beforeAll(() => {
 });
 
 afterAll(() => {
-  fs.rmSync(root, { recursive: true, force: true });
+  removeTree(root);
 });
 
 describe("tests gate runner", () => {
@@ -403,7 +403,7 @@ describe("tests gate worker share", () => {
       for (const call of cappedCalls)
         expect(call).toContain(`--parallel=${MAX_TEST_WORKERS}`);
     } finally {
-      fs.rmSync(dir, { recursive: true, force: true });
+      removeTree(dir);
     }
   });
 
@@ -422,7 +422,7 @@ describe("tests gate worker share", () => {
       expect(calls[0]).not.toContain(".test.ts");
       for (const call of calls) expect(call).toContain("--parallel=5");
     } finally {
-      fs.rmSync(dir, { recursive: true, force: true });
+      removeTree(dir);
     }
   });
 
@@ -448,7 +448,7 @@ describe("tests gate worker share", () => {
         }
       }
     } finally {
-      fs.rmSync(dir, { recursive: true, force: true });
+      removeTree(dir);
     }
   });
 });

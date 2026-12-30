@@ -8,7 +8,7 @@ import {
 } from "../../scripts/doc-links.js";
 import { runLintGate } from "../../scripts/lint.js";
 import { MANIFEST } from "../../scripts/plugin-manifest.js";
-import { makeTmp, writeTmpFile } from "../helpers/tmp.js";
+import { makeTmp, removeTree, writeTmpFile } from "../helpers/tmp.js";
 import { stubTools } from "./lint-helpers.js";
 
 const PACKAGE = path.join(import.meta.dir, "..", "..");
@@ -27,7 +27,7 @@ function problems(files: Record<string, string>): DocLinkProblem[] {
   try {
     return docLinkProblems(root, path.join(root, "plugins/software-factory"));
   } finally {
-    fs.rmSync(root, { recursive: true, force: true });
+    removeTree(root);
   }
 }
 
@@ -200,7 +200,7 @@ describe("doc links in the lint gate", () => {
       expect(red.output).toContain("doc links:");
       expect(red.output).toContain("docs/pitch.md");
     } finally {
-      fs.rmSync(root, { recursive: true, force: true });
+      removeTree(root);
     }
   });
 
@@ -220,8 +220,8 @@ describe("doc links in the lint gate", () => {
       expect(red.output).toContain("doc links:");
       expect(red.output).toContain("docs/pitch.md");
     } finally {
-      fs.rmSync(tree, { recursive: true, force: true });
-      fs.rmSync(pkg, { recursive: true, force: true });
+      removeTree(tree);
+      removeTree(pkg);
     }
   });
 });

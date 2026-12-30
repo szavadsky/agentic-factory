@@ -2,7 +2,7 @@ import { describe, expect, it } from "bun:test";
 import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
-import { makeTmp } from "../helpers/tmp.js";
+import { makeTmp, removeTree } from "../helpers/tmp.js";
 
 const PKG = path.resolve(import.meta.dir, "../..");
 const GATE = path.join(PKG, "scripts", "real-names-gate.ts");
@@ -73,7 +73,7 @@ describe("real-names gate", () => {
       expect(inTest.status).toBe(1);
       expect(inTest.out).toContain("test/fake.test.ts:1");
     } finally {
-      fs.rmSync(dir, { recursive: true, force: true });
+      removeTree(dir);
     }
   });
 
@@ -107,7 +107,7 @@ describe("real-names gate", () => {
       expect(inTest.status).toBe(1);
       expect(inTest.out).toContain("test/Widget.test.tsx:1");
     } finally {
-      fs.rmSync(dir, { recursive: true, force: true });
+      removeTree(dir);
     }
   });
 });
@@ -121,7 +121,7 @@ describe("real-names gate exemptions", () => {
       });
       expect(runGate([dir]).status).toBe(0);
     } finally {
-      fs.rmSync(dir, { recursive: true, force: true });
+      removeTree(dir);
     }
   });
 });
@@ -143,7 +143,7 @@ describe("real-names gate name list", () => {
       fs.mkdirSync(path.join(dir, "src"), { recursive: true });
       expect(runGate([dir]).status).not.toBe(0);
     } finally {
-      fs.rmSync(dir, { recursive: true, force: true });
+      removeTree(dir);
     }
   });
 });
@@ -222,7 +222,7 @@ describe("real-names gate kernel config", () => {
       fs.rmSync(path.join(dir, "config/shipped.json"));
       expect(runGate([dir]).status).toBe(0);
     } finally {
-      fs.rmSync(dir, { recursive: true, force: true });
+      removeTree(dir);
     }
   });
 });

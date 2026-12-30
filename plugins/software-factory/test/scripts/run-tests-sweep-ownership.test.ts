@@ -3,12 +3,12 @@ import { spawn, spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
+import { sweepStaleScratch } from "../../scripts/run-tests-scratch.js";
 import { hostOs } from "../../src/core/os/index.js";
 import {
   SCRATCH_OWNER_FILE,
   type ScratchOwner,
 } from "../../src/core/scratch-owner.js";
-import { sweepStaleScratch } from "../../scripts/run-tests-scratch.js";
 import { currentLaunchId, newSeamId } from "../../src/core/seam-marker.js";
 import {
   reapGateProcesses,
@@ -22,7 +22,7 @@ import {
   waitDead,
   waitForPids,
 } from "../helpers/process.js";
-import { makeTmp } from "../helpers/tmp.js";
+import { makeTmp, removeTree } from "../helpers/tmp.js";
 
 const PACKAGE_DIR = path.resolve(import.meta.dir, "../..");
 const RUNNER = path.join(PACKAGE_DIR, "scripts/run-tests.ts");
@@ -92,7 +92,7 @@ describe("tests gate sweep ownership", () => {
           hostOs().killGroup(sibling.pid, "SIGKILL");
         }
         killPids(readPids(pidsFile));
-        fs.rmSync(dir, { recursive: true, force: true });
+        removeTree(dir);
       }
     },
   );
@@ -145,7 +145,7 @@ describe("tests gate sweep ownership", () => {
           // Already gone.
         }
         killPids(pids);
-        fs.rmSync(dir, { recursive: true, force: true });
+        removeTree(dir);
       }
     },
   );
@@ -176,7 +176,7 @@ describe("tests gate sweep ownership", () => {
       expect(output).toContain("seam cleanup unresolved");
       expect(fs.readFileSync(log, "utf8").trim().split("\n")).toHaveLength(1);
     } finally {
-      fs.rmSync(dir, { recursive: true, force: true });
+      removeTree(dir);
     }
   });
 
@@ -241,7 +241,7 @@ describe("tests gate sweep ownership", () => {
         expect(result.status).toBe(126);
         expect(fs.existsSync(junit)).toBe(false);
       } finally {
-        fs.rmSync(dir, { recursive: true, force: true });
+        removeTree(dir);
       }
     },
   );
@@ -286,8 +286,8 @@ describe("tests gate sweep ownership", () => {
     } finally {
       if (savedTmpdir === undefined) delete process.env.TMPDIR;
       else process.env.TMPDIR = savedTmpdir;
-      fs.rmSync(inNative, { recursive: true, force: true });
-      fs.rmSync(dir, { recursive: true, force: true });
+      removeTree(inNative);
+      removeTree(dir);
     }
   });
 });
