@@ -239,14 +239,16 @@ describe("shared-owner acquisition", () => {
       bootId: () => host.bootId(),
       pidNamespace: () => "pid:[host]",
     };
+    // Renewals run every third of the TTL; the rest is the stall a loaded host
+    // may add before one looks expired.
     const lease = await acquireLease(gateRequest("tests-gate", 1), {
       dbPath,
       os: hostProbes,
-      heartbeatTtlMs: 300,
+      heartbeatTtlMs: 1_500,
     });
     try {
       const before = readHeldExpiresAt(dbPath);
-      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 900);
+      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 2_500);
       const after = readHeldExpiresAt(dbPath);
       expect(after).toBeGreaterThan(before + 100);
       expect(after).toBeGreaterThan(Date.now());

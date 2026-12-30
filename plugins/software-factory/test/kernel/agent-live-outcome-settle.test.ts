@@ -257,7 +257,7 @@ function deliversLateOutcomeAfterTurnWait(): void {
           [RUN_WAITS_PATH_ENV]: req.waitsPath!,
         });
         try {
-          await Bun.sleep(1_500);
+          await Bun.sleep(5_500);
         } finally {
           end();
         }
@@ -272,8 +272,10 @@ function deliversLateOutcomeAfterTurnWait(): void {
         }, 50);
         return fakeTurnResult(req, { text: "live" });
       });
+      // The bound also covers turn setup, seconds on a loaded Windows runner;
+      // only the declared wait may outlast it.
       const result = await turn(runtime, root, {
-        timeouts: { responseMs: 0, noProgressMs: 0, abortMs: 1_000 },
+        timeouts: { responseMs: 0, noProgressMs: 0, abortMs: 5_000 },
       });
       expect(result.outcome?.summary).toBe("after wait");
       expect(result.record.stop).toEqual({ kind: "done" });
