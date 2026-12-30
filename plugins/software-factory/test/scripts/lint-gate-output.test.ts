@@ -1,21 +1,64 @@
-import { afterEach, beforeEach, describe, expect, it } from "bun:test";
+import { afterEach, beforeEach, describe, expect, it, spyOn } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
+import { duplicateHelperProblems } from "../../scripts/duplicate-helpers.js";
 import { assembleLintGate, runLintGate } from "../../scripts/lint.js";
 import { MANIFEST } from "../../scripts/plugin-manifest.js";
 import { removeTreeSync } from "../../src/core/fs-retry.js";
 import { GATE_OUTPUT_CAP } from "../../src/kernel/gates.js";
 import { writeStubExecutable } from "../helpers/stub-exe.js";
-import { makeTmp } from "../helpers/tmp.js";
+import { makeTmp, writeTmpFile } from "../helpers/tmp.js";
 import { stubTools } from "./lint-helpers.js";
+
+const REAL_BIOME = path.resolve(
+  import.meta.dir,
+  "..",
+  "..",
+  "node_modules",
+  ".bin",
+  "biome",
+);
+
+function writeRealBiomeShim(root: string): void {
+  const bin = path.join(root, "node_modules", ".bin");
+  writeStubExecutable(
+    bin,
+    "biome",
+    [
+      'import { spawnSync } from "node:child_process";',
+      `const real = ${JSON.stringify(REAL_BIOME)};`,
+      'const res = spawnSync(real, process.argv.slice(2), { stdio: "inherit" });',
+      "if (res.error) throw res.error;",
+      "process.exit(res.status ?? 1);",
+    ].join("\n"),
+  );
+  writeStubExecutable(bin, "knip", "process.exit(0);");
+}
+
+function writeWarningBiomeConfig(root: string): void {
+  writeTmpFile(
+    root,
+    "biome.json",
+    JSON.stringify({
+      linter: {
+        enabled: true,
+        rules: {
+          preset: "none",
+          correctness: {
+            noUnusedVariables: "warn",
+            useIsNan: "error",
+          },
+        },
+      },
+    }),
+  );
+}
 
 describe("lint gate tool output", () => {
   let root: string;
 
   function writeFixture(file: string, text: string): void {
-    const full = path.join(root, file);
-    fs.mkdirSync(path.dirname(full), { recursive: true });
-    fs.writeFileSync(full, text);
+    writeTmpFile(root, file, text);
   }
 
   beforeEach(() => {
@@ -43,7 +86,7 @@ describe("lint gate tool output", () => {
     );
     const result = runLintGate(root);
     expect(result.code).toBe(0);
-    expect(result.output.length).toBeGreaterThan(2 * 1024 * 1024);
+    expect(result.output.length).toBe(2 * 1024 * 1024);
   });
 
   it("reports each pass as it starts without entering the verdict output", () => {
@@ -60,17 +103,12 @@ describe("lint gate tool output", () => {
     const result = runLintGate(root, (label) => {
       progress.push(label);
     });
-    expect(progress).toEqual([
-      "checks",
-      "biome report",
-      "biome errors",
-      "knip",
-    ]);
+    expect(progress).toEqual(["checks", "biome", "knip"]);
     expect(result.code).toBe(0);
-    expect(result.output).not.toContain("biome report");
+    expect(result.output).not.toContain("biome");
   });
 
-  it("does not announce knip when a biome pass reds first", () => {
+  it("does not announce knip when biome reds first", () => {
     writeFixture(
       MANIFEST,
       JSON.stringify({ name: "fixture-plugin", skills: "./skills/" }),
@@ -89,48 +127,67 @@ describe("lint gate tool output", () => {
     const result = runLintGate(root, (label) => {
       progress.push(label);
     });
-    expect(progress).toEqual(["checks", "biome report", "biome errors"]);
+    expect(progress).toEqual(["checks", "biome"]);
     expect(result.code).not.toBe(0);
   });
 });
 
-describe("lint gate order", () => {
-  /**
-   * The shape the merge-checks log showed: a report whose diagnostics cap
-   * prints warnings only, and a separate error-only pass that prints the error.
-   */
-  function writeOrderFixture(root: string): void {
-    const bin = path.join(root, "node_modules", ".bin");
-    writeStubExecutable(
-      bin,
-      "biome",
-      [
-        "const args = process.argv.slice(2);",
-        'if (args.includes("--diagnostic-level=error")) {',
-        '  console.log("a000.ts:1:17 lint/complexity/noExcessiveCognitiveComplexity");',
-        "  process.exit(1);",
-        "}",
-        'console.log("a001.ts:2:3 lint/style/useConst");',
-        "process.exit(1);",
-      ].join("\n"),
-    );
-  }
+describe("lint gate single biome pass", () => {
+  it("fails on a warning-level diagnostic", () => {
+    const root = makeTmp("lint-warning-");
+    try {
+      writeRealBiomeShim(root);
+      writeWarningBiomeConfig(root);
+      writeTmpFile(
+        root,
+        "a.ts",
+        "export function check() { const unused = 1; return 0; }\n",
+      );
 
-  it("prints the error-only pass after the report, so a capped tail can hold it", () => {
+      const progress: string[] = [];
+      const result = runLintGate(root, (label) => {
+        progress.push(label);
+      });
+
+      expect(progress).toEqual(["checks", "biome"]);
+      expect(result.code).toBe(1);
+      expect(result.output).toContain("noUnusedVariables");
+    } finally {
+      removeTreeSync(root);
+    }
+  });
+
+  it("keeps an error visible at the end of a long warning report", () => {
     const root = makeTmp("lint-order-");
     try {
-      writeOrderFixture(root);
-
-      const result = runLintGate(root);
-
-      expect(result.code).toBe(1);
-      expect(result.output).toContain("useConst");
-      expect(
-        result.output.lastIndexOf("noExcessiveCognitiveComplexity"),
-      ).toBeGreaterThan(result.output.lastIndexOf("useConst"));
-      expect(result.output.slice(-GATE_OUTPUT_CAP)).toContain(
-        "noExcessiveCognitiveComplexity",
+      writeRealBiomeShim(root);
+      writeWarningBiomeConfig(root);
+      writeTmpFile(
+        root,
+        "a000.ts",
+        "export function defect(x: number) { return x === NaN; }\n",
       );
+      for (let i = 0; i < 30; i++) {
+        writeTmpFile(
+          root,
+          `b${String(i).padStart(2, "0")}.ts`,
+          `export function warn${i}() { const unused${i} = 1; return 0; }\n`,
+        );
+      }
+
+      const progress: string[] = [];
+      const result = runLintGate(root, (label) => {
+        progress.push(label);
+      });
+
+      expect(progress).toEqual(["checks", "biome"]);
+      expect(result.code).toBe(1);
+      expect(result.output.length).toBeGreaterThan(GATE_OUTPUT_CAP);
+      expect(result.output.match(/noUnusedVariables/g)?.length).toBe(30);
+      expect(result.output.lastIndexOf("useIsNan")).toBeGreaterThan(
+        result.output.lastIndexOf("noUnusedVariables"),
+      );
+      expect(result.output.slice(-GATE_OUTPUT_CAP)).toContain("useIsNan");
     } finally {
       removeTreeSync(root);
     }
@@ -145,15 +202,14 @@ describe("lint gate record", () => {
   function record(knip: number | null) {
     const red = knip === null;
     return assembleLintGate({
-      report: red ? 1 : 0,
-      errors: red ? 1 : 0,
+      biome: red ? 1 : 0,
       knip,
       toolOutput: [toolLine],
       problems: [problem],
     });
   }
   for (const [via, knip] of [
-    ["a red report", null],
+    ["a red biome pass", null],
     ["knip", 0],
   ] as const) {
     it(`keeps a custom problem in the capped tail on ${via}`, () => {
@@ -162,4 +218,58 @@ describe("lint gate record", () => {
       expect(result.output.slice(-GATE_OUTPUT_CAP)).toContain(problem);
     });
   }
+});
+
+describe("duplicate helpers", () => {
+  it("parses shipped files once, reports name drift, and ignores any allowlist file", () => {
+    const root = makeTmp("dup-helpers-");
+    try {
+      const sharedBody = [
+        "export function helperA(input: string): string {",
+        '  const trimmed = input.trim().replace(/\\s+/g, " ");',
+        '  return trimmed.length > 0 ? trimmed.toLowerCase() : "fallback-value";',
+        "}",
+      ].join("\n");
+      writeTmpFile(root, "src/a.ts", `${sharedBody}\n`);
+      writeTmpFile(root, "test/b.ts", `${sharedBody}\n`);
+      writeTmpFile(
+        root,
+        "scripts/c.ts",
+        "export function helperA(): number { return 1; }\n",
+      );
+      writeTmpFile(
+        root,
+        "test/d.ts",
+        "export function helperA(): number { return 2; }\n",
+      );
+      writeTmpFile(
+        root,
+        "config/duplicate-helpers-allowlist.json",
+        JSON.stringify([
+          'code lint: duplicated helper "helperA" in src/a.ts and test/b.ts (same body)',
+        ]),
+      );
+
+      const reads = spyOn(fs, "readFileSync");
+      let problems: string[];
+      let srcAReads: number;
+      try {
+        problems = duplicateHelperProblems(root);
+        srcAReads = reads.mock.calls.filter(
+          ([file]) =>
+            typeof file === "string" && file.endsWith(path.join("src", "a.ts")),
+        ).length;
+      } finally {
+        reads.mockRestore();
+      }
+
+      expect(srcAReads).toBe(1);
+      expect(problems).toEqual([
+        'code lint: duplicated helper "helperA" in src/a.ts and test/b.ts (same body)',
+        'code lint: duplicated helper name "helperA" in src/a.ts and scripts/c.ts (same name)',
+      ]);
+    } finally {
+      removeTreeSync(root);
+    }
+  });
 });

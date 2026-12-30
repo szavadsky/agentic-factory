@@ -124,7 +124,6 @@ describe("packRelease", () => {
 
     const forbiddenNames = new Set([
       "file-size-allowlist.json",
-      "duplicate-helpers-allowlist.json",
       "test-suites.json",
       "test-quarantine.json",
       "real-names.json",
