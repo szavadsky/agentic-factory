@@ -3,11 +3,12 @@ import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import {
-  packRelease,
   type PackReleaseResult,
+  packRelease,
 } from "../../scripts/pack-release.js";
 import { repoTargetProblems } from "../../scripts/pack-release-files.js";
 import { MANIFEST } from "../../scripts/plugin-manifest.js";
+import { removeFileSync } from "../../src/core/fs-retry.js";
 import { makeTmp, writeTmpFile } from "../helpers/tmp.js";
 import { validRunConfig } from "../helpers/validate.js";
 
@@ -170,7 +171,7 @@ describe("packRelease", () => {
 
     // Removing a shipped prompt must break the render: the pack's own tree is
     // read, not a source checkout that happens to exist on this machine.
-    fs.rmSync(
+    removeFileSync(
       path.join(packRoot, "prompts", "top", "initial", "implementer.md"),
     );
     const missing = run(

@@ -1,6 +1,7 @@
 import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
+import { removeTreeSync } from "../../src/core/fs-retry.js";
 import {
   FakeHarness,
   fakeTurnIdentity,
@@ -12,6 +13,7 @@ import { spikeReportPath } from "../../src/kernel/spike-report.js";
 import type { KernelRuntime } from "../../src/kernel/types.js";
 import { noBound } from "../helpers/consult-bound.js";
 import { cause, task } from "./helpers.js";
+import { promptWithFolder } from "./launch-folder-helpers.js";
 import {
   cleanupFlowRepo,
   makeRuntime,
@@ -24,7 +26,6 @@ import {
 import { runDispatchScenario } from "./scenario-helpers.js";
 import { writeHold } from "./steer-helpers.js";
 import { blocked, outcome } from "./test-env.js";
-import { promptWithFolder } from "./launch-folder-helpers.js";
 
 const PLAN = "# Plan\n\n## alpha\nDo alpha.\n";
 
@@ -325,7 +326,7 @@ function registerDispatchPassSignalsPart7(): void {
       // timer sees the breakage while the turn is still in flight.
       harness.script(
         async (req, ctx) => {
-          fs.rmSync(inbox, { recursive: true, force: true });
+          removeTreeSync(inbox);
           fs.writeFileSync(inbox, "not a mailbox\n", "utf8");
           await new Promise((resolve) => setTimeout(resolve, 200));
           fs.writeFileSync(path.join(req.cwd!, "alpha.txt"), "alpha\n", "utf8");

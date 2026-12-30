@@ -3,17 +3,18 @@ import { spawn } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { removeTreeSync } from "../../src/core/fs-retry.js";
+import { setLaunchScratchRoot } from "../../src/core/launch-scratch.js";
 import { ConsoleReportChannel } from "../../src/core/os/console-report.js";
+import { hostOs } from "../../src/core/os/index.js";
 import type { ConsoleSpec } from "../../src/core/os/types.js";
+import { resolveWindowsShell, windowsOs } from "../../src/core/os/windows.js";
 import { windowsCommand } from "../../src/core/os/windows-command.js";
 import {
   resolveExecutable,
   spawnFailure,
 } from "../../src/core/os/windows-spawn.js";
-import { resolveWindowsShell, windowsOs } from "../../src/core/os/windows.js";
-import { setLaunchScratchRoot } from "../../src/core/launch-scratch.js";
 import { runProcess } from "../../src/core/proc.js";
-import { hostOs } from "../../src/core/os/index.js";
 import { makeTmp } from "../helpers/tmp.js";
 import { primitives } from "./os-test-helpers.js";
 
@@ -171,7 +172,7 @@ describe("Windows console report scratch root", () => {
     } finally {
       setLaunchScratchRoot(undefined);
       if (underRoot !== undefined) {
-        fs.rmSync(underRoot, { recursive: true, force: true });
+        removeTreeSync(underRoot);
       }
     }
     const spec = driver.consoleSpec("tool.exe", ["--rpc"]);
@@ -179,7 +180,7 @@ describe("Windows console report scratch root", () => {
     try {
       expect(path.resolve(path.dirname(dir))).toBe(path.resolve(os.tmpdir()));
     } finally {
-      fs.rmSync(dir, { recursive: true, force: true });
+      removeTreeSync(dir);
     }
   });
 });
@@ -244,10 +245,7 @@ describe.skipIf(process.platform !== "win32")("Windows .cmd launchers", () => {
       expect(report?.resolveExit().code).toBe(0);
     } finally {
       if (spec.reportPath !== undefined) {
-        fs.rmSync(path.dirname(spec.reportPath), {
-          recursive: true,
-          force: true,
-        });
+        removeTreeSync(path.dirname(spec.reportPath));
       }
     }
 
@@ -309,10 +307,7 @@ describe.skipIf(process.platform !== "win32")("Windows .cmd launchers", () => {
       expect(channel?.startError()).toMatch(/line break or NUL/);
     } finally {
       if (spec.reportPath !== undefined) {
-        fs.rmSync(path.dirname(spec.reportPath), {
-          recursive: true,
-          force: true,
-        });
+        removeTreeSync(path.dirname(spec.reportPath));
       }
     }
 
@@ -360,10 +355,7 @@ describe.skipIf(process.platform !== "win32")("Windows .cmd launchers", () => {
       expect(exit?.note).toContain(missing);
     } finally {
       if (spec.reportPath !== undefined) {
-        fs.rmSync(path.dirname(spec.reportPath), {
-          recursive: true,
-          force: true,
-        });
+        removeTreeSync(path.dirname(spec.reportPath));
       }
     }
   }, 60_000);

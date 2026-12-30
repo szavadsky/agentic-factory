@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it } from "bun:test";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { removeTreeSync } from "../../src/core/fs-retry.js";
 import { sampleMachineResources } from "../../src/core/lease-resources.js";
 import {
   acquireLease,
@@ -13,10 +14,10 @@ import {
 } from "../../src/core/lease-store.js";
 import { repoConfigSchema } from "../../src/kernel/config/repo-schema.js";
 import { derive } from "../../src/kernel/derive.js";
-import { statusSchema } from "../../src/kernel/status-schema.js";
 import { buildStatus } from "../../src/kernel/status.js";
-import { makeSnapshot } from "../helpers/resource-fixtures.js";
+import { statusSchema } from "../../src/kernel/status-schema.js";
 import { waitForCondition } from "../helpers/process.js";
+import { makeSnapshot } from "../helpers/resource-fixtures.js";
 
 const tempDirs: string[] = [];
 
@@ -44,7 +45,7 @@ const waitForWaiter = (dbPath: string, name?: string, withReason = false) =>
 afterEach(() => {
   while (tempDirs.length > 0) {
     const dir = tempDirs.pop()!;
-    fs.rmSync(dir, { recursive: true, force: true });
+    removeTreeSync(dir);
   }
 });
 

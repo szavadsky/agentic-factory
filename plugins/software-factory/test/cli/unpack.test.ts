@@ -1,8 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
-import { validateFile } from "../../src/cli/commands.js";
 import { shippedEntries } from "../../src/cli/commands/unpack.js";
+import { validateFile } from "../../src/cli/commands.js";
+import { removeTreeSync } from "../../src/core/fs-retry.js";
 import { loadConfigs, resolveLaunchTarget } from "../../src/kernel/config.js";
 import { dryRunPrompts } from "../../src/kernel/prompt-dry-run.js";
 import { makeTmp } from "../helpers/tmp.js";
@@ -18,7 +19,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
-  for (const root of roots) fs.rmSync(root, { recursive: true, force: true });
+  for (const root of roots) removeTreeSync(root);
 });
 
 function at(root: string, relative: string): string {

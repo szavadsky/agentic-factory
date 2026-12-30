@@ -2,6 +2,7 @@ import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { removeTreeSync } from "../../src/core/fs-retry.js";
 import {
   LEASE_PRIORITY_ENV,
   resolveLeasePriority,
@@ -21,18 +22,22 @@ import { derive } from "../../src/kernel/derive.js";
 import { runDispatch } from "../../src/kernel/dispatch.js";
 import { gateLeaseRequest } from "../../src/kernel/gate-lease-request.js";
 import { GateLeaseWaitError } from "../../src/kernel/gate-lease-wait-error.js";
-import { gateCpuShare, gateCpusEnv } from "../../src/kernel/gates-cpus.js";
 import {
   isInfraCheck,
   runDeclaredGate,
   runGates,
 } from "../../src/kernel/gates.js";
+import { gateCpuShare, gateCpusEnv } from "../../src/kernel/gates-cpus.js";
 import { taskLeasePriority } from "../../src/kernel/next.js";
 import type {
   ConfigBundle,
   GateConfig,
   KernelRuntime,
 } from "../../src/kernel/types.js";
+import { noBound } from "../helpers/consult-bound.js";
+import { waitFor, withLeaseDb } from "../helpers/lease-process.js";
+import { makeTmp } from "../helpers/tmp.js";
+import { task } from "./helpers.js";
 import {
   cleanupFlowRepo,
   makeRuntime as makeFlowRuntime,
@@ -40,12 +45,8 @@ import {
   whenTurn,
   writeTask,
 } from "./s2-helpers.js";
-import { waitFor, withLeaseDb } from "../helpers/lease-process.js";
-import { noBound } from "../helpers/consult-bound.js";
-import { task } from "./helpers.js";
 import { oneStepFlow } from "./semaphores-helpers.js";
 import { outcome } from "./test-env.js";
-import { makeTmp } from "../helpers/tmp.js";
 
 function makeConfigs(
   gates: GateConfig[],
@@ -153,7 +154,7 @@ async function holdsOneGateLease(options: {
       expect(readLeaseStoreStatus({ dbPath }).holds).toHaveLength(0);
     });
   } finally {
-    fs.rmSync(root, { recursive: true, force: true });
+    removeTreeSync(root);
   }
 }
 
@@ -189,7 +190,7 @@ describe("gate lease requests", () => {
       expect(request?.minimum).toEqual({ cores: 2 });
       expect(gateLeaseRequest(configs, root, "missing")).toBeUndefined();
     } finally {
-      fs.rmSync(root, { recursive: true, force: true });
+      removeTreeSync(root);
     }
   });
 
@@ -285,7 +286,7 @@ describe("gate lease requests", () => {
       expect(checks[0]?.summary).toContain("cannot be met");
       expect(checks[1]?.ok).toBe(true);
     } finally {
-      fs.rmSync(root, { recursive: true, force: true });
+      removeTreeSync(root);
     }
   });
 
@@ -320,7 +321,7 @@ describe("gate lease requests", () => {
         "timed out after 150ms ()",
       );
     } finally {
-      fs.rmSync(root, { recursive: true, force: true });
+      removeTreeSync(root);
     }
   });
 
@@ -398,7 +399,7 @@ describe("gate lease requests", () => {
         expect(process.exitCode).toBe(previousExitCode);
       });
     } finally {
-      fs.rmSync(root, { recursive: true, force: true });
+      removeTreeSync(root);
     }
   }, 30_000);
 
@@ -460,7 +461,7 @@ describe("gate lease requests", () => {
       );
     } finally {
       cleanupFlowRepo(repo);
-      fs.rmSync(outDir, { recursive: true, force: true });
+      removeTreeSync(outDir);
     }
   });
 });

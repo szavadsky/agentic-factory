@@ -1,12 +1,13 @@
 import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
-import { makeTmp } from "../helpers/tmp.js";
+import { removeTreeSync } from "../../src/core/fs-retry.js";
 import {
   formatFailingChecks,
   gateSignatures,
   runGates,
 } from "../../src/kernel/gates.js";
+import { makeTmp } from "../helpers/tmp.js";
 import { runtimeWith } from "./helpers.js";
 
 /** A Biome SARIF log: format errors in two files, mirroring biome format output. */
@@ -94,7 +95,7 @@ describe("a SARIF format gate", () => {
       expect(formatted).toContain("src/b.ts");
       expect(fs.existsSync(path.join(root, "reports/sarif.json"))).toBe(false);
     } finally {
-      fs.rmSync(root, { recursive: true, force: true });
+      removeTreeSync(root);
     }
   });
 
@@ -132,7 +133,7 @@ describe("a SARIF format gate", () => {
       expect(deniedRun!.details).not.toHaveProperty("findings");
       expect([...gateSignatures(deniedRun!)]).toEqual([]);
     } finally {
-      fs.rmSync(root, { recursive: true, force: true });
+      removeTreeSync(root);
     }
   });
 });

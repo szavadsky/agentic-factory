@@ -2,13 +2,14 @@ import { afterAll, beforeAll, describe, expect, it } from "bun:test";
 import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
-import type { CheckResult } from "../../src/core/checks/types.js";
+import { exportPathRewriter, producerDiagnostic } from "../../scripts/gates.js";
 import { parseSarifLog, sarifFindings } from "../../src/core/checks/sarif.js";
+import type { CheckResult } from "../../src/core/checks/types.js";
+import { removeTreeSync } from "../../src/core/fs-retry.js";
 import { hostOs } from "../../src/core/os/index.js";
 import { preexistingRed } from "../../src/kernel/baseline.js";
 import { capGateOutput, newGateFailures } from "../../src/kernel/gates.js";
 import { makeTmp } from "../helpers/tmp.js";
-import { exportPathRewriter, producerDiagnostic } from "../../scripts/gates.js";
 import { createTmpRepo } from "../helpers/tmp-repo.js";
 
 const PACKAGE_ROOT = path.join(import.meta.dir, "..", "..");
@@ -120,7 +121,7 @@ beforeAll(() => {
 });
 
 afterAll(() => {
-  fs.rmSync(fixture.root, { recursive: true, force: true });
+  removeTreeSync(fixture.root);
 });
 
 describe("package-only export gate", () => {
@@ -239,7 +240,7 @@ function registerPackageOnlyExportGatePart3(): void {
       );
       expect(honored.status).toBe(0);
     } finally {
-      fs.rmSync(root, { recursive: true, force: true });
+      removeTreeSync(root);
     }
   });
 }
@@ -297,7 +298,7 @@ function registerPackageOnlyExportGatePart4(): void {
       expect(honored.status).toBe(0);
       expect(honored.stdout).toContain(`tree-root:${elsewhere}`);
     } finally {
-      fs.rmSync(root, { recursive: true, force: true });
+      removeTreeSync(root);
     }
   });
 }
@@ -411,7 +412,7 @@ function registerPackageOnlyExportGatePart6(): void {
         ),
       ).toEqual([]);
     } finally {
-      fs.rmSync(root, { recursive: true, force: true });
+      removeTreeSync(root);
     }
   });
 
@@ -460,7 +461,7 @@ function registerPackageOnlyExportGatePart6(): void {
       ]);
       expect(findings.map((finding) => finding.file)).toEqual(["src/bad.ts"]);
     } finally {
-      fs.rmSync(root, { recursive: true, force: true });
+      removeTreeSync(root);
     }
   });
 
@@ -481,7 +482,7 @@ function registerPackageOnlyExportGatePart6(): void {
       expect(exported).not.toContain("factory-gates.");
       expect(cleanup).toContain("could not remove .:");
     } finally {
-      fs.rmSync(root, { recursive: true, force: true });
+      removeTreeSync(root);
     }
   });
 }

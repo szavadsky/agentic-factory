@@ -2,23 +2,24 @@
 
 import fs from "node:fs";
 import path from "node:path";
-import { makeTmp } from "../helpers/tmp.js";
 import yaml from "yaml";
+import { removeTreeSync } from "../../src/core/fs-retry.js";
+import { derive } from "../../src/kernel/derive.js";
 import type {
   GoalMetrics,
   IterationMetrics,
   SteerLatency,
 } from "../../src/kernel/metrics.js";
-import { derive } from "../../src/kernel/derive.js";
 import { writeMetrics } from "../../src/kernel/metrics.js";
 import { createFolderStore } from "../../src/kernel/store.js";
 import { writeIterationSummary } from "../../src/kernel/summary.js";
 import type {
   CauseKind,
-  StepRecord,
   SteerRoute,
+  StepRecord,
   TaskFile,
 } from "../../src/kernel/types.js";
+import { makeTmp } from "../helpers/tmp.js";
 import { rec, script, task } from "./helpers.js";
 
 interface FixturePark {
@@ -214,7 +215,7 @@ async function withFixtureStore<T>(
     for (const file of tasks) await store.tasks.write(file);
     return await run(store);
   } finally {
-    fs.rmSync(root, { recursive: true, force: true });
+    removeTreeSync(root);
   }
 }
 

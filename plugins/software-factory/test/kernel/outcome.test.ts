@@ -1,6 +1,7 @@
 import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
+import { removeTreeSync } from "../../src/core/fs-retry.js";
 import {
   citableDebtIds,
   expectationForStep,
@@ -123,7 +124,7 @@ function registerOutcomeDeliveryPart2(): void {
     );
     expect(delivered?.source).toBe("file");
     expect(delivered?.outcome.summary).toBe("file");
-    fs.rmSync(dir, { recursive: true, force: true });
+    removeTreeSync(dir);
   });
 }
 
@@ -136,7 +137,7 @@ function registerOutcomeDeliveryPart3(): void {
     fs.writeFileSync(file, "status: not-a-status\n");
     expect(readDeliveredOutcome(file, message)?.outcome.summary).toBe("fence");
     expect(fencedOutcome("no block")).toBeNull();
-    fs.rmSync(dir, { recursive: true, force: true });
+    removeTreeSync(dir);
   });
 
   it("enforces the per-step contract", () => {

@@ -6,15 +6,16 @@
 import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
+import { removeTreeSync } from "../../src/core/fs-retry.js";
 import { classifyProcess } from "../../src/harness/acpx/turn/attempts.js";
 import { waitDead, waitForPids } from "../helpers/process.js";
 import { makeTmp } from "../helpers/tmp.js";
 import {
-  SILENT_SCRIPT,
-  SURVIVOR_SCRIPT,
   kill,
   orphanedStdioScript,
   runScript,
+  SILENT_SCRIPT,
+  SURVIVOR_SCRIPT,
 } from "./acpx-turn-liveness-fixtures.js";
 
 function silentTurn(): void {
@@ -43,7 +44,7 @@ function silentTurn(): void {
       // The abort wall is the only meaningful clock: reaping may trail it on a slow host.
       expect(Date.now() - started).toBeLessThan(timeouts.abortMs);
     } finally {
-      fs.rmSync(dir, { recursive: true, force: true });
+      removeTreeSync(dir);
     }
   });
 }
@@ -70,7 +71,7 @@ function streamedProgress(): void {
       expect(result.code).toBe(0);
       expect(Date.now() - started).toBeLessThan(timeouts.abortMs);
     } finally {
-      fs.rmSync(dir, { recursive: true, force: true });
+      removeTreeSync(dir);
     }
   });
 }
@@ -123,7 +124,7 @@ setInterval(() => {
       expect(result.timedOut).toBe(true);
       expect(result.timeoutTier).toBe("no-progress");
     } finally {
-      fs.rmSync(dir, { recursive: true, force: true });
+      removeTreeSync(dir);
     }
   });
 
@@ -159,7 +160,7 @@ for (let tick = 0; tick < 20; tick += 1) {
       expect(result.timedOut).toBe(false);
       expect(result.code).toBe(0);
     } finally {
-      fs.rmSync(dir, { recursive: true, force: true });
+      removeTreeSync(dir);
     }
   });
 }
@@ -230,7 +231,7 @@ setTimeout(() => {
       expect(result.code).toBe(0);
       expect(Date.now() - started).toBeGreaterThanOrEqual(1800);
     } finally {
-      fs.rmSync(dir, { recursive: true, force: true });
+      removeTreeSync(dir);
     }
   });
 
@@ -272,7 +273,7 @@ setInterval(() => {}, 1_000);
       expect(elapsed).toBeGreaterThanOrEqual(800);
       expect(elapsed).toBeLessThan(15_000);
     } finally {
-      fs.rmSync(dir, { recursive: true, force: true });
+      removeTreeSync(dir);
     }
   });
 
@@ -328,7 +329,7 @@ child.on("exit", () => {
       expect(result.code).toBe(0);
       expect(Date.now() - started).toBeGreaterThanOrEqual(1_000);
     } finally {
-      fs.rmSync(dir, { recursive: true, force: true });
+      removeTreeSync(dir);
     }
   });
 
@@ -371,7 +372,7 @@ setInterval(() => {}, 1_000);
       expect(result.timedOut).toBe(true);
       expect(result.timeoutTier).toBe("abort");
     } finally {
-      fs.rmSync(dir, { recursive: true, force: true });
+      removeTreeSync(dir);
     }
   });
 }
@@ -438,7 +439,7 @@ function externalKill(): void {
       kill(survivorPid);
       kill(cliPid);
       kill(leaderPid);
-      fs.rmSync(dir, { recursive: true, force: true });
+      removeTreeSync(dir);
     }
   });
 }
@@ -473,7 +474,7 @@ function normalExitSurvivor(): void {
       expect(await waitDead([survivorPid])).toEqual([]);
     } finally {
       kill(survivorPid);
-      fs.rmSync(dir, { recursive: true, force: true });
+      removeTreeSync(dir);
     }
   });
 }

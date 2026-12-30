@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it } from "bun:test";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { removeTreeSync } from "../../src/core/fs-retry.js";
 import { reviewAnswerFindings } from "../../src/kernel/review-coverage.js";
 import type { ArchitectureFlowStep, Outcome } from "../../src/kernel/types.js";
 
@@ -23,7 +24,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
-  fs.rmSync(root, { recursive: true, force: true });
+  removeTreeSync(root);
 });
 
 /** A goal with one iteration's pack and the reviews it points at. */

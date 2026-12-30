@@ -2,11 +2,12 @@
 
 import fs from "node:fs";
 import path from "node:path";
+import { writeTextAtomic } from "../../core/atomic-write.js";
 import { FILE_READ_CONCURRENCY, mapBounded } from "../../core/concurrency.js";
 import { isENOENT } from "../../core/fs.js";
+import { renameWithRetry } from "../../core/fs-retry.js";
 import { AsyncMutex } from "../../core/mutex.js";
 import { hostOs } from "../../core/os/index.js";
-import { writeTextAtomic } from "../../core/atomic-write.js";
 import { makeCause } from "../cause.js";
 import {
   absorbOtherWrites,
@@ -146,7 +147,7 @@ export class FolderTaskStore extends FolderRecordStore {
       target = path.join(dir, `${stem}-${copy}.md`);
     }
     try {
-      await fs.promises.rename(path.join(this.tasksDir, name), target);
+      await renameWithRetry(path.join(this.tasksDir, name), target);
     } catch (err) {
       // A concurrent listing already quarantined it; nothing left to report.
       if (isENOENT(err)) return;

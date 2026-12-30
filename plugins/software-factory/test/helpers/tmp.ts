@@ -1,7 +1,12 @@
+import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { spawnSync } from "node:child_process";
+import {
+  isTransientFsError,
+  removeTreeSync,
+  renameSyncWithRetry,
+} from "../../src/core/fs-retry.js";
 import { hostOs } from "../../src/core/os/index.js";
 import { stampScratchOwner } from "../../src/core/scratch-owner.js";
 import { removeAtFileEnd } from "../setup/tmp-cleanup.js";
@@ -55,7 +60,7 @@ export function writeTmpFile(base: string, rel: string, content: string): void {
  */
 export function makeTmp(prefix: string): string {
   const dir = fs.mkdtempSync(path.join(tmpBase(), prefix));
-  removeAtFileEnd(() => removeTree(dir));
+  removeAtFileEnd(() => disposeTree(dir));
   stampScratchOwner(dir);
   return dir;
 }
@@ -67,102 +72,61 @@ export function makeTmp(prefix: string): string {
  */
 export function makeTmpPath(prefix: string): string {
   const dir = fs.mkdtempSync(path.join(tmpBase(), prefix));
-  removeAtFileEnd(() => removeTree(dir));
+  removeAtFileEnd(() => disposeTree(dir));
   fs.rmdirSync(dir);
   return dir;
 }
 
-/**
- * Best-effort chmod of a tree: directories 0o700, files 0o600. Git loose
- * objects are read-only, and Windows refuses to delete read-only files.
- * Per-path errors are ignored so one stubborn path does not skip the rest.
- */
-function chmodTreeWritable(dir: string): void {
+/** Names the children still alive under a removal failure. */
+function noteLiveChildren(error: unknown): void {
+  if (!(error instanceof Error)) return;
   try {
-    fs.chmodSync(dir, 0o700);
-  } catch {
-    // Ignore: other paths in the tree may still be removable.
-  }
-  let entries: fs.Dirent[];
-  try {
-    entries = fs.readdirSync(dir, { withFileTypes: true });
-  } catch {
-    return;
-  }
-  for (const entry of entries) {
-    const entryPath = path.join(dir, entry.name);
-    try {
-      if (entry.isDirectory()) {
-        chmodTreeWritable(entryPath);
-      } else if (entry.isFile()) {
-        fs.chmodSync(entryPath, 0o600);
-      }
-    } catch {
-      // Ignore per-path errors.
+    const children = (hostOs().processes() ?? [])
+      .filter((proc) => proc.ppid === process.pid)
+      .map((proc) => `${proc.pid}@${proc.startedAt}`);
+    if (children.length > 0) {
+      error.message += `; still-live direct children: ${children.join(", ")}`;
     }
+  } catch {
+    // Ignore: the original removal error is the failure to surface.
   }
 }
 
+/** Renames a still-locked root out of the way; false when it cannot. */
+function moveAside(dir: string): boolean {
+  const staleDir = `${dir}.stale-${process.pid}-${Date.now()}`;
+  try {
+    renameSyncWithRetry(dir, staleDir);
+  } catch {
+    return false;
+  }
+  try {
+    removeTreeSync(staleDir, 1);
+  } catch {
+    // The contents are already gone; only the locked root shell may remain,
+    // which temp sweeps and ephemeral CI runners reclaim.
+  }
+  return true;
+}
+
 /**
- * Removes a temp tree whose child may still hold a handle. Windows can hold
- * a killed child's directory handle for several seconds after its exit, so a
- * cleanup racing that release retries instead of failing the test. On the
- * first retry it also chmods the tree writable (see above).
+ * Disposes of a test's temp tree. The removal and its retry are the shared
+ * ones; only the give-up is a test's own: a root still held past the bound is
+ * moved aside, or left if empty, rather than failing the test.
  */
-export function removeTree(dir: string): void {
-  const deadline = performance.now() + 10_000;
-  let chmodAttempted = false;
-  for (;;) {
+export function disposeTree(dir: string): void {
+  try {
+    removeTreeSync(dir);
+  } catch (error) {
+    if (!isTransientFsError(error)) throw error;
+    noteLiveChildren(error);
+    if (moveAside(dir)) return;
     try {
-      fs.rmSync(dir, { recursive: true, force: true });
-      return;
-    } catch (error) {
-      const code = (error as NodeJS.ErrnoException).code;
-      if (code !== "EPERM" && code !== "EBUSY") throw error;
-      if (performance.now() >= deadline) {
-        try {
-          if (error instanceof Error) {
-            const children = (hostOs().processes() ?? [])
-              .filter((proc) => proc.ppid === process.pid)
-              .map((proc) => `${proc.pid}@${proc.startedAt}`);
-            if (children.length > 0) {
-              error.message += `; still-live direct children: ${children.join(", ")}`;
-            }
-          }
-        } catch {
-          // Ignore: the original removal error is the failure to surface.
-        }
-        const staleDir = `${dir}.stale-${process.pid}-${Date.now()}`;
-        let renamed = false;
-        try {
-          fs.renameSync(dir, staleDir);
-          renamed = true;
-        } catch {
-          // Ignore: fall through to throw the original error unchanged.
-        }
-        if (!renamed) {
-          try {
-            if (fs.readdirSync(dir).length === 0) return;
-          } catch {
-            // Ignore: fall through to throw the original error unchanged.
-          }
-          throw error;
-        }
-        try {
-          fs.rmSync(staleDir, { recursive: true, force: true });
-        } catch {
-          // Ignore: the contents are already gone; only the locked root
-          // shell may remain, which temp sweeps and ephemeral CI runners
-          // reclaim.
-        }
-        return;
-      }
-      if (!chmodAttempted) {
-        chmodAttempted = true;
-        chmodTreeWritable(dir);
-      }
-      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 50);
+      if (fs.readdirSync(dir).length === 0) return;
+    } catch {
+      // Fall through to the original error.
     }
+    throw error;
   }
 }
 
@@ -279,7 +243,7 @@ export function removeStubTree(dir: string): void {
     }
   }
 
-  removeTree(dir);
+  disposeTree(dir);
 }
 
 export function tempPoolPaths(): { sessionsDir: string; goalDir: string } {

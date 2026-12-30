@@ -9,7 +9,9 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import yaml from "yaml";
+import { treeFile } from "../../scripts/tree-file.js";
 import { dispatch } from "../../src/cli/dispatch.js";
+import { removeTreeSync } from "../../src/core/fs-retry.js";
 import {
   FakeHarness,
   type FakeTurnHandler,
@@ -20,11 +22,10 @@ import { loadProcessConfig } from "../../src/kernel/config.js";
 import { parseDeliveryStatus } from "../../src/kernel/delivery-status.js";
 import type { StepRecord } from "../../src/kernel/types.js";
 import { testPriceSource } from "../helpers/price-source.js";
-import { treeFile } from "../../scripts/tree-file.js";
 import { createTmpRepo, type TmpRepo } from "../helpers/tmp-repo.js";
 import { pmScopeOf } from "../kernel/e2e-helpers.js";
-import { outcome } from "../kernel/test-env.js";
 import { scriptKernelRoleFallbacks } from "../kernel/fake-defaults.js";
+import { outcome } from "../kernel/test-env.js";
 import { captured } from "./capture-helpers.js";
 import { writeTbdDeliveryStatus } from "./self-improve-launch.js";
 
@@ -155,7 +156,7 @@ function externalRunLayer(): RunLayer {
   fs.writeFileSync(file, proofRunYaml(dir), "utf8");
   return {
     file,
-    cleanup: () => fs.rmSync(dir, { recursive: true, force: true }),
+    cleanup: () => removeTreeSync(dir),
   };
 }
 

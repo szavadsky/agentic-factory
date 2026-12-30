@@ -6,6 +6,7 @@
  * behind the gate's wall line.
  */
 import fs from "node:fs";
+import { removeFileSync } from "../src/core/fs-retry.js";
 import { HOST_SPEED_SLOWDOWN_ENV } from "../src/core/host-speed.js";
 import { runProcess } from "../src/core/proc.js";
 import {
@@ -23,13 +24,13 @@ import { normalizeTestFile } from "../src/core/test-durations.js";
 import type { CapturedGroup } from "../src/core/types.js";
 import { TESTS_GATE_RUNNER_ENV } from "./gate-lease-env.js";
 import { testEnvSet } from "./run-tests-env.js";
-import { retryBudgetMsFor } from "./run-tests-wall.js";
 import type {
   BunRunContext,
   BunRunResult,
   RetryRunOptions,
   RetryRunResult,
 } from "./run-tests-run-types.js";
+import { retryBudgetMsFor } from "./run-tests-wall.js";
 
 /**
  * Per-case timeout for a package without its own. This package's preload
@@ -210,7 +211,7 @@ export async function runBunTest(
 export async function runTimeoutRetry(
   options: RetryRunOptions,
 ): Promise<RetryRunResult> {
-  fs.rmSync(options.reportPath, { force: true });
+  removeFileSync(options.reportPath);
   const budgetMs = retryBudgetMsFor(options.remainingMs);
   const retryBudgetSec = budgetMs / 1000;
   const result = await runBunTest(

@@ -3,12 +3,13 @@ import fs from "node:fs";
 import path from "node:path";
 import { hostOs } from "../src/core/os/index.js";
 import { gateTreeRoot } from "../src/kernel/gate-roots.js";
-import { siblingPromptsDir } from "../src/kernel/prompt-contract-config.js";
 import { promptContractProblems } from "../src/kernel/prompt-contract.js";
+import { siblingPromptsDir } from "../src/kernel/prompt-contract-config.js";
 import { bootstrapRunProblems } from "./bootstrap-run-lint.js";
 import { ciWorkflowProblems } from "./ci-workflow-lint.js";
 import { checkDocLinks } from "./doc-links.js";
 import { duplicateHelperProblems } from "./duplicate-helpers.js";
+import { fsRetryLintProblems } from "./fs-retry-lint.js";
 import { interfaceLintProblems } from "./interface-lint.js";
 import { MANIFEST, pluginManifestProblems } from "./plugin-manifest.js";
 import { releaseCheckProblems } from "./release-check.js";
@@ -55,6 +56,7 @@ export function lintGateProblems(root: string): string[] {
   return [
     ...promptContractProblems(root, bareExportSiblingDir(root, treeRoot)),
     ...duplicateHelperProblems(root),
+    ...fsRetryLintProblems(root),
     ...interfaceLintProblems(root),
     ...pluginManifestProblems(root),
     ...shellLintProblems(treeRoot),

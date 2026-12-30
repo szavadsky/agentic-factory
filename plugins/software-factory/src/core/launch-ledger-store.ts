@@ -11,6 +11,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { writeTextSync } from "./atomic-write.js";
 import { isENOENT } from "./fs.js";
+import { retryFsSync } from "./fs-retry.js";
 import type { LaunchLedgerEntry } from "./launch-ledger-types.js";
 import { hostOs } from "./os/index.js";
 import type { OsProcess } from "./os/types.js";
@@ -291,7 +292,7 @@ function readLedgerTolerant(
 /** Removes the ledger file; a missing ledger is already clear. */
 export function clearLaunchLedger(ledgerFile: string): void {
   try {
-    fs.unlinkSync(ledgerFile);
+    retryFsSync(() => fs.unlinkSync(ledgerFile));
   } catch {
     // Already gone.
   }

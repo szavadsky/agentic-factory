@@ -10,6 +10,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { writeTextAtomic } from "../core/atomic-write.js";
 import { isENOENT } from "../core/fs.js";
+import { removeFile } from "../core/fs-retry.js";
 import {
   appendExcludeLine,
   hasExcludeLine,
@@ -178,6 +179,6 @@ export async function removeInstalled(
     current !== undefined &&
     installed?.includes(installHash(current)) &&
     !(await isGitTracked(cwd, relative));
-  if (owned) await fs.promises.rm(target, { force: true });
+  if (owned) await removeFile(target);
   await writeTextAtomic(recordFile, "");
 }

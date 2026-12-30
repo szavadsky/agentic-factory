@@ -1,8 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
-import { promptContractProblems } from "../../src/kernel/prompt-contract.js";
+import { removeTreeSync } from "../../src/core/fs-retry.js";
 import { fieldDescriptionsFromLibrary } from "../../src/kernel/field-descriptions.js";
+import { promptContractProblems } from "../../src/kernel/prompt-contract.js";
 import { loadPromptLibrary, loadPrompts } from "../../src/kernel/prompts.js";
 import type { ProcessConfig, RunConfig } from "../../src/kernel/types.js";
 import { makeTmp } from "../helpers/tmp.js";
@@ -15,7 +16,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
-  fs.rmSync(root, { recursive: true, force: true });
+  removeTreeSync(root);
 });
 
 function writeUnder(base: string, relative: string, text: string): void {

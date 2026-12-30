@@ -2,6 +2,7 @@ import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { removeTreeSync } from "../../src/core/fs-retry.js";
 import { packageRoot } from "../../src/core/package-root.js";
 import { resolveRawAgentArgv } from "../../src/harness/acpx/command.js";
 import { AcpxHarness } from "../../src/harness/acpx/harness.js";
@@ -45,7 +46,7 @@ describe("acpx env expansion", () => {
       expect(expandAcpxEnv(unchanged, cwd)).toBe(unchanged);
       expect(expandAcpxEnv(undefined, cwd)).toBeUndefined();
     } finally {
-      fs.rmSync(cwd, { recursive: true, force: true });
+      removeTreeSync(cwd);
     }
   });
 
@@ -76,7 +77,7 @@ describe("acpx env expansion", () => {
         ),
       ).toEqual({ [LIST_VAR]: ["/configured", "/added"].join(path.delimiter) });
     } finally {
-      fs.rmSync(cwd, { recursive: true, force: true });
+      removeTreeSync(cwd);
     }
   });
 
@@ -174,7 +175,7 @@ describe("acpx env expansion", () => {
         }),
       ).toEqual({ [LIST_VAR]: "/added" });
     } finally {
-      fs.rmSync(cwd, { recursive: true, force: true });
+      removeTreeSync(cwd);
     }
   });
 
@@ -219,8 +220,8 @@ describe("acpx env expansion", () => {
       if (saved === undefined) delete process.env[LIST_VAR];
       else process.env[LIST_VAR] = saved;
       stub.cleanup();
-      fs.rmSync(cwdA, { recursive: true, force: true });
-      fs.rmSync(cwdB, { recursive: true, force: true });
+      removeTreeSync(cwdA);
+      removeTreeSync(cwdB);
     }
   });
 
@@ -264,7 +265,7 @@ describe("acpx env expansion", () => {
       if (saved === undefined) delete process.env[LIST_VAR];
       else process.env[LIST_VAR] = saved;
       stub.cleanup();
-      fs.rmSync(cwd, { recursive: true, force: true });
+      removeTreeSync(cwd);
     }
   });
 
@@ -337,7 +338,7 @@ describe("acpx env expansion", () => {
         if (savedLower === undefined) delete process.env[lower];
         else process.env[lower] = savedLower;
         stub.cleanup();
-        fs.rmSync(cwd, { recursive: true, force: true });
+        removeTreeSync(cwd);
       }
     },
   );
@@ -383,7 +384,7 @@ describe("acpx env expansion", () => {
       }
     } finally {
       stub.cleanup();
-      fs.rmSync(cwd, { recursive: true, force: true });
+      removeTreeSync(cwd);
     }
   });
 });
@@ -454,7 +455,7 @@ describe.skipIf(process.platform !== "win32")(
       } finally {
         stub.cleanup();
         for (const home of homes) {
-          fs.rmSync(home, { recursive: true, force: true });
+          removeTreeSync(home);
         }
       }
     });

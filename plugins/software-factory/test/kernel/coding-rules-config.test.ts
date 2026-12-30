@@ -1,7 +1,7 @@
 import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
-import { makeTmp } from "../helpers/tmp.js";
+import { removeTreeSync } from "../../src/core/fs-retry.js";
 import {
   ConfigError,
   loadConfigs,
@@ -9,6 +9,7 @@ import {
 } from "../../src/kernel/config.js";
 import { loadPrompts } from "../../src/kernel/prompts.js";
 import type { RunConfig } from "../../src/kernel/types.js";
+import { makeTmp } from "../helpers/tmp.js";
 import { processConfig } from "./helpers.js";
 
 const CUSTOM_RULES = "CUSTOM REPO RULES ONE\nCUSTOM REPO RULES TWO\n";
@@ -94,7 +95,7 @@ function codingRulesRenderTests(): void {
         expect(rendered).toContain("CUSTOM REPO RULES TWO");
       }
     } finally {
-      fs.rmSync(repoDir, { recursive: true, force: true });
+      removeTreeSync(repoDir);
     }
   });
 }
@@ -116,7 +117,7 @@ function codingRulesMissingTests(): void {
         }),
       ).toThrow("coding rules file not found");
     } finally {
-      fs.rmSync(repoDir, { recursive: true, force: true });
+      removeTreeSync(repoDir);
     }
   });
 
@@ -134,7 +135,7 @@ function codingRulesMissingTests(): void {
       expect((caught as ConfigError).report).toContain("codingRules");
       expect((caught as ConfigError).report).toContain("missing-rules.md");
     } finally {
-      fs.rmSync(repoDir, { recursive: true, force: true });
+      removeTreeSync(repoDir);
     }
   });
 
@@ -156,7 +157,7 @@ function codingRulesMissingTests(): void {
         "CUSTOM REPO RULES ONE",
       );
     } finally {
-      fs.rmSync(repoDir, { recursive: true, force: true });
+      removeTreeSync(repoDir);
     }
   });
 }

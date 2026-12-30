@@ -1,6 +1,7 @@
 import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
+import { removeFileSync } from "../../src/core/fs-retry.js";
 import { git } from "../../src/core/git/exec.js";
 import {
   type FakeHarness,
@@ -243,7 +244,7 @@ function spikeFindingPart1() {
       repo.writeFile(spikeReportPath("probe"), report);
       const commit = repo.commit("report");
       // Only the commit carries the finding; the working tree lost it.
-      fs.rmSync(path.join(repo.dir, spikeReportPath("probe")));
+      removeFileSync(path.join(repo.dir, spikeReportPath("probe")));
       const store = storeWith();
 
       expect(

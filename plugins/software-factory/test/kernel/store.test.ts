@@ -1,12 +1,13 @@
 import { afterEach, beforeEach, describe, expect, it } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
-import { makeTmp } from "../helpers/tmp.js";
+import { removeTreeSync } from "../../src/core/fs-retry.js";
 import { readYaml, writeYamlAtomic } from "../../src/core/records/io.js";
 import { forwardedConcerns } from "../../src/kernel/context-pack.js";
 import { openDebts } from "../../src/kernel/derive.js";
 import { createFolderStore } from "../../src/kernel/store.js";
 import { writeIterationSummary } from "../../src/kernel/summary.js";
+import { makeTmp } from "../helpers/tmp.js";
 import { createTmpRepo } from "../helpers/tmp-repo.js";
 import { cause } from "./helpers.js";
 import { start, task } from "./store-fixtures.js";
@@ -19,7 +20,7 @@ describe("createFolderStore", () => {
   });
 
   afterEach(() => {
-    fs.rmSync(goalDir, { recursive: true, force: true });
+    removeTreeSync(goalDir);
   });
   registerCreateFolderStorePart1();
   registerCreateFolderStorePart2();

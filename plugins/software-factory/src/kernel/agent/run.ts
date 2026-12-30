@@ -1,6 +1,6 @@
 /** The agent turn entry point. */
 
-import fs from "node:fs";
+import { removeTreeSync } from "../../core/fs-retry.js";
 import { resolveLeasePriority } from "../../core/lease-priority.js";
 import { createRunWaitLog } from "../../core/run-budget.js";
 import { maybeReloadConfigs } from "../config-reload.js";
@@ -9,13 +9,13 @@ import { logFailedAttempts, logTurnEnd, logTurnStart } from "../run-log.js";
 import { refreshStatus, statusSource } from "../status.js";
 import type { KernelRuntime } from "../types.js";
 import { finalizeTurn } from "./price.js";
-import { turnAsksStandaloneUpscope } from "./turn-start.js";
 import {
   assessTurn,
   repairLoop,
   retryOverflow,
   startTurnState,
 } from "./turn.js";
+import { turnAsksStandaloneUpscope } from "./turn-start.js";
 import type { AgentTurnResult, AgentTurnSpec } from "./types.js";
 
 /** The record stop on the turn's end line. */
@@ -110,6 +110,6 @@ async function runAgentTurnInner(
     state.baseline.settle();
     return await finalizeTurn(state);
   } finally {
-    fs.rmSync(waitLog.dir, { recursive: true, force: true });
+    removeTreeSync(waitLog.dir);
   }
 }

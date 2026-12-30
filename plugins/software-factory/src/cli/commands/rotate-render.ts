@@ -4,7 +4,7 @@ import fs from "node:fs";
 import path from "node:path";
 import yaml from "yaml";
 import { expandHome } from "../../core/env.js";
-import { renameSyncWithRetry } from "../../core/atomic-write.js";
+import { removeFileSync, renameSyncWithRetry } from "../../core/fs-retry.js";
 import { deepMerge } from "../../kernel/config/load.js";
 import {
   loadConfigs,
@@ -136,7 +136,7 @@ export async function renderRotation(
     if (opts.probe) await opts.probe(staging);
     renameSyncWithRetry(staging, outPath);
   } finally {
-    fs.rmSync(staging, { force: true });
+    removeFileSync(staging);
   }
   return { proposal: selection.proposal, outPath, base: relative };
 }

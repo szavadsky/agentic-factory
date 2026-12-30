@@ -1,7 +1,7 @@
 import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
-import { makeTmp } from "../helpers/tmp.js";
+import { removeTreeSync } from "../../src/core/fs-retry.js";
 import { architectDeliveryFindings } from "../../src/kernel/delivery-status.js";
 import { derive, openRegisterTasks } from "../../src/kernel/derive.js";
 import {
@@ -10,6 +10,7 @@ import {
 } from "../../src/kernel/register.js";
 import { createFolderStore } from "../../src/kernel/store.js";
 import type { Outcome } from "../../src/kernel/types.js";
+import { makeTmp } from "../helpers/tmp.js";
 
 const INTENT = ["- [[Alpha]] a", "- [[Beta]] b", "- [[ctxOnly:Ctx]] c"].join(
   "\n",
@@ -132,8 +133,8 @@ describe("register tolerance", () => {
         await architectDeliveryFindings(tolerated.store, outcome("continue")),
       ).toEqual([]);
     } finally {
-      fs.rmSync(broken.root, { recursive: true, force: true });
-      fs.rmSync(tolerated.root, { recursive: true, force: true });
+      removeTreeSync(broken.root);
+      removeTreeSync(tolerated.root);
     }
   });
 
@@ -160,7 +161,7 @@ describe("register tolerance", () => {
         }),
       ).toEqual([]);
     } finally {
-      fs.rmSync(root, { recursive: true, force: true });
+      removeTreeSync(root);
     }
   });
 
@@ -248,7 +249,7 @@ describe("register tolerance", () => {
         'task "ghost.open" names unknown epic "ghost"',
       ]);
     } finally {
-      fs.rmSync(root, { recursive: true, force: true });
+      removeTreeSync(root);
     }
   });
 });

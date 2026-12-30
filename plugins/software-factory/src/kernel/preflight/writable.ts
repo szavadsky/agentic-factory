@@ -2,6 +2,7 @@
 
 import fs from "node:fs";
 import path from "node:path";
+import { removeTree } from "../../core/fs-retry.js";
 import { logger } from "../../core/logger.js";
 import { errorMessage } from "../../core/text.js";
 
@@ -55,7 +56,7 @@ export async function writableRoot(dir: string): Promise<string | undefined> {
     }
     await fs.promises.mkdir(dir, { recursive: true });
     const probe = await fs.promises.mkdtemp(path.join(dir, ".preflight-"));
-    await fs.promises.rm(probe, { recursive: true, force: true });
+    await removeTree(probe);
     return undefined;
   } catch (err) {
     return errorMessage(err);

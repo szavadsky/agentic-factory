@@ -5,7 +5,7 @@ import { hostOs } from "../../src/core/os/index.js";
 import { isCleanupUnresolved } from "../../src/kernel/gate-evidence.js";
 import { runGates } from "../../src/kernel/gates.js";
 import { rerunGateSubset } from "../../src/kernel/infra-rerun.js";
-import { makeTmp, removeTree } from "../helpers/tmp.js";
+import { disposeTree, makeTmp } from "../helpers/tmp.js";
 import { makeRuntime } from "./flaky-quarantine-setup.js";
 
 describe("flaky-quarantine: unresolved cleanup is not a flip", () => {
@@ -79,7 +79,7 @@ describe("flaky-quarantine: unresolved cleanup is not a flip", () => {
       // Retry like the file-end remover: a gate child may still hold the
       // tree briefly on Windows, and a raw rmSync here would throw out of
       // the finally and cascade into the afterAll temp cleanup.
-      removeTree(root);
+      disposeTree(root);
     }
   });
 });

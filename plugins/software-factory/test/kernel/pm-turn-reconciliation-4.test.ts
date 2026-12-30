@@ -1,6 +1,7 @@
 import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
+import { removeTreeSync } from "../../src/core/fs-retry.js";
 import { FakeHarness, fakeTurnResult } from "../../src/harness/fake/index.js";
 import { runBoundary } from "../../src/kernel/boundary.js";
 import { derive } from "../../src/kernel/derive.js";
@@ -155,7 +156,7 @@ function registerPMTurnReconciliationPart18(): void {
         "missing deliverable: task files",
       );
     } finally {
-      fs.rmSync(root, { recursive: true, force: true });
+      removeTreeSync(root);
     }
   });
 }
@@ -205,7 +206,7 @@ function registerPMLadderBaselinePart1(): void {
         false,
       );
     } finally {
-      fs.rmSync(root, { recursive: true, force: true });
+      removeTreeSync(root);
     }
   });
 }
@@ -253,7 +254,7 @@ function registerPMLadderBaselinePart2(): void {
         pmBaselineFinding("b", "missing"),
       );
     } finally {
-      fs.rmSync(root, { recursive: true, force: true });
+      removeTreeSync(root);
     }
   });
 }
@@ -292,7 +293,7 @@ function registerPMLadderBaselinePart3(): void {
         expect(result.findings).toEqual([pmBaselineFinding("z", "gone-two")]);
       expect(fake.calls).toHaveLength(1);
     } finally {
-      fs.rmSync(root, { recursive: true, force: true });
+      removeTreeSync(root);
     }
   });
 }

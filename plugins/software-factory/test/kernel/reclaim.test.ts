@@ -2,6 +2,7 @@ import { describe, expect, it, spyOn } from "bun:test";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { removeTreeSync } from "../../src/core/fs-retry.js";
 import {
   launchScratchRoot,
   makeLaunchScratchDir,
@@ -156,7 +157,7 @@ describe("reclaim at the terminal fact", () => {
         ).toBe(0);
       } finally {
         cleanupFlowRepo(repo);
-        fs.rmSync(root, { recursive: true, force: true });
+        removeTreeSync(root);
       }
     },
   );
@@ -186,7 +187,7 @@ describe("reclaim at the terminal fact", () => {
         expect(fs.existsSync(wt)).toBe(false);
       } finally {
         cleanupFlowRepo(repo);
-        fs.rmSync(root, { recursive: true, force: true });
+        removeTreeSync(root);
       }
     },
   );
@@ -245,7 +246,7 @@ describe("reclaim at the terminal fact", () => {
         if (root && fs.existsSync(root)) fs.chmodSync(root, 0o755);
         cleanupFlowRepo(repo);
         if (root && fs.existsSync(root)) {
-          fs.rmSync(root, { recursive: true, force: true });
+          removeTreeSync(root);
         }
       }
     },
@@ -268,7 +269,7 @@ describe("reclaim at the terminal fact", () => {
       ).toBe("cancelled");
     } finally {
       cleanupFlowRepo(repo);
-      fs.rmSync(root, { recursive: true, force: true });
+      removeTreeSync(root);
     }
   });
 
@@ -298,7 +299,7 @@ describe("reclaim at the terminal fact", () => {
       );
     } finally {
       cleanupFlowRepo(repo);
-      fs.rmSync(root, { recursive: true, force: true });
+      removeTreeSync(root);
     }
   });
 });
@@ -347,7 +348,7 @@ describe("per-launch kernel scratch root", () => {
           "launch-1",
         ),
       );
-      fs.rmSync(worktreeRoot, { recursive: true, force: true });
+      removeTreeSync(worktreeRoot);
     }
   });
 });

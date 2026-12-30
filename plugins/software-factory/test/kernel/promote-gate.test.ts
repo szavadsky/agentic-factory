@@ -2,11 +2,12 @@ import { describe, expect, it } from "bun:test";
 import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
+import { treeFile } from "../../scripts/tree-file.js";
+import { removeFileSync, removeTreeSync } from "../../src/core/fs-retry.js";
 import { hostOs } from "../../src/core/os/index.js";
 import { PIN_GATE_FILE, pinFinding } from "../../src/kernel/preflight/pin.js";
 import { linkDir } from "../helpers/dir-link.js";
 import { gateAt } from "../helpers/pin-gate.js";
-import { treeFile } from "../../scripts/tree-file.js";
 import { makeTmp } from "../helpers/tmp.js";
 import { createTmpRepo, type TmpRepo } from "../helpers/tmp-repo.js";
 
@@ -157,7 +158,7 @@ describe.skipIf(PROMOTE === undefined)("promote records its gate", () => {
       );
     } finally {
       repo.cleanup();
-      fs.rmSync(pins, { recursive: true, force: true });
+      removeTreeSync(pins);
     }
   });
 });
@@ -192,7 +193,7 @@ describe.skipIf(PROMOTE === undefined)("promote records a red build", () => {
       );
     } finally {
       repo.cleanup();
-      fs.rmSync(pins, { recursive: true, force: true });
+      removeTreeSync(pins);
     }
   });
 });
@@ -207,7 +208,7 @@ describe.skipIf(PROMOTE === undefined)(
         const rev = repo.git(["rev-parse", "--short=12", "HEAD"]).stdout.trim();
         expect(promote(repo, pins).code).toBe(0);
         const build = path.join(pins, rev);
-        fs.rmSync(path.join(build, PIN_GATE_FILE));
+        removeFileSync(path.join(build, PIN_GATE_FILE));
         expect(pinFinding(build)?.message).toContain("gate.yaml is missing");
 
         expect(promote(repo, pins).code).toBe(0);
@@ -232,7 +233,7 @@ describe.skipIf(PROMOTE === undefined)(
         );
       } finally {
         repo.cleanup();
-        fs.rmSync(pins, { recursive: true, force: true });
+        removeTreeSync(pins);
       }
     });
   },
@@ -255,7 +256,7 @@ describe.skipIf(PROMOTE === undefined)("promote names a revision", () => {
       );
     } finally {
       repo.cleanup();
-      fs.rmSync(pins, { recursive: true, force: true });
+      removeTreeSync(pins);
     }
   });
 });

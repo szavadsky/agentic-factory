@@ -1,9 +1,10 @@
 import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
-import yaml from "yaml";
 import Ajv2020 from "ajv/dist/2020.js";
+import yaml from "yaml";
 import { dispatch } from "../../src/cli/dispatch.js";
+import { removeTreeSync } from "../../src/core/fs-retry.js";
 import { loadRunConfig } from "../../src/kernel/config.js";
 import { kernelSchemaFiles } from "../helpers/kernel-schema-files.js";
 import { makeTmp } from "../helpers/tmp.js";
@@ -38,7 +39,7 @@ function withTmp(fn: (root: string) => Promise<void>): () => Promise<void> {
     try {
       await fn(root);
     } finally {
-      fs.rmSync(root, { recursive: true, force: true });
+      removeTreeSync(root);
     }
   };
 }

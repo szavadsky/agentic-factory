@@ -1,6 +1,7 @@
 import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
+import { removeFileSync, removeTreeSync } from "../../src/core/fs-retry.js";
 import { runProcess } from "../../src/core/proc.js";
 import { FakeHarness } from "../../src/harness/fake/index.js";
 import { validationScriptSource } from "../../src/kernel/agent/launch-folder-validation.js";
@@ -98,10 +99,10 @@ describe("launch folder validate script and mid-session loss", () => {
     const session = launchSession(runtime);
     const firstFindings = large("QAONE");
     session.render(firstFindings, { findings: firstFindings });
-    fs.rmSync(session.manifestPath, { force: true });
+    removeFileSync(session.manifestPath);
     session.render(firstFindings, { findings: firstFindings });
     expect(fs.existsSync(session.manifestPath)).toBe(true);
-    fs.rmSync(session.folderPath, { recursive: true, force: true });
+    removeTreeSync(session.folderPath);
     const secondFindings = large("QATWO");
     session.render(secondFindings, { findings: secondFindings });
     expect(

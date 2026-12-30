@@ -3,6 +3,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 import type { Subprocess } from "bun";
+import { removeTreeSync } from "../../src/core/fs-retry.js";
 import {
   startFrontmatterServer,
   taskFileDiagnostics,
@@ -239,7 +240,7 @@ describe("task frontmatter LSP protocol", () => {
     } finally {
       proc.kill();
       await proc.exited;
-      fs.rmSync(dir, { recursive: true, force: true });
+      removeTreeSync(dir);
     }
   });
 

@@ -1,6 +1,7 @@
 import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
+import { removeFileSync, removeTreeSync } from "../../src/core/fs-retry.js";
 import {
   CICD_ESCALATION_STEP,
   CICD_REPAIR_TYPE,
@@ -9,8 +10,8 @@ import { derive } from "../../src/kernel/derive.js";
 import { namedTestFiles } from "../../src/kernel/dev-cicd-flaky.js";
 import { DEV_PIPELINE_STEP } from "../../src/kernel/dev-cicd-types.js";
 import { next } from "../../src/kernel/next.js";
-import type { OpenDevCicdConcern, StepRecord } from "../../src/kernel/types.js";
 import { devPipelineOutcomeSchema } from "../../src/kernel/types/outcome.js";
+import type { OpenDevCicdConcern, StepRecord } from "../../src/kernel/types.js";
 import { makeTmp } from "../helpers/tmp.js";
 import { makeFlow, makeLimits } from "./dev-cicd-concern-helpers.js";
 import { cause, rec, script, task } from "./helpers.js";
@@ -266,8 +267,8 @@ describe("dev CI/CD concern blocking and escalation", () => {
         "test/kernel/real.test.ts",
       ]);
     } finally {
-      fs.rmSync(root, { recursive: true, force: true });
-      fs.rmSync(outside, { force: true });
+      removeTreeSync(root);
+      removeFileSync(outside);
     }
   });
 });

@@ -1,22 +1,23 @@
 import { describe, expect, it } from "bun:test";
-import fs from "node:fs";
 import { execFileSync } from "node:child_process";
+import fs from "node:fs";
 import path from "node:path";
-import { makeTmp } from "../helpers/tmp.js";
+import { initGoal } from "../../src/cli/commands.js";
+import { removeTreeSync } from "../../src/core/fs-retry.js";
+import { isPrivateArtifact } from "../../src/core/git/private-artifacts.js";
 import {
   loadConfigs,
   repoConfigSchema,
   resolveGoalPaths,
 } from "../../src/kernel/config.js";
-import { isPrivateArtifact } from "../../src/core/git/private-artifacts.js";
 import {
-  STORE_COMMIT_TRAILER,
-  STORE_PICK_STEP,
   createArtifactStore,
   landStoreCommits,
+  STORE_COMMIT_TRAILER,
+  STORE_PICK_STEP,
 } from "../../src/kernel/store-backend.js";
 import type { ArtifactBackend } from "../../src/kernel/types.js";
-import { initGoal } from "../../src/cli/commands.js";
+import { makeTmp } from "../helpers/tmp.js";
 import { createTmpRepo, type TmpRepo } from "../helpers/tmp-repo.js";
 import {
   BACKENDS,
@@ -223,7 +224,7 @@ describe("artifact backend roots", () => {
       expect(repo.git(["status", "--porcelain"]).stdout).toBe("");
     } finally {
       repo.cleanup();
-      fs.rmSync(outside, { recursive: true, force: true });
+      removeTreeSync(outside);
     }
   });
 
@@ -289,7 +290,7 @@ describe("artifact backend commits", () => {
       ).toContain("demo/notes.txt");
     } finally {
       repo.cleanup();
-      fs.rmSync(temp, { recursive: true, force: true });
+      removeTreeSync(temp);
     }
   });
 });
@@ -448,7 +449,7 @@ describe("artifact backend init", () => {
       expect(bareFiles(bare)).toContain("demo/intent.md");
     } finally {
       repo.cleanup();
-      fs.rmSync(temp, { recursive: true, force: true });
+      removeTreeSync(temp);
     }
   });
 });
@@ -485,7 +486,7 @@ describe("artifact backend recovery", () => {
   it("fails a git-repo write loudly when the remote is gone", async () => {
     const goal = await makeBackendGoal("git-repo");
     try {
-      fs.rmSync(goal.bare!, { recursive: true, force: true });
+      removeTreeSync(goal.bare!);
       const store = createArtifactStore(tempGoalPaths(goal.repo), {});
       await expect(store.writeFile("notes.txt", "unpushed\n")).rejects.toThrow(
         /push/i,

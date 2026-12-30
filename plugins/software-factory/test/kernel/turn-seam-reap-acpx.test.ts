@@ -14,7 +14,7 @@ import {
   waitOwnedDead,
 } from "../helpers/process.js";
 import { writeStubExecutable } from "../helpers/stub-exe.js";
-import { makeTmp, removeTree } from "../helpers/tmp.js";
+import { disposeTree, makeTmp } from "../helpers/tmp.js";
 import {
   acpxRuntime,
   READY_TIMEOUT_MS,
@@ -122,7 +122,7 @@ describe("turn seam reap — acpx turns", () => {
       liveSeam.release();
       cleanupOwned([liveSeam.target, stray]);
       await reapGateProcesses(dir);
-      removeTree(dir);
+      disposeTree(dir);
     }
   });
 
@@ -173,8 +173,8 @@ describe("turn seam reap — acpx turns", () => {
       cleanupOwned([liveSeam.target, leader, child]);
       await running?.catch(() => undefined);
       await reapGateProcesses(dir);
-      removeTree(outside);
-      removeTree(dir);
+      disposeTree(outside);
+      disposeTree(dir);
     }
   });
 
@@ -221,7 +221,7 @@ describe("turn seam reap — acpx turns", () => {
       cleanupOwned([liveSeam.target, leader, child]);
       await reapGateProcesses(dir);
       await running?.catch(() => undefined);
-      removeTree(dir);
+      disposeTree(dir);
     }
   });
 });

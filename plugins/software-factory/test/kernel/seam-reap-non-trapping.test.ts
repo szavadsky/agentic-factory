@@ -2,14 +2,15 @@ import { describe, expect, it } from "bun:test";
 import { spawn } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
+import { removeTreeSync } from "../../src/core/fs-retry.js";
 import { hostOs } from "../../src/core/os/index.js";
 import { newSeamId } from "../../src/core/seam-marker.js";
-import { shellQuote } from "../../src/core/shell-quote.js";
 import {
   reapGateProcesses,
   reapSeamStrays,
   trackSeamGroup,
 } from "../../src/core/seam-processes.js";
+import { shellQuote } from "../../src/core/shell-quote.js";
 import { runDeclaredGate } from "../../src/kernel/gates.js";
 import type { GateConfig } from "../../src/kernel/types.js";
 import { BWRAP, bwrapBase } from "../harness/sandbox-helpers.js";
@@ -55,8 +56,8 @@ describe("seam reap rule — non-trapping leaders and concurrency", () => {
     } finally {
       killGroupBestEffort(leader);
       killGroupBestEffort(child);
-      fs.rmSync(outside, { recursive: true, force: true });
-      fs.rmSync(dir, { recursive: true, force: true });
+      removeTreeSync(outside);
+      removeTreeSync(dir);
     }
   });
 
@@ -98,8 +99,8 @@ describe("seam reap rule — non-trapping leaders and concurrency", () => {
         killGroupBestEffort(leader);
         killGroupBestEffort(child);
         await running?.catch(() => undefined);
-        fs.rmSync(outside, { recursive: true, force: true });
-        fs.rmSync(dir, { recursive: true, force: true });
+        removeTreeSync(outside);
+        removeTreeSync(dir);
       }
     },
   );
@@ -153,8 +154,8 @@ process.exit(res.signal === "SIGTERM" ? 0 : 2);
       } finally {
         killGroupBestEffort(leader);
         killGroupBestEffort(child);
-        fs.rmSync(outside, { recursive: true, force: true });
-        fs.rmSync(dir, { recursive: true, force: true });
+        removeTreeSync(outside);
+        removeTreeSync(dir);
       }
     },
   );
@@ -221,7 +222,7 @@ process.exit(res.signal === "SIGTERM" ? 0 : 2);
         killGroupBestEffort(greenStray);
         killGroupBestEffort(timedStray);
         await reapGateProcesses(dir);
-        fs.rmSync(dir, { recursive: true, force: true });
+        removeTreeSync(dir);
       }
     },
   );
@@ -281,7 +282,7 @@ process.exit(res.signal === "SIGTERM" ? 0 : 2);
         killGroupBestEffort(setsidPgid);
         killGroupBestEffort(gateStray);
         await reapGateProcesses(dir);
-        fs.rmSync(dir, { recursive: true, force: true });
+        removeTreeSync(dir);
       }
     },
   );
@@ -298,7 +299,7 @@ process.exit(res.signal === "SIGTERM" ? 0 : 2);
       } finally {
         member.kill("SIGKILL");
         await waitDead([member.pid!]);
-        fs.rmSync(dir, { recursive: true, force: true });
+        removeTreeSync(dir);
       }
     },
   );

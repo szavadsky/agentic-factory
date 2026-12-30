@@ -4,13 +4,14 @@ import fs from "node:fs";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { parseJunit } from "../../src/core/checks/junit.js";
+import { removeFileSync } from "../../src/core/fs-retry.js";
 import {
   encodeRunBudget,
   RUN_BUDGET_ENV,
   RUN_WAITS_PATH_ENV,
   runWaitsMs,
 } from "../../src/core/run-budget.js";
-import { makeTmp, removeTree } from "../helpers/tmp.js";
+import { disposeTree, makeTmp } from "../helpers/tmp.js";
 
 const RUNNER = path.resolve(import.meta.dir, "../../scripts/run-tests.ts");
 
@@ -175,7 +176,7 @@ beforeAll(() => {
 });
 
 afterAll(() => {
-  removeTree(root);
+  disposeTree(root);
 });
 
 describe("tests gate timeout-only retries", () => {
@@ -211,7 +212,7 @@ describe("tests gate timeout-only retries", () => {
 
   it("fails a case after three timeouts in a row, counting the first", () => {
     const marker = path.join(root, "timeout-always.marker");
-    fs.rmSync(marker, { force: true });
+    removeFileSync(marker);
     const report = path.join(root, "always.junit.xml");
     const result = run(["timeout-always.test.ts"], {
       FACTORY_JUNIT_PATH: report,
@@ -233,7 +234,7 @@ describe("tests gate timeout-only retries", () => {
 
   it("honors a configured number of timeouts in a row", () => {
     const marker = path.join(root, "timeout-always.marker");
-    fs.rmSync(marker, { force: true });
+    removeFileSync(marker);
     const result = run(["timeout-always.test.ts"], {
       FACTORY_TIMEOUT_ATTEMPTS: "2",
     });
@@ -247,7 +248,7 @@ describe("tests gate timeout-only retries", () => {
 
   it("fails an assertion at once without repeating it", () => {
     const marker = path.join(root, "assertion.marker");
-    fs.rmSync(marker, { force: true });
+    removeFileSync(marker);
     const report = path.join(root, "assertion.junit.xml");
     const result = run(["assertion.test.ts"], {
       FACTORY_JUNIT_PATH: report,
@@ -264,7 +265,7 @@ describe("tests gate timeout-only retries", () => {
 
   it("fails a crash at once without repeating it", () => {
     const marker = path.join(root, "crash.marker");
-    fs.rmSync(marker, { force: true });
+    removeFileSync(marker);
     const result = run(["crash.test.ts"], {
       FACTORY_JUNIT_PATH: path.join(root, "crash.junit.xml"),
     });
@@ -277,7 +278,7 @@ describe("tests gate timeout-only retries", () => {
     const recover = path.join(root, "mixed-recover.marker");
     const stays = path.join(root, "mixed-stays.marker");
     fs.writeFileSync(recover, "once\n");
-    fs.rmSync(stays, { force: true });
+    removeFileSync(stays);
     const report = path.join(root, "mixed.junit.xml");
     const flakes = path.join(root, "mixed.flakes.json");
     const result = run(["mixed.test.ts"], {
@@ -317,9 +318,9 @@ describe("tests gate timeout-only retries", () => {
     const aRuns = path.join(root, "shared-name-a.runs");
     const bOtherRuns = path.join(root, "shared-name-b-other.runs");
     const bSharedRuns = path.join(root, "shared-name-b-shared.runs");
-    fs.rmSync(aRuns, { force: true });
-    fs.rmSync(bOtherRuns, { force: true });
-    fs.rmSync(bSharedRuns, { force: true });
+    removeFileSync(aRuns);
+    removeFileSync(bOtherRuns);
+    removeFileSync(bSharedRuns);
     const report = path.join(root, "shared-name.junit.xml");
     const flakes = path.join(root, "shared-name.flakes.json");
     const result = run(["shared-name-a.test.ts", "shared-name-b.test.ts"], {
@@ -365,7 +366,7 @@ describe("tests gate timeout-only retries", () => {
 
   it("fails immediately on a user-thrown AcquireTimeoutError crash", () => {
     const marker = path.join(root, "acquire-timeout.marker");
-    fs.rmSync(marker, { force: true });
+    removeFileSync(marker);
     const report = path.join(root, "acquire-timeout.junit.xml");
     const result = run(["acquire-timeout.test.ts"], {
       FACTORY_JUNIT_PATH: report,
@@ -387,7 +388,7 @@ describe("tests gate timeout-only retries", () => {
   it("excludes a lease wait during a timed-out case retry from the run budget", () => {
     const waitsPath = path.join(root, "retry-waits.jsonl");
     fs.writeFileSync(waitsPath, "");
-    fs.rmSync(path.join(root, "retry-wait.marker"), { force: true });
+    removeFileSync(path.join(root, "retry-wait.marker"));
     const budgetModule = pathToFileURL(
       path.resolve(import.meta.dir, "../../src/core/run-budget.ts"),
     ).href;

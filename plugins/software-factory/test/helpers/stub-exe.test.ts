@@ -2,6 +2,7 @@ import { describe, expect, it, spyOn } from "bun:test";
 import { spawn } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
+import { removeFileSync, removeTreeSync } from "../../src/core/fs-retry.js";
 import { runProcess } from "../../src/core/proc.js";
 import { killPids } from "./process.js";
 import { writeStubExecutable } from "./stub-exe.js";
@@ -252,10 +253,10 @@ describe("writeStubExecutable", () => {
         fs.writeFileSync(release, "go");
         controller.abort();
         await sleeper;
-        fs.rmSync(staleExe, { force: true });
-        fs.rmSync(staleScript, { force: true });
-        fs.rmSync(started, { force: true });
-        fs.rmSync(release, { force: true });
+        removeFileSync(staleExe);
+        removeFileSync(staleScript);
+        removeFileSync(started);
+        removeFileSync(release);
       }
     },
   );
@@ -459,7 +460,7 @@ describe("writeStubExecutable bun shims", () => {
         if (fs.existsSync(ready)) {
           killPids([Number(fs.readFileSync(ready, "utf8"))]);
         }
-        fs.rmSync(dir, { recursive: true, force: true });
+        removeTreeSync(dir);
       }
     },
   );

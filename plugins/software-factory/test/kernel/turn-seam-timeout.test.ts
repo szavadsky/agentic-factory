@@ -2,6 +2,7 @@ import { describe, expect, it, spyOn } from "bun:test";
 import { spawn } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
+import { removeTreeSync } from "../../src/core/fs-retry.js";
 import { hostOs } from "../../src/core/os/index.js";
 import { reapGateProcesses } from "../../src/core/seam-processes.js";
 import { FakeHarness } from "../../src/harness/fake/index.js";
@@ -9,7 +10,7 @@ import type { Harness, TurnResult } from "../../src/harness/types.js";
 import { runAgentTurn } from "../../src/kernel/agent.js";
 import { boundaryTarget } from "../../src/kernel/flow-context.js";
 import { killPids, waitDead } from "../helpers/process.js";
-import { makeTmp, removeTree } from "../helpers/tmp.js";
+import { disposeTree, makeTmp } from "../helpers/tmp.js";
 import {
   directRequest,
   type OwnedProcess,
@@ -150,7 +151,7 @@ describe("turn seam reap on wall timeout", () => {
     } finally {
       await tracked.cleanup().catch(() => undefined);
       await reapGateProcesses(dir).catch(() => undefined);
-      fs.rmSync(root, { recursive: true, force: true });
+      removeTreeSync(root);
     }
   });
 
@@ -194,7 +195,7 @@ describe("turn seam reap on wall timeout", () => {
     } finally {
       await tracked.cleanup().catch(() => undefined);
       await reapGateProcesses(dir).catch(() => undefined);
-      fs.rmSync(root, { recursive: true, force: true });
+      removeTreeSync(root);
     }
   });
 
@@ -281,7 +282,7 @@ describe("turn seam reap on wall timeout", () => {
       spy?.mockRestore();
       await tracked.cleanup().catch(() => undefined);
       await reapGateProcesses(dir).catch(() => undefined);
-      removeTree(dir);
+      disposeTree(dir);
     }
   });
 
@@ -312,7 +313,7 @@ describe("turn seam reap on wall timeout", () => {
       spy?.mockRestore();
       await tracked.cleanup().catch(() => undefined);
       await reapGateProcesses(dir).catch(() => undefined);
-      removeTree(dir);
+      disposeTree(dir);
     }
   });
 
@@ -347,7 +348,7 @@ describe("turn seam reap on wall timeout", () => {
       spy?.mockRestore();
       await tracked.cleanup().catch(() => undefined);
       await reapGateProcesses(dir).catch(() => undefined);
-      removeTree(dir);
+      disposeTree(dir);
     }
   });
 
@@ -371,7 +372,7 @@ describe("turn seam reap on wall timeout", () => {
     } finally {
       await tracked.cleanup().catch(() => undefined);
       await reapGateProcesses(dir).catch(() => undefined);
-      fs.rmSync(root, { recursive: true, force: true });
+      removeTreeSync(root);
     }
   });
 });

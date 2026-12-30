@@ -1,6 +1,7 @@
 import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
+import { removeTreeSync } from "../../src/core/fs-retry.js";
 import { FakeHarness, fakeTurnResult } from "../../src/harness/fake/index.js";
 import { loadConfigs, resolveGoalPaths } from "../../src/kernel/config.js";
 import { runGoal } from "../../src/kernel/launch.js";
@@ -180,7 +181,7 @@ function registerDoneGoalSweep(): void {
       ).toBe(0);
     } finally {
       cleanup(goal);
-      fs.rmSync(root, { recursive: true, force: true });
+      removeTreeSync(root);
     }
   });
 }
@@ -344,8 +345,7 @@ function registerAllRootsSweep(): void {
       ).toBe(0);
     } finally {
       cleanupFlowRepo(repo);
-      for (const root of roots)
-        fs.rmSync(root, { recursive: true, force: true });
+      for (const root of roots) removeTreeSync(root);
     }
   });
 }

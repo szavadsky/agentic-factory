@@ -1,12 +1,13 @@
 import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
-import { makeTmp } from "../helpers/tmp.js";
 import yaml from "yaml";
+import { removeTreeSync } from "../../src/core/fs-retry.js";
 import { derive } from "../../src/kernel/derive.js";
 import { type GoalMetrics, writeMetrics } from "../../src/kernel/metrics.js";
 import { createFolderStore } from "../../src/kernel/store.js";
 import { writeIterationSummary } from "../../src/kernel/summary.js";
+import { makeTmp } from "../helpers/tmp.js";
 import { rec, script, task } from "./helpers.js";
 
 function outcome(summary = "ok") {
@@ -147,7 +148,7 @@ function registerArchitectTurnSharePart1(): void {
         "- turns: 4 agent, 1 script; architect share 25.0%",
       );
     } finally {
-      fs.rmSync(root, { recursive: true, force: true });
+      removeTreeSync(root);
     }
   });
 }
@@ -197,7 +198,7 @@ function registerArchitectTurnSharePart2(): void {
         "- turns: 2 agent, 0 script; architect share 0.0%",
       );
     } finally {
-      fs.rmSync(root, { recursive: true, force: true });
+      removeTreeSync(root);
     }
   });
 }
@@ -236,7 +237,7 @@ function registerArchitectTurnSharePart3(): void {
         "- turns: 3 agent, 0 script; architect share 66.7%",
       );
     } finally {
-      fs.rmSync(root, { recursive: true, force: true });
+      removeTreeSync(root);
     }
   });
 }
@@ -271,7 +272,7 @@ function registerArchitectTurnSharePart4(): void {
       expect(metrics.totals.architect.turns).toBe(2);
       expect(metrics.totals.architect.turnShare).toBeCloseTo(2 / 6, 10);
     } finally {
-      fs.rmSync(root, { recursive: true, force: true });
+      removeTreeSync(root);
     }
   });
 }

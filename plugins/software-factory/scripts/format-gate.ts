@@ -1,6 +1,7 @@
 import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
+import { removeFileSync } from "../src/core/fs-retry.js";
 import { hostOs } from "../src/core/os/index.js";
 
 /** The format gate's exit code and the console output it kept. */
@@ -34,7 +35,7 @@ export function runFormatGate(
   }
   const args = ["format"];
   if (reportFile) {
-    fs.rmSync(reportFile, { force: true });
+    removeFileSync(reportFile);
     fs.mkdirSync(path.dirname(reportFile), { recursive: true });
     args.push("--reporter=sarif", `--reporter-file=${reportFile}`);
   }

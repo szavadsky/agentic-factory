@@ -3,6 +3,7 @@ import fs from "node:fs";
 import path from "node:path";
 import type { CheckResult } from "../../src/core/checks/types.js";
 import { recordedConcernId } from "../../src/core/concerns.js";
+import { removeFileSync, removeTreeSync } from "../../src/core/fs-retry.js";
 import {
   commitGateLedgerRoutes,
   evaluateTesterChecks,
@@ -71,7 +72,7 @@ describe("gate-identity-ledger: holds read failures", () => {
 
       // A file where the holds directory belongs makes every holds read fail.
       const holdsPath = path.join(goalDir, "mailbox", "holds");
-      fs.rmSync(holdsPath, { recursive: true, force: true });
+      removeTreeSync(holdsPath);
       fs.writeFileSync(holdsPath, "not a directory\n", "utf8");
 
       await expect(loadReconciledLedger(store)).rejects.toThrow(/ENOTDIR/);
@@ -98,14 +99,14 @@ describe("gate-identity-ledger: holds read failures", () => {
       expect(await readGateLedger(store)).toEqual(before);
 
       // Repairing the mailbox restores behavior; the known identity stays suppressed.
-      fs.rmSync(holdsPath, { force: true });
+      removeFileSync(holdsPath);
       const repeat = await evaluateTesterChecks(store, [checkA], {
         iteration: 0,
         seq: 3,
       });
       expect(repeat.size).toBe(0);
     } finally {
-      fs.rmSync(root, { recursive: true, force: true });
+      removeTreeSync(root);
     }
   });
 });

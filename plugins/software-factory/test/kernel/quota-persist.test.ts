@@ -2,6 +2,7 @@ import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
 import yaml from "yaml";
+import { removeTreeSync } from "../../src/core/fs-retry.js";
 import { FakeHarness, fakeTurnResult } from "../../src/harness/fake/index.js";
 import { runAgentTurn } from "../../src/kernel/agent.js";
 import { loadConfigs, resolveGoalPaths } from "../../src/kernel/config.js";
@@ -138,7 +139,7 @@ describe("pool latch reset", () => {
       stored = yaml.parse(fs.readFileSync(quotaPoolsPath(paths), "utf8"));
       expect(Date.parse(stored.pools["pool-a"].resetAt)).toBe(later);
     } finally {
-      fs.rmSync(paths.sessionsDir, { recursive: true, force: true });
+      removeTreeSync(paths.sessionsDir);
     }
   });
 });
@@ -174,7 +175,7 @@ describe("pool latch visibility", () => {
       expect(Date.parse(stored.pools["pool-a"].resetAt)).toBe(poolA);
       expect(Date.parse(stored.pools.go.resetAt)).toBe(go);
     } finally {
-      fs.rmSync(paths.sessionsDir, { recursive: true, force: true });
+      removeTreeSync(paths.sessionsDir);
     }
   });
 });

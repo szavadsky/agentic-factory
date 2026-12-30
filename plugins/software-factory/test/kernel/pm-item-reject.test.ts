@@ -1,6 +1,7 @@
 import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
+import { removeTreeSync } from "../../src/core/fs-retry.js";
 import {
   FakeHarness,
   fakeTurnIdentity,
@@ -8,10 +9,11 @@ import {
 } from "../../src/harness/fake/index.js";
 import { derive } from "../../src/kernel/derive.js";
 import { runDispatch } from "../../src/kernel/dispatch.js";
+import { next } from "../../src/kernel/next.js";
 import { openRejectedPmItems } from "../../src/kernel/pm/item-reject.js";
 import { PM_ITEM_DECISION_STEP } from "../../src/kernel/pm/item-reject-decide.js";
 import { runPm } from "../../src/kernel/pm.js";
-import { next } from "../../src/kernel/next.js";
+import { noBound } from "../helpers/consult-bound.js";
 import { simpleTask } from "./e2e-helpers.js";
 import { promptWithFolder } from "./launch-folder-helpers.js";
 import {
@@ -19,14 +21,13 @@ import {
   pmWriteTaskText,
   taskFilePath,
 } from "./pm-reconciliation-helpers.js";
-import { noBound } from "../helpers/consult-bound.js";
 import {
   cleanupFlowRepo,
   makeRuntime,
   setupFlowRepo,
   whenTurn,
 } from "./s2-helpers.js";
-import { outcome, integrated } from "./test-env.js";
+import { integrated, outcome } from "./test-env.js";
 
 const BROKEN_UNPARSEABLE = [
   "---",
@@ -268,7 +269,7 @@ describe("PM per-item edit rejection", () => {
       expect(state.tasks.t4?.status).toBe("pending");
       expect(state.tasks.t4?.cause?.detail).toContain("broken");
     } finally {
-      fs.rmSync(root, { recursive: true, force: true });
+      removeTreeSync(root);
     }
   });
 });
@@ -363,7 +364,7 @@ describe("PM item decisions after the answer turn", () => {
         [],
       );
     } finally {
-      fs.rmSync(root, { recursive: true, force: true });
+      removeTreeSync(root);
     }
   });
 
@@ -418,7 +419,7 @@ describe("PM item decisions after the answer turn", () => {
         "broken",
       ]);
     } finally {
-      fs.rmSync(root, { recursive: true, force: true });
+      removeTreeSync(root);
     }
   });
 
@@ -473,7 +474,6 @@ describe("PM item decisions after the answer turn", () => {
         },
         { fallback: true },
       );
-
       const res = await runPm(runtime, {
         iteration: 1,
         state: derive(await runtime.store.listTasks(), []),
@@ -494,7 +494,7 @@ describe("PM item decisions after the answer turn", () => {
       expect(state.tasks.f?.status).toBe("pending");
       expect(state.tasks.f?.cause?.detail).toContain("e");
     } finally {
-      fs.rmSync(root, { recursive: true, force: true });
+      removeTreeSync(root);
     }
   });
 });

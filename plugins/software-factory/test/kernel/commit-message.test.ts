@@ -2,6 +2,7 @@ import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
 import { z } from "zod";
+import { removeTreeSync } from "../../src/core/fs-retry.js";
 import {
   COMMIT_MESSAGE_PARAMS,
   renderCommitMessage,
@@ -21,7 +22,7 @@ function withRepoYaml(yamlText: string, run: (root: string) => void): void {
   try {
     run(root);
   } finally {
-    fs.rmSync(root, { recursive: true, force: true });
+    removeTreeSync(root);
   }
 }
 

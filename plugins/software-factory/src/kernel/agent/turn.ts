@@ -1,8 +1,8 @@
 /** Retrying, assessing and repairing one agent turn. */
 
-import fs from "node:fs";
 import path from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
+import { removeFileSync } from "../../core/fs-retry.js";
 import type { ServedUsage, Usage } from "../../harness/types.js";
 import { addUsage, reportsUsage } from "../../harness/usage.js";
 import { narrowingAdvisories } from "../acceptance/advisory.js";
@@ -90,9 +90,9 @@ export async function retryOverflow(state: AgentTurnState): Promise<void> {
   )
     return;
   // A half-delivered outcome from the failed attempt is not the retry's.
-  fs.rmSync(state.outcomePath, { force: true });
+  removeFileSync(state.outcomePath);
   if (state.launchFolder.outcomePath !== state.outcomePath)
-    fs.rmSync(state.launchFolder.outcomePath, { force: true });
+    removeFileSync(state.launchFolder.outcomePath);
   const retry = await callChain(
     state.runtime,
     state.spec,

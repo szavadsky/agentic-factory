@@ -1,6 +1,7 @@
 import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
+import { removeTreeSync } from "../../src/core/fs-retry.js";
 import { shellQuote } from "../../src/core/shell-quote.js";
 import { FakeHarness, fakeTurnIdentity } from "../../src/harness/fake/index.js";
 import { forwardedConcerns } from "../../src/kernel/context-pack/misc.js";
@@ -353,7 +354,7 @@ function testRepeatEscalates(): void {
       ).toHaveLength(1);
     } finally {
       cleanupFlowRepo(repo);
-      fs.rmSync(path.dirname(counter), { recursive: true, force: true });
+      removeTreeSync(path.dirname(counter));
     }
   });
 }

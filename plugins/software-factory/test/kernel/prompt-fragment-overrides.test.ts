@@ -18,7 +18,7 @@ import { dryRunPrompts } from "../../src/kernel/prompt-dry-run.js";
 import { loadPrompts } from "../../src/kernel/prompts.js";
 import { sagaReminderVar } from "../../src/kernel/saga-reminder.js";
 import { FIXTURE_PROCESS_DEFAULT } from "../helpers/fixture-process.js";
-import { makeTmp, removeTree } from "../helpers/tmp.js";
+import { disposeTree, makeTmp } from "../helpers/tmp.js";
 
 const OVERRIDDEN_FRAGMENTS = [
   "bootstrap-assignment",
@@ -39,7 +39,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
-  removeTree(root);
+  disposeTree(root);
 });
 
 function writeOverride(name: string, body: string): void {

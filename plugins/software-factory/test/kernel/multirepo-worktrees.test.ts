@@ -2,6 +2,7 @@ import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
 import { canonicalPath } from "../../src/core/fs.js";
+import { removeTreeSync } from "../../src/core/fs-retry.js";
 import { Repo } from "../../src/core/git/repo.js";
 import { baselineScratchPath } from "../../src/kernel/baseline-reuse.js";
 import {
@@ -323,7 +324,7 @@ describe("multi-repo task worktrees", () => {
         const doomed = first.repos[1]!;
         // Registration outlives the directory: registration alone must not be
         // trusted as proof the tree exists.
-        fs.rmSync(doomed.path, { recursive: true, force: true });
+        removeTreeSync(doomed.path);
         expect(fs.existsSync(doomed.path)).toBe(false);
 
         const second = await ensureTaskWorktree(runtime, file);

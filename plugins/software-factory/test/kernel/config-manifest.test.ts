@@ -1,7 +1,7 @@
 import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
-import { makeTmp } from "../helpers/tmp.js";
+import { removeFileSync } from "../../src/core/fs-retry.js";
 import {
   ConfigError,
   gitBackEndByName,
@@ -15,6 +15,7 @@ import {
   resolveRepoManifest,
 } from "../../src/kernel/config.js";
 import { repoInstances } from "../../src/kernel/launch-setup.js";
+import { makeTmp } from "../helpers/tmp.js";
 
 const TWO_PROJECTS = `<?xml version="1.0" encoding="UTF-8"?>
 <manifest>
@@ -157,7 +158,7 @@ describe("repo manifest", () => {
 
   it("refuses a layout the repo config names but the tree lacks", () => {
     const { repoDir } = workspace(TWO_PROJECTS);
-    fs.rmSync(path.join(repoDir, "repos.xml"));
+    removeFileSync(path.join(repoDir, "repos.xml"));
     expect(configFindings(repoDir)).toContainEqual(
       expect.objectContaining({
         key: "gitBackEnd",

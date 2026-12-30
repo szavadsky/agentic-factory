@@ -7,6 +7,7 @@
 import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
+import { removeTreeSync } from "../../src/core/fs-retry.js";
 import { FakeHarness, fakeTurnResult } from "../../src/harness/fake/index.js";
 import type { Harness } from "../../src/harness/types.js";
 import { runAgentTurn } from "../../src/kernel/agent.js";
@@ -16,11 +17,11 @@ import { makeTmp } from "../helpers/tmp.js";
 import { runtimeFor } from "../kernel/agent-runtime-fixtures.js";
 import { outcome } from "../kernel/test-env.js";
 import {
+  kill,
+  orphanedStdioScript,
   PromptChildHarness,
   SILENT_SCRIPT,
   SURVIVOR_SCRIPT,
-  kill,
-  orphanedStdioScript,
   vars,
 } from "./acpx-turn-liveness-fixtures.js";
 
@@ -96,7 +97,7 @@ function fallbackHandoff(): void {
       // The abort wall is the only meaningful clock: reaping may trail it on a slow host.
       expect(Date.now() - started).toBeLessThan(timeouts.abortMs);
     } finally {
-      fs.rmSync(root, { recursive: true, force: true });
+      removeTreeSync(root);
     }
   });
 }
@@ -211,7 +212,7 @@ function selfKilledTurn(): void {
       kill(survivorPid);
       kill(cliPid);
       await Promise.all(pendingRuns.map((run) => run.catch(() => {})));
-      fs.rmSync(root, { recursive: true, force: true });
+      removeTreeSync(root);
     }
   });
 }

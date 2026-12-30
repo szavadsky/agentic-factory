@@ -2,6 +2,7 @@ import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
 import type { CheckResult } from "../../src/core/checks/types.js";
+import { removeTreeSync } from "../../src/core/fs-retry.js";
 import type { FakeHarness } from "../../src/harness/fake/index.js";
 import { fakeTurnResult } from "../../src/harness/fake/index.js";
 import { repoConfigSchema } from "../../src/kernel/config.js";
@@ -15,10 +16,10 @@ import {
   runGates,
 } from "../../src/kernel/gates.js";
 import type { GateConfig } from "../../src/kernel/types.js";
-import { runDispatchScenario } from "./scenario-helpers.js";
 import { makeTmp } from "../helpers/tmp.js";
 import { runtimeWith, task } from "./helpers.js";
 import { whenTurn } from "./s2-helpers.js";
+import { runDispatchScenario } from "./scenario-helpers.js";
 import { integrated } from "./test-env.js";
 
 function check(patch: Partial<CheckResult> = {}): CheckResult {
@@ -143,7 +144,7 @@ describe("declared log regexes", () => {
         "py > tests/test_calc.py::test_sub",
       ]);
     } finally {
-      fs.rmSync(root, { recursive: true, force: true });
+      removeTreeSync(root);
     }
   });
 });
@@ -159,7 +160,7 @@ describe("gate wall", () => {
       expect(typeof wall).toBe("number");
       expect(wall as number).toBeGreaterThanOrEqual(0);
     } finally {
-      fs.rmSync(root, { recursive: true, force: true });
+      removeTreeSync(root);
     }
   });
 });
@@ -204,7 +205,7 @@ describe("a pytest-shaped JUnit gate", () => {
       const [second] = await runGates(runtimeWith(root, [gate]), root);
       expect([...gateSignatures(second!)]).toEqual(["py > pytest > test_sub"]);
     } finally {
-      fs.rmSync(root, { recursive: true, force: true });
+      removeTreeSync(root);
     }
   });
 });
@@ -226,7 +227,7 @@ describe("declared gate report failures", () => {
         error: "JUnit report not generated",
       });
     } finally {
-      fs.rmSync(root, { recursive: true, force: true });
+      removeTreeSync(root);
     }
   });
 
@@ -242,7 +243,7 @@ describe("declared gate report failures", () => {
       expect(run!.ok).toBe(false);
       expect(run!.summary).toBe("exit 1; note: JUnit report not generated");
     } finally {
-      fs.rmSync(root, { recursive: true, force: true });
+      removeTreeSync(root);
     }
   });
 
@@ -259,7 +260,7 @@ describe("declared gate report failures", () => {
       expect(run!.summary).toBe("pass; note: CTRF report is empty");
       expect(run!.details).toMatchObject({ note: "CTRF report is empty" });
     } finally {
-      fs.rmSync(root, { recursive: true, force: true });
+      removeTreeSync(root);
     }
   });
 
@@ -277,7 +278,7 @@ describe("declared gate report failures", () => {
         run!.summary.startsWith("pass; note: CTRF report is not JSON"),
       ).toBe(true);
     } finally {
-      fs.rmSync(root, { recursive: true, force: true });
+      removeTreeSync(root);
     }
   });
 });
@@ -296,7 +297,7 @@ describe("a JUnit gate whose command cannot start", () => {
       expect(run!.summary).toBe("exit 127");
       expect(isInfraCheck(run!)).toBe(true);
     } finally {
-      fs.rmSync(root, { recursive: true, force: true });
+      removeTreeSync(root);
     }
   });
 });
@@ -325,7 +326,7 @@ describe("a large JUnit report", () => {
       expect(stored.findings).toHaveLength(200);
       expect(stored.findings.every((f) => f.severity === "error")).toBe(true);
     } finally {
-      fs.rmSync(root, { recursive: true, force: true });
+      removeTreeSync(root);
     }
   });
 });
@@ -390,7 +391,7 @@ describe("per-gate walls", () => {
       });
       expect(isInfraCheck(run!)).toBe(true);
     } finally {
-      fs.rmSync(root, { recursive: true, force: true });
+      removeTreeSync(root);
     }
   });
 });
@@ -435,7 +436,7 @@ describe("advisory gates", () => {
       );
       expect(newGateFailures([gating!], new Set())).toEqual([gating!]);
     } finally {
-      fs.rmSync(root, { recursive: true, force: true });
+      removeTreeSync(root);
     }
   });
 });

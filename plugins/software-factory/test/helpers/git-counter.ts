@@ -1,5 +1,6 @@
 import fs from "node:fs";
 import path from "node:path";
+import { removeTreeSync } from "../../src/core/fs-retry.js";
 import { realGitPath } from "./real-git.js";
 import { writeStubExecutable } from "./stub-exe.js";
 import { makeTmp } from "./tmp.js";
@@ -57,7 +58,7 @@ export function installGitCounter(): GitCounter {
     restore: () => {
       if (originalPath === undefined) delete process.env.PATH;
       else process.env.PATH = originalPath;
-      fs.rmSync(shimDir, { recursive: true, force: true });
+      removeTreeSync(shimDir);
     },
   };
 }

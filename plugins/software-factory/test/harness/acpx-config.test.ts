@@ -2,6 +2,7 @@ import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { removeTreeSync } from "../../src/core/fs-retry.js";
 import {
   resolveAcpxCommand,
   resolveRawAgentArgv,
@@ -61,7 +62,7 @@ function harnessBinaryResolutionPart1() {
         prefix: [],
       });
     } finally {
-      fs.rmSync(dir, { recursive: true, force: true });
+      removeTreeSync(dir);
     }
   });
 
@@ -77,7 +78,7 @@ console.log(JSON.stringify(resolveAcpxCommand()));`,
       );
       expect(JSON.parse(out)).toEqual({ binary: onPath, prefix: [] });
     } finally {
-      fs.rmSync(dir, { recursive: true, force: true });
+      removeTreeSync(dir);
     }
   });
 
@@ -95,7 +96,7 @@ console.log(JSON.stringify(resolveAcpxCommand(undefined, process.cwd())));`,
         prefix: ["acpx@latest"],
       });
     } finally {
-      fs.rmSync(dir, { recursive: true, force: true });
+      removeTreeSync(dir);
     }
   });
 }
@@ -121,7 +122,7 @@ console.log(JSON.stringify(resolveHarnessBinaries({
         nova: "/opt/nova/bin/nova",
       });
     } finally {
-      fs.rmSync(dir, { recursive: true, force: true });
+      removeTreeSync(dir);
     }
   });
 
@@ -143,7 +144,7 @@ console.log(JSON.stringify([argv("tool-gone acp"), argv("tool-here acp"), argv("
         ["other-gone", "acp"],
       ]);
     } finally {
-      fs.rmSync(dir, { recursive: true, force: true });
+      removeTreeSync(dir);
     }
   });
 
@@ -181,7 +182,7 @@ function harnessBinaryResolutionPart3() {
       );
       expect(configs.run.harnesses!["agent-a"]!.acpx!.agent).toBe("agent-a");
     } finally {
-      fs.rmSync(root, { recursive: true, force: true });
+      removeTreeSync(root);
     }
   });
 }
@@ -207,7 +208,7 @@ function harnessBinaryResolutionPart4() {
         );
       }
     } finally {
-      fs.rmSync(root, { recursive: true, force: true });
+      removeTreeSync(root);
     }
   });
 }
@@ -239,8 +240,8 @@ console.log(JSON.stringify({
         explicit: ["/opt/agent/bin/agent-x", "acp"],
       });
     } finally {
-      fs.rmSync(onPathDir, { recursive: true, force: true });
-      fs.rmSync(pluginDir, { recursive: true, force: true });
+      removeTreeSync(onPathDir);
+      removeTreeSync(pluginDir);
     }
   });
 }

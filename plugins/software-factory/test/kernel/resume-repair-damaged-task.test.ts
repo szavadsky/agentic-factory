@@ -1,6 +1,7 @@
 import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
+import { removeFileSync, removeTreeSync } from "../../src/core/fs-retry.js";
 import {
   FakeHarness,
   type FakeTurnHandler,
@@ -31,7 +32,7 @@ function digestRepairHandler(
   return (req, ctx) => {
     const id = digestSteerId(req);
     const holds = path.join(goalDir, "mailbox", "holds");
-    fs.rmSync(holds, { force: true });
+    removeFileSync(holds);
     fs.mkdirSync(holds, { recursive: true });
     fs.writeFileSync(
       path.join(taskDir, "beta-2.md"),
@@ -157,7 +158,7 @@ describe("resume repair — nothing dispatchable", () => {
       // The goal layout may already have created holds as a directory, so
       // remove it first or the file state is unreachable.
       const holdsPath = path.join(goalDir, "mailbox", "holds");
-      fs.rmSync(holdsPath, { recursive: true, force: true });
+      removeTreeSync(holdsPath);
       fs.writeFileSync(holdsPath, "\nnot a directory\n", "utf8");
 
       const second = new FakeHarness({ id: "fake" });

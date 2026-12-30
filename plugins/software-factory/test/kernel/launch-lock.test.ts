@@ -3,6 +3,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { getRunLockPath, readGoalLock } from "../../src/cli/lock.js";
+import { removeTreeSync } from "../../src/core/fs-retry.js";
 import { loadConfigs, resolveGoalPaths } from "../../src/kernel/config.js";
 import { runGoal } from "../../src/kernel/launch.js";
 import { prepareLaunch } from "../../src/kernel/launch-setup.js";
@@ -161,7 +162,7 @@ describe("launch lock first", () => {
       blocked.release();
       await Promise.allSettled([first, ...(second ? [second] : [])]);
       cleanup(goal);
-      fs.rmSync(root, { recursive: true, force: true });
+      removeTreeSync(root);
     }
     expect((await first).stop).toBe("done");
   });
@@ -213,7 +214,7 @@ describe("launch lock first", () => {
       blocked.release();
       if (launched) await launched.catch(() => undefined);
       cleanup(goal);
-      fs.rmSync(root, { recursive: true, force: true });
+      removeTreeSync(root);
     }
   });
 
@@ -250,7 +251,7 @@ describe("launch lock first", () => {
     } finally {
       console.warn = originalWarn;
       cleanup(goal);
-      fs.rmSync(root, { recursive: true, force: true });
+      removeTreeSync(root);
     }
   });
 
@@ -272,7 +273,7 @@ describe("launch lock first", () => {
       expect(scratch).toEqual([]);
     } finally {
       cleanup(goal);
-      fs.rmSync(root, { recursive: true, force: true });
+      removeTreeSync(root);
     }
   });
 
@@ -285,10 +286,7 @@ describe("launch lock first", () => {
     let prepared: Awaited<ReturnType<typeof prepareLaunch>> | undefined;
     try {
       prepared = await prepareLaunch(launchToSetup(goal, pin));
-      fs.rmSync(path.join(goal.recordsDir, "logs"), {
-        recursive: true,
-        force: true,
-      });
+      removeTreeSync(path.join(goal.recordsDir, "logs"));
       await expect(prepared?.finish()).rejects.toThrow(/ENOENT/);
       expectLaunchClean(before);
       expect(lock.free()).toBe(true);
@@ -299,7 +297,7 @@ describe("launch lock first", () => {
     } finally {
       await prepared?.finish().catch(() => undefined);
       cleanup(goal);
-      fs.rmSync(root, { recursive: true, force: true });
+      removeTreeSync(root);
     }
   });
 
@@ -337,7 +335,7 @@ describe("launch lock first", () => {
     } finally {
       await prepared?.finish().catch(() => undefined);
       cleanup(goal);
-      fs.rmSync(root, { recursive: true, force: true });
+      removeTreeSync(root);
     }
   });
 });

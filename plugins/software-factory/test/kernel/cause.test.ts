@@ -2,6 +2,7 @@ import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
 import yaml from "yaml";
+import { removeTreeSync } from "../../src/core/fs-retry.js";
 import { writeYamlAtomic } from "../../src/core/records/io.js";
 import { formatCause, makeCause, readCause } from "../../src/kernel/cause.js";
 import { derive } from "../../src/kernel/derive.js";
@@ -206,7 +207,7 @@ function typedCausesPart2() {
       expect(state.tasks.alpha!.cause).toEqual(makeCause("gates", "unit"));
       expect(state.tasks.alpha!.park).toBeUndefined();
     } finally {
-      fs.rmSync(root, { recursive: true, force: true });
+      removeTreeSync(root);
     }
   });
 }
@@ -233,7 +234,7 @@ function typedCausesPart3() {
       expect(record!.cause).toEqual(makeCause("gates", "unit"));
       expect(record!.launchKind).toBe("failure");
     } finally {
-      fs.rmSync(root, { recursive: true, force: true });
+      removeTreeSync(root);
     }
   });
 
@@ -263,7 +264,7 @@ function typedCausesPart3() {
         commit: "c1",
       });
     } finally {
-      fs.rmSync(root, { recursive: true, force: true });
+      removeTreeSync(root);
     }
   });
 }
@@ -384,7 +385,7 @@ function typedCausesPart6() {
         expect(storedCauseKindSchema.safeParse(kind).success).toBe(true);
         expect(causeKindSchema.safeParse(kind).success).toBe(false);
       } finally {
-        fs.rmSync(root, { recursive: true, force: true });
+        removeTreeSync(root);
       }
     }
   });

@@ -7,7 +7,7 @@
 import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
-import { derive } from "../../src/kernel/derive.js";
+import { removeFileSync } from "../../src/core/fs-retry.js";
 import { acceptDelivery } from "../../src/kernel/acceptance/delivery.js";
 import {
   ACCEPTANCE_FILE,
@@ -16,14 +16,15 @@ import {
   refreshSteerClaim,
   turnFacts,
 } from "../../src/kernel/acceptance/facts.js";
+import type { ForwardedConcern } from "../../src/kernel/context-pack/types.js";
+import { derive } from "../../src/kernel/derive.js";
 import { parseOutcome } from "../../src/kernel/outcome.js";
 import { kernelStepOutcomeSchema } from "../../src/kernel/outcome-schemas.js";
-import { validatePmTurn } from "../../src/kernel/pm/turn-check.js";
 import { readTasks } from "../../src/kernel/pm/reconcile.js";
+import { validatePmTurn } from "../../src/kernel/pm/turn-check.js";
 import type { PmCheck } from "../../src/kernel/pm/turn-check-types.js";
-import type { ForwardedConcern } from "../../src/kernel/context-pack/types.js";
-import { setupAgentRuntime } from "./agent-runtime-fixtures.js";
 import { writeFile } from "../helpers/validate.js";
+import { setupAgentRuntime } from "./agent-runtime-fixtures.js";
 import { folderFiles, launchSession } from "./launch-folder-helpers.js";
 
 const WITHHELD = "<records root withheld>";
@@ -218,7 +219,7 @@ describe("PM self-check over task files naming the records root", () => {
 
   it("judges a deletion as the kernel does", async () => {
     const turn = await pmTurn();
-    for (const slug of PROTECTED) fs.rmSync(turn.file(slug));
+    for (const slug of PROTECTED) removeFileSync(turn.file(slug));
     const { command, kernel } = await turn.verdicts();
     expect(kernel.length).toBe(PROTECTED.length);
     expect(command.findings).toEqual(kernel);

@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
+import { renameSyncWithRetry } from "../../src/core/fs-retry.js";
 import {
   acquireLease,
   readLeaseStoreStatus,
@@ -307,7 +308,7 @@ describe("factory lease script form startup ownership", () => {
             await initiator.exited;
             const regularConfig = `${configFifo}.regular`;
             fs.writeFileSync(regularConfig, config);
-            fs.renameSync(regularConfig, configFifo);
+            renameSyncWithRetry(regularConfig, configFifo);
             fs.writeFileSync(fd, config);
           } finally {
             fs.closeSync(fd);

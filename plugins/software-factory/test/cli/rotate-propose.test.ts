@@ -1,6 +1,6 @@
 import { describe, expect, it } from "bun:test";
-import fs from "node:fs";
 import path from "node:path";
+import { removeFileSync } from "../../src/core/fs-retry.js";
 import { loadRunConfig } from "../../src/kernel/config.js";
 import { quotaPoolsPath } from "../../src/kernel/quota-pools.js";
 import { proposeRotation } from "../../src/kernel/rotation-propose.js";
@@ -254,7 +254,7 @@ describe("rotate propose", () => {
     "fails loudly on a missing journal, an unknown changed id and a policy with nothing to rotate",
     withTmp(async (root) => {
       const f = fixture(root, ORDERED, { priceIds: { a: "x", c: "x" } });
-      fs.rmSync(f.journal);
+      removeFileSync(f.journal);
       await expect(propose(f)).rejects.toThrow("journal not found");
 
       write(f.journal, entry("nope"));

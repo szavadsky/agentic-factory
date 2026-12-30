@@ -2,7 +2,7 @@ import { describe, expect, it } from "bun:test";
 import { spawn } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
-import { makeTmp } from "../helpers/tmp.js";
+import { removeTreeSync } from "../../src/core/fs-retry.js";
 import { hostOs } from "../../src/core/os/index.js";
 import {
   registerChildGroup,
@@ -10,6 +10,7 @@ import {
   unregisterChildGroup,
 } from "../../src/core/shutdown.js";
 import { createDrainController } from "../../src/kernel/signals.js";
+import { makeTmp } from "../helpers/tmp.js";
 
 /** How long a survivor waits after the leader dies before recording it. */
 const SURVIVOR_GRACE_MS = 500;
@@ -163,7 +164,7 @@ function childProcessGroupShutdownPart1() {
       expect(hostOs().isProcessAlive(pid)).toBe(false);
     } finally {
       if (pid) hostOs().killGroup(pid, "SIGKILL");
-      fs.rmSync(dir, { recursive: true, force: true });
+      removeTreeSync(dir);
     }
   });
 }
@@ -211,7 +212,7 @@ function childProcessGroupShutdownPart2() {
     } finally {
       hostOs().killGroup(sentinelPid, "SIGKILL");
       unregisterChildGroup(sentinelClaim);
-      fs.rmSync(dir, { recursive: true, force: true });
+      removeTreeSync(dir);
     }
   });
 }

@@ -1,8 +1,9 @@
 import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
-import { makeTmp } from "../helpers/tmp.js";
+import { removeTreeSync } from "../../src/core/fs-retry.js";
 import { ConfigError, loadConfigs } from "../../src/kernel/config.js";
+import { makeTmp } from "../helpers/tmp.js";
 
 function tmpRepo(): string {
   return makeTmp("factory-config-");
@@ -26,7 +27,7 @@ function threeConfigLayersPart23() {
       expect(() => loadConfigs(root)).toThrow(
         /junit path must be worktree-relative/,
       );
-      fs.rmSync(root, { recursive: true, force: true });
+      removeTreeSync(root);
     }
   });
 
@@ -39,7 +40,7 @@ function threeConfigLayersPart23() {
     );
     const configs = loadConfigs(root);
     expect(configs.repo.gates).toEqual([{ id: "unit", command: "echo unit" }]);
-    fs.rmSync(root, { recursive: true, force: true });
+    removeTreeSync(root);
   });
 }
 
@@ -70,7 +71,7 @@ function threeConfigLayersPart24() {
         env: { TMPDIR: ".cache/gate", CACHE_DIR: ".cache/components" },
       },
     ]);
-    fs.rmSync(root, { recursive: true, force: true });
+    removeTreeSync(root);
   });
 }
 
@@ -104,7 +105,7 @@ function threeConfigLayersPart25() {
       );
       const configs = loadConfigs(root);
       expect(configs.repo.gates[0]?.env).toEqual({ TMPDIR: dir });
-      fs.rmSync(root, { recursive: true, force: true });
+      removeTreeSync(root);
     }
 
     const invalidRoot = tmpRepo();
@@ -120,14 +121,14 @@ function threeConfigLayersPart25() {
       ].join("\n"),
     );
     expect(() => loadConfigs(invalidRoot)).toThrow(/gates\.0\.env/);
-    fs.rmSync(invalidRoot, { recursive: true, force: true });
+    removeTreeSync(invalidRoot);
   });
 
   it("defaults sessions.retention to short with no run file", () => {
     const root = tmpRepo();
     const configs = loadConfigs(root);
     expect(configs.run.sessions.retention).toBe("short");
-    fs.rmSync(root, { recursive: true, force: true });
+    removeTreeSync(root);
   });
 
   it("parses an explicit sessions.retention of long", () => {
@@ -139,7 +140,7 @@ function threeConfigLayersPart25() {
     );
     const configs = loadConfigs(root);
     expect(configs.run.sessions.retention).toBe("long");
-    fs.rmSync(root, { recursive: true, force: true });
+    removeTreeSync(root);
   });
 }
 
@@ -162,7 +163,7 @@ function threeConfigLayersPart27() {
     expect(loadConfigs(root).run.harnesses!.worker!.options).toEqual({
       env: { BACKEND: "off" },
     });
-    fs.rmSync(root, { recursive: true, force: true });
+    removeTreeSync(root);
   });
 
   it("refuses a harness entry with no binding, binary or options", () => {
@@ -184,7 +185,7 @@ function threeConfigLayersPart27() {
     expect((error as ConfigError).report).toContain(
       "needs an acpx binding, a binary override or options",
     );
-    fs.rmSync(root, { recursive: true, force: true });
+    removeTreeSync(root);
   });
 }
 
@@ -223,7 +224,7 @@ function threeConfigLayersPart28() {
     expect(
       loadConfigs(root).run.harnesses!["agent-a"]!.acpx!.usage!.command,
     ).toBe("/session");
-    fs.rmSync(root, { recursive: true, force: true });
+    removeTreeSync(root);
   });
 }
 
@@ -264,7 +265,7 @@ function threeConfigLayersPart29() {
         message: expect.stringMatching(/both subscription and sharesPool/),
       }),
     );
-    fs.rmSync(root, { recursive: true, force: true });
+    removeTreeSync(root);
   });
 }
 
@@ -314,7 +315,7 @@ function legacyResolvePromptNormalization() {
       ).toBe("my-resolve");
       expect(configs.process.boundary.steward?.prompt).toBe("steward");
     } finally {
-      fs.rmSync(root, { recursive: true, force: true });
+      removeTreeSync(root);
     }
   });
 }

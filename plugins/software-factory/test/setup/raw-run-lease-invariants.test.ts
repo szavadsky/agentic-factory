@@ -36,6 +36,7 @@ import { describe, expect, it } from "bun:test";
 import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
+import { removeFileSync } from "../../src/core/fs-retry.js";
 import {
   acquireLease,
   readLeaseStoreStatus,
@@ -139,7 +140,7 @@ describe("raw-run lease invariants", () => {
       heartbeatTtlMs: false,
     });
     for (const suffix of ["", "-wal", "-shm"]) {
-      fs.rmSync(`${dbPath}${suffix}`, { force: true });
+      removeFileSync(`${dbPath}${suffix}`);
     }
     const replacement = await acquireLease(request, {
       dbPath,

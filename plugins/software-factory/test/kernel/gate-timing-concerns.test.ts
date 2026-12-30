@@ -1,15 +1,16 @@
 import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
+import { removeTreeSync } from "../../src/core/fs-retry.js";
 import { HOST_SPEED_MEASUREMENT_ENV } from "../../src/core/host-speed.js";
-import { hostSpeed } from "../helpers/host-speed.js";
 import {
+  flowKey,
   TEST_DURATIONS_PATH_ENV,
   TIMING_CONCERNS_PATH_ENV,
-  flowKey,
   writeTestDurations,
 } from "../../src/core/test-durations.js";
 import { runGates } from "../../src/kernel/gates.js";
+import { hostSpeed } from "../helpers/host-speed.js";
 import { makeTmp } from "../helpers/tmp.js";
 import { runtimeWith } from "./helpers.js";
 
@@ -66,7 +67,7 @@ describe("gate timing concerns", () => {
         (clean!.details as { timingConcerns?: unknown }).timingConcerns,
       ).toBeUndefined();
     } finally {
-      fs.rmSync(root, { recursive: true, force: true });
+      removeTreeSync(root);
     }
   });
 
@@ -93,7 +94,7 @@ describe("gate timing concerns", () => {
       ).toBeUndefined();
       expect(fs.readdirSync(path.join(root, "reports"))).toEqual([]);
     } finally {
-      fs.rmSync(root, { recursive: true, force: true });
+      removeTreeSync(root);
     }
   });
 
@@ -121,7 +122,7 @@ describe("gate timing concerns", () => {
         (clean!.details as { timingConcerns?: unknown }).timingConcerns,
       ).toBeUndefined();
     } finally {
-      fs.rmSync(root, { recursive: true, force: true });
+      removeTreeSync(root);
     }
   });
 
@@ -175,7 +176,7 @@ describe("gate timing concerns", () => {
       expect(concerns?.[0]?.flow).toBe(key);
       expect(fs.readdirSync(path.join(root, "reports"))).toEqual([]);
     } finally {
-      fs.rmSync(root, { recursive: true, force: true });
+      removeTreeSync(root);
     }
   });
 });

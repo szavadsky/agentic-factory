@@ -1,6 +1,6 @@
 import { describe, expect, it } from "bun:test";
-import fs from "node:fs";
 import { makeFinding } from "../../src/core/checks/findings.js";
+import { removeTreeSync } from "../../src/core/fs-retry.js";
 import { preexistingRed } from "../../src/kernel/baseline.js";
 import {
   gateSignatures,
@@ -237,7 +237,7 @@ function registerInheritedRedIsMatchedPerSignatureNotPerGatePart3(): void {
         newGateFailures([extraRun!], inherited).map((c) => c.name),
       ).toEqual(["suite"]);
     } finally {
-      fs.rmSync(root, { recursive: true, force: true });
+      removeTreeSync(root);
     }
   });
 
@@ -297,8 +297,7 @@ function registerInheritedRedIsMatchedPerSignatureNotPerGatePart5(): void {
           newGateFailures([extraRun!], inherited).map((c) => c.name),
         ).toEqual(["shell"]);
       } finally {
-        for (const root of [baseline, worktree, exported])
-          fs.rmSync(root, { recursive: true, force: true });
+        for (const root of [baseline, worktree, exported]) removeTreeSync(root);
       }
     },
   );
@@ -329,7 +328,7 @@ function registerInheritedRedIsMatchedPerSignatureNotPerGatePart6(): void {
           "line: cannot read <root>/src/a/notes.txt",
         ]);
       } finally {
-        fs.rmSync(root, { recursive: true, force: true });
+        removeTreeSync(root);
       }
     },
   );

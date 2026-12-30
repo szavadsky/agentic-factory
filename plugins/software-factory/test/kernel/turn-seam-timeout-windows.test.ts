@@ -1,6 +1,7 @@
 import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
+import { removeFileSync, removeTreeSync } from "../../src/core/fs-retry.js";
 import { hostOs } from "../../src/core/os/index.js";
 import type { AcpxConfig } from "../../src/harness/acpx/config.js";
 import { AcpxHarness } from "../../src/harness/acpx/harness.js";
@@ -64,12 +65,12 @@ describe("turn seam reap on wall timeout (Windows acpx stub)", () => {
           false,
         ]);
         // The stub exe is removable at once: no live process holds it.
-        fs.rmSync(path.join(binDir, "acpx-stub.exe"));
+        removeFileSync(path.join(binDir, "acpx-stub.exe"));
       } finally {
         for (const pid of readPids(pidFile)) {
           hostOs().killGroup(pid, "SIGKILL");
         }
-        fs.rmSync(root, { recursive: true, force: true });
+        removeTreeSync(root);
       }
     },
   );

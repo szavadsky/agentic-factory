@@ -18,7 +18,7 @@ import {
   writeOutbox,
 } from "../../src/kernel/mailbox.js";
 import { createFolderStore } from "../../src/kernel/store.js";
-import { makeTmp, removeTree } from "../helpers/tmp.js";
+import { disposeTree, makeTmp } from "../helpers/tmp.js";
 import { runtimeFor } from "./agent-runtime-fixtures.js";
 
 async function setup(): Promise<{
@@ -60,7 +60,7 @@ function registerMailboxPart1(): void {
         ["s1.md"],
       );
     } finally {
-      removeTree(root);
+      disposeTree(root);
     }
   });
 }
@@ -111,7 +111,7 @@ function registerMailboxPart2(): void {
         },
       ]);
     } finally {
-      removeTree(root);
+      disposeTree(root);
     }
   });
 }
@@ -133,7 +133,7 @@ function registerMailboxPart3(): void {
       const after = await scanInbox(store, { settleMs: 20 });
       expect(after.map((s) => s.id)).toEqual(["growing"]);
     } finally {
-      removeTree(root);
+      disposeTree(root);
     }
   });
 }
@@ -166,7 +166,7 @@ function registerMailboxPart4(): void {
         fs.existsSync(path.join(store.goalDir, "mailbox/inbox/s1.md")),
       ).toBe(false);
     } finally {
-      removeTree(root);
+      disposeTree(root);
     }
   });
 }
@@ -202,7 +202,7 @@ function registerMailboxPart5(): void {
         findings: [],
       });
     } finally {
-      removeTree(root);
+      disposeTree(root);
     }
   });
 }
@@ -249,7 +249,7 @@ function registerMailboxPart6(): void {
         "- s3 (mailbox/inbox/s3.md) [epics: alpha, beta]:\n  line one\n  line two",
       );
     } finally {
-      removeTree(root);
+      disposeTree(root);
     }
   });
 }
@@ -366,7 +366,7 @@ function registerMailboxPart9(): void {
       expect(isBoundarySteer(steers.get("s-code-1")!)).toBe(false);
       expect(isBoundarySteer(steers.get("s-code-2")!)).toBe(false);
     } finally {
-      removeTree(root);
+      disposeTree(root);
     }
   });
 }
@@ -393,7 +393,7 @@ function registerMailboxPart10(): void {
         "tester-7.md",
       ]);
     } finally {
-      removeTree(root);
+      disposeTree(root);
     }
   });
 }
@@ -447,7 +447,7 @@ function registerMailboxPart11(): void {
         value: originalPlatform,
         configurable: true,
       });
-      removeTree(root);
+      disposeTree(root);
     }
   });
 }
@@ -473,7 +473,7 @@ describe("digest steer", () => {
       expect(changed).not.toBeNull();
       expect(changed!.id).not.toBe(first!.id);
     } finally {
-      removeTree(root);
+      disposeTree(root);
     }
   });
 });

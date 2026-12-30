@@ -11,6 +11,7 @@ import {
 import fs from "node:fs";
 import path from "node:path";
 import yaml from "yaml";
+import { removeTreeSync } from "../../src/core/fs-retry.js";
 import { LEASE_PRIORITY_ENV } from "../../src/core/lease-priority.js";
 import {
   acquireLease,
@@ -58,7 +59,7 @@ afterEach(() => {
   setSystemTime();
   for (const repo of repos.splice(0)) cleanupFlowRepo(repo);
   for (const dir of dirs.splice(0)) {
-    fs.rmSync(dir, { recursive: true, force: true });
+    removeTreeSync(dir);
   }
 });
 

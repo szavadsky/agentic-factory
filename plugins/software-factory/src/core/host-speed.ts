@@ -7,6 +7,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { writeTextSync } from "./atomic-write.js";
+import { removeTreeSync } from "./fs-retry.js";
 import { git } from "./git/exec.js";
 import type {
   HostSpeedBaselines,
@@ -271,7 +272,7 @@ export async function measureHostSpeed(
     };
   } finally {
     if (scratchDir !== undefined) {
-      fs.rmSync(scratchDir, { recursive: true, force: true });
+      removeTreeSync(scratchDir);
     }
   }
 }

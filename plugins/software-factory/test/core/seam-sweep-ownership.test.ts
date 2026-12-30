@@ -1,5 +1,5 @@
 import { describe, expect, it, spyOn } from "bun:test";
-import fs from "node:fs";
+import { removeTreeSync } from "../../src/core/fs-retry.js";
 import { hostOs } from "../../src/core/os/index.js";
 import type { OsProcess } from "../../src/core/os/types.js";
 import { currentLaunchId, newSeamId } from "../../src/core/seam-marker.js";
@@ -152,7 +152,7 @@ describe("nested test sweep ownership", () => {
     } finally {
       release();
       fixture.restore();
-      fs.rmSync(dir, { recursive: true, force: true });
+      removeTreeSync(dir);
     }
   });
 });

@@ -2,6 +2,7 @@ import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
 import { promotePin, writePinGate } from "../../src/cli/commands/promote.js";
+import { removeTreeSync } from "../../src/core/fs-retry.js";
 import { pinFinding } from "../../src/kernel/preflight/pin.js";
 import { gateAt } from "../helpers/pin-gate.js";
 import { makeTmp } from "../helpers/tmp.js";
@@ -132,7 +133,7 @@ describe("promote gates a clean export", () => {
       );
     } finally {
       repo.cleanup();
-      fs.rmSync(pins, { recursive: true, force: true });
+      removeTreeSync(pins);
     }
   });
 
@@ -155,7 +156,7 @@ describe("promote gates a clean export", () => {
       expect(gateAt(path.join(pins, rev)).tests).toBe("pass");
     } finally {
       repo.cleanup();
-      fs.rmSync(pins, { recursive: true, force: true });
+      removeTreeSync(pins);
     }
   });
 
@@ -175,7 +176,7 @@ describe("promote gates a clean export", () => {
       expect(gateAt(path.join(pins, rev)).tests).toBe("pass");
     } finally {
       repo.cleanup();
-      fs.rmSync(pins, { recursive: true, force: true });
+      removeTreeSync(pins);
     }
   });
 });
@@ -200,7 +201,7 @@ describe("promote prunes old builds", () => {
       expect(pinFinding(current)).toBeUndefined();
     } finally {
       repo.cleanup();
-      fs.rmSync(pins, { recursive: true, force: true });
+      removeTreeSync(pins);
     }
   });
 });
@@ -225,7 +226,7 @@ describe("promote treats an empty environment as unset", () => {
       ).toBeUndefined();
     } finally {
       repo.cleanup();
-      fs.rmSync(pins, { recursive: true, force: true });
+      removeTreeSync(pins);
     }
   });
 });
@@ -261,7 +262,7 @@ describe("promote runs every declared gate", () => {
       );
     } finally {
       repo.cleanup();
-      fs.rmSync(pins, { recursive: true, force: true });
+      removeTreeSync(pins);
     }
   });
 
@@ -282,7 +283,7 @@ describe("promote runs every declared gate", () => {
         expect(fs.existsSync(path.join(pins, "current"))).toBe(false);
       } finally {
         repo.cleanup();
-        fs.rmSync(pins, { recursive: true, force: true });
+        removeTreeSync(pins);
       }
     }
   });
@@ -319,7 +320,7 @@ describe("writePinGate", () => {
         writePinGate(dir, "x", { ...green, schemaValidation: "no" as never }),
       ).toThrow("schemaValidation must be pass or fail");
     } finally {
-      fs.rmSync(dir, { recursive: true, force: true });
+      removeTreeSync(dir);
     }
   });
 });

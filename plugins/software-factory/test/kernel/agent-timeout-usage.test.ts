@@ -1,10 +1,9 @@
-import { AcpxHarness } from "../../src/harness/acpx/harness.js";
-import { createAcpxStub } from "../harness/acpx-stub.js";
 import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
-import { makeTmp } from "../helpers/tmp.js";
+import { removeTreeSync } from "../../src/core/fs-retry.js";
 import { Repo } from "../../src/core/git/repo.js";
+import { AcpxHarness } from "../../src/harness/acpx/harness.js";
 import { AcpxTranscriptParser } from "../../src/harness/acpx/transcript.js";
 import { FakeHarness, fakeTurnResult } from "../../src/harness/fake/index.js";
 import { runWithFallbacks } from "../../src/harness/fallback.js";
@@ -25,6 +24,8 @@ import type {
   RepoConfig,
   RunConfig,
 } from "../../src/kernel/types.js";
+import { createAcpxStub } from "../harness/acpx-stub.js";
+import { makeTmp } from "../helpers/tmp.js";
 import { TEST_ARCHITECTURE, TEST_BOUNDARY } from "./helpers.js";
 
 function makeRuntime(
@@ -173,7 +174,7 @@ describe("wall-bounded streamed usage and attempts", () => {
         },
       ]);
     } finally {
-      fs.rmSync(root, { recursive: true, force: true });
+      removeTreeSync(root);
     }
   });
 
@@ -212,7 +213,7 @@ describe("wall-bounded streamed usage and attempts", () => {
       expect(priced.usage.out).toBe(15);
       expect(priced.usage.costUsd).toBeCloseTo(0.02, 10);
     } finally {
-      fs.rmSync(root, { recursive: true, force: true });
+      removeTreeSync(root);
     }
   });
 
@@ -248,7 +249,7 @@ describe("wall-bounded streamed usage and attempts", () => {
       expect(result.record.usage?.out).toBe(25);
       expect(result.record.attempts).toHaveLength(1);
     } finally {
-      fs.rmSync(root, { recursive: true, force: true });
+      removeTreeSync(root);
     }
   });
 
@@ -295,7 +296,7 @@ describe("wall-bounded streamed usage and attempts", () => {
       expect(result.record.attempts).toHaveLength(1);
     } finally {
       stub.cleanup();
-      fs.rmSync(root, { recursive: true, force: true });
+      removeTreeSync(root);
     }
   });
 

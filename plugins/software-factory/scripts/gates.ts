@@ -30,6 +30,7 @@ import os from "node:os";
 import path from "node:path";
 import type { Readable } from "node:stream";
 import { isWindowsPath } from "../src/core/checks/paths.js";
+import { removeTreeSync } from "../src/core/fs-retry.js";
 import type { Lease } from "../src/core/lease-store-types.js";
 import { hostOs } from "../src/core/os/index.js";
 import { stampScratchOwner } from "../src/core/scratch-owner.js";
@@ -319,12 +320,7 @@ async function main(): Promise<number> {
   } finally {
     await lease?.release();
     try {
-      fs.rmSync(tmp, {
-        recursive: true,
-        force: true,
-        maxRetries: 8,
-        retryDelay: 50,
-      });
+      removeTreeSync(tmp);
     } catch (error) {
       console.error(
         producerDiagnostic(

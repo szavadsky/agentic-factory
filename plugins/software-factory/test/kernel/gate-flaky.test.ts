@@ -1,11 +1,12 @@
 import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
-import { makeTmp } from "../helpers/tmp.js";
+import { removeTreeSync } from "../../src/core/fs-retry.js";
+import { shellQuote } from "../../src/core/shell-quote.js";
 import { runGates } from "../../src/kernel/gates.js";
 import { writeBunShim } from "../helpers/bun-shim.js";
+import { makeTmp } from "../helpers/tmp.js";
 import { runtimeWith } from "./helpers.js";
-import { shellQuote } from "../../src/core/shell-quote.js";
 
 const RUNNER = path.resolve(import.meta.dir, "../../scripts/run-tests.ts");
 
@@ -39,7 +40,7 @@ describe("a gate whose test runner retried a red file to green", () => {
       expect(clean!.ok).toBe(true);
       expect(clean!.flaky).toBeUndefined();
     } finally {
-      fs.rmSync(root, { recursive: true, force: true });
+      removeTreeSync(root);
     }
   });
 
@@ -55,7 +56,7 @@ describe("a gate whose test runner retried a red file to green", () => {
       const [clean] = await runGates(runtimeWith(root, [gate]), root);
       expect(clean!.flaky).toBeUndefined();
     } finally {
-      fs.rmSync(root, { recursive: true, force: true });
+      removeTreeSync(root);
     }
   });
 
@@ -87,7 +88,7 @@ describe("a gate whose test runner retried a red file to green", () => {
       expect(check!.ok).toBe(false);
       expect(check!.flaky).toEqual(["recovered.test.ts > flaky once"]);
     } finally {
-      fs.rmSync(root, { recursive: true, force: true });
+      removeTreeSync(root);
     }
   });
 });
@@ -102,8 +103,8 @@ describe("a gate running the real tests runner", () => {
       writeBunShim(dir);
       await body(root, dir);
     } finally {
-      fs.rmSync(root, { recursive: true, force: true });
-      fs.rmSync(dir, { recursive: true, force: true });
+      removeTreeSync(root);
+      removeTreeSync(dir);
     }
   };
   const runnerGate = (dir: string, env = "") => ({
@@ -170,7 +171,7 @@ describe("a gate running the real tests runner", () => {
       );
       expect(check!.flaky).toBeUndefined();
     } finally {
-      fs.rmSync(root, { recursive: true, force: true });
+      removeTreeSync(root);
     }
   });
 });

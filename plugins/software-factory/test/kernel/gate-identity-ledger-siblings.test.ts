@@ -30,7 +30,7 @@ import type {
   TaskFile,
 } from "../../src/kernel/types.js";
 import { taskWorktreePath } from "../../src/kernel/worktree/names.js";
-import { makeTmp, removeTree } from "../helpers/tmp.js";
+import { disposeTree, makeTmp } from "../helpers/tmp.js";
 import { rec, script, task } from "./helpers.js";
 import { outcome } from "./test-env.js";
 
@@ -229,7 +229,7 @@ function registerSiblingsPart1(): void {
       });
       expect(fs.existsSync(holdPath)).toBe(false);
     } finally {
-      removeTree(root);
+      disposeTree(root);
     }
   });
 }
@@ -347,7 +347,7 @@ function registerSiblingsPart2(): void {
       expect(regressedRun.outcome).toBe("temporary workaround");
       expect(fs.readFileSync(log, "utf8").trim().split("\n")).toHaveLength(4);
     } finally {
-      removeTree(root);
+      disposeTree(root);
     }
   });
 }
@@ -462,7 +462,7 @@ function registerSiblingsPart3(): void {
         id: "cicd-repair-1",
       });
     } finally {
-      removeTree(root);
+      disposeTree(root);
     }
   });
 }

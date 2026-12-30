@@ -7,6 +7,7 @@
 
 import fs from "node:fs";
 import path from "node:path";
+import { removeTreeSync } from "../fs-retry.js";
 import type { ConsoleOutcome, ConsoleReport } from "./console-report-types.js";
 
 const MISSING = "hidden-console wrapper exited without a harness report";
@@ -61,7 +62,7 @@ export function parseConsoleReport(value: unknown): ConsoleReport | undefined {
 
 /** Removes the per-spawn report file and its temp directory. */
 function removeReport(reportPath: string): void {
-  fs.rmSync(path.dirname(reportPath), { recursive: true, force: true });
+  removeTreeSync(path.dirname(reportPath));
 }
 
 /** Reads a one-shot wrapper report and removes its temp directory; undefined when absent or malformed. */

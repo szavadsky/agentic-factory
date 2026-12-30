@@ -1,9 +1,10 @@
 import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
+import { removeFileSync, removeTreeSync } from "../../src/core/fs-retry.js";
 import type { ShellAnchorRequest } from "../../src/core/os/types.js";
-import { windowsTempRoot } from "../../src/core/os/windows-scratch.js";
 import { windowsOs } from "../../src/core/os/windows.js";
+import { windowsTempRoot } from "../../src/core/os/windows-scratch.js";
 import { makeTmp } from "../helpers/tmp.js";
 import { errno, primitives } from "./os-test-helpers.js";
 
@@ -164,7 +165,7 @@ describe("Windows shell scratch", () => {
     expect(os.shellScratchProblems()).toEqual([]);
     expect(probes).toBe(1);
     expect(anchor.requests).toHaveLength(1);
-    fs.rmSync(target, { recursive: true, force: true });
+    removeTreeSync(target);
     const problems = os.shellScratchProblems();
     expect(problems).toHaveLength(1);
     expect(problems[0]).toContain(`resolves to ${target}`);
@@ -214,7 +215,7 @@ describe("Windows shell scratch", () => {
       }),
     );
     expect(os.shellScratchProblems()).toEqual([]);
-    fs.rmSync(target, { recursive: true, force: true });
+    removeTreeSync(target);
     fs.symlinkSync(subdir, target, "junction");
     const before = fs.readdirSync(subdir).sort();
     const problems = os.shellScratchProblems();
@@ -228,7 +229,7 @@ describe("Windows shell scratch", () => {
     expect(fs.readFileSync(sentinel, "utf8")).toBe("sibling scratch\n");
     // Unlink the junction itself so file-end temp cleanup never recurses
     // through it into the checkout subdirectory.
-    fs.rmSync(target, { force: true });
+    removeFileSync(target);
   });
 
   it("refuses a healthy target replaced by a file under a live anchor, without writing there", () => {
@@ -240,7 +241,7 @@ describe("Windows shell scratch", () => {
       }),
     );
     expect(os.shellScratchProblems()).toEqual([]);
-    fs.rmSync(target, { recursive: true, force: true });
+    removeTreeSync(target);
     fs.writeFileSync(target, "taken over\n");
     const problems = os.shellScratchProblems();
     expect(problems).toHaveLength(1);

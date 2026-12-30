@@ -3,7 +3,7 @@ import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { writeBunShim } from "../helpers/bun-shim.js";
-import { makeTmp, removeTree } from "../helpers/tmp.js";
+import { disposeTree, makeTmp } from "../helpers/tmp.js";
 
 const RUNNER = path.resolve(import.meta.dir, "../../scripts/run-tests.ts");
 
@@ -52,7 +52,7 @@ describe("tests gate flake record", () => {
       writeBunShim(dir);
       body(dir);
     } finally {
-      removeTree(dir);
+      disposeTree(dir);
     }
   };
   const flakeEnv = (dir: string, flakes: string): Record<string, string> => ({

@@ -1,7 +1,7 @@
-import fs from "node:fs";
 import type { Finding, FindingOverflow } from "../core/checks/findings.js";
 import type { CheckAttribution, CheckResult } from "../core/checks/types.js";
 import { fingerprintText } from "../core/fingerprint.js";
+import { removeFileSync } from "../core/fs-retry.js";
 import {
   LEASE_PRIORITY_ENV,
   resolveLeasePriority,
@@ -22,11 +22,12 @@ import {
   removeGateEnvDirs,
   runGateCommand,
 } from "./gate-command.js";
-import { gateLeaseRequest, gateLimitSnapshot } from "./gate-lease-request.js";
 import {
   isKnownRed,
   ledgerPreexistingKey,
 } from "./gate-identity-ledger-identities.js";
+import { gateLeaseRequest, gateLimitSnapshot } from "./gate-lease-request.js";
+import { GateLeaseWaitError } from "./gate-lease-wait-error.js";
 import {
   gateCapture,
   gateDetails,
@@ -35,7 +36,6 @@ import {
   readFlakes,
   readTimingConcerns,
 } from "./gates-capture.js";
-import { GateLeaseWaitError } from "./gate-lease-wait-error.js";
 import { gateCpusEnv } from "./gates-cpus.js";
 import {
   blockingFailures,
@@ -143,12 +143,12 @@ function prepareGateSidecars(
 ) {
   const paths = gateReportPaths(gate, cwd);
   for (const file of Object.values(paths)) {
-    if (file) fs.rmSync(file, { force: true });
+    if (file) removeFileSync(file);
   }
   const flakePath = gateFlakePath(gate, cwd);
-  if (flakePath) fs.rmSync(flakePath, { force: true });
+  if (flakePath) removeFileSync(flakePath);
   const timingConcernsPath = gateTimingConcernsPath(gate, cwd);
-  if (timingConcernsPath) fs.rmSync(timingConcernsPath, { force: true });
+  if (timingConcernsPath) removeFileSync(timingConcernsPath);
   const commandEnv: Record<string, string | undefined> = {
     ...(extraEnv ?? {}),
     ...(paths.junit ? { FACTORY_JUNIT_PATH: paths.junit } : {}),

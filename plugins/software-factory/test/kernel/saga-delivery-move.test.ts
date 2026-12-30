@@ -1,13 +1,14 @@
 import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
-import { makeTmp } from "../helpers/tmp.js";
+import { removeTreeSync } from "../../src/core/fs-retry.js";
 import {
   architectDeliveryFindings,
   epicDeliveryFindings,
 } from "../../src/kernel/delivery-status.js";
 import { createFolderStore } from "../../src/kernel/store.js";
 import type { Outcome } from "../../src/kernel/types.js";
+import { makeTmp } from "../helpers/tmp.js";
 
 const INTENT = "- [[Alpha]] a\n";
 
@@ -69,8 +70,8 @@ describe("saga delivery move order", () => {
         ).toEqual([]);
       }
     } finally {
-      fs.rmSync(missing.root, { recursive: true, force: true });
-      fs.rmSync(lacking.root, { recursive: true, force: true });
+      removeTreeSync(missing.root);
+      removeTreeSync(lacking.root);
     }
   });
 
@@ -94,8 +95,8 @@ describe("saga delivery move order", () => {
         ).toEqual(expected);
       }
     } finally {
-      fs.rmSync(missing.root, { recursive: true, force: true });
-      fs.rmSync(lacking.root, { recursive: true, force: true });
+      removeTreeSync(missing.root);
+      removeTreeSync(lacking.root);
     }
   });
 
@@ -118,8 +119,8 @@ describe("saga delivery move order", () => {
         await architectDeliveryFindings(lacking.store, outcome("done")),
       ).toEqual([]);
     } finally {
-      fs.rmSync(missing.root, { recursive: true, force: true });
-      fs.rmSync(lacking.root, { recursive: true, force: true });
+      removeTreeSync(missing.root);
+      removeTreeSync(lacking.root);
     }
   });
 
@@ -138,7 +139,7 @@ describe("saga delivery move order", () => {
         await epicDeliveryFindings(store, "alpha", outcome("continue")),
       ).toEqual([]);
     } finally {
-      fs.rmSync(root, { recursive: true, force: true });
+      removeTreeSync(root);
     }
   });
 });

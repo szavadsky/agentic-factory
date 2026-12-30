@@ -1,6 +1,7 @@
 import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
+import { removeTreeSync } from "../../src/core/fs-retry.js";
 import { skipListPath } from "../../src/kernel/cicd-skip.js";
 import { runGates } from "../../src/kernel/gates.js";
 import { makeTmp } from "../helpers/tmp.js";
@@ -44,7 +45,7 @@ describe("a repair task's gates", () => {
 
         expect([other!.ok, repair!.ok, goal!.ok]).toEqual([true, false, true]);
       } finally {
-        fs.rmSync(root, { recursive: true, force: true });
+        removeTreeSync(root);
       }
     },
   );

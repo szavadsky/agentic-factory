@@ -1,13 +1,14 @@
 import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
-import { makeTmp } from "../helpers/tmp.js";
+import { removeTreeSync } from "../../src/core/fs-retry.js";
 import {
   gateFailureIdentities,
   gateSignatures,
   newGateFailures,
   runGates,
 } from "../../src/kernel/gates.js";
+import { makeTmp } from "../helpers/tmp.js";
 import { runtimeWith } from "./helpers.js";
 
 /** A CTRF report: one failed vitest case under a passing suite summary. */
@@ -96,7 +97,7 @@ describe("a CTRF gate", () => {
       });
       expect(fs.existsSync(path.join(root, "reports/ctrf.json"))).toBe(false);
     } finally {
-      fs.rmSync(root, { recursive: true, force: true });
+      removeTreeSync(root);
     }
   });
 });
@@ -127,7 +128,7 @@ describe("a SARIF gate", () => {
       });
       expect(fs.existsSync(path.join(root, "reports/sarif.json"))).toBe(false);
     } finally {
-      fs.rmSync(root, { recursive: true, force: true });
+      removeTreeSync(root);
     }
   });
 
@@ -156,7 +157,7 @@ describe("a SARIF gate", () => {
       });
       expect(fs.existsSync(path.join(root, "reports/sarif.json"))).toBe(false);
     } finally {
-      fs.rmSync(root, { recursive: true, force: true });
+      removeTreeSync(root);
     }
   });
 });
@@ -177,7 +178,7 @@ describe("declared gate report anomalies", () => {
         true,
       );
     } finally {
-      fs.rmSync(root, { recursive: true, force: true });
+      removeTreeSync(root);
     }
   });
 
@@ -195,7 +196,7 @@ describe("declared gate report anomalies", () => {
         run!.summary.startsWith("pass; note: SARIF report is not JSON"),
       ).toBe(true);
     } finally {
-      fs.rmSync(root, { recursive: true, force: true });
+      removeTreeSync(root);
     }
   });
 });
@@ -221,7 +222,7 @@ describe("gate env values", () => {
       expect(lines[1]).toBe(path.join(root, "relative"));
       expect(fs.existsSync(path.join(root, "relative"))).toBe(false);
     } finally {
-      fs.rmSync(root, { recursive: true, force: true });
+      removeTreeSync(root);
     }
   });
 
@@ -241,7 +242,7 @@ describe("gate env values", () => {
       expect(fs.existsSync(path.join(root, ".cache/gate"))).toBe(false);
       expect(fs.existsSync(path.join(root, ".cache"))).toBe(false);
     } finally {
-      fs.rmSync(root, { recursive: true, force: true });
+      removeTreeSync(root);
     }
   });
 });
@@ -274,7 +275,7 @@ describe("a gate with no report", () => {
         ],
       });
     } finally {
-      fs.rmSync(root, { recursive: true, force: true });
+      removeTreeSync(root);
     }
   });
 
@@ -346,8 +347,8 @@ describe("a gate with no report", () => {
         newGateFailures([regexRepeat!], gateFailureIdentities(regexBase!)),
       ).toEqual([]);
     } finally {
-      fs.rmSync(baseRoot, { recursive: true, force: true });
-      fs.rmSync(taskRoot, { recursive: true, force: true });
+      removeTreeSync(baseRoot);
+      removeTreeSync(taskRoot);
     }
   });
 });
@@ -423,8 +424,8 @@ describe("a report past the finding cap", () => {
         ),
       ).toEqual(["js"]);
     } finally {
-      fs.rmSync(baseRoot, { recursive: true, force: true });
-      fs.rmSync(taskRoot, { recursive: true, force: true });
+      removeTreeSync(baseRoot);
+      removeTreeSync(taskRoot);
     }
   });
 });
@@ -456,8 +457,8 @@ describe("a report whose console capture is cut", () => {
         [],
       );
     } finally {
-      fs.rmSync(baseRoot, { recursive: true, force: true });
-      fs.rmSync(taskRoot, { recursive: true, force: true });
+      removeTreeSync(baseRoot);
+      removeTreeSync(taskRoot);
     }
   });
 });

@@ -4,7 +4,9 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { parse } from "shell-quote";
-import { makeTmp } from "../helpers/tmp.js";
+import { removeTreeSync } from "../../src/core/fs-retry.js";
+import { hostOs } from "../../src/core/os/index.js";
+import { shellQuote } from "../../src/core/shell-quote.js";
 import {
   loadConfigs,
   packageRoot,
@@ -15,9 +17,8 @@ import {
   loadPrompts,
   validateCmd,
 } from "../../src/kernel/prompts.js";
-import { hostOs } from "../../src/core/os/index.js";
-import { shellQuote } from "../../src/core/shell-quote.js";
 import type { ProcessConfig } from "../../src/kernel/types.js";
+import { makeTmp } from "../helpers/tmp.js";
 import { runValidate, taskFile, writeFile } from "../helpers/validate.js";
 import { TEST_BOUNDARY } from "./helpers.js";
 
@@ -268,7 +269,7 @@ function validateCmdPart1() {
         "`EXPLICIT <file>`",
       );
     } finally {
-      fs.rmSync(dir, { recursive: true, force: true });
+      removeTreeSync(dir);
     }
   });
 
@@ -312,7 +313,7 @@ function validateCmdPart2() {
           expect(invalid.code).not.toBe(0);
           expect(invalid.err).toContain("summary");
         } finally {
-          fs.rmSync(worktree, { recursive: true, force: true });
+          removeTreeSync(worktree);
         }
       },
     );
@@ -326,7 +327,7 @@ function validateCmdPart3() {
       const scope1 = await checksDebtClosedIdAgainstRecordPart1(worktree);
       await checksDebtClosedIdAgainstRecordPart2(scope1);
     } finally {
-      fs.rmSync(worktree, { recursive: true, force: true });
+      removeTreeSync(worktree);
     }
   });
 }
@@ -357,7 +358,7 @@ function validateCmdPart4() {
       expect(valid.code).toBe(0);
       expect(valid.out).toContain("valid");
     } finally {
-      fs.rmSync(worktree, { recursive: true, force: true });
+      removeTreeSync(worktree);
     }
   });
 }
@@ -456,7 +457,7 @@ function validateCmdPart5() {
         expect(denied.output).toContain("[pm/amend-budget]");
         expect(denied.output).toContain("already spent 1 of 1");
       } finally {
-        fs.rmSync(root, { recursive: true, force: true });
+        removeTreeSync(root);
       }
     },
   );

@@ -4,6 +4,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { statusGoal } from "../../src/cli/commands/goal.js";
 import { promotePin } from "../../src/cli/commands/promote.js";
+import { removeTreeSync } from "../../src/core/fs-retry.js";
 import { runGoal } from "../../src/kernel/launch.js";
 import {
   isSelfBuildRepo,
@@ -145,7 +146,7 @@ describe("self-build launch checks its own build", () => {
       });
     } finally {
       cleanup(goal);
-      fs.rmSync(root, { recursive: true, force: true });
+      removeTreeSync(root);
     }
   });
 
@@ -198,7 +199,7 @@ describe("self-build launch checks its own build", () => {
       });
     } finally {
       cleanup(goal);
-      fs.rmSync(root, { recursive: true, force: true });
+      removeTreeSync(root);
     }
   });
 
@@ -271,7 +272,7 @@ describe("self-build launch checks its own build", () => {
       });
     } finally {
       cleanup(goal);
-      fs.rmSync(root, { recursive: true, force: true });
+      removeTreeSync(root);
     }
   });
 
@@ -297,7 +298,7 @@ describe("self-build launch checks its own build", () => {
         `current still points at ${fs.realpathSync(red)}`,
       );
     } finally {
-      fs.rmSync(root, { recursive: true, force: true });
+      removeTreeSync(root);
     }
   });
 
@@ -326,7 +327,7 @@ describe("self-build launch checks its own build", () => {
       });
     } finally {
       cleanup(goal);
-      fs.rmSync(root, { recursive: true, force: true });
+      removeTreeSync(root);
     }
   });
 });

@@ -2,6 +2,7 @@ import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
 import { recordedConcernId } from "../../src/core/concerns.js";
+import { removeFileSync } from "../../src/core/fs-retry.js";
 import { FOLD_VALIDITY_ASK } from "../../src/kernel/pm/concern-fold.js";
 import {
   runValidate,
@@ -364,7 +365,7 @@ describe("validate: PM fold preview", () => {
     "does not judge a routeless proposal with no turn snapshot",
     withTmp(async (root) => {
       foldGoal(root);
-      fs.rmSync(path.join(root, ".records/demo/pm-snapshots/43.json"));
+      removeFileSync(path.join(root, ".records/demo/pm-snapshots/43.json"));
       writeFile(
         root,
         "artifacts/demo/tasks/gamma.md",

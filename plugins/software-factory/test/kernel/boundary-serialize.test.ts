@@ -2,6 +2,7 @@ import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
+import { removeTreeSync } from "../../src/core/fs-retry.js";
 import { shellQuote } from "../../src/core/shell-quote.js";
 import { FakeHarness, fakeTurnResult } from "../../src/harness/fake/index.js";
 import { runDispatch } from "../../src/kernel/dispatch.js";
@@ -112,7 +113,7 @@ describe("boundary turns run beside a merge gate scratch slot", () => {
         );
       } finally {
         cleanupFlowRepo(repo);
-        fs.rmSync(shared, { recursive: true, force: true });
+        removeTreeSync(shared);
       }
     },
   );

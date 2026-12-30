@@ -1,11 +1,11 @@
 import { describe, expect, it } from "bun:test";
-import fs from "node:fs";
 import type { CheckResult } from "../../src/core/checks/types.js";
+import { removeTreeSync } from "../../src/core/fs-retry.js";
 import { shellQuote } from "../../src/core/shell-quote.js";
 import { preexistingRed } from "../../src/kernel/baseline.js";
 import {
-  GATE_OUTPUT_CAP,
   capGateOutput,
+  GATE_OUTPUT_CAP,
   gateFailureIdentities,
   gateSignatures,
   newGateFailures,
@@ -65,7 +65,7 @@ function testDeclaredFindingPastDisplayCut() {
       ).toBe(true);
       expect([...gateSignatures(run!)]).toEqual(["cargo-gate > tests::early"]);
     } finally {
-      fs.rmSync(root, { recursive: true, force: true });
+      removeTreeSync(root);
     }
   });
 }
@@ -102,8 +102,8 @@ function testIdentityFromCompleteLog() {
         "line: error: brand new at head",
       );
     } finally {
-      fs.rmSync(baseRoot, { recursive: true, force: true });
-      fs.rmSync(taskRoot, { recursive: true, force: true });
+      removeTreeSync(baseRoot);
+      removeTreeSync(taskRoot);
     }
   });
 
@@ -203,7 +203,7 @@ function testDeclaredFindingSurvivesCaptureLoss() {
       expect(run!.summary).toContain("output truncated at capture");
       expect([...gateSignatures(run!)]).toEqual(["cargo-gate > tests::early"]);
     } finally {
-      fs.rmSync(root, { recursive: true, force: true });
+      removeTreeSync(root);
     }
   });
 }
@@ -231,7 +231,7 @@ function testCaptureLossIsNotSilence() {
         preexistingRed({ commit: "c", ok: false, checks: [run!] }).size,
       ).toBe(0);
     } finally {
-      fs.rmSync(root, { recursive: true, force: true });
+      removeTreeSync(root);
     }
   });
 }

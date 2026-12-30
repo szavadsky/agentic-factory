@@ -1,8 +1,7 @@
 import { describe, expect, it } from "bun:test";
-import fs from "node:fs";
 import path from "node:path";
-import { makeTmp } from "../helpers/tmp.js";
 import yaml from "yaml";
+import { removeTreeSync } from "../../src/core/fs-retry.js";
 import type { Usage } from "../../src/harness/types.js";
 import { type GoalMetrics, writeMetrics } from "../../src/kernel/metrics.js";
 import {
@@ -12,8 +11,9 @@ import {
 } from "../../src/kernel/pricing.js";
 import { finishChecks, startChecks } from "../../src/kernel/record.js";
 import { createFolderStore } from "../../src/kernel/store.js";
+import { makeTmp } from "../helpers/tmp.js";
 import { createTmpRepo } from "../helpers/tmp-repo.js";
-import { rec, script, cause } from "./helpers.js";
+import { cause, rec, script } from "./helpers.js";
 
 const PRICES: PriceTable = {
   "paid/one": { input: 4, cachedInput: 0.2, output: 20, reasoning: 20 },
@@ -314,7 +314,7 @@ function registerRecordCostTruthPart3(): void {
       const scope = await aggregatesPerModelCostWorkPart1(store);
       aggregatesPerModelCostWorkPart2(scope);
     } finally {
-      fs.rmSync(root, { recursive: true, force: true });
+      removeTreeSync(root);
     }
   });
 }
@@ -327,7 +327,7 @@ function registerRecordCostTruthPart4(): void {
       const scope1 = await splitsAliasTurnSSpendByModelsPart1(store);
       await splitsAliasTurnSSpendByModelsPart2(scope1);
     } finally {
-      fs.rmSync(root, { recursive: true, force: true });
+      removeTreeSync(root);
     }
   });
 
@@ -357,7 +357,7 @@ function registerRecordCostTruthPart4(): void {
         Date.parse(done.endedAt!) - Date.parse(done.startedAt),
       ).toBeGreaterThanOrEqual(10);
     } finally {
-      fs.rmSync(root, { recursive: true, force: true });
+      removeTreeSync(root);
     }
   });
 }

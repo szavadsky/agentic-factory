@@ -1,7 +1,7 @@
 import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
-import { makeTmpPath } from "../helpers/tmp.js";
+import { removeTreeSync } from "../../src/core/fs-retry.js";
 import { Repo } from "../../src/core/git/repo.js";
 import { shellQuote } from "../../src/core/shell-quote.js";
 import {
@@ -19,19 +19,20 @@ import {
   ensureTaskWorktree,
   prepareIntegrationCheckout,
 } from "../../src/kernel/worktree.js";
+import { makeTmpPath } from "../helpers/tmp.js";
 import type { TmpRepo } from "../helpers/tmp-repo.js";
 import { task } from "./helpers.js";
-import { cleanupFlowRepo } from "./s2-helpers.js";
 import {
-  type Probe,
   cleanupProbe,
   commitWorktree,
   makeProbe,
   makeWorkspace,
+  type Probe,
   runs,
   seedApprovedReview,
   taskStateOf,
 } from "./multirepo-landing-helpers.js";
+import { cleanupFlowRepo } from "./s2-helpers.js";
 
 const countCommand = (probe: Probe): string =>
   `echo run >> ${shellQuote(probe.count)}`;
@@ -101,7 +102,7 @@ function commitOnBranch(
     return treeOf(repo, branch);
   } finally {
     repo.git(["worktree", "remove", "--force", wt], { allowFail: true });
-    fs.rmSync(wt, { recursive: true, force: true });
+    removeTreeSync(wt);
   }
 }
 

@@ -1,14 +1,15 @@
 import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
+import { removeTreeSync } from "../../src/core/fs-retry.js";
 import { commitAll } from "../../src/core/git/commit.js";
 import { shellQuote } from "../../src/core/shell-quote.js";
 import { FakeHarness } from "../../src/harness/fake/index.js";
 import { derive } from "../../src/kernel/derive.js";
+import { runDispatch } from "../../src/kernel/dispatch.js";
 import { mergePlanStale } from "../../src/kernel/integrate/landing-journal.js";
 import { mergeTask } from "../../src/kernel/integrate/merge-task.js";
 import type { MergePlan } from "../../src/kernel/integrate/types.js";
-import { runDispatch } from "../../src/kernel/dispatch.js";
 import { scriptMeta } from "../../src/kernel/record.js";
 import { recoverLaunch } from "../../src/kernel/recovery.js";
 import type { KernelRuntime } from "../../src/kernel/types.js";
@@ -24,8 +25,8 @@ import { noBound } from "../helpers/consult-bound.js";
 import { cause, causeText, recordStart, task as taskFile } from "./helpers.js";
 import {
   cleanupProbe,
-  makeGateProbe,
   type GateProbe,
+  makeGateProbe,
 } from "./multirepo-landing-helpers.js";
 import {
   cleanupFlowRepo,
@@ -235,7 +236,7 @@ describe("merge plan staleness", () => {
       expect(await mergePlanStale(runtime, plan)).toBe(true);
 
       repo.git(["update-ref", "refs/heads/stale-fixture-task", from]);
-      fs.rmSync(scratch, { recursive: true, force: true });
+      removeTreeSync(scratch);
       expect(await mergePlanStale(runtime, plan)).toBe(true);
     } finally {
       cleanupFlowRepo(repo);

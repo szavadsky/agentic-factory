@@ -1,6 +1,7 @@
 import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
+import { removeTreeSync } from "../../src/core/fs-retry.js";
 import { fakeTurnResult } from "../../src/harness/fake/index.js";
 import { runAgentTurn } from "../../src/kernel/agent.js";
 import { boundaryTarget, resolveTurn } from "../../src/kernel/flow-context.js";
@@ -77,7 +78,7 @@ function registerBoundedRepairsPart7(): void {
       expect(secondAsk).toMatch(/line \d+, column \d+/);
       expect(secondAsk).not.toContain(firstBad.trim());
     } finally {
-      fs.rmSync(root, { recursive: true, force: true });
+      removeTreeSync(root);
     }
   });
 }
@@ -111,7 +112,7 @@ function registerBoundedRepairsPart8(): void {
       expect(fake.calls).toHaveLength(3);
       expect(one.outcome?.status).toBe("failed");
     } finally {
-      fs.rmSync(root, { recursive: true, force: true });
+      removeTreeSync(root);
     }
   });
 }
@@ -146,7 +147,7 @@ function registerBoundedRepairsPart9(): void {
       expect(fake.calls).toHaveLength(2);
       expect(cancelled.outcome).toBeUndefined();
     } finally {
-      fs.rmSync(root, { recursive: true, force: true });
+      removeTreeSync(root);
     }
   });
 }
@@ -172,7 +173,7 @@ function registerBoundedRepairsPart10(): void {
       expect(result.outcome).toBeUndefined();
       expect(result.record.stop).toEqual({ kind: "infra", cause: "quota" });
     } finally {
-      fs.rmSync(root, { recursive: true, force: true });
+      removeTreeSync(root);
     }
   });
 }
@@ -227,7 +228,7 @@ function registerBoundedRepairsPart11(): void {
       expect(firstRepairAsk).toContain("is unchanged since the turn started");
       expect(secondRepairAsk).toContain("is unchanged since the turn started");
     } finally {
-      fs.rmSync(root, { recursive: true, force: true });
+      removeTreeSync(root);
     }
   });
 }
@@ -277,7 +278,7 @@ function registerRepairFindingsAndLaunchKindsPart1(): void {
       expect(stored?.repairFindings).toEqual(result.record.repairFindings);
       expect(stored?.repairFindingsResolved).toBe(true);
     } finally {
-      fs.rmSync(root, { recursive: true, force: true });
+      removeTreeSync(root);
     }
   });
 }
@@ -303,7 +304,7 @@ function registerRepairFindingsAndLaunchKindsPart2(): void {
       // no-output glitch takes the glitch launch kind.
       expect(result.record.launchKind).toBeUndefined();
     } finally {
-      fs.rmSync(root, { recursive: true, force: true });
+      removeTreeSync(root);
     }
   });
 }

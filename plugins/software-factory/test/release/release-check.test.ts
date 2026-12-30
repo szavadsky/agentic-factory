@@ -2,12 +2,13 @@ import { afterEach, describe, expect, it } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
 import { runLintGate } from "../../scripts/lint.js";
+import { MANIFEST } from "../../scripts/plugin-manifest.js";
 import {
-  ROOT_PRODUCT_KEY,
   type PackFn,
+  ROOT_PRODUCT_KEY,
   releaseCheckProblems,
 } from "../../scripts/release-check.js";
-import { MANIFEST } from "../../scripts/plugin-manifest.js";
+import { removeFileSync, removeTreeSync } from "../../src/core/fs-retry.js";
 import { SCRATCH_OWNER_FILE } from "../../src/core/scratch-owner.js";
 import { makeTmp, writeTmpFile } from "../helpers/tmp.js";
 import { createTmpRepo } from "../helpers/tmp-repo.js";
@@ -61,7 +62,7 @@ const roots: string[] = [];
 
 afterEach(() => {
   for (const root of roots.splice(0)) {
-    fs.rmSync(root, { recursive: true, force: true });
+    removeTreeSync(root);
   }
 });
 
@@ -139,7 +140,7 @@ describe("releaseCheckProblems", () => {
 
   it("reports a missing root skills mirror when syncOnly is set", () => {
     const root = makeTree();
-    fs.rmSync(path.join(root, "skills"), { recursive: true });
+    removeTreeSync(path.join(root, "skills"));
 
     expect(releaseCheckProblems(root, { syncOnly: true })).toEqual([
       "skills/run-factory/SKILL.md is missing from the root mirror (copy of plugins/software-factory/skills/run-factory/SKILL.md)",
@@ -148,7 +149,7 @@ describe("releaseCheckProblems", () => {
 
   it("reports a missing root package.json and still checks the skills mirror", () => {
     const root = makeTree({ "skills/run-factory/SKILL.md": "stale\n" });
-    fs.rmSync(path.join(root, "package.json"));
+    removeFileSync(path.join(root, "package.json"));
 
     const expected = [
       "missing root package.json",
@@ -162,7 +163,7 @@ describe("releaseCheckProblems", () => {
 
   it("names a missing plugin package.json and still checks the root mirror", () => {
     const root = makeTree({ "skills/run-factory/SKILL.md": "stale\n" });
-    fs.rmSync(path.join(root, "plugins/software-factory/package.json"));
+    removeFileSync(path.join(root, "plugins/software-factory/package.json"));
 
     expect(releaseCheckProblems(root, { syncOnly: true })).toEqual([
       "missing plugin package.json",
@@ -172,8 +173,8 @@ describe("releaseCheckProblems", () => {
 
   it("still checks the root mirror when the plugin manifest is missing", () => {
     const root = makeTree({ "skills/run-factory/SKILL.md": "stale\n" });
-    fs.rmSync(path.join(root, MANIFEST_PATH));
-    fs.rmSync(path.join(root, "package.json"));
+    removeFileSync(path.join(root, MANIFEST_PATH));
+    removeFileSync(path.join(root, "package.json"));
 
     expect(releaseCheckProblems(root, { syncOnly: true })).toEqual([
       `missing plugin manifest: ${MANIFEST_PATH}`,
@@ -196,7 +197,7 @@ describe("releaseCheckProblems", () => {
         optionalDependencies: { yaml: "^2.9.1" },
       }),
     });
-    fs.rmSync(path.join(drifted, "skills"), { recursive: true });
+    removeTreeSync(path.join(drifted, "skills"));
 
     expect(releaseCheckProblems(drifted, { tags: [], skipPack: true })).toEqual(
       [
@@ -320,8 +321,8 @@ describe("root install in the lint gate", () => {
 
     repo.writeFile("skills/run-factory/SKILL.md", "stale\n");
     repo.writeFile("skills/run-factory/orphan.md", "orphan\n");
-    fs.rmSync(path.join(repo.dir, "skills/run-factory/kernel.md"));
-    fs.rmSync(path.join(repo.dir, "package.json"));
+    removeFileSync(path.join(repo.dir, "skills/run-factory/kernel.md"));
+    removeFileSync(path.join(repo.dir, "package.json"));
     // gates.sh runs the gate on a package copy and names the tree under test.
     const exported = makeTmp("release-check-export-");
     roots.push(exported);
@@ -340,7 +341,7 @@ describe("root install in the lint gate", () => {
       }
     }
 
-    fs.rmSync(path.join(repo.dir, "skills"), { recursive: true });
+    removeTreeSync(path.join(repo.dir, "skills"));
     const bare = lintGate(pkg);
     expect(bare.code).toBe(1);
     expect(bare.output).toContain(
@@ -378,7 +379,9 @@ describe("root install in the lint gate", () => {
       repo.writeFile(rel, content);
     }
     repo.writeFile("skills/run-factory/SKILL.md", "stale\n");
-    fs.rmSync(path.join(repo.dir, "plugins/software-factory/package.json"));
+    removeFileSync(
+      path.join(repo.dir, "plugins/software-factory/package.json"),
+    );
     const pkg = path.join(repo.dir, "plugins/software-factory");
     stubTools(pkg);
 
@@ -404,8 +407,8 @@ describe("root install in the lint gate", () => {
       repo.writeFile(rel, content);
     }
     repo.writeFile("skills/run-factory/SKILL.md", "stale\n");
-    fs.rmSync(path.join(repo.dir, MANIFEST_PATH));
-    fs.rmSync(path.join(repo.dir, "package.json"));
+    removeFileSync(path.join(repo.dir, MANIFEST_PATH));
+    removeFileSync(path.join(repo.dir, "package.json"));
     const pkg = path.join(repo.dir, "plugins/software-factory");
     stubTools(pkg);
 

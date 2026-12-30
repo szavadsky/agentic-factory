@@ -1,13 +1,14 @@
 import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
+import { removeTreeSync } from "../../src/core/fs-retry.js";
 import { FakeHarness, fakeTurnResult } from "../../src/harness/fake/index.js";
 import { loadConfigs, resolveGoalPaths } from "../../src/kernel/config.js";
 import { derive } from "../../src/kernel/derive.js";
 import type { createFolderStore } from "../../src/kernel/store.js";
 import { createTmpRepo, type TmpRepo } from "../helpers/tmp-repo.js";
-import { goalStore } from "./resume-helpers.js";
 import { expectLaunch } from "./e2e-helpers.js";
+import { goalStore } from "./resume-helpers.js";
 
 const ARCHITECT_PLAN = `# Milestone 1 — files
 
@@ -251,7 +252,7 @@ async function expectDerivedFromRecordsOnly(
   expect(paths.goalDir).toBe(goalDir);
   for (const entry of fs.readdirSync(goalDir)) {
     if (entry === "tasks") continue;
-    fs.rmSync(path.join(goalDir, entry), { recursive: true, force: true });
+    removeTreeSync(path.join(goalDir, entry));
   }
   const stripped = goalStore(goalDir);
   const derivedAgain = derive(

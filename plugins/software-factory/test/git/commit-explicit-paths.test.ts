@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, expect, it } from "bun:test";
-import fs from "node:fs";
 import path from "node:path";
+import { removeFileSync, removeTreeSync } from "../../src/core/fs-retry.js";
 import { commitAll } from "../../src/core/git/commit.js";
 import { git } from "../../src/core/git/exec.js";
 import { Repo } from "../../src/core/git/repo.js";
@@ -23,7 +23,7 @@ beforeEach(() => {
 
 afterEach(() => {
   tmpRepo.cleanup();
-  fs.rmSync(wtRoot, { recursive: true, force: true });
+  removeTreeSync(wtRoot);
 });
 
 it("commits explicit paths that name an ignored or absent path", async () => {
@@ -33,7 +33,7 @@ it("commits explicit paths that name an ignored or absent path", async () => {
   tmpRepo.commit("seed", [".gitignore", "keep.txt", "gone.txt"]);
   tmpRepo.writeFile("scratch/out.txt", "ignored\n");
   tmpRepo.writeFile("keep.txt", "v2\n");
-  fs.rmSync(path.join(tmpRepo.dir, "gone.txt"));
+  removeFileSync(path.join(tmpRepo.dir, "gone.txt"));
 
   const sha = await commitAll(repo, tmpRepo.dir, "paths", {
     paths: ["scratch/out.txt", "never-existed.txt", "keep.txt", "gone.txt"],
@@ -89,7 +89,7 @@ for (const change of ["modified", "deleted"] as const) {
     await git(tmpRepo.dir, ["commit", "-m", "force-track"]);
     tmpRepo.writeFile("scratch/untracked.txt", "u\n");
     if (change === "modified") tmpRepo.writeFile("scratch/tracked.txt", "t2\n");
-    else fs.rmSync(path.join(tmpRepo.dir, "scratch/tracked.txt"));
+    else removeFileSync(path.join(tmpRepo.dir, "scratch/tracked.txt"));
 
     const sha = await commitAll(repo, tmpRepo.dir, "file", {
       paths: ["scratch/tracked.txt", "scratch/untracked.txt"],

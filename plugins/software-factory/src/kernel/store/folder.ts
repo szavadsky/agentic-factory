@@ -2,14 +2,15 @@
 
 import fs from "node:fs";
 import path from "node:path";
-import { isENOENT } from "../../core/fs.js";
 import { writeTextAtomic } from "../../core/atomic-write.js";
+import { isENOENT } from "../../core/fs.js";
+import { renameWithRetry } from "../../core/fs-retry.js";
 import { readText } from "../../core/records/io.js";
 import {
   existingPlans,
   goalPlan,
-  planFilesOnDisk,
   type PlanScope,
+  planFilesOnDisk,
   registeredPlans,
   resolvePlan,
 } from "../plan-file.js";
@@ -23,8 +24,8 @@ import type {
   TaskStore,
   TaskTypeDefinition,
 } from "../types.js";
-import type { ArtifactWriter } from "./types.js";
 import { FolderTaskStore } from "./folder-tasks.js";
+import type { ArtifactWriter } from "./types.js";
 
 export { recordsGoalDir } from "./folder-core.js";
 
@@ -116,7 +117,7 @@ class FolderStore extends FolderTaskStore implements ArtifactStore {
     const target = path.join(this.mailboxDir, to, toName);
     try {
       await fs.promises.mkdir(path.dirname(target), { recursive: true });
-      await fs.promises.rename(source, target);
+      await renameWithRetry(source, target);
       await this.persist();
       return true;
     } catch (err) {

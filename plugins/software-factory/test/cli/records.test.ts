@@ -1,9 +1,10 @@
 import { afterAll, beforeAll, describe, expect, it } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
-import yaml from "yaml";
 import Ajv2020 from "ajv/dist/2020.js";
+import yaml from "yaml";
 import { dispatch } from "../../src/cli/dispatch.js";
+import { removeTreeSync } from "../../src/core/fs-retry.js";
 import type { StepRecord } from "../../src/kernel/types.js";
 import { makeTmp } from "../helpers/tmp.js";
 
@@ -51,7 +52,7 @@ beforeAll(() => {
 });
 
 afterAll(() => {
-  fs.rmSync(repoDir, { recursive: true, force: true });
+  removeTreeSync(repoDir);
 });
 
 function runRecords(args: string[] = [], goal = GOAL): Promise<RunResult> {
@@ -224,7 +225,7 @@ describe("factory records", () => {
         }),
       ).toBe(true);
     } finally {
-      fs.rmSync(dir, { recursive: true, force: true });
+      removeTreeSync(dir);
     }
   });
 

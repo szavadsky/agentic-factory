@@ -1,6 +1,6 @@
 import { describe, expect, it } from "bun:test";
-import fs from "node:fs";
 import path from "node:path";
+import { removeTreeSync } from "../../src/core/fs-retry.js";
 import { classifyAcpxTurn } from "../../src/harness/acpx/classify.js";
 import type { AcpxConfig } from "../../src/harness/acpx/config.js";
 import { AcpxHarness } from "../../src/harness/acpx/harness.js";
@@ -207,7 +207,7 @@ function acpxHarnessRawRouteCrashPart1() {
       expect(details).toContain("ENOENT");
       expect(details).toContain("missing-agent");
     } finally {
-      fs.rmSync(dir, { recursive: true, force: true });
+      removeTreeSync(dir);
     }
   });
 
@@ -226,7 +226,7 @@ function acpxHarnessRawRouteCrashPart1() {
       expect(details).not.toContain(SECRET);
       expect(details).toContain("[redacted]");
     } finally {
-      fs.rmSync(dir, { recursive: true, force: true });
+      removeTreeSync(dir);
     }
   });
 
@@ -241,7 +241,7 @@ function acpxHarnessRawRouteCrashPart1() {
       const result = await agentTurn(binary, dir);
       expect(detailsOf(result.stop)).toBe("exit 7, signal none");
     } finally {
-      fs.rmSync(dir, { recursive: true, force: true });
+      removeTreeSync(dir);
     }
   });
 }
@@ -261,7 +261,7 @@ function acpxHarnessRawRouteCrashPart2() {
       expect(details).toContain("cli pid ");
       expect(details).not.toContain("agent connected");
     } finally {
-      fs.rmSync(dir, { recursive: true, force: true });
+      removeTreeSync(dir);
     }
   });
 
@@ -284,7 +284,7 @@ function acpxHarnessRawRouteCrashPart2() {
       expect(details).toContain("setup agent crashed");
       expect(details).not.toContain("agent connected");
     } finally {
-      fs.rmSync(dir, { recursive: true, force: true });
+      removeTreeSync(dir);
     }
   });
 }
@@ -307,7 +307,7 @@ function acpxHarnessRawRouteCrashPart3() {
       expect(details).not.toContain(SECRET);
       expect(details.length).toBeLessThanOrEqual(501);
     } finally {
-      fs.rmSync(dir, { recursive: true, force: true });
+      removeTreeSync(dir);
     }
   });
 }

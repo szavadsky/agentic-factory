@@ -9,6 +9,7 @@
 import { Database } from "bun:sqlite";
 import fs from "node:fs";
 import path from "node:path";
+import { minimumFromRow } from "./lease-resources.js";
 import type {
   DeadLease,
   LeaseResourceMinimum,
@@ -16,7 +17,8 @@ import type {
   NormalizedSemaphore,
   SemaphoreRow,
 } from "./lease-store-types.js";
-import { minimumFromRow } from "./lease-resources.js";
+import { retrySync } from "./retry.js";
+import type { RetryPolicy } from "./retry-types.js";
 
 const BUSY_RETRY_LIMIT = 80;
 const BUSY_RETRY_BASE_MS = 5;
@@ -142,24 +144,19 @@ function isBusyError(err: unknown): boolean {
   );
 }
 
-function waitBusyBackoff(attempt: number): void {
-  const delay = Math.min(
-    BUSY_RETRY_CAP_MS,
-    BUSY_RETRY_BASE_MS + Math.floor(Math.random() * (attempt + 1) * 2),
-  );
-  Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, delay);
-}
+const BUSY_RETRY: RetryPolicy = {
+  attempts: BUSY_RETRY_LIMIT + 1,
+  transient: isBusyError,
+  delayMs: (attempt) =>
+    Math.min(
+      BUSY_RETRY_CAP_MS,
+      BUSY_RETRY_BASE_MS + Math.floor(Math.random() * attempt * 2),
+    ),
+};
 
 /** Retries synchronous SQLite operations that hit transient lock contention. */
 export function retryOnBusy<T>(fn: () => T): T {
-  for (let attempt = 0; ; attempt++) {
-    try {
-      return fn();
-    } catch (err) {
-      if (!isBusyError(err) || attempt >= BUSY_RETRY_LIMIT) throw err;
-      waitBusyBackoff(attempt);
-    }
-  }
+  return retrySync(fn, BUSY_RETRY);
 }
 
 /** Adds columns introduced after the initial lease_semaphores table schema. */

@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it } from "bun:test";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { removeTreeSync } from "../../src/core/fs-retry.js";
 import type { SandboxCommand } from "../../src/core/os/index.js";
 import { runProcess } from "../../src/core/proc.js";
 import { runInSandbox } from "../../src/core/sandbox.js";
@@ -12,8 +13,8 @@ import { acquireAgentSlot } from "../../src/kernel/turn-slots.js";
 import { BWRAP } from "../harness/sandbox-helpers.js";
 import { withLeaseDb } from "../helpers/lease-process.js";
 import { cleanupFlowRepo, makeRuntime, setupFlowRepo } from "./s2-helpers.js";
-import { implementerVars } from "./tier-fallback-helpers.js";
 import { outcome } from "./test-env.js";
+import { implementerVars } from "./tier-fallback-helpers.js";
 
 const STORE_MODULE = path.resolve(
   import.meta.dir,
@@ -24,7 +25,7 @@ const tempDirs: string[] = [];
 
 afterEach(() => {
   while (tempDirs.length > 0) {
-    fs.rmSync(tempDirs.pop()!, { recursive: true, force: true });
+    removeTreeSync(tempDirs.pop()!);
   }
 });
 

@@ -1,9 +1,9 @@
 import { describe, expect, it } from "bun:test";
-import fs from "node:fs";
 import path from "node:path";
 import { makeFinding } from "../../src/core/checks/findings.js";
 import type { CheckResult } from "../../src/core/checks/types.js";
 import { recordedConcernId } from "../../src/core/concerns.js";
+import { removeTreeSync } from "../../src/core/fs-retry.js";
 import { partitionDebts } from "../../src/kernel/derive/debt.js";
 import {
   commitGateLedgerRoutes,
@@ -194,7 +194,7 @@ describe("gate-identity-ledger: timestamp normalization and boundary debounce", 
       );
       expect(fifth.size).toBe(0);
     } finally {
-      fs.rmSync(root, { recursive: true, force: true });
+      removeTreeSync(root);
     }
   });
 
@@ -244,7 +244,7 @@ describe("gate-identity-ledger: timestamp normalization and boundary debounce", 
       });
       expect(nextBoundary.get("e2e")).toHaveLength(1);
     } finally {
-      fs.rmSync(root, { recursive: true, force: true });
+      removeTreeSync(root);
     }
   });
 });
@@ -321,7 +321,7 @@ describe("gate-identity-ledger: durable flaky debt owners", () => {
       expect(openAfter).not.toContain(entryA!.owner!.id);
       expect(openAfter).toContain(entryB!.owner!.id);
     } finally {
-      fs.rmSync(root, { recursive: true, force: true });
+      removeTreeSync(root);
     }
   });
 
@@ -368,7 +368,7 @@ describe("gate-identity-ledger: durable flaky debt owners", () => {
       expect(newGateFailures([weak("err 8")], preexisting)).toHaveLength(1);
       expect(newGateFailures([silent], preexisting)).toHaveLength(1);
     } finally {
-      fs.rmSync(root, { recursive: true, force: true });
+      removeTreeSync(root);
     }
   });
 
@@ -423,7 +423,7 @@ describe("gate-identity-ledger: durable flaky debt owners", () => {
       expect(known.newOrRegressed).toEqual([]);
       expect(known.known).toHaveLength(1);
     } finally {
-      fs.rmSync(root, { recursive: true, force: true });
+      removeTreeSync(root);
     }
   });
 });

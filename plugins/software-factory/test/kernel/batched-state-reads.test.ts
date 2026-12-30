@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
 import { ensureWorktreeSetup } from "../../src/core/checks/setup.js";
+import { removeTreeSync } from "../../src/core/fs-retry.js";
 import { GitError } from "../../src/core/git/exec.js";
 import { shellQuote } from "../../src/core/shell-quote.js";
 import { syncBranch } from "../../src/kernel/worktree/sync.js";
@@ -199,7 +200,7 @@ describe("ensureWorktreeSetup probes git-dir and HEAD^{tree} in one rev-parse", 
         await ensureWorktreeSetup({ commands: ["true"], cwd: plain }),
       ).toBeDefined();
     } finally {
-      fs.rmSync(plain, { recursive: true, force: true });
+      removeTreeSync(plain);
     }
   });
 });

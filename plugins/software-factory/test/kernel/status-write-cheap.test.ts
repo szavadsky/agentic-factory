@@ -3,11 +3,12 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import yaml from "yaml";
-import { writePriceCache } from "../../src/kernel/openrouter.js";
+import { removeTreeSync } from "../../src/core/fs-retry.js";
 import type { PriceSource } from "../../src/kernel/openrouter.js";
-import { createFolderStore, recordDirName } from "../../src/kernel/store.js";
-import { readStatus, writeStatus } from "../../src/kernel/status.js";
+import { writePriceCache } from "../../src/kernel/openrouter.js";
 import type { StatusDocument } from "../../src/kernel/status.js";
+import { readStatus, writeStatus } from "../../src/kernel/status.js";
+import { createFolderStore, recordDirName } from "../../src/kernel/store.js";
 import type { RecordEnd, RecordStart } from "../../src/kernel/types.js";
 import { usageCosting } from "../helpers/usage.js";
 
@@ -164,7 +165,7 @@ describe("cheap status writes", () => {
       expect(second.cost.harnessCostPerMergedTask).toBeCloseTo(1.25 / 250, 10);
       expect(prices.calls()).toBe(0);
     } finally {
-      fs.rmSync(root, { recursive: true, force: true });
+      removeTreeSync(root);
     }
   });
 
@@ -208,7 +209,7 @@ describe("cheap status writes", () => {
       expect(stored.cost.unpricedTurns).toBe(0);
       expect(prices.calls()).toBe(0);
     } finally {
-      fs.rmSync(root, { recursive: true, force: true });
+      removeTreeSync(root);
     }
   });
 });

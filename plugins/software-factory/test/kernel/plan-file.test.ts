@@ -1,6 +1,7 @@
 import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
+import { removeTreeSync } from "../../src/core/fs-retry.js";
 import {
   existingPlans,
   formatPlanDiff,
@@ -53,7 +54,7 @@ describe("plan resolver", () => {
       });
       expect(goalPlan(dir).rel).toBe("plan.md");
     } finally {
-      fs.rmSync(dir, { recursive: true, force: true });
+      removeTreeSync(dir);
     }
   });
 });
@@ -72,7 +73,7 @@ describe("registered plans", () => {
       expect(plans.some((plan) => plan.rel === "epics/billing.md")).toBe(false);
       expect(plans.some((plan) => plan.rel === "epics/search.md")).toBe(false);
     } finally {
-      fs.rmSync(dir, { recursive: true, force: true });
+      removeTreeSync(dir);
     }
   });
 
@@ -83,7 +84,7 @@ describe("registered plans", () => {
       fs.writeFileSync(path.join(dir, "plan.md"), "# Plan\n\n- a — A.\n");
       expect(registeredPlans(dir).map((plan) => plan.rel)).toEqual(["plan.md"]);
     } finally {
-      fs.rmSync(dir, { recursive: true, force: true });
+      removeTreeSync(dir);
     }
   });
 
@@ -99,7 +100,7 @@ describe("registered plans", () => {
         "epics/auth.md",
       ]);
     } finally {
-      fs.rmSync(dir, { recursive: true, force: true });
+      removeTreeSync(dir);
     }
   });
 });
@@ -120,7 +121,7 @@ describe("plan list", () => {
       );
       expect(formatPlanList([])).toBe("- none");
     } finally {
-      fs.rmSync(dir, { recursive: true, force: true });
+      removeTreeSync(dir);
     }
   });
 

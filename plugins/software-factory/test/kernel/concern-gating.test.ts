@@ -1,7 +1,7 @@
 import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
 import { recordedConcernId } from "../../src/core/concerns.js";
-import { forwardConcernId } from "../../src/kernel/concern-identities.js";
+import { removeTreeSync } from "../../src/core/fs-retry.js";
 import { prepareBoundary } from "../../src/kernel/boundary-stage.js";
 import { makeCause } from "../../src/kernel/cause.js";
 import { CICD_ESCALATION_STEP } from "../../src/kernel/cicd-repair-types.js";
@@ -9,6 +9,7 @@ import {
   releaseResolvedConcernHolds,
   releaseResolvedConcernHoldsAtBoundary,
 } from "../../src/kernel/concern-hold-release.js";
+import { forwardConcernId } from "../../src/kernel/concern-identities.js";
 import { unresolvedConcernIds } from "../../src/kernel/concern-unresolved.js";
 import { derive } from "../../src/kernel/derive.js";
 import {
@@ -16,10 +17,10 @@ import {
   devLaneAllows,
   gatingCicdConcerns,
 } from "../../src/kernel/dev-gating.js";
+import { runDispatch } from "../../src/kernel/dispatch.js";
 import { admitAction } from "../../src/kernel/dispatch-admit.js";
 import { activeHolds } from "../../src/kernel/dispatch-holds.js";
-import { runDispatch } from "../../src/kernel/dispatch.js";
-import { holdsDir, type Hold } from "../../src/kernel/mailbox.js";
+import { type Hold, holdsDir } from "../../src/kernel/mailbox.js";
 import { PLAN_CHECK_STEP } from "../../src/kernel/plan-check.js";
 import { concernHoldProblem } from "../../src/kernel/pm/holds.js";
 import type {
@@ -30,15 +31,15 @@ import type {
 } from "../../src/kernel/types.js";
 import { noBound } from "../helpers/consult-bound.js";
 import { makeTmp } from "../helpers/tmp.js";
-import { rec, task, waveDispatchState } from "./helpers.js";
 import {
+  holdPath,
   OTHER_ID,
   OTHER_TEXT,
   RISK_ID,
   RISK_TEXT,
-  holdPath,
   resolveConcern,
 } from "./concern-gating-helpers.js";
+import { rec, task, waveDispatchState } from "./helpers.js";
 import { writeHold } from "./steer-helpers.js";
 import { makeTestEnv, outcome } from "./test-env.js";
 
@@ -463,7 +464,7 @@ describe("boundary concern-hold release", () => {
   it("contains an unreadable holds directory and logs it", async () => {
     const runtime = await lightweightRuntime();
     const holds = holdsDir(runtime.store);
-    fs.rmSync(holds, { recursive: true, force: true });
+    removeTreeSync(holds);
     fs.writeFileSync(holds, "not a directory\n", "utf8");
     const warnings: string[] = [];
     const original = console.warn;

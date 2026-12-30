@@ -1,10 +1,11 @@
 import { afterAll, beforeAll, describe, expect, it } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
+import { removeTreeSync } from "../../src/core/fs-retry.js";
 import { resolveSchemaRoots, schemaCheck } from "../../src/schema-check.js";
-import { createTmpRepo } from "../helpers/tmp-repo.js";
-import { makeTmp } from "../helpers/tmp.js";
 import { runSchemaCheck, type SchemaRun } from "../helpers/schema-run.js";
+import { makeTmp } from "../helpers/tmp.js";
+import { createTmpRepo } from "../helpers/tmp-repo.js";
 
 const PACKAGE_ROOT = path.join(import.meta.dir, "..", "..");
 
@@ -44,7 +45,7 @@ function freshTwoRoots(options?: {
   artifactsMutate?: () => void;
 }): void {
   for (const base of [tree, artifacts]) {
-    fs.rmSync(path.join(base, ".factory"), { recursive: true, force: true });
+    removeTreeSync(path.join(base, ".factory"));
   }
   // The migrated tree: repo and run configs without the key.
   writeInto(tree, ".factory/repo.yaml", "baseBranch: main\n");
@@ -89,8 +90,8 @@ describe("tree under test", () => {
   });
 
   afterAll(() => {
-    fs.rmSync(tree, { recursive: true, force: true });
-    fs.rmSync(artifacts, { recursive: true, force: true });
+    removeTreeSync(tree);
+    removeTreeSync(artifacts);
   });
   registerTreeUnderTestPart1();
   registerTreeUnderTestPart2();
@@ -183,7 +184,7 @@ function registerTreeUnderTestPart2(): void {
       expect(bad.code).toBe(1);
       expect(bad.output).toContain(policyPath);
     } finally {
-      fs.rmSync(path.join(tree, "plugins"), { recursive: true, force: true });
+      removeTreeSync(path.join(tree, "plugins"));
     }
   });
 }
@@ -269,7 +270,7 @@ describe("missing named roots", () => {
         path.join(missing, "config", "process.yaml"),
       );
     } finally {
-      fs.rmSync(root, { recursive: true, force: true });
+      removeTreeSync(root);
     }
   });
 
@@ -288,7 +289,7 @@ describe("missing named roots", () => {
         path.join(missing, ".factory"),
       );
     } finally {
-      fs.rmSync(root, { recursive: true, force: true });
+      removeTreeSync(root);
     }
   });
 
@@ -307,7 +308,7 @@ describe("missing named roots", () => {
         path.join(missing, ".factory"),
       );
     } finally {
-      fs.rmSync(root, { recursive: true, force: true });
+      removeTreeSync(root);
     }
   });
 
@@ -324,7 +325,7 @@ describe("missing named roots", () => {
       expect(result.code).toBe(1);
       expect(result.err.join("\n")).toContain(file);
     } finally {
-      fs.rmSync(root, { recursive: true, force: true });
+      removeTreeSync(root);
     }
   });
 
@@ -342,7 +343,7 @@ describe("missing named roots", () => {
       expect(result.err).toEqual([]);
       expect(result.out.join("\n")).toContain(`not present: ${absent}`);
     } finally {
-      fs.rmSync(root, { recursive: true, force: true });
+      removeTreeSync(root);
     }
   });
 });

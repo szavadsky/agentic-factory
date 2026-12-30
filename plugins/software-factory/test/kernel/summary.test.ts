@@ -1,13 +1,14 @@
 import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
-import { makeTmp } from "../helpers/tmp.js";
+import { removeTreeSync } from "../../src/core/fs-retry.js";
 import { derive } from "../../src/kernel/derive.js";
 import { statusForIteration } from "../../src/kernel/launch.js";
 import { postSteer } from "../../src/kernel/mailbox.js";
 import { createFolderStore } from "../../src/kernel/store.js";
 import { writeIterationSummary } from "../../src/kernel/summary.js";
-import { rec, script, task, cause } from "./helpers.js";
+import { makeTmp } from "../helpers/tmp.js";
+import { cause, rec, script, task } from "./helpers.js";
 
 describe("iteration summary", () => {
   registerIterationSummaryPart1();
@@ -201,7 +202,7 @@ function registerIterationSummaryPart1(): void {
       expect(outbox).toBe(`${rel}\n`);
       expectSummaryPart1(text);
     } finally {
-      fs.rmSync(root, { recursive: true, force: true });
+      removeTreeSync(root);
     }
   });
 }
@@ -238,7 +239,7 @@ function registerIterationSummaryPart2(): void {
       const text = fs.readFileSync(path.join(store.goalDir, rel), "utf8");
       expect(text).toContain("- plan-review marks: 2 helpful, 1 unhelpful");
     } finally {
-      fs.rmSync(root, { recursive: true, force: true });
+      removeTreeSync(root);
     }
   });
 }
@@ -274,7 +275,7 @@ function registerIterationSummaryPart3(): void {
         'task-quarantine: quarantine: task file "broken.md" quarantined at',
       );
     } finally {
-      fs.rmSync(root, { recursive: true, force: true });
+      removeTreeSync(root);
     }
   });
 }
@@ -333,7 +334,7 @@ function registerIterationSummaryPart4(): void {
       );
       expect(text).toContain("cache invalidation needs a follow-up task");
     } finally {
-      fs.rmSync(root, { recursive: true, force: true });
+      removeTreeSync(root);
     }
   });
 }
@@ -346,7 +347,7 @@ function registerIterationSummaryPart5(): void {
       const scope1 = await keepsDistanceOpenMaterialDebtOnlyPart1(store);
       await keepsDistanceOpenMaterialDebtOnlyPart2(store, scope1);
     } finally {
-      fs.rmSync(root, { recursive: true, force: true });
+      removeTreeSync(root);
     }
   });
 }
@@ -390,7 +391,7 @@ function registerIterationSummaryPart6(): void {
       expect(parkedSection).not.toContain("old-park");
       expect(text).toContain("- parks (2): new-park, old-park");
     } finally {
-      fs.rmSync(root, { recursive: true, force: true });
+      removeTreeSync(root);
     }
   });
 }
@@ -417,7 +418,7 @@ function registerIterationSummaryPart7(): void {
       expect(refused).toContain("status: in-progress");
       expect(refused).toContain("decision: done");
     } finally {
-      fs.rmSync(root, { recursive: true, force: true });
+      removeTreeSync(root);
     }
   });
 }

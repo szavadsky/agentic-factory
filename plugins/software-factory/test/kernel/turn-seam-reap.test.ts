@@ -1,6 +1,7 @@
 import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
+import { removeTreeSync } from "../../src/core/fs-retry.js";
 import { newSeamId } from "../../src/core/seam-marker.js";
 import { reapGateProcesses } from "../../src/core/seam-processes.js";
 import { FakeHarness, fakeTurnResult } from "../../src/harness/fake/index.js";
@@ -9,6 +10,7 @@ import { runAgentTurn } from "../../src/kernel/agent.js";
 import { boundaryTarget } from "../../src/kernel/flow-context.js";
 import {
   cleanupOwned,
+  type OwnedProcess,
   ownedState,
   seamEnv,
   spawnObservedSleeper,
@@ -16,7 +18,6 @@ import {
   waitDead,
   waitForOwnedIdentity,
   waitOwnedDead,
-  type OwnedProcess,
 } from "../helpers/process.js";
 import { makeTmp } from "../helpers/tmp.js";
 import { runtimeFor } from "./agent-runtime-fixtures.js";
@@ -85,7 +86,7 @@ describe("turn seam reap", () => {
         liveSeam.release();
         cleanupOwned([liveSeam.target, stray]);
         await reapGateProcesses(dir);
-        fs.rmSync(root, { recursive: true, force: true });
+        removeTreeSync(root);
       }
     },
   );
@@ -128,7 +129,7 @@ describe("turn seam reap", () => {
         liveSeam.release();
         cleanupOwned([liveSeam.target, stray]);
         await reapGateProcesses(dir);
-        fs.rmSync(root, { recursive: true, force: true });
+        removeTreeSync(root);
       }
     },
   );
@@ -182,7 +183,7 @@ describe("turn seam reap", () => {
         liveSeam.release();
         cleanupOwned([liveSeam.target, stray]);
         await reapGateProcesses(dir);
-        fs.rmSync(root, { recursive: true, force: true });
+        removeTreeSync(root);
       }
     },
   );

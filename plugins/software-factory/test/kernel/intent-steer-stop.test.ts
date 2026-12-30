@@ -1,6 +1,7 @@
 import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
+import { removeFileSync } from "../../src/core/fs-retry.js";
 import {
   FakeHarness,
   fakeTurnIdentity,
@@ -113,7 +114,7 @@ async function relaunchCarriesStopCancelledIntent(): Promise<void> {
       ?.steerRoutes,
   ).toEqual([{ steer: "s1", route: "intent" }]);
 
-  fs.rmSync(path.join(runtime.store.goalDir, "STOP"));
+  removeFileSync(path.join(runtime.store.goalDir, "STOP"));
   harness.script(
     (req, ctx) => {
       expect(req.model.id).toBe("fake-intent");

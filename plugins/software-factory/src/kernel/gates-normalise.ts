@@ -1,16 +1,5 @@
 import fs from "node:fs";
 import path from "node:path";
-import { errorMessage } from "../core/text.js";
-import { fingerprintText } from "../core/fingerprint.js";
-import { parseTimingConcerns } from "../core/test-durations.js";
-import type { FlowSlowdownConcern } from "../core/test-durations-types.js";
-import {
-  isAdvisoryCheck,
-  isCleanupUnresolved,
-  normaliseRoots,
-} from "./gate-evidence.js";
-import type { CheckResult } from "../core/checks/types.js";
-import type { ParsedCase, ParsedJunit } from "../core/checks/junit.js";
 import {
   ctrfFindings,
   ctrfTestFileCount,
@@ -18,6 +7,21 @@ import {
   parseCtrfReport,
 } from "../core/checks/ctrf.js";
 import { capFindings, type Finding } from "../core/checks/findings.js";
+import type { ParsedCase, ParsedJunit } from "../core/checks/junit.js";
+import { junitToCtrf } from "../core/checks/junit-findings.js";
+import { logFindings, regexFindings } from "../core/checks/log-findings.js";
+import { parseSarifLog, sarifFindings } from "../core/checks/sarif.js";
+import type { CheckResult } from "../core/checks/types.js";
+import { fingerprintText } from "../core/fingerprint.js";
+import { removeFileSync } from "../core/fs-retry.js";
+import { parseTimingConcerns } from "../core/test-durations.js";
+import type { FlowSlowdownConcern } from "../core/test-durations-types.js";
+import { errorMessage } from "../core/text.js";
+import {
+  isAdvisoryCheck,
+  isCleanupUnresolved,
+  normaliseRoots,
+} from "./gate-evidence.js";
 import type {
   CappedGateOutput,
   FindingSource,
@@ -27,9 +31,6 @@ import type {
   GateReports,
   NormalisedGateReports,
 } from "./gates-types.js";
-import { junitToCtrf } from "../core/checks/junit-findings.js";
-import { logFindings, regexFindings } from "../core/checks/log-findings.js";
-import { parseSarifLog, sarifFindings } from "../core/checks/sarif.js";
 import { parseGateRunConditions } from "./run-conditions.js";
 import type { TestRunConditions } from "./run-conditions-types.js";
 import type { GateConfig } from "./types.js";
@@ -381,7 +382,7 @@ export function readGateFlakes(file: string): string[] {
   } catch (error) {
     throw new Error(`flake record unreadable: ${errorMessage(error)}`);
   } finally {
-    fs.rmSync(file, { force: true });
+    removeFileSync(file);
   }
 }
 
@@ -410,7 +411,7 @@ export function readGateTimingConcerns(file: string): FlowSlowdownConcern[] {
       `timing concerns record unreadable: ${errorMessage(error)}`,
     );
   } finally {
-    fs.rmSync(file, { force: true });
+    removeFileSync(file);
   }
 }
 
@@ -428,7 +429,7 @@ function readGateReport(
       note: `${label} report unreadable: ${errorMessage(error)}`,
     };
   } finally {
-    fs.rmSync(file, { force: true });
+    removeFileSync(file);
   }
 }
 

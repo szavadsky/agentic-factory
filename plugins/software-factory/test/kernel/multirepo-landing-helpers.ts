@@ -4,6 +4,7 @@ import { expect } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
 import yaml from "yaml";
+import { removeTreeSync } from "../../src/core/fs-retry.js";
 import { commitAll } from "../../src/core/git/commit.js";
 import { Repo } from "../../src/core/git/repo.js";
 import { shellQuote } from "../../src/core/shell-quote.js";
@@ -26,9 +27,9 @@ import {
 } from "../../src/kernel/worktree.js";
 import { makeTmp, makeTmpPath } from "../helpers/tmp.js";
 import { createTmpRepo, type TmpRepo } from "../helpers/tmp-repo.js";
+import { DEFAULT_RUN_YAML } from "./e2e-helpers.js";
 import { task } from "./helpers.js";
 import { setupFlowRepo } from "./s2-helpers.js";
-import { DEFAULT_RUN_YAML } from "./e2e-helpers.js";
 
 export interface Probe {
   dir: string;
@@ -67,7 +68,7 @@ export function gateLines(probe: Probe): string[] {
 }
 
 export function cleanupProbe(probe: Probe): void {
-  fs.rmSync(probe.dir, { recursive: true, force: true });
+  removeTreeSync(probe.dir);
 }
 
 export const countCwd = (probe: Probe): string =>
@@ -263,7 +264,7 @@ export function commitOnBranch(
     return headOf(repo, branch);
   } finally {
     repo.git(["worktree", "remove", "--force", wt], { allowFail: true });
-    fs.rmSync(wt, { recursive: true, force: true });
+    removeTreeSync(wt);
   }
 }
 

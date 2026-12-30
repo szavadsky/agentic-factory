@@ -5,6 +5,7 @@ import type {
   CheckAttribution,
   CheckResult,
 } from "../../src/core/checks/types.js";
+import { removeTreeSync } from "../../src/core/fs-retry.js";
 import {
   type FakeHarness,
   fakeTurnResult,
@@ -129,7 +130,7 @@ async function stampedChecks(): Promise<StepRecord> {
       preexisting: preexistingRed(STAMP_BASE),
     });
   } finally {
-    fs.rmSync(root, { recursive: true, force: true });
+    removeTreeSync(root);
   }
 }
 

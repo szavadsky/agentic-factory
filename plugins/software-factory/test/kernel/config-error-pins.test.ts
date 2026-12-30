@@ -3,17 +3,17 @@ import fs from "node:fs";
 import path from "node:path";
 import { hostOs } from "../../src/core/os/index.js";
 import { readLayer } from "../../src/kernel/config/load.js";
+import { parseManifestXml } from "../../src/kernel/config/manifest-xml.js";
 import {
   findLaunchRoot,
   resolveLaunchTarget,
 } from "../../src/kernel/config.js";
-import { parseManifestXml } from "../../src/kernel/config/manifest-xml.js";
 import {
   FrontClassError,
   readFrontClass,
 } from "../../src/kernel/flow-context.js";
 import type { KernelRuntime } from "../../src/kernel/types.js";
-import { makeTmp, removeTree } from "../helpers/tmp.js";
+import { disposeTree, makeTmp } from "../helpers/tmp.js";
 import {
   runValidate,
   validRunConfig,
@@ -165,7 +165,7 @@ describe("findLaunchRoot GIT_CEILING_DIRECTORIES", () => {
       } else {
         process.env.GIT_CEILING_DIRECTORIES = priorCeiling;
       }
-      removeTree(leakedWorktrees);
+      disposeTree(leakedWorktrees);
     }
   });
 });

@@ -5,6 +5,7 @@ import path from "node:path";
 import yaml from "yaml";
 import { initGoal } from "../../src/cli/commands.js";
 import { dispatch } from "../../src/cli/dispatch.js";
+import { removeFileSync } from "../../src/core/fs-retry.js";
 import {
   FakeHarness,
   fakeTurnIdentity,
@@ -17,8 +18,8 @@ import { makeTmp } from "../helpers/tmp.js";
 import { createTmpRepo, type TmpRepo } from "../helpers/tmp-repo.js";
 import { validRunConfig } from "../helpers/validate.js";
 import { DEFAULT_RUN_YAML } from "../kernel/e2e-helpers.js";
-import { outcome } from "../kernel/test-env.js";
 import { scriptKernelRoleFallbacks } from "../kernel/fake-defaults.js";
+import { outcome } from "../kernel/test-env.js";
 
 /** A stand-in for the live self checkout, with a `main` to clone. */
 function selfSource(): TmpRepo {
@@ -384,7 +385,7 @@ describe("rotate fixture multirepo", () => {
       `${shellPwd(pkg)} scripts/run-tests-cached.ts --suite fast`,
     ];
     for (const cwd of [path.join(dir, "self"), dir]) {
-      fs.rmSync(fake.log, { force: true });
+      removeFileSync(fake.log);
       for (const id of ["typecheck", "tests"]) {
         expect(runShipped(gateCmd(id), cwd, fake).status).toBe(0);
       }
@@ -392,7 +393,7 @@ describe("rotate fixture multirepo", () => {
     }
 
     // Setup installs from the self clone root and fails loudly on a failed install.
-    fs.rmSync(fake.log, { force: true });
+    removeFileSync(fake.log);
     expect(runShipped(setup, path.join(dir, "self"), fake).status).toBe(0);
     expect(fake.read()).toEqual([
       `${shellPwd(path.join(dir, "self"))} install --cwd plugins/software-factory --frozen-lockfile --silent`,

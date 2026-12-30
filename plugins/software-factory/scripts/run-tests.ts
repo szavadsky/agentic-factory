@@ -58,26 +58,43 @@
 import fs from "node:fs";
 import path from "node:path";
 import { failedFiles, failedTests } from "../src/core/checks/junit.js";
+import { removeFileSync } from "../src/core/fs-retry.js";
 import {
-  readHostSpeedSeedEnv,
   type HostSpeedMeasurement,
+  readHostSpeedSeedEnv,
 } from "../src/core/host-speed.js";
+import type { LeaseLostError } from "../src/core/lease-store-errors.js";
 import { hostOs } from "../src/core/os/index.js";
 import {
   beginRunWait,
   RUN_WAITS_PATH_ENV,
-  startRunWaitMeter,
   type RunBudget,
+  startRunWaitMeter,
 } from "../src/core/run-budget.js";
 import { stampScratchOwner } from "../src/core/scratch-owner.js";
 import { SeamCleanupUnresolvedError } from "../src/core/seam-processes.js";
-import type { LeaseLostError } from "../src/core/lease-store-errors.js";
+import { TIMING_CONCERNS_PATH_ENV } from "../src/core/test-durations.js";
+import { listTestFiles, omitSkipped } from "../src/core/test-suites.js";
 import { errorMessage } from "../src/core/text.js";
 import { skippedTestFiles } from "../src/kernel/cicd-skip.js";
 import type { GateRunConditions } from "../src/kernel/run-conditions-types.js";
-import type { FlakeRecord } from "./run-tests-flakes.js";
+import {
+  type ResolvedGateLeaseRequest,
+  resolveGateLeaseRequest,
+} from "./gate-lease-config.js";
+import { testsGateWaitMs } from "./gate-lease-env.js";
 import { timeoutAttemptsFromEnv } from "./run-tests-env.js";
-import { retryTimedOutCases } from "./run-tests-retry.js";
+import type { FlakeRecord } from "./run-tests-flakes.js";
+import {
+  acquireRunGateLease,
+  failRunGateLeaseLost,
+  workersForGate,
+} from "./run-tests-gate-admission.js";
+import {
+  declaredGateRefusalPath,
+  failGateAdmission,
+} from "./run-tests-gate-refusal.js";
+import { createRunnerHostSpeed } from "./run-tests-host-speed.js";
 import {
   isTestFileArg,
   printRunBudget,
@@ -85,7 +102,7 @@ import {
   recordRunFlowDurations,
   resolveRunWall,
 } from "./run-tests-limit.js";
-import { createRunnerHostSpeed } from "./run-tests-host-speed.js";
+import { retryTimedOutCases } from "./run-tests-retry.js";
 import {
   reportRunWall,
   reportSuiteDeadline,
@@ -103,20 +120,6 @@ import {
   declaredSettlementToken,
   recordSettlementFailure,
 } from "./run-tests-settlement.js";
-import {
-  resolveGateLeaseRequest,
-  type ResolvedGateLeaseRequest,
-} from "./gate-lease-config.js";
-import {
-  acquireRunGateLease,
-  failRunGateLeaseLost,
-  workersForGate,
-} from "./run-tests-gate-admission.js";
-import {
-  declaredGateRefusalPath,
-  failGateAdmission,
-} from "./run-tests-gate-refusal.js";
-import { testsGateWaitMs } from "./gate-lease-env.js";
 import { awaitGateKill } from "./run-tests-wall.js";
 import {
   checkSuiteReport,
@@ -124,8 +127,6 @@ import {
   timedOutCases,
 } from "./suite-report.js";
 import { loadQuarantine, quarantinedFiles } from "./test-quarantine.js";
-import { listTestFiles, omitSkipped } from "../src/core/test-suites.js";
-import { TIMING_CONCERNS_PATH_ENV } from "../src/core/test-durations.js";
 
 /** Scratch dir for this run, created after the lease and removed on exit. */
 let tmpDir: string | undefined;
@@ -153,7 +154,7 @@ const flakePath = declaredFlakes ? path.resolve(declaredFlakes) : undefined;
 if (flakePath) {
   fs.mkdirSync(path.dirname(flakePath), { recursive: true });
   // A clean run must not inherit the previous run's record.
-  fs.rmSync(flakePath, { force: true });
+  removeFileSync(flakePath);
 }
 const declaredTimingConcerns = process.env[TIMING_CONCERNS_PATH_ENV];
 const timingConcernsPath = declaredTimingConcerns
@@ -161,7 +162,7 @@ const timingConcernsPath = declaredTimingConcerns
   : undefined;
 if (timingConcernsPath) {
   fs.mkdirSync(path.dirname(timingConcernsPath), { recursive: true });
-  fs.rmSync(timingConcernsPath, { force: true });
+  removeFileSync(timingConcernsPath);
 }
 const gateRefusalPath = declaredGateRefusalPath();
 const settlementPath = declaredSettlementPath();
@@ -218,7 +219,7 @@ if (
       : `tests gate: suite ${suiteName}: every selected test file is disabled by the CI/CD skip list or quarantined on ${platform}; nothing to run`,
   );
   // No stale report may pass for a selection that executed nothing.
-  if (declaredJunit) fs.rmSync(junitPath, { force: true });
+  if (declaredJunit) removeFileSync(junitPath);
   process.exit(1);
 }
 if (forwarded.length === 0 && (skipped.length > 0 || quarantinedOmitted > 0)) {
@@ -228,7 +229,7 @@ if (forwarded.length === 0 && (skipped.length > 0 || quarantinedOmitted > 0)) {
       : `tests gate: every selected test file is quarantined on ${platform}; nothing to run`,
   );
   // An explicit all-skipped selection writes no report and leaves no stale one.
-  if (declaredJunit) fs.rmSync(junitPath, { force: true });
+  if (declaredJunit) removeFileSync(junitPath);
   process.exit(0);
 }
 const reportBase = suiteName !== undefined ? packageDir : process.cwd();
@@ -340,10 +341,9 @@ try {
 
   function runBun(argv: string[]): Promise<BunRunResult> {
     // Each run's report must describe that run, not the previous run's.
-    fs.rmSync(junitPath, { force: true });
+    removeFileSync(junitPath);
     return runBunTest(sweepContext(), argv, junitPath, true);
   }
-
   let failed = false;
   // True once a deadline killed the sweep or the retry.
   let cut = false;

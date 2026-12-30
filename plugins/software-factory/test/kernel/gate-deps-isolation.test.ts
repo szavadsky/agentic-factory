@@ -2,8 +2,9 @@ import { afterEach, describe, expect, it } from "bun:test";
 import { spawn, spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
+import { renameSyncWithRetry } from "../../src/core/fs-retry.js";
 import { hostOs } from "../../src/core/os/index.js";
-import { makeTmp, removeTree, writeTmpFile } from "../helpers/tmp.js";
+import { disposeTree, makeTmp, writeTmpFile } from "../helpers/tmp.js";
 
 const PACKAGE_ROOT = path.join(import.meta.dir, "..", "..");
 const GATES = path.join(PACKAGE_ROOT, "scripts", "gates.sh");
@@ -11,7 +12,7 @@ const GATES = path.join(PACKAGE_ROOT, "scripts", "gates.sh");
 const roots: string[] = [];
 
 afterEach(() => {
-  for (const root of roots.splice(0)) removeTree(root);
+  for (const root of roots.splice(0)) disposeTree(root);
 });
 
 /**
@@ -214,13 +215,13 @@ describe("gates.sh dependency isolation", () => {
     const fixture = makeFixture();
     expect(runGate(fixture).code).toBe(0);
 
-    fs.renameSync(
+    renameSyncWithRetry(
       path.join(fixture.pkg, "vendor"),
       path.join(fixture.pkg, "vendor-away"),
     );
     expect(runGate(fixture).code).not.toBe(0);
 
-    fs.renameSync(
+    renameSyncWithRetry(
       path.join(fixture.pkg, "vendor-away"),
       path.join(fixture.pkg, "vendor"),
     );

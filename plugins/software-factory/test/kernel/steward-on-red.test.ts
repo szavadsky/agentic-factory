@@ -2,6 +2,7 @@ import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
 import type { CheckResult } from "../../src/core/checks/types.js";
+import { removeFileSync } from "../../src/core/fs-retry.js";
 import { LEASE_PRIORITY_ENV } from "../../src/core/lease-priority.js";
 import { FakeHarness, fakeTurnResult } from "../../src/harness/fake/index.js";
 import { derive } from "../../src/kernel/derive.js";
@@ -192,7 +193,7 @@ async function redHeadRun(
   await writeTask(runtime, file);
   await ensureTaskWorktree(runtime, file);
 
-  fs.rmSync(path.join(checkout, "check.txt"));
+  removeFileSync(path.join(checkout, "check.txt"));
   repo.git(["add", "-A"], { cwd: checkout });
   repo.git(["commit", "-m", "remove the gate file on the integration head"], {
     cwd: checkout,
@@ -495,6 +496,5 @@ describe("steward candidate selection", () => {
   registerInfraRedCandidate();
 
   registerBaseConflictCandidate();
-
   registerKeptLandSkip();
 });

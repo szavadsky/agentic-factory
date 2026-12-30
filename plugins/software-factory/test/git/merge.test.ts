@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
+import { removeTreeSync } from "../../src/core/fs-retry.js";
 import { commitAll } from "../../src/core/git/commit.js";
 import { git } from "../../src/core/git/exec.js";
 import {
@@ -31,7 +32,7 @@ describe("Merge conflict detection (§7)", () => {
   afterEach(() => {
     tmpRepo.cleanup();
     if (fs.existsSync(wtRoot)) {
-      fs.rmSync(wtRoot, { recursive: true, force: true });
+      removeTreeSync(wtRoot);
     }
   });
 

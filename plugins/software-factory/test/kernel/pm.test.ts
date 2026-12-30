@@ -1,6 +1,7 @@
 import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
+import { removeTreeSync } from "../../src/core/fs-retry.js";
 import {
   type FakeHarness,
   fakeTurnResult,
@@ -302,7 +303,7 @@ function registerPMTurnReconciliationPart1(): void {
         records.some((r) => r.step === "pm-validate" && r.ok === false),
       ).toBe(true);
     } finally {
-      fs.rmSync(root, { recursive: true, force: true });
+      removeTreeSync(root);
     }
   });
 }
@@ -315,7 +316,7 @@ function registerPMTurnReconciliationPart2(): void {
       await restoresMergedTaskFinishedSpikePMPart2(runtime, fake, scope1);
       await restoresMergedTaskFinishedSpikePMPart3(runtime, root, scope1);
     } finally {
-      fs.rmSync(root, { recursive: true, force: true });
+      removeTreeSync(root);
     }
   });
 
@@ -334,7 +335,7 @@ function registerPMTurnReconciliationPart2(): void {
       );
       await marksMergedFinishedTasksFrozenReadPart3(runtime, scope2);
     } finally {
-      fs.rmSync(root, { recursive: true, force: true });
+      removeTreeSync(root);
     }
   });
 }
@@ -394,7 +395,7 @@ function registerPMTurnReconciliationPart19(): void {
         false,
       );
     } finally {
-      fs.rmSync(root, { recursive: true, force: true });
+      removeTreeSync(root);
     }
   });
 }

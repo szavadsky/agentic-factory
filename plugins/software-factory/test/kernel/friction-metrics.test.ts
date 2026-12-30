@@ -1,7 +1,8 @@
 /** Friction-metrics edges: the park unit, park landings, steer legs, zero-edit. */
 
 import { describe, expect, it } from "bun:test";
-import fs from "node:fs";
+import { removeTreeSync } from "../../src/core/fs-retry.js";
+import type { StepRecord } from "../../src/kernel/types.js";
 import {
   architectAnswer,
   mergeRecord,
@@ -13,7 +14,6 @@ import {
   written,
   zero,
 } from "./friction-metrics-helpers.js";
-import type { StepRecord } from "../../src/kernel/types.js";
 import { rec, script, task } from "./helpers.js";
 
 const EDITED = { files: 1, added: 1, removed: 0 };
@@ -135,7 +135,7 @@ function registerSteerLatency(): void {
       // dddd was answered with no stamp on record.
       expect(steers.answer.unknown).toBe(1);
     } finally {
-      fs.rmSync(root, { recursive: true, force: true });
+      removeTreeSync(root);
     }
   });
 
@@ -155,7 +155,7 @@ function registerSteerLatency(): void {
       expect(steers.route.unknown).toBe(1);
       expect(steers.unanswered).toBe(1);
     } finally {
-      fs.rmSync(root, { recursive: true, force: true });
+      removeTreeSync(root);
     }
   });
 }

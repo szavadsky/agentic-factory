@@ -5,13 +5,14 @@ import os from "node:os";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { acquireRunLock, getRunLockPath } from "../../src/cli/lock.js";
-import { hostOs } from "../../src/core/os/index.js";
+import { renameSyncWithRetry } from "../../src/core/fs-retry.js";
 import {
   LaunchLedgerUnresolvedError,
   launchLedgerPathForLock,
   reapLaunchLedger,
   setLaunchLedgerPath,
 } from "../../src/core/launch-ledger.js";
+import { hostOs } from "../../src/core/os/index.js";
 import {
   acquireLaunchLock,
   reapTakeoverBackstop,
@@ -24,7 +25,7 @@ import {
   waitForCondition,
   waitForPid,
 } from "../helpers/process.js";
-import { makeTmp, removeTree } from "../helpers/tmp.js";
+import { disposeTree, makeTmp } from "../helpers/tmp.js";
 
 const SRC = path.resolve(import.meta.dir, "../../src");
 
@@ -68,7 +69,7 @@ function writeAtomic(target: string, raw: string): void {
   fs.mkdirSync(path.dirname(target), { recursive: true });
   const tmp = `${target}.tmp-${process.pid}-${Date.now()}`;
   fs.writeFileSync(tmp, raw, "utf8");
-  fs.renameSync(tmp, target);
+  renameSyncWithRetry(tmp, target);
 }
 
 function writeStaleLock(lockPath: string, launchId?: string): void {
@@ -98,7 +99,7 @@ describe("launch ledger reap", () => {
     for (const handle of handles.splice(0).reverse()) handle.release();
     setLaunchLedgerPath(undefined);
     killPids(groups.splice(0));
-    removeTree(root);
+    disposeTree(root);
   });
 
   it("reaps a SIGKILLed launch's ledgered group on stale-lock takeover", async () => {

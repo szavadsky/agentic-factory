@@ -7,6 +7,7 @@
 import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
+import { removeFileSync } from "../../src/core/fs-retry.js";
 import {
   FakeHarness,
   type FakeTurnHandler,
@@ -26,6 +27,7 @@ import type { KernelRuntime } from "../../src/kernel/types.js";
 import { noBound } from "../helpers/consult-bound.js";
 import { pmScopeOf } from "./e2e-helpers.js";
 import { task } from "./helpers.js";
+import { promptWithFolder } from "./launch-folder-helpers.js";
 import {
   cleanupFlowRepo,
   makeRuntime,
@@ -40,13 +42,12 @@ import {
   GOAL_PLAN,
   implementer,
 } from "./saga-helpers.js";
-import { outcome } from "./test-env.js";
-import { promptWithFolder } from "./launch-folder-helpers.js";
 import {
   jumpableClock,
-  steerWatchObserver,
   type SteerWatchObserver,
+  steerWatchObserver,
 } from "./steer-watch-helpers.js";
+import { outcome } from "./test-env.js";
 
 const WATCH_TICK_MS = 20;
 const DEBOUNCE_SECONDS = 0.02;
@@ -300,7 +301,7 @@ function registerSteerAttribution(): void {
     try {
       await ctx.runtime.store.mailbox.publish(`${S3}.md`, S3_STEER);
       // The register still names beta, but its plan has not been written yet.
-      fs.rmSync(path.join(ctx.runtime.store.goalDir, "epics/beta.md"));
+      removeFileSync(path.join(ctx.runtime.store.goalDir, "epics/beta.md"));
       const epicPmCalls: string[] = [];
       ctx.harness.script(
         (req, turnedCtx) => {

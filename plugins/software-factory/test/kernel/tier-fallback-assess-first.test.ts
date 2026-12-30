@@ -1,6 +1,7 @@
 import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
+import { removeTree } from "../../src/core/fs-retry.js";
 import { FakeHarness, fakeTurnResult } from "../../src/harness/fake/index.js";
 import { runAgentTurn } from "../../src/kernel/agent.js";
 import { resolveTurn } from "../../src/kernel/flow-context.js";
@@ -9,6 +10,12 @@ import { loadPrompts } from "../../src/kernel/prompts.js";
 import type { KernelRuntime } from "../../src/kernel/types.js";
 import { makeTmp } from "../helpers/tmp.js";
 import type { TmpRepo } from "../helpers/tmp-repo.js";
+import { folderOf, promptWithFolder } from "./launch-folder-helpers.js";
+import {
+  lastRender,
+  type RenderedPrompt,
+  recordPromptRenders,
+} from "./prompt-render-recorder.js";
 import {
   cleanupFlowRepo,
   type FlowRepoOptions,
@@ -16,16 +23,6 @@ import {
   setupFlowRepo,
 } from "./s2-helpers.js";
 import { outcome } from "./test-env.js";
-import {
-  lastRender,
-  recordPromptRenders,
-  type RenderedPrompt,
-} from "./prompt-render-recorder.js";
-import {
-  cleanup,
-  folderOf,
-  promptWithFolder,
-} from "./launch-folder-helpers.js";
 
 function expectNotedAsk(
   req: { prompt: string },
@@ -349,7 +346,7 @@ function registerEditedFallbackNearCapNote(): void {
       expect(result.record.packBytes).toBeUndefined();
     } finally {
       cleanupFlowRepo(t.repo);
-      await cleanup(fixtureDir);
+      await removeTree(fixtureDir);
     }
   });
 }

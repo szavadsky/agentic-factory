@@ -1,6 +1,7 @@
 import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
+import { removeFileSync } from "../../src/core/fs-retry.js";
 import { fakeTurnResult } from "../../src/harness/fake/index.js";
 import { derive } from "../../src/kernel/derive.js";
 import { DEFAULT_FLOWS } from "../../src/kernel/derive-task.js";
@@ -426,7 +427,7 @@ describe("a settler-sent correction lands without the verdict turn's file", () =
         });
         harness.script(
           (req, ctx) => {
-            fs.rmSync(path.join(req.cwd!, "comparison.yaml"), { force: true });
+            removeFileSync(path.join(req.cwd!, "comparison.yaml"));
             ctx.writeOutcome(
               outcome({
                 ending: { ending: "integrate" },

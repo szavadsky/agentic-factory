@@ -10,12 +10,13 @@ import fs from "node:fs";
 import path from "node:path";
 import { ensureWorktreeSetup } from "../core/checks/setup.js";
 import type { CheckResult } from "../core/checks/types.js";
+import { removeTreeSync } from "../core/fs-retry.js";
 import { git } from "../core/git/exec.js";
 import { preexistingRed } from "./baseline-state.js";
 import { makeCause } from "./cause.js";
 import { devCicdGateCatalog } from "./dev-cicd-gates.js";
-import { CUT_GATES_STEP, judgedTree } from "./gate-tree.js";
 import { recordGoalGateRun } from "./gate-identity-ledger.js";
+import { CUT_GATES_STEP, judgedTree } from "./gate-tree.js";
 import {
   isCleanupUnresolved,
   isIncompleteGateEvidence,
@@ -37,12 +38,12 @@ import {
   addWorktree,
   cutScratchPath,
   cutScratchRoot,
+  type EnsuredWorktree,
   ensuredHeadTreeTuple,
   removeWorktree,
   repoFor,
   taskTreeTuple,
   taskWorktreesRoot,
-  type EnsuredWorktree,
 } from "./worktree.js";
 
 const NO_PREEXISTING: ReadonlySet<string> = new Set();
@@ -214,7 +215,7 @@ async function removeCutScratch(
       entry.dir,
     );
   }
-  fs.rmSync(root, { recursive: true, force: true });
+  removeTreeSync(root);
 }
 
 /**
@@ -250,7 +251,7 @@ async function materializeCutTree(
         ])
       ).stdout.trim();
       const dir = cutScratchPath(runtime, paths, root);
-      if (dir === root) fs.rmSync(root, { recursive: true, force: true });
+      if (dir === root) removeTreeSync(root);
       fs.mkdirSync(path.dirname(dir), { recursive: true });
       const repo = repoFor(runtime, paths);
       await repo.writeLock.runExclusive(() =>

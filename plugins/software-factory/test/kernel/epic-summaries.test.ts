@@ -1,9 +1,9 @@
 import { describe, expect, it } from "bun:test";
-import fs from "node:fs";
 import path from "node:path";
-import { makeTmp } from "../helpers/tmp.js";
+import { removeTreeSync } from "../../src/core/fs-retry.js";
 import { latestEpicSummaries } from "../../src/kernel/epic-summary.js";
 import { createFolderStore } from "../../src/kernel/store.js";
+import { makeTmp } from "../helpers/tmp.js";
 
 /** One epic summary in the shape `writeEpicSummaries` writes it. */
 function summary(
@@ -72,7 +72,7 @@ describe("epic summary links", () => {
         },
       ]);
     } finally {
-      fs.rmSync(goalDir, { recursive: true, force: true });
+      removeTreeSync(goalDir);
     }
   });
 });

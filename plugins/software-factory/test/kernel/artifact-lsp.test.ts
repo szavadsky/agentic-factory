@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
-import { makeTmp } from "../helpers/tmp.js";
+import { removeTreeSync } from "../../src/core/fs-retry.js";
 import { FakeHarness, fakeTurnResult } from "../../src/harness/fake/index.js";
 import {
   artifactLspConfig,
@@ -18,6 +18,7 @@ import {
 import { outcomeSchema } from "../../src/kernel/types.js";
 import { kernelSchemaFiles } from "../helpers/kernel-schema-files.js";
 import { testPriceSource } from "../helpers/price-source.js";
+import { makeTmp } from "../helpers/tmp.js";
 import { cleanup, makeGoal } from "./e2e-helpers.js";
 import { withKernelRoleFallbacks } from "./fake-defaults.js";
 
@@ -38,7 +39,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
-  fs.rmSync(root, { recursive: true, force: true });
+  removeTreeSync(root);
 });
 
 interface ServerConfig {
@@ -453,7 +454,7 @@ function artifactLSPPart1() {
         }
       }
     } finally {
-      fs.rmSync(hashRoot, { recursive: true, force: true });
+      removeTreeSync(hashRoot);
     }
   });
 

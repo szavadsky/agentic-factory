@@ -1,12 +1,12 @@
 import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
-import { makeTmp } from "../helpers/tmp.js";
+import { removeTreeSync } from "../../src/core/fs-retry.js";
 import { Repo } from "../../src/core/git/repo.js";
 import { beginRunWait, RUN_WAITS_PATH_ENV } from "../../src/core/run-budget.js";
 import { FakeHarness, fakeTurnResult } from "../../src/harness/fake/index.js";
-import { OUTCOME_SETTLE_MS, runAgentTurn } from "../../src/kernel/agent.js";
 import type { AgentTurnSpec } from "../../src/kernel/agent/types.js";
+import { OUTCOME_SETTLE_MS, runAgentTurn } from "../../src/kernel/agent.js";
 import { resolveTurn } from "../../src/kernel/flow-context.js";
 import { loadPrompts } from "../../src/kernel/prompts.js";
 import { createFolderStore } from "../../src/kernel/store.js";
@@ -17,6 +17,7 @@ import type {
   RepoConfig,
   RunConfig,
 } from "../../src/kernel/types.js";
+import { makeTmp } from "../helpers/tmp.js";
 import { TEST_ARCHITECTURE, TEST_BOUNDARY } from "./helpers.js";
 
 const implementerVars = {
@@ -174,7 +175,7 @@ function deliversLateLiveOutcome(): void {
       expect(result.record.repairFindings).toBeUndefined();
       expect(result.record.asks).toBeUndefined();
     } finally {
-      fs.rmSync(root, { recursive: true, force: true });
+      removeTreeSync(root);
     }
   });
 }
@@ -208,7 +209,7 @@ function neverWaitsForDeadProcess(): void {
       expect(result.record.asks).toEqual(["outcome"]);
       expect(result.outcome?.summary).toBe("repaired");
     } finally {
-      fs.rmSync(root, { recursive: true, force: true });
+      removeTreeSync(root);
     }
   });
 }
@@ -234,7 +235,7 @@ function boundsLiveWaitByWall(): void {
         details: "abort timeout 100ms exceeded",
       });
     } finally {
-      fs.rmSync(root, { recursive: true, force: true });
+      removeTreeSync(root);
     }
   });
 }
@@ -281,7 +282,7 @@ function deliversLateOutcomeAfterTurnWait(): void {
       expect(result.record.stop).toEqual({ kind: "done" });
       expect(result.record.asks).toBeUndefined();
     } finally {
-      fs.rmSync(root, { recursive: true, force: true });
+      removeTreeSync(root);
     }
   });
 }
@@ -322,7 +323,7 @@ function sendsRepairAfterLiveExit(): void {
       expect(fake.calls).toHaveLength(2);
       expect(result.outcome?.summary).toBe("repaired after exit");
     } finally {
-      fs.rmSync(root, { recursive: true, force: true });
+      removeTreeSync(root);
     }
   });
 }
@@ -356,7 +357,7 @@ function deliversLateWriteWithoutExit(): void {
       expect(result.record.repairFindings).toBeUndefined();
       expect(result.record.asks).toBeUndefined();
     } finally {
-      fs.rmSync(root, { recursive: true, force: true });
+      removeTreeSync(root);
     }
   });
 }
@@ -391,7 +392,7 @@ function survivesPartialLateWrite(): void {
       expect(result.record.stop).toEqual({ kind: "done" });
       expect(result.record.asks).toBeUndefined();
     } finally {
-      fs.rmSync(root, { recursive: true, force: true });
+      removeTreeSync(root);
     }
   });
 }
@@ -424,7 +425,7 @@ function survivesPartialBeforeStop(): void {
       expect(result.record.stop).toEqual({ kind: "done" });
       expect(result.record.asks).toBeUndefined();
     } finally {
-      fs.rmSync(root, { recursive: true, force: true });
+      removeTreeSync(root);
     }
   });
 }

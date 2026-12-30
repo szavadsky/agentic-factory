@@ -5,6 +5,7 @@
 
 import fs from "node:fs";
 import path from "node:path";
+import { removeTreeSync } from "../../core/fs-retry.js";
 import { git } from "../../core/git/exec.js";
 import type { GitResult } from "../../core/git/types.js";
 import { reapGateProcesses } from "../gates.js";
@@ -70,7 +71,7 @@ export async function addWorktree(
   });
   if (first.code === 0) return first;
   await reapGateProcesses(wtPath);
-  fs.rmSync(wtPath, { recursive: true, force: true });
+  removeTreeSync(wtPath);
   fs.mkdirSync(path.dirname(wtPath), { recursive: true });
   // A locked registration survives prune; the tree is being recreated, so its
   // lock goes with it.

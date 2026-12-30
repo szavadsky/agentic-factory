@@ -2,18 +2,19 @@ import { describe, expect, it, spyOn } from "bun:test";
 import { spawn } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
-import { hostOs } from "../../src/core/os/index.js";
 import { childEnv } from "../../src/core/env.js";
+import { removeTreeSync } from "../../src/core/fs-retry.js";
+import { hostOs } from "../../src/core/os/index.js";
 import type {
   JobContainment,
   SpawnedProcess,
 } from "../../src/core/os/types.js";
-import { newSeamId } from "../../src/core/seam-marker.js";
 import {
   JOB_DRAIN_MS,
   spawnSeamProcess,
   terminateSeamJob,
 } from "../../src/core/seam-job.js";
+import { newSeamId } from "../../src/core/seam-marker.js";
 import {
   reapGateProcesses,
   trackSeamGroup,
@@ -27,7 +28,7 @@ import {
   waitForCondition,
   waitForPid,
 } from "../helpers/process.js";
-import { makeTmp, removeTree } from "../helpers/tmp.js";
+import { disposeTree, makeTmp } from "../helpers/tmp.js";
 
 const DETACH = "perl -MPOSIX -e 'POSIX::setsid(); exec @ARGV'";
 
@@ -95,7 +96,7 @@ describe("seam reap at removal", () => {
       } finally {
         killGroupBestEffort(trapper);
         killGroupBestEffort(child);
-        fs.rmSync(dir, { recursive: true, force: true });
+        removeTreeSync(dir);
       }
     },
   );
@@ -122,7 +123,7 @@ describe("seam reap at removal", () => {
         expect(hostOs().isProcessAlive(cp.pid!)).toBe(true);
       } finally {
         killGroupBestEffort(cp.pid);
-        fs.rmSync(dir, { recursive: true, force: true });
+        removeTreeSync(dir);
       }
     },
   );
@@ -160,8 +161,8 @@ describe("seam reap at removal", () => {
       killGroupBestEffort(leader);
       killGroupBestEffort(descendant);
       killGroupBestEffort(other);
-      removeTree(otherDir);
-      removeTree(dir);
+      disposeTree(otherDir);
+      disposeTree(dir);
     }
   });
 
@@ -204,7 +205,7 @@ describe("seam reap at removal", () => {
     } finally {
       created.mockRestore();
       await reapGateProcesses(dir);
-      fs.rmSync(dir, { recursive: true, force: true });
+      removeTreeSync(dir);
     }
   });
 });

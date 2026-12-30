@@ -1,6 +1,7 @@
 import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
+import { removeFileSync } from "../../src/core/fs-retry.js";
 import { FakeHarness, fakeTurnResult } from "../../src/harness/fake/index.js";
 import { runBoundary } from "../../src/kernel/boundary.js";
 import { PLAN_REVIEW_STEP } from "../../src/kernel/plan-review.js";
@@ -16,6 +17,7 @@ import {
 } from "./e2e-helpers.js";
 import { workCalls } from "./fake-defaults.js";
 import { causeText } from "./helpers.js";
+import { promptWithFolder } from "./launch-folder-helpers.js";
 import {
   cleanupFlowRepo,
   makeRuntime,
@@ -24,7 +26,6 @@ import {
   whenTurn,
 } from "./s2-helpers.js";
 import { outcome } from "./test-env.js";
-import { promptWithFolder } from "./launch-folder-helpers.js";
 
 const PLAN = `# Milestone 1
 
@@ -330,7 +331,7 @@ async function storesCompactedRefReDerivesAfterPart1(
   const sessionId = architect!.session!.id;
 
   // A hard kill after the records, before the summary: backfill owns it.
-  fs.rmSync(path.join(goal.goalDir, "iterations/1/summary.md"));
+  removeFileSync(path.join(goal.goalDir, "iterations/1/summary.md"));
 
   const second = new FakeHarness({ id: "fake" });
   scriptDigest(second, goal.goalDir, 2);

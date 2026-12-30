@@ -1,6 +1,7 @@
 import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
+import { removeTreeSync } from "../../src/core/fs-retry.js";
 import {
   archiveTerminalTasks,
   archiveVerdict,
@@ -12,6 +13,7 @@ import { createFolderStore } from "../../src/kernel/store.js";
 import { makeTmp } from "../helpers/tmp.js";
 import { cause } from "./helpers.js";
 import { start, task } from "./store-fixtures.js";
+
 const LONG_BODY = [
   "line of real work".repeat(40),
   "more detail here".repeat(40),
@@ -102,7 +104,7 @@ describe("context archive", () => {
         ),
       ).toBe(true);
     } finally {
-      fs.rmSync(root, { recursive: true, force: true });
+      removeTreeSync(root);
     }
   });
 
@@ -155,7 +157,7 @@ describe("context archive", () => {
         archiveVerdict([], [{ slug: "a.merged", status: "merged" }], 10, 10),
       ).toBe("reject");
     } finally {
-      fs.rmSync(root, { recursive: true, force: true });
+      removeTreeSync(root);
     }
   });
 });

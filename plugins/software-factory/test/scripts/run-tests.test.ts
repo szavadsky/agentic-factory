@@ -4,10 +4,11 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { parseJunit } from "../../src/core/checks/junit.js";
+import { removeFileSync } from "../../src/core/fs-retry.js";
 import { acquireLease, repoLeaseScope } from "../../src/core/lease-store.js";
 import { MAX_TEST_WORKERS } from "../../src/core/test-workers.js";
 import { writeBunShim } from "../helpers/bun-shim.js";
-import { makeTmp, removeTree } from "../helpers/tmp.js";
+import { disposeTree, makeTmp } from "../helpers/tmp.js";
 
 const RUNNER = path.resolve(import.meta.dir, "../../scripts/run-tests.ts");
 const WALL = /^tests gate: wall \d+(?:\.\d+)?s \(/m;
@@ -163,7 +164,7 @@ beforeAll(() => {
 });
 
 afterAll(() => {
-  removeTree(root);
+  disposeTree(root);
 });
 
 describe("tests gate runner", () => {
@@ -256,7 +257,7 @@ describe("tests gate runner", () => {
       expect(xml).toContain('name="fails"');
       expect(xml).toContain("<failure");
     } finally {
-      fs.rmSync(report, { force: true });
+      removeFileSync(report);
     }
   });
 
@@ -272,7 +273,7 @@ describe("tests gate runner", () => {
       // kernel reading the declared path sees the gate's final colour.
       expect(fs.readFileSync(report, "utf8")).not.toContain("<failure");
     } finally {
-      fs.rmSync(report, { force: true });
+      removeFileSync(report);
     }
   });
 
@@ -296,7 +297,7 @@ describe("tests gate runner", () => {
       expect(xml).toContain('tests="2"');
       expect(xml).toContain('failures="0"');
     } finally {
-      fs.rmSync(report, { force: true });
+      removeFileSync(report);
     }
   });
 
@@ -334,8 +335,8 @@ describe("tests gate runner", () => {
       ]);
       expect(xml).toContain('failures="1"');
     } finally {
-      fs.rmSync(report, { force: true });
-      fs.rmSync(flakes, { force: true });
+      removeFileSync(report);
+      removeFileSync(flakes);
     }
   });
 
@@ -358,7 +359,7 @@ describe("tests gate runner", () => {
       expect(result.code).toBe(0);
       expect(result.output).toContain("1 pass");
     } finally {
-      fs.rmSync(skipFile, { force: true });
+      removeFileSync(skipFile);
     }
   });
 });
@@ -403,7 +404,7 @@ describe("tests gate worker share", () => {
       for (const call of cappedCalls)
         expect(call).toContain(`--parallel=${MAX_TEST_WORKERS}`);
     } finally {
-      removeTree(dir);
+      disposeTree(dir);
     }
   });
 
@@ -422,7 +423,7 @@ describe("tests gate worker share", () => {
       expect(calls[0]).not.toContain(".test.ts");
       for (const call of calls) expect(call).toContain("--parallel=5");
     } finally {
-      removeTree(dir);
+      disposeTree(dir);
     }
   });
 
@@ -448,7 +449,7 @@ describe("tests gate worker share", () => {
         }
       }
     } finally {
-      removeTree(dir);
+      disposeTree(dir);
     }
   });
 });

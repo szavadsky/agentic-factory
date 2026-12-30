@@ -1,5 +1,6 @@
 import fs from "node:fs";
 import path from "node:path";
+import { removeFileSync } from "../core/fs-retry.js";
 import { commitAll } from "../core/git/commit.js";
 import { git } from "../core/git/exec.js";
 import { porcelainStatus } from "../core/git/status.js";
@@ -59,7 +60,7 @@ async function revertForeignChanges(
     await git(checkout, ["checkout", "HEAD", "--", ...tracked]);
   for (const entry of entries) {
     if (!entry.code.startsWith("??")) continue;
-    fs.rmSync(path.join(checkout, entry.path), { force: true });
+    removeFileSync(path.join(checkout, entry.path));
   }
 }
 

@@ -19,6 +19,11 @@ import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { envOr } from "../../core/env.js";
+import {
+  removeTreeSync,
+  renameSyncWithRetry,
+  retryFsSync,
+} from "../../core/fs-retry.js";
 import { logger } from "../../core/logger.js";
 import { pinsRoot } from "../../kernel/pins-root.js";
 import type { PinGate } from "../../kernel/preflight/types.js";
@@ -216,7 +221,7 @@ function currentBuild(pins: string): string | undefined {
  */
 function linkCurrent(build: string, pins: string): void {
   try {
-    fs.unlinkSync(path.join(pins, "current"));
+    retryFsSync(() => fs.unlinkSync(path.join(pins, "current")));
   } catch {
     // No previous link; symlinkSync below writes it.
   }
@@ -240,7 +245,7 @@ function prunePins(
   dirs.sort((a, b) => b.mtimeMs - a.mtimeMs);
   for (const { dir } of dirs.slice(kept)) {
     if (dir === build || dir === current) continue;
-    fs.rmSync(dir, { recursive: true, force: true });
+    removeTreeSync(dir);
   }
 }
 
@@ -361,7 +366,7 @@ export function promotePin(opts: PromoteOptions): number {
 
     const verdicts = gatePkg(pkg, gateEnv);
     writePinGate(pkg, rev, verdicts);
-    if (fresh) fs.renameSync(pkg, build);
+    if (fresh) renameSyncWithRetry(pkg, build);
 
     const green = linkByGate(
       { ...verdicts, rev, at: new Date().toISOString() },
@@ -375,6 +380,6 @@ export function promotePin(opts: PromoteOptions): number {
     }
     return 1;
   } finally {
-    fs.rmSync(tmp, { recursive: true, force: true });
+    removeTreeSync(tmp);
   }
 }

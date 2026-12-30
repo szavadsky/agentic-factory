@@ -1,13 +1,14 @@
 import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
 import yaml from "yaml";
+import { removeTreeSync } from "../../src/core/fs-retry.js";
 import { FakeHarness, fakeTurnResult } from "../../src/harness/fake/index.js";
 import { runAgentTurn } from "../../src/kernel/agent.js";
 import { resolveTurn } from "../../src/kernel/flow-context.js";
 import type { KernelRuntime } from "../../src/kernel/types.js";
 import { makeTmp } from "../helpers/tmp.js";
-import { makeTestEnv } from "./test-env.js";
 import { promptWithFolder } from "./launch-folder-helpers.js";
+import { makeTestEnv } from "./test-env.js";
 
 const implementerVars = {
   task_path: "/g/tasks/a.md",
@@ -115,7 +116,7 @@ describe("agent repair: reply wins", () => {
       const file = runtime.store.records.file(result.record, "outcome.yaml");
       expect(yaml.parse(fs.readFileSync(file, "utf8")).verdict).toBe("approve");
     } finally {
-      fs.rmSync(root, { recursive: true, force: true });
+      removeTreeSync(root);
     }
   });
 
@@ -144,7 +145,7 @@ describe("agent repair: reply wins", () => {
       expect(result.outcome?.verdict).toBe("approve");
       expect(result.outcome?.summary).toBe("reviewed in the file");
     } finally {
-      fs.rmSync(root, { recursive: true, force: true });
+      removeTreeSync(root);
     }
   });
 
@@ -171,7 +172,7 @@ describe("agent repair: reply wins", () => {
       expect(result.outcome?.summary).toContain("not valid YAML");
       expect(result.outcome?.summary).not.toContain("verdict is required");
     } finally {
-      fs.rmSync(root, { recursive: true, force: true });
+      removeTreeSync(root);
     }
   });
 });
@@ -249,7 +250,7 @@ describe("agent repair: i1 outcome-channel fixtures", () => {
         });
         expect(result.outcome?.summary.trim(), record).toBe(accepted.trim());
       } finally {
-        fs.rmSync(root, { recursive: true, force: true });
+        removeTreeSync(root);
       }
     }
   });

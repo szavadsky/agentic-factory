@@ -1,6 +1,7 @@
 import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
+import { removeTreeSync } from "../../src/core/fs-retry.js";
 import type {
   OsProcess,
   ProcessCommand,
@@ -270,7 +271,7 @@ describe("sandbox wrapper exclusion", () => {
       expect(readShebang(bin)).toBeUndefined();
       expect(readShebang(path.join(dir, "missing"))).toBeUndefined();
     } finally {
-      fs.rmSync(dir, { recursive: true, force: true });
+      removeTreeSync(dir);
     }
   });
 
@@ -444,7 +445,7 @@ describe("sandbox wrapper exclusion", () => {
       try {
         await expectSandboxTiers("shell", forkAndWaitShellWrapper(dir), dir);
       } finally {
-        fs.rmSync(dir, { recursive: true, force: true });
+        removeTreeSync(dir);
       }
     },
   );
@@ -457,7 +458,7 @@ describe("sandbox wrapper exclusion", () => {
         const sandbox = forkAndWaitShellWrapper(dir, `exec ${TIMEOUT_BIN} 60 `);
         await expectSandboxTiers("sup", sandbox, dir);
       } finally {
-        fs.rmSync(dir, { recursive: true, force: true });
+        removeTreeSync(dir);
       }
     },
   );
@@ -470,7 +471,7 @@ describe("sandbox wrapper exclusion", () => {
         const sandbox = forkAndWaitShellWrapper(dir, `exec ${TIMEOUT_BIN} 60 `);
         await expectSandboxTiers("sup-sh", sandbox, dir, "#!/usr/bin/env node");
       } finally {
-        fs.rmSync(dir, { recursive: true, force: true });
+        removeTreeSync(dir);
       }
     },
   );
@@ -482,7 +483,7 @@ describe("sandbox wrapper exclusion", () => {
       try {
         await expectSandboxTiers("bwrap", bwrapBase(["--bind", dir, dir]), dir);
       } finally {
-        fs.rmSync(dir, { recursive: true, force: true });
+        removeTreeSync(dir);
       }
     },
   );

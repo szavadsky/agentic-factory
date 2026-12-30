@@ -6,33 +6,19 @@
  * is needed). When none is provisioned it falls back to `bun x` for the pinned
  * package in the inherited environment.
  */
+
 import fs from "node:fs";
 import path from "node:path";
-import type { YamlLspLaunch, YamlLspLaunchOptions } from "./types.js";
+import { fsRetryPolicy } from "../../core/fs-retry.js";
 import { hostOs } from "../../core/os/index.js";
+import { retrySync } from "../../core/retry.js";
+import type { YamlLspLaunch, YamlLspLaunchOptions } from "./types.js";
 
 const BINARY = "yaml-language-server";
 
-/**
- * Runs a synchronous filesystem probe, retrying on transient
- * EPERM/EACCES/EBUSY errors until a 3s deadline, waiting 50ms between
- * attempts. Other (or exhausted) errors are rethrown.
- */
+/** Three seconds of the shared filesystem retry around a probe. */
 function probeFs<T>(probe: () => T): T {
-  const deadline = Date.now() + 3000;
-  for (;;) {
-    try {
-      return probe();
-    } catch (err) {
-      const code = (err as NodeJS.ErrnoException)?.code;
-      const retryable =
-        code === "EPERM" || code === "EACCES" || code === "EBUSY";
-      if (!retryable || Date.now() >= deadline) throw err;
-      try {
-        Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 50);
-      } catch {}
-    }
-  }
+  return retrySync(probe, fsRetryPolicy(12));
 }
 
 function yamlLspExecutableFile(file: string): boolean {

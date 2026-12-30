@@ -2,7 +2,6 @@
 
 import { randomBytes } from "node:crypto";
 import fs from "node:fs";
-import { renameSyncWithRetry, writeTextSync } from "../../core/atomic-write.js";
 import os from "node:os";
 import path from "node:path";
 import {
@@ -12,7 +11,9 @@ import {
   processIdentity,
   releaseLock,
 } from "@osdlc/file-lock";
+import { writeTextSync } from "../../core/atomic-write.js";
 import { isENOENT } from "../../core/fs.js";
+import { removeTreeSync, renameSyncWithRetry } from "../../core/fs-retry.js";
 
 const PREPARE_LOCK = ".prepare.lock";
 const CORRUPT_LOCK_GRACE_MS = 5_000;
@@ -65,10 +66,7 @@ function clearStalePrepareEntries(stepsDir: string, step: string): void {
   const prefixes = [`.tmp-${step}~`, `.bak-${step}~`];
   for (const entry of fs.readdirSync(stepsDir)) {
     if (prefixes.some((prefix) => entry.startsWith(prefix))) {
-      fs.rmSync(path.join(stepsDir, entry), {
-        recursive: true,
-        force: true,
-      });
+      removeTreeSync(path.join(stepsDir, entry));
     }
   }
 }
@@ -109,12 +107,7 @@ export function prepareFolderSync(
     } catch (error) {
       try {
         if (swapped) {
-          fs.rmSync(stepDir, {
-            recursive: true,
-            force: true,
-            maxRetries: 8,
-            retryDelay: 50,
-          });
+          removeTreeSync(stepDir);
           if (hadStep && fs.existsSync(backupDir)) {
             renameSyncWithRetry(backupDir, stepDir);
           }
@@ -126,11 +119,11 @@ export function prepareFolderSync(
           renameSyncWithRetry(backupDir, stepDir);
         }
       } finally {
-        fs.rmSync(tempDir, { recursive: true, force: true });
+        removeTreeSync(tempDir);
       }
       throw error;
     }
-    if (hadStep) fs.rmSync(backupDir, { recursive: true, force: true });
+    if (hadStep) removeTreeSync(backupDir);
   } finally {
     releaseLock(lock.lockPath, lock.token);
   }
@@ -163,12 +156,7 @@ export function removeFolderSync(folderPath: string): boolean {
             : a.localeCompare(b),
       );
     for (const entry of entries) {
-      fs.rmSync(path.join(folderPath, entry), {
-        recursive: true,
-        force: true,
-        maxRetries: 8,
-        retryDelay: 50,
-      });
+      removeTreeSync(path.join(folderPath, entry));
     }
   } finally {
     releaseLock(lock.lockPath, lock.token);

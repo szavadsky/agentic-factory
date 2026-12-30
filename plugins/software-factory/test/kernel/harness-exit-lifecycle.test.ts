@@ -1,9 +1,10 @@
 import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
+import { removeTreeSync } from "../../src/core/fs-retry.js";
 import { hostOs } from "../../src/core/os/index.js";
-import { shellQuote } from "../../src/core/shell-quote.js";
 import { reapGateProcesses } from "../../src/core/seam-processes.js";
+import { shellQuote } from "../../src/core/shell-quote.js";
 import { AcpxTranscriptParser } from "../../src/harness/acpx/transcript.js";
 import { runPromptProcess } from "../../src/harness/acpx/turn/process.js";
 import type { AcpxRuntime } from "../../src/harness/acpx/turn/types.js";
@@ -88,7 +89,7 @@ describe("harness exit lifecycle", () => {
         details: `harness live-settle grace ${HARNESS_LIVE_SETTLE_GRACE_MS}ms exceeded`,
       });
     } finally {
-      fs.rmSync(root, { recursive: true, force: true });
+      removeTreeSync(root);
     }
   });
 
@@ -139,7 +140,7 @@ describe("harness exit lifecycle", () => {
         killGroupBestEffort(livePid);
         killGroupBestEffort(strayPid);
         await reapGateProcesses(dir);
-        fs.rmSync(dir, { recursive: true, force: true });
+        removeTreeSync(dir);
       }
     },
   );

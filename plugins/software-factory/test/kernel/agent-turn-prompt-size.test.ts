@@ -1,6 +1,7 @@
 import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
+import { removeTree, removeTreeSync } from "../../src/core/fs-retry.js";
 import { FakeHarness, fakeTurnResult } from "../../src/harness/fake/index.js";
 import { countOutcomeRepairs } from "../../src/harness/usage.js";
 import { OUTCOME_SETTLE_MS, runAgentTurn } from "../../src/kernel/agent.js";
@@ -14,7 +15,6 @@ import { FOLD_VALIDITY_ASK } from "../../src/kernel/pm/concern-fold.js";
 import { makeTmp } from "../helpers/tmp.js";
 import { runtimeFor, setupAgentRuntime } from "./agent-runtime-fixtures.js";
 import { task } from "./helpers.js";
-import { cleanup } from "./launch-folder-helpers.js";
 
 const vars = {
   turn: "boundary",
@@ -132,7 +132,7 @@ function agentTurnPromptSizePart2() {
     });
     expect(pm.record.promptBytes).toBe(pmPromptBytes);
     expect(pm.record.iterationPackBytes).toBe(Buffer.byteLength(pack, "utf8"));
-    await cleanup(root);
+    await removeTree(root);
   });
 }
 
@@ -156,7 +156,7 @@ function registerBoundedRepairsPart1(): void {
       expect(result.outcome?.status).toBe("failed");
       expect(countOutcomeRepairs(result.record.attempts)).toBe(1);
     } finally {
-      fs.rmSync(root, { recursive: true, force: true });
+      removeTreeSync(root);
     }
   });
 }
@@ -190,7 +190,7 @@ function registerBoundedRepairsPart2(): void {
       expect(result.record.attempts).toHaveLength(3);
       expect(countOutcomeRepairs(result.record.attempts)).toBe(2);
     } finally {
-      fs.rmSync(root, { recursive: true, force: true });
+      removeTreeSync(root);
     }
   });
 }
@@ -225,7 +225,7 @@ function registerBoundedRepairsPart3(): void {
       expect(result.record.attempts).toHaveLength(4);
       expect(countOutcomeRepairs(result.record.attempts)).toBe(3);
     } finally {
-      fs.rmSync(root, { recursive: true, force: true });
+      removeTreeSync(root);
     }
   });
 }
@@ -251,7 +251,7 @@ function registerBoundedRepairsPart4(): void {
       expect(result.outcome?.summary).toBe("clean");
       expect(countOutcomeRepairs(result.record.attempts)).toBe(0);
     } finally {
-      fs.rmSync(root, { recursive: true, force: true });
+      removeTreeSync(root);
     }
   });
 }
@@ -288,7 +288,7 @@ function registerBoundedRepairsPart5(): void {
       expect(result.outcome?.summary).toBe("written late");
       expect(result.record.repairFindings).toBeUndefined();
     } finally {
-      fs.rmSync(root, { recursive: true, force: true });
+      removeTreeSync(root);
     }
   });
 }
@@ -319,7 +319,7 @@ function registerBoundedRepairsPart6(): void {
       expect(result.outcome?.status).toBe("failed");
       expect(result.record.repairFindingsResolved).toBeUndefined();
     } finally {
-      fs.rmSync(root, { recursive: true, force: true });
+      removeTreeSync(root);
     }
   });
 }

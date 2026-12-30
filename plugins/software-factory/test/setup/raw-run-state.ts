@@ -5,6 +5,7 @@
  */
 import fs from "node:fs";
 import path from "node:path";
+import { retryFsSync } from "../../src/core/fs-retry.js";
 
 const MAX_STATE_BYTES = 64 * 1024;
 const O_NOFOLLOW = fs.constants.O_NOFOLLOW ?? 0;
@@ -98,7 +99,7 @@ export function writeRawStateFile(
   if (!exclusive) {
     try {
       const existing = fs.lstatSync(file);
-      if (!existing.isFile()) fs.unlinkSync(file);
+      if (!existing.isFile()) retryFsSync(() => fs.unlinkSync(file));
     } catch {
       // Missing or already removable.
     }

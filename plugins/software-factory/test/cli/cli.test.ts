@@ -16,6 +16,7 @@ import {
   isRunLockFree,
   resolveRuntimeDir,
 } from "../../src/cli/lock.js";
+import { removeTreeSync } from "../../src/core/fs-retry.js";
 import { FakeHarness } from "../../src/harness/fake/index.js";
 import { testPriceSource } from "../helpers/price-source.js";
 import { makeTmp } from "../helpers/tmp.js";
@@ -298,7 +299,7 @@ describe("Run lock", () => {
   });
 
   afterEach(() => {
-    fs.rmSync(state.repo, { recursive: true, force: true });
+    removeTreeSync(state.repo);
   });
 
   registerRunLockResolvePart1(state);

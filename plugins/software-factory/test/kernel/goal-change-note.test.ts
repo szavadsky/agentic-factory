@@ -1,6 +1,7 @@
 import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
+import { removeFileSync } from "../../src/core/fs-retry.js";
 import { FakeHarness, fakeTurnResult } from "../../src/harness/fake/index.js";
 import { commitTaskRepos } from "../../src/kernel/flow-commit.js";
 import {
@@ -200,7 +201,7 @@ const BASE = "one\ntwo\nthree\n";
 
 function commitFiles(repo: TmpRepo, files: Files, message: string): void {
   for (const [name, text] of Object.entries(files)) {
-    if (text === null) fs.rmSync(path.join(repo.dir, name), { force: true });
+    if (text === null) removeFileSync(path.join(repo.dir, name));
     else repo.writeFile(name, text);
   }
   repo.git(["add", "-A"]);

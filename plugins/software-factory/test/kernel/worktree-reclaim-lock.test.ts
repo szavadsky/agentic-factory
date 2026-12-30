@@ -3,18 +3,19 @@ import { spawn } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { canonicalPath } from "../../src/core/fs.js";
+import { removeTree } from "../../src/core/fs-retry.js";
 import { hostOs } from "../../src/core/os/index.js";
 import { newSeamId } from "../../src/core/seam-marker.js";
 import { trackSeamGroup } from "../../src/core/seam-processes.js";
-import {
-  ensureTaskWorktree,
-  reclaimTaskTree,
-} from "../../src/kernel/worktree.js";
 import {
   reclaimStateFor,
   removeWorktree,
   tryRemoveWorktree,
 } from "../../src/kernel/worktree/sweep.js";
+import {
+  ensureTaskWorktree,
+  reclaimTaskTree,
+} from "../../src/kernel/worktree.js";
 import { seamEnv, waitDead, waitForPid } from "../helpers/process.js";
 import { terminalRecord } from "./drive-action.js";
 import { withFlow } from "./flow-harness.js";
@@ -35,22 +36,14 @@ function killGroupBestEffort(pid: number | undefined): void {
   if (pid !== undefined && pid > 1) hostOs().killGroup(pid, "SIGKILL");
 }
 
-/** Group-kills `holder`, waits for it to die, then retries removing `wt`. */
+/** Group-kills `holder`, waits for it to die, then removes `wt` best-effort. */
 async function cleanupHolder(
   wt: string,
   holder: number | undefined,
 ): Promise<void> {
   killGroupBestEffort(holder);
   await waitDead(holder === undefined ? [] : [holder]);
-  for (let attempt = 0; attempt < 30; attempt++) {
-    try {
-      fs.rmSync(wt, { recursive: true, force: true });
-      return;
-    } catch {
-      if (attempt === 29) return;
-      await new Promise((resolve) => setTimeout(resolve, 100));
-    }
-  }
+  await removeTree(wt).catch(() => undefined);
 }
 
 /** Spawns the detached holder in `cwd` and resolves with its pid. */

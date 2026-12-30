@@ -1,6 +1,7 @@
 import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
+import { removeTreeSync } from "../../src/core/fs-retry.js";
 import { FakeHarness, fakeTurnResult } from "../../src/harness/fake/index.js";
 import { derive } from "../../src/kernel/derive.js";
 import { runPm } from "../../src/kernel/pm.js";
@@ -14,9 +15,9 @@ import {
   writePlan,
 } from "./e2e-helpers.js";
 import { withKernelRoleFallbacks } from "./fake-defaults.js";
+import { promptWithFolder } from "./launch-folder-helpers.js";
 import { pmLadderSetup, pmSetup } from "./pm-reconciliation-helpers.js";
 import { outcome } from "./test-env.js";
-import { promptWithFolder } from "./launch-folder-helpers.js";
 
 function writeInvalidTask(runtime: KernelRuntime): void {
   fs.writeFileSync(
@@ -199,7 +200,7 @@ function registerPMTurnReconciliationPart7(): void {
         [2, "pm"],
       ]);
     } finally {
-      fs.rmSync(root, { recursive: true, force: true });
+      removeTreeSync(root);
     }
   });
 }
@@ -215,7 +216,7 @@ function registerPMTurnReconciliationPart8(): void {
       );
       await climbsFromBaseTierFailedBlockedPart2(runtime, scope1);
     } finally {
-      fs.rmSync(root, { recursive: true, force: true });
+      removeTreeSync(root);
     }
   });
 }
@@ -267,7 +268,7 @@ function registerPMTurnReconciliationPart9(): void {
         [3, "escalation", "fake-escalation"],
       ]);
     } finally {
-      fs.rmSync(root, { recursive: true, force: true });
+      removeTreeSync(root);
     }
   });
 }
@@ -313,7 +314,7 @@ function registerPMTurnReconciliationPart10(): void {
       );
       expect(pm.map((record) => record.round)).toEqual([1, 2, 3]);
     } finally {
-      fs.rmSync(root, { recursive: true, force: true });
+      removeTreeSync(root);
     }
   });
 }

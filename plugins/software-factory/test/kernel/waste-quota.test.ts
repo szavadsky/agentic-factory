@@ -4,9 +4,9 @@
  */
 
 import { describe, expect, it } from "bun:test";
-import fs from "node:fs";
 import path from "node:path";
 import yaml from "yaml";
+import { removeTreeSync } from "../../src/core/fs-retry.js";
 import { derive } from "../../src/kernel/derive.js";
 import { type GoalMetrics, writeMetrics } from "../../src/kernel/metrics.js";
 import { createFolderStore } from "../../src/kernel/store.js";
@@ -193,7 +193,7 @@ async function reportsQuotaStopsInMetricsAndSummary(): Promise<void> {
       `${pathOf(records, 1)}: implementer/implementer (implement r1) — structure: infra`,
     );
   } finally {
-    fs.rmSync(root, { recursive: true, force: true });
+    removeTreeSync(root);
   }
 }
 

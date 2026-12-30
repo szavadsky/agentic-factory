@@ -32,14 +32,13 @@ import {
 import { loadPrompts } from "../../src/kernel/prompts.js";
 import { createArtifactStore } from "../../src/kernel/store-backend.js";
 import type { KernelRuntime } from "../../src/kernel/types.js";
-import { makeTmp, removeTree } from "../helpers/tmp.js";
-import { DEFAULT_ALIASES } from "./s2-helpers.js";
-
+import { disposeTree, makeTmp } from "../helpers/tmp.js";
 import {
   CICD_TEST_CAUSE as CAUSE,
-  CICD_TEST_FILE as TEST_FILE,
   parkedRepairIncident,
+  CICD_TEST_FILE as TEST_FILE,
 } from "./cicd-escalation-helpers.js";
+import { DEFAULT_ALIASES } from "./s2-helpers.js";
 
 const GOAL = "demo";
 
@@ -126,7 +125,7 @@ describe("writeDueCicdEscalations", () => {
   const roots: string[] = [];
 
   afterEach(() => {
-    while (roots.length > 0) removeTree(roots.pop()!);
+    while (roots.length > 0) disposeTree(roots.pop()!);
   });
 
   it("files one kernel record per due incident, hands orphaned skips to plan ownership, and is idempotent", async () => {

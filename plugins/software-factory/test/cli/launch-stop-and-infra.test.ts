@@ -2,6 +2,7 @@ import { afterAll, beforeAll, describe, expect, it } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
 import yaml from "yaml";
+import { removeFileSync } from "../../src/core/fs-retry.js";
 import {
   FakeHarness,
   fakeTurnIdentity,
@@ -153,7 +154,7 @@ describe("CLI stop-file scenario", () => {
         "0 iteration(s), 0 epic consult(s), stop=stop-file",
       );
       expect(harness.calls).toHaveLength(0);
-      fs.rmSync(stopPath);
+      removeFileSync(stopPath);
     }
     {
       const harness = new FakeHarness({ id: "fake" });

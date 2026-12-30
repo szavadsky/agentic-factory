@@ -1,6 +1,6 @@
 import { describe, expect, it } from "bun:test";
-import fs from "node:fs";
 import path from "node:path";
+import { removeTreeSync } from "../../src/core/fs-retry.js";
 import { fakeTurnResult } from "../../src/harness/fake/index.js";
 import { runAgentTurn } from "../../src/kernel/agent.js";
 import { boundaryTarget, resolveTurn } from "../../src/kernel/flow-context.js";
@@ -113,7 +113,7 @@ function registerDeliveryGuardPart5(): void {
       expect(repair).not.toContain("decision:");
       expect(result.outcome?.summary).toBe("recovered");
     } finally {
-      fs.rmSync(root, { recursive: true, force: true });
+      removeTreeSync(root);
     }
   });
 }
@@ -149,7 +149,7 @@ function registerDeliveryGuardPart6(): void {
       expect(repair).not.toContain("verdict:");
       expect(result.outcome?.decision).toBe("done");
     } finally {
-      fs.rmSync(root, { recursive: true, force: true });
+      removeTreeSync(root);
     }
   });
 }
@@ -178,7 +178,7 @@ function registerDeliveryGuardPart7(): void {
         "missing deliverable: task files",
       );
     } finally {
-      fs.rmSync(root, { recursive: true, force: true });
+      removeTreeSync(root);
     }
   });
 }
@@ -207,7 +207,7 @@ function registerDeliveryGuardPart8(): void {
         "missing deliverable: class, task, and pack",
       );
     } finally {
-      fs.rmSync(root, { recursive: true, force: true });
+      removeTreeSync(root);
     }
   });
 }
@@ -267,7 +267,7 @@ function registerDeliveryGuardPart9(): void {
       expect(result.outcome?.status).toBe("failed");
       expect(result.outcome?.summary).toContain(`${planPath} does not exist`);
     } finally {
-      fs.rmSync(root, { recursive: true, force: true });
+      removeTreeSync(root);
     }
   });
 }

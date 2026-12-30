@@ -1,8 +1,8 @@
 import { describe, expect, it } from "bun:test";
-import fs from "node:fs";
 import path from "node:path";
-import type { CheckResult } from "../../src/core/checks/types.js";
 import { makeFinding } from "../../src/core/checks/findings.js";
+import type { CheckResult } from "../../src/core/checks/types.js";
+import { removeTreeSync } from "../../src/core/fs-retry.js";
 import { preexistingRed } from "../../src/kernel/baseline.js";
 import {
   isInfraCheck,
@@ -143,7 +143,7 @@ describe("gate identity replay across roots and file URLs", () => {
       ).toEqual([]);
     } finally {
       for (const dir of [rootA, rootB, absA, absB]) {
-        fs.rmSync(dir, { recursive: true, force: true });
+        removeTreeSync(dir);
       }
     }
   });

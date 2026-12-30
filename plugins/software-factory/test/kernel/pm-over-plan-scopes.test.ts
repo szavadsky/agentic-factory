@@ -1,6 +1,7 @@
 import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
+import { removeTreeSync } from "../../src/core/fs-retry.js";
 import { FakeHarness, fakeTurnResult } from "../../src/harness/fake/index.js";
 import { derive } from "../../src/kernel/derive.js";
 import { runPm } from "../../src/kernel/pm.js";
@@ -9,9 +10,9 @@ import type { KernelRuntime } from "../../src/kernel/types.js";
 import { makeTmp } from "../helpers/tmp.js";
 import { withKernelRoleFallbacks } from "./fake-defaults.js";
 import { causeText, task } from "./helpers.js";
+import { promptWithFolder } from "./launch-folder-helpers.js";
 import { pmRuntimeFor } from "./pm-reconciliation-helpers.js";
 import { outcome } from "./test-env.js";
-import { promptWithFolder } from "./launch-folder-helpers.js";
 
 function scopedRuntime(): {
   root: string;
@@ -114,7 +115,7 @@ function registerPMOverPlanScopesPart1(): void {
         ["billing.invoice", "billing"],
       ]);
     } finally {
-      fs.rmSync(root, { recursive: true, force: true });
+      removeTreeSync(root);
     }
   });
 }
@@ -153,7 +154,7 @@ function registerPMOverPlanScopesPart2(): void {
       expect(fs.readFileSync(authPlan, "utf8")).toBe(authBefore);
       expect(fs.readFileSync(billingPlan, "utf8")).toBe(billingBefore);
     } finally {
-      fs.rmSync(root, { recursive: true, force: true });
+      removeTreeSync(root);
     }
   });
 }
@@ -210,7 +211,7 @@ function registerPMOverPlanScopesPart3(): void {
         ["billing.old", "billing replaced it"],
       ]);
     } finally {
-      fs.rmSync(root, { recursive: true, force: true });
+      removeTreeSync(root);
     }
   });
 }
@@ -261,7 +262,7 @@ function registerPMOverPlanScopesPart4(): void {
         (await runtime.store.listTasks()).map((entry) => entry.slug),
       ).toEqual(["auth.login"]);
     } finally {
-      fs.rmSync(root, { recursive: true, force: true });
+      removeTreeSync(root);
     }
   });
 }

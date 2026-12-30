@@ -1,9 +1,8 @@
 import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
-import { makeTmp } from "../helpers/tmp.js";
 import yaml from "yaml";
-import { expectDispatch } from "./e2e-helpers.js";
+import { removeTreeSync } from "../../src/core/fs-retry.js";
 import { FakeHarness, fakeTurnResult } from "../../src/harness/fake/index.js";
 import { runConfigSchema } from "../../src/kernel/config.js";
 import { derive } from "../../src/kernel/derive.js";
@@ -12,8 +11,10 @@ import { writePriceCache } from "../../src/kernel/openrouter.js";
 import { matchPrice, type PriceTable } from "../../src/kernel/pricing.js";
 import { createFolderStore } from "../../src/kernel/store.js";
 import { writeIterationSummary } from "../../src/kernel/summary.js";
+import { makeTmp } from "../helpers/tmp.js";
 import { createTmpRepo } from "../helpers/tmp-repo.js";
 import { usage } from "../helpers/usage.js";
+import { expectDispatch } from "./e2e-helpers.js";
 import { rec, task } from "./helpers.js";
 
 const TABLE: PriceTable = {
@@ -182,7 +183,7 @@ function registerPricedMetricsAndSummaryPart5(): void {
       expect(metrics.iterations[0]!.usage.in).toBe(1_000_000);
       expect(metrics.iterations[0]!.unpricedTurns).toBe(0);
     } finally {
-      fs.rmSync(root, { recursive: true, force: true });
+      removeTreeSync(root);
     }
   });
 }
@@ -254,7 +255,7 @@ function registerPricedMetricsAndSummaryPart6(): void {
       expect(metrics.totals.unpricedTurns).toBe(2);
       await pricesAllZeroUsagePart2(store, records);
     } finally {
-      fs.rmSync(root, { recursive: true, force: true });
+      removeTreeSync(root);
     }
   });
 }

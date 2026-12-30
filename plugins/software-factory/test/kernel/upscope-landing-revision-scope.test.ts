@@ -6,7 +6,7 @@
  */
 
 import { afterEach, describe, expect, it } from "bun:test";
-import fs from "node:fs";
+import { removeTreeSync } from "../../src/core/fs-retry.js";
 import {
   recordUpscopeRemainder,
   UPSCOPE_CONCERN_STEP,
@@ -20,7 +20,7 @@ const dirs: string[] = [];
 
 afterEach(() => {
   while (dirs.length > 0) {
-    fs.rmSync(dirs.pop()!, { recursive: true, force: true });
+    removeTreeSync(dirs.pop()!);
   }
 });
 

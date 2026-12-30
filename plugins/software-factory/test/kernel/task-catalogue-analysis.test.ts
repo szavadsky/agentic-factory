@@ -1,6 +1,7 @@
 import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
+import { removeTreeSync } from "../../src/core/fs-retry.js";
 import {
   FakeHarness,
   type FakeTurnHandler,
@@ -71,7 +72,7 @@ describe("analysis task type", () => {
       ).toBe(true);
       expect(goal.repo.git(["rev-parse", "factory/demo"]).stdout).toBe(mainTip);
     } finally {
-      fs.rmSync(delivered.dir, { recursive: true, force: true });
+      removeTreeSync(delivered.dir);
       cleanup(goal);
     }
   });

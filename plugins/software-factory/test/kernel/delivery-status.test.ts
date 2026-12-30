@@ -1,7 +1,7 @@
 import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
-import { makeTmp } from "../helpers/tmp.js";
+import { removeTreeSync } from "../../src/core/fs-retry.js";
 import {
   architectDeliveryFindings,
   deliveryFindings,
@@ -10,6 +10,7 @@ import {
 } from "../../src/kernel/delivery-status.js";
 import { createFolderStore } from "../../src/kernel/store.js";
 import type { Outcome } from "../../src/kernel/types.js";
+import { makeTmp } from "../helpers/tmp.js";
 
 const INTENT = ["- [[Alpha]] a", "- [[Beta]] b", "- [[ctxOnly:Ctx]] c"].join(
   "\n",
@@ -141,7 +142,7 @@ describe("architectDeliveryFindings", () => {
       );
       expect(findings[0]).toMatch(/delivery-status.md is missing/);
     } finally {
-      fs.rmSync(root, { recursive: true, force: true });
+      removeTreeSync(root);
     }
   });
 
@@ -161,7 +162,7 @@ describe("architectDeliveryFindings", () => {
         /`prose-only` is no task bullet or milestone/,
       );
     } finally {
-      fs.rmSync(root, { recursive: true, force: true });
+      removeTreeSync(root);
     }
   });
 
@@ -185,7 +186,7 @@ describe("architectDeliveryFindings", () => {
       try {
         return await architectDeliveryFindings(store, outcome("continue"));
       } finally {
-        fs.rmSync(root, { recursive: true, force: true });
+        removeTreeSync(root);
       }
     };
     expect(await run("- Alpha — planned: `alpha-task` `beta-task`")).toEqual(
@@ -206,7 +207,7 @@ describe("architectDeliveryFindings", () => {
       expect(done).toHaveLength(1);
       expect(done[0]).toMatch(/milestone still awaits/);
     } finally {
-      fs.rmSync(root, { recursive: true, force: true });
+      removeTreeSync(root);
     }
   });
 
@@ -235,8 +236,8 @@ describe("architectDeliveryFindings", () => {
       expect(absent).toHaveLength(1);
       expect(absent[0]).toMatch(/milestone still awaits/);
     } finally {
-      fs.rmSync(ctxOnly.root, { recursive: true, force: true });
-      fs.rmSync(noIntent.root, { recursive: true, force: true });
+      removeTreeSync(ctxOnly.root);
+      removeTreeSync(noIntent.root);
     }
   });
 
@@ -303,9 +304,9 @@ describe("architectDeliveryFindings", () => {
         'delivery-status.md:1: decision done while "Alpha" is planned',
       );
     } finally {
-      fs.rmSync(absent.root, { recursive: true, force: true });
-      fs.rmSync(ctxOnly.root, { recursive: true, force: true });
-      fs.rmSync(pointer.root, { recursive: true, force: true });
+      removeTreeSync(absent.root);
+      removeTreeSync(ctxOnly.root);
+      removeTreeSync(pointer.root);
     }
   });
 });
@@ -348,7 +349,7 @@ describe("saga delivery move", () => {
         'delivery-status.md:1: "Alpha" moved to epic "alpha"; keep a summary row "- Alpha — in alpha: <status>"',
       ]);
     } finally {
-      fs.rmSync(root, { recursive: true, force: true });
+      removeTreeSync(root);
     }
   });
 
@@ -369,7 +370,7 @@ describe("saga delivery move", () => {
         'delivery-status.md:1: "Alpha" names unknown epic "ghost"; the register has no such epic',
       ]);
     } finally {
-      fs.rmSync(root, { recursive: true, force: true });
+      removeTreeSync(root);
     }
   });
 
@@ -395,7 +396,7 @@ describe("saga delivery move", () => {
         'epics/alpha/delivery-status.md:1: "Alpha" planned: `goal-only` is no task bullet or milestone in epics/alpha.md',
       ]);
     } finally {
-      fs.rmSync(root, { recursive: true, force: true });
+      removeTreeSync(root);
     }
   });
 
@@ -434,7 +435,7 @@ describe("saga delivery move", () => {
         "decision done while a milestone still awaits: - awaits: spike-x",
       ]);
     } finally {
-      fs.rmSync(root, { recursive: true, force: true });
+      removeTreeSync(root);
     }
   });
 
@@ -451,7 +452,7 @@ describe("saga delivery move", () => {
         await epicDeliveryFindings(store, "alpha", outcome("continue")),
       ).toEqual([]);
     } finally {
-      fs.rmSync(root, { recursive: true, force: true });
+      removeTreeSync(root);
     }
   });
 });

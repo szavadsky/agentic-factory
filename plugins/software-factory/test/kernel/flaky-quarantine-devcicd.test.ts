@@ -1,6 +1,7 @@
 import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
+import { removeTreeSync } from "../../src/core/fs-retry.js";
 import { runDevPipeline } from "../../src/kernel/dev-cicd.js";
 import {
   concernFallbackIdentity,
@@ -71,7 +72,7 @@ describe("flaky-quarantine: only kernel-observed flips count", () => {
       );
       expect(debts).toHaveLength(0);
     } finally {
-      fs.rmSync(root, { recursive: true, force: true });
+      removeTreeSync(root);
     }
   });
 
@@ -124,7 +125,7 @@ describe("flaky-quarantine: only kernel-observed flips count", () => {
       );
       expect(debts).toHaveLength(0);
     } finally {
-      fs.rmSync(root, { recursive: true, force: true });
+      removeTreeSync(root);
     }
   });
 
@@ -186,7 +187,7 @@ describe("flaky-quarantine: only kernel-observed flips count", () => {
       );
       expect(debts).toHaveLength(0);
     } finally {
-      fs.rmSync(root, { recursive: true, force: true });
+      removeTreeSync(root);
     }
   });
 
@@ -237,7 +238,7 @@ describe("flaky-quarantine: only kernel-observed flips count", () => {
       );
       expect(debts).toHaveLength(0);
     } finally {
-      fs.rmSync(root, { recursive: true, force: true });
+      removeTreeSync(root);
     }
   });
 });

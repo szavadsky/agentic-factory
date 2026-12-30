@@ -9,15 +9,16 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { isENOENT } from "../../core/fs.js";
+import { removeTree, retryFs } from "../../core/fs-retry.js";
 import { logger } from "../../core/logger.js";
 import { hostOs } from "../../core/os/index.js";
 import { errorMessage } from "../../core/text.js";
 import { acpxHomesDir } from "./raw-route.js";
+import { pruneFactoryAcpxHomes } from "./retention-homes.js";
 import {
   logAcpxStoreSummary,
   warnAcpxCleanupFailures,
 } from "./retention-report.js";
-import { pruneFactoryAcpxHomes } from "./retention-homes.js";
 import type {
   AcpxSessionRetentionOptions,
   AcpxSessionRetentionResult,
@@ -333,7 +334,7 @@ async function unlinkStale(
   ctx: CleanupContext,
 ): Promise<void> {
   try {
-    await fs.promises.unlink(info.path);
+    await retryFs(() => fs.promises.unlink(info.path));
   } catch (err) {
     if (isENOENT(err)) return;
     ctx.fail(info.path, err);
@@ -397,9 +398,9 @@ async function pruneTempEntry(
   if (age === undefined || age.mtimeMs >= ctx.cutoffMs) return;
   try {
     if (temp.isDir) {
-      await fs.promises.rm(temp.path, { recursive: true, force: true });
+      await removeTree(temp.path);
     } else {
-      await fs.promises.unlink(temp.path);
+      await retryFs(() => fs.promises.unlink(temp.path));
     }
   } catch (err) {
     if (isENOENT(err)) return;

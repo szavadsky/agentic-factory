@@ -1,6 +1,7 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { removeFileSync } from "../../src/core/fs-retry.js";
 import { shellQuote } from "../../src/core/shell-quote.js";
 import {
   type FakeHarness,
@@ -26,7 +27,7 @@ export function freshCounter(): string {
 }
 
 export function rmCounter(counter: string): void {
-  if (fs.existsSync(counter)) fs.rmSync(counter, { force: true });
+  if (fs.existsSync(counter)) removeFileSync(counter);
 }
 
 /**

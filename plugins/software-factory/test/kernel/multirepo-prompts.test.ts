@@ -1,6 +1,7 @@
 import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
+import { removeTreeSync } from "../../src/core/fs-retry.js";
 import { Repo } from "../../src/core/git/repo.js";
 import { FakeHarness } from "../../src/harness/fake/index.js";
 import {
@@ -80,7 +81,7 @@ function advanceBranch(repo: TmpRepo, branch: string, file: string): string {
     repo.git(["worktree", "remove", "--force", dir]);
     return repo.git(["rev-parse", branch]).stdout.trim();
   } finally {
-    fs.rmSync(dir, { recursive: true, force: true });
+    removeTreeSync(dir);
   }
 }
 

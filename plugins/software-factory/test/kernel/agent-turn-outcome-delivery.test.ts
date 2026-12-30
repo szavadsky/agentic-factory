@@ -1,5 +1,6 @@
 import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
+import { removeTreeSync } from "../../src/core/fs-retry.js";
 import { FakeHarness, fakeTurnResult } from "../../src/harness/fake/index.js";
 import type { SessionRef } from "../../src/harness/types.js";
 import { runAgentTurn } from "../../src/kernel/agent.js";
@@ -155,7 +156,7 @@ async function retriesOnceDeNovoFullPromptChargesPart3(
   expect(state.tasks.a!.round).toBe(2);
   expect(state.tasks.a!.status).toBe("ready");
   expect(state.tasks.a!.park).toBeUndefined();
-  fs.rmSync(root, { recursive: true, force: true });
+  removeTreeSync(root);
 }
 
 function resumedOverflowPart1() {
@@ -237,7 +238,7 @@ function resumedOverflowPart2(scope: ReturnType<typeof resumedOverflowPart1>) {
     expect(fake.calls).toHaveLength(3);
     expect(fake.calls[1]!.session).toBeUndefined();
     expect(result.outcome?.summary).toBe("delivered after retry");
-    fs.rmSync(root, { recursive: true, force: true });
+    removeTreeSync(root);
   });
 }
 
@@ -272,7 +273,7 @@ function resumedOverflowPart3(scope: ReturnType<typeof resumedOverflowPart1>) {
       evidence: "overflow in implement",
     });
     expect(state.tasks.a!.turns).toBe(0);
-    fs.rmSync(root, { recursive: true, force: true });
+    removeTreeSync(root);
   });
 }
 
@@ -308,7 +309,7 @@ function resumedOverflowPart4(scope: ReturnType<typeof resumedOverflowPart1>) {
       kind: "overflow",
       evidence: "overflow in implement",
     });
-    fs.rmSync(root, { recursive: true, force: true });
+    removeTreeSync(root);
   });
 }
 
@@ -337,7 +338,7 @@ function resumedOverflowPart5(scope: ReturnType<typeof resumedOverflowPart1>) {
     const records = await runtime.store.listRecords();
     expect(records.filter((r) => r.step === "park")).toHaveLength(0);
     expect(derive([task("a")], records, flows).tasks.a!.park).toBeUndefined();
-    fs.rmSync(root, { recursive: true, force: true });
+    removeTreeSync(root);
   });
 }
 
@@ -362,7 +363,7 @@ function registerAgentTurnOutcomeDeliveryPart5(): void {
     expect(fake.calls).toHaveLength(1);
     expect(result.outcome).toBeUndefined();
     expect(result.record.stop).toEqual({ kind: "infra", cause: "quota" });
-    fs.rmSync(root, { recursive: true, force: true });
+    removeTreeSync(root);
   });
 
   describe("resumed overflow", () => {

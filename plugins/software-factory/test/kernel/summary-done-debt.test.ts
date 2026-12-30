@@ -1,10 +1,11 @@
 import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
-import { makeTmp } from "../helpers/tmp.js";
+import { removeTreeSync } from "../../src/core/fs-retry.js";
 import { derive } from "../../src/kernel/derive.js";
 import { createFolderStore } from "../../src/kernel/store.js";
 import { writeIterationSummary } from "../../src/kernel/summary.js";
+import { makeTmp } from "../helpers/tmp.js";
 import { rec, task } from "./helpers.js";
 
 function registerDoneWithOpenDebt(): void {
@@ -56,7 +57,7 @@ function registerDoneWithOpenDebt(): void {
       expect(distance).not.toContain(debtText);
       expect(text).toContain(debtText);
     } finally {
-      fs.rmSync(root, { recursive: true, force: true });
+      removeTreeSync(root);
     }
   });
 }

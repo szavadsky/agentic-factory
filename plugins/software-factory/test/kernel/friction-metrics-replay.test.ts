@@ -1,10 +1,9 @@
 /** The `full` i1 replay: parks, steer latency, zero-edit turn split, park rate and ask recovery. */
 
 import { describe, expect, it } from "bun:test";
-import fs from "node:fs";
 import path from "node:path";
-import { makeTmp } from "../helpers/tmp.js";
 import yaml from "yaml";
+import { removeTreeSync } from "../../src/core/fs-retry.js";
 import type {
   GoalMetrics,
   ParkMetrics,
@@ -19,6 +18,7 @@ import type {
   TaskFile,
   TaskState,
 } from "../../src/kernel/types.js";
+import { makeTmp } from "../helpers/tmp.js";
 import {
   type FullFixture,
   fixtureTasks,
@@ -249,7 +249,7 @@ describe("friction metrics replay", () => {
       });
       expectSummaryText((await store.readFile("iterations/1/summary.md"))!);
     } finally {
-      fs.rmSync(root, { recursive: true, force: true });
+      removeTreeSync(root);
     }
   });
 });

@@ -1,6 +1,7 @@
 import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
+import { removeFileSync } from "../../src/core/fs-retry.js";
 import {
   FakeHarness,
   type FakeTurnHandler,
@@ -168,7 +169,7 @@ function scriptBetaRetries(harness: FakeHarness, turns: { n: number }): void {
     } else {
       expect(fs.existsSync(path.join(req.cwd!, "fix-1.txt"))).toBe(true);
       expect(fs.existsSync(path.join(req.cwd!, "beta-red.txt"))).toBe(true);
-      fs.rmSync(path.join(req.cwd!, "beta-red.txt"), { force: true });
+      removeFileSync(path.join(req.cwd!, "beta-red.txt"));
       fs.writeFileSync(path.join(req.cwd!, "beta.txt"), "beta\n", "utf8");
     }
     ctx.writeOutcome(

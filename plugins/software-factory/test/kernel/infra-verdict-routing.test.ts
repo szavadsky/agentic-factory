@@ -2,6 +2,7 @@ import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
 import yaml from "yaml";
+import { removeTreeSync } from "../../src/core/fs-retry.js";
 import { shellQuote } from "../../src/core/shell-quote.js";
 import {
   FakeHarness,
@@ -185,7 +186,7 @@ function testChecksRedVerdict() {
       ).toBeUndefined();
     } finally {
       cleanupFlowRepo(repo);
-      fs.rmSync(probeDir, { recursive: true, force: true });
+      removeTreeSync(probeDir);
     }
   });
 }
@@ -218,7 +219,7 @@ function testMergeRedVerdict() {
       ).toBeUndefined();
     } finally {
       cleanupFlowRepo(redRun.repo);
-      fs.rmSync(probeDir, { recursive: true, force: true });
+      removeTreeSync(probeDir);
     }
   });
 }

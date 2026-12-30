@@ -1,9 +1,10 @@
 import fs from "node:fs";
 import path from "node:path";
-import { logger } from "../../core/logger.js";
 import { writeTextAtomic } from "../../core/atomic-write.js";
+import { removeFile } from "../../core/fs-retry.js";
+import { logger } from "../../core/logger.js";
 import { errorMessage } from "../../core/text.js";
-import { resolvePlan, type PlanScope } from "../plan-file.js";
+import { type PlanScope, resolvePlan } from "../plan-file.js";
 import { absorbOtherWrites } from "../task-writer.js";
 import type { KernelRuntime, StepRecord } from "../types.js";
 import { restoreTurn } from "./reconcile.js";
@@ -140,9 +141,7 @@ export async function clearPendingTurnSnapshot(
   runtime: KernelRuntime,
   key: PendingTurnKey,
 ): Promise<void> {
-  await fs.promises.rm(pendingSnapshotPath(runtime.store.recordsDir, key), {
-    force: true,
-  });
+  await removeFile(pendingSnapshotPath(runtime.store.recordsDir, key));
 }
 
 function validPendingScope(scope: unknown): boolean {
@@ -229,7 +228,7 @@ export async function restorePendingTurnSnapshots(
       );
     }
     if (pending === undefined) {
-      await fs.promises.rm(file, { force: true });
+      await removeFile(file);
       continue;
     }
     const scopeKey = pmScopeKey(pending.scope);
@@ -261,7 +260,7 @@ export async function restorePendingTurnSnapshots(
         ...result.tasks.map((slug) => `tasks/${slug}.md`),
       );
     }
-    await fs.promises.rm(file, { force: true });
+    await removeFile(file);
   }
   return restored.sort();
 }

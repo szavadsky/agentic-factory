@@ -1,12 +1,12 @@
 import { describe, expect, it } from "bun:test";
-import fs from "node:fs";
 import path from "node:path";
-import { makeTmp } from "../helpers/tmp.js";
 import yaml from "yaml";
 import type { CheckResult } from "../../src/core/checks/types.js";
+import { removeTreeSync } from "../../src/core/fs-retry.js";
 import { type GoalMetrics, writeMetrics } from "../../src/kernel/metrics.js";
 import { createFolderStore } from "../../src/kernel/store.js";
 import type { StepRecord } from "../../src/kernel/types.js";
+import { makeTmp } from "../helpers/tmp.js";
 import { cause, rec, script } from "./helpers.js";
 import { check, outcome, pathOf, USAGE } from "./waste-accounting-fixtures.js";
 
@@ -198,7 +198,7 @@ describe("waste for infra-caused re-runs", () => {
       expect(two.roles.implementer!.waste.incorrectRejection).toBe(2);
       expect(metrics.totals.waste.counts.incorrectRejection).toBe(2);
     } finally {
-      fs.rmSync(root, { recursive: true, force: true });
+      removeTreeSync(root);
     }
   });
 });

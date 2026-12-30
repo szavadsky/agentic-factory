@@ -3,27 +3,28 @@
 import fs from "node:fs";
 import path from "node:path";
 import { canonicalPath } from "../../core/fs.js";
+import { removeTreeSync } from "../../core/fs-retry.js";
+import { git } from "../../core/git/exec.js";
+import type { Repo } from "../../core/git/repo.js";
+import { parseWorktreeEntries } from "../../core/git/status.js";
+import type { WorktreeEntry } from "../../core/git/types.js";
 import { logger } from "../../core/logger.js";
 import { hostOs } from "../../core/os/index.js";
 import type { LockingProcess } from "../../core/os/types.js";
 import { errorMessage } from "../../core/text.js";
-import type { Repo } from "../../core/git/repo.js";
-import { git } from "../../core/git/exec.js";
-import { parseWorktreeEntries } from "../../core/git/status.js";
-import type { WorktreeEntry } from "../../core/git/types.js";
-import { reclaimLaunchFolders } from "./folder-reclaim.js";
+import { baselineScratchPath } from "../baseline-reuse.js";
 import { derive } from "../derive.js";
 import { reapGateProcesses } from "../gates.js";
 import type { GoalPaths, TaskStatus } from "../types.js";
 import { taskTreeSeam } from "./backend.js";
-import type { SweepRuntime, SweepState, TaskTreeSeam } from "./types.js";
-import { baselineScratchPath } from "../baseline-reuse.js";
+import { reclaimLaunchFolders } from "./folder-reclaim.js";
 import {
   goalName,
   mergeScratchPath,
   taskBranchPrefix,
   testerScratchRoot,
 } from "./names.js";
+import type { SweepRuntime, SweepState, TaskTreeSeam } from "./types.js";
 
 /** Statuses whose worktree no longer carries work the factory needs. */
 export const TERMINAL: ReadonlySet<TaskStatus> = new Set<TaskStatus>([
@@ -170,11 +171,12 @@ function worktreeLockedError(
 async function deleteWorktreeTree(
   wt: string,
   gitRemove: () => Promise<unknown>,
+  attempts?: number,
 ): Promise<unknown> {
   await gitRemove();
   if (!fs.existsSync(wt)) return undefined;
   try {
-    fs.rmSync(wt, { recursive: true, force: true });
+    removeTreeSync(wt, attempts);
     return undefined;
   } catch (err) {
     return err;
@@ -191,7 +193,7 @@ async function removeTreeWithRetry(
   wt: string,
   gitRemove: () => Promise<unknown>,
 ): Promise<void> {
-  let failure = await deleteWorktreeTree(wt, gitRemove);
+  let failure = await deleteWorktreeTree(wt, gitRemove, 1);
   if (!fs.existsSync(wt)) return;
   try {
     await reapGateProcesses(wt, { forceScan: true });
@@ -374,7 +376,6 @@ async function sweepSingleRepo(
   const root = canonicalPath(paths.repoRoot);
   const checkout = canonicalPath(paths.goalCheckout);
   const removed: string[] = [];
-
   for (const entry of await listWorktrees(paths.repoRoot)) {
     const resolved = canonicalPath(entry.path);
     if (isProtected(resolved, root, checkout)) continue;

@@ -1,13 +1,14 @@
 import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
-import { makeTmp } from "../helpers/tmp.js";
+import { removeTreeSync } from "../../src/core/fs-retry.js";
 import {
   ConfigError,
   loadConfigs,
   loadRunConfig,
   resolveGoalPaths,
 } from "../../src/kernel/config.js";
+import { makeTmp } from "../helpers/tmp.js";
 
 function tmpRepo(): string {
   return makeTmp("factory-config-");
@@ -85,7 +86,7 @@ function mergesBaseChainLetsOverlayChangePart2(
   expect(loadRunConfig(path.join(root, ".factory/run.yaml"))).toEqual(
     configs.run,
   );
-  fs.rmSync(root, { recursive: true, force: true });
+  removeTreeSync(root);
 }
 
 function runConfigExtendsPart1() {
@@ -139,7 +140,7 @@ function runConfigExtendsPart2(
     expect(Object.keys(run.aliases)).toEqual(["architect"]);
     expect(Object.keys(run.harnesses!)).toEqual(["fake"]);
     expect(run.priceIds).toEqual({});
-    fs.rmSync(root, { recursive: true, force: true });
+    removeTreeSync(root);
   });
 }
 
@@ -169,7 +170,7 @@ function runConfigExtendsPart3(
     const direct = loadRunConfig(path.join(root, ".factory/run.yaml"));
     expect(direct.aliases.implementer!.model).toBe("model");
     expect(direct.worktreeRoot).toBe(".factory/worktrees");
-    fs.rmSync(root, { recursive: true, force: true });
+    removeTreeSync(root);
   });
 }
 
@@ -200,7 +201,7 @@ function runConfigExtendsPart4(
         ),
       }),
     );
-    fs.rmSync(root, { recursive: true, force: true });
+    removeTreeSync(root);
   });
 }
 
@@ -229,7 +230,7 @@ function runConfigExtendsPart5(
     write(root, ".factory/scalar.yaml", "- not a mapping\n");
     write(root, ".factory/run.yaml", "extends: scalar.yaml\n");
     expect(() => loadConfigs(root)).toThrow(/expected a run config mapping/);
-    fs.rmSync(root, { recursive: true, force: true });
+    removeTreeSync(root);
   });
 }
 
@@ -254,7 +255,7 @@ function runConfigExtendsPart6(
         scope: "warning",
       }),
     );
-    fs.rmSync(root, { recursive: true, force: true });
+    removeTreeSync(root);
   });
 }
 
@@ -325,7 +326,7 @@ function runConfigExtendsPart7(
         ),
       }),
     );
-    fs.rmSync(root, { recursive: true, force: true });
+    removeTreeSync(root);
   });
 }
 
@@ -371,7 +372,7 @@ describe("run-config alias references", () => {
       expect(run.aliases.chain).toEqual(run.aliases.base);
       expect(run.aliases.copy).not.toBe(run.aliases.base);
     } finally {
-      fs.rmSync(root, { recursive: true, force: true });
+      removeTreeSync(root);
     }
   });
 
@@ -385,7 +386,7 @@ describe("run-config alias references", () => {
         message: 'alias "ghost" names no run-config alias',
       });
     } finally {
-      fs.rmSync(root, { recursive: true, force: true });
+      removeTreeSync(root);
     }
   });
 
@@ -404,7 +405,7 @@ describe("run-config alias references", () => {
         },
       ]);
     } finally {
-      fs.rmSync(root, { recursive: true, force: true });
+      removeTreeSync(root);
     }
   });
 
@@ -426,7 +427,7 @@ describe("run-config alias references", () => {
         message: 'alias reference "base" cannot also declare model',
       });
     } finally {
-      fs.rmSync(root, { recursive: true, force: true });
+      removeTreeSync(root);
     }
   });
 });

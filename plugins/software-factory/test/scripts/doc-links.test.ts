@@ -1,6 +1,5 @@
 import { describe, expect, it } from "bun:test";
 import { spawnSync } from "node:child_process";
-import fs from "node:fs";
 import path from "node:path";
 import {
   type DocLinkProblem,
@@ -8,7 +7,8 @@ import {
 } from "../../scripts/doc-links.js";
 import { runLintGate } from "../../scripts/lint.js";
 import { MANIFEST } from "../../scripts/plugin-manifest.js";
-import { makeTmp, removeTree, writeTmpFile } from "../helpers/tmp.js";
+import { removeFileSync } from "../../src/core/fs-retry.js";
+import { disposeTree, makeTmp, writeTmpFile } from "../helpers/tmp.js";
 import { stubTools } from "./lint-helpers.js";
 
 const PACKAGE = path.join(import.meta.dir, "..", "..");
@@ -27,7 +27,7 @@ function problems(files: Record<string, string>): DocLinkProblem[] {
   try {
     return docLinkProblems(root, path.join(root, "plugins/software-factory"));
   } finally {
-    removeTree(root);
+    disposeTree(root);
   }
 }
 
@@ -193,14 +193,14 @@ describe("doc links in the lint gate", () => {
       expect(green.code).toBe(0);
       expect(green.output).not.toContain("doc links:");
 
-      fs.rmSync(path.join(root, "docs/actors.svg"));
+      removeFileSync(path.join(root, "docs/actors.svg"));
       const red = gateLocal(root);
 
       expect(red.code).toBe(1);
       expect(red.output).toContain("doc links:");
       expect(red.output).toContain("docs/pitch.md");
     } finally {
-      removeTree(root);
+      disposeTree(root);
     }
   });
 
@@ -213,15 +213,15 @@ describe("doc links in the lint gate", () => {
       stubTools(pkg);
       expect(gate(pkg, tree).code).toBe(0);
 
-      fs.rmSync(path.join(tree, "docs/actors.svg"));
+      removeFileSync(path.join(tree, "docs/actors.svg"));
       const red = gate(pkg, tree);
 
       expect(red.code).toBe(1);
       expect(red.output).toContain("doc links:");
       expect(red.output).toContain("docs/pitch.md");
     } finally {
-      removeTree(tree);
-      removeTree(pkg);
+      disposeTree(tree);
+      disposeTree(pkg);
     }
   });
 });

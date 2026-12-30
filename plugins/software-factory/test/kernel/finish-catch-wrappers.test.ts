@@ -1,6 +1,7 @@
 import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
+import { removeTreeSync } from "../../src/core/fs-retry.js";
 import { commitAll } from "../../src/core/git/commit.js";
 import { FakeHarness } from "../../src/harness/fake/index.js";
 import { derive } from "../../src/kernel/derive.js";
@@ -16,8 +17,8 @@ import type {
   StepRecord,
   TaskFile,
 } from "../../src/kernel/types.js";
-import { ensureTaskWorktree } from "../../src/kernel/worktree.js";
 import { taskWorktreePath } from "../../src/kernel/worktree/names.js";
+import { ensureTaskWorktree } from "../../src/kernel/worktree.js";
 import { makeTmp } from "../helpers/tmp.js";
 import { makeRuntime as makeSyntheticRuntime } from "./flaky-quarantine-setup.js";
 import { task } from "./helpers.js";
@@ -183,7 +184,7 @@ describe("record-closing catch wrappers end infra with the error", () => {
       expect(result.record.step).toBe(DEV_PIPELINE_STEP);
       expectInfraEnd(result.record, message);
     } finally {
-      fs.rmSync(root, { recursive: true, force: true });
+      removeTreeSync(root);
     }
   });
 

@@ -4,6 +4,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { acquireRunLock } from "../cli/lock.js";
 import { isENOENT } from "../core/fs.js";
+import { removeTree } from "../core/fs-retry.js";
 import { isTempArtifactName } from "../core/git/private-artifacts.js";
 import { Repo } from "../core/git/repo.js";
 import type { CleanResult } from "./clean-types.js";
@@ -16,8 +17,8 @@ import { reapTakeoverBackstop } from "./launch-setup.js";
 import { pruneLaunchSessions } from "./sessions.js";
 import { createArtifactStore } from "./store-backend.js";
 import { removeMergeScratches } from "./worktree/checkout.js";
-import { sweepWorktrees } from "./worktree/sweep.js";
 import { removeLandedGoalWorktrees } from "./worktree/goal-cleanup.js";
+import { sweepWorktrees } from "./worktree/sweep.js";
 
 /** Removes temp files and temp directories below the goal, relative names returned. */
 async function removeTempArtifacts(
@@ -37,7 +38,7 @@ async function removeTempArtifacts(
     const child = rel ? `${rel}/${entry.name}` : entry.name;
     const full = path.join(dir, entry.name);
     if (isTempArtifactName(entry.name)) {
-      await fs.promises.rm(full, { recursive: true, force: true });
+      await removeTree(full);
       removed.push(child);
     } else if (entry.isDirectory()) {
       removed.push(...(await removeTempArtifacts(goalDir, child)));

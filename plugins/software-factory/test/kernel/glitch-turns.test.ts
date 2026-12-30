@@ -4,8 +4,8 @@
  */
 
 import { describe, expect, it } from "bun:test";
-import fs from "node:fs";
 import yaml from "yaml";
+import { removeTreeSync } from "../../src/core/fs-retry.js";
 import { FakeHarness, fakeTurnResult } from "../../src/harness/fake/index.js";
 import { reportsUsage, zeroUsage } from "../../src/harness/usage.js";
 import { runAgentTurn } from "../../src/kernel/agent.js";
@@ -124,7 +124,7 @@ function registerGlitchTurnPart(): void {
       expect(one.incidents.outcomeRepairs).toBe(0);
       expect(one.incidents.fallbackHops).toBe(1);
     } finally {
-      fs.rmSync(root, { recursive: true, force: true });
+      removeTreeSync(root);
     }
   });
 }
@@ -173,7 +173,7 @@ function registerSingleTierGlitchParts(): void {
       expect(one.roles.implementer!.launches.glitch).toBe(1);
       expect(one.incidents.fallbackHops).toBe(0);
     } finally {
-      fs.rmSync(root, { recursive: true, force: true });
+      removeTreeSync(root);
     }
   });
 
@@ -207,7 +207,7 @@ function registerSingleTierGlitchParts(): void {
       expect(one.roles.implementer!.launches.glitch).toBe(0);
       expect(metrics.totals.aliases.implementer!.launches.glitch).toBe(0);
     } finally {
-      fs.rmSync(root, { recursive: true, force: true });
+      removeTreeSync(root);
     }
   });
 }
@@ -249,7 +249,7 @@ function registerGlitchBoundaryPart(): void {
       expect(one.waste.turns).toBe(2);
       expect(one.aliases.implementer!.launches.glitch).toBe(0);
     } finally {
-      fs.rmSync(root, { recursive: true, force: true });
+      removeTreeSync(root);
     }
   });
 }

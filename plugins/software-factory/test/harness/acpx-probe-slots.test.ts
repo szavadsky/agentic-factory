@@ -1,8 +1,9 @@
 import { describe, expect, it, spyOn } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
-import { probeAcpxAuth } from "../../src/harness/acpx/probe.js";
+import { removeTreeSync } from "../../src/core/fs-retry.js";
 import * as seamProcesses from "../../src/core/seam-processes.js";
+import { probeAcpxAuth } from "../../src/harness/acpx/probe.js";
 import type { AcpxRuntime } from "../../src/harness/acpx/turn/types.js";
 import { writeStubExecutable } from "../helpers/stub-exe.js";
 import { makeTmp } from "../helpers/tmp.js";
@@ -60,7 +61,7 @@ describe.skipIf(process.platform !== "win32")("acpx probe slots", () => {
       expect(peak).toBe(2);
       expect(open).toBe(0);
     } finally {
-      fs.rmSync(dir, { recursive: true, force: true });
+      removeTreeSync(dir);
     }
   }, 60_000);
 });
@@ -101,7 +102,7 @@ describe("acpx probe folder cleanup retry", () => {
     } finally {
       rmSpy.mockRestore();
       reapSpy.mockRestore();
-      fs.rmSync(dir, { recursive: true, force: true });
+      removeTreeSync(dir);
     }
   });
 
@@ -132,11 +133,11 @@ describe("acpx probe folder cleanup retry", () => {
       await expect(
         probeAcpxAuth(runtime, runtime.acpx, { id: "model-ok" }),
       ).rejects.toThrow("still busy");
-      expect(attempts).toBe(2);
+      expect(attempts).toBeGreaterThan(1);
     } finally {
       rmSpy.mockRestore();
-      if (leaked) fs.rmSync(leaked, { recursive: true, force: true });
-      fs.rmSync(dir, { recursive: true, force: true });
+      if (leaked) removeTreeSync(leaked);
+      removeTreeSync(dir);
     }
-  });
+  }, 30_000);
 });

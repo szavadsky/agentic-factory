@@ -48,6 +48,7 @@
 import { randomUUID } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
+import { removeFileSync } from "../src/core/fs-retry.js";
 import type { GateRunConditions } from "../src/kernel/run-conditions-types.js";
 
 const packageDir = path.resolve(import.meta.dir, "..");
@@ -214,11 +215,9 @@ const { suite, skipKey, treeKey, selectedFiles, allSkipped } =
         process.env.FACTORY_FLAKE_PATH,
         process.env[TIMING_CONCERNS_PATH_ENV],
       ]) {
-        if (declared) fs.rmSync(path.resolve(declared), { force: true });
+        if (declared) removeFileSync(path.resolve(declared));
       }
-      fs.rmSync(path.join(packageDir, WORK_DIR, `${suiteName}.xml`), {
-        force: true,
-      });
+      removeFileSync(path.join(packageDir, WORK_DIR, `${suiteName}.xml`));
       console.error(
         suite.files.length === 0
           ? `tests gate: suite ${suiteName}: empty suite; no test files selected, nothing to run`
@@ -261,7 +260,7 @@ function recordsThisRun(record: string): boolean {
 function removeSuiteScratch(): void {
   for (const file of [config, junit, conditions, gateRefusal, settlement]) {
     try {
-      fs.rmSync(file, { force: true });
+      removeFileSync(file);
     } catch (error) {
       console.error(
         `tests cache: could not remove ${file}: ${errorMessage(error)}`,
@@ -309,10 +308,10 @@ try {
     );
     // A report, conditions, gate-refusal or settlement record from an earlier
     // run must not pass for this one's.
-    fs.rmSync(junit, { force: true });
-    fs.rmSync(conditions, { force: true });
-    fs.rmSync(gateRefusal, { force: true });
-    fs.rmSync(settlement, { force: true });
+    removeFileSync(junit);
+    removeFileSync(conditions);
+    removeFileSync(gateRefusal);
+    removeFileSync(settlement);
 
     cache = cacheDir();
     fs.mkdirSync(cache, { recursive: true });
@@ -327,13 +326,11 @@ try {
       ? path.resolve(declaredConditions)
       : undefined;
     // A hit runs no tests, so it must not inherit the previous run's records.
-    if (declaredFlakes)
-      fs.rmSync(path.resolve(declaredFlakes), { force: true });
+    if (declaredFlakes) removeFileSync(path.resolve(declaredFlakes));
     if (declaredTimingConcerns)
-      fs.rmSync(path.resolve(declaredTimingConcerns), { force: true });
-    if (declaredJunitPath) fs.rmSync(declaredJunitPath, { force: true });
-    if (declaredConditionsPath)
-      fs.rmSync(declaredConditionsPath, { force: true });
+      removeFileSync(path.resolve(declaredTimingConcerns));
+    if (declaredJunitPath) removeFileSync(declaredJunitPath);
+    if (declaredConditionsPath) removeFileSync(declaredConditionsPath);
   } catch (error) {
     throw new Error(
       `initialization failed (infra) during setting up scratch and cache directories: ${thrownMessage(error)}`,

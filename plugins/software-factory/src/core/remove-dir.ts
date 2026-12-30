@@ -1,26 +1,18 @@
 /** Retrying directory removal matching worktree removal's reap-and-retry path. */
 
 import fs from "node:fs";
+import { removeTree } from "./fs-retry.js";
 import { reapGateProcesses } from "./seam-processes.js";
 
 /**
- * Removes a directory tree, reaping lingering processes with a forced scan and
- * retrying when the first attempt leaves it standing (mirroring worktree
- * removal). Throws the removal failure only if the directory still exists
- * after the retry.
+ * Removes a directory tree: one try, then reaping lingering processes with a
+ * forced scan and the shared removal retry (mirroring worktree removal).
+ * Throws the removal failure only if the directory still exists.
  */
-export async function removeDirWithRetry(
-  dir: string,
-  options: {
-    /** Retries passed to `fs.promises.rm` on the second attempt after reaping. */
-    maxRetries?: number;
-    /** Delay in ms between `fs.promises.rm` retries on the second attempt. */
-    retryDelay?: number;
-  } = {},
-): Promise<void> {
+export async function removeDirWithRetry(dir: string): Promise<void> {
   let failure: unknown;
   try {
-    await fs.promises.rm(dir, { recursive: true, force: true });
+    await removeTree(dir, 1);
   } catch (err) {
     failure = err;
   }
@@ -31,12 +23,7 @@ export async function removeDirWithRetry(
     failure ??= err;
   }
   try {
-    await fs.promises.rm(dir, {
-      recursive: true,
-      force: true,
-      maxRetries: options.maxRetries ?? 8,
-      retryDelay: options.retryDelay ?? 50,
-    });
+    await removeTree(dir);
   } catch (err) {
     failure = err;
   }

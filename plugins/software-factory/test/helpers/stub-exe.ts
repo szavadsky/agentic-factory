@@ -3,6 +3,12 @@ import { createHash } from "node:crypto";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import {
+  removeFileSync,
+  renameSyncWithRetry,
+  retryFsSync,
+} from "../../src/core/fs-retry.js";
+import { retrySync } from "../../src/core/retry.js";
 
 /** Suffix of the script a stub `.exe` runs, written beside it. */
 const SCRIPT_SUFFIX = ".stub.mts";
@@ -112,16 +118,12 @@ function ensureRunner(cache: RunnerCache): string {
 }
 
 function acquireRunner(cache: RunnerCache, exe: string): void {
-  for (let attempt = 1; ; attempt++) {
-    const runner = ensureRunner(cache);
-    try {
-      linkOrCopy(runner, exe);
-      return;
-    } catch (error) {
-      const missingRunner = (error as NodeJS.ErrnoException).code === "ENOENT";
-      if (!missingRunner || attempt >= MAX_ACQUIRE_ATTEMPTS) throw error;
-    }
-  }
+  // A sweep can take the cached runner between its compile and its link.
+  retrySync(() => linkOrCopy(ensureRunner(cache), exe), {
+    attempts: MAX_ACQUIRE_ATTEMPTS,
+    transient: (error) => (error as NodeJS.ErrnoException).code === "ENOENT",
+    delayMs: () => 0,
+  });
 }
 
 function compileRunner(cache: string, runner: string): void {
@@ -142,13 +144,13 @@ function compileRunner(cache: string, runner: string): void {
     }
     flipToGuiSubsystem(out);
     try {
-      fs.renameSync(out, runner);
+      renameSyncWithRetry(out, runner);
     } catch (error) {
       if (!fs.existsSync(runner)) throw error;
     }
   } finally {
-    fs.rmSync(source, { force: true });
-    fs.rmSync(out, { force: true });
+    removeFileSync(source);
+    removeFileSync(out);
   }
 }
 
@@ -167,7 +169,7 @@ function pruneStaleCache(cache: string, keep: string): void {
       );
     }
     try {
-      fs.unlinkSync(file);
+      retryFsSync(() => fs.unlinkSync(file));
     } catch (error) {
       const code = (error as NodeJS.ErrnoException).code;
       // A concurrent pruner already removed it, or a running image is locked
@@ -197,7 +199,7 @@ function linkOrCopy(runner: string, exe: string): void {
 
 function removeFile(file: string): void {
   try {
-    fs.unlinkSync(file);
+    retryFsSync(() => fs.unlinkSync(file));
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
   }

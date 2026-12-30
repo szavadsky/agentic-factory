@@ -3,6 +3,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { childEnv } from "../../src/core/env.js";
+import { removeTreeSync } from "../../src/core/fs-retry.js";
 import {
   acquireLease,
   readLeaseStoreStatus,
@@ -11,14 +12,14 @@ import {
 import type { Lease } from "../../src/core/lease-store-types.js";
 import { FakeHarness, fakeTurnResult } from "../../src/harness/fake/index.js";
 import { runAgentTurn } from "../../src/kernel/agent.js";
-import { resolveTurn } from "../../src/kernel/flow-context.js";
 import { withScriptSlot } from "../../src/kernel/flow.js";
+import { resolveTurn } from "../../src/kernel/flow-context.js";
 import { runGates } from "../../src/kernel/gates.js";
 import { acquireAgentSlot } from "../../src/kernel/turn-slots.js";
 import { spawnBun, waitFor, withLeaseDb } from "../helpers/lease-process.js";
 import { cleanupFlowRepo, makeRuntime, setupFlowRepo } from "./s2-helpers.js";
-import { implementerVars } from "./tier-fallback-helpers.js";
 import { outcome } from "./test-env.js";
+import { implementerVars } from "./tier-fallback-helpers.js";
 
 const modulePath = (rel: string): string => path.resolve(import.meta.dir, rel);
 const STORE_MODULE = modulePath("../../src/core/lease-store.ts");
@@ -47,7 +48,7 @@ afterEach(async () => {
     }
   }
   while (tempDirs.length > 0) {
-    fs.rmSync(tempDirs.pop()!, { recursive: true, force: true });
+    removeTreeSync(tempDirs.pop()!);
   }
 });
 

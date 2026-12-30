@@ -1,6 +1,7 @@
 import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
+import { removeFileSync, removeTreeSync } from "../../src/core/fs-retry.js";
 import { FakeHarness, fakeTurnResult } from "../../src/harness/fake/index.js";
 import type { SessionRef } from "../../src/harness/types.js";
 import { runAgentTurn } from "../../src/kernel/agent.js";
@@ -112,7 +113,7 @@ describe("resume diffs of referenced files", () => {
     expect(cutDiff.startsWith(folderOf(cut.prompt))).toBe(true);
     expect(edits(cutDiff)).toEqual(["+- other"]);
 
-    fs.rmSync(folderOf(cut.prompt), { recursive: true, force: true });
+    removeTreeSync(folderOf(cut.prompt));
     append("- later")();
     const resumed = await launch(fake, runtime, root, {
       session: first.session,
@@ -156,7 +157,7 @@ describe("resume diffs of referenced files", () => {
   it("diffs a referenced file removed since delivery", async () => {
     const { root, fake, runtime, planPath } = await setup();
     const first = await launch(fake, runtime, root);
-    fs.rmSync(planPath);
+    removeFileSync(planPath);
     const resumed = await launch(fake, runtime, root, {
       session: first.session,
     });

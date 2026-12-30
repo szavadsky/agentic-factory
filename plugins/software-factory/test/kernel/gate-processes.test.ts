@@ -2,12 +2,13 @@ import { describe, expect, it } from "bun:test";
 import { spawn } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
-import { makeTmp } from "../helpers/tmp.js";
+import { removeTreeSync } from "../../src/core/fs-retry.js";
 import { shellQuote } from "../../src/core/shell-quote.js";
 import { runDeclaredGate, runGates } from "../../src/kernel/gates.js";
 import { reapTakeoverBackstop } from "../../src/kernel/launch-setup.js";
 import type { GateConfig, KernelRuntime } from "../../src/kernel/types.js";
 import { prepareIntegrationCheckout } from "../../src/kernel/worktree.js";
+import { makeTmp } from "../helpers/tmp.js";
 import { task } from "./helpers.js";
 import {
   cleanupFlowRepo,
@@ -108,7 +109,7 @@ function gateProcessTreeLifecyclePart1() {
         await expectDead(child);
         await expectDead(leader);
       } finally {
-        fs.rmSync(dir, { recursive: true, force: true });
+        removeTreeSync(dir);
       }
     },
   );
@@ -145,7 +146,7 @@ function gateProcessTreeLifecyclePart1() {
         await expectDead(leader);
       } finally {
         killGroup(leader);
-        fs.rmSync(dir, { recursive: true, force: true });
+        removeTreeSync(dir);
       }
     },
   );
@@ -201,7 +202,7 @@ process.exit(res.signal === "SIGTERM" ? 0 : 2);
         await expectDead(leader);
       } finally {
         killGroup(leader);
-        fs.rmSync(dir, { recursive: true, force: true });
+        removeTreeSync(dir);
       }
     },
   );
@@ -243,7 +244,7 @@ function gateProcessTreeLifecyclePart3() {
       } finally {
         killGroup(leader);
         cleanupFlowRepo(repo);
-        fs.rmSync(shared, { recursive: true, force: true });
+        removeTreeSync(shared);
       }
     },
   );
@@ -324,7 +325,7 @@ process.exit(0);
       } finally {
         killGroup(leader);
         cleanupFlowRepo(repo);
-        fs.rmSync(shared, { recursive: true, force: true });
+        removeTreeSync(shared);
       }
     },
   );
@@ -344,7 +345,7 @@ function gateProcessTreeLifecyclePart5() {
       expect(res.code).toBe(0);
       expect(check.ok).toBe(true);
     } finally {
-      fs.rmSync(dir, { recursive: true, force: true });
+      removeTreeSync(dir);
     }
   });
 }
@@ -373,8 +374,8 @@ function gateProcessTreeLifecyclePart6() {
       expect(outsider.signalCode).toBeNull();
     } finally {
       killGroup(outsider.pid);
-      fs.rmSync(outside, { recursive: true, force: true });
-      fs.rmSync(dir, { recursive: true, force: true });
+      removeTreeSync(outside);
+      removeTreeSync(dir);
     }
   });
 
@@ -396,7 +397,7 @@ function gateProcessTreeLifecyclePart6() {
       expect(member.signalCode).toBeNull();
     } finally {
       member.kill("SIGKILL");
-      fs.rmSync(dir, { recursive: true, force: true });
+      removeTreeSync(dir);
     }
   });
 
@@ -434,7 +435,7 @@ function gateProcessTreeLifecyclePart6() {
         // A bare kill would read as a host kill and rerun the gate.
         cancel.abort();
         await live;
-        fs.rmSync(dir, { recursive: true, force: true });
+        removeTreeSync(dir);
       }
     },
   );

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "bun:test";
-import fs from "node:fs";
 import path from "node:path";
+import { removeTreeSync } from "../../src/core/fs-retry.js";
 import { hostOs } from "../../src/core/os/index.js";
 import {
   isChildGroupAlive,
@@ -79,7 +79,7 @@ function lingeringGroupKeepsSessionLive(): void {
         );
         expect(survivors).toEqual([]);
       } finally {
-        fs.rmSync(dir, { recursive: true, force: true });
+        removeTreeSync(dir);
       }
     },
   );
@@ -96,7 +96,7 @@ function exitedGroupIsDropped(): void {
         false,
       );
     } finally {
-      fs.rmSync(dir, { recursive: true, force: true });
+      removeTreeSync(dir);
     }
   });
 }

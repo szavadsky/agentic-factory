@@ -1,10 +1,11 @@
 import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
-import { makeTmp } from "../helpers/tmp.js";
+import { removeTreeSync } from "../../src/core/fs-retry.js";
 import { derive } from "../../src/kernel/derive.js";
 import { createFolderStore } from "../../src/kernel/store.js";
 import { writeIterationSummary } from "../../src/kernel/summary.js";
+import { makeTmp } from "../helpers/tmp.js";
 import { rec, task } from "./helpers.js";
 
 describe("iteration summary origins and summons", () => {
@@ -90,7 +91,7 @@ describe("iteration summary origins and summons", () => {
         "## Summons\n- initial: 1\n- steer: 1\n- unknown: 1",
       );
     } finally {
-      fs.rmSync(root, { recursive: true, force: true });
+      removeTreeSync(root);
     }
   });
 
@@ -126,7 +127,7 @@ describe("iteration summary origins and summons", () => {
       expect(text).toContain("## Origins\n- none");
       expect(text).toContain("## Summons\n- none");
     } finally {
-      fs.rmSync(root, { recursive: true, force: true });
+      removeTreeSync(root);
     }
   });
 });

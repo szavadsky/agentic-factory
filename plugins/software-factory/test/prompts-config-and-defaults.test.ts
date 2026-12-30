@@ -11,7 +11,7 @@ import { dryRunPrompts } from "../src/kernel/prompt-dry-run.js";
 import { taskTypesVar, tierNamesVar } from "../src/kernel/prompt-schema.js";
 import { loadPrompts } from "../src/kernel/prompts.js";
 import type { ProcessConfig } from "../src/kernel/types.js";
-import { makeTmp, removeTree } from "./helpers/tmp.js";
+import { disposeTree, makeTmp } from "./helpers/tmp.js";
 import { TEST_BOUNDARY } from "./kernel/helpers.js";
 
 describe("prompts: config names", () => {
@@ -257,7 +257,7 @@ describe("prompts: configured use-when", () => {
         );
       }
     } finally {
-      removeTree(root);
+      disposeTree(root);
     }
   });
 });

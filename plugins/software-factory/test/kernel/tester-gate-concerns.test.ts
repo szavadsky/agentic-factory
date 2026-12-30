@@ -4,11 +4,12 @@ import path from "node:path";
 import yaml from "yaml";
 import type { CheckResult } from "../../src/core/checks/types.js";
 import { recordedConcernId } from "../../src/core/concerns.js";
-import { concernIdentitiesForRecord } from "../../src/kernel/concern-dispositions.js";
+import { removeTreeSync } from "../../src/core/fs-retry.js";
 import {
   fakeTurnIdentity,
   fakeTurnResult,
 } from "../../src/harness/fake/index.js";
+import { concernIdentitiesForRecord } from "../../src/kernel/concern-dispositions.js";
 import { holdsDir } from "../../src/kernel/mailbox.js";
 import { scriptMeta } from "../../src/kernel/record.js";
 import { syncSeparateHolds } from "../../src/kernel/separate-hold.js";
@@ -341,7 +342,7 @@ describe("gate concern shape", () => {
         expect(texts[1]).toContain(fingerprintB);
         expect(texts[1]).not.toContain(fingerprintA);
       } finally {
-        fs.rmSync(dir, { recursive: true, force: true });
+        removeTreeSync(dir);
         cleanup(goal);
       }
     },
@@ -432,7 +433,7 @@ describe("gate concern shape", () => {
         });
         expect(holdFiles()).toEqual([]);
       } finally {
-        fs.rmSync(dir, { recursive: true, force: true });
+        removeTreeSync(dir);
         cleanup(goal);
       }
     },
@@ -474,7 +475,7 @@ describe("gate concern shape", () => {
         await launchNth(goal, 6);
         expect(inbox(goal)).toHaveLength(2);
       } finally {
-        fs.rmSync(dir, { recursive: true, force: true });
+        removeTreeSync(dir);
         cleanup(goal);
       }
     },

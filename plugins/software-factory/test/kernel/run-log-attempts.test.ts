@@ -1,18 +1,19 @@
 import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
+import { removeTreeSync } from "../../src/core/fs-retry.js";
 import { FakeHarness, fakeTurnResult } from "../../src/harness/fake/index.js";
-import { makeTmp } from "../helpers/tmp.js";
 import { runAgentTurn } from "../../src/kernel/agent.js";
 import { resolveTurn } from "../../src/kernel/flow-context.js";
 import { installRunLogTee, openRunLog } from "../../src/kernel/run-log.js";
+import { makeTmp } from "../helpers/tmp.js";
 import {
   cleanupFlowRepo,
   makeRuntime,
   setupFlowRepo,
   whenTurn,
 } from "./s2-helpers.js";
-import { BASE_ALIASES, implementerVars } from "./tier-fallback-helpers.js";
 import { outcome } from "./test-env.js";
+import { BASE_ALIASES, implementerVars } from "./tier-fallback-helpers.js";
 
 const AT = () => new Date("2026-01-02T03:04:05.000Z");
 const STAMP = "2026-01-02T03:04:05.000Z";
@@ -125,7 +126,7 @@ describe("failed attempt boundaries", () => {
     } finally {
       close();
       cleanupFlowRepo(repo);
-      fs.rmSync(root, { recursive: true, force: true });
+      removeTreeSync(root);
     }
   });
 });

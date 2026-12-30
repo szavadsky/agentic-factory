@@ -2,6 +2,7 @@ import { describe, expect, it, spyOn } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
 import type { CheckResult } from "../../src/core/checks/types.js";
+import { removeTreeSync } from "../../src/core/fs-retry.js";
 import { hostOs } from "../../src/core/os/index.js";
 import { reapGateProcesses } from "../../src/core/seam-processes.js";
 import { shellQuote } from "../../src/core/shell-quote.js";
@@ -193,7 +194,7 @@ describe("a gate command whose seam settlement read fails", () => {
       expect(isInfraCheck(dirty.check)).toBe(true);
     } finally {
       await reapGateProcesses(root);
-      fs.rmSync(root, { recursive: true, force: true });
+      removeTreeSync(root);
     }
   });
 
@@ -247,7 +248,7 @@ describe("a gate command whose seam settlement read fails", () => {
       expect(isInfraCheck(dirty.check)).toBe(true);
     } finally {
       await reapGateProcesses(root);
-      fs.rmSync(root, { recursive: true, force: true });
+      removeTreeSync(root);
     }
   });
 
@@ -278,7 +279,7 @@ describe("a gate command whose seam settlement read fails", () => {
       expect(fs.existsSync(path.join(root, "marker.txt"))).toBe(false);
     } finally {
       await reapGateProcesses(root);
-      fs.rmSync(root, { recursive: true, force: true });
+      removeTreeSync(root);
     }
   });
 
@@ -309,7 +310,7 @@ describe("a gate command whose seam settlement read fails", () => {
       });
     } finally {
       await reapGateProcesses(root);
-      fs.rmSync(root, { recursive: true, force: true });
+      removeTreeSync(root);
     }
   });
 
@@ -363,7 +364,7 @@ describe("a gate command whose seam settlement read fails", () => {
       }
     } finally {
       await reapGateProcesses(root);
-      fs.rmSync(root, { recursive: true, force: true });
+      removeTreeSync(root);
     }
   });
 });

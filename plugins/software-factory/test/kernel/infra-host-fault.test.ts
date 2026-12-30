@@ -3,29 +3,30 @@ import fs from "node:fs";
 import path from "node:path";
 import yaml from "yaml";
 import type { CheckResult } from "../../src/core/checks/types.js";
+import { removeTreeSync } from "../../src/core/fs-retry.js";
 import { logger } from "../../src/core/logger.js";
 import { shellQuote } from "../../src/core/shell-quote.js";
 import { FakeHarness, fakeTurnResult } from "../../src/harness/fake/index.js";
 import { isFaultDown } from "../../src/kernel/fault-policy.js";
+import { infraPath } from "../../src/kernel/infra.js";
 import {
   hostFaultFingerprint,
   isGateStartFailure,
 } from "../../src/kernel/infra-fingerprint.js";
 import { loadInfraHandling } from "../../src/kernel/infra-handling.js";
-import { infraPath } from "../../src/kernel/infra.js";
-import { integrationExclusive } from "../../src/kernel/integration-lock.js";
 import { adjudicateInfraChecks } from "../../src/kernel/infra-verdict.js";
+import { integrationExclusive } from "../../src/kernel/integration-lock.js";
 import { makeTmp } from "../helpers/tmp.js";
+import {
+  adjudicateGateChecks as adjudicate,
+  timedOutCheck,
+} from "./gate-fault-helpers.js";
 import {
   cleanupFlowRepo,
   makeRuntime,
   setupFlowRepo,
   whenTurn,
 } from "./s2-helpers.js";
-import {
-  adjudicateGateChecks as adjudicate,
-  timedOutCheck,
-} from "./gate-fault-helpers.js";
 import { outcome } from "./test-env.js";
 
 function writeInfraYaml(
@@ -373,7 +374,7 @@ describe("host-fault fingerprint adjudication", () => {
       expect(runs()).toBe(4);
     } finally {
       cleanupFlowRepo(repo);
-      fs.rmSync(path.dirname(counter), { recursive: true, force: true });
+      removeTreeSync(path.dirname(counter));
     }
   });
 });

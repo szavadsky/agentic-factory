@@ -1,9 +1,9 @@
-import { createAcpxStub } from "./acpx-stub.js";
 import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
 import yaml from "yaml";
 import { createRealHarnesses } from "../../src/cli/harnesses.js";
+import { removeTreeSync } from "../../src/core/fs-retry.js";
 import { currentSandbox } from "../../src/core/sandbox.js";
 import { FakeHarness, fakeTurnResult } from "../../src/harness/fake/index.js";
 import { loadConfigs, resolveGoalPaths } from "../../src/kernel/config.js";
@@ -21,6 +21,7 @@ import {
   stateOf,
 } from "../kernel/e2e-helpers.js";
 import { outcome } from "../kernel/test-env.js";
+import { createAcpxStub } from "./acpx-stub.js";
 import { BWRAP, bwrapBase, recordingWrapper } from "./sandbox-helpers.js";
 
 const CUSTOM_TYPE_PROCESS = [
@@ -259,7 +260,7 @@ describe("sandboxed run wraps every child of the launch", () => {
         }
         stub?.cleanup();
         if (goal) cleanup(goal);
-        fs.rmSync(wrapperDir, { recursive: true, force: true });
+        removeTreeSync(wrapperDir);
       }
     },
   );

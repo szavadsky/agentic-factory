@@ -9,6 +9,7 @@
  */
 import fs from "node:fs";
 import path from "node:path";
+import { removeFileSync } from "../src/core/fs-retry.js";
 import type { LeaseWaitReason } from "../src/core/lease-store-types.js";
 import {
   TESTS_GATE_REFUSAL_KIND,
@@ -39,7 +40,7 @@ export function declaredGateRefusalPath(): string | undefined {
   if (!declared) return undefined;
   const record = path.resolve(declared);
   fs.mkdirSync(path.dirname(record), { recursive: true });
-  fs.rmSync(record, { force: true });
+  removeFileSync(record);
   return record;
 }
 

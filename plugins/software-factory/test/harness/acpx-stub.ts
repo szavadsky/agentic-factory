@@ -1,10 +1,11 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { removeFileSync } from "../../src/core/fs-retry.js";
 import { stampScratchOwner } from "../../src/core/scratch-owner.js";
+import { STUB_HANG, writeStubExecutable } from "../helpers/stub-exe.js";
 import { buildStubOwnerModule } from "../helpers/stub-identity.js";
 import { STUB_OWNERS } from "../helpers/stub-owner.js";
-import { STUB_HANG, writeStubExecutable } from "../helpers/stub-exe.js";
 import { removeStubTree } from "../helpers/tmp.js";
 import { removeAtFileEnd } from "../setup/tmp-cleanup.js";
 import { stubJsonOptions } from "./acpx-stub-script.js";
@@ -459,7 +460,7 @@ process.exit(promptExitCode);
         .filter(Boolean)
         .map(Number),
     closeSession: (name: string) =>
-      fs.rmSync(path.join(stateDir, `session-${name}`), { force: true }),
+      removeFileSync(path.join(stateDir, `session-${name}`)),
     waitForReady: async () => {
       // Monotonic: the cache test's fake clock freezes Date.
       const start = performance.now();

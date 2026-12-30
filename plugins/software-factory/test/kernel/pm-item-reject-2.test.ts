@@ -1,6 +1,7 @@
 import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
+import { removeTreeSync } from "../../src/core/fs-retry.js";
 import {
   FakeHarness,
   type FakeTurnHandler,
@@ -156,7 +157,7 @@ describe("PM item decisions after a checker-unavailable rejection", () => {
       ).toBe(true);
       expect(openRejectedPmItems(records)).toEqual([]);
     } finally {
-      fs.rmSync(root, { recursive: true, force: true });
+      removeTreeSync(root);
     }
   });
 });
@@ -474,7 +475,7 @@ describe("PM per-item rejection for a missing required bullet", () => {
         [],
       );
     } finally {
-      fs.rmSync(root, { recursive: true, force: true });
+      removeTreeSync(root);
     }
   });
 });

@@ -1,6 +1,7 @@
 import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
+import { removeFileSync, removeTreeSync } from "../../src/core/fs-retry.js";
 import {
   type FakeHarness,
   fakeTurnResult,
@@ -11,9 +12,9 @@ import { parseTaskFile } from "../../src/kernel/tasks.js";
 import type { KernelRuntime } from "../../src/kernel/types.js";
 import { simpleTask } from "./e2e-helpers.js";
 import { cause, causeText } from "./helpers.js";
+import { promptWithFolder } from "./launch-folder-helpers.js";
 import { pmSetup } from "./pm-reconciliation-helpers.js";
 import { outcome } from "./test-env.js";
-import { promptWithFolder } from "./launch-folder-helpers.js";
 
 async function restoresFailedRungSTaskWritesFromPart1(
   runtime: KernelRuntime,
@@ -229,7 +230,7 @@ function registerPMTurnReconciliationPart3(): void {
       );
       await restoresFailedRungSTaskWritesFromPart2(runtime, root, scope1);
     } finally {
-      fs.rmSync(root, { recursive: true, force: true });
+      removeTreeSync(root);
     }
   });
 
@@ -240,7 +241,7 @@ function registerPMTurnReconciliationPart3(): void {
       const scope2 = await keepsDroppedTaskOpenCancelsOnlyPart2(runtime, fake);
       await keepsDroppedTaskOpenCancelsOnlyPart3(runtime, root, scope2);
     } finally {
-      fs.rmSync(root, { recursive: true, force: true });
+      removeTreeSync(root);
     }
   });
 }
@@ -258,7 +259,7 @@ function registerPMTurnReconciliationPart4(): void {
         "utf8",
       );
       fake.script((req, ctx) => {
-        fs.rmSync(path.join(runtime.store.tasksDir, "alpha.md"));
+        removeFileSync(path.join(runtime.store.tasksDir, "alpha.md"));
         ctx.writeOutcome(outcome({ summary: "dropped alpha by deleting it" }));
         return fakeTurnResult(req);
       });
@@ -297,7 +298,7 @@ function registerPMTurnReconciliationPart4(): void {
         ),
       ).toBe(false);
     } finally {
-      fs.rmSync(root, { recursive: true, force: true });
+      removeTreeSync(root);
     }
   });
 }
@@ -342,7 +343,7 @@ function registerPMTurnReconciliationPart5(): void {
       });
       expect(fs.readFileSync(planPath, "utf8")).toBe(plan);
     } finally {
-      fs.rmSync(root, { recursive: true, force: true });
+      removeTreeSync(root);
     }
   });
 }
