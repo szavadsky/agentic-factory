@@ -37,7 +37,7 @@ records `<pin>/gate.yaml` and links `~/.local/share/factory/pins/current` when e
 passes. Run its `bin/factory.ts` as `BIN` to keep a last-good build to fall back to.
 
 Test gates and test runs of every launch, agent and person on the machine share one lease
-queue (`skills/run-factory/leases.md`); `status` shows what holds and what waits.
+queue (`plugins/software-factory/skills/run-factory/leases.md`); `status` shows what holds and what waits.
 
 ## Rotate the next launch
 

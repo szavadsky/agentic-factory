@@ -1,1 +1,1 @@
-Added `factory lease` (`run`, `acquire`, `release`) so shell, PowerShell, Python and hand-run scripts share the machine-wide SQLite lease store with the kernel, with copy-paste examples (including fallback when `factory` is not installed) in `skills/run-factory/leases.md`.
+Added `factory lease` (`run`, `acquire`, `release`) so shell, PowerShell, Python and hand-run scripts share the machine-wide SQLite lease store with the kernel, with copy-paste examples (including fallback when `factory` is not installed) in `plugins/software-factory/skills/run-factory/leases.md`.

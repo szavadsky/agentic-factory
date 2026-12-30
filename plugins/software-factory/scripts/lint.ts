@@ -34,9 +34,9 @@ function bareExportSiblingDir(
 }
 
 /**
- * The root install copy (`package.json`, `skills/`) of the tree under test
- * against the plugin's, by the release check's `--sync-only` rules. Empty for
- * a tree that does not hold this package.
+ * The root install (`package.json` in sync with the plugin, and no root
+ * `skills/` copy) of the tree under test, by the release check's
+ * `--sync-only` rules. Empty for a tree that does not hold this package.
  */
 function rootInstallProblems(treeRoot: string): string[] {
   const pluginDir = path.join(treeRoot, "plugins", "software-factory");
