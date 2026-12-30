@@ -14,7 +14,7 @@
  */
 import fs from "node:fs";
 import path from "node:path";
-import { isPlainObject } from "../src/kernel/store/record-commit.js";
+import { isJsonObject } from "../src/core/json.js";
 import {
   checkLicenseProblems,
   checkSyncProblems,
@@ -43,7 +43,7 @@ export interface UpdateInventoryOptions {
 function licenseTypeOf(value: unknown): string | undefined {
   if (typeof value === "string" && value.trim() !== "") return value.trim();
   if (
-    isPlainObject(value) &&
+    isJsonObject(value) &&
     typeof value.type === "string" &&
     value.type.trim() !== ""
   ) {
@@ -53,7 +53,7 @@ function licenseTypeOf(value: unknown): string | undefined {
 }
 
 function readPackageLicenseField(pkgJson: unknown): string {
-  if (!isPlainObject(pkgJson)) return "";
+  if (!isJsonObject(pkgJson)) return "";
   const license = pkgJson.license;
   const single = licenseTypeOf(license);
   if (single !== undefined) return single;
@@ -84,7 +84,7 @@ function recordPackageLicense(
   if (!fs.existsSync(pkgPath)) return;
   const pkg = JSON.parse(fs.readFileSync(pkgPath, "utf8")) as unknown;
   if (
-    !isPlainObject(pkg) ||
+    !isJsonObject(pkg) ||
     typeof pkg.name !== "string" ||
     typeof pkg.version !== "string"
   ) {

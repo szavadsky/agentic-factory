@@ -7,6 +7,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { canonicalPath } from "../core/fs.js";
+import { isJsonObject } from "../core/json.js";
 import type {
   RotationDimension,
   RotationDimensionValue,
@@ -32,12 +33,6 @@ import type {
 
 const GOAL_DIR_NAME = /^[a-z0-9][a-z0-9-]*$/;
 
-export function isRecordObject(
-  value: unknown,
-): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
-
 export function deepEqual(a: unknown, b: unknown): boolean {
   if (Object.is(a, b)) return true;
   if (Array.isArray(a) && Array.isArray(b)) {
@@ -46,7 +41,7 @@ export function deepEqual(a: unknown, b: unknown): boolean {
       a.every((item, index) => deepEqual(item, b[index]))
     );
   }
-  if (isRecordObject(a) && isRecordObject(b)) {
+  if (isJsonObject(a) && isJsonObject(b)) {
     const keysA = Object.keys(a);
     const keysB = Object.keys(b);
     return (
@@ -70,8 +65,8 @@ export function matchesFragment(target: unknown, fragment: unknown): boolean {
       fragment.every((item, index) => deepEqual(target[index], item))
     );
   }
-  if (isRecordObject(fragment)) {
-    if (!isRecordObject(target)) return false;
+  if (isJsonObject(fragment)) {
+    if (!isJsonObject(target)) return false;
     return Object.entries(fragment).every(([key, value]) =>
       matchesFragment(target[key], value),
     );

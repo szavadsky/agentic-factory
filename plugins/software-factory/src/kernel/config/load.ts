@@ -2,9 +2,9 @@
 
 import fs from "node:fs";
 import path from "node:path";
+import { isJsonObject } from "../../core/json.js";
 import { formatFindings, parseYaml } from "../findings.js";
 import type { Finding } from "../findings.js";
-import { isJsonObject } from "../json-schema.js";
 import type {
   ConfigFiles,
   GitBackEndConfig,

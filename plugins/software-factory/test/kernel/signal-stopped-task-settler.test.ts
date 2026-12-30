@@ -146,7 +146,9 @@ function scriptSettler(
 
 function settlerCalls(harness: FakeHarness) {
   return harness.calls.filter(
-    (call) => fakeTurnIdentity(call).step === STOPPED_TASK_SETTLER_STEP,
+    (call) =>
+      fakeTurnIdentity(call, STOPPED_TASK_SETTLER_STEP).step ===
+      STOPPED_TASK_SETTLER_STEP,
   );
 }
 

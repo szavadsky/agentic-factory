@@ -2,7 +2,7 @@
 
 import fs from "node:fs";
 import path from "node:path";
-import { isRunLockFree } from "../../cli/lock.js";
+import { isRunLockFree } from "../lock.js";
 import { canonicalPath } from "../../core/fs.js";
 import { removeTreeSync } from "../../core/fs-retry.js";
 import type { WorktreeEntry } from "../../core/git/types.js";

@@ -365,7 +365,7 @@ async function writesEveryKernelSchemaOneConfigPart2(
   expect(Object.keys(task).sort()).toEqual(["args", "command", "fileTypes"]);
   expect(task.command).toBe(process.execPath);
   expect(task.args?.[0]).toEndWith(
-    path.join("src", "harness", "lsp", "frontmatter.ts"),
+    path.join("src", "kernel", "frontmatter-lsp.ts"),
   );
   expect(fs.existsSync(task.args?.[0] ?? "")).toBe(true);
 }

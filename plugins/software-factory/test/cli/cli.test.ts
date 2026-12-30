@@ -15,7 +15,7 @@ import {
   getRunLockPath,
   isRunLockFree,
   resolveRuntimeDir,
-} from "../../src/cli/lock.js";
+} from "../../src/kernel/lock.js";
 import { removeTreeSync } from "../../src/core/fs-retry.js";
 import { FakeHarness } from "../../src/harness/fake/index.js";
 import { testPriceSource } from "../helpers/price-source.js";

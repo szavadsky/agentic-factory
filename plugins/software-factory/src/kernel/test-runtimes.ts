@@ -8,6 +8,7 @@
  */
 
 import type { CheckResult } from "../core/checks/types.js";
+import { isJsonObject } from "../core/json.js";
 import { isTestRunConditions, sameRunConditions } from "./run-conditions.js";
 import type { TestRunConditions } from "./run-conditions-types.js";
 import { GATE_WALL_MS_DETAIL, SUITE_BUDGET_MS } from "./test-runtimes-types.js";
@@ -56,7 +57,7 @@ export function checkTestRuntimes(
   const details = check.details;
   if (typeof details !== "object" || details === null) return undefined;
   const raw = (details as { testRuntimes?: unknown }).testRuntimes;
-  if (typeof raw !== "object" || raw === null || Array.isArray(raw)) {
+  if (!isJsonObject(raw)) {
     return undefined;
   }
   const out: Record<string, number> = {};

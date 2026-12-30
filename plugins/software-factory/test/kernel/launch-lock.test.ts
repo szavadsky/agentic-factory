@@ -2,7 +2,7 @@ import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { getRunLockPath, readGoalLock } from "../../src/cli/lock.js";
+import { getRunLockPath, readGoalLock } from "../../src/kernel/lock.js";
 import { removeTreeSync } from "../../src/core/fs-retry.js";
 import { loadConfigs, resolveGoalPaths } from "../../src/kernel/config.js";
 import { runGoal } from "../../src/kernel/launch.js";

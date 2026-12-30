@@ -4,6 +4,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { logger, setLogLevel } from "../../core/logger.js";
 import { pluginManifestPath } from "../../core/package-root.js";
+import { startLaunchDashboard } from "../../dashboard/launch.js";
 import yaml from "yaml";
 import { formatCause } from "../../kernel/cause.js";
 import { cleanGoal } from "../../kernel/clean.js";
@@ -123,6 +124,7 @@ async function runCommand(parsed: ParsedArgs, deps: CliDeps): Promise<number> {
     binaries,
     signals: deps.signals,
     priceSource: deps.priceSource,
+    startDashboard: startLaunchDashboard,
     sleep: deps.sleep,
     now: deps.now,
   });

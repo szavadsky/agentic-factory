@@ -1,6 +1,6 @@
 import path from "node:path";
 import yaml from "yaml";
-import type { GoalLockProbe } from "../cli/types.js";
+import type { GoalLockProbe } from "./lock-types.js";
 import { logger } from "../core/logger.js";
 import { readLeaseStoreStatus } from "../core/lease-store.js";
 import type { LeaseStoreStatus } from "../core/lease-store-types.js";

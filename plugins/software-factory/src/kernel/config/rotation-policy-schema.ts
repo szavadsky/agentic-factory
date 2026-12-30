@@ -1,6 +1,7 @@
 /** Rotation policy schema: dimension table, value fragments/targets, holds and order. */
 
 import { z } from "zod";
+import { isJsonObject } from "../../core/json.js";
 import type {
   RotationHold,
   RotationLayer,
@@ -35,16 +36,12 @@ const rotationDimensionValueSchema = z
   })
   .strict();
 
-function isPlainRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
-
 /** Paths to every leaf a fragment sets; null, scalars, arrays and empty objects are leaves. */
 function fragmentKeyPaths(
   fragment: unknown,
   prefix: string[] = [],
 ): string[][] {
-  if (!isPlainRecord(fragment) || Object.keys(fragment).length === 0) {
+  if (!isJsonObject(fragment) || Object.keys(fragment).length === 0) {
     return [prefix];
   }
   return Object.entries(fragment).flatMap(([key, value]) =>
@@ -57,7 +54,7 @@ function fragmentCovers(fragment: unknown, keyPath: string[]): boolean {
   let node: unknown = fragment;
   for (const key of keyPath) {
     // An empty object merges as a no-op, so only a non-object leaf replaces the whole subtree.
-    if (!isPlainRecord(node)) return true;
+    if (!isJsonObject(node)) return true;
     if (!(key in node)) return false;
     node = node[key];
   }

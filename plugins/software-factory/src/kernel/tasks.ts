@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { isJsonObject } from "../core/json.js";
 import { milestoneMembers } from "./derive/shared.js";
 import { parseRecord } from "./findings.js";
 import { cycleFindings, deadDepFindings, depFindings } from "./task-deps.js";
@@ -189,7 +190,7 @@ export function parseTaskFile(
   const parsed = parseRecord(sections.yaml, taskFrontmatterSchema, {
     empty: {},
     prepare: (raw) => {
-      if (typeof raw !== "object" || raw === null || Array.isArray(raw)) {
+      if (!isJsonObject(raw)) {
         throw new TaskFileError(
           `task "${fileSlug}" frontmatter is not a mapping`,
           "malformed",

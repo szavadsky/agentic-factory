@@ -13,6 +13,7 @@ import os from "node:os";
 import path from "node:path";
 import { writeTextSync } from "./atomic-write.js";
 import { medianOf } from "./host-speed.js";
+import { isJsonObject } from "./json.js";
 import type {
   FlowDurationSample,
   FlowSlowdownConcern,
@@ -181,15 +182,15 @@ export function resolveTestDurationsPath(
 function parseFlowHistory(
   raw: unknown,
 ): Record<string, FlowDurationSample[]> | undefined {
-  if (typeof raw !== "object" || raw === null || Array.isArray(raw)) {
+  if (!isJsonObject(raw)) {
     return undefined;
   }
   const flows: Record<string, FlowDurationSample[]> = {};
-  for (const [key, value] of Object.entries(raw as Record<string, unknown>)) {
+  for (const [key, value] of Object.entries(raw)) {
     if (!Array.isArray(value)) continue;
     const samples: FlowDurationSample[] = [];
     for (const item of value) {
-      if (typeof item !== "object" || item === null || Array.isArray(item)) {
+      if (!isJsonObject(item)) {
         continue;
       }
       const entry = item as { durationMs?: unknown; hostSlowdown?: unknown };
@@ -409,7 +410,7 @@ export function parseTimingConcerns(raw: string): FlowSlowdownConcern[] {
   }
   const concerns: FlowSlowdownConcern[] = [];
   for (const item of parsed) {
-    if (typeof item !== "object" || item === null || Array.isArray(item)) {
+    if (!isJsonObject(item)) {
       throw new Error("timing concern entry must be an object");
     }
     const entry = item as Record<string, unknown>;

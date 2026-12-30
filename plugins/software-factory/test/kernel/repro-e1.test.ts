@@ -6,7 +6,7 @@ import {
   acquireRunLock,
   getRunLockPath,
   isRunLockFree,
-} from "../../src/cli/lock.js";
+} from "../../src/kernel/lock.js";
 import { removeTreeSync } from "../../src/core/fs-retry.js";
 import { Repo } from "../../src/core/git/repo.js";
 import { FakeHarness } from "../../src/harness/fake/index.js";

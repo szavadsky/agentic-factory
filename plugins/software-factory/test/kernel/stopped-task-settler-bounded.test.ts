@@ -293,7 +293,9 @@ describe("settler bound", () => {
       },
       assert: ({ records, harness }) => {
         const settlerCalls = harness.calls.filter(
-          (call) => fakeTurnIdentity(call).step === STOPPED_TASK_SETTLER_STEP,
+          (call) =>
+            fakeTurnIdentity(call, STOPPED_TASK_SETTLER_STEP).step ===
+            STOPPED_TASK_SETTLER_STEP,
         );
         expect(settlerCalls).toHaveLength(2);
         for (const call of settlerCalls) {
@@ -397,7 +399,9 @@ describe("settler bound", () => {
       },
       assert: ({ records, state, harness }) => {
         const settlerCalls = harness.calls.filter(
-          (call) => fakeTurnIdentity(call).step === STOPPED_TASK_SETTLER_STEP,
+          (call) =>
+            fakeTurnIdentity(call, STOPPED_TASK_SETTLER_STEP).step ===
+            STOPPED_TASK_SETTLER_STEP,
         );
         expect(settlerCalls).toHaveLength(2);
 

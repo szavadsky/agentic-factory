@@ -4,7 +4,7 @@ import os from "node:os";
 import path from "node:path";
 import type { CliDeps } from "../../src/cli/dispatch.js";
 import { dispatch } from "../../src/cli/dispatch.js";
-import { getRunLockPath } from "../../src/cli/lock.js";
+import { getRunLockPath } from "../../src/kernel/lock.js";
 import { FakeHarness } from "../../src/harness/fake/index.js";
 import {
   loadConfigs,

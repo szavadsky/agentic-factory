@@ -3,6 +3,7 @@
 import { createHash } from "node:crypto";
 import path from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
+import { isJsonObject } from "../../core/json.js";
 import yaml from "yaml";
 import { z } from "zod";
 import type { ArtifactStore } from "../types.js";
@@ -56,7 +57,7 @@ function parseSteerText(raw: string): {
   }
   // Frontmatter must carry a recognized key: prose can parse as a YAML mapping
   // (`Note: take your time.`), and stripping it would silently drop the line.
-  if (typeof meta !== "object" || meta === null || Array.isArray(meta)) {
+  if (!isJsonObject(meta)) {
     return { urgent: false, text: raw };
   }
   const record = meta as { urgent?: unknown; epic?: unknown; at?: unknown };

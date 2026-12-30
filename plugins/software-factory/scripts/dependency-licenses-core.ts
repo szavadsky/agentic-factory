@@ -7,7 +7,7 @@ import fs from "node:fs";
 import path from "node:path";
 import parseSpdx, { type SpdxAstNode } from "spdx-expression-parse";
 import YAML from "yaml";
-import { isPlainObject } from "../src/kernel/store/record-commit.js";
+import { isJsonObject } from "../src/core/json.js";
 
 export const LOCKFILE_NAME = "bun.lock";
 export const POLICY_REL = path.join("config", "dependency-licenses.yaml");
@@ -58,7 +58,7 @@ export function computeLockfileHash(raw: string): string {
 }
 
 function stringMap(value: unknown): Record<string, string> {
-  if (!isPlainObject(value)) return {};
+  if (!isJsonObject(value)) return {};
   const out: Record<string, string> = {};
   for (const [k, v] of Object.entries(value)) {
     if (typeof v === "string") out[k] = v;
@@ -69,7 +69,7 @@ function stringMap(value: unknown): Record<string, string> {
 /** Parses `bun.lock` (JSONC) into unique resolved `name@version` entries. */
 export function parseLockfile(raw: string): Map<string, LockfileEntry> {
   const parsed = Bun.JSONC.parse(raw) as unknown;
-  if (!isPlainObject(parsed) || !isPlainObject(parsed.packages)) {
+  if (!isJsonObject(parsed) || !isJsonObject(parsed.packages)) {
     throw new Error(`${LOCKFILE_NAME}: missing "packages" object`);
   }
   const entries = new Map<string, LockfileEntry>();
@@ -79,7 +79,7 @@ export function parseLockfile(raw: string): Map<string, LockfileEntry> {
     }
     const spec = tuple[0];
     const { name, version } = splitSpec(spec);
-    const meta = isPlainObject(tuple[2]) ? tuple[2] : {};
+    const meta = isJsonObject(tuple[2]) ? tuple[2] : {};
     const optionalDependencies = stringMap(meta.optionalDependencies);
     const hasPlatformFilter =
       meta.os !== undefined ||
@@ -106,7 +106,7 @@ export function parseLockfile(raw: string): Map<string, LockfileEntry> {
 /** Loads and validates `config/dependency-licenses.yaml`. */
 export function loadLicensePolicy(policyFile: string): LicensePolicy {
   const parsed = YAML.parse(fs.readFileSync(policyFile, "utf8")) as unknown;
-  if (!isPlainObject(parsed)) {
+  if (!isJsonObject(parsed)) {
     throw new Error(`${POLICY_REL}: expected a YAML mapping`);
   }
   const asStringList = (key: string): string[] => {
@@ -129,9 +129,9 @@ export function loadLicensePolicy(policyFile: string): LicensePolicy {
 export function loadInventory(inventoryFile: string): LicenseInventory {
   const parsed = JSON.parse(fs.readFileSync(inventoryFile, "utf8")) as unknown;
   if (
-    !isPlainObject(parsed) ||
+    !isJsonObject(parsed) ||
     typeof parsed.lockfileHash !== "string" ||
-    !isPlainObject(parsed.packages)
+    !isJsonObject(parsed.packages)
   ) {
     throw new Error(
       `${INVENTORY_NAME}: expected { lockfileHash, packages } object`,
@@ -140,7 +140,7 @@ export function loadInventory(inventoryFile: string): LicenseInventory {
   const packages: Record<string, LicenseInventoryEntry> = {};
   for (const [spec, value] of Object.entries(parsed.packages)) {
     if (
-      !isPlainObject(value) ||
+      !isJsonObject(value) ||
       typeof value.name !== "string" ||
       typeof value.version !== "string" ||
       typeof value.license !== "string" ||

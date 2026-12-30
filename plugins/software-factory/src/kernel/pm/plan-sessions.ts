@@ -6,6 +6,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { writeTextAtomic } from "../../core/atomic-write.js";
+import { isJsonObject } from "../../core/json.js";
 import { readText } from "../../core/records/io.js";
 import type { ArtifactStore } from "../types.js";
 import type {
@@ -51,7 +52,7 @@ function planSessionsFile(store: ArtifactStore, iteration: number): string {
 
 /** One stored baseline row, or null unless it has a status, string deps and a content hash. */
 function validBaselineRow(row: unknown): PmTaskBaselineRow | null {
-  if (typeof row !== "object" || row === null || Array.isArray(row)) {
+  if (!isJsonObject(row)) {
     return null;
   }
   const { status, deps, contentHash } = row as Partial<PmTaskBaselineRow>;
@@ -60,19 +61,19 @@ function validBaselineRow(row: unknown): PmTaskBaselineRow | null {
     return null;
   }
   if (typeof contentHash !== "string" || contentHash === "") return null;
-  return row as PmTaskBaselineRow;
+  return row as unknown as PmTaskBaselineRow;
 }
 
 /** Task baselines with only well-formed rows; undefined unless raw is a plain object. */
 export function validTaskBaselines(
   raw: unknown,
 ): Record<string, PmTaskBaseline> | undefined {
-  if (typeof raw !== "object" || raw === null || Array.isArray(raw)) {
+  if (!isJsonObject(raw)) {
     return undefined;
   }
   const result: Record<string, PmTaskBaseline> = {};
   for (const [scope, rows] of Object.entries(raw)) {
-    if (typeof rows !== "object" || rows === null || Array.isArray(rows)) {
+    if (!isJsonObject(rows)) {
       continue;
     }
     const kept: Record<string, PmTaskBaselineRow> = {};

@@ -3,7 +3,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { statusGoal } from "../../src/cli/commands.js";
-import { getRunLockPath } from "../../src/cli/lock.js";
+import { getRunLockPath } from "../../src/kernel/lock.js";
 import { removeFileSync } from "../../src/core/fs-retry.js";
 import { fakeTurnResult } from "../../src/harness/fake/index.js";
 import {

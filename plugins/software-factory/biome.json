@@ -128,6 +128,130 @@
           }
         }
       }
+    },
+    {
+      "includes": ["src/core/**"],
+      "linter": {
+        "rules": {
+          "style": {
+            "noRestrictedImports": {
+              "level": "error",
+              "options": {
+                "patterns": [
+                  {
+                    "group": [
+                      "../harness/**",
+                      "../harness",
+                      "**/../**/harness/**",
+                      "**/../**/harness",
+                      "../kernel/**",
+                      "../kernel",
+                      "**/../**/kernel/**",
+                      "**/../**/kernel",
+                      "../dashboard/**",
+                      "../dashboard",
+                      "**/../**/dashboard/**",
+                      "**/../**/dashboard",
+                      "../cli/**",
+                      "../cli",
+                      "**/../**/cli/**",
+                      "**/../**/cli"
+                    ],
+                    "message": "core may not import from harness, kernel, dashboard, or cli"
+                  }
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "includes": ["src/harness/**"],
+      "linter": {
+        "rules": {
+          "style": {
+            "noRestrictedImports": {
+              "level": "error",
+              "options": {
+                "patterns": [
+                  {
+                    "group": [
+                      "../kernel/**",
+                      "../kernel",
+                      "**/../**/kernel/**",
+                      "**/../**/kernel",
+                      "../dashboard/**",
+                      "../dashboard",
+                      "**/../**/dashboard/**",
+                      "**/../**/dashboard",
+                      "../cli/**",
+                      "../cli",
+                      "**/../**/cli/**",
+                      "**/../**/cli"
+                    ],
+                    "message": "harness may not import from kernel, dashboard, or cli"
+                  }
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "includes": ["src/kernel/**"],
+      "linter": {
+        "rules": {
+          "style": {
+            "noRestrictedImports": {
+              "level": "error",
+              "options": {
+                "patterns": [
+                  {
+                    "group": [
+                      "../dashboard/**",
+                      "../dashboard",
+                      "**/../**/dashboard/**",
+                      "**/../**/dashboard",
+                      "../cli/**",
+                      "../cli",
+                      "**/../**/cli/**",
+                      "**/../**/cli"
+                    ],
+                    "message": "kernel may not import from dashboard or cli"
+                  }
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "includes": ["src/dashboard/**"],
+      "linter": {
+        "rules": {
+          "style": {
+            "noRestrictedImports": {
+              "level": "error",
+              "options": {
+                "patterns": [
+                  {
+                    "group": [
+                      "../cli/**",
+                      "../cli",
+                      "**/../**/cli/**",
+                      "**/../**/cli"
+                    ],
+                    "message": "dashboard may not import from cli"
+                  }
+                ]
+              }
+            }
+          }
+        }
+      }
     }
   ],
   "assist": {

@@ -2,7 +2,7 @@ import { describe, expect, it, spyOn } from "bun:test";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { acquireRunLock } from "../../src/cli/lock.js";
+import { acquireRunLock } from "../../src/kernel/lock.js";
 import { removeTreeSync } from "../../src/core/fs-retry.js";
 import { loadConfigs, resolveGoalPaths } from "../../src/kernel/config.js";
 import { prepareLaunch } from "../../src/kernel/launch-setup.js";

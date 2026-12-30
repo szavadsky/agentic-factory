@@ -12,6 +12,7 @@ import path from "node:path";
 import { writeTextSync } from "./atomic-write.js";
 import { isENOENT } from "./fs.js";
 import { retryFsSync } from "./fs-retry.js";
+import { isJsonObject } from "./json.js";
 import type { LaunchLedgerEntry } from "./launch-ledger-types.js";
 import { hostOs } from "./os/index.js";
 import type { OsProcess } from "./os/types.js";
@@ -233,7 +234,7 @@ function ledgerEntryFromValue(
   lineNumber: number,
   ledgerFile: string,
 ): LaunchLedgerEntry {
-  if (typeof value !== "object" || value === null || Array.isArray(value)) {
+  if (!isJsonObject(value)) {
     throw new LaunchLedgerUnresolvedError(
       ledgerFile,
       `ledger line ${lineNumber} is not an entry`,

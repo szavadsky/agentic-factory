@@ -272,7 +272,7 @@ export function artifactLspConfigPath(goalDir: string): string {
 
 /** The frontmatter server a harness starts for task files; Markdown is not a YAML document. */
 function frontmatterServerScript(): string {
-  return scriptPath("src/harness/lsp/frontmatter.ts", "bin/frontmatter.js");
+  return scriptPath("src/kernel/frontmatter-lsp.ts", "bin/frontmatter.js");
 }
 
 /**

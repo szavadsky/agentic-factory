@@ -6,6 +6,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import yaml from "yaml";
+import { isJsonObject } from "../core/json.js";
 import type { RotationJournalTail } from "./rotation-types.js";
 
 const ROTATION_BLOCK = /^```rotation[^\S\n]*\n([\s\S]*?)^```[^\S\n]*$/gm;
@@ -33,7 +34,7 @@ export function readLastRotationEntry(
     );
   }
   const entry = parsedEntry.value;
-  if (typeof entry !== "object" || entry === null || Array.isArray(entry)) {
+  if (!isJsonObject(entry)) {
     throw new Error(`${resolved}: last rotation entry is not a mapping`);
   }
   const { launch, changed } = entry as Record<string, unknown>;

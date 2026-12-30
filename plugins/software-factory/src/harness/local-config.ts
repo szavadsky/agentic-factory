@@ -8,8 +8,8 @@
 import path from "node:path";
 import YAML from "yaml";
 import { writeTextAtomic } from "../core/atomic-write.js";
-import { isJsonObject } from "../kernel/json-schema.js";
-import type { ArtifactLspServer } from "../kernel/artifact-lsp-types.js";
+import { isJsonObject } from "../core/json.js";
+import type { ArtifactLspServer } from "./lsp/types.js";
 import {
   installHash,
   installInCwd,

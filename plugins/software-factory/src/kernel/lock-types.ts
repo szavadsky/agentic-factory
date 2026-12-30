@@ -1,4 +1,4 @@
-/** The CLI's run-lock shapes, held apart from the lock's file operations. */
+/** The run-lock shapes, held apart from the lock's file operations. */
 
 /** The lock file's payload: who holds the task and since when. */
 export interface LockData {

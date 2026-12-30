@@ -23,12 +23,10 @@ const ALLOWLIST: Record<string, string> = {
     "worker-thread entrypoint loaded by URL from the lease heartbeat, not imported statically",
   "src/kernel/gate-roots.ts":
     "shared gate root resolution for the schema-check entrypoint and gate scripts, not imported by production",
-  "src/harness/lsp/frontmatter.ts":
+  "src/kernel/frontmatter-lsp.ts":
     "standalone LSP entrypoint spawned by path, not imported by production",
   "src/harness/lsp/yaml-server.ts":
     "standalone portable LSP launcher spawned by path, not imported by production",
-  "src/harness/lsp/types.ts":
-    "LSP protocol shapes: imported only by the frontmatter entrypoint, never by production code",
   "src/cli/commands/promote.ts":
     "bootstrap entrypoint scripts/promote.ts runs from the tree, not imported by production",
   "src/cli/commands/shakedown.ts":

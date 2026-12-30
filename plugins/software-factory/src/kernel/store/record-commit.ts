@@ -3,6 +3,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { isENOENT } from "../../core/fs.js";
+import { isJsonObject } from "../../core/json.js";
 import { logger } from "../../core/logger.js";
 import { readYaml, writeYamlAtomic } from "../../core/records/io.js";
 import { errorMessage } from "../../core/text.js";
@@ -39,12 +40,6 @@ function forgetSealedRecord(dir: string): void {
   sealedRecords.delete(recordCacheKey(dir));
 }
 
-export function isPlainObject(
-  value: unknown,
-): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
-
 /**
  * A record file that is absent or torn reads as `undefined`: a torn write must
  * degrade to an orphan, never kill the launch. Any other error propagates.
@@ -67,7 +62,7 @@ export async function declaredOutcomeFile(
   dir: string,
 ): Promise<string | undefined> {
   const started = await readOptionalYaml(path.join(dir, "started.yaml"));
-  return isPlainObject(started) && typeof started.outcomePath === "string"
+  return isJsonObject(started) && typeof started.outcomePath === "string"
     ? path.join(dir, started.outcomePath)
     : undefined;
 }

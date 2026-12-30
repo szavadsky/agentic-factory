@@ -22,7 +22,7 @@ import type {
   InvocationSchemaEntry,
   OutcomeOffer,
 } from "./invocation-schema-types.js";
-import { isJsonObject } from "./json-schema.js";
+import { isJsonObject } from "../core/json.js";
 import type { JsonNode } from "./json-schema-types.js";
 import { holdFileSchema } from "./mailbox/steer.js";
 import { expectationField } from "./outcome.js";

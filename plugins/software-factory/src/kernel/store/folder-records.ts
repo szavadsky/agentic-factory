@@ -4,6 +4,7 @@ import fs from "node:fs";
 import nodeOs from "node:os";
 import path from "node:path";
 import { isENOENT } from "../../core/fs.js";
+import { isJsonObject } from "../../core/json.js";
 import { FILE_READ_CONCURRENCY, mapBounded } from "../../core/concurrency.js";
 import { reportSlow } from "../../core/progress.js";
 import { writeYamlAtomic } from "../../core/records/io.js";
@@ -27,7 +28,6 @@ import { FolderStoreCore } from "./folder-core.js";
 import {
   commitRecordEnd,
   declaredOutcomeFile,
-  isPlainObject,
   LEGACY_OUTCOME,
   readOptionalYaml,
   recordCacheKey,
@@ -55,7 +55,7 @@ function sanitizeEntries(
   if (!Array.isArray(value)) return [];
   return value.filter(
     (entry): entry is Record<string, unknown> =>
-      isPlainObject(entry) && isEntry(entry),
+      isJsonObject(entry) && isEntry(entry),
   );
 }
 
@@ -73,7 +73,7 @@ function hasNonEmptyString(
  * directory names the record, and the concern's position in it is stable.
  */
 function normalizeOutcome(raw: unknown, recordId: string): RecordedOutcome {
-  if (!isPlainObject(raw)) {
+  if (!isJsonObject(raw)) {
     return {
       status: "failed",
       summary: "Invalid outcome: not an object",
@@ -104,7 +104,7 @@ function normalizeOutcome(raw: unknown, recordId: string): RecordedOutcome {
       calibration: _dropped,
       open,
       ...rest
-    } = isPlainObject(concern) ? concern : {};
+    } = isJsonObject(concern) ? concern : {};
     const forceClosed = legacyFyi.has(index) || open === false;
     return {
       ...rest,
@@ -233,7 +233,7 @@ async function readRecordDir(
   name: string,
 ): Promise<{ record: StepRecord; sealed: boolean } | null> {
   const started = await readOptionalYaml(path.join(dir, "started.yaml"));
-  if (!isPlainObject(started) || typeof started.seq !== "number") return null;
+  if (!isJsonObject(started) || typeof started.seq !== "number") return null;
   // end.yaml is script-written; the outcome file is agent-written and may be
   // truncated or malformed — the turn's repair flow owns that, not rehydration.
   const end = await readOptionalYaml(path.join(dir, "end.yaml"));
@@ -254,7 +254,7 @@ async function readRecordDir(
   }
   return {
     record,
-    sealed: isPlainObject(end) && typeof end.endedAt === "string",
+    sealed: isJsonObject(end) && typeof end.endedAt === "string",
   };
 }
 

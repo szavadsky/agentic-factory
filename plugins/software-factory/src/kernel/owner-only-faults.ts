@@ -9,7 +9,7 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { isRunLockFree } from "../cli/lock.js";
+import { isRunLockFree } from "./lock.js";
 import { removeTreeSync } from "../core/fs-retry.js";
 import { launchScratchRoot } from "../core/launch-scratch.js";
 import { logger } from "../core/logger.js";

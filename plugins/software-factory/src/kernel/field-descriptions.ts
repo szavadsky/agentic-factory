@@ -2,6 +2,7 @@
 
 import path from "node:path";
 import { z } from "zod";
+import { isJsonObject } from "../core/json.js";
 import { packageRoot } from "../core/package-root.js";
 import type {
   FieldDescriptionSource,
@@ -11,7 +12,6 @@ import type {
 } from "./field-descriptions-types.js";
 import { classSchema } from "./flow-types.js";
 import { infraSchema } from "./infra.js";
-import { isJsonObject } from "./json-schema.js";
 import { holdFileSchema } from "./mailbox/steer.js";
 import {
   NARROWED_OUTCOME_SCHEMAS,

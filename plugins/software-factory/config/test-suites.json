@@ -163,6 +163,7 @@
         "test/kernel/kept-advance-carries.test.ts",
         "test/kernel/kept-land.test.ts",
         "test/kernel/kernel-parks-agentic.test.ts",
+        "test/kernel/launch-dashboard-starter.test.ts",
         "test/kernel/launch-lock.test.ts",
         "test/kernel/next-base-guard.test.ts",
         "test/kernel/next-order.test.ts",

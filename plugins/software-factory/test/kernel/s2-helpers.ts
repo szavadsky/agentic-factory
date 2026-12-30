@@ -143,7 +143,7 @@ export function whenTurn(want: {
   step?: string;
 }): (req: TurnRequest) => boolean {
   return (req) => {
-    const identity = fakeTurnIdentity(req);
+    const identity = fakeTurnIdentity(req, STOPPED_TASK_SETTLER_STEP);
     if (want.slug !== undefined && identity.slug !== want.slug) return false;
     if (want.step !== undefined && identity.step !== want.step) return false;
     return true;

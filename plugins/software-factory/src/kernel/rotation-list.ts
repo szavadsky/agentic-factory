@@ -32,7 +32,6 @@ export {
   deepEqual,
   exhaustedQuotaValue,
   findLastRecordedSlowFastMode,
-  isRecordObject,
   isSlowFastDimension,
   matchesFragment,
 } from "./rotation-readers.js";

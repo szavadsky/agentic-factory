@@ -7,7 +7,7 @@ import { removeTreeSync } from "../../src/core/fs-retry.js";
 import {
   startFrontmatterServer,
   taskFileDiagnostics,
-} from "../../src/harness/lsp/frontmatter.js";
+} from "../../src/kernel/frontmatter-lsp.js";
 import { taskFrontmatterSchema } from "../../src/kernel/tasks.js";
 import { FrameReader, sendFrame as send } from "../helpers/lsp-frames.js";
 import { makeTmp } from "../helpers/tmp.js";
@@ -219,9 +219,8 @@ const SCRIPT = path.join(
   "..",
   "..",
   "src",
-  "harness",
-  "lsp",
-  "frontmatter.ts",
+  "kernel",
+  "frontmatter-lsp.ts",
 );
 
 describe("task frontmatter LSP protocol", () => {

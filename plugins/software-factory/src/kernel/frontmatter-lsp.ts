@@ -2,11 +2,11 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { isMap, isScalar, LineCounter, parseDocument } from "yaml";
-import { splitTaskFrontmatter } from "../../kernel/task-frontmatter.js";
-import { parseTaskFile } from "../../kernel/tasks.js";
-import type { LspDiagnostic } from "./types.js";
+import type { LspDiagnostic } from "../harness/lsp/types.js";
+import { splitTaskFrontmatter } from "./task-frontmatter.js";
+import { parseTaskFile } from "./tasks.js";
 
-export type { LspDiagnostic } from "./types.js";
+export type { LspDiagnostic } from "../harness/lsp/types.js";
 
 /**
  * Minimal LSP server for task files: their YAML frontmatter is schema-

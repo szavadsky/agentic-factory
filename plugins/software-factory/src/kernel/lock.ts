@@ -9,6 +9,7 @@ import {
   processIdentity,
   releaseLock,
 } from "@osdlc/file-lock";
+import { isJsonObject } from "../core/json.js";
 import { logger } from "../core/logger.js";
 import { writeTextSync } from "../core/atomic-write.js";
 import { hostOs } from "../core/os/index.js";
@@ -24,20 +25,20 @@ import {
 // Import from the subpath, not the config barrel: the barrel drags the whole
 // config graph (run/manifest/repos loaders and their schemas) into every
 // process importing the lock, while the subpath keeps only what repositoryId needs.
-import { repositoryId } from "../kernel/config/paths.js";
+import { repositoryId } from "./config/paths.js";
 import type {
   AcquireRunLockOptions,
   GoalLockProbe,
   LockData,
   RunLockHandle,
-} from "./types.js";
+} from "./lock-types.js";
 
 export type {
   AcquireRunLockOptions,
   GoalLockProbe,
   LockData,
   RunLockHandle,
-} from "./types.js";
+} from "./lock-types.js";
 
 const CORRUPT_LOCK_GRACE_MS = 5_000;
 
@@ -127,7 +128,7 @@ function isHeldLockStale(held: HeldLock<Partial<LockData>>): boolean {
 function parseLockObject(raw: string): LockContent<Partial<LockData>> | null {
   try {
     const value: unknown = JSON.parse(raw);
-    if (typeof value !== "object" || value === null || Array.isArray(value)) {
+    if (!isJsonObject(value)) {
       return null;
     }
     return value as LockContent<Partial<LockData>>;
