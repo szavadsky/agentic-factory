@@ -183,6 +183,12 @@ export type TaskSync =
       head: string;
       detail: string;
       repos: readonly RepoBranchSync[];
+    }
+  | {
+      kind: "setup-failed";
+      head: string;
+      detail: string;
+      repos: readonly RepoBranchSync[];
     };
 
 export interface TaskActionResult {

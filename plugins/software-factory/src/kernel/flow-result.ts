@@ -19,6 +19,7 @@ import {
   branchSyncDue,
   recordSyncConflict,
   recordSyncRefusal,
+  recordSyncSetupFailure,
   syncTaskBranch,
 } from "./flow-sync.js";
 import type { TaskMeta } from "./flow-types.js";
@@ -423,6 +424,9 @@ async function settleGates(
     if (synced.kind === "refused") {
       await recordSyncRefusal(runtime, meta, synced.detail);
       return {};
+    }
+    if (synced.kind === "setup-failed") {
+      return recordSyncSetupFailure(runtime, meta, synced.detail);
     }
   }
   // QA may accept the very tree the preceding checks judged. Its own edits

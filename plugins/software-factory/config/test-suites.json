@@ -172,6 +172,7 @@
         "test/kernel/park-retire.test.ts",
         "test/kernel/park-routes-config.test.ts",
         "test/kernel/pre-turn-branch-sync.test.ts",
+        "test/kernel/post-sync-setup.test.ts",
         "test/kernel/primary-failure-latch-resume.test.ts",
         "test/kernel/primary-failure-latch.test.ts",
         "test/kernel/transient-tier-recovery.test.ts",
