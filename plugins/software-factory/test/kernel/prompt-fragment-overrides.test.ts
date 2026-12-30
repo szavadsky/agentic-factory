@@ -21,7 +21,6 @@ import { FIXTURE_PROCESS_DEFAULT } from "../helpers/fixture-process.js";
 import { disposeTree, makeTmp } from "../helpers/tmp.js";
 
 const OVERRIDDEN_FRAGMENTS = [
-  "bootstrap-assignment",
   "digest-steer",
   "gate-last-call",
   "merge-conflict",

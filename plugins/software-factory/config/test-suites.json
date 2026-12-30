@@ -883,8 +883,6 @@
         "test/core/run-budget.test.ts",
         "test/core/suite-limit.test.ts",
         "test/core/test-durations.test.ts",
-        "test/cli/bootstrap-dispatch-slot.test.ts",
-        "test/cli/bootstrap-dispatch.test.ts",
         "test/cli/clean-recovery.test.ts",
         "test/cli/clean.test.ts",
         "test/cli/cli.test.ts",

@@ -1,16 +1,15 @@
 aliases:
-  architect:
+  opus-max-omp:
     harness: omp
     model: anthropic/claude-opus-5-6
-    effort: xhigh
+    effort: max
     subscription: claude
-  pm:
+  ember-omp:
     harness: omp
     model: opencode-go/muse-ember-1.1
     effort: max
     subscription: opencode-go
-
-  free:
+  ember-free:
     harness: opencode
     model: opencode/muse-ember-1.1-free
     effort: max
@@ -24,35 +23,12 @@ aliases:
         model: opencode-go/muse-ember-1.1
         effort: max
         subscription: opencode-go
-  digest: { alias: free }
-  intent: { alias: free }
-  # Stopped-task settler alias (flow stopped-task-settler.alias); resolves to the free legs.
-  stopped-task-settler: { alias: free }
-
-  # The agy agent advertises effort-less ids; helium xhigh is selected by the
-  # model id the agent accepts (`gemini-helium`), no effort option exists.
-  # Its file tools and acpx client fs stay cwd-only; shell fallback under
-  # --approve-all reaches the task/outcome paths (config/acpx-verify.md).
-  implementer:
-    harness: agy
-    model: gemini-helium
-    subscription: agy
-    fallbacks:
-      - harness: omp
-        model: anthropic/claude-sonnet-5-6
-        effort: high
-        subscription: claude
-      - harness: omp
-        model: opencode-go/deepseek-v4.1-flash
-        effort: max
-        subscription: opencode-go
-  implementer-b: { alias: pm }
-  researcher:
+  deepseek-omp:
     harness: omp
-    model: opencode-go/muse-ember-1.1
+    model: opencode-go/deepseek-v4.1-flash
     effort: max
     subscription: opencode-go
-  reviewer:
+  deepseek-free:
     harness: opencode
     model: opencode/deepseek-v4.1-flash-free
     effort: max
@@ -66,41 +42,64 @@ aliases:
         model: opencode-go/deepseek-v4.1-flash
         effort: max
         subscription: opencode-go
-  qa:
-    harness: omp
-    model: opencode-go/deepseek-v4.1-flash
-    effort: max
-    subscription: opencode-go
-  codereviewer:
-    harness: omp
-    model: opencode-go/deepseek-v4.1-flash
-    effort: max
-    subscription: opencode-go
-  plan-reviewer:
-    harness: omp
-    model: "@altslow"
-  steward:
-    harness: omp
-    model: opencode-go/muse-ember-1.1
-    effort: max
-    subscription: opencode-go
-  pack-preparer: { alias: pm }
-
-  plan-checker:
-    harness: omp
-    model: opencode-go/deepseek-v4.1-flash
-    effort: max
-    subscription: opencode-go
-  assess:
-    harness: omp
-    model: opencode-go/muse-ember-1.1
-    effort: max
-    subscription: opencode-go
-  escalation:
+  astra-with-opus-fallback:
     harness: codex
-    model: gpt-6.2-sol
-    effort: high
+    model: gpt-6.3-astra
+    effort: xhigh
     subscription: codex
+    fallbacks:
+      - harness: omp
+        model: openai-codex/gpt-6.3-astra
+        effort: xhigh
+        subscription: codex
+      - harness: omp
+        model: anthropic/claude-opus-5-6
+        effort: xhigh
+        subscription: claude
+
+  pm: { alias: ember-omp }
+  architect: { alias: opus-max-omp }
+
+  digest: { alias: ember-free }
+  intent: { alias: ember-free }
+  stopped-task-settler: { alias: ember-free }
+
+  implementer:
+    harness: agy
+    model: gemini-helium
+    subscription: agy
+    fallbacks:
+      #      - harness: omp
+      #        model: anthropic/claude-sonnet-5-6
+      #        effort: high
+      #        subscription: claude
+      - harness: omp
+        model: opencode-go/deepseek-v4.1-flash
+        effort: max
+        subscription: opencode-go
+
+  implementer-b: { alias: deepseek-omp }
+  researcher: { alias: ember-omp }
+  reviewer: { alias: deepseek-free }
+  qa: { alias: ember-free }
+
+  codereviewer: { alias: astra-with-opus-fallback }
+
+  plan-reviewer: { alias: astra-with-opus-fallback }
+
+  steward: { alias: ember-free }
+
+  pack-preparer: { alias: ember-omp }
+
+  plan-checker: { alias: astra-with-opus-fallback }
+
+  assess: { alias: ember-free }
+
+  escalation:
+    harness: omp
+    model: anthropic/claude-sonnet-5-6
+    effort: high
+    subscription: claude
 
 # Prices come from the harness or OpenRouter's model list (cached locally);
 # nothing is hardcoded here. OpenRouter spells point releases with a dot (5.6)
@@ -120,11 +119,11 @@ priceIds:
 semaphores:
   - { name: all-turns, max: 4 }
   - { name: agy, max: 2 }
-  - { name: opencode-go-free, max: 2 }
+  - { name: opencode-go-free, max: 1 }
   - { name: opencode-go, max: 5 }
   - { name: opencode-harness-go, max: 2 }
   - { name: claude, max: 2 }
-  - { name: codex, max: 1 }
+  - { name: codex, max: 4 }
 
 limits:
   overallSemaphore: all-turns

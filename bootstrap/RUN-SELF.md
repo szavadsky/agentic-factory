@@ -1,6 +1,6 @@
 # How to run factory for self improvement
 
-Campaign (stages, decision rules, pitfalls): `SELF-IMPROVE.md`. Intent: `INTENT.md`.
+Operator runbook (role, triage, incidents, pitfalls): `plugins/self-improve/skills/run-self-improve/SKILL.md`. Intent: `INTENT.md`.
 
 The factory runs from a source checkout of this repo, on this repo, one iteration per
 launch. The commands below share these variables:
@@ -42,11 +42,12 @@ queue (`skills/run-factory/leases.md`); `status` shows what holds and what waits
 ## Rotate the next launch
 
 The shipped rotation policy is `plugins/self-improve/config/rotation-policy.yaml`; point
-`POLICY` at a machine-local copy to change it. The journal is `bootstrap/LOG.md`.
+`POLICY` at a machine-local copy to change it. The journal is the machine-local `.factory/rotation-journal.md`.
 
 ```bash
 POLICY=$REPO/plugins/self-improve/config/rotation-policy.yaml
-JOURNAL=$REPO/bootstrap/LOG.md
+JOURNAL=$REPO/.factory/rotation-journal.md
+touch "$JOURNAL"
 bun "$BIN" rotate list --policy $POLICY --run-config $RUN --repo $REPO
 bun "$BIN" rotate propose --policy $POLICY --run-config $RUN --journal $JOURNAL
 bun "$BIN" rotate render --policy $POLICY --run-config $RUN --journal $JOURNAL --out $REPO/bootstrap/run/self-next.yaml --probe
@@ -98,8 +99,7 @@ it here.
 1. Read `$REPO/.factory/artifacts/$GOAL/iterations/N/summary.md` (outcome, parks, metrics).
 2. Open a pull request from `factory/$GOAL` to `main` and fix what CI finds; the launch
    itself ran only the fast suite.
-3. Journal in `bootstrap/LOG.md`.
-4. Bring the merged `main` into `factory/$GOAL`, then relaunch (above).
+3. Bring the merged `main` into `factory/$GOAL`, then relaunch (above).
 
 ## Steering
 

@@ -130,7 +130,6 @@ describe("factory prompts --dry-run", () => {
       expect(render(result.out, name)).toContain("CUSTOM-LAUNCH-FOLDER");
     }
     for (const name of [
-      "bootstrap-assignment",
       "digest-steer",
       "gate-last-call",
       "goal-change-note",

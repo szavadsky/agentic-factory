@@ -31,8 +31,6 @@ const ALLOWLIST: Record<string, string> = {
     "LSP protocol shapes: imported only by the frontmatter entrypoint, never by production code",
   "src/cli/commands/promote.ts":
     "bootstrap entrypoint scripts/promote.ts runs from the tree, not imported by production",
-  "src/cli/commands/bootstrap-dispatch.ts":
-    "bootstrap entrypoint scripts/bootstrap-dispatch.ts runs from the tree, not imported by production",
   "src/cli/commands/shakedown.ts":
     "bootstrap entrypoints scripts/shakedown-*.ts run from the tree, not imported by production",
   "src/core/os/window-observer-types.ts":

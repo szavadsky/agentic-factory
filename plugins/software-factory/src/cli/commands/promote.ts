@@ -41,7 +41,6 @@ const PROMOTE_TREE_PATHS: readonly string[] = [
   ".gitignore",
   "bootstrap/run",
   "bootstrap/promote.sh",
-  "bootstrap/dispatch.sh",
   "bootstrap/shakedown",
   "plugins/self-improve",
   "plugins/software-factory",

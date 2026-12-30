@@ -169,7 +169,6 @@ const SAMPLES_BY_LEVEL = {
     last_call: "false",
     max_rounds: "3",
     model: "dry-run-model",
-    name: "dry-run",
     pending_merges:
       "- repo `demo` (repo root `/repos/demo`): worktree `/wt/demo`, branch `factory-task/demo`, merge head `0000000`, conflicts: `clash.txt`",
     pending_signal: "dry-run pending_signal",
