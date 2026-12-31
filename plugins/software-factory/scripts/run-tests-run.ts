@@ -212,7 +212,10 @@ export async function runTimeoutRetry(
   options: RetryRunOptions,
 ): Promise<RetryRunResult> {
   removeFileSync(options.reportPath);
-  const budgetMs = retryBudgetMsFor(options.remainingMs);
+  const budgetMs = retryBudgetMsFor(
+    options.remainingMs,
+    options.expectedAttemptMs,
+  );
   const retryBudgetSec = budgetMs / 1000;
   const result = await runBunTest(
     {

@@ -40,6 +40,10 @@ function nonNegativeOr(value: number | undefined, fallback: number): number {
     : fallback;
 }
 
+function clampSlowdown(hostSlowdown: number): number {
+  return Number.isFinite(hostSlowdown) && hostSlowdown >= 1 ? hostSlowdown : 1;
+}
+
 function baseDurationMs(
   file: string,
   durations: TestDurations,
@@ -53,8 +57,26 @@ function baseDurationMs(
   ) {
     return { ms: unknownDefaultMs, recorded: false };
   }
-  const slowdown = Math.max(1, record.hostSlowdown);
-  return { ms: record.durationMs / slowdown, recorded: true };
+  return {
+    ms: record.durationMs / clampSlowdown(record.hostSlowdown),
+    recorded: true,
+  };
+}
+
+/**
+ * Expected duration (ms) of one test file under `hostSlowdown`, normalized
+ * from its recorded slowdown or falling back to `unknownDefaultMs`.
+ */
+export function expectedFileDurationMs(
+  file: string,
+  durations: TestDurations,
+  hostSlowdown: number,
+  unknownDefaultMs: number = UNKNOWN_TEST_DEFAULT_MS,
+): number {
+  const fallback = positiveOr(unknownDefaultMs, UNKNOWN_TEST_DEFAULT_MS);
+  return (
+    baseDurationMs(file, durations, fallback).ms * clampSlowdown(hostSlowdown)
+  );
 }
 
 /**

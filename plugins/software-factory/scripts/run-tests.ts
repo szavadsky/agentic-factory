@@ -7,9 +7,11 @@
  *
  * Re-run policy: Only timed-out cases are repeated, keyed by file and case
  * name, up to `FACTORY_TIMEOUT_ATTEMPTS` attempts per case (default 3,
- * counting the first), bounded and never past the run's wall
- * (`scripts/run-tests-wall.ts`). A sweep that uses up a gate's wall ends as
- * the gate's timeout, which the kernel reruns alone. Assertion failures and
+ * counting the first), drawing from the remaining computed run budget and
+ * bounded per file by the expected time of the retried case(s)
+ * (`scripts/run-tests-wall.ts`). A run cut by its limit exits with
+ * `RUN_TIMEOUT_EXIT_CODE` (124) without reporting a red test, so the kernel
+ * treats it as a timeout and reruns it alone. Assertion failures and
  * crashes are not repeated. Retries merge by case: a green attempt replaces
  * only its timed-out cases while leaving the other cases from the earlier
  * run, and a case timed out in an earlier attempt and green in a later one is
@@ -57,7 +59,7 @@
  */
 import fs from "node:fs";
 import path from "node:path";
-import { failedFiles, failedTests } from "../src/core/checks/junit.js";
+import { failedFiles } from "../src/core/checks/junit.js";
 import { removeFileSync } from "../src/core/fs-retry.js";
 import {
   type HostSpeedMeasurement,
@@ -67,6 +69,7 @@ import type { LeaseLostError } from "../src/core/lease-store-errors.js";
 import { hostOs } from "../src/core/os/index.js";
 import {
   beginRunWait,
+  RUN_TIMEOUT_EXIT_CODE,
   RUN_WAITS_PATH_ENV,
   type RunBudget,
   startRunWaitMeter,
@@ -74,6 +77,7 @@ import {
 import { stampScratchOwner } from "../src/core/scratch-owner.js";
 import { SeamCleanupUnresolvedError } from "../src/core/seam-processes.js";
 import { TIMING_CONCERNS_PATH_ENV } from "../src/core/test-durations.js";
+import type { TestDurations } from "../src/core/test-durations-types.js";
 import { listTestFiles, omitSkipped } from "../src/core/test-suites.js";
 import { errorMessage } from "../src/core/text.js";
 import { skippedTestFiles } from "../src/kernel/cicd-skip.js";
@@ -96,10 +100,11 @@ import {
 } from "./run-tests-gate-refusal.js";
 import { createRunnerHostSpeed } from "./run-tests-host-speed.js";
 import {
+  finalizeRunReport,
   isTestFileArg,
+  logFailedTests,
   printRunBudget,
   recordRunDurations,
-  recordRunFlowDurations,
   resolveRunWall,
 } from "./run-tests-limit.js";
 import { retryTimedOutCases } from "./run-tests-retry.js";
@@ -121,11 +126,7 @@ import {
   recordSettlementFailure,
 } from "./run-tests-settlement.js";
 import { awaitGateKill } from "./run-tests-wall.js";
-import {
-  checkSuiteReport,
-  formatSkippedOnlyFiles,
-  timedOutCases,
-} from "./suite-report.js";
+import { checkSuiteReport, timedOutCases } from "./suite-report.js";
 import { loadQuarantine, quarantinedFiles } from "./test-quarantine.js";
 
 /** Scratch dir for this run, created after the lease and removed on exit. */
@@ -314,8 +315,13 @@ try {
   const sweepHostSpeed = currentHostSpeed;
   let runBudget: RunBudget;
   let wallSec: number;
+  let durations: TestDurations;
   try {
-    ({ budget: runBudget, wallSec } = resolveRunWall({
+    ({
+      budget: runBudget,
+      wallSec,
+      durations,
+    } = resolveRunWall({
       packageDir,
       cwd: process.cwd(),
       forwarded,
@@ -386,6 +392,7 @@ try {
           timingsPath,
           limitMs: runBudget.limitMs,
           activeMs: () => active.activeMs(),
+          durations,
           waitsPath,
           wallSec,
           signal: abortController.signal,
@@ -438,36 +445,24 @@ try {
     fs.mkdirSync(path.dirname(resolved), { recursive: true });
     fs.writeFileSync(resolved, `${JSON.stringify(conditions)}\n`);
   }
-  const finalCheck = checkSuiteReport({
-    reportPath: junitPath,
-    ...(expectedFiles !== undefined ? { selected: expectedFiles } : {}),
-    ...(suiteName !== undefined ? { requireExecuted: true } : {}),
-    base: reportBase,
-    label: reportLabel,
-    reportRel: junitRel,
-  });
-  if (!finalCheck.ok) {
-    console.error(finalCheck.message);
-    failed = true;
-  } else if (finalCheck.skippedOnly) {
-    console.error(formatSkippedOnlyFiles(reportLabel, finalCheck.skippedOnly));
-  }
-  const report = finalCheck.report;
-  if (report) {
-    recordRunFlowDurations({
-      cwd: process.cwd(),
-      report,
+  let report: ReturnType<typeof checkSuiteReport>["report"];
+  if (cut) {
+    // Drop any pre-retry JUnit report so a cut run never reads as a red test.
+    if (declaredJunit) removeFileSync(junitPath);
+  } else {
+    ({ failed, report } = finalizeRunReport({
+      reportPath: junitPath,
+      expectedFiles,
+      requireExecuted: suiteName !== undefined,
       reportBase,
+      reportLabel,
+      reportRel: junitRel,
+      cwd: process.cwd(),
       hostSlowdown: sweepHostSpeed.slowdown,
       concernsPath: timingConcernsPath,
+      failed,
       env: process.env,
-    });
-  }
-  if (
-    report?.suiteFailed ||
-    report?.cases.some((test) => test.status === "fail")
-  ) {
-    failed = true;
+    }));
   }
   reportRunWall({
     activeMs: active.activeMs(),
@@ -477,16 +472,12 @@ try {
     timingsPath,
     workers: WORKERS,
   });
-  if (failed) {
-    for (const test of failedTests(report)) {
-      console.error(test);
-    }
-  }
+  if (failed && !cut) logFailedTests(report);
   removeScratch();
   if (cut) await awaitGateKill();
   if (leaseLost !== undefined)
     failRunGateLeaseLost(gateLeaseRequest, leaseLost, gateRefusalPath);
-  process.exit(failed || interrupted ? 1 : 0);
+  process.exit(cut ? RUN_TIMEOUT_EXIT_CODE : failed || interrupted ? 1 : 0);
 } catch (error) {
   removeScratch();
   if (error instanceof SeamCleanupUnresolvedError) {

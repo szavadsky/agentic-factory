@@ -16,7 +16,7 @@ import {
   type RunBudget,
 } from "../src/core/run-budget.js";
 import { computeSuiteLimit, type SuiteLimit } from "../src/core/suite-limit.js";
-import type { ParsedJunit } from "../src/core/checks/junit.js";
+import { failedTests, type ParsedJunit } from "../src/core/checks/junit.js";
 import {
   emptyTestDurations,
   formatFlowSlowdownConcern,
@@ -27,12 +27,17 @@ import {
   writeTimingConcerns,
   type FlowSlowdownConcern,
   type FlowTimingObservation,
+  type TestDurations,
 } from "../src/core/test-durations.js";
 import { listTestFiles } from "../src/core/test-suites.js";
 import { walkFiles } from "../src/core/files.js";
 import { positiveSecEnv } from "./run-tests-env.js";
 import { GATE_DEADLINE_ENV } from "../src/kernel/gates-deadline.js";
-import { normalizeReportFile } from "./suite-report.js";
+import {
+  checkSuiteReport,
+  formatSkippedOnlyFiles,
+  normalizeReportFile,
+} from "./suite-report.js";
 
 /** Whether one path argument names a test file bun can run. */
 export function isTestFileArg(arg: string): boolean {
@@ -87,6 +92,8 @@ export interface ResolvedRunWall {
   budget: RunBudget;
   /** Effective wall in seconds from this point on (never below 0.001). */
   wallSec: number;
+  /** Persisted test durations loaded for computing the limit and retry bounds. */
+  durations: TestDurations;
 }
 
 /**
@@ -138,17 +145,17 @@ export function resolveRunWall(options: {
 }): ResolvedRunWall {
   const env = options.env ?? process.env;
   const handed = readRunBudgetEnv(env);
+  let durations = emptyTestDurations();
+  const storePath = resolveTestDurationsPath(options.cwd, env);
+  try {
+    durations = readTestDurations(storePath);
+  } catch (error) {
+    console.error(
+      `tests gate: duration history unreadable (${storePath}): ${errorMessage(error)}; counting selected tests unknown`,
+    );
+  }
   let budget = handed;
   if (budget === undefined) {
-    let durations = emptyTestDurations();
-    const storePath = resolveTestDurationsPath(options.cwd, env);
-    try {
-      durations = readTestDurations(storePath);
-    } catch (error) {
-      console.error(
-        `tests gate: duration history unreadable (${storePath}): ${errorMessage(error)}; counting selected tests unknown`,
-      );
-    }
     const limit: SuiteLimit = computeSuiteLimit({
       tests: testsForBudget({
         packageDir: options.packageDir,
@@ -169,7 +176,7 @@ export function resolveRunWall(options: {
   }
   if (handed !== undefined) {
     const wallSec = budget.limitMs / 1000;
-    return { budget, wallSec };
+    return { budget, wallSec, durations };
   }
   const wallSec = remainingSuiteTimeoutSec(
     budget.limitMs / 1000,
@@ -182,7 +189,7 @@ export function resolveRunWall(options: {
       budget = capBudget(budget, deadlineCapMs, "gateDeadlineCap");
     }
   }
-  return { budget, wallSec };
+  return { budget, wallSec, durations };
 }
 
 /** Prints the run limit and its parts as the run budget line. */
@@ -261,5 +268,68 @@ export function recordRunFlowDurations(options: {
       `tests gate: could not record e2e flow durations: ${errorMessage(error)}`,
     );
     return [];
+  }
+}
+
+/**
+ * Checks the final JUnit report, records passing e2e flow durations, and logs
+ * any failing cases when `failed` is set. Returns the updated failed flag.
+ */
+export function finalizeRunReport(options: {
+  reportPath: string;
+  expectedFiles: readonly string[] | undefined;
+  requireExecuted: boolean;
+  reportBase: string;
+  reportLabel: string;
+  reportRel: string;
+  cwd: string;
+  hostSlowdown: number;
+  concernsPath: string | undefined;
+  failed: boolean;
+  env?: NodeJS.ProcessEnv;
+}): { failed: boolean; report: ParsedJunit | undefined } {
+  let failed = options.failed;
+  const finalCheck = checkSuiteReport({
+    reportPath: options.reportPath,
+    ...(options.expectedFiles !== undefined
+      ? { selected: options.expectedFiles }
+      : {}),
+    ...(options.requireExecuted ? { requireExecuted: true } : {}),
+    base: options.reportBase,
+    label: options.reportLabel,
+    reportRel: options.reportRel,
+  });
+  if (!finalCheck.ok) {
+    console.error(finalCheck.message);
+    failed = true;
+  } else if (finalCheck.skippedOnly) {
+    console.error(
+      formatSkippedOnlyFiles(options.reportLabel, finalCheck.skippedOnly),
+    );
+  }
+  const report = finalCheck.report;
+  if (report) {
+    recordRunFlowDurations({
+      cwd: options.cwd,
+      report,
+      reportBase: options.reportBase,
+      hostSlowdown: options.hostSlowdown,
+      concernsPath: options.concernsPath,
+      env: options.env,
+    });
+  }
+  if (
+    report?.suiteFailed ||
+    report?.cases.some((test) => test.status === "fail")
+  ) {
+    failed = true;
+  }
+  return { failed, report };
+}
+
+/** Prints each failed test case from the final report to stderr. */
+export function logFailedTests(report: ParsedJunit | undefined): void {
+  for (const test of failedTests(report)) {
+    console.error(test);
   }
 }

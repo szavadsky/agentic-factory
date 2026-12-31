@@ -10,7 +10,11 @@ import { LEASE_PRIORITY_ENV } from "../core/lease-priority.js";
 import { hostOs } from "../core/os/index.js";
 import type { HostPlatform } from "../core/os/types.js";
 import { runProcess } from "../core/proc.js";
-import { RUN_WAITS_PATH_ENV, runWaitsMs } from "../core/run-budget.js";
+import {
+  RUN_TIMEOUT_EXIT_CODE,
+  RUN_WAITS_PATH_ENV,
+  runWaitsMs,
+} from "../core/run-budget.js";
 import {
   confirmationDeadline,
   deadlineExpired,
@@ -397,7 +401,7 @@ async function runFocusedTests(
       return { error: `${kind} concern re-run was aborted${cleanupSuffix}` };
     const infraError = runnerInfrastructureError(kind, label, result, deadline);
     if (infraError) return infraError;
-    if (result.timedOut) {
+    if (result.timedOut || result.code === RUN_TIMEOUT_EXIT_CODE) {
       if (
         kind === "too-slow" &&
         activeDurationMs > deadline.boundMs &&

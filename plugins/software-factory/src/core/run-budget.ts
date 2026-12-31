@@ -29,6 +29,9 @@ export const RUN_BUDGET_ENV = "FACTORY_RUN_BUDGET";
 /** Environment variable naming the shared JSONL wait-event log for a run. */
 export const RUN_WAITS_PATH_ENV = "FACTORY_RUN_WAITS_PATH";
 
+/** Exit code a runner emits when cut by its active-time limit, distinct from a red test (1). */
+export const RUN_TIMEOUT_EXIT_CODE = 124;
+
 /** A duration in milliseconds shown in seconds with four significant digits. */
 export function formatDurationSec(ms: number): string {
   return `${Number((ms / 1000).toPrecision(4))}s`;
