@@ -5,6 +5,7 @@
 import type { Harness, ModelRef, SessionRef } from "../harness/types.js";
 import { aliasTiers } from "./alias-tiers.js";
 import { reloadConfigsIfChanged } from "./config-reload.js";
+import { isFaultDown, probeFaultTarget } from "./fault-policy.js";
 import type { ResolvedTier, TurnTarget } from "./flow-types.js";
 import { poolExhausted } from "./quota-pools.js";
 import { resolveRoleAlias } from "./role-alias.js";
@@ -117,6 +118,15 @@ export function noLiveTierCause(
   if (probing.length > 0 && !anyPoolExhausted) {
     const tiers = probing.map((tier) => `${tier.harness.id}/${tier.model.id}`);
     return `alias "${aliasName}" has no live tier: recovery probe in flight (${tiers.join(", ")})`;
+  }
+  const down = chain.filter(
+    (tier) =>
+      isFaultDown(runtime, "turn", tierKey(tier)) ||
+      isFaultDown(runtime, "probe", probeFaultTarget(tier.harness, tier.model)),
+  );
+  if (down.length > 0 && !anyPoolExhausted) {
+    const tiers = down.map((tier) => `${tier.harness.id}/${tier.model.id}`);
+    return `alias "${aliasName}" has no live tier: marked down (${tiers.join(", ")})`;
   }
   const pools = [...new Set(chain.map((tier) => tierPoolKey(tier)))].map(
     (pool) => {

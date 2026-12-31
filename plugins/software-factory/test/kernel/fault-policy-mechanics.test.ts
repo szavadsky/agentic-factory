@@ -10,6 +10,7 @@ import {
   faultRetryDelayMs,
   finishFaultConsult,
   isFaultDown,
+  markEmptyDeliveryLegDown,
   markFaultDown,
   probeFaultTarget,
   recordEmptyDelivery,
@@ -19,7 +20,7 @@ import {
 } from "../../src/kernel/fault-policy.js";
 import { infraPath } from "../../src/kernel/infra.js";
 import { retryPreflightAuthProbes } from "../../src/kernel/preflight-fault-retry.js";
-import { tierKey } from "../../src/kernel/tier-latch.js";
+import { tierFailed, tierKey } from "../../src/kernel/tier-latch.js";
 import {
   cleanupFlowRepo,
   makeRuntime,
@@ -198,20 +199,63 @@ describe("fault policy mechanics", () => {
       const fake = new FakeHarness({ id: "fake" });
       const runtime = await makeRuntime(repo, goal, { fake });
       const leg = { harness: fake, model: { id: "m1" } };
-      expect(recordEmptyDelivery(runtime, leg, "a")).toMatchObject({
-        count: 1,
-        replaced: false,
-      });
-      expect(recordEmptyDelivery(runtime, leg, "b")).toMatchObject({
+      expect(recordEmptyDelivery(runtime, leg, "a")).toBe(1);
+      expect(recordEmptyDelivery(runtime, leg, "a")).toBe(1);
+      expect(recordEmptyDelivery(runtime, leg, "b")).toBe(2);
+      clearEmptyDelivery(runtime, leg);
+      expect(recordEmptyDelivery(runtime, leg, "c")).toBe(1);
+      expect(warn).not.toHaveBeenCalled();
+    } finally {
+      warn.mockRestore();
+      cleanupFlowRepo(repo);
+    }
+  });
+
+  it("separates empty-delivery counting from replacing and marking down", async () => {
+    const { repo, goal } = setupFlowRepo({});
+    const warn = spyOn(logger, "warn").mockImplementation(() => {});
+    try {
+      const fake = new FakeHarness({ id: "fake" });
+      const runtime = await makeRuntime(repo, goal, { fake });
+      const last = { harness: fake, model: { id: "last" } };
+      const first = { harness: fake, model: { id: "first" } };
+
+      expect(recordEmptyDelivery(runtime, last, "a")).toBe(1);
+      expect(recordEmptyDelivery(runtime, last, "b")).toBe(2);
+      expect(markEmptyDeliveryLegDown(runtime, last, 2, false)).toEqual({
         count: 2,
         replaced: false,
+        notified: false,
       });
-      clearEmptyDelivery(runtime, leg);
-      expect(recordEmptyDelivery(runtime, leg, "c")).toMatchObject({
-        count: 1,
-        replaced: false,
-      });
+      expect(recordEmptyDelivery(runtime, last, "c")).toBe(3);
+      // Counting alone never latches, marks down, or warns.
+      expect(tierFailed(runtime, last)).toBe(false);
+      expect(isFaultDown(runtime, "turn", tierKey(last))).toBe(false);
       expect(warn).not.toHaveBeenCalled();
+
+      // Marking down with no next leg does not latch or claim replacement.
+      expect(markEmptyDeliveryLegDown(runtime, last, 3, false)).toEqual({
+        count: 3,
+        replaced: false,
+        notified: true,
+      });
+      expect(tierFailed(runtime, last)).toBe(false);
+      expect(isFaultDown(runtime, "turn", tierKey(last))).toBe(true);
+      const lastMsg = String(warn.mock.calls.at(-1)?.[0] ?? "");
+      expect(lastMsg).toContain("no next leg");
+      expect(lastMsg).not.toContain("replaced by next leg");
+
+      // Marking down with a next leg both latches and reports replacement.
+      expect(markEmptyDeliveryLegDown(runtime, first, 3, true)).toEqual({
+        count: 3,
+        replaced: true,
+        notified: true,
+      });
+      expect(tierFailed(runtime, first)).toBe(true);
+      expect(isFaultDown(runtime, "turn", tierKey(first))).toBe(true);
+      expect(String(warn.mock.calls.at(-1)?.[0] ?? "")).toContain(
+        "replaced by next leg",
+      );
     } finally {
       warn.mockRestore();
       cleanupFlowRepo(repo);
