@@ -5,48 +5,24 @@ import type { CheckResult } from "../../core/checks/types.js";
 import { resolveLeasePriority } from "../../core/lease-priority.js";
 import { makeCause } from "../cause.js";
 import { clearFaultTarget, setupFaultTarget } from "../fault-policy.js";
+import { advisoryChecks, newGateFailures, stampAttribution } from "../gates.js";
 import {
-  advisoryChecks,
-  newGateFailures,
-  runGates,
-  stampAttribution,
-} from "../gates.js";
-import { markInfraGates, recoverDiskFullChecks } from "../infra-gates.js";
-import { fastTierOnly } from "../slow-fast.js";
+  judgeTree,
+  judgedChecks,
+  judgedGates,
+  judgedReusedSource,
+} from "../gate-tree.js";
+import { recoverDiskFullChecks } from "../infra-gates.js";
+import { fastTierGates, fastTierOnly } from "../slow-fast.js";
 import { rerunGateSubset } from "../infra-rerun.js";
 import { adjudicateInfraChecks } from "../infra-verdict.js";
 import { taskArchitect } from "../tasks.js";
 import { finishChecks, finishWithInfraError, startChecks } from "../record.js";
 import type { Cause, KernelRuntime, StepRecord, TaskFile } from "../types.js";
 import { mergeTreeTuple, removeMergeScratches } from "../worktree.js";
-import { failMerge, judgedChecks } from "./merge.js";
+import { failMerge } from "./merge.js";
 import type { MergeChecksOutcome, MergePlan } from "./types.js";
 import { isInfraCheck } from "../gate-predicates.js";
-
-/** The recorded green run for this tree, when the merge may reuse it. */
-function judgedMergeChecks(
-  records: StepRecord[],
-  slug: string,
-  mergedTree: string,
-  preexisting: ReadonlySet<string>,
-):
-  | {
-      checks: CheckResult[];
-      skipCause?: Cause;
-      testRuntimesFrom?: number;
-    }
-  | undefined {
-  const judged = judgedChecks(records, slug, mergedTree, preexisting);
-  if (!judged) return undefined;
-  return {
-    checks: [...(judged.checks ?? [])],
-    testRuntimesFrom: judged.seq,
-    skipCause: makeCause(
-      "note",
-      `skipped merge-checks: merged tree equals checked tree ${mergedTree}`,
-    ),
-  };
-}
 
 /** The red merge's cause: the new gates it names. */
 function mergeRedCause(red: CheckResult[]): Cause {
@@ -70,6 +46,7 @@ async function settleMergeChecks(
   gateCwd: string,
   mergedTree: string,
   preexisting: ReadonlySet<string>,
+  records: readonly StepRecord[],
   scratchSlot: number,
   leasePriority: number,
   mergeNotes?: readonly string[],
@@ -85,23 +62,35 @@ async function settleMergeChecks(
   let adjudicated: Awaited<ReturnType<typeof adjudicateInfraChecks>>;
   let record: StepRecord;
   try {
-    ran = await runGates(runtime, gateCwd, {
-      ...fastTierOnly(runtime),
-      owner: task.slug,
-      leasePriority,
-    });
-    markInfraGates(ran);
+    ran = judgedChecks(
+      await judgeTree({
+        env: runtime,
+        cwd: gateCwd,
+        tree: mergedTree,
+        ...fastTierOnly(runtime),
+        owner: task.slug,
+        leasePriority,
+        reuse: "green",
+        preexisting,
+        records,
+      }),
+    );
     const recovered = await recoverDiskFullChecks(
       runtime,
       gateCwd,
       ran,
-      (targets) =>
-        runGates(runtime, gateCwd, {
-          ...fastTierOnly(runtime),
-          only: targets,
-          owner: task.slug,
-          leasePriority,
-        }),
+      async (targets) =>
+        judgedChecks(
+          await judgeTree({
+            env: runtime,
+            cwd: gateCwd,
+            tree: mergedTree,
+            only: targets,
+            owner: task.slug,
+            leasePriority,
+            reuse: "none",
+          }),
+        ),
     );
     ran = recovered.checks;
     if (recovered.ownerOnly) {
@@ -192,8 +181,24 @@ export async function mergeChecks(
   const priority = resolveLeasePriority(leasePriority);
   const scratchByRepo = new Map(landing.scratches);
   const mergedTree = await mergeTreeTuple(runtime, scratchByRepo);
-  const judged = judgedMergeChecks(records, task.slug, mergedTree, preexisting);
-  if (judged) return { kind: "ok", ...judged };
+  const gates = fastTierGates(runtime);
+  if (gates.length > 0) {
+    const judged = judgedGates(gates, records, mergedTree, {
+      reuse: "green",
+      preexisting,
+    });
+    if (judged.length === gates.length) {
+      return {
+        kind: "ok",
+        checks: judgedChecks(judged),
+        testRuntimesFrom: judgedReusedSource(judged)!.seq,
+        skipCause: makeCause(
+          "note",
+          `skipped merge-checks: merged tree equals checked tree ${mergedTree}`,
+        ),
+      };
+    }
+  }
   for (const scratch of landing.scratches.values()) {
     const setup = await ensureWorktreeSetup({
       commands: runtime.configs.repo.setup,
@@ -220,6 +225,7 @@ export async function mergeChecks(
     landing.gateCwd,
     mergedTree,
     preexisting,
+    records,
     landing.scratchSlot,
     priority,
     landing.mergeNotes,

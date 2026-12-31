@@ -4,29 +4,19 @@ import { ensureWorktreeSetup } from "../core/checks/setup.js";
 import type { CheckResult } from "../core/checks/types.js";
 import { fingerprintText } from "../core/fingerprint.js";
 import { git } from "../core/git/exec.js";
-import { LEASE_WAIT_TIMEOUT_EXIT_CODE } from "../core/lease-store.js";
 import type { HostPlatform } from "../core/os/types.js";
-import type { ProcessResult } from "../core/proc.js";
-import type { RunBudget } from "../core/run-budget-types.js";
-import { errorMessage } from "../core/text.js";
 import { resetBaselineWorktree } from "./baseline-reuse.js";
+import { capGateOutput, reapGateProcesses } from "./gates.js";
+import { judgeTree, judgedChecks } from "./gate-tree.js";
 import { gateLoadOf } from "./gate-load.js";
-import {
-  capGateOutput,
-  type GateInfra,
-  gateOsForPlatform,
-  gateRunWallSec,
-  reapGateProcesses,
-  runDeclaredGate,
-} from "./gates.js";
-import { gateStartCause } from "./gates-normalise.js";
 import { isDiskFullGate } from "./infra-gates.js";
-import { semaphoresFor } from "./semaphores.js";
-import { configuredSemaphoreLease } from "./semaphore-leases.js";
-import { gateLeaseRequest } from "./gate-lease-request.js";
-import { GateLeaseWaitError } from "./gate-lease-wait-error.js";
 import { MERGE_LEASE_PRIORITY } from "./next.js";
-import type { ConfigBundle, GateConfig } from "./types.js";
+import type {
+  ArtifactStore,
+  ConfigBundle,
+  GateConfig,
+  StepRecord,
+} from "./types.js";
 
 /** A check that could not run; `checkBase` refuses to record it as red. */
 function infra(
@@ -48,43 +38,33 @@ function infra(
       kind: "infra",
       cause,
       ...gateLoadOf(details),
-    } satisfies GateInfra,
+    },
   };
 }
 
-/** A gate's check; a timeout or unstartable command is infra, not a red tree. */
-function gateCheck(
-  gate: GateConfig,
-  res: ProcessResult,
-  check: CheckResult,
-  platform?: HostPlatform,
-  runBudget?: RunBudget,
-): CheckResult {
-  if (res.timedOut) {
-    return infra(
-      gate.id,
-      `timed out after ${Number(gateRunWallSec(gate, platform, runBudget).toPrecision(4))}s`,
-      check.output,
-      check.details,
-    );
-  }
-  if (res.code === LEASE_WAIT_TIMEOUT_EXIT_CODE) {
-    return infra(gate.id, "lease wait timed out", check.output, check.details);
-  }
-  // 126/127 means the command itself could not start: an environment failure,
-  // not a verdict on the tree under test.
-  if (res.code === 126 || res.code === 127) {
-    return infra(
-      gate.id,
-      `could not run: ${gateStartCause(res.stderr, res.code)}`,
-      check.output,
-      check.details,
-    );
-  }
+/** A baseline gate's check; a timeout or unstartable command is infra, not a red tree. */
+function gateCheck(gate: GateConfig, check: CheckResult): CheckResult {
+  if (check.ok) return check;
   if (isDiskFullGate(check)) {
     return infra(
       gate.id,
       `disk full: ${check.summary}`,
+      check.output,
+      check.details,
+    );
+  }
+  const details =
+    typeof check.details === "object" && check.details !== null
+      ? (check.details as { kind?: unknown; cause?: unknown })
+      : undefined;
+  if (
+    details?.kind === "infra" &&
+    typeof details.cause === "string" &&
+    /^exit 12[67]/.test(check.summary)
+  ) {
+    return infra(
+      gate.id,
+      `could not run: ${details.cause}`,
       check.output,
       check.details,
     );
@@ -98,18 +78,15 @@ export async function runBaseGates(
   repoRoot: string,
   dir: string,
   commit: string,
+  store: ArtifactStore,
   mergeFrom?: string,
   platform?: HostPlatform,
   signal?: AbortSignal,
+  tree?: string,
+  records?: readonly StepRecord[],
 ): Promise<CheckResult[]> {
   if (gates.length === 0 && configs.repo.setup.length === 0) return [];
   const root = path.resolve(repoRoot);
-  const semaphores = semaphoresFor(configs);
-  const gateLease = {
-    declaredIn: configs.files?.repo,
-    resolve: (name: string) =>
-      configuredSemaphoreLease(name, configs, repoRoot),
-  };
   const ready = await resetBaselineWorktree(root, dir, commit);
   if (!ready.ok) {
     return [
@@ -144,34 +121,25 @@ export async function runBaseGates(
     if (setup && !setup.ok) {
       return [infra("setup", setup.error ?? "setup failed")];
     }
-    const checks: CheckResult[] = [];
-    for (const gate of gates) {
-      try {
-        const run = await runDeclaredGate(
-          dir,
-          gate,
-          semaphores,
-          signal,
-          undefined,
-          gateOsForPlatform(platform),
-          undefined,
-          gateLeaseRequest(configs, repoRoot, gate.id) ?? gateLease,
-          MERGE_LEASE_PRIORITY,
-        );
-        // An aborted command says nothing about the base; record no verdict.
-        if (signal?.aborted) throw new AcquireAborted();
-        checks.push(
-          gateCheck(gate, run.res, run.check, platform, run.runBudget),
-        );
-      } catch (err) {
-        if (err instanceof GateLeaseWaitError) {
-          checks.push(infra(gate.id, errorMessage(err)));
-          continue;
-        }
-        throw err;
-      }
-    }
-    return checks;
+    const key =
+      tree ??
+      (mergeFrom ? (await git(dir, ["write-tree"])).stdout.trim() : commit);
+    const judged = await judgeTree({
+      env: { configs, paths: { repoRoot: root }, store },
+      cwd: dir,
+      tree: key,
+      gates,
+      reuse: "any",
+      records,
+      skips: false,
+      platform,
+      signal,
+      leasePriority: MERGE_LEASE_PRIORITY,
+      mapCheck: (gate, check) => gateCheck(gate, check),
+    });
+    // An aborted command says nothing about the base; record no verdict.
+    if (signal?.aborted) throw new AcquireAborted();
+    return judgedChecks(judged);
   } finally {
     await reapGateProcesses(dir);
     // The worktree stays for the next baseline's setup reuse.

@@ -37,7 +37,7 @@ import {
   recordGateFlips,
   resolveGateLedgerIdentities,
 } from "./gate-identity-ledger.js";
-import { runGates } from "./gates.js";
+import { judgeTree, judgedChecks } from "./gate-tree.js";
 import { resolveGates } from "./infra.js";
 import { REPAIR_LEASE_PRIORITY } from "./next.js";
 import { scriptMeta } from "./record.js";
@@ -409,11 +409,16 @@ export async function runDeclaredTestsGate(
   );
   if (newPre.length === 0) return LEDGER_DEDUPED_RECOVERY;
   const startedAt = performance.now();
-  const checks = await runGates(runtime, worktree, {
-    only: new Set([gate.id]),
-    platform: opts.platform,
-    leasePriority: REPAIR_LEASE_PRIORITY,
-  });
+  const checks = judgedChecks(
+    await judgeTree({
+      env: runtime,
+      cwd: worktree,
+      only: new Set([gate.id]),
+      platform: opts.platform,
+      leasePriority: REPAIR_LEASE_PRIORITY,
+      reuse: "none",
+    }),
+  );
   const elapsedMs = performance.now() - startedAt;
   const infra = checks.find(
     (check) => isInfraCheck(check) || isCleanupUnresolved(check),

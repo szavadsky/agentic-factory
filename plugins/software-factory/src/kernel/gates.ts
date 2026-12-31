@@ -17,7 +17,6 @@ import { runGateHolding } from "./gate-alone.js";
 import {
   GATE_TIMEOUT_SEC,
   gateOsForPlatform,
-  gateRunWallSec,
   gateTimeoutSec,
   removeGateEnvDirs,
   runGateCommand,
@@ -63,6 +62,7 @@ import {
 import type {
   DeclaredGateRun,
   FindingSource,
+  GateEnv,
   GateLeaseOptions,
   GateOs,
   SemaphoreLimits,
@@ -73,7 +73,7 @@ import {
   configuredSemaphoreLease,
   scopeFromDeclaredIn,
 } from "./semaphore-leases.js";
-import type { GateConfig, KernelRuntime } from "./types.js";
+import type { GateConfig } from "./types.js";
 
 export { reapGateProcesses } from "../core/seam-processes.js";
 export { capGateOutput, GATE_OUTPUT_CAP } from "./gates-normalise.js";
@@ -82,8 +82,7 @@ export {
   gateSignatureKey,
   gateSignatures,
 } from "./gates-signatures.js";
-export type { GateInfra } from "./gates-types.js";
-export { GATE_TIMEOUT_SEC, gateOsForPlatform, gateRunWallSec, gateTimeoutSec };
+export { GATE_TIMEOUT_SEC, gateOsForPlatform, gateTimeoutSec };
 
 /**
  * Runs one gate holding the semaphores it declares, so a live turn naming the
@@ -296,17 +295,23 @@ async function runGateUnheld(
 }
 
 /**
- * Runs the repo-config and discovered gates in `cwd`. Gates are commands, not
- * the v2 check pipeline: kernel-0 only needs a red/green signal and the output
- * a fix turn must read. `only` re-runs a subset after a red run. Runs in
- * different worktrees of one repo wait only on the semaphores a gate declares;
- * gates naming none run in parallel.
+ * Execution layer of `judgeTree`: runs the repo-config and discovered gates in
+ * `cwd`. Gates are commands, not the v2 check pipeline: kernel-0 only needs a
+ * red/green signal and the output a fix turn must read. `only` re-runs a subset
+ * after a red run, `gates` overrides the declared list, and `skips: false` runs
+ * without the CI/CD skip list (baseline). Runs in different worktrees of one
+ * repo wait only on the semaphores a gate declares; gates naming none run in
+ * parallel.
  */
 export async function runGates(
-  runtime: KernelRuntime,
+  runtime: GateEnv,
   cwd: string,
   opts: {
     only?: ReadonlySet<string>;
+    /** Explicit gates to run instead of resolving the launch's declared gates. */
+    gates?: readonly GateConfig[];
+    /** Set false to run without the CI/CD skip list (baseline). */
+    skips?: boolean;
     /** Absent reads the launch's, whose abort then throws AcquireAborted. */
     signal?: AbortSignal;
     /** The task the gates run for: its own CI/CD skip entries stay off. */
@@ -322,11 +327,20 @@ export async function runGates(
   const signal = opts.signal ?? runtime.signals?.signal;
   const results: CheckResult[] = [];
   const only = opts.only;
-  const declared = resolveGates(
-    runtime.store.goalDir,
-    configs.repo.gates,
-    runtime.infraHandling?.advisoryGates,
-  );
+  const declared =
+    opts.gates ??
+    resolveGates(
+      runtime.store.goalDir,
+      configs.repo.gates,
+      runtime.infraHandling?.advisoryGates,
+    );
+  const skipEnv =
+    opts.skips !== false
+      ? {
+          [SKIP_TESTS_ENV]: skipListPath(runtime.store.goalDir),
+          ...(opts.owner ? { [SKIP_EXCEPT_ENV]: opts.owner } : {}),
+        }
+      : {};
   const gates =
     only === undefined
       ? declared
@@ -348,10 +362,7 @@ export async function runGates(
         gate,
         semaphores,
         signal,
-        {
-          [SKIP_TESTS_ENV]: skipListPath(runtime.store.goalDir),
-          ...(opts.owner ? { [SKIP_EXCEPT_ENV]: opts.owner } : {}),
-        },
+        skipEnv,
         gateOsForPlatform(opts.platform),
         undefined,
         leaseOptions,

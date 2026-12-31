@@ -366,10 +366,10 @@ function registerGateFlakeReRunPart5(): void {
       expect(runs(red)).toBe(2);
       expect(runs(green)).toBe(1);
 
-      // A red tree re-runs its gates; only the flake retry is spent once.
+      // A red tree re-runs only its red gate; the green verdict is shared and the flake retry is spent once.
       await driveAction(runtime, file, { kind: "checks", slug: "a" });
       expect(runs(red)).toBe(3);
-      expect(runs(green)).toBe(2);
+      expect(runs(green)).toBe(1);
 
       const ensured = await ensureTaskWorktree(runtime, file);
       expect(ensured.error).toBeUndefined();
@@ -379,7 +379,7 @@ function registerGateFlakeReRunPart5(): void {
       // A new tree re-runs all gates and re-arms the red flake retry.
       await driveAction(runtime, file, { kind: "checks", slug: "a" });
       expect(runs(red)).toBe(5);
-      expect(runs(green)).toBe(3);
+      expect(runs(green)).toBe(2);
 
       const records = await runtime.store.listRecords();
       const checks = records.filter(

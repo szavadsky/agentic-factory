@@ -57,12 +57,18 @@ export function fastGates<T extends Pick<GateConfig, "tier">>(
   return gates.filter((gate) => gate.tier !== "slow");
 }
 
+/** The resolved fast-tier gates for this launch (untiered is fast). */
+export function fastTierGates(runtime: KernelRuntime): GateConfig[] {
+  return fastGates(
+    resolveGates(runtime.store.goalDir, runtime.configs.repo.gates),
+  );
+}
+
 /** `runGates` options selecting only the fast tier. */
 export function fastTierOnly(runtime: KernelRuntime): {
   only: ReadonlySet<string>;
 } {
-  const gates = resolveGates(runtime.store.goalDir, runtime.configs.repo.gates);
-  return { only: new Set(fastGates(gates).map((gate) => gate.id)) };
+  return { only: new Set(fastTierGates(runtime).map((gate) => gate.id)) };
 }
 
 /**

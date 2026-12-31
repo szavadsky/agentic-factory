@@ -21,8 +21,13 @@ import {
   evaluateTesterChecks,
   type GateFailureIdentity,
 } from "./gate-identity-ledger.js";
-import { judgedTesterChecks } from "./gate-tree.js";
-import { reapGateProcesses, runGates } from "./gates.js";
+import {
+  judgeTree,
+  judgedChecks,
+  judgedReused,
+  judgedReusedSource,
+} from "./gate-tree.js";
+import { reapGateProcesses } from "./gates.js";
 import { postSteer } from "./mailbox.js";
 import { TESTER_LEASE_PRIORITY } from "./next.js";
 import { KERNEL_TURN_STEPS } from "./outcome.js";
@@ -245,19 +250,18 @@ async function runTester(
     head = prepared.head;
     tree = prepared.tree;
     await runTesterSetup(runtime, prepared.dirs);
-    const judged =
-      slowIds.size === 0
-        ? undefined
-        : judgedTesterChecks(await runtime.store.listRecords(), tree, slowIds);
-    if (judged?.checks) {
-      checks = judged.checks;
-      reusedFrom = judged.seq;
-    } else {
-      checks = await runGates(runtime, scratch, {
+    if (slowIds.size > 0) {
+      const judged = await judgeTree({
+        env: runtime,
+        cwd: scratch,
+        tree,
         only: slowIds,
         leasePriority: TESTER_LEASE_PRIORITY,
         signal,
+        reuse: "green",
       });
+      checks = judgedChecks(judged);
+      if (judgedReused(judged)) reusedFrom = judgedReusedSource(judged)?.seq;
     }
     if (slowPrompt !== undefined && !signal.aborted)
       agentConcerns = await runTesterTurn(runtime, signal, {

@@ -13,7 +13,8 @@ import {
 import { cutPreexisting } from "../../src/kernel/cut-gates.js";
 import type { GateIdentityLedger } from "../../src/kernel/gate-identity-ledger-types.js";
 import { reconcileGateLedger } from "../../src/kernel/gate-identity-ledger-reconcile.js";
-import { judgedTree } from "../../src/kernel/gate-tree.js";
+import { gateDefinition } from "../../src/kernel/gate-definition.js";
+import { judgedGates } from "../../src/kernel/gate-tree.js";
 import {
   capGateOutput,
   GATE_OUTPUT_CAP,
@@ -183,7 +184,19 @@ describe("gate identity replay on the same evidence", () => {
   });
 
   it("rechecks tree verdicts carrying incomplete evidence instead of reusing them", () => {
-    const legacy = legacyCheck("unit", "error: old line");
+    const gate = { id: "unit", command: "unit" };
+    const definition = gateDefinition(gate);
+    const withDefinition = (check: CheckResult): CheckResult => ({
+      ...check,
+      details: {
+        ...(typeof check.details === "object" && check.details !== null
+          ? (check.details as Record<string, unknown>)
+          : {}),
+        gateDefinition: definition,
+      },
+    });
+
+    const legacy = withDefinition(legacyCheck("unit", "error: old line"));
     const incompleteRecord = script(2, {
       step: "checks",
       slug: "alpha",
@@ -191,12 +204,13 @@ describe("gate identity replay on the same evidence", () => {
       ok: false,
       checks: [legacy],
     });
-    const tailMatches = new Set(gateFailureIdentities(legacy));
     expect(
-      judgedTree([incompleteRecord], "tree-legacy", tailMatches),
-    ).toBeUndefined();
+      judgedGates([gate], [incompleteRecord], "tree-legacy", { reuse: "any" }),
+    ).toEqual([]);
 
-    const complete = streamCheck("unit", BASE_ROOT, paddedLog(BASE_ROOT));
+    const complete = withDefinition(
+      streamCheck("unit", BASE_ROOT, paddedLog(BASE_ROOT)),
+    );
     const completeRecord = script(3, {
       step: "checks",
       slug: "alpha",
@@ -204,9 +218,10 @@ describe("gate identity replay on the same evidence", () => {
       ok: false,
       checks: [complete],
     });
-    const inherited = new Set(gateFailureIdentities(complete));
     expect(
-      judgedTree([completeRecord], "tree-complete", inherited)?.record,
+      judgedGates([gate], [completeRecord], "tree-complete", {
+        reuse: "any",
+      })[0]?.reusedFrom,
     ).toBe(completeRecord);
   });
 

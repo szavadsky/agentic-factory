@@ -8,6 +8,7 @@ import type { InfraCause } from "../harness/types.js";
 import type { ProcessResult } from "../core/proc.js";
 import { LEASE_WAIT_TIMEOUT_EXIT_CODE } from "../core/lease-store.js";
 import { handleDiskFullFault, isDiskFullText } from "./owner-only-faults.js";
+import { isMissingDependencyCheck } from "./gate-predicates.js";
 import type { OwnerOnlyFault } from "./owner-only-faults-types.js";
 import type { KernelRuntime } from "./types.js";
 
@@ -96,8 +97,9 @@ export function isDiskFullGate(check: {
 
 /**
  * Infra gate evidence the kernel itself owns: the gate's own wall timeout,
- * the shell's cannot-execute codes, and unambiguous full-disk errors. Other
- * gate output is not evidence — a failing task may print anything.
+ * the shell's cannot-execute codes, missing installed packages, and
+ * unambiguous full-disk errors. Other gate output is not evidence — a failing
+ * task may print anything.
  */
 function isInfraGate(check: {
   ok: boolean;
@@ -116,10 +118,11 @@ function isInfraGate(check: {
     (check.details as { kind?: unknown }).kind === "infra"
   )
     return true;
+  if (isMissingDependencyCheck(check)) return true;
   return false;
 }
 
-/** Stamps timed-out, unstartable and full-disk gates as infra before adjudication or finish. */
+/** Stamps timed-out, unstartable, missing-dependency and full-disk gates as infra before adjudication or finish. */
 export function markInfraGates(checks: CheckResult[]): void {
   for (const check of checks) {
     if (!check.ok && isInfraGate(check)) {

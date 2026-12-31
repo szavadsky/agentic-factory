@@ -12,7 +12,8 @@ import {
   fakeTurnIdentity,
   fakeTurnResult,
 } from "../../src/harness/fake/index.js";
-import { judgedTesterChecks } from "../../src/kernel/gate-tree.js";
+import { gateDefinition } from "../../src/kernel/gate-definition.js";
+import { judgedGates } from "../../src/kernel/gate-tree.js";
 import { runGates } from "../../src/kernel/gates.js";
 import type { KernelRuntime, StepRecord } from "../../src/kernel/types.js";
 import { withLeaseDb } from "../helpers/lease-process.js";
@@ -374,48 +375,75 @@ describe("slow gate queued on a semaphore when the launch drains", () => {
 });
 
 describe("tester verdict reuse", () => {
+  const gate = { id: "e2e", command: "true", tier: "slow" as const };
+  const slowGate = (id: string) => ({
+    id,
+    command: "true",
+    tier: "slow" as const,
+  });
+  const check = (ok: boolean) => ({
+    name: "e2e",
+    ok,
+    summary: ok ? "pass" : "exit 1",
+    output: "",
+    fingerprint: "",
+    details: { gateDefinition: gateDefinition(gate) },
+  });
   const tester = (patch: Partial<StepRecord>): StepRecord =>
     ({
       seq: 1,
       step: "tester",
       actor: "script",
       tree: "T",
+      endedAt: new Date(1).toISOString(),
       ok: true,
-      checks: [{ name: "e2e" }],
+      checks: [check(true)],
       ...patch,
     }) as unknown as StepRecord;
-  const slow = new Set(["e2e"]);
 
   it("reuses a green record on the same tree and gate set", () => {
     const record = tester({});
-    expect(judgedTesterChecks([record], "T", slow)).toBe(record);
+    expect(
+      judgedGates([gate], [record], "T", { reuse: "green" }).map(
+        (entry) => entry.reusedFrom,
+      ),
+    ).toEqual([record]);
   });
 
   it("does not reuse a record judged on another tree", () => {
     expect(
-      judgedTesterChecks([tester({ tree: "other" })], "T", slow),
-    ).toBeUndefined();
+      judgedGates([gate], [tester({ tree: "other" })], "T", { reuse: "green" }),
+    ).toEqual([]);
   });
 
   it("does not reuse a red or skipped record", () => {
     expect(
-      judgedTesterChecks([tester({ ok: false })], "T", slow),
-    ).toBeUndefined();
+      judgedGates(
+        [gate],
+        [tester({ ok: false, checks: [check(false)] })],
+        "T",
+        {
+          reuse: "green",
+        },
+      ),
+    ).toEqual([]);
     expect(
-      judgedTesterChecks([tester({ skipped: true })], "T", slow),
-    ).toBeUndefined();
+      judgedGates([gate], [tester({ skipped: true })], "T", { reuse: "green" }),
+    ).toEqual([]);
   });
 
   it("does not reuse a verdict that predates a newly added slow gate", () => {
     expect(
-      judgedTesterChecks([tester({})], "T", new Set(["e2e", "perf"])),
-    ).toBeUndefined();
+      judgedGates([slowGate("e2e"), slowGate("perf")], [tester({})], "T", {
+        reuse: "green",
+      }).map((entry) => entry.gate),
+    ).toEqual(["e2e"]);
   });
 
   it("does not reuse a verdict whose slow gate was renamed", () => {
     expect(
-      judgedTesterChecks([tester({})], "T", new Set(["perf"])),
-    ).toBeUndefined();
+      judgedGates([slowGate("perf")], [tester({})], "T", { reuse: "green" }),
+    ).toEqual([]);
   });
 
   it.skipIf(process.platform === "win32")(

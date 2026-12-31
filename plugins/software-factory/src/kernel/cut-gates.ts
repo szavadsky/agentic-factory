@@ -6,36 +6,34 @@
  * upstream. Two tasks cut from one goal head share the one judged run.
  */
 
-import fs from "node:fs";
-import path from "node:path";
 import { ensureWorktreeSetup } from "../core/checks/setup.js";
 import type { CheckResult } from "../core/checks/types.js";
-import { removeTreeSync } from "../core/fs-retry.js";
 import { git } from "../core/git/exec.js";
 import { preexistingRed } from "./baseline-state.js";
 import { makeCause } from "./cause.js";
 import { devCicdGateCatalog } from "./dev-cicd-gates.js";
+import { materializeCutTree, removeCutScratch } from "./cut-scratch.js";
 import { recordGoalGateRun } from "./gate-identity-ledger.js";
-import { CUT_GATES_STEP, judgedTree } from "./gate-tree.js";
-import { runGates } from "./gates.js";
-import { markInfraGates } from "./infra-gates.js";
+import {
+  CUT_GATES_STEP,
+  judgeTree,
+  judgedChecks,
+  judgedFreshChecks,
+  judgedGates,
+  judgedReusedSource,
+} from "./gate-tree.js";
 import { finishChecks, finishWithInfraError, startChecks } from "./record.js";
-import { fastTierOnly } from "./slow-fast.js";
+import { fastTierGates } from "./slow-fast.js";
 import type {
   Cause,
-  GoalPaths,
+  GateConfig,
   KernelRuntime,
   StepRecord,
   TaskFile,
 } from "./types.js";
 import {
-  addWorktree,
-  cutScratchPath,
-  cutScratchRoot,
   type EnsuredWorktree,
   ensuredHeadTreeTuple,
-  removeWorktree,
-  repoFor,
   taskTreeTuple,
   taskWorktreesRoot,
 } from "./worktree.js";
@@ -123,12 +121,6 @@ async function recordNoBaselineCut(
   });
 }
 
-function cutRepoPaths(runtime: KernelRuntime): readonly GoalPaths[] {
-  return runtime.repoPaths && runtime.repoPaths.length > 0
-    ? runtime.repoPaths
-    : [runtime.paths];
-}
-
 function cutRepos(
   runtime: KernelRuntime,
   ensured: EnsuredWorktree,
@@ -197,79 +189,6 @@ async function resolveCutTreeTuple(
   return { tree: trees.join(":"), commits: commits.join(":") };
 }
 
-interface CutScratch {
-  root: string;
-  dirs: string[];
-  repos: { paths: GoalPaths; dir: string }[];
-}
-
-async function removeCutScratch(
-  runtime: KernelRuntime,
-  root: string,
-  repos: readonly { paths: GoalPaths; dir: string }[],
-): Promise<void> {
-  for (const entry of repos) {
-    await removeWorktree(
-      repoFor(runtime, entry.paths),
-      entry.paths.repoRoot,
-      entry.dir,
-    );
-  }
-  removeTreeSync(root);
-}
-
-/**
- * Checks out the recorded per-repo tree tuple in detached scratch worktrees,
- * one per repo. A temporary commit carries the tree so each worktree opens
- * clean with that exact content even after the task branch moved past it.
- */
-async function materializeCutTree(
-  runtime: KernelRuntime,
-  task: TaskFile,
-  treeTuple: string,
-): Promise<CutScratch> {
-  const repoPaths = cutRepoPaths(runtime);
-  const trees = treeTuple.split(":");
-  if (trees.length !== repoPaths.length) {
-    throw new Error(
-      `recorded cut tree ${treeTuple} names ${trees.length} repo(s), expected ${repoPaths.length}`,
-    );
-  }
-  const base = cutScratchRoot(runtime);
-  fs.mkdirSync(base, { recursive: true });
-  const root = fs.mkdtempSync(path.join(base, `${task.slug}-`));
-  const created: { paths: GoalPaths; dir: string }[] = [];
-  try {
-    for (const [index, paths] of repoPaths.entries()) {
-      const tree = trees[index]!;
-      const commit = (
-        await git(paths.repoRoot, [
-          "commit-tree",
-          tree,
-          "-m",
-          `factory cut recheck ${tree}`,
-        ])
-      ).stdout.trim();
-      const dir = cutScratchPath(runtime, paths, root);
-      if (dir === root) removeTreeSync(root);
-      fs.mkdirSync(path.dirname(dir), { recursive: true });
-      const repo = repoFor(runtime, paths);
-      await repo.writeLock.runExclusive(() =>
-        addWorktree(paths.repoRoot, dir, { detach: commit }, { quiet: true }),
-      );
-      created.push({ paths, dir });
-    }
-  } catch (err) {
-    await removeCutScratch(runtime, root, created);
-    throw err;
-  }
-  return {
-    root,
-    dirs: created.map((entry) => entry.dir),
-    repos: created,
-  };
-}
-
 async function recordFreshCut(
   runtime: KernelRuntime,
   task: TaskFile,
@@ -301,15 +220,19 @@ async function recordFreshCut(
         );
       }
     }
-    const checks =
+    const judged =
       opts.only.size === 0
         ? []
-        : await runGates(runtime, opts.gateCwd, {
+        : await judgeTree({
+            env: runtime,
+            cwd: opts.gateCwd,
+            tree: opts.tree,
             only: opts.only,
             owner: task.slug,
             leasePriority: opts.leasePriority,
+            reuse: opts.cause ? "none" : "any",
           });
-    markInfraGates(checks);
+    const checks = judgedChecks(judged);
     const record = await finishChecks(turn, checks, {
       preexisting: NO_PREEXISTING,
       tree: opts.tree,
@@ -318,7 +241,7 @@ async function recordFreshCut(
     // Record the reds once, linked upstream: an already-open entry keeps its
     // owner and only gains a sighting, so a known failure is counted, not
     // filed again while its repair is pending.
-    await recordGoalGateRun(runtime.store, checks, {
+    await recordGoalGateRun(runtime.store, judgedFreshChecks(judged), {
       source: "baseline",
       ownerId: ensured.startPoint,
       seq: record.seq,
@@ -342,16 +265,27 @@ async function recordFreshCut(
  * must be rechecked: reusing it would either skew identity, force every fix
  * round to re-adjudicate, or leave a host stop as final cut evidence.
  */
-function cutNeedsRecheck(record: StepRecord | undefined): boolean {
-  return (
-    record?.stop?.kind === "infra" ||
-    (record?.checks ?? []).some(
+function cutNeedsRecheck(
+  record: StepRecord | undefined,
+  gates: readonly GateConfig[],
+): boolean {
+  if (record === undefined) return false;
+  if (record.stop?.kind === "infra") return true;
+  if (
+    (record.checks ?? []).some(
       (check) =>
         isInfraCheck(check) ||
         isCleanupUnresolved(check) ||
         isStaleGateCheck(check) ||
         isIncompleteGateEvidence(check),
     )
+  ) {
+    return true;
+  }
+  if (gates.length === 0) return false;
+  return (
+    judgedGates(gates, [record], record.tree ?? "", { reuse: "any" }).length !==
+    gates.length
   );
 }
 
@@ -439,6 +373,7 @@ export async function ensureCutBaseline(
 ): Promise<void> {
   if (runtime.configs.repo.gateBaseline !== true || task.nogit) return;
   const records = await runtime.store.listRecords();
+  const gates = fastTierGates(runtime);
   const existing = records
     .filter(
       (r) =>
@@ -448,7 +383,7 @@ export async function ensureCutBaseline(
         r.endedAt,
     )
     .sort((a, b) => b.seq - a.seq)[0];
-  if (existing && !cutNeedsRecheck(existing)) return;
+  if (existing && !cutNeedsRecheck(existing, gates)) return;
   // The recorded tree is the only provenance a recheck may judge, even after
   // the task branch or goal head has moved past it; the current head is a
   // candidate only for a first cut (no recorded tree).
@@ -462,13 +397,18 @@ export async function ensureCutBaseline(
   if (!candidate) return;
   const causeOpt = candidate.cause ? { cause: candidate.cause } : {};
   if (!candidate.cause) {
-    const judged = judgedTree(records, candidate.tree, NO_PREEXISTING);
-    if (judged) {
-      await recordReusedCut(runtime, task.slug, meta, candidate.tree, judged);
+    const judged = judgedGates(gates, records, candidate.tree, {
+      reuse: "any",
+    });
+    if (judged.length === gates.length && gates.length > 0) {
+      await recordReusedCut(runtime, task.slug, meta, candidate.tree, {
+        record: judgedReusedSource(judged)!,
+        checks: judgedChecks(judged),
+      });
       return;
     }
   }
-  const only = fastTierOnly(runtime).only;
+  const only = new Set(gates.map((gate) => gate.id));
   const taskTree = await taskTreeTuple(runtime, task.slug, ensured.path);
   if (only.size === 0 || candidate.tree === taskTree) {
     if (only.size === 0 && existing === undefined) return;

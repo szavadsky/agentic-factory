@@ -6,12 +6,12 @@ import { removeTreeSync } from "../../src/core/fs-retry.js";
 import { hostOs } from "../../src/core/os/index.js";
 import { reapGateProcesses } from "../../src/core/seam-processes.js";
 import { shellQuote } from "../../src/core/shell-quote.js";
+import { judgedGates } from "../../src/kernel/gate-tree.js";
 import {
-  judgedTaskChecks,
-  judgedTesterChecks,
-} from "../../src/kernel/gate-tree.js";
+  gateDefinition,
+  stampGateDefinition,
+} from "../../src/kernel/gate-definition.js";
 import { newGateFailures, runDeclaredGate } from "../../src/kernel/gates.js";
-import { judgedChecks } from "../../src/kernel/integrate/merge.js";
 import { finishChecks } from "../../src/kernel/record.js";
 import type { RecordEnd, StepRecord } from "../../src/kernel/types.js";
 import { makeTmp } from "../helpers/tmp.js";
@@ -341,20 +341,19 @@ describe("a gate command whose seam settlement read fails", () => {
         expect(ended.ok).toBe(false);
         expect(ended.checks).toEqual([run.check]);
 
-        const record = checksRecord(run.check);
+        const gate = run.check.name === PASS_GATE.id ? PASS_GATE : FAIL_GATE;
+        const record = checksRecord(
+          stampGateDefinition(run.check, gateDefinition(gate)),
+        );
         expect(
-          judgedTaskChecks([record], "a", "tree-cleanup", new Set()),
-        ).toBeUndefined();
+          judgedGates([gate], [record], "tree-cleanup", {
+            reuse: "green",
+            preexisting: new Set(),
+          }),
+        ).toEqual([]);
         expect(
-          judgedChecks([record], "a", "tree-cleanup", new Set()),
-        ).toBeUndefined();
-        expect(
-          judgedTesterChecks(
-            [checksRecord(run.check, "tester")],
-            "tree-cleanup",
-            new Set([run.check.name]),
-          ),
-        ).toBeUndefined();
+          judgedGates([gate], [record], "tree-cleanup", { reuse: "any" }),
+        ).toEqual([]);
 
         const charged = attributedFailures([run.check]);
         expect(charged).toEqual([run.check]);

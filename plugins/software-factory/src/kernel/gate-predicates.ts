@@ -34,6 +34,38 @@ export function isAdvisoryCheck(check: CheckResult): boolean {
   return check.advisory === true;
 }
 
+/** Bun's unresolved dependency diagnostic: environment fault, not a task regression. */
+const MISSING_PACKAGE_ERROR =
+  /^error: Cannot find package (['"])[^'"]+\1 from /m;
+
+/** Whether a check reports Bun being unable to resolve an installed package. */
+export function isMissingDependencyCheck(check: {
+  ok: boolean;
+  output?: string;
+  details?: unknown;
+}): boolean {
+  if (check.ok) return false;
+  const hasError = (value: unknown): boolean =>
+    typeof value === "string" &&
+    MISSING_PACKAGE_ERROR.test(value.replace(ANSI, ""));
+  if (hasError(check.output)) return true;
+  const details = check.details;
+  if (typeof details !== "object" || details === null) return false;
+  const record = details as { evidenceLines?: unknown; findings?: unknown };
+  if (
+    Array.isArray(record.evidenceLines) &&
+    record.evidenceLines.some(hasError)
+  )
+    return true;
+  return (
+    Array.isArray(record.findings) &&
+    record.findings.some((finding) => {
+      if (typeof finding !== "object" || finding === null) return false;
+      return hasError((finding as { message?: unknown }).message);
+    })
+  );
+}
+
 export function isInfraCheck(check: CheckResult): boolean {
   const details = check.details;
   if (typeof details === "object" && details !== null) {
@@ -41,6 +73,7 @@ export function isInfraCheck(check: CheckResult): boolean {
     if (record.verdict === "red") return false;
     if (record.kind === "infra") return true;
   }
+  if (isMissingDependencyCheck(check)) return true;
   // A missing gate runner reports `exit 127` with no details at all (00801),
   // and lease wait timeouts are kernel-owned too: a failing task cannot forge
   // the summary, so the shell's cannot-execute codes and lease wait timeouts

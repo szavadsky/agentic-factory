@@ -7,7 +7,22 @@ import type { Os } from "../core/os/index.js";
 import type { ProcessResult } from "../core/proc.js";
 import type { RunBudget } from "../core/run-budget-types.js";
 import type { GateLeaseRequest } from "./gate-lease-request.js";
+import type { InfraHandlingState } from "./infra-types.js";
 import type { TestRunConditions } from "./run-conditions-types.js";
+import type { DrainController } from "./signals-types.js";
+import type { ConfigBundle, StepRecord } from "./types.js";
+
+/**
+ * The kernel surface a gate reads: configs, paths, records, infra handling and
+ * drain signals.
+ */
+export interface GateEnv {
+  configs: ConfigBundle;
+  paths: { repoRoot: string };
+  store: { goalDir: string; listRecords?: () => Promise<StepRecord[]> };
+  infraHandling?: Pick<InfraHandlingState, "advisoryGates">;
+  signals?: Pick<DrainController, "signal">;
+}
 
 /** Where a gate's findings came from: a report file or the captured stream. */
 export type FindingSource = "report" | "regex" | "log";

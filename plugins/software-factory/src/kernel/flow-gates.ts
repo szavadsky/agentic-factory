@@ -14,12 +14,17 @@ import {
   recordSyncSetupFailure,
 } from "./flow-sync.js";
 import { gateScratchDirs } from "./gate-command.js";
-import { judgedTaskChecks } from "./gate-tree.js";
+import {
+  judgeTree,
+  judgedChecks,
+  judgedReused,
+  judgedReusedSource,
+} from "./gate-tree.js";
 import type { TaskActionResult, TaskGateRun } from "./flow-types.js";
-import { advisoryChecks, newGateFailures, runGates } from "./gates.js";
+import { advisoryChecks, newGateFailures } from "./gates.js";
 import { rerunGateSubset } from "./infra-rerun.js";
 import { adjudicateInfraChecks } from "./infra-verdict.js";
-import { markInfraGates, recoverDiskFullChecks } from "./infra-gates.js";
+import { recoverDiskFullChecks } from "./infra-gates.js";
 import { fastTierOnly } from "./slow-fast.js";
 import {
   appendPark,
@@ -124,27 +129,52 @@ export async function runTaskGates(
       await finishChecks(gate, [], { preexisting, tree });
       return { checks: [] };
     }
-    const reused = judgedTaskChecks(prior, meta.slug, tree, preexisting);
-    let checks = reused
-      ? [...(reused.checks ?? [])]
-      : await runGates(runtime, gateCwd, {
-          ...fastTierOnly(runtime),
-          owner: task.slug,
-          leasePriority: priority,
-        });
-    if (!reused) markInfraGates(checks);
+    const judged = await judgeTree({
+      env: runtime,
+      cwd: gateCwd,
+      tree,
+      ...fastTierOnly(runtime),
+      owner: task.slug,
+      leasePriority: priority,
+      reuse: "green",
+      preexisting,
+      records: prior,
+    });
+    let checks = judgedChecks(judged);
+    const reused = judgedReused(judged)
+      ? judgedReusedSource(judged)
+      : undefined;
+    // A spike's product is its committed report, gated like a repo gate but
+    // never re-run: it reads the commit, which a re-run cannot change. A
+    // `nogit` type delivers outside git, so it has no report to gate.
+    const addSpikeReport = async (): Promise<void> => {
+      if (task.kind !== "spike" || task.nogit) return;
+      const worktrees = await taskRepoWorktrees(runtime, task.slug, worktree);
+      const targets = await Promise.all(
+        worktrees.map(async ({ path }) => ({
+          worktree: path,
+          commit: await headSha(path),
+        })),
+      );
+      checks.push(await checkSpikeReport(targets, task.slug, runtime.prompts));
+    };
     if (!reused) {
       const recovered = await recoverDiskFullChecks(
         runtime,
         gateCwd,
         checks,
-        (targets) =>
-          runGates(runtime, gateCwd, {
-            ...fastTierOnly(runtime),
-            only: targets,
-            owner: task.slug,
-            leasePriority: priority,
-          }),
+        async (targets) =>
+          judgedChecks(
+            await judgeTree({
+              env: runtime,
+              cwd: gateCwd,
+              tree,
+              only: targets,
+              owner: task.slug,
+              leasePriority: priority,
+              reuse: "none",
+            }),
+          ),
       );
       checks = recovered.checks;
       if (recovered.ownerOnly) {
@@ -156,6 +186,7 @@ export async function runTaskGates(
       }
     }
     if (reused) {
+      await addSpikeReport();
       if (task.advisory) checks = advisoryChecks(checks);
       await finishChecks(gate, checks, {
         preexisting,
@@ -175,19 +206,7 @@ export async function runTaskGates(
       tree,
       priority,
     );
-    // A spike's product is its committed report, gated like a repo gate but
-    // never re-run: it reads the commit, which a re-run cannot change. A
-    // `nogit` type delivers outside git, so it has no report to gate.
-    if (task.kind === "spike" && !task.nogit) {
-      const worktrees = await taskRepoWorktrees(runtime, task.slug, worktree);
-      const targets = await Promise.all(
-        worktrees.map(async ({ path }) => ({
-          worktree: path,
-          commit: await headSha(path),
-        })),
-      );
-      checks.push(await checkSpikeReport(targets, task.slug, runtime.prompts));
-    }
+    await addSpikeReport();
     if (task.advisory) checks = advisoryChecks(checks);
     const adjudicated = await adjudicateInfraChecks(
       runtime,
