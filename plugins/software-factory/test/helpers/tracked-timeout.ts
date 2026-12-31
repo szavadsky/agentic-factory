@@ -17,6 +17,7 @@ import type {
   TurnRequest,
   TurnResult,
 } from "../../src/harness/types.js";
+import { scaledWaitMs } from "./host-latency.js";
 import { ownedState, seamEnv } from "./process.js";
 
 const HOST_OS_MODULE = pathToFileURL(
@@ -146,7 +147,7 @@ export function signalOwned(
 /** Polls the host until `pid` reports a start token or the bound expires. */
 export async function waitForStartToken(
   pid: number,
-  timeoutMs = 5_000,
+  timeoutMs = scaledWaitMs(5_000),
 ): Promise<string> {
   const deadline = Date.now() + timeoutMs;
   for (;;) {
@@ -335,7 +336,8 @@ export class TrackedTimeoutHarness implements Harness {
     exitPromise: Promise<void>,
     identityFile: string,
   ): Promise<OwnedProcess> {
-    const deadline = Date.now() + WORKER_STARTUP_MS;
+    const startupMs = scaledWaitMs(WORKER_STARTUP_MS);
+    const deadline = Date.now() + startupMs;
     let leaderGone = false;
     void exitPromise.then(
       () => {
@@ -367,7 +369,7 @@ export class TrackedTimeoutHarness implements Harness {
       }
       if (Date.now() >= deadline) {
         throw new Error(
-          `timeout fixture: worker startup failed: no identity recorded within ${WORKER_STARTUP_MS}ms`,
+          `timeout fixture: worker startup failed: no identity recorded within ${startupMs}ms`,
         );
       }
       await Bun.sleep(10);
@@ -445,7 +447,7 @@ export class TrackedTimeoutHarness implements Harness {
     target: OwnedProcess,
     label: string,
   ): Promise<void> {
-    const deadline = Date.now() + REAP_DEADLINE_MS;
+    const deadline = Date.now() + scaledWaitMs(REAP_DEADLINE_MS);
     for (;;) {
       const state = targetState(target);
       if (state === "dead" || state === "replaced") return;

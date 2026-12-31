@@ -5,6 +5,7 @@ import path from "node:path";
 import { removeTreeSync } from "../../src/core/fs-retry.js";
 import { closeHarnessChild } from "../../src/harness/exit.js";
 import type { HarnessExitHandle } from "../../src/harness/types.js";
+import { scaledWaitMs } from "../helpers/host-latency.js";
 import { waitDead, waitForPids } from "../helpers/process.js";
 import { makeTmp } from "../helpers/tmp.js";
 
@@ -56,7 +57,7 @@ async function killSurvivor(dir: string): Promise<void> {
 }
 
 async function removeDir(dir: string): Promise<void> {
-  const deadline = Date.now() + 2000;
+  const deadline = Date.now() + scaledWaitMs(2_000);
   while (true) {
     try {
       removeTreeSync(dir);

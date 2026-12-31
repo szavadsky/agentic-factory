@@ -8,6 +8,7 @@ import {
   SCRATCH_OWNER_FILE,
   type ScratchOwner,
 } from "../../src/core/scratch-owner.js";
+import { scaledWaitMs } from "./host-latency.js";
 import { waitDead } from "./process.js";
 import { STUB_OWNERS, type StubOwner } from "./stub-owner.js";
 import { makeTmp, makeTmpPath, removeStubTree, tmpBase } from "./tmp.js";
@@ -124,7 +125,7 @@ describe("makeTmpPath", () => {
 
 /** The host's opaque start token for `pid`, polled while it starts. */
 async function startToken(pid: number): Promise<string> {
-  const deadline = Date.now() + 5_000;
+  const deadline = Date.now() + scaledWaitMs(5_000);
   let token = hostOs().processStartTime(pid);
   while (token === undefined && Date.now() < deadline) {
     await Bun.sleep(10);

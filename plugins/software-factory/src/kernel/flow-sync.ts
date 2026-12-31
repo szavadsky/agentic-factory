@@ -86,6 +86,37 @@ export async function branchSyncDue(
 }
 
 /**
+ * Re-runs worktree setup for the task's repo worktrees (optionally limited to
+ * specific manifest indices) whose lockfile fingerprint changed. Clears the
+ * setup fault target when any repo ran setup cleanly; returns the failure
+ * detail, prefixed with the repo name in a multi-repo project, on first error.
+ */
+export async function ensureTaskRepoSetup(
+  runtime: KernelRuntime,
+  slug: string,
+  primaryWorktree: string,
+  only?: ReadonlySet<number>,
+): Promise<string | undefined> {
+  const commands = runtime.configs.repo.setup;
+  if (commands.length === 0) return undefined;
+  if (only && only.size === 0) return undefined;
+  const worktrees = await taskRepoWorktrees(runtime, slug, primaryWorktree);
+  let ranSetup = false;
+  for (const [index, entry] of worktrees.entries()) {
+    if (only && !only.has(index)) continue;
+    const setup = await ensureWorktreeSetup({ commands, cwd: entry.path });
+    if (setup && !setup.ok) {
+      const repoLabel =
+        worktrees.length > 1 ? `${path.basename(entry.paths.repoRoot)}: ` : "";
+      return `${repoLabel}${setup.error ?? "unknown"}`;
+    }
+    if (setup?.ok) ranSetup = true;
+  }
+  if (ranSetup) clearFaultTarget(runtime, "setup", setupFaultTarget(runtime));
+  return undefined;
+}
+
+/**
  * Re-runs worktree setup after branch sync for every non-conflicted repo whose
  * lockfile fingerprint changed. Skipped repos (`conflict` or `refused`) are
  * never installed against conflict markers or broken trees.
@@ -96,27 +127,13 @@ async function ensureSyncedSetup(
   primaryWorktree: string,
   repos: readonly RepoBranchSync[],
 ): Promise<string | undefined> {
-  const commands = runtime.configs.repo.setup;
-  if (commands.length === 0) return undefined;
-  const ready = repos.filter(
-    (entry) => entry.sync.kind === "merged" || entry.sync.kind === "current",
-  );
-  if (ready.length === 0) return undefined;
-  const worktrees = await taskRepoWorktrees(runtime, slug, primaryWorktree);
-  let ranSetup = false;
+  const ready = new Set<number>();
   for (const [index, entry] of repos.entries()) {
-    if (entry.sync.kind !== "merged" && entry.sync.kind !== "current") continue;
-    const wt = worktrees[index]?.path;
-    if (!wt) continue;
-    const setup = await ensureWorktreeSetup({ commands, cwd: wt });
-    if (setup && !setup.ok) {
-      const repoLabel = repos.length > 1 ? `${entry.repo}: ` : "";
-      return `${repoLabel}${setup.error ?? "unknown"}`;
+    if (entry.sync.kind === "merged" || entry.sync.kind === "current") {
+      ready.add(index);
     }
-    if (setup?.ok) ranSetup = true;
   }
-  if (ranSetup) clearFaultTarget(runtime, "setup", setupFaultTarget(runtime));
-  return undefined;
+  return ensureTaskRepoSetup(runtime, slug, primaryWorktree, ready);
 }
 
 /**

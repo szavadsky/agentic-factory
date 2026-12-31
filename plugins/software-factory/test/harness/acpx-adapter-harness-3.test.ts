@@ -219,16 +219,17 @@ function acpxHarnessPromptResultPrecedencePart3(
     const stub = createAcpxStub({ steer: "refuse" });
     try {
       // Three fires must outlast the stub's spawn, or the kill beats its record.
-      const noProgressMs = SPAWN_ALLOWANCE_MS / 2;
+      const noProgressMs = Math.ceil(SPAWN_ALLOWANCE_MS / 2);
+      const abortMs = Math.max(60_000, 4 * noProgressMs);
       const started = Date.now();
       const result = await turnOn(stub, "Say [[mode:hang]]", {
-        timeouts: { responseMs: 0, noProgressMs, abortMs: 60_000 },
+        timeouts: { responseMs: 0, noProgressMs, abortMs },
       });
       const elapsed = Date.now() - started;
       // Several no-progress rounds pass silently, then the third fire ends the
       // turn naming the unprobeable silence.
       expect(elapsed).toBeGreaterThanOrEqual(2 * noProgressMs);
-      expect(elapsed).toBeLessThan(45_000);
+      expect(elapsed).toBeLessThan(abortMs);
       expect(result.stop).toEqual({
         kind: "infra",
         cause: "timeout",

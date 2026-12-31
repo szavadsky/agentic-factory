@@ -7,10 +7,12 @@ import { hostOs } from "../../src/core/os/index.js";
 import { newSeamId } from "../../src/core/seam-marker.js";
 import { trackSeamGroup } from "../../src/core/seam-processes.js";
 import { shellQuote } from "../../src/core/shell-quote.js";
-import { SPAWN_ALLOWANCE_MS } from "./host-latency.js";
+import { scaledWaitMs, spawnAllowanceMs } from "./host-latency.js";
 
-/** Base wait scaled by the host spawn allowance on loaded hosts. */
-const PROCESS_WAIT_MS = 5_000 + SPAWN_ALLOWANCE_MS;
+/** Base wait scaled by measured host speed plus the spawn allowance. */
+function processWaitMs(): number {
+  return scaledWaitMs(5_000) + spawnAllowanceMs();
+}
 
 /** One fixture process proven by its native pid and the host start token. */
 export interface OwnedProcess {
@@ -23,7 +25,7 @@ export type OwnedProcessState = "owned" | "dead" | "replaced" | "unproven";
 /** Polls the host until `pid` has a start token or proves gone. */
 export async function waitForStartToken(
   pid: number,
-  timeoutMs = 5_000,
+  timeoutMs = scaledWaitMs(5_000),
 ): Promise<string> {
   const deadline = Date.now() + timeoutMs;
   for (;;) {
@@ -46,7 +48,7 @@ export async function waitForStartToken(
 /** Reads a native-pid file and captures its live start token. */
 export async function waitForOwnedPid(
   pidFile: string,
-  timeoutMs = 5_000,
+  timeoutMs = scaledWaitMs(5_000),
 ): Promise<OwnedProcess> {
   const deadline = Date.now() + timeoutMs;
   const pid = await waitForPid(pidFile, timeoutMs);
@@ -63,7 +65,7 @@ export async function waitForOwnedPid(
  */
 export async function waitForOwnedIdentity(
   identityFile: string,
-  timeoutMs = 5_000,
+  timeoutMs = scaledWaitMs(5_000),
 ): Promise<OwnedProcess> {
   const deadline = Date.now() + timeoutMs;
   for (;;) {
@@ -142,7 +144,7 @@ function residual(target: OwnedProcess): OwnedResidual | undefined {
  */
 export async function waitOwnedDead(
   targets: readonly OwnedProcess[],
-  timeoutMs = 10_000,
+  timeoutMs = scaledWaitMs(10_000),
 ): Promise<OwnedResidual[]> {
   const deadline = Date.now() + timeoutMs;
   for (;;) {
@@ -179,10 +181,10 @@ export interface NativeSleeperOptions {
  * returns its pid, which is also its group id. A POSIX `sleep` via Git Bash
  * reports an MSYS pid the Windows process table cannot observe, so this
  * uses the native executable instead. The sleeper exits on its own after
- * `lifetimeMs` (default 120_000).
+ * `lifetimeMs` (default scaled 120_000).
  */
 export function spawnNativeSleeper(options: NativeSleeperOptions = {}): number {
-  const lifetimeMs = options.lifetimeMs ?? 120_000;
+  const lifetimeMs = options.lifetimeMs ?? scaledWaitMs(120_000);
   const child = spawn(
     process.execPath,
     ["-e", `setTimeout(() => {}, ${Math.max(0, Math.floor(lifetimeMs))});`],
@@ -208,7 +210,7 @@ export async function spawnObservedSleeper(
 ): Promise<OwnedProcess> {
   const pid = spawnNativeSleeper(options);
   try {
-    const start = await waitForStartToken(pid, 10_000);
+    const start = await waitForStartToken(pid, scaledWaitMs(10_000));
     const target: OwnedProcess = { pid, start };
     if (ownedState(target) !== "owned") {
       throw new Error(`seam fixture: sleeper pid ${pid} is not live`);
@@ -233,11 +235,11 @@ export function detachedCommand(command: string): string {
 
 /**
  * Shell command that starts a shell fixture that records its own native pid
- * (Git Bash winpid on Windows) and stays live for 120s.
+ * (Git Bash winpid on Windows) and stays live for a scaled 120s.
  */
 export function seamWorkerCommand(identityFile: string, cwd?: string): string {
   const prefix = cwd !== undefined ? `cd ${shellQuote(cwd)}; ` : "";
-  const inner = `${prefix}${shellNativePidCommand(identityFile)}; sleep 120`;
+  const inner = `${prefix}${shellNativePidCommand(identityFile)}; sleep ${Math.ceil(scaledWaitMs(120_000) / 1000)}`;
   return `sh -c ${shellQuote(inner)}`;
 }
 
@@ -258,12 +260,14 @@ export async function spawnOwnedLiveSeam(dir: string): Promise<OwnedLiveSeam> {
   const pid = spawnNativeSleeper({
     cwd: dir,
     env: seamEnv(seamId),
-    lifetimeMs: 120_000,
   });
   const release = trackSeamGroup(dir, pid, seamId);
   let target: OwnedProcess | undefined;
   try {
-    target = { pid, start: await waitForStartToken(pid, 10_000) };
+    target = {
+      pid,
+      start: await waitForStartToken(pid, scaledWaitMs(10_000)),
+    };
     if (ownedState(target) !== "owned") {
       throw new Error(
         `seam fixture: live seam worker pid ${target.pid} is not live`,
@@ -306,7 +310,7 @@ export function readPids(file: string): number[] {
  */
 export async function waitDead(
   pids: number[],
-  timeoutMs = PROCESS_WAIT_MS,
+  timeoutMs = processWaitMs(),
 ): Promise<number[]> {
   const deadline = Date.now() + timeoutMs;
   let alive = pids.filter((pid) => isAlive(pid));
@@ -320,7 +324,7 @@ export async function waitDead(
 /** Waits for a fake worker to record its first lingering pid. */
 export async function waitForPids(
   file: string,
-  timeoutMs = 30_000 + SPAWN_ALLOWANCE_MS,
+  timeoutMs = scaledWaitMs(30_000) + spawnAllowanceMs(),
 ): Promise<number[]> {
   const deadline = Date.now() + timeoutMs;
   while (Date.now() < deadline) {
@@ -334,7 +338,7 @@ export async function waitForPids(
 /** Waits for a fake worker to record a single pid in `pidFile`. */
 export async function waitForPid(
   pidFile: string,
-  timeoutMs = 30_000 + SPAWN_ALLOWANCE_MS,
+  timeoutMs = scaledWaitMs(30_000) + spawnAllowanceMs(),
 ): Promise<number> {
   const [pid] = await waitForPids(pidFile, timeoutMs);
   if (pid === undefined) {
@@ -392,12 +396,12 @@ export function spawnLiveSeam(dir: string): {
 
 /**
  * Polls `check` until it holds; throws naming `label` after `timeoutMs`
- * (default five seconds).
+ * (defaults to a five-second base scaled by measured host speed).
  */
 export async function waitForCondition(
   check: () => boolean,
   label: string,
-  timeoutMs = PROCESS_WAIT_MS,
+  timeoutMs = processWaitMs(),
 ): Promise<void> {
   const deadline = Date.now() + timeoutMs;
   while (Date.now() < deadline) {

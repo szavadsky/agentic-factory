@@ -19,6 +19,7 @@ import {
 } from "../../src/kernel/launch-setup.js";
 import type { LaunchSetup } from "../../src/kernel/launch-setup-types.js";
 import type { RunGoalOptions } from "../../src/kernel/launch-types.js";
+import { scaledWaitMs } from "../helpers/host-latency.js";
 import {
   killPids,
   waitDead,
@@ -38,7 +39,7 @@ const NO_SEAM = process.platform === "win32";
 // A freshly spawned bun process has to boot, import the TS sources and write
 // its pid file before the helper can see it; on cold or loaded machines that
 // routinely outlasts the helper's 5s default, so budget far more time.
-const LAUNCH_STARTUP_MS = 20_000;
+const LAUNCH_STARTUP_MS = scaledWaitMs(20_000);
 
 function spawnSleepGroup(cwd?: string, marker?: string): number {
   const child = spawn("sleep", ["30"], {
@@ -56,7 +57,7 @@ function spawnSleepGroup(cwd?: string, marker?: string): number {
 
 /** Waits until the host reports each pid's marker; exec can trail spawn. */
 async function waitForMarkers(pids: number[]): Promise<void> {
-  const deadline = Date.now() + 5_000;
+  const deadline = Date.now() + scaledWaitMs(5_000);
   while (Date.now() < deadline) {
     const table = hostOs().processes() ?? [];
     if (pids.every((pid) => table.find((p) => p.pid === pid)?.seam)) return;
