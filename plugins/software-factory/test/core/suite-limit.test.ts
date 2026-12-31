@@ -1,6 +1,7 @@
 import { describe, expect, it } from "bun:test";
 import {
   computeSuiteLimit,
+  expectedFileDurationMs,
   REPEAT_ROOM,
   SAFETY_MARGIN,
   SUITE_OVERHEAD_MS,
@@ -136,5 +137,25 @@ describe("computeSuiteLimit", () => {
     expect(part(result.budget, "repeatRoom")).toBe("3x");
     expect(part(result.budget, "safetyMargin")).toBe("2x");
     expect(part(result.budget, "overhead")).toBe("4s");
+  });
+});
+
+describe("expectedFileDurationMs", () => {
+  it("normalizes recorded slowdown, scales to current slowdown, and falls back when unknown", () => {
+    const recorded = durations({
+      "test/a.test.ts": { durationMs: 20_000, hostSlowdown: 2 },
+    });
+    expect(expectedFileDurationMs("./test/a.test.ts", recorded, 3)).toBe(
+      30_000,
+    );
+    expect(expectedFileDurationMs("test/a.test.ts", recorded, 0.5)).toBe(
+      10_000,
+    );
+    expect(
+      expectedFileDurationMs("test/missing.test.ts", recorded, 2, 10_000),
+    ).toBe(20_000);
+    expect(expectedFileDurationMs("test/missing.test.ts", recorded, 1)).toBe(
+      UNKNOWN_TEST_DEFAULT_MS,
+    );
   });
 });

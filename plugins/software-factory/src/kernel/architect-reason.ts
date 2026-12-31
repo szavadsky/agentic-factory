@@ -9,7 +9,10 @@ import type { ArchitectReason } from "./types.js";
 
 /** Open, non-dismissed concerns the previous iteration recorded. */
 function previousConcerns(context: ConsultContext): boolean {
-  const dispositions = deriveConcerns(context.records).dispositions;
+  const dispositions = deriveConcerns(context.records, {
+    tasks: context.tasks,
+    flows: context.runtime.configs.process.flows,
+  }).dispositions;
   return context.records.some(
     (record) =>
       record.iteration === context.iteration - 1 &&

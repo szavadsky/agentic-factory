@@ -9,6 +9,7 @@ import type { WasteSpikeProposal } from "../metrics/types.js";
 import type { TestRuntimeComparison } from "../test-runtimes-types.js";
 import type {
   CoalescedCicdConcern,
+  FlowDefinition,
   OpenDevCicdConcern,
   PlanCheckEvidence,
   PlanReviewFinding,
@@ -48,6 +49,8 @@ export interface ConcernScope {
   audience?: ConcernAudience;
   /** The PM's hold files: a hold with `closed` retires the concern its name carries. */
   holds?: readonly Pick<Hold, "steer" | "closed">[];
+  /** Configured task flows, so review pushback reads step roles instead of names. */
+  flows?: Readonly<Record<string, FlowDefinition>>;
 }
 
 /** The latest plan-check turn's report, for the architect that it summoned. */

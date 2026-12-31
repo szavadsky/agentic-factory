@@ -8,6 +8,7 @@ import type { CheckResult } from "../core/checks/types.js";
 import { makeCause } from "./cause.js";
 import { DEFAULT_CHANGE_REQUESTS } from "./change-request-default.js";
 import type { TerminalFact } from "./derive-types.js";
+import { followUpReviewDropInRecord } from "./follow-up-review-verdicts.js";
 import {
   attributedFailures,
   checksAttributed,
@@ -100,9 +101,19 @@ export function terminalFactFromRecords(
 ): TerminalFact | null {
   let out: TerminalFact | null = null;
   for (const rec of records) {
-    if (rec.slug !== slug || !rec.endedAt) continue;
-    const fact = terminalOf(rec, kind);
-    if (fact) out = fact;
+    if (!rec.endedAt) continue;
+    if (rec.slug === slug) {
+      const fact = terminalOf(rec, kind);
+      if (fact) out = fact;
+      continue;
+    }
+    const drop = followUpReviewDropInRecord(rec, slug);
+    if (drop !== undefined) {
+      out = {
+        status: "finished",
+        cause: makeCause("note", `dropped by plan checker: ${drop.reason}`),
+      };
+    }
   }
   return out;
 }

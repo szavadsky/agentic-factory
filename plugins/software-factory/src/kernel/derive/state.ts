@@ -3,6 +3,7 @@
 import { planOrderRanks } from "../../core/lease-priority.js";
 import { makeCause } from "../cause.js";
 import { DEFAULT_FLOWS, reduceTask } from "../derive-task.js";
+import { followUpReviewDropInRecord } from "../follow-up-review-verdicts.js";
 import {
   BUILTIN_INGESTION_IDS,
   type EpicState,
@@ -108,7 +109,11 @@ export function reduceTasks(
 ): Map<string, TaskReduction> {
   const reductions = new Map<string, TaskReduction>();
   for (const task of tasks) {
-    const recs = sorted.filter((r) => r.slug === task.slug);
+    const recs = sorted.filter(
+      (r) =>
+        r.slug === task.slug ||
+        followUpReviewDropInRecord(r, task.slug) !== undefined,
+    );
     const reduction = reduceTask(task, recs, flowFor(task.flow, flows));
     reductions.set(task.slug, reduction);
     // Terminal facts are order-independent; readiness is resolved below.

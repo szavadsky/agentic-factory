@@ -18,6 +18,11 @@ import type { derive } from "./derive.js";
 import { deriveForRuntime } from "./runtime-derive.js";
 import { admitAction, updateDrain } from "./dispatch-admit.js";
 import { runConcernAndAdmitPass } from "./dispatch-concerns.js";
+import {
+  attachFollowUpHolds,
+  pollFollowUpCheck,
+  takeSettledFollowUpCheck,
+} from "./dispatch-follow-up-check.js";
 import { drainForPromote } from "./dispatch-boundary.js";
 import {
   clearSupersededStepFaults,
@@ -39,7 +44,7 @@ import {
   pmTurnInFlight,
   takeSettledPmTurn,
 } from "./dispatch-pm-turn.js";
-import { readInitialHolds, settledTurns } from "./dispatch-state.js";
+import { prepareDispatch, settledTurns } from "./dispatch-state.js";
 import type {
   DispatchOptions,
   DispatchResult,
@@ -54,9 +59,6 @@ import { scanInbox } from "./mailbox.js";
 import { next } from "./next.js";
 import { reconcileInFlightRecords } from "./recovery.js";
 import { semaphoresFor } from "./semaphores.js";
-import { LiveSteerSessions } from "./sessions.js";
-import { defaultSleep } from "./sleep.js";
-import { createSlotWake } from "./slot-wake.js";
 import type { Action, KernelRuntime, TaskFile } from "./types.js";
 
 export { INFRA_REDISPATCH_DELAYS_MS } from "./dispatch-start.js";
@@ -66,51 +68,6 @@ export type {
   DrainedEpic,
 } from "./dispatch-types.js";
 export { waitForBatch };
-
-/** The iteration's initial state, started set and holds; a hold read failure ends it. */
-async function prepareDispatch(
-  runtime: KernelRuntime,
-  opts: DispatchOptions,
-): Promise<DispatchState | DispatchResult> {
-  const initialTasks = await runtime.store.listTasks();
-  const { records: initialRecords } = await reconcileInFlightRecords(
-    runtime,
-    new Set(),
-    await runtime.store.listRecords(),
-  );
-  const initial = deriveForRuntime(runtime, initialTasks, initialRecords);
-  const iteration = opts.iteration ?? Math.max(1, initial.iteration);
-  const state: DispatchState = {
-    runtime,
-    opts,
-    iteration,
-    taskTurnsStarted: 0,
-    planCheckFindings: [],
-    running: new Map(),
-    slotWake: createSlotWake(),
-    started: new Set(
-      initialRecords
-        .filter(
-          (r) => r.iteration === iteration && r.actor === "agent" && r.slug,
-        )
-        .map((r) => r.slug!),
-    ),
-    infra: new Map(),
-    infraConsultedSlugs: new Set(),
-    cancelled: false,
-    agentGate: { open: true, nextTicket: 0 },
-    seenSteers: new Set(opts.seenSteers ?? []),
-    holds: [],
-    liveSteers: new LiveSteerSessions(),
-    sleep: opts.sleep ?? defaultSleep,
-    now: opts.now ?? Date.now,
-    launchStartedAt: opts.launchStartedAt ?? Date.now(),
-    launchSeqAfter: opts.launchSeqAfter ?? 0,
-    usdLimit: runtime.limits.iterationUsd,
-  };
-  const failed = await readInitialHolds(state, initialTasks, initialRecords);
-  return failed ?? state;
-}
 
 async function settleRunning(state: DispatchState): Promise<void> {
   await Promise.allSettled([...state.running.values()].map((r) => r.promise));
@@ -159,9 +116,13 @@ async function runAdmitPass(
       await Promise.race([
         ...state.running.values().map((r) => r.promise),
         watch.wake(),
-        // A tracked boundary PM turn settling re-reads the state it changed even
-        // when an earlier slot notify landed on an abandoned wait.
+        // A tracked boundary PM turn or follow-up check settling re-reads the
+        // state it changed even when an earlier slot notify landed on an
+        // abandoned wait.
         ...(state.pmTurn !== undefined ? [state.pmTurn.done] : []),
+        ...(state.followUpCheck !== undefined
+          ? [state.followUpCheck.done]
+          : []),
         ...(state.slotWake !== undefined ? [state.slotWake.wait()] : []),
         ...(retryWait !== undefined ? [retryWait] : []),
         // The concern debounce wake breaks the wait the same way, so a due
@@ -300,6 +261,13 @@ async function pollStage(
     watch,
   );
   if (polled.error) return pollErrorResult(state, polled.error);
+  attachFollowUpHolds(
+    polled.hold,
+    read.tasks,
+    read.recordsBefore,
+    read.snapshot,
+    state.followUpCheck?.slugs,
+  );
   // A background steer turn records on settlement; the loop wakes and
   // re-reads it on the next pass, so this pass prices the read it already did.
   const turnsUsed = settledTurns(read.recordsBefore, state.iteration);
@@ -340,6 +308,14 @@ async function concernAndWaveEnd(
   heldSince: { value: number | undefined },
   debounceMs: number,
 ): Promise<DispatchResult | "continue"> {
+  if (stage.polled.hold.followUps && stage.polled.hold.followUps.size > 0) {
+    pollFollowUpCheck(
+      state,
+      stage.snapshot,
+      stage.records,
+      stage.polled.hold.followUps,
+    );
+  }
   // The debounced/fast-path concern turn is the wave-end stall route in
   // concerns mode, tracked beside admission; wave end waits for any
   // tracked PM turn before finishing.
@@ -458,6 +434,10 @@ export async function runDispatch(
       const settledPm = takeSettledPmTurn(state);
       if (settledPm?.error !== undefined) {
         return pollErrorResult(state, settledPm.error);
+      }
+      const settledFollowUp = takeSettledFollowUpCheck(state);
+      if (settledFollowUp?.error !== undefined) {
+        return pollErrorResult(state, settledFollowUp.error);
       }
       const read = await readLoop(state);
       clearSupersededStepFaults(state, read.snapshot);

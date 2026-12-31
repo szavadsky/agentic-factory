@@ -71,6 +71,8 @@ export interface ConcernDerivation {
 export interface DeriveConcernOptions {
   tasks?: readonly import("./types.js").TaskFile[];
   holds?: readonly ConcernHoldRef[];
+  /** Configured task flows, so review pushback reads step roles instead of names. */
+  flows?: Readonly<Record<string, import("./types.js").FlowDefinition>>;
   /** Audience filter over raising records; dispositions still read every record. */
   includeRaise?: (rec: StepRecord) => boolean;
 }

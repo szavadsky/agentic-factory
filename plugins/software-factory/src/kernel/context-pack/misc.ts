@@ -6,7 +6,7 @@ import {
 } from "../concern-dispositions.js";
 import type { ConcernDisposition } from "../concern-disposition-types.js";
 import { separateHoldConcern } from "../mailbox/steer.js";
-import type { StepRecord, TaskFile } from "../types.js";
+import type { FlowDefinition, StepRecord, TaskFile } from "../types.js";
 import { epicByTask, visibleToPackAudience } from "./debt.js";
 import type { ConcernScope, ForwardedConcern } from "./types.js";
 
@@ -80,6 +80,7 @@ export function partitionConcerns(
   const { concerns, dispositions, aliases } = deriveConcerns(records, {
     tasks: scope.tasks,
     holds: scope.holds,
+    flows: scope.flows,
     includeRaise: audienceFilter(scope),
   });
   const refs = refsById(aliases);
@@ -119,11 +120,13 @@ export function openConcerns(
   tasks?: readonly TaskFile[],
   holds?: ConcernScope["holds"],
   audience?: ConcernScope["audience"],
+  flows?: Readonly<Record<string, FlowDefinition>>,
 ): ForwardedConcern[] {
   const scope: ConcernScope = {};
   if (tasks !== undefined) scope.tasks = tasks;
   if (holds !== undefined) scope.holds = holds;
   if (audience !== undefined) scope.audience = audience;
+  if (flows !== undefined) scope.flows = flows;
   return forwardedConcerns(records, scope);
 }
 
@@ -138,9 +141,12 @@ export function openConcernIds(
   records: readonly StepRecord[],
   tasks?: readonly TaskFile[],
   holds?: ConcernScope["holds"],
+  flows?: Readonly<Record<string, FlowDefinition>>,
 ): Set<string> {
   const ids = new Set(
-    openConcerns(records, tasks, holds).map((concern) => concern.id),
+    openConcerns(records, tasks, holds, undefined, flows).map(
+      (concern) => concern.id,
+    ),
   );
   const { aliases } = deriveConcerns(records);
   for (const [reference, targets] of aliases) {

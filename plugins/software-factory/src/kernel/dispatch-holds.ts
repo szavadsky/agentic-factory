@@ -247,7 +247,11 @@ export async function stallStageNeeds(
     return { slugs, run: false };
   }
   if (failure > 0) {
-    const derived = deriveConcerns(records, { tasks, holds }).concerns;
+    const derived = deriveConcerns(records, {
+      tasks,
+      holds,
+      flows: runtime.configs.process.flows,
+    }).concerns;
     const raisedAfter =
       concerns.some((c) => (derived.get(c.id)?.lastSeq ?? 0) > failure) ||
       debts.some(

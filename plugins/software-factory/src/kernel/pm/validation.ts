@@ -1,5 +1,6 @@
 import { makeCause } from "../cause.js";
 import { readHolds, scanInbox } from "../mailbox.js";
+import { isFollowUpReviewCheck } from "../plan-check-predicates.js";
 import { appendCancel } from "../record.js";
 import { doneWhen } from "../task-material.js";
 import { parseTaskFile } from "../tasks.js";
@@ -35,7 +36,7 @@ export function amendsUsed(
   let kinds = new Map<string, PlanCheckFollowUp["kind"]>();
   for (const rec of [...records].sort((a, b) => a.seq - b.seq)) {
     if (!rec.endedAt || rec.iteration !== iteration) continue;
-    if (rec.step === PLAN_CHECK_STEP) {
+    if (rec.step === PLAN_CHECK_STEP && !isFollowUpReviewCheck(rec)) {
       kinds = followUpKinds(rec);
       continue;
     }

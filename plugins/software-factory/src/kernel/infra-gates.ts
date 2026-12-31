@@ -7,6 +7,7 @@ import type { CheckResult } from "../core/checks/types.js";
 import type { InfraCause } from "../harness/types.js";
 import type { ProcessResult } from "../core/proc.js";
 import { LEASE_WAIT_TIMEOUT_EXIT_CODE } from "../core/lease-store.js";
+import { RUN_TIMEOUT_EXIT_CODE } from "../core/run-budget.js";
 import { handleDiskFullFault, isDiskFullText } from "./owner-only-faults.js";
 import { isMissingDependencyCheck } from "./gate-predicates.js";
 import type { OwnerOnlyFault } from "./owner-only-faults-types.js";
@@ -22,7 +23,7 @@ const KILLED_SUMMARY = "killed by the host";
 export function hostFault(
   res: ProcessResult,
 ): "timeout" | "start" | "lease-wait" | "killed" | undefined {
-  if (res.timedOut) return "timeout";
+  if (res.timedOut || res.code === RUN_TIMEOUT_EXIT_CODE) return "timeout";
   if (res.aborted) return undefined;
   if (res.spawnFailed !== undefined || res.code === 126 || res.code === 127)
     return "start";

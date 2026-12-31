@@ -36,6 +36,8 @@ export interface RetryRunOptions {
   reportPath: string;
   /** Active budget remaining in the run wall when the retry starts. */
   remainingMs: number;
+  /** Optional per-file expected attempt bound (ms) inside `remainingMs`. */
+  expectedAttemptMs?: number;
   /** Shared wait-event log; recorded waits pause the retry budget. */
   waitsPath?: string;
   signal: AbortSignal;

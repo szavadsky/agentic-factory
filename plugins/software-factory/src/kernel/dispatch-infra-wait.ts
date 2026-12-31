@@ -153,7 +153,7 @@ export function clearSupersededStepFaults(
   snapshot: State,
 ): void {
   for (const [slug, fault] of state.infra) {
-    if (fault.step === undefined) continue;
+    if (fault.step === undefined || !fault.retry) continue;
     const task = snapshot.tasks[slug];
     if (!task) continue;
     const terminal =

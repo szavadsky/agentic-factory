@@ -3,11 +3,23 @@ import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import {
-  RETRY_BOUND_SEC,
-  retryDeadlineAt,
+  retryBudgetMsFor,
+  retryCaseBoundMs,
 } from "../../scripts/run-tests-wall.js";
 import { parseJunit } from "../../src/core/checks/junit.js";
 import { runProcess } from "../../src/core/proc.js";
+import {
+  encodeRunBudget,
+  RUN_BUDGET_ENV,
+  RUN_TIMEOUT_EXIT_CODE,
+} from "../../src/core/run-budget.js";
+import {
+  SAFETY_MARGIN,
+  SUITE_OVERHEAD_MS,
+  UNKNOWN_TEST_DEFAULT_MS,
+} from "../../src/core/suite-limit.js";
+import { emptyTestDurations } from "../../src/core/test-durations.js";
+import { gateSummary } from "../../src/kernel/gates-capture.js";
 import { GATE_DEADLINE_ENV } from "../../src/kernel/gates-deadline.js";
 import { hostFault } from "../../src/kernel/infra-gates.js";
 import { makeTmp } from "../helpers/tmp.js";
@@ -17,21 +29,99 @@ const RUNNER = path.resolve(import.meta.dir, "../../scripts/run-tests.ts");
 /** How long after its exported deadline the simulated gate kill lands. */
 const KILL_LAG_SEC = 1;
 
-describe("retryDeadlineAt", () => {
-  const boundMs = RETRY_BOUND_SEC * 1000;
-
-  it("gives the retry its fixed bound when the sweep left more wall", () => {
-    expect(retryDeadlineAt(1000, 1000 + boundMs * 5)).toBe(1000 + boundMs);
+describe("retryBudgetMsFor and retryCaseBoundMs", () => {
+  it("uses the remaining computed suite limit instead of a 120s cap", () => {
+    expect(retryBudgetMsFor(600_000)).toBe(600_000);
+    expect(retryBudgetMsFor(1_800_000, 2_730_000)).toBe(1_800_000);
+    expect(retryBudgetMsFor(-5_000, 90_000)).toBe(0);
   });
 
-  it("never passes the run's wall", () => {
-    expect(retryDeadlineAt(1000, 1000 + boundMs / 2)).toBe(1000 + boundMs / 2);
+  it("bounds a retry by the expected attempt time when it is tighter than the remaining suite limit", () => {
+    expect(retryBudgetMsFor(1_800_000, 45_000)).toBe(45_000);
+    expect(retryBudgetMsFor(300_000, 1_800_000)).toBe(300_000);
   });
 
-  it("leaves an unbounded run's retry unbounded", () => {
-    expect(retryDeadlineAt(1000, Number.POSITIVE_INFINITY)).toBe(
-      Number.POSITIVE_INFINITY,
+  it("sizes a slow recorded file past 120s after normalizing host slowdown", () => {
+    const bound = retryCaseBoundMs({
+      file: "test/slow.test.ts",
+      candidateDurationsMs: [500_000],
+      durations: {
+        version: 1,
+        files: {
+          "test/slow.test.ts": { durationMs: 600_000, hostSlowdown: 2 },
+        },
+      },
+      hostSlowdown: 1.5,
+    });
+    // 600s / 2 * 1.5 = 450s < 500s observed candidate -> uses 500s * safetyMargin + overhead
+    expect(bound).toBeGreaterThan(120_000);
+    expect(bound).toBe(Math.ceil(500_000 * SAFETY_MARGIN + SUITE_OVERHEAD_MS));
+  });
+
+  it("uses the observed slow candidate when a file has no duration history", () => {
+    const bound = retryCaseBoundMs({
+      file: "test/unknown-slow.test.ts",
+      candidateDurationsMs: [600_000],
+      durations: emptyTestDurations(),
+      hostSlowdown: 1,
+    });
+    expect(bound).toBe(Math.ceil(600_000 * SAFETY_MARGIN + SUITE_OVERHEAD_MS));
+
+    const fastFallback = retryCaseBoundMs({
+      file: "test/unknown-fast.test.ts",
+      candidateDurationsMs: [200],
+      durations: emptyTestDurations(),
+      hostSlowdown: 1,
+    });
+    expect(fastFallback).toBe(
+      Math.ceil(UNKNOWN_TEST_DEFAULT_MS * SAFETY_MARGIN + SUITE_OVERHEAD_MS),
     );
+  });
+
+  it("keeps a fast recorded file bounded far below a large suite limit", () => {
+    const bound = retryCaseBoundMs({
+      file: "test/fast.test.ts",
+      candidateDurationsMs: [200],
+      durations: {
+        version: 1,
+        files: {
+          "test/fast.test.ts": { durationMs: 5_000, hostSlowdown: 1 },
+        },
+      },
+      hostSlowdown: 1,
+    });
+    expect(bound).toBe(Math.ceil(5_000 * SAFETY_MARGIN + SUITE_OVERHEAD_MS));
+    expect(retryBudgetMsFor(1_800_000, bound)).toBe(bound);
+  });
+});
+
+describe("cut exit classification", () => {
+  it("reports exit code RUN_TIMEOUT_EXIT_CODE as a timeout, not a red test", () => {
+    const res = {
+      code: RUN_TIMEOUT_EXIT_CODE,
+      stdout: "",
+      stderr: "tests gate: retry deadline 30s exceeded",
+      timedOut: false,
+      aborted: false,
+      durationMs: 30_000,
+      suspendDetected: false,
+      suspendGapMs: 0,
+    };
+    expect(hostFault(res)).toBe("timeout");
+    expect(
+      gateSummary(
+        { id: "tests", command: "bun test", timeoutSec: 600 },
+        "linux",
+        res,
+        [],
+        undefined,
+        undefined,
+        undefined,
+        false,
+        true,
+        { displayTruncated: false, droppedBytes: 0, findingSource: "report" },
+      ),
+    ).toBe("timed out after 600s");
   });
 });
 
@@ -146,6 +236,51 @@ describe("tests gate wall", () => {
     const res = await runAsGate("retry-hangs.test.ts", 5);
     expect(res.stderr).toContain("retry deadline");
     expect(hostFault(res)).toBe("timeout");
+  });
+
+  it("exits with RUN_TIMEOUT_EXIT_CODE and clears stale junit when its own budget cuts a retry", async () => {
+    fs.writeFileSync(path.join(root, "retry-hangs.marker"), "once\n");
+    const report = path.join(root, "cut-retry.junit.xml");
+    const res = await runProcess({
+      cmd: [process.execPath, RUNNER, "retry-hangs.test.ts"],
+      cwd: root,
+      env: runnerEnv({
+        FACTORY_JUNIT_PATH: report,
+        [RUN_BUDGET_ENV]: encodeRunBudget({
+          version: 1,
+          limitMs: 2_500,
+          parts: [{ name: "handed", value: "yes" }],
+        }),
+      }),
+      timeoutSec: 30,
+    });
+    expect(res.timedOut).toBe(false);
+    expect(res.code).toBe(RUN_TIMEOUT_EXIT_CODE);
+    expect(hostFault(res)).toBe("timeout");
+    expect(res.stderr).toContain("retry deadline");
+    expect(res.stderr).not.toContain("short file set");
+    expect(res.stderr).not.toContain("missing report");
+    expect(fs.existsSync(report)).toBe(false);
+  });
+
+  it("exits with RUN_TIMEOUT_EXIT_CODE when its own budget cuts a sweep", async () => {
+    const report = path.join(root, "cut-sweep.junit.xml");
+    const res = await runProcess({
+      cmd: [process.execPath, RUNNER, "hangs.test.ts"],
+      cwd: root,
+      env: runnerEnv({
+        FACTORY_JUNIT_PATH: report,
+        FACTORY_SUITE_TIMEOUT_SEC: "2",
+      }),
+      timeoutSec: 30,
+    });
+    expect(res.timedOut).toBe(false);
+    expect(res.code).toBe(RUN_TIMEOUT_EXIT_CODE);
+    expect(hostFault(res)).toBe("timeout");
+    expect(res.stderr).toContain("suite deadline");
+    expect(res.stderr).not.toContain("short file set");
+    expect(res.stderr).not.toContain("missing report");
+    expect(fs.existsSync(report)).toBe(false);
   });
 
   it("names a case that hit its hang bound as a red, not a timeout", async () => {

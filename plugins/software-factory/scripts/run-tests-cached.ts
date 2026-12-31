@@ -114,7 +114,7 @@ const { GATE_DEADLINE_ENV } = await importDependency(
   "../src/kernel/gates-deadline.js",
   () => import("../src/kernel/gates-deadline.js"),
 );
-const { RUN_BUDGET_ENV } = await importDependency(
+const { RUN_BUDGET_ENV, RUN_TIMEOUT_EXIT_CODE } = await importDependency(
   "../src/core/run-budget.js",
   () => import("../src/core/run-budget.js"),
 );
@@ -454,7 +454,11 @@ try {
     }
   }
   if (exitCode === undefined) {
-    if (run.code === 126 || run.code === 127) {
+    if (
+      run.code === 126 ||
+      run.code === 127 ||
+      run.code === RUN_TIMEOUT_EXIT_CODE
+    ) {
       exitCode = run.code;
     } else {
       if (declaredConditionsPath) {

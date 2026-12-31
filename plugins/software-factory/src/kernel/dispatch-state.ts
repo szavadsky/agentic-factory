@@ -5,12 +5,66 @@
  */
 import { makeCause } from "./cause.js";
 import { releaseResolvedConcernHolds } from "./concern-hold-release.js";
-import type { DispatchResult, DispatchState } from "./dispatch-types.js";
+import type {
+  DispatchOptions,
+  DispatchResult,
+  DispatchState,
+} from "./dispatch-types.js";
 import { readHolds } from "./mailbox.js";
 import type { PriceTable } from "./pricing.js";
 import { compactSpend, pricedRecord } from "./pricing.js";
+import { reconcileInFlightRecords } from "./recovery.js";
+import { deriveForRuntime } from "./runtime-derive.js";
 import { syncSeparateHolds } from "./separate-hold.js";
-import type { Cause, StepRecord, TaskFile } from "./types.js";
+import { LiveSteerSessions } from "./sessions.js";
+import { defaultSleep } from "./sleep.js";
+import { createSlotWake } from "./slot-wake.js";
+import type { Cause, KernelRuntime, StepRecord, TaskFile } from "./types.js";
+
+/** The iteration's initial state, started set and holds; a hold read failure ends it. */
+export async function prepareDispatch(
+  runtime: KernelRuntime,
+  opts: DispatchOptions,
+): Promise<DispatchState | DispatchResult> {
+  const initialTasks = await runtime.store.listTasks();
+  const { records: initialRecords } = await reconcileInFlightRecords(
+    runtime,
+    new Set(),
+    await runtime.store.listRecords(),
+  );
+  const initial = deriveForRuntime(runtime, initialTasks, initialRecords);
+  const iteration = opts.iteration ?? Math.max(1, initial.iteration);
+  const state: DispatchState = {
+    runtime,
+    opts,
+    iteration,
+    taskTurnsStarted: 0,
+    planCheckFindings: [],
+    running: new Map(),
+    slotWake: createSlotWake(),
+    started: new Set(
+      initialRecords
+        .filter(
+          (r) => r.iteration === iteration && r.actor === "agent" && r.slug,
+        )
+        .map((r) => r.slug!),
+    ),
+    infra: new Map(),
+    infraConsultedSlugs: new Set(),
+    cancelled: false,
+    agentGate: { open: true, nextTicket: 0 },
+    seenSteers: new Set(opts.seenSteers ?? []),
+    holds: [],
+    liveSteers: new LiveSteerSessions(),
+    sleep: opts.sleep ?? defaultSleep,
+    now: opts.now ?? Date.now,
+    launchStartedAt: opts.launchStartedAt ?? Date.now(),
+    launchSeqAfter: opts.launchSeqAfter ?? 0,
+    usdLimit: runtime.limits.iterationUsd,
+  };
+  const failed = await readInitialHolds(state, initialTasks, initialRecords);
+  return failed ?? state;
+}
 
 /** The plan-check PM's unfixed findings, once, as the summary cause. */
 export function planCheckCause(state: DispatchState): Cause | undefined {

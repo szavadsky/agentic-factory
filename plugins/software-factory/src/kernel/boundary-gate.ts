@@ -161,12 +161,18 @@ export async function boundaryGate(
   const pendingSteerIds = new Set(
     (await scanInbox(runtime.store, { settleMs: 0 })).map((steer) => steer.id),
   );
-  const openConcerns = openConcernIds(context.records, context.tasks, holds);
+  const flows = context.runtime.configs.process.flows;
+  const openConcerns = openConcernIds(
+    context.records,
+    context.tasks,
+    holds,
+    flows,
+  );
   const active = activeHolds(
     holds,
     pendingSteerIds,
     openConcerns,
-    unresolvedConcernIds(context.records, context.tasks, holds),
+    unresolvedConcernIds(context.records, context.tasks, holds, flows),
     gatingCicdConcerns(context.records),
   );
   const taskFiles = new Map(context.tasks.map((task) => [task.slug, task]));

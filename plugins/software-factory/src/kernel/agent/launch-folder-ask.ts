@@ -45,6 +45,7 @@ const ALWAYS_OFF_WIRE = new Set([
   "existing_tasks",
   "findings",
   "fix_dispositions",
+  "follow_up_reviews",
   "gate_results",
   "incident_evidence",
   "milestone_limits",

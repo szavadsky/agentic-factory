@@ -17,11 +17,12 @@ import {
 } from "../src/core/checks/junit.js";
 import type { HostSpeedMeasurement } from "../src/core/host-speed.js";
 import type { Lease } from "../src/core/lease-store-types.js";
+import type { TestDurations } from "../src/core/test-durations-types.js";
 import { escapeRegExp } from "../src/core/text.js";
 import { recoveredFlakes, type FlakeRecord } from "./run-tests-flakes.js";
 import type { RunnerHostSpeed } from "./run-tests-host-speed.js";
 import { reportRetryDeadline, runTimeoutRetry } from "./run-tests-run.js";
-import { retryBudgetMsFor } from "./run-tests-wall.js";
+import { retryCaseBoundMs } from "./run-tests-wall.js";
 import {
   checkSuiteReport,
   normalizeReportFile,
@@ -43,6 +44,8 @@ export interface TimeoutRetryOptions {
   limitMs: number;
   /** Active run time elapsed since the run meter started, in ms. */
   activeMs: () => number;
+  /** Persisted test durations used to bound each file's retry attempt. */
+  durations: TestDurations;
   /** Shared wait-event log; recorded waits pause retry budgets. */
   waitsPath?: string;
   wallSec: number;
@@ -147,9 +150,21 @@ function retryCandidateFailure(
 async function retryOneFile(
   options: TimeoutRetryOptions,
   group: RetryCandidateGroup,
+  current: ParsedJunit | undefined,
   remainingMs: number,
   hostSpeed: HostSpeedMeasurement,
 ): Promise<FileRetryOutcome> {
+  const outcomes = current
+    ? outcomesByKey(current, options.reportBase)
+    : new Map<string, ParsedCase>();
+  const expectedAttemptMs = retryCaseBoundMs({
+    file: group.file,
+    candidateDurationsMs: group.candidates.map(
+      (entry) => outcomes.get(entry.key)?.durationMs,
+    ),
+    durations: options.durations,
+    hostSlowdown: hostSpeed.slowdown,
+  });
   const attemptStarted = options.activeMs();
   const retry = await runTimeoutRetry({
     file: group.file,
@@ -157,6 +172,7 @@ async function retryOneFile(
     timingsPath: options.timingsPath,
     reportPath: options.retryReportPath,
     remainingMs,
+    expectedAttemptMs,
     ...(options.waitsPath ? { waitsPath: options.waitsPath } : {}),
     signal: options.signal,
     workers: options.workers,
@@ -250,10 +266,6 @@ export async function retryTimedOutCases(
   }
   let current = options.sweepReport;
   let attempt = 1;
-  const retryStarted = options.activeMs();
-  const retryEndActive =
-    retryStarted +
-    retryBudgetMsFor(Math.max(0, options.limitMs - retryStarted));
   while (!options.signal.aborted) {
     const candidates = retryCandidates(
       current,
@@ -269,10 +281,11 @@ export async function retryTimedOutCases(
     const runs: FileRetryRun[] = [];
     let stopped = false;
     for (const group of candidatesByFile(candidates)) {
-      const remainingMs = Math.max(0, retryEndActive - options.activeMs());
+      const remainingMs = Math.max(0, options.limitMs - options.activeMs());
       const outcome = await retryOneFile(
         options,
         group,
+        current,
         remainingMs,
         hostSpeed,
       );
@@ -280,7 +293,7 @@ export async function retryTimedOutCases(
         reportRetryDeadline(
           outcome.retryBudgetSec,
           options.wallSec,
-          candidates.map((entry) => entry.label),
+          group.candidates.map((entry) => entry.label),
         );
         await options.hostSpeedTracker.remeasureAfterTimeoutQuietly();
         cut = true;

@@ -6,6 +6,7 @@ import type { ModelRef, TurnResult } from "../../harness/types.js";
 import { launchKindOf } from "../launch-kind.js";
 import { loadPriceTable } from "../openrouter.js";
 import { failedOutcome } from "../outcome.js";
+import { isMissingFollowUpReviewFinding } from "../plan-check-outcome.js";
 import { aliasEffortLevels, pricedRecord, pricedUsage } from "../pricing.js";
 import { finishWithInfraError } from "../record.js";
 import { refreshStatus, statusSource } from "../status.js";
@@ -135,8 +136,20 @@ export async function finalizeTurn(
   state: AgentTurnState,
 ): Promise<AgentTurnResult> {
   const halted = isHalted(state.stop);
+  // A checker turn whose only remaining findings after reminders are omitted
+  // `followUpReviews` entries keeps its judged report so answered tasks keep
+  // their verdicts while omitted ones count as `not run`.
+  const onlyMissingFollowUpReviews =
+    state.outcome?.status === "done" &&
+    state.outcome.planCheck !== undefined &&
+    state.findings.length > 0 &&
+    state.findings.every(isMissingFollowUpReviewFinding);
   if (state.findings.length > 0 && !halted) {
-    if (state.findings.length > 0 || !state.outcome) {
+    if (onlyMissingFollowUpReviews) {
+      state.advisories.push(
+        ...state.findings.map((finding) => `counted as not run: ${finding}`),
+      );
+    } else if (state.findings.length > 0 || !state.outcome) {
       state.outcome = failedOutcome(
         state.findings.length > 0
           ? state.findings

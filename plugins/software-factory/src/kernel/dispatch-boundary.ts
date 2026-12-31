@@ -139,12 +139,13 @@ export async function refreshedBoundaryView(
       (steer) => steer.id,
     ),
   );
+  const flows = state.runtime.configs.process.flows;
   return {
     hold: activeHolds(
       state.holds,
       pending,
-      openConcernIds(records, tasks),
-      unresolvedConcernIds(records, tasks, state.holds),
+      openConcernIds(records, tasks, undefined, flows),
+      unresolvedConcernIds(records, tasks, state.holds, flows),
       gatingCicdConcerns(records),
     ),
     snapshot,

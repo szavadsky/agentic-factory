@@ -41,6 +41,7 @@ async function stepFindings(
         outcome,
         check.concernIds,
         check.takenSlugs,
+        check.followUpReviewSlugs,
       );
     case "plan-review":
       return validatePlanReviewDelivery(outcome);

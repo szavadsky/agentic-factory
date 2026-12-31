@@ -8,6 +8,7 @@
   "findings": "acceptance findings",
   "fold_validity_ask": "a folded task's validity ask",
   "open_concerns": "the open concern batch",
+  "follow_up_reviews": "the waiting follow-up tasks to judge",
   "outcome_schema": "the filled outcome example",
   "plan_diff": "the plan diff",
   "prior_concerns": "prior task concerns",

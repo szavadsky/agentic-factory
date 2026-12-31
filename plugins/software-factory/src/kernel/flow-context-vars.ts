@@ -14,6 +14,7 @@ import {
 } from "./baseline.js";
 import { cutPreexisting } from "./cut-gates.js";
 import { frontPack, standaloneUpscopeAsk } from "./flow-context-front.js";
+import { followUpShrinkNote } from "./follow-up-review-verdicts.js";
 import {
   authorConcerns,
   countRedGateRequests,
@@ -397,7 +398,10 @@ export function promptVars(
       ),
     ),
   );
-  vars.resume_note = "";
+  const shrinkNote = followUpShrinkNote(records, task.slug);
+  vars.resume_note = shrinkNote
+    ? `plan checker shrank scope: ${shrinkNote}`
+    : "";
   defineLazyPromptVar(vars, "base_gates", () =>
     formatBaseGates(
       withUnrunGates(

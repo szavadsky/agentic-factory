@@ -133,13 +133,14 @@ export function drainAllows(state: DispatchState, task: TaskFile): boolean {
   return state.drain === undefined;
 }
 
-/** A hold keeps an unstarted task from starting; it never interrupts one. */
+/** A hold or pending follow-up review keeps an unstarted task from starting; it never interrupts one. */
 export function holdAllows(
   state: DispatchState,
   slug: string,
   hold: ActiveHolds,
 ): boolean {
-  return !hold.slugs.has(slug) || state.started.has(slug);
+  if (state.started.has(slug)) return true;
+  return !hold.slugs.has(slug) && !hold.followUps?.has(slug);
 }
 
 /** The turn budget counts running turns too, so admissions never overshoot. */
@@ -200,7 +201,7 @@ function admitScript(
 ): void {
   if (taskState.turns === 0 && !drainAllows(state, task)) return;
   if (
-    hold.slugs.has(action.slug) &&
+    (hold.slugs.has(action.slug) || hold.followUps?.has(action.slug)) &&
     !state.started.has(action.slug) &&
     taskState.turns === 0
   )

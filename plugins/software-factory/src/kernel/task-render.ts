@@ -27,5 +27,7 @@ export function renderTaskFile(task: TaskFile): string {
   if (task.turnMinutes !== undefined) front.turnMinutes = task.turnMinutes;
   if (task.advisory !== undefined) front.advisory = task.advisory;
   if (task.fixes?.length) front.fixes = task.fixes;
+  if (task.simpleUpscope !== undefined)
+    front.simpleUpscope = task.simpleUpscope;
   return `---\n${yaml.stringify(front).trimEnd()}\n---\n\n${task.body.trim()}\n`;
 }

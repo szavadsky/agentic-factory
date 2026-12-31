@@ -119,6 +119,8 @@ export interface ActiveHolds {
   goal?: string;
   /** Concern ids whose goal hold gates the development lane; never a steer drain. */
   gates: ReadonlySet<string>;
+  /** PM concern follow-up slugs still waiting for plan-checker review or `not run`. */
+  followUps?: ReadonlySet<string>;
 }
 
 export interface DispatchState {
@@ -148,6 +150,8 @@ export interface DispatchState {
   concernWindow?: { ids: ReadonlySet<string>; since: number };
   /** The one boundary PM turn (concern or steer) tracked in the background; never two at once. */
   pmTurn?: PmTurnHandle;
+  /** The one background plan-checker turn judging waiting PM follow-up tasks. */
+  followUpCheck?: FollowUpCheckHandle;
   holds: Hold[];
   /** The running PM turn a due steer is injected into instead of a new turn. */
   liveSteers: LiveSteerSessions;
@@ -195,6 +199,18 @@ export interface PmTurnHandle {
   /** Task texts at flight start; admission dispatches only briefs equal to it while the turn is in flight. */
   committedTasks?: ReadonlyMap<string, string>;
   /** True once done has resolved and error is readable. */
+  settled: boolean;
+}
+
+/** One tracked background plan-checker turn judging waiting PM follow-ups. */
+export interface FollowUpCheckHandle {
+  /** Waiting follow-up slugs this turn was asked to judge. */
+  slugs: readonly string[];
+  /** Settles once the checker record is sealed (or captured an owner-only fault). */
+  done: Promise<void>;
+  /** Owner-only fault or unexpected error to surface once settled. */
+  error?: string;
+  /** True once done has resolved. */
   settled: boolean;
 }
 

@@ -1,6 +1,7 @@
 import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
+import { RUN_TIMEOUT_EXIT_CODE } from "../../src/core/run-budget.js";
 import {
   cached,
   MISS,
@@ -148,6 +149,31 @@ describe("run-tests-cached launcher initialization", () => {
       );
       expect(result.code).toBe(126);
       expect(result.output).toContain("(infra): lease lost: row vanished");
+    },
+  );
+
+  it.skipIf(process.platform === "win32")(
+    "propagates RUN_TIMEOUT_EXIT_CODE without reporting a missing report",
+    () => {
+      const pkg = miniPackage();
+      fs.writeFileSync(
+        path.join(pkg, "scripts", "run-tests.ts"),
+        [
+          'console.error("tests gate: retry deadline 150s exceeded");',
+          `process.exit(${RUN_TIMEOUT_EXIT_CODE});`,
+          "",
+        ].join("\n"),
+      );
+      const result = cached(
+        pkg,
+        "fast",
+        makeTmp("turbo-cache-"),
+        path.join(makeTmp("junit-"), "junit.xml"),
+      );
+      expect(result.code).toBe(RUN_TIMEOUT_EXIT_CODE);
+      expect(result.output).toContain("retry deadline 150s exceeded");
+      expect(result.output).not.toContain("missing report");
+      expect(result.output).not.toContain("short file set");
     },
   );
 

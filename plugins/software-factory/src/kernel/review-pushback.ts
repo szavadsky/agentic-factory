@@ -5,7 +5,8 @@ import type { State } from "./concern-disposition-types.js";
 import { concernIdentitiesForRecord } from "./concern-identities.js";
 import { qaReportOf } from "./qa-report.js";
 import { reviewConcernAt } from "./review-items.js";
-import type { StepRecord } from "./types.js";
+import { isVerdictStep } from "./review.js";
+import type { FlowDefinition, StepRecord } from "./types.js";
 
 interface AgreedDismissal {
   /** Seq of the review record whose dismissal mark agrees with the reply. */
@@ -21,14 +22,6 @@ interface ReviewDismissals {
   permanent: Map<string, number>;
   /** Reviewer agreements to tied pushbacks, grouped by agreeing review seq. */
   agreedAt: Map<number, AgreedDismissal[]>;
-}
-
-function isReviewRecord(rec: StepRecord): boolean {
-  return (
-    rec.step === "review" ||
-    rec.step === "adjudicate" ||
-    rec.outcome?.verdict !== undefined
-  );
 }
 
 function isRoutedAgentTurn(rec: StepRecord): boolean {
@@ -51,33 +44,90 @@ function sameTaskRevision(a: StepRecord, b: StepRecord): boolean {
 function asksForChanges(review: StepRecord): boolean {
   return (
     review.slug !== undefined &&
-    isReviewRecord(review) &&
     (review.outcome?.verdict === "changes" ||
       review.outcome?.verdict === "reject")
   );
 }
 
-/** The author turn answering a review's change request: the first routed agent turn after it, in a later round, before the next same-task verdict. */
-function replyAnswer(
-  ordered: readonly StepRecord[],
-  review: StepRecord,
+function isPermanentDismissalSource(
+  rec: StepRecord,
+  flow?: FlowDefinition,
+): boolean {
+  if (flow) {
+    const step = flow.steps.find((s) => s.id === rec.step);
+    if (step) return isVerdictStep(step);
+  }
+  return rec.outcome?.verdict !== undefined;
+}
+
+function isVerdictRecord(
+  rec: StepRecord,
+  verdictIds: ReadonlySet<string> | undefined,
+): boolean {
+  if (verdictIds) return verdictIds.has(rec.step);
+  return (
+    rec.outcome?.verdict !== undefined ||
+    qaReportOf(rec.outcome)?.verdict !== undefined
+  );
+}
+
+function isAnswerCandidate(
+  rec: StepRecord,
+  acceptance: StepRecord,
+  nextVerdictSeq: number | undefined,
+  productiveIds: ReadonlySet<string> | undefined,
+): boolean {
+  if (rec.seq <= acceptance.seq) return false;
+  if (nextVerdictSeq !== undefined && rec.seq >= nextVerdictSeq) return false;
+  if (!sameTaskRevision(rec, acceptance) || !isRoutedAgentTurn(rec))
+    return false;
+  if (
+    rec.outcome?.verdict !== undefined ||
+    qaReportOf(rec.outcome) !== undefined
+  )
+    return false;
+  if (rec.round <= acceptance.round) return false;
+  return productiveIds === undefined || productiveIds.has(rec.step);
+}
+
+/**
+ * The first routed productive agent turn answering `acceptance`: same slug and
+ * revision, after the acceptance, in a later round than the acceptance, and
+ * before the next verdict step record for the task. When `flow` is known, step
+ * roles come from `flow.steps` via `isVerdictStep`; otherwise verdict records
+ * are recognized from their outcome fields alone.
+ */
+export function answeringTurn(
+  records: readonly StepRecord[],
+  slug: string,
+  acceptance: StepRecord | undefined,
+  flow?: FlowDefinition,
 ): StepRecord | undefined {
-  const nextVerdict = ordered.find(
-    (next) =>
-      next.seq > review.seq &&
-      sameTaskRevision(next, review) &&
-      (isReviewRecord(next) || qaReportOf(next.outcome)?.verdict !== undefined),
-  );
-  return ordered.find(
-    (next) =>
-      next.seq > review.seq &&
-      (nextVerdict === undefined || next.seq < nextVerdict.seq) &&
-      sameTaskRevision(next, review) &&
-      isRoutedAgentTurn(next) &&
-      !isReviewRecord(next) &&
-      qaReportOf(next.outcome) === undefined &&
-      next.round > review.round,
-  );
+  if (!acceptance || acceptance.slug !== slug) return undefined;
+  const verdictIds = flow
+    ? new Set(flow.steps.filter(isVerdictStep).map((s) => s.id))
+    : undefined;
+  const productiveIds = flow
+    ? new Set(flow.steps.filter((s) => !isVerdictStep(s)).map((s) => s.id))
+    : undefined;
+  let nextVerdictSeq: number | undefined;
+  for (const rec of records) {
+    if (
+      rec.seq <= acceptance.seq ||
+      !sameTaskRevision(rec, acceptance) ||
+      !isVerdictRecord(rec, verdictIds)
+    )
+      continue;
+    if (nextVerdictSeq === undefined || rec.seq < nextVerdictSeq)
+      nextVerdictSeq = rec.seq;
+  }
+  let answer: StepRecord | undefined;
+  for (const rec of records) {
+    if (!isAnswerCandidate(rec, acceptance, nextVerdictSeq, productiveIds))
+      continue;
+    if (answer === undefined || rec.seq < answer.seq) answer = rec;
+  }
+  return answer;
 }
 
 /** The next review of the same step that judges the author's answer, across intervening rounds. */
@@ -151,10 +201,12 @@ function collectAgreements(
 function permanentDismissals(
   ordered: readonly StepRecord[],
   agreedMarks: ReadonlySet<string>,
+  flowBySlug?: ReadonlyMap<string, FlowDefinition>,
 ): Map<string, number> {
   const permanent = new Map<string, number>();
   for (const rec of ordered) {
-    if (!rec.outcome || !isReviewRecord(rec)) continue;
+    const flow = rec.slug === undefined ? undefined : flowBySlug?.get(rec.slug);
+    if (!rec.outcome || !isPermanentDismissalSource(rec, flow)) continue;
     for (const concern of rec.outcome.concerns) {
       if (concern.dismiss !== "immaterial") continue;
       const id = recordedConcernId(concern);
@@ -168,13 +220,15 @@ function permanentDismissals(
 /** Every review dismissal mark, split into permanent ones and agreed pushbacks. */
 export function reviewDismissals(
   records: readonly StepRecord[],
+  flowBySlug?: ReadonlyMap<string, FlowDefinition>,
 ): ReviewDismissals {
   const ordered = [...records].sort((a, b) => a.seq - b.seq);
   const agreed: AgreedDismissal[] = [];
   const agreedMarks = new Set<string>();
   for (const review of ordered) {
     if (!review.outcome || !asksForChanges(review)) continue;
-    const answer = replyAnswer(ordered, review);
+    const slug = review.slug!;
+    const answer = answeringTurn(ordered, slug, review, flowBySlug?.get(slug));
     if (!answer?.outcome || (answer.outcome.replies?.length ?? 0) === 0)
       continue;
     const nextReview = agreeingReview(ordered, review, answer);
@@ -190,7 +244,7 @@ export function reviewDismissals(
     agreedAt.set(entry.seq, list);
   }
   return {
-    permanent: permanentDismissals(ordered, agreedMarks),
+    permanent: permanentDismissals(ordered, agreedMarks, flowBySlug),
     agreedAt,
   };
 }

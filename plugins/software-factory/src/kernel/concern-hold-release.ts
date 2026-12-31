@@ -33,6 +33,7 @@ async function expireResolvedHolds(
   const { concerns, dispositions, aliases } = deriveConcerns(facts.records, {
     tasks: facts.tasks,
     holds,
+    flows: runtime.configs.process.flows,
   });
   const resolved = new Set<string>();
   for (const [id, disposition] of dispositions) {

@@ -6,6 +6,7 @@ import { DEFAULT_PARK_AMENDS, loadRunConfig } from "../../kernel/config.js";
 import { openConcernIds } from "../../kernel/context-pack/misc.js";
 import { derive, knownDebtIds } from "../../kernel/derive.js";
 import { planCheckProvenance, stallProvenance } from "../../kernel/mailbox.js";
+import { isFollowUpReviewCheck } from "../../kernel/plan-check-predicates.js";
 import { concernTexts } from "../../kernel/pm/concern-fold.js";
 import { concernWrites } from "../../kernel/pm/routes/concern-funnel.js";
 import type { ConcernWrites } from "../../kernel/pm/routes/concern-funnel-types.js";
@@ -42,6 +43,7 @@ function latestFollowUps(records: readonly StepRecord[]): PlanCheckFollowUp[] {
       (record) =>
         record.actor === "agent" &&
         record.step === PLAN_CHECK_STEP &&
+        !isFollowUpReviewCheck(record) &&
         record.outcome?.planCheck,
     )
     .sort((a, b) => a.seq - b.seq);

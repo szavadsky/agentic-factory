@@ -52,6 +52,7 @@ export type StepCheck =
       plans: readonly string[];
       concernIds: ReadonlySet<string>;
       takenSlugs: ReadonlySet<string>;
+      followUpReviewSlugs?: ReadonlySet<string>;
     }
   | { kind: "plan-review" }
   | { kind: "plan-return"; findings: PlanReviewOutcome }

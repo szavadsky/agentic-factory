@@ -1,38 +1,64 @@
 /**
- * The wall of one tests gate run: the sweep gets all of it, and the one retry
- * of timed-out cases gets a fixed bound inside what the sweep left. The run's
- * wall comes from its computed run budget in run-tests-limit.ts; a run that
- * uses up its gate's wall is the gate's timeout, which the kernel reruns alone.
+ * Retry budget and gate-kill helpers for one tests gate run: retries draw from
+ * what remains of the computed suite limit (never a fixed 120s cap), bounded
+ * per file by the expected time of the retried case(s). A run cut by its limit
+ * exits with `RUN_TIMEOUT_EXIT_CODE` so callers report it as cut, not red.
  */
+import {
+  expectedFileDurationMs,
+  SAFETY_MARGIN,
+  SUITE_OVERHEAD_MS,
+} from "../src/core/suite-limit.js";
+import type { TestDurations } from "../src/core/test-durations-types.js";
 import { GATE_DEADLINE_ENV } from "../src/kernel/gates-deadline.js";
-
-/**
- * Bound (seconds) on the retry of timed-out cases: two minutes, covering
- * observed focused retries under concurrent gate load.
- */
-export const RETRY_BOUND_SEC = 120;
 
 /** How far either side of the gate deadline the gate's kill is waited for. */
 const GATE_KILL_WAIT_MS = 5_000;
 
 /**
- * The retry's deadline in `performance.now()` ms: `RETRY_BOUND_SEC` from its
- * start, never past the run's wall. An unbounded run's retry is unbounded.
+ * Expected active budget (ms) for retrying one file's timed-out case(s): the
+ * larger of the file's normalized expected duration (or unknown default) and
+ * the slowest timed-out candidate observed in the sweep, scaled by the suite's
+ * safety margin plus startup overhead.
  */
-export function retryDeadlineAt(
-  retryStarted: number,
-  wallDeadlineAt: number,
-): number {
-  return Number.isFinite(wallDeadlineAt)
-    ? Math.min(retryStarted + RETRY_BOUND_SEC * 1000, wallDeadlineAt)
-    : wallDeadlineAt;
+export function retryCaseBoundMs(options: {
+  file: string;
+  candidateDurationsMs: readonly (number | undefined)[];
+  durations: TestDurations;
+  hostSlowdown: number;
+}): number {
+  const expectedFileMs = expectedFileDurationMs(
+    options.file,
+    options.durations,
+    options.hostSlowdown,
+  );
+  let slowestCandidateMs = 0;
+  for (const durationMs of options.candidateDurationsMs) {
+    if (
+      typeof durationMs === "number" &&
+      Number.isFinite(durationMs) &&
+      durationMs > slowestCandidateMs
+    ) {
+      slowestCandidateMs = durationMs;
+    }
+  }
+  const expectedMs = Math.max(expectedFileMs, slowestCandidateMs);
+  return Math.ceil(expectedMs * SAFETY_MARGIN + SUITE_OVERHEAD_MS);
 }
 
 /**
- * Retry active budget in ms: fixed bound capped by the remaining run budget.
+ * Retry active budget in ms: the remaining computed run budget, optionally
+ * bounded by the expected attempt time of the retried file/case(s).
  */
-export function retryBudgetMsFor(remainingMs: number): number {
-  return Math.min(RETRY_BOUND_SEC * 1000, Math.max(0, remainingMs));
+export function retryBudgetMsFor(
+  remainingMs: number,
+  expectedAttemptMs?: number,
+): number {
+  const remaining = Math.max(0, remainingMs);
+  if (expectedAttemptMs === undefined || !Number.isFinite(expectedAttemptMs)) {
+    return remaining;
+  }
+  return Math.min(remaining, Math.max(0, expectedAttemptMs));
 }
 
 /**

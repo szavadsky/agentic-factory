@@ -115,7 +115,7 @@ function scriptFillsCapacity(
   if (taskState.turns === 0 && !drainAllows(state, task)) return false;
   return !(
     hold !== undefined &&
-    hold.slugs.has(task.slug) &&
+    (hold.slugs.has(task.slug) || hold.followUps?.has(task.slug)) &&
     !state.started.has(task.slug) &&
     taskState.turns === 0
   );
@@ -231,6 +231,7 @@ function triggerStanding(
   const derived = deriveConcerns(records, {
     tasks,
     holds: state.holds,
+    flows: state.runtime.configs.process.flows,
   }).concerns;
   const failure = blockingStallSeq(
     records,
@@ -255,8 +256,8 @@ function triggerStanding(
   };
 }
 
-/** Whether a signal, drain or stop file bars a concern turn this pass. */
-function concernPollBlocked(state: DispatchState): boolean {
+/** Whether a signal, drain or stop file bars a background boundary poll this pass. */
+export function concernPollBlocked(state: DispatchState): boolean {
   return (
     state.cancelled ||
     state.drain !== undefined ||
@@ -289,9 +290,10 @@ async function startConcernTurn(
   });
 }
 
-/** Whether a tracked PM turn or a stop signal makes this pass idle; a stop clears the window. */
+/** Whether a tracked PM turn, follow-up check, or stop signal makes this pass idle; a stop clears the window. */
 function concernTurnIdle(state: DispatchState): boolean {
-  if (state.pmTurn !== undefined) return true;
+  if (state.pmTurn !== undefined || state.followUpCheck !== undefined)
+    return true;
   if (concernPollBlocked(state)) {
     state.concernWindow = undefined;
     return true;

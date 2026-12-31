@@ -200,7 +200,7 @@ Gates run once per tree, but in many projects the full suite is too slow to run 
   - The other tests sit in named suites of under 5 minutes each, with a QA overlay that says what behavior each suite tests.
   - A maintained test framework caches results by dependency tree and shares the cache between worktrees, so an unchanged tree is not retested.
   - No test asserts the factory's own config or prompt content, and no test does what a lint or schema check can.
-  - `slowFastGate` rotates through `off`, `steer` and `separate` between launches, so every mode is exercised, just as harness rotation exercises every harness.
+  - `slowFastGate` is `steer` on every launch, so concerns from the slow tier are steered into the running iteration.
 
 ## Resumption and failure handling
 

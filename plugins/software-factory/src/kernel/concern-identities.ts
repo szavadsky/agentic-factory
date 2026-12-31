@@ -409,30 +409,25 @@ function chainAncestors(
 }
 
 /**
- * A second upscope in one chain goes to the plan checker/architect, never
- * another follow-up: an upscope raised inside the chain of an earlier upscope
- * raise is handed off instead of opening yet another follow-up. The
- * `plan-checker` send-on is set only when no standing disposition exists, so
- * a checker judgment (resolve/task/dismiss/architect), a fold, a duplicate
- * or a PM hold on a chained raise is never overwritten.
+ * Every upscope concern id raised inside the chain of an earlier upscope
+ * raise, independent of standing dispositions. Shared by
+ * `markSecondUpscopeChain` and the simple-upscope bypass check.
  */
-export function markSecondUpscopeChain(
+export function secondUpscopeConcernIds(
   states: readonly {
-    disposition?: ConcernDisposition;
     derived: DerivedConcern;
     followUpSlug?: string;
   }[],
   tasks: readonly TaskFile[],
   resolve: (ref: string) => readonly string[],
-): void {
+): Set<string> {
   const bySlug = new Map(tasks.map((task) => [task.slug, task]));
   const byConcern = new Map(states.map((state) => [state.derived.id, state]));
   const firstUpscopeSeq = firstUpscopeSeqs(states);
   const raisersByFollowUp = followUpRaisers(states);
+  const found = new Set<string>();
   for (const state of states) {
     if (state.derived.kind !== "upscope") continue;
-    const disposition = state.disposition;
-    if (disposition !== undefined) continue;
     const second = state.derived.raisers.some(
       (raiser) =>
         raiserSlug(raiser) !== undefined &&
@@ -449,7 +444,32 @@ export function markSecondUpscopeChain(
           return seq !== undefined && seq < raiser.seq;
         }),
     );
-    if (!second) continue;
+    if (second) found.add(state.derived.id);
+  }
+  return found;
+}
+
+/**
+ * A second upscope in one chain goes to the plan checker/architect, never
+ * another follow-up: an upscope raised inside the chain of an earlier upscope
+ * raise is handed off instead of opening yet another follow-up. The
+ * `plan-checker` send-on is set only when no standing disposition exists, so
+ * a checker judgment (resolve/task/dismiss/architect), a fold, a duplicate
+ * or a PM hold on a chained raise is never overwritten.
+ */
+export function markSecondUpscopeChain(
+  states: readonly {
+    disposition?: ConcernDisposition;
+    derived: DerivedConcern;
+    followUpSlug?: string;
+  }[],
+  tasks: readonly TaskFile[],
+  resolve: (ref: string) => readonly string[],
+): void {
+  const secondIds = secondUpscopeConcernIds(states, tasks, resolve);
+  for (const state of states) {
+    if (state.disposition !== undefined) continue;
+    if (!secondIds.has(state.derived.id)) continue;
     state.disposition = {
       id: state.derived.id,
       kind: "plan-checker",

@@ -1,6 +1,6 @@
 /** The unresolved concern view used by development-lane gating holds. */
 import { deriveConcerns, type ConcernHoldRef } from "./concern-dispositions.js";
-import type { StepRecord, TaskFile } from "./types.js";
+import type { FlowDefinition, StepRecord, TaskFile } from "./types.js";
 
 /**
  * Every concern identity without a recorded resolution: an addressed or
@@ -12,10 +12,12 @@ export function unresolvedConcernIds(
   records: readonly StepRecord[],
   tasks: readonly TaskFile[] = [],
   holds: readonly ConcernHoldRef[] = [],
+  flows?: Readonly<Record<string, FlowDefinition>>,
 ): Set<string> {
   const { concerns, dispositions, aliases } = deriveConcerns(records, {
     tasks,
     holds,
+    flows,
   });
   const ids = new Set<string>();
   for (const concern of concerns.values()) {

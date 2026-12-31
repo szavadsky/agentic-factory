@@ -6,6 +6,7 @@ import {
   type FindingOverflow,
 } from "../core/checks/findings.js";
 import { LEASE_WAIT_TIMEOUT_EXIT_CODE } from "../core/lease-store.js";
+import { RUN_TIMEOUT_EXIT_CODE } from "../core/run-budget.js";
 import { errorMessage } from "../core/text.js";
 import type { ProcessResult } from "../core/proc.js";
 import type { HostPlatform } from "../core/os/types.js";
@@ -209,7 +210,7 @@ export function gateSummary(
       ? `; ${timingConcernCount} timing ${timingConcernCount === 1 ? "concern" : "concerns"}`
       : "";
   if (ok) return `pass${timingSuffix}${suffix}`;
-  if (res.timedOut)
+  if (res.timedOut || res.code === RUN_TIMEOUT_EXIT_CODE)
     return `timed out after ${Number(
       gateRunWallSec(gate, platform, runBudget).toPrecision(4),
     )}s`;
