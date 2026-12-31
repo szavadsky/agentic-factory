@@ -4,7 +4,7 @@ import path from "node:path";
 import { reapGateProcesses } from "../../src/core/seam-processes.js";
 import { AcpxTranscriptParser } from "../../src/harness/acpx/transcript.js";
 import { runPromptProcess } from "../../src/harness/acpx/turn/process.js";
-import { SPAWN_ALLOWANCE_MS } from "../helpers/host-latency.js";
+import { SPAWN_ALLOWANCE_MS, scaledWaitMs } from "../helpers/host-latency.js";
 import {
   cleanupOwned,
   type OwnedProcess,
@@ -21,8 +21,7 @@ import {
   SETUP_ALLOWANCE_MS,
 } from "./turn-seam-reap-helpers.js";
 
-const SLEEPER_CODE =
-  "setInterval(() => {}, 1000); setTimeout(() => process.exit(0), 120000);";
+const SLEEPER_CODE = `setInterval(() => {}, 1000); setTimeout(() => process.exit(0), ${scaledWaitMs(120_000)});`;
 
 function acpxTreeScript({
   leaderFile,
