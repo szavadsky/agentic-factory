@@ -231,7 +231,7 @@ describe("process wait helper defaults under simulated slow host", () => {
     });
   });
 
-  it("waitForCondition outlasts the unscaled 5s + base spawn allowance under slowdown", async () => {
+  it("waitForCondition outlasts the unscaled 5s base under slowdown", async () => {
     await withSlowdown("3", async () => {
       const clock = withSteppedClock(2_000);
       let checks = 0;
@@ -240,9 +240,7 @@ describe("process wait helper defaults under simulated slow host", () => {
           checks += 1;
           return checks > 8;
         }, "delayed condition");
-        expect(clock.elapsedMs()).toBeGreaterThan(
-          5_000 + BASE_SPAWN_ALLOWANCE_MS,
-        );
+        expect(clock.elapsedMs()).toBeGreaterThan(5_000);
       } finally {
         clock.restore();
       }

@@ -22,6 +22,7 @@ import {
   DEFAULT_DASHBOARD_PORT_MIN,
 } from "../../src/kernel/config/dashboard-schema.js";
 import { makeTmp, writeTmpFile } from "../helpers/tmp.js";
+import { scaledWaitMs } from "../helpers/host-latency.js";
 import { freePortRange } from "./helpers.js";
 
 const cleanups: Array<() => Promise<void> | void> = [];
@@ -400,6 +401,7 @@ describe("crash isolation and CLI validation", () => {
       goalDir,
       recordsDir,
       config: { host: "127.0.0.1", ...range },
+      readyTimeoutMs: scaledWaitMs(5_000),
     });
     expect(launched?.ready).toBeDefined();
     cleanups.push(() => launched!.stop());
