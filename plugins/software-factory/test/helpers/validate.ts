@@ -77,6 +77,7 @@ export function validRunConfig(): string {
     ...BOUNDARY_STEPS,
     "plan-reviewer",
     "pack-preparer",
+    "pre-architect-review",
     "plan-checker",
     "implementer",
     "implementer-b",
