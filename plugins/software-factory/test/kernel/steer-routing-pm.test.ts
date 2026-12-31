@@ -9,7 +9,7 @@ import {
 import { runBoundary } from "../../src/kernel/boundary.js";
 import { runDispatch } from "../../src/kernel/dispatch.js";
 import { postSteer } from "../../src/kernel/mailbox.js";
-import { spikeReportPath } from "../../src/kernel/spike-report.js";
+import { spikeReportPath } from "../../src/kernel/spike-report-ref.js";
 import { causeText, task } from "./helpers.js";
 import {
   cleanupFlowRepo,

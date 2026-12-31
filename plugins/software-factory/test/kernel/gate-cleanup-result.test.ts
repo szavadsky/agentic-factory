@@ -10,16 +10,15 @@ import {
   judgedTaskChecks,
   judgedTesterChecks,
 } from "../../src/kernel/gate-tree.js";
-import {
-  attributedFailures,
-  isInfraCheck,
-  newGateFailures,
-  runDeclaredGate,
-} from "../../src/kernel/gates.js";
+import { newGateFailures, runDeclaredGate } from "../../src/kernel/gates.js";
 import { judgedChecks } from "../../src/kernel/integrate/merge.js";
 import { finishChecks } from "../../src/kernel/record.js";
 import type { RecordEnd, StepRecord } from "../../src/kernel/types.js";
 import { makeTmp } from "../helpers/tmp.js";
+import {
+  attributedFailures,
+  isInfraCheck,
+} from "../../src/kernel/gate-predicates.js";
 
 const healthy = { shellScratchProblems: () => [] };
 

@@ -24,10 +24,11 @@ import {
   gateRunWallSec,
   runGateCommand,
 } from "../../src/kernel/gate-command.js";
-import { isInfraCheck, runDeclaredGate } from "../../src/kernel/gates.js";
+import { runDeclaredGate } from "../../src/kernel/gates.js";
 import { FACTORY_BIN } from "../helpers/lease-cli.js";
 import { waitFor } from "../helpers/lease-process.js";
 import { makeTmp } from "../helpers/tmp.js";
+import { isInfraCheck } from "../../src/kernel/gate-predicates.js";
 
 const PACKAGE_ROOT = path.resolve(import.meta.dir, "../..");
 const GATES_SH = path.join(PACKAGE_ROOT, "scripts/gates.sh");

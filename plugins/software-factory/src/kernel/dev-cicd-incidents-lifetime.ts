@@ -12,7 +12,7 @@ import {
 } from "./concern-identities.js";
 import type { DevCicdGateCatalog } from "./dev-cicd-types.js";
 import type { Incident } from "./dev-cicd-incidents-types.js";
-import { isCleanupUnresolved } from "./gate-evidence.js";
+import { isCleanupUnresolved } from "./gate-predicates.js";
 import {
   gateNamedInText,
   resolveDevCicdGateName,

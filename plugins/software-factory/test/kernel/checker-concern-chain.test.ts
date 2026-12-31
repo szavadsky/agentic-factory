@@ -30,7 +30,11 @@ import { runStallPm } from "../../src/kernel/pm.js";
 import { parseTaskFile, renderTaskFile } from "../../src/kernel/tasks.js";
 import type { KernelRuntime } from "../../src/kernel/types.js";
 import { scriptBoundaryFollowThrough } from "./boundary-helpers.js";
-import { raisedRecord, reopenedRecord } from "./concern-fixtures.js";
+import {
+  raisedRecord,
+  recordReviewAnswer,
+  reopenedRecord,
+} from "./concern-fixtures.js";
 import { task } from "./helpers.js";
 import {
   cleanupFlowRepo,
@@ -316,6 +320,7 @@ describe("checker concern chain", () => {
           }),
         },
       );
+      await recordReviewAnswer(runtime, "raiser");
 
       let pmPrompt = "";
       harness.script(

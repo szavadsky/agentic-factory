@@ -28,8 +28,8 @@ import {
   deriveConcerns,
 } from "./concern-dispositions.js";
 import { openConcernIds } from "./context-pack/misc.js";
-import { derive } from "./derive.js";
-import { isCleanupUnresolved } from "./gate-evidence.js";
+import { deriveForRuntime } from "./runtime-derive.js";
+import { isCleanupUnresolved } from "./gate-predicates.js";
 import { devCicdGateCatalog } from "./dev-cicd-gates.js";
 import { readHoldSafe } from "./gate-identity-ledger-store.js";
 import { filterSeparateHoldConcerns } from "./gate-identity-ledger.js";
@@ -351,12 +351,7 @@ export async function syncSeparateHolds(
   }
   if (holding.length === 0) return changed;
   const holdingSet = new Set(holding);
-  const statuses = derive(
-    tasks,
-    records,
-    runtime.configs.process.flows,
-    runtime,
-  ).tasks;
+  const statuses = deriveForRuntime(runtime, tasks, records).tasks;
   for (const concernId of holding) {
     const file = existing.get(concernId);
     if (file === undefined && mode !== "separate") continue;

@@ -32,8 +32,8 @@ import {
   isCleanupUnresolved,
   isIncompleteGateEvidence,
   isInfraCheck,
-} from "./gates-normalise.js";
-import { UNIDENTIFIED_GATE_FAILURE } from "./gates-signatures.js";
+  UNIDENTIFIED_GATE_FAILURE,
+} from "./gate-predicates.js";
 import type { Hold } from "./mailbox.js";
 import { TESTER_STEP } from "./tester-types.js";
 import type {

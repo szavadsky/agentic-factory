@@ -7,7 +7,7 @@ import {
   fakeTurnResult,
 } from "../../src/harness/fake/index.js";
 import type { TurnRequest } from "../../src/harness/types.js";
-import { isInfraCheck, runGates } from "../../src/kernel/gates.js";
+import { runGates } from "../../src/kernel/gates.js";
 import { infraPath } from "../../src/kernel/infra.js";
 import { makeTmp } from "../helpers/tmp.js";
 import { runtimeWith, task } from "./helpers.js";
@@ -15,6 +15,7 @@ import { promptWithFolder } from "./launch-folder-helpers.js";
 import { whenTurn } from "./s2-helpers.js";
 import { runDispatchScenario } from "./scenario-helpers.js";
 import { outcome } from "./test-env.js";
+import { isInfraCheck } from "../../src/kernel/gate-predicates.js";
 
 function testScriptExitsNonZero() {
   it("script exits non-zero: fail with the tail", async () => {

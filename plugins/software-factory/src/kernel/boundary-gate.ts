@@ -12,7 +12,11 @@ import { unresolvedConcernIds } from "./concern-unresolved.js";
 import { openConcernIds } from "./context-pack/misc.js";
 import { baseContinuations, milestoneMembers } from "./derive/shared.js";
 import { openTask } from "./derive.js";
-import { allowedWhileGated, gatingCicdConcerns } from "./dev-gating.js";
+import {
+  allowedWhileGated,
+  gatingCicdConcerns,
+  phaseStartsAuthorTurn,
+} from "./dev-gating.js";
 import { activeHolds } from "./dispatch-holds.js";
 import { taskTypeBlocked } from "./infra-handling.js";
 import { type Hold, readHolds, scanInbox } from "./mailbox.js";
@@ -166,9 +170,16 @@ export async function boundaryGate(
     gatingCicdConcerns(context.records),
   );
   const taskFiles = new Map(context.tasks.map((task) => [task.slug, task]));
+  // Gates block only tasks whose next phase is an author turn and that are not
+  // allowed while gated; configured process flows tell which phase is next.
   const devBlocked = (slug: string): boolean => {
     const file = taskFiles.get(slug);
-    return file !== undefined && !allowedWhileGated(file, active.gates);
+    const task = state.tasks[slug];
+    if (file === undefined || task === undefined) return false;
+    return (
+      phaseStartsAuthorTurn(task, context.runtime.configs.process.flows) &&
+      !allowedWhileGated(file, active.gates)
+    );
   };
   const held: HeldTest = (slug, task) =>
     task.started !== true &&

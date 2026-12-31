@@ -23,7 +23,7 @@ import {
   isIncompleteGateEvidence,
   isInfraCheck,
   isStaleGateCheck,
-} from "./gates-normalise.js";
+} from "./gate-predicates.js";
 import { CUT_GATES_STEP } from "./gate-tree.js";
 import { SEPARATE_HOLD_PREFIX } from "./mailbox/steer.js";
 import type { StepRecord, TaskFile, TaskStatus } from "./types.js";

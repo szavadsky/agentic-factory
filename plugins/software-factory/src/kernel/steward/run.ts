@@ -3,7 +3,8 @@
 import { AcquireAborted } from "../../core/semaphores.js";
 import { isOutageFault } from "../../harness/fallback.js";
 import type { SessionRef } from "../../harness/types.js";
-import { derive } from "../derive.js";
+import type { derive } from "../derive.js";
+import { deriveForRuntime } from "../runtime-derive.js";
 import { revisionStart } from "../derive-task-facts.js";
 import { parkTask, taskMeta } from "../flow-meta.js";
 import { judgeGoalHead } from "../integrate.js";
@@ -213,7 +214,7 @@ async function stewardView(
 }> {
   const tasks = await runtime.store.listTasks();
   const records = await runtime.store.listRecords();
-  const state = derive(tasks, records, runtime.configs.process.flows, runtime);
+  const state = deriveForRuntime(runtime, tasks, records);
   const parked = await parkUnresolvedConflicts(
     runtime,
     tasks,
@@ -223,9 +224,7 @@ async function stewardView(
   );
   const fresh = parked.size > 0 ? await runtime.store.listRecords() : records;
   const settled =
-    parked.size > 0
-      ? derive(tasks, fresh, runtime.configs.process.flows, runtime)
-      : state;
+    parked.size > 0 ? deriveForRuntime(runtime, tasks, fresh) : state;
   return {
     tasks,
     records: fresh,

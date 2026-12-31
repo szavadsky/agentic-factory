@@ -5,7 +5,7 @@ import { ensureCutBaseline } from "../../src/kernel/cut-gates.js";
 import {
   isIncompleteGateEvidence,
   isInfraCheck,
-} from "../../src/kernel/gates.js";
+} from "../../src/kernel/gate-predicates.js";
 import {
   cleanupFlowRepo,
   makeRuntime,

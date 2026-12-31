@@ -8,7 +8,7 @@ import { promptVars } from "../../src/kernel/flow-context.js";
 import {
   SPIKE_REPORT_CHECK,
   spikeReportPath,
-} from "../../src/kernel/spike-report.js";
+} from "../../src/kernel/spike-report-ref.js";
 import type { KernelRuntime, TaskFile } from "../../src/kernel/types.js";
 import { makeTmp } from "../helpers/tmp.js";
 import { runtimeFor } from "./agent-runtime-fixtures.js";

@@ -3,6 +3,11 @@ import { fingerprintText } from "../core/fingerprint.js";
 import { GitError, git } from "../core/git/exec.js";
 import { readGoalFile } from "./store.js";
 import type { PromptLibrary } from "./prompts.js";
+import {
+  SPIKE_REPORT_CHECK,
+  spikeReportPath,
+  spikeReportRef,
+} from "./spike-report-ref.js";
 import type { ArtifactStore, StepRecord } from "./types.js";
 import type { SpikeFindingDetail, SpikeReportTarget } from "./record-types.js";
 export type {
@@ -10,21 +15,8 @@ export type {
   SpikeReportTarget,
 } from "./record-types.js";
 
-/** Check name a spike's task gates carry for its report. */
-export const SPIKE_REPORT_CHECK = "spike-report";
-
-/** Where a spike commits its finding: the one destination the finding has. */
-export function spikeReportPath(slug: string): string {
-  return `.factory/spikes/${slug}.md`;
-}
-
 /** What `git show <commit>:<path>` prints when the path is not in the commit's tree. */
 const ABSENT_FROM_TREE = /does not exist in|exists on disk, but not in/;
-
-/** The finish record's reference to the one copy: `<commit>:<report path>`. */
-export function spikeReportRef(commit: string, slug: string): string {
-  return `${commit}:${spikeReportPath(slug)}`;
-}
 
 /**
  * The report text a commit carries at the spike path, read from the repo that

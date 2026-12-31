@@ -3,14 +3,15 @@ import { git } from "../core/git/exec.js";
 import { errorMessage } from "../core/text.js";
 import { makeCause } from "./cause.js";
 import { newGateFailures, stampAttribution } from "./gates.js";
-import { qaReportOf } from "./qa.js";
+import { qaReportOf } from "./qa-report.js";
+import { spikeReportRef } from "./spike-report-ref.js";
 import type { GateFlake, SpikeFinishTarget } from "./record-types.js";
 import {
   reviewConcernAt,
   reviewConcernText,
   reviewItems,
 } from "./review-items.js";
-import { committedSpikeReport, spikeReportRef } from "./spike-report.js";
+import { committedSpikeReport } from "./spike-report.js";
 import type {
   ArtifactStore,
   Cause,

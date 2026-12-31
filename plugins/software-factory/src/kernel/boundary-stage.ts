@@ -33,7 +33,7 @@ import {
   renderContextPack,
   withEscalationSection,
 } from "./context-pack.js";
-import { derive } from "./derive.js";
+import { deriveForRuntime } from "./runtime-derive.js";
 import { writeLaunchDigest } from "./digest.js";
 import { latestEpicSummaries } from "./epic-summary.js";
 import { contextCodeMapFields } from "./ingestion.js";
@@ -70,13 +70,13 @@ export async function prepareBoundary(
 ): Promise<ConsultContext> {
   let tasks = await runtime.store.listTasks();
   let records = await runtime.store.listRecords();
-  let state = derive(tasks, records, runtime.configs.process.flows, runtime);
+  let state = deriveForRuntime(runtime, tasks, records);
   const iteration = opts.iteration ?? state.iteration + 1;
   // R10: kept green branches land before the pack renders unless CI/CD is broken.
   if (!state.cicdConcern) {
     await runKeptLand(runtime, iteration);
     records = await runtime.store.listRecords();
-    state = derive(tasks, records, runtime.configs.process.flows, runtime);
+    state = deriveForRuntime(runtime, tasks, records);
   }
   const archived = await archiveTerminalTasks(runtime.store, iteration);
   await runtime.store.writeFile(
@@ -85,7 +85,7 @@ export async function prepareBoundary(
   );
   if (archived.archived.length > 0) {
     tasks = await runtime.store.listTasks();
-    state = derive(tasks, records, runtime.configs.process.flows, runtime);
+    state = deriveForRuntime(runtime, tasks, records);
   }
   await releaseResolvedConcernHoldsAtBoundary(runtime, { records, tasks });
   // A steer's hold must never gate the task its own route created.
@@ -115,11 +115,10 @@ export async function refreshAfterChecker(
   context: ConsultContext,
 ): Promise<void> {
   context.records = await context.runtime.store.listRecords();
-  context.state = derive(
+  context.state = deriveForRuntime(
+    context.runtime,
     context.tasks,
     context.records,
-    context.runtime.configs.process.flows,
-    context.runtime,
   );
 }
 
@@ -174,11 +173,10 @@ export async function routeUnroutedSteers(
   // A routed task or spike writes files the pack and the architect must see.
   context.records = await context.runtime.store.listRecords();
   context.tasks = await context.runtime.store.listTasks();
-  context.state = derive(
+  context.state = deriveForRuntime(
+    context.runtime,
     context.tasks,
     context.records,
-    context.runtime.configs.process.flows,
-    context.runtime,
   );
 }
 

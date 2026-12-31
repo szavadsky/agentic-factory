@@ -4,7 +4,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { FakeHarness, fakeTurnResult } from "../../src/harness/fake/index.js";
 import { postSteer } from "../../src/kernel/mailbox.js";
-import { spikeReportPath } from "../../src/kernel/spike-report.js";
+import { spikeReportPath } from "../../src/kernel/spike-report-ref.js";
 import { createFolderStore } from "../../src/kernel/store.js";
 import {
   cleanup,

@@ -10,9 +10,9 @@ export {
   sweepHolds,
   writeOutbox,
 } from "./mailbox/holds.js";
+export { concernProvenance } from "./concern-provenance.js";
 export {
   collectSteerRoutes,
-  concernProvenance,
   formatPmAnswers,
   formatSteerRoute,
   formatSteers,

@@ -17,13 +17,7 @@ import { makeCause } from "./cause.js";
 import { devCicdGateCatalog } from "./dev-cicd-gates.js";
 import { recordGoalGateRun } from "./gate-identity-ledger.js";
 import { CUT_GATES_STEP, judgedTree } from "./gate-tree.js";
-import {
-  isCleanupUnresolved,
-  isIncompleteGateEvidence,
-  isInfraCheck,
-  isStaleGateCheck,
-  runGates,
-} from "./gates.js";
+import { runGates } from "./gates.js";
 import { markInfraGates } from "./infra-gates.js";
 import { finishChecks, finishWithInfraError, startChecks } from "./record.js";
 import { fastTierOnly } from "./slow-fast.js";
@@ -45,6 +39,12 @@ import {
   taskTreeTuple,
   taskWorktreesRoot,
 } from "./worktree.js";
+import {
+  isCleanupUnresolved,
+  isIncompleteGateEvidence,
+  isInfraCheck,
+  isStaleGateCheck,
+} from "./gate-predicates.js";
 
 const NO_PREEXISTING: ReadonlySet<string> = new Set();
 

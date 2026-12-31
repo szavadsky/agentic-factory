@@ -22,7 +22,6 @@ export {
   costText,
   deriveLaunchKind,
   emptyGroup,
-  launchKindOf,
   roleOf,
   recordGroups,
   recordModels,

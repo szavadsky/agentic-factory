@@ -265,7 +265,7 @@ export interface CoalescedCicdConcern {
   disposition: CicdIncidentDisposition;
 }
 
-/** An open goal-branch CI/CD concern: urgent, dispatched first; blocks development dispatch only while gating (`blocking` absent or true). */
+/** An open goal-branch CI/CD concern: urgent, dispatched first; holds new author turns only while gating (`blocking` absent or true). */
 export interface OpenDevCicdConcern {
   /** Seq of the ended development record that raised this concern. */
   concernSeq: number;
@@ -278,7 +278,7 @@ export interface OpenDevCicdConcern {
   pipelineSeq?: number;
   pipelineOutcome?: DevPipelineOutcome;
   pipelineSummary?: string;
-  /** Whether the incident blocks development dispatch (spikes and the CI/CD repair task still go). Only a gating red blocks: `failing` kind on a pipeline that ran. `flaky` and `too-slow` are urgent but never blocking; an unrunnable pipeline is advisory. Absent (legacy records) means blocking. */
+  /** Whether the incident holds new author turns (checks, merges, QA, review, resolution work, spikes and the CI/CD repair task still go). Only a gating red blocks: `failing` kind on a pipeline that ran. `flaky` and `too-slow` are urgent but never blocking; an unrunnable pipeline is advisory. Absent (legacy records) means blocking. */
   blocking?: boolean;
   /** The emergency repair task the kernel opened when the pipeline reported `cannot close`; the incident stays open until it lands or closes unmerged. */
   repairSlug?: string;
@@ -315,7 +315,7 @@ export interface State {
    * it.
    */
   interrupted: boolean;
-  /** Present while a dev-raised CI/CD concern keeps development dispatch blocked. */
+  /** Present while a dev-raised CI/CD concern holds new author turns. */
   cicdConcern?: OpenDevCicdConcern;
   /** Repeats coalesced to owned incidents: source and disposition stay visible in status. */
   cicdCoalesced?: CoalescedCicdConcern[];

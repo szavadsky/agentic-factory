@@ -71,6 +71,36 @@ export async function recordRisk(
   );
 }
 
+/** One reviewer turn answering at the task's current revision so raised concerns clear the filter. */
+export async function recordReviewAnswer(
+  runtime: KernelRuntime,
+  slug: string,
+  verdict: "approve" | "changes" = "approve",
+  revision = 0,
+): Promise<StepRecord> {
+  return runtime.store.appendRecord(
+    {
+      iteration: 1,
+      slug,
+      step: "review",
+      round: 1,
+      revision,
+      actor: "agent",
+    },
+    {
+      ok: true,
+      outcome: {
+        ending: { ending: "integrate" },
+        summary: `${slug} review ${verdict}`,
+        verdict,
+        ...(verdict === "changes" ? { findings: ["address finding"] } : {}),
+        concerns: [],
+        forward: [],
+      },
+    },
+  );
+}
+
 /** One record raising concerns, for funnel unit tests. */
 export function raisedRecord(
   seq: number,

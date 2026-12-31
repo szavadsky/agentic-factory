@@ -6,7 +6,8 @@
  */
 import { logger } from "../core/logger.js";
 import { errorMessage } from "../core/text.js";
-import { derive, FRONT_STOP_STEP } from "./derive.js";
+import { FRONT_STOP_STEP } from "./derive.js";
+import { deriveForRuntime } from "./runtime-derive.js";
 import { writeEpicSummaries } from "./epic-summary.js";
 import { rolesByStep, writeMetrics } from "./metrics.js";
 import { readPlanDocuments } from "./origin-metrics.js";
@@ -99,7 +100,7 @@ export async function writeIterationFacts(
 ): Promise<string> {
   const records = await runtime.store.listRecords();
   const tasks = await runtime.store.listTasks();
-  const state = derive(tasks, records, runtime.configs.process.flows, runtime);
+  const state = deriveForRuntime(runtime, tasks, records);
   const roleByStep = rolesByStep(runtime.configs.process.flows);
   const prices = await loadPriceTable(runtime.priceSource);
   const priceIds = runtime.configs.run.priceIds;

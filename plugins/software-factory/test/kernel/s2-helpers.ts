@@ -22,7 +22,7 @@ import { PACK_PREP_STEP } from "../../src/kernel/pack-prep.js";
 import { STOPPED_TASK_SETTLER_STEP } from "../../src/kernel/pending-signal.js";
 import type { PriceTable } from "../../src/kernel/pricing.js";
 import { loadPrompts } from "../../src/kernel/prompts.js";
-import { spikeReportPath } from "../../src/kernel/spike-report.js";
+import { spikeReportPath } from "../../src/kernel/spike-report-ref.js";
 import { createArtifactStore } from "../../src/kernel/store-backend.js";
 import type {
   KernelRuntime,

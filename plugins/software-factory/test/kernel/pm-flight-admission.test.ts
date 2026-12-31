@@ -13,7 +13,7 @@ import { fakeTurnResult } from "../../src/harness/fake/index.js";
 import { runDispatch } from "../../src/kernel/dispatch.js";
 import { integrationExclusive } from "../../src/kernel/integration-lock.js";
 import { postSteer } from "../../src/kernel/mailbox.js";
-import { spikeReportPath } from "../../src/kernel/spike-report.js";
+import { spikeReportPath } from "../../src/kernel/spike-report-ref.js";
 import { semaphoresFor } from "../../src/kernel/semaphores.js";
 import { CONCERN_ID } from "./concern-fixtures.js";
 import { withFlow } from "./flow-harness.js";

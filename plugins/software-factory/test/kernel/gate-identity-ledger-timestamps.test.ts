@@ -16,10 +16,7 @@ import {
   recordGateFlips,
   resolveGateLedgerIdentities,
 } from "../../src/kernel/gate-identity-ledger.js";
-import {
-  newGateFailures,
-  UNIDENTIFIED_GATE_FAILURE,
-} from "../../src/kernel/gates.js";
+import { newGateFailures } from "../../src/kernel/gates.js";
 import { scriptMeta } from "../../src/kernel/record.js";
 import { createFolderStore } from "../../src/kernel/store.js";
 import { makeTmp } from "../helpers/tmp.js";
@@ -28,6 +25,7 @@ import {
   slowGateConcern,
 } from "./gate-identity-ledger-helpers.js";
 import { outcome } from "./test-env.js";
+import { UNIDENTIFIED_GATE_FAILURE } from "../../src/kernel/gate-predicates.js";
 
 describe("gate-identity-ledger: timestamp normalization and boundary debounce", () => {
   it("normalizes timestamped failures and falls back to UNIDENTIFIED_GATE_FAILURE for volatile/empty outputs", async () => {

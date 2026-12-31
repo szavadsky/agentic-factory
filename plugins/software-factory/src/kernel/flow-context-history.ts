@@ -11,7 +11,7 @@ import {
   isConcernDismissed,
 } from "./concern-dispositions.js";
 import { isStoppedTaskSettlerStep } from "./pending-signal.js";
-import { qaReportOf } from "./qa.js";
+import { qaReportOf } from "./qa-report.js";
 import { bySeq } from "./record-time.js";
 import { formatFixDispositions, formatReviewFindings } from "./record.js";
 import {

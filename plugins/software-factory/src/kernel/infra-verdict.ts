@@ -18,7 +18,7 @@ import { reloadConfigsIfChanged } from "./config-reload.js";
 import { clearGateFaults } from "./fault-policy.js";
 import { resolveTurn } from "./flow-context-targets.js";
 import type { TurnTarget } from "./flow-types.js";
-import { isInfraCheck, newGateFailures } from "./gates.js";
+import { newGateFailures } from "./gates.js";
 import { applyInfraHandling } from "./infra-handling.js";
 import {
   formatIncidentEvidence,
@@ -48,6 +48,7 @@ import { hasStopFile } from "./launch-bounds.js";
 import { integrationExclusive } from "./integration-lock.js";
 import { MERGE_LEASE_PRIORITY } from "./next.js";
 import type { KernelRuntime, StepRecord } from "./types.js";
+import { isInfraCheck } from "./gate-predicates.js";
 
 /** The infra turn's own records: the session its next turn resumes. */
 function isInfraTurn(record: StepRecord): boolean {

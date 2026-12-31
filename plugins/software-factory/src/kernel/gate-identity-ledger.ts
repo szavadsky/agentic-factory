@@ -25,7 +25,7 @@ import {
   isCleanupUnresolved,
   isIncompleteGateEvidence,
   isInfraCheck,
-} from "./gates-normalise.js";
+} from "./gate-predicates.js";
 import type { ArtifactStore, FlowDefinition } from "./types.js";
 
 export { readGateLedger };

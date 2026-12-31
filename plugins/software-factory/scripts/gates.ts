@@ -40,7 +40,7 @@ import {
 } from "../src/core/test-durations.js";
 import { errorMessage, escapeRegExp } from "../src/core/text.js";
 import { gateArtifactRoot, gateTreeRoot } from "../src/kernel/gate-roots.js";
-import { ANSI } from "../src/kernel/gates-normalise.js";
+import { ANSI } from "../src/kernel/gate-predicates.js";
 import { STALE_TMP_MINUTES, sweepStaleTmpRoots } from "./stale-tmp.js";
 import { acquireTestsGateLease } from "./tests-gate-lease.js";
 

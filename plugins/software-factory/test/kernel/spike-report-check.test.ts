@@ -17,9 +17,7 @@ import { builtinPrompts, loadPromptLibrary } from "../../src/kernel/prompts.js";
 import { appendFinish } from "../../src/kernel/record.js";
 import {
   checkSpikeReport,
-  SPIKE_REPORT_CHECK,
   spikeFinding,
-  spikeReportPath,
 } from "../../src/kernel/spike-report.js";
 import type {
   ArtifactStore,
@@ -39,6 +37,10 @@ import {
 } from "./s2-helpers.js";
 import { runDispatchScenario } from "./scenario-helpers.js";
 import { integrated, outcome } from "./test-env.js";
+import {
+  SPIKE_REPORT_CHECK,
+  spikeReportPath,
+} from "../../src/kernel/spike-report-ref.js";
 
 const spike = (slug: string) =>
   task(slug, { kind: "spike", flow: "spike", scope: ["spike area"] });

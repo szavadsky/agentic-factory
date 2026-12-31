@@ -17,7 +17,7 @@ import {
 import { customPipelineCandidates } from "./dev-cicd-ledger.js";
 import type { DevPipelineRunResult } from "./dev-cicd-types.js";
 import { readGateLedger } from "./gate-identity-ledger-store.js";
-import { isCleanupUnresolved } from "./gate-evidence.js";
+import { isCleanupUnresolved } from "./gate-predicates.js";
 import type {
   CicdIncidentDisposition,
   KernelRuntime,

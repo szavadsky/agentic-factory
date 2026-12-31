@@ -25,12 +25,7 @@ import {
   lastSettler,
   validateReviewOutcomes,
 } from "./flow-context-history.js";
-import {
-  attributedFailures,
-  checksAttributed,
-  formatFailingChecks,
-  newGateFailures,
-} from "./gates.js";
+import { formatFailingChecks, newGateFailures } from "./gates.js";
 import { gateCommandsText, resolveGates } from "./infra.js";
 import { openUpscopeRaiseText } from "./integrate/upscope-concern.js";
 import { flowStepOutcomeContract } from "./outcome.js";
@@ -56,7 +51,8 @@ import {
   launchCounts,
 } from "./review.js";
 import { slowGatesText } from "./slow-fast.js";
-import { spikeReportPath } from "./spike-report.js";
+import { attributedFailures, checksAttributed } from "./gate-predicates.js";
+import { spikeReportPath } from "./spike-report-ref.js";
 import { stoppedTaskSettlerSignalKey } from "./stopped-task-settler-fragments.js";
 import type {
   FlowDefinition,

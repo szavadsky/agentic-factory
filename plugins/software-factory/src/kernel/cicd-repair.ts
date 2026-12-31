@@ -23,7 +23,8 @@ import {
 } from "./cicd-repair-types.js";
 import { packageRoot } from "./config.js";
 import { KERNEL_TASK_WRITER } from "./task-writer.js";
-import { derive } from "./derive.js";
+import type { derive } from "./derive.js";
+import { deriveForRuntime } from "./runtime-derive.js";
 import type {
   ArtifactStore,
   KernelRuntime,
@@ -123,11 +124,10 @@ export async function skipAndOpenRepair(
   evidence: CicdRepairEvidence = {},
 ): Promise<string> {
   const tasks = await runtime.store.listTasks();
-  const state = derive(
+  const state = deriveForRuntime(
+    runtime,
     tasks,
     await runtime.store.listRecords(),
-    runtime.configs.process.flows,
-    runtime,
   );
   const open = openRepair(tasks, state);
   const slug =
@@ -185,11 +185,10 @@ export async function openCicdRepair(
   },
 ): Promise<string> {
   const tasks = await runtime.store.listTasks();
-  const state = derive(
+  const state = deriveForRuntime(
+    runtime,
     tasks,
     await runtime.store.listRecords(),
-    runtime.configs.process.flows,
-    runtime,
   );
   const open = openRepair(tasks, state);
   if (open) return open.slug;

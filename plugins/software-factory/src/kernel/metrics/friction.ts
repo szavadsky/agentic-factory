@@ -6,7 +6,7 @@ import { pricedRecord } from "../pricing.js";
 import type { PriceTable } from "../pricing.js";
 import { recordPath } from "../store.js";
 import type { StepRecord, TaskFile } from "../types.js";
-import { hasFallbackHop } from "./record.js";
+import { hasFallbackHop } from "../launch-kind.js";
 import type { FrictionEntry, FrictionKind } from "./types.js";
 
 /** The priced work behind one friction event. */

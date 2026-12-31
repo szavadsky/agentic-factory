@@ -256,8 +256,8 @@ function newLayoutDeliveryStatus(): void {
       expect(known.code).toBe(0);
       expect(known.out).toContain(": valid");
 
-      // Retired fields like intentStatus on an architect outcome are dropped
-      // with an advisory; the outcome itself stays valid.
+      // Unknown outcome fields drop with an advisory (outcome-extras);
+      // delivery-status slug validation above remains strict.
       const historic = await runValidateWithWarnings(
         writeFile(
           root,

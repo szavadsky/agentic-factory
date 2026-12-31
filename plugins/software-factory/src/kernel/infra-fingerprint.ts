@@ -14,7 +14,7 @@
  * or a gate run with no infra-class failure ends it.
  */
 import type { CheckResult } from "../core/checks/types.js";
-import { isInfraCheck } from "./gates.js";
+import { isInfraCheck } from "./gate-predicates.js";
 import { isKilledGate, isTimeoutGate } from "./infra-gates.js";
 import type { HostFaultVerdict } from "./infra-fingerprint-types.js";
 import type { KernelRuntime } from "./types.js";

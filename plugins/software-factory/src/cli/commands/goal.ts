@@ -127,7 +127,7 @@ export async function statusGoal(
     await store.listTasks(),
     records,
     configs.process.flows,
-    { store, configs },
+    devCicdGateCatalog({ store, configs }),
   );
   for (const slug of inFlightSlugs(records, goalLock)) {
     const taskState = state.tasks[slug];

@@ -27,7 +27,7 @@ import {
   type GateLedgerEntry,
   type GateLedgerOwner,
 } from "./gate-identity-ledger-types.js";
-import { UNIDENTIFIED_GATE_FAILURE } from "./gates-signatures.js";
+import { UNIDENTIFIED_GATE_FAILURE } from "./gate-predicates.js";
 import { scriptMeta } from "./record.js";
 import type { ArtifactStore, Concern, StepRecord, TaskFile } from "./types.js";
 

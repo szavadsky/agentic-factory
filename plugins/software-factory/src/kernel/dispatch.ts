@@ -14,7 +14,8 @@ import {
 import { answerSettledSpikeSteers } from "./boundary-spike.js";
 import { writeDueCicdEscalations } from "./cicd-escalation.js";
 import { settleCicdSkips } from "./cicd-repair.js";
-import { derive } from "./derive.js";
+import type { derive } from "./derive.js";
+import { deriveForRuntime } from "./runtime-derive.js";
 import { admitAction, updateDrain } from "./dispatch-admit.js";
 import { runConcernAndAdmitPass } from "./dispatch-concerns.js";
 import { drainForPromote } from "./dispatch-boundary.js";
@@ -72,12 +73,7 @@ async function prepareDispatch(
     new Set(),
     await runtime.store.listRecords(),
   );
-  const initial = derive(
-    initialTasks,
-    initialRecords,
-    runtime.configs.process.flows,
-    runtime,
-  );
+  const initial = deriveForRuntime(runtime, initialTasks, initialRecords);
   const iteration = opts.iteration ?? Math.max(1, initial.iteration);
   const state: DispatchState = {
     runtime,
@@ -198,12 +194,7 @@ async function readLoop(state: DispatchState): Promise<LoopRead> {
     runningAtRead,
     tasks,
     recordsBefore,
-    snapshot: derive(
-      tasks,
-      recordsBefore,
-      state.runtime.configs.process.flows,
-      state.runtime,
-    ),
+    snapshot: deriveForRuntime(state.runtime, tasks, recordsBefore),
   };
 }
 

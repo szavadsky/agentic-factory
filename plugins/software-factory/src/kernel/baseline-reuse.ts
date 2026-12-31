@@ -9,7 +9,7 @@ import { hostOs } from "../core/os/index.js";
 import { addWorktree } from "./worktree/add.js";
 import type { BaselineResult } from "./baseline-types.js";
 import { resolveGoalPaths } from "./config.js";
-import { isAdvisoryCheck } from "./gates.js";
+import { isAdvisoryCheck } from "./gate-predicates.js";
 import type { ArtifactStore, ConfigBundle, StepRecord } from "./types.js";
 
 /**

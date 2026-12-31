@@ -12,7 +12,7 @@ import {
   maybeStartBaselineRecheck,
   waitForInFlightBaseChecks,
 } from "../../src/kernel/baseline-recheck.js";
-import { isInfraCheck } from "../../src/kernel/gates.js";
+import { isInfraCheck } from "../../src/kernel/gate-predicates.js";
 import { resolveBaseCommit } from "../../src/kernel/goal-base.js";
 import { preflight } from "../../src/kernel/preflight.js";
 import { task } from "./helpers.js";

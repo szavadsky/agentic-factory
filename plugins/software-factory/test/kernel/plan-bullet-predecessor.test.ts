@@ -13,7 +13,12 @@ import { scriptMeta } from "../../src/kernel/record.js";
 import type { BulletBaseline } from "../../src/kernel/pm/plan-sessions-types.js";
 import { FOLD_VALIDITY_ASK } from "../../src/kernel/pm/concern-fold.js";
 import { parseTaskFile, renderTaskFile } from "../../src/kernel/tasks.js";
-import { CONCERN_ID, CONCERN_TEXT, recordRisk } from "./concern-fixtures.js";
+import {
+  CONCERN_ID,
+  CONCERN_TEXT,
+  recordReviewAnswer,
+  recordRisk,
+} from "./concern-fixtures.js";
 import { simpleTask } from "./e2e-helpers.js";
 import {
   cleanupFlowRepo,
@@ -383,6 +388,7 @@ describe("baseline advances, folds, and stall rollback", () => {
       );
       expect(await fixture.findingsNow()).toHaveLength(1);
       await recordRisk(runtime, "gamma", CONCERN_TEXT);
+      await recordReviewAnswer(runtime, "gamma");
       const state = await fixture.freshState();
       expect(state.tasks.alpha?.started).toBeFalsy();
       fixture.harness.script(
@@ -412,11 +418,8 @@ describe("baseline advances, folds, and stall rollback", () => {
         slugs: [],
         cwd: runtime.paths.goalCheckout,
       });
-      const baselineText = await runtime.store.iterations.read(
-        1,
-        "plan-bullets.json",
-      );
-      const baseline = JSON.parse(baselineText ?? "{}") as {
+      const text = await runtime.store.iterations.read(1, "plan-bullets.json");
+      const baseline = JSON.parse(text ?? "{}") as {
         revisions?: Record<string, number>;
         plans: Record<string, Record<string, string>>;
       };

@@ -14,7 +14,11 @@ import { derive } from "../../src/kernel/derive.js";
 import { pollConcernTurn } from "../../src/kernel/dispatch-concerns.js";
 import { STALL_ROUTES_STEP } from "../../src/kernel/pm.js";
 import { scriptMeta } from "../../src/kernel/record.js";
-import { CONCERN_ID, recordConcern } from "./concern-fixtures.js";
+import {
+  CONCERN_ID,
+  recordConcern,
+  recordReviewAnswer,
+} from "./concern-fixtures.js";
 import { withFlow } from "./flow-harness.js";
 import { task, waveDispatchState } from "./helpers.js";
 import { whenTurn, writeTask } from "./s2-helpers.js";
@@ -28,6 +32,7 @@ describe("capacity scheduling", () => {
       await writeTask(runtime, task("alpha", { scope: ["alpha.txt"] }));
       await writeTask(runtime, task("beta", { scope: ["beta.txt"] }));
       await recordConcern(runtime, "beta");
+      await recordReviewAnswer(runtime, "beta");
       let pmCalls = 0;
       harness.script(
         (req, ctx) => {
@@ -61,6 +66,7 @@ describe("capacity scheduling", () => {
       await writeTask(runtime, task("alpha", { scope: ["alpha.txt"] }));
       await writeTask(runtime, task("beta", { scope: ["beta.txt"] }));
       await recordConcern(runtime, "beta");
+      await recordReviewAnswer(runtime, "beta");
       let pmCalls = 0;
       harness.script(
         (req, ctx) => {
@@ -75,8 +81,9 @@ describe("capacity scheduling", () => {
       const records = await runtime.store.listRecords();
       const state = waveDispatchState(runtime);
       const snapshot = derive(tasks, records, runtime.configs.process.flows);
-      // A development-lane gate refuses builder steps and checks alike
-      // (concern-gating), so no candidate admission would start.
+      snapshot.tasks.beta!.status = "merged";
+      // beta's checks phase is non-author work allowed under the gate, so
+      // with beta landed only alpha's held implementer turn remains.
       expect(
         await pollConcernTurn(state, snapshot, tasks, records, undefined, {
           slugs: new Map<string, string>(),
@@ -93,6 +100,11 @@ describe("capacity scheduling", () => {
       await writeTask(runtime, task("alpha", { scope: ["alpha.txt"] }));
       await writeTask(runtime, task("beta", { scope: ["beta.txt"] }));
       await recordConcern(runtime, "beta");
+      await runtime.store.appendRecord(
+        scriptMeta(1, "park", { slug: "anchor", round: 1 }),
+        { ok: true, cause: makeCause("blocked", "anchor ended") },
+      );
+      await recordConcern(runtime, "anchor");
       let pmCalls = 0;
       harness.script(
         (req, ctx) => {
@@ -117,6 +129,7 @@ describe("capacity scheduling", () => {
         scriptMeta(1, "checks", { slug: "beta" }),
         { ok: true },
       );
+      await recordReviewAnswer(runtime, "beta", "changes");
       const refreshedTasks = await runtime.store.listTasks();
       const refreshedRecords = await runtime.store.listRecords();
       const refreshedSnapshot = derive(
@@ -150,6 +163,7 @@ describe("capacity scheduling", () => {
         scriptMeta(1, "checks", { slug: "beta" }),
         { ok: true },
       );
+      await recordReviewAnswer(runtime, "beta", "changes");
       let pmCalls = 0;
       harness.script(
         (req, ctx) => {
@@ -190,6 +204,7 @@ describe("capacity scheduling", () => {
         task("join", { deps: ["alpha", "beta"], scope: ["join.txt"] }),
       );
       await recordConcern(runtime, "alpha");
+      await recordReviewAnswer(runtime, "alpha");
       let pmCalls = 0;
       harness.script(
         (req, ctx) => {
@@ -230,6 +245,7 @@ describe("capacity scheduling: refusals that cannot fill capacity", () => {
       await writeTask(runtime, task("alpha", { scope: ["alpha.txt"] }));
       await writeTask(runtime, task("beta", { scope: ["beta.txt"] }));
       await recordConcern(runtime, "beta");
+      await recordReviewAnswer(runtime, "beta");
       let pmCalls = 0;
       harness.script(
         (req, ctx) => {
@@ -251,8 +267,11 @@ describe("capacity scheduling: refusals that cannot fill capacity", () => {
         kind: "failing",
         summary: "goal pipeline red",
       };
-      // The pipeline is the only candidate admission would start, so the
-      // ordinary concern keeps aggregating while it can fill capacity.
+      snapshot.tasks.beta!.status = "merged";
+      // beta's raised turn is landed and alpha's implementer turn is held
+      // by the gating concern, so the pipeline is the only candidate
+      // admission would start and the ordinary concern keeps aggregating
+      // while it can fill capacity.
       expect(
         await pollConcernTurn(state, snapshot, tasks, records),
       ).toMatchObject({ ran: false });
@@ -272,6 +291,7 @@ describe("capacity scheduling: refusals that cannot fill capacity", () => {
       writePlan(runtime);
       await writeTask(runtime, task("alpha", { scope: ["alpha.txt"] }));
       await recordConcern(runtime, "alpha");
+      await recordReviewAnswer(runtime, "alpha");
       let pmCalls = 0;
       harness.script(
         (req, ctx) => {
@@ -316,6 +336,7 @@ describe("capacity scheduling: refusals that cannot fill capacity", () => {
       await writeTask(runtime, task("alpha", { scope: ["alpha.txt"] }));
       await writeTask(runtime, task("beta", { scope: ["beta.txt"] }));
       await recordConcern(runtime, "beta");
+      await recordReviewAnswer(runtime, "beta");
       // A stall-routes script failure in the current iteration for the
       // open concern blocks launching a PM turn while the launch
       // watermark is still behind it.
@@ -364,6 +385,7 @@ describe("capacity scheduling: refusals that cannot fill capacity", () => {
       await writeTask(runtime, task("alpha", { scope: ["alpha.txt"] }));
       await writeTask(runtime, task("beta", { scope: ["beta.txt"] }));
       await recordConcern(runtime, "beta");
+      await recordReviewAnswer(runtime, "beta");
       let pmCalls = 0;
       harness.script(
         (req, ctx) => {
@@ -403,6 +425,7 @@ describe("capacity scheduling: refusals that cannot fill capacity", () => {
       await writeTask(runtime, task("alpha", { scope: ["alpha.txt"] }));
       await writeTask(runtime, task("beta", { scope: ["beta.txt"] }));
       await recordConcern(runtime, "beta");
+      await recordReviewAnswer(runtime, "beta");
       let pmCalls = 0;
       harness.script(
         (req, ctx) => {

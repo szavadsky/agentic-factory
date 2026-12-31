@@ -39,16 +39,19 @@ import {
 import { gateCpusEnv } from "./gates-cpus.js";
 import {
   blockingFailures,
+  isAdvisoryCheck,
+  isCleanupUnresolved,
+  isIncompleteGateEvidence,
+  isInfraCheck,
+  UNIDENTIFIED_GATE_FAILURE,
+} from "./gate-predicates.js";
+import {
   capGateOutput,
   failingChecks,
   gateFlakePath,
   gateReportPaths,
   gateTimingConcernsPath,
   gateWaitInfraCheck,
-  isAdvisoryCheck,
-  isCleanupUnresolved,
-  isIncompleteGateEvidence,
-  isInfraCheck,
   normaliseGateReports,
   readGateReports,
 } from "./gates-normalise.js";
@@ -56,7 +59,6 @@ import {
   gateFailureIdentities,
   gateSignatureKey,
   gateSignatures,
-  UNIDENTIFIED_GATE_FAILURE,
 } from "./gates-signatures.js";
 import type {
   DeclaredGateRun,
@@ -74,20 +76,11 @@ import {
 import type { GateConfig, KernelRuntime } from "./types.js";
 
 export { reapGateProcesses } from "../core/seam-processes.js";
-export {
-  capGateOutput,
-  GATE_OUTPUT_CAP,
-  isAdvisoryCheck,
-  isCleanupUnresolved,
-  isIncompleteGateEvidence,
-  isInfraCheck,
-  isStaleGateCheck,
-} from "./gates-normalise.js";
+export { capGateOutput, GATE_OUTPUT_CAP } from "./gates-normalise.js";
 export {
   gateFailureIdentities,
   gateSignatureKey,
   gateSignatures,
-  UNIDENTIFIED_GATE_FAILURE,
 } from "./gates-signatures.js";
 export type { GateInfra } from "./gates-types.js";
 export { GATE_TIMEOUT_SEC, gateOsForPlatform, gateRunWallSec, gateTimeoutSec };
@@ -405,26 +398,6 @@ export function stampAttribution(
     const attribution: CheckAttribution = own.has(check) ? "new" : "inherited";
     return { ...check, attribution };
   });
-}
-
-/**
- * The failing checks a record charges the task: every red it holds except the
- * ones stamped `inherited` when it closed. A record written before the stamp
- * carries none, so its reds keep the reading they had then.
- */
-export function attributedFailures(
-  checks: readonly CheckResult[] | undefined,
-): CheckResult[] {
-  return blockingFailures(checks ?? []).filter(
-    (check) => check.attribution !== "inherited",
-  );
-}
-
-/** Whether a record's checks carry the close-time attribution stamp. */
-export function checksAttributed(
-  checks: readonly CheckResult[] | undefined,
-): boolean {
-  return (checks ?? []).some((check) => check.attribution !== undefined);
 }
 
 /** Compact red-gate text for an implementer's next turn; empty when green. */

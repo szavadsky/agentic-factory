@@ -15,7 +15,7 @@ import {
   scanInbox,
 } from "../../src/kernel/mailbox.js";
 import { scriptMeta } from "../../src/kernel/record.js";
-import { spikeReportPath } from "../../src/kernel/spike-report.js";
+import { spikeReportPath } from "../../src/kernel/spike-report-ref.js";
 import { cause, causeText, task } from "./helpers.js";
 import {
   cleanupFlowRepo,

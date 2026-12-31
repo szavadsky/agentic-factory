@@ -4,15 +4,14 @@
  */
 
 import type { CheckResult } from "../core/checks/types.js";
+import { newGateFailures, newRedChecks } from "./gates.js";
 import {
   isCleanupUnresolved,
   isIncompleteGateEvidence,
   isInfraCheck,
   isStaleGateCheck,
-  newGateFailures,
-  newRedChecks,
-} from "./gates.js";
-import { SPIKE_REPORT_CHECK } from "./spike-report.js";
+} from "./gate-predicates.js";
+import { SPIKE_REPORT_CHECK } from "./spike-report-ref.js";
 import type { StepRecord } from "./types.js";
 
 /** The per-task cut run record step, tree-keyed like the other gate steps. */
