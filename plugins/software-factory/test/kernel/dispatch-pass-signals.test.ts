@@ -9,7 +9,9 @@ import {
 } from "../../src/harness/fake/index.js";
 import { runDispatch } from "../../src/kernel/dispatch.js";
 import { postSteer } from "../../src/kernel/mailbox.js";
+import { scriptMeta } from "../../src/kernel/record.js";
 import { spikeReportPath } from "../../src/kernel/spike-report-ref.js";
+import { PLAN_CHECK_ROUTES_STEP } from "../../src/kernel/steps.js";
 import type { KernelRuntime } from "../../src/kernel/types.js";
 import { cause, task } from "./helpers.js";
 import { promptWithFolder } from "./launch-folder-helpers.js";
@@ -234,21 +236,60 @@ function registerDispatchPassSignalsPart5(): void {
       script: () => {},
       prime: async (runtime) => {
         writePlan(runtime, PLAN);
-        for (const verdict of ["architect", "progress"] as const) {
+        // An older architect verdict, then two spent wave-end rounds that sent
+        // work back; the newest completed verdict is progress.
+        await runtime.store.appendRecord(
+          {
+            iteration: 1,
+            step: "plancheck",
+            round: 1,
+            actor: "agent",
+            alias: "plan-checker",
+            model: { id: "fake" },
+          },
+          {
+            ok: true,
+            outcome: outcome({
+              summary: "checked architect",
+              planCheck: { verdict: "architect", evidence: [], followUps: [] },
+            }),
+          },
+        );
+        for (const round of [2, 3]) {
           await runtime.store.appendRecord(
             {
               iteration: 1,
               step: "plancheck",
-              round: verdict === "architect" ? 1 : 2,
+              round,
               actor: "agent",
               alias: "plan-checker",
               model: { id: "fake" },
+              planCheckOrigin: "wave-end",
             },
             {
               ok: true,
               outcome: outcome({
-                summary: `checked ${verdict}`,
-                planCheck: { verdict, evidence: [] },
+                summary: `sent work back in round ${round}`,
+                planCheck: {
+                  verdict: "progress",
+                  evidence: [],
+                  followUps: [
+                    { kind: "amend", slug: "beta", reason: "fix beta" },
+                  ],
+                  concerns: [],
+                },
+              }),
+            },
+          );
+          await runtime.store.appendRecord(
+            scriptMeta(1, PLAN_CHECK_ROUTES_STEP, { round }),
+            {
+              ok: true,
+              outcome: outcome({
+                summary: `continued beta in round ${round}`,
+                planCheckRoutes: [
+                  { slug: "beta", action: "continue", reason: "fix beta" },
+                ],
               }),
             },
           );

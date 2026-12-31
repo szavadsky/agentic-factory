@@ -21,6 +21,7 @@ export const RECORD_IDENTITY_KEYS = [
   "startedAt",
   "architect",
   "launchReason",
+  "planCheckOrigin",
   "alias",
   "taskHash",
   "standaloneUpscope",

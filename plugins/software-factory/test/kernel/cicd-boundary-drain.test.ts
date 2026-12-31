@@ -20,6 +20,7 @@ import {
   expectConsult,
   planCheckCalls,
   scriptConsult,
+  seedWaveEndSpentRound,
 } from "./boundary-gate-helpers.js";
 import { task } from "./helpers.js";
 import { cleanupFlowRepo, whenTurn } from "./s2-helpers.js";
@@ -88,7 +89,7 @@ describe("cicd boundary drain: spent checker budget at the boundary", () => {
       tasks: [task("alpha")],
       planCheckRounds: 1,
       prepare: async (runtime) => {
-        await seedSpentRound(runtime);
+        await seedWaveEndSpentRound(runtime);
       },
     });
     try {
@@ -107,7 +108,7 @@ describe("cicd boundary drain: spent checker budget at the boundary", () => {
       tasks: [task("alpha")],
       planCheckRounds: 1,
       prepare: async (runtime) => {
-        await seedSpentRound(runtime);
+        await seedWaveEndSpentRound(runtime);
         await seedAdvisory(runtime);
       },
     });
@@ -168,7 +169,7 @@ describe("cicd boundary drain: spent checker budget at the boundary", () => {
     }
   });
 
-  it("counts checker rounds per scope since the last consult across iterations", async () => {
+  it("boundary checks do not advance the checker round across iterations", async () => {
     const fx = await boundaryFixture({
       tasks: [task("alpha"), task("beta", { deps: ["alpha"] })],
       planCheckRounds: 2,
@@ -207,7 +208,7 @@ describe("cicd boundary drain: spent checker budget at the boundary", () => {
             record.architect === undefined,
         )
         .map((record) => record.round);
-      expect(rounds).toEqual([1, 2]);
+      expect(rounds).toEqual([1, 1]);
     } finally {
       cleanupFlowRepo(fx.repo);
     }

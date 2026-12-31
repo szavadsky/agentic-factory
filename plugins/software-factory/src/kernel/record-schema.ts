@@ -278,6 +278,9 @@ const rawStepRecordSchema = z
       .enum(["glitch", "change-request", "qa-finding", "failure"])
       .optional(),
     launchReason: z.enum(ARCHITECT_REASONS).optional(),
+    planCheckOrigin: z
+      .enum(["wave-end", "boundary", "forced", "item-reject"])
+      .optional(),
     cachedPrefix: z.boolean().optional(),
     taskHash: z.string().optional(),
     /** Retired history: goal-change note lines earlier turns stamped. */

@@ -4,39 +4,25 @@ import path from "node:path";
 import { fakeTurnIdentity } from "../../src/harness/fake/index.js";
 import { runBoundary } from "../../src/kernel/boundary.js";
 import { postSteer } from "../../src/kernel/mailbox.js";
-import { PLAN_CHECK_STEP } from "../../src/kernel/plan-check.js";
+import {
+  PLAN_CHECK_STEP,
+  planChecksSinceConsult,
+} from "../../src/kernel/plan-check.js";
 import { scriptMeta } from "../../src/kernel/record.js";
 import {
   architectCalled,
   boundaryFixture,
   expectConsult,
   planCheckCalls,
+  scriptCleanChecker,
   scriptConsult,
+  seedWaveEndSpentRound,
 } from "./boundary-gate-helpers.js";
 import { CONCERN_ID, recordConcern } from "./concern-fixtures.js";
 import { cause, deriveState, task } from "./helpers.js";
 import { cleanupFlowRepo } from "./s2-helpers.js";
 import { writeHold } from "./steer-helpers.js";
 import { outcome } from "./test-env.js";
-
-async function seedSpentCheckerRound(
-  runtime: Awaited<ReturnType<typeof boundaryFixture>>["runtime"],
-): Promise<void> {
-  await runtime.store.appendRecord(
-    { iteration: 1, step: PLAN_CHECK_STEP, round: 1, actor: "agent" },
-    {
-      ok: true,
-      outcome: outcome({
-        planCheck: {
-          verdict: "progress",
-          evidence: [],
-          followUps: [],
-          concerns: [],
-        },
-      }),
-    },
-  );
-}
 
 function registerSkipTests(): void {
   it("skips the consult when ready and productive pending work exist and the checker continues nothing", async () => {
@@ -68,7 +54,7 @@ function registerSkipTests(): void {
     }
   });
 
-  it("skips again when the checker budget is spent after a clean progress round", async () => {
+  it("runs another boundary check after a clean progress round spends no round", async () => {
     const fx = await boundaryFixture({
       tasks: [task("alpha"), task("beta", { deps: ["alpha"] })],
       planCheckRounds: 1,
@@ -81,6 +67,7 @@ function registerSkipTests(): void {
         },
       });
       const first = await runBoundary(fx.runtime, { relaunch: false });
+      scriptCleanChecker(fx.harness);
       const second = await runBoundary(fx.runtime, { relaunch: false });
       expect(first.decision).toBe("continue");
       expect(second.decision).toBe("continue");
@@ -90,7 +77,7 @@ function registerSkipTests(): void {
         fx.harness.calls.filter(
           (call) => fakeTurnIdentity(call).step === PLAN_CHECK_STEP,
         ),
-      ).toHaveLength(1);
+      ).toHaveLength(2);
     } finally {
       cleanupFlowRepo(fx.repo);
     }
@@ -116,7 +103,7 @@ function registerSkipTests(): void {
     }
   });
 
-  it("skips ready-only work when this boundary's checker round just spends the budget", async () => {
+  it("skips ready-only work after a boundary check spends no round", async () => {
     const fx = await boundaryFixture({
       tasks: [task("alpha")],
       planCheckRounds: 1,
@@ -134,6 +121,13 @@ function registerSkipTests(): void {
       expect(consulted).toBe(false);
       expect(architectCalled(fx.harness)).toBe(false);
       expect(planCheckCalls(fx)).toBe(1);
+      const records = await fx.runtime.store.listRecords();
+      expect(
+        records
+          .filter((record) => record.step === PLAN_CHECK_STEP)
+          .map((record) => record.planCheckOrigin),
+      ).toEqual(["boundary"]);
+      expect(planChecksSinceConsult(records)).toHaveLength(0);
     } finally {
       cleanupFlowRepo(fx.repo);
     }
@@ -144,7 +138,7 @@ function registerSkipTests(): void {
       tasks: [task("alpha")],
       planCheckRounds: 1,
       prepare: async (runtime) => {
-        await seedSpentCheckerRound(runtime);
+        await seedWaveEndSpentRound(runtime);
       },
     });
     try {
@@ -355,7 +349,7 @@ function registerHeldPendingTests(): void {
       prepare: async (runtime) => {
         await recordConcern(runtime, "reporter");
         writeHold(runtime, CONCERN_ID, ["beta"]);
-        await seedSpentCheckerRound(runtime);
+        await seedWaveEndSpentRound(runtime);
       },
     });
     try {

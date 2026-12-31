@@ -13,11 +13,13 @@ import { runBoundaryTurn } from "./integration-lock.js";
 import { hasStopFile } from "./launch-bounds.js";
 import { runPlanCheckRound } from "./plan-check-round.js";
 import {
+  completedPlanChecksSinceConsult,
   consultGate,
   planChecksSinceConsult,
   runPlanCheck,
 } from "./plan-check.js";
-import { PLAN_CHECK_STEP, PLAN_CHECK_ROUTES_STEP } from "./steps.js";
+import { isCompletedPlanCheck } from "./plan-check-outcome.js";
+import { PLAN_CHECK_ROUTES_STEP, PLAN_CHECK_STEP } from "./steps.js";
 import type { StepRecord } from "./types.js";
 import { DEFAULT_HIERARCHY_DEPTH } from "./types.js";
 
@@ -49,6 +51,7 @@ async function runStatusOnlyGoalCheck(context: ConsultContext) {
         iteration: context.iteration,
         round,
         state: context.state,
+        origin: "forced",
       }),
   );
 }
@@ -78,6 +81,7 @@ async function checkerRoundRouted(
   context: ConsultContext,
   checked: Awaited<ReturnType<typeof runPlanCheckRound>>,
 ): Promise<boolean> {
+  if (checked.turn.verdict === "not run") return false;
   if (checked.turn.verdict === "architect") return true;
   if (checked.status === "exhausted") return true;
   if (checked.status !== "routed" || checked.continued.length > 0) return false;
@@ -118,8 +122,9 @@ export function planCheckRouted(
   records: readonly StepRecord[],
   check: StepRecord,
 ): boolean {
-  const planCheck = check.outcome?.planCheck;
-  if (planCheck?.verdict !== "progress") return true;
+  if (!isCompletedPlanCheck(check)) return false;
+  const planCheck = check.outcome!.planCheck!;
+  if (planCheck.verdict !== "progress") return true;
   if (planCheck.followUps.length === 0) return false;
   const slugs = new Set(planCheck.followUps.map((followUp) => followUp.slug));
   const routeRecords = records.filter(
@@ -154,7 +159,7 @@ export function checksSinceConsultRouted(
   records: readonly StepRecord[],
   architect?: string,
 ): boolean {
-  return planChecksSinceConsult(records, architect).some((check) =>
+  return completedPlanChecksSinceConsult(records, architect).some((check) =>
     planCheckRouted(records, check),
   );
 }
@@ -177,6 +182,7 @@ async function runCheckerRound(
         round,
         state: context.state,
         ...(architect ? { epic: architect } : {}),
+        origin: "boundary",
       }),
   );
 }

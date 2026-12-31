@@ -71,15 +71,16 @@ describe("planCheckSummonsArchitect", () => {
       }),
     });
 
-  it("treats a plan check with no verdict as the architect", () => {
-    expect(planCheckSummonsArchitect([check(1, 1)], 1)).toBe(true);
+  it("treats a plan check with no verdict as not run and does not summon the architect", () => {
+    expect(planCheckSummonsArchitect([check(1, 1)], 1)).toBe(false);
     expect(
       planCheckSummonsArchitect(
         [script(1, { iteration: 1, step: PLAN_CHECK_STEP, actor: "agent" })],
         1,
       ),
-    ).toBe(true);
+    ).toBe(false);
     expect(planCheckSummonsArchitect([check(1, 1, "progress")], 1)).toBe(false);
+    expect(planCheckSummonsArchitect([check(1, 1, "architect")], 1)).toBe(true);
   });
 
   it("reads the iteration's latest plan check", () => {
@@ -119,40 +120,39 @@ describe("planCheckSummonsArchitect", () => {
     ).toBe(false);
   });
 
-  it("ignores recovery-sealed plancheck crashes but still summons on a genuine no-verdict turn", () => {
+  const pc = (id: number, extra: Parameters<typeof script>[1] = {}) =>
+    script(id, {
+      iteration: 1,
+      step: PLAN_CHECK_STEP,
+      actor: "agent",
+      ...extra,
+    });
+
+  it("ignores recovery-sealed, silent, and infra plancheck records when deciding whether to summon the architect", () => {
     const orphan = {
       reason: "record left unended by a dead launch",
       closedBy: "recovery" as const,
       checkedAt: "2026-12-18T13:01:41.327Z",
     };
-    const sealedCrash = (id: number) =>
-      script(id, {
-        iteration: 1,
-        step: PLAN_CHECK_STEP,
-        actor: "agent",
-        ok: false,
-        stop: { kind: "infra", cause: "crash" },
-        orphan,
-      });
-    const crashes = [sealedCrash(1), sealedCrash(2)];
+    const crash = {
+      ok: false,
+      stop: { kind: "infra" as const, cause: "crash" as const },
+    };
+    const crashes = [pc(1, { ...crash, orphan }), pc(2, { ...crash, orphan })];
     expect(planCheckSummonsArchitect(crashes, 1)).toBe(false);
     expect(
       planCheckSummonsArchitect([check(1, 1, "progress"), ...crashes], 1),
     ).toBe(false);
-    const silent = script(3, {
-      iteration: 1,
-      step: PLAN_CHECK_STEP,
-      actor: "agent",
+    const failed = outcome({
+      status: "failed",
+      summary: "invalid outcome: bad yaml",
     });
-    expect(planCheckSummonsArchitect([...crashes, silent], 1)).toBe(true);
-    const liveCrash = script(4, {
-      iteration: 1,
-      step: PLAN_CHECK_STEP,
-      actor: "agent",
-      ok: false,
-      stop: { kind: "infra", cause: "crash" },
-    });
-    expect(planCheckSummonsArchitect([...crashes, liveCrash], 1)).toBe(true);
+    for (const tail of [pc(3), pc(4, crash), pc(5, { outcome: failed })]) {
+      expect(planCheckSummonsArchitect([...crashes, tail], 1)).toBe(false);
+    }
+    expect(
+      planCheckSummonsArchitect([...crashes, check(6, 1, "architect")], 1),
+    ).toBe(true);
   });
 });
 

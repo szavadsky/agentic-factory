@@ -13,6 +13,8 @@ import {
   runBoundary,
 } from "../../src/kernel/boundary.js";
 import { PLAN_CHECK_STEP } from "../../src/kernel/plan-check.js";
+import { scriptMeta } from "../../src/kernel/record.js";
+import { PLAN_CHECK_ROUTES_STEP } from "../../src/kernel/steps.js";
 import type { KernelRuntime, TaskFile } from "../../src/kernel/types.js";
 import { createTmpRepo } from "../helpers/tmp-repo.js";
 import { withKernelRoleFallbacks } from "./fake-defaults.js";
@@ -44,8 +46,10 @@ function cleanChecker(): FakeTurnHandler {
   };
 }
 
-function scriptCleanChecker(harness: FakeHarness): void {
-  harness.script(cleanChecker(), { when: whenTurn({ step: PLAN_CHECK_STEP }) });
+export function scriptCleanChecker(harness: FakeHarness): void {
+  harness.script(cleanChecker(), {
+    when: whenTurn({ step: PLAN_CHECK_STEP }),
+  });
 }
 
 /**
@@ -173,4 +177,42 @@ export async function expectConsult(
   expect(consulted).toBe(true);
   expect(architectCalled(fx.harness)).toBe(true);
   return { boundary, consulted };
+}
+
+/** One wave-end checker round that sent work back, already spent in iteration 1. */
+export async function seedWaveEndSpentRound(
+  runtime: KernelRuntime,
+  slug = "alpha",
+): Promise<void> {
+  await runtime.store.appendRecord(
+    {
+      iteration: 1,
+      step: PLAN_CHECK_STEP,
+      round: 1,
+      actor: "agent",
+      planCheckOrigin: "wave-end",
+    },
+    {
+      ok: true,
+      outcome: outcome({
+        summary: "sent a follow-up back",
+        planCheck: {
+          verdict: "progress",
+          evidence: [],
+          followUps: [{ kind: "amend", slug, reason: "the brief is stale" }],
+          concerns: [],
+        },
+      }),
+    },
+  );
+  await runtime.store.appendRecord(
+    scriptMeta(1, PLAN_CHECK_ROUTES_STEP, { round: 1 }),
+    {
+      ok: true,
+      outcome: outcome({
+        summary: `continued ${slug}`,
+        planCheckRoutes: [{ slug, action: "continue", reason: "fix it" }],
+      }),
+    },
+  );
 }
