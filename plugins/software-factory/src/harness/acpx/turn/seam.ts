@@ -99,12 +99,14 @@ export class AcpxSeam {
  * Ends the seam once. Cleanup never changes what the turn decided: a failed
  * settlement is logged with what blocked it, and the later sweeps of this
  * launch (every seam end, and the removal of the worktree) take up what is
- * left.
+ * left. Returns whether the cleanup was verified.
  */
-export async function settleAcpxSeam(seam: AcpxSeam): Promise<void> {
+export async function settleAcpxSeam(seam: AcpxSeam): Promise<boolean> {
   try {
     await seam.end();
+    return true;
   } catch (error) {
     logger.warn(`[factory] ${errorMessage(error)}; a later sweep retries it`);
+    return false;
   }
 }

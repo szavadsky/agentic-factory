@@ -84,20 +84,15 @@ export class AcpxHarness implements Harness {
   }
 
   async turn(req: TurnRequest): Promise<TurnResult> {
-    return retryTurn(
-      req,
-      this.retry,
-      async (requested) => {
-        let model: ModelRef;
-        try {
-          model = await this.concreteModel(requested);
-        } catch (error) {
-          return unresolvedTurn(requested, error);
-        }
-        return runAcpxTurn(this.runtime, req, model);
-      },
-      (session) => this.isLive(session),
-    );
+    return retryTurn(req, this.retry, async (requested) => {
+      let model: ModelRef;
+      try {
+        model = await this.concreteModel(requested);
+      } catch (error) {
+        return unresolvedTurn(requested, error);
+      }
+      return runAcpxTurn(this.runtime, req, model);
+    });
   }
 
   /** Opens one no-prompt ACP session and reads that model's live options. */

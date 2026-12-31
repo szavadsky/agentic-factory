@@ -462,12 +462,11 @@ function runWithFallbacksPart9() {
 }
 
 function runWithFallbacksReadiness(): void {
-  it("starts nothing beside an attempt whose processes are still live", async () => {
+  it("does not retry in place beside an attempt whose cleanup stayed unresolved", async () => {
     let calls = 0;
     await runWithFallbacks({
       primary: A,
-      fallbacks: [B],
-      run: async () => ({ ...output(rate, `${++calls}`), stillLive: true }),
+      run: async () => ({ ...output(rate, `${++calls}`), unsettled: true }),
     });
     expect(calls).toBe(1);
   });

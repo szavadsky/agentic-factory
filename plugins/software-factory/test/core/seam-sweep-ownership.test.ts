@@ -9,6 +9,7 @@ import {
   reapSeamStrays,
   trackSeamGroup,
 } from "../../src/core/seam-processes.js";
+import { LaunchTakeoverUnresolvedError } from "../../src/core/seam-registry.js";
 import { makeTmp } from "../helpers/tmp.js";
 
 function marked(
@@ -171,6 +172,7 @@ describe("seam row identity", () => {
     const startTime = spyOn(hostOs(), "processStartTime").mockReturnValue(
       undefined,
     );
+    const alive = spyOn(hostOs(), "isProcessAlive").mockReturnValue(false);
     const killGroup = spyOn(hostOs(), "killGroup").mockImplementation(() => {});
     try {
       await endSeam({
@@ -185,7 +187,30 @@ describe("seam row identity", () => {
     } finally {
       processes.mockRestore();
       startTime.mockRestore();
+      alive.mockRestore();
       killGroup.mockRestore();
+    }
+  });
+
+  it("leaves a takeover unresolved when a live member's identity cannot be read again", async () => {
+    const launchId = currentLaunchId();
+    const seam = `${launchId}:${newSeamId()}`;
+    const fixture = tableFixture([
+      { pid: 700, ppid: 1, pgid: 700, startToken: "700", seam },
+    ]);
+    const startTime = spyOn(hostOs(), "processStartTime").mockReturnValue(
+      undefined,
+    );
+    const alive = spyOn(hostOs(), "isProcessAlive").mockReturnValue(true);
+    try {
+      await expect(reapLaunchProcesses(launchId)).rejects.toThrow(
+        LaunchTakeoverUnresolvedError,
+      );
+      expect(fixture.kills).toEqual([]);
+    } finally {
+      startTime.mockRestore();
+      alive.mockRestore();
+      fixture.restore();
     }
   });
 

@@ -21,21 +21,25 @@ export function ownPgid(processes: readonly OsProcess[]): number | undefined {
 }
 
 /**
- * `processes` without the rows of `pgids` whose process has exited or been
- * replaced since the snapshot read them. Taken right before a signal: a host
- * can spend seconds on a snapshot, and a stale row must not vouch for a group
- * whose number was reused meanwhile.
+ * `processes` with the rows of `pgids` read again right before a signal: a
+ * host can spend seconds on a snapshot, and a stale row must not vouch for a
+ * group whose number was reused meanwhile. A process that exited or was
+ * replaced loses its row; one that is alive but unreadable keeps a row
+ * without identity, which proves nothing either way.
  */
 export function currentRows(
   processes: readonly OsProcess[] | undefined,
   pgids: { has(pgid: number): boolean },
 ): readonly OsProcess[] | undefined {
-  return processes?.filter(
-    (proc) =>
-      proc.startToken === undefined ||
-      !(pgids.has(proc.pgid) || pgids.has(proc.pid)) ||
-      hostOs().processStartTime(proc.pid) === proc.startToken,
-  );
+  const os = hostOs();
+  return processes?.flatMap((proc) => {
+    if (proc.startToken === undefined) return [proc];
+    if (!pgids.has(proc.pgid) && !pgids.has(proc.pid)) return [proc];
+    const token = os.processStartTime(proc.pid);
+    if (token === proc.startToken) return [proc];
+    if (token !== undefined || !os.isProcessAlive(proc.pid)) return [];
+    return [{ ...proc, startToken: undefined }];
+  });
 }
 
 /**

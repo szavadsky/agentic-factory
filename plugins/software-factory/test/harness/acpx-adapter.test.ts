@@ -417,6 +417,7 @@ describe("AcpxHarness seam settlement", () => {
       const cwd = path.dirname(stub.binary);
       const result = await harness.turn(request(cwd, "Say [[text:HELD]]"));
       expect(result.stop).toEqual({ kind: "done" });
+      expect(result.unsettled).toBe(true);
       expect(result.text).toBe("HELD");
       expect(result.session?.harness).toBe("agent-a");
       expect(

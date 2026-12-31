@@ -32,11 +32,16 @@ async function runAttempt(
   canRetryDeNovo: boolean,
 ): Promise<AttemptOutcome> {
   const seam = new AcpxSeam(context.req.cwd);
+  let settled = false;
+  let outcome: AttemptOutcome;
   try {
-    return await attemptPhases(context, attempt, canRetryDeNovo, seam);
+    outcome = await attemptPhases(context, attempt, canRetryDeNovo, seam);
   } finally {
-    await settleAcpxSeam(seam);
+    settled = await settleAcpxSeam(seam);
   }
+  // A lost session never reached an agent, so its de-novo retry needs no wait.
+  if (settled || outcome.retry) return outcome;
+  return { retry: false, result: { ...outcome.result, unsettled: true } };
 }
 
 /** The phases of one attempt, every spawn joined to `seam`. */
