@@ -1,11 +1,16 @@
 import fs from "node:fs";
 import type { z } from "zod";
+import { isJsonObject } from "../core/json.js";
 import {
   isDevelopmentFlow,
   stepRequiresChangeSummary,
 } from "./change-summary.js";
 import { knownDebtIds } from "./derive.js";
-import { parseRecord } from "./findings.js";
+import {
+  jsonPathText,
+  parseDroppingUnrecognizedKeys,
+  parseYaml,
+} from "./findings.js";
 import {
   flowStepOutcomeSchema,
   generalOutcomeSchema,
@@ -52,23 +57,83 @@ export class OutcomeInvalidError extends Error {
   }
 }
 
-/** Parses one YAML/JSON outcome body; zod is the only validator. */
+/**
+ * Appends the JSONPath of every key present in `raw` that `parsed` dropped,
+ * walking matching plain objects and arrays recursively in delivered order.
+ */
+function collectDroppedKeys(
+  raw: unknown,
+  parsed: unknown,
+  path: readonly PropertyKey[],
+  out: string[],
+): void {
+  if (Array.isArray(raw) && Array.isArray(parsed)) {
+    const length = Math.min(raw.length, parsed.length);
+    for (let index = 0; index < length; index += 1) {
+      collectDroppedKeys(raw[index], parsed[index], [...path, index], out);
+    }
+    return;
+  }
+  if (!isJsonObject(raw) || !isJsonObject(parsed)) return;
+  for (const key of Object.keys(raw)) {
+    const nextPath = [...path, key];
+    if (!Object.hasOwn(parsed, key)) {
+      out.push(jsonPathText(nextPath));
+      continue;
+    }
+    collectDroppedKeys(raw[key], parsed[key], nextPath, out);
+  }
+}
+
+/**
+ * Parses one YAML/JSON outcome body, dropping unknown fields at any depth
+ * (both strict `unrecognized_keys` and keys stripped by non-strict schemas)
+ * and returning one advisory note per removed key in delivered order. The Zod
+ * schemas stay unchanged so exported agent-facing schema files stay strict.
+ */
+export function parseOutcomeDetailed(
+  text: string,
+  schema: z.ZodType<Outcome> = outcomeSchema,
+): { outcome: Outcome; advisories: string[] } {
+  const yamlParsed = parseYaml(text);
+  if (!yamlParsed.ok) {
+    throw new OutcomeInvalidError([`not valid YAML: ${yamlParsed.message}`]);
+  }
+  const prepared = migrateStallRoutes(yamlParsed.value);
+  const parsed = parseDroppingUnrecognizedKeys(schema, prepared, {
+    rootLabel: "outcome",
+  });
+  if (!parsed.ok) {
+    throw new OutcomeInvalidError(parsed.findings);
+  }
+  const dropped: string[] = [];
+  collectDroppedKeys(prepared, parsed.data, [], dropped);
+  const advisories = dropped.map(
+    (jsonPath) => `invocation schema: ${jsonPath}: unexpected field`,
+  );
+  return { outcome: parsed.data, advisories };
+}
+
+/** Parses one YAML/JSON outcome body; zod is the only validator, dropping unknown fields. */
 export function parseOutcome(
   text: string,
   schema: z.ZodType<Outcome> = outcomeSchema,
 ): Outcome {
-  const parsed = parseRecord(text, schema, {
-    prepare: migrateStallRoutes,
-    rootLabel: "outcome",
-  });
-  if (!parsed.ok) {
-    throw new OutcomeInvalidError(
-      parsed.kind === "yaml"
-        ? [`not valid YAML: ${parsed.message}`]
-        : parsed.findings,
-    );
-  }
-  return parsed.data;
+  return parseOutcomeDetailed(text, schema).outcome;
+}
+
+function toOutcomeSource(
+  text: string,
+  source: "file" | "fenced",
+  schema: z.ZodType<Outcome>,
+): OutcomeSource {
+  const parsed = parseOutcomeDetailed(text, schema);
+  return {
+    outcome: parsed.outcome,
+    source,
+    text,
+    ...(parsed.advisories.length > 0 ? { advisories: parsed.advisories } : {}),
+  };
 }
 
 /** Last fenced ```yaml / ```json block in a message, per LOG D6 fallback. */
@@ -92,27 +157,18 @@ export function readDeliveredOutcome(
   if (fs.existsSync(outcomePath)) {
     const text = fs.readFileSync(outcomePath, "utf8");
     try {
-      return { outcome: parseOutcome(text, schema), source: "file", text };
+      return toOutcomeSource(text, "file", schema);
     } catch (err) {
       if (!(err instanceof OutcomeInvalidError)) throw err;
       // A malformed file still gets the fenced fallback.
       const fenced = fencedOutcome(message);
-      if (fenced !== null)
-        return {
-          outcome: parseOutcome(fenced, schema),
-          source: "fenced",
-          text: fenced,
-        };
+      if (fenced !== null) return toOutcomeSource(fenced, "fenced", schema);
       throw err;
     }
   }
   const fenced = fencedOutcome(message);
   if (fenced === null) return null;
-  return {
-    outcome: parseOutcome(fenced, schema),
-    source: "fenced",
-    text: fenced,
-  };
+  return toOutcomeSource(fenced, "fenced", schema);
 }
 
 /**

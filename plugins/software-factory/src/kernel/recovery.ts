@@ -152,7 +152,10 @@ function deliveredIngestionOutcome(
     if (delivered === null) return undefined;
     const outcome = delivered.outcome;
     // Ingestion turns run under the "any" expectation.
-    const advisories = dropUnofferedDismissals(outcome, "any");
+    const advisories = [
+      ...(delivered.advisories ?? []),
+      ...dropUnofferedDismissals(outcome, "any"),
+    ];
     const stampVersion = outcome.version === undefined;
     const base: Outcome = stampVersion
       ? { ...outcome, version: OUTCOME_CONTRACT_VERSION }
