@@ -1,3 +1,4 @@
+import { isJsonObject } from "../../core/json.js";
 import { logger } from "../../core/logger.js";
 import type { RecordEnd, RecordStart, StepRecord } from "../types/records.js";
 
@@ -25,7 +26,6 @@ export const RECORD_IDENTITY_KEYS = [
   "standaloneUpscope",
   "revision",
   "base",
-  "goalChanges",
   "repo",
   "platform",
   "checkoutWrites",
@@ -65,7 +65,7 @@ export function readRecordEnd(
   dir: string,
   end: unknown,
 ): RecordEnd & { endedAt?: string } {
-  if (typeof end !== "object" || end === null || Array.isArray(end)) {
+  if (!isJsonObject(end)) {
     return {};
   }
   const { cleaned, stripped } = stripRecordIdentity(

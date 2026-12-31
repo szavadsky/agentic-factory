@@ -7,6 +7,7 @@ import { promptContractProblems } from "../src/kernel/prompt-contract.js";
 import { siblingPromptsDir } from "../src/kernel/prompt-contract-config.js";
 import { bootstrapRunProblems } from "./bootstrap-run-lint.js";
 import { ciWorkflowProblems } from "./ci-workflow-lint.js";
+import { dependencyLicenseProblems } from "./dependency-licenses.js";
 import { checkDocLinks } from "./doc-links.js";
 import { duplicateHelperProblems } from "./duplicate-helpers.js";
 import { fsRetryLintProblems } from "./fs-retry-lint.js";
@@ -64,6 +65,7 @@ export function lintGateProblems(root: string): string[] {
     ...bootstrapRunProblems(treeRoot),
     ...ciWorkflowProblems(treeRoot),
     ...rootInstallProblems(treeRoot),
+    ...dependencyLicenseProblems(root),
     ...checkDocLinks(root),
     ...testPolicyProblems(root),
   ];
@@ -80,10 +82,8 @@ export interface LintGateResult {
  * problems, which the record appends last so a capped tail keeps them.
  */
 export interface LintGateRun {
-  /** The biome report pass's exit code. */
-  report: number;
-  /** The error-only biome pass's exit code. */
-  errors: number;
+  /** The biome pass's exit code. */
+  biome: number;
   /** Knip's exit code; `null` when a red pass stopped the gate first. */
   knip: number | null;
   /** Each tool's stdout and stderr, in print order. */
@@ -95,16 +95,16 @@ export interface LintGateRun {
 /**
  * The gate's record and verdict. The tools' output comes first and the gate's
  * own problems last, so the record's capped tail (`GATE_OUTPUT_CAP`) keeps
- * them. Exit codes are the tool passes' own: a red report or error pass wins,
- * with `knip` `null` because it never ran; otherwise knip or any problem reds
- * the gate.
+ * them. Exit codes are the tool passes' own: a red biome pass wins, with
+ * `knip` `null` because it never ran; otherwise knip or any problem reds the
+ * gate.
  */
 export function assembleLintGate(run: LintGateRun): LintGateResult {
   const output =
     run.toolOutput.join("") +
     run.problems.map((problem) => `${problem}\n`).join("");
   if (run.knip === null) {
-    return { code: run.report || run.errors, output };
+    return { code: run.biome, output };
   }
   return {
     code: run.knip !== 0 || run.problems.length > 0 ? 1 : 0,
@@ -115,10 +115,9 @@ export function assembleLintGate(run: LintGateRun): LintGateResult {
 /**
  * The lint gate. The record keeps tool output first and the gate's own
  * problems last, so a capped tail keeps the problems: a red record keeps only
- * the tail of the gate output (`GATE_OUTPUT_CAP`). The error-only pass follows
- * the report uncapped (the report's diagnostic cap can drop the errors
- * entirely, as the lint-ratchet merge-checks log did) and runs even when the
- * report is red: that red run is exactly when it must survive.
+ * the tail of the gate output (`GATE_OUTPUT_CAP`). Biome runs once, uncapped,
+ * failing on warnings; Biome sorts errors after warnings so a long warning
+ * report cannot push errors out of the tail.
  *
  * Progress goes to the `onProgress` callback only, never `result.output`,
  * preserving the cap-tail guarantee while long passes stay visible live.
@@ -141,8 +140,8 @@ export function runLintGate(
       windowsHide: true,
       cwd: root,
       encoding: "utf8",
-      // The error pass runs uncapped (`--max-diagnostics=none`); the default
-      // 1 MiB buffer would throw ENOBUFS and lose the whole report instead.
+      // Biome runs uncapped (`--max-diagnostics=none`); the default 1 MiB
+      // buffer would throw ENOBUFS and lose the whole report instead.
       maxBuffer: 64 * 1024 * 1024,
     });
     if (result.error) throw result.error;
@@ -150,19 +149,16 @@ export function runLintGate(
     return result.status ?? 1;
   }
 
-  onProgress?.("biome report");
-  const report = runBinary("biome", ["lint", "."]);
-  onProgress?.("biome errors");
-  const errors = runBinary("biome", [
+  onProgress?.("biome");
+  const biome = runBinary("biome", [
     "lint",
     ".",
-    "--diagnostic-level=error",
+    "--error-on-warnings",
     "--max-diagnostics=none",
   ]);
-  if (report !== 0 || errors !== 0) {
+  if (biome !== 0) {
     return assembleLintGate({
-      report,
-      errors,
+      biome,
       knip: null,
       toolOutput,
       problems,
@@ -171,7 +167,7 @@ export function runLintGate(
 
   onProgress?.("knip");
   const knip = runBinary("knip", []);
-  return assembleLintGate({ report, errors, knip, toolOutput, problems });
+  return assembleLintGate({ biome, knip, toolOutput, problems });
 }
 
 if (import.meta.main) {

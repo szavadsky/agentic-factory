@@ -1,7 +1,7 @@
 import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
-import { acquireRunLock } from "../../src/cli/lock.js";
+import { acquireRunLock } from "../../src/kernel/lock.js";
 import { removeTreeSync } from "../../src/core/fs-retry.js";
 import { FakeHarness, fakeTurnResult } from "../../src/harness/fake/index.js";
 import { loadConfigs, resolveGoalPaths } from "../../src/kernel/config.js";

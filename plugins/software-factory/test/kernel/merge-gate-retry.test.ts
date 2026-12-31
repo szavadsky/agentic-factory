@@ -278,7 +278,9 @@ describe("normal-landing merge gate retry", () => {
       expect(runs(red)).toBe(9);
 
       const settlerCalls = harness.calls.filter(
-        (c) => fakeTurnIdentity(c).step === "stopped-task-settler",
+        (c) =>
+          fakeTurnIdentity(c, "stopped-task-settler").step ===
+          "stopped-task-settler",
       );
       expect(settlerCalls).toHaveLength(1);
       expect(decidePrompt).toContain("unit");

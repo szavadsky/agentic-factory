@@ -5,9 +5,8 @@
  * name what really ran.
  */
 
-import { parseJsonLine } from "../../core/json.js";
+import { isJsonObject, parseJsonLine } from "../../core/json.js";
 import { runProcess } from "../../core/proc.js";
-import { isJsonObject } from "../../kernel/json-schema.js";
 import { scrubSecrets } from "../details.js";
 import { expandConfigPaths } from "../local-config.js";
 import type { ModelRef } from "../types.js";

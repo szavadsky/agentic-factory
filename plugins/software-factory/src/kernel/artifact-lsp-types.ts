@@ -1,18 +1,4 @@
-/**
- * One language server in the harness-agnostic artifact LSP config: what to
- * run, which files it owns and its settings. A harness adds its own discovery
- * fields when installing the config into a turn cwd.
- */
-export interface ArtifactLspServer {
-  /** Executable that starts the language server. */
-  command: string;
-  /** Arguments passed to the executable. */
-  args: string[];
-  /** File extensions the server handles, e.g. `.yaml`. */
-  fileTypes: string[];
-  /** Settings merged into the client's language-server configuration. */
-  settings?: Record<string, unknown>;
-}
+import type { ArtifactLspServer } from "../harness/lsp/types.js";
 
 /** The harness-agnostic LSP config generated into the goal artifact folder. */
 export interface ArtifactLspConfigFile {

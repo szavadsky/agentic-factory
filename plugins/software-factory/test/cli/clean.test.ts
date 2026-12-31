@@ -3,7 +3,7 @@ import fs from "node:fs";
 import path from "node:path";
 import yaml from "yaml";
 import { dispatch } from "../../src/cli/dispatch.js";
-import { acquireRunLock } from "../../src/cli/lock.js";
+import { acquireRunLock } from "../../src/kernel/lock.js";
 import { canonicalPath } from "../../src/core/fs.js";
 import { loadConfigs, resolveGoalPaths } from "../../src/kernel/config.js";
 import type { KernelRuntime } from "../../src/kernel/types.js";

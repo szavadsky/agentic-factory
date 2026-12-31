@@ -11,7 +11,6 @@ import {
   fakeTurnResult,
   type FakeTurnHandler,
 } from "../../src/harness/fake/index.js";
-import { PLAN_CHECK_STEP } from "../../src/kernel/plan-check.js";
 import type { KernelRuntime, StepRecord } from "../../src/kernel/types.js";
 import { task } from "./helpers.js";
 import {
@@ -21,7 +20,6 @@ import {
   setupFlowRepo,
   writeTask,
 } from "./s2-helpers.js";
-import { outcome } from "./test-env.js";
 
 export const ALIASES = {
   architect: { harness: "fake", model: "fake-architect" },
@@ -71,20 +69,6 @@ export function scriptAuthOutages(
   for (let attempt = 0; attempt < 3; attempt++) {
     harness.script(authOutage(), { when });
   }
-}
-
-/** One closed goal plan-check record, spending a goal `planCheckRounds` round. */
-export async function seedGoalCheck(runtime: KernelRuntime): Promise<void> {
-  await runtime.store.appendRecord(
-    { iteration: 0, step: PLAN_CHECK_STEP, round: 1, actor: "agent" },
-    {
-      stop: { kind: "done" },
-      outcome: outcome({
-        summary: "plan progresses",
-        planCheck: { verdict: "progress", evidence: [], followUps: [] },
-      }),
-    },
-  );
 }
 
 /** Writes the beta task and its one-line goal plan. */

@@ -13,6 +13,7 @@ import path from "node:path";
 import YAML from "yaml";
 import type { z } from "zod";
 import { walkFiles } from "./core/files.js";
+import { isJsonObject } from "./core/json.js";
 import { readYaml } from "./core/records/io.js";
 import {
   fileFindings,
@@ -80,12 +81,7 @@ function checkOutcomeFile(gate: GateState, file: string): void {
     gate.findings.push(`${file}: invalid YAML: ${(err as Error).message}`);
     return;
   }
-  if (
-    typeof parsed === "object" &&
-    parsed !== null &&
-    !Array.isArray(parsed) &&
-    (parsed as Record<string, unknown>).version === undefined
-  ) {
+  if (isJsonObject(parsed) && parsed.version === undefined) {
     gate.legacyOutcomes += 1;
     return;
   }

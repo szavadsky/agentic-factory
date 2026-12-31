@@ -7,7 +7,7 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { acquireRunLock, type RunLockHandle } from "../cli/lock.js";
+import { acquireRunLock, type RunLockHandle } from "./lock.js";
 import { Repo } from "../core/git/repo.js";
 import { logger } from "../core/logger.js";
 import { runInSandbox } from "../core/sandbox.js";

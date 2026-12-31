@@ -88,7 +88,7 @@ export interface AgentTurnSpec {
   priorSessionDropped?: boolean;
   /**
    * Launch-cause messages appended after the rendered template ask rather than
-   * folded into template prose (e.g. goal-change notes).
+   * folded into template prose (e.g. steward red-gate notes).
    */
   appendMessages?: readonly string[];
   /**

@@ -112,7 +112,6 @@ async function commitTurn(
     taskMeta(task, state, run.iteration),
     ensured.path,
     `factory: ${task.slug} ${step.id} r${state.round}`,
-    { captureMergeLoss: run.pendingResolve !== null },
   );
   // An infra/refusal stop delivers no outcome; that session is not kept.
   if (!outcome || !live) return settled;
@@ -176,9 +175,6 @@ export async function runTurn(
       ? ["cicdConcern"]
       : []),
   ];
-  const appendMessages: string[] = [];
-  const goalNote = run.goalNote;
-  if (goalNote?.lines.length) appendMessages.push(goalNote.lines.join("\n"));
   return runAgentTurn(runtime, {
     target,
     cwd: run.turnCwd!,
@@ -190,7 +186,6 @@ export async function runTurn(
         : { outcomePath: step.outcomePath }),
       base: run.baseHash,
       taskHash: materialHash(task),
-      ...(goalNote?.changes.length ? { goalChanges: goalNote.changes } : {}),
     },
     vars: run.vars!,
     semaphores: step.semaphores,
@@ -209,7 +204,6 @@ export async function runTurn(
     ...(run.sessionForeign ? { foreignSession: true } : {}),
     droppedSession: run.droppedSession,
     ...(run.priorSessionDropped ? { priorSessionDropped: true } : {}),
-    ...(appendMessages.length > 0 ? { appendMessages } : {}),
     timeouts: run.timeouts,
     ...(task.repairTurns !== undefined
       ? { repairTurns: task.repairTurns }

@@ -79,6 +79,28 @@ describe("pointer intent slugs", () => {
     }
   });
 
+  it("resolves a one-line pointer note to its named source", async () => {
+    const note = "Build as specified in `INTENT.md`.";
+    const { root, checkout, store } = await pointerSetup(note, {
+      rel: "INTENT.md",
+      body: INTENT,
+    });
+    try {
+      const resolved = await resolveGoalIntent(store, { checkout });
+      expect(resolved).toEqual({
+        kind: "pointer",
+        path: "INTENT.md",
+        text: INTENT,
+        slugs: parseIntentSlugs(INTENT),
+      });
+      await expect(
+        pointerFindings(store, checkout, COMPLETE_STATUS),
+      ).resolves.toEqual([]);
+    } finally {
+      removeTreeSync(root);
+    }
+  });
+
   it("rejects an unknown slug against the referenced file", async () => {
     const { root, checkout, store } = await pointerSetup(POINTER_INTENT, {
       rel: "INTENT.md",

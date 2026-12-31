@@ -3,7 +3,7 @@ import { spawn, spawnSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { getRunLockPath } from "../../src/cli/lock.js";
+import { getRunLockPath } from "../../src/kernel/lock.js";
 import { hostOs } from "../../src/core/os/index.js";
 import { FakeHarness, fakeTurnResult } from "../../src/harness/fake/index.js";
 import type { SessionRef } from "../../src/harness/types.js";

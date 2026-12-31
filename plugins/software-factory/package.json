@@ -17,11 +17,14 @@
     "schema-validation": "bun src/schema-check.ts"
   },
   "dependencies": {
+    "@ant-design/cssinjs": "^2.2.1",
+    "@ant-design/icons": "^6.3.4",
     "@dagrejs/dagre": "^1.1.4",
     "@osdlc/file-lock": "^0.5.1",
     "@tanstack/react-table": "^8.21.3",
     "@xyflow/react": "^12.6.0",
     "ajv-draft-04": "^1.0.0",
+    "antd": "^6.7.5",
     "ctrf": "^0.6.0",
     "diff": "^10.0.1",
     "junit-to-ctrf": "^0.2.2",
@@ -50,6 +53,7 @@
     "ajv": "^8.20.0",
     "knip": "^6.58.0",
     "oxc-parser": "^0.164.0",
+    "spdx-expression-parse": "^5.0.0",
     "turbo": "2.11.17",
     "typescript": "^7.1.2"
   },

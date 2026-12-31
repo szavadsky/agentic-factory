@@ -1,6 +1,7 @@
 /** The minimal child of a base run config: what one run-config layer must say to load as the target. */
 
-import { deepEqual, isRecordObject } from "./rotation-list.js";
+import { isJsonObject } from "../core/json.js";
+import { deepEqual } from "./rotation-list.js";
 
 type RunData = Record<string, unknown>;
 
@@ -11,7 +12,7 @@ function plain(data: unknown): RunData {
 
 function diffValue(base: unknown, target: unknown): unknown {
   if (deepEqual(base, target)) return undefined;
-  if (!isRecordObject(base) || !isRecordObject(target)) return target;
+  if (!isJsonObject(base) || !isJsonObject(target)) return target;
   const out: RunData = {};
   for (const key of Object.keys(base)) {
     if (!(key in target)) out[key] = null;

@@ -5,7 +5,7 @@ import {
   acquireRunLock,
   getRunLockPath,
   isRunLockFree,
-} from "../../src/cli/lock.js";
+} from "../../src/kernel/lock.js";
 import {
   LaunchLedgerUnresolvedError,
   launchLedgerPathForLock,

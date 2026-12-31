@@ -35,6 +35,7 @@ import {
   conflictedRepos,
   recordSyncConflict,
   recordSyncRefusal,
+  recordSyncSetupFailure,
   syncTaskBranch,
 } from "./flow-sync.js";
 import { turnTimeouts } from "./flow-timeouts.js";
@@ -165,6 +166,9 @@ async function syncTurn(run: StepRun): Promise<TaskActionResult | undefined> {
     if (isStoppedTaskSettlerStep(run.step)) return undefined;
     await recordSyncRefusal(run.runtime, meta, synced.detail);
     return {};
+  }
+  if (synced.kind === "setup-failed") {
+    return recordSyncSetupFailure(run.runtime, meta, synced.detail);
   }
   if (synced.kind === "conflict") {
     if (isVerdictStep(run.step)) {

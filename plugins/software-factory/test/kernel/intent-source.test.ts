@@ -3,6 +3,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { FakeHarness, fakeTurnResult } from "../../src/harness/fake/index.js";
 import { runBoundary } from "../../src/kernel/boundary.js";
+import { triageIntentSlugs } from "../../src/kernel/intent.js";
 import {
   cleanupFlowRepo,
   makeRuntime,
@@ -27,6 +28,149 @@ import {
   repoIntentPath,
   scriptArchitect,
 } from "./intent-source-helpers.js";
+
+const REPO_CONFIG =
+  "# Run factory config\n\nThe host option is documented here.\n";
+
+const SLUGGED_BEFORE = [
+  "# Goal",
+  "",
+  "## Build",
+  "",
+  "- [[BuildDemo]] Build the demo.",
+  "",
+  "## Docs",
+  "",
+  "Document `skills/run-factory/config.md`; add the machine's address when the bind is a wildcard.",
+].join("\n");
+
+const SLUGGED_ANNOTATED = SLUGGED_BEFORE.replace(
+  "Document `skills/run-factory/config.md`",
+  "[[ShipDocs]] Document `skills/run-factory/config.md`",
+);
+
+const SLUGGED_STEERED = SLUGGED_BEFORE.replace(
+  "Document `skills/run-factory/config.md`; add the machine's address when the bind is a wildcard.",
+  "Document `skills/run-factory/config.md`; export is now in scope.",
+);
+
+const ONE_LINE_POINTER =
+  "Build the factory fully as specified in `INTENT.md`.\n";
+
+async function triageAnnotatedIntentEditsIntentOnly(): Promise<void> {
+  const { repo, goal } = setupFlowRepo({});
+  try {
+    repo.writeFile("skills/run-factory/config.md", REPO_CONFIG);
+    repo.commit("add the cited repo file", ["skills/run-factory/config.md"]);
+    const harness = new FakeHarness({ id: "fake" });
+    const runtime = await makeRuntime(repo, goal, { fake: harness });
+    const note = intentPath(runtime);
+    const cited = path.join(
+      runtime.paths.goalCheckout,
+      "skills/run-factory/config.md",
+    );
+    fs.writeFileSync(note, SLUGGED_BEFORE, "utf8");
+    harness.script((req, ctx) => {
+      expect(promptWithFolder(req)).toContain(note);
+      expect(promptWithFolder(req)).not.toContain(cited);
+      fs.writeFileSync(note, SLUGGED_ANNOTATED, "utf8");
+      ctx.writeOutcome(outcome({ summary: "annotated the intent in place" }));
+      return fakeTurnResult(req);
+    });
+
+    expect(await triageIntentSlugs(runtime, 1)).toBeUndefined();
+    expect(fs.readFileSync(note, "utf8")).toBe(SLUGGED_ANNOTATED);
+    expect(fs.readFileSync(cited, "utf8")).toBe(REPO_CONFIG);
+    expectCleanCheckout(runtime, repo);
+    const record = (await runtime.store.listRecords()).find(
+      (entry) => entry.step === "intent",
+    );
+    expect(record?.diff).toContain("--- intent.md");
+    expect(record?.diff).toContain("+[[ShipDocs]]");
+    expect(record?.commit).toBeUndefined();
+  } finally {
+    cleanupFlowRepo(repo);
+  }
+}
+
+async function steerAnnotatedIntentEditsIntentOnly(): Promise<void> {
+  const { repo, goal } = setupFlowRepo({});
+  try {
+    repo.writeFile("skills/run-factory/config.md", REPO_CONFIG);
+    repo.commit("add the cited repo file", ["skills/run-factory/config.md"]);
+    const harness = new FakeHarness({ id: "fake" });
+    const runtime = await makeRuntime(repo, goal, { fake: harness });
+    const note = intentPath(runtime);
+    const cited = path.join(
+      runtime.paths.goalCheckout,
+      "skills/run-factory/config.md",
+    );
+    harness.script(
+      (req, ctx) => {
+        expect(promptWithFolder(req)).toContain(note);
+        expect(promptWithFolder(req)).not.toContain(cited);
+        fs.writeFileSync(note, SLUGGED_STEERED, "utf8");
+        ctx.writeOutcome(outcome({ summary: "the intent now covers export" }));
+        return fakeTurnResult(req);
+      },
+      { when: whenTurn({ slug: "s1", step: "intent" }) },
+    );
+
+    const dispatched = await dispatchPointerSteer(
+      harness,
+      runtime,
+      SLUGGED_BEFORE,
+    );
+    expect(dispatched.reason).toBe("boundary");
+    expect(readIntent(runtime)).toBe(SLUGGED_STEERED);
+    expect(fs.readFileSync(cited, "utf8")).toBe(REPO_CONFIG);
+    expectCleanCheckout(runtime, repo);
+    const record = await intentRecord(runtime);
+    expect(record?.diff).toContain("--- intent.md");
+    expect(record?.diff).toContain("export is now in scope.");
+    expect(record?.commit).toBeUndefined();
+  } finally {
+    cleanupFlowRepo(repo);
+  }
+}
+
+async function carriesOneLinePointerSteerIntoRepoIntent(): Promise<void> {
+  const { repo, goal } = setupFlowRepo({});
+  try {
+    repo.writeFile("INTENT.md", REPO_BEFORE);
+    repo.commit("add the repo intent", ["INTENT.md"]);
+    const harness = new FakeHarness({ id: "fake" });
+    const runtime = await makeRuntime(repo, goal, { fake: harness });
+    const source = repoIntentPath(runtime);
+    harness.script(
+      (req, ctx) => {
+        expect(promptWithFolder(req)).toContain(source);
+        fs.writeFileSync(source, REPO_EXPORT, "utf8");
+        ctx.writeOutcome(
+          outcome({ summary: "the repo intent now covers export" }),
+        );
+        return fakeTurnResult(req);
+      },
+      { when: whenTurn({ slug: "s1", step: "intent" }) },
+    );
+
+    const dispatched = await dispatchPointerSteer(
+      harness,
+      runtime,
+      ONE_LINE_POINTER,
+    );
+    expect(dispatched.reason).toBe("boundary");
+    expect(readIntent(runtime)).toBe(ONE_LINE_POINTER);
+    expect(fs.readFileSync(source, "utf8")).toBe(REPO_EXPORT);
+    expectCleanCheckout(runtime, repo);
+    const record = await intentRecord(runtime);
+    expect(record?.diff).toContain("--- INTENT.md");
+    expect(record?.diff).toContain("+Export is in scope.");
+    expect(record?.commit).toBeDefined();
+  } finally {
+    cleanupFlowRepo(repo);
+  }
+}
 
 async function carriesSteerIntoRepoIntent(): Promise<void> {
   const { repo, goal } = setupFlowRepo({});
@@ -234,7 +378,22 @@ async function keepsPointerNoteWhenAgentEditsIt(): Promise<void> {
   }
 }
 
+describe("intent source triage", () => {
+  it.skipIf(process.platform === "win32")(
+    "annotates only the goal intent when the slugged intent cites a repo file",
+    triageAnnotatedIntentEditsIntentOnly,
+  );
+});
+
 describe("intent source steer", () => {
+  it.skipIf(process.platform === "win32")(
+    "edits only the goal intent when the slugged intent cites a repo file",
+    steerAnnotatedIntentEditsIntentOnly,
+  );
+  it.skipIf(process.platform === "win32")(
+    "edits the repo file a one-line pointer note names",
+    carriesOneLinePointerSteerIntoRepoIntent,
+  );
   it.skipIf(process.platform === "win32")(
     "edits the repo file a pointer note names, commits it on the goal branch and leaves the note untouched",
     carriesSteerIntoRepoIntent,

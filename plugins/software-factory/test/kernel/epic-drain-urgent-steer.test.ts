@@ -17,12 +17,10 @@ import { PLAN_CHECK_STEP } from "../../src/kernel/plan-check.js";
 import type { KernelRuntime } from "../../src/kernel/types.js";
 import {
   cleanChecker,
-  FLAG_OFF,
   FLAG_ON,
   sagaGoal,
   URGENT_ALPHA,
   URGENT_BETA,
-  URGENT_GOAL,
 } from "./epic-drain-helpers.js";
 import { causeText, deriveState, noBound, task } from "./helpers.js";
 import { cleanupFlowRepo, whenTurn, writeTask } from "./s2-helpers.js";
@@ -126,20 +124,6 @@ describe("epic drain from an urgent steer", () => {
     }
   });
 
-  it("keeps the goal drain for the same steer when the flag is off", async () => {
-    const { ctx, dispatched } = await urgentEpicSteer(FLAG_OFF);
-    try {
-      expect(dispatched.reason).toBe("drained");
-      expect(causeText(dispatched.cause!)).toBe("steer: s1 marked urgent");
-      const state = await deriveState(ctx.runtime);
-      expect(state.tasks["alpha.build"]!.status).toBe("merged");
-      expect(state.tasks["beta.build"]!.status).toBe("ready");
-      expect(state.tasks["alpha.later"]!.status).toBe("ready");
-    } finally {
-      cleanupFlowRepo(ctx.repo);
-    }
-  });
-
   it("drains each epic whose urgent steer is in the same batch, and not the goal", async () => {
     const { ctx, dispatched } = await urgentEpicSteer(FLAG_ON, [
       ["s1", URGENT_ALPHA],
@@ -160,22 +144,6 @@ describe("epic drain from an urgent steer", () => {
       const state = await deriveState(ctx.runtime);
       expect(state.tasks["alpha.later"]!.status).toBe("ready");
       expect(state.tasks["beta.build"]!.status).toBe("ready");
-    } finally {
-      cleanupFlowRepo(ctx.repo);
-    }
-  });
-
-  it("keeps the goal drain when a goal-wide urgent steer follows an epic one in the same batch", async () => {
-    const { ctx, dispatched } = await urgentEpicSteer(FLAG_ON, [
-      ["s1", URGENT_ALPHA],
-      ["s2", URGENT_GOAL],
-    ]);
-    try {
-      expect(dispatched.reason).toBe("drained");
-      expect(causeText(dispatched.cause!)).toBe("steer: s2 marked urgent");
-      const state = await deriveState(ctx.runtime);
-      expect(state.tasks["beta.build"]!.status).toBe("ready");
-      expect(state.tasks["alpha.later"]!.status).toBe("ready");
     } finally {
       cleanupFlowRepo(ctx.repo);
     }

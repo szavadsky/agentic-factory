@@ -339,4 +339,21 @@ function fakeHarnessKernelContractPart8() {
     expect(seenAttempts).toHaveLength(1);
     expect(seenUsage).toHaveLength(1);
   });
+
+  it("recognizes a dashed settler step only when supplied as an argument", () => {
+    const req = request({
+      outcomePath:
+        "/tmp/records/00007-i1-alpha-stopped-task-settler-r1/outcome.yaml",
+    });
+    expect(fakeTurnIdentity(req, "stopped-task-settler")).toEqual({
+      record: "00007-i1-alpha-stopped-task-settler-r1",
+      slug: "alpha",
+      step: "stopped-task-settler",
+    });
+    expect(fakeTurnIdentity(req)).toEqual({
+      record: "00007-i1-alpha-stopped-task-settler-r1",
+      slug: "alpha-stopped-task",
+      step: "settler",
+    });
+  });
 }

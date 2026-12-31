@@ -1,7 +1,6 @@
 import fs from "node:fs";
 import path from "node:path";
 import { reapSeamStrays } from "../../core/seam-processes.js";
-import { STOPPED_TASK_SETTLER_STEP } from "../../kernel/pending-signal.js";
 import type {
   AuthProbe,
   Caps,
@@ -125,13 +124,16 @@ const DEFAULT_FAKE_CAPS: Caps = {
 };
 
 /**
-+ * Recovers the turn's identity from `req.outcomePath`. Record directories are
-+ * `NNNNN-i<iteration>[-<slug>]-<step>-r<round>`; agent steps are single
-+ * tokens except the stopped-task settler's, so the step is that id or the
-+ * last segment, and the slug is the rest. Script
-+ * steps never reach the harness, so their dashed ids never appear here.
-+ */
-export function fakeTurnIdentity(req: TurnRequest): FakeTurnIdentity {
+ * Recovers the turn's identity from `req.outcomePath`. Record directories are
+ * `NNNNN-i<iteration>[-<slug>]-<step>-r<round>`; agent steps are single
+ * tokens except an optional multi-segment `settlerStep` the caller supplies,
+ * so the step is that id or the last segment, and the slug is the rest. Script
+ * steps never reach the harness, so their dashed ids never appear here.
+ */
+export function fakeTurnIdentity(
+  req: TurnRequest,
+  settlerStep?: string,
+): FakeTurnIdentity {
   if (!req.outcomePath) return { record: "" };
   const outcomeDir = path.dirname(req.outcomePath);
   const record = path.basename(
@@ -140,12 +142,11 @@ export function fakeTurnIdentity(req: TurnRequest): FakeTurnIdentity {
       : outcomeDir,
   );
   const middle = record.replace(/^\d{5}-i\d+/, "").replace(/-r\d+$/, "");
-  if (middle.endsWith(`-${STOPPED_TASK_SETTLER_STEP}`)) {
+  if (settlerStep && middle.endsWith(`-${settlerStep}`)) {
     return {
       record,
-      slug:
-        middle.slice(1, -(STOPPED_TASK_SETTLER_STEP.length + 1)) || undefined,
-      step: STOPPED_TASK_SETTLER_STEP,
+      slug: middle.slice(1, -(settlerStep.length + 1)) || undefined,
+      step: settlerStep,
     };
   }
   const parts = middle.split("-").filter((part) => part.length > 0);

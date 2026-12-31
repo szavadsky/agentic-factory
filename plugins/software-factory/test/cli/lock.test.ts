@@ -9,7 +9,7 @@ import {
   getRunLockPath,
   isRunLockFree,
   type LockData,
-} from "../../src/cli/lock.js";
+} from "../../src/kernel/lock.js";
 import {
   removeFileSync,
   removeTreeSync,

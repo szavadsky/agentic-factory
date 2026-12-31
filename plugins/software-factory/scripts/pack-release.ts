@@ -33,7 +33,7 @@ const BUNDLED_ENTRIES: readonly (readonly [string, string])[] = [
   ["src/dashboard/server-entry.ts", "bin/dashboard-server.js"],
   ["src/core/os/console-wrapper.ts", "bin/console-wrapper.js"],
   ["src/harness/acpx/raw-launcher.ts", "bin/raw-launcher.js"],
-  ["src/harness/lsp/frontmatter.ts", "bin/frontmatter.js"],
+  ["src/kernel/frontmatter-lsp.ts", "bin/frontmatter.js"],
   ["src/harness/lsp/yaml-server.ts", "bin/yaml-server.js"],
 ];
 

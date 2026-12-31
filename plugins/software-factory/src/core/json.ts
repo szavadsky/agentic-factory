@@ -1,8 +1,13 @@
 /**
- * JSON-lines parsing shared by the harness transcript, probe, usage and
- * bootstrap-log readers. One line at a time, so live-fed streams (`feedLine`)
- * never have to buffer a whole batch before a frame is handled.
+ * JSON-lines parsing and plain-object guard shared across core, harness and
+ * kernel. One line at a time, so live-fed streams (`feedLine`) never have to
+ * buffer a whole batch before a frame is handled.
  */
+
+/** True for non-null, non-array objects (plain JSON/YAML mappings). */
+export function isJsonObject(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
 
 /**
  * One JSON-lines line as its value: a blank or malformed (`SyntaxError`) line

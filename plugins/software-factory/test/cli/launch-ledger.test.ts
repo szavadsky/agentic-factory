@@ -4,7 +4,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
-import { acquireRunLock, getRunLockPath } from "../../src/cli/lock.js";
+import { acquireRunLock, getRunLockPath } from "../../src/kernel/lock.js";
 import { renameSyncWithRetry } from "../../src/core/fs-retry.js";
 import {
   LaunchLedgerUnresolvedError,
@@ -106,7 +106,7 @@ describe("launch ledger reap", () => {
     const task = "ledger-reap-task";
     const pidFile = path.join(root, "child.pid");
     const memberFile = path.join(root, "member.pid");
-    const lockUrl = pathToFileURL(path.join(SRC, "cli/lock.ts")).href;
+    const lockUrl = pathToFileURL(path.join(SRC, "kernel/lock.ts")).href;
     const shutdownUrl = pathToFileURL(path.join(SRC, "core/shutdown.ts")).href;
     const script = `(async () => {
       const fs = await import("node:fs");
@@ -379,7 +379,7 @@ describe("launch ledger reap", () => {
       const pidFile = path.join(root, "escapee.pid");
       const outside = path.join(root, "outside");
       fs.mkdirSync(outside, { recursive: true });
-      const lockUrl = pathToFileURL(path.join(SRC, "cli/lock.ts")).href;
+      const lockUrl = pathToFileURL(path.join(SRC, "kernel/lock.ts")).href;
       const envUrl = pathToFileURL(path.join(SRC, "core/env.ts")).href;
       const inner = `cd ${outside}; echo $$ > ${pidFile}; exec sleep 30`;
       const script = `(async () => {

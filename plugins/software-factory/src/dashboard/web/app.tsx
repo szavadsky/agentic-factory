@@ -1,156 +1,302 @@
-/** Dashboard SPA root: header, navigation and hash routes. */
+/** Dashboard SPA root: Ant Design shell, navigation, theme toggle and hash routes. */
 
+import {
+  AlertOutlined,
+  BarChartOutlined,
+  DashboardOutlined,
+  FileTextOutlined,
+  MessageOutlined,
+  MoonOutlined,
+  ReloadOutlined,
+  RobotOutlined,
+  SunOutlined,
+  UnorderedListOutlined,
+} from "@ant-design/icons";
+import {
+  Button,
+  Layout,
+  Menu,
+  type MenuProps,
+  Result,
+  Space,
+  Tag,
+  Typography,
+  theme,
+} from "antd";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import type { StatusDocument } from "../../kernel/status-types.js";
-import { useApi, useHashRoute, routeSegments } from "./client.js";
-import { Badge, StatusBadge, formatTime } from "./components.js";
 import { AgentsPage } from "./agents-page.js";
+import { routeSegments, useApi, useHashRoute } from "./client.js";
+import { formatTime } from "./components.js";
+import { ConcernsPage } from "./concerns-page.js";
 import { MetricsPage } from "./metrics-page.js";
 import { OverviewPage } from "./overview-page.js";
 import { RecordDetailPage, RecordsPage } from "./record-detail-page.js";
+import { RefreshProvider, useTriggerRefresh } from "./refresh.js";
 import { TaskDetailPage } from "./task-detail-page.js";
 import { TasksPage } from "./tasks-page.js";
+import { DashboardThemeProvider, useThemeMode } from "./theme.js";
 import { TranscriptDetailPage, TranscriptsPage } from "./transcripts-page.js";
-import { ConcernsPage, SteersPage } from "./triage-pages.js";
+import { SteersPage } from "./triage-pages.js";
 
-const NAV = [
-  ["Overview", "#/", "overview"],
-  ["Tasks", "#/tasks", "tasks"],
-  ["Agents", "#/agents", "agents"],
-  ["Transcripts", "#/transcripts", "transcripts"],
-  ["Metrics", "#/metrics", "metrics"],
-  ["Concerns", "#/concerns", "concerns"],
-  ["Steers", "#/steers", "steers"],
+const NAV_ITEMS = [
+  {
+    key: "overview",
+    label: "Overview",
+    href: "#/",
+    icon: <DashboardOutlined />,
+  },
+  {
+    key: "tasks",
+    label: "Tasks",
+    href: "#/tasks",
+    icon: <UnorderedListOutlined />,
+  },
+  { key: "agents", label: "Agents", href: "#/agents", icon: <RobotOutlined /> },
+  {
+    key: "transcripts",
+    label: "Transcripts",
+    href: "#/transcripts",
+    icon: <FileTextOutlined />,
+  },
+  {
+    key: "metrics",
+    label: "Metrics",
+    href: "#/metrics",
+    icon: <BarChartOutlined />,
+  },
+  {
+    key: "concerns",
+    label: "Concerns",
+    href: "#/concerns",
+    icon: <AlertOutlined />,
+  },
+  {
+    key: "steers",
+    label: "Steers",
+    href: "#/steers",
+    icon: <MessageOutlined />,
+  },
 ] as const;
 
-function Header({
+const STATUS_COLORS: Record<string, string> = {
+  active: "processing",
+  running: "processing",
+  idle: "default",
+  stopped: "warning",
+  done: "success",
+  completed: "success",
+  failed: "error",
+  error: "error",
+};
+
+function DashboardHeader({
   active,
   onNavigate,
 }: {
   active: string;
   onNavigate: (to: string) => void;
 }) {
-  const {
-    data: status,
-    error,
-    reload,
-  } = useApi<StatusDocument>("/api/status", {
+  const { data: status, error } = useApi<StatusDocument>("/api/status", {
     pollMs: 5_000,
   });
+  const triggerRefresh = useTriggerRefresh();
+  const { mode, toggle } = useThemeMode();
+  const { token } = theme.useToken();
+
+  const menuItems: MenuProps["items"] = NAV_ITEMS.map((item) => ({
+    key: item.key,
+    icon: item.icon,
+    label: (
+      <a
+        href={item.href}
+        tabIndex={-1}
+        onClick={(event) => {
+          event.preventDefault();
+          onNavigate(item.href.slice(1));
+        }}
+      >
+        {item.label}
+      </a>
+    ),
+  }));
+
   return (
-    <header className="top-bar">
-      <div className="top-title">
-        <p className="eyebrow">Software Factory · read-only goal dashboard</p>
-        <h1>{status?.goal ?? "Factory Dashboard"}</h1>
-        <p className="meta">
-          <StatusBadge status={status?.status} />
-          {status?.stop ? (
-            <Badge tone={status.stop.reason}>
-              stopped: {status.stop.reason}
-              {status.stop.cause ? ` — ${status.stop.cause}` : ""}
-            </Badge>
-          ) : null}
-          <Badge>iteration {status?.iteration ?? 0}</Badge>
-          {status?.updatedAt ? (
-            <span className="muted">
-              updated {formatTime(status.updatedAt)}
-            </span>
-          ) : null}
-          {error && status === null ? (
-            <span className="inline-error">{error}</span>
-          ) : null}
-        </p>
-      </div>
-      <nav className="nav" aria-label="Dashboard sections">
-        {NAV.map(([label, href, key]) => (
-          <a
-            key={key}
-            href={href}
-            className={active === key ? "nav-link active" : "nav-link"}
-            onClick={(event) => {
-              event.preventDefault();
-              onNavigate(href.slice(1));
+    <Layout.Header
+      className="antd-shell-header"
+      style={{
+        borderBottom: `1px solid ${token.colorBorderSecondary}`,
+        lineHeight: "normal",
+      }}
+    >
+      <div className="antd-shell-header-inner">
+        <div className="antd-shell-top">
+          <div className="antd-shell-title">
+            <Typography.Text
+              type="secondary"
+              style={{
+                fontSize: 11,
+                fontWeight: 600,
+                letterSpacing: "0.1em",
+                textTransform: "uppercase",
+              }}
+            >
+              Software Factory · read-only goal dashboard
+            </Typography.Text>
+            <Typography.Title level={3} style={{ margin: "2px 0 4px" }}>
+              {status?.goal ?? "Factory Dashboard"}
+            </Typography.Title>
+            <Space size={6} wrap>
+              {status?.status ? (
+                <Tag color={STATUS_COLORS[status.status] ?? "default"}>
+                  {status.status}
+                </Tag>
+              ) : null}
+              {status?.stop ? (
+                <Tag color="warning">
+                  stopped: {status.stop.reason}
+                  {status.stop.cause ? ` — ${status.stop.cause}` : ""}
+                </Tag>
+              ) : null}
+              <Tag>iteration {status?.iteration ?? 0}</Tag>
+              {status?.updatedAt ? (
+                <Typography.Text type="secondary" style={{ fontSize: 12 }}>
+                  updated {formatTime(status.updatedAt)}
+                </Typography.Text>
+              ) : null}
+              {error && status === null ? (
+                <Typography.Text type="danger" style={{ fontSize: 12 }}>
+                  {error}
+                </Typography.Text>
+              ) : null}
+            </Space>
+          </div>
+          <Space size={8}>
+            <Button
+              icon={mode === "dark" ? <SunOutlined /> : <MoonOutlined />}
+              onClick={toggle}
+              aria-label={
+                mode === "dark"
+                  ? "Switch to light theme"
+                  : "Switch to dark theme"
+              }
+            >
+              {mode === "dark" ? "Light" : "Dark"}
+            </Button>
+            <Button icon={<ReloadOutlined />} onClick={triggerRefresh}>
+              Refresh
+            </Button>
+          </Space>
+        </div>
+        <nav aria-label="Dashboard sections">
+          <Menu
+            mode="horizontal"
+            selectedKeys={[active]}
+            items={menuItems}
+            style={{ borderBottom: "none", background: "transparent" }}
+            onClick={({ key }) => {
+              const target = NAV_ITEMS.find((item) => item.key === key);
+              if (target) onNavigate(target.href.slice(1));
             }}
-          >
-            {label}
-          </a>
-        ))}
-        <button type="button" onClick={reload}>
-          Refresh
-        </button>
-      </nav>
-    </header>
+          />
+        </nav>
+      </div>
+    </Layout.Header>
   );
 }
 
-function App() {
-  const { path, navigate } = useHashRoute();
+function resolveRoute(path: string, navigate: (to: string) => void) {
   const segments = routeSegments(path);
   const head = segments[0] ?? "";
-  let active = "overview";
-  let content = <OverviewPage />;
   if (head === "tasks") {
-    active = "tasks";
-    content =
-      segments[1] !== undefined ? (
-        <TaskDetailPage slug={segments[1]} />
-      ) : (
-        <TasksPage
-          onOpenTask={(slug) => navigate(`/tasks/${encodeURIComponent(slug)}`)}
-        />
-      );
-  } else if (head === "agents") {
-    active = "agents";
-    content = <AgentsPage />;
-  } else if (head === "transcripts") {
-    active = "transcripts";
-    content =
-      segments[1] !== undefined ? (
-        <TranscriptDetailPage id={segments.slice(1).join("/")} />
-      ) : (
-        <TranscriptsPage />
-      );
-  } else if (head === "metrics") {
-    active = "metrics";
-    content = <MetricsPage />;
-  } else if (head === "concerns") {
-    active = "concerns";
-    content = <ConcernsPage />;
-  } else if (head === "steers") {
-    active = "steers";
-    content = <SteersPage />;
-  } else if (head === "records") {
-    active = "agents";
-    content =
-      segments[1] !== undefined ? (
-        <RecordDetailPage id={segments[1]} />
-      ) : (
-        <RecordsPage />
-      );
-  } else if (head !== "") {
-    content = (
-      <div className="page-stack">
-        <section className="panel">
-          <h2>Not found</h2>
-          <p>
-            Unknown dashboard route <code>{path}</code>.{" "}
-            <a href="#/">Return to overview</a>.
-          </p>
-        </section>
-      </div>
-    );
+    return {
+      active: "tasks",
+      content:
+        segments[1] !== undefined ? (
+          <TaskDetailPage slug={segments[1]} />
+        ) : (
+          <TasksPage
+            onOpenTask={(slug) =>
+              navigate(`/tasks/${encodeURIComponent(slug)}`)
+            }
+          />
+        ),
+    };
   }
+  if (head === "agents") return { active: "agents", content: <AgentsPage /> };
+  if (head === "transcripts") {
+    return {
+      active: "transcripts",
+      content:
+        segments[1] !== undefined ? (
+          <TranscriptDetailPage id={segments.slice(1).join("/")} />
+        ) : (
+          <TranscriptsPage />
+        ),
+    };
+  }
+  if (head === "metrics")
+    return { active: "metrics", content: <MetricsPage /> };
+  if (head === "concerns") {
+    return { active: "concerns", content: <ConcernsPage /> };
+  }
+  if (head === "steers") return { active: "steers", content: <SteersPage /> };
+  if (head === "records") {
+    return {
+      active: "agents",
+      content:
+        segments[1] !== undefined ? (
+          <RecordDetailPage id={segments[1]} />
+        ) : (
+          <RecordsPage />
+        ),
+    };
+  }
+  if (head !== "") {
+    return {
+      active: "",
+      content: (
+        <Result
+          status="404"
+          title="Not found"
+          subTitle={
+            <>
+              Unknown dashboard route{" "}
+              <Typography.Text code>{path}</Typography.Text>.
+            </>
+          }
+          extra={
+            <Button type="primary" href="#/">
+              Return to overview
+            </Button>
+          }
+        />
+      ),
+    };
+  }
+  return { active: "overview", content: <OverviewPage /> };
+}
+
+function DashboardShell() {
+  const { path, navigate } = useHashRoute();
+  const { active, content } = resolveRoute(path, navigate);
   return (
-    <div className="shell">
-      <Header active={active} onNavigate={navigate} />
-      <main className="content">{content}</main>
-      <footer className="footer muted">
-        Read-only beside the kernel; assets are served locally and no request
-        leaves this host. Data comes from the goal folder, records, session
-        transcripts and metrics on disk.
-      </footer>
-    </div>
+    <Layout className="antd-shell">
+      <DashboardHeader active={active} onNavigate={navigate} />
+      <Layout.Content className="antd-shell-content">
+        <div className="antd-shell-inner">{content}</div>
+      </Layout.Content>
+      <Layout.Footer className="antd-shell-footer">
+        <div className="antd-shell-inner">
+          <Typography.Text type="secondary" style={{ fontSize: 12 }}>
+            Read-only beside the kernel; assets are served locally and no
+            request leaves this host. Data comes from the goal folder, records,
+            session transcripts and metrics on disk.
+          </Typography.Text>
+        </div>
+      </Layout.Footer>
+    </Layout>
   );
 }
 
@@ -160,6 +306,10 @@ if (rootElement === null) {
 }
 createRoot(rootElement).render(
   <StrictMode>
-    <App />
+    <DashboardThemeProvider>
+      <RefreshProvider>
+        <DashboardShell />
+      </RefreshProvider>
+    </DashboardThemeProvider>
   </StrictMode>,
 );

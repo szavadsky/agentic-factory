@@ -6,9 +6,16 @@
 
 import path from "node:path";
 
+import { ensureWorktreeSetup } from "../core/checks/setup.js";
 import { makeCause } from "./cause.js";
+import { clearFaultTarget, setupFaultTarget } from "./fault-policy.js";
 import { recordBaseAdvance } from "./flow-meta.js";
-import type { PendingResolve, TaskMeta, TaskSync } from "./flow-types.js";
+import type {
+  PendingResolve,
+  TaskActionResult,
+  TaskMeta,
+  TaskSync,
+} from "./flow-types.js";
 import { taskBranchAhead } from "./integrate/landing.js";
 import { scriptMeta } from "./record.js";
 import type { KernelRuntime, TaskFile } from "./types.js";
@@ -20,6 +27,7 @@ import {
   headTreeTuple,
   type RepoBranchSync,
   syncTaskRepos,
+  taskRepoWorktrees,
   taskTreeTuple,
 } from "./worktree.js";
 
@@ -78,11 +86,47 @@ export async function branchSyncDue(
 }
 
 /**
+ * Re-runs worktree setup after branch sync for every non-conflicted repo whose
+ * lockfile fingerprint changed. Skipped repos (`conflict` or `refused`) are
+ * never installed against conflict markers or broken trees.
+ */
+async function ensureSyncedSetup(
+  runtime: KernelRuntime,
+  slug: string,
+  primaryWorktree: string,
+  repos: readonly RepoBranchSync[],
+): Promise<string | undefined> {
+  const commands = runtime.configs.repo.setup;
+  if (commands.length === 0) return undefined;
+  const ready = repos.filter(
+    (entry) => entry.sync.kind === "merged" || entry.sync.kind === "current",
+  );
+  if (ready.length === 0) return undefined;
+  const worktrees = await taskRepoWorktrees(runtime, slug, primaryWorktree);
+  let ranSetup = false;
+  for (const [index, entry] of repos.entries()) {
+    if (entry.sync.kind !== "merged" && entry.sync.kind !== "current") continue;
+    const wt = worktrees[index]?.path;
+    if (!wt) continue;
+    const setup = await ensureWorktreeSetup({ commands, cwd: wt });
+    if (setup && !setup.ok) {
+      const repoLabel = repos.length > 1 ? `${entry.repo}: ` : "";
+      return `${repoLabel}${setup.error ?? "unknown"}`;
+    }
+    if (setup?.ok) ranSetup = true;
+  }
+  if (ranSetup) clearFaultTarget(runtime, "setup", setupFaultTarget(runtime));
+  return undefined;
+}
+
+/**
  * Syncs one task's worktrees, each repo's to its own goal head. `recordCurrent`
  * also records a base advance when the head is already contained: the creation
  * merge and a revision's first turn advance the branch without a turn, and the
- * next empty turn needs that tree as its baseline. A conflict names its repo in
- * every path. The primary repo's state decides `head`.
+ * next empty turn needs that tree as its baseline. After syncing, non-conflicted
+ * repos re-check worktree setup so a merged lockfile update installs before the
+ * next gate or agent turn runs. A conflict names its repo in every path. The
+ * primary repo's state decides `head`.
  */
 export async function syncTaskBranch(
   runtime: KernelRuntime,
@@ -99,16 +143,9 @@ export async function syncTaskBranch(
     }${refused.sync.detail}`;
     return { kind: "refused", head: primary.head, detail, repos };
   }
-  if (repos.some(({ sync }) => sync.kind === "conflict")) {
-    return {
-      kind: "conflict",
-      head: primary.head,
-      paths: conflictPaths(repos),
-      repos,
-    };
-  }
+  const hasConflict = repos.some(({ sync }) => sync.kind === "conflict");
   const merged = repos.some(({ sync }) => sync.kind === "merged");
-  if (merged || opts.recordCurrent === true)
+  if (!hasConflict && (merged || opts.recordCurrent === true))
     await recordAdvance(
       runtime,
       meta,
@@ -116,6 +153,28 @@ export async function syncTaskBranch(
       primary,
       repos.slice(1).some(({ sync }) => sync.kind === "merged"),
     );
+  const setupError = await ensureSyncedSetup(
+    runtime,
+    meta.slug,
+    target.path,
+    repos,
+  );
+  if (setupError !== undefined) {
+    return {
+      kind: "setup-failed",
+      head: primary.head,
+      detail: setupError,
+      repos,
+    };
+  }
+  if (hasConflict) {
+    return {
+      kind: "conflict",
+      head: primary.head,
+      paths: conflictPaths(repos),
+      repos,
+    };
+  }
   return { kind: "ready", head: primary.head, merged, repos };
 }
 
@@ -178,4 +237,21 @@ export async function recordSyncRefusal(
     ok: false,
     cause: makeCause("conflict", detail),
   });
+}
+
+/** Records a failed post-sync worktree setup and returns its retryable fault. */
+export async function recordSyncSetupFailure(
+  runtime: KernelRuntime,
+  meta: TaskMeta,
+  detail: string,
+): Promise<TaskActionResult> {
+  await runtime.store.appendRecord(
+    scriptMeta(meta.iteration, "setup", {
+      slug: meta.slug,
+      round: meta.round,
+      ...(meta.architect ? { architect: meta.architect } : {}),
+    }),
+    { ok: false, cause: makeCause("setup", detail) },
+  );
+  return { infra: { cause: "setup", details: detail } };
 }

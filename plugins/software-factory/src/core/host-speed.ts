@@ -9,6 +9,7 @@ import path from "node:path";
 import { writeTextSync } from "./atomic-write.js";
 import { removeTreeSync } from "./fs-retry.js";
 import { git } from "./git/exec.js";
+import { isJsonObject } from "./json.js";
 import type {
   HostSpeedBaselines,
   HostSpeedMeasurement,
@@ -327,8 +328,6 @@ export function formatHostSpeedLine(measurement: HostSpeedMeasurement): string {
 /** Parses and validates a serialized host speed measurement. */
 export function parseHostSpeedMeasurement(raw: string): HostSpeedMeasurement {
   const parsed: unknown = JSON.parse(raw);
-  const isRecord = (value: unknown): value is Record<string, unknown> =>
-    typeof value === "object" && value !== null && !Array.isArray(value);
   const isFiniteNumber = (
     value: unknown,
     min: number,
@@ -338,7 +337,7 @@ export function parseHostSpeedMeasurement(raw: string): HostSpeedMeasurement {
     Number.isFinite(value) &&
     (inclusive ? value >= min : value > min);
 
-  if (!isRecord(parsed)) {
+  if (!isJsonObject(parsed)) {
     throw new Error(
       "invalid host speed measurement: measurement must be an object",
     );
@@ -359,7 +358,7 @@ export function parseHostSpeedMeasurement(raw: string): HostSpeedMeasurement {
     );
   }
   const operations = parsed.operations;
-  if (!isRecord(operations)) {
+  if (!isJsonObject(operations)) {
     throw new Error(
       "invalid host speed measurement: operations must be an object",
     );
@@ -368,7 +367,7 @@ export function parseHostSpeedMeasurement(raw: string): HostSpeedMeasurement {
   for (const op of OPERATIONS) {
     const label = `operations.${op}`;
     const timing = operations[op];
-    if (!isRecord(timing)) {
+    if (!isJsonObject(timing)) {
       throw new Error(
         `invalid host speed measurement: ${label} must be an object`,
       );

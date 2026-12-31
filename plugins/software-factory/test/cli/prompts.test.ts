@@ -132,7 +132,6 @@ describe("factory prompts --dry-run", () => {
     for (const name of [
       "digest-steer",
       "gate-last-call",
-      "goal-change-note",
       "merge-conflict",
       "pm-ladder",
       "pm-steer-inject",

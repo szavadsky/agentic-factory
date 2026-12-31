@@ -1,8 +1,8 @@
 /** Reading the harness-agnostic artifact LSP config. */
 
+import { isJsonObject } from "../../core/json.js";
 import { readText } from "../../core/records/io.js";
-import type { ArtifactLspServer } from "../../kernel/artifact-lsp-types.js";
-import { isJsonObject } from "../../kernel/json-schema.js";
+import type { ArtifactLspServer } from "./types.js";
 
 function isStringArray(value: unknown): value is string[] {
   return (

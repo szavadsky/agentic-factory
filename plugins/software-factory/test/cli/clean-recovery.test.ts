@@ -2,7 +2,7 @@ import { describe, expect, it, spyOn } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
 import { dispatch } from "../../src/cli/dispatch.js";
-import { getRunLockPath, isRunLockFree } from "../../src/cli/lock.js";
+import { getRunLockPath, isRunLockFree } from "../../src/kernel/lock.js";
 import { launchLedgerPathForLock } from "../../src/core/launch-ledger.js";
 import { hostOs } from "../../src/core/os/index.js";
 import { loadConfigs, resolveGoalPaths } from "../../src/kernel/config.js";

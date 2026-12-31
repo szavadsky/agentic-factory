@@ -96,9 +96,8 @@ and the doc-link check over the root README, `CONTRIBUTING.md`, `docs/` and
 every plugin's README, `skills/` and `docs/`.
 
 Typecheck, tests, format, lint and schema-validation all run green at head.
-Lint gates only on errors: warnings do not gate until `lint-warnings` raises
-the fixed rules to error. A red the recorded base gates do not list is yours
-to fix.
+Biome runs once, uncapped, and fails on warnings as well as errors. A red the
+recorded base gates do not list is yours to fix.
 
 ## Conventions
 

@@ -2,7 +2,7 @@
 
 import fs from "node:fs";
 import path from "node:path";
-import { acquireRunLock } from "../cli/lock.js";
+import { acquireRunLock } from "./lock.js";
 import { isENOENT } from "../core/fs.js";
 import { removeTree } from "../core/fs-retry.js";
 import { isTempArtifactName } from "../core/git/private-artifacts.js";

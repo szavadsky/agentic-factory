@@ -24,7 +24,7 @@ import {
   redPromotionWarning,
 } from "../../kernel/preflight.js";
 import { aliasEffortLevels } from "../../kernel/pricing.js";
-import { type GoalLockProbe, readGoalLock } from "../lock.js";
+import { type GoalLockProbe, readGoalLock } from "../../kernel/lock.js";
 import {
   collectStatus,
   inFlightSlugs,

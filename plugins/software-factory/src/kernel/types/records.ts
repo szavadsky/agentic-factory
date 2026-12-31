@@ -72,19 +72,6 @@ export interface ParkEvidence {
   commit?: string;
 }
 
-/** One goal change a merge result lost: the goal commit that introduced it and the path it touched. */
-export interface GoalChangeLoss {
-  commit: string;
-  prefix: string;
-  kind: "base" | "added";
-  goalPath: string;
-  carriedPath?: string;
-  baseEntry?: string;
-  goalEntry?: string;
-  taskEntry?: string;
-  renameOnly?: boolean;
-}
-
 /** One rejected PM task edit and the state of its single answer / plan-checker decision. */
 export interface PmItemDecision {
   slug: string;
@@ -93,13 +80,6 @@ export interface PmItemDecision {
   pmAnswer?: string;
   verdict?: string;
   reason?: string;
-}
-
-/** One failure to read git evidence for a lost goal change, identifying the change and why its evidence could not be read. */
-export interface GoalChangeEvidenceFailure {
-  prefix: string;
-  mergeCommit?: string;
-  message: string;
 }
 
 /**
@@ -160,12 +140,6 @@ export interface StepRecord {
   cachedPrefix?: boolean;
   /** Task hash at dispatch, for the frozen-task check. */
   taskHash?: string;
-  /** Turns only: `<goal commit> <path>` of each goal change the turn's note named. */
-  goalChanges?: string[];
-  /** Merge commit records only: each goal change the merge result lost. */
-  lostGoalChanges?: GoalChangeLoss[];
-  /** Merge commit records only: failures to read git evidence for the merge's lost goal changes. */
-  goalChangeEvidenceErrors?: GoalChangeEvidenceFailure[];
   /** Agent turns: whether the turn was asked for the standalone `upscope` answer. Absent on older records. */
   standaloneUpscope?: boolean;
   /**
@@ -302,8 +276,6 @@ export interface RecordStart {
   /** The task revision this record belongs to; absent reads as 0. */
   revision?: number;
   base?: string;
-  /** Turns only: see `StepRecord.goalChanges`. */
-  goalChanges?: string[];
   /** The repository this step's work is keyed to; absent for a one-repo project and pre-repo-set records. */
   repo?: string;
   /** Gate records only: the platform the gates run on; absent means the host default. */
@@ -393,10 +365,6 @@ export interface RecordEnd {
    * dropped; non-empty means the landing refused the tree.
    */
   droppedDiff?: string[];
-  /** Commit records only; see `StepRecord.lostGoalChanges`. */
-  lostGoalChanges?: GoalChangeLoss[];
-  /** Commit records only; see `StepRecord.goalChangeEvidenceErrors`. */
-  goalChangeEvidenceErrors?: GoalChangeEvidenceFailure[];
   edits?: WorkEdits;
   testRuns?: number;
   wallMs?: number;

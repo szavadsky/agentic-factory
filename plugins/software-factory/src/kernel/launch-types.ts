@@ -7,6 +7,7 @@ import type { Os } from "../core/os/types.js";
 import type { CacheTtl, Harness } from "../harness/types.js";
 import type { PriceSource } from "./openrouter.js";
 import type { DrainController, DrainSignal } from "./signals.js";
+import type { DashboardConfig } from "./types/config.js";
 import type { HarnessConfig, State } from "./types.js";
 
 /** A launch refused before its first turn: configuration, intent or run lock. */
@@ -31,6 +32,22 @@ export interface HarnessFactoryContext {
 export type HarnessFactory = (
   context: HarnessFactoryContext,
 ) => Record<string, Harness> | Promise<Record<string, Harness>>;
+
+export interface LaunchDashboardOptions {
+  goal: string;
+  goalDir: string;
+  recordsDir: string;
+  sessionsDir?: string;
+  config?: Partial<DashboardConfig>;
+}
+
+export interface LaunchDashboardHandle {
+  stop: () => Promise<void>;
+}
+
+export type LaunchDashboardStarter = (
+  opts: LaunchDashboardOptions,
+) => Promise<LaunchDashboardHandle | undefined>;
 
 export interface RunGoalOptions {
   repo: string;
@@ -63,6 +80,8 @@ export interface RunGoalOptions {
   niceness?: number;
   /** Launch-bound clock; defaults to Date.now. */
   now?: () => number;
+  /** Optional launcher for the sidecar dashboard; omitted runs without a dashboard. */
+  startDashboard?: LaunchDashboardStarter;
   /** Test seam for the run-log heartbeat cadence; defaults to RUN_LOG_HEARTBEAT_MS. */
   runLogHeartbeatMs?: number;
 }

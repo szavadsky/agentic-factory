@@ -14,6 +14,7 @@ import {
   branchSyncDue,
   recordSyncConflict,
   recordSyncRefusal,
+  recordSyncSetupFailure,
   syncTaskBranch,
 } from "./flow-sync.js";
 import type { TaskActionResult } from "./flow-state.js";
@@ -49,6 +50,9 @@ export async function runChecks(
     if (synced.kind === "refused") {
       await recordSyncRefusal(runtime, meta, synced.detail);
       return {};
+    }
+    if (synced.kind === "setup-failed") {
+      return recordSyncSetupFailure(runtime, meta, synced.detail);
     }
   }
   // Gate attribution never races an in-flight base check or recheck.

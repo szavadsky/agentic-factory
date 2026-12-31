@@ -5,7 +5,7 @@ import type { LeaseStoreStatus } from "../core/lease-store-types.js";
 import type { DevCicdGateCatalog } from "./dev-cicd-types.js";
 import type { PriceSource } from "./openrouter.js";
 import type { PriceTable } from "./pricing.js";
-import type { GoalLockProbe } from "../cli/types.js";
+import type { GoalLockProbe } from "./lock-types.js";
 import type {
   StatusMailbox,
   StatusOpenConcern,
