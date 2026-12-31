@@ -152,7 +152,12 @@ export function buildStatus(input: StatusInput): StatusDocument {
     },
     recordedConcerns: deliveredConcerns(input.records).length,
     ...(packBytes !== undefined ? { packBytes } : {}),
-    openConcerns: openConcernEntries(input.records, input.tasks, input.holds),
+    openConcerns: openConcernEntries(
+      input.records,
+      input.tasks,
+      input.holds,
+      input.flows,
+    ),
     ...(input.state.cicdCoalesced && input.state.cicdCoalesced.length > 0
       ? { cicdCoalesced: input.state.cicdCoalesced }
       : {}),
@@ -238,6 +243,7 @@ export async function collectStatus(
     plans: await readPlanDocuments(source.store),
     mailbox: await readStatusMailbox(source.store),
     holds: await readStatusHolds(source.store),
+    flows: source.flows,
     ...(stop ? { stop } : {}),
     ...(leases ? { leases } : {}),
     delivery: await readDeliveryRows(source.store),

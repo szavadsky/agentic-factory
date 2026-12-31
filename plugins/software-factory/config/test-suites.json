@@ -203,6 +203,7 @@
         "test/kernel/review-coverage.test.ts",
         "test/kernel/review-findings-validate-iteration.test.ts",
         "test/kernel/review-findings-validate.test.ts",
+        "test/kernel/review-pushback-renamed-steps.test.ts",
         "test/kernel/review-pushback-round-shift.test.ts",
         "test/kernel/review-pushback.test.ts",
         "test/kernel/saga-after-chain.test.ts",

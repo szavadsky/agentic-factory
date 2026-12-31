@@ -231,6 +231,7 @@ function triggerStanding(
   const derived = deriveConcerns(records, {
     tasks,
     holds: state.holds,
+    flows: state.runtime.configs.process.flows,
   }).concerns;
   const failure = blockingStallSeq(
     records,

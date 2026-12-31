@@ -290,7 +290,10 @@ async function expireGreenEndedCloses(
       separateHoldConcern(hold.steer) === undefined,
   );
   if (holds.length === 0) return false;
-  const { concerns, aliases } = deriveConcerns(records, { tasks });
+  const { concerns, aliases } = deriveConcerns(records, {
+    tasks,
+    flows: runtime.configs.process.flows,
+  });
   let changed = false;
   for (const hold of holds) {
     let gate: string | undefined;

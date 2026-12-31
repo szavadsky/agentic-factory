@@ -14,6 +14,7 @@ import { steerResponses } from "./mailbox/routes.js";
 import { recordPath } from "./store.js";
 import type {
   ArtifactStore,
+  FlowDefinition,
   StepRecord,
   SteerRoute,
   TaskFile,
@@ -47,9 +48,10 @@ export function openConcernEntries(
   records: readonly StepRecord[],
   tasks?: readonly TaskFile[],
   holds?: ConcernScope["holds"],
+  flows?: Readonly<Record<string, FlowDefinition>>,
 ): StatusOpenConcern[] {
   const recordsById = concernRecords(records);
-  return undisposedConcerns(records, tasks, holds)
+  return undisposedConcerns(records, tasks, holds, flows)
     .map((concern) => ({
       id: concern.id as StatusOpenConcern["id"],
       kind: concern.kind as StatusOpenConcern["kind"],

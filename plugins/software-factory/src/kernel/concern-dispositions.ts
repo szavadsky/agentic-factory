@@ -36,10 +36,12 @@ import {
 import { applyOutcomeRaises } from "./concern-raises.js";
 import { dispositionLeavesOpen, markAddressed } from "./concern-state.js";
 import { epicByTask } from "./context-pack/debt.js";
+import { DEFAULT_FLOWS } from "./derive-task-facts.js";
 import { isCleanupUnresolved } from "./gate-predicates.js";
 import { applyAgreedDismissals, reviewDismissals } from "./review-pushback.js";
 import { TESTER_STEP } from "./tester-types.js";
 import type {
+  FlowDefinition,
   PlanCheckConcern,
   RecordedConcern,
   StepRecord,
@@ -295,6 +297,19 @@ function applyCheckerReopens(states: Map<string, State>): void {
   }
 }
 
+function buildFlowBySlug(
+  tasks: readonly TaskFile[],
+  flows?: Readonly<Record<string, FlowDefinition>>,
+): ReadonlyMap<string, FlowDefinition> | undefined {
+  if (!flows || tasks.length === 0) return undefined;
+  const bySlug = new Map<string, FlowDefinition>();
+  for (const task of tasks) {
+    const flow = flows[task.flow] ?? DEFAULT_FLOWS[task.flow];
+    if (flow) bySlug.set(task.slug, flow);
+  }
+  return bySlug;
+}
+
 /** Derives every concern identity, its raises and its one disposition. */
 export function deriveConcerns(
   records: readonly StepRecord[],
@@ -303,11 +318,14 @@ export function deriveConcerns(
   const sorted = [...records].sort((a, b) => a.seq - b.seq);
   const aliases = buildConcernAliases(sorted);
   const resolve: ResolveRef = (ref) => resolveConcernRef(aliases, ref);
-  const { permanent: dismissals, agreedAt } = reviewDismissals(sorted);
+  const tasks = opts.tasks ?? [];
+  const { permanent: dismissals, agreedAt } = reviewDismissals(
+    sorted,
+    buildFlowBySlug(tasks, opts.flows),
+  );
   const dismissedNew = new Set<string>();
   for (const id of dismissals.keys())
     for (const hit of resolve(id)) dismissedNew.add(hit);
-  const tasks = opts.tasks ?? [];
   const bySlug = epicByTask(tasks);
   const closures = continuationClosures(tasks);
   const { landedAt, cancelled } = taskLandedMaps(sorted);
@@ -373,8 +391,13 @@ export function undisposedConcerns(
   records: readonly StepRecord[],
   tasks: readonly TaskFile[] = [],
   holds: readonly ConcernHoldRef[] = [],
+  flows?: Readonly<Record<string, FlowDefinition>>,
 ): UndisposedConcern[] {
-  const { concerns, dispositions } = deriveConcerns(records, { tasks, holds });
+  const { concerns, dispositions } = deriveConcerns(records, {
+    tasks,
+    holds,
+    flows,
+  });
   return [...concerns.values()]
     .filter(
       (concern) =>

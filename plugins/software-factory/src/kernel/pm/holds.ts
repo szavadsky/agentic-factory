@@ -146,12 +146,13 @@ export function concernsToJudge(
 ): ForwardedConcern[] {
   const { aliases, dispositions, concerns } = deriveConcerns(records, {
     tasks,
+    flows,
   });
   const readyForPm = createPmConcernGate(records, tasks, flows);
   const resolved = new Set(judged);
   for (const name of judged)
     for (const id of resolveConcernRef(aliases, name)) resolved.add(id);
-  return openConcerns(records, tasks).filter(
+  return openConcerns(records, tasks, undefined, undefined, flows).filter(
     (concern) =>
       !resolved.has(concern.id) &&
       dispositions.get(concern.id)?.kind !== "plan-checker" &&

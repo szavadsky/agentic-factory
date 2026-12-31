@@ -246,8 +246,9 @@ export async function pollSteers(
     };
   }
   const pending = new Set(steers.map((steer) => steer.id));
-  const openConcerns = openConcernIds(records, tasks);
-  const gateConcerns = unresolvedConcernIds(records, tasks, state.holds);
+  const flows = state.runtime.configs.process.flows;
+  const openConcerns = openConcernIds(records, tasks, undefined, flows);
+  const gateConcerns = unresolvedConcernIds(records, tasks, state.holds, flows);
   const cicdGates = gatingCicdConcerns(records);
   const hold = activeHolds(
     state.holds,

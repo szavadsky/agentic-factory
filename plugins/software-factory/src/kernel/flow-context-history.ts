@@ -11,9 +11,9 @@ import {
   isConcernDismissed,
 } from "./concern-dispositions.js";
 import { isStoppedTaskSettlerStep } from "./pending-signal.js";
-import { qaReportOf } from "./qa-report.js";
 import { bySeq } from "./record-time.js";
 import { formatFixDispositions, formatReviewFindings } from "./record.js";
+import { answeringTurn } from "./review-pushback.js";
 import {
   agentSteps,
   isValidateAdjudicator,
@@ -92,53 +92,6 @@ function lastProductiveTurn(
 }
 
 /**
- * The first routed productive agent turn answering `acceptance`, selected
- * as `replyAnswer` selects it for review agreements: same slug and
- * revision, after the acceptance, in a later round than the acceptance, and
- * before the next verdict step record for the task. Productive means a
- * non-verdict step, as in `lastProductiveTurn`; a same-round gate-fix turn
- * after the reply turn must not supersede the turn the next review judges.
- */
-function answeringTurn(
-  records: StepRecord[],
-  slug: string,
-  flow: FlowDefinition,
-  acceptance: StepRecord | undefined,
-): StepRecord | undefined {
-  if (!acceptance) return undefined;
-  const productiveIds = new Set(
-    flow.steps.filter((s) => !isVerdictStep(s)).map((s) => s.id),
-  );
-  const verdictIds = new Set(
-    flow.steps.filter((s) => isVerdictStep(s)).map((s) => s.id),
-  );
-  const nextVerdictSeq = records
-    .filter(
-      (r) =>
-        r.slug === slug && verdictIds.has(r.step) && r.seq > acceptance.seq,
-    )
-    .sort(bySeq)[0]?.seq;
-  return records
-    .filter(
-      (r) =>
-        r.slug === slug &&
-        r.actor === "agent" &&
-        r.outcome &&
-        r.endedAt !== undefined &&
-        r.stop?.kind !== "truncated" &&
-        r.outcome?.verdict === undefined &&
-        qaReportOf(r.outcome) === undefined &&
-        r.round > acceptance.round &&
-        productiveIds.has(r.step) &&
-        (r.revision ?? 0) === (acceptance.revision ?? 0) &&
-        r.seq > acceptance.seq &&
-        (nextVerdictSeq === undefined || r.seq < nextVerdictSeq),
-    )
-    .sort(bySeq)
-    .at(0);
-}
-
-/**
  * The current fix round's per-finding dispositions for the deferred review:
  * every reply by its finding number, plus the fix summary. When a prior
  * review (or, for a QA step, the latest acceptance) has a turn answering it,
@@ -156,7 +109,7 @@ export function fixDispositions(
     ? lastAcceptance(records, slug, flow)
     : lastReview(records, slug, flow);
   if (prior?.outcome) {
-    const answer = answeringTurn(records, slug, flow, prior);
+    const answer = answeringTurn(records, slug, prior, flow);
     if (answer?.outcome) {
       return formatFixDispositions(answer.outcome, prior.outcome);
     }
@@ -226,7 +179,11 @@ export function authorConcerns(
   const tasks = [...given].sort(
     (a, b) => Number(b.slug === slug) - Number(a.slug === slug),
   );
-  const dispositions = deriveConcerns(records, { tasks }).dispositions;
+  const slugTask = tasks.find((t) => t.slug === slug);
+  const dispositions = deriveConcerns(records, {
+    tasks,
+    ...(slugTask ? { flows: { [slugTask.flow]: flow } } : {}),
+  }).dispositions;
   const byId = new Map<string, string>();
   for (const rec of authorRecords) {
     for (const concern of rec.outcome?.concerns ?? []) {

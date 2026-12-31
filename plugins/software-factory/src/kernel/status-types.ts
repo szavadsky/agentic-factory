@@ -176,6 +176,8 @@ export interface StatusInput {
   plans?: readonly PlanDocument[];
   /** The PM's hold files; a `closed` hold retires its concern from the open views. */
   holds?: ConcernScope["holds"];
+  /** Configured task flows, so review pushback reads step roles instead of names. */
+  flows?: Readonly<Record<string, FlowDefinition>>;
   /** Step id -> role; the process flows supply it at write time. */
   roleByStep?: Record<string, string>;
   /** OpenRouter price table; absent means the records' own priced usage only. */
