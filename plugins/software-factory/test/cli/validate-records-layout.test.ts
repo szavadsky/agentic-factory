@@ -1,7 +1,7 @@
 import { describe, expect, it } from "bun:test";
 import path from "node:path";
 import { recordedConcernId } from "../../src/core/concerns.js";
-import { runValidate, withTmp, writeFile } from "../helpers/validate.js";
+import { runValidate, runValidateWithWarnings, withTmp, writeFile } from "../helpers/validate.js";
 
 /** The fields inference reads from a record directory's started.yaml. */
 const STARTED = (step: string, architect?: string): string =>
@@ -253,7 +253,7 @@ function newLayoutDeliveryStatus(): void {
 
       // Retired fields like intentStatus on an architect outcome are dropped
       // with an advisory; the outcome itself stays valid.
-      const historic = await runValidate(
+      const historic = await runValidateWithWarnings(
         writeFile(
           root,
           `${record}/outcome.yaml`,
@@ -261,7 +261,7 @@ function newLayoutDeliveryStatus(): void {
         ),
       );
       expect(historic.code).toBe(0);
-      expect(`${historic.out}${historic.err}`).toContain("intentStatus");
+      expect(historic.warn).toContain("intentStatus");
 
       writeFile(
         root,
