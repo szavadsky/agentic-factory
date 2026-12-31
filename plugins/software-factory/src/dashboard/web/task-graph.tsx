@@ -1,5 +1,6 @@
 /** Dependency graph view using @xyflow/react layout by @dagrejs/dagre. */
 
+import { Empty, Typography } from "antd";
 import dagre from "@dagrejs/dagre";
 import {
   Background,
@@ -115,14 +116,14 @@ export function TaskGraphView({
 }) {
   const { nodes, edges } = useMemo(() => layoutGraph(graph), [graph]);
   if (graph.nodes.length === 0) {
-    return <p className="empty">No tasks match this search.</p>;
+    return <Empty description="No tasks match this search." />;
   }
   return (
     <div className="graph-box">
-      <p className="muted">
+      <Typography.Text type="secondary" className="graph-caption">
         {graph.nodes.length} nodes · {graph.edges.length} dependency edges
         (arrow points to the dependency; click a task to open it)
-      </p>
+      </Typography.Text>
       <ReactFlow
         nodes={nodes}
         edges={edges}

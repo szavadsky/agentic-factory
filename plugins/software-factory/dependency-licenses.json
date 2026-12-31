@@ -1,5 +1,5 @@
 {
-  "lockfileHash": "88df94a62aac5bfecf363e13d5568ec72d4df17bf003fe3d5bfa04227f575180",
+  "lockfileHash": "2b8ab1dec1d0aa5a46b7feb3dd4f9c2a019e5cb3543ec6bed284b7e64945fd13",
   "packages": {
     "@agentclientprotocol/claude-agent-acp@0.120.1": {
       "name": "@agentclientprotocol/claude-agent-acp",
@@ -1192,18 +1192,6 @@
     "@standard-schema/spec@1.1.0": {
       "name": "@standard-schema/spec",
       "version": "1.1.0",
-      "license": "MIT",
-      "source": "installed"
-    },
-    "@tanstack/react-table@8.21.3": {
-      "name": "@tanstack/react-table",
-      "version": "8.21.3",
-      "license": "MIT",
-      "source": "installed"
-    },
-    "@tanstack/table-core@8.21.3": {
-      "name": "@tanstack/table-core",
-      "version": "8.21.3",
       "license": "MIT",
       "source": "installed"
     },

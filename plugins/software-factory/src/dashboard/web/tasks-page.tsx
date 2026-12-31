@@ -1,215 +1,338 @@
-/** Tasks view: searchable table, hierarchy by epic/milestone and dependency graph. */
+/** Tasks view built on Ant Design: table, hierarchy tree and dependency graph. */
 
 import {
-  type ColumnDef,
-  flexRender,
-  getCoreRowModel,
-  getSortedRowModel,
-  type SortingState,
-  useReactTable,
-} from "@tanstack/react-table";
-import { useMemo, useState } from "react";
+  Card,
+  Empty,
+  Space,
+  Spin,
+  Table,
+  type TableColumnsType,
+  Tabs,
+  Tag,
+  Tree,
+  type TreeDataNode,
+  Typography,
+} from "antd";
+import { type ComponentRef, useMemo, useRef, useState } from "react";
 import type { TaskHierarchy, TasksView, TaskView } from "../view-types.js";
 import { apiUrl, useApi, useDebounced } from "./client.js";
-import {
-  Badge,
-  Empty,
-  ErrorNotice,
-  LoadingNotice,
-  Panel,
-  RecordLink,
-  SearchBox,
-  StatusBadge,
-  TaskLink,
-} from "./components.js";
+import { RecordLink, TaskLink } from "./components.js";
 import { TaskGraphView } from "./task-graph.js";
+import {
+  QuerySearchInput,
+  StatusTag,
+  distinctFilterOptions,
+} from "./toolkit.js";
+import {
+  VIRTUAL_TABLE_COMPONENTS,
+  VirtualTableContext,
+} from "./virtual-table.js";
 
-type Tab = "table" | "hierarchy" | "graph";
+export type TasksTab = "table" | "hierarchy" | "graph";
+
+function buildTaskColumns(
+  tasks: readonly TaskView[],
+): TableColumnsType<TaskView> {
+  const statusFilters = distinctFilterOptions(tasks.map((task) => task.status));
+  const kindFilters = distinctFilterOptions(
+    tasks
+      .map((task) => task.kind ?? task.type ?? "")
+      .filter((value) => value !== ""),
+  );
+  const epicFilters = distinctFilterOptions(
+    tasks.map((task) => task.epic ?? "goal"),
+  );
+  const milestoneFilters = distinctFilterOptions(
+    tasks.map((task) => task.milestone ?? "unassigned"),
+  );
+  return [
+    {
+      title: "Slug",
+      dataIndex: "slug",
+      key: "slug",
+      width: 170,
+      sorter: (a, b) => a.slug.localeCompare(b.slug),
+      render: (slug: string) => <TaskLink slug={slug} />,
+    },
+    {
+      title: "Title",
+      dataIndex: "title",
+      key: "title",
+      width: 240,
+      sorter: (a, b) => a.title.localeCompare(b.title),
+    },
+    {
+      title: "Status",
+      dataIndex: "status",
+      key: "status",
+      width: 110,
+      filters: statusFilters,
+      onFilter: (value, task) => task.status === String(value),
+      sorter: (a, b) => a.status.localeCompare(b.status),
+      render: (status: string) => <StatusTag value={status} />,
+    },
+    {
+      title: "Kind",
+      key: "kind",
+      width: 110,
+      filters: kindFilters,
+      onFilter: (value, task) =>
+        (task.kind ?? task.type ?? "") === String(value),
+      sorter: (a, b) =>
+        (a.kind ?? a.type ?? "").localeCompare(b.kind ?? b.type ?? ""),
+      render: (_value, task) => {
+        const kind = task.kind ?? task.type;
+        return kind ?? <Typography.Text type="secondary">—</Typography.Text>;
+      },
+    },
+    {
+      title: "Epic",
+      key: "epic",
+      width: 130,
+      filters: epicFilters,
+      onFilter: (value, task) => (task.epic ?? "goal") === String(value),
+      sorter: (a, b) => (a.epic ?? "goal").localeCompare(b.epic ?? "goal"),
+      render: (_value, task) => task.epic ?? "goal",
+    },
+    {
+      title: "Milestone",
+      key: "milestone",
+      width: 130,
+      filters: milestoneFilters,
+      onFilter: (value, task) =>
+        (task.milestone ?? "unassigned") === String(value),
+      sorter: (a, b) =>
+        (a.milestone ?? "unassigned").localeCompare(
+          b.milestone ?? "unassigned",
+        ),
+      render: (_value, task) => task.milestone ?? "unassigned",
+    },
+    {
+      title: "Deps",
+      key: "deps",
+      width: 220,
+      sorter: (a, b) => a.deps.join(" ").localeCompare(b.deps.join(" ")),
+      render: (_value, task) =>
+        task.deps.length === 0 ? (
+          <Typography.Text type="secondary">—</Typography.Text>
+        ) : (
+          <Space size={4} wrap>
+            {task.deps.map((dep) =>
+              task.missingDeps.includes(dep) ? (
+                <Tag key={dep} color="warning" style={{ marginInlineEnd: 0 }}>
+                  {dep}
+                </Tag>
+              ) : (
+                <TaskLink key={dep} slug={dep} />
+              ),
+            )}
+          </Space>
+        ),
+    },
+    {
+      title: "Round",
+      dataIndex: "round",
+      key: "round",
+      width: 72,
+      sorter: (a, b) => a.round - b.round,
+    },
+    {
+      title: "Turns",
+      dataIndex: "turns",
+      key: "turns",
+      width: 72,
+      sorter: (a, b) => a.turns - b.turns,
+    },
+    {
+      title: "Commit",
+      key: "commit",
+      width: 100,
+      sorter: (a, b) => (a.commit ?? "").localeCompare(b.commit ?? ""),
+      render: (_value, task) =>
+        task.commit ? (
+          <Typography.Text code title={task.commit}>
+            {task.commit.slice(0, 8)}
+          </Typography.Text>
+        ) : (
+          <Typography.Text type="secondary">—</Typography.Text>
+        ),
+    },
+    {
+      title: "Latest record",
+      key: "record",
+      width: 150,
+      sorter: (a, b) => (a.record ?? "").localeCompare(b.record ?? ""),
+      render: (_value, task) =>
+        task.record ? (
+          <RecordLink id={task.record.replace(/^records\//, "")}>
+            {task.record.split("/").at(-1)}
+          </RecordLink>
+        ) : (
+          <Typography.Text type="secondary">—</Typography.Text>
+        ),
+    },
+  ];
+}
 
 function TaskTable({ tasks }: { tasks: TaskView[] }) {
-  const [sorting, setSorting] = useState<SortingState>([]);
-  const columns = useMemo<ColumnDef<TaskView>[]>(
-    () => [
-      {
-        accessorKey: "slug",
-        header: "Slug",
-        cell: ({ row }) => <TaskLink slug={row.original.slug} />,
-      },
-      { accessorKey: "title", header: "Title" },
-      {
-        accessorKey: "status",
-        header: "Status",
-        cell: ({ row }) => <StatusBadge status={row.original.status} />,
-      },
-      {
-        id: "kind",
-        header: "Kind",
-        accessorFn: (task) => task.kind ?? task.type ?? "",
-      },
-      {
-        id: "epic",
-        header: "Epic",
-        accessorFn: (task) => task.epic ?? "goal",
-      },
-      {
-        id: "milestone",
-        header: "Milestone",
-        accessorFn: (task) => task.milestone ?? "unassigned",
-      },
-      {
-        id: "deps",
-        header: "Deps",
-        accessorFn: (task) => task.deps.join(" "),
-        cell: ({ row }) => (
-          <span>
-            {row.original.deps.length === 0
-              ? "—"
-              : row.original.deps.map((dep, index) => (
-                  <span key={dep}>
-                    {index > 0 ? ", " : ""}
-                    {row.original.missingDeps.includes(dep) ? (
-                      <Badge tone="warn">{dep}</Badge>
-                    ) : (
-                      <TaskLink slug={dep}>{dep}</TaskLink>
-                    )}
-                  </span>
-                ))}
-          </span>
-        ),
-      },
-      { accessorKey: "round", header: "Round" },
-      { accessorKey: "turns", header: "Turns" },
-      {
-        id: "commit",
-        header: "Commit",
-        accessorFn: (task) => task.commit ?? "",
-        cell: ({ row }) =>
-          row.original.commit ? (
-            <code title={row.original.commit}>
-              {row.original.commit.slice(0, 8)}
-            </code>
-          ) : (
-            <span className="muted">—</span>
-          ),
-      },
-      {
-        id: "record",
-        header: "Latest record",
-        accessorFn: (task) => task.record ?? "",
-        cell: ({ row }) =>
-          row.original.record ? (
-            <RecordLink id={row.original.record.replace(/^records\//, "")}>
-              {row.original.record.split("/").at(-1)}
-            </RecordLink>
-          ) : (
-            <span className="muted">—</span>
-          ),
-      },
-    ],
+  const tableRef = useRef<ComponentRef<typeof Table>>(null);
+  const columns = useMemo(() => buildTaskColumns(tasks), [tasks]);
+  const tableContext = useMemo(
+    () => ({ tableRef, ariaLabel: "Tasks rows" }),
     [],
   );
-  const table = useReactTable({
-    data: tasks,
-    columns,
-    state: { sorting },
-    onSortingChange: setSorting,
-    getCoreRowModel: getCoreRowModel(),
-    getSortedRowModel: getSortedRowModel(),
-  });
-  if (tasks.length === 0) return <Empty>No tasks match this search.</Empty>;
   return (
-    <div className="table-wrap">
-      <table>
-        <thead>
-          {table.getHeaderGroups().map((group) => (
-            <tr key={group.id}>
-              {group.headers.map((header) => (
-                <th key={header.id}>
-                  <button
-                    type="button"
-                    className="sort-button"
-                    onClick={header.column.getToggleSortingHandler()}
-                  >
-                    {flexRender(
-                      header.column.columnDef.header,
-                      header.getContext(),
-                    )}
-                    {header.column.getIsSorted() === "asc"
-                      ? " ▲"
-                      : header.column.getIsSorted() === "desc"
-                        ? " ▼"
-                        : ""}
-                  </button>
-                </th>
-              ))}
-            </tr>
-          ))}
-        </thead>
-        <tbody>
-          {table.getRowModel().rows.map((row) => (
-            <tr key={row.id}>
-              {row.getVisibleCells().map((cell) => (
-                <td key={cell.id}>
-                  {flexRender(cell.column.columnDef.cell, cell.getContext())}
-                </td>
-              ))}
-            </tr>
-          ))}
-        </tbody>
-      </table>
-    </div>
+    <VirtualTableContext.Provider value={tableContext}>
+      <Table<TaskView>
+        ref={tableRef}
+        rowKey="slug"
+        columns={columns}
+        dataSource={tasks}
+        virtual
+        size="small"
+        pagination={false}
+        scroll={{ x: 1504, y: 560 }}
+        components={VIRTUAL_TABLE_COMPONENTS}
+        locale={{
+          emptyText: <Empty description="No tasks match this search." />,
+        }}
+      />
+    </VirtualTableContext.Provider>
   );
 }
 
-function HierarchyView({ hierarchy }: { hierarchy: TaskHierarchy }) {
+function HierarchyTree({ hierarchy }: { hierarchy: TaskHierarchy }) {
+  const treeData = useMemo<TreeDataNode[]>(
+    () =>
+      hierarchy.epics.map((epic) => ({
+        key: `epic:${epic.name}`,
+        title: (
+          <Space size={8}>
+            <Typography.Text strong>{epic.name}</Typography.Text>
+            <Tag style={{ marginInlineEnd: 0 }}>{epic.tasks.length} tasks</Tag>
+          </Space>
+        ),
+        children: epic.milestones.map((milestone) => ({
+          key: `milestone:${epic.name}:${milestone.name}`,
+          title: (
+            <Space size={8}>
+              <Typography.Text strong>
+                {milestone.title ?? milestone.name}
+              </Typography.Text>
+              <Typography.Text type="secondary">
+                ({milestone.name})
+              </Typography.Text>
+              <Tag style={{ marginInlineEnd: 0 }}>{milestone.tasks.length}</Tag>
+            </Space>
+          ),
+          children: milestone.tasks.map((task) => ({
+            key: `task:${epic.name}:${milestone.name}:${task.slug}`,
+            title: (
+              <Space size={6}>
+                <TaskLink slug={task.slug}>
+                  <StatusTag
+                    value={task.slug}
+                    tone={task.statusGroup === "open" ? "open" : task.status}
+                  />
+                </TaskLink>
+                <Typography.Text type="secondary">{task.title}</Typography.Text>
+              </Space>
+            ),
+          })),
+        })),
+      })),
+    [hierarchy],
+  );
   if (hierarchy.epics.length === 0) {
-    return <Empty>No tasks match this search.</Empty>;
+    return <Empty description="No tasks match this search." />;
   }
+  return <Tree treeData={treeData} defaultExpandAll selectable={false} />;
+}
+
+/** Pure Ant Design tasks view, also rendered in SSR tests. */
+export function TasksContent({
+  data,
+  error,
+  loading,
+  query,
+  onQueryChange,
+  onOpenTask,
+  tab,
+  onTabChange,
+}: {
+  data: TasksView | null;
+  error: string | null;
+  loading: boolean;
+  query: string;
+  onQueryChange: (value: string) => void;
+  onOpenTask: (slug: string) => void;
+  tab: TasksTab;
+  onTabChange: (tab: TasksTab) => void;
+}) {
   return (
-    <div className="hierarchy">
-      {hierarchy.epics.map((epic) => (
-        <details key={epic.name} open className="hierarchy-epic">
-          <summary>
-            <strong>{epic.name}</strong>{" "}
-            <Badge>{epic.tasks.length} tasks</Badge>
-          </summary>
-          {epic.milestones.map((milestone) => (
-            <div key={milestone.name} className="hierarchy-milestone">
-              <h4>
-                {milestone.title ?? milestone.name}{" "}
-                <span className="muted">({milestone.name})</span>{" "}
-                <Badge>{milestone.tasks.length}</Badge>
-              </h4>
-              <ul className="chip-list">
-                {milestone.tasks.map((task) => (
-                  <li key={task.slug}>
-                    <TaskLink slug={task.slug}>
-                      <Badge
-                        tone={
-                          task.statusGroup === "open" ? "open" : task.status
-                        }
-                      >
-                        {task.slug}
-                      </Badge>
-                    </TaskLink>{" "}
-                    <span className="muted">{task.title}</span>
-                  </li>
-                ))}
-              </ul>
-            </div>
-          ))}
-        </details>
-      ))}
-    </div>
+    <Card title="Tasks">
+      <Space orientation="vertical" size={12} style={{ width: "100%" }}>
+        <QuerySearchInput
+          value={query}
+          onChange={onQueryChange}
+          error={error}
+          placeholder="status:merged milestone:dashboard-base slug:/^dashboard-/"
+          ariaLabel="Search tasks"
+        />
+        {data ? (
+          <Typography.Text type="secondary">
+            {data.counts.total} tasks · {data.counts.open} open ·{" "}
+            {data.counts.merged} merged · {data.counts.finished} finished ·{" "}
+            {data.counts.parked} parked
+          </Typography.Text>
+        ) : null}
+        {data?.query ? (
+          <Typography.Text type="secondary">
+            Filtered by <Typography.Text code>{data.query}</Typography.Text>
+          </Typography.Text>
+        ) : null}
+        {loading && !data ? (
+          <Spin description="Loading…">
+            <div style={{ minHeight: 80 }} />
+          </Spin>
+        ) : null}
+        <Tabs
+          activeKey={tab}
+          onChange={(key) => onTabChange(key as TasksTab)}
+          items={[
+            {
+              key: "table",
+              label: "table",
+              children: data ? <TaskTable tasks={data.tasks} /> : null,
+            },
+            {
+              key: "hierarchy",
+              label: "hierarchy",
+              children: data ? (
+                <HierarchyTree hierarchy={data.hierarchy} />
+              ) : null,
+            },
+            {
+              key: "graph",
+              label: "graph",
+              children: data ? (
+                <TaskGraphView graph={data.graph} onOpenTask={onOpenTask} />
+              ) : null,
+            },
+          ]}
+        />
+      </Space>
+    </Card>
   );
 }
 
+/** Fetches and renders the tasks page. */
 export function TasksPage({
   onOpenTask,
 }: {
   onOpenTask: (slug: string) => void;
 }) {
-  const [tab, setTab] = useState<Tab>("table");
+  const [tab, setTab] = useState<TasksTab>("table");
   const [query, setQuery] = useState("");
   const debounced = useDebounced(query, 200);
   const { data, error, loading } = useApi<TasksView>(
@@ -217,50 +340,15 @@ export function TasksPage({
     { pollMs: 10_000 },
   );
   return (
-    <div className="page-stack">
-      <Panel title="Tasks">
-        <SearchBox
-          value={query}
-          onChange={setQuery}
-          error={error}
-          placeholder="status:merged milestone:dashboard-base slug:/^dashboard-/"
-        />
-        <div className="tab-row" role="tablist">
-          {(["table", "hierarchy", "graph"] as const).map((entry) => (
-            <button
-              key={entry}
-              type="button"
-              role="tab"
-              aria-selected={tab === entry}
-              className={tab === entry ? "tab active" : "tab"}
-              onClick={() => setTab(entry)}
-            >
-              {entry}
-            </button>
-          ))}
-          {data ? (
-            <span className="muted tab-counts">
-              {data.counts.total} tasks · {data.counts.open} open ·{" "}
-              {data.counts.merged} merged · {data.counts.finished} finished ·{" "}
-              {data.counts.parked} parked
-            </span>
-          ) : null}
-        </div>
-        <ErrorNotice error={error} />
-        {data?.query ? (
-          <p className="muted">
-            Filtered by <code>{data.query}</code>
-          </p>
-        ) : null}
-        {loading && !data ? <LoadingNotice /> : null}
-        {data && tab === "table" ? <TaskTable tasks={data.tasks} /> : null}
-        {data && tab === "hierarchy" ? (
-          <HierarchyView hierarchy={data.hierarchy} />
-        ) : null}
-        {data && tab === "graph" ? (
-          <TaskGraphView graph={data.graph} onOpenTask={onOpenTask} />
-        ) : null}
-      </Panel>
-    </div>
+    <TasksContent
+      data={data}
+      error={error}
+      loading={loading}
+      query={query}
+      onQueryChange={setQuery}
+      onOpenTask={onOpenTask}
+      tab={tab}
+      onTabChange={setTab}
+    />
   );
 }

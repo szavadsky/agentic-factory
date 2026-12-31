@@ -1,38 +1,110 @@
-/** Task detail: description, links, every record's outcome and open concerns. */
+/** Task detail built on Ant Design: description, links, records and open concerns. */
 
+import { Alert, Card, Empty, Space, Spin, Tag, Typography } from "antd";
 import { useState } from "react";
 import type { TaskDetailView, TaskView } from "../view-types.js";
 import { useApi, useLocalFilter } from "./client.js";
-import {
-  Badge,
-  Empty,
-  ErrorNotice,
-  LoadingNotice,
-  Markdown,
-  Panel,
-  RecordLink,
-  SearchBox,
-  StatusBadge,
-  TaskLink,
-  formatTime,
-} from "./components.js";
+import { Markdown, RecordLink, TaskLink, formatTime } from "./components.js";
 import { RecordCard } from "./record-view.js";
+import { QuerySearchInput, StatusTag, concernKindColor } from "./toolkit.js";
+
+function TaskRelations({ task }: { task: TaskView }) {
+  return (
+    <Space orientation="vertical" size={4} style={{ width: "100%" }}>
+      <Space size={6} wrap>
+        <Typography.Text strong>Dependencies:</Typography.Text>
+        {task.deps.length === 0 ? (
+          <Typography.Text type="secondary">none</Typography.Text>
+        ) : (
+          task.deps.map((dep) =>
+            task.missingDeps.includes(dep) ? (
+              <Tag key={dep} color="warning" style={{ marginInlineEnd: 0 }}>
+                {dep} (missing)
+              </Tag>
+            ) : (
+              <TaskLink key={dep} slug={dep} />
+            ),
+          )
+        )}
+      </Space>
+      <Space size={6} wrap>
+        <Typography.Text strong>Dependents:</Typography.Text>
+        {task.dependents.length === 0 ? (
+          <Typography.Text type="secondary">none</Typography.Text>
+        ) : (
+          task.dependents.map((slug) => <TaskLink key={slug} slug={slug} />)
+        )}
+      </Space>
+      {task.relatedIntentSlugs.length > 0 ? (
+        <Space size={6} wrap>
+          <Typography.Text strong>Intent slugs:</Typography.Text>
+          {task.relatedIntentSlugs.map((slug) => (
+            <Tag key={slug} style={{ marginInlineEnd: 0 }}>
+              {slug}
+            </Tag>
+          ))}
+        </Space>
+      ) : null}
+      {task.concerns.length > 0 ? (
+        <Space size={6} wrap>
+          <Typography.Text strong>Concerns:</Typography.Text>
+          {task.concerns.map((id) => (
+            <Typography.Text key={id} code>
+              {id}
+            </Typography.Text>
+          ))}
+        </Space>
+      ) : null}
+      {task.fixes.length > 0 ? (
+        <Space size={6} wrap>
+          <Typography.Text strong>Fixes:</Typography.Text>
+          {task.fixes.map((id) => (
+            <Typography.Text key={id} code>
+              {id}
+            </Typography.Text>
+          ))}
+        </Space>
+      ) : null}
+      {task.base ? (
+        <Space size={6} wrap>
+          <Typography.Text strong>Base task:</Typography.Text>
+          <TaskLink slug={task.base} />
+        </Space>
+      ) : null}
+    </Space>
+  );
+}
 
 function TaskMeta({ task }: { task: TaskView }) {
+  const cause = task.cause
+    ? `${task.cause.kind ?? ""}${task.cause.detail ? `: ${task.cause.detail}` : ""}`
+    : "";
   return (
-    <div className="task-meta">
-      <p className="badges">
-        <StatusBadge status={task.status} />
-        {task.kind ? <Badge>{task.kind}</Badge> : null}
-        {task.type ? <Badge>{task.type}</Badge> : null}
-        {task.milestone ? <Badge>milestone: {task.milestone}</Badge> : null}
-        {task.epic ? <Badge>epic: {task.epic}</Badge> : null}
-        <Badge>round {task.round}</Badge>
-        <Badge>{task.turns} turns</Badge>
-        {task.advisory ? <Badge tone="warn">advisory</Badge> : null}
-      </p>
-      <p className="muted">
-        file <code>{task.file}</code>
+    <Space orientation="vertical" size={8} style={{ width: "100%" }}>
+      <Space size={6} wrap>
+        <StatusTag value={task.status} />
+        {task.kind ? (
+          <Tag style={{ marginInlineEnd: 0 }}>{task.kind}</Tag>
+        ) : null}
+        {task.type ? (
+          <Tag style={{ marginInlineEnd: 0 }}>{task.type}</Tag>
+        ) : null}
+        {task.milestone ? (
+          <Tag style={{ marginInlineEnd: 0 }}>milestone: {task.milestone}</Tag>
+        ) : null}
+        {task.epic ? (
+          <Tag style={{ marginInlineEnd: 0 }}>epic: {task.epic}</Tag>
+        ) : null}
+        <Tag style={{ marginInlineEnd: 0 }}>round {task.round}</Tag>
+        <Tag style={{ marginInlineEnd: 0 }}>{task.turns} turns</Tag>
+        {task.advisory ? (
+          <Tag color="warning" style={{ marginInlineEnd: 0 }}>
+            advisory
+          </Tag>
+        ) : null}
+      </Space>
+      <Typography.Text type="secondary">
+        file <Typography.Text code>{task.file}</Typography.Text>
         {task.missingFile ? " (missing task file)" : ""}
         {task.source ? ` · source ${task.source}` : ""}
         {task.record ? (
@@ -47,215 +119,223 @@ function TaskMeta({ task }: { task: TaskView }) {
         {task.commit ? (
           <>
             {" "}
-            · commit <code>{task.commit}</code>
+            · commit <Typography.Text code>{task.commit}</Typography.Text>
           </>
         ) : null}
-      </p>
-      {task.cause ? (
-        <p className="inline-error">
-          {task.cause.kind}
-          {task.cause.detail ? `: ${task.cause.detail}` : ""}
-        </p>
-      ) : null}
+      </Typography.Text>
+      {cause !== "" ? <Alert type="error" showIcon title={cause} /> : null}
       {task.parseError ? (
-        <p className="inline-error">Task file: {task.parseError}</p>
+        <Alert type="error" showIcon title={`Task file: ${task.parseError}`} />
       ) : null}
-      <div className="link-grid">
-        <div>
-          <strong>Dependencies:</strong>{" "}
-          {task.deps.length === 0 ? (
-            <span className="muted">none</span>
-          ) : (
-            task.deps.map((dep) => (
-              <span key={dep} className="chip-inline">
-                {task.missingDeps.includes(dep) ? (
-                  <Badge tone="warn">{dep} (missing)</Badge>
-                ) : (
-                  <TaskLink slug={dep} />
-                )}
-              </span>
-            ))
-          )}
-        </div>
-        <div>
-          <strong>Dependents:</strong>{" "}
-          {task.dependents.length === 0 ? (
-            <span className="muted">none</span>
-          ) : (
-            task.dependents.map((slug) => (
-              <span key={slug} className="chip-inline">
-                <TaskLink slug={slug} />
-              </span>
-            ))
-          )}
-        </div>
-        {task.relatedIntentSlugs.length > 0 ? (
-          <div>
-            <strong>Intent slugs:</strong>{" "}
-            {task.relatedIntentSlugs.map((slug) => (
-              <Badge key={slug}>{slug}</Badge>
-            ))}
-          </div>
-        ) : null}
-        {task.concerns.length > 0 ? (
-          <div>
-            <strong>Concerns:</strong>{" "}
-            {task.concerns.map((id) => (
-              <code key={id} className="chip-inline">
-                {id}
-              </code>
-            ))}
-          </div>
-        ) : null}
-        {task.fixes.length > 0 ? (
-          <div>
-            <strong>Fixes:</strong>{" "}
-            {task.fixes.map((id) => (
-              <code key={id} className="chip-inline">
-                {id}
-              </code>
-            ))}
-          </div>
-        ) : null}
-        {task.base ? (
-          <div>
-            <strong>Base task:</strong> <TaskLink slug={task.base} />
-          </div>
-        ) : null}
-      </div>
-    </div>
+      <TaskRelations task={task} />
+    </Space>
   );
 }
 
+/** Pure Ant Design task detail view, also rendered in SSR tests. */
 export function TaskDetailContent({
   slug,
   data,
   error,
+  loading,
+  recordQuery,
+  onRecordQueryChange,
+  concernQuery,
+  onConcernQueryChange,
 }: {
   slug: string;
   data: TaskDetailView | null;
   error: string | null;
+  loading: boolean;
+  recordQuery: string;
+  onRecordQueryChange: (value: string) => void;
+  concernQuery: string;
+  onConcernQueryChange: (value: string) => void;
 }) {
-  const [recordQuery, setRecordQuery] = useState("");
-  const [concernQuery, setConcernQuery] = useState("");
-  const recordFilter = useLocalFilter(data?.records, recordQuery);
-  const concernFilter = useLocalFilter(data?.openConcerns, concernQuery);
-  if (!data || data.task === null) {
+  const loaded = data && data.task?.slug === slug ? data : null;
+  const recordFilter = useLocalFilter(loaded?.records, recordQuery);
+  const concernFilter = useLocalFilter(loaded?.openConcerns, concernQuery);
+  if (loading && !loaded) {
     return (
-      <div className="page-stack">
-        <ErrorNotice error={error ?? `task "${slug}" not found`} />
-        <p>
-          <a href="#/tasks">Back to tasks</a>
-        </p>
-      </div>
+      <Spin description="Loading…">
+        <div style={{ minHeight: 120 }} />
+      </Spin>
     );
   }
-  const task = data.task;
-  const agentRecords = data.records.filter(
+  if (!loaded || loaded.task === null) {
+    return (
+      <Space orientation="vertical" size={12} style={{ width: "100%" }}>
+        <Alert
+          type="error"
+          showIcon
+          title={error ?? `task "${slug}" not found`}
+        />
+        <Typography.Link href="#/tasks">Back to tasks</Typography.Link>
+      </Space>
+    );
+  }
+  const task = loaded.task;
+  const agentRecords = loaded.records.filter(
     (record) => record.actor === "agent",
   );
+  const lastRecord = loaded.records.at(-1);
   return (
-    <div className="page-stack">
-      <p>
-        <a href="#/tasks">← Tasks</a>
-      </p>
-      <ErrorNotice error={error} />
-      <section className="panel">
-        <h1>{task.title}</h1>
-        <p className="slug-line">
-          <code>{task.slug}</code> · last record change{" "}
-          {data.records.length > 0
-            ? formatTime(
-                data.records.at(-1)?.endedAt ?? data.records.at(-1)?.startedAt,
-              )
-            : "—"}
-        </p>
-        <TaskMeta task={task} />
-      </section>
+    <Space orientation="vertical" size={12} style={{ width: "100%" }}>
+      <Typography.Link href="#/tasks">← Tasks</Typography.Link>
+      {error ? <Alert type="error" showIcon title={error} /> : null}
+      <Card>
+        <Space orientation="vertical" size={8} style={{ width: "100%" }}>
+          <Typography.Title
+            level={1}
+            style={{ margin: 0, overflowWrap: "anywhere" }}
+          >
+            {task.title}
+          </Typography.Title>
+          <Typography.Text type="secondary">
+            <Typography.Text code>{task.slug}</Typography.Text> · last record
+            change{" "}
+            {loaded.records.length > 0
+              ? formatTime(lastRecord?.endedAt ?? lastRecord?.startedAt)
+              : "—"}
+          </Typography.Text>
+          <TaskMeta task={task} />
+        </Space>
+      </Card>
 
-      <Panel title="Description">
+      <Card title="Description">
         {task.body ? (
           <Markdown text={task.body} />
         ) : (
-          <Empty>No task description on disk.</Empty>
+          <Empty description="No task description on disk." />
         )}
-      </Panel>
+      </Card>
 
-      <Panel
+      <Card
         title="Agent outcomes and records"
-        count={`${recordFilter.items.length}/${data.records.length}`}
+        extra={
+          <Tag>
+            {recordFilter.items.length}/{loaded.records.length}
+          </Tag>
+        }
       >
-        <p className="muted">
-          {agentRecords.length} agent turn(s) · {data.records.length} record(s)
-          in this task's flow. Every agent's outcome is listed below.
-        </p>
-        <SearchBox
-          value={recordQuery}
-          onChange={setRecordQuery}
-          error={recordFilter.error}
-          placeholder="step:review outcome.verdict:approve outcome.status:done outcome.ending.ending:integrate"
-        />
-        {recordFilter.items.length === 0 ? (
-          <Empty>
-            {data.records.length === 0
-              ? "No records for this task yet."
-              : "No records match this search."}
-          </Empty>
-        ) : (
-          <div className="record-list">
-            {recordFilter.items.map((record) => (
-              <RecordCard
-                key={record.id}
-                record={record}
-                showTaskLink={false}
-              />
-            ))}
-          </div>
-        )}
-      </Panel>
-
-      {data.openConcerns.length > 0 ? (
-        <Panel
-          title="Open concerns raised in this task"
-          count={data.openConcerns.length}
-        >
-          <SearchBox
-            value={concernQuery}
-            onChange={setConcernQuery}
-            error={concernFilter.error}
-            placeholder="kind:debt source:architect"
+        <Space orientation="vertical" size={12} style={{ width: "100%" }}>
+          <Typography.Text type="secondary">
+            {agentRecords.length} agent turn(s) · {loaded.records.length}{" "}
+            record(s) in this task's flow. Every agent's outcome is listed
+            below.
+          </Typography.Text>
+          <QuerySearchInput
+            value={recordQuery}
+            onChange={onRecordQueryChange}
+            error={recordFilter.error}
+            placeholder="step:review outcome.verdict:approve outcome.status:done outcome.ending.ending:integrate"
+            ariaLabel="Search task records"
           />
-          <ul className="concern-list">
-            {concernFilter.items.map((concern, index) => (
-              <li key={concern.id ?? index}>
-                <div className="concern-head">
-                  <Badge tone={concern.kind}>{concern.kind}</Badge>
-                  {concern.record ? (
-                    <RecordLink id={concern.record.replace(/^records\//, "")}>
-                      <code>{concern.record.split("/").at(-1)}</code>
-                    </RecordLink>
-                  ) : null}
-                </div>
-                <p>{concern.text}</p>
-                {concern.evidence ? (
-                  <p className="muted">
-                    evidence: <code>{concern.evidence}</code>
-                  </p>
-                ) : null}
-              </li>
-            ))}
-          </ul>
-        </Panel>
+          {recordFilter.items.length === 0 ? (
+            <Empty
+              description={
+                loaded.records.length === 0
+                  ? "No records for this task yet."
+                  : "No records match this search."
+              }
+            />
+          ) : (
+            <Space orientation="vertical" size={12} style={{ width: "100%" }}>
+              {recordFilter.items.map((record) => (
+                <RecordCard
+                  key={record.id}
+                  record={record}
+                  showTaskLink={false}
+                />
+              ))}
+            </Space>
+          )}
+        </Space>
+      </Card>
+
+      {loaded.openConcerns.length > 0 ? (
+        <Card
+          title="Open concerns raised in this task"
+          extra={
+            <Tag>
+              {concernFilter.items.length}/{loaded.openConcerns.length}
+            </Tag>
+          }
+        >
+          <Space orientation="vertical" size={12} style={{ width: "100%" }}>
+            <QuerySearchInput
+              value={concernQuery}
+              onChange={onConcernQueryChange}
+              error={concernFilter.error}
+              placeholder="kind:debt source:architect"
+              ariaLabel="Search task open concerns"
+            />
+            {concernFilter.items.length === 0 ? (
+              <Empty description="No open concerns match this search." />
+            ) : (
+              <Space orientation="vertical" size={8} style={{ width: "100%" }}>
+                {concernFilter.items.map((concern, index) => (
+                  <div key={concern.id ?? index} className="antd-concern-item">
+                    <Space size={6} wrap>
+                      <Tag
+                        color={concernKindColor(concern.kind)}
+                        style={{ marginInlineEnd: 0 }}
+                      >
+                        {concern.kind}
+                      </Tag>
+                      {concern.record ? (
+                        <RecordLink
+                          id={concern.record.replace(/^records\//, "")}
+                        >
+                          <Typography.Text code>
+                            {concern.record.split("/").at(-1)}
+                          </Typography.Text>
+                        </RecordLink>
+                      ) : null}
+                    </Space>
+                    <Typography.Paragraph style={{ margin: "4px 0 0" }}>
+                      {concern.text}
+                    </Typography.Paragraph>
+                    {concern.evidence ? (
+                      <Typography.Text
+                        type="secondary"
+                        style={{ fontSize: 12 }}
+                      >
+                        evidence:{" "}
+                        <Typography.Text code>
+                          {concern.evidence}
+                        </Typography.Text>
+                      </Typography.Text>
+                    ) : null}
+                  </div>
+                ))}
+              </Space>
+            )}
+          </Space>
+        </Card>
       ) : null}
-    </div>
+    </Space>
   );
 }
 
+/** Fetches and renders one task's detail page. */
 export function TaskDetailPage({ slug }: { slug: string }) {
+  const [recordQuery, setRecordQuery] = useState("");
+  const [concernQuery, setConcernQuery] = useState("");
   const { data, error, loading } = useApi<TaskDetailView>(
     `/api/tasks/${encodeURIComponent(slug)}`,
     { pollMs: 10_000 },
   );
-  if (loading && !data) return <LoadingNotice />;
-  return <TaskDetailContent slug={slug} data={data} error={error} />;
+  return (
+    <TaskDetailContent
+      slug={slug}
+      data={data}
+      error={error}
+      loading={loading}
+      recordQuery={recordQuery}
+      onRecordQueryChange={setRecordQuery}
+      concernQuery={concernQuery}
+      onConcernQueryChange={setConcernQuery}
+    />
+  );
 }
