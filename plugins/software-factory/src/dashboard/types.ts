@@ -35,6 +35,8 @@ export interface DashboardServerOptions {
     request: Request,
     url: URL,
   ) => Response | null | Promise<Response | null>;
+  /** Test seam: network interfaces used to name machine addresses on a wildcard bind. */
+  networkInterfaces?: NetworkInterfaceMap;
 }
 
 export interface DashboardApiContext {
@@ -98,8 +100,22 @@ export interface RedirectPageInput {
   url: string;
   host: string;
   port: number;
+  /** Additional tokenized URLs (machine addresses) listed after the primary URL. */
+  alternateUrls?: readonly string[];
 }
 
 export interface DashboardAssetStore {
   serve: (pathname: string) => Response | null;
 }
+
+/** One network interface address (`os.networkInterfaces()` shape). */
+export interface NetworkInterfaceAddress {
+  address: string;
+  family: string;
+  internal: boolean;
+}
+
+/** Named network interfaces (`os.networkInterfaces()` shape). */
+export type NetworkInterfaceMap = Readonly<
+  Record<string, readonly NetworkInterfaceAddress[] | undefined>
+>;

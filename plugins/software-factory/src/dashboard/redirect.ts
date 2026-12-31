@@ -1,6 +1,7 @@
 /** Local redirect HTML page written into the goal folder on each launch. */
 
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import { removeFileSync, renameSyncWithRetry } from "../core/fs-retry.js";
 import {
@@ -12,6 +13,8 @@ import {
 import { escapeHtml } from "./access.js";
 import {
   DASHBOARD_REDIRECT_REL_PATH,
+  type NetworkInterfaceAddress,
+  type NetworkInterfaceMap,
   type RedirectPageInput,
 } from "./types.js";
 
@@ -23,14 +26,73 @@ export function redirectHostForBind(host: string): string {
   return host;
 }
 
-/** Builds the launch redirect URL carrying the random access token. */
-export function dashboardRedirectUrl(
+/** Link-local addresses are not reachable from another machine. */
+function isLinkLocal(address: string): boolean {
+  const lower = address.toLowerCase();
+  return lower.startsWith("169.254.") || /^fe[89ab][0-9a-f]:/.test(lower);
+}
+
+/** The address's IP family when a wildcard bind can reach it, else null. */
+function reachableFamily(
+  entry: NetworkInterfaceAddress,
+  allowIpv6: boolean,
+): "IPv4" | "IPv6" | null {
+  if (entry.internal || isLinkLocal(entry.address)) return null;
+  if (entry.family === "IPv4") return "IPv4";
+  if (entry.family === "IPv6" && allowIpv6) return "IPv6";
+  return null;
+}
+
+function compareFoundHosts(
+  [hostA, familyA]: readonly [string, "IPv4" | "IPv6"],
+  [hostB, familyB]: readonly [string, "IPv4" | "IPv6"],
+): number {
+  if (familyA !== familyB) return familyA === "IPv4" ? -1 : 1;
+  return hostA < hostB ? -1 : hostA > hostB ? 1 : 0;
+}
+
+/**
+ * Browser-navigable hosts for a bind: the bind's own host first, then the
+ * machine's addresses when the bind is a wildcard. `0.0.0.0` accepts IPv4
+ * only; `::` binds dual-stack, so IPv4 addresses are listed there too.
+ */
+function redirectHostsForBind(
+  host: string,
+  interfaces: NetworkInterfaceMap,
+): string[] {
+  const primary = redirectHostForBind(host);
+  if (host !== "0.0.0.0" && host !== "::") return [primary];
+  const allowIpv6 = host === "::";
+  const found = new Map<string, "IPv4" | "IPv6">();
+  for (const entries of Object.values(interfaces)) {
+    for (const entry of entries ?? []) {
+      const family = reachableFamily(entry, allowIpv6);
+      if (family === null) continue;
+      const literal = redirectHostForBind(entry.address);
+      if (literal !== primary) found.set(literal, family);
+    }
+  }
+  const extras = [...found.entries()].sort(compareFoundHosts);
+  return [primary, ...extras.map(([literal]) => literal)];
+}
+
+/** Builds the launch redirect URLs carrying the random access token, loopback first. */
+export function dashboardRedirectUrls(
   host: string,
   port: number,
   token: string,
-): string {
-  const targetHost = redirectHostForBind(host);
-  return `http://${targetHost}:${port}/?token=${encodeURIComponent(token)}`;
+  interfaces: NetworkInterfaceMap = os.networkInterfaces(),
+): string[] {
+  return redirectHostsForBind(host, interfaces).map(
+    (targetHost) =>
+      `http://${targetHost}:${port}/?token=${encodeURIComponent(token)}`,
+  );
+}
+
+/** The URL without its access token, for display as link text. */
+function displayUrl(url: string): string {
+  const parsed = new URL(url);
+  return `${parsed.protocol}//${parsed.host}/`;
 }
 
 /** Renders the self-contained redirect page; no external assets or requests. */
@@ -40,6 +102,12 @@ export function renderRedirectHtml(input: RedirectPageInput): string {
   const safeDisplay = escapeHtml(
     `http://${redirectHostForBind(input.host)}:${input.port}/`,
   );
+  const alternateLinks = (input.alternateUrls ?? [])
+    .map((alternate) => {
+      const label = escapeHtml(displayUrl(alternate));
+      return `    <p><a href="${escapeHtml(alternate)}">${label}</a></p>`;
+    })
+    .join("\n");
   // JSON-encoded literal escaped against closing the inline script tag.
   const urlLiteral = JSON.stringify(input.url).replaceAll("<", "\\u003c");
   return `<!doctype html>
@@ -54,7 +122,7 @@ export function renderRedirectHtml(input: RedirectPageInput): string {
   <main>
     <p>Opening dashboard for <strong>${safeGoal}</strong> at <code>${safeDisplay}</code>...</p>
     <p><a href="${safeUrl}">Open dashboard</a></p>
-  </main>
+${alternateLinks ? `${alternateLinks}\n` : ""}  </main>
   <script>window.location.replace(${urlLiteral});</script>
 </body>
 </html>
