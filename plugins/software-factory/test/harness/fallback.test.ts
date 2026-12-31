@@ -462,6 +462,15 @@ function runWithFallbacksPart9() {
 }
 
 function runWithFallbacksReadiness(): void {
+  it("does not retry in place beside an attempt whose cleanup stayed unresolved", async () => {
+    let calls = 0;
+    await runWithFallbacks({
+      primary: A,
+      run: async () => ({ ...output(rate, `${++calls}`), unsettled: true }),
+    });
+    expect(calls).toBe(1);
+  });
+
   it("retries a readiness timeout on the same leg with growing pauses, then the next", async () => {
     const calls: string[] = [];
     const sleeps: number[] = [];
