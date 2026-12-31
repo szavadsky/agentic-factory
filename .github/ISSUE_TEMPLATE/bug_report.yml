@@ -1,0 +1,49 @@
+name: Bug report
+description: Report broken behaviour in the factory or its CLI.
+title: "[Bug]: "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting a bug. Please include enough detail to reproduce it.
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened?
+      description: What you ran, what you expected, and what happened instead.
+      placeholder: "Command, observed output/error, expected result..."
+    validations:
+      required: true
+  - type: textarea
+    id: steps-to-reproduce
+    attributes:
+      label: Steps to reproduce
+      description: Minimal commands or configuration needed to reproduce the issue.
+      placeholder: |
+        1. ...
+        2. ...
+    validations:
+      required: true
+  - type: input
+    id: factory-version
+    attributes:
+      label: Factory version or commit
+      description: Optional. Released version (for example `v0.2.0`) or commit tag/SHA of the factory code where you observed this.
+      placeholder: "v0.2.0 or commit abc1234"
+    validations:
+      required: false
+  - type: textarea
+    id: environment
+    attributes:
+      label: Environment
+      description: Optional. OS, Bun version, harness/model, and relevant run configuration.
+    validations:
+      required: false
+  - type: textarea
+    id: logs
+    attributes:
+      label: Relevant logs or artifacts
+      description: Optional. Paste errors, status output, or paths to run artifacts. Remove secrets and private paths.
+    validations:
+      required: false
