@@ -1,6 +1,6 @@
 /** Shared Ant Design helpers for search inputs, tag colors and column filters. */
 
-import { Alert, Input, Typography } from "antd";
+import { Alert, Input, Tag, Typography } from "antd";
 import { SEARCH_HELP } from "../search.js";
 import type { RecordEnding } from "../view-types.js";
 
@@ -34,6 +34,7 @@ const STATUS_TAG_COLORS: Record<string, string> = {
   parked: "warning",
   stopped: "warning",
   "no-commit": "warning",
+  open: "warning",
   failed: "error",
   error: "error",
   cancelled: "error",
@@ -57,6 +58,15 @@ export function concernKindColor(kind: string): string {
 export function statusTagColor(tone: string | undefined): string {
   if (!tone) return "default";
   return CONCERN_KIND_COLORS[tone] ?? STATUS_TAG_COLORS[tone] ?? "default";
+}
+
+/** Ant Design tag for a status, state or concern tone string. */
+export function StatusTag({ value, tone }: { value: string; tone?: string }) {
+  return (
+    <Tag color={statusTagColor(tone ?? value)} style={{ marginInlineEnd: 0 }}>
+      {value}
+    </Tag>
+  );
 }
 
 /** Maps a record ending value to its Ant Design tag color. */

@@ -1,0 +1,208 @@
+{
+  "name": "spike-and-edited-flow",
+  "description": "Writable spike ending with finish (never merge), an edited flow without qa, and a partially accepted PM turn interleaved in the history.",
+  "tasks": [
+    {
+      "slug": "zeta-spike",
+      "title": "Zeta writable spike",
+      "kind": "spike",
+      "flow": "spike",
+      "deps": [],
+      "relatedIntentSlugs": [],
+      "revision": 0,
+      "source": "synthetic:spike-and-edited-flow",
+      "body": ""
+    },
+    {
+      "slug": "eta-edited",
+      "title": "Eta edited flow task",
+      "kind": "development",
+      "flow": "edited-noqa",
+      "deps": [],
+      "relatedIntentSlugs": [],
+      "revision": 0,
+      "source": "synthetic:spike-and-edited-flow",
+      "body": ""
+    }
+  ],
+  "flows": {
+    "spike": {
+      "steps": [
+        {
+          "id": "implement",
+          "prompt": "implementer",
+          "alias": "researcher",
+          "schema": "implement"
+        },
+        {
+          "id": "review",
+          "prompt": "reviewer",
+          "alias": "reviewer",
+          "review": true,
+          "changeRequests": 0
+        }
+      ]
+    },
+    "edited-noqa": {
+      "steps": [
+        {
+          "id": "implement",
+          "prompt": "implementer",
+          "alias": "implementer",
+          "schema": "implement"
+        },
+        {
+          "id": "review",
+          "prompt": "reviewer",
+          "alias": "reviewer",
+          "review": true,
+          "changeRequests": 1
+        }
+      ]
+    }
+  },
+  "records": [
+    {
+      "seq": 1,
+      "iteration": 1,
+      "slug": "zeta-spike",
+      "step": "implement",
+      "round": 1,
+      "actor": "agent",
+      "tree": "tree-z1",
+      "commit": "111222333",
+      "stop": { "kind": "done" },
+      "outcome": {
+        "status": "done",
+        "ending": { "ending": "integrate" },
+        "summary": "wrote prototype and report"
+      },
+      "startedAt": "2026-01-01T03:00:00.000Z",
+      "endedAt": "2026-01-01T03:00:02.000Z"
+    },
+    {
+      "seq": 2,
+      "iteration": 1,
+      "slug": "zeta-spike",
+      "step": "checks",
+      "round": 1,
+      "actor": "script",
+      "ok": true,
+      "tree": "tree-z1",
+      "checks": [{ "name": "spike-report", "ok": true, "summary": "present" }],
+      "startedAt": "2026-01-01T03:00:03.000Z",
+      "endedAt": "2026-01-01T03:00:04.000Z"
+    },
+    {
+      "seq": 3,
+      "iteration": 1,
+      "slug": "zeta-spike",
+      "step": "review",
+      "round": 1,
+      "actor": "agent",
+      "tree": "tree-z1",
+      "stop": { "kind": "done" },
+      "outcome": {
+        "ending": { "ending": "integrate" },
+        "verdict": "approve",
+        "summary": "ok"
+      },
+      "startedAt": "2026-01-01T03:00:05.000Z",
+      "endedAt": "2026-01-01T03:00:06.000Z"
+    },
+    {
+      "seq": 4,
+      "iteration": 1,
+      "slug": "zeta-spike",
+      "step": "finish",
+      "round": 1,
+      "actor": "script",
+      "ok": true,
+      "commit": "111222333",
+      "startedAt": "2026-01-01T03:00:07.000Z",
+      "endedAt": "2026-01-01T03:00:08.000Z"
+    },
+    {
+      "seq": 5,
+      "iteration": 1,
+      "slug": "eta-edited",
+      "step": "pm-validate",
+      "round": 1,
+      "actor": "script",
+      "ok": true,
+      "startedAt": "2026-01-01T03:00:09.000Z",
+      "endedAt": "2026-01-01T03:00:10.000Z"
+    },
+    {
+      "seq": 6,
+      "iteration": 1,
+      "slug": "eta-edited",
+      "step": "pm-item-decision",
+      "round": 1,
+      "actor": "script",
+      "ok": false,
+      "cause": { "kind": "note", "detail": "partial accept" },
+      "startedAt": "2026-01-01T03:00:11.000Z",
+      "endedAt": "2026-01-01T03:00:12.000Z"
+    },
+    {
+      "seq": 7,
+      "iteration": 1,
+      "slug": "eta-edited",
+      "step": "implement",
+      "round": 1,
+      "actor": "agent",
+      "tree": "tree-e1",
+      "stop": { "kind": "done" },
+      "outcome": {
+        "status": "done",
+        "ending": { "ending": "integrate" },
+        "summary": "implemented under edited flow"
+      },
+      "startedAt": "2026-01-01T03:00:13.000Z",
+      "endedAt": "2026-01-01T03:00:15.000Z"
+    },
+    {
+      "seq": 8,
+      "iteration": 1,
+      "slug": "eta-edited",
+      "step": "checks",
+      "round": 1,
+      "actor": "script",
+      "ok": true,
+      "tree": "tree-e1",
+      "checks": [{ "name": "tests", "ok": true, "summary": "pass" }],
+      "startedAt": "2026-01-01T03:00:16.000Z",
+      "endedAt": "2026-01-01T03:00:17.000Z"
+    },
+    {
+      "seq": 9,
+      "iteration": 1,
+      "slug": "eta-edited",
+      "step": "review",
+      "round": 1,
+      "actor": "agent",
+      "tree": "tree-e1",
+      "stop": { "kind": "done" },
+      "outcome": {
+        "ending": { "ending": "integrate" },
+        "verdict": "approve",
+        "summary": "ok"
+      },
+      "startedAt": "2026-01-01T03:00:18.000Z",
+      "endedAt": "2026-01-01T03:00:19.000Z"
+    },
+    {
+      "seq": 10,
+      "iteration": 1,
+      "slug": "eta-edited",
+      "step": "merge",
+      "round": 1,
+      "actor": "script",
+      "ok": true,
+      "commit": "444555666",
+      "startedAt": "2026-01-01T03:00:20.000Z",
+      "endedAt": "2026-01-01T03:00:21.000Z"
+    }
+  ]
+}

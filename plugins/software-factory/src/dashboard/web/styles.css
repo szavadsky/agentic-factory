@@ -467,19 +467,6 @@
     white-space: nowrap;
   }
 
-  .sort-button {
-    padding: 0;
-    margin: 0;
-    width: auto;
-    background: none;
-    border: 0;
-    color: inherit;
-    font: inherit;
-    text-transform: inherit;
-    letter-spacing: inherit;
-    cursor: pointer;
-  }
-
   .slug {
     display: block;
     font-size: 0.75rem;
@@ -495,75 +482,24 @@
     list-style: none;
   }
 
-  .chip-inline {
-    margin-right: 0.35rem;
-  }
-
-  .tab-row {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 0.35rem;
-    margin: 0.5rem 0;
-  }
-
-  .tab {
-    padding: 0.3rem 0.7rem;
-    font-size: 0.85rem;
-    margin: 0;
-    width: auto;
-  }
-
-  .tab.active {
-    background: var(--pico-primary);
-    border-color: var(--pico-primary);
-    color: var(--pico-primary-inverse);
-  }
-
-  .tab-counts {
-    margin-left: 0.5rem;
-    font-size: 0.8rem;
-  }
-
-  .hierarchy-epic {
-    margin-bottom: 0.75rem;
-  }
-
-  .hierarchy-milestone {
-    margin-left: 1rem;
-    padding-left: 0.75rem;
-    border-left: 2px solid var(--pico-muted-border-color);
-  }
-
-  .hierarchy-milestone h4 {
-    margin: 0.5rem 0 0.25rem;
-    font-size: 0.95rem;
-  }
-
   .graph-box {
+    display: flex;
+    flex-direction: column;
     height: 620px;
     border: 1px solid var(--pico-muted-border-color);
     border-radius: 8px;
     overflow: hidden;
   }
 
-  .graph-box .react-flow {
-    height: calc(100% - 1.5rem);
-  }
-
-  .task-meta .link-grid {
-    display: flex;
-    flex-direction: column;
-    gap: 0.35rem;
-    margin-top: 0.5rem;
+  .graph-box .graph-caption {
+    display: block;
+    padding: 4px 8px;
     font-size: 0.85rem;
   }
 
-  .record-list {
-    display: flex;
-    flex-direction: column;
-    gap: 0.75rem;
-    margin-top: 0.5rem;
+  .graph-box .react-flow {
+    flex: 1;
+    min-height: 0;
   }
 
   .record-card {
@@ -612,27 +548,6 @@
     gap: 0.35rem;
     align-items: center;
     margin-bottom: 0.3rem;
-  }
-
-  .concern-list {
-    list-style: none;
-    padding: 0;
-    display: flex;
-    flex-direction: column;
-    gap: 0.5rem;
-  }
-
-  .concern-list > li {
-    border-left: 2px solid var(--pico-muted-border-color);
-    padding-left: 0.6rem;
-  }
-
-  .concern-head {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 0.35rem;
-    align-items: center;
-    font-size: 0.8rem;
   }
 
   .markdown {

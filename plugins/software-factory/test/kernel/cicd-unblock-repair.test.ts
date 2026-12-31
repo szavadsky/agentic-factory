@@ -9,6 +9,7 @@ import {
 } from "../../src/kernel/cicd-repair.js";
 import { CICD_REPAIR_TYPE } from "../../src/kernel/cicd-repair-types.js";
 import { readSkips } from "../../src/kernel/cicd-skip.js";
+import { scriptMeta } from "../../src/kernel/record.js";
 import { derive } from "../../src/kernel/derive.js";
 import { openDevCicdConcern } from "../../src/kernel/dev-cicd.js";
 import { runDispatch } from "../../src/kernel/dispatch.js";
@@ -56,7 +57,7 @@ describe("CI/CD unblock turn: skip list and one repair task", () => {
       kind: "flaky",
       summary: `${TEST_FILE} times out on a loaded runner`,
     });
-    return { runtime, harness };
+    return { runtime, harness, repo, goal };
   }
 
   it("a flaky goal-branch test resumes dev dispatch and opens exactly one repair task whose merge empties the skip", async () => {
@@ -97,7 +98,7 @@ describe("CI/CD unblock turn: skip list and one repair task", () => {
     expect(readSkips(runtime.store.goalDir)).toEqual([]);
   });
 
-  it("a second concern while the repair is open opens no second task and adds its skip to the open repair", async () => {
+  it("a different failure during the open repair opens its own repair and keeps its own skips", async () => {
     const { runtime } = await flakyScenario();
     const concern = (concernSeq: number): OpenDevCicdConcern => ({
       concernSeq,
@@ -126,11 +127,15 @@ describe("CI/CD unblock turn: skip list and one repair task", () => {
       "a flakes again",
     );
 
-    expect([second, again]).toEqual([first, first]);
+    expect(second).not.toBe(first);
+    expect(again).toBe(first);
     const repairs = (await runtime.store.listTasks()).filter(
       (t) => t.type === CICD_REPAIR_TYPE,
     );
-    expect(repairs).toHaveLength(1);
+    expect(repairs.map((t) => t.slug)).toEqual([first, second]);
+    const ownBrief = repairs.find((t) => t.slug === second)!;
+    expect(ownBrief.body).toContain("b.test.ts");
+    expect(ownBrief.body).toContain("b flakes");
     expect(readSkips(runtime.store.goalDir)).toEqual([
       {
         tests: ["a.test.ts"],
@@ -142,9 +147,93 @@ describe("CI/CD unblock turn: skip list and one repair task", () => {
         tests: ["b.test.ts"],
         cause: "b flakes",
         concernSeq: 2,
-        repairSlug: first,
+        repairSlug: second,
       },
     ]);
+
+    await runtime.store.appendRecord(scriptMeta(1, "merge", { slug: first }), {
+      ok: true,
+    });
+    const merged = derive(
+      await runtime.store.listTasks(),
+      await runtime.store.listRecords(),
+      runtime.configs.process.flows,
+    );
+    await settleCicdSkips(runtime, merged);
+    expect(readSkips(runtime.store.goalDir)).toEqual([
+      {
+        tests: ["b.test.ts"],
+        cause: "b flakes",
+        concernSeq: 2,
+        repairSlug: second,
+      },
+    ]);
+  });
+
+  it("keeps one repair per failure for a landed fix report and across a restart", async () => {
+    const { runtime, repo, goal } = await flakyScenario();
+    const concern = (concernSeq: number): OpenDevCicdConcern => ({
+      concernSeq,
+      slug: "dev-1",
+      step: "implement",
+      kind: "flaky",
+      summary: "flaky",
+    });
+
+    const first = await skipAndOpenRepair(
+      runtime,
+      concern(1),
+      ["a.test.ts"],
+      "a flakes",
+    );
+    const second = await skipAndOpenRepair(
+      runtime,
+      concern(2),
+      ["b.test.ts"],
+      "b flakes",
+    );
+    const restarted = await makeRuntime(repo, goal, {
+      fake: new FakeHarness({ id: "fake" }),
+    });
+
+    const again = await skipAndOpenRepair(
+      restarted,
+      concern(3),
+      ["a.test.ts"],
+      "a flakes from a tree without the fix",
+    );
+    expect(again).toBe(first);
+
+    await restarted.store.appendRecord(
+      scriptMeta(1, "merge", { slug: first }),
+      { ok: true },
+    );
+    const merged = derive(
+      await restarted.store.listTasks(),
+      await restarted.store.listRecords(),
+      restarted.configs.process.flows,
+    );
+    await settleCicdSkips(restarted, merged);
+    expect(readSkips(restarted.store.goalDir)).toEqual([
+      {
+        tests: ["b.test.ts"],
+        cause: "b flakes",
+        concernSeq: 2,
+        repairSlug: second,
+      },
+    ]);
+
+    const afterMerge = await skipAndOpenRepair(
+      restarted,
+      concern(4),
+      ["a.test.ts"],
+      "a flakes again",
+    );
+    expect(afterMerge).toBe(first);
+    const repairs = (await restarted.store.listTasks()).filter(
+      (t) => t.type === CICD_REPAIR_TYPE,
+    );
+    expect(repairs.map((t) => t.slug)).toEqual([first, second]);
   });
 
   it("a repair that parks keeps its skip entries as orphans for the escalation handoff", async () => {

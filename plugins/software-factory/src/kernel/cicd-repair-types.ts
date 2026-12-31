@@ -1,5 +1,10 @@
+import type { CicdConcernKind } from "./types/outcome.js";
+
 /** The reserved task type of the kernel-authored CI/CD repair task. */
 export const CICD_REPAIR_TYPE = "cicd-repair";
+
+/** The workspace-relative file holding the kernel's CI/CD repair failure index. */
+export const CICD_REPAIR_INDEX_FILE = "cicd-repair-index.json";
 
 /** The kernel step that files a failed CI/CD repair into the concerns funnel as an urgent concern; never an architect consult. */
 export const CICD_ESCALATION_STEP = "cicd-escalation";
@@ -29,4 +34,39 @@ export interface CicdRepairEvidence {
   adjudications?: readonly string[];
   /** Absolute path of the record that confirmed the adjudications. */
   adjudicationRecord?: string;
+}
+
+/** One failure a repair owns: a test on a gate, a ledger fingerprint, or both. */
+export interface CicdRepairFailure {
+  gate: string;
+  test?: string;
+  fingerprint?: string;
+}
+
+/** What the one repair constructor needs to own or extend a repair. */
+export interface OpenCicdRepairRequest {
+  concernSeq: number;
+  kind: CicdConcernKind;
+  cause: string;
+  /** Tests named in the repair brief; defaults to `skipTests`. */
+  tests?: readonly string[];
+  /** Tests disabled in the goal skip list, owned by this repair. */
+  skipTests?: readonly string[];
+  source?: string;
+  evidence?: CicdRepairEvidence;
+  /** Failures this repair owns; derived from tests or cause when absent. */
+  failures?: readonly CicdRepairFailure[];
+}
+
+/** One repair's failure keys and the origin sources its brief already carries. */
+export interface CicdRepairIndexEntry {
+  repairSlug: string;
+  keys: string[];
+  sources: string[];
+}
+
+/** Durable goal-side mapping from failure keys to repair tasks. */
+export interface CicdRepairIndex {
+  version: 1;
+  repairs: CicdRepairIndexEntry[];
 }

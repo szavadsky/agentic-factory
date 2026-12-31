@@ -118,6 +118,12 @@ describe("dashboard read-only API lists", () => {
     );
     expect(statusQuery.tasks.map((task) => task.slug)).toEqual(["delta"]);
 
+    const fullTextQuery = await fetchJson<{ tasks: Array<{ slug: string }> }>(
+      running,
+      `/api/tasks?q=${encodeURIComponent("Done-when")}`,
+    );
+    expect(fullTextQuery.tasks.map((task) => task.slug)).toEqual(["alpha"]);
+
     await fetchJson(running, "/api/tasks?q=%2Funclosed", 400);
   });
 

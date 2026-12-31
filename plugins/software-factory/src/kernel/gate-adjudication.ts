@@ -9,6 +9,11 @@ import type { CheckResult, Finding } from "../core/checks/types.js";
 import type { ReduceContext } from "./derive-types.js";
 import type { GateAdjudicationCoverage } from "./gate-adjudication-types.js";
 import { attributedFailures, isInfraCheck } from "./gate-predicates.js";
+import {
+  ledgerCheckIdentities,
+  ledgerEntryKey,
+} from "./gate-identity-ledger-identities.js";
+import type { GateFailureIdentity } from "./gate-identity-ledger-types.js";
 import { isStoppedTaskSettlerStep } from "./pending-signal.js";
 import {
   type GateAdjudication,
@@ -210,6 +215,31 @@ function isReviewOrAdjudicator(
 }
 
 /**
+ * The red checks `rec` answers: for a settler record, the attributed
+ * failures of the nearest preceding checks record with reds; for a reviewer
+ * or adjudicator record, the non-infra failures of the nearest preceding
+ * checks record.
+ */
+function redChecksOf(
+  records: readonly StepRecord[],
+  rec: StepRecord,
+): CheckResult[] {
+  const priorChecks = records.filter(
+    (prior) =>
+      prior.slug === rec.slug && prior.seq < rec.seq && prior.step === "checks",
+  );
+  if (isStoppedTaskSettlerStep(rec.step)) {
+    const red = [...priorChecks]
+      .reverse()
+      .find((prior) => attributedFailures(prior.checks).length > 0);
+    return red ? attributedFailures(red.checks) : [];
+  }
+  return (priorChecks.at(-1)?.checks ?? []).filter(
+    (check) => !check.ok && !isInfraCheck(check),
+  );
+}
+
+/**
  * The non-broken adjudications of `rec` that answer a red the task passed:
  * for a settler record, full coverage of the charged reds of the nearest
  * preceding red checks record; for a reviewer or adjudicator record, every
@@ -222,39 +252,81 @@ export function confirmedAdjudications(
   rec: StepRecord,
   adjudications: readonly GateAdjudication[],
 ): GateAdjudication[] | undefined {
-  const priorChecks = records.filter(
-    (prior) =>
-      prior.slug === rec.slug && prior.seq < rec.seq && prior.step === "checks",
-  );
+  if (
+    !isStoppedTaskSettlerStep(rec.step) &&
+    !isReviewOrAdjudicator(runtime, task, rec.step)
+  )
+    return undefined;
+  const red = redChecksOf(records, rec);
+  if (red.length === 0) return undefined;
   if (isStoppedTaskSettlerStep(rec.step)) {
-    const red = [...priorChecks]
-      .reverse()
-      .find((prior) => attributedFailures(prior.checks).length > 0);
-    if (!red) return undefined;
-    const coverage = gateAdjudicationCoverage(
-      attributedFailures(red.checks),
-      adjudications,
-    );
+    const coverage = gateAdjudicationCoverage(red, adjudications);
     return coverage.covered &&
       !coverage.broken &&
       !redAbsentFromLandedTree(records, rec.slug, rec.seq, coverage.confirmed)
       ? coverage.confirmed
       : undefined;
   }
-  if (!isReviewOrAdjudicator(runtime, task, rec.step)) return undefined;
-  const reds = (priorChecks.at(-1)?.checks ?? []).filter(
-    (check) => !check.ok && !isInfraCheck(check),
-  );
-  if (reds.length === 0) return undefined;
   const confirmed = adjudications.filter(
     (adjudication) =>
       adjudication.disposition !== "broken-by-task" &&
-      reds.some((check) => adjudicationMatchesCheck(adjudication, check)),
+      red.some((check) => adjudicationMatchesCheck(adjudication, check)),
   );
   return confirmed.length > 0 &&
     !redAbsentFromLandedTree(records, rec.slug, rec.seq, confirmed)
     ? confirmed
     : undefined;
+}
+
+/**
+ * The ledger identities of the checks one adjudication answers: deduplicated
+ * identities of checks matching both the gate and the adjudication, narrowed
+ * to those whose label or fingerprint carries `test` when an entry names one,
+ * falling back to all of them when none carries it.
+ */
+function adjudicationIdentities(
+  adjudication: GateAdjudication,
+  checks: readonly CheckResult[],
+): GateFailureIdentity[] {
+  const all: GateFailureIdentity[] = [];
+  const seen = new Set<string>();
+  for (const check of checks) {
+    if (
+      check.name !== adjudication.gate ||
+      !adjudicationMatchesCheck(adjudication, check)
+    )
+      continue;
+    for (const identity of ledgerCheckIdentities(check)) {
+      const key = ledgerEntryKey(identity.gate, identity.fingerprint);
+      if (seen.has(key)) continue;
+      seen.add(key);
+      all.push(identity);
+    }
+  }
+  const test = adjudication.test;
+  if (test === undefined) return all;
+  const matched = all.filter(
+    (identity) =>
+      identity.label?.includes(test) || identity.fingerprint?.includes(test),
+  );
+  return matched.length > 0 ? matched : all;
+}
+
+/**
+ * The ledger identities of the red failures each confirmed adjudication
+ * answers.
+ */
+export function confirmedAdjudicationIdentities(
+  records: readonly StepRecord[],
+  rec: StepRecord,
+  confirmed: readonly GateAdjudication[],
+): Map<GateAdjudication, GateFailureIdentity[]> {
+  const red = redChecksOf(records, rec);
+  const identities = new Map<GateAdjudication, GateFailureIdentity[]>();
+  for (const adjudication of confirmed) {
+    identities.set(adjudication, adjudicationIdentities(adjudication, red));
+  }
+  return identities;
 }
 
 /**

@@ -2,10 +2,14 @@
 
 import path from "node:path";
 import { openCicdRepair } from "./cicd-repair.js";
+import type { CicdRepairFailure } from "./cicd-repair-types.js";
 import {
+  confirmedAdjudicationIdentities,
   confirmedAdjudications,
   parseGateAdjudications,
 } from "./gate-adjudication.js";
+import type { GateFailureIdentity } from "./gate-identity-ledger-types.js";
+import { UNIDENTIFIED_GATE_FAILURE } from "./gate-predicates.js";
 import { recordDirName } from "./store.js";
 import { isIntegrateOutcome } from "./task-ending.js";
 import type {
@@ -59,11 +63,42 @@ function adjudicationTask(
   };
 }
 
+function adjudicationRepairFailures(
+  confirmed: readonly GateAdjudication[],
+  identities: ReadonlyMap<GateAdjudication, GateFailureIdentity[]>,
+): CicdRepairFailure[] {
+  const failures: CicdRepairFailure[] = [];
+  const seen = new Set<string>();
+  const add = (failure: CicdRepairFailure): void => {
+    const key = `${failure.gate}\u0000${failure.test ?? ""}\u0000${failure.fingerprint ?? ""}`;
+    if (seen.has(key)) return;
+    seen.add(key);
+    failures.push(failure);
+  };
+  for (const adjudication of confirmed) {
+    if (adjudication.test !== undefined) {
+      add({ gate: adjudication.gate, test: adjudication.test });
+    }
+    const found = identities.get(adjudication) ?? [];
+    for (const identity of found) {
+      add({ gate: identity.gate, fingerprint: identity.fingerprint });
+    }
+    if (adjudication.test === undefined && found.length === 0) {
+      add({
+        gate: adjudication.gate,
+        fingerprint: UNIDENTIFIED_GATE_FAILURE,
+      });
+    }
+  }
+  return failures;
+}
+
 /**
  * Opens one urgent repair task per record whose confirmed adjudications let
- * its task past a red gate. Idempotent per record: a task already carrying
- * the record's `gate-adjudication <seq>` source is never opened twice, and
- * the repair task itself never blocks dispatch.
+ * its task past a red gate. Repairs are keyed by failure: a repeat of a
+ * failure already owned reuses its repair, and a task carrying the record's
+ * `gate-adjudication <seq>` source is never opened twice. The repair task
+ * itself never blocks dispatch.
  */
 export async function settleGateAdjudications(
   runtime: KernelRuntime,
@@ -98,7 +133,16 @@ export async function settleGateAdjudications(
     );
     if (!confirmed || confirmed.length === 0) continue;
     const task = adjudicationTask(runtime, rec, slug, confirmed);
-    await openCicdRepair(runtime, { concernSeq: rec.seq, ...task, source });
+    const failures = adjudicationRepairFailures(
+      confirmed,
+      confirmedAdjudicationIdentities(records, rec, confirmed),
+    );
+    await openCicdRepair(runtime, {
+      concernSeq: rec.seq,
+      ...task,
+      source,
+      failures,
+    });
     opened.add(source);
   }
 }

@@ -401,6 +401,14 @@ describe("CI/CD unblock turn: devPipeline temporary workaround and confirmation 
       [],
     );
     expect(mixedFlaky.outcome).toBe("temporary workaround");
+    const repairsAfterFlaky = (await runtime.store.listTasks()).filter(
+      (t) => t.type === CICD_REPAIR_TYPE,
+    );
+    expect(repairsAfterFlaky.map((t) => t.slug)).toEqual([
+      "cicd-repair-1",
+      "cicd-repair-2",
+    ]);
+    expect(repairsAfterFlaky[1]!.body).toContain(green);
     expect(readSkips(runtime.store.goalDir)).toEqual([
       {
         tests: [redA, redB],
@@ -412,7 +420,7 @@ describe("CI/CD unblock turn: devPipeline temporary workaround and confirmation 
         tests: [green],
         cause: `${redA} and ${green} flaked`,
         concernSeq: 5,
-        repairSlug: "cicd-repair-1",
+        repairSlug: "cicd-repair-2",
       },
     ]);
   });

@@ -232,6 +232,11 @@ describe("dashboard web rendering", () => {
         slug: "alpha",
         data: detail,
         error: null,
+        loading: false,
+        recordQuery: "",
+        onRecordQueryChange: () => {},
+        concernQuery: "",
+        onConcernQueryChange: () => {},
       }),
     );
     expect(detailHtml).toContain("ending: no-commit");

@@ -1,0 +1,228 @@
+{
+  "name": "conflict-resolve-and-ending",
+  "description": "Covers merge conflict resolution with outside changes routed back to acceptance, a proposed blocked ending, and an already-done ending finishing without merge.",
+  "tasks": [
+    {
+      "slug": "gamma",
+      "title": "Gamma conflict task",
+      "kind": "development",
+      "flow": "implement-review",
+      "deps": [],
+      "relatedIntentSlugs": [],
+      "revision": 0,
+      "source": "synthetic:conflict-resolve-and-ending",
+      "body": ""
+    },
+    {
+      "slug": "delta",
+      "title": "Delta blocked task",
+      "kind": "development",
+      "flow": "implement-review",
+      "deps": [],
+      "relatedIntentSlugs": [],
+      "revision": 0,
+      "source": "synthetic:conflict-resolve-and-ending",
+      "body": ""
+    },
+    {
+      "slug": "epsilon",
+      "title": "Epsilon already-done task",
+      "kind": "development",
+      "flow": "implement-review",
+      "deps": [],
+      "relatedIntentSlugs": [],
+      "revision": 0,
+      "source": "synthetic:conflict-resolve-and-ending",
+      "body": ""
+    }
+  ],
+  "records": [
+    {
+      "seq": 1,
+      "iteration": 1,
+      "slug": "gamma",
+      "step": "implement",
+      "round": 1,
+      "actor": "agent",
+      "tree": "tree-g1",
+      "stop": { "kind": "done" },
+      "outcome": {
+        "ending": { "ending": "integrate" },
+        "summary": "implemented gamma"
+      },
+      "startedAt": "2026-01-01T02:00:00.000Z",
+      "endedAt": "2026-01-01T02:00:02.000Z"
+    },
+    {
+      "seq": 2,
+      "iteration": 1,
+      "slug": "gamma",
+      "step": "checks",
+      "round": 1,
+      "actor": "script",
+      "ok": true,
+      "tree": "tree-g1",
+      "checks": [{ "name": "tests", "ok": true, "summary": "pass" }],
+      "startedAt": "2026-01-01T02:00:03.000Z",
+      "endedAt": "2026-01-01T02:00:04.000Z"
+    },
+    {
+      "seq": 3,
+      "iteration": 1,
+      "slug": "gamma",
+      "step": "qa",
+      "round": 1,
+      "actor": "agent",
+      "tree": "tree-g1",
+      "stop": { "kind": "done" },
+      "outcome": {
+        "ending": { "ending": "integrate" },
+        "qa": { "verdict": "accept", "findings": [] },
+        "summary": "ok"
+      },
+      "startedAt": "2026-01-01T02:00:05.000Z",
+      "endedAt": "2026-01-01T02:00:06.000Z"
+    },
+    {
+      "seq": 4,
+      "iteration": 1,
+      "slug": "gamma",
+      "step": "review",
+      "round": 1,
+      "actor": "agent",
+      "tree": "tree-g1",
+      "stop": { "kind": "done" },
+      "outcome": {
+        "ending": { "ending": "integrate" },
+        "verdict": "approve",
+        "summary": "ok"
+      },
+      "startedAt": "2026-01-01T02:00:07.000Z",
+      "endedAt": "2026-01-01T02:00:08.000Z"
+    },
+    {
+      "seq": 5,
+      "iteration": 1,
+      "slug": "gamma",
+      "step": "merge",
+      "round": 1,
+      "actor": "script",
+      "ok": false,
+      "cause": { "kind": "conflict", "detail": "src/shared.ts" },
+      "startedAt": "2026-01-01T02:00:09.000Z",
+      "endedAt": "2026-01-01T02:00:10.000Z"
+    },
+    {
+      "seq": 6,
+      "iteration": 1,
+      "slug": "gamma",
+      "step": "resolve",
+      "round": 1,
+      "actor": "agent",
+      "tree": "tree-g2",
+      "outside": ["src/extra.ts"],
+      "stop": { "kind": "done" },
+      "outcome": { "ending": { "ending": "integrate" }, "summary": "resolved conflict" },
+      "startedAt": "2026-01-01T02:00:11.000Z",
+      "endedAt": "2026-01-01T02:00:13.000Z"
+    },
+    {
+      "seq": 7,
+      "iteration": 1,
+      "slug": "delta",
+      "step": "implement",
+      "round": 1,
+      "actor": "agent",
+      "tree": "tree-d1",
+      "stop": { "kind": "done" },
+      "outcome": {
+        "ending": {
+          "ending": "no-commit",
+          "why": "blocked",
+          "note": "missing prerequisite"
+        },
+        "summary": "blocked on dependency"
+      },
+      "startedAt": "2026-01-01T02:00:14.000Z",
+      "endedAt": "2026-01-01T02:00:16.000Z"
+    },
+    {
+      "seq": 8,
+      "iteration": 1,
+      "slug": "epsilon",
+      "step": "implement",
+      "round": 1,
+      "actor": "agent",
+      "tree": "tree-e1",
+      "stop": { "kind": "done" },
+      "outcome": {
+        "ending": {
+          "ending": "no-commit",
+          "why": "already-done",
+          "note": "already landed"
+        },
+        "summary": "no changes needed"
+      },
+      "startedAt": "2026-01-01T02:00:17.000Z",
+      "endedAt": "2026-01-01T02:00:19.000Z"
+    },
+    {
+      "seq": 9,
+      "iteration": 1,
+      "slug": "epsilon",
+      "step": "finish",
+      "round": 1,
+      "actor": "script",
+      "ok": true,
+      "cause": { "kind": "already-done", "detail": "already landed" },
+      "startedAt": "2026-01-01T02:00:20.000Z",
+      "endedAt": "2026-01-01T02:00:21.000Z"
+    },
+    {
+      "seq": 10,
+      "iteration": 1,
+      "slug": "gamma",
+      "step": "qa",
+      "round": 2,
+      "actor": "agent",
+      "tree": "tree-g2",
+      "stop": { "kind": "done" },
+      "outcome": {
+        "ending": { "ending": "integrate" },
+        "qa": { "verdict": "accept", "findings": [] },
+        "summary": "ok"
+      },
+      "startedAt": "2026-01-01T02:00:22.000Z",
+      "endedAt": "2026-01-01T02:00:23.000Z"
+    },
+    {
+      "seq": 11,
+      "iteration": 1,
+      "slug": "gamma",
+      "step": "review",
+      "round": 2,
+      "actor": "agent",
+      "tree": "tree-g2",
+      "stop": { "kind": "done" },
+      "outcome": {
+        "ending": { "ending": "integrate" },
+        "verdict": "approve",
+        "summary": "ok"
+      },
+      "startedAt": "2026-01-01T02:00:24.000Z",
+      "endedAt": "2026-01-01T02:00:25.000Z"
+    },
+    {
+      "seq": 12,
+      "iteration": 1,
+      "slug": "gamma",
+      "step": "merge",
+      "round": 2,
+      "actor": "script",
+      "ok": true,
+      "commit": "999888777666",
+      "startedAt": "2026-01-01T02:00:26.000Z",
+      "endedAt": "2026-01-01T02:00:27.000Z"
+    }
+  ]
+}

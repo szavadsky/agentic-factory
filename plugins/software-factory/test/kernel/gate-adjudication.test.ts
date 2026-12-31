@@ -12,6 +12,7 @@ import type {
 } from "../../src/kernel/types.js";
 import { implement, redCheck } from "./derive-builders.js";
 import { rec, script, task } from "./helpers.js";
+import { redFindingsCheck } from "./repair-fixtures.js";
 
 const TEST_FILE = "suite/a.test.ts";
 
@@ -29,34 +30,6 @@ const FLOWS: Record<string, FlowDefinition> = {
     ],
   },
 };
-
-/** A red checks record whose gates each fail `TEST_FILE` with one finding. */
-function redFindingsCheck(seq: number, gates = ["unit"]): StepRecord {
-  return script(seq, {
-    step: "checks",
-    ok: false,
-    checks: gates.map((name) => ({
-      name,
-      ok: false,
-      summary: `1 failing: ${TEST_FILE} > times out`,
-      output: `${TEST_FILE} > times out`,
-      fingerprint: `fp-${name}`,
-      details: {
-        findings: [
-          {
-            check: name,
-            tool: "ctrf",
-            file: TEST_FILE,
-            rule: "times out",
-            severity: "error",
-            message: "times out",
-            fingerprint: `fp-${name}`,
-          },
-        ],
-      },
-    })),
-  });
-}
 
 function decideWith(
   seq: number,
@@ -163,25 +136,36 @@ describe("gate adjudication derivation", () => {
 });
 
 /** An in-memory runtime over fixed records; written tasks are captured. */
-function fakeRuntime(records: StepRecord[], initial: TaskFile[] = [task("a")]) {
+function fakeRuntime(
+  records: StepRecord[],
+  initial: TaskFile[] = [task("a")],
+  shared?: { tasks: TaskFile[]; files: Map<string, string> },
+) {
   const written: TaskFile[] = [];
-  const all = [...initial];
+  const all = shared?.tasks ?? [...initial];
+  const files = shared?.files ?? new Map<string, string>();
   const runtime = {
     store: {
       goalDir: "/gate-adjudication-goal",
       recordsDir: "/gate-adjudication-records",
       listTasks: async () => [...all],
       listRecords: async () => [...records],
+      readFile: async (rel: string) => files.get(rel) ?? null,
+      writeFile: async (path: string, content: string) => {
+        files.set(path, content);
+      },
       tasks: {
         write: async (file: TaskFile) => {
-          all.push(file);
+          const existing = all.findIndex((t) => t.slug === file.slug);
+          if (existing >= 0) all[existing] = file;
+          else all.push(file);
           written.push(file);
         },
       },
     },
     configs: { repo: { gates: [] }, process: { flows: FLOWS } },
   } as unknown as KernelRuntime;
-  return { runtime, written, all };
+  return { runtime, written, all, files };
 }
 
 describe("settleGateAdjudications", () => {
@@ -283,7 +267,7 @@ describe("settleGateAdjudications", () => {
     );
   });
 
-  it("reuses the one already-open repair task instead of writing another", async () => {
+  it("opens cicd-repair-2 with its own brief for a different failure during an open repair", async () => {
     const records = [
       implement(1),
       redFindingsCheck(2),
@@ -299,8 +283,20 @@ describe("settleGateAdjudications", () => {
       runtime,
       derive([task("a"), open], records, FLOWS),
     );
-    expect(written).toHaveLength(0);
-    expect(all).toHaveLength(2);
+    expect(written).toHaveLength(1);
+    expect(written[0]!.slug).toBe("cicd-repair-2");
+    expect(written[0]!.type).toBe(CICD_REPAIR_TYPE);
+    expect(written[0]!.source).toBe("gate-adjudication 3");
+    expect(written[0]!.title).toBe(
+      "Repair or quarantine the CI/CD problem (flaky)",
+    );
+    expect(written[0]!.body).toContain(TEST_FILE);
+    expect(written[0]!.body).toContain("passed on retry under no load");
+    expect(all.map((t) => t.slug)).toEqual([
+      "a",
+      "cicd-repair-1",
+      "cicd-repair-2",
+    ]);
   });
 
   it("opens nothing when the landed merge tree no longer has the adjudicated red", async () => {
