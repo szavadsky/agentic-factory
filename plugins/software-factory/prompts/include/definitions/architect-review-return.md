@@ -1,4 +1,5 @@
 `IN` = `{{ intent_path }}`
+- {% include 'definitions/outcome' %}
 - `PL` = `{{ plan_path }}`
 - `PK` = `{{ pack_path }}`
 - `RV` = `{{ reviewers }}`
