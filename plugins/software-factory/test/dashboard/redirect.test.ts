@@ -55,7 +55,7 @@ describe("dashboard redirect page machine addresses", () => {
     ]);
   });
 
-  it("renders only loopback when no machine address exists", () => {
+  it("renders only loopback and auto-redirects to it when no machine address exists", () => {
     const urls = dashboardRedirectUrls("0.0.0.0", 4340, "t", {
       lo: [{ address: "127.0.0.1", family: "IPv4", internal: true }],
       eth0: [{ address: "169.254.1.2", family: "IPv4", internal: false }],
@@ -69,10 +69,16 @@ describe("dashboard redirect page machine addresses", () => {
       alternateUrls: [],
     });
     expect(html).toContain("http://127.0.0.1:4340/?token=t");
+    expect(html).toContain('<a href="http://127.0.0.1:4340/?token=t"');
+    expect(html).toContain(">Open dashboard<");
     expect(html.match(/<a href=/g)).toHaveLength(1);
+    expect(html).toContain('content="0;url=http://127.0.0.1:4340/?token=t"');
+    expect(html).toContain(
+      'window.location.replace("http://127.0.0.1:4340/?token=t")',
+    );
   });
 
-  it("renders loopback first and machine links with their tokens and escaped labels", () => {
+  it("renders clickable loopback and machine links without auto-redirecting", () => {
     const html = renderRedirectHtml({
       goal: "g<1>",
       url: "http://127.0.0.1:4340/?token=abc",
@@ -89,12 +95,16 @@ describe("dashboard redirect page machine addresses", () => {
     expect(loopback).toBeGreaterThanOrEqual(0);
     expect(machine).toBeGreaterThan(loopback);
     expect(machine6).toBeGreaterThan(machine);
+    expect(html).toContain('<a href="http://127.0.0.1:4340/?token=abc"');
+    expect(html).toContain('<a href="http://192.168.1.5:4340/?token=abc"');
+    expect(html).toContain('<a href="http://[2001:db8::5]:4340/?token=abc"');
+    expect(html).toContain(">http://127.0.0.1:4340/<");
     expect(html).toContain(">http://192.168.1.5:4340/<");
     expect(html).toContain(">http://[2001:db8::5]:4340/<");
-    expect(html).toContain('content="0;url=http://127.0.0.1:4340/?token=abc"');
-    expect(html).toContain(
-      'window.location.replace("http://127.0.0.1:4340/?token=abc")',
-    );
+    expect(html.match(/<a href=/g)).toHaveLength(3);
+    expect(html).not.toContain('content="0;url=');
+    expect(html).not.toContain("window.location.replace");
+    expect(html).not.toContain('http-equiv="refresh"');
     expect(html).toContain("g&lt;1&gt;");
     expect(html).not.toContain("g<1>");
   });

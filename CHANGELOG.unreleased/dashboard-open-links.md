@@ -1,0 +1,1 @@
+With a wildcard `dashboard.host`, `dashboard-open.html` now lists the loopback and machine addresses as links instead of auto-redirecting to loopback, so the dashboard opens from another machine by choosing the reachable address.

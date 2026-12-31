@@ -95,36 +95,50 @@ function displayUrl(url: string): string {
   return `${parsed.protocol}//${parsed.host}/`;
 }
 
-/** Renders the self-contained redirect page; no external assets or requests. */
+/**
+ * Renders the self-contained redirect page; no external assets or requests.
+ * A single URL auto-redirects (meta refresh + script). With alternate
+ * machine URLs, no automatic redirect happens — the page only lists links
+ * so the reader can pick the host that reaches their machine.
+ */
 export function renderRedirectHtml(input: RedirectPageInput): string {
   const safeGoal = escapeHtml(input.goal);
   const safeUrl = escapeHtml(input.url);
   const safeDisplay = escapeHtml(
     `http://${redirectHostForBind(input.host)}:${input.port}/`,
   );
-  const alternateLinks = (input.alternateUrls ?? [])
+  const alternates = input.alternateUrls ?? [];
+  const hasAlternates = alternates.length > 0;
+  const alternateLinks = alternates
     .map((alternate) => {
       const label = escapeHtml(displayUrl(alternate));
       return `    <p><a href="${escapeHtml(alternate)}">${label}</a></p>`;
     })
     .join("\n");
+  const primaryLabel = hasAlternates
+    ? escapeHtml(displayUrl(input.url))
+    : "Open dashboard";
   // JSON-encoded literal escaped against closing the inline script tag.
   const urlLiteral = JSON.stringify(input.url).replaceAll("<", "\\u003c");
+  const refreshMeta = hasAlternates
+    ? ""
+    : `  <meta http-equiv="refresh" content="0;url=${safeUrl}">\n`;
+  const redirectScript = hasAlternates
+    ? ""
+    : `  <script>window.location.replace(${urlLiteral});</script>\n`;
   return `<!doctype html>
 <html lang="en">
 <head>
   <meta charset="utf-8">
   <meta name="referrer" content="no-referrer">
-  <meta http-equiv="refresh" content="0;url=${safeUrl}">
-  <title>Factory Dashboard — ${safeGoal}</title>
+${refreshMeta}  <title>Factory Dashboard — ${safeGoal}</title>
 </head>
 <body>
   <main>
-    <p>Opening dashboard for <strong>${safeGoal}</strong> at <code>${safeDisplay}</code>...</p>
-    <p><a href="${safeUrl}">Open dashboard</a></p>
+    <p>${hasAlternates ? `Choose a dashboard URL for <strong>${safeGoal}</strong>:` : `Opening dashboard for <strong>${safeGoal}</strong> at <code>${safeDisplay}</code>...`}</p>
+    <p><a href="${safeUrl}">${primaryLabel}</a></p>
 ${alternateLinks ? `${alternateLinks}\n` : ""}  </main>
-  <script>window.location.replace(${urlLiteral});</script>
-</body>
+${redirectScript}</body>
 </html>
 `;
 }
