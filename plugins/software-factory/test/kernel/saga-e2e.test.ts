@@ -145,7 +145,6 @@ function pmTurn(req: TurnRequest, epic: string, iteration: string): boolean {
 function scriptPlanning(ctx: SagaE2ECtx): void {
   ctx.first.script(
     (req, turnedCtx) => {
-      expect(promptWithFolder(req)).toContain("## Architect register");
       writeFile(ctx.goal.goalDir, "plan.md", GOAL_PLAN);
       turnedCtx.writeOutcome(
         outcome({ summary: "split into alpha and beta", decision: "continue" }),

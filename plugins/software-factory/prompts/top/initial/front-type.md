@@ -1,10 +1,12 @@
-You are the front, continuing the classification: the context pack `PACK` exists and `CLASSFILE` names class `task` and the task slug. The task file's type is the one decision left. Read `INTENT` and, as needed, `CHECKOUT`.
+Choose the task type for `CLASSFILE` from `INTENT`, `PACK` and the current `CHECKOUT`.
 
 {% include 'rules/plan-read-only' -%}
 
 {% include 'rules/no-ceremony' %}
 
-The task file's `type` is one of: {{class_types}}.
+Eligible types: {{ class_types }}. Use the configured selection criteria:
+
+{{ task_types }}
 
 {% include 'output/front-type' %}
 

@@ -12,6 +12,7 @@ import {
 } from "./e2e-helpers.js";
 import { outcome } from "./test-env.js";
 import { promptWithFolder } from "./launch-folder-helpers.js";
+import { workCalls } from "./fake-defaults.js";
 
 describe("KERNEL0 scenario 6 — steer reaches the architect and is answered", () => {
   steerAnsweredTest();
@@ -22,6 +23,10 @@ function steerAnsweredTest(): void {
   it("puts the steer in the architect prompt and context pack", async () => {
     const goal = makeGoal();
     try {
+      goal.repo.writeFile(
+        ".factory/prompts/top/initial/architect.md",
+        "{{ steers_index }}\n",
+      );
       const harness = await launchAnsweredSteer(goal);
       expectSteerVisibleToArchitect(goal, harness);
     } finally {
@@ -77,13 +82,11 @@ function expectSteerVisibleToArchitect(
   goal: E2EGoal,
   harness: FakeHarness,
 ): void {
-  expect(harness.calls).toHaveLength(1);
-  expect(
-    harness.calls[0] ? promptWithFolder(harness.calls[0]) : undefined,
-  ).toContain("s1 (mailbox/inbox/s1.md)");
-  expect(
-    harness.calls[0] ? promptWithFolder(harness.calls[0]) : undefined,
-  ).toContain("Keep the public API names stable");
+  const calls = workCalls(harness);
+  expect(calls).toHaveLength(1);
+  const inputs = promptWithFolder(calls[0]!);
+  expect(inputs).toContain("mailbox/inbox/s1.md");
+  expect(inputs).toContain("Keep the public API names stable");
   const pack = fs.readFileSync(
     path.join(goal.goalDir, "iterations/1/context-pack.md"),
     "utf8",

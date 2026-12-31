@@ -29,7 +29,7 @@ import { statusAccounting } from "../../src/kernel/status-accounting.js";
 import type { KernelRuntime, StepRecord } from "../../src/kernel/types.js";
 import { simpleTask } from "./e2e-helpers.js";
 import { rec, script } from "./helpers.js";
-import { ALIASES } from "./plan-review-fixtures.js";
+import { ALIASES, SHARED_REVIEW_FLOWS } from "./plan-review-fixtures.js";
 import {
   cleanupFlowRepo,
   makeRuntime,
@@ -128,6 +128,7 @@ function compactRecordOf(records: StepRecord[]): StepRecord {
 describe("abort-path compaction spend", () => {
   it("counts the architect-compact record once in every cost consumer, without a turn", async () => {
     const { repo, goal } = setupFlowRepo({
+      process: { architecture: { flows: SHARED_REVIEW_FLOWS } },
       aliases: PACK_ALIASES,
       priceTable: PRICES,
     });
@@ -243,6 +244,7 @@ describe("abort-path compaction spend", () => {
 
   it("keeps the compaction tokens off the next resumed architect turn", async () => {
     const { repo, goal } = setupFlowRepo({
+      process: { architecture: { flows: SHARED_REVIEW_FLOWS } },
       aliases: PACK_ALIASES,
       priceTable: PRICES,
     });

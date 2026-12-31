@@ -10,6 +10,7 @@ import { ciWorkflowProblems } from "./ci-workflow-lint.js";
 import { dependencyLicenseProblems } from "./dependency-licenses.js";
 import { checkDocLinks } from "./doc-links.js";
 import { duplicateHelperProblems } from "./duplicate-helpers.js";
+import { duplicatePromptProblems } from "./duplicate-prompts.js";
 import { fsRetryLintProblems } from "./fs-retry-lint.js";
 import { interfaceLintProblems } from "./interface-lint.js";
 import { MANIFEST, pluginManifestProblems } from "./plugin-manifest.js";
@@ -54,8 +55,15 @@ function rootInstallProblems(treeRoot: string): string[] {
 /** Every problem the gate's own passes name for `root`. */
 export function lintGateProblems(root: string): string[] {
   const treeRoot = gateTreeRoot(root);
+  const sibling =
+    bareExportSiblingDir(root, treeRoot) ?? siblingPromptsDir(root);
   return [
-    ...promptContractProblems(root, bareExportSiblingDir(root, treeRoot)),
+    ...promptContractProblems(root, sibling),
+    ...duplicatePromptProblems([
+      path.join(root, "prompts"),
+      sibling,
+      path.join(treeRoot, ".factory", "prompts"),
+    ]),
     ...duplicateHelperProblems(root),
     ...fsRetryLintProblems(root),
     ...interfaceLintProblems(root),

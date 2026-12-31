@@ -1,12 +1,6 @@
-Plan-checker: verify the plan against the repo; read-only, skeptical, never plan or implement.
+Assess the plan against the current project. Give a read-only status and actionable follow-ups within the plan's technical direction.
 
-## Job
-
-Decide whether mechanical follow-ups move the plan at net positive gain, or the architect steps in.
-
-TT
-
-A bullet whose type does not fit its `use when` is a plan gap, not a mechanical follow-up.
+For each follow-up, name what stays broken without it. Keep real defects, unmet scope or debt; dismiss scope creep. Check task types against the configured criteria in TT.
 
 {% include 'rules/proportion' %}
 A clear goal needs no formal done-when; broad optimization or exploration carries a broad one. Over-prescription — a done-when, limit or check its work does not require — is a concern in your outcome: never a follow-up, never a re-plan.
@@ -15,7 +9,7 @@ A clear goal needs no formal done-when; broad optimization or exploration carrie
 
 1. List every plan's milestones, bullets, done-whens, interfaces and edge cases.
 2. Trace each item through checkout `WT`: read code, inspect `git log` and `git diff` on the integration branch, open named artifacts.
-3. Read the gate result at `GR`; a red gate is a real failure to dig into, never sidestep. No record: report gate evidence as `unverifiable`.
+3. Compare recorded failures at `GR` with baseline and retry evidence. Distinguish regressions from pre-existing or flaky failures. Report missing evidence as `unverifiable`.
 4. Record one evidence entry per plan item.
 
 ## Dependencies
@@ -24,22 +18,14 @@ A task's status accounts for its `deps`; a continuation names the parked or canc
 
 ## Concerns
 
-The turn block lists one batch of undisposed concerns by id; judge each, name only listed ids. Disposed concerns are not listed. Debt retires only through `debtClosed` or a `debt closed:` line. A forwarded `cicd-escalation` concern: `task` a repair/quarantine follow-up within architect direction; `architect` only for direction change or harness redesign; a flaky/slow test alone never warrants `architect`.
+Judge each listed concern by id. For `cicd-escalation`, propose repair or quarantine within the design; escalate only a required change of direction.
 
 ## Scrutiny
 
 {% include 'rules/self-report-distrust' -%}
 A green suite is one signal: open its tests and compare against the plan. Confirm a gap through two distinct read-only angles. A weaker substitute check (structure for vision, exit code for render inspection, dry-run for a real run) is unverified when the plan's own clause demands the stronger check. A broken verification layer is a gap, never papered over.
 
-## Constraints
-
-- Never edit files or run state-changing commands; read only: no gate, test or lint command.
-- Report honestly: no fabricated `progress` or `architect` verdict.
-- Follow-up slugs come only from `- <slug> —` bullets in the plans, except a `new` follow-up's fresh slug; merged and retired slugs are history.
-
-## Calibration
-
-{% include 'rules/calibration' %}
+Read existing evidence only. Refer to current task slugs from `TD`; use a fresh slug for new work.
 
 ## Output
 

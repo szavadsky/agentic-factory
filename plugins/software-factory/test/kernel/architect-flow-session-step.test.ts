@@ -20,13 +20,15 @@ import {
   PLAN_REVIEW_STEP,
 } from "../../src/kernel/plan-review.js";
 import { MAIN_ARCHITECT } from "../../src/kernel/tasks.js";
-import type {
-  ArchitectReason,
-  Outcome,
-  PlanReviewOutcome,
-} from "../../src/kernel/types.js";
+import type { Outcome, PlanReviewOutcome } from "../../src/kernel/types.js";
 import { simpleTask } from "./e2e-helpers.js";
-import { ALIASES, FINDINGS, reviewed } from "./plan-review-fixtures.js";
+import {
+  ALIASES,
+  FINDINGS,
+  SHARED_REVIEW_FLOWS,
+  installReviewInputs,
+  reviewed,
+} from "./plan-review-fixtures.js";
 import {
   cleanupFlowRepo,
   makeRuntime,
@@ -50,12 +52,15 @@ interface Seen {
   returned: boolean;
 }
 
-/** The shipped flow on a relaunch: architect, codereview, planreview, return, pm. */
-async function runShippedFlow(
+async function runSharedFlow(
   codeFindings: PlanReviewOutcome,
   findingCount: number,
 ) {
-  const { repo, goal } = setupFlowRepo({ aliases: ALIASES });
+  const { repo, goal } = setupFlowRepo({
+    aliases: ALIASES,
+    process: { architecture: { flows: SHARED_REVIEW_FLOWS } },
+  });
+  installReviewInputs(repo);
   const harness = new FakeHarness({ id: "fake" });
   const runtime = await makeRuntime(repo, goal, { fake: harness });
   const planPath = path.join(runtime.store.goalDir, "plan.md");
@@ -109,7 +114,7 @@ async function runShippedFlow(
 
 describe("architect flow step sharing the architect session", () => {
   it("resumes the architect session, compacts after it, and feeds its findings to the return", async () => {
-    const { repo, runtime, seen, harness } = await runShippedFlow(
+    const { repo, runtime, seen, harness } = await runSharedFlow(
       CODE_FINDINGS,
       3,
     );
@@ -141,7 +146,7 @@ describe("architect flow step sharing the architect session", () => {
   });
 
   it("adds nothing to the return when the step finds nothing", async () => {
-    const { repo, runtime, seen } = await runShippedFlow(
+    const { repo, runtime, seen } = await runSharedFlow(
       { technical: [], planNotes: [] },
       2,
     );
@@ -188,6 +193,7 @@ async function runAuditFlow(audit: Outcome) {
     "Audit.\n",
     "utf8",
   );
+  installReviewInputs(repo);
   const harness = new FakeHarness({ id: "fake" });
   const runtime = await makeRuntime(repo, goal, { fake: harness });
   fs.writeFileSync(
@@ -286,6 +292,7 @@ describe("architect return without a planreview step", () => {
 describe("deferred compaction when the shared-session span aborts", () => {
   it("compacts the architect session when the consult blocks before the sharing step", async () => {
     const { repo, goal } = setupFlowRepo({
+      process: { architecture: { flows: SHARED_REVIEW_FLOWS } },
       aliases: {
         ...ALIASES,
         "pack-preparer": { harness: "fake", model: "fake-pack-prep" },
@@ -377,7 +384,10 @@ describe("deferred compaction when the shared-session span aborts", () => {
   });
 
   it("compacts the architect session when the sharing step dies before its settle", async () => {
-    const { repo, goal } = setupFlowRepo({ aliases: ALIASES });
+    const { repo, goal } = setupFlowRepo({
+      aliases: ALIASES,
+      process: { architecture: { flows: SHARED_REVIEW_FLOWS } },
+    });
     const harness = new FakeHarness({ id: "fake" });
     const runtime = await makeRuntime(repo, goal, { fake: harness });
     try {
@@ -415,37 +425,6 @@ describe("deferred compaction when the shared-session span aborts", () => {
       }
       expect<string | undefined>(sessionId).toBe(architect?.session?.id);
       expect(harness.compactions.map((ref) => ref.id)).toEqual([sessionId]);
-    } finally {
-      cleanupFlowRepo(repo);
-    }
-  });
-});
-
-describe("shipped architect flows", () => {
-  it("add codereview after the architect on every reason but initial", async () => {
-    const { repo, goal } = setupFlowRepo({ aliases: ALIASES });
-    try {
-      const { configs } = await makeRuntime(repo, goal, {
-        fake: new FakeHarness({ id: "fake" }),
-      });
-      const ids = (reason: ArchitectReason, iteration: number) =>
-        architectureFlowForReason(configs.process, reason, iteration).steps.map(
-          (step) => step.id,
-        );
-      expect(ids("initial", 1)).toEqual(["architect", "planreview", "pm"]);
-      for (const reason of [
-        "concerns",
-        "iteration-done",
-        "steer",
-        "relaunch",
-      ] as const) {
-        expect(ids(reason, 2)).toEqual([
-          "architect",
-          "codereview",
-          "planreview",
-          "pm",
-        ]);
-      }
     } finally {
       cleanupFlowRepo(repo);
     }

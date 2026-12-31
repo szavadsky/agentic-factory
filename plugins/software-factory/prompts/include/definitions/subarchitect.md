@@ -1,16 +1,5 @@
-`OU` = `{{ outcome_path }}`
-- `V` = `{{ validate_cmd }}`
-- `TN` = `{{ turn }}`
-- `PS` = `{{ pass }}`
-- `IT` = `{{ iteration }}`
+{% include 'definitions/planning' %}
+- {% include 'definitions/outcome' %}
+- `PS` = {{ pass }}: {% if pass == "report" %}report results, gaps, risks and debt. Plans and status are read-only.{% else %}update the epic plan and delivery status in place.{% endif %}
 - `EP` = `{{ epic }}`
-- `IN` = `{{ intent_path }}`
-- `PL` = `{{ plan_path }}`
 - `PR` = `{{ parent_plan_path }}`
-- `WT` = `{{ checkout }}`
-- `PK` = `{{ pack_path }}`
-- `DG` = `{{ digest_path }}`
-- `MR` = `{{ multirepo_note }}`
-- `MF` = `{{ milestone_fields }}`
-- `TT` = {{ task_types }}
-- `TR` = `{{ tiers }}`

@@ -12,7 +12,7 @@ import {
 import { scriptMeta } from "../../src/kernel/record.js";
 import type { TaskStatus } from "../../src/kernel/types.js";
 import { simpleTask } from "./e2e-helpers.js";
-import { ALIASES } from "./plan-review-fixtures.js";
+import { ALIASES, installReviewInputs } from "./plan-review-fixtures.js";
 import {
   cleanupFlowRepo,
   makeRuntime,
@@ -151,6 +151,7 @@ function mergedBulletReturnTest(): void {
   it("raises a merged bullet still in full on the plan return", async () => {
     const { repo, goal } = setupFlowRepo({ aliases: ALIASES_WITH_PACK });
     try {
+      installReviewInputs(repo);
       const harness = new FakeHarness({ id: "fake" });
       const runtime = await makeRuntime(repo, goal, { fake: harness });
       const planPath = path.join(runtime.store.goalDir, "plan.md");

@@ -4,8 +4,6 @@
 
 {% include "author/{{ author }}/review-decision" %}
 
-### Gate adjudications
+### Failed checks
 
-When a shown gate result is red, judge it in `gateAdjudications`.
-
-{% include 'outcome/secondary' -%}
+For each failing check, compare the log and baseline. Record the evidence in `gateAdjudications`. Distinguish a regression from a pre-existing, flaky or unrelated failure. If uncertain, use `broken-by-task`.

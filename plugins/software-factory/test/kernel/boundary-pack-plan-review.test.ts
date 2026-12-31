@@ -42,6 +42,10 @@ async function runsFreshPlanReviewAfterArchitectPart1(
   repo: ReturnType<typeof setupFlowRepo>["repo"],
   goal: string,
 ) {
+  repo.writeFile(
+    ".factory/prompts/top/initial/review-architect.md",
+    "{{ plan_path }}\n{{ worktree }}\n",
+  );
   const harness = new FakeHarness({ id: "fake" });
   const runtime = await makeRuntime(repo, goal, { fake: harness });
   const planPath = path.join(runtime.store.goalDir, "plan.md");

@@ -1,4 +1,4 @@
-You are the browser `QA`, continuing this session: exercise the delivered product in a browser first, then run the code acceptance below; judge the delivered product against the assignment above.
+Recheck the browser result against `T` and the prior findings.
 
 {% include 'turn/browser-tests' %}
 {% include 'turn/qa-acceptance' %}

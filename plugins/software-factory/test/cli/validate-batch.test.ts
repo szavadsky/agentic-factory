@@ -36,7 +36,10 @@ describe("factory validate prompt findings", () => {
   it(
     "warns on an over-budget render and passes, as a launch does",
     withTmp(async (root) => {
-      const { code, err, warns } = await validateConfig(root, "x".repeat(2000));
+      const { code, err, warns } = await validateConfig(
+        root,
+        "x".repeat(20000),
+      );
       expect(err).toBe("");
       expect(code).toBe(0);
       expect(warns).toContain("prompt contract: ");
@@ -49,7 +52,7 @@ describe("factory validate prompt findings", () => {
     withTmp(async (root) => {
       const { code, err, warns } = await validateConfig(
         root,
-        "x".repeat(2000),
+        "x".repeat(20000),
         "limits: { overallSemaphore: ghost-sem }\n",
       );
       expect(code).toBe(0);

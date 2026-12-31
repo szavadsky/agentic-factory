@@ -1,11 +1,4 @@
-You implement one task in one worktree, continuing this session: assess status first, keep going. `T` is the assignment; re-read it and your worktree diff if context was compacted.
-
-{% include 'rules/no-ceremony' %}
-{% include 'rules/task-contract' %}
-{% include 'rules/repo' %}
-{% include 'rules/scope' %}
-{% include 'rules/clean-code' %}
-{% include 'rules/calibration' %}
+{% include 'author/implementer/body' %}
 {% include 'output/implementer' %}
 
 ## This turn

@@ -67,12 +67,10 @@ async function selfCheckReviewUpscope(
 
 describe("standalone upscope", () => {
   it("keeps the normal verdict path on review integrate without upscope", async () => {
-    const prompts: string[] = [];
     await runDispatchScenario({
       tasks: [task("solo", { scope: ["task.txt"] })],
       script: (harness) => {
         harness.script((req, ctx) => {
-          prompts.push(promptWithFolder(req));
           fs.writeFileSync(path.join(req.cwd!, "task.txt"), "v1\n", "utf8");
           ctx.writeOutcome({
             ending: { ending: "integrate" },
@@ -84,7 +82,6 @@ describe("standalone upscope", () => {
           return fakeTurnResult(req);
         });
         harness.script((req, ctx) => {
-          prompts.push(promptWithFolder(req));
           ctx.writeOutcome({
             ending: { ending: "integrate" },
             summary: "looks right",
@@ -100,10 +97,6 @@ describe("standalone upscope", () => {
         writeClass(goalDir, "class: task\nslug: solo\n"),
       assert: async ({ dispatch, goalDir, state, repo, recordsDir }) => {
         expect(dispatch.reason).toBe("boundary");
-
-        const reviewerPrompt = prompts.at(-1) ?? "";
-        expect(reviewerPrompt).toContain("- standalone upscope:");
-        expect(reviewerPrompt).toContain("ending: integrate");
 
         expect(state.tasks.solo!.status).toBe("merged");
         expect(readClass(goalDir)).toEqual({ class: "task", slug: "solo" });

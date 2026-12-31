@@ -1,1 +1,1 @@
-Do not manufacture findings; approving is normal when the work is net positive.
+Keep only material defects supported by evidence. For each, name the location, impact and result needed.

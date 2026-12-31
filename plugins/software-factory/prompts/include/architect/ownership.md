@@ -1,0 +1,1 @@
+Assess the current product against the goal, including pre-existing gaps. Use the context pack, concern history and this iteration's reports (including `iterations/<n>/reviews/*.md` beside the goal plan). Verify doubtful findings and review uncovered areas directly.

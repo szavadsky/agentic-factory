@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, spyOn } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
 import { duplicateHelperProblems } from "../../scripts/duplicate-helpers.js";
+import { duplicatePromptProblems } from "../../scripts/duplicate-prompts.js";
 import { assembleLintGate, runLintGate } from "../../scripts/lint.js";
 import { MANIFEST } from "../../scripts/plugin-manifest.js";
 import { removeTreeSync } from "../../src/core/fs-retry.js";
@@ -67,6 +68,25 @@ describe("lint gate tool output", () => {
 
   afterEach(() => {
     removeTreeSync(root);
+  });
+
+  it("flags copied prose across wraps and layers, but not shared includes", () => {
+    const words = Array.from({ length: 30 }, (_, i) => `word${i}`);
+    const passage = words.join(" ");
+    const dirs = [path.join(root, "prompts"), path.join(root, "overlay")];
+    writeFixture("prompts/include/shared.md", passage);
+    for (const role of ["a", "b"]) {
+      writeFixture(
+        `prompts/top/initial/${role}.md`,
+        `Short shared instruction. {% include 'shared' %}\n${words.slice(1).join(" ")}`,
+      );
+    }
+    expect(duplicatePromptProblems(dirs)).toEqual([]);
+    writeFixture("overlay/b.addendum.md", `Lead: ${words.join("\r\n ")} End.`);
+    const problems = duplicatePromptProblems(dirs);
+    expect(problems).toHaveLength(1);
+    expect(problems[0]).toContain("shared.md");
+    expect(problems[0]).toContain("b.addendum.md");
   });
 
   it("does not crash on tool output past the spawn buffer", () => {

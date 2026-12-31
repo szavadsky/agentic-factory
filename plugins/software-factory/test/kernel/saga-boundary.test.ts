@@ -85,7 +85,6 @@ interface SagaBoundaryCtx {
 function scriptBoundaryArchitectI1(ctx: SagaBoundaryCtx): void {
   ctx.harness.script(
     (req, turnedCtx) => {
-      expect(promptWithFolder(req)).toContain("## Architect register");
       fs.writeFileSync(ctx.planPath, GOAL_PLAN, "utf8");
       turnedCtx.writeOutcome(
         outcome({
@@ -153,7 +152,6 @@ function scriptBoundaryPmI1(ctx: SagaBoundaryCtx): void {
         const sibling = epic === "alpha" ? "beta" : "alpha";
         expect(effective).toContain(`epics/${epic}.md`);
         expect(effective).not.toContain(`epics/${sibling}.md`);
-        expect(effective).not.toContain("- goal:");
         fs.mkdirSync(ctx.goal.tasksDir, { recursive: true });
         fs.writeFileSync(
           path.join(ctx.goal.tasksDir, `${slug}.md`),
@@ -208,7 +206,6 @@ function scriptBoundaryI2Report(ctx: SagaBoundaryCtx): void {
 function scriptBoundaryI2Architect(ctx: SagaBoundaryCtx): void {
   ctx.harness.script(
     (req, turnedCtx) => {
-      expect(promptWithFolder(req)).toContain("## Architect register");
       const pack = readPack(req);
       expect(pack).not.toContain(ALPHA_RISK);
       expect(pack).not.toContain(BETA_RISK);

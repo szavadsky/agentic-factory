@@ -9,4 +9,4 @@
 - prior findings: `PF` — the last acceptance's numbered findings; empty before the first acceptance
   - {% include 'turn/concern-carry' %}
 - fix dispositions: `FX` — empty in round 1; each prior finding is judged on its change or reply
-- standalone upscope: `U`
+- scope check: `U`; unfinished scope: `OPEN`

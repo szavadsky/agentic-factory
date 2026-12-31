@@ -218,12 +218,7 @@ describe("refusing resumed chain leg", () => {
       expect(fake.calls).toHaveLength(2);
       expect(fake.calls[0]!.session?.id).toBe("resumed-1");
       expect(fake.calls[1]!.session).toBeUndefined();
-      expect(promptWithFolder(fake.calls[0]!)).toContain(
-        "continuing this session",
-      );
       const freshVisible = promptWithFolder(fake.calls[1]!);
-      expect(freshVisible).not.toContain("continuing this session");
-      expect(freshVisible).toContain("You implement one task");
       expect(freshVisible).toContain(frontPack);
       expect(freshVisible).toContain(findings);
       expect(freshVisible).toContain("worktree \`/wt/a\`");

@@ -1,1 +1,1 @@
-Autonomy: take a reversible assumption, record it as a remarkable, continue. It never authorizes inventing intent; only reversible decisions in your remit. Never ask what the intent, pack, task or repo already answers. Every question carries the default you would proceed with.
+Use reversible assumptions within scope. For unresolved intent, state the question and proposed default.

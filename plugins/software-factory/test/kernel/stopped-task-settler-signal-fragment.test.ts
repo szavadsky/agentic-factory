@@ -193,13 +193,8 @@ describe("settler signal fragments", () => {
   it("renders only the pending signal's glossary line and verdict text", () => {
     for (const { signal, key } of signals) {
       const text = renderSettler(signal);
-      const decisionAt = text.indexOf("## Decision");
-      const signalBlock = text.slice(0, decisionAt);
-      const decisionBlock = text.slice(decisionAt);
       for (const own of ownFragments(key)) {
-        expect(signalBlock.includes(own) || decisionBlock.includes(own)).toBe(
-          true,
-        );
+        expect(text).toContain(own);
       }
       for (const other of STOPPED_TASK_SETTLER_FRAGMENT_KEYS.filter(
         (k) => k !== key,

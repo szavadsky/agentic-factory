@@ -33,6 +33,10 @@ async function architectVoidingEveryPendingTaskPart1(
   goal: string,
 ) {
   const harness = new FakeHarness({ id: "fake" });
+  repo.writeFile(
+    ".factory/prompts/top/initial/architect.md",
+    "{{ steers_index }}\n",
+  );
   const runtime = await makeRuntime(repo, goal, { fake: harness });
   writePlan(runtime);
   await writeTask(runtime, task("alpha", { scope: ["alpha.txt"] }));
@@ -111,6 +115,10 @@ async function architectAfterNextPlanPMDerivePart1(
   goal: string,
 ) {
   const harness = new FakeHarness({ id: "fake" });
+  repo.writeFile(
+    ".factory/prompts/top/initial/architect.md",
+    "{{ steers_index }}\n",
+  );
   const runtime = await makeRuntime(repo, goal, { fake: harness });
   writePlan(runtime);
   await writeTask(runtime, task("alpha", { scope: ["alpha.txt"] }));

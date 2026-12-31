@@ -141,13 +141,6 @@ describe("knowledge delivery shapes in the assignment", () => {
 
     const fact = await renderImplementer(runtime, factFinder("fact"));
     expect(fact.shape).toBe("nogit-report");
-    expect(fact.prompt).toContain(
-      "Report-only `nogit` spike delivers the finding outside git",
-    );
-    expect(fact.prompt).toContain(
-      "a report-only `nogit` spike delivers outside git with no commit",
-    );
-    expect(fact.prompt).not.toContain("commit the report at");
     expect(fact.example).not.toContain("cicdConcern");
 
     const spike = await renderImplementer(
@@ -155,15 +148,10 @@ describe("knowledge delivery shapes in the assignment", () => {
       committedSpike("probe-spike"),
     );
     expect(spike.shape).toBe("committed-report");
-    expect(spike.prompt).toContain(
-      `commit the report at \`${spikeReportPath("probe-spike")}\``,
-    );
-    expect(spike.prompt).not.toContain("Report-only `nogit` spike");
     expect(spike.example).not.toContain("cicdConcern");
 
     const dev = await renderImplementer(runtime, task("dev-task"));
     expect(dev.shape).toBe("development");
-    expect(dev.prompt).toContain("Uncommitted edits that meet the done-when");
     expect(dev.example).toContain("cicdConcern");
 
     const analysisTask = await renderImplementer(
@@ -171,9 +159,6 @@ describe("knowledge delivery shapes in the assignment", () => {
       analysis("analysis-task"),
     );
     expect(analysisTask.shape).toBe("nogit-development");
-    expect(analysisTask.prompt).toContain(
-      "`nogit` development: commit nothing",
-    );
     expect(analysisTask.example).toContain("cicdConcern");
   });
 });

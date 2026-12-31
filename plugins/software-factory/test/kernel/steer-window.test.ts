@@ -133,8 +133,7 @@ async function boundaryReadSteerPart2(
   await launch(goal.repo, harness, 1);
 
   expect((await stateOf(goal.goalDir)).tasks.alpha!.status).toBe("merged");
-  // No plan before launch: no PM steer turn; the architect saw the steer and
-  // dispatch handed the same id back without a steer turn over it.
+  // No plan before launch: no PM steer turn. The pre-architecture reviews and the architect saw the steer, and dispatch handed the same id back without a steer turn over it.
   const pm = (await store.listRecords()).filter(
     (record) => record.step === "pm",
   );
@@ -144,7 +143,7 @@ async function boundaryReadSteerPart2(
     harness.calls
       .filter((call) => promptWithFolder(call).includes(steer))
       .map((call) => fakeTurnIdentity(call).step),
-  ).toEqual(["architect"]);
+  ).toEqual(["codereview", "deliveryreview", "architect"]);
 }
 
 describe("steer dropped before launch", () => {

@@ -44,7 +44,7 @@ The stalled parks list every park the dispatch set left undecided, including a s
 The open concerns list one batch of undisposed, unjudged concerns (blocking first, then oldest, then a count of the rest), then debts to close or own; full lists are in the pack at `PK`. Mark each listed item one way; unmarked items stay open and relist, validated marks stand:
 
 - `fold` — add its id to a pending or ready overlapping task's `concerns:`.
-- `follow-up` — new task, `source: "concern: <iteration>"`; `type: fact-finder` when only evidence answers whether a decision above is needed; its outcome raises the residual concern.
+- `follow-up` — new task, `source: "concern: <iteration>"`; choose the configured research type from TT when only evidence answers whether a decision above is needed; its outcome raises the residual concern.
 - `upscope` remainder: follow up for the remainder, `base:` naming the raised slug when nothing merged and the branch parked. A second upscope goes unlisted and unmarked to the plan checker, which resolves/tasks/dismisses/escalates it; a block hold waits dependents; `follow-up` or `forward` leaves them running on the merged part.
 - `close` — stale, or a gap nothing shipped, configured or run can produce: `<concern-id>.yaml` with `slugs: []`, `goal: false`, `closed: <reason>`, saying why nothing can produce it, and no task. A gap a run has hit or an accepted config can produce is never closed so: fold, follow up, forward or block.
 - `forward` — needs checker or architect: same hold, `slugs: []`, `goal: false`.
@@ -78,6 +78,8 @@ goal: false
 - New task files are never in the plan.
   {% endif %}
   {% endif %}
+
+Task types and selection criteria: TT. Tiers: TR.
 
 ## Inputs
 

@@ -1,9 +1,4 @@
-## Standard
+Judge the current state against `INTENT` and repository conventions. Use `PLAN`, `PACK`, `DIGEST`, `STEERS` and the relevant epic plans, summaries and concerns. Include pre-existing problems that affect the goal and gaps between epics.
 
-Judge the work against what its authors were held to; do not act on it.
-
-{% include 'rules/task-contract' %}
-
-{% include 'rules/clean-code' %}
-
+{% include 'review/adversarial-reviewer' %}
 {% include 'rules/no-ceremony' %}

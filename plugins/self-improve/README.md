@@ -21,9 +21,9 @@ It ships ten things:
   assessment before the architect, on every consult after a goal's first. The
   assessment step is the flow's pack preparer (`preparesPack`), so no separate
   pack-preparer turn runs. Its two later flows rotate by iteration parity:
-  even iterations keep the architect's ownership of the status, odd iterations
-  run the adversarial architect-level status and codebase reviews first and
-  the architect adjudicates each numbered finding of both in
+  code and delivery reviews precede planning from the first consult. On odd
+  later iterations, adversarial status and codebase reviews replace the ordinary
+  code review. The architect adjudicates each numbered finding of both in
   `statusReviewAnswers`, keyed by the review step id and the finding number.
 - `prompts/top/initial/assess-run.md` — the previous-run assessment and the flow's pack
   preparer: friction, waste and interventions from the run that ended,
@@ -33,8 +33,8 @@ It ships ten things:
 - `prompts/top/initial/status-review.md` — the adversarial status reviewer: the previous
   architecture turn's status claims tested against the records and the plan,
   numbered so the architect can uphold or dismiss each one.
-- `prompts/top/initial/codebase-review.md` — the adversarial codebase reviewer: the net
-  change since goal start tested for interfaces, edge cases, ArchClean,
+- `prompts/top/initial/codebase-review.md` — the adversarial codebase reviewer: the current
+  code and tests judged against the goal for interfaces, edge cases, ArchClean,
   ArchCompact and ArchTest, numbered so the architect can uphold or dismiss
   each one.
 - `prompts/include/` — text those prompts share; install it with them.
