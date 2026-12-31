@@ -27,7 +27,7 @@ describe("E7 inverted — infra timeouts and crashes count as turn repeats", () 
       const { repo, goal } = setupFlowRepo({});
       try {
         const scope1 = await parksInfraRepeatPart1(repo, goal, cause);
-        await parksInfraRepeatPart2(scope1);
+        if (scope1 !== undefined) await parksInfraRepeatPart2(scope1);
       } finally {
         cleanupFlowRepo(repo);
       }
@@ -75,6 +75,31 @@ async function parksInfraRepeatPart1(
   await writeTask(runtime, task("alpha", { scope: ["alpha.txt"] }));
 
   const first = await runDispatch(runtime, { iteration: 1 });
+  if (cause === "crash") {
+    expect(first.reason).toBe("boundary");
+    expect(harness.calls).toHaveLength(4);
+    const records = await runtime.store.listRecords();
+    expect(
+      records.filter(
+        (r) => r.slug === "alpha" && r.step === STOPPED_TASK_SETTLER_STEP,
+      ),
+    ).toHaveLength(1);
+    const state = derive(
+      await runtime.store.listTasks(),
+      records,
+      runtime.configs.process.flows,
+    );
+    expect(state.tasks.alpha!.status).toBe("parked");
+    expect(state.tasks.alpha!.cause?.kind).toBe("infra");
+    expect(causeText(state.tasks.alpha!.cause)).toContain(
+      "implement reported crash: session not found twice",
+    );
+    const turns = records.filter(
+      (r) => r.slug === "alpha" && r.actor === "agent",
+    );
+    expect(turns).toHaveLength(3);
+    return undefined;
+  }
   expect(first.reason).toBe("infra");
   let records = await runtime.store.listRecords();
   let state = derive(
@@ -105,7 +130,7 @@ async function parksInfraRepeatPart1(
 }
 
 async function parksInfraRepeatPart2(
-  scope: Awaited<ReturnType<typeof parksInfraRepeatPart1>>,
+  scope: NonNullable<Awaited<ReturnType<typeof parksInfraRepeatPart1>>>,
 ): Promise<void> {
   const { runtime, harness } = scope;
   // A third launch hands the signal to the settler, whose reject parks it; the

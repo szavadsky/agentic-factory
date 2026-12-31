@@ -58,6 +58,7 @@ export const taskFrontmatterSchema = z
     turnMinutes: z.number().finite().positive().optional(),
     advisory: z.boolean().optional(),
     fixes: fixesSchema,
+    simpleUpscope: z.boolean().optional(),
   })
   .strict();
 
@@ -104,6 +105,7 @@ export const frontmatterTypeWording: Record<string, string> = {
   repairTurns: "a non-negative integer",
   turnMinutes: "a positive number",
   advisory: "a boolean",
+  simpleUpscope: "a boolean",
 };
 
 /**

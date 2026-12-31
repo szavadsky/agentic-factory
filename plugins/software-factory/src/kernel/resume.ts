@@ -1,5 +1,8 @@
 import { isRecoverySealedCrash } from "./cause.js";
-import { isCompletedPlanCheck } from "./plan-check-outcome.js";
+import {
+  isCompletedPlanCheck,
+  isFollowUpReviewCheck,
+} from "./plan-check-outcome.js";
 import { PLAN_CHECK_STEP } from "./steps.js";
 import type { StepRecord } from "./types.js";
 
@@ -30,7 +33,8 @@ export function hasUnreadableArtifact(
  * The boundary is the next step, so a relaunch runs it before dispatch. A
  * plan-check turn that delivered no verdict (outage, missing or unreadable
  * report, or a crash launch recovery sealed) is `not run` and does not summon
- * the architect.
+ * the architect. Background `follow-up-review` turns are excluded so they
+ * cannot displace boundary/wave-end plan-check evidence.
  */
 export function planCheckSummonsArchitect(
   records: readonly StepRecord[],
@@ -42,6 +46,7 @@ export function planCheckSummonsArchitect(
         record.iteration === iteration &&
         record.step === PLAN_CHECK_STEP &&
         record.actor === "agent" &&
+        !isFollowUpReviewCheck(record) &&
         !isRecoverySealedCrash(record),
     )
     .sort((a, b) => a.seq - b.seq)

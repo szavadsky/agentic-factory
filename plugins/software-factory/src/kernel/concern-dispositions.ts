@@ -37,6 +37,7 @@ import { applyOutcomeRaises } from "./concern-raises.js";
 import { dispositionLeavesOpen, markAddressed } from "./concern-state.js";
 import { epicByTask } from "./context-pack/debt.js";
 import { DEFAULT_FLOWS } from "./derive-task-facts.js";
+import { followUpReviewDrops } from "./follow-up-review-verdicts.js";
 import { isCleanupUnresolved } from "./gate-predicates.js";
 import { applyAgreedDismissals, reviewDismissals } from "./review-pushback.js";
 import { TESTER_STEP } from "./tester-types.js";
@@ -185,10 +186,11 @@ function applyFolds(
   resolve: ResolveRef,
   landedAt: ReadonlyMap<string, number>,
   cancelled: ReadonlySet<string>,
+  dropped: ReadonlySet<string>,
 ): void {
   const owners = new Map<string, { slug: string; landed?: number }[]>();
   for (const task of tasks) {
-    if (cancelled.has(task.slug)) continue;
+    if (cancelled.has(task.slug) || dropped.has(task.slug)) continue;
     const landed = landedAt.get(task.slug);
     for (const cite of task.concerns ?? [])
       for (const id of resolve(cite)) {
@@ -241,6 +243,75 @@ function applyFolds(
       state.followUpSlug = undefined;
       state.followUpSeq = undefined;
     }
+  }
+}
+
+function collectActiveCitations(
+  tasks: readonly TaskFile[],
+  resolve: ResolveRef,
+  excluded: (slug: string) => boolean,
+): Set<string> {
+  const cited = new Set<string>();
+  for (const task of tasks) {
+    if (excluded(task.slug)) continue;
+    for (const cite of task.concerns ?? []) {
+      for (const id of resolve(cite)) cited.add(id);
+    }
+  }
+  return cited;
+}
+
+function dismissDroppedTaskConcerns(
+  states: Map<string, State>,
+  task: TaskFile,
+  drop: { seq: number; reason: string },
+  resolve: ResolveRef,
+  activeCited: ReadonlySet<string>,
+): void {
+  for (const cite of task.concerns ?? []) {
+    for (const id of resolve(cite)) {
+      if (activeCited.has(id)) continue;
+      const state = states.get(id);
+      if (!state || state.derived.kind === "debt") continue;
+      if (
+        state.disposition?.kind === "addressed" ||
+        state.disposition?.kind === "architect"
+      )
+        continue;
+      state.disposition = {
+        id,
+        kind: "dismissed",
+        seq: drop.seq,
+        reason: `follow-up "${task.slug}" dropped by plan checker: ${drop.reason}`,
+      };
+      state.holdClosed = true;
+      state.agreementDismissed = false;
+    }
+  }
+}
+
+/**
+ * Concerns owned solely by follow-up tasks dropped by the plan checker close
+ * as `dismissed` at the drop record's seq. If another non-cancelled,
+ * non-dropped task still cites the concern, that task keeps owning it.
+ */
+function applyFollowUpDrops(
+  states: Map<string, State>,
+  tasks: readonly TaskFile[],
+  resolve: ResolveRef,
+  drops: ReadonlyMap<string, { seq: number; reason: string }>,
+  cancelled: ReadonlySet<string>,
+): void {
+  if (drops.size === 0) return;
+  const activeCited = collectActiveCitations(
+    tasks,
+    resolve,
+    (slug) => cancelled.has(slug) || drops.has(slug),
+  );
+  for (const task of tasks) {
+    const drop = drops.get(task.slug);
+    if (drop)
+      dismissDroppedTaskConcerns(states, task, drop, resolve, activeCited);
   }
 }
 
@@ -329,6 +400,8 @@ export function deriveConcerns(
   const bySlug = epicByTask(tasks);
   const closures = continuationClosures(tasks);
   const { landedAt, cancelled } = taskLandedMaps(sorted);
+  const drops = followUpReviewDrops(sorted);
+  const droppedSlugs = new Set(drops.keys());
   const states = new Map<string, State>();
   const reopenedAt = new Map<string, number>();
 
@@ -343,7 +416,8 @@ export function deriveConcerns(
     applyDebtClosedEntries(states, rec, resolve);
     applyAgreedDismissals(states, rec.seq, agreedAt, resolve);
   }
-  applyFolds(states, tasks, resolve, landedAt, cancelled);
+  applyFolds(states, tasks, resolve, landedAt, cancelled, droppedSlugs);
+  applyFollowUpDrops(states, tasks, resolve, drops, cancelled);
   applyHolds(states, opts.holds ?? [], resolve);
   markFollowUpDuplicates([...states.values()], tasks);
   markSecondUpscopeChain([...states.values()], tasks, resolve);

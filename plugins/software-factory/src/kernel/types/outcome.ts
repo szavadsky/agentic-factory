@@ -215,6 +215,17 @@ const planCheckConcernSchema = z.object({
 export type PlanCheckConcern = z.infer<typeof planCheckConcernSchema>;
 
 /**
+ * What the checker decided about one waiting PM follow-up task: `keep` lets it
+ * start as written, `shrink` lets it start narrowed (with `reason` stating the
+ * narrower scope), and `drop` closes it with its concern and frees dependents.
+ */
+const planCheckFollowUpReviewSchema = z.object({
+  slug: outcomeSlugSchema,
+  action: z.enum(["keep", "shrink", "drop"]),
+  reason: z.string().min(1),
+});
+
+/**
  * The checker's report: the kernel resumes dispatch on `progress` and
  * consults the architect on `architect`. One enum, because the kernel
  * branches on it.
@@ -224,6 +235,7 @@ export const planCheckSchema = z.object({
   evidence: z.array(planCheckEvidenceSchema).default([]),
   followUps: z.array(planCheckFollowUpSchema).default([]),
   concerns: z.array(planCheckConcernSchema).default([]),
+  followUpReviews: z.array(planCheckFollowUpReviewSchema).optional(),
 });
 export type PlanCheck = z.infer<typeof planCheckSchema>;
 export type PlanCheckVerdict = PlanCheck["verdict"];

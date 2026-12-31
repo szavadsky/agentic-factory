@@ -279,8 +279,15 @@ const rawStepRecordSchema = z
       .optional(),
     launchReason: z.enum(ARCHITECT_REASONS).optional(),
     planCheckOrigin: z
-      .enum(["wave-end", "boundary", "forced", "item-reject"])
+      .enum([
+        "wave-end",
+        "boundary",
+        "forced",
+        "item-reject",
+        "follow-up-review",
+      ])
       .optional(),
+    followUpReviewSlugs: z.array(z.string().min(1)).optional(),
     cachedPrefix: z.boolean().optional(),
     taskHash: z.string().optional(),
     /** Retired history: goal-change note lines earlier turns stamped. */

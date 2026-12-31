@@ -20,6 +20,10 @@ A task's status accounts for its `deps`; a continuation names the parked or canc
 
 Judge each listed concern by id. For `cicd-escalation`, propose repair or quarantine within the design; escalate only a required change of direction.
 
+## Waiting follow-ups
+
+When `FR` lists waiting follow-up tasks, review each one adversarially before it is dispatched: try to argue it away. Return one `followUpReviews` entry per listed slug: `keep` or `shrink` only when you can name what stays broken without the task (for `shrink`, state the narrower scope); otherwise `drop`, closing it with its concern and freeing its dependents.
+
 ## Scrutiny
 
 {% include 'rules/self-report-distrust' -%}
@@ -42,7 +46,7 @@ Telegraphic entries; prose only for rationale.
 - intent: IN; checkout: WT; tasks: TD
 - plans (read-only):
   PA
-- existing tasks: ET — read `EX`; open concerns: CS — read `CP`
+- existing tasks: ET — read `EX`; open concerns: CS — read `CP`; follow-ups to judge: FR — read `FP`
 - context pack: PK; gate record: GR
 
 {% addendum %}
@@ -58,6 +62,8 @@ Telegraphic entries; prose only for rationale.
 - `EX` = `{{ existing_tasks_path }}`
 - `CS` = {{ open_concerns_summary }}
 - `CP` = `{{ open_concerns_path }}`
+- `FR` = {{ follow_up_reviews_summary }}
+- `FP` = `{{ follow_up_reviews_path }}`
 - `PK` = `{{ pack_path }}`
 - `GR` = `{{ gate_record_path }}`
 - `TT` = {{ task_types }}

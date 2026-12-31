@@ -132,6 +132,7 @@ function setLastCallVars(run: StepRun, vars: Record<string, string>): void {
  * needs the branch and the assess-first ask.
  */
 function setResumeNote(run: StepRun, vars: Record<string, string>): void {
+  const existing = vars.resume_note;
   if (run.trivial && run.session) {
     vars.resume_note = resumeNote(run.runtime.prompts, "trivial", {
       branch: run.ensured.branch,
@@ -145,6 +146,9 @@ function setResumeNote(run: StepRun, vars: Record<string, string>): void {
       branch: run.ensured.branch,
       remedy: run.relaunchRemedy,
     });
+  }
+  if (existing && vars.resume_note !== existing) {
+    vars.resume_note = `${vars.resume_note}; ${existing}`;
   }
 }
 

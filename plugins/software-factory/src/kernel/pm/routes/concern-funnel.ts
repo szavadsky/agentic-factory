@@ -1,6 +1,12 @@
+import { resolveTaskConcernKinds } from "../../follow-up-review.js";
 import { concernProvenance } from "../../mailbox.js";
 import { parseTaskFile } from "../../tasks.js";
-import type { State, TaskFile, TaskTypeDefinition } from "../../types.js";
+import type {
+  State,
+  StepRecord,
+  TaskFile,
+  TaskTypeDefinition,
+} from "../../types.js";
 import { foldBriefFindings, foldEditFindings } from "../concern-fold.js";
 import { pmRuleFinding } from "../rules.js";
 import type { ConcernWrites } from "./concern-funnel-types.js";
@@ -32,11 +38,17 @@ interface WriteInput {
   running?: RunningSlugs;
   /** Folds whose previous text is unknown here; the fold-only check skips them. */
   unreadFolds?: ReadonlySet<string>;
+  /** Records used to validate `simpleUpscope` against concern kind and chain. */
+  records?: readonly StepRecord[];
   taskTypes: Record<string, TaskTypeDefinition> | undefined;
 }
 
-/** A new task filed under this turn's provenance: milestone and cited concern required. */
-function filedFindings(task: TaskFile, gained: readonly string[]): string[] {
+/** A new task filed under this turn's provenance: milestone, cited concern, and valid simpleUpscope. */
+function filedFindings(
+  task: TaskFile,
+  gained: readonly string[],
+  input: WriteInput,
+): string[] {
   const findings: string[] = [];
   if (task.milestone === undefined) {
     findings.push(
@@ -53,6 +65,24 @@ function filedFindings(task: TaskFile, gained: readonly string[]): string[] {
         `concern follow-up "${task.slug}" cites no concern; list the concern key in "concerns:"`,
       ),
     );
+  }
+  if (task.simpleUpscope === true && input.records !== undefined) {
+    const info = resolveTaskConcernKinds(task, input.tasks, input.records);
+    if (!info.hasKnown || !info.allUpscope) {
+      findings.push(
+        pmRuleFinding(
+          "concern-filed",
+          `concern follow-up "${task.slug}" sets simpleUpscope: true, which is only valid for an upscope concern`,
+        ),
+      );
+    } else if (info.anySecondUpscope) {
+      findings.push(
+        pmRuleFinding(
+          "concern-filed",
+          `concern follow-up "${task.slug}" sets simpleUpscope: true on a second upscope in one chain; remove simpleUpscope so the plan checker reviews it`,
+        ),
+      );
+    }
   }
   return findings;
 }
@@ -107,7 +137,7 @@ export function concernWrites(input: WriteInput): ConcernWrites {
     if (original === undefined) {
       if (concernProvenance(task.source) === String(input.iteration)) {
         writes.filed.add(task.slug);
-        writes.findings.push(...filedFindings(task, gained));
+        writes.findings.push(...filedFindings(task, gained, input));
       }
     } else if (gained.length > 0) {
       writes.folded.add(task.slug);

@@ -29,6 +29,7 @@ import type {
 import { DEV_PIPELINE_STEP } from "./dev-cicd-types.js";
 import { STOPPED_TASK_SETTLER_STEP } from "./pending-signal.js";
 import { agentSteps } from "./review.js";
+import { PLAN_CHECK_STEP } from "./steps.js";
 import type {
   FlowDefinition,
   StepRecord,
@@ -72,6 +73,7 @@ function applyRecord(
   state: ReduceState,
   rec: StepRecord,
 ): void {
+  if (rec.step === PLAN_CHECK_STEP) return;
   clearSyncRetryOnAuthoringTurn(context, state, rec);
   if (rec.step === "commit") {
     state.lastTree = rec.tree ?? state.lastTree;
@@ -206,7 +208,9 @@ export function reduceTask(
     owned,
   };
   // A revision bump keeps the branch and its work, so started reads the slug's whole history.
-  const started = records.some((rec) => rec.actor === "agent");
+  const started = records.some(
+    (rec) => rec.actor === "agent" && rec.step !== PLAN_CHECK_STEP,
+  );
   const terminal = terminalFactFromRecords(owned, task.slug, task.kind);
   const state = createReduceState(context, terminal);
 

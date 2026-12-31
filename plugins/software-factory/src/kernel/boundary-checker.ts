@@ -18,7 +18,10 @@ import {
   planChecksSinceConsult,
   runPlanCheck,
 } from "./plan-check.js";
-import { isCompletedPlanCheck } from "./plan-check-outcome.js";
+import {
+  isCompletedPlanCheck,
+  isFollowUpReviewCheck,
+} from "./plan-check-outcome.js";
 import { PLAN_CHECK_ROUTES_STEP, PLAN_CHECK_STEP } from "./steps.js";
 import type { StepRecord } from "./types.js";
 import { DEFAULT_HIERARCHY_DEPTH } from "./types.js";
@@ -122,7 +125,8 @@ export function planCheckRouted(
   records: readonly StepRecord[],
   check: StepRecord,
 ): boolean {
-  if (!isCompletedPlanCheck(check)) return false;
+  if (!isCompletedPlanCheck(check) || isFollowUpReviewCheck(check))
+    return false;
   const planCheck = check.outcome!.planCheck!;
   if (planCheck.verdict !== "progress") return true;
   if (planCheck.followUps.length === 0) return false;

@@ -84,7 +84,7 @@ export interface PmItemDecision {
 
 /** Which call site ran a plan-checker turn; only `wave-end` turns that send work back count as a round. */
 export type PlanCheckOrigin =
-  "wave-end" | "boundary" | "forced" | "item-reject";
+  "wave-end" | "boundary" | "forced" | "item-reject" | "follow-up-review";
 
 /**
  * One append-only record, materialized from `records/<dir>/`: `started.yaml`
@@ -140,6 +140,8 @@ export interface StepRecord {
   launchReason?: ArchitectReason;
   /** Plan-checker turns only: which call site ran the check. Absent on legacy records. */
   planCheckOrigin?: PlanCheckOrigin;
+  /** Plan-checker turns only: waiting follow-up task slugs this turn was asked to judge. Absent on legacy records. */
+  followUpReviewSlugs?: string[];
   /** The pending-signal kind a settler turn answered, when recorded; old records carry none. */
   signalKind?: string;
   /** Resumed turn: unsplit input is priced as the cached prefix. */
@@ -274,6 +276,8 @@ export interface RecordStart {
   launchReason?: ArchitectReason;
   /** Plan-checker turns only: which call site ran the check. */
   planCheckOrigin?: PlanCheckOrigin;
+  /** Plan-checker turns only: waiting follow-up task slugs this turn was asked to judge. */
+  followUpReviewSlugs?: string[];
   alias?: string;
   model?: ModelRef;
   /** Agent turns only: field files the effective prompt layers could not render for a schema field. */

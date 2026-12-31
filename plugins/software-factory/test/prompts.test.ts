@@ -368,6 +368,7 @@ function promptsSchemaSkeletonsPart6() {
       "turnMinutes: 45",
       "advisory: true",
       "fixes: [c-0123456789]",
+      "simpleUpscope: true",
       "---",
       "",
       "Why: rotate without a re-login.",

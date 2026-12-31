@@ -19,6 +19,7 @@ import {
   waveBoundaryResult,
 } from "./dispatch-boundary.js";
 import { stallStageNeeds } from "./dispatch-holds.js";
+import { awaitFollowUpCheck } from "./dispatch-follow-up-check.js";
 import {
   freshTurns,
   infraStopResult,
@@ -295,6 +296,10 @@ export async function waveEnd(
   const pm = await awaitPmTurn(state);
   if (pm.error !== undefined) return pollErrorResult(state, pm.error);
   if (pm.waited) return "continue";
+  const followUp = await awaitFollowUpCheck(state);
+  if (followUp.error !== undefined)
+    return pollErrorResult(state, followUp.error);
+  if (followUp.waited) return "continue";
   const stopped = immediateWaveStop(state, turnsUsed);
   if (stopped) return stopped;
   const draining =

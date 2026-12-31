@@ -9,6 +9,7 @@ import {
 import type { PlanCheckPack } from "./context-pack.js";
 import { openTask } from "./derive.js";
 import { boundaryTarget } from "./flow-context.js";
+import { followUpReviewBrief } from "./follow-up-review.js";
 import { type Hold, readHolds } from "./mailbox.js";
 import {
   classifyTurn,
@@ -21,6 +22,7 @@ import { ownerOnlyFault, ownerOnlyFaultStop } from "./owner-only-faults.js";
 import { checkerConcernBatch } from "./plan-check-concerns.js";
 import {
   isCompletedPlanCheck,
+  isFollowUpReviewCheck,
   planCheckNotRunReason,
 } from "./plan-check-outcome.js";
 import type {
@@ -148,6 +150,7 @@ export function planCheckVars(
     epic?: string;
     packPath?: string;
     rejectedItems?: readonly PmItemDecision[];
+    followUpReviewSlugs?: readonly string[];
   },
   plans: ReturnType<KernelRuntime["store"]["plans"]["existing"]>,
   tasks: Awaited<ReturnType<KernelRuntime["store"]["listTasks"]>>,
@@ -155,6 +158,13 @@ export function planCheckVars(
   records: readonly StepRecord[],
   holds: readonly Hold[],
 ): Record<string, string> {
+  const reviewSet = new Set(opts.followUpReviewSlugs ?? []);
+  const waiting =
+    reviewSet.size > 0
+      ? tasks
+          .filter((task) => reviewSet.has(task.slug))
+          .sort((a, b) => a.slug.localeCompare(b.slug))
+      : [];
   return {
     iteration: String(opts.iteration),
     intent_path: runtime.store.pathOf({ area: "goal", rel: "intent.md" }),
@@ -174,6 +184,7 @@ export function planCheckVars(
       opts.epic,
       opts.state,
     ).lines,
+    follow_up_reviews: followUpReviewBrief(waiting, tasks, records, opts.state),
     gate_record_path: gateRecord ?? "none recorded",
     // The caller decides whether a pack path applies: the boundary checker
     // runs before writePack, while a mid-iteration check has one on disk.
@@ -298,6 +309,10 @@ async function runPlanCheckTurn(
   const records = await runtime.store.listRecords();
   const holds = await checkHolds(runtime.store);
   const gateRecord = lastGateRecord(records, runtime.store);
+  const followUpReviewSlugs =
+    opts.followUpReviewSlugs && opts.followUpReviewSlugs.length > 0
+      ? [...opts.followUpReviewSlugs].sort()
+      : undefined;
   const result = await runWithOutageRetry(runtime, () =>
     runAgentTurn(runtime, {
       target: boundaryTarget(runtime, "plancheck"),
@@ -308,10 +323,11 @@ async function runPlanCheckTurn(
         round: opts.round,
         ...(opts.epic ? { architect: opts.epic } : {}),
         ...(opts.origin ? { planCheckOrigin: opts.origin } : {}),
+        ...(followUpReviewSlugs ? { followUpReviewSlugs } : {}),
       },
       vars: planCheckVars(
         runtime,
-        opts,
+        { ...opts, followUpReviewSlugs },
         plans,
         tasks,
         gateRecord,
@@ -334,6 +350,9 @@ async function runPlanCheckTurn(
           takenSlugs: new Set(
             Object.keys(opts.state.tasks).concat(tasks.map((t) => t.slug)),
           ),
+          ...(followUpReviewSlugs
+            ? { followUpReviewSlugs: new Set(followUpReviewSlugs) }
+            : {}),
         },
       ],
     }),
@@ -349,8 +368,10 @@ async function runPlanCheckTurn(
 /**
  * The latest plan-check turn carrying a report or `not run` result for one
  * architect scope: the goal's own check when `epic` is absent, else that
- * epic's. Newest record wins within the scope. A check that could not deliver
- * carries `not run` and its reason, so the architect reads why it did not run.
+ * epic's. Newest record wins within the scope. Background `follow-up-review`
+ * turns are excluded so they cannot displace boundary/wave-end evidence. A
+ * check that could not deliver carries `not run` and its reason, so the
+ * architect reads why it did not run.
  */
 export function latestPlanCheck(
   records: StepRecord[],
@@ -362,6 +383,7 @@ export function latestPlanCheck(
         record.step === PLAN_CHECK_STEP &&
         record.actor === "agent" &&
         record.architect === epic &&
+        !isFollowUpReviewCheck(record) &&
         isCountedRecord(record) &&
         (isCompletedPlanCheck(record) ||
           planCheckNotRunReason(record) !== undefined),
