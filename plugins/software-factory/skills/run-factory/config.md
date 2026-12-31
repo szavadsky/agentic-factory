@@ -219,13 +219,16 @@ fails pre-flight. Script steps (`checks`), built-in flow steps, and prompt-only
 specs (`planReview`, `planReturn`, `subarchitect`) take no `role`: nothing
 resolves one there.
 
+`FACTORY_PROCESS_DEFAULT` names another default process file for the run;
+tests point it at their fixture.
+
 ```yaml
 flows:
   implement-review:
     steps:
       - { id: implement, prompt: implementer, alias: implementer, schema: implement, alternates: [implementer-b] }
       - { id: qa, prompt: qa, alias: qa, qa: true, changeRequests: 2, deliverable: verdict }
-      - { id: review, prompt: reviewer, role: codereviewer, alias: reviewer, review: true, changeRequests: 2, deliverable: verdict }
+      - { id: review, prompt: reviewer, role: reviewer, alias: reviewer, review: true, changeRequests: 2, deliverable: verdict }
       - { id: resolve, prompt: resolve, alias: steward }   # merge-conflict turn only
     stopped-task-settler: { changeRequests: 2, alias: stopped-task-settler }        # rework budget for the flow's final decision; alias optionally overrides the borrowed reviewer alias
   # A step may name its own tier bounds, each overridable per alias and run limits:
@@ -353,7 +356,11 @@ hierarchy:
   `review/before-architect` and `definitions/before-architect` as in
   `review-code`. Steps run in list order, so a later prompt can critique
   an earlier file. Remove any or all review steps to leave those checks
-  to the architect.
+  to the architect. Pre-architect review steps run on the shared
+  `pre-architect-review` alias by default; each names its own role
+  (`codereviewer`, `deliveryreviewer`, and the self-improve overlay's
+  `statusreviewer`, `codebasereviewer`) which a run config can bind
+  individually via `aliases.<role>`.
 - `pm.steps` must name exactly one `derive`, which takes no turn fields; any
   other id runs one agent turn and must name `prompt` and `alias`.
 - `hierarchy.depth` is 2 (the default: one subarchitect per epic, with the live

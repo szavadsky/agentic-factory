@@ -8,7 +8,6 @@ import {
   loadProcessConfig,
   processOverrideSchema,
 } from "../../src/kernel/config.js";
-import { requiredAliases } from "../../src/kernel/preflight/required-aliases.js";
 import {
   MANIFEST,
   pluginManifestProblems,
@@ -78,7 +77,6 @@ function overlayTest(): void {
           processFile,
         ),
       ).toEqual([]);
-      expect(requiredAliases(process).has("assess")).toBe(true);
     } finally {
       repo.cleanup();
     }

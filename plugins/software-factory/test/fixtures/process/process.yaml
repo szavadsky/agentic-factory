@@ -1,4 +1,6 @@
 # Fixture process default for the prompt readers: a process of their own, independent of config/process.yaml.
+recordsGrant: [digest]
+projectType: software
 flows:
   implement-review:
     steps:
@@ -120,6 +122,23 @@ flows:
       - id: resolve
         prompt: resolve
         alias: steward
+  analysis:
+    steps:
+      - id: implement
+        prompt: implementer
+        alias: researcher
+        schema: implement
+        alternates: [implementer, reviewer]
+        unfinishedPrompt: unfinished-turn
+      - id: review
+        prompt: reviewer
+        alias: reviewer
+        review: true
+        changeRequests: 2
+        deliverable: verdict
+      - id: resolve
+        prompt: resolve
+        alias: steward
 ingestion:
   - id: branch
   - id: front
@@ -133,23 +152,65 @@ ingestion:
     deliverable: code map
     when: [bigger]
 boundary:
-  architect: { prompt: architect, alias: architect, repairPrompt: architect-repair, deliverable: "plan edit or stop decision" }
-  digest: { prompt: digest, alias: digest }
-  front: { prompt: front, alias: pm, deliverable: "class, task, and pack" }
-  intent: { prompt: intent, alias: intent, deliverable: "intent edit" }
-  packprep: { prompt: pack-preparer, alias: pack-preparer, deliverable: "pack section list" }
-  plancheck: { prompt: plan-checker, alias: plan-checker, deliverable: "plan verdict" }
-  pm: { prompt: pm, alias: pm, deliverable: "task files" }
-  steward: { prompt: steward, alias: steward, deliverable: merge resolution }
-  tester: { prompt: tester, alias: pm, deliverable: slow-tier concerns }
+  architect:
+    {
+      prompt: architect,
+      alias: architect,
+      role: architect,
+      repairPrompt: architect-repair,
+      deliverable: "plan edit or stop decision",
+    }
+  digest: { prompt: digest, alias: digest, role: digest }
+  front:
+    {
+      prompt: front,
+      alias: pm,
+      role: front,
+      deliverable: "class, task, and pack",
+    }
+  intent:
+    { prompt: intent, alias: intent, role: intent, deliverable: "intent edit" }
+  packprep:
+    {
+      prompt: pack-preparer,
+      alias: pack-preparer,
+      role: pack-preparer,
+      deliverable: "pack section list",
+    }
+  plancheck:
+    {
+      prompt: plan-checker,
+      alias: plan-checker,
+      role: plan-checker,
+      deliverable: "plan verdict",
+    }
+  pm: { prompt: pm, alias: pm, role: pm, deliverable: "task files" }
+  steward:
+    {
+      prompt: steward,
+      alias: steward,
+      role: steward,
+      deliverable: merge resolution,
+    }
+  tester:
+    { prompt: tester, alias: pm, role: tester, deliverable: slow-tier concerns }
 architecture:
   planReview: { prompt: review-architect, deliverable: "plan-review findings" }
   reviewers: [plan-reviewer]
   architectReturn: on-technical-concerns
-  planReturn: { prompt: architect-review-return, deliverable: "plan edit and marks" }
+  planReturn:
+    { prompt: architect-review-return, deliverable: "plan edit and marks" }
   flows:
     - when: [initial, concerns, iteration-done, steer, relaunch]
       steps:
+        - id: codereview
+          prompt: review-code
+          alias: architect
+          role: codereviewer
+        - id: deliveryreview
+          prompt: review-delivery
+          alias: architect
+          role: deliveryreviewer
         - id: architect
         - id: planreview
         - id: pm
@@ -157,8 +218,13 @@ pm:
   steps:
     - id: derive
 hierarchy:
-  depth: 1
-  subarchitect: { prompt: subarchitect, repairPrompt: architect-repair, deliverable: "epic plan edit or stop decision" }
+  depth: 2
+  subarchitect:
+    {
+      prompt: subarchitect,
+      repairPrompt: architect-repair,
+      deliverable: "epic plan edit or stop decision",
+    }
 taskTypeGroups:
   delivery: { useWhen: work that lands }
   knowledge: { useWhen: work that informs }
@@ -196,6 +262,13 @@ taskTypes:
     kind: development
     schema: outcome
     useWhen: a delivery that needs browser tests — implementer, a browser acceptance turn, then QA and review
+  analysis:
+    flow: analysis
+    group: knowledge
+    kind: development
+    schema: outcome
+    nogit: true
+    useWhen: compare designs or review an integrated result, optionally fixing issues
   noqa:
     flow: noqa
     group: delivery
@@ -216,6 +289,13 @@ taskTypes:
     kind: development
     schema: outcome
     useWhen: small fully understood change with one implement turn and no acceptance step
+  cicd-repair:
+    flow: implement-review
+    group: delivery
+    kind: development
+    schema: outcome
+    reserved: true
+    useWhen: kernel-authored repair of tests an unblock turn skipped; never issued by a planner
 reminders: 1
 sagaTaskCount: 20
 repairPrompt: delivery-repair

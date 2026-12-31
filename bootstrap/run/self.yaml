@@ -57,6 +57,17 @@ aliases:
         effort: xhigh
         subscription: claude
 
+  omp-only-astra-with-opus-fallback:
+    harness: omp
+    model: openai-codex/gpt-6.3-astra
+    effort: xhigh
+    subscription: codex
+    fallbacks:
+      - harness: omp
+        model: anthropic/claude-opus-5-6
+        effort: xhigh
+        subscription: claude
+
   pm: { alias: ember-omp }
   architect: { alias: opus-max-omp }
 
@@ -83,7 +94,9 @@ aliases:
   reviewer: { alias: deepseek-free }
   qa: { alias: ember-free }
 
-  codereviewer: { alias: astra-with-opus-fallback }
+  pre-architect-review: { alias: astra-with-opus-fallback }
+
+  deliveryreviewer: { alias: omp-only-astra-with-opus-fallback }
 
   plan-reviewer: { alias: astra-with-opus-fallback }
 

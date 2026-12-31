@@ -47,6 +47,13 @@ import {
 } from "./raw-run-state.js";
 import { removeAtFileEnd } from "./tmp-cleanup.js";
 
+// Tests without an explicit process config use the test-only fixture, never
+// the shipped one.
+process.env.FACTORY_PROCESS_DEFAULT = path.resolve(
+  import.meta.dir,
+  "../fixtures/process/process.yaml",
+);
+
 const runnerHeld = process.env[TESTS_GATE_RUNNER_ENV] === "1";
 delete process.env[TESTS_GATE_RUNNER_ENV];
 
