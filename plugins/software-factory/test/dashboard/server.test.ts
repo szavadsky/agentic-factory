@@ -4,23 +4,24 @@ import fs from "node:fs";
 import net from "node:net";
 import path from "node:path";
 import { dispatch } from "../../src/cli/dispatch.js";
+import { startLaunchDashboard } from "../../src/dashboard/launch.js";
+import {
+  redirectHostForBind,
+  renderRedirectHtml,
+} from "../../src/dashboard/redirect.js";
+import { startDashboardServer } from "../../src/dashboard/server.js";
 import {
   DASHBOARD_COOKIE_NAME,
   DASHBOARD_REDIRECT_REL_PATH,
   DASHBOARD_TOKEN_HEADER,
 } from "../../src/dashboard/types.js";
 import {
-  redirectHostForBind,
-  renderRedirectHtml,
-} from "../../src/dashboard/redirect.js";
-import { startLaunchDashboard } from "../../src/dashboard/launch.js";
-import { startDashboardServer } from "../../src/dashboard/server.js";
-import {
-  dashboardConfigSchema,
   DEFAULT_DASHBOARD_HOST,
   DEFAULT_DASHBOARD_PORT_MAX,
   DEFAULT_DASHBOARD_PORT_MIN,
+  dashboardConfigSchema,
 } from "../../src/kernel/config/dashboard-schema.js";
+import { SPAWN_ALLOWANCE_MS, scaledWaitMs } from "../helpers/host-latency.js";
 import { makeTmp, writeTmpFile } from "../helpers/tmp.js";
 import { freePortRange } from "./helpers.js";
 
@@ -400,6 +401,7 @@ describe("crash isolation and CLI validation", () => {
       goalDir,
       recordsDir,
       config: { host: "127.0.0.1", ...range },
+      readyTimeoutMs: SPAWN_ALLOWANCE_MS,
     });
     expect(launched?.ready).toBeDefined();
     cleanups.push(() => launched!.stop());
@@ -445,7 +447,7 @@ describe("crash isolation and CLI validation", () => {
       const result = spawnSync(
         process.execPath,
         ["-e", parentScript, goalDir, recordsDir, serverScript],
-        { encoding: "utf8", timeout: 10_000 },
+        { encoding: "utf8", timeout: scaledWaitMs(10_000) },
       );
       expect(result.error).toBeUndefined();
       expect(result.status).toBe(0);
