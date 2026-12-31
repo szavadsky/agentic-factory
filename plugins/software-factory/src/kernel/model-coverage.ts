@@ -54,7 +54,7 @@ export async function modelCoverage(
   run: Pick<RunConfig, "aliases" | "harnesses" | "priceIds">,
   opts: ModelCoverageOptions = {},
 ): Promise<ModelCoverage> {
-  let table = readCachedPriceTable(opts.priceSource);
+  let table = readCachedPriceTable(opts.priceSource, opts.offline);
   if (Object.keys(table).length === 0) {
     if (opts.offline) {
       return {

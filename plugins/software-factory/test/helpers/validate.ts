@@ -152,6 +152,8 @@ export function withTmp(
       : [];
     if (!ceilings.includes(parent)) ceilings.push(parent);
     process.env.GIT_CEILING_DIRECTORIES = ceilings.join(path.delimiter);
+    const priorPriceCache = process.env.FACTORY_PRICE_CACHE;
+    process.env.FACTORY_PRICE_CACHE = path.join(root, "openrouter-models.json");
     try {
       await fn(root);
     } finally {
@@ -159,6 +161,11 @@ export function withTmp(
         delete process.env.GIT_CEILING_DIRECTORIES;
       } else {
         process.env.GIT_CEILING_DIRECTORIES = priorCeiling;
+      }
+      if (priorPriceCache === undefined) {
+        delete process.env.FACTORY_PRICE_CACHE;
+      } else {
+        process.env.FACTORY_PRICE_CACHE = priorPriceCache;
       }
       disposeTree(root);
     }

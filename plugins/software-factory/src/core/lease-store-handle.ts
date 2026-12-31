@@ -106,7 +106,6 @@ export function buildLeaseHandle(input: {
   coveredSemaphores: readonly { scope: string; name: string }[];
   leaseFile: string | undefined;
   dbPath: string;
-  db?: Database | undefined;
   ownerPid: number;
   ownerStartTime: string | undefined;
   ownerBootId: string | undefined;
@@ -122,7 +121,6 @@ export function buildLeaseHandle(input: {
 }): Lease {
   let releasing = false;
   let released = false;
-  let bindDb = input.db;
   let heartbeatStopped: Promise<void> = Promise.resolve();
   const releaseSync = (): void => {
     if (released || releasing) return;
@@ -142,10 +140,6 @@ export function buildLeaseHandle(input: {
       heartbeatStopped = input.stopHeartbeat?.() ?? Promise.resolve();
       released = true;
     } finally {
-      if (bindDb !== undefined) {
-        bindDb.close();
-        bindDb = undefined;
-      }
       releasing = false;
     }
   };
@@ -155,15 +149,15 @@ export function buildLeaseHandle(input: {
   };
   const bindChildAt = (pid: number, extendsLifetime: boolean): void => {
     if (released || !input.ownRow || !Number.isInteger(pid) || pid <= 0) return;
-    if (bindDb === undefined) {
-      throw new Error(
-        "lease handle without a database connection cannot bind children",
-      );
-    }
     const childStartTime = input.os.processStartTime(pid);
-    withImmediateTransaction(bindDb, (tx) => {
-      insertLeaseChild(tx, input.id, pid, childStartTime, extendsLifetime);
-    });
+    const db = openLeaseDatabase(input.dbPath);
+    try {
+      withImmediateTransaction(db, (tx) => {
+        insertLeaseChild(tx, input.id, pid, childStartTime, extendsLifetime);
+      });
+    } finally {
+      db.close();
+    }
   };
   const bindChild = (pid: number): void => bindChildAt(pid, false);
   const bindCommand = (pid: number): void => bindChildAt(pid, true);
@@ -341,7 +335,6 @@ export async function finalizeAcquiredLease(input: {
     coveredSemaphores: input.covered,
     leaseFile: input.leaseFile,
     dbPath: input.dbPath,
-    db: input.ownRow ? input.db : undefined,
     ownerPid: input.ownerPid,
     ownerStartTime: input.ownerStartTime,
     ownerBootId: input.ownerBootId,
