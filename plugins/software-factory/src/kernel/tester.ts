@@ -22,10 +22,15 @@ import {
   type GateFailureIdentity,
 } from "./gate-identity-ledger.js";
 import {
-  judgeTree,
+  isAdvisoryCheck,
+  isCleanupUnresolved,
+  isInfraCheck,
+} from "./gate-predicates.js";
+import {
   judgedChecks,
   judgedReused,
   judgedReusedSource,
+  judgeTree,
 } from "./gate-tree.js";
 import { reapGateProcesses } from "./gates.js";
 import { postSteer } from "./mailbox.js";
@@ -38,6 +43,7 @@ import { slowTierOnly } from "./slow-fast.js";
 import { recordDirName } from "./store/record-identity.js";
 import { prepareTesterTree } from "./tester-tree.js";
 import { TESTER_STEP, type Tester } from "./tester-types.js";
+import { extractTimingConcerns } from "./timing-concerns.js";
 import type { Concern, Outcome } from "./types/outcome.js";
 import type {
   KernelRuntime,
@@ -46,11 +52,6 @@ import type {
   StepRecord,
 } from "./types.js";
 import { testerScratchRoot } from "./worktree.js";
-import {
-  isAdvisoryCheck,
-  isCleanupUnresolved,
-  isInfraCheck,
-} from "./gate-predicates.js";
 
 function gateResults(checks: readonly CheckResult[]): string {
   if (checks.length === 0) return "no slow gate ran";
@@ -295,6 +296,7 @@ async function runTester(
     new Map();
   let gateConcerns: ReturnType<typeof redGateConcerns> = [];
   let concernOutcome: ReturnType<typeof gateConcernOutcome> = {};
+  let markedChecks = checks;
   try {
     routedByGate = await evaluateTesterChecks(runtime.store, checks, {
       flows: runtime.configs.process.flows,
@@ -302,14 +304,19 @@ async function runTester(
       iteration: 0,
       seq: record.meta.seq,
     });
-    gateConcerns = redGateConcerns(checks, routedByGate);
+    const timing = extractTimingConcerns(checks);
+    markedChecks = timing.markedChecks;
+    gateConcerns = [
+      ...redGateConcerns(checks, routedByGate),
+      ...timing.concerns,
+    ];
     concernOutcome = gateConcernOutcome(checks, gateConcerns);
   } catch (err) {
     // A ledger/eval throw is infra, not a gate verdict: close infra and post nothing.
     await finishWithInfraError(record, err);
     return;
   }
-  const recordedChecks = withRoutedSnapshots(checks, routedByGate);
+  const recordedChecks = withRoutedSnapshots(markedChecks, routedByGate);
   const finished = await record.finish({
     ok:
       failure === undefined &&

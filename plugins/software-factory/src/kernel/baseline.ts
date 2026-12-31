@@ -1,10 +1,11 @@
 import path from "node:path";
-import { fastGates } from "./slow-fast.js";
 import type { CheckResult } from "../core/checks/types.js";
 import { isAncestor } from "../core/git/commit.js";
-import type { HostPlatform } from "../core/os/types.js";
 import { logger } from "../core/logger.js";
+import type { HostPlatform } from "../core/os/types.js";
 import type { BaselineResult } from "./baseline-types.js";
+import { fastGates } from "./slow-fast.js";
+
 export {
   BASE_GATES_NOT_RECORDED,
   baselineVerdictNote,
@@ -15,26 +16,31 @@ export {
   unrunGateLines,
   withUnrunGates,
 } from "./baseline-state.js";
-import { BASELINE_INFRA_STEP } from "./baseline-state.js";
-import { resolveBaseCommit } from "./goal-base.js";
-import { baseCheckKey, trackedBaseCheck } from "./baseline-recheck.js";
-import {
-  isAdvisoryCheck,
-  isIncompleteGateEvidence,
-  isInfraCheck,
-  isStaleGateCheck,
-} from "./gate-predicates.js";
-import { devCicdGateCatalog } from "./dev-cicd-gates.js";
-import { recordGoalGateRun } from "./gate-identity-ledger.js";
-import { resolveGates } from "./infra.js";
-import { judgedChecks, judgedGates, judgedReusedSource } from "./gate-tree.js";
+
 import { runBaseGates } from "./baseline-gates.js";
+import { baseCheckKey, trackedBaseCheck } from "./baseline-recheck.js";
 import {
   baselineScratchPath,
   commitTree,
   judgedOnPlatform,
   recordJudgedBase,
 } from "./baseline-reuse.js";
+import { BASELINE_INFRA_STEP } from "./baseline-state.js";
+import { devCicdGateCatalog } from "./dev-cicd-gates.js";
+import { recordGoalGateRun } from "./gate-identity-ledger.js";
+import {
+  isAdvisoryCheck,
+  isIncompleteGateEvidence,
+  isInfraCheck,
+  isStaleGateCheck,
+} from "./gate-predicates.js";
+import { judgedChecks, judgedGates, judgedReusedSource } from "./gate-tree.js";
+import { resolveBaseCommit } from "./goal-base.js";
+import { resolveGates } from "./infra.js";
+import {
+  extractTimingConcerns,
+  timingConcernOutcome,
+} from "./timing-concerns.js";
 import type {
   ArtifactStore,
   ConfigBundle,
@@ -149,6 +155,7 @@ async function recordInfraBase(
   repo?: string,
   platform?: HostPlatform,
 ): Promise<BaselineResult> {
+  const timing = extractTimingConcerns(checks);
   await store.appendRecord(
     {
       iteration: 0,
@@ -162,9 +169,10 @@ async function recordInfraBase(
     },
     {
       ok: false,
-      checks,
+      checks: timing.markedChecks,
       wallMs: wall.wallMs,
       ...(wall.tree !== undefined ? { tree: wall.tree } : {}),
+      ...timingConcernOutcome(timing.concerns),
     },
   );
   logger.warn(
@@ -176,7 +184,7 @@ async function recordInfraBase(
   return {
     commit: target,
     ok: false,
-    checks,
+    checks: timing.markedChecks,
     fresh: true,
     infra: true,
     ...(repo === undefined ? {} : { repo }),
@@ -193,7 +201,8 @@ async function recordBaseResult(
   repo?: string,
   platform?: HostPlatform,
 ): Promise<boolean> {
-  const ok = checks.every((c) => c.ok || isAdvisoryCheck(c));
+  const timing = extractTimingConcerns(checks);
+  const ok = timing.markedChecks.every((c) => c.ok || isAdvisoryCheck(c));
   const meta: RecordStart = {
     iteration: 0,
     step: "baseline",
@@ -206,12 +215,13 @@ async function recordBaseResult(
   };
   await store.appendRecord(meta, {
     ok,
-    checks,
+    checks: timing.markedChecks,
     wallMs: wall.wallMs,
     ...(wall.tree !== undefined ? { tree: wall.tree } : {}),
+    ...timingConcernOutcome(timing.concerns),
   });
   if (!ok) {
-    const red = checks.filter((c) => !c.ok && !isAdvisoryCheck(c));
+    const red = timing.markedChecks.filter((c) => !c.ok && !isAdvisoryCheck(c));
     logger.warn(
       [
         `[factory] ${described} is red; recorded once, continuing.`,

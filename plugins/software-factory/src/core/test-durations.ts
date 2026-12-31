@@ -402,9 +402,48 @@ function isNonNegativeFinite(value: unknown): value is number {
   return typeof value === "number" && Number.isFinite(value) && value >= 0;
 }
 
-/** Parses and validates a serialized list of e2e flow slowdown concerns. */
-export function parseTimingConcerns(raw: string): FlowSlowdownConcern[] {
-  const parsed: unknown = JSON.parse(raw);
+/**
+ * Converts one stored JSON entry into a flow slowdown concern, or
+ * `undefined` when the entry is not a valid concern.
+ */
+export function flowSlowdownConcernOf(
+  entry: unknown,
+): FlowSlowdownConcern | undefined {
+  if (!isJsonObject(entry)) {
+    return undefined;
+  }
+  const record = entry as Record<string, unknown>;
+  if (
+    typeof record.flow !== "string" ||
+    record.flow.trim() === "" ||
+    !isPositiveFinite(record.durationMs) ||
+    typeof record.hostSlowdown !== "number" ||
+    !Number.isFinite(record.hostSlowdown) ||
+    record.hostSlowdown < 1 ||
+    !isPositiveFinite(record.normalizedMs) ||
+    !isPositiveFinite(record.baselineMedianMs) ||
+    !isNonNegativeFinite(record.baselineMadMs) ||
+    !isPositiveFinite(record.thresholdMs) ||
+    typeof record.sampleCount !== "number" ||
+    !Number.isInteger(record.sampleCount) ||
+    record.sampleCount < 1
+  ) {
+    return undefined;
+  }
+  return {
+    flow: record.flow,
+    durationMs: record.durationMs,
+    hostSlowdown: record.hostSlowdown,
+    normalizedMs: record.normalizedMs,
+    baselineMedianMs: record.baselineMedianMs,
+    baselineMadMs: record.baselineMadMs,
+    thresholdMs: record.thresholdMs,
+    sampleCount: record.sampleCount,
+  };
+}
+
+/** Validates a parsed JSON value as a stored list of e2e flow slowdown concerns. */
+function storedTimingConcerns(parsed: unknown): FlowSlowdownConcern[] {
   if (!Array.isArray(parsed)) {
     throw new Error("timing concerns record must be a JSON array");
   }
@@ -413,34 +452,16 @@ export function parseTimingConcerns(raw: string): FlowSlowdownConcern[] {
     if (!isJsonObject(item)) {
       throw new Error("timing concern entry must be an object");
     }
-    const entry = item as Record<string, unknown>;
-    if (
-      typeof entry.flow !== "string" ||
-      entry.flow.trim() === "" ||
-      !isPositiveFinite(entry.durationMs) ||
-      typeof entry.hostSlowdown !== "number" ||
-      !Number.isFinite(entry.hostSlowdown) ||
-      entry.hostSlowdown < 1 ||
-      !isPositiveFinite(entry.normalizedMs) ||
-      !isPositiveFinite(entry.baselineMedianMs) ||
-      !isNonNegativeFinite(entry.baselineMadMs) ||
-      !isPositiveFinite(entry.thresholdMs) ||
-      typeof entry.sampleCount !== "number" ||
-      !Number.isInteger(entry.sampleCount) ||
-      entry.sampleCount < 1
-    ) {
+    const concern = flowSlowdownConcernOf(item);
+    if (!concern) {
       throw new Error("timing concern entry has invalid fields");
     }
-    concerns.push({
-      flow: entry.flow,
-      durationMs: entry.durationMs,
-      hostSlowdown: entry.hostSlowdown,
-      normalizedMs: entry.normalizedMs,
-      baselineMedianMs: entry.baselineMedianMs,
-      baselineMadMs: entry.baselineMadMs,
-      thresholdMs: entry.thresholdMs,
-      sampleCount: entry.sampleCount,
-    });
+    concerns.push(concern);
   }
   return concerns;
+}
+
+/** Parses and validates a serialized list of e2e flow slowdown concerns. */
+export function parseTimingConcerns(raw: string): FlowSlowdownConcern[] {
+  return storedTimingConcerns(JSON.parse(raw));
 }

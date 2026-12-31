@@ -4,7 +4,6 @@ import { errorMessage } from "../core/text.js";
 import { makeCause } from "./cause.js";
 import { newGateFailures, stampAttribution } from "./gates.js";
 import { qaReportOf } from "./qa-report.js";
-import { spikeReportRef } from "./spike-report-ref.js";
 import type { GateFlake, SpikeFinishTarget } from "./record-types.js";
 import {
   reviewConcernAt,
@@ -12,6 +11,11 @@ import {
   reviewItems,
 } from "./review-items.js";
 import { committedSpikeReport } from "./spike-report.js";
+import { spikeReportRef } from "./spike-report-ref.js";
+import {
+  extractTimingConcerns,
+  timingConcernOutcome,
+} from "./timing-concerns.js";
 import type {
   ArtifactStore,
   Cause,
@@ -121,14 +125,16 @@ export async function finishChecks(
     : 0;
   const preexisting = opts.preexisting ?? new Set<string>();
   const reused = opts.reusedFrom;
+  const timing = extractTimingConcerns(checks);
   return turn.finish({
-    ok: newGateFailures(checks, preexisting).length === 0,
-    checks: stampAttribution(checks, preexisting),
-    testRuns: reused ? 0 : checks.length,
+    ok: newGateFailures(timing.markedChecks, preexisting).length === 0,
+    checks: stampAttribution(timing.markedChecks, preexisting),
+    testRuns: reused ? 0 : timing.markedChecks.length,
     wallMs: reused ? 0 : wallMs,
     ...(reused ? { reusedFrom: reused.seq } : {}),
     ...(opts.tree !== undefined ? { tree: opts.tree } : {}),
     ...(opts.cause !== undefined ? { cause: opts.cause } : {}),
+    ...timingConcernOutcome(timing.concerns),
   });
 }
 
