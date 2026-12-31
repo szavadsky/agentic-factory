@@ -1,6 +1,6 @@
 Reassess `PL` against `IN` and the current project. Update the direction and delivery status in place.
 
-{% include 'output/architect' %}
+{% include 'architect/status' %}
 
 {% addendum %}
 

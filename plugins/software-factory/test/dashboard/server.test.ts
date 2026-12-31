@@ -21,7 +21,7 @@ import {
   DEFAULT_DASHBOARD_PORT_MIN,
   dashboardConfigSchema,
 } from "../../src/kernel/config/dashboard-schema.js";
-import { SPAWN_ALLOWANCE_MS, scaledWaitMs } from "../helpers/host-latency.js";
+import { scaledWaitMs } from "../helpers/host-latency.js";
 import { makeTmp, writeTmpFile } from "../helpers/tmp.js";
 import { freePortRange } from "./helpers.js";
 
@@ -401,7 +401,7 @@ describe("crash isolation and CLI validation", () => {
       goalDir,
       recordsDir,
       config: { host: "127.0.0.1", ...range },
-      readyTimeoutMs: SPAWN_ALLOWANCE_MS,
+      readyTimeoutMs: scaledWaitMs(5_000),
     });
     expect(launched?.ready).toBeDefined();
     cleanups.push(() => launched!.stop());

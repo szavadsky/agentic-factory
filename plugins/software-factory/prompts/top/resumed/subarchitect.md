@@ -1,6 +1,8 @@
 Recheck the assumptions in `PL` against the current project and parent plan.
 
-{% include 'output/subarchitect' %}
+{% include 'architect/epic' %}
+{% include 'rules/calibration' %}
+{% include 'architect/epic-status' %}
 
 {% addendum %}
 
