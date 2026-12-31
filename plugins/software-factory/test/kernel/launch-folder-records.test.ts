@@ -123,7 +123,7 @@ describe("launch folder records redaction", () => {
     ).toBe(true);
   });
 
-  it("names the records root in the wire and launch folder for a granted digest turn", async () => {
+  it("names the records root in the wire for a granted digest turn while placing its outcome in the launch folder", async () => {
     const { root, fake, runtime } = await setupAgentRuntime(
       "factory-launch-grant-",
     );
@@ -131,8 +131,18 @@ describe("launch folder records redaction", () => {
       ...runtime.configs,
       process: { ...runtime.configs.process, recordsGrant: ["digest"] },
     };
-    fake.script((req, ctx) => {
-      ctx.writeOutcome({ status: "done", summary: "digest granted" });
+    fake.script((req) => {
+      const file = outcomePathIn(req.prompt);
+      fs.mkdirSync(path.dirname(file), { recursive: true });
+      fs.writeFileSync(
+        file,
+        JSON.stringify({
+          status: "done",
+          summary: "digest granted",
+          concerns: [],
+          forward: [],
+        }),
+      );
       return fakeTurnResult(req);
     });
     const result = await implementTurn(runtime, root, {
@@ -147,11 +157,18 @@ describe("launch folder records redaction", () => {
       },
     });
     const wire = fake.calls[0]!.prompt;
+    const folder = folderOf(wire);
+    const folderOutcome = outcomePathIn(wire);
     expect(result.outcome?.summary).toBe("digest granted");
     expect(wire).toContain(runtime.paths.recordsRoot);
-    expect(folderFiles(folderOf(wire))["manifest.yaml"]).toContain(
-      runtime.paths.recordsRoot,
+    expect(path.dirname(folderOutcome)).toBe(
+      path.join(folder, "steps", "digest", "outcome"),
     );
+    expect(
+      Object.values(folderFiles(runtime.paths.recordsRoot)).some((content) =>
+        content.includes("digest granted"),
+      ),
+    ).toBe(true);
   });
 
   it("keeps an outcome path outside the records root unchanged while still redacting the root", async () => {
@@ -264,7 +281,11 @@ describe("recovery of a folder-delivered outcome", () => {
     outcomePath: string,
     outcome = "status: done\nsummary: mapped the checkout\nconcerns: []\nforward: []\n",
   ): void {
-    const session = launchSession(runtime, { step: "scout", outcomePath });
+    const session = launchSession(runtime, {
+      step: "scout",
+      cwd: runtime.paths.goalCheckout,
+      outcomePath,
+    });
     expect(session.outcomePath).not.toBe(outcomePath);
     fs.mkdirSync(path.dirname(session.outcomePath), { recursive: true });
     fs.writeFileSync(session.outcomePath, outcome);

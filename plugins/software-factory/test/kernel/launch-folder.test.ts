@@ -79,7 +79,7 @@ describe("launch folder identity and path", () => {
       architect: "main",
     });
     const paths = (identity: typeof architect) =>
-      launchFolderPath(runtime.paths, identity);
+      launchFolderPath(runtime.paths.goalCheckout, identity);
     expect(architect).toEqual({
       kind: "architect",
       goal: "goal",
@@ -92,7 +92,7 @@ describe("launch folder identity and path", () => {
     expect(paths(epic)).not.toBe(paths(architect));
     expect(paths(implement)).not.toBe(paths(review));
     expect(paths(implement)).toBe(
-      launchFolderPath(runtime.paths, {
+      launchFolderPath(runtime.paths.goalCheckout, {
         kind: "task",
         goal: "goal",
         slug: "a",
@@ -102,7 +102,7 @@ describe("launch folder identity and path", () => {
     const folder = paths(architect);
     expect(folder).toBe(paths(architect));
     expect(path.basename(folder)).toHaveLength(12);
-    expect(path.relative(runtime.paths.worktreeRoot, folder)).toMatch(
+    expect(path.relative(runtime.paths.goalCheckout, folder)).toMatch(
       /^\.folders[\\/]goal[\\/][0-9a-f]{12}$/,
     );
     expect(

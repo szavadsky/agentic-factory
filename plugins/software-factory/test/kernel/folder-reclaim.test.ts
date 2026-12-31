@@ -36,6 +36,10 @@ function prepareFolder(
   runtime: KernelRuntime,
   meta: { step: string; slug?: string; architect?: string },
 ): string {
+  const cwd =
+    meta.slug !== undefined
+      ? taskWorktreesRoot(runtime, meta.slug)
+      : runtime.paths.goalCheckout;
   const identity = launchIdentityFor(runtime, meta);
   const session = new LaunchFolderSession({
     runtime,
@@ -47,7 +51,7 @@ function prepareFolder(
       `00001-i1-${meta.slug ?? meta.step}-${meta.step}-r1`,
       "outcome.yaml",
     ),
-    cwd: runtime.paths.goalCheckout,
+    cwd,
     meta: {
       iteration: 1,
       round: 1,
@@ -59,7 +63,7 @@ function prepareFolder(
   session.render("Task work.\n", {
     task_path: "/g/tasks/a.md",
     plan_path: "/g/plan.md",
-    worktree: runtime.paths.goalCheckout,
+    worktree: cwd,
   });
   return session.folderPath;
 }
@@ -353,7 +357,7 @@ describe("launch folder sweep for goal-level roles and safety guards", () => {
     });
     await terminalRecord(runtime, "parked", "park");
 
-    const otherGoalFolder = launchFolderPath(runtime.paths, {
+    const otherGoalFolder = launchFolderPath(runtime.paths.goalCheckout, {
       kind: "architect",
       goal: "other-goal",
       owner: "main",
@@ -367,7 +371,10 @@ describe("launch folder sweep for goal-level roles and safety guards", () => {
       }),
     );
 
-    const goalRoot = goalLaunchFoldersDir(runtime.paths);
+    const goalRoot = goalLaunchFoldersDir(
+      runtime.paths.goalCheckout,
+      runtime.paths.goalDir,
+    );
     const corruptDir = path.join(goalRoot, "000000000000");
     fs.mkdirSync(corruptDir, { recursive: true });
     fs.writeFileSync(path.join(corruptDir, "manifest.yaml"), "{broken: [");
@@ -384,9 +391,16 @@ describe("launch folder sweep for goal-level roles and safety guards", () => {
     await writeTask(runtime, task("merged"));
     await terminalRecord(runtime, "merged", "merge");
 
-    const listed = listGoalLaunchFolders(runtime.paths).map(
-      (entry) => entry.folderPath,
-    );
+    const listed = [
+      ...listGoalLaunchFolders(
+        runtime.paths.goalCheckout,
+        runtime.paths.goalDir,
+      ),
+      ...listGoalLaunchFolders(
+        taskWorktreesRoot(runtime, "parked"),
+        runtime.paths.goalDir,
+      ),
+    ].map((entry) => entry.folderPath);
     expect(listed).toContain(architectFolder);
     expect(listed).toContain(pmFolder);
     expect(listed).toContain(parkedFolder);

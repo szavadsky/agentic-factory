@@ -171,7 +171,7 @@ async function runStallLadder(
   // The seen set learns routed steers at acceptance (see acceptStallRung),
   // so an unrouted injected steer stays queued.
   const claim = new SteerClaim([], ownsByScope, runtime.prompts, () =>
-    refreshPmClaim(runtime, scope, claim.all()),
+    refreshPmClaim(runtime, opts.cwd, scope, claim.all()),
   );
   const attempt = stallAttempt(
     runtime,

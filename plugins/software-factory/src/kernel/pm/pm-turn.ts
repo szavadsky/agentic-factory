@@ -1,10 +1,9 @@
-import path from "node:path";
 import { logger } from "../../core/logger.js";
 import { errorMessage } from "../../core/text.js";
 import type { SessionRef } from "../../harness/types.js";
 import { refreshSteerClaim } from "../acceptance/facts.js";
 import { type AgentTurnResult, runAgentTurn } from "../agent.js";
-import { launchFolderPath, launchIdentityFor } from "../agent/launch-folder.js";
+import { launchIdentityFor, launchStepDir } from "../agent/launch-folder.js";
 import { compactSession, type TurnTarget } from "../flow-context.js";
 import type { Steer } from "../mailbox.js";
 import { KERNEL_TURN_STEPS } from "../outcome.js";
@@ -109,6 +108,7 @@ export async function runPmTurn(
 /** Carries a steer injected into a live rung into that rung's self-check facts. */
 export function refreshPmClaim(
   runtime: KernelRuntime,
+  cwd: string,
   scope: PmScope,
   claim: readonly Steer[],
 ): void {
@@ -116,8 +116,5 @@ export function refreshPmClaim(
     step: "pm",
     architect: scopeEpic(scope),
   });
-  refreshSteerClaim(
-    path.join(launchFolderPath(runtime.paths, identity), "steps", "pm"),
-    claim,
-  );
+  refreshSteerClaim(launchStepDir(cwd, identity, "pm"), claim);
 }
