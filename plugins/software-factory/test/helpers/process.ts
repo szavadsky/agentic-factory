@@ -181,10 +181,10 @@ export interface NativeSleeperOptions {
  * returns its pid, which is also its group id. A POSIX `sleep` via Git Bash
  * reports an MSYS pid the Windows process table cannot observe, so this
  * uses the native executable instead. The sleeper exits on its own after
- * `lifetimeMs` (default 120_000).
+ * `lifetimeMs` (default scaled 120_000).
  */
 export function spawnNativeSleeper(options: NativeSleeperOptions = {}): number {
-  const lifetimeMs = options.lifetimeMs ?? 120_000;
+  const lifetimeMs = options.lifetimeMs ?? scaledWaitMs(120_000);
   const child = spawn(
     process.execPath,
     ["-e", `setTimeout(() => {}, ${Math.max(0, Math.floor(lifetimeMs))});`],
@@ -235,11 +235,11 @@ export function detachedCommand(command: string): string {
 
 /**
  * Shell command that starts a shell fixture that records its own native pid
- * (Git Bash winpid on Windows) and stays live for 120s.
+ * (Git Bash winpid on Windows) and stays live for a scaled 120s.
  */
 export function seamWorkerCommand(identityFile: string, cwd?: string): string {
   const prefix = cwd !== undefined ? `cd ${shellQuote(cwd)}; ` : "";
-  const inner = `${prefix}${shellNativePidCommand(identityFile)}; sleep 120`;
+  const inner = `${prefix}${shellNativePidCommand(identityFile)}; sleep ${Math.ceil(scaledWaitMs(120_000) / 1000)}`;
   return `sh -c ${shellQuote(inner)}`;
 }
 
@@ -260,7 +260,6 @@ export async function spawnOwnedLiveSeam(dir: string): Promise<OwnedLiveSeam> {
   const pid = spawnNativeSleeper({
     cwd: dir,
     env: seamEnv(seamId),
-    lifetimeMs: 120_000,
   });
   const release = trackSeamGroup(dir, pid, seamId);
   let target: OwnedProcess | undefined;
