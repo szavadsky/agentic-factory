@@ -8,7 +8,11 @@ import { commitAll } from "../core/git/commit.js";
 import { resolveLeasePriority } from "../core/lease-priority.js";
 import { errorMessage } from "../core/text.js";
 import { makeCause } from "./cause.js";
-import { nogitWithoutCommits } from "./flow-sync.js";
+import {
+  ensureTaskRepoSetup,
+  nogitWithoutCommits,
+  recordSyncSetupFailure,
+} from "./flow-sync.js";
 import { gateScratchDirs } from "./gate-command.js";
 import { judgedTaskChecks } from "./gate-tree.js";
 import type { TaskActionResult, TaskGateRun } from "./flow-types.js";
@@ -275,6 +279,13 @@ export async function finishCleanResolve(
       ),
     },
   );
+  // A clean resolve merges every repo's integration head after
+  // `openTaskWorktree`, so re-check setup in every task repo worktree before
+  // gating in case any merge updated a lockfile.
+  const setupError = await ensureTaskRepoSetup(runtime, task.slug, worktree);
+  if (setupError !== undefined) {
+    return recordSyncSetupFailure(runtime, meta, setupError);
+  }
   const gated = await runTaskGates(
     runtime,
     task,
