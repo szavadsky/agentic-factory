@@ -180,10 +180,65 @@ describe("seam row identity", () => {
         abnormal: false,
       });
       expect(killGroup.mock.calls).toEqual([]);
+      // Settled only once no marked member was left.
+      expect(next).toBe(710);
     } finally {
       processes.mockRestore();
       startTime.mockRestore();
       killGroup.mockRestore();
+    }
+  });
+
+  it("kills a marked member that joined its group after the captured one exited", async () => {
+    const fixture = tableFixture([
+      {
+        pid: 702,
+        ppid: 1,
+        pgid: 700,
+        startToken: "702",
+        seam: `${currentLaunchId()}:${newSeamId()}`,
+      },
+    ]);
+    const startTime = spyOn(hostOs(), "processStartTime").mockImplementation(
+      (pid) => `${pid}`,
+    );
+    try {
+      await endSeam({
+        seamId: newSeamId(),
+        pid: undefined,
+        roots: [],
+        captured: [{ pgid: 700, identity: { pid: 701, token: "701" } }],
+        abnormal: false,
+      });
+      expect(fixture.kills).toEqual([[700, "SIGTERM"]]);
+    } finally {
+      startTime.mockRestore();
+      fixture.restore();
+    }
+  });
+
+  it("does not signal a group whose number was reused after the snapshot read it", async () => {
+    const seam = `${currentLaunchId()}:${newSeamId()}`;
+    const fixture = tableFixture([
+      { pid: 700, ppid: 1, pgid: 700, startToken: "ours", seam },
+    ]);
+    const startTime = spyOn(hostOs(), "processStartTime").mockImplementation(
+      () => {
+        fixture.set([{ pid: 700, ppid: 1, pgid: 700, startToken: "theirs" }]);
+        return "theirs";
+      },
+    );
+    try {
+      await endSeam({
+        seamId: newSeamId(),
+        pid: undefined,
+        roots: [],
+        abnormal: false,
+      });
+      expect(fixture.kills).toEqual([]);
+    } finally {
+      startTime.mockRestore();
+      fixture.restore();
     }
   });
 });

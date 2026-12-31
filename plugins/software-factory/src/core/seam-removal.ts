@@ -77,7 +77,7 @@ function removalTargets(
       (seamId) => !seamIsLive(seamId, live),
     ),
     index,
-    { ownPgid: owner, excluded },
+    { ownPgid: owner, excluded, marked: true },
   );
   for (const [seamId] of unresolved) {
     addFreshTargets(
@@ -87,7 +87,7 @@ function removalTargets(
         seamInScope(id, seamId),
       ),
       index,
-      { ownPgid: owner, excluded },
+      { ownPgid: owner, excluded, marked: true },
     );
   }
   addCapturedProofTargets(targets, processes, index, {

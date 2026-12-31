@@ -7,6 +7,7 @@
  */
 
 import type { OsProcess } from "./os/types.js";
+import { hostOs } from "./os/index.js";
 import { parseSeamMarker } from "./seam-marker.js";
 import { liveTrackedPgids } from "./seam-registry.js";
 import { predates } from "./seam-tree.js";
@@ -17,6 +18,24 @@ const NO_REUSED_PIDS: ReadonlySet<number> = new Set();
 /** The factory's own process-group id in the snapshot, if present. */
 export function ownPgid(processes: readonly OsProcess[]): number | undefined {
   return processes.find((proc) => proc.pid === process.pid)?.pgid;
+}
+
+/**
+ * `processes` without the rows of `pgids` whose process has exited or been
+ * replaced since the snapshot read them. Taken right before a signal: a host
+ * can spend seconds on a snapshot, and a stale row must not vouch for a group
+ * whose number was reused meanwhile.
+ */
+export function currentRows(
+  processes: readonly OsProcess[] | undefined,
+  pgids: { has(pgid: number): boolean },
+): readonly OsProcess[] | undefined {
+  return processes?.filter(
+    (proc) =>
+      proc.startToken === undefined ||
+      !(pgids.has(proc.pgid) || pgids.has(proc.pid)) ||
+      hostOs().processStartTime(proc.pid) === proc.startToken,
+  );
 }
 
 /**

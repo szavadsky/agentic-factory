@@ -21,6 +21,8 @@ export interface AttemptOutput<T> {
   value: T;
   /** Calls made inside this one (a lost session retried de novo), recorded first. */
   attempts?: TurnAttempt[];
+  /** The attempt's own processes outlived it: no retry or fallback may start beside them. */
+  stillLive?: boolean;
 }
 
 export interface FallbackResult<T> {

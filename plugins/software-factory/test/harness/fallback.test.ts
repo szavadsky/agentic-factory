@@ -462,6 +462,16 @@ function runWithFallbacksPart9() {
 }
 
 function runWithFallbacksReadiness(): void {
+  it("starts nothing beside an attempt whose processes are still live", async () => {
+    let calls = 0;
+    await runWithFallbacks({
+      primary: A,
+      fallbacks: [B],
+      run: async () => ({ ...output(rate, `${++calls}`), stillLive: true }),
+    });
+    expect(calls).toBe(1);
+  });
+
   it("retries a readiness timeout on the same leg with growing pauses, then the next", async () => {
     const calls: string[] = [];
     const sleeps: number[] = [];

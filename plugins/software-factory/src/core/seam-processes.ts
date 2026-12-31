@@ -87,6 +87,7 @@ async function terminateMarked(
   addFreshTargets(targets, processes, pgids, index, {
     ownPgid: ownPgid(processes),
     excluded,
+    marked: true,
   });
   const groups = flattenTargets(targets);
   const result = await terminateCapturedGroups(groups);
@@ -275,6 +276,7 @@ function settleTargets(
   addFreshTargets(targets, processes, strays, index, {
     ownPgid: owner,
     excluded,
+    marked: true,
   });
   const protectedGroups = liveTrackedPgids();
   if (seam.pid !== undefined) protectedGroups.delete(seam.pid);

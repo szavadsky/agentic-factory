@@ -201,7 +201,7 @@ async function runModelAttempts<T>(
     attempts.push(attempt);
     onAttempt?.(attempt);
     previous = outcome;
-    if (outcome.stop.kind !== "infra") return outcome;
+    if (outcome.stop.kind !== "infra" || outcome.stillLive) return outcome;
 
     const quotaWait = quotaRetryDelay(
       outcome.stop,
@@ -270,7 +270,8 @@ export async function runWithFallbacks<T>(opts: {
       opts.onAttempt,
     );
     last = { outcome, model };
-    if (outcome.stop.kind !== "infra") return { outcome, attempts };
+    if (outcome.stop.kind !== "infra" || outcome.stillLive)
+      return { outcome, attempts };
     // Quota chose for the whole pool: no later model on the same tier chain.
     if (outcome.stop.cause === "quota") return { outcome, attempts };
   }

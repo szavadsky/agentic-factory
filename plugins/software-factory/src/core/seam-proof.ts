@@ -6,7 +6,7 @@
 
 import { hostOs } from "./os/index.js";
 import type { OsProcess } from "./os/types.js";
-import { treeGroupsFor } from "./seam-groups.js";
+import { currentRows, treeGroupsFor } from "./seam-groups.js";
 import type { CapturedGroup, CapturedGroupIdentity } from "./types.js";
 
 /** Grace between SIGTERM and SIGKILL on a reaped group. */
@@ -374,6 +374,8 @@ export function addFreshTargets(
     readonly ownPgid: number | undefined;
     readonly excluded: ReadonlySet<number>;
     readonly protectedGroups?: ReadonlySet<number>;
+    /** `pgids` were picked by seam marker, which proves a member no capture knew. */
+    readonly marked?: boolean;
   },
 ): void {
   const protectedGroups = options.protectedGroups ?? NO_GROUPS;
@@ -383,19 +385,15 @@ export function addFreshTargets(
       pgid <= 1 ||
       pgid === options.ownPgid ||
       protectedGroups.has(pgid) ||
-      options.excluded.has(pgid) ||
+      (options.excluded.has(pgid) && options.marked !== true) ||
       groupMembers(processes, pgid).length === 0
     ) {
       continue;
     }
-    const captured = index.byPgid.get(pgid);
-    if (captured !== undefined) {
-      const state = index.states.get(pgid);
-      if (state === "owned" || state === "missing")
-        addProofs(targets, captured);
-      continue;
-    }
-    fresh.push(pgid);
+    const state = index.states.get(pgid);
+    if (state === "owned" || state === "missing")
+      addProofs(targets, index.byPgid.get(pgid) ?? []);
+    else if (state === undefined || options.marked === true) fresh.push(pgid);
   }
   if (fresh.length > 0)
     addProofs(targets, captureGroupProofs(processes, fresh));
@@ -461,10 +459,16 @@ export async function terminateCapturedGroups(
   if (byPgid.size === 0) return { unproven: [] };
   const os = hostOs();
   const statesFor = (list: readonly CapturedGroup[]) => {
-    let states = indexCapturedProofs(os.processes(), list).states;
+    let states = indexCapturedProofs(
+      currentRows(os.processes(), byPgid),
+      list,
+    ).states;
     for (let retries = 2; retries > 0; retries--) {
       if (![...states.values()].includes("missing")) break;
-      states = indexCapturedProofs(os.processes(), list).states;
+      states = indexCapturedProofs(
+        currentRows(os.processes(), byPgid),
+        list,
+      ).states;
     }
     return states;
   };
