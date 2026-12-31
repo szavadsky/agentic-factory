@@ -31,6 +31,8 @@ function serverArgs(opts: DashboardLaunchOptions): string[] {
   ];
   if (opts.sessionsDir !== undefined)
     args.push("--sessions-dir", opts.sessionsDir);
+  if (opts.taskTypes !== undefined)
+    args.push("--task-types", JSON.stringify(opts.taskTypes));
   if (opts.config?.host !== undefined) args.push("--host", opts.config.host);
   if (opts.config?.portMin !== undefined)
     args.push("--port-min", String(opts.config.portMin));

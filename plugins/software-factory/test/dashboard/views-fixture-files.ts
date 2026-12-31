@@ -1,6 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import yaml from "yaml";
+import type { TaskTypeDefinition } from "../../src/kernel/types.js";
 import { writeTmpFile } from "../helpers/tmp.js";
 
 export interface DashboardFixture {
@@ -38,13 +39,16 @@ const TASK_FILES: Record<string, string> = {
 slug: alpha
 title: Alpha task
 type: development
-kind: development
 deps: [beta, m2, external-dep]
 relatedIntentSlugs: [SlugAlpha, SharedSlug]
 epic: core
 milestone: m1
 source: m1
 concerns: [c-111]
+order: 2
+replaces: [old-alpha]
+design: [Design Alpha]
+envNotes: [Node 20]
 ---
 
 # Alpha
@@ -78,8 +82,7 @@ Gamma body.
   delta: `---
 slug: delta
 title: Delta task
-type: development
-kind: spike
+type: spike
 deps: []
 epic: tools
 milestone: m2
@@ -88,6 +91,23 @@ source: m2
 
 Delta body.
 `,
+};
+
+export const FIXTURE_TASK_TYPES: Record<string, TaskTypeDefinition> = {
+  development: {
+    flow: "implement-review",
+    kind: "development",
+    schema: "outcome",
+    group: "delivery",
+    useWhen: "fixture development work",
+  },
+  spike: {
+    flow: "spike",
+    kind: "spike",
+    schema: "outcome",
+    group: "knowledge",
+    useWhen: "fixture spike work",
+  },
 };
 
 export function writeTasks(goalDir: string): void {

@@ -65,6 +65,36 @@ function TaskRelations({ task }: { task: TaskView }) {
           ))}
         </Space>
       ) : null}
+      {task.replaces && task.replaces.length > 0 ? (
+        <Space size={6} wrap>
+          <Typography.Text strong>Replaces:</Typography.Text>
+          {task.replaces.map((value) => (
+            <Tag key={value} style={{ marginInlineEnd: 0 }}>
+              {value}
+            </Tag>
+          ))}
+        </Space>
+      ) : null}
+      {task.design && task.design.length > 0 ? (
+        <Space size={6} wrap>
+          <Typography.Text strong>Design:</Typography.Text>
+          {task.design.map((value) => (
+            <Tag key={value} style={{ marginInlineEnd: 0 }}>
+              {value}
+            </Tag>
+          ))}
+        </Space>
+      ) : null}
+      {task.envNotes && task.envNotes.length > 0 ? (
+        <Space size={6} wrap>
+          <Typography.Text strong>Env notes:</Typography.Text>
+          {task.envNotes.map((value) => (
+            <Tag key={value} style={{ marginInlineEnd: 0 }}>
+              {value}
+            </Tag>
+          ))}
+        </Space>
+      ) : null}
       {task.base ? (
         <Space size={6} wrap>
           <Typography.Text strong>Base task:</Typography.Text>
@@ -97,6 +127,9 @@ function TaskMeta({ task }: { task: TaskView }) {
         ) : null}
         <Tag style={{ marginInlineEnd: 0 }}>round {task.round}</Tag>
         <Tag style={{ marginInlineEnd: 0 }}>{task.turns} turns</Tag>
+        {task.order !== undefined ? (
+          <Tag style={{ marginInlineEnd: 0 }}>order {task.order}</Tag>
+        ) : null}
         {task.advisory ? (
           <Tag color="warning" style={{ marginInlineEnd: 0 }}>
             advisory

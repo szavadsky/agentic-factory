@@ -5,6 +5,7 @@ import { DASHBOARD_TOKEN_HEADER } from "../../src/dashboard/types.js";
 export type { DashboardFixture } from "./views-fixture-files.js";
 export { makeDashboardFixture } from "./views-fixture-data.js";
 import type { DashboardFixture } from "./views-fixture-files.js";
+import { FIXTURE_TASK_TYPES } from "./views-fixture-files.js";
 
 export interface RunningFixture {
   base: string;
@@ -36,6 +37,7 @@ export async function startFixtureDashboard(
     recordsDir: fixture.recordsDir,
     sessionsDir: fixture.sessionsDir,
     config: { host: "127.0.0.1", ...range },
+    taskTypes: FIXTURE_TASK_TYPES,
   });
   return {
     handle,

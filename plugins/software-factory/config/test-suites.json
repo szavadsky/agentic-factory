@@ -424,6 +424,7 @@
         "test/dashboard/search.test.ts",
         "test/dashboard/transcript-tail.test.ts",
         "test/dashboard/views.test.ts",
+        "test/dashboard/task-facts.test.ts",
         "test/dashboard/views-overview.test.ts",
         "test/dashboard/outcome-ending.test.ts",
         "test/dashboard/status-shape.test.ts",

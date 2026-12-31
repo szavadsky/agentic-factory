@@ -140,6 +140,7 @@ export async function startDashboardServer(
     goalDir: opts.goalDir,
     recordsDir: opts.recordsDir,
     sessionsDir: opts.sessionsDir,
+    ...(opts.taskTypes === undefined ? {} : { taskTypes: opts.taskTypes }),
     token,
     assets,
     onApiRequest: opts.onApiRequest,

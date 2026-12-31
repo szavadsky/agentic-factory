@@ -1,6 +1,7 @@
 /** Public shapes and constants for the dashboard server, access guard and redirect page. */
 
 import type { DashboardConfig } from "../kernel/types/config.js";
+import type { TaskTypeDefinition } from "../kernel/types.js";
 
 export { DASHBOARD_REDIRECT_REL_PATH } from "../core/git/private-artifacts.js";
 
@@ -26,6 +27,8 @@ export interface DashboardServerOptions {
   config?: Partial<DashboardConfig>;
   /** Explicit access token; absent generates a fresh cryptographic token. */
   token?: string;
+  /** Process task types used to parse task files. */
+  taskTypes?: Record<string, TaskTypeDefinition>;
   /** Optional pre-built static asset directory override (defaults to `<packageRoot>/public`). */
   publicDir?: string;
   /** Optional source `index.html` override for in-memory checkout builds. */
@@ -44,6 +47,8 @@ export interface DashboardApiContext {
   goalDir: string;
   recordsDir: string;
   sessionsDir?: string;
+  /** Process task types used to parse task files. */
+  taskTypes?: Record<string, TaskTypeDefinition>;
   onApiRequest?: DashboardServerOptions["onApiRequest"];
 }
 
@@ -76,6 +81,8 @@ export interface DashboardLaunchOptions {
   recordsDir: string;
   sessionsDir?: string;
   config?: Partial<DashboardConfig>;
+  /** Process task types used to parse task files. */
+  taskTypes?: Record<string, TaskTypeDefinition>;
   /** Bounded wait for the child server's ready line; defaults to 5000 ms. */
   readyTimeoutMs?: number;
   /** Test seam: override the spawned server script path. */

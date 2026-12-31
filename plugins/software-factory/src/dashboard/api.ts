@@ -101,6 +101,7 @@ function routeTasks(ctx: DashboardApiContext, url: URL): Response {
         goalDir: ctx.goalDir,
         status,
         records,
+        ...(ctx.taskTypes === undefined ? {} : { taskTypes: ctx.taskTypes }),
         ...(queryOf(url) === undefined ? {} : { query: queryOf(url) }),
       }),
     );
@@ -123,6 +124,7 @@ function routeTasks(ctx: DashboardApiContext, url: URL): Response {
     goalDir: ctx.goalDir,
     status,
     records,
+    ...(ctx.taskTypes === undefined ? {} : { taskTypes: ctx.taskTypes }),
     slug,
   });
   if (detail.task === null) {
@@ -194,6 +196,7 @@ function routeGoals(ctx: DashboardApiContext, url: URL): Response {
         ...(ctx.sessionsDir === undefined
           ? {}
           : { sessionsDir: ctx.sessionsDir }),
+        ...(ctx.taskTypes === undefined ? {} : { taskTypes: ctx.taskTypes }),
       }),
     );
   }

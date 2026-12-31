@@ -10,6 +10,7 @@ export {
   recordsGoalDir,
 } from "./store/folder.js";
 export {
+  normalizeOutcome,
   outcomeRecordDir,
   recordPath,
   sealRecord,
