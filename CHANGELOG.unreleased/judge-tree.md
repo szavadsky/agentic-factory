@@ -1,0 +1,1 @@
+- Gate verdicts are reused only for the same tree and gate definition; an edited gate command runs again.

@@ -27,7 +27,7 @@ import {
 import { devCicdGateCatalog } from "./dev-cicd-gates.js";
 import { recordGoalGateRun } from "./gate-identity-ledger.js";
 import { resolveGates } from "./infra.js";
-import { judgedTree } from "./gate-tree.js";
+import { judgedChecks, judgedGates, judgedReusedSource } from "./gate-tree.js";
 import { runBaseGates } from "./baseline-gates.js";
 import {
   baselineScratchPath,
@@ -38,6 +38,7 @@ import {
 import type {
   ArtifactStore,
   ConfigBundle,
+  GateConfig,
   RecordStart,
   StepRecord,
 } from "./types.js";
@@ -105,19 +106,28 @@ function reusableBaseline(
   target: string,
   mergeFrom: string | undefined,
   repo?: string,
+  gates: readonly GateConfig[] = [],
 ): StepRecord | undefined {
   // A merge preview is a function of base too, so a record keyed by the
-  // integration commit alone may predate the base it was gated with. A record
-  // from before run roots were stored is stale, and a record whose failure
-  // identity is incomplete cannot be inherited: both are re-gated instead.
+  // integration commit alone may predate the base it was gated with; a tree
+  // whose gates are judged from other runs likewise needs a full gate match.
+  // A record from before run roots were stored is stale, and a record whose
+  // failure identity is incomplete cannot be inherited: all are re-gated.
   if (mergeFrom) return undefined;
   const found = baselineRecord(records, target, repo);
-  return found &&
+  if (
+    !found ||
     (found.checks ?? []).some(
       (check) => isStaleGateCheck(check) || isIncompleteGateEvidence(check),
     )
-    ? undefined
-    : found;
+  )
+    return undefined;
+  if (gates.length === 0) return found;
+  if (found.tree === undefined) return undefined;
+  return judgedGates(gates, [found], found.tree, { reuse: "any" }).length ===
+    gates.length
+    ? found
+    : undefined;
 }
 
 /** The wall a base-gate run occupied, stamped onto its record. */
@@ -283,7 +293,8 @@ async function runCheckBase(
       ? records
       : records.filter((r) => r.repo === undefined || r.repo === repo)
   ).filter((r) => judgedOnPlatform(r, platform));
-  const existing = reusableBaseline(scoped, target, mergeFrom, repo);
+  const gates = fastGates(resolveGates(store.goalDir, configs.repo.gates));
+  const existing = reusableBaseline(scoped, target, mergeFrom, repo, gates);
   if (existing)
     return {
       commit: target,
@@ -296,25 +307,26 @@ async function runCheckBase(
   // A merge preview's tree is built in the scratch; only a committed target
   // names a tree another run can have judged.
   const tree = mergeFrom ? undefined : await commitTree(repoRoot, target);
-  const judged =
-    tree === undefined ? undefined : judgedTree(scoped, tree, new Set());
-  if (judged && tree !== undefined) {
-    return await recordJudgedBase(
-      store,
-      target,
-      tree,
-      judged.record,
-      judged.checks,
-      repo,
-      platform,
-    );
+  if (tree !== undefined && gates.length > 0) {
+    const judged = judgedGates(gates, scoped, tree, { reuse: "any" });
+    if (judged.length === gates.length) {
+      const source = judgedReusedSource(judged)!;
+      return await recordJudgedBase(
+        store,
+        target,
+        tree,
+        source,
+        judgedChecks(judged),
+        repo,
+        platform,
+      );
+    }
   }
 
   const where = repo === undefined ? "" : ` in ${repo}`;
   const described = mergeFrom
     ? `base "${targetBranch}" at ${target.slice(0, 8)} with "${baseBranch}" merged${where}`
     : `base "${targetBranch}" at ${target.slice(0, 8)}${where}`;
-  const gates = fastGates(resolveGates(store.goalDir, configs.repo.gates));
   const dir = baselineScratchPath(
     configs,
     repoRoot,
@@ -329,9 +341,12 @@ async function runCheckBase(
     repoRoot,
     dir,
     target,
+    store,
     mergeFrom,
     platform,
     signal,
+    tree,
+    scoped,
   );
   const wall: BaselineWall = {
     startedAt,

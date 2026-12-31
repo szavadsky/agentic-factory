@@ -19,6 +19,11 @@ import { deriveForRuntime } from "./runtime-derive.js";
 import { admitAction, updateDrain } from "./dispatch-admit.js";
 import { runConcernAndAdmitPass } from "./dispatch-concerns.js";
 import { drainForPromote } from "./dispatch-boundary.js";
+import {
+  clearSupersededStepFaults,
+  releaseDueRetries,
+  waitForNextRetry,
+} from "./dispatch-infra-wait.js";
 import { waveEnd } from "./dispatch-end.js";
 import {
   answerStoredTaskSteers,
@@ -137,24 +142,37 @@ async function runAdmitPass(
   ) {
     return "continue";
   }
+  if (state.running.size > 0 && state.opts.sleep === undefined) {
+    releaseDueRetries(state);
+  }
   const settledInline = await admitWave(state, stage, read);
   if (settledInline === "continue") return "continue";
   if (state.running.size > 0) {
     // The watch's wake breaks the wait when a steer has sat long enough:
     // the next pass claims it and runs its PM turn before these end.
-    await Promise.race([
-      ...state.running.values().map((r) => r.promise),
-      watch.wake(),
-      // A tracked boundary PM turn settling re-reads the state it changed even
-      // when an earlier slot notify landed on an abandoned wait.
-      ...(state.pmTurn !== undefined ? [state.pmTurn.done] : []),
-      ...(state.slotWake !== undefined ? [state.slotWake.wait()] : []),
-      // The concern debounce wake breaks the wait the same way, so a due
-      // concern turn never waits for a running task to settle first.
-      ...(wakeMs !== undefined
-        ? [waitForBatch(wakeMs, watch, state.sleep)]
-        : []),
-    ]);
+    // A pending step-crash backoff wakes the loop the same way so a crashed
+    // slug re-enters dispatch promptly while other work runs; outage and setup
+    // faults stay at wave end.
+    const retryAbort = new AbortController();
+    const retryWait = waitForNextRetry(state, retryAbort.signal);
+    try {
+      await Promise.race([
+        ...state.running.values().map((r) => r.promise),
+        watch.wake(),
+        // A tracked boundary PM turn settling re-reads the state it changed even
+        // when an earlier slot notify landed on an abandoned wait.
+        ...(state.pmTurn !== undefined ? [state.pmTurn.done] : []),
+        ...(state.slotWake !== undefined ? [state.slotWake.wait()] : []),
+        ...(retryWait !== undefined ? [retryWait] : []),
+        // The concern debounce wake breaks the wait the same way, so a due
+        // concern turn never waits for a running task to settle first.
+        ...(wakeMs !== undefined
+          ? [waitForBatch(wakeMs, watch, state.sleep)]
+          : []),
+      ]);
+    } finally {
+      retryAbort.abort();
+    }
     return "continue";
   }
   // A terminal action settled inline: the read predates it, and a dependent
@@ -442,6 +460,7 @@ export async function runDispatch(
         return pollErrorResult(state, settledPm.error);
       }
       const read = await readLoop(state);
+      clearSupersededStepFaults(state, read.snapshot);
       if (read.snapshot.terminal) {
         const stop = await terminalStop(state, read);
         if (stop !== "continue") return stop;

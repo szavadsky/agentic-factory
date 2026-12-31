@@ -61,7 +61,7 @@ export function infraWaitRemainingMs(runtime: KernelRuntime): number {
   );
 }
 
-function chargeInfraWait(runtime: KernelRuntime, ms: number): void {
+export function chargeInfraWait(runtime: KernelRuntime, ms: number): void {
   infraWaitSpent.set(runtime, (infraWaitSpent.get(runtime) ?? 0) + ms);
 }
 

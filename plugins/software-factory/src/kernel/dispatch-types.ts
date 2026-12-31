@@ -105,6 +105,10 @@ export interface InfraFault {
   /** The backoff elapsed: the slug is dispatchable again this iteration. */
   due: boolean;
   retry: boolean;
+  /** Epoch ms when a retrying backoff becomes due while other work stays running. */
+  dueAt?: number;
+  /** Flow step whose fault this entry tracks; cleared once derive moves past it. */
+  step?: string;
 }
 
 /** Holds still in force: the goal-wide hold name and the slugs held. */

@@ -11,7 +11,11 @@ import { writeGateLedger } from "../../src/kernel/gate-identity-ledger-store.js"
 import { gateFlakeTests } from "../../src/kernel/gates.js";
 import { flakeFlipIdentities } from "../../src/kernel/infra-rerun.js";
 import { judgeGoalHead } from "../../src/kernel/integrate/goal-head.js";
-import { judgedChecks } from "../../src/kernel/integrate/merge.js";
+import {
+  gateDefinition,
+  stampGateDefinition,
+} from "../../src/kernel/gate-definition.js";
+import { judgedGates } from "../../src/kernel/gate-tree.js";
 import { mergeGateFailures } from "../../src/kernel/integrate/merge-gates.js";
 import {
   ensureTaskWorktree,
@@ -133,16 +137,28 @@ describe("incomplete evidence guards at comparison callers", () => {
 
   it("does not reuse a checked tree carrying an incomplete red tail", () => {
     const incomplete = legacyCheck("unit", "error: shared failure");
+    const gate = { id: "unit", command: "unit" };
     const record = script(1, {
       slug: "alpha",
       step: "checks",
       tree: "tree-1",
       ok: false,
-      checks: [incomplete],
+      checks: [
+        {
+          ...incomplete,
+          details: {
+            ...(incomplete.details as Record<string, unknown>),
+            gateDefinition: gateDefinition(gate),
+          },
+        },
+      ],
     });
     expect(
-      judgedChecks([record], "alpha", "tree-1", tailIdentitySet(incomplete)),
-    ).toBeUndefined();
+      judgedGates([gate], [record], "tree-1", {
+        reuse: "green",
+        preexisting: tailIdentitySet(incomplete),
+      }),
+    ).toEqual([]);
   });
 
   it("merge gate comparisons charge an incomplete red despite a matching preexisting tail", () => {
@@ -158,15 +174,19 @@ describe("incomplete evidence guards at comparison callers", () => {
       [],
     );
   });
+});
 
+describe("gate tree reuse on recorded trees", () => {
   it("goal-head does not inherit incomplete base evidence into a judged red", async () => {
     const repo = createTmpRepo();
     try {
       const root = path.join(repo.dir, ".gate-replay-test");
+      const testsGate = { id: "tests", command: "true" };
       const runtime = makeStoreRuntime(
         root,
         path.join(root, "goal"),
         path.join(root, "records"),
+        [testsGate],
       );
       await runtime.store.ensureLayout();
       runtime.paths = {
@@ -203,7 +223,12 @@ describe("incomplete evidence guards at comparison callers", () => {
         },
         {
           ok: false,
-          checks: [completeCheck("tests", "error: shared failure")],
+          checks: [
+            stampGateDefinition(
+              completeCheck("tests", "error: shared failure"),
+              gateDefinition(testsGate),
+            ),
+          ],
           tree,
         },
       );
@@ -219,7 +244,10 @@ describe("incomplete evidence guards at comparison callers", () => {
   });
 
   it("rechecks the recorded cut tree when the task branch moved past it", async () => {
-    const { repo, goal } = setupFlowRepo({ gateBaseline: true, gates: [] });
+    const { repo, goal } = setupFlowRepo({
+      gateBaseline: true,
+      gates: [{ id: "unit", command: "true" }],
+    });
     try {
       const runtime = await makeRuntime(repo, goal, {});
       const file = task("alpha");
@@ -252,7 +280,12 @@ describe("incomplete evidence guards at comparison callers", () => {
         },
         {
           ok: false,
-          checks: [completeCheck("unit", "error: partial cut red")],
+          checks: [
+            stampGateDefinition(
+              completeCheck("unit", "error: partial cut red"),
+              gateDefinition({ id: "unit", command: "true" }),
+            ),
+          ],
           tree: cutTree,
         },
       );

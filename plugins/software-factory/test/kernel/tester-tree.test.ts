@@ -3,7 +3,8 @@ import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
 import { commitTree } from "../../src/kernel/baseline-reuse.js";
-import { judgedTesterChecks } from "../../src/kernel/gate-tree.js";
+import { gateDefinition } from "../../src/kernel/gate-definition.js";
+import { judgedGates } from "../../src/kernel/gate-tree.js";
 import { scriptMeta } from "../../src/kernel/record.js";
 import { startTester } from "../../src/kernel/tester.js";
 import { prepareTesterTree } from "../../src/kernel/tester-tree.js";
@@ -86,7 +87,7 @@ describe("tester-tree", () => {
         if (has !== 0) repo.createBranch(runtime.paths.integrationBranch);
       }
       const scratch = testerScratchRoot(runtime);
-      const slowIds = new Set(["slow"]);
+      const slowGate = { id: "slow", command: "true", tier: "slow" as const };
       const first = await prepareTesterTree(runtime, scratch);
       await runtime.store.appendRecord(scriptMeta(0, "tester"), {
         ok: true,
@@ -97,14 +98,17 @@ describe("tester-tree", () => {
             summary: "green",
             output: "",
             fingerprint: "",
+            details: { gateDefinition: gateDefinition(slowGate) },
           },
         ],
         tree: first.tree,
       });
       const records = await runtime.store.listRecords();
-      expect(judgedTesterChecks(records, first.tree, slowIds)?.tree).toBe(
-        first.tree,
-      );
+      expect(
+        judgedGates([slowGate], records, first.tree, { reuse: "green" }).map(
+          (entry) => entry.tree,
+        ),
+      ).toEqual([first.tree]);
       commitOnBranch(
         projects[1]!,
         runtime.paths.integrationBranch,
@@ -116,12 +120,13 @@ describe("tester-tree", () => {
       expect(second.head).toBe(first.head);
       expect(second.tree).not.toBe(first.tree);
       expect(
-        judgedTesterChecks(
+        judgedGates(
+          [slowGate],
           await runtime.store.listRecords(),
           second.tree,
-          slowIds,
+          { reuse: "green" },
         ),
-      ).toBeUndefined();
+      ).toEqual([]);
       expect(
         projects[1]!
           .git(["rev-parse", "HEAD"], { cwd: second.dirs[1]! })

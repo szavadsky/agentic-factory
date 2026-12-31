@@ -3,8 +3,6 @@
 import fs from "node:fs";
 import type { CheckResult } from "../../core/checks/types.js";
 import { GitError, git } from "../../core/git/exec.js";
-import { newGateFailures } from "../gates.js";
-import { bySeq } from "../record-time.js";
 import { scriptMeta } from "../record.js";
 import { taskArchitect } from "../tasks.js";
 import type {
@@ -12,7 +10,6 @@ import type {
   GoalPaths,
   KernelRuntime,
   RecordEnd,
-  StepRecord,
   TaskFile,
 } from "../types.js";
 import { removeMergeScratches, repoFor } from "../worktree.js";
@@ -139,32 +136,6 @@ export async function recordMerge(
     }),
     end,
   );
-}
-
-/**
- * The last task-checks record that already judged `tree` under the current
- * inherited-failure set. Tree identity, not commit: the squash commit always
- * differs from the task tip. A gate-flake re-run that closed green counts —
- * the checks record carries the re-run result.
- */
-export function judgedChecks(
-  records: StepRecord[],
-  slug: string,
-  tree: string,
-  preexisting: ReadonlySet<string>,
-): StepRecord | undefined {
-  return records
-    .filter(
-      (r) =>
-        r.slug === slug &&
-        r.step === "checks" &&
-        r.endedAt &&
-        r.tree === tree &&
-        r.checks !== undefined &&
-        newGateFailures(r.checks, preexisting).length === 0,
-    )
-    .sort(bySeq)
-    .at(-1);
 }
 
 /** Appends optional notes to a merge failure cause's detail. */

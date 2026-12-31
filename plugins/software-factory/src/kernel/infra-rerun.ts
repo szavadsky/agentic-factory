@@ -7,8 +7,8 @@ import {
   recordGateFlips,
 } from "./gate-identity-ledger.js";
 import type { GateFailureIdentity } from "./gate-identity-ledger-types.js";
-import { gateFlakeTests, runGates } from "./gates.js";
-import { markInfraGates } from "./infra-gates.js";
+import { gateFlakeTests } from "./gates.js";
+import { judgeTree, judgedChecks } from "./gate-tree.js";
 import { appendGateFlake } from "./record.js";
 import type { KernelRuntime } from "./types.js";
 import {
@@ -50,11 +50,16 @@ export async function rerunGateSubset(
   } = {},
 ): Promise<CheckResult[]> {
   if (targets.size === 0) return checks;
-  const rerun = await runGates(runtime, cwd, {
-    only: targets,
-    leasePriority: opts.leasePriority,
-  });
-  markInfraGates(rerun);
+  const rerun = judgedChecks(
+    await judgeTree({
+      env: runtime,
+      cwd,
+      tree,
+      only: targets,
+      leasePriority: opts.leasePriority,
+      reuse: "none",
+    }),
+  );
   const fresh = new Map(rerun.map((check) => [check.name, check]));
   const flipped = checks.filter((check) => {
     const freshCheck = fresh.get(check.name);

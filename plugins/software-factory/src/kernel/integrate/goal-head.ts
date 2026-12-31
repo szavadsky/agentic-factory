@@ -8,10 +8,15 @@ import {
   preexistingWithLedger,
   recordGoalGateRun,
 } from "../gate-identity-ledger.js";
-import { judgedTree } from "../gate-tree.js";
-import { newRedChecks, reapGateProcesses, runGates } from "../gates.js";
-import { markInfraGates, recoverDiskFullChecks } from "../infra-gates.js";
-import { fastTierOnly } from "../slow-fast.js";
+import {
+  judgeTree,
+  judgedChecks,
+  judgedGates,
+  judgedReusedSource,
+} from "../gate-tree.js";
+import { newRedChecks, reapGateProcesses } from "../gates.js";
+import { recoverDiskFullChecks } from "../infra-gates.js";
+import { fastTierGates, fastTierOnly } from "../slow-fast.js";
 import { adjudicateInfraChecks } from "../infra-verdict.js";
 import { integrationExclusive } from "../integration-lock.js";
 import { MERGE_LEASE_PRIORITY } from "../next.js";
@@ -42,6 +47,7 @@ async function runGoalHeadScratchChecks(
   head: string,
   tree: string,
   preexisting: ReadonlySet<string>,
+  records: readonly StepRecord[],
 ): Promise<GoalHeadJudgement | undefined> {
   const scratch = await resetMergeScratch(runtime, head);
   try {
@@ -61,28 +67,39 @@ async function runGoalHeadScratchChecks(
       scriptMeta(iteration, GOAL_HEAD_STEP),
     );
     try {
-      let checks = await runGates(runtime, scratch, {
-        ...fastTierOnly(runtime),
-        leasePriority: MERGE_LEASE_PRIORITY,
-      });
-      markInfraGates(checks);
+      let checks = judgedChecks(
+        await judgeTree({
+          env: runtime,
+          cwd: scratch,
+          tree,
+          ...fastTierOnly(runtime),
+          reuse: "any",
+          records,
+          leasePriority: MERGE_LEASE_PRIORITY,
+        }),
+      );
       const recovered = await recoverDiskFullChecks(
         runtime,
         scratch,
         checks,
-        (targets) =>
-          runGates(runtime, scratch, {
-            ...fastTierOnly(runtime),
-            only: targets,
-            leasePriority: MERGE_LEASE_PRIORITY,
-          }),
+        async (targets) =>
+          judgedChecks(
+            await judgeTree({
+              env: runtime,
+              cwd: scratch,
+              tree,
+              only: targets,
+              reuse: "none",
+              leasePriority: MERGE_LEASE_PRIORITY,
+            }),
+          ),
       );
       checks = recovered.checks;
       if (recovered.ownerOnly) {
         const record = await finishChecks(turn, checks, { preexisting, tree });
         return { record, red: [] };
       }
-      const judgedChecks = await adjudicateInfraChecks(
+      const adjudicated = await adjudicateInfraChecks(
         runtime,
         iteration,
         "goal-head",
@@ -91,9 +108,9 @@ async function runGoalHeadScratchChecks(
         preexisting,
         { lock: false, leasePriority: MERGE_LEASE_PRIORITY },
       );
-      checks = judgedChecks.checks;
+      checks = adjudicated.checks;
       const record = await finishChecks(turn, checks, { preexisting, tree });
-      if (!judgedChecks.infra && !judgedChecks.cancelled) {
+      if (!adjudicated.infra && !adjudicated.cancelled) {
         await recordGoalGateRun(runtime.store, checks, {
           source: "goal-head",
           seq: record.seq,
@@ -129,14 +146,24 @@ export async function judgeGoalHead(
       gateCatalog: devCicdGateCatalog(runtime),
     },
   );
-  const judged = judgedTree(records, tree, preexisting);
-  if (judged)
-    return {
-      record: judged.record,
-      red: newRedChecks(judged.checks, preexisting),
-    };
+  const gates = fastTierGates(runtime);
+  if (gates.length > 0) {
+    const judged = judgedGates(gates, records, tree, { reuse: "any" });
+    if (judged.length === gates.length)
+      return {
+        record: judgedReusedSource(judged)!,
+        red: newRedChecks(judgedChecks(judged), preexisting),
+      };
+  }
 
   return integrationExclusive(runtime, () =>
-    runGoalHeadScratchChecks(runtime, iteration, head, tree, preexisting),
+    runGoalHeadScratchChecks(
+      runtime,
+      iteration,
+      head,
+      tree,
+      preexisting,
+      records,
+    ),
   );
 }

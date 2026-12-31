@@ -11,14 +11,14 @@ import { loadConfigs, repoTarget, toLimits } from "./config.js";
 import { reloadConfigsIfChanged } from "./config-reload.js";
 import { latchFailedTier, resolveTurn } from "./flow-context.js";
 import type { TurnTarget } from "./flow-types.js";
-import { newGateFailures, runGates } from "./gates.js";
+import { judgeTree, judgedChecks } from "./gate-tree.js";
+import { newGateFailures } from "./gates.js";
 import { clearHostEpoch } from "./infra-fingerprint.js";
 import type { HostFaultVerdict } from "./infra-fingerprint-types.js";
 import {
   clearInfraStamps,
   infraStopCause,
   infraStopDetails,
-  markInfraGates,
 } from "./infra-gates.js";
 import type {
   ApplyOptions,
@@ -128,11 +128,15 @@ async function retryAfterFix(opts: ApplyOptions): Promise<HandlingResult> {
       },
     };
   }
-  const fresh = await runGates(opts.runtime, opts.worktree, {
-    only: names,
-    leasePriority: opts.leasePriority,
-  });
-  markInfraGates(fresh);
+  const fresh = judgedChecks(
+    await judgeTree({
+      env: opts.runtime,
+      cwd: opts.worktree,
+      only: names,
+      leasePriority: opts.leasePriority,
+      reuse: "none",
+    }),
+  );
   const byName = new Map(fresh.map((check) => [check.name, check]));
   const checks = opts.checks.flatMap((check) => {
     if (!names.has(check.name)) return [check];
