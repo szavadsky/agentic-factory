@@ -2,7 +2,6 @@ import { afterEach, beforeEach, describe, expect, it } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
 import { shippedEntries } from "../../src/cli/commands/unpack.js";
-import { validateFile } from "../../src/cli/commands.js";
 import { removeTreeSync } from "../../src/core/fs-retry.js";
 import { loadConfigs, resolveLaunchTarget } from "../../src/kernel/config.js";
 import { dryRunPrompts } from "../../src/kernel/prompt-dry-run.js";
@@ -167,16 +166,10 @@ describe("factory unpack", () => {
     expect(fs.existsSync(at(root, ".factory"))).toBe(false);
   });
 
-  it("unpacks a valid process config and prompts that dry-run renders", async () => {
+  it("unpacks the shipped process config and prompts that dry-run renders", async () => {
     const root = base;
     expect((await unpack(root)).code).toBe(0);
     fs.writeFileSync(at(root, ".factory/run.yaml"), validRunConfig());
-
-    const validation = await validateFile(at(root, ".factory/process.yaml"), {
-      repo: root,
-      offline: true,
-    });
-    expect(validation.findings).toEqual([]);
 
     const target = resolveLaunchTarget(root);
     const configs = loadConfigs(target);

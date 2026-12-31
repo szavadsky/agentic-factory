@@ -264,9 +264,11 @@ export function configFilePaths(
   const target = asLaunchTarget(targetOrRoot);
   return {
     repo: path.join(target.configDir, "repo.yaml"),
-    processDefault: opts.processDefaultPath
-      ? path.resolve(opts.processDefaultPath)
-      : path.join(packageRoot, "config", "process.yaml"),
+    processDefault: path.resolve(
+      opts.processDefaultPath ||
+        globalThis.process.env.FACTORY_PROCESS_DEFAULT ||
+        path.join(packageRoot, "config", "process.yaml"),
+    ),
     processOverride: path.join(target.configDir, "process.yaml"),
     run: path.resolve(
       opts.runConfigPath ??
