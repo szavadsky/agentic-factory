@@ -156,3 +156,34 @@ describe("nested test sweep ownership", () => {
     }
   });
 });
+
+describe("seam row identity", () => {
+  it("proves groups by the identity their row carries while members keep exiting", async () => {
+    const seam = `${currentLaunchId()}:${newSeamId()}`;
+    // Every snapshot lists a member that is gone before anything else can be
+    // read about it, as when a process chain unwinds on a busy host.
+    let next = 700;
+    const processes = spyOn(hostOs(), "processes").mockImplementation(() => {
+      if (next >= 710) return [];
+      next += 1;
+      return [{ pid: next, ppid: 1, pgid: 700, startToken: `${next}`, seam }];
+    });
+    const startTime = spyOn(hostOs(), "processStartTime").mockReturnValue(
+      undefined,
+    );
+    const killGroup = spyOn(hostOs(), "killGroup").mockImplementation(() => {});
+    try {
+      await endSeam({
+        seamId: newSeamId(),
+        pid: undefined,
+        roots: [],
+        abnormal: false,
+      });
+      expect(killGroup.mock.calls).toEqual([]);
+    } finally {
+      processes.mockRestore();
+      startTime.mockRestore();
+      killGroup.mockRestore();
+    }
+  });
+});

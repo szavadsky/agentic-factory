@@ -16,6 +16,12 @@ export interface OsProcess {
   pgid: number;
   /** The creation instant in epoch ms when the host reports it; Windows reads it from the native table. */
   startedAt?: number;
+  /**
+   * The opaque start identity `processStartTime` reports for this pid, read
+   * together with the row so an exit in between cannot separate them. POSIX
+   * hosts set it; absent when the host reports `startedAt` instead.
+   */
+  startToken?: string;
   /** Lowercase executable base name when the host reports it; Windows reads it from the native table. */
   name?: string;
   cwd?: string;

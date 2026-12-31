@@ -1,0 +1,1 @@
+A finished agent turn keeps its result when leftover processes cannot be verified as cleaned up: the factory logs what blocked the cleanup, retries it at the next sweep, and no longer ends the launch. On Linux and macOS a process that exits mid-check no longer makes the cleanup look unproven.

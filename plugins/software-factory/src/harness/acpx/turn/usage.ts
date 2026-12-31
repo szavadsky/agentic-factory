@@ -56,7 +56,6 @@ export async function runAcpxCommand(
     seam,
     route: activeRoute,
   });
-  if (result.settlementError) throw result.settlementError;
   return {
     summary: parser.result(),
     code: result.code,

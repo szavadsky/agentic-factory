@@ -162,3 +162,42 @@ describe("macOS available memory", () => {
     expect(count).toBe(2);
   });
 });
+
+describe("macOS start time", () => {
+  it("reads lstart from ps and nothing for a missing process or a failing ps", () => {
+    const calls: string[][] = [];
+    const os = darwinOs(
+      primitives({
+        exec: (_exe, args) => {
+          calls.push([...args]);
+          if (args.at(-1) === "42") return "Thu Dec  3 10:00:01 2026\n";
+          if (args.at(-1) === "43") return "";
+          throw new Error("ps failed");
+        },
+      }),
+    );
+    expect(os.processStartTime(42)).toBe("Thu Dec  3 10:00:01 2026");
+    expect(os.processStartTime(43)).toBeUndefined();
+    expect(os.processStartTime(44)).toBeUndefined();
+    expect(calls[0]?.slice(0, 2)).toEqual(["TZ=UTC", "LC_ALL=C"]);
+    expect(calls[0]?.slice(-4)).toEqual(["-o", "lstart=", "-p", "42"]);
+  });
+
+  it("reads kern.bootsessionuuid via sysctl and returns undefined on failure", () => {
+    const ok = darwinOs(
+      primitives({
+        exec: (exe, args) => {
+          if (
+            exe === "/usr/sbin/sysctl" &&
+            args[1] === "kern.bootsessionuuid"
+          ) {
+            return "UUID-1234\n";
+          }
+          return "";
+        },
+      }),
+    );
+    expect(ok.bootId()).toBe("UUID-1234");
+    expect(darwinOs(primitives()).bootId()).toBeUndefined();
+  });
+});

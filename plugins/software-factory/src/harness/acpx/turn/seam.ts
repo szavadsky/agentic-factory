@@ -1,8 +1,10 @@
 /** One seam shared by every spawn of an acpx turn attempt or probe. */
 
+import { logger } from "../../../core/logger.js";
 import { seamJobOwned } from "../../../core/seam-job.js";
 import { newSeamId } from "../../../core/seam-marker.js";
 import { endSeam, trackSeamGroup } from "../../../core/seam-processes.js";
+import { errorMessage } from "../../../core/text.js";
 import type { CapturedGroup, SeamRoot } from "../../../core/types.js";
 
 /**
@@ -94,17 +96,15 @@ export class AcpxSeam {
 }
 
 /**
- * Ends the seam once and returns its failure instead of warning: the turn
- * result carries an unclean settlement to the kernel as infra, beside whatever
- * the turn produced. `undefined` means a verified settlement.
+ * Ends the seam once. Cleanup never changes what the turn decided: a failed
+ * settlement is logged with what blocked it, and the later sweeps of this
+ * launch (every seam end, and the removal of the worktree) take up what is
+ * left.
  */
-export async function settleAcpxSeam(
-  seam: AcpxSeam,
-): Promise<Error | undefined> {
+export async function settleAcpxSeam(seam: AcpxSeam): Promise<void> {
   try {
     await seam.end();
-    return undefined;
   } catch (error) {
-    return error instanceof Error ? error : new Error(String(error));
+    logger.warn(`[factory] ${errorMessage(error)}; a later sweep retries it`);
   }
 }

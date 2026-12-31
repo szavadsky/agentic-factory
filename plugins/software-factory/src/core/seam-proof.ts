@@ -48,7 +48,7 @@ function memberIdentity(
 ): CapturedGroupIdentity | undefined {
   if (member.startedAt !== undefined)
     return { pid: member.pid, startedAt: member.startedAt };
-  const token = readToken(member.pid);
+  const token = member.startToken ?? readToken(member.pid);
   return token === undefined ? undefined : { pid: member.pid, token };
 }
 
@@ -187,9 +187,11 @@ export function mergeCapturedProofs(
 }
 
 function memberToken(
-  pid: number,
+  member: OsProcess,
   tokens: Map<number, string | undefined>,
 ): string | undefined {
+  if (member.startToken !== undefined) return member.startToken;
+  const { pid } = member;
   if (!tokens.has(pid)) tokens.set(pid, hostOs().processStartTime(pid));
   return tokens.get(pid);
 }
@@ -218,7 +220,7 @@ function identityProof(
     return { matched: false, sawProof, partial: false };
   }
   if (anchor !== undefined) {
-    const token = memberToken(anchor.pid, tokens);
+    const token = memberToken(anchor, tokens);
     if (token === undefined) {
       return { matched: false, sawProof: false, partial: true };
     }
@@ -229,7 +231,7 @@ function identityProof(
   }
   let sawProof = false;
   for (const member of members) {
-    if (memberToken(member.pid, tokens) !== undefined) sawProof = true;
+    if (memberToken(member, tokens) !== undefined) sawProof = true;
   }
   return { matched: false, sawProof, partial: false };
 }
@@ -448,15 +450,15 @@ export function addCapturedProofTargets(
  * Sends SIGTERM then SIGKILL to captured groups, reproving every group's
  * snapshot identity against a fresh observation before each signal. A group
  * that is absent or replaced is skipped; a live group whose ownership cannot
- * be proved is left alone and reported unresolved. A snapshot where a group
+ * be proved is left alone and reported unproven. A snapshot where a group
  * is `missing` is retried, so a process that exited between the table read and
  * a start-token read is re-observed as `absent` instead of unresolved.
  */
 export async function terminateCapturedGroups(
   groups: readonly CapturedGroup[],
-): Promise<{ readonly unresolved: boolean }> {
+): Promise<{ readonly unproven: readonly number[] }> {
   const byPgid = proofsByPgid(groups);
-  if (byPgid.size === 0) return { unresolved: false };
+  if (byPgid.size === 0) return { unproven: [] };
   const os = hostOs();
   const statesFor = (list: readonly CapturedGroup[]) => {
     let states = indexCapturedProofs(os.processes(), list).states;
@@ -466,13 +468,13 @@ export async function terminateCapturedGroups(
     }
     return states;
   };
-  let unresolved = false;
+  const unproven = new Set<number>();
   const signalled: number[] = [];
   for (const [pgid, state] of statesFor(groups)) {
-    if (state === "missing") unresolved = true;
+    if (state === "missing") unproven.add(pgid);
     if (state === "owned" && os.isGroupAlive(pgid)) signalled.push(pgid);
   }
-  if (signalled.length === 0) return { unresolved };
+  if (signalled.length === 0) return { unproven: [...unproven] };
   for (const pgid of signalled) os.killGroup(pgid, "SIGTERM");
   const deadline = Date.now() + REAP_GRACE_MS;
   while (
@@ -483,10 +485,10 @@ export async function terminateCapturedGroups(
   }
   const signalledProofs = signalled.flatMap((pgid) => byPgid.get(pgid) ?? []);
   for (const [pgid, state] of statesFor(signalledProofs)) {
-    if (state === "missing") unresolved = true;
+    if (state === "missing") unproven.add(pgid);
     if (state === "owned" && os.isGroupAlive(pgid)) {
       os.killGroup(pgid, "SIGKILL");
     }
   }
-  return { unresolved };
+  return { unproven: [...unproven] };
 }

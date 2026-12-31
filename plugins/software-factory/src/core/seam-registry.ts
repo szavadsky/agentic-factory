@@ -12,26 +12,41 @@ import type { CapturedGroup, SeamEntry } from "./types.js";
 const activeSeams = new Set<SeamEntry>();
 
 /**
- * A settlement read could not verify the process table. Tracking is already
- * released when this surfaces, and no group was killed from the failed read:
- * the named seam's cleanup is unresolved, not clean.
+ * A seam's cleanup could not be verified. Tracking is already released when
+ * this surfaces, and no group was killed without proof: the named seam's
+ * cleanup is unresolved, not clean. `blockers` say what stopped it.
  */
 export class SeamCleanupUnresolvedError extends Error {
   constructor(
     readonly seamId: string,
     readonly dir: string | undefined,
-    readonly reason?: Error,
+    blockers: readonly string[],
   ) {
     super(
       `seam cleanup unresolved for seam ${seamId}` +
         (dir === undefined ? "" : ` under ${dir}`) +
-        `: process table unavailable or ownership unproven; no unproven group was signalled` +
-        (reason === undefined
-          ? ""
-          : `; seam job cleanup failed: ${reason.message}`),
+        `: ${blockers.join("; ")}`,
     );
     this.name = "SeamCleanupUnresolvedError";
   }
+}
+
+/** The blocker when the host reports no process table. */
+export const TABLE_UNAVAILABLE = "process table unavailable";
+
+/** The blocker for live groups no identity proves; none of them was signalled. */
+export function unprovenBlocker(pgids: Iterable<number>): string {
+  return `ownership unproven for process groups ${[...pgids].join(", ")}, left unsignalled`;
+}
+
+/** The blocker for groups still in the table when the settle bound passed. */
+export function survivorBlocker(pgids: Iterable<number>, ms: number): string {
+  return `process groups ${[...new Set(pgids)].join(", ")} still alive after ${ms} ms`;
+}
+
+/** The blocker for a seam job that did not end. */
+export function jobBlocker(failure: Error): string {
+  return `seam job cleanup failed: ${failure.message}`;
 }
 
 /**

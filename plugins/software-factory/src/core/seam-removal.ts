@@ -23,11 +23,15 @@ import { JOB_DRAIN_MS, terminateSeamJob } from "./seam-job.js";
 import {
   dirKey,
   forgetUnresolved,
+  jobBlocker,
   liveSeamIds,
   liveTrackedPgids,
   recordUnresolved,
   SeamCleanupUnresolvedError,
+  survivorBlocker,
+  TABLE_UNAVAILABLE,
   takeTrackedUnder,
+  unprovenBlocker,
   unresolvedForDir,
 } from "./seam-registry.js";
 import type { CapturedGroup } from "./types.js";
@@ -162,16 +166,27 @@ async function terminateRemovedJobs(
   return failure;
 }
 
-/** Records the removal unresolved and throws with any job drain failure. */
+/** `blocker` plus the failure of the removed seams' jobs, which end regardless. */
+async function withJobBlocker(
+  blocker: string,
+  seamIds: readonly string[],
+): Promise<string[]> {
+  const jobFailure = await terminateRemovedJobs(seamIds);
+  return jobFailure === undefined
+    ? [blocker]
+    : [blocker, jobBlocker(jobFailure)];
+}
+
+/** Records the removal unresolved and throws with what blocked it. */
 function throwUnresolvedRemoval(
   removed: ReturnType<typeof takeTrackedUnder>,
   key: string,
   seamId: string,
   captured: readonly CapturedGroup[],
-  jobFailure: Error | undefined,
+  blockers: readonly string[],
 ): never {
   recordUnresolved(removed, key, captured);
-  throw new SeamCleanupUnresolvedError(seamId, key, jobFailure);
+  throw new SeamCleanupUnresolvedError(seamId, key, blockers);
 }
 
 /** Drains removed seams' jobs for a clean snapshot, or stays unresolved. */
@@ -184,7 +199,9 @@ async function drainRemovedJobs(
 ): Promise<void> {
   const jobFailure = await terminateRemovedJobs(seamIds);
   if (jobFailure !== undefined) {
-    throwUnresolvedRemoval(removed, key, seamId, captured, jobFailure);
+    throwUnresolvedRemoval(removed, key, seamId, captured, [
+      jobBlocker(jobFailure),
+    ]);
   }
 }
 
@@ -210,9 +227,12 @@ async function settleCleanSnapshot(
   for (const [id] of unresolved) {
     if (!blocked.has(id)) forgetUnresolved(id);
   }
-  const blockedId = unresolved.find(([id]) => blocked.has(id))?.[0];
-  if (blockedId !== undefined) {
-    throw new SeamCleanupUnresolvedError(blockedId, key);
+  const blockedRecord = unresolved.find(([id]) => blocked.has(id));
+  if (blockedRecord !== undefined) {
+    const [blockedId, { pgid }] = blockedRecord;
+    throw new SeamCleanupUnresolvedError(blockedId, key, [
+      unprovenBlocker(pgid === undefined ? [] : [pgid]),
+    ]);
   }
 }
 
@@ -274,7 +294,7 @@ export async function reapGateProcesses(
         key,
         seamId,
         anchored ?? storedProofs,
-        await terminateRemovedJobs(seamIds),
+        await withJobBlocker(TABLE_UNAVAILABLE, seamIds),
       );
     }
     let currentAnchored = anchored;
@@ -303,17 +323,23 @@ export async function reapGateProcesses(
         key,
         seamId,
         currentAnchored,
-        await terminateRemovedJobs(seamIds),
+        await withJobBlocker(
+          survivorBlocker(
+            targets.map((group) => group.pgid),
+            REAP_SETTLE_MS,
+          ),
+          seamIds,
+        ),
       );
     }
     const result = await terminateCapturedGroups(targets);
-    if (result.unresolved) {
+    if (result.unproven.length > 0) {
       throwUnresolvedRemoval(
         removed,
         key,
         seamId,
         currentAnchored,
-        await terminateRemovedJobs(seamIds),
+        await withJobBlocker(unprovenBlocker(result.unproven), seamIds),
       );
     }
   }
