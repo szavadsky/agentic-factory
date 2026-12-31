@@ -11,6 +11,7 @@ import {
 } from "../../src/core/launch-ledger.js";
 import { hostOs } from "../../src/core/os/index.js";
 import type { OsProcess } from "../../src/core/os/types.js";
+import { scaledWaitMs } from "../helpers/host-latency.js";
 import { killPids, spawnSleepGroup, waitDead } from "../helpers/process.js";
 import { makeTmp } from "../helpers/tmp.js";
 
@@ -93,7 +94,7 @@ afterEach(() => {
 
 /** Waits until the host reports `pid`'s opaque start token. */
 async function waitForStartToken(pid: number): Promise<string> {
-  const deadline = Date.now() + 5_000;
+  const deadline = Date.now() + scaledWaitMs(5_000);
   while (Date.now() < deadline) {
     const token = hostOs().processStartTime(pid);
     if (token !== undefined) return token;
