@@ -251,8 +251,8 @@ function newLayoutDeliveryStatus(): void {
       expect(known.code).toBe(0);
       expect(known.out).toContain(": valid");
 
-      // Strict delivery validation rejects retired fields like intentStatus
-      // on an architect outcome; record reads and derive remain tolerant.
+      // Retired fields like intentStatus on an architect outcome are dropped
+      // with an advisory; the outcome itself stays valid.
       const historic = await runValidate(
         writeFile(
           root,
@@ -260,8 +260,8 @@ function newLayoutDeliveryStatus(): void {
           "status: done\nsummary: planned\ndecision: continue\nintentStatus:\n  - slug: Ghost\n    status: works\n",
         ),
       );
-      expect(historic.code).toBe(1);
-      expect(historic.err).toContain("intentStatus");
+      expect(historic.code).toBe(0);
+      expect(`${historic.out}${historic.err}`).toContain("intentStatus");
 
       writeFile(
         root,
