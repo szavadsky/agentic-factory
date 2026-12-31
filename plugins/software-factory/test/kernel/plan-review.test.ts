@@ -23,6 +23,8 @@ import { promptWithFolder } from "./launch-folder-helpers.js";
 import {
   ALIASES,
   FINDINGS,
+  PLAN_REVIEW_FLOW,
+  installReviewInputs,
   planReviewBy,
   reviewed,
 } from "./plan-review-fixtures.js";
@@ -262,12 +264,6 @@ function scriptArchitectureFlowTurns(
   });
   harness.script(
     (req, ctx) => {
-      expect(promptWithFolder(req)).toContain("## Bounds");
-      expect(promptWithFolder(req)).toContain("## Plan format");
-      expect(promptWithFolder(req)).toContain("## Turn order");
-      expect(promptWithFolder(req)).toContain("planReview:");
-      expect(promptWithFolder(req)).toContain("planNotes:");
-      expect(promptWithFolder(req)).not.toContain("verdict:");
       ctx.writeOutcome(reviewed("reviewed", FINDINGS));
       return fakeTurnResult(req);
     },
@@ -303,8 +299,12 @@ function scriptArchitectureFlowTurns(
 
 function registerArchitectureFlowPart1(): void {
   it("runs one return on technical findings before the PM and records its marks", async () => {
-    const { repo, goal } = setupFlowRepo({ aliases: ALIASES });
+    const { repo, goal } = setupFlowRepo({
+      aliases: ALIASES,
+      process: { architecture: { flows: [PLAN_REVIEW_FLOW] } },
+    });
     try {
+      installReviewInputs(repo);
       const harness = new FakeHarness({ id: "fake" });
       const runtime = await makeRuntime(repo, goal, { fake: harness });
       const planPath = path.join(runtime.store.goalDir, "plan.md");
@@ -326,7 +326,6 @@ function registerArchitectureFlowPart1(): void {
       ]);
       expect(returnPrompt).toContain("1. plan.md:12 —");
       expect(returnPrompt).toContain("2. plan.md:40 —");
-      expect(returnPrompt).toMatch(/Mark all FC findings[\s\S]*`FC` = `2`/);
       const records = await runtime.store.listRecords();
       const returned = records.find(
         (record) => record.step === PLAN_RETURN_STEP,
@@ -468,6 +467,7 @@ function registerArchitectureFlowPart3(): void {
       },
     });
     try {
+      installReviewInputs(repo);
       const harness = new FakeHarness({ id: "fake" });
       const runtime = await makeRuntime(repo, goal, { fake: harness });
       const planPath = path.join(runtime.store.goalDir, "plan.md");

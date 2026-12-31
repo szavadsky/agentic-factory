@@ -9,8 +9,6 @@ import {
   processOverrideSchema,
 } from "../../src/kernel/config.js";
 import { requiredAliases } from "../../src/kernel/preflight/required-aliases.js";
-import { architectureFlowForReason } from "../../src/kernel/architect-flow.js";
-import type { ArchitectureFlow } from "../../src/kernel/types.js";
 import {
   MANIFEST,
   pluginManifestProblems,
@@ -22,10 +20,6 @@ import {
   runInstallLines,
 } from "./self-improve-install.js";
 import { fixturePlugin } from "./self-improve-launch.js";
-
-function stepIds(flow: ArchitectureFlow): string[] {
-  return flow.steps.map((step) => step.id);
-}
 
 function installTest(): void {
   it("installs as a plugin manifest that leaves the flow to its skill", () => {
@@ -65,7 +59,7 @@ function installTest(): void {
   });
 }
 
-/** The overlay is valid, every step's prompt resolves, and the reasons differ. */
+/** The overlay is valid, every step's prompt resolves. */
 function overlayTest(): void {
   it("ships a process overlay whose flows validate and resolve", () => {
     const repo = createTmpRepo();
@@ -85,44 +79,6 @@ function overlayTest(): void {
         ),
       ).toEqual([]);
       expect(requiredAliases(process).has("assess")).toBe(true);
-      const evenAssess = architectureFlowForReason(
-        process,
-        "iteration-done",
-        2,
-      ).steps.find((step) => step.id === "assess");
-      expect(evenAssess).toMatchObject({ preparesPack: true });
-      expect(stepIds(architectureFlowForReason(process, "initial", 1))).toEqual(
-        ["architect", "planreview", "pm"],
-      );
-      for (const reason of [
-        "concerns",
-        "iteration-done",
-        "steer",
-        "relaunch",
-      ] as const) {
-        expect(stepIds(architectureFlowForReason(process, reason, 2))).toEqual([
-          "assess",
-          "architect",
-          "codereview",
-          "planreview",
-          "pm",
-        ]);
-        const odd = architectureFlowForReason(process, reason, 3);
-        expect(stepIds(odd)).toEqual([
-          "assess",
-          "statusreview",
-          "codebasereview",
-          "architect",
-          "planreview",
-          "pm",
-        ]);
-        expect(
-          odd.steps.find((step) => step.id === "statusreview"),
-        ).toMatchObject({ prompt: "status-review", alias: "architect" });
-        expect(
-          odd.steps.find((step) => step.id === "codebasereview"),
-        ).toMatchObject({ prompt: "codebase-review", alias: "architect" });
-      }
     } finally {
       repo.cleanup();
     }

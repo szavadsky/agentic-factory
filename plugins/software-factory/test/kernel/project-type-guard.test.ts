@@ -101,6 +101,11 @@ describe("projectType guard", () => {
   it("includes project-type/<project_type> dynamically by project_type name", () => {
     writeFile(
       root,
+      ".factory/prompts/top/initial/type-probe.md",
+      '{% include "project-type/{{ project_type }}" %}',
+    );
+    writeFile(
+      root,
       ".factory/prompts/include/project-type/hardware.md",
       "## Hardware responsibilities\n- Verify timing closure.\n",
     );
@@ -111,9 +116,8 @@ describe("projectType guard", () => {
       { ...configs.process, projectType: "hardware" },
       root,
     );
-    const rendered = library.render("include/author/architect/body", {});
+    const rendered = library.render("type-probe", {});
     expect(rendered).toContain("## Hardware responsibilities");
     expect(rendered).toContain("Verify timing closure.");
-    expect(rendered).not.toContain("## Software responsibilities");
   });
 });

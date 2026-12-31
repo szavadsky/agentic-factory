@@ -1,42 +1,26 @@
-# Self-improvement process overlay: copy this file to the target repo's
-# `.factory/process.yaml`. Everything it does not name is the package default;
-# its differences are the previous-run assessment, which also prepares the
-# flow's pack, and the adversarial status and codebase reviews, configured
-# agents that run before the architect.
-#
-# Two architect flows rotate by iteration parity. Even iterations keep the
-# architect's ownership of the goal's status; odd iterations put two fresh
-# architect-level reviews before the architect, which adjudicates every
-# finding they make. The status review tests the previous architecture turn's
-# claims against the records and the plan; the codebase review tests the net
-# change since goal start (interfaces, edge cases, ArchClean/Compact/Test).
-# The flows share their launch reasons, so the parity alone decides which one
-# runs.
-#
-# The `assess` alias belongs to the run layer, which stays on the operator's
-# machine. Bind it there: the shipped example binds it to a cheap model, never
-# to the architect's. Both reviews run on the architect's own alias: they are
-# architect-level work, separate turns on the same model.
-# The assessment reads the previous run's kernel records and prepares the
-# flow's pack, and the launch digest scout distils them; every other turn's
-# launch folder and prompt withhold that root.
+# Copy to .factory/process.yaml. Bind assess to a cheap run-layer alias.
+# Only assessment (also the pack preparer) and digest need the records root.
 recordsGrant: [assess, digest]
-# Software project type: the architect prompt renders the software
-# responsibilities fragment on top of the domain-neutral base.
 projectType: software
 architecture:
   flows:
-    # The first consult of a goal has no previous launch; nothing to assess.
     - when: [initial]
       steps:
+        - {
+            id: codereview,
+            prompt: review-code,
+            role: codereviewer,
+            alias: architect,
+          }
+        - {
+            id: deliveryreview,
+            prompt: review-delivery,
+            role: deliveryreviewer,
+            alias: architect,
+          }
         - id: architect
         - id: planreview
         - id: pm
-    # Every later consult reads the run that ended first. The assessor writes
-    # the assessment and returns the pack sections the script pastes whole, so
-    # no separate pack-preparer turn runs; a committed run's friction and waste
-    # reach the architect through that assessment. Even iterations stop there:
-    # the architect owns the status it reports.
     - when: [concerns, iteration-done, steer, relaunch]
       parity: even
       steps:
@@ -45,18 +29,22 @@ architecture:
           alias: assess
           deliverable: "previous-run assessment and pack section list"
           preparesPack: true
+        - {
+            id: codereview,
+            prompt: review-code,
+            role: codereviewer,
+            alias: architect,
+          }
+        - {
+            id: deliveryreview,
+            prompt: review-delivery,
+            role: deliveryreviewer,
+            alias: architect,
+          }
         - id: architect
-        - id: codereview
-          prompt: codereview
-          alias: architect
-          session: architect
-          deliverable: "code review findings"
         - id: planreview
         - id: pm
-    # Odd iterations add the two adversarial reviews: fresh architect-level
-    # agents test the previous status claims and the codebase change; each
-    # numbers its findings in its own file, and the architect answers every
-    # finding in its outcome before it plans.
+    # On odd returns, adversarial status and codebase reviews replace the code review.
     - when: [concerns, iteration-done, steer, relaunch]
       parity: odd
       steps:
@@ -73,6 +61,12 @@ architecture:
           prompt: codebase-review
           alias: architect
           deliverable: "adversarial codebase review"
+        - {
+            id: deliveryreview,
+            prompt: review-delivery,
+            role: deliveryreviewer,
+            alias: architect,
+          }
         - id: architect
         - id: planreview
         - id: pm

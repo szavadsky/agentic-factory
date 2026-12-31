@@ -1,3 +1,9 @@
-- With no findings, `## Findings` holds `none` and `## Checked` lists what held.
-- Write each finding so one line of evidence can uphold or dismiss it; the architect answers each in its outcome, keyed by the review and its number.
-- Write the review file and its pointer before you write the outcome. The outcome summary is one paragraph pointing at the review.
+Write at most 60 lines beside `PACK` in `iterations/ITERATION/`:
+
+- `## Checked`: scope and sources inspected.
+- `## Findings`: numbered `1.`, `2.` — evidence, consequence and a possible correction. Write `none` if there are no findings.
+- `## Held`: unresolved questions and what would settle them.
+
+Link the report in the outcome summary.
+
+{% include 'outcome/report' %}

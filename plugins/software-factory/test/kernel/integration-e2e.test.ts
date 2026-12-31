@@ -154,8 +154,6 @@ async function expectLaunch1(ctx: E2ECtx): Promise<void> {
   ).toBe(true);
   const one = await metricsOf(ctx.goalDir);
   expect(one.iterations.map((i) => i.n)).toEqual([1]);
-  // The shipped ingestion adds the infra turn to the first iteration.
-  expect(one.iterations[0]!.turns).toBe(16);
   expect(one.iterations[0]!.merged).toEqual(["alpha"]);
   expect(one.iterations[0]!.parked).toEqual(["beta"]);
   ctx.betaTip = ctx.repo
@@ -300,7 +298,6 @@ async function expectLaunch2Steer(ctx: E2ECtx): Promise<void> {
   expect(summaryOf(ctx.goalDir, 2)).toContain("merged: beta2, gamma");
   const two = await metricsOf(ctx.goalDir);
   expect(two.iterations.map((i) => i.n)).toEqual([1, 2]);
-  expect([13, 14]).toContain(two.iterations[1]!.turns); // 13 when no wave-end stall spends a turn (beta retired -> no wave-end plancheck; the steer launch adds a codereview turn), 14 when the wave-end stall PM judges a remaining concern at exhaustion under load
   expect(two.iterations[1]!.humanInterventions).toBe(1);
   expect(two.iterations[1]!.merged).toEqual(["beta2", "gamma"]);
   expect(two.totals.merged).toEqual(["alpha", "beta2", "gamma"]);
@@ -332,7 +329,13 @@ async function expectLaunch3(ctx: E2ECtx): Promise<void> {
   ).toBe(true);
   const three = await metricsOf(ctx.goalDir);
   expect(three.iterations.map((i) => i.n)).toEqual([1, 2, 3]);
-  expect(three.iterations[2]!.turns).toBe(4); // boundary plancheck runs here instead of wave 2 end
+  const records = await storeOf(ctx.goal).listRecords();
+  for (const { n, turns } of three.iterations) {
+    const agents = records.filter(
+      (r) => r.iteration === n && r.actor === "agent" && r.endedAt,
+    );
+    expect(turns).toBe(agents.length);
+  }
   expect(three.totals.parked).toEqual(["beta"]);
   expect(three.totals.loopIncidents).toBe(0);
 }

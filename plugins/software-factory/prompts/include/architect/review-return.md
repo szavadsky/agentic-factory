@@ -1,17 +1,3 @@
-### What to do
-
-- Answer every technical finding: edit `PL`, or leave it and say why in the outcome. A finding you judge wrong is still answered, with your reason.
-- A finding prefixed `[step]` comes from that flow step (for example `[codereview]`), not the plan review; adjudicate it the same way; its fix may be a plan edit naming the work.
-- Use the plan notes where they improve `PL`; they are advisory.
-
-### Technical findings
-
-TF — read `TL` when set.
-
-### Plan notes
-
-PN
-
-{% include 'rules/calibration' %}
+Consider the concerns in `TL` and notes `PN` from `RV` as advice. Check them against `IN`, `PK` and the project. Improve `PL` using sound findings and any new evidence or better options you uncover. Keep delivery status consistent with changed work.
 
 {% include 'output/architect-review-return' %}

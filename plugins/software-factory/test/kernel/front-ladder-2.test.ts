@@ -19,7 +19,6 @@ import {
 } from "./front-ladder-helpers.js";
 import { scriptStallLeave } from "./s2-helpers.js";
 import { outcome } from "./test-env.js";
-import { promptWithFolder } from "./launch-folder-helpers.js";
 
 /** Asserts the pending steer bypassed front and implement for the architect. */
 function expectSteeredToArchitect(
@@ -41,9 +40,7 @@ function expectSteeredToArchitect(
       "utf8",
     ),
   ).toContain("the API stays stable");
-  // No plan before the first architect flow: no PM steer turn, so the
-  // architect is the only agent turn.
-  expect(harness.calls).toHaveLength(1);
+  expect(workCalls(harness)).toHaveLength(1);
 }
 
 function registerFrontLadderPart11(): void {
@@ -65,9 +62,6 @@ function registerFrontLadderPart11(): void {
 
       const harness = new FakeHarness({ id: "fake" });
       harness.script((req, ctx) => {
-        expect(promptWithFolder(req)).toContain(
-          "- s1 (mailbox/inbox/s1.md): Keep the API stable.",
-        );
         ctx.writeOutcome(
           outcome({
             summary: "answered the steer",

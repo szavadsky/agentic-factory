@@ -16,6 +16,18 @@ architecture:
   flows:
     - when: [initial]
       steps:
+        - {
+            id: codereview,
+            prompt: review-code,
+            role: codereviewer,
+            alias: architect,
+          }
+        - {
+            id: deliveryreview,
+            prompt: review-delivery,
+            role: deliveryreviewer,
+            alias: architect,
+          }
         - id: architect
         - id: planreview
         - id: pm
@@ -26,13 +38,19 @@ architecture:
           alias: assess
           deliverable: "previous-run assessment and pack section list"
           preparesPack: true
+        - {
+            id: codereview,
+            prompt: review-code,
+            role: codereviewer,
+            alias: architect,
+          }
+        - {
+            id: deliveryreview,
+            prompt: review-delivery,
+            role: deliveryreviewer,
+            alias: architect,
+          }
         - id: architect
-        - id: codereview
-          prompt: codereview
-          role: codereviewer
-          alias: architect
-          session: architect
-          deliverable: "code review findings"
         - id: planreview
         - id: pm
 

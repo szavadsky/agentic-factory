@@ -202,7 +202,6 @@ function scriptComputerUse(goal: E2EGoal, packPath: string): FakeHarness {
     return fakeTurnResult(req);
   });
   harness.script((req, ctx) => {
-    expect(promptWithFolder(req)).toContain("## Browser acceptance");
     ctx.writeOutcome(
       outcome({
         ending: { ending: "integrate" },

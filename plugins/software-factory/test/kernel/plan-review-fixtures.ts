@@ -1,8 +1,40 @@
 import type { FakeHarness } from "../../src/harness/fake/index.js";
 import { PLAN_REVIEW_STEP } from "../../src/kernel/plan-review.js";
 import type { Outcome, PlanReviewOutcome } from "../../src/kernel/types.js";
+import type { TmpRepo } from "../helpers/tmp-repo.js";
 import { whenTurn } from "./s2-helpers.js";
 import { outcome } from "./test-env.js";
+
+export function installReviewInputs(repo: TmpRepo): void {
+  for (const variant of ["initial", "resumed"]) {
+    repo.writeFile(
+      `.factory/prompts/top/${variant}/architect-review-return.md`,
+      "{{ technical_findings_path }}\n{{ plan_notes }}\n",
+    );
+  }
+}
+
+export const PLAN_REVIEW_FLOW = {
+  when: ["initial"],
+  steps: [{ id: "architect" }, { id: "planreview" }, { id: "pm" }],
+};
+
+export const SHARED_REVIEW_FLOWS = [
+  {
+    when: ["initial", "relaunch"],
+    steps: [
+      { id: "architect" },
+      {
+        id: "codereview",
+        prompt: "codereview",
+        alias: "architect",
+        session: "architect",
+      },
+      { id: "planreview" },
+      { id: "pm" },
+    ],
+  },
+];
 
 export const FINDINGS: PlanReviewOutcome = {
   technical: [

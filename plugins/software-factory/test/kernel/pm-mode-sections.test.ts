@@ -30,29 +30,23 @@ import {
 import { writeHold, writePlan } from "./steer-holds-helpers.js";
 import { outcome } from "./test-env.js";
 
-const MODE_SECTIONS = [
-  "## Derive",
-  "## Steer",
-  "## Follow-up files",
-  "## Stall",
-  "## Concerns",
-  "## Plan check",
-] as const;
-
-function expectSections(prompt: string, present: readonly string[]): void {
-  const lines = new Set(prompt.split("\n"));
-  for (const section of MODE_SECTIONS) {
-    if (present.includes(section)) {
-      expect(lines.has(section), `missing ${section}`).toBe(true);
-    } else {
-      expect(lines.has(section), `leaked ${section}`).toBe(false);
-    }
-  }
+const PM_MODE_TEMPLATE = "PM_MODE={{ pm_mode }}\n";
+function writePmModePrompt(repoDir: string): void {
+  const file = path.join(repoDir, ".factory/prompts/top/messages/pm-mode.md");
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  fs.writeFileSync(file, PM_MODE_TEMPLATE, "utf8");
+}
+function expectMode(prompt: string, mode: string): void {
+  const matches = [...prompt.matchAll(/^PM_MODE=(.+)$/gm)].map(
+    (match) => match[1],
+  );
+  expect(matches).toEqual([mode]);
 }
 
 describe("PM prompt mode sections", () => {
   it("renders only Derive on a derive turn", async () => {
     const { repo, goal } = setupFlowRepo({});
+    writePmModePrompt(repo.dir);
     const harness = new FakeHarness({ id: "fake" });
     const runtime = await makeRuntime(repo, goal, { fake: harness });
     try {
@@ -76,7 +70,7 @@ describe("PM prompt mode sections", () => {
         state,
         cwd: runtime.paths.goalCheckout,
       });
-      expectSections(prompt, ["## Derive"]);
+      expectMode(prompt, "derive");
     } finally {
       cleanupFlowRepo(repo);
     }
@@ -84,6 +78,7 @@ describe("PM prompt mode sections", () => {
 
   it("renders only Steer on a steer turn", async () => {
     const { repo, goal } = setupFlowRepo({});
+    writePmModePrompt(repo.dir);
     const harness = new FakeHarness({ id: "fake" });
     const runtime = await makeRuntime(repo, goal, { fake: harness });
     try {
@@ -112,7 +107,7 @@ describe("PM prompt mode sections", () => {
         steers,
         cwd: runtime.paths.goalCheckout,
       });
-      expectSections(prompt, ["## Steer"]);
+      expectMode(prompt, "steer");
     } finally {
       cleanupFlowRepo(repo);
     }
@@ -120,6 +115,7 @@ describe("PM prompt mode sections", () => {
 
   it("renders Follow-up files and Stall on a stall turn", async () => {
     const { repo, goal } = setupFlowRepo({ limits: {} });
+    writePmModePrompt(repo.dir);
     const harness = new FakeHarness({ id: "fake" });
     const runtime = await makeRuntime(repo, goal, { fake: harness });
     try {
@@ -162,7 +158,7 @@ describe("PM prompt mode sections", () => {
         slugs: ["alpha"],
         cwd: runtime.paths.goalCheckout,
       });
-      expectSections(prompt, ["## Follow-up files", "## Stall"]);
+      expectMode(prompt, "stall");
     } finally {
       cleanupFlowRepo(repo);
     }
@@ -170,6 +166,7 @@ describe("PM prompt mode sections", () => {
 
   it("renders only Concerns on a concerns turn", async () => {
     const { repo, runtime, harness, state } = await stallWithConcern();
+    writePmModePrompt(repo.dir);
     try {
       let prompt = "";
       harness.script(
@@ -187,7 +184,7 @@ describe("PM prompt mode sections", () => {
         slugs: [],
         cwd: runtime.paths.goalCheckout,
       });
-      expectSections(prompt, ["## Concerns"]);
+      expectMode(prompt, "concerns");
     } finally {
       cleanupFlowRepo(repo);
     }
@@ -195,6 +192,7 @@ describe("PM prompt mode sections", () => {
 
   it("renders Stall and Concerns on a stall turn with open concerns", async () => {
     const { repo, runtime, harness, state } = await stallWithConcern();
+    writePmModePrompt(repo.dir);
     try {
       let prompt = "";
       const leave = stallLeave(runtime, { id: CONCERN_ID, slugs: ["gamma"] });
@@ -206,7 +204,7 @@ describe("PM prompt mode sections", () => {
         { when: whenTurn({ step: "pm" }) },
       );
       await runStall(runtime, state);
-      expectSections(prompt, ["## Follow-up files", "## Stall", "## Concerns"]);
+      expectMode(prompt, "stall-concerns");
     } finally {
       cleanupFlowRepo(repo);
     }
@@ -214,6 +212,7 @@ describe("PM prompt mode sections", () => {
 
   it("renders Follow-up files and Plan check on a plan-check turn", async () => {
     const { repo, goal } = setupFlowRepo({});
+    writePmModePrompt(repo.dir);
     const harness = new FakeHarness({ id: "fake" });
     const runtime = await makeRuntime(repo, goal, { fake: harness });
     try {
@@ -259,7 +258,7 @@ describe("PM prompt mode sections", () => {
         ],
         cwd: runtime.paths.goalCheckout,
       });
-      expectSections(prompt, ["## Follow-up files", "## Plan check"]);
+      expectMode(prompt, "plan-check");
     } finally {
       cleanupFlowRepo(repo);
     }

@@ -16,6 +16,7 @@ import {
 import { testPriceSource } from "../helpers/price-source.js";
 import { createTmpRepo, type TmpRepo } from "../helpers/tmp-repo.js";
 import { scriptKernelRoleFallbacks } from "../kernel/fake-defaults.js";
+import { PLAN_REVIEW_FLOW } from "../kernel/plan-review-fixtures.js";
 
 function outcome(value: Record<string, unknown>) {
   return { status: "done", summary: "ok", concerns: [], forward: [], ...value };
@@ -60,10 +61,6 @@ function boundsRunYaml(
   ].join("\n");
 }
 
-// One repo for every launch below; each `it` launches into its own goal. The
-// shared config is the union the launches need: iterations 5 and rounds 3 so
-// the override case still proves its CLI flags win, and a subscription
-// architect so the subscription-use case trips on it.
 let repo: TmpRepo;
 
 beforeAll(() => {
@@ -83,6 +80,10 @@ beforeAll(() => {
       extraLimits: "  iterations: 5\n  planCheckRounds: 3",
       architectSubscription: true,
     }),
+  );
+  repo.writeFile(
+    ".factory/process.yaml",
+    yaml.stringify({ architecture: { flows: [PLAN_REVIEW_FLOW] } }),
   );
   repo.commit("factory config");
 });

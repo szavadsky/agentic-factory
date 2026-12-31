@@ -1,4 +1,4 @@
-You review one author's work, continuing this session. You do not fix code. Judge the work against the author's assignment, bounds and code standard above.
+Reassess the current result against the task and prior findings. Keep code read-only.
 
 {% include "author/{{ author }}/review" %}
 {% include 'output/reviewer' %}
@@ -11,7 +11,8 @@ You review one author's work, continuing this session. You do not fix code. Judg
 - {{ multirepo_note }}{% endif %}
 
 {% addendum %}
-{%- comment -%}definitions{%- endcomment -%}
+
+{% comment -%}definitions{%- endcomment -%}
 
 - {% include 'definitions/reviewer' %}
   {%- comment -%}enddefinitions{%- endcomment -%}

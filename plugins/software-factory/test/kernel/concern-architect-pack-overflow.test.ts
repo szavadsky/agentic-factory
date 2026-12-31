@@ -215,6 +215,10 @@ describe("bounded pack previews carry and retire exactly the exposed concerns", 
 
   it("hands the preparer the written collapsed index and keeps its preview on failure", async () => {
     const { repo, goal } = setupFlowRepo({ commitConfig: false });
+    repo.writeFile(
+      ".factory/prompts/top/initial/pack-preparer.md",
+      "{{ pack_path }}\n",
+    );
     try {
       const harness = new FakeHarness({ id: "fake" });
       const runtime = await makeRuntime(

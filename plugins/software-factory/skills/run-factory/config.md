@@ -340,12 +340,21 @@ hierarchy:
   for that flow. `session: architect` on a custom step after the architect
   continues the architect's session in a turn of its own and defers the
   architect's compaction to the last such step, or to the flow's exit when the
-  consult aborts before that step settles; any custom step's numbered
+  consult aborts before that step settles; a post-architect step's numbered
   `planReview` technical findings (tagged with the step id) drive the
   architect return before `pm` whether or not the flow names `planreview`, and
   join the plan review's findings when it does; a step with no technical
-  findings adds nothing. The shipped flow runs a `codereview` step this way on every
-  reason but `initial`.
+  findings adds nothing.
+- By default `review-code` and `review-delivery` run in fresh sessions before
+  planning, including the first consult. They compare the existing project with
+  the goal, then use available epic plans, summaries and concerns on later
+  passes. Reports live in `iterations/<n>/reviews/` under the goal. To add a
+  specialist or a second pass on a report, insert a step before `architect` with
+  a unique id, prompt and alias. Name its own Markdown file and include
+  `review/before-architect` and `definitions/before-architect` as in
+  `review-code`. Steps run in list order, so a later prompt can critique
+  an earlier file. Remove any or all review steps to leave those checks
+  to the architect.
 - `pm.steps` must name exactly one `derive`, which takes no turn fields; any
   other id runs one agent turn and must name `prompt` and `alias`.
 - `hierarchy.depth` is 2 (the default: one subarchitect per epic, with the live

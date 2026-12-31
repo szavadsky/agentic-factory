@@ -16,6 +16,7 @@ import { createTmpRepo } from "../helpers/tmp-repo.js";
 import { usage } from "../helpers/usage.js";
 import { expectDispatch } from "./e2e-helpers.js";
 import { rec, task } from "./helpers.js";
+import { PLAN_REVIEW_FLOW } from "./plan-review-fixtures.js";
 
 const TABLE: PriceTable = {
   "paid/one": { input: 4, cachedInput: 0.2, output: 20, reasoning: 20 },
@@ -53,11 +54,12 @@ async function wiresPriceCacheIntoSummaryMetricsPart1(
       "",
     ].join("\n"),
   );
-  // This fixture isolates the architect's harness-silent turn; the shipped
-  // scout would add a zero-usage turn that is unpriced by design.
   repo.writeFile(
     ".factory/process.yaml",
-    "ingestion: [{ id: branch }, { id: front }]\n",
+    yaml.stringify({
+      ingestion: [{ id: "branch" }, { id: "front" }],
+      architecture: { flows: [PLAN_REVIEW_FLOW] },
+    }),
   );
   repo.commit("factory config");
   // The model is absent from config; only the seeded cache prices it.

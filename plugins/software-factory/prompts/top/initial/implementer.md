@@ -1,3 +1,5 @@
+Implement `T` in the assigned worktree.
+
 {% include 'author/implementer/body' %}
 {% include 'output/implementer' %}
 

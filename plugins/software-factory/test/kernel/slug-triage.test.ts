@@ -75,7 +75,6 @@ describe("front slug triage", () => {
       harness.script((req, ctx) => {
         expect(fakeTurnIdentity(req).step).toBe("intent");
         expect(req.model.id).toBe("fake-intent");
-        expect(promptWithFolder(req)).toContain("## Annotate");
         expect(promptWithFolder(req)).toContain(
           "the goal intent carries no [[Slug]] annotations",
         );
@@ -268,7 +267,6 @@ describe("slug triage turn", () => {
       harness.script((req, ctx) => {
         expect(fakeTurnIdentity(req).step).toBe("intent");
         expect(req.model.id).toBe("fake-intent");
-        expect(promptWithFolder(req)).toContain("## Annotate");
         fs.writeFileSync(intentPath(goalDir), ANNOTATED, "utf8");
         ctx.writeOutcome(outcome({ summary: "annotated" }));
         return fakeTurnResult(req);

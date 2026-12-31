@@ -136,9 +136,7 @@ async function retriesOnceDeNovoFullPromptChargesPart3(
   flows: { "implement-review": FlowDefinition },
   scope: Awaited<ReturnType<typeof retriesOnceDeNovoFullPromptChargesPart2>>,
 ) {
-  const { asks, fake, result, runtime, root } = scope;
-  expect(asks[0]).toContain("continuing this session");
-  expect(asks[1]).toContain("You implement one task in one worktree.");
+  const { fake, result, runtime, root } = scope;
   expect(fake.calls[1]!.prompt).not.toBe(fake.calls[0]!.prompt);
   expect(result.record.stop).toEqual({ kind: "done" });
   expect(result.outcome?.ending).toEqual({ ending: "integrate" });

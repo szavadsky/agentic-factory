@@ -1,4 +1,4 @@
-You accept this task's work before review, continuing this session: judge the product against the assignment above; read-only except tests you add for coverage.
+Recheck the current result against `T` and the prior findings.
 
 {% include 'turn/qa-acceptance' %}
 {% include 'turn/qa-output' %}

@@ -293,16 +293,9 @@ boundary:
   # (a slow-tier gate or a `slow.prompt`) is configured.
   tester:
     { prompt: tester, role: tester, alias: pm, deliverable: slow-tier concerns }
-# Plan review is the architecture flow: one fresh read-only review turn per
-# reviewer alias, then, when technical concerns exist and the policy allows it,
-# one architect turn on them. Both complete before the PM derives tasks.
-#
-# `flows` selects the consult's step list by launch reason. A built-in step id
-# (`architect`, `planreview`, `pm`) runs the kernel stage; any other id runs one
-# agent turn and names its prompt and alias, so a project adds an assessment
-# before the architect or another reviewer after it without a kernel change.
-# A launch reason no list names runs the `initial` flow; the shipped list runs
-# every reason, keeping today's consult.
+# Fresh specialist reviews feed the architect. Remove either or both for
+# self-review, or add steps that build on earlier Markdown reports.
+# Plan review is an independent second opinion before the PM derives tasks.
 architecture:
   planReview: { prompt: review-architect, deliverable: "plan-review findings" }
   reviewers: [plan-reviewer]
@@ -310,23 +303,21 @@ architecture:
   planReturn:
     { prompt: architect-review-return, deliverable: "plan edit and marks" }
   flows:
-    - when: [initial]
+    - when: [initial, concerns, iteration-done, steer, relaunch]
       steps:
+        - {
+            id: codereview,
+            prompt: review-code,
+            role: codereviewer,
+            alias: architect,
+          }
+        - {
+            id: deliveryreview,
+            prompt: review-delivery,
+            role: deliveryreviewer,
+            alias: architect,
+          }
         - id: architect
-        - id: planreview
-        - id: pm
-    # Later consults review the code that landed since the architect's last
-    # turn, on the architect's own session; its findings reach the plan
-    # return next to the plan review's.
-    - when: [concerns, iteration-done, steer, relaunch]
-      steps:
-        - id: architect
-        - id: codereview
-          prompt: codereview
-          role: codereviewer
-          alias: architect
-          session: architect
-          deliverable: "code review findings"
         - id: planreview
         - id: pm
 # The PM stage's step list. The built-in `derive` id runs the PM ladder; any
@@ -351,9 +342,9 @@ hierarchy:
 # tells a planner when to issue its types, and every type names one group.
 taskTypeGroups:
   delivery:
-    useWhen: the work changes the repo and lands through QA and review
+    useWhen: changes to land in the repo
   knowledge:
-    useWhen: the next decision needs an answer, a finding or a report rather than a merged change
+    useWhen: evidence or an experiment informs a decision
   barrier:
     useWhen: later work must wait for an operator action such as a build promotion
 # A task file names one type; the type owns its flow, kind, output schema and
@@ -369,46 +360,46 @@ taskTypes:
     group: delivery
     kind: development
     schema: outcome
-    useWhen: change meant to land in the repo and merge after QA and review
+    useWhen: normal production or test changes
   spike:
     flow: spike
     group: knowledge
     kind: spike
     schema: outcome
-    useWhen: question only evidence answers — finished with findings and never merged
+    useWhen: answer a question with evidence, without merging
   fact-finder:
     flow: fact-find
     group: knowledge
     kind: spike
     schema: outcome
     nogit: true
-    useWhen: document behavior or research libraries and best practices — one researcher turn, its file may live outside git
+    useWhen: document behaviour or research libraries and best practices
   poc:
     flow: poc
     group: knowledge
     kind: spike
     schema: outcome
     nogit: true
-    useWhen: explore an approach without production intent — implementer and reviewer, its product may live outside git
+    useWhen: try an approach without production intent
   analysis:
     flow: analysis
     group: knowledge
     kind: development
     schema: outcome
     nogit: true
-    useWhen: focused tradeoff or demarcation analysis — a researcher turn then review; finishes with its report when it commits nothing, merges when it changes the tree
+    useWhen: compare designs or review an integrated result, optionally fixing issues
   computer-use:
     flow: computer-use
     group: delivery
     kind: development
     schema: outcome
-    useWhen: a delivery that needs browser tests — implementer, a browser acceptance turn, then QA and review
+    useWhen: a change needing browser acceptance tests
   noqa:
     flow: noqa
     group: delivery
     kind: development
     schema: outcome
-    useWhen: docs-only work with no functional changes — implementer and reviewer without QA, escalation allowed
+    useWhen: documentation-only changes
   # A promote task is an operator barrier, not work: the kernel never runs its
   # flow, drains the launch when it becomes ready and stops for the operator.
   # The stop marks it finished, so a relaunch after promotion continues.
@@ -419,13 +410,13 @@ taskTypes:
     schema: outcome
     nogit: true
     promote: true
-    useWhen: an operator barrier — landing this batch needs a build promotion before the work depending on it starts; the launch drains and stops so the operator promotes, then a relaunch continues
+    useWhen: hold dependent work for an operator promotion
   trivial:
     flow: just-implement
     group: delivery
     kind: development
     schema: outcome
-    useWhen: small fully understood change with one implement turn and no acceptance step
+    useWhen: a small, fully understood change
   # The kernel writes this task itself after a CI/CD unblock turn skips tests;
   # it is also the marker the dispatch priority ranks by.
   cicd-repair:

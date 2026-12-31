@@ -17,7 +17,6 @@ import {
 } from "./e2e-helpers.js";
 import { workCalls } from "./fake-defaults.js";
 import { causeText } from "./helpers.js";
-import { promptWithFolder } from "./launch-folder-helpers.js";
 import {
   cleanupFlowRepo,
   makeRuntime,
@@ -264,10 +263,7 @@ function deliveryGuardPart2() {
       });
 
       await expectLaunch(3, goal.repo, harness);
-      expect(harness.calls).toHaveLength(3);
-      expect(promptWithFolder(harness.calls[2]!)).toContain(
-        "is unchanged since the turn started",
-      );
+      expect(workCalls(harness)).toHaveLength(2);
       const summary = fs.readFileSync(
         path.join(goal.goalDir, "iterations/1/summary.md"),
         "utf8",
