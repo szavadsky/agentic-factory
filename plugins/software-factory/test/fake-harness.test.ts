@@ -10,6 +10,7 @@ import {
 } from "../src/harness/fake/fake-harness.js";
 import type { Stop, TurnRequest } from "../src/harness/types.js";
 import { makeTmp } from "./helpers/tmp.js";
+import { scriptKernelRoleFallbacks } from "./kernel/fake-defaults.js";
 
 const model = { id: "test/model", effort: "high" };
 
@@ -355,5 +356,25 @@ function fakeHarnessKernelContractPart8() {
       slug: "alpha-stopped-task",
       step: "settler",
     });
+  });
+
+  it("scripts kernel-role fallbacks for a dashed stopped-task settler", async () => {
+    const dir = tempDir();
+    const outcomePath = path.join(
+      dir,
+      "records/00007-i1-alpha-stopped-task-settler-r1/outcome.yaml",
+    );
+    try {
+      const harness = new FakeHarness();
+      scriptKernelRoleFallbacks(harness);
+      await harness.turn(request({ cwd: dir, outcomePath }));
+
+      expect(JSON.parse(fs.readFileSync(outcomePath, "utf8"))).toMatchObject({
+        ending: { ending: "integrate" },
+        verdict: "reject",
+      });
+    } finally {
+      removeTreeSync(dir);
+    }
   });
 }
