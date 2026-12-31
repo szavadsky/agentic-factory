@@ -6,8 +6,8 @@
 # The assessment reads the previous run's kernel records and prepares the
 # flow's pack, so no pack-preparer turn runs beside it. The launch digest
 # scout distils the same records; every other turn's launch folder and prompt
-# withhold that root. The run config in bootstrap/run/ binds the
-# `assess` alias to a cheap model.
+# withhold that root. The run config in bootstrap/run/ binds `assess` to a cheap model
+# and the pre-architect review steps to `pre-architect-review` (or their per-role overrides).
 recordsGrant: [assess, digest]
 # the assessor prompt is read from the plugin, not copied
 promptsDir: plugins/self-improve/prompts
@@ -20,13 +20,13 @@ architecture:
             id: codereview,
             prompt: review-code,
             role: codereviewer,
-            alias: architect,
+            alias: pre-architect-review,
           }
         - {
             id: deliveryreview,
             prompt: review-delivery,
             role: deliveryreviewer,
-            alias: architect,
+            alias: pre-architect-review,
           }
         - id: architect
         - id: planreview
@@ -42,13 +42,13 @@ architecture:
             id: codereview,
             prompt: review-code,
             role: codereviewer,
-            alias: architect,
+            alias: pre-architect-review,
           }
         - {
             id: deliveryreview,
             prompt: review-delivery,
             role: deliveryreviewer,
-            alias: architect,
+            alias: pre-architect-review,
           }
         - id: architect
         - id: planreview
