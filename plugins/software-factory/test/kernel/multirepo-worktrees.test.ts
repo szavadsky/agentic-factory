@@ -18,6 +18,7 @@ import type { KernelRuntime } from "../../src/kernel/types.js";
 import {
   type EnsuredWorktree,
   ensureTaskWorktree,
+  goalHeadScratchPath,
   repoTaskWorktreePath,
   resetMergeScratch,
   sweepWorktrees,
@@ -266,12 +267,16 @@ describe("multi-repo task worktrees", () => {
             paths.goalCheckout,
           ),
         );
+        const goalHeads = runtime.repoPaths.map((paths) =>
+          goalHeadScratchPath(runtime, paths),
+        );
         // The old layout: one flat tester worktree, not nested per repo.
         const oldTester = testerScratchRoot(runtime);
         expect(testers).not.toContain(oldTester);
         const added = [
           ...testers.map((dir, index) => [projects[index]!, dir] as const),
           ...baselines.map((dir, index) => [projects[index]!, dir] as const),
+          ...goalHeads.map((dir, index) => [projects[index]!, dir] as const),
         ];
         const addAll = (): void => {
           for (const [repo, dir] of added)

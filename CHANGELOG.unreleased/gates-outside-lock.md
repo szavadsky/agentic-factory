@@ -1,0 +1,1 @@
+- Goal-head gates run in their own scratch without holding the landing lock, and their verdict names the head it judged.

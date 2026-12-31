@@ -6,7 +6,11 @@ import type { GoalPaths, KernelRuntime, TaskTree } from "../types.js";
 import { taskTreeSeam } from "./backend.js";
 import { integrationHead, treeSha } from "./checkout.js";
 import { repoTaskWorktreePath } from "./names.js";
-import type { EnsuredWorktree, TaskTreeSeam } from "./types.js";
+import type {
+  EnsuredWorktree,
+  IntegrationHeads,
+  TaskTreeSeam,
+} from "./types.js";
 
 type RepoSetRuntime = Pick<KernelRuntime, "paths"> &
   Partial<Pick<KernelRuntime, "repoPaths" | "configs" | "repos" | "target">>;
@@ -15,6 +19,22 @@ function runtimeRepoPaths(runtime: RepoSetRuntime): readonly GoalPaths[] {
   return runtime.repoPaths && runtime.repoPaths.length > 0
     ? runtime.repoPaths
     : [runtime.paths];
+}
+
+/**
+ * Integration heads captured per repo in manifest order and keyed by repo root.
+ */
+export async function captureIntegrationHeads(
+  runtime: RepoSetRuntime,
+): Promise<IntegrationHeads> {
+  const heads: string[] = [];
+  const byRepo = new Map<string, string>();
+  for (const paths of runtimeRepoPaths(runtime)) {
+    const head = await integrationHead(runtime, paths);
+    heads.push(head);
+    byRepo.set(paths.repoRoot, head);
+  }
+  return { head: heads[0]!, heads, byRepo };
 }
 
 function formatTreeTuple(trees: readonly string[]): string {

@@ -13,6 +13,7 @@ import type { GoalPaths } from "../types.js";
 import { taskTreeSeam } from "./backend.js";
 import { reclaimLaunchFolders } from "./folder-reclaim.js";
 import {
+  goalHeadScratchRoot,
   goalName,
   mergeScratchPath,
   taskBranchPrefix,
@@ -81,9 +82,9 @@ function isScratch(
 
 /**
  * The scratch one repo owns. The merge scratch belongs to the manifest repo
- * alone; while the goal runs the baseline and tester worktrees are setup
- * caches, and once it is over each repo's flat baseline and the tester tree
- * (nested or the old single scratch) go.
+ * alone; while the goal runs the baseline, tester, and goal-head worktrees
+ * are setup caches, and once it is over each repo's flat baseline, the tester
+ * tree (nested or the old single scratch), and the goal-head scratch go.
  */
 function scratchSetFor(
   runtime: SweepRuntime,
@@ -112,6 +113,7 @@ function scratchSetFor(
       ),
     );
     roots.push(canonicalPath(testerScratchRoot(runtime)));
+    roots.push(canonicalPath(goalHeadScratchRoot(runtime)));
     if (index === 0) {
       names.add(`${goal}-baseline`);
       names.add(`${goal}-tester`);

@@ -3,8 +3,8 @@
 import { resetBaselineWorktree } from "./baseline-reuse.js";
 import type { KernelRuntime } from "./types.js";
 import {
+  captureIntegrationHeads,
   headTreeTuple,
-  integrationHead,
   testerScratchPath,
 } from "./worktree.js";
 
@@ -29,16 +29,14 @@ export async function prepareTesterTree(
   const dirs = repoPaths.map((paths) =>
     testerScratchPath(runtime, paths, scratch),
   );
-  const repoHeads = new Map<string, string>();
+  const captured = await captureIntegrationHeads(runtime);
   for (const [index, paths] of repoPaths.entries()) {
-    const head = await integrationHead(runtime, paths);
-    repoHeads.set(paths.repoRoot, head);
+    const head = captured.byRepo.get(paths.repoRoot)!;
     const dir = dirs[index]!;
     const ready = await resetBaselineWorktree(paths.repoRoot, dir, head);
     if (!ready.ok)
       throw new Error(`could not create tester worktree: ${ready.error}`);
   }
-  const primaryHead = repoHeads.get(repoPaths[0]!.repoRoot)!;
-  const tree = await headTreeTuple(runtime, primaryHead, repoHeads);
-  return { head: primaryHead, tree, dirs };
+  const tree = await headTreeTuple(runtime, captured.head, captured.byRepo);
+  return { head: captured.head, tree, dirs };
 }
