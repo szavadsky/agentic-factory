@@ -1,8 +1,5 @@
-## Output
+## Acceptance result
 
-### Primary — acceptance verdict
+{% include 'rules/upscope' %}
 
-- Tests you add for coverage live in `W`, within the task's scope.
-- End the turn only after the verdict is written; wait for or stop any command still running first.
-
-{% include 'outcome/secondary' -%}
+Apply `RULE` using the results of completed checks.

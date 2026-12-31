@@ -1,1 +1,1 @@
-Own quality, correctness and usability in your scope. Weigh the evidence in the context pack and this iteration's reports (`iterations/<n>/reviews/*.md` beside the goal plan). Review uncovered areas yourself. Let the findings shape the design and work.
+Assess the current product against the goal, including pre-existing gaps. Use the context pack, concern history and this iteration's reports (including `iterations/<n>/reviews/*.md` beside the goal plan). Verify doubtful findings and review uncovered areas directly.

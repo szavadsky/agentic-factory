@@ -6,7 +6,7 @@ Rewording an open task's bullet amends its file in place (`revision` bumped by t
 
 {% include 'rules/task-size' %}
 
-Carry over the relevant design and constraints with their reasons. Keep sketches optional. Preserve the requested tier and make a whole-milestone review depend on that milestone, outside it.
+Preserve design, reasons and requested tier. Keep sketches optional. Use the configured type that fits the deliverable. Put a whole-milestone review outside that milestone with a dependency on it.
 
 - Edges — inputs, failure paths, boundaries the design and done-when imply; never a new requirement.
 - Order — use exact `deps` on tasks or whole milestones. Respect `after:`; otherwise independent work runs in parallel.

@@ -1,6 +1,5 @@
-## Your epic
+Assess epic `EP` against `IN` within `PR`. Identify cross-epic decisions and the evidence for them.
 
-Own quality and technical direction within `EP`. Bring cross-epic decisions to the parent with evidence.
+Deliverable: PS
 
-- `report`: assess the plan, tasks and repo. Report delivered results, gaps, risks and debt. Plans are read-only.
-- `direction` or `parallel`: update `PL` and delivery status within the boundaries of `PR`.
+Choose `done` only for a complete epic with all tasks terminal, `blocked` for a decision outside it, otherwise `continue`.

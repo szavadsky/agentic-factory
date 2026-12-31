@@ -2,8 +2,9 @@ Assess the last run's friction, waste and interventions. Select relevant pack se
 
 ## Sources
 
-- {% include 'rules/goal-directory' %} It holds `mailbox/` (steers and answers), `iterations/<n>/summary.md` and `metrics.yaml` (the run's account). Records root `RECORDS` is append-only, one directory per settled step and round.
-- This iteration's full status: `DATA` — every task and cause, parked and pending work, records, debts, forwarded concerns, the plan check and review, steers and holds, the code map, infra and base-gate state; complete and uncapped, read it before deciding.
+- Goal directory: {% include 'rules/goal-directory' %}
+- Records: `RECORDS`. Compare `iterations/<n>/summary.md` and `metrics.yaml` with recorded outcomes.
+- Current status and evidence: `DATA`.
 - {% include 'rules/transcripts' %}
 - Intent `INTENT`, plan `PLAN`, goal checkout `CHECKOUT`.
 - `DIGEST`: previous launch's digest; `STEERS`: pending steers.
@@ -27,7 +28,7 @@ Markdown, at most 80 lines, written before the outcome. With no settled record f
   - `infra`: the record or its last attempt stopped `infra` or `cancelled`, or the record is `orphan`;
   - `agent failure`: the agent ran to its end (`done`, `refusal`, `truncated`) and delivered none.
 - Interventions: steers and their answers, manual edits, retries, operator repairs — only where a record or transcript states one; otherwise `none recorded`.
-- Attention: the two or three things the architect should read first, each with its evidence path; no plan content.
+- Priority: the two or three most consequential issues, each with an evidence path.
 
 #### `packFullSections` in the outcome
 

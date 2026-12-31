@@ -33,8 +33,8 @@ It ships ten things:
 - `prompts/top/initial/status-review.md` — the adversarial status reviewer: the previous
   architecture turn's status claims tested against the records and the plan,
   numbered so the architect can uphold or dismiss each one.
-- `prompts/top/initial/codebase-review.md` — the adversarial codebase reviewer: the net
-  change since goal start tested for interfaces, edge cases, ArchClean,
+- `prompts/top/initial/codebase-review.md` — the adversarial codebase reviewer: the current
+  code and tests judged against the goal for interfaces, edge cases, ArchClean,
   ArchCompact and ArchTest, numbered so the architect can uphold or dismiss
   each one.
 - `prompts/include/` — text those prompts share; install it with them.

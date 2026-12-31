@@ -1,0 +1,1 @@
+For partial delivery, require an independently usable result. With `integrate`, name all remaining work in `ending.upscope`, including earlier scope gaps still open. Without a mergeable result, do not claim partial delivery.

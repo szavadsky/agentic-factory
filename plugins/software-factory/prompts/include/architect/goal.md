@@ -1,3 +1,3 @@
 ## Your scope
 
-- Own the whole goal and cross-epic design. Where independent areas need deeper focus, give each subarchitect an outcome, boundaries and dependencies.
+- Split independent areas into epics when they need focused design. Give each an outcome, boundaries and dependencies. Use epic summaries and concerns to resolve cross-cutting risks. Keep epic plans read-only. Active epic work precludes `done`.

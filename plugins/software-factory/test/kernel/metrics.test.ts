@@ -13,6 +13,7 @@ import { createTmpRepo } from "../helpers/tmp-repo.js";
 import { usageCosting } from "../helpers/usage.js";
 import { expectDispatch, recordsDirForGoal } from "./e2e-helpers.js";
 import { cause, rec, script } from "./helpers.js";
+import { PLAN_REVIEW_FLOW } from "./plan-review-fixtures.js";
 
 const PLAN = `# Milestone 1 — alpha
 
@@ -94,6 +95,10 @@ async function matchesUsageRecordsScriptedRunPart1(
       `sessions: { dir: ../${base}-sessions, keepRuns: 2, retention: short }`,
       "",
     ].join("\n"),
+  );
+  repo.writeFile(
+    ".factory/process.yaml",
+    yaml.stringify({ architecture: { flows: [PLAN_REVIEW_FLOW] } }),
   );
   repo.commit("factory config");
   const goalDir = path.join(repo.dir, ".factory/artifacts/demo");

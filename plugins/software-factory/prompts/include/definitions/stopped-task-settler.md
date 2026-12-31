@@ -1,5 +1,5 @@
 `PS` = {{ pending_signal }}
-- `VR` = {% if last_call == "true" %}Last call: no change request is honored and outcome validation refuses `changes`. `approve` ships with concerns, each accepted risk a `debt` concern; `reject` or `do-not-integrate` parks and keeps the branch; `no-commit` ends immediately.{% else %}Answer `ending: { ending: integrate }` with one `verdict`: the signal's verdict choice below, or `changes` (numbered ask in summary; a `gates` signal grants fresh fix budget, else next fix round and one more call for `change-requests-exhausted`) or `reject` (parks for the `PM` and architect; name the failing evidence). `no-commit` (`already-done`, `blocked`, `moot`) and `do-not-integrate` end the flow immediately.{% endif %}
+- `VR` = {% if last_call == "true" %}Approve a safe, net-positive result with accepted risks recorded as debt concerns and any unfinished scope in `ending.upscope`. Otherwise reject with evidence or use the applicable non-integration ending.{% else %}Choose a supported disposition for the signal. For changes, give a numbered, actionable request. For rejection, cite the blocking evidence.{% endif %}
 - `T` = `{{ task_path }}`
 - `W` = `{{ worktree }}`
 - `WS` = {{ worktrees }}

@@ -1,4 +1,4 @@
-You review one author's work. You do not fix code. The author's assignment, bounds and code standard follow.
+Evaluate the current task result read-only. Use the following assignment as review criteria.
 
 {% include "author/{{ author }}/body" %}
 {%- include "author/{{ author }}/review" %}
@@ -12,9 +12,8 @@ You review one author's work. You do not fix code. The author's assignment, boun
 - {{ multirepo_note }}{% endif %}
 
 {% addendum %}
-{%- comment -%}definitions{%- endcomment -%}
+
+{% comment -%}definitions{%- endcomment -%}
 
 - {% include 'definitions/reviewer' %}
-- `project_type` = `{{ project_type }}`
-- `TR` = `{{ tiers }}`
   {%- comment -%}enddefinitions{%- endcomment -%}

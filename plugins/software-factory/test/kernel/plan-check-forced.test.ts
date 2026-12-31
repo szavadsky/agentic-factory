@@ -22,7 +22,6 @@ import {
   writeTask,
 } from "./s2-helpers.js";
 import { outcome } from "./test-env.js";
-import { promptWithFolder } from "./launch-folder-helpers.js";
 
 const ALIASES = {
   architect: { harness: "fake", model: "fake-architect" },
@@ -49,6 +48,8 @@ async function expectForcedStatusOnly(opts: {
   const { repo, goal } = setupFlowRepo({ aliases: ALIASES });
   try {
     const harness = new FakeHarness({ id: "fake" });
+    let architectTurnRan = false;
+    let pmTurnsBeforeArchitect = 0;
     const runtime = await makeRuntime(repo, goal, { fake: harness });
     await writeTask(runtime, task("beta", { scope: ["beta.txt"] }));
     await runtime.store.appendRecord(
@@ -88,7 +89,8 @@ async function expectForcedStatusOnly(opts: {
     );
     harness.script(
       (req, ctx) => {
-        if (promptWithFolder(req).includes("mechanical park")) {
+        if (!architectTurnRan) {
+          pmTurnsBeforeArchitect += 1;
           fs.writeFileSync(
             path.join(runtime.store.tasksDir, "beta-2.md"),
             renderTaskFile(
@@ -120,6 +122,7 @@ async function expectForcedStatusOnly(opts: {
     );
     harness.script(
       (req, ctx) => {
+        architectTurnRan = true;
         ctx.writeOutcome(outcome({ summary: "goal met", decision: "done" }));
         return fakeTurnResult(req);
       },
@@ -143,12 +146,15 @@ async function expectForcedStatusOnly(opts: {
         (call) => fakeTurnIdentity(call).step === "architect",
       ),
     ).toHaveLength(1);
+    expect(architectTurnRan).toBe(true);
+    expect(pmTurnsBeforeArchitect).toBe(0);
+    const architectCallIndex = harness.calls.findIndex(
+      (call) => fakeTurnIdentity(call).step === "architect",
+    );
     expect(
-      harness.calls.filter(
-        (call) =>
-          fakeTurnIdentity(call).step === "pm" &&
-          promptWithFolder(call).includes("mechanical park"),
-      ),
+      harness.calls
+        .slice(0, architectCallIndex)
+        .filter((call) => fakeTurnIdentity(call).step === "pm"),
     ).toHaveLength(0);
     expect(fs.existsSync(path.join(runtime.store.tasksDir, "beta-2.md"))).toBe(
       false,

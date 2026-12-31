@@ -32,7 +32,10 @@ const PREASSESS = { id: "preassess", prompt: "preassess", alias: "pm" };
 const POSTAUDIT = { id: "postaudit", prompt: "postaudit", alias: "pm" };
 const DERIVE = { id: "derive" };
 
-function writePmFlowPrompts(repoDir: string): void {
+const PM_PROMPT_MARKER = "TEST PM PROMPT FIXTURE";
+const PM_MODE_MARKER = "TEST PM MODE FIXTURE";
+
+function writePmFlowPrompts(repoDir: string, pmFixture = false): void {
   fs.mkdirSync(path.join(repoDir, ".factory/prompts/top/initial"), {
     recursive: true,
   });
@@ -46,14 +49,29 @@ function writePmFlowPrompts(repoDir: string): void {
     "Audit the tasks the derive turn wrote:\n{{existing_tasks}}\n",
     "utf8",
   );
+  if (pmFixture) {
+    fs.mkdirSync(path.join(repoDir, ".factory/prompts/top/messages"), {
+      recursive: true,
+    });
+    fs.writeFileSync(
+      path.join(repoDir, ".factory/prompts/top/initial/pm.md"),
+      `${PM_PROMPT_MARKER}\n`,
+      "utf8",
+    );
+    fs.writeFileSync(
+      path.join(repoDir, ".factory/prompts/top/messages/pm-mode.md"),
+      `${PM_MODE_MARKER} {{ pm_mode }}\n`,
+      "utf8",
+    );
+  }
 }
 
 /** A repo whose process config names the given PM steps, when any. */
-async function pmFlowRuntime(steps?: unknown[]) {
+async function pmFlowRuntime(steps?: unknown[], pmFixture = false) {
   const { repo, goal } = setupFlowRepo({
     ...(steps ? { process: { pm: { steps } } } : {}),
   });
-  writePmFlowPrompts(repo.dir);
+  writePmFlowPrompts(repo.dir, pmFixture);
   const harness = new FakeHarness({ id: "fake" });
   const runtime = await makeRuntime(repo, goal, { fake: harness });
   fs.writeFileSync(path.join(runtime.store.goalDir, "plan.md"), PLAN, "utf8");
@@ -165,15 +183,15 @@ function runsConfiguredPmFlow(): void {
 
 function appendsPmModeToConfiguredPmPrompt(): void {
   it("appends the PM-mode sections to a configured step using the pm prompt", async () => {
-    const { repo, runtime, harness } = await pmFlowRuntime([
-      { id: "prea", prompt: "pm", alias: "pm" },
-      DERIVE,
-    ]);
+    const { repo, runtime, harness } = await pmFlowRuntime(
+      [{ id: "prea", prompt: "pm", alias: "pm" }, DERIVE],
+      true,
+    );
     try {
       harness.script(
         (req, ctx) => {
-          expect(promptWithFolder(req)).toContain("## Derive");
-          expect(promptWithFolder(req)).toContain("## Inputs");
+          expect(promptWithFolder(req)).toContain(PM_PROMPT_MARKER);
+          expect(promptWithFolder(req)).toContain(`${PM_MODE_MARKER} derive`);
           ctx.writeOutcome(outcome({ summary: "ran the pm prompt" }));
           return fakeTurnResult(req);
         },

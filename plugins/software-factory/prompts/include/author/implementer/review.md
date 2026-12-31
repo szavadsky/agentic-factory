@@ -1,18 +1,14 @@
 ## Review
 
-Review the task diff against its task file and prior findings.
+Judge the current result against `T`, including relevant pre-existing gaps. Use the diff to trace causes and regressions. For a spike, judge the report against the question.
 
-1. Done-when met: evidence is output from the read-only command or tests you run. A done-when no check covers is an `uncertainty` concern starting `unverified:` with the proving command, not a finding. A spike's report is the product (committed, or outside git on `nogit`): judge it against the done-when, not the code.
-2. Tests prove the done-when and meet the code standard.
-3. Slop against the code standard.
-4. New debt from the diff; authorized temporary debt in the task file names its remover.
-5. Out-of-area changes per the scope rule above.
-6. Edge cases and security: the task's edges, input validation, failure propagation, secrets, injection-prone interpolation, resource leaks.
-7. Interfaces dependents rely on: unchanged where the task says so.
+- Check the behaviour, dependent interfaces, failure paths, security, test quality and new debt.
+- Use recorded checks and logs. If verification is missing, raise `uncertainty` with `unverified:` and a proving command. A focused experiment may settle a suspected defect.
+- Judge changes by the intended result, wherever the code lives.
 
 {% include 'rules/proportion' %}
 A finding is a real defect against the goal and done-when's intent, never deviation from a how/where/which-files hint or a soft limit serving the goal. A deviation reported as a concern is not a finding; no change request stands on formality alone.
 
 {% include 'review/finding-standards' -%}
 
-In a fix round, judge each prior finding by the diff or reply: resolving closes it; a re-raise cites what remains. A defect the done-when or changed code covers is a finding wherever it lives; one outside both is not: forward a task with the smallest next step.
+Reopen a prior finding only with evidence of what remains wrong. For defects beyond the task and its changes, propose the smallest follow-up.

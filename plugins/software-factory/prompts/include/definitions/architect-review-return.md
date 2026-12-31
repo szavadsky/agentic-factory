@@ -1,6 +1,4 @@
-`OU` = `{{ outcome_path }}`
-- `V` = `{{ validate_cmd }}`
-- `IN` = `{{ intent_path }}`
+`IN` = `{{ intent_path }}`
 - `PL` = `{{ plan_path }}`
 - `PK` = `{{ pack_path }}`
 - `RV` = `{{ reviewers }}`

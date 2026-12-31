@@ -1,19 +1,18 @@
-## Output
+{% include 'architect/epic' %}
+{% include 'rules/calibration' %}
 
-### Primary
+## Design criteria
 
-#### Epic plan `PL`
+{% include 'architect/criteria' %}
 
-For a direction or parallel pass:
+## Plan and status format for edits
 
-{% include 'architect/plan-format' %}
+{% include 'architect/work-items' %}
 
-#### Delivery status `epics/EP/delivery-status.md`
-
-One full row per slug the goal's delivery status moves to you, `planned` naming this plan's bullets:
+Epic status: `epics/EP/delivery-status.md`, one full row per delegated slug using local task and milestone slugs.
 
 {% include 'architect/delivery-status-rows' %}
 
-### Secondary — outcome
+## Inputs
 
-Validate `OU` with `V`.
+Intent IN, parent plan PR (read-only), checkout WT, repository note MR, context pack PK, digest DG, launch reason TN.

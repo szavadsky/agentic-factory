@@ -4,6 +4,7 @@ import path from "node:path";
 import {
   FakeHarness,
   type FakeTurnHandler,
+  fakeTurnIdentity,
   fakeTurnResult,
 } from "../../src/harness/fake/index.js";
 import { contextPackRelPath } from "../../src/kernel/context-pack.js";
@@ -26,13 +27,12 @@ import {
   writePack,
 } from "./front-ladder-helpers.js";
 import { causeText } from "./helpers.js";
-import { promptWithFolder } from "./launch-folder-helpers.js";
 import { scriptStallLeave, whenTurn } from "./s2-helpers.js";
 import { delivers, outcome } from "./test-env.js";
 
 function taskFront(goal: E2EGoal, slug: string): FakeTurnHandler {
   return (req, ctx) => {
-    expect(promptWithFolder(req)).not.toContain("for task");
+    expect(req.session).toBeUndefined();
     writePack(goal);
     writeClass(goal, `class: task\nslug: ${slug}\n`);
     ctx.writeOutcome(outcome({ summary: "classified task" }));
@@ -43,7 +43,6 @@ function taskFront(goal: E2EGoal, slug: string): FakeTurnHandler {
 function typedFront(goal: E2EGoal, slug: string): FakeTurnHandler {
   return (req, ctx) => {
     expect(req.session).toBeDefined();
-    expect(promptWithFolder(req)).toContain("for task");
     writeTask(
       goal.goalDir,
       simpleTask(slug, `${slug}.txt`, { body: `Create ${slug}.txt.` }),
@@ -225,7 +224,7 @@ function registerFrontLadderPart6(): void {
       harness.script((req, ctx) => {
         // The bigger goal's unannotated intent gets one triage turn before
         // the architect; the pack itself is the front's.
-        expect(promptWithFolder(req)).toContain("## Annotate");
+        expect(fakeTurnIdentity(req).step).toBe("intent");
         fs.writeFileSync(
           path.join(goal.goalDir, "intent.md"),
           "# Goal\n\n[[Demo]] Build the demo.\n",
@@ -279,7 +278,6 @@ function registerFrontLadderPart7(): void {
       const records = await recordsOf(goal);
       expect(records.filter((r) => r.step === "front")).toEqual([]);
       expect(records.filter((r) => r.step === "architect")).toHaveLength(1);
-      expect(harness.calls).toHaveLength(2);
     } finally {
       cleanup(goal);
     }

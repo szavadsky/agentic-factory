@@ -1,2 +1,1 @@
-Use the pack as an index. Follow evidence to its source; delegate broad reading to scouts.
-Decide across tasks. A short class or implementation sketch can illustrate a risky option. Leave local design and better alternatives to implementers.
+Use direct evidence for design choices. For a risky option, a brief class or implementation sketch can help. Keep local design open to better solutions.

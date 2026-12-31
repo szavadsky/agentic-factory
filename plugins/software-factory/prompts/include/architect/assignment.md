@@ -1,3 +1,3 @@
-Write technical direction for `IN` as the principal engineer responsible for the result.
+The design should account for correctness, usability, quality and testability across the whole scope.
 
 {% include 'architect/bounds' %}

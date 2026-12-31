@@ -15,13 +15,7 @@
 - `after: <milestone>…` for prerequisites; otherwise parallel.
 - Add task bullets only for a deliberate split, emphasis or escalation. Otherwise give direction for the milestone as a whole.
 
-**Work bullets** — one per task under its milestone, starting with its slug: short kebab-case, unique goal-wide, never reused.
+{% include 'architect/plan-standard' %}
+{% include 'architect/scope' %}
 
-1. What and why; done-when (observable behaviour or command).
-2. Relevant design, room to manoeuvre, unknowns; type if non-default.
-3. Tier: only to escalate, name an alias (TR) and why. Split large work instead.
-4. Reqs — `reqs: [[Slug]] [[Other]]`: intent slugs served, never `ctxOnly`; empty for foundational/exploratory work; unknown slugs rejected.
-
-Edit in place. Continue parked work with `base: <slug>`. Retire with `cancelled: <slug> — reason`. Reduce closed bullets to ``- `<slug>` — <status>.`` and merged milestones to the heading ending ` — merged`.
-
-Task types: TT
+Task types and selection criteria: TT.

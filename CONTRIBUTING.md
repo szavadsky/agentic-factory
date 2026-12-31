@@ -126,6 +126,7 @@ Repository conventions win over generic guidance. In this repo:
 - Sessions, transcripts and run records never enter git.
 - Never test content of config, prompt, or resource files: must be changeable w/o code changes. Schema-dependent prompt parts included with schema from single source of truth. Schema and size checks by linting. All prompt content overlayable resource files. Test schemas vs keys known to code: impossible to change schema w/o changing code. Single source of truth code-wise: not separate keys-known-to-code vs keys-known-to-test vs keys-in-schema vs keys-in-prompt.
 - Prompts stay editable: no test pins prompt wording — no `toContain`/`toBe` on prompt sentences, no snapshots of shipped renders. Assert render mechanics (variables, includes, layer overrides) and kernel behavior, never prose. Fake harnesses route on step metadata, never on prompt text.
+- Share prompt prose through includes. Lint flags 30 consecutive repeated words in the plugin and repo prompt sources, ignoring line wrapping and splitting at template tags.
 
 ## Changelog
 

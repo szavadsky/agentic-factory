@@ -11,4 +11,5 @@
 - {% include 'definitions/checks' %}
 - `W` = `{{ worktree }}`
 - `WS` = {{ worktrees }}
-- {% include 'definitions/outcome' %}
+- `OPEN` = {{ upscope_raise | default: "none" }}
+- `RULE` = {% if last_call == "true" %}Last call: approve only if integration is safe and net positive. Record accepted risks as concerns and any unfinished scope in `ending.upscope`. Otherwise reject with the blocking evidence.{% else %}Approve when the delivered part meets its goal with no material defect. Otherwise request changes with specific findings. A minor follow-up is appropriate only when it needs no further review.{% endif %}
