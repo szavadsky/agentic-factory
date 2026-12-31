@@ -23,6 +23,26 @@ import {
 } from "../helpers/lease-cli.js";
 import { readLine, waitFor } from "../helpers/lease-process.js";
 
+async function waitForLifetimeBind(
+  dbPath: string,
+  leaseId: number,
+  commandPid: number,
+): Promise<void> {
+  await waitFor(() => {
+    const db = new Database(dbPath, { readonly: true });
+    try {
+      const row = db
+        .query(
+          "SELECT 1 FROM lease_children WHERE lease_id = ? AND child_pid = ? AND extends_lifetime = 1",
+        )
+        .get(leaseId, commandPid);
+      return row ? true : undefined;
+    } finally {
+      db.close();
+    }
+  }, "lifetime bind");
+}
+
 const tempDirs: string[] = [];
 const spawned: ReturnType<typeof Bun.spawn>[] = [];
 
@@ -297,6 +317,196 @@ describe("factory lease run", () => {
     expect((await collect(child)).code).toBe(127);
     expect(readLeaseStoreStatus({ dbPath }).holds).toHaveLength(0);
   });
+});
+
+describe("factory lease run command death", () => {
+  it.skipIf(IS_WIN)(
+    "keeps the lease while its command lives after the CLI is killed",
+    async () => {
+      const dbPath = path.join(makeTempDir(tempDirs), "leases.sqlite");
+      const cli = runFactory(
+        [
+          "lease",
+          "run",
+          "--semaphore",
+          "orphan=1",
+          "--",
+          process.execPath,
+          "-e",
+          "console.log('READY:' + process.pid);setInterval(() => {}, 60_000);",
+        ],
+        dbPath,
+        spawned,
+      );
+      const line = await readLine(
+        cli.stdout as ReadableStream<Uint8Array>,
+        "READY:",
+      );
+      const commandPid = Number(line.slice("READY:".length));
+      try {
+        const hold = readLeaseStoreStatus({ dbPath }).holds[0]!;
+        expect(hold.ownerPid).toBe(cli.pid);
+        await waitForLifetimeBind(dbPath, hold.id, commandPid);
+        cli.kill("SIGKILL");
+        await cli.exited;
+        expect(hostOs().isProcessAlive(commandPid)).toBe(true);
+
+        const blocked = await collect(
+          runFactory(
+            [
+              "lease",
+              "run",
+              "--semaphore",
+              "orphan=1",
+              "--wait-ms",
+              "200",
+              "--",
+              process.execPath,
+              "-e",
+              "",
+            ],
+            dbPath,
+            spawned,
+          ),
+        );
+        expect(blocked.code).toBe(75);
+        expect(readLeaseStoreStatus({ dbPath }).holds.map((h) => h.id)).toEqual(
+          [hold.id],
+        );
+
+        process.kill(commandPid, "SIGKILL");
+        await waitFor(
+          () => (hostOs().isProcessAlive(commandPid) ? undefined : true),
+          "command gone",
+        );
+        await using next = await acquireLease(
+          {
+            semaphores: [{ name: "orphan", max: 1, declaredIn: "test.yaml" }],
+            priority: 0,
+            waitLimitMs: 5_000,
+          },
+          { dbPath, pollMs: 10 },
+        );
+        expect(readLeaseStoreStatus({ dbPath }).holds.map((h) => h.id)).toEqual(
+          [next.id],
+        );
+      } finally {
+        if (hostOs().isProcessAlive(commandPid)) {
+          process.kill(commandPid, "SIGKILL");
+          await waitFor(
+            () => (hostOs().isProcessAlive(commandPid) ? undefined : true),
+            "command gone",
+          );
+        }
+      }
+    },
+  );
+
+  it.skipIf(IS_WIN)(
+    "does not keep the lease when the command pid is reused",
+    async () => {
+      const dbPath = path.join(makeTempDir(tempDirs), "leases.sqlite");
+      const cli = runFactory(
+        [
+          "lease",
+          "run",
+          "--semaphore",
+          "reused=1",
+          "--",
+          process.execPath,
+          "-e",
+          "console.log('READY:' + process.pid);setInterval(() => {}, 60_000);",
+        ],
+        dbPath,
+        spawned,
+      );
+      const line = await readLine(
+        cli.stdout as ReadableStream<Uint8Array>,
+        "READY:",
+      );
+      const commandPid = Number(line.slice("READY:".length));
+      try {
+        const hold = readLeaseStoreStatus({ dbPath }).holds[0]!;
+        await waitForLifetimeBind(dbPath, hold.id, commandPid);
+        cli.kill("SIGKILL");
+        await cli.exited;
+        const db = new Database(dbPath);
+        try {
+          const changed = db
+            .query(
+              "UPDATE lease_children SET child_start_time = ? WHERE lease_id = ? AND child_pid = ? AND extends_lifetime = 1",
+            )
+            .run("stale-start", hold.id, commandPid);
+          expect(changed.changes).toBe(1);
+        } finally {
+          db.close();
+        }
+        await using next = await acquireLease(
+          {
+            semaphores: [{ name: "reused", max: 1, declaredIn: "test.yaml" }],
+            priority: 0,
+            waitLimitMs: 5_000,
+          },
+          { dbPath, pollMs: 10 },
+        );
+        expect(next.id).not.toBe(hold.id);
+        expect(hostOs().isProcessAlive(commandPid)).toBe(true);
+      } finally {
+        if (hostOs().isProcessAlive(commandPid)) {
+          process.kill(commandPid, "SIGKILL");
+          await waitFor(
+            () => (hostOs().isProcessAlive(commandPid) ? undefined : true),
+            "command gone",
+          );
+        }
+      }
+    },
+  );
+
+  it.skipIf(IS_WIN)(
+    "does not run the command when binding it to the lease fails",
+    async () => {
+      const dir = makeTempDir(tempDirs);
+      const dbPath = path.join(dir, "leases.sqlite");
+      const marker = path.join(dir, "ran.txt");
+      const lease = await acquireLease(
+        {
+          semaphores: [{ name: "bindblock", max: 1, declaredIn: "test.yaml" }],
+          priority: 0,
+          waitLimitMs: 0,
+        },
+        { dbPath },
+      );
+      await lease.release();
+      const db = new Database(dbPath);
+      try {
+        db.exec(
+          "CREATE TRIGGER block_lifetime_bind BEFORE INSERT ON lease_children BEGIN SELECT RAISE(ABORT, 'bind failed'); END;",
+        );
+      } finally {
+        db.close();
+      }
+      const result = await collect(
+        runFactory(
+          [
+            "lease",
+            "run",
+            "--semaphore",
+            "bindblock=1",
+            "--",
+            process.execPath,
+            "-e",
+            `require('node:fs').writeFileSync(${JSON.stringify(marker)},'ran');`,
+          ],
+          dbPath,
+          spawned,
+        ),
+      );
+      expect(result.code).not.toBe(0);
+      expect(fs.existsSync(marker)).toBe(false);
+      expect(readLeaseStoreStatus({ dbPath }).holds).toHaveLength(0);
+    },
+  );
 });
 
 describe("factory lease nested run", () => {

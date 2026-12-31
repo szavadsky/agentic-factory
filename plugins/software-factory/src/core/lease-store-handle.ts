@@ -106,6 +106,7 @@ export function buildLeaseHandle(input: {
   coveredSemaphores: readonly { scope: string; name: string }[];
   leaseFile: string | undefined;
   dbPath: string;
+  db?: Database | undefined;
   ownerPid: number;
   ownerStartTime: string | undefined;
   ownerBootId: string | undefined;
@@ -121,6 +122,7 @@ export function buildLeaseHandle(input: {
 }): Lease {
   let releasing = false;
   let released = false;
+  let bindDb = input.db;
   let heartbeatStopped: Promise<void> = Promise.resolve();
   const releaseSync = (): void => {
     if (released || releasing) return;
@@ -140,6 +142,10 @@ export function buildLeaseHandle(input: {
       heartbeatStopped = input.stopHeartbeat?.() ?? Promise.resolve();
       released = true;
     } finally {
+      if (bindDb !== undefined) {
+        bindDb.close();
+        bindDb = undefined;
+      }
       releasing = false;
     }
   };
@@ -147,18 +153,20 @@ export function buildLeaseHandle(input: {
     releaseSync();
     await heartbeatStopped;
   };
-  const bindChild = (pid: number): void => {
+  const bindChildAt = (pid: number, extendsLifetime: boolean): void => {
     if (released || !input.ownRow || !Number.isInteger(pid) || pid <= 0) return;
-    const childStartTime = input.os.processStartTime(pid);
-    const db = openLeaseDatabase(input.dbPath);
-    try {
-      withImmediateTransaction(db, (tx) => {
-        insertLeaseChild(tx, input.id, pid, childStartTime);
-      });
-    } finally {
-      db.close();
+    if (bindDb === undefined) {
+      throw new Error(
+        "lease handle without a database connection cannot bind children",
+      );
     }
+    const childStartTime = input.os.processStartTime(pid);
+    withImmediateTransaction(bindDb, (tx) => {
+      insertLeaseChild(tx, input.id, pid, childStartTime, extendsLifetime);
+    });
   };
+  const bindChild = (pid: number): void => bindChildAt(pid, false);
+  const bindCommand = (pid: number): void => bindChildAt(pid, true);
   return {
     id: input.id,
     token: input.token,
@@ -191,6 +199,7 @@ export function buildLeaseHandle(input: {
     conflicts: input.conflicts,
     env: () => leaseEnvFor(input.lineageTokens, input.leaseFile),
     bindChild,
+    bindCommand,
     release,
     releaseSync,
     [Symbol.asyncDispose]: release,
@@ -332,6 +341,7 @@ export async function finalizeAcquiredLease(input: {
     coveredSemaphores: input.covered,
     leaseFile: input.leaseFile,
     dbPath: input.dbPath,
+    db: input.ownRow ? input.db : undefined,
     ownerPid: input.ownerPid,
     ownerStartTime: input.ownerStartTime,
     ownerBootId: input.ownerBootId,

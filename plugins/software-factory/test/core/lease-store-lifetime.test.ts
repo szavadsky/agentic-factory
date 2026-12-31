@@ -11,7 +11,10 @@ import {
   readLeaseStoreStatus,
   releaseLeaseById,
 } from "../../src/core/lease-store.js";
-import type { LeaseRequest } from "../../src/core/lease-store-types.js";
+import type {
+  LeaseOsProbes,
+  LeaseRequest,
+} from "../../src/core/lease-store-types.js";
 import { logger } from "../../src/core/logger.js";
 import { linuxOs } from "../../src/core/os/linux.js";
 import { readLine, waitFor, withLeaseDb } from "../helpers/lease-process.js";
@@ -309,6 +312,110 @@ describe("waiting cost", () => {
     ).rejects.toBeInstanceOf(LeaseWaitTimeoutError);
     // Sampling on every 25 ms poll would take some sixty samples.
     expect(samples).toBeLessThan(15);
+  });
+});
+
+describe("lease run command lifetime", () => {
+  function probes(
+    alive: readonly number[],
+    starts: Readonly<Record<number, string>>,
+  ): LeaseOsProbes {
+    return {
+      isProcessAlive: (pid) => alive.includes(pid),
+      processStartTime: (pid) => starts[pid],
+      bootId: () => "boot-1",
+      pidNamespace: () => "pid:[host]",
+    };
+  }
+
+  async function leaseWithCommand(dbPath: string) {
+    const lease = await acquireLease(request(), {
+      dbPath,
+      os: probes([100, 200], { 100: "s-100", 200: "s-200" }),
+      pid: 100,
+      heartbeatTtlMs: false,
+    });
+    lease.bindCommand(200);
+    return lease;
+  }
+
+  it("holds the slot while the bound command lives after the owner dies", async () => {
+    const dbPath = makeDbPath();
+    await using lease = await leaseWithCommand(dbPath);
+    const ownerDead = probes([200, 300], { 200: "s-200", 300: "s-300" });
+    expect(
+      readLeaseStoreStatus({ dbPath, os: ownerDead }).holds.map((h) => h.id),
+    ).toEqual([lease.id]);
+    await expect(
+      acquireLease(
+        { ...request(), waitLimitMs: 0 },
+        {
+          dbPath,
+          os: ownerDead,
+          pid: 300,
+          heartbeatTtlMs: false,
+        },
+      ),
+    ).rejects.toBeInstanceOf(LeaseWaitTimeoutError);
+
+    const commandDead = probes([300], { 300: "s-300" });
+    await using next = await acquireLease(
+      { ...request(), waitLimitMs: 5_000 },
+      {
+        dbPath,
+        os: commandDead,
+        pid: 300,
+        heartbeatTtlMs: false,
+        pollMs: 10,
+      },
+    );
+    expect(next.id).not.toBe(lease.id);
+    expect(
+      readLeaseStoreStatus({ dbPath, os: commandDead }).holds.map((h) => h.id),
+    ).toEqual([next.id]);
+  });
+
+  it("frees the slot when the command pid is reused", async () => {
+    const dbPath = makeDbPath();
+    await using lease = await leaseWithCommand(dbPath);
+    const reused = probes([200, 300], { 200: "s-reused", 300: "s-300" });
+    await using next = await acquireLease(
+      { ...request(), waitLimitMs: 5_000 },
+      {
+        dbPath,
+        os: reused,
+        pid: 300,
+        heartbeatTtlMs: false,
+        pollMs: 10,
+      },
+    );
+    expect(next.id).not.toBe(lease.id);
+    expect(
+      readLeaseStoreStatus({ dbPath, os: reused }).holds.map((h) => h.id),
+    ).toEqual([next.id]);
+  });
+
+  it("does not extend the lease for a child bound only for ancestry", async () => {
+    const dbPath = makeDbPath();
+    await using lease = await acquireLease(request(), {
+      dbPath,
+      os: probes([100, 200], { 100: "s-100", 200: "s-200" }),
+      pid: 100,
+      heartbeatTtlMs: false,
+    });
+    lease.bindChild(200);
+    const ownerDead = probes([200, 300], { 200: "s-200", 300: "s-300" });
+    await using next = await acquireLease(
+      { ...request(), waitLimitMs: 5_000 },
+      {
+        dbPath,
+        os: ownerDead,
+        pid: 300,
+        heartbeatTtlMs: false,
+        pollMs: 10,
+      },
+    );
+    expect(next.id).not.toBe(lease.id);
   });
 });
 

@@ -4,7 +4,7 @@
  * (POSIX) or Job Object (Windows) ends before returning to release the lease.
  */
 
-import { spawn } from "node:child_process";
+import { type ChildProcess, spawn } from "node:child_process";
 import nodeOs from "node:os";
 import { childEnv } from "../../core/env.js";
 import { terminateAndDrainJob } from "../../core/job-drain.js";
@@ -17,6 +17,8 @@ const TERMINATE_GRACE_MS = 1_000;
 const KILL_WAIT_MS = 2_000;
 const GROUP_POLL_MS = 20;
 const STREAM_DRAIN_MS = 500;
+const COMMAND_GATE_SCRIPT =
+  'IFS= read -r _ <&3 || exit 125; exec 3<&-; exec "$@"';
 const FORWARDED_SIGNALS: readonly NodeJS.Signals[] = [
   "SIGINT",
   "SIGTERM",
@@ -37,6 +39,48 @@ function spawnFailureExitCode(err: NodeJS.ErrnoException): number {
 
 function delay(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+function spawnCommandProcess(
+  executable: string,
+  args: readonly string[],
+  lease: Lease | undefined,
+  extraEnv?: Record<string, string | undefined>,
+): ChildProcess {
+  const gated = lease !== undefined;
+  return spawn(
+    gated ? "/bin/sh" : executable,
+    gated ? ["-c", COMMAND_GATE_SCRIPT, "sh", executable, ...args] : [...args],
+    {
+      cwd: process.cwd(),
+      env: childEnv({
+        set: { ...(lease ? lease.env() : {}), ...(extraEnv ?? {}) },
+      }),
+      detached: true,
+      stdio: gated ? ["inherit", "inherit", "inherit", "pipe"] : "inherit",
+      windowsHide: true,
+    },
+  );
+}
+
+function bindCommandAndOpenGate(
+  child: ChildProcess,
+  lease: Lease | undefined,
+  terminate: () => Promise<void>,
+): void {
+  if (lease === undefined || child.pid === undefined) return;
+  const gate = child.stdio[3];
+  try {
+    lease.bindCommand(child.pid);
+    if (gate === null || gate === undefined || !("write" in gate)) {
+      throw new Error("lease command gate pipe was not created");
+    }
+    gate.end("go\n");
+  } catch (err) {
+    if (gate !== null && gate !== undefined && "end" in gate) gate.end();
+    void terminate();
+    throw err;
+  }
 }
 
 async function waitForGroupGone(
@@ -100,17 +144,8 @@ async function runPosixCommand(
       | { kind: "exit"; code: number | null; signal: NodeJS.Signals | null }
       | { kind: "error"; error: NodeJS.ErrnoException }
     >((resolve) => {
-      const child = spawn(executable, [...args], {
-        cwd: process.cwd(),
-        env: childEnv({
-          set: { ...(lease ? lease.env() : {}), ...(extraEnv ?? {}) },
-        }),
-        detached: true,
-        stdio: "inherit",
-        windowsHide: true,
-      });
+      const child = spawnCommandProcess(executable, args, lease, extraEnv);
       childPid = child.pid;
-      if (child.pid !== undefined) lease?.bindChild(child.pid);
       let settled = false;
       child.once("error", (error) => {
         if (settled) return;
@@ -122,6 +157,8 @@ async function runPosixCommand(
         settled = true;
         resolve({ kind: "exit", code, signal });
       });
+
+      bindCommandAndOpenGate(child, lease, ensureTerminated);
     });
 
     if (result.kind === "error") {
@@ -201,7 +238,7 @@ async function runWindowsJobCommand(
         },
         job,
       );
-      if (child.pid !== undefined) lease?.bindChild(child.pid);
+      if (child.pid !== undefined) lease?.bindCommand(child.pid);
     } catch (err) {
       const error =
         err instanceof Error

@@ -210,6 +210,11 @@ export interface Lease extends AsyncDisposable {
    * cleared environment still recognise this exact lease via process ancestry.
    */
   bindChild(pid: number): void;
+  /**
+   * Binds the command whose recorded process keeps this lease alive after its
+   * owner dies, matching the start time so a reused pid does not.
+   */
+  bindCommand(pid: number): void;
   /** Releases all permits and reservations atomically; idempotent. */
   release(): Promise<void>;
   /** Synchronous release for `process.on("exit", ...)`; idempotent. */
