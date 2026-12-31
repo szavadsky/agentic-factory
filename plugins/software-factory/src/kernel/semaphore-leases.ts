@@ -7,6 +7,7 @@ import { MACHINE_LEASE_SCOPE } from "../core/lease-store-queue.js";
 import type { LeaseSemaphoreRequest } from "../core/lease-store-types.js";
 import { ConfigError, processFilePath } from "./config/load.js";
 import { mergeSemaphoreDeclarations } from "./semaphores.js";
+import { GATE_SEMAPHORE_TIER } from "../core/semaphores-types.js";
 import type { SemaphoreDeclaration } from "../core/semaphores-types.js";
 import type { LeaseConfig } from "./config/types.js";
 
@@ -52,6 +53,7 @@ export function configuredSemaphoreLease(
   name: string,
   configs: LeaseConfig,
   repoRoot: string,
+  defaultTier: number = GATE_SEMAPHORE_TIER,
 ): LeaseSemaphoreRequest | undefined {
   const layers = semaphoreLayers(configs, repoRoot);
   const layerFor = (semaphore: string) =>
@@ -83,6 +85,7 @@ export function configuredSemaphoreLease(
   return {
     name: merged.name,
     max: merged.max,
+    tier: merged.tier ?? defaultTier,
     declaredIn: layer?.declaredIn ?? configs.files?.run ?? ".factory/run.yaml",
     scope: layer?.scope ?? MACHINE_LEASE_SCOPE,
     ...(merged.backpressure && merged.backpressure.length > 0

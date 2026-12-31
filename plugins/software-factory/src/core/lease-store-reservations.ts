@@ -102,7 +102,21 @@ export function evaluateWaitReasons(
   return reasons;
 }
 
-/** Reserves every semaphore and positive resource requested by a starved waiter. */
+/** Selects semaphores in the smallest (highest-priority) tier. */
+export function highestTierSemaphores(
+  sems: readonly SemaphoreRow[],
+): SemaphoreRow[] {
+  let highestTier: number | undefined;
+  for (const sem of sems) {
+    if (highestTier === undefined || sem.tier < highestTier) {
+      highestTier = sem.tier;
+    }
+  }
+  const tier = highestTier;
+  return tier === undefined ? [] : sems.filter((sem) => sem.tier === tier);
+}
+
+/** Reserves highest-tier semaphores and positive resources requested by a starved waiter. */
 export function reserveBlockedRequest(
   sems: readonly SemaphoreRow[],
   reasons: readonly LeaseWaitReason[],
@@ -110,7 +124,7 @@ export function reserveBlockedRequest(
   reservedResources: ReservationOwners<LeaseResourceKind>,
   ownerId: number,
 ): void {
-  for (const sem of sems) {
+  for (const sem of highestTierSemaphores(sems)) {
     addWaitReservation(reserved, semaphoreKey(sem.scope, sem.name), ownerId);
   }
   for (const reason of reasons) {
@@ -120,14 +134,14 @@ export function reserveBlockedRequest(
   }
 }
 
-/** Reserves every semaphore of a waiting all-slots lease so later peers drain behind it. */
+/** Reserves highest-tier semaphores of a waiting all-slots lease so later peers drain behind it. */
 export function reserveDrainingRequest(
   sems: readonly SemaphoreRow[],
   drained: ReservationOwners<string>,
   ownerId: number,
 ): void {
   if (!sems.some((sem) => sem.all_slots === 1)) return;
-  for (const sem of sems) {
+  for (const sem of highestTierSemaphores(sems)) {
     addWaitReservation(drained, semaphoreKey(sem.scope, sem.name), ownerId);
   }
 }

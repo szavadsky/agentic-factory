@@ -22,7 +22,7 @@ export const semaphoreBackpressureSchema = z
   });
 
 /**
- * `{name, max, backpressure?}` declarations. Names are global across layers,
+ * `{name, max, tier?, backpressure?}` declarations. Names are global across layers,
  * so a name may be declared again elsewhere; within one layer a repeat is a
  * typo, refused here.
  */
@@ -32,6 +32,7 @@ export const semaphoreDeclarationsSchema = z
       .object({
         name: z.string().min(1),
         max: z.number().int().positive(),
+        tier: z.number().int().nonnegative().optional(),
         backpressure: z.array(semaphoreBackpressureSchema).optional(),
       })
       .strict()

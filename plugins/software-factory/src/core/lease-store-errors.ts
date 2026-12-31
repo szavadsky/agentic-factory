@@ -33,6 +33,31 @@ export class LeaseImpossibleMinimumError extends Error {
   }
 }
 
+/** Raised when a lease request violates semaphore tier ordering. */
+export class LeaseTierOrderError extends Error {
+  readonly semaphore: string;
+  readonly scope: string;
+  readonly requestedTier: number;
+  readonly heldTier: number;
+
+  constructor(
+    semaphore: string,
+    scope: string,
+    requestedTier: number,
+    heldTier: number,
+  ) {
+    super(
+      `lease tier order violation on semaphore ${semaphore} in scope ${scope}: ` +
+        `requested tier ${requestedTier} while holding tier ${heldTier}`,
+    );
+    this.name = "LeaseTierOrderError";
+    this.semaphore = semaphore;
+    this.scope = scope;
+    this.requestedTier = requestedTier;
+    this.heldTier = heldTier;
+  }
+}
+
 /** Raised when `acquireLease` exceeds `waitLimitMs` while waiting in the queue. */
 export class LeaseWaitTimeoutError extends Error {
   readonly waitLimitMs: number;

@@ -4,6 +4,7 @@ import { currentLeaseTokens } from "../core/lease-context.js";
 import {
   acquireLease,
   LeaseAbortedError,
+  LeaseTierOrderError,
   LeaseWaitTimeoutError,
 } from "../core/lease-store.js";
 import type {
@@ -13,7 +14,7 @@ import type {
 import { logger } from "../core/logger.js";
 import { hasStopFile } from "./launch-bounds.js";
 import { AcquireAborted } from "../core/semaphores.js";
-import type { Release } from "../core/semaphores-types.js";
+import { type Release, TURN_SEMAPHORE_TIER } from "../core/semaphores-types.js";
 import { configuredSemaphoreLease } from "./semaphore-leases.js";
 import { scriptSemaphoreNames } from "./semaphores.js";
 import { acquireScriptSlot, releaseSlot } from "./turn-slots.js";
@@ -55,7 +56,12 @@ export function turnLeaseRequests(
     runtime.paths?.repoRoot ?? runtime.target?.root ?? process.cwd();
   const requests: LeaseSemaphoreRequest[] = [];
   for (const name of [...new Set(names)].sort()) {
-    const declared = configuredSemaphoreLease(name, runtime.configs, repoRoot);
+    const declared = configuredSemaphoreLease(
+      name,
+      runtime.configs,
+      repoRoot,
+      TURN_SEMAPHORE_TIER,
+    );
     if (declared !== undefined) requests.push(declared);
   }
   return requests;
@@ -96,6 +102,8 @@ export function scriptAdmissionFailure(
     return { cancelled: true };
   if (error instanceof LeaseWaitTimeoutError)
     return { infra: { cause: "lease-wait", details: error.message } };
+  if (error instanceof LeaseTierOrderError)
+    return { infra: { cause: "crash", details: error.message } };
   return undefined;
 }
 

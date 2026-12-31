@@ -28,10 +28,18 @@ export interface NormalizedBackpressureRule {
   limit: number;
 }
 
+/** Tier for turn semaphores. */
+export const TURN_SEMAPHORE_TIER = 0;
+
+/** Tier for gate semaphores. */
+export const GATE_SEMAPHORE_TIER = 5;
+
 /** A declared limit: at most `max` holders of `name` at any one time. */
 export interface SemaphoreDeclaration {
   name: string;
   max: number;
+  /** Optional tier used to order semaphore acquisition; lower numbers acquire before higher numbers. */
+  tier?: number;
   /** Optional backpressure rules targeting other declared semaphores. */
   backpressure?: SemaphoreBackpressureRule[];
 }

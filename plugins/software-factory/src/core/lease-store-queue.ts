@@ -153,6 +153,7 @@ function toSnapshotEntry(
       name: sem.name,
       max: sem.max,
       declaredIn: sem.declared_in,
+      tier: sem.tier,
       ...(sem.all_slots === 1 ? { allSlots: true } : {}),
     })),
     ...(minimum !== undefined ? { minimum } : {}),

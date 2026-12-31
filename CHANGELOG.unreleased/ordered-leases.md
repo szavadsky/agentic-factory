@@ -1,0 +1,1 @@
+Semaphores gain a `tier` field (0 for turns, 5 for gates and scripts); a nested lease request that breaks tier order is refused before queueing instead of waiting, and a spanning request's reservation covers only its highest waited tier.

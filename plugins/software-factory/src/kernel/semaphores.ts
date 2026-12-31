@@ -75,6 +75,7 @@ function cloneDeclaration(
   return {
     name: declaration.name,
     max: declaration.max,
+    ...(declaration.tier !== undefined ? { tier: declaration.tier } : {}),
     ...(declaration.backpressure && declaration.backpressure.length > 0
       ? {
           backpressure: declaration.backpressure.map((rule) => ({
@@ -83,6 +84,27 @@ function cloneDeclaration(
         }
       : {}),
   };
+}
+
+function mergeTier(
+  previous: SemaphoreDeclaration,
+  declaration: SemaphoreDeclaration,
+  layer: ConfigLayer,
+  conflicts: SemaphoreConflict[],
+): void {
+  if (declaration.tier === undefined) return;
+  if (previous.tier !== undefined && previous.tier !== declaration.tier) {
+    conflicts.push({
+      name: declaration.name,
+      max: declaration.max,
+      previousMax: previous.max,
+      layer,
+      field: "tier",
+      message: `tier "${declaration.tier}" conflicts with another layer's tier "${previous.tier}" for "${declaration.name}"`,
+    });
+    return;
+  }
+  previous.tier = declaration.tier;
 }
 
 function mergeBackpressureRules(
@@ -104,6 +126,7 @@ function mergeBackpressureRules(
         max: declaration.max,
         previousMax: previous.max,
         layer,
+        field: "backpressure",
         message: `backpressure rule targeting "${rule.target}" conflicts with another layer's rule for "${declaration.name}"`,
       });
     }
@@ -155,6 +178,7 @@ export function mergeSemaphoreDeclarations(
           layer,
         });
       }
+      mergeTier(previous, declaration, layer, conflicts);
       mergeBackpressureRules(previous, declaration, layer, conflicts);
     }
   }
