@@ -19,7 +19,7 @@ import { taskWorktreePath } from "../../src/kernel/worktree/names.js";
 import { testPriceSource } from "../helpers/price-source.js";
 import { createTmpRepo, type TmpRepo } from "../helpers/tmp-repo.js";
 import { scriptKernelRoleFallbacks } from "./fake-defaults.js";
-import { whenTurn } from "./s2-helpers.js";
+import { whenTurn } from "./helpers.js";
 import { outcome, integrated } from "./test-env.js";
 
 export interface E2EGoal {

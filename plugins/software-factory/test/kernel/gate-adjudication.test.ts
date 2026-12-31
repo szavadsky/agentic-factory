@@ -1,7 +1,7 @@
 import { describe, expect, it } from "bun:test";
 import { CICD_REPAIR_TYPE } from "../../src/kernel/cicd-repair-types.js";
 import { derive } from "../../src/kernel/derive.js";
-import { settleGateAdjudications } from "../../src/kernel/gate-adjudication.js";
+import { settleGateAdjudications } from "../../src/kernel/gate-adjudication-settle.js";
 import { STOPPED_TASK_SETTLER_STEP } from "../../src/kernel/pending-signal.js";
 import type {
   FlowDefinition,

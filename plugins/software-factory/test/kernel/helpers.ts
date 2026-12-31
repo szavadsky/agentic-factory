@@ -3,10 +3,13 @@ import fs from "node:fs";
 import path from "node:path";
 import yaml from "yaml";
 import type { CheckResult } from "../../src/core/checks/types.js";
+import { fakeTurnIdentity } from "../../src/harness/fake/index.js";
+import type { TurnRequest } from "../../src/harness/types.js";
 import { formatCause, readCause } from "../../src/kernel/cause.js";
 import { PACK_SECTIONS } from "../../src/kernel/context-pack.js";
 import { derive } from "../../src/kernel/derive.js";
 import type { DispatchState } from "../../src/kernel/dispatch-types.js";
+import { STOPPED_TASK_SETTLER_STEP } from "../../src/kernel/pending-signal.js";
 import { scriptMeta } from "../../src/kernel/record.js";
 import { LiveSteerSessions } from "../../src/kernel/sessions.js";
 import type { testRuntimeComparison } from "../../src/kernel/test-runtimes.js";
@@ -362,5 +365,21 @@ export function waveDispatchState(
     launchStartedAt: Date.now(),
     launchSeqAfter: 0,
     usdLimit: runtime.limits.iterationUsd,
+  };
+}
+
+/**
+ * Binds a fake turn to its request by record-path identity; omitted fields match anything.
+ * Concurrent tests bind this way so call order cannot hand a turn the wrong handler.
+ */
+export function whenTurn(want: {
+  slug?: string;
+  step?: string;
+}): (req: TurnRequest) => boolean {
+  return (req) => {
+    const identity = fakeTurnIdentity(req, STOPPED_TASK_SETTLER_STEP);
+    if (want.slug !== undefined && identity.slug !== want.slug) return false;
+    if (want.step !== undefined && identity.step !== want.step) return false;
+    return true;
   };
 }

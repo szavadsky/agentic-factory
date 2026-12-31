@@ -10,7 +10,8 @@
 import { git } from "../../core/git/exec.js";
 import { oneLine } from "../../core/text.js";
 import { upscopeRaised } from "../cause.js";
-import { bySeq, scriptMeta } from "../record.js";
+import { bySeq } from "../record-time.js";
+import { scriptMeta } from "../record.js";
 import { isVerdictStep } from "../review.js";
 import { revisionStart } from "../revision-start.js";
 import { endingUpscopeText, isIntegrateOutcome } from "../task-ending.js";

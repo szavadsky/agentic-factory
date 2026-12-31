@@ -7,11 +7,9 @@ import { removeTree } from "../../src/core/fs-retry.js";
 import { hostOs } from "../../src/core/os/index.js";
 import { newSeamId } from "../../src/core/seam-marker.js";
 import { trackSeamGroup } from "../../src/core/seam-processes.js";
-import {
-  reclaimStateFor,
-  removeWorktree,
-  tryRemoveWorktree,
-} from "../../src/kernel/worktree/sweep.js";
+import { removeWorktree } from "../../src/kernel/worktree/remove.js";
+import { reclaimStateFor } from "../../src/kernel/worktree/reclaim-state.js";
+import { tryRemoveWorktree } from "../../src/kernel/worktree/sweep.js";
 import {
   ensureTaskWorktree,
   reclaimTaskTree,

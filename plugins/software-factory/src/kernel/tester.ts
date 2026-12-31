@@ -36,7 +36,7 @@ import { kernelStepOutcomeSchema } from "./outcome-schemas.js";
 import { finishWithInfraError, scriptMeta } from "./record.js";
 import { separateHoldOpen } from "./separate-hold.js";
 import { slowTierOnly } from "./slow-fast.js";
-import { recordDirName } from "./store/folder-records.js";
+import { recordDirName } from "./store/record-identity.js";
 import { prepareTesterTree } from "./tester-tree.js";
 import { TESTER_STEP, type Tester } from "./tester-types.js";
 import type { Concern, Outcome } from "./types/outcome.js";

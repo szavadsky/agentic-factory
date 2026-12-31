@@ -20,7 +20,7 @@ import {
   STOPPED_TASK_SETTLER_STEP,
   stoppedTaskSettlerStep,
 } from "./pending-signal.js";
-import { bySeq } from "./record.js";
+import { bySeq } from "./record-time.js";
 import {
   agentSteps,
   isAcceptanceStep,

@@ -8,7 +8,7 @@
 import { formatCause } from "./cause.js";
 import { launchKindOf } from "./metrics.js";
 import { qaReportOf } from "./qa.js";
-import { bySeq } from "./record.js";
+import { bySeq } from "./record-time.js";
 import {
   deliveredConcerns,
   firstBySlug,

@@ -279,7 +279,7 @@ async function main(): Promise<number> {
     : undefined;
   const tmpRoot = (process.env.TMPDIR || os.tmpdir()).replace(/\/+$/, "");
   const tmp = fs.mkdtempSync(`${tmpRoot}/factory-gates.`);
-  stampScratchOwner(tmp);
+  stampScratchOwner(tmp, hostOs());
   const rewrite = exportPathRewriter(tmp);
   try {
     sweepStaleTmpRoots(

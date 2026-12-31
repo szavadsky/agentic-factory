@@ -11,7 +11,6 @@
 
 import fs from "node:fs";
 import path from "node:path";
-import { hostOs } from "./os/index.js";
 import { errorMessage } from "./text.js";
 import type {
   ScratchLiveness,
@@ -27,25 +26,31 @@ export type {
 /** The file a scratch creator stamps its ownership record into. */
 export const SCRATCH_OWNER_FILE = ".factory-scratch-owner.json";
 
-let ownStart: { pid: number; start: string | undefined } | undefined;
+const ownStarts = new WeakMap<
+  object,
+  { pid: number; start: string | undefined }
+>();
 
 /**
- * This process's start token, read once: it cannot change while the process
- * lives, and on Windows each read spawns a host query.
+ * This process's start token, read once per liveness seam: it cannot change
+ * while the process lives, and on Windows each read spawns a host query.
  */
-function ownStartToken(): string | undefined {
-  if (ownStart?.pid !== process.pid) {
-    ownStart = {
-      pid: process.pid,
-      start: hostOs().processStartTime(process.pid),
-    };
-  }
-  return ownStart.start;
+function ownStartToken(
+  liveness: Pick<ScratchLiveness, "processStartTime">,
+): string | undefined {
+  const cached = ownStarts.get(liveness);
+  if (cached?.pid === process.pid) return cached.start;
+  const start = liveness.processStartTime(process.pid);
+  ownStarts.set(liveness, { pid: process.pid, start });
+  return start;
 }
 
 /** Stamps `dir` as owned by this process; the creator calls it right after mkdtemp. */
-export function stampScratchOwner(dir: string): void {
-  const start = ownStartToken();
+export function stampScratchOwner(
+  dir: string,
+  liveness: Pick<ScratchLiveness, "processStartTime">,
+): void {
+  const start = ownStartToken(liveness);
   const owner: ScratchOwner =
     start === undefined ? { pid: process.pid } : { pid: process.pid, start };
   fs.writeFileSync(
@@ -115,7 +120,7 @@ function readScratchOwner(
  */
 export function scratchVerdict(
   dir: string,
-  liveness: ScratchLiveness = hostOs(),
+  liveness: ScratchLiveness,
 ): ScratchVerdict {
   const read = readScratchOwner(dir);
   if ("verdict" in read) return read;

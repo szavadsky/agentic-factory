@@ -25,7 +25,7 @@ import {
 import type { CheckResult } from "../core/checks/types.js";
 import type { GateConfig, StepRecord } from "./types.js";
 import { TESTER_STEP } from "./tester-types.js";
-import { recordDirName } from "./store/folder-records.js";
+import { recordDirName } from "./store/record-identity.js";
 
 export const BASELINE_INFRA_STEP = "baseline-infra";
 

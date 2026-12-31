@@ -10,6 +10,7 @@ import os from "node:os";
 import path from "node:path";
 import { removeTreeSync } from "../core/fs-retry.js";
 import { logger } from "../core/logger.js";
+import { hostOs } from "../core/os/index.js";
 import { runInSandbox } from "../core/sandbox.js";
 import { stampScratchOwner } from "../core/scratch-owner.js";
 import { errorMessage } from "../core/text.js";
@@ -139,7 +140,7 @@ async function canaryHarnesses(
   const sessionDir = fs.mkdtempSync(
     path.join(os.tmpdir(), "factory-canary-sessions-"),
   );
-  stampScratchOwner(sessionDir);
+  stampScratchOwner(sessionDir, hostOs());
   try {
     const factory = deps.harnessFactory ?? createRealHarnesses;
     return {
@@ -252,7 +253,7 @@ export async function canaryCommand(
   });
   const bigger = canaryBigger(parsed);
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "factory-canary-"));
-  stampScratchOwner(root);
+  stampScratchOwner(root, hostOs());
   let sessionDir: string | undefined;
   try {
     const stage = canaryStage(root);

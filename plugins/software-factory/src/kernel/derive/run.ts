@@ -14,7 +14,7 @@ import type {
   TaskState,
   TaskStatus,
 } from "../types.js";
-import { bySeq } from "../record.js";
+import { bySeq } from "../record-time.js";
 import {
   addOrphanTaskStates,
   applySubarchitectDecisions,

@@ -5,17 +5,19 @@ import { canonicalPath } from "../../core/fs.js";
 import type { GoalPaths, TaskTree } from "../types.js";
 import type { WorktreeEntry } from "../../core/git/types.js";
 import {
-  TERMINAL,
   deriveSweepState,
   isProtected,
   listWorktrees,
-  noteRemovalSuccess,
-  pruneSweptWorktrees,
-  reclaimStateFor,
-  reportRemovalFailure,
   taskSlug,
   tryRemoveWorktree,
 } from "./sweep.js";
+import {
+  TERMINAL,
+  noteRemovalSuccess,
+  reclaimStateFor,
+  reportRemovalFailure,
+} from "./reclaim-state.js";
+import { pruneSweptWorktrees } from "./remove.js";
 import { taskTreeSeam } from "./backend.js";
 import { reclaimLaunchFolders } from "./folder-reclaim.js";
 import { repoTaskWorktreePath, taskBranchPrefix } from "./names.js";

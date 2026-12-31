@@ -4,6 +4,7 @@ import type { CTRFReport } from "ctrf";
 import { convertJUnitToCTRFReport } from "junit-to-ctrf";
 import { removeTreeSync } from "../fs-retry.js";
 import { makeLaunchScratchDir } from "../launch-scratch.js";
+import { hostOs } from "../os/index.js";
 import { GateReportError, parseReport } from "./findings.js";
 import { normalizeFindingFile } from "./paths.js";
 
@@ -16,7 +17,7 @@ export async function junitToCtrf(
   xml: string,
   cwd?: string,
 ): Promise<CTRFReport> {
-  const dir = makeLaunchScratchDir("factory-junit-");
+  const dir = makeLaunchScratchDir("factory-junit-", hostOs());
   const file = path.join(dir, "report.xml");
   try {
     return await parseReport(xml, "JUnit report unreadable", async (text) => {

@@ -69,6 +69,7 @@
       "suspicious": {
         "noExplicitAny": "off",
         "noTemplateCurlyInString": "off",
+        "noImportCycles": "error",
         "useBiomeIgnoreFolder": "off",
         "noUselessEscapeInString": "off",
         "noPrototypeBuiltins": "off"

@@ -5,11 +5,11 @@ import {
   architectDeliveryFindings,
   epicDeliveryFindings,
 } from "../delivery-status.js";
-import { frontTypeFindings } from "../front.js";
+import { frontTypeFindings } from "../front-type.js";
 import { infraIncidentFindings } from "../infra-incident-evidence.js";
-import { intentFindings } from "../intent.js";
+import { intentFindings } from "../intent-findings.js";
 import { validateExpectation } from "../outcome-expectation.js";
-import { validatePlanCheck } from "../plan-check.js";
+import { validatePlanCheck } from "../plan-check-outcome.js";
 import {
   validatePlanReturnDelivery,
   validatePlanReviewDelivery,

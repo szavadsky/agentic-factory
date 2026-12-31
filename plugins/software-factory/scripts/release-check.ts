@@ -16,6 +16,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { removeTreeSync } from "../src/core/fs-retry.js";
+import { hostOs } from "../src/core/os/index.js";
 import { stampScratchOwner } from "../src/core/scratch-owner.js";
 import { packRelease } from "./pack-release.js";
 import {
@@ -313,7 +314,7 @@ function smokePacked(pack: PackResult, problems: string[]): void {
     return;
   }
   const cwd = fs.mkdtempSync(path.join(os.tmpdir(), "factory-release-smoke-"));
-  stampScratchOwner(cwd);
+  stampScratchOwner(cwd, hostOs());
   try {
     const run = spawnSync(process.execPath, [cli, "--help"], {
       cwd,
@@ -346,7 +347,7 @@ function checkPack(
   const outDir = fs.mkdtempSync(
     path.join(os.tmpdir(), "factory-release-pack-"),
   );
-  stampScratchOwner(outDir);
+  stampScratchOwner(outDir, hostOs());
   try {
     const pack = options.pack ?? packRelease;
     let result: PackResult;

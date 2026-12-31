@@ -28,7 +28,7 @@ import {
 } from "./names.js";
 import { addWorktree } from "./add.js";
 import { healExistingTaskWorktree } from "./heal.js";
-import { discardCreatedWorktree } from "./sweep.js";
+import { discardCreatedWorktree } from "./remove.js";
 import {
   assembleEnsured,
   ensureBackendTaskWorktree,

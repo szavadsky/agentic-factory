@@ -30,7 +30,7 @@ import type {
   StepRecord,
   TaskFile,
 } from "../../kernel/types.js";
-import { PLAN_CHECK_STEP } from "../../kernel/plan-check.js";
+import { PLAN_CHECK_STEP } from "../../kernel/steps.js";
 import { parseTaskFile } from "../../kernel/tasks.js";
 import { repoConfigDir } from "./validate-files.js";
 import { recordGoalTree, recordLocation } from "./validate-plan-check.js";

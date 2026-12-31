@@ -5,7 +5,8 @@ import { errorMessage } from "../../core/text.js";
 import { makeCause } from "../cause.js";
 import { derive } from "../derive.js";
 import { DEFAULT_FLOWS } from "../derive-task.js";
-import { bySeq, scriptMeta } from "../record.js";
+import { bySeq } from "../record-time.js";
+import { scriptMeta } from "../record.js";
 import { taskArchitect } from "../tasks.js";
 import type {
   KernelRuntime,

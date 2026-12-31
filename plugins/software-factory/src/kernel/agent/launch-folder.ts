@@ -30,6 +30,7 @@ import { defaultInvocationContract } from "./launch-folder-contract.js";
 import { launchFolderRecords } from "./launch-folder-records.js";
 import { prepareFolderSync } from "./launch-folder-store.js";
 import { writeTextSync } from "../../core/atomic-write.js";
+import { LAUNCH_FOLDERS_DIR } from "./launch-folder-types.js";
 import type {
   LaunchFolderIdentity,
   LaunchFolderMeta,
@@ -42,9 +43,6 @@ import {
   validationArgv,
   validationScriptSource,
 } from "./launch-folder-validation.js";
-
-/** Directory under the working directory holding every launch folder. */
-export const LAUNCH_FOLDERS_DIR = ".folders";
 
 const SHARED_ARCHITECT_STEPS = new Set([
   "architect",

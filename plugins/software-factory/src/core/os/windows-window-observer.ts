@@ -15,6 +15,7 @@ import os from "node:os";
 import path from "node:path";
 import { removeTreeSync } from "../fs-retry.js";
 import { stampScratchOwner } from "../scratch-owner.js";
+import { hostOs } from "./index.js";
 import type {
   DedicatedWindow,
   RawWindowEvent,
@@ -399,7 +400,7 @@ class WindowsWindowSource implements WindowObserverSource {
   private ensureSeedScript(): string {
     if (this.seedScript !== undefined) return this.seedScript;
     this.seedDir = fs.mkdtempSync(path.join(os.tmpdir(), "wo-seed-"));
-    stampScratchOwner(this.seedDir);
+    stampScratchOwner(this.seedDir, hostOs());
     this.seedScript = writeSeedScript(this.seedDir);
     return this.seedScript;
   }

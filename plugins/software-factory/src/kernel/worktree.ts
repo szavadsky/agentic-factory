@@ -30,7 +30,8 @@ export {
   testerScratchPath,
   testerScratchRoot,
 } from "./worktree/names.js";
-export { removeWorktree, sweepWorktrees } from "./worktree/sweep.js";
+export { removeWorktree } from "./worktree/remove.js";
+export { sweepWorktrees } from "./worktree/sweep.js";
 export { reclaimTaskTree } from "./worktree/reclaim.js";
 export {
   isGoalBranchLanded,

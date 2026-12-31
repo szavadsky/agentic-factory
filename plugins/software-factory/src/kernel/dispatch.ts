@@ -42,7 +42,7 @@ import type {
   SteerWatch,
 } from "./dispatch-types.js";
 import { createSteerWatch, STEER_DEBOUNCE_MS } from "./dispatch-watch.js";
-import { settleGateAdjudications } from "./gate-adjudication.js";
+import { settleGateAdjudications } from "./gate-adjudication-settle.js";
 import { taskTypeBlocked } from "./infra-handling.js";
 import { scanInbox } from "./mailbox.js";
 import { next } from "./next.js";

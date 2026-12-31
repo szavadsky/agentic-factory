@@ -31,6 +31,7 @@ import {
   runDeclaredTestsGate,
   targetFileIdentity,
 } from "./dev-cicd-ledger.js";
+import { namedTestFiles } from "./dev-cicd-test-files.js";
 import type {
   ConcernRecovery,
   ConfirmationDeadline,
@@ -45,8 +46,6 @@ import type { GateConfig, KernelRuntime, OpenDevCicdConcern } from "./types.js";
 const NAMED_RERUN_ATTEMPTS = 2;
 /** Tests gate runner, relative to its package dir or the worktree root. */
 const RUN_TESTS = path.join("scripts", "run-tests.ts");
-/** A test file path as agents name it in a concern or pipeline summary. */
-const TEST_FILE = /[A-Za-z0-9_./@-]+\.test\.[cm]?[jt]sx?/g;
 /** Extra slack above a suite bound before killing a slow-test confirmation run. */
 const SLOW_TIMEOUT_SLACK_SEC = 0.5;
 interface TestTarget {
@@ -91,58 +90,6 @@ function confirmPolicy(kind: CicdConcernKind): KindPolicy {
         isConfirmed: (run, boundMs) => run.durationMs > boundMs,
       };
   }
-}
-
-function resolveWorktreeTestFile(
-  candidate: string,
-  worktree: string,
-): string | undefined {
-  const absolute = path.isAbsolute(candidate)
-    ? path.resolve(candidate)
-    : path.resolve(worktree, candidate);
-  const relative = path.relative(worktree, absolute);
-  if (!relative || relative.startsWith("..") || path.isAbsolute(relative))
-    return undefined;
-  if (!fs.existsSync(absolute) || !fs.statSync(absolute).isFile())
-    return undefined;
-  return relative.split(path.sep).join("/");
-}
-
-/**
- * Existing worktree-relative test files mentioned in `texts` or `explicitPaths`,
- * in first-seen order. Missing files and paths outside `worktree` are ignored.
- */
-export function worktreeTestFiles(
-  texts: readonly string[],
-  worktree: string,
-  explicitPaths: readonly string[] = [],
-): string[] {
-  const files = new Set<string>();
-  const addIfPresent = (candidate: string) => {
-    const resolved = resolveWorktreeTestFile(candidate, worktree);
-    if (resolved) files.add(resolved);
-  };
-  for (const text of texts) {
-    for (const match of text.matchAll(TEST_FILE)) {
-      addIfPresent(match[0]);
-    }
-  }
-  for (const candidate of explicitPaths) {
-    addIfPresent(candidate);
-  }
-  return [...files];
-}
-
-/**
- * Test files the concern names, worktree-relative, in first-seen order. A named
- * file that is absent from this worktree is ignored: a stale path cannot be
- * re-run and the full suite remains the honest fallback.
- */
-export function namedTestFiles(
-  concern: OpenDevCicdConcern,
-  worktree: string,
-): string[] {
-  return worktreeTestFiles([concern.summary, concern.evidence ?? ""], worktree);
 }
 
 /**
@@ -423,7 +370,7 @@ async function runFocusedTests(
   const effectivePrintSec = Math.round(effectiveTimeoutSec * 1000) / 1000;
   // A private report keeps the run from writing the gate's declared JUnit path,
   // so the next gate cannot read a report this re-run left behind.
-  const tmp = makeLaunchScratchDir("factory-flaky-");
+  const tmp = makeLaunchScratchDir("factory-flaky-", hostOs());
   try {
     const waitsPath = path.join(tmp, "waits.jsonl");
     fs.writeFileSync(waitsPath, "");

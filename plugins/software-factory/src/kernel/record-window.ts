@@ -5,7 +5,7 @@
  * about what a record says.
  */
 
-import { bySeq } from "./record.js";
+import { bySeq } from "./record-time.js";
 import type { RecordConcern, SinceBound } from "./record-window-types.js";
 import type { StepRecord } from "./types.js";
 

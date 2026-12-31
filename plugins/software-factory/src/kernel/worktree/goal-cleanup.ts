@@ -11,12 +11,8 @@ import type { WorktreeEntry } from "../../core/git/types.js";
 import { reclaimGoalBaselines } from "../agent/launch-baseline.js";
 import type { GoalPaths } from "../types.js";
 import { touchedBlobsLanded } from "./landed-blobs.js";
-import {
-  isUnder,
-  listWorktrees,
-  pruneSweptWorktrees,
-  removeWorktree,
-} from "./sweep.js";
+import { pruneSweptWorktrees, removeWorktree } from "./remove.js";
+import { isUnder, listWorktrees } from "./sweep.js";
 import type {
   CleanupRuntime,
   KeptWorktree,

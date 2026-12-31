@@ -1,12 +1,14 @@
 /** The preflight's public surface; its checks are split under `preflight/`. */
 
 export {
-  DEFAULT_MIN_TMP_FREE_BYTES,
   fallbackAliasFindings,
   PreflightError,
   sandboxFindings,
-  tmpHeadroom,
 } from "./preflight/checks.js";
+export {
+  DEFAULT_MIN_TMP_FREE_BYTES,
+  tmpHeadroom,
+} from "../core/tmp-headroom.js";
 export { acpxOptionFindings } from "./preflight/config.js";
 export { probeLegs } from "./preflight/legs.js";
 export {

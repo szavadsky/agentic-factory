@@ -46,11 +46,8 @@ import {
   defineLazyPromptVar,
   type PromptLibrary,
 } from "./prompts.js";
-import {
-  bySeq,
-  formatAcceptanceFindings,
-  formatReviewFindings,
-} from "./record.js";
+import { bySeq } from "./record-time.js";
+import { formatAcceptanceFindings, formatReviewFindings } from "./record.js";
 import {
   agentSteps,
   isAcceptanceStep,

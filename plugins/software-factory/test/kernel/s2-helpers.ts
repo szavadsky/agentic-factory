@@ -9,7 +9,6 @@ import {
   fakeTurnIdentity,
   fakeTurnResult,
 } from "../../src/harness/fake/index.js";
-import type { TurnRequest } from "../../src/harness/types.js";
 import {
   loadConfigs,
   resolveGoalPaths,
@@ -33,6 +32,7 @@ import type {
 import { prepareIntegrationCheckout } from "../../src/kernel/worktree.js";
 import { createTmpRepo, type TmpRepo } from "../helpers/tmp-repo.js";
 import { scriptKernelRoleFallbacks } from "./fake-defaults.js";
+import { whenTurn } from "./helpers.js";
 import { outcome } from "./test-env.js";
 export interface FlowRepoOptions {
   classYaml?: string | null;
@@ -132,22 +132,6 @@ export function scriptPackPreparer(
     },
     { when: whenTurn({ step: PACK_PREP_STEP }) },
   );
-}
-
-/**
- * Binds a fake turn to its request by record-path identity; omitted fields match anything.
- * Concurrent tests bind this way so call order cannot hand a turn the wrong handler.
- */
-export function whenTurn(want: {
-  slug?: string;
-  step?: string;
-}): (req: TurnRequest) => boolean {
-  return (req) => {
-    const identity = fakeTurnIdentity(req, STOPPED_TASK_SETTLER_STEP);
-    if (want.slug !== undefined && identity.slug !== want.slug) return false;
-    if (want.step !== undefined && identity.step !== want.step) return false;
-    return true;
-  };
 }
 
 /** The full boundary and flow vocabulary every direct-runtime fixture wires. */
@@ -498,3 +482,4 @@ export function scriptSettler(
 }
 
 export { scriptStallJudgedNothing, scriptStallLeave } from "./stall-helpers.js";
+export { whenTurn };

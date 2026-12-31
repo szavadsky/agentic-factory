@@ -1,6 +1,5 @@
 import { makeCause } from "../cause.js";
 import { readHolds, scanInbox } from "../mailbox.js";
-import { PLAN_CHECK_STEP } from "../plan-check.js";
 import { appendCancel } from "../record.js";
 import { doneWhen } from "../task-material.js";
 import { parseTaskFile } from "../tasks.js";
@@ -17,7 +16,11 @@ import type {
 } from "../types.js";
 import { reclaimTaskTree } from "../worktree.js";
 import { pmRuleFinding } from "./rules.js";
-import { PLAN_CHECK_ROUTES_STEP, STALL_ROUTES_STEP } from "./steps.js";
+import {
+  PLAN_CHECK_ROUTES_STEP,
+  PLAN_CHECK_STEP,
+  STALL_ROUTES_STEP,
+} from "../steps.js";
 
 /**
  * Amends one iteration has already spent per slug: an accepted stall route or

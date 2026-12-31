@@ -9,7 +9,7 @@ import {
 } from "../../src/kernel/context-pack.js";
 import { derive } from "../../src/kernel/derive.js";
 import { loadPromptLibrary } from "../../src/kernel/prompts.js";
-import { recordDirName } from "../../src/kernel/store/folder-records.js";
+import { recordDirName } from "../../src/kernel/store/record-identity.js";
 import { testRuntimeComparison } from "../../src/kernel/test-runtimes.js";
 import { makeTmp } from "../helpers/tmp.js";
 import { sectionPackInput } from "./context-pack-fixtures.js";

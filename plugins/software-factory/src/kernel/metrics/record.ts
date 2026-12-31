@@ -163,15 +163,6 @@ export function emptyGroup(): Omit<GroupMetrics, "turns"> & { turns: number } {
   };
 }
 
-export function wallMsOf(rec: StepRecord): number {
-  if (rec.wallMs !== undefined) return Math.max(0, rec.wallMs);
-  if (!rec.endedAt) return 0;
-  const start = Date.parse(rec.startedAt);
-  const end = Date.parse(rec.endedAt);
-  if (!Number.isFinite(start) || !Number.isFinite(end)) return 0;
-  return Math.max(0, end - start);
-}
-
 export function isOutsideAct(rec: StepRecord): boolean {
   if (rec.step === "containment" && rec.cause?.kind === "outside-change") {
     return true;

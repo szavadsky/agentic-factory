@@ -1,6 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { dispatch } from "../../src/cli/dispatch.js";
+import { hostOs } from "../../src/core/os/index.js";
 import { stampScratchOwner } from "../../src/core/scratch-owner.js";
 import { BOUNDARY_STEPS } from "../../src/kernel/types.js";
 import { captureConsole } from "./console-capture.js";
@@ -141,7 +142,7 @@ export function withTmp(
 ): () => Promise<void> {
   return async () => {
     const root = fs.mkdtempSync(path.join(tmpBase(), "factory-validate-"));
-    stampScratchOwner(root);
+    stampScratchOwner(root, hostOs());
     // Stop `.git` discovery at the temp base so a stray `.git` in TMPDIR's
     // ancestors (such as `/tmp/.git`) never turns standalone fixtures into repos.
     const parent = path.dirname(root);

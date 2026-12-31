@@ -13,7 +13,7 @@ import {
 } from "../../src/kernel/boundary-context.js";
 import { formatCause } from "../../src/kernel/cause.js";
 import { depFindingsText } from "../../src/kernel/dep-findings.js";
-import { loadPromptLibrary } from "../../src/kernel/prompts.js";
+import { builtinPrompts, loadPromptLibrary } from "../../src/kernel/prompts.js";
 import { appendFinish } from "../../src/kernel/record.js";
 import {
   checkSpikeReport,
@@ -98,6 +98,7 @@ describe("spike report check", () => {
 describe("checkSpikeReport", () => {
   const slug = "probe";
   const reportPath = spikeReportPath(slug);
+  const lib = builtinPrompts();
 
   async function commitFile(dir: string, content: string): Promise<string> {
     const file = path.join(dir, reportPath);
@@ -129,7 +130,7 @@ describe("checkSpikeReport", () => {
     const { repo } = setupFlowRepo();
     try {
       const commit = await commitFile(repo.dir, " \n\t\n");
-      const check = await checkSpikeReport(repo.dir, slug, commit);
+      const check = await checkSpikeReport(repo.dir, slug, commit, lib);
       expect(check.ok).toBe(false);
       expect(check.summary).toBe(`report is blank at ${reportPath}`);
     } finally {
@@ -144,7 +145,7 @@ describe("checkSpikeReport", () => {
       const file = path.join(repo.dir, reportPath);
       fs.mkdirSync(path.dirname(file), { recursive: true });
       fs.writeFileSync(file, "# Finding\nuncommitted\n", "utf8");
-      const check = await checkSpikeReport(repo.dir, slug, base);
+      const check = await checkSpikeReport(repo.dir, slug, base, lib);
       expect(check.ok).toBe(false);
       expect(check.summary).toBe(`no report committed at ${reportPath}`);
     } finally {
@@ -156,7 +157,7 @@ describe("checkSpikeReport", () => {
     const { repo } = setupFlowRepo();
     try {
       await expect(
-        checkSpikeReport(repo.dir, slug, "not-a-commit"),
+        checkSpikeReport(repo.dir, slug, "not-a-commit", lib),
       ).rejects.toThrow(/show/);
     } finally {
       cleanupFlowRepo(repo);

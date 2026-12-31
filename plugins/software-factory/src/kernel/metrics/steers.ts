@@ -2,7 +2,7 @@
 
 import path from "node:path";
 import { steerResponses } from "../mailbox/routes.js";
-import { bySeq } from "../record.js";
+import { bySeq } from "../record-time.js";
 import type { ArtifactStore, StepRecord } from "../types.js";
 import type { SteerLatency, SteerLeg } from "./types.js";
 

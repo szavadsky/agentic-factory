@@ -11,17 +11,21 @@ import os from "node:os";
 import path from "node:path";
 import { isRunLockFree } from "./lock.js";
 import { removeTreeSync } from "../core/fs-retry.js";
+import { hostOs } from "../core/os/index.js";
 import { launchScratchRoot } from "../core/launch-scratch.js";
 import { logger } from "../core/logger.js";
 import { type ScratchLiveness, scratchVerdict } from "../core/scratch-owner.js";
 import { errorMessage } from "../core/text.js";
+import {
+  DEFAULT_MIN_TMP_FREE_BYTES,
+  tmpHeadroom,
+} from "../core/tmp-headroom.js";
 import { isLoggedOutText } from "../harness/fallback.js";
 import type { Stop } from "../harness/types.js";
 import type {
   DiskFullRecovery,
   OwnerOnlyFault,
 } from "./owner-only-faults-types.js";
-import { DEFAULT_MIN_TMP_FREE_BYTES, tmpHeadroom } from "./preflight/checks.js";
 import type { KernelRuntime } from "./types.js";
 
 export type {
@@ -192,7 +196,8 @@ export function reclaimAbandonedTempDirs(
   for (const entry of entries) {
     if (!entry.isDirectory()) continue;
     const full = path.join(root, entry.name);
-    if (scratchVerdict(full, opts.liveness).verdict !== "abandoned") continue;
+    if (scratchVerdict(full, opts.liveness ?? hostOs()).verdict !== "abandoned")
+      continue;
     if (removeFactoryScratchDir(full, opts.warn ?? true)) removed.push(full);
   }
   return removed;

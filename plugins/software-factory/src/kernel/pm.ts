@@ -12,7 +12,6 @@ export {
   planBulletEditFindings,
   staleClosedFindings,
 } from "./pm/plan-bullets.js";
-export { existingTasks } from "./pm/prompts.js";
 export {
   restorePlans,
   restoreTasks,
@@ -35,9 +34,11 @@ export {
 } from "./pm/scope.js";
 export {
   PLAN_CHECK_ROUTES_STEP,
+  STALL_ROUTES_STEP,
+} from "./steps.js";
+export {
   runPmFlow,
   runScopedPmFlow,
-  STALL_ROUTES_STEP,
 } from "./pm/steps.js";
 export type {
   PlanCheckPmResult,

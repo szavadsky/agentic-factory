@@ -392,3 +392,8 @@ export function validateTaskFlows(
   }
   return findings;
 }
+
+/** The frozen set: reconcile restores these and the PM may not edit them. */
+export function isFrozenStatus(status: TaskStatus | "new"): boolean {
+  return status === "merged" || status === "finished";
+}

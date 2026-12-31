@@ -2,7 +2,6 @@ import type { CheckResult } from "../core/checks/types.js";
 import { fingerprintText } from "../core/fingerprint.js";
 import { GitError, git } from "../core/git/exec.js";
 import { readGoalFile } from "./store.js";
-import { builtinPrompts } from "./prompts.js";
 import type { PromptLibrary } from "./prompts.js";
 import type { ArtifactStore, StepRecord } from "./types.js";
 import type { SpikeFindingDetail, SpikeReportTarget } from "./record-types.js";
@@ -134,27 +133,26 @@ export function checkSpikeReport(
   worktree: string,
   slug: string,
   commit: string,
-  prompts?: PromptLibrary,
+  prompts: PromptLibrary,
 ): Promise<CheckResult>;
 export function checkSpikeReport(
   targets: readonly SpikeReportTarget[],
   slug: string,
-  prompts?: PromptLibrary,
+  prompts: PromptLibrary,
 ): Promise<CheckResult>;
 export async function checkSpikeReport(
-  worktreeOrTargets: string | readonly SpikeReportTarget[],
-  slug: string,
-  commitOrPrompts?: string | PromptLibrary,
-  prompts: PromptLibrary = builtinPrompts(),
+  ...args:
+    | [worktree: string, slug: string, commit: string, prompts: PromptLibrary]
+    | [
+        targets: readonly SpikeReportTarget[],
+        slug: string,
+        prompts: PromptLibrary,
+      ]
 ): Promise<CheckResult> {
+  const slug = args[1];
   const targets =
-    typeof worktreeOrTargets === "string"
-      ? [{ worktree: worktreeOrTargets, commit: commitOrPrompts as string }]
-      : worktreeOrTargets;
-  const promptLibrary =
-    typeof worktreeOrTargets === "string"
-      ? prompts
-      : ((commitOrPrompts as PromptLibrary | undefined) ?? builtinPrompts());
+    args.length === 4 ? [{ worktree: args[0], commit: args[2] }] : args[0];
+  const promptLibrary = args.length === 4 ? args[3] : args[2];
   const reportPath = spikeReportPath(slug);
   let sawBlank = false;
   let found = false;

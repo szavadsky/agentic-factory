@@ -41,13 +41,10 @@ import { runBoundaryTurn } from "./integration-lock.js";
 import { hasStopFile, stopFileCause } from "./launch-bounds.js";
 import { scanInbox } from "./mailbox.js";
 import { nextCheckerRound } from "./boundary-checker.js";
-import {
-  openWork,
-  PLAN_CHECK_STEP,
-  planChecksSinceConsult,
-  runPlanCheckRound,
-} from "./plan-check.js";
+import { openWork, planChecksSinceConsult } from "./plan-check.js";
+import { runPlanCheckRound } from "./plan-check-round.js";
 import { runStallPm } from "./pm.js";
+import { PLAN_CHECK_STEP } from "./steps.js";
 import { runSteward } from "./steward.js";
 import type { State } from "./types.js";
 

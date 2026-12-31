@@ -9,7 +9,7 @@ import type { ActiveHolds } from "./dispatch-types.js";
 import { type Hold, readHolds } from "./mailbox.js";
 import { debtsToJudge } from "./pm/holds.js";
 import { STALL_ROUTES_STEP, unmarkedConcerns } from "./pm.js";
-import { separateHoldConcern } from "./separate-hold.js";
+import { separateHoldConcern } from "./mailbox/steer.js";
 import type {
   Cause,
   KernelRuntime,

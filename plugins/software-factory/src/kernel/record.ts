@@ -27,11 +27,6 @@ import type {
 
 export type { SpikeFinishTarget } from "./record-types.js";
 
-/** Record order: sequence, then start time when steps share a sequence. */
-export function bySeq(a: StepRecord, b: StepRecord): number {
-  return a.seq - b.seq || a.startedAt.localeCompare(b.startedAt);
-}
-
 /**
  * UTF-8 bytes of the iteration context pack a record measured. Accounting-aware
  * records keep it separate from legacy map bytes in `iterationPackBytes`

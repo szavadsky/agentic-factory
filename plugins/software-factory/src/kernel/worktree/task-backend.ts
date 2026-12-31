@@ -14,7 +14,7 @@ import type { KernelRuntime, TaskFile, TaskTreeRepo } from "../types.js";
 import { branchExists, integrationHead } from "./checkout.js";
 import { healExistingTaskWorktree } from "./heal.js";
 import { abortInFlightMerge, mergeRef } from "./merge-ref.js";
-import { discardCreatedWorktree } from "./sweep.js";
+import { discardCreatedWorktree } from "./remove.js";
 import type {
   EnsuredWorktree,
   ResolvedRepoStart,

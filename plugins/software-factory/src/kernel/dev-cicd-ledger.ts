@@ -4,7 +4,7 @@ import type { CheckResult } from "../core/checks/types.js";
 import type { HostPlatform } from "../core/os/types.js";
 import { openCicdRepair, skipAndOpenRepair } from "./cicd-repair.js";
 import type { CicdRepairEvidence } from "./cicd-repair-types.js";
-import { namedTestFiles, worktreeTestFiles } from "./dev-cicd-flaky.js";
+import { namedTestFiles, worktreeTestFiles } from "./dev-cicd-test-files.js";
 import { devCicdGateCatalog, testsGateFrom } from "./dev-cicd-gates.js";
 import {
   DEV_PIPELINE_STEP,

@@ -1,5 +1,5 @@
 import { isRecoverySealedCrash } from "./cause.js";
-import { PLAN_CHECK_STEP } from "./plan-check.js";
+import { PLAN_CHECK_STEP } from "./steps.js";
 import type { StepRecord } from "./types.js";
 
 /** Script records whose finding leaves the resumed iteration's state unreachable to the script. */

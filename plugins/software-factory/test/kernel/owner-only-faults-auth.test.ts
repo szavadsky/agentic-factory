@@ -7,10 +7,8 @@ import { derive } from "../../src/kernel/derive.js";
 import { runDispatch } from "../../src/kernel/dispatch.js";
 import { runGoal } from "../../src/kernel/launch.js";
 import { ownerOnlyFault } from "../../src/kernel/owner-only-faults.js";
-import {
-  PLAN_CHECK_STEP,
-  runPlanCheckRound,
-} from "../../src/kernel/plan-check.js";
+import { PLAN_CHECK_STEP } from "../../src/kernel/plan-check.js";
+import { runPlanCheckRound } from "../../src/kernel/plan-check-round.js";
 import { testPriceSource } from "../helpers/price-source.js";
 import { task } from "./helpers.js";
 import {

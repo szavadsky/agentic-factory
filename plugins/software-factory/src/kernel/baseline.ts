@@ -16,11 +16,8 @@ export {
   withUnrunGates,
 } from "./baseline-state.js";
 import { BASELINE_INFRA_STEP } from "./baseline-state.js";
-import {
-  baseCheckKey,
-  resolveBaseCommit,
-  trackedBaseCheck,
-} from "./baseline-recheck.js";
+import { resolveBaseCommit } from "./goal-base.js";
+import { baseCheckKey, trackedBaseCheck } from "./baseline-recheck.js";
 import {
   isAdvisoryCheck,
   isIncompleteGateEvidence,

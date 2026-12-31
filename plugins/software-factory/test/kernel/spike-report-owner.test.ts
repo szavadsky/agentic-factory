@@ -6,6 +6,7 @@ import { depFindingsText } from "../../src/kernel/dep-findings.js";
 import { runDispatch } from "../../src/kernel/dispatch.js";
 import { spikeFindings } from "../../src/kernel/boundary-context.js";
 import { appendFinish } from "../../src/kernel/record.js";
+import { builtinPrompts } from "../../src/kernel/prompts.js";
 import {
   checkSpikeReport,
   SPIKE_REPORT_CHECK,
@@ -253,6 +254,7 @@ describe("spike report owner", () => {
           { worktree: secondary.dir, commit: blankHead },
         ],
         slug,
+        builtinPrompts(),
       );
       expect(blankCheck.ok).toBe(false);
       expect(blankCheck.summary).toBe(
@@ -267,6 +269,7 @@ describe("spike report owner", () => {
           { worktree: secondary.dir, commit: secondaryHead },
         ],
         slug,
+        builtinPrompts(),
       );
       expect(greenCheck.ok).toBe(true);
       expect(greenCheck.summary).toBe("pass");

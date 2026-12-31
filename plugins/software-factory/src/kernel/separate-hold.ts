@@ -34,7 +34,11 @@ import { devCicdGateCatalog } from "./dev-cicd-gates.js";
 import { readHoldSafe } from "./gate-identity-ledger-store.js";
 import { filterSeparateHoldConcerns } from "./gate-identity-ledger.js";
 import { expireHold, type Hold } from "./mailbox.js";
-import { SEPARATE_HOLD_PREFIX, YAML_HOLD } from "./mailbox/steer.js";
+import {
+  SEPARATE_HOLD_PREFIX,
+  separateHoldConcern,
+  YAML_HOLD,
+} from "./mailbox/steer.js";
 import { scriptMeta } from "./record.js";
 import { latestRecordedMode } from "./slow-fast.js";
 import type { SeparateHoldInput } from "./separate-hold-types.js";
@@ -58,13 +62,6 @@ const TERMINAL: ReadonlySet<TaskStatus> = new Set<TaskStatus>([
   "parked",
   "cancelled",
 ]);
-
-/** The concern a kernel hold file's owner name stands for, when it is one. */
-export function separateHoldConcern(owner: string): string | undefined {
-  return owner.startsWith(SEPARATE_HOLD_PREFIX)
-    ? owner.slice(SEPARATE_HOLD_PREFIX.length)
-    : undefined;
-}
 
 /** Ids of the non-debt, open tester concerns, with latest raise seq. */
 function testerConcernRaises(

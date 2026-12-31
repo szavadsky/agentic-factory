@@ -11,7 +11,6 @@ export {
 } from "./store/folder.js";
 export {
   outcomeRecordDir,
-  recordDirName,
   recordPath,
   sealRecord,
   unsealRecord,
@@ -20,4 +19,5 @@ export {
   RECORD_IDENTITY_KEYS,
   duplicateSeqs,
   foldFirstBySeq,
+  recordDirName,
 } from "./store/record-identity.js";

@@ -29,11 +29,11 @@ import {
   validateExpectation,
 } from "../../kernel/outcome-expectation.js";
 import { taskOutcomeSchema } from "../../kernel/outcome-schemas.js";
-import { PLAN_CHECK_STEP } from "../../kernel/plan-check.js";
 import {
   PLAN_REVIEW_STEP,
   validatePlanReviewDelivery,
 } from "../../kernel/plan-review.js";
+import { PLAN_CHECK_STEP } from "../../kernel/steps.js";
 import { createFolderStore, recordsGoalDir } from "../../kernel/store.js";
 import type { FlowStep, Outcome, ProcessConfig } from "../../kernel/types.js";
 import { DEFAULT_HIERARCHY_DEPTH } from "../../kernel/types.js";
