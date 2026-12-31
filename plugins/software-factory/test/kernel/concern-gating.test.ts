@@ -14,7 +14,6 @@ import { unresolvedConcernIds } from "../../src/kernel/concern-unresolved.js";
 import { derive } from "../../src/kernel/derive.js";
 import {
   allowedWhileGated,
-  devLaneAllows,
   gatingCicdConcerns,
 } from "../../src/kernel/dev-gating.js";
 import { runDispatch } from "../../src/kernel/dispatch.js";
@@ -124,6 +123,7 @@ async function lightweightRuntime(): Promise<KernelRuntime> {
       ],
     },
   };
+  runtime.limits.flows = runtime.configs.process.flows;
   await runtime.store.ensureLayout();
   return runtime;
 }
@@ -165,26 +165,6 @@ describe("development-lane gating policy", () => {
       allowedWhileGated(task("repair", { type: "cicd-repair" }), gates),
     ).toBe(true);
     expect(allowedWhileGated(task("other"), new Set())).toBe(true);
-
-    const cicd = {
-      cicdConcern: {
-        concernSeq: 1,
-        slug: "dev",
-        step: "implement",
-        kind: "failing" as const,
-        summary: "goal gates red",
-      },
-    };
-    expect(devLaneAllows(task("dev"), cicd)).toBe(false);
-    expect(devLaneAllows(task("repair", { type: "cicd-repair" }), cicd)).toBe(
-      true,
-    );
-    expect(
-      devLaneAllows(task("spk", { kind: "spike", flow: "spike" }), cicd),
-    ).toBe(true);
-    expect(devLaneAllows(task("fix", { fixes: [RISK_ID] }), cicd, gates)).toBe(
-      false,
-    );
   });
 
   it("keeps a steer goal hold a drain, not a development gate", () => {

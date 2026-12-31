@@ -154,7 +154,16 @@ function actionFillsCapacity(
   if (running.has(slug) || !dispatchable(state, slug)) return false;
   const task = bySlug.get(slug);
   if (task === undefined || taskTypeBlocked(state.runtime, task)) return false;
-  if (!devLaneAllows(task, snapshot, hold?.gates)) return false;
+  if (
+    !devLaneAllows(
+      task,
+      action,
+      snapshot,
+      state.runtime.configs.process.flows,
+      hold?.gates,
+    )
+  )
+    return false;
   const taskState = snapshot.tasks[slug];
   if (taskState === undefined) return false;
   if (action.kind === "step") {

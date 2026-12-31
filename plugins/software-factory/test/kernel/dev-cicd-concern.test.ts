@@ -95,7 +95,7 @@ describe("dev CI/CD concern schemas", () => {
 });
 
 describe("dev CI/CD concern pure state", () => {
-  it("dispatches dev-pipeline ahead of base: continuations, blocks development tasks while allowing spikes, and closes permanently", () => {
+  it("dispatches dev-pipeline ahead of base: holds new author turns while checks and spikes go, and closes permanently", () => {
     const flows = { "implement-review": makeFlow(), spike: makeFlow() };
     const tasks = [
       task("prev"),
@@ -138,24 +138,21 @@ describe("dev CI/CD concern pure state", () => {
     });
 
     const actionsBeforePipeline = next(raised, makeLimits(flows), new Set());
-    expect(actionsBeforePipeline[0]).toEqual({
-      kind: "dev-pipeline",
-      slug: "dev-1",
-      concernSeq: 2,
-    });
-    expect(
-      actionsBeforePipeline
-        .filter((a): a is Extract<typeof a, { slug: string }> => "slug" in a)
-        .map((a) => a.slug),
-    ).toEqual(["dev-1", "spk"]);
+    expect(actionsBeforePipeline).toEqual([
+      { kind: "dev-pipeline", slug: "dev-1", concernSeq: 2 },
+      { kind: "checks", slug: "dev-1" },
+      { kind: "step", slug: "spk", step: "implement", round: 1 },
+    ]);
 
-    // While dev-pipeline is in flight, development tasks stay blocked and spikes dispatch.
+    // While dev-pipeline is in flight, the gating red holds new author turns
+    // (cont and dev-2) while checks and spikes dispatch.
     const whileRunning = next(
       raised,
       makeLimits(flows),
       new Set(["__dev_pipeline__"]),
     );
     expect(whileRunning).toEqual([
+      { kind: "checks", slug: "dev-1" },
       { kind: "step", slug: "spk", step: "implement", round: 1 },
     ]);
 
@@ -186,7 +183,7 @@ describe("dev CI/CD concern pure state", () => {
     }
   });
 
-  it("failing cannot close opens one repair, blocks development except the repair, and its merge addresses the incident", () => {
+  it("failing cannot close opens one repair, holds new author turns while checks, repair and spikes go, and its merge addresses the incident", () => {
     const flows = { "implement-review": makeFlow(), spike: makeFlow() };
     const tasks = [
       task("dev-1"),
@@ -236,7 +233,7 @@ describe("dev CI/CD concern pure state", () => {
       next(raised, makeLimits(flows), new Set()).map((a) =>
         "slug" in a ? a.slug : a.kind,
       ),
-    ).toEqual(["cicd-repair-1", "spk"]);
+    ).toEqual(["cicd-repair-1", "dev-1", "spk"]);
 
     const merged = derive(
       tasks,

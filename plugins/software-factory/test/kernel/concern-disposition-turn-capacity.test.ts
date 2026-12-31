@@ -81,8 +81,9 @@ describe("capacity scheduling", () => {
       const records = await runtime.store.listRecords();
       const state = waveDispatchState(runtime);
       const snapshot = derive(tasks, records, runtime.configs.process.flows);
-      // A development-lane gate refuses builder steps and checks alike
-      // (concern-gating), so no candidate admission would start.
+      snapshot.tasks.beta!.status = "merged";
+      // beta's checks phase is non-author work allowed under the gate, so
+      // with beta landed only alpha's held implementer turn remains.
       expect(
         await pollConcernTurn(state, snapshot, tasks, records, undefined, {
           slugs: new Map<string, string>(),
@@ -266,8 +267,11 @@ describe("capacity scheduling: refusals that cannot fill capacity", () => {
         kind: "failing",
         summary: "goal pipeline red",
       };
-      // The pipeline is the only candidate admission would start, so the
-      // ordinary concern keeps aggregating while it can fill capacity.
+      snapshot.tasks.beta!.status = "merged";
+      // beta's raised turn is landed and alpha's implementer turn is held
+      // by the gating concern, so the pipeline is the only candidate
+      // admission would start and the ordinary concern keeps aggregating
+      // while it can fill capacity.
       expect(
         await pollConcernTurn(state, snapshot, tasks, records),
       ).toMatchObject({ ran: false });
