@@ -11,7 +11,6 @@ import { runDispatch } from "../../src/kernel/dispatch.js";
 import { STOPPED_TASK_SETTLER_STEP } from "../../src/kernel/pending-signal.js";
 import { createDrainController } from "../../src/kernel/signals.js";
 import { ensureTaskWorktree } from "../../src/kernel/worktree.js";
-import { noBound } from "../helpers/consult-bound.js";
 import { scriptOrderedWork, type WorkTurn } from "./e2e-helpers.js";
 import { causeText, task } from "./helpers.js";
 import {
@@ -78,7 +77,6 @@ async function drainsFirstSignalFlightTaskPart1(
   await writeTask(runtime, task("b", { scope: ["b-area"] }));
 
   const result = await runDispatch(runtime, {
-    ...noBound,
     iteration: 1,
     signals: controller,
   });
@@ -147,7 +145,6 @@ function registerDispatchAdmissionPart6(): void {
       await writeTask(runtime, task("b", { scope: ["b-area"] }));
 
       const result = await runDispatch(runtime, {
-        ...noBound,
         iteration: 1,
         signals: controller,
       });
@@ -203,7 +200,7 @@ async function scriptCrashBudgetFirstLaunch(
   const runtime = await makeRuntime(repo, goal, { fake: harness });
   await writeTask(runtime, task("alpha", { scope: ["alpha-area"] }));
 
-  const first = await runDispatch(runtime, { ...noBound, iteration: 1 });
+  const first = await runDispatch(runtime, { iteration: 1 });
   expect(first.reason).toBe("infra");
   expect(causeText(first.cause)).toContain(
     "alpha: crash: simulated pre-harness throw",
@@ -228,7 +225,7 @@ async function scriptCrashBudgetRelaunches(
   scope: Awaited<ReturnType<typeof scriptCrashBudgetFirstLaunch>>,
 ) {
   const { harness, runtime } = scope;
-  const second = await runDispatch(runtime, { ...noBound, iteration: 2 });
+  const second = await runDispatch(runtime, { iteration: 2 });
   expect(second.reason).toBe("infra");
   expect(second.turns).toBe(0);
   let records = await runtime.store.listRecords();
@@ -242,7 +239,7 @@ async function scriptCrashBudgetRelaunches(
   expect(state.tasks.alpha!.park).toBeUndefined();
   expect(state.tasks.alpha!.pendingSignal?.kind).toBe("infra");
   expect(state.tasks.alpha!.pendingSignal?.evidence).toContain("twice");
-  const third = await runDispatch(runtime, { ...noBound, iteration: 3 });
+  const third = await runDispatch(runtime, { iteration: 3 });
   expect(third.reason).toBe("boundary");
   // two throws, two one-time infra consults (one leg each), the settler turn and the stall PM.
   expect(harness.calls).toHaveLength(6);

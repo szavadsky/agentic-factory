@@ -13,7 +13,6 @@ import { type DispatchResult, runDispatch } from "../../src/kernel/dispatch.js";
 import { postSteer } from "../../src/kernel/mailbox.js";
 import { appendPark } from "../../src/kernel/record.js";
 import type { KernelRuntime, StepRecord } from "../../src/kernel/types.js";
-import { noBound } from "../helpers/consult-bound.js";
 import { cause, causeText, task } from "./helpers.js";
 import {
   cleanupFlowRepo,
@@ -325,7 +324,6 @@ async function runSteerScenario(scenario: SteerScenario): Promise<void> {
         scope.boundary = await runBoundary(runtime, { relaunch: false });
       }
       scope.dispatched = await runDispatch(runtime, {
-        ...noBound,
         iteration: 1,
       });
       if (scenario.answerBy === "architect") {

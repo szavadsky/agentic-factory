@@ -17,7 +17,6 @@ import { runDispatch } from "../../src/kernel/dispatch.js";
 import { derive } from "../../src/kernel/derive.js";
 import { PLAN_CHECK_STEP, runPlanCheck } from "../../src/kernel/plan-check.js";
 import { createDrainController } from "../../src/kernel/signals.js";
-import { noBound } from "../helpers/consult-bound.js";
 import { causeText, task } from "./helpers.js";
 import { promptWithFolder } from "./launch-folder-helpers.js";
 import {
@@ -305,7 +304,7 @@ describe("dispatch-side checker outage", () => {
       );
       scriptAuthOutages(harness, whenTurn({ step: PLAN_CHECK_STEP }));
 
-      const result = await runDispatch(runtime, { ...noBound, iteration: 1 });
+      const result = await runDispatch(runtime, { iteration: 1 });
 
       expect(result.reason).toBe("infra");
       expect(result.infraOutage).toBe(true);
@@ -324,7 +323,6 @@ describe("dispatch-side checker outage", () => {
         when: whenTurn({ step: PLAN_CHECK_STEP }),
       });
       const resumed = await runDispatch(relaunched, {
-        ...noBound,
         iteration: 1,
       });
       expect(resumed.reason).not.toBe("infra");

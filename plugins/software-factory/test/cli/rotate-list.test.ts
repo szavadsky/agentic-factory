@@ -149,15 +149,6 @@ function fakePolicy(): RotationPolicy {
         values: [{ name: "even" }, { name: "odd" }],
       },
       {
-        id: "allow-parallel-architect-flows",
-        slug: "ParallelArchitectFlows",
-        layer: "process",
-        location:
-          ".factory/process.yaml (hierarchy.allowParallelArchitectFlows)",
-        hold: "on-evidence",
-        values: [{ name: "off" }, { name: "on" }],
-      },
-      {
         id: "warm-starts",
         slug: "GatedWarmStarts",
         layer: "process",
@@ -235,7 +226,7 @@ function registerHelpAndStubTests(): void {
 
 function registerListResolutionTests(): void {
   it(
-    "resolves extends chains, custom mismatches, kernel sources, allowParallel and warm starts",
+    "resolves extends chains, custom mismatches, kernel sources and warm starts",
     withTmp(async (root) => {
       const repoDir = path.join(root, "repo");
       fs.mkdirSync(repoDir, { recursive: true });
@@ -300,14 +291,6 @@ function registerListResolutionTests(): void {
         "current:  kernel-rotated (no per-launch value)",
       );
       expect(res.out).toContain("source: kernel iteration parity");
-
-      expect(res.out).toContain(
-        "allow-parallel-architect-flows  layer=process  hold=on-evidence",
-      );
-      expect(res.out).toContain("current:  off");
-      expect(res.out).toContain(
-        "detail:   held fixed at off (process layer; render never writes it)",
-      );
 
       expect(res.out).toContain(
         "warm-starts  layer=process  hold=unconfigurable",
@@ -438,9 +421,6 @@ function registerListResolutionTests(): void {
       writeYamlFile(multiDir, ".factory/repo.yaml", {
         gitBackEnd: { name: "repo-xml", layout: ".factory/repos.xml" },
       });
-      writeYamlFile(multiDir, ".factory/process.yaml", {
-        hierarchy: { allowParallelArchitectFlows: true },
-      });
       const policyFile = writeYamlFile(root, "policy.yaml", fakePolicy());
       const runFile = writeYamlFile(root, "run.yaml", {
         aliases: { implementer: { harness: "fake-a", model: "fake/m1" } },
@@ -457,7 +437,6 @@ function registerListResolutionTests(): void {
       );
       expect(byId["slow-fast-gate"]?.current).toBe("separate");
       expect(byId["repo-mode"]?.current).toBe("multi");
-      expect(byId["allow-parallel-architect-flows"]?.current).toBe("on");
 
       const missingRun = await captureDispatch([
         "rotate",

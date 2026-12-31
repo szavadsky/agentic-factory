@@ -14,7 +14,7 @@ import {
   seedConcernRaise,
   writeFocusedRunner,
 } from "./dev-cicd-dispatch-helpers.js";
-import { noBound, rec, script, task } from "./helpers.js";
+import { rec, script, task } from "./helpers.js";
 import {
   cleanupFlowRepo,
   makeRuntime,
@@ -72,7 +72,7 @@ describe("dev CI/CD concern kernel flaky recovery", () => {
       { fallback: true },
     );
 
-    const res = await runDispatch(runtime, { ...noBound, iteration: 1 });
+    const res = await runDispatch(runtime, { iteration: 1 });
 
     expect(res.reason).not.toBe("infra");
     const worktree = taskWorktreePath(runtime, "dev-1");
@@ -138,7 +138,7 @@ describe("dev CI/CD concern kernel flaky recovery", () => {
       { fallback: true },
     );
 
-    const res = await runDispatch(runtime, { ...noBound, iteration: 1 });
+    const res = await runDispatch(runtime, { iteration: 1 });
 
     expect(res.reason).not.toBe("infra");
     const worktree = taskWorktreePath(runtime, "dev-1");
@@ -202,7 +202,7 @@ describe("dev CI/CD concern kernel flaky recovery", () => {
       { fallback: true },
     );
 
-    const res = await runDispatch(runtime, { ...noBound, iteration: 1 });
+    const res = await runDispatch(runtime, { iteration: 1 });
 
     expect(res.reason).not.toBe("infra");
     const worktree = taskWorktreePath(runtime, "dev-1");

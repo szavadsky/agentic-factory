@@ -18,7 +18,6 @@ import {
   mergeSemaphoreDeclarations,
   semaphoresFor,
 } from "../../src/kernel/semaphores.js";
-import { noBound } from "../helpers/consult-bound.js";
 import { withLeaseDb } from "../helpers/lease-process.js";
 import { waitForCondition } from "../helpers/process.js";
 import { task } from "./helpers.js";
@@ -395,7 +394,6 @@ describe("queued gates apply backpressure in dispatch", () => {
         );
 
         const dispatchPromise = runDispatch(runtime, {
-          ...noBound,
           iteration: 1,
         });
 

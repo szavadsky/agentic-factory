@@ -31,7 +31,6 @@ import {
   reclaimAbandonedTempDirs,
   recordOwnerOnlyFault,
 } from "../../src/kernel/owner-only-faults.js";
-import { noBound } from "../helpers/consult-bound.js";
 import { GIB, MIB, statfsBytes } from "../helpers/statfs.js";
 import { makeTmp } from "../helpers/tmp.js";
 import { task } from "./helpers.js";
@@ -327,7 +326,6 @@ describe("disk-full owner-only faults during dispatch", () => {
       );
       const sleeps: number[] = [];
       const result = await runDispatch(runtime, {
-        ...noBound,
         iteration: 1,
         sleep: async (ms) => {
           sleeps.push(ms);
@@ -399,7 +397,6 @@ describe("disk-full owner-only faults during dispatch", () => {
       );
       const sleeps: number[] = [];
       const result = await runDispatch(runtime, {
-        ...noBound,
         iteration: 1,
         sleep: async (ms) => {
           sleeps.push(ms);
@@ -456,7 +453,6 @@ describe("disk-full owner-only faults during dispatch", () => {
       await writeTask(runtime, task("alpha", { flow: "just-implement" }));
       const sleeps: number[] = [];
       const result = await runDispatch(runtime, {
-        ...noBound,
         iteration: 1,
         sleep: async (ms) => {
           sleeps.push(ms);

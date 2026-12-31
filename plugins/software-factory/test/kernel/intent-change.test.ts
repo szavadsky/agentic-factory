@@ -11,7 +11,6 @@ import { runBoundary } from "../../src/kernel/boundary.js";
 import { runDispatch } from "../../src/kernel/dispatch.js";
 import { holdsDir, postSteer } from "../../src/kernel/mailbox.js";
 import type { KernelRuntime } from "../../src/kernel/types.js";
-import { noBound } from "../helpers/consult-bound.js";
 import { causeText, task } from "./helpers.js";
 import {
   cleanupFlowRepo,
@@ -113,7 +112,7 @@ async function dispatchWithIntentSteer(
   );
   harness.script(routeIntent(runtime));
   harness.script(approver("alpha is correct"));
-  return runDispatch(runtime, { ...noBound, iteration: 1 });
+  return runDispatch(runtime, { iteration: 1 });
 }
 
 /** Waits for a condition while other fake turns keep the dispatch loop moving. */
@@ -366,7 +365,7 @@ async function doesNotBlameConcurrentTurn(): Promise<void> {
     fs.writeFileSync(intentPath(runtime), BEFORE, "utf8");
     scriptConcurrentTasks(harness, runtime);
 
-    const dispatched = await runDispatch(runtime, { ...noBound, iteration: 1 });
+    const dispatched = await runDispatch(runtime, { iteration: 1 });
     expect(dispatched.reason).toBe("boundary");
     expect(readIntent(runtime)).toBe(EXPORT);
     const state = await stateOf(runtime);

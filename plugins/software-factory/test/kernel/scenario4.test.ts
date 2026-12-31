@@ -8,7 +8,6 @@ import {
 } from "../../src/harness/fake/index.js";
 import { derive } from "../../src/kernel/derive.js";
 import { runDispatch } from "../../src/kernel/dispatch.js";
-import { noBound } from "../helpers/consult-bound.js";
 import {
   cleanup,
   expectLaunch,
@@ -87,7 +86,6 @@ async function confinesInfraStopSlugLetsPart1(
 
   const sleeps: number[] = [];
   const result = await runDispatch(runtime, {
-    ...noBound,
     iteration: 1,
     sleep: async (ms) => {
       sleeps.push(ms);
@@ -180,10 +178,10 @@ async function drivesOneTaskThroughTenPlusTurnsPart1(
   await writeTask(runtime, task("task", { scope: ["task.txt"] }));
 
   for (let launch = 0; launch < 2; launch += 1) {
-    const stopped = await runDispatch(runtime, { ...noBound, iteration: 1 });
+    const stopped = await runDispatch(runtime, { iteration: 1 });
     expect(stopped.reason).toBe("infra");
   }
-  const result = await runDispatch(runtime, { ...noBound, iteration: 1 });
+  const result = await runDispatch(runtime, { iteration: 1 });
   expect(result.reason).toBe("boundary");
 
   const records = await runtime.store.listRecords();
@@ -253,7 +251,6 @@ function registerKERNEL0Scenario4InfraStopsAndItemTurnsPart1(): void {
       // The rate stop is transient: the same dispatch backs off and retries
       // the turn instead of freezing the slug for the launch.
       const result = await runDispatch(runtime, {
-        ...noBound,
         iteration: 1,
         sleep: async () => {},
       });

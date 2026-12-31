@@ -7,7 +7,6 @@ import { validateFile } from "../../src/cli/commands.js";
 import { runDispatch } from "../../src/kernel/dispatch.js";
 import { taskWorktreePath } from "../../src/kernel/worktree/names.js";
 import { promptVars } from "../../src/kernel/flow-context.js";
-import { noBound } from "../helpers/consult-bound.js";
 import { task } from "./helpers.js";
 import { promptWithFolder } from "./launch-folder-helpers.js";
 import {
@@ -226,9 +225,9 @@ describe("standalone upscope", () => {
         "utf8",
       );
 
-      await expect(
-        runDispatch(runtime, { ...noBound, iteration: 1 }),
-      ).rejects.toThrow("class.yaml is invalid");
+      await expect(runDispatch(runtime, { iteration: 1 })).rejects.toThrow(
+        "class.yaml is invalid",
+      );
       expect(fs.readFileSync(path.join(goalDir, "class.yaml"), "utf8")).toBe(
         "class: nope\n",
       );

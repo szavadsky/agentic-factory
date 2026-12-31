@@ -11,7 +11,6 @@ import { runStallPm } from "../../src/kernel/pm.js";
 import { scriptMeta } from "../../src/kernel/record.js";
 import { parseTaskFile, renderTaskFile } from "../../src/kernel/tasks.js";
 import type { KernelRuntime } from "../../src/kernel/types.js";
-import { noBound } from "../helpers/consult-bound.js";
 import { causeText, task } from "./helpers.js";
 import {
   cleanupFlowRepo,
@@ -199,7 +198,7 @@ async function acceptsFreshTaskWithoutBaseWhenPart2(
     { when: whenTurn({ slug: "alpha-fresh", step: "review" }) },
   );
 
-  const result = await runDispatch(runtime, { ...noBound, iteration: 1 });
+  const result = await runDispatch(runtime, { iteration: 1 });
   expect(result.reason).toBe("boundary");
   const state = derive(
     await runtime.store.listTasks(),

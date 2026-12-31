@@ -12,7 +12,6 @@ import { runDispatch } from "../../src/kernel/dispatch.js";
 import { PLAN_CHECK_STEP, runPlanCheck } from "../../src/kernel/plan-check.js";
 import { scriptMeta } from "../../src/kernel/record.js";
 import { renderTaskFile } from "../../src/kernel/tasks.js";
-import { noBound } from "../helpers/consult-bound.js";
 import { cause, task } from "./helpers.js";
 import { promptWithFolder } from "./launch-folder-helpers.js";
 import {
@@ -161,7 +160,7 @@ async function checksBeforeArchitectAtBoundaryPart3(
     },
     { when: whenTurn({ slug: "beta-2", step: "review" }) },
   );
-  const dispatched = await runDispatch(runtime, { ...noBound, iteration: 1 });
+  const dispatched = await runDispatch(runtime, { iteration: 1 });
   expect(dispatched.reason).toBe("boundary");
   expect(
     derive(

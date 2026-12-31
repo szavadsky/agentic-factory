@@ -10,7 +10,6 @@ import {
   holdsDir,
   postSteer,
 } from "../../src/kernel/mailbox.js";
-import { noBound } from "../helpers/consult-bound.js";
 import { task } from "./helpers.js";
 import {
   cleanupFlowRepo,
@@ -66,7 +65,7 @@ async function architectRoutesIntentAmendmentNextPart1(
   });
   harness.script(approver("alpha is correct"));
 
-  const dispatched = await runDispatch(runtime, { ...noBound, iteration: 1 });
+  const dispatched = await runDispatch(runtime, { iteration: 1 });
   expect(dispatched.reason).toBe("boundary");
   expect(inboxHas(runtime, "s1")).toBe(true);
   expect(

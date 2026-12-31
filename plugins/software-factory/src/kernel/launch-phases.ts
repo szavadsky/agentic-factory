@@ -6,11 +6,7 @@
 import { formatCause, makeCause } from "./cause.js";
 import { deriveForRuntime, hasArchitectDecision } from "./derive.js";
 import { runDispatch } from "./dispatch.js";
-import {
-  mergeEpicDrains,
-  recordEpicDrains,
-  recordedEpicDrains,
-} from "./epic-drain-roster.js";
+import { recordedEpicDrains } from "./epic-drain-roster.js";
 import { readFrontClass } from "./flow-context.js";
 import { type FrontResult, runFront } from "./front.js";
 import { InfraError, missingGateCause } from "./infra.js";
@@ -60,9 +56,10 @@ export async function prepareIteration(
   // carries it forward; a fresh launch reads the iteration before this pass.
   const drainIteration =
     resumePhase === "front" ? before.iteration - 1 : before.iteration;
-  const previousDrainedEpics =
-    run.lastDrainedEpics ?? recordedEpicDrains(recordsBefore, drainIteration);
-  run.lastDrainedEpics = undefined;
+  const previousDrainedEpics = recordedEpicDrains(
+    recordsBefore,
+    drainIteration,
+  );
   return {
     run,
     before,
@@ -185,36 +182,14 @@ async function runDispatchStage(it: IterationRun): Promise<void> {
     return;
   }
   if (await stopForBoundOrFile(it)) return;
-  // Consults are bounded per iteration and per epic: this map counts what
-  // each epic spent during this dispatch, and the run tally keeps the total.
-  const spentByEpic = new Map<string, number>();
   it.dispatched = await runDispatch(it.run.runtime, {
     iteration: it.iteration,
     seenSteers: it.seenSteers,
     signals: it.run.signals,
     launchStartedAt: it.run.launchStartedAt,
     launchSeqAfter: it.run.launchSeqAfter,
-    consultBound: {
-      hasUnit: (epic: string) =>
-        (spentByEpic.get(epic) ?? 0) <
-        (it.run.runtime.limits.epicConsults ?? 1),
-      spend: (epic: string) => {
-        spentByEpic.set(epic, (spentByEpic.get(epic) ?? 0) + 1);
-        it.run.epicConsults += 1;
-      },
-    },
     sleep: it.run.sleep,
   });
-  // Drains no boundary consumed this pass carry forward so the root consult
-  // presents them once in the next iteration, unless an escalated boundary consumed them.
-  const drained = mergeEpicDrains(
-    it.boundary === undefined && !frontEscalated(it)
-      ? it.previousDrainedEpics
-      : [],
-    it.dispatched.drainedEpics ?? [],
-  );
-  it.run.lastDrainedEpics = drained;
-  await recordEpicDrains(it.run.store, it.iteration, drained);
   it.dispatchCause = it.dispatched.cause;
   if (it.dispatched.reason === "promote") {
     // The promote tasks were recorded finished and the operator promotes the

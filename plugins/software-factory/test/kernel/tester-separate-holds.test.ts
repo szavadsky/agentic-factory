@@ -5,7 +5,6 @@ import { recordedConcernId } from "../../src/core/concerns.js";
 import { fakeTurnIdentity } from "../../src/harness/fake/index.js";
 import { runDispatch } from "../../src/kernel/dispatch.js";
 import { holdsDir } from "../../src/kernel/mailbox.js";
-import { noBound } from "../helpers/consult-bound.js";
 import { mergedStatuses, scriptTask } from "./concern-fixtures.js";
 import { task } from "./helpers.js";
 import { cleanupFlowRepo, writeTask } from "./s2-helpers.js";
@@ -52,7 +51,6 @@ describe("separate holds on two tester concerns", () => {
       scriptTask(harness, "fix-a");
       scriptTask(harness, "fix-b");
       const dispatched = await runDispatch(runtime, {
-        ...noBound,
         iteration: 1,
       });
 
@@ -95,7 +93,6 @@ describe("separate holds on two tester concerns", () => {
       );
       scriptTask(harness, "fix-a");
       const dispatched = await runDispatch(runtime, {
-        ...noBound,
         iteration: 1,
       });
 
@@ -125,7 +122,6 @@ describe("separate holds on two tester concerns", () => {
     try {
       await writeTask(runtime, separateFeatureTask("feat-a"));
       const dispatched = await runDispatch(runtime, {
-        ...noBound,
         iteration: 1,
       });
 

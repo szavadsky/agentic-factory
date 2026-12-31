@@ -10,7 +10,6 @@ import type { Caps } from "../../src/harness/types.js";
 import { formatCause } from "../../src/kernel/cause.js";
 import { runDispatch } from "../../src/kernel/dispatch.js";
 import { RESUME_FALLBACK_STEP } from "../../src/kernel/flow-context-sessions.js";
-import { noBound } from "../helpers/consult-bound.js";
 import { scriptFix } from "./e2e-helpers.js";
 import { followUpFlow, task } from "./helpers.js";
 import { promptWithFolder } from "./launch-folder-helpers.js";
@@ -103,7 +102,7 @@ function registerFixRoundFollowUpModesPart4(): void {
       scriptFix(harness);
       const runtime = await makeRuntime(repo, goal, { fake: harness });
       await writeTask(runtime, task("task", { scope: ["task.txt"] }));
-      await runDispatch(runtime, { ...noBound, iteration: 1 });
+      await runDispatch(runtime, { iteration: 1 });
 
       expect(harness.calls[2]!.model.id).toBe("fake-strong");
       expect(harness.calls[2]!.session).toBeUndefined();
@@ -133,7 +132,7 @@ function registerFixRoundFollowUpModesPart4(): void {
       scriptFix(harness);
       const runtime = await makeRuntime(repo, goal, { fake: harness });
       await writeTask(runtime, task("task", { scope: ["task.txt"] }));
-      await runDispatch(runtime, { ...noBound, iteration: 1 });
+      await runDispatch(runtime, { iteration: 1 });
 
       expect(harness.calls[2]!.model.id).toBe("fake-strong");
       expect(harness.calls[2]!.session).toBeUndefined();

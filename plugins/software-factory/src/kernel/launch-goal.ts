@@ -186,7 +186,6 @@ async function launchResult(
   return {
     goal: opts.goal,
     iterations: run.iterations,
-    epicConsults: run.epicConsults,
     state,
     lastSummary: run.lastSummary,
     stop: launchStop(run, state),
@@ -274,7 +273,6 @@ async function runPreparedLaunch(
       relaunch,
       iterations: 0,
       loopIndex: 0,
-      epicConsults: 0,
       resumeForcedOff: false,
       launchStartedAt: runtime.launchStartedAt ?? (opts.now ?? Date.now)(),
       launchSeqAfter,

@@ -10,7 +10,6 @@ import { resolveTurn } from "../../src/kernel/flow-context.js";
 import { runGoal } from "../../src/kernel/launch.js";
 import { quotaPoolsPath } from "../../src/kernel/quota-pools.js";
 import { createFolderStore } from "../../src/kernel/store.js";
-import { noBound } from "../helpers/consult-bound.js";
 import { testPriceSource } from "../helpers/price-source.js";
 import { cleanup, makeGoal, writePlan } from "./e2e-helpers.js";
 import { withKernelRoleFallbacks } from "./fake-defaults.js";
@@ -87,7 +86,7 @@ async function onePrimaryAttemptAcrossNTurns(): Promise<void> {
       await writeTask(runtime, task(slug, { scope: [`${slug}.txt`] }));
     }
 
-    const result = await runDispatch(runtime, { ...noBound, iteration: 1 });
+    const result = await runDispatch(runtime, { iteration: 1 });
     expect(result.reason).toBe("boundary");
 
     const state = derive(
@@ -145,7 +144,7 @@ async function sameHarnessEffortLatch(): Promise<void> {
       await writeTask(runtime, task(slug, { scope: [`${slug}.txt`] }));
     }
 
-    const result = await runDispatch(runtime, { ...noBound, iteration: 1 });
+    const result = await runDispatch(runtime, { iteration: 1 });
     expect(result.reason).toBe("boundary");
     expect(a.calls.filter((call) => call.effort === "bogus")).toHaveLength(1);
     expect(a.calls.filter((call) => call.effort === "dim")).toHaveLength(3);

@@ -24,8 +24,6 @@ export interface GoalRun {
   relaunch: boolean;
   iterations: number;
   loopIndex: number;
-  /** Parallel epic consults started this launch; reported beside top iterations, spends none of `limits.iterations`. */
-  epicConsults: number;
   resumeForcedOff: boolean;
   launchStartedAt: number;
   launchSeqAfter: number;
@@ -34,11 +32,6 @@ export interface GoalRun {
   ended?: LaunchEnded;
   stopCause?: Cause;
   recoveredRecords: number;
-  /**
-   * The drains the last dispatch left, for the next boundary pack. Unset on a
-   * relaunch, where `prepareIteration` reads the dispatch-end record.
-   */
-  lastDrainedEpics?: readonly DrainedEpic[];
 }
 
 export interface IterationRun {

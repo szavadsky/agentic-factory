@@ -29,7 +29,6 @@ import type {
   StepRecord,
   TaskState,
 } from "../../src/kernel/types.js";
-import { noBound } from "../helpers/consult-bound.js";
 import { makeTmp } from "../helpers/tmp.js";
 import {
   holdPath,
@@ -389,7 +388,7 @@ describe("gating concern holds and recorded resolution", () => {
       )?.message,
     ).toContain("closed and cannot gate development");
 
-    const first = await runDispatch(runtime, { ...noBound, iteration: 1 });
+    const first = await runDispatch(runtime, { iteration: 1 });
     let records = await runtime.store.listRecords();
     let state = derive(
       await runtime.store.listTasks(),
@@ -408,7 +407,7 @@ describe("gating concern holds and recorded resolution", () => {
     expect(state.tasks["dev-b"]?.status).toBe("ready");
 
     await resolveConcern(runtime, 1, RISK_ID);
-    const second = await runDispatch(runtime, { ...noBound, iteration: 1 });
+    const second = await runDispatch(runtime, { iteration: 1 });
     records = await runtime.store.listRecords();
     state = derive(
       await runtime.store.listTasks(),

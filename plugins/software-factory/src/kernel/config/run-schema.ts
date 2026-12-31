@@ -47,10 +47,9 @@ const processObjectSchema = z
     architecture: architectureSchema,
     /** The PM stage's step list: the derive ladder and any turns around it. */
     pm: pmSchema.default(DEFAULT_PM_FLOW),
-    /** Depth, the epic architect's prompt and the parallel-flow flag; depth 2 is the default. */
+    /** Depth and the epic architect's prompt; depth 2 is the default. */
     hierarchy: hierarchySchema.default({
       depth: DEFAULT_HIERARCHY_DEPTH,
-      allowParallelArchitectFlows: false,
       subarchitect: {
         prompt: "subarchitect",
         repairPrompt: "architect-repair",
@@ -322,7 +321,6 @@ const sandboxSchema = z
 
 /** Amends one parked slug may receive per iteration when the run config says nothing. */
 export const DEFAULT_PARK_AMENDS = 1;
-export const DEFAULT_EPIC_CONSULTS = 1;
 export const DEFAULT_RESUME_REPAIR_TURNS = 2;
 
 export const limitsSchema = z
@@ -345,8 +343,6 @@ export const limitsSchema = z
     resumeRepairTurns: z.number().int().positive().optional(),
     /** Amends one parked slug may receive per iteration; a further amend is refused. */
     parkAmends: z.number().int().nonnegative().optional(),
-    /** Parallel epic consults per epic per top iteration; 0 disables; absent uses DEFAULT_EPIC_CONSULTS. */
-    epicConsults: z.number().int().nonnegative().optional(),
     /** Optional drain limits for one iteration. */
     turns: z.number().int().positive().optional(),
     /** Optional launch wall bound in minutes. */
@@ -392,7 +388,6 @@ export const limitsSchema = z
   .default(() => ({
     iterations: 1,
     planCheckRounds: 2,
-    epicConsults: DEFAULT_EPIC_CONSULTS,
   }));
 
 export const runConfigSchema = z

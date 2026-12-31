@@ -13,7 +13,6 @@ import { runDispatch } from "../../src/kernel/dispatch.js";
 import { spikeReportPath } from "../../src/kernel/spike-report.js";
 import type { DevPipelineOutcome } from "../../src/kernel/types.js";
 import { taskWorktreePath } from "../../src/kernel/worktree/names.js";
-import { noBound } from "../helpers/consult-bound.js";
 import {
   deferred,
   handleStandardTaskStep,
@@ -181,7 +180,6 @@ printf 'outcome: %s\\nsummary: resolved as %s\\n' ${JSON.stringify(closingOutcom
         );
 
         const dispatchPromise = runDispatch(runtime, {
-          ...noBound,
           iteration: 1,
         });
         const poll = setInterval(() => {

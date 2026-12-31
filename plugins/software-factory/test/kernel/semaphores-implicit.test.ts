@@ -7,7 +7,6 @@ import {
   semaphoresFor,
   turnSemaphoreNames,
 } from "../../src/kernel/semaphores.js";
-import { noBound } from "../helpers/consult-bound.js";
 import { task } from "./helpers.js";
 import {
   cleanupFlowRepo,
@@ -67,7 +66,7 @@ describe("implicit subscription semaphores", () => {
         });
         await writeTask(runtime, task("probe", { type: "fact-finder" }));
 
-        await runDispatch(runtime, { ...noBound, iteration: 1 });
+        await runDispatch(runtime, { iteration: 1 });
 
         expect(primary.calls).toHaveLength(0);
         expect(fallback.calls).toHaveLength(1);
@@ -117,7 +116,7 @@ describe("implicit subscription semaphores", () => {
       try {
         await writeTask(runtime, task("probe", { type: "fact-finder" }));
 
-        await runDispatch(runtime, { ...noBound, iteration: 1 });
+        await runDispatch(runtime, { iteration: 1 });
 
         expect(harness.calls).toHaveLength(1);
         expect(held).toEqual([2]);

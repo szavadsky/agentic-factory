@@ -213,16 +213,6 @@ dimensions:
       - name: even
       - name: odd
 
-  - id: allow-parallel-architect-flows
-    slug: ParallelArchitectFlows
-    layer: process
-    location: .factory/process.yaml (hierarchy.allowParallelArchitectFlows)
-    hold: on-evidence
-    note: Process-layer flag; held off until multi-epic evidence justifies parallel epic consults.
-    values:
-      - name: off
-      - name: on
-
   - id: slow-fast-gate
     slug: FastSlowRotate
     layer: run

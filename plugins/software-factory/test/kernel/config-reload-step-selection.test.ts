@@ -14,7 +14,6 @@ import { adjudicateInfraChecks } from "../../src/kernel/infra-verdict.js";
 import { PLAN_REVIEW_STEP } from "../../src/kernel/plan-review.js";
 import { runPmFlow } from "../../src/kernel/pm.js";
 import type { KernelRuntime } from "../../src/kernel/types.js";
-import { noBound } from "../helpers/consult-bound.js";
 import { readProcess, writeProcess } from "../helpers/process-config.js";
 import { ingestionTrivialFront as trivialFront } from "./boundary-helpers.js";
 import { simpleTask } from "./e2e-helpers.js";
@@ -268,7 +267,7 @@ describe("config reload before infra step selection", () => {
       const runtime = await makeRuntime(repo, goal, { fake: harness });
       await writeTask(runtime, task("a", { flow: "just-implement" }));
 
-      const result = await runDispatch(runtime, { ...noBound, iteration: 1 });
+      const result = await runDispatch(runtime, { iteration: 1 });
 
       expect(result.reason).not.toBe("infra");
       expect((await deriveState(runtime)).tasks.a!.status).toBe("merged");

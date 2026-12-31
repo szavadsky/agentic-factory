@@ -9,7 +9,6 @@ import {
   runDispatch,
 } from "../../src/kernel/dispatch.js";
 import { openTaskWorktree } from "../../src/kernel/flow-worktree.js";
-import { noBound } from "../helpers/consult-bound.js";
 import { withFlow } from "./flow-harness.js";
 import { causeText, task } from "./helpers.js";
 import {
@@ -77,7 +76,6 @@ describe("kernel exception verdicts clear and retry", () => {
 
         const sleeps: number[] = [];
         const result = await runDispatch(runtime, {
-          ...noBound,
           iteration: 1,
           sleep: async (ms) => {
             sleeps.push(ms);
@@ -167,7 +165,6 @@ describe("kernel exception verdicts clear and retry", () => {
         await writeTask(runtime, task("beta"));
 
         const result = await runDispatch(runtime, {
-          ...noBound,
           iteration: 1,
           sleep: async (ms) => {
             if (ms === INFRA_REDISPATCH_DELAYS_MS[0]) throwNext = true;
@@ -214,7 +211,6 @@ describe("kernel exception verdicts clear and retry", () => {
         await writeTask(runtime, task("alpha"));
 
         const result = await runDispatch(runtime, {
-          ...noBound,
           iteration: 1,
         });
 
@@ -284,7 +280,7 @@ describe("kernel exception verdicts clear and retry", () => {
         await git(primary.path, ["checkout", primary.branch]);
         await git(primary.path, ["branch", "-D", "orphan-tmp"]);
 
-        await runDispatch(runtime, { ...noBound, iteration: 1 });
+        await runDispatch(runtime, { iteration: 1 });
 
         expect(infra.calls).toBe(1);
         expect(infra.prompt).toContain("no shared ancestor");

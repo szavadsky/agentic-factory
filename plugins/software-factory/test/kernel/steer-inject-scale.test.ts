@@ -11,7 +11,6 @@ import type { LiveTurn, TurnRequest } from "../../src/harness/types.js";
 import { runDispatch } from "../../src/kernel/dispatch.js";
 import { postSteer } from "../../src/kernel/mailbox.js";
 import type { KernelRuntime } from "../../src/kernel/types.js";
-import { noBound } from "../helpers/consult-bound.js";
 import { deferred, task, within } from "./helpers.js";
 import {
   cleanupFlowRepo,
@@ -76,7 +75,6 @@ async function liveScope(live?: (req: TurnRequest) => LiveTurn) {
 /** Runs one dispatch iteration with the steer watch at the test cadence. */
 function dispatchOnce(runtime: KernelRuntime) {
   return runDispatch(runtime, {
-    ...noBound,
     iteration: 1,
     steerWatchTickMs: TICK_MS,
   });

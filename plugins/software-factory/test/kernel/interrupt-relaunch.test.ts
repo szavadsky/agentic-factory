@@ -7,7 +7,6 @@ import { runDispatch } from "../../src/kernel/dispatch.js";
 import { createDrainController } from "../../src/kernel/signals.js";
 import { createFolderStore } from "../../src/kernel/store.js";
 import type { StepRecord } from "../../src/kernel/types.js";
-import { noBound } from "../helpers/consult-bound.js";
 import { expectDispatch, recordsDirForGoal } from "./e2e-helpers.js";
 import { task } from "./helpers.js";
 import { ALPHA, setupRepo, silenceWarn } from "./resume-helpers.js";
@@ -252,7 +251,6 @@ describe("an operator abort commits the turn and ends its record", () => {
         const runtime = await makeRuntime(repo, goal, { fake: harness });
         await writeTask(runtime, task("a", { scope: ["a-area"] }));
         const result = await runDispatch(runtime, {
-          ...noBound,
           iteration: 1,
           signals: controller,
         });

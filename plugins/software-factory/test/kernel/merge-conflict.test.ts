@@ -6,7 +6,6 @@ import { FakeHarness, fakeTurnResult } from "../../src/harness/fake/index.js";
 import { derive } from "../../src/kernel/derive.js";
 import { runDispatch } from "../../src/kernel/dispatch.js";
 import { ensureTaskWorktree } from "../../src/kernel/worktree.js";
-import { noBound } from "../helpers/consult-bound.js";
 import { cause, task } from "./helpers.js";
 import { promptWithFolder } from "./launch-folder-helpers.js";
 import {
@@ -62,7 +61,7 @@ function registerMergeConflictsPart1(): void {
       await ensureTaskWorktree(runtime, file);
       await runTaskSteps(runtime, file);
       landIntegrationChange(repo, checkout);
-      const result = await runDispatch(runtime, { ...noBound, iteration: 1 });
+      const result = await runDispatch(runtime, { iteration: 1 });
       expect(result.reason).toBe("infra");
       // The dead candidate is named: the launch stops for its slug, not for a
       // bare cause that outlived the wave.
@@ -111,9 +110,9 @@ function registerMergeConflictsPart2(): void {
       await ensureTaskWorktree(runtime, file);
       await runTaskSteps(runtime, file);
       landIntegrationChange(repo, checkout);
-      expect(
-        (await runDispatch(runtime, { ...noBound, iteration: 1 })).reason,
-      ).toBe("boundary");
+      expect((await runDispatch(runtime, { iteration: 1 })).reason).toBe(
+        "boundary",
+      );
       // Implement, QA and review compacted; the refused steward turn did not.
       expect(harness.compactions).toHaveLength(3);
       const records = await runtime.store.listRecords();
@@ -157,7 +156,7 @@ function registerMergeConflictsPart3(): void {
       await ensureTaskWorktree(runtime, file);
       await runTaskSteps(runtime, file);
       landIntegrationChange(repo, checkout);
-      const result = await runDispatch(runtime, { ...noBound, iteration: 1 });
+      const result = await runDispatch(runtime, { iteration: 1 });
       expect(result.reason).toBe("boundary");
 
       const records = await runtime.store.listRecords();
@@ -286,9 +285,9 @@ function registerResolveSlowGate(): void {
       await scriptInFlowResolve(harness, "resolved\n", capture);
       const runtime = await conflictFlowRuntime(repo, goal, harness);
       landIntegrationChange(repo, checkout);
-      expect(
-        (await runDispatch(runtime, { ...noBound, iteration: 1 })).reason,
-      ).toBe("boundary");
+      expect((await runDispatch(runtime, { iteration: 1 })).reason).toBe(
+        "boundary",
+      );
 
       expect(capture.prompt).toContain("task-local");
       expect(capture.prompt).toContain("conflict.txt");
@@ -347,9 +346,9 @@ function registerResolveSlowGate(): void {
       scriptStallLeave(harness, ["task"]);
       const runtime = await conflictFlowRuntime(repo, goal, harness);
       landIntegrationChange(repo, checkout);
-      expect(
-        (await runDispatch(runtime, { ...noBound, iteration: 1 })).reason,
-      ).toBe("boundary");
+      expect((await runDispatch(runtime, { iteration: 1 })).reason).toBe(
+        "boundary",
+      );
 
       expect(capture.prompt).not.toContain("slow-suite");
       expect(capture.prompt).not.toContain(slow.count);
@@ -437,9 +436,9 @@ function registerLegacyResolveOverride(): void {
       });
       expect(runtime.configs.process.boundary.steward?.prompt).toBe("steward");
       landIntegrationChange(repo, checkout);
-      expect(
-        (await runDispatch(runtime, { ...noBound, iteration: 1 })).reason,
-      ).toBe("boundary");
+      expect((await runDispatch(runtime, { iteration: 1 })).reason).toBe(
+        "boundary",
+      );
       expect(capture.prompt).toContain("conflict.txt");
     } finally {
       cleanupFlowRepo(repo);

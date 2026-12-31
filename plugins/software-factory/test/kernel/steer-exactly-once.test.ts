@@ -20,7 +20,7 @@ import {
   writePlan as writeLaunchPlan,
   writeTask as writeLaunchTask,
 } from "./e2e-helpers.js";
-import { deferred, noBound, task, within } from "./helpers.js";
+import { deferred, task, within } from "./helpers.js";
 import {
   cleanupFlowRepo,
   makeRuntime,
@@ -39,7 +39,7 @@ import { outcome } from "./test-env.js";
 import { runDispatchScenario } from "./scenario-helpers.js";
 import { promptWithFolder } from "./launch-folder-helpers.js";
 
-const DISPATCH = { ...noBound, iteration: 1 };
+const DISPATCH = { iteration: 1 };
 
 const PLAN =
   "# Milestone 1\n\n## alpha\nCreate alpha.txt.\nDone when: alpha.txt exists.\n";

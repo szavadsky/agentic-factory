@@ -4,7 +4,6 @@ import { runBoundary } from "../../src/kernel/boundary.js";
 import { runDispatch } from "../../src/kernel/dispatch.js";
 import { isLaunchInfraOutage } from "../../src/kernel/fault-class.js";
 import { DEFAULT_INFRA_RETRY_MS } from "../../src/kernel/launch-bounds.js";
-import { noBound } from "../helpers/consult-bound.js";
 import { boundaryFixture } from "./boundary-gate-helpers.js";
 import { causeText, task } from "./helpers.js";
 import {
@@ -49,7 +48,7 @@ describe("outage wait-and-retry", () => {
       await writeTask(runtime, task("alpha"));
 
       const { sleeps, sleep } = sleepRecorder(10);
-      await runDispatch(runtime, { ...noBound, iteration: 1, sleep });
+      await runDispatch(runtime, { iteration: 1, sleep });
 
       // Auth is an outage under the one policy: turn fallback retries and
       // redispatch backoff absorb the scripted auth stops, so the step
@@ -103,7 +102,7 @@ describe("outage wait-and-retry", () => {
           runtime.exhaustedPools.clear();
         }
       };
-      await runDispatch(runtime, { ...noBound, iteration: 1, sleep });
+      await runDispatch(runtime, { iteration: 1, sleep });
 
       expect(sleeps).toHaveLength(3);
       expect(sleeps[0]).toBe(1_000);
@@ -147,7 +146,7 @@ describe("outage wait-and-retry", () => {
           runtime.exhaustedPools.clear();
         }
       };
-      await runDispatch(runtime, { ...noBound, iteration: 1, sleep });
+      await runDispatch(runtime, { iteration: 1, sleep });
 
       // A third wait proves the outage class: crash-class faults never
       // wait-and-retry. The first waits are the backoff, then the
@@ -244,7 +243,7 @@ describe("outage classification at consult stops", () => {
       const runtime = await makeRuntime(repo, goal, { fake: harness });
       await writeTask(runtime, task("alpha"));
 
-      const result = await runDispatch(runtime, { ...noBound, iteration: 1 });
+      const result = await runDispatch(runtime, { iteration: 1 });
 
       expect(result.reason).toBe("infra");
       expect(result.infraOutage).toBe(true);
@@ -267,7 +266,7 @@ describe("outage classification at consult stops", () => {
       const runtime = await makeRuntime(repo, goal, { fake: harness });
       await writeTask(runtime, task("alpha"));
 
-      const result = await runDispatch(runtime, { ...noBound, iteration: 1 });
+      const result = await runDispatch(runtime, { iteration: 1 });
 
       expect(result.reason).toBe("infra");
       expect(result.infraOutage).toBe(false);

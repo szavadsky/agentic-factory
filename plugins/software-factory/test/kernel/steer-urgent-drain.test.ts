@@ -7,7 +7,6 @@ import { runBoundary } from "../../src/kernel/boundary.js";
 import { runDispatch } from "../../src/kernel/dispatch.js";
 import { postSteer } from "../../src/kernel/mailbox.js";
 import { appendPark } from "../../src/kernel/record.js";
-import { noBound } from "../helpers/consult-bound.js";
 import { cause, causeText } from "./helpers.js";
 import { cleanupFlowRepo, whenTurn } from "./s2-helpers.js";
 import { inboxHas, outboxOf, stateOf } from "./steer-helpers.js";
@@ -51,7 +50,6 @@ describe("urgent steers arriving mid-PM-turn", () => {
       });
 
       const dispatched = await runDispatch(runtime, {
-        ...noBound,
         iteration: 1,
         steerWatchTickMs: WATCH_TICK_MS,
         onSteerWatchTick: watch.onTick,
@@ -95,7 +93,6 @@ describe("urgent steers arriving mid-PM-turn", () => {
       });
 
       const dispatched = await runDispatch(runtime, {
-        ...noBound,
         iteration: 1,
         steerWatchTickMs: WATCH_TICK_MS,
       });
@@ -140,7 +137,6 @@ describe("urgent steers arriving mid-PM-turn", () => {
       );
 
       const dispatched = await runDispatch(runtime, {
-        ...noBound,
         iteration: 1,
         steerWatchTickMs: WATCH_TICK_MS,
       });
@@ -173,7 +169,6 @@ describe("urgent steers arriving mid-PM-turn", () => {
         );
       });
       const dispatched = await runDispatch(runtime, {
-        ...noBound,
         iteration: 1,
         steerWatchTickMs: WATCH_TICK_MS,
         onSteerWatchTick: watch.onTick,

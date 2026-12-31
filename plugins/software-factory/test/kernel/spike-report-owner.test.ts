@@ -19,7 +19,6 @@ import {
   sweepWorktrees,
   taskRepoWorktrees,
 } from "../../src/kernel/worktree.js";
-import { noBound } from "../helpers/consult-bound.js";
 import { makeTmp } from "../helpers/tmp.js";
 import { createTmpRepo, type TmpRepo } from "../helpers/tmp-repo.js";
 import { rec, task } from "./helpers.js";
@@ -323,7 +322,7 @@ describe("spike report owner", () => {
         return fakeTurnResult(req);
       });
 
-      await runDispatch(runtime, { ...noBound, iteration: 1 });
+      await runDispatch(runtime, { iteration: 1 });
 
       const records = (await runtime.store.listRecords()).filter(
         (r) => r.slug === "probe" && r.endedAt,

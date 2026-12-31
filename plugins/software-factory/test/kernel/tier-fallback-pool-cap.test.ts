@@ -11,7 +11,6 @@ import { derive } from "../../src/kernel/derive.js";
 import { semaphoresFor } from "../../src/kernel/semaphores.js";
 import { runDispatch } from "../../src/kernel/dispatch.js";
 import type { KernelRuntime } from "../../src/kernel/types.js";
-import { noBound } from "../helpers/consult-bound.js";
 import { waitForCondition } from "../helpers/process.js";
 import { task } from "./helpers.js";
 import {
@@ -112,7 +111,7 @@ async function runOnIdlePoolFallback(): Promise<void> {
   try {
     const { runtime, a, b } = await twoTasksOnBothPools(repo, goal);
 
-    const result = await runDispatch(runtime, { ...noBound, iteration: 1 });
+    const result = await runDispatch(runtime, { iteration: 1 });
 
     expect(result.reason).toBe("boundary");
     expect(implementModelIds([...a.calls, ...b.calls])).toEqual(["ma", "mb"]);
@@ -225,7 +224,7 @@ async function waitsWhileEveryPoolIsCapped(): Promise<void> {
       },
     );
     try {
-      const dispatch = runDispatch(runtime, { ...noBound, iteration: 1 });
+      const dispatch = runDispatch(runtime, { iteration: 1 });
       await held.bothHeld();
       // Wait until dispatch probes the capped pools for gamma while both remain full.
       await waitForCondition(
@@ -352,7 +351,7 @@ async function fallbackTierAcquiresItsOwnSubscriptionSlot(): Promise<void> {
     if (heldFallback === undefined) throw new Error("pool-b was busy");
     held.push(heldFallback);
     await writeTask(runtime, task("probe", { type: "fact-finder" }));
-    dispatch = runDispatch(runtime, { ...noBound, iteration: 1 });
+    dispatch = runDispatch(runtime, { iteration: 1 });
     await primary;
     await waitForCondition(
       () => semaphores.held("pool-a") === 0 || b.calls.length > 0,
@@ -441,7 +440,7 @@ async function admittedFallbackTierAcquiresNextTierSlot(): Promise<void> {
       throw new Error("pool slot was busy");
     held.push(heldPrimary, heldNext);
     await writeTask(runtime, task("probe", { type: "fact-finder" }));
-    dispatch = runDispatch(runtime, { ...noBound, iteration: 1 });
+    dispatch = runDispatch(runtime, { iteration: 1 });
     await fallback;
     await waitForCondition(
       () => semaphores.held("pool-b") === 0 || c.calls.length > 0,

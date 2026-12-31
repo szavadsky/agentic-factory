@@ -34,7 +34,6 @@ import type {
   GateConfig,
   KernelRuntime,
 } from "../../src/kernel/types.js";
-import { noBound } from "../helpers/consult-bound.js";
 import { waitFor, withLeaseDb } from "../helpers/lease-process.js";
 import { makeTmp } from "../helpers/tmp.js";
 import { task } from "./helpers.js";
@@ -434,7 +433,7 @@ describe("gate lease requests", () => {
         task("probe", { type: "fact-finder", order: 4 }),
       );
       await withLeaseDb(path.join(outDir, "leases.sqlite"), () =>
-        runDispatch(runtime, { ...noBound, iteration: 1 }),
+        runDispatch(runtime, { iteration: 1 }),
       );
       const turnExpected = taskLeasePriority(
         {

@@ -303,8 +303,6 @@ export interface RunConfig {
     iterations: number;
     /** Plan-checker re-runs per iteration; exhausted rounds consult the architect. */
     planCheckRounds: number;
-    /** Parallel epic consults per epic per top iteration; default 1. */
-    epicConsults?: number;
     /** Amends one parked slug may receive per iteration; absent uses the default. */
     parkAmends?: number;
     turns?: number;

@@ -11,7 +11,6 @@ import {
   PLAN_CHECK_STEP,
   runPlanCheckRound,
 } from "../../src/kernel/plan-check.js";
-import { noBound } from "../helpers/consult-bound.js";
 import { testPriceSource } from "../helpers/price-source.js";
 import { task } from "./helpers.js";
 import {
@@ -95,7 +94,6 @@ describe("logged-out owner-only faults during dispatch and launch", () => {
           task("alpha", { flow: "just-implement", scope: ["alpha.txt"] }),
         );
         const result = await runDispatch(runtime, {
-          ...noBound,
           iteration: 1,
           sleep: async () => {},
         });
@@ -138,7 +136,6 @@ describe("logged-out owner-only faults during dispatch and launch", () => {
         );
         const sleeps: number[] = [];
         const result = await runDispatch(runtime, {
-          ...noBound,
           iteration: 1,
           sleep: async (ms) => {
             sleeps.push(ms);
@@ -209,7 +206,6 @@ describe("logged-out owner-only faults during dispatch and launch", () => {
       );
       const sleeps: number[] = [];
       const result = await runDispatch(runtime, {
-        ...noBound,
         iteration: 1,
         sleep: async (ms) => {
           sleeps.push(ms);
@@ -264,7 +260,6 @@ describe("logged-out owner-only faults during dispatch and launch", () => {
       );
       const sleeps: number[] = [];
       const result = await runDispatch(runtime, {
-        ...noBound,
         iteration: 1,
         sleep: async (ms) => {
           sleeps.push(ms);

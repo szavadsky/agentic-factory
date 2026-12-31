@@ -211,11 +211,6 @@ export const DEFAULT_HIERARCHY_DEPTH = 2;
  */
 export interface HierarchyConfig {
   depth: 1 | 2;
-  /**
-   * Opt-in per-epic drains at depth 2: an epic-scoped urgent steer or checker
-   * cause drains only that epic. Off by default; at depth 1 it is never read.
-   */
-  allowParallelArchitectFlows: boolean;
   subarchitect: PromptSpec;
 }
 
@@ -334,8 +329,6 @@ export interface FlowDefinition {
 export interface Limits {
   flows: Record<string, FlowDefinition>;
   iterations: number;
-  /** Parallel epic consults per epic per top iteration; `limits.iterations` counts top passes only. */
-  epicConsults?: number;
   /** Optional drain limits for one iteration: new turns, wall clock and USD. */
   iterationTurns?: number;
   iterationWallMs?: number;

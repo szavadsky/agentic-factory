@@ -33,7 +33,7 @@ import {
   pmTurnInFlight,
   takeSettledPmTurn,
 } from "./dispatch-pm-turn.js";
-import { drainsOf, readInitialHolds, settledTurns } from "./dispatch-state.js";
+import { readInitialHolds, settledTurns } from "./dispatch-state.js";
 import type {
   DispatchOptions,
   DispatchResult,
@@ -98,10 +98,6 @@ async function prepareDispatch(
     infraConsultedSlugs: new Set(),
     cancelled: false,
     agentGate: { open: true, nextTicket: 0 },
-    epicDrains: new Map(),
-    epicConsultsInFlight: new Set(),
-    epicFlights: new Map(),
-    boundarySteers: new Set(),
     seenSteers: new Set(opts.seenSteers ?? []),
     holds: [],
     liveSteers: new LiveSteerSessions(),
@@ -373,13 +369,11 @@ async function terminalStop(
   // A final settle must answer its spike steer before the launch stops:
   // a terminal goal never reaches the boundary that would answer it.
   await answerSettledSteersAtStop(state);
-  const drained = drainsOf(state);
   return {
     reason: "terminal",
     turns: settledTurns(read.recordsBefore, state.iteration),
     taskTurnsStarted: state.taskTurnsStarted,
     allReadyHeld: false,
-    ...(drained.length > 0 ? { drainedEpics: drained } : {}),
   };
 }
 

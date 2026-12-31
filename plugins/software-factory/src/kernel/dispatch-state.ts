@@ -5,22 +5,12 @@
  */
 import { makeCause } from "./cause.js";
 import { releaseResolvedConcernHolds } from "./concern-hold-release.js";
-import type {
-  DispatchResult,
-  DispatchState,
-  DrainedEpic,
-} from "./dispatch-types.js";
+import type { DispatchResult, DispatchState } from "./dispatch-types.js";
 import { readHolds } from "./mailbox.js";
 import type { PriceTable } from "./pricing.js";
 import { compactSpend, pricedRecord } from "./pricing.js";
 import { syncSeparateHolds } from "./separate-hold.js";
-import {
-  DEFAULT_HIERARCHY_DEPTH,
-  type Cause,
-  type KernelRuntime,
-  type StepRecord,
-  type TaskFile,
-} from "./types.js";
+import type { Cause, StepRecord, TaskFile } from "./types.js";
 
 /** The plan-check PM's unfixed findings, once, as the summary cause. */
 export function planCheckCause(state: DispatchState): Cause | undefined {
@@ -30,44 +20,6 @@ export function planCheckCause(state: DispatchState): Cause | undefined {
         `PM ladder routed to the architect: ${[...new Set(state.planCheckFindings)].join("; ")}`,
       )
     : undefined;
-}
-
-/**
- * Whether the per-epic drain split is on: hierarchy depth 2 with the opt-in
- * flag. Flag off or depth 1 keeps every cause on the goal drain.
- */
-export function epicDrainsEnabled(runtime: KernelRuntime): boolean {
-  const hierarchy = runtime.configs.process.hierarchy;
-  return (
-    (hierarchy?.depth ?? DEFAULT_HIERARCHY_DEPTH) === 2 &&
-    hierarchy?.allowParallelArchitectFlows === true
-  );
-}
-
-/** Records one epic's drain; the first cause an epic gets is the one it keeps. */
-export function setEpicDrain(
-  state: DispatchState,
-  epic: string,
-  cause: Cause,
-): void {
-  if (!state.epicDrains.has(epic)) state.epicDrains.set(epic, cause);
-}
-
-/**
- * Lifts one epic's drain after its consult and scoped PM finished: clears the
- * drain and the single-flight mark together, so a later drain of the same epic
- * is consulted again instead of dropped.
- */
-export function liftEpicDrain(state: DispatchState, epic: string): void {
-  state.epicDrains.delete(epic);
-  state.epicConsultsInFlight.delete(epic);
-}
-
-/** The iteration's epic drains in name order, for the result and the boundary pack. */
-export function drainsOf(state: DispatchState): DrainedEpic[] {
-  return [...state.epicDrains.entries()]
-    .sort(([a], [b]) => a.localeCompare(b))
-    .map(([epic, cause]) => ({ epic, cause }));
 }
 
 /** Agent turns charged to the iteration's turn count; boundary roles and infra stops are free. */

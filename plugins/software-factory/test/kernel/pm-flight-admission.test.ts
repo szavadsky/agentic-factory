@@ -15,7 +15,6 @@ import { integrationExclusive } from "../../src/kernel/integration-lock.js";
 import { postSteer } from "../../src/kernel/mailbox.js";
 import { spikeReportPath } from "../../src/kernel/spike-report.js";
 import { semaphoresFor } from "../../src/kernel/semaphores.js";
-import { noBound } from "../helpers/consult-bound.js";
 import { CONCERN_ID } from "./concern-fixtures.js";
 import { withFlow } from "./flow-harness.js";
 import { causeText, task } from "./helpers.js";
@@ -85,7 +84,6 @@ describe("PM flight admission continuity", () => {
         );
         try {
           const dispatched = runDispatch(runtime, {
-            ...noBound,
             iteration: 1,
             seenSteers: [],
             steerWatchTickMs: 20,
@@ -174,7 +172,6 @@ describe("PM flight admission continuity", () => {
         });
         try {
           const dispatched = runDispatch(runtime, {
-            ...noBound,
             iteration: 1,
             seenSteers: [],
             steerWatchTickMs: 20,
@@ -231,7 +228,6 @@ describe("PM flight admission continuity", () => {
         });
         try {
           const dispatched = runDispatch(runtime, {
-            ...noBound,
             iteration: 1,
             seenSteers: [],
             steerWatchTickMs: 20,
@@ -300,7 +296,6 @@ describe("PM flight admission continuity", () => {
         const watch = steerWatchObserver();
         try {
           const dispatched = runDispatch(runtime, {
-            ...noBound,
             iteration: 1,
             seenSteers: [],
             steerWatchTickMs: 20,

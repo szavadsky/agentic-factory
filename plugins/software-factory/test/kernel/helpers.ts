@@ -21,15 +21,12 @@ import type {
   TaskFile,
   TurnSpec,
 } from "../../src/kernel/types.js";
-import { noBound } from "../helpers/consult-bound.js";
 
 /**
  * The goal directory behind a turn's outcome path. The records marker written
  * at layout time names it; an older `<goal>/records/<record>/` layout falls
  * back to the records directory's parent.
  */
-export { noBound };
-
 export function goalDirOfOutcome(outcomePath: string): string {
   const fileDir = path.dirname(outcomePath);
   const recordDir =
@@ -348,7 +345,7 @@ export function waveDispatchState(
 ): DispatchState {
   return {
     runtime,
-    opts: { iteration: 1, ...noBound },
+    opts: { iteration: 1 },
     iteration: 1,
     taskTurnsStarted: 0,
     planCheckFindings: [],
@@ -357,9 +354,6 @@ export function waveDispatchState(
     infra: new Map(),
     infraConsultedSlugs: new Set(),
     cancelled: false,
-    epicDrains: new Map(),
-    epicConsultsInFlight: new Set(),
-    boundarySteers: new Set(),
     seenSteers: new Set(),
     holds: [],
     liveSteers: new LiveSteerSessions(),

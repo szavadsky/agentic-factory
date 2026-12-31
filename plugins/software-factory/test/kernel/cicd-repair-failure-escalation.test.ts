@@ -26,7 +26,6 @@ import { isFastPathConcern } from "../../src/kernel/pm/holds.js";
 import { scriptMeta } from "../../src/kernel/record.js";
 import { isValidTaskSlug } from "../../src/kernel/tasks.js";
 import type { OpenDevCicdConcern } from "../../src/kernel/types.js";
-import { noBound } from "../helpers/consult-bound.js";
 import { handleStandardTaskStep } from "./dev-cicd-dispatch-helpers.js";
 import { writeHold } from "./steer-holds-helpers.js";
 import { cause, parked, task } from "./helpers.js";
@@ -124,7 +123,7 @@ describe("CI/CD failed repair files a concerns-funnel escalation", () => {
       { fallback: true },
     );
 
-    await runDispatch(runtime, { ...noBound, iteration: 1 });
+    await runDispatch(runtime, { iteration: 1 });
 
     const records = await runtime.store.listRecords();
     const escalations = records.filter(
@@ -176,7 +175,7 @@ describe("CI/CD failed repair files a concerns-funnel escalation", () => {
     expect(orphanedCicdSkips(runtime.store.goalDir, afterFirst)).toEqual([]);
     expect(afterFirst.cicdEscalationsDue ?? []).toEqual([]);
 
-    await runDispatch(runtime, { ...noBound, iteration: 2 });
+    await runDispatch(runtime, { iteration: 2 });
     expect(architectRuns).toBe(0);
     expect(
       (await runtime.store.listRecords()).filter(

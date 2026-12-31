@@ -42,8 +42,6 @@ export interface DispatchResult {
   cause?: Cause;
   /** At least one infra fault is outage-class and worth wait-and-retry; absent (a kernel error, not per-slug faults) means the launch does not wait. */
   infraOutage?: boolean;
-  /** Per-epic drains set this iteration, sorted by epic; absent when none. */
-  drainedEpics?: DrainedEpic[];
   /** Completed agent turns in this iteration. */
   turns: number;
   /** Started task turns in this iteration. */
@@ -76,14 +74,6 @@ export interface DispatchOptions {
   launchStartedAt?: number;
   /** Record sequence watermark at launch start, for launch-level spend/use bounds. */
   launchSeqAfter?: number;
-  /**
-   * The per-epic architect-iteration bound: a parallel consult spends one unit
-   * when it starts, and a re-drain spends the epic's next unit.
-   */
-  consultBound: {
-    hasUnit: (epic: string) => boolean;
-    spend: (epic: string) => void;
-  };
   /**
    * The inbox watch's timer cadence, in milliseconds; defaults to
    * `STEER_WATCH_TICK_MS`. Its stable window is the run's
@@ -148,18 +138,6 @@ export interface DispatchState {
   infraConsultedSlugs: Set<string>;
   cancelled: boolean;
   drain?: Cause;
-  /** Per-epic drains keyed by `TaskFile.epic`; empty unless the parallel-flow flag is on. */
-  epicDrains: Map<string, Cause>;
-  /** Epics with a live parallel consult this iteration; a second trigger is dropped (single flight). */
-  epicConsultsInFlight: Set<string>;
-  /** Epic consult baselines by epic. */
-  epicFlights?: Map<string, ReadonlyMap<string, string>>;
-  /**
-   * Steers an epic consult left unanswered. They stay in the inbox, but for
-   * the rest of this dispatch they neither drain an epic again nor take a PM
-   * steer turn: the next boundary presents them and expires their holds.
-   */
-  boundarySteers: Set<string>;
   seenSteers: Set<string>;
   /** The unmarked concern/debt ids the debounced concern trigger is timing, and when that exact set was first seen. */
   concernWindow?: { ids: ReadonlySet<string>; since: number };
@@ -202,12 +180,6 @@ export interface SteerWatchTick {
   announcedIds: readonly string[];
 }
 
-/** The urgent steers of one scan: the goal-wide one that wins, else each epic's. */
-export interface UrgentSteers {
-  goal?: string;
-  epics: ReadonlyArray<{ id: string; epic: string }>;
-}
-
 /** One tracked background boundary PM turn: its kind, completion, and captured error. */
 export interface PmTurnHandle {
   kind: "concern" | "steer";
@@ -246,8 +218,8 @@ export interface SteerPoll {
   hold: ActiveHolds;
   /** An inbox read failed: the iteration ends as an infra stop. */
   error?: string;
-  /** The urgent steers that drain the goal or, per epic, only their epic. */
-  urgent?: UrgentSteers;
+  /** The urgent steer id that drains the goal. */
+  urgent?: string;
   /** The batch is inside its debounce window; the loop waits this long before the next pass. */
   heldMs?: number;
 }

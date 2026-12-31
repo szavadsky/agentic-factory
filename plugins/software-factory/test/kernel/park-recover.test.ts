@@ -15,7 +15,6 @@ import { runStallPm } from "../../src/kernel/pm.js";
 import { scriptMeta } from "../../src/kernel/record.js";
 import { parseTaskFile } from "../../src/kernel/tasks.js";
 import type { KernelRuntime } from "../../src/kernel/types.js";
-import { noBound } from "../helpers/consult-bound.js";
 import { withKernelRoleFallbacks } from "./fake-defaults.js";
 import { cause, causeText, task } from "./helpers.js";
 import { promptWithFolder } from "./launch-folder-helpers.js";
@@ -307,7 +306,7 @@ function registerParkRecoveryInsideTheRunningIterationPart1(): void {
         task("beta", { scope: ["beta.txt"], body: BETA_BODY }),
       );
 
-      const result = await runDispatch(runtime, { ...noBound, iteration: 1 });
+      const result = await runDispatch(runtime, { iteration: 1 });
       expect(result.reason).toBe("boundary");
 
       const records = await runtime.store.listRecords();
@@ -477,7 +476,7 @@ function registerParkRecoveryInsideTheRunningIterationPart3(): void {
         task("zeta", { scope: ["zeta.txt", "clash.txt"], body: "Write zeta." }),
       );
 
-      const result = await runDispatch(runtime, { ...noBound, iteration: 1 });
+      const result = await runDispatch(runtime, { iteration: 1 });
       expect(result.reason).toBe("boundary");
       const records = await runtime.store.listRecords();
       const state = derive(

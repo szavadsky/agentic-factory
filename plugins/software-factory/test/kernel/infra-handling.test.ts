@@ -7,7 +7,6 @@ import { FakeHarness, fakeTurnIdentity } from "../../src/harness/fake/index.js";
 import { forwardedConcerns } from "../../src/kernel/context-pack/misc.js";
 import { runDispatch } from "../../src/kernel/dispatch.js";
 import { resolveTurn } from "../../src/kernel/flow-context.js";
-import { noBound } from "../helpers/consult-bound.js";
 import { makeTmp } from "../helpers/tmp.js";
 import { deriveState, task } from "./helpers.js";
 import {
@@ -103,7 +102,7 @@ function testIgnore(): void {
       const run1 = await makeRuntime(repo, goal, { fake: first });
       await writeTask(run1, task("a", { flow: "just-implement" }));
 
-      const result = await runDispatch(run1, { ...noBound, iteration: 1 });
+      const result = await runDispatch(run1, { iteration: 1 });
 
       expect(result.reason).not.toBe("infra");
       expect((await deriveState(run1)).tasks.a!.status).toBe("merged");
@@ -117,7 +116,7 @@ function testIgnore(): void {
       scriptImplement(second);
       const run2 = await makeRuntime(repo, goal, { fake: second });
       await writeTask(run2, task("b", { flow: "just-implement" }));
-      await runDispatch(run2, { ...noBound, iteration: 2 });
+      await runDispatch(run2, { iteration: 2 });
 
       expect((await deriveState(run2)).tasks.b!.status).toBe("merged");
       expect(infraCalls(second)).toBe(0);
@@ -256,9 +255,7 @@ function testStopTaskTypes(): void {
       const run1 = await makeRuntime(repo, goal, { fake: first });
       await writeTask(run1, task("a", { type: "slow" }));
 
-      expect(
-        (await runDispatch(run1, { ...noBound, iteration: 1 })).reason,
-      ).toBe("infra");
+      expect((await runDispatch(run1, { iteration: 1 })).reason).toBe("infra");
       expect(
         (await incidentState(run1.paths.recordsDir)).blockedTaskTypes,
       ).toEqual(new Set(["slow"]));
@@ -267,7 +264,7 @@ function testStopTaskTypes(): void {
       scriptImplement(second);
       const run2 = await makeRuntime(repo, goal, { fake: second });
       await writeTask(run2, task("b", { type: "trivial" }));
-      await runDispatch(run2, { ...noBound, iteration: 2 });
+      await runDispatch(run2, { iteration: 2 });
 
       const state = await deriveState(run2);
       expect(state.tasks.b!.status).toBe("merged");
@@ -328,9 +325,7 @@ function testRepeatEscalates(): void {
       scriptInfra(first, goalDir, { verdict: "infra", handling: "retry" });
       const run1 = await makeRuntime(repo, goal, { fake: first });
       await writeTask(run1, task("a", { flow: "just-implement" }));
-      expect(
-        (await runDispatch(run1, { ...noBound, iteration: 1 })).reason,
-      ).toBe("infra");
+      expect((await runDispatch(run1, { iteration: 1 })).reason).toBe("infra");
       // One red run plus the one retry the verdict buys, each repeated alone.
       expect(runs()).toBe(4);
 
@@ -338,9 +333,7 @@ function testRepeatEscalates(): void {
       scriptImplement(second);
       scriptInfra(second, goalDir, { verdict: "infra", handling: "retry" });
       const run2 = await makeRuntime(repo, goal, { fake: second });
-      expect(
-        (await runDispatch(run2, { ...noBound, iteration: 2 })).reason,
-      ).toBe("infra");
+      expect((await runDispatch(run2, { iteration: 2 })).reason).toBe("infra");
       // The repeated incident escalates: one red run and its run alone, no second retry.
       expect(runs()).toBe(6);
       const state = await incidentState(run2.paths.recordsDir);

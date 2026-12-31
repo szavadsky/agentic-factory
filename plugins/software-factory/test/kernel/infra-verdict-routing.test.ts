@@ -18,7 +18,6 @@ import type {
   KernelRuntime,
   TaskFile,
 } from "../../src/kernel/types.js";
-import { noBound } from "../helpers/consult-bound.js";
 import { makeTmp } from "../helpers/tmp.js";
 import { task } from "./helpers.js";
 import {
@@ -112,7 +111,7 @@ async function stageMergeVerdict(verdict: "red" | "infra", fixed?: string) {
   });
   await driveMergeAction(runtime, taskB, { kind: "checks", slug: "b" });
   await driveMergeAction(runtime, taskB, { kind: "merge", slug: "b" });
-  const result = await runDispatch(runtime, { ...noBound, iteration: 1 });
+  const result = await runDispatch(runtime, { iteration: 1 });
   return { ...setup, runtime, result, implCalls: () => implCalls };
 }
 
@@ -164,7 +163,7 @@ function testChecksRedVerdict() {
         runtime,
         task("a", { flow: "just-implement", scope: ["a.txt"] }),
       );
-      await runDispatch(runtime, { ...noBound, iteration: 1 });
+      await runDispatch(runtime, { iteration: 1 });
       expect(implCalls).toBe(2);
       const records = await runtime.store.listRecords();
       expect(

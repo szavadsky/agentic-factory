@@ -277,22 +277,6 @@ export function stewardCandidates(
   return candidates;
 }
 
-/**
- * Whether the candidates span more than one epic, or include goal-level work.
- * A conflict across that span is the goal's: an epic consult's brief covers one
- * epic, so the goal gate owns the repair routing, never an epic tier.
- */
-export function candidatesSpanEpics(
-  tasks: readonly TaskFile[],
-  candidates: readonly StewardCandidate[],
-): boolean {
-  const epicOf = new Map(tasks.map((task) => [task.slug, task.epic]));
-  const epics = new Set(
-    candidates.map((candidate) => epicOf.get(candidate.slug)),
-  );
-  return epics.size > 1 || epics.has(undefined);
-}
-
 async function recordSkippedSteward(
   runtime: KernelRuntime,
   records: readonly StepRecord[],
@@ -484,8 +468,6 @@ export async function skipStewardWave(
     landed: [],
     unmerged: [],
     dead: [],
-    crossEpic: false,
-    headStillRed: false,
   };
 }
 

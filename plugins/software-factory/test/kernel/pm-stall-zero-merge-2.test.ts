@@ -8,7 +8,6 @@ import {
 import { derive } from "../../src/kernel/derive.js";
 import { runDispatch } from "../../src/kernel/dispatch.js";
 import { parseTaskFile, renderTaskFile } from "../../src/kernel/tasks.js";
-import { noBound } from "../helpers/consult-bound.js";
 import { causeText, task } from "./helpers.js";
 import { cleanupFlowRepo, makeRuntime, whenTurn } from "./s2-helpers.js";
 import { runDispatchScenario } from "./scenario-helpers.js";
@@ -103,7 +102,7 @@ async function startsAmendedTaskFreshWhenParkKeptPart3(
     { when: whenTurn({ slug: "alpha", step: "implement" }) },
   );
 
-  const result = await runDispatch(runtime, { ...noBound, iteration: 1 });
+  const result = await runDispatch(runtime, { iteration: 1 });
   expect(result.reason).toBe("boundary");
   const records = await runtime.store.listRecords();
   const state = derive(
@@ -245,7 +244,7 @@ async function splitsParkedParkIntoOneTaskPerPart3(
     );
   }
 
-  const result = await runDispatch(runtime, { ...noBound, iteration: 1 });
+  const result = await runDispatch(runtime, { iteration: 1 });
   expect(result.reason).toBe("boundary");
   const records = await runtime.store.listRecords();
   const state = derive(

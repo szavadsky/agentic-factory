@@ -7,7 +7,6 @@ import { derive } from "../../src/kernel/derive.js";
 import { runDispatch } from "../../src/kernel/dispatch.js";
 import { recoverLaunch } from "../../src/kernel/recovery.js";
 import { ensureTaskWorktree } from "../../src/kernel/worktree.js";
-import { noBound } from "../helpers/consult-bound.js";
 import { recordStart, task } from "./helpers.js";
 import { cleanupFlowRepo, makeRuntime, setupFlowRepo } from "./s2-helpers.js";
 
@@ -161,7 +160,7 @@ describe("recovered-turn commit and merge conflict guard", () => {
         "goal advance",
       );
 
-      await runDispatch(runtime, { ...noBound, iteration: 1 });
+      await runDispatch(runtime, { iteration: 1 });
 
       const state = derive(
         await runtime.store.listTasks(),

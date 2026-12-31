@@ -12,7 +12,6 @@ import {
   causeKindSchema,
   storedCauseKindSchema,
 } from "../../src/kernel/types/state.js";
-import { noBound } from "../helpers/consult-bound.js";
 import { withFlow } from "./flow-harness.js";
 import { task } from "./helpers.js";
 import {
@@ -56,7 +55,6 @@ describe("kernel exceptions reach the infra agent once", () => {
         await writeTask(runtime, task("alpha"));
 
         const result = await runDispatch(runtime, {
-          ...noBound,
           iteration: 1,
         });
 
@@ -100,7 +98,6 @@ describe("kernel exceptions reach the infra agent once", () => {
       await writeTask(runtime, task("alpha"));
 
       const result = await runDispatch(runtime, {
-        ...noBound,
         iteration: 1,
       });
 
@@ -125,7 +122,6 @@ describe("kernel exceptions reach the infra agent once", () => {
         await writeTask(runtime, task("alpha"));
 
         const result = await runDispatch(runtime, {
-          ...noBound,
           iteration: 1,
         });
 

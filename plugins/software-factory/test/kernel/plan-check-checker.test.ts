@@ -9,7 +9,6 @@ import { runDispatch } from "../../src/kernel/dispatch.js";
 import { PLAN_CHECK_STEP } from "../../src/kernel/plan-check.js";
 import { appendCancel } from "../../src/kernel/record.js";
 import { renderTaskFile } from "../../src/kernel/tasks.js";
-import { noBound } from "../helpers/consult-bound.js";
 import { cause, causeText, task } from "./helpers.js";
 import { writeFileTurn } from "./plan-check-helpers.js";
 import {
@@ -96,7 +95,7 @@ async function discardsWhateverCheckerWritesPart2(
     { when: whenTurn({ step: PLAN_CHECK_STEP }) },
   );
 
-  const result = await runDispatch(runtime, { ...noBound, iteration: 1 });
+  const result = await runDispatch(runtime, { iteration: 1 });
   expect(result.reason).toBe("boundary");
   expect(fs.readFileSync(planPath, "utf8")).toContain("- beta");
   expect(
@@ -221,7 +220,7 @@ async function unblocksTaskWaitingDeadDepThroughPart3(
     { when: whenTurn({ step: PLAN_CHECK_STEP }) },
   );
 
-  const result = await runDispatch(runtime, { ...noBound, iteration: 1 });
+  const result = await runDispatch(runtime, { iteration: 1 });
   expect(result.reason).toBe("boundary");
   const state = derive(
     await runtime.store.listTasks(),

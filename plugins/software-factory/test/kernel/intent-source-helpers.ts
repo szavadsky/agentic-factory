@@ -5,7 +5,6 @@ import { FakeHarness, fakeTurnResult } from "../../src/harness/fake/index.js";
 import { runDispatch } from "../../src/kernel/dispatch.js";
 import { postSteer } from "../../src/kernel/mailbox.js";
 import type { KernelRuntime } from "../../src/kernel/types.js";
-import { noBound } from "../helpers/consult-bound.js";
 import type { TmpRepo } from "../helpers/tmp-repo.js";
 import { task } from "./helpers.js";
 import { whenTurn, writeTask } from "./s2-helpers.js";
@@ -100,7 +99,7 @@ export async function dispatchPointerSteer(
   harness.script(approver("alpha is correct"), {
     when: whenTurn({ slug: "alpha", step: "review" }),
   });
-  return runDispatch(runtime, { ...noBound, iteration: 1 });
+  return runDispatch(runtime, { iteration: 1 });
 }
 
 /** The one intent turn's record, or undefined when the turn never landed. */

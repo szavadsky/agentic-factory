@@ -5,7 +5,6 @@ import { FakeHarness, fakeTurnResult } from "../../src/harness/fake/index.js";
 import { runBoundary } from "../../src/kernel/boundary.js";
 import { contextPackRelPath } from "../../src/kernel/context-pack.js";
 import { runDispatch } from "../../src/kernel/dispatch.js";
-import { noBound } from "../helpers/consult-bound.js";
 import {
   flakeRedDispatch,
   freshCounter,
@@ -165,9 +164,9 @@ async function landsFlakeParkedKeptBranchNoNewPart1(
   await implementThenLand(runtime, file, ["implement", "review"], repo);
   await mergeFixThenLand(runtime, file, repo);
 
-  expect(
-    (await runDispatch(runtime, { ...noBound, iteration: 1 })).reason,
-  ).toBe("boundary");
+  expect((await runDispatch(runtime, { iteration: 1 })).reason).toBe(
+    "boundary",
+  );
   // The wave end lands the kept branch: no boundary, no new task, no agent turn.
   expect((await stateOf(runtime)).tasks["kept-flake"]!.status).toBe("merged");
   expect(workCalls(harness)).toHaveLength(5);
@@ -322,9 +321,9 @@ async function handsRedKeptBranchToStewardPart1(
   await implementThenLand(runtime, file, ["implement", "review"], repo);
   await mergeFixThenLand(runtime, file, repo);
 
-  expect(
-    (await runDispatch(runtime, { ...noBound, iteration: 1 })).reason,
-  ).toBe("boundary");
+  expect((await runDispatch(runtime, { iteration: 1 })).reason).toBe(
+    "boundary",
+  );
   expect((await stateOf(runtime)).tasks["kept-red"]!.status).toBe("parked");
 
   const records = await runtime.store.listRecords();
@@ -470,9 +469,9 @@ function registerKeptLandPart3(): void {
       await writeTask(runtime, task("kept-reject", { scope: ["feature.txt"] }));
       writePlan(runtime, ["kept-reject"]);
 
-      expect(
-        (await runDispatch(runtime, { ...noBound, iteration: 1 })).reason,
-      ).toBe("boundary");
+      expect((await runDispatch(runtime, { iteration: 1 })).reason).toBe(
+        "boundary",
+      );
       expect((await stateOf(runtime)).tasks["kept-reject"]!.status).toBe(
         "parked",
       );

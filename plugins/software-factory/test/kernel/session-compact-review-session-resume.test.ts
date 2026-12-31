@@ -7,7 +7,6 @@ import { runDispatch } from "../../src/kernel/dispatch.js";
 import { followUpSession } from "../../src/kernel/flow-context.js";
 import { RESUME_FALLBACK_STEP } from "../../src/kernel/flow-context-sessions.js";
 import { ensureTaskWorktree } from "../../src/kernel/worktree.js";
-import { noBound } from "../helpers/consult-bound.js";
 import { rec, task } from "./helpers.js";
 import {
   cleanupFlowRepo,
@@ -246,7 +245,7 @@ function registerReviewSessionResumePart4(): void {
       const runtime = await makeRuntime(repo, goal, { fake, other });
       runtime.configs.run.portability = [{ from: "fake", to: "other" }];
       await writeTask(runtime, task("task", { scope: ["task.txt"] }));
-      await runDispatch(runtime, { ...noBound, iteration: 1 });
+      await runDispatch(runtime, { iteration: 1 });
 
       const implement = (await runtime.store.listRecords())
         .filter((r) => r.slug === "task" && r.step === "implement")
@@ -276,7 +275,7 @@ function registerReviewSessionResumePart4(): void {
       const runtime = await makeRuntime(repo, goal, { fake, other });
       runtime.configs.run.portability = [{ from: "fake", to: "other" }];
       await writeTask(runtime, task("task", { scope: ["task.txt"] }));
-      await runDispatch(runtime, { ...noBound, iteration: 1 });
+      await runDispatch(runtime, { iteration: 1 });
 
       const records = await runtime.store.listRecords();
       const implement = records
@@ -307,7 +306,7 @@ function registerReviewSessionResumePart5(): void {
       scriptCrossHarness(fake, other);
       const runtime = await makeRuntime(repo, goal, { fake, other });
       await writeTask(runtime, task("task", { scope: ["task.txt"] }));
-      await runDispatch(runtime, { ...noBound, iteration: 1 });
+      await runDispatch(runtime, { iteration: 1 });
 
       const records = await runtime.store.listRecords();
       const implement = records

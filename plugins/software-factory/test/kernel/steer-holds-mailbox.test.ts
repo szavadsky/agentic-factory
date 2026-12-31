@@ -14,7 +14,6 @@ import {
   postSteer,
   quarantineDir,
 } from "../../src/kernel/mailbox.js";
-import { noBound } from "../helpers/consult-bound.js";
 import { task } from "./helpers.js";
 import { promptWithFolder } from "./launch-folder-helpers.js";
 import {
@@ -62,7 +61,6 @@ async function runGrowingSteerFirstPass(
     let first: DispatchResult;
     try {
       first = await runDispatch(runtime, {
-        ...noBound,
         iteration: 1,
         seenSteers: [],
       });
@@ -102,7 +100,6 @@ async function runSettledSteerSecondPass(
   });
 
   const second = await runDispatch(runtime, {
-    ...noBound,
     iteration: 2,
     seenSteers: [],
   });
@@ -164,7 +161,6 @@ function registerMidRunSteerHoldsPart2(): void {
       harness.script(approver("gamma is correct"));
 
       const dispatched = await runDispatch(runtime, {
-        ...noBound,
         iteration: 1,
         seenSteers: [],
       });
@@ -275,7 +271,6 @@ async function leavesTaskAloneWhenSteerIdEqualsPart2(
     when: (req) => fakeTurnIdentity(req).step === "review",
   });
   const dispatched = await runDispatch(runtime, {
-    ...noBound,
     iteration: 3,
     seenSteers: ["alpha"],
   });

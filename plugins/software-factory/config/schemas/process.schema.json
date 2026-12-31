@@ -929,9 +929,6 @@
             }
           ]
         },
-        "allowParallelArchitectFlows": {
-          "type": "boolean"
-        },
         "subarchitect": {
           "type": "object",
           "properties": {

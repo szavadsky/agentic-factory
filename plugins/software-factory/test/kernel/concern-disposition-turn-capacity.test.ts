@@ -1,7 +1,7 @@
 /**
  * Capacity scheduling of PM concern turns: a turn aggregates while eligible
  * work fills capacity and runs when the pool empties or the ready work
- * cannot fill it (gated, frozen, held, epic-drained or type-blocked),
+ * cannot fill it (gated, frozen, held, or type-blocked),
  * without retrying a failed batch. Fold, batch and single-flight rules
  * live in concern-disposition-turn.test.ts; mid-iteration and background
  * triggers live in concern-disposition-turn-mid-iteration.test.ts.
@@ -430,46 +430,6 @@ describe("capacity scheduling: refusals that cannot fill capacity", () => {
       };
       expect(
         await pollConcernTurn(state, snapshot, typed, records),
-      ).toMatchObject({ ran: true });
-      expect(pmCalls).toBe(1);
-    });
-  });
-
-  it("runs when every ready successor is epic-drained", async () => {
-    await withFlow({}, async ({ harness, runtime }) => {
-      writePlan(runtime);
-      await writeTask(runtime, task("alpha", { scope: ["alpha.txt"] }));
-      await writeTask(runtime, task("beta", { scope: ["beta.txt"] }));
-      await recordConcern(runtime, "beta");
-      // Beta is past its script checks, on an agent step like alpha, so an
-      // epic drain refuses both candidates (started checks would still run).
-      await runtime.store.appendRecord(
-        scriptMeta(1, "checks", { slug: "beta" }),
-        { ok: true },
-      );
-      let pmCalls = 0;
-      harness.script(
-        (req, ctx) => {
-          pmCalls += 1;
-          writeHold(runtime, CONCERN_ID, []);
-          ctx.writeOutcome(outcome({ summary: "forwarded" }));
-          return fakeTurnResult(req);
-        },
-        { when: whenTurn({ step: "pm" }) },
-      );
-      const tasks = await runtime.store.listTasks();
-      const records = await runtime.store.listRecords();
-      const state = waveDispatchState(runtime);
-      const snapshot = derive(tasks, records, runtime.configs.process.flows);
-      // The task files admission reads, both in the drained epic.
-      const epicTasks = tasks.map((t) => ({ ...t, epic: "e1" }));
-      expect(
-        await pollConcernTurn(state, snapshot, epicTasks, records),
-      ).toMatchObject({ ran: false });
-      expect(pmCalls).toBe(0);
-      state.epicDrains.set("e1", makeCause("boundary", "epic drained"));
-      expect(
-        await pollConcernTurn(state, snapshot, epicTasks, records),
       ).toMatchObject({ ran: true });
       expect(pmCalls).toBe(1);
     });

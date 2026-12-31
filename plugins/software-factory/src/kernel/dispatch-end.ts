@@ -11,7 +11,6 @@ import { isOutageFault } from "../harness/fallback.js";
 import { infraCause, makeCause } from "./cause.js";
 import { contextPackRelPath } from "./context-pack.js";
 import { deriveForRuntime } from "./derive.js";
-import { hasGatingCicd } from "./dev-gating.js";
 import {
   drainedResult,
   promoteResult,
@@ -19,8 +18,6 @@ import {
   refreshedBoundaryView,
   waveBoundaryResult,
 } from "./dispatch-boundary.js";
-import { runEpicCheckStage } from "./dispatch-epic-check.js";
-import { spawnEpicConsults } from "./dispatch-epic-consult.js";
 import { stallStageNeeds } from "./dispatch-holds.js";
 import {
   freshTurns,
@@ -37,14 +34,12 @@ import {
 } from "./dispatch-pm-turn.js";
 import { pollErrorResult, reloadHolds } from "./dispatch-poll.js";
 import { dispatchable, noteInfra } from "./dispatch-start.js";
-import { planCheckCause } from "./dispatch-state.js";
 import type { DispatchResult, DispatchState } from "./dispatch-types.js";
 import { applyUrgentDrain, urgentSteers } from "./dispatch-urgent.js";
 import { runKeptLand } from "./integrate.js";
 import { runBoundaryTurn } from "./integration-lock.js";
 import { hasStopFile, stopFileCause } from "./launch-bounds.js";
 import { scanInbox } from "./mailbox.js";
-import { parallelArchitectFlows } from "./parallel-flows.js";
 import { nextCheckerRound } from "./boundary-checker.js";
 import {
   openWork,
@@ -82,22 +77,6 @@ async function runStewardStage(
   for (const slug of steward.attempted) {
     if (!steward.dead.some((dead) => dead.slug === slug))
       state.infra.delete(slug);
-  }
-  // A red head or a cross-epic conflict is goal-wide: with the parallel flag
-  // on, only the goal drain keeps the other epics from starting new work.
-  if (parallelArchitectFlows(state.runtime) && state.drain === undefined) {
-    const left = [...steward.unmerged].sort().join(", ");
-    if (steward.headStillRed) {
-      state.drain = makeCause(
-        "gates",
-        `goal head red after the steward's repair (${left})`,
-      );
-    } else if (steward.crossEpic) {
-      state.drain = makeCause(
-        "conflict",
-        `cross-epic conflict left unmerged by the steward (${left})`,
-      );
-    }
   }
   if (steward.cancelled) {
     return waveResult(state, "cancelled", await freshTurns(state));
@@ -223,9 +202,6 @@ async function runPlanCheckStage(
     );
     if (round.status === "architect") {
       state.planCheckFindings.push(...round.findings);
-      // The goal checker's route is the top architect's, never an epic's.
-      if (parallelArchitectFlows(state.runtime))
-        state.drain ??= planCheckCause(state);
     }
     state.planCheckVerdict = round.turn.verdict;
     if (round.infra)
@@ -234,8 +210,6 @@ async function runPlanCheckStage(
   } else if (openWork(snapshot).length > 0) {
     state.planCheckVerdict = checked.at(-1)?.outcome?.planCheck?.verdict;
   }
-  const stop = await runEpicCheckStage(state);
-  if (stop) return checkerInfraWave(state, stop, "epic plan checker");
   return undefined;
 }
 
@@ -246,13 +220,11 @@ async function drainOnUrgent(
 ): Promise<DispatchResult | undefined> {
   if (state.cancelled || state.infra.size > 0) return undefined;
   const urgent = urgentSteers(
-    state.runtime,
     await scanInbox(state.runtime.store, { settleMs: 0 }),
-    state.boundarySteers,
   );
   if (!urgent) return undefined;
   applyUrgentDrain(state, urgent);
-  return state.drain === undefined ? undefined : drainedResult(state, turns);
+  return drainedResult(state, turns);
 }
 
 async function runRecoveryStages(
@@ -270,9 +242,6 @@ async function runRecoveryStages(
   if (!gating) {
     const steward = await runStewardStage(state);
     if (steward !== undefined) return steward;
-    // A goal-wide cause the steward left behind ends recovery: its own turn
-    // already ran, and no later stage may start work behind the goal drain.
-    if (state.drain !== undefined) return undefined;
   }
   const stall = await runStallStage(state);
   if (stall !== undefined) return stall;
@@ -341,31 +310,11 @@ export async function waveEnd(
     if (state.infra.size > 0) return infraStopResult(state, turnsUsed);
     return drainedResult(state, turnsUsed);
   }
-  // An open CI/CD concern is the goal's: record the goal drain before the
-  // recovery stages run, so no stage or epic consult starts work behind it.
-  const concern = snapshot.cicdConcern;
-  if (
-    concern !== undefined &&
-    concern.blocking !== false &&
-    parallelArchitectFlows(state.runtime)
-  ) {
-    state.drain ??= makeCause(
-      "boundary",
-      `open CI/CD concern (${concern.kind}): ${concern.summary}`,
-    );
-  }
   const recovered = await runRecoveryStages(state, snapshot);
   if (recovered !== undefined) return recovered;
   const end = await refreshedBoundaryView(state);
-  const gatingCicd = hasGatingCicd(
-    snapshot.cicdConcern,
-    end.hold.gates,
-    end.records,
-  );
-  if (!gatingCicd && state.drain === undefined && spawnEpicConsults(state))
-    return "continue";
   const turns = await freshTurns(state);
   // The wave is over and its recovery ran: a remaining fault names the stop.
   if (state.infra.size > 0) return infraStopResult(state, turns);
-  return waveBoundaryResult(state, end, gatingCicd, turns);
+  return waveBoundaryResult(state, end, turns);
 }

@@ -6,12 +6,10 @@ import { FakeHarness, fakeTurnResult } from "../../src/harness/fake/index.js";
 import { derive } from "../../src/kernel/derive.js";
 import { runDispatch } from "../../src/kernel/dispatch.js";
 import { mergeTask } from "../../src/kernel/integrate/merge-task.js";
-import { baseConflictsOnOtherEpicWork } from "../../src/kernel/steward/cross-epic.js";
 import { ensureTaskWorktree } from "../../src/kernel/worktree.js";
-import { noBound } from "../helpers/consult-bound.js";
 import type { TmpRepo } from "../helpers/tmp-repo.js";
 import { commitIn, parkAlpha } from "./base-sync-helpers.js";
-import { deriveState, parked, task } from "./helpers.js";
+import { task } from "./helpers.js";
 import { stewardAliases } from "./merge-conflict-steward-helpers.js";
 import {
   commitWorktree,
@@ -206,7 +204,7 @@ describe("templated landing commit message", () => {
         scriptStallLeave(harness, ["alpha"]);
         const runtime = await makeRuntime(repo, goal, { fake: harness });
         await writeTask(runtime, task("alpha", { scope: ["clash.txt"] }));
-        await runDispatch(runtime, { ...noBound, iteration: 1 });
+        await runDispatch(runtime, { iteration: 1 });
 
         // Move goal head on the base-conflict file so beta parks on base-conflict
         // and lands through the wave-end steward.
@@ -254,7 +252,7 @@ describe("templated landing commit message", () => {
             scope: ["beta.txt"],
           }),
         );
-        await runDispatch(runtime, { ...noBound, iteration: 2 });
+        await runDispatch(runtime, { iteration: 2 });
 
         const records = await runtime.store.listRecords();
         const state = derive(
@@ -276,150 +274,4 @@ describe("templated landing commit message", () => {
       }
     },
   );
-});
-
-describe("cross-epic attribution with templated landings", () => {
-  it("attributes a cross-epic templated landing and keeps same-epic templated landings epic-scoped", async () => {
-    const { projects, goal } = makeWorkspace(2, [
-      { id: "green", command: "true" },
-    ]);
-    const [app, sibling] = projects as [TmpRepo, TmpRepo];
-    try {
-      setManifestTemplate(app, TEMPLATE);
-      const runtime = await makeRepoSetRuntime(projects, goal);
-      const [appRepo, siblingRepo] = runtime.repos;
-      expect(appRepo).toBeDefined();
-      expect(siblingRepo).toBeDefined();
-      if (!appRepo || !siblingRepo) return;
-
-      const alpha = task("e1.alpha", { epic: "e1", title: "Epic 1 alpha" });
-      const ownEpic = task("e1.sibling", {
-        epic: "e1",
-        title: "Epic 1 sibling",
-      });
-      const otherEpic = task("e2.beta", {
-        epic: "e2",
-        title: "Epic 2 beta",
-      });
-      for (const t of [alpha, ownEpic, otherEpic]) {
-        await runtime.store.writeTask(t);
-      }
-
-      // Cut e1.alpha's worktree before either templated landing happens.
-      await ensureTaskWorktree(runtime, alpha);
-
-      // Same-epic templated landing touches shared.txt in sibling repo: stays epic-scoped.
-      await runtime.store.appendRecord(
-        {
-          iteration: 1,
-          slug: ownEpic.slug,
-          step: "implement",
-          round: 1,
-          actor: "agent",
-        },
-        {
-          ok: true,
-          outcome: outcome({
-            ending: { ending: "integrate" },
-            summary: "impl",
-            changeSummary: "own epic change",
-          }),
-        },
-      );
-      const ownWt = await ensureTaskWorktree(runtime, ownEpic);
-      const ownSiblingWt = ownWt.repos[1]?.path;
-      expect(ownSiblingWt).toBeDefined();
-      if (!ownSiblingWt) return;
-      await commitWorktree(
-        siblingRepo,
-        sibling,
-        ownSiblingWt,
-        "shared.txt",
-        "own\n",
-        "own work",
-      );
-      await runChecksFor(runtime, ownEpic, ownWt.path);
-      await mergeTask(
-        runtime,
-        ownEpic,
-        1,
-        await taskStateOf(runtime, ownEpic.slug),
-      );
-      await parked(runtime, alpha.slug, "base-conflict: shared.txt");
-
-      const tasks = await runtime.store.listTasks();
-      expect(
-        await baseConflictsOnOtherEpicWork(
-          runtime,
-          tasks,
-          await deriveState(runtime),
-          [{ slug: alpha.slug, kind: "conflict" }],
-        ),
-      ).toBe(false);
-
-      // Another epic's templated landing changes both repos (shared.txt in sibling, whose SHA is in refMoves[1].to).
-      await runtime.store.appendRecord(
-        {
-          iteration: 1,
-          slug: otherEpic.slug,
-          step: "implement",
-          round: 1,
-          actor: "agent",
-        },
-        {
-          ok: true,
-          outcome: outcome({
-            ending: { ending: "integrate" },
-            summary: "impl",
-            changeSummary: "other epic change",
-          }),
-        },
-      );
-      const otherWt = await ensureTaskWorktree(runtime, otherEpic);
-      const otherAppWt = otherWt.repos[0]?.path;
-      const otherSiblingWt = otherWt.repos[1]?.path;
-      expect(otherAppWt).toBeDefined();
-      expect(otherSiblingWt).toBeDefined();
-      if (!otherAppWt || !otherSiblingWt) return;
-      await commitWorktree(
-        appRepo,
-        app,
-        otherAppWt,
-        "app-only.txt",
-        "app\n",
-        "app work",
-      );
-      await commitWorktree(
-        siblingRepo,
-        sibling,
-        otherSiblingWt,
-        "shared.txt",
-        "other\n",
-        "other work",
-      );
-      await runChecksFor(runtime, otherEpic, otherWt.path);
-      await mergeTask(
-        runtime,
-        otherEpic,
-        1,
-        await taskStateOf(runtime, otherEpic.slug),
-      );
-
-      expect(
-        sibling
-          .git(["log", "-1", "--format=%s", runtime.paths.integrationBranch])
-          .stdout.trim(),
-      ).toBe("ABCD e2.beta: Epic 2 beta");
-      expect(
-        await baseConflictsOnOtherEpicWork(
-          runtime,
-          tasks,
-          await deriveState(runtime),
-          [{ slug: alpha.slug, kind: "conflict" }],
-        ),
-      ).toBe(true);
-    } finally {
-      for (const repo of projects) cleanupFlowRepo(repo);
-    }
-  });
 });

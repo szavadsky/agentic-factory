@@ -5,7 +5,6 @@ import { FakeHarness, fakeTurnResult } from "../../src/harness/fake/index.js";
 import { derive } from "../../src/kernel/derive.js";
 import { runDispatch } from "../../src/kernel/dispatch.js";
 import type { KernelRuntime, StepRecord } from "../../src/kernel/types.js";
-import { noBound } from "../helpers/consult-bound.js";
 import { commitIn } from "./base-sync-helpers.js";
 import { causeText, task } from "./helpers.js";
 import { bumpRevision } from "./park-recover-moved-head.js";
@@ -55,7 +54,7 @@ async function parkKeptRevision(
   scriptStallLeave(harness, ["beta"], undefined, () => runtime);
   runtime = await makeRuntime(repo, goal, { fake: harness });
   await writeTask(runtime, task("beta", { scope: ["beta.txt"] }));
-  await runDispatch(runtime, { ...noBound, iteration: 1 });
+  await runDispatch(runtime, { iteration: 1 });
   if (landOnHead) landOnHead(goalCheckout(repo, goal));
   bumpRevision(runtime, "beta");
   scriptStallLeave(harness, ["beta"], undefined, runtime);
@@ -102,7 +101,7 @@ function scriptZeroEditRevision(harness: FakeHarness): void {
 
 /** Runs the revision to the boundary and returns its records and state. */
 async function runRevision(runtime: KernelRuntime) {
-  const result = await runDispatch(runtime, { ...noBound, iteration: 2 });
+  const result = await runDispatch(runtime, { iteration: 2 });
   expect(result.reason).toBe("boundary");
   const records = await runtime.store.listRecords();
   const state = derive(

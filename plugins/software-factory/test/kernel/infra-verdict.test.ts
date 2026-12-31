@@ -16,7 +16,6 @@ import { runDispatch } from "../../src/kernel/dispatch.js";
 import { runFront } from "../../src/kernel/front.js";
 import { infraPath, readInfra } from "../../src/kernel/infra.js";
 import type { KernelRuntime, State } from "../../src/kernel/types.js";
-import { noBound } from "../helpers/consult-bound.js";
 import { makeTmp } from "../helpers/tmp.js";
 import { task } from "./helpers.js";
 import { fakeSession, scriptBiggerFront } from "./infra-turn-helpers.js";
@@ -158,15 +157,15 @@ function testResumableTimeout() {
         runtime,
         task("a", { flow: "just-implement", scope: ["a.txt"] }),
       );
-      expect(
-        (await runDispatch(runtime, { ...noBound, iteration: 1 })).reason,
-      ).toBe("infra");
-      expect(
-        (await runDispatch(runtime, { ...noBound, iteration: 1 })).reason,
-      ).toBe("infra");
-      expect(
-        (await runDispatch(runtime, { ...noBound, iteration: 1 })).reason,
-      ).toBe("infra");
+      expect((await runDispatch(runtime, { iteration: 1 })).reason).toBe(
+        "infra",
+      );
+      expect((await runDispatch(runtime, { iteration: 1 })).reason).toBe(
+        "infra",
+      );
+      expect((await runDispatch(runtime, { iteration: 1 })).reason).toBe(
+        "infra",
+      );
       const infraCalls = harness.calls.filter(
         (c) => fakeTurnIdentity(c).step === "infra",
       );
@@ -254,12 +253,12 @@ function testFreshWhenUnrecorded() {
       assert: async ({ dispatch, goalDir, harness, runtime }) => {
         expect(dispatch.reason).toBe("infra");
         runtime.sleep = async () => {};
-        expect(
-          (await runDispatch(runtime, { ...noBound, iteration: 1 })).reason,
-        ).toBe("infra");
-        expect(
-          (await runDispatch(runtime, { ...noBound, iteration: 1 })).reason,
-        ).toBe("infra");
+        expect((await runDispatch(runtime, { iteration: 1 })).reason).toBe(
+          "infra",
+        );
+        expect((await runDispatch(runtime, { iteration: 1 })).reason).toBe(
+          "infra",
+        );
         const infraCalls = harness.calls.filter(
           (c) => fakeTurnIdentity(c).step === "infra",
         );
@@ -293,16 +292,13 @@ function testFreshOnUnportableSession() {
         task("a", { flow: "just-implement", scope: ["a.txt"] }),
       );
       expect(
-        (await runDispatch(noResume.runtime, { ...noBound, iteration: 1 }))
-          .reason,
+        (await runDispatch(noResume.runtime, { iteration: 1 })).reason,
       ).toBe("infra");
       expect(
-        (await runDispatch(noResume.runtime, { ...noBound, iteration: 1 }))
-          .reason,
+        (await runDispatch(noResume.runtime, { iteration: 1 })).reason,
       ).toBe("infra");
       expect(
-        (await runDispatch(noResume.runtime, { ...noBound, iteration: 1 }))
-          .reason,
+        (await runDispatch(noResume.runtime, { iteration: 1 })).reason,
       ).toBe("infra");
       const calls = noResume.harness.calls.filter(
         (c) => fakeTurnIdentity(c).step === "infra",
@@ -369,15 +365,15 @@ function testLostResumeRetry() {
         runtime,
         task("a", { flow: "just-implement", scope: ["a.txt"] }),
       );
-      expect(
-        (await runDispatch(runtime, { ...noBound, iteration: 1 })).reason,
-      ).toBe("infra");
-      expect(
-        (await runDispatch(runtime, { ...noBound, iteration: 1 })).reason,
-      ).toBe("infra");
-      expect(
-        (await runDispatch(runtime, { ...noBound, iteration: 1 })).reason,
-      ).toBe("infra");
+      expect((await runDispatch(runtime, { iteration: 1 })).reason).toBe(
+        "infra",
+      );
+      expect((await runDispatch(runtime, { iteration: 1 })).reason).toBe(
+        "infra",
+      );
+      expect((await runDispatch(runtime, { iteration: 1 })).reason).toBe(
+        "infra",
+      );
       expect(attempts()).toBe(2);
       const calls = harness.calls.filter(
         (c) => fakeTurnIdentity(c).step === "infra",
@@ -456,26 +452,23 @@ function testRelaunchGateFaultStreak() {
         next.sleep = async () => {};
         return next;
       };
+      expect((await runDispatch(runtime, { iteration: 1 })).reason).toBe(
+        "infra",
+      );
+      expect(infraCalls()).toBe(infraBefore);
+      expect(downWarnings()).toBe(0);
       expect(
-        (await runDispatch(runtime, { ...noBound, iteration: 1 })).reason,
+        (await runDispatch(await relaunch(), { iteration: 1 })).reason,
       ).toBe("infra");
       expect(infraCalls()).toBe(infraBefore);
       expect(downWarnings()).toBe(0);
       expect(
-        (await runDispatch(await relaunch(), { ...noBound, iteration: 1 }))
-          .reason,
-      ).toBe("infra");
-      expect(infraCalls()).toBe(infraBefore);
-      expect(downWarnings()).toBe(0);
-      expect(
-        (await runDispatch(await relaunch(), { ...noBound, iteration: 1 }))
-          .reason,
+        (await runDispatch(await relaunch(), { iteration: 1 })).reason,
       ).toBe("infra");
       expect(infraCalls()).toBe(infraBefore + 1);
       expect(downWarnings()).toBe(1);
       expect(
-        (await runDispatch(await relaunch(), { ...noBound, iteration: 1 }))
-          .reason,
+        (await runDispatch(await relaunch(), { iteration: 1 })).reason,
       ).toBe("infra");
       expect(infraCalls()).toBe(infraBefore + 1);
       expect(downWarnings()).toBe(1);

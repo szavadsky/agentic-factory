@@ -13,7 +13,6 @@ import { runDispatch } from "../../src/kernel/dispatch.js";
 import { openRejectedPmItems } from "../../src/kernel/pm/item-reject.js";
 import { PM_ITEM_DECISION_STEP } from "../../src/kernel/pm/item-reject-decide.js";
 import { runPm } from "../../src/kernel/pm.js";
-import { noBound } from "../helpers/consult-bound.js";
 import { simpleTask } from "./e2e-helpers.js";
 import { promptWithFolder } from "./launch-folder-helpers.js";
 import {
@@ -356,7 +355,7 @@ describe("PM per-item rejection for a missing required bullet", () => {
       expect(stateAfter2.tasks.s4?.cause?.detail).toContain("beta");
 
       phase = "dispatch";
-      await runDispatch(runtime, { ...noBound, iteration: 2 });
+      await runDispatch(runtime, { iteration: 2 });
       const dispatched = new Set(
         fake.calls
           .map((call) => fakeTurnIdentity(call))

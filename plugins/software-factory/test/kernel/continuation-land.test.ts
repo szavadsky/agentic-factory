@@ -5,7 +5,6 @@ import { FakeHarness, fakeTurnResult } from "../../src/harness/fake/index.js";
 import { runBoundary } from "../../src/kernel/boundary.js";
 import { formatCause } from "../../src/kernel/cause.js";
 import { runDispatch } from "../../src/kernel/dispatch.js";
-import { noBound } from "../helpers/consult-bound.js";
 import {
   flakeRedDispatch,
   flakeRedTimes,
@@ -75,9 +74,9 @@ async function skipsBaseAnotherTaskContinuesPart1(
   await implementThenLand(runtime, file, ["implement", "review"], repo);
   await mergeFixThenLand(runtime, file, repo);
 
-  expect(
-    (await runDispatch(runtime, { ...noBound, iteration: 1 })).reason,
-  ).toBe("boundary");
+  expect((await runDispatch(runtime, { iteration: 1 })).reason).toBe(
+    "boundary",
+  );
   expect((await stateOf(runtime)).tasks["kept-base"]!.status).toBe("parked");
   expect((await stateOf(runtime)).tasks["kept-next"]!.status).toBe("pending");
 
@@ -131,9 +130,9 @@ async function landsWhenWaveEndReRunFlipsRedGatePart1(
   await implementThenLand(runtime, file, ["implement", "review"], repo);
   await mergeFixThenLand(runtime, file, repo);
 
-  expect(
-    (await runDispatch(runtime, { ...noBound, iteration: 1 })).reason,
-  ).toBe("boundary");
+  expect((await runDispatch(runtime, { iteration: 1 })).reason).toBe(
+    "boundary",
+  );
   // The wave end re-runs the merge gates: the flake's third run is green and
   // the kept branch lands without waiting for the boundary.
   expect((await stateOf(runtime)).tasks["kept-flip"]!.status).toBe("merged");
@@ -206,9 +205,9 @@ async function landsJustImplementBranchGreenPart1(
   await implementThenLand(runtime, file, ["implement"], repo);
   await mergeFixThenLand(runtime, file, repo);
 
-  expect(
-    (await runDispatch(runtime, { ...noBound, iteration: 1 })).reason,
-  ).toBe("boundary");
+  expect((await runDispatch(runtime, { iteration: 1 })).reason).toBe(
+    "boundary",
+  );
   // A review-less flow's green branch checks still qualify: the wave end lands
   // it without waiting for the boundary.
   expect((await stateOf(runtime)).tasks["kept-simple"]!.status).toBe("merged");
@@ -285,9 +284,9 @@ function registerKeptLandPart1(): void {
       await implementThenLand(runtime, file, ["implement", "review"], repo);
       await mergeFixThenLand(runtime, file, repo);
 
-      expect(
-        (await runDispatch(runtime, { ...noBound, iteration: 1 })).reason,
-      ).toBe("boundary");
+      expect((await runDispatch(runtime, { iteration: 1 })).reason).toBe(
+        "boundary",
+      );
       const parked = (await stateOf(runtime)).tasks["kept-void"]!;
       expect(parked.status).toBe("parked");
       expect(parked.cause?.kind).toBe("gates");

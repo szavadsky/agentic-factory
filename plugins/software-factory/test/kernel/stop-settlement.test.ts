@@ -13,7 +13,6 @@ import { PLAN_CHECK_STEP } from "../../src/kernel/plan-check.js";
 import { scriptMeta } from "../../src/kernel/record.js";
 import { semaphoresFor } from "../../src/kernel/semaphores.js";
 import { createDrainController } from "../../src/kernel/signals.js";
-import { noBound } from "../helpers/consult-bound.js";
 import { boundaryFixture } from "./boundary-gate-helpers.js";
 import { task } from "./helpers.js";
 import { scriptThrowingImplement } from "./infra-turn-helpers.js";
@@ -239,7 +238,6 @@ async function stopDuringExceptionAdjudicatorWait(): Promise<void> {
   };
   try {
     const result = await runDispatch(runtime, {
-      ...noBound,
       iteration: 1,
     });
     expect(impl.calls).toBe(1);

@@ -10,7 +10,6 @@ import {
 import { runDispatch } from "../../src/kernel/dispatch.js";
 import { postSteer } from "../../src/kernel/mailbox.js";
 import type { KernelRuntime } from "../../src/kernel/types.js";
-import { noBound } from "../helpers/consult-bound.js";
 import {
   cleanup,
   implementerTurn,
@@ -380,7 +379,6 @@ async function runSteerScenario(
     when: whenTurn({ slug: "alpha", step: "review" }),
   });
   return runDispatch(runtime, {
-    ...noBound,
     iteration: 1,
     seenSteers: [],
     steerWatchTickMs: TICK_MS,

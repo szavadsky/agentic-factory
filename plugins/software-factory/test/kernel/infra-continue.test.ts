@@ -12,7 +12,6 @@ import {
   runDispatch,
 } from "../../src/kernel/dispatch.js";
 import { PLAN_CHECK_STEP } from "../../src/kernel/plan-check.js";
-import { noBound } from "../helpers/consult-bound.js";
 import { causeText, task } from "./helpers.js";
 import {
   cleanupFlowRepo,
@@ -101,7 +100,6 @@ async function backsOffSkipsExhaustedPoolLandsPart1(
 
   const sleeps: number[] = [];
   const result = await runDispatch(runtime, {
-    ...noBound,
     iteration: 1,
     sleep: async (ms) => {
       sleeps.push(ms);
@@ -189,7 +187,6 @@ async function runsStewardStallPMPlanCheckBeforePart1(
 
   const sleeps: number[] = [];
   const result = await runDispatch(runtime, {
-    ...noBound,
     iteration: 1,
     sleep: async (ms) => {
       sleeps.push(ms);
@@ -280,7 +277,6 @@ function registerTransientInfraNeverEndsALaunchWithDispatchableWorkLeftPart2(): 
 
       const sleeps: number[] = [];
       const result = await runDispatch(runtime, {
-        ...noBound,
         iteration: 1,
         sleep: async (ms) => {
           sleeps.push(ms);

@@ -11,7 +11,6 @@ import { runBoundary } from "../../src/kernel/boundary.js";
 import { runDispatch } from "../../src/kernel/dispatch.js";
 import { postSteer } from "../../src/kernel/mailbox.js";
 import type { KernelRuntime } from "../../src/kernel/types.js";
-import { noBound } from "../helpers/consult-bound.js";
 import { task } from "./helpers.js";
 import {
   makeRuntime,
@@ -100,7 +99,7 @@ async function relaunchCarriesStopCancelledIntent(): Promise<void> {
     fallback: true,
   });
 
-  const first = await runDispatch(runtime, { ...noBound, iteration: 1 });
+  const first = await runDispatch(runtime, { iteration: 1 });
   expect(first.reason).toBe("stop-file");
   expect(readIntent(runtime)).toBe(BEFORE);
   const stopped = await runtime.store.listRecords();

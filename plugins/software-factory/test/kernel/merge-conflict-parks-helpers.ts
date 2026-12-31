@@ -9,7 +9,6 @@ import { derive } from "../../src/kernel/derive.js";
 import { runDispatch } from "../../src/kernel/dispatch.js";
 import type { KernelRuntime } from "../../src/kernel/types.js";
 import { ensureTaskWorktree } from "../../src/kernel/worktree.js";
-import { noBound } from "../helpers/consult-bound.js";
 import type { TmpRepo } from "../helpers/tmp-repo.js";
 import { task } from "./helpers.js";
 import { landIntegrationChange } from "./merge-conflict-steward-helpers.js";
@@ -153,8 +152,7 @@ export async function dispatchConflict(
   for (const [slug, scope] of Object.entries(scopes))
     await runTaskSteps(runtime, task(slug, { scope }));
   landIntegrationChange(repo, checkout);
-  const reason = (await runDispatch(runtime, { ...noBound, iteration: 1 }))
-    .reason;
+  const reason = (await runDispatch(runtime, { iteration: 1 })).reason;
   return { runtime, repo, reason };
 }
 

@@ -13,7 +13,6 @@ import { next } from "../../src/kernel/next.js";
 import { openRejectedPmItems } from "../../src/kernel/pm/item-reject.js";
 import { PM_ITEM_DECISION_STEP } from "../../src/kernel/pm/item-reject-decide.js";
 import { runPm } from "../../src/kernel/pm.js";
-import { noBound } from "../helpers/consult-bound.js";
 import { simpleTask } from "./e2e-helpers.js";
 import { promptWithFolder } from "./launch-folder-helpers.js";
 import {
@@ -198,7 +197,6 @@ describe("PM per-item edit rejection", () => {
 
       // Run dispatch and confirm t1, t2, t3 actually dispatch and t4 does not.
       await runDispatch(runtime, {
-        ...noBound,
         iteration: 1,
       });
       const dispatched = new Set(

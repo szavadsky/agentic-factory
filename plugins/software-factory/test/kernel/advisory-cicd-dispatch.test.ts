@@ -12,7 +12,7 @@ import {
   setDevPipeline,
   writePipelineScript,
 } from "./dev-cicd-dispatch-helpers.js";
-import { noBound, task } from "./helpers.js";
+import { task } from "./helpers.js";
 import { makeRuntime, setupFlowRepo, writeTask } from "./s2-helpers.js";
 
 describe("advisory CI/CD concerns hold only their raising task while the pipeline runs", () => {
@@ -95,7 +95,7 @@ printf 'outcome: fixed\\nsummary: repaired CI workflow\\n'`,
         { fallback: true },
       );
 
-      const res = await runDispatch(runtime, { ...noBound, iteration: 1 });
+      const res = await runDispatch(runtime, { iteration: 1 });
       expect(res.reason).toBe("boundary");
       expect(dev2StartedBeforePipelineEnded).toBe(true);
       const records = await runtime.store.listRecords();
