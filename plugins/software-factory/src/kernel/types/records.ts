@@ -82,6 +82,10 @@ export interface PmItemDecision {
   reason?: string;
 }
 
+/** Which call site ran a plan-checker turn; only `wave-end` turns that send work back count as a round. */
+export type PlanCheckOrigin =
+  "wave-end" | "boundary" | "forced" | "item-reject";
+
 /**
  * One append-only record, materialized from `records/<dir>/`: `started.yaml`
  * exists before a turn, `end.yaml` commits it and seals its files read-only,
@@ -134,6 +138,8 @@ export interface StepRecord {
   launchKind?: LaunchKind;
   /** Architect consults only: why this consult ran, from ARCHITECT_REASONS. Absent on records written before the trigger was stamped; status counts those as unknown. */
   launchReason?: ArchitectReason;
+  /** Plan-checker turns only: which call site ran the check. Absent on legacy records. */
+  planCheckOrigin?: PlanCheckOrigin;
   /** The pending-signal kind a settler turn answered, when recorded; old records carry none. */
   signalKind?: string;
   /** Resumed turn: unsplit input is priced as the cached prefix. */
@@ -266,6 +272,8 @@ export interface RecordStart {
   architect?: string;
   /** The consult reason stamped at turn start; architect records only, see `StepRecord.launchReason`. */
   launchReason?: ArchitectReason;
+  /** Plan-checker turns only: which call site ran the check. */
+  planCheckOrigin?: PlanCheckOrigin;
   alias?: string;
   model?: ModelRef;
   /** Agent turns only: field files the effective prompt layers could not render for a schema field. */

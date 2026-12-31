@@ -7,6 +7,7 @@ import {
 } from "../../core/lease-priority.js";
 import {
   LeaseAbortedError,
+  LeaseTierOrderError,
   LeaseWaitTimeoutError,
 } from "../../core/lease-store.js";
 import type { Lease } from "../../core/lease-store-types.js";
@@ -212,6 +213,41 @@ function leaseFailedResult(
   };
 }
 
+/** Known lease-acquire failures, mapped to a turn result or a silent skip. */
+function tierLeaseFailure(
+  spec: AgentTurnSpec,
+  waitSignal: AgentTurnSpec["waitSignal"] | AgentTurnSpec["signal"],
+  error: unknown,
+): { handled: true; result: TurnResult | undefined } | { handled: false } {
+  if (error instanceof LeaseAbortedError)
+    // A wait the caller did not abort was ended by STOP: nothing runs.
+    return {
+      handled: true,
+      result: waitSignal?.aborted
+        ? leaseFailedResult(spec, { kind: "cancelled" })
+        : undefined,
+    };
+  if (error instanceof LeaseWaitTimeoutError)
+    return {
+      handled: true,
+      result: leaseFailedResult(spec, {
+        kind: "infra",
+        cause: "lease-wait",
+        details: error.message,
+      }),
+    };
+  if (error instanceof LeaseTierOrderError)
+    return {
+      handled: true,
+      result: leaseFailedResult(spec, {
+        kind: "infra",
+        cause: "crash",
+        details: error.message,
+      }),
+    };
+  return { handled: false };
+}
+
 /**
  * One tier call with its pool decision: a latched pool makes no call, and a
  * probe is settled before the chain reads the next tier. A quota answer has
@@ -243,17 +279,8 @@ export async function runTierCall(
   } catch (err) {
     if (call.kind === "probe")
       await settleProbe(runtime, pool, call.claim, false);
-    if (err instanceof LeaseAbortedError)
-      // A wait the caller did not abort was ended by STOP: nothing runs.
-      return waitSignal?.aborted
-        ? leaseFailedResult(spec, { kind: "cancelled" })
-        : undefined;
-    if (err instanceof LeaseWaitTimeoutError)
-      return leaseFailedResult(spec, {
-        kind: "infra",
-        cause: "lease-wait",
-        details: err.message,
-      });
+    const failure = tierLeaseFailure(spec, waitSignal, err);
+    if (failure.handled) return failure.result;
     throw err;
   }
   let result: TurnResult;

@@ -125,16 +125,21 @@ function conflictFindings(
   const findings: Finding[] = [];
   for (const conflict of conflicts) {
     const file = semaphoreConflictFile(conflict.layer, files, processFile);
+    const suffix =
+      conflict.field === "backpressure" || conflict.field === "tier"
+        ? `.${conflict.field}`
+        : "";
+    const key = `semaphores.${conflict.name}${suffix}`;
     if (conflict.message !== undefined) {
       findings.push({
         file,
-        key: `semaphores.${conflict.name}.backpressure`,
+        key,
         message: conflict.message,
       });
     } else {
       findings.push({
         file,
-        key: `semaphores.${conflict.name}`,
+        key,
         message: `max ${conflict.max} conflicts with max ${conflict.previousMax} declared in another layer`,
       });
     }

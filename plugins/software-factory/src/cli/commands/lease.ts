@@ -28,6 +28,7 @@ import { hostOs } from "../../core/os/index.js";
 import type { Os } from "../../core/os/types.js";
 import { loadLeaseConfigs, resolveLaunchTarget } from "../../kernel/config.js";
 import type { LeaseConfig } from "../../kernel/config/types.js";
+import { GATE_SEMAPHORE_TIER } from "../../core/semaphores-types.js";
 import { configuredSemaphoreLease } from "../../kernel/semaphore-leases.js";
 import { gateLeaseRequest } from "../../kernel/gate-lease-request.js";
 import { gateCpuShareFor } from "../../kernel/gates-cpus.js";
@@ -104,6 +105,7 @@ function parseExplicitSemaphore(
     name,
     max,
     declaredIn: "cli",
+    tier: GATE_SEMAPHORE_TIER,
     scope: resolveScope(parsed.scope, parsed.repo, MACHINE_LEASE_SCOPE),
   };
 }

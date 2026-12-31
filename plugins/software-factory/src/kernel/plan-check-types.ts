@@ -8,6 +8,7 @@ import type {
   Outcome,
   PlanCheckEvidence,
   PlanCheckFollowUp,
+  PlanCheckOrigin,
   PlanCheckVerdict,
   PmItemDecision,
   State,
@@ -30,14 +31,21 @@ export interface PlanCheckTurnOptions {
   packPath?: string;
   /** Rejected PM edits whose single PM answer finished and need a decision. */
   rejectedItems?: readonly PmItemDecision[];
+  /** Which call site ran this check; only `wave-end` turns that send work back spend a round. */
+  origin?: PlanCheckOrigin;
 }
 
+/** The result of one plan-checker turn: its verdict, or `not run` when it delivered none. */
+export type PlanCheckResult = PlanCheckVerdict | "not run";
+
 export interface PlanCheckTurn {
-  verdict: PlanCheckVerdict;
+  verdict: PlanCheckResult;
   evidence: PlanCheckEvidence[];
   followUps: PlanCheckFollowUp[];
   outcome?: Outcome;
-  /** An outage stop the caller must propagate, never a verdict. */
+  /** Why the checker did not run; set when `verdict` is `not run`. */
+  reason?: string;
+  /** An owner-only fault the caller must stop on, never a verdict. */
   infra?: OutageStop;
 }
 

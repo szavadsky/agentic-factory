@@ -54,6 +54,7 @@ CREATE TABLE IF NOT EXISTS lease_semaphores (
   max INTEGER NOT NULL CHECK (max >= 1),
   declared_in TEXT NOT NULL,
   all_slots INTEGER NOT NULL DEFAULT 0,
+  tier INTEGER NOT NULL DEFAULT 0,
   PRIMARY KEY (lease_id, scope, name)
 );
 
@@ -161,9 +162,15 @@ export function retryOnBusy<T>(fn: () => T): T {
 
 /** Adds columns introduced after the initial lease_semaphores table schema. */
 function migrateLeaseSemaphoresTable(db: Database): void {
-  if (!tableColumns(db, "lease_semaphores").has("all_slots")) {
+  const columns = tableColumns(db, "lease_semaphores");
+  if (!columns.has("all_slots")) {
     db.exec(
       "ALTER TABLE lease_semaphores ADD COLUMN all_slots INTEGER NOT NULL DEFAULT 0;",
+    );
+  }
+  if (!columns.has("tier")) {
+    db.exec(
+      "ALTER TABLE lease_semaphores ADD COLUMN tier INTEGER NOT NULL DEFAULT 0;",
     );
   }
 }
@@ -222,7 +229,7 @@ export function loadAllRows(db: Database): {
   const columns = tableColumns(db, "leases");
   const semColumns = tableColumns(db, "lease_semaphores");
   // Older lease DBs may predate the nested/inheritable owner columns,
-  // waiting_for, or all_slots; supply migration defaults so reads stay safe.
+  // waiting_for, all_slots, or tier; supply migration defaults so reads stay safe.
   const leases = db
     .query<LeaseRow, []>(
       `SELECT id,
@@ -242,7 +249,8 @@ export function loadAllRows(db: Database): {
   const semRows = db
     .query<SemaphoreRow, []>(
       `SELECT lease_id, scope, name, max, declared_in,
-              ${semColumns.has("all_slots") ? "all_slots" : "0 AS all_slots"}
+              ${semColumns.has("all_slots") ? "all_slots" : "0 AS all_slots"},
+              ${semColumns.has("tier") ? "tier" : "0 AS tier"}
          FROM lease_semaphores
         ORDER BY scope ASC, name ASC`,
     )
@@ -338,8 +346,8 @@ export function insertWaitingLease(
     throw new Error("failed to insert waiting lease row");
   }
   const insertSem = db.query(
-    `INSERT INTO lease_semaphores (lease_id, scope, name, max, declared_in, all_slots)
-     VALUES (?, ?, ?, ?, ?, ?)`,
+    `INSERT INTO lease_semaphores (lease_id, scope, name, max, declared_in, all_slots, tier)
+     VALUES (?, ?, ?, ?, ?, ?, ?)`,
   );
   const insertRule = db.query(
     "INSERT INTO lease_backpressure_rules (lease_id, scope, name, rule_json) VALUES (?, ?, ?, ?)",
@@ -352,6 +360,7 @@ export function insertWaitingLease(
       sem.max,
       sem.declaredIn,
       sem.allSlots ? 1 : 0,
+      sem.tier,
     );
     if (sem.backpressure.length > 0) {
       insertRule.run(

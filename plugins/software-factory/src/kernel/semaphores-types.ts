@@ -12,6 +12,7 @@ export interface SemaphoreConflict {
   /** The max the earlier layer declared. */
   previousMax: number;
   layer: ConfigLayer;
+  field?: "backpressure" | "tier";
   /** Detail message for a backpressure conflict. */
   message?: string;
 }

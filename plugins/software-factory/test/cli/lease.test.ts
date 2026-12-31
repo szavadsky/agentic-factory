@@ -655,6 +655,7 @@ describe("factory lease gate lookup", () => {
         max: number;
         scope?: string;
         declaredIn: string;
+        tier: number;
       }[];
       minimum?: { cores?: number; memoryMb?: number };
     };
@@ -664,6 +665,7 @@ describe("factory lease gate lookup", () => {
         max: 1,
         declaredIn: expect.stringContaining("repo.yaml"),
         scope: repoLeaseScope(repoDir),
+        tier: 5,
       },
     ]);
     expect(parsed.minimum).toEqual({ memoryMb: 1 });

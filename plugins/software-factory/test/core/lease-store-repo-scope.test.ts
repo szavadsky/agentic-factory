@@ -153,6 +153,7 @@ await lease.release();
         name: string;
         max: number;
         declaredIn: string;
+        tier: number;
       }[];
     };
     const scope = repoLeaseScope(dir);
@@ -160,7 +161,7 @@ await lease.release();
     expect(parsed.covered).toEqual([{ scope, name: "gate" }]);
     expect(parsed.acquired).toEqual([]);
     expect(parsed.holds).toEqual([
-      { scope, name: "gate", max: 1, declaredIn: configPath },
+      { scope, name: "gate", max: 1, declaredIn: configPath, tier: 5 },
     ]);
     expect(readLeaseStoreStatus({ dbPath }).holds).toHaveLength(0);
   });

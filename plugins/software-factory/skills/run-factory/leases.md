@@ -44,6 +44,8 @@ the same SQLite leases as the kernel (override the store path with
   declaration. A bare `<name>` reads `max`, `declaredIn`, merged
   `backpressure` rules and default scope from `--repo`'s config layers (repo
   declarations use the repo scope; process/run declarations use `machine`).
+  An explicit `<name>=<max>` takes tier 5, while a bare name uses the
+  declaration's tier (default 0 for turns, 5 for gates/scripts).
 - `--scope <scope>`: override scope (`machine`, `repo` for `--repo`, or an
   explicit scope key).
 - `--wait-ms <ms>`: maximum queue wait before exiting `75` (`EX_TEMPFAIL`;
@@ -68,7 +70,8 @@ Conflicts between live processes declaring different maxima for the same
 
 Requests are served by priority, then arrival, except that each grant passing
 earlier waiters counts against the oldest of them not yet passed twice, and a
-waiter passed twice goes first.
+waiter passed twice goes first. Nested requests may add only lower-tier
+semaphores than any held; an out-of-order request fails before queueing.
 
 ## Exit codes
 

@@ -12,6 +12,10 @@ import {
   readLeaseStoreStatus,
 } from "../../src/core/lease-store.js";
 import { Semaphores } from "../../src/core/semaphores.js";
+import {
+  GATE_SEMAPHORE_TIER,
+  TURN_SEMAPHORE_TIER,
+} from "../../src/core/semaphores-types.js";
 import { runDeclaredGate } from "../../src/kernel/gates.js";
 import {
   readLine,
@@ -53,7 +57,7 @@ function writeLeaseScript(
   dbPath: string,
   names: readonly string[],
   waitLimitMs = 1_500,
-  options: { scope?: string; declaredIn?: string } = {},
+  options: { scope?: string; declaredIn?: string; tier?: number } = {},
 ): string {
   const scriptPath = path.join(dir, fileName);
   const sems = names.map((name) => ({
@@ -61,6 +65,7 @@ function writeLeaseScript(
     max: 1,
     scope: options.scope,
     declaredIn: options.declaredIn ?? "script.yaml",
+    tier: options.tier,
   }));
   fs.writeFileSync(
     scriptPath,
@@ -265,7 +270,14 @@ describe("nested lease missing-only waits, isolation and stale tokens", () => {
     const dbPath = path.join(dir, "leases.sqlite");
     const outer = await acquireLease(
       {
-        semaphores: [{ name: "turn", max: 1, declaredIn: "run.yaml" }],
+        semaphores: [
+          {
+            name: "turn",
+            max: 1,
+            declaredIn: "run.yaml",
+            tier: TURN_SEMAPHORE_TIER,
+          },
+        ],
         priority: 0,
         waitLimitMs: 1_000,
       },
@@ -273,7 +285,14 @@ describe("nested lease missing-only waits, isolation and stale tokens", () => {
     );
     const blocker = await acquireLease(
       {
-        semaphores: [{ name: "gate", max: 1, declaredIn: "repo.yaml" }],
+        semaphores: [
+          {
+            name: "gate",
+            max: 1,
+            declaredIn: "repo.yaml",
+            tier: GATE_SEMAPHORE_TIER,
+          },
+        ],
         priority: 0,
         waitLimitMs: 1_000,
       },
@@ -284,8 +303,18 @@ describe("nested lease missing-only waits, isolation and stale tokens", () => {
     const nestedPromise = acquireLease(
       {
         semaphores: [
-          { name: "turn", max: 1, declaredIn: "run.yaml" },
-          { name: "gate", max: 1, declaredIn: "repo.yaml" },
+          {
+            name: "turn",
+            max: 1,
+            declaredIn: "run.yaml",
+            tier: TURN_SEMAPHORE_TIER,
+          },
+          {
+            name: "gate",
+            max: 1,
+            declaredIn: "repo.yaml",
+            tier: GATE_SEMAPHORE_TIER,
+          },
         ],
         priority: 0,
         waitLimitMs: 5_000,
@@ -334,7 +363,9 @@ describe("nested lease missing-only waits, isolation and stale tokens", () => {
       const dbPath = path.join(dir, "leases.sqlite");
       const readyFile = path.join(dir, "ready");
       const releaseFile = path.join(dir, "go");
-      const scriptA = writeLeaseScript(dir, "a.ts", dbPath, ["sem-b"], 150);
+      const scriptA = writeLeaseScript(dir, "a.ts", dbPath, ["sem-b"], 150, {
+        tier: 10,
+      });
       const sems = new Semaphores([
         { name: "sem-a", max: 1 },
         { name: "sem-b", max: 1 },

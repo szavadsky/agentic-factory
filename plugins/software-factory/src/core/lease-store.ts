@@ -21,6 +21,7 @@ import {
   LeaseAbortedError,
   LeaseImpossibleMinimumError,
   LeaseLostError,
+  LeaseTierOrderError,
   LeaseWaitTimeoutError,
 } from "./lease-store-errors.js";
 import {
@@ -66,6 +67,7 @@ export {
   LeaseAbortedError,
   LeaseImpossibleMinimumError,
   LeaseLostError,
+  LeaseTierOrderError,
   LeaseWaitTimeoutError,
 };
 

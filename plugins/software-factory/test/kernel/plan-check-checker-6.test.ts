@@ -170,7 +170,7 @@ async function checksBeforeArchitectAtBoundaryPart3(
     ).tasks["beta-2"]!.status,
   ).toBe("merged");
 
-  // Boundary 2: the single allowed round is spent, so the architect runs.
+  // Boundary 2: the wave-end check returned architect, so the architect runs.
   harness.script((req, ctx) => {
     ctx.writeOutcome(outcome({ summary: "goal met", decision: "done" }));
     return fakeTurnResult(req);
@@ -193,12 +193,12 @@ async function checksBeforeArchitectAtBoundaryPart4(
   expect(
     harness.calls.filter((call) => fakeTurnIdentity(call).step === "architect"),
   ).toHaveLength(1);
-  // One checker turn: the gate's. The bound stopped dispatch re-checking.
+  // Two checker turns: the boundary's and the wave-end's.
   expect(
     harness.calls.filter(
       (call) => fakeTurnIdentity(call).step === PLAN_CHECK_STEP,
     ),
-  ).toHaveLength(1);
+  ).toHaveLength(2);
 }
 
 async function handsCheckerLastGateRecordNoGatePart1(
@@ -267,7 +267,7 @@ async function handsCheckerLastGateRecordNoGatePart2(
 }
 
 function registerPlanCheckerPart17(): void {
-  it("checks before the architect at a boundary, resumes dispatch on progress, and consults at the bound", async () => {
+  it("checks before the architect at a boundary, resumes dispatch on progress, and consults on an architect verdict", async () => {
     const { repo, goal } = setupFlowRepo({
       aliases: ALIASES,
       limits: { planCheckRounds: 1 },

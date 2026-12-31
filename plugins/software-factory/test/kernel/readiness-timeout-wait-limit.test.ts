@@ -143,7 +143,7 @@ describe("readiness timeout wait limits", () => {
     const checks = (await runtime.store.listRecords()).filter(
       (record) => record.step === PLAN_CHECK_STEP,
     );
-    expect(planChecksSinceConsult(checks)).toHaveLength(1);
+    expect(planChecksSinceConsult(checks)).toHaveLength(0);
   });
 
   it("waits and reruns an exhausted readiness turn on the plan checker without spending a round", async () => {
@@ -195,7 +195,7 @@ describe("readiness timeout wait limits", () => {
     expect(checks).toHaveLength(2);
     expect(checks[0]?.stop).toEqual(READINESS);
     expect(checks[1]?.outcome?.status).toBe("done");
-    expect(planChecksSinceConsult(checks)).toHaveLength(1);
+    expect(planChecksSinceConsult(checks)).toHaveLength(0);
   });
 
   it("ends a boundary outage at the total wait limit with one operator message", async () => {

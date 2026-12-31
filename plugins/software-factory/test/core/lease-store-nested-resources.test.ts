@@ -8,6 +8,7 @@ import {
   readLeaseStoreStatus,
 } from "../../src/core/lease-store.js";
 import type { MachineResourceSnapshot } from "../../src/core/lease-store-types.js";
+import { GATE_SEMAPHORE_TIER } from "../../src/core/semaphores-types.js";
 import { waitFor } from "../helpers/lease-process.js";
 
 const tempDirs: string[] = [];
@@ -153,7 +154,12 @@ describe("nested lease resource minimums", () => {
       {
         semaphores: [
           { name: "S", max: 1, declaredIn: "test.yaml" },
-          { name: "T", max: 1, declaredIn: "test.yaml" },
+          {
+            name: "T",
+            max: 1,
+            declaredIn: "test.yaml",
+            tier: GATE_SEMAPHORE_TIER,
+          },
         ],
         minimum: { cores: 3 },
         priority: 0,
@@ -172,7 +178,12 @@ describe("nested lease resource minimums", () => {
       {
         semaphores: [
           { name: "S", max: 1, declaredIn: "test.yaml" },
-          { name: "T", max: 1, declaredIn: "test.yaml" },
+          {
+            name: "T",
+            max: 1,
+            declaredIn: "test.yaml",
+            tier: GATE_SEMAPHORE_TIER,
+          },
         ],
         minimum: { cores: 5 },
         priority: 0,
@@ -189,7 +200,12 @@ describe("nested lease resource minimums", () => {
         {
           semaphores: [
             { name: "S", max: 1, declaredIn: "test.yaml" },
-            { name: "T", max: 1, declaredIn: "test.yaml" },
+            {
+              name: "T",
+              max: 1,
+              declaredIn: "test.yaml",
+              tier: GATE_SEMAPHORE_TIER,
+            },
           ],
           minimum: { cores: 6 },
           priority: 0,

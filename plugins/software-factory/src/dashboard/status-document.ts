@@ -48,6 +48,61 @@ function normalizeOpenConcerns(value: unknown): unknown {
   return value.map((entry) => stripFields(entry, RETIRED_OPEN_CONCERN_FIELDS));
 }
 
+function normalizeLeaseSemaphores(value: unknown): unknown {
+  if (!Array.isArray(value)) return value;
+  let changed = false;
+  const entries = value.map((entry) => {
+    if (Array.isArray(entry)) return entry;
+    const semaphore = asRecordMap(entry);
+    if (
+      semaphore === undefined ||
+      (Object.prototype.hasOwnProperty.call(semaphore, "tier") &&
+        semaphore.tier !== undefined)
+    ) {
+      return entry;
+    }
+    changed = true;
+    return { ...semaphore, tier: 0 };
+  });
+  return changed ? entries : value;
+}
+
+function normalizeLeaseEntries(value: unknown): unknown {
+  if (!Array.isArray(value)) return value;
+  let changed = false;
+  const entries = value.map((entry) => {
+    if (Array.isArray(entry)) return entry;
+    const lease = asRecordMap(entry);
+    if (
+      lease === undefined ||
+      !Object.prototype.hasOwnProperty.call(lease, "semaphores")
+    ) {
+      return entry;
+    }
+    const semaphores = normalizeLeaseSemaphores(lease.semaphores);
+    if (semaphores === lease.semaphores) return entry;
+    changed = true;
+    return { ...lease, semaphores };
+  });
+  return changed ? entries : value;
+}
+
+function normalizeLeases(value: unknown): unknown {
+  if (Array.isArray(value)) return value;
+  const leases = asRecordMap(value);
+  if (leases === undefined) return value;
+
+  let normalized: Record<string, unknown> | undefined;
+  for (const field of ["holds", "waiting"] as const) {
+    if (!Object.prototype.hasOwnProperty.call(leases, field)) continue;
+    const entries = normalizeLeaseEntries(leases[field]);
+    if (entries === leases[field]) continue;
+    if (normalized === undefined) normalized = { ...leases };
+    normalized[field] = entries;
+  }
+  return normalized === undefined ? value : normalized;
+}
+
 function normalizeStatus(value: unknown): unknown {
   const record = asRecordMap(value);
   if (record === undefined) return value;
@@ -55,6 +110,9 @@ function normalizeStatus(value: unknown): unknown {
     ...(stripFields(record, RETIRED_STATUS_FIELDS) as Record<string, unknown>),
     tasks: normalizeTasks(record.tasks),
     openConcerns: normalizeOpenConcerns(record.openConcerns),
+    ...(Object.prototype.hasOwnProperty.call(record, "leases")
+      ? { leases: normalizeLeases(record.leases) }
+      : {}),
   };
 }
 

@@ -1,6 +1,11 @@
 import { logger } from "../core/logger.js";
 import { runAgentTurn } from "./agent.js";
-import { formatCause, isCountedRecord, makeCause } from "./cause.js";
+import {
+  formatCause,
+  infraCause,
+  isCountedRecord,
+  makeCause,
+} from "./cause.js";
 import type { PlanCheckPack } from "./context-pack.js";
 import { openTask } from "./derive.js";
 import { boundaryTarget } from "./flow-context.js";
@@ -14,6 +19,10 @@ import { KERNEL_TURN_STEPS } from "./outcome.js";
 import { kernelStepOutcomeSchema } from "./outcome-schemas.js";
 import { ownerOnlyFault, ownerOnlyFaultStop } from "./owner-only-faults.js";
 import { checkerConcernBatch } from "./plan-check-concerns.js";
+import {
+  isCompletedPlanCheck,
+  planCheckNotRunReason,
+} from "./plan-check-outcome.js";
 import type {
   PlanCheckTurn,
   PlanCheckTurnOptions,
@@ -41,7 +50,13 @@ export type { PlanCheckTurn } from "./plan-check-types.js";
 /** Agent step of a plan-checker turn; slug-less, so it stays out of the item's turn count. */
 export { PLAN_CHECK_STEP };
 
-export { planSlugs, validatePlanCheck } from "./plan-check-outcome.js";
+export {
+  completedPlanChecksSinceConsult,
+  consultGate,
+  planChecksSinceConsult,
+  planSlugs,
+  validatePlanCheck,
+} from "./plan-check-outcome.js";
 
 /** Non-terminal task slugs, sorted: the work a boundary still owes the goal. */
 export function openWork(state: State): string[] {
@@ -49,67 +64,6 @@ export function openWork(state: State): string[] {
     .filter(([, task]) => openTask(task))
     .map(([slug]) => slug)
     .sort();
-}
-
-/**
- * Closed plan-check turns since the last consult, one architect's scope only:
- * the goal check (no architect) and an epic check count against their own
- * budget, so a per-epic round never spends the goal's. An epic scope is reset
- * by its own subarchitect consult as well as by a top architect turn.
- */
-export function planChecksSinceConsult(
-  records: readonly StepRecord[],
-  architect?: string,
-): StepRecord[] {
-  const lastArchitect = records
-    .filter(
-      (record) =>
-        record.actor === "agent" &&
-        isCountedRecord(record) &&
-        (record.step === "architect" ||
-          (architect !== undefined &&
-            record.step === "subarchitect" &&
-            record.architect === architect)),
-    )
-    .sort((a, b) => a.seq - b.seq)
-    .at(-1);
-  return records
-    .filter(
-      (record) =>
-        record.actor === "agent" &&
-        record.step === PLAN_CHECK_STEP &&
-        record.architect === architect &&
-        isCountedRecord(record) &&
-        (record.stop?.kind !== "infra" || record.outcome !== undefined) &&
-        (lastArchitect === undefined || record.seq > lastArchitect.seq),
-    )
-    .sort((a, b) => a.seq - b.seq);
-}
-
-/**
- * Whether a boundary spends a checker round before the architect. The
- * checker runs before every consult with a plan, including when nothing is
- * open: its clean record is the architect's evidence that the plan still
- * holds. A waiting steer is no exception: the checker still runs before the
- * consult that answers it. The scope's own exhausted repeat bound and its
- * last `architect` verdict also skip the check: the consult is their
- * resolver.
- */
-export function consultGate(input: {
-  /** A plan exists to verify. */
-  plan: boolean;
-  records: StepRecord[];
-  /** `limits.planCheckRounds`: checker turns allowed before one consult. */
-  bound: number;
-  /** The scope whose budget this gate spends; absent is the goal check. */
-  architect?: string;
-}): "check" | "consult" {
-  if (!input.plan) return "consult";
-  const checks = planChecksSinceConsult(input.records, input.architect);
-  if (checks.length >= input.bound) return "consult";
-  if (checks.at(-1)?.outcome?.planCheck?.verdict === "architect")
-    return "consult";
-  return "check";
 }
 
 /**
@@ -250,9 +204,9 @@ async function recordDiscardedWrites(
 }
 
 /**
- * The turn result: infra, no verdict, or the checker's verdict. An outage or a
- * recorded owner-only fault carries its infra stop so the caller can propagate
- * it.
+ * The turn result: the checker's verdict, or `not run` with the reason it
+ * could not deliver (outage, missing, or unreadable report). Only a recorded
+ * owner-only fault still carries `infra` so the launch stops for the owner.
  */
 function planCheckTurnResult(
   runtime: KernelRuntime,
@@ -261,21 +215,23 @@ function planCheckTurnResult(
   const fault = ownerOnlyFault(runtime);
   if (fault) {
     return {
-      verdict: "architect",
+      verdict: "not run",
       evidence: [],
       followUps: [],
       outcome: result.outcome,
+      reason: fault.message,
       infra: ownerOnlyFaultStop(fault),
     };
   }
   const classified = classifyTurn(result);
   if (classified.kind === "outage") {
+    const stop = outageStopOf(classified)!;
     return {
-      verdict: "architect",
+      verdict: "not run",
       evidence: [],
       followUps: [],
       outcome: result.outcome,
-      infra: outageStopOf(classified),
+      reason: infraCause(stop),
     };
   }
   const check: PlanCheck | undefined =
@@ -284,10 +240,13 @@ function planCheckTurnResult(
       : undefined;
   if (!check) {
     return {
-      verdict: "architect",
+      verdict: "not run",
       evidence: [],
       followUps: [],
       outcome: result.outcome,
+      reason:
+        planCheckNotRunReason(result.record) ??
+        "plan checker returned no report",
     };
   }
   return {
@@ -314,10 +273,9 @@ function scopedPlans(
  * the repo at a boundary or dispatch exhaustion. An epic check reads only that
  * epic's plan and tasks and records the epic as its architect; the goal check
  * keeps every plan. Writes outside the outcome are discarded and recorded; a
- * missing verdict, a refusal, or an infra stop reports `architect`, so the
- * checker can only add progress, never block the iteration on its own failure.
- * An outage waits and reruns this turn; an exhausted outage returns `infra` for
- * the caller to stop on.
+ * missing or unreadable report, a refusal, or an outage reports `not run`, so
+ * the checker spends no round, causes no consult, and stops nothing. Only an
+ * owner-only fault returns `infra` for the caller to stop on.
  */
 export function runPlanCheck(
   runtime: KernelRuntime,
@@ -349,6 +307,7 @@ async function runPlanCheckTurn(
         step: PLAN_CHECK_STEP,
         round: opts.round,
         ...(opts.epic ? { architect: opts.epic } : {}),
+        ...(opts.origin ? { planCheckOrigin: opts.origin } : {}),
       },
       vars: planCheckVars(
         runtime,
@@ -388,11 +347,10 @@ async function runPlanCheckTurn(
 }
 
 /**
- * The latest plan-check turn carrying a report for one architect scope: the
- * goal's own check when `epic` is absent, else that epic's. Newest record
- * wins within the scope. A check that ended on infrastructure carries its
- * reason instead of a report, so the architect reads why the checker did not
- * run.
+ * The latest plan-check turn carrying a report or `not run` result for one
+ * architect scope: the goal's own check when `epic` is absent, else that
+ * epic's. Newest record wins within the scope. A check that could not deliver
+ * carries `not run` and its reason, so the architect reads why it did not run.
  */
 export function latestPlanCheck(
   records: StepRecord[],
@@ -405,14 +363,14 @@ export function latestPlanCheck(
         record.actor === "agent" &&
         record.architect === epic &&
         isCountedRecord(record) &&
-        (record.outcome?.planCheck !== undefined ||
-          record.stop?.kind === "infra"),
+        (isCompletedPlanCheck(record) ||
+          planCheckNotRunReason(record) !== undefined),
     )
     .sort((a, b) => a.seq - b.seq)
     .at(-1);
   if (!last) return undefined;
-  const check = last.outcome?.planCheck;
-  if (check) {
+  if (isCompletedPlanCheck(last)) {
+    const check = last.outcome!.planCheck!;
     return {
       iteration: last.iteration,
       verdict: check.verdict,
@@ -420,13 +378,14 @@ export function latestPlanCheck(
       record: recordPath(last),
     };
   }
-  const stop = last.stop;
-  if (stop?.kind === "infra") {
+  const reason = planCheckNotRunReason(last);
+  if (reason !== undefined) {
     return {
       iteration: last.iteration,
-      verdict: "architect",
+      verdict: "not run",
       evidence: [],
-      reason: stop.details ? `${stop.cause}: ${stop.details}` : stop.cause,
+      record: recordPath(last),
+      reason,
     };
   }
   return undefined;

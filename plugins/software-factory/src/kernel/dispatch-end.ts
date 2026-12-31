@@ -41,7 +41,11 @@ import { runBoundaryTurn } from "./integration-lock.js";
 import { hasStopFile, stopFileCause } from "./launch-bounds.js";
 import { scanInbox } from "./mailbox.js";
 import { nextCheckerRound } from "./boundary-checker.js";
-import { openWork, planChecksSinceConsult } from "./plan-check.js";
+import {
+  completedPlanChecksSinceConsult,
+  openWork,
+  planChecksSinceConsult,
+} from "./plan-check.js";
 import { runPlanCheckRound } from "./plan-check-round.js";
 import { runStallPm } from "./pm.js";
 import { PLAN_CHECK_STEP } from "./steps.js";
@@ -190,6 +194,7 @@ async function runPlanCheckStage(
           iteration: state.iteration,
           round: nextCheckerRound(records),
           state: snapshot,
+          origin: "wave-end",
           // The checker reads the goal's context pack for this iteration.
           // Mid-iteration this names the latest written pack; a boundary that
           // continued dispatch before writing its pack wrote none, so name none.
@@ -205,7 +210,10 @@ async function runPlanCheckStage(
       return checkerInfraWave(state, round.infra, "plan checker");
     if (round.continued.length > 0) return "continue";
   } else if (openWork(snapshot).length > 0) {
-    state.planCheckVerdict = checked.at(-1)?.outcome?.planCheck?.verdict;
+    state.planCheckVerdict =
+      completedPlanChecksSinceConsult(records).at(
+        -1,
+      )?.outcome?.planCheck?.verdict;
   }
   return undefined;
 }

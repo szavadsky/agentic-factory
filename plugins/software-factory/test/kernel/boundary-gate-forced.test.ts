@@ -9,7 +9,11 @@ import {
 } from "../../src/kernel/boundary.js";
 import { makeCause } from "../../src/kernel/cause.js";
 import { postSteer } from "../../src/kernel/mailbox.js";
-import { PLAN_CHECK_STEP } from "../../src/kernel/plan-check.js";
+import {
+  PLAN_CHECK_STEP,
+  planChecksSinceConsult,
+} from "../../src/kernel/plan-check.js";
+import { planCheckNotRunReason } from "../../src/kernel/plan-check-outcome.js";
 import type { TaskFile } from "../../src/kernel/types.js";
 import {
   architectCalled,
@@ -304,7 +308,7 @@ function registerCheckerTests(): void {
     }
   });
 
-  it("keeps a checker infrastructure stop before the gate", async () => {
+  it("records a checker outage as not run without stopping before the gate", async () => {
     const fx = await boundaryFixture({ tasks: TWO_TASKS });
     try {
       fx.runtime.configs.run.onInfra = "stop";
@@ -312,9 +316,20 @@ function registerCheckerTests(): void {
         resetAt: Date.now() + 60 * 60_000,
       });
       const boundary = await runBoundary(fx.runtime, { relaunch: false });
-      expect(boundary.decision).toBe("blocked");
-      expect(boundary.stop?.cause).toBe("unavailable");
+      expect(boundary.decision).toBe("continue");
+      expect(boundary.stop).toBeUndefined();
       expect(architectCalled(fx.harness)).toBe(false);
+      const checks = (await fx.runtime.store.listRecords()).filter(
+        (record) => record.step === PLAN_CHECK_STEP,
+      );
+      expect(checks).toHaveLength(1);
+      expect(checks[0]?.stop).toMatchObject({
+        kind: "infra",
+        cause: "unavailable",
+      });
+      expect(checks[0]?.planCheckOrigin).toBe("boundary");
+      expect(planCheckNotRunReason(checks[0]!)).toBeDefined();
+      expect(planChecksSinceConsult(checks)).toHaveLength(0);
     } finally {
       cleanupFlowRepo(fx.repo);
     }

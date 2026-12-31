@@ -306,7 +306,7 @@ function registerCheckerRoutingTests(): void {
     }
   });
 
-  it("consults on the next boundary when the spent checker round's PM left a follow-up", async () => {
+  it("consults on the next boundary when a boundary check's PM left a follow-up", async () => {
     const fx = await boundaryFixture({
       tasks: [
         task("alpha"),
@@ -338,6 +338,24 @@ function registerCheckerRoutingTests(): void {
       expect(consulted).toBe(false);
       expect(architectCalled(fx.harness)).toBe(false);
 
+      fx.harness.script(
+        (req, ctx) => {
+          ctx.writeOutcome(
+            outcome({
+              summary: "plan stands",
+              planCheck: {
+                verdict: "progress",
+                evidence: [],
+                followUps: [],
+                concerns: [],
+              },
+            }),
+          );
+          return fakeTurnResult(req);
+        },
+        { when: whenTurn({ step: PLAN_CHECK_STEP }) },
+      );
+
       const second = await runBoundary(fx.runtime, { relaunch: false });
       expect(second.stop).toBeUndefined();
       expect(consulted).toBe(true);
@@ -346,13 +364,13 @@ function registerCheckerRoutingTests(): void {
         fx.harness.calls.filter(
           (call) => fakeTurnIdentity(call).step === PLAN_CHECK_STEP,
         ),
-      ).toHaveLength(1);
+      ).toHaveLength(2);
     } finally {
       cleanupFlowRepo(fx.repo);
     }
   });
 
-  it("consults when a spent checker budget's last check returned an architect verdict", async () => {
+  it("consults when the last completed check returned an architect verdict", async () => {
     const fx = await boundaryFixture({
       tasks: TWO_TASKS,
       planCheckRounds: 1,
@@ -395,7 +413,7 @@ function registerCheckerRoutingTests(): void {
     }
   });
 
-  it("consults when a spent checker budget's last check left uncommitted follow-ups", async () => {
+  it("consults when a completed check left uncommitted follow-ups", async () => {
     const fx = await boundaryFixture({
       tasks: TWO_TASKS,
       planCheckRounds: 1,
@@ -430,6 +448,24 @@ function registerCheckerRoutingTests(): void {
           consulted = true;
         },
       });
+      fx.harness.script(
+        (req, ctx) => {
+          ctx.writeOutcome(
+            outcome({
+              summary: "plan stands",
+              planCheck: {
+                verdict: "progress",
+                evidence: [],
+                followUps: [],
+                concerns: [],
+              },
+            }),
+          );
+          return fakeTurnResult(req);
+        },
+        { when: whenTurn({ step: PLAN_CHECK_STEP }) },
+      );
+
       const boundary = await runBoundary(fx.runtime, { relaunch: false });
       expect(boundary.stop).toBeUndefined();
       expect(consulted).toBe(true);
@@ -438,7 +474,7 @@ function registerCheckerRoutingTests(): void {
         fx.harness.calls.filter(
           (call) => fakeTurnIdentity(call).step === PLAN_CHECK_STEP,
         ),
-      ).toHaveLength(0);
+      ).toHaveLength(1);
     } finally {
       cleanupFlowRepo(fx.repo);
     }

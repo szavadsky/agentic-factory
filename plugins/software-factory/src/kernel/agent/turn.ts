@@ -38,7 +38,6 @@ import { deliveredOutcomeFile } from "./launch-folder-records.js";
 import { definePreparedContextVars } from "./prepared-context.js";
 import { turnAskMapper } from "./turn-asks.js";
 import {
-  afterRepairMissingOutcome,
   missingOutcome,
   recordTierEmptyDelivery,
   settleEmptyTurn,
@@ -334,6 +333,16 @@ function renderRepairPrompt(
     mapAsk("repair", () => prompt, note, used);
 }
 
+function afterRepairUndeliveredOutcome(state: AgentTurnState): boolean {
+  return (
+    state.outcome === null &&
+    state.findings.length > 0 &&
+    !isHalted(state.stop) &&
+    !hasStopFile(state.runtime) &&
+    state.tierIndex + 1 < state.spec.target.tiers.length
+  );
+}
+
 async function retryFreshChain(
   state: AgentTurnState,
   nextIndex: number,
@@ -354,6 +363,17 @@ async function retryFreshChain(
   );
   absorbChain(state, retry);
   await assessTurn(state, afterRepair);
+}
+
+function recordEmptyDeliveryForLeg(state: AgentTurnState): void {
+  if (!state.outcomeAbsent) return;
+  const failedTier = state.spec.target.tiers[state.tierIndex];
+  if (!failedTier) return;
+  markEmptyDeliveryAttempts(
+    state.attempts,
+    trailingTierAttemptIndex(state.attempts, failedTier),
+  );
+  recordTierEmptyDelivery(state, failedTier, true);
 }
 
 /** Bounded reminders: each repair ask re-reads the outcome it produced. */
@@ -387,15 +407,8 @@ export async function repairLoop(state: AgentTurnState): Promise<void> {
     await settleEmptyTurn(state, prompt, repairStart, (nextIndex, nextAsk) =>
       retryFreshChain(state, nextIndex, nextAsk, true, false),
     );
-    while (afterRepairMissingOutcome(state)) {
-      const failedTier = state.spec.target.tiers[state.tierIndex];
-      if (failedTier) {
-        markEmptyDeliveryAttempts(
-          state.attempts,
-          trailingTierAttemptIndex(state.attempts, failedTier),
-        );
-        recordTierEmptyDelivery(state, failedTier, true);
-      }
+    while (afterRepairUndeliveredOutcome(state)) {
+      recordEmptyDeliveryForLeg(state);
       const edited = await worktreeHasEdits(
         state.spec.cwd,
         state.spec.meta.base,

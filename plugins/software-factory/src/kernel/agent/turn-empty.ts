@@ -31,13 +31,6 @@ export function missingOutcome(state: AgentTurnState): boolean {
   );
 }
 
-export function afterRepairMissingOutcome(state: AgentTurnState): boolean {
-  return (
-    missingOutcome(state) &&
-    state.tierIndex + 1 < state.spec.target.tiers.length
-  );
-}
-
 /**
  * Whether a completed turn did nothing observable: no reported usage on the
  * last leg call, no outcome (delivered or malformed), no reply text, and no

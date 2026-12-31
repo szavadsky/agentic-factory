@@ -330,10 +330,10 @@ function coveringAncestorSets(
   return ancestorPidSets(input.startPid, input.os);
 }
 
-function coveredSemaphoresFor(
+function coveringSemaphoresFor(
   db: Database,
   coveringLeaseIds: readonly number[],
-): Set<string> {
+): { coveredKeys: Set<string>; maxHeldTier: number | undefined } {
   const idSet = new Set(coveringLeaseIds);
   const semRows = db
     .query<
@@ -341,16 +341,24 @@ function coveredSemaphoresFor(
         lease_id: number;
         scope: string;
         name: string;
+        tier: number | null;
       },
       []
-    >("SELECT lease_id, scope, name FROM lease_semaphores")
+    >("SELECT lease_id, scope, name, tier FROM lease_semaphores")
     .all();
   const coveredKeys = new Set<string>();
+  let maxHeldTier: number | undefined;
   for (const sem of semRows) {
     if (!idSet.has(sem.lease_id)) continue;
     coveredKeys.add(semaphoreKey(sem.scope, sem.name));
+    if (
+      sem.tier !== null &&
+      (maxHeldTier === undefined || sem.tier > maxHeldTier)
+    ) {
+      maxHeldTier = sem.tier;
+    }
   }
-  return coveredKeys;
+  return { coveredKeys, maxHeldTier };
 }
 
 /**
@@ -369,6 +377,7 @@ export function findCoveringLeases(
   coveringLeaseIds: number[];
   coveringTokens: string[];
   coveredKeys: Set<string>;
+  maxHeldTier: number | undefined;
   coveringReserved: ReservedResources;
 } {
   const emptyReserved = (): ReservedResources => ({
@@ -391,6 +400,7 @@ export function findCoveringLeases(
       coveringLeaseIds: [],
       coveringTokens: [],
       coveredKeys: new Set(),
+      maxHeldTier: undefined,
       coveringReserved: emptyReserved(),
     };
   }
@@ -443,15 +453,15 @@ export function findCoveringLeases(
       coveringLeaseIds: [],
       coveringTokens: [],
       coveredKeys: new Set(),
+      maxHeldTier: undefined,
       coveringReserved,
     };
   }
 
-  const coveredKeys = coveredSemaphoresFor(db, coveringLeaseIds);
   return {
     coveringLeaseIds,
     coveringTokens: mergeLeaseTokens(coveringTokens),
-    coveredKeys,
+    ...coveringSemaphoresFor(db, coveringLeaseIds),
     coveringReserved,
   };
 }

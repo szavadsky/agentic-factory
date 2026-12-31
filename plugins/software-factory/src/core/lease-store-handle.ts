@@ -176,12 +176,15 @@ export function buildLeaseHandle(input: {
     ...(input.ownerBootId !== undefined
       ? { ownerBootId: input.ownerBootId }
       : {}),
-    semaphores: input.semaphores.map(({ scope, name, max, declaredIn }) => ({
-      scope,
-      name,
-      max,
-      declaredIn,
-    })),
+    semaphores: input.semaphores.map(
+      ({ scope, name, max, declaredIn, tier }) => ({
+        scope,
+        name,
+        max,
+        declaredIn,
+        tier,
+      }),
+    ),
     ...(input.minimum !== undefined ? { minimum: { ...input.minimum } } : {}),
     grantedAt: input.grantedAt,
     waitMs: input.waitMs,

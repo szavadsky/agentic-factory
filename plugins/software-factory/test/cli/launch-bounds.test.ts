@@ -292,10 +292,11 @@ describe("CLI launch bounds parsing and config defaults", () => {
 });
 
 describe("CLI launch bounds end-to-end", () => {
-  it("enforces --iterations and --plan-check-rounds overrides over run config", async () => {
+  it("enforces --iterations override over run config and spends no round on clean checks", async () => {
     // Shared launch: "enforces --iterations override over run config" (the
     // code-3 + "2 iteration(s), stop=iteration-limit" lines proving the 5->2
-    // override) rides this launch; the rounds assertions below prove 3->1.
+    // override) rides this launch; clean checks send no work back, so they
+    // spend no rounds.
     const goalDir = makeGoal("bounds-rounds");
     {
       fs.writeFileSync(path.join(goalDir, "plan.md"), "# Plan\n\n## ghost\n");
@@ -377,7 +378,7 @@ describe("CLI launch bounds end-to-end", () => {
       const checks = harness.calls.filter(
         (call) => fakeTurnIdentity(call).step === "plancheck",
       );
-      expect(checks).toHaveLength(3);
+      expect(checks).toHaveLength(4);
       const architects = harness.calls.filter(
         (call) => fakeTurnIdentity(call).step === "architect",
       );

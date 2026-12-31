@@ -9,18 +9,19 @@ import {
   insertWaitingLease,
   readLeaseRowState,
 } from "./lease-store-db.js";
+import { LeaseTierOrderError } from "./lease-store-errors.js";
 import { findCoveringLeases } from "./lease-store-nested.js";
 import { tryGrantQueue } from "./lease-store-queue.js";
-import type {
-  DeadLease,
-  JoinableLease,
-  LeaseOsProbes,
-  LeaseRequest,
-  LeaseResourceMinimum,
-  LeaseSemaphoreConflict,
-  MachineResourceSnapshot,
-  NormalizedSemaphore,
-  ReservedResources,
+import {
+  type DeadLease,
+  type JoinableLease,
+  type LeaseOsProbes,
+  type LeaseRequest,
+  type LeaseResourceMinimum,
+  type LeaseSemaphoreConflict,
+  type MachineResourceSnapshot,
+  type NormalizedSemaphore,
+  type ReservedResources,
 } from "./lease-store-types.js";
 
 export function relevantConflicts(
@@ -54,6 +55,7 @@ function sameSemaphores(
     max: number;
     declared_in: string;
     all_slots: number;
+    tier: number;
   }[],
   semaphores: readonly NormalizedSemaphore[],
 ): boolean {
@@ -65,6 +67,7 @@ function sameSemaphores(
       row === undefined ||
       row.max !== sem.max ||
       row.declared_in !== sem.declaredIn ||
+      row.tier !== sem.tier ||
       (sem.allSlots && row.all_slots !== 1)
     ) {
       return false;
@@ -134,10 +137,11 @@ function findJoinableLease(
       max: number;
       declared_in: string;
       all_slots: number;
+      tier: number;
     },
     [number]
   >(
-    "SELECT scope, name, max, declared_in, all_slots FROM lease_semaphores WHERE lease_id = ?",
+    "SELECT scope, name, max, declared_in, all_slots, tier FROM lease_semaphores WHERE lease_id = ?",
   );
   for (const row of rows) {
     if (!sameSemaphores(semStmt.all(row.id), input.semaphores)) continue;
@@ -205,6 +209,13 @@ export function planInitialLease(
   };
   const covered = semaphores.filter(isCovered);
   const missing = semaphores.filter((sem) => !isCovered(sem));
+  const maxHeldTier = covering.maxHeldTier;
+  if (maxHeldTier != null) {
+    const bad = missing.find((sem) => sem.tier <= maxHeldTier);
+    if (bad !== undefined) {
+      throw new LeaseTierOrderError(bad.name, bad.scope, bad.tier, maxHeldTier);
+    }
+  }
   const effectiveMinimum = remainingResourceMinimum(
     request.minimum,
     covering.coveringReserved,

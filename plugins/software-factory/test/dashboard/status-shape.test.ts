@@ -35,6 +35,10 @@ interface OverviewShape {
   status: {
     tasks: { superseded: unknown[]; merged: unknown[] };
     openConcerns: Array<Record<string, unknown>>;
+    leases?: {
+      holds: Array<{ semaphores: Array<{ tier?: number }> }>;
+      waiting: Array<{ semaphores: Array<{ tier?: number }> }>;
+    };
     [key: string]: unknown;
   } | null;
   statusError?: string;
@@ -164,5 +168,48 @@ describe("dashboard status.json shape handling", () => {
     }>(running, "/api/concerns");
     expect(concerns.open).toBe(2);
     expect(concerns.concerns.length).toBe(2);
+  });
+
+  it("normalizes legacy semaphore lease entries without a tier", async () => {
+    const status = JSON.parse(originalStatus) as Record<string, unknown> & {
+      leases?: unknown;
+    };
+    type LegacySemaphore = {
+      scope: string;
+      name: string;
+      max: number;
+      tier?: number;
+      declaredIn: string;
+    };
+    const semaphore = (): LegacySemaphore => ({
+      scope: "repo",
+      name: "gate",
+      max: 1,
+      tier: 5,
+      declaredIn: "process.yaml",
+    });
+    const lease = (id: number) => ({
+      id,
+      ownerPid: 123,
+      priority: 0,
+      enqueuedAt: 1,
+      waitMs: 0,
+      semaphores: [semaphore()],
+    });
+    const leases = {
+      holds: [lease(1)],
+      waiting: [lease(2)],
+      conflicts: [],
+    };
+    for (const entry of [...leases.holds, ...leases.waiting]) {
+      for (const sem of entry.semaphores) delete sem.tier;
+    }
+    status.leases = leases;
+    fs.writeFileSync(statusFile, JSON.stringify(status));
+
+    const overview = await fetchJson<OverviewShape>(running, "/api/overview");
+    expect(overview.statusError).toBeUndefined();
+    expect(overview.status?.leases?.holds[0]?.semaphores[0]?.tier).toBe(0);
+    expect(overview.status?.leases?.waiting[0]?.semaphores[0]?.tier).toBe(0);
   });
 });

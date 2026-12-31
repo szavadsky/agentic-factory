@@ -114,13 +114,14 @@ describe("factory lease script form", () => {
     const parsed = JSON.parse(res.stdout) as {
       id: number;
       ownerPid: number;
-      semaphores: { name: string; max: number }[];
+      semaphores: { name: string; max: number; tier: number }[];
     };
     expect(parsed.ownerPid).toBe(process.pid);
     expect(parsed.semaphores.map((s) => `${s.name}=${s.max}`)).toEqual([
       "a=2",
       "b=1",
     ]);
+    expect(parsed.semaphores.every((s) => s.tier === 5)).toBe(true);
     expect(
       (
         await collect(

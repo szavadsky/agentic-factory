@@ -3,7 +3,7 @@
  */
 
 import { errorMessage } from "../../core/text.js";
-import { formatStop, makeCause } from "../cause.js";
+import { formatStop, infraCause, makeCause } from "../cause.js";
 import type { TurnTarget } from "../flow-context.js";
 import { scriptMeta } from "../record.js";
 import type {
@@ -119,11 +119,12 @@ export async function decideRejectedItems(
       state: opts.state,
       ...(epic ? { epic } : {}),
       rejectedItems: opts.items,
+      origin: "item-reject",
     });
-    if (turn.infra) {
-      const reason = turn.infra.details
-        ? `${turn.infra.cause}: ${turn.infra.details}`
-        : turn.infra.cause;
+    if (turn.infra || turn.verdict === "not run") {
+      const reason = turn.infra
+        ? infraCause(turn.infra)
+        : (turn.reason ?? turn.outcome?.summary ?? "plan checker did not run");
       return await recordUnavailable(runtime, opts, reason);
     }
     const planCheck =

@@ -20,6 +20,8 @@ export interface LeaseSemaphoreRequest {
    * repo-declared limits shared across that repo's worktrees and launches.
    */
   scope?: string;
+  /** Optional tier used to order contention for this semaphore; omitted defaults to 0. */
+  tier?: number;
   /** Optional backpressure rules targeting names in this semaphore's scope. */
   backpressure?: readonly SemaphoreBackpressureRule[];
   /** Hold every slot of this semaphore exclusively (used by rerun-alone gates). */
@@ -157,6 +159,7 @@ export interface LeaseSnapshotEntry {
     name: string;
     max: number;
     declaredIn: string;
+    tier: number;
     allSlots?: boolean;
   }[];
   minimum?: LeaseResourceMinimum;
@@ -192,6 +195,7 @@ export interface Lease extends AsyncDisposable {
     name: string;
     max: number;
     declaredIn: string;
+    tier: number;
   }[];
   readonly minimum?: LeaseResourceMinimum;
   readonly grantedAt: number;
@@ -324,6 +328,7 @@ export interface NormalizedSemaphore {
   name: string;
   max: number;
   declaredIn: string;
+  tier: number;
   backpressure: readonly NormalizedBackpressureRule[];
   allSlots: boolean;
 }
@@ -378,6 +383,7 @@ export interface SemaphoreRow {
   name: string;
   max: number;
   declared_in: string;
+  tier: number;
   all_slots: number;
 }
 

@@ -15,6 +15,7 @@ import {
   acquireLease,
   LeaseAbortedError,
   LeaseImpossibleMinimumError,
+  LeaseTierOrderError,
   LeaseWaitTimeoutError,
 } from "../core/lease-store.js";
 import type {
@@ -22,6 +23,7 @@ import type {
   LeaseSemaphoreRequest,
 } from "../core/lease-store-types.js";
 import { logger } from "../core/logger.js";
+import { GATE_SEMAPHORE_TIER } from "../core/semaphores-types.js";
 import { AcquireAborted } from "../core/semaphores.js";
 import { DEFAULT_GATE_LEASE_WAIT_MS } from "../core/test-workers.js";
 import type { ProcessResult } from "../core/types.js";
@@ -150,6 +152,7 @@ function gateLeaseRequests(
       name,
       max,
       declaredIn: declaredIn ?? "gate-config",
+      tier: GATE_SEMAPHORE_TIER,
       ...(scope !== undefined ? { scope } : {}),
     });
   }
@@ -170,7 +173,14 @@ function gateLeaseFor(
   semaphores: SemaphoreLimits | undefined,
   options: GateLeaseOptions | undefined,
 ): GateLeaseRequest {
-  if (isGateLeaseRequest(options)) return options;
+  if (isGateLeaseRequest(options))
+    return {
+      ...options,
+      semaphores: options.semaphores.map((semaphore) => ({
+        ...semaphore,
+        tier: semaphore.tier ?? GATE_SEMAPHORE_TIER,
+      })),
+    };
   const minimum = hasResourceMinimum(gate.minimum) ? gate.minimum : undefined;
   return {
     semaphores: gateLeaseRequests(gate.semaphores ?? [], semaphores, options),
@@ -250,6 +260,9 @@ async function acquireGateLease(
     );
   } catch (error) {
     if (error instanceof LeaseAbortedError) throw new AcquireAborted();
+    if (error instanceof LeaseTierOrderError) {
+      throw new GateLeaseWaitError(error.message, { cause: error });
+    }
     if (
       error instanceof LeaseWaitTimeoutError ||
       error instanceof LeaseImpossibleMinimumError

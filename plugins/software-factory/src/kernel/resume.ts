@@ -1,4 +1,5 @@
 import { isRecoverySealedCrash } from "./cause.js";
+import { isCompletedPlanCheck } from "./plan-check-outcome.js";
 import { PLAN_CHECK_STEP } from "./steps.js";
 import type { StepRecord } from "./types.js";
 
@@ -26,10 +27,10 @@ export function hasUnreadableArtifact(
 
 /**
  * Whether the resumed iteration's latest plan check summoned the architect.
- * The boundary is the next step, so a relaunch runs it before dispatch; a
- * plan-check turn that reports no verdict counts as architect, as dispatch
- * reads it. A crash launch recovery sealed never ran a checker turn, so it is
- * not a verdict and does not summon the architect.
+ * The boundary is the next step, so a relaunch runs it before dispatch. A
+ * plan-check turn that delivered no verdict (outage, missing or unreadable
+ * report, or a crash launch recovery sealed) is `not run` and does not summon
+ * the architect.
  */
 export function planCheckSummonsArchitect(
   records: readonly StepRecord[],
@@ -47,6 +48,7 @@ export function planCheckSummonsArchitect(
     .at(-1);
   return (
     latest !== undefined &&
-    (latest.outcome?.planCheck?.verdict ?? "architect") === "architect"
+    isCompletedPlanCheck(latest) &&
+    latest.outcome!.planCheck!.verdict === "architect"
   );
 }

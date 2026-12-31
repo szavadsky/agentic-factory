@@ -2,6 +2,7 @@
 
 import type { AgentGate } from "./flow-types.js";
 import type { Hold, Steer } from "./mailbox.js";
+import type { PlanCheckResult } from "./plan-check-types.js";
 import type { LiveSteerSessions } from "./sessions.js";
 import type { DrainController } from "./signals.js";
 import type {
@@ -46,8 +47,8 @@ export interface DispatchResult {
   turns: number;
   /** Started task turns in this iteration. */
   taskTurnsStarted: number;
-  /** The latest plancheck verdict of the pass, if any. */
-  planCheck?: "progress" | "architect";
+  /** The latest plancheck result of the pass, if any. */
+  planCheck?: PlanCheckResult;
   allReadyHeld: boolean;
 }
 
@@ -121,7 +122,7 @@ export interface DispatchState {
   opts: DispatchOptions;
   iteration: number;
   taskTurnsStarted: number;
-  planCheckVerdict?: "progress" | "architect";
+  planCheckVerdict?: PlanCheckResult;
   planCheckFindings: string[];
   running: Map<string, Running>;
   /** Wakes the dispatcher when an action releases a held slot mid-flight. */

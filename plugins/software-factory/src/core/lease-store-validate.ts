@@ -5,6 +5,7 @@ import {
   normalizeLeaseBackpressure,
   semaphoreKey,
 } from "./lease-store-backpressure.js";
+import { TURN_SEMAPHORE_TIER } from "./semaphores-types.js";
 import type {
   LeaseRequest,
   LeaseResourceMinimum,
@@ -49,11 +50,18 @@ function mergeSemaphoreEntry(
   sem: LeaseRequest["semaphores"][number],
   scope: string,
 ): NormalizedSemaphore {
+  const tier = sem.tier ?? TURN_SEMAPHORE_TIER;
+  if (existing !== undefined && existing.tier !== tier) {
+    throw new Error(
+      `lease semaphore "${sem.name}" in scope "${scope}" has conflicting tiers (requested at different tiers: ${existing.tier} vs ${tier})`,
+    );
+  }
   const backpressure = normalizeLeaseBackpressure(sem.name, sem.backpressure);
   if (existing === undefined) {
     return {
       scope,
       name: sem.name,
+      tier,
       max: sem.max,
       declaredIn: sem.declaredIn,
       backpressure,
@@ -63,6 +71,7 @@ function mergeSemaphoreEntry(
   return {
     scope,
     name: sem.name,
+    tier,
     max: Math.min(existing.max, sem.max),
     declaredIn: sem.max < existing.max ? sem.declaredIn : existing.declaredIn,
     backpressure: mergeLeaseBackpressure(
@@ -100,6 +109,14 @@ export function validateAndNormalizeSemaphores(
     if (sem.declaredIn === "") {
       throw new Error(
         `lease semaphore "${sem.name}" needs a non-empty declaredIn path`,
+      );
+    }
+    if (
+      sem.tier !== undefined &&
+      (!Number.isInteger(sem.tier) || sem.tier < 0)
+    ) {
+      throw new Error(
+        `lease semaphore "${sem.name}" needs a non-negative integer tier, got ${sem.tier}`,
       );
     }
     const scope = sem.scope ?? MACHINE_LEASE_SCOPE;
