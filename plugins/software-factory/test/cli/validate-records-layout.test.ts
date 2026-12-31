@@ -1,7 +1,12 @@
 import { describe, expect, it } from "bun:test";
 import path from "node:path";
 import { recordedConcernId } from "../../src/core/concerns.js";
-import { runValidate, runValidateWithWarnings, withTmp, writeFile } from "../helpers/validate.js";
+import {
+  runValidate,
+  runValidateWithWarnings,
+  withTmp,
+  writeFile,
+} from "../helpers/validate.js";
 
 /** The fields inference reads from a record directory's started.yaml. */
 const STARTED = (step: string, architect?: string): string =>
