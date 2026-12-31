@@ -10,7 +10,7 @@ import { appendPark, scriptMeta } from "../../src/kernel/record.js";
 import {
   spikeReportPath,
   spikeReportRef,
-} from "../../src/kernel/spike-report.js";
+} from "../../src/kernel/spike-report-ref.js";
 import { infraPath } from "../../src/kernel/infra.js";
 import { cause, task } from "./helpers.js";
 import {

@@ -9,10 +9,8 @@ import { appendFinish } from "../../src/kernel/record.js";
 import { builtinPrompts } from "../../src/kernel/prompts.js";
 import {
   checkSpikeReport,
-  SPIKE_REPORT_CHECK,
   spikeFinding,
   spikeFindingDetail,
-  spikeReportPath,
 } from "../../src/kernel/spike-report.js";
 import type { ArtifactStore, StepRecord } from "../../src/kernel/types.js";
 import {
@@ -29,6 +27,10 @@ import {
 } from "./multirepo-landing-helpers.js";
 import { cleanupFlowRepo } from "./s2-helpers.js";
 import { integrated, outcome } from "./test-env.js";
+import {
+  SPIKE_REPORT_CHECK,
+  spikeReportPath,
+} from "../../src/kernel/spike-report-ref.js";
 
 const spike = (slug: string) =>
   task(slug, { kind: "spike", flow: "spike", scope: ["spike area"] });

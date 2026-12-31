@@ -1,38 +1,13 @@
+import { qaReportOf } from "./qa-report.js";
 import { recordPath } from "./store.js";
 import { quotes as sameFinding } from "./text-match.js";
-import type { Outcome, StepRecord } from "./types.js";
-import type {
-  QaCatch,
-  QaCatchSource,
-  QaCatches,
-  QaReport,
-} from "./qa-types.js";
+import type { StepRecord } from "./types.js";
+import type { QaCatch, QaCatchSource, QaCatches } from "./qa-types.js";
 export type { QaCatchSource, QaCatches } from "./qa-types.js";
 export { qaOutcomeSchema } from "./outcome-schemas.js";
 
 /** Maximum number of QA findings sampled in metrics and totals. */
 export const MAX_QA_CATCH_SAMPLES = 20;
-
-/**
- * The QA report a record carries, or undefined when it carries none or a
- * malformed one. Records are read from disk, so this guard never trusts the
- * shape the writer should have produced.
- */
-export function qaReportOf(outcome: Outcome | undefined): QaReport | undefined {
-  if (!outcome) return undefined;
-  const qa = (outcome as Outcome & { qa?: unknown }).qa;
-  if (typeof qa !== "object" || qa === null) return undefined;
-  const report = qa as { verdict?: unknown; findings?: unknown };
-  if (report.verdict !== "accept" && report.verdict !== "changes")
-    return undefined;
-  const findings = Array.isArray(report.findings)
-    ? report.findings.filter(
-        (finding): finding is string =>
-          typeof finding === "string" && finding.trim() !== "",
-      )
-    : [];
-  return { verdict: report.verdict, findings };
-}
 
 function normalizeFinding(text: string): string {
   return text.trim().toLowerCase().replace(/\s+/g, " ");

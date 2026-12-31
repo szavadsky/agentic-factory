@@ -7,16 +7,15 @@ import {
   recordGateFlips,
 } from "./gate-identity-ledger.js";
 import type { GateFailureIdentity } from "./gate-identity-ledger-types.js";
-import {
-  gateFlakeTests,
-  isCleanupUnresolved,
-  isIncompleteGateEvidence,
-  isInfraCheck,
-  runGates,
-} from "./gates.js";
+import { gateFlakeTests, runGates } from "./gates.js";
 import { markInfraGates } from "./infra-gates.js";
 import { appendGateFlake } from "./record.js";
 import type { KernelRuntime } from "./types.js";
+import {
+  isCleanupUnresolved,
+  isIncompleteGateEvidence,
+  isInfraCheck,
+} from "./gate-predicates.js";
 
 /** Flip identities for flaky quarantine; incomplete evidence cannot name one. */
 export function flakeFlipIdentities(

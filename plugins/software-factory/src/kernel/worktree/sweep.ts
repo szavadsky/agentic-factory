@@ -8,6 +8,7 @@ import { parseWorktreeEntries } from "../../core/git/status.js";
 import type { WorktreeEntry } from "../../core/git/types.js";
 import { baselineScratchPath } from "../baseline-reuse.js";
 import { derive } from "../derive.js";
+import { devCicdGateCatalog } from "../dev-cicd-gates.js";
 import type { GoalPaths } from "../types.js";
 import { taskTreeSeam } from "./backend.js";
 import { reclaimLaunchFolders } from "./folder-reclaim.js";
@@ -261,7 +262,7 @@ export async function deriveSweepState(
       await runtime.store.listTasks(),
       records,
       runtime.configs.process.flows,
-      runtime,
+      devCicdGateCatalog(runtime),
     ),
     records,
   };

@@ -11,7 +11,6 @@ import {
   GATE_TIMEOUT_SEC,
   gateSignatures,
   gateTimeoutSec,
-  isInfraCheck,
   newGateFailures,
   runGates,
 } from "../../src/kernel/gates.js";
@@ -21,6 +20,7 @@ import { runtimeWith, task } from "./helpers.js";
 import { whenTurn } from "./s2-helpers.js";
 import { runDispatchScenario } from "./scenario-helpers.js";
 import { integrated } from "./test-env.js";
+import { isInfraCheck } from "../../src/kernel/gate-predicates.js";
 
 function check(patch: Partial<CheckResult> = {}): CheckResult {
   return {

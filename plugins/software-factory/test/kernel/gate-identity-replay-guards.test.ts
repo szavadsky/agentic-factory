@@ -8,12 +8,7 @@ import { consultCheckReds } from "../../src/kernel/dev-cicd-ledger.js";
 import { ledgerCheckIdentities } from "../../src/kernel/gate-identity-ledger-identities.js";
 import { filterSeparateHoldConcerns } from "../../src/kernel/gate-identity-ledger-queries.js";
 import { writeGateLedger } from "../../src/kernel/gate-identity-ledger-store.js";
-import {
-  gateFlakeTests,
-  isIncompleteGateEvidence,
-  isInfraCheck,
-  UNIDENTIFIED_GATE_FAILURE,
-} from "../../src/kernel/gates.js";
+import { gateFlakeTests } from "../../src/kernel/gates.js";
 import { flakeFlipIdentities } from "../../src/kernel/infra-rerun.js";
 import { judgeGoalHead } from "../../src/kernel/integrate/goal-head.js";
 import { judgedChecks } from "../../src/kernel/integrate/merge.js";
@@ -38,6 +33,11 @@ import {
   setupFlowRepo,
   writeTask,
 } from "./s2-helpers.js";
+import {
+  isIncompleteGateEvidence,
+  isInfraCheck,
+  UNIDENTIFIED_GATE_FAILURE,
+} from "../../src/kernel/gate-predicates.js";
 
 describe("incomplete evidence guards at comparison callers", () => {
   it("routes an incomplete dev CI/CD red fresh instead of matching partial lines", async () => {

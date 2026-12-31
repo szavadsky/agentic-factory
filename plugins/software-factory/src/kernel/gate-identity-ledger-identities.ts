@@ -9,12 +9,9 @@ import {
   findingDetails,
   gateDiagnosticLines,
   junitDetails,
-} from "./gates-normalise.js";
-import {
-  gateSignatureKey,
-  gateSignatures,
   UNIDENTIFIED_GATE_FAILURE,
-} from "./gates-signatures.js";
+} from "./gate-predicates.js";
+import { gateSignatureKey, gateSignatures } from "./gates-signatures.js";
 import type { GateConfig, OpenDevCicdConcern } from "./types.js";
 import type { CicdConcernKind } from "./types/outcome.js";
 

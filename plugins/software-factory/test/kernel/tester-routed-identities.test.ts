@@ -21,7 +21,7 @@ import {
 } from "../../src/kernel/gate-identity-ledger.js";
 import { filterSeparateHoldConcerns } from "../../src/kernel/gate-identity-ledger-queries.js";
 import { writeGateLedger } from "../../src/kernel/gate-identity-ledger-store.js";
-import { UNIDENTIFIED_GATE_FAILURE } from "../../src/kernel/gates.js";
+import { UNIDENTIFIED_GATE_FAILURE } from "../../src/kernel/gate-predicates.js";
 import { scriptMeta } from "../../src/kernel/record.js";
 import type { RecordedConcern } from "../../src/kernel/types.js";
 import { makeTmp } from "../helpers/tmp.js";

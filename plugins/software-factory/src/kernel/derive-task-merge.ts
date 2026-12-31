@@ -13,7 +13,7 @@ import {
   gateAdjudicationCoverage,
   latestGateAdjudications,
 } from "./gate-adjudication.js";
-import { attributedFailures } from "./gates.js";
+import { attributedFailures } from "./gate-predicates.js";
 import { checksFixLimit, isLastChecksFixCall } from "./review.js";
 import type { Cause, StepRecord } from "./types.js";
 

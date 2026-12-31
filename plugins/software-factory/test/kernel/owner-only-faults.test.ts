@@ -17,7 +17,7 @@ import {
 import { isOutageFault, isRetryableInfra } from "../../src/harness/fallback.js";
 import { derive } from "../../src/kernel/derive.js";
 import { runDispatch } from "../../src/kernel/dispatch.js";
-import { isInfraCheck } from "../../src/kernel/gates.js";
+import { isInfraCheck } from "../../src/kernel/gate-predicates.js";
 import {
   isDiskFullGate,
   markInfraGates,

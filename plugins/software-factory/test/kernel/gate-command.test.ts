@@ -6,9 +6,10 @@ import { hostOs } from "../../src/core/os/index.js";
 import { runProcess } from "../../src/core/proc.js";
 import { shellQuote } from "../../src/core/shell-quote.js";
 import { runGateCommand } from "../../src/kernel/gate-command.js";
-import { isInfraCheck, runDeclaredGate } from "../../src/kernel/gates.js";
+import { runDeclaredGate } from "../../src/kernel/gates.js";
 import { waitDead } from "../helpers/process.js";
 import { disposeTree, makeTmp } from "../helpers/tmp.js";
+import { isInfraCheck } from "../../src/kernel/gate-predicates.js";
 
 /** A gate scratch declaration; the test runs its command in each root. */
 const scratchGate = {

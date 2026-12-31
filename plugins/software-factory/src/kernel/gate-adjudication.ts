@@ -8,7 +8,7 @@
 import type { CheckResult, Finding } from "../core/checks/types.js";
 import type { ReduceContext } from "./derive-types.js";
 import type { GateAdjudicationCoverage } from "./gate-adjudication-types.js";
-import { attributedFailures, isInfraCheck } from "./gates.js";
+import { attributedFailures, isInfraCheck } from "./gate-predicates.js";
 import { isStoppedTaskSettlerStep } from "./pending-signal.js";
 import {
   type GateAdjudication,

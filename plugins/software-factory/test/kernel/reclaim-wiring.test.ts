@@ -2,7 +2,7 @@ import { describe, expect, it, spyOn } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
 import { mergeTask } from "../../src/kernel/integrate/merge-task.js";
-import { spikeReportPath } from "../../src/kernel/spike-report.js";
+import { spikeReportPath } from "../../src/kernel/spike-report-ref.js";
 import {
   ensureTaskWorktree,
   reclaimTaskTree,

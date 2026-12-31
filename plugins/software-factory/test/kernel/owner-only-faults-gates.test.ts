@@ -2,7 +2,7 @@ import { describe, expect, it, spyOn } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
 import { FakeHarness } from "../../src/harness/fake/index.js";
-import { isInfraCheck, runGates } from "../../src/kernel/gates.js";
+import { runGates } from "../../src/kernel/gates.js";
 import {
   markInfraGates,
   recoverDiskFullChecks,
@@ -10,6 +10,7 @@ import {
 import { ownerOnlyFault } from "../../src/kernel/owner-only-faults.js";
 import { GIB, MIB, statfsBytes } from "../helpers/statfs.js";
 import { cleanupFlowRepo, makeRuntime, setupFlowRepo } from "./s2-helpers.js";
+import { isInfraCheck } from "../../src/kernel/gate-predicates.js";
 
 describe("disk-full recovery with verified healthy headroom", () => {
   it("lets a failing gate that mentions ENOSPC proceed as red when headroom is healthy", async () => {

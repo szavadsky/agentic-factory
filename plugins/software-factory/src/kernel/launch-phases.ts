@@ -4,7 +4,8 @@
  * and the iteration facts that decide whether the launch continues.
  */
 import { formatCause, makeCause } from "./cause.js";
-import { deriveForRuntime, hasArchitectDecision } from "./derive.js";
+import { hasArchitectDecision } from "./derive.js";
+import { deriveForRuntime } from "./runtime-derive.js";
 import { runDispatch } from "./dispatch.js";
 import { recordedEpicDrains } from "./epic-drain-roster.js";
 import { readFrontClass } from "./flow-context.js";

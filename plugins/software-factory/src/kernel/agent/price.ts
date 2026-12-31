@@ -3,7 +3,7 @@
 import { logger } from "../../core/logger.js";
 import { errorMessage } from "../../core/text.js";
 import type { ModelRef, TurnResult } from "../../harness/types.js";
-import { launchKindOf } from "../metrics.js";
+import { launchKindOf } from "../launch-kind.js";
 import { loadPriceTable } from "../openrouter.js";
 import { failedOutcome } from "../outcome.js";
 import { aliasEffortLevels, pricedRecord, pricedUsage } from "../pricing.js";

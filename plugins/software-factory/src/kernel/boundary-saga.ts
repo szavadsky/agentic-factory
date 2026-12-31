@@ -20,7 +20,7 @@ import { writePack } from "./boundary-stage.js";
 import { boundaryResult } from "./boundary-state.js";
 import type { BoundaryResult, ConsultContext } from "./boundary-types.js";
 import { answerEpicSteers } from "./boundary-tail.js";
-import { derive } from "./derive.js";
+import { deriveForRuntime } from "./runtime-derive.js";
 import { hasStopFile } from "./launch-bounds.js";
 import { type EpicRow, subarchitectRows } from "./register.js";
 import { DEFAULT_HIERARCHY_DEPTH, type StepRecord } from "./types.js";
@@ -89,12 +89,7 @@ async function reloadConsultFacts(context: ConsultContext): Promise<void> {
   const { runtime } = context;
   context.records = await runtime.store.listRecords();
   context.tasks = await runtime.store.listTasks();
-  context.state = derive(
-    context.tasks,
-    context.records,
-    runtime.configs.process.flows,
-    runtime,
-  );
+  context.state = deriveForRuntime(runtime, context.tasks, context.records);
 }
 
 /**

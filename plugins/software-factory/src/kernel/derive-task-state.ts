@@ -11,7 +11,7 @@ import type {
   SignalResume,
   TerminalFact,
 } from "./derive-types.js";
-import { launchKindOf } from "./metrics.js";
+import { launchKindOf } from "./launch-kind.js";
 import {
   STOPPED_TASK_SETTLER_STEP,
   stoppedTaskSettlerCallLimit,

@@ -9,7 +9,7 @@ import {
 } from "../../src/harness/fake/index.js";
 import { runDispatch } from "../../src/kernel/dispatch.js";
 import { postSteer } from "../../src/kernel/mailbox.js";
-import { spikeReportPath } from "../../src/kernel/spike-report.js";
+import { spikeReportPath } from "../../src/kernel/spike-report-ref.js";
 import type { KernelRuntime } from "../../src/kernel/types.js";
 import { cause, task } from "./helpers.js";
 import { promptWithFolder } from "./launch-folder-helpers.js";

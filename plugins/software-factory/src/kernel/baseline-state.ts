@@ -10,14 +10,16 @@ import {
   gateFailureIdentities,
   gateSignatureKey,
   gateSignatures,
+} from "./gates.js";
+import {
   isAdvisoryCheck,
   isCleanupUnresolved,
   isIncompleteGateEvidence,
   isInfraCheck,
   isStaleGateCheck,
   UNIDENTIFIED_GATE_FAILURE,
-} from "./gates.js";
-import { findingDetails } from "./gates-normalise.js";
+  findingDetails,
+} from "./gate-predicates.js";
 import {
   ledgerCheckIdentities,
   ledgerPreexistingKey,

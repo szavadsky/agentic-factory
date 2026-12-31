@@ -11,7 +11,7 @@ import { readSkips } from "../../src/kernel/cicd-skip.js";
 import { derive } from "../../src/kernel/derive.js";
 import { DEV_PIPELINE_STEP } from "../../src/kernel/dev-cicd-types.js";
 import { runDispatch } from "../../src/kernel/dispatch.js";
-import { spikeReportPath } from "../../src/kernel/spike-report.js";
+import { spikeReportPath } from "../../src/kernel/spike-report-ref.js";
 import {
   handleStandardTaskStep,
   seedCommittedTask,

@@ -924,6 +924,7 @@
         "test/scripts/bootstrap-run-lint.test.ts",
         "test/scripts/ci-workflow.test.ts",
         "test/scripts/dependency-licenses.test.ts",
+        "test/scripts/derive-purity-lint.test.ts",
         "test/scripts/doc-links.test.ts",
         "test/scripts/format-gate.test.ts",
         "test/scripts/gates-cleanup.test.ts",

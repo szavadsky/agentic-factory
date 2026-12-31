@@ -101,12 +101,6 @@ export function stallProvenance(source: string): string | undefined {
 }
 
 /** A concerns-turn follow-up's provenance: its `source` is `concern: <iteration>`. */
-export function concernProvenance(source: string): string | undefined {
-  const match = /^concern:\s*(.+)$/.exec(source.trim());
-  const id = match?.[1]?.trim();
-  return id ? id : undefined;
-}
-
 /** A plan-check follow-up's provenance: its `source` is `plan-check: <iteration>`. */
 export function planCheckProvenance(source: string): string | undefined {
   const match = /^plan-check:\s*(.+)$/.exec(source.trim());

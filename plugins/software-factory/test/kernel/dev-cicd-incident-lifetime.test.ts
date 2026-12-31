@@ -1,6 +1,7 @@
 import { describe, expect, it } from "bun:test";
 import { recordedConcernId } from "../../src/core/concerns.js";
 import { derive } from "../../src/kernel/derive.js";
+import { devCicdGateCatalog } from "../../src/kernel/dev-cicd-gates.js";
 import type { StepRecord } from "../../src/kernel/types.js";
 import {
   escalation,
@@ -279,7 +280,12 @@ describe("dev CI/CD incident gate matching", () => {
       ]),
       raise(4, "dev-2", named),
     ];
-    const state = derive(TASKS, records, undefined, gateSource);
+    const state = derive(
+      TASKS,
+      records,
+      undefined,
+      devCicdGateCatalog(gateSource),
+    );
 
     expect(state.cicdConcern?.concernSeq).toBe(4);
     expect(state.cicdConcern?.repeatOf).toBeUndefined();

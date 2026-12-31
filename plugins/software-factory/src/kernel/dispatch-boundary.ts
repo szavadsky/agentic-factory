@@ -5,7 +5,7 @@
 import { formatCause, makeCause } from "./cause.js";
 import { unresolvedConcernIds } from "./concern-unresolved.js";
 import { openConcernIds } from "./context-pack/misc.js";
-import { deriveForRuntime } from "./derive.js";
+import { deriveForRuntime } from "./runtime-derive.js";
 import { gatingCicdConcerns } from "./dev-gating.js";
 import {
   activeHolds,

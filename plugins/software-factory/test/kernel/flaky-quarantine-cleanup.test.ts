@@ -2,7 +2,7 @@ import { describe, expect, it, spyOn } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
 import { hostOs } from "../../src/core/os/index.js";
-import { isCleanupUnresolved } from "../../src/kernel/gate-evidence.js";
+import { isCleanupUnresolved } from "../../src/kernel/gate-predicates.js";
 import { runGates } from "../../src/kernel/gates.js";
 import { rerunGateSubset } from "../../src/kernel/infra-rerun.js";
 import { disposeTree, makeTmp } from "../helpers/tmp.js";

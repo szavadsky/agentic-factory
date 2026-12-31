@@ -23,7 +23,7 @@ import {
   isIncompleteGateEvidence,
   isInfraCheck,
   isStaleGateCheck,
-} from "./gates.js";
+} from "./gate-predicates.js";
 import { devCicdGateCatalog } from "./dev-cicd-gates.js";
 import { recordGoalGateRun } from "./gate-identity-ledger.js";
 import { resolveGates } from "./infra.js";

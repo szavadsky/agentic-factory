@@ -12,11 +12,13 @@ import type {
   ConcernDisposition,
   DerivedConcern,
 } from "./concern-disposition-types.js";
+import { concernProvenance } from "./concern-provenance.js";
 import { baseContinuations } from "./derive/shared.js";
 import { ledgerCheckIdentities } from "./gate-identity-ledger-identities.js";
-import { isIncompleteGateEvidence } from "./gates-normalise.js";
-import { UNIDENTIFIED_GATE_FAILURE } from "./gates-signatures.js";
-import { concernProvenance } from "./mailbox/routes.js";
+import {
+  isIncompleteGateEvidence,
+  UNIDENTIFIED_GATE_FAILURE,
+} from "./gate-predicates.js";
 import type { RecordedConcern, StepRecord, TaskFile } from "./types.js";
 
 /** The gate concern text the tester producer writes for a red gate. */

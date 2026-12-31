@@ -10,7 +10,7 @@ import { errorMessage } from "../core/text.js";
 import { isOutageFault } from "../harness/fallback.js";
 import { infraCause, makeCause } from "./cause.js";
 import { contextPackRelPath } from "./context-pack.js";
-import { deriveForRuntime } from "./derive.js";
+import { deriveForRuntime } from "./runtime-derive.js";
 import {
   drainedResult,
   promoteResult,

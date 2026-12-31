@@ -14,7 +14,7 @@ import {
 } from "../../src/core/lease-store.js";
 import { Semaphores } from "../../src/core/semaphores.js";
 import { shellQuote } from "../../src/core/shell-quote.js";
-import { isInfraCheck, runDeclaredGate } from "../../src/kernel/gates.js";
+import { runDeclaredGate } from "../../src/kernel/gates.js";
 import { hostFaultFingerprint } from "../../src/kernel/infra-fingerprint.js";
 import { isKilledGate, isTimeoutGate } from "../../src/kernel/infra-gates.js";
 import type { GateConfig } from "../../src/kernel/types.js";
@@ -26,6 +26,7 @@ import {
 } from "../helpers/lease-process.js";
 import { makeTmp } from "../helpers/tmp.js";
 import { waitUntil } from "./pm-flight-helpers.js";
+import { isInfraCheck } from "../../src/kernel/gate-predicates.js";
 
 const GATES_MODULE = path.resolve(import.meta.dir, "../../src/kernel/gates.ts");
 const SEMAPHORES_MODULE = path.resolve(

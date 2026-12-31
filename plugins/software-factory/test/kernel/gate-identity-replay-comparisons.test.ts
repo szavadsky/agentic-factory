@@ -4,19 +4,18 @@ import { makeFinding } from "../../src/core/checks/findings.js";
 import type { CheckResult } from "../../src/core/checks/types.js";
 import { removeTreeSync } from "../../src/core/fs-retry.js";
 import { preexistingRed } from "../../src/kernel/baseline.js";
-import {
-  isInfraCheck,
-  newGateFailures,
-  runDeclaredGate,
-} from "../../src/kernel/gates.js";
+import { newGateFailures, runDeclaredGate } from "../../src/kernel/gates.js";
 import {
   capGateOutput,
   gateEvidenceLines,
-  isIncompleteGateEvidence,
   normaliseGateReports,
-  normaliseRoots,
 } from "../../src/kernel/gates-normalise.js";
 import { makeTmp } from "../helpers/tmp.js";
+import {
+  isInfraCheck,
+  isIncompleteGateEvidence,
+} from "../../src/kernel/gate-predicates.js";
+import { normaliseRoots } from "../../src/kernel/gate-evidence.js";
 
 const BASE_ROOT = "/base/wt";
 const TASK_ROOT = "/task/wt";

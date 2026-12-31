@@ -10,7 +10,7 @@ import {
   raisePendingSignal,
 } from "./derive-task-state.js";
 import type { ReduceContext, ReduceState } from "./derive-types.js";
-import { qaReportOf } from "./qa.js";
+import { qaReportOf } from "./qa-report.js";
 import {
   adjudicationDue,
   emptyLaunches,

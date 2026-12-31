@@ -7,7 +7,6 @@ import { makeCause } from "../cause.js";
 import { clearFaultTarget, setupFaultTarget } from "../fault-policy.js";
 import {
   advisoryChecks,
-  isInfraCheck,
   newGateFailures,
   runGates,
   stampAttribution,
@@ -22,6 +21,7 @@ import type { Cause, KernelRuntime, StepRecord, TaskFile } from "../types.js";
 import { mergeTreeTuple, removeMergeScratches } from "../worktree.js";
 import { failMerge, judgedChecks } from "./merge.js";
 import type { MergeChecksOutcome, MergePlan } from "./types.js";
+import { isInfraCheck } from "../gate-predicates.js";
 
 /** The recorded green run for this tree, when the merge may reuse it. */
 function judgedMergeChecks(

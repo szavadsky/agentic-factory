@@ -7,7 +7,7 @@ import {
   gateDiagnosticLines,
   isInfraCheck,
   junitDetails,
-} from "./gates-normalise.js";
+} from "./gate-predicates.js";
 
 /** The failures a report names; a `log` finding is console text, not a report finding. */
 function reportFailures(findings: readonly Finding[]): Finding[] {
@@ -118,6 +118,3 @@ export function gateFailureIdentities(check: CheckResult): Set<string> {
     ),
   );
 }
-
-/** A red gate that printed nothing: the only identity it offers is its name. */
-export const UNIDENTIFIED_GATE_FAILURE = "<unidentified failure>";
