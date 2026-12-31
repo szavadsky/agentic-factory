@@ -8,7 +8,7 @@ import {
   findLaunchRoot,
   hasFactoryConfig,
 } from "../src/kernel/config/launch-root.js";
-import { loadConfigs } from "../src/kernel/config/run.js";
+import { loadLeaseConfigs } from "../src/kernel/config/lease.js";
 import { gateLeaseRequest } from "../src/kernel/gate-lease-request.js";
 
 const PACKAGE_DIR = path.resolve(import.meta.dir, "..");
@@ -52,7 +52,7 @@ export function resolveGateLeaseRequest(options: {
   const cwd = options.cwd ?? process.cwd();
   const repoRoot = discoverRepoRoot(env, cwd, options.repoRoot);
   if (repoRoot === undefined) return undefined;
-  const configs = loadConfigs(
+  const configs = loadLeaseConfigs(
     repoRoot,
     options.runConfigPath ? { runConfigPath: options.runConfigPath } : {},
   );

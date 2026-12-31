@@ -6,6 +6,7 @@ import type { GateLeaseRequest } from "./gate-lease-request-types.js";
 import type { SemaphoreLimits } from "./gates-types.js";
 import { configuredSemaphoreLease } from "./semaphore-leases.js";
 import { semaphoresFor } from "./semaphores.js";
+import type { LeaseConfig } from "./config/types.js";
 import type { ConfigBundle } from "./types.js";
 
 export type { GateLeaseRequest } from "./gate-lease-request-types.js";
@@ -15,7 +16,7 @@ export type { GateLeaseRequest } from "./gate-lease-request-types.js";
  * plus its resource minimum. Undefined when the repo config has no such gate.
  */
 export function gateLeaseRequest(
-  configs: ConfigBundle,
+  configs: LeaseConfig,
   repoRoot: string,
   gateId: string,
 ): GateLeaseRequest | undefined {

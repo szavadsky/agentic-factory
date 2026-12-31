@@ -5,18 +5,19 @@ import path from "node:path";
 import { repoLeaseScope } from "../core/lease-store.js";
 import { MACHINE_LEASE_SCOPE } from "../core/lease-store-queue.js";
 import type { LeaseSemaphoreRequest } from "../core/lease-store-types.js";
-import { processFilePath } from "./config/load.js";
+import { ConfigError, processFilePath } from "./config/load.js";
 import { mergeSemaphoreDeclarations } from "./semaphores.js";
-import type { ConfigBundle } from "./types.js";
+import type { SemaphoreDeclaration } from "../core/semaphores-types.js";
+import type { LeaseConfig } from "./config/types.js";
 
 interface SemaphoreLayer {
-  list: ConfigBundle["repo"]["semaphores"] | undefined;
+  list: readonly SemaphoreDeclaration[] | undefined;
   declaredIn: string;
   scope: string;
 }
 
 function semaphoreLayers(
-  configs: ConfigBundle,
+  configs: LeaseConfig,
   repoRoot: string,
 ): SemaphoreLayer[] {
   return [
@@ -49,7 +50,7 @@ function semaphoreLayers(
  */
 export function configuredSemaphoreLease(
   name: string,
-  configs: ConfigBundle,
+  configs: LeaseConfig,
   repoRoot: string,
 ): LeaseSemaphoreRequest | undefined {
   const layers = semaphoreLayers(configs, repoRoot);
@@ -72,7 +73,12 @@ export function configuredSemaphoreLease(
     );
   }
   const merged = declarations.find((entry) => entry.name === name);
-  if (merged === undefined) return undefined;
+  if (merged === undefined) {
+    if (configs.unavailableLayers?.length) {
+      throw new ConfigError([...configs.unavailableLayers]);
+    }
+    return undefined;
+  }
 
   return {
     name: merged.name,

@@ -33,6 +33,7 @@ export {
 export { resolveRepoManifest } from "./config/manifest.js";
 
 export { loadConfigs, loadProcessConfig, loadRunConfig } from "./config/run.js";
+export { loadLeaseConfigs } from "./config/lease.js";
 export {
   repositoryId,
   resolveArtifactRoot,

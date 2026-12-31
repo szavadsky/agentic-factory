@@ -32,9 +32,11 @@ the same SQLite leases as the kernel (override the store path with
 
 ## Options
 
-- `--gate <id>`: take the repo gate's semaphores and resource minimum from
-  `--repo`'s config layers. Pass explicit `--semaphore` or `--min-*` options
-  to add to or override the gate's request. Unknown gate ids are a usage error.
+- `--gate <id>`: take the repo gate's semaphores, resource minimum and wait
+  limit (`waitSec`) from `--repo`'s config layers. Only gate/semaphore
+  declarations are read, so broken process/run config does not stop slot-only
+  use. Pass explicit `--semaphore`, `--min-*` or `--wait-ms` options to add to
+  or override the gate's request. Unknown gate ids are a usage error.
 - `--semaphore <name[=max]>` (repeatable; pass --gate or --semaphore): pass
   `<name>=<max>` for an explicit limit without reading config (defaults to
   `machine` scope; pass `--scope repo` to contend with a repo-declared
@@ -45,7 +47,8 @@ the same SQLite leases as the kernel (override the store path with
 - `--scope <scope>`: override scope (`machine`, `repo` for `--repo`, or an
   explicit scope key).
 - `--wait-ms <ms>`: maximum queue wait before exiting `75` (`EX_TEMPFAIL`;
-  default `300000`). A wait timeout is an infrastructure fault, never a red gate.
+  default: the gate's waitSec with --gate, else 3600000). A wait timeout is an
+  infrastructure fault, never a red gate.
 - `--priority <n>`: queue priority rank (lower served first; default
   `FACTORY_LEASE_PRIORITY` when set, else `0`). An explicit `--priority` wins.
   The kernel exports its dispatch rank as `FACTORY_LEASE_PRIORITY` to gate

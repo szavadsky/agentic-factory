@@ -26,18 +26,20 @@ import {
 import { logger } from "../../core/logger.js";
 import { hostOs } from "../../core/os/index.js";
 import type { Os } from "../../core/os/types.js";
-import { loadConfigs, resolveLaunchTarget } from "../../kernel/config.js";
+import { loadLeaseConfigs, resolveLaunchTarget } from "../../kernel/config.js";
+import type { LeaseConfig } from "../../kernel/config/types.js";
 import { configuredSemaphoreLease } from "../../kernel/semaphore-leases.js";
 import { gateLeaseRequest } from "../../kernel/gate-lease-request.js";
 import { gateCpuShareFor } from "../../kernel/gates-cpus.js";
-import { GATE_CPUS_ENV } from "../../core/test-workers.js";
-import type { ConfigBundle } from "../../kernel/types.js";
+import {
+  DEFAULT_GATE_LEASE_WAIT_MS,
+  GATE_CPUS_ENV,
+} from "../../core/test-workers.js";
 import type { CliDeps, ParsedArgs } from "../dispatch/types.js";
 import { runCommandUnderLease, signalExitCode } from "./lease-run.js";
 
 export { LEASE_WAIT_TIMEOUT_EXIT_CODE };
 
-const DEFAULT_WAIT_MS = 300_000;
 /** An infra fault, as for a refused tests gate: the command ran unprotected. */
 const LEASE_LOST_EXIT_CODE = 126;
 const ABORT_SIGNALS: readonly NodeJS.Signals[] = [
@@ -74,7 +76,7 @@ function resolveScope(
 
 function lookupConfiguredSemaphore(
   name: string,
-  configs: ConfigBundle,
+  configs: LeaseConfig,
   repoRoot: string,
 ): LeaseSemaphoreRequest | undefined {
   return configuredSemaphoreLease(name, configs, repoRoot);
@@ -144,7 +146,7 @@ function leaseCpusEnv(
 }
 
 interface LoadedConfigs {
-  configs: ConfigBundle;
+  configs: LeaseConfig;
   repoRoot: string;
 }
 
@@ -154,7 +156,7 @@ function createConfigLoader(parsed: ParsedArgs): () => LoadedConfigs {
     if (loaded === undefined) {
       const target = resolveLaunchTarget(parsed.repo);
       loaded = {
-        configs: loadConfigs(target, { runConfigPath: parsed.runConfig }),
+        configs: loadLeaseConfigs(target, { runConfigPath: parsed.runConfig }),
         repoRoot: target.root,
       };
     }
@@ -180,8 +182,8 @@ function addGateSemaphores(
   parsed: ParsedArgs,
   loadOnce: () => LoadedConfigs,
   byKey: Map<string, LeaseSemaphoreRequest>,
-): LeaseResourceMinimum | undefined {
-  if (parsed.gate === undefined) return undefined;
+): { minimum?: LeaseResourceMinimum; waitMs?: number } {
+  if (parsed.gate === undefined) return {};
   const { configs, repoRoot } = loadOnce();
   const gate = gateLeaseRequest(configs, repoRoot, parsed.gate);
   if (gate === undefined) {
@@ -190,7 +192,10 @@ function addGateSemaphores(
   for (const request of gate.semaphores) {
     byKey.set(semaphoreKeyOf(request), request);
   }
-  return gate.minimum;
+  return {
+    ...(gate.minimum !== undefined ? { minimum: gate.minimum } : {}),
+    ...(gate.waitMs !== undefined ? { waitMs: gate.waitMs } : {}),
+  };
 }
 
 function addExplicitSemaphores(
@@ -231,10 +236,10 @@ function buildLeaseRequest(
   }
   const loadOnce = createConfigLoader(parsed);
   const byKey = new Map<string, LeaseSemaphoreRequest>();
-  const gateMinimum = addGateSemaphores(parsed, loadOnce, byKey);
+  const gateLease = addGateSemaphores(parsed, loadOnce, byKey);
   addExplicitSemaphores(specs, parsed, loadOnce, byKey);
 
-  const minimum: LeaseResourceMinimum = { ...(gateMinimum ?? {}) };
+  const minimum: LeaseResourceMinimum = { ...(gateLease.minimum ?? {}) };
   if (parsed.minCores !== undefined) minimum.cores = parsed.minCores;
   if (parsed.minMemoryMb !== undefined) minimum.memoryMb = parsed.minMemoryMb;
   if (parsed.minCpuPercent !== undefined) {
@@ -245,7 +250,8 @@ function buildLeaseRequest(
     semaphores: [...byKey.values()],
     ...(Object.keys(minimum).length > 0 ? { minimum } : {}),
     ...(parsed.priority !== undefined ? { priority: parsed.priority } : {}),
-    waitLimitMs: parsed.waitMs ?? DEFAULT_WAIT_MS,
+    waitLimitMs:
+      parsed.waitMs ?? gateLease.waitMs ?? DEFAULT_GATE_LEASE_WAIT_MS,
   };
 }
 

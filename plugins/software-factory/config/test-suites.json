@@ -372,6 +372,7 @@
         "test/kernel/worktree-registration.test.ts",
         "test/kernel/worktree-head-heal.test.ts",
         "test/kernel/lease-outcomes.test.ts",
+        "test/kernel/lease-run-limits.test.ts",
         "test/kernel/lease-waits.test.ts"
       ]
     },

@@ -8,6 +8,7 @@
 import { sameBackpressureRule } from "../core/semaphore-backpressure.js";
 import { Semaphores } from "../core/semaphores.js";
 import type { SemaphoreDeclaration } from "../core/semaphores-types.js";
+import type { LeaseConfig } from "./config/types.js";
 import type {
   ConfigLayer,
   MergedSemaphores,
@@ -18,7 +19,7 @@ import type { ConfigBundle } from "./types.js";
 
 /** The layers in precedence order: an earlier declaration owns a name. */
 function layers(
-  configs: ConfigBundle,
+  configs: LeaseConfig,
 ): [ConfigLayer, readonly SemaphoreDeclaration[] | undefined][] {
   return [
     ["repo", configs.repo?.semaphores],
@@ -28,7 +29,7 @@ function layers(
 }
 
 /** Every subscription string the run config names, on aliases and fallback tiers. */
-function subscriptionNames(configs: ConfigBundle): string[] {
+function subscriptionNames(configs: LeaseConfig): string[] {
   const names = new Set<string>();
   for (const alias of Object.values(configs.run?.aliases ?? {})) {
     if (alias.subscription !== undefined) names.add(alias.subscription);
@@ -55,7 +56,7 @@ export function tierSemaphoreCandidates(
  * One implicit max-1 semaphore per named subscription without an explicit declaration. An explicit declaration with the same name is the only override; there is no subscriptions table.
  */
 export function implicitSubscriptionSemaphores(
-  configs: ConfigBundle,
+  configs: LeaseConfig,
 ): SemaphoreDeclaration[] {
   const explicit = new Set(
     layers(configs).flatMap(([, list]) =>
@@ -110,7 +111,7 @@ function mergeBackpressureRules(
 }
 
 function appendImplicitDeclarations(
-  configs: ConfigBundle,
+  configs: LeaseConfig,
   declarations: SemaphoreDeclaration[],
 ): void {
   declarations.push(...implicitSubscriptionSemaphores(configs));
@@ -132,7 +133,7 @@ function appendImplicitDeclarations(
  * pre-flight refuses instead of letting one layer silently win. An explicit declaration with a subscription's name overrides its implicit semaphore.
  */
 export function mergeSemaphoreDeclarations(
-  configs: ConfigBundle,
+  configs: LeaseConfig,
 ): MergedSemaphores {
   const declarations: SemaphoreDeclaration[] = [];
   const byName = new Map<string, SemaphoreDeclaration>();
@@ -166,7 +167,7 @@ export const DEFAULT_SCRIPT_SEMAPHORE = "script";
 export const DEFAULT_SCRIPT_SEMAPHORE_MAX = 8;
 
 /** The semaphore name every script-only turn holds. */
-export function scriptSemaphoreName(configs: ConfigBundle): string {
+export function scriptSemaphoreName(configs: LeaseConfig): string {
   return configs.run?.limits?.scriptSemaphore ?? DEFAULT_SCRIPT_SEMAPHORE;
 }
 
