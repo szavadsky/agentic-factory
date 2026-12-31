@@ -153,8 +153,8 @@ watch it until the first turn dispatches.
   with every agent's outcome, goal-level agents, live and kept transcripts
   tailed backwards in growing chunks, metrics and iterations, delivery status,
   open concerns and steers; every list accepts field:text exact filters,
-  substring text and /regex/flags expressions matched per field. Assets are
-  vendored in the package's `vendor/` directory and served locally; no request
+  substring text and /regex/flags expressions matched per field. The Ant
+  Design UI is bundled into the package and served locally; no request
   leaves the host.
   `status.json` remains the machine-readable snapshot in `status --json`'s
   shape.

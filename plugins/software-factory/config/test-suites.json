@@ -432,6 +432,7 @@
         "test/dashboard/web-client.test.ts",
         "test/dashboard/web-pages-turns.test.ts",
         "test/dashboard/web-pages-work.test.ts",
+        "test/dashboard/web-pages-numbers.test.ts",
         "test/dashboard/web-task-detail.test.ts",
         "test/dashboard/web-render.test.ts",
         "test/kernel/delivery-status-milestone.test.ts",

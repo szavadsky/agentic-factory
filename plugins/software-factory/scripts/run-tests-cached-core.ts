@@ -31,7 +31,6 @@ const SHARED_INPUTS = [
   "config/**",
   "config/test-quarantine.json",
   "skills/**",
-  "vendor/**",
   "docs/**",
 ];
 

@@ -112,7 +112,10 @@ describe("packRelease", () => {
     expect(files).toContain("skills/run-factory/SKILL.md");
     expect(files).toContain("skills/prepare-goal/SKILL.md");
     expect(files).toContain("prompts/top/initial/implementer.md");
-    expect(files).toContain("vendor/pico.min.css");
+    expect(files.some((file) => file.startsWith("vendor/"))).toBe(false);
+    expect(
+      fs.readFileSync(path.join(packRoot, "public", "index.html"), "utf8"),
+    ).not.toContain("vendor/");
 
     expect(files.some((file) => file.startsWith("src/"))).toBe(false);
     expect(files.some((file) => file.startsWith("test/"))).toBe(false);
@@ -231,12 +234,29 @@ describe("packRelease", () => {
       expect(page.status).toBe(200);
       const html = await page.text();
       expect(html).toContain("Factory Dashboard");
-      const asset = html.match(/(?:href|src)=["'](\.[^"']+\.js)["']/)?.[1];
-      expect(asset).toBeTruthy();
-      const jsRes = await fetch(`${base}${(asset ?? "").replace(/^\./, "")}`, {
+      const assetRefs = [
+        ...new Set(
+          [...html.matchAll(/(?:href|src)=["']([^"']+)["']/g)]
+            .map((match) => match[1] ?? "")
+            .filter(
+              (ref) =>
+                ref !== "" &&
+                !ref.startsWith("#") &&
+                !ref.startsWith("//") &&
+                !/^[a-z][a-z0-9+.-]*:/i.test(ref),
+            ),
+        ),
+      ];
+      expect(assetRefs.length).toBeGreaterThan(0);
+      for (const ref of assetRefs) {
+        const assetUrl = new URL(ref, `${base}/`).toString();
+        const res = await fetch(assetUrl, { headers: { Cookie: cookie } });
+        expect(res.status).toBe(200);
+      }
+      const vendorRes = await fetch(`${base}/vendor/chart.umd.min.js`, {
         headers: { Cookie: cookie },
       });
-      expect(jsRes.status).toBe(200);
+      expect(vendorRes.status).toBe(404);
     } finally {
       child.kill();
       await child.exited;

@@ -163,7 +163,7 @@ describe("dashboard web rendering", () => {
         text: [
           "![remote diagram](https://example.com/x.png)",
           "",
-          "![local asset](/vendor/pico.min.css)",
+          "![local asset](/assets/sample.png)",
           "",
           "[builder docs](https://example.com/docs) and **bold**",
         ].join("\n"),
@@ -172,7 +172,7 @@ describe("dashboard web rendering", () => {
     expect(html).not.toContain("<img");
     expect(html).not.toContain('rel="preload"');
     expect(html).not.toContain("example.com/x.png");
-    expect(html).not.toContain("/vendor/pico.min.css");
+    expect(html).not.toContain("/assets/sample.png");
     expect(html).toContain("[image: remote diagram]");
     expect(html).toContain("[image: local asset]");
     expect(html).toContain("<strong>bold</strong>");

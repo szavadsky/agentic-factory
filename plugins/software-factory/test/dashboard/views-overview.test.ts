@@ -152,22 +152,32 @@ describe("dashboard views, assets and retirement", () => {
     expect(overview.stop.reason).toBe("iteration-limit");
   });
 
-  it("serves the SPA shell and local vendor assets without external requests", async () => {
+  it("serves the SPA shell and bundled assets, without external or vendor requests", async () => {
     const headers = { [DASHBOARD_TOKEN_HEADER]: running.token };
     const page = await fetch(`${running.base}/`, { headers });
     expect(page.status).toBe(200);
     const html = await page.text();
     expect(html).toContain('id="root"');
     expect(html).not.toMatch(/https?:\/\//);
+
+    const assetUrls = [...html.matchAll(/(?:src|href)="([^"]+)"/g)]
+      .map((match) => match[1])
+      .filter((url): url is string => url?.startsWith("./") === true)
+      .map((url) => `/${url.replace(/^\.\//, "")}`);
+    expect(assetUrls.length).toBeGreaterThanOrEqual(2);
+    for (const assetUrl of assetUrls) {
+      const asset = await fetch(`${running.base}${assetUrl}`, { headers });
+      expect(asset.status).toBe(200);
+    }
+
     const pico = await fetch(`${running.base}/vendor/pico.min.css`, {
       headers,
     });
-    expect(pico.status).toBe(200);
-    expect(pico.headers.get("content-type")).toContain("text/css");
+    expect(pico.status).toBe(404);
     const chart = await fetch(`${running.base}/vendor/chart.umd.min.js`, {
       headers,
     });
-    expect(chart.status).toBe(200);
+    expect(chart.status).toBe(404);
   });
 
   it("no longer writes the retired static dashboard page or its assets", async () => {
