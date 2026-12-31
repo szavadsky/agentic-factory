@@ -9,6 +9,7 @@ import { runAgentTurn } from "../../src/kernel/agent.js";
 import { boundaryTarget } from "../../src/kernel/flow-context.js";
 import { createAcpxStub } from "../harness/acpx-stub.js";
 import { leaseHoldNames } from "../helpers/lease-holds.js";
+import { scaledWaitMs } from "../helpers/host-latency.js";
 import { withLeaseDb } from "../helpers/lease-process.js";
 import { writeStubExecutable } from "../helpers/stub-exe.js";
 import { cleanupFlowRepo, makeRuntime, setupFlowRepo } from "./s2-helpers.js";
@@ -133,7 +134,7 @@ if (prompt) {
       HOME: process.env.HOME ?? ${JSON.stringify(dir)},
     },
     encoding: "utf8",
-    timeout: 8000,
+    timeout: ${scaledWaitMs(8_000)},
   });
   fs.writeFileSync(${JSON.stringify(wrapperResult)}, JSON.stringify({
     status: gate.status,
