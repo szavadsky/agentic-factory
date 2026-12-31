@@ -8,6 +8,7 @@ import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
 import { FakeHarness, fakeTurnResult } from "../../src/harness/fake/index.js";
+import { runBoundary } from "../../src/kernel/boundary.js";
 import { contextPackRelPath } from "../../src/kernel/context-pack.js";
 import { derive } from "../../src/kernel/derive.js";
 import { runFront } from "../../src/kernel/front.js";
@@ -17,11 +18,13 @@ import { PACK_PREP_STEP, runPackPreparer } from "../../src/kernel/pack-prep.js";
 import { PLAN_CHECK_STEP } from "../../src/kernel/plan-check.js";
 import { runPlanCheckRound } from "../../src/kernel/plan-check-round.js";
 import { goalPlan } from "../../src/kernel/plan-file.js";
+import { latestPlanReview } from "../../src/kernel/plan-review-latest.js";
 import {
   PLAN_REVIEW_STEP,
   runPlanReview,
 } from "../../src/kernel/plan-review.js";
 import { scriptMeta } from "../../src/kernel/record.js";
+import { writeIterationSummary } from "../../src/kernel/summary.js";
 import { parseTaskFile, renderTaskFile } from "../../src/kernel/tasks.js";
 import { cause } from "./helpers.js";
 import { FINDINGS, reviewed } from "./plan-review-fixtures.js";
@@ -301,6 +304,170 @@ describe("front outage", () => {
       expect(sleeps.length).toBeGreaterThanOrEqual(1);
       const fronts = await stepRecords(runtime, "front");
       expectOutageAttemptsThenDone(fronts);
+    } finally {
+      cleanupFlowRepo(repo);
+    }
+  });
+});
+
+describe("plan review all legs down", () => {
+  it("ends as not run, reaches the PM, and shows the step in the summary", async () => {
+    const planReviewer = {
+      harness: "fake",
+      model: "fake-plan-review",
+      fallbacks: [{ model: "fake-plan-review-b" }],
+    };
+    const { repo, goal } = setupFlowRepo({
+      aliases: { ...ALIASES, "plan-reviewer": planReviewer },
+      onInfra: "stop",
+    });
+    try {
+      const harness = new FakeHarness({ id: "fake" });
+      harness.script(
+        (req) =>
+          fakeTurnResult(req, {
+            stop: { kind: "infra", cause: "auth", details: "token outage" },
+          }),
+        { when: whenTurn({ step: PLAN_REVIEW_STEP }), fallback: true },
+      );
+      const runtime = await makeRuntime(repo, goal, { fake: harness });
+      const planPath = path.join(runtime.store.goalDir, "plan.md");
+      fs.writeFileSync(planPath, "# Plan\n\n- alpha\n", "utf8");
+      harness.script(
+        (req, ctx) => {
+          fs.appendFileSync(planPath, "\n## beta\n", "utf8");
+          ctx.writeOutcome(
+            outcome({ summary: "planned", decision: "continue" }),
+          );
+          return fakeTurnResult(req);
+        },
+        { when: whenTurn({ step: "architect" }) },
+      );
+      harness.script(
+        (req, ctx) => {
+          ctx.writeOutcome(outcome({ summary: "no tasks to file" }));
+          return fakeTurnResult(req);
+        },
+        { when: whenTurn({ step: "pm" }) },
+      );
+
+      const boundary = await runBoundary(runtime, { relaunch: false });
+
+      expect(boundary.decision).toBe("continue");
+      expect(boundary.stop).toBeUndefined();
+      const records = await runtime.store.listRecords();
+      expect(
+        records.some(
+          (record) => record.step === "pm" && record.actor === "agent",
+        ),
+      ).toBe(true);
+      expect(
+        harness.calls
+          .filter((call) => whenTurn({ step: PLAN_REVIEW_STEP })(call))
+          .map((call) => call.model.id),
+      ).toEqual(
+        expect.arrayContaining(["fake-plan-review", "fake-plan-review-b"]),
+      );
+      expect(latestPlanReview(records)?.notRun?.[0]).toContain("not run");
+      const state = derive(
+        await runtime.store.listTasks(),
+        records,
+        runtime.configs.process.flows,
+      );
+      await writeIterationSummary(runtime.store, {
+        iteration: boundary.iteration,
+        state,
+        records,
+        decision: boundary.decision,
+      });
+      const summary = fs.readFileSync(
+        path.join(runtime.store.goalDir, "iterations/1/summary.md"),
+        "utf8",
+      );
+      expect(summary).toContain("planreview: not run:");
+    } finally {
+      cleanupFlowRepo(repo);
+    }
+  });
+});
+
+describe("custom review step outage", () => {
+  it("records the step as not run, reaches the PM, and shows it in the summary", async () => {
+    const { repo, goal } = setupFlowRepo({
+      aliases: ALIASES,
+      onInfra: "stop",
+      process: {
+        architecture: {
+          flows: [
+            {
+              when: ["initial"],
+              steps: [
+                { id: "codereview", prompt: "review-code", alias: "reviewer" },
+                { id: "architect" },
+                { id: "planreview" },
+                { id: "pm" },
+              ],
+            },
+          ],
+        },
+      },
+    });
+    try {
+      const harness = new FakeHarness({ id: "fake" });
+      harness.script(
+        (req) =>
+          fakeTurnResult(req, {
+            stop: { kind: "infra", cause: "quota" },
+          }),
+        { when: whenTurn({ step: "codereview" }), fallback: true },
+      );
+      const runtime = await makeRuntime(repo, goal, { fake: harness });
+      const planPath = path.join(runtime.store.goalDir, "plan.md");
+      fs.writeFileSync(planPath, "# Plan\n\n- alpha\n", "utf8");
+      harness.script(
+        (req, ctx) => {
+          fs.appendFileSync(planPath, "\n## beta\n", "utf8");
+          ctx.writeOutcome(
+            outcome({ summary: "planned", decision: "continue" }),
+          );
+          return fakeTurnResult(req);
+        },
+        { when: whenTurn({ step: "architect" }) },
+      );
+      harness.script(
+        (req, ctx) => {
+          ctx.writeOutcome(outcome({ summary: "no tasks to file" }));
+          return fakeTurnResult(req);
+        },
+        { when: whenTurn({ step: "pm" }) },
+      );
+
+      const boundary = await runBoundary(runtime, { relaunch: false });
+
+      expect(boundary.decision).toBe("continue");
+      expect(boundary.stop).toBeUndefined();
+      const records = await runtime.store.listRecords();
+      expect(
+        records.some(
+          (record) => record.step === "pm" && record.actor === "agent",
+        ),
+      ).toBe(true);
+      const state = derive(
+        await runtime.store.listTasks(),
+        records,
+        runtime.configs.process.flows,
+      );
+      await writeIterationSummary(runtime.store, {
+        iteration: boundary.iteration,
+        state,
+        records,
+        decision: boundary.decision,
+      });
+      const summary = fs.readFileSync(
+        path.join(runtime.store.goalDir, "iterations/1/summary.md"),
+        "utf8",
+      );
+      expect(summary).toContain("codereview: not run:");
     } finally {
       cleanupFlowRepo(repo);
     }

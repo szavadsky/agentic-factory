@@ -111,7 +111,13 @@ function summarizePlanCheck(input: ContextPackInput): string {
 function summarizePlanReview(input: ContextPackInput): string {
   const review = input.planReview;
   if (!review) return "none";
-  return `iteration ${review.iteration}, ${review.technical.length} technical, ${review.planNotes.length} plan ${review.planNotes.length === 1 ? "note" : "notes"} (${plural(review.reviewers.length, "reviewer", "reviewers")}), numbered in that order`;
+  const notRun = (review.notRun ?? []).join("; ");
+  const hasFindings =
+    review.technical.length > 0 || review.planNotes.length > 0;
+  const base = `iteration ${review.iteration}, ${review.technical.length} technical, ${review.planNotes.length} plan ${review.planNotes.length === 1 ? "note" : "notes"} (${plural(review.reviewers.length, "reviewer", "reviewers")}), numbered in that order`;
+  if (notRun.length === 0) return base;
+  if (!hasFindings) return `iteration ${review.iteration}, ${notRun}`;
+  return `${base}; ${notRun}`;
 }
 
 function summarizePreviousWaste(input: ContextPackInput): string {

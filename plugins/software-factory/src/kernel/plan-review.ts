@@ -17,6 +17,8 @@ import {
   planReturnOutcomeSchema,
 } from "./outcome-schemas.js";
 import { outcomeExampleVar } from "./outcome-example.js";
+import { ownerOnlyFault, ownerOnlyFaultStop } from "./owner-only-faults.js";
+import { recordReviewNotRun } from "./review-not-run.js";
 import {
   classifyTurn,
   outageStopOf,
@@ -77,19 +79,6 @@ function planSet(runtime: KernelRuntime, target: PlanFile): PlanFile[] {
     plans.push(plan);
   }
   return plans;
-}
-
-/** The reviewers that delivered findings, and what they found. */
-async function recordMissing(
-  runtime: KernelRuntime,
-  iteration: number,
-  step: string,
-  cause: Cause,
-): Promise<void> {
-  await runtime.store.appendRecord(scriptMeta(iteration, step, { round: 1 }), {
-    ok: false,
-    cause,
-  });
 }
 
 /** The inputs of one plan-review round. */
@@ -200,6 +189,13 @@ async function runPlanReviewer(
     await restoreTurn(runtime, snapshot),
   );
   const c = classifyTurn(result);
+  const fault = ownerOnlyFault(runtime);
+  if (fault) {
+    return reviewerMissing(
+      makeCause("infra", `plan review by ${alias} stopped: ${fault.message}`),
+      ownerOnlyFaultStop(fault),
+    );
+  }
   const infra = outageStopOf(c);
   if (infra) {
     return reviewerMissing(
@@ -209,7 +205,6 @@ async function runPlanReviewer(
           infra.details ? `${infra.cause}: ${infra.details}` : infra.cause
         }`,
       ),
-      infra,
     );
   }
   const outcome = result.outcome;
@@ -231,13 +226,28 @@ async function runPlanReviewer(
   );
 }
 
+/** Records the causes of reviewers that did not deliver, as one not-run step. */
+async function recordReviewFailures(
+  runtime: KernelRuntime,
+  iteration: number,
+  failures: readonly Cause[],
+): Promise<void> {
+  if (failures.length === 0) return;
+  await recordReviewNotRun(
+    runtime,
+    iteration,
+    PLAN_REVIEW_STEP,
+    failures.map((cause) => cause.detail || cause.kind).join("; "),
+  );
+}
+
 /**
  * One read-only review turn per configured reviewer before the PM: fresh
  * session, goal checkout, writes discarded. Findings are advisory; a failed
- * reviewer is recorded and the round continues with the others, so one dead
- * model cannot hide another reviewer's findings or block the iteration. An
- * infrastructure outage ends the round at once and is returned with the
- * findings delivered so far, so the caller can retry it.
+ * reviewer is recorded as not run and the round continues with the others, so
+ * one dead model cannot hide another reviewer's findings or block the
+ * iteration. An outage or missing report marks that reviewer not run; only an
+ * owner-only fault stops the round.
  */
 export function runPlanReview(
   runtime: KernelRuntime,
@@ -253,6 +263,7 @@ async function runPlanReviewRound(
   const technical: PlanReviewFinding[] = [];
   const planNotes: PlanReviewFinding[] = [];
   const delivered: string[] = [];
+  const failures: Cause[] = [];
   reloadConfigsIfChanged(runtime);
   const snapshot = [...runtime.configs.process.architecture.reviewers];
   for (let i = 0; i < snapshot.length; i++) {
@@ -263,34 +274,21 @@ async function runPlanReviewRound(
     const alias = runtime.configs.process.architecture.reviewers[i];
     if (alias === undefined) continue;
     const review = await runPlanReviewer(runtime, opts, alias);
+    if (review.missing) failures.push(review.missing);
     if (review.infra) {
-      if (review.missing) {
-        await recordMissing(
-          runtime,
-          opts.iteration,
-          "plan-review-missing",
-          review.missing,
-        );
-      }
+      await recordReviewFailures(runtime, opts.iteration, failures);
       return {
         findings: delivered.length > 0 ? { technical, planNotes } : undefined,
         reviewers: delivered,
         infra: review.infra,
       };
     }
-    if (review.missing) {
-      await recordMissing(
-        runtime,
-        opts.iteration,
-        "plan-review-missing",
-        review.missing,
-      );
-      continue;
-    }
+    if (review.missing) continue;
     technical.push(...review.technical);
     planNotes.push(...review.planNotes);
     delivered.push(alias);
   }
+  await recordReviewFailures(runtime, opts.iteration, failures);
   return {
     findings: delivered.length > 0 ? { technical, planNotes } : undefined,
     reviewers: delivered,
@@ -462,28 +460,36 @@ async function runArchitectReturnTurn(
   );
   await discardForeignWrites(runtime, opts.iteration, snapshot, plan.rel);
   const c = classifyTurn(result);
+  const fault = ownerOnlyFault(runtime);
+  if (fault) {
+    await recordReviewNotRun(
+      runtime,
+      opts.iteration,
+      PLAN_RETURN_STEP,
+      fault.message,
+    );
+    return ownerOnlyFaultStop(fault);
+  }
   const stop = outageStopOf(c);
   if (stop) {
-    const cause = makeCause(
-      "infra",
+    await recordReviewNotRun(
+      runtime,
+      opts.iteration,
+      PLAN_RETURN_STEP,
       `architect return stopped on infrastructure: ${
         stop.details ? `${stop.cause}: ${stop.details}` : stop.cause
       }`,
     );
-    await recordMissing(runtime, opts.iteration, "plan-return-missing", cause);
-    return stop;
+    return undefined;
   }
   const outcome = result.outcome;
   if (outcome?.status === "done" && (outcome.planReviewMarks?.length ?? 0) > 0)
     return undefined;
-  await recordMissing(
+  await recordReviewNotRun(
     runtime,
     opts.iteration,
-    "plan-return-missing",
-    makeCause(
-      "invalid-outcome",
-      `architect return produced no marks: ${outcome?.summary ?? "no outcome"}`,
-    ),
+    PLAN_RETURN_STEP,
+    `architect return produced no marks: ${outcome?.summary ?? "no outcome"}`,
   );
   return undefined;
 }

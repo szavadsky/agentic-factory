@@ -233,6 +233,8 @@ export function appendPlanReview(
       .join(", ")}`,
     "- findings are numbered technical first, then plan notes",
   );
+  const notRun = review.notRun ?? [];
+  if (notRun.length > 0) lines.push(`- ${notRun.join("; ")}`);
   for (const finding of numberedPlanFindings(review))
     lines.push(formatPlanFinding(finding));
 }

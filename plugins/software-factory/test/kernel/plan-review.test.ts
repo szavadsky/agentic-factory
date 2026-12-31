@@ -244,7 +244,7 @@ function planReviewFindingsPart6() {
         summary: "invalid outcome",
       }) as Outcome,
     });
-    expect(latestPlanReview([older, failed])).toBeUndefined();
+    expect(latestPlanReview([older, failed])?.technical).toEqual([]);
   });
 }
 

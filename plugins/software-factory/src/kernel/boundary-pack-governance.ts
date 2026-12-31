@@ -157,5 +157,6 @@ async function planReviewWithKernel(
     reviewers: review?.reviewers ?? [],
     technical: [...(review?.technical ?? []), ...kernel],
     planNotes: review?.planNotes ?? [],
+    ...(review?.notRun ? { notRun: review.notRun } : {}),
   };
 }
