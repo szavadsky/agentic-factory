@@ -3,7 +3,6 @@
 import fs from "node:fs";
 import path from "node:path";
 import { parse as parseYaml } from "yaml";
-import type { GoalPaths } from "../types.js";
 import {
   goalNameOf,
   goalSegmentOf,
@@ -12,14 +11,9 @@ import {
 } from "./launch-folder.js";
 import type { LaunchFolderIdentity } from "./launch-folder-types.js";
 
-/** Directory holding one goal's launch folders under `.folders/<goal>/`. */
-export function goalLaunchFoldersDir(
-  paths: Pick<GoalPaths, "worktreeRoot" | "goalDir">,
-): string {
-  return path.join(
-    launchFoldersRoot(paths),
-    goalSegmentOf(goalNameOf(paths.goalDir)),
-  );
+/** Directory holding one goal's launch folders under `<root>/.folders/<goal>/`. */
+export function goalLaunchFoldersDir(root: string, goalDir: string): string {
+  return path.join(launchFoldersRoot(root), goalSegmentOf(goalNameOf(goalDir)));
 }
 
 function parseFolderIdentity(
@@ -64,20 +58,21 @@ function parseFolderIdentity(
  * this goal and hash back to the folder's own directory name.
  */
 export function listGoalLaunchFolders(
-  paths: Pick<GoalPaths, "worktreeRoot" | "goalDir">,
+  root: string,
+  goalDir: string,
 ): { folderPath: string; identity: LaunchFolderIdentity }[] {
-  const goal = goalNameOf(paths.goalDir);
-  const root = goalLaunchFoldersDir(paths);
+  const goal = goalNameOf(goalDir);
+  const goalFolders = goalLaunchFoldersDir(root, goalDir);
   let entries: fs.Dirent[];
   try {
-    entries = fs.readdirSync(root, { withFileTypes: true });
+    entries = fs.readdirSync(goalFolders, { withFileTypes: true });
   } catch {
     return [];
   }
   const found: { folderPath: string; identity: LaunchFolderIdentity }[] = [];
   for (const entry of entries) {
     if (!entry.isDirectory()) continue;
-    const folderPath = path.join(root, entry.name);
+    const folderPath = path.join(goalFolders, entry.name);
     let parsed: unknown;
     try {
       parsed = parseYaml(

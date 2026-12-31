@@ -139,12 +139,12 @@ function deliveredIngestionOutcome(
   if (!steps.has(record.step)) return undefined;
   const recordFile = runtime.store.records.file(record, "outcome.yaml");
   const stepDir = launchStepDir(
-    runtime.paths,
+    runtime.paths.goalCheckout,
     launchIdentityFor(runtime, record),
     record.step,
   );
   const file = deliveredOutcomeFile(
-    presentedOutcomePath(runtime, record.step, recordFile, stepDir),
+    presentedOutcomePath(runtime, recordFile, stepDir),
     recordFile,
   );
   try {

@@ -54,11 +54,12 @@ const ARCHITECT_VARS = {
 
 async function acceptanceFileFor(
   runtime: ReturnType<typeof runtimeFor>,
+  cwd: string,
   meta: { step: string; slug?: string; architect?: string },
 ): Promise<string> {
   const identity = launchIdentityFor(runtime, meta);
   return path.join(
-    launchFolderPath(runtime.paths, identity),
+    launchFolderPath(cwd, identity),
     "steps",
     meta.step,
     ACCEPTANCE_FILE,
@@ -140,7 +141,7 @@ describe("one step acceptance shared by kernel and factory validate", () => {
       `architect continued but ${planPath} is unchanged since the turn started; the deliverable is a plan edit or a stop decision`,
     );
 
-    const factsFile = await acceptanceFileFor(runtime, {
+    const factsFile = await acceptanceFileFor(runtime, root, {
       step: "architect",
     });
     const verdict = await acceptDelivery(
@@ -258,7 +259,9 @@ describe("one step acceptance shared by kernel and factory validate", () => {
       ),
     ).toBe(true);
 
-    const factsFile = await acceptanceFileFor(runtime, { step: "architect" });
+    const factsFile = await acceptanceFileFor(runtime, turn.root, {
+      step: "architect",
+    });
     const cli = await validateFile(deliveredPath, { acceptance: factsFile });
     expect(cli.findings).toEqual([]);
     expect(cli.advisories).toEqual(
@@ -307,7 +310,9 @@ describe("one step acceptance shared by kernel and factory validate", () => {
       "invocation schema: $.decision: missing required field",
     ]);
 
-    const factsFile = await acceptanceFileFor(runtime, { step: "architect" });
+    const factsFile = await acceptanceFileFor(runtime, turn.root, {
+      step: "architect",
+    });
     const verdict = await acceptDelivery(
       factsFile,
       fs.readFileSync(deliveredPath, "utf8"),
@@ -327,7 +332,7 @@ describe("one step acceptance shared by kernel and factory validate", () => {
     const { runtime } = turn;
     const planPath = path.join(runtime.paths.goalDir, "plan.md");
     writeFile(runtime.paths.goalDir, "plan.md", "# Plan\n");
-    const factsFile = await acceptanceFileFor(runtime, {
+    const factsFile = await acceptanceFileFor(runtime, turn.root, {
       step: "architect",
     });
     const { result, deliveredPath } = await architectTurn(
@@ -472,7 +477,9 @@ describe("PM turns judged from a launch folder's facts", () => {
     expect(result.record.repairFindings).toBeUndefined();
 
     const cli = await validateFile(deliveredPath, {
-      acceptance: await acceptanceFileFor(runtime, { step: "postaudit" }),
+      acceptance: await acceptanceFileFor(runtime, turn.root, {
+        step: "postaudit",
+      }),
     });
     expect(cli.findings).toEqual([]);
   });
