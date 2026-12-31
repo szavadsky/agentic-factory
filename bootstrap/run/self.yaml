@@ -138,10 +138,9 @@ worktreeRoot: ~/.local/share/factory/worktrees
 
 lsp: true
 
-# Slow/fast gate mode rotates per launch: each launch takes the entry after the
-# previous recorded one, so off, steer and separate are all exercised.
+# Every launch steers the slow tier so the tester runs it on the goal head.
 slowFastGate:
-  mode: [off, steer, separate]
+  mode: steer
 
 # One process-level sandbox wrapper for every child this run starts. Machine
 # paths are operator-specific, so the example stays commented: bind the
