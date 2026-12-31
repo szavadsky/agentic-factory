@@ -1,0 +1,173 @@
+{
+  "name": "happy-path-and-changes",
+  "description": "Linear implement-review flow with a QA change request, an unfinished orphan record mid-history, a repair turn, approval, and merge.",
+  "tasks": [
+    {
+      "slug": "alpha",
+      "title": "Alpha task",
+      "kind": "development",
+      "flow": "implement-review",
+      "deps": [],
+      "relatedIntentSlugs": [],
+      "revision": 0,
+      "source": "synthetic:happy-path-and-changes",
+      "body": ""
+    }
+  ],
+  "records": [
+    {
+      "seq": 1,
+      "iteration": 1,
+      "step": "branch",
+      "round": 1,
+      "actor": "script",
+      "ok": true,
+      "startedAt": "2026-01-01T00:00:00.000Z",
+      "endedAt": "2026-01-01T00:00:01.000Z"
+    },
+    {
+      "seq": 2,
+      "iteration": 1,
+      "step": "architect",
+      "round": 1,
+      "actor": "agent",
+      "stop": { "kind": "done" },
+      "outcome": { "decision": "continue", "summary": "plan ready" },
+      "startedAt": "2026-01-01T00:00:02.000Z",
+      "endedAt": "2026-01-01T00:00:05.000Z"
+    },
+    {
+      "seq": 3,
+      "iteration": 1,
+      "slug": "alpha",
+      "step": "implement",
+      "round": 1,
+      "actor": "agent",
+      "tree": "tree-a1",
+      "stop": { "kind": "done" },
+      "outcome": {
+        "ending": { "ending": "integrate" },
+        "summary": "initial implementation"
+      },
+      "startedAt": "2026-01-01T00:00:06.000Z",
+      "endedAt": "2026-01-01T00:00:10.000Z"
+    },
+    {
+      "seq": 4,
+      "iteration": 1,
+      "slug": "alpha",
+      "step": "checks",
+      "round": 1,
+      "actor": "script",
+      "ok": true,
+      "tree": "tree-a1",
+      "checks": [{ "name": "tests", "ok": true, "summary": "pass" }],
+      "startedAt": "2026-01-01T00:00:11.000Z",
+      "endedAt": "2026-01-01T00:00:12.000Z"
+    },
+    {
+      "seq": 5,
+      "iteration": 1,
+      "slug": "alpha",
+      "step": "qa",
+      "round": 1,
+      "actor": "agent",
+      "startedAt": "2026-01-01T00:00:13.000Z"
+    },
+    {
+      "seq": 6,
+      "iteration": 1,
+      "slug": "alpha",
+      "step": "qa",
+      "round": 1,
+      "actor": "agent",
+      "tree": "tree-a1",
+      "stop": { "kind": "done" },
+      "outcome": {
+        "ending": { "ending": "integrate" },
+        "qa": {
+          "verdict": "changes",
+          "findings": ["cover edge case"]
+        },
+        "summary": "missing edge-case test"
+      },
+      "startedAt": "2026-01-01T00:00:14.000Z",
+      "endedAt": "2026-01-01T00:00:18.000Z"
+    },
+    {
+      "seq": 7,
+      "iteration": 1,
+      "slug": "alpha",
+      "step": "implement",
+      "round": 2,
+      "actor": "agent",
+      "tree": "tree-a2",
+      "stop": { "kind": "done" },
+      "outcome": {
+        "ending": { "ending": "integrate" },
+        "summary": "added edge-case test"
+      },
+      "startedAt": "2026-01-01T00:00:19.000Z",
+      "endedAt": "2026-01-01T00:00:24.000Z"
+    },
+    {
+      "seq": 8,
+      "iteration": 1,
+      "slug": "alpha",
+      "step": "checks",
+      "round": 2,
+      "actor": "script",
+      "ok": true,
+      "tree": "tree-a2",
+      "checks": [{ "name": "tests", "ok": true, "summary": "pass" }],
+      "startedAt": "2026-01-01T00:00:25.000Z",
+      "endedAt": "2026-01-01T00:00:26.000Z"
+    },
+    {
+      "seq": 9,
+      "iteration": 1,
+      "slug": "alpha",
+      "step": "qa",
+      "round": 2,
+      "actor": "agent",
+      "tree": "tree-a2",
+      "stop": { "kind": "done" },
+      "outcome": {
+        "ending": { "ending": "integrate" },
+        "qa": { "verdict": "accept", "findings": [] },
+        "summary": "edge case covered"
+      },
+      "startedAt": "2026-01-01T00:00:27.000Z",
+      "endedAt": "2026-01-01T00:00:30.000Z"
+    },
+    {
+      "seq": 10,
+      "iteration": 1,
+      "slug": "alpha",
+      "step": "review",
+      "round": 2,
+      "actor": "agent",
+      "tree": "tree-a2",
+      "stop": { "kind": "done" },
+      "outcome": {
+        "ending": { "ending": "integrate" },
+        "verdict": "approve",
+        "summary": "looks good"
+      },
+      "startedAt": "2026-01-01T00:00:31.000Z",
+      "endedAt": "2026-01-01T00:00:34.000Z"
+    },
+    {
+      "seq": 11,
+      "iteration": 1,
+      "slug": "alpha",
+      "step": "merge",
+      "round": 2,
+      "actor": "script",
+      "ok": true,
+      "commit": "abc1234567890",
+      "startedAt": "2026-01-01T00:00:35.000Z",
+      "endedAt": "2026-01-01T00:00:36.000Z"
+    }
+  ]
+}

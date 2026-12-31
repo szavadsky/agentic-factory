@@ -1,0 +1,143 @@
+{
+  "name": "pending-signal-and-settler",
+  "description": "First charged red check raises a pending gates signal, stopped-task-settler grants a gate fix, repair clears checks, and acceptance plus merge land the task.",
+  "tasks": [
+    {
+      "slug": "beta",
+      "title": "Beta task",
+      "kind": "development",
+      "flow": "implement-review",
+      "deps": [],
+      "relatedIntentSlugs": [],
+      "revision": 0,
+      "source": "synthetic:pending-signal-and-settler",
+      "body": ""
+    }
+  ],
+  "records": [
+    {
+      "seq": 1,
+      "iteration": 1,
+      "slug": "beta",
+      "step": "implement",
+      "round": 1,
+      "actor": "agent",
+      "tree": "tree-b1",
+      "stop": { "kind": "done" },
+      "outcome": {
+        "ending": { "ending": "integrate" },
+        "summary": "first attempt"
+      },
+      "startedAt": "2026-01-01T01:00:00.000Z",
+      "endedAt": "2026-01-01T01:00:04.000Z"
+    },
+    {
+      "seq": 2,
+      "iteration": 1,
+      "slug": "beta",
+      "step": "checks",
+      "round": 1,
+      "actor": "script",
+      "ok": false,
+      "tree": "tree-b1",
+      "checks": [
+        { "name": "tests", "ok": false, "summary": "1 failure" }
+      ],
+      "cause": { "kind": "gates", "detail": "tests failed" },
+      "startedAt": "2026-01-01T01:00:05.000Z",
+      "endedAt": "2026-01-01T01:00:06.000Z"
+    },
+    {
+      "seq": 3,
+      "iteration": 1,
+      "slug": "beta",
+      "step": "stopped-task-settler",
+      "round": 1,
+      "actor": "agent",
+      "tree": "tree-b1",
+      "stop": { "kind": "done" },
+      "outcome": {
+        "ending": { "ending": "integrate" },
+        "verdict": "changes",
+        "summary": "grant a gate fix"
+      },
+      "startedAt": "2026-01-01T01:00:07.000Z",
+      "endedAt": "2026-01-01T01:00:10.000Z"
+    },
+    {
+      "seq": 4,
+      "iteration": 1,
+      "slug": "beta",
+      "step": "implement",
+      "round": 1,
+      "actor": "agent",
+      "tree": "tree-b2",
+      "stop": { "kind": "done" },
+      "outcome": {
+        "ending": { "ending": "integrate" },
+        "summary": "fixed gate failure"
+      },
+      "startedAt": "2026-01-01T01:00:11.000Z",
+      "endedAt": "2026-01-01T01:00:15.000Z"
+    },
+    {
+      "seq": 5,
+      "iteration": 1,
+      "slug": "beta",
+      "step": "checks",
+      "round": 1,
+      "actor": "script",
+      "ok": true,
+      "tree": "tree-b2",
+      "checks": [{ "name": "tests", "ok": true, "summary": "pass" }],
+      "startedAt": "2026-01-01T01:00:16.000Z",
+      "endedAt": "2026-01-01T01:00:17.000Z"
+    },
+    {
+      "seq": 6,
+      "iteration": 1,
+      "slug": "beta",
+      "step": "qa",
+      "round": 1,
+      "actor": "agent",
+      "tree": "tree-b2",
+      "stop": { "kind": "done" },
+      "outcome": {
+        "ending": { "ending": "integrate" },
+        "qa": { "verdict": "accept", "findings": [] },
+        "summary": "verified"
+      },
+      "startedAt": "2026-01-01T01:00:18.000Z",
+      "endedAt": "2026-01-01T01:00:21.000Z"
+    },
+    {
+      "seq": 7,
+      "iteration": 1,
+      "slug": "beta",
+      "step": "review",
+      "round": 1,
+      "actor": "agent",
+      "tree": "tree-b2",
+      "stop": { "kind": "done" },
+      "outcome": {
+        "ending": { "ending": "integrate" },
+        "verdict": "approve",
+        "summary": "approved"
+      },
+      "startedAt": "2026-01-01T01:00:22.000Z",
+      "endedAt": "2026-01-01T01:00:25.000Z"
+    },
+    {
+      "seq": 8,
+      "iteration": 1,
+      "slug": "beta",
+      "step": "merge",
+      "round": 1,
+      "actor": "script",
+      "ok": true,
+      "commit": "def1234567890",
+      "startedAt": "2026-01-01T01:00:26.000Z",
+      "endedAt": "2026-01-01T01:00:27.000Z"
+    }
+  ]
+}

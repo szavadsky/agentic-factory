@@ -941,6 +941,7 @@
         "test/scripts/lint-ratchet.test.ts",
         "test/scripts/plugin-manifest.test.ts",
         "test/scripts/real-names-gate.test.ts",
+        "test/scripts/replay-oracle.test.ts",
         "test/scripts/run-tests-cached-deadline.test.ts",
         "test/scripts/run-tests-flake-record.test.ts",
         "test/scripts/run-tests-timing-concerns.test.ts",
