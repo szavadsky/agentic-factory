@@ -12,6 +12,7 @@ import { CODE_MAP_FILE } from "../../src/kernel/ingestion.js";
 import { PACK_PREP_STEP } from "../../src/kernel/pack-prep.js";
 import { PLAN_CHECK_STEP } from "../../src/kernel/plan-check.js";
 import { PLAN_REVIEW_STEP } from "../../src/kernel/plan-review.js";
+import { STOPPED_TASK_SETTLER_STEP } from "../../src/kernel/pending-signal.js";
 import { goalDirOfOutcome } from "./helpers.js";
 
 const EMPTY = {
@@ -120,7 +121,8 @@ function background(
   handler: FakeTurnHandler,
 ): void {
   harness.script(handler, {
-    when: (req) => fakeTurnIdentity(req).step === step,
+    when: (req) =>
+      fakeTurnIdentity(req, STOPPED_TASK_SETTLER_STEP).step === step,
     fallback: true,
   });
 }
@@ -138,7 +140,7 @@ export function scriptKernelRoleFallbacks(harness: FakeHarness): void {
   background(harness, "digest", digestFallback);
   // The shipped ingestion sequence discovers gates and scouts a bigger goal
   // before the architect; tests focused on other turns still run those steps.
-  background(harness, "stopped-task-settler", decideFallback);
+  background(harness, STOPPED_TASK_SETTLER_STEP, decideFallback);
   background(harness, "infra", infraFallback);
   background(harness, "scout", scoutFallback);
   background(harness, "tester", testerFallback);
@@ -156,7 +158,10 @@ export function withKernelRoleFallbacks<T extends FakeHarness>(harness: T): T {
 /** The harness calls that did work other than the mandatory background turns. */
 export function workCalls(harness: FakeHarness) {
   return harness.calls.filter(
-    (call) => !BACKGROUND_STEPS.has(fakeTurnIdentity(call).step ?? ""),
+    (call) =>
+      !BACKGROUND_STEPS.has(
+        fakeTurnIdentity(call, STOPPED_TASK_SETTLER_STEP).step ?? "",
+      ),
   );
 }
 
