@@ -203,6 +203,11 @@ async function runModelAttempts<T>(
     previous = outcome;
     if (outcome.stop.kind !== "infra") return outcome;
 
+    if (outcome.unsettled) {
+      if (pool !== undefined) latchSeenQuota(outcome.stop, pool);
+      return outcome;
+    }
+
     const quotaWait = quotaRetryDelay(
       outcome.stop,
       policy,

@@ -20,7 +20,10 @@ import {
 import type { LockingProcess, Os, OsPrimitives, OsProcess } from "./types.js";
 
 const PS = "/bin/ps";
-const PS_ARGS = ["-axo", "pid=,ppid=,pgid=,stat="] as const;
+/** Pins `lstart` to one rendering: ps otherwise follows the caller's time zone and locale. */
+const PINNED_PS = "/usr/bin/env";
+const PINNED_PS_ARGS = ["TZ=UTC", "LC_ALL=C", PS] as const;
+const PS_ARGS = ["-axo", "pid=,ppid=,pgid=,stat=,lstart="] as const;
 const PS_START_ARGS = ["-o", "lstart=", "-p"] as const;
 const PS_STAT_ARGS = ["-o", "stat=", "-p"] as const;
 const PS_LINEAGE_ARGS = ["-o", "ppid=,command=", "-p"] as const;
@@ -31,20 +34,27 @@ const LSOF_ARGS = ["-a", "-d", "cwd", "-Fpn"] as const;
 const VM_STAT = "/usr/bin/vm_stat";
 const MEMORY_CACHE_MS = 1_000;
 
-/** One `pid ppid pgid` line per process; other lines are ignored. */
+/** `pid ppid pgid [stat [lstart]]`; `lstart` keeps its inner spacing. */
+const PS_ROW = /^\s*(\d+)\s+(\d+)\s+(\d+)(?:\s+(\S+)(?:\s+(\S.*?))?)?\s*$/;
+
+/** One process per row; other lines and exited processes are ignored. */
 function parsePs(text: string): OsProcess[] {
   const processes: OsProcess[] = [];
   for (const line of text.split("\n")) {
-    const fields = line.trim().split(/\s+/);
-    if (fields.length < 3) continue;
-    const pid = Number(fields[0]);
-    const ppid = Number(fields[1]);
-    const pgid = Number(fields[2]);
-    const state = fields[3];
+    const match = PS_ROW.exec(line);
+    if (match === null) continue;
+    const state = match[4];
     if (state?.startsWith("Z") || state?.startsWith("X")) continue;
-    if (!Number.isInteger(pid) || !Number.isInteger(ppid)) continue;
-    if (!Number.isInteger(pgid) || pid <= 0 || pgid <= 0) continue;
-    processes.push({ pid, ppid, pgid });
+    const pid = Number(match[1]);
+    const pgid = Number(match[3]);
+    if (pid <= 0 || pgid <= 0) continue;
+    const startToken = match[5];
+    processes.push({
+      pid,
+      ppid: Number(match[2]),
+      pgid,
+      ...(startToken === undefined ? {} : { startToken }),
+    });
   }
   return processes;
 }
@@ -168,7 +178,7 @@ function seamTable(primitives: OsPrimitives): Map<number, string> {
 function darwinProcessTable(primitives: OsPrimitives): OsProcess[] | undefined {
   let ps: string;
   try {
-    ps = primitives.exec(PS, PS_ARGS);
+    ps = primitives.exec(PINNED_PS, [...PINNED_PS_ARGS, ...PS_ARGS]);
   } catch {
     return undefined;
   }
@@ -219,16 +229,8 @@ export function darwinOs(primitives: OsPrimitives): Os {
     },
     processStartTime: (pid) => {
       try {
-        // The text is compared across processes: `ps` formats it in the
-        // caller's time zone and locale unless both are pinned.
         const start = primitives
-          .exec("/usr/bin/env", [
-            "TZ=UTC",
-            "LC_ALL=C",
-            PS,
-            ...PS_START_ARGS,
-            String(pid),
-          ])
+          .exec(PINNED_PS, [...PINNED_PS_ARGS, ...PS_START_ARGS, String(pid)])
           .trim();
         return start === "" ? undefined : start;
       } catch {

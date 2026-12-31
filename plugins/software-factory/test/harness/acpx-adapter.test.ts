@@ -401,7 +401,7 @@ describe("AcpxHarness", () => {
 });
 
 describe("AcpxHarness seam settlement", () => {
-  it("reports an unavailable process table as infra beside the turn's result", async () => {
+  it("keeps a finished turn's result when its seam cleanup stays unresolved, and logs what blocked it", async () => {
     const stub = createAcpxStub();
     const harness = new AcpxHarness({
       retention: "short",
@@ -416,16 +416,15 @@ describe("AcpxHarness seam settlement", () => {
     try {
       const cwd = path.dirname(stub.binary);
       const result = await harness.turn(request(cwd, "Say [[text:HELD]]"));
-      expect(result.stop).toMatchObject({ kind: "infra", cause: "crash" });
-      if (result.stop.kind !== "infra") throw new Error("expected infra");
-      expect(result.stop.details).toContain("seam cleanup did not settle");
+      expect(result.stop).toEqual({ kind: "done" });
+      expect(result.unsettled).toBe(true);
       expect(result.text).toBe("HELD");
       expect(result.session?.harness).toBe("agent-a");
       expect(
         warned.mock.calls.filter((call) =>
-          String(call[0]).includes("seam cleanup"),
+          String(call[0]).includes("process table unavailable"),
         ),
-      ).toHaveLength(0);
+      ).toHaveLength(1);
     } finally {
       processes.mockRestore();
       warned.mockRestore();

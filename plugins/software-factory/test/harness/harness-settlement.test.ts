@@ -1,6 +1,7 @@
 import { describe, expect, it, spyOn } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
+import { logger } from "../../src/core/logger.js";
 import { hostOs } from "../../src/core/os/index.js";
 import type { JobContainment, OsProcess } from "../../src/core/os/types.js";
 import { newSeamId, seamMarker } from "../../src/core/seam-marker.js";
@@ -190,7 +191,6 @@ setInterval(() => {}, 1000);
         });
         expect(result.code).toBeNull();
         expect(result.stderr).toContain("enroll boom");
-        expect(result.settlementError).toBeUndefined();
         expect(calls).toEqual(["terminate", "close"]);
       } finally {
         createJob.mockRestore();
@@ -200,9 +200,10 @@ setInterval(() => {}, 1000);
   );
 
   it.skipIf(process.platform !== "win32")(
-    "surfaces an owned seam's cleanup failure beside a failed launch",
+    "logs an owned seam's cleanup failure and keeps the failed launch's result",
     async () => {
       const dir = makeTmp("acpx-owned-seam-fail-");
+      const warned = spyOn(logger, "warn").mockImplementation(() => {});
       const calls: string[] = [];
       const job: JobContainment = {
         enrollProcess: () => {
@@ -233,9 +234,10 @@ setInterval(() => {}, 1000);
         });
         expect(result.code).toBeNull();
         expect(result.stderr).toContain("enroll boom");
-        expect(result.settlementError?.message).toContain("close boom");
+        expect(warned.mock.calls.flat().join("\n")).toContain("close boom");
         expect(calls).toEqual(["terminate", "close"]);
       } finally {
+        warned.mockRestore();
         createJob.mockRestore();
         disposeTree(dir);
       }

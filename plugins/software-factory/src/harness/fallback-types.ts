@@ -21,6 +21,8 @@ export interface AttemptOutput<T> {
   value: T;
   /** Calls made inside this one (a lost session retried de novo), recorded first. */
   attempts?: TurnAttempt[];
+  /** Cleanup stayed unresolved: no in-place retry may start beside what is left. */
+  unsettled?: boolean;
 }
 
 export interface FallbackResult<T> {

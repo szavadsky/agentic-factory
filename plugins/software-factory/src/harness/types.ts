@@ -326,6 +326,8 @@ export interface TurnRequest {
 
 export type TurnResult = {
   stop: Stop;
+  /** The turn's process cleanup stayed unresolved: a process of it may still run. */
+  unsettled?: boolean;
   text: string;
   usage: Usage;
   session?: SessionRef;

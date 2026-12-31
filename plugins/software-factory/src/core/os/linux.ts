@@ -200,6 +200,8 @@ function linuxProcessTable(primitives: OsPrimitives): OsProcess[] | undefined {
     if (fields === undefined) continue;
     if (fields.state === "Z" || fields.state === "X") continue;
     const process: OsProcess = { pid, ppid: fields.ppid, pgid: fields.pgid };
+    const startToken = statStartTime(stat);
+    if (startToken !== undefined) process.startToken = startToken;
     const cwd = processCwd(primitives, pid);
     if (cwd !== undefined) process.cwd = cwd;
     const seam = processSeam(primitives, pid);

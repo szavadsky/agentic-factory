@@ -385,7 +385,7 @@ export class PromptProcessRun {
     this.resolveSettled(result);
   }
 
-  /** Finishes a decided run, settling an owned seam first and attaching any cleanup failure. */
+  /** Finishes a decided run, settling an owned seam first. */
   private resolveSettled(result: PromptProcessResult): void {
     // A cancel or steer still running belongs to the seam: let it end first.
     const cancel = this.cancelStage;
@@ -401,10 +401,7 @@ export class PromptProcessRun {
       this.finish(result);
       return;
     }
-    void settleAcpxSeam(this.seam).then((failure) => {
-      if (failure !== undefined) result.settlementError = failure;
-      this.finish(result);
-    });
+    void settleAcpxSeam(this.seam).then(() => this.finish(result));
   }
 
   /** Resolves the run after its seam is settled; the turn owned the reap otherwise. */

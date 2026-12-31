@@ -9,6 +9,7 @@ import {
   reapSeamStrays,
   trackSeamGroup,
 } from "../../src/core/seam-processes.js";
+import { LaunchTakeoverUnresolvedError } from "../../src/core/seam-registry.js";
 import { makeTmp } from "../helpers/tmp.js";
 
 function marked(
@@ -153,6 +154,116 @@ describe("nested test sweep ownership", () => {
       release();
       fixture.restore();
       removeTreeSync(dir);
+    }
+  });
+});
+
+describe("seam row identity", () => {
+  it("proves groups by the identity their row carries while members keep exiting", async () => {
+    const seam = `${currentLaunchId()}:${newSeamId()}`;
+    // Every snapshot lists a member that is gone before anything else can be
+    // read about it, as when a process chain unwinds on a busy host.
+    let next = 700;
+    const processes = spyOn(hostOs(), "processes").mockImplementation(() => {
+      if (next >= 710) return [];
+      next += 1;
+      return [{ pid: next, ppid: 1, pgid: 700, startToken: `${next}`, seam }];
+    });
+    const startTime = spyOn(hostOs(), "processStartTime").mockReturnValue(
+      undefined,
+    );
+    const alive = spyOn(hostOs(), "isProcessAlive").mockReturnValue(false);
+    const killGroup = spyOn(hostOs(), "killGroup").mockImplementation(() => {});
+    try {
+      await endSeam({
+        seamId: newSeamId(),
+        pid: undefined,
+        roots: [],
+        abnormal: false,
+      });
+      expect(killGroup.mock.calls).toEqual([]);
+      // Settled only once no marked member was left.
+      expect(next).toBe(710);
+    } finally {
+      processes.mockRestore();
+      startTime.mockRestore();
+      alive.mockRestore();
+      killGroup.mockRestore();
+    }
+  });
+
+  it("leaves a takeover unresolved when a live member's identity cannot be read again", async () => {
+    const launchId = currentLaunchId();
+    const seam = `${launchId}:${newSeamId()}`;
+    const fixture = tableFixture([
+      { pid: 700, ppid: 1, pgid: 700, startToken: "700", seam },
+    ]);
+    const startTime = spyOn(hostOs(), "processStartTime").mockReturnValue(
+      undefined,
+    );
+    const alive = spyOn(hostOs(), "isProcessAlive").mockReturnValue(true);
+    try {
+      await expect(reapLaunchProcesses(launchId)).rejects.toThrow(
+        LaunchTakeoverUnresolvedError,
+      );
+      expect(fixture.kills).toEqual([]);
+    } finally {
+      startTime.mockRestore();
+      alive.mockRestore();
+      fixture.restore();
+    }
+  });
+
+  it("kills a marked member that joined its group after the captured one exited", async () => {
+    const fixture = tableFixture([
+      {
+        pid: 702,
+        ppid: 1,
+        pgid: 700,
+        startToken: "702",
+        seam: `${currentLaunchId()}:${newSeamId()}`,
+      },
+    ]);
+    const startTime = spyOn(hostOs(), "processStartTime").mockImplementation(
+      (pid) => `${pid}`,
+    );
+    try {
+      await endSeam({
+        seamId: newSeamId(),
+        pid: undefined,
+        roots: [],
+        captured: [{ pgid: 700, identity: { pid: 701, token: "701" } }],
+        abnormal: false,
+      });
+      expect(fixture.kills).toEqual([[700, "SIGTERM"]]);
+    } finally {
+      startTime.mockRestore();
+      fixture.restore();
+    }
+  });
+
+  it("does not signal a group whose number was reused after the snapshot read it", async () => {
+    const seam = `${currentLaunchId()}:${newSeamId()}`;
+    const fixture = tableFixture([
+      { pid: 700, ppid: 1, pgid: 700, startToken: "ours", seam },
+    ]);
+    const startTime = spyOn(hostOs(), "processStartTime").mockImplementation(
+      () => {
+        fixture.set([{ pid: 700, ppid: 1, pgid: 700, startToken: "theirs" }]);
+        return "theirs";
+      },
+    );
+    try {
+      await endSeam({
+        seamId: newSeamId(),
+        pid: undefined,
+        roots: [],
+        abnormal: false,
+      });
+      expect(fixture.kills).toEqual([]);
+    } finally {
+      startTime.mockRestore();
+      fixture.restore();
     }
   });
 });

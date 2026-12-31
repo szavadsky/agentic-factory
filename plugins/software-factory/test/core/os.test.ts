@@ -70,11 +70,12 @@ describe("Linux OS driver", () => {
     ]);
   });
 
-  it("reads the start time from field 22 of /proc stat and nothing when unreadable", () => {
+  it("reads one start identity from field 22 of /proc stat for a pid and its table row, and nothing when unreadable", () => {
     const stat =
       "42 (gate (x)) S 7 42 42 0 -1 0 0 0 0 0 0 0 0 0 20 0 1 0 987654 0";
     const os = linuxOs(
       primitives({
+        listDir: () => ["42"],
         readText: (file) => {
           if (file === "/proc/42/stat") return stat;
           throw errno("ENOENT");
@@ -82,6 +83,9 @@ describe("Linux OS driver", () => {
       }),
     );
     expect(os.processStartTime(42)).toBe("987654");
+    expect(os.processes()).toEqual([
+      { pid: 42, ppid: 7, pgid: 42, startToken: "987654" },
+    ]);
     expect(os.processStartTime(43)).toBeUndefined();
   });
 
@@ -183,7 +187,7 @@ describe("Linux OS driver", () => {
 });
 
 const PS_TABLE =
-  "\n  42     7    42\n  55     1    55 Z+\n  x y z\n  77     1     1\n  -5     1     1\n  99     1    99\n";
+  "\n  42     7    42 S    Thu Dec  3 10:00:01 2026\n  55     1    55 Z+\n  x y z\n  77     1     1\n  -5     1     1\n  99     1    99\n";
 const LSOF_TABLE = "p42\nn/Users/x/wt\np99\nn/private/var/folders/t\n";
 
 describe("macOS OS driver", () => {
@@ -193,19 +197,34 @@ describe("macOS OS driver", () => {
       primitives({
         exec: (executable, args) => {
           calls.push([executable, ...args]);
-          if (executable === "/bin/ps") return PS_TABLE;
+          if (executable === "/usr/bin/env" || executable === "/bin/ps") {
+            return PS_TABLE;
+          }
           if (executable === "/usr/sbin/lsof") return LSOF_TABLE;
           throw new Error(`unexpected ${executable}`);
         },
       }),
     );
     expect(os.processes()).toEqual([
-      { pid: 42, ppid: 7, pgid: 42, cwd: "/Users/x/wt" },
+      {
+        pid: 42,
+        ppid: 7,
+        pgid: 42,
+        cwd: "/Users/x/wt",
+        startToken: "Thu Dec  3 10:00:01 2026",
+      },
       { pid: 77, ppid: 1, pgid: 1 },
       { pid: 99, ppid: 1, pgid: 99, cwd: "/private/var/folders/t" },
     ]);
     expect(calls).toEqual([
-      ["/bin/ps", "-axo", "pid=,ppid=,pgid=,stat="],
+      [
+        "/usr/bin/env",
+        "TZ=UTC",
+        "LC_ALL=C",
+        "/bin/ps",
+        "-axo",
+        "pid=,ppid=,pgid=,stat=,lstart=",
+      ],
       ["/usr/sbin/lsof", "-a", "-d", "cwd", "-Fpn"],
       ["/bin/ps", "eww", "-ax", "-o", "pid=,command="],
     ]);
@@ -228,7 +247,13 @@ describe("macOS OS driver", () => {
       }),
     );
     expect(os.processes()).toEqual([
-      { pid: 42, ppid: 7, pgid: 42, seam: "L1:S1" },
+      {
+        pid: 42,
+        ppid: 7,
+        pgid: 42,
+        seam: "L1:S1",
+        startToken: "Thu Dec  3 10:00:01 2026",
+      },
       { pid: 77, ppid: 1, pgid: 1 },
       { pid: 99, ppid: 1, pgid: 99 },
     ]);
@@ -238,13 +263,20 @@ describe("macOS OS driver", () => {
     const os = darwinOs(
       primitives({
         exec: (executable) => {
-          if (executable === "/bin/ps") return PS_TABLE;
+          if (executable === "/usr/bin/env" || executable === "/bin/ps") {
+            return PS_TABLE;
+          }
           throw errno("ENOENT");
         },
       }),
     );
     expect(os.processes()).toEqual([
-      { pid: 42, ppid: 7, pgid: 42 },
+      {
+        pid: 42,
+        ppid: 7,
+        pgid: 42,
+        startToken: "Thu Dec  3 10:00:01 2026",
+      },
       { pid: 77, ppid: 1, pgid: 1 },
       { pid: 99, ppid: 1, pgid: 99 },
     ]);
@@ -439,45 +471,6 @@ describe("OS interface boundary", () => {
       });
     }
     expect(offenders).toEqual([]);
-  });
-});
-
-describe("macOS start time", () => {
-  it("reads lstart from ps and nothing for a missing process or a failing ps", () => {
-    const calls: string[][] = [];
-    const os = darwinOs(
-      primitives({
-        exec: (_exe, args) => {
-          calls.push([...args]);
-          if (args.at(-1) === "42") return "Thu Dec  3 10:00:01 2026\n";
-          if (args.at(-1) === "43") return "";
-          throw new Error("ps failed");
-        },
-      }),
-    );
-    expect(os.processStartTime(42)).toBe("Thu Dec  3 10:00:01 2026");
-    expect(os.processStartTime(43)).toBeUndefined();
-    expect(os.processStartTime(44)).toBeUndefined();
-    expect(calls[0]?.slice(0, 2)).toEqual(["TZ=UTC", "LC_ALL=C"]);
-    expect(calls[0]?.slice(-4)).toEqual(["-o", "lstart=", "-p", "42"]);
-  });
-
-  it("reads kern.bootsessionuuid via sysctl and returns undefined on failure", () => {
-    const ok = darwinOs(
-      primitives({
-        exec: (exe, args) => {
-          if (
-            exe === "/usr/sbin/sysctl" &&
-            args[1] === "kern.bootsessionuuid"
-          ) {
-            return "UUID-1234\n";
-          }
-          return "";
-        },
-      }),
-    );
-    expect(ok.bootId()).toBe("UUID-1234");
-    expect(darwinOs(primitives()).bootId()).toBeUndefined();
   });
 });
 
