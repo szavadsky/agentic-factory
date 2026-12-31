@@ -1,5 +1,5 @@
 {
-  "lockfileHash": "2b8ab1dec1d0aa5a46b7feb3dd4f9c2a019e5cb3543ec6bed284b7e64945fd13",
+  "lockfileHash": "5b1ff5fedd5fdfbf0269a82db53dd0dbf7e2500f2ebde15be3a5e7fc5bd22227",
   "packages": {
     "@agentclientprotocol/claude-agent-acp@0.120.1": {
       "name": "@agentclientprotocol/claude-agent-acp",

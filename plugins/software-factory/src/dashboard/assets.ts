@@ -9,7 +9,6 @@
 import fs from "node:fs";
 import path from "node:path";
 import { packageRoot } from "../core/package-root.js";
-import { applySecurityHeaders } from "./access.js";
 import type { DashboardAssetStore } from "./types.js";
 
 const DEFAULT_PUBLIC_DIR = path.join(packageRoot, "public");
@@ -72,7 +71,6 @@ function makeAssetResponse(
   if (assetPath === "index.html") {
     headers.set("Cache-Control", "no-store");
   }
-  applySecurityHeaders(headers);
   return new Response(new Uint8Array(body), { status: 200, headers });
 }
 

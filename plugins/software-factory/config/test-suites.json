@@ -419,6 +419,7 @@
         "test/kernel/dashboard-triage.test.ts",
         "test/dashboard/redirect-git.test.ts",
         "test/dashboard/redirect.test.ts",
+        "test/dashboard/routing.test.ts",
         "test/dashboard/server.test.ts",
         "test/dashboard/server-startup.test.ts",
         "test/dashboard/search.test.ts",

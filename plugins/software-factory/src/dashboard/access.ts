@@ -154,7 +154,6 @@ export function refusalResponse(
   const localPage = path.join(goalDir, redirectRelPath);
   const advice = `Access denied. Open the local redirect page in the goal folder: ${localPage}`;
   const headers = new Headers();
-  applySecurityHeaders(headers);
   const accept = request.headers.get("accept") ?? "";
   if (accept.includes("text/html")) {
     headers.set("Content-Type", "text/html; charset=utf-8");
@@ -185,7 +184,6 @@ export function refusalResponse(
 /** Refusal sent when a state-changing request fails the same-origin check. */
 export function originRefusalResponse(): Response {
   const headers = new Headers();
-  applySecurityHeaders(headers);
   headers.set("Content-Type", "application/json; charset=utf-8");
   return new Response(
     JSON.stringify({
