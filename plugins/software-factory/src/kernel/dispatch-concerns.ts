@@ -207,7 +207,12 @@ function triggerStanding(
   hold?: ActiveHolds,
 ): { ids: Set<string>; fast: boolean; canFill: boolean } | undefined {
   const judged = new Set(state.holds.map((hold) => hold.steer));
-  const unmarked = concernsToJudge(records, judged, tasks);
+  const unmarked = concernsToJudge(
+    records,
+    judged,
+    tasks,
+    state.runtime.configs.process.flows,
+  );
   const debts = debtsToJudge(records, judged, tasks);
   const ids = new Set([
     ...unmarked.map((concern) => concern.id),

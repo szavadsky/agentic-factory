@@ -682,6 +682,8 @@
         "test/kernel/repro-e4.test.ts",
         "test/kernel/repro-e6-boundary-blocked.test.ts",
         "test/kernel/repro-e7-infra-timeout.test.ts",
+        "test/kernel/reviewer-first-dispatch.test.ts",
+        "test/kernel/reviewer-first.test.ts",
         "test/kernel/scale-fixture.test.ts",
         "test/kernel/scenario1.test.ts",
         "test/kernel/scenario10.test.ts",
