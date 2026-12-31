@@ -102,7 +102,7 @@ describe("acpx no-session retry", () => {
       basePromptFiles(),
     );
     try {
-      const folder = expectedFolder(runtime, IMPLEMENT_META);
+      const folder = expectedFolder(runtime, repo.dir, IMPLEMENT_META);
       const timeouts = { responseMs: 0, noProgressMs: 10_000, abortMs: 30_000 };
       const first = await harness.turn({
         model: { id: "fake-host/lamp-mini-free" },

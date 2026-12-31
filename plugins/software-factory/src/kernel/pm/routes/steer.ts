@@ -103,7 +103,7 @@ async function runSteerLadder(
     (steer) => pmScopeKey(steerScopeOf(runtime, steer)) === pmScopeKey(scope),
     runtime.prompts,
     (steer) => {
-      refreshPmClaim(runtime, scope, claim.all());
+      refreshPmClaim(runtime, opts.cwd, scope, claim.all());
       opts.onClaim?.(steer);
     },
   );

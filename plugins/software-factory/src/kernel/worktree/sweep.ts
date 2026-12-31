@@ -372,6 +372,7 @@ async function sweepSingleRepo(
   state: SweepState,
   branchPrefix: string,
   scratch: ScratchSet,
+  skipSlugs: ReadonlySet<string>,
 ): Promise<string[]> {
   const root = canonicalPath(paths.repoRoot);
   const checkout = canonicalPath(paths.goalCheckout);
@@ -379,16 +380,13 @@ async function sweepSingleRepo(
   for (const entry of await listWorktrees(paths.repoRoot)) {
     const resolved = canonicalPath(entry.path);
     if (isProtected(resolved, root, checkout)) continue;
-    if (isScratch(entry, resolved, scratch)) {
-      if (await tryRemoveWorktree(runtime, repo, paths.repoRoot, resolved)) {
-        removed.push(resolved);
-      }
-      continue;
+    const isScratchEntry = isScratch(entry, resolved, scratch);
+    const slug = isScratchEntry ? undefined : taskSlug(entry, branchPrefix);
+    if (!isScratchEntry) {
+      if (slug === undefined || skipSlugs.has(slug)) continue;
+      const status = state.tasks[slug]?.status;
+      if (status === undefined || !TERMINAL.has(status)) continue;
     }
-    const slug = taskSlug(entry, branchPrefix);
-    if (slug === undefined) continue;
-    const status = state.tasks[slug]?.status;
-    if (status === undefined || !TERMINAL.has(status)) continue;
     if (
       await tryRemoveWorktree(runtime, repo, paths.repoRoot, resolved, slug)
     ) {
@@ -407,6 +405,7 @@ async function sweepBackendWorktrees(
   runtime: SweepRuntime,
   state: SweepState,
   seam: TaskTreeSeam,
+  skipSlugs: ReadonlySet<string>,
 ): Promise<string[]> {
   const removed: string[] = [];
   for (const [index, paths] of runtime.repoPaths.entries()) {
@@ -421,6 +420,7 @@ async function sweepBackendWorktrees(
     );
   }
   for (const tree of await seam.backend.listTaskTrees(seam.ctx)) {
+    if (skipSlugs.has(tree.slug)) continue;
     const status = state.tasks[tree.slug]?.status;
     if (status === undefined || !TERMINAL.has(status)) continue;
     try {
@@ -435,39 +435,25 @@ async function sweepBackendWorktrees(
 }
 
 /**
- * Sweeps this goal's disposable worktrees wherever git has them registered, in
- * every repo of the project: task worktrees of merged, finished or cancelled
- * tasks, the manifest-only merge scratch, and (once the goal is not active)
- * each repo's baseline and tester scratch. Also reclaims retired launch
- * folders: terminal tasks with no open turn, and goal-level roles once the goal
- * is done. Parked and unmerged tasks keep their worktrees and folders, and
- * another goal's worktree or folder is never ours to remove. Returns the
- * absolute worktree paths removed.
+ * Sweeps this goal's disposable worktrees and retired launch folders across
+ * every repo: terminal tasks, merge scratch, and (once inactive) baseline and
+ * tester scratch. Parked/unmerged tasks and other goals stay.
  */
 export async function sweepWorktrees(runtime: SweepRuntime): Promise<string[]> {
   const state = await deriveSweepState(runtime);
+  const { failedSlugs } = reclaimLaunchFolders(runtime, state);
   const seam = taskTreeSeam(runtime);
-  const removed: string[] = [];
   if (seam) {
-    removed.push(...(await sweepBackendWorktrees(runtime, state, seam)));
-  } else {
-    const branchPrefix = `refs/heads/${taskBranchPrefix(runtime)}`;
-    for (const [index, paths] of runtime.repoPaths.entries()) {
-      const repo = runtime.repos[index] ?? runtime.repo;
-      const scratch = scratchSetFor(runtime, index, paths, state);
-      removed.push(
-        ...(await sweepSingleRepo(
-          runtime,
-          repo,
-          paths,
-          state,
-          branchPrefix,
-          scratch,
-        )),
-      );
-    }
+    return sweepBackendWorktrees(runtime, state, seam, failedSlugs);
   }
-  reclaimLaunchFolders(runtime, state);
+  const branchPrefix = `refs/heads/${taskBranchPrefix(runtime)}`;
+  const removed: string[] = [];
+  for (const [index, paths] of runtime.repoPaths.entries()) {
+    const repo = runtime.repos[index] ?? runtime.repo;
+    const scratch = scratchSetFor(runtime, index, paths, state);
+    const args = [runtime, repo, paths, state, branchPrefix, scratch] as const;
+    removed.push(...(await sweepSingleRepo(...args, failedSlugs)));
+  }
   return removed;
 }
 

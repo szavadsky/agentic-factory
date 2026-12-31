@@ -14,6 +14,13 @@ import {
 import { writeTextSync } from "../../core/atomic-write.js";
 import { isENOENT } from "../../core/fs.js";
 import { removeTreeSync, renameSyncWithRetry } from "../../core/fs-retry.js";
+import {
+  appendExcludeLine,
+  isGitIgnored,
+  isGitTracked,
+  resolveGitExclude,
+} from "../../core/git/exclude.js";
+import { LAUNCH_FOLDERS_DIR } from "./launch-folder.js";
 
 const PREPARE_LOCK = ".prepare.lock";
 const CORRUPT_LOCK_GRACE_MS = 5_000;
@@ -171,4 +178,28 @@ export function removeFolderSync(folderPath: string): boolean {
     throw error;
   }
   return true;
+}
+
+/**
+ * Ensures `LAUNCH_FOLDERS_DIR` under `cwd` is excluded from git via the repo's
+ * shared `.git/info/exclude` so `git status`, commits and `git clean -fd` never
+ * see it. Outside a git work tree (e.g. a multi-repo parent directory or plain
+ * directory), this is a no-op.
+ */
+export async function ensureLaunchFoldersExcluded(cwd: string): Promise<void> {
+  if (!fs.existsSync(cwd)) return;
+  const entry = await resolveGitExclude(cwd, LAUNCH_FOLDERS_DIR);
+  if (!entry) return;
+  if (await isGitTracked(cwd, LAUNCH_FOLDERS_DIR)) {
+    throw new Error(
+      `${LAUNCH_FOLDERS_DIR} under ${cwd} is tracked in git; untrack it so launch folders are never committed`,
+    );
+  }
+  if (await isGitIgnored(cwd, LAUNCH_FOLDERS_DIR)) return;
+  await appendExcludeLine(entry.excludeFile, entry.line);
+  if (!(await isGitIgnored(cwd, LAUNCH_FOLDERS_DIR))) {
+    throw new Error(
+      `${LAUNCH_FOLDERS_DIR} under ${cwd} is not ignored by git (check .gitignore for a negation rule)`,
+    );
+  }
 }
