@@ -274,6 +274,7 @@
         "test/kernel/derive-merge-disposition.test.ts",
         "test/kernel/gate-alone.test.ts",
         "test/kernel/gate-adjudication.test.ts",
+        "test/kernel/repair-per-failure.test.ts",
         "test/kernel/gate-cleanup-ledger.test.ts",
         "test/kernel/gate-cleanup-result.test.ts",
         "test/kernel/gate-command.test.ts",

@@ -2,8 +2,11 @@ import fs from "node:fs";
 import path from "node:path";
 import type { CheckResult } from "../core/checks/types.js";
 import type { HostPlatform } from "../core/os/types.js";
-import { openCicdRepair, skipAndOpenRepair } from "./cicd-repair.js";
-import type { CicdRepairEvidence } from "./cicd-repair-types.js";
+import { openCicdRepair } from "./cicd-repair.js";
+import type {
+  CicdRepairEvidence,
+  CicdRepairFailure,
+} from "./cicd-repair-types.js";
 import { namedTestFiles, worktreeTestFiles } from "./dev-cicd-test-files.js";
 import { devCicdGateCatalog, testsGateFrom } from "./dev-cicd-gates.js";
 import {
@@ -193,6 +196,24 @@ export function customPipelineBody(
   return result;
 }
 
+function pipelineRepairFailures(
+  identities: readonly GateFailureIdentity[],
+  tests?: readonly string[],
+): CicdRepairFailure[] {
+  return identities.map((identity) => {
+    const label =
+      typeof identity.label === "string" ? identity.label : undefined;
+    return {
+      gate: identity.gate,
+      ...(label !== undefined &&
+      (tests?.includes(label) || /\.test\.[cm]?[jt]sx?$/.test(label))
+        ? { test: label }
+        : {}),
+      fingerprint: identity.fingerprint,
+    };
+  });
+}
+
 function pipelineRepairEvidence(
   runtime: KernelRuntime,
   iteration: number,
@@ -269,13 +290,15 @@ export async function settleDevPipelineLedger(
     opts,
   );
   if (body.skipTests && body.skipTests.length > 0) {
-    const repair = await skipAndOpenRepair(
-      runtime,
-      concern,
-      body.skipTests,
-      concern.summary,
+    const repair = await openCicdRepair(runtime, {
+      concernSeq: concern.concernSeq,
+      kind: concern.kind,
+      cause: concern.summary,
+      tests: body.skipTests,
+      skipTests: body.skipTests,
       evidence,
-    );
+      failures: pipelineRepairFailures(body.routedIdentities, body.skipTests),
+    });
     if (body.routedIdentities.length > 0) {
       await commitGateLedgerRoutes(
         runtime.store,
@@ -296,6 +319,7 @@ export async function settleDevPipelineLedger(
       kind: concern.kind,
       cause: concern.summary,
       evidence,
+      failures: pipelineRepairFailures(body.routedIdentities),
     });
     if (body.routedIdentities.length > 0) {
       await commitGateLedgerRoutes(
