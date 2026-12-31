@@ -4,7 +4,7 @@ import path from "node:path";
 import { isAncestor } from "../../core/git/commit.js";
 import { git } from "../../core/git/exec.js";
 import { makeCause } from "../cause.js";
-import { bySeq } from "../record.js";
+import { bySeq } from "../record-time.js";
 import type {
   KernelRuntime,
   RecordEnd,

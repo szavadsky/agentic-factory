@@ -22,11 +22,7 @@ import { derive } from "../../src/kernel/derive.js";
 import { runDispatch } from "../../src/kernel/dispatch.js";
 import { gateLeaseRequest } from "../../src/kernel/gate-lease-request.js";
 import { GateLeaseWaitError } from "../../src/kernel/gate-lease-wait-error.js";
-import {
-  isInfraCheck,
-  runDeclaredGate,
-  runGates,
-} from "../../src/kernel/gates.js";
+import { runDeclaredGate, runGates } from "../../src/kernel/gates.js";
 import { gateCpuShare, gateCpusEnv } from "../../src/kernel/gates-cpus.js";
 import { taskLeasePriority } from "../../src/kernel/next.js";
 import type {
@@ -34,7 +30,6 @@ import type {
   GateConfig,
   KernelRuntime,
 } from "../../src/kernel/types.js";
-import { noBound } from "../helpers/consult-bound.js";
 import { waitFor, withLeaseDb } from "../helpers/lease-process.js";
 import { makeTmp } from "../helpers/tmp.js";
 import { task } from "./helpers.js";
@@ -47,6 +42,7 @@ import {
 } from "./s2-helpers.js";
 import { oneStepFlow } from "./semaphores-helpers.js";
 import { outcome } from "./test-env.js";
+import { isInfraCheck } from "../../src/kernel/gate-predicates.js";
 
 function makeConfigs(
   gates: GateConfig[],
@@ -434,7 +430,7 @@ describe("gate lease requests", () => {
         task("probe", { type: "fact-finder", order: 4 }),
       );
       await withLeaseDb(path.join(outDir, "leases.sqlite"), () =>
-        runDispatch(runtime, { ...noBound, iteration: 1 }),
+        runDispatch(runtime, { iteration: 1 }),
       );
       const turnExpected = taskLeasePriority(
         {

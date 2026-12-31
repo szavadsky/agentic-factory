@@ -10,22 +10,30 @@ import path from "node:path";
 import {
   FakeHarness,
   type FakeTurnHandler,
+  fakeTurnIdentity,
   fakeTurnResult,
 } from "../../src/harness/fake/index.js";
+import { runBoundary } from "../../src/kernel/boundary.js";
 import { makeCause } from "../../src/kernel/cause.js";
+import { hierarchySchema } from "../../src/kernel/config/flow-schema.js";
+import { parseLayerTolerant } from "../../src/kernel/config/load.js";
+import { limitsSchema } from "../../src/kernel/config/run-schema.js";
 import { runDispatch } from "../../src/kernel/dispatch.js";
 import { drainAllows } from "../../src/kernel/dispatch-admit.js";
 import type { DispatchState } from "../../src/kernel/dispatch-types.js";
+import { recordedEpicDrains } from "../../src/kernel/epic-drain-roster.js";
+import type { Finding } from "../../src/kernel/findings.js";
 import { postSteer } from "../../src/kernel/mailbox.js";
 import { PLAN_CHECK_STEP } from "../../src/kernel/plan-check.js";
-import { appendPark } from "../../src/kernel/record.js";
+import { appendPark, scriptMeta } from "../../src/kernel/record.js";
 import { LiveSteerSessions } from "../../src/kernel/sessions.js";
 import type { Cause, KernelRuntime } from "../../src/kernel/types.js";
-import { noBound } from "../helpers/consult-bound.js";
+import { outcomeSchema } from "../../src/kernel/types/outcome.js";
 import { causeText, deriveState, task } from "./helpers.js";
 import { promptWithFolder } from "./launch-folder-helpers.js";
 import {
   cleanupFlowRepo,
+  DEFAULT_ALIASES,
   makeRuntime,
   setupFlowRepo,
   whenTurn,
@@ -49,7 +57,7 @@ function drainState(overrides: {
 }): DispatchState {
   return {
     runtime: {} as KernelRuntime,
-    opts: { ...noBound },
+    opts: {},
     iteration: 1,
     taskTurnsStarted: 0,
     planCheckFindings: [],
@@ -59,9 +67,6 @@ function drainState(overrides: {
     infraConsultedSlugs: new Set(),
     cancelled: false,
     drain: overrides.drain,
-    epicDrains: new Map(),
-    epicConsultsInFlight: new Set(),
-    boundarySteers: new Set(),
     seenSteers: new Set(),
     holds: [],
     liveSteers: new LiveSteerSessions(),
@@ -147,7 +152,6 @@ async function urgentGoalSteer(
     return {
       ctx,
       dispatched: await runDispatch(ctx.runtime, {
-        ...noBound,
         iteration: 1,
       }),
     };
@@ -202,7 +206,7 @@ async function waveEndUrgentSteer(
   );
   return {
     ctx,
-    dispatched: await runDispatch(ctx.runtime, { ...noBound, iteration: 2 }),
+    dispatched: await runDispatch(ctx.runtime, { iteration: 2 }),
   };
 }
 
@@ -275,4 +279,191 @@ describe("urgent steer goal drain without the epic option", () => {
       }
     },
   );
+
+  it("lets a running epic B task finish on an urgent steer for A, starts nothing else, runs status-only checker once, then opens the consult", async () => {
+    const { repo, goal } = setupFlowRepo({
+      aliases: DEFAULT_ALIASES,
+      process: DEPTH_TWO,
+    });
+    const harness = new FakeHarness({ id: "fake" });
+    const runtime = await makeRuntime(repo, goal, { fake: harness });
+    writeTwoEpicGoal(runtime);
+    try {
+      await writeTask(runtime, task("beta.build", { epic: "beta" }));
+      await writeTask(
+        runtime,
+        task("beta.later", { epic: "beta", deps: ["beta.build"] }),
+      );
+      harness.script(
+        implementer("beta.build.txt", async () => {
+          await writeTask(runtime, task("alpha.later", { epic: "alpha" }));
+          await postSteer(runtime.store, "s1", URGENT_ALPHA);
+        }),
+        { when: whenTurn({ slug: "beta.build", step: "implement" }) },
+      );
+      harness.script(implementer("task.txt"), {
+        when: whenTurn({ step: "implement" }),
+        fallback: true,
+      });
+      harness.script(approver(), {
+        when: whenTurn({ step: "review" }),
+        fallback: true,
+      });
+      const callOrder: string[] = [];
+      harness.script(
+        (req, ctx) => {
+          callOrder.push(PLAN_CHECK_STEP);
+          ctx.writeOutcome(
+            outcome({
+              summary: "status reported once",
+              planCheck: {
+                verdict: "progress",
+                evidence: [],
+                followUps: [
+                  {
+                    kind: "amend",
+                    slug: "alpha.later",
+                    reason: "must not run before forced consult",
+                  },
+                ],
+              },
+            }),
+          );
+          return fakeTurnResult(req);
+        },
+        { when: whenTurn({ step: PLAN_CHECK_STEP }) },
+      );
+      harness.script(
+        (req, ctx) => {
+          callOrder.push("architect");
+          ctx.writeOutcome(
+            outcome({
+              summary: "consult opened for urgent steer",
+              decision: "done",
+              steerAnswers: [{ steer: "s1", answer: "noted" }],
+            }),
+          );
+          return fakeTurnResult(req);
+        },
+        { when: whenTurn({ step: "architect" }) },
+      );
+      harness.script(
+        (req, ctx) => {
+          callOrder.push("subarchitect");
+          ctx.writeOutcome(
+            outcome({ summary: "epic report", decision: "done" }),
+          );
+          return fakeTurnResult(req);
+        },
+        { when: whenTurn({ step: "subarchitect" }) },
+      );
+
+      const dispatched = await runDispatch(runtime, { iteration: 1 });
+      expect(dispatched.reason).toBe("drained");
+      expect(causeText(dispatched.cause!)).toBe("steer: s1 marked urgent");
+
+      const afterDispatch = await deriveState(runtime);
+      expect(afterDispatch.tasks["beta.build"]!.status).toBe("merged");
+      expect(afterDispatch.tasks["alpha.later"]!.status).toBe("ready");
+      expect(afterDispatch.tasks["beta.later"]!.status).toBe("ready");
+      expect(
+        harness.calls.filter((call) => {
+          const id = fakeTurnIdentity(call);
+          return id.slug === "alpha.later" || id.slug === "beta.later";
+        }),
+      ).toHaveLength(0);
+
+      const recordsAfterDispatch = await runtime.store.listRecords();
+      expect(
+        recordsAfterDispatch.filter((record) => record.step === "epic-drains"),
+      ).toHaveLength(0);
+      expect(
+        recordsAfterDispatch.filter(
+          (record) => record.drainedEpics !== undefined,
+        ),
+      ).toHaveLength(0);
+
+      callOrder.length = 0;
+      const boundary = await runBoundary(runtime, {
+        iteration: 2,
+        relaunch: false,
+      });
+      expect(boundary.decision).toBe("done");
+      expect(callOrder.filter((step) => step === PLAN_CHECK_STEP)).toEqual([
+        PLAN_CHECK_STEP,
+      ]);
+      expect(callOrder[0]).toBe(PLAN_CHECK_STEP);
+      expect(callOrder.indexOf("architect")).toBeGreaterThan(0);
+    } finally {
+      cleanupFlowRepo(repo);
+    }
+  });
+});
+
+describe("retired epic-drain fields remain readable", () => {
+  it("loads configs carrying the retired option and limit, stripping both with warnings", () => {
+    const findings: Finding[] = [];
+    const warnings: Finding[] = [];
+    const parsed = parseLayerTolerant(
+      hierarchySchema,
+      {
+        depth: 2,
+        allowParallelArchitectFlows: true,
+        subarchitect: {
+          prompt: "subarchitect",
+          repairPrompt: "architect-repair",
+        },
+      },
+      "process.yaml",
+      findings,
+      warnings,
+    );
+    expect(parsed).toBeDefined();
+    expect(parsed?.depth).toBe(2);
+    expect(parsed).not.toHaveProperty("allowParallelArchitectFlows");
+    expect(findings).toEqual([]);
+    expect(warnings.map((w) => w.key)).toEqual(["allowParallelArchitectFlows"]);
+
+    const findings2: Finding[] = [];
+    const warnings2: Finding[] = [];
+    const limits = parseLayerTolerant(
+      limitsSchema,
+      { iterations: 1, planCheckRounds: 2, epicConsults: 3 },
+      "run.yaml",
+      findings2,
+      warnings2,
+    );
+    expect(limits).toBeDefined();
+    expect(limits).not.toHaveProperty("epicConsults");
+    expect(findings2).toEqual([]);
+    expect(warnings2.map((w) => w.key)).toEqual(["epicConsults"]);
+  });
+
+  it("reads historical epic-drains records and accepts the outcome epicConsults field", async () => {
+    const { repo, goal } = setupFlowRepo({ process: DEPTH_TWO });
+    const runtime = await makeRuntime(repo, goal, {
+      fake: new FakeHarness({ id: "fake" }),
+    });
+    try {
+      await runtime.store.appendRecord(scriptMeta(1, "epic-drains"), {
+        ok: true,
+        drainedEpics: [
+          { epic: "alpha", cause: makeCause("steer", "s1 marked urgent") },
+        ],
+      });
+      const records = await runtime.store.listRecords();
+      expect(recordedEpicDrains(records, 1)).toEqual([
+        { epic: "alpha", cause: makeCause("steer", "s1 marked urgent") },
+      ]);
+      const parsed = outcomeSchema.parse(
+        outcome({
+          summary: "selects epics to consult",
+          epicConsults: ["alpha"],
+        }),
+      );
+      expect(parsed.epicConsults).toEqual(["alpha"]);
+    } finally {
+      cleanupFlowRepo(repo);
+    }
+  });
 });

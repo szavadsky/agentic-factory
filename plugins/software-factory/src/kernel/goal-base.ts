@@ -1,10 +1,24 @@
 /** Current-checkout origin resolution and tracking for the goal branch. */
 
+import fs from "node:fs";
 import path from "node:path";
 import { git } from "../core/git/exec.js";
 import { writeTextAtomic } from "../core/atomic-write.js";
 import { readText } from "../core/records/io.js";
-import { resolveBaseCommit } from "./baseline-recheck.js";
+export async function resolveBaseCommit(
+  repoRoot: string,
+  baseBranch: string,
+): Promise<string | undefined> {
+  if (!fs.existsSync(repoRoot)) return undefined;
+  const res = await git(
+    repoRoot,
+    ["rev-parse", "--verify", "--quiet", `refs/heads/${baseBranch}`],
+    {
+      allowFail: true,
+    },
+  );
+  return res.code === 0 ? res.stdout.trim() : undefined;
+}
 
 interface CurrentCheckout {
   /** Named branch currently checked out, or undefined on a detached HEAD. */

@@ -36,7 +36,7 @@ import {
 import { applyOutcomeRaises } from "./concern-raises.js";
 import { dispositionLeavesOpen, markAddressed } from "./concern-state.js";
 import { epicByTask } from "./context-pack/debt.js";
-import { isCleanupUnresolved } from "./gate-evidence.js";
+import { isCleanupUnresolved } from "./gate-predicates.js";
 import { applyAgreedDismissals, reviewDismissals } from "./review-pushback.js";
 import { TESTER_STEP } from "./tester-types.js";
 import type {

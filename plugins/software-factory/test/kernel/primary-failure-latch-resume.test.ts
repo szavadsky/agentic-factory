@@ -7,7 +7,6 @@ import { runAgentTurn } from "../../src/kernel/agent.js";
 import { runDispatch } from "../../src/kernel/dispatch.js";
 import { resolveTurn } from "../../src/kernel/flow-context.js";
 import type { KernelRuntime } from "../../src/kernel/types.js";
-import { noBound } from "../helpers/consult-bound.js";
 import { task } from "./helpers.js";
 import {
   approveReview,
@@ -91,7 +90,7 @@ async function resumedRoundSameLaunchKeepsSessionHarness(): Promise<void> {
 
     const runtime = await makeRuntime(repo, goal, { a, b });
     await writeTask(runtime, task("alpha", { scope: ["alpha.txt"] }));
-    const res1 = await runDispatch(runtime, { ...noBound, iteration: 1 });
+    const res1 = await runDispatch(runtime, { iteration: 1 });
     expect(res1.reason).toBe("cancelled");
     const implR1 = (await runtime.store.listRecords()).find(
       (r) =>
@@ -148,7 +147,7 @@ async function resumedRoundSameLaunchKeepsSessionHarness(): Promise<void> {
     approveReview(b);
 
     await writeTask(runtime, task("zz-fresh", { scope: ["zz-fresh.txt"] }));
-    const res2 = await runDispatch(runtime, { ...noBound, iteration: 2 });
+    const res2 = await runDispatch(runtime, { iteration: 2 });
     expect(res2.reason).toBe("boundary");
 
     const records = await runtime.store.listRecords();
@@ -207,7 +206,7 @@ async function resumedRoundAcrossFreshLaunch(): Promise<void> {
     );
     const runtime1 = await makeRuntime(repo, goal, { a: a1, b: b1 });
     await writeTask(runtime1, task("alpha", { scope: ["alpha.txt"] }));
-    const res1 = await runDispatch(runtime1, { ...noBound, iteration: 1 });
+    const res1 = await runDispatch(runtime1, { iteration: 1 });
     expect(res1.reason).toBe("cancelled");
     const records1 = await runtime1.store.listRecords();
     const implR1 = records1.find(
@@ -237,7 +236,7 @@ async function resumedRoundAcrossFreshLaunch(): Promise<void> {
       b: b2,
     });
     await writeTask(runtime2, task("beta", { scope: ["beta.txt"] }));
-    const res2 = await runDispatch(runtime2, { ...noBound, iteration: 2 });
+    const res2 = await runDispatch(runtime2, { iteration: 2 });
     expect(res2.reason).toBe("boundary");
 
     const records2 = await runtime2.store.listRecords();

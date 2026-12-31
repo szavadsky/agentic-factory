@@ -3,15 +3,12 @@
 import { logger } from "../../core/logger.js";
 import { reportSlow } from "../../core/progress.js";
 import { checkBase } from "../baseline.js";
-import {
-  beginPendingBaseCheck,
-  resolveBaseCommit,
-} from "../baseline-recheck.js";
+import { beginPendingBaseCheck } from "../baseline-recheck.js";
 import type { BaselineResult } from "../baseline-types.js";
 import { repositoryId } from "../config/paths.js";
 import { configFilePaths, repoTarget, resolveRoots } from "../config.js";
 import type { Finding } from "../findings.js";
-import { resolveGoalFollowTarget } from "../goal-base.js";
+import { resolveBaseCommit, resolveGoalFollowTarget } from "../goal-base.js";
 import type { ArtifactStore, ConfigBundle, GoalPaths } from "../types.js";
 import { ensureSiblingGoalCheckouts } from "../worktree/sibling-checkout.js";
 import { PreflightError } from "./checks.js";

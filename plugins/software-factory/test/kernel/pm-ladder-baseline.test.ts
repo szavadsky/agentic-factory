@@ -12,7 +12,6 @@ import { runDispatch } from "../../src/kernel/dispatch.js";
 import { runGoal } from "../../src/kernel/launch.js";
 import { parseTaskFile, renderTaskFile } from "../../src/kernel/tasks.js";
 import type { KernelRuntime, StepRecord } from "../../src/kernel/types.js";
-import { noBound } from "../helpers/consult-bound.js";
 import { testPriceSource } from "../helpers/price-source.js";
 import {
   cleanup,
@@ -276,7 +275,7 @@ function registerStallPMZeroMergeStallInTheRunningIterationPart1(): void {
         });
         scriptAlpha2Continuation(harness);
 
-        const result = await runDispatch(runtime, { ...noBound, iteration: 1 });
+        const result = await runDispatch(runtime, { iteration: 1 });
         expect(result.reason).toBe("boundary");
 
         const records = await runtime.store.listRecords();
@@ -324,7 +323,7 @@ function registerStallPMZeroMergeStallInTheRunningIterationPart2(): void {
         runtime,
       );
 
-      const result = await runDispatch(runtime, { ...noBound, iteration: 1 });
+      const result = await runDispatch(runtime, { iteration: 1 });
       expect(result.reason).toBe("boundary");
       expect(pmCalls(harness)).toBe(1);
       const files = await runtime.store.listDir("tasks");

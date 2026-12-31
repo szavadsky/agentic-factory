@@ -178,14 +178,6 @@ export function isSlowFastDimension(dim: RotationDimension): boolean {
   );
 }
 
-function isAllowParallelDimension(dim: RotationDimension): boolean {
-  return (
-    dim.location.includes("allowParallelArchitectFlows") ||
-    /allow[-_]?parallel/i.test(dim.id) ||
-    /ParallelArchitectFlows/i.test(dim.slug)
-  );
-}
-
 function isRepoModeDimension(dim: RotationDimension): boolean {
   return (
     dim.location === "--repo" ||
@@ -210,15 +202,6 @@ function resolveProcessDimension(
     return {
       current: "kernel-rotated (no per-launch value)",
       detail: `source: kernel iteration parity${parityList} in architecture.flows`,
-    };
-  }
-  if (isAllowParallelDimension(dim)) {
-    const current = configs.process.hierarchy?.allowParallelArchitectFlows
-      ? "on"
-      : "off";
-    return {
-      current,
-      detail: `held fixed at ${current} (process layer; render never writes it)`,
     };
   }
   if (dim.hold === "fixed" && dim.values.length === 1 && dim.values[0]) {

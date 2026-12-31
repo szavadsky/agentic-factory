@@ -7,7 +7,7 @@ import {
   CICD_REPAIR_TYPE,
 } from "../../src/kernel/cicd-repair-types.js";
 import { derive } from "../../src/kernel/derive.js";
-import { namedTestFiles } from "../../src/kernel/dev-cicd-flaky.js";
+import { namedTestFiles } from "../../src/kernel/dev-cicd-test-files.js";
 import { DEV_PIPELINE_STEP } from "../../src/kernel/dev-cicd-types.js";
 import { next } from "../../src/kernel/next.js";
 import { devPipelineOutcomeSchema } from "../../src/kernel/types/outcome.js";

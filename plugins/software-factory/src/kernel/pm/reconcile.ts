@@ -13,6 +13,7 @@ import { appendCancel, scriptMeta } from "../record.js";
 import { relatedIntentFindings } from "../task-intent-slugs.js";
 import { milestoneFindings } from "../task-milestones.js";
 import {
+  isFrozenStatus,
   parseTaskFile,
   TaskFileError,
   taskStatuses,
@@ -22,7 +23,6 @@ import type {
   KernelRuntime,
   State,
   TaskFile,
-  TaskStatus,
   TaskTypeDefinition,
 } from "../types.js";
 import { reclaimTaskTree } from "../worktree.js";
@@ -145,11 +145,6 @@ function parseTasks(
     }
   }
   return { tasks, findings, findingSlugs };
-}
-
-/** The frozen set: reconcile restores these and the PM may not edit them. */
-export function isFrozenStatus(status: TaskStatus | "new"): boolean {
-  return status === "merged" || status === "finished";
 }
 
 function frozenSlugs(state: State): string[] {

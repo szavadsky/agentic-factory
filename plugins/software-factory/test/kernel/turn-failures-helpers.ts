@@ -5,7 +5,6 @@ import { FakeHarness, fakeTurnResult } from "../../src/harness/fake/index.js";
 import type { TurnResult } from "../../src/harness/types.js";
 import { derive } from "../../src/kernel/derive.js";
 import { runDispatch } from "../../src/kernel/dispatch.js";
-import { noBound } from "../helpers/consult-bound.js";
 import { causeText, task } from "./helpers.js";
 import {
   makeRuntime,
@@ -60,7 +59,7 @@ export async function recordsThrowingTaskAsInfraCrashPart1(
   await writeTask(runtime, task("a", { scope: ["a.txt"] }));
   await writeTask(runtime, task("b", { scope: ["b.txt"] }));
 
-  const result = await runDispatch(runtime, { ...noBound, iteration: 1 });
+  const result = await runDispatch(runtime, { iteration: 1 });
   expect(result.reason).toBe("infra");
   expect(causeText(result.cause)).toContain("a: crash: simulated kill in a");
   const records = await runtime.store.listRecords();

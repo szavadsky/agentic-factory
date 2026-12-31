@@ -8,9 +8,9 @@ import {
   YAML_LSP_BINARY,
   yamlLspLauncher,
 } from "../artifact-lsp.js";
-import { resolveBaseCommit } from "../baseline-recheck.js";
+import { resolveBaseCommit } from "../goal-base.js";
 import { terminalFactFromRecords } from "../derive-task-facts.js";
-import { TERMINAL } from "../worktree/sweep.js";
+import { TERMINAL } from "../worktree/reclaim-state.js";
 import { processFilePath, type configFilePaths } from "../config.js";
 import type { Finding } from "../findings.js";
 import { outcomeSchemaFor, outcomeSchemaNames } from "../outcome-schemas.js";

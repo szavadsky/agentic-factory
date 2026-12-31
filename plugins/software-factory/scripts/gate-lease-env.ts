@@ -1,5 +1,6 @@
 /** Admission wait limit, refusal record and holder naming shared by test runners. */
 import { DEFAULT_GATE_LEASE_WAIT_MS } from "../src/core/test-workers.js";
+import { MACHINE_LEASE_SCOPE } from "../src/core/lease-store-queue.js";
 import { formatWaitReasons } from "../src/core/lease-resources.js";
 import type { LeaseWaitTimeoutError } from "../src/core/lease-store.js";
 import type {
@@ -46,17 +47,29 @@ export function testsGateHeartbeatMs(
   return Number.isFinite(ms) && ms > 0 ? ms : undefined;
 }
 
-/** Holder lines naming the live leases holding any of `semaphoreNames`. */
+function holderScope(scope?: string): string {
+  return scope || MACHINE_LEASE_SCOPE;
+}
+
+function holderLabel(semaphore: { scope?: string; name: string }): string {
+  return `${holderScope(semaphore.scope)}:${semaphore.name}`;
+}
+
+function holderKey(semaphore: { scope?: string; name: string }): string {
+  return JSON.stringify([holderScope(semaphore.scope), semaphore.name]);
+}
+
+/** Holder lines naming the live leases holding any of `semaphores`. */
 export function gateLeaseHolders(
   status: LeaseStoreStatus,
-  semaphoreNames: readonly string[],
+  semaphores: readonly { scope?: string; name: string }[],
 ): string[] {
-  const names = new Set(semaphoreNames);
+  const wanted = new Set(semaphores.map(holderKey));
   const lines: string[] = [];
   for (const hold of status.holds) {
     const held = hold.semaphores
-      .filter((sem) => names.has(sem.name))
-      .map((sem) => sem.name);
+      .filter((sem) => wanted.has(holderKey(sem)))
+      .map(holderLabel);
     if (held.length === 0) continue;
     lines.push(
       `${held.join(", ")} held by pid ${hold.ownerPid} (lease ${hold.id})`,
@@ -75,16 +88,12 @@ export function gateLeaseTimeoutDetail(error: LeaseWaitTimeoutError): {
   waitingFor: readonly LeaseWaitReason[];
 } {
   const waitingFor = error.waitingFor ?? [];
-  const semaphoreNames = [
-    ...new Set(
-      waitingFor
-        .filter((reason) => reason.kind === "semaphore")
-        .map((reason) => reason.name),
-    ),
-  ];
+  const wantedSemaphores = waitingFor
+    .filter((reason) => reason.kind === "semaphore")
+    .map((reason) => ({ scope: reason.scope, name: reason.name }));
   const holders =
-    semaphoreNames.length > 0
-      ? gateLeaseHolders(error.status, semaphoreNames)
+    wantedSemaphores.length > 0
+      ? gateLeaseHolders(error.status, wantedSemaphores)
       : [];
   const reasonText = waitingFor.length > 0 ? formatWaitReasons(waitingFor) : "";
   const detail =

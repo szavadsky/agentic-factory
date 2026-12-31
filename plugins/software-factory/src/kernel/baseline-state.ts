@@ -10,14 +10,16 @@ import {
   gateFailureIdentities,
   gateSignatureKey,
   gateSignatures,
+} from "./gates.js";
+import {
   isAdvisoryCheck,
   isCleanupUnresolved,
   isIncompleteGateEvidence,
   isInfraCheck,
   isStaleGateCheck,
   UNIDENTIFIED_GATE_FAILURE,
-} from "./gates.js";
-import { findingDetails } from "./gates-normalise.js";
+  findingDetails,
+} from "./gate-predicates.js";
 import {
   ledgerCheckIdentities,
   ledgerPreexistingKey,
@@ -25,7 +27,7 @@ import {
 import type { CheckResult } from "../core/checks/types.js";
 import type { GateConfig, StepRecord } from "./types.js";
 import { TESTER_STEP } from "./tester-types.js";
-import { recordDirName } from "./store/folder-records.js";
+import { recordDirName } from "./store/record-identity.js";
 
 export const BASELINE_INFRA_STEP = "baseline-infra";
 

@@ -10,7 +10,7 @@ import {
   PLAN_RETURN_STEP,
   runArchitectReturn,
 } from "../../src/kernel/plan-review.js";
-import { causeText, task } from "./helpers.js";
+import { task } from "./helpers.js";
 import { folderOf } from "./launch-folder-helpers.js";
 import { FINDINGS } from "./plan-review-fixtures.js";
 import {
@@ -24,9 +24,9 @@ import {
 import { outcome } from "./test-env.js";
 
 describe("kernel step role schemas", () => {
-  it("asks a step with no schema to repair a misspelt field, naming it", async () => {
+  it("accepts a misspelt extra field with a note while keeping the offered schema strict", async () => {
     // No `schema` on a development producer step: the shared base alone, so the
-    // kernel must not require the `changeSummary` it would refuse.
+    // kernel must not require the `changeSummary` it would drop.
     const { repo, goal } = setupFlowRepo({
       process: {
         flows: {
@@ -58,23 +58,69 @@ describe("kernel step role schemas", () => {
         ctx.writeOutcome(outcome({ concern: [{ text: "lost" }] }));
         return fakeTurnResult(req);
       });
-      harness.script((req, ctx) => {
-        ctx.writeOutcome(outcome());
-        return fakeTurnResult(req);
-      });
       await runTaskSteps(runtime, alpha, ["implement"]);
       expect(offered).toMatchObject({ additionalProperties: false });
+      expect(harness.calls).toHaveLength(1);
       const record = (await runtime.store.listRecords()).find(
         (r) => r.step === "implement" && r.actor === "agent",
       );
-      expect(record?.repairFindings?.join("\n")).toContain('"concern"');
+      expect(record?.repairFindings).toBeUndefined();
+      expect(record?.advisories).toEqual([
+        "invocation schema: $.concern: unexpected field",
+        "invocation schema: $.forward: unexpected field",
+      ]);
+      expect(record?.outcome).not.toHaveProperty("concern");
       expect(record?.outcome?.status).toBe("done");
     } finally {
       cleanupFlowRepo(repo);
     }
   });
 
-  it("refuses a live planreturn outcome carrying a cross-role field", async () => {
+  it("still asks for repair when an extra field accompanies a wrong or missing known field", async () => {
+    const { repo, goal } = setupFlowRepo({
+      process: {
+        flows: {
+          "implement-review": {
+            steps: [
+              { id: "implement", prompt: "implementer", alias: "implementer" },
+            ],
+          },
+        },
+      },
+    });
+    const harness = new FakeHarness({ id: "fake" });
+    const runtime = await makeRuntime(repo, goal, { fake: harness });
+    try {
+      const alpha = task("alpha");
+      await writeTask(runtime, alpha);
+      harness.script((req, ctx) => {
+        fs.writeFileSync(path.join(req.cwd!, "alpha.txt"), "done\n");
+        ctx.writeOutcome({ summary: "missing status", extra: true });
+        return fakeTurnResult(req);
+      });
+      harness.script((req, ctx) => {
+        ctx.writeOutcome(outcome({ extra: true }));
+        return fakeTurnResult(req);
+      });
+      await runTaskSteps(runtime, alpha, ["implement"]);
+      expect(harness.calls).toHaveLength(2);
+      const record = (await runtime.store.listRecords()).find(
+        (r) => r.step === "implement" && r.actor === "agent",
+      );
+      expect(record?.repairFindings?.join("\n")).toContain("status");
+      expect(record?.repairFindings?.join("\n")).not.toContain("extra");
+      expect(record?.advisories).toEqual([
+        "invocation schema: $.extra: unexpected field",
+        "invocation schema: $.forward: unexpected field",
+      ]);
+      expect(record?.outcome).not.toHaveProperty("extra");
+      expect(record?.outcome?.status).toBe("done");
+    } finally {
+      cleanupFlowRepo(repo);
+    }
+  });
+
+  it("accepts a live planreturn outcome carrying a cross-role field, dropping it with a note", async () => {
     const { repo, goal } = setupFlowRepo();
     const harness = new FakeHarness({ id: "fake" });
     const runtime = await makeRuntime(repo, goal, { fake: harness });
@@ -88,9 +134,6 @@ describe("kernel step role schemas", () => {
       const packPath = path.join(runtime.store.goalDir, packRel);
       fs.mkdirSync(path.dirname(packPath), { recursive: true });
       fs.writeFileSync(packPath, "# Pack\n", "utf8");
-      // Valid marks, but a review-only field the strict return schema refuses.
-      // `validate` only polices decision and verdict, so only the live
-      // outcomeSchema can reject this delivery.
       harness.script(
         (req, ctx) => {
           ctx.writeOutcome(
@@ -114,50 +157,56 @@ describe("kernel step role schemas", () => {
         findings: FINDINGS,
         reviewers: ["plan-reviewer"],
       });
-      expect(harness.calls.length).toBeGreaterThan(1);
+      expect(harness.calls).toHaveLength(1);
       const records = await runtime.store.listRecords();
-      expect(
-        records.find((record) => record.step === PLAN_RETURN_STEP)?.outcome
-          ?.status,
-      ).toBe("failed");
-      const missing = records.find(
-        (record) => record.step === "plan-return-missing",
+      const returned = records.find(
+        (record) => record.step === PLAN_RETURN_STEP,
       );
-      expect(missing?.ok).toBe(false);
-      expect(causeText(missing?.cause)).toContain("findings");
+      expect(returned?.outcome?.status).toBe("done");
+      expect(returned?.outcome).not.toHaveProperty("findings");
+      expect(returned?.advisories).toEqual([
+        "invocation schema: $.findings: unexpected field",
+        "invocation schema: $.forward: unexpected field",
+      ]);
+      expect(
+        records.find((record) => record.step === "plan-return-missing"),
+      ).toBeUndefined();
     } finally {
       cleanupFlowRepo(repo);
     }
   });
 
-  it("refuses a live packprep outcome carrying a cross-role field", async () => {
+  it("accepts a live packprep outcome carrying a cross-role field, dropping it with a note", async () => {
     const { repo, goal } = setupFlowRepo();
     const harness = new FakeHarness({ id: "fake" });
     const runtime = await makeRuntime(repo, goal, { fake: harness });
     try {
-      // `findings` is a review field the packprep schema does not take. Each refused
-      // delivery consumes one explicit script, so the repair asks and the
-      // fallback aliases get the same stray field instead of the default.
-      for (let attempt = 0; attempt < 8; attempt++) {
-        harness.script(
-          (req, ctx) => {
-            ctx.writeOutcome(
-              outcome({
-                summary: "prepared",
-                findings: ["stray review field"],
-              }),
-            );
-            return fakeTurnResult(req);
-          },
-          { when: whenTurn({ step: PACK_PREP_STEP }) },
-        );
-      }
+      harness.script(
+        (req, ctx) => {
+          ctx.writeOutcome(
+            outcome({
+              summary: "prepared",
+              findings: ["stray review field"],
+            }),
+          );
+          return fakeTurnResult(req);
+        },
+        { when: whenTurn({ step: PACK_PREP_STEP }) },
+      );
       const report = await runPackPreparer(runtime, {
         iteration: 1,
         dataRel: "context-data.json",
       });
-      expect(harness.calls.length).toBeGreaterThan(0);
-      expect("failure" in report).toBe(true);
+      expect(harness.calls).toHaveLength(1);
+      expect("failure" in report).toBe(false);
+      const record = (await runtime.store.listRecords()).find(
+        (entry) => entry.step === PACK_PREP_STEP,
+      );
+      expect(record?.outcome).not.toHaveProperty("findings");
+      expect(record?.advisories).toEqual([
+        "invocation schema: $.findings: unexpected field",
+        "invocation schema: $.forward: unexpected field",
+      ]);
     } finally {
       cleanupFlowRepo(repo);
     }

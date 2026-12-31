@@ -3,10 +3,13 @@ import fs from "node:fs";
 import path from "node:path";
 import yaml from "yaml";
 import type { CheckResult } from "../../src/core/checks/types.js";
+import { fakeTurnIdentity } from "../../src/harness/fake/index.js";
+import type { TurnRequest } from "../../src/harness/types.js";
 import { formatCause, readCause } from "../../src/kernel/cause.js";
 import { PACK_SECTIONS } from "../../src/kernel/context-pack.js";
 import { derive } from "../../src/kernel/derive.js";
 import type { DispatchState } from "../../src/kernel/dispatch-types.js";
+import { STOPPED_TASK_SETTLER_STEP } from "../../src/kernel/pending-signal.js";
 import { scriptMeta } from "../../src/kernel/record.js";
 import { LiveSteerSessions } from "../../src/kernel/sessions.js";
 import type { testRuntimeComparison } from "../../src/kernel/test-runtimes.js";
@@ -21,15 +24,12 @@ import type {
   TaskFile,
   TurnSpec,
 } from "../../src/kernel/types.js";
-import { noBound } from "../helpers/consult-bound.js";
 
 /**
  * The goal directory behind a turn's outcome path. The records marker written
  * at layout time names it; an older `<goal>/records/<record>/` layout falls
  * back to the records directory's parent.
  */
-export { noBound };
-
 export function goalDirOfOutcome(outcomePath: string): string {
   const fileDir = path.dirname(outcomePath);
   const recordDir =
@@ -348,7 +348,7 @@ export function waveDispatchState(
 ): DispatchState {
   return {
     runtime,
-    opts: { iteration: 1, ...noBound },
+    opts: { iteration: 1 },
     iteration: 1,
     taskTurnsStarted: 0,
     planCheckFindings: [],
@@ -357,9 +357,6 @@ export function waveDispatchState(
     infra: new Map(),
     infraConsultedSlugs: new Set(),
     cancelled: false,
-    epicDrains: new Map(),
-    epicConsultsInFlight: new Set(),
-    boundarySteers: new Set(),
     seenSteers: new Set(),
     holds: [],
     liveSteers: new LiveSteerSessions(),
@@ -368,5 +365,21 @@ export function waveDispatchState(
     launchStartedAt: Date.now(),
     launchSeqAfter: 0,
     usdLimit: runtime.limits.iterationUsd,
+  };
+}
+
+/**
+ * Binds a fake turn to its request by record-path identity; omitted fields match anything.
+ * Concurrent tests bind this way so call order cannot hand a turn the wrong handler.
+ */
+export function whenTurn(want: {
+  slug?: string;
+  step?: string;
+}): (req: TurnRequest) => boolean {
+  return (req) => {
+    const identity = fakeTurnIdentity(req, STOPPED_TASK_SETTLER_STEP);
+    if (want.slug !== undefined && identity.slug !== want.slug) return false;
+    if (want.step !== undefined && identity.step !== want.step) return false;
+    return true;
   };
 }

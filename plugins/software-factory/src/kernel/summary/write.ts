@@ -6,7 +6,7 @@ import {
   DELIVERY_STATUS_REL,
   parseDeliveryStatus,
 } from "../delivery-status.js";
-import { derive } from "../derive.js";
+import { deriveForRuntime } from "../runtime-derive.js";
 import { writeEpicSummaries } from "../epic-summary.js";
 import {
   DEFAULT_ROLE_BY_STEP,
@@ -162,7 +162,7 @@ export async function backfillSummaries(runtime: KernelRuntime): Promise<void> {
   const records = await runtime.store.listRecords();
   const tasks = await runtime.store.listTasks();
   const plans = await readPlanDocuments(runtime.store);
-  const state = derive(tasks, records, runtime.configs.process.flows, runtime);
+  const state = deriveForRuntime(runtime, tasks, records);
   const status =
     state.goal === "done"
       ? "goal-met"

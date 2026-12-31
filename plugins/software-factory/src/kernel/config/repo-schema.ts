@@ -104,6 +104,14 @@ const gateSchema = z
   })
   .strict();
 
+/** The gate fields that determine lease acquisition. */
+export const leaseGateSchema = gateSchema.pick({
+  id: true,
+  semaphores: true,
+  minimum: true,
+  waitSec: true,
+});
+
 /** One cause's default park route, as the PM's stall brief renders it. */
 const parkRouteSchema = z
   .object({

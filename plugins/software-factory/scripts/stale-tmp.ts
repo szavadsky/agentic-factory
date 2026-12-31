@@ -1,6 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { removeTreeSync } from "../src/core/fs-retry.js";
+import { hostOs } from "../src/core/os/index.js";
 import {
   type ScratchLiveness,
   scratchVerdict,
@@ -51,7 +52,7 @@ export function evictStaleTmp(
     const stats = fs.lstatSync(full, { throwIfNoEntry: false });
     if (!stats) continue;
     if (now - stats.mtimeMs <= minutes * 60_000) continue;
-    const verdict = scratchVerdict(full, liveness);
+    const verdict = scratchVerdict(full, liveness ?? hostOs());
     if (verdict.verdict === "uncertain") {
       console.error(
         `gates: sparing stale temp dir ${full}: scratch ownership uncertain (${verdict.reason})`,

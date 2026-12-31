@@ -7,7 +7,7 @@ import { FakeHarness, fakeTurnResult } from "../../src/harness/fake/index.js";
 import { checkBase } from "../../src/kernel/baseline.js";
 import { runTaskGates } from "../../src/kernel/flow-gates.js";
 import { judgeGoalHead } from "../../src/kernel/integrate.js";
-import { SPIKE_REPORT_CHECK } from "../../src/kernel/spike-report.js";
+import { SPIKE_REPORT_CHECK } from "../../src/kernel/spike-report-ref.js";
 import { ensureTaskWorktree } from "../../src/kernel/worktree.js";
 import { driveAction } from "./drive-action.js";
 import { task } from "./helpers.js";

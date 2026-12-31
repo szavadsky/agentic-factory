@@ -18,7 +18,6 @@ import type {
   StepRecord,
 } from "../../src/kernel/types.js";
 import { ensureTaskWorktree } from "../../src/kernel/worktree.js";
-import { noBound } from "../helpers/consult-bound.js";
 import { cause, rec, script, task } from "./helpers.js";
 import { folderOf, promptWithFolder } from "./launch-folder-helpers.js";
 import {
@@ -199,9 +198,9 @@ async function redHeadRun(
     cwd: checkout,
   });
   const headTree = headTreeOf(repo, checkout);
-  expect(
-    (await runDispatch(runtime, { ...noBound, iteration: 1 })).reason,
-  ).toBe("boundary");
+  expect((await runDispatch(runtime, { iteration: 1 })).reason).toBe(
+    "boundary",
+  );
   return { runtime, prompts, headTree };
 }
 

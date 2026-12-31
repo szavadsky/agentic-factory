@@ -12,7 +12,6 @@ import {
   writeTask,
 } from "./s2-helpers.js";
 import { writeHold } from "./steer-helpers.js";
-import { noBound } from "../helpers/consult-bound.js";
 
 function registerDispatchPassSignalsPart8(): void {
   it("reports allReadyHeld after the unheld work ran and only held tasks remain", async () => {
@@ -27,7 +26,6 @@ function registerDispatchPassSignalsPart8(): void {
       writeHold(runtime, "s1", ["a"]);
 
       const result = await runDispatch(runtime, {
-        ...noBound,
         iteration: 1,
         seenSteers: ["s1"],
       });

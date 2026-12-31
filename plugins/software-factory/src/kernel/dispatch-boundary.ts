@@ -5,12 +5,11 @@
 import { formatCause, makeCause } from "./cause.js";
 import { unresolvedConcernIds } from "./concern-unresolved.js";
 import { openConcernIds } from "./context-pack/misc.js";
-import { deriveForRuntime } from "./derive.js";
+import { deriveForRuntime } from "./runtime-derive.js";
 import { gatingCicdConcerns } from "./dev-gating.js";
 import {
   activeHolds,
   devGateCause,
-  gatingCicdDrainCause,
   heldBoundaryCause,
 } from "./dispatch-holds.js";
 import { waveResult } from "./dispatch-infra-wait.js";
@@ -22,7 +21,6 @@ import type {
 } from "./dispatch-types.js";
 import { executeTaskAction } from "./flow.js";
 import { scanInbox } from "./mailbox.js";
-import { parallelArchitectFlows } from "./parallel-flows.js";
 import type { Cause, State, StepRecord } from "./types.js";
 import { headSha } from "./worktree.js";
 
@@ -154,17 +152,12 @@ export async function refreshedBoundaryView(
   };
 }
 
-/** The wave's boundary end: a goal drain, a gating-CICD drain, or the holds result. */
+/** The wave's boundary end: a goal drain or the holds result. */
 export function waveBoundaryResult(
   state: DispatchState,
   end: Awaited<ReturnType<typeof refreshedBoundaryView>>,
-  gatingCicd: boolean,
   turns: number,
 ): DispatchResult {
   if (state.drain !== undefined) return drainedResult(state, turns);
-  if (gatingCicd && parallelArchitectFlows(state.runtime)) {
-    state.drain = gatingCicdDrainCause(end.hold);
-    return drainedResult(state, turns);
-  }
   return holdBoundaryResult(state, end.hold, end.snapshot, turns);
 }

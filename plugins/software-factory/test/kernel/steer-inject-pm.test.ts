@@ -11,7 +11,6 @@ import type { LiveTurn } from "../../src/harness/types.js";
 import { runDispatch } from "../../src/kernel/dispatch.js";
 import { postSteer } from "../../src/kernel/mailbox.js";
 import type { KernelRuntime } from "../../src/kernel/types.js";
-import { noBound } from "../helpers/consult-bound.js";
 import { deferred, task, within } from "./helpers.js";
 import {
   cleanupFlowRepo,
@@ -196,7 +195,6 @@ function registerInjectedSteerPart1(): void {
       });
 
       const dispatched = await runDispatch(runtime, {
-        ...noBound,
         iteration: 1,
         steerWatchTickMs: WATCH_TICK_MS,
       });
@@ -254,7 +252,6 @@ function registerSlowDeliveryPart1(): void {
       });
 
       const dispatched = await runDispatch(runtime, {
-        ...noBound,
         iteration: 1,
         steerWatchTickMs: WATCH_TICK_MS,
       });
@@ -329,7 +326,6 @@ function registerQueuedSteerPart1(): void {
         });
 
         const dispatched = await runDispatch(runtime, {
-          ...noBound,
           iteration: 1,
           steerWatchTickMs: WATCH_TICK_MS,
           now: clock.now,
@@ -440,7 +436,6 @@ function registerRefusedSteerPart1(): void {
       scriptRefusedSteer(harness, runtime, pm, attempted.promise, watch);
 
       const dispatched = await runDispatch(runtime, {
-        ...noBound,
         iteration: 1,
         steerWatchTickMs: WATCH_TICK_MS,
         onSteerWatchTick: watch.onTick,

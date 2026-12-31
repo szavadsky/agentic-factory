@@ -12,7 +12,6 @@ import { runAgentTurn } from "../../src/kernel/agent.js";
 import { derive } from "../../src/kernel/derive.js";
 import { runDispatch } from "../../src/kernel/dispatch.js";
 import { resolveTurn } from "../../src/kernel/flow-context.js";
-import { noBound } from "../helpers/consult-bound.js";
 import { READINESS } from "./fake-defaults.js";
 import { task } from "./helpers.js";
 import { implementerVars } from "./launch-folder-helpers.js";
@@ -132,7 +131,6 @@ describe("readiness timeout retry", () => {
     const sleeps: number[] = [];
     let betaBeforeWait = false;
     await runDispatch(runtime, {
-      ...noBound,
       iteration: 1,
       sleep: async (ms) => {
         sleeps.push(ms);
@@ -177,7 +175,6 @@ describe("readiness timeout retry", () => {
 
     const sleeps: number[] = [];
     const result = await runDispatch(runtime, {
-      ...noBound,
       iteration: 1,
       sleep: async (ms) => {
         sleeps.push(ms);

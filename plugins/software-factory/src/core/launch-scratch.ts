@@ -8,6 +8,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { stampScratchOwner } from "./scratch-owner.js";
+import type { ScratchLiveness } from "./scratch-owner-types.js";
 
 let root: string | undefined;
 
@@ -26,8 +27,11 @@ export function launchScratchRoot(): string {
  * is stamped with its owner right after creation, so residue left behind
  * by a hard-killed launch remains identifiable and reclaimable.
  */
-export function makeLaunchScratchDir(prefix: string): string {
+export function makeLaunchScratchDir(
+  prefix: string,
+  liveness: Pick<ScratchLiveness, "processStartTime">,
+): string {
   const dir = fs.mkdtempSync(path.join(launchScratchRoot(), prefix));
-  stampScratchOwner(dir);
+  stampScratchOwner(dir, liveness);
   return dir;
 }

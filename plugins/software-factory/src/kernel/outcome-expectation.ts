@@ -5,7 +5,7 @@ import type {
   ExpectationOptions,
   OutcomeExpectation,
 } from "./outcome-types.js";
-import { qaReportOf } from "./qa.js";
+import { qaReportOf } from "./qa-report.js";
 import { isCompletedOutcome, isIntegrateOutcome } from "./task-ending.js";
 import type { Outcome } from "./types.js";
 

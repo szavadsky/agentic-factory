@@ -10,7 +10,6 @@ import {
 } from "../../src/harness/fake/index.js";
 import { runDispatch } from "../../src/kernel/dispatch.js";
 import { postSteer } from "../../src/kernel/mailbox.js";
-import { noBound } from "../helpers/consult-bound.js";
 import { task } from "./helpers.js";
 import {
   cleanupFlowRepo,
@@ -145,7 +144,6 @@ describe("steers dropped inside one debounce", () => {
       );
 
       const dispatched = await runDispatch(runtime, {
-        ...noBound,
         iteration: 1,
         seenSteers: [],
         steerWatchTickMs: TICK_MS,
@@ -225,7 +223,6 @@ describe("steers dropped inside one debounce", () => {
       await postSteer(runtime.store, ids[0]!, steers[0]!);
 
       const dispatched = runDispatch(runtime, {
-        ...noBound,
         iteration: 1,
         seenSteers: [],
         steerWatchTickMs: TICK_MS,
@@ -332,7 +329,6 @@ describe("background steer PM turns", () => {
     });
     try {
       const dispatched = runDispatch(runtime, {
-        ...noBound,
         iteration: 1,
         seenSteers: [],
         steerWatchTickMs: TICK_MS,

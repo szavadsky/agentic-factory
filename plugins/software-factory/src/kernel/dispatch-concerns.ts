@@ -154,7 +154,16 @@ function actionFillsCapacity(
   if (running.has(slug) || !dispatchable(state, slug)) return false;
   const task = bySlug.get(slug);
   if (task === undefined || taskTypeBlocked(state.runtime, task)) return false;
-  if (!devLaneAllows(task, snapshot, hold?.gates)) return false;
+  if (
+    !devLaneAllows(
+      task,
+      action,
+      snapshot,
+      state.runtime.configs.process.flows,
+      hold?.gates,
+    )
+  )
+    return false;
   const taskState = snapshot.tasks[slug];
   if (taskState === undefined) return false;
   if (action.kind === "step") {
@@ -207,7 +216,12 @@ function triggerStanding(
   hold?: ActiveHolds,
 ): { ids: Set<string>; fast: boolean; canFill: boolean } | undefined {
   const judged = new Set(state.holds.map((hold) => hold.steer));
-  const unmarked = concernsToJudge(records, judged, tasks);
+  const unmarked = concernsToJudge(
+    records,
+    judged,
+    tasks,
+    state.runtime.configs.process.flows,
+  );
   const debts = debtsToJudge(records, judged, tasks);
   const ids = new Set([
     ...unmarked.map((concern) => concern.id),

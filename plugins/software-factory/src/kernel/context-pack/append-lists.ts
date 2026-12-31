@@ -1,7 +1,7 @@
 /** The small list sections: steers, PM answers, intent changes, spike findings, task files. */
 
 import { openTask } from "../derive.js";
-import { spikeReportPath } from "../spike-report.js";
+import { spikeReportPath } from "../spike-report-ref.js";
 import { SECTION_HEADINGS } from "./append.js";
 import type { ContextPackInput, SpikeFinding } from "./types.js";
 

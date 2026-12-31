@@ -4,7 +4,7 @@
  * throws the turn's work away, and the next turn redoes it.
  */
 
-import { isInfraCheck } from "./gates-normalise.js";
+import { isInfraCheck } from "./gate-predicates.js";
 import { recordPath } from "./store.js";
 import type { StepRecord } from "./types.js";
 import type { RerunWaste } from "./waste-rerun-types.js";

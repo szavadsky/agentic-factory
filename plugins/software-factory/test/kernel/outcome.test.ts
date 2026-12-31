@@ -9,6 +9,7 @@ import {
   flowStepOutcomeContract,
   KERNEL_TURN_STEPS,
   parseOutcome,
+  parseOutcomeDetailed,
   readDeliveredOutcome,
 } from "../../src/kernel/outcome.js";
 import { outcomeExamples } from "../../src/kernel/outcome-example.js";
@@ -16,6 +17,7 @@ import {
   dropUnofferedDismissals,
   validateExpectation,
 } from "../../src/kernel/outcome-expectation.js";
+import { OUTCOME_SCHEMAS } from "../../src/kernel/outcome-schemas.js";
 import { qaOutcomeSchema } from "../../src/kernel/qa.js";
 import { outcomeSchema } from "../../src/kernel/types.js";
 import { makeTmp } from "../helpers/tmp.js";
@@ -50,6 +52,74 @@ function registerOutcomeDeliveryPart1(): void {
     );
     expect(json.status).toBe("blocked");
     expect(json.forward).toEqual(["ask owner"]);
+  });
+
+  it("drops unknown top-level and nested keys with a note, keeping known-field errors loud", () => {
+    const parsed = parseOutcomeDetailed(
+      [
+        "ending:",
+        "  ending: integrate",
+        "  extraEnding: 1",
+        "summary: landed",
+        "extraTop: null",
+        "cicdConcern:",
+        "  kind: failing",
+        "  summary: red",
+        "  extraCicd: 2",
+      ].join("\n"),
+      OUTCOME_SCHEMAS.implement,
+    );
+    expect(parsed.outcome).not.toHaveProperty("extraTop");
+    expect(parsed.outcome.ending).not.toHaveProperty("extraEnding");
+    expect(parsed.outcome.cicdConcern).not.toHaveProperty("extraCicd");
+    expect(parsed.advisories).toEqual([
+      "invocation schema: $.ending.extraEnding: unexpected field",
+      "invocation schema: $.extraTop: unexpected field",
+      "invocation schema: $.cicdConcern.extraCicd: unexpected field",
+    ]);
+
+    const routed = parseOutcomeDetailed(
+      [
+        "status: done",
+        "summary: routed",
+        "steerRoutes:",
+        "  - steer: s1",
+        "    route:",
+        "      architect: auth",
+        "      extraRoute: true",
+      ].join("\n"),
+      OUTCOME_SCHEMAS.pm,
+    );
+    expect(routed.advisories).toEqual([
+      "invocation schema: $.steerRoutes[0].route.extraRoute: unexpected field",
+    ]);
+
+    expect(() =>
+      parseOutcomeDetailed(
+        "status: done\nsummary: x\nextra: 1\nconcerns:\n  - kind: nope\n    text: y\n",
+        OUTCOME_SCHEMAS.general,
+      ),
+    ).toThrow(/concerns\.0\.kind/);
+    expect(() =>
+      parseOutcomeDetailed("summary: x\nextra: 1\n", OUTCOME_SCHEMAS.general),
+    ).toThrow(/status/);
+
+    const dir = makeTmp("factory-outcome-extra-");
+    try {
+      const file = path.join(dir, "outcome.yaml");
+      const delivered = readDeliveredOutcome(
+        file,
+        "```yaml\nstatus: done\nsummary: fence\nextraFence: 1\n```",
+        OUTCOME_SCHEMAS.general,
+      );
+      expect(delivered?.source).toBe("fenced");
+      expect(delivered?.outcome).not.toHaveProperty("extraFence");
+      expect(delivered?.advisories).toEqual([
+        "invocation schema: $.extraFence: unexpected field",
+      ]);
+    } finally {
+      removeTreeSync(dir);
+    }
   });
 
   it("rejects an invalid outcome with field findings", () => {

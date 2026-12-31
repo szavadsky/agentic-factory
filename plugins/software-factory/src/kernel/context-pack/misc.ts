@@ -5,7 +5,7 @@ import {
   type DerivedConcern,
 } from "../concern-dispositions.js";
 import type { ConcernDisposition } from "../concern-disposition-types.js";
-import { separateHoldConcern } from "../separate-hold.js";
+import { separateHoldConcern } from "../mailbox/steer.js";
 import type { StepRecord, TaskFile } from "../types.js";
 import { epicByTask, visibleToPackAudience } from "./debt.js";
 import type { ConcernScope, ForwardedConcern } from "./types.js";

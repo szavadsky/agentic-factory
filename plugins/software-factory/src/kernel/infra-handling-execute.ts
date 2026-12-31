@@ -11,7 +11,7 @@ import { loadConfigs, repoTarget, toLimits } from "./config.js";
 import { reloadConfigsIfChanged } from "./config-reload.js";
 import { latchFailedTier, resolveTurn } from "./flow-context.js";
 import type { TurnTarget } from "./flow-types.js";
-import { isInfraCheck, newGateFailures, runGates } from "./gates.js";
+import { newGateFailures, runGates } from "./gates.js";
 import { clearHostEpoch } from "./infra-fingerprint.js";
 import type { HostFaultVerdict } from "./infra-fingerprint-types.js";
 import {
@@ -30,6 +30,7 @@ import { scriptMeta } from "./record.js";
 import { resolveRoleAlias } from "./role-alias.js";
 import { carrySemaphoresAcrossReload } from "./semaphores.js";
 import type { KernelRuntime } from "./types.js";
+import { isInfraCheck } from "./gate-predicates.js";
 
 /** `fallback` moves the task's fix step; its first configured agent step owns it. */
 export async function fixTarget(

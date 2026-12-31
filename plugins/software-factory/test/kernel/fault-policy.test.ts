@@ -18,7 +18,6 @@ import {
   setupFaultTarget,
 } from "../../src/kernel/fault-policy.js";
 import { infraPath } from "../../src/kernel/infra.js";
-import { noBound } from "../helpers/consult-bound.js";
 import { makeTmp } from "../helpers/tmp.js";
 import { task } from "./helpers.js";
 import {
@@ -106,7 +105,6 @@ describe("fault policy end-to-end", () => {
       );
       const sleeps: number[] = [];
       const result = await runDispatch(runtime, {
-        ...noBound,
         iteration: 1,
         sleep: async (ms) => {
           sleeps.push(ms);
@@ -166,7 +164,6 @@ describe("fault policy end-to-end", () => {
       await writeTask(runtime, task("beta", { flow: "just-implement" }));
       const sleeps: number[] = [];
       const result = await runDispatch(runtime, {
-        ...noBound,
         iteration: 1,
         sleep: async (ms) => {
           sleeps.push(ms);
@@ -271,7 +268,6 @@ describe("fault policy end-to-end", () => {
         );
       }
       const result = await runDispatch(runtime, {
-        ...noBound,
         iteration: 1,
         sleep: async () => {},
       });
@@ -344,7 +340,6 @@ describe("fault policy end-to-end", () => {
         );
       }
       const result = await runDispatch(runtime, {
-        ...noBound,
         iteration: 1,
         sleep: async () => {},
       });
@@ -392,7 +387,6 @@ describe("fault policy end-to-end", () => {
       await writeTask(runtime, task("alpha", { flow: "just-implement" }));
       const sleeps: number[] = [];
       const result = await runDispatch(runtime, {
-        ...noBound,
         iteration: 1,
         sleep: async (ms) => {
           sleeps.push(ms);

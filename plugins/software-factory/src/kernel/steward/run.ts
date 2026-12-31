@@ -3,11 +3,11 @@
 import { AcquireAborted } from "../../core/semaphores.js";
 import { isOutageFault } from "../../harness/fallback.js";
 import type { SessionRef } from "../../harness/types.js";
-import { derive } from "../derive.js";
+import type { derive } from "../derive.js";
+import { deriveForRuntime } from "../runtime-derive.js";
 import { revisionStart } from "../derive-task-facts.js";
 import { parkTask, taskMeta } from "../flow-meta.js";
 import { judgeGoalHead } from "../integrate.js";
-import { parallelArchitectFlows } from "../parallel-flows.js";
 import { hasStopFile } from "../launch-bounds.js";
 import { waitForOutageRetry } from "../outage-retry.js";
 import type { KernelRuntime, StepRecord, TaskFile } from "../types.js";
@@ -19,7 +19,6 @@ import type {
 } from "./types.js";
 import {
   attemptedThisWave,
-  candidatesSpanEpics,
   keptLandLeft,
   skipStewardWave,
   stewardCandidate,
@@ -27,7 +26,6 @@ import {
   stewardCandidates,
   stewardParks,
 } from "./candidates.js";
-import { baseConflictsOnOtherEpicWork } from "./cross-epic.js";
 
 /**
  * Steward-merge launch step: every conflict the wave left parked, including a
@@ -53,11 +51,7 @@ export async function runSteward(
   } catch (error) {
     // The launch's abort ended a goal-head gate: nothing was judged.
     if (!(error instanceof AcquireAborted)) throw error;
-    return {
-      ...cancelledResult([], [], [], []),
-      crossEpic: false,
-      headStillRed: false,
-    };
+    return cancelledResult([], [], [], []);
   }
 }
 
@@ -94,53 +88,10 @@ async function runStewardWave(
     keptLeft,
   );
   if (candidates.length === 0) {
-    // No candidate still means the head can be red: kept-land may own every
-    // gates tip, and the goal gate must still see the head's own verdict.
-    const skipped = await skipStewardWave(runtime, records, iteration);
-    return {
-      ...skipped,
-      headStillRed: goalHead !== undefined && goalHead.red.length > 0,
-    };
+    return await skipStewardWave(runtime, records, iteration);
   }
-  const result = await runStewardCandidates(
-    runtime,
-    tasks,
-    candidates,
-    iteration,
-  );
-  const unmerged = candidates.filter((candidate) =>
-    result.unmerged.includes(candidate.slug),
-  );
-  const crossEpic =
-    candidatesSpanEpics(tasks, unmerged) ||
-    (parallelArchitectFlows(runtime) &&
-      (await baseConflictsOnOtherEpicWork(runtime, tasks, state, unmerged)));
-  const headStillRed =
-    parallelArchitectFlows(runtime) &&
-    result.cancelled !== true &&
-    goalHead !== undefined &&
-    goalHead.red.length > 0 &&
-    result.unmerged.length > 0
-      ? await goalHeadStillRed(runtime, iteration)
-      : false;
-  return { ...result, crossEpic, headStillRed };
+  return await runStewardCandidates(runtime, tasks, candidates, iteration);
 }
-
-/** Whether the head the wave left is still red: a failed repair does not clear it. */
-async function goalHeadStillRed(
-  runtime: KernelRuntime,
-  iteration: number,
-): Promise<boolean> {
-  const judged = await judgeGoalHead(
-    runtime,
-    iteration,
-    await runtime.store.listRecords(),
-  );
-  return judged !== undefined && judged.red.length > 0;
-}
-
-/** The wave's own outcome before the goal-wide span is judged. */
-type StewardWave = Omit<StewardResult, "crossEpic" | "headStillRed">;
 
 /**
  * Runs one candidate's steward leg: an outage leg waits and retries the same
@@ -189,7 +140,7 @@ async function runStewardCandidates(
   tasks: readonly TaskFile[],
   candidates: readonly StewardCandidate[],
   iteration: number,
-): Promise<StewardWave> {
+): Promise<StewardResult> {
   const attemptedSlugs: string[] = [];
   const landed: string[] = [];
   const unmerged: string[] = [];
@@ -234,7 +185,7 @@ function cancelledResult(
   landed: string[],
   unmerged: string[],
   dead: StewardDead[],
-): StewardWave {
+): StewardResult {
   return {
     skipped: false,
     attempted,
@@ -263,7 +214,7 @@ async function stewardView(
 }> {
   const tasks = await runtime.store.listTasks();
   const records = await runtime.store.listRecords();
-  const state = derive(tasks, records, runtime.configs.process.flows, runtime);
+  const state = deriveForRuntime(runtime, tasks, records);
   const parked = await parkUnresolvedConflicts(
     runtime,
     tasks,
@@ -273,9 +224,7 @@ async function stewardView(
   );
   const fresh = parked.size > 0 ? await runtime.store.listRecords() : records;
   const settled =
-    parked.size > 0
-      ? derive(tasks, fresh, runtime.configs.process.flows, runtime)
-      : state;
+    parked.size > 0 ? deriveForRuntime(runtime, tasks, fresh) : state;
   return {
     tasks,
     records: fresh,

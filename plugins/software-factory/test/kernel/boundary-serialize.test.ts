@@ -7,7 +7,6 @@ import { shellQuote } from "../../src/core/shell-quote.js";
 import { FakeHarness, fakeTurnResult } from "../../src/harness/fake/index.js";
 import { runDispatch } from "../../src/kernel/dispatch.js";
 import { postSteer } from "../../src/kernel/mailbox.js";
-import { noBound } from "../helpers/consult-bound.js";
 import { makeTmp } from "../helpers/tmp.js";
 import {
   cleanup,
@@ -281,7 +280,7 @@ async function holdsSteerPMTurnUntilMergeReleasesPart2(
     { when: whenTurn({ step: "pm" }) },
   );
 
-  const dispatched = runDispatch(runtime, { ...noBound, iteration: 1 });
+  const dispatched = runDispatch(runtime, { iteration: 1 });
 
   return { ...scope, state, dispatched };
 }

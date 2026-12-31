@@ -13,7 +13,6 @@ import { derive } from "../../src/kernel/derive.js";
 import { openDevCicdConcern } from "../../src/kernel/dev-cicd.js";
 import { runDispatch } from "../../src/kernel/dispatch.js";
 import type { OpenDevCicdConcern } from "../../src/kernel/types.js";
-import { noBound } from "../helpers/consult-bound.js";
 import {
   handleStandardTaskStep,
   seedConcernRaise,
@@ -74,7 +73,7 @@ describe("CI/CD unblock turn: skip list and one repair task", () => {
       { fallback: true },
     );
 
-    const res = await runDispatch(runtime, { ...noBound, iteration: 1 });
+    const res = await runDispatch(runtime, { iteration: 1 });
 
     expect(res.reason).not.toBe("infra");
     const tasks = await runtime.store.listTasks();

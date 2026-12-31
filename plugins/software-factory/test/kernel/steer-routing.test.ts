@@ -10,9 +10,8 @@ import { appendPark, scriptMeta } from "../../src/kernel/record.js";
 import {
   spikeReportPath,
   spikeReportRef,
-} from "../../src/kernel/spike-report.js";
+} from "../../src/kernel/spike-report-ref.js";
 import { infraPath } from "../../src/kernel/infra.js";
-import { noBound } from "../helpers/consult-bound.js";
 import { cause, task } from "./helpers.js";
 import {
   cleanupFlowRepo,
@@ -73,7 +72,7 @@ async function taskAmendsPendingTaskFileAnswersPart1(
   harness.script(implementer("beta.txt"));
   harness.script(approver("beta is correct"));
 
-  const dispatched = await runDispatch(runtime, { ...noBound, iteration: 1 });
+  const dispatched = await runDispatch(runtime, { iteration: 1 });
   expect(dispatched.reason).toBe("boundary");
   expect(
     fs.readFileSync(path.join(runtime.store.tasksDir, "beta.md"), "utf8"),
@@ -199,7 +198,7 @@ async function taskRedoWritesReworkTaskBaseNextPart2(
     { when: whenTurn({ step: "infra" }) },
   );
   scriptStallLeave(harness, ["alpha", "alpha-retry"]);
-  const dispatched = await runDispatch(runtime, { ...noBound, iteration: 1 });
+  const dispatched = await runDispatch(runtime, { iteration: 1 });
   // alpha-retry's unscripted implement turn is a kernel throw; the infra
   // agent's stop verdict ends the dispatch resumably (the redo file and
   // outbox answer already landed).
@@ -289,7 +288,6 @@ async function spikeSteerAnsweredWhenItsTaskSettlesPart1(
   harness.script(approver("finding is solid"));
 
   const dispatched = await runDispatch(runtime, {
-    ...noBound,
     iteration: 1,
     seenSteers: ["s1"],
   });
@@ -375,7 +373,7 @@ async function spikeSteerAnsweredOnTerminalResumePart2(
   scope: Awaited<ReturnType<typeof spikeSteerAnsweredOnTerminalResumePart1>>,
 ) {
   const { runtime } = scope;
-  const dispatched = await runDispatch(runtime, { ...noBound, iteration: 1 });
+  const dispatched = await runDispatch(runtime, { iteration: 1 });
   expect(dispatched.reason).toBe("terminal");
   expect(outboxOf(runtime, "s1")).toContain("Cursor pagination wins.");
   expect(inboxHas(runtime, "s1")).toBe(false);

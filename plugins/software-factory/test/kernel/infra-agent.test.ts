@@ -6,7 +6,7 @@ import { removeTreeSync } from "../../src/core/fs-retry.js";
 import { FakeHarness } from "../../src/harness/fake/index.js";
 import { contextPackRelPath } from "../../src/kernel/context-pack.js";
 import { runFront } from "../../src/kernel/front.js";
-import { isInfraCheck, runGates } from "../../src/kernel/gates.js";
+import { runGates } from "../../src/kernel/gates.js";
 import {
   attachInfraToPack,
   gateCommandsText,
@@ -33,6 +33,7 @@ import {
   setupFlowRepo,
   whenTurn,
 } from "./s2-helpers.js";
+import { isInfraCheck } from "../../src/kernel/gate-predicates.js";
 
 /** A report where the configured gate's observed status is red and flaky. */
 const CONFIGURED_REPORT = `gates:

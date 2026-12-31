@@ -19,6 +19,7 @@ import type {
   MeasureHostSpeedOptions,
   OperationTiming,
 } from "./host-speed-types.js";
+import { hostOs } from "./os/index.js";
 import { runProcess } from "./proc.js";
 import { stampScratchOwner } from "./scratch-owner.js";
 
@@ -235,7 +236,7 @@ export async function measureHostSpeed(
       const root = options.scratchRoot ?? os.tmpdir();
       fs.mkdirSync(root, { recursive: true });
       scratchDir = fs.mkdtempSync(path.join(root, "factory-host-speed-"));
-      stampScratchOwner(scratchDir);
+      stampScratchOwner(scratchDir, hostOs());
       probe = await createDefaultHostSpeedProbe(scratchDir);
     }
 

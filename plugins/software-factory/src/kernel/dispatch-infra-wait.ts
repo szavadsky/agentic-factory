@@ -4,7 +4,7 @@
  * module is the wave-end policy that applies it.
  */
 import { makeCause } from "./cause.js";
-import { drainsOf, settledTurns } from "./dispatch-state.js";
+import { settledTurns } from "./dispatch-state.js";
 import type { DispatchResult, DispatchState } from "./dispatch-types.js";
 import { hasOutageFault, retryableInfraFaults } from "./fault-class.js";
 import { faultRetryDelayMs } from "./fault-policy.js";
@@ -16,7 +16,7 @@ import {
 } from "./launch-bounds.js";
 import { ownerOnlyFault } from "./owner-only-faults.js";
 
-/** One wave result: the reason and turns, plus the epic drains when any. */
+/** One wave result: the reason and turns. */
 export function waveResult(
   state: DispatchState,
   reason: DispatchResult["reason"],
@@ -28,7 +28,6 @@ export function waveResult(
     turns,
     taskTurnsStarted: state.taskTurnsStarted,
     allReadyHeld: false,
-    ...(state.epicDrains.size > 0 ? { drainedEpics: drainsOf(state) } : {}),
     ...extra,
   };
 }

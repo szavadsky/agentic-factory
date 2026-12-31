@@ -366,6 +366,18 @@ export function windowsOs(
       return undefined;
     }
   };
+  const processStartTime = (pid: number): string | undefined => {
+    if (pid <= 0) return undefined;
+    const row = table()?.find((entry) => entry.pid === pid);
+    if (row === undefined) return undefined;
+    try {
+      return startToken(row, offsetMinutesAt);
+    } catch (err) {
+      reportStartFailure(err);
+      return undefined;
+    }
+  };
+  const scratchLiveness = { processStartTime };
   return {
     platform: "windows",
     processLineage: () => undefined,
@@ -393,17 +405,7 @@ export function windowsOs(
         paths,
         table()?.map((row) => row.pid),
       ),
-    processStartTime: (pid) => {
-      if (pid <= 0) return undefined;
-      const row = table()?.find((entry) => entry.pid === pid);
-      if (row === undefined) return undefined;
-      try {
-        return startToken(row, offsetMinutesAt);
-      } catch (err) {
-        reportStartFailure(err);
-        return undefined;
-      }
-    },
+    processStartTime,
     bootId: () => {
       if (bootRead) return boot;
       bootRead = true;
@@ -425,7 +427,7 @@ export function windowsOs(
     // The wrapper starts the harness on a hidden console and reports the
     // harness pid, spawn/exit times or start error once.
     consoleSpec: (executable, args) => {
-      const dir = makeLaunchScratchDir("factory-console-");
+      const dir = makeLaunchScratchDir("factory-console-", scratchLiveness);
       const reportPath = path.join(dir, "report.json");
       return {
         executable: process.execPath,

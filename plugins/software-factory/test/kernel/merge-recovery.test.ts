@@ -21,7 +21,6 @@ import {
   taskBranchName,
   treeSha,
 } from "../../src/kernel/worktree.js";
-import { noBound } from "../helpers/consult-bound.js";
 import { cause, causeText, recordStart, task as taskFile } from "./helpers.js";
 import {
   cleanupProbe,
@@ -114,7 +113,7 @@ describe("merge queue crash recovery", () => {
         commit: planned,
       });
 
-      const result = await runDispatch(runtime, { ...noBound, iteration: 1 });
+      const result = await runDispatch(runtime, { iteration: 1 });
       expect(result.reason).toBe("boundary");
 
       const records = await runtime.store.listRecords();
@@ -166,7 +165,7 @@ async function completesRecordedMergeAfterCrashPart1(
   expect(sealed).toHaveLength(1);
   expect(sealed[0]!.stop).toEqual({ kind: "infra", cause: "crash" });
 
-  const result = await runDispatch(runtime, { ...noBound, iteration: 1 });
+  const result = await runDispatch(runtime, { iteration: 1 });
   expect(result.reason).toBe("boundary");
 
   const records = await runtime.store.listRecords();
@@ -422,7 +421,7 @@ describe("merge stale re-preparation", () => {
         { ok: true, cause: cause("conflict: task.txt") },
       );
 
-      const result = await runDispatch(runtime, { ...noBound, iteration: 1 });
+      const result = await runDispatch(runtime, { iteration: 1 });
 
       expect(result.reason).toBe("boundary");
       expect(result.infraOutage).toBeUndefined();
@@ -463,7 +462,7 @@ describe("merge stale re-preparation", () => {
       });
       await prepareApprovedTask(runtime);
 
-      const result = await runDispatch(runtime, { ...noBound, iteration: 1 });
+      const result = await runDispatch(runtime, { iteration: 1 });
 
       expect(result.reason).toBe("infra");
       expect(result.infraOutage).toBe(false);

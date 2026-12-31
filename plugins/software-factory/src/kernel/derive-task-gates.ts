@@ -33,7 +33,7 @@ import {
   latestGateAdjudications,
   legacyGateFixFollows,
 } from "./gate-adjudication.js";
-import { attributedFailures, isInfraCheck } from "./gates.js";
+import { attributedFailures, isInfraCheck } from "./gate-predicates.js";
 import {
   isStoppedTaskSettlerStep,
   SYNC_REFUSED_EVIDENCE_PREFIX,

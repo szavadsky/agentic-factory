@@ -9,7 +9,7 @@ import type { ActiveHolds } from "./dispatch-types.js";
 import { type Hold, readHolds } from "./mailbox.js";
 import { debtsToJudge } from "./pm/holds.js";
 import { STALL_ROUTES_STEP, unmarkedConcerns } from "./pm.js";
-import { separateHoldConcern } from "./separate-hold.js";
+import { separateHoldConcern } from "./mailbox/steer.js";
 import type {
   Cause,
   KernelRuntime,
@@ -76,17 +76,6 @@ export function activeHolds(
     if (gateConcerns.has(id)) gates.add(id);
   }
   return { slugs, goal, gates };
-}
-
-/** The goal drain a gating CI/CD concern leaves at wave end. */
-export function gatingCicdDrainCause(hold: ActiveHolds): Cause {
-  const gateCause = devGateCause(hold);
-  return makeCause(
-    "boundary",
-    gateCause !== undefined
-      ? `gating CI/CD concern drains to the boundary: ${gateCause.detail}`
-      : "gating CI/CD concern drains to the boundary",
-  );
 }
 
 /** Names the concerns whose goal holds gate the development lane. */

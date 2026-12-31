@@ -5,7 +5,6 @@ import path from "node:path";
 import { canonicalPath, isENOENT } from "../../core/fs.js";
 import { reclaimRetiredBaselines } from "../agent/launch-baseline.js";
 import {
-  LAUNCH_FOLDERS_DIR,
   launchIdentityFor,
   launchIdentityKey,
   legacyLaunchFoldersRoot,
@@ -13,8 +12,13 @@ import {
 import { listGoalLaunchFolders } from "../agent/launch-folder-list.js";
 import { removeFolderSync } from "../agent/launch-folder-store.js";
 import type { LaunchFolderIdentity } from "../agent/launch-folder-types.js";
+import { LAUNCH_FOLDERS_DIR } from "../agent/launch-folder-types.js";
 import { taskWorktreesRoot } from "./names.js";
-import { TERMINAL, noteRemovalSuccess, reportRemovalFailure } from "./sweep.js";
+import {
+  TERMINAL,
+  noteRemovalSuccess,
+  reportRemovalFailure,
+} from "./reclaim-state.js";
 import type { SweepRuntime, SweepState } from "./types.js";
 
 function hasOpenTaskRecord(state: SweepState, slug: string): boolean {

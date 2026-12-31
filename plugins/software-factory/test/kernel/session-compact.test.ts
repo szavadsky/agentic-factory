@@ -13,7 +13,6 @@ import {
   type TurnTarget,
 } from "../../src/kernel/flow-context.js";
 import { ensureTaskWorktree } from "../../src/kernel/worktree.js";
-import { noBound } from "../helpers/consult-bound.js";
 import { scriptFix } from "./e2e-helpers.js";
 import { task } from "./helpers.js";
 import {
@@ -85,7 +84,7 @@ function registerEndOfTurnCompactionPart3(): void {
 
       const runtime = await makeRuntime(repo, goal, { fake: harness });
       await writeTask(runtime, task("task", { scope: ["task.txt"] }));
-      await runDispatch(runtime, { ...noBound, iteration: 1 });
+      await runDispatch(runtime, { iteration: 1 });
       // Implement, QA, review, the fix and its second QA and review: every
       // stored ref stays uncompacted when compaction fails.
       expect(harness.attempts).toBe(6);
@@ -125,7 +124,7 @@ function registerEndOfTurnCompactionPart4(): void {
 
       const runtime = await makeRuntime(repo, goal, { fake: harness });
       await writeTask(runtime, task("task", { scope: ["task.txt"] }));
-      await runDispatch(runtime, { ...noBound, iteration: 1 });
+      await runDispatch(runtime, { iteration: 1 });
 
       expect(harness.compactions).toHaveLength(0);
       const implement = (await runtime.store.listRecords())
@@ -186,7 +185,7 @@ function registerEndOfTurnCompactionPart5(): void {
 
       const runtime = await makeRuntime(repo, goal, { fake: harness });
       await writeTask(runtime, task("task", { scope: ["task.txt"] }));
-      await runDispatch(runtime, { ...noBound, iteration: 1 });
+      await runDispatch(runtime, { iteration: 1 });
 
       // The cold implement turn skips; QA and the review still compact.
       expect(harness.compactions.map((c) => c.id)).toHaveLength(2);
@@ -256,7 +255,7 @@ async function resumesRecordingHarnessPart1() {
     const other = new FakeHarness({ id: "other" });
     const runtime = await makeRuntime(repo, goal, { fake, other });
     await writeTask(runtime, task("task", { scope: ["task.txt"] }));
-    await runDispatch(runtime, { ...noBound, iteration: 1 });
+    await runDispatch(runtime, { iteration: 1 });
 
     const records = await runtime.store.listRecords();
     const taskFile = (await runtime.store.listTasks()).find(

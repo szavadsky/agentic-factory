@@ -12,7 +12,6 @@ import { DEV_PIPELINE_STEP } from "../../src/kernel/dev-cicd-types.js";
 import { runDispatch } from "../../src/kernel/dispatch.js";
 import { REPAIR_LEASE_PRIORITY } from "../../src/kernel/next.js";
 import { taskWorktreePath } from "../../src/kernel/worktree/names.js";
-import { noBound } from "../helpers/consult-bound.js";
 import {
   cleanupFallbackRepos,
   concern,
@@ -96,7 +95,7 @@ describe("dev CI/CD concern flaky declared tests gate", () => {
         { fallback: true },
       );
 
-      const res = await runDispatch(runtime, { ...noBound, iteration: 1 });
+      const res = await runDispatch(runtime, { iteration: 1 });
 
       expect(res.reason).not.toBe("infra");
       expect(devBlockedRan).toBe(true);

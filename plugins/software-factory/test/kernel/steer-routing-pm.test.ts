@@ -9,8 +9,7 @@ import {
 import { runBoundary } from "../../src/kernel/boundary.js";
 import { runDispatch } from "../../src/kernel/dispatch.js";
 import { postSteer } from "../../src/kernel/mailbox.js";
-import { spikeReportPath } from "../../src/kernel/spike-report.js";
-import { noBound } from "../helpers/consult-bound.js";
+import { spikeReportPath } from "../../src/kernel/spike-report-ref.js";
 import { causeText, task } from "./helpers.js";
 import {
   cleanupFlowRepo,
@@ -69,7 +68,7 @@ async function packListsOnlyArchitectRoutedSteersPart1(
   harness.script(implementer("beta.txt"));
   harness.script(approver("beta is correct"));
 
-  const dispatched = await runDispatch(runtime, { ...noBound, iteration: 1 });
+  const dispatched = await runDispatch(runtime, { iteration: 1 });
   expect(dispatched.reason).toBe("boundary");
   expect(inboxHas(runtime, "s-task")).toBe(false);
   expect(inboxHas(runtime, "s-arch")).toBe(true);
@@ -175,7 +174,7 @@ async function spikeWritesStandaloneTaskWhosePart2(
   });
   harness.script(approver("finding is solid"));
 
-  const dispatched = await runDispatch(runtime, { ...noBound, iteration: 1 });
+  const dispatched = await runDispatch(runtime, { iteration: 1 });
   expect(dispatched.reason).toBe("boundary");
   expect((await stateOf(runtime)).tasks["probe-page"]!.status).toBe("finished");
   // The spike settled during dispatch, so the sealed report answers the owner

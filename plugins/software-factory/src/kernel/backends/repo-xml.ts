@@ -21,7 +21,7 @@ import {
   taskWorktreesRoot,
 } from "../worktree/names.js";
 import { addWorktree, branchExistsAt } from "../worktree/add.js";
-import { removeWorktree } from "../worktree/sweep.js";
+import { removeWorktree } from "../worktree/remove.js";
 
 /** The primary repo's goal paths; the repo set contract keeps it first. */
 function primary(ctx: TaskTreeContext): GoalPaths {

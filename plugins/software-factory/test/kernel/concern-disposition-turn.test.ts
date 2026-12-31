@@ -28,6 +28,7 @@ import {
   CONCERN_TEXT,
   pmRefusal,
   recordConcern,
+  recordReviewAnswer,
   recordRisk,
   runConcernLadder,
   stallWithConcern,
@@ -139,6 +140,7 @@ describe("concern turn batch", () => {
         await recordRisk(runtime, "gamma", text);
         riskIds.push(recordedConcernId({ kind: "risk", text }));
       }
+      await recordReviewAnswer(runtime, "gamma");
       const allIds = [CONCERN_ID, ...riskIds];
       const listedIn = (prompt: string) =>
         allIds.filter((id) => prompt.includes(`- ${id} [`));
@@ -209,6 +211,7 @@ describe("single flight", () => {
       await writeTask(runtime, task("alpha", { scope: ["alpha.txt"] }));
       await writeTask(runtime, task("beta", { scope: ["beta.txt"] }));
       await recordConcern(runtime, "beta");
+      await recordReviewAnswer(runtime, "beta");
       let release!: () => void;
       const gate = new Promise<void>((resolve) => {
         release = resolve;

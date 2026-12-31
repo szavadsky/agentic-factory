@@ -3,9 +3,10 @@
 import { git } from "../../core/git/exec.js";
 import { errorMessage } from "../../core/text.js";
 import { makeCause } from "../cause.js";
-import { derive } from "../derive.js";
+import { deriveForRuntime } from "../runtime-derive.js";
 import { DEFAULT_FLOWS } from "../derive-task.js";
-import { bySeq, scriptMeta } from "../record.js";
+import { bySeq } from "../record-time.js";
+import { scriptMeta } from "../record.js";
 import { taskArchitect } from "../tasks.js";
 import type {
   KernelRuntime,
@@ -326,12 +327,7 @@ export async function runKeptLand(
   // landing records are re-read fresh inside `landKeptTask`/`mergeTask`
   // where they matter.
   const records = await runtime.store.listRecords();
-  const derived = derive(
-    tasks,
-    records,
-    runtime.configs.process.flows,
-    runtime,
-  ).tasks;
+  const derived = deriveForRuntime(runtime, tasks, records).tasks;
   const sorted = [...tasks].sort((a, b) => a.slug.localeCompare(b.slug));
   // Candidates in a batch prepare concurrently, bounded by the
   // merge-scratch slots their preparations claim; publication still

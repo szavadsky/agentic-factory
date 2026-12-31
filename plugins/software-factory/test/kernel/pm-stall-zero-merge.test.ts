@@ -8,7 +8,6 @@ import {
 import { derive } from "../../src/kernel/derive.js";
 import { runDispatch } from "../../src/kernel/dispatch.js";
 import { parseTaskFile, renderTaskFile } from "../../src/kernel/tasks.js";
-import { noBound } from "../helpers/consult-bound.js";
 import { task } from "./helpers.js";
 import { promptWithFolder } from "./launch-folder-helpers.js";
 import { cleanupFlowRepo, makeRuntime, whenTurn } from "./s2-helpers.js";
@@ -168,7 +167,7 @@ async function amendsParkedTaskUnderSlugResumesPart3(
     { when: whenTurn({ slug: "alpha", step: "review" }) },
   );
 
-  const result = await runDispatch(runtime, { ...noBound, iteration: 1 });
+  const result = await runDispatch(runtime, { iteration: 1 });
   expect(result.reason).toBe("boundary");
   expect(pmCalls(harness)).toBe(1);
   const records = await runtime.store.listRecords();
@@ -304,7 +303,7 @@ async function runsSecondStallWhenContinuationPart2(
     { when: whenTurn({ step: "pm" }) },
   );
 
-  const result = await runDispatch(runtime, { ...noBound, iteration: 1 });
+  const result = await runDispatch(runtime, { iteration: 1 });
   expect(result.reason).toBe("boundary");
   // Each park gets one decision: alpha was replaced, and the new park of
   // alpha-2 got its own turn before the boundary.

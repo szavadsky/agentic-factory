@@ -19,9 +19,8 @@ import type {
   TestRuntimeRun,
 } from "./test-runtimes-types.js";
 import type { StepRecord } from "./types.js";
-import { wallMsOf } from "./metrics/record.js";
-import { recordDirName } from "./store/folder-records.js";
-import { foldFirstBySeq } from "./store/record-identity.js";
+import { wallMsOf } from "./record-time.js";
+import { foldFirstBySeq, recordDirName } from "./store/record-identity.js";
 
 export type {
   SuiteWall,

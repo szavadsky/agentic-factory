@@ -11,14 +11,13 @@ import type { BoundaryResult, ConsultContext } from "./boundary-types.js";
 import { infraCause } from "./cause.js";
 import { runBoundaryTurn } from "./integration-lock.js";
 import { hasStopFile } from "./launch-bounds.js";
+import { runPlanCheckRound } from "./plan-check-round.js";
 import {
   consultGate,
-  PLAN_CHECK_STEP,
   planChecksSinceConsult,
   runPlanCheck,
-  runPlanCheckRound,
 } from "./plan-check.js";
-import { PLAN_CHECK_ROUTES_STEP } from "./pm/steps.js";
+import { PLAN_CHECK_STEP, PLAN_CHECK_ROUTES_STEP } from "./steps.js";
 import type { StepRecord } from "./types.js";
 import { DEFAULT_HIERARCHY_DEPTH } from "./types.js";
 

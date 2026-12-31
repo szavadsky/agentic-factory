@@ -2,6 +2,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { removeFileSync } from "../../src/core/fs-retry.js";
+import { hostOs } from "../../src/core/os/index.js";
 import { stampScratchOwner } from "../../src/core/scratch-owner.js";
 import { STUB_HANG, writeStubExecutable } from "../helpers/stub-exe.js";
 import { buildStubOwnerModule } from "../helpers/stub-identity.js";
@@ -23,7 +24,7 @@ const OWNER_MODULE = await buildStubOwnerModule();
 
 export function createAcpxStub(opts: AcpxStubOptions = {}): AcpxStub {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "acpx-stub-"));
-  stampScratchOwner(dir);
+  stampScratchOwner(dir, hostOs());
   const logPath = path.join(dir, "invocations.ndjson");
   const readyPath = path.join(dir, "ready");
   const stateDir = path.join(dir, "state");

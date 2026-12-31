@@ -6,7 +6,6 @@ import { FakeHarness, fakeTurnResult } from "../../src/harness/fake/index.js";
 import { runBoundary } from "../../src/kernel/boundary.js";
 import { runDispatch } from "../../src/kernel/dispatch.js";
 import { holdsDir, postSteer } from "../../src/kernel/mailbox.js";
-import { noBound } from "../helpers/consult-bound.js";
 import { cause, task } from "./helpers.js";
 import { promptWithFolder } from "./launch-folder-helpers.js";
 import {
@@ -67,7 +66,7 @@ async function holdsUnstartedTasksWithoutParkingPart1(
   harness.script(implementer("gamma.txt"));
   harness.script(approver("gamma is correct"));
 
-  const dispatched = await runDispatch(runtime, { ...noBound, iteration: 1 });
+  const dispatched = await runDispatch(runtime, { iteration: 1 });
   expect(dispatched.reason).toBe("boundary");
 
   const held = await tasks(runtime);
@@ -191,7 +190,7 @@ async function holdsUnstartedTasksWithoutParkingPart3(
   harness.script(approver("beta is correct"));
   harness.script(implementer("delta.txt"));
   harness.script(approver("delta is correct"));
-  const resumed = await runDispatch(runtime, { ...noBound, iteration: 2 });
+  const resumed = await runDispatch(runtime, { iteration: 2 });
   expect(resumed.reason).toBe("boundary");
   expect((await tasks(runtime)).tasks.beta!.status).toBe("merged");
   expect((await tasks(runtime)).tasks.delta!.status).toBe("merged");
@@ -291,7 +290,6 @@ function registerMidRunSteerHoldsPart3(): void {
       harness.script(approver("alpha is correct"));
 
       const dispatched = await runDispatch(runtime, {
-        ...noBound,
         iteration: 1,
         seenSteers: ["s1"],
       });

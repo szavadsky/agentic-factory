@@ -17,7 +17,6 @@ import {
 import { STOPPED_TASK_SETTLER_STEP } from "../../src/kernel/pending-signal.js";
 import type { KernelRuntime } from "../../src/kernel/types.js";
 import { ensureTaskWorktree } from "../../src/kernel/worktree.js";
-import { noBound } from "../helpers/consult-bound.js";
 import type { TmpRepo } from "../helpers/tmp-repo.js";
 import { freshCounter, rmCounter } from "./continuation-helpers.js";
 import { task } from "./helpers.js";
@@ -126,7 +125,6 @@ async function retriesTransientlyDeadStewardLegPart1(
   await twoParkedConflicts(runtime, repo, checkout);
   const sleeps: number[] = [];
   const result = await runDispatch(runtime, {
-    ...noBound,
     iteration: 1,
     sleep: async (ms) => {
       sleeps.push(ms);
@@ -192,7 +190,7 @@ async function keepsWaveGoingWhenOneConflictPart1(
 
   const runtime = await makeRuntime(repo, goal, { fake: harness });
   await twoParkedConflicts(runtime, repo, checkout);
-  const result = await runDispatch(runtime, { ...noBound, iteration: 1 });
+  const result = await runDispatch(runtime, { iteration: 1 });
 
   // Alpha's leg died first, but beta's conflict was still resolved and
   // landed; only then does the launch stop, naming the dead candidate.
@@ -263,7 +261,7 @@ async function twoParkedStewardCalls(
   }
   const runtime = await makeRuntime(repo, goal, { fake: harness });
   await twoParkedConflicts(runtime, repo, checkout);
-  const result = await runDispatch(runtime, { ...noBound, iteration: 1 });
+  const result = await runDispatch(runtime, { iteration: 1 });
   expect(result.reason).toBe("boundary");
   const records = await runtime.store.listRecords();
   const stewardTurn = (slug: string) =>
@@ -359,9 +357,9 @@ async function secondConflictScope(
   await ensureTaskWorktree(runtime, file);
   await runTaskSteps(runtime, file);
   landIntegrationChange(repo, checkout);
-  expect(
-    (await runDispatch(runtime, { ...noBound, iteration: 1 })).reason,
-  ).toBe("boundary");
+  expect((await runDispatch(runtime, { iteration: 1 })).reason).toBe(
+    "boundary",
+  );
 
   const records = await runtime.store.listRecords();
   const state = derive(

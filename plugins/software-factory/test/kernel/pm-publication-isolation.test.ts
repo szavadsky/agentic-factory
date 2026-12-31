@@ -22,7 +22,6 @@ import { FOLD_VALIDITY_ASK } from "../../src/kernel/pm/concern-fold.js";
 import { concernsToJudge } from "../../src/kernel/pm/holds.js";
 import type { KernelRuntime, TaskFile } from "../../src/kernel/types.js";
 import { mergeScratchRoot } from "../../src/kernel/worktree.js";
-import { noBound } from "../helpers/consult-bound.js";
 import { makeTmp } from "../helpers/tmp.js";
 import { CONCERN_ID, CONCERN_TEXT, recordRisk } from "./concern-fixtures.js";
 import {
@@ -147,7 +146,6 @@ describe("PM publication isolation", () => {
       });
       try {
         const dispatched = runDispatch(runtime, {
-          ...noBound,
           iteration: 1,
           seenSteers: [],
           steerWatchTickMs: 20,
@@ -228,7 +226,6 @@ describe("PM publication isolation", () => {
         });
         try {
           const dispatched = runDispatch(runtime, {
-            ...noBound,
             iteration: 1,
             seenSteers: [],
             steerWatchTickMs: 20,
@@ -322,7 +319,6 @@ describe("PM publication isolation", () => {
       });
       try {
         const dispatched = runDispatch(runtime, {
-          ...noBound,
           iteration: 1,
           seenSteers: [],
           steerWatchTickMs: 20,
@@ -399,7 +395,6 @@ describe("PM publication isolation", () => {
       });
       try {
         const dispatched = runDispatch(runtime, {
-          ...noBound,
           iteration: 1,
           seenSteers: [],
           steerWatchTickMs: 20,

@@ -8,7 +8,6 @@ import { runDispatch } from "../../src/kernel/dispatch.js";
 import { pricedRecord } from "../../src/kernel/pricing.js";
 import { scriptMeta } from "../../src/kernel/record.js";
 import { ensureTaskWorktree } from "../../src/kernel/worktree.js";
-import { noBound } from "../helpers/consult-bound.js";
 import { causeText, task } from "./helpers.js";
 import {
   cleanupFlowRepo,
@@ -65,7 +64,7 @@ async function timesOutNeverResolvingHarnessAfterPart1(
   const taskFile = task("a", { scope: ["a.txt"] });
   await writeTask(runtime, taskFile);
   const wtPath = (await ensureTaskWorktree(runtime, taskFile)).path;
-  const result = await runDispatch(runtime, { ...noBound, iteration: 1 });
+  const result = await runDispatch(runtime, { iteration: 1 });
   expect(result.reason).toBe("infra");
   const records = await runtime.store.listRecords();
   const turn = records.find((r) => r.slug === "a" && r.actor === "agent");
@@ -104,7 +103,7 @@ async function timesOutNeverResolvingHarnessAfterPart2(
   // path this scenario never scripted. The relaunch keeps the production
   // 5-minute bound so only turns that really hang can ever time out.
   runtime.limits.turnMinutes = 5;
-  const second = await runDispatch(runtime, { ...noBound, iteration: 2 });
+  const second = await runDispatch(runtime, { iteration: 2 });
   expect(second.reason).toBe("boundary");
   const state = derive(
     await runtime.store.listTasks(),

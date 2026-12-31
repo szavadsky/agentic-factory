@@ -11,7 +11,6 @@ import { runDispatch } from "../../src/kernel/dispatch.js";
 import { GATE_LEDGER_FILE } from "../../src/kernel/gate-identity-ledger-types.js";
 import { collectSteerRoutes } from "../../src/kernel/mailbox.js";
 import { startTester } from "../../src/kernel/tester.js";
-import { noBound } from "../helpers/consult-bound.js";
 import { cleanup, type E2EGoal, makeGoal, recordsOf } from "./e2e-helpers.js";
 import { task } from "./helpers.js";
 import { makeRuntime, writeTask } from "./s2-helpers.js";
@@ -133,7 +132,7 @@ describe("tester concerns routed as a steer", () => {
       next.script(approver("alpha is correct"), {
         when: (req) => fakeTurnIdentity(req).step === "review",
       });
-      await runDispatch(runtime, { ...noBound, iteration: 1 });
+      await runDispatch(runtime, { iteration: 1 });
       for (const id of ids) expect(pmPrompt).toContain(id);
       expect(pmPrompt).toContain("e2e flakes on retry");
       expect(

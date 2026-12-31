@@ -20,7 +20,6 @@ import { derive } from "../../src/kernel/derive.js";
 import { runDispatch } from "../../src/kernel/dispatch.js";
 import * as dispatchPmTurn from "../../src/kernel/dispatch-pm-turn.js";
 import { holdsDir, readHolds } from "../../src/kernel/mailbox.js";
-import { noBound } from "../helpers/consult-bound.js";
 import { CONCERN_ID, CONCERN_TEXT, recordRisk } from "./concern-fixtures.js";
 import { withFlow } from "./flow-harness.js";
 import { task } from "./helpers.js";
@@ -142,7 +141,6 @@ describe("mid-iteration concern disposition", () => {
 
         try {
           const dispatched = runDispatch(runtime, {
-            ...noBound,
             iteration: 1,
             seenSteers: [],
             steerWatchTickMs: 20,
@@ -235,7 +233,6 @@ describe("mid-iteration concern disposition", () => {
         );
 
         const result = await runDispatch(runtime, {
-          ...noBound,
           iteration: 1,
           seenSteers: [],
           steerWatchTickMs: 20,
@@ -321,7 +318,6 @@ describe("background concern PM turns", () => {
         });
         try {
           const dispatched = runDispatch(runtime, {
-            ...noBound,
             iteration: 1,
             seenSteers: [],
             steerWatchTickMs: 20,
@@ -408,7 +404,6 @@ describe("background concern PM turns at wave end", () => {
       try {
         let returned = false;
         const dispatched = runDispatch(runtime, {
-          ...noBound,
           iteration: 1,
           seenSteers: [],
           steerWatchTickMs: 20,

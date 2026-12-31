@@ -5,6 +5,7 @@ import { boundaryTarget } from "../../flow-context.js";
 import { classifyTurn, outageStopOf } from "../../outage-retry.js";
 import { ownerOnlyFault, ownerOnlyFaultStop } from "../../owner-only-faults.js";
 import { scriptMeta } from "../../record.js";
+import { PLAN_CHECK_ROUTES_STEP } from "../../steps.js";
 import { absorbOtherWrites, withPmWriter } from "../../task-writer.js";
 import type {
   KernelRuntime,
@@ -21,7 +22,6 @@ import { planCheckPmBrief } from "../prompts-briefs.js";
 import { readTasks, unfixedBaseline } from "../reconcile.js";
 import { recordPmRejection } from "../reject.js";
 import { scopeEpic } from "../scope.js";
-import { PLAN_CHECK_ROUTES_STEP } from "../steps.js";
 import { validatePmTurn } from "../turn-check.js";
 import type { PmCheck } from "../turn-check-types.js";
 import { storeTurnSnapshot } from "../turn-snapshot.js";

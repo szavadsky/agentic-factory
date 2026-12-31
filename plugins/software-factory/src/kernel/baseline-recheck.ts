@@ -1,7 +1,5 @@
 /** In-flight base checks and the in-run recheck of an infra baseline. */
 
-import fs from "node:fs";
-import { git } from "../core/git/exec.js";
 import { logger } from "../core/logger.js";
 import type { HostPlatform } from "../core/os/types.js";
 import { effectivePlatform } from "./baseline-reuse.js";
@@ -12,23 +10,8 @@ import type {
   BaselineResult,
 } from "./baseline-types.js";
 import { repositoryId } from "./config/paths.js";
-import { resolveGoalFollowTarget } from "./goal-base.js";
+import { resolveBaseCommit, resolveGoalFollowTarget } from "./goal-base.js";
 import type { GoalPaths, StepRecord } from "./types.js";
-
-export async function resolveBaseCommit(
-  repoRoot: string,
-  baseBranch: string,
-): Promise<string | undefined> {
-  if (!fs.existsSync(repoRoot)) return undefined;
-  const res = await git(
-    repoRoot,
-    ["rev-parse", "--verify", "--quiet", `refs/heads/${baseBranch}`],
-    {
-      allowFail: true,
-    },
-  );
-  return res.code === 0 ? res.stdout.trim() : undefined;
-}
 
 const inFlightBaseChecks = new Map<string, Promise<BaselineResult>>();
 

@@ -7,7 +7,6 @@ import { runDispatch } from "../../src/kernel/dispatch.js";
 import { executeTaskAction } from "../../src/kernel/flow.js";
 import { writeIterationSummary } from "../../src/kernel/summary.js";
 import type { Action } from "../../src/kernel/types.js";
-import { noBound } from "../helpers/consult-bound.js";
 import { scriptFix } from "./e2e-helpers.js";
 import { causeText, followUpFlow, task } from "./helpers.js";
 import { promptWithFolder } from "./launch-folder-helpers.js";
@@ -96,7 +95,7 @@ async function parksAfterRedMergedGateLetsOneGatePart1(
   await drive({ kind: "merge", slug: "task" });
   await drive({ kind: "step", slug: "task", step: "implement", round: 1 });
   await drive({ kind: "merge", slug: "task" });
-  const result = await runDispatch(runtime, { ...noBound, iteration: 1 });
+  const result = await runDispatch(runtime, { iteration: 1 });
   expect(result.reason).toBe("boundary");
 
   const records = await runtime.store.listRecords();

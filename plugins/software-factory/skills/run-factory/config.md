@@ -268,7 +268,6 @@ pm:
   steps: [{ id: derive }]        # exactly one derive; any other id runs one agent turn
 hierarchy:
   depth: 2                       # the default: the plan.md epic register is live; 1 opts out to one architect
-  allowParallelArchitectFlows: false  # live at depth 2: an epic's drain lets other epics keep dispatching; parallel consults per epic stop at limits.epicConsults per iteration
   subarchitect: { prompt: subarchitect, repairPrompt: architect-repair, deliverable: "epic plan edit or stop decision" }
 ```
 
@@ -359,22 +358,7 @@ hierarchy:
   other id runs one agent turn and must name `prompt` and `alias`.
 - `hierarchy.depth` is 2 (the default: one subarchitect per epic, with the live
   `plan.md` register) or 1 (the opt-out: a single architect); `subarchitect` names the per-epic
-  turn. `allowParallelArchitectFlows` (default false) is read only at depth 2
-  and is live. Off, every architect involvement drains the whole goal. On, an
-  epic-attributed urgent steer, or an epic whose plan checker spent
-  `planCheckRounds`, drains only that epic: its tasks stop starting while the
-  other epics keep dispatching, and at wave end a `subarchitect` consult runs
-  for it, followed by that epic's scoped PM derive. When both finish, the
-  epic's drain lifts in the same wave and its new tasks dispatch before the
-  goal boundary; a failed consult or PM leaves the epic drained until the goal
-  boundary, and a later drain of the same epic consults again. Goal-wide causes
-  (a goal-wide urgent steer, a red goal head, a cross-epic conflict, an open
-  CI/CD concern, a goal plan-check finding) still drain the whole goal. Each
-  parallel consult spends one unit of its epic's per-iteration bound
-  `limits.epicConsults` (default 1; 0 disables); `limits.iterations` counts top
-  passes only, so with the default `iterations: 1` a consult still runs
-  mid-iteration; an epic at its bound stays drained until the goal boundary and
-  does not stop other epics' consults. See
+  turn. Every architect involvement drains the whole goal. See
   [kernel.md](kernel.md#hierarchy) for the boundary passes.
 - `ingestion` names the goal-start sequence: `branch` first, exactly one
   `front`, then configured agent steps such as the shipped `infra` (gate
@@ -526,9 +510,7 @@ sandbox:
   emitted as a `file:` URI; the frontmatter server decodes file URIs with the
   platform API (including Windows drive and UNC paths). A harness whose profile declares no such file
   ignores the flag and keeps the validation command; the shipped omp profile declares one.
-- `limits`: `iterations` (default 1; top-architect passes only), `epicConsults`
-  (default 1; parallel epic consults per epic per top iteration, separately
-  bounded so a consult never spends a top pass; 0 disables parallel consults),
+- `limits`: `iterations` (default 1; top-architect passes only),
   `overallSemaphore`, `scriptSemaphore`, `planCheckRounds` (default 2), `resumeRepairTurns` (default 2; PM repair turns a resume with an unreadable artifact may spend before the launch stops `launch-bound`),
   `parkAmends`, `turns`, `wallMinutes`, `usd`,
   `iterationUsd`, `subscriptionUse`, `turnMinutes`, `iterationMinutes`,

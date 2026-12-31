@@ -22,13 +22,7 @@ import {
   type GateFailureIdentity,
 } from "./gate-identity-ledger.js";
 import { judgedTesterChecks } from "./gate-tree.js";
-import {
-  isAdvisoryCheck,
-  isCleanupUnresolved,
-  isInfraCheck,
-  reapGateProcesses,
-  runGates,
-} from "./gates.js";
+import { reapGateProcesses, runGates } from "./gates.js";
 import { postSteer } from "./mailbox.js";
 import { TESTER_LEASE_PRIORITY } from "./next.js";
 import { KERNEL_TURN_STEPS } from "./outcome.js";
@@ -36,7 +30,7 @@ import { kernelStepOutcomeSchema } from "./outcome-schemas.js";
 import { finishWithInfraError, scriptMeta } from "./record.js";
 import { separateHoldOpen } from "./separate-hold.js";
 import { slowTierOnly } from "./slow-fast.js";
-import { recordDirName } from "./store/folder-records.js";
+import { recordDirName } from "./store/record-identity.js";
 import { prepareTesterTree } from "./tester-tree.js";
 import { TESTER_STEP, type Tester } from "./tester-types.js";
 import type { Concern, Outcome } from "./types/outcome.js";
@@ -47,6 +41,11 @@ import type {
   StepRecord,
 } from "./types.js";
 import { testerScratchRoot } from "./worktree.js";
+import {
+  isAdvisoryCheck,
+  isCleanupUnresolved,
+  isInfraCheck,
+} from "./gate-predicates.js";
 
 function gateResults(checks: readonly CheckResult[]): string {
   if (checks.length === 0) return "no slow gate ran";

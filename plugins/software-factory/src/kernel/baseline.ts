@@ -16,17 +16,14 @@ export {
   withUnrunGates,
 } from "./baseline-state.js";
 import { BASELINE_INFRA_STEP } from "./baseline-state.js";
-import {
-  baseCheckKey,
-  resolveBaseCommit,
-  trackedBaseCheck,
-} from "./baseline-recheck.js";
+import { resolveBaseCommit } from "./goal-base.js";
+import { baseCheckKey, trackedBaseCheck } from "./baseline-recheck.js";
 import {
   isAdvisoryCheck,
   isIncompleteGateEvidence,
   isInfraCheck,
   isStaleGateCheck,
-} from "./gates.js";
+} from "./gate-predicates.js";
 import { devCicdGateCatalog } from "./dev-cicd-gates.js";
 import { recordGoalGateRun } from "./gate-identity-ledger.js";
 import { resolveGates } from "./infra.js";

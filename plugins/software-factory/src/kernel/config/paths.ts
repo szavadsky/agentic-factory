@@ -19,7 +19,6 @@ import type {
 import { asLaunchTarget, isMultiRepoBackEnd } from "./load.js";
 import { DEFAULT_ARTIFACT_ROOT } from "./repo-schema.js";
 import {
-  DEFAULT_EPIC_CONSULTS,
   DEFAULT_PARK_AMENDS,
   DEFAULT_RESUME_REPAIR_TURNS,
   type limitsSchema,
@@ -268,7 +267,6 @@ export function toLimits(configs: ConfigBundle): Limits {
   return {
     flows,
     iterations: runLimits.iterations,
-    epicConsults: runLimits.epicConsults ?? DEFAULT_EPIC_CONSULTS,
     planCheckRounds: runLimits.planCheckRounds,
     resumeRepairTurns:
       runLimits.resumeRepairTurns ?? DEFAULT_RESUME_REPAIR_TURNS,

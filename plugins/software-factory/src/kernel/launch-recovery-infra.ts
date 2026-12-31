@@ -5,7 +5,7 @@
 import { logger } from "../core/logger.js";
 import { errorMessage } from "../core/text.js";
 import { reloadConfigsIfChanged } from "./config-reload.js";
-import { derive } from "./derive.js";
+import { deriveForRuntime } from "./runtime-derive.js";
 import { adjudicateKernelException } from "./infra-verdict.js";
 import type { InfraIncident } from "./infra-types.js";
 import type { LaunchResult, RunGoalOptions } from "./launch-types.js";
@@ -47,12 +47,10 @@ async function recoveryStop(
   return {
     goal: opts.goal,
     iterations: 0,
-    epicConsults: 0,
-    state: derive(
+    state: deriveForRuntime(
+      runtime,
       await runtime.store.listTasks(),
       await runtime.store.listRecords(),
-      runtime.configs.process.flows,
-      runtime,
     ),
     stop: "infra",
     cause,

@@ -90,11 +90,13 @@ async function killDuringScout(goal: Goal): Promise<void> {
       ctx.writeOutcome(
         outcome({
           summary: "code map written",
+          extraTop: "ignored",
           concerns: [
             {
               kind: "risk",
               text: "map skips vendored code",
               dismiss: "immaterial",
+              bogus: 1,
             },
           ],
         }),
@@ -158,9 +160,13 @@ async function expectIngestionResumed(
   expect(scouts[0]!.ok).toBe(true);
   expect(scouts[0]!.stop).toEqual({ kind: "done" });
   expect(scouts[0]!.outcome?.summary).toBe("code map written");
-  // Adoption treats the scout's stray reviewer mark as a finished turn would.
+  // Adoption treats the scout's stray reviewer mark and extra fields as a finished turn would.
+  expect(scouts[0]!.outcome).not.toHaveProperty("extraTop");
   expect(scouts[0]!.outcome?.concerns[0]?.dismiss).toBeUndefined();
+  expect(scouts[0]!.outcome?.concerns[0]).not.toHaveProperty("bogus");
   expect(scouts[0]!.advisories).toEqual([
+    "invocation schema: $.concerns[0].bogus: unexpected field",
+    "invocation schema: $.extraTop: unexpected field",
     "invocation schema: $.concerns[0].dismiss: unexpected field",
   ]);
   // Usage died with the process: the adopted turn carries none, never a guess.

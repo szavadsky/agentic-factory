@@ -4,7 +4,7 @@ import type { CheckResult } from "../core/checks/types.js";
 import type { HostPlatform } from "../core/os/types.js";
 import { openCicdRepair, skipAndOpenRepair } from "./cicd-repair.js";
 import type { CicdRepairEvidence } from "./cicd-repair-types.js";
-import { namedTestFiles, worktreeTestFiles } from "./dev-cicd-flaky.js";
+import { namedTestFiles, worktreeTestFiles } from "./dev-cicd-test-files.js";
 import { devCicdGateCatalog, testsGateFrom } from "./dev-cicd-gates.js";
 import {
   DEV_PIPELINE_STEP,
@@ -12,7 +12,14 @@ import {
   type DevPipelineBodyResult,
   type DevPipelineError,
 } from "./dev-cicd-types.js";
-import { gateCleanupCause } from "./gate-evidence.js";
+import {
+  gateCleanupCause,
+  isAdvisoryCheck,
+  isCleanupUnresolved,
+  isIncompleteGateEvidence,
+  isInfraCheck,
+  UNIDENTIFIED_GATE_FAILURE,
+} from "./gate-predicates.js";
 import {
   consoleOutputIdentity,
   ledgerEntryKey,
@@ -27,14 +34,7 @@ import {
   recordGateFlips,
   resolveGateLedgerIdentities,
 } from "./gate-identity-ledger.js";
-import {
-  isAdvisoryCheck,
-  isCleanupUnresolved,
-  isIncompleteGateEvidence,
-  isInfraCheck,
-  runGates,
-  UNIDENTIFIED_GATE_FAILURE,
-} from "./gates.js";
+import { runGates } from "./gates.js";
 import { resolveGates } from "./infra.js";
 import { REPAIR_LEASE_PRIORITY } from "./next.js";
 import { scriptMeta } from "./record.js";

@@ -7,11 +7,8 @@ import { derive } from "../../src/kernel/derive.js";
 import { runDispatch } from "../../src/kernel/dispatch.js";
 import { runGoal } from "../../src/kernel/launch.js";
 import { ownerOnlyFault } from "../../src/kernel/owner-only-faults.js";
-import {
-  PLAN_CHECK_STEP,
-  runPlanCheckRound,
-} from "../../src/kernel/plan-check.js";
-import { noBound } from "../helpers/consult-bound.js";
+import { PLAN_CHECK_STEP } from "../../src/kernel/plan-check.js";
+import { runPlanCheckRound } from "../../src/kernel/plan-check-round.js";
 import { testPriceSource } from "../helpers/price-source.js";
 import { task } from "./helpers.js";
 import {
@@ -95,7 +92,6 @@ describe("logged-out owner-only faults during dispatch and launch", () => {
           task("alpha", { flow: "just-implement", scope: ["alpha.txt"] }),
         );
         const result = await runDispatch(runtime, {
-          ...noBound,
           iteration: 1,
           sleep: async () => {},
         });
@@ -138,7 +134,6 @@ describe("logged-out owner-only faults during dispatch and launch", () => {
         );
         const sleeps: number[] = [];
         const result = await runDispatch(runtime, {
-          ...noBound,
           iteration: 1,
           sleep: async (ms) => {
             sleeps.push(ms);
@@ -209,7 +204,6 @@ describe("logged-out owner-only faults during dispatch and launch", () => {
       );
       const sleeps: number[] = [];
       const result = await runDispatch(runtime, {
-        ...noBound,
         iteration: 1,
         sleep: async (ms) => {
           sleeps.push(ms);
@@ -264,7 +258,6 @@ describe("logged-out owner-only faults during dispatch and launch", () => {
       );
       const sleeps: number[] = [];
       const result = await runDispatch(runtime, {
-        ...noBound,
         iteration: 1,
         sleep: async (ms) => {
           sleeps.push(ms);

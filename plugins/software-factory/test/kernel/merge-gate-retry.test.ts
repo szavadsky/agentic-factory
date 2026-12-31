@@ -12,7 +12,6 @@ import { derive } from "../../src/kernel/derive.js";
 import { runDispatch } from "../../src/kernel/dispatch.js";
 import { infraPath } from "../../src/kernel/infra.js";
 import type { KernelRuntime, TaskFile } from "../../src/kernel/types.js";
-import { noBound } from "../helpers/consult-bound.js";
 import { driveAction } from "./drive-action.js";
 import { causeText, task } from "./helpers.js";
 import { promptWithFolder } from "./launch-folder-helpers.js";
@@ -138,7 +137,7 @@ describe("normal-landing merge gate retry", () => {
       await writeTask(runtime, file);
       await prepareMergeWithHeadMove(repo, runtime, goal, file);
 
-      const result = await runDispatch(runtime, { ...noBound, iteration: 1 });
+      const result = await runDispatch(runtime, { iteration: 1 });
       expect(result.reason).toBe("boundary");
 
       const records = await runtime.store.listRecords();
@@ -250,7 +249,7 @@ describe("normal-landing merge gate retry", () => {
       await writeTask(runtime, file);
       await prepareMergeWithHeadMove(repo, runtime, goal, file);
 
-      const result = await runDispatch(runtime, { ...noBound, iteration: 1 });
+      const result = await runDispatch(runtime, { iteration: 1 });
       expect(result.reason).toBe("boundary");
 
       const records = await runtime.store.listRecords();
@@ -328,13 +327,13 @@ describe("normal-landing merge gate retry", () => {
       await writeTask(runtime, file);
       await prepareMergeWithHeadMove(repo, runtime, goal, file);
 
-      expect(
-        (await runDispatch(runtime, { ...noBound, iteration: 1 })).reason,
-      ).toBe("infra");
-      expect(
-        (await runDispatch(runtime, { ...noBound, iteration: 1 })).reason,
-      ).toBe("infra");
-      const result = await runDispatch(runtime, { ...noBound, iteration: 1 });
+      expect((await runDispatch(runtime, { iteration: 1 })).reason).toBe(
+        "infra",
+      );
+      expect((await runDispatch(runtime, { iteration: 1 })).reason).toBe(
+        "infra",
+      );
+      const result = await runDispatch(runtime, { iteration: 1 });
       expect(result.reason).toBe("infra");
 
       const records = await runtime.store.listRecords();

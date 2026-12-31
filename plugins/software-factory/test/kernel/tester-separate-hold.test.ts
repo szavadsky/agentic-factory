@@ -16,7 +16,6 @@ import {
 } from "../../src/kernel/separate-hold.js";
 import { renderTaskFile } from "../../src/kernel/tasks.js";
 import { startTester } from "../../src/kernel/tester.js";
-import { noBound } from "../helpers/consult-bound.js";
 import { mergedStatuses, scriptTask } from "./concern-fixtures.js";
 import { cause, task } from "./helpers.js";
 import {
@@ -74,7 +73,6 @@ describe("separate hold on a tester concern", () => {
         { when: whenTurn({ step: "pm" }) },
       );
       const dispatched = await runDispatch(runtime, {
-        ...noBound,
         iteration: 1,
       });
 
@@ -123,7 +121,6 @@ describe("separate hold on a tester concern", () => {
       scriptTask(harness, "fix-a");
       scriptTask(harness, "fix-b");
       const dispatched = await runDispatch(runtime, {
-        ...noBound,
         iteration: 1,
       });
 
@@ -150,7 +147,7 @@ describe("separate hold on a tester concern", () => {
     const { repo, runtime, harness } = await separateHoldFixture();
     try {
       await writeTask(runtime, separateFeatureTask("feat-a"));
-      await runDispatch(runtime, { ...noBound, iteration: 1 });
+      await runDispatch(runtime, { iteration: 1 });
       expect(
         fs.existsSync(separateHoldPath(runtime, SEPARATE_CONCERN_ID)),
       ).toBe(true);
@@ -159,7 +156,6 @@ describe("separate hold on a tester concern", () => {
       await resolveSeparateConcern(runtime);
       scriptTask(harness, "feat-a");
       const dispatched = await runDispatch(runtime, {
-        ...noBound,
         iteration: 2,
       });
 
@@ -178,7 +174,6 @@ describe("separate hold on a tester concern", () => {
     try {
       await writeTask(runtime, separateFeatureTask("feat-a"));
       const dispatched = await runDispatch(runtime, {
-        ...noBound,
         iteration: 1,
       });
 
@@ -221,7 +216,7 @@ describe("separate hold on a tester concern", () => {
     try {
       await writeTask(runtime, separateFeatureTask("feat-done"));
       scriptTask(harness, "feat-done");
-      await runDispatch(runtime, { ...noBound, iteration: 1 });
+      await runDispatch(runtime, { iteration: 1 });
 
       expect(await mergedStatuses(runtime)).toEqual(["feat-done:merged"]);
       expect(
@@ -240,7 +235,6 @@ describe("separate hold on a tester concern", () => {
       });
       await writeTask(runtime, separateFeatureTask("feat-next"));
       const dispatched = await runDispatch(runtime, {
-        ...noBound,
         iteration: 2,
       });
 
@@ -264,13 +258,13 @@ describe("separate hold on a tester concern", () => {
     const { repo, runtime, harness } = await separateHoldFixture(2);
     try {
       await writeTask(runtime, separateFeatureTask("feat-a"));
-      await runDispatch(runtime, { ...noBound, iteration: 1 });
+      await runDispatch(runtime, { iteration: 1 });
       expect(
         readSeparateHold(runtime, SEPARATE_CONCERN_ID).openedIteration,
       ).toBe(1);
 
       // Iteration 2 is the cap's last held iteration.
-      await runDispatch(runtime, { ...noBound, iteration: 2 });
+      await runDispatch(runtime, { iteration: 2 });
       expect(
         fs.existsSync(separateHoldPath(runtime, SEPARATE_CONCERN_ID)),
       ).toBe(true);
@@ -278,7 +272,6 @@ describe("separate hold on a tester concern", () => {
 
       scriptTask(harness, "feat-a");
       const dispatched = await runDispatch(runtime, {
-        ...noBound,
         iteration: 3,
       });
 
@@ -316,19 +309,19 @@ describe("separate hold on a tester concern", () => {
     const { repo, runtime, harness } = await separateHoldFixture();
     try {
       await writeTask(runtime, separateFeatureTask("feat-a"));
-      await runDispatch(runtime, { ...noBound, iteration: 1 });
+      await runDispatch(runtime, { iteration: 1 });
       expect(
         readSeparateHold(runtime, SEPARATE_CONCERN_ID).openedIteration,
       ).toBe(1);
 
       // Iteration 3 is the default cap's last held iteration.
-      await runDispatch(runtime, { ...noBound, iteration: 2 });
+      await runDispatch(runtime, { iteration: 2 });
       expect(
         fs.existsSync(separateHoldPath(runtime, SEPARATE_CONCERN_ID)),
       ).toBe(true);
       expect(await mergedStatuses(runtime)).toEqual(["feat-a:ready"]);
 
-      await runDispatch(runtime, { ...noBound, iteration: 3 });
+      await runDispatch(runtime, { iteration: 3 });
       expect(
         fs.existsSync(separateHoldPath(runtime, SEPARATE_CONCERN_ID)),
       ).toBe(true);
@@ -336,7 +329,6 @@ describe("separate hold on a tester concern", () => {
 
       scriptTask(harness, "feat-a");
       const dispatched = await runDispatch(runtime, {
-        ...noBound,
         iteration: 4,
       });
 

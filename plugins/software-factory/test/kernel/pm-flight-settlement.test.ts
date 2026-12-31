@@ -11,7 +11,6 @@ import { describe, expect, it } from "bun:test";
 import { runDispatch } from "../../src/kernel/dispatch.js";
 import { integrationExclusive } from "../../src/kernel/integration-lock.js";
 import type { KernelRuntime } from "../../src/kernel/types.js";
-import { noBound } from "../helpers/consult-bound.js";
 import { CONCERN_ID } from "./concern-fixtures.js";
 import { withFlow } from "./flow-harness.js";
 import { causeText, task } from "./helpers.js";
@@ -133,7 +132,6 @@ describe("PM settlement fence", () => {
         });
         try {
           const dispatched = runDispatch(runtime, {
-            ...noBound,
             iteration: 1,
             seenSteers: [],
             steerWatchTickMs: 20,
@@ -203,7 +201,6 @@ describe("PM settlement fence", () => {
         });
         try {
           const dispatched = runDispatch(runtime, {
-            ...noBound,
             iteration: 1,
             seenSteers: [],
             steerWatchTickMs: 20,

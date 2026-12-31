@@ -1,5 +1,4 @@
 import type { SessionRef } from "../harness/types.js";
-import type { StepEnv } from "./acceptance/types.js";
 import { runAgentTurn } from "./agent.js";
 import { formatStop, infraCause } from "./cause.js";
 import {
@@ -15,8 +14,7 @@ import {
 } from "./front-steps.js";
 import {
   asksTypeFollowUp,
-  developmentTypes,
-  FRONT_TRIVIAL_FLOW,
+  frontTaskFlowFinding,
   frontTypeTurn,
   strandedFrontSession,
 } from "./front-type.js";
@@ -52,85 +50,12 @@ interface FrontRunOptions {
 
 const CLASS_FILE = "class.yaml";
 
-/**
- * The flow finding for a front task whose class it does not fit: `trivial`
- * needs the kernel's trivial flow, and `task` needs a configured development
- * type's flow (never the trivial one, whose class carries the front-session
- * behaviour). An unconfigured type never reaches here: `parseTaskFile` refuses
- * it, so the front's turn can repair the type instead of the launch falling
- * back to a default flow.
- */
-function frontTaskFlowFinding(
-  runtime: StepEnv,
-  cls: FrontClass["class"],
-  task: TaskFile,
-): string | undefined {
-  // A bigger class writes no task; the count check owns a stray file.
-  if (cls === "bigger") return undefined;
-  if (cls === "trivial") {
-    return task.flow === FRONT_TRIVIAL_FLOW
-      ? undefined
-      : `front task "${task.slug}" uses flow "${task.flow}"; class "trivial" needs "${FRONT_TRIVIAL_FLOW}"`;
-  }
-  const flows = developmentTypes(runtime.configs.process.taskTypes)
-    .map(([, definition]) => definition.flow)
-    .filter((flow) => flow !== FRONT_TRIVIAL_FLOW);
-  return flows.includes(task.flow)
-    ? undefined
-    : `front task "${task.slug}" uses flow "${task.flow}"; class "task" needs a configured development type's flow`;
-}
-
 /** A front output the script refuses; the launch ends as infra, never as a default class. */
 class FrontError extends Error {
   constructor(message: string) {
     super(message);
     this.name = "FrontError";
   }
-}
-
-/**
- * One front task file's class finding, or its unconfigured type. Any other
- * malformation is the post-turn validation's finding and reads as none here.
- */
-function frontTaskFinding(
-  runtime: StepEnv,
-  cls: FrontClass["class"],
-  slug: string,
-  text: string,
-): string | undefined {
-  let task: TaskFile;
-  try {
-    task = parseTaskFile(text, slug, runtime.configs.process.taskTypes);
-  } catch (err) {
-    if (!(err instanceof TaskFileError)) throw err;
-    return err.kind === "unconfigured-type" ? err.message : undefined;
-  }
-  return frontTaskFlowFinding(runtime, cls, task);
-}
-
-/**
- * The class and type findings a front turn can repair in-session, so a task
- * naming a type no config carries earns the delivery-repair ask, not an infra
- * stop. Unreadable artefacts and graph findings stay with `validateFrontTasks`:
- * this names only what the front's own files say about its class.
- */
-export async function frontTypeFindings(env: StepEnv): Promise<string[]> {
-  let cls: FrontClass | null;
-  try {
-    cls = readFrontClass(env);
-  } catch (err) {
-    // A malformed class.yaml is the post-turn check's finding.
-    if (err instanceof FrontClassError) return [];
-    throw err;
-  }
-  // A bigger class writes no task, so it has no front file to check.
-  if (!cls || cls.class === "bigger") return [];
-  const findings: string[] = [];
-  for (const [slug, text] of await env.store.tasks.texts()) {
-    const finding = frontTaskFinding(env, cls.class, slug, text);
-    if (finding) findings.push(finding);
-  }
-  return findings;
 }
 
 async function readFrontTasks(runtime: KernelRuntime): Promise<TaskFile[]> {

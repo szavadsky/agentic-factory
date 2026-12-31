@@ -2,24 +2,18 @@
  * Gate adjudications (FlakyGateFailure): a settler, a reviewer or an
  * adjudicator may confirm a red gate on the task's tree as flaky,
  * pre-existing or unrelated. The derivation lets a task merge past reds an
- * adjudicating record covers that way; `settleGateAdjudications` opens the
- * one urgent CI/CD repair task for each confirming record, once. Entries the
- * strict schema rejects confirm nothing.
+ * adjudicating record covers that way. Entries the strict schema rejects
+ * confirm nothing.
  */
-import path from "node:path";
 import type { CheckResult, Finding } from "../core/checks/types.js";
-import { openCicdRepair } from "./cicd-repair.js";
 import type { ReduceContext } from "./derive-types.js";
 import type { GateAdjudicationCoverage } from "./gate-adjudication-types.js";
-import { attributedFailures, isInfraCheck } from "./gates.js";
+import { attributedFailures, isInfraCheck } from "./gate-predicates.js";
 import { isStoppedTaskSettlerStep } from "./pending-signal.js";
-import { isIntegrateOutcome } from "./task-ending.js";
-import { recordDirName } from "./store.js";
 import {
   type GateAdjudication,
   gateAdjudicationSchema,
   type KernelRuntime,
-  type State,
   type StepRecord,
   type TaskFile,
 } from "./types.js";
@@ -221,7 +215,7 @@ function isReviewOrAdjudicator(
  * preceding red checks record; for a reviewer or adjudicator record, every
  * judgement matching a red gate of the nearest preceding checks record.
  */
-function confirmedAdjudications(
+export function confirmedAdjudications(
   runtime: KernelRuntime,
   task: TaskFile | undefined,
   records: readonly StepRecord[],
@@ -312,92 +306,4 @@ function redAbsentFromLandedTree(
       rec.seq > adjudicatorSeq &&
       (rec.droppedDiff?.length ?? 0) > 0,
   );
-}
-
-function adjudicationRecordDir(
-  runtime: KernelRuntime,
-  rec: StepRecord,
-): string | undefined {
-  const recordsDir = runtime.store.recordsDir;
-  if (typeof recordsDir !== "string" || recordsDir.length === 0) {
-    return undefined;
-  }
-  return path.join(recordsDir, recordDirName(rec.seq, rec));
-}
-
-function adjudicationTask(
-  runtime: KernelRuntime,
-  rec: StepRecord,
-  slug: string,
-  confirmed: readonly GateAdjudication[],
-) {
-  const first = confirmed[0]!;
-  const adjudications = confirmed.map((adjudication) => {
-    const label = adjudication.test
-      ? `${adjudication.gate}/${adjudication.test}`
-      : adjudication.gate;
-    return `${label}: ${adjudication.disposition} — ${adjudication.evidence}`;
-  });
-  const adjudicationRecord = adjudicationRecordDir(runtime, rec);
-  const named = first.test ? `${first.gate}/${first.test}` : first.gate;
-  return {
-    kind:
-      first.disposition === "flaky" ? ("flaky" as const) : ("failing" as const),
-    cause: `${named}: ${first.disposition} — ${first.evidence} (confirmed by ${rec.step} on ${slug})`,
-    tests: [
-      ...new Set(
-        confirmed.flatMap((adjudication) =>
-          adjudication.test ? [adjudication.test] : [],
-        ),
-      ),
-    ],
-    evidence: {
-      adjudications,
-      ...(adjudicationRecord !== undefined ? { adjudicationRecord } : {}),
-    },
-  };
-}
-
-/**
- * Opens one urgent repair task per record whose confirmed adjudications let
- * its task past a red gate. Idempotent per record: a task already carrying
- * the record's `gate-adjudication <seq>` source is never opened twice, and
- * the repair task itself never blocks dispatch.
- */
-export async function settleGateAdjudications(
-  runtime: KernelRuntime,
-  snapshot: State,
-): Promise<void> {
-  const tasks = await runtime.store.listTasks();
-  const records = [...(await runtime.store.listRecords())].sort(
-    (a, b) => a.seq - b.seq,
-  );
-  const bySlug = new Map(tasks.map((task) => [task.slug, task]));
-  const opened = new Set(
-    tasks
-      .map((task) => task.source)
-      .filter((source) => source.startsWith("gate-adjudication ")),
-  );
-  const known = snapshot.tasks;
-  for (const rec of records) {
-    if (!rec.slug || !isIntegrateOutcome(rec.outcome)) continue;
-    const slug = rec.slug;
-    if (rec.outcome!.verdict === "reject") continue;
-    if (Object.keys(known).length > 0 && !(slug in known)) continue;
-    const source = `gate-adjudication ${rec.seq}`;
-    if (opened.has(source)) continue;
-    const parsedAdjudications = parseGateAdjudications(rec);
-    if (parsedAdjudications.length === 0) continue;
-    const confirmed = confirmedAdjudications(
-      runtime,
-      bySlug.get(slug),
-      records,
-      rec,
-      parsedAdjudications,
-    );
-    if (!confirmed || confirmed.length === 0) continue;
-    const task = adjudicationTask(runtime, rec, slug, confirmed);
-    await openCicdRepair(runtime, { concernSeq: rec.seq, ...task, source });
-    opened.add(source);
-  }
 }

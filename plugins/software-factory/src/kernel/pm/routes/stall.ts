@@ -63,7 +63,12 @@ export async function unmarkedConcerns(
 ): Promise<ForwardedConcern[]> {
   const recs = records ?? (await runtime.store.listRecords());
   const taskFiles = tasks ?? (await runtime.store.listTasks());
-  return concernsToJudge(recs, judged ?? (await judgedIds(runtime)), taskFiles);
+  return concernsToJudge(
+    recs,
+    judged ?? (await judgedIds(runtime)),
+    taskFiles,
+    runtime.configs.process.flows,
+  );
 }
 
 /** The open debts no concern turn has judged yet, read once before the ladder. */

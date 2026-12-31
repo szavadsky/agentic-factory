@@ -7,7 +7,6 @@ import {
   parseCtrfReport,
 } from "../core/checks/ctrf.js";
 import { capFindings, type Finding } from "../core/checks/findings.js";
-import type { ParsedCase, ParsedJunit } from "../core/checks/junit.js";
 import { junitToCtrf } from "../core/checks/junit-findings.js";
 import { logFindings, regexFindings } from "../core/checks/log-findings.js";
 import { parseSarifLog, sarifFindings } from "../core/checks/sarif.js";
@@ -17,16 +16,12 @@ import { removeFileSync } from "../core/fs-retry.js";
 import { parseTimingConcerns } from "../core/test-durations.js";
 import type { FlowSlowdownConcern } from "../core/test-durations-types.js";
 import { errorMessage } from "../core/text.js";
-import {
-  isAdvisoryCheck,
-  isCleanupUnresolved,
-  normaliseRoots,
-} from "./gate-evidence.js";
+import { normaliseRoots } from "./gate-evidence.js";
+import { ANSI } from "./gate-predicates.js";
 import type {
   CappedGateOutput,
   FindingSource,
   GateArtifacts,
-  GateCheckMeta,
   GateInfra,
   GateReports,
   NormalisedGateReports,
@@ -55,19 +50,6 @@ export function gateStartCause(stderr: string, code: number): string {
  */
 function isStartFailure(exitCode: number | null): boolean {
   return exitCode === 126 || exitCode === 127;
-}
-
-export const ANSI = new RegExp("\\u001b\\[[0-9;]*m", "g");
-/** What a gate producer knows about its own run but the signature reader cannot. */
-export function gateCheckMeta(check: CheckResult): GateCheckMeta {
-  const details = check.details;
-  if (typeof details !== "object" || details === null) return { roots: [] };
-  const meta = details as { roots?: unknown };
-  return {
-    roots: Array.isArray(meta.roots)
-      ? meta.roots.filter((root): root is string => typeof root === "string")
-      : [],
-  };
 }
 
 /**
@@ -133,66 +115,8 @@ export function gateEvidenceLines(text: string): string[] {
   return lines;
 }
 
-export {
-  isAdvisoryCheck,
-  isCleanupUnresolved,
-  isIncompleteGateEvidence,
-  isInfraCheck,
-  isStaleGateCheck,
-  normaliseRoots,
-} from "./gate-evidence.js";
-
 export function failingChecks(checks: readonly CheckResult[]): CheckResult[] {
   return checks.filter((c) => !c.ok);
-}
-
-/** The reds that block: cleanup-unresolved checks always, plus every other failure except an advisory one. */
-export function blockingFailures(
-  checks: readonly CheckResult[],
-): CheckResult[] {
-  return checks.filter(
-    (c) => isCleanupUnresolved(c) || (!c.ok && !isAdvisoryCheck(c)),
-  );
-}
-
-/**
- * The normalized diagnostic lines a check carries: the complete captured lines
- * when the display cut kept them, else the stored display tail. `gateSignatures`
- * and the ledger read identities here, never from the display cut alone.
- */
-export function gateDiagnosticLines(check: CheckResult): string[] {
-  const roots = gateCheckMeta(check).roots;
-  const details = check.details;
-  if (typeof details === "object" && details !== null) {
-    const stored = (details as { evidenceLines?: unknown }).evidenceLines;
-    if (Array.isArray(stored)) {
-      return stored
-        .filter((line): line is string => typeof line === "string")
-        .map((line) => normaliseRoots(line.replace(ANSI, "").trim(), roots))
-        .filter((line) => line !== "");
-    }
-  }
-  const lines: string[] = [];
-  for (const raw of check.output.split("\n")) {
-    const line = normaliseRoots(raw.replace(ANSI, "").trim(), roots);
-    if (line !== "") lines.push(line);
-  }
-  return lines;
-}
-
-export function junitDetails(check: CheckResult): ParsedJunit | undefined {
-  const details = check.details;
-  if (typeof details !== "object" || details === null) return undefined;
-  const junit = (details as { junit?: unknown }).junit;
-  if (typeof junit !== "object" || junit === null) return undefined;
-  return Array.isArray((junit as { cases?: unknown }).cases)
-    ? (junit as ParsedJunit)
-    : undefined;
-}
-
-/** A case's identity within its gate: the report's file, then its name. */
-export function caseLabel(c: ParsedCase): string {
-  return c.file ? `${c.file} > ${c.name}` : c.name;
 }
 
 function nonEmptyRuntimes(
@@ -315,29 +239,6 @@ export async function normaliseFindings(
   artifacts: GateArtifacts,
 ): Promise<Finding[]> {
   return (await normaliseGateReports(gate, artifacts)).findings;
-}
-
-/** Findings a check record keeps, when it carries the new model. */
-export function findingDetails(check: CheckResult): Finding[] | undefined {
-  const details = check.details;
-  if (typeof details !== "object" || details === null) return undefined;
-  const findings = (details as { findings?: unknown }).findings;
-  if (!Array.isArray(findings)) return undefined;
-  return findings.filter(isFinding);
-}
-
-function isFinding(value: unknown): value is Finding {
-  if (typeof value !== "object" || value === null) return false;
-  const finding = value as Partial<Finding>;
-  return (
-    typeof finding.check === "string" &&
-    typeof finding.tool === "string" &&
-    typeof finding.message === "string" &&
-    typeof finding.fingerprint === "string" &&
-    (finding.severity === "error" ||
-      finding.severity === "warning" ||
-      finding.severity === "info")
-  );
 }
 
 /** The worktree-relative report paths a gate declares, resolved against its cwd. */

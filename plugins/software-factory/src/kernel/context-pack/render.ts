@@ -7,7 +7,7 @@ import { openTask } from "../derive.js";
 import type { PromptLibrary } from "../prompts.js";
 import { builtinPrompts } from "../prompts.js";
 import { reportView } from "../report-view.js";
-import { spikeReportPath } from "../spike-report.js";
+import { spikeReportPath } from "../spike-report-ref.js";
 import type {
   TestRuntimeComparison,
   TestRuntimeRun,

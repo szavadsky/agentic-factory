@@ -7,6 +7,7 @@ import {
   resolveLaunchTarget,
 } from "../../kernel/config.js";
 import { derive } from "../../kernel/derive.js";
+import { devCicdGateCatalog } from "../../kernel/dev-cicd-gates.js";
 import { parseSinceBound } from "../../kernel/record-window.js";
 import { collectSince } from "../../kernel/since.js";
 import { createArtifactStore } from "../../kernel/store-backend.js";
@@ -37,7 +38,12 @@ export async function sinceGoal(
     bound,
     tasks,
     records,
-    state: derive(tasks, records, configs.process.flows, { store, configs }),
+    state: derive(
+      tasks,
+      records,
+      configs.process.flows,
+      devCicdGateCatalog({ store, configs }),
+    ),
   });
   return { goal, report };
 }

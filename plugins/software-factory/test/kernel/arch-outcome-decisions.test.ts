@@ -3,7 +3,10 @@ import fs from "node:fs";
 import path from "node:path";
 import { removeTreeSync } from "../../src/core/fs-retry.js";
 import { derive } from "../../src/kernel/derive.js";
-import { parseOutcome } from "../../src/kernel/outcome.js";
+import {
+  parseOutcome,
+  parseOutcomeDetailed,
+} from "../../src/kernel/outcome.js";
 import { OUTCOME_SCHEMAS } from "../../src/kernel/outcome-schemas.js";
 import { buildStatus } from "../../src/kernel/status.js";
 import { createFolderStore } from "../../src/kernel/store.js";
@@ -46,7 +49,7 @@ function architectOutcome(patch: Partial<Outcome> = {}): Outcome {
 }
 
 describe("architect outcome decisions", () => {
-  it("accepts decisions and tradeoffs on architect and rejects them on implement", () => {
+  it("accepts decisions and tradeoffs on architect and drops them on implement with a note", () => {
     const body = [
       "status: done",
       "summary: designed it",
@@ -67,14 +70,18 @@ describe("architect outcome decisions", () => {
         rationale: "a seam keeps recovery testable",
       }).decision,
     ).toBe("layer the store");
-    expect(() =>
-      parseOutcome(
-        `${body}changeSummary: x\n`
-          .replace("status: done\n", "ending:\n  ending: integrate\n")
-          .replace("decision: continue\n", ""),
-        OUTCOME_SCHEMAS.implement,
-      ),
-    ).toThrow(/decisions/);
+    const dropped = parseOutcomeDetailed(
+      `${body}changeSummary: x\n`
+        .replace("status: done\n", "ending:\n  ending: integrate\n")
+        .replace("decision: continue\n", ""),
+      OUTCOME_SCHEMAS.implement,
+    );
+    expect(dropped.outcome).not.toHaveProperty("decisions");
+    expect(dropped.outcome).not.toHaveProperty("tradeoffs");
+    expect(dropped.advisories).toEqual([
+      "invocation schema: $.decisions: unexpected field",
+      "invocation schema: $.tradeoffs: unexpected field",
+    ]);
   });
 
   it("renders two decisions with options and rationale in the iteration summary", async () => {

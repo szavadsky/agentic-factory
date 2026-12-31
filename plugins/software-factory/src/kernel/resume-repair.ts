@@ -5,7 +5,7 @@
 import { errorMessage } from "../core/text.js";
 import { makeCause } from "./cause.js";
 import { DEFAULT_RESUME_REPAIR_TURNS } from "./config/run-schema.js";
-import { deriveForRuntime } from "./derive.js";
+import { deriveForRuntime } from "./runtime-derive.js";
 import { postDigestSteer, writeLaunchDigest } from "./digest.js";
 import { runBoundaryTurn } from "./integration-lock.js";
 import { hasStopFile } from "./launch-bounds.js";

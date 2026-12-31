@@ -16,7 +16,6 @@ import type { TierSlotUse } from "../../src/kernel/flow-types.js";
 import { semaphoresFor } from "../../src/kernel/semaphores.js";
 import { createDrainController } from "../../src/kernel/signals.js";
 import { acquireAgentSlot } from "../../src/kernel/turn-slots.js";
-import { noBound } from "../helpers/consult-bound.js";
 import { boundaryFixture } from "./boundary-gate-helpers.js";
 import { task } from "./helpers.js";
 import {
@@ -127,7 +126,7 @@ async function taskStopBeforeFirstCallReportsStopFile(): Promise<void> {
     return started;
   };
   await writeTask(runtime, task("probe", { type: "fact-finder" }));
-  const result = await runDispatch(runtime, { ...noBound, iteration: 1 });
+  const result = await runDispatch(runtime, { iteration: 1 });
   expect(result.reason).toBe("stop-file");
   expect(a.calls).toHaveLength(0);
   const records = await runtime.store.listRecords();

@@ -7,7 +7,6 @@ import { readSkips } from "../../src/kernel/cicd-skip.js";
 import { derive } from "../../src/kernel/derive.js";
 import { runDevPipeline } from "../../src/kernel/dev-cicd.js";
 import { runDispatch } from "../../src/kernel/dispatch.js";
-import { noBound } from "../helpers/consult-bound.js";
 import {
   handleStandardTaskStep,
   seedCommittedTask,
@@ -70,7 +69,7 @@ async function runAndCheckRepairFlow(
     { fallback: true },
   );
 
-  const res = await runDispatch(runtime, { ...noBound, iteration: 1 });
+  const res = await runDispatch(runtime, { iteration: 1 });
   expect(res.reason).not.toBe("infra");
   const tasks = await runtime.store.listTasks();
   const repairs = tasks.filter((t) => t.type === CICD_REPAIR_TYPE);

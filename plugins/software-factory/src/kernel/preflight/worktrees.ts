@@ -31,7 +31,7 @@ import {
   unhealableMessage,
 } from "../worktree/heal.js";
 import { repoTaskWorktreePath, taskBranchName } from "../worktree/names.js";
-import { TERMINAL } from "../worktree/sweep.js";
+import { TERMINAL } from "../worktree/reclaim-state.js";
 import type { TaskWorktreeHeal } from "../worktree/types.js";
 import type { TaskWorktreePreflight } from "./types.js";
 

@@ -14,7 +14,8 @@ import {
 import { answerSettledSpikeSteers } from "./boundary-spike.js";
 import { writeDueCicdEscalations } from "./cicd-escalation.js";
 import { settleCicdSkips } from "./cicd-repair.js";
-import { derive } from "./derive.js";
+import type { derive } from "./derive.js";
+import { deriveForRuntime } from "./runtime-derive.js";
 import { admitAction, updateDrain } from "./dispatch-admit.js";
 import { runConcernAndAdmitPass } from "./dispatch-concerns.js";
 import { drainForPromote } from "./dispatch-boundary.js";
@@ -33,7 +34,7 @@ import {
   pmTurnInFlight,
   takeSettledPmTurn,
 } from "./dispatch-pm-turn.js";
-import { drainsOf, readInitialHolds, settledTurns } from "./dispatch-state.js";
+import { readInitialHolds, settledTurns } from "./dispatch-state.js";
 import type {
   DispatchOptions,
   DispatchResult,
@@ -42,7 +43,7 @@ import type {
   SteerWatch,
 } from "./dispatch-types.js";
 import { createSteerWatch, STEER_DEBOUNCE_MS } from "./dispatch-watch.js";
-import { settleGateAdjudications } from "./gate-adjudication.js";
+import { settleGateAdjudications } from "./gate-adjudication-settle.js";
 import { taskTypeBlocked } from "./infra-handling.js";
 import { scanInbox } from "./mailbox.js";
 import { next } from "./next.js";
@@ -72,12 +73,7 @@ async function prepareDispatch(
     new Set(),
     await runtime.store.listRecords(),
   );
-  const initial = derive(
-    initialTasks,
-    initialRecords,
-    runtime.configs.process.flows,
-    runtime,
-  );
+  const initial = deriveForRuntime(runtime, initialTasks, initialRecords);
   const iteration = opts.iteration ?? Math.max(1, initial.iteration);
   const state: DispatchState = {
     runtime,
@@ -98,10 +94,6 @@ async function prepareDispatch(
     infraConsultedSlugs: new Set(),
     cancelled: false,
     agentGate: { open: true, nextTicket: 0 },
-    epicDrains: new Map(),
-    epicConsultsInFlight: new Set(),
-    epicFlights: new Map(),
-    boundarySteers: new Set(),
     seenSteers: new Set(opts.seenSteers ?? []),
     holds: [],
     liveSteers: new LiveSteerSessions(),
@@ -202,12 +194,7 @@ async function readLoop(state: DispatchState): Promise<LoopRead> {
     runningAtRead,
     tasks,
     recordsBefore,
-    snapshot: derive(
-      tasks,
-      recordsBefore,
-      state.runtime.configs.process.flows,
-      state.runtime,
-    ),
+    snapshot: deriveForRuntime(state.runtime, tasks, recordsBefore),
   };
 }
 
@@ -373,13 +360,11 @@ async function terminalStop(
   // A final settle must answer its spike steer before the launch stops:
   // a terminal goal never reaches the boundary that would answer it.
   await answerSettledSteersAtStop(state);
-  const drained = drainsOf(state);
   return {
     reason: "terminal",
     turns: settledTurns(read.recordsBefore, state.iteration),
     taskTurnsStarted: state.taskTurnsStarted,
     allReadyHeld: false,
-    ...(drained.length > 0 ? { drainedEpics: drained } : {}),
   };
 }
 

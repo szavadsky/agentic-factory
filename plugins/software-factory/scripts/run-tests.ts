@@ -293,7 +293,7 @@ try {
 sweepStaleScratch();
 try {
   tmpDir = fs.mkdtempSync(path.join(scratchRoot(), "factory-tests-"));
-  stampScratchOwner(tmpDir);
+  stampScratchOwner(tmpDir, hostOs());
   timingsPath = path.join(tmpDir, "timings.json");
   retryJunitPath = path.join(tmpDir, "retry-junit.xml");
   if (!declaredJunit) junitPath = path.join(tmpDir, "junit.xml");

@@ -14,10 +14,8 @@ import { runFront } from "../../src/kernel/front.js";
 import { carryIntentSteers } from "../../src/kernel/intent.js";
 import type { Steer } from "../../src/kernel/mailbox.js";
 import { PACK_PREP_STEP, runPackPreparer } from "../../src/kernel/pack-prep.js";
-import {
-  PLAN_CHECK_STEP,
-  runPlanCheckRound,
-} from "../../src/kernel/plan-check.js";
+import { PLAN_CHECK_STEP } from "../../src/kernel/plan-check.js";
+import { runPlanCheckRound } from "../../src/kernel/plan-check-round.js";
 import { goalPlan } from "../../src/kernel/plan-file.js";
 import {
   PLAN_REVIEW_STEP,

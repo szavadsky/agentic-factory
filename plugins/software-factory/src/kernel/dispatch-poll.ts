@@ -17,14 +17,13 @@ import {
   pmTurnInFlight,
   startPmTurnWithBaseline,
 } from "./dispatch-pm-turn.js";
-import { drainsOf, settledTurns } from "./dispatch-state.js";
+import { settledTurns } from "./dispatch-state.js";
 import type {
   DispatchResult,
   DispatchState,
   SleepFn,
   SteerPoll,
   SteerWatch,
-  UrgentSteers,
 } from "./dispatch-types.js";
 import { urgentSteers } from "./dispatch-urgent.js";
 import { runBoundaryTurn } from "./integration-lock.js";
@@ -41,7 +40,7 @@ import { runSteerPm, steerScopeGroups } from "./pm.js";
 import { syncSeparateHolds } from "./separate-hold.js";
 import type { ArtifactStore, State, StepRecord, TaskFile } from "./types.js";
 
-function urgentOf(urgent: UrgentSteers | undefined): Pick<SteerPoll, "urgent"> {
+function urgentOf(urgent: string | undefined): Pick<SteerPoll, "urgent"> {
   return urgent ? { urgent } : {};
 }
 
@@ -257,7 +256,7 @@ export async function pollSteers(
     gateConcerns,
     cicdGates,
   );
-  const urgent = urgentSteers(state.runtime, steers, state.boundarySteers);
+  const urgent = urgentSteers(steers);
   if (state.cancelled || hasStopFile(state.runtime)) {
     return { hold, ...urgentOf(urgent) };
   }
@@ -273,14 +272,10 @@ export async function pollSteers(
   }
   // A steer with a committed route was claimed already: the record is its
   // claim token, so a later pass never runs a second PM turn for it. Boundary
-  // steers stay unprocessed in the inbox until the next consult, and a steer
-  // a consult held stays for that consult boundary too.
+  // steers stay unprocessed in the inbox until the next consult.
   const routed = collectSteerRoutes([...records]);
   const candidates = steers.filter(
-    (steer) =>
-      !routed.has(steer.id) &&
-      !isBoundarySteer(steer) &&
-      !state.boundarySteers.has(steer.id),
+    (steer) => !routed.has(steer.id) && !isBoundarySteer(steer),
   );
   // The batch claims only once its debounce has held; the watch clocks
   // decide, and a routed or boundary steer never holds it open.
@@ -307,7 +302,7 @@ export async function pollSteers(
       gateConcerns,
       cicdGates,
     ),
-    ...urgentOf(urgentSteers(state.runtime, after, state.boundarySteers)),
+    ...urgentOf(urgentSteers(after)),
   };
 }
 
@@ -318,7 +313,6 @@ export async function pollErrorResult(
 ): Promise<DispatchResult> {
   await awaitPmTurn(state);
   await Promise.allSettled([...state.running.values()].map((r) => r.promise));
-  const drained = drainsOf(state);
   return {
     reason: "infra",
     cause: makeCause("error", error),
@@ -328,7 +322,6 @@ export async function pollErrorResult(
     ),
     taskTurnsStarted: state.taskTurnsStarted,
     allReadyHeld: false,
-    ...(drained.length > 0 ? { drainedEpics: drained } : {}),
   };
 }
 

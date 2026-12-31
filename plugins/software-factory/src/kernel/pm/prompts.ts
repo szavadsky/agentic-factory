@@ -17,7 +17,7 @@ import type {
   PmTaskBaseline,
   PmTaskBaselineRow,
 } from "./plan-sessions-types.js";
-import { isFrozenStatus } from "./reconcile.js";
+import { isFrozenStatus } from "../tasks.js";
 import { sameDeps } from "./routes/plan-check-deps.js";
 import { pmRulesPrompt } from "./rules.js";
 import { registeredEpicNames, scopeEpic } from "./scope.js";

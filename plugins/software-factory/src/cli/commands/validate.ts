@@ -20,7 +20,7 @@ import { derive, openRegisterTasks } from "../../kernel/derive.js";
 import {
   citableDebtIds,
   flowStepOutcomeContract,
-  parseOutcome,
+  parseOutcomeDetailed,
   processStepOutcomeContract,
   type StepOutcomeContract,
 } from "../../kernel/outcome.js";
@@ -29,11 +29,11 @@ import {
   validateExpectation,
 } from "../../kernel/outcome-expectation.js";
 import { taskOutcomeSchema } from "../../kernel/outcome-schemas.js";
-import { PLAN_CHECK_STEP } from "../../kernel/plan-check.js";
 import {
   PLAN_REVIEW_STEP,
   validatePlanReviewDelivery,
 } from "../../kernel/plan-review.js";
+import { PLAN_CHECK_STEP } from "../../kernel/steps.js";
 import { createFolderStore, recordsGoalDir } from "../../kernel/store.js";
 import type { FlowStep, Outcome, ProcessConfig } from "../../kernel/types.js";
 import { DEFAULT_HIERARCHY_DEPTH } from "../../kernel/types.js";
@@ -253,17 +253,16 @@ async function outcomeResult(
         opts.repo,
         opts.processDefaultPath,
       );
-    const findings = await fileFindings({
-      file: abs,
-      text,
-      kind: "outcome",
-      process,
-      flows: false,
-    });
-    if (findings.length > 0) return { findings };
     const started = startedMeta(abs);
     const step = opts.step ?? started?.step;
-    if (!step) return { findings, stepIndependent: true };
+    if (!step) {
+      const { advisories } = parseOutcomeDetailed(text);
+      return {
+        findings: [],
+        stepIndependent: true,
+        ...(advisories.length > 0 ? { advisories: located(advisories) } : {}),
+      };
+    }
     const proc = process();
     const { contract, stepConfig, flowSteps } = await resolveOutcomeContract(
       abs,
@@ -271,9 +270,15 @@ async function outcomeResult(
       step,
       proc,
     );
-    const outcome = parseOutcome(text, contract.schema);
+    const { outcome, advisories: droppedAdvisories } = parseOutcomeDetailed(
+      text,
+      contract.schema,
+    );
     const expectation = contract.expectation;
-    const advisories = dropUnofferedDismissals(outcome, expectation);
+    const advisories = [
+      ...droppedAdvisories,
+      ...dropUnofferedDismissals(outcome, expectation),
+    ];
     const { recordId, records, lastCall } = await recordFacts(
       abs,
       started,

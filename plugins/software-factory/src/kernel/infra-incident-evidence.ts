@@ -5,7 +5,7 @@
  */
 import type { CheckResult } from "../core/checks/types.js";
 import { gateLoadNote } from "./gate-load.js";
-import { gateCleanupCause } from "./gate-evidence.js";
+import { gateCleanupCause } from "./gate-predicates.js";
 import { isKilledGate, isTimeoutGate } from "./infra-gates.js";
 import type { GateFirstRun } from "./gates-types.js";
 import {

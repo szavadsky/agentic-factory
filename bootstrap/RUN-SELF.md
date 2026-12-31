@@ -89,7 +89,7 @@ check to a warning instead of a failure; `--offline` never fetches.
 Decisions that stay fixed unless the policy says otherwise: the sandbox is a run-layer
 dimension whose `present` value is the `/usr/bin/bwrap` fragment
 (`present` is the default); `--repo` selects the repo mode, it is not a run
-fragment; `allowParallelArchitectFlows` stays off (hold: on-evidence); warm starts
+fragment; warm starts
 are unconfigurable (hold: unconfigurable, not built, spike-gated outside dogfeed
 rotation). The dimension table itself is rendered by `rotate list`; do not restate
 it here.

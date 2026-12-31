@@ -280,7 +280,7 @@ describe("gates evictStaleTmp ownership", () => {
 
   it("spares a dir stamped by this process (the stamp round-trips the live-owner verdict)", () => {
     const mine = plant("factory-gates.mine", 48);
-    stampScratchOwner(mine);
+    stampScratchOwner(mine, hostOs());
     reAge(mine, 48 * HOUR_MS);
 
     evictStaleTmp(root, 360);
@@ -295,7 +295,7 @@ describe("gates evictStaleTmp ownership", () => {
         fs.readFileSync(path.join(dir, SCRATCH_OWNER_FILE), "utf8"),
       ) as ScratchOwner;
       expect(stamped.pid).toBe(process.pid);
-      expect(scratchVerdict(dir)).toEqual({ verdict: "active" });
+      expect(scratchVerdict(dir, hostOs())).toEqual({ verdict: "active" });
     } finally {
       disposeTree(dir);
     }
@@ -306,7 +306,7 @@ describe("gates direct run scratch ownership", () => {
   it("spares foreign, active and uncertain dirs and reclaims owned stale scratch under TMPDIR", () => {
     const foreign = plant("factory-gates.foreign", 48);
     const active = plant("factory-tests-active", 48);
-    stampScratchOwner(active);
+    stampScratchOwner(active, hostOs());
     reAge(active, 48 * HOUR_MS);
     const uncertain = plant("factory-gates.uncertain", 48, {
       raw: "{not json",

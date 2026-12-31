@@ -15,6 +15,13 @@ export const YAML_HOLD = /\.ya?ml$/i;
 /** Hold owners the kernel's separate mode writes; steer ids must not shadow them. */
 export const SEPARATE_HOLD_PREFIX = "separate-";
 
+/** The concern a kernel hold file's owner name stands for, when it is one. */
+export function separateHoldConcern(owner: string): string | undefined {
+  return owner.startsWith(SEPARATE_HOLD_PREFIX)
+    ? owner.slice(SEPARATE_HOLD_PREFIX.length)
+    : undefined;
+}
+
 /** Hold-file shape: `{ slugs: string[], goal: boolean, closed?: string, closedAt?: string, closedSeq?: number }`, extras ignored; `closedSeq` is legacy and ignored. */
 export const holdFileSchema = z.object({
   slugs: z.array(z.string()),

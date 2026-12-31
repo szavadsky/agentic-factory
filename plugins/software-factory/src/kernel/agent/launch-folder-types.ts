@@ -8,6 +8,9 @@ import type {
 import type { PromptLibrary } from "../prompts.js";
 import type { KernelRuntime, RecordStart } from "../types.js";
 
+/** Directory under the working directory holding every launch folder. */
+export const LAUNCH_FOLDERS_DIR = ".folders";
+
 /** What a launch folder belongs to: one session owner, or one task step. */
 export type LaunchFolderIdentity =
   | {

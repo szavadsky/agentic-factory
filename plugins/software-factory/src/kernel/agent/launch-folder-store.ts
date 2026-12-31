@@ -20,7 +20,7 @@ import {
   isGitTracked,
   resolveGitExclude,
 } from "../../core/git/exclude.js";
-import { LAUNCH_FOLDERS_DIR } from "./launch-folder.js";
+import { LAUNCH_FOLDERS_DIR } from "./launch-folder-types.js";
 
 const PREPARE_LOCK = ".prepare.lock";
 const CORRUPT_LOCK_GRACE_MS = 5_000;

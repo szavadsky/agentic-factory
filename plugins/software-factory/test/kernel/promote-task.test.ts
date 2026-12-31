@@ -8,7 +8,6 @@ import {
 } from "../../src/harness/fake/index.js";
 import { derive } from "../../src/kernel/derive.js";
 import { runDispatch } from "../../src/kernel/dispatch.js";
-import { noBound } from "../helpers/consult-bound.js";
 import { task } from "./helpers.js";
 import {
   cleanupFlowRepo,
@@ -99,7 +98,7 @@ async function readyPromoteWave(): Promise<PromoteWave> {
     await writeTask(runtime, task(slug, { scope: [`${slug}.txt`] }));
   }
   await writeTask(runtime, task("gate", { type: "promote", deps: ["alpha"] }));
-  const result = await runDispatch(runtime, { ...noBound, iteration: 1 });
+  const result = await runDispatch(runtime, { iteration: 1 });
   return { repo, runtime, result };
 }
 
@@ -142,7 +141,6 @@ async function expectPromoteStop(wave: PromoteWave): Promise<void> {
 /** A relaunch continues past the finished barrier and runs the dependent work. */
 async function expectRelaunchContinues(wave: PromoteWave): Promise<void> {
   const relaunch = await runDispatch(wave.runtime, {
-    ...noBound,
     iteration: 2,
   });
   expect(relaunch.reason).not.toBe("promote");

@@ -11,7 +11,7 @@ import { readSkips } from "../../src/kernel/cicd-skip.js";
 import { derive } from "../../src/kernel/derive.js";
 import { DEV_PIPELINE_STEP } from "../../src/kernel/dev-cicd-types.js";
 import { runDispatch } from "../../src/kernel/dispatch.js";
-import { spikeReportPath } from "../../src/kernel/spike-report.js";
+import { spikeReportPath } from "../../src/kernel/spike-report-ref.js";
 import {
   handleStandardTaskStep,
   seedCommittedTask,
@@ -19,7 +19,7 @@ import {
   setDevPipeline,
   writePipelineScript,
 } from "./dev-cicd-dispatch-helpers.js";
-import { cause, noBound, task } from "./helpers.js";
+import { cause, task } from "./helpers.js";
 import {
   cleanupFlowRepo,
   makeRuntime,
@@ -75,7 +75,7 @@ describe("dev CI/CD concern dispatch ordering", () => {
       { fallback: true },
     );
 
-    const res = await runDispatch(runtime, { ...noBound, iteration: 1 });
+    const res = await runDispatch(runtime, { iteration: 1 });
     expect(res.reason).toBe("boundary");
 
     const records = await runtime.store.listRecords();
@@ -117,7 +117,7 @@ async function runAdvisoryDispatch(opts: {
     { fallback: true },
   );
 
-  const res = await runDispatch(runtime, { ...noBound, iteration: 1 });
+  const res = await runDispatch(runtime, { iteration: 1 });
   const records = await runtime.store.listRecords();
   const tasks = await runtime.store.listTasks();
   const state = derive(tasks, records, runtime.configs.process.flows);
@@ -168,7 +168,7 @@ function staysLoudAsInfra(
       { fallback: true },
     );
 
-    const res = await runDispatch(runtime, { ...noBound, iteration: 1 });
+    const res = await runDispatch(runtime, { iteration: 1 });
 
     expect(res.reason).toBe("infra");
     expect(res.cause?.detail).toContain("devPipeline failed");
@@ -242,7 +242,7 @@ describe("dev CI/CD concern architect and failure dispatch", () => {
       { fallback: true },
     );
 
-    const res = await runDispatch(runtime, { ...noBound, iteration: 1 });
+    const res = await runDispatch(runtime, { iteration: 1 });
 
     expect(res.reason).toBe("boundary");
 
@@ -324,7 +324,7 @@ describe("dev CI/CD concern architect and failure dispatch", () => {
       { fallback: true },
     );
 
-    const res = await runDispatch(runtime, { ...noBound, iteration: 1 });
+    const res = await runDispatch(runtime, { iteration: 1 });
     expect(res.reason).toBe("boundary");
     expect(concernBlockingDuringRepair).toBe(true);
     expect(dev2StartedDuringRepair).toBe(false);

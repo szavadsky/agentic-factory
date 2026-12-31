@@ -24,7 +24,6 @@ import { scanInbox } from "../../src/kernel/mailbox.js";
 import type { PmScope } from "../../src/kernel/pm/types.js";
 import { runSteerPm } from "../../src/kernel/pm.js";
 import type { KernelRuntime } from "../../src/kernel/types.js";
-import { noBound } from "../helpers/consult-bound.js";
 import { pmScopeOf } from "./e2e-helpers.js";
 import { task } from "./helpers.js";
 import { promptWithFolder } from "./launch-folder-helpers.js";
@@ -216,7 +215,6 @@ function registerLiveSteerScope(): void {
     try {
       scriptLiveScope(ctx, watch, clock.advanceBy);
       const dispatched = await runDispatch(ctx.runtime, {
-        ...noBound,
         iteration: 1,
         steerWatchTickMs: WATCH_TICK_MS,
         now: clock.now,

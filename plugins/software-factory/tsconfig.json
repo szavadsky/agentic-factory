@@ -18,6 +18,7 @@
   "exclude": [
     "src/dashboard/web",
     "test/dashboard/web-client.test.ts",
+    "test/dashboard/web-pages-turns.test.ts",
     "test/dashboard/web-render.test.ts"
   ]
 }

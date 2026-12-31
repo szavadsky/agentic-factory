@@ -1,7 +1,7 @@
 /** Ready-task aging. */
 
 import { milestoneMembers } from "../derive/shared.js";
-import { separateHoldConcern } from "../separate-hold.js";
+import { separateHoldConcern } from "../mailbox/steer.js";
 import { KERNEL_STEPS } from "../types.js";
 import type { StepRecord, TaskFile } from "../types.js";
 import { openConcernIds } from "./misc.js";

@@ -18,17 +18,19 @@ import {
   capGateOutput,
   GATE_OUTPUT_CAP,
   gateFailureIdentities,
-  isIncompleteGateEvidence,
   newGateFailures,
-  UNIDENTIFIED_GATE_FAILURE,
 } from "../../src/kernel/gates.js";
 import {
   gateEvidenceLines,
   normaliseGateReports,
-  normaliseRoots,
 } from "../../src/kernel/gates-normalise.js";
 import { script } from "./helpers.js";
 import { cleanupFlowRepo, makeRuntime, setupFlowRepo } from "./s2-helpers.js";
+import {
+  isIncompleteGateEvidence,
+  UNIDENTIFIED_GATE_FAILURE,
+} from "../../src/kernel/gate-predicates.js";
+import { normaliseRoots } from "../../src/kernel/gate-evidence.js";
 
 const BASE_ROOT = "/base/scratch/probe";
 const TASK_ROOT = "/task/worktree";

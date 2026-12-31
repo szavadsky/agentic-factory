@@ -9,6 +9,7 @@ import { invocationSchemas } from "../../src/kernel/invocation-schema.js";
 import type { InvocationSchemaContract } from "../../src/kernel/invocation-schema-types.js";
 import {
   parseOutcome,
+  parseOutcomeDetailed,
   processStepOutcomeContract,
 } from "../../src/kernel/outcome.js";
 import { validateExpectation } from "../../src/kernel/outcome-expectation.js";
@@ -158,7 +159,7 @@ function outcomeHeader(roleOrStep: string): string {
 }
 
 describe("per-role outcome schemas", () => {
-  it("maps every outcomeSchema field to at least one strict role and rejects cross-role fields", () => {
+  it("maps every outcomeSchema field to at least one strict role and drops cross-role fields with a note", () => {
     const covered = new Set<string>();
     for (const name of STRICT_ROLE_NAMES) {
       const shape = (
@@ -189,10 +190,11 @@ describe("per-role outcome schemas", () => {
       ["plan-review", "planCheck:\n  verdict: progress", "planCheck"],
     ] as const) {
       const text = `${outcomeHeader(role)}\nsummary: ok\n${body}\n`;
-      expect(
-        () => parseOutcome(text, OUTCOME_SCHEMAS[role]),
-        `${role} ${field}`,
-      ).toThrow(field);
+      const parsed = parseOutcomeDetailed(text, OUTCOME_SCHEMAS[role]);
+      expect(parsed.outcome, `${role} ${field}`).not.toHaveProperty(field);
+      expect(parsed.advisories, `${role} ${field}`).toEqual([
+        `invocation schema: $.${field}: unexpected field`,
+      ]);
     }
   });
 
@@ -365,7 +367,7 @@ describe("per-role outcome schemas", () => {
         const validated = await validateFile(file, { step, repo: root });
         expect(validated.findings, step).toEqual([]);
       }
-      // Every step refuses a field its schema does not take, and names it.
+      // Every step drops a field its schema does not take, and notes it.
       for (const [step, body, field] of [
         ["packprep", "verdict: approve", "verdict"],
         [
@@ -385,34 +387,49 @@ describe("per-role outcome schemas", () => {
       ] as const) {
         const yamlText = `${outcomeHeader(step)}\nsummary: ok\n${body}\n`;
         const { schema } = processStepOutcomeContract(step, configs.process);
-        expect(() => parseOutcome(yamlText, schema), step).toThrow(field);
-        const file = writeFile(root, `bad-${step}/outcome.yaml`, yamlText);
+        const parsed = parseOutcomeDetailed(yamlText, schema);
+        expect(parsed.outcome, step).not.toHaveProperty(field);
+        expect(parsed.advisories, step).toEqual([
+          `invocation schema: $.${field}: unexpected field`,
+        ]);
+        const file = writeFile(
+          root,
+          `extra-${step}-${field}/outcome.yaml`,
+          yamlText,
+        );
         const validated = await validateFile(file, { step, repo: root });
-        expect(validated.findings.join("\n"), step).toContain(field);
+        expect(validated.findings, step).toEqual([]);
+        expect(validated.advisories, step).toEqual([
+          `${file}: invocation schema: $.${field}: unexpected field`,
+        ]);
       }
     } finally {
       removeTreeSync(root);
     }
   });
+});
+
+describe("per-role outcome schema preflight warnings", () => {
+  const PREFLIGHT_ALIASES = [
+    "aliases:",
+    "  architect: { harness: fake, model: arch }",
+    "  pm: { harness: fake, model: pm }",
+    "  digest: { harness: fake, model: digest }",
+    "  implementer: { harness: fake, model: impl }",
+    "  implementer-b: { harness: fake, model: impl-b }",
+    "  researcher: { harness: fake, model: research }",
+    "  reviewer: { harness: fake, model: rev }",
+    "  qa: { harness: fake, model: qa }",
+    "  steward: { harness: fake, model: steward }",
+    "  plan-checker: { harness: fake, model: check }",
+    "  intent: { harness: fake, model: intent }",
+    "  plan-reviewer: { harness: fake, model: plan-review }",
+    "  pack-preparer: { harness: fake, model: pack-prep }",
+  ].join("\n");
 
   it("warns on an unknown step.schema in preflight", async () => {
     const f = await preflightFixture(
-      [
-        "aliases:",
-        "  architect: { harness: fake, model: arch }",
-        "  pm: { harness: fake, model: pm }",
-        "  digest: { harness: fake, model: digest }",
-        "  implementer: { harness: fake, model: impl }",
-        "  implementer-b: { harness: fake, model: impl-b }",
-        "  researcher: { harness: fake, model: research }",
-        "  reviewer: { harness: fake, model: rev }",
-        "  qa: { harness: fake, model: qa }",
-        "  steward: { harness: fake, model: steward }",
-        "  plan-checker: { harness: fake, model: check }",
-        "  intent: { harness: fake, model: intent }",
-        "  plan-reviewer: { harness: fake, model: plan-review }",
-        "  pack-preparer: { harness: fake, model: pack-prep }",
-      ].join("\n"),
+      PREFLIGHT_ALIASES,
       undefined,
       [
         "flows:",
@@ -441,22 +458,7 @@ describe("per-role outcome schemas", () => {
 
   it("warns in preflight on a gated step whose schema takes no verdict", async () => {
     const f = await preflightFixture(
-      [
-        "aliases:",
-        "  architect: { harness: fake, model: arch }",
-        "  pm: { harness: fake, model: pm }",
-        "  digest: { harness: fake, model: digest }",
-        "  implementer: { harness: fake, model: impl }",
-        "  implementer-b: { harness: fake, model: impl-b }",
-        "  researcher: { harness: fake, model: research }",
-        "  reviewer: { harness: fake, model: rev }",
-        "  qa: { harness: fake, model: qa }",
-        "  steward: { harness: fake, model: steward }",
-        "  plan-checker: { harness: fake, model: check }",
-        "  intent: { harness: fake, model: intent }",
-        "  plan-reviewer: { harness: fake, model: plan-review }",
-        "  pack-preparer: { harness: fake, model: pack-prep }",
-      ].join("\n"),
+      PREFLIGHT_ALIASES,
       undefined,
       [
         "flows:",

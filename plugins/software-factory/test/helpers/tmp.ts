@@ -61,7 +61,7 @@ export function writeTmpFile(base: string, rel: string, content: string): void {
 export function makeTmp(prefix: string): string {
   const dir = fs.mkdtempSync(path.join(tmpBase(), prefix));
   removeAtFileEnd(() => disposeTree(dir));
-  stampScratchOwner(dir);
+  stampScratchOwner(dir, hostOs());
   return dir;
 }
 

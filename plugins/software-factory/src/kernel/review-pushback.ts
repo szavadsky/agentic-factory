@@ -3,7 +3,7 @@
 import { recordedConcernId } from "../core/concerns.js";
 import type { State } from "./concern-disposition-types.js";
 import { concernIdentitiesForRecord } from "./concern-identities.js";
-import { qaReportOf } from "./qa.js";
+import { qaReportOf } from "./qa-report.js";
 import { reviewConcernAt } from "./review-items.js";
 import type { StepRecord } from "./types.js";
 

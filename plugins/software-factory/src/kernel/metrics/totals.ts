@@ -1,6 +1,7 @@
 /** Summing groups, iterations, incidents and waste. */
 
 import { addUsage } from "../../harness/usage.js";
+import { wallMsOf } from "../record-time.js";
 import type { StepRecord } from "../types.js";
 import { WASTE_REASONS } from "../waste.js";
 import type { WasteAccounting } from "../waste.js";
@@ -13,7 +14,7 @@ import type {
   ModelMetrics,
   RoleMetrics,
 } from "./types.js";
-import { emptyGroup, wallMsOf } from "./record.js";
+import { emptyGroup } from "./record.js";
 
 interface ScriptTotals {
   gateWallMs: number;

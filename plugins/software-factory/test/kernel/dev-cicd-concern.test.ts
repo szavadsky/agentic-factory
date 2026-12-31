@@ -7,7 +7,10 @@ import { repoConfigSchema } from "../../src/kernel/config/repo-schema.js";
 import { derive } from "../../src/kernel/derive.js";
 import { DEV_PIPELINE_STEP } from "../../src/kernel/dev-cicd-types.js";
 import { next } from "../../src/kernel/next.js";
-import { parseOutcome } from "../../src/kernel/outcome.js";
+import {
+  parseOutcome,
+  parseOutcomeDetailed,
+} from "../../src/kernel/outcome.js";
 import { OUTCOME_SCHEMAS } from "../../src/kernel/outcome-schemas.js";
 import type { StepRecord } from "../../src/kernel/types.js";
 import { makeFlow, makeLimits } from "./dev-cicd-concern-helpers.js";
@@ -30,7 +33,7 @@ describe("dev CI/CD concern schemas", () => {
     ).toEqual(["bin/check-ci.sh", "bin/fix-ci.sh"]);
   });
 
-  it("validates structured cicdConcern kinds and rejects resolveCicdConcern", () => {
+  it("validates structured cicdConcern kinds and drops resolveCicdConcern with a note", () => {
     const tooSlow = parseOutcome(
       `status: done\nsummary: slowed\nconcerns: []\ncicdConcern:\n  kind: "too slow"\n  summary: CI takes 45 minutes\n`,
     );
@@ -49,18 +52,22 @@ describe("dev CI/CD concern schemas", () => {
       ),
     ).toThrow();
 
-    expect(() =>
-      parseOutcome(
-        `status: done\nsummary: arch\nconcerns: []\ndecision: continue\nresolveCicdConcern: false\n`,
-        OUTCOME_SCHEMAS.architect,
-      ),
-    ).toThrow(/resolveCicdConcern/);
-    expect(() =>
-      parseOutcome(
-        `ending:\n  ending: integrate\nsummary: rev\nconcerns: []\nverdict: approve\nresolveCicdConcern: false\n`,
-        OUTCOME_SCHEMAS.review,
-      ),
-    ).toThrow(/resolveCicdConcern/);
+    const arch = parseOutcomeDetailed(
+      `status: done\nsummary: arch\nconcerns: []\ndecision: continue\nresolveCicdConcern: false\n`,
+      OUTCOME_SCHEMAS.architect,
+    );
+    expect(arch.outcome).not.toHaveProperty("resolveCicdConcern");
+    expect(arch.advisories).toEqual([
+      "invocation schema: $.resolveCicdConcern: unexpected field",
+    ]);
+    const rev = parseOutcomeDetailed(
+      `ending:\n  ending: integrate\nsummary: rev\nconcerns: []\nverdict: approve\nresolveCicdConcern: false\n`,
+      OUTCOME_SCHEMAS.review,
+    );
+    expect(rev.outcome).not.toHaveProperty("resolveCicdConcern");
+    expect(rev.advisories).toEqual([
+      "invocation schema: $.resolveCicdConcern: unexpected field",
+    ]);
   });
 
   it("never raises a CI/CD concern from free-text summaries or concerns[]", () => {
@@ -88,7 +95,7 @@ describe("dev CI/CD concern schemas", () => {
 });
 
 describe("dev CI/CD concern pure state", () => {
-  it("dispatches dev-pipeline ahead of base: continuations, blocks development tasks while allowing spikes, and closes permanently", () => {
+  it("dispatches dev-pipeline ahead of base: holds new author turns while checks and spikes go, and closes permanently", () => {
     const flows = { "implement-review": makeFlow(), spike: makeFlow() };
     const tasks = [
       task("prev"),
@@ -131,24 +138,21 @@ describe("dev CI/CD concern pure state", () => {
     });
 
     const actionsBeforePipeline = next(raised, makeLimits(flows), new Set());
-    expect(actionsBeforePipeline[0]).toEqual({
-      kind: "dev-pipeline",
-      slug: "dev-1",
-      concernSeq: 2,
-    });
-    expect(
-      actionsBeforePipeline
-        .filter((a): a is Extract<typeof a, { slug: string }> => "slug" in a)
-        .map((a) => a.slug),
-    ).toEqual(["dev-1", "spk"]);
+    expect(actionsBeforePipeline).toEqual([
+      { kind: "dev-pipeline", slug: "dev-1", concernSeq: 2 },
+      { kind: "checks", slug: "dev-1" },
+      { kind: "step", slug: "spk", step: "implement", round: 1 },
+    ]);
 
-    // While dev-pipeline is in flight, development tasks stay blocked and spikes dispatch.
+    // While dev-pipeline is in flight, the gating red holds new author turns
+    // (cont and dev-2) while checks and spikes dispatch.
     const whileRunning = next(
       raised,
       makeLimits(flows),
       new Set(["__dev_pipeline__"]),
     );
     expect(whileRunning).toEqual([
+      { kind: "checks", slug: "dev-1" },
       { kind: "step", slug: "spk", step: "implement", round: 1 },
     ]);
 
@@ -179,7 +183,7 @@ describe("dev CI/CD concern pure state", () => {
     }
   });
 
-  it("failing cannot close opens one repair, blocks development except the repair, and its merge addresses the incident", () => {
+  it("failing cannot close opens one repair, holds new author turns while checks, repair and spikes go, and its merge addresses the incident", () => {
     const flows = { "implement-review": makeFlow(), spike: makeFlow() };
     const tasks = [
       task("dev-1"),
@@ -229,7 +233,7 @@ describe("dev CI/CD concern pure state", () => {
       next(raised, makeLimits(flows), new Set()).map((a) =>
         "slug" in a ? a.slug : a.kind,
       ),
-    ).toEqual(["cicd-repair-1", "spk"]);
+    ).toEqual(["cicd-repair-1", "dev-1", "spk"]);
 
     const merged = derive(
       tasks,

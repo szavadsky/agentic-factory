@@ -16,12 +16,7 @@ import {
 import { gateScratchDirs } from "./gate-command.js";
 import { judgedTaskChecks } from "./gate-tree.js";
 import type { TaskActionResult, TaskGateRun } from "./flow-types.js";
-import {
-  advisoryChecks,
-  isInfraCheck,
-  newGateFailures,
-  runGates,
-} from "./gates.js";
+import { advisoryChecks, newGateFailures, runGates } from "./gates.js";
 import { rerunGateSubset } from "./infra-rerun.js";
 import { adjudicateInfraChecks } from "./infra-verdict.js";
 import { markInfraGates, recoverDiskFullChecks } from "./infra-gates.js";
@@ -42,6 +37,7 @@ import {
   taskTreeTuple,
   taskWorktreesRoot,
 } from "./worktree.js";
+import { isInfraCheck } from "./gate-predicates.js";
 
 /** The park cause for actionable red checks, or undefined when every red is infra. */
 export function redGateCause(

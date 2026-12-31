@@ -6,12 +6,11 @@ import { depFindingsText } from "../../src/kernel/dep-findings.js";
 import { runDispatch } from "../../src/kernel/dispatch.js";
 import { spikeFindings } from "../../src/kernel/boundary-context.js";
 import { appendFinish } from "../../src/kernel/record.js";
+import { builtinPrompts } from "../../src/kernel/prompts.js";
 import {
   checkSpikeReport,
-  SPIKE_REPORT_CHECK,
   spikeFinding,
   spikeFindingDetail,
-  spikeReportPath,
 } from "../../src/kernel/spike-report.js";
 import type { ArtifactStore, StepRecord } from "../../src/kernel/types.js";
 import {
@@ -19,7 +18,6 @@ import {
   sweepWorktrees,
   taskRepoWorktrees,
 } from "../../src/kernel/worktree.js";
-import { noBound } from "../helpers/consult-bound.js";
 import { makeTmp } from "../helpers/tmp.js";
 import { createTmpRepo, type TmpRepo } from "../helpers/tmp-repo.js";
 import { rec, task } from "./helpers.js";
@@ -29,6 +27,10 @@ import {
 } from "./multirepo-landing-helpers.js";
 import { cleanupFlowRepo } from "./s2-helpers.js";
 import { integrated, outcome } from "./test-env.js";
+import {
+  SPIKE_REPORT_CHECK,
+  spikeReportPath,
+} from "../../src/kernel/spike-report-ref.js";
 
 const spike = (slug: string) =>
   task(slug, { kind: "spike", flow: "spike", scope: ["spike area"] });
@@ -254,6 +256,7 @@ describe("spike report owner", () => {
           { worktree: secondary.dir, commit: blankHead },
         ],
         slug,
+        builtinPrompts(),
       );
       expect(blankCheck.ok).toBe(false);
       expect(blankCheck.summary).toBe(
@@ -268,6 +271,7 @@ describe("spike report owner", () => {
           { worktree: secondary.dir, commit: secondaryHead },
         ],
         slug,
+        builtinPrompts(),
       );
       expect(greenCheck.ok).toBe(true);
       expect(greenCheck.summary).toBe("pass");
@@ -323,7 +327,7 @@ describe("spike report owner", () => {
         return fakeTurnResult(req);
       });
 
-      await runDispatch(runtime, { ...noBound, iteration: 1 });
+      await runDispatch(runtime, { iteration: 1 });
 
       const records = (await runtime.store.listRecords()).filter(
         (r) => r.slug === "probe" && r.endedAt,

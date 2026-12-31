@@ -15,7 +15,7 @@ import {
 } from "../../src/kernel/agent/launch-folder-list.js";
 import { removeFolderSync } from "../../src/kernel/agent/launch-folder-store.js";
 import type { KernelRuntime } from "../../src/kernel/types.js";
-import { reclaimStateFor } from "../../src/kernel/worktree/sweep.js";
+import { reclaimStateFor } from "../../src/kernel/worktree/reclaim-state.js";
 import {
   reclaimTaskTree,
   sweepWorktrees,

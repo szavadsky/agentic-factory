@@ -112,7 +112,7 @@ export function createRunWaitLog(prefix = "factory-run-"): {
   dir: string;
   waitsPath: string;
 } {
-  const dir = makeLaunchScratchDir(prefix);
+  const dir = makeLaunchScratchDir(prefix, hostOs());
   const waitsPath = path.join(dir, "waits.jsonl");
   fs.writeFileSync(waitsPath, "");
   return { dir, waitsPath };

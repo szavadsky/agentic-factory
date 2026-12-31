@@ -4,7 +4,8 @@ import fs from "node:fs";
 import type { CheckResult } from "../../core/checks/types.js";
 import { GitError, git } from "../../core/git/exec.js";
 import { newGateFailures } from "../gates.js";
-import { bySeq, scriptMeta } from "../record.js";
+import { bySeq } from "../record-time.js";
+import { scriptMeta } from "../record.js";
 import { taskArchitect } from "../tasks.js";
 import type {
   Cause,

@@ -14,7 +14,6 @@ import { unresolvedConcernIds } from "../../src/kernel/concern-unresolved.js";
 import { derive } from "../../src/kernel/derive.js";
 import {
   allowedWhileGated,
-  devLaneAllows,
   gatingCicdConcerns,
 } from "../../src/kernel/dev-gating.js";
 import { runDispatch } from "../../src/kernel/dispatch.js";
@@ -29,7 +28,6 @@ import type {
   StepRecord,
   TaskState,
 } from "../../src/kernel/types.js";
-import { noBound } from "../helpers/consult-bound.js";
 import { makeTmp } from "../helpers/tmp.js";
 import {
   holdPath,
@@ -125,6 +123,7 @@ async function lightweightRuntime(): Promise<KernelRuntime> {
       ],
     },
   };
+  runtime.limits.flows = runtime.configs.process.flows;
   await runtime.store.ensureLayout();
   return runtime;
 }
@@ -166,26 +165,6 @@ describe("development-lane gating policy", () => {
       allowedWhileGated(task("repair", { type: "cicd-repair" }), gates),
     ).toBe(true);
     expect(allowedWhileGated(task("other"), new Set())).toBe(true);
-
-    const cicd = {
-      cicdConcern: {
-        concernSeq: 1,
-        slug: "dev",
-        step: "implement",
-        kind: "failing" as const,
-        summary: "goal gates red",
-      },
-    };
-    expect(devLaneAllows(task("dev"), cicd)).toBe(false);
-    expect(devLaneAllows(task("repair", { type: "cicd-repair" }), cicd)).toBe(
-      true,
-    );
-    expect(
-      devLaneAllows(task("spk", { kind: "spike", flow: "spike" }), cicd),
-    ).toBe(true);
-    expect(devLaneAllows(task("fix", { fixes: [RISK_ID] }), cicd, gates)).toBe(
-      false,
-    );
   });
 
   it("keeps a steer goal hold a drain, not a development gate", () => {
@@ -389,7 +368,7 @@ describe("gating concern holds and recorded resolution", () => {
       )?.message,
     ).toContain("closed and cannot gate development");
 
-    const first = await runDispatch(runtime, { ...noBound, iteration: 1 });
+    const first = await runDispatch(runtime, { iteration: 1 });
     let records = await runtime.store.listRecords();
     let state = derive(
       await runtime.store.listTasks(),
@@ -408,7 +387,7 @@ describe("gating concern holds and recorded resolution", () => {
     expect(state.tasks["dev-b"]?.status).toBe("ready");
 
     await resolveConcern(runtime, 1, RISK_ID);
-    const second = await runDispatch(runtime, { ...noBound, iteration: 1 });
+    const second = await runDispatch(runtime, { iteration: 1 });
     records = await runtime.store.listRecords();
     state = derive(
       await runtime.store.listTasks(),

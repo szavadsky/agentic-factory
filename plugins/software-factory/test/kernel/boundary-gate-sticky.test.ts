@@ -5,7 +5,7 @@ import {
 } from "../../src/harness/fake/index.js";
 import { runBoundary } from "../../src/kernel/boundary.js";
 import { PLAN_CHECK_STEP } from "../../src/kernel/plan-check.js";
-import { PLAN_CHECK_ROUTES_STEP } from "../../src/kernel/pm/steps.js";
+import { PLAN_CHECK_ROUTES_STEP } from "../../src/kernel/steps.js";
 import { scriptMeta } from "../../src/kernel/record.js";
 import {
   architectCalled,

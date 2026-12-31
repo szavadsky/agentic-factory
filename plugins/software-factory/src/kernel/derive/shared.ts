@@ -1,6 +1,6 @@
 /** Constants and predicates shared by the debt and state reducers. */
 
-import { bySeq } from "../record.js";
+import { bySeq } from "../record-time.js";
 import type { RegisterContext } from "../register-types.js";
 import type { StepRecord, TaskFile, TaskState, TaskStatus } from "../types.js";
 

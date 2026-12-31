@@ -421,16 +421,12 @@ export function resetFaultAfterFix(
   if (kind === "gate") persistGateFaults(runtime, ledger);
 }
 
-/**
- * Records that a leg delivered no outcome on a task after repair. Once a leg
- * fails to deliver on `EMPTY_DELIVERY_LEG_THRESHOLD` tasks, it is latched and
- * marked down for the launch with one operator message so the next leg takes over.
- */
+/** Counts a task on which a leg delivered no outcome; separate from marking it down. */
 export function recordEmptyDelivery(
   runtime: KernelRuntime,
   tier: TierLeg,
   taskKey: string,
-): EmptyDeliveryResult {
+): number {
   const ledger = ledgerOf(runtime);
   const target = tierKey(tier);
   let streak = ledger.emptyDeliveries.get(target);
@@ -442,20 +438,29 @@ export function recordEmptyDelivery(
     streak.tasks.add(taskKey);
     streak.count += 1;
   }
-  if (streak.count < EMPTY_DELIVERY_LEG_THRESHOLD) {
-    return { count: streak.count, replaced: false, notified: false };
+  return streak.count;
+}
+
+/** Marks a leg down after threshold empty deliveries; latches only when replaced. */
+export function markEmptyDeliveryLegDown(
+  runtime: KernelRuntime,
+  tier: TierLeg,
+  count: number,
+  replaced: boolean,
+): EmptyDeliveryResult {
+  if (count < EMPTY_DELIVERY_LEG_THRESHOLD) {
+    return { count, replaced: false, notified: false };
   }
-  latchFailedTier(runtime, tier);
+  if (replaced) latchFailedTier(runtime, tier);
+  const reason = replaced
+    ? `leg delivered no outcome on ${count} tasks; replaced by next leg`
+    : `leg delivered no outcome on ${count} tasks; no next leg`;
   const notified = markFaultDown(
     runtime,
-    {
-      kind: "turn",
-      target,
-      signature: "empty-delivery",
-    },
-    `leg delivered no outcome on ${streak.count} tasks; replaced by next leg`,
+    { kind: "turn", target: tierKey(tier), signature: "empty-delivery" },
+    reason,
   );
-  return { count: streak.count, replaced: true, notified };
+  return { count, replaced, notified };
 }
 
 /** Clears a leg's empty-delivery streak after it delivers a valid outcome. */

@@ -8,7 +8,7 @@ import fs from "node:fs";
 import path from "node:path";
 import yaml from "yaml";
 import { recordedConcernId } from "../../src/core/concerns.js";
-import { recordDirName } from "../../src/kernel/store/folder-records.js";
+import { recordDirName } from "../../src/kernel/store/record-identity.js";
 import type {
   ArtifactStore,
   Cause,

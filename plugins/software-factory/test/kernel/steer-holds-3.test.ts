@@ -15,8 +15,7 @@ import {
   scanInbox,
 } from "../../src/kernel/mailbox.js";
 import { scriptMeta } from "../../src/kernel/record.js";
-import { spikeReportPath } from "../../src/kernel/spike-report.js";
-import { noBound } from "../helpers/consult-bound.js";
+import { spikeReportPath } from "../../src/kernel/spike-report-ref.js";
 import { cause, causeText, task } from "./helpers.js";
 import {
   cleanupFlowRepo,
@@ -96,7 +95,6 @@ async function ignoresMalformedHoldSteerTurnPart2(
 ) {
   const { runtime } = scope;
   const dispatched = await runDispatch(runtime, {
-    ...noBound,
     iteration: 1,
     seenSteers: [],
   });
@@ -170,7 +168,6 @@ async function expiresHoldNamesOwnSteerSSpikePart1(
   // The i5 deadlock: dispatch can start nothing, because the spike is held
   // by the steer that is waiting for that spike.
   const blocked = await runDispatch(runtime, {
-    ...noBound,
     iteration: 1,
     seenSteers: ["no-outcome-forensics"],
   });
@@ -239,7 +236,6 @@ async function expiresHoldNamesOwnSteerSSpikePart3(
   harness.script(approver("finding is solid"));
 
   const dispatched = await runDispatch(runtime, {
-    ...noBound,
     iteration: 1,
     seenSteers: boundary.seenSteers,
   });
@@ -337,7 +333,6 @@ function registerMidRunSteerHoldsPart7(): void {
       harness.script(approver("gamma is correct"));
 
       const dispatched = await runDispatch(runtime, {
-        ...noBound,
         iteration: 1,
       });
       expect(dispatched.reason).toBe("drained");
@@ -385,7 +380,6 @@ function registerMidRunSteerHoldsPart8(): void {
       harness.script(approver("alpha is correct"));
 
       const dispatched = await runDispatch(runtime, {
-        ...noBound,
         iteration: 1,
         seenSteers: [],
       });

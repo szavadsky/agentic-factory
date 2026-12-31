@@ -9,9 +9,8 @@ import {
 } from "../../src/harness/fake/index.js";
 import { runDispatch } from "../../src/kernel/dispatch.js";
 import { postSteer } from "../../src/kernel/mailbox.js";
-import { spikeReportPath } from "../../src/kernel/spike-report.js";
+import { spikeReportPath } from "../../src/kernel/spike-report-ref.js";
 import type { KernelRuntime } from "../../src/kernel/types.js";
-import { noBound } from "../helpers/consult-bound.js";
 import { cause, task } from "./helpers.js";
 import { promptWithFolder } from "./launch-folder-helpers.js";
 import {
@@ -276,7 +275,7 @@ function registerDispatchPassSignalsPart6(): void {
 
       // The hold names both tasks, but s1 is not pending: the hold is expired.
       writeHold(runtime, "s1", ["a", "b"]);
-      const expired = await runDispatch(runtime, { ...noBound, iteration: 1 });
+      const expired = await runDispatch(runtime, { iteration: 1 });
       expect(expired.reason).toBe("boundary");
       expect(expired.allReadyHeld).toBe(false);
       expect(expired.taskTurnsStarted).toBe(6);
@@ -297,7 +296,6 @@ function registerDispatchPassSignalsPart6(): void {
       writeHold(runtime, "s1", ["a", "b"]);
 
       const result = await runDispatch(runtime, {
-        ...noBound,
         iteration: 1,
         seenSteers: ["s1"],
       });
@@ -342,7 +340,6 @@ function registerDispatchPassSignalsPart7(): void {
       );
 
       const result = await runDispatch(runtime, {
-        ...noBound,
         iteration: 1,
         steerWatchTickMs: 20,
       });

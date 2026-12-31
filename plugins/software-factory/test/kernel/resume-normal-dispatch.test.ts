@@ -15,7 +15,6 @@ import { derive } from "../../src/kernel/derive.js";
 import { runDispatch } from "../../src/kernel/dispatch.js";
 import { STOPPED_TASK_SETTLER_STEP } from "../../src/kernel/pending-signal.js";
 import { createFolderStore } from "../../src/kernel/store.js";
-import { noBound } from "../helpers/consult-bound.js";
 import { testPriceSource } from "../helpers/price-source.js";
 import { createTmpRepo } from "../helpers/tmp-repo.js";
 import { settlerVerdict } from "./derive-builders.js";
@@ -159,7 +158,7 @@ describe("resume is normal dispatch", () => {
         }),
       );
 
-      const res = await runDispatch(runtime, { ...noBound, iteration: 1 });
+      const res = await runDispatch(runtime, { iteration: 1 });
       expect(res.reason).toBe("boundary");
 
       const records = await runtime.store.listRecords();

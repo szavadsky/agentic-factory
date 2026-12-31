@@ -9,7 +9,7 @@ import { removeTreeSync } from "../../core/fs-retry.js";
 import { git } from "../../core/git/exec.js";
 import type { GitResult } from "../../core/git/types.js";
 import { reapGateProcesses } from "../gates.js";
-import { pruneSweptWorktrees } from "./sweep.js";
+import { pruneSweptWorktrees } from "./remove.js";
 import type { AddWorktreeOptions, WorktreeTarget } from "./types.js";
 
 /** True when `refs/heads/<branch>` exists in `repoRoot`. */

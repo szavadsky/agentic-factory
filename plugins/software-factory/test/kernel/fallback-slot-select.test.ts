@@ -8,7 +8,6 @@ import { resolveTurn } from "../../src/kernel/flow-context.js";
 import type { TierSlotUse } from "../../src/kernel/flow-types.js";
 import { semaphoresFor } from "../../src/kernel/semaphores.js";
 import { acquireAgentSlot } from "../../src/kernel/turn-slots.js";
-import { noBound } from "../helpers/consult-bound.js";
 import { waitForCondition } from "../helpers/process.js";
 import { task } from "./helpers.js";
 import {
@@ -323,7 +322,7 @@ async function dispatchDoesNotPinUnreservedFallback(): Promise<void> {
     expect(heldA).toBeDefined();
     if (heldA === undefined) throw new Error("pool-a busy");
     await writeTask(runtime, task("beta", { type: "fact-finder" }));
-    const dispatch = runDispatch(runtime, { ...noBound, iteration: 1 });
+    const dispatch = runDispatch(runtime, { iteration: 1 });
     await fallbackProbed;
     heldA();
     const heldB = semaphores.tryAcquire(["pool-b"]);

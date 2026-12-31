@@ -59,6 +59,11 @@ gates:
       noise:
         - '^\d+ errors?\b'
         - '^Found \d+ errors?(?: in \d+ files?)?\.$'
+    # measured typecheck footprint on a 20-core host: ~713 MiB peak RSS,
+    # ~4 cores average with brief bursts to ~14 cores
+    minimum:
+      cpuPercent: 25
+      memoryMb: 768
   - id: tests # the fast suite is the gate every task check, merge check and baseline runs; the slow suites below run elsewhere
     # the 31-file fast suite, measured at ~51 s alone (cap 6 workers per lease); run-tests.ts
     # hands bun test package-relative files, so the command runs from the package dir

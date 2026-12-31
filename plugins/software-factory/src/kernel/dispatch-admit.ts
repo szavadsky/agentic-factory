@@ -54,10 +54,9 @@ export async function updateDrain(
   if (state.cancelled || state.drain) return;
   if (polled.urgent !== undefined) {
     // An urgent steer ends the iteration early: started work runs to the end,
-    // nothing new starts, and the next consult sees the steer. An epic's
-    // steer drains that epic alone and the goal-wide checks below still apply.
+    // nothing new starts, and the next consult sees the steer.
     applyUrgentDrain(state, polled.urgent);
-    if (state.drain !== undefined) return;
+    return;
   }
   if (polled.hold.goal !== undefined) {
     // A goal hold is a drain with a name: started tasks run their flow to the
@@ -128,15 +127,10 @@ function agentCount(state: DispatchState): number {
   return [...state.running.values()].filter((r) => r.agent).length;
 }
 
-/**
- * A drain refuses unstarted work; tasks already started finish their flow. The
- * goal drain refuses every task, an epic drain only its epic's unstarted
- * tasks, and a goal-level task answers only to the goal drain.
- */
+/** A drain refuses unstarted work; tasks already started finish their flow. */
 export function drainAllows(state: DispatchState, task: TaskFile): boolean {
   if (state.started.has(task.slug)) return true;
-  if (state.drain !== undefined) return false;
-  return task.epic === undefined || !state.epicDrains.has(task.epic);
+  return state.drain === undefined;
 }
 
 /** A hold keeps an unstarted task from starting; it never interrupts one. */
@@ -317,9 +311,17 @@ export async function admitAction(
   }
   const task = tasks.find((candidate) => candidate.slug === action.slug);
   if (!task) throw new Error(`action names unknown task "${action.slug}"`);
-  // A gating CI/CD concern or a gating concern hold preempts every development
-  // action, continuations included, admitting only resolution work and spikes.
-  if (!devLaneAllows(task, snapshot, hold.gates)) return false;
+  // A gating CI/CD concern or a gating concern hold holds new author turns only.
+  if (
+    !devLaneAllows(
+      task,
+      action,
+      snapshot,
+      state.runtime.configs.process.flows,
+      hold.gates,
+    )
+  )
+    return false;
   const taskState = snapshot.tasks[action.slug]!;
   if (action.kind === "step") {
     admitStep(state, action, task, taskState, hold, turnsUsed, records);

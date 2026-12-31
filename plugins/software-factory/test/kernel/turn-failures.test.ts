@@ -11,7 +11,6 @@ import { derive } from "../../src/kernel/derive.js";
 import { runDispatch } from "../../src/kernel/dispatch.js";
 import { infraPath } from "../../src/kernel/infra.js";
 import { ensureTaskWorktree, treeSha } from "../../src/kernel/worktree.js";
-import { noBound } from "../helpers/consult-bound.js";
 import { causeText, task } from "./helpers.js";
 import {
   cleanupFlowRepo,
@@ -72,7 +71,7 @@ async function deliversKeptOutcomeOnInfraStop(
   const runtime = await makeRuntime(repo, goal, { fake: harness });
   await writeTask(runtime, task("a", { scope: ["a.txt"] }));
 
-  const first = await runDispatch(runtime, { ...noBound, iteration: 1 });
+  const first = await runDispatch(runtime, { iteration: 1 });
   expect(first.reason).toBe("infra");
   // The infra stop refuses further actions for the faulted task in this
   // launch; the outcome itself is kept.
@@ -100,7 +99,7 @@ async function advancesOnKeptOutcomeAfterRelaunch(
   >["runtime"],
 ) {
   // A relaunch advances on the kept outcome instead of redispatching implement.
-  const second = await runDispatch(runtime, { ...noBound, iteration: 2 });
+  const second = await runDispatch(runtime, { iteration: 2 });
   expect(second.reason).toBe("boundary");
   const records = await runtime.store.listRecords();
   const state = derive(
@@ -158,7 +157,7 @@ function registerTurnFailuresOutcomeCrashAndWallClockHandlingPart2(): void {
       const runtime = await makeRuntime(repo, goal, { fake: harness });
       await writeTask(runtime, task("a", { scope: ["a.txt"] }));
 
-      const first = await runDispatch(runtime, { ...noBound, iteration: 1 });
+      const first = await runDispatch(runtime, { iteration: 1 });
       expect(first.reason).toBe("cancelled");
       expect(harness.calls).toHaveLength(1);
       let records = await runtime.store.listRecords();
@@ -174,7 +173,7 @@ function registerTurnFailuresOutcomeCrashAndWallClockHandlingPart2(): void {
       );
       expect(state.tasks.a!.phase).toBe("qa");
 
-      const second = await runDispatch(runtime, { ...noBound, iteration: 2 });
+      const second = await runDispatch(runtime, { iteration: 2 });
       records = await runtime.store.listRecords();
       state = derive(
         await runtime.store.listTasks(),
@@ -405,7 +404,7 @@ function registerTurnFailuresOutcomeCrashAndWallClockHandlingPart8(): void {
         const wtPath = (await ensureTaskWorktree(runtime, taskFile)).path;
         const startTree = await treeSha(wtPath);
 
-        const result = await runDispatch(runtime, { ...noBound, iteration: 1 });
+        const result = await runDispatch(runtime, { iteration: 1 });
         expect(result.reason).toBe("infra");
         const records = await runtime.store.listRecords();
         const turn = records.find((r) => r.slug === "a" && r.actor === "agent");
@@ -467,7 +466,7 @@ function registerTurnFailuresOutcomeCrashAndWallClockHandlingPart9(): void {
       const wtPath = (await ensureTaskWorktree(runtime, taskFile)).path;
       const startTree = await treeSha(wtPath);
 
-      await runDispatch(runtime, { ...noBound, iteration: 1 });
+      await runDispatch(runtime, { iteration: 1 });
       const records = await runtime.store.listRecords();
       const turn = records.find((r) => r.slug === "a" && r.actor === "agent");
       expect(turn?.stop?.kind).toBe("infra");

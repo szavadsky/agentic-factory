@@ -18,12 +18,6 @@ import { readTasks, snapshotPlans } from "./reconcile.js";
 import { GOAL_PM_SCOPE, scopeEpic, scopePlanFile } from "./scope.js";
 import type { PmFlowRun, PmRun, PmScope } from "./types.js";
 
-/** Script step committing a stall turn's routes; one record per park-decision turn. */
-export const STALL_ROUTES_STEP = "stall-routes";
-
-/** Script step committing a plan-check turn's routes; one record per checker round. */
-export const PLAN_CHECK_ROUTES_STEP = "plan-check-routes";
-
 /** The built-in PM flow step that runs the PM ladder. */
 const DERIVE_STEP = "derive";
 

@@ -1,7 +1,12 @@
 import { describe, expect, it } from "bun:test";
 import path from "node:path";
 import { recordedConcernId } from "../../src/core/concerns.js";
-import { runValidate, withTmp, writeFile } from "../helpers/validate.js";
+import {
+  runValidate,
+  runValidateWithWarnings,
+  withTmp,
+  writeFile,
+} from "../helpers/validate.js";
 
 /** The fields inference reads from a record directory's started.yaml. */
 const STARTED = (step: string, architect?: string): string =>
@@ -251,17 +256,17 @@ function newLayoutDeliveryStatus(): void {
       expect(known.code).toBe(0);
       expect(known.out).toContain(": valid");
 
-      // Strict delivery validation rejects retired fields like intentStatus
-      // on an architect outcome; record reads and derive remain tolerant.
-      const historic = await runValidate(
+      // Unknown outcome fields drop with an advisory (outcome-extras);
+      // delivery-status slug validation above remains strict.
+      const historic = await runValidateWithWarnings(
         writeFile(
           root,
           `${record}/outcome.yaml`,
           "status: done\nsummary: planned\ndecision: continue\nintentStatus:\n  - slug: Ghost\n    status: works\n",
         ),
       );
-      expect(historic.code).toBe(1);
-      expect(historic.err).toContain("intentStatus");
+      expect(historic.code).toBe(0);
+      expect(historic.warn).toContain("intentStatus");
 
       writeFile(
         root,

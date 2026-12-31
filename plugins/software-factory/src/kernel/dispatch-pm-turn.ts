@@ -113,20 +113,16 @@ export function pmTurnInFlight(state: DispatchState): boolean {
 }
 
 /**
- * The committed-task baselines of every live writer flight: the tracked PM
- * turn's while it is in flight (an empty baseline when none was captured,
- * which fences every brief), plus each epic consult's. A brief may dispatch
- * only while its live text equals every baseline's text for its slug.
+ * The committed-task baseline of the tracked PM turn while it is in flight
+ * (an empty baseline when none was captured, which fences every brief). A
+ * brief may dispatch only while its live text equals the baseline's text for
+ * its slug.
  */
 export function flightBaselines(
   state: DispatchState,
 ): readonly ReadonlyMap<string, string>[] {
-  const baselines: ReadonlyMap<string, string>[] = [];
-  if (pmTurnInFlight(state)) {
-    baselines.push(state.pmTurn?.committedTasks ?? new Map());
-  }
-  for (const texts of state.epicFlights?.values() ?? []) baselines.push(texts);
-  return baselines;
+  if (!pmTurnInFlight(state)) return [];
+  return [state.pmTurn?.committedTasks ?? new Map()];
 }
 
 export async function startPmTurnWithBaseline(

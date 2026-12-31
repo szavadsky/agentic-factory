@@ -25,7 +25,6 @@ import type {
   TaskFile,
   TaskState,
 } from "../../src/kernel/types.js";
-import { noBound } from "../helpers/consult-bound.js";
 import type { TmpRepo } from "../helpers/tmp-repo.js";
 import { task } from "./helpers.js";
 import {
@@ -361,7 +360,7 @@ function registerAdmitStepEndToEnd(): void {
         task("beta", { flow: "just-implement", scope: ["beta-area"] }),
       );
 
-      const result = await runDispatch(runtime, { ...noBound, iteration: 1 });
+      const result = await runDispatch(runtime, { iteration: 1 });
 
       expect(result.reason).toBe("boundary");
       expect(

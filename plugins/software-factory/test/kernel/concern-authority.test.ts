@@ -93,7 +93,18 @@ describe("unjudged concerns stay in the open queue, out of the architect pack", 
     const tasks = [task("alpha")];
     const records = [
       raisedRecord(1, "alpha", RISK),
-      rec(2, { slug: undefined, step: "pm", outcome: undefined }),
+      rec(2, {
+        slug: "alpha",
+        step: "review",
+        outcome: {
+          ending: { ending: "integrate" },
+          summary: "approved",
+          concerns: [],
+          forward: [],
+          verdict: "approve",
+        },
+      }),
+      rec(3, { slug: undefined, step: "pm", outcome: undefined }),
     ];
     expect(forwardedIds(records, tasks)).toEqual([]);
     expect(concernsToJudge(records, new Set(), tasks).map((c) => c.id)).toEqual(
@@ -101,16 +112,14 @@ describe("unjudged concerns stay in the open queue, out of the architect pack", 
     );
   });
 
-  it("keeps a concern pending for the PM when the reviewer judgment failed", () => {
+  it("holds a concern back from the PM when the reviewer turn failed without answering", () => {
     const tasks = [task("alpha")];
     const records = [
       raisedRecord(1, "alpha", RISK),
       rec(2, { slug: "alpha", step: "review", outcome: undefined }),
     ];
     expect(forwardedIds(records, tasks)).toEqual([]);
-    expect(concernsToJudge(records, new Set(), tasks).map((c) => c.id)).toEqual(
-      [RISK_ID],
-    );
+    expect(concernsToJudge(records, new Set(), tasks)).toEqual([]);
   });
 
   it("keeps a concern listed for the next check when the checker judgment failed", () => {

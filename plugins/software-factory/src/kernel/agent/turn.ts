@@ -10,7 +10,6 @@ import { acceptanceFindings, planEditFindings } from "../acceptance/checks.js";
 import {
   clearEmptyDelivery,
   markEmptyDeliveryAttempts,
-  recordEmptyDelivery,
 } from "../fault-policy.js";
 import { hasStopFile } from "../launch-bounds.js";
 import type { OutcomeSource } from "../outcome.js";
@@ -18,7 +17,7 @@ import {
   citableDebtIds,
   fencedOutcome,
   OutcomeInvalidError,
-  parseOutcome,
+  parseOutcomeDetailed,
   readDeliveredOutcome,
 } from "../outcome.js";
 import { outcomeExampleVar } from "../outcome-example.js";
@@ -38,6 +37,13 @@ import { worktreeHasEdits } from "./chain-resume.js";
 import { deliveredOutcomeFile } from "./launch-folder-records.js";
 import { definePreparedContextVars } from "./prepared-context.js";
 import { turnAskMapper } from "./turn-asks.js";
+import {
+  afterRepairMissingOutcome,
+  missingOutcome,
+  recordTierEmptyDelivery,
+  settleEmptyTurn,
+  trailingTierAttemptIndex,
+} from "./turn-empty.js";
 import { settleLiveProcess } from "./turn-settle.js";
 import { turnExtraOutcomeFields } from "./turn-start.js";
 import type {
@@ -162,10 +168,10 @@ async function deliveredFindings(
   const records = state.outcome.debtClosed?.length
     ? await state.runtime.store.listRecords()
     : undefined;
-  state.advisories = narrowingAdvisories(
-    delivered.text,
-    state.launchFolder.contract,
-  );
+  state.advisories = [
+    ...(delivered.advisories ?? []),
+    ...narrowingAdvisories(delivered.text, state.launchFolder.contract),
+  ];
   return acceptanceFindings(
     state.runtime,
     records
@@ -186,10 +192,15 @@ async function deliveredFindings(
 function repairReplyOutcome(state: AgentTurnState): OutcomeSource | null {
   const fenced = fencedOutcome(state.text);
   if (fenced === null) return null;
+  const parsed = parseOutcomeDetailed(
+    fenced,
+    state.spec.outcomeSchema ?? outcomeSchema,
+  );
   return {
-    outcome: parseOutcome(fenced, state.spec.outcomeSchema ?? outcomeSchema),
+    outcome: parsed.outcome,
     source: "fenced",
     text: fenced,
+    ...(parsed.advisories.length > 0 ? { advisories: parsed.advisories } : {}),
   };
 }
 
@@ -323,19 +334,33 @@ function renderRepairPrompt(
     mapAsk("repair", () => prompt, note, used);
 }
 
-function afterRepairMissingOutcome(state: AgentTurnState): boolean {
-  return (
-    state.outcomeAbsent &&
-    state.outcome === null &&
-    state.findings.length > 0 &&
-    !isHalted(state.stop) &&
-    !hasStopFile(state.runtime) &&
-    state.tierIndex + 1 < state.spec.target.tiers.length
+async function retryFreshChain(
+  state: AgentTurnState,
+  nextIndex: number,
+  ask: ChainAsk,
+  afterRepair: boolean,
+  edited: boolean,
+): Promise<void> {
+  const retry = await callChain(
+    state.runtime,
+    state.spec,
+    state.outcomePath,
+    state.timeouts,
+    nextIndex,
+    ask,
+    undefined,
+    undefined,
+    { edited },
   );
+  absorbChain(state, retry);
+  await assessTurn(state, afterRepair);
 }
 
 /** Bounded reminders: each repair ask re-reads the outcome it produced. */
 export async function repairLoop(state: AgentTurnState): Promise<void> {
+  await settleEmptyTurn(state, state.promptFor, 0, (nextIndex, ask) =>
+    retryFreshChain(state, nextIndex, ask, false, false),
+  );
   while (
     state.findings.length > 0 &&
     !isHalted(state.stop) &&
@@ -346,6 +371,7 @@ export async function repairLoop(state: AgentTurnState): Promise<void> {
     const { template, ask } = repairAsk(state);
     state.asks.push(ask);
     const prompt = renderRepairPrompt(state, template, ask);
+    const repairStart = state.attempts.length;
     const repair = await callChain(
       state.runtime,
       state.spec,
@@ -358,48 +384,31 @@ export async function repairLoop(state: AgentTurnState): Promise<void> {
     absorbChain(state, repair);
     state.repairs += 1;
     await assessTurn(state, true);
+    await settleEmptyTurn(state, prompt, repairStart, (nextIndex, nextAsk) =>
+      retryFreshChain(state, nextIndex, nextAsk, true, false),
+    );
     while (afterRepairMissingOutcome(state)) {
       const failedTier = state.spec.target.tiers[state.tierIndex];
       if (failedTier) {
-        let fromIndex = state.attempts.length;
-        while (fromIndex > 0) {
-          const attempt = state.attempts[fromIndex - 1];
-          if (
-            !attempt ||
-            attempt.model.id !== failedTier.model.id ||
-            (attempt.harness !== undefined &&
-              attempt.harness !== failedTier.harness.id) ||
-            (attempt.model.effort !== undefined &&
-              attempt.model.effort !== failedTier.model.effort)
-          ) {
-            break;
-          }
-          fromIndex -= 1;
-        }
-        markEmptyDeliveryAttempts(state.attempts, fromIndex);
-        recordEmptyDelivery(
-          state.runtime,
-          failedTier,
-          state.spec.meta.slug ?? state.spec.meta.step,
+        markEmptyDeliveryAttempts(
+          state.attempts,
+          trailingTierAttemptIndex(state.attempts, failedTier),
         );
+        recordTierEmptyDelivery(state, failedTier, true);
       }
       const edited = await worktreeHasEdits(
         state.spec.cwd,
         state.spec.meta.base,
       );
-      const retry = await callChain(
-        state.runtime,
-        state.spec,
-        state.outcomePath,
-        state.timeouts,
-        state.tierIndex + 1,
-        prompt,
-        undefined,
-        undefined,
-        { edited },
+      const retryStart = state.attempts.length;
+      await retryFreshChain(state, state.tierIndex + 1, prompt, true, edited);
+      await settleEmptyTurn(state, prompt, retryStart, (nextIndex, nextAsk) =>
+        retryFreshChain(state, nextIndex, nextAsk, true, edited),
       );
-      absorbChain(state, retry);
-      await assessTurn(state, true);
     }
+  }
+  if (missingOutcome(state)) {
+    const failedTier = state.spec.target.tiers[state.tierIndex];
+    if (failedTier) recordTierEmptyDelivery(state, failedTier, false);
   }
 }

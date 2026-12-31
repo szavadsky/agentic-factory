@@ -5,7 +5,6 @@ import { FakeHarness, fakeTurnResult } from "../../src/harness/fake/index.js";
 import { derive } from "../../src/kernel/derive.js";
 import { runDispatch } from "../../src/kernel/dispatch.js";
 import type { StepRecord } from "../../src/kernel/types.js";
-import { noBound } from "../helpers/consult-bound.js";
 import { task } from "./helpers.js";
 import {
   cleanupFlowRepo,
@@ -125,7 +124,7 @@ describe("every turn end commits its worktree", () => {
         const runtime = await makeRuntime(repo, goal, { fake: harness });
         await writeTask(runtime, task("task", { scope: ["timed.txt"] }));
 
-        await runDispatch(runtime, { ...noBound, iteration: 1 });
+        await runDispatch(runtime, { iteration: 1 });
         const first = await runtime.store.listRecords();
         const timedOut = implementRecord(first, "task");
         expect(timedOut.stop).toMatchObject({
@@ -142,7 +141,7 @@ describe("every turn end commits its worktree", () => {
 
         // Infra backoff may defer the retry across dispatches.
         for (const iteration of [2, 3, 4]) {
-          await runDispatch(runtime, { ...noBound, iteration });
+          await runDispatch(runtime, { iteration });
           if (seen.retrySaw !== undefined) break;
         }
         expect(seen.retrySaw).toBe("timeout-work\n");

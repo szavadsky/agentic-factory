@@ -3,6 +3,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { removeTreeSync } from "../../src/core/fs-retry.js";
+import { hostOs } from "../../src/core/os/index.js";
 import {
   launchScratchRoot,
   makeLaunchScratchDir,
@@ -330,7 +331,7 @@ describe("per-launch kernel scratch root", () => {
       expect(fs.existsSync(stale)).toBe(false);
       expect(fs.existsSync(otherGoal)).toBe(true);
       expect(launchScratchRoot()).toBe(root);
-      const dir = makeLaunchScratchDir("factory-junit-");
+      const dir = makeLaunchScratchDir("factory-junit-", hostOs());
       expect(path.dirname(dir)).toBe(root);
       expect(fs.existsSync(path.join(dir, SCRATCH_OWNER_FILE))).toBe(true);
       fs.writeFileSync(path.join(dir, "report.xml"), "<x/>", "utf8");

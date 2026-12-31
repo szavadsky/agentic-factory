@@ -69,7 +69,7 @@ export const waitMs: ValueOptionSpec = {
   flag: "--wait-ms",
   value: "<ms>",
   description:
-    "Maximum time to wait in the lease queue (ms; default 300000, exit 75 on timeout)",
+    "Maximum time to wait in the lease queue (ms; default: the gate's waitSec with --gate, else 3600000; exit 75 on timeout)",
   apply: (result, value) => {
     result.waitMs = parseNonNegative("--wait-ms", value);
   },

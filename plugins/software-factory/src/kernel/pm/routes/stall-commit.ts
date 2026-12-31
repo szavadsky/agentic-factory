@@ -20,7 +20,7 @@ import { expireTurnHolds } from "../holds.js";
 import { openTaskTexts, refreshBulletRevisions } from "../plan-bullets.js";
 import { recordPmRejection } from "../reject.js";
 import { introducedFindings } from "../reconcile.js";
-import { STALL_ROUTES_STEP } from "../steps.js";
+import { STALL_ROUTES_STEP } from "../../steps.js";
 import type {
   PmScope,
   PmTurnSetup,

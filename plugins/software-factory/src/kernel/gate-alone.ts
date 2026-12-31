@@ -10,6 +10,7 @@ import { currentLeaseTokens } from "../core/lease-context.js";
 import { resolveLeasePriority } from "../core/lease-priority.js";
 import { hasResourceMinimum } from "../core/lease-resources.js";
 import type { LeaseLostError } from "../core/lease-store-errors.js";
+import { MACHINE_LEASE_SCOPE } from "../core/lease-store-queue.js";
 import {
   acquireLease,
   LeaseAbortedError,
@@ -184,19 +185,36 @@ function semaphoreSnapshot(
   error: LeaseWaitTimeoutError | LeaseImpossibleMinimumError,
 ) {
   const holds: readonly {
-    semaphores: readonly { name: string; allSlots?: boolean }[];
+    semaphores: readonly {
+      name: string;
+      scope?: string | undefined;
+      allSlots?: boolean;
+    }[];
   }[] = error instanceof LeaseWaitTimeoutError ? error.status.holds : [];
-  return request.semaphores.map(({ name, max }) => {
+  return request.semaphores.map((requestItem) => {
+    const scope = requestItem.scope ?? MACHINE_LEASE_SCOPE;
     const matching = holds.filter((hold) =>
-      hold.semaphores.some((sem) => sem.name === name),
+      hold.semaphores.some(
+        (sem) =>
+          (sem.scope ?? MACHINE_LEASE_SCOPE) === scope &&
+          sem.name === requestItem.name,
+      ),
     );
     const exclusive = matching.some((hold) =>
-      hold.semaphores.some((sem) => sem.name === name && sem.allSlots === true),
+      hold.semaphores.some(
+        (sem) =>
+          (sem.scope ?? MACHINE_LEASE_SCOPE) === scope &&
+          sem.name === requestItem.name &&
+          sem.allSlots === true,
+      ),
     );
     return {
-      name,
-      held: exclusive ? Math.max(matching.length, max) : matching.length,
-      max,
+      scope,
+      name: requestItem.name,
+      held: exclusive
+        ? Math.max(matching.length, requestItem.max)
+        : matching.length,
+      max: requestItem.max,
     };
   });
 }
@@ -237,7 +255,7 @@ async function acquireGateLease(
       error instanceof LeaseImpossibleMinimumError
     ) {
       const named = semaphoreSnapshot(request, error)
-        .map(({ name, held, max }) => `${name}: ${held}/${max}`)
+        .map(({ scope, name, held, max }) => `${scope}:${name}: ${held}/${max}`)
         .join(", ");
       throw new GateLeaseWaitError(
         named === "" ? error.message : `${error.message} (${named})`,

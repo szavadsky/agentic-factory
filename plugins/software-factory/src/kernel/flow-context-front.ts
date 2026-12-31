@@ -6,7 +6,7 @@ import fs from "node:fs";
 import yaml from "yaml";
 import type { SessionRef } from "../harness/types.js";
 import { parseRecord } from "./findings.js";
-import { bySeq } from "./record.js";
+import { bySeq } from "./record-time.js";
 import { boundaryTarget } from "./flow-context-targets.js";
 import { classSchema, type FrontClass, type TurnTarget } from "./flow-types.js";
 import type { KernelRuntime, StepRecord, TaskFile } from "./types.js";

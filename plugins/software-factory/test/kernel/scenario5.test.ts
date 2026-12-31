@@ -12,7 +12,6 @@ import type {
   TaskState,
 } from "../../src/kernel/types.js";
 import { integrationHead } from "../../src/kernel/worktree.js";
-import { noBound } from "../helpers/consult-bound.js";
 import { scriptStewardNoRepair } from "./continuation-helpers.js";
 import { causeText, task } from "./helpers.js";
 import { promptWithFolder } from "./launch-folder-helpers.js";
@@ -299,7 +298,7 @@ function registerKERNEL0Scenario5RedGatesOnTheMergedResultPart2(): void {
       const poisonCommit = landConcurrentPoison(repo, checkout);
 
       await stepTaskThroughFixRound(runtime, file);
-      const result = await runDispatch(runtime, { ...noBound, iteration: 1 });
+      const result = await runDispatch(runtime, { iteration: 1 });
       expect(result.reason).toBe("boundary");
 
       await expectParkedAfterRedMergedResult(

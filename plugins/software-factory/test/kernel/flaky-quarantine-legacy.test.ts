@@ -8,16 +8,14 @@ import {
   ledgerCheckIdentities,
   preexistingWithLedger,
 } from "../../src/kernel/gate-identity-ledger.js";
-import {
-  newGateFailures,
-  UNIDENTIFIED_GATE_FAILURE,
-} from "../../src/kernel/gates.js";
+import { newGateFailures } from "../../src/kernel/gates.js";
 import { scriptMeta } from "../../src/kernel/record.js";
 import { stewardCandidates } from "../../src/kernel/steward/candidates.js";
 import type { State } from "../../src/kernel/types.js";
 import { makeTmp } from "../helpers/tmp.js";
 import { junitCheck, makeRuntime } from "./flaky-quarantine-setup.js";
 import { cause, rec, script, task } from "./helpers.js";
+import { UNIDENTIFIED_GATE_FAILURE } from "../../src/kernel/gate-predicates.js";
 
 describe("flaky-quarantine: legacy identity-less entries are inert", () => {
   it("an open identity-less entry on disk shields neither path, while an identified entry still shields", async () => {

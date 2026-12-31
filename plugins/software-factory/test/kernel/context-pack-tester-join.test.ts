@@ -5,7 +5,7 @@ import {
   renderContextData,
   renderContextPack,
 } from "../../src/kernel/context-pack.js";
-import { recordDirName } from "../../src/kernel/store/folder-records.js";
+import { recordDirName } from "../../src/kernel/store/record-identity.js";
 import { testRuntimeComparison } from "../../src/kernel/test-runtimes.js";
 import { sectionPackInput } from "./context-pack-fixtures.js";
 import { script } from "./helpers.js";

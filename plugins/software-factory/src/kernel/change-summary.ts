@@ -2,7 +2,7 @@
  * Role classification and `changeSummary` resolution from a task's flow steps.
  */
 import { isStoppedTaskSettlerStep } from "./pending-signal.js";
-import { bySeq } from "./record.js";
+import { bySeq } from "./record-time.js";
 import type {
   FlowDefinition,
   FlowStep,

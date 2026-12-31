@@ -19,7 +19,8 @@ import type {
 } from "./flow-types.js";
 import { STOPPED_TASK_SETTLER_STEP } from "./pending-signal.js";
 import type { PromptLibrary } from "./prompts.js";
-import { bySeq, scriptMeta } from "./record.js";
+import { bySeq } from "./record-time.js";
+import { scriptMeta } from "./record.js";
 import { resumeBlocker, sessionBlocker, sessionCacheHot } from "./sessions.js";
 import type {
   FlowStep,

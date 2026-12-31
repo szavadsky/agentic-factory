@@ -15,7 +15,7 @@ import { writeArtifactLsp } from "./artifact-lsp.js";
 import { formatCause, makeCause } from "./cause.js";
 import { isLaunchInfraOutage } from "./fault-class.js";
 import { fieldDescriptionsFromLibrary } from "./field-descriptions.js";
-import { derive } from "./derive.js";
+import { deriveForRuntime } from "./runtime-derive.js";
 import {
   hasStopFile,
   infraWaitLimitMessage,
@@ -118,11 +118,10 @@ async function handleInfraWait(
 async function runIterations(run: GoalRun): Promise<void> {
   while (run.loopIndex < run.runtime.limits.iterations) {
     if (await preIterationStop(run)) return;
-    const before = derive(
+    const before = deriveForRuntime(
+      run.runtime,
       await run.store.listTasks(),
       await run.store.listRecords(),
-      run.runtime.configs.process.flows,
-      run.runtime,
     );
     if (
       before.terminal &&
@@ -177,16 +176,14 @@ async function launchResult(
   opts: RunGoalOptions,
   run: GoalRun,
 ): Promise<LaunchResult> {
-  const state = derive(
+  const state = deriveForRuntime(
+    run.runtime,
     await run.store.listTasks(),
     await run.store.listRecords(),
-    run.runtime.configs.process.flows,
-    run.runtime,
   );
   return {
     goal: opts.goal,
     iterations: run.iterations,
-    epicConsults: run.epicConsults,
     state,
     lastSummary: run.lastSummary,
     stop: launchStop(run, state),
@@ -274,7 +271,6 @@ async function runPreparedLaunch(
       relaunch,
       iterations: 0,
       loopIndex: 0,
-      epicConsults: 0,
       resumeForcedOff: false,
       launchStartedAt: runtime.launchStartedAt ?? (opts.now ?? Date.now)(),
       launchSeqAfter,

@@ -13,7 +13,6 @@ import type {
   StepRecord,
   TaskFile,
 } from "../../src/kernel/types.js";
-import { noBound } from "../helpers/consult-bound.js";
 import {
   cleanupFlowRepo,
   type FlowRepo,
@@ -80,7 +79,6 @@ export async function runDispatchScenario(opts: {
     await opts.prime?.(runtime, ctx);
     for (const file of opts.tasks) await writeTask(runtime, file);
     const dispatch = await runDispatch(runtime, {
-      ...noBound,
       iteration: opts.iteration ?? 1,
     });
     const records = await runtime.store.listRecords();

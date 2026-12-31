@@ -3,6 +3,7 @@ import { makeCause } from "./cause.js";
 import { CICD_REPAIR_TYPE } from "./cicd-repair-types.js";
 import { milestoneMembers } from "./derive/shared.js";
 import { DEV_PIPELINE_RUNNING_KEY } from "./dev-cicd-types.js";
+import { startsAuthorTurn } from "./dev-gating.js";
 import {
   isStoppedTaskSettlerStep,
   STOPPED_TASK_SETTLER_STEP,
@@ -392,13 +393,6 @@ export function next(
   const ready = Object.keys(state.tasks).filter((slug) => {
     if (running.has(slug)) return false;
     const task = state.tasks[slug]!;
-    if (
-      state.cicdConcern &&
-      state.cicdConcern.blocking !== false &&
-      task.type !== CICD_REPAIR_TYPE &&
-      task.kind !== "spike"
-    )
-      return false;
     return !isTerminalStatus(task) && task.status === "ready";
   });
   ready.sort((a, b) =>
@@ -423,6 +417,19 @@ export function next(
           baseFinding(slug, state.tasks[slug]!.base, known, statuses) ===
             undefined,
       )
+      .filter(({ slug, action }) => {
+        const task = state.tasks[slug]!;
+        if (
+          state.cicdConcern !== undefined &&
+          state.cicdConcern.blocking !== false &&
+          task.type !== CICD_REPAIR_TYPE &&
+          task.kind !== "spike" &&
+          startsAuthorTurn(task, action, limits.flows)
+        ) {
+          return false;
+        }
+        return true;
+      })
       .map(({ action }) => action),
   );
   if (actions.length > 0) return actions;

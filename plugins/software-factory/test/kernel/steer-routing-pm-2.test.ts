@@ -9,7 +9,6 @@ import {
 import { runBoundary } from "../../src/kernel/boundary.js";
 import { runDispatch } from "../../src/kernel/dispatch.js";
 import { postSteer } from "../../src/kernel/mailbox.js";
-import { noBound } from "../helpers/consult-bound.js";
 import { task } from "./helpers.js";
 import { promptWithFolder } from "./launch-folder-helpers.js";
 import {
@@ -75,7 +74,7 @@ async function exhaustedFailedTaskRouteReachesPart1(
   harness.script(implementer("beta.txt"));
   harness.script(approver("beta is correct"));
 
-  const dispatched = await runDispatch(runtime, { ...noBound, iteration: 1 });
+  const dispatched = await runDispatch(runtime, { iteration: 1 });
   expect(dispatched.reason).toBe("boundary");
   expect(
     fs.readFileSync(path.join(runtime.store.tasksDir, "beta.md"), "utf8"),

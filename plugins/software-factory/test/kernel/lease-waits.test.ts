@@ -30,7 +30,6 @@ import { adjudicateKernelException } from "../../src/kernel/infra-verdict.js";
 import { judgeGoalHead } from "../../src/kernel/integrate.js";
 import { MERGE_LEASE_PRIORITY } from "../../src/kernel/next.js";
 import { createDrainController } from "../../src/kernel/signals.js";
-import { noBound } from "../helpers/consult-bound.js";
 import {
   queuedRequest,
   waitFor,
@@ -119,7 +118,7 @@ describe("a launch and lease waits", () => {
     await withLeaseDb(dbPath, async () => {
       const holder = await holdGate(runtime, dbPath);
       try {
-        const dispatched = runDispatch(runtime, { ...noBound, iteration: 1 });
+        const dispatched = runDispatch(runtime, { iteration: 1 });
         await queuedRequest(dbPath, "tests-gate");
         await waitFor(
           () =>

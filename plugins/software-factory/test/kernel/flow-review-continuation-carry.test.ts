@@ -8,8 +8,7 @@ import {
 } from "../../src/harness/fake/index.js";
 import { derive } from "../../src/kernel/derive.js";
 import { runDispatch } from "../../src/kernel/dispatch.js";
-import { spikeReportPath } from "../../src/kernel/spike-report.js";
-import { noBound } from "../helpers/consult-bound.js";
+import { spikeReportPath } from "../../src/kernel/spike-report-ref.js";
 import { causeText, task } from "./helpers.js";
 import { lastCallReviewFlows, lastCallSpikeFlows } from "./last-call-flows.js";
 import { promptWithFolder } from "./launch-folder-helpers.js";
@@ -62,7 +61,7 @@ async function parksEmptyDiffWhenKeptWorkAlreadyPart1(
   const runtime = await makeRuntime(repo, goal, { fake: harness });
   const checkout = goalCheckout(repo, goal);
   await writeTask(runtime, task("alpha", { scope: ["alpha.txt"] }));
-  await runDispatch(runtime, { ...noBound, iteration: 1 });
+  await runDispatch(runtime, { iteration: 1 });
 
   // Another landing puts the same tree on the head: the kept branch
   // carries nothing beyond it.
@@ -99,7 +98,7 @@ async function parksEmptyDiffWhenKeptWorkAlreadyPart1(
     runtime,
     task("beta", { base: "alpha", scope: ["alpha.txt"] }),
   );
-  const result = await runDispatch(runtime, { ...noBound, iteration: 2 });
+  const result = await runDispatch(runtime, { iteration: 2 });
   expect(result.reason).toBe("boundary");
 
   const records = await runtime.store.listRecords();

@@ -8,7 +8,6 @@ import { runDispatch } from "../../src/kernel/dispatch.js";
 import { attemptStewardMerge } from "../../src/kernel/steward/merge.js";
 import type { KernelRuntime } from "../../src/kernel/types.js";
 import { ensureTaskWorktree } from "../../src/kernel/worktree.js";
-import { noBound } from "../helpers/consult-bound.js";
 import type { TmpRepo } from "../helpers/tmp-repo.js";
 import { implementerTurn } from "./e2e-helpers.js";
 import { task } from "./helpers.js";
@@ -96,9 +95,9 @@ async function readiesDependentsAfterLandingPart2(
   await ensureTaskWorktree(runtime, beta);
   await runTaskSteps(runtime, beta);
   landIntegrationChange(repo, checkout);
-  expect(
-    (await runDispatch(runtime, { ...noBound, iteration: 1 })).reason,
-  ).toBe("boundary");
+  expect((await runDispatch(runtime, { iteration: 1 })).reason).toBe(
+    "boundary",
+  );
 
   const records = await runtime.store.listRecords();
   const state = derive(
@@ -146,9 +145,9 @@ function registerStewardPart5(): void {
       await ensureTaskWorktree(runtime, file);
       await runTaskSteps(runtime, file);
       landIntegrationChange(repo, checkout);
-      expect(
-        (await runDispatch(runtime, { ...noBound, iteration: 1 })).reason,
-      ).toBe("boundary");
+      expect((await runDispatch(runtime, { iteration: 1 })).reason).toBe(
+        "boundary",
+      );
 
       const records = await runtime.store.listRecords();
       const state = derive(
@@ -189,9 +188,9 @@ function registerStewardPart6(): void {
       await ensureTaskWorktree(runtime, file);
       await runTaskSteps(runtime, file);
       landIntegrationChange(repo, checkout);
-      expect(
-        (await runDispatch(runtime, { ...noBound, iteration: 1 })).reason,
-      ).toBe("boundary");
+      expect((await runDispatch(runtime, { iteration: 1 })).reason).toBe(
+        "boundary",
+      );
 
       const records = await runtime.store.listRecords();
       const pointers = forwardedConcerns(records).filter((c) =>
@@ -353,9 +352,9 @@ async function expectContinuationMergesOnStewardHead(
     runtime,
     task("task-fix", { base: "task", scope: ["conflict.txt"] }),
   );
-  expect(
-    (await runDispatch(runtime, { ...noBound, iteration: 1 })).reason,
-  ).toBe("boundary");
+  expect((await runDispatch(runtime, { iteration: 1 })).reason).toBe(
+    "boundary",
+  );
   const records = await runtime.store.listRecords();
   const state = derive(
     await runtime.store.listTasks(),
@@ -386,9 +385,9 @@ function registerStewardPart8(): void {
       await ensureTaskWorktree(runtime, file);
       await runTaskSteps(runtime, file);
       landIntegrationChange(repo, checkout);
-      expect(
-        (await runDispatch(runtime, { ...noBound, iteration: 1 })).reason,
-      ).toBe("boundary");
+      expect((await runDispatch(runtime, { iteration: 1 })).reason).toBe(
+        "boundary",
+      );
 
       await expectRedMergeHeldWithPointer(runtime);
       await expectContinuationMergesOnStewardHead(runtime, repo);

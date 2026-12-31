@@ -1,6 +1,6 @@
 import { theme } from "antd";
 import { describe, expect, it } from "bun:test";
-import { createElement } from "react";
+import { createElement, type ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import type {
   ConcernsView,
@@ -9,10 +9,7 @@ import type {
   TaskDetailView,
 } from "../../src/dashboard/view-types.js";
 import { Markdown } from "../../src/dashboard/web/components.js";
-import {
-  ConcernsContent,
-  handleVirtualHolderKeyDown,
-} from "../../src/dashboard/web/concerns-page.js";
+import { ConcernsContent } from "../../src/dashboard/web/concerns-page.js";
 import { OverviewStats } from "../../src/dashboard/web/overview-page.js";
 import { RecordCard } from "../../src/dashboard/web/record-view.js";
 import { TaskDetailContent } from "../../src/dashboard/web/task-detail-page.js";
@@ -20,6 +17,13 @@ import {
   DashboardThemeProvider,
   dashboardThemeConfig,
 } from "../../src/dashboard/web/theme.js";
+import { handleVirtualHolderKeyDown } from "../../src/dashboard/web/virtual-table.js";
+
+function renderThemed(node: ReactNode): string {
+  return renderToStaticMarkup(
+    createElement(DashboardThemeProvider, null, node),
+  );
+}
 
 const overview: OverviewView = {
   goal: "fixture-goal",
@@ -180,13 +184,13 @@ describe("dashboard web rendering", () => {
   it("renders readable ending badges in record cards and task detail", () => {
     const [noCommit, doNotIntegrate, integrate] = endingRecords;
     const card = (record: RecordView) =>
-      renderToStaticMarkup(createElement(RecordCard, { record }));
+      renderThemed(createElement(RecordCard, { record }));
 
     const noCommitHtml = card(noCommit!);
     expect(noCommitHtml).toContain("ending: no-commit");
     expect(noCommitHtml).toContain("why: blocked");
     expect(noCommitHtml).toContain("note: Waiting on shared seam");
-    expect(noCommitHtml).toContain("badge-warn");
+    expect(noCommitHtml).toContain("ant-tag-warning");
     expect(noCommitHtml).not.toContain(">failed<");
 
     const doNotIntegrateHtml = card(doNotIntegrate!);
@@ -194,12 +198,12 @@ describe("dashboard web rendering", () => {
     expect(doNotIntegrateHtml).toContain("wrong: Cache flushes too early");
     expect(doNotIntegrateHtml).toContain("would help: Flush after commit");
     expect(doNotIntegrateHtml).toContain("verdict: reject");
-    expect(doNotIntegrateHtml).toContain("badge-failed");
+    expect(doNotIntegrateHtml).toContain("ant-tag-error");
 
     const integrateHtml = card(integrate!);
     expect(integrateHtml).toContain("ending: integrate");
     expect(integrateHtml).toContain("upscope: Retention metrics");
-    expect(integrateHtml).toContain("badge-done");
+    expect(integrateHtml).toContain("ant-tag-success");
 
     const detail: TaskDetailView = {
       goal: "fixture-goal",
@@ -223,7 +227,7 @@ describe("dashboard web rendering", () => {
       records: endingRecords,
       openConcerns: [],
     };
-    const detailHtml = renderToStaticMarkup(
+    const detailHtml = renderThemed(
       createElement(TaskDetailContent, {
         slug: "alpha",
         data: detail,
@@ -276,18 +280,14 @@ describe("dashboard web rendering", () => {
       query: string,
       error: string | null = null,
     ) =>
-      renderToStaticMarkup(
-        createElement(
-          DashboardThemeProvider,
-          null,
-          createElement(ConcernsContent, {
-            data,
-            error,
-            loading: false,
-            query,
-            onQueryChange: () => {},
-          }),
-        ),
+      renderThemed(
+        createElement(ConcernsContent, {
+          data,
+          error,
+          loading: false,
+          query,
+          onQueryChange: () => {},
+        }),
       );
 
     const allHtml = render(view, "");
@@ -331,7 +331,7 @@ describe("dashboard web rendering", () => {
     expect(missingHtml).toContain("boom");
   });
 
-  it("scrolls virtual concerns table holder via keyboard and guards boundaries", () => {
+  it("scrolls virtual table holder via keyboard and guards boundaries", () => {
     const holder = {
       scrollTop: 0,
       scrollHeight: 2000,

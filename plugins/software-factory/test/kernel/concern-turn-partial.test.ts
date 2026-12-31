@@ -26,6 +26,7 @@ import {
   CONCERN_ID,
   CONCERN_TEXT,
   pmRefusal,
+  recordReviewAnswer,
   recordRisk,
   stallWithConcern,
 } from "./concern-fixtures.js";
@@ -49,6 +50,7 @@ describe("explicit concern disposition", () => {
     try {
       await recordRisk(runtime, "gamma", textB);
       await recordRisk(runtime, "gamma", textC);
+      await recordReviewAnswer(runtime, "gamma");
       let pmCalls = 0;
       const prompts: string[] = [];
       harness.script(

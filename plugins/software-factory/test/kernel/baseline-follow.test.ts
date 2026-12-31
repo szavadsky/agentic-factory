@@ -13,7 +13,6 @@ import {
   capGateOutput,
   GATE_OUTPUT_CAP,
   gateSignatures,
-  isStaleGateCheck,
   newGateFailures,
   runGates,
 } from "../../src/kernel/gates.js";
@@ -21,6 +20,7 @@ import { gateEvidenceLines } from "../../src/kernel/gates-normalise.js";
 import { preflight } from "../../src/kernel/preflight.js";
 import { prepareIntegrationCheckout } from "../../src/kernel/worktree.js";
 import { cleanupFlowRepo, makeRuntime, setupFlowRepo } from "./s2-helpers.js";
+import { isStaleGateCheck } from "../../src/kernel/gate-predicates.js";
 
 // One coarse gate, like the self repo's former single `package` gate: it names
 // every reason it is red for, so two reds under it are distinguishable.

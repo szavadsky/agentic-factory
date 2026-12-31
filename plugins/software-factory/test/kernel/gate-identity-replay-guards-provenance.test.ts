@@ -5,7 +5,7 @@ import {
   cutPreexisting,
   ensureCutBaseline,
 } from "../../src/kernel/cut-gates.js";
-import { isInfraCheck, newGateFailures } from "../../src/kernel/gates.js";
+import { newGateFailures } from "../../src/kernel/gates.js";
 import {
   cleanupFlowRepo,
   goalCheckout,
@@ -29,6 +29,7 @@ import {
   ensureTaskWorktree,
   taskTreeTuple,
 } from "../../src/kernel/worktree.js";
+import { isInfraCheck } from "../../src/kernel/gate-predicates.js";
 
 describe("cut baseline recheck provenance", () => {
   it("rechecks the original tree instead of borrowing a different judged integration head", async () => {

@@ -8,7 +8,7 @@ import {
   resetBaselineWorktree,
 } from "../../src/kernel/baseline-reuse.js";
 import { recoverLaunch } from "../../src/kernel/recovery.js";
-import { removeWorktree } from "../../src/kernel/worktree/sweep.js";
+import { removeWorktree } from "../../src/kernel/worktree/remove.js";
 import {
   ensureTaskWorktree,
   prepareIntegrationCheckout,

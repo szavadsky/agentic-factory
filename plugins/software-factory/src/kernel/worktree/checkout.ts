@@ -31,8 +31,9 @@ import {
   mergeScratchPath,
   mergeScratchRoot,
 } from "./names.js";
+import { pruneSweptWorktrees } from "./remove.js";
 import { ensureSiblingGoalCheckouts } from "./sibling-checkout.js";
-import { pruneSweptWorktrees, sweepWorktrees } from "./sweep.js";
+import { sweepWorktrees } from "./sweep.js";
 import type { MergeAttempt } from "./types.js";
 
 type RepoSetRuntime = Pick<KernelRuntime, "paths"> &

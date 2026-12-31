@@ -2,6 +2,7 @@
 
 import { randomUUID } from "node:crypto";
 import { parseJsonLine } from "../../core/json.js";
+import { hostOs } from "../../core/os/index.js";
 import { makeLaunchScratchDir } from "../../core/launch-scratch.js";
 import { removeDirWithRetry } from "../../core/remove-dir.js";
 import { scrubSecrets } from "../details.js";
@@ -321,7 +322,7 @@ async function askSession<T>(
   question: "session" | "auth" | "alias",
   answer: (context: ProbeContext, create: ProbeProcessResult) => Promise<T>,
 ): Promise<T> {
-  const cwd = makeLaunchScratchDir(`preflight-acpx-${question}-`);
+  const cwd = makeLaunchScratchDir(`preflight-acpx-${question}-`, hostOs());
   const prepared = await prepareProbe(runtime, config, cwd);
   const context: ProbeContext = {
     runtime,

@@ -6,51 +6,132 @@ import { derive } from "../../src/kernel/derive.js";
 import { DEV_PIPELINE_STEP } from "../../src/kernel/dev-cicd-types.js";
 import { devLaneAllows } from "../../src/kernel/dev-gating.js";
 import { runDispatch } from "../../src/kernel/dispatch.js";
+import { makeFlow } from "./dev-cicd-concern-helpers.js";
 import {
   handleStandardTaskStep,
   seedConcernRaise,
   setDevPipeline,
   writePipelineScript,
 } from "./dev-cicd-dispatch-helpers.js";
-import { noBound, task } from "./helpers.js";
+import { task } from "./helpers.js";
 import { makeRuntime, setupFlowRepo, writeTask } from "./s2-helpers.js";
 
-describe("advisory CI/CD concerns hold only their raising task while the pipeline runs", () => {
-  it("holds the raising task and admits other development before its pipeline runs", () => {
-    const advisory = {
+describe("advisory CI/CD concerns hold nobody, their reporter included", () => {
+  it("admits every development turn while a flaky or too-slow concern is open", () => {
+    const flows = { "implement-review": makeFlow(), spike: makeFlow() };
+    const author = (slug: string) =>
+      ({ kind: "step", slug, step: "implement", round: 1 }) as const;
+    const review = (slug: string) =>
+      ({ kind: "step", slug, step: "review", round: 1 }) as const;
+
+    for (const kind of ["flaky", "too-slow"] as const) {
+      const advisory = {
+        cicdConcern: {
+          concernSeq: 1,
+          slug: "dev",
+          step: "implement",
+          kind,
+          summary: `${kind} under load`,
+          blocking: false,
+        },
+      };
+      expect(
+        devLaneAllows(task("other"), author("other"), advisory, flows),
+      ).toBe(true);
+      expect(devLaneAllows(task("dev"), author("dev"), advisory, flows)).toBe(
+        true,
+      );
+      expect(
+        devLaneAllows(
+          task("dev"),
+          review("dev"),
+          { cicdConcern: { ...advisory.cicdConcern, pipelineSeq: 2 } },
+          flows,
+        ),
+      ).toBe(true);
+      expect(
+        devLaneAllows(
+          task("dev", { kind: "spike", flow: "spike" }),
+          author("dev"),
+          advisory,
+          flows,
+        ),
+      ).toBe(true);
+      expect(
+        devLaneAllows(
+          task("dev", { type: "cicd-repair" }),
+          author("dev"),
+          advisory,
+          flows,
+        ),
+      ).toBe(true);
+    }
+
+    const gating = {
       cicdConcern: {
         concernSeq: 1,
         slug: "dev",
         step: "implement",
-        kind: "flaky" as const,
-        summary: "flakes under load",
-        blocking: false,
+        kind: "failing" as const,
+        summary: "goal gates red",
       },
     };
-    expect(devLaneAllows(task("other"), advisory)).toBe(true);
-    expect(devLaneAllows(task("dev"), advisory)).toBe(false);
+    expect(devLaneAllows(task("other"), author("other"), gating, flows)).toBe(
+      false,
+    );
     expect(
-      devLaneAllows(task("dev"), {
-        cicdConcern: { ...advisory.cicdConcern, pipelineSeq: 2 },
-      }),
-    ).toBe(true);
-    expect(
-      devLaneAllows(task("other"), {
-        cicdConcern: { ...advisory.cicdConcern, blocking: undefined },
-      }),
+      devLaneAllows(
+        task("fix", { fixes: ["risk-gate"] }),
+        author("fix"),
+        gating,
+        flows,
+        new Set(["risk-gate"]),
+      ),
     ).toBe(false);
-    expect(
-      devLaneAllows(task("dev", { kind: "spike", flow: "spike" }), advisory),
-    ).toBe(true);
-    expect(devLaneAllows(task("dev", { type: "cicd-repair" }), advisory)).toBe(
+    expect(devLaneAllows(task("other"), review("other"), gating, flows)).toBe(
       true,
     );
+    expect(
+      devLaneAllows(
+        task("other"),
+        { kind: "checks", slug: "other" },
+        gating,
+        flows,
+      ),
+    ).toBe(true);
+    expect(
+      devLaneAllows(
+        task("other"),
+        { kind: "merge", slug: "other" },
+        gating,
+        flows,
+      ),
+    ).toBe(true);
+    expect(
+      devLaneAllows(
+        task("repair", { type: "cicd-repair" }),
+        author("repair"),
+        gating,
+        flows,
+      ),
+    ).toBe(true);
+    expect(
+      devLaneAllows(
+        task("spk", { kind: "spike", flow: "spike" }),
+        author("spk"),
+        gating,
+        flows,
+      ),
+    ).toBe(true);
   });
 
   it.skipIf(process.platform === "win32")(
-    "holds the raising task while the dev pipeline runs and lets other dev work proceed",
+    "lets the reporter and other development proceed while the dev pipeline runs",
     async () => {
-      const flowRepo = setupFlowRepo({ limits: {} });
+      const flowRepo = setupFlowRepo({
+        semaphores: [{ name: "overall", max: 2 }],
+        limits: { overallSemaphore: "overall" },
+      });
       const { repo, goal } = flowRepo;
       const started = path.join(repo.dir, "pipeline-started");
       const release = path.join(repo.dir, "pipeline-release");
@@ -78,26 +159,46 @@ printf 'outcome: fixed\\nsummary: repaired CI workflow\\n'`,
       await writeTask(runtime, task("dev-1"));
       await writeTask(runtime, task("dev-2"));
 
-      let dev2StartedBeforePipelineEnded = false;
+      const seen = { reporter: false, other: false };
+      let reporterRanBeforePipelineEnded = false;
+      let otherStartedBeforePipelineEnded = false;
+      const maybeRelease = (): void => {
+        if (seen.reporter && seen.other)
+          fs.writeFileSync(release, "release\n", "utf8");
+      };
+      const waitForPipelineStart = async (): Promise<void> => {
+        const deadline = Date.now() + 5_000;
+        while (!fs.existsSync(started) && Date.now() < deadline) {
+          await new Promise<void>((resolve) => setTimeout(resolve, 20));
+        }
+      };
+
       harness.script(
         async (req, ctx) => {
           const { slug, step } = fakeTurnIdentity(req);
+          if (slug === "dev-1" && step !== "implement") {
+            await waitForPipelineStart();
+            seen.reporter = true;
+            reporterRanBeforePipelineEnded =
+              fs.existsSync(started) && !fs.existsSync(finished);
+            maybeRelease();
+          }
           if (slug === "dev-2" && step === "implement") {
-            const deadline = Date.now() + 5_000;
-            while (!fs.existsSync(started) && Date.now() < deadline) {
-              await new Promise<void>((resolve) => setTimeout(resolve, 20));
-            }
-            dev2StartedBeforePipelineEnded = !fs.existsSync(finished);
-            fs.writeFileSync(release, "release\n", "utf8");
+            await waitForPipelineStart();
+            seen.other = true;
+            otherStartedBeforePipelineEnded =
+              fs.existsSync(started) && !fs.existsSync(finished);
+            maybeRelease();
           }
           return handleStandardTaskStep(req, ctx, slug!, step!);
         },
         { fallback: true },
       );
 
-      const res = await runDispatch(runtime, { ...noBound, iteration: 1 });
+      const res = await runDispatch(runtime, { iteration: 1 });
       expect(res.reason).toBe("boundary");
-      expect(dev2StartedBeforePipelineEnded).toBe(true);
+      expect(reporterRanBeforePipelineEnded).toBe(true);
+      expect(otherStartedBeforePipelineEnded).toBe(true);
       const records = await runtime.store.listRecords();
       const pipeline = records.find((r) => r.step === DEV_PIPELINE_STEP);
       expect(pipeline?.ok).toBe(true);
@@ -105,17 +206,13 @@ printf 'outcome: fixed\\nsummary: repaired CI workflow\\n'`,
       const raise = records.find(
         (r) => r.slug === "dev-1" && r.step === "implement",
       );
-      const dev1Next = records.find(
+      const reporterNext = records.find(
         (r) =>
           r.slug === "dev-1" &&
           r.seq > raise!.seq &&
           r.step !== DEV_PIPELINE_STEP,
       );
-      expect(dev1Next).toBeDefined();
-      expect(dev1Next!.seq).toBeGreaterThan(pipeline!.seq);
-      expect(Date.parse(dev1Next!.startedAt)).toBeGreaterThanOrEqual(
-        Date.parse(pipeline!.endedAt!),
-      );
+      expect(reporterNext).toBeDefined();
       const state = derive(
         await runtime.store.listTasks(),
         records,

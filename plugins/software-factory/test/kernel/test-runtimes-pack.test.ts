@@ -12,7 +12,7 @@ import {
 import { runGates } from "../../src/kernel/gates.js";
 import { PACK_PREP_STEP } from "../../src/kernel/pack-prep.js";
 import { finishChecks, startChecks } from "../../src/kernel/record.js";
-import { recordDirName } from "../../src/kernel/store/folder-records.js";
+import { recordDirName } from "../../src/kernel/store/record-identity.js";
 import { testRuntimeComparison } from "../../src/kernel/test-runtimes.js";
 import { makeTmp } from "../helpers/tmp.js";
 import { basePackInput, runtimeWith, script } from "./helpers.js";

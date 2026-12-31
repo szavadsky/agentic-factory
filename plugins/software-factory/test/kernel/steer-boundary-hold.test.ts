@@ -8,7 +8,6 @@ import {
 import { runBoundary } from "../../src/kernel/boundary.js";
 import { runDispatch } from "../../src/kernel/dispatch.js";
 import { postSteer, scanInbox } from "../../src/kernel/mailbox.js";
-import { noBound } from "../helpers/consult-bound.js";
 import { cleanupFlowRepo, whenTurn } from "./s2-helpers.js";
 import {
   editPlan,
@@ -88,7 +87,6 @@ describe("boundary steers held unprocessed until the next consult", () => {
       scriptTask(harness, "beta");
 
       const dispatched = await runDispatch(runtime, {
-        ...noBound,
         iteration: 1,
         steerWatchTickMs: WATCH_TICK_MS,
         now: clock.now,
@@ -170,7 +168,6 @@ describe("boundary steers held unprocessed until the next consult", () => {
       scriptTask(harness, "beta");
 
       const dispatched = await runDispatch(runtime, {
-        ...noBound,
         iteration: 1,
         steerWatchTickMs: WATCH_TICK_MS,
       });
@@ -236,7 +233,6 @@ describe("boundary steers held unprocessed until the next consult", () => {
       scriptTask(harness, "beta");
 
       const dispatched = await runDispatch(runtime, {
-        ...noBound,
         iteration: 1,
         steerWatchTickMs: WATCH_TICK_MS,
       });

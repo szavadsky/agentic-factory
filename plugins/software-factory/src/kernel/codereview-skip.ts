@@ -11,7 +11,8 @@ import { recordedPackHashes } from "./boundary-context.js";
 import type { ConsultContext } from "./boundary-types.js";
 import { makeCause } from "./cause.js";
 import { repoPathsOf } from "./integrate/landing-journal.js";
-import { bySeq, scriptMeta } from "./record.js";
+import { bySeq } from "./record-time.js";
+import { scriptMeta } from "./record.js";
 import type { StepRecord } from "./types.js";
 
 /** Whether this consult is steer-triggered: an operator steer requires the review. */

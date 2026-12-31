@@ -246,9 +246,6 @@ async function runSubarchitectTurn(
       settle: (_record, outcome, live) =>
         compactDecidedConsult(runtime, outcome, live),
     });
-  // A parallel consult runs inside the caller's integration lock, which also
-  // covers its snapshots; taking the lock again would deadlock.
-  if (opts.pass === "parallel") return turn();
   return runBoundaryTurn(
     runtime,
     { iteration: opts.iteration, step: "subarchitect" },
