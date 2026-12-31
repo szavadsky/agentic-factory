@@ -1,5 +1,9 @@
 name: CI
 
+# pull_request runs test the PR branch merged into its target branch;
+# they cannot pass when that merge cannot be computed, and branches
+# need not be up to date.
+
 on:
   push:
     branches:
