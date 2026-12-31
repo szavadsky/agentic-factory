@@ -105,6 +105,7 @@ async function settleMergeChecks(
           kind: "infra",
           cause: "crash",
           details: recovered.ownerOnly.message,
+          retry: false,
         },
       };
     }
@@ -140,8 +141,9 @@ async function settleMergeChecks(
     await removeMergeScratches(runtime, scratchSlot);
     return {
       kind: "infra",
+      // Adjudication already ran the infra verdict and its prescribed retry.
       ...(adjudicated.infra
-        ? { infra: { kind: "infra", ...adjudicated.infra } }
+        ? { infra: { kind: "infra", ...adjudicated.infra, retry: false } }
         : {}),
       ...(adjudicated.cancelled ? { cancelled: true } : {}),
     };

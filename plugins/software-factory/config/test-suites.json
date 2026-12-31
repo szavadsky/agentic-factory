@@ -447,6 +447,7 @@
         "test/kernel/infra-agent.test.ts",
         "test/kernel/infra-tier.test.ts",
         "test/kernel/infra-continue.test.ts",
+        "test/kernel/crash-retry-promptly.test.ts",
         "test/kernel/infra-handling.test.ts",
         "test/kernel/infra-host-fault.test.ts",
         "test/kernel/infra-resume.test.ts",

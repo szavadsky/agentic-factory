@@ -193,7 +193,7 @@ export type TaskSync =
 
 export interface TaskActionResult {
   /** The classified fault, unflattened so dispatch can judge its cause. */
-  infra?: { cause: InfraCause | "setup"; details?: string };
+  infra?: { cause: InfraCause | "setup"; details?: string; retry?: boolean };
   cancelled?: boolean;
   /** The step found its agent slot busy and was not started. */
   deferred?: boolean;

@@ -41,7 +41,7 @@ export type LandingOutcome =
   | { kind: "failed" };
 
 export interface MergeResult {
-  infra?: { kind: "infra"; cause: string; details?: string };
+  infra?: { kind: "infra"; cause: string; details?: string; retry?: boolean };
   cancelled?: boolean;
 }
 

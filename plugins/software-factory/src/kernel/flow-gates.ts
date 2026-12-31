@@ -181,7 +181,11 @@ export async function runTaskGates(
         await finishChecks(gate, checks, { preexisting, tree });
         return {
           checks,
-          infra: { cause: "crash", details: recovered.ownerOnly.message },
+          infra: {
+            cause: "crash",
+            details: recovered.ownerOnly.message,
+            retry: false,
+          },
         };
       }
     }
@@ -226,7 +230,10 @@ export async function runTaskGates(
     await finishChecks(gate, checks, { preexisting, tree });
     return {
       checks,
-      ...(adjudicated.infra ? { infra: adjudicated.infra } : {}),
+      // Adjudication already ran the infra verdict and its prescribed retry.
+      ...(adjudicated.infra
+        ? { infra: { ...adjudicated.infra, retry: false } }
+        : {}),
       ...(adjudicated.cancelled ? { cancelled: true } : {}),
     };
   } catch (err) {

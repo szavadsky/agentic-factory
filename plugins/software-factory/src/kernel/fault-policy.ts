@@ -218,13 +218,13 @@ export function probeFaultTarget(
 
 /**
  * Whether a dispatch fault cause is eligible for bounded growing-pause retries
- * inside a wave: provider outages plus setup failures.
+ * inside a wave: provider outages, setup failures, and step crashes.
  */
 export function isRetryableFaultCause(cause: string): boolean {
   if (classifyInfraFault(cause) === "outage") return true;
   const at = cause.indexOf(":");
   const head = (at < 0 ? cause : cause.slice(0, at)).trim();
-  return head === "setup";
+  return head === "setup" || head === "crash";
 }
 
 /**

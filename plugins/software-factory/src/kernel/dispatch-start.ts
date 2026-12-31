@@ -12,11 +12,12 @@ import { classifyInfraFault } from "./fault-class.js";
 import { settleSetupFault } from "./dispatch-setup-fault.js";
 import {
   FAULT_RETRY_COUNT,
+  faultRetryDelayMs,
   isFaultDown,
   isRetryableFaultCause,
   setupFaultTarget,
 } from "./fault-policy.js";
-import type { DispatchState, InfraFault } from "./dispatch-types.js";
+import type { DispatchState } from "./dispatch-types.js";
 import type { ActionSlotHolds, AgentLease } from "./flow-types.js";
 import type { TaskActionResult } from "./flow.js";
 import { executeTaskAction } from "./flow.js";
@@ -57,16 +58,18 @@ import { unrelatedHistoryOf } from "./worktree/unrelated-history.js";
 export const INFRA_REDISPATCH_DELAYS_MS: readonly number[] = [1_000, 2_000];
 
 type EndedAction =
-  | { reason: "infra"; cause: string; details?: string }
+  | { reason: "infra"; cause: string; details?: string; retry?: boolean }
   | { reason: "cancelled" }
   | undefined;
 
 function agentStop(result: TaskActionResult | MergeResult): EndedAction {
   if ("infra" in result && result.infra) {
+    const retry = "retry" in result.infra ? result.infra.retry : undefined;
     return {
       reason: "infra",
       cause: result.infra.cause,
       ...(result.infra.details ? { details: result.infra.details } : {}),
+      ...(retry === false ? { retry: false } : {}),
     };
   }
   if ("cancelled" in result && result.cancelled) return { reason: "cancelled" };
@@ -141,17 +144,13 @@ function faultBucket(storedCause: string): "outage" | "setup" | "crash" {
   return head === "setup" ? "setup" : "crash";
 }
 
-/**
- * Records one fault for its slug. An outage or setup cause earns the next
- * growing-pause backoff; once every delay is spent, once the step is marked
- * down, or for a crash-class cause, the slug stops retrying for the launch.
- * The backoff index resets when the fault class changes.
- */
+/** Records one fault for its slug; outage, setup, and step-crash causes retry with growing pauses. */
 export function noteInfra(
   state: DispatchState,
   slug: string,
   cause: string,
   details?: string,
+  opts?: { retry?: boolean; step?: string },
 ): void {
   const prev = state.infra.get(slug);
   const storedCause = details ? `${cause}: ${details}` : cause;
@@ -161,17 +160,23 @@ export function noteInfra(
   const down =
     bucket === "setup" &&
     isFaultDown(state.runtime, "setup", setupFaultTarget(state.runtime));
-  const fault: InfraFault = {
+  const retry =
+    opts?.retry !== false &&
+    !down &&
+    !hasOwnerOnlyFault(state.runtime) &&
+    isRetryableFaultCause(storedCause) &&
+    retries < FAULT_RETRY_COUNT;
+  const dueAt = retry
+    ? state.now() + faultRetryDelayMs(state.runtime, retries)
+    : undefined;
+  state.infra.set(slug, {
     cause: storedCause,
     retries,
     due: false,
-    retry:
-      !down &&
-      !hasOwnerOnlyFault(state.runtime) &&
-      isRetryableFaultCause(storedCause) &&
-      retries < FAULT_RETRY_COUNT,
-  };
-  state.infra.set(slug, fault);
+    retry,
+    ...(dueAt !== undefined ? { dueAt } : {}),
+    ...(opts?.step !== undefined ? { step: opts.step } : {}),
+  });
 }
 
 /** A due retry is dispatchable; a frozen or unpaid backoff is not. */
@@ -180,14 +185,27 @@ export function dispatchable(state: DispatchState, slug: string): boolean {
   return fault === undefined || fault.due;
 }
 
+function stopKernelException(
+  state: DispatchState,
+  slug: string,
+  cause: string,
+): void {
+  noteInfra(state, slug, cause, undefined, { retry: false });
+}
+
 function settleEnded(
   state: DispatchState,
   slug: string,
   ended: EndedAction,
+  step?: string,
 ): void {
-  if (ended?.reason === "infra")
-    noteInfra(state, slug, ended.cause, ended.details);
-  else if (ended?.reason === "cancelled") state.cancelled = true;
+  if (ended?.reason === "infra") {
+    const opts = {
+      ...(step !== undefined ? { step } : {}),
+      ...(ended.retry === false ? { retry: false } : {}),
+    };
+    noteInfra(state, slug, ended.cause, ended.details, opts);
+  } else if (ended?.reason === "cancelled") state.cancelled = true;
   else state.infra.delete(slug);
 }
 
@@ -227,8 +245,7 @@ async function settleKernelException(
     hasStopFile(state.runtime) ||
     state.infraConsultedSlugs.has(slug)
   ) {
-    noteInfra(state, slug, cause);
-    return;
+    return stopKernelException(state, slug, cause);
   }
   state.infraConsultedSlugs.add(slug);
   const evidence = kernelExceptionEvidence(state, action, taskState, err);
@@ -243,14 +260,11 @@ async function settleKernelException(
     logger.warn(
       `[factory] kernel exception adjudication for "${slug}" threw: ${errorMessage(consultErr)}; keeping the stop resumable`,
     );
-    noteInfra(state, slug, cause);
-    return;
+    return stopKernelException(state, slug, cause);
   }
   if (adjudication.cancelled) {
-    if (hasStopFile(state.runtime)) {
-      noteInfra(state, slug, cause);
-      return;
-    }
+    if (hasStopFile(state.runtime))
+      return stopKernelException(state, slug, cause);
     state.cancelled = true;
     return;
   }
@@ -258,8 +272,7 @@ async function settleKernelException(
     logger.warn(
       `[factory] kernel exception adjudication for "${slug}" failed: ${adjudication.infra.details ?? adjudication.infra.cause}; keeping the stop resumable`,
     );
-    noteInfra(state, slug, cause);
-    return;
+    return stopKernelException(state, slug, cause);
   }
   await settleKernelIncident(
     state,
@@ -309,37 +322,32 @@ async function settleKernelIncident(
           taskState.commit,
         ),
       );
-      // The durable park answers the slug; an earlier outage fault must not
-      // wait for or stop the launch after it.
       state.infra.delete(slug);
     } catch (parkErr) {
       logger.warn(
         `[factory] failed to park "${slug}" after a red kernel exception: ${errorMessage(parkErr)}`,
       );
-      noteInfra(state, slug, cause);
+      stopKernelException(state, slug, cause);
     }
     return;
   }
   if (incident?.verdict === "infra" && incident?.handling === "retry") {
     try {
       const unrelated = unrelatedHistoryOf(err);
-      if (unrelated) {
-        await reseedWorktree(unrelated.worktree, unrelated.ref);
-      } else {
-        reloadConfigsIfChanged(state.runtime);
-      }
+      if (unrelated) await reseedWorktree(unrelated.worktree, unrelated.ref);
+      else reloadConfigsIfChanged(state.runtime);
     } catch (recoverErr) {
       logger.warn(
         `[factory] kernel exception recovery for "${slug}" failed: ${errorMessage(recoverErr)}`,
       );
-      noteInfra(state, slug, cause);
+      stopKernelException(state, slug, cause);
     }
     return;
   }
   logger.warn(
     `[factory] kernel exception for "${slug}": verdict "${incident?.verdict}", handling "${incident?.handling ?? "escalate"}", fix: ${fix ?? "none"}; keeping the stop resumable`,
   );
-  noteInfra(state, slug, cause);
+  stopKernelException(state, slug, cause);
 }
 
 async function settleActionResult(
@@ -371,7 +379,12 @@ async function settleActionResult(
     }
     if (recovery.fault) return;
   }
-  settleEnded(state, action.slug, ended);
+  settleEnded(
+    state,
+    action.slug,
+    ended,
+    action.kind === "step" ? action.step : undefined,
+  );
 }
 
 async function executeAndRecord(
@@ -429,14 +442,9 @@ export function startAction(
   const agentLease: AgentLease = {};
   const holds: ActionSlotHolds = {
     ...(script !== undefined ? { script } : {}),
-    ...(state.slotWake !== undefined
-      ? { notify: () => state.slotWake?.notify() }
-      : {}),
-    ...(state.agentGate !== undefined && stepAgent
-      ? {
-          agentGate: state.agentGate,
-          agentLease,
-        }
+    ...(state.slotWake ? { notify: () => state.slotWake?.notify() } : {}),
+    ...(state.agentGate && stepAgent
+      ? { agentGate: state.agentGate, agentLease }
       : {}),
     ...(ticket !== undefined ? { agentTicket: ticket } : {}),
   };
@@ -462,12 +470,7 @@ export function startAction(
         state.slotWake?.notify();
       }
     });
-  state.running.set(action.slug, {
-    promise,
-    agent,
-    newStarted,
-    countedTurn,
-  });
+  state.running.set(action.slug, { promise, agent, newStarted, countedTurn });
   if (newStarted) state.started.add(action.slug);
   if (countedTurn) state.taskTurnsStarted += 1;
 }
@@ -482,8 +485,6 @@ export async function runTerminalAction(
 ): Promise<void> {
   await executeAndRecord(state, action, taskState, task, {
     script,
-    ...(state.slotWake !== undefined
-      ? { notify: () => state.slotWake?.notify() }
-      : {}),
+    ...(state.slotWake ? { notify: () => state.slotWake?.notify() } : {}),
   });
 }

@@ -229,10 +229,11 @@ function testMergeInfraVerdict() {
     try {
       expect(infraRun.result.reason).toBe("infra");
       const records = await infraRun.runtime.store.listRecords();
-      const mergeCheck = records.find(
+      const mergeChecks = records.filter(
         (r) => r.slug === "a" && r.step === "merge-checks" && r.ok === false,
       );
-      expect(mergeCheck?.checks?.[0]?.details).toMatchObject({
+      expect(mergeChecks).toHaveLength(1);
+      expect(mergeChecks[0]?.checks?.[0]?.details).toMatchObject({
         kind: "infra",
       });
       expect(records.filter((r) => r.step === "park")).toHaveLength(0);
