@@ -1,32 +1,27 @@
-**Design part** — the plan's prose; plan review judges it:
+**Technical direction** — show how the pieces fit. Omit empty sections.
 
-- Flow and design: options weighed and why, tradeoffs for the operator.
-- Edge cases, failure paths, blast radius.
-- Decomposition across layers and tasks, and the milestones ordering it.
-- Scope: in and out.
+- **Target:** today's gaps → what users can do and how well.
+- **Design:** trace a user journey across components. Who provides what to whom? Where can it fail, how is failure handled, and what tests would expose it?
+- **Choices:** compare viable options and costs. Recommend one and explain why. Distinguish necessary contracts from suggestions. For open choices: what evidence settles them, when, and what waits.
+- **Delivery:** group demonstrable results into milestones. Identify independent work, shared foundations and integration points.
+
+{% if project_type != '' %}
+{% include "project-type/{{ project_type }}" %}
+{% endif %}
 
 **Milestones** — `## <slug> — <title>`, lines MF (omit empty), work bullets.
 
-- `after: <milestone>…` names what runs before; absent, parallel. Order and lanes are yours; the `PM` writes deps.
-- A milestone with no bullets is derived by the `PM` into tasks it authors, done-whens included; `planned:` may name a milestone slug. Write direction, not tasks; a bullet emphasizes or fixes one task; one outside a milestone stands.
-- A limit is `<limit> — <reason>`; the `PM` may deviate for a better solution within the goal, reporting a concern.
+- Deliverable, demonstration, design topics, risks and any limits with reasons.
+- `after: <milestone>…` for prerequisites; otherwise parallel.
+- Add task bullets only for a deliberate split, emphasis or escalation. Otherwise give direction for the milestone as a whole.
 
 **Work bullets** — one per task under its milestone, starting with its slug: short kebab-case, unique goal-wide, never reused.
 
-1. What and why — two lines.
-2. Done-when — observable behaviour or a command.
-3. Interface or approach — when you have one: the signature another task depends on, or the named approach and its exit ("if it fights the codebase, choose otherwise and report it").
-4. Unknown — and whether it is a spike.
-5. Tier — alias (TR) plus one line of reason, only when escalating. Complex is not large: divide the scope; never escalate one.
-6. Reqs — `reqs: [[Slug]] [[Other]]`: intent slugs served, never `ctxOnly`; empty for foundational/exploratory work; unknown slugs rejected.
+1. What and why; done-when (observable behaviour or command).
+2. Relevant design, room to manoeuvre, unknowns; type if non-default.
+3. Tier: only to escalate, name an alias (TR) and why. Split large work instead.
+4. Reqs — `reqs: [[Slug]] [[Other]]`: intent slugs served, never `ctxOnly`; empty for foundational/exploratory work; unknown slugs rejected.
 
-- Lean: no file-by-file steps, code, counts, test lists or restated conventions; edge cases and decomposition live in the design part.
-- Amend: rewording an open task's bullet amends its file in place (`revision` bumped by the `PM`): an unstarted task is re-derived, a started one keeps its branch and sees it next turn.
-- Cancel: {% include 'rules/bullet-delete-cancels' %} Retire only with `cancelled: <slug> — reason`; replace or split with that line plus new bullets.
-- Closed: merged, finished or cancelled bullets become ``- `<slug>` — <status>.``; an all-merged milestone keeps only its heading ending ` — merged`.
+Edit in place. Continue parked work with `base: <slug>`. Retire with `cancelled: <slug> — reason`. Reduce closed bullets to ``- `<slug>` — <status>.`` and merged milestones to the heading ending ` — merged`.
 
-Edit in place; never re-issue it whole for a schema.
-
-**Type and base:** name a non-default task type and a parked task's slug as `base` when continuing it.
-
-TT
+Task types: TT

@@ -4,7 +4,7 @@
 
 #### Epic plan `PL`
 
-On this epic's first turn (`turn` = `first`) create it if missing.
+For a direction or parallel pass:
 
 {% include 'architect/plan-format' %}
 
@@ -16,4 +16,4 @@ One full row per slug the goal's delivery status moves to you, `planned` naming 
 
 ### Secondary — outcome
 
-{% include 'outcome/contract' -%}
+Validate `OU` with `V`.

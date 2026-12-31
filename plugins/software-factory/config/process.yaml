@@ -293,16 +293,9 @@ boundary:
   # (a slow-tier gate or a `slow.prompt`) is configured.
   tester:
     { prompt: tester, role: tester, alias: pm, deliverable: slow-tier concerns }
-# Plan review is the architecture flow: one fresh read-only review turn per
-# reviewer alias, then, when technical concerns exist and the policy allows it,
-# one architect turn on them. Both complete before the PM derives tasks.
-#
-# `flows` selects the consult's step list by launch reason. A built-in step id
-# (`architect`, `planreview`, `pm`) runs the kernel stage; any other id runs one
-# agent turn and names its prompt and alias, so a project adds an assessment
-# before the architect or another reviewer after it without a kernel change.
-# A launch reason no list names runs the `initial` flow; the shipped list runs
-# every reason, keeping today's consult.
+# Fresh specialist reviews feed the architect. Remove either or both for
+# self-review, or add steps that build on earlier Markdown reports.
+# Plan review is an independent second opinion before the PM derives tasks.
 architecture:
   planReview: { prompt: review-architect, deliverable: "plan-review findings" }
   reviewers: [plan-reviewer]
@@ -310,23 +303,21 @@ architecture:
   planReturn:
     { prompt: architect-review-return, deliverable: "plan edit and marks" }
   flows:
-    - when: [initial]
+    - when: [initial, concerns, iteration-done, steer, relaunch]
       steps:
+        - {
+            id: codereview,
+            prompt: review-code,
+            role: codereviewer,
+            alias: architect,
+          }
+        - {
+            id: deliveryreview,
+            prompt: review-delivery,
+            role: deliveryreviewer,
+            alias: architect,
+          }
         - id: architect
-        - id: planreview
-        - id: pm
-    # Later consults review the code that landed since the architect's last
-    # turn, on the architect's own session; its findings reach the plan
-    # return next to the plan review's.
-    - when: [concerns, iteration-done, steer, relaunch]
-      steps:
-        - id: architect
-        - id: codereview
-          prompt: codereview
-          role: codereviewer
-          alias: architect
-          session: architect
-          deliverable: "code review findings"
         - id: planreview
         - id: pm
 # The PM stage's step list. The built-in `derive` id runs the PM ladder; any
@@ -396,7 +387,7 @@ taskTypes:
     kind: development
     schema: outcome
     nogit: true
-    useWhen: focused tradeoff or demarcation analysis — a researcher turn then review; finishes with its report when it commits nothing, merges when it changes the tree
+    useWhen: review and improve an integrated deliverable, or compare designs — a researcher then review; report only without commits, merge with changes
   computer-use:
     flow: computer-use
     group: delivery

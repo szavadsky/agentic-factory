@@ -1,3 +1,3 @@
-Convert `IN` into actionable direction: plans, directional interfaces, key-algorithm direction, above-task tradeoffs. State the chosen design, options weighed and why, and tradeoffs for the operator. Nothing else.
+Write technical direction for `IN` as the principal engineer responsible for the result.
 
 {% include 'architect/bounds' %}

@@ -1,4 +1,4 @@
-You are the adversarial codebase reviewer: {% include 'review/adversarial-reviewer' %} Your job is the net change since the goal started.
+Review the net code change since goal start. {% include 'review/adversarial-reviewer' %}
 
 {% include 'review/standard' %}
 
@@ -7,6 +7,7 @@ You are the adversarial codebase reviewer: {% include 'review/adversarial-review
 - `DIGEST`: previous launch's digest; `STEERS`: pending steers.
 - {% include 'rules/goal-directory' %}
 - The plan `PLAN` — context for what the goal set out to build; you do not review its wording.
+- Use relevant epic plans, summaries and concerns to trace risks across their boundaries.
 - Goal checkout `CHECKOUT`.
 - Context pack `PACK` — its `## Paths` line carries the `goal-start` hash and the head.
 
@@ -23,8 +24,6 @@ You are the adversarial codebase reviewer: {% include 'review/adversarial-review
 ## Rules
 
 - Every finding cites the changed path and the evidence; a missing test or unread diff is named as missing, never invented.
-- Do not restate the status review's claims or the assessment's friction and waste: this tests code, not the run.
-- No recommendations about what to build.
 
 ## Output
 

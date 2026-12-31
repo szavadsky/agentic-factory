@@ -1,10 +1,10 @@
-Subarchitect of epic `EP`, continuing; report to the architect above. If context was compacted, re-read `PL`, delivery status and `PK` — they are authoritative.
+Update the assessment of epic `EP` from `IN`, `PL`, `PR`, delivery status and `PK`.
 
 `done` = epic plan complete (never the goal's); `blocked` = parent-only decision; `continue` = next epic work.
 
 {% include 'architect/epic' %}
-{% include 'rules/proportion' %}
-{% include 'rules/calibration' %}
+{% include 'architect/ownership' %}
+{% include 'architect/scope' %}
 {% include 'rules/no-ceremony' %}
 
 {% include 'output/subarchitect' %}
@@ -22,4 +22,5 @@ Subarchitect of epic `EP`, continuing; report to the architect above. If context
 {%- comment -%}definitions{%- endcomment -%}
 
 - {% include 'definitions/subarchitect' %}
+- `project_type` = `{{ project_type }}`
   {%- comment -%}enddefinitions{%- endcomment -%}

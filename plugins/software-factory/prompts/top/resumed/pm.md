@@ -1,4 +1,4 @@
-Continue this session: turn the plan into task files and holds, routing steers, deciding stalled parks, judging open concerns and answering checker follow-ups. Mode instructions and inputs follow below.
+Update task files and holds from the plan, steers, stalls, concerns and follow-ups. Preserve technical direction and intent.
 
 {% include 'pm/turn' %}
 

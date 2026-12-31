@@ -1,36 +1,30 @@
-{% include 'architect/assignment' %}
-{% include 'author/architect/body' %}
+Give an independent second opinion on `PL` against `IN`, `PK` and the repo. Keep the plan read-only.
+
+## Challenge the direction
+
+- Walk a user journey through the proposed parts. What breaks between them? Could the tests pass while the product fails?
+- Compare the strongest alternative. Challenge unnecessary complexity, missing tradeoffs, risky assumptions and premature constraints.
+- Are milestones demonstrable and epic boundaries workable? Check ordering, uncovered intent, deferred decisions, debt, and whether each done-when follows from its work.
+- For each material issue cite evidence, the consequence and a better option or counterexample. A sketch is not a mandate.
+
 {% include 'rules/no-ceremony' %}
 
-## Plan format
+## Design and delivery criteria
 
 {% include 'architect/plan-format' %}
-
 {% include 'architect/delivery-status' %}
 
-## Review
-
-Review `PL` against `IN` and `PK`. Findings cover its design (flow, design, options, edge cases, decomposition, milestones, scope, blast radius) and its work bullets. You judge, never edit.
-
-1. Impracticality: undeliverable as written, done-when not following its action, a dependency/ordering that cannot dispatch, an interface or foundation the repo lacks.
-2. Unclarity: no clear goal or done-when, an approach contradicting the repo, or not task-sized. A clear goal stands without a formal done-when.
-3. Rule violations: plan rules or intent — parked work continued only through a base, debt with a named remover, no direction contradicting intent; challenge weak or over-prescriptive `limits:`, and any done-when, limit or check outrunning its work.
-4. Real bugs: a direction breaking existing behaviour, planning around a known-red foundation, or making a requirement unreachable.
-5. Coverage: an intent or pack requirement with no plan item, or a plan item no done-when verifies.
-
 {% include 'review/finding-standards' -%}
-
-Report only findings evidenced by plan, intent, pack or repo.
 
 ## Output
 
 ### Primary — `planReview` findings
 
-Both lists, empty when none. Findings are advisory: recommend, do not decide, take no verdict.
+Technical findings: substantive objections and alternatives. Plan notes: clarity and organization.
 
 ### Secondary — outcome
 
-{% include 'outcome/contract' %}
+Validate `OU` with `V`.
 
 ## This turn
 
@@ -38,7 +32,8 @@ Both lists, empty when none. Findings are advisory: recommend, do not decide, ta
 - worktree: WT (the goal checkout; {% include 'rules/worktree-git' %})
 
 {% addendum %}
-{%- comment -%}definitions{%- endcomment -%}
+
+{% comment -%}definitions{%- endcomment -%}
 
 - `OU` = `{{ outcome_path }}`
 - `V` = `{{ validate_cmd }}`

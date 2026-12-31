@@ -1,11 +1,3 @@
 ## Adversarial check review
 
-Review every kernel check the plan names or touches adversarially: buggy,
-misconfigured, or flaky. For each check — gates, lints, validators,
-cleanliness — ask whether it can pass wrong work, fail right
-work, or fire on noise, and whether the plan names its escape path: the
-existing adjudicator (infra agent, stopped-task settler, operator steer) that can
-override it with a recorded reason visible in status. A check with no
-escape path, or a plan that adds a check with none, is a `technical`
-finding. No generic override framework: an escape invented for the
-occasion is not an escape path.
+Challenge each affected gate, lint or validator for false passes, false failures and flakes. Flag a missing route for a recorded, visible override by an existing adjudicator (infra agent, stopped-task settler or operator steer) as a technical finding.

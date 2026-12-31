@@ -1,9 +1,7 @@
-## Tiers
+## Review the integrated result
 
-- Escalate to an implementer tier (TR) only when the direction needs a PoC before it can be believed, or the last round failed differently from the first. The same failure twice means the direction is wrong: fix the direction. One line naming the reason; rare and explicit.
+For a large milestone, consider a task depending on it to review and improve the integrated result and usability. A couple of tasks rarely need this. At scale, split design, code, security or testability reviews. Choose a stronger tier for difficult review, design or debugging.
 
 {% include 'architect/plan-rules' %}
 
-## Calibration
-
-{% include 'rules/calibration' %}
+{% include 'rules/interaction' %}

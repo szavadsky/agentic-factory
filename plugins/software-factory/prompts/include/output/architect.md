@@ -4,7 +4,7 @@
 
 #### Plan `PL`
 
-On a new scope's first turn (`turn` = `first`) create it if missing.
+Create or update in place.
 
 {% include 'architect/plan-format' %}
 
@@ -14,4 +14,4 @@ On a new scope's first turn (`turn` = `first`) create it if missing.
 
 ### Secondary — outcome
 
-{% include 'outcome/contract' -%}
+Validate `OU` with `V`.

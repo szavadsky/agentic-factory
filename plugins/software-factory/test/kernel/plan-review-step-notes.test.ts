@@ -14,7 +14,12 @@ import {
 import { latestPlanReview } from "../../src/kernel/plan-review-latest.js";
 import type { Outcome } from "../../src/kernel/types.js";
 import { rec } from "./helpers.js";
-import { ALIASES, FINDINGS, reviewed } from "./plan-review-fixtures.js";
+import {
+  ALIASES,
+  FINDINGS,
+  SHARED_REVIEW_FLOWS,
+  reviewed,
+} from "./plan-review-fixtures.js";
 import {
   cleanupFlowRepo,
   makeRuntime,
@@ -158,7 +163,7 @@ describe("a custom step's notes in the rendered pack", () => {
   }
 
   async function runFirstConsult(
-    process: Record<string, unknown> | undefined,
+    architectReturn: "never" | "on-technical-concerns",
     planNotes: NonNullable<Outcome["planReview"]>["planNotes"],
     stepNotes: NonNullable<Outcome["planReview"]>["planNotes"],
     stepTechnical: NonNullable<Outcome["planReview"]>["technical"],
@@ -168,7 +173,9 @@ describe("a custom step's notes in the rendered pack", () => {
         ...ALIASES,
         "pack-preparer": { harness: "fake", model: "fake-pack-prep" },
       },
-      ...(process ? { process } : {}),
+      process: {
+        architecture: { flows: SHARED_REVIEW_FLOWS, architectReturn },
+      },
     });
     const harness = new FakeHarness({ id: "fake" });
     const runtime = await makeRuntime(repo, goal, { fake: harness });
@@ -194,7 +201,7 @@ describe("a custom step's notes in the rendered pack", () => {
 
   it("carries a notes-only step into the next consult's pack with no return turn", async () => {
     const { repo, runtime, harness } = await runFirstConsult(
-      undefined,
+      "on-technical-concerns",
       [{ planLine: "plan.md:40", finding: "the done-when names no command" }],
       [{ planLine: "plan.md:40", finding: "reorder the migration bullets" }],
       [],
@@ -232,7 +239,7 @@ describe("a custom step's notes in the rendered pack", () => {
 
   it("packs a findings-plus-notes step's notes beside its technical finding when no return runs", async () => {
     const { repo, runtime, harness } = await runFirstConsult(
-      { architecture: { architectReturn: "never" } },
+      "never",
       [],
       [{ planLine: "plan.md:9", finding: "name the migration's test" }],
       [

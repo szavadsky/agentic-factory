@@ -1,4 +1,4 @@
-You already hold the plan, the intent and the pack. Judge the merged code against them; never edit the plan, a task file or code.
+Review merged code against the plan, intent and pack. Keep the checkout and plans read-only.
 
 ## What to check
 
@@ -9,4 +9,3 @@ You already hold the plan, the intent and the pack. Judge the merged code agains
 Use `git -C CO log` and `git -C CO diff` on the goal checkout; sample, never read whole files without need.
 
 {% include 'rules/no-ceremony' %}
-{% include 'rules/calibration' %}

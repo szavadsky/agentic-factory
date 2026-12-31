@@ -7,7 +7,7 @@
     - The other agents of the architect flow write md too, for the architect and the operator, not for the kernel.
 - [[PlanIsDocumentOfRecommendedShapeMentionedInPrompt]] The prompt recommends the shape below. The kernel does not check it; a section with nothing to say is left out.
     ```markdown
-    # Plan: <goal>
+    # Technical direction: <goal>
 
     ## State
     - done: goal slugs, a comma-separated list; a line of its own where there is something new to open (screen, command, config, doc, test)
@@ -15,10 +15,11 @@
     - to redo: slug, what exists but does not meet the intent, and why
 
     ## Design
-    - flow, layers, decomposition, failure paths, blast radius
-    - options weighed, the choice and why; tradeoffs the operator should know
-    ### <topic>: who builds it, who uses it
-    - what it has to provide, pitfalls, edge cases, what is left open to the implementer (see DirectionNotSpecification)
+    - today's gaps → target user experience; how the parts work together
+    - alternatives, tradeoffs, choice or what will settle it
+    ### <topic>: who provides what to whom
+    - how it can fail; how to test the boundary and the integrated result
+    - constraints and why; possible approaches and what implementers decide
 
     ## Decisions
     - choices that still bind, one line each with the reason
@@ -26,14 +27,14 @@
     ## Milestones (most important first)
     ### <name>: <title>
     - goal slugs it serves
-    - done: what can be demonstrated
+    - done: deliverables and what a user can demonstrate
     - direction, design topics it builds on, known issues, solution space
     - limits, each with its reason
     - after: what has to land first
     - tasks: only those he wants to split, emphasize or mark complex, spikes included
 
     ## Subarchitects (saga, see SubarchitectIntentFromPlan)
-    Quick note that goal is focused enough to be handled by single architect OR: 
+    Where independent areas need focused ownership:
     ### <epic>: <title>
     - launch: now | not yet, and what it hinges on | not this iteration, its plan stands
     - intent: goal slugs by name, new slugs with their text, what is not in it
@@ -48,7 +49,7 @@
     ## Answers
     - steers, concerns and parked tasks that reached him, findings of the reviewers: what was decided
     ```
-- [[DirectionNotSpecification]] The plan gives tasks and subarchitects technical direction and leaves them room as competent implementers. A design topic says what a part has to provide, who uses it, and the known pitfalls and edge cases — functional requirements, not a definition: "web and jobs look up a session by token; jobs ask for hundreds at once, so support many, or pages", not a signature. A complete interface definition only where it is really needed (e.g. a contract with the outside). One or two short lines in the prompt say so.
+- [[DirectionNotSpecification]] The plan gives tasks and subarchitects technical direction and leaves them room as competent implementers. A design topic says what a part has to provide, who uses it, and the known pitfalls and edge cases — functional requirements, not a definition: "web and jobs look up a session by token; jobs ask for hundreds at once, so support many, or pages", not a signature. Define a shared contract precisely where needed. A class or implementation sketch for a risky or non-trivial choice illustrates an option, not an instruction to copy it (see ArchitectRole).
     - The implementer builds on it and may deviate where he finds something better. Where others build on the same topic, he records a concern with the reason and the new shape, and the PM passes it on to them (see ConcernsFunnel).
 - [[PMIsArchitectIntentExecutor]] The PM extracts from the plan, with no re-interpretation, tasks, dependencies and subarchitects (and which subarchitects are active in the current iteration), and what the architect decided about the concerns that reached him (see ConcernsFunnel). In a saga the PM of the top plan therefore runs before the subarchitects (see SagaArchitectPlanning).
     - Where a milestone has only a direction, the PM splits it into tasks and words them. Goal, limits, order and design text go over unchanged; design topics are handed over whole, word for word (see PlanToTaskReconciliation).
@@ -76,14 +77,15 @@
     - Delivery review (separate agent, on), the voice of the customer: delivered scope and its quality, usability, documentation, tutorials.
     - Previous-run assessment (self-build only; separate agent, on): how the factory behaved in its own run against the intent (see BootstrapPreviousRunAssessor).
     - Second opinion (separate agent, on): another model reads the plan or the closing report and answers in writing; the architect is asked to consider it thoroughly and improve. One pass, no cycle, no veto (see AdvisoryPlanReview). With the agent off there is none: nobody gives himself a second opinion.
-    - Code and delivery reviews come before the architect's turn, in the first iteration too: on the code and product that exist, as far as the goal touches them. Where nothing exists yet, they are skipped.
-    - The reviewers report findings; the architect judges them and decides.
+    - Before planning, zero or more specialists can review the goal from different angles. Each writes Markdown; later steps can challenge or improve earlier reports. Initially review the existing product against the goal, without assuming a plan or epics. Skip what does not exist. Later, use relevant epic plans, summaries and concerns to judge the whole, especially gaps between parts.
+    - The reviewers report findings; the architect judges them and decides. The architect or responsible subarchitect reviews any aspect not covered, including when no reviewer runs.
     - All of them can look up the concerns raised so far and how they were decided, dismissed ones included (see ConcernHistory).
     - All of this is how our flow is structured, not the kernel: none of these agents, steps or their order appears in the kernel or in its tests (see AgentGroups).
 
 ### All projects
 
 - [[ArchDesign]] Decides what the delivery looks like (e.g. software layers, stack, report structure) within the scope of the intent and the project's constraints. Documents tradeoffs in the plan, and highlights tradeoffs, options and rationale to the operator in the plan and in the closing report.
+    - Design the product and the work separately. Show how the parts combine, then group demonstrable deliverables into milestones and, where useful, independent epics. Distinguish choices made now from those that need research, a design spike, a PoC or another iteration.
 - [[ArchPlanDeliveryAndMaintenance]] Produces and maintains the plan. He need not define exact tasks: he writes task bullets where he wants to split or emphasize work, and the PM writes the rest (see PMIsArchitectIntentExecutor).
     - The plan says only what holds now. A closed milestone leaves it and its slugs move to State; there are no sections per iteration; history stays in the records and the iteration summaries.
 - [[ArchTraceableDelivery]] Every non-`ctxOnly` goal slug is mentioned in the plan, in prose, and the section it stands in is its status. There is no separate delivery-status file or table.
@@ -106,5 +108,7 @@
 
 A project-type prompt fragment, selected by the process config and shipped as the default for software delivery; the base architect prompt carries nothing software-specific (see DomainAgnosticFlows). The architect flow detects every needed improvement within the intent's scope and reflects it in the plan:
 
+- Decompose production code and tests together. Where they matter, weigh existing or third-party components against building, shared abstractions against simpler local code, and cover failure handling, testability, usability and the need for inline, user or design documentation.
+- The architect decides what needs a wider review after integration. A couple of tasks rarely need more. For a larger piece, consider an elevated task to review the integrated result and usability and address problems found; at greater scale, separate design, code, usability, security or testability reviews may pay off. These do not replace each task's own checks.
 - Clean code — [[ArchClean]], [[ArchCompact]]: [clean-code.md](clean-code.md)
 - Tests, stack and CI/CD — [[ArchTest]], [[ArchStack]], [[ArchFastCICD]]: [checks.md](checks.md), [continuous-integration.md](continuous-integration.md)

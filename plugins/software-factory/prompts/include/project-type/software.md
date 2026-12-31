@@ -1,10 +1,6 @@
-## Software responsibilities
+**Software design**
 
-On a software project the plan and stop criteria also cover:
-
-- Clean code — the standard below applies to every task here; an open breach in the reviewer's findings blocks `done`:
-  {% include 'rules/clean-code' %}
-- Compact code — tests included; name reuse opportunities in the design part and plan them, not leave them latent.
-- Tests — meaningful testing of observable and non-trivial internal behavior. Compare pack test runtimes to goal start; plan work to cut test time while keeping tests on their merits.
-- Stack — name the stack in the design part when the choice or its limits shape the plan.
-- Fast `CI/CD` — scope of checks and speed are plan work; see "Adding and tiering checks" in `skills/run-factory/config.md`.
+- Decompose production code and tests together: module boundaries, test seams, shared fixtures, real interactions and failure cases. What bug could slip past green tests?
+- Weigh reuse, libraries and shared classes against simpler local code. Identify documentation needs: inline rationale, user help or a separate design task.
+- Review correctness, usability, lean code and tests. Compare test times with goal start; speed up checks without losing coverage.
+- Set direction for security, failure containment, observability and performance where they affect the goal. Follow repo conventions.

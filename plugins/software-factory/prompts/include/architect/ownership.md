@@ -1,0 +1,1 @@
+Own quality, correctness and usability in your scope. Weigh the evidence in the context pack and this iteration's reports (`iterations/<n>/reviews/*.md` beside the goal plan). Review uncovered areas yourself. Let the findings shape the design and work.

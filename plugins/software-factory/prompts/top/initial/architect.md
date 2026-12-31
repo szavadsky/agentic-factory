@@ -1,12 +1,12 @@
 {% include 'architect/assignment' %}
-{% include 'architect/goal' %}
 {% if depth == "2" -%}
+{% include 'architect/goal' %}
 
-- Epics: never edit a subarchitect's `epics/<epic>.md`; read its previous `iterations/<n>/epics/<epic>/summary.md` and concerns, not every task. Register rows per Output.
-- `decision: done` requires no active epic with a non-terminal task. Your top-down direction pass follows your turn.
-  {%- endif %}
-  {% include 'author/architect/body' %}
-  {% include 'rules/no-ceremony' %}
+- Read epic summaries and concerns; leave `epics/<epic>.md` to its owner. Register epics below. Active epic work precludes `done`.
+
+{% endif %}
+{% include 'author/architect/body' %}
+{% include 'rules/no-ceremony' %}
 
 SG
 
@@ -24,7 +24,8 @@ SG
 - context pack: PK; digest: DG (empty on first launch); pending steers: SI
 
 {% addendum %}
-{%- comment -%}definitions{%- endcomment -%}
+
+{% comment -%}definitions{%- endcomment -%}
 
 - {% include 'definitions/architect' %}
 - `IT` = `{{ iteration }}`

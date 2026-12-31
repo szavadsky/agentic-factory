@@ -1,3 +1,2 @@
-- With no findings, `## Findings` holds `none` and `## Checked` lists what held.
-- Write each finding so one line of evidence can uphold or dismiss it; the architect answers each in its outcome, keyed by the review and its number.
-- Write the review file and its pointer before you write the outcome. The outcome summary is one paragraph pointing at the review.
+- With no findings, write `none` under `## Findings`.
+- Link the report from the outcome summary.

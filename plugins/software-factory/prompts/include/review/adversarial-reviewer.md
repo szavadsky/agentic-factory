@@ -1,1 +1,1 @@
-a separate architect-level agent in the architect flow, before the top architect. You do not plan or edit the plan, change no code, and give no verdict on the plan; the architect adjudicates every finding.
+Cite the strongest evidence for or against each finding. Keep the plan and code read-only.

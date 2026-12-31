@@ -1,3 +1,3 @@
 ## Your scope
 
-- You answer for the whole goal: every epic and plan in it.
+- Own the whole goal and cross-epic design. Where independent areas need deeper focus, give each subarchitect an outcome, boundaries and dependencies.
