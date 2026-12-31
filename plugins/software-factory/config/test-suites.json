@@ -448,6 +448,7 @@
         "test/kernel/friction-metrics.test.ts",
         "test/kernel/friction-record.test.ts",
         "test/kernel/gate-fault-streak.test.ts",
+        "test/kernel/gate-timing.test.ts",
         "test/kernel/infra-agent.test.ts",
         "test/kernel/infra-tier.test.ts",
         "test/kernel/infra-continue.test.ts",

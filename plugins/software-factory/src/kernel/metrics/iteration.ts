@@ -305,10 +305,14 @@ function iterationMetricsResult(
   const { usage, unpricedTurns, edits, addedLines, removedLines } = acc;
   // Gate/commit wall and test runs come from the script records' own stamps;
   // a gate's test runs are the script's work, not the agent turn it verifies.
-  const { gateWallMs, commitWallMs, gateRuns, testRuns } = scriptTotals(
-    parts.gateRecords,
-    acc.roles,
-  );
+  const {
+    gateWallMs,
+    gateWaitMs,
+    gateHostSlowdown,
+    commitWallMs,
+    gateRuns,
+    testRuns,
+  } = scriptTotals(parts.gateRecords, acc.roles);
   const operatorActs = humanInterventions + all.filter(isOutsideAct).length;
   const tokens = tokenTotal(usage);
   architectShares(acc.architect, usage, tokens, recs.length);
@@ -345,6 +349,8 @@ function iterationMetricsResult(
     humanInterventions,
     operatorActs,
     gateWallMs,
+    gateWaitMs,
+    ...(gateHostSlowdown ? { gateHostSlowdown } : {}),
     commitWallMs,
     gateRuns,
     testRuns,

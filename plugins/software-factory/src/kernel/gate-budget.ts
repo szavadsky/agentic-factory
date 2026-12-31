@@ -140,6 +140,56 @@ function isExplicitWall(gate: GateConfig, platform: HostPlatform): boolean {
   );
 }
 
+/** Measures host speed for a gate, warning and returning undefined on failure. */
+export async function tryMeasureHostSpeed(
+  gateId: string,
+): Promise<HostSpeedMeasurement | undefined> {
+  try {
+    return await measureHostSpeed();
+  } catch (error) {
+    logger.warn(
+      `[factory] gate ${gateId}: host speed measurement failed: ${errorMessage(error)}`,
+    );
+    return undefined;
+  }
+}
+
+/** Module cache for a host speed measurement shared between gates. */
+const REPORTED_HOST_SPEED_TTL_MS = 60_000;
+let reportedHostSpeedCache:
+  | { measurement: HostSpeedMeasurement; at: number }
+  | undefined;
+
+/**
+ * Returns the cached reported host speed while it is fresh (60s), otherwise
+ * measures host speed and caches it.
+ */
+export async function reportedHostSpeed(
+  gateId: string,
+): Promise<HostSpeedMeasurement | undefined> {
+  if (
+    reportedHostSpeedCache !== undefined &&
+    performance.now() - reportedHostSpeedCache.at < REPORTED_HOST_SPEED_TTL_MS
+  ) {
+    return reportedHostSpeedCache.measurement;
+  }
+  const measurement = await tryMeasureHostSpeed(gateId);
+  if (measurement !== undefined) rememberReportedHostSpeed(measurement);
+  return measurement;
+}
+
+/** Updates the cached reported host speed. */
+export function rememberReportedHostSpeed(
+  measurement: HostSpeedMeasurement,
+): void {
+  reportedHostSpeedCache = { measurement, at: performance.now() };
+}
+
+/** Clears the cached reported host speed. */
+export function invalidateReportedHostSpeed(): void {
+  reportedHostSpeedCache = undefined;
+}
+
 /**
  * Resolves a gate's computed run budget, or undefined when the gate keeps an
  * explicit declared wall or is not a test-suite gate.
@@ -165,14 +215,7 @@ export async function resolveGateRunBudget(options: {
     );
   }
 
-  let hostSpeed: HostSpeedMeasurement | undefined;
-  try {
-    hostSpeed = await measureHostSpeed();
-  } catch (error) {
-    logger.warn(
-      `[factory] gate ${options.gate.id}: host speed measurement failed: ${errorMessage(error)}`,
-    );
-  }
+  const hostSpeed = await tryMeasureHostSpeed(options.gate.id);
   const env = { ...process.env, ...options.env };
   const workers = testWorkers(env as NodeJS.ProcessEnv);
   const limit = computeSuiteLimit({

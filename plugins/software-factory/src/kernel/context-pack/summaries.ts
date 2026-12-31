@@ -9,6 +9,7 @@ import {
   formatDurationMs,
   pluralSharedTests,
   pluralTests,
+  suiteWallTimingText,
 } from "./append-test-runtimes.js";
 import { formatScope } from "./code-map.js";
 import type { ContextPackInput, PackSection } from "./types.js";
@@ -174,7 +175,7 @@ function summarizeTestRuntimes(input: ContextPackInput): string {
   const overText =
     over.length === 0
       ? ""
-      : `; over budget: ${over.map((wall) => `${wall.suite} (${formatDurationMs(wall.wallMs)})`).join(", ")}`;
+      : `; over budget: ${over.map((wall) => `${wall.suite} (${suiteWallTimingText(wall)})`).join(", ")}`;
   const {
     goalStart,
     current,

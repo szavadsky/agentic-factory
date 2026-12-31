@@ -2,6 +2,7 @@
 
 import type { Finding, FindingOverflow } from "../core/checks/findings.js";
 import type { CheckResult } from "../core/checks/types.js";
+import type { HostSpeedMeasurement } from "../core/host-speed-types.js";
 import type { LeaseSemaphoreRequest } from "../core/lease-store-types.js";
 import type { Os } from "../core/os/index.js";
 import type { ProcessResult } from "../core/proc.js";
@@ -89,6 +90,7 @@ export interface GateCleanupFailure {
 export interface GateCommandRun {
   result: ProcessResult;
   load: GateLoad;
+  hostSpeed?: HostSpeedMeasurement;
   /** The budget that bounded this command's run. */
   runBudget?: RunBudget;
   /** The checkout or probe cwd plus every resolved gate scratch directory. */

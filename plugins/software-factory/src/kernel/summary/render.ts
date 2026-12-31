@@ -1,5 +1,6 @@
 /** The summary head and metrics lines. */
 
+import { formatHostSlowdownRange } from "../gate-timing.js";
 import { wasteLines } from "../waste-summary.js";
 import type { SummaryRender } from "./types.js";
 import {
@@ -102,7 +103,7 @@ function metricLines(render: SummaryRender): string[] {
     zeroEditParkLine(computed.zeroEditParks),
     askRecoveryLine(computed.askRecoveries),
     ...qaCatchLines(computed.qaCatches),
-    `- gate wall: ${(computed.gateWallMs / 1000).toFixed(1)}s gates, ${(computed.commitWallMs / 1000).toFixed(1)}s commits`,
+    `- gate wall: ${(computed.gateWallMs / 1000).toFixed(1)}s run, ${(computed.gateWaitMs / 1000).toFixed(1)}s wait (host ${formatHostSlowdownRange(computed.gateHostSlowdown)}); ${(computed.commitWallMs / 1000).toFixed(1)}s commits`,
     `- operator acts: ${computed.operatorActs} (${computed.humanInterventions} steers)`,
     ...budgetLines(render.budgetStop, unpricedTurns),
     `- merged: ${render.facts.merged.length}; parked: ${[...render.facts.parkedByKind.values()].flat().length}; pending: ${render.facts.pending.length}`,

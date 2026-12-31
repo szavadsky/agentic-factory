@@ -115,8 +115,8 @@ describe("pack gate evidence", () => {
     expect(renderInfraSection([], gates).split("\n")).toEqual([
       "## Infra",
       "- setup: none",
-      "- gate unit: fast — wall 12.3s",
-      "- gate e2e: slow — wall 61.0s",
+      "- gate unit: fast — wall 12.3s run, wait 0.0s, host unknown",
+      "- gate e2e: slow — wall 61.0s run, wait 0.0s, host unknown",
       "- gate lint: fast",
     ]);
   });

@@ -186,6 +186,7 @@ async function runGateUnheld(
       roots,
       cleanup,
       runBudget,
+      hostSpeed,
     } = await runGateCommand(
       cwd,
       gate,
@@ -286,6 +287,7 @@ async function runGateUnheld(
           cleanup,
           runBudget,
           timingConcerns,
+          hostSpeed?.slowdown,
         ),
       },
     };

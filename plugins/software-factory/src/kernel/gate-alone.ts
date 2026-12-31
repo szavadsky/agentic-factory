@@ -30,6 +30,11 @@ import type { ProcessResult } from "../core/types.js";
 import type { GateLeaseRequest } from "./gate-lease-request.js";
 import { gateLoadNote, gateLoadOf } from "./gate-load.js";
 import { GateLeaseWaitError } from "./gate-lease-wait-error.js";
+import {
+  checkGateWaitMs,
+  GATE_QUEUE_WAIT_MS_DETAIL,
+  gateTimingDetails,
+} from "./gate-timing.js";
 import type {
   DeclaredGateRun,
   GateFirstRun,
@@ -63,12 +68,12 @@ function withQueueWait(
 ): DeclaredGateRun {
   if (queuedMs === 0) return run;
   const details = detailsOf(run.check);
-  const waited = (details?.gateQueueWaitMs as number | undefined) ?? 0;
+  const waited = checkGateWaitMs(run.check) ?? 0;
   return {
     ...run,
     check: {
       ...run.check,
-      details: { ...details, gateQueueWaitMs: waited + queuedMs },
+      details: { ...details, [GATE_QUEUE_WAIT_MS_DETAIL]: waited + queuedMs },
     },
   };
 }
@@ -120,9 +125,11 @@ function leaseLostRun(
         : {
             ...infra,
             output: result.check.output,
-            ...(cleanup !== undefined
-              ? { details: { ...detailsOf(infra), cleanup } }
-              : {}),
+            details: {
+              ...detailsOf(infra),
+              ...gateTimingDetails(result.check.details),
+              ...(cleanup !== undefined ? { cleanup } : {}),
+            },
           },
   };
 }
@@ -308,6 +315,7 @@ export async function runGateHolding(
     signal?.addEventListener("abort", onAbort, { once: true });
     let lease: Lease | undefined;
     let lost: LeaseLostError | undefined;
+    const waitStart = performance.now();
     try {
       try {
         lease = await acquireGateLease(
@@ -320,19 +328,26 @@ export async function runGateHolding(
             controller.abort();
           },
         );
+        queuedMs += lease?.waitMs ?? 0;
       } catch (error) {
+        const elapsed = Math.max(0, Math.round(performance.now() - waitStart));
+        if (error instanceof GateLeaseWaitError) {
+          queuedMs += elapsed;
+          error.waitedMs = queuedMs;
+          throw error;
+        }
         if (
           error instanceof AcquireAborted &&
           lost !== undefined &&
           !signal?.aborted
         ) {
+          queuedMs += elapsed;
           return leaseLostRun(gate, lost);
         }
         throw error;
       }
       if (signal?.aborted) throw new AcquireAborted();
       if (lost !== undefined) return leaseLostRun(gate, lost);
-      queuedMs += lease?.waitMs ?? 0;
       const result = await run(lease, controller.signal);
       return lost !== undefined ? leaseLostRun(gate, lost, result) : result;
     } finally {

@@ -1,20 +1,31 @@
-/** The last recorded wall of each gate's own run, for the pack. */
+/** The last recorded timings of each gate's own run, for the pack. */
 
-import { checkGateWallMs, hasGateChecks } from "./test-runtimes.js";
+import { checkGateTiming } from "./gate-timing.js";
+import type { GateRunTiming } from "./gate-timing-types.js";
+import { hasGateChecks } from "./test-runtimes.js";
 import type { StepRecord } from "./types.js";
 
 /**
- * Last recorded wall in milliseconds per gate (check) name across gate
- * records; only a check's own `gateWallMs` counts.
+ * Last recorded run timing per gate (check) name across gate records;
+ * only a check's own timing (`runMs`, `waitMs`, and optional `hostSlowdown`) counts.
  */
-export function gateWalls(records: readonly StepRecord[]): Map<string, number> {
-  const walls = new Map<string, number>();
+export function gateTimings(
+  records: readonly StepRecord[],
+): Map<string, GateRunTiming> {
+  const timings = new Map<string, GateRunTiming>();
   for (const rec of [...records].sort((a, b) => a.seq - b.seq)) {
     if (!hasGateChecks(rec)) continue;
     for (const check of rec.checks ?? []) {
-      const wallMs = checkGateWallMs(check);
-      if (wallMs !== undefined) walls.set(check.name, wallMs);
+      const timing = checkGateTiming(check);
+      if (timing === undefined || timing.runMs === undefined) continue;
+      timings.set(check.name, {
+        wallMs: timing.runMs,
+        waitMs: timing.waitMs ?? 0,
+        ...(timing.hostSlowdown !== undefined
+          ? { hostSlowdown: timing.hostSlowdown }
+          : {}),
+      });
     }
   }
-  return walls;
+  return timings;
 }

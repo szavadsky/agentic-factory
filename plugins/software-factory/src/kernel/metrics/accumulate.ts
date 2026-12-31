@@ -2,6 +2,8 @@
 
 import type { Usage } from "../../harness/types.js";
 import { addUsage, zeroUsage } from "../../harness/usage.js";
+import type { HostSlowdownRange } from "../gate-timing-types.js";
+import { mergeHostSlowdownRange } from "../gate-timing.js";
 import { MAX_QA_CATCH_SAMPLES, type QaCatches } from "../qa.js";
 import { emptyWasteAccounting } from "../waste.js";
 import type { WasteAccounting } from "../waste.js";
@@ -36,6 +38,8 @@ interface TotalsAccumulator {
   humanInterventions: number;
   operatorActs: number;
   gateWallMs: number;
+  gateWaitMs: number;
+  gateHostSlowdown?: HostSlowdownRange;
   commitWallMs: number;
   gateRuns: number;
   testRuns: number;
@@ -66,6 +70,7 @@ function emptyTotals(): TotalsAccumulator {
     humanInterventions: 0,
     operatorActs: 0,
     gateWallMs: 0,
+    gateWaitMs: 0,
     commitWallMs: 0,
     gateRuns: 0,
     testRuns: 0,
@@ -100,6 +105,11 @@ function sumIterations(
     totals.humanInterventions += iteration.humanInterventions;
     totals.operatorActs += iteration.operatorActs;
     totals.gateWallMs += iteration.gateWallMs;
+    totals.gateWaitMs += iteration.gateWaitMs;
+    totals.gateHostSlowdown = mergeHostSlowdownRange(
+      totals.gateHostSlowdown,
+      iteration.gateHostSlowdown,
+    );
     totals.commitWallMs += iteration.commitWallMs;
     totals.gateRuns += iteration.gateRuns;
     totals.testRuns += iteration.testRuns;
@@ -173,6 +183,10 @@ function totalsResult(
     humanInterventions: totals.humanInterventions,
     operatorActs: totals.operatorActs,
     gateWallMs: totals.gateWallMs,
+    gateWaitMs: totals.gateWaitMs,
+    ...(totals.gateHostSlowdown
+      ? { gateHostSlowdown: totals.gateHostSlowdown }
+      : {}),
     commitWallMs: totals.commitWallMs,
     gateRuns: totals.gateRuns,
     testRuns: totals.testRuns,
