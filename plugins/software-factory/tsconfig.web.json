@@ -11,6 +11,7 @@
     "src/dashboard/search.ts",
     "src/dashboard/view-types.ts",
     "test/dashboard/web-client.test.ts",
+    "test/dashboard/web-pages-turns.test.ts",
     "test/dashboard/web-render.test.ts"
   ],
   "exclude": []

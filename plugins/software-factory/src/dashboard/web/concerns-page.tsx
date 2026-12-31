@@ -5,7 +5,6 @@ import {
   Card,
   Col,
   Empty,
-  Input,
   Row,
   Space,
   Statistic,
@@ -14,184 +13,33 @@ import {
   Tag,
   Typography,
 } from "antd";
-import {
-  type ComponentRef,
-  createContext,
-  forwardRef,
-  type HTMLAttributes,
-  type KeyboardEvent,
-  type RefObject,
-  useContext,
-  useMemo,
-  useRef,
-  useState,
-} from "react";
-import { SEARCH_HELP } from "../search.js";
+import { type ComponentRef, useMemo, useRef, useState } from "react";
 import type { ConcernsView, ConcernView } from "../view-types.js";
 import { useApi, useLocalFilter } from "./client.js";
 import { RecordLink, TaskLink } from "./components.js";
+import {
+  QuerySearchInput,
+  concernKindColor,
+  distinctFilterOptions,
+} from "./toolkit.js";
+import {
+  VIRTUAL_TABLE_COMPONENTS,
+  VirtualTableContext,
+} from "./virtual-table.js";
 
 interface ConcernRow extends ConcernView {
   rowKey: string;
 }
 
-const KEY_SCROLL_STEP_PX = 40;
-
-type VirtualTableHandle = Pick<ComponentRef<typeof Table>, "scrollTo">;
-
-const VirtualScrollTableRefContext =
-  createContext<RefObject<VirtualTableHandle | null> | null>(null);
-
-function isEditableTarget(target: EventTarget | null): boolean {
-  if (!target || typeof target !== "object") return false;
-  const element = target as { tagName?: unknown; isContentEditable?: unknown };
-  const tag =
-    typeof element.tagName === "string" ? element.tagName.toUpperCase() : "";
-  return (
-    tag === "INPUT" ||
-    tag === "TEXTAREA" ||
-    tag === "SELECT" ||
-    element.isContentEditable === true
-  );
-}
-
-/** Handles keyboard scrolling for the virtualized table body holder. */
-export function handleVirtualHolderKeyDown(
-  event: Pick<
-    KeyboardEvent<HTMLElement>,
-    | "key"
-    | "altKey"
-    | "ctrlKey"
-    | "metaKey"
-    | "shiftKey"
-    | "target"
-    | "currentTarget"
-    | "preventDefault"
-  >,
-  scrollToTop: (top: number) => void,
-): boolean {
-  if (event.altKey || event.ctrlKey || event.metaKey) return false;
-  if (isEditableTarget(event.target)) return false;
-
-  const holder = event.currentTarget;
-  const maxScroll = Math.max(0, holder.scrollHeight - holder.clientHeight);
-  if (maxScroll <= 0) return false;
-
-  const currentTop = holder.scrollTop;
-  const pageStep = Math.max(
-    holder.clientHeight - KEY_SCROLL_STEP_PX,
-    KEY_SCROLL_STEP_PX,
-  );
-  const isSelf = event.target === holder;
-
-  let nextTop: number | null = null;
-  switch (event.key) {
-    case "ArrowDown":
-      nextTop = Math.min(maxScroll, currentTop + KEY_SCROLL_STEP_PX);
-      break;
-    case "ArrowUp":
-      nextTop = Math.max(0, currentTop - KEY_SCROLL_STEP_PX);
-      break;
-    case "PageDown":
-      nextTop = Math.min(maxScroll, currentTop + pageStep);
-      break;
-    case "PageUp":
-      nextTop = Math.max(0, currentTop - pageStep);
-      break;
-    case " ":
-      if (!isSelf) return false;
-      nextTop = event.shiftKey
-        ? Math.max(0, currentTop - pageStep)
-        : Math.min(maxScroll, currentTop + pageStep);
-      break;
-    case "Home":
-      nextTop = 0;
-      break;
-    case "End":
-      nextTop = maxScroll;
-      break;
-    default:
-      return false;
-  }
-
-  if (nextTop === currentTop) return false;
-  event.preventDefault();
-  scrollToTop(nextTop);
-  return true;
-}
-
-const FocusableVirtualHolder = forwardRef<
-  HTMLElement,
-  HTMLAttributes<HTMLElement>
->(function FocusableVirtualHolder({ onKeyDown, ...rest }, ref) {
-  const tableRef = useContext(VirtualScrollTableRefContext);
-  return (
-    <section
-      {...rest}
-      ref={ref}
-      // biome-ignore lint/a11y/noNoninteractiveTabindex: scrollable virtual table body needs focus for keyboard scrolling
-      tabIndex={0}
-      aria-label="Open concerns rows"
-      onKeyDown={(event) => {
-        onKeyDown?.(event);
-        if (event.defaultPrevented) return;
-        const holder = event.currentTarget;
-        const table = tableRef?.current ?? null;
-        const scrollToTop = (top: number) => {
-          if (table) {
-            table.scrollTo({ top });
-            // Re-sync once if unmeasured rows grow scrollHeight during a jump.
-            if (
-              event.key === "End" &&
-              typeof requestAnimationFrame === "function"
-            ) {
-              requestAnimationFrame(() => {
-                const settledMax = Math.max(
-                  0,
-                  holder.scrollHeight - holder.clientHeight,
-                );
-                if (settledMax > holder.scrollTop) {
-                  table.scrollTo({ top: settledMax });
-                }
-              });
-            }
-          } else {
-            holder.scrollTop = top;
-          }
-        };
-        handleVirtualHolderKeyDown(event, scrollToTop);
-      }}
-    />
-  );
-});
-
-const TABLE_COMPONENTS = {
-  body: {
-    wrapper: FocusableVirtualHolder,
-  },
-};
-
-const KIND_COLORS: Record<string, string> = {
-  debt: "gold",
-  risk: "orange",
-  uncertainty: "purple",
-  plan: "blue",
-  choice: "geekblue",
-  upscope: "magenta",
-  forward: "cyan",
-};
-
-function distinctOptions(values: readonly string[]) {
-  return [...new Set(values)]
-    .sort((a, b) => a.localeCompare(b))
-    .map((value) => ({ text: value, value }));
-}
-
 function buildColumns(
   allConcerns: readonly ConcernView[],
 ): TableColumnsType<ConcernRow> {
-  const kindFilters = distinctOptions(allConcerns.map((item) => item.kind));
-  const sourceFilters = distinctOptions(allConcerns.map((item) => item.source));
+  const kindFilters = distinctFilterOptions(
+    allConcerns.map((item) => item.kind),
+  );
+  const sourceFilters = distinctFilterOptions(
+    allConcerns.map((item) => item.source),
+  );
   return [
     {
       title: "Kind",
@@ -202,10 +50,7 @@ function buildColumns(
       onFilter: (value, record) => record.kind === String(value),
       sorter: (a, b) => a.kind.localeCompare(b.kind),
       render: (kind: string) => (
-        <Tag
-          color={KIND_COLORS[kind] ?? "default"}
-          style={{ marginInlineEnd: 0 }}
-        >
+        <Tag color={concernKindColor(kind)} style={{ marginInlineEnd: 0 }}>
           {kind}
         </Tag>
       ),
@@ -324,6 +169,10 @@ export function ConcernsContent({
     () => buildColumns(data?.concerns ?? []),
     [data?.concerns],
   );
+  const tableContext = useMemo(
+    () => ({ tableRef, ariaLabel: "Open concerns rows" }),
+    [],
+  );
 
   if (!data && !loading) {
     return (
@@ -346,31 +195,14 @@ export function ConcernsContent({
         }
       >
         <Space orientation="vertical" size={12} style={{ width: "100%" }}>
-          <div>
-            <Input.Search
-              allowClear
-              value={query}
-              onChange={(event) => onQueryChange(event.target.value)}
-              onSearch={onQueryChange}
-              placeholder="kind:debt source:/architect/ c-52f5"
-              aria-label="Search open concerns"
-            />
-            <Typography.Text
-              type="secondary"
-              style={{ display: "block", fontSize: 12, marginTop: 4 }}
-            >
-              {SEARCH_HELP}
-            </Typography.Text>
-            {filterError ? (
-              <Alert
-                type="error"
-                showIcon
-                title={filterError}
-                style={{ marginTop: 8 }}
-              />
-            ) : null}
-          </div>
-          <VirtualScrollTableRefContext.Provider value={tableRef}>
+          <QuerySearchInput
+            value={query}
+            onChange={onQueryChange}
+            placeholder="kind:debt source:/architect/ c-52f5"
+            ariaLabel="Search open concerns"
+            error={filterError}
+          />
+          <VirtualTableContext.Provider value={tableContext}>
             <Table<ConcernRow>
               ref={tableRef}
               rowKey="rowKey"
@@ -381,12 +213,12 @@ export function ConcernsContent({
               size="small"
               pagination={false}
               scroll={{ x: 1180, y: 560 }}
-              components={TABLE_COMPONENTS}
+              components={VIRTUAL_TABLE_COMPONENTS}
               locale={{
                 emptyText: <Empty description="No matching open concerns." />,
               }}
             />
-          </VirtualScrollTableRefContext.Provider>
+          </VirtualTableContext.Provider>
         </Space>
       </Card>
     </Space>

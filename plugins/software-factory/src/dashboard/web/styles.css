@@ -129,6 +129,53 @@
   outline-offset: -2px;
 }
 
+.antd-shell button.ant-tabs-tab-btn,
+.antd-shell button.ant-switch,
+.antd-shell button.ant-drawer-close {
+  margin-bottom: 0;
+  width: auto;
+}
+
+.antd-shell button.ant-tabs-tab-btn,
+.antd-shell button.ant-drawer-close {
+  background: transparent;
+  border: 0;
+  box-shadow: none;
+  padding: 0;
+}
+
+.antd-shell button.ant-switch {
+  min-width: 44px;
+  padding: 0;
+  border: 0;
+}
+
+.antd-shell .ant-collapse-header {
+  background: transparent;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+  color: inherit;
+  font-size: inherit;
+  font-weight: inherit;
+  text-align: left;
+}
+
+.antd-pre-block {
+  white-space: pre-wrap;
+  word-break: break-word;
+  max-height: 360px;
+  overflow: auto;
+  font-size: 0.78rem;
+  margin: 0.35rem 0 0;
+  padding: 0.5rem 0.65rem;
+}
+
+.antd-concern-item {
+  border-left: 3px solid var(--info);
+  padding-left: 0.6rem;
+}
+
 @layer legacy {
   .shell {
     max-width: 1360px;
@@ -631,22 +678,6 @@
     padding-left: 1rem;
   }
 
-  .role-chips {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 0.35rem;
-    margin: 0.4rem 0;
-  }
-
-  .role-group {
-    margin-bottom: 0.6rem;
-  }
-
-  .role-group summary {
-    cursor: pointer;
-    padding: 0.25rem 0;
-  }
-
   .turn-list {
     list-style: none;
     padding: 0;
@@ -655,45 +686,6 @@
   .turn-row {
     border-bottom: 1px solid var(--pico-muted-border-color);
     padding: 0.4rem 0;
-  }
-
-  .transcript-controls {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 1rem;
-    align-items: center;
-    margin: 0.5rem 0;
-  }
-
-  .transcript-lines {
-    display: flex;
-    flex-direction: column;
-    gap: 0.5rem;
-    margin-top: 0.5rem;
-  }
-
-  .transcript-line {
-    border: 1px solid var(--pico-muted-border-color);
-    border-radius: 6px;
-    padding: 0.5rem 0.65rem;
-  }
-
-  .transcript-line header {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 0.35rem;
-    align-items: center;
-    font-size: 0.8rem;
-  }
-
-  .transcript-text,
-  .transcript-raw {
-    white-space: pre-wrap;
-    word-break: break-word;
-    max-height: 420px;
-    overflow: auto;
-    font-size: 0.78rem;
-    margin: 0.35rem 0 0;
   }
 
   .chart-wrap {

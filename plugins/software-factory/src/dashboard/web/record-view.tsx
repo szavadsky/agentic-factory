@@ -1,40 +1,71 @@
-/** Renders one record turn and its outcome, shared across task, agent and record pages. */
+/** Ant Design card for one record turn and its outcome, shared across agent, task and record pages. */
 
-import type { RecordConcern, RecordEnding, RecordView } from "../view-types.js";
+import { Alert, Card, Collapse, Space, Tag, Typography, theme } from "antd";
+import type { RecordConcern, RecordView } from "../view-types.js";
 import {
-  Badge,
-  JsonDetails,
   Markdown,
   RecordLink,
-  StatusBadge,
   TaskLink,
   TranscriptLink,
   formatMoney,
   formatNumber,
   formatTime,
 } from "./components.js";
+import {
+  concernKindColor,
+  endingLabel,
+  endingTagColor,
+  statusTagColor,
+} from "./toolkit.js";
 
 type Outcome = NonNullable<RecordView["outcome"]>;
+
+function JsonCollapse({ label, value }: { label: string; value: unknown }) {
+  return (
+    <Collapse
+      size="small"
+      items={[
+        {
+          key: label,
+          label,
+          children: (
+            <pre className="antd-pre-block">
+              {JSON.stringify(value, null, 2)}
+            </pre>
+          ),
+        },
+      ]}
+    />
+  );
+}
 
 function ConcernList({ concerns }: { concerns: RecordConcern[] }) {
   if (concerns.length === 0) return null;
   return (
-    <ul className="concern-list">
+    <Space orientation="vertical" size={8} style={{ width: "100%" }}>
       {concerns.map((concern) => (
-        <li key={concern.id}>
-          <div className="concern-head">
-            <Badge tone={concern.kind}>{concern.kind}</Badge>
-            <code>{concern.id}</code>
-          </div>
-          <p>{concern.text}</p>
+        <div key={concern.id} className="antd-concern-item">
+          <Space size={6} wrap>
+            <Tag
+              color={concernKindColor(concern.kind)}
+              style={{ marginInlineEnd: 0 }}
+            >
+              {concern.kind}
+            </Tag>
+            <Typography.Text code>{concern.id}</Typography.Text>
+          </Space>
+          <Typography.Paragraph style={{ margin: "4px 0 0" }}>
+            {concern.text}
+          </Typography.Paragraph>
           {concern.evidence ? (
-            <p className="muted">
-              evidence: <code>{concern.evidence}</code>
-            </p>
+            <Typography.Text type="secondary" style={{ fontSize: 12 }}>
+              evidence:{" "}
+              <Typography.Text code>{concern.evidence}</Typography.Text>
+            </Typography.Text>
           ) : null}
-        </li>
+        </div>
       ))}
-    </ul>
+    </Space>
   );
 }
 
@@ -42,8 +73,8 @@ function StringList({ title, items }: { title: string; items: unknown }) {
   if (!Array.isArray(items) || items.length === 0) return null;
   return (
     <div>
-      <h4>{title}</h4>
-      <ul>
+      <Typography.Text strong>{title}</Typography.Text>
+      <ul style={{ margin: "4px 0 0", paddingLeft: 20 }}>
         {items.map((entry) => {
           const key = typeof entry === "string" ? entry : JSON.stringify(entry);
           return <li key={key}>{key}</li>;
@@ -53,49 +84,39 @@ function StringList({ title, items }: { title: string; items: unknown }) {
   );
 }
 
-function endingLabel(ending: RecordEnding): string {
-  const parts = [`ending: ${ending.ending}`];
-  if (ending.why) parts.push(`why: ${ending.why}`);
-  if (ending.note) parts.push(`note: ${ending.note}`);
-  if (ending.wrong) parts.push(`wrong: ${ending.wrong}`);
-  if (ending.wouldHelp) parts.push(`would help: ${ending.wouldHelp}`);
-  if (ending.upscope) parts.push(`upscope: ${ending.upscope}`);
-  return parts.join(" · ");
-}
-
-function endingTone(
-  ending: RecordEnding["ending"],
-): "done" | "warn" | "failed" | "info" {
-  if (ending === "integrate") return "done";
-  if (ending === "no-commit") return "warn";
-  if (ending === "do-not-integrate") return "failed";
-  return "info";
-}
-
+/** Semantic Ant Design tags summarizing a record's outcome status, ending, verdict and decision. */
 export function OutcomeBadges({ outcome }: { outcome: Outcome | undefined }) {
   if (!outcome) return null;
   const ending = outcome.ending;
   return (
-    <>
-      <StatusBadge status={outcome.status} />
+    <Space size={4} wrap>
+      {outcome.status ? (
+        <Tag
+          color={statusTagColor(outcome.status)}
+          style={{ marginInlineEnd: 0 }}
+        >
+          {outcome.status}
+        </Tag>
+      ) : null}
       {ending ? (
-        <Badge tone={endingTone(ending.ending)}>{endingLabel(ending)}</Badge>
+        <Tag
+          color={endingTagColor(ending.ending)}
+          style={{ marginInlineEnd: 0 }}
+        >
+          {endingLabel(ending)}
+        </Tag>
       ) : null}
       {outcome.verdict ? (
-        <Badge tone="info">verdict: {outcome.verdict}</Badge>
+        <Tag color="blue" style={{ marginInlineEnd: 0 }}>
+          verdict: {outcome.verdict}
+        </Tag>
       ) : null}
       {outcome.decision ? (
-        <Badge tone="info">decision: {outcome.decision}</Badge>
+        <Tag color="blue" style={{ marginInlineEnd: 0 }}>
+          decision: {outcome.decision}
+        </Tag>
       ) : null}
-    </>
-  );
-}
-
-function OutcomeHead({ outcome }: { outcome: Outcome }) {
-  return (
-    <div className="outcome-head">
-      <OutcomeBadges outcome={outcome} />
-    </div>
+    </Space>
   );
 }
 
@@ -108,8 +129,8 @@ function OutcomeLists({ outcome }: { outcome: Outcome }) {
       <StringList title="Findings" items={outcome.findings} />
       {Array.isArray(replies) && replies.length > 0 ? (
         <div>
-          <h4>Replies</h4>
-          <ul>
+          <Typography.Text strong>Replies</Typography.Text>
+          <ul style={{ margin: "4px 0 0", paddingLeft: 20 }}>
             {replies.map((reply) => {
               const entry = reply as { finding?: number; reply?: string };
               return (
@@ -123,8 +144,10 @@ function OutcomeLists({ outcome }: { outcome: Outcome }) {
       ) : null}
       {qa !== null && typeof qa === "object" ? (
         <div>
-          <h4>QA</h4>
-          <JsonDetails label="qa outcome" value={qa} />
+          <Typography.Text strong style={{ display: "block", marginBottom: 4 }}>
+            QA
+          </Typography.Text>
+          <JsonCollapse label="qa outcome" value={qa} />
         </div>
       ) : null}
     </>
@@ -135,41 +158,43 @@ function OutcomeDetails({ record }: { record: RecordView }) {
   const outcome = record.outcome;
   if (!outcome) return null;
   return (
-    <div className="outcome">
-      <OutcomeHead outcome={outcome} />
+    <Space orientation="vertical" size={8} style={{ width: "100%" }}>
+      <OutcomeBadges outcome={outcome} />
       {outcome.summary ? <Markdown text={outcome.summary} /> : null}
       {outcome.changeSummary ? (
-        <p>
-          <strong>Change summary:</strong> {outcome.changeSummary}
-        </p>
+        <Typography.Paragraph style={{ marginBottom: 0 }}>
+          <Typography.Text strong>Change summary:</Typography.Text>{" "}
+          {outcome.changeSummary}
+        </Typography.Paragraph>
       ) : null}
       <ConcernList concerns={outcome.concerns} />
       <OutcomeLists outcome={outcome} />
-      <JsonDetails label="Outcome JSON" value={outcome} />
-    </div>
+      <JsonCollapse label="Outcome JSON" value={outcome} />
+    </Space>
   );
 }
 
 function RecordMeta({ record }: { record: RecordView }) {
   const model = record.model;
   return (
-    <p className="record-meta muted">
+    <Typography.Text type="secondary" style={{ fontSize: 12 }}>
       seq {record.seq} · iteration {record.iteration} · started{" "}
       {formatTime(record.startedAt)} · ended {formatTime(record.endedAt)}
       {record.commit ? (
         <>
           {" "}
-          · commit <code>{record.commit.slice(0, 12)}</code>
+          · commit{" "}
+          <Typography.Text code>{record.commit.slice(0, 12)}</Typography.Text>
         </>
       ) : null}
       {model ? (
         <>
           {" "}
-          · model <code>{model.id}</code>
+          · model <Typography.Text code>{model.id}</Typography.Text>
           {model.effort ? ` (${model.effort})` : ""}
         </>
       ) : null}
-    </p>
+    </Typography.Text>
   );
 }
 
@@ -177,7 +202,7 @@ function RecordStats({ record }: { record: RecordView }) {
   const usage = record.usage;
   if (!(record.edits || record.testRuns !== undefined || usage)) return null;
   return (
-    <p className="record-stats muted">
+    <Typography.Text type="secondary" style={{ fontSize: 12 }}>
       {record.edits
         ? `edits ${record.edits.files} files (+${record.edits.added}/-${record.edits.removed})`
         : ""}
@@ -185,10 +210,11 @@ function RecordStats({ record }: { record: RecordView }) {
       {usage
         ? ` · tokens ${formatNumber(usage.in + usage.cacheRead + usage.out)} (in ${formatNumber(usage.in)}, cache ${formatNumber(usage.cacheRead)}, out ${formatNumber(usage.out)}) · cost ${formatMoney(usage.harnessCostUsd ?? usage.costUsd ?? null)}`
         : ""}
-    </p>
+    </Typography.Text>
   );
 }
 
+/** Displays one record turn with metadata, links, error, outcome and usage stats. */
 export function RecordCard({
   record,
   showTaskLink = true,
@@ -196,33 +222,50 @@ export function RecordCard({
   record: RecordView;
   showTaskLink?: boolean;
 }) {
+  const { token } = theme.useToken();
   return (
-    <article className={`record-card${record.live ? " live" : ""}`}>
-      <header className="record-head">
-        <div>
-          <strong>{record.step}</strong>
-          <span className="muted"> round {record.round}</span>
-          <span className="muted"> · {record.actor}</span>
-          {record.alias ? <Badge>{record.alias}</Badge> : null}
-          {record.live ? <Badge tone="running">live</Badge> : null}
-        </div>
-        <div className="record-links">
+    <Card
+      size="small"
+      style={record.live ? { borderColor: token.colorPrimary } : undefined}
+      title={
+        <Space size={6} wrap>
+          <Typography.Text strong>{record.step}</Typography.Text>
+          <Typography.Text type="secondary" style={{ fontWeight: 400 }}>
+            round {record.round} · {record.actor}
+          </Typography.Text>
+          {record.alias ? (
+            <Tag style={{ marginInlineEnd: 0 }}>{record.alias}</Tag>
+          ) : null}
+          {record.live ? (
+            <Tag color="processing" style={{ marginInlineEnd: 0 }}>
+              live
+            </Tag>
+          ) : null}
+        </Space>
+      }
+      extra={
+        <Space size={8} wrap>
           <RecordLink id={record.id}>
-            <code>{record.path}</code>
+            <Typography.Text code>{record.path}</Typography.Text>
           </RecordLink>
           {showTaskLink && record.slug ? <TaskLink slug={record.slug} /> : null}
           {record.transcriptId ? (
             <TranscriptLink id={record.transcriptId}>transcript</TranscriptLink>
           ) : null}
-        </div>
-      </header>
-      <RecordMeta record={record} />
-      {record.error ? <p className="inline-error">{record.error}</p> : null}
-      {record.outcome ? <OutcomeDetails record={record} /> : null}
-      {!record.outcome && record.stop !== undefined ? (
-        <JsonDetails label="Turn stop" value={record.stop} />
-      ) : null}
-      <RecordStats record={record} />
-    </article>
+        </Space>
+      }
+    >
+      <Space orientation="vertical" size={8} style={{ width: "100%" }}>
+        <RecordMeta record={record} />
+        {record.error ? (
+          <Alert type="error" showIcon title={record.error} />
+        ) : null}
+        {record.outcome ? <OutcomeDetails record={record} /> : null}
+        {!record.outcome && record.stop !== undefined ? (
+          <JsonCollapse label="Turn stop" value={record.stop} />
+        ) : null}
+        <RecordStats record={record} />
+      </Space>
+    </Card>
   );
 }
