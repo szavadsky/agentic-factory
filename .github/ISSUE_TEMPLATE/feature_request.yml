@@ -1,0 +1,34 @@
+name: Feature request
+description: Suggest an improvement or new capability for the factory.
+title: "[Feature]: "
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem or motivation
+      description: What is hard or missing today, and who does it affect?
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed change
+      description: What should the factory do instead?
+    validations:
+      required: true
+  - type: input
+    id: factory-version
+    attributes:
+      label: Factory version or commit
+      description: Optional. Released version (for example `v0.2.0`) or commit tag/SHA of the factory code you are using.
+      placeholder: "v0.2.0 or commit abc1234"
+    validations:
+      required: false
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives or context
+      description: Optional. Workarounds, related issues, or additional context.
+    validations:
+      required: false
