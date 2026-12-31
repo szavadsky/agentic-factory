@@ -2,10 +2,10 @@ name: Release
 
 # Publishes a merged Release PR's prebuilt artifact. The Release check job in
 # ci.yml strict-validates, packs and smokes the tarball on the Release PR
-# itself and is required by the main ruleset, so this workflow never rebuilds
-# or revalidates a mutable main: it finds the merged Release PR for the
-# untagged version, downloads that PR's release artifact, tags the PR merge
-# commit and creates the GitHub release.
+# merged into its target branch, and is required by the main ruleset, so this
+# workflow never rebuilds or revalidates a mutable main: it finds the merged
+# Release PR for the untagged version, downloads that PR's release artifact,
+# tags the PR merge commit and creates the GitHub release.
 #
 # A bot auto-merge emits no post-merge event, so the schedule reconciler is
 # the reliable path for auto-merged PRs; pull_request_target closed is the

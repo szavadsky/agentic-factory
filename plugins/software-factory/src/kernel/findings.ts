@@ -63,6 +63,83 @@ export function parseSchema<T>(
   };
 }
 
+/** Formats a Zod property path as a JSONPath string (`$.a[0].b`). */
+export function jsonPathText(path: readonly PropertyKey[]): string {
+  let text = "$";
+  for (const part of path) {
+    text += typeof part === "number" ? `[${part}]` : `.${String(part)}`;
+  }
+  return text;
+}
+
+/** An unrecognized-keys issue: the schema is strict and the data names extras. */
+export function isUnrecognizedKeys(
+  issue: z.core.$ZodIssue,
+): issue is z.core.$ZodIssueUnrecognizedKeys {
+  return issue.code === "unrecognized_keys";
+}
+
+/**
+ * Clones `data` with every unrecognized key removed, following each issue's
+ * path to the object that carries the extras. The input is not modified.
+ */
+function stripUnrecognizedKeys(
+  data: unknown,
+  issues: readonly z.core.$ZodIssue[],
+): { value: unknown; removed: boolean } {
+  const clone: unknown = structuredClone(data);
+  let removed = false;
+  for (const issue of issues) {
+    if (!isUnrecognizedKeys(issue)) continue;
+    let node: unknown = clone;
+    for (const segment of issue.path) {
+      if (typeof node !== "object" || node === null) {
+        node = undefined;
+        break;
+      }
+      node = (node as Record<PropertyKey, unknown>)[segment];
+    }
+    if (typeof node !== "object" || node === null) continue;
+    for (const key of issue.keys) {
+      if (!Object.hasOwn(node, key)) continue;
+      delete (node as Record<PropertyKey, unknown>)[key];
+      removed = true;
+    }
+  }
+  return { value: clone, removed };
+}
+
+const UNRECOGNIZED_STRIP_ROUNDS = 10;
+
+/**
+ * Validates `raw` against `schema`, stripping unrecognized keys and retrying
+ * until only non-extra errors (or success) remain. Non-object inputs skip
+ * cloning and fail through `parseSchema` directly.
+ */
+export function parseDroppingUnrecognizedKeys<T>(
+  schema: z.ZodType<T>,
+  raw: unknown,
+  opts: ParseSchemaOptions = {},
+  onDropped?: (issue: z.core.$ZodIssueUnrecognizedKeys) => void,
+): SchemaParseResult<T> {
+  const { empty, ...schemaOpts } = opts;
+  let current: unknown = "empty" in opts ? (raw ?? empty) : raw;
+  for (let round = 0; round < UNRECOGNIZED_STRIP_ROUNDS; round++) {
+    const result = parseSchema(schema, current, schemaOpts);
+    if (result.ok || !result.issues.some(isUnrecognizedKeys)) return result;
+    if (typeof current !== "object" || current === null) return result;
+    const stripped = stripUnrecognizedKeys(current, result.issues);
+    if (!stripped.removed) return result;
+    if (onDropped) {
+      for (const issue of result.issues) {
+        if (isUnrecognizedKeys(issue)) onDropped(issue);
+      }
+    }
+    current = stripped.value;
+  }
+  return parseSchema(schema, current, schemaOpts);
+}
+
 /** Parses YAML text and validates the result against a Zod schema in one pass. */
 export function parseRecord<T>(
   text: string,

@@ -2,17 +2,10 @@
 
 import { parse } from "yaml";
 import type { z } from "zod";
+import { jsonPathText } from "../findings.js";
 import { offeredOutcomeSchema } from "../invocation-schema.js";
 import type { InvocationSchemaContract } from "../invocation-schema-types.js";
 import { migrateStallRoutes } from "../types/outcome.js";
-
-function pathText(path: readonly PropertyKey[]): string {
-  let text = "$";
-  for (const part of path) {
-    text += typeof part === "number" ? `[${part}]` : `.${String(part)}`;
-  }
-  return text;
-}
 
 interface Refusal {
   path: readonly PropertyKey[];
@@ -23,7 +16,7 @@ interface Refusal {
 function refusals(schema: z.ZodType, value: unknown): Map<string, Refusal> {
   const refused = new Map<string, Refusal>();
   const add = (path: readonly PropertyKey[], message: string): void => {
-    refused.set(`${pathText(path)}\0${message}`, { path, message });
+    refused.set(`${jsonPathText(path)}\0${message}`, { path, message });
   };
   const parsed = schema.safeParse(value, { reportInput: true });
   for (const issue of parsed.error?.issues ?? []) {
@@ -106,6 +99,7 @@ export function narrowingAdvisories(
     .map(([, refusal]) => refusal)
     .sort((left, right) => compareRefusals(value, left, right))
     .map(
-      ({ path, message }) => `invocation schema: ${pathText(path)}: ${message}`,
+      ({ path, message }) =>
+        `invocation schema: ${jsonPathText(path)}: ${message}`,
     );
 }

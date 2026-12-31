@@ -11,41 +11,28 @@ import { createFolderStore } from "../../src/kernel/store.js";
 import { makeTmp } from "../helpers/tmp.js";
 import { writeFile } from "../helpers/validate.js";
 import { rec, script, task } from "./helpers.js";
-import { promptWithFolder } from "./launch-folder-helpers.js";
 import { whenTurn } from "./s2-helpers.js";
 import { runDispatchScenario } from "./scenario-helpers.js";
 import { outcome } from "./test-env.js";
 
 describe("per-role outcome schemas: flow, upscope, and pre-change derive", () => {
-  it("rejects an implementer outcome carrying decision and triggers a repair turn", async () => {
+  it("accepts an implementer outcome carrying decision by dropping it with a note", async () => {
     let implCalls = 0;
-    let repairPrompt = "";
     await runDispatchScenario({
       tasks: [task("alpha", { scope: ["a.txt"] })],
       script: (harness) => {
         harness.script(
           (req, ctx) => {
             implCalls += 1;
-            if (implCalls === 1) {
-              fs.writeFileSync(path.join(req.cwd!, "a.txt"), "v1\n", "utf8");
-              ctx.writeOutcome(
-                outcome({
-                  ending: { ending: "integrate" },
-                  summary: "implemented",
-                  changeSummary: "add a.txt",
-                  decision: "continue",
-                }),
-              );
-            } else {
-              repairPrompt = promptWithFolder(req);
-              ctx.writeOutcome(
-                outcome({
-                  ending: { ending: "integrate" },
-                  summary: "implemented cleanly",
-                  changeSummary: "add a.txt",
-                }),
-              );
-            }
+            fs.writeFileSync(path.join(req.cwd!, "a.txt"), "v1\n", "utf8");
+            ctx.writeOutcome(
+              outcome({
+                ending: { ending: "integrate" },
+                summary: "implemented",
+                changeSummary: "add a.txt",
+                decision: "continue",
+              }),
+            );
             return fakeTurnResult(req);
           },
           {
@@ -81,10 +68,17 @@ describe("per-role outcome schemas: flow, upscope, and pre-change derive", () =>
           { when: whenTurn({ slug: "alpha", step: "review" }) },
         );
       },
-      assert: ({ dispatch }) => {
+      assert: ({ dispatch, records }) => {
         expect(dispatch.reason).toBe("boundary");
-        expect(implCalls).toBe(2);
-        expect(repairPrompt).toContain("decision");
+        expect(implCalls).toBe(1);
+        const impl = records.find(
+          (entry) => entry.slug === "alpha" && entry.step === "implement",
+        );
+        expect(impl?.outcome).not.toHaveProperty("decision");
+        expect(impl?.advisories).toEqual([
+          "invocation schema: $.decision: unexpected field",
+          "invocation schema: $.forward: unexpected field",
+        ]);
       },
     });
   });

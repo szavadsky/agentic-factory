@@ -7,7 +7,7 @@ import { removeTreeSync } from "../../core/fs-retry.js";
 import {
   flowStepOutcomeContract,
   OutcomeInvalidError,
-  parseOutcome,
+  parseOutcomeDetailed,
   processStepOutcomeContract,
 } from "../outcome.js";
 import { generalOutcomeSchema, taskOutcomeSchema } from "../outcome-schemas.js";
@@ -166,13 +166,14 @@ export async function acceptDelivery(
   const hydrated = hydrateFacts(facts);
   const env = factsEnv(hydrated, hydrated.goalDir);
   const schema = await factsOutcomeSchema(env, hydrated);
-  let outcome: Outcome;
+  let parsed: { outcome: Outcome; advisories: string[] };
   try {
-    outcome = parseOutcome(text, schema);
+    parsed = parseOutcomeDetailed(text, schema);
   } catch (err) {
     if (!(err instanceof OutcomeInvalidError)) throw err;
     return { findings: err.findings, advisories: [] };
   }
+  const outcome = parsed.outcome;
   const rung = hydrated.pm
     ? await pmRungFindings(hydrated, hydrated.pm, outcome)
     : { findings: [], advisories: [] };
@@ -183,6 +184,7 @@ export async function acceptDelivery(
   ];
   // Facts in the older form carry no offer and earn no note.
   const advisories = [
+    ...parsed.advisories,
     ...rung.advisories,
     ...(hydrated.offer
       ? narrowingAdvisories(text, {

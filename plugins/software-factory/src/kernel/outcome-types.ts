@@ -11,6 +11,8 @@ export interface OutcomeSource {
   source: "file" | "fenced";
   /** The delivered YAML itself. */
   text: string;
+  /** Notes for unknown fields dropped while parsing. */
+  advisories?: string[];
 }
 
 /**

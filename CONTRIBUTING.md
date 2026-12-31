@@ -159,16 +159,8 @@ and runtime dependencies in sync with the plugin.
    and `package.json` `version` alongside it (source of truth; release tag
    `v<version>`), deletes the folded files and
    keeps `.gitkeep`.
-2. Maintainer opens a PR with label `Release` from that tree. CI job
-   `Release check` reports on every PR but builds only for Release-labeled PRs
-   (strict check, pack, smoke, upload the `release` tarball artifact); the
-   `main` ruleset requires it plus up-to-date branches, and CI lint runs
-   `--sync-only` on every PR, so a Release PR merges only after its tarball
-   built from the up-to-date merge tree.
-3. Auto-merge only when up to date with `main` (admin-authored or
-   admin-approved); `.github/workflows/release.yml` publishes the prebuilt
-   artifact (finds the merged Release PR for the untagged version, downloads
-   its artifact, tags the merge commit `v<version>`, creates the release
-   `Software Factory <version>`), never rebuilds or revalidates mutable
-   `main`; `pull_request_target` closed is the human fast path and the
-   5-minute schedule reconciler covers bot auto-merges.
+2. Open a `Release` PR; CI gates its merge ref (PR merged into target),
+   fails on an unclear merge, and needs no up-to-date branch.
+3. Conflict-free admin-authored/admin-approved PRs auto-merge;
+   `.github/workflows/release.yml` publishes the PR's prebuilt artifact,
+   tags the merge commit `v<version>`, never rebuilds mutable `main`.

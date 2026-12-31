@@ -18,7 +18,7 @@ import {
   citableDebtIds,
   fencedOutcome,
   OutcomeInvalidError,
-  parseOutcome,
+  parseOutcomeDetailed,
   readDeliveredOutcome,
 } from "../outcome.js";
 import { outcomeExampleVar } from "../outcome-example.js";
@@ -162,10 +162,10 @@ async function deliveredFindings(
   const records = state.outcome.debtClosed?.length
     ? await state.runtime.store.listRecords()
     : undefined;
-  state.advisories = narrowingAdvisories(
-    delivered.text,
-    state.launchFolder.contract,
-  );
+  state.advisories = [
+    ...(delivered.advisories ?? []),
+    ...narrowingAdvisories(delivered.text, state.launchFolder.contract),
+  ];
   return acceptanceFindings(
     state.runtime,
     records
@@ -186,10 +186,15 @@ async function deliveredFindings(
 function repairReplyOutcome(state: AgentTurnState): OutcomeSource | null {
   const fenced = fencedOutcome(state.text);
   if (fenced === null) return null;
+  const parsed = parseOutcomeDetailed(
+    fenced,
+    state.spec.outcomeSchema ?? outcomeSchema,
+  );
   return {
-    outcome: parseOutcome(fenced, state.spec.outcomeSchema ?? outcomeSchema),
+    outcome: parsed.outcome,
     source: "fenced",
     text: fenced,
+    ...(parsed.advisories.length > 0 ? { advisories: parsed.advisories } : {}),
   };
 }
 

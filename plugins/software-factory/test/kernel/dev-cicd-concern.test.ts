@@ -7,7 +7,10 @@ import { repoConfigSchema } from "../../src/kernel/config/repo-schema.js";
 import { derive } from "../../src/kernel/derive.js";
 import { DEV_PIPELINE_STEP } from "../../src/kernel/dev-cicd-types.js";
 import { next } from "../../src/kernel/next.js";
-import { parseOutcome } from "../../src/kernel/outcome.js";
+import {
+  parseOutcome,
+  parseOutcomeDetailed,
+} from "../../src/kernel/outcome.js";
 import { OUTCOME_SCHEMAS } from "../../src/kernel/outcome-schemas.js";
 import type { StepRecord } from "../../src/kernel/types.js";
 import { makeFlow, makeLimits } from "./dev-cicd-concern-helpers.js";
@@ -30,7 +33,7 @@ describe("dev CI/CD concern schemas", () => {
     ).toEqual(["bin/check-ci.sh", "bin/fix-ci.sh"]);
   });
 
-  it("validates structured cicdConcern kinds and rejects resolveCicdConcern", () => {
+  it("validates structured cicdConcern kinds and drops resolveCicdConcern with a note", () => {
     const tooSlow = parseOutcome(
       `status: done\nsummary: slowed\nconcerns: []\ncicdConcern:\n  kind: "too slow"\n  summary: CI takes 45 minutes\n`,
     );
@@ -49,18 +52,22 @@ describe("dev CI/CD concern schemas", () => {
       ),
     ).toThrow();
 
-    expect(() =>
-      parseOutcome(
-        `status: done\nsummary: arch\nconcerns: []\ndecision: continue\nresolveCicdConcern: false\n`,
-        OUTCOME_SCHEMAS.architect,
-      ),
-    ).toThrow(/resolveCicdConcern/);
-    expect(() =>
-      parseOutcome(
-        `ending:\n  ending: integrate\nsummary: rev\nconcerns: []\nverdict: approve\nresolveCicdConcern: false\n`,
-        OUTCOME_SCHEMAS.review,
-      ),
-    ).toThrow(/resolveCicdConcern/);
+    const arch = parseOutcomeDetailed(
+      `status: done\nsummary: arch\nconcerns: []\ndecision: continue\nresolveCicdConcern: false\n`,
+      OUTCOME_SCHEMAS.architect,
+    );
+    expect(arch.outcome).not.toHaveProperty("resolveCicdConcern");
+    expect(arch.advisories).toEqual([
+      "invocation schema: $.resolveCicdConcern: unexpected field",
+    ]);
+    const rev = parseOutcomeDetailed(
+      `ending:\n  ending: integrate\nsummary: rev\nconcerns: []\nverdict: approve\nresolveCicdConcern: false\n`,
+      OUTCOME_SCHEMAS.review,
+    );
+    expect(rev.outcome).not.toHaveProperty("resolveCicdConcern");
+    expect(rev.advisories).toEqual([
+      "invocation schema: $.resolveCicdConcern: unexpected field",
+    ]);
   });
 
   it("never raises a CI/CD concern from free-text summaries or concerns[]", () => {
