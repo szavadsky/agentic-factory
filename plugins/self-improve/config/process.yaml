@@ -1,4 +1,5 @@
-# Copy to .factory/process.yaml. Bind assess to a cheap run-layer alias.
+# Copy to .factory/process.yaml. Bind pre-architect-review (the shared review default) and assess to cheap run-layer aliases.
+# Review steps override the role individually: codereviewer, deliveryreviewer, statusreviewer, codebasereviewer.
 # Only assessment (also the pack preparer) and digest need the records root.
 recordsGrant: [assess, digest]
 projectType: software
@@ -10,13 +11,13 @@ architecture:
             id: codereview,
             prompt: review-code,
             role: codereviewer,
-            alias: architect,
+            alias: pre-architect-review,
           }
         - {
             id: deliveryreview,
             prompt: review-delivery,
             role: deliveryreviewer,
-            alias: architect,
+            alias: pre-architect-review,
           }
         - id: architect
         - id: planreview
@@ -33,13 +34,13 @@ architecture:
             id: codereview,
             prompt: review-code,
             role: codereviewer,
-            alias: architect,
+            alias: pre-architect-review,
           }
         - {
             id: deliveryreview,
             prompt: review-delivery,
             role: deliveryreviewer,
-            alias: architect,
+            alias: pre-architect-review,
           }
         - id: architect
         - id: planreview
@@ -55,17 +56,19 @@ architecture:
           preparesPack: true
         - id: statusreview
           prompt: status-review
-          alias: architect
+          role: statusreviewer
+          alias: pre-architect-review
           deliverable: "adversarial status review"
         - id: codebasereview
           prompt: codebase-review
-          alias: architect
+          role: codebasereviewer
+          alias: pre-architect-review
           deliverable: "adversarial codebase review"
         - {
             id: deliveryreview,
             prompt: review-delivery,
             role: deliveryreviewer,
-            alias: architect,
+            alias: pre-architect-review,
           }
         - id: architect
         - id: planreview

@@ -4,6 +4,8 @@
 # on, and the run-config alias it falls back to when run.yaml does not
 # define the role. A development implement turn retries on `implementer-b`
 # instead of repeating the model that failed.
+# Pre-architect review steps share the `pre-architect-review` default alias,
+# with per-agent role overrides for their specialist roles.
 # Step ids whose launch folders and prompts may name the kernel records root; others
 # get it withheld. The launch digest scout distils those records.
 recordsGrant: [digest]
@@ -36,7 +38,7 @@ flows:
         deliverable: verdict
       - id: review
         prompt: reviewer
-        role: codereviewer
+        role: reviewer
         alias: reviewer
         review: true
         changeRequests: 2
@@ -104,7 +106,7 @@ flows:
         unfinishedPrompt: unfinished-turn
       - id: review
         prompt: reviewer
-        role: codereviewer
+        role: reviewer
         alias: reviewer
         review: true
         changeRequests: 0
@@ -133,7 +135,7 @@ flows:
         unfinishedPrompt: unfinished-turn
       - id: review
         prompt: reviewer
-        role: codereviewer
+        role: reviewer
         alias: reviewer
         review: true
         changeRequests: 2
@@ -155,7 +157,7 @@ flows:
         unfinishedPrompt: unfinished-turn
       - id: review
         prompt: reviewer
-        role: codereviewer
+        role: reviewer
         alias: reviewer
         review: true
         changeRequests: 2
@@ -187,7 +189,7 @@ flows:
         deliverable: verdict
       - id: review
         prompt: reviewer
-        role: codereviewer
+        role: reviewer
         alias: reviewer
         review: true
         changeRequests: 2
@@ -211,7 +213,7 @@ flows:
         unfinishedPrompt: unfinished-turn
       - id: review
         prompt: reviewer
-        role: codereviewer
+        role: reviewer
         alias: reviewer
         review: true
         changeRequests: 2
@@ -293,7 +295,9 @@ boundary:
   # (a slow-tier gate or a `slow.prompt`) is configured.
   tester:
     { prompt: tester, role: tester, alias: pm, deliverable: slow-tier concerns }
-# Fresh specialist reviews feed the architect. Remove either or both for
+# Fresh specialist reviews feed the architect on the shared
+# `pre-architect-review` default alias, with `codereviewer` and
+# `deliveryreviewer` per-agent role overrides. Remove either or both for
 # self-review, or add steps that build on earlier Markdown reports.
 # Plan review is an independent second opinion before the PM derives tasks.
 architecture:
@@ -309,13 +313,13 @@ architecture:
             id: codereview,
             prompt: review-code,
             role: codereviewer,
-            alias: architect,
+            alias: pre-architect-review,
           }
         - {
             id: deliveryreview,
             prompt: review-delivery,
             role: deliveryreviewer,
-            alias: architect,
+            alias: pre-architect-review,
           }
         - id: architect
         - id: planreview

@@ -248,11 +248,12 @@ function threeConfigLayersPart9() {
     expect(configs.process.flows.spike!.steps[1]!.changeRequests).toBe(0);
     expect(configs.process.reminders).toBe(0);
     expect(configs.process.boundary.architect.alias).toBe("boss");
-    // A boundary override retargets one step; the package default fills the rest.
+    // A boundary override retargets one step; the fixture default fills the rest.
     expect(configs.process.boundary.pm).toEqual({
       prompt: "pm",
       alias: "pm",
       deliverable: "task files",
+      role: "pm",
     });
     expect(configs.run.aliases.boss!.model).toBe("big");
     expect(

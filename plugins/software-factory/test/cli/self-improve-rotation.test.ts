@@ -8,7 +8,6 @@ import { PACK_PREP_STEP } from "../../src/kernel/pack-prep.js";
 import { testPriceSource } from "../helpers/price-source.js";
 import { createTmpRepo } from "../helpers/tmp-repo.js";
 import { captured } from "./capture-helpers.js";
-import { installPlugin } from "./self-improve-install.js";
 import type { LaunchVisibility } from "./self-improve-launch.js";
 import {
   launchHarness,
@@ -55,6 +54,59 @@ function flowRotationTest(): void {
     runsRotatingFlows());
 }
 
+/** Test-owned process architecture and fixture prompts replacing the plugin. */
+function writeSelfImproveOverlay(repo: ReturnType<typeof createTmpRepo>): void {
+  const factoryDir = path.join(repo.dir, ".factory");
+  fs.mkdirSync(factoryDir, { recursive: true });
+  fs.writeFileSync(
+    path.join(factoryDir, "process.yaml"),
+    `recordsGrant: [assess, digest]
+architecture:
+  flows:
+    - when: [initial]
+      steps:
+        - { id: codereview, prompt: fixture-review-code, alias: architect }
+        - { id: deliveryreview, prompt: fixture-review-delivery, alias: architect }
+        - id: architect
+        - id: planreview
+        - id: pm
+    - when: [concerns, iteration-done, steer, relaunch]
+      parity: even
+      steps:
+        - { id: assess, prompt: fixture-assess, alias: assess, deliverable: "previous-run assessment and pack section list", preparesPack: true }
+        - { id: codereview, prompt: fixture-review-code, alias: architect }
+        - { id: deliveryreview, prompt: fixture-review-delivery, alias: architect }
+        - id: architect
+        - id: planreview
+        - id: pm
+    - when: [concerns, iteration-done, steer, relaunch]
+      parity: odd
+      steps:
+        - { id: assess, prompt: fixture-assess, alias: assess, deliverable: "previous-run assessment and pack section list", preparesPack: true }
+        - { id: statusreview, prompt: fixture-status-review, alias: architect, deliverable: "adversarial status review" }
+        - { id: codebasereview, prompt: fixture-codebase-review, alias: architect, deliverable: "adversarial codebase review" }
+        - { id: deliveryreview, prompt: fixture-review-delivery, alias: architect }
+        - id: architect
+        - id: planreview
+        - id: pm
+`,
+  );
+  const promptsDir = path.join(repo.dir, ".factory/prompts/top/initial");
+  fs.mkdirSync(promptsDir, { recursive: true });
+  for (const name of [
+    "fixture-review-code",
+    "fixture-review-delivery",
+    "fixture-assess",
+    "fixture-status-review",
+    "fixture-codebase-review",
+  ]) {
+    fs.writeFileSync(
+      path.join(promptsDir, `${name}.md`),
+      `Fixture prompt: ${name}\n\n{% comment -%}definitions{%- endcomment -%}\n\n{% comment -%}enddefinitions{%- endcomment -%}\n`,
+    );
+  }
+}
+
 /**
  * Three bounded launches: the initial consult, then one iteration of each
  * parity flow, so the scenario shows the even flow without the adversarial
@@ -71,7 +123,7 @@ async function runsRotatingFlows(): Promise<void> {
   };
   try {
     writeLaunchRepo(repo);
-    installPlugin(repo.dir);
+    writeSelfImproveOverlay(repo);
     const init = await captured(() =>
       dispatch([
         "init",

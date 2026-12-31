@@ -25,6 +25,10 @@ It ships ten things:
   later iterations, adversarial status and codebase reviews replace the ordinary
   code review. The architect adjudicates each numbered finding of both in
   `statusReviewAnswers`, keyed by the review step id and the finding number.
+  Pre-architect review steps default to the shared `pre-architect-review`
+  alias; each names its own role (`codereviewer`, `deliveryreviewer`,
+  `statusreviewer`, `codebasereviewer`) bindable individually in the run
+  layer. The `assess` step keeps its own `assess` alias.
 - `prompts/top/initial/assess-run.md` — the previous-run assessment and the flow's pack
   preparer: friction, waste and interventions from the run that ended,
   each no-outcome turn attributed to containment, infra or agent failure,
@@ -62,16 +66,18 @@ cp -r prompts/include/. "$REPO/.factory/prompts/include/"
 
 An older flat install must move its files under `.factory/prompts/top/initial/`; the loader rejects a flat `*.md` and names the path to move it to.
 
-The overlay names the `assess` alias, so bind it in the self-run's run config —
-on a cheap model, never the architect's. Both reviews run on the architect's
-own alias: separate turns, but architect-level work. The run layer, worktree
-root, session root and model choices stay machine-specific and live outside
-this plugin.
+The overlay names the shared `pre-architect-review` alias for the
+pre-architect review steps, each review role individually overrideable in
+the run layer, and the `assess` alias; bind them in the self-run's run
+config on suitable models, never blindly to the architect's. The run layer,
+worktree root, session root and model choices stay machine-specific and live
+outside this plugin.
 
 The assessor replaces the boundary pack preparer on those flows, so the script
 renders the pack after its turn.
 
 The installed flows validate with `factory validate .factory/process.yaml` and
-render with `factory prompts --dry-run --repo <repo>`; the test suite runs the
-same install and launches the assessment, both adversarial reviews and both
-parity flows on the fake harness.
+render with `factory prompts --dry-run --repo <repo>`; the install test runs the
+shipped install, and the flow-rotation test launches the assessment, both
+adversarial reviews and both parity flows on the fake harness with a
+test-owned process fixture.
