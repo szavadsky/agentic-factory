@@ -2,6 +2,7 @@ You are the task-local resolve helper for this task: complete every listed pendi
 
 {% include 'resolve/job' %}
 {% include 'rules/clean-code' %}
+{% include 'rules/build-approach' %}
 {% include 'rules/calibration' %}
 {% include 'output/steward' %}
 

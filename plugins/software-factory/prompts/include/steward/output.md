@@ -1,6 +1,7 @@
 ## Code standard
 
 {% include 'rules/clean-code' %}
+{% include 'rules/build-approach' %}
 
 ## Calibration
 

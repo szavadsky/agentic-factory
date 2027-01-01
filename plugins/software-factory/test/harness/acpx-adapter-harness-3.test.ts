@@ -224,6 +224,7 @@ function acpxHarnessPromptResultPrecedencePart3(
       const started = Date.now();
       const result = await turnOn(stub, "Say [[mode:hang]]", {
         timeouts: { responseMs: 0, noProgressMs, abortMs },
+        silenceProbe: { text: "probe text", parseMinutes: () => undefined },
       });
       const elapsed = Date.now() - started;
       // Several no-progress rounds pass silently, then the third fire ends the
@@ -252,6 +253,25 @@ function acpxHarnessPromptResultPrecedencePart3(
           .records()
           .filter((record) => record.prompt?.includes("[[mode:hang]]")),
       ).toHaveLength(1);
+    } finally {
+      stub.cleanup();
+    }
+  });
+
+  it("never steers a silent turn that carries no probe", async () => {
+    const stub = createAcpxStub({ steer: "accept" });
+    try {
+      const noProgressMs = Math.ceil(SPAWN_ALLOWANCE_MS / 2);
+      const result = await turnOn(stub, "Say [[mode:hang]]", {
+        timeouts: { responseMs: 0, noProgressMs, abortMs: 60_000 },
+      });
+      expect(result.stop).toMatchObject({
+        cause: "timeout",
+        details: expect.stringContaining("the turn carries no probe"),
+      });
+      expect(
+        stub.invocations().filter((args) => args.includes("steer")),
+      ).toHaveLength(0);
     } finally {
       stub.cleanup();
     }

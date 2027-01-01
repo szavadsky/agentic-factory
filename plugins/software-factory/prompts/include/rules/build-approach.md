@@ -1,0 +1,1 @@
+- Build approach is separate from the result: bottom-up, vertical slices, iterative. Priorities: uncertainties, edge-case layers, then tested user-visible slices.

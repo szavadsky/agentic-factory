@@ -1,6 +1,7 @@
 Implement `T` in the assigned worktree.
 
 {% include 'author/implementer/body' %}
+{% include 'rules/build-approach' %}
 {% include 'output/implementer' %}
 
 ## This turn

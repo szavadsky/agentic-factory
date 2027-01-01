@@ -117,18 +117,18 @@ function registerPlanReturnSessionPart2(): void {
       resume: false,
     });
     try {
-      const warnings: string[] = [];
-      const originalWarn = console.warn;
-      console.warn = (msg: string) => warnings.push(msg);
+      const errors: string[] = [];
+      const originalError = console.error;
+      console.error = (msg: string) => errors.push(msg);
       try {
         await runBoundary(runtime, { relaunch: false });
       } finally {
-        console.warn = originalWarn;
+        console.error = originalError;
       }
 
       expect(returnSessions).toEqual([undefined]);
-      const miss = warnings.find((warning) =>
-        warning.includes('the plan return for "plan.md"'),
+      const miss = errors.find((error) =>
+        error.includes('the plan return for "plan.md"'),
       );
       expect(miss).toContain("starts de novo");
       expect(miss).toContain('harness "fake" cannot resume a session');

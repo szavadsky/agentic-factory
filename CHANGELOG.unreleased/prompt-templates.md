@@ -1,0 +1,1 @@
+- Reviewer prompts drop author-only instructions; the silence probe text is overridable as `top/messages/silence-probe.md`.

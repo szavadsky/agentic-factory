@@ -5,7 +5,6 @@ import {
   startRunWaitMeter,
   type RunWaitMeter,
 } from "../../../core/run-budget.js";
-import { DEFAULT_SILENCE_PROBE } from "../../silence-probe.js";
 import type { TimeoutTier, TurnRequest } from "../../types.js";
 import { SilenceProbe } from "./silence.js";
 import type { PromptRunRequest } from "./types.js";
@@ -322,11 +321,7 @@ export function runTiers(
     { ...hooks, openToolCall: () => parser.openToolCallName() },
     timeouts,
     onDeadline,
-    new SilenceProbe(
-      silenceProbe ?? DEFAULT_SILENCE_PROBE,
-      steer,
-      replyBoundMs(timeouts),
-    ),
+    new SilenceProbe(silenceProbe, steer, replyBoundMs(timeouts)),
     config.answersDuringTools === true,
     request.waitsPath,
   );

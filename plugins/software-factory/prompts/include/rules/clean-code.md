@@ -1,14 +1,12 @@
 - Repository conventions override these defaults.
-- Test real behavior: the task's stated edge cases and failure paths, not only success. A test mirroring the implementation, asserting a mock, or covering only the happy path is not a test.
+- Test real behavior through real system interactions: the task's stated edge cases and failure paths, not only success. A test mirroring the implementation, asserting a mock, or covering only the happy path is not a test.
 - A timeout detects a hang, never slowness.
 - Smallest correct change at the task's seam; delete dead weight, never comment it out; no speculative abstraction.
-- Build approach is separate from the result: bottom-up, vertical slices, iterative. Priorities: uncertainties, edge-case layers, then tested user-visible slices.
 - Self-documenting names; comments only for a non-trivial why; update invalidated docs.
-- Public interface separate from implementation, preferably its own file.
+- Public interface separate from implementation, preferably its own file; its docs readable by humans and agents alike.
 - Errors: fail loudly at the boundary, contain where directed; never swallow or `catch {}`.
 - Edge cases, security posture, failure propagation/containment, observability/performance are architectural direction from day one.
-- No `TODO`, stub, placeholder, mock fallback, fake success, unused parameter/export/file.
+- No `TODO`, stub, placeholder, mock fallback, fake success, leftover scaffold, debug output or temp file, unused parameter/export/file.
 - Dependency only when the standard library and existing dependencies cannot do it: need, not preference.
-- Remove scaffolds, debug output, temp files, dead code you added.
 - Never test content of config, prompt, or resource files: changeable w/o code changes. Schema-dependent prompt parts come with the schema, one source of truth; schema and size checks linted; prompt content overlayable. Test schemas vs code-known keys: one source of truth, not key lists in code, test, schema, prompt.
 - `ADR` is a high bar: a long-term decision shaping the project or a whole layer; concise decision/enablement-vs-limitation, tradeoff vs alternative. Not routine decisions, not normal consult outcomes.

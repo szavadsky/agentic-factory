@@ -1,4 +1,5 @@
 import { describe, expect, it } from "bun:test";
+import fs from "node:fs";
 import path from "node:path";
 import { removeTreeSync } from "../../src/core/fs-retry.js";
 import { FakeHarness, fakeTurnResult } from "../../src/harness/fake/index.js";
@@ -132,6 +133,9 @@ function registerAgentTurnOutcomeDeliveryPart6(): void {
   it("takes turn timeouts from the alias, and a step may override them", async () => {
     const root = makeTmp("factory-agent-");
     const fake = new FakeHarness({ id: "fake" });
+    const overlay = path.join(root, ".factory", "prompts", "top", "messages");
+    fs.mkdirSync(overlay, { recursive: true });
+    fs.writeFileSync(path.join(overlay, "silence-probe.md"), "overlay probe\n");
     const runtime = runtimeFor(fake, root);
     await runtime.store.ensureLayout();
     const turn = async (timeouts?: {
@@ -163,7 +167,7 @@ function registerAgentTurnOutcomeDeliveryPart6(): void {
       noProgressMs: 20 * 60_000,
       abortMs: 6 * 60 * 60_000,
     });
-    expect(fake.calls[0]!.silenceProbe?.text).toContain("Silent N min");
+    expect(fake.calls[0]!.silenceProbe?.text).toBe("overlay probe");
     expect(fake.calls[0]!.silenceProbe?.parseMinutes("Silent 5")).toBe(5);
     runtime.configs.run.aliases.architect!.timeouts = {
       responseMs: 0,

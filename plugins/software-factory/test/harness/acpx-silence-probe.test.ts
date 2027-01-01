@@ -15,10 +15,7 @@ import {
   AcpxTierBounds,
   replyBoundMs,
 } from "../../src/harness/acpx/turn/tiers.js";
-import {
-  DEFAULT_SILENCE_PROBE,
-  parseSilentMinutes,
-} from "../../src/harness/silence-probe.js";
+import { parseSilentMinutes } from "../../src/harness/silence-probe.js";
 import type { SilenceProbeExchange } from "../../src/harness/silence-probe-types.js";
 import type { LiveTurn, TimeoutTier } from "../../src/harness/types.js";
 import { makeTmp } from "../helpers/tmp.js";
@@ -27,6 +24,10 @@ import { createAcpxStub } from "./acpx-stub.js";
 
 const WINDOW_MS = 40;
 const ABORT_MS = 30_000;
+const PROBE: SilenceProbeExchange = {
+  text: "probe text",
+  parseMinutes: parseSilentMinutes,
+};
 
 interface SilentRun {
   tiers: AcpxTierBounds;
@@ -82,7 +83,7 @@ function silentRun(
         run.notes.push(note ?? "");
       },
       new SilenceProbe(
-        opts.probe ?? DEFAULT_SILENCE_PROBE,
+        opts.probe ?? PROBE,
         async (text) => {
           run.asked.push(text);
           await opts.steer?.(run);
@@ -116,7 +117,7 @@ describe("silence probe", () => {
   it("asks a silent agent once and ends the turn when no reply comes", async () => {
     const run = silentRun();
     expect(await run.ended).toBe("no-progress");
-    expect(run.asked).toEqual([DEFAULT_SILENCE_PROBE.text]);
+    expect(run.asked).toEqual([PROBE.text]);
     expect(run.tiers.probeNote).toBe(
       `probe delivered, no reply within ${WINDOW_MS}ms`,
     );
@@ -348,7 +349,7 @@ describe("tier wait exclusion", () => {
 
 describe("silence probe reply bound", () => {
   it("finalizes a reply that ends in its number once the bound passes", async () => {
-    const probe = new SilenceProbe(DEFAULT_SILENCE_PROBE, async () => {}, 1);
+    const probe = new SilenceProbe(PROBE, async () => {}, 1);
     await probe.send("silence 0");
     probe.noteText("Silent 3");
     probe.noteFrame();
@@ -359,7 +360,7 @@ describe("silence probe reply bound", () => {
   });
 
   it("drops text that arrives after the reply bound", async () => {
-    const probe = new SilenceProbe(DEFAULT_SILENCE_PROBE, async () => {}, 1);
+    const probe = new SilenceProbe(PROBE, async () => {}, 1);
     await probe.send("silence 0");
     probe.noteText("Silent 3");
     probe.noteFrame();
@@ -464,6 +465,7 @@ describe("acpx steer", () => {
       const result = await harness.turn(
         request(cwd, "work [[mode:steered]] [[text:FINISHED]]", {
           timeouts: { responseMs: 600, noProgressMs: 600, abortMs: 60_000 },
+          silenceProbe: PROBE,
         }),
       );
       const probes = stub

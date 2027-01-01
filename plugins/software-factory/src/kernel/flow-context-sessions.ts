@@ -138,7 +138,7 @@ export async function followUpResume(
     if (blocker) fallback = blocker;
   }
   if (fallback !== undefined) {
-    logger.warn(
+    logger.error(
       `[factory] follow-up "${task.slug}" step "${stepId}" starts de novo: ` +
         fallback,
     );

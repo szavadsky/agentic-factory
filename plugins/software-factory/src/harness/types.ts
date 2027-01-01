@@ -275,7 +275,7 @@ export interface TurnRequest {
   /**
    * Mid-turn silence probe (FI-103): text the adapter sends when no-progress
    * fires on a probeable harness, and the lenient Silent N
-   * reply parse. Supplied by the kernel; adapters fall back to shared defaults when absent.
+   * reply parse. Supplied by the kernel; a turn without one is never probed.
    */
   silenceProbe?: SilenceProbeExchange;
   /**

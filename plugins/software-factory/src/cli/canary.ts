@@ -14,10 +14,13 @@ import { hostOs } from "../core/os/index.js";
 import { runInSandbox } from "../core/sandbox.js";
 import { stampScratchOwner } from "../core/scratch-owner.js";
 import { errorMessage } from "../core/text.js";
+import type { SilenceProbeExchange } from "../harness/silence-probe-types.js";
 import type { Harness } from "../harness/types.js";
 import { aliasTiers } from "../kernel/alias-tiers.js";
 import { loadConfigs, resolveLaunchTarget } from "../kernel/config.js";
 import type { HarnessFactoryContext } from "../kernel/launch.js";
+import { loadPrompts } from "../kernel/prompts.js";
+import { silenceProbeExchange } from "../kernel/silence-probe.js";
 import type { ConfigBundle } from "../kernel/types.js";
 import type { CliDeps, ParsedArgs } from "./dispatch/types.js";
 import { createRealHarnesses } from "./harnesses.js";
@@ -200,6 +203,7 @@ async function canaryTurn(
   kind: string,
   stage: CanaryStage,
   effort: string | undefined,
+  silenceProbe: SilenceProbeExchange,
 ): Promise<string | undefined> {
   const task = kind === "task";
   const result = await harness.turn({
@@ -208,6 +212,7 @@ async function canaryTurn(
     cwd: stage.cwd,
     prompt: task ? canaryTaskPrompt(stage) : `canary ${kind}`,
     ...(task ? { outcomePath: stage.outcomePath } : {}),
+    silenceProbe,
     timeouts: { responseMs: 0, noProgressMs: 60_000, abortMs: 300_000 },
   });
   if (result.stop.kind !== "done") {
@@ -232,10 +237,18 @@ async function canaryTurns(
   bigger: boolean,
   stage: CanaryStage,
   effort: string | undefined,
+  silenceProbe: SilenceProbeExchange,
 ): Promise<string | undefined> {
   const kinds = bigger ? [...CANARY_KINDS, "bigger"] : [...CANARY_KINDS];
   for (const kind of kinds) {
-    const reason = await canaryTurn(harness, combination, kind, stage, effort);
+    const reason = await canaryTurn(
+      harness,
+      combination,
+      kind,
+      stage,
+      effort,
+      silenceProbe,
+    );
     if (reason) return reason;
   }
   return undefined;
@@ -252,6 +265,13 @@ export async function canaryCommand(
     runConfigPath: parsed.runConfig,
   });
   const bigger = canaryBigger(parsed);
+  const silenceProbe = silenceProbeExchange(
+    loadPrompts(configs.process, target, {
+      run: configs.run,
+      repo: configs.repo,
+      runConfigPath: configs.files?.run,
+    }),
+  );
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "factory-canary-"));
   stampScratchOwner(root, hostOs());
   let sessionDir: string | undefined;
@@ -268,7 +288,7 @@ export async function canaryCommand(
     for (const effort of efforts.length > 0 ? efforts : [undefined]) {
       const probe = effort ? `${label} effort ${effort}` : label;
       const reason = await runInSandbox(configs.run.sandbox, () =>
-        canaryTurns(harness, combination, bigger, stage, effort),
+        canaryTurns(harness, combination, bigger, stage, effort, silenceProbe),
       );
       if (reason) {
         logger.error(`canary ${probe}: fail — ${reason}`);
