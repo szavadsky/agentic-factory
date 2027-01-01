@@ -186,7 +186,9 @@ async function defersQuotaStopPart1(repo: TmpRepo, goal: string) {
   expect(causeText(result.cause)).toContain(
     'alias "implementer" has no live tier',
   );
-  expect(causeText(result.cause)).toContain("fake+fake-impl resets at");
+  expect(causeText(result.cause)).toContain(
+    `fake+${runtime.configs.run.aliases.implementer!.model} resets at`,
+  );
   expect(harness.calls).toHaveLength(1);
   return { runtime };
 }

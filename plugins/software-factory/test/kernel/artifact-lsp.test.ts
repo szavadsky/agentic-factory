@@ -18,6 +18,7 @@ import {
 import { outcomeSchema } from "../../src/kernel/types.js";
 import { kernelSchemaFiles } from "../helpers/kernel-schema-files.js";
 import { testPriceSource } from "../helpers/price-source.js";
+import { generatedAliasLines } from "../helpers/run-aliases.js";
 import { makeTmp } from "../helpers/tmp.js";
 import { cleanup, makeGoal } from "./e2e-helpers.js";
 import { withKernelRoleFallbacks } from "./fake-defaults.js";
@@ -72,19 +73,7 @@ describe("launch provisioning", () => {
       onInfra: "stop",
       runYaml: [
         "aliases:",
-        "  architect: { harness: fake, model: fake-architect }",
-        "  pm: { harness: fake, model: fake-pm }",
-        "  digest: { harness: fake, model: fake-digest }",
-        "  implementer: { harness: fake, model: fake-impl }",
-        "  implementer-b: { harness: fake, model: fake-impl-b }",
-        "  researcher: { harness: fake, model: fake-research }",
-        "  reviewer: { harness: fake, model: fake-review }",
-        "  qa: { harness: fake, model: fake-qa }",
-        "  steward: { harness: fake, model: fake-steward }",
-        "  plan-checker: { harness: fake, model: fake-check }",
-        "  intent: { harness: fake, model: fake-intent }",
-        "  plan-reviewer: { harness: fake, model: fake-plan-review }",
-        "  pack-preparer: { harness: fake, model: fake-pack-prep }",
+        ...generatedAliasLines(),
         "lsp: true",
         "limits: { iterations: 1 }",
         "",
@@ -130,19 +119,7 @@ describe("launch provisioning", () => {
   it("writes a flow-declared outcome mapping before any record exists", async () => {
     const runYaml = [
       "aliases:",
-      "  architect: { harness: fake, model: fake-architect }",
-      "  pm: { harness: fake, model: fake-pm }",
-      "  digest: { harness: fake, model: fake-digest }",
-      "  implementer: { harness: fake, model: fake-impl }",
-      "  implementer-b: { harness: fake, model: fake-impl-b }",
-      "  researcher: { harness: fake, model: fake-research }",
-      "  reviewer: { harness: fake, model: fake-review }",
-      "  qa: { harness: fake, model: fake-qa }",
-      "  steward: { harness: fake, model: fake-steward }",
-      "  plan-checker: { harness: fake, model: fake-check }",
-      "  intent: { harness: fake, model: fake-intent }",
-      "  plan-reviewer: { harness: fake, model: fake-plan-review }",
-      "  pack-preparer: { harness: fake, model: fake-pack-prep }",
+      ...generatedAliasLines(),
       "lsp: true",
       "limits: { iterations: 1 }",
       "",

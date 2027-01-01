@@ -393,6 +393,7 @@ function brokenConfigFindings(root: string): string[] {
     `${run}: aliases.architect: required by boundary step "architect" but missing`,
     `${run}: aliases.digest: required by boundary step "digest" but missing`,
     `${run}: aliases.implementer: role "implementer" has no usable leg (flow "implement-review" step "implement"): harness "agent-a" binary is not executable or not on PATH; fallback alias chain forms a cycle: implementer -> implementer`,
+    `${run}: aliases.implementer-b: required by flow "implement-review" step "implement" alternates but missing`,
     `${run}: aliases.intent: required by boundary step "intent" but missing`,
     `${run}: aliases.pack-preparer: required by boundary step "packprep" but missing`,
     `${run}: aliases.plan-checker: required by boundary step "plancheck" but missing`,

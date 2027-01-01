@@ -312,9 +312,12 @@ function registerCheckerTests(): void {
     const fx = await boundaryFixture({ tasks: TWO_TASKS });
     try {
       fx.runtime.configs.run.onInfra = "stop";
-      fx.runtime.exhaustedPools.set("fake+fake-check", {
-        resetAt: Date.now() + 60 * 60_000,
-      });
+      fx.runtime.exhaustedPools.set(
+        `fake+${fx.runtime.configs.run.aliases["plan-checker"]!.model}`,
+        {
+          resetAt: Date.now() + 60 * 60_000,
+        },
+      );
       const boundary = await runBoundary(fx.runtime, { relaunch: false });
       expect(boundary.decision).toBe("continue");
       expect(boundary.stop).toBeUndefined();

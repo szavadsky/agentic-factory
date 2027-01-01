@@ -289,12 +289,13 @@ async function resumesRecordingHarnessPart2(
 ) {
   const { runtime, taskFile, records, worktree, recorded, fake, other } = scope;
   try {
+    const model = { id: runtime.configs.run.aliases.implementer!.model };
     const target = (harness: FakeHarness): TurnTarget => ({
       prompt: "implementer",
       alias: "implementer",
       harness,
-      model: { id: "fake-impl" },
-      tiers: [{ harness, model: { id: "fake-impl" } }],
+      model,
+      tiers: [{ harness, model }],
       tierOffset: 0,
     });
     const resumed = await followUpSession(

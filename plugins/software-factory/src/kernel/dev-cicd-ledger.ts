@@ -62,9 +62,11 @@ export function targetFileIdentity(
   gate: string,
   kind: CicdConcernKind,
   worktreePath: string,
+  repo?: string,
 ): GateFailureIdentity {
   return {
     gate,
+    ...(repo ? { repo } : {}),
     fingerprint: devCicdFileFingerprint(gate, kind, worktreePath),
     unstructured: false,
     label: worktreePath,
@@ -74,9 +76,11 @@ export function targetFileIdentity(
 export function concernFallbackIdentity(
   gate: string,
   concern: Pick<OpenDevCicdConcern, "kind" | "summary" | "evidence">,
+  repo?: string,
 ): GateFailureIdentity {
   return {
     gate,
+    ...(repo ? { repo } : {}),
     fingerprint: devCicdConcernFingerprint(gate, concern),
     unstructured: true,
     label: concern.summary,
@@ -139,6 +143,7 @@ export async function consultCheckReds(
   // instead of matching a partial identity the ledger may not carry.
   const unproven: GateFailureIdentity[] = incomplete.map((check) => ({
     gate: check.name,
+    ...(check.repo ? { repo: check.repo } : {}),
     fingerprint: UNIDENTIFIED_GATE_FAILURE,
     unstructured: true,
     label: UNIDENTIFIED_GATE_FAILURE,
@@ -150,6 +155,7 @@ export function customPipelineCandidates(
   gateName: string,
   concern: OpenDevCicdConcern,
   worktree: string,
+  repo: string | undefined = concern.repo,
 ): GateFailureIdentity[] {
   const named = worktreeTestFiles(
     [concern.summary, concern.evidence ?? ""],
@@ -157,10 +163,10 @@ export function customPipelineCandidates(
   );
   if (named.length > 0) {
     return named.map((file) =>
-      targetFileIdentity(gateName, concern.kind, file),
+      targetFileIdentity(gateName, concern.kind, file, repo),
     );
   }
-  return [concernFallbackIdentity(gateName, concern)];
+  return [concernFallbackIdentity(gateName, concern, repo)];
 }
 
 export function customPipelineBody(
@@ -170,6 +176,7 @@ export function customPipelineBody(
   worktree: string,
   candidateIdentities: readonly GateFailureIdentity[],
   newOrRegressed: readonly GateFailureIdentity[],
+  repo: string | undefined = concern.repo,
 ): DevPipelineBodyResult {
   const result: DevPipelineBodyResult = {
     outcome: parsed.outcome,
@@ -185,7 +192,7 @@ export function customPipelineBody(
     if (files.length > 0) {
       result.skipTests = files;
       result.routedIdentities = files.map((file) =>
-        targetFileIdentity(gateName, concern.kind, file),
+        targetFileIdentity(gateName, concern.kind, file, repo),
       );
     }
   } else if (parsed.outcome === "cannot close") {
@@ -294,6 +301,7 @@ export async function settleDevPipelineLedger(
   if (body.skipTests && body.skipTests.length > 0) {
     const repair = await openCicdRepair(runtime, {
       concernSeq: concern.concernSeq,
+      ...(concern.repo ? { repo: concern.repo } : {}),
       kind: concern.kind,
       cause: concern.summary,
       tests: body.skipTests,
@@ -318,6 +326,7 @@ export async function settleDevPipelineLedger(
   if (body.outcome === "cannot close") {
     const repair = await openCicdRepair(runtime, {
       concernSeq: concern.concernSeq,
+      ...(concern.repo ? { repo: concern.repo } : {}),
       kind: concern.kind,
       cause: concern.summary,
       evidence,
@@ -402,8 +411,10 @@ export async function runDeclaredTestsGate(
   const named = namedTestFiles(concern, worktree);
   const preIdentities: GateFailureIdentity[] =
     named.length > 0
-      ? named.map((file) => targetFileIdentity(gateName, concern.kind, file))
-      : [concernFallbackIdentity(gateName, concern)];
+      ? named.map((file) =>
+          targetFileIdentity(gateName, concern.kind, file, concern.repo),
+        )
+      : [concernFallbackIdentity(gateName, concern, concern.repo)];
   const newPre = await consultIdentities(
     runtime,
     preIdentities,

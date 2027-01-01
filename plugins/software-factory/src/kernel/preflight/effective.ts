@@ -1,22 +1,23 @@
 /**
  * The roles the effective config actually needs, and the static (no-probe)
  * usability of each needed alias's legs. A step turned off by config needs
- * nothing; aliases named only by alternates, escalations or follow-ups are
- * secondary and never refuse a launch alone.
+ * nothing; aliases referenced only by alternates, escalations or follow-ups
+ * are active references for completeness but secondary for leg probes, so a
+ * dead leg behind them warns rather than refusing alone.
  */
 import type { Finding } from "../findings.js";
 import { resolveRoleAlias } from "../role-alias.js";
-import {
-  BOUNDARY_STEPS,
-  BUILTIN_INGESTION_IDS,
-  type AliasConfig,
-  type BuiltinIngestionId,
-  type ConfigBundle,
-  type FlowStep,
-  type ProcessConfig,
-  type SlowFastMode,
-} from "../types.js";
 import type {
+  AliasConfig,
+  ConfigBundle,
+  FlowStep,
+  ProcessConfig,
+  SlowFastMode,
+} from "../types.js";
+import { aliasReferences } from "./alias-references.js";
+import type {
+  AliasReference,
+  AliasReferenceKind,
   AliasStaticLegs,
   EffectiveFlow,
   StaticRoleResult,
@@ -73,86 +74,47 @@ function activeTaskFlows(
   return names;
 }
 
-type NoteAlias = (alias: string | undefined, ref: string) => void;
+const FLOW_KINDS: ReadonlySet<AliasReferenceKind> = new Set([
+  "flow-step",
+  "flow-step-alternates",
+  "flow-step-escalation",
+  "flow-step-follow-up",
+  "flow-settler",
+]);
 
-function noteBoundary(
+const SECONDARY_KINDS: ReadonlySet<AliasReferenceKind> = new Set([
+  "flow-step-alternates",
+  "flow-step-escalation",
+  "flow-step-follow-up",
+]);
+
+/** Whether one merged-config reference can run in this launch. */
+function referenceActive(
+  reference: AliasReference,
   configs: ConfigBundle,
   slowFastMode: SlowFastMode | undefined,
-  note: NoteAlias,
-): void {
-  for (const step of BOUNDARY_STEPS) {
-    if (step === "tester" && !testerRuns(configs, slowFastMode)) continue;
-    if (step === "packprep" && !packprepRuns(configs.process)) continue;
-    const spec = configs.process.boundary[step];
-    note(
-      resolveRoleAlias(spec, configs.run.aliases) ?? spec.alias,
-      `boundary step "${step}"`,
-    );
-  }
-}
-
-function noteArchitecture(
-  process: ProcessConfig,
-  aliases: ConfigBundle["run"]["aliases"],
-  note: NoteAlias,
-): void {
-  for (const alias of process.architecture.reviewers) {
-    note(alias, "architecture reviewer");
-  }
-  for (const flow of process.architecture.flows ?? []) {
-    for (const step of flow.steps) {
-      note(
-        resolveRoleAlias(step, aliases),
-        `architecture flow step "${step.id}"`,
-      );
+  flows: ReadonlySet<string>,
+): boolean {
+  if (reference.boundaryStep !== undefined) {
+    if (reference.boundaryStep === "tester") {
+      return testerRuns(configs, slowFastMode);
     }
-  }
-}
-
-function notePm(
-  process: ProcessConfig,
-  aliases: ConfigBundle["run"]["aliases"],
-  note: NoteAlias,
-): void {
-  for (const step of process.pm?.steps ?? []) {
-    note(resolveRoleAlias(step, aliases), `pm flow step "${step.id}"`);
-  }
-}
-
-function noteTaskFlows(
-  process: ProcessConfig,
-  aliases: ConfigBundle["run"]["aliases"],
-  note: NoteAlias,
-  taskFlows?: ReadonlySet<string>,
-): void {
-  const flows = activeTaskFlows(process, taskFlows);
-  for (const [name, flow] of Object.entries(process.flows)) {
-    if (!flows.has(name)) continue;
-    for (const step of flow.steps) {
-      note(resolveRoleAlias(step, aliases), `flow "${name}" step "${step.id}"`);
+    if (reference.boundaryStep === "packprep") {
+      return packprepRuns(configs.process);
     }
+    return true;
   }
-}
-
-function noteIngestion(
-  process: ProcessConfig,
-  aliases: ConfigBundle["run"]["aliases"],
-  note: NoteAlias,
-): void {
-  for (const step of process.ingestion ?? []) {
-    if (BUILTIN_INGESTION_IDS.includes(step.id as BuiltinIngestionId)) continue;
-    note(
-      resolveRoleAlias(step, aliases) ?? "pm",
-      `ingestion step "${step.id}"`,
-    );
+  if (FLOW_KINDS.has(reference.kind)) {
+    return reference.flow !== undefined && flows.has(reference.flow);
   }
+  return true;
 }
 
 /**
- * The roles the effective config needs: primary aliases of active boundary,
- * architecture, PM, task-flow and ingestion steps, including flows named by
- * live task files. Alternates, escalations and follow-ups are excluded, as are
- * steps switched off by config.
+ * The roles the effective config needs: resolved aliases of active boundary,
+ * architecture, PM, task-flow and ingestion references, including flows named
+ * by live task files and each active flow's stopped-task-settler alias.
+ * Alternates, escalations and follow-ups are active refs but secondary roles.
  */
 export function effectiveFlow(
   configs: ConfigBundle,
@@ -162,15 +124,18 @@ export function effectiveFlow(
   const { process, run } = configs;
   const needed = new Map<string, string>();
   const activeRefs = new Set<string>();
-  const note: NoteAlias = (alias, ref) => {
-    activeRefs.add(ref);
-    if (alias !== undefined && !needed.has(alias)) needed.set(alias, ref);
-  };
-  noteBoundary(configs, slowFastMode, note);
-  noteArchitecture(process, run.aliases, note);
-  notePm(process, run.aliases, note);
-  noteTaskFlows(process, run.aliases, note, taskFlows);
-  noteIngestion(process, run.aliases, note);
+  const flows = activeTaskFlows(process, taskFlows);
+  for (const reference of aliasReferences(process, run.aliases)) {
+    if (!referenceActive(reference, configs, slowFastMode, flows)) continue;
+    activeRefs.add(reference.ref);
+    if (
+      reference.alias !== undefined &&
+      !SECONDARY_KINDS.has(reference.kind) &&
+      !needed.has(reference.alias)
+    ) {
+      needed.set(reference.alias, reference.ref);
+    }
+  }
   return {
     needed,
     activeRefs,

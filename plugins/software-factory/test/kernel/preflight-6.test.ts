@@ -105,12 +105,12 @@ function registerPreFlightPart46(): void {
 
 function ghostRun(): string {
   return RUN_HEAD_NO_HIGHEST.replace(
-    "architect: { harness: fake, model: arch, effort: max }",
+    "architect: { harness: fake, model: architect, effort: max }",
     "architect: { harness: fake, model: arch-ghost, effort: max, fallbacks: [{ harness: other, model: other-ghost }] }",
   )
     .replace(
-      "implementer: { harness: fake, model: impl }",
-      "implementer: { harness: fake, model: impl, fallbacks: [{ model: impl-ghost }] }",
+      "implementer: { harness: fake, model: implementer }",
+      "implementer: { harness: fake, model: implementer, fallbacks: [{ model: impl-ghost }] }",
     )
     .replace(
       "limits:",
@@ -197,8 +197,8 @@ function registerPreFlightPart48(): void {
   it("warns about a fallback from the live probe of the fallback's own harness", async () => {
     const f = await preflightFixture(
       RUN_HEAD_NO_HIGHEST.replace(
-        "implementer: { harness: fake, model: impl }",
-        "implementer: { harness: fake, model: impl, fallbacks: [{ harness: probing, model: far }] }",
+        "implementer: { harness: fake, model: implementer }",
+        "implementer: { harness: fake, model: implementer, fallbacks: [{ harness: probing, model: far }] }",
       ),
     );
     try {
@@ -225,7 +225,7 @@ function registerPreFlightPart48(): void {
 function registerPreFlightPart49(): void {
   it("warns instead of refusing before dispatch when an alternate leg's model is unlisted", async () => {
     const run = `${RUN_HEAD_NO_HIGHEST.replace(
-      "implementer-b: { harness: fake, model: impl-b }",
+      "implementer-b: { harness: fake, model: implementer-b }",
       "implementer-b: { harness: fake, model: alt-ghost }",
     )}worktreeRoot: WORKTREE_ROOT
 sessions: { dir: SESSIONS_DIR, retention: short }
@@ -263,8 +263,8 @@ sessions: { dir: SESSIONS_DIR, retention: short }
 /** A run config whose implementer owns pool "pool" and carries one fallback tier. */
 function poolRun(tier: string): string {
   return RUN_HEAD_NO_HIGHEST.replace(
-    "implementer: { harness: fake, model: impl }",
-    `implementer: { harness: fake, model: impl, subscription: pool, fallbacks: [${tier}] }`,
+    "implementer: { harness: fake, model: implementer }",
+    `implementer: { harness: fake, model: implementer, subscription: pool, fallbacks: [${tier}] }`,
   );
 }
 
@@ -349,7 +349,9 @@ function registerFallbackPoolRefusal(): void {
 
 function registerFallbackPoolEdges(): void {
   it("keeps an unchanged fallback on the alias subscription", async () => {
-    const f = await preflightFixture(poolRun("{ model: impl, effort: high }"));
+    const f = await preflightFixture(
+      poolRun("{ model: implementer, effort: high }"),
+    );
     try {
       await expect(preflight(f.input)).resolves.toBeDefined();
     } finally {
@@ -360,8 +362,8 @@ function registerFallbackPoolEdges(): void {
   it("does not demand a pool where no alias subscription exists to inherit", async () => {
     const f = await preflightFixture(
       RUN_HEAD_NO_HIGHEST.replace(
-        "implementer: { harness: fake, model: impl }",
-        "implementer: { harness: fake, model: impl, fallbacks: [{ model: near, effort: high }] }",
+        "implementer: { harness: fake, model: implementer }",
+        "implementer: { harness: fake, model: implementer, fallbacks: [{ model: near, effort: high }] }",
       ),
     );
     try {
@@ -374,8 +376,8 @@ function registerFallbackPoolEdges(): void {
   it("warns about sharesPool when the alias names no subscription", async () => {
     const f = await preflightFixture(
       RUN_HEAD_NO_HIGHEST.replace(
-        "implementer: { harness: fake, model: impl }",
-        "implementer: { harness: fake, model: impl, fallbacks: [{ model: near, sharesPool: true }] }",
+        "implementer: { harness: fake, model: implementer }",
+        "implementer: { harness: fake, model: implementer, fallbacks: [{ model: near, sharesPool: true }] }",
       ),
     );
     try {

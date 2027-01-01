@@ -12,12 +12,17 @@ import {
   resolveGoalPaths,
 } from "../../src/kernel/config.js";
 import { resolveTurn } from "../../src/kernel/flow-context.js";
-import { type PreflightInput, preflight } from "../../src/kernel/preflight.js";
+import {
+  PreflightError,
+  type PreflightInput,
+  preflight,
+} from "../../src/kernel/preflight.js";
 import { matchPrice, type PriceTable } from "../../src/kernel/pricing.js";
 import { createFolderStore } from "../../src/kernel/store.js";
 import type { KernelRuntime } from "../../src/kernel/types.js";
 import { createAcpxStub } from "../harness/acpx-stub.js";
 import type { AcpxStub } from "../harness/acpx-stub-types.js";
+import { requiredAliasNames, testProcess } from "../helpers/run-aliases.js";
 import { makeTmp } from "../helpers/tmp.js";
 import { createTmpRepo, type TmpRepo } from "../helpers/tmp-repo.js";
 
@@ -25,21 +30,7 @@ const FIXTURE_DIR = path.resolve(import.meta.dir, "../fixtures/run-configs");
 const REPO_YAML =
   "baseBranch: main\nartifactRoot: .factory/artifacts\nsetup: []\ngates: []\n";
 /** The roles every fixture must carry. */
-const REQUIRED_ROLES = [
-  "architect",
-  "digest",
-  "implementer",
-  "implementer-b",
-  "intent",
-  "pack-preparer",
-  "plan-checker",
-  "plan-reviewer",
-  "pm",
-  "qa",
-  "researcher",
-  "reviewer",
-  "steward",
-];
+const REQUIRED_ROLES = requiredAliasNames(testProcess());
 
 /** Live values the acpx stub reports: the factory must accept them as given. */
 const STUB_MODELS = [
@@ -265,14 +256,23 @@ async function expectMissingAliasRefused(): Promise<void> {
   const f = await fixtureRuntime("overlay.yaml", dir);
   try {
     expect(f.configs.run.aliases["implementer-b"]).toBeUndefined();
-    // The overlay loaded: a surviving alias proves the warning is the drop.
+    // The overlay loaded: a surviving alias proves the block is the drop.
     expect(f.configs.run.aliases.implementer).toBeDefined();
-    const result = await preflight(f.input);
-    const finding = (result.findingWarnings ?? []).find(
+    let thrown: unknown;
+    try {
+      await preflight(f.input);
+    } catch (error) {
+      thrown = error;
+    }
+    expect(thrown).toBeInstanceOf(PreflightError);
+    const finding = ((thrown as PreflightError).findings ?? []).find(
       (entry) => entry.key === "aliases.implementer-b",
     );
-    expect(finding?.message).toContain("required by");
-    expect(finding?.scope).toBe("warning");
+    expect(finding).toBeDefined();
+    expect(finding?.scope).toBe("blocking");
+    expect(finding?.message).toBe(
+      'required by flow "implement-review" step "implement" alternates but missing',
+    );
   } finally {
     cleanup(f);
     removeTreeSync(dir);
@@ -320,7 +320,7 @@ describe("fake run-config fixtures", () => {
   }
 
   it(
-    "warns about a variant that drops an alternate alias",
+    "refuses a variant that drops an alternate alias",
     expectMissingAliasRefused,
   );
 

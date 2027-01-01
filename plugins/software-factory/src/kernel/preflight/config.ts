@@ -35,7 +35,11 @@ import {
   trivialFollowUpFindings,
 } from "./checks.js";
 import { effectiveFlow } from "./effective.js";
-import { requiredAliases, roleAliasFindings } from "./required-aliases.js";
+import {
+  requiredAliasFindings,
+  roleAliasFindings,
+} from "./alias-references.js";
+export { requiredAliasFindings };
 import { writableRoot } from "./writable.js";
 import { acpxOptionFindings } from "./acpx-options.js";
 
@@ -90,27 +94,6 @@ function rootFinding(
       ...(problemScope ? { scope: problemScope } : {}),
     });
   }
-}
-
-/** Aliases the process config names but the run config lacks; only active-mode needs block. */
-function requiredAliasFindings(
-  process: ProcessConfig,
-  aliases: Record<string, AliasConfig>,
-  file: string,
-  needed: ReadonlySet<string>,
-): Finding[] {
-  const findings: Finding[] = [];
-  for (const [alias, ref] of requiredAliases(process, aliases)) {
-    if (!aliases[alias]) {
-      findings.push({
-        file,
-        key: `aliases.${alias}`,
-        message: `required by ${ref} but missing`,
-        scope: needed.has(alias) ? "blocking" : "warning",
-      });
-    }
-  }
-  return findings;
 }
 
 /** Task types must name a configured flow and a kernel outcome schema. */
@@ -389,7 +372,7 @@ export async function configFindings(
       configs.process,
       configs.run.aliases,
       files.run,
-      new Set(effective.needed.keys()),
+      effective.activeRefs,
     ),
   );
   findings.push(

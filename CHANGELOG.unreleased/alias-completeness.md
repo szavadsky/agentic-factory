@@ -1,0 +1,1 @@
+- Alias completeness now covers every merged process reference — boundary, architecture, PM, task flows, ingestion, alternates, escalations, follow-ups and stopped-task-settler aliases — and config reloads reject a dropped required alias.

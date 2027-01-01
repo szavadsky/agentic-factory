@@ -8,10 +8,20 @@ import fs from "node:fs";
 import { logger } from "../core/logger.js";
 import { writeTextSync } from "../core/atomic-write.js";
 import { makeCause } from "./cause.js";
-import { loadConfigs, repoTarget, toLimits } from "./config.js";
+import {
+  configFilePaths,
+  loadConfigs,
+  repoTarget,
+  toLimits,
+} from "./config.js";
 import { configContentHashes } from "./config/hash.js";
 import { ConfigError } from "./config/load.js";
 import { packageRoot } from "./config/repo-schema.js";
+import { effectiveFlow } from "./preflight/effective.js";
+import {
+  requiredAliasFindings,
+  roleAliasFindings,
+} from "./preflight/alias-references.js";
 import { loadPrompts } from "./prompts.js";
 import { scriptMeta } from "./record.js";
 import { carrySemaphoresAcrossReload } from "./semaphores.js";
@@ -194,6 +204,23 @@ function changedLayerHashes(
 function reloadNow(runtime: KernelRuntime): SemaphoreMaximaSnapshot {
   const target = reloadTarget(runtime);
   const configs = reloadBundle(runtime, target);
+  const files = configs.files ?? configFilePaths(target);
+  const effective = effectiveFlow(configs);
+  const aliasFindings = [
+    ...requiredAliasFindings(
+      configs.process,
+      configs.run.aliases,
+      files.run,
+      effective.activeRefs,
+    ),
+    ...roleAliasFindings(
+      configs.process,
+      configs.run.aliases,
+      files.run,
+      effective.activeRefs,
+    ),
+  ].filter((finding) => finding.scope === "blocking");
+  if (aliasFindings.length > 0) throw new ConfigError(aliasFindings);
   // Load prompts before carrying/swapping any runtime state: if a prompt
   // edit is unloadable, the throw must leave the running configs/limits/
   // prompts untouched so the caller's unloadable handling keeps the old

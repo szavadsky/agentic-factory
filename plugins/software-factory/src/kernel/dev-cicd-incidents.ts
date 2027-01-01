@@ -200,6 +200,8 @@ function applyRaise(
   if (pending) {
     if (!dispositionLandedBefore(pending.repeatOf, rec.seq, landedAt)) {
       pending.raises.push(rec.seq);
+      if (pending.repo === undefined && rec.repo !== undefined)
+        pending.repo = rec.repo;
       return;
     }
     // The repair landed while this repeat was pending: a later raise is a
@@ -214,6 +216,7 @@ function applyRaise(
     concernSeq: rec.seq,
     slug: rec.slug!,
     step: rec.step,
+    ...(rec.repo ? { repo: rec.repo } : {}),
     kind: raised.kind,
     summary: raised.summary,
     ...(raised.evidence ? { evidence: raised.evidence } : {}),
@@ -229,6 +232,7 @@ function toConcern(inc: Incident): OpenDevCicdConcern {
     concernSeq: inc.concernSeq,
     slug: inc.slug,
     step: inc.step,
+    ...(inc.repo ? { repo: inc.repo } : {}),
     kind: inc.kind,
     summary: inc.summary,
     ...(inc.evidence ? { evidence: inc.evidence } : {}),

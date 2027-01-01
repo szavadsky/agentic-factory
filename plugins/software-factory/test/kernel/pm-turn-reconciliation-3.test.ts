@@ -16,6 +16,7 @@ import {
 } from "./e2e-helpers.js";
 import { withKernelRoleFallbacks } from "./fake-defaults.js";
 import { cause } from "./helpers.js";
+import { generatedAliasLines } from "../helpers/run-aliases.js";
 import { promptWithFolder } from "./launch-folder-helpers.js";
 import { pmLadderSetup, pmSetup } from "./pm-reconciliation-helpers.js";
 import { outcome } from "./test-env.js";
@@ -149,20 +150,12 @@ function registerPMTurnReconciliationPart11(): void {
     const goal = makeGoal({
       runYaml: [
         "aliases:",
-        "  architect: { harness: fake, model: fake-architect }",
-        "  pm: { harness: fake, model: fake-pm, escalateTo: escalation }",
+        ...generatedAliasLines().map((line) =>
+          line.startsWith("  pm:")
+            ? "  pm: { harness: fake, model: fake-pm, escalateTo: escalation }"
+            : line,
+        ),
         "  escalation: { harness: fake, model: fake-escalated }",
-        "  digest: { harness: fake, model: fake-digest }",
-        "  implementer: { harness: fake, model: fake-impl }",
-        "  implementer-b: { harness: fake, model: fake-impl-b }",
-        "  researcher: { harness: fake, model: fake-research }",
-        "  reviewer: { harness: fake, model: fake-review }",
-        "  qa: { harness: fake, model: fake-qa }",
-        "  steward: { harness: fake, model: fake-steward }",
-        "  plan-checker: { harness: fake, model: fake-check }",
-        "  intent: { harness: fake, model: fake-intent }",
-        "  plan-reviewer: { harness: fake, model: fake-plan-review }",
-        "  pack-preparer: { harness: fake, model: fake-pack-prep }",
         "limits: { iterations: 1 }",
         "",
       ].join("\n"),
@@ -181,21 +174,13 @@ function registerPMTurnReconciliationPart12(): void {
     const goal = makeGoal({
       runYaml: [
         "aliases:",
-        "  architect: { harness: fake, model: fake-architect }",
-        "  pm: { harness: fake, model: fake-pm, escalateTo: escalation }",
+        ...generatedAliasLines().map((line) =>
+          line.startsWith("  pm:")
+            ? "  pm: { harness: fake, model: fake-pm, escalateTo: escalation }"
+            : line,
+        ),
         "  escalation: { harness: fake, model: fake-escalated, escalateTo: deeper }",
         "  deeper: { harness: fake, model: fake-deeper }",
-        "  digest: { harness: fake, model: fake-digest }",
-        "  implementer: { harness: fake, model: fake-impl }",
-        "  implementer-b: { harness: fake, model: fake-impl-b }",
-        "  researcher: { harness: fake, model: fake-research }",
-        "  reviewer: { harness: fake, model: fake-review }",
-        "  qa: { harness: fake, model: fake-qa }",
-        "  steward: { harness: fake, model: fake-steward }",
-        "  plan-checker: { harness: fake, model: fake-check }",
-        "  intent: { harness: fake, model: fake-intent }",
-        "  plan-reviewer: { harness: fake, model: fake-plan-review }",
-        "  pack-preparer: { harness: fake, model: fake-pack-prep }",
         "limits: { iterations: 1 }",
         "",
       ].join("\n"),

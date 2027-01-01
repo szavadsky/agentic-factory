@@ -38,6 +38,7 @@ flows:
       - id: resolve
         prompt: resolve
         alias: steward
+    stopped-task-settler: { alias: reviewer, changeRequests: 2 }
   spike:
     steps:
       - id: implement
@@ -60,6 +61,7 @@ flows:
         schema: implement
         alternates: [implementer, reviewer]
         unfinishedPrompt: unfinished-turn
+    stopped-task-settler: { alias: reviewer, changeRequests: 2 }
   poc:
     steps:
       - id: implement

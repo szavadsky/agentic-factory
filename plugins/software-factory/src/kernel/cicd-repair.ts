@@ -9,10 +9,16 @@
 import fs from "node:fs";
 import path from "node:path";
 import {
+  failureKeys,
+  persistedFailureKeys,
   readRepairIndex,
+  sameFailureKeys,
+  updateRepairEntry,
+  withPersistedFailureKeys,
   withRepairIndexLock,
   writeRepairIndex,
 } from "./cicd-repair-index.js";
+import { seedRepairIndex } from "./cicd-repair-seed.js";
 import {
   addSkip,
   clearSkipsOf,
@@ -113,22 +119,6 @@ function renderBody(
     .replace("{{skip_path}}", skipListPath(runtime.store.goalDir));
 }
 
-function failureKeys(failures: readonly CicdRepairFailure[]): string[] {
-  const keys = new Set<string>();
-  for (const failure of failures) {
-    const repoPrefix = `${failure.repo ? `${failure.repo}\u0000` : ""}`;
-    if (failure.test !== undefined && failure.test.length > 0) {
-      keys.add(`${repoPrefix}${failure.gate}\u0000test\u0000${failure.test}`);
-    }
-    if (failure.fingerprint !== undefined && failure.fingerprint.length > 0) {
-      keys.add(
-        `${repoPrefix}${failure.gate}\u0000fingerprint\u0000${failure.fingerprint}`,
-      );
-    }
-  }
-  return [...keys];
-}
-
 function gateForRequest(
   runtime: KernelRuntime,
   request: OpenCicdRepairRequest,
@@ -149,6 +139,7 @@ function fallbackFailures(
   if (tests.length > 0) {
     return tests.map((test) => ({
       gate,
+      ...(request.repo ? { repo: request.repo } : {}),
       test,
       fingerprint: devCicdFileFingerprint(gate, request.kind, test),
     }));
@@ -157,6 +148,7 @@ function fallbackFailures(
   return [
     {
       gate,
+      ...(request.repo ? { repo: request.repo } : {}),
       fingerprint: devCicdConcernFingerprint(gate, {
         kind: request.kind,
         summary: request.cause,
@@ -192,69 +184,71 @@ function findRepairEntry(
   );
 }
 
-function updateRepairEntry(
-  index: CicdRepairIndex,
-  repairSlug: string,
-  keys: readonly string[],
-  source: string,
-): boolean {
-  let changed = false;
-  const wanted = new Set(keys);
-  for (const entry of index.repairs) {
-    if (entry.repairSlug === repairSlug) continue;
-    const kept = entry.keys.filter((key) => !wanted.has(key));
-    if (kept.length !== entry.keys.length) {
-      entry.keys = kept;
-      changed = true;
+function skipRepoGroups(
+  request: OpenCicdRepairRequest,
+  failures: readonly CicdRepairFailure[],
+  tests: readonly string[],
+): Array<{ repo?: string; tests: string[] }> {
+  const failureRepos = new Set(
+    failures.flatMap((failure) => (failure.repo ? [failure.repo] : [])),
+  );
+  const soleFailureRepo =
+    failureRepos.size === 1 ? [...failureRepos][0] : undefined;
+  const groupsByRepo = new Map<string | undefined, string[]>();
+  for (const test of tests) {
+    const matchedRepos = new Set(
+      failures.flatMap((failure) =>
+        failure.test === test && failure.repo ? [failure.repo] : [],
+      ),
+    );
+    const repos =
+      matchedRepos.size > 0
+        ? [...matchedRepos]
+        : [request.repo ?? soleFailureRepo];
+    for (const repo of repos) {
+      const group = groupsByRepo.get(repo);
+      if (group) {
+        group.push(test);
+      } else {
+        groupsByRepo.set(repo, [test]);
+      }
     }
   }
-  const beforeCount = index.repairs.length;
-  index.repairs = index.repairs.filter(
-    (entry) => entry.repairSlug === repairSlug || entry.keys.length > 0,
+  return [...groupsByRepo.entries()].map(([repo, groupTests]) =>
+    repo ? { repo, tests: groupTests } : { tests: groupTests },
   );
-  if (index.repairs.length !== beforeCount) changed = true;
-  let target = index.repairs.find((entry) => entry.repairSlug === repairSlug);
-  if (!target) {
-    target = { repairSlug, keys: [], sources: [] };
-    index.repairs.push(target);
-    changed = true;
-  }
-  for (const key of keys) {
-    if (target.keys.includes(key)) continue;
-    target.keys.push(key);
-    changed = true;
-  }
-  if (!target.sources.includes(source)) {
-    target.sources.push(source);
-    changed = true;
-  }
-  return changed;
 }
 
 async function recordSkips(
   runtime: KernelRuntime,
   request: OpenCicdRepairRequest,
   slug: string,
+  failures: readonly CicdRepairFailure[],
   state: ReturnType<typeof derive>,
 ): Promise<void> {
   const skipTests = request.skipTests ?? [];
   if (skipTests.length === 0) return;
-  await addSkip(
-    runtime.store,
-    {
-      tests: [...skipTests],
-      cause: request.cause,
-      concernSeq: request.concernSeq,
-      repairSlug: slug,
-      ...(request.repo ? { repo: request.repo } : {}),
-    },
-    {
-      isOwnerClosed: (owner) => {
-        const status = state.tasks[owner]?.status;
-        return status === undefined || CLOSED.has(status);
+  for (const group of skipRepoGroups(request, failures, skipTests)) {
+    await addSkip(
+      runtime.store,
+      {
+        tests: [...group.tests],
+        cause: request.cause,
+        concernSeq: request.concernSeq,
+        repairSlug: slug,
+        ...(group.repo ? { repo: group.repo } : {}),
+        ...(state.tasks[slug]?.status === "merged"
+          ? { requestedAfterMerge: true }
+          : {}),
       },
-    },
-  );
+      {
+        isOwnerClosed: (owner) => {
+          const status = state.tasks[owner]?.status;
+          return status === undefined || CLOSED.has(status);
+        },
+      },
+    );
+  }
 }
 
 function hasEvidence(evidence: CicdRepairEvidence | undefined): boolean {
@@ -297,6 +291,7 @@ async function writeRepairTask(
   slug: string,
   tests: readonly string[],
   source: string,
+  keys: readonly string[],
 ): Promise<void> {
   await runtime.store.tasks.write(
     {
@@ -309,10 +304,40 @@ async function writeRepairTask(
       relatedIntentSlugs: [],
       revision: 0,
       source,
-      body: renderBody(runtime, tests, request.cause, request.evidence ?? {}),
+      body: withPersistedFailureKeys(
+        renderBody(runtime, tests, request.cause, request.evidence ?? {}),
+        keys,
+      ),
     },
     { writer: KERNEL_TASK_WRITER },
   );
+}
+
+async function updateExistingRepairTask(
+  runtime: KernelRuntime,
+  task: TaskFile,
+  state: ReturnType<typeof derive>,
+  slug: string,
+  source: string,
+  request: OpenCicdRepairRequest,
+  keys: readonly string[],
+): Promise<void> {
+  let next = task;
+  if (!CLOSED.has(state.tasks[slug]?.status)) {
+    const withEvidence = withAdditionalEvidence(task, runtime, source, request);
+    if (withEvidence) next = withEvidence;
+  }
+  if (!sameFailureKeys(persistedFailureKeys(next.body), keys)) {
+    next = {
+      ...next,
+      body: withPersistedFailureKeys(next.body, keys),
+    };
+  }
+  if (next !== task) {
+    await runtime.store.tasks.write(next, {
+      writer: KERNEL_TASK_WRITER,
+    });
+  }
 }
 
 async function openRepair(
@@ -320,11 +345,8 @@ async function openRepair(
   request: OpenCicdRepairRequest,
 ): Promise<string> {
   const tasks = await runtime.store.listTasks();
-  const state = deriveForRuntime(
-    runtime,
-    tasks,
-    await runtime.store.listRecords(),
-  );
+  const records = await runtime.store.listRecords();
+  const state = deriveForRuntime(runtime, tasks, records);
   const tests = request.tests ?? request.skipTests ?? [];
   const failures =
     request.failures && request.failures.length > 0
@@ -333,30 +355,35 @@ async function openRepair(
   const keys = failureKeys(failures);
   const source = request.source ?? `cicd-concern ${request.concernSeq}`;
   const index = await readRepairIndex(runtime.store);
+  const seeded = await seedRepairIndex(runtime, index, tasks, records, state);
   const tasksBySlug = new Map(tasks.map((task) => [task.slug, task]));
   const existing = findRepairEntry(index, tasksBySlug, keys, state);
   let slug: string;
   let changed: boolean;
   if (existing && !FAILED.has(state.tasks[existing.repairSlug]?.status)) {
     slug = existing.repairSlug;
-    const task = tasksBySlug.get(slug);
-    if (task && !CLOSED.has(state.tasks[slug]?.status)) {
-      const next = withAdditionalEvidence(task, runtime, source, request);
-      if (next) {
-        await runtime.store.tasks.write(next, {
-          writer: KERNEL_TASK_WRITER,
-        });
-      }
-      await recordSkips(runtime, request, slug, state);
-    }
+    await recordSkips(runtime, request, slug, failures, state);
     changed = updateRepairEntry(index, slug, keys, source);
+    const entry = index.repairs.find((e) => e.repairSlug === slug);
+    const task = tasksBySlug.get(slug);
+    if (entry && task) {
+      await updateExistingRepairTask(
+        runtime,
+        task,
+        state,
+        slug,
+        source,
+        request,
+        entry.keys,
+      );
+    }
   } else {
     slug = newRepairSlug(tasks);
-    await recordSkips(runtime, request, slug, state);
-    await writeRepairTask(runtime, request, slug, tests, source);
+    await recordSkips(runtime, request, slug, failures, state);
+    await writeRepairTask(runtime, request, slug, tests, source, keys);
     changed = updateRepairEntry(index, slug, keys, source);
   }
-  if (changed) await writeRepairIndex(runtime.store, index);
+  if (changed || seeded) await writeRepairIndex(runtime.store, index);
   return slug;
 }
 
@@ -390,18 +417,21 @@ export async function skipAndOpenRepair(
     tests.length > 0
       ? tests.map((test) => ({
           gate,
+          ...(concern.repo ? { repo: concern.repo } : {}),
           test,
           fingerprint: devCicdFileFingerprint(gate, concern.kind, test),
         }))
       : [
           {
             gate,
+            ...(concern.repo ? { repo: concern.repo } : {}),
             fingerprint: devCicdConcernFingerprint(gate, concern),
           },
         ];
   return openCicdRepair(runtime, {
     concernSeq: concern.concernSeq,
     kind: concern.kind,
+    ...(concern.repo ? { repo: concern.repo } : {}),
     cause,
     tests,
     skipTests: tests,

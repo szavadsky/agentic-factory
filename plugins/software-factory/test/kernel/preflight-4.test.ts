@@ -98,8 +98,8 @@ function registerPreFlightPart30(): void {
   it("names the missing acpx binary for an acpx alias", async () => {
     const f = await preflightFixture(
       RUN_HEAD_NO_HIGHEST.replace(
-        "implementer: { harness: fake, model: impl }",
-        "implementer: { harness: agent-a, model: impl }",
+        "implementer: { harness: fake, model: implementer }",
+        "implementer: { harness: agent-a, model: implementer }",
       ),
     );
     try {
@@ -134,8 +134,8 @@ function registerPreFlightPart31(): void {
     expect(fs.existsSync(configured)).toBe(false);
     const f = await preflightFixture(
       RUN_HEAD_NO_HIGHEST.replace(
-        "implementer: { harness: fake, model: impl }",
-        "implementer: { harness: agent-c, model: impl }",
+        "implementer: { harness: fake, model: implementer }",
+        "implementer: { harness: agent-c, model: implementer }",
       ).replace(
         "limits:",
         `harnesses:\n  agent-c:\n    binary: ${configured}\n    acpx: { agent: "agent-c acp", raw: true }\n    compaction: { enabled: false, reason: test harness has no compact command }\nlimits:`,
@@ -168,8 +168,8 @@ function registerPreFlightPart32(): void {
     expect(fs.existsSync(missing)).toBe(false);
     const f = await preflightFixture(
       RUN_HEAD_NO_HIGHEST.replace(
-        "implementer: { harness: fake, model: impl }",
-        "implementer: { harness: agent-c, model: impl }",
+        "implementer: { harness: fake, model: implementer }",
+        "implementer: { harness: agent-c, model: implementer }",
       ).replace(
         "limits:",
         `harnesses:\n  agent-c:\n    binary: ${process.execPath}\n    acpx: { agent: "agent-c acp", raw: true }\n    compaction: { enabled: false, reason: test harness has no compact command }\nlimits:`,

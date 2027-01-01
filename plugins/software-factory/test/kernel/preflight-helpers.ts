@@ -11,25 +11,19 @@ import {
   preflight,
 } from "../../src/kernel/preflight.js";
 import { createFolderStore } from "../../src/kernel/store.js";
+import { requiredAliasNames, testProcess } from "../helpers/run-aliases.js";
 import { createTmpRepo, type TmpRepo } from "../helpers/tmp-repo.js";
 
 /** A run config head whose architect effort the fake probe lists. */
-export const RUN_HEAD_NO_HIGHEST = `aliases:
-  architect: { harness: fake, model: arch, effort: max }
-  pm: { harness: fake, model: pm }
-  digest: { harness: fake, model: digest }
-  implementer: { harness: fake, model: impl }
-  implementer-b: { harness: fake, model: impl-b }
-  researcher: { harness: fake, model: research }
-  reviewer: { harness: fake, model: rev }
-  qa: { harness: fake, model: qa }
-  steward: { harness: fake, model: steward }
-  plan-checker: { harness: fake, model: check }
-  intent: { harness: fake, model: intent }
-  plan-reviewer: { harness: fake, model: plan-review }
-  pack-preparer: { harness: fake, model: pack-prep }
-limits: { iterations: 1 }
-`;
+export const RUN_HEAD_NO_HIGHEST = [
+  "aliases:",
+  ...requiredAliasNames(testProcess()).map(
+    (alias) =>
+      `  ${alias}: { harness: fake, model: ${alias}${alias === "architect" ? ", effort: max" : ""} }`,
+  ),
+  "limits: { iterations: 1 }",
+  "",
+].join("\n");
 
 export interface PreflightFixture {
   repo: TmpRepo;
@@ -41,11 +35,11 @@ export interface PreflightFixture {
 /** Architect and implementer on different harnesses. */
 export const SPLIT_HARNESSES =
   RUN_HEAD_NO_HIGHEST.replace(
-    "architect: { harness: fake, model: arch, effort: max }",
-    "architect: { harness: agent-x, model: arch }",
+    "architect: { harness: fake, model: architect, effort: max }",
+    "architect: { harness: agent-x, model: architect }",
   ).replace(
-    "implementer: { harness: fake, model: impl }",
-    "implementer: { harness: worker, model: impl }",
+    "implementer: { harness: fake, model: implementer }",
+    "implementer: { harness: worker, model: implementer }",
   ) + "harnesses:\n  worker:\n    acpx: { agent: worker }\n";
 
 /** The harnesses behind `SPLIT_HARNESSES`, with the worker effort ladder given. */

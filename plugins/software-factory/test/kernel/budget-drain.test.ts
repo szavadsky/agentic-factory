@@ -264,8 +264,18 @@ function registerIterationUSDBrakePart3(): void {
       repo: {
         limits: { iterationUsd: 1 },
         priceTable: {
-          "fake-impl": { input: 1, cachedInput: 0, output: 0, reasoning: 0 },
-          "fake-review": { input: 1, cachedInput: 0, output: 0, reasoning: 0 },
+          "fake-implementer": {
+            input: 1,
+            cachedInput: 0,
+            output: 0,
+            reasoning: 0,
+          },
+          "fake-reviewer": {
+            input: 1,
+            cachedInput: 0,
+            output: 0,
+            reasoning: 0,
+          },
         },
       },
       tasks: [task("a", { scope: ["a.txt"] }), task("b", { scope: ["b.txt"] })],

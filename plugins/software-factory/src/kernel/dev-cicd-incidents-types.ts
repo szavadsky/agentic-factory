@@ -24,6 +24,7 @@ export interface Incident {
   concernSeq: number;
   slug: string;
   step: string;
+  repo?: string;
   kind: CicdConcernKind;
   summary: string;
   evidence?: string;

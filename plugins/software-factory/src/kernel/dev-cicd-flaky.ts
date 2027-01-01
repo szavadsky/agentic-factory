@@ -165,7 +165,11 @@ export async function recoverCicdConcern(
     .filter((target) => !target.runnerPath.startsWith(".."));
 
   if (targets.length === 0) {
-    const preIdentity = concernFallbackIdentity(gateName, concern);
+    const preIdentity = concernFallbackIdentity(
+      gateName,
+      concern,
+      concern.repo,
+    );
     if (!(await consultSingleIdentity(runtime, preIdentity, opts.iteration))) {
       return LEDGER_DEDUPED_RECOVERY;
     }
@@ -178,6 +182,7 @@ export async function recoverCicdConcern(
         gateName,
         concern.kind,
         target.worktreePath,
+        concern.repo,
       );
       return [id.fingerprint, { target, id }] as const;
     }),
@@ -203,7 +208,13 @@ export async function recoverCicdConcern(
     if ("error" in confirmation) return confirmation;
     results.push(confirmation);
   }
-  return summarizeTargets(concern.kind, results, boundMs, gateName);
+  return summarizeTargets(
+    concern.kind,
+    results,
+    boundMs,
+    gateName,
+    concern.repo,
+  );
 }
 
 async function runFullSuite(
@@ -280,9 +291,10 @@ function summarizeTargets(
   results: readonly TargetConfirmation[],
   boundMs: number,
   gateName: string,
+  repo?: string,
 ): ConcernRecovery {
   const idOf = (r: TargetConfirmation) =>
-    targetFileIdentity(gateName, kind, r.target.worktreePath);
+    targetFileIdentity(gateName, kind, r.target.worktreePath, repo);
   const confirmed = results.filter((r) => r.confirmed);
   const unconfirmed = results.filter((r) => !r.confirmed);
   if (confirmed.length > 0) {

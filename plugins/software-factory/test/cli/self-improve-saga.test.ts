@@ -22,6 +22,7 @@ import { loadProcessConfig } from "../../src/kernel/config.js";
 import { parseDeliveryStatus } from "../../src/kernel/delivery-status.js";
 import type { StepRecord } from "../../src/kernel/types.js";
 import { testPriceSource } from "../helpers/price-source.js";
+import { generatedAliasLines, testProcess } from "../helpers/run-aliases.js";
 import { createTmpRepo, type TmpRepo } from "../helpers/tmp-repo.js";
 import { pmScopeOf } from "../kernel/e2e-helpers.js";
 import { scriptKernelRoleFallbacks } from "../kernel/fake-defaults.js";
@@ -97,22 +98,6 @@ function layerSlugs(
  * the launch injects the fake under the same id.
  */
 function proofRunYaml(dir: string): string {
-  const aliases = [
-    "architect",
-    "assess",
-    "pm",
-    "digest",
-    "intent",
-    "implementer",
-    "implementer-b",
-    "researcher",
-    "reviewer",
-    "qa",
-    "steward",
-    "plan-checker",
-    "plan-reviewer",
-    "pack-preparer",
-  ];
   return [
     "harnesses:",
     "  fake:",
@@ -121,9 +106,9 @@ function proofRunYaml(dir: string): string {
     "      raw: true\n      compact: true",
     "    compaction: { enabled: true }",
     "aliases:",
-    ...aliases.map(
-      (alias) => `  ${alias}: { harness: fake, model: fake-${alias} }`,
-    ),
+    ...generatedAliasLines(testProcess(), "fake", (name) => `fake-${name}`, [
+      "  assess: { harness: fake, model: fake-assess }",
+    ]),
     "semaphores: [{ name: overall, max: 1 }]",
     "limits: { iterations: 1, overallSemaphore: overall }",
     `worktreeRoot: ${JSON.stringify(path.join(dir, "wt"))}`,

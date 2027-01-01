@@ -14,7 +14,7 @@ import { baseStepSchema } from "./step-schema-base.js";
 
 const ingestionClassSchema = z.enum(["trivial", "task", "bigger"]);
 
-/** One ingestion step: a built-in id binds to kernel code, a custom id needs a prompt. */
+/** One ingestion step: a built-in id binds to kernel code, a custom id needs a prompt and an alias. */
 export const ingestionStepSchema = baseStepSchema
   .extend({
     deliverable: z.string().min(1).optional(),
@@ -50,6 +50,13 @@ export const ingestionStepSchema = baseStepSchema
         code: z.ZodIssueCode.custom,
         message: `unknown ingestion step "${step.id}" needs a prompt`,
         path: ["prompt"],
+      });
+    }
+    if (step.alias === undefined && step.role === undefined) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        message: `unknown ingestion step "${step.id}" needs an alias or role`,
+        path: ["alias"],
       });
     }
   });

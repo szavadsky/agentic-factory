@@ -31,7 +31,6 @@ const TEST_FILE = "test/kernel/widget.test.ts";
 
 describe("CI/CD unblock turn: skip list and one repair task", () => {
   const reposToClean: ReturnType<typeof setupFlowRepo>["repo"][] = [];
-
   afterEach(() => {
     while (reposToClean.length > 0) cleanupFlowRepo(reposToClean.pop()!);
   });
@@ -230,10 +229,64 @@ describe("CI/CD unblock turn: skip list and one repair task", () => {
       "a flakes again",
     );
     expect(afterMerge).toBe(first);
+    expect(readSkips(restarted.store.goalDir)).toEqual([
+      {
+        tests: ["b.test.ts"],
+        cause: "b flakes",
+        concernSeq: 2,
+        repairSlug: second,
+      },
+      {
+        tests: ["a.test.ts"],
+        cause: "a flakes again",
+        concernSeq: 4,
+        repairSlug: first,
+        requestedAfterMerge: true,
+      },
+    ]);
     const repairs = (await restarted.store.listTasks()).filter(
       (t) => t.type === CICD_REPAIR_TYPE,
     );
     expect(repairs.map((t) => t.slug)).toEqual([first, second]);
+  });
+
+  it("reuses a repair task that predates the index", async () => {
+    const { runtime } = await flakyScenario();
+    await writeTask(runtime, {
+      ...task("cicd-repair-1"),
+      title: "Repair the tests the CI/CD unblock turn skipped (flaky)",
+      type: CICD_REPAIR_TYPE,
+      source: "cicd-concern 1",
+      body: `- \`${TEST_FILE}\`\n\nCause: flaky\n`,
+    });
+    const concern = (concernSeq: number): OpenDevCicdConcern => ({
+      concernSeq,
+      slug: "dev-1",
+      step: "implement",
+      kind: "flaky",
+      summary: "flaky",
+    });
+
+    const slug = await skipAndOpenRepair(
+      runtime,
+      concern(2),
+      [TEST_FILE],
+      "flaky",
+    );
+    expect(slug).toBe("cicd-repair-1");
+    const repairs = (await runtime.store.listTasks()).filter(
+      (t) => t.type === CICD_REPAIR_TYPE,
+    );
+    expect(repairs).toHaveLength(1);
+    expect(repairs[0]!.slug).toBe("cicd-repair-1");
+    expect(readSkips(runtime.store.goalDir)).toEqual([
+      {
+        tests: [TEST_FILE],
+        cause: "flaky",
+        concernSeq: 2,
+        repairSlug: "cicd-repair-1",
+      },
+    ]);
   });
 
   it("a repair that parks keeps its skip entries as orphans for the escalation handoff", async () => {

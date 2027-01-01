@@ -170,6 +170,68 @@ describe("config reload at target preparation", () => {
     }
   });
 
+  it("rejects a reload that drops a required alias, keeping the running config", async () => {
+    const { repo, goal } = setupFlowRepo();
+    try {
+      const runtime = await makeRuntime(repo, goal, {
+        fake: new FakeHarness({ id: "fake" }),
+      });
+      const runFile = path.join(repo.dir, ".factory/run.yaml");
+      const data = yaml.parse(fs.readFileSync(runFile, "utf8")) as {
+        aliases: Record<string, unknown>;
+      };
+      delete data.aliases["implementer-b"];
+      repo.writeFile(".factory/run.yaml", yaml.stringify(data));
+      expect(reloadConfigsIfChanged(runtime)).toBe(false);
+      expect(runtime.configs.run.aliases["implementer-b"]).toBeDefined();
+      const outbox = await outboxMessages(runtime);
+      expect(outbox).toHaveLength(1);
+      expect(outbox[0]).toContain("aliases.implementer-b");
+      expect(outbox[0]).toContain(
+        'flow "implement-review" step "implement" alternates',
+      );
+      expect(outbox[0]).toContain("keeping running config");
+    } finally {
+      cleanupFlowRepo(repo);
+    }
+  });
+
+  it("rejects a reload that drops a flow's stopped-task-settler alias", async () => {
+    const { repo, goal } = setupFlowRepo();
+    try {
+      const runtime = await makeRuntime(repo, goal, {
+        fake: new FakeHarness({ id: "fake" }),
+      });
+      repo.writeFile(
+        ".factory/process.yaml",
+        yaml.stringify({
+          flows: {
+            "implement-review": {
+              "stopped-task-settler": {
+                changeRequests: 2,
+                alias: "stopped-task-settler",
+              },
+            },
+          },
+        }),
+      );
+      expect(reloadConfigsIfChanged(runtime)).toBe(false);
+      expect(
+        runtime.configs.process.flows["implement-review"]?.[
+          "stopped-task-settler"
+        ]?.alias,
+      ).toBeUndefined();
+      const outbox = await outboxMessages(runtime);
+      expect(outbox).toHaveLength(1);
+      expect(outbox[0]).toContain("aliases.stopped-task-settler");
+      expect(outbox[0]).toContain(
+        'flow "implement-review" stopped-task-settler',
+      );
+    } finally {
+      cleanupFlowRepo(repo);
+    }
+  });
+
   it("sends one outbox message per unloadable episode on both reload paths and reloads a loadable edit", async () => {
     const { repo, goal } = setupFlowRepo();
     try {

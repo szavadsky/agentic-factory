@@ -51,7 +51,7 @@ export async function addSkip(
   entry: CicdSkipEntry,
   opts?: { isOwnerClosed?: (ownerSlug: string) => boolean },
 ): Promise<void> {
-  const skipKey = (repo: string | undefined, test: string) =>
+  const skipKey = (repo: string | undefined, test: string): string =>
     `${repo ?? ""}\u0000${test}`;
   let entries = readSkips(store.goalDir);
   let reclaimed = false;
@@ -90,13 +90,18 @@ export async function addSkip(
   await writeSkips(store, [...entries, { ...entry, tests }]);
 }
 
-/** Empties every entry the repair task owns; returns whether anything was cleared. */
+/**
+ * Empties every entry the repair task owns, except entries requested after
+ * the owner merged — those stay. Returns whether anything was cleared.
+ */
 export async function clearSkipsOf(
   store: ArtifactStore,
   repairSlug: string,
 ): Promise<boolean> {
   const entries = readSkips(store.goalDir);
-  const kept = entries.filter((entry) => entry.repairSlug !== repairSlug);
+  const kept = entries.filter(
+    (entry) => !(entry.repairSlug === repairSlug && !entry.requestedAfterMerge),
+  );
   if (kept.length === entries.length) return false;
   await writeSkips(store, kept);
   return true;

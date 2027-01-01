@@ -12,6 +12,7 @@ import { runGoal } from "../../src/kernel/launch.js";
 import { prepareLaunch } from "../../src/kernel/launch-setup.js";
 import { PreflightError } from "../../src/kernel/preflight.js";
 import { testPriceSource } from "../helpers/price-source.js";
+import { generatedAliases, testProcess } from "../helpers/run-aliases.js";
 import { makeTmp } from "../helpers/tmp.js";
 import {
   cleanup,
@@ -191,21 +192,7 @@ describe("sandboxed run wraps every child of the launch", () => {
           paths.recordsRoot,
         ];
         writeRunConfig(goal, {
-          aliases: {
-            architect: { harness: "worker", model: "fake/m1" },
-            pm: { harness: "worker", model: "fake/m1" },
-            implementer: { harness: "worker", model: "fake/m1" },
-            "implementer-b": { harness: "worker", model: "fake/m1" },
-            researcher: { harness: "worker", model: "fake/m1" },
-            reviewer: { harness: "worker", model: "fake/m1" },
-            qa: { harness: "worker", model: "fake/m1" },
-            steward: { harness: "worker", model: "fake/m1" },
-            "plan-checker": { harness: "worker", model: "fake/m1" },
-            intent: { harness: "worker", model: "fake/m1" },
-            "plan-reviewer": { harness: "worker", model: "fake/m1" },
-            "pack-preparer": { harness: "worker", model: "fake/m1" },
-            digest: { harness: "worker", model: "fake/m1" },
-          },
+          aliases: generatedAliases(testProcess(), "worker", () => "fake/m1"),
           harnesses: {
             worker: {
               acpx: { agent: "worker" },

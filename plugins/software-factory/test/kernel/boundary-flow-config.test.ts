@@ -174,7 +174,7 @@ function configOnlyStepRoleTest(): void {
       const assess = scope.harness.calls.find(
         (call) => fakeTurnIdentity(call).step === "assess",
       );
-      expect(assess?.model.id).toBe("fake-review");
+      expect(assess?.model.id).toBe("fake-reviewer");
     } finally {
       cleanupFlowRepo(scope.repo);
     }

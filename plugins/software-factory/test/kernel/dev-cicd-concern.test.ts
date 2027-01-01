@@ -113,6 +113,7 @@ describe("dev CI/CD concern pure state", () => {
         cause: cause("empty-diff: parked prev"),
       }),
       rec(2, {
+        repo: "r1",
         slug: "dev-1",
         step: "implement",
         outcome: outcome({
@@ -130,6 +131,7 @@ describe("dev CI/CD concern pure state", () => {
     const raised = derive(tasks, records, flows);
     expect(raised.cicdConcern).toEqual({
       concernSeq: 2,
+      repo: "r1",
       slug: "dev-1",
       step: "implement",
       kind: "failing",

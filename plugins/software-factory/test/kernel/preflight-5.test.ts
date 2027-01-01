@@ -21,8 +21,8 @@ function registerPreFlightPart36(): void {
   it("warns about a fallback that names no alias", async () => {
     const f = await preflightFixture(
       RUN_HEAD_NO_HIGHEST.replace(
-        "implementer: { harness: fake, model: impl }",
-        "implementer: { harness: fake, model: impl, fallbacks: [{ alias: ghost }] }",
+        "implementer: { harness: fake, model: implementer }",
+        "implementer: { harness: fake, model: implementer, fallbacks: [{ alias: ghost }] }",
       ),
     );
     try {
@@ -43,8 +43,8 @@ function registerPreFlightPart36(): void {
   it("warns about a fallback that names its own alias", async () => {
     const f = await preflightFixture(
       RUN_HEAD_NO_HIGHEST.replace(
-        "implementer: { harness: fake, model: impl }",
-        "implementer: { harness: fake, model: impl, fallbacks: [{ alias: implementer }] }",
+        "implementer: { harness: fake, model: implementer }",
+        "implementer: { harness: fake, model: implementer, fallbacks: [{ alias: implementer }] }",
       ),
     );
     try {
@@ -65,11 +65,11 @@ function registerPreFlightPart37(): void {
   it("warns about a mutual fallback alias cycle", async () => {
     const f = await preflightFixture(
       RUN_HEAD_NO_HIGHEST.replace(
-        "implementer: { harness: fake, model: impl }",
-        "implementer: { harness: fake, model: impl, fallbacks: [{ alias: reviewer }] }",
+        "implementer: { harness: fake, model: implementer }",
+        "implementer: { harness: fake, model: implementer, fallbacks: [{ alias: reviewer }] }",
       ).replace(
-        "reviewer: { harness: fake, model: rev }",
-        "reviewer: { harness: fake, model: rev, fallbacks: [{ alias: implementer }] }",
+        "reviewer: { harness: fake, model: reviewer }",
+        "reviewer: { harness: fake, model: reviewer, fallbacks: [{ alias: implementer }] }",
       ),
     );
     try {
@@ -135,11 +135,11 @@ function registerPreFlightPart39(): void {
   it("accepts a fallback that reuses another alias's ladder", async () => {
     const f = await preflightFixture(
       RUN_HEAD_NO_HIGHEST.replace(
-        "implementer: { harness: fake, model: impl }",
-        "implementer: { harness: fake, model: impl, fallbacks: [{ alias: reviewer }] }",
+        "implementer: { harness: fake, model: implementer }",
+        "implementer: { harness: fake, model: implementer, fallbacks: [{ alias: reviewer }] }",
       ).replace(
-        "reviewer: { harness: fake, model: rev }",
-        "reviewer: { harness: fake, model: rev, effort: max }",
+        "reviewer: { harness: fake, model: reviewer }",
+        "reviewer: { harness: fake, model: reviewer, effort: max }",
       ),
     );
     try {

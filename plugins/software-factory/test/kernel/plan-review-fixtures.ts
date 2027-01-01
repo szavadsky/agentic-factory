@@ -2,6 +2,7 @@ import type { FakeHarness } from "../../src/harness/fake/index.js";
 import { PLAN_REVIEW_STEP } from "../../src/kernel/plan-review.js";
 import type { Outcome, PlanReviewOutcome } from "../../src/kernel/types.js";
 import type { TmpRepo } from "../helpers/tmp-repo.js";
+import { generatedAliases } from "../helpers/run-aliases.js";
 import { whenTurn } from "./s2-helpers.js";
 import { outcome } from "./test-env.js";
 
@@ -49,6 +50,7 @@ export const FINDINGS: PlanReviewOutcome = {
 };
 
 export const ALIASES = {
+  ...generatedAliases(),
   architect: { harness: "fake", model: "fake-architect" },
   pm: { harness: "fake", model: "fake-pm" },
   implementer: { harness: "fake", model: "fake-impl" },

@@ -30,6 +30,7 @@ import type {
   TaskFile,
 } from "../../src/kernel/types.js";
 import { prepareIntegrationCheckout } from "../../src/kernel/worktree.js";
+import { generatedAliases } from "../helpers/run-aliases.js";
 import { createTmpRepo, type TmpRepo } from "../helpers/tmp-repo.js";
 import { scriptKernelRoleFallbacks } from "./fake-defaults.js";
 import { whenTurn } from "./helpers.js";
@@ -135,21 +136,8 @@ export function scriptPackPreparer(
 }
 
 /** The full boundary and flow vocabulary every direct-runtime fixture wires. */
-export const DEFAULT_ALIASES: NonNullable<FlowRepoOptions["aliases"]> = {
-  architect: { harness: "fake", model: "fake-architect" },
-  pm: { harness: "fake", model: "fake-pm" },
-  digest: { harness: "fake", model: "fake-digest" },
-  implementer: { harness: "fake", model: "fake-impl" },
-  "implementer-b": { harness: "fake", model: "fake-impl-b" },
-  researcher: { harness: "fake", model: "fake-research" },
-  reviewer: { harness: "fake", model: "fake-review" },
-  qa: { harness: "fake", model: "fake-qa" },
-  steward: { harness: "fake", model: "fake-steward" },
-  "plan-checker": { harness: "fake", model: "fake-check" },
-  intent: { harness: "fake", model: "fake-intent" },
-  "plan-reviewer": { harness: "fake", model: "fake-plan-review" },
-  "pack-preparer": { harness: "fake", model: "fake-pack-prep" },
-};
+export const DEFAULT_ALIASES: NonNullable<FlowRepoOptions["aliases"]> =
+  generatedAliases();
 
 /** The records root a goal resolves to under the test repository config. */
 function recordsDirOf(repo: TmpRepo, goal: string): string {

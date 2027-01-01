@@ -215,7 +215,8 @@ architecture field without restating the rest. Every step that runs an agent
 turn may name a `role`: the per-agent alias an operator rebinds in run.yaml
 (`aliases.<role>`); when run.yaml does not define the role, the step runs on
 its declared default `alias`. A role with no default and no run.yaml entry
-fails pre-flight. Script steps (`checks`), built-in flow steps, and prompt-only
+fails pre-flight. A custom ingestion step needs its prompt and an alias or
+role like a flow step. Script steps (`checks`), built-in flow steps, and prompt-only
 specs (`planReview`, `planReturn`, `subarchitect`) take no `role`: nothing
 resolves one there.
 
@@ -311,7 +312,8 @@ hierarchy:
   both `approve` and `changes` calls, and its last call refuses `changes`
   (approve with debt concerns or reject); the `stopped-task-settler` config is not a step in the sequence.
   `stopped-task-settler.alias`, when set, runs the settler turn on that alias instead of
-  borrowing the review step's role and alias.
+  borrowing the review step's role and alias, or the flow's first configured
+  agent step when the flow has no review step.
 - `nogit: true` marks work whose product may live outside git: a spike type
   finishes without a committed report and never merges; a development type
   finishes with its report when it commits nothing and merges when it does. The
@@ -825,7 +827,9 @@ Everything else is a warning listed in the launch log, the pre-flight record and
 `factory status`, and the launch proceeds: unknown config keys are ignored
 with a warning, dead legs behind a live one warn, unused aliases and dead
 alternates or escalations warn, uncertain probe errors and timeouts warn,
-missing optional tools warn, and a step switched off by config needs nothing. A gate minimum that is only currently unavailable, a `sessions.dir`/`records.dir` root finding, same-repo artifacts with a multi-repo backend, an unconfigured task type and an unused legacy flow's roles warn too.
+missing optional tools warn, and a step switched off by config needs nothing. A gate minimum that is only currently unavailable, a `sessions.dir`/`records.dir` root finding, same-repo artifacts with a multi-repo backend, an unconfigured task type and an unused legacy flow's roles warn too. A missing
+required alias or unresolved role in an active flow blocks, while an inactive
+flow's warns.
 Effort and model alias checks feed the leg verdicts: `effort` must be a level
 the harness probe reports for that model (a model that reports no effort
 negotiates none, so a configured level makes that leg unusable while an absent
@@ -850,9 +854,12 @@ no process is spawned, no model list is probed, no pool is called. It loads
 the three layers exactly as a launch would and reports, naming the owning
 file and key:
 
-- every alias the process layer requires (boundary steps, architecture
-  reviewers, flow steps, alternates, different-model follow-ups) that the run
-  layer does not define;
+- every alias the process layer requires (boundary entries, architecture
+  reviewers and steps, PM and task-flow steps, non-built-in ingestion steps,
+  alternates, escalations, different-model follow-ups, and each flow's
+  stopped-task-settler alias) that the run layer does not define; a missing
+  active reference blocks, an inactive flow's warns; a role with neither a
+  run entry nor a declared default fails;
 - every task type that names a flow or a kernel outcome schema the process
   layer does not define, and every follow-up declared on the trivial flow,
   which never follows up;
@@ -882,7 +889,7 @@ file and key:
 - a `worktreeRoot` inside the repository or not writable (blocking), and
   `sessions.dir`/`records.dir` root findings (warnings).
 
-Blocking findings are those that leave a needed role with no usable leg (including a malformed acpx option shape on a harness a needed alias uses) or a needed file unreadable; the remaining non-model findings (unknown acpx option keys and problems on entries no needed alias uses included) print as warnings and do not fail the command.
+Blocking findings are those that leave a needed role with no usable leg (including a malformed acpx option shape on a harness a needed alias uses) or a needed file unreadable, or a missing required alias or role reference in an active flow; the remaining non-model findings (unknown acpx option keys and problems on entries no needed alias uses included) print as warnings and do not fail the command.
 
 A scratch run file outside a repo is checked against the process defaults and
 an optional `--repo` fallback; a file inside a repo is checked against that

@@ -15,6 +15,7 @@ import {
   storeOf,
   writePlan,
 } from "./e2e-helpers.js";
+import { generatedAliasLines } from "../helpers/run-aliases.js";
 import { workCalls } from "./fake-defaults.js";
 import { causeText } from "./helpers.js";
 import {
@@ -39,19 +40,11 @@ Nothing to dispatch yet; the plan is the architect's.
 function crossHarnessArchitectRun(architectHarness: string): string {
   return [
     "aliases:",
-    `  architect: { harness: ${architectHarness}, model: fake-architect }`,
-    "  pm: { harness: fake, model: fake-pm }",
-    "  digest: { harness: fake, model: fake-digest }",
-    "  intent: { harness: fake, model: fake-intent }",
-    "  implementer: { harness: fake, model: fake-impl }",
-    "  implementer-b: { harness: fake, model: fake-impl-b }",
-    "  researcher: { harness: fake, model: fake-research }",
-    "  reviewer: { harness: fake, model: fake-review }",
-    "  qa: { harness: fake, model: fake-qa }",
-    "  steward: { harness: fake, model: fake-steward }",
-    "  plan-checker: { harness: fake, model: fake-check }",
-    "  plan-reviewer: { harness: fake, model: fake-plan-review }",
-    "  pack-preparer: { harness: fake, model: fake-pack-prep }",
+    ...generatedAliasLines().map((line) =>
+      line.trimStart().startsWith("architect:")
+        ? `  architect: { harness: ${architectHarness}, model: fake-architect }`
+        : line,
+    ),
     "portability:",
     "  - { from: fake, to: other }",
     "limits: { iterations: 1 }",
