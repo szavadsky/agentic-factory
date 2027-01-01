@@ -187,6 +187,8 @@ boundary:
       deliverable: "plan verdict",
     }
   pm: { prompt: pm, alias: pm, role: pm, deliverable: "task files" }
+  report:
+    { prompt: report, alias: pm, role: report, deliverable: "status report" }
   steward:
     {
       prompt: steward,

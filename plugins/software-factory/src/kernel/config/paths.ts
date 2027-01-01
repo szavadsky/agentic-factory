@@ -22,7 +22,7 @@ import {
   DEFAULT_PARK_AMENDS,
   DEFAULT_RESUME_REPAIR_TURNS,
   type limitsSchema,
-} from "./run-schema.js";
+} from "./limits-schema.js";
 
 function fromRoot(root: string, value: string): string {
   return path.resolve(root, expandHome(value));

@@ -99,6 +99,7 @@ export const TEST_BOUNDARY: Record<BoundaryStep, TurnSpec> = {
     deliverable: "plan verdict",
   },
   pm: { prompt: "pm", alias: "pm", deliverable: "task files" },
+  report: { prompt: "report", alias: "pm", deliverable: "status report" },
   steward: {
     prompt: "steward",
     alias: "steward",

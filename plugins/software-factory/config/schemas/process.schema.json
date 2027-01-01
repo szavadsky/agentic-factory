@@ -585,6 +585,40 @@
           ],
           "additionalProperties": false
         },
+        "report": {
+          "type": "object",
+          "properties": {
+            "prompt": {
+              "type": "string",
+              "minLength": 1
+            },
+            "alias": {
+              "type": "string",
+              "minLength": 1
+            },
+            "role": {
+              "type": "string",
+              "minLength": 1
+            },
+            "repairPrompt": {
+              "type": "string",
+              "minLength": 1
+            },
+            "unfinishedPrompt": {
+              "type": "string",
+              "minLength": 1
+            },
+            "deliverable": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          "required": [
+            "prompt",
+            "alias"
+          ],
+          "additionalProperties": false
+        },
         "steward": {
           "type": "object",
           "properties": {

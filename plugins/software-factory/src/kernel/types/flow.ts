@@ -65,6 +65,7 @@ export const BOUNDARY_STEPS = [
   "packprep",
   "plancheck",
   "pm",
+  "report",
   "steward",
   "tester",
 ] as const;

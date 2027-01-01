@@ -518,6 +518,7 @@
         "test/kernel/sessions.test.ts",
         "test/kernel/shakedown.test.ts",
         "test/kernel/since.test.ts",
+        "test/kernel/periodic-reports.test.ts",
         "test/kernel/status-cost-split.test.ts",
         "test/kernel/status-json-fresh.test.ts",
         "test/kernel/status-origins.test.ts",

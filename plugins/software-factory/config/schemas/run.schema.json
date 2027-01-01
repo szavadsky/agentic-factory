@@ -1676,6 +1676,54 @@
           "type": "null"
         }
       ]
+    },
+    "reports": {
+      "anyOf": [
+        {
+          "type": "object",
+          "properties": {
+            "everyMinutes": {
+              "anyOf": [
+                {
+                  "default": 30,
+                  "type": "number",
+                  "exclusiveMinimum": 0
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "troubleMinutes": {
+              "anyOf": [
+                {
+                  "default": 5,
+                  "type": "number",
+                  "exclusiveMinimum": 0
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "agentEveryMinutes": {
+              "anyOf": [
+                {
+                  "type": "number",
+                  "exclusiveMinimum": 0
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          },
+          "additionalProperties": false
+        },
+        {
+          "type": "null"
+        }
+      ]
     }
   },
   "additionalProperties": false

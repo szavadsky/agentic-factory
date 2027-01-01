@@ -197,6 +197,7 @@ const KERNEL_STEP_SCHEMAS: Readonly<
   plancheck: planCheckerOutcomeSchema,
   planreview: planReviewStepOutcomeSchema,
   digest: generalOutcomeSchema,
+  report: generalOutcomeSchema,
   front: generalOutcomeSchema,
   intent: generalOutcomeSchema,
   packprep: packPreparerOutcomeSchema,

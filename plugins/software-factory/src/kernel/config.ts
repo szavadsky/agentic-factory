@@ -9,11 +9,11 @@ export { gitBackEndByName } from "./config/git-backend.js";
 export { architectureSchema } from "./config/flow-schema.js";
 export { pmSchema } from "./config/pm-schema.js";
 export {
-  DEFAULT_PARK_AMENDS,
   processConfigSchema,
   processOverrideSchema,
   runConfigSchema,
 } from "./config/run-schema.js";
+export { DEFAULT_PARK_AMENDS } from "./config/limits-schema.js";
 export {
   ROTATION_HOLDS,
   ROTATION_LAYERS,

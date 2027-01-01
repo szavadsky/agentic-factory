@@ -1,6 +1,6 @@
 /** Public shapes and constants for the dashboard server, access guard and redirect page. */
 
-import type { DashboardConfig } from "../kernel/types/config.js";
+import type { DashboardConfig } from "../kernel/types/services.js";
 import type { TaskTypeDefinition } from "../kernel/types.js";
 
 export { DASHBOARD_REDIRECT_REL_PATH } from "../core/git/private-artifacts.js";

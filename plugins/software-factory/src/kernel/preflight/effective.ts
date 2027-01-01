@@ -98,6 +98,9 @@ function referenceActive(
     if (reference.boundaryStep === "tester") {
       return testerRuns(configs, slowFastMode);
     }
+    if (reference.boundaryStep === "report") {
+      return configs.run.reports?.agentEveryMinutes !== undefined;
+    }
     if (reference.boundaryStep === "packprep") {
       return packprepRuns(configs.process);
     }

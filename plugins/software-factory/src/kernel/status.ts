@@ -249,18 +249,18 @@ function readStatusLeases(): LeaseStoreStatus | undefined {
   }
 }
 
-/** Derives the snapshot from the goal's current task files and records. */
-export async function collectStatus(
+/** The goal's current task files, records and live facts one snapshot is built from. */
+export async function gatherStatus(
   source: StatusSource,
   stop?: StatusStop,
-): Promise<StatusDocument> {
+): Promise<StatusInput> {
   const tasks = await source.store.listTasks();
   const records = await source.store.listRecords();
   const state = derive(tasks, records, source.flows, source.gateCatalog);
   const roleByStep = rolesByStep(source.flows);
   const running = inFlightSlugs(records, source.goalLock);
   const leases = readStatusLeases();
-  return buildStatus({
+  return {
     goal: path.basename(source.store.goalDir),
     state,
     tasks,
@@ -280,7 +280,15 @@ export async function collectStatus(
       readCachedPriceTable(source.priceSource),
       roleByStep,
     ).view(),
-  });
+  };
+}
+
+/** Derives the snapshot from the goal's current task files and records. */
+export async function collectStatus(
+  source: StatusSource,
+  stop?: StatusStop,
+): Promise<StatusDocument> {
+  return buildStatus(await gatherStatus(source, stop));
 }
 
 /** Rewrites `status.json` after an agent launch or finish. */

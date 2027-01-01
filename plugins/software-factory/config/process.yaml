@@ -256,6 +256,9 @@ boundary:
     }
   intent:
     { prompt: intent, role: intent, alias: intent, deliverable: "intent edit" }
+  # Runs only while run.yaml sets reports.agentEveryMinutes.
+  report:
+    { prompt: report, role: report, alias: pm, deliverable: "status report" }
   packprep:
     {
       prompt: pack-preparer,

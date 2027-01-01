@@ -263,6 +263,7 @@ boundary:                        # kernel turns outside any task flow
   packprep: { prompt: pack-preparer, alias: pack-preparer, deliverable: "pack section list" }
   plancheck: { prompt: plan-checker, alias: plan-checker, deliverable: "plan verdict" }
   pm: { prompt: pm, alias: pm, deliverable: "task files" }
+  report: { prompt: report, alias: pm, deliverable: "status report" }  # only with reports.agentEveryMinutes
   steward: { prompt: steward, alias: steward, deliverable: "merge resolution" }
   tester: { prompt: tester, alias: pm, deliverable: "slow-tier concerns" }
 architecture:                    # plan review, before the PM derives tasks
@@ -448,6 +449,7 @@ worktreeRoot: ~/.local/share/factory/worktrees
 promptsDir: ~/.local/share/factory/prompts        # run-layer prompt overlays
 lsp: true
 dashboard: { enabled: true, host: 127.0.0.1, portMin: 4340, portMax: 4399 }  # dashboard bind; see below
+reports: { everyMinutes: 30, troubleMinutes: 5 }  # dated reports; see below
 priceIds: { opencode/beam-free: reflection/beam-1.0-501b-a23b }
 sandbox:
   binary: /usr/bin/bwrap
@@ -539,6 +541,14 @@ sandbox:
   emitted as a `file:` URI; the frontmatter server decodes file URIs with the
   platform API (including Windows drive and UNC paths). A harness whose profile declares no such file
   ignores the flag and keeps the validation command; the shipped omp profile declares one.
+- `reports`: a running launch writes a dated Markdown report into the goal's
+  `reports/` folder every `everyMinutes` (default 30), also while a turn runs,
+  and sooner after trouble — a park, a red gate, a merge conflict or failed
+  merge, an infrastructure fault, a CI/CD concern — once `troubleMinutes`
+  (default 5) have passed since the last report. A launch that ends with
+  unreported trouble writes it at once. `agentEveryMinutes` switches on the
+  report agent, off by default: it writes `<time>-agent.md` beside them on that
+  interval, on the `report` role (the `pm` alias when `report` is not defined).
 - `dashboard`: `factory run` starts the dashboard server beside the launch unless
   `enabled: false`; `factory dashboard <goal>` serves the same server on demand.
   `host` is the bind address (`127.0.0.1` by default) and `portMin`–`portMax`
