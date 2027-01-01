@@ -21,7 +21,7 @@ import { runtimeWith, task } from "./helpers.js";
 import { cleanupFlowRepo, makeRuntime, setupFlowRepo } from "./s2-helpers.js";
 import {
   gatesYaml,
-  harnessHolding,
+  harnessHoldingTester,
   launchWith,
   runYaml,
   until,
@@ -295,7 +295,8 @@ describe("gate timing concerns", () => {
         },
       ]),
     );
-    const command = `mkdir -p reports && cp ${dir}/pass.xml $FACTORY_JUNIT_PATH && cp ${dir}/timing.json $FACTORY_TIMING_CONCERNS_PATH && exit 0`;
+    const commandDir = dir.replaceAll("\\", "/");
+    const command = `mkdir -p reports && cp ${commandDir}/pass.xml $FACTORY_JUNIT_PATH && cp ${commandDir}/timing.json $FACTORY_TIMING_CONCERNS_PATH && exit 0`;
     const goal = makeGoal({
       runYaml: runYaml("steer"),
       repoYaml: gatesYaml(
@@ -310,7 +311,7 @@ describe("gate timing concerns", () => {
       for (const launch of [1, 2]) {
         await launchWith(
           goal,
-          harnessHolding(async () => {
+          harnessHoldingTester(async () => {
             await until(async () => (await finished()).length === launch);
           }),
         );
