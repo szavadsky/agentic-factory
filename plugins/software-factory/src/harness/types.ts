@@ -58,6 +58,22 @@ export interface AuthProbe {
   fault?: AuthFault;
 }
 
+/**
+ * One probe's answer, wrapped so a failure in one probe does not
+ * discard the other's result. `error` is scrubbed, one-line harness text.
+ */
+export type ProbeAnswer<T> =
+  { ok: true; value: T } | { ok: false; error: string };
+
+/**
+ * One leg's pre-flight answers: `model` and `auth` are always present,
+ * so a missing answer is a failure, not an unanswered probe.
+ */
+export interface ProbeAnswers {
+  model: ProbeAnswer<ModelProbe>;
+  auth: ProbeAnswer<AuthProbe>;
+}
+
 export type Stop =
   | { kind: "done" }
   | { kind: "cancelled" }
@@ -403,6 +419,12 @@ export interface Harness {
    * Pre-flight probes each configured leg's credentials; absent skips the check.
    */
   auth?(model: ModelRef): Promise<AuthProbe>;
+  /**
+   * One probe session answers both the model and credential questions
+   * for a configured leg. Absent falls back to the individual
+   * `probe`/`auth` members.
+   */
+  probeLeg?(model: ModelRef): Promise<ProbeAnswers>;
   turn(req: TurnRequest): Promise<TurnResult>;
   /**
    * Whether the harness's process for this session is still running. A turn

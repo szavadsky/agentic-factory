@@ -64,6 +64,7 @@ export async function probeLegs(input: LegProbeInput): Promise<LegProbeResult> {
     unavailable,
     probeCache: new Map(),
     authCache: new Map(),
+    legProbeCache: new Map(),
   };
   const resolved = await resolveAliases(
     ctx,

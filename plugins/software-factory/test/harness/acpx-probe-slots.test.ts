@@ -3,7 +3,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { removeTreeSync } from "../../src/core/fs-retry.js";
 import * as seamProcesses from "../../src/core/seam-processes.js";
-import { probeAcpxAuth } from "../../src/harness/acpx/probe.js";
+import { probeAcpxLeg } from "../../src/harness/acpx/probe.js";
 import type { AcpxRuntime } from "../../src/harness/acpx/turn/types.js";
 import { writeStubExecutable } from "../helpers/stub-exe.js";
 import { makeTmp } from "../helpers/tmp.js";
@@ -19,6 +19,7 @@ function createSlowFake(dir: string): { binary: string; log: string } {
       "const args = process.argv.slice(2);",
       `const note = (mark) => fs.appendFileSync(${JSON.stringify(log)}, mark + "\\n");`,
       'if (args.includes("close")) { note("end"); process.exit(0); }',
+      'if (args.includes("show")) { process.stdout.write(JSON.stringify({ acpx: { config_options: [] } })); process.exit(0); }',
       'note("start");',
       "await new Promise((resolve) => setTimeout(resolve, 1_500));",
       'if (args.includes("bad")) { note("end"); fs.writeSync(2, "boom\\n"); process.exit(1); }',
@@ -43,15 +44,18 @@ describe.skipIf(process.platform !== "win32")("acpx probe slots", () => {
 
       const outcomes = await Promise.allSettled(
         ["bad", "model-b", "model-c"].map((id) =>
-          probeAcpxAuth(runtime, runtime.acpx, { id }),
+          probeAcpxLeg(runtime, runtime.acpx, { id }),
         ),
       );
 
       expect(outcomes.map((outcome) => outcome.status)).toEqual([
-        "rejected",
+        "fulfilled",
         "fulfilled",
         "fulfilled",
       ]);
+      expect(outcomes[0]).toMatchObject({
+        value: { model: { ok: false }, auth: { ok: false } },
+      });
       let open = 0;
       let peak = 0;
       for (const mark of fs.readFileSync(fake.log, "utf8").trim().split("\n")) {
@@ -81,7 +85,7 @@ describe("acpx probe folder cleanup retry", () => {
     let attempts = 0;
     const rmSpy = spyOn(fs.promises, "rm").mockImplementation(
       async (target, options) => {
-        if (String(target).includes("preflight-acpx-auth-")) {
+        if (String(target).includes("preflight-acpx-leg-")) {
           attempts += 1;
           if (attempts === 1) {
             const err = Object.assign(new Error("busy"), { code: "EBUSY" });
@@ -93,10 +97,10 @@ describe("acpx probe folder cleanup retry", () => {
     );
     const reapSpy = spyOn(seamProcesses, "reapGateProcesses");
     try {
-      const outcome = await probeAcpxAuth(runtime, runtime.acpx, {
+      const outcome = await probeAcpxLeg(runtime, runtime.acpx, {
         id: "model-ok",
       });
-      expect(outcome).toEqual({ ok: true });
+      expect(outcome.auth).toEqual({ ok: true, value: { ok: true } });
       expect(attempts).toBe(2);
       expect(reapSpy).toHaveBeenCalled();
     } finally {
@@ -121,7 +125,7 @@ describe("acpx probe folder cleanup retry", () => {
     let attempts = 0;
     const rmSpy = spyOn(fs.promises, "rm").mockImplementation(
       async (target, options) => {
-        if (String(target).includes("preflight-acpx-auth-")) {
+        if (String(target).includes("preflight-acpx-leg-")) {
           leaked = String(target);
           attempts += 1;
           throw Object.assign(new Error("still busy"), { code: "EBUSY" });
@@ -131,7 +135,7 @@ describe("acpx probe folder cleanup retry", () => {
     );
     try {
       await expect(
-        probeAcpxAuth(runtime, runtime.acpx, { id: "model-ok" }),
+        probeAcpxLeg(runtime, runtime.acpx, { id: "model-ok" }),
       ).rejects.toThrow("still busy");
       expect(attempts).toBeGreaterThan(1);
     } finally {

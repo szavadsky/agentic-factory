@@ -5,9 +5,16 @@ import { parseJsonLine } from "../../core/json.js";
 import { hostOs } from "../../core/os/index.js";
 import { makeLaunchScratchDir } from "../../core/launch-scratch.js";
 import { removeDirWithRetry } from "../../core/remove-dir.js";
+import { errorMessage } from "../../core/text.js";
 import { scrubSecrets } from "../details.js";
 import { isStartupFailure } from "../prerequisite.js";
-import type { AuthProbe, ModelProbe, ModelRef } from "../types.js";
+import type {
+  AuthProbe,
+  ModelProbe,
+  ModelRef,
+  ProbeAnswer,
+  ProbeAnswers,
+} from "../types.js";
 import { classifyErrorText } from "./classify.js";
 import type { AcpxRunConfig } from "./config.js";
 import { acpxModel } from "./model.js";
@@ -184,18 +191,6 @@ function createSessionArgs(context: ProbeContext): string[] {
   ];
 }
 
-/** A failed `sessions new` that rejected the model, or the failure it is. */
-function rejectedCreate(
-  context: ProbeContext,
-  result: ProbeProcessResult,
-): ModelProbe {
-  const text = probeFailureText(result);
-  if (!didNotOfferModel(text)) {
-    throw failure("sessions new", result, context.selection.id);
-  }
-  return unlistedProbe(context.selection, availableModels(text));
-}
-
 /** The live session record's config options: its models and its effort levels. */
 async function readOptions(context: ProbeContext): Promise<{
   model?: Record<string, unknown>;
@@ -319,7 +314,7 @@ async function askSession<T>(
   runtime: AcpxRuntime,
   config: AcpxRunConfig,
   selection: ProbeSelection,
-  question: "session" | "auth" | "alias",
+  question: "leg" | "alias",
   answer: (context: ProbeContext, create: ProbeProcessResult) => Promise<T>,
 ): Promise<T> {
   const cwd = makeLaunchScratchDir(`preflight-acpx-${question}-`, hostOs());
@@ -347,10 +342,7 @@ async function askSession<T>(
       context.seam,
       context.route,
     );
-    if (create.aborted) throw new Error(`acpx ${question} probe was aborted`);
-    if (create.timedOut)
-      throw probeTimeout(`${question} probe`, "creating a session");
-    created = create.code === 0;
+    created = !create.aborted && !create.timedOut && create.code === 0;
     outcome = { value: await answer(context, create) };
   } catch (err) {
     failures.push(err);
@@ -400,52 +392,66 @@ function prerequisiteRejected(
   };
 }
 
-/**
- * One throwaway session for an acpx model, proving it is selectable. Preflight
- * makes no live model calls: `sessions new` carries `--model`, so an agent
- * that cannot serve the model refuses here. A timeout or a non-auth failure
- * leaves the leg unproven rather than refusing one the probe could not judge;
- * only a classified auth error refuses it. Credentials are proven by the
- * first real turn, whose chain falls back when they fail.
- */
-export function probeAcpxAuth(
-  runtime: AcpxRuntime,
-  config: AcpxRunConfig,
-  model: ModelRef,
-): Promise<AuthProbe> {
-  const selection = acpxModel(config, model);
-  return withProbeSlot(() =>
-    askSession(runtime, config, selection, "auth", async (_, create) => {
-      if (create.code === 0) return { ok: true };
-      const refused =
-        authRejected(create, selection.id) ?? prerequisiteRejected(create);
-      if (!refused) throw failure("sessions new", create, selection.id);
-      return refused;
-    }),
-  );
+function failedAnswers(error: string): ProbeAnswers {
+  return {
+    model: { ok: false, error },
+    auth: { ok: false, error },
+  };
 }
 
 /**
- * One no-prompt ACP session for an acpx model. Session creation applies
- * `--model`; the local session record then exposes the live model list and the
- * config option values for that model.
+ * One throwaway session answers both the model and auth questions for an acpx
+ * model. Preflight makes no live model calls: `sessions new` carries
+ * `--model`, so an agent that cannot serve the model refuses here, and a
+ * successful creation proves auth. A classified creation refusal answers
+ * auth from the same failure, while the model failure text stays for the
+ * caller's startup-vs-uncertain classification (timeouts are uncertain,
+ * never dead).
  */
-export function probeAcpxModel(
+export function probeAcpxLeg(
   runtime: AcpxRuntime,
   config: AcpxRunConfig,
   model: ModelRef,
-): Promise<ModelProbe> {
+): Promise<ProbeAnswers> {
+  const selection = acpxModel(config, model);
   return withProbeSlot(() =>
-    askSession(
-      runtime,
-      config,
-      acpxModel(config, model),
-      "session",
-      async (context, create) =>
-        create.code === 0
-          ? await readSession(context)
-          : rejectedCreate(context, create),
-    ),
+    askSession(runtime, config, selection, "leg", async (context, create) => {
+      if (create.aborted) return failedAnswers("acpx leg probe was aborted");
+      if (create.timedOut)
+        return failedAnswers(
+          probeTimeout("leg probe", "creating a session").message,
+        );
+      if (create.code === 0) {
+        const auth: ProbeAnswer<AuthProbe> = { ok: true, value: { ok: true } };
+        try {
+          return {
+            model: { ok: true, value: await readSession(context) },
+            auth,
+          };
+        } catch (err) {
+          return { model: { ok: false, error: errorMessage(err) }, auth };
+        }
+      }
+      const text = probeFailureText(create);
+      const model: ProbeAnswer<ModelProbe> = didNotOfferModel(text)
+        ? {
+            ok: true,
+            value: unlistedProbe(selection, availableModels(text)),
+          }
+        : {
+            ok: false,
+            error: failure("sessions new", create, selection.id).message,
+          };
+      const refused =
+        authRejected(create, selection.id) ?? prerequisiteRejected(create);
+      const auth: ProbeAnswer<AuthProbe> = refused
+        ? { ok: true, value: refused }
+        : {
+            ok: false,
+            error: failure("sessions new", create, selection.id).message,
+          };
+      return { model, auth };
+    }),
   );
 }
 
@@ -456,6 +462,9 @@ export function probeAcpxDefault(
 ): Promise<ModelRef> {
   return withProbeSlot(() =>
     askSession(runtime, config, {}, "alias", async (context, create) => {
+      if (create.aborted) throw new Error("acpx alias probe was aborted");
+      if (create.timedOut)
+        throw probeTimeout("alias probe", "creating a session");
       if (create.code !== 0) throw failure("sessions new", create);
       const { model, effort } = await readOptions(context);
       if (typeof model?.currentValue !== "string") {

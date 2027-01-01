@@ -855,6 +855,7 @@
         "test/harness/acpx-liveness.test.ts",
         "test/harness/acpx-pi-usage.test.ts",
         "test/harness/acpx-preflight.test.ts",
+        "test/harness/acpx-probe-leg.test.ts",
         "test/harness/acpx-prerequisites.test.ts",
         "test/harness/acpx-probe-window.test.ts",
         "test/harness/acpx-process-trace.test.ts",
