@@ -95,20 +95,20 @@ aliases:
 
   implementer-b: { alias: ember-omp }
   researcher: { alias: ember-omp }
-  reviewer: { alias: deepseek-free }
+  reviewer: { alias: astra-with-opus-fallback }
   qa: { alias: ember-free }
 
   pre-architect-review: { alias: astra-with-opus-fallback }
 
   deliveryreviewer: { alias: omp-only-astra-with-opus-fallback }
 
-  plan-reviewer: { alias: astra-with-opus-fallback }
+  plan-reviewer: { alias: deepseek-omp }
 
   steward: { alias: ember-free }
 
   pack-preparer: { alias: ember-omp }
 
-  plan-checker: { alias: astra-with-opus-fallback }
+  plan-checker: { alias: deepseek-omp }
 
   assess: { alias: ember-free }
 
