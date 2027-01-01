@@ -169,7 +169,10 @@ const finishedTesters = async (goal: E2EGoal) =>
   recordsOf(goal).then((records) =>
     records.filter(
       (r) =>
-        r.step === "tester" && r.actor === "script" && r.endedAt !== undefined,
+        r.step === "tester" &&
+        r.actor === "script" &&
+        r.endedAt !== undefined &&
+        !r.skipped,
     ),
   );
 
@@ -414,7 +417,7 @@ describe("frozen tester routed identities", () => {
         junitCases(["case-a", "case-b"]),
       );
       const counter = path.join(dir, "n");
-      const command = `n=$(cat ${counter} 2>/dev/null || echo 0); echo $((n+1)) > ${counter}; mkdir -p reports; cp ${dir}/run$n.xml $FACTORY_JUNIT_PATH; exit 1`;
+      const command = `n=$(cat ${counter} 2>/dev/null || echo 0); echo $((n+1)) > ${counter}; mkdir -p $(dirname $FACTORY_JUNIT_PATH); cp ${dir}/run$n.xml $FACTORY_JUNIT_PATH; exit 1`;
       const goal = makeGoal({
         runYaml: runYaml("steer"),
         repoYaml: gatesYaml(
