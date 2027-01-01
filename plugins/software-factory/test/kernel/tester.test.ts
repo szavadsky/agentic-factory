@@ -222,12 +222,11 @@ describe("tester beside the iteration loop", () => {
       ),
     });
     try {
-      const harness = harnessHolding(() =>
-        until(async () =>
-          (await recordsOf(goal)).some(
-            (r) => r.step === "tester" && r.actor === "agent",
-          ),
-        ),
+      // The agent record exists before the turn's lease wait, so only the
+      // harness call proves the turn ran before the launch can end.
+      let harness!: FakeHarness;
+      harness = harnessHolding(() =>
+        until(async () => testerCalls(harness).length > 0),
       );
       await launchWith(goal, harness);
       const [call] = testerCalls(harness);
