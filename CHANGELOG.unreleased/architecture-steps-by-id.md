@@ -1,0 +1,1 @@
+A repo override can now add, change or switch off one architect-flow step by id without restating the rest; a flow written out in full still replaces the shipped one ([config](../plugins/software-factory/skills/run-factory/config.md)).

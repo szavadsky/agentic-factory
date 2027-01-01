@@ -211,18 +211,18 @@ there is no CLI to edit gates.
 
 The package file is the default; the repo file is an optional override. The
 override merges key by key, so it may retarget one flow, boundary step or
-architecture field without restating the rest. Flow steps merge by id: an
-entry with a known id patches that step, a new id is inserted before the
-next step the override names, and `enabled: false` drops a step. Every step
-that runs an agent turn may name a `role`: the per-agent alias an operator
-rebinds in run.yaml (`aliases.<role>`); when run.yaml does not define the
-role, the step runs on its declared default `alias`. A role with no default
-and no run.yaml entry fails pre-flight. A custom ingestion step needs its
-prompt and an alias or role like a flow step. Script steps (`checks`),
-built-in flow steps, and prompt-only specs (`planReview`, `planReturn`,
-`subarchitect`) take no `role`: nothing resolves one there. An override of a
-step's `alias` keeps its inherited `role`, which wins when run.yaml defines
-it; name `role` too to rebind the step.
+architecture field without restating the rest. Task and architect flow steps
+merge by id: an entry with a known id patches that step, a new id is inserted
+before the next step the override names, and `enabled: false` drops a step.
+Every step that runs an agent turn may name a `role`: the per-agent alias an
+operator rebinds in run.yaml (`aliases.<role>`); when run.yaml does not define
+the role, the step runs on its declared default `alias`. A role with no
+default and no run.yaml entry fails pre-flight. A custom ingestion step
+needs its prompt and an alias or role like a flow step. Script steps
+(`checks`), built-in flow steps, and prompt-only specs (`planReview`,
+`planReturn`, `subarchitect`) take no `role`: nothing resolves one there. An
+override of a step's `alias` keeps its inherited `role`, which wins when
+run.yaml defines it; name `role` too to rebind the step.
 
 `FACTORY_PROCESS_DEFAULT` names another default process file for the run;
 tests point it at their fixture.
@@ -282,6 +282,16 @@ hierarchy:
   subarchitect: { prompt: subarchitect, repairPrompt: architect-repair, deliverable: "epic plan edit or stop decision" }
 ```
 
+- An override's `architecture.flows` entry patches, by step id, the list each
+  launch reason in its `when` runs (with `parity`, only on that parity), so it
+  states only its differences; other reasons keep theirs. A new step that no
+  later step places lands before `pm`. To add a step before the code review on
+  later consults only:
+  `{ when: [concerns, iteration-done, steer, relaunch], steps: [{ id: lint, prompt: lint, alias: reviewer }, { id: codereview }] }`.
+  An entry that is a whole flow on its own (the `architect` step, ending in
+  `pm`, every custom step with its prompt and alias or role, no `enabled`) is
+  taken as written instead, and an override made of whole flows replaces the
+  shipped list, as older configs expect.
 - An `architecture.flows` entry may name `parity: even` or `parity: odd`; among
   the entries naming the same launch reason, the parity-matching one wins, so
   two consult flows alternate by iteration. An entry without a parity runs on

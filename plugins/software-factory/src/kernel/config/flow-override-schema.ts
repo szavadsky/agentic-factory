@@ -1,12 +1,37 @@
 /** Repo overlay schemas: partial patches for architecture, hierarchy and flows. */
 
 import { z } from "zod";
-import { architectureFlowsSchema } from "./architect-flow-schema.js";
+import {
+  architectureFlowSelectorFields,
+  architectureFlowStepFields,
+  hasDistinctStepIds,
+} from "./architect-flow-schema.js";
 import { followUpSchema } from "./follow-up-schema.js";
 import { timeoutsSchema, turnSchema } from "./flow-schema.js";
 
 /** An architecture prompt: the reviewers supply the aliases, the architect boundary step supplies the return's alias. */
 const promptSpecSchema = turnSchema.omit({ alias: true, role: true });
+
+/** A repo override patches one architect step by id; `enabled: false` switches it off. */
+const architectureStepOverrideSchema = architectureFlowStepFields
+  .partial()
+  .extend({
+    id: architectureFlowStepFields.shape.id,
+    enabled: z.boolean().optional(),
+  });
+
+/** An overlay flow names the consults it patches and only the steps that differ. */
+const architectureFlowOverrideSchema = z
+  .object({
+    ...architectureFlowSelectorFields,
+    steps: z
+      .array(architectureStepOverrideSchema)
+      .min(1)
+      .refine(hasDistinctStepIds, {
+        message: "an architect flow's steps must not repeat a step id",
+      }),
+  })
+  .strict();
 
 /** A repo override may retarget one architecture key without restating the rest. */
 export const architectureOverrideSchema = z
@@ -15,7 +40,7 @@ export const architectureOverrideSchema = z
     reviewers: z.array(z.string().min(1)).min(1).optional(),
     architectReturn: z.enum(["on-technical-concerns", "never"]).optional(),
     planReturn: promptSpecSchema.optional(),
-    flows: architectureFlowsSchema.optional(),
+    flows: z.array(architectureFlowOverrideSchema).min(1).optional(),
   })
   .strict();
 
