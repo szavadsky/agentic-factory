@@ -279,6 +279,10 @@ async function runTester(
     await reapGateProcesses(scratch);
     await reaping;
   }
+  const stamps = {
+    ...(tree === undefined ? {} : { tree }),
+    ...(head === undefined ? {} : { commit: head }),
+  };
   if (signal.aborted) {
     await record.finish({
       ok: false,
@@ -287,7 +291,7 @@ async function runTester(
         checks,
         new Map<string, readonly GateFailureIdentity[]>(),
       ),
-      ...(tree === undefined ? {} : { tree }),
+      ...stamps,
       cause: makeCause("note", "skipped: the launch ended before the tester"),
     });
     return;
@@ -322,8 +326,7 @@ async function runTester(
       failure === undefined &&
       checks.every((check) => check.ok && !isCleanupUnresolved(check)),
     checks: recordedChecks,
-    ...(tree === undefined ? {} : { tree }),
-    ...(head === undefined ? {} : { commit: head }),
+    ...stamps,
     ...(reusedFrom === undefined ? {} : { reusedFrom }),
     ...(failure === undefined ? {} : { cause: makeCause("error", failure) }),
     ...concernOutcome,
