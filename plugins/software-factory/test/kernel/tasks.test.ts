@@ -240,6 +240,7 @@ function taskFilesPart6() {
     const minimal = `---
 slug: auth.token-refresh
 title: Refresh tokens
+flow: implement-review
 ---
 
 Done when: refresh rotates the token.

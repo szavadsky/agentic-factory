@@ -92,7 +92,7 @@ function expectSameRepoLayout(goal: BackendGoal): void {
 
 const PLAN = "# Milestone 1 — files\n\n## alpha\nCreate alpha.txt.\n";
 const ALPHA_TASK =
-  "---\nslug: alpha\ntitle: Create alpha\n---\n\nCreate alpha.txt.\n";
+  "---\nslug: alpha\ntitle: Create alpha\nflow: implement-review\n---\n\nCreate alpha.txt.\n";
 
 /** Writes the scenario's artifacts through the store, no launch. */
 async function writeScenarioArtifacts(goal: BackendGoal): Promise<void> {

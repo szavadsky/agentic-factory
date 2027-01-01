@@ -22,10 +22,10 @@ function step(id: string): Record<string, unknown> {
 }
 
 const RESERVED_AFTER_CASES: unknown[] = [
-  flow([{ ...step("a"), after: ["resolve"] }, step("resolve")]),
-  flow([{ ...step("a"), after: ["checks"] }, step("checks")]),
-  flow([{ ...step("resolve"), after: ["a"] }, step("a")]),
-  flow([{ ...step("checks"), after: ["a"] }, step("a")]),
+  flow([step("resolve"), { ...step("a"), after: ["resolve"] }]),
+  flow([step("checks"), { ...step("a"), after: ["checks"] }]),
+  flow([step("a"), { ...step("resolve"), after: ["a"] }]),
+  flow([step("a"), { ...step("checks"), after: ["a"] }]),
 ];
 
 function rejectsCycleTest(): void {
@@ -66,19 +66,9 @@ describe("flow config DAG validation", () => {
     );
   });
 
-  it("rejects after on and from the reserved checks/resolve steps", () => {
-    // An after edge naming a reserved step is a silent no-op in the walk, and
-    // the reserved steps carry no edges of their own: refuse both.
+  it("treats former reserved ids as ordinary configured steps", () => {
     for (const candidate of RESERVED_AFTER_CASES) {
-      const parsed = flowSchema.safeParse(candidate);
-      expect(parsed.success).toBe(false);
-      if (!parsed.success) {
-        expect(
-          parsed.error.issues.some((issue) =>
-            issue.message.includes("agent steps"),
-          ),
-        ).toBe(true);
-      }
+      expect(flowSchema.safeParse(candidate).success).toBe(true);
     }
   });
 

@@ -1,0 +1,1 @@
+Flow steps merge by id across config layers; `on: { conflict, red, stuck }` and `changes: { max, to }` replace `changeRequests`, the `resolve` step and the flow-level `stopped-task-settler`, which still load ([config](../plugins/software-factory/skills/run-factory/config.md)).

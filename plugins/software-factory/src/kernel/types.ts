@@ -112,6 +112,7 @@ export type {
   FlowDefinition,
   FlowParity,
   FlowStep,
+  FlowTargets,
   FollowUp,
   IngestionStepConfig,
   IngestionWhenClass,

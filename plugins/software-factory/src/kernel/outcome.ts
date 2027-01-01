@@ -6,6 +6,7 @@ import {
   stepRequiresChangeSummary,
 } from "./change-summary.js";
 import { knownDebtIds } from "./derive.js";
+import { allFlowSteps } from "./flow-steps.js";
 import {
   jsonPathText,
   parseDroppingUnrecognizedKeys,
@@ -14,7 +15,11 @@ import {
 import {
   generalOutcomeSchema,
   kernelStepOutcomeSchema,
+  OUTCOME_SCHEMAS,
+  outcomeSchemaFor,
+  outcomeSchemaNames,
   outcomeSchemaTakes,
+  planReturnOutcomeSchema,
   planReviewStepOutcomeSchema,
 } from "./outcome-schemas.js";
 import {
@@ -235,17 +240,56 @@ function architectureFlowStepFor(
 }
 
 /**
- * The schema an architecture-flow step's outcome is parsed with: the
- * pack-preparer step adds `packSections`, and every other step may raise
- * `planReview` findings, which the architect return collects. Such a step has
- * no `schema` key, so its role fixes the schema.
+ * The schema an architecture-flow step's outcome is parsed with: a declared
+ * `schema` wins; the pack-preparer step adds `packSections`, and every other
+ * step may raise `planReview` findings, which the architect return collects.
  */
 export function architectStepOutcomeSchema(
   step: ArchitectureFlowStep,
 ): z.ZodType<Outcome> {
-  return step.preparesPack
-    ? packPreparerOutcomeSchema
-    : planReviewStepOutcomeSchema;
+  if (step.schema !== undefined) {
+    const explicit = outcomeSchemaFor(step.schema);
+    if (!explicit) {
+      throw new Error(
+        `step "${step.id}" names schema "${step.schema}": not a kernel outcome schema (${outcomeSchemaNames()})`,
+      );
+    }
+    return explicit;
+  }
+  if (step.preparesPack) return packPreparerOutcomeSchema;
+  if (step.id === "architect") return OUTCOME_SCHEMAS.architect;
+  return planReviewStepOutcomeSchema;
+}
+
+/** The outcome schema of one architecture-group turn, declared in process config. */
+export function architectureTurnOutcomeSchema(
+  process: Pick<ProcessConfig, "architecture"> &
+    Partial<Pick<ProcessConfig, "hierarchy" | "boundary">>,
+  stepId: "architect" | "subarchitect" | "planreview" | "planreturn",
+  flowStep?: ArchitectureFlowStep,
+): z.ZodType<Outcome> {
+  const named =
+    stepId === "architect"
+      ? (flowStep?.schema ?? process.boundary?.architect.schema)
+      : stepId === "subarchitect"
+        ? process.hierarchy?.subarchitect.schema
+        : stepId === "planreview"
+          ? (flowStep?.schema ?? process.architecture.planReview.schema)
+          : process.architecture.planReturn?.schema;
+  if (named !== undefined) {
+    const explicit = outcomeSchemaFor(named);
+    if (!explicit) {
+      throw new Error(
+        `step "${stepId}" names schema "${named}": not a kernel outcome schema (${outcomeSchemaNames()})`,
+      );
+    }
+    return explicit;
+  }
+  if (stepId === "architect" || stepId === "subarchitect") {
+    return OUTCOME_SCHEMAS.architect;
+  }
+  if (stepId === "planreview") return OUTCOME_SCHEMAS["plan-review"];
+  return planReturnOutcomeSchema;
 }
 
 /** The same schema by step id, for a caller that holds the flows and not the step. */
@@ -267,8 +311,13 @@ export function flowStepOutcomeContract(
   step: FlowStep | undefined,
   kind: TaskKind | undefined,
   schema: z.ZodType<Outcome> = outcomeSchema,
+  role?: "settler" | "general",
 ): StepOutcomeContract {
-  const output = taskOutputKindForStep(step, schema);
+  const output = taskOutputKindForStep(
+    step,
+    schema,
+    role === undefined ? {} : { role },
+  );
   return {
     schema: output.schema,
     output: output.name,
@@ -305,9 +354,9 @@ function matchingTaskFlowStep(
     const kind: TaskKind = isDevelopmentFlow(flowName, flow, taskTypes)
       ? "development"
       : "spike";
-    for (const step of flow.steps) {
+    for (const step of allFlowSteps(flow)) {
       if (!predicate(step)) continue;
-      const entry = { step, kind, flowSteps: flow.steps };
+      const entry = { step, kind, flowSteps: allFlowSteps(flow) };
       if (!first) first = entry;
       if (stepRequiresChangeSummary(step, kind)) return entry;
     }
@@ -315,6 +364,21 @@ function matchingTaskFlowStep(
   return first;
 }
 
+/** The stuck target an id resolves to: on a settler turn, or when no flow runs the id otherwise. */
+function settlerTarget(
+  flows: Record<string, FlowDefinition>,
+  stepId: string,
+  settlerTurn: boolean,
+): FlowStep | undefined {
+  const all = Object.values(flows);
+  const runs = (flow: FlowDefinition): boolean =>
+    [...flow.steps, flow.on?.conflict, flow.on?.red].some(
+      (step) => step?.id === stepId,
+    );
+  return !settlerTurn && all.some(runs)
+    ? undefined
+    : all.find((flow) => flow.on?.stuck?.id === stepId)?.on?.stuck;
+}
 /**
  * Resolves the step→outcome contract from process config alone (when no task
  * file is at hand, as in standalone `factory validate` and `prompt-dry-run`).
@@ -324,8 +388,17 @@ export function processStepOutcomeContract(
   process: Pick<
     ProcessConfig,
     "flows" | "taskTypes" | "ingestion" | "architecture"
-  >,
+  > &
+    Partial<Pick<ProcessConfig, "boundary" | "hierarchy">>,
+  settlerTurn = false,
 ): StepOutcomeContract & { step?: FlowStep; flowSteps?: FlowStep[] } {
+  const stuck = settlerTarget(process.flows, stepId, settlerTurn);
+  if (stuck) {
+    return {
+      ...flowStepOutcomeContract(stuck, undefined, undefined, "settler"),
+      step: stuck,
+    };
+  }
   const matched = matchingTaskFlowStep(
     process.flows,
     process.taskTypes,
@@ -343,7 +416,26 @@ export function processStepOutcomeContract(
     return flowStepOutcomeContract(
       stoppedTaskSettlerStep({ steps: [] }),
       undefined,
+      undefined,
+      "settler",
     );
+  }
+  if (
+    stepId === "architect" ||
+    stepId === "subarchitect" ||
+    stepId === "planreview" ||
+    stepId === "planreturn"
+  ) {
+    const architectureFlows = process.architecture.flows ?? [];
+    return {
+      schema: architectureTurnOutcomeSchema(
+        process,
+        stepId,
+        architectureFlowStepFor(stepId, architectureFlows),
+      ),
+      expectation: KERNEL_TURN_STEPS[stepId],
+      extraFields: [],
+    };
   }
   if (Object.hasOwn(KERNEL_TURN_STEPS, stepId)) {
     return kernelStepOutcomeContract(stepId as KernelTurnStep);

@@ -12,7 +12,7 @@ import {
 } from "../../src/kernel/baseline.js";
 import { cutPreexisting } from "../../src/kernel/cut-gates.js";
 import { executeTaskAction } from "../../src/kernel/flow.js";
-import { DEFAULT_FLOWS } from "../../src/kernel/derive-task.js";
+import { shippedFlow } from "./shipped-flows.js";
 import { promptVars } from "../../src/kernel/flow-context-vars.js";
 import { newGateFailures } from "../../src/kernel/gates.js";
 import {
@@ -341,7 +341,7 @@ describe("mixed gate handoff", () => {
       "/worktree",
       records,
       1,
-      DEFAULT_FLOWS["implement-review"]!,
+      shippedFlow("implement-review"),
       undefined,
       "implement",
     );

@@ -14,8 +14,9 @@ import type {
 import { launchKindOf } from "./launch-kind.js";
 import { outcomeDecisionLabel } from "./output-kind.js";
 import {
-  STOPPED_TASK_SETTLER_STEP,
+  isSettlerRecord,
   stoppedTaskSettlerCallLimit,
+  stoppedTaskSettlerStep,
 } from "./pending-signal.js";
 import {
   countLaunch,
@@ -52,6 +53,8 @@ export function createReduceState(
     turns: 0,
     settlerCalls: 0,
     resolveRan: false,
+    resolving: false,
+    stuckStepId: stoppedTaskSettlerStep(context.flow).id,
     pendingSignal: null,
     signalResume: null,
     syncRetry: false,
@@ -93,6 +96,11 @@ export function clearEmptyFixStreak(state: ReduceState): void {
   state.emptyFixFailure = undefined;
 }
 
+/** Whether an agent record is the turn answering the pending signal. */
+export function answersSignal(state: ReduceState, rec: StepRecord): boolean {
+  return Boolean(state.pendingSignal) && rec.step === state.stuckStepId;
+}
+
 /** Add one ended agent turn to its step's launch counts. */
 export function recordLaunch(
   state: ReduceState,
@@ -101,12 +109,13 @@ export function recordLaunch(
 ): void {
   const counts = state.launches[rec.step] ?? emptyLaunches();
   state.launches[rec.step] = counts;
-  // A validate review's `changes` goes to its adjudicator, not the author:
-  // it must not spend the review's own change-request budget. Only the
-  // adjudicator's surviving verdict spends the author's bound.
+  // Only the author's own judgements spend its change-request budget: a
+  // validate review's `changes` goes to its adjudicator, and a settler turn
+  // run as a flow step spends the settler's call bound.
   if (
     context !== undefined &&
-    isValidateReviewStep(context.steps, rec.step) &&
+    (isValidateReviewStep(context.steps, rec.step) ||
+      (isSettlerRecord(rec) && context.flowIndex.has(rec.step))) &&
     (rec.launchKind ?? launchKindOf(rec)) === "change-request"
   ) {
     return;
@@ -126,6 +135,7 @@ export function routeResolve(
   rec: StepRecord,
 ): void {
   state.resolveRan = true;
+  state.resolving = false;
   state.commit = rec.commit ?? state.commit;
   // The script resolve merge moved the tree; the next settler turn must not
   // read that merge as its own edit.
@@ -176,7 +186,7 @@ export function raisePendingSignal(
 ): void {
   state.pendingSignal = signal;
   state.signalResume = resume;
-  state.phase = STOPPED_TASK_SETTLER_STEP;
+  state.phase = state.stuckStepId;
 }
 
 /** A breached turn is the settler's to answer; evidence comes from the turn record's containment cause. */

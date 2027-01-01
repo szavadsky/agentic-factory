@@ -4,7 +4,7 @@ import path from "node:path";
 import { fakeTurnResult } from "../../src/harness/fake/index.js";
 import { repoConfigSchema } from "../../src/kernel/config.js";
 import { promptVars } from "../../src/kernel/flow-context-vars.js";
-import { DEFAULT_FLOWS } from "../../src/kernel/derive-task.js";
+import { shippedFlow } from "./shipped-flows.js";
 import { promptVarsRuntime, task } from "./helpers.js";
 import { whenTurn } from "./s2-helpers.js";
 import { runDispatchScenario } from "./scenario-helpers.js";
@@ -97,7 +97,7 @@ describe("large and unusual files merge without a cleanliness check", () => {
       "/worktree",
       [],
       1,
-      DEFAULT_FLOWS["implement-review"]!,
+      shippedFlow("implement-review"),
       undefined,
       "implement",
     );

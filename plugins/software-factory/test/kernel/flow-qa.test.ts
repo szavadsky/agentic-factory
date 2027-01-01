@@ -6,7 +6,7 @@ import {
   fakeTurnResult,
 } from "../../src/harness/fake/index.js";
 import type { TurnRequest } from "../../src/harness/types.js";
-import { DEFAULT_FLOWS, reduceTask } from "../../src/kernel/derive-task.js";
+import { reduceTask } from "../../src/kernel/derive-task.js";
 import { launchKindOf } from "../../src/kernel/launch-kind.js";
 import { qaReportOf } from "../../src/kernel/output-kind.js";
 import type { StepRecord } from "../../src/kernel/types.js";
@@ -15,6 +15,7 @@ import { promptWithFolder } from "./launch-folder-helpers.js";
 import { whenTurn } from "./s2-helpers.js";
 import { runDispatchScenario } from "./scenario-helpers.js";
 import { integrated } from "./test-env.js";
+import { shippedFlow } from "./shipped-flows.js";
 
 function qaOutcome(
   verdict: "accept" | "changes",
@@ -190,11 +191,13 @@ describe("default development flow", () => {
       tasks: [task("task", { scope: ["task.txt"] })],
       script: scriptAcceptFlow,
       prime: (runtime) => {
-        expect(
-          runtime.configs.process.flows["implement-review"]!.steps.map(
-            (step) => step.id,
-          ),
-        ).toEqual(["implement", "qa", "review", "resolve"]);
+        const flow = runtime.configs.process.flows["implement-review"]!;
+        expect(flow.steps.map((step) => step.id)).toEqual([
+          "implement",
+          "qa",
+          "review",
+        ]);
+        expect(flow.on?.conflict?.id).toBe("resolve");
       },
       assert: ({ dispatch, records, state }) => {
         expect(dispatch.reason).toBe("boundary");
@@ -346,15 +349,15 @@ describe("default development flow", () => {
     });
   });
 
-  it("keeps the QA step in the fallback flow catalog", () => {
-    const steps = DEFAULT_FLOWS["implement-review"]!.steps;
-    expect(steps.map((step) => step.id)).toEqual([
+  it("keeps the QA step in the shipped flow catalog", () => {
+    const flow = shippedFlow("implement-review");
+    expect(flow.steps.map((step) => step.id)).toEqual([
       "implement",
       "qa",
       "review",
-      "resolve",
     ]);
-    expect(steps.find((step) => step.id === "qa")?.qa).toBe(true);
+    expect(flow.steps.find((step) => step.id === "qa")?.qa).toBe(true);
+    expect(flow.on?.conflict?.id).toBe("resolve");
   });
 
   it("renders milestone limits into implementer, QA and reviewer turns when present and omits them otherwise", async () => {
@@ -460,7 +463,7 @@ describe("QA contract breaches", () => {
         qaRecord(2, 2, "changes", ["task.txt:1 still needs work"]),
         qaRecord(3, 3, "changes", ["task.txt:1 needs work"]),
       ],
-      DEFAULT_FLOWS["implement-review"]!,
+      shippedFlow("implement-review"),
     );
     expect(reduction.phase).toBe("stopped-task-settler");
     expect(reduction.park).toBeUndefined();
@@ -474,7 +477,7 @@ describe("QA contract breaches", () => {
     const reduction = reduceTask(
       task("a"),
       [qaRecord(1, 1, "changes", [])],
-      DEFAULT_FLOWS["implement-review"]!,
+      shippedFlow("implement-review"),
     );
     expect(reduction.phase).toBe("stopped-task-settler");
     expect(reduction.park).toBeUndefined();

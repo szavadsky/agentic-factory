@@ -9,9 +9,7 @@ import type { FlowDefinition, FlowStep } from "./types.js";
 
 /** Agent steps of the flow: `checks` and `resolve` stay at the flow's end. */
 function dagAgentSteps(flow: FlowDefinition): FlowStep[] {
-  return flow.steps.filter(
-    (step) => step.id !== "checks" && step.id !== "resolve",
-  );
+  return flow.steps;
 }
 
 /**

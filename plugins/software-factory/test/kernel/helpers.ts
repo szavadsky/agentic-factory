@@ -10,6 +10,7 @@ import { derive } from "../../src/kernel/derive.js";
 import type { DispatchState } from "../../src/kernel/dispatch-types.js";
 import { STOPPED_TASK_SETTLER_STEP } from "../../src/kernel/pending-signal.js";
 import { scriptMeta } from "../../src/kernel/record.js";
+import { shippedFlows } from "./shipped-flows.js";
 import { LiveSteerSessions } from "../../src/kernel/sessions.js";
 import type { testRuntimeComparison } from "../../src/kernel/test-runtimes.js";
 import type {
@@ -176,10 +177,11 @@ export function recordStart(patch: Partial<RecordStart> = {}): RecordStart {
 
 /** The derived state of every task, from the files on disk. */
 export async function deriveState(runtime: KernelRuntime) {
+  const flows = runtime.configs.process.flows;
   return derive(
     await runtime.store.listTasks(),
     await runtime.store.listRecords(),
-    runtime.configs.process.flows,
+    Object.keys(flows).length === 0 ? shippedFlows() : flows,
   );
 }
 
@@ -249,6 +251,7 @@ export function followUpFlow(
     flows: {
       "implement-review": {
         steps: [
+          { id: "qa", enabled: false },
           {
             id: "implement",
             prompt: "implementer",

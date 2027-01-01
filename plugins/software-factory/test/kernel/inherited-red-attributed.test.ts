@@ -15,7 +15,7 @@ import {
   preexistingRed,
 } from "../../src/kernel/baseline.js";
 import { derive } from "../../src/kernel/derive.js";
-import { DEFAULT_FLOWS, reduceTask } from "../../src/kernel/derive-task.js";
+import { reduceTask } from "../../src/kernel/derive-task.js";
 import { promptVars } from "../../src/kernel/flow-context-vars.js";
 import { preflight } from "../../src/kernel/preflight.js";
 import { finishChecks, startChecks } from "../../src/kernel/record.js";
@@ -30,6 +30,7 @@ import {
   script,
   task,
 } from "./helpers.js";
+import { shippedFlow } from "./shipped-flows.js";
 import { promptWithFolder } from "./launch-folder-helpers.js";
 import { whenTurn } from "./s2-helpers.js";
 import { runDispatchScenario } from "./scenario-helpers.js";
@@ -76,13 +77,20 @@ function implement(seq: number, tree = "tree-1"): StepRecord {
   });
 }
 
-/** A flow whose checks step allows one fix, so the second red parks. */
+/** A flow whose red target allows no fix, so the first red parks. */
 const ONE_FIX_FLOW: FlowDefinition = {
   steps: [
     { id: "implement", prompt: "implementer", alias: "implementer" },
-    { id: "checks", changeRequests: 0 },
     { id: "review", prompt: "reviewer", alias: "reviewer", review: true },
   ],
+  on: {
+    red: {
+      id: "implement",
+      prompt: "implementer",
+      alias: "implementer",
+      changes: { max: 0 },
+    },
+  },
 };
 
 /** The base run every stamping check is matched against. */
@@ -240,7 +248,7 @@ describe("a stamped record keeps a non-task red out of the fix", () => {
         script(2, { step: "checks", ok: true, checks: [] }),
         mergeRed,
       ],
-      DEFAULT_FLOWS["just-implement"]!,
+      shippedFlow("just-implement"),
     );
     expect(reduction.phase).toBe("implement");
     expect(reduction.gateFix).toBe(true);
@@ -263,7 +271,7 @@ describe("the fix ask reads the close-time attribution", () => {
       "/worktree",
       records,
       1,
-      DEFAULT_FLOWS["implement-review"]!,
+      shippedFlow("implement-review"),
       undefined,
       "implement",
     );

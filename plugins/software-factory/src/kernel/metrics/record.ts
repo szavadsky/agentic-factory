@@ -23,15 +23,29 @@ import type {
   RoleMetrics,
 } from "./types.js";
 
-/** Step id -> prompt (the role) across every configured flow; metrics name roles, not steps. */
+/**
+ * Step id -> prompt (the role) across configured flows. A step id two flows
+ * bind to different prompts has no plain mapping; its records carry their own
+ * prompt.
+ */
 export function rolesByStep(
   flows: Record<string, FlowDefinition>,
 ): Record<string, string> {
-  const roles: Record<string, string> = {};
+  const byStep = new Map<string, Set<string>>();
   for (const flow of Object.values(flows)) {
-    for (const step of flow.steps) {
-      if (step.prompt) roles[step.id] = step.prompt;
+    for (const step of [
+      ...flow.steps,
+      ...(flow.on ? Object.values(flow.on) : []),
+    ]) {
+      if (!step?.prompt) continue;
+      const prompts = byStep.get(step.id) ?? new Set<string>();
+      prompts.add(step.prompt);
+      byStep.set(step.id, prompts);
     }
+  }
+  const roles: Record<string, string> = {};
+  for (const [stepId, prompts] of byStep) {
+    if (prompts.size === 1) roles[stepId] = [...prompts][0]!;
   }
   return roles;
 }
@@ -53,7 +67,7 @@ export function roleOf(
   record: StepRecord,
   roleByStep: Record<string, string>,
 ): string {
-  return roleByStep[record.step] ?? record.step;
+  return record.prompt ?? roleByStep[record.step] ?? record.step;
 }
 
 /** Known zero stays $0.0000; unknown never does; a partial sum says so. */

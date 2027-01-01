@@ -25,7 +25,6 @@ import {
   waitInfraBackoff,
 } from "./launch-bounds.js";
 import { ownerOnlyFault } from "./owner-only-faults.js";
-import { STOPPED_TASK_SETTLER_STEP } from "./pending-signal.js";
 import type { State } from "./types.js";
 
 /** One wave result: the reason and turns. */
@@ -162,9 +161,7 @@ export function clearSupersededStepFaults(
       task.status === "parked" ||
       task.status === "cancelled";
     const escalated =
-      task.pendingSignal !== undefined &&
-      task.phase === STOPPED_TASK_SETTLER_STEP &&
-      fault.step !== STOPPED_TASK_SETTLER_STEP;
+      task.pendingSignal !== undefined && task.phase !== fault.step;
     if (terminal || escalated) {
       state.infra.delete(slug);
     }

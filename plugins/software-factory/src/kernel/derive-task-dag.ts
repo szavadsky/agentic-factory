@@ -29,8 +29,7 @@ function completedRounds(
     if (
       rec.actor !== "agent" ||
       !rec.endedAt ||
-      !context.flowIndex.has(rec.step) ||
-      rec.step === "resolve"
+      !context.flowIndex.has(rec.step)
     )
       continue;
     const step = context.steps[context.flowIndex.get(rec.step)!]!;

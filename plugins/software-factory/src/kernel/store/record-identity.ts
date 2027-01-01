@@ -25,6 +25,7 @@ export const RECORD_IDENTITY_KEYS = [
   "followUpReviewSlugs",
   "alias",
   "taskHash",
+  "signalKind",
   "standaloneUpscope",
   "revision",
   "base",

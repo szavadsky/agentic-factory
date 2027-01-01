@@ -67,10 +67,16 @@ function openUpscopeRaiseOf(
   flow: FlowDefinition,
   revision: number,
 ): StepRecord | undefined {
-  // A resolve turn merges the integration head; its done answers no finding.
+  // A conflict turn merges the integration head; its done answers no finding.
+  const conflict = flow.on?.conflict?.id;
+  const conflictOnly =
+    conflict !== undefined && !flow.steps.some((step) => step.id === conflict);
   const productive = new Set(
     flow.steps
-      .filter((step) => !isVerdictStep(step) && step.id !== "resolve")
+      .filter(
+        (step) =>
+          !isVerdictStep(step) && !(conflictOnly && step.id === conflict),
+      )
       .map((step) => step.id),
   );
   const mine = records.filter((rec) => rec.slug === slug);

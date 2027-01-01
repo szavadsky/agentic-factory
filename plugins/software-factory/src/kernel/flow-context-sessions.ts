@@ -17,7 +17,7 @@ import type {
   TrivialResume,
   TurnTarget,
 } from "./flow-types.js";
-import { STOPPED_TASK_SETTLER_STEP } from "./pending-signal.js";
+import { stoppedTaskSettlerStep } from "./pending-signal.js";
 import type { PromptLibrary } from "./prompts.js";
 import { bySeq } from "./record-time.js";
 import { scriptMeta } from "./record.js";
@@ -173,9 +173,8 @@ export async function settlerSession(
   records: StepRecord[],
   worktree: string,
 ): Promise<SessionRef | undefined> {
-  const review = flowOf(runtime, task).steps.find(
-    (step) => step.review === true,
-  );
+  const flow = flowOf(runtime, task);
+  const review = flow.steps.find((step) => step.review === true);
   const reviewer =
     review === undefined
       ? undefined
@@ -194,7 +193,7 @@ export async function settlerSession(
       runtime,
       task,
       target,
-      STOPPED_TASK_SETTLER_STEP,
+      stoppedTaskSettlerStep(flow).id,
       meta,
       records,
       worktree,

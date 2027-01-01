@@ -13,7 +13,7 @@ import {
   renderContextPack,
 } from "../../src/kernel/context-pack.js";
 import { derive } from "../../src/kernel/derive.js";
-import { DEFAULT_FLOWS } from "../../src/kernel/derive-task.js";
+import { shippedFlow } from "./shipped-flows.js";
 import { promptVars } from "../../src/kernel/flow-context-vars.js";
 import { gateSignatures, newGateFailures } from "../../src/kernel/gates.js";
 import { finishChecks, startChecks } from "../../src/kernel/record.js";
@@ -240,7 +240,7 @@ describe("the pre-existing mark reaches the reviewer's input", () => {
       "/worktree",
       records,
       1,
-      DEFAULT_FLOWS["implement-review"]!,
+      shippedFlow("implement-review"),
       undefined,
       "implement",
     );
@@ -338,7 +338,7 @@ describe("mixed gate handoff", () => {
       "/worktree",
       records,
       1,
-      DEFAULT_FLOWS["implement-review"]!,
+      shippedFlow("implement-review"),
       { gateFix: true } as unknown as TaskState,
       "implement",
     );
@@ -374,7 +374,7 @@ describe("mixed gate handoff", () => {
       "/worktree",
       records,
       1,
-      DEFAULT_FLOWS["implement-review"]!,
+      shippedFlow("implement-review"),
       undefined,
       "implement",
     );

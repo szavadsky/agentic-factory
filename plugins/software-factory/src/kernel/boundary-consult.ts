@@ -49,7 +49,7 @@ import { contextCodeMapFields } from "./ingestion.js";
 import { runBoundaryTurn } from "./integration-lock.js";
 import { readHolds } from "./mailbox.js";
 import { KERNEL_TURN_STEPS } from "./outcome.js";
-import { kernelStepOutcomeSchema } from "./outcome-schemas.js";
+import { architectureTurnOutcomeSchema } from "./outcome.js";
 import type { PlanFile } from "./plan-file.js";
 import { type PlanSnapshot, snapshotPlans } from "./pm.js";
 import { scriptMeta } from "./record.js";
@@ -97,6 +97,7 @@ async function epicPackInput(
       runtime.paths.repoRoot,
       [...opts.records],
       [...epicTasks],
+      runtime.configs.process.flows,
     ),
     ...(await contextCodeMapFields(runtime)),
     steers: [...(opts.steers ?? [])],
@@ -232,7 +233,10 @@ async function runSubarchitectTurn(
         digest_path: opts.digestPath ?? "",
       },
       expectation: KERNEL_TURN_STEPS.subarchitect,
-      outcomeSchema: kernelStepOutcomeSchema("subarchitect"),
+      outcomeSchema: architectureTurnOutcomeSchema(
+        runtime.configs.process,
+        "subarchitect",
+      ),
       // The goal-level delivery status is the main architect's file, which the
       // epic turn cannot edit: only the epic's own file and plan are checked.
       checks: [{ kind: "epic-delivery", epic: opts.epic }],

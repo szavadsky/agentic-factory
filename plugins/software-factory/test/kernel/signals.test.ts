@@ -153,7 +153,7 @@ function registerSignalPolicyPart2(): void {
       harness.script((req, ctx) => {
         fs.writeFileSync(
           path.join(s.taskDir, "alpha.md"),
-          "---\nslug: alpha\ntitle: A\nscope: [alpha.txt]\n---\nBody.\n",
+          "---\nslug: alpha\ntitle: A\ntype: development\nscope: [alpha.txt]\n---\nBody.\n",
           "utf8",
         );
         ctx.writeOutcome(outcome({ summary: "filed" }));

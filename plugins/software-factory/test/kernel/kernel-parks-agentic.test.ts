@@ -113,11 +113,8 @@ function nextActions(state: ReturnType<typeof derive>, flow: FlowDefinition) {
 
 const FLOW: FlowDefinition = { steps: [IMPLEMENT, REVIEW] };
 const CONFLICT_FLOW: FlowDefinition = {
-  steps: [
-    IMPLEMENT,
-    { ...REVIEW, changeRequests: 1 },
-    { id: "resolve", prompt: "steward", alias: "steward" },
-  ],
+  steps: [IMPLEMENT, { ...REVIEW, changeRequests: 1 }],
+  on: { conflict: { id: "resolve", prompt: "steward", alias: "steward" } },
 };
 
 describe("kernel parks route to an agent", () => {

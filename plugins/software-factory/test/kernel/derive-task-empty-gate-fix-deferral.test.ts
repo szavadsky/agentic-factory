@@ -1,8 +1,9 @@
 import { describe, expect, it } from "bun:test";
-import { DEFAULT_FLOWS, reduceTask } from "../../src/kernel/derive-task.js";
+import { reduceTask } from "../../src/kernel/derive-task.js";
 import type { StepRecord } from "../../src/kernel/types.js";
 import { implement, review, settlerVerdict } from "./derive-builders.js";
 import { cause, script, task } from "./helpers.js";
+import { shippedFlow } from "./shipped-flows.js";
 
 function emptyGateFixDeferralPart1() {
   const gate = (name: string, ok: boolean) => ({
@@ -68,7 +69,7 @@ function emptyGateFixDeferralPart2(
 
   it("earns one more fix turn with no checks dispatched after the first zero-edit", () => {
     const t = task("a");
-    const flow = DEFAULT_FLOWS["implement-review"]!;
+    const flow = shippedFlow("implement-review");
     const reduction = reduceTask(
       t,
       [
@@ -87,7 +88,7 @@ function emptyGateFixDeferralPart2(
 
   it("fails the round without checks on the second consecutive zero-edit", () => {
     const t = task("a");
-    const flow = DEFAULT_FLOWS["implement-review"]!;
+    const flow = shippedFlow("implement-review");
     const reduction = reduceTask(
       t,
       [
@@ -109,7 +110,7 @@ function emptyGateFixDeferralPart2(
 
   it("an edited fix after the reminder proceeds to checks as today", () => {
     const t = task("a");
-    const flow = DEFAULT_FLOWS["implement-review"]!;
+    const flow = shippedFlow("implement-review");
     const reduction = reduceTask(
       t,
       [
@@ -134,7 +135,7 @@ function emptyGateFixDeferralPart3(
   const { failedChecks, passedChecks } = scope;
   it("green checks after an empty gate fix proceed to QA with no extra round", () => {
     const t = task("a");
-    const flow = DEFAULT_FLOWS["implement-review"]!;
+    const flow = shippedFlow("implement-review");
     const reduction = reduceTask(
       t,
       [
@@ -152,7 +153,7 @@ function emptyGateFixDeferralPart3(
 
   it("green checks after an empty gate fix proceed to merge under just-implement", () => {
     const t = task("a", { flow: "just-implement" });
-    const flow = DEFAULT_FLOWS["just-implement"]!;
+    const flow = shippedFlow("just-implement");
     const reduction = reduceTask(
       t,
       [
@@ -175,7 +176,7 @@ function emptyGateFixDeferralPart4(
   const { failedChecks } = scope;
   it("an identical red after an empty gate fix raises the empty-diff signal", () => {
     const t = task("a");
-    const flow = DEFAULT_FLOWS["implement-review"]!;
+    const flow = shippedFlow("implement-review");
     const reduction = reduceTask(
       t,
       [
@@ -196,7 +197,7 @@ function emptyGateFixDeferralPart4(
   });
 
   it("the settler's reject parks the empty-diff signal as empty-diff", () => {
-    const flow = DEFAULT_FLOWS["implement-review"]!;
+    const flow = shippedFlow("implement-review");
     const reduction = reduceTask(
       task("a"),
       [
@@ -218,7 +219,7 @@ function emptyGateFixDeferralPart4(
 
   it("a changed red set after an empty gate fix loops the fix", () => {
     const t = task("a");
-    const flow = DEFAULT_FLOWS["implement-review"]!;
+    const flow = shippedFlow("implement-review");
     const reduction = reduceTask(
       t,
       [
@@ -242,7 +243,7 @@ function emptyGateFixDeferralPart5(
   const { failedChecks, infraChecks, passedChecks } = scope;
   it("infra-only reds after an empty gate fix never park as empty-diff or gate could not start", () => {
     const t = task("a");
-    const flow = DEFAULT_FLOWS["implement-review"]!;
+    const flow = shippedFlow("implement-review");
     const reduction = reduceTask(
       t,
       [
@@ -261,7 +262,7 @@ function emptyGateFixDeferralPart5(
 
   it("a zero-edit gate fix on an already-green tree is not no-progress", () => {
     const t = task("a", { flow: "just-implement" });
-    const flow = DEFAULT_FLOWS["just-implement"]!;
+    const flow = shippedFlow("just-implement");
     const green = script(2, {
       step: "checks",
       ok: true,
@@ -301,7 +302,7 @@ function emptyGateFixDeferralPart5(
 
   it("defers an empty gate fix in a later round after a changes verdict", () => {
     const t = task("a");
-    const flow = DEFAULT_FLOWS["implement-review"]!;
+    const flow = shippedFlow("implement-review");
     const reduction = reduceTask(
       t,
       [
@@ -328,7 +329,7 @@ function emptyGateFixDeferralPart6(
   const { passedChecks, mergeGatesRed, failedChecks } = scope;
   it("an empty fix after merge-gates red defers: green task checks merge", () => {
     const t = task("a", { flow: "just-implement" });
-    const flow = DEFAULT_FLOWS["just-implement"]!;
+    const flow = shippedFlow("just-implement");
     const reduction = reduceTask(
       t,
       [
@@ -346,7 +347,7 @@ function emptyGateFixDeferralPart6(
 
   it("an identical red after an empty merge-gates fix raises the empty-diff signal", () => {
     const t = task("a", { flow: "just-implement" });
-    const flow = DEFAULT_FLOWS["just-implement"]!;
+    const flow = shippedFlow("just-implement");
     const reduction = reduceTask(
       t,
       [
@@ -378,7 +379,7 @@ function emptyGateFixDeferralPart7(
     // green on the same tree — and derive parked empty-diff without reading
     // them. The replay reaches QA with the red and the fix on record.
     const t = task("m5-kept-land");
-    const flow = DEFAULT_FLOWS["implement-review"]!;
+    const flow = shippedFlow("implement-review");
     const tree = "31d8285c153e37894c67f932b0a26681dde05da9";
     const commit = "27afdbf43da644f5a5da55481a6a726ff213c756";
     const base = "4c1b8cce8f06aa2fa316e971d47b448b81e6c754";

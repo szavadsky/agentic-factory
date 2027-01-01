@@ -15,7 +15,7 @@ function tmpRepo(): string {
 }
 
 function threeConfigLayersPart12() {
-  it("parses a step's alternates and refuses them on the checks script step", () => {
+  it("parses a step's alternates and refuses them without a step alias", () => {
     const root = tmpRepo();
     fs.mkdirSync(path.join(root, ".factory"), { recursive: true });
     fs.writeFileSync(
@@ -42,12 +42,14 @@ function threeConfigLayersPart12() {
         "flows:",
         "  custom:",
         "    steps:",
-        "      - id: checks",
+        "      - id: draft",
         "        alternates: [implementer-backup]",
         "",
       ].join("\n"),
     );
-    expect(() => loadConfigs(root)).toThrow(/alternates need a step alias/);
+    expect(() => loadConfigs(root)).toThrow(
+      /a step needs a prompt and an alias/,
+    );
     removeTreeSync(root);
   });
 }

@@ -17,7 +17,7 @@ export function configPromptVars({
     gate_commands:
       repo.gates.map((gate) => `- ${gate.id}: ${gate.command}`).join("\n") ||
       "none",
-    class_types: frontClassTypesVar(process.taskTypes),
+    class_types: frontClassTypesVar(process.taskTypes, process.flows),
     depth: String(process.hierarchy?.depth ?? DEFAULT_HIERARCHY_DEPTH),
     ...(process.sagaTaskCount === undefined
       ? {}

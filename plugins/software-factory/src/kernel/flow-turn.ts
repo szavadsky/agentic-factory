@@ -19,6 +19,7 @@ import {
 import type { StepRun, TaskActionResult } from "./flow-state.js";
 import { trackHarnessTimeouts } from "./flow-timeouts.js";
 import type { TierSlotUse } from "./flow-types.js";
+import { turnRole } from "./flow-turn-vars.js";
 import {
   abortMerge,
   outsideConflictChanges,
@@ -27,7 +28,7 @@ import {
 } from "./merge-conflict.js";
 import { taskLeasePriority } from "./next.js";
 import { flowStepOutcomeContract } from "./outcome.js";
-import { taskOutcomeSchema } from "./outcome-schemas.js";
+import { outcomeSchemaTakes, taskOutcomeSchema } from "./outcome-schemas.js";
 import { outcomeDecisionLabel, taskOutputKindForStep } from "./output-kind.js";
 import { materialHash } from "./task-material.js";
 import type { StepRecord } from "./types.js";
@@ -154,6 +155,16 @@ function settleTurn(run: StepRun) {
   };
 }
 
+/** The turn's output kind, by its role. */
+function runOutputKind(run: StepRun) {
+  const role = turnRole(run);
+  return taskOutputKindForStep(
+    run.step,
+    undefined,
+    role === undefined ? {} : { role },
+  );
+}
+
 export async function runTurn(
   run: StepRun,
   target: ReturnType<typeof trackedTarget>,
@@ -162,11 +173,17 @@ export async function runTurn(
 ) {
   const { runtime, task, state, step, iteration } = run;
   const schema = taskOutcomeSchema(task, runtime.configs.process.taskTypes);
-  const output = taskOutputKindForStep(step, schema);
-  const contract = flowStepOutcomeContract(step, task.kind, schema);
+  const role = turnRole(run);
+  const output = taskOutputKindForStep(
+    step,
+    schema,
+    role === undefined ? {} : { role },
+  );
+  const contract = flowStepOutcomeContract(step, task.kind, schema, role);
   const extraOutcomeFields = [
     ...contract.extraFields,
-    ...(task.kind === "development" && step.prompt === "implementer"
+    ...(task.kind === "development" &&
+    outcomeSchemaTakes(output.schema, "cicdConcern")
       ? ["cicdConcern"]
       : []),
   ];
@@ -176,11 +193,13 @@ export async function runTurn(
     meta: {
       ...taskMeta(task, state, iteration),
       step: step.id,
+      ...(step.prompt !== undefined ? { prompt: step.prompt } : {}),
       ...(step.outcomePath === undefined
         ? {}
         : { outcomePath: step.outcomePath }),
       base: run.baseHash,
       taskHash: materialHash(task),
+      ...(role === "settler" ? { signalKind: state.pendingSignal!.kind } : {}),
     },
     vars: run.vars!,
     semaphores: step.semaphores,
@@ -210,7 +229,7 @@ async function settleResolveTurn(
   result: Awaited<ReturnType<typeof runTurn>>,
 ): Promise<TaskActionResult | undefined> {
   const stop = result.record.stop;
-  const kind = taskOutputKindForStep(run.step);
+  const kind = runOutputKind(run);
   const hasOutcome = kind.hasAnswer(result.outcome);
   const decision = kind.decide(result.outcome);
   if (!hasOutcome && stop?.kind === "infra") {
@@ -255,7 +274,7 @@ async function settlePendingTurn(
 ): Promise<TaskActionResult | undefined> {
   if (run.tracked!.timedOut()) return undefined;
   const stop = result.record.stop;
-  const kind = taskOutputKindForStep(run.step);
+  const kind = runOutputKind(run);
   const resumable =
     !kind.hasAnswer(result.outcome) &&
     (stop?.kind === "infra" ||

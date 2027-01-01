@@ -92,6 +92,8 @@ export type KernelStep = (typeof KERNEL_STEPS)[number];
 interface PromptSpec extends RepairSpec {
   /** Prompt template name under `prompts/`. */
   prompt: string;
+  /** Kernel outcome schema name this turn delivers. */
+  schema?: string;
 }
 
 /**
@@ -128,6 +130,8 @@ export interface ArchitectureFlowStep extends RepairSpec {
   /** Run-config alias; required for a non-built-in step. */
   alias?: string;
   role?: string;
+  /** Kernel outcome schema name this step delivers. */
+  schema?: string;
   /** The flow's pack preparer: its outcome names the sections the pack carries. */
   preparesPack?: boolean;
   /**
@@ -172,7 +176,11 @@ export interface ArchitectureConfig {
 export const DEFAULT_ARCHITECTURE_FLOWS: ArchitectureFlow[] = [
   {
     when: [...ARCHITECT_REASONS],
-    steps: [{ id: "architect" }, { id: "planreview" }, { id: "pm" }],
+    steps: [
+      { id: "architect", schema: "architect" },
+      { id: "planreview", schema: "plan-review" },
+      { id: "pm" },
+    ],
   },
 ];
 
@@ -252,6 +260,8 @@ export interface FlowStep extends RepairSpec {
    * Review, QA and checks steps: how many change requests this step may issue
    * before its call is the last one. Absent means the default (two).
    */
+  changes?: StepChanges;
+  /** Retired: use `changes` instead. */
   changeRequests?: number;
   /**
    * Run-config aliases the step's later attempts run on after failure-kind
@@ -305,21 +315,25 @@ interface StepEscalation {
   alias: string;
 }
 
-/** The stopped-task settler turn's own budget and alias. */
-interface StoppedTaskSettlerConfig {
-  /** Change requests the settler turn may issue before its call is the last one. */
-  changeRequests: number;
-  /**
-   * Own alias for the settler turn; absent borrows the review step's alias,
-   * falling back to the first agent step's alias when there is no review step.
-   */
-  alias?: string;
+/** Change-request budget and answer target of a step that sends work back. */
+interface StepChanges {
+  /** How many change requests this step may issue before its call is the last one. */
+  max: number;
+  /** Step id that answers this step's change requests; absent names the first step. */
+  to?: string;
+}
+
+/** Flow trouble targets: the steps that answer a conflict, a red gate or a stuck flow. */
+export interface FlowTargets {
+  conflict?: FlowStep;
+  red?: FlowStep;
+  stuck?: FlowStep;
 }
 
 export interface FlowDefinition {
   steps: FlowStep[];
-  /** The kernel raises the settler turn, so its config is flow config, not a step. */
-  "stopped-task-settler"?: StoppedTaskSettlerConfig;
+  /** Trouble targets selected by the flow's `on` settings. */
+  on?: FlowTargets;
   /**
    * Flow-shape flag the loader sets: a config that names any `after` edge.
    * Derive and gate dispatch only branch on it; a plain listing keeps the

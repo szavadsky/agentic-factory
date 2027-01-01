@@ -43,6 +43,8 @@ export interface TaskReduction {
   /** Settler calls this revision already ended. */
   settlerCalls: number;
   pendingSignal?: PendingSignal;
+  /** The current turn is the flow's conflict handler. */
+  resolving?: boolean;
   /** A refused sync stays skipped until an authoring turn has run to clear it. */
   syncRetry?: boolean;
 }
@@ -138,6 +140,10 @@ export interface ReduceState {
   seenCountedTurn: boolean;
   turns: number;
   resolveRan: boolean;
+  /** The current turn is the configured conflict handler, even if its step is a normal step. */
+  resolving: boolean;
+  /** Phase id of the flow's configured stuck handler. */
+  stuckStepId: string;
   /** A mechanical signal awaiting its settler turn. */
   pendingSignal: PendingSignal | null;
   /** Where the signal stopped the flow; its settler turn's approve resumes there. */

@@ -9,13 +9,9 @@ import { makeCause } from "./cause.js";
 import { reloadConfigsIfChanged } from "./config-reload.js";
 import { formatPlanFinding, numberedPlanFindings } from "./context-pack.js";
 import { architectureTarget } from "./flow-context.js";
-import { KERNEL_TURN_STEPS } from "./outcome.js";
+import { architectureTurnOutcomeSchema, KERNEL_TURN_STEPS } from "./outcome.js";
 import { resolveRoleAlias } from "./role-alias.js";
-import {
-  kernelStepOutcomeSchema,
-  outcomeSchemaPathForGoal,
-  planReturnOutcomeSchema,
-} from "./outcome-schemas.js";
+import { outcomeSchemaPathForGoal } from "./outcome-schemas.js";
 import { outcomeExampleVar } from "./outcome-example.js";
 import { ownerOnlyFault, ownerOnlyFaultStop } from "./owner-only-faults.js";
 import { recordReviewNotRun } from "./review-not-run.js";
@@ -89,6 +85,8 @@ interface PlanReviewOptions {
   plan: PlanFile;
   /** The architect that owns the plan; absent is the main architect. */
   architect?: string;
+  /** The running architect flow, whose plan-review step declares its schema. */
+  flow?: ArchitectureFlow;
 }
 
 /** One reviewer's findings, or the cause that kept it from delivering. */
@@ -100,6 +98,19 @@ interface ReviewerOutcome {
   infra?: OutageStop;
 }
 
+/** The outcome schema a plan-review/return step declares in the running flow. */
+function flowStepSchema(
+  runtime: KernelRuntime,
+  opts: PlanReviewOptions,
+  stepId: "planreview" | "planreturn",
+) {
+  return architectureTurnOutcomeSchema(
+    runtime.configs.process,
+    stepId,
+    opts.flow?.steps.find((step) => step.id === stepId),
+  );
+}
+
 /** The template variables one plan reviewer reads. */
 function planReviewVars(
   runtime: KernelRuntime,
@@ -107,19 +118,16 @@ function planReviewVars(
   plan: PlanFile,
   target: ReturnType<typeof architectureTarget>,
 ): Record<string, string> {
+  const schema = flowStepSchema(runtime, opts, PLAN_REVIEW_STEP);
   return {
     iteration: String(opts.iteration),
     intent_path: runtime.store.pathOf({ area: "goal", rel: "intent.md" }),
     plan_path: plan.path,
     pack_path: runtime.store.pathOf({ area: "goal", rel: opts.packRel }),
     worktree: runtime.paths.goalCheckout,
-    outcome_schema: outcomeExampleVar(
-      target.prompt,
-      "any",
-      kernelStepOutcomeSchema(PLAN_REVIEW_STEP),
-    ),
+    outcome_schema: outcomeExampleVar(target.prompt, "any", schema),
     outcome_schema_path: outcomeSchemaPathForGoal(
-      kernelStepOutcomeSchema(PLAN_REVIEW_STEP),
+      schema,
       runtime.paths?.goalDir,
     ),
   };
@@ -178,7 +186,7 @@ async function runPlanReviewer(
       },
       vars: planReviewVars(runtime, opts, plan, target),
       expectation: KERNEL_TURN_STEPS[PLAN_REVIEW_STEP],
-      outcomeSchema: kernelStepOutcomeSchema(PLAN_REVIEW_STEP),
+      outcomeSchema: flowStepSchema(runtime, opts, PLAN_REVIEW_STEP),
       checks: [{ kind: "plan-review" }],
     }),
   );
@@ -362,6 +370,7 @@ function planReturnVars(
   target: ReturnType<typeof architectureTarget>,
   numbered: ReturnType<typeof numberedPlanFindings>,
 ): Record<string, string> {
+  const returnSchema = flowStepSchema(runtime, opts, PLAN_RETURN_STEP);
   return {
     iteration: String(opts.iteration),
     intent_path: runtime.store.pathOf({ area: "goal", rel: "intent.md" }),
@@ -371,13 +380,9 @@ function planReturnVars(
     technical_findings: findingsOfKind(numbered, "technical"),
     plan_notes: findingsOfKind(numbered, "planNote"),
     finding_count: String(numbered.length),
-    outcome_schema: outcomeExampleVar(
-      target.prompt,
-      "any",
-      planReturnOutcomeSchema,
-    ),
+    outcome_schema: outcomeExampleVar(target.prompt, "any", returnSchema),
     outcome_schema_path: outcomeSchemaPathForGoal(
-      planReturnOutcomeSchema,
+      returnSchema,
       runtime.paths?.goalDir,
     ),
   };
@@ -452,7 +457,7 @@ async function runArchitectReturnTurn(
       },
       vars: planReturnVars(runtime, opts, plan, target, numbered),
       expectation: KERNEL_TURN_STEPS[PLAN_RETURN_STEP],
-      outcomeSchema: planReturnOutcomeSchema,
+      outcomeSchema: flowStepSchema(runtime, opts, PLAN_RETURN_STEP),
       session,
       ...(dropped !== undefined ? { priorSessionDropped: true } : {}),
       checks: [{ kind: "plan-return", findings: opts.findings }],

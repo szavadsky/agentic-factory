@@ -292,15 +292,22 @@ function registerDerivePart52(): void {
 }
 
 function registerDerivePart53(): void {
-  it("bounds task red-gate fixes by checks step changeRequests in flow", () => {
+  it("bounds task red-gate fixes by the red target's changes bound", () => {
     const tasks = [task("a")];
     const flows = {
       "implement-review": {
         steps: [
           { id: "implement", prompt: "implementer", alias: "implementer" },
-          { id: "checks", changeRequests: 1 },
           { id: "review", prompt: "reviewer", alias: "reviewer", review: true },
         ],
+        on: {
+          red: {
+            id: "implement",
+            prompt: "implementer",
+            alias: "implementer",
+            changes: { max: 1 },
+          },
+        },
       },
     };
     const r2 = derive(tasks, redFixCycles(2), flows);

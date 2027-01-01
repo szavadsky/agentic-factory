@@ -257,6 +257,7 @@ export async function finishCleanResolve(
     revision: number;
     architect?: string;
   },
+  stepId: string,
   worktree: string,
   preexisting: ReadonlySet<string>,
   prior: readonly StepRecord[],
@@ -274,12 +275,12 @@ export async function finishCleanResolve(
     );
   } catch (err) {
     const cause = makeCause("failed", errorMessage(err));
-    await runtime.store.appendRecord(
-      scriptMeta(meta.iteration, "resolve", meta),
-      { ok: false, cause },
-    );
+    await runtime.store.appendRecord(scriptMeta(meta.iteration, stepId, meta), {
+      ok: false,
+      cause,
+    });
     await appendPark(runtime.store, meta, cause, {
-      step: "resolve",
+      step: stepId,
       branch,
       commit: before,
     });
@@ -287,20 +288,17 @@ export async function finishCleanResolve(
   }
   const commit = committed ?? before;
   const tree = await taskTreeTuple(runtime, task.slug, worktree);
-  await runtime.store.appendRecord(
-    scriptMeta(meta.iteration, "resolve", meta),
-    {
-      ok: true,
-      commit,
-      tree,
-      cause: makeCause(
-        "note",
-        committed
-          ? "auto-merged the integration head without a turn"
-          : "the integration head was already merged",
-      ),
-    },
-  );
+  await runtime.store.appendRecord(scriptMeta(meta.iteration, stepId, meta), {
+    ok: true,
+    commit,
+    tree,
+    cause: makeCause(
+      "note",
+      committed
+        ? "auto-merged the integration head without a turn"
+        : "the integration head was already merged",
+    ),
+  });
   // A clean resolve merges every repo's integration head after
   // `openTaskWorktree`, so re-check setup in every task repo worktree before
   // gating in case any merge updated a lockfile.
@@ -322,7 +320,7 @@ export async function finishCleanResolve(
   const red = redGateCause(gated.checks, preexisting);
   if (red)
     await appendPark(runtime.store, meta, red, {
-      step: "resolve",
+      step: stepId,
       branch,
       commit,
     });

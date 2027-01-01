@@ -2,7 +2,7 @@
 
 import { planOrderRanks } from "../../core/lease-priority.js";
 import { makeCause } from "../cause.js";
-import { DEFAULT_FLOWS, reduceTask } from "../derive-task.js";
+import { reduceTask } from "../derive-task.js";
 import { followUpReviewDropInRecord } from "../follow-up-review-verdicts.js";
 import {
   BUILTIN_INGESTION_IDS,
@@ -90,14 +90,12 @@ export function hasArchitectDecision(
   );
 }
 
-/** The configured flow, the built-in one, or the default shape. */
+/** The configured flow, or an empty flow when the task names none. */
 function flowFor(
   name: string,
   flows: Record<string, FlowDefinition>,
 ): FlowDefinition {
-  return (
-    flows[name] ?? DEFAULT_FLOWS[name] ?? DEFAULT_FLOWS["implement-review"]!
-  );
+  return flows[name] ?? { steps: [] };
 }
 
 /** Reduces every task file; terminal statuses land in `statuses`. */
@@ -128,7 +126,7 @@ function standinTask(slug: string): TaskFile {
     slug,
     title: slug,
     kind: "development",
-    flow: "implement-review",
+    flow: "",
     deps: [],
     relatedIntentSlugs: [],
     revision: 0,
@@ -170,6 +168,13 @@ export function reduceOrphans(
     }
   }
   return { slugs, reductions };
+}
+
+function optionalReductionFlags(reduction: TaskReduction): Partial<TaskState> {
+  return {
+    ...(reduction.resolving ? { resolving: true } : {}),
+    ...(reduction.syncRetry ? { syncRetry: true } : {}),
+  };
 }
 
 function taskStateFor(
@@ -216,7 +221,7 @@ function taskStateFor(
     settlerCalls: reduction.settlerCalls,
     pendingSignal: terminal ? undefined : reduction.pendingSignal,
     verdictEdit: reduction.verdictEdit,
-    ...(reduction.syncRetry ? { syncRetry: true } : {}),
+    ...optionalReductionFlags(reduction),
   };
 }
 
@@ -289,7 +294,7 @@ export function addOrphanTaskStates(
       round: reduction.round,
       launches: reduction.launches,
       kind: "development",
-      flow: "implement-review",
+      flow: "",
       phase: "done",
       commit: terminal.commit,
       verdict: reduction.verdict,

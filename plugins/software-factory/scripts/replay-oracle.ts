@@ -16,7 +16,6 @@ import {
   resolveGoalPaths,
   resolveLaunchTarget,
 } from "../src/kernel/config.js";
-import { DEFAULT_FLOWS } from "../src/kernel/derive-task.js";
 import { createArtifactStore } from "../src/kernel/store-backend.js";
 import type {
   FlowDefinition,
@@ -27,6 +26,7 @@ import {
   parseRecordsOutput,
   parseReplayHistory,
   replayHistory,
+  shippedReplayFlows,
   synthesizeTasksFromRecords,
 } from "./replay-oracle-core.js";
 import { formatReplayTrace } from "./replay-oracle-format.js";
@@ -103,7 +103,7 @@ async function loadInputs(values: {
       records: history.records,
       flows: values.flows
         ? loadFlowsFile(values.flows)
-        : (history.flows ?? DEFAULT_FLOWS),
+        : (history.flows ?? shippedReplayFlows()),
     };
   }
 
@@ -114,7 +114,7 @@ async function loadInputs(values: {
         ? loadTasksFile(values.tasks)
         : synthesizeTasksFromRecords(records),
       records,
-      flows: values.flows ? loadFlowsFile(values.flows) : DEFAULT_FLOWS,
+      flows: values.flows ? loadFlowsFile(values.flows) : shippedReplayFlows(),
     };
   }
 

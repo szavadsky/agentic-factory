@@ -162,7 +162,6 @@ export type AliasReferenceKind =
   | "flow-step-alternates"
   | "flow-step-escalation"
   | "flow-step-follow-up"
-  | "flow-settler"
   | "ingestion-step";
 
 /** One alias reference in the merged process config, with the site naming it. */

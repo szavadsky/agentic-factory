@@ -121,8 +121,8 @@ describe("per-role outcome schemas: flow, upscope, and pre-change derive", () =>
             alias: "reviewer",
             adjudicate: "last" as const,
           },
-          flow.steps[3]!,
         ],
+        on: flow.on,
       };
       const adjParked = derive(
         [task("t-adj")],

@@ -8,7 +8,7 @@ import {
   spikeReportPath,
   spikeReportRef,
 } from "./spike-report-ref.js";
-import type { ArtifactStore, StepRecord } from "./types.js";
+import type { ArtifactStore, FlowDefinition, StepRecord } from "./types.js";
 import type { SpikeFindingDetail, SpikeReportTarget } from "./record-types.js";
 export type {
   SpikeFindingDetail,
@@ -43,7 +43,7 @@ export async function committedSpikeReport(
 /**
  * A spike's finding: the report its finish record references, read from that
  * commit's repo (reportRepo first, falling back to repoDir for legacy records);
- * else a legacy `finish/` copy; else the implement outcome's summary for a
+ * else a legacy `finish/` copy; else the latest outcome's summary for a
  * legacy spike that sealed none. Whenever the finish record named a ref,
  * `report`/`reportRepo` carry that sealed reference and `reportResolved` is
  * false unless a non-empty committed report actually resolved, so a pack
@@ -55,6 +55,7 @@ export async function spikeFindingDetail(
   repoDir: string,
   records: StepRecord[],
   slug: string,
+  flow?: FlowDefinition,
 ): Promise<SpikeFindingDetail> {
   const finish = records
     .filter(
@@ -89,8 +90,14 @@ export async function spikeFindingDetail(
   const own = records
     .filter((record) => record.slug === slug && record.outcome)
     .sort((a, b) => b.seq - a.seq);
+  const author = flow?.steps.find(
+    (step) => !step.review && !step.qa && step.adjudicate === undefined,
+  );
   const outcome =
-    own.find((record) => record.step === "implement")?.outcome ??
+    (author === undefined
+      ? undefined
+      : own.find((record) => record.step === author.id)?.outcome) ??
+    own.find((record) => record.outcome?.verdict === undefined)?.outcome ??
     own[0]?.outcome;
   return { finding: outcome?.summary || undefined, ...sealed };
 }
@@ -100,8 +107,10 @@ export async function spikeFinding(
   repoDir: string,
   records: StepRecord[],
   slug: string,
+  flow?: FlowDefinition,
 ): Promise<string | undefined> {
-  return (await spikeFindingDetail(store, repoDir, records, slug)).finding;
+  return (await spikeFindingDetail(store, repoDir, records, slug, flow))
+    .finding;
 }
 
 /**

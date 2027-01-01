@@ -1,7 +1,6 @@
 /**
  * Role classification and `changeSummary` resolution from a task's flow steps.
  */
-import { isStoppedTaskSettlerStep } from "./pending-signal.js";
 import { bySeq } from "./record-time.js";
 import type {
   FlowDefinition,
@@ -16,34 +15,26 @@ import type {
  * excluding kernel-synthesized `stopped-task-settler` turns.
  */
 function isReviewerFlowStep(step: FlowStep | undefined): boolean {
-  if (!step || isStoppedTaskSettlerStep(step)) return false;
+  if (!step) return false;
   return step.review === true || step.adjudicate !== undefined;
 }
 
-/**
- * Implementer (author) steps of a task flow: agent steps excluding reviewer,
- * adjudicate, QA, steward `resolve`, `checks`, and `stopped-task-settler`.
- */
-function isImplementerFlowStep(step: FlowStep | undefined): boolean {
-  if (!step || isStoppedTaskSettlerStep(step)) return false;
-  if (step.id === "checks" || step.id === "resolve") return false;
+/** Implementer (author) steps of a task flow: agent steps excluding reviewer, adjudicate and QA. */
+export function isImplementerFlowStep(step: FlowStep | undefined): boolean {
+  if (!step) return false;
   if (step.qa === true || isReviewerFlowStep(step)) return false;
   return true;
 }
 
-/**
- * Whether a flow's configured task types (or fallback `resolve` step) make it
- * a merging (development-kind) flow.
- */
+/** Whether a flow's configured task types make it a merging (development-kind) flow. */
 export function isDevelopmentFlow(
   flowName: string,
-  flow: FlowDefinition,
+  _flow: FlowDefinition,
   taskTypes: Record<string, TaskTypeDefinition> = {},
 ): boolean {
-  const matching = Object.values(taskTypes).filter((t) => t.flow === flowName);
-  if (matching.length > 0)
-    return matching.some((t) => t.kind === "development");
-  return flow.steps.some((step) => step.id === "resolve");
+  return Object.values(taskTypes)
+    .filter((type) => type.flow === flowName)
+    .some((type) => type.kind === "development");
 }
 
 /**

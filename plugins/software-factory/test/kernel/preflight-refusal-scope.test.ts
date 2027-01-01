@@ -332,7 +332,7 @@ describe("pre-flight refusal scope", () => {
 
       await f.input.store.tasks.writeText(
         "legacy",
-        "---\nslug: legacy\ntitle: Legacy\n---\nDone when: test.\n",
+        "---\nslug: legacy\ntitle: Legacy\nflow: implement-review\n---\nDone when: test.\n",
       );
       const err = await preflightRefusal({
         ...f.input,

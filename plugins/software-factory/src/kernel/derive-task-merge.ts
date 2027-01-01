@@ -13,6 +13,7 @@ import {
   gateAdjudicationCoverage,
   latestGateAdjudications,
 } from "./gate-adjudication.js";
+import { repairStart } from "./flow-steps.js";
 import { attributedFailures } from "./gate-predicates.js";
 import { checksFixLimit, isLastChecksFixCall } from "./review.js";
 import type { Cause, StepRecord } from "./types.js";
@@ -110,8 +111,9 @@ function applyMergeGates(
     state.gateRed = names.length > 0 ? names : undefined;
     // The fix answers the red gates, not the last review: no verdict awaits it.
     state.changesPending = false;
-    state.stepIndex = 0;
-    state.phase = context.firstStep;
+    const start = repairStart(context.flow);
+    state.stepIndex = start.index;
+    state.phase = start.phase ?? context.firstStep;
     state.pendingChecks = null;
     return;
   }
@@ -140,8 +142,8 @@ function applyMergeConflict(
   state: ReduceState,
   cause: Cause,
 ): void {
-  const resolveStep = context.flow.steps.some((step) => step.id === "resolve");
-  if (state.resolveRan || !resolveStep) {
+  const conflict = context.flow.on?.conflict;
+  if (state.resolveRan || !conflict) {
     // The one resolve turn already ran for this merge attempt, or the flow
     // config has no resolve step: a retry cannot settle it mechanically, so the
     // settler judges whether the branch still ships, needs a fix, or parks.
@@ -164,5 +166,6 @@ function applyMergeConflict(
   state.mergeFix = false;
   state.changesPending = false;
   state.pendingChecks = null;
-  state.phase = "resolve";
+  state.resolving = true;
+  state.phase = conflict.id;
 }

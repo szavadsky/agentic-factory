@@ -31,7 +31,7 @@ import {
 } from "./output-kind.js";
 import {
   isLastStoppedTaskSettlerCall,
-  isStoppedTaskSettlerStep,
+  stoppedTaskSettlerStep,
 } from "./pending-signal.js";
 import { appendDebt, appendPark } from "./record.js";
 import { isLastReviewCall, launchCounts } from "./review.js";
@@ -62,6 +62,26 @@ function lastGreenChecksTree(
     )
     .sort((a, b) => a.seq - b.seq)
     .at(-1)?.tree;
+}
+
+/** The output kind for this turn: conflict and settler turns use their own roles. */
+function stepOutputKind(
+  step: FlowStep,
+  flow: FlowDefinition,
+  state: TaskState,
+) {
+  const role =
+    state.resolving === true
+      ? ("general" as const)
+      : state.pendingSignal !== undefined &&
+          step.id === stoppedTaskSettlerStep(flow).id
+        ? ("settler" as const)
+        : undefined;
+  return taskOutputKindForStep(
+    step,
+    undefined,
+    role === undefined ? {} : { role },
+  );
 }
 
 function parkEvidence(
@@ -236,7 +256,7 @@ async function settleOutcome(
   prior: readonly StepRecord[],
   record: StepRecord,
 ): Promise<boolean> {
-  const kind = taskOutputKindForStep(step);
+  const kind = stepOutputKind(step, flow, state);
   const decision = kind.decide(outcome);
   if (kind.upscope(outcome) !== undefined) {
     noteUpscopeRaise(runtime, task);
@@ -264,7 +284,10 @@ async function settleOutcome(
   // The settler turn's verdict is read by derive against its signal, never
   // parked or debited here — but an approve on the last call still leaves its
   // material concerns as debt.
-  if (isStoppedTaskSettlerStep(step)) {
+  if (
+    state.pendingSignal !== undefined &&
+    step.id === stoppedTaskSettlerStep(flow).id
+  ) {
     if (
       isLastStoppedTaskSettlerCall(flow, state.settlerCalls ?? 0) &&
       decision?.kind === "pass" &&
@@ -344,7 +367,7 @@ function skipGatesForEmptyFix(
   const recs = [...prior.filter((r) => r.slug === task.slug), record];
   const reduction = reduceTask(task, recs, flow);
   if (
-    reduction.phase === "stopped-task-settler" &&
+    reduction.phase === stoppedTaskSettlerStep(flow).id &&
     reduction.pendingSignal?.kind === "empty-diff"
   )
     return true;
@@ -370,6 +393,11 @@ async function settleGates(
   record: StepRecord,
   outcome: StepRecord["outcome"],
 ): Promise<TaskActionResult> {
+  if (
+    state.pendingSignal !== undefined &&
+    step.id === stoppedTaskSettlerStep(flow).id
+  )
+    return {};
   if (!checksDue(flow, step.id)) return {};
   if (skipGatesForEmptyFix(task, flow, prior, record)) return {};
   // Every check starts from a tree that includes the goal head, including the
@@ -390,7 +418,7 @@ async function settleGates(
   }
   // QA may accept the very tree the preceding checks judged. Its own edits
   // change the tree, so they still gate before the reviewer reads them.
-  const kind = taskOutputKindForStep(step);
+  const kind = stepOutputKind(step, flow, state);
   const decision = kind.decide(outcome);
   const qaJudgedTree =
     kind.qa &&
@@ -412,7 +440,7 @@ async function settleGates(
   );
   if (gated.infra) return { infra: gated.infra };
   if (gated.cancelled) return { cancelled: true };
-  if (step.id === "resolve") {
+  if (state.resolving === true) {
     // One resolve, then the checks own the verdict: a resolution that breaks a
     // gate parks instead of spending a blind fix loop on a branch already
     // passed review.

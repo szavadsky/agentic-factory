@@ -79,7 +79,6 @@ const FLOW_KINDS: ReadonlySet<AliasReferenceKind> = new Set([
   "flow-step-alternates",
   "flow-step-escalation",
   "flow-step-follow-up",
-  "flow-settler",
 ]);
 
 const SECONDARY_KINDS: ReadonlySet<AliasReferenceKind> = new Set([
@@ -113,7 +112,7 @@ function referenceActive(
 /**
  * The roles the effective config needs: resolved aliases of active boundary,
  * architecture, PM, task-flow and ingestion references, including flows named
- * by live task files and each active flow's stopped-task-settler alias.
+ * by live task files.
  * Alternates, escalations and follow-ups are active refs but secondary roles.
  */
 export function effectiveFlow(

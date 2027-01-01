@@ -4,6 +4,7 @@
  * and terminal work may still dispatch. CI/CD concerns and PM concern holds
  * share this admission rule.
  */
+import { isImplementerFlowStep } from "./change-summary.js";
 import { CICD_REPAIR_TYPE } from "./cicd-repair-types.js";
 import { concernIdentitiesForRecord } from "./concern-identities.js";
 import type {
@@ -27,11 +28,8 @@ function isAuthorStep(
   flow: FlowDefinition | undefined,
   stepId: string,
 ): boolean {
-  return (
-    flow?.steps.some(
-      (step) => step.id === stepId && step.prompt === "implementer",
-    ) ?? false
-  );
+  const step = flow?.steps.find((candidate) => candidate.id === stepId);
+  return isImplementerFlowStep(step);
 }
 
 /** Whether a proposed action starts an author (implementer) turn. */

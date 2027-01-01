@@ -14,6 +14,7 @@ import {
 import { generalOutcomeSchema, taskOutcomeSchema } from "../outcome-schemas.js";
 import { outputKindForName } from "../output-kind.js";
 import { resolvePlan } from "../plan-file.js";
+import { turnFlowStep } from "../pending-signal.js";
 import { validatePmTurn } from "../pm/turn-check.js";
 import type { PmCheck, PmHistory } from "../pm/turn-check-types.js";
 import type { PlanSnapshot } from "../pm/types.js";
@@ -58,21 +59,24 @@ async function factsOutcomeContract(
     };
   }
   const { process } = env.configs;
+  // The turn's output kind says whether it answered a signal: a stuck target
+  // the flow also lists is otherwise an ordinary step.
+  const settler = facts.output === "settler";
   const slug = facts.slug;
   if (slug && fs.existsSync(path.join(facts.goalDir, "tasks", `${slug}.md`))) {
     const task = await env.store.readTask(slug);
-    const step = task
-      ? process.flows[task.flow]?.steps.find((s) => s.id === facts.step)
-      : undefined;
+    const flow = task ? process.flows[task.flow] : undefined;
+    const step = flow && turnFlowStep(flow, facts.step, settler);
     if (task && step) {
       return flowStepOutcomeContract(
         step,
         task.kind,
         taskOutcomeSchema(task, process.taskTypes),
+        settler ? "settler" : undefined,
       );
     }
   }
-  return processStepOutcomeContract(facts.step, process);
+  return processStepOutcomeContract(facts.step, process, settler);
 }
 
 /**

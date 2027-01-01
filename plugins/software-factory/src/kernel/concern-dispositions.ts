@@ -36,7 +36,6 @@ import {
 import { applyOutcomeRaises } from "./concern-raises.js";
 import { dispositionLeavesOpen, markAddressed } from "./concern-state.js";
 import { epicByTask } from "./context-pack/debt.js";
-import { DEFAULT_FLOWS } from "./derive-task-facts.js";
 import { followUpReviewDrops } from "./follow-up-review-verdicts.js";
 import { isCleanupUnresolved } from "./gate-predicates.js";
 import { applyAgreedDismissals, reviewDismissals } from "./review-pushback.js";
@@ -375,7 +374,7 @@ function buildFlowBySlug(
   if (!flows || tasks.length === 0) return undefined;
   const bySlug = new Map<string, FlowDefinition>();
   for (const task of tasks) {
-    const flow = flows[task.flow] ?? DEFAULT_FLOWS[task.flow];
+    const flow = flows[task.flow];
     if (flow) bySlug.set(task.slug, flow);
   }
   return bySlug;

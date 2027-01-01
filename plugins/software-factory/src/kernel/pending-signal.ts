@@ -4,7 +4,8 @@ import {
   callLimitForBound,
   DEFAULT_CHANGE_REQUESTS,
 } from "./change-request-default.js";
-import type { FlowDefinition, FlowStep } from "./types.js";
+import { stepChangeMax } from "./flow-steps.js";
+import type { FlowDefinition, FlowStep, StepRecord } from "./types.js";
 
 /** The record step and phase of one stopped-task settler turn. */
 export const STOPPED_TASK_SETTLER_STEP = "stopped-task-settler";
@@ -18,42 +19,34 @@ export function isSyncRefusedEvidence(evidence: string | undefined): boolean {
 }
 
 /**
- * The stopped-task settler turn is not a configured flow step: a signal raises
- * it, so an explicit `stopped-task-settler.alias` names the settler alias with
- * no borrowed role. Otherwise it reuses the review step's prompt role and
- * alias, or, when the flow has no review step, the first configured agent
- * step's role and alias, without entering any step sequence. Its verdict
- * makes it a verdict step, never a productive one.
+ * The flow's stuck target. A flow that names none borrows the review step's
+ * role and alias, or, without a review step, the first configured agent step's,
+ * and enters no step sequence. Its verdict makes it a verdict step, never a
+ * productive one.
  */
 export function stoppedTaskSettlerStep(flow: FlowDefinition): FlowStep {
+  if (flow.on?.stuck !== undefined) return flow.on.stuck;
   const configured = (step: FlowStep): boolean =>
     step.role !== undefined || step.alias !== undefined;
   const fallback =
     flow.steps.find((step) => step.review === true && configured(step)) ??
     flow.steps.find(configured);
-  const settlerAlias = flow["stopped-task-settler"]?.alias;
-  const alias = settlerAlias ?? fallback?.alias;
   return {
     id: STOPPED_TASK_SETTLER_STEP,
     prompt: "stopped-task-settler",
-    // A configured settler alias resolves the turn directly; otherwise borrow
-    // the fallback step's role so the same choke point (`stepTurn`) resolves
-    // it, with the fallback step's alias as the fallback.
-    ...(settlerAlias === undefined && fallback?.role !== undefined
-      ? { role: fallback.role }
-      : {}),
-    ...(alias !== undefined ? { alias } : {}),
+    // Borrow the fallback step's role so the same choke point (`stepTurn`)
+    // resolves the turn, with that step's alias as the fallback.
+    ...(fallback?.role !== undefined ? { role: fallback.role } : {}),
+    ...(fallback?.alias !== undefined ? { alias: fallback.alias } : {}),
     review: true,
     deliverable: "verdict",
-    changeRequests: stoppedTaskSettlerBound(flow),
+    changes: { max: DEFAULT_CHANGE_REQUESTS },
   };
 }
 
 /** The configured change request bound for stopped-task settler turns. */
 function stoppedTaskSettlerBound(flow: FlowDefinition): number {
-  return (
-    flow["stopped-task-settler"]?.changeRequests ?? DEFAULT_CHANGE_REQUESTS
-  );
+  return stepChangeMax(flow.on?.stuck);
 }
 
 /** The total calls a stopped-task settler turn may make. */
@@ -69,10 +62,40 @@ export function isLastStoppedTaskSettlerCall(
   return priorCalls >= stoppedTaskSettlerBound(flow);
 }
 
+/**
+ * Whether a step id names the flow's settler. A stuck target the flow also
+ * lists takes ordinary turns too, so a record is judged by `isSettlerRecord`.
+ */
 export function isStoppedTaskSettlerStep(
   step: FlowStep | string | undefined,
+  flow?: FlowDefinition,
 ): boolean {
-  return typeof step === "string"
-    ? step === STOPPED_TASK_SETTLER_STEP
-    : step?.id === STOPPED_TASK_SETTLER_STEP;
+  const id = typeof step === "string" ? step : step?.id;
+  if (id === undefined) return false;
+  if (flow !== undefined) return stoppedTaskSettlerStep(flow).id === id;
+  return id === STOPPED_TASK_SETTLER_STEP;
+}
+
+/**
+ * Whether a record is a settler turn: dispatch stamps the pending signal it
+ * answered, and the reserved settler step only ever runs for one.
+ */
+export function isSettlerRecord(
+  record: Pick<StepRecord, "step" | "signalKind">,
+): boolean {
+  return (
+    record.signalKind !== undefined || record.step === STOPPED_TASK_SETTLER_STEP
+  );
+}
+
+/** The task-flow step a turn ran: a settler turn runs the stuck target, any other the listed step. */
+export function turnFlowStep(
+  flow: FlowDefinition,
+  stepId: string,
+  settler: boolean,
+): FlowStep | undefined {
+  if (settler && isStoppedTaskSettlerStep(stepId, flow)) {
+    return stoppedTaskSettlerStep(flow);
+  }
+  return flow.steps.find((step) => step.id === stepId);
 }

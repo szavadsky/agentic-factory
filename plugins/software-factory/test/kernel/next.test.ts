@@ -251,10 +251,10 @@ const resolveLimits: Limits = {
   flows: {
     ...limits.flows,
     "implement-review": {
-      steps: [
-        ...limits.flows["implement-review"]!.steps,
-        { id: "resolve", prompt: "steward", alias: "steward" },
-      ],
+      steps: limits.flows["implement-review"]!.steps,
+      on: {
+        conflict: { id: "resolve", prompt: "steward", alias: "steward" },
+      },
     },
   },
 };

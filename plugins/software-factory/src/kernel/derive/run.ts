@@ -1,6 +1,5 @@
 /** The derive entry point. */
 
-import { DEFAULT_FLOWS } from "../derive-task.js";
 import type { DevCicdGateCatalog } from "../dev-cicd-types.js";
 import { deriveCicdIncidents } from "../dev-cicd-incidents.js";
 import type {
@@ -32,15 +31,14 @@ import {
  * (started, no end) are orphans: they contribute nothing, so the same step is
  * redispatched after the worktree is reconciled.
  *
- * `flows` is the configured flow catalog; without it the built-in
- * implement/review shape is assumed (callers that dispatch use their config).
+ * `flows` is the configured flow catalog; an unconfigured flow reduces empty.
  * `gateCatalog` is the optional resolved repo gate catalog for CI/CD incident
  * matching. Callers with a runtime use `deriveForRuntime` in `runtime-derive.ts`.
  */
 export function derive(
   tasks: TaskFile[],
   records: StepRecord[],
-  flows: Record<string, FlowDefinition> = DEFAULT_FLOWS,
+  flows: Record<string, FlowDefinition> = {},
   gateCatalog?: DevCicdGateCatalog,
 ): State {
   const sorted = [...records].sort(bySeq);

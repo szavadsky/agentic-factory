@@ -7,7 +7,7 @@ import {
   fakeTurnResult,
 } from "../../src/harness/fake/index.js";
 import { forwardedConcerns } from "../../src/kernel/context-pack.js";
-import { DEFAULT_FLOWS, reduceTask } from "../../src/kernel/derive-task.js";
+import { reduceTask } from "../../src/kernel/derive-task.js";
 import { STOPPED_TASK_SETTLER_STEP } from "../../src/kernel/pending-signal.js";
 import type { StepRecord } from "../../src/kernel/types.js";
 import {
@@ -18,6 +18,7 @@ import {
   settlerVerdict,
 } from "./derive-builders.js";
 import { causeText, script, task } from "./helpers.js";
+import { shippedFlow } from "./shipped-flows.js";
 import { promptWithFolder } from "./launch-folder-helpers.js";
 import {
   scriptStallJudgedNothing,
@@ -271,7 +272,7 @@ function registerNoOutcomeStops(): void {
   });
 }
 
-const FLOW = DEFAULT_FLOWS["implement-review"]!;
+const FLOW = shippedFlow("implement-review");
 
 function registerVerdictExemption(): void {
   it("raises no signal for an empty verdict step", () => {

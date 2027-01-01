@@ -56,10 +56,8 @@ async function recordsOf(runtime: KernelRuntime, slug: string, step: string) {
     (record) => record.slug === slug && record.step === step,
   );
 }
-
 const installedDeps = (wt: string) =>
   fs.readFileSync(path.join(wt, ".installed-deps"), "utf8");
-
 async function runAction(
   runtime: KernelRuntime,
   file: TaskFile,
@@ -81,7 +79,6 @@ const runStep = (runtime: KernelRuntime, file: TaskFile, step: string) =>
   runAction(runtime, file, step);
 const runChecks = (runtime: KernelRuntime, file: TaskFile) =>
   runAction(runtime, file);
-
 const meta = (slug: string): TaskMeta => ({
   iteration: 1,
   slug,
@@ -368,6 +365,7 @@ describe("clean resolve worktree setup", () => {
         runtime,
         file,
         meta("epsilon"),
+        "resolve",
         worktree,
         new Set(),
         await runtime.store.listRecords(),
@@ -398,6 +396,7 @@ describe("clean resolve worktree setup", () => {
         runtime,
         file,
         meta("zeta"),
+        "resolve",
         worktree,
         new Set(),
         await runtime.store.listRecords(),
@@ -438,6 +437,7 @@ describe("clean resolve worktree setup", () => {
           runtime,
           file,
           meta("eta"),
+          "resolve",
           primary.path,
           new Set(),
           await runtime.store.listRecords(),
@@ -475,6 +475,7 @@ describe("clean resolve worktree setup", () => {
           runtime,
           file,
           meta("theta"),
+          "resolve",
           primary.path,
           new Set(),
           await runtime.store.listRecords(),

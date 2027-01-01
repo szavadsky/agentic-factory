@@ -4,7 +4,7 @@ import {
   deriveConcerns,
   undisposedConcerns,
 } from "../../src/kernel/concern-dispositions.js";
-import { DEFAULT_FLOWS } from "../../src/kernel/derive-task.js";
+import { shippedFlow } from "./shipped-flows.js";
 import { promptVars } from "../../src/kernel/flow-context-vars.js";
 import {
   formatFixDispositions,
@@ -265,7 +265,7 @@ describe("review pushback dispositions", () => {
 
 describe("review pushback prompts", () => {
   it("shows the reply-only pushback tied to its disputed concern in the next review prompt", () => {
-    const flow = DEFAULT_FLOWS["implement-review"]!;
+    const flow = shippedFlow("implement-review");
     const runtime = promptVarsRuntime();
     const records = pushbackRecords();
     const taskFile = task("alpha", { scope: ["task.txt"] });
@@ -299,7 +299,7 @@ describe("review pushback prompts", () => {
   });
 
   it("keeps the pushback reply in the next review prompt after a same-round gate-fix turn", () => {
-    const flow = DEFAULT_FLOWS["implement-review"]!;
+    const flow = shippedFlow("implement-review");
     const runtime = promptVarsRuntime();
     const records = pushbackRecords(
       rec(4, {
@@ -334,7 +334,7 @@ describe("review pushback prompts", () => {
   });
 
   it("ties the pushback reply to its concern in the review prompt after a QA round shift", () => {
-    const flow = DEFAULT_FLOWS["implement-review"]!;
+    const flow = shippedFlow("implement-review");
     const runtime = promptVarsRuntime();
     const records = [
       ...pushbackRecords(),
@@ -390,7 +390,7 @@ describe("review pushback prompts", () => {
   });
 
   it("keeps QA finding replies out of prior QA concerns in the QA prompt", () => {
-    const flow = DEFAULT_FLOWS["implement-review"]!;
+    const flow = shippedFlow("implement-review");
     const runtime = promptVarsRuntime();
     const records = [
       rec(1, {

@@ -299,20 +299,19 @@ function legacyResolvePromptNormalization() {
         ].join("\n"),
       );
       const configs = loadConfigs(root);
-      expect(
-        configs.process.flows.legacy?.steps.find(
-          (step) => step.id === "resolve",
-        ),
-      ).toMatchObject({
+      expect(configs.process.flows.legacy?.on?.conflict).toMatchObject({
         prompt: "resolve",
         role: "resolver-role",
         alias: "implementer",
       });
+      expect(configs.process.flows.custom?.on?.conflict?.prompt).toBe(
+        "my-resolve",
+      );
       expect(
-        configs.process.flows.custom?.steps.find(
+        configs.process.flows.legacy?.steps.some(
           (step) => step.id === "resolve",
-        )?.prompt,
-      ).toBe("my-resolve");
+        ),
+      ).toBe(false);
       expect(configs.process.boundary.steward?.prompt).toBe("steward");
     } finally {
       removeTreeSync(root);

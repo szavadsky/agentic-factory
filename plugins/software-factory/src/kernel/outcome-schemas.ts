@@ -112,12 +112,13 @@ export const OUTCOME_SCHEMAS = {
   pm: pmOutcomeSchema,
   "plan-checker": planCheckerOutcomeSchema,
   "plan-review": planReviewStepOutcomeSchema,
+  planreturn: planReturnOutcomeSchema,
 } as const;
 
 /**
  * Every narrowed outcome schema a step can be contracted to, by contract
- * name: the named `OUTCOME_SCHEMAS` entries plus the two kernel-turn schemas
- * steps name directly. Written to disk as `outcome-<name>.schema.json`
+ * name: the named `OUTCOME_SCHEMAS` entries plus the pack-preparer kernel-turn
+ * schema steps name directly. Written to disk as `outcome-<name>.schema.json`
  * beside the generic `outcome.schema.json` so a prompt can name the file
  * its step validates against.
  */
@@ -128,7 +129,6 @@ export const NARROWED_OUTCOME_SCHEMAS: Readonly<
     Object.entries(OUTCOME_SCHEMAS).filter(([name]) => name !== "outcome"),
   ),
   packprep: packPreparerOutcomeSchema,
-  planreturn: planReturnOutcomeSchema,
 };
 
 /** The directory holding a goal's schema files. */
@@ -200,12 +200,28 @@ const KERNEL_STEP_SCHEMAS: Readonly<
   front: generalOutcomeSchema,
   intent: generalOutcomeSchema,
   packprep: packPreparerOutcomeSchema,
-  planreturn: planReturnOutcomeSchema,
   steward: generalOutcomeSchema,
   tester: generalOutcomeSchema,
+  planreturn: planReturnOutcomeSchema,
 };
 
-/** The outcome schema a built-in kernel turn step enforces at delivery time. */
+/** Architecture turn schemas are declared in process config when it names one. */
+const CONFIG_DECLARED_TURN_STEPS: ReadonlySet<KernelTurnStep> = new Set([
+  "architect",
+  "subarchitect",
+  "planreview",
+  "planreturn",
+]);
+
+/** Whether a built-in kernel turn step's schema is kernel-owned. */
+export function kernelStepSchemaDeclared(step: KernelTurnStep): boolean {
+  return !CONFIG_DECLARED_TURN_STEPS.has(step);
+}
+
+/**
+ * The outcome schema a built-in kernel turn step enforces at delivery time.
+ * Architecture-group steps declare theirs in process config.
+ */
 export function kernelStepOutcomeSchema(
   step: KernelTurnStep,
 ): z.ZodType<Outcome> {

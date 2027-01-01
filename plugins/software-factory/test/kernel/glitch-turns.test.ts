@@ -9,13 +9,14 @@ import { removeTreeSync } from "../../src/core/fs-retry.js";
 import { FakeHarness, fakeTurnResult } from "../../src/harness/fake/index.js";
 import { reportsUsage, zeroUsage } from "../../src/harness/usage.js";
 import { runAgentTurn } from "../../src/kernel/agent.js";
-import { DEFAULT_FLOWS, reduceTask } from "../../src/kernel/derive-task.js";
+import { reduceTask } from "../../src/kernel/derive-task.js";
 import { resolveTurn } from "../../src/kernel/flow-context.js";
 import { type GoalMetrics, writeMetrics } from "../../src/kernel/metrics.js";
 import type { KernelRuntime, StepRecord } from "../../src/kernel/types.js";
 import { makeTmp } from "../helpers/tmp.js";
 import { runtimeFor } from "./agent-runtime-fixtures.js";
 import { cause, rec, script, task } from "./helpers.js";
+import { shippedFlow } from "./shipped-flows.js";
 
 async function setup() {
   const root = makeTmp("factory-glitch-");
@@ -293,7 +294,7 @@ const fallbackAttempts: StepRecord["attempts"] = [
 
 function registerFallbackLaunchPart(): void {
   it("keeps a fallback launch out of the review's change-request budget", () => {
-    const flow = DEFAULT_FLOWS["implement-review"]!;
+    const flow = shippedFlow("implement-review");
     const records = [
       reviewChanges(1, 1),
       rec(2, {
@@ -356,7 +357,7 @@ function registerGlitchFailureLaunchPart(): void {
           },
         }),
       ],
-      DEFAULT_FLOWS["implement-review"]!,
+      shippedFlow("implement-review"),
     );
     expect(reduction.phase).toBe("parked");
     expect(reduction.launches.review).toEqual({

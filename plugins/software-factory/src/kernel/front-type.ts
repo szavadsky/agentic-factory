@@ -8,16 +8,29 @@ import {
   readFrontClass,
 } from "./flow-context.js";
 import { lastFrontRecord } from "./flow-context-front.js";
+import { isVerdictStep } from "./review.js";
 import { parseTaskFile, TaskFileError } from "./tasks.js";
-import type { KernelRuntime, TaskFile, TaskTypeDefinition } from "./types.js";
+import type {
+  FlowDefinition,
+  KernelRuntime,
+  TaskFile,
+  TaskTypeDefinition,
+} from "./types.js";
 
 /**
- * The flow a front class cannot do without: a trivial goal implements in the
- * front's own session, one implement turn and no review, which is this flow.
- * Every other class runs the development type its task names, so a repo's own
- * type is dispatched instead of a flow the kernel hardcodes.
+ * A trivial flow is one productive step and no acceptance turn: a trivial
+ * goal implements in the front's own session. Every other class runs the
+ * development type its task names, so a repo's own type is dispatched
+ * instead of a flow the kernel hardcodes.
  */
-export const FRONT_TRIVIAL_FLOW = "just-implement";
+export function isTrivialFlow(flow: FlowDefinition | undefined): boolean {
+  return (
+    flow !== undefined &&
+    flow.steps.length === 1 &&
+    flow.steps[0] !== undefined &&
+    !isVerdictStep(flow.steps[0] ?? undefined)
+  );
+}
 
 /** The follow-up prompt that writes a task-class front's task file: asked on fresh classification when several development types are configured, and on recovery of a stranded task class with no task file whatever the type count. */
 export const FRONT_TYPE_PROMPT = "front-type";
@@ -40,13 +53,18 @@ export function developmentTypes(
  */
 export function frontClassTypesVar(
   taskTypes: Record<string, TaskTypeDefinition> | undefined,
+  flows?: Readonly<Record<string, FlowDefinition>>,
 ): string {
   const development = developmentTypes(taskTypes);
   const trivial = development.find(
-    ([, definition]) => definition.flow === FRONT_TRIVIAL_FLOW,
+    ([name, definition]) =>
+      name === "trivial" &&
+      (flows === undefined || isTrivialFlow(flows[definition.flow])),
   );
+  const trivialFlow = trivial?.[1].flow;
   const task = development.filter(
-    ([, definition]) => definition.flow !== FRONT_TRIVIAL_FLOW,
+    ([name, definition]) =>
+      name !== trivial?.[0] && definition.flow !== trivialFlow,
   );
   return [
     trivial ? `\`${trivial[0]}\` for trivial` : "none for trivial",
@@ -72,7 +90,10 @@ export function frontTypeTurn(
       prompt: FRONT_TYPE_PROMPT,
       deliverable: "task file",
     },
-    classTypes: frontClassTypesVar(runtime.configs.process.taskTypes),
+    classTypes: frontClassTypesVar(
+      runtime.configs.process.taskTypes,
+      runtime.configs.process.flows,
+    ),
   };
 }
 
@@ -110,15 +131,24 @@ export function frontTaskFlowFinding(
 ): string | undefined {
   // A bigger class writes no task; the count check owns a stray file.
   if (cls === "bigger") return undefined;
+  const flows = runtime.configs.process.flows ?? {};
   if (cls === "trivial") {
-    return task.flow === FRONT_TRIVIAL_FLOW
+    return isTrivialFlow(flows[task.flow])
       ? undefined
-      : `front task "${task.slug}" uses flow "${task.flow}"; class "trivial" needs "${FRONT_TRIVIAL_FLOW}"`;
+      : `front task "${task.slug}" uses flow "${task.flow}"; class "trivial" needs a single-step flow`;
   }
-  const flows = developmentTypes(runtime.configs.process.taskTypes)
-    .map(([, definition]) => definition.flow)
-    .filter((flow) => flow !== FRONT_TRIVIAL_FLOW);
-  return flows.includes(task.flow)
+  const development = developmentTypes(runtime.configs.process.taskTypes);
+  const trivial = development.find(
+    ([name, definition]) =>
+      name === "trivial" && isTrivialFlow(flows[definition.flow]),
+  );
+  const allowed = development
+    .filter(
+      ([name, definition]) =>
+        name !== trivial?.[0] && definition.flow !== trivial?.[1].flow,
+    )
+    .map(([, definition]) => definition.flow);
+  return allowed.includes(task.flow)
     ? undefined
     : `front task "${task.slug}" uses flow "${task.flow}"; class "task" needs a configured development type's flow`;
 }

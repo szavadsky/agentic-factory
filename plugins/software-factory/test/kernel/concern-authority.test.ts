@@ -19,6 +19,7 @@ import type { Hold } from "../../src/kernel/mailbox/types.js";
 import type { StepRecord, TaskFile } from "../../src/kernel/types.js";
 import { raisedRecord } from "./concern-fixtures.js";
 import { rec, task } from "./helpers.js";
+import { shippedFlows } from "./shipped-flows.js";
 
 const RISK = {
   kind: "risk",
@@ -80,9 +81,11 @@ describe("unjudged concerns stay in the open queue, out of the architect pack", 
     expect(partitionConcerns(records, { tasks }).open.map((c) => c.id)).toEqual(
       [RISK_ID],
     );
-    expect(concernsToJudge(records, new Set(), tasks).map((c) => c.id)).toEqual(
-      [RISK_ID],
-    );
+    expect(
+      concernsToJudge(records, new Set(), tasks, shippedFlows()).map(
+        (c) => c.id,
+      ),
+    ).toEqual([RISK_ID]);
     expect(forwardedIds(records, tasks)).toEqual([]);
   });
 
@@ -104,9 +107,11 @@ describe("unjudged concerns stay in the open queue, out of the architect pack", 
       rec(3, { slug: undefined, step: "pm", outcome: undefined }),
     ];
     expect(forwardedIds(records, tasks)).toEqual([]);
-    expect(concernsToJudge(records, new Set(), tasks).map((c) => c.id)).toEqual(
-      [RISK_ID],
-    );
+    expect(
+      concernsToJudge(records, new Set(), tasks, shippedFlows()).map(
+        (c) => c.id,
+      ),
+    ).toEqual([RISK_ID]);
   });
 
   it("holds a concern back from the PM when the reviewer turn failed without answering", () => {
@@ -116,7 +121,9 @@ describe("unjudged concerns stay in the open queue, out of the architect pack", 
       rec(2, { slug: "alpha", step: "review", outcome: undefined }),
     ];
     expect(forwardedIds(records, tasks)).toEqual([]);
-    expect(concernsToJudge(records, new Set(), tasks)).toEqual([]);
+    expect(concernsToJudge(records, new Set(), tasks, shippedFlows())).toEqual(
+      [],
+    );
   });
 
   it("keeps a concern listed for the next check when the checker judgment failed", () => {
@@ -318,7 +325,9 @@ describe("explicit referrals reach the architect pack", () => {
     // The escalation is delivered upward, not back to the PM queue, so
     // no PM fold or close can preempt it before the architect sees it.
     expect(
-      concernsToJudge(referred, new Set(), tasks).map((c) => c.id),
+      concernsToJudge(referred, new Set(), tasks, shippedFlows()).map(
+        (c) => c.id,
+      ),
     ).not.toContain(idB);
 
     // A checker `dismiss` entry closes it instead: not forwarded, and its

@@ -36,6 +36,7 @@ import {
 import { spikeFinding, spikeFindingDetail } from "./spike-report.js";
 import type {
   ArtifactStore,
+  FlowDefinition,
   KernelRuntime,
   State,
   StepRecord,
@@ -244,10 +245,17 @@ export async function spikeAnswer(
   records: StepRecord[],
   state: State,
   linked: TaskFile[],
+  flows?: Record<string, FlowDefinition>,
 ): Promise<string> {
   const parts = await Promise.all(
     linked.map(async (task) => {
-      const finding = await spikeFinding(store, repoDir, records, task.slug);
+      const finding = await spikeFinding(
+        store,
+        repoDir,
+        records,
+        task.slug,
+        flows?.[task.flow],
+      );
       if (finding) return `${task.slug}: ${finding}`;
       const cause = state.tasks[task.slug]?.cause;
       return cause
@@ -263,11 +271,18 @@ export async function spikeFindings(
   repoDir: string,
   records: StepRecord[],
   tasks: TaskFile[],
+  flows?: Record<string, FlowDefinition>,
 ): Promise<SpikeFinding[]> {
   const findings: SpikeFinding[] = [];
   for (const task of tasks) {
     if (task.kind !== "spike") continue;
-    const detail = await spikeFindingDetail(store, repoDir, records, task.slug);
+    const detail = await spikeFindingDetail(
+      store,
+      repoDir,
+      records,
+      task.slug,
+      flows?.[task.flow],
+    );
     if (detail.finding) {
       findings.push({
         slug: task.slug,

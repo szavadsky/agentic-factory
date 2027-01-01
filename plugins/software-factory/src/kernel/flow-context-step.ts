@@ -12,12 +12,12 @@ import {
   lastFrontRecord,
 } from "./flow-context-front.js";
 import { resumePriors } from "./flow-context-history.js";
+import { flowStepById, redStep } from "./flow-steps.js";
 import { repairFields, resolveTurn } from "./flow-context-targets.js";
 import type { TurnTarget } from "./flow-types.js";
 import { launchKindOf } from "./launch-kind.js";
 import {
   isStoppedTaskSettlerStep,
-  STOPPED_TASK_SETTLER_STEP,
   stoppedTaskSettlerStep,
 } from "./pending-signal.js";
 import { bySeq } from "./record-time.js";
@@ -45,12 +45,10 @@ export function flowOf(runtime: KernelRuntime, task: TaskFile): FlowDefinition {
 }
 
 export function findStep(flow: FlowDefinition, id: string): FlowStep {
-  // The settler turn is raised by a signal, never configured: it borrows the
-  // reviewer's prompt role and alias without entering any step sequence.
-  if (isStoppedTaskSettlerStep(id)) return stoppedTaskSettlerStep(flow);
-  const step = flow.steps.find((s) => s.id === id);
-  if (!step) throw new Error(`flow has no step "${id}"`);
-  return step;
+  const step = flowStepById(flow, id);
+  if (step) return step;
+  if (isStoppedTaskSettlerStep(id, flow)) return stoppedTaskSettlerStep(flow);
+  throw new Error(`flow has no step "${id}"`);
 }
 
 /** A candidate alias applies only when the run config defines it. */
@@ -70,12 +68,16 @@ function configuredAlias(
  * previous branch's tree, so the seam between ready steps is a gate too.
  */
 export function checksDue(flow: FlowDefinition, id: string): boolean {
-  // The settler turn reads the checks record already on the branch; it never
-  // gates the tree it produced no work on.
-  if (isStoppedTaskSettlerStep(id)) return false;
-  // The resolve step is outside the agent sequence: its commit is the branch's
-  // new tip, so the gates that decide the re-merge always run after it.
-  if (id === "resolve") return true;
+  // A target-only settler or conflict/red repair step never enters the normal
+  // sequence; its gates are decided below.
+  if (
+    isStoppedTaskSettlerStep(id, flow) &&
+    !flow.steps.some((step) => step.id === id)
+  )
+    return false;
+  // A conflict or red-gate repair move the tree outside the flow order: the
+  // gates that judge and re-merge it always run after.
+  if (flow.on?.conflict?.id === id || flow.on?.red?.id === id) return true;
   if (flow.dag === true) return true;
   const steps = agentSteps(flow);
   const next = steps[steps.findIndex((s) => s.id === id) + 1];
@@ -91,11 +93,13 @@ export function isFixTurn(
   if (!bumped) return false;
   const steps = agentSteps(flow);
   if (steps[0]?.id === stepId) return true;
-  // A DAG's parallel steps also replay after a gate fix, so a later round of
-  // any productive step of one is a fix turn, like the first step's.
+  if (redStep(flow)?.id === stepId) return true;
+  // A DAG's parallel steps and a judge's explicit change target also replay
+  // after a round, so a later round of any productive step of one is a fix turn.
   const productive = steps.filter((step) => !isVerdictStep(step));
+  const targeted = steps.some((step) => step.changes?.to === stepId);
   return (
-    flow.dag === true &&
+    (flow.dag === true || targeted) &&
     state.round > 1 &&
     productive.some((step) => step.id === stepId)
   );
@@ -166,14 +170,16 @@ function stepTurn(
 export function isTrivialImplementTurn(
   runtime: KernelRuntime,
   task: TaskFile,
-  state: TaskState,
+  _state: TaskState,
   stepId: string,
 ): boolean {
-  const step = findStep(flowOf(runtime, task), stepId);
+  const flow = flowOf(runtime, task);
+  const step = findStep(flow, stepId);
   return (
     !isVerdictStep(step) &&
-    stepTurn(runtime, task, state, stepId).prompt === "implementer" &&
-    frontTaskClass(runtime, task) === "trivial"
+    frontTaskClass(runtime, task) === "trivial" &&
+    flow.steps.length === 1 &&
+    step.id === flow.steps[0]?.id
   );
 }
 
@@ -252,7 +258,7 @@ export function alternatePosition(
   stepId: string,
   flow: FlowDefinition,
 ): number {
-  const fixStep = agentSteps(flow)[0]?.id;
+  const fixStep = redStep(flow)?.id ?? agentSteps(flow)[0]?.id;
   let failures = 0;
   for (const rec of records) {
     if (rec.slug !== slug || !rec.endedAt) continue;
@@ -364,7 +370,9 @@ function stepPriorSession(
   alias: string,
   records: readonly StepRecord[],
 ): SessionRef | undefined {
-  const isSettler = isStoppedTaskSettlerStep(step);
+  const isSettler =
+    state.pendingSignal !== undefined &&
+    step.id === stoppedTaskSettlerStep(flow).id;
   // A step the harness crashed relaunches de novo; see `relaunchesDeNovo`.
   if (
     !isSettler &&
@@ -391,7 +399,7 @@ function stepPriorSession(
   const review = flow.steps.find((s) => s.review === true);
   return (
     (review ? forStep(review.id) : undefined) ??
-    forStep(STOPPED_TASK_SETTLER_STEP)
+    forStep(stoppedTaskSettlerStep(flow).id)
   );
 }
 

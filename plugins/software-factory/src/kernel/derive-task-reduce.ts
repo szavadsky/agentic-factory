@@ -13,6 +13,7 @@ import {
 } from "./derive-task-gates.js";
 import { applyMerge } from "./derive-task-merge.js";
 import {
+  answersSignal,
   applySettlerBound,
   createReduceState,
   raiseVerdictEditIfLanding,
@@ -27,7 +28,6 @@ import type {
   TaskReduction,
 } from "./derive-types.js";
 import { DEV_PIPELINE_STEP } from "./dev-cicd-types.js";
-import { STOPPED_TASK_SETTLER_STEP } from "./pending-signal.js";
 import { agentSteps } from "./review.js";
 import { PLAN_CHECK_STEP } from "./steps.js";
 import type {
@@ -64,7 +64,8 @@ function clearSyncRetryOnAuthoringTurn(
   if (rec.actor !== "agent") return;
   const index = context.flowIndex.get(rec.step);
   const step = index === undefined ? undefined : context.steps[index];
-  if (!isNonAuthoringVerdictStep(step, rec.step)) state.syncRetry = false;
+  if (!isNonAuthoringVerdictStep(step, answersSignal(state, rec)))
+    state.syncRetry = false;
 }
 
 /** One record's rule: commit/base-advance facts, script phases, or an agent turn. */
@@ -120,7 +121,11 @@ function applyRecord(
     applyMerge(context, state, rec);
     return;
   }
-  if (rec.step === "resolve" && rec.actor === "script") {
+  if (
+    rec.actor === "script" &&
+    context.flow.on?.conflict !== undefined &&
+    rec.step === context.flow.on.conflict.id
+  ) {
     // A clean head merge needed no turn but still settles the conflict.
     routeResolve(context, state, rec);
     return;
@@ -142,7 +147,7 @@ function applyRecord(
  */
 function settlePhase(state: ReduceState): TaskPhase {
   if (state.park) return "parked";
-  if (state.pendingSignal) return STOPPED_TASK_SETTLER_STEP;
+  if (state.pendingSignal) return state.stuckStepId;
   if (state.pendingChecks && state.emptyFixStreak === 0) return "checks";
   return state.phase;
 }
@@ -179,6 +184,7 @@ function finishReduction(
       ? undefined
       : (state.gateFix && state.gateLastCall) || undefined,
     verdictEdit: state.verdictEdit,
+    resolving: terminal ? undefined : state.resolving || undefined,
     syncRetry:
       terminal || state.park ? undefined : state.syncRetry || undefined,
     pendingSignal:

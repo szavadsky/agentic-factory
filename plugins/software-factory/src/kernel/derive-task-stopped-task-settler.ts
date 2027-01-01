@@ -4,6 +4,7 @@
  * the next fix budget (changes) or parks with the settler's cause (reject).
  */
 import { makeCause } from "./cause.js";
+import { repairStart } from "./flow-steps.js";
 import { advancePendingChecks } from "./derive-task-gates.js";
 import { startFixRound } from "./derive-task-reject.js";
 import { clearEmptyFixStreak, setPark } from "./derive-task-state.js";
@@ -130,7 +131,11 @@ export function applyStoppedTaskSettlerTurn(
   if (!signal) return;
   state.round = Math.max(state.round, rec.round);
   state.commit = rec.commit ?? state.commit;
-  const kind = taskOutputKindForStep(stoppedTaskSettlerStep(context.flow));
+  const kind = taskOutputKindForStep(
+    stoppedTaskSettlerStep(context.flow),
+    undefined,
+    { role: "settler" },
+  );
   if (checkTerminalStatus(state, rec, kind)) return;
   const outcome = rec.outcome;
   if (!kind.hasAnswer(outcome)) {
@@ -239,8 +244,9 @@ function grantGateFix(
   state.mergeFix = resume?.kind === "merge";
   state.changesPending = false;
   state.pendingChecks = null;
-  state.stepIndex = 0;
-  state.phase = context.firstStep;
+  const start = repairStart(context.flow);
+  state.stepIndex = start.index;
+  state.phase = start.phase ?? context.firstStep;
 }
 
 /**
@@ -260,5 +266,7 @@ function grantFixRound(
       state.roundGrants[granted.id] = (state.roundGrants[granted.id] ?? 0) + 1;
   }
   state.verdict = "changes";
-  startFixRound(context, state, rec);
+  const judge =
+    resume?.kind === "past-step" ? context.steps[resume.index] : undefined;
+  startFixRound(context, state, rec, judge);
 }

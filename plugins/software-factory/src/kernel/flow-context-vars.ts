@@ -13,6 +13,7 @@ import {
   withUnrunGates,
 } from "./baseline.js";
 import { cutPreexisting } from "./cut-gates.js";
+import { flowStepById } from "./flow-steps.js";
 import { frontPack, standaloneUpscopeAsk } from "./flow-context-front.js";
 import { followUpShrinkNote } from "./follow-up-review-verdicts.js";
 import {
@@ -55,6 +56,7 @@ import {
 } from "./review.js";
 import { slowGatesText } from "./slow-fast.js";
 import { spikeReportPath } from "./spike-report-ref.js";
+import { stoppedTaskSettlerStep } from "./pending-signal.js";
 import { stoppedTaskSettlerSignalKey } from "./stopped-task-settler-fragments.js";
 import type {
   FlowDefinition,
@@ -201,7 +203,7 @@ function readHandoff(
   const review = lastReview(records, task.slug, flow);
   const acceptance = lastAcceptance(records, task.slug, flow);
   const settler = lastSettler(records, task.slug);
-  const qaStep = flow.steps.find((step) => step.id === stepId)?.qa === true;
+  const qaStep = flowStepById(flow, stepId ?? "")?.qa === true;
   const checks = lastChecks(records, task.slug);
   const mergeChecks = lastMergeChecks(records, task.slug);
   // A settler turn's `changes` verdict is the next fix turn's findings, like a
@@ -351,10 +353,7 @@ function promptRound(
   round: number,
   state: TaskState | undefined,
 ): number {
-  const step =
-    stepId === undefined
-      ? undefined
-      : flow.steps.find((candidate) => candidate.id === stepId);
+  const step = stepId === undefined ? undefined : flowStepById(flow, stepId);
   if (!state || step === undefined || !isAcceptanceStep(step)) return round;
   return launchCounts(state.launches, step.id).changeRequests + 1;
 }
@@ -379,9 +378,7 @@ export function promptVars(
     runtime.prompts,
   );
   const { qaStep, acceptance, review } = handoff;
-  const step = stepId
-    ? flow.steps.find((candidate) => candidate.id === stepId)
-    : undefined;
+  const step = stepId ? flowStepById(flow, stepId) : undefined;
   const lastAgent =
     step !== undefined && agentSteps(flow).at(-1)?.id === step.id;
   const vars: Record<string, string> = {};
@@ -420,6 +417,13 @@ export function promptVars(
       step,
       task.kind,
       taskOutcomeSchema(task, runtime.configs.process.taskTypes),
+      state?.resolving === true
+        ? "general"
+        : state?.pendingSignal !== undefined &&
+            step !== undefined &&
+            step.id === stoppedTaskSettlerStep(flow).id
+          ? "settler"
+          : undefined,
     ));
   // The standalone escalation ask for the flow's last agent; empty when
   // this task is part of an architect plan or the step's schema takes no
@@ -470,7 +474,7 @@ export function promptVars(
     const askFields = [
       ...contract.extraFields,
       ...(task.kind === "development" &&
-      (step?.prompt ?? "implementer") === "implementer"
+      outcomeSchemaTakes(contract.schema, "cicdConcern")
         ? ["cicdConcern"]
         : []),
     ];
