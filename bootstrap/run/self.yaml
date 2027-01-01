@@ -77,7 +77,7 @@ aliases:
 
   implementer:
     harness: omp
-    model: anthropic/claude-opus-5-6
+    model: anthropic/claude-sonnet-5-6
     effort: high
     subscription: claude
     #harness: agy
