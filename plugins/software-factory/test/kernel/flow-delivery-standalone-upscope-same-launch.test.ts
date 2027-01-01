@@ -209,16 +209,32 @@ function registerSameLaunchUpscope(): void {
           "utf8",
         );
         expect(pack).toContain("## Escalated task (upscope)");
-        expect(pack).toContain("- task: solo");
-        expect(pack).toContain("- class: bigger");
-        expect(pack).toContain("- upscope: yes");
         expect(pack).toContain(
-          "- summary: needs an architect: two services, not one",
+          "decide upscope for task solo: needs an architect: two services, not one",
         );
-        expect(pack).toContain("- branch: factory-task/demo/solo");
-        expect(pack).toContain(`- worktree: ${implementerWorktree}`);
-        expect(pack).toContain(`- head: ${branchTip}`);
-        expect(pack).toContain(`[risk] ${concernText} (solo.txt)`);
+        expect(pack).toContain("branch factory-task/demo/solo at ");
+        expect(pack).toContain(concernText);
+        const contextData = JSON.parse(
+          fs.readFileSync(
+            path.join(goal.goalDir, "iterations/1/context-data.json"),
+            "utf8",
+          ),
+        );
+        expect(contextData.escalation).toMatchObject({
+          slug: "solo",
+          class: "bigger",
+          branch: "factory-task/demo/solo",
+          worktree: implementerWorktree,
+          head: branchTip,
+          summary: "needs an architect: two services, not one",
+          concerns: [
+            {
+              kind: "risk",
+              text: concernText,
+              evidence: "solo.txt",
+            },
+          ],
+        });
       } finally {
         cleanupGoal(goal);
       }

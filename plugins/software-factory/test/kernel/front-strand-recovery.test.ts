@@ -78,6 +78,9 @@ function registerStrandedRecovery(): void {
         expect(promptWithFolder(req)).toContain(
           "`feature` or `quick` for task",
         );
+        expect(promptWithFolder(req)).toContain("feature (flow: feature");
+        expect(promptWithFolder(req)).toContain("quick (flow: quick");
+        expect(promptWithFolder(req)).toContain("delivery — issue when:");
         writeTask(goal.goalDir, typedTask("feat", "feat.txt", "feature"));
         ctx.writeOutcome(outcome({ summary: "typed the task" }));
         return fakeTurnResult(req);

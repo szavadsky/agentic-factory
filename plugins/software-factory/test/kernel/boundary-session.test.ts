@@ -334,11 +334,15 @@ async function storesCompactedRefReDerivesAfterPart1(
   second.script((req, ctx) => {
     seenSession = req.session?.id;
     expect(req.session?.compacted).toBe(true);
-    const pack = fs.readFileSync(
-      path.join(goal.goalDir, "iterations/2/context-pack.md"),
-      "utf8",
+    const contextData = JSON.parse(
+      fs.readFileSync(
+        path.join(goal.goalDir, "iterations/2/context-data.json"),
+        "utf8",
+      ),
+    ) as { paths: { previousDigest: string } };
+    expect(contextData.paths.previousDigest).toContain(
+      "iterations/2/digest.md",
     );
-    expect(pack).toContain("iterations/2/digest.md");
     ctx.writeOutcome(outcome({ summary: "goal met", decision: "done" }));
     return fakeTurnResult(req);
   });

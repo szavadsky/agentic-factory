@@ -1,4 +1,4 @@
-/** One-line deterministic summaries for collapsed pack sections. */
+/** One-line deterministic summaries and content checks for pack sections. */
 
 import { artifactSummary } from "../agent/prepared-context.js";
 import type { BaseGateState } from "../baseline-types.js";
@@ -10,7 +10,7 @@ import {
   pluralSharedTests,
   pluralTests,
   suiteWallTimingText,
-} from "./append-test-runtimes.js";
+} from "./test-runtime-format.js";
 import { formatScope } from "./code-map.js";
 import type { ContextPackInput, PackSection } from "./types.js";
 
@@ -54,7 +54,15 @@ function summarizeParked(view: ReportView): string {
 function summarizeEscalation(input: ContextPackInput): string {
   const escalation = input.escalation;
   if (!escalation) return "none";
-  return `${escalation.slug} parked for architecture; branch ${escalation.branch} at ${short(escalation.head)}`;
+  const concerns = escalation.concerns
+    .map(
+      (concern) =>
+        `[${concern.kind}] ${concern.text}${concern.evidence ? ` (${concern.evidence})` : ""}`,
+    )
+    .join("; ");
+  return `decide upscope for task ${escalation.slug}: ${escalation.summary}${
+    concerns ? `; concerns: ${concerns}` : ""
+  }; branch ${escalation.branch} at ${short(escalation.head)}`;
 }
 
 function summarizePending(
@@ -140,13 +148,51 @@ function summarizeForwarded(input: ContextPackInput): string {
   return `${input.forwarded.length} forwarded ${input.forwarded.length === 1 ? "concern" : "concerns"}`;
 }
 
-function summarizeInfra(input: ContextPackInput): string {
-  const red = input.gates.filter((gate) => gate.status === "red").length;
-  const redText = red > 0 ? ` (${red} red)` : "";
-  const base = `${input.setup.length} setup ${input.setup.length === 1 ? "command" : "commands"}, ${plural(input.gates.length, "gate", "gates")}${redText}`;
-  const orphans = input.cicdOrphanedSkips?.length ?? 0;
-  if (orphans === 0) return base;
-  return `${base}, ${plural(orphans, "orphaned skip entry", "orphaned skip entries")}`;
+export function summarizeInfra(
+  input: Pick<
+    ContextPackInput,
+    "setup" | "gates" | "cicdConcern" | "cicdCoalesced" | "cicdOrphanedSkips"
+  >,
+): string {
+  const parts: string[] = [];
+  const concern = input.cicdConcern;
+  if (concern) {
+    const state =
+      concern.blocking === false
+        ? "advisory, dev dispatch continues"
+        : "blocks new dev turns";
+    const evidence = concern.evidence ? `; evidence ${concern.evidence}` : "";
+    const pipeline = concern.pipelineOutcome
+      ? `; pipeline ${concern.pipelineOutcome}${concern.pipelineSummary ? `: ${concern.pipelineSummary}` : ""}`
+      : "; pipeline not run yet";
+    parts.push(
+      `open goal-branch CI/CD concern (${concern.kind}, ${state}): ${concern.summary}${evidence}${pipeline}`,
+    );
+  }
+  const coalesced = input.cicdCoalesced?.length ?? 0;
+  if (coalesced > 0) {
+    parts.push(
+      `${plural(coalesced, "coalesced CI/CD repeat", "coalesced CI/CD repeats")}`,
+    );
+  }
+  const orphans = input.cicdOrphanedSkips ?? [];
+  if (orphans.length > 0) {
+    const repairs = [...new Set(orphans.map((entry) => entry.repairSlug))];
+    parts.push(
+      `${plural(orphans.length, "orphaned CI/CD skip entry", "orphaned CI/CD skip entries")}; repair ${repairs.join(", ")} re-enables the tests`,
+    );
+  }
+  const marked = [
+    ["red", input.gates.filter((g) => g.status === "red")],
+    ["flaky", input.gates.filter((g) => g.flaky)],
+  ] as const;
+  const notes = marked
+    .filter(([, gates]) => gates.length > 0)
+    .map(([label, gates]) => `${label}: ${gates.map((g) => g.id).join(", ")}`);
+  parts.push(
+    `${plural(input.setup.length, "setup command", "setup commands")}, ${plural(input.gates.length, "gate", "gates")}${notes.length > 0 ? ` (${notes.join("; ")})` : ""}`,
+  );
+  return parts.join("; ");
 }
 
 function summarizeBaseStatus(base: BaseGateState): string {
@@ -211,7 +257,12 @@ function summarizeSteers(input: ContextPackInput): string {
 
 function summarizeIntentChanges(input: ContextPackInput): string {
   const changes = input.intentChanges ?? [];
-  return `${changes.length} intent ${changes.length === 1 ? "change" : "changes"}: ${changes.map((c) => c.steer).join(", ")}`;
+  const parts = changes.map((c) =>
+    c.diff !== undefined
+      ? `${c.steer} carried (${c.record})`
+      : `${c.steer} not carried: ${c.failure ?? "no outcome recorded"}; the steer still needs the architect`,
+  );
+  return `${changes.length} intent ${changes.length === 1 ? "change" : "changes"}: ${parts.join("; ")}`;
 }
 
 function summarizeSpikeFindings(input: ContextPackInput): string {
@@ -229,7 +280,57 @@ function summarizeCodeMap(input: ContextPackInput, view: ReportView): string {
   return `${entries}; ${formatScope(input.scope, view.groups.open.length)}`;
 }
 
-/** Deterministic one-line summary for any pack section when collapsed to a link. */
+/** Whether a section has content to render at all. */
+export function sectionHasContent(
+  section: PackSection,
+  input: ContextPackInput,
+  view: ReportView,
+): boolean {
+  switch (section) {
+    case "paths":
+    case "tasks":
+    case "debts":
+    case "openRecords":
+    case "infra":
+    case "baseGates":
+    case "steers":
+    case "pmAnswers":
+    case "taskFiles":
+      return true;
+    case "parked":
+      return view.groups.parked.length > 0;
+    case "escalation":
+      return input.escalation !== undefined;
+    case "pending":
+      return view.groups.pending.length > 0;
+    case "agedReady":
+      return input.agedReady !== undefined;
+    case "planCheck":
+      return (
+        input.planCheck !== undefined || (input.epicPlanChecks?.length ?? 0) > 0
+      );
+    case "planReview":
+      return input.planReview !== undefined;
+    case "previousWaste":
+      return Boolean(input.previousWaste);
+    case "assessment":
+      return Boolean(input.assessment?.trim());
+    case "spikeProposals":
+      return (input.spikeProposals?.length ?? 0) > 0;
+    case "forwarded":
+      return input.forwarded.length > 0;
+    case "codeMap":
+      return (input.codeMap?.length ?? 0) > 0;
+    case "testRuntimes":
+      return input.testRuntimes !== undefined;
+    case "intentChanges":
+      return (input.intentChanges?.length ?? 0) > 0;
+    case "spikeFindings":
+      return (input.spikeFindings?.length ?? 0) > 0;
+  }
+}
+
+/** Deterministic one-line summary for any pack section. */
 export function sectionSummary(
   section: PackSection,
   input: ContextPackInput,
@@ -264,7 +365,7 @@ export function sectionSummary(
     case "debts":
       return input.debts.length === 0
         ? "none open"
-        : `${input.debts.length} open ${input.debts.length === 1 ? "debt" : "debts"}: ${input.debts.map((debt) => debt.id).join(", ")}`;
+        : `${input.debts.length} open ${input.debts.length === 1 ? "debt" : "debts"}: ${input.debts.map((debt) => debt.id ?? debt.text).join(", ")}`;
     case "openRecords": {
       const count = input.openRecords?.length ?? 0;
       return count === 0

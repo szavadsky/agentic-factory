@@ -7,7 +7,6 @@ import { runBoundary } from "../../src/kernel/boundary.js";
 import {
   contextDataRelPath,
   contextPackRelPath,
-  PACK_SECTIONS,
   renderContextData,
   renderContextPack,
 } from "../../src/kernel/context-pack.js";
@@ -238,7 +237,7 @@ function packInput(proposals: ReturnType<typeof wasteSpikeProposals>) {
     forwarded: [],
     debts: [],
     spikeProposals: proposals,
-    fullSections: PACK_SECTIONS,
+    dataPath: "/goal/iterations/3/context-data.json",
   };
 }
 
@@ -267,11 +266,9 @@ function registerPackRendering(): void {
         "## Spike proposals (recurring waste at the configured threshold)",
       );
       expect(pack).toContain(
-        "- complete implementer failure: 4 wasted turns in iterations 1, 2 (threshold 3)",
+        "- 2 proposals: complete implementer failure, structure: infra",
       );
-      expect(pack).toContain(
-        "- structure: infra: 1 wasted turn in iteration 2 (threshold 1)",
-      );
+      expect(pack).toContain("(#spikeProposals)");
       expect(pack).toContain("never a task");
       const data = JSON.parse(renderContextData(input)) as {
         spikeProposals: unknown[];
@@ -346,6 +343,7 @@ function registerNextPack(): void {
       const { pack, data, tasks } = await packAtThreshold({ threshold: 3 });
       expect(pack).toContain("## Spike proposals");
       expect(pack).toContain("- 1 proposal: complete implementer failure");
+      expect(pack).toContain("(#spikeProposals)");
       expect(pack).toContain("never a task");
       expect(data).toMatchObject([
         {

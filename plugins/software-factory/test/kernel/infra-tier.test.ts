@@ -9,7 +9,6 @@ import {
   InfraError,
   packGates,
   readInfra,
-  renderInfraSection,
   resolveGates,
 } from "../../src/kernel/infra.js";
 import { fastGates } from "../../src/kernel/slow-fast.js";
@@ -98,7 +97,7 @@ describe("pack gate evidence", () => {
     ...(gateWallMs !== undefined ? { details: { gateWallMs } } : {}),
   });
 
-  it("shows tier and last recorded wall without gate bodies", () => {
+  it("merges tier and last recorded wall into the gate rows", () => {
     const records = [
       script(1, { step: "baseline", checks: [check("unit", 9_000)] }),
       script(2, {
@@ -111,13 +110,6 @@ describe("pack gate evidence", () => {
       ["unit", "fast", "configured", 12_340],
       ["e2e", "slow", "configured", 61_000],
       ["lint", "fast", "configured", undefined],
-    ]);
-    expect(renderInfraSection([], gates).split("\n")).toEqual([
-      "## Infra",
-      "- setup: none",
-      "- gate unit: fast — wall 12.3s run, wait 0.0s, host unknown",
-      "- gate e2e: slow — wall 61.0s run, wait 0.0s, host unknown",
-      "- gate lint: fast",
     ]);
   });
 

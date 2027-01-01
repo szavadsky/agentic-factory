@@ -3,52 +3,7 @@
 import type { ConsultContext } from "../boundary-types.js";
 import { outcomeUpscope } from "../output-kind.js";
 import { taskBranchName, taskWorktreesRoot } from "../worktree.js";
-import { SECTION_HEADINGS } from "./append.js";
-import type {
-  ContextPackInput,
-  PackSection,
-  UpscopeEscalation,
-} from "./types.js";
-
-/** Keep the escalation section whole: the reason this consult exists must not collapse. */
-export function withEscalationSection(
-  sections: readonly PackSection[],
-  escalation: boolean,
-): readonly PackSection[] {
-  return escalation && !sections.includes("escalation")
-    ? [...sections, "escalation"]
-    : sections;
-}
-
-/** The upscope escalation the boundary admits: kept branch, head, answer and concerns. */
-export function appendEscalation(
-  lines: string[],
-  input: ContextPackInput,
-): void {
-  const escalation = input.escalation;
-  if (!escalation) return;
-  lines.push(
-    "",
-    SECTION_HEADINGS.escalation,
-    `- task: ${escalation.slug}`,
-    `- class: ${escalation.class}`,
-    `- upscope: yes`,
-    `- summary: ${escalation.summary}`,
-    `- branch: ${escalation.branch}`,
-    `- worktree: ${escalation.worktree}`,
-    `- head: ${escalation.head ?? "not recorded"}`,
-  );
-  if (escalation.concerns.length === 0) {
-    lines.push("- concerns: none");
-    return;
-  }
-  lines.push("- concerns:");
-  for (const concern of escalation.concerns) {
-    const evidence = concern.evidence ? ` (${concern.evidence})` : "";
-    const dismissed = concern.dismiss ? ` (dismissed: ${concern.dismiss})` : "";
-    lines.push(`  - [${concern.kind}] ${concern.text}${evidence}${dismissed}`);
-  }
-}
+import type { UpscopeEscalation } from "./types.js";
 
 /**
  * The upscope raise still before the architect: the last unconsumed raise's

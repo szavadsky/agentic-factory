@@ -195,7 +195,7 @@ function assessTurn(goalDir: string): FakeTurnHandler {
     ctx.writeOutcome(
       outcome({
         summary: "assessed the previous run",
-        packFullSections: ["assessment"],
+        packSections: ["assessment"],
       }),
     );
     return fakeTurnResult(req);

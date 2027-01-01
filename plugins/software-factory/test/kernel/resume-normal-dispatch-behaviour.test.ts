@@ -3,7 +3,6 @@ import fs from "node:fs";
 import path from "node:path";
 import { FakeHarness, fakeTurnResult } from "../../src/harness/fake/index.js";
 import { nextCheckerRound } from "../../src/kernel/boundary-checker.js";
-import { contextPackRelPath } from "../../src/kernel/context-pack.js";
 import { derive } from "../../src/kernel/derive.js";
 import { postSteer } from "../../src/kernel/mailbox.js";
 import { PLAN_CHECK_STEP } from "../../src/kernel/plan-check.js";
@@ -12,7 +11,7 @@ import {
   planCheckSummonsArchitect,
 } from "../../src/kernel/resume.js";
 import { expectDispatch } from "./e2e-helpers.js";
-import { script, task } from "./helpers.js";
+import { contextDataAt, script, task } from "./helpers.js";
 import { drainedAfterAlpha, goalStore } from "./resume-helpers.js";
 import {
   cleanupFlowRepo,
@@ -217,11 +216,11 @@ describe("resume is normal dispatch — the relaunch runs the next step", () => 
             r.actor === "agent" && r.step === "architect" && r.iteration === 2,
         ),
       ).toHaveLength(1);
-      const pack = fs
-        .readFileSync(path.join(goalDir, contextPackRelPath(2)), "utf8")
-        .replaceAll("\\", "/");
-      expect(pack).toContain("previous iteration summary:");
-      expect(pack).toContain("iterations/1/summary.md");
+      const paths = contextDataAt<{ paths: { previousSummary: string } }>(
+        goalDir,
+        2,
+      ).paths;
+      expect(paths.previousSummary).toContain("iterations/1/summary.md");
       expect(records.filter((r) => r.slug === "beta")).toHaveLength(0);
       expect(records.some((r) => r.step === "resume-refused")).toBe(false);
     } finally {

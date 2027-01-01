@@ -4,10 +4,7 @@ import path from "node:path";
 import type { CTRFReport } from "ctrf";
 import { removeTreeSync } from "../../src/core/fs-retry.js";
 import { FakeHarness, fakeTurnResult } from "../../src/harness/fake/index.js";
-import {
-  PACK_SECTIONS,
-  renderContextPack,
-} from "../../src/kernel/context-pack.js";
+import { renderContextPack } from "../../src/kernel/context-pack.js";
 import { derive } from "../../src/kernel/derive.js";
 import { runGates } from "../../src/kernel/gates.js";
 import {
@@ -77,7 +74,7 @@ function basePackInput(
     ...(testRuntimes ? { testRuntimes } : {}),
     forwarded: [],
     debts: [],
-    fullSections: PACK_SECTIONS,
+    dataPath: "/goal/iterations/2/context-data.json",
   };
 }
 
@@ -231,13 +228,11 @@ describe("merged fixture runtime retention", () => {
       const pack = renderContextPack(basePackInput(comparison));
       expect(pack).toContain("## Test runtimes (current vs goal start)");
       expect(pack).toContain(
-        "- total: 1.25s across 2 shared tests vs goal-start 1.40s (-150ms, -10.7%); 0 only at goal start, 0 only now",
+        "- total 1.25s across 2 shared tests vs goal-start 1.40s (-150ms, -10.7%); 0 only at goal start, 0 only now",
       );
-      expect(pack).toContain(
+      expect(pack).toContain("(#testRuntimes)");
+      expect(pack).not.toContain(
         "| test/b.test.ts > beta | 900ms | 1.20s | -300ms |",
-      );
-      expect(pack).toContain(
-        "| test/a.test.ts > alpha | 350ms | 200ms | +150ms |",
       );
 
       // A record that kept no map still renders: the goal-start baseline is
@@ -251,9 +246,9 @@ describe("merged fixture runtime retention", () => {
       expect(fallback?.current).toBeNull();
       const fallbackPack = renderContextPack(basePackInput(fallback));
       expect(fallbackPack).toContain(
-        "- goal-start: 1.40s across 2 tests (baseline)",
+        "- goal-start 1.40s across 2 tests; current not recorded",
       );
-      expect(fallbackPack).toContain("- current: not recorded");
+      expect(fallbackPack).toContain("(#testRuntimes)");
     } finally {
       cleanupFlowRepo(repo);
       removeTreeSync(baseWork);

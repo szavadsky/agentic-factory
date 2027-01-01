@@ -1,4 +1,4 @@
-Select `packFullSections` for the current goal. Start with `PACK` and consult only relevant keys in `DATA`. Use `INTENT`, `PLAN` and `CHECKOUT` as read-only references. For missing or unreadable data, report `blocked` with the cause.
+Select `packSections` for the current goal. Start with `PACK` and consult only relevant keys in `DATA`. Use `INTENT`, `PLAN` and `CHECKOUT` as read-only references. For missing or unreadable data, report `blocked` with the cause.
 
 {% include 'rules/pack-sections' %}
 {% include 'outcome/report' %}

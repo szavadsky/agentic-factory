@@ -1,5 +1,5 @@
+import { attachInfraToPack } from "./context-pack.js";
 import type { FrontResult } from "./front-types.js";
-import { attachInfraToPack } from "./infra.js";
 import { type IngestionResult, runIngestionSteps } from "./ingestion.js";
 import { hasStopFile } from "./launch-bounds.js";
 import type { KernelRuntime } from "./types.js";
@@ -42,6 +42,6 @@ export async function runStepsAfterFront(
   const after = await runIngestionSteps(runtime, iteration, true);
   if (hasStopFile(runtime)) return { action: "stop-file" };
   if (after.cause) return ingestionStop(after);
-  await attachInfraToPack(runtime, await frontPackPath(runtime, iteration));
+  await attachInfraToPack(runtime, iteration);
   return undefined;
 }

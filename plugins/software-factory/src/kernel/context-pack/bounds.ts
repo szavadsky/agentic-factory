@@ -1,12 +1,12 @@
 /** UTF-8 byte budgets, compact forwarded previews and section selection. */
 
 import type {
-  ContextPackInput,
   ForwardedConcern,
   PackSection,
+  PackSectionBlock,
 } from "./types.js";
 
-/** Expanded section ceiling; a section at or over this collapses to summary+pointer. */
+/** Preview ceiling; a bounded forwarded preview stays under this byte budget. */
 export const PACK_SECTION_MAX_BYTES = 6 * 1024;
 
 /** Character cap for a collapsed one-line section summary. */
@@ -22,18 +22,8 @@ export function cappedSummary(summary: string): string {
   return `${text.slice(0, PACK_SECTION_SUMMARY_MAX - 1)}…`;
 }
 
-/** Whole-render ceiling; optional expansions collapse before required cues. */
+/** Whole-render ceiling; optional sections drop before required cues. */
 export const PACK_TOTAL_MAX_BYTES = 32 * 1024;
-
-/** Sections a pack with status data never pastes: one summary line plus a path. */
-export const PACK_SUMMARY_ONLY_SECTIONS: ReadonlySet<PackSection> = new Set([
-  "assessment",
-  "planReview",
-  "codeMap",
-  "parked",
-  "debts",
-  "spikeProposals",
-]);
 
 /** UTF-8 caps for one compact forwarded preview line. */
 export const PACK_FORWARDED_EXCERPT_BYTES = 160;
@@ -80,21 +70,6 @@ export function truncateUtf8(text: string, maxBytes: number): TruncatedUtf8 {
   return { text: `${out}${ellipsis}`, truncated: true };
 }
 
-/** Whether infra renders whole without the preparer listing it. */
-export function autoFullInfra(
-  section: string,
-  input: ContextPackInput,
-): boolean {
-  return (
-    section === "infra" &&
-    Boolean(
-      input.cicdConcern ||
-        (input.cicdOrphanedSkips && input.cicdOrphanedSkips.length > 0) ||
-        (input.cicdCoalesced && input.cicdCoalesced.length > 0),
-    )
-  );
-}
-
 /** Actionable cue for a forwarded preview that omitted entries; exact count. */
 export function forwardedOmittedCue(omitted: number, total: number): string {
   return `- omitted ${omitted} of ${total} forwarded ${total === 1 ? "concern" : "concerns"} from this preview`;
@@ -106,23 +81,6 @@ export function forwardedExactEntryPointer(
   dataPath: string,
 ): string {
   return `exact entry: ${dataPath} (#forwarded id \`${id}\`)`;
-}
-
-/** One forwarded concern line, exactly as the expanded forwarded section prints it. */
-export function forwardedLine(
-  concern: ForwardedConcern,
-  held: readonly string[],
-): string {
-  const repeats =
-    concern.occurrences && concern.occurrences > 1
-      ? ` x${concern.occurrences}`
-      : "";
-  const holds =
-    held.length > 0 ? ` · holds ${[...held].sort().join(", ")}` : "";
-  const decision = concern.reason ? ` · decision: ${concern.reason}` : "";
-  return `- [${concern.kind}]${repeats} ${concern.text}${
-    concern.evidence ? ` (${concern.evidence})` : ""
-  }${holds}${decision} — ${concern.source}`;
 }
 
 /** One compact preview line: stable id, UTF-8-safe excerpt and exact-entry pointer when truncated. */
@@ -162,33 +120,12 @@ interface ForwardedBoundsOptions {
   heading: string;
   summary: string;
   dataPath?: string;
-  wantsFull: boolean;
 }
 
 interface ForwardedBounds {
-  full?: readonly string[];
-  preview?: readonly string[];
+  preview: readonly string[];
   previewIds: string[];
   allIds: string[];
-}
-
-function buildForwardedFull(
-  concerns: readonly ForwardedConcern[],
-  heldBy: ReadonlyMap<string, readonly string[]>,
-  heading: string,
-): string[] | undefined {
-  const lines = ["", heading];
-  let bytes = serializedBytes(lines);
-  for (const concern of concerns) {
-    const line = forwardedLine(concern, heldBy.get(concern.id) ?? []);
-    const added = lineBytes(line);
-    if (bytes + added >= PACK_SECTION_MAX_BYTES) {
-      return undefined;
-    }
-    lines.push(line);
-    bytes += added;
-  }
-  return lines;
 }
 
 function pickForwardedPreview(
@@ -251,8 +188,8 @@ function buildForwardedPreview(
 }
 
 /**
- * Builds the bounded forwarded inventory: exact full lines when selected and
- * under the section cap, else a stable-order preview carrying concrete ids.
+ * Builds the bounded forwarded inventory: a stable-order preview carrying
+ * concrete ids and exact pointers, never pasted bodies.
  */
 export function boundForwarded(
   concerns: readonly ForwardedConcern[],
@@ -260,12 +197,8 @@ export function boundForwarded(
   opts: ForwardedBoundsOptions,
 ): ForwardedBounds {
   const allIds = concerns.map((concern) => concern.id);
-  if (concerns.length === 0) return { previewIds: [], allIds };
-  const full = opts.wantsFull
-    ? buildForwardedFull(concerns, heldBy, opts.heading)
-    : undefined;
-  if (!opts.dataPath) {
-    return full ? { full, previewIds: [], allIds } : { previewIds: [], allIds };
+  if (concerns.length === 0 || !opts.dataPath) {
+    return { preview: [], previewIds: [], allIds };
   }
   const { preview, previewIds } = buildForwardedPreview(
     concerns,
@@ -275,211 +208,97 @@ export function boundForwarded(
     opts.dataPath,
     allIds,
   );
-  return full
-    ? { full, preview, previewIds, allIds }
-    : { preview, previewIds, allIds };
-}
-
-interface PackSectionBlock {
-  key: string;
-  /** Full lines when selected and under the section cap. */
-  full?: readonly string[];
-  /** Collapsed/summary block that is always reserved before expansions. */
-  compact: readonly string[];
-  /** Required cues are never dropped and expand before optional sections. */
-  required?: boolean;
+  return { preview, previewIds, allIds };
 }
 
 /**
  * Builds the forwarded section block: undefined when there are no forwarded
- * concerns, otherwise the preview (or full lines) as the required compact block.
+ * concerns, otherwise the preview as the required compact block.
  */
 export function forwardedBlock(
   count: number,
   forwarded: ForwardedBounds,
 ): PackSectionBlock | undefined {
   if (count === 0) return undefined;
-  if (!forwarded.preview && !forwarded.full) {
+  if (forwarded.preview.length === 0) {
     throw new Error(
       "collapsed pack section `forwarded` needs the status data path",
     );
   }
   return {
     key: "forwarded",
-    ...(forwarded.full ? { full: forwarded.full } : {}),
-    compact: forwarded.preview ?? forwarded.full!,
+    compact: forwarded.preview,
     required: true,
   };
 }
 
-interface BoundedPack {
-  text: string;
-  fullSelected: ReadonlySet<string>;
-}
-
-interface ActiveBlock {
-  block: readonly string[];
-  bytes: number;
-  full: boolean;
-}
-
-interface SectionBlockOptions {
+interface CompactSectionsOptions {
   sections: readonly PackSection[];
-  requested: ReadonlySet<string>;
+  /** Chosen sections; absent includes every section that has content. */
+  selected?: ReadonlySet<PackSection>;
+  present: (section: PackSection) => boolean;
   dataPath?: string;
   prebuilt?: ReadonlyMap<string, PackSectionBlock>;
   requiredKeys: readonly string[];
-  autoFull: (section: PackSection) => boolean;
-  full: (section: PackSection) => readonly string[];
   compact: (section: PackSection, dataPath: string) => readonly string[];
 }
 
-function chooseSectionCompact(
-  opts: SectionBlockOptions,
-  section: PackSection,
-  full: readonly string[],
-  fullAllowed: boolean,
-): readonly string[] {
-  if (opts.dataPath) return opts.compact(section, opts.dataPath);
-  if (!fullAllowed) {
-    throw new Error(
-      `collapsed pack section \`${section}\` needs the status data path`,
-    );
-  }
-  return full;
-}
-
-function makeSectionBlock(
-  opts: SectionBlockOptions,
-  section: PackSection,
-): PackSectionBlock | undefined {
-  const full = opts.full(section);
-  if (full.length === 0) return undefined;
-  const fullAllowed =
-    (opts.requested.has(section) || opts.autoFull(section)) &&
-    !(opts.dataPath && PACK_SUMMARY_ONLY_SECTIONS.has(section)) &&
-    serializedBytes(full) < PACK_SECTION_MAX_BYTES;
-  const compact = chooseSectionCompact(opts, section, full, fullAllowed);
-  return {
-    key: section,
-    ...(fullAllowed ? { full } : {}),
-    compact,
-    required: opts.requiredKeys.includes(section),
-  };
-}
-
-export function boundedSections(opts: SectionBlockOptions): PackSectionBlock[] {
+/** Builds one compact block per carried section, in render order. */
+export function compactSections(
+  opts: CompactSectionsOptions,
+): PackSectionBlock[] {
   const blocks: PackSectionBlock[] = [];
   for (const section of opts.sections) {
+    if (opts.selected !== undefined && !opts.selected.has(section)) continue;
+    if (!opts.present(section)) continue;
     const ready = opts.prebuilt?.get(section);
     if (ready) {
       blocks.push(ready);
       continue;
     }
-    const block = makeSectionBlock(opts, section);
-    if (block) blocks.push(block);
+    if (!opts.dataPath) {
+      throw new Error(
+        `collapsed pack section \`${section}\` needs the status data path`,
+      );
+    }
+    blocks.push({
+      key: section,
+      compact: opts.compact(section, opts.dataPath),
+      required: opts.requiredKeys.includes(section),
+    });
   }
   return blocks;
 }
 
-function buildBaseline(
-  header: string,
-  sections: readonly PackSectionBlock[],
-): { active: Map<string, ActiveBlock>; total: number } {
-  const active = new Map<string, ActiveBlock>();
-  let total = serializedBytes([header]);
-  for (const section of sections) {
-    const bytes = serializedBytes(section.compact);
-    active.set(section.key, { block: section.compact, bytes, full: false });
-    total += bytes;
-  }
-  return { active, total };
-}
-
-function dropOptionalOverflow(
-  total: number,
-  sections: readonly PackSectionBlock[],
-  active: Map<string, ActiveBlock>,
-): number {
-  let remaining = total;
-  for (
-    let i = sections.length - 1;
-    remaining >= PACK_TOTAL_MAX_BYTES && i >= 0;
-    i -= 1
-  ) {
-    const section = sections[i]!;
-    if (section.required) continue;
-    const current = active.get(section.key);
-    if (!current) continue;
-    remaining -= current.bytes;
-    active.delete(section.key);
-  }
-  return remaining;
-}
-
-function upgradeSection(
-  section: PackSectionBlock,
-  active: Map<string, ActiveBlock>,
-  total: number,
-): number {
-  if (!section.full) return total;
-  const current = active.get(section.key);
-  if (!current || current.full) return total;
-  const fullBytes = serializedBytes(section.full);
-  if (fullBytes >= PACK_SECTION_MAX_BYTES) return total;
-  const delta = fullBytes - current.bytes;
-  if (total + delta >= PACK_TOTAL_MAX_BYTES) return total;
-  active.set(section.key, {
-    block: section.full,
-    bytes: fullBytes,
-    full: true,
-  });
-  return total + delta;
-}
-
-function upgradePass(
-  sections: readonly PackSectionBlock[],
-  active: Map<string, ActiveBlock>,
-  total: number,
-  required: boolean,
-): number {
-  let remaining = total;
-  for (const section of sections) {
-    if (Boolean(section.required) !== required) continue;
-    remaining = upgradeSection(section, active, remaining);
-  }
-  return remaining;
-}
-
-function assembleChosen(
-  header: string,
-  sections: readonly PackSectionBlock[],
-  active: Map<string, ActiveBlock>,
-): { lines: string[]; fullSelected: Set<string> } {
-  const lines = [header];
-  const fullSelected = new Set<string>();
-  for (const section of sections) {
-    const chosen = active.get(section.key);
-    if (!chosen) continue;
-    if (chosen.full) fullSelected.add(section.key);
-    for (const line of chosen.block) lines.push(line);
-  }
-  return { lines, fullSelected };
-}
-
 /**
- * Selects full or compact blocks under the per-section and total byte caps.
- * Required compact blocks are reserved first; optional blocks collapse, and
- * are dropped only if the compact floor itself would exceed the total cap.
+ * Assembles compact blocks under the whole-render byte cap: required blocks
+ * stay, optional blocks drop from the end when the floor exceeds the cap.
  */
 export function assembleBoundedPack(
   header: string,
   sections: readonly PackSectionBlock[],
-): BoundedPack {
-  const { active, total } = buildBaseline(header, sections);
-  const afterDrop = dropOptionalOverflow(total, sections, active);
-  const afterRequired = upgradePass(sections, active, afterDrop, true);
-  upgradePass(sections, active, afterRequired, false);
-  const { lines, fullSelected } = assembleChosen(header, sections, active);
-  return { text: `${lines.join("\n")}\n`, fullSelected };
+): { text: string } {
+  const active = sections.map((section) => ({
+    section,
+    dropped: false,
+    bytes: serializedBytes(section.compact),
+  }));
+  let total = serializedBytes([header]);
+  for (const entry of active) total += entry.bytes;
+  for (
+    let i = active.length - 1;
+    total >= PACK_TOTAL_MAX_BYTES && i >= 0;
+    i -= 1
+  ) {
+    const entry = active[i]!;
+    if (entry.section.required) continue;
+    entry.dropped = true;
+    total -= entry.bytes;
+  }
+  const lines = [header];
+  for (const entry of active) {
+    if (entry.dropped) continue;
+    for (const line of entry.section.compact) lines.push(line);
+  }
+  return { text: `${lines.join("\n")}\n` };
 }

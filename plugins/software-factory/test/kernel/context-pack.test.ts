@@ -1,7 +1,6 @@
 import { describe, expect, it } from "bun:test";
 import {
   forwardedConcerns,
-  PACK_SECTIONS,
   renderContextData,
   renderContextPack,
   shallowCodeMap,
@@ -49,6 +48,7 @@ function rendersIdenticalBytesIdenticalPart2(
     tasksDir: "/goal/tasks",
     previousSummary: "/goal/iterations/1/summary.md",
     digestPath: "/goal/iterations/2/digest.md",
+    dataPath: "/goal/iterations/2/context-data.json",
     codeMap: ["src/kernel/ — 8 files", "test/kernel/ — 6 files"],
     tasks,
     state: derive(tasks, records),
@@ -84,7 +84,6 @@ function rendersIdenticalBytesIdenticalPart2(
       },
     ],
     debts: [],
-    fullSections: PACK_SECTIONS,
   };
   const first = renderContextPack(input);
 
@@ -97,15 +96,14 @@ function rendersIdenticalBytesIdenticalPart3(
   const { input, first } = scope;
   const second = renderContextPack(input);
   expect(first).toBe(second);
-  expect(first).toContain("| b | parked |");
-  expect(first).toContain("round limit");
+  expect(first).toContain("1 parked task: b");
   expect(first).toContain("abcdef1234");
-  expect(first).toContain("- gate test: fast");
+  expect(first).toContain("0 setup commands, 1 gate");
+  expect(first).toContain("base feedfaceca: 1 pre-existing failure");
   expect(first).not.toContain("bun test");
-  expect(first).toContain("iterations/2/digest.md");
-  expect(first).toContain("src/kernel/ — 8 files");
-  expect(first).toContain("base feedfaceca was red before any task");
-  expect(first).toContain("lint: exit 1");
+  expect(first).toContain(
+    "- full: /goal/iterations/2/context-data.json (#tasks)",
+  );
 }
 
 function registerContextPackPart1(): void {
@@ -188,7 +186,6 @@ function bulkPointerMailFragment() {
 function bulkPointerInput(many: ReturnType<typeof task>[]) {
   return {
     ...bulkPointerPathsFragment(),
-    fullSections: PACK_SECTIONS,
     tasks: many,
     state: derive(many, []),
     codeMap: shallowCodeMap(
@@ -198,28 +195,23 @@ function bulkPointerInput(many: ReturnType<typeof task>[]) {
   };
 }
 
-function assertBulkPointerPack(
-  pack: string,
-  many: ReturnType<typeof task>[],
-): void {
-  // The 120-row status table exceeds the 6 KiB section cap and collapses to its pointer; pending rows, task files and data keep every slug reachable.
+function assertBulkPointerPack(pack: string): void {
   expect(Buffer.byteLength(pack, "utf8")).toBeLessThan(32 * 1024);
-  expect(pack).toContain("- plan (architect edits this): /goal/plan.md");
-  expect(pack).toContain("- intent: /goal/intent.md");
-  expect(pack).toContain("iterations/4/digest.md");
-  expect(pack).toContain("## Debt register");
+  expect(pack).toContain(
+    "- full: /goal/iterations/4/context-data.json (#paths)",
+  );
+  expect(pack).toContain("1 pending steer: steer-i20-wiring-gap");
+  expect(pack).toContain("c-bulk003");
   expect(pack).toContain("retry window drops head names");
-  expect(pack).toContain("## Open records");
-  expect(pack).toContain("00007-i4-bulk-003-implement-r1");
-  expect(pack).toContain("/wt/demo (branch factory/demo");
-  expect(pack).toContain("run config: /repo/bootstrap/run/self.yaml");
-  expect(pack).toContain("steer-i20-wiring-gap");
   expect(pack).toContain(
     "- full: /goal/iterations/4/context-data.json (#tasks)",
   );
-  expect(pack).not.toContain("| bulk-000 |");
-  for (const t of many) expect(pack).toContain(t.slug);
+  expect(pack).toContain(
+    "- full: /goal/iterations/4/context-data.json (#openRecords)",
+  );
   expect(pack).toContain("context-data.json (#codeMap)");
+  expect(pack).not.toContain("| bulk-000 |");
+  expect(pack).not.toContain("bulk-119");
 }
 
 function registerContextPackPart2(): void {
@@ -227,7 +219,7 @@ function registerContextPackPart2(): void {
     const many = bulkChainTasks();
     const input = bulkPointerInput(many);
     const pack = renderContextPack(input);
-    assertBulkPointerPack(pack, many);
+    assertBulkPointerPack(pack);
     const data = JSON.parse(renderContextData(input));
     expect(data.tasks.map((t: { slug: string }) => t.slug)).toEqual(
       many.map((t) => t.slug),

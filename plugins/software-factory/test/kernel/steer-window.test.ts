@@ -221,9 +221,14 @@ async function idleIntentSteerPart2(
     expect(pack).toContain(
       "## Intent changes (carried by the intent agent; the plan follows the diff)",
     );
-    expect(pack).toContain("- s1 (mailbox/inbox/s1.md) — intent turn ");
-    expect(pack).toContain("-Drop the export requirement.");
-    expect(pack).toContain("+Export is in scope.");
+    expect(pack).toContain("1 intent change: s1 carried (");
+    const contextData = fs.readFileSync(
+      path.join(goal.goalDir, "iterations/1/context-data.json"),
+      "utf8",
+    );
+    expect(contextData).toContain("mailbox/inbox/s1.md");
+    expect(contextData).toContain("-Drop the export requirement.");
+    expect(contextData).toContain("+Export is in scope.");
     writePlan(goal.goalDir, PLAN);
     ctx.writeOutcome(
       outcome({

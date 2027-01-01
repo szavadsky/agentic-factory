@@ -12,7 +12,7 @@ import {
   spikeReportRef,
 } from "../../src/kernel/spike-report-ref.js";
 import { infraPath } from "../../src/kernel/infra.js";
-import { cause, task } from "./helpers.js";
+import { cause, contextDataAt, task } from "./helpers.js";
 import {
   cleanupFlowRepo,
   makeRuntime,
@@ -111,7 +111,13 @@ async function taskAmendsPendingTaskFileAnswersPart2(
     "utf8",
   );
   expect(pack).not.toContain("- s1: mailbox/inbox/s1.md");
-  expect(pack).toContain("- s1 [task]: amended beta with edge X");
+  const data = contextDataAt<{ pmAnswers: string[] }>(
+    runtime.store.goalDir,
+    boundary.iteration,
+  );
+  expect(data.pmAnswers.join("\n")).toContain(
+    "- s1 [task]: amended beta with edge X",
+  );
 }
 
 async function taskRedoWritesReworkTaskBaseNextPart1(

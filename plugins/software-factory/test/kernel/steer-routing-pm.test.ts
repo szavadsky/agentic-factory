@@ -105,10 +105,24 @@ async function packListsOnlyArchitectRoutedSteersPart2(
     path.join(runtime.store.goalDir, boundary.packPath!),
     "utf8",
   );
-  expect(pack).toContain("- s-arch: mailbox/inbox/s-arch.md");
+  expect(pack).toContain("1 pending steer: s-arch");
   expect(pack).not.toContain("s-task: mailbox/inbox/s-task.md");
-  expect(pack).toContain("- s-task [task]: amended beta");
-  expect(pack).toContain("- s-arch [architect]");
+  const data = JSON.parse(
+    fs.readFileSync(
+      path.join(
+        runtime.store.goalDir,
+        "iterations",
+        String(boundary.iteration),
+        "context-data.json",
+      ),
+      "utf8",
+    ),
+  );
+  expect(data.steers.map((steer: { id: string }) => steer.id)).toEqual([
+    "s-arch",
+  ]);
+  expect(data.pmAnswers.join("\n")).toContain("- s-task [task]: amended beta");
+  expect(data.pmAnswers.join("\n")).toContain("- s-arch [architect]");
   expect(outboxOf(runtime, "s-arch")).toContain("keep beta whole");
 }
 
@@ -211,12 +225,30 @@ async function spikeWritesStandaloneTaskWhosePart3(
     "utf8",
   );
   expect(pack).not.toContain("- s1: mailbox/inbox/s1.md");
-  expect(pack).toContain("- s1 [spike]");
   expect(pack).toContain("## Spike findings");
-  expect(pack).toMatch(
-    /- probe-page: [0-9a-f]+:\.factory\/spikes\/probe-page\.md in .+ \(34 bytes\)/,
-  );
+  expect(pack).toContain("1 spike finding: probe-page");
+  expect(pack).toContain("(#spikeFindings)");
   expect(pack).not.toContain("Cursor pagination wins.");
+  const data = JSON.parse(
+    fs.readFileSync(
+      path.join(
+        runtime.store.goalDir,
+        "iterations",
+        String(boundary.iteration),
+        "context-data.json",
+      ),
+      "utf8",
+    ),
+  );
+  expect(data.pmAnswers.join("\n")).toContain("- s1 [spike]");
+  expect(data.spikeFindings[0]).toMatchObject({
+    slug: "probe-page",
+    path: ".factory/spikes/probe-page.md",
+    bytes: 34,
+  });
+  expect(data.spikeFindings[0].report).toMatch(
+    /^[0-9a-f]+:\.factory\/spikes\/probe-page\.md$/,
+  );
 }
 
 function steerPMRoutingPart2() {

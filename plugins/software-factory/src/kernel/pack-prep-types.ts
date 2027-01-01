@@ -1,10 +1,6 @@
-/**
- * What one preparer turn delivered, or why the boundary must render whole.
- * The infra variant propagates, never a fallback render.
- */
+/** What one preparer turn delivered, or why the boundary must collapse every section. */
 
 import type { PackSection } from "./context-pack/types.js";
-import type { OutageStop } from "./outage-retry.js";
 
 export type PackPreparerReport =
-  { fullSections: PackSection[] } | { failure: string } | { infra: OutageStop };
+  { sections: PackSection[] | undefined } | { failure: string };

@@ -135,8 +135,19 @@ async function exhaustedFailedTaskRouteReachesPart2(
     path.join(runtime.store.goalDir, boundary.packPath!),
     "utf8",
   );
-  expect(pack).toContain("- s1: mailbox/inbox/s1.md");
+  expect(pack).toContain("1 pending steer: s1");
   expect(pack).not.toContain("- s1 [task]");
+  const data = JSON.parse(
+    fs.readFileSync(
+      path.join(
+        runtime.store.goalDir,
+        `iterations/${boundary.iteration}/context-data.json`,
+      ),
+      "utf8",
+    ),
+  ) as { pmAnswers: string[] };
+  expect(data.pmAnswers.join("\n")).toContain("- s1 [architect]");
+  expect(data.pmAnswers.join("\n")).not.toContain("- s1 [task]");
   expect(outboxOf(runtime, "s1")).toContain("beta gets edge X");
   expect(outboxOf(runtime, "s1")).not.toContain("amended beta");
   expect(inboxHas(runtime, "s1")).toBe(false);

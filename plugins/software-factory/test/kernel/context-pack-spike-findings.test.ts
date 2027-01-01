@@ -29,7 +29,6 @@ describe("bounded context pack spike findings", () => {
       tasks: [spikeTask],
       state,
       spikeFindings: [finding],
-      fullSections: [],
     });
     const { pack } = render(collapsed);
     expect(pack).toContain("1 spike finding: probe");
@@ -49,13 +48,6 @@ describe("bounded context pack spike findings", () => {
       },
     ]);
     expect(renderContextData(collapsed)).not.toContain("Cursor wins");
-    const full = render(
-      packInput({ tasks: [spikeTask], state, spikeFindings: [finding] }),
-    ).pack;
-    expect(full).toContain(
-      "- probe: abc123:.factory/spikes/probe.md in /wt/probe (22 bytes)",
-    );
-    expect(full).not.toContain("Cursor wins");
   });
 
   it("marks spike findings without a sealed reference as missing evidence in the index and the data", () => {
@@ -66,10 +58,8 @@ describe("bounded context pack spike findings", () => {
       ],
     });
     const { pack } = render(input);
-    expect(pack).toContain("- probe: no sealed report reference (22 bytes)");
-    expect(pack).toContain(
-      "- gone: no sealed finding recorded (expected .factory/spikes/gone.md)",
-    );
+    expect(pack).toContain("2 spike findings: gone, probe");
+    expect(pack).toContain("(#spikeFindings)");
     expect(pack).not.toContain("Cursor wins");
     const data = JSON.parse(renderContextData(input)) as {
       spikeFindings: unknown[];
@@ -114,12 +104,8 @@ describe("bounded context pack spike findings", () => {
       ],
     });
     const { pack } = render(input);
-    expect(pack).toContain(
-      "- probe: sealed report missing at abc123:.factory/spikes/probe.md in /wt/probe; fallback finding (16 bytes)",
-    );
-    expect(pack).toContain(
-      "- gone: sealed report missing at def456:.factory/spikes/gone.md in /wt/gone (.factory/spikes/gone.md)",
-    );
+    expect(pack).toContain("2 spike findings: gone, probe");
+    expect(pack).toContain("(#spikeFindings)");
     expect(pack).not.toContain("no sealed report reference");
     expect(pack).not.toContain("fallback-secret!");
     const data = JSON.parse(renderContextData(input)) as {

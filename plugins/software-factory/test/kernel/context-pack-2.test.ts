@@ -4,7 +4,6 @@ import { pendingLines } from "../../src/kernel/context-pack/append.js";
 import {
   type ContextPackInput,
   forwardedConcerns,
-  PACK_SECTIONS,
   readyAging,
   renderContextData,
   renderContextPack,
@@ -102,7 +101,7 @@ function contextPackFor(
     }),
     debts: [],
     holds,
-    fullSections: PACK_SECTIONS,
+    dataPath: "/goal/iterations/2/context-data.json",
   });
 }
 
@@ -140,7 +139,7 @@ function registerContextPackPart7(): void {
       { steer: goalRisk, slugs: ["alpha.build"], goal: false },
     ]);
     expect(forwardedLine(withHold, "goal risk")).toBe(
-      `- [risk] goal risk · holds alpha.build — goal.close review r1`,
+      `- [risk] \`${goalRisk}\` goal risk · holds alpha.build — goal.close review r1`,
     );
     // A concern the PM forwarded renders exactly as it did before the mark.
     expect(forwardedLine(withHold, "alpha task risk")).toBeUndefined();
@@ -155,7 +154,7 @@ function registerContextPackPart7(): void {
       { steer: goalRisk, slugs: [], goal: false },
     ]);
     expect(forwardedLine(pack, "goal risk")).toBe(
-      `- [risk] goal risk — goal.close review r1`,
+      `- [risk] \`${goalRisk}\` goal risk — goal.close review r1`,
     );
   });
 }
@@ -210,10 +209,11 @@ function registerContextPackPart8(): void {
       gates: [],
       forwarded: [],
       debts: [],
-      fullSections: PACK_SECTIONS,
+      dataPath: "/goal/iterations/2/context-data.json",
     });
+    expect(pack).toContain("1 spike finding: probe");
     expect(pack).toContain(
-      "## Spike findings\n- probe: abc123:.factory/spikes/probe.md (22 bytes)\n",
+      "- full: /goal/iterations/2/context-data.json (#spikeFindings)",
     );
     expect(pack).not.toContain("Cursor wins.");
   });
@@ -344,25 +344,31 @@ function registerContextPackPart13(): void {
       gates: [],
       forwarded: [],
       debts: [],
-      fullSections: PACK_SECTIONS,
+      dataPath: "/goal/iterations/2/context-data.json",
     };
     expect(renderContextPack(base)).not.toContain(
       "## Ready, no turn in the last segment",
     );
     expect(renderContextPack({ ...base, agedReady: [] })).toContain(
-      "## Ready, no turn in the last segment\n- none",
+      "## Ready, no turn in the last segment\n- none\n",
     );
-    expect(
-      renderContextPack({
-        ...base,
-        agedReady: [
-          { slug: "beta", causes: ["held by steer s1"] },
-          { slug: "alpha", causes: [] },
-        ],
-      }),
-    ).toContain(
-      "## Ready, no turn in the last segment\n- alpha: no blocking cause recorded\n- beta: held by steer s1\n",
+    expect(renderContextPack({ ...base, agedReady: [] })).toContain(
+      "- full: /goal/iterations/2/context-data.json (#agedReady)",
     );
+    const agedReady = [
+      { slug: "beta", causes: ["held by steer s1"] },
+      { slug: "alpha", causes: [] },
+    ];
+    expect(renderContextPack({ ...base, agedReady })).toContain(
+      "## Ready, no turn in the last segment\n- 2 ready tasks with no turn in the last segment: alpha, beta\n",
+    );
+    expect(renderContextPack({ ...base, agedReady })).toContain(
+      "- full: /goal/iterations/2/context-data.json (#agedReady)",
+    );
+    const data = JSON.parse(renderContextData({ ...base, agedReady })) as {
+      agedReady: { slug: string; causes: string[] }[];
+    };
+    expect(data.agedReady).toEqual(agedReady);
   });
 }
 
@@ -466,7 +472,6 @@ function registerContextPackPart14(): void {
       gates: [],
       forwarded: [],
       debts: [],
-      fullSections: PACK_SECTIONS,
     };
     const data = JSON.parse(renderContextData(input)) as {
       pending: { slug: string; waitsOn: string[] }[];

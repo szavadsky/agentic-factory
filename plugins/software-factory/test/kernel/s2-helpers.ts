@@ -121,14 +121,14 @@ function priceCachePath(repoDir: string): string {
   return path.join(repoDir, ".factory", "price-cache.json");
 }
 
-/** The pack preparer's only decision: the sections this iteration pastes whole. */
+/** The pack preparer's only decision: the sections this iteration carries. */
 export function scriptPackPreparer(
   harness: FakeHarness,
-  fullSections: readonly string[],
+  sections: readonly string[],
 ): void {
   harness.script(
     (req, ctx) => {
-      ctx.writeOutcome(outcome({ packFullSections: fullSections }));
+      ctx.writeOutcome(outcome({ packSections: sections }));
       return fakeTurnResult(req);
     },
     { when: whenTurn({ step: PACK_PREP_STEP }) },

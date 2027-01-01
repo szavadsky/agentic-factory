@@ -14,7 +14,6 @@ import {
   contextDataRelPath,
   contextPackRelPath,
   PACK_SECTION_SUMMARY_MAX,
-  PACK_SECTIONS,
   renderContextPack,
 } from "../../src/kernel/context-pack.js";
 import { derive } from "../../src/kernel/derive.js";
@@ -80,8 +79,8 @@ function scriptFallbackPreparer(harness: FakeHarness) {
     (req, ctx) => {
       ctx.writeOutcome(
         outcome({
-          summary: "backup selected the full sections",
-          packFullSections: ["codeMap"],
+          summary: "backup selected the code map section",
+          packSections: ["codeMap"],
         }),
       );
       return fakeTurnResult(req);
@@ -134,9 +133,8 @@ async function runFallbackSuccessTest() {
     expect(pack).toContain(
       `- full: ${path.join(runtime.store.goalDir, contextDataRelPath(2))} (#codeMap)`,
     );
-    expect(pack).toContain(
-      `- full: ${path.join(runtime.store.goalDir, contextDataRelPath(2))} (#tasks)`,
-    );
+    expect(pack).not.toContain("(#tasks)");
+    expect(pack).toContain("## Paths");
     await verifyAliasFallbackRecords(runtime);
   } finally {
     cleanupFlowRepo(repo);
@@ -301,7 +299,7 @@ async function runNoPastedBodiesTest() {
 
 function testEmptyDerivedStatusPack() {
   const pack = renderContextPack({
-    fullSections: PACK_SECTIONS,
+    dataPath: "/goal/iterations/1/context-data.json",
     goal: "empty-status-demo",
     iteration: 1,
     intentPath: "/goal/intent.md",
@@ -318,17 +316,23 @@ function testEmptyDerivedStatusPack() {
     forwarded: [],
     debts: [],
   });
-  expect(pack).toContain("- intent: /goal/intent.md");
-  expect(pack).toContain("- plan (architect edits this): /goal/plan.md");
-  expect(pack).toContain("- goal checkout: /wt/empty");
-  // Kernel records stay out of the agent-visible pack.
-  expect(pack).not.toContain("- records:");
+  expect(pack).toContain("## Paths");
+  expect(pack).toContain(
+    "- hashes: goal-start not recorded, last not recorded, head 0123456789",
+  );
+  expect(pack).toContain(
+    "- full: /goal/iterations/1/context-data.json (#paths)",
+  );
   expect(pack).toContain("## Task status");
-  expect(pack).toContain("| (none yet) |");
+  expect(pack).toContain("- no open tasks yet");
   expect(pack).toContain("## Debt register");
   expect(pack).toContain("- none open");
   expect(pack).toContain("## Open records");
   expect(pack).toContain("- none");
+  expect(pack).toContain("(#openRecords)");
+  // Kernel records stay out of the agent-visible pack.
+  expect(pack).not.toContain("- records:");
+  expect(pack).not.toContain("| (none yet) |");
 }
 
 /** A pack input with every section populated. */
@@ -374,27 +378,22 @@ function sectionBlocks(pack: string): Map<string, string> {
 describe("collapsed pack sections", () => {
   it("renders every section the preparer does not list as a link", () => {
     const input = sectionPackInput();
-    const collapsed = sectionBlocks(renderContextPack(input));
-    const expanded = sectionBlocks(
-      renderContextPack({ ...input, fullSections: ["planCheck"] }),
-    );
-    expect([...expanded.keys()]).toEqual([...collapsed.keys()]);
-    for (const [title, block] of collapsed) {
-      if (title === SECTION_HEADINGS.planCheck) continue;
-      expect(expanded.get(title)).toBe(block);
-    }
-    expect(collapsed.get(SECTION_HEADINGS.planCheck)).toContain(
+    const pack = renderContextPack({
+      ...input,
+      packSections: ["planCheck"],
+    });
+    expect(
+      (
+        sectionBlocks(pack).get(SECTION_HEADINGS.planCheck)?.trimEnd() ?? ""
+      ).split("\n"),
+    ).toEqual([
+      SECTION_HEADINGS.planCheck,
+      "- iteration 1, verdict architect (1 evidence item)",
       `- full: ${input.dataPath} (#planCheck)`,
-    );
-    expect(collapsed.get(SECTION_HEADINGS.planCheck)).not.toContain(
-      "- alpha (missing): no task file",
-    );
-    expect(expanded.get(SECTION_HEADINGS.planCheck)).toContain(
-      "- iteration 1, verdict architect — record: records/00001-i1-plancheck-r1",
-    );
-    expect(expanded.get(SECTION_HEADINGS.planCheck)).not.toContain(
-      "- alpha (missing): no task file",
-    );
+    ]);
+    expect(pack).not.toContain("no task file");
+    expect(pack).toContain("(#paths)");
+    expect(pack).not.toContain("(#tasks)");
   });
 
   it("caps a long summary but never drops its pointer", () => {

@@ -31,8 +31,8 @@ import {
   readyAging,
   renderContextData,
   renderContextPack,
-  withEscalationSection,
 } from "./context-pack.js";
+import type { PackSection } from "./context-pack/types.js";
 import { deriveForRuntime } from "./runtime-derive.js";
 import { writeLaunchDigest } from "./digest.js";
 import { latestEpicSummaries } from "./epic-summary.js";
@@ -362,13 +362,14 @@ function agedReady(
 }
 
 /**
- * Renders the pack: the script owns every render, with the sections the
- * preparer listed pasted whole. When the preparer runs it starts from the
- * written collapsed index, and carried concern IDs are recorded only from
- * the final written pack. A refresh after the bottom-up report pass skips
- * the preparer: its one turn already ran on the pre-report pack, and the
- * reports must reach the top architect before its turn, not spend a second
- * prep turn.
+ * Renders the pack: the script owns every render, each carried section
+ * as a one-line index entry; a preparer only names which sections to
+ * carry. When the preparer runs it starts from the written index of
+ * every section, and carried concern IDs are recorded only from the
+ * final written pack. A refresh after the bottom-up report pass skips
+ * the preparer: its one turn already ran on the pre-report pack, and
+ * the reports must reach the top architect before its turn, not spend
+ * a second prep turn.
  */
 export async function writePack(
   context: ConsultContext,
@@ -385,25 +386,16 @@ export async function writePack(
   );
   const runsPreparer = opts.prepare !== false && context.iteration > 1;
   if (runsPreparer) {
-    // The preparer starts from the bounded collapsed index, so write that
-    // pack before its turn; the final render below replaces it.
+    // The preparer starts from the written index, so write that pack before
+    // its turn; the final render below replaces it.
     await runtime.store.writeFile(
       context.packRel!,
-      renderContextPack(
-        {
-          ...input,
-          fullSections: withEscalationSection(
-            [],
-            input.escalation !== undefined,
-          ),
-        },
-        context.runtime.prompts,
-      ),
+      renderContextPack(input, context.runtime.prompts),
     );
   }
-  // After the first iteration a cheap agent reads the written index and
-  // returns the few sections to paste in full. The script renders the single
-  // index either way; the preparer never authors it.
+  // After the first iteration a cheap agent reads the written index and names
+  // the sections to carry; the script renders either way. Every failure, an
+  // outage included, records the fallback and renders every section.
   const preparer = runsPreparer
     ? await runBoundaryTurn(
         runtime,
@@ -416,27 +408,18 @@ export async function writePack(
           }),
       )
     : undefined;
-  if (preparer !== undefined && "infra" in preparer)
-    context.infraStop = preparer.infra;
-  // A successful preparer names the few sections to paste; every other
-  // section collapses to a summary and a pointer. No preparer (iteration 1,
-  // a refresh without one, or a failed turn) collapses every section: never
-  // fall back to the whole pack when nothing judged what the architect needs.
-  const selectedSections =
-    opts.prepare === false
-      ? (context.packFullSections ?? [])
-      : preparer && "fullSections" in preparer
-        ? preparer.fullSections
-        : [];
-  const fullSections = withEscalationSection(
-    selectedSections,
-    input.escalation !== undefined,
-  );
-  if (opts.prepare !== false && preparer && "fullSections" in preparer)
-    context.packFullSections = preparer.fullSections;
+  let packSections: PackSection[] | undefined;
+  if (opts.prepare === false) {
+    packSections = context.packSections;
+  } else if (preparer && "sections" in preparer) {
+    packSections = preparer.sections;
+    context.packSections = preparer.sections;
+  } else if (preparer && "failure" in preparer) {
+    await recordPackFallback(context, preparer.failure);
+  }
   let carried: string[] = [];
   const pack = renderContextPack(
-    { ...input, fullSections },
+    packSections === undefined ? input : { ...input, packSections },
     context.runtime.prompts,
     (ids) => {
       carried = ids;
@@ -444,8 +427,6 @@ export async function writePack(
   );
   await runtime.store.writeFile(context.packRel!, pack);
   context.packShownConcerns = carried;
-  if (preparer !== undefined && "failure" in preparer)
-    await recordPackFallback(context, preparer.failure);
 }
 
 async function recordPackFallback(
