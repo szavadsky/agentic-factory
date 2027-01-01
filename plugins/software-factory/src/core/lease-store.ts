@@ -181,7 +181,6 @@ export async function acquireLease(
   }
   const enqueuedAt = cfg.now();
   const db = openLeaseDatabase(cfg.dbPath);
-  let handedOff = false;
   try {
     const setup = {
       db,
@@ -204,7 +203,6 @@ export async function acquireLease(
       try {
         const finished = await runPlannedLease(setup, initial, planAt);
         if (finished !== undefined) {
-          handedOff = initial.ownRow;
           return finished;
         }
       } catch (error) {
@@ -223,7 +221,7 @@ export async function acquireLease(
       }
     }
   } finally {
-    if (!handedOff) db.close();
+    db.close();
   }
 }
 

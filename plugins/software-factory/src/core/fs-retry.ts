@@ -119,8 +119,11 @@ export function removeTree(
 }
 
 /** Removes one file or link, never a directory tree; absent is not an error. */
-export function removeFileSync(file: string): void {
-  retryFsSync(() => fs.rmSync(file, { force: true }));
+export function removeFileSync(
+  file: string,
+  attempts = REMOVAL_ATTEMPTS,
+): void {
+  retrySync(() => fs.rmSync(file, { force: true }), fsRetryPolicy(attempts));
 }
 
 export function removeFile(file: string): Promise<void> {
