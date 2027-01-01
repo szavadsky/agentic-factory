@@ -70,6 +70,27 @@ export function harnessHolding(gate: () => Promise<void>): FakeHarness {
   return harness;
 }
 
+/** A harness whose ingestion `infra` turn waits on `gate` before it answers. */
+export function harnessHoldingTester(gate: () => Promise<void>): FakeHarness {
+  const harness = new FakeHarness({ id: "fake" });
+  harness.script(
+    async (req) => {
+      await gate();
+      return fakeTurnResult(req);
+    },
+    { when: whenTurn({ step: "infra" }) },
+  );
+  harness.script(
+    (req, ctx) => {
+      ctx.writeOutcome(goalOutcome({ summary: "progress" }));
+      return fakeTurnResult(req);
+    },
+    { fallback: true },
+  );
+  scriptKernelRoleFallbacks(harness);
+  return harness;
+}
+
 export function inbox(goal: E2EGoal): string[] {
   const dir = path.join(goal.goalDir, "mailbox/inbox");
   return fs.existsSync(dir) ? fs.readdirSync(dir).sort() : [];
