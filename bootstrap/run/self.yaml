@@ -95,7 +95,7 @@ aliases:
 
   implementer-b: { alias: ember-omp }
   researcher: { alias: ember-omp }
-  reviewer: { alias: astra-with-opus-fallback }
+  reviewer: { alias: deepseek-free }
   qa: { alias: ember-free }
 
   pre-architect-review: { alias: astra-with-opus-fallback }
