@@ -23,6 +23,7 @@ import { outcome as goalOutcome, outcome as planOutcome } from "./test-env.js";
 import {
   gatesYaml,
   harnessHolding,
+  harnessHoldingTester,
   inbox,
   launchWith,
   runYaml,
@@ -131,7 +132,9 @@ describe("red slow gate raises a tester concern with no slow prompt", () => {
       repoYaml: slowGate("exit 1"),
     });
     try {
-      const harness = harnessHolding(() => testerEnded(goal));
+      const harness = harnessHoldingTester(() =>
+        until(async () => inbox(goal).length > 0),
+      );
       harness.script(
         (req, ctx) => {
           ctx.writeOutcome(
