@@ -13,16 +13,13 @@ import fs from "node:fs";
 import path from "node:path";
 import { walkFiles } from "../src/core/files.js";
 import { hostOs } from "../src/core/os/index.js";
-import { lineOf, parseSource, stringValue } from "./ast.js";
+import { lineOf } from "./ast.js";
 import { TREE_INPUTS } from "./run-tests-cached-core.js";
 import { trackedShellFiles } from "./shell-lint.js";
+import { isAtOrBelow, treeFileCalls } from "./suite-inputs.js";
 
 /** This package's path in the tree `TREE_INPUTS` describes. */
 const PACKAGE_PATH = "plugins/software-factory";
-
-function isAtOrBelow(rel: string, dir: string): boolean {
-  return rel === dir || rel.startsWith(`${dir}/`);
-}
 
 function isTreeInput(rel: string): boolean {
   return TREE_INPUTS.some((input) => isAtOrBelow(rel, input));
@@ -38,28 +35,17 @@ function testReads(root: string): string[] {
 /** One test source's `treeFile` calls that are uncovered or uncheckable. */
 function uncoveredReads(root: string, file: string): string[] {
   const source = fs.readFileSync(file, "utf8");
-  if (!source.includes("treeFile")) return [];
-  const parsed = parseSource(file, source);
   const name = hostOs().repoPath(path.relative(root, file));
-  return parsed.nodes.flatMap((node) => {
-    if (
-      node.type !== "CallExpression" ||
-      node.callee.type !== "Identifier" ||
-      node.callee.name !== "treeFile"
-    ) {
-      return [];
-    }
-    const where = `${name}:${lineOf(parsed, node.start)}`;
-    const [arg] = node.arguments;
-    const rel = arg === undefined ? null : stringValue(arg);
-    if (rel === null) {
+  return treeFileCalls(file, source).flatMap((call) => {
+    const where = `${name}:${lineOf({ source }, call.offset)}`;
+    if (call.rel === null) {
       return [
         `${where} passes treeFile() a path that is not a string literal, so its cache coverage cannot be checked`,
       ];
     }
-    return isTreeInput(path.posix.normalize(rel))
+    return isTreeInput(path.posix.normalize(call.rel))
       ? []
-      : [`${where} reads ${rel}`];
+      : [`${where} reads ${call.rel}`];
   });
 }
 

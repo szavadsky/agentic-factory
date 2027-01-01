@@ -4,7 +4,6 @@ import path from "node:path";
 import { git } from "../../src/core/git/exec.js";
 import {
   codeMapRoots,
-  PACK_SECTIONS,
   renderContextPack,
   type ContextPackInput,
 } from "../../src/kernel/context-pack.js";
@@ -61,8 +60,8 @@ describe("pack scope line", () => {
         integrationBranch: "factory/demo",
         headHash: "abcdef1234567890",
         tasksDir: "/goal/tasks",
+        dataPath: "/goal/iterations/1/context-data.json",
         ...fields,
-        fullSections: PACK_SECTIONS,
         tasks,
         state,
         steers: [],
@@ -79,7 +78,7 @@ describe("pack scope line", () => {
     }
   });
 
-  it("shows the scope line when the code map is collapsed and when it is full", () => {
+  it("shows the scope line in the compact code-map summary", () => {
     const tasks = [task("a"), task("b")];
     const input: ContextPackInput = {
       goal: "demo",
@@ -109,12 +108,10 @@ describe("pack scope line", () => {
     };
     const scopeLine =
       "Scope: 2 source files (15 lines), 1 test file (7 lines) under src/; 2 open plan tasks";
-    const full = renderContextPack({ ...input, fullSections: PACK_SECTIONS });
-    expect(full).toContain(scopeLine);
-    const collapsed = renderContextPack({ ...input, fullSections: [] });
-    expect(collapsed).toContain("1 code-map entry");
-    expect(collapsed).toContain(scopeLine);
-    expect(collapsed).toContain(
+    const pack = renderContextPack(input);
+    expect(pack).toContain("1 code-map entry");
+    expect(pack).toContain(scopeLine);
+    expect(pack).toContain(
       "- full: /goal/iterations/1/context-data.json (#codeMap)",
     );
   });

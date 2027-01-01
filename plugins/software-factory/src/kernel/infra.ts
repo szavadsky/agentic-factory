@@ -15,7 +15,6 @@ import {
   type PackGate,
 } from "./infra-types.js";
 import { gateTimings } from "./gate-walls.js";
-import { formatHostSlowdown } from "./gate-timing.js";
 import type { GateConfig, KernelRuntime, StepRecord } from "./types.js";
 
 /** Goal-relative path of the infra turn's output. */
@@ -225,35 +224,7 @@ export function gateCommandsText(
 }
 
 /**
- * The pack's `## Infra` section: the config pointer when given, setup, then
- * each resolved gate with the status facts the infra turn observed and its timings.
- */
-export function renderInfraSection(
-  setup: readonly string[],
-  gates: readonly PackGate[],
-  pointer?: string,
-): string {
-  const lines = [
-    "## Infra",
-    ...(pointer !== undefined ? [`- config: ${pointer}`] : []),
-    `- setup: ${setup.length ? `${setup.length} commands` : "none"}`,
-  ];
-  for (const gate of gates) {
-    const facts = statusFacts(gate);
-    const { wallMs, waitMs, hostSlowdown } = gate;
-    lines.push(
-      `- gate ${gate.id}: ${facts.join(", ")}${
-        wallMs !== undefined
-          ? ` — wall ${(wallMs / 1000).toFixed(1)}s run, wait ${((waitMs ?? 0) / 1000).toFixed(1)}s, host ${formatHostSlowdown(hostSlowdown)}`
-          : ""
-      }`,
-    );
-  }
-  return lines.join("\n");
-}
-
-/**
- * The config pointer the infra section names: the repo config, plus the infra
+ * The pack's gate rows come from: the repo config, plus the infra
  * artifact when a gate came from discovery rather than configuration.
  */
 export function gateConfigPointer(
@@ -265,42 +236,4 @@ export function gateConfigPointer(
     path.join(runtime.paths.goalCheckout, ".factory", "repo.yaml");
   if (!gates.some((gate) => gate.source === "discovered")) return base;
   return `${base}; discovered: ${infraPath(runtime.store.goalDir)}`;
-}
-
-/** Marks the kernel's appended section so a second pass never duplicates it. */
-const ATTACH_MARKER = "<!-- factory-infra -->";
-
-/**
- * Appends the infra report to the pack the front wrote, so the architect reads
- * the gates and their status before its turn. A goal with no infra artifact
- * keeps the front's pack untouched.
- */
-export async function attachInfraToPack(
-  runtime: KernelRuntime,
-  packPath: string,
-): Promise<void> {
-  if (!fs.existsSync(packPath)) return;
-  const report = readInfra(runtime.store.goalDir);
-  // Nothing to add when the turn found no gates: the front's pack already
-  // carries the configured commands in its prompt.
-  if (!report || report.gates.length === 0) return;
-  const rel = path.relative(runtime.store.goalDir, packPath);
-  const pack = await runtime.store.readFile(rel);
-  if (pack === null || pack.includes(ATTACH_MARKER)) return;
-  const records = await runtime.store.listRecords();
-  const gates = packGates(
-    runtime.store.goalDir,
-    runtime.configs.repo.gates,
-    records,
-  );
-  const section = [
-    ATTACH_MARKER,
-    renderInfraSection(
-      runtime.configs.repo.setup,
-      gates,
-      gateConfigPointer(runtime, gates),
-    ),
-    "",
-  ].join("\n");
-  await runtime.store.writeFile(rel, `${pack.trimEnd()}\n\n${section}`);
 }

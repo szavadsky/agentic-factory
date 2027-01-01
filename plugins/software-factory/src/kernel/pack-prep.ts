@@ -3,11 +3,7 @@ import { agentSession, compactForReuse } from "./agent-session.js";
 import { contextPackRelPath } from "./context-pack.js";
 import type { PackSection } from "./context-pack/types.js";
 import { boundaryTarget } from "./flow-context.js";
-import {
-  classifyTurn,
-  outageStopOf,
-  runWithOutageRetry,
-} from "./outage-retry.js";
+import { classifyTurn, runWithOutageRetry } from "./outage-retry.js";
 import { KERNEL_TURN_STEPS } from "./outcome.js";
 import { outcomeExampleVar } from "./outcome-example.js";
 import { outcomeSchemaPathForGoal } from "./outcome-schemas.js";
@@ -19,17 +15,22 @@ import type { ArchitectReason, KernelRuntime, Outcome } from "./types.js";
 /** Agent step of the pack-preparer boundary turn; slug-less, outside task turn counts. */
 export const PACK_PREP_STEP = "packprep";
 
-/** The `outcome_schema` example for a pack-preparer turn, including its `packFullSections`. */
+/** The `outcome_schema` example for a pack-preparer turn, including its `packSections`. */
 function packPreparerOutcomeSchemaVar(): string {
   return outcomeExampleVar("pack-preparer", "any", packPreparerOutcomeSchema);
 }
 
-/** The preparer's full sections; the outcome was parsed with the extended schema. */
-export function packFullSectionsOf(outcome: Outcome): PackSection[] {
-  return (
-    (outcome as Outcome & { packFullSections?: PackSection[] })
-      .packFullSections ?? []
-  );
+/**
+ * The preparer's chosen sections: `packSections`, else the retired
+ * `packFullSections` an old record carried, else undefined (carry every
+ * present section).
+ */
+export function packSectionsOf(outcome: Outcome): PackSection[] | undefined {
+  const extended = outcome as Outcome & {
+    packSections?: PackSection[];
+    packFullSections?: PackSection[];
+  };
+  return extended.packSections ?? extended.packFullSections;
 }
 
 /**
@@ -62,10 +63,14 @@ function evaluatePreparerResult(
 ): PackPreparerReport {
   const c = classifyTurn(result);
   if (c.kind === "outage") {
-    return { infra: outageStopOf(c)! };
+    return {
+      failure: `turn stopped on infrastructure: ${
+        c.details ? `${c.cause}: ${c.details}` : c.cause
+      }`,
+    };
   }
   if (c.kind === "ran" && c.outcome.status === "done") {
-    return { fullSections: packFullSectionsOf(c.outcome) };
+    return { sections: packSectionsOf(c.outcome) };
   }
   const outcome = result.outcome;
   if (!outcome) {
@@ -134,13 +139,12 @@ async function runPreparerAlias(
 
 /**
  * One pack-preparer turn: the cheap agent reads the script's derived status
- * data and the written pack at `pack_path` — the collapsed index of the
- * context pack — and returns the sections the architect needs pasted in
- * full. The preparer tries its alias fallback chain from run config; every
- * failure advances to the next alias. An infrastructure outage stops the
- * chain immediately so the boundary can retry the turn. If all aliases
- * fail, the failure is returned so the boundary can record the glitch and
- * render every section collapsed (summary plus pointer), never whole.
+ * data and the written index pack at `pack_path`, and returns the sections
+ * the architect needs as one-line entries. The preparer tries its alias
+ * fallback chain from run config; every failure, outage included, advances to
+ * the next alias. If every alias fails, the failure is returned so the
+ * boundary can record the glitch and render every section collapsed (summary
+ * plus pointer), never block the consult.
  */
 export async function runPackPreparer(
   runtime: KernelRuntime,
@@ -152,8 +156,7 @@ export async function runPackPreparer(
 
   for (let i = 0; i < aliases.length; i++) {
     const report = await runPreparerAlias(runtime, opts, aliases[i]!, i + 1);
-    if ("infra" in report) return report;
-    if ("fullSections" in report) return report;
+    if (!("failure" in report)) return report;
     lastFailure = report.failure;
   }
   return { failure: lastFailure };

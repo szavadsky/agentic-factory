@@ -140,9 +140,10 @@ describe("customer-scale no-model fixture", () => {
     ] as const) {
       expect(base.bytes[key]).toBeLessThanOrEqual(100_000);
     }
-    // Full sections actually render (not vacuously collapsed-empty), and the
-    // fixture's code map scope line shows up in the full pack.
-    expect(base.bytes.architectPackPreparer).toBeGreaterThan(
+    // No section is inlined: selecting every section renders the same
+    // compact index as the fallback, and the fixture's code map scope line
+    // shows up in the full pack.
+    expect(base.bytes.architectPackPreparer).toBe(
       base.bytes.architectPackFallback,
     );
     expect(base.texts.architectPackPreparer).toContain("Scope:");

@@ -211,10 +211,26 @@ export function taskFrontmatterVar(
   return `\`\`\`yaml\n${skeletonFromRoot(root)}\n\`\`\``;
 }
 
+/** Delivery summary for a type, derived from its promote/nogit/kind settings. */
+function deliveryFor(definition: TaskTypeDefinition): string {
+  if (definition.promote)
+    return "operator barrier: never runs its flow; never merges";
+  if (definition.nogit) {
+    if (definition.kind === "spike") {
+      return "may finish with no commit; never merges";
+    }
+    if (definition.kind === "development") {
+      return "may finish with no commit; merges when it changes the tree";
+    }
+  }
+  return "";
+}
+
 /**
  * The `task_types` prompt variable: one block per group in config order, the
  * group's when-to-issue line first, then each of its types in config order with
- * the flow, kind, output schema, flags and use-when it supplies.
+ * the flow, kind, output schema, flags and use-when it supplies, plus a
+ * delivery line derived from each type's promote/nogit/kind settings.
  */
 export function taskTypesVar(
   taskTypes: Record<string, TaskTypeDefinition> | undefined,
@@ -236,10 +252,10 @@ export function taskTypesVar(
     .map(([group, { useWhen }]) => {
       const lines = entries
         .filter(([, definition]) => definition.group === group)
-        .map(
-          ([name, definition]) =>
-            `- ${name} (flow: ${definition.flow}, kind: ${definition.kind}, schema: ${definition.schema}${definition.nogit ? ", nogit: true" : ""}${definition.promote ? ", promote: true" : ""}, use when: ${definition.useWhen})`,
-        );
+        .map(([name, definition]) => {
+          const delivery = deliveryFor(definition);
+          return `- ${name} (flow: ${definition.flow}, kind: ${definition.kind}, schema: ${definition.schema}${definition.nogit ? ", nogit: true" : ""}${definition.promote ? ", promote: true" : ""}${delivery ? ` — ${delivery}` : ""}, use when: ${definition.useWhen})`;
+        });
       return [`${group} — issue when: ${useWhen}`, ...lines].join("\n");
     })
     .join("\n\n");

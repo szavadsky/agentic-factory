@@ -72,7 +72,10 @@ export function stringValue(node: Node): string | null {
 }
 
 /** The 1-based line of a source offset. */
-export function lineOf(parsed: ParsedSource, offset: number): number {
+export function lineOf(
+  parsed: Pick<ParsedSource, "source">,
+  offset: number,
+): number {
   let line = 1;
   for (let i = 0; i < offset; i += 1) {
     if (parsed.source.charCodeAt(i) === 10) line += 1;

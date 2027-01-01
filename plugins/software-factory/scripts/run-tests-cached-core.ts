@@ -1,6 +1,6 @@
 /**
- * The pure decisions behind `scripts/run-tests-cached.ts`: the turbo inputs
- * one suite keys on, the cache outcome and worker count parsed from runner
+ * The pure decisions behind `scripts/run-tests-cached.ts`: the turbo config
+ * of one suite's task, the cache outcome and worker count parsed from runner
  * output, the suite resolution, and the gate-refusal and settlement
  * records. Split out so the tests pin them by direct call instead of a
  * turbo round-trip each.
@@ -16,30 +16,12 @@ import { TESTS_GATE_REFUSAL_KIND } from "./gate-lease-env.js";
 
 export { TESTS_GATE_REFUSAL_KIND };
 
-/** Files and trees every suite's result depends on. */
-const SHARED_INPUTS = [
-  "package.json",
-  "bun.lock",
-  "bunfig.toml",
-  "tsconfig.json",
-  "README.md",
-  // Non-code assets under test/ (fixtures, snapshots) are read at runtime.
-  "test/**",
-  // Read at runtime by src (templates, schemas, config), never imported.
-  "prompts/**",
-  "schemas/**",
-  "config/**",
-  "config/test-quarantine.json",
-  "skills/**",
-  "docs/**",
-];
-
 /**
  * Files and directory trees above the package that a test reads. Turbo
- * silently drops an input above its root, which is this package, so these
- * key the cache by content (`treeInputsKey`) instead of through `suiteInputs`.
- * The lint gate fails on a direct `treeFile` path or a tracked `.sh` file
- * it does not cover (`tree-inputs-lint.ts`).
+ * silently drops an input above its root, which is this package, so a suite
+ * keys the entries it reads by content (`treeInputsKey`). The lint gate
+ * fails on a direct `treeFile` path or a tracked `.sh` file they do not
+ * cover (`tree-inputs-lint.ts`).
  */
 export const TREE_INPUTS: readonly string[] = [
   ".gitignore",
@@ -53,49 +35,34 @@ function sha256File(file: string): string {
 }
 
 /**
- * The digest of every tree input's content. A directory contributes each file
- * under it by relative path, so any checkout of one tree yields one key.
+ * The digest of the content of the tree inputs a suite reads. A directory
+ * contributes each file under it by relative path, so any checkout of one
+ * tree yields one key.
  */
 export function treeInputsKey(
   resolve: (rel: string) => string | undefined,
+  inputs: readonly string[],
 ): string {
-  const contents = TREE_INPUTS.map((rel) => {
+  const contents = inputs.map((rel) => {
     const input = resolve(rel);
-    if (input === undefined) return null;
-    if (!fs.statSync(input).isDirectory()) return sha256File(input);
-    return walkFiles(input, () => true).map((file) => [
-      hostOs().repoPath(path.relative(input, file)),
-      sha256File(file),
-    ]);
+    if (input === undefined) return [rel, null];
+    if (!fs.statSync(input).isDirectory()) return [rel, sha256File(input)];
+    return [
+      rel,
+      walkFiles(input, () => true).map((file) => [
+        hostOs().repoPath(path.relative(input, file)),
+        sha256File(file),
+      ]),
+    ];
   });
   return createHash("sha256").update(JSON.stringify(contents)).digest("hex");
-}
-
-/** Turbo state that must never feed a hash: it is rewritten by every run. */
-const NEVER_INPUTS = ["!.turbo/**", "!.suite-junit/**"];
-
-/**
- * Every input one suite's hash covers: the shared package inputs, the
- * suite's own test files, and the conservative source trees, so editing any
- * of them — imported or not — misses every suite.
- */
-export function suiteInputs(suiteFiles: readonly string[]): string[] {
-  return [
-    ...SHARED_INPUTS,
-    ...suiteFiles,
-    "src/**",
-    "scripts/**",
-    "bin/**",
-    "test/**/*.ts",
-    ...NEVER_INPUTS,
-  ];
 }
 
 /** The per-suite turbo config JSON written for `run-tests-cached.ts`. */
 export function suiteTaskConfig(
   workDir: string,
   suiteName: string,
-  suiteFiles: readonly string[],
+  inputs: readonly string[],
 ): {
   $schema: string;
   tasks: {
@@ -106,10 +73,7 @@ export function suiteTaskConfig(
     $schema: "https://turborepo.com/schema.json",
     tasks: {
       suite: {
-        inputs: [
-          ...suiteInputs(suiteFiles),
-          `${workDir}/${suiteName}.turbo.json`,
-        ],
+        inputs: [...inputs, `${workDir}/${suiteName}.turbo.json`],
         outputs: [
           `${workDir}/${suiteName}.xml`,
           `${workDir}/${suiteName}.conditions.json`,

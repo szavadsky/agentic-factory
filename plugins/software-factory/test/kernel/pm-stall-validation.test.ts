@@ -3,7 +3,6 @@ import fs from "node:fs";
 import path from "node:path";
 import { FakeHarness, fakeTurnResult } from "../../src/harness/fake/index.js";
 import { runBoundary } from "../../src/kernel/boundary.js";
-import { contextPackRelPath } from "../../src/kernel/context-pack.js";
 import { derive } from "../../src/kernel/derive.js";
 import { runStallPm } from "../../src/kernel/pm.js";
 import { scriptMeta } from "../../src/kernel/record.js";
@@ -123,11 +122,15 @@ async function keepsStallContinuationNextBoundaryPart2(
 
   const boundary = await runBoundary(runtime, { relaunch: false });
   expect(boundary.decision).toBe("continue");
-  const pack = fs.readFileSync(
-    path.join(runtime.store.goalDir, contextPackRelPath(2)),
+  const data = fs.readFileSync(
+    path.join(runtime.store.goalDir, "iterations", "2", "context-data.json"),
     "utf8",
   );
-  expect(pack).toContain("| beta |");
+  const slugs = (JSON.parse(data) as { tasks: { slug: string }[] }).tasks.map(
+    (task) => task.slug,
+  );
+  expect(slugs).toContain("beta");
+  expect(slugs).toContain("gamma");
   const records = await runtime.store.listRecords();
   expect(records.some((r) => r.step === "cancel" && r.slug === "beta")).toBe(
     false,

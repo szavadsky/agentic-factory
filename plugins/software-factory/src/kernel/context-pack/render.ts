@@ -1,4 +1,4 @@
-/** Pack paths and the two renderers. */
+/** Pack paths and the compact index renderer. */
 
 import type { CheckResult } from "../../core/checks/types.js";
 import type { BaseGateState, RepoBaseGateState } from "../baseline-types.js";
@@ -13,49 +13,22 @@ import type {
   TestRuntimeRun,
 } from "../test-runtimes-types.js";
 import type { ReportView, TaskFile } from "../types.js";
-import {
-  appendAgedReady,
-  appendAssessment,
-  appendBaseGates,
-  appendCodeMap,
-  appendDebts,
-  appendForwarded,
-  appendInfra,
-  appendOpenRecords,
-  appendPaths,
-  appendPlanReview,
-  appendSection,
-  appendSpikeProposals,
-  appendTaskStatus,
-  appendWaste,
-  depWaiting,
-  parkedLines,
-  pendingLines,
-  SECTION_HEADINGS,
-  sectionHeading,
-} from "./append.js";
-import {
-  appendIntentChanges,
-  appendPmAnswers,
-  appendSpikeFindings,
-  appendSteers,
-  appendTaskFiles,
-} from "./append-lists.js";
-import { appendTestRuntimes } from "./append-test-runtimes.js";
+import { depWaiting, sectionHeading } from "./append.js";
 import {
   assembleBoundedPack,
-  autoFullInfra,
-  boundedSections,
   boundForwarded,
   cappedSummary,
+  compactSections,
   forwardedBlock,
 } from "./bounds.js";
-import { appendEscalation } from "./escalation.js";
 import { heldByConcern } from "./misc.js";
-import { appendPlanCheck } from "./plan-check.js";
 import { PACK_SECTIONS } from "./sections.js";
-import { sectionSummary } from "./summaries.js";
-import type { ContextPackInput, PackSection } from "./types.js";
+import { sectionHasContent, sectionSummary } from "./summaries.js";
+import type {
+  ContextPackInput,
+  PackSection,
+  PackSectionBlock,
+} from "./types.js";
 
 /** Goal-relative path the boundary renders an iteration's pack to. */
 export function contextPackRelPath(iteration: number): string {
@@ -100,97 +73,6 @@ export function epicContextDataRelPath(
 
 export { PACK_SECTION_SUMMARY_MAX } from "./bounds.js";
 
-/** One section's whole body, exactly as a full-section render prints it. */
-function fullSection(
-  section: PackSection,
-  input: ContextPackInput,
-  view: ReportView,
-  deps: ReadonlyMap<string, readonly string[]>,
-  prompts: PromptLibrary,
-): string[] {
-  const lines: string[] = [];
-  switch (section) {
-    case "paths":
-      appendPaths(lines, input);
-      break;
-    case "tasks":
-      appendTaskStatus(lines, input, view.tasks, deps);
-      break;
-    case "parked":
-      appendSection(
-        lines,
-        sectionHeading("parked", prompts),
-        parkedLines(view.groups.parked),
-      );
-      break;
-    case "escalation":
-      appendEscalation(lines, input);
-      break;
-    case "pending":
-      appendSection(
-        lines,
-        SECTION_HEADINGS.pending,
-        pendingLines(input.state, view.groups.pending, deps),
-      );
-      break;
-    case "agedReady":
-      appendAgedReady(lines, input);
-      break;
-    case "planCheck":
-      appendPlanCheck(lines, input);
-      break;
-    case "planReview":
-      appendPlanReview(lines, input, prompts);
-      break;
-    case "previousWaste":
-      appendWaste(lines, input);
-      break;
-    case "assessment":
-      appendAssessment(lines, input);
-      break;
-    case "spikeProposals":
-      appendSpikeProposals(lines, input, prompts);
-      break;
-    case "forwarded":
-      appendForwarded(lines, input);
-      break;
-    case "debts":
-      appendDebts(lines, input, prompts);
-      break;
-    case "openRecords":
-      appendOpenRecords(lines, input);
-      break;
-    case "codeMap":
-      appendCodeMap(lines, input, view, prompts);
-      break;
-    case "infra":
-      appendInfra(lines, input);
-      break;
-    case "baseGates":
-      appendBaseGates(lines, input);
-      break;
-    case "testRuntimes":
-      appendTestRuntimes(lines, input);
-      break;
-    case "steers":
-      appendSteers(lines, input);
-      break;
-    case "pmAnswers":
-      appendPmAnswers(lines, input);
-      break;
-    case "intentChanges":
-      appendIntentChanges(lines, input);
-      break;
-    case "spikeFindings":
-      appendSpikeFindings(lines, input);
-      break;
-    case "taskFiles":
-      appendTaskFiles(lines, input);
-      break;
-  }
-  return lines;
-}
-
 function compactPackSection(
   section: PackSection,
   dataPath: string,
@@ -212,9 +94,33 @@ function compactPackSection(
   return lines;
 }
 
+/** Whether the goal carries an open CI/CD problem the pack must always show. */
+function hasCicdProblem(input: ContextPackInput): boolean {
+  return (
+    input.cicdConcern !== undefined ||
+    (input.cicdCoalesced?.length ?? 0) > 0 ||
+    (input.cicdOrphanedSkips?.length ?? 0) > 0
+  );
+}
+
 /**
- * Deterministic index, never pasted content (KERNEL0 §5): status, hashes,
- * rounds, infra commands and paths the architect can drill into.
+ * The sections the preparer chose; absent carries every present section. The
+ * paths and any escalation or CI/CD problem always stay, whatever was chosen.
+ */
+function selectedSections(
+  input: ContextPackInput,
+): ReadonlySet<PackSection> | undefined {
+  if (input.packSections === undefined) return undefined;
+  const chosen = new Set<PackSection>(input.packSections);
+  chosen.add("paths");
+  if (input.escalation !== undefined) chosen.add("escalation");
+  if (hasCicdProblem(input)) chosen.add("infra");
+  return chosen;
+}
+
+/**
+ * Deterministic index, never pasted content: every section is a heading, one
+ * summary line and a pointer into the status data.
  */
 export function renderContextPack(
   input: ContextPackInput,
@@ -225,7 +131,6 @@ export function renderContextPack(
   const deps = taskDeps(input.tasks);
   const epicScope = input.epic ? `, epic \`${input.epic}\`` : "";
   const header = `# Context pack — goal ${input.goal}${epicScope}, iteration ${input.iteration}`;
-  const requested = new Set<string>(input.fullSections ?? []);
   const forwarded = boundForwarded(
     input.forwarded,
     heldByConcern(input.forwarded, input.holds ?? []),
@@ -233,32 +138,28 @@ export function renderContextPack(
       heading: sectionHeading("forwarded", prompts),
       summary: cappedSummary(sectionSummary("forwarded", input, view, deps)),
       dataPath: input.dataPath,
-      wantsFull: requested.has("forwarded"),
     },
   );
   const forwardedSection = forwardedBlock(input.forwarded.length, forwarded);
-  const prebuilt = new Map<
-    string,
-    Parameters<typeof assembleBoundedPack>[1][number]
-  >();
+  const prebuilt = new Map<string, PackSectionBlock>();
   if (forwardedSection) prebuilt.set("forwarded", forwardedSection);
-  const blocks = boundedSections({
+  const blocks = compactSections({
     sections: PACK_SECTIONS,
-    requested,
+    selected: selectedSections(input),
+    present: (section) => sectionHasContent(section, input, view),
     dataPath: input.dataPath,
     prebuilt,
     requiredKeys: ["escalation", "infra"],
-    autoFull: (section) => autoFullInfra(section, input),
-    full: (section) => fullSection(section, input, view, deps, prompts),
     compact: (section, dataPath) =>
       compactPackSection(section, dataPath, input, view, deps, prompts),
   });
-  const { text, fullSelected } = assembleBoundedPack(header, blocks);
-  const carried =
-    fullSelected.has("forwarded") || !forwarded.preview
-      ? forwarded.allIds
-      : forwarded.previewIds;
-  onCarried?.(carried);
+  const { text } = assembleBoundedPack(header, blocks);
+  // Only a concern the pack shows counts as shown: the architect turn retires it.
+  onCarried?.(
+    blocks.some((block) => block.key === "forwarded")
+      ? forwarded.previewIds
+      : [],
+  );
   return text;
 }
 
@@ -392,12 +293,7 @@ function assessmentData(
 
 /**
  * The derived state behind the pack as JSON: open items plus pointers, with no
- * cap. Closed history stays in records and the archive. The pack preparer reads
- * it and returns the sections to paste in full; every collapsed section's
- * pointer names this file and its section. Gate checks carry verdicts with the
- * record pointer (full output stays in the record), and test runtimes carry
- * suite-level totals, counts, delta and suite walls only (per-test maps and
- * rows stay in the compared runs' records).
+ * closed history and no pasted bodies.
  */
 export function renderContextData(input: ContextPackInput): string {
   const view = packView(input);

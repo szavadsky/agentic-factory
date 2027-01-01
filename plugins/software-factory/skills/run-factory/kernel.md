@@ -172,17 +172,15 @@ so a judged concern is never asked twice and a concern's hold lapses when no
 record raises it any more. Debt leaves the same way: cite it in a task to own
 it, close it with `debtClosed`, or leave an empty hold for the architect.
 
-After the first iteration a pack-preparer turn reads the script's full status
-data and returns the few sections to paste in full; every other section renders
-as its heading, one summary line and a pointer into the data. The script
-renders the iteration's index from that one renderer either way. When the
-preparer fails, it tries its alias fallback chain before the script renders
-every section collapsed (heading, one summary line, pointer) and records the
-fallback as a glitch; iteration-1 and epic packs collapse the same way, never
-whole. A flow that names
-a `preparesPack` step replaces the boundary preparer — that step runs in the
-flow, writes the assessor's evidence, and its `packFullSections` re-renders the
-pack before the architect; no `packprep` turn runs.
+After the first iteration a pack-preparer turn reads the script's derived
+status data and returns the sections to carry, each rendered as its heading,
+one summary line and a pointer into the data. When the preparer fails, outage
+included, it tries its alias fallback chain; then the script renders every
+section collapsed and records the fallback as a glitch. Iteration-1 and epic
+packs collapse the same way. A flow that names a `preparesPack` step replaces
+the boundary preparer — that step runs in the flow, writes the assessor's
+evidence, and its `packSections` re-renders the pack before the architect; no
+`packprep` turn runs.
 
 ## Flow execution
 

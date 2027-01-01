@@ -234,25 +234,20 @@ function assertAssessmentTurn(
       `iterations/${iteration}/assessment.md`,
     );
     const pack = fs.readFileSync(packFile(goalDir, iteration), "utf8");
-    const data = path.join(
-      goalDir,
-      `iterations/${iteration}/context-data.json`,
-    );
     expect(fs.readFileSync(assessment, "utf8")).toContain(
       "Previous-run assessment",
     );
     expect(pack).toContain(`- assessment: ${assessment}`);
     expect(pack).toContain("Friction: none recorded.");
     expect(pack).not.toContain("(#assessment)");
-    // The assessor's list collapses every section it did not name.
-    expect(pack).toContain(`- full: ${data} (#tasks)`);
+    expect(pack).not.toContain("## Task status");
   }
   const recorded = recordedOutcome(recordsDir, assessments[0]!) as {
     summary?: string;
-    packFullSections?: string[];
+    packSections?: string[];
   };
   expect(recorded.summary).toContain("assessed the previous run");
-  expect(recorded.packFullSections).toEqual(["assessment"]);
+  expect(recorded.packSections).toEqual(["assessment"]);
 }
 
 /**

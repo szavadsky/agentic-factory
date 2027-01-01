@@ -89,8 +89,8 @@ export interface ConsultContext {
   packRel?: string;
   /** This boundary's archive report; the pack routes its turn-budget reject. */
   archiveReport?: ArchiveReport;
-  /** The preparer's full sections, reused when the report pass re-renders the pack. */
-  packFullSections?: PackSection[];
+  /** The preparer's chosen sections, reused when the report pass re-renders the pack. */
+  packSections?: PackSection[];
   /** The concern ids the goal pack just written carried; absent when no pack was written (a front pack). */
   packShownConcerns?: string[];
   /** Files and plans the architect turn must not have touched or written. */

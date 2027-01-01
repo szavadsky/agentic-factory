@@ -31,6 +31,7 @@ import {
 } from "./steer-helpers.js";
 import { outcome } from "./test-env.js";
 import { promptWithFolder } from "./launch-folder-helpers.js";
+import { packDataAt } from "./intent-source-helpers.js";
 
 const BEFORE = "# Goal\n\nTest goal.\nDrop the export requirement.\n";
 const EXPORT = "# Goal\n\nTest goal.\nExport is in scope.\n";
@@ -189,12 +190,14 @@ async function carriesSteerIntoIntent(): Promise<void> {
     expect(pack).toContain(
       "## Intent changes (carried by the intent agent; the plan follows the diff)",
     );
-    expect(pack).toContain("- s1 (mailbox/inbox/s1.md) — intent turn ");
-    expect(pack).toContain("@@ -1,5 +1,5 @@");
-    expect(pack).toContain("-Drop the export requirement.");
-    expect(pack).toContain("+Export is in scope.");
-    expect(pack).toContain("- s1: mailbox/inbox/s1.md");
-    expect(pack).toContain("- s1 [intent]");
+    expect(pack).toContain("1 intent change: s1");
+    expect(pack).toContain("1 pending steer: s1");
+    const data = packDataAt(runtime, boundary.packPath);
+    expect(data).toContain("@@ -1,5 +1,5 @@");
+    expect(data).toContain("-Drop the export requirement.");
+    expect(data).toContain("+Export is in scope.");
+    expect(data).toContain("mailbox/inbox/s1.md");
+    expect(data).toContain("- s1 [intent]");
     expect(outboxOf(runtime, "s1")).toContain(
       "intent carried; the export work is dropped",
     );
@@ -243,10 +246,12 @@ async function restoresIntentWhenAgentCarriesNothing(): Promise<void> {
     expect(boundary.decision).toBe("continue");
     expect(readIntent(runtime)).toBe(BEFORE);
     const pack = packAt(runtime, boundary.packPath);
-    expect(pack).toContain("- s1 (mailbox/inbox/s1.md) — intent turn ");
+    expect(pack).toContain("1 intent change: s1");
+    expect(pack).toContain("1 pending steer: s1");
     expect(pack).toContain("not carried: blocked:");
     expect(pack).toContain("the steer still needs the architect");
-    expect(pack).toContain("- s1: mailbox/inbox/s1.md");
+    const data = packDataAt(runtime, boundary.packPath);
+    expect(data).toContain("the steer does not say what to remove");
     expect(outboxOf(runtime, "s1")).toContain("intent edited by hand");
     expect(inboxHas(runtime, "s1")).toBe(false);
 
@@ -283,7 +288,9 @@ async function appliesCarriedSteerOnce(): Promise<void> {
     const first = await runBoundary(runtime, { relaunch: false });
     expect(first.decision).toBe("continue");
     expect(inboxHas(runtime, "s1")).toBe(true);
-    expect(packAt(runtime, first.packPath)).toContain("+Export is in scope.");
+    expect(packDataAt(runtime, first.packPath)).toContain(
+      "+Export is in scope.",
+    );
 
     // A relaunch consult finds the carried record: no second intent turn,
     // and the architect still sees the same diff beside the pending steer.
@@ -293,7 +300,9 @@ async function appliesCarriedSteerOnce(): Promise<void> {
     });
     const second = await runBoundary(runtime, { relaunch: false });
     expect(second.decision).toBe("continue");
-    expect(packAt(runtime, second.packPath)).toContain("+Export is in scope.");
+    expect(packDataAt(runtime, second.packPath)).toContain(
+      "+Export is in scope.",
+    );
     expect(outboxOf(runtime, "s1")).toContain("carried; plan updated");
     expect(inboxHas(runtime, "s1")).toBe(false);
 

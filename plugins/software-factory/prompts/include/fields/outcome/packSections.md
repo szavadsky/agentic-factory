@@ -1,0 +1,1 @@
+sections the preparer carries as one-line entries in the index; every named section renders as its heading, one summary line and a pointer into the data file; paths and any escalation or open CI/CD problem always stay

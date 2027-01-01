@@ -109,22 +109,10 @@ describe("tester tier comparison", () => {
     const input = basePackInput(comparison);
     const pack = renderContextPack(input);
     expect(pack).toContain(
-      "- total: 2.90s across 4 shared tests vs goal-start 3.30s (-400ms, -12.1%); 1 only at goal start, 1 only now",
-    );
-    expect(pack).toContain(
-      "| test/slow.test.ts > slow-a | 800ms | 1.00s | -200ms |",
-    );
-    expect(pack).toContain(
-      "| test/slow.test.ts > slow-b | 1.80s | 2.00s | -200ms |",
-    );
-    expect(pack).toContain("| test/fast.test.ts > fast-c | 60ms | - | new |");
-    expect(pack).toContain(
-      "| test/removed.test.ts > gone | - | 400ms | removed |",
-    );
-    const collapsed = renderContextPack({ ...input, fullSections: [] });
-    expect(collapsed).toContain(
       "- total 2.90s across 4 shared tests vs goal-start 3.30s (-400ms, -12.1%); 1 only at goal start, 1 only now",
     );
+    expect(pack).toContain("(#testRuntimes)");
+    expect(pack).not.toContain("| test/slow.test.ts > slow-a |");
   });
 
   it("reports the later tester run's times, not the first tester run's", () => {

@@ -139,6 +139,10 @@
         "minLength": 1
       },
       "description": "concern ids this task fixes; a gating or tester hold skips it; each entry is one concern id"
+    },
+    "simpleUpscope": {
+      "type": "boolean",
+      "description": "PM mark for a simple first upscope in a chain; skips checker review before dispatch; never set on non-upscope follow-ups or a second upscope"
     }
   },
   "required": [

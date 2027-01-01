@@ -40,7 +40,7 @@ const PROMPT_OUTCOME_FIELDS: Record<string, string[]> = {
   ],
   "architect-review-return": ["planReviewMarks"],
   implementer: ["replies"],
-  "pack-preparer": ["packFullSections"],
+  "pack-preparer": ["packSections"],
   pm: ["steerRoutes", "stallRoutes", "planCheckRoutes"],
   "plan-checker": ["planCheck"],
   codereview: ["planReview"],
@@ -101,7 +101,7 @@ const SAMPLE_TEXT: Readonly<Record<string, string>> = {
 /** Enum leaves whose first value is not the illustrative one. */
 const SAMPLE_ENUM: Readonly<Record<string, string>> = {
   "cicdConcern.kind": "failing",
-  "packFullSections[]": "planCheck",
+  "packSections[]": "planCheck",
   "planCheck.followUps[].kind": "missing-dep",
 };
 

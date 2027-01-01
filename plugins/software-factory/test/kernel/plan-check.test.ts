@@ -118,13 +118,13 @@ async function consultsArchitectArchitectVerdictPart2(
   const pack = await runtime.store.readFile(contextPackRelPath(2));
   expect(pack).toContain("## Plan check");
   expect(pack).toContain("iteration 1, verdict architect");
-  expect(pack).toMatch(/record: records\/\d+-i1-plancheck/);
   expect(pack).not.toContain("review rejected");
   const contextData = await runtime.store.iterations.read(
     2,
     "context-data.json",
   );
   expect(contextData).toContain("review rejected the design twice running");
+  expect(contextData).toMatch(/records\/\d+-i1-plancheck/);
 }
 
 async function stopsCheckingOnceRoundsArePart1(

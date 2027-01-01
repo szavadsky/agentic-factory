@@ -45,7 +45,7 @@ export interface OutcomeOffer {
   taskKind?: TaskKind;
   /** Whether this review or QA call is the last call (`changes` verdict unavailable). */
   lastCall?: boolean;
-  /** Extra outcome fields requested for this turn (e.g. `cicdConcern`, `packFullSections`); `upscope` marks the last agent of a standalone task. */
+  /** Extra outcome fields requested for this turn (e.g. `cicdConcern`, `packSections`); `upscope` marks the last agent of a standalone task. */
   extraFields?: readonly string[];
   /** Whether PM `steerRoutes[].epics` is attributable (depth-2 top PM with registered epics). */
   epicsAttributable?: boolean;

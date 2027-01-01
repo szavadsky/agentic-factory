@@ -129,7 +129,6 @@ export function scalePackInputs(
         },
       ],
     },
-    fullSections: [],
   };
   const epicFunnel = funnelSections({
     concernRecords: d.records,
@@ -151,15 +150,14 @@ export function scalePackInputs(
       planPath: path.join(deps.goalDir, `epics/${deps.epic}.md`),
       forwarded: epicFunnel.forwarded,
       debts: epicFunnel.debts,
-      fullSections: [],
     },
   };
 }
 
 /**
- * The architect-full and epic pack texts re-rendered from doubled-closed-
- * history data under this run's paths (or the base packs when the fixture
- * itself was built doubled).
+ * The architect and epic pack texts re-rendered from doubled-closed-history
+ * data under this run's paths (or the base packs when the fixture itself was
+ * built doubled), with the architect pack at its selected-sections worst case.
  */
 export function doubledPackTexts(
   deps: ScalePackDeps,
@@ -171,13 +169,15 @@ export function doubledPackTexts(
     prompts: PromptLibrary;
   },
 ): { architectPackPreparer: string; epicPack: string } {
-  const fullSections = opts.preparerSections ?? PACK_SECTIONS;
   const doubledInputs = opts.doubleHistory
     ? base
     : scalePackInputs(deps, generateScaleData(true, opts.distinctConcerns));
   return {
     architectPackPreparer: renderContextPack(
-      { ...doubledInputs.architectInput, fullSections },
+      {
+        ...doubledInputs.architectInput,
+        packSections: opts.preparerSections ?? PACK_SECTIONS,
+      },
       opts.prompts,
     ),
     epicPack: renderContextPack(doubledInputs.epicInput, opts.prompts),

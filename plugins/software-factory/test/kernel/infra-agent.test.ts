@@ -4,11 +4,14 @@ import path from "node:path";
 import { validateFile } from "../../src/cli/commands/validate.js";
 import { removeTreeSync } from "../../src/core/fs-retry.js";
 import { FakeHarness } from "../../src/harness/fake/index.js";
-import { contextPackRelPath } from "../../src/kernel/context-pack.js";
+import {
+  attachInfraToPack,
+  contextDataRelPath,
+  contextPackRelPath,
+} from "../../src/kernel/context-pack.js";
 import { runFront } from "../../src/kernel/front.js";
 import { runGates } from "../../src/kernel/gates.js";
 import {
-  attachInfraToPack,
   gateCommandsText,
   INFRA_FILE,
   type InfraReport,
@@ -203,9 +206,17 @@ describe("infra discovery drives the kernel", () => {
       expect(result.packPath).toBe(contextPackRelPath(1));
       const pack = packText(goalDir);
       expect(pack).toContain("## Infra");
-      expect(pack).toContain("- gate unit: green, fast");
-      expect(pack).toContain("- gate lint: red, fast, flaky");
-      expect(pack).toMatch(/- config: [^\n]*; discovered: /);
+      expect(pack).toContain("2 gates (red: lint; flaky: lint)");
+      expect(pack).toContain("context-data.json (#infra)");
+      expect(pack).not.toContain("- gate ");
+      const data = JSON.parse(
+        fs.readFileSync(path.join(goalDir, contextDataRelPath(1)), "utf8"),
+      );
+      expect(data.infra.config).toContain("; discovered: ");
+      expect(data.infra.gates).toMatchObject([
+        { id: "unit", status: "green" },
+        { id: "lint", status: "red", flaky: true },
+      ]);
       expect(pack).not.toContain("test -f README.md");
       expect(pack).not.toContain("test -f missing.txt");
       expect(pack).not.toContain(
@@ -275,7 +286,7 @@ describe("infra precedence", () => {
         "- unit: test -f README.md — red, fast, flaky",
       );
       const pack = packText(goalDir);
-      expect(pack).toContain("- gate unit: red, fast");
+      expect(pack).toContain("1 gate (red: unit; flaky: unit)");
       expect(pack).not.toMatch(/- gate .*test -f README\.md/);
       expect(pack).not.toContain("source: configured, wall");
       expect(pack).not.toContain("gate lint");
@@ -347,8 +358,8 @@ describe("infra delivery", () => {
   });
 });
 
-describe("recorded gate walls in the front pack", () => {
-  it("shows the pre-front baseline wall in the pack the architect reads", async () => {
+describe("recorded gate walls behind the front pack", () => {
+  it("links the pre-front baseline wall from the pack the architect reads", async () => {
     const { repo, goalDir, goal } = setupFlowRepo({
       process: INFRA_STEP,
       gates: [
@@ -416,11 +427,16 @@ describe("recorded gate walls in the front pack", () => {
         },
       );
 
-      await attachInfraToPack(runtime, path.join(goalDir, packPath));
+      await attachInfraToPack(runtime, 1);
       const pack = packText(goalDir);
-      expect(pack).toContain("wall 12.3s");
-      expect(pack).toContain("wall 61.0s");
-      expect(pack).not.toContain("wall: not recorded");
+      expect(pack).toContain("3 gates");
+      expect(pack).toContain("(#infra)");
+      const data = JSON.parse(
+        fs.readFileSync(path.join(goalDir, contextDataRelPath(1)), "utf8"),
+      );
+      expect(
+        data.infra.gates.map((g: { wallMs?: number }) => g.wallMs),
+      ).toEqual([12_340, 61_000, undefined]);
     } finally {
       cleanupFlowRepo(repo);
     }

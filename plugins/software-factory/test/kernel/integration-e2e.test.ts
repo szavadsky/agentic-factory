@@ -281,10 +281,16 @@ async function expectLaunch2Steer(ctx: E2ECtx): Promise<void> {
     path.join(ctx.goalDir, "iterations/2/context-pack.md"),
     "utf8",
   );
-  expect(pack).toContain(
-    `previous iteration summary: ${path.join(ctx.goalDir, "iterations/1/summary.md")}`,
+  const contextData = JSON.parse(
+    fs.readFileSync(
+      path.join(ctx.goalDir, "iterations/2/context-data.json"),
+      "utf8",
+    ),
   );
-  expect(pack).toContain(`- ${ctx.steerId}: mailbox/inbox/`);
+  expect(contextData.paths.previousSummary).toBe(
+    path.join(ctx.goalDir, "iterations/1/summary.md"),
+  );
+  expect(pack).toContain(`1 pending steer: ${ctx.steerId}`);
   expect(fs.readdirSync(path.join(ctx.goalDir, "mailbox/inbox"))).toEqual([]);
   expect(fs.readdirSync(path.join(ctx.goalDir, "mailbox/processed"))).toContain(
     `${ctx.steerId}.md`,

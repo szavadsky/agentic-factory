@@ -4,11 +4,14 @@ import path from "node:path";
 import { acquireLease } from "../../src/core/lease-store.js";
 import { removeTreeSync } from "../../src/core/fs-retry.js";
 import { checkBase } from "../../src/kernel/baseline.js";
-import { renderContextPack } from "../../src/kernel/context-pack.js";
+import {
+  renderContextData,
+  renderContextPack,
+} from "../../src/kernel/context-pack.js";
 import { derive } from "../../src/kernel/derive.js";
 import { gateLeaseRequest } from "../../src/kernel/gate-lease-request.js";
 import { runGates } from "../../src/kernel/gates.js";
-import { packGates, renderInfraSection } from "../../src/kernel/infra.js";
+import { packGates } from "../../src/kernel/infra.js";
 import { goalTotals, iterationMetrics } from "../../src/kernel/metrics.js";
 import { createFolderStore } from "../../src/kernel/store.js";
 import { writeIterationSummary } from "../../src/kernel/summary.js";
@@ -149,12 +152,23 @@ describe("gate times apart", () => {
         seq: 1,
       },
     ]);
+    const data = JSON.parse(
+      renderContextData(basePackInput(testRuntimeComparison(records))),
+    );
+    expect(data.testRuntimes.suiteWalls).toEqual([
+      {
+        suite: "fast",
+        wallMs: 63_000,
+        waitMs: 4_000,
+        hostSlowdown: 1.5,
+        overBudget: false,
+        seq: 1,
+      },
+    ]);
     const pack = renderContextPack(
       basePackInput(testRuntimeComparison(records)),
     );
-    expect(pack).toContain(
-      "- suite walls (budget 300s): fast 63.00s run, 4.00s wait, host 1.50x",
-    );
+    expect(pack).toContain("(#testRuntimes)");
 
     const dir = makeTmp("gate-timing-pack-");
     try {
@@ -166,9 +180,6 @@ describe("gate times apart", () => {
       expect(gates).toMatchObject([
         { id: "tests", wallMs: 63_000, waitMs: 4_000, hostSlowdown: 1.5 },
       ]);
-      expect(renderInfraSection([], gates)).toContain(
-        "- gate tests: fast — wall 63.0s run, wait 4.0s, host 1.50x",
-      );
     } finally {
       removeTreeSync(dir);
     }
@@ -329,14 +340,6 @@ describe("gate times apart", () => {
           hostSlowdown: details.hostSlowdown,
         },
       ]);
-      const section = renderInfraSection([], gates);
-      expect(section).toContain(
-        `wall ${(details.gateWallMs! / 1000).toFixed(1)}s run`,
-      );
-      expect(section).toContain(
-        `wait ${(details.gateQueueWaitMs! / 1000).toFixed(1)}s`,
-      );
-      expect(section).toContain(`host ${details.hostSlowdown!.toFixed(2)}x`);
     } finally {
       cleanupFlowRepo(repo);
       removeTreeSync(root);

@@ -12,7 +12,6 @@ import {
 import { runGates } from "../../src/kernel/gates.js";
 import { PACK_PREP_STEP } from "../../src/kernel/pack-prep.js";
 import { finishChecks, startChecks } from "../../src/kernel/record.js";
-import { recordDirName } from "../../src/kernel/store/record-identity.js";
 import { testRuntimeComparison } from "../../src/kernel/test-runtimes.js";
 import { makeTmp } from "../helpers/tmp.js";
 import { basePackInput, runtimeWith, script } from "./helpers.js";
@@ -75,8 +74,10 @@ describe("test runtimes pack rendering", () => {
       basePackInput(testRuntimeComparison(single)),
     );
     expect(singlePack).toContain("## Test runtimes (current vs goal start)");
-    expect(singlePack).toContain("- goal-start: 0ms across 1 test (baseline)");
-    expect(singlePack).toContain("- current: not recorded");
+    expect(singlePack).toContain(
+      "- goal-start 0ms across 1 test; current not recorded",
+    );
+    expect(singlePack).toContain("(#testRuntimes)");
 
     const two = [
       ...single,
@@ -101,7 +102,7 @@ describe("test runtimes pack rendering", () => {
     expect(cmp?.deltaPct).toBeNull();
     const pack = renderContextPack(basePackInput(cmp));
     expect(pack).toContain(
-      "- total: 25ms across 1 shared test vs goal-start 0ms (+25ms); 0 only at goal start, 0 only now",
+      "- total 25ms across 1 shared test vs goal-start 0ms (+25ms); 0 only at goal start, 0 only now",
     );
   });
 
@@ -146,9 +147,9 @@ describe("test runtimes pack rendering", () => {
     ];
     const input = basePackInput(testRuntimeComparison(records));
     const pack = renderContextPack(input);
-    expect(pack).toContain(
-      `- ... +5 more tests (full list in records ${recordDirName(1, records[0]!)} and ${recordDirName(2, records[1]!)})`,
-    );
+    expect(pack).toContain("- total ");
+    expect(pack).toContain("(#testRuntimes)");
+    expect(pack).not.toContain("| test/f0.test.ts");
   });
 
   it("renders a removed row for a test present at goal start and absent now", () => {
@@ -193,9 +194,9 @@ describe("test runtimes pack rendering", () => {
     const pack = renderContextPack(
       basePackInput(testRuntimeComparison(records)),
     );
-    expect(pack).toContain(
-      "| test/removed.test.ts > gone | - | 400ms | removed |",
-    );
+    expect(pack).toContain("(#testRuntimes)");
+    expect(pack).not.toContain("| test/removed.test.ts > gone |");
+    expect(pack).toContain("- total ");
   });
 
   it("says no comparison when the pair ran under different conditions", () => {
@@ -245,13 +246,9 @@ describe("test runtimes pack rendering", () => {
     const input = basePackInput(testRuntimeComparison(records));
     const pack = renderContextPack(input);
     expect(pack).toContain(
-      "- no comparison: the runs' conditions differ (goal-start suite fast, 10 workers, 259 files, cache miss; current suite fast, 4 workers, 259 files, cache miss)",
-    );
-    expect(pack).not.toContain("| test | current | goal-start | delta |");
-    const collapsed = renderContextPack({ ...input, fullSections: [] });
-    expect(collapsed).toContain(
       "- no comparison: goal-start and current ran under different conditions",
     );
+    expect(pack).toContain("(#testRuntimes)");
   });
 });
 
@@ -316,16 +313,11 @@ describe("suite budget mark", () => {
         seq: 2,
       },
     ]);
-    const pack = renderContextPack(basePackInput(comparison));
-    expect(pack).toContain(
-      "- suite walls (budget 300s): fast 63.00s run, 0ms wait, host unknown, steer-scenarios 310.00s run, 0ms wait, host unknown (over budget)",
-    );
-    const collapsed = renderContextPack({
-      ...basePackInput(comparison),
-      fullSections: [],
-    });
-    expect(collapsed).toContain(
+    expect(renderContextPack(basePackInput(comparison))).toContain(
       "over budget: steer-scenarios (310.00s run, 0ms wait, host unknown)",
+    );
+    expect(renderContextPack(basePackInput(comparison))).toContain(
+      "(#testRuntimes)",
     );
   });
 });
@@ -452,7 +444,7 @@ describe("boundary pack CTRF comparison", () => {
           ctx.writeOutcome(
             outcome({
               summary: "pasted the runtimes",
-              packFullSections: ["testRuntimes"],
+              packSections: ["testRuntimes"],
             }),
           );
           return fakeTurnResult(req);
@@ -467,15 +459,16 @@ describe("boundary pack CTRF comparison", () => {
       );
       expect(pack).toContain("## Test runtimes (current vs goal start)");
       expect(pack).toContain(
-        "- total: 1.30s across 3 shared tests vs goal-start 1.50s (-200ms, -13.3%); 0 only at goal start, 0 only now",
+        "- total 1.30s across 3 shared tests vs goal-start 1.50s (-200ms, -13.3%); 0 only at goal start, 0 only now",
       );
-      expect(pack).toContain(
+      expect(pack).toContain("(#testRuntimes)");
+      expect(pack).not.toContain(
         "| test/b.test.ts > beta | 900ms | 1.20s | -300ms |",
       );
-      expect(pack).toContain(
+      expect(pack).not.toContain(
         "| test/a.test.ts > alpha | 350ms | 200ms | +150ms |",
       );
-      expect(pack).toContain(
+      expect(pack).not.toContain(
         "| test/c.test.ts > gamma | 50ms | 100ms | -50ms |",
       );
     } finally {

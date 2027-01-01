@@ -128,7 +128,7 @@ export interface ArchitectureFlowStep extends RepairSpec {
   /** Run-config alias; required for a non-built-in step. */
   alias?: string;
   role?: string;
-  /** The flow's pack preparer: its outcome lists the sections the script pastes whole. */
+  /** The flow's pack preparer: its outcome names the sections the pack carries. */
   preparesPack?: boolean;
   /**
    * `architect` continues the architect's session in a turn after its own; the

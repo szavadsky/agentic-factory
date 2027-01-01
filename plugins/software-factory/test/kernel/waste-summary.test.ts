@@ -2,7 +2,6 @@ import { describe, expect, it } from "bun:test";
 import path from "node:path";
 import { removeTreeSync } from "../../src/core/fs-retry.js";
 import {
-  PACK_SECTIONS,
   renderContextData,
   renderContextPack,
 } from "../../src/kernel/context-pack.js";
@@ -80,7 +79,7 @@ async function carriesSummarySWasteSectionIntoPart1(
     gates: [],
     forwarded: [],
     debts: [],
-    fullSections: PACK_SECTIONS,
+    dataPath: "/goal/iterations/2/context-data.json",
   };
   const pack = renderContextPack(input);
 
@@ -92,9 +91,9 @@ async function carriesSummarySWasteSectionIntoPart2(
 ) {
   const { pack, records, input } = scope;
   expect(pack).toContain("## Waste (previous iteration summary)");
-  expect(pack).toContain(pathOf(records, 1));
+  expect(pack).toContain("wasted turns: 1 of 1 agent turn");
   expect(pack).toContain(
-    `${pathOf(records, 1)}: implementer/implementer (implement r1) — structure: infra — infra: network (reset)`,
+    "- full: /goal/iterations/2/context-data.json (#previousWaste)",
   );
   const data = JSON.parse(renderContextData(input)) as {
     paths: { previousWaste: string | null };

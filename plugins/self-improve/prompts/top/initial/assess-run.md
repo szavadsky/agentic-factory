@@ -30,14 +30,16 @@ Markdown, at most 80 lines, written before the outcome. With no settled record f
 - Interventions: steers and their answers, manual edits, retries, operator repairs — only where a record or transcript states one; otherwise `none recorded`.
 - Priority: the two or three most consequential issues, each with an evidence path.
 
-#### `packFullSections` in the outcome
+#### `packSections` in the outcome
 
 {% include 'rules/pack-sections' %}
+
+Name `assessment` among them so the architect gets its summary and pointer.
 
 ### Secondary — outcome
 
 {% include 'outcome/report' %}
-- `summary`: one paragraph pointing at the assessment and naming the sections you pasted whole.
+- `summary`: one paragraph pointing at the assessment and naming the sections you carried.
 
 ## This turn
 

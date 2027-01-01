@@ -139,20 +139,15 @@ export async function writeEpicPack(
     openForEpic,
   );
   const rel = epicContextPackRelPath(opts.iteration, opts.epic);
-  // No preparer runs for an epic pack: sections collapse to summary+pointer,
-  // never all-full.
+  // No preparer runs for an epic pack: every present section renders as summary and pointer.
   await runtime.store.writeFile(
     epicContextDataRelPath(opts.iteration, opts.epic),
     renderContextData(input),
   );
   let carried: string[] = [];
-  const pack = renderContextPack(
-    { ...input, fullSections: [] },
-    runtime.prompts,
-    (ids) => {
-      carried = ids;
-    },
-  );
+  const pack = renderContextPack(input, runtime.prompts, (ids) => {
+    carried = ids;
+  });
   await runtime.store.writeFile(rel, pack);
   return { rel, shownConcerns: carried };
 }

@@ -236,7 +236,7 @@ function architectureFlowStepFor(
 
 /**
  * The schema an architecture-flow step's outcome is parsed with: the
- * pack-preparer step adds `packFullSections`, and every other step may raise
+ * pack-preparer step adds `packSections`, and every other step may raise
  * `planReview` findings, which the architect return collects. Such a step has
  * no `schema` key, so its role fixes the schema.
  */

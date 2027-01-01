@@ -20,8 +20,15 @@ import type {
 } from "../types.js";
 import type { PACK_SECTIONS } from "./sections.js";
 
-/** One pack section key; unlisted sections render as summary-plus-link by default. */
+/** One pack section key; each section renders as summary plus link, under its pack key. */
 export type PackSection = (typeof PACK_SECTIONS)[number];
+
+export interface PackSectionBlock {
+  key: string;
+  compact: readonly string[];
+  /** Always-reserved summary block; optional blocks drop under the total cap. */
+  required?: boolean;
+}
 
 export interface ForwardedConcern {
   /** Stable identity: the hold file the PM's mark writes and the pack line share it. */
@@ -201,7 +208,7 @@ export interface ContextPackInput {
   previousSummary?: string;
   /** The previous iteration summary's `## Waste` section, carried into the pack. */
   previousWaste?: string;
-  /** The previous-run assessor's report; the pack pastes it when the preparer lists the section. */
+  /** The previous-run assessor's report; the pack indexes it when the preparer lists the section. */
   assessment?: string;
   /** Absolute path of the assessment file the section names. */
   assessmentPath?: string;
@@ -272,8 +279,12 @@ export interface ContextPackInput {
    * pointer a collapsed section names.
    */
   dataPath?: string;
-  /** Sections to paste in full; every unlisted section renders as summary plus link. */
-  fullSections?: readonly PackSection[];
+  /**
+   * Sections the preparer chose to carry as one-line entries, as pack keys;
+   * absent carries every present section, while paths and any escalation
+   * or CI/CD problem always stay.
+   */
+  packSections?: readonly PackSection[];
 }
 
 export interface AgingContext {

@@ -1,5 +1,8 @@
 import { describe, expect, it } from "bun:test";
-import { appendInfra } from "../../src/kernel/context-pack/append.js";
+import {
+  renderContextData,
+  renderContextPack,
+} from "../../src/kernel/context-pack.js";
 import { derive } from "../../src/kernel/derive.js";
 import { cicdIncidentIdentity } from "../../src/kernel/dev-cicd-incidents.js";
 import { DEFAULT_FLOWS } from "../../src/kernel/derive-task.js";
@@ -129,13 +132,14 @@ describe("dev CI/CD repeat routing", () => {
     };
     const input = sectionPackInput();
     input.cicdCoalesced = [coalesced];
-    const lines: string[] = [];
-    appendInfra(lines, input);
-    const text = lines.join("\n");
-    expect(text).toContain("Coalesced goal-branch CI/CD repeats");
-    expect(text).toContain("dev-2 implement r1");
-    expect(text).toContain("coalesced to record #2");
-    expect(text).toContain("disposition from `dev-1 implement r1`");
+    const pack = renderContextPack(input);
+    expect(pack).toContain("## Infra");
+    expect(pack).toContain("1 coalesced CI/CD repeat");
+    expect(pack).toContain("(#infra)");
+    const data = JSON.parse(renderContextData(input)) as {
+      infra: { cicdCoalesced: CoalescedCicdConcern[] };
+    };
+    expect(data.infra.cicdCoalesced).toEqual([coalesced]);
   });
 
   it("a distinct pending report survives the owned incident resolving", () => {

@@ -6,7 +6,6 @@ import type { CheckResult } from "../../src/core/checks/types.js";
 import { fakeTurnIdentity } from "../../src/harness/fake/index.js";
 import type { TurnRequest } from "../../src/harness/types.js";
 import { formatCause, readCause } from "../../src/kernel/cause.js";
-import { PACK_SECTIONS } from "../../src/kernel/context-pack.js";
 import { derive } from "../../src/kernel/derive.js";
 import type { DispatchState } from "../../src/kernel/dispatch-types.js";
 import { STOPPED_TASK_SETTLER_STEP } from "../../src/kernel/pending-signal.js";
@@ -24,6 +23,18 @@ import type {
   TaskFile,
   TurnSpec,
 } from "../../src/kernel/types.js";
+
+export function contextDataAt<T = unknown>(
+  goalDir: string,
+  iteration: number,
+): T {
+  return JSON.parse(
+    fs.readFileSync(
+      path.join(goalDir, `iterations/${iteration}/context-data.json`),
+      "utf8",
+    ),
+  ) as T;
+}
 
 /**
  * The goal directory behind a turn's outcome path. The records marker written
@@ -326,7 +337,6 @@ export function basePackInput(
     ...(testRuntimes ? { testRuntimes } : {}),
     forwarded: [],
     debts: [],
-    fullSections: PACK_SECTIONS,
   };
 }
 

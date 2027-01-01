@@ -1,12 +1,10 @@
 /** The context pack's public surface; its appenders and renderers are split under `context-pack/`. */
 
+export { attachInfraToPack } from "./context-pack/attach-infra.js";
 export { readyAging } from "./context-pack/aging.js";
 export { debtRegisterLine } from "./context-pack/append.js";
 export { goalDebtRecords, recordsForAudience } from "./context-pack/debt.js";
-export {
-  upscopeEscalation,
-  withEscalationSection,
-} from "./context-pack/escalation.js";
+export { upscopeEscalation } from "./context-pack/escalation.js";
 export { funnelSections } from "./context-pack/funnel.js";
 export {
   codeMapRoots,

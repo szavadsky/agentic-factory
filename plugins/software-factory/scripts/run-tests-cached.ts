@@ -2,12 +2,12 @@
 /**
  * `bun scripts/run-tests-cached.ts --suite <name>`: the uncached runner,
  * `scripts/run-tests.ts --suite <name>`, behind Turborepo. The task's inputs
- * are the suite's explicit roots plus conservative package inputs (`src/`,
- * `scripts/`, `bin/`, `test/`, and the shared config/assets below), with the
- * generated per-suite turbo config itself hashed in — so an unchanged
- * package replays the stored result on any worktree; turbo never caches a
- * failed run. Files and trees above the package that the tests read
- * (`TREE_INPUTS`) key it by content. The JUnit report and the runner's
+ * are the suite's own dependency tree (`scripts/suite-inputs.ts`), with the
+ * generated per-suite turbo config itself hashed in — so an unchanged tree
+ * replays the stored result on any worktree, and an edit outside it leaves
+ * the suite cached; turbo never caches a failed run. Files and trees above
+ * the package that the suite reads (`TREE_INPUTS`) key it by content. The
+ * JUnit report and the runner's
  * conditions sidecar are turbo outputs, restored on a hit; this wrapper
  * copies both to their declared
  * paths on hit and miss, and enforces this invocation's normalized JUnit
@@ -143,6 +143,10 @@ const { treeFile } = await importDependency(
   "./tree-file.js",
   () => import("./tree-file.js"),
 );
+const { suiteDependencies } = await importDependency(
+  "./suite-inputs.js",
+  () => import("./suite-inputs.js"),
+);
 const { cacheDir, purgeStaleEntries } = await importDependency(
   "./turbo-cache.js",
   () => import("./turbo-cache.js"),
@@ -176,7 +180,7 @@ const { parseGateRunConditions } = await importDependency(
   () => import("../src/kernel/run-conditions.js"),
 );
 
-const { suite, skipKey, treeKey, selectedFiles, allSkipped } =
+const { skipKey, treeKey, inputs, selectedFiles, allSkipped } =
   guardInitialization("loading the suite selection", () => {
     const suites = loadSuites(packageDir);
     const problems = suiteProblems(suites, listTestFiles(packageDir));
@@ -195,7 +199,6 @@ const { suite, skipKey, treeKey, selectedFiles, allSkipped } =
       skipped: [...skipped].sort(),
       quarantined: [...quarantined].sort(),
     });
-    const treeKey = treeInputsKey(treeFile);
     const selectedFiles = selectedSuiteFiles(
       suite.files,
       [...skipped, ...quarantined],
@@ -225,7 +228,14 @@ const { suite, skipKey, treeKey, selectedFiles, allSkipped } =
       );
       process.exit(1);
     }
-    return { suite, skipKey, treeKey, selectedFiles, allSkipped };
+    const dependencies = suiteDependencies(packageDir, suite.files);
+    return {
+      skipKey,
+      treeKey: treeInputsKey(treeFile, dependencies.treeInputs),
+      inputs: dependencies.inputs,
+      selectedFiles,
+      allSkipped,
+    };
   });
 
 const workDir = path.join(packageDir, WORK_DIR);
@@ -300,11 +310,7 @@ try {
     fs.mkdirSync(workDir, { recursive: true });
     fs.writeFileSync(
       config,
-      JSON.stringify(
-        suiteTaskConfig(WORK_DIR, suiteName, suite.files),
-        null,
-        2,
-      ),
+      JSON.stringify(suiteTaskConfig(WORK_DIR, suiteName, inputs), null, 2),
     );
     // A report, conditions, gate-refusal or settlement record from an earlier
     // run must not pass for this one's.

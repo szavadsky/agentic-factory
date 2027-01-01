@@ -48,6 +48,20 @@ export function packAt(
   return fs.readFileSync(path.join(runtime.store.goalDir, packPath!), "utf8");
 }
 
+export function packDataAt(
+  runtime: KernelRuntime,
+  packPath: string | undefined,
+): string {
+  return fs.readFileSync(
+    path.join(
+      runtime.store.goalDir,
+      path.dirname(packPath!),
+      "context-data.json",
+    ),
+    "utf8",
+  );
+}
+
 /**
  * The architect turn that edits the plan, answers the steer, and the no-op
  * planner turn after it.

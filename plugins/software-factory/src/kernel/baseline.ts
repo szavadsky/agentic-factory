@@ -13,7 +13,6 @@ export {
   preexistingRed,
   recordedBaseGates,
   recordedGoalStart,
-  unrunGateLines,
   withUnrunGates,
 } from "./baseline-state.js";
 

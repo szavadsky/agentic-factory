@@ -206,7 +206,7 @@ async function landsFlakeParkedKeptBranchNoNewPart2(
   // Iteration 2 carries open work only; the merged state and kept-land
   // record already prove the landing.
   expect(pack).toContain("## Task status");
-  expect(pack).toContain("| (none yet) |");
+  expect(pack).toContain("no open tasks yet");
   expect(pack).not.toContain("| kept-flake | merged |");
 }
 
@@ -287,7 +287,6 @@ async function leavesConflictedKeptBranchParkedPart2(
     path.join(runtime.store.goalDir, contextPackRelPath(2)),
     "utf8",
   );
-  expect(pack).toContain("| kept-conflict | parked |");
   expect(pack).toContain("1 parked task: kept-conflict");
 }
 

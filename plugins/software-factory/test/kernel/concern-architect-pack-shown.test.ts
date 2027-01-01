@@ -316,7 +316,7 @@ describe("architect turn reads the written pack's carried set", () => {
     }
   });
 
-  it("exits at the turn that read a pasted-in-full forwarded section", async () => {
+  it("exits at the turn that read the selected forwarded preview", async () => {
     const { repo, goal } = setupFlowRepo({});
     try {
       const harness = new FakeHarness({ id: "fake" });
@@ -338,7 +338,7 @@ describe("architect turn reads the written pack's carried set", () => {
         "utf8",
       );
       expect(pack).toContain(CROSS.text);
-      expect(pack).not.toContain("(#forwarded)");
+      expect(pack).toContain("(#forwarded)");
 
       const records = await runtime.store.listRecords();
       const architect = records.find(
