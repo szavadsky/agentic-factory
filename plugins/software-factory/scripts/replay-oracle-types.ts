@@ -1,3 +1,5 @@
+import type { DevCicdGateCatalog } from "../src/kernel/dev-cicd-types.js";
+import type { Departure } from "./replay-flow-types.js";
 /** Public shapes for the temporary task-leg replay oracle. */
 
 import type { CicdConcernKind } from "../src/kernel/types/outcome.js";
@@ -23,6 +25,9 @@ export type ReplayReducer = (
   tasks: TaskFile[],
   records: StepRecord[],
   flows: Record<string, FlowDefinition>,
+  gateCatalog?: DevCicdGateCatalog,
+  /** Filled by an engine that knows where it leaves today's rules. */
+  departures?: Map<string, readonly Departure[]>,
 ) => State;
 
 export type ReplayDiffCategory =
@@ -101,6 +106,8 @@ export interface ReplaySnapshot extends ReplayRecordMeta {
 }
 
 export interface ReplayDifference {
+  /** Intent behind a recognized comparison difference. Absent for unexplained drift. */
+  intentSlugs?: string[];
   index: number;
   seq: number;
   step: string;
@@ -127,6 +134,7 @@ export interface ReplayHistory {
 }
 
 export interface ReplayOptions {
+  gateCatalog?: DevCicdGateCatalog;
   flows?: Record<string, FlowDefinition>;
   baseline?: ReplayReducer;
   candidate?: ReplayReducer;

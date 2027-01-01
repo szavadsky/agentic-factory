@@ -1,8 +1,9 @@
 #!/usr/bin/env bun
+
 /**
  * Temporary replay oracle CLI for the task-leg cutover.
  * Replays recorded histories (from `factory records`, a goal, or a synthetic
- * fixture) through today's reducer and verifies restart equivalence after
+ * fixture) through both reducers and verifies restart equivalence after
  * every record.
  */
 
@@ -16,6 +17,7 @@ import {
   resolveGoalPaths,
   resolveLaunchTarget,
 } from "../src/kernel/config.js";
+import { devCicdGateCatalog } from "../src/kernel/dev-cicd-gates.js";
 import { createArtifactStore } from "../src/kernel/store-backend.js";
 import type {
   FlowDefinition,
@@ -34,7 +36,9 @@ import { formatReplayTrace } from "./replay-oracle-format.js";
 const USAGE = `Usage:
   bun scripts/replay-oracle.ts --records <file|-> [--tasks <file>] [--flows <file>] [--slug <slug>] [--json]
   bun scripts/replay-oracle.ts --repo <path> --goal <name> [--run-config <path>] [--slug <slug>] [--json]
-  bun scripts/replay-oracle.ts --fixture <file> [--slug <slug>] [--json]`;
+  bun scripts/replay-oracle.ts --fixture <file> [--slug <slug>] [--json]
+
+Add --repo <path> --goal <name> to file or stdin replay to resolve the repository gate catalog and default flows.`;
 
 function readJsonOrYaml(filePath: string, label: string): unknown {
   const text = fs.readFileSync(path.resolve(filePath), "utf8");
@@ -66,6 +70,21 @@ function loadFlowsFile(filePath: string): Record<string, FlowDefinition> {
   return parsed as Record<string, FlowDefinition>;
 }
 
+function goalSource(repo?: string, goal?: string, runConfigPath?: string) {
+  if (repo === undefined && goal === undefined) return;
+  if (!repo || !goal)
+    throw new Error(
+      "goal replay requires both --repo <path> and --goal <name>",
+    );
+  const target = resolveLaunchTarget(repo);
+  const configs = loadConfigs(target, { runConfigPath });
+  const paths = resolveGoalPaths(configs, target, goal);
+  return {
+    configs,
+    store: createArtifactStore(paths, configs.process.taskTypes),
+  };
+}
+
 async function loadInputs(values: {
   records?: string;
   fixture?: string;
@@ -75,24 +94,17 @@ async function loadInputs(values: {
   tasks?: string;
   flows?: string;
 }): Promise<{
+  gateCatalog?: ReturnType<typeof devCicdGateCatalog>;
   tasks: TaskFile[];
   records: StepRecord[];
   flows: Record<string, FlowDefinition>;
 }> {
-  const modes = [
-    values.records !== undefined,
-    values.fixture !== undefined,
-    values.goal !== undefined || values.repo !== undefined,
-  ].filter(Boolean).length;
-  if (modes === 0) {
-    throw new Error("provide one of --records, --fixture, or --repo/--goal");
-  }
-  if (modes > 1) {
-    throw new Error(
-      "--records, --fixture, and --repo/--goal are mutually exclusive",
-    );
-  }
-
+  if (values.records !== undefined && values.fixture !== undefined)
+    throw new Error("--records and --fixture are mutually exclusive");
+  const source = goalSource(values.repo, values.goal, values["run-config"]);
+  const gateCatalog = source ? devCicdGateCatalog(source) : undefined;
+  const flows = values.flows ? loadFlowsFile(values.flows) : undefined;
+  const defaults = source?.configs.process.flows ?? shippedReplayFlows();
   if (values.fixture !== undefined) {
     const history = parseReplayHistory(
       fs.readFileSync(path.resolve(values.fixture), "utf8"),
@@ -101,9 +113,8 @@ async function loadInputs(values: {
     return {
       tasks: values.tasks ? loadTasksFile(values.tasks) : history.tasks,
       records: history.records,
-      flows: values.flows
-        ? loadFlowsFile(values.flows)
-        : (history.flows ?? shippedReplayFlows()),
+      flows: flows ?? history.flows ?? defaults,
+      gateCatalog,
     };
   }
 
@@ -114,19 +125,13 @@ async function loadInputs(values: {
         ? loadTasksFile(values.tasks)
         : synthesizeTasksFromRecords(records),
       records,
-      flows: values.flows ? loadFlowsFile(values.flows) : shippedReplayFlows(),
+      flows: flows ?? defaults,
+      gateCatalog,
     };
   }
 
-  if (!values.repo || !values.goal) {
-    throw new Error(
-      "goal replay requires both --repo <path> and --goal <name>",
-    );
-  }
-  const target = resolveLaunchTarget(values.repo);
-  const configs = loadConfigs(target, { runConfigPath: values["run-config"] });
-  const paths = resolveGoalPaths(configs, target, values.goal);
-  const store = createArtifactStore(paths, configs.process.taskTypes);
+  if (!source || !values.repo || !values.goal)
+    throw new Error("provide one of --records, --fixture, or --repo/--goal");
   const [records, tasks] = await Promise.all([
     queryRecords(
       values.repo,
@@ -134,12 +139,13 @@ async function loadInputs(values: {
       {},
       { runConfig: values["run-config"] },
     ),
-    store.listTasks(),
+    source.store.listTasks(),
   ]);
   return {
     tasks: values.tasks ? loadTasksFile(values.tasks) : tasks,
     records,
-    flows: values.flows ? loadFlowsFile(values.flows) : configs.process.flows,
+    gateCatalog,
+    flows: flows ?? defaults,
   };
 }
 
@@ -166,8 +172,8 @@ export async function runReplayOracleCli(args: string[]): Promise<number> {
     return 0;
   }
 
-  const { tasks, records, flows } = await loadInputs(values);
-  const result = replayHistory(tasks, records, { flows });
+  const { tasks, records, flows, gateCatalog } = await loadInputs(values);
+  const result = replayHistory(tasks, records, { flows, gateCatalog });
   if (values.json) {
     console.log(JSON.stringify(result, null, 2));
   } else {

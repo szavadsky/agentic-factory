@@ -2,7 +2,7 @@
 
 import { planOrderRanks } from "../../core/lease-priority.js";
 import { makeCause } from "../cause.js";
-import { reduceTask } from "../derive-task.js";
+import type { reduceTask } from "../derive-task.js";
 import { followUpReviewDropInRecord } from "../follow-up-review-verdicts.js";
 import {
   BUILTIN_INGESTION_IDS,
@@ -104,6 +104,7 @@ export function reduceTasks(
   sorted: readonly StepRecord[],
   flows: Record<string, FlowDefinition>,
   statuses: Map<string, TaskStatus>,
+  reducer: typeof reduceTask,
 ): Map<string, TaskReduction> {
   const reductions = new Map<string, TaskReduction>();
   for (const task of tasks) {
@@ -112,7 +113,7 @@ export function reduceTasks(
         r.slug === task.slug ||
         followUpReviewDropInRecord(r, task.slug) !== undefined,
     );
-    const reduction = reduceTask(task, recs, flowFor(task.flow, flows));
+    const reduction = reducer(task, recs, flowFor(task.flow, flows));
     reductions.set(task.slug, reduction);
     // Terminal facts are order-independent; readiness is resolved below.
     if (reduction.terminal) statuses.set(task.slug, reduction.terminal.status);
@@ -147,6 +148,7 @@ export function reduceOrphans(
   knownSlugs: ReadonlySet<string>,
   flows: Record<string, FlowDefinition>,
   statuses: Map<string, TaskStatus>,
+  reducer: typeof reduceTask,
 ): OrphanReductions {
   const slugs = new Set<string>();
   for (const rec of sorted) {
@@ -156,7 +158,7 @@ export function reduceOrphans(
   for (const slug of slugs) {
     const recs = sorted.filter((r) => r.slug === slug);
     const standin = standinTask(slug);
-    const reduction = reduceTask(standin, recs, flowFor(standin.flow, flows));
+    const reduction = reducer(standin, recs, flowFor(standin.flow, flows));
     reductions.set(slug, reduction);
     const status = reduction.terminal?.status;
     if (

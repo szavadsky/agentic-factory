@@ -975,6 +975,7 @@
         "test/scripts/lint-ratchet.test.ts",
         "test/scripts/plugin-manifest.test.ts",
         "test/scripts/real-names-gate.test.ts",
+        "test/scripts/replay-flow.test.ts",
         "test/scripts/replay-oracle.test.ts",
         "test/scripts/run-tests-cached-deadline.test.ts",
         "test/scripts/run-tests-flake-record.test.ts",
@@ -1091,6 +1092,9 @@
     ],
     "test/scripts/real-names-gate.test.ts": [
       "scripts/real-names-gate.ts"
+    ],
+    "test/scripts/replay-oracle.test.ts": [
+      "scripts/replay-oracle.ts"
     ],
     "test/scripts/run-tests-quarantine.test.ts": [
       "scripts/check-test-suites.ts"

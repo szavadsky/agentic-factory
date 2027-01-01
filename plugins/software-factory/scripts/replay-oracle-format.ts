@@ -52,7 +52,8 @@ function formatTaskLine(slug: string, task: ReplayTaskSnapshot): string {
 
 function formatDiffLine(diff: ReplayDifference): string {
   const who = diff.slug ? ` [${diff.slug}]` : "";
-  return `  DIFF #${diff.seq} ${diff.step}${who} (${diff.category}) ${diff.path}: baseline=${JSON.stringify(diff.baseline)} candidate=${JSON.stringify(diff.candidate)}`;
+  const intent = diff.intentSlugs?.map((slug) => ` [[${slug}]]`).join("") ?? "";
+  return `  DIFF #${diff.seq} ${diff.step}${who}${intent} (${diff.category}) ${diff.path}: baseline=${JSON.stringify(diff.baseline)} candidate=${JSON.stringify(diff.candidate)}`;
 }
 
 function groupDiffsByIndex(
