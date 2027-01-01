@@ -8,8 +8,11 @@ const HELP = `Launch bounded factory iterations from the current goal checkout W
 
 Every iteration runs the factory entrypoint and run config in W against the
 target repository, so the next iteration starts from the commits W just
-gained. The loop relaunches on exit 3 (iteration-limit), stops on architect
-done, and stops for inspection on any other exit.
+gained. The loop relaunches on exit 3 (iteration-limit or promote barrier), stops on
+architect done, and stops for inspection on any other exit. A promote stop
+relaunches from current W so the new W code is exercised; pushing W to main
+(or pinning a build) is a separate CI task and never this loop's job or a
+precondition.
 Planned restart at any time: create the STOP file (default <repo>/.factory/artifacts/<goal>/STOP) while a launch runs; the kernel drains gracefully (exit 3, no new launches) and this loop does not relaunch while STOP is present. Remove STOP and rerun this loop; relaunch is idempotent (state derives from persisted task files and records).
 
 Environment:
@@ -187,6 +190,14 @@ async function main(): Promise<number> {
 			await sleepMs(5000);
 			continue;
 		}
+		if (code === 3 && reason === "promote") {
+			log(
+				"dogfood-loop",
+				"promote barrier reached; relaunching from current W (pushing main is a separate CI task)",
+			);
+			await sleepMs(5000);
+			continue;
+		}
 		if (reason === "stop-file") {
 			log(
 				"dogfood-loop",
@@ -196,7 +207,7 @@ async function main(): Promise<number> {
 		}
 		log(
 			"dogfood-loop",
-			`TROUBLE factory stopped rc=${code} without iteration-limit (goal_status=${state} stop=${reason}); not auto-relaunching`,
+			`TROUBLE factory stopped rc=${code} without iteration-limit or promote (goal_status=${state} stop=${reason}); not auto-relaunching`,
 		);
 		return code === 0 ? 0 : code;
 	}
