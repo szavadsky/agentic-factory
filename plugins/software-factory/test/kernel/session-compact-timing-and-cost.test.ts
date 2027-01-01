@@ -192,7 +192,6 @@ async function compactsResumedSessionAtEndRecordsPart2(
     review[0]!.session!.id,
     implement[1]!.session!.id,
     qa[1]!.session!.id,
-    review[1]!.session!.id,
   ]);
   expect(implement.map((r) => r.session?.compacted)).toEqual([true, true]);
   expect(qa.map((r) => r.session?.compacted)).toEqual([true, true]);
@@ -236,7 +235,7 @@ async function compactsResumedSessionAtEndRecordsPart3(
   scope: Awaited<ReturnType<typeof compactsResumedSessionAtEndRecordsPart2>>,
 ) {
   const { metrics } = scope;
-  expect(metrics.usage.costUsd).toBeCloseTo(0.03805, 10);
+  expect(metrics.usage.costUsd).toBeCloseTo(0.03325, 10);
 }
 
 function registerReviewSessionResumePart1(): void {
@@ -415,7 +414,7 @@ function registerReviewSessionResumePart4(): void {
       scriptFix(harness);
       const runtime = await makeRuntime(repo, goal, { fake: harness });
       runtime.configs.run.harnesses = {
-        fake: { compaction: { enabled: true, reviewIterations: [2] } },
+        fake: { compaction: { enabled: true, reviewIterations: [1] } },
       };
       await writeTask(runtime, task("task", { scope: ["task.txt"] }));
       await runDispatch(runtime, { iteration: 1 });
@@ -423,7 +422,7 @@ function registerReviewSessionResumePart4(): void {
       const review = (await runtime.store.listRecords())
         .filter((r) => r.slug === "task" && r.step === "review")
         .sort((a, b) => a.seq - b.seq);
-      expect(review.map((r) => r.session?.compacted)).toEqual([false, true]);
+      expect(review.map((r) => Boolean(r.compactUsage))).toEqual([true, false]);
     } finally {
       cleanupFlowRepo(repo);
     }

@@ -1,19 +1,19 @@
 /** The architect turn, its de-novo retry and the infrastructure boundary check. */
 import type { SessionRef } from "../harness/types.js";
 import type { StepCheck } from "./acceptance/types.js";
+import { agentSession, compactForReuse } from "./agent-session.js";
 import { runAgentTurn } from "./agent.js";
 import { architectureReason } from "./architect-reason.js";
 import {
-  lastOwnerSession,
+  ownerCanReuse,
   planOwnerSelector,
-  resolveResumableSession,
   snapshotPlan,
 } from "./architect-session.js";
 import { taskSnapshot } from "./boundary-context.js";
 import { infraCause } from "./cause.js";
 import { boundaryResult } from "./boundary-state.js";
 import type { ConsultContext } from "./boundary-types.js";
-import { boundaryTarget, compactSession } from "./flow-context.js";
+import { boundaryTarget } from "./flow-context.js";
 import { runBoundaryTurn } from "./integration-lock.js";
 import { hasStopFile } from "./launch-bounds.js";
 import { formatSteers } from "./mailbox.js";
@@ -110,21 +110,20 @@ async function architectTurn(
         ],
         session,
         ...(priorSessionDropped ? { priorSessionDropped: true } : {}),
-        settle: async (_record, outcome, live) => {
-          if (
-            !live ||
-            outcome?.decision !== "continue" ||
-            context.sharedArchitectSession
-          ) {
-            return {};
-          }
-          const compacted = await compactSession(context.runtime, live);
-          if (!compacted) return {};
-          return {
-            session: compacted.session,
-            ...(compacted.usage ? { compactUsage: compacted.usage } : {}),
-          };
-        },
+        settle: (record, outcome, live) =>
+          outcome?.decision === "continue" &&
+          !context.sharedArchitectSession &&
+          ownerCanReuse(
+            context.runtime,
+            {
+              step: "architect",
+              iteration: context.iteration,
+              reason: record.launchReason,
+            },
+            context.flow,
+          )
+            ? compactForReuse(context.runtime)(record, outcome, live)
+            : Promise.resolve({}),
       }),
   );
 }
@@ -200,14 +199,16 @@ export async function runArchitectStage(
   steps: readonly ArchitectureFlowStep[],
 ): Promise<ReturnType<typeof boundaryResult> | undefined> {
   const { runtime } = context;
-  const target = boundaryTarget(
+  const { session, priorSessionDropped } = await agentSession(
     runtime,
-    "architect",
-    undefined,
-    lastOwnerSession(
-      context.records,
-      planOwnerSelector(context.flow, MAIN_ARCHITECT),
-    ),
+    {
+      step: "architect",
+      iteration: context.iteration,
+      reason: architectureReason(context),
+    },
+    context.records,
+    (prior) => boundaryTarget(runtime, "architect", undefined, prior),
+    planOwnerSelector(context.flow, MAIN_ARCHITECT),
   );
   context.tasksBefore = await taskSnapshot(runtime.store);
   context.plansBefore = await snapshotPlans(
@@ -215,20 +216,13 @@ export async function runArchitectStage(
     runtime.store.plans.filesOnDisk(),
   );
   context.planBefore = snapshotPlan(context.plan.path);
-  const { session, dropped } = await resolveResumableSession(
-    runtime,
-    context.records,
-    planOwnerSelector(context.flow, MAIN_ARCHITECT),
-    target,
-    "the architect turn",
-  );
   const turn = architectTurnKind(context.records, context.opts.relaunch);
   const result = await architectTurnWithRetry(
     context,
     steps,
     session,
     turn,
-    dropped !== undefined,
+    priorSessionDropped === true,
   );
   context.architect = result;
   return architectInfraBlocked(context, result);

@@ -30,6 +30,7 @@ import type { TaskTypeDefinition, TaskTypeGroup } from "./tasks.js";
 import type { InfraHandlingState } from "../infra-types.js";
 import type { SessionStoreConfig } from "../sessions-types.js";
 import type { DashboardConfig, ReportsConfig } from "./services.js";
+import type { SessionPolicies } from "../session-types.js";
 
 export type {
   InfraHandlingState,
@@ -192,6 +193,7 @@ export interface ProcessConfig {
   semaphores?: SemaphoreDeclaration[];
   /** Step ids whose launch folders and prompts may name the kernel records root; others get it withheld. */
   recordsGrant?: string[];
+  freshSessionWhen?: SessionPolicies;
   /** Each kernel boundary step's prompt and alias; pre-flight requires these aliases. */
   boundary: Record<BoundaryStep, TurnSpec>;
   /** The goal-start step sequence: the branch first, the classifier, then extra steps. */

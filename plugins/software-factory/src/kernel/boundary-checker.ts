@@ -6,6 +6,7 @@
  * result, or leaves the consult to the architect's gate.
  */
 import { boundaryPassPlan } from "./boundary-context.js";
+import { dagExhausted } from "./boundary-gate.js";
 import { boundaryResult } from "./boundary-state.js";
 import type { BoundaryResult, ConsultContext } from "./boundary-types.js";
 import { infraCause } from "./cause.js";
@@ -177,6 +178,10 @@ async function runCheckerRound(
   // `planCheckRounds` bounds the rounds one scope owns since its last
   // consult, wherever they ran (dispatch, resume, boundary).
   const round = nextCheckerRound(context.records, architect);
+  const rules = runtime.configs.process.freshSessionWhen?.[PLAN_CHECK_STEP];
+  const exhausted = rules?.some((rule) => rule.dagExhausted !== undefined)
+    ? await dagExhausted(context)
+    : undefined;
   return runBoundaryTurn(
     runtime,
     { iteration: context.iteration, step: PLAN_CHECK_STEP },
@@ -187,6 +192,7 @@ async function runCheckerRound(
         state: context.state,
         ...(architect ? { epic: architect } : {}),
         origin: "boundary",
+        dagExhausted: exhausted,
       }),
   );
 }

@@ -27,10 +27,10 @@ import { outcome } from "./test-env.js";
 
 /** A harness whose compaction backend is down; every other behaviour is the fake's. */
 class FailingCompactHarness extends FakeHarness {
-  attempts = 0;
+  attempted: string[] = [];
 
-  override async compact(_ref: SessionRef): Promise<CompactResult> {
-    this.attempts += 1;
+  override async compact(ref: SessionRef): Promise<CompactResult> {
+    this.attempted.push(ref.id);
     throw new Error("compact backend down");
   }
 }
@@ -85,10 +85,18 @@ function registerEndOfTurnCompactionPart3(): void {
       const runtime = await makeRuntime(repo, goal, { fake: harness });
       await writeTask(runtime, task("task", { scope: ["task.txt"] }));
       await runDispatch(runtime, { iteration: 1 });
-      // Implement, QA, review, the fix and its second QA and review: every
-      // stored ref stays uncompacted when compaction fails.
-      expect(harness.attempts).toBe(6);
+      // Every task turn that can be reused compacts; the final review needs no
+      // new compaction, and every stored ref stays uncompacted when compaction
+      // fails.
       const records = await runtime.store.listRecords();
+      const taskSessionIds = new Set(
+        records
+          .filter((r) => r.slug === "task" && r.actor === "agent" && r.session)
+          .map((r) => r.session!.id),
+      );
+      expect(
+        harness.attempted.filter((id) => taskSessionIds.has(id)),
+      ).toHaveLength(5);
       const implement = records
         .filter((r) => r.slug === "task" && r.step === "implement")
         .sort((a, b) => a.seq - b.seq);
@@ -187,24 +195,29 @@ function registerEndOfTurnCompactionPart5(): void {
       await writeTask(runtime, task("task", { scope: ["task.txt"] }));
       await runDispatch(runtime, { iteration: 1 });
 
-      // The cold implement turn skips; QA and the review still compact.
-      expect(harness.compactions.map((c) => c.id)).toHaveLength(2);
-      expect(harness.compactions.map((c) => c.id)).not.toContain(
-        "stale-session",
-      );
       const records = await runtime.store.listRecords();
       const implement = records.find(
         (r) => r.slug === "task" && r.step === "implement",
       )!;
+      const qa = records.find((r) => r.slug === "task" && r.step === "qa")!;
       const review = records.find(
         (r) => r.slug === "task" && r.step === "review",
       )!;
+      const taskSessionIds = new Set(
+        records
+          .filter((r) => r.slug === "task" && r.actor === "agent" && r.session)
+          .map((r) => r.session!.id),
+      );
+      const taskCompactions = harness.compactions
+        .map((c) => c.id)
+        .filter((id) => taskSessionIds.has(id));
+      expect(taskCompactions).toHaveLength(1);
+      expect(taskCompactions).not.toContain("stale-session");
+      expect(taskCompactions).toEqual([qa.session!.id]);
       expect(implement.session?.compacted).toBe(false);
       expect(implement.compactUsage).toBeUndefined();
-      expect(review.session?.compacted).toBe(true);
-      expect(harness.compactions.map((c) => c.id)).toContain(
-        review.session!.id,
-      );
+      expect(qa.session?.compacted).toBe(true);
+      expect(review.session?.compacted).toBe(false);
     } finally {
       cleanupFlowRepo(repo);
     }

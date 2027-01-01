@@ -1,10 +1,7 @@
-import type { SessionRef } from "../harness/types.js";
+import { agentSession, compactForReuse } from "./agent-session.js";
+import { canReuseNextIteration } from "./session-policy.js";
 import { runAgentTurn } from "./agent.js";
-import {
-  lastOwnerSession,
-  planOwnerSelector,
-  resolveResumableSession,
-} from "./architect-session.js";
+import { planOwnerSelector } from "./architect-session.js";
 import { makeCause } from "./cause.js";
 import { reloadConfigsIfChanged } from "./config-reload.js";
 import { formatPlanFinding, numberedPlanFindings } from "./context-pack.js";
@@ -45,7 +42,7 @@ import {
   type KernelRuntime,
   type PlanReviewFinding,
   type PlanReviewOutcome,
-  type StepRecord,
+  type ArchitectReason,
 } from "./types.js";
 
 export {
@@ -79,6 +76,7 @@ function planSet(runtime: KernelRuntime, target: PlanFile): PlanFile[] {
 
 /** The inputs of one plan-review round. */
 interface PlanReviewOptions {
+  reason?: ArchitectReason;
   iteration: number;
   packRel: string;
   /** The plan under review: the goal's or one epic's. */
@@ -172,11 +170,26 @@ async function runPlanReviewer(
   alias: string,
 ): Promise<ReviewerOutcome> {
   const plan = opts.plan;
-  const target = architectureTarget(runtime, "planReview", alias);
+  const launch = {
+    step: PLAN_REVIEW_STEP,
+    iteration: opts.iteration,
+    epic: opts.architect,
+    reason: opts.reason,
+    reviewer: alias,
+  };
+  const session = await agentSession(
+    runtime,
+    launch,
+    await runtime.store.listRecords(),
+    (prior) => architectureTarget(runtime, "planReview", alias, prior),
+  );
   const snapshot = await snapshotTurn(runtime, planSet(runtime, plan));
   const result = await runWithOutageRetry(runtime, () =>
     runAgentTurn(runtime, {
-      target,
+      ...session,
+      settle: canReuseNextIteration(runtime.configs.process, launch)
+        ? compactForReuse(runtime)
+        : undefined,
       cwd: runtime.paths.goalCheckout,
       meta: {
         iteration: opts.iteration,
@@ -184,7 +197,7 @@ async function runPlanReviewer(
         round: 1,
         ...(opts.architect ? { architect: opts.architect } : {}),
       },
-      vars: planReviewVars(runtime, opts, plan, target),
+      vars: planReviewVars(runtime, opts, plan, session.target),
       expectation: KERNEL_TURN_STEPS[PLAN_REVIEW_STEP],
       outcomeSchema: flowStepSchema(runtime, opts, PLAN_REVIEW_STEP),
       checks: [{ kind: "plan-review" }],
@@ -250,7 +263,7 @@ async function recordReviewFailures(
 }
 
 /**
- * One read-only review turn per configured reviewer before the PM: fresh
+ * One read-only review turn per configured reviewer before the PM: its own
  * session, goal checkout, writes discarded. Findings are advisory; a failed
  * reviewer is recorded as not run and the round continues with the others, so
  * one dead model cannot hide another reviewer's findings or block the
@@ -340,6 +353,7 @@ async function discardForeignWrites(
  */
 /** The inputs of one architect return turn. */
 interface PlanReturnOptions {
+  reason?: ArchitectReason;
   iteration: number;
   packRel: string;
   plan: PlanFile;
@@ -388,27 +402,6 @@ function planReturnVars(
   };
 }
 
-/**
- * The session the return continues: the compacted one its plan owner recorded,
- * re-derived from disk because that owner's turn may have just written it.
- */
-async function planReturnSession(
-  runtime: KernelRuntime,
-  plan: PlanFile,
-  records: readonly StepRecord[],
-  architect: string,
-  flow: ArchitectureFlow | undefined,
-  target: ReturnType<typeof architectureTarget>,
-): Promise<{ session?: SessionRef; dropped?: SessionRef }> {
-  return resolveResumableSession(
-    runtime,
-    records,
-    planOwnerSelector(flow, architect),
-    target,
-    `the plan return for "${plan.rel}"`,
-  );
-}
-
 export function runArchitectReturn(
   runtime: KernelRuntime,
   opts: PlanReturnOptions,
@@ -423,31 +416,29 @@ async function runArchitectReturnTurn(
   const plan = opts.plan;
   const architect = opts.architect ?? MAIN_ARCHITECT;
   const records = await runtime.store.listRecords();
-  const priorSession = lastOwnerSession(
-    records,
-    planOwnerSelector(opts.flow, architect),
-  );
   const architectStep = runtime.configs.process.boundary.architect;
-  const target = architectureTarget(
-    runtime,
-    "planReturn",
+  const alias =
     resolveRoleAlias(architectStep, runtime.configs.run.aliases) ??
-      architectStep.alias,
-    priorSession,
+    architectStep.alias;
+  const launch = {
+    step: PLAN_RETURN_STEP,
+    iteration: opts.iteration,
+    epic: opts.architect,
+    reason: opts.reason,
+  };
+  const session = await agentSession(
+    runtime,
+    launch,
+    records,
+    (prior) => architectureTarget(runtime, "planReturn", alias, prior),
+    planOwnerSelector(opts.flow, architect),
+    `the plan return for "${plan.rel}"`,
   );
   const numbered = numberedPlanFindings(opts.findings);
-  const { session, dropped } = await planReturnSession(
-    runtime,
-    plan,
-    records,
-    architect,
-    opts.flow,
-    target,
-  );
   const snapshot = await snapshotTurn(runtime, planSet(runtime, plan));
   const result = await runWithOutageRetry(runtime, () =>
     runAgentTurn(runtime, {
-      target,
+      ...session,
       cwd: runtime.paths.goalCheckout,
       meta: {
         iteration: opts.iteration,
@@ -455,11 +446,15 @@ async function runArchitectReturnTurn(
         round: 1,
         architect,
       },
-      vars: planReturnVars(runtime, opts, plan, target, numbered),
+      vars: planReturnVars(runtime, opts, plan, session.target, numbered),
       expectation: KERNEL_TURN_STEPS[PLAN_RETURN_STEP],
       outcomeSchema: flowStepSchema(runtime, opts, PLAN_RETURN_STEP),
-      session,
-      ...(dropped !== undefined ? { priorSessionDropped: true } : {}),
+      settle: canReuseNextIteration(runtime.configs.process, {
+        ...launch,
+        step: opts.architect ? "subarchitect" : "architect",
+      })
+        ? compactForReuse(runtime)
+        : undefined,
       checks: [{ kind: "plan-return", findings: opts.findings }],
     }),
   );

@@ -111,11 +111,9 @@ function registerIterationUSDBrakePart1(): void {
           path.join(runtime.store.goalDir, "iterations/1/summary.md"),
           "utf8",
         );
-        // The PM turn is fully unpriced; the implement and review turns are
-        // priced but their recorded compactions have no OpenRouter entry, so each
-        // counts blind too.
+        // The PM turn is fully unpriced; implement and QA compactions have no OpenRouter entry, so each counts blind too. The final review has no later call to reuse its session, so it does not compact.
         expect(text).toContain(
-          "- budget: iteration USD limit $1.0000 reached (spent $1.1000); brake blind for 4 unpriced turns",
+          "- budget: iteration USD limit $1.0000 reached (spent $1.1000); brake blind for 3 unpriced turns",
         );
         expect(text).not.toContain("boundary: budget");
       },

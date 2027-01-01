@@ -74,12 +74,20 @@ function registerFixRoundFollowUpModesPart4(): void {
         expect(harness.calls[2]!.session?.id).toBe(implement[0]!.session!.id);
         expect(harness.calls[2]!.session?.compacted).toBe(true);
         // The switch added no compaction: the resumed ref was compacted by the
-        // turn that ended it, and each turn still compacts its own session.
-        expect(harness.compactions.map((c) => c.id)).toEqual([
+        // turn that ended it, and each non-terminal turn still compacts its
+        // own session. The terminal review[1] turn needs no compaction, as
+        // no follow-up turn resumes its session.
+        const taskSessionIds = new Set(
+          [...implement, ...review].map((r) => r.session!.id),
+        );
+        expect(
+          harness.compactions
+            .filter((c) => taskSessionIds.has(c.id))
+            .map((c) => c.id),
+        ).toEqual([
           implement[0]!.session!.id,
           review[0]!.session!.id,
           implement[1]!.session!.id,
-          review[1]!.session!.id,
         ]);
       },
     });

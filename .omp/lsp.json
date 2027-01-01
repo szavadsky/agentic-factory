@@ -16,7 +16,7 @@
         ".mjs",
         ".cjs"
       ],
-      "rootMarkers": ["tsconfig.json", "jsconfig.json"]
+      "rootMarkers": ["package.json", "tsconfig.json", "jsconfig.json"]
     },
     "yamlls": {
       "command": "bun",
@@ -103,7 +103,7 @@
         ".jsonc",
         ".css"
       ],
-      "rootMarkers": ["biome.json", "biome.jsonc"],
+      "rootMarkers": ["package.json", "biome.json", "biome.jsonc"],
       "isLinter": true
     }
   }

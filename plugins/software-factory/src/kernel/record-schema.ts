@@ -23,7 +23,12 @@ import {
   devPipelineOutcomeSchema,
   outcomeSchema,
 } from "./types/outcome.js";
-import type { ParkEvidence, StepRecord, WorkEdits } from "./types/records.js";
+import {
+  PLAN_CHECK_ORIGINS,
+  type ParkEvidence,
+  type StepRecord,
+  type WorkEdits,
+} from "./types/records.js";
 import { causeSchema } from "./types/state.js";
 
 /** Evaluates to `true` only when `Inferred` covers every key of `Target` (including optional) and admits no unretired extra keys. */
@@ -279,15 +284,7 @@ const rawStepRecordSchema = z
       .enum(["glitch", "change-request", "qa-finding", "failure"])
       .optional(),
     launchReason: z.enum(ARCHITECT_REASONS).optional(),
-    planCheckOrigin: z
-      .enum([
-        "wave-end",
-        "boundary",
-        "forced",
-        "item-reject",
-        "follow-up-review",
-      ])
-      .optional(),
+    planCheckOrigin: z.enum(PLAN_CHECK_ORIGINS).optional(),
     followUpReviewSlugs: z.array(z.string().min(1)).optional(),
     cachedPrefix: z.boolean().optional(),
     taskHash: z.string().optional(),

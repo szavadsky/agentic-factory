@@ -316,17 +316,24 @@ describe("fix-round follow-up modes", () => {
         const qa = records
           .filter((r) => r.slug === "task" && r.step === "qa")
           .sort((a, b) => a.seq - b.seq);
-        // Each turn compacts its own session at its end; the fix turn resumes
-        // the compacted implement session, and the second QA and review resume
-        // theirs. A resume adds no compaction because the ref it resumes is
-        // already compacted.
-        expect(harness.compactions.map((c) => c.id)).toEqual([
+        // The first implement, QA, and review turns compact their sessions,
+        // and the resumed fix and QA turns compact again. The final review
+        // resumes the already-compacted review session and adds no new
+        // compaction, though its record still reports the resumed ref as
+        // compacted (see below).
+        const taskSessionIds = new Set(
+          [...implement, ...qa, ...review].map((r) => r.session!.id),
+        );
+        expect(
+          harness.compactions
+            .filter((c) => taskSessionIds.has(c.id))
+            .map((c) => c.id),
+        ).toEqual([
           implement[0]!.session!.id,
           qa[0]!.session!.id,
           review[0]!.session!.id,
           implement[1]!.session!.id,
           qa[1]!.session!.id,
-          review[1]!.session!.id,
         ]);
         expect(implement.map((r) => r.session?.compacted)).toEqual([
           true,

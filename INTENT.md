@@ -15,7 +15,7 @@
 - [Schemas and plan](docs/intent/schemas-plan.md) — kernel schemas, plan-to-task reconciliation
 - [Configuration](docs/intent/configuration.md) — configurable flows and options in three layers, the three agent groups
 - [Prompts](docs/intent/prompts.md) — templating engine, overlays, no-hydration prompts, per-launch folders, schema files in the folder
-- [Context economy](docs/intent/context-economy.md) — same-context rule, compaction, the context pack
+- [Context economy](docs/intent/context-economy.md) — same-context rule, session reuse and fresh starts, compaction, the context pack
 - [Steering](docs/intent/steering.md) — steer mailbox, steer triage, intent-change steers
 - [Parallel execution](docs/intent/parallel.md) — maximum parallel, the DAG, stopping and debt
 - [Semaphores and leases](docs/intent/semaphores-leases.md) — machine-wide limits, deadlock-free tiers, leases for scripts, resource minimums, backpressure, asynchronous gates
