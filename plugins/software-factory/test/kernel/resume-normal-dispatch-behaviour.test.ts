@@ -220,7 +220,9 @@ describe("resume is normal dispatch — the relaunch runs the next step", () => 
         goalDir,
         2,
       ).paths;
-      expect(paths.previousSummary).toContain("iterations/1/summary.md");
+      expect(paths.previousSummary.replaceAll("\\", "/")).toContain(
+        "iterations/1/summary.md",
+      );
       expect(records.filter((r) => r.slug === "beta")).toHaveLength(0);
       expect(records.some((r) => r.step === "resume-refused")).toBe(false);
     } finally {

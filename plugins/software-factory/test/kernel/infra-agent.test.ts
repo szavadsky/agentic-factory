@@ -207,7 +207,7 @@ describe("infra discovery drives the kernel", () => {
       const pack = packText(goalDir);
       expect(pack).toContain("## Infra");
       expect(pack).toContain("2 gates (red: lint; flaky: lint)");
-      expect(pack).toContain(`${contextDataRelPath(1)} (#infra)`);
+      expect(pack).toContain("context-data.json (#infra)");
       expect(pack).not.toContain("- gate ");
       const data = JSON.parse(
         fs.readFileSync(path.join(goalDir, contextDataRelPath(1)), "utf8"),

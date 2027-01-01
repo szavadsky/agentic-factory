@@ -103,8 +103,8 @@ async function listsStartedWithoutEndRecordsAsPart2(
       "utf8",
     ),
   );
-  expect(JSON.stringify(data.openRecords)).toContain(open.dir);
-  expect(JSON.stringify(data.openRecords)).not.toContain(closed.dir);
+  expect(data.openRecords).toContain(open.dir);
+  expect(data.openRecords).not.toContain(closed.dir);
   expect(data.paths.runConfig).toBe(runPath);
   const pack = fs.readFileSync(
     path.join(runtime.store.goalDir, packRel),
