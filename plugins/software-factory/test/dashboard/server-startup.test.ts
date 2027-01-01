@@ -71,4 +71,40 @@ describe("dashboard server startup cleanup", () => {
       }
     }
   });
+
+  it("removes its redirect page on stop and keeps a newer server's page", async () => {
+    const root = makeTmp("dashboard-redirect-stop-");
+    const goalDir = path.join(root, "artifacts", "shared");
+    const recordsDir = path.join(root, "records");
+    fs.mkdirSync(goalDir, { recursive: true });
+    fs.mkdirSync(recordsDir, { recursive: true });
+    const port = await pickFreePort();
+    const config = { host: "127.0.0.1", portMin: port, portMax: port + 2 };
+    const first = await startDashboardServer({
+      goal: "shared",
+      goalDir,
+      recordsDir,
+      config,
+    });
+    const second = await startDashboardServer({
+      goal: "shared",
+      goalDir,
+      recordsDir,
+      config,
+    });
+    try {
+      expect(fs.readFileSync(second.redirectPath, "utf8")).toContain(
+        second.token,
+      );
+      await first.stop();
+      expect(fs.readFileSync(second.redirectPath, "utf8")).toContain(
+        second.token,
+      );
+      await second.stop();
+      expect(fs.existsSync(second.redirectPath)).toBe(false);
+    } finally {
+      await first.stop();
+      await second.stop();
+    }
+  });
 });

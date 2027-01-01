@@ -170,6 +170,28 @@ async function ensureRedirectExcluded(
 }
 
 /**
+ * Removes the redirect page only if it still points at `url`, so a newer
+ * page written for a different URL is not deleted.
+ */
+export function removeRedirectPage(
+  goalDir: string,
+  url: string,
+  relPath = DASHBOARD_REDIRECT_REL_PATH,
+): boolean {
+  const target = path.join(goalDir, relPath);
+  let content: string;
+  try {
+    content = fs.readFileSync(target, "utf8");
+  } catch (err) {
+    if ((err as NodeJS.ErrnoException)?.code === "ENOENT") return false;
+    throw err;
+  }
+  if (!content.includes(escapeHtml(url))) return false;
+  removeFileSync(target);
+  return true;
+}
+
+/**
  * Ensures the target is excluded from git (when inside a work tree), then
  * atomically writes the redirect page inside `goalDir` with owner-only
  * permissions on POSIX so the secret token stays local and is never left half-written.

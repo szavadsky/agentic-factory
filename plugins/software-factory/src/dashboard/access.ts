@@ -149,10 +149,13 @@ export function applySecurityHeaders(headers: Headers): void {
 export function refusalResponse(
   request: Request,
   goalDir: string,
+  servingGoal?: string,
   redirectRelPath = DASHBOARD_REDIRECT_REL_PATH,
 ): Response {
   const localPage = path.join(goalDir, redirectRelPath);
-  const advice = `Access denied. Open the local redirect page in the goal folder: ${localPage}`;
+  const advice = servingGoal
+    ? `Access denied. This dashboard is serving goal "${servingGoal}". A page from another goal is stale. Open the local redirect page in the goal folder: ${localPage}`
+    : `Access denied. Open the local redirect page in the goal folder: ${localPage}`;
   const headers = new Headers();
   const accept = request.headers.get("accept") ?? "";
   if (accept.includes("text/html")) {

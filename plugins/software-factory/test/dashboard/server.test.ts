@@ -88,6 +88,7 @@ describe("dashboard access and redirect", () => {
     expect(htmlRes.headers.get("cache-control")).toBe("no-store");
     const htmlBody = await htmlRes.text();
     expect(htmlBody).toContain(localPage);
+    expect(htmlBody).toContain("demo-goal");
 
     const jsonRes = await fetch(`${base}/api/status`, {
       headers: { Accept: "application/json" },
@@ -101,6 +102,7 @@ describe("dashboard access and redirect", () => {
     expect(payload.error).toBe("access_denied");
     expect(payload.localPage).toBe(localPage);
     expect(payload.message).toContain(DASHBOARD_REDIRECT_REL_PATH);
+    expect(payload.message).toContain('goal "demo-goal"');
 
     const wrong = "0".repeat(handle.token.length);
     const badRes = await fetch(`${base}/?token=${wrong}`, {
@@ -327,6 +329,7 @@ describe("port range, config and redirect page", () => {
     }
 
     await first.stop();
+    expect(fs.existsSync(first.redirectPath)).toBe(false);
     const second = await startDashboardServer({
       goal: "goal&1",
       goalDir,
@@ -338,6 +341,15 @@ describe("port range, config and redirect page", () => {
     expect(second.token).not.toBe(first.token);
     expect(secondHtml).toContain(second.token);
     expect(secondHtml).not.toContain(first.token);
+
+    const staleRes = await fetch(
+      `http://127.0.0.1:${second.port}/?token=${first.token}`,
+      { headers: { Accept: "text/html" }, redirect: "manual" },
+    );
+    expect(staleRes.status).toBe(403);
+    expect(await staleRes.text()).toContain(
+      second.redirectPath.replaceAll("&", "&amp;"),
+    );
 
     expect(redirectHostForBind("0.0.0.0")).toBe("127.0.0.1");
     expect(redirectHostForBind("::")).toBe("[::1]");
