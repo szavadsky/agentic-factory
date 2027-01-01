@@ -8,6 +8,8 @@ import { logger } from "../core/logger.js";
 import { errorMessage } from "../core/text.js";
 import { FRONT_STOP_STEP } from "./derive.js";
 import { deriveForRuntime } from "./runtime-derive.js";
+import { writeConcernHistory } from "./concern-history.js";
+import { type Hold, readHolds } from "./mailbox.js";
 import { writeEpicSummaries } from "./epic-summary.js";
 import { rolesByStep, writeMetrics } from "./metrics.js";
 import { readPlanDocuments } from "./origin-metrics.js";
@@ -90,6 +92,17 @@ export function statusForIteration(opts: {
   return "in-progress";
 }
 
+async function iterationHolds(store: KernelRuntime["store"]): Promise<Hold[]> {
+  try {
+    return (await readHolds(store)).holds;
+  } catch (err) {
+    logger.warn(
+      `[factory] iteration facts: holds unreadable: ${errorMessage(err)}`,
+    );
+    return [];
+  }
+}
+
 /** Writes the iteration's metrics, summary, epic summaries and status; returns the summary text. */
 export async function writeIterationFacts(
   runtime: KernelRuntime,
@@ -132,6 +145,12 @@ export async function writeIterationFacts(
     humanInterventions,
   });
   await writeEpicSummaries(runtime.store, { iteration, state, records });
+  await writeConcernHistory(runtime.store, {
+    records,
+    tasks,
+    holds: await iterationHolds(runtime.store),
+    flows: runtime.configs.process.flows,
+  });
   await refreshStatus(statusSource(runtime), `iteration ${iteration} facts`);
   return summary;
 }

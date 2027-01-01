@@ -114,6 +114,7 @@ export function checkerConcernBatch(
     audience ? recordsForAudience(records, tasks, audience) : records,
     undefined,
     tasks,
+    holds,
   ).open;
   const batch = concernTurnBatch(
     concerns,

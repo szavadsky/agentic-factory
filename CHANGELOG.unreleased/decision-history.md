@@ -1,0 +1,1 @@
+- The kernel records every concern decision, dismissed ones and their evidence included, with remarkables in the goal's concern-history folder, and the context pack summarizes what was decided since the last plan and names that folder.

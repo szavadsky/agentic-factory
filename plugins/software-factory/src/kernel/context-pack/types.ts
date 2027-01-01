@@ -2,6 +2,7 @@
 
 import type { BaseGateState } from "../baseline.js";
 import type { CicdSkipEntry } from "../cicd-repair-types.js";
+import type { ConcernHistoryPack } from "../concern-history-types.js";
 import type { OpenDebt } from "../derive.js";
 import type { PackGate } from "../infra.js";
 import type { Hold, Steer } from "../mailbox.js";
@@ -57,7 +58,7 @@ export interface ConcernScope {
   /** Absent keeps every record, the depth-1 pack. */
   audience?: ConcernAudience;
   /** The PM's hold files: a hold with `closed` retires the concern its name carries. */
-  holds?: readonly Pick<Hold, "steer" | "closed">[];
+  holds?: readonly Pick<Hold, "steer" | "closed" | "closedAt">[];
   /** Configured task flows, so review pushback reads step roles instead of names. */
   flows?: Readonly<Record<string, FlowDefinition>>;
 }
@@ -239,6 +240,7 @@ export interface ContextPackInput {
     slugs: readonly string[];
     goal: boolean;
     closed?: string;
+    closedAt?: string;
   }[];
   /** The PM's routed answers, one line per steer, for architect context. */
   pmAnswers?: string[];
@@ -260,6 +262,10 @@ export interface ContextPackInput {
   forwarded: ForwardedConcern[];
   /** Every open debt-kind concern, the register's whole content. */
   debts: OpenDebt[];
+  /** Absolute path of the goal's kernel-written concern history folder; the pack names it. */
+  concernHistoryPath?: string;
+  /** Concerns decided since this audience's last plan; the pack keeps the short summary. */
+  concernHistory?: ConcernHistoryPack;
   /** Absolute path of the run config the launch loaded; absent when not recorded. */
   runConfigPath?: string;
   /** Pointer to the gate configuration (repo config, plus the goal's infra.yaml for discovered gates). */

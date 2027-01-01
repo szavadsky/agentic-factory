@@ -280,6 +280,37 @@ function summarizeCodeMap(input: ContextPackInput, view: ReportView): string {
   return `${entries}; ${formatScope(input.scope, view.groups.open.length)}`;
 }
 
+/** Decision kinds in the order concern-history summaries report them. */
+const CONCERN_DECISION_ORDER = [
+  "addressed",
+  "dismissed",
+  "task",
+  "follow-up",
+  "architect",
+  "duplicate",
+  "plan-checker",
+];
+
+function summarizeConcernHistory(input: ContextPackInput): string {
+  const decided = input.concernHistory?.decided ?? [];
+  if (decided.length === 0) return "none decided since the last plan";
+  const counts = new Map<string, number>();
+  for (const entry of decided)
+    counts.set(entry.decision, (counts.get(entry.decision) ?? 0) + 1);
+  const ordered = (CONCERN_DECISION_ORDER as readonly string[]).filter((kind) =>
+    counts.has(kind),
+  );
+  const rest = [...counts.keys()]
+    .filter(
+      (kind) => !(CONCERN_DECISION_ORDER as readonly string[]).includes(kind),
+    )
+    .sort();
+  const parts = [...ordered, ...rest].map(
+    (kind) => `${counts.get(kind)} ${kind}`,
+  );
+  return `${decided.length} ${decided.length === 1 ? "concern" : "concerns"} decided since the last plan: ${parts.join(", ")}`;
+}
+
 /** Whether a section has content to render at all. */
 export function sectionHasContent(
   section: PackSection,
@@ -327,6 +358,11 @@ export function sectionHasContent(
       return (input.intentChanges?.length ?? 0) > 0;
     case "spikeFindings":
       return (input.spikeFindings?.length ?? 0) > 0;
+    case "concernHistory":
+      return (
+        input.concernHistory !== undefined ||
+        input.concernHistoryPath !== undefined
+      );
   }
 }
 
@@ -392,6 +428,8 @@ export function sectionSummary(
       return summarizeIntentChanges(input);
     case "spikeFindings":
       return summarizeSpikeFindings(input);
+    case "concernHistory":
+      return summarizeConcernHistory(input);
     case "taskFiles":
       return `task files in ${input.tasksDir}`;
   }

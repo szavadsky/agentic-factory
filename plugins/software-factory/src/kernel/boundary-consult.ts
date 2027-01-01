@@ -34,6 +34,11 @@ import type {
 } from "./boundary-types.js";
 import { infraCause, makeCause } from "./cause.js";
 import {
+  CONCERN_HISTORY_DIR,
+  concernHistoryPack,
+  writeConcernHistory,
+} from "./concern-history.js";
+import {
   type ConcernAudience,
   type ContextPackInput,
   epicContextDataRelPath,
@@ -47,7 +52,7 @@ import { compactSession, subarchitectTarget } from "./flow-context.js";
 import { gateConfigPointer, packGates, resolveGates } from "./infra.js";
 import { contextCodeMapFields } from "./ingestion.js";
 import { runBoundaryTurn } from "./integration-lock.js";
-import { readHolds } from "./mailbox.js";
+import { type Hold, readHolds } from "./mailbox.js";
 import { KERNEL_TURN_STEPS } from "./outcome.js";
 import { architectureTurnOutcomeSchema } from "./outcome.js";
 import type { PlanFile } from "./plan-file.js";
@@ -64,6 +69,7 @@ async function epicPackInput(
   epicTasks: readonly TaskFile[],
   plan: PlanFile,
   openForEpic: readonly string[],
+  holds: readonly Hold[],
 ): Promise<ContextPackInput> {
   const audience: ConcernAudience = { kind: "epic", epic: opts.epic };
   const testRuntimes = testRuntimeComparison(opts.records);
@@ -91,6 +97,16 @@ async function epicPackInput(
       opts.epic,
     ),
     tasks: [...epicTasks],
+    concernHistoryPath: runtime.store.pathOf({
+      area: "goal",
+      rel: CONCERN_HISTORY_DIR,
+    }),
+    concernHistory: concernHistoryPack(opts.records, {
+      tasks: opts.tasks,
+      holds,
+      flows: runtime.configs.process.flows,
+      audience,
+    }),
     state: opts.state,
     spikeFindings: await spikeFindings(
       runtime.store,
@@ -114,7 +130,7 @@ async function epicPackInput(
       concernRecords: opts.records,
       debtRecords: recordsForAudience(opts.records, opts.tasks, audience),
       tasks: opts.tasks,
-      scope: { audience, holds: (await readHolds(runtime.store)).holds },
+      scope: { audience, holds },
       planText: opts.planText,
     }),
     openRecords: [...openForEpic],
@@ -132,14 +148,22 @@ export async function writeEpicPack(
   const openForEpic = open.filter((dir) =>
     epicTasks.some((task) => path.basename(dir).includes(`-${task.slug}-`)),
   );
+  const holds = (await readHolds(runtime.store)).holds;
   const input = await epicPackInput(
     runtime,
     opts,
     epicTasks,
     plan,
     openForEpic,
+    holds,
   );
   const rel = epicContextPackRelPath(opts.iteration, opts.epic);
+  await writeConcernHistory(runtime.store, {
+    records: opts.records,
+    tasks: opts.tasks,
+    holds,
+    flows: runtime.configs.process.flows,
+  });
   // No preparer runs for an epic pack: every present section renders as summary and pointer.
   await runtime.store.writeFile(
     epicContextDataRelPath(opts.iteration, opts.epic),

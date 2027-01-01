@@ -384,7 +384,7 @@ export function deriveConcerns(
   }
   applyFolds(states, tasks, resolve, landedAt, cancelled, droppedSlugs);
   applyFollowUpDrops(states, tasks, resolve, drops, cancelled);
-  const overtakenCloses = applyHolds(states, opts.holds ?? [], resolve);
+  const overtakenCloses = applyHolds(states, opts.holds ?? [], resolve, sorted);
   markFollowUpDuplicates([...states.values()], tasks);
   markSecondUpscopeChain([...states.values()], tasks, resolve);
   applyCheckerReopens(states);

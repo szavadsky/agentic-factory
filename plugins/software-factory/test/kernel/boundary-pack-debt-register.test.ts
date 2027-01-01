@@ -42,9 +42,13 @@ const CROSS_CONCERN = {
   text: "the interface changes across layers",
   evidence: "plan.md",
 };
+const HELD_DEBT = {
+  kind: "debt" as const,
+  text: "the dashboard poll duplicates the status read",
+};
 
 describe("boundary debt register", () => {
-  it("drops checker-closed debt from the register and omits PM-settled concerns from the pack", async () => {
+  it("drops checker-closed and PM-held debt from the register and omits PM-settled concerns from the pack", async () => {
     const { repo, goal } = setupFlowRepo();
     try {
       const harness = new FakeHarness({ id: "fake" });
@@ -76,6 +80,7 @@ describe("boundary debt register", () => {
             summary: "raiser shipped",
             concerns: [
               REGISTER_DEBT,
+              HELD_DEBT,
               FOLDED_CONCERN,
               STALE_CONCERN,
               CROSS_CONCERN,
@@ -83,13 +88,21 @@ describe("boundary debt register", () => {
           }),
         },
       );
-      const [debt] = openDebts(await runtime.store.listRecords());
-      if (!debt?.id) throw new Error("the raised debt is not in the register");
+      const open = openDebts(await runtime.store.listRecords());
+      const debt = open.find((entry) => entry.text === REGISTER_DEBT.text);
+      const heldDebt = open.find((entry) => entry.text === HELD_DEBT.text);
+      if (!debt?.id || !heldDebt?.id)
+        throw new Error("the raised debts are not in the register");
       const staleId = recordedConcernId(STALE_CONCERN);
       fs.mkdirSync(holdsDir(runtime.store), { recursive: true });
       fs.writeFileSync(
         path.join(holdsDir(runtime.store), `${staleId}.yaml`),
         yaml.stringify({ slugs: [], goal: false, closed: "fixed on head" }),
+        "utf8",
+      );
+      fs.writeFileSync(
+        path.join(holdsDir(runtime.store), `${heldDebt.id}.yaml`),
+        yaml.stringify({ slugs: [], goal: false, closed: "the poll is gone" }),
         "utf8",
       );
       fs.writeFileSync(
@@ -135,6 +148,7 @@ describe("boundary debt register", () => {
       const register = pack.slice(pack.indexOf("## Debt register"));
       expect(register).toContain("- none open");
       expect(register).not.toContain(REGISTER_DEBT.text);
+      expect(register).not.toContain(HELD_DEBT.text);
       const forwarded = pack.slice(
         pack.indexOf("## Forwarded concerns"),
         pack.indexOf("## Debt register"),

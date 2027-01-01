@@ -603,6 +603,7 @@
         "test/kernel/concern-architect-turn-disposal.test.ts",
         "test/kernel/concern-authority.test.ts",
         "test/kernel/concern-decided.test.ts",
+        "test/kernel/concern-history.test.ts",
         "test/kernel/concern-disposition-turn-capacity.test.ts",
         "test/kernel/concern-disposition-turn-derivation.test.ts",
         "test/kernel/concern-disposition-turn-mid-iteration.test.ts",
