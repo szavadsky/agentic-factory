@@ -331,12 +331,39 @@ hierarchy:
   never merges.
 - `boundary` and `architecture` name the kernel turns. Every boundary step is
   required in the merged layer; the package default supplies them.
+- `freshSessionWhen` maps architect-flow and plan-orchestration step ids to
+  lists of conditions. A matching clause selects the initial prompt and normal
+  alias order, even when a portable session exists. Fields in a clause must
+  all match; any matching clause suffices. `[]` clears a shipped rule without
+  restating a flow; `[{}]` always starts fresh. These are data, not scripts.
+  For example, in `.factory/process.yaml`:
+
+  ```yaml
+  freshSessionWhen:
+    architect: []  # keep the owner's session across iterations
+    planreview:
+      - { newIteration: true, scope: epic }
+      - { reason: steer, parity: odd }
+    plancheck: [{ dagExhausted: true }]
+  ```
+
+  `newIteration` compares the prior session's iteration with this one, not
+  the launch count. `scope` is `goal` or `epic`; `parity` is `odd` or `even`.
+  `reason` matches an architecture launch reason below. `reviewer` selects a
+  plan-review alias. For `plancheck`, `dagExhausted` covers natural completion
+  and the case where work remains but none is dispatchable. `origin` can
+  select one record source (`boundary`, `wave-end`, `forced`, `item-reject`
+  or `follow-up-review`). Forced and in-flight checks are not DAG exhaustion.
+  The shipped rules restart architect-flow agents except pack preparers on
+  iteration changes. `subarchitect` is scoped per epic; `pm` controls plan
+  derivation. A return to the plan owner can continue its current session.
+  Task steps use `followUp` instead.
 - `architecture.flows` holds one step list per launch reason (`initial`,
   `concerns`, `iteration-done`, `steer`, `relaunch`); a reason no list names
   runs the `initial` flow, and the flow completes before the PM derives tasks.
   Built-in ids `architect`, `planreview` and `pm` run the kernel's stages and
   take no prompt, alias or repair fields; any other id runs one agent turn and
-  must name `prompt` and `alias`. Each alias in `reviewers` gets one fresh
+  must name `prompt` and `alias`. Each alias in `reviewers` gets its own
   read-only plan-review turn; `architectReturn: on-technical-concerns` gives
   technical findings one `planReturn` architect turn that edits the plan and
   marks them, and `never` carries the findings to the next architect's pack

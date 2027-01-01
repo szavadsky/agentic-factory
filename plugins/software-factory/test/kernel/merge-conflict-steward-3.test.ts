@@ -162,7 +162,7 @@ function registerStewardPart5(): void {
       const stewardTurn = records.find(
         (r) => r.slug === "task" && r.step === "steward" && r.actor === "agent",
       )!;
-      expect(stewardTurn.session?.compacted).toBe(true);
+      expect(stewardTurn.session?.compacted).toBe(false);
     } finally {
       cleanupFlowRepo(repo);
     }

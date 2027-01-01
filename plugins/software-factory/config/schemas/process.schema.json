@@ -344,6 +344,66 @@
         "minLength": 1
       }
     },
+    "freshSessionWhen": {
+      "type": "object",
+      "propertyNames": {
+        "type": "string",
+        "minLength": 1
+      },
+      "additionalProperties": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "newIteration": {
+              "type": "boolean"
+            },
+            "parity": {
+              "type": "string",
+              "enum": [
+                "even",
+                "odd"
+              ]
+            },
+            "scope": {
+              "type": "string",
+              "enum": [
+                "goal",
+                "epic"
+              ]
+            },
+            "reason": {
+              "type": "string",
+              "enum": [
+                "initial",
+                "concerns",
+                "iteration-done",
+                "steer",
+                "relaunch"
+              ]
+            },
+            "reviewer": {
+              "type": "string",
+              "minLength": 1
+            },
+            "origin": {
+              "type": "string",
+              "enum": [
+                "wave-end",
+                "boundary",
+                "forced",
+                "item-reject",
+                "follow-up-review"
+              ]
+            },
+            "dagExhausted": {
+              "type": "boolean"
+            }
+          },
+          "additionalProperties": false
+        }
+      }
+    },
     "boundary": {
       "type": "object",
       "properties": {

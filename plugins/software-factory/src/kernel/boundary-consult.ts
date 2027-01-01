@@ -5,13 +5,13 @@
  * the ownership reconcile here.
  */
 import path from "node:path";
-import type { SessionRef } from "../harness/types.js";
+import { agentSession, compactForReuse } from "./agent-session.js";
+import { freshSession } from "./session-policy.js";
 import { runAgentTurn } from "./agent.js";
 import {
-  lastOwnerSession,
   missingPlanFinding,
+  ownerCanReuse,
   planOwnerSelector,
-  resolveResumableSession,
   snapshotPlan,
 } from "./architect-session.js";
 import { recordedBaseGates, withUnrunGates } from "./baseline.js";
@@ -43,7 +43,7 @@ import {
   renderContextData,
   renderContextPack,
 } from "./context-pack.js";
-import { compactSession, subarchitectTarget } from "./flow-context.js";
+import { subarchitectTarget } from "./flow-context.js";
 import { gateConfigPointer, packGates, resolveGates } from "./infra.js";
 import { contextCodeMapFields } from "./ingestion.js";
 import { runBoundaryTurn } from "./integration-lock.js";
@@ -54,7 +54,7 @@ import type { PlanFile } from "./plan-file.js";
 import { type PlanSnapshot, snapshotPlans } from "./pm.js";
 import { scriptMeta } from "./record.js";
 import { testRuntimeComparison } from "./test-runtimes.js";
-import type { KernelRuntime, StepRecord, TaskFile } from "./types.js";
+import type { KernelRuntime, TaskFile } from "./types.js";
 import { integrationHead } from "./worktree.js";
 
 /** The epic's pack input: its tasks, its plan, and the goal's shared facts. */
@@ -152,65 +152,31 @@ export async function writeEpicPack(
   return { rel, shownConcerns: carried };
 }
 
-interface ConsultSetup {
-  planBefore: string | undefined;
-  plansBefore: PlanSnapshot[];
-  tasksBefore: Map<string, string>;
-  session?: SessionRef;
-  priorSessionDropped?: boolean;
-}
-
-async function prepareConsult(
-  runtime: KernelRuntime,
-  opts: EpicConsultOptions,
-  plan: PlanFile,
-  target: ReturnType<typeof subarchitectTarget>,
-): Promise<ConsultSetup> {
-  const { session, dropped } = await resolveResumableSession(
-    runtime,
-    opts.records,
-    planOwnerSelector(undefined, opts.epic),
-    target,
-    `the subarchitect "${opts.epic}"`,
-  );
-  return {
-    planBefore: snapshotPlan(plan.path) ?? undefined,
-    plansBefore: await snapshotPlans(
-      runtime,
-      runtime.store.plans.filesOnDisk(),
-    ),
-    tasksBefore: await taskSnapshot(runtime.store),
-    session,
-    ...(dropped !== undefined ? { priorSessionDropped: true } : {}),
-  };
-}
-
-/** Every decided consult's session is compacted at its end, `done` included. */
-async function compactDecidedConsult(
-  runtime: KernelRuntime,
-  outcome: StepRecord["outcome"],
-  live: SessionRef | undefined,
-) {
-  if (!live || outcome?.decision === undefined) return {};
-  const compacted = await compactSession(runtime, live);
-  if (!compacted) return {};
-  return {
-    session: compacted.session,
-    ...(compacted.usage ? { compactUsage: compacted.usage } : {}),
-  };
-}
-
 async function runSubarchitectTurn(
   runtime: KernelRuntime,
   opts: EpicConsultOptions,
   plan: PlanFile,
-  session: SessionRef | undefined,
-  priorSessionDropped = false,
 ) {
-  const target = subarchitectTarget(runtime, session);
+  const launch = {
+    step: "subarchitect",
+    iteration: opts.iteration,
+    epic: opts.epic,
+    reason: opts.reason,
+  };
+  const session = await agentSession(
+    runtime,
+    launch,
+    opts.records,
+    (prior) => subarchitectTarget(runtime, prior),
+    planOwnerSelector(undefined, opts.epic),
+  );
+  const direction =
+    opts.pass === "report" &&
+    !freshSession(runtime.configs.process, launch, opts.iteration);
+  const compact = direction || ownerCanReuse(runtime, launch, opts.flow);
   const turn = () =>
     runAgentTurn(runtime, {
-      target,
+      ...session,
       cwd: runtime.paths.goalCheckout,
       meta: {
         iteration: opts.iteration,
@@ -236,10 +202,7 @@ async function runSubarchitectTurn(
       // The goal-level delivery status is the main architect's file, which the
       // epic turn cannot edit: only the epic's own file and plan are checked.
       checks: [{ kind: "epic-delivery", epic: opts.epic }],
-      session,
-      ...(priorSessionDropped ? { priorSessionDropped: true } : {}),
-      settle: (_record, outcome, live) =>
-        compactDecidedConsult(runtime, outcome, live),
+      settle: compact ? compactForReuse(runtime) : undefined,
     });
   return runBoundaryTurn(
     runtime,
@@ -333,18 +296,15 @@ export async function runEpicConsult(
   cancelled?: boolean;
 }> {
   const plan = epicPlan(runtime.store.goalDir, opts.epic);
-  const target = subarchitectTarget(
-    runtime,
-    lastOwnerSession(opts.records, planOwnerSelector(undefined, opts.epic)),
-  );
-  const setup = await prepareConsult(runtime, opts, plan, target);
-  const result = await runSubarchitectTurn(
-    runtime,
-    opts,
-    plan,
-    setup.session,
-    setup.priorSessionDropped === true,
-  );
+  const setup = {
+    planBefore: snapshotPlan(plan.path) ?? undefined,
+    plansBefore: await snapshotPlans(
+      runtime,
+      runtime.store.plans.filesOnDisk(),
+    ),
+    tasksBefore: await taskSnapshot(runtime.store),
+  };
+  const result = await runSubarchitectTurn(runtime, opts, plan);
   await reconcileForeignPlans(
     runtime,
     setup.plansBefore,

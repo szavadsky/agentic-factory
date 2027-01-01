@@ -224,7 +224,8 @@ function registerSignalPolicyPart3(): void {
       const metrics = yaml.parse((await store.readFile("metrics.yaml"))!) as {
         iterations: Array<{ tokens: number; usage: { costUsd: number } }>;
       };
-      expect(metrics.iterations[0]!.tokens).toBe(10);
+      // codereview/deliveryreview compactions (8400 each) plus cancelled turn 10
+      expect(metrics.iterations[0]!.tokens).toBe(16810);
       expect(metrics.iterations[0]!.usage.costUsd).toBeCloseTo(0.01, 10);
     } finally {
       warning.restore();

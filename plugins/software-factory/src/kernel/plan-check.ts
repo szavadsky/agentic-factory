@@ -1,5 +1,6 @@
 import { logger } from "../core/logger.js";
 import { runAgentTurn } from "./agent.js";
+import { agentSession, compactForReuse } from "./agent-session.js";
 import {
   formatCause,
   infraCause,
@@ -34,6 +35,7 @@ import { existingTasks } from "./pm/prompts.js";
 import { restoreTurn, snapshotTurn } from "./pm/reconcile.js";
 import { scriptMeta } from "./record.js";
 import { reportView } from "./report-view.js";
+import { canReuseChecker } from "./session-policy.js";
 import { PLAN_CHECK_STEP } from "./steps.js";
 import { recordPath } from "./store/folder-records.js";
 import { withBoundaryWriter } from "./task-writer.js";
@@ -313,9 +315,22 @@ async function runPlanCheckTurn(
     opts.followUpReviewSlugs && opts.followUpReviewSlugs.length > 0
       ? [...opts.followUpReviewSlugs].sort()
       : undefined;
+  const launch = {
+    step: PLAN_CHECK_STEP,
+    iteration: opts.iteration,
+    epic: opts.epic,
+    origin: opts.origin,
+    dagExhausted: opts.dagExhausted,
+  };
+  const session = await agentSession(runtime, launch, records, (prior) =>
+    boundaryTarget(runtime, PLAN_CHECK_STEP, undefined, prior),
+  );
   const result = await runWithOutageRetry(runtime, () =>
     runAgentTurn(runtime, {
-      target: boundaryTarget(runtime, "plancheck"),
+      ...session,
+      settle: canReuseChecker(runtime.configs.process, launch)
+        ? compactForReuse(runtime)
+        : undefined,
       cwd: runtime.paths.goalCheckout,
       meta: {
         iteration: opts.iteration,

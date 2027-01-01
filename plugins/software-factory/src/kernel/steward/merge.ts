@@ -15,7 +15,7 @@ import type { SessionRef } from "../../harness/types.js";
 import { runAgentTurn } from "../agent.js";
 import { formatCause, makeCause } from "../cause.js";
 import { gateScratchDirs } from "../gate-command.js";
-import { boundaryTarget, compactSession } from "../flow-context.js";
+import { boundaryTarget } from "../flow-context.js";
 import { abortMerge, resolveVars, settleMergeTurn } from "../merge-conflict.js";
 import { classifyTurn, outageStopOf } from "../outage-retry.js";
 import { KERNEL_TURN_STEPS } from "../outcome.js";
@@ -306,7 +306,7 @@ async function finishStewardAttempt(
   };
 }
 
-/** The steward turn's settle hook: merge settle, branch settle, compaction. */
+/** Each candidate has its own checkout; later candidates cannot reuse this turn. */
 function stewardSettle(
   runtime: KernelRuntime,
   task: TaskFile,
@@ -314,7 +314,7 @@ function stewardSettle(
   round: number,
   ensured: EnsuredWorktree,
 ): NonNullable<Parameters<typeof runAgentTurn>[1]["settle"]> {
-  return async (_record, outcome, live) => {
+  return async () => {
     const settled = await settleMergeTurn(
       runtime,
       { iteration, slug: task.slug, round },
@@ -329,14 +329,7 @@ function stewardSettle(
         cause: makeCause("merge-failed", failure),
       };
     }
-    if (!outcome || !live) return settled;
-    const compacted = await compactSession(runtime, live);
-    if (!compacted) return settled;
-    return {
-      ...settled,
-      session: compacted.session,
-      ...(compacted.usage ? { compactUsage: compacted.usage } : {}),
-    };
+    return settled;
   };
 }
 

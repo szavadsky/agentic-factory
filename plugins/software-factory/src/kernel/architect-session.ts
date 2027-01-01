@@ -1,8 +1,11 @@
 import { createHash } from "node:crypto";
 import fs from "node:fs";
 import type { SessionRef } from "../harness/types.js";
+import { lastSessionRecord } from "./agent-session.js";
 import type { TurnTarget } from "./flow-context.js";
 import { resolveResumableRef } from "./sessions.js";
+import { canReuseNextIteration, freshSession } from "./session-policy.js";
+import type { SessionLaunch } from "./session-types.js";
 import { MAIN_ARCHITECT } from "./tasks.js";
 import type {
   ArchitectureFlow,
@@ -84,10 +87,39 @@ export function planOwnerSelector(
   const sharing = architectSessionSteps(flow);
   return owner === MAIN_ARCHITECT
     ? (record) =>
-        record.step === "architect" ||
-        record.step === ARCHITECT_COMPACT_STEP ||
-        sharing.has(record.step)
-    : (record) => record.step === "subarchitect" && record.architect === owner;
+        !record.slug &&
+        (record.step === "architect" ||
+          record.step === ARCHITECT_COMPACT_STEP ||
+          sharing.has(record.step) ||
+          (record.step === "planreturn" &&
+            (record.architect ?? MAIN_ARCHITECT) === owner))
+    : (record) =>
+        !record.slug &&
+        (record.step === "subarchitect" || record.step === "planreturn") &&
+        record.architect === owner;
+}
+
+/** A technical return can reuse the plan owner's session before the next consult. */
+export function ownerCanReuse(
+  runtime: KernelRuntime,
+  launch: SessionLaunch,
+  flow: ArchitectureFlow | undefined,
+): boolean {
+  const process = runtime.configs.process;
+  if (canReuseNextIteration(process, launch)) return true;
+  if (process.architecture.architectReturn !== "on-technical-concerns")
+    return false;
+  const steps = flow?.steps ?? [];
+  const top = steps.findIndex((step) => step.id === "architect");
+  const canReview = steps.some(
+    (step, index) =>
+      step.id === "planreview" ||
+      (!launch.epic && index > top && step.id !== "pm"),
+  );
+  return (
+    canReview &&
+    !freshSession(process, { ...launch, step: "planreturn" }, launch.iteration)
+  );
 }
 
 /** The latest ended agent session matching `select`, for target/resume alignment. */
@@ -95,10 +127,7 @@ export function lastOwnerSession(
   records: readonly StepRecord[],
   select: (record: StepRecord) => boolean,
 ): SessionRef | undefined {
-  return records
-    .filter((r) => select(r) && r.session && r.endedAt)
-    .sort((a, b) => a.seq - b.seq)
-    .at(-1)?.session;
+  return lastSessionRecord(records, select)?.session;
 }
 
 /**

@@ -35,6 +35,8 @@ export interface PlanCheckTurnOptions {
   followUpReviewSlugs?: string[];
   /** Which call site ran this check; only `wave-end` turns that send work back spend a round. */
   origin?: PlanCheckOrigin;
+  /** A pre-consult check may still have dispatchable work. */
+  dagExhausted?: boolean;
 }
 
 /** The result of one plan-checker turn: its verdict, or `not run` when it delivered none. */

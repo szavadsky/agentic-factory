@@ -9,6 +9,15 @@
 # Step ids whose launch folders and prompts may name the kernel records root; others
 # get it withheld. The launch digest scout distils those records.
 recordsGrant: [digest]
+# Each list replaces independently in an overlay. [] restores normal reuse.
+freshSessionWhen:
+  codereview: [{ newIteration: true }]
+  deliveryreview: [{ newIteration: true }]
+  architect: [{ newIteration: true }]
+  subarchitect: [{ newIteration: true }]
+  planreview: [{ newIteration: true }]
+  pm: [{ newIteration: true }]
+  plancheck: [{ dagExhausted: true }]
 # Software project type: the architect prompt renders the software
 # responsibilities fragment on top of the domain-neutral base.
 projectType: software

@@ -6,6 +6,7 @@
  */
 import fs from "node:fs";
 import { logger } from "../core/logger.js";
+import { architectureReason } from "./architect-reason.js";
 import { runEpicConsult, writeEpicPack } from "./boundary-consult.js";
 import type { ConsultFailure, EpicConsult } from "./boundary-types.js";
 import {
@@ -53,6 +54,8 @@ async function consultEpic(
       : {}),
   });
   const consult = await runEpicConsult(runtime, {
+    reason: architectureReason(context),
+    flow: context.flow,
     iteration: context.iteration,
     epic,
     packRel: pack.rel,

@@ -70,8 +70,8 @@ function registerMergeConflictsPart1(): void {
         detail:
           "task: auth: provider.no-route Model unavailable: local-host/missing-free",
       });
-      // Implement, QA and review compacted; the infra-stopped steward turn did not.
-      expect(harness.compactions).toHaveLength(3);
+      // Only implement and QA have a possible later turn.
+      expect(harness.compactions).toHaveLength(2);
     } finally {
       cleanupFlowRepo(repo);
     }
@@ -113,8 +113,8 @@ function registerMergeConflictsPart2(): void {
       expect((await runDispatch(runtime, { iteration: 1 })).reason).toBe(
         "boundary",
       );
-      // Implement, QA and review compacted; the refused steward turn did not.
-      expect(harness.compactions).toHaveLength(3);
+      // Only implement and QA have a possible later turn.
+      expect(harness.compactions).toHaveLength(2);
       const records = await runtime.store.listRecords();
       expect(
         records.some((r) => r.step === "steward" && r.slug === "task"),

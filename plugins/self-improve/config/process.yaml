@@ -3,6 +3,9 @@
 # Only assessment (also the pack preparer) and digest need the records root.
 recordsGrant: [assess, digest]
 projectType: software
+freshSessionWhen:
+  statusreview: [{ newIteration: true }]
+  codebasereview: [{ newIteration: true }]
 architecture:
   flows:
     - when: [initial]

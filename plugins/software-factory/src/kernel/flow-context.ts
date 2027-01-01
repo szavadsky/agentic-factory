@@ -28,6 +28,7 @@ export {
   checksDue,
   findStep,
   flowOf,
+  followUpAllowsReuse,
   isFixTurn,
   isRelaunchStep,
   isTrivialImplementTurn,

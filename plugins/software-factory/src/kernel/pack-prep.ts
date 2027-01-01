@@ -1,4 +1,5 @@
 import { runAgentTurn } from "./agent.js";
+import { agentSession, compactForReuse } from "./agent-session.js";
 import { contextPackRelPath } from "./context-pack.js";
 import type { PackSection } from "./context-pack/types.js";
 import { boundaryTarget } from "./flow-context.js";
@@ -8,7 +9,8 @@ import { outcomeExampleVar } from "./outcome-example.js";
 import { outcomeSchemaPathForGoal } from "./outcome-schemas.js";
 import { packPreparerOutcomeSchema } from "./pack-prep-outcome.js";
 import type { PackPreparerReport } from "./pack-prep-types.js";
-import type { KernelRuntime, Outcome } from "./types.js";
+import { canReuseNextIteration } from "./session-policy.js";
+import type { ArchitectReason, KernelRuntime, Outcome } from "./types.js";
 
 /** Agent step of the pack-preparer boundary turn; slug-less, outside task turn counts. */
 export const PACK_PREP_STEP = "packprep";
@@ -77,16 +79,36 @@ function evaluatePreparerResult(
   return { failure: `turn declared ${outcome.status}: ${outcome.summary}` };
 }
 
+interface PackOptions {
+  iteration: number;
+  dataRel: string;
+  packRel?: string;
+  reason?: ArchitectReason;
+}
+
 async function runPreparerAlias(
   runtime: KernelRuntime,
-  opts: { iteration: number; dataRel: string; packRel?: string },
+  opts: PackOptions,
   alias: string,
   round: number,
 ): Promise<PackPreparerReport> {
-  const target = boundaryTarget(runtime, PACK_PREP_STEP, alias);
+  const launch = {
+    step: PACK_PREP_STEP,
+    iteration: opts.iteration,
+    reason: opts.reason,
+  };
+  const session = await agentSession(
+    runtime,
+    launch,
+    round === 1 ? await runtime.store.listRecords() : [],
+    (prior) => boundaryTarget(runtime, PACK_PREP_STEP, alias, prior),
+  );
   const result = await runWithOutageRetry(runtime, () =>
     runAgentTurn(runtime, {
-      target,
+      ...session,
+      settle: canReuseNextIteration(runtime.configs.process, launch)
+        ? compactForReuse(runtime)
+        : undefined,
       cwd: runtime.paths.goalCheckout,
       meta: { iteration: opts.iteration, step: PACK_PREP_STEP, round },
       vars: {
@@ -126,7 +148,7 @@ async function runPreparerAlias(
  */
 export async function runPackPreparer(
   runtime: KernelRuntime,
-  opts: { iteration: number; dataRel: string; packRel?: string },
+  opts: PackOptions,
 ): Promise<PackPreparerReport> {
   const rootTarget = boundaryTarget(runtime, PACK_PREP_STEP);
   const aliases = packPreparerAliases(runtime, rootTarget.alias);

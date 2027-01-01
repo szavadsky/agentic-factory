@@ -28,6 +28,7 @@ import { sessionsConfigSchema } from "./sessions-schema.js";
 import { projectTypeSchema } from "../project-types.js";
 import { slowFastModeSchema } from "../slow-fast-mode.js";
 import { semaphoreDeclarationsSchema } from "./semaphore-schema.js";
+import { freshSessionWhenSchema } from "../session-policy.js";
 
 /** Process layer: package default deep-merged with an optional repo override. */
 const processObjectSchema = z
@@ -40,6 +41,7 @@ const processObjectSchema = z
     semaphores: semaphoreDeclarationsSchema,
     /** Step ids whose launch folders and prompts may name the kernel records root; others get it withheld. */
     recordsGrant: z.array(z.string().min(1)).default([]),
+    freshSessionWhen: freshSessionWhenSchema.optional(),
     boundary: boundarySchema,
     /** The goal-start step sequence: the branch first, the classifier, then extra steps. */
     ingestion: ingestionSchema.default(DEFAULT_INGESTION_STEPS),

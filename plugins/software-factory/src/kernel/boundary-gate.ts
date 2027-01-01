@@ -135,29 +135,10 @@ function dependencyResolver(context: ConsultContext) {
   };
 }
 
-/**
- * The gate's one decision over the boundary's prepared context and the
- * checker's routing signal.
- */
-export async function boundaryGate(
-  context: ConsultContext,
-  opts: { checkerRouted: boolean },
-): Promise<GateDecision> {
-  const { runtime, state, opts: boundaryOpts } = context;
-  if (boundaryOpts.relaunch) return consult("relaunch");
-  if ((boundaryOpts.drainedEpics?.length ?? 0) > 0)
-    return consult("drained epic escalation");
-  if (context.steers.some((steer) => steer.urgent))
-    return consult("urgent steer");
-  if (opts.checkerRouted)
-    return consult("the plan checker routed to the architect");
-  if (!(await runtime.store.plans.exists())) return consult("no plan exists");
-  if (context.forArchitect.length > 0 || context.forEpicArchitect.size > 0)
-    return consult("a pending steer awaits the architect");
-
+async function readyWork(context: ConsultContext) {
+  const { runtime, state } = context;
   const holds = await readGateHolds(context);
-  if (holds === undefined)
-    return consult("holds unreadable; consult not skipped");
+  if (holds === undefined) return undefined;
   const pendingSteerIds = new Set(
     (await scanInbox(runtime.store, { settleMs: 0 })).map((steer) => steer.id),
   );
@@ -210,6 +191,36 @@ export async function boundaryGate(
       )
     );
   });
+  return { readyDispatchable, open, dependencies, taskFiles };
+}
+
+export async function dagExhausted(context: ConsultContext): Promise<boolean> {
+  return (await readyWork(context))?.readyDispatchable.length === 0;
+}
+
+/**
+ * The gate's one decision over the boundary's prepared context and the
+ * checker's routing signal.
+ */
+export async function boundaryGate(
+  context: ConsultContext,
+  opts: { checkerRouted: boolean },
+): Promise<GateDecision> {
+  const { runtime, opts: boundaryOpts } = context;
+  if (boundaryOpts.relaunch) return consult("relaunch");
+  if ((boundaryOpts.drainedEpics?.length ?? 0) > 0)
+    return consult("drained epic escalation");
+  if (context.steers.some((steer) => steer.urgent))
+    return consult("urgent steer");
+  if (opts.checkerRouted)
+    return consult("the plan checker routed to the architect");
+  if (!(await runtime.store.plans.exists())) return consult("no plan exists");
+  if (context.forArchitect.length > 0 || context.forEpicArchitect.size > 0)
+    return consult("a pending steer awaits the architect");
+
+  const work = await readyWork(context);
+  if (!work) return consult("holds unreadable; consult not skipped");
+  const { readyDispatchable, open, dependencies, taskFiles } = work;
   if (readyDispatchable.length === 0)
     return consult("no dispatchable ready plan work remains");
 
