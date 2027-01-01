@@ -14,7 +14,8 @@ import {
   type InfraReport,
   type PackGate,
 } from "./infra-types.js";
-import { gateWalls } from "./gate-walls.js";
+import { gateTimings } from "./gate-walls.js";
+import { formatHostSlowdown } from "./gate-timing.js";
 import type { GateConfig, KernelRuntime, StepRecord } from "./types.js";
 
 /** Goal-relative path of the infra turn's output. */
@@ -148,7 +149,7 @@ export function missingGateCause(runtime: KernelRuntime): string | undefined {
 
 /**
  * The configured and discovered gates with the observed status merged in and,
- * from `records`, each gate's last recorded wall.
+ * from `records`, each gate's last recorded timings.
  */
 export function packGates(
   goalDir: string,
@@ -164,15 +165,23 @@ export function packGates(
     source === "configured"
       ? configured
       : discoveredGates(report ?? { gates: [] });
-  const walls = gateWalls(records);
+  const timings = gateTimings(records);
   return gates.map((gate) => {
     const status = observed.get(gate.id);
-    const wallMs = walls.get(gate.id);
+    const timing = timings.get(gate.id);
     return {
       id: gate.id,
       command: gate.command,
       source,
-      ...(wallMs !== undefined ? { wallMs } : {}),
+      ...(timing
+        ? {
+            wallMs: timing.wallMs,
+            waitMs: timing.waitMs,
+            ...(timing.hostSlowdown !== undefined
+              ? { hostSlowdown: timing.hostSlowdown }
+              : {}),
+          }
+        : {}),
       tier: gate.tier ?? "fast",
       ...(status
         ? {
@@ -217,7 +226,7 @@ export function gateCommandsText(
 
 /**
  * The pack's `## Infra` section: the config pointer when given, setup, then
- * each resolved gate with the status facts the infra turn observed and its wall.
+ * each resolved gate with the status facts the infra turn observed and its timings.
  */
 export function renderInfraSection(
   setup: readonly string[],
@@ -231,10 +240,11 @@ export function renderInfraSection(
   ];
   for (const gate of gates) {
     const facts = statusFacts(gate);
+    const { wallMs, waitMs, hostSlowdown } = gate;
     lines.push(
       `- gate ${gate.id}: ${facts.join(", ")}${
-        gate.wallMs !== undefined
-          ? ` — wall ${(gate.wallMs / 1000).toFixed(1)}s`
+        wallMs !== undefined
+          ? ` — wall ${(wallMs / 1000).toFixed(1)}s run, wait ${((waitMs ?? 0) / 1000).toFixed(1)}s, host ${formatHostSlowdown(hostSlowdown)}`
           : ""
       }`,
     );

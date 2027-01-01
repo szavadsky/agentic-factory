@@ -13,11 +13,17 @@ import {
   outcomeExampleVar,
 } from "../src/kernel/outcome-example.js";
 import { validateExpectation } from "../src/kernel/outcome-expectation.js";
+import {
+  implementOutput,
+  type OutputKind,
+  outputKindForName,
+  qaOutput,
+  reviewOutput,
+} from "../src/kernel/output-kind.js";
 import { packPreparerOutcomeSchema } from "../src/kernel/pack-prep-outcome.js";
 import { validatePlanCheck } from "../src/kernel/plan-check.js";
 import { dryRunPrompts } from "../src/kernel/prompt-dry-run.js";
 import { renderSkeleton } from "../src/kernel/prompt-schema.js";
-import { qaOutcomeSchema } from "../src/kernel/qa.js";
 import { parseTaskFile, taskFrontmatterSchema } from "../src/kernel/tasks.js";
 import {
   concernSchema,
@@ -52,13 +58,15 @@ function skeletonShape(skeleton: string, key: string): string {
   return shape;
 }
 
-/** A role prompt and the expectation its step enforces. */
-const ROLE_EXPECTATIONS: [string, OutcomeExpectation][] = [
+type ExampleOutput = OutcomeExpectation | OutputKind;
+
+/** A role prompt and the output kind or legacy expectation its step enforces. */
+const ROLE_OUTPUTS: [string, ExampleOutput][] = [
   ["architect", "architect"],
   ["subarchitect", "architect"],
-  ["implementer", "any"],
-  ["reviewer", "review"],
-  ["qa", "qa"],
+  ["implementer", implementOutput],
+  ["reviewer", reviewOutput],
+  ["qa", qaOutput],
   ["pm", "any"],
   ["plan-checker", "any"],
   ["review-architect", "any"],
@@ -74,36 +82,28 @@ const ROLE_EXPECTATIONS: [string, OutcomeExpectation][] = [
   ["unfinished-turn", "any"],
 ];
 
-function schemaFor(expectation: OutcomeExpectation) {
-  return expectation === "qa" ? qaOutcomeSchema : outcomeSchema;
-}
-
-function qaReport(outcome: unknown): { verdict: string; findings: string[] } {
-  const report = (outcome as { qa?: { verdict: string; findings: string[] } })
-    .qa;
-  if (!report) throw new Error("outcome carries no qa report");
-  return report;
+function schemaFor(output: ExampleOutput) {
+  return typeof output === "string" ? outcomeSchema : output.schema;
 }
 
 function promptsOutcomeExamplesValidity() {
   it("renders two examples that parse and pass the step's expectation", () => {
-    for (const [prompt, expectation] of ROLE_EXPECTATIONS) {
-      const schema = schemaFor(expectation);
+    for (const [prompt, output] of ROLE_OUTPUTS) {
+      const schema = schemaFor(output);
       // An empty list, so the example needs no ingested id.
       expect(
-        outcomeExamples(prompt, expectation).primary.debtClosed,
+        outcomeExamples(prompt, output, schema).primary.debtClosed,
         prompt,
       ).toEqual([]);
-      const blocks = outcomeBlocks(
-        outcomeExampleVar(prompt, expectation, schema),
-      );
+      const blocks = outcomeBlocks(outcomeExampleVar(prompt, output, schema));
       expect(blocks, prompt).toHaveLength(1);
       for (const [index, block] of blocks.entries()) {
         const parsed = parseOutcome(block, schema);
-        expect(
-          validateExpectation(parsed, expectation),
-          `${prompt} example ${index}`,
-        ).toEqual([]);
+        const findings =
+          typeof output === "string"
+            ? validateExpectation(parsed, output)
+            : output.check(parsed);
+        expect(findings, `${prompt} example ${index}`).toEqual([]);
       }
     }
   });
@@ -115,10 +115,10 @@ function promptsOutcomeExamplesCoverage() {
       (f) => !/^(forward|upscope|resolveCicdConcern)$/.test(f),
     );
     const rendered = new Set(
-      ROLE_EXPECTATIONS.flatMap(([p, e]) => {
+      ROLE_OUTPUTS.flatMap(([p, o]) => {
         const extra =
           p === "implementer" ? ["cicdConcern", "changeSummary"] : [];
-        return Object.keys(outcomeExamples(p, e, undefined, extra).primary);
+        return Object.keys(outcomeExamples(p, o, schemaFor(o), extra).primary);
       }),
     );
     expect(written.filter((field) => !rendered.has(field))).toEqual([]);
@@ -127,7 +127,11 @@ function promptsOutcomeExamplesCoverage() {
 
 function promptsOutcomeExamplesAlternatives() {
   it("offers the other verdict or decision as the alternative", () => {
-    const review = outcomeExamples("reviewer", "review");
+    const review = outcomeExamples(
+      "reviewer",
+      reviewOutput,
+      reviewOutput.schema,
+    );
     expect(review.primary.verdict).toBe("approve");
     expect(review.alternative.verdict).toBe("changes");
 
@@ -135,15 +139,17 @@ function promptsOutcomeExamplesAlternatives() {
     expect(architect.primary.decision).toBe("continue");
     expect(architect.alternative.decision).toBe("done");
 
-    const qa = outcomeExamples("qa", "qa", qaOutcomeSchema);
-    expect(qaReport(qa.primary).verdict).toBe("accept");
-    expect(qaReport(qa.primary).findings).toEqual([]);
-    expect(qaReport(qa.alternative).verdict).toBe("changes");
-    expect(qaReport(qa.alternative).findings.length).toBeGreaterThan(0);
+    const qa = outcomeExamples("qa", qaOutput, qaOutput.schema);
+    expect(qaOutput.qaReport(qa.primary)?.verdict).toBe("accept");
+    expect(qaOutput.qaReport(qa.primary)?.findings).toEqual([]);
+    expect(qaOutput.qaReport(qa.alternative)?.verdict).toBe("changes");
+    expect(qaOutput.qaReport(qa.alternative)?.findings.length).toBeGreaterThan(
+      0,
+    );
   });
 
   it("keeps the same outcome as the fenced-block alternative when the step gates nothing", () => {
-    const any = outcomeExamples("implementer", "any");
+    const any = outcomeExamples("implementer", implementOutput);
     expect(any.alternative).toEqual(any.primary);
   });
 }
@@ -151,21 +157,27 @@ function promptsOutcomeExamplesAlternatives() {
 /** [prompt, expectation, fields its example carries, fields it must not, opt-ins] */
 const NARROWING: [
   string,
-  OutcomeExpectation,
+  ExampleOutput,
   string[],
   string[],
   { schema?: Parameters<typeof outcomeExamples>[2]; extra?: string[] }?,
 ][] = [
   [
     "implementer",
-    "any",
+    implementOutput,
     ["replies", "debtClosed", "steerAnswers"],
     ["verdict", "decision", "steerRoutes"],
   ],
-  ["implementer", "any", ["cicdConcern"], [], { extra: ["cicdConcern"] }],
+  [
+    "implementer",
+    implementOutput,
+    ["cicdConcern"],
+    [],
+    { extra: ["cicdConcern"] },
+  ],
   [
     "reviewer",
-    "review",
+    reviewOutput,
     ["verdict", "ending"],
     ["upscope", "decision", "planCheck"],
   ],
@@ -175,7 +187,7 @@ const NARROWING: [
     ["decision", "planReviewMarks", "debtClosed", "steerAnswers"],
     ["intentStatus", "verdict"],
   ],
-  ["qa", "qa", ["qa"], ["decision", "replies"], { schema: qaOutcomeSchema }],
+  ["qa", qaOutput, ["qa"], ["decision", "replies"]],
   // The plan check itself belongs to the checker, not the PM's routing turn.
   [
     "pm",
@@ -203,11 +215,11 @@ const NARROWING: [
 
 function promptsOutcomeExamplesNarrowing() {
   it("narrows each example to the fields its step delivers", () => {
-    for (const [prompt, expectation, has, lacks, options] of NARROWING) {
+    for (const [prompt, output, has, lacks, options] of NARROWING) {
       const example = outcomeExamples(
         prompt,
-        expectation,
-        options?.schema,
+        output,
+        options?.schema ?? schemaFor(output),
         options?.extra,
       ).primary;
       for (const field of has) expect(example, prompt).toHaveProperty(field);
@@ -234,15 +246,22 @@ function promptsOutcomeExamplesNested() {
       ["planReviewMarks", planReviewMarkSchema],
     ];
     for (const [field, schema] of nested) {
-      const matches = ROLE_EXPECTATIONS.flatMap(([p, exp]) => {
-        const o = outcomeExamples(p, exp).primary as Record<string, unknown>;
+      const matches = ROLE_OUTPUTS.flatMap(([p, exp]) => {
+        const o = outcomeExamples(p, exp, schemaFor(exp)).primary as Record<
+          string,
+          unknown
+        >;
         return field in o ? [[p, exp, o[field]] as const] : [];
       });
       expect(matches.length, `${field} has no example`).toBeGreaterThan(0);
       for (const [prompt, exp, value] of matches) {
         const text = yaml.stringify(value, { lineWidth: 0 });
         for (const key of Object.keys(schema.shape)) {
-          if (key === "dismiss" && field === "concerns" && exp !== "review")
+          if (
+            key === "dismiss" &&
+            field === "concerns" &&
+            !(typeof exp === "object" && exp.offersDismiss)
+          )
             expect(text).not.toContain(key);
           // `epics` is valid only at a depth-2 top PM, so the prompt's
           // `epics_attributable` paragraph documents it, not the shared example.
@@ -305,13 +324,15 @@ function promptsOutcomeExamplesPart2() {
     for (const [name, prompt, step] of asks) {
       const text = renders.get(name);
       expect(text, `dry-run has no render for ${name}`).toBeDefined();
-      const { expectation, schema, extraFields } = processStepOutcomeContract(
-        step,
-        configs.process,
-      );
+      const { output, expectation, schema, extraFields } =
+        processStepOutcomeContract(step, configs.process);
+      const exampleOutput =
+        output !== undefined
+          ? outputKindForName(output, schema)
+          : (expectation ?? "any");
       // The dry-run renders the same generated example, not a hand copy.
       expect(text).toContain(
-        outcomeExampleVar(prompt, expectation, schema, extraFields),
+        outcomeExampleVar(prompt, exampleOutput, schema, extraFields),
       );
       const blocks = outcomeBlocks(text!);
       expect(blocks, `${name} examples`).toHaveLength(1);
@@ -410,30 +431,21 @@ describe("prompts: schema skeletons", () => {
 });
 
 /** Prompts whose examples together carry every prose leaf in the schemas. */
-const CASES: [
-  prompt: string,
-  expectation: OutcomeExpectation,
-  extra: string[],
-][] = [
-  ["implementer", "any", ["changeSummary"]],
-  ["reviewer", "review", ["changeSummary"]],
+const CASES: [prompt: string, output: ExampleOutput, extra: string[]][] = [
+  ["implementer", implementOutput, ["changeSummary"]],
+  ["reviewer", reviewOutput, ["changeSummary"]],
   ["architect", "architect", []],
   ["pm", "any", []],
   ["plan-checker", "any", []],
   ["review-architect", "any", []],
-  ["qa", "qa", []],
+  ["qa", qaOutput, []],
   ["pack-preparer", "any", []],
 ];
 
 describe("prompts: outcome example scalars", () => {
   it("renders prose fields as block scalars so a colon cannot nest them", () => {
-    const text = CASES.map(([prompt, expectation, extra]) =>
-      outcomeExampleVar(
-        prompt,
-        expectation,
-        expectation === "qa" ? qaOutcomeSchema : undefined,
-        extra,
-      ),
+    const text = CASES.map(([prompt, output, extra]) =>
+      outcomeExampleVar(prompt, output, schemaFor(output), extra),
     ).join("\n");
     for (const field of [
       "answer",

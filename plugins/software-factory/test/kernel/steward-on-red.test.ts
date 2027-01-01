@@ -351,6 +351,8 @@ function redMergeChecks(gate: CheckResult, seq = 6) {
 /** The goal head's gate verdict: the record that judged its tree, and its red. */
 function headJudgement(gate: CheckResult | undefined): GoalHeadJudgement {
   return {
+    head: "goal-head",
+    heads: ["goal-head"],
     record: script(9, {
       step: "goal-head",
       checks: gate ? [gate] : [check("check", true)],
@@ -358,7 +360,6 @@ function headJudgement(gate: CheckResult | undefined): GoalHeadJudgement {
     red: gate ? [gate] : [],
   };
 }
-
 function candidatesFor(
   records: StepRecord[],
   goalHead: GoalHeadJudgement | undefined,

@@ -1,29 +1,45 @@
-@layer pico, legacy;
-@import "../../../vendor/pico.min.css" layer(pico);
 @import "@xyflow/react/dist/style.css";
 
-:root {
-  --good: #147a4b;
-  --warn: #9a6200;
-  --bad: #b3261e;
-  --info: #0b6e99;
-  --chip: var(--pico-code-background-color);
+html,
+body {
+  margin: 0;
+  padding: 0;
+}
+
+body {
+  font-family:
+    system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  background: #f5f7fa;
+  color: rgba(0, 0, 0, 0.88);
+}
+
+a {
+  color: #1668dc;
+  text-decoration: none;
+}
+
+a:hover {
+  text-decoration: underline;
 }
 
 @media (prefers-color-scheme: dark) {
-  :root:not([data-theme="light"]) {
-    --good: #4cc38a;
-    --warn: #e3b341;
-    --bad: #ff7b72;
-    --info: #63c5ea;
+  html:not([data-theme="light"]) body {
+    background: #0d1117;
+    color: rgba(255, 255, 255, 0.85);
+  }
+
+  html:not([data-theme="light"]) a {
+    color: #5ea8ff;
   }
 }
 
-:root[data-theme="dark"] {
-  --good: #4cc38a;
-  --warn: #e3b341;
-  --bad: #ff7b72;
-  --info: #63c5ea;
+html[data-theme="dark"] body {
+  background: #0d1117;
+  color: rgba(255, 255, 255, 0.85);
+}
+
+html[data-theme="dark"] a {
+  color: #5ea8ff;
 }
 
 .antd-shell {
@@ -58,17 +74,6 @@
   padding: 12px 20px 24px;
 }
 
-/* Keep bare shell/layout rules clean alongside Ant Design until legacy pages migrate. */
-.antd-shell-header,
-.antd-shell-content,
-.antd-shell-footer {
-  max-width: none;
-}
-
-.antd-shell-header nav {
-  display: block;
-}
-
 .antd-shell .ant-menu a {
   text-decoration: none;
   color: inherit;
@@ -79,86 +84,9 @@
   outline: none;
 }
 
-/* Pico declares properties (height, [role=button] fill/border, button margin-bottom) that Ant Design leaves to defaults. */
-.antd-shell button.ant-btn {
-  margin-bottom: 0;
-  width: auto;
-}
-
-.antd-shell .ant-input-affix-wrapper > input.ant-input,
-.antd-shell .ant-input-search > input.ant-input {
-  height: auto;
-  min-height: 0;
-  margin-bottom: 0;
-  padding: 0;
-  border: 0;
-  border-radius: 0;
-  background: transparent;
-  box-shadow: none;
-}
-
-.antd-shell button.ant-input-clear-icon {
-  background: transparent;
-  border: 0;
-  box-shadow: none;
-  padding: 0;
-  margin: 0;
-  width: auto;
-  height: auto;
-  line-height: 1;
-}
-
-.antd-shell .ant-table-filter-trigger {
-  background: transparent;
-  border: 0;
-  box-shadow: none;
-  padding: 0 4px;
-  margin: 0;
-}
-
-.antd-shell .ant-table-filter-trigger:not(.active) {
-  color: inherit;
-}
-
-.antd-shell .ant-table-cell code {
-  margin: 0;
-}
-
 .antd-shell .ant-table-tbody-virtual-holder:focus-visible {
-  outline: 2px solid var(--info);
+  outline: 2px solid currentColor;
   outline-offset: -2px;
-}
-
-.antd-shell button.ant-tabs-tab-btn,
-.antd-shell button.ant-switch,
-.antd-shell button.ant-drawer-close {
-  margin-bottom: 0;
-  width: auto;
-}
-
-.antd-shell button.ant-tabs-tab-btn,
-.antd-shell button.ant-drawer-close {
-  background: transparent;
-  border: 0;
-  box-shadow: none;
-  padding: 0;
-}
-
-.antd-shell button.ant-switch {
-  min-width: 44px;
-  padding: 0;
-  border: 0;
-}
-
-.antd-shell .ant-collapse-header {
-  background: transparent;
-  border: 0;
-  border-radius: 0;
-  box-shadow: none;
-  color: inherit;
-  font-size: inherit;
-  font-weight: inherit;
-  text-align: left;
 }
 
 .antd-pre-block {
@@ -169,474 +97,39 @@
   font-size: 0.78rem;
   margin: 0.35rem 0 0;
   padding: 0.5rem 0.65rem;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
 }
 
 .antd-concern-item {
-  border-left: 3px solid var(--info);
+  border-left: 3px solid color-mix(in srgb, currentColor 30%, transparent);
   padding-left: 0.6rem;
 }
 
-@layer legacy {
-  .shell {
-    max-width: 1360px;
-    margin: 0 auto;
-    padding: 1rem 1.25rem 2rem;
-  }
-
-  .top-bar {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: flex-end;
-    justify-content: space-between;
-    gap: 1rem;
-    padding-bottom: 0.75rem;
-    border-bottom: 1px solid var(--pico-muted-border-color);
-  }
-
-  .eyebrow {
-    margin: 0;
-    color: var(--pico-muted-color);
-    font-size: 0.7rem;
-    font-weight: 650;
-    letter-spacing: 0.12em;
-    text-transform: uppercase;
-  }
-
-  .top-title h1 {
-    margin: 0.1rem 0;
-    font-size: 1.7rem;
-  }
-
-  .meta,
-  .badges {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 0.4rem;
-    margin: 0.25rem 0;
-  }
-
-  .nav {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 0.25rem;
-  }
-
-  .nav-link {
-    padding: 0.3rem 0.6rem;
-    border-radius: 6px;
-    font-size: 0.9rem;
-    text-decoration: none;
-  }
-
-  .nav-link.active {
-    background: color-mix(in srgb, var(--pico-primary) 15%, transparent);
-    font-weight: 600;
-  }
-
-  .content {
-    padding-top: 1rem;
-  }
-
-  .page-stack {
-    display: flex;
-    flex-direction: column;
-    gap: 1rem;
-  }
-
-  .panel {
-    background: var(--pico-card-background-color);
-    border: 1px solid var(--pico-muted-border-color);
-    border-radius: var(--pico-border-radius);
-    box-shadow: var(--pico-card-box-shadow);
-    padding: 1rem 1.1rem;
-  }
-
-  .panel-head {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    justify-content: space-between;
-    gap: 0.5rem;
-    margin-bottom: 0.5rem;
-  }
-
-  .panel-head h2 {
-    margin: 0;
-    font-size: 1.15rem;
-  }
-
-  .panel-actions {
-    display: flex;
-    gap: 0.5rem;
-    align-items: center;
-  }
-
-  .count {
-    display: inline-block;
-    margin-left: 0.4rem;
-    padding: 0 0.45rem;
-    border-radius: 999px;
-    background: var(--chip);
-    color: var(--pico-muted-color);
-    font-size: 0.75rem;
-    font-weight: 600;
-  }
-
-  .cards-grid {
-    display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
-    gap: 0.75rem;
-  }
-
-  .stat-card {
-    padding: 0.75rem 0.9rem;
-  }
-
-  .stat-label {
-    display: block;
-    color: var(--pico-muted-color);
-    font-size: 0.68rem;
-    font-weight: 650;
-    letter-spacing: 0.09em;
-    text-transform: uppercase;
-  }
-
-  .stat-value {
-    display: block;
-    margin: 0.2rem 0;
-    font-size: 1.35rem;
-    line-height: 1.2;
-  }
-
-  .stat-card p {
-    margin: 0;
-    font-size: 0.8rem;
-  }
-
-  .two-col {
-    display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(340px, 1fr));
-    gap: 1rem;
-  }
-
-  .badge {
-    display: inline-flex;
-    align-items: center;
-    padding: 0.08rem 0.45rem;
-    border-radius: 999px;
-    color: var(--tone, var(--pico-muted-color));
-    background: color-mix(
-      in srgb,
-      var(--tone, var(--pico-muted-color)) 14%,
-      transparent
-    );
-    border: 1px solid
-      color-mix(in srgb, var(--tone, var(--pico-muted-color)) 32%, transparent);
-    font-size: 0.68rem;
-    font-weight: 700;
-    letter-spacing: 0.03em;
-    text-transform: uppercase;
-    white-space: nowrap;
-  }
-
-  .badge-pending,
-  .badge-ready,
-  .badge-running,
-  .badge-open,
-  .badge-waiting,
-  .badge-planned,
-  .badge-routed,
-  .badge-tbd,
-  .badge-debt,
-  .badge-risk,
-  .badge-architect,
-  .badge-owner,
-  .badge-upscope,
-  .badge-uncertainty,
-  .badge-warn,
-  .badge-inreview {
-    --tone: var(--warn);
-  }
-
-  .badge-merged,
-  .badge-finished,
-  .badge-done,
-  .badge-satisfied,
-  .badge-answered,
-  .badge-fyi,
-  .badge-approve {
-    --tone: var(--good);
-  }
-
-  .badge-parked,
-  .badge-cancelled,
-  .badge-failed,
-  .badge-blocked,
-  .badge-reject,
-  .badge-changes {
-    --tone: var(--bad);
-  }
-
-  .badge-info,
-  .badge-routed,
-  .badge-processed,
-  .badge-epic,
-  .badge-choice,
-  .badge-architect {
-    --tone: var(--info);
-  }
-
-  a.badge {
-    text-decoration: none;
-  }
-
-  .search-box {
-    margin: 0.5rem 0;
-  }
-
-  .search-label {
-    display: flex;
-    flex-direction: column;
-    gap: 0.2rem;
-    font-size: 0.8rem;
-    color: var(--pico-muted-color);
-  }
-
-  .search-label input {
-    margin: 0;
-  }
-
-  .search-help {
-    margin: 0.2rem 0 0;
-    color: var(--pico-muted-color);
-    font-size: 0.72rem;
-  }
-
-  .inline-error {
-    color: var(--bad);
-    font-size: 0.82rem;
-  }
-
-  .notice.error {
-    padding: 0.5rem 0.75rem;
-    border: 1px solid var(--bad);
-    border-radius: 6px;
-    color: var(--bad);
-  }
-
-  .empty {
-    color: var(--pico-muted-color);
-    font-style: italic;
-  }
-
-  .muted {
-    color: var(--pico-muted-color);
-  }
-
-  .lead {
-    font-size: 1rem;
-    line-height: 1.5;
-    white-space: pre-line;
-  }
-
-  .table-wrap {
-    overflow-x: auto;
-  }
-
-  table {
-    width: 100%;
-    border-collapse: collapse;
-    font-size: 0.85rem;
-  }
-
-  th,
-  td {
-    padding: 0.45rem 0.55rem;
-    border-bottom: 1px solid var(--pico-muted-border-color);
-    vertical-align: top;
-    text-align: left;
-  }
-
-  th {
-    color: var(--pico-muted-color);
-    font-size: 0.68rem;
-    text-transform: uppercase;
-    letter-spacing: 0.06em;
-    white-space: nowrap;
-  }
-
-  .slug {
-    display: block;
-    font-size: 0.75rem;
-    color: var(--pico-muted-color);
-  }
-
-  .chip-list {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 0.35rem;
-    padding: 0;
-    margin: 0.35rem 0;
-    list-style: none;
-  }
-
-  .graph-box {
-    display: flex;
-    flex-direction: column;
-    height: 620px;
-    border: 1px solid var(--pico-muted-border-color);
-    border-radius: 8px;
-    overflow: hidden;
-  }
-
-  .graph-box .graph-caption {
-    display: block;
-    padding: 4px 8px;
-    font-size: 0.85rem;
-  }
-
-  .graph-box .react-flow {
-    flex: 1;
-    min-height: 0;
-  }
-
-  .record-card {
-    border: 1px solid var(--pico-muted-border-color);
-    border-radius: 8px;
-    padding: 0.75rem 0.85rem;
-    background: color-mix(
-      in srgb,
-      var(--pico-card-background-color) 88%,
-      var(--pico-muted-border-color)
-    );
-  }
-
-  .record-card.live {
-    border-color: var(--warn);
-  }
-
-  .record-head {
-    display: flex;
-    flex-wrap: wrap;
-    justify-content: space-between;
-    gap: 0.5rem;
-    align-items: center;
-  }
-
-  .record-links {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 0.5rem;
-    font-size: 0.8rem;
-  }
-
-  .record-meta,
-  .record-stats {
-    margin: 0.3rem 0;
-    font-size: 0.78rem;
-  }
-
-  .outcome {
-    margin-top: 0.4rem;
-  }
-
-  .outcome-head {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 0.35rem;
-    align-items: center;
-    margin-bottom: 0.3rem;
-  }
-
-  .markdown {
-    font-size: 0.9rem;
-  }
-
-  .markdown pre {
-    white-space: pre-wrap;
-    word-break: break-word;
-  }
-
-  .json-details pre {
-    max-height: 360px;
-    overflow: auto;
-    font-size: 0.75rem;
-  }
-
-  .kv {
-    margin: 0.3rem 0;
-  }
-
-  .kv-row {
-    display: grid;
-    grid-template-columns: minmax(130px, 220px) 1fr;
-    gap: 0.5rem;
-    padding: 0.15rem 0;
-    border-bottom: 1px dashed var(--pico-muted-border-color);
-    font-size: 0.8rem;
-  }
-
-  .kv-row dt {
-    color: var(--pico-muted-color);
-    overflow-wrap: anywhere;
-  }
-
-  .kv-row dd {
-    margin: 0;
-    overflow-wrap: anywhere;
-  }
-
-  .kv-list {
-    margin: 0;
-    padding-left: 1rem;
-  }
-
-  .turn-list {
-    list-style: none;
-    padding: 0;
-  }
-
-  .turn-row {
-    border-bottom: 1px solid var(--pico-muted-border-color);
-    padding: 0.4rem 0;
-  }
-
-  .chart-wrap {
-    position: relative;
-    height: 220px;
-    max-width: 380px;
-    margin: 0.5rem auto;
-  }
-
-  .iteration-list {
-    display: flex;
-    flex-direction: column;
-    gap: 0.75rem;
-  }
-
-  .iteration-card {
-    border: 1px solid var(--pico-muted-border-color);
-    border-radius: 8px;
-    padding: 0.75rem 0.85rem;
-  }
-
-  .table-section {
-    margin-bottom: 0.75rem;
-  }
-
-  .footer {
-    margin-top: 1.5rem;
-    font-size: 0.78rem;
-  }
-
-  @media (max-width: 640px) {
-    .shell {
-      padding: 0.75rem;
-    }
-    .kv-row {
-      grid-template-columns: 1fr;
-    }
-  }
+.markdown {
+  font-size: 0.9rem;
+}
+
+.markdown pre {
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.graph-box {
+  display: flex;
+  flex-direction: column;
+  height: 620px;
+  border: 1px solid color-mix(in srgb, currentColor 20%, transparent);
+  border-radius: 8px;
+  overflow: hidden;
+}
+
+.graph-box .graph-caption {
+  display: block;
+  padding: 4px 8px;
+  font-size: 0.85rem;
+}
+
+.graph-box .react-flow {
+  flex: 1;
+  min-height: 0;
 }

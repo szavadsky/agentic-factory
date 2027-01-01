@@ -1,11 +1,12 @@
 /** Rebutted reviews: a `changes` request answered by replies alone and then accepted. */
 
-import { hasOutcomeDecision, isIntegrateOutcome } from "./task-ending.js";
+import { implementOutput, reviewOutput } from "./output-kind.js";
 import type { StepRecord } from "./types.js";
 import type {
   RebuttedReview,
   RebuttedReviewInput,
 } from "./waste-rebutted-types.js";
+
 export type { RebuttedReview } from "./waste-rebutted-types.js";
 
 /** A turn the reduction routes: ended with an outcome, not cut short. */
@@ -13,7 +14,7 @@ function routedTurn(rec: StepRecord): boolean {
   return (
     rec.actor === "agent" &&
     rec.endedAt !== undefined &&
-    hasOutcomeDecision(rec.outcome) &&
+    implementOutput.hasAnswer(rec.outcome) &&
     rec.stop?.kind !== "truncated"
   );
 }
@@ -43,9 +44,10 @@ function repliesOnlyAnswer(
   review: StepRecord,
 ): StepRecord | undefined {
   const answer = nextAgentTurn(ordered, review);
-  if (!answer || answer.outcome?.verdict !== undefined) return undefined;
-  if (!isIntegrateOutcome(answer.outcome)) return undefined;
-  if ((answer.outcome!.replies?.length ?? 0) === 0) return undefined;
+  if (!answer || reviewOutput.verdictOf(answer.outcome) !== undefined)
+    return undefined;
+  if (!implementOutput.isCompleted(answer.outcome)) return undefined;
+  if (implementOutput.replyCount(answer.outcome) === 0) return undefined;
   return answer.edits?.files === 0 ? answer : undefined;
 }
 
@@ -60,7 +62,7 @@ function nextVerdict(
       routedTurn(next) &&
       next.slug === rec.slug &&
       (next.revision ?? 0) === (rec.revision ?? 0) &&
-      next.outcome?.verdict !== undefined,
+      reviewOutput.verdictOf(next.outcome) !== undefined,
   );
 }
 
@@ -72,7 +74,7 @@ export function rebuttedReviewsOf(
     .filter((rec) => {
       if (
         !routedTurn(rec) ||
-        rec.outcome?.verdict !== "changes" ||
+        reviewOutput.verdictOf(rec.outcome) !== "changes" ||
         input.wasted.has(input.recordOf(rec))
       ) {
         return false;
@@ -80,7 +82,8 @@ export function rebuttedReviewsOf(
       const answer = repliesOnlyAnswer(input.ordered, rec);
       return (
         answer !== undefined &&
-        nextVerdict(input.ordered, answer)?.outcome?.verdict === "approve"
+        reviewOutput.verdictOf(nextVerdict(input.ordered, answer)?.outcome) ===
+          "approve"
       );
     })
     .map((review) => {

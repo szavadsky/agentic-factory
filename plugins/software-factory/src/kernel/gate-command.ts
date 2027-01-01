@@ -31,7 +31,13 @@ import { wasTerminated } from "../core/shutdown.js";
 import { TEST_DURATIONS_PATH_ENV } from "../core/test-durations.js";
 import { errorMessage } from "../core/text.js";
 import type { CapturedGroup, SeamRoot } from "../core/types.js";
-import { createGateWaitLog, resolveGateRunBudget } from "./gate-budget.js";
+import {
+  createGateWaitLog,
+  invalidateReportedHostSpeed,
+  rememberReportedHostSpeed,
+  reportedHostSpeed,
+  resolveGateRunBudget,
+} from "./gate-budget.js";
 import { withGateLoad } from "./gate-load.js";
 import {
   GATE_DEADLINE_ENV,
@@ -386,6 +392,13 @@ export async function runGateCommand(
     platform,
     env: extraEnv,
   });
+  let hostSpeed =
+    resolved === undefined
+      ? await reportedHostSpeed(gate.id)
+      : resolved.hostSpeed;
+  if (resolved !== undefined && hostSpeed !== undefined) {
+    rememberReportedHostSpeed(hostSpeed);
+  }
   const waitLog = createGateWaitLog();
   const wallSec = gateTimeoutSec(gate, platform);
   const budget: RunBudget = resolved?.budget ?? {
@@ -435,9 +448,9 @@ export async function runGateCommand(
         [RUN_BUDGET_ENV]: encodeRunBudget(budget),
         [RUN_WAITS_PATH_ENV]: waitLog.waitsPath,
         [TEST_DURATIONS_PATH_ENV]: resolved?.durationsPath,
-        ...(resolved?.hostSpeed
+        ...(hostSpeed
           ? {
-              [HOST_SPEED_MEASUREMENT_ENV]: JSON.stringify(resolved.hostSpeed),
+              [HOST_SPEED_MEASUREMENT_ENV]: JSON.stringify(hostSpeed),
             }
           : { [HOST_SPEED_MEASUREMENT_ENV]: undefined }),
       };
@@ -459,11 +472,19 @@ export async function runGateCommand(
         waitLog.waitsPath,
       );
     });
+    if (
+      outcome.result.timedOut ||
+      outcome.result.aborted ||
+      outcome.result.signal !== undefined
+    ) {
+      invalidateReportedHostSpeed();
+    }
     return {
       result: outcome.result,
       load,
       roots,
       ...(outcome.cleanup ? { cleanup: outcome.cleanup } : {}),
+      ...(hostSpeed ? { hostSpeed } : {}),
       runBudget: budget,
     };
   } finally {

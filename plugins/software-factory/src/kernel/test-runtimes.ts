@@ -9,9 +9,9 @@
 
 import type { CheckResult } from "../core/checks/types.js";
 import { isJsonObject } from "../core/json.js";
+import { suiteWallOf } from "./gate-timing.js";
 import { isTestRunConditions, sameRunConditions } from "./run-conditions.js";
 import type { TestRunConditions } from "./run-conditions-types.js";
-import { GATE_WALL_MS_DETAIL, SUITE_BUDGET_MS } from "./test-runtimes-types.js";
 import type {
   SuiteWall,
   TestRuntimeComparison,
@@ -19,7 +19,6 @@ import type {
   TestRuntimeRun,
 } from "./test-runtimes-types.js";
 import type { StepRecord } from "./types.js";
-import { wallMsOf } from "./record-time.js";
 import { foldFirstBySeq, recordDirName } from "./store/record-identity.js";
 
 export type {
@@ -31,6 +30,7 @@ export type {
 /** Gate-producing steps; flake and infra placeholders never represent a run. */
 const GATE_STEPS = new Set([
   "baseline",
+  "baseline-infra",
   "checks",
   "merge-checks",
   "goal-head",
@@ -76,21 +76,6 @@ function checkTestRunConditions(
   if (typeof details !== "object" || details === null) return undefined;
   const raw = (details as { testRunConditions?: unknown }).testRunConditions;
   return isTestRunConditions(raw) ? raw : undefined;
-}
-
-/** Reads one gate command's own recorded wall from the check details, if present. */
-export function checkGateWallMs(check: CheckResult): number | undefined {
-  const details = check.details;
-  if (typeof details !== "object" || details === null) return undefined;
-  const raw = (details as Record<string, unknown>)[GATE_WALL_MS_DETAIL];
-  return typeof raw === "number" && Number.isFinite(raw) && raw >= 0
-    ? raw
-    : undefined;
-}
-
-/** The named suite one check's recorded run conditions name, if any. */
-function checkSuite(check: CheckResult): string | null {
-  return checkTestRunConditions(check)?.suite ?? null;
 }
 
 /** Conditions a run recorded nothing about; legacy maps compare as unknown. */
@@ -373,38 +358,19 @@ function sharedTotals(rows: readonly TestRuntimeDelta[]): SharedTotals {
 /**
  * Last recorded gate wall per named suite across gate records, sorted by
  * suite. A per-check gate wall wins; a lone check without one falls back to
- * its record wall, except on a reused record whose wall is zero. A wall
+ * its record wall minus recorded wait, except on a reused record whose wall is
+ * zero. Check-level wait and host slowdown are kept alongside the wall. A wall
  * shared by several checks cannot be attributed and is skipped.
  */
 export function suiteWalls(records: readonly StepRecord[]): SuiteWall[] {
   const walls = new Map<string, SuiteWall>();
   const folded = foldFirstBySeq([...records].sort((a, b) => a.seq - b.seq));
   for (const rec of folded) {
-    if (
-      rec.actor !== "script" ||
-      rec.endedAt === undefined ||
-      !GATE_STEPS.has(rec.step)
-    )
-      continue;
+    if (!hasGateChecks(rec)) continue;
     const checks = rec.checks ?? [];
-    if (checks.length === 0) continue;
     for (const check of checks) {
-      const suite = checkSuite(check);
-      if (suite === null) continue;
-      let wallMs = checkGateWallMs(check);
-      if (
-        wallMs === undefined &&
-        checks.length === 1 &&
-        rec.reusedFrom === undefined
-      )
-        wallMs = wallMsOf(rec);
-      if (wallMs === undefined) continue;
-      walls.set(suite, {
-        suite,
-        wallMs,
-        overBudget: wallMs > SUITE_BUDGET_MS,
-        seq: rec.seq,
-      });
+      const wall = suiteWallOf(rec, check, checks.length === 1);
+      if (wall !== undefined) walls.set(wall.suite, wall);
     }
   }
   return [...walls.values()].sort((a, b) => a.suite.localeCompare(b.suite));

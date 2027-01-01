@@ -1,10 +1,11 @@
-import { qaReportOf } from "./qa-report.js";
+import { qaOutput, reviewOutput } from "./output-kind.js";
+import type { QaCatch, QaCatches, QaCatchSource } from "./qa-types.js";
 import { recordPath } from "./store.js";
 import { quotes as sameFinding } from "./text-match.js";
 import type { StepRecord } from "./types.js";
-import type { QaCatch, QaCatchSource, QaCatches } from "./qa-types.js";
-export type { QaCatchSource, QaCatches } from "./qa-types.js";
+
 export { qaOutcomeSchema } from "./outcome-schemas.js";
+export type { QaCatches, QaCatchSource } from "./qa-types.js";
 
 /** Maximum number of QA findings sampled in metrics and totals. */
 export const MAX_QA_CATCH_SAMPLES = 20;
@@ -58,7 +59,7 @@ function reviewerFindings(
       return [];
     const texts = [
       ...numberedFindings(rec.outcome?.summary ?? ""),
-      ...(rec.outcome?.findings ?? []),
+      ...reviewOutput.findingsOf(rec.outcome),
     ];
     return texts.map((text) => ({
       task: rec.slug ?? "",
@@ -76,7 +77,7 @@ function isQaRecord(
     rec.slug !== undefined &&
     (rec.step === "qa" ||
       roleByStep?.[rec.step] === "qa" ||
-      qaReportOf(rec.outcome) !== undefined)
+      qaOutput.qaReport(rec.outcome) !== undefined)
   );
 }
 
@@ -190,7 +191,7 @@ export function qaCatches(
   const gates = gateFailures(records);
   const reviewers = reviewerFindings(records, roleByStep);
   for (const rec of qaRecords) {
-    const report = qaReportOf(rec.outcome);
+    const report = qaOutput.qaReport(rec.outcome);
     if (!report) continue;
     for (const finding of report.findings) {
       addQaCatch(acc, gates, reviewers, rec, finding, limit);

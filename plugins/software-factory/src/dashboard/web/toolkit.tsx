@@ -1,6 +1,7 @@
 /** Shared Ant Design helpers for search inputs, tag colors and column filters. */
 
-import { Alert, Input, Tag, Typography } from "antd";
+import { Alert, Card, Input, Statistic, Tag, Typography } from "antd";
+import type { ReactNode } from "react";
 import { SEARCH_HELP } from "../search.js";
 import type { RecordEnding } from "../view-types.js";
 
@@ -15,6 +16,11 @@ const CONCERN_KIND_COLORS: Record<string, string> = {
 };
 
 const STATUS_TAG_COLORS: Record<string, string> = {
+  satisfied: "success",
+  planned: "gold",
+  tbd: "warning",
+  epic: "geekblue",
+  unnamed: "default",
   done: "success",
   completed: "success",
   merged: "success",
@@ -129,5 +135,30 @@ export function QuerySearchInput({
         <Alert type="error" showIcon title={error} style={{ marginTop: 8 }} />
       ) : null}
     </div>
+  );
+}
+
+/** Ant Design statistic card with a secondary detail line. */
+export function StatCard({
+  label,
+  value,
+  detail,
+}: {
+  label: string;
+  value: string | number;
+  detail?: ReactNode;
+}) {
+  return (
+    <Card size="small">
+      <Statistic title={label} value={value} />
+      {detail !== undefined ? (
+        <Typography.Text
+          type="secondary"
+          style={{ display: "block", marginTop: 4, fontSize: 12 }}
+        >
+          {detail}
+        </Typography.Text>
+      ) : null}
+    </Card>
   );
 }

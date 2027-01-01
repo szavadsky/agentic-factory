@@ -1,7 +1,7 @@
 /** The standalone upscope escalation: what an architect pack carries for an unconsumed upscope raise. */
 
 import type { ConsultContext } from "../boundary-types.js";
-import { upscopeRaised } from "../cause.js";
+import { outcomeUpscope } from "../output-kind.js";
 import { taskBranchName, taskWorktreesRoot } from "../worktree.js";
 import { SECTION_HEADINGS } from "./append.js";
 import type {
@@ -62,7 +62,10 @@ export function upscopeEscalation(
   const raise = context.records
     .filter(
       (record) =>
-        record.slug !== undefined && record.endedAt && upscopeRaised(record),
+        record.slug !== undefined &&
+        record.endedAt &&
+        (record.cause?.kind === "upscope" ||
+          outcomeUpscope(record.outcome) !== undefined),
     )
     .sort((a, b) => a.seq - b.seq)
     .at(-1);

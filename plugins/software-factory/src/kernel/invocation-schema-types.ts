@@ -3,6 +3,7 @@
 import type { z } from "zod";
 import type { JsonNode } from "./json-schema-types.js";
 import type { OutcomeExpectation } from "./outcome-types.js";
+import type { OutputKindName } from "./output-kind.js";
 import type { Outcome, TaskKind } from "./types.js";
 
 /** Structured deliverable kinds whose flat schema YAML can live in a launch folder. */
@@ -34,16 +35,16 @@ export type DeliverableTarget =
 export interface OutcomeOffer {
   /** Prompt name used for outcome example generation. */
   prompt: string;
-  /** Outcome expectation from `flowStepOutcomeContract` or `KERNEL_TURN_STEPS`. */
-  expectation: OutcomeExpectation;
+  /** Legacy outcome expectation for kernel/architecture flows only. */
+  expectation?: OutcomeExpectation;
+  /** Output kind name for this turn. */
+  output?: OutputKindName;
   /** True for task-flow steps; false for kernel, boundary and architecture-flow steps. */
   isTaskStep: boolean;
   /** Task kind when running a task-flow step. */
   taskKind?: TaskKind;
   /** Whether this review or QA call is the last call (`changes` verdict unavailable). */
   lastCall?: boolean;
-  /** Whether `changeSummary` is required on a completed outcome. */
-  requireChangeSummary?: boolean;
   /** Extra outcome fields requested for this turn (e.g. `cicdConcern`, `packFullSections`); `upscope` marks the last agent of a standalone task. */
   extraFields?: readonly string[];
   /** Whether PM `steerRoutes[].epics` is attributable (depth-2 top PM with registered epics). */

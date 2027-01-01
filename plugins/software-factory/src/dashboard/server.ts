@@ -1,5 +1,6 @@
 /** Local HTTP server for a single goal's dashboard, reading disk only. */
 
+import { Hono } from "hono";
 import {
   DEFAULT_DASHBOARD_HOST,
   DEFAULT_DASHBOARD_PORT_MAX,
@@ -17,9 +18,8 @@ import {
   stripTokenUrl,
   tokensMatch,
 } from "./access.js";
-import { routeDashboardApi } from "./api.js";
+import { registerDashboardApi } from "./api.js";
 import { loadDashboardAssets } from "./assets.js";
-import { jsonResponse } from "./http.js";
 import { dashboardRedirectUrls, writeRedirectPage } from "./redirect.js";
 import type {
   DashboardApiContext,
@@ -49,20 +49,7 @@ function bindInRange(
   let lastError: unknown;
   for (let port = portMin; port <= portMax; port++) {
     try {
-      return Bun.serve({
-        hostname: host,
-        port,
-        fetch,
-        error(err) {
-          return jsonResponse(
-            {
-              error: "internal_error",
-              message: err instanceof Error ? err.message : String(err),
-            },
-            500,
-          );
-        },
-      });
+      return Bun.serve({ hostname: host, port, fetch });
     } catch (err) {
       if (isAddrInUse(err)) {
         lastError = err;
@@ -82,36 +69,47 @@ function tokenRedirectResponse(url: URL, token: string): Response {
     Location: stripTokenUrl(url),
     "Set-Cookie": buildSessionCookie(token, url.protocol === "https:"),
   });
-  applySecurityHeaders(headers);
   return new Response(null, { status: 302, headers });
 }
 
-async function handleDashboardRequest(
-  ctx: RequestContext,
-  request: Request,
-): Promise<Response> {
-  const url = new URL(request.url);
-  const extracted = extractRequestToken(request, url);
-  if (!tokensMatch(ctx.token, extracted.token)) {
-    return refusalResponse(request, ctx.goalDir);
-  }
-  const method = request.method.toUpperCase();
-  if (extracted.fromQuery && (method === "GET" || method === "HEAD")) {
-    return tokenRedirectResponse(url, ctx.token);
-  }
-  if (isWriteMethod(method) && !isAllowedOrigin(request, url.origin)) {
-    return originRefusalResponse();
-  }
-  if (url.pathname.startsWith("/api/")) {
-    const apiResponse = await routeDashboardApi(ctx, request, url);
-    if (apiResponse !== null) return apiResponse;
-  }
-  if (method !== "GET" && method !== "HEAD") {
-    return jsonResponse({ error: "method_not_allowed" }, 405);
-  }
-  const asset = ctx.assets.serve(url.pathname);
-  if (asset !== null) return asset;
-  return jsonResponse({ error: "not_found" }, 404);
+function createDashboardApp(ctx: RequestContext): Hono {
+  const app = new Hono({ getPath: (request) => new URL(request.url).pathname });
+  app.use("*", async (c, next) => {
+    await next();
+    applySecurityHeaders(c.res.headers);
+  });
+  app.use("*", async (c, next) => {
+    const url = new URL(c.req.url);
+    const extracted = extractRequestToken(c.req.raw, url);
+    if (!tokensMatch(ctx.token, extracted.token)) {
+      return refusalResponse(c.req.raw, ctx.goalDir);
+    }
+    const method = c.req.method.toUpperCase();
+    if (extracted.fromQuery && (method === "GET" || method === "HEAD")) {
+      return tokenRedirectResponse(url, ctx.token);
+    }
+    if (isWriteMethod(method) && !isAllowedOrigin(c.req.raw, url.origin)) {
+      return originRefusalResponse();
+    }
+    if (url.pathname.startsWith("/api/") && ctx.onApiRequest) {
+      const handled = await ctx.onApiRequest(c.req.raw, url);
+      if (handled !== null) return handled;
+    }
+    await next();
+  });
+  registerDashboardApi(app, ctx);
+  app.all("*", (c) => {
+    const method = c.req.method.toUpperCase();
+    if (method !== "GET" && method !== "HEAD") {
+      return c.json({ error: "method_not_allowed" }, 405);
+    }
+    const pathname = c.req.path;
+    if (pathname.startsWith("/api/")) {
+      return c.json({ error: "not_found", message: "Unknown endpoint" }, 404);
+    }
+    return ctx.assets.serve(pathname) ?? c.json({ error: "not_found" }, 404);
+  });
+  return app;
 }
 
 /**
@@ -135,7 +133,7 @@ export async function startDashboardServer(
     publicDir: opts.publicDir,
     webEntry: opts.webEntry,
   });
-  const ctx: RequestContext = {
+  const app = createDashboardApp({
     goal: opts.goal,
     goalDir: opts.goalDir,
     recordsDir: opts.recordsDir,
@@ -144,9 +142,9 @@ export async function startDashboardServer(
     token,
     assets,
     onApiRequest: opts.onApiRequest,
-  };
+  });
   const server = bindInRange(host, portMin, portMax, (request) =>
-    handleDashboardRequest(ctx, request),
+    app.fetch(request),
   );
   let port: number;
   let url: string;

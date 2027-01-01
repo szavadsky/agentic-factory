@@ -9,7 +9,6 @@
 import fs from "node:fs";
 import path from "node:path";
 import { packageRoot } from "../core/package-root.js";
-import { applySecurityHeaders } from "./access.js";
 import type { DashboardAssetStore } from "./types.js";
 
 const DEFAULT_PUBLIC_DIR = path.join(packageRoot, "public");
@@ -72,7 +71,6 @@ function makeAssetResponse(
   if (assetPath === "index.html") {
     headers.set("Cache-Control", "no-store");
   }
-  applySecurityHeaders(headers);
   return new Response(new Uint8Array(body), { status: 200, headers });
 }
 
@@ -94,39 +92,6 @@ function diskAssetStore(publicDir: string): DashboardAssetStore {
       if (!stat.isFile()) return null;
       const bytes = fs.readFileSync(target);
       return makeAssetResponse(bytes, rel, contentTypeFor(target));
-    },
-  };
-}
-
-function vendorAssetStore(vendorDir: string): DashboardAssetStore {
-  const root = path.resolve(vendorDir);
-  return {
-    serve(pathname: string): Response | null {
-      const rel = normalizedAssetPath(pathname);
-      if (rel === null || !rel.startsWith("vendor/")) return null;
-      const subrel = rel.slice("vendor/".length);
-      if (subrel === "") return null;
-      const target = path.resolve(root, subrel);
-      const inside = path.relative(root, target);
-      if (inside.startsWith("..") || path.isAbsolute(inside)) return null;
-      let stat: fs.Stats;
-      try {
-        stat = fs.statSync(target);
-      } catch {
-        return null;
-      }
-      if (!stat.isFile()) return null;
-      const bytes = fs.readFileSync(target);
-      return makeAssetResponse(bytes, rel, contentTypeFor(target));
-    },
-  };
-}
-
-function withVendorFallback(store: DashboardAssetStore): DashboardAssetStore {
-  const vendor = vendorAssetStore(path.join(packageRoot, "vendor"));
-  return {
-    serve(pathname: string): Response | null {
-      return store.serve(pathname) ?? vendor.serve(pathname);
     },
   };
 }
@@ -180,7 +145,7 @@ export async function loadDashboardAssets(opts?: {
 }): Promise<DashboardAssetStore> {
   const publicDir = opts?.publicDir ?? DEFAULT_PUBLIC_DIR;
   if (fs.existsSync(path.join(publicDir, "index.html"))) {
-    return withVendorFallback(diskAssetStore(publicDir));
+    return diskAssetStore(publicDir);
   }
   const webEntry = opts?.webEntry ?? DEFAULT_WEB_ENTRY;
   if (!fs.existsSync(webEntry)) {
@@ -188,5 +153,5 @@ export async function loadDashboardAssets(opts?: {
       `dashboard web assets missing: neither ${path.join(publicDir, "index.html")} nor ${webEntry} exists`,
     );
   }
-  return withVendorFallback(await memoryAssetStore(webEntry));
+  return await memoryAssetStore(webEntry);
 }

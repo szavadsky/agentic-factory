@@ -15,6 +15,7 @@ import {
 } from "./outcome.js";
 import { outcomeExampleVar } from "./outcome-example.js";
 import { goalSchemasDir, outcomeSchemaPathFor } from "./outcome-schemas.js";
+import { outputKindForName } from "./output-kind.js";
 import { promptModel } from "./prompt-contract-graph.js";
 import {
   dryRunInventoryLines,
@@ -24,8 +25,8 @@ import { KERNEL_TURN_PROMPTS } from "./prompt-dry-run-names.js";
 import { sampleVars } from "./prompt-dry-run-samples.js";
 import { addPrompt } from "./prompt-flow-names.js";
 import type { PromptRender } from "./prompt-types.js";
-import type { PromptLibrary } from "./prompts-types.js";
 import { promptLayersFor, promptLibraryForLayers } from "./prompts.js";
+import type { PromptLibrary } from "./prompts-types.js";
 import type { ConfigBundle, LaunchTarget } from "./types.js";
 import { outcomeSchema } from "./types.js";
 
@@ -193,7 +194,6 @@ function architectureFlowPromptOutcome(
         contract: {
           schema: architectStepOutcomeSchema(step),
           expectation: "any",
-          requireChangeSummary: false,
           extraFields: [],
         },
       };
@@ -353,10 +353,13 @@ function dryRunCore(
     }
     const outcome = promptOutcome(configs, bareName);
     const contract = outcome?.contract;
-    const expectation = contract?.expectation ?? "any";
+    const output =
+      contract?.output !== undefined
+        ? outputKindForName(contract.output, contract.schema)
+        : (contract?.expectation ?? "any");
     promptVars.outcome_schema = outcomeExampleVar(
       outcome?.prompt ?? bareName,
-      expectation,
+      output,
       contract?.schema ?? outcomeSchema,
       contract?.extraFields,
     );

@@ -9,6 +9,7 @@ import { resetBaselineWorktree } from "./baseline-reuse.js";
 import { capGateOutput, reapGateProcesses } from "./gates.js";
 import { judgeTree, judgedChecks } from "./gate-tree.js";
 import { gateLoadOf } from "./gate-load.js";
+import { gateTimingDetails } from "./gate-timing.js";
 import { isDiskFullGate } from "./infra-gates.js";
 import { MERGE_LEASE_PRIORITY } from "./next.js";
 import type {
@@ -38,6 +39,7 @@ function infra(
       kind: "infra",
       cause,
       ...gateLoadOf(details),
+      ...gateTimingDetails(details),
     },
   };
 }

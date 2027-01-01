@@ -6,6 +6,7 @@ import { gateTreeRoot } from "../src/kernel/gate-roots.js";
 import { promptContractProblems } from "../src/kernel/prompt-contract.js";
 import { siblingPromptsDir } from "../src/kernel/prompt-contract-config.js";
 import { bootstrapRunProblems } from "./bootstrap-run-lint.js";
+import { outputKindOwnershipProblems } from "./check-output-kind-ownership.js";
 import { ciWorkflowProblems } from "./ci-workflow-lint.js";
 import { dependencyLicenseProblems } from "./dependency-licenses.js";
 import { derivePurityProblems } from "./derive-purity-lint.js";
@@ -67,6 +68,7 @@ export function lintGateProblems(root: string): string[] {
     ]),
     ...duplicateHelperProblems(root),
     ...derivePurityProblems(root),
+    ...outputKindOwnershipProblems(root),
     ...fsRetryLintProblems(root),
     ...interfaceLintProblems(root),
     ...pluginManifestProblems(root),

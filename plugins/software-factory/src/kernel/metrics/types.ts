@@ -1,6 +1,7 @@
 /** The metrics aggregation's input and result shapes. */
 
 import type { Usage } from "../../harness/types.js";
+import type { HostSlowdownRange } from "../gate-timing-types.js";
 import type { PriceTable } from "../pricing.js";
 import type { QaCatches } from "../qa.js";
 import type { SummaryStatus } from "../summary.js";
@@ -285,8 +286,15 @@ export interface IterationMetrics {
    * artifacts stay in the journal; this is the lower bound the records show.
    */
   operatorActs: number;
-  /** Wall ms in checks/merge-checks/baseline records; wallMs falls back to timestamps. */
+  /**
+   * Active run wall excluding wait, measured from gate checks; falls back to
+   * the legacy active-run wall when gate-check timing is unavailable.
+   */
   gateWallMs: number;
+  /** Queue wait recorded for gate checks, in ms. */
+  gateWaitMs: number;
+  /** Measured host slowdown range over those gate checks, when available. */
+  gateHostSlowdown?: HostSlowdownRange;
   /** Wall ms in commit records. */
   commitWallMs: number;
   /** Checks/merge-checks/baseline records in this iteration. */

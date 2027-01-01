@@ -2,6 +2,13 @@
 
 import { addUsage } from "../../harness/usage.js";
 import { wallMsOf } from "../record-time.js";
+import {
+  hostSlowdownRange,
+  mergeHostSlowdownRange,
+  recordGateHostSlowdowns,
+  recordGateWaitMs,
+} from "../gate-timing.js";
+import type { HostSlowdownRange } from "../gate-timing-types.js";
 import type { StepRecord } from "../types.js";
 import { WASTE_REASONS } from "../waste.js";
 import type { WasteAccounting } from "../waste.js";
@@ -18,6 +25,8 @@ import { emptyGroup } from "./record.js";
 
 interface ScriptTotals {
   gateWallMs: number;
+  gateWaitMs: number;
+  gateHostSlowdown?: HostSlowdownRange;
   commitWallMs: number;
   gateRuns: number;
   testRuns: number;
@@ -40,6 +49,7 @@ export function scriptTotals(
 ): ScriptTotals {
   const totals: ScriptTotals = {
     gateWallMs: 0,
+    gateWaitMs: 0,
     commitWallMs: 0,
     gateRuns: 0,
     testRuns: 0,
@@ -53,7 +63,13 @@ export function scriptTotals(
     // A reused verdict ran no gate: the judged run it reuses is the one that
     // paid for the wall and the test runs.
     if (rec.reusedFrom !== undefined) continue;
-    totals.gateWallMs += wallMsOf(rec);
+    const waitMs = recordGateWaitMs(rec);
+    totals.gateWallMs += Math.max(0, wallMsOf(rec) - waitMs);
+    totals.gateWaitMs += waitMs;
+    totals.gateHostSlowdown = mergeHostSlowdownRange(
+      totals.gateHostSlowdown,
+      hostSlowdownRange(recordGateHostSlowdowns(rec)),
+    );
     totals.gateRuns += 1;
     const runs = rec.testRuns ?? rec.checks?.length ?? 0;
     totals.testRuns += runs;

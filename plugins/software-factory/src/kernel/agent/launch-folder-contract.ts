@@ -32,10 +32,14 @@ export function defaultInvocationContract(
   return {
     step: options.step,
     prompt: options.promptName,
-    expectation: resolved?.expectation ?? "any",
+    ...(resolved?.output !== undefined
+      ? { output: resolved.output }
+      : { expectation: resolved?.expectation ?? "any" }),
     outcomeSchema: resolved?.schema ?? outcomeSchema,
     isTaskStep,
-    requireChangeSummary: resolved?.requireChangeSummary ?? false,
+    ...(resolved?.taskKind !== undefined
+      ? { taskKind: resolved.taskKind }
+      : {}),
     extraFields: resolved?.extraFields ?? [],
     deliverables: deliverablesForStep(options.step, options.promptName),
   };

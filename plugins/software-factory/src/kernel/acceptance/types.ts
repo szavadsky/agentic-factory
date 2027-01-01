@@ -4,10 +4,10 @@
  * kernel wrote into the turn's launch folder. Both run the same checks over it.
  */
 
-import type { PlanReviewOutcome } from "../types.js";
 import type { IntentTurn } from "../intent-settle-types.js";
 import type { OutcomeOffer } from "../invocation-schema-types.js";
 import type { OutcomeExpectation } from "../outcome.js";
+import type { OutputKindName } from "../output-kind.js";
 import type { PlanScope } from "../plan-file-types.js";
 import type { PmCheck, PmHistory } from "../pm/turn-check-types.js";
 import type { RegisterContext } from "../register.js";
@@ -16,7 +16,9 @@ import type {
   ArtifactStore,
   GoalPaths,
   Limits,
+  PlanReviewOutcome,
   ProcessConfig,
+  TaskKind,
 } from "../types.js";
 
 /** The process config keys the step checks and outcome schemas read. */
@@ -101,11 +103,13 @@ export interface TaskOriginals {
 
 /** The outcome fields this turn's step gates. */
 export interface TurnContract {
-  expectation: OutcomeExpectation;
+  /** Task-leg output kind name; legacy kernel/architecture turns use expectation. */
+  output?: OutputKindName;
+  /** Legacy kernel/architecture expectation. */
+  expectation?: OutcomeExpectation;
+  taskKind?: TaskKind;
   lastCall?: boolean;
   standaloneUpscope?: boolean;
-  requireChangeSummary?: boolean;
-  requireFindingsForChanges?: boolean;
 }
 
 export interface AcceptanceFacts extends TurnContract {

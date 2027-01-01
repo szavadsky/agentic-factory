@@ -89,7 +89,7 @@ export function dashboardThemeConfig(mode: ThemeMode): ThemeConfig {
   };
 }
 
-/** Provides Ant Design styling, light/dark theme switching, and Pico theme sync. */
+/** Provides Ant Design styling, light/dark theme switching and document theme attributes. */
 export function DashboardThemeProvider({ children }: { children: ReactNode }) {
   const [stored, setStored] = useState<ThemeMode | null>(() =>
     readStoredTheme(),

@@ -73,8 +73,12 @@ export interface PackGate {
   command: string;
   /** Whether the repo config declares the gate or the infra turn discovered it. */
   source: "configured" | "discovered";
-  /** Last recorded wall of the gate's own run in milliseconds. */
+  /** Active run wall in ms excluding wait. */
   wallMs?: number;
+  /** Recorded queue wait in ms. */
+  waitMs?: number;
+  /** Measured host slowdown (>= 1) for the run, absent when not measured. */
+  hostSlowdown?: number;
   /** The configured tier; absent in the config is fast. */
   tier: InfraGate["tier"];
   status?: InfraGate["status"];

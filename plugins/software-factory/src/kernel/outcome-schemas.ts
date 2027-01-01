@@ -1,21 +1,20 @@
 import path from "node:path";
 import type { z } from "zod";
 import type { KernelTurnStep } from "./outcome-types.js";
-import { qaReportSchema } from "./qa-types.js";
 import { packPreparerOutcomeSchema } from "./pack-prep-outcome.js";
+import { qaReportSchema } from "./qa-types.js";
+import type { StepOutcome } from "./types/outcome.js";
 import {
   baseOutcomeSchema,
-  type FlowStep,
   normalizeSlug,
   type Outcome,
   outcomeRoleFields,
   outcomeSchema,
   outcomeSlugSchema,
-  taskOutcomeBaseSchema,
   type TaskFile,
   type TaskTypeDefinition,
+  taskOutcomeBaseSchema,
 } from "./types.js";
-import type { StepOutcome } from "./types/outcome.js";
 
 export type { StepOutcome };
 export { normalizeSlug, outcomeSchema, outcomeSlugSchema };
@@ -33,18 +32,8 @@ const implementOutcomeSchema = taskOutcomeBaseSchema
   })
   .strict();
 
-/** Strict reviewer outcome: task base (`ending`) + verdict, findings, change summary, and gate adjudications. */
+/** Strict reviewer / adjudicator outcome: task base (`ending`) + verdict, findings, change summary, and gate adjudications. */
 const reviewOutcomeSchema = taskOutcomeBaseSchema
-  .extend({
-    verdict: outcomeRoleFields.verdict,
-    findings: outcomeRoleFields.findings,
-    changeSummary: outcomeRoleFields.changeSummary,
-    gateAdjudications: outcomeRoleFields.gateAdjudications,
-  })
-  .strict();
-
-/** Strict adjudicator outcome: task base (`ending`) + verdict, merged findings, change summary, and gate adjudications. */
-const adjudicationOutcomeSchema = taskOutcomeBaseSchema
   .extend({
     verdict: outcomeRoleFields.verdict,
     findings: outcomeRoleFields.findings,
@@ -117,7 +106,7 @@ export const OUTCOME_SCHEMAS = {
   general: generalOutcomeSchema,
   implement: implementOutcomeSchema,
   review: reviewOutcomeSchema,
-  adjudication: adjudicationOutcomeSchema,
+  adjudication: reviewOutcomeSchema,
   qa: qaOutcomeSchema,
   architect: architectOutcomeSchema,
   pm: pmOutcomeSchema,
@@ -197,32 +186,6 @@ export function outcomeSchemaTakes(
 ): boolean {
   // Every kernel outcome schema is an object over the shared fields.
   return Object.hasOwn((schema as unknown as z.ZodObject).shape, field);
-}
-
-/**
- * The outcome schema a task-flow step enforces: an explicit `step.schema`
- * wins, else the schema implied by today's flags (`qa` -> `qa`, `adjudicate`
- * -> `adjudication`, `review` -> `review`), else a non-default task-type schema,
- * else the `general` schema: the shared base and nothing more.
- */
-export function flowStepOutcomeSchema(
-  step: FlowStep | undefined,
-  fallback?: z.ZodType<Outcome>,
-): z.ZodType<Outcome> {
-  if (step?.schema !== undefined) {
-    const explicit = outcomeSchemaFor(step.schema);
-    if (!explicit) {
-      throw new Error(
-        `step "${step.id}" names schema "${step.schema}": not a kernel outcome schema (${outcomeSchemaNames()})`,
-      );
-    }
-    return explicit;
-  }
-  if (step?.qa) return qaOutcomeSchema;
-  if (step?.adjudicate !== undefined) return adjudicationOutcomeSchema;
-  if (step?.review) return reviewOutcomeSchema;
-  if (fallback !== undefined && fallback !== outcomeSchema) return fallback;
-  return generalOutcomeSchema;
 }
 
 const KERNEL_STEP_SCHEMAS: Readonly<

@@ -1,11 +1,11 @@
+import { isReadinessTimeout } from "../harness/fallback.js";
 import {
   type Cause,
   type CauseKind,
+  causeSchema,
   type StepRecord,
   type StoredCauseKind,
-  causeSchema,
 } from "./types.js";
-import { isReadinessTimeout } from "../harness/fallback.js";
 
 /** An infra stop's cause plus its scrubbed error tail: `cause: details`. */
 export function infraCause(stop: { cause: string; details?: string }): string {
@@ -230,16 +230,4 @@ export function readCause(raw: unknown): Cause | undefined {
   if (typeof raw !== "string") return { kind: "unknown", detail: String(raw) };
   const text = raw.trim();
   return text === "" ? undefined : textCause(text);
-}
-
-/**
- * The one predicate every upscope reader (merge remainder, escalation pack)
- * shares; a legacy park record or `ending.upscope` field counts.
- */
-export function upscopeRaised(rec: StepRecord): boolean {
-  return (
-    rec.cause?.kind === "upscope" ||
-    (rec.outcome?.ending?.ending === "integrate" &&
-      rec.outcome.ending.upscope !== undefined)
-  );
 }

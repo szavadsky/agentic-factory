@@ -4,6 +4,7 @@ import { removeTreeSync } from "../../src/core/fs-retry.js";
 import { FakeHarness, fakeTurnResult } from "../../src/harness/fake/index.js";
 import { runAgentTurn } from "../../src/kernel/agent.js";
 import { boundaryTarget, resolveTurn } from "../../src/kernel/flow-context.js";
+import { reviewOutput } from "../../src/kernel/output-kind.js";
 import type { KernelRuntime } from "../../src/kernel/types.js";
 import { makeTmp } from "../helpers/tmp.js";
 import { runtimeFor, setupAgentRuntime } from "./agent-runtime-fixtures.js";
@@ -225,7 +226,7 @@ function registerDeliveryGuardPart1(): void {
         cwd: root,
         meta: { iteration: 1, slug: "a", step: "review", round: 1 },
         vars: reviewerVars,
-        expectation: "review",
+        output: reviewOutput,
         repairTurns: 3,
       });
 
@@ -268,7 +269,7 @@ function registerDeliveryGuardPart2(): void {
           max_rounds: "3",
           last_call: "true",
         },
-        expectation: "review",
+        output: reviewOutput,
         lastCall: true,
         repairTurns: 1,
       });

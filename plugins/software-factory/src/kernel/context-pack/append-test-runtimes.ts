@@ -1,5 +1,6 @@
 /** The test-runtimes pack section: its formatters and one appender. */
 
+import { formatHostSlowdown } from "../gate-timing.js";
 import type { TestRunConditions } from "../run-conditions-types.js";
 import { SUITE_BUDGET_MS } from "../test-runtimes-types.js";
 import type {
@@ -41,14 +42,17 @@ function formatRunConditions(conditions: TestRunConditions): string {
   return `${suite}, ${workers}, ${conditions.fileCount} files, cache ${conditions.cache}`;
 }
 
+export function suiteWallTimingText(wall: SuiteWall): string {
+  return `${formatDurationMs(wall.wallMs)} run, ${formatDurationMs(wall.waitMs)} wait, host ${formatHostSlowdown(wall.hostSlowdown)}`;
+}
+
 /** Last recorded gate wall per suite, over-budget suites marked for the architect. */
 function appendSuiteWalls(lines: string[], walls: readonly SuiteWall[]): void {
   if (walls.length === 0) return;
   const budget = `${SUITE_BUDGET_MS / 1000}s`;
-  const parts = walls.map((wall) =>
-    wall.overBudget
-      ? `${wall.suite} ${formatDurationMs(wall.wallMs)} (over budget)`
-      : `${wall.suite} ${formatDurationMs(wall.wallMs)}`,
+  const parts = walls.map(
+    (wall) =>
+      `${wall.suite} ${suiteWallTimingText(wall)}${wall.overBudget ? " (over budget)" : ""}`,
   );
   lines.push(`- suite walls (budget ${budget}): ${parts.join(", ")}`);
 }

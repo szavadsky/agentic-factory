@@ -25,6 +25,7 @@ import { outcome as goalOutcome } from "./test-env.js";
 import {
   gatesYaml,
   harnessHolding,
+  harnessHoldingTester,
   launchWith,
   runYaml,
   until,
@@ -184,7 +185,7 @@ describe("tester beside the iteration loop", () => {
         repoYaml: gatesYaml(`{ id: fast, command: "touch ${marker}" }`),
       });
       try {
-        const harness = harnessHolding(() =>
+        const harness = harnessHoldingTester(() =>
           until(async () =>
             (await recordsOf(goal)).some(
               (r) => r.step === "tester" && r.actor === "script" && r.endedAt,
@@ -222,12 +223,11 @@ describe("tester beside the iteration loop", () => {
       ),
     });
     try {
-      const harness = harnessHolding(() =>
-        until(async () =>
-          (await recordsOf(goal)).some(
-            (r) => r.step === "tester" && r.actor === "script" && r.endedAt,
-          ),
-        ),
+      // The agent record exists before the turn's lease wait, so only the
+      // harness call proves the turn ran before the launch can end.
+      let harness!: FakeHarness;
+      harness = harnessHoldingTester(() =>
+        until(async () => testerCalls(harness).length > 0),
       );
       await launchWith(goal, harness);
       const [call] = testerCalls(harness);
@@ -261,7 +261,7 @@ describe("tester beside the iteration loop", () => {
         for (const launch of [1, 2]) {
           await launchWith(
             goal,
-            harnessHolding(async () => {
+            harnessHoldingTester(async () => {
               await until(async () => (await testerDone()).length === launch);
             }),
           );
@@ -464,7 +464,7 @@ describe("tester verdict reuse", () => {
         for (const launch of [1, 2]) {
           await launchWith(
             goal,
-            harnessHolding(async () => {
+            harnessHoldingTester(async () => {
               await until(async () => (await finished()).length === launch);
             }),
           );

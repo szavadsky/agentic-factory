@@ -141,7 +141,7 @@ incompatible changes (config, CLI): one short sentence and a link.
 A release ships the `software-factory` plugin as a packed, self-contained
 tarball: the plugin directory with the CLI scripts bundled into
 `bin/factory.js` (Bun only, no `node_modules` at runtime), plus default
-prompts, config, schemas, vendor assets, skills, plugin manifest and README.
+prompts, config, schemas, built dashboard assets, skills, plugin manifest and README.
 The packed plugin must work from any directory and ship no file (skills, docs,
 prompts, config) that links to or reads outside the plugin root.
 `plugins/software-factory/scripts/pack-release.ts` writes

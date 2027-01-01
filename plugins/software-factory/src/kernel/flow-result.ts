@@ -5,15 +5,14 @@
  */
 import { makeCause } from "./cause.js";
 import { reduceTask } from "./derive-task.js";
-import { parkCause } from "./flow-commit.js";
 import {
   checksDue,
   escalateFrontClassToBigger,
   readFrontClass,
 } from "./flow-context.js";
+import { settleStoppingEnding } from "./flow-ending.js";
 import { redGateCause, runTaskGates } from "./flow-gates.js";
 import { taskMeta } from "./flow-meta.js";
-import { taskLeasePriority } from "./next.js";
 import type { TaskActionResult } from "./flow-state.js";
 import {
   branchSyncDue,
@@ -23,15 +22,19 @@ import {
   syncTaskBranch,
 } from "./flow-sync.js";
 import type { TaskMeta } from "./flow-types.js";
+import { taskLeasePriority } from "./next.js";
+import {
+  type Decision,
+  type OutputKind,
+  outcomeDecisionLabel,
+  taskOutputKindForStep,
+} from "./output-kind.js";
 import {
   isLastStoppedTaskSettlerCall,
   isStoppedTaskSettlerStep,
 } from "./pending-signal.js";
-import { qaReportOf } from "./qa-report.js";
-import { settleStoppingEnding } from "./flow-ending.js";
 import { appendDebt, appendPark } from "./record.js";
 import { isLastReviewCall, launchCounts } from "./review.js";
-import { endingUpscopeText, outcomeLabel } from "./task-ending.js";
 import type {
   FlowDefinition,
   FlowStep,
@@ -170,6 +173,57 @@ export async function handleStepResult(
   return base.infra || base.cancelled ? base : gated;
 }
 
+/** Review and adjudicator settlement: reject at the bound parks, approved concerns become debt. */
+async function settleReviewOutcome(
+  runtime: KernelRuntime,
+  task: TaskFile,
+  step: FlowStep,
+  flow: FlowDefinition,
+  state: TaskState,
+  meta: TaskMeta,
+  outcome: StepRecord["outcome"],
+  prior: readonly StepRecord[],
+  record: StepRecord,
+  kind: OutputKind,
+  decision: Decision | undefined,
+): Promise<void> {
+  const lastCall = isLastReviewCall(
+    step,
+    launchCounts(state.launches, step.id).changeRequests,
+  );
+  if (
+    decision?.kind === "changes" &&
+    decision.reject === true &&
+    rejectParked(task, flow, prior, record)
+  ) {
+    await appendPark(
+      runtime.store,
+      meta,
+      makeCause("change-requests-exhausted", outcome?.summary ?? "no summary"),
+      parkEvidence(runtime, task, record, "reject", state.commit),
+    );
+    return;
+  }
+  if (
+    !(kind.adjudicates || lastCall) ||
+    decision?.kind !== "pass" ||
+    outcome === undefined
+  ) {
+    return;
+  }
+  const concerns = outcome.concerns.filter((c) => c.dismiss !== "immaterial");
+  if (concerns.length === 0) return;
+  await appendDebt(
+    runtime.store,
+    meta,
+    concerns,
+    outcome.summary,
+    kind.adjudicates
+      ? "adjudicated review concerns recorded as debt"
+      : "last-call review concerns recorded as debt",
+  );
+}
+
 /** True when the step kind settled the record itself (ending, park, debt, or a waited verdict). */
 async function settleOutcome(
   runtime: KernelRuntime,
@@ -182,30 +236,28 @@ async function settleOutcome(
   prior: readonly StepRecord[],
   record: StepRecord,
 ): Promise<boolean> {
-  const ending = outcome?.ending;
-  if (endingUpscopeText(outcome) !== undefined) {
+  const kind = taskOutputKindForStep(step);
+  const decision = kind.decide(outcome);
+  if (kind.upscope(outcome) !== undefined) {
     noteUpscopeRaise(runtime, task);
   }
-  if (ending !== undefined && ending.ending !== "integrate") {
-    const label = ending.ending === "no-commit" ? ending.why : ending.ending;
+  if (decision?.kind === "end") {
     await settleStoppingEnding(
       runtime,
       task,
       state,
       meta,
       record,
-      ending,
-      parkEvidence(runtime, task, record, label, record.commit ?? state.commit),
-    );
-    return true;
-  }
-  const status = outcome?.status;
-  if (status === "blocked" || status === "failed") {
-    await appendPark(
-      runtime.store,
-      meta,
-      parkCause(status, outcome?.summary),
-      parkEvidence(runtime, task, record, status, state.commit),
+      kind,
+      decision,
+      outcome,
+      parkEvidence(
+        runtime,
+        task,
+        record,
+        decision.why,
+        record.commit ?? state.commit,
+      ),
     );
     return true;
   }
@@ -215,7 +267,8 @@ async function settleOutcome(
   if (isStoppedTaskSettlerStep(step)) {
     if (
       isLastStoppedTaskSettlerCall(flow, state.settlerCalls ?? 0) &&
-      outcome?.verdict === "approve" &&
+      decision?.kind === "pass" &&
+      outcome !== undefined &&
       outcome.concerns.some((c) => c.dismiss !== "immaterial")
     ) {
       await appendDebt(
@@ -228,9 +281,9 @@ async function settleOutcome(
     }
     return false;
   }
-  if (step.qa) return qaStepOutcome(outcome);
-  if (step.review) {
-    await reviewStepOutcome(
+  if (kind.qa) return decision?.kind !== "pass";
+  if (kind.review || kind.adjudicates) {
+    await settleReviewOutcome(
       runtime,
       task,
       step,
@@ -240,31 +293,12 @@ async function settleOutcome(
       outcome,
       prior,
       record,
-    );
-    return true;
-  }
-  if (step.adjudicate !== undefined) {
-    await adjudicateStepOutcome(
-      runtime,
-      task,
-      flow,
-      state,
-      meta,
-      outcome,
-      prior,
-      record,
+      kind,
+      decision,
     );
     return true;
   }
   return false;
-}
-
-/** Only an accept carries the tree to the reviewer; a missing verdict is a contract breach. */
-function qaStepOutcome(outcome: StepRecord["outcome"]): boolean {
-  // A last-call change request is refused by the outcome validator; a record
-  // that carries one still reaches derive, which raises the signal the
-  // settler answers.
-  return qaReportOf(outcome)?.verdict !== "accept";
 }
 
 /**
@@ -292,81 +326,6 @@ function rejectParked(
   return (
     reduceTask(task, recs, flow).park?.kind === "change-requests-exhausted"
   );
-}
-
-async function reviewStepOutcome(
-  runtime: KernelRuntime,
-  task: TaskFile,
-  step: FlowStep,
-  flow: FlowDefinition,
-  state: TaskState,
-  meta: TaskMeta,
-  outcome: StepRecord["outcome"],
-  prior: readonly StepRecord[],
-  record: StepRecord,
-): Promise<void> {
-  const lastCall = isLastReviewCall(
-    step,
-    launchCounts(state.launches, step.id).changeRequests,
-  );
-  if (
-    outcome?.verdict === "reject" &&
-    rejectParked(task, flow, prior, record)
-  ) {
-    await appendPark(
-      runtime.store,
-      meta,
-      makeCause("change-requests-exhausted", outcome.summary),
-      parkEvidence(runtime, task, record, "reject", state.commit),
-    );
-  } else if (
-    lastCall &&
-    outcome?.verdict === "approve" &&
-    outcome.concerns.some((c) => c.dismiss !== "immaterial")
-  ) {
-    await appendDebt(
-      runtime.store,
-      meta,
-      outcome.concerns.filter((c) => c.dismiss !== "immaterial"),
-      outcome.summary,
-    );
-  }
-  // No `else`: a done review always carries a verdict — outcome repair fails
-  // the turn otherwise — so a missing verdict never reaches settle.
-}
-
-async function adjudicateStepOutcome(
-  runtime: KernelRuntime,
-  task: TaskFile,
-  flow: FlowDefinition,
-  state: TaskState,
-  meta: TaskMeta,
-  outcome: StepRecord["outcome"],
-  prior: readonly StepRecord[],
-  record: StepRecord,
-): Promise<void> {
-  if (
-    outcome?.verdict === "reject" &&
-    rejectParked(task, flow, prior, record)
-  ) {
-    await appendPark(
-      runtime.store,
-      meta,
-      makeCause("change-requests-exhausted", outcome.summary),
-      parkEvidence(runtime, task, record, "reject", state.commit),
-    );
-  } else if (
-    outcome?.verdict === "approve" &&
-    outcome.concerns.some((c) => c.dismiss !== "immaterial")
-  ) {
-    await appendDebt(
-      runtime.store,
-      meta,
-      outcome.concerns.filter((c) => c.dismiss !== "immaterial"),
-      outcome.summary,
-      "adjudicated review concerns recorded as debt",
-    );
-  }
 }
 
 /**
@@ -431,9 +390,11 @@ async function settleGates(
   }
   // QA may accept the very tree the preceding checks judged. Its own edits
   // change the tree, so they still gate before the reviewer reads them.
+  const kind = taskOutputKindForStep(step);
+  const decision = kind.decide(outcome);
   const qaJudgedTree =
-    step.qa === true &&
-    qaReportOf(outcome)?.verdict === "accept" &&
+    kind.qa &&
+    decision?.kind === "pass" &&
     record.tree !== undefined &&
     record.tree === lastGreenChecksTree(prior, task.slug);
   if (qaJudgedTree) return {};
@@ -465,7 +426,7 @@ async function settleGates(
           runtime,
           task,
           record,
-          outcomeLabel(outcome),
+          outcomeDecisionLabel(outcome),
           record.commit,
         ),
       );

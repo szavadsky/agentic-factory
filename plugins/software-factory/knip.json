@@ -1,7 +1,6 @@
 {
   "$schema": "https://knip.dev/schema.json",
   "ignoreExportsUsedInFile": true,
-  "ignore": ["vendor/**"],
   "ignoreDependencies": ["turbo", "@biomejs/biome"],
   "ignoreBinaries": ["bwrap"],
   "entry": [

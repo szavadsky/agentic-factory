@@ -3,8 +3,7 @@ import { git } from "../core/git/exec.js";
 import { errorMessage } from "../core/text.js";
 import { makeCause } from "./cause.js";
 import { newGateFailures, stampAttribution } from "./gates.js";
-import { qaReportOf } from "./qa-report.js";
-import { spikeReportRef } from "./spike-report-ref.js";
+import { implementOutput, qaOutput } from "./output-kind.js";
 import type { GateFlake, SpikeFinishTarget } from "./record-types.js";
 import {
   reviewConcernAt,
@@ -12,6 +11,11 @@ import {
   reviewItems,
 } from "./review-items.js";
 import { committedSpikeReport } from "./spike-report.js";
+import { spikeReportRef } from "./spike-report-ref.js";
+import {
+  extractTimingConcerns,
+  timingConcernOutcome,
+} from "./timing-concerns.js";
 import type {
   ArtifactStore,
   Cause,
@@ -121,14 +125,16 @@ export async function finishChecks(
     : 0;
   const preexisting = opts.preexisting ?? new Set<string>();
   const reused = opts.reusedFrom;
+  const timing = extractTimingConcerns(checks);
   return turn.finish({
-    ok: newGateFailures(checks, preexisting).length === 0,
-    checks: stampAttribution(checks, preexisting),
-    testRuns: reused ? 0 : checks.length,
+    ok: newGateFailures(timing.markedChecks, preexisting).length === 0,
+    checks: stampAttribution(timing.markedChecks, preexisting),
+    testRuns: reused ? 0 : timing.markedChecks.length,
     wallMs: reused ? 0 : wallMs,
     ...(reused ? { reusedFrom: reused.seq } : {}),
     ...(opts.tree !== undefined ? { tree: opts.tree } : {}),
     ...(opts.cause !== undefined ? { cause: opts.cause } : {}),
+    ...timingConcernOutcome(timing.concerns),
   });
 }
 
@@ -389,9 +395,9 @@ export function formatFixDispositions(
   const lines: string[] = [];
   const summary = outcome.summary.trim();
   if (summary) lines.push(summary);
-  for (const entry of outcome.replies ?? []) {
+  for (const entry of implementOutput.repliesOf(outcome)) {
     const concern =
-      prior && qaReportOf(prior) === undefined
+      prior && qaOutput.qaReport(prior) === undefined
         ? reviewConcernAt(prior, entry.finding)
         : undefined;
     lines.push(
@@ -426,7 +432,7 @@ function formatQaFindings(outcome: Outcome): string {
   const summary = outcome.summary.trim();
   if (summary) lines.push(summary);
   for (const [index, finding] of (
-    qaReportOf(outcome)?.findings ?? []
+    qaOutput.qaReport(outcome)?.findings ?? []
   ).entries())
     lines.push(`${index + 1}. ${finding.trim()}`);
   return lines.join("\n");
@@ -434,7 +440,7 @@ function formatQaFindings(outcome: Outcome): string {
 
 /** The findings the current acceptance step sent back, reviewer or QA. */
 export function formatAcceptanceFindings(outcome: Outcome): string {
-  return qaReportOf(outcome)
+  return qaOutput.qaReport(outcome)
     ? formatQaFindings(outcome)
     : formatReviewFindings(outcome);
 }

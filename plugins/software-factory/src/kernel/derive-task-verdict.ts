@@ -10,11 +10,14 @@ import {
   raisePendingSignal,
 } from "./derive-task-state.js";
 import type { ReduceContext, ReduceState } from "./derive-types.js";
-import { qaReportOf } from "./qa-report.js";
+import {
+  type Decision,
+  type OutputKind,
+  taskOutputKindForStep,
+} from "./output-kind.js";
 import {
   adjudicationDue,
   emptyLaunches,
-  hasReviewFindings,
   isAcceptanceStep,
   isAdjudicatorStep,
   isLastReviewCall,
@@ -25,7 +28,7 @@ import {
   validateAuthorStep,
   validateRunForReview,
 } from "./review.js";
-import type { FlowStep, ReviewVerdict, StepRecord } from "./types.js";
+import type { FlowStep, StepRecord } from "./types.js";
 
 /** A productive turn answers the flow: checks before acceptance, else the next step. */
 export function applyAnswer(
@@ -102,12 +105,22 @@ export function applyAdjudicator(
   outcome: StepRecord["outcome"],
   idx: number,
 ): void {
-  state.verdict = outcome?.verdict;
-  if (
-    state.verdict !== "approve" &&
-    state.verdict !== "changes" &&
-    state.verdict !== "reject"
-  ) {
+  const step = context.steps[idx]!;
+  const kind = taskOutputKindForStep(step);
+  const decision = kind.decide(outcome);
+  const breach = kind.signalEvidence(outcome);
+  state.verdict = kind.verdictOf(outcome);
+  if (breach !== undefined) {
+    raisePendingSignal(
+      state,
+      { kind: "invalid-outcome", evidence: breach },
+      { kind: "past-step", index: idx },
+    );
+    state.changesPending = false;
+    state.pendingChecks = null;
+    return;
+  }
+  if (decision === undefined || decision.kind === "end") {
     raisePendingSignal(
       state,
       {
@@ -120,13 +133,12 @@ export function applyAdjudicator(
     state.pendingChecks = null;
     return;
   }
-  const step = context.steps[idx];
   if (isValidateAdjudicator(step)) {
-    applyValidateAdjudicator(context, state, rec, outcome, idx, step!);
+    applyValidateAdjudicator(context, state, rec, outcome, idx, step);
     state.replyOnlyFix = false;
     return;
   }
-  applyVerdict(context, state, rec, outcome, idx);
+  applyVerdict(context, state, rec, outcome, idx, undefined, kind, decision);
   state.replyOnlyFix = false;
 }
 
@@ -146,13 +158,13 @@ function applyValidateAdjudicator(
   idx: number,
   step: FlowStep,
 ): void {
-  const verdict = outcome?.verdict;
+  const decision = taskOutputKindForStep(step).decide(outcome);
   state.validateHasFindings = false;
-  if (verdict === "approve") {
+  if (decision?.kind === "pass") {
     advancePastStep(context, state, idx);
     return;
   }
-  if (verdict === "reject") {
+  if (decision?.kind === "changes" && decision.reject === true) {
     const author = validateAuthorStep(context.steps);
     applyReject(context, state, rec, author, outcome?.summary ?? "no summary");
     if (state.phase !== "parked" && author !== undefined) {
@@ -162,7 +174,7 @@ function applyValidateAdjudicator(
     }
     return;
   }
-  if (verdict === "changes") {
+  if (decision?.kind === "changes") {
     if (step.iterateAuthor !== true) {
       advancePastStep(context, state, idx);
       return;
@@ -191,14 +203,15 @@ export function applyReview(
   idx: number,
   step: FlowStep,
 ): void {
+  const kind = taskOutputKindForStep(step);
   const validate = validateRunForReview(context.steps, idx);
   if (validate !== null) {
-    applyValidateReview(context, state, outcome, idx, validate);
+    applyValidateReview(context, state, outcome, idx, validate, kind);
     state.replyOnlyFix = false;
     return;
   }
-  state.verdict = outcome?.verdict;
-  applyVerdict(context, state, rec, outcome, idx, step);
+  state.verdict = kind.verdictOf(outcome);
+  applyVerdict(context, state, rec, outcome, idx, step, kind);
   state.replyOnlyFix = false;
 }
 
@@ -216,8 +229,13 @@ function applyValidateReview(
   outcome: StepRecord["outcome"],
   idx: number,
   validate: { run: number[]; adjudicator: number },
+  kind: OutputKind,
 ): void {
-  if (outcome?.verdict === "reject" || hasReviewFindings(outcome)) {
+  const decision = kind.decide(outcome);
+  if (
+    (decision?.kind === "changes" && decision.reject === true) ||
+    kind.hasFindings(outcome)
+  ) {
     state.validateHasFindings = true;
   }
   const last = validate.run[validate.run.length - 1]!;
@@ -250,38 +268,42 @@ function applyVerdict(
   outcome: StepRecord["outcome"],
   idx: number,
   step?: FlowStep,
+  kind?: OutputKind,
+  decision?: Decision,
 ): void {
-  const verdict: ReviewVerdict | undefined = outcome?.verdict;
+  const output = kind ?? taskOutputKindForStep(step ?? context.steps[idx]);
+  const resolved = decision ?? output.decide(outcome);
   const summary = outcome?.summary ?? "no summary";
-  if (verdict === "approve") {
+  const lastCall =
+    step !== undefined &&
+    isLastReviewCall(
+      step,
+      launchCounts(state.launches, rec.step).changeRequests,
+    );
+  const breach = output.signalEvidence(outcome, { lastCall });
+  if (breach !== undefined) {
+    raisePendingSignal(
+      state,
+      { kind: "invalid-outcome", evidence: breach },
+      { kind: "past-step", index: idx },
+    );
+    state.changesPending = false;
+    state.pendingChecks = null;
+    return;
+  }
+  if (resolved?.kind === "pass") {
     advancePastStep(context, state, idx);
-  } else if (verdict === "changes") {
-    const isLastReview =
-      step !== undefined &&
-      isLastReviewCall(
-        step,
-        launchCounts(state.launches, rec.step).changeRequests,
-      );
-    if (isLastReview) {
-      // The outcome validator refuses this, so a delivered record is a
-      // contract breach: the settler reads the request and decides ship, fix,
-      // or park.
-      raisePendingSignal(
-        state,
-        {
-          kind: "invalid-outcome",
-          evidence: `changes on the last review call: ${summary}`,
-        },
-        { kind: "past-step", index: idx },
-      );
-      state.changesPending = false;
-      state.pendingChecks = null;
-    } else {
-      applyChanges(context, state, rec, idx);
+    return;
+  }
+  if (resolved?.kind === "changes") {
+    if (resolved.reject === true) {
+      applyReject(context, state, rec, step ?? context.steps[idx], summary);
+      return;
     }
-  } else if (verdict === "reject") {
-    applyReject(context, state, rec, step ?? context.steps[idx], summary);
-  } else if (step?.adjudicate !== undefined) {
+    applyChanges(context, state, rec, idx);
+    return;
+  }
+  if (output.adjudicates) {
     raisePendingSignal(
       state,
       {
@@ -293,8 +315,6 @@ function applyVerdict(
     state.changesPending = false;
     state.pendingChecks = null;
   }
-  // No `else` for a review: a done review always carries a verdict — outcome
-  // repair fails the turn otherwise — so a missing verdict never reaches derive.
 }
 
 /** `changes`: the adjudicator re-judges it, or the implementer gets the next round. */
@@ -379,13 +399,33 @@ export function applyQa(
   outcome: StepRecord["outcome"],
   idx: number,
 ): void {
-  const qa = qaReportOf(outcome);
-  if (qa?.verdict === "changes") {
-    applyQaChanges(context, state, rec, qa, idx);
+  const step = context.steps[idx]!;
+  const kind = taskOutputKindForStep(step);
+  const decision = kind.decide(outcome);
+  const lastCall = isLastReviewCall(
+    step,
+    launchCounts(state.launches, rec.step).changeRequests,
+  );
+  const breach = kind.signalEvidence(outcome, { lastCall });
+  if (breach !== undefined) {
+    raisePendingSignal(
+      state,
+      { kind: "invalid-outcome", evidence: breach },
+      { kind: "past-step", index: idx },
+    );
+    state.changesPending = false;
+    state.pendingChecks = null;
+    state.replyOnlyFix = false;
     return;
   }
-  if (qa?.verdict === "accept") {
+  if (decision?.kind === "pass") {
     advanceAfterQa(context, state, rec, idx);
+    return;
+  }
+  if (decision?.kind === "changes") {
+    startFixRound(context, state, rec);
+    state.verdict = "changes";
+    state.replyOnlyFix = false;
     return;
   }
   raisePendingSignal(
@@ -398,48 +438,5 @@ export function applyQa(
   );
   state.changesPending = false;
   state.pendingChecks = null;
-  state.replyOnlyFix = false;
-}
-
-function applyQaChanges(
-  context: ReduceContext,
-  state: ReduceState,
-  rec: StepRecord,
-  qa: { findings: readonly string[] },
-  idx: number,
-): void {
-  if (
-    isLastReviewCall(
-      context.steps[context.flowIndex.get(rec.step)!]!,
-      state.launches[rec.step]?.changeRequests ?? 0,
-    )
-  ) {
-    // The outcome validator refuses this, so a delivered record is a contract
-    // breach: the settler reads the request and decides ship, fix, or park.
-    raisePendingSignal(
-      state,
-      {
-        kind: "invalid-outcome",
-        evidence: `qa changes on the last acceptance call: ${rec.outcome?.summary ?? "no summary"}`,
-      },
-      { kind: "past-step", index: idx },
-    );
-    state.changesPending = false;
-    state.pendingChecks = null;
-  } else if (qa.findings.length === 0) {
-    raisePendingSignal(
-      state,
-      {
-        kind: "invalid-outcome",
-        evidence: `qa changes without findings: ${rec.outcome?.summary ?? "no summary"}`,
-      },
-      { kind: "past-step", index: idx },
-    );
-    state.changesPending = false;
-    state.pendingChecks = null;
-  } else {
-    startFixRound(context, state, rec);
-    state.verdict = "changes";
-  }
   state.replyOnlyFix = false;
 }

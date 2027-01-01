@@ -17,6 +17,16 @@ import type {
 export type WorktreeTarget =
   { branch: string; startPoint?: string } | { detach: string };
 
+/** Every repo's integration head commit at one capture, in manifest order and by repo root. */
+export interface IntegrationHeads {
+  /** The manifest repo's integration head. */
+  head: string;
+  /** Every repo's integration head, in manifest order. */
+  heads: readonly string[];
+  /** Every repo's integration head by repo root. */
+  byRepo: ReadonlyMap<string, string>;
+}
+
 export interface AddWorktreeOptions {
   /** `git worktree add -q`: suppress the progress line. */
   quiet?: boolean;

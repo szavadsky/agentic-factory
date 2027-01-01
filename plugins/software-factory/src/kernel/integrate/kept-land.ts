@@ -3,10 +3,11 @@
 import { git } from "../../core/git/exec.js";
 import { errorMessage } from "../../core/text.js";
 import { makeCause } from "../cause.js";
-import { deriveForRuntime } from "../runtime-derive.js";
 import { DEFAULT_FLOWS } from "../derive-task.js";
-import { bySeq } from "../record-time.js";
+import { reviewOutput } from "../output-kind.js";
 import { scriptMeta } from "../record.js";
+import { bySeq } from "../record-time.js";
+import { deriveForRuntime } from "../runtime-derive.js";
 import { taskArchitect } from "../tasks.js";
 import type {
   KernelRuntime,
@@ -40,7 +41,7 @@ function deterministicRed(records: StepRecord[], slug: string): boolean {
         // A verdict turn (a review, or the settler the kernel raises) reads
         // the tip; it never moves it, so it is not the anchor the reds date
         // from.
-        r.outcome?.verdict === undefined,
+        reviewOutput.verdictOf(r.outcome) === undefined,
     )
     .sort(bySeq)
     .at(-1)?.seq;
@@ -132,7 +133,8 @@ async function qualifiesForKeptLand(
       .filter((r) => r.actor === "agent" && r.step === reviewId)
       .sort(bySeq)
       .at(-1);
-    if (!latest || latest.outcome?.verdict !== "approve") return false;
+    if (!latest || reviewOutput.verdictOf(latest.outcome) !== "approve")
+      return false;
     return kernelAdvanceOnly(
       runtime,
       records,
@@ -142,7 +144,10 @@ async function qualifiesForKeptLand(
     );
   }
   const latest = ended
-    .filter((r) => r.actor === "agent" && r.outcome?.verdict === undefined)
+    .filter(
+      (r) =>
+        r.actor === "agent" && reviewOutput.verdictOf(r.outcome) === undefined,
+    )
     .sort(bySeq)
     .at(-1);
   if (!latest?.commit) return false;

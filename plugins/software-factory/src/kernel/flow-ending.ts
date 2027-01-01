@@ -1,12 +1,12 @@
-/** Settlement of non-`integrate` task endings (`no-commit` and `do-not-integrate`). */
+/** Settlement of task-ending decisions: finish or park with concern and cause. */
 
-import { appendEndingConcern, appendFinish, appendPark } from "./record.js";
 import type { TaskMeta } from "./flow-types.js";
 import {
-  endingCause,
-  endingConcern,
-  isAlreadyDoneEnding,
-} from "./task-ending.js";
+  type Decision,
+  decisionCause,
+  type OutputKind,
+} from "./output-kind.js";
+import { appendEndingConcern, appendFinish, appendPark } from "./record.js";
 import type {
   KernelRuntime,
   ParkEvidence,
@@ -17,10 +17,10 @@ import type {
 import { reclaimTaskTree, taskBranchNameIfKnown } from "./worktree.js";
 
 /**
- * Ends the flow immediately for `no-commit` or `do-not-integrate`:
+ * Ends the flow immediately for an end decision:
  * - `already-done` closes the task as finished (starts dependents, no concern).
- * - `blocked`, `moot`, and `do-not-integrate` raise a concern and park so only
- *   dependents wait until decided, keeping the branch.
+ * - `blocked`, `moot`, `do-not-integrate` and legacy failed statuses raise a
+ *   concern when the ending carries one and park so only dependents wait.
  */
 export async function settleStoppingEnding(
   runtime: KernelRuntime,
@@ -28,15 +28,14 @@ export async function settleStoppingEnding(
   state: TaskState,
   meta: TaskMeta,
   record: StepRecord,
-  ending: Exclude<
-    NonNullable<StepRecord["outcome"]>["ending"],
-    { ending: "integrate" } | undefined
-  >,
+  kind: OutputKind,
+  decision: Extract<Decision, { kind: "end" }>,
+  outcome: StepRecord["outcome"],
   parkEvidence: ParkEvidence,
 ): Promise<void> {
-  const cause = endingCause(ending);
+  const cause = decisionCause(kind, outcome, decision);
   const head = record.commit ?? state.commit;
-  if (isAlreadyDoneEnding(ending)) {
+  if (decision.why === "already-done") {
     await appendFinish(
       runtime.store,
       runtime.repoPaths.map((p) => p.goalCheckout),
@@ -54,7 +53,7 @@ export async function settleStoppingEnding(
       : [`branch ${taskBranchNameIfKnown(runtime, task.slug) ?? "none"}`]),
     ...(head ? [`head ${head}`] : []),
   ].join("; ");
-  const concern = endingConcern(task.slug, ending, evidence);
+  const concern = kind.endConcern(task.slug, outcome, evidence);
   if (concern !== undefined) {
     await appendEndingConcern(runtime.store, meta, concern);
   }

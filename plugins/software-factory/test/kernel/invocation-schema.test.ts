@@ -16,6 +16,10 @@ import {
   OUTCOME_SCHEMAS,
 } from "../../src/kernel/outcome-schemas.js";
 import type { OutcomeExpectation } from "../../src/kernel/outcome-types.js";
+import {
+  type OutputKindName,
+  outputKindForName,
+} from "../../src/kernel/output-kind.js";
 import { authoredTaskFrontmatterSchema } from "../../src/kernel/prompt-schema.js";
 import {
   containsRefOrDefs,
@@ -32,11 +36,12 @@ type Removed = readonly string[];
 
 const IMPLEMENT_REMOVED = ["forward", "changeSummary", "cicdConcern"];
 const REVIEW_REMOVED = ["forward", "changeSummary"];
-const SHIPPED: readonly [string, string, OutcomeExpectation, Removed][] = [
+type OfferSpec = OutcomeExpectation | OutputKindName;
+const SHIPPED: readonly [string, string, OfferSpec, Removed][] = [
   ["general", "general", "any", ["forward"]],
-  ["implement", "implementer", "any", IMPLEMENT_REMOVED],
+  ["implement", "implementer", "implement", IMPLEMENT_REMOVED],
   ["review", "reviewer", "review", REVIEW_REMOVED],
-  ["adjudication", "adjudicator", "review", REVIEW_REMOVED],
+  ["adjudication", "adjudicator", "adjudication", REVIEW_REMOVED],
   ["qa", "qa", "qa", ["forward"]],
   ["architect", "architect", "architect", ["forward"]],
   ["pm", "pm", "any", ["forward"]],
@@ -59,16 +64,30 @@ function kinds(entries: ReturnType<typeof invocationSchemas>): string {
 function contractFor(
   outcomeSchema: Contract["outcomeSchema"],
   prompt: string,
-  expectation: OutcomeExpectation,
+  offer: OfferSpec,
   overrides: Partial<Contract> = {},
 ): Contract {
+  const offerFields: Partial<Contract> =
+    offer === "any" || offer === "architect"
+      ? { expectation: offer }
+      : { output: offer };
   return {
     prompt,
-    expectation,
+    ...offerFields,
     outcomeSchema,
     isTaskStep: false,
     ...overrides,
   };
+}
+
+function offerLabel(contract: Contract): string {
+  return contract.output ?? contract.expectation ?? "none";
+}
+
+function offersDismiss(contract: Contract): boolean {
+  return contract.output !== undefined
+    ? outputKindForName(contract.output).offersDismiss
+    : false;
 }
 
 function variant(contract: Contract, overrides: Partial<Contract>): Contract {
@@ -95,7 +114,7 @@ function expectExportedOffer(
   schema: SchemaObj,
   added: readonly string[],
 ): void {
-  const label = `${contract.prompt}/${contract.expectation}/${contract.isTaskStep}`;
+  const label = `${contract.prompt}/${offerLabel(contract)}/${contract.isTaskStep}`;
   const taskStep = contract.isTaskStep === true;
   const baseProps = props(base);
   const offered = props(schema);
@@ -107,7 +126,7 @@ function expectExportedOffer(
   expect(offerOf(itemsOf(offered.concerns)), label).toEqual(
     narrowedOffer(
       itemsOf(baseProps.concerns),
-      contract.expectation === "review" ? [] : ["dismiss"],
+      offersDismiss(contract) ? [] : ["dismiss"],
       { kind: taskStep ? undefined : "upscope" },
     ),
   );
@@ -211,7 +230,7 @@ describe("invocationSchemas narrowing", () => {
       return allFields.filter((field) => !fields.includes(field));
     }
     const check = (contract: Contract, removed: Removed): void => {
-      const label = `${contract.prompt}/${contract.expectation}/${contract.isTaskStep}`;
+      const label = `${contract.prompt}/${offerLabel(contract)}/${contract.isTaskStep}`;
       const entry = entryOf(invocationSchemas(contract), "outcome");
       const schema = entry.schema as SchemaObj;
       const base = flattenJsonSchema(
@@ -244,10 +263,12 @@ describe("invocationSchemas narrowing", () => {
         { ...example, concerns: [concern(), concern({ kind: "upscope" })] },
         keep(taskStep, note("concerns[1].kind", 'unexpected value "upscope"')),
       );
-      const review = contract.expectation === "review";
       push(
         { ...example, concerns: [concern({ dismiss: "immaterial" })] },
-        keep(review, note("concerns[0].dismiss", "unexpected field")),
+        keep(
+          offersDismiss(contract),
+          note("concerns[0].dismiss", "unexpected field"),
+        ),
       );
       if (baseProps.verdict !== undefined && !removed.includes("verdict")) {
         const kept = contract.lastCall !== true;
@@ -293,25 +314,24 @@ describe("invocationSchemas narrowing", () => {
     };
 
     const TASK_SCHEMAS = new Set(["implement", "review", "adjudication", "qa"]);
-    for (const [name, prompt, expectation, removed] of SHIPPED) {
+    for (const [name, prompt, offer, removed] of SHIPPED) {
       const outcomeSchema = NARROWED_OUTCOME_SCHEMAS[name];
       if (!outcomeSchema)
         throw new Error(`missing narrowed outcome schema for "${name}"`);
-      const base = contractFor(outcomeSchema, prompt, expectation);
+      const base = contractFor(outcomeSchema, prompt, offer);
       check(
         TASK_SCHEMAS.has(name) ? variant(base, { isTaskStep: true }) : base,
         removed,
       );
     }
     const task = variant(
-      contractFor(OUTCOME_SCHEMAS.implement, "implementer", "any"),
+      contractFor(OUTCOME_SCHEMAS.implement, "implementer", "implement"),
       { isTaskStep: true },
     );
     check(task, ["forward", "changeSummary", "cicdConcern"]);
     check(
       variant(task, {
         taskKind: "development",
-        requireChangeSummary: true,
         extraFields: ["changeSummary", "cicdConcern"],
       }),
       without("changeSummary", "cicdConcern"),
@@ -327,7 +347,6 @@ describe("invocationSchemas narrowing", () => {
       variant(contractFor(OUTCOME_SCHEMAS.review, "reviewer", "review"), {
         isTaskStep: true,
         lastCall: true,
-        requireChangeSummary: true,
         extraFields: ["changeSummary"],
       }),
       ["forward", "upscope"],
@@ -401,15 +420,15 @@ describe("invocationSchemas narrowing", () => {
 describe("invocationSchemas Ajv strict mode", () => {
   it("compiles every emitted schema and validates each embedded example", () => {
     const contracts: Contract[] = [];
-    for (const [name, prompt, expectation] of SHIPPED) {
+    for (const [name, prompt, offer] of SHIPPED) {
       const outcomeSchema = NARROWED_OUTCOME_SCHEMAS[name];
       if (!outcomeSchema) {
         throw new Error(`missing narrowed outcome schema for "${name}"`);
       }
-      contracts.push(contractFor(outcomeSchema, prompt, expectation));
+      contracts.push(contractFor(outcomeSchema, prompt, offer));
     }
     const task = variant(
-      contractFor(OUTCOME_SCHEMAS.implement, "implementer", "any"),
+      contractFor(OUTCOME_SCHEMAS.implement, "implementer", "implement"),
       { isTaskStep: true },
     );
     contracts.push(task);
@@ -417,13 +436,11 @@ describe("invocationSchemas Ajv strict mode", () => {
     contracts.push(
       variant(task, {
         taskKind: "development",
-        requireChangeSummary: true,
         extraFields: ["changeSummary", "cicdConcern"],
       }),
       variant(contractFor(OUTCOME_SCHEMAS.review, "reviewer", "review"), {
         isTaskStep: true,
         lastCall: true,
-        requireChangeSummary: true,
         extraFields: ["changeSummary"],
       }),
       variant(contractFor(OUTCOME_SCHEMAS.qa, "qa", "qa"), {
@@ -454,7 +471,7 @@ describe("invocationSchemas Ajv strict mode", () => {
     const kinds = new Set<string>();
     let schemas = 0;
     for (const contract of contracts) {
-      const label = `${contract.prompt}/${contract.expectation}`;
+      const label = `${contract.prompt}/${offerLabel(contract)}`;
       for (const entry of invocationSchemas(contract)) {
         kinds.add(entry.kind);
         schemas += 1;

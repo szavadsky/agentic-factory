@@ -28,7 +28,11 @@ import type {
 import type { RunBudget } from "../core/run-budget-types.js";
 import type { FlowSlowdownConcern } from "../core/test-durations-types.js";
 import type { TestRunConditions } from "./run-conditions-types.js";
-import { GATE_WALL_MS_DETAIL } from "./test-runtimes-types.js";
+import {
+  GATE_HOST_SLOWDOWN_DETAIL,
+  GATE_QUEUE_WAIT_MS_DETAIL,
+  GATE_WALL_MS_DETAIL,
+} from "./gate-timing.js";
 import type { GateConfig } from "./types.js";
 
 /**
@@ -245,6 +249,7 @@ export function gateDetails(
   cleanup?: GateCleanupFailure,
   runBudget?: RunBudget,
   timingConcerns?: readonly FlowSlowdownConcern[],
+  hostSlowdown?: number,
 ): Record<string, unknown> {
   const details: Record<string, unknown> = {
     roots: [...roots],
@@ -259,8 +264,10 @@ export function gateDetails(
   if (res) {
     const waitedMs = res.waitedMs ?? 0;
     details[GATE_WALL_MS_DETAIL] = Math.max(0, res.durationMs - waitedMs);
-    if (waitedMs > 0) details.gateQueueWaitMs = waitedMs;
+    if (waitedMs > 0) details[GATE_QUEUE_WAIT_MS_DETAIL] = waitedMs;
   }
+  if (hostSlowdown !== undefined)
+    details[GATE_HOST_SLOWDOWN_DETAIL] = hostSlowdown;
   if (findings.length > 0) details.findings = findings;
   applyCapture(details, capture);
   if (testRuntimes) details.testRuntimes = testRuntimes;

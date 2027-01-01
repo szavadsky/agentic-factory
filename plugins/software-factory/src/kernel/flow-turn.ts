@@ -3,8 +3,9 @@
  * the resolve or pending merge, the commit, and settling a turn that ended on another branch.
  * The prompt vars live in `flow-turn-vars.ts`.
  */
-import type { SessionRef } from "../harness/types.js";
+
 import { unmergedFiles } from "../core/git/merge.js";
+import type { SessionRef } from "../harness/types.js";
 import { runAgentTurn } from "./agent.js";
 import { makeCause } from "./cause.js";
 import { commitStep } from "./flow-commit.js";
@@ -27,11 +28,7 @@ import {
 import { taskLeasePriority } from "./next.js";
 import { flowStepOutcomeContract } from "./outcome.js";
 import { taskOutcomeSchema } from "./outcome-schemas.js";
-import {
-  hasOutcomeDecision,
-  isIntegrateOutcome,
-  outcomeLabel,
-} from "./task-ending.js";
+import { outcomeDecisionLabel, taskOutputKindForStep } from "./output-kind.js";
 import { materialHash } from "./task-material.js";
 import type { StepRecord } from "./types.js";
 import { headTreePair, settleTaskBranches } from "./worktree.js";
@@ -164,11 +161,9 @@ export async function runTurn(
   tierSlots?: TierSlotUse,
 ) {
   const { runtime, task, state, step, iteration } = run;
-  const contract = flowStepOutcomeContract(
-    step,
-    task.kind,
-    taskOutcomeSchema(task, runtime.configs.process.taskTypes),
-  );
+  const schema = taskOutcomeSchema(task, runtime.configs.process.taskTypes);
+  const output = taskOutputKindForStep(step, schema);
+  const contract = flowStepOutcomeContract(step, task.kind, schema);
   const extraOutcomeFields = [
     ...contract.extraFields,
     ...(task.kind === "development" && step.prompt === "implementer"
@@ -191,14 +186,9 @@ export async function runTurn(
     semaphores: step.semaphores,
     ...(run.signals ? { waitSignal: run.signals.signal } : {}),
     ...(tierSlots !== undefined ? { tierSlots } : {}),
-    expectation: contract.expectation,
-    outcomeSchema: contract.schema,
+    output,
     taskKind: task.kind,
     leasePriority: taskLeasePriority(run.state, runtime.configs.process.flows),
-    ...(contract.requireChangeSummary ? { requireChangeSummary: true } : {}),
-    ...(contract.requireFindingsForChanges
-      ? { requireFindingsForChanges: true }
-      : {}),
     lastCall: run.lastCall,
     session: run.session,
     ...(run.sessionForeign ? { foreignSession: true } : {}),
@@ -220,8 +210,9 @@ async function settleResolveTurn(
   result: Awaited<ReturnType<typeof runTurn>>,
 ): Promise<TaskActionResult | undefined> {
   const stop = result.record.stop;
-  const hasOutcome = hasOutcomeDecision(result.outcome);
-  const status = result.outcome?.status;
+  const kind = taskOutputKindForStep(run.step);
+  const hasOutcome = kind.hasAnswer(result.outcome);
+  const decision = kind.decide(result.outcome);
   if (!hasOutcome && stop?.kind === "infra") {
     // The merge stays in flight: a retry resumes the partial resolution.
     return {
@@ -232,7 +223,7 @@ async function settleResolveTurn(
     };
   }
   if (!hasOutcome && stop?.kind === "cancelled") return { cancelled: true };
-  if (isIntegrateOutcome(result.outcome)) {
+  if (decision?.kind === "pass") {
     const problem = await unresolvedResolve(
       run.ensured.path,
       run.resolve!.head,
@@ -245,7 +236,7 @@ async function settleResolveTurn(
         run.runtime,
         taskMeta(run.task, run.state, run.iteration),
         makeCause("conflict", problem),
-        turnParkEvidence(run, outcomeLabel(result.outcome) ?? status),
+        turnParkEvidence(run, outcomeDecisionLabel(result.outcome)),
       );
       return {};
     }
@@ -264,18 +255,14 @@ async function settlePendingTurn(
 ): Promise<TaskActionResult | undefined> {
   if (run.tracked!.timedOut()) return undefined;
   const stop = result.record.stop;
+  const kind = taskOutputKindForStep(run.step);
   const resumable =
-    !hasOutcomeDecision(result.outcome) &&
+    !kind.hasAnswer(result.outcome) &&
     (stop?.kind === "infra" ||
       stop?.kind === "cancelled" ||
       stop?.kind === "truncated");
   if (resumable) return undefined;
   return (await pendingMergeLanded(run)) ? undefined : {};
-}
-
-/** The outcome's verdict when it carries one, otherwise its ending or status. */
-function outcomeVerdict(outcome: StepRecord["outcome"]): string | undefined {
-  return outcomeLabel(outcome);
 }
 
 /** Post-turn: a failed turn parks with its cause; the merge states the turn may have settled are handled by the caller. */
@@ -297,7 +284,7 @@ export async function settleAfterTurn(
         seq: result.record.seq,
         ...turnParkEvidence(
           run,
-          outcomeVerdict(result.outcome),
+          outcomeDecisionLabel(result.outcome),
           result.record.commit,
         ),
       },

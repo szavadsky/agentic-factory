@@ -12,7 +12,6 @@ import {
   parseYaml,
 } from "./findings.js";
 import {
-  flowStepOutcomeSchema,
   generalOutcomeSchema,
   kernelStepOutcomeSchema,
   outcomeSchemaTakes,
@@ -25,6 +24,7 @@ import {
   type OutcomeSource,
   type StepOutcomeContract,
 } from "./outcome-types.js";
+import { taskOutputKindForStep } from "./output-kind.js";
 import { packPreparerOutcomeSchema } from "./pack-prep-outcome.js";
 import {
   isStoppedTaskSettlerStep,
@@ -172,47 +172,24 @@ export function readDeliveredOutcome(
 }
 
 /**
- * The one outcome field each expectation gates: a review delivers a verdict, a
- * QA step its nested accept-or-changes report, the architect step a decision,
- * `any` delivers any only if it chooses. The validator enforces the field and
- * the repair ask renders just that one, so a bare done is never asked for a
- * verdict.
+ * The one outcome field an expectation gates: the architect consult delivers
+ * a decision, and no other expectation gates a field.
  */
 export function expectationField(
   expectation: OutcomeExpectation,
-): "verdict" | "qa" | "decision" | undefined {
-  if (expectation === "review") return "verdict";
-  if (expectation === "qa") return "qa";
-  if (expectation === "architect") return "decision";
-  return undefined;
+): "decision" | undefined {
+  return expectation === "architect" ? "decision" : undefined;
 }
 
 export { KERNEL_TURN_STEPS } from "./outcome-types.js";
 
 /**
- * The one mapping a configured step's outcome contract uses: QA steps report
- * accept-or-changes, review and adjudicator steps a verdict, and every other
- * step accepts any outcome. Task-flow and architecture-flow steps share it.
- */
-export function stepExpectation(step: {
-  id: string;
-  review?: boolean;
-  qa?: boolean;
-  adjudicate?: unknown;
-}): OutcomeExpectation {
-  if (step.qa) return "qa";
-  if (step.review || step.adjudicate !== undefined) return "review";
-  return "any";
-}
-
-/**
  * Maps a flow step id or kernel turn step to its outcome expectation: the
- * architect consult gates a decision, review steps a verdict, QA steps their
- * accept-or-changes report, kernel turn steps their expectation, and every
- * other configured step accepts any outcome. Task flows are consulted before
- * architecture flows. An id that is neither a flow step nor an architecture
- * flow step nor a kernel turn step nor a configured ingestion step is an
- * error, never an unenforced contract.
+ * architect consult gates a decision, kernel turn steps their expectation,
+ * and every configured task-flow, architecture-flow, or ingestion step accepts
+ * any outcome. Task flows are consulted before architecture flows. An id that
+ * is neither a flow step nor an architecture flow step nor a kernel turn step
+ * nor a configured ingestion step is an error, never an unenforced contract.
  */
 export function expectationForStep(
   step: string | undefined,
@@ -222,14 +199,12 @@ export function expectationForStep(
 ): OutcomeExpectation {
   if (!step) return "any";
   // A stopped-task settler turn answers through a review verdict; it is no configured flow step.
-  if (isStoppedTaskSettlerStep(step)) return "review";
+  if (isStoppedTaskSettlerStep(step)) return "any";
   if (Object.hasOwn(KERNEL_TURN_STEPS, step)) {
     return KERNEL_TURN_STEPS[step as KernelTurnStep];
   }
-  const found = flowStepFor(step, flows);
-  if (found) return stepExpectation(found);
-  const architecture = architectureFlowStepFor(step, architectureFlows);
-  if (architecture) return stepExpectation(architecture);
+  if (flowStepFor(step, flows)) return "any";
+  if (architectureFlowStepFor(step, architectureFlows)) return "any";
   // Ingestion agent steps are launched with no expectation, like any other.
   if (ingestionIds.includes(step)) return "any";
   throw new Error(`step "${step}" is not configured in the repo's flows`);
@@ -283,27 +258,27 @@ function architectStepOutcomeSchemaFor(
 }
 
 /**
- * Shared step→outcome contract for a task-flow step: the schema, expectation,
- * whether `changeSummary` is required, and the extra fields shown in the
- * step's outcome example. Shared across enforcement, prompt vars, CLI
- * validation, and prompt-dry-run so the field is shown iff required.
+ * Shared step→outcome contract for a task-flow step: the output kind and its
+ * schema, the task kind, and the extra fields shown in the step's outcome
+ * example. Shared across enforcement, prompt vars, CLI validation, and
+ * prompt-dry-run so `changeSummary` is shown iff required.
  */
 export function flowStepOutcomeContract(
   step: FlowStep | undefined,
   kind: TaskKind | undefined,
   schema: z.ZodType<Outcome> = outcomeSchema,
 ): StepOutcomeContract {
-  const expectation = step ? stepExpectation(step) : "any";
-  const stepSchema = flowStepOutcomeSchema(step, schema);
-  const requireChangeSummary =
-    stepRequiresChangeSummary(step, kind) &&
-    outcomeSchemaTakes(stepSchema, "changeSummary");
+  const output = taskOutputKindForStep(step, schema);
   return {
-    schema: stepSchema,
-    expectation,
-    requireChangeSummary,
-    requireFindingsForChanges: step?.adjudicate !== undefined,
-    extraFields: requireChangeSummary ? ["changeSummary"] : [],
+    schema: output.schema,
+    output: output.name,
+    ...(kind !== undefined ? { taskKind: kind } : {}),
+    extraFields:
+      kind === "development" &&
+      output.summarizesChanges &&
+      outcomeSchemaTakes(output.schema, "changeSummary")
+        ? ["changeSummary"]
+        : [],
   };
 }
 
@@ -314,8 +289,6 @@ export function kernelStepOutcomeContract(
   return {
     schema: kernelStepOutcomeSchema(step),
     expectation: KERNEL_TURN_STEPS[step],
-    requireChangeSummary: false,
-    requireFindingsForChanges: false,
     extraFields: [],
   };
 }
@@ -384,8 +357,6 @@ export function processStepOutcomeContract(
       process.ingestion?.map((entry) => entry.id),
       architectureFlows,
     ),
-    requireChangeSummary: false,
-    requireFindingsForChanges: false,
     extraFields: [],
   };
 }

@@ -8,7 +8,7 @@ import {
 import type { TurnRequest } from "../../src/harness/types.js";
 import { DEFAULT_FLOWS, reduceTask } from "../../src/kernel/derive-task.js";
 import { launchKindOf } from "../../src/kernel/launch-kind.js";
-import { qaReportOf } from "../../src/kernel/qa-report.js";
+import { qaReportOf } from "../../src/kernel/output-kind.js";
 import type { StepRecord } from "../../src/kernel/types.js";
 import { rec, task } from "./helpers.js";
 import { promptWithFolder } from "./launch-folder-helpers.js";

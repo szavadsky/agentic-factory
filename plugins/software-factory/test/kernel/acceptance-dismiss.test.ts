@@ -16,8 +16,8 @@ import { parseOutcomeDetailed } from "../../src/kernel/outcome.js";
 import {
   kernelStepOutcomeSchema,
   OUTCOME_SCHEMAS,
-  outcomeSchemaFor,
 } from "../../src/kernel/outcome-schemas.js";
+import { reviewOutput } from "../../src/kernel/output-kind.js";
 import { writeFile } from "../helpers/validate.js";
 import { setupAgentRuntime } from "./agent-runtime-fixtures.js";
 
@@ -132,8 +132,7 @@ describe("a concern's dismiss mark is the reviewer's alone", () => {
       },
       {
         meta: { iteration: 1, slug: "a", step: "review", round: 1 },
-        expectation: "review",
-        outcomeSchema: outcomeSchemaFor("review"),
+        output: reviewOutput,
       },
     );
 

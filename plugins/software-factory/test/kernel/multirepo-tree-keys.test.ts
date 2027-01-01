@@ -25,6 +25,7 @@ import { task } from "./helpers.js";
 import {
   cleanupProbe,
   commitWorktree,
+  headOf,
   makeProbe,
   makeWorkspace,
   type Probe,
@@ -225,6 +226,8 @@ describe("multi-repo tree tuple keys", () => {
       const branch = runtime.paths.integrationBranch;
       const h0 = treeOf(app, branch);
       const h1 = treeOf(sibling, branch);
+      const head0 = headOf(app, branch);
+      const head1 = headOf(sibling, branch);
 
       const first = await judgeGoalHead(
         runtime,
@@ -233,6 +236,8 @@ describe("multi-repo tree tuple keys", () => {
       );
       expect(runs(probe)).toBe(1);
       expect(first?.record.tree).toBe(`${h0}:${h1}`);
+      expect(first?.head).toBe(head0);
+      expect(first?.heads).toEqual([head0, head1]);
 
       const again = await judgeGoalHead(
         runtime,
@@ -250,6 +255,7 @@ describe("multi-repo tree tuple keys", () => {
         "v1\n",
         "move sibling head",
       );
+      const head1Next = headOf(sibling, branch);
       const movedSibling = await judgeGoalHead(
         runtime,
         1,
@@ -258,6 +264,8 @@ describe("multi-repo tree tuple keys", () => {
       expect(runs(probe)).toBe(2);
       expect(movedSibling?.record.seq).toBeGreaterThan(first!.record.seq);
       expect(movedSibling?.record.tree).toBe(`${h0}:${h1Next}`);
+      expect(movedSibling?.head).toBe(head0);
+      expect(movedSibling?.heads).toEqual([head0, head1Next]);
 
       const reusedSibling = await judgeGoalHead(
         runtime,
@@ -273,6 +281,7 @@ describe("multi-repo tree tuple keys", () => {
       app.git(["add", "app-head.txt"], { cwd: checkout });
       app.git(["commit", "-m", "move app head"], { cwd: checkout });
       const h0Next = treeOf(app, branch);
+      const head0Next = headOf(app, branch);
       const movedApp = await judgeGoalHead(
         runtime,
         2,
@@ -281,6 +290,8 @@ describe("multi-repo tree tuple keys", () => {
       expect(runs(probe)).toBe(3);
       expect(movedApp?.record.seq).toBeGreaterThan(movedSibling!.record.seq);
       expect(movedApp?.record.tree).toBe(`${h0Next}:${h1Next}`);
+      expect(movedApp?.head).toBe(head0Next);
+      expect(movedApp?.heads).toEqual([head0Next, head1Next]);
     } finally {
       for (const repo of projects) cleanupFlowRepo(repo);
       cleanupProbe(probe);

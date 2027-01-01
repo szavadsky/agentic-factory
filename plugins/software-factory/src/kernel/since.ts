@@ -7,7 +7,7 @@
 
 import { formatCause } from "./cause.js";
 import { launchKindOf } from "./launch-kind.js";
-import { qaReportOf } from "./qa-report.js";
+import { qaOutput, reviewOutput } from "./output-kind.js";
 import { bySeq } from "./record-time.js";
 import {
   deliveredConcerns,
@@ -139,11 +139,7 @@ function priorScore(record: StepRecord): number {
   )
     return 0;
   if (GATE_STEPS.has(record.step) && record.ok === false) return 1;
-  if (
-    record.step === "review" &&
-    (record.outcome?.verdict === "changes" ||
-      record.outcome?.verdict === "reject")
-  )
+  if (record.step === "review" && reviewOutput.requestsChanges(record.outcome))
     return 2;
   if (record.step === "qa" || record.step === "review") return 3;
   return 4;
@@ -170,10 +166,10 @@ function priorRoundSignal(
 
 function priorCause(prior: StepRecord): string {
   const at = `${prior.step} ${pad(prior.seq)}`;
-  const qa = prior.step === "qa" ? qaReportOf(prior.outcome) : undefined;
+  const qa = prior.step === "qa" ? qaOutput.qaReport(prior.outcome) : undefined;
   if (qa !== undefined && qa.findings.length > 0)
     return `${at}: ${qa.findings.length} finding(s)`;
-  const verdict = prior.outcome?.verdict;
+  const verdict = reviewOutput.verdictOf(prior.outcome);
   if (verdict !== undefined) return `${at}: verdict ${verdict}`;
   if (prior.ok === false) {
     const gates = failedGateNames(prior);
@@ -204,8 +200,8 @@ function implementRounds(
         ? {
             prior: {
               ...refOf(prior),
-              ...(prior.outcome?.verdict !== undefined
-                ? { verdict: prior.outcome.verdict }
+              ...(reviewOutput.verdictOf(prior.outcome) !== undefined
+                ? { verdict: reviewOutput.verdictOf(prior.outcome)! }
                 : {}),
               ...(prior.ok !== undefined ? { ok: prior.ok } : {}),
             } satisfies SincePriorSignal,
@@ -221,7 +217,7 @@ function qaRelaunches(window: readonly StepRecord[]): SinceQaRelaunch[] {
   for (const record of window) {
     if (record.step !== "qa" || record.slug === undefined) continue;
     if ((record.launchKind ?? launchKindOf(record)) !== "qa-finding") continue;
-    const findings = qaReportOf(record.outcome)?.findings ?? [];
+    const findings = qaOutput.qaReport(record.outcome)?.findings ?? [];
     relaunches.push({
       slug: record.slug,
       findings: findings.length,

@@ -4,8 +4,6 @@ import type { TestRunConditions } from "./run-conditions-types.js";
 
 /** Wall budget one suite's gate run must fit, in milliseconds (five minutes). */
 export const SUITE_BUDGET_MS = 300_000;
-/** Check-details key carrying one gate command's own wall in milliseconds. */
-export const GATE_WALL_MS_DETAIL = "gateWallMs";
 
 /** Why a goal-start and current pair was not compared. */
 export interface TestRuntimeNoComparison {
@@ -42,12 +40,16 @@ export interface TestRuntimeDelta {
   deltaMs: number | null;
 }
 
-/** Last recorded gate wall of one named suite. */
+/** Last recorded gate run timing of one named suite. */
 export interface SuiteWall {
   /** Named suite the gate ran, from its recorded run conditions. */
   suite: string;
-  /** Last recorded gate wall in milliseconds. */
+  /** Last recorded gate run wall in milliseconds, excluding wait time. */
   wallMs: number;
+  /** Last recorded wait before the gate run in milliseconds. */
+  waitMs: number;
+  /** Optional slowdown factor attributed to the host for this run. */
+  hostSlowdown?: number;
   /** Whether the last recorded wall exceeds SUITE_BUDGET_MS. */
   overBudget: boolean;
   /** Seq of the record carrying the last recorded wall. */

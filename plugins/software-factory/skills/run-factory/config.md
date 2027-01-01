@@ -529,7 +529,8 @@ sandbox:
   address, e.g. `192.168.1.5`, or `::` for IPv6) and allow the port through the
   firewall; with a wildcard bind `dashboard-open.html` lists the loopback
   address first and the machine's address after it, each carrying the access
-  token, while an explicit LAN address names only itself.
+  token, while an explicit LAN address names only itself. A multi-address
+  `dashboard-open.html` shows links instead of auto-redirecting.
 - `limits`: `iterations` (default 1; top-architect passes only),
   `overallSemaphore`, `scriptSemaphore`, `planCheckRounds` (default 2), `resumeRepairTurns` (default 2; PM repair turns a resume with an unreadable artifact may spend before the launch stops `launch-bound`),
   `parkAmends`, `turns`, `wallMinutes`, `usd`,

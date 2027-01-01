@@ -57,6 +57,10 @@ export interface KeptLandResult {
 
 /** The integration head's own gate verdict, keyed by the tree it judged. */
 export interface GoalHeadJudgement {
+  /** The manifest repo's integration head commit this verdict judged. */
+  head: string;
+  /** Every repo's integration head commit this verdict judged, in manifest order. */
+  heads: readonly string[];
   /** The gate run that judged that tree: this wave's, or the reused one. */
   record: StepRecord;
   /** New failures on the head's tree; empty when the head is green. */

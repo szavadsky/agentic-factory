@@ -204,3 +204,26 @@ export function cutScratchPath(
 ): string {
   return mirroredRepoPath(runtime, root, paths);
 }
+
+/**
+ * The directory holding disposable scratch worktrees detached at the goal
+ * head, so gates can be re-run against it without touching the stable goal
+ * checkout.
+ */
+export function goalHeadScratchRoot(
+  runtime: Pick<KernelRuntime, "paths">,
+): string {
+  return path.join(goalWorktreeRoot(runtime), `${goalName(runtime)}-goal-head`);
+}
+
+/**
+ * One repo's goal-head worktree under an explicit scratch root, mirroring
+ * the workspace layout like a task tree; the root itself for a one-repo project.
+ */
+export function goalHeadScratchPath(
+  runtime: WorkspaceRuntime,
+  paths: GoalPaths = runtime.paths,
+  root: string = goalHeadScratchRoot(runtime),
+): string {
+  return mirroredRepoPath(runtime, root, paths);
+}

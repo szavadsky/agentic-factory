@@ -17,7 +17,12 @@ import { parseTimingConcerns } from "../core/test-durations.js";
 import type { FlowSlowdownConcern } from "../core/test-durations-types.js";
 import { errorMessage } from "../core/text.js";
 import { normaliseRoots } from "./gate-evidence.js";
+import { GateLeaseWaitError } from "./gate-lease-wait-error.js";
 import { ANSI } from "./gate-predicates.js";
+import {
+  GATE_QUEUE_WAIT_MS_DETAIL,
+  GATE_WALL_MS_DETAIL,
+} from "./gate-timing.js";
 import type {
   CappedGateOutput,
   FindingSource,
@@ -370,17 +375,26 @@ export function gateWaitInfraCheck(
   gate: Pick<GateConfig, "id">,
   error: unknown,
 ): CheckResult {
+  const cause = errorMessage(error);
+  const waitedMs =
+    error instanceof GateLeaseWaitError
+      ? Math.max(0, Math.round(error.waitedMs))
+      : undefined;
+  const details: Record<string, unknown> = {
+    kind: "infra",
+    cause,
+  } satisfies GateInfra;
+  details[GATE_WALL_MS_DETAIL] = 0;
+  if (waitedMs !== undefined && waitedMs > 0)
+    details[GATE_QUEUE_WAIT_MS_DETAIL] = waitedMs;
   return {
     name: gate.id,
     ok: false,
-    summary: errorMessage(error),
+    summary: cause,
     output: capGateOutput("").output,
-    fingerprint: fingerprintText(`${gate.id}:false:${errorMessage(error)}`, {
+    fingerprint: fingerprintText(`${gate.id}:false:${cause}`, {
       lowercase: false,
     }),
-    details: {
-      kind: "infra",
-      cause: errorMessage(error),
-    } satisfies GateInfra,
+    details,
   };
 }

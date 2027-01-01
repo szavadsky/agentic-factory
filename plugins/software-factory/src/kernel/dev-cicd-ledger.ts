@@ -43,7 +43,7 @@ import { REPAIR_LEASE_PRIORITY } from "./next.js";
 import { scriptMeta } from "./record.js";
 import { fastGates } from "./slow-fast.js";
 import { recordDirName } from "./store.js";
-import { GATE_WALL_MS_DETAIL } from "./test-runtimes-types.js";
+import { GATE_WALL_MS_DETAIL } from "./gate-timing.js";
 import type {
   DevPipelineOutcome,
   GateConfig,

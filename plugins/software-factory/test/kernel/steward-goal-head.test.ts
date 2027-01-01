@@ -1,10 +1,21 @@
 import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
+import { canonicalPath } from "../../src/core/fs.js";
+import { commitAll } from "../../src/core/git/commit.js";
+import { shellQuote } from "../../src/core/shell-quote.js";
 import { FakeHarness, fakeTurnResult } from "../../src/harness/fake/index.js";
 import { infraPath } from "../../src/kernel/infra.js";
-import { judgeGoalHead } from "../../src/kernel/integrate.js";
+import { judgeGoalHead, mergeTask } from "../../src/kernel/integrate.js";
 import type { KernelRuntime } from "../../src/kernel/types.js";
+import {
+  ensureTaskWorktree,
+  goalHeadScratchRoot,
+  integrationHead,
+} from "../../src/kernel/worktree.js";
+import { waitFor } from "../helpers/lease-process.js";
+import { deriveState, task, within } from "./helpers.js";
+import { cleanupProbe, makeProbe } from "./multirepo-landing-helpers.js";
 import {
   cleanupFlowRepo,
   goalCheckout,
@@ -67,6 +78,21 @@ async function judgedTwice(runtime: KernelRuntime) {
   );
   if (!again) throw new Error("the reused judgement is missing");
   return { first, again };
+}
+
+/** A task branch ready to land, with its derived state. */
+async function prepareTaskBranch(runtime: KernelRuntime, slug: string) {
+  const file = task(slug, { scope: [`${slug}.txt`] });
+  await runtime.store.writeTask(file);
+  const ensured = await ensureTaskWorktree(runtime, file);
+  if (ensured.error) throw new Error(ensured.error);
+  fs.writeFileSync(path.join(ensured.path, `${slug}.txt`), `${slug}\n`, "utf8");
+  if (!(await commitAll(runtime.repo, ensured.path, `${slug} work`))) {
+    throw new Error("the task commit was not created");
+  }
+  const state = (await deriveState(runtime)).tasks[slug];
+  if (!state) throw new Error(`task ${slug} did not derive`);
+  return { file, state };
 }
 
 function registerReuse(): void {
@@ -188,10 +214,95 @@ function registerInfra(): void {
   });
 }
 
+function registerConcurrentLanding(): void {
+  it.skipIf(process.platform === "win32")(
+    "lets a task land while judging the goal head, names the head judged, and judges a moved head on its own tree",
+    async () => {
+      const probe = makeProbe("factory-goal-head-concurrent-");
+      const started = path.join(probe.dir, "started");
+      const release = path.join(probe.dir, "release");
+      const block = path.join(probe.dir, "block");
+      const cwdLog = path.join(probe.dir, "cwd");
+      fs.writeFileSync(block, "", "utf8");
+      const gate = {
+        id: "blocking",
+        command:
+          `if [ -f ${shellQuote(block)} ]; then ` +
+          `rm -f ${shellQuote(block)}; ` +
+          `printf '%s\\n' "$PWD" > ${shellQuote(cwdLog)}; ` +
+          `touch ${shellQuote(started)}; ` +
+          `while [ ! -f ${shellQuote(release)} ]; do sleep 0.05; done; ` +
+          `fi`,
+      };
+      const { repo, goal } = setupFlowRepo({ aliases, gates: [gate] });
+      let judging: ReturnType<typeof judgeGoalHead> | undefined;
+      try {
+        const runtime = await makeRuntime(repo, goal, {
+          fake: new FakeHarness({ id: "fake" }),
+        });
+        const { file, state } = await prepareTaskBranch(runtime, "landed");
+        const headBefore = await integrationHead(runtime);
+        judging = judgeGoalHead(runtime, 1, await runtime.store.listRecords());
+        await waitFor(
+          () => (fs.existsSync(started) ? true : undefined),
+          "the goal-head gate to start",
+        );
+
+        // A task lands while the goal-head gates are still running: it must
+        // not wait for the goal-head gate run.
+        await within(
+          mergeTask(runtime, file, 1, state),
+          10_000,
+          "a task landing waited for the goal-head gate",
+        );
+        const headAfter = await integrationHead(runtime);
+        expect(headAfter).not.toBe(headBefore);
+        expect(fs.existsSync(release)).toBe(false);
+
+        fs.writeFileSync(release, "", "utf8");
+        const verdict = await judging;
+        judging = undefined;
+        const oldTree = repo
+          .git(["rev-parse", `${headBefore}^{tree}`])
+          .stdout.trim();
+        const newTree = repo
+          .git(["rev-parse", `${headAfter}^{tree}`])
+          .stdout.trim();
+        expect(verdict?.head).toBe(headBefore);
+        expect(verdict?.heads).toEqual([headBefore]);
+        expect(verdict?.record.commit).toBe(headBefore);
+        expect(verdict?.record.tree).toBe(oldTree);
+        expect(canonicalPath(fs.readFileSync(cwdLog, "utf8").trim())).toBe(
+          canonicalPath(goalHeadScratchRoot(runtime)),
+        );
+
+        // The moved head gets its own verdict on its own tree, never the old
+        // head's verdict.
+        const moved = await judgeGoalHead(
+          runtime,
+          1,
+          await runtime.store.listRecords(),
+        );
+        expect(moved?.head).toBe(headAfter);
+        expect(moved?.heads).toEqual([headAfter]);
+        expect(moved?.record.tree).toBe(newTree);
+        expect(moved?.record.seq).not.toBe(verdict?.record.seq);
+      } finally {
+        fs.writeFileSync(release, "", "utf8");
+        await judging?.catch(() => {});
+        cleanupFlowRepo(repo);
+        cleanupProbe(probe);
+      }
+    },
+  );
+}
+
 describe("goal head gates", () => {
   registerReuse();
 
   registerRedReuse();
 
   registerInfra();
+
+  registerConcurrentLanding();
 });

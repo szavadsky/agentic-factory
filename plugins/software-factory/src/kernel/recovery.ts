@@ -20,10 +20,11 @@ import { commitStep } from "./flow-commit.js";
 import { deliveredIngestionComplete, ingestionStepIds } from "./ingestion.js";
 import { legacyFyiConcernIndexes } from "./legacy-outcome.js";
 import { OutcomeInvalidError, readDeliveredOutcome } from "./outcome.js";
-import { dropUnofferedDismissals } from "./outcome-expectation.js";
+import { dropUnofferedDismissals } from "./output-kind.js";
 import { restorePendingTurnSnapshots } from "./pm/turn-snapshot.js";
 import type { OwnerLivenessOs } from "./recovery-types.js";
 import { backfillSummaries } from "./summary.js";
+import { OUTCOME_CONTRACT_VERSION } from "./types/outcome.js";
 import {
   type ArtifactStore,
   type KernelRuntime,
@@ -32,7 +33,6 @@ import {
   type RecordOrphanEvidence,
   type StepRecord,
 } from "./types.js";
-import { OUTCOME_CONTRACT_VERSION } from "./types/outcome.js";
 import { ensureTaskWorktree, prepareIntegrationCheckout } from "./worktree.js";
 
 interface SettledRecords {
@@ -154,7 +154,7 @@ function deliveredIngestionOutcome(
     // Ingestion turns run under the "any" expectation.
     const advisories = [
       ...(delivered.advisories ?? []),
-      ...dropUnofferedDismissals(outcome, "any"),
+      ...dropUnofferedDismissals(outcome, false),
     ];
     const stampVersion = outcome.version === undefined;
     const base: Outcome = stampVersion

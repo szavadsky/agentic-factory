@@ -7,8 +7,9 @@
 import { Document, isMap, isScalar, isSeq, Scalar } from "yaml";
 import { z } from "zod";
 import { type JsonNode, resolveNode } from "./json-schema.js";
-import { expectationField, type OutcomeExpectation } from "./outcome.js";
 import type { OutcomeExamples } from "./outcome-example-types.js";
+import type { OutcomeExpectation } from "./outcome-types.js";
+import type { OutputKind } from "./output-kind.js";
 import { type Outcome, outcomeSchema } from "./types.js";
 
 /** The unconditional outcome fields every turn delivers. */
@@ -225,17 +226,46 @@ function sampleNode(
   return scalarSample(node, path);
 }
 
+type ExampleOutput = OutputKind | OutcomeExpectation;
+
+function exampleProfile(output: ExampleOutput) {
+  if (typeof output === "string") {
+    const legacy = output as string;
+    const review = legacy === "review";
+    const qa = legacy === "qa";
+    const architect = legacy === "architect";
+    return {
+      gate: review
+        ? ("verdict" as const)
+        : architect
+          ? ("decision" as const)
+          : undefined,
+      offersDismiss: review,
+      architect,
+      review,
+      qa,
+    };
+  }
+  return {
+    gate: output.gate,
+    offersDismiss: output.offersDismiss,
+    architect: false,
+    review: output.review,
+    qa: output.qa,
+  };
+}
+
 /** The top-level fields a prompt's step writes, in schema order. */
 function exampleFields(
   prompt: string,
-  expectation: OutcomeExpectation,
+  output: ExampleOutput,
   extraFields: readonly string[] = [],
 ): Set<string> {
-  const gated = expectationField(expectation);
+  const profile = exampleProfile(output);
   return new Set([
     ...BASE_OUTCOME_FIELDS,
     ...(PROMPT_OUTCOME_FIELDS[prompt] ?? []),
-    ...(gated ? [gated] : []),
+    ...(profile.gate ? [profile.gate] : []),
     ...extraFields,
   ]);
 }
@@ -290,7 +320,7 @@ const TASK_PROMPTS = new Set([
 
 function droppedDecisionField(
   prompt: string,
-  expectation: OutcomeExpectation,
+  output: ExampleOutput,
   properties: Record<string, JsonNode>,
   fields: Set<string>,
 ): "status" | "ending" | undefined {
@@ -302,17 +332,16 @@ function droppedDecisionField(
   ) {
     return undefined;
   }
+  const profile = exampleProfile(output);
   const pickEnding =
-    expectation === "review" ||
-    expectation === "qa" ||
-    TASK_PROMPTS.has(prompt);
+    profile.gate === "verdict" || profile.qa || TASK_PROMPTS.has(prompt);
   return pickEnding ? "status" : "ending";
 }
 
 /** One schema's filled sample for a step, narrowed to the fields it writes. */
 function sampleOutcome(
   prompt: string,
-  expectation: OutcomeExpectation,
+  output: ExampleOutput,
   schema: z.ZodType<Outcome>,
   extraFields: readonly string[] = [],
 ): Record<string, unknown> {
@@ -320,21 +349,17 @@ function sampleOutcome(
   if (root.type !== "object" || !root.properties) {
     throw new Error("outcome example needs a top-level object schema");
   }
-  const fields = exampleFields(prompt, expectation, extraFields);
+  const profile = exampleProfile(output);
+  const fields = exampleFields(prompt, output, extraFields);
   const defs = root.$defs ?? {};
-  const dropped = droppedDecisionField(
-    prompt,
-    expectation,
-    root.properties,
-    fields,
-  );
+  const dropped = droppedDecisionField(prompt, output, root.properties, fields);
   const sample: Record<string, unknown> = {};
   for (const [key, value] of Object.entries(root.properties)) {
     if (!fields.has(key) || key === dropped) continue;
     sample[key] =
       key === "ending" ? { ending: "integrate" } : sampleNode(value, defs, key);
   }
-  if (expectation === "qa") {
+  if (profile.qa) {
     sample.qa = { verdict: "accept", findings: [] };
   }
   if (Array.isArray(sample.steerRoutes)) {
@@ -343,7 +368,7 @@ function sampleOutcome(
   if (sample.planCheck) {
     withValidPlanCheck(sample.planCheck as Record<string, unknown>);
   }
-  if (expectation !== "review" && Array.isArray(sample.concerns)) {
+  if (!profile.offersDismiss && Array.isArray(sample.concerns)) {
     sample.concerns = (sample.concerns as Record<string, unknown>[]).map(
       ({ dismiss: _dismiss, ...concern }) => concern,
     );
@@ -360,15 +385,16 @@ function sampleOutcome(
  */
 export function outcomeExamples(
   prompt: string,
-  expectation: OutcomeExpectation,
+  output: ExampleOutput,
   schema: z.ZodType<Outcome> = outcomeSchema,
   extraFields: readonly string[] = [],
 ): OutcomeExamples {
-  const sample = sampleOutcome(prompt, expectation, schema, extraFields);
+  const profile = exampleProfile(output);
+  const sample = sampleOutcome(prompt, output, schema, extraFields);
   const alternative = structuredClone(sample);
-  if (expectation === "review") alternative.verdict = "changes";
-  if (expectation === "architect") alternative.decision = "done";
-  if (expectation === "qa") {
+  if (profile.gate === "verdict") alternative.verdict = "changes";
+  if (profile.gate === "decision") alternative.decision = "done";
+  if (profile.qa) {
     alternative.qa = {
       verdict: "changes",
       findings: [SAMPLE_TEXT["qa.findings[]"]],
@@ -413,15 +439,9 @@ function inlineValue(value: unknown): string {
 function alternativeLine(
   primary: Outcome,
   alternative: Outcome,
-  expectation: OutcomeExpectation,
+  output: ExampleOutput,
 ): string | null {
-  if (
-    expectation !== "review" &&
-    expectation !== "qa" &&
-    expectation !== "architect"
-  ) {
-    return null;
-  }
+  if (exampleProfile(output).gate === undefined) return null;
   const before = primary as unknown as Record<string, unknown>;
   const after = alternative as unknown as Record<string, unknown>;
   const fields = [
@@ -442,18 +462,18 @@ function alternativeLine(
  */
 export function outcomeExampleVar(
   prompt: string,
-  expectation: OutcomeExpectation,
+  output: ExampleOutput,
   schema: z.ZodType<Outcome> = outcomeSchema,
   extraFields: readonly string[] = [],
 ): string {
   const { primary, alternative } = outcomeExamples(
     prompt,
-    expectation,
+    output,
     schema,
     extraFields,
   );
   const lines = ["A complete outcome for this step:", "", fence(primary)];
-  const extra = alternativeLine(primary, alternative, expectation);
+  const extra = alternativeLine(primary, alternative, output);
   if (extra !== null) lines.push("", extra);
   return lines.join("\n");
 }

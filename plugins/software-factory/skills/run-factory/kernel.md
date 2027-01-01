@@ -358,8 +358,8 @@ removed. A concern's or debt's empty hold records its judgement and parks nothin
   and iteration summaries, delivery status, open concerns and steers. Every
   list accepts `field:value` exact filters, substring text and `/regex/flags`
   expressions matched against individual field values (anchored expressions
-  match one field's whole value). Pico CSS and Chart.js are vendored in the
-  package's `vendor/` directory and served locally; no request leaves the host.
+  match one field's whole value). The Ant Design UI is bundled into the
+  package and served locally; no request leaves the host.
 - `status` text is the quick read; `--json` is for editors, scripts and the
   dashboard's data source. Both derive from the same records.
 

@@ -18,6 +18,7 @@ import {
   outcomeSchemaNames,
   planReturnOutcomeSchema,
 } from "../../src/kernel/outcome-schemas.js";
+import { outputKindForName } from "../../src/kernel/output-kind.js";
 import { packPreparerOutcomeSchema } from "../../src/kernel/pack-prep-outcome.js";
 import { type PreflightInput, preflight } from "../../src/kernel/preflight.js";
 import { outcomeSchema } from "../../src/kernel/types.js";
@@ -52,34 +53,31 @@ type StrictRoleTurn = Omit<InvocationSchemaContract, "outcomeSchema"> & {
 const STRICT_ROLE_TURNS: Record<StrictRole, StrictRoleTurn> = {
   implement: {
     prompt: "implementer",
-    expectation: "any",
+    output: "implement",
     isTaskStep: true,
     taskKind: "development",
-    requireChangeSummary: true,
     extraFields: ["changeSummary", "cicdConcern"],
     unoffered: { status: "bogus" },
   },
   review: {
     prompt: "reviewer",
-    expectation: "review",
+    output: "review",
     isTaskStep: true,
     lastCall: true,
-    requireChangeSummary: true,
     extraFields: ["changeSummary"],
     unoffered: { verdict: "changes" },
   },
   adjudication: {
     prompt: "adjudicator",
-    expectation: "review",
+    output: "adjudication",
     isTaskStep: true,
     lastCall: true,
-    requireChangeSummary: true,
     extraFields: ["changeSummary"],
     unoffered: { verdict: "changes" },
   },
   qa: {
     prompt: "qa",
-    expectation: "qa",
+    output: "qa",
     isTaskStep: true,
     lastCall: true,
     unoffered: { qa: { verdict: "changes", findings: ["x"] } },
@@ -360,9 +358,11 @@ describe("per-role outcome schemas", () => {
                 : OUTCOME_SCHEMAS.general;
         expect(contract.schema, step).toBe(expected);
         const parsed = parseOutcome(yamlText, contract.schema);
-        expect(validateExpectation(parsed, contract.expectation), step).toEqual(
-          [],
-        );
+        const findings =
+          contract.output !== undefined
+            ? outputKindForName(contract.output, contract.schema).check(parsed)
+            : validateExpectation(parsed, contract.expectation ?? "any");
+        expect(findings, step).toEqual([]);
         const file = writeFile(root, `out-${step}/outcome.yaml`, yamlText);
         const validated = await validateFile(file, { step, repo: root });
         expect(validated.findings, step).toEqual([]);

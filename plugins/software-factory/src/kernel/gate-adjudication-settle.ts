@@ -10,8 +10,8 @@ import {
 } from "./gate-adjudication.js";
 import type { GateFailureIdentity } from "./gate-identity-ledger-types.js";
 import { UNIDENTIFIED_GATE_FAILURE } from "./gate-predicates.js";
+import { reviewOutput } from "./output-kind.js";
 import { recordDirName } from "./store.js";
-import { isIntegrateOutcome } from "./task-ending.js";
 import type {
   GateAdjudication,
   KernelRuntime,
@@ -116,9 +116,9 @@ export async function settleGateAdjudications(
   );
   const known = snapshot.tasks;
   for (const rec of records) {
-    if (!rec.slug || !isIntegrateOutcome(rec.outcome)) continue;
+    if (!rec.slug || !reviewOutput.isCompleted(rec.outcome)) continue;
     const slug = rec.slug;
-    if (rec.outcome!.verdict === "reject") continue;
+    if (reviewOutput.verdictOf(rec.outcome) === "reject") continue;
     if (Object.keys(known).length > 0 && !(slug in known)) continue;
     const source = `gate-adjudication ${rec.seq}`;
     if (opened.has(source)) continue;

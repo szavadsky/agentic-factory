@@ -6,6 +6,7 @@
 
 import { stringify as stringifyYaml } from "yaml";
 import { z } from "zod";
+import { isJsonObject } from "../core/json.js";
 import {
   defaultFieldDescriptions,
   fieldDescribedJsonSchema,
@@ -22,16 +23,14 @@ import type {
   InvocationSchemaEntry,
   OutcomeOffer,
 } from "./invocation-schema-types.js";
-import { isJsonObject } from "../core/json.js";
 import type { JsonNode } from "./json-schema-types.js";
 import { holdFileSchema } from "./mailbox/steer.js";
-import { expectationField } from "./outcome.js";
 import { outcomeExamples } from "./outcome-example.js";
-import { offersDismiss } from "./outcome-expectation.js";
 import {
   NARROWED_OUTCOME_SCHEMAS,
   OUTCOME_SCHEMAS,
 } from "./outcome-schemas.js";
+import { outputKindForName } from "./output-kind.js";
 import { authoredTaskFrontmatterSchema } from "./prompt-schema.js";
 import { qaReportSchema } from "./qa-types.js";
 import {
@@ -148,9 +147,36 @@ export function allowsStandaloneUpscope(
   );
 }
 
+/** Role facts for one turn, from its output kind or its legacy expectation. */
+function offerProfile(offer?: OutcomeOffer) {
+  const expectation = offer?.expectation as string | undefined;
+  const legacyTask = expectation === "review" || expectation === "qa";
+  if (offer?.output !== undefined || legacyTask) {
+    const kind = outputKindForName(
+      offer?.output ?? (expectation as "review" | "qa"),
+    );
+    return {
+      gate: kind.gate,
+      offersDismiss: kind.offersDismiss,
+      review: kind.review,
+      qa: kind.qa,
+      architect: false,
+    };
+  }
+  const architect = expectation === "architect";
+  return {
+    gate: architect ? ("decision" as const) : undefined,
+    offersDismiss: false,
+    review: false,
+    qa: false,
+    architect,
+  };
+}
+
 /** Which of the turn-dependent outcome fields this turn is offered. */
 function offeredFields(offer: OutcomeOffer) {
-  const gated = expectationField(offer.expectation);
+  const profile = offerProfile(offer);
+  const gated = profile.gate;
   const extra = new Set(offer.extraFields);
   return {
     // Legacy parse-only field; agents never write it.
@@ -159,11 +185,10 @@ function offeredFields(offer: OutcomeOffer) {
     decision: gated === "decision" || extra.has("decision"),
     planCheck: offer.prompt === "plan-checker" || extra.has("planCheck"),
     decisions:
-      offer.expectation === "architect" ||
+      profile.architect ||
       offer.prompt === "architect" ||
       extra.has("decisions"),
-    changeSummary:
-      offer.requireChangeSummary === true || extra.has("changeSummary"),
+    changeSummary: extra.has("changeSummary"),
     cicdConcern:
       extra.has("cicdConcern") ||
       (offer.taskKind === "development" && offer.prompt === "implementer"),
@@ -173,7 +198,7 @@ function offeredFields(offer: OutcomeOffer) {
 /** The concern entry one turn may write; without an offer, any concern. */
 function offeredConcern(offer?: OutcomeOffer): z.ZodObject {
   let concern: z.ZodObject = concernSchema;
-  if (offer && !offersDismiss(offer.expectation)) {
+  if (offer && !offerProfile(offer).offersDismiss) {
     concern = concern.omit({ dismiss: true });
   }
   if (offer?.isTaskStep === false) {
@@ -188,14 +213,15 @@ function narrowLastCall(
   shape: Record<string, z.core.$ZodType>,
   offer: OutcomeOffer | undefined,
 ): void {
+  const profile = offer ? offerProfile(offer) : undefined;
   if (offer?.lastCall !== true) return;
-  if (offer.expectation === "review" && "verdict" in shape) {
+  if (profile?.gate === "verdict" && "verdict" in shape) {
     shape.verdict = outcomeRoleFields.verdict
       .unwrap()
       .exclude(["changes"])
       .optional();
   }
-  if (offer.expectation === "qa" && "qa" in shape) {
+  if (profile?.qa === true && "qa" in shape) {
     shape.qa = qaReportSchema
       .extend({
         verdict: qaReportSchema.shape.verdict.exclude(["changes"]),
@@ -225,8 +251,8 @@ export function offeredOutcomeSchema(
   }
   if (offer?.isTaskStep === false) delete shape.ending;
   if (
-    offer?.expectation === "review" &&
-    offer.lastCall === false &&
+    offerProfile(offer).gate === "verdict" &&
+    offer?.lastCall === false &&
     "ending" in shape
   ) {
     shape.ending = nonLastReviewEndingSchema;
@@ -240,7 +266,7 @@ export function offeredOutcomeSchema(
     shape.steerRoutes = z.array(seal(route)).optional();
   }
   narrowLastCall(shape, offer);
-  if (offer?.expectation === "architect" && "decision" in shape) {
+  if (offerProfile(offer).architect && "decision" in shape) {
     shape.decision = outcomeRoleFields.decision.unwrap();
   }
   // Rebuilt from the shape because Zod refuses `omit` on a refined object; a
@@ -262,12 +288,12 @@ export function offeredOutcomeSchemaVariants(): z.ZodObject[] {
     OUTCOME_SCHEMAS.outcome,
     ...Object.values(NARROWED_OUTCOME_SCHEMAS),
   ].flatMap((schema) =>
-    (["review", "qa"] as const).flatMap((expectation) =>
+    (["review", "qa"] as const).flatMap((output) =>
       booleans.flatMap((isTaskStep) =>
         booleans.map((lastCall) =>
           offeredOutcomeSchema(schema, {
             prompt: "",
-            expectation,
+            output,
             isTaskStep,
             lastCall,
             extraFields,
@@ -320,6 +346,30 @@ function buildEntry(
   };
 }
 
+function buildOutcomeEntry(
+  contract: InvocationSchemaContract,
+  source: FieldDescriptionSource,
+): InvocationSchemaEntry {
+  const example = {
+    ...outcomeExamples(
+      contract.prompt,
+      contract.output !== undefined
+        ? outputKindForName(contract.output, contract.outcomeSchema)
+        : (contract.expectation ?? "any"),
+      contract.outcomeSchema,
+      outcomeExtraFieldsForExample(contract),
+    ).primary,
+  };
+  if (contract.isTaskStep === false) delete example.ending;
+  return buildEntry(
+    "outcome",
+    offeredOutcomeSchema(contract.outcomeSchema, contract),
+    "outcome",
+    source,
+    example,
+  );
+}
+
 /**
  * Generates the per-invocation flat YAML schema entries for one turn's
  * structured deliverables. Every schema is flattened (no `$ref`/`$defs`),
@@ -339,24 +389,7 @@ export function invocationSchemas(
     if (seen.has(kind)) continue;
     seen.add(kind);
     if (kind === "outcome") {
-      const example = {
-        ...outcomeExamples(
-          contract.prompt,
-          contract.expectation,
-          contract.outcomeSchema,
-          outcomeExtraFieldsForExample(contract),
-        ).primary,
-      };
-      if (contract.isTaskStep === false) delete example.ending;
-      entries.push(
-        buildEntry(
-          kind,
-          offeredOutcomeSchema(contract.outcomeSchema, contract),
-          "outcome",
-          source,
-          example,
-        ),
-      );
+      entries.push(buildOutcomeEntry(contract, source));
     } else if (kind === "class") {
       entries.push(
         buildEntry(kind, classSchema, "class", source, CLASS_EXAMPLE),

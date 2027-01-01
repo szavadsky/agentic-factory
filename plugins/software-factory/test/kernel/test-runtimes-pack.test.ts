@@ -307,23 +307,26 @@ describe("suite budget mark", () => {
     ];
     const comparison = testRuntimeComparison(records);
     expect(comparison?.suiteWalls).toEqual([
-      { suite: "fast", wallMs: 63_000, overBudget: false, seq: 1 },
+      { suite: "fast", wallMs: 63_000, waitMs: 0, overBudget: false, seq: 1 },
       {
         suite: "steer-scenarios",
         wallMs: 310_000,
+        waitMs: 0,
         overBudget: true,
         seq: 2,
       },
     ]);
     const pack = renderContextPack(basePackInput(comparison));
     expect(pack).toContain(
-      "- suite walls (budget 300s): fast 63.00s, steer-scenarios 310.00s (over budget)",
+      "- suite walls (budget 300s): fast 63.00s run, 0ms wait, host unknown, steer-scenarios 310.00s run, 0ms wait, host unknown (over budget)",
     );
     const collapsed = renderContextPack({
       ...basePackInput(comparison),
       fullSections: [],
     });
-    expect(collapsed).toContain("over budget: steer-scenarios (310.00s)");
+    expect(collapsed).toContain(
+      "over budget: steer-scenarios (310.00s run, 0ms wait, host unknown)",
+    );
   });
 });
 

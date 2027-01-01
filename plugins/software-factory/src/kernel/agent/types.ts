@@ -16,6 +16,7 @@ import type { AcceptanceFacts, StepCheck } from "../acceptance/types.js";
 import type { TurnTarget } from "../flow-context.js";
 import type { TierSlotUse } from "../flow-types.js";
 import type { OutcomeExpectation } from "../outcome.js";
+import type { OutputKind } from "../output-kind.js";
 import type { PmCheck } from "../pm/turn-check-types.js";
 import type { pricedServed } from "../pricing.js";
 import type { PoolCall, PoolReset } from "../quota-pools-types.js";
@@ -48,7 +49,10 @@ export interface AgentTurnSpec {
   tierSlots?: TierSlotUse;
   /** Runs after the harness calls settle and before the `settle` hook, so the caller can swap semaphore slots. */
   beforeSettle?: () => void | Promise<void>;
-  expectation: OutcomeExpectation;
+  /** Task-leg output kind: what the turn delivers and how it is checked. */
+  output?: OutputKind;
+  /** Legacy kernel/architecture expectation; task turns pass `output`. */
+  expectation?: OutcomeExpectation;
   /**
    * The step's contract beyond the outcome schema: findings that send the
    * delivered outcome back for repair, like a schema failure. Pre-turn data,
@@ -69,10 +73,6 @@ export interface AgentTurnSpec {
    * kernel turns and legacy tasks.
    */
   outcomeSchema?: z.ZodType<Outcome>;
-  /** Completed outcomes of development implement/review steps require `changeSummary`. */
-  requireChangeSummary?: boolean;
-  /** Adjudicator steps only. */
-  requireFindingsForChanges?: boolean;
   /** Outcome fields beyond the base shape whose filled example the prompt shows. */
   exampleFields?: readonly string[];
   /** Review steps only: the last call refuses a `changes` verdict. */

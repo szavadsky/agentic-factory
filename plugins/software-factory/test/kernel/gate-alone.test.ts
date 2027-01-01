@@ -351,6 +351,12 @@ describe("gate run alone across processes", () => {
           "exit 127; not run alone, its semaphores stayed busy",
         );
         expect(isInfraCheck(check)).toBe(true);
+        expect(
+          (check.details as { gateQueueWaitMs?: number }).gateQueueWaitMs,
+        ).toBeGreaterThanOrEqual(150);
+        expect(
+          typeof (check.details as { gateWallMs?: number }).gateWallMs,
+        ).toBe("number");
         expect(semaphores.held("tests-gate")).toBe(0);
       });
     } finally {

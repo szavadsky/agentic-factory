@@ -12,6 +12,7 @@ import type {
   TerminalFact,
 } from "./derive-types.js";
 import { launchKindOf } from "./launch-kind.js";
+import { outcomeDecisionLabel } from "./output-kind.js";
 import {
   STOPPED_TASK_SETTLER_STEP,
   stoppedTaskSettlerCallLimit,
@@ -22,7 +23,6 @@ import {
   isAcceptanceStep,
   isValidateReviewStep,
 } from "./review.js";
-import { outcomeLabel } from "./task-ending.js";
 import type { Cause, PendingSignal, StepRecord } from "./types.js";
 import { verdictEditEvidence } from "./verdict-edit.js";
 
@@ -74,7 +74,7 @@ export function setPark(
   state.park = cause;
   state.phase = "parked";
   const verdict =
-    outcomeLabel(rec.outcome) ??
+    outcomeDecisionLabel(rec.outcome) ??
     (rec.stop?.kind === "refusal" ? "refused" : undefined);
   const commit = rec.commit ?? state.commit;
   state.parkEvidence = {

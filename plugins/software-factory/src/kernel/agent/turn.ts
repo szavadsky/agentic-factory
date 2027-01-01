@@ -21,7 +21,7 @@ import {
   readDeliveredOutcome,
 } from "../outcome.js";
 import { outcomeExampleVar } from "../outcome-example.js";
-import { dropUnofferedDismissals } from "../outcome-expectation.js";
+import { dropUnofferedDismissals } from "../output-kind.js";
 import { defineLazyPromptVar } from "../prompts.js";
 import type { RepairAsk } from "../types.js";
 import { outcomeSchema } from "../types.js";
@@ -126,7 +126,7 @@ async function readTurnOutcome(
     readDeliveredOutcome(
       deliveredOutcomeFile(state.launchFolder.outcomePath, state.outcomePath),
       state.text,
-      state.spec.outcomeSchema ?? outcomeSchema,
+      state.spec.output?.schema ?? state.spec.outcomeSchema ?? outcomeSchema,
     );
   const readLive = (): OutcomeSource | null => {
     try {
@@ -160,7 +160,10 @@ async function deliveredFindings(
 ): Promise<string[]> {
   state.outcome = delivered.outcome;
   // The narrowing advisories below name a dropped mark from the delivered text.
-  dropUnofferedDismissals(state.outcome, state.facts.expectation);
+  dropUnofferedDismissals(
+    state.outcome,
+    state.spec.output?.offersDismiss ?? false,
+  );
   // A closure cites an id ingest assigned to an earlier record, so the check
   // needs the record tree; without a closure there is nothing to resolve and
   // no reason to read it.
@@ -180,6 +183,7 @@ async function deliveredFindings(
         }
       : state.facts,
     state.outcome,
+    state.spec.output,
   );
 }
 
@@ -193,7 +197,7 @@ function repairReplyOutcome(state: AgentTurnState): OutcomeSource | null {
   if (fenced === null) return null;
   const parsed = parseOutcomeDetailed(
     fenced,
-    state.spec.outcomeSchema ?? outcomeSchema,
+    state.spec.output?.schema ?? state.spec.outcomeSchema ?? outcomeSchema,
   );
   return {
     outcome: parsed.outcome,
@@ -292,8 +296,8 @@ function renderRepairPrompt(
   defineLazyPromptVar(vars, "outcome_schema", () =>
     outcomeExampleVar(
       state.spec.target.prompt,
-      state.spec.expectation,
-      state.spec.outcomeSchema ?? outcomeSchema,
+      state.spec.output ?? state.spec.expectation ?? "any",
+      state.spec.output?.schema ?? state.spec.outcomeSchema ?? outcomeSchema,
       turnExtraOutcomeFields(state.spec),
     ),
   );

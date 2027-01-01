@@ -48,11 +48,18 @@ describe("suiteWalls", () => {
       }),
     ];
     expect(suiteWalls(records)).toEqual([
-      { suite: "agent-resume", wallMs: 182_000, overBudget: false, seq: 2 },
-      { suite: "fast", wallMs: 70_000, overBudget: false, seq: 3 },
+      {
+        suite: "agent-resume",
+        wallMs: 182_000,
+        waitMs: 0,
+        overBudget: false,
+        seq: 2,
+      },
+      { suite: "fast", wallMs: 70_000, waitMs: 0, overBudget: false, seq: 3 },
       {
         suite: "steer-scenarios",
         wallMs: 310_000,
+        waitMs: 0,
         overBudget: true,
         seq: 2,
       },
@@ -68,7 +75,7 @@ describe("suiteWalls", () => {
       }),
     ];
     expect(suiteWalls(records)).toEqual([
-      { suite: "fast", wallMs: 300_000, overBudget: false, seq: 1 },
+      { suite: "fast", wallMs: 300_000, waitMs: 0, overBudget: false, seq: 1 },
     ]);
   });
 
@@ -82,7 +89,7 @@ describe("suiteWalls", () => {
       }),
     ];
     expect(suiteWalls(records)).toEqual([
-      { suite: "fast", wallMs: 310_000, overBudget: true, seq: 1 },
+      { suite: "fast", wallMs: 310_000, waitMs: 0, overBudget: true, seq: 1 },
     ]);
   });
 

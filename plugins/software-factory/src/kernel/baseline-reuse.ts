@@ -4,13 +4,17 @@ import fs from "node:fs";
 import path from "node:path";
 import type { CheckResult } from "../core/checks/types.js";
 import { git } from "../core/git/exec.js";
-import type { HostPlatform } from "../core/os/types.js";
 import { hostOs } from "../core/os/index.js";
-import { addWorktree } from "./worktree/add.js";
+import type { HostPlatform } from "../core/os/types.js";
 import type { BaselineResult } from "./baseline-types.js";
 import { resolveGoalPaths } from "./config.js";
 import { isAdvisoryCheck } from "./gate-predicates.js";
+import {
+  extractTimingConcerns,
+  timingConcernOutcome,
+} from "./timing-concerns.js";
 import type { ArtifactStore, ConfigBundle, StepRecord } from "./types.js";
+import { addWorktree } from "./worktree/add.js";
 
 /**
  * The baseline scratch is kept beside the goal checkout, like the merge
@@ -84,7 +88,10 @@ export async function recordJudgedBase(
   repo?: string,
   platform?: HostPlatform,
 ): Promise<BaselineResult> {
-  const ok = checks.every((check) => check.ok || isAdvisoryCheck(check));
+  const timing = extractTimingConcerns(checks);
+  const ok = timing.markedChecks.every(
+    (check) => check.ok || isAdvisoryCheck(check),
+  );
   await store.appendRecord(
     {
       iteration: 0,
@@ -96,12 +103,19 @@ export async function recordJudgedBase(
       ...(platform === undefined ? {} : { platform }),
       startedAt: new Date().toISOString(),
     },
-    { ok, checks, wallMs: 0, tree, reusedFrom: judged.seq },
+    {
+      ok,
+      checks: timing.markedChecks,
+      wallMs: 0,
+      tree,
+      reusedFrom: judged.seq,
+      ...timingConcernOutcome(timing.concerns),
+    },
   );
   return {
     commit: target,
     ok,
-    checks,
+    checks: timing.markedChecks,
     fresh: false,
     ...(repo === undefined ? {} : { repo }),
   };

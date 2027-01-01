@@ -157,7 +157,6 @@ export function stageRelease(input: ReleaseStageInput): void {
     );
   }
   copyTree(path.join(pluginDir, "prompts"), path.join(stageDir, "prompts"));
-  copyTree(path.join(pluginDir, "vendor"), path.join(stageDir, "vendor"));
   for (const rel of shippedDocFiles(pluginDir)) copy(rel);
 }
 

@@ -22,6 +22,8 @@ export { settleTaskBranches } from "./worktree/heal.js";
 export {
   cutScratchPath,
   cutScratchRoot,
+  goalHeadScratchPath,
+  goalHeadScratchRoot,
   mergeScratchRoot,
   repoTaskWorktreePath,
   taskBranchName,
@@ -41,6 +43,7 @@ export { pruneLandedAndLeftoverGoalWorktrees } from "./worktree/goal-leftover-pr
 export { syncTaskRepos } from "./worktree/sync.js";
 export { ensureTaskWorktree } from "./worktree/task.js";
 export {
+  captureIntegrationHeads,
   ensuredHeadTreeTuple,
   headSha,
   headTreePair,
