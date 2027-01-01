@@ -459,5 +459,38 @@ describe("dev CI/CD concern architect and failure dispatch", () => {
     expect(state.tasks["dev-2"]?.status).toBe("merged");
   });
 
+  it("defers a failing concern as advisory when the configured devPipeline exits 124 with a deadline detail", async () => {
+    const { res, state, atPipeline, pipeline, dev2Started } =
+      await runAdvisoryDispatch({
+        repos: reposToClean,
+        repoOpts: {
+          limits: {},
+          gates: [{ id: "tests", command: "true", timeoutSec: 1 }],
+        },
+        kind: "failing",
+        devPipeline: [
+          "echo 'tests gate: retry deadline 1s exceeded' >&2; exit 124",
+        ],
+      });
+
+    expect(res.reason).toBe("boundary");
+    expect(dev2Started).toBe(true);
+    expect(pipeline?.ok).toBe(true);
+    expect(pipeline?.cicdPipeline?.outcome).toBe("cannot close");
+    expect(pipeline?.cicdPipeline?.couldNotStart).toBe(true);
+    expect(pipeline?.cicdPipeline?.summary).toContain(
+      "devPipeline command timed out after 1s",
+    );
+    expect(pipeline?.cicdPipeline?.summary).toContain(
+      "tests gate: retry deadline 1s exceeded",
+    );
+    expect(pipeline?.cicdPipeline?.summary).not.toContain("devPipeline failed");
+    expect(atPipeline?.cicdConcern?.blocking).toBe(false);
+    expect(atPipeline?.cicdConcern?.repairSlug).toBeUndefined();
+    expect(atPipeline?.cicdConcern?.pipelineSeq).toBe(pipeline?.seq);
+    expect(state.cicdConcern).toBeUndefined();
+    expect(state.tasks["dev-2"]?.status).toBe("merged");
+  });
+
   staysLoudAsInfra(reposToClean);
 });

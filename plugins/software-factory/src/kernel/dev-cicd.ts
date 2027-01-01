@@ -7,10 +7,11 @@ import { HOST_SPEED_MEASUREMENT_ENV } from "../core/host-speed.js";
 import { LEASE_PRIORITY_ENV } from "../core/lease-priority.js";
 import { hostOs } from "../core/os/index.js";
 import type { HostPlatform } from "../core/os/types.js";
-import { runProcess } from "../core/proc.js";
+import { runProcess, type ProcessResult } from "../core/proc.js";
 import {
   encodeRunBudget,
   RUN_BUDGET_ENV,
+  RUN_TIMEOUT_EXIT_CODE,
   RUN_WAITS_PATH_ENV,
   runWaitsMs,
 } from "../core/run-budget.js";
@@ -190,6 +191,21 @@ async function resolveConcernWorktree(
   return wt;
 }
 
+function pipelineCommandError(
+  res: ProcessResult,
+  cmd: string,
+  cleanupSuffix: string,
+  timeout: (cmd: string, suffix?: string) => DevPipelineError,
+): DevPipelineError {
+  const detail = res.stderr.trim() || res.stdout.trim() || `exit ${res.code}`;
+  if (res.code === RUN_TIMEOUT_EXIT_CODE) {
+    return timeout(cmd, `${cleanupSuffix}; ${detail}`);
+  }
+  const startError = pipelineStartError(res.code, cmd, detail);
+  if (startError) return startError;
+  return { error: `devPipeline failed (${cmd}): ${detail}` };
+}
+
 /** Runs the configured commands under a single shared active budget that excludes recorded waits; the first failure names its command, and one that outlives the budget is advisory. */
 async function runPipelineCommands(
   commands: readonly string[],
@@ -226,11 +242,7 @@ async function runPipelineCommands(
         return { error: `devPipeline command aborted: ${cmd}${cleanupSuffix}` };
       if (res.timedOut) return timeout(cmd, cleanupSuffix);
       if (res.code !== 0) {
-        const detail =
-          res.stderr.trim() || res.stdout.trim() || `exit ${res.code}`;
-        const startError = pipelineStartError(res.code, cmd, detail);
-        if (startError) return startError;
-        return { error: `devPipeline failed (${cmd}): ${detail}` };
+        return pipelineCommandError(res, cmd, cleanupSuffix, timeout);
       }
       const waitedMs = runWaitsMs(waitLog.waitsPath, clock.now());
       remainingMs -= Math.max(0, clock.monotonic() - startedMono - waitedMs);

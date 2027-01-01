@@ -78,6 +78,17 @@ describe("retryBudgetMsFor and retryCaseBoundMs", () => {
     );
   });
 
+  it("sums multiple sequential candidate durations for a file with no duration history", () => {
+    const bound = retryCaseBoundMs({
+      file: "test/unknown-multi.test.ts",
+      candidateDurationsMs: [300_000, 400_000],
+      durations: emptyTestDurations(),
+      hostSlowdown: 1,
+    });
+    // Sequential candidates add up: 300s + 400s = 700s, not the 400s max.
+    expect(bound).toBe(Math.ceil(700_000 * SAFETY_MARGIN + SUITE_OVERHEAD_MS));
+  });
+
   it("keeps a fast recorded file bounded far below a large suite limit", () => {
     const bound = retryCaseBoundMs({
       file: "test/fast.test.ts",
