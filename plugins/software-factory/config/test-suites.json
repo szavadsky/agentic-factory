@@ -280,6 +280,7 @@
         "test/kernel/gate-adjudication.test.ts",
         "test/kernel/gate-adjudication-forbidden.test.ts",
         "test/kernel/repair-per-failure.test.ts",
+        "test/kernel/repair-seed-reuse.test.ts",
         "test/kernel/gate-cleanup-ledger.test.ts",
         "test/kernel/gate-cleanup-result.test.ts",
         "test/kernel/gate-command.test.ts",

@@ -5,6 +5,7 @@
  * adjudicating record covers that way. Entries the strict schema rejects
  * confirm nothing.
  */
+import type { CicdRepairFailure } from "./cicd-repair-types.js";
 import type { CheckResult } from "../core/checks/types.js";
 import type { ReduceContext } from "./derive-types.js";
 import type {
@@ -18,7 +19,11 @@ import {
 } from "./gate-adjudication-units.js";
 import { isForbiddenFailureUnit } from "./gate-adjudication-forbidden.js";
 
-import { attributedFailures, isInfraCheck } from "./gate-predicates.js";
+import {
+  UNIDENTIFIED_GATE_FAILURE,
+  attributedFailures,
+  isInfraCheck,
+} from "./gate-predicates.js";
 import {
   ledgerCheckIdentities,
   ledgerEntryKey,
@@ -390,6 +395,48 @@ export function confirmedAdjudicationIdentities(
     identities.set(adjudication, adjudicationIdentities(adjudication, red));
   }
   return identities;
+}
+
+/**
+ * One repair failure per confirmed adjudication test or ledger identity.
+ */
+export function adjudicationRepairFailures(
+  confirmed: readonly GateAdjudication[],
+  identities: ReadonlyMap<GateAdjudication, GateFailureIdentity[]>,
+): CicdRepairFailure[] {
+  const failures: CicdRepairFailure[] = [];
+  const seen = new Set<string>();
+  const add = (failure: CicdRepairFailure): void => {
+    const key = `${failure.repo ?? ""}\u0000${failure.gate}\u0000${failure.test ?? ""}\u0000${failure.fingerprint ?? ""}`;
+    if (seen.has(key)) return;
+    seen.add(key);
+    failures.push(failure);
+  };
+  for (const adjudication of confirmed) {
+    if (adjudication.test !== undefined) {
+      add({
+        ...(adjudication.repo ? { repo: adjudication.repo } : {}),
+        gate: adjudication.gate,
+        test: adjudication.test,
+      });
+    }
+    const found = identities.get(adjudication) ?? [];
+    for (const identity of found) {
+      add({
+        ...(identity.repo ? { repo: identity.repo } : {}),
+        gate: identity.gate,
+        fingerprint: identity.fingerprint,
+      });
+    }
+    if (adjudication.test === undefined && found.length === 0) {
+      add({
+        ...(adjudication.repo ? { repo: adjudication.repo } : {}),
+        gate: adjudication.gate,
+        fingerprint: UNIDENTIFIED_GATE_FAILURE,
+      });
+    }
+  }
+  return failures;
 }
 
 /**

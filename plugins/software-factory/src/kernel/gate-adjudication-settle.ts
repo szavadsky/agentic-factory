@@ -2,15 +2,13 @@
 
 import path from "node:path";
 import { openCicdRepair } from "./cicd-repair.js";
-import type { CicdRepairFailure } from "./cicd-repair-types.js";
 import {
+  adjudicationRepairFailures,
   confirmedAdjudicationIdentities,
   confirmedAdjudications,
   isWrongRuleDisposition,
   parseGateAdjudications,
 } from "./gate-adjudication.js";
-import type { GateFailureIdentity } from "./gate-identity-ledger-types.js";
-import { UNIDENTIFIED_GATE_FAILURE } from "./gate-predicates.js";
 import { reviewOutput } from "./output-kind.js";
 import { recordDirName } from "./store.js";
 import type {
@@ -71,45 +69,6 @@ function adjudicationTask(
       ...(adjudicationRecord !== undefined ? { adjudicationRecord } : {}),
     },
   };
-}
-
-function adjudicationRepairFailures(
-  confirmed: readonly GateAdjudication[],
-  identities: ReadonlyMap<GateAdjudication, GateFailureIdentity[]>,
-): CicdRepairFailure[] {
-  const failures: CicdRepairFailure[] = [];
-  const seen = new Set<string>();
-  const add = (failure: CicdRepairFailure): void => {
-    const key = `${failure.repo ?? ""}\u0000${failure.gate}\u0000${failure.test ?? ""}\u0000${failure.fingerprint ?? ""}`;
-    if (seen.has(key)) return;
-    seen.add(key);
-    failures.push(failure);
-  };
-  for (const adjudication of confirmed) {
-    if (adjudication.test !== undefined) {
-      add({
-        ...(adjudication.repo ? { repo: adjudication.repo } : {}),
-        gate: adjudication.gate,
-        test: adjudication.test,
-      });
-    }
-    const found = identities.get(adjudication) ?? [];
-    for (const identity of found) {
-      add({
-        ...(identity.repo ? { repo: identity.repo } : {}),
-        gate: identity.gate,
-        fingerprint: identity.fingerprint,
-      });
-    }
-    if (adjudication.test === undefined && found.length === 0) {
-      add({
-        ...(adjudication.repo ? { repo: adjudication.repo } : {}),
-        gate: adjudication.gate,
-        fingerprint: UNIDENTIFIED_GATE_FAILURE,
-      });
-    }
-  }
-  return failures;
 }
 
 /**

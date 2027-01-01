@@ -271,6 +271,8 @@ export interface OpenDevCicdConcern {
   concernSeq: number;
   slug: string;
   step: string;
+  /** The repository that raised the concern; absent for a one-repo project. */
+  repo?: string;
   kind: CicdConcernKind;
   summary: string;
   evidence?: string;

@@ -19,6 +19,12 @@ export interface CicdSkipEntry {
   concernSeq: number;
   repairSlug: string;
   repo?: string;
+  /**
+   * Persists skips requested after the owning repair already merged:
+   * the repair is closed and can no longer own or clear them, so the
+   * entry must survive the repair's completion.
+   */
+  requestedAfterMerge?: true;
 }
 
 /** Evidence a CI/CD repair task body carries beyond its cause and tests. */

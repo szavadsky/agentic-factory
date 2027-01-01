@@ -91,6 +91,7 @@ export function upsertRoutedEntry(
   if (existing && existing.state === "open") {
     map.set(key, {
       ...existing,
+      ...(identity.repo ? { repo: identity.repo } : {}),
       lastSeenAt: opts.now,
       seenCount: existing.seenCount + 1,
       ...(identity.label ? { label: identity.label } : {}),

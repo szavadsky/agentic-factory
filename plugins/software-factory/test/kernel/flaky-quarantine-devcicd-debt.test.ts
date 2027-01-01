@@ -2,8 +2,11 @@ import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
 import { CICD_REPAIR_TYPE } from "../../src/kernel/cicd-repair-types.js";
+import { readSkips } from "../../src/kernel/cicd-skip.js";
 import { partitionDebts } from "../../src/kernel/derive/debt.js";
 import {
+  customPipelineBody,
+  customPipelineCandidates,
   concernFallbackIdentity,
   settleDevPipelineLedger,
   targetFileIdentity,
@@ -272,4 +275,135 @@ describe("settleDevPipelineLedger repair evidence", () => {
       if (row.logged) expect(body).toContain(`${outcomePath}.log`);
     });
   }
+});
+describe("repo-scoped pipeline repairs and skips", () => {
+  it("keeps custom-pipeline workaround failures and skip entries distinct per repo", async () => {
+    const { runtime } = await debtRuntime([{ id: "tests", command: "true" }]);
+    const worktree = runtime.paths.repoRoot;
+    const testFile = "suite/widget.test.ts";
+    fs.mkdirSync(path.dirname(path.join(worktree, testFile)), {
+      recursive: true,
+    });
+    fs.writeFileSync(path.join(worktree, testFile), "// test\n");
+    const concernFor = (seq: number, repo: string): OpenDevCicdConcern => ({
+      concernSeq: seq,
+      slug: "task-a",
+      step: "implement",
+      kind: "failing",
+      repo,
+      summary: `${testFile} fails`,
+      evidence: "red",
+    });
+    const workaround = (concern: OpenDevCicdConcern) => {
+      const candidates = customPipelineCandidates("tests", concern, worktree);
+      expect(candidates[0]?.repo).toBe(concern.repo);
+      const body = customPipelineBody(
+        {
+          outcome: "temporary workaround",
+          summary: `skip ${testFile}`,
+          files: [testFile],
+        },
+        concern,
+        "tests",
+        worktree,
+        candidates,
+        candidates,
+      );
+      expect(body.routedIdentities[0]?.repo).toBe(concern.repo);
+      return body;
+    };
+    const r1 = concernFor(1, "r1");
+    const r2 = concernFor(2, "r2");
+    await settleDevPipelineLedger(runtime, 1, 5, r1, workaround(r1));
+    await settleDevPipelineLedger(runtime, 1, 6, r2, workaround(r2));
+
+    const repairs = (await runtime.store.listTasks()).filter(
+      (file) => file.type === CICD_REPAIR_TYPE,
+    );
+    expect(repairs.map((file) => file.slug)).toEqual([
+      "cicd-repair-1",
+      "cicd-repair-2",
+    ]);
+    const index = JSON.parse(
+      fs.readFileSync(
+        path.join(runtime.store.goalDir, "cicd-repair-index.json"),
+        "utf8",
+      ),
+    ) as { repairs: Array<{ repairSlug: string; keys: string[] }> };
+    expect(index.repairs[0]!.keys).toContain(
+      `r1\u0000tests\u0000test\u0000${testFile}`,
+    );
+    expect(index.repairs[1]!.keys).toContain(
+      `r2\u0000tests\u0000test\u0000${testFile}`,
+    );
+    expect(index.repairs[0]!.keys).not.toContain(
+      `r2\u0000tests\u0000test\u0000${testFile}`,
+    );
+    const ledger = await readGateLedger(runtime.store);
+    expect(ledger.entries.map((entry) => entry.repo)).toEqual(
+      expect.arrayContaining(["r1", "r2"]),
+    );
+    const skips = readSkips(runtime.store.goalDir);
+    expect(skips).toHaveLength(2);
+    expect(skips).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          repo: "r1",
+          tests: [testFile],
+          repairSlug: "cicd-repair-1",
+        }),
+        expect.objectContaining({
+          repo: "r2",
+          tests: [testFile],
+          repairSlug: "cicd-repair-2",
+        }),
+      ]),
+    );
+
+    await runtime.store.appendRecord(
+      scriptMeta(1, "merge", { slug: "cicd-repair-1" }),
+      { ok: true },
+    );
+    const r1Again = concernFor(3, "r1");
+    const r2Again = concernFor(4, "r2");
+    await settleDevPipelineLedger(runtime, 1, 7, r1Again, workaround(r1Again));
+    await settleDevPipelineLedger(runtime, 1, 8, r2Again, workaround(r2Again));
+    expect(readSkips(runtime.store.goalDir)).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ repo: "r1", tests: [testFile] }),
+        expect.objectContaining({ repo: "r2", tests: [testFile] }),
+      ]),
+    );
+    const repoLess: OpenDevCicdConcern = {
+      concernSeq: 5,
+      slug: "task-a",
+      step: "implement",
+      kind: "failing",
+      summary: `${testFile} fails`,
+      evidence: "red",
+    };
+    await settleDevPipelineLedger(runtime, 1, 9, repoLess, {
+      outcome: "temporary workaround",
+      summary: `skip ${testFile}`,
+      skipTests: [testFile],
+      routedIdentities: [
+        { ...targetFileIdentity("tests", "failing", testFile), repo: "r3" },
+      ],
+      resolvedIdentities: [],
+      flippedIdentities: [],
+    });
+    expect(readSkips(runtime.store.goalDir)).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          repo: "r3",
+          tests: [testFile],
+          repairSlug: "cicd-repair-3",
+        }),
+      ]),
+    );
+    const repairsAfter = (await runtime.store.listTasks()).filter(
+      (file) => file.type === CICD_REPAIR_TYPE,
+    );
+    expect(repairsAfter.map((file) => file.slug)).toContain("cicd-repair-3");
+  });
 });

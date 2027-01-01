@@ -134,6 +134,7 @@ async function repeatIncidentMoved(
       ledger.entries.some(
         (entry) =>
           entry.gate === identity.gate &&
+          (entry.repo ?? "") === (identity.repo ?? "") &&
           entry.fingerprint === identity.fingerprint &&
           entry.state === "resolved" &&
           (entry.resolvedSeq ?? -1) > verdictSeq,
