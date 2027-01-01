@@ -14,9 +14,9 @@ import {
   checksAttributed,
   isInfraCheck,
 } from "./gate-predicates.js";
+import { type OutputKind, outcomeCompleted } from "./output-kind.js";
 import { agentSteps, isAdjudicatorStep } from "./review.js";
 import { SPIKE_REPORT_CHECK, spikeReportPath } from "./spike-report-ref.js";
-import { isIntegrateOutcome } from "./task-ending.js";
 import type {
   FlowDefinition,
   StepRecord,
@@ -172,11 +172,15 @@ export function committedNothing(
   task: TaskFile,
   rec: StepRecord,
   priorTree: string | undefined,
+  kind?: OutputKind,
 ): boolean {
+  const completed = kind
+    ? kind.isCompleted(rec.outcome)
+    : outcomeCompleted(rec.outcome);
   if (
     task.kind === "spike" ||
     task.nogit === true ||
-    !isIntegrateOutcome(rec.outcome) ||
+    !completed ||
     rec.tree === undefined
   )
     return false;

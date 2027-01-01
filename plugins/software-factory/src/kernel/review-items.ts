@@ -1,5 +1,6 @@
 /** Numbered review items: structured findings first, then non-dismissed concerns. */
 
+import { reviewOutput } from "./output-kind.js";
 import type { Outcome, RecordedConcern } from "./types.js";
 
 interface ReviewItem {
@@ -12,7 +13,7 @@ interface ReviewItem {
 /** A review outcome's reply-order items: findings, then non-dismissed concerns. */
 export function reviewItems(outcome: Outcome): ReviewItem[] {
   const items: ReviewItem[] = [];
-  for (const finding of outcome.findings ?? [])
+  for (const finding of reviewOutput.findingsOf(outcome))
     items.push({ position: items.length + 1, finding: finding.trim() });
   for (const concern of outcome.concerns) {
     if (concern.dismiss === "immaterial") continue;

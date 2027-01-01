@@ -3,13 +3,13 @@
  * means — nothing, a first zero-edit gate fix, or the settler's signal — and
  * whether the turn stops or advances.
  */
-import { upscopeRaised } from "./cause.js";
 import { committedNothing } from "./derive-task-facts.js";
 import {
   clearEmptyFixStreak,
   raisePendingSignal,
 } from "./derive-task-state.js";
 import type { EmptyDiff, ReduceContext, ReduceState } from "./derive-types.js";
+import { taskOutputKindForStep } from "./output-kind.js";
 import { isVerdictStep } from "./review.js";
 import type { FlowStep, StepRecord } from "./types.js";
 
@@ -95,10 +95,12 @@ export function classifyEmptyDiff(
   carriedWork: boolean | null,
   replyCount: number,
 ): EmptyDiff {
+  const kind = taskOutputKindForStep(step);
   if (
     isVerdictStep(step) ||
-    upscopeRaised(rec) ||
-    !committedNothing(context.task, rec, priorTree) ||
+    rec.cause?.kind === "upscope" ||
+    kind.upscope(rec.outcome) !== undefined ||
+    !committedNothing(context.task, rec, priorTree, kind) ||
     carriedWork === true ||
     (state.changesPending && replyCount > 0)
   )

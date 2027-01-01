@@ -9,6 +9,13 @@ import { frontTypeFindings } from "../front-type.js";
 import { infraIncidentFindings } from "../infra-incident-evidence.js";
 import { intentFindings } from "../intent-findings.js";
 import { validateExpectation } from "../outcome-expectation.js";
+import { outcomeSchema, qaOutcomeSchema } from "../outcome-schemas.js";
+import {
+  legacyOutputKindName,
+  type OutputKind,
+  outputKindForName,
+} from "../output-kind.js";
+import type { OutputKindName } from "../output-kind-types.js";
 import { validatePlanCheck } from "../plan-check-outcome.js";
 import {
   validatePlanReturnDelivery,
@@ -56,6 +63,13 @@ async function stepFindings(
   }
 }
 
+/** Legacy facts may name review/qa without a schema; use the loose schema they parsed with. */
+function legacyKindFor(output: OutputKindName): OutputKind {
+  if (output === "qa") return outputKindForName("qa", qaOutcomeSchema);
+  if (output === "review") return outputKindForName("review", outcomeSchema);
+  return outputKindForName(output);
+}
+
 /** The expectation's findings, then each step check's, in repair-ask order. */
 export async function acceptanceFindings(
   env: StepEnv,
@@ -66,14 +80,22 @@ export async function acceptanceFindings(
     slug?: string;
   },
   outcome: Outcome,
+  kind?: OutputKind,
 ): Promise<string[]> {
-  const findings = validateExpectation(outcome, turn.expectation, {
-    lastCall: turn.lastCall,
-    taskStep: Boolean(turn.slug),
-    requireChangeSummary: turn.requireChangeSummary,
-    requireFindingsForChanges: turn.requireFindingsForChanges,
-    knownDebts: turn.debtIds,
-  });
+  const output = turn.output ?? legacyOutputKindName(turn.expectation);
+  const resolvedKind =
+    kind ?? (output !== undefined ? legacyKindFor(output) : undefined);
+  const findings =
+    resolvedKind !== undefined
+      ? resolvedKind.check(outcome, {
+          lastCall: turn.lastCall,
+          taskKind: turn.taskKind,
+          knownDebts: turn.debtIds,
+        })
+      : validateExpectation(outcome, turn.expectation ?? "any", {
+          taskStep: Boolean(turn.slug),
+          knownDebts: turn.debtIds,
+        });
   for (const check of turn.checks) {
     findings.push(...(await stepFindings(env, check, outcome)));
   }

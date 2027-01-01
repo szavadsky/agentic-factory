@@ -16,7 +16,6 @@ import {
   phaseAfter,
   sameFailingSet,
 } from "./derive-task-facts.js";
-import { hasOutcomeDecision } from "./task-ending.js";
 import {
   clearEmptyFixStreak,
   raisePendingSignal,
@@ -34,6 +33,7 @@ import {
   legacyGateFixFollows,
 } from "./gate-adjudication.js";
 import { attributedFailures, isInfraCheck } from "./gate-predicates.js";
+import { outcomeHasAnswer } from "./output-kind.js";
 import {
   isStoppedTaskSettlerStep,
   SYNC_REFUSED_EVIDENCE_PREFIX,
@@ -69,7 +69,7 @@ export function applyChecks(
   if (
     state.pendingChecks &&
     rec.ok !== true &&
-    !hasOutcomeDecision(rec.outcome) &&
+    !outcomeHasAnswer(rec.outcome) &&
     isTimeoutOrCrashStop(rec.stop)
   ) {
     if (!isRecoverySealedCrash(rec))
@@ -240,7 +240,7 @@ export function applyScriptFailure(
   const timeoutOrCrash = isTimeoutOrCrashStop(stop);
   if (
     !timeoutOrCrash ||
-    hasOutcomeDecision(rec.outcome) ||
+    outcomeHasAnswer(rec.outcome) ||
     isRecoverySealedCrash(rec) ||
     !context.flowIndex.has(rec.step)
   )

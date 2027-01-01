@@ -9,12 +9,11 @@
 
 import { git } from "../../core/git/exec.js";
 import { oneLine } from "../../core/text.js";
-import { upscopeRaised } from "../cause.js";
-import { bySeq } from "../record-time.js";
+import { implementOutput } from "../output-kind.js";
 import { scriptMeta } from "../record.js";
+import { bySeq } from "../record-time.js";
 import { isVerdictStep } from "../review.js";
 import { revisionStart } from "../revision-start.js";
-import { endingUpscopeText, isIntegrateOutcome } from "../task-ending.js";
 import { taskArchitect } from "../tasks.js";
 import type {
   FlowDefinition,
@@ -48,7 +47,8 @@ function upscopeRaiseOf(
         rec.round === round &&
         rec.actor === "agent" &&
         rec.endedAt &&
-        upscopeRaised(rec),
+        (rec.cause?.kind === "upscope" ||
+          implementOutput.upscope(rec.outcome) !== undefined),
     )
     .sort(bySeq)
     .at(-1);
@@ -81,7 +81,8 @@ function openUpscopeRaiseOf(
         rec.actor === "agent" &&
         rec.endedAt &&
         rec.round < round &&
-        upscopeRaised(rec),
+        (rec.cause?.kind === "upscope" ||
+          implementOutput.upscope(rec.outcome) !== undefined),
     )
     .sort(bySeq)
     .at(-1);
@@ -93,7 +94,7 @@ function openUpscopeRaiseOf(
       rec.seq > raise.seq &&
       rec.round > raise.round &&
       productive.has(rec.step) &&
-      isIntegrateOutcome(rec.outcome),
+      implementOutput.isCompleted(rec.outcome),
   );
   return completed ? undefined : raise;
 }
@@ -109,7 +110,7 @@ export function openUpscopeRaiseText(
   const raise = openUpscopeRaiseOf(records, slug, round, flow, revision);
   if (raise === undefined) return "";
   const summary =
-    endingUpscopeText(raise.outcome) ??
+    implementOutput.upscope(raise.outcome) ??
     raise.outcome?.summary ??
     raise.cause?.detail ??
     "no summary";
@@ -156,7 +157,9 @@ export async function recordUpscopeRemainder(
   const raise = upscopeRaiseOf(records, task.slug, round, task.revision);
   if (!raise) return;
   const summary =
-    endingUpscopeText(raise.outcome) ?? raise.outcome?.summary ?? "no summary";
+    implementOutput.upscope(raise.outcome) ??
+    raise.outcome?.summary ??
+    "no summary";
   const text = upscopeConcernText(task.slug, summary);
   const recorded = records.some(
     (rec) =>

@@ -6,6 +6,7 @@ import { FakeHarness, fakeTurnResult } from "../../src/harness/fake/index.js";
 import { runAgentTurn } from "../../src/kernel/agent.js";
 import { resolveTurn } from "../../src/kernel/flow-context.js";
 import { outcomeExampleVar } from "../../src/kernel/outcome-example.js";
+import { reviewOutput } from "../../src/kernel/output-kind.js";
 import type { KernelRuntime } from "../../src/kernel/types.js";
 import { makeTmp } from "../helpers/tmp.js";
 import { implementerTurn } from "./e2e-helpers.js";
@@ -205,7 +206,7 @@ function keepsOutcomeAskWhenExpectationFails(): void {
         cwd: root,
         meta: { iteration: 1, slug: "a", step: "review", round: 1 },
         vars: reviewTurnVars,
-        expectation: "review",
+        output: reviewOutput,
       });
 
       expect(fake.calls).toHaveLength(2);

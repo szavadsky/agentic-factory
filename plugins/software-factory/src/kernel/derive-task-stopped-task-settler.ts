@@ -3,21 +3,22 @@
  * signal the flow stopped on. Its outcome resumes the flow (approve), grants
  * the next fix budget (changes) or parks with the settler's cause (reject).
  */
-import { makeCause, outcomeParkCause } from "./cause.js";
+import { makeCause } from "./cause.js";
 import { advancePendingChecks } from "./derive-task-gates.js";
 import { startFixRound } from "./derive-task-reject.js";
 import { clearEmptyFixStreak, setPark } from "./derive-task-state.js";
 import { applyAnswer } from "./derive-task-verdict.js";
 import type { ReduceContext, ReduceState } from "./derive-types.js";
 import {
+  decisionCause,
+  type OutputKind,
+  taskOutputKindForStep,
+} from "./output-kind.js";
+import {
   isLastStoppedTaskSettlerCall,
   isSyncRefusedEvidence,
+  stoppedTaskSettlerStep,
 } from "./pending-signal.js";
-import {
-  endingCause,
-  hasOutcomeDecision,
-  isAlreadyDoneEnding,
-} from "./task-ending.js";
 import type { StepRecord } from "./types.js";
 
 /**
@@ -30,37 +31,29 @@ import type { StepRecord } from "./types.js";
 export function checkTerminalStatus(
   state: ReduceState,
   rec: StepRecord,
+  kind: OutputKind,
 ): boolean {
   if (rec.stop?.kind === "refusal") {
     setPark(state, rec, makeCause("refused", rec.stop.details ?? "no details"));
     return true;
   }
-  const ending = rec.outcome?.ending;
-  if (ending !== undefined) {
-    if (ending.ending === "integrate") return false;
-    if (isAlreadyDoneEnding(ending)) {
-      state.gateFix = false;
-      state.gateLastCall = false;
-      state.mergeFix = false;
-      state.changesPending = false;
-      state.pendingChecks = null;
-      state.pendingSignal = null;
-      state.signalResume = null;
-      clearEmptyFixStreak(state);
-      state.phase = "finish";
-      state.endedByAgent = true;
-      return true;
-    }
-    setPark(state, rec, endingCause(ending));
+  const decision = kind.decide(rec.outcome);
+  if (decision?.kind !== "end") return false;
+  if (decision.why === "already-done") {
+    state.gateFix = false;
+    state.gateLastCall = false;
+    state.mergeFix = false;
+    state.changesPending = false;
+    state.pendingChecks = null;
+    state.pendingSignal = null;
+    state.signalResume = null;
+    clearEmptyFixStreak(state);
+    state.phase = "finish";
+    state.endedByAgent = true;
     return true;
   }
-  const status = rec.outcome?.status;
-  const summary = rec.outcome?.summary ?? "no summary";
-  if (status === "blocked" || status === "failed") {
-    setPark(state, rec, outcomeParkCause(status, summary));
-    return true;
-  }
-  return false;
+  setPark(state, rec, decisionCause(kind, rec.outcome, decision));
+  return true;
 }
 
 /**
@@ -89,9 +82,10 @@ export function applyStoppedTaskSettlerTurn(
   if (!signal) return;
   state.round = Math.max(state.round, rec.round);
   state.commit = rec.commit ?? state.commit;
-  if (checkTerminalStatus(state, rec)) return;
+  const kind = taskOutputKindForStep(stoppedTaskSettlerStep(context.flow));
+  if (checkTerminalStatus(state, rec, kind)) return;
   const outcome = rec.outcome;
-  if (!hasOutcomeDecision(outcome)) {
+  if (!kind.hasAnswer(outcome)) {
     setPark(
       state,
       rec,
@@ -102,20 +96,27 @@ export function applyStoppedTaskSettlerTurn(
     );
     return;
   }
-  const verdict = outcome?.verdict;
-  if (verdict === "approve") {
+  const breach = kind.signalEvidence(outcome, { lastCall });
+  if (breach !== undefined) {
+    setPark(state, rec, makeCause("invalid-outcome", breach));
+    return;
+  }
+  const decision = kind.decide(outcome);
+  if (decision?.kind === "pass") {
     if (syncRefused) state.syncRetry = true;
     approveSignal(context, state, resume);
     return;
   }
-  if (verdict === "changes") {
-    if (lastCall) {
+  if (decision?.kind === "changes") {
+    if (decision.reject === true) {
+      // One shot: the settler is the last-resort verdict on a mechanical
+      // signal, no deeper budget can govern it, budgeting it would recurse.
       setPark(
         state,
         rec,
         makeCause(
-          "invalid-outcome",
-          `changes on the last settler call: ${outcome?.summary ?? "no summary"}`,
+          signal.kind,
+          `${signal.evidence}; the settler rejected: ${outcome?.summary ?? "no summary"}`,
         ),
       );
       return;
@@ -126,19 +127,6 @@ export function applyStoppedTaskSettlerTurn(
       return;
     }
     grantFixRound(context, state, rec, resume);
-    return;
-  }
-  if (verdict === "reject") {
-    // One shot: the settler is the last-resort verdict on a mechanical
-    // signal, no deeper budget can govern it, budgeting it would recurse.
-    setPark(
-      state,
-      rec,
-      makeCause(
-        signal.kind,
-        `${signal.evidence}; the settler rejected: ${outcome?.summary ?? "no summary"}`,
-      ),
-    );
     return;
   }
   setPark(

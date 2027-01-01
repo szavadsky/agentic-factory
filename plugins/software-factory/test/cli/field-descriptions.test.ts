@@ -14,8 +14,8 @@ import {
 import type { FieldDescriptionSource } from "../../src/kernel/field-descriptions-types.js";
 import { invocationSchemas } from "../../src/kernel/invocation-schema.js";
 import { OUTCOME_SCHEMAS } from "../../src/kernel/outcome-schemas.js";
-import { loadPromptLibrary } from "../../src/kernel/prompts-library.js";
 import { taskFrontmatterVar } from "../../src/kernel/prompt-schema.js";
+import { loadPromptLibrary } from "../../src/kernel/prompts-library.js";
 import { writeKernelSchemas } from "../../src/kernel/schemas.js";
 import { makeTmp } from "../helpers/tmp.js";
 import { missingDescriptions } from "../kernel/invocation-schema-helpers.js";
@@ -185,7 +185,7 @@ describe("demarcation field descriptions", () => {
       const [entry] = invocationSchemas(
         {
           prompt: "reviewer",
-          expectation: "review",
+          output: "review",
           isTaskStep,
           lastCall,
           outcomeSchema: OUTCOME_SCHEMAS.review,

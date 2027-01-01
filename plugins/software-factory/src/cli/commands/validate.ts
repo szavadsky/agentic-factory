@@ -24,11 +24,13 @@ import {
   processStepOutcomeContract,
   type StepOutcomeContract,
 } from "../../kernel/outcome.js";
+import { validateExpectation } from "../../kernel/outcome-expectation.js";
+import { taskOutcomeSchema } from "../../kernel/outcome-schemas.js";
 import {
   dropUnofferedDismissals,
-  validateExpectation,
-} from "../../kernel/outcome-expectation.js";
-import { taskOutcomeSchema } from "../../kernel/outcome-schemas.js";
+  type OutputKind,
+  outputKindForName,
+} from "../../kernel/output-kind.js";
 import {
   PLAN_REVIEW_STEP,
   validatePlanReviewDelivery,
@@ -225,6 +227,37 @@ async function resolveOutcomeContract(
   };
 }
 
+function outputKindOfContract(
+  contract: StepOutcomeContract,
+): OutputKind | undefined {
+  return contract.output !== undefined
+    ? outputKindForName(contract.output, contract.schema)
+    : undefined;
+}
+
+function contractDeliveryFindings(
+  outcome: Outcome,
+  contract: StepOutcomeContract,
+  output: OutputKind | undefined,
+  started: StartedMeta | undefined,
+  lastCall: boolean,
+  knownDebts: ReadonlySet<string> | undefined,
+): string[] {
+  if (output !== undefined) {
+    return output.check(outcome, {
+      lastCall,
+      ...(contract.taskKind !== undefined
+        ? { taskKind: contract.taskKind }
+        : {}),
+      ...(knownDebts !== undefined ? { knownDebts } : {}),
+    });
+  }
+  return validateExpectation(outcome, contract.expectation ?? "any", {
+    ...(started ? { taskStep: Boolean(started.slug) } : {}),
+    ...(knownDebts !== undefined ? { knownDebts } : {}),
+  });
+}
+
 /**
  * One outcome's findings. A launch folder's `--acceptance` facts judge it as
  * the kernel's post-turn read will, without reading kernel records. Without
@@ -274,10 +307,10 @@ async function outcomeResult(
       text,
       contract.schema,
     );
-    const expectation = contract.expectation;
+    const output = outputKindOfContract(contract);
     const advisories = [
       ...droppedAdvisories,
-      ...dropUnofferedDismissals(outcome, expectation),
+      ...dropUnofferedDismissals(outcome, output?.offersDismiss ?? false),
     ];
     const { recordId, records, lastCall } = await recordFacts(
       abs,
@@ -288,16 +321,16 @@ async function outcomeResult(
       Boolean(outcome.debtClosed?.length),
       proc,
     );
-    const delivery = validateExpectation(outcome, expectation, {
+    const knownDebts = records ? citableDebtIds(records, recordId) : undefined;
+    const delivery = contractDeliveryFindings(
+      outcome,
+      contract,
+      output,
+      started,
       lastCall,
-      ...(started ? { taskStep: Boolean(started.slug) } : {}),
-      ...(contract.requireChangeSummary ? { requireChangeSummary: true } : {}),
-      ...(contract.requireFindingsForChanges
-        ? { requireFindingsForChanges: true }
-        : {}),
-      ...(records ? { knownDebts: citableDebtIds(records, recordId) } : {}),
-    });
-    if (expectation === "architect") {
+      knownDebts,
+    );
+    if (contract.expectation === "architect") {
       delivery.push(
         ...(await deliveryFileFindings(abs, proc, started, outcome, opts)),
       );

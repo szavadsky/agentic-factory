@@ -3,6 +3,7 @@ import { removeTreeSync } from "../../src/core/fs-retry.js";
 import { fakeTurnResult } from "../../src/harness/fake/index.js";
 import { runAgentTurn } from "../../src/kernel/agent.js";
 import { resolveTurn } from "../../src/kernel/flow-context.js";
+import { reviewOutput } from "../../src/kernel/output-kind.js";
 import { appendPark, parkLaunchKind } from "../../src/kernel/record.js";
 import { setupAgentRuntime } from "./agent-runtime-fixtures.js";
 import { cause } from "./helpers.js";
@@ -130,7 +131,7 @@ function registerRepairFindingsAndLaunchKindsPart5(): void {
         cwd: root,
         meta: { iteration: 1, slug: "a", step: "review", round: 1 },
         vars: reviewerVarsLocal,
-        expectation: "review",
+        output: reviewOutput,
       });
       expect(changes.record.launchKind).toBe("change-request");
 

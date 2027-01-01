@@ -122,26 +122,38 @@ describe("shared step -> changeSummary contract", () => {
       });
       const devSteps = configs.process.flows["implement-review"]!.steps;
       expect(
-        flowStepOutcomeContract(devSteps[0], "development")
-          .requireChangeSummary,
+        flowStepOutcomeContract(
+          devSteps[0],
+          "development",
+        ).extraFields.includes("changeSummary"),
       ).toBe(true);
       expect(
-        flowStepOutcomeContract(devSteps[1], "development")
-          .requireChangeSummary,
+        flowStepOutcomeContract(
+          devSteps[1],
+          "development",
+        ).extraFields.includes("changeSummary"),
       ).toBe(false);
       expect(
-        flowStepOutcomeContract(devSteps[2], "development")
-          .requireChangeSummary,
+        flowStepOutcomeContract(
+          devSteps[2],
+          "development",
+        ).extraFields.includes("changeSummary"),
       ).toBe(true);
       expect(
-        flowStepOutcomeContract(devSteps[3], "development")
-          .requireChangeSummary,
+        flowStepOutcomeContract(
+          devSteps[3],
+          "development",
+        ).extraFields.includes("changeSummary"),
       ).toBe(false);
       expect(
-        flowStepOutcomeContract(devSteps[0], "spike").requireChangeSummary,
+        flowStepOutcomeContract(devSteps[0], "spike").extraFields.includes(
+          "changeSummary",
+        ),
       ).toBe(false);
       expect(
-        flowStepOutcomeContract(devSteps[2], "spike").requireChangeSummary,
+        flowStepOutcomeContract(devSteps[2], "spike").extraFields.includes(
+          "changeSummary",
+        ),
       ).toBe(false);
 
       expect(

@@ -3,7 +3,7 @@ import { git } from "../core/git/exec.js";
 import { errorMessage } from "../core/text.js";
 import { makeCause } from "./cause.js";
 import { newGateFailures, stampAttribution } from "./gates.js";
-import { qaReportOf } from "./qa-report.js";
+import { implementOutput, qaOutput } from "./output-kind.js";
 import type { GateFlake, SpikeFinishTarget } from "./record-types.js";
 import {
   reviewConcernAt,
@@ -395,9 +395,9 @@ export function formatFixDispositions(
   const lines: string[] = [];
   const summary = outcome.summary.trim();
   if (summary) lines.push(summary);
-  for (const entry of outcome.replies ?? []) {
+  for (const entry of implementOutput.repliesOf(outcome)) {
     const concern =
-      prior && qaReportOf(prior) === undefined
+      prior && qaOutput.qaReport(prior) === undefined
         ? reviewConcernAt(prior, entry.finding)
         : undefined;
     lines.push(
@@ -432,7 +432,7 @@ function formatQaFindings(outcome: Outcome): string {
   const summary = outcome.summary.trim();
   if (summary) lines.push(summary);
   for (const [index, finding] of (
-    qaReportOf(outcome)?.findings ?? []
+    qaOutput.qaReport(outcome)?.findings ?? []
   ).entries())
     lines.push(`${index + 1}. ${finding.trim()}`);
   return lines.join("\n");
@@ -440,7 +440,7 @@ function formatQaFindings(outcome: Outcome): string {
 
 /** The findings the current acceptance step sent back, reviewer or QA. */
 export function formatAcceptanceFindings(outcome: Outcome): string {
-  return qaReportOf(outcome)
+  return qaOutput.qaReport(outcome)
     ? formatQaFindings(outcome)
     : formatReviewFindings(outcome);
 }

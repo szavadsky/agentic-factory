@@ -16,20 +16,20 @@ import {
 } from "./architect-session.js";
 import { runArchitectStage } from "./boundary-architect.js";
 import { boundaryPassPlan } from "./boundary-context.js";
-import { infraCause } from "./cause.js";
-import { skipCodereview } from "./codereview-skip.js";
-import { reloadConfigsIfChanged } from "./config-reload.js";
-import { boundaryResult } from "./boundary-state.js";
+import { runConsults, runReportPass } from "./boundary-saga.js";
 import { writePack } from "./boundary-stage.js";
-import type { BoundaryResult, ConsultContext } from "./boundary-types.js";
+import { boundaryResult } from "./boundary-state.js";
 import {
   reconcileArchitectPlans,
-  reviewChangedPlans,
   returnStepFindings,
+  reviewChangedPlans,
   runPmStage,
   settleArchitectStage,
 } from "./boundary-tail.js";
-import { runConsults, runReportPass } from "./boundary-saga.js";
+import type { BoundaryResult, ConsultContext } from "./boundary-types.js";
+import { infraCause } from "./cause.js";
+import { skipCodereview } from "./codereview-skip.js";
+import { reloadConfigsIfChanged } from "./config-reload.js";
 import { assessmentRelPath, contextDataRelPath } from "./context-pack.js";
 import {
   compactSession,
@@ -37,18 +37,18 @@ import {
   type TurnTarget,
 } from "./flow-context.js";
 import { repairFields } from "./flow-context-targets.js";
-import { resolveRoleAlias } from "./role-alias.js";
 import { runBoundaryTurn } from "./integration-lock.js";
 import { hasStopFile } from "./launch-bounds.js";
 import { formatSteers } from "./mailbox.js";
-import { architectStepOutcomeSchema, stepExpectation } from "./outcome.js";
-import { ownerOnlyFault, ownerOnlyFaultStop } from "./owner-only-faults.js";
-import { runWithOutageRetry } from "./outage-retry.js";
-import { recordReviewNotRun } from "./review-not-run.js";
-import { packFullSectionsOf } from "./pack-prep.js";
 import { loadPriceTable } from "./openrouter.js";
-import { pricedUsage, aliasEffortLevels } from "./pricing.js";
+import { runWithOutageRetry } from "./outage-retry.js";
+import { architectStepOutcomeSchema } from "./outcome.js";
+import { ownerOnlyFault, ownerOnlyFaultStop } from "./owner-only-faults.js";
+import { packFullSectionsOf } from "./pack-prep.js";
+import { aliasEffortLevels, pricedUsage } from "./pricing.js";
 import { scriptMeta } from "./record.js";
+import { recordReviewNotRun } from "./review-not-run.js";
+import { resolveRoleAlias } from "./role-alias.js";
 import { MAIN_ARCHITECT } from "./tasks.js";
 import type {
   ArchitectReason,
@@ -299,7 +299,7 @@ async function runCustomStep(
             architect: MAIN_ARCHITECT,
           },
           vars: customStepVars(context),
-          expectation: stepExpectation(fresh),
+          expectation: "any",
           outcomeSchema: architectStepOutcomeSchema(fresh),
           ...(preparesPack ? { exampleFields: ["packFullSections"] } : {}),
         }),

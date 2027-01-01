@@ -10,16 +10,17 @@ import {
   deriveConcerns,
   isConcernDismissed,
 } from "./concern-dispositions.js";
+import { reviewOutput } from "./output-kind.js";
 import { isStoppedTaskSettlerStep } from "./pending-signal.js";
-import { bySeq } from "./record-time.js";
 import { formatFixDispositions, formatReviewFindings } from "./record.js";
-import { answeringTurn } from "./review-pushback.js";
+import { bySeq } from "./record-time.js";
 import {
   agentSteps,
   isValidateAdjudicator,
   isVerdictStep,
   validateRunBefore,
 } from "./review.js";
+import { answeringTurn } from "./review-pushback.js";
 import type { FlowDefinition, StepRecord, TaskFile } from "./types.js";
 
 /** The step's ended agent sessions for this task, oldest first. */
@@ -321,7 +322,7 @@ export function validateReviewOutcomes(
     if (!rec?.outcome) continue;
     const body = formatReviewFindings(rec.outcome);
     sections.push(
-      `## ${step.id} (${rec.outcome.verdict ?? "no verdict"})\n${body}`,
+      `## ${step.id} (${reviewOutput.verdictOf(rec.outcome) ?? "no verdict"})\n${body}`,
     );
   }
   return sections.join("\n\n");

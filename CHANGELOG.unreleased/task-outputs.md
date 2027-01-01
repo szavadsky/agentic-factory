@@ -1,0 +1,1 @@
+- Task outcomes are checked and routed by one contract per output kind; review and adjudication share one outcome schema.

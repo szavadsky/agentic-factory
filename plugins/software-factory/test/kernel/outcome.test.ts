@@ -13,12 +13,18 @@ import {
   readDeliveredOutcome,
 } from "../../src/kernel/outcome.js";
 import { outcomeExamples } from "../../src/kernel/outcome-example.js";
-import {
-  dropUnofferedDismissals,
-  validateExpectation,
-} from "../../src/kernel/outcome-expectation.js";
+import { validateExpectation } from "../../src/kernel/outcome-expectation.js";
 import { OUTCOME_SCHEMAS } from "../../src/kernel/outcome-schemas.js";
-import { qaOutcomeSchema } from "../../src/kernel/qa.js";
+import {
+  adjudicationOutput,
+  dropUnofferedDismissals,
+  generalOutput,
+  implementOutput,
+  outputKindForName,
+  qaOutput,
+  reviewOutput,
+  taskOutputKindForStep,
+} from "../../src/kernel/output-kind.js";
 import { outcomeSchema } from "../../src/kernel/types.js";
 import { makeTmp } from "../helpers/tmp.js";
 
@@ -216,13 +222,13 @@ function registerOutcomeDeliveryPart3(): void {
     const integrated = parseOutcome(
       "ending:\n  ending: integrate\nsummary: x\n",
     );
-    expect(validateExpectation(integrated, "review")).toHaveLength(1);
-    expect(
-      validateExpectation(
-        parseOutcome("status: failed\nsummary: x\n"),
-        "review",
-      ),
-    ).toEqual([]);
+    expect(reviewOutput.check(integrated)).toHaveLength(1);
+    const statusFailed = parseOutcome("status: failed\nsummary: x\n");
+    expect(reviewOutput.check(statusFailed)).not.toEqual([]);
+    expect(reviewOutput.decide(statusFailed)).toEqual({
+      kind: "end",
+      why: "failed",
+    });
   });
 }
 
@@ -231,20 +237,21 @@ function registerOutcomeDeliveryPart4(): void {
     const changes = parseOutcome(
       "ending:\n  ending: integrate\nsummary: fixed\nverdict: changes\n",
     );
-    expect(validateExpectation(changes, "review")).toEqual([]);
-    expect(validateExpectation(changes, "review", { lastCall: false })).toEqual(
-      [],
-    );
-    expect(validateExpectation(changes, "review", { lastCall: true })).toEqual([
+    expect(reviewOutput.check(changes)).toEqual([]);
+    expect(reviewOutput.check(changes, { lastCall: false })).toEqual([]);
+    expect(reviewOutput.check(changes, { lastCall: true })).toEqual([
       'verdict "changes" is not available on the last review call: approve with concerns, or reject',
     ]);
+    const statusFailed = parseOutcome(
+      "status: failed\nsummary: broke\nverdict: changes\n",
+    );
+    expect(reviewOutput.decide(statusFailed)).toEqual({
+      kind: "end",
+      why: "failed",
+    });
     expect(
-      validateExpectation(
-        parseOutcome("status: failed\nsummary: broke\nverdict: changes\n"),
-        "review",
-        { lastCall: true },
-      ),
-    ).toEqual([]);
+      reviewOutput.signalEvidence(statusFailed, { lastCall: true }),
+    ).toBeUndefined();
   });
 }
 
@@ -267,18 +274,24 @@ function registerOutcomeDeliveryPart8(): void {
     const dismissed = parseOutcome(
       dismissOutcomeYaml("verdict: approve", "ending:\n  ending: integrate"),
     );
-    expect(dropUnofferedDismissals(dismissed, "review")).toEqual([]);
+    expect(
+      dropUnofferedDismissals(dismissed, reviewOutput.offersDismiss),
+    ).toEqual([]);
     expect(dismissed.concerns[0]?.dismiss).toBe("immaterial");
 
-    for (const expectation of ["any", "qa", "architect"] as const) {
+    for (const output of [implementOutput, qaOutput, generalOutput]) {
       const header =
-        expectation === "qa" ? "ending:\n  ending: integrate" : "status: done";
+        output.gate === "qa" ? "ending:\n  ending: integrate" : "status: done";
       const marked = parseOutcome(dismissOutcomeYaml("", header));
-      expect(dropUnofferedDismissals(marked, expectation)).toEqual([
+      expect(dropUnofferedDismissals(marked, output.offersDismiss)).toEqual([
         "invocation schema: $.concerns[0].dismiss: unexpected field",
       ]);
       expect(marked.concerns[0]?.dismiss).toBeUndefined();
     }
+    const legacy = parseOutcome(dismissOutcomeYaml("", "status: done"));
+    expect(dropUnofferedDismissals(legacy, false)).toEqual([
+      "invocation schema: $.concerns[0].dismiss: unexpected field",
+    ]);
     expect(() =>
       parseOutcome(
         "ending:\n  ending: integrate\nsummary: ok\nverdict: approve\nconcerns:\n  - kind: risk\n    text: x\n    dismiss: wrong\n",
@@ -363,7 +376,10 @@ function registerOutcomeDeliveryPart6(): void {
     };
     expect(expectationForStep(undefined, flows)).toBe("any");
     expect(expectationForStep("implement", flows)).toBe("any");
-    expect(expectationForStep("review", flows)).toBe("review");
+    expect(expectationForStep("review", flows)).toBe("any");
+    expect(taskOutputKindForStep(flows["implement-review"].steps[1]).name).toBe(
+      "review",
+    );
     expect(expectationForStep("architect", flows)).toBe("architect");
     expect(expectationForStep("pm", flows)).toBe("any");
     expect(expectationForStep("digest", flows)).toBe("any");
@@ -408,23 +424,20 @@ function registerOutcomeDeliveryPart9(): void {
       "ending:\n  ending: integrate\nsummary: needs work\nverdict: changes\n",
     );
     // A plain review may send changes without structured findings.
-    expect(validateExpectation(changes, "review")).toEqual([]);
-    expect(
-      validateExpectation(changes, "review", {
-        requireFindingsForChanges: true,
-      }),
-    ).toEqual(["verdict changes needs at least one finding"]);
+    expect(reviewOutput.check(changes)).toEqual([]);
+    expect(adjudicationOutput.check(changes)).toEqual([
+      "verdict changes needs at least one finding",
+    ]);
     const withFindings = parseOutcome(
       "ending:\n  ending: integrate\nsummary: needs work\nverdict: changes\nfindings: ['task.txt:1 needs v2']\n",
     );
-    expect(
-      validateExpectation(withFindings, "review", {
-        requireFindingsForChanges: true,
-      }),
-    ).toEqual([]);
+    expect(adjudicationOutput.check(withFindings)).toEqual([]);
   });
 
-  it("carries requireFindingsForChanges only on the adjudicator step contract", () => {
+  it("names the adjudicator output kind only on the adjudicator step contract", () => {
+    const changes = parseOutcome(
+      "ending:\n  ending: integrate\nsummary: needs work\nverdict: changes\n",
+    );
     const adjudicator = flowStepOutcomeContract(
       {
         id: "adjudicate",
@@ -434,26 +447,32 @@ function registerOutcomeDeliveryPart9(): void {
       },
       "development",
     );
-    expect(adjudicator.requireFindingsForChanges).toBe(true);
+    expect(adjudicator.output).toBe("adjudication");
+    expect(
+      outputKindForName(adjudicator.output!, adjudicator.schema).check(changes),
+    ).toEqual(["verdict changes needs at least one finding"]);
     const review = flowStepOutcomeContract(
       { id: "review", prompt: "reviewer", alias: "reviewer", review: true },
       "development",
     );
-    expect(review.requireFindingsForChanges).toBe(false);
+    expect(review.output).toBe("review");
+    expect(
+      outputKindForName(review.output!, review.schema).check(changes),
+    ).toEqual([]);
   });
 }
 
 describe("outcome schema asks", () => {
   it("models both remarkables and concerns without a calibration mark in every level's example", () => {
-    for (const [prompt, expectation] of [
-      ["implementer", "any"],
-      ["reviewer", "review"],
-      ["qa", "qa"],
+    for (const [prompt, output] of [
+      ["implementer", implementOutput],
+      ["reviewer", reviewOutput],
+      ["qa", qaOutput],
       ["architect", "architect"],
       ["pm", "any"],
     ] as const) {
-      const schema = expectation === "qa" ? qaOutcomeSchema : outcomeSchema;
-      const example = outcomeExamples(prompt, expectation, schema).primary;
+      const schema = typeof output === "string" ? outcomeSchema : output.schema;
+      const example = outcomeExamples(prompt, output, schema).primary;
       expect(example.version, prompt).toBe(2);
       expect(example.remarkables?.length, prompt).toBeGreaterThan(0);
       expect(example.concerns[0], prompt).not.toHaveProperty("calibration");

@@ -5,9 +5,10 @@ import { reduceTask } from "../../src/kernel/derive-task.js";
 import { offeredOutcomeSchema } from "../../src/kernel/invocation-schema.js";
 import { validateExpectation } from "../../src/kernel/outcome-expectation.js";
 import { OUTCOME_SCHEMAS } from "../../src/kernel/outcome-schemas.js";
+import { implementOutput, reviewOutput } from "../../src/kernel/output-kind.js";
 import {
-  type Outcome,
   OUTCOME_CONTRACT_VERSION,
+  type Outcome,
 } from "../../src/kernel/types/outcome.js";
 import { rec, task } from "./helpers.js";
 import { runDispatchScenario, scriptPmNote } from "./scenario-helpers.js";
@@ -110,22 +111,18 @@ describe("Ending schema and expectations", () => {
       wrong: "wrong approach",
       wouldHelp: "use SQLite",
     });
+    expect(reviewOutput.check(dni, { lastCall: false })).toContainEqual(
+      expect.stringContaining("only available on the last"),
+    );
     expect(
-      validateExpectation(dni, "review", { lastCall: false, taskStep: true }),
-    ).toContainEqual(expect.stringContaining("only available on the last"));
-    expect(
-      validateExpectation(dni, "review", {
-        lastCall: true,
-        taskStep: true,
-        requireChangeSummary: true,
-      }),
+      reviewOutput.check(dni, { lastCall: true, taskKind: "development" }),
     ).toEqual([]);
 
     const narrowed = offeredOutcomeSchema(
       OUTCOME_SCHEMAS.review,
       {
         prompt: "reviewer",
-        expectation: "review",
+        output: "review",
         isTaskStep: true,
         lastCall: false,
         extraFields: [],
@@ -144,20 +141,18 @@ describe("Ending schema and expectations", () => {
     ).toBe(true);
 
     expect(
-      validateExpectation(
+      implementOutput.check(
         taskOutcome({
           ending: "no-commit",
           why: "already-done",
           note: "commit abc123",
         }),
-        "any",
-        { taskStep: true, requireChangeSummary: true },
+        { taskKind: "development" },
       ),
     ).toEqual([]);
     expect(
-      validateExpectation(taskOutcome({ ending: "integrate" }), "any", {
-        taskStep: true,
-        requireChangeSummary: true,
+      implementOutput.check(taskOutcome({ ending: "integrate" }), {
+        taskKind: "development",
       }),
     ).toContainEqual(expect.stringContaining("changeSummary is required"));
     expect(

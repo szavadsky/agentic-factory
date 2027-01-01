@@ -1,13 +1,12 @@
 import {
-  DEFAULT_CHANGE_REQUESTS,
   callLimitForBound,
+  DEFAULT_CHANGE_REQUESTS,
 } from "./change-request-default.js";
 import { launchKindOf } from "./launch-kind.js";
 import { revisionStart } from "./revision-start.js";
 import type {
   FlowDefinition,
   FlowStep,
-  Outcome,
   StepLaunches,
   StepRecord,
 } from "./types.js";
@@ -29,12 +28,6 @@ export function isAdjudicatorStep(step: FlowStep | undefined): boolean {
 /** A validate-review adjudicator: N reviews merge here, with an explicit author-iteration reaction. */
 export function isValidateAdjudicator(step: FlowStep | undefined): boolean {
   return step?.adjudicate !== undefined && step?.iterateAuthor !== undefined;
-}
-
-/** True when the outcome reports structured review findings. */
-export function hasReviewFindings(outcome: Outcome | undefined): boolean {
-  const findings = outcome?.findings;
-  return Array.isArray(findings) && findings.some((f) => f.trim().length > 0);
 }
 
 /**

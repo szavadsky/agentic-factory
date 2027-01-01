@@ -6,6 +6,7 @@ import { derive } from "../derive.js";
 import { preexistingWithLedgerSync } from "../gate-identity-ledger.js";
 import { newRedChecks } from "../gates.js";
 import { type GoalHeadJudgement, mergeTask } from "../integrate.js";
+import { reviewOutput } from "../output-kind.js";
 import { scriptMeta } from "../record.js";
 import type {
   ArtifactStore,
@@ -109,13 +110,16 @@ function keptLandOwnsTip(own: readonly StepRecord[]): boolean {
     (r) =>
       r.actor === "agent" &&
       r.commit !== undefined &&
-      r.outcome?.verdict === undefined &&
+      reviewOutput.verdictOf(r.outcome) === undefined &&
       !advances.has(r.commit),
   );
   if (tipIndex < 0) return false;
   const tip = own[tipIndex]!.commit;
   const approved = own
-    .filter((r) => r.actor === "agent" && r.outcome?.verdict === "approve")
+    .filter(
+      (r) =>
+        r.actor === "agent" && reviewOutput.verdictOf(r.outcome) === "approve",
+    )
     .at(-1);
   if (approved) return approved.commit === tip;
   // A verdict turn (a review, or the settler the kernel raises) reads the

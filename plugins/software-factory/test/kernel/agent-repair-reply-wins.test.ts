@@ -5,6 +5,7 @@ import { removeTreeSync } from "../../src/core/fs-retry.js";
 import { FakeHarness, fakeTurnResult } from "../../src/harness/fake/index.js";
 import { runAgentTurn } from "../../src/kernel/agent.js";
 import { resolveTurn } from "../../src/kernel/flow-context.js";
+import { reviewOutput } from "../../src/kernel/output-kind.js";
 import type { KernelRuntime } from "../../src/kernel/types.js";
 import { makeTmp } from "../helpers/tmp.js";
 import { promptWithFolder } from "./launch-folder-helpers.js";
@@ -82,7 +83,7 @@ function runReview(
     cwd: root,
     meta: { iteration: 1, step: "review", ...meta },
     vars: reviewerVars,
-    expectation: "review",
+    output: reviewOutput,
     repairTurns,
     sleep: async () => {},
   });

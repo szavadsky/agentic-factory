@@ -3,9 +3,9 @@
 import { recordedConcernId } from "../core/concerns.js";
 import type { State } from "./concern-disposition-types.js";
 import { concernIdentitiesForRecord } from "./concern-identities.js";
-import { qaReportOf } from "./qa-report.js";
-import { reviewConcernAt } from "./review-items.js";
+import { qaOutput, reviewOutput } from "./output-kind.js";
 import { isVerdictStep } from "./review.js";
+import { reviewConcernAt } from "./review-items.js";
 import type { FlowDefinition, StepRecord } from "./types.js";
 
 interface AgreedDismissal {
@@ -43,9 +43,7 @@ function sameTaskRevision(a: StepRecord, b: StepRecord): boolean {
 
 function asksForChanges(review: StepRecord): boolean {
   return (
-    review.slug !== undefined &&
-    (review.outcome?.verdict === "changes" ||
-      review.outcome?.verdict === "reject")
+    review.slug !== undefined && reviewOutput.requestsChanges(review.outcome)
   );
 }
 
@@ -57,7 +55,7 @@ function isPermanentDismissalSource(
     const step = flow.steps.find((s) => s.id === rec.step);
     if (step) return isVerdictStep(step);
   }
-  return rec.outcome?.verdict !== undefined;
+  return reviewOutput.verdictOf(rec.outcome) !== undefined;
 }
 
 function isVerdictRecord(
@@ -66,8 +64,8 @@ function isVerdictRecord(
 ): boolean {
   if (verdictIds) return verdictIds.has(rec.step);
   return (
-    rec.outcome?.verdict !== undefined ||
-    qaReportOf(rec.outcome)?.verdict !== undefined
+    reviewOutput.verdictOf(rec.outcome) !== undefined ||
+    qaOutput.qaReport(rec.outcome) !== undefined
   );
 }
 
@@ -82,8 +80,8 @@ function isAnswerCandidate(
   if (!sameTaskRevision(rec, acceptance) || !isRoutedAgentTurn(rec))
     return false;
   if (
-    rec.outcome?.verdict !== undefined ||
-    qaReportOf(rec.outcome) !== undefined
+    reviewOutput.verdictOf(rec.outcome) !== undefined ||
+    qaOutput.qaReport(rec.outcome) !== undefined
   )
     return false;
   if (rec.round <= acceptance.round) return false;
@@ -142,7 +140,7 @@ function agreeingReview(
       sameTaskRevision(next, answer) &&
       isRoutedAgentTurn(next) &&
       next.step === review.step &&
-      next.outcome?.verdict !== undefined,
+      reviewOutput.verdictOf(next.outcome) !== undefined,
   );
 }
 
@@ -176,7 +174,7 @@ function collectAgreements(
 ): { agreed: AgreedDismissal[]; marks: string[] } {
   const byConcern = new Map<string, { ids: Set<string>; replies: string[] }>();
   const marks: string[] = [];
-  for (const reply of answer.outcome?.replies ?? []) {
+  for (const reply of reviewOutput.repliesOf(answer.outcome)) {
     const concern = review.outcome
       ? reviewConcernAt(review.outcome, reply.finding)
       : undefined;
@@ -229,7 +227,7 @@ export function reviewDismissals(
     if (!review.outcome || !asksForChanges(review)) continue;
     const slug = review.slug!;
     const answer = answeringTurn(ordered, slug, review, flowBySlug?.get(slug));
-    if (!answer?.outcome || (answer.outcome.replies?.length ?? 0) === 0)
+    if (!answer?.outcome || reviewOutput.replyCount(answer.outcome) === 0)
       continue;
     const nextReview = agreeingReview(ordered, review, answer);
     if (!nextReview) continue;

@@ -28,13 +28,13 @@ import { tierKey } from "../tier-latch.js";
 import type { Timeouts } from "../types/flow.js";
 import type { KernelRuntime } from "../types.js";
 import { chainStop, pickLeg } from "./chain-leg.js";
-import { runLeg } from "./chain-run-leg.js";
 import { cancelledTurnResult, chainOutcome } from "./chain-result.js";
 import {
   openChain,
   priorAfterRefusal,
   worktreeEdited,
 } from "./chain-resume.js";
+import { runLeg } from "./chain-run-leg.js";
 import { perCallTierSlots } from "./chain-tier.js";
 import type {
   AgentTurnSpec,
@@ -87,14 +87,7 @@ export function overflowed(stop: Stop): boolean {
  * delivers its expectation's product.
  */
 export function deliverableOf(spec: AgentTurnSpec): string {
-  return (
-    spec.target.deliverable ??
-    (spec.expectation === "review"
-      ? "verdict"
-      : spec.expectation === "qa"
-        ? "qa verdict"
-        : "outcome")
-  );
+  return spec.target.deliverable ?? spec.output?.deliverable ?? "outcome";
 }
 
 export function missingOutcomeFinding(

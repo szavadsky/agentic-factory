@@ -1,5 +1,6 @@
 /** Rendering the first prompt and starting one agent turn. */
 
+import type { z } from "zod";
 import { startRunWaitMeter } from "../../core/run-budget.js";
 import { reportsUsage } from "../../harness/usage.js";
 import { turnFacts } from "../acceptance/facts.js";
@@ -16,7 +17,7 @@ import {
   firstAskFragment,
   type PromptVariant,
 } from "../prompts.js";
-import type { KernelRuntime, TurnRecord } from "../types.js";
+import type { KernelRuntime, Outcome, TurnRecord } from "../types.js";
 import { outcomeSchema, resolveTurnTimeouts } from "../types.js";
 import { callChain, deliverableOf, measurePack } from "./chain.js";
 import { LaunchBaseline } from "./launch-baseline.js";
@@ -37,6 +38,30 @@ import type {
   ChainInstruction,
   TurnPreparation,
 } from "./types.js";
+
+function invocationContractFor(
+  spec: AgentTurnSpec,
+  outputSchema: z.ZodType<Outcome>,
+) {
+  return {
+    step: spec.meta.step,
+    prompt: spec.target.prompt,
+    ...(spec.output !== undefined
+      ? { output: spec.output.name }
+      : spec.expectation !== undefined
+        ? { expectation: spec.expectation }
+        : {}),
+    outcomeSchema: outputSchema,
+    isTaskStep: Boolean(spec.meta.slug),
+    ...(spec.taskKind !== undefined ? { taskKind: spec.taskKind } : {}),
+    ...(spec.lastCall !== undefined ? { lastCall: spec.lastCall } : {}),
+    extraFields: turnExtraOutcomeFields(spec),
+    ...(spec.vars.epics_attributable === undefined
+      ? {}
+      : { epicsAttributable: spec.vars.epics_attributable === "true" }),
+    deliverables: deliverablesForStep(spec.meta.step, spec.target.prompt),
+  };
+}
 
 export function turnExtraOutcomeFields(spec: AgentTurnSpec): readonly string[] {
   const fields = new Set([
@@ -173,13 +198,15 @@ async function prepareTurn(
 ): Promise<TurnPreparation> {
   const { timeouts: aliasTimeouts } = spec.target;
   const renderVars: Record<string, unknown> = {};
+  const outputSchema =
+    spec.output?.schema ?? spec.outcomeSchema ?? outcomeSchema;
   // The first ask and every repair show the same filled example, narrowed
   // to the fields this step delivers.
   defineLazyPromptVar(renderVars, "outcome_schema", () =>
     outcomeExampleVar(
       spec.target.prompt,
-      spec.expectation,
-      spec.outcomeSchema ?? outcomeSchema,
+      spec.output ?? spec.expectation ?? "any",
+      outputSchema,
       turnExtraOutcomeFields(spec),
     ),
   );
@@ -203,12 +230,16 @@ async function prepareTurn(
   const facts = await turnFacts(runtime, {
     step: spec.meta.step,
     slug: spec.meta.slug,
-    generalSchema: spec.outcomeSchema === generalOutcomeSchema,
-    expectation: spec.expectation,
+    generalSchema:
+      spec.output === undefined && spec.outcomeSchema === generalOutcomeSchema,
+    ...(spec.output !== undefined
+      ? { output: spec.output.name }
+      : spec.expectation !== undefined
+        ? { expectation: spec.expectation }
+        : {}),
     lastCall: spec.lastCall,
     standaloneUpscope: turnAsksStandaloneUpscope(spec),
-    requireChangeSummary: spec.requireChangeSummary,
-    requireFindingsForChanges: spec.requireFindingsForChanges,
+    ...(spec.taskKind !== undefined ? { taskKind: spec.taskKind } : {}),
     checks: spec.checks,
     planEdit,
     pmCheck: spec.pmCheck,
@@ -225,23 +256,7 @@ async function prepareTurn(
     meta: spec.meta,
     head: await currentHeadCommit(spec.cwd),
     library: prompts,
-    invocationContract: {
-      step: spec.meta.step,
-      prompt: spec.target.prompt,
-      expectation: spec.expectation,
-      outcomeSchema: spec.outcomeSchema ?? outcomeSchema,
-      isTaskStep: Boolean(spec.meta.slug),
-      ...(spec.taskKind !== undefined ? { taskKind: spec.taskKind } : {}),
-      ...(spec.lastCall !== undefined ? { lastCall: spec.lastCall } : {}),
-      ...(spec.requireChangeSummary !== undefined
-        ? { requireChangeSummary: spec.requireChangeSummary }
-        : {}),
-      extraFields: turnExtraOutcomeFields(spec),
-      ...(spec.vars.epics_attributable === undefined
-        ? {}
-        : { epicsAttributable: spec.vars.epics_attributable === "true" }),
-      deliverables: deliverablesForStep(spec.meta.step, spec.target.prompt),
-    },
+    invocationContract: invocationContractFor(spec, outputSchema),
     deliverableTargets: deliverableTargetsFor(
       spec.meta.step,
       spec.target.prompt,

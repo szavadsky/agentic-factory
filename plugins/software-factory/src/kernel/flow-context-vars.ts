@@ -26,6 +26,7 @@ import {
   lastSettler,
   validateReviewOutcomes,
 } from "./flow-context-history.js";
+import { attributedFailures, checksAttributed } from "./gate-predicates.js";
 import { formatFailingChecks, newGateFailures } from "./gates.js";
 import { gateCommandsText, resolveGates } from "./infra.js";
 import { openUpscopeRaiseText } from "./integrate/upscope-concern.js";
@@ -36,14 +37,15 @@ import {
   outcomeSchemaTakes,
   taskOutcomeSchema,
 } from "./outcome-schemas.js";
+import { outputKindForName } from "./output-kind.js";
 import { multirepoNote, repoWorktreesText } from "./prompt-worktrees.js";
 import {
   CHECK_HANDOFF_DEFAULTS,
   defineLazyPromptVar,
   type PromptLibrary,
 } from "./prompts.js";
-import { bySeq } from "./record-time.js";
 import { formatAcceptanceFindings, formatReviewFindings } from "./record.js";
+import { bySeq } from "./record-time.js";
 import {
   agentSteps,
   isAcceptanceStep,
@@ -52,7 +54,6 @@ import {
   launchCounts,
 } from "./review.js";
 import { slowGatesText } from "./slow-fast.js";
-import { attributedFailures, checksAttributed } from "./gate-predicates.js";
 import { spikeReportPath } from "./spike-report-ref.js";
 import { stoppedTaskSettlerSignalKey } from "./stopped-task-settler-fragments.js";
 import type {
@@ -475,7 +476,9 @@ export function promptVars(
     ];
     return outcomeExampleVar(
       step?.prompt ?? "implementer",
-      contract.expectation,
+      contract.output !== undefined
+        ? outputKindForName(contract.output, contract.schema)
+        : (contract.expectation ?? "any"),
       contract.schema,
       askFields,
     );

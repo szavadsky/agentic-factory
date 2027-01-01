@@ -9,8 +9,10 @@ import {
   OutcomeInvalidError,
   parseOutcomeDetailed,
   processStepOutcomeContract,
+  type StepOutcomeContract,
 } from "../outcome.js";
 import { generalOutcomeSchema, taskOutcomeSchema } from "../outcome-schemas.js";
+import { outputKindForName } from "../output-kind.js";
 import { resolvePlan } from "../plan-file.js";
 import { validatePmTurn } from "../pm/turn-check.js";
 import type { PmCheck, PmHistory } from "../pm/turn-check-types.js";
@@ -42,10 +44,19 @@ function factsEnv(
   };
 }
 
-/** The schema the kernel parses this turn's outcome with. */
-async function factsOutcomeSchema(env: StepEnv, facts: AcceptanceFacts) {
+/** The contract the kernel checks this turn's outcome with. */
+async function factsOutcomeContract(
+  env: StepEnv,
+  facts: AcceptanceFacts,
+): Promise<StepOutcomeContract> {
   // Config-only steps (a custom PM flow step) resolve from no flow by id.
-  if (facts.generalSchema) return generalOutcomeSchema;
+  if (facts.generalSchema) {
+    return {
+      schema: generalOutcomeSchema,
+      expectation: "any",
+      extraFields: [],
+    };
+  }
   const { process } = env.configs;
   const slug = facts.slug;
   if (slug && fs.existsSync(path.join(facts.goalDir, "tasks", `${slug}.md`))) {
@@ -58,10 +69,10 @@ async function factsOutcomeSchema(env: StepEnv, facts: AcceptanceFacts) {
         step,
         task.kind,
         taskOutcomeSchema(task, process.taskTypes),
-      ).schema;
+      );
     }
   }
-  return processStepOutcomeContract(facts.step, process).schema;
+  return processStepOutcomeContract(facts.step, process);
 }
 
 /**
@@ -165,7 +176,8 @@ export async function acceptDelivery(
   const facts = decodeFacts(fs.readFileSync(factsFile, "utf8"));
   const hydrated = hydrateFacts(facts);
   const env = factsEnv(hydrated, hydrated.goalDir);
-  const schema = await factsOutcomeSchema(env, hydrated);
+  const contract = await factsOutcomeContract(env, hydrated);
+  const schema = contract.schema;
   let parsed: { outcome: Outcome; advisories: string[] };
   try {
     parsed = parseOutcomeDetailed(text, schema);
@@ -174,11 +186,23 @@ export async function acceptDelivery(
     return { findings: err.findings, advisories: [] };
   }
   const outcome = parsed.outcome;
+  const turn: AcceptanceFacts = {
+    ...hydrated,
+    ...(contract.output !== undefined ? { output: contract.output } : {}),
+    ...(contract.expectation !== undefined
+      ? { expectation: contract.expectation }
+      : {}),
+    ...(contract.taskKind !== undefined ? { taskKind: contract.taskKind } : {}),
+  };
   const rung = hydrated.pm
     ? await pmRungFindings(hydrated, hydrated.pm, outcome)
     : { findings: [], advisories: [] };
+  const kind =
+    contract.output !== undefined
+      ? outputKindForName(contract.output, contract.schema)
+      : undefined;
   const findings = [
-    ...(await acceptanceFindings(env, hydrated, outcome)),
+    ...(await acceptanceFindings(env, turn, outcome, kind)),
     ...planEditFindings(hydrated.planEdit, outcome),
     ...rung.findings,
   ];

@@ -1,20 +1,25 @@
 import { countOutcomeRepairs } from "../harness/usage.js";
 import { formatCause, stopDetail } from "./cause.js";
 import { isGlitchTurn } from "./glitch.js";
+import {
+  implementOutput,
+  outcomeDecisionLabel,
+  reviewOutput,
+} from "./output-kind.js";
 import { foldFirstBySeq, recordPath } from "./store.js";
+import type { Cause, StepRecord, StoredCauseKind } from "./types.js";
 import { KERNEL_STEPS } from "./types.js";
-import { isFailedOrBlockedOutcome, outcomeLabel } from "./task-ending.js";
-import type { Cause, StoredCauseKind, StepRecord } from "./types.js";
 import { isQuotaStop, quotaStopsOf } from "./waste-quota.js";
 import { rebuttedReviewsOf } from "./waste-rebutted.js";
 import { rerunWaste } from "./waste-rerun.js";
 import type {
-  WasteCounts,
-  WasteReason,
-  WasteEntry,
   WasteAccounting,
+  WasteCounts,
+  WasteEntry,
   WasteInput,
+  WasteReason,
 } from "./waste-types.js";
+
 export type {
   WasteAccounting,
   WasteCounts,
@@ -93,7 +98,7 @@ function isFlowWorkTurn(rec: StepRecord, role: string): boolean {
   return (
     !(KERNEL_STEPS as readonly string[]).includes(rec.step) &&
     !/review/i.test(role) &&
-    rec.outcome?.verdict === undefined
+    reviewOutput.verdictOf(rec.outcome) === undefined
   );
 }
 
@@ -299,12 +304,15 @@ function ownCandidate(rec: StepRecord, role: string): Candidate | undefined {
       detail: summaryLine(stopDetail(rec.stop)),
     };
   }
-  if (isFlowWorkTurn(rec, role) && isFailedOrBlockedOutcome(rec.outcome)) {
+  if (
+    isFlowWorkTurn(rec, role) &&
+    implementOutput.isFailedOrBlocked(rec.outcome)
+  ) {
     return {
       reason: "implementerFailure",
       priority: PRIORITY.implementerFailure,
       evidence: rec,
-      detail: `outcome ${outcomeLabel(rec.outcome)}: ${summaryLine(rec.outcome!.summary)}`,
+      detail: `outcome ${outcomeDecisionLabel(rec.outcome)}: ${summaryLine(rec.outcome!.summary)}`,
     };
   }
   const repairs =
@@ -341,7 +349,7 @@ function collectCandidates(
     if (found) addOwnCandidate(candidates, found.turn, found.candidate);
   }
   for (const rec of counted) {
-    if (rec.outcome?.verdict === "changes") continue;
+    if (reviewOutput.verdictOf(rec.outcome) === "changes") continue;
     addOwnCandidate(candidates, rec, ownCandidate(rec, roleOf(rec.step)));
     addOwnCandidate(
       candidates,

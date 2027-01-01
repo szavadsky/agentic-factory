@@ -34,10 +34,10 @@ import {
   applyReview,
 } from "./derive-task-verdict.js";
 import type { ReduceContext, ReduceState } from "./derive-types.js";
+import { taskOutputKindForStep } from "./output-kind.js";
 import { isStoppedTaskSettlerStep } from "./pending-signal.js";
 import { stepFingerprint } from "./progress.js";
 import { isVerdictStep } from "./review.js";
-import { hasOutcomeDecision } from "./task-ending.js";
 import type { StepRecord } from "./types.js";
 import {
   isNonAuthoringVerdictStep,
@@ -70,7 +70,10 @@ export function applyAgentTurn(
 ): void {
   const stop = rec.stop;
   const outcome = rec.outcome;
-  const hasOutcome = hasOutcomeDecision(outcome);
+  const idx = context.flowIndex.get(rec.step);
+  const step = idx === undefined ? undefined : context.steps[idx];
+  const kind = taskOutputKindForStep(step);
+  const hasOutcome = kind.hasAnswer(outcome);
   const isInfra = stop?.kind === "infra";
   const isTimeoutOrCrash = isTimeoutOrCrashStop(stop);
   const answeredSignalKind = state.pendingSignal?.kind;
@@ -115,7 +118,7 @@ export function applyAgentTurn(
     state.verdictTree = rec.tree;
   }
   const carriedWork = takeCreationAdvance(state, priorTree);
-  const replyCount = rec.outcome?.replies?.length ?? 0;
+  const replyCount = kind.replyCount(outcome);
   const { answeredReview, repeat } = trackFingerprint(
     context,
     state,
@@ -301,12 +304,16 @@ function trackFingerprint(
   const answeredIndex = context.flowIndex.get(rec.step);
   const answeredStep =
     answeredIndex === undefined ? undefined : context.steps[answeredIndex];
+  const answeredKind =
+    answeredStep === undefined
+      ? undefined
+      : taskOutputKindForStep(answeredStep);
   const answeredReview =
     state.changesPending &&
     answeredStep !== undefined &&
     !isVerdictStep(answeredStep) &&
     replyCount > 0 &&
-    committedNothing(context.task, rec, priorTree);
+    committedNothing(context.task, rec, priorTree, answeredKind);
   // A turn that raises the empty-diff signal, earns the empty-fix reminder,
   // or defers to its following checks is not a no-progress repeat: the
   // settler, the next fix turn or those checks own its outcome. A zero-edit
@@ -327,7 +334,7 @@ function trackFingerprint(
     state.gateFix &&
     rec.tree !== undefined &&
     rec.tree === state.lastChecksTree &&
-    committedNothing(context.task, rec, priorTree);
+    committedNothing(context.task, rec, priorTree, answeredKind);
   const verdictCorrection =
     (state.verdictEdit !== undefined ||
       state.verdictCorrection !== undefined) &&
@@ -397,18 +404,19 @@ function applyFlowStepTurn(
   // bound counts its calls, never the task-wide round.
   state.calls[rec.step] = (state.calls[rec.step] ?? 0) + 1;
   state.commit = rec.commit ?? state.commit;
-  if (checkTerminalStatus(state, rec)) return;
+  const idx = context.flowIndex.get(rec.step)!;
+  const step = context.steps[idx]!;
+  const kind = taskOutputKindForStep(step);
+  if (checkTerminalStatus(state, rec, kind)) return;
 
   restoreSyncSignal(context, state, rec);
 
-  const idx = context.flowIndex.get(rec.step)!;
   // A containment turn is the settler's to answer, not the kernel's to park:
   // raise the signal at the breached step and stop before the step branches.
   if (rec.cause?.kind === "containment") {
     raiseContainmentSignal(state, rec.cause.detail, idx);
     return;
   }
-  const step = context.steps[idx]!;
   const empty = settleEmptyDiff(
     context,
     state,
@@ -419,15 +427,15 @@ function applyFlowStepTurn(
     turn.replyCount,
   );
   if (empty.stopped) return;
-  if (step.qa) {
+  if (kind.qa) {
     applyQa(context, state, rec, rec.outcome, idx);
     return;
   }
-  if (step.adjudicate !== undefined) {
+  if (kind.adjudicates) {
     applyAdjudicator(context, state, rec, rec.outcome, idx);
     return;
   }
-  if (step.review) {
+  if (kind.review) {
     applyReview(context, state, rec, rec.outcome, idx, step);
     return;
   }

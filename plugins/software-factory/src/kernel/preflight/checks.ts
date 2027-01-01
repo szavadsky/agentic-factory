@@ -8,15 +8,15 @@ import {
   fallbackChangesPrimary,
 } from "../alias-tiers.js";
 import { isMultiRepoBackEnd } from "../config.js";
-import { formatFindings } from "../findings.js";
 import type { Finding } from "../findings.js";
+import { formatFindings } from "../findings.js";
 import { FRONT_TRIVIAL_FLOW } from "../front-type.js";
 import {
   outcomeSchemaFor,
   outcomeSchemaNames,
   outcomeSchemaTakes,
 } from "../outcome-schemas.js";
-import { expectationField, stepExpectation } from "../outcome.js";
+import { taskOutputKindForStep } from "../output-kind.js";
 import type {
   AliasConfig,
   ConfigBundle,
@@ -172,7 +172,7 @@ export function flowStepSchemaFindings(
         });
         continue;
       }
-      const gated = expectationField(stepExpectation(step));
+      const gated = taskOutputKindForStep(step).gate;
       if (gated && !outcomeSchemaTakes(schema, gated)) {
         findings.push({
           file: processFile,

@@ -2,8 +2,7 @@
 
 import type { Stop, TurnAttempt, Usage } from "../harness/types.js";
 import { isGlitchTurn } from "./glitch.js";
-import { qaReportOf } from "./qa-report.js";
-import { isFailedOrBlockedOutcome } from "./task-ending.js";
+import { outcomeLaunchKind } from "./output-kind.js";
 import type { LaunchKind, Outcome } from "./types.js";
 
 export function sameModel(
@@ -56,13 +55,8 @@ export function launchKindOf(rec: {
 }): LaunchKind | undefined {
   if (isGlitchTurn(rec)) return "glitch";
   if (hasFallbackHop(rec.attempts)) return "glitch";
-  if (rec.outcome?.verdict === "changes" || rec.outcome?.verdict === "reject")
-    return "change-request";
-  if (qaReportOf(rec.outcome ?? undefined)?.verdict === "changes")
-    return "qa-finding";
-  if (isFailedOrBlockedOutcome(rec.outcome)) {
-    return "failure";
-  }
+  const classified = outcomeLaunchKind(rec.outcome);
+  if (classified !== undefined) return classified;
   if (rec.stop?.kind === "cancelled") return undefined;
   if (rec.outcome === undefined && (rec.repairFindings?.length ?? 0) > 0) {
     return "failure";
