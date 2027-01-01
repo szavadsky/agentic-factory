@@ -13,14 +13,14 @@ import {
   Tag,
   Typography,
 } from "antd";
-import { type ComponentRef, useMemo, useRef, useState } from "react";
+import { type ComponentRef, useEffect, useMemo, useRef, useState } from "react";
 import type { ConcernsView, ConcernView } from "../view-types.js";
 import { useApi, useLocalFilter } from "./client.js";
 import { RecordLink, TaskLink } from "./components.js";
 import {
-  QuerySearchInput,
   concernKindColor,
   distinctFilterOptions,
+  QuerySearchInput,
 } from "./toolkit.js";
 import {
   VIRTUAL_TABLE_COMPONENTS,
@@ -226,11 +226,18 @@ export function ConcernsContent({
 }
 
 /** Fetches and renders the open concerns page. */
-export function ConcernsPage() {
+export function ConcernsPage({
+  initialQuery = "",
+}: {
+  initialQuery?: string;
+} = {}) {
   const { data, error, loading } = useApi<ConcernsView>("/api/concerns", {
     pollMs: 10_000,
   });
-  const [query, setQuery] = useState("");
+  const [query, setQuery] = useState(initialQuery);
+  useEffect(() => {
+    setQuery(initialQuery);
+  }, [initialQuery]);
   return (
     <ConcernsContent
       data={data}

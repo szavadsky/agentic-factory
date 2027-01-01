@@ -17,7 +17,8 @@
     "test/dashboard/web-pages-numbers.test.ts",
     "test/dashboard/web-pages-numbers-fixture.ts",
     "test/dashboard/web-task-detail.test.ts",
-    "test/dashboard/web-render.test.ts"
+    "test/dashboard/web-render.test.ts",
+    "test/dashboard/web-pages-reports.test.ts"
   ],
   "exclude": []
 }

@@ -28,27 +28,28 @@ import {
 } from "../status.js";
 import type { StatusStop } from "../status-triage-types.js";
 import type { KernelRuntime, StepRecord } from "../types.js";
+import { deliverReport } from "./deliver.js";
+import { parseReportFile, reportRel } from "./files.js";
 import { renderReport, troubleEvents } from "./render.js";
-import { type PeriodicReports, REPORT_STEP, REPORTS_DIR } from "./types.js";
+import {
+  type PeriodicReports,
+  REPORT_STEP,
+  REPORTS_DIR,
+  type ReportKind,
+} from "./types.js";
 
 /** Longest wait between two looks at the records and the config. */
 const MAX_POLL_MS = 60_000;
 
 const MINUTE_MS = 60_000;
 
-const AGENT_SUFFIX = "-agent";
-
-const REPORT_NAME =
-  /^(\d{4}-\d\d-\d\dT\d\d)-(\d\d)-(\d\d\.\d{3}Z)(-agent)?\.md$/;
-
-function reportRel(at: number, suffix = ""): string {
-  const stamp = new Date(at).toISOString().replaceAll(":", "-");
-  return `${REPORTS_DIR}/${stamp}${suffix}.md`;
+function configOf(runtime: KernelRuntime) {
+  return reportsConfigSchema.parse(runtime.configs.run.reports ?? {});
 }
 
 /** The intervals in ms, re-read each time so a config reload applies. */
 function intervals(runtime: KernelRuntime) {
-  const config = reportsConfigSchema.parse(runtime.configs.run.reports ?? {});
+  const config = configOf(runtime);
   return {
     every: config.everyMinutes * MINUTE_MS,
     trouble: config.troubleMinutes * MINUTE_MS,
@@ -65,15 +66,13 @@ function intervals(runtime: KernelRuntime) {
  */
 async function scheduleStart(
   runtime: KernelRuntime,
-  suffix: string,
+  kind: ReportKind,
   launchStartedAt: number,
 ): Promise<number> {
   const names = await runtime.store.listDir(REPORTS_DIR);
   for (const name of names.reverse()) {
-    const match = REPORT_NAME.exec(name);
-    if (match && (match[4] ?? "") === suffix) {
-      return Date.parse(`${match[1]}:${match[2]}:${match[3]}`);
-    }
+    const report = parseReportFile(name);
+    if (report !== undefined && report.kind === kind) return report.at;
   }
   const records = await runtime.store.listRecords();
   return records.reduce(
@@ -122,6 +121,37 @@ async function runReportAgent(
   }
 }
 
+/** Delivers one saved report; a failed push is logged and never removes the file. */
+async function deliverSaved(
+  runtime: KernelRuntime,
+  kind: ReportKind,
+  rel: string,
+  at: number,
+): Promise<void> {
+  try {
+    const target = configOf(runtime).push?.[kind];
+    if (target === undefined) return;
+    const body = await runtime.store.readFile(rel);
+    if (body === null) return;
+    await deliverReport(
+      target,
+      {
+        kind,
+        name: path.posix.basename(rel),
+        rel,
+        file: runtime.store.pathOf({ area: "goal", rel }),
+        at: new Date(at).toISOString(),
+        body,
+      },
+      { cwd: runtime.paths.goalDir },
+    );
+  } catch (err) {
+    logger.warn(
+      `[factory] report delivery failed (${kind}, ${rel}): ${errorMessage(err)}`,
+    );
+  }
+}
+
 export function startPeriodicReports(runtime: KernelRuntime): PeriodicReports {
   const abort = new AbortController();
   const now = () => (runtime.now ?? Date.now)();
@@ -132,7 +162,11 @@ export function startPeriodicReports(runtime: KernelRuntime): PeriodicReports {
   /** Writes the mechanical report when one is owed; `stop` marks the launch end. */
   async function mechanical(stop?: StatusStop): Promise<void> {
     const { every, trouble } = intervals(runtime);
-    mechanicalAt ??= await scheduleStart(runtime, "", launchStartedAt);
+    mechanicalAt ??= await scheduleStart(
+      runtime,
+      "mechanical",
+      launchStartedAt,
+    );
     const since = mechanicalAt;
     const until = now();
     const due = until - since >= every;
@@ -174,17 +208,22 @@ export function startPeriodicReports(runtime: KernelRuntime): PeriodicReports {
     logger.info(
       `[factory] report written: ${runtime.store.pathOf({ area: "goal", rel })}`,
     );
+    await deliverSaved(runtime, "mechanical", rel, until);
   }
 
   async function agent(): Promise<void> {
     const { agent: every } = intervals(runtime);
     if (every === undefined || runtime.signals?.shouldStop()) return;
-    agentAt ??= await scheduleStart(runtime, AGENT_SUFFIX, launchStartedAt);
+    agentAt ??= await scheduleStart(runtime, "agent", launchStartedAt);
     const until = now();
     if (until - agentAt < every) return;
     // Set before the turn: a failed one waits a whole interval like any other.
     agentAt = until;
-    await runReportAgent(runtime, reportRel(until, AGENT_SUFFIX), abort.signal);
+    const rel = reportRel(until, "agent");
+    await runReportAgent(runtime, rel, abort.signal);
+    if (!abort.signal.aborted) {
+      await deliverSaved(runtime, "agent", rel, until);
+    }
   }
 
   /** A report is observability: a failed one is logged and the launch goes on. */

@@ -9,6 +9,7 @@ import {
   fakeTurnResult,
 } from "../../src/harness/fake/index.js";
 import { startPeriodicReports } from "../../src/kernel/reports/periodic.js";
+import { recordPath } from "../../src/kernel/store.js";
 import type { KernelRuntime } from "../../src/kernel/types.js";
 import { makeTmp } from "../helpers/tmp.js";
 import {
@@ -17,11 +18,11 @@ import {
   makeGoal,
   storeOf,
 } from "./e2e-helpers.js";
+import { scriptKernelRoleFallbacks } from "./fake-defaults.js";
 import { promptWithFolder } from "./launch-folder-helpers.js";
+import { whenTurn } from "./s2-helpers.js";
 import { makeTestEnv, outcome } from "./test-env.js";
 import { gatesYaml, launchWith, runYaml, until } from "./tester-helpers.js";
-import { scriptKernelRoleFallbacks } from "./fake-defaults.js";
-import { whenTurn } from "./s2-helpers.js";
 
 const MINUTE_MS = 60_000;
 
@@ -350,6 +351,44 @@ describe("report timers", () => {
     expect(text).toContain("- landed in the window: shipped (0123456789)");
     expect(text).toContain("- turns in the window: 2 (implement 2)");
     expect(text).not.toContain("- cut-off:");
+  });
+
+  it("list each open concern with its id, source and record", async () => {
+    const runtime = runtimeWith({ everyMinutes: 1 });
+    const { goalDir } = runtime.paths;
+    await runtime.store.ensureLayout();
+    const record = await runtime.store.appendRecord(
+      {
+        iteration: 1,
+        slug: "alpha",
+        step: "implement",
+        round: 1,
+        actor: "agent",
+      },
+      {
+        ok: true,
+        outcome: {
+          summary: "done",
+          concerns: [
+            { kind: "debt", text: "clean up <x>", evidence: "src/a.ts" },
+          ],
+          forward: [],
+        },
+      },
+    );
+    const recordRel = recordPath(record);
+    const later = Date.now() + 2 * MINUTE_MS;
+    runtime.now = () => later;
+    await startPeriodicReports(runtime).close({ reason: "iteration-limit" });
+
+    const text = readReport(goalDir, mechanical(goalDir)[0]!);
+    expect(text).toContain("- 1 open: debt 1");
+    expect(text).toMatch(
+      new RegExp(
+        `^- c-[0-9a-f]+ debt: clean up <x> — alpha implement r1 \\(${recordRel}\\)$`,
+        "m",
+      ),
+    );
   });
 
   it("count a goal without a report from its first record, not from this launch", async () => {

@@ -549,6 +549,16 @@ sandbox:
   unreported trouble writes it at once. `agentEveryMinutes` switches on the
   report agent, off by default: it writes `<time>-agent.md` beside them on that
   interval, on the `report` role (the `pm` alias when `report` is not defined).
+  `push.mechanical` and `push.agent` each configure delivery for their series:
+  `command` runs a shell command with the rendered template on stdin (the saved
+  file is in `FACTORY_REPORT_FILE`, beside `FACTORY_REPORT_KIND`,
+  `FACTORY_REPORT_NAME`, `FACTORY_REPORT_PATH` and `FACTORY_REPORT_AT`); `url`
+  receives a POST of the rendered template, with optional `headers`;
+  `template` is a Liquid template over `report`, `kind`, `name`, `path`, `file`
+  and `at` (default `{{ report }}`). In any target string, `${NAME}` reads a
+  value from the environment (so credentials stay out of config), and those
+  values are redacted from delivery errors. A failed push is logged and the
+  saved report stays; report history is on the dashboard's Reports page.
 - `dashboard`: `factory run` starts the dashboard server beside the launch unless
   `enabled: false`; `factory dashboard <goal>` serves the same server on demand.
   `host` is the bind address (`127.0.0.1` by default) and `portMin`–`portMax`

@@ -3,8 +3,8 @@
 import { oneLine } from "../../core/text.js";
 import { formatCause } from "../cause.js";
 import { implementOutput } from "../output-kind.js";
-import { recordPath } from "../store.js";
 import type { StatusTask } from "../status-types.js";
+import { recordPath } from "../store.js";
 import type { CauseKind, StepRecord } from "../types.js";
 import { REPORT_STEP, type ReportInput } from "./types.js";
 
@@ -157,7 +157,7 @@ function backpressureLines(input: ReportInput): string[] {
   ];
 }
 
-function openConcernCounts(input: ReportInput): string[] {
+function openConcernReportLines(input: ReportInput): string[] {
   const concerns = input.status.openConcerns;
   if (concerns.length === 0) return [];
   const byKind = new Map<string, number>();
@@ -166,6 +166,11 @@ function openConcernCounts(input: ReportInput): string[] {
   }
   return [
     `${concerns.length} open: ${[...byKind].map(([kind, n]) => `${kind} ${n}`).join(", ")}`,
+    ...concerns.map((concern) => {
+      const id = concern.id === undefined ? "" : `${concern.id} `;
+      const record = concern.record === undefined ? "" : ` (${concern.record})`;
+      return `${id}${concern.kind}: ${oneLine(concern.text)} — ${concern.source}${record}`;
+    }),
   ];
 }
 
@@ -192,7 +197,7 @@ export function renderReport(input: ReportInput): string {
     ...section("CI/CD fixes needed", cicdLines(input)),
     ...section("Turns and spend", turnLines(input)),
     ...section("Backpressure", backpressureLines(input)),
-    ...section("Open concerns", openConcernCounts(input)),
+    ...section("Open concerns", openConcernReportLines(input)),
     "",
   ].join("\n");
 }

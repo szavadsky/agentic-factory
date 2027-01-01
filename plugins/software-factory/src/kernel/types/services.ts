@@ -11,6 +11,24 @@ export interface DashboardConfig {
   portMax: number;
 }
 
+/** One report series' delivery target: a command, a URL, or both. */
+export interface ReportPushTarget {
+  /** Shell command run with the rendered template on stdin. */
+  command?: string;
+  /** URL receiving a POST with the rendered template as its body. */
+  url?: string;
+  /** Request headers for the URL; values may reference environment variables as `${NAME}`. */
+  headers?: Record<string, string>;
+  /** Liquid template rendered per report; defaults to the report's Markdown. */
+  template?: string;
+}
+
+/** Separate delivery targets for the mechanical and agent report series. */
+export interface ReportsPushConfig {
+  mechanical?: ReportPushTarget;
+  agent?: ReportPushTarget;
+}
+
 export interface ReportsConfig {
   /** Minutes between the mechanical reports; defaults to 30. */
   everyMinutes?: number;
@@ -18,4 +36,6 @@ export interface ReportsConfig {
   troubleMinutes?: number;
   /** Minutes between the report agent's turns; absent keeps the agent off. */
   agentEveryMinutes?: number;
+  /** Delivery of each report series; absent pushes nothing. */
+  push?: ReportsPushConfig;
 }

@@ -365,6 +365,56 @@ function writeStatusAndMetrics(goalDir: string): void {
   writeYaml(goalDir, "metrics.yaml", { totalTurns: 4, costUsd: 1.5 });
 }
 
+function writeReports(goalDir: string): void {
+  writeTmpFile(
+    goalDir,
+    "reports/2026-03-04T09-40-00.000Z.md",
+    [
+      "# Report fixture-goal 2026-03-04T09:40:00.000Z",
+      "",
+      "- trigger: trouble",
+      "- window: 2026-03-04T09:30:00.000Z to 2026-03-04T09:40:00.000Z",
+      "- goal: active, iteration 2",
+      "",
+      "Trouble in the window.",
+      "",
+    ].join("\n"),
+  );
+  writeTmpFile(
+    goalDir,
+    "reports/2026-03-04T10-00-00.000Z.md",
+    [
+      "# Report fixture-goal 2026-03-04T10:00:00.000Z",
+      "",
+      "- trigger: schedule",
+      "- window: 2026-03-04T09:30:00.000Z to 2026-03-04T10:00:00.000Z",
+      "- goal: active, iteration 2",
+      "",
+      "Iteration 2 summary text.",
+      "",
+      "## Tasks",
+      "- open 3, merged 1, finished 0, parked 1, superseded 0, cancelled 0",
+      "- pending: gamma, omega",
+      "- parked delta — review-rejected: needs <work> (records/00006-i1-delta-review-r1)",
+      "",
+      "## Open concerns",
+      "- 1 open: debt 1",
+      "- 00002-i1-alpha-implement-r1#1 debt: Debt from alpha — alpha implement r1 (records/00002-i1-alpha-implement-r1)",
+      "",
+    ].join("\n"),
+  );
+  writeTmpFile(
+    goalDir,
+    "reports/2026-03-04T10-10-00.000Z-agent.md",
+    [
+      "alpha landed; beta still runs.",
+      "",
+      "Turns: records/00004-i1-alpha-review-r2 and concern 00001-i1-architect-r1#1.",
+      "",
+    ].join("\n"),
+  );
+  writeTmpFile(goalDir, "reports/notes.md", "not a report\n");
+}
 export function makeDashboardFixture(): DashboardFixture {
   const root = makeTmp("dashboard-views-");
   const goalDir = path.join(root, "artifacts", "fixture-goal");
@@ -376,5 +426,6 @@ export function makeDashboardFixture(): DashboardFixture {
   const alphaTranscript = writeTranscripts(sessionsDir);
   writeRecords(recordsDir, alphaTranscript);
   writeStatusAndMetrics(goalDir);
+  writeReports(goalDir);
   return { root, goalDir, recordsDir, sessionsDir };
 }

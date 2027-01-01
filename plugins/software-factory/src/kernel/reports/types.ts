@@ -4,11 +4,14 @@
  */
 
 import type { StatusStop } from "../status-triage-types.js";
-import type { State, StepRecord } from "../types.js";
 import type { StatusDocument } from "../status-types.js";
+import type { State, StepRecord } from "../types.js";
 
 /** Goal-relative folder of the reports, one file each, named by their time. */
 export const REPORTS_DIR = "reports";
+
+/** What kind of report a file is: the mechanical one, or the report agent's. */
+export type ReportKind = "mechanical" | "agent";
 
 /** The kernel step of the report agent's turns. */
 export const REPORT_STEP = "report";
@@ -36,4 +39,34 @@ export interface ReportInput {
   troubles: readonly string[];
   /** Priced spend of the window's records. */
   spendUsd: number;
+}
+
+/** One report file name parsed from the reports folder. */
+export interface ReportFileRef {
+  /** File name under the reports folder. */
+  name: string;
+  /** Goal-relative path of the report file. */
+  rel: string;
+  /** The time the file name states, in epoch milliseconds. */
+  at: number;
+  kind: ReportKind;
+}
+
+/** One saved report on its way out; the body is what is on disk. */
+export interface ReportForDelivery {
+  kind: ReportKind;
+  name: string;
+  rel: string;
+  file: string;
+  /** The time the report's file name states, in ISO form. */
+  at: string;
+  /** The report as saved on disk. */
+  body: string;
+}
+
+export interface ReportDeliveryOptions {
+  /** Environment the `${NAME}` references read; defaults to `process.env`. */
+  env?: NodeJS.ProcessEnv;
+  /** Working directory of the push command; defaults to the report file's folder. */
+  cwd?: string;
 }
