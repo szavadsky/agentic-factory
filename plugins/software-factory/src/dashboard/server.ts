@@ -20,7 +20,7 @@ import {
 import { routeDashboardApi } from "./api.js";
 import { loadDashboardAssets } from "./assets.js";
 import { jsonResponse } from "./http.js";
-import { dashboardRedirectUrl, writeRedirectPage } from "./redirect.js";
+import { dashboardRedirectUrls, writeRedirectPage } from "./redirect.js";
 import type {
   DashboardApiContext,
   DashboardAssetStore,
@@ -140,6 +140,7 @@ export async function startDashboardServer(
     goalDir: opts.goalDir,
     recordsDir: opts.recordsDir,
     sessionsDir: opts.sessionsDir,
+    ...(opts.taskTypes === undefined ? {} : { taskTypes: opts.taskTypes }),
     token,
     assets,
     onApiRequest: opts.onApiRequest,
@@ -152,12 +153,19 @@ export async function startDashboardServer(
   let redirectPath: string;
   try {
     port = server.port ?? portMin;
-    url = dashboardRedirectUrl(host, port, token);
+    const urls = dashboardRedirectUrls(
+      host,
+      port,
+      token,
+      opts.networkInterfaces,
+    );
+    url = urls[0]!;
     redirectPath = await writeRedirectPage(opts.goalDir, {
       goal: opts.goal,
       url,
       host,
       port,
+      alternateUrls: urls.slice(1),
     });
   } catch (err) {
     await server.stop(true);

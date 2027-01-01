@@ -202,7 +202,9 @@ export async function acquireLease(
       const initial = planLease(setup, planAt);
       try {
         const finished = await runPlannedLease(setup, initial, planAt);
-        if (finished !== undefined) return finished;
+        if (finished !== undefined) {
+          return finished;
+        }
       } catch (error) {
         // Left behind, this row would be granted later with nobody to release it.
         if (initial.ownRow) {

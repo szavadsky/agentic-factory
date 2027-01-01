@@ -171,10 +171,16 @@ function isFresh(fetchedAt: string): boolean {
 /**
  * The price table status reads: the on-disk cache, else the last table this
  * process loaded. Never fetches, so an offline source cannot stall a write.
+ * With `diskOnly`, only the on-disk cache is returned, so offline reads
+ * cannot be poisoned by an earlier online load in the same process.
  */
-export function readCachedPriceTable(source: PriceSource = {}): PriceTable {
+export function readCachedPriceTable(
+  source: PriceSource = {},
+  diskOnly = false,
+): PriceTable {
   const cachePath = source.cachePath ?? defaultPriceCachePath();
   const cached = readPriceCache(cachePath);
+  if (diskOnly) return cached?.prices ?? {};
   return cached?.prices ?? lastPriceTables.get(cachePath) ?? {};
 }
 

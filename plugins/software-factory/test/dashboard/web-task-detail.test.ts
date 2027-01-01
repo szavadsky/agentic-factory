@@ -34,6 +34,11 @@ const alphaTask: TaskView = {
   base: "beta",
   tier: "heavy",
   advisory: true,
+  flow: "implement-review",
+  order: 2,
+  replaces: ["old-alpha"],
+  design: ["Design Alpha"],
+  envNotes: ["Node 20"],
   round: 2,
   turns: 3,
   file: "tasks/alpha.md",
@@ -168,6 +173,13 @@ describe("dashboard task detail page", () => {
     expect(html).toContain("SlugAlpha");
     expect(html).toContain("c-111");
     expect(html).toContain("f-222");
+    expect(html).toContain("order 2");
+    expect(html).toContain("Replaces:");
+    expect(html).toContain("old-alpha");
+    expect(html).toContain("Design:");
+    expect(html).toContain("Design Alpha");
+    expect(html).toContain("Env notes:");
+    expect(html).toContain("Node 20");
     expect(html).toContain("Base task:");
     expect(html).toContain("<strong>alpha</strong> body text");
     expect(html).toContain("Agent outcomes and records");

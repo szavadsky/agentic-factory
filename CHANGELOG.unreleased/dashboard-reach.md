@@ -1,0 +1,1 @@
+With a wildcard `dashboard.host`, the dashboard link file now names the machine's address after the loopback address; documented `dashboard.host` for Windows over WSL and for reaching the dashboard from another machine.

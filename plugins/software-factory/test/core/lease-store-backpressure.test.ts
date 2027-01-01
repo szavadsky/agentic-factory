@@ -94,7 +94,7 @@ afterEach(async () => {
   }
   while (tempDirs.length > 0) {
     const dir = tempDirs.pop()!;
-    removeTreeSync(dir);
+    removeTreeSync(dir, 60);
   }
 });
 

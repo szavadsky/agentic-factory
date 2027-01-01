@@ -82,6 +82,8 @@ export interface PlanReviewPack {
   technical: PlanReviewFinding[];
   /** Plan-and-dependency notes; numbered after the technical concerns. */
   planNotes: PlanReviewFinding[];
+  /** Review attempts that did not run, each naming the step and reason. */
+  notRun?: string[];
 }
 
 /** One plan-review finding, numbered as the architect marks it. */

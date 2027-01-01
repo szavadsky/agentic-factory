@@ -213,6 +213,8 @@ describe("boundary plan review", () => {
         summary: "invalid outcome",
       }) as Outcome,
     });
-    expect(latestPlanReview([older, newer, failed])).toBeUndefined();
+    const pack = latestPlanReview([older, newer, failed]);
+    expect(pack?.technical).toEqual([]);
+    expect(pack?.notRun?.[0]).toContain("not run");
   });
 });

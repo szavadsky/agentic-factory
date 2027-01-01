@@ -84,7 +84,7 @@ const PLAN_REVIEW_ALIASES = {
 };
 
 describe("plan review session hygiene", () => {
-  it("starts every plan review fresh, discards its writes, and stops the consult on an outage", async () => {
+  it("starts every plan review fresh, discards its writes, and continues the consult after an outage", async () => {
     const { repo, goal } = setupFlowRepo({
       aliases: PLAN_REVIEW_ALIASES,
       onInfra: "stop",
@@ -180,21 +180,26 @@ async function startsEveryPlanReviewFreshDiscardsPart2(
     relaunch: false,
     iteration: 2,
   });
-  expect(second.decision).toBe("blocked");
-  expect(second.stop?.cause).toBe("quota");
+  expect(second.decision).toBe("continue");
+  expect(second.stop).toBeUndefined();
   // The first review left a session on the same alias and cwd; the second
   // still starts de novo.
   expect(reviewSessions).toEqual([undefined, undefined]);
   const records = await runtime.store.listRecords();
-  const missing = records.find(
-    (record) => record.step === "plan-review-missing" && record.iteration === 2,
+  const notRun = records.find(
+    (record) =>
+      record.step === PLAN_REVIEW_STEP &&
+      record.actor === "script" &&
+      record.iteration === 2,
   );
-  expect(missing?.ok).toBe(false);
-  expect(causeText(missing?.cause)).toContain("infrastructure: quota");
+  expect(notRun?.ok).toBe(false);
+  expect(causeText(notRun?.cause)).toContain("not run");
+  expect(causeText(notRun?.cause)).toContain("infrastructure: quota");
   expect(
     records.some(
       (record) =>
         record.step === PLAN_REVIEW_STEP &&
+        record.actor === "agent" &&
         record.iteration === 2 &&
         record.endedAt,
     ),
@@ -209,7 +214,7 @@ async function startsEveryPlanReviewFreshDiscardsPart3(
   const { records } = scope;
   expect(
     records.some((record) => record.step === "pm" && record.iteration === 2),
-  ).toBe(false);
+  ).toBe(true);
 }
 
 function deliveryGuardPart1() {

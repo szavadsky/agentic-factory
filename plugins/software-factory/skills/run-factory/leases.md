@@ -13,6 +13,8 @@ the same SQLite leases as the kernel (override the store path with
   `SIGINT`/`SIGTERM`/`SIGHUP`, releases the lease, and passes through the
   command's exit code (`128+signal` on signal, `127` when not found, `126` on
   permission denied).
+  The lease stays held while the command's process lives, even if the
+  `lease run` CLI is killed; on Windows the command ends with the CLI.
   It exports the lease's CPU share as FACTORY_GATE_CPUS and its queue priority
   as FACTORY_LEASE_PRIORITY to the command.
   The command and its descendants inherit the lease, so

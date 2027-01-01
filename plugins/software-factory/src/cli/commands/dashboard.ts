@@ -42,6 +42,7 @@ export async function dashboardCommand(parsed: ParsedArgs): Promise<number> {
     recordsDir: paths.recordsDir,
     sessionsDir: path.join(paths.sessionsDir, goal),
     config: configs.run.dashboard,
+    taskTypes: configs.process.taskTypes,
   });
   logger.info(`dashboard: ${handle.redirectPath}`);
   logger.info(

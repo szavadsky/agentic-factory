@@ -147,18 +147,20 @@ export function buildLeaseHandle(input: {
     releaseSync();
     await heartbeatStopped;
   };
-  const bindChild = (pid: number): void => {
+  const bindChildAt = (pid: number, extendsLifetime: boolean): void => {
     if (released || !input.ownRow || !Number.isInteger(pid) || pid <= 0) return;
     const childStartTime = input.os.processStartTime(pid);
     const db = openLeaseDatabase(input.dbPath);
     try {
       withImmediateTransaction(db, (tx) => {
-        insertLeaseChild(tx, input.id, pid, childStartTime);
+        insertLeaseChild(tx, input.id, pid, childStartTime, extendsLifetime);
       });
     } finally {
       db.close();
     }
   };
+  const bindChild = (pid: number): void => bindChildAt(pid, false);
+  const bindCommand = (pid: number): void => bindChildAt(pid, true);
   return {
     id: input.id,
     token: input.token,
@@ -191,6 +193,7 @@ export function buildLeaseHandle(input: {
     conflicts: input.conflicts,
     env: () => leaseEnvFor(input.lineageTokens, input.leaseFile),
     bindChild,
+    bindCommand,
     release,
     releaseSync,
     [Symbol.asyncDispose]: release,

@@ -75,8 +75,12 @@ function hasNonEmptyString(
  * and every concern given its kernel id `<recordId>#<n>`. The id is assigned
  * here, at ingest, and always overwrites anything the agent wrote: the record
  * directory names the record, and the concern's position in it is stable.
+ * Exported for dashboard readers.
  */
-function normalizeOutcome(raw: unknown, recordId: string): RecordedOutcome {
+export function normalizeOutcome(
+  raw: unknown,
+  recordId: string,
+): RecordedOutcome {
   if (!isJsonObject(raw)) {
     return {
       status: "failed",

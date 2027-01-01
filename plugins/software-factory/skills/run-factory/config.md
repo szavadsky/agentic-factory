@@ -426,6 +426,7 @@ quota: { resetMinutes: 300, maxResetMinutes: 1440, perSubscription: { opencode-g
 worktreeRoot: ~/.local/share/factory/worktrees
 promptsDir: ~/.local/share/factory/prompts        # run-layer prompt overlays
 lsp: true
+dashboard: { enabled: true, host: 127.0.0.1, portMin: 4340, portMax: 4399 }  # dashboard bind; see below
 priceIds: { opencode/beam-free: reflection/beam-1.0-501b-a23b }
 sandbox:
   binary: /usr/bin/bwrap
@@ -517,6 +518,18 @@ sandbox:
   emitted as a `file:` URI; the frontmatter server decodes file URIs with the
   platform API (including Windows drive and UNC paths). A harness whose profile declares no such file
   ignores the flag and keeps the validation command; the shipped omp profile declares one.
+- `dashboard`: `factory run` starts the dashboard server beside the launch unless
+  `enabled: false`; `factory dashboard <goal>` serves the same server on demand.
+  `host` is the bind address (`127.0.0.1` by default) and `portMin`–`portMax`
+  (`4340`–`4399`) is the range a free port is picked from. On Windows over WSL
+  keep the loopback default: Windows reaches the WSL server at `127.0.0.1`
+  through WSL's localhost forwarding, and `0.0.0.0` also works there because the
+  goal folder's `dashboard-open.html` names the loopback address first. To open
+  the dashboard from another machine, bind `0.0.0.0` (or the machine's LAN
+  address, e.g. `192.168.1.5`, or `::` for IPv6) and allow the port through the
+  firewall; with a wildcard bind `dashboard-open.html` lists the loopback
+  address first and the machine's address after it, each carrying the access
+  token, while an explicit LAN address names only itself.
 - `limits`: `iterations` (default 1; top-architect passes only),
   `overallSemaphore`, `scriptSemaphore`, `planCheckRounds` (default 2), `resumeRepairTurns` (default 2; PM repair turns a resume with an unreadable artifact may spend before the launch stops `launch-bound`),
   `parkAmends`, `turns`, `wallMinutes`, `usd`,

@@ -1,3 +1,5 @@
+import { isOutageStop } from "../harness/fallback.js";
+import { infraCause, stopDetail } from "./cause.js";
 import type { PlanReviewPack } from "./context-pack.js";
 import { PLAN_RETURN_STEP, PLAN_REVIEW_STEP } from "./plan-review.js";
 import { MAIN_ARCHITECT } from "./tasks.js";
@@ -49,12 +51,32 @@ function tagSource(
   };
 }
 
+/** Why a plan-review record delivered no usable findings (`not run`), or undefined when it completed. */
+function planReviewNotRunReason(record: StepRecord): string | undefined {
+  const outcome = record.outcome;
+  if (
+    outcome?.status === "done" &&
+    outcome.planReview !== undefined &&
+    !(record.stop?.kind === "infra" && isOutageStop(record.stop))
+  )
+    return undefined;
+  const stop = record.stop;
+  if (stop?.kind === "infra") return infraCause(stop);
+  if (stop?.kind === "refusal") return stopDetail(stop);
+  if (outcome?.status === "failed" || outcome?.status === "blocked")
+    return outcome.summary || "plan review returned no report";
+  if (outcome?.status === "done")
+    return outcome.summary || "plan review returned no report";
+  return "plan review returned no report";
+}
+
 /**
  * The latest plan-review round the architect has not yet answered. A return
  * turn in the same iteration marks the findings, so they do not reappear in
  * the next pack; without one (policy `never`, or plan notes only) the next
  * architect marks them there. A newer failed attempt hides an older review:
- * the pack must not present stale findings about a plan the architect changed.
+ * the pack must not present stale findings about a plan the architect changed;
+ * it shows the step as not run instead.
  */
 export function latestPlanReview(
   records: StepRecord[],
@@ -80,16 +102,28 @@ export function latestPlanReview(
     string,
     { scope: string; alias: string; findings: PlanReviewOutcome }
   >();
+  const notRun = new Map<string, string>();
   const lastReviewByScope = new Map<string, number>();
   for (const record of attempts
     .filter((entry) => entry.iteration === iteration)
     .sort((a, b) => a.seq - b.seq)) {
     const scope = record.architect ?? MAIN_ARCHITECT;
+    const alias = record.alias ?? "plan-reviewer";
+    const key = `${scope}\u0000${alias}\u0000${record.step}`;
     lastReviewByScope.set(scope, record.seq);
+    const reason =
+      record.step === PLAN_REVIEW_STEP
+        ? planReviewNotRunReason(record)
+        : undefined;
+    if (reason !== undefined) {
+      notRun.set(key, `planreview not run: ${reason} (${alias})`);
+      byAttempt.delete(key);
+      continue;
+    }
     if (record.outcome?.status !== "done" || !record.outcome.planReview)
       continue;
-    const alias = record.alias ?? "plan-reviewer";
-    byAttempt.set(`${scope}\u0000${alias}\u0000${record.step}`, {
+    notRun.delete(key);
+    byAttempt.set(key, {
       scope,
       alias,
       findings: tagSource(record.outcome.planReview, record),
@@ -104,14 +138,17 @@ export function latestPlanReview(
         lastReviewByScope.get(attempt.scope) ?? 0,
       ),
   );
-  if (unanswered.length === 0) return undefined;
+  const notRunReasons = [...notRun.values()];
+  if (unanswered.length === 0 && notRunReasons.length === 0) return undefined;
   const technical = unanswered.flatMap((entry) => entry.findings.technical);
   const planNotes = unanswered.flatMap((entry) => entry.findings.planNotes);
-  if (technical.length + planNotes.length === 0) return undefined;
+  if (technical.length + planNotes.length === 0 && notRunReasons.length === 0)
+    return undefined;
   return {
     iteration,
     reviewers: [...new Set(unanswered.map((entry) => entry.alias))],
     technical,
     planNotes,
+    ...(notRunReasons.length > 0 ? { notRun: notRunReasons } : {}),
   };
 }

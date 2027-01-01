@@ -284,6 +284,7 @@ async function runPreparedLaunch(
       recordsDir: setup.paths.recordsDir,
       sessionsDir: path.join(setup.paths.sessionsDir, opts.goal),
       config: runtime.configs.run.dashboard,
+      taskTypes: runtime.configs.process.taskTypes,
     });
     try {
       await runIterations(run);

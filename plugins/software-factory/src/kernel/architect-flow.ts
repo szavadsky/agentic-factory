@@ -42,6 +42,9 @@ import { runBoundaryTurn } from "./integration-lock.js";
 import { hasStopFile } from "./launch-bounds.js";
 import { formatSteers } from "./mailbox.js";
 import { architectStepOutcomeSchema, stepExpectation } from "./outcome.js";
+import { ownerOnlyFault, ownerOnlyFaultStop } from "./owner-only-faults.js";
+import { runWithOutageRetry } from "./outage-retry.js";
+import { recordReviewNotRun } from "./review-not-run.js";
 import { packFullSectionsOf } from "./pack-prep.js";
 import { loadPriceTable } from "./openrouter.js";
 import { pricedUsage, aliasEffortLevels } from "./pricing.js";
@@ -266,43 +269,59 @@ async function runCustomStep(
     runtime,
     { iteration: context.iteration, step: fresh.id },
     () =>
-      runAgentTurn(runtime, {
-        target,
-        session,
-        ...(priorSessionDropped ? { priorSessionDropped: true } : {}),
-        ...(compactsSharedSession
-          ? {
-              settle: async (_record, _outcome, live) => {
-                if (!live) return {};
-                const compacted = await compactSession(runtime, live);
-                context.sharedSessionCompacted = true;
-                if (!compacted) return {};
-                return {
-                  session: compacted.session,
-                  ...(compacted.usage ? { compactUsage: compacted.usage } : {}),
-                };
-              },
-            }
-          : {}),
-        cwd: runtime.paths.goalCheckout,
-        meta: {
-          iteration: context.iteration,
-          step: fresh.id,
-          round: 1,
-          ...(fresh.prompt ? { prompt: fresh.prompt } : {}),
-          architect: MAIN_ARCHITECT,
-        },
-        vars: customStepVars(context),
-        expectation: stepExpectation(fresh),
-        outcomeSchema: architectStepOutcomeSchema(fresh),
-        ...(preparesPack ? { exampleFields: ["packFullSections"] } : {}),
-      }),
+      runWithOutageRetry(runtime, () =>
+        runAgentTurn(runtime, {
+          target,
+          session,
+          ...(priorSessionDropped ? { priorSessionDropped: true } : {}),
+          ...(compactsSharedSession
+            ? {
+                settle: async (_record, _outcome, live) => {
+                  if (!live) return {};
+                  const compacted = await compactSession(runtime, live);
+                  context.sharedSessionCompacted = true;
+                  if (!compacted) return {};
+                  return {
+                    session: compacted.session,
+                    ...(compacted.usage
+                      ? { compactUsage: compacted.usage }
+                      : {}),
+                  };
+                },
+              }
+            : {}),
+          cwd: runtime.paths.goalCheckout,
+          meta: {
+            iteration: context.iteration,
+            step: fresh.id,
+            round: 1,
+            ...(fresh.prompt ? { prompt: fresh.prompt } : {}),
+            architect: MAIN_ARCHITECT,
+          },
+          vars: customStepVars(context),
+          expectation: stepExpectation(fresh),
+          outcomeSchema: architectStepOutcomeSchema(fresh),
+          ...(preparesPack ? { exampleFields: ["packFullSections"] } : {}),
+        }),
+      ),
   );
   const stop = result.record.stop;
-  if (stop?.kind === "infra" && !result.outcome) {
-    return customStepInfraBlocked(context, fresh, stop);
+  const outcome = result.outcome;
+  const undelivered =
+    (!outcome && stop?.kind !== "cancelled") || outcome?.status === "failed";
+  if (undelivered) {
+    const fault = ownerOnlyFault(runtime);
+    if (fault) {
+      return customStepInfraBlocked(context, fresh, ownerOnlyFaultStop(fault));
+    }
+    const reason =
+      stop?.kind === "infra"
+        ? infraCause(stop)
+        : (outcome?.summary ?? "turn returned no outcome");
+    await recordReviewNotRun(runtime, context.iteration, fresh.id, reason);
+    return undefined;
   }
-  if (stop?.kind === "cancelled" && !result.outcome) {
+  if (stop?.kind === "cancelled" && !outcome) {
     const stopped = earlyFlowResult(context);
     if (stopped) return stopped;
   }

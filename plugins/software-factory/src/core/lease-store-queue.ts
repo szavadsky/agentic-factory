@@ -14,7 +14,7 @@ import {
   sumReservedResources,
 } from "./lease-resources.js";
 import { loadAllRows } from "./lease-store-db.js";
-import { isLeaseOwnerAlive } from "./lease-store-owner.js";
+import { isLeaseAlive, loadLifetimeChildren } from "./lease-store-owner.js";
 import {
   applyBackpressureLimits,
   LeaseBackpressureTracker,
@@ -168,8 +168,9 @@ export function readStatusFromDb(
   now: number,
 ): LeaseStoreStatus {
   const { leases, semaphoresByLease } = loadAllRows(db);
+  const lifetimeChildren = loadLifetimeChildren(db);
   const live = leases.filter((row) => {
-    const alive = isLeaseOwnerAlive(
+    const alive = isLeaseAlive(
       {
         pid: row.owner_pid,
         startTime: row.owner_start_time,
@@ -178,6 +179,7 @@ export function readStatusFromDb(
         expiresAt: row.expires_at,
       },
       os,
+      lifetimeChildren.get(row.id) ?? [],
     );
     // A reader cannot watch a heartbeat: it shows an expired foreign row as gone.
     return alive ?? (row.expires_at === null || now < row.expires_at);

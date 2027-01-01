@@ -3,6 +3,7 @@
 import path from "node:path";
 import type { DeliveryRow } from "../kernel/delivery-status-types.js";
 import type { StatusDocument } from "../kernel/status-types.js";
+import type { TaskTypeDefinition } from "../kernel/types.js";
 import { listDir, readTextFile, readYamlFile } from "./read.js";
 import { readRecords } from "./record-reader.js";
 import { filterItems } from "./search.js";
@@ -259,6 +260,7 @@ interface OverviewOptions {
   recordsDir: string;
   sessionsDir?: string;
   now?: number;
+  taskTypes?: Record<string, TaskTypeDefinition>;
 }
 
 function taskCountsView(tasks: TasksView): OverviewView["counts"]["tasks"] {
@@ -380,6 +382,7 @@ export function buildOverview(opts: OverviewOptions): OverviewView {
     goalDir: opts.goalDir,
     status,
     records,
+    ...(opts.taskTypes === undefined ? {} : { taskTypes: opts.taskTypes }),
   });
   const transcripts = listTranscripts({
     records,

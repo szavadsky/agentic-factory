@@ -62,6 +62,7 @@ CREATE TABLE IF NOT EXISTS lease_children (
   lease_id INTEGER NOT NULL REFERENCES leases(id) ON DELETE CASCADE,
   child_pid INTEGER NOT NULL,
   child_start_time TEXT,
+  extends_lifetime INTEGER NOT NULL DEFAULT 0,
   PRIMARY KEY (lease_id, child_pid)
 );
 
@@ -95,9 +96,13 @@ CREATE TABLE IF NOT EXISTS lease_backpressure_active (
 `;
 
 /** Returns the set of column names currently present on `table`. */
-function tableColumns(
+export function tableColumns(
   db: Database,
-  table: "leases" | "lease_semaphores" | "lease_backpressure_active",
+  table:
+    | "leases"
+    | "lease_semaphores"
+    | "lease_children"
+    | "lease_backpressure_active",
 ): Set<string> {
   return new Set(
     db
@@ -175,6 +180,16 @@ function migrateLeaseSemaphoresTable(db: Database): void {
   }
 }
 
+/** Adds columns introduced after the initial lease_children table schema. */
+function migrateLeaseChildrenTable(db: Database): void {
+  const columns = tableColumns(db, "lease_children");
+  if (columns.size > 0 && !columns.has("extends_lifetime")) {
+    db.exec(
+      "ALTER TABLE lease_children ADD COLUMN extends_lifetime INTEGER NOT NULL DEFAULT 0;",
+    );
+  }
+}
+
 /** Opens (and creates/migrates if needed) the SQLite lease database. */
 export function openLeaseDatabase(dbPath: string): Database {
   fs.mkdirSync(path.dirname(dbPath), { recursive: true });
@@ -191,6 +206,7 @@ export function openLeaseDatabase(dbPath: string): Database {
       tx.exec(SCHEMA_SQL);
       migrateLeasesTable(tx);
       migrateLeaseSemaphoresTable(tx);
+      migrateLeaseChildrenTable(tx);
     });
     return db;
   } catch (err) {
@@ -405,13 +421,15 @@ export function insertLeaseChild(
   leaseId: number,
   childPid: number,
   childStartTime: string | undefined,
+  extendsLifetime: boolean,
 ): void {
   db.query(
-    `INSERT INTO lease_children (lease_id, child_pid, child_start_time)
-     VALUES (?, ?, ?)
+    `INSERT INTO lease_children (lease_id, child_pid, child_start_time, extends_lifetime)
+     VALUES (?, ?, ?, ?)
      ON CONFLICT (lease_id, child_pid) DO UPDATE
-       SET child_start_time = excluded.child_start_time`,
-  ).run(leaseId, childPid, childStartTime ?? null);
+       SET child_start_time = excluded.child_start_time,
+           extends_lifetime = lease_children.extends_lifetime OR excluded.extends_lifetime`,
+  ).run(leaseId, childPid, childStartTime ?? null, extendsLifetime ? 1 : 0);
 }
 
 /** Deletes a lease row (cascading to its semaphores and bound children). */

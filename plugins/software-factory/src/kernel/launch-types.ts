@@ -8,7 +8,7 @@ import type { CacheTtl, Harness } from "../harness/types.js";
 import type { PriceSource } from "./openrouter.js";
 import type { DrainController, DrainSignal } from "./signals.js";
 import type { DashboardConfig } from "./types/config.js";
-import type { HarnessConfig, State } from "./types.js";
+import type { HarnessConfig, State, TaskTypeDefinition } from "./types.js";
 
 /** A launch refused before its first turn: configuration, intent or run lock. */
 export class LaunchError extends Error {
@@ -39,6 +39,7 @@ export interface LaunchDashboardOptions {
   recordsDir: string;
   sessionsDir?: string;
   config?: Partial<DashboardConfig>;
+  taskTypes?: Record<string, TaskTypeDefinition>;
 }
 
 export interface LaunchDashboardHandle {

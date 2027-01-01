@@ -395,12 +395,26 @@ describe("crash isolation and CLI validation", () => {
     });
     expect(disabled).toBeUndefined();
 
+    writeTmpFile(
+      goalDir,
+      "tasks/alpha.md",
+      "---\nslug: alpha\ntitle: Alpha\ntype: development\ndeps: []\n---\n\nBody.\n",
+    );
     const range = await freePortRange(2);
     const launched = await startLaunchDashboard({
       goal: "spawned",
       goalDir,
       recordsDir,
       config: { host: "127.0.0.1", ...range },
+      taskTypes: {
+        development: {
+          flow: "implement-review",
+          kind: "development",
+          schema: "outcome",
+          group: "delivery",
+          useWhen: "fixture",
+        },
+      },
       readyTimeoutMs: scaledWaitMs(5_000),
     });
     expect(launched?.ready).toBeDefined();

@@ -1,20 +1,15 @@
 /** Read-only task views: task files joined with status and records, hierarchy and graph. */
 
 import path from "node:path";
+import { loadProcessConfig, packageRoot } from "../kernel/config.js";
+import { milestoneMembers } from "../kernel/derive/shared.js";
 import { planMilestones } from "../kernel/plan-file-milestones.js";
 import type { PlanMilestone } from "../kernel/plan-file-types.js";
 import type { StatusDocument, StatusTask } from "../kernel/status-types.js";
-import { splitTaskFrontmatter } from "../kernel/task-frontmatter.js";
-import {
-  asBoolean,
-  asNumber,
-  asRecordMap,
-  asString,
-  asStringArray,
-  listDir,
-  parseYamlFile,
-  readTextFile,
-} from "./read.js";
+import type { StatusOpenConcern } from "../kernel/status-triage-types.js";
+import { parseTaskFile, TaskFileError } from "../kernel/tasks.js";
+import type { TaskFile, TaskTypeDefinition } from "../kernel/types.js";
+import { asRecordMap, asString, listDir, readTextFile } from "./read.js";
 import { taskRecordSummary } from "./record-reader.js";
 import { filterItems } from "./search.js";
 import { buildHierarchy, buildMilestoneSummaries } from "./task-hierarchy.js";
@@ -27,7 +22,6 @@ import type {
   TaskView,
   TasksView,
 } from "./view-types.js";
-import type { StatusOpenConcern } from "../kernel/status-triage-types.js";
 
 const STATUS_GROUPS = [
   "open",
@@ -40,89 +34,45 @@ const STATUS_GROUPS = [
 
 type StatusGroup = TaskView["statusGroup"];
 
-interface ParsedTaskFile {
+interface ReadTaskFile {
   slug: string;
-  title: string;
-  type?: string;
-  kind?: string;
-  deps: string[];
-  relatedIntentSlugs: string[];
-  epic?: string;
-  milestone?: string;
-  source?: string;
-  concerns: string[];
-  fixes: string[];
-  revision?: number;
-  base?: string;
-  tier?: string;
-  advisory?: boolean;
-  body: string;
+  task?: TaskFile;
   parseError?: string;
 }
 
-function parseTaskText(text: string, fileSlug: string): ParsedTaskFile {
-  const sections = splitTaskFrontmatter(text);
-  if (sections === undefined) {
-    return {
-      slug: fileSlug,
-      title: fileSlug,
-      deps: [],
-      relatedIntentSlugs: [],
-      concerns: [],
-      fixes: [],
-      body: text.trim(),
-      parseError: "missing --- frontmatter ---",
-    };
+let cachedTaskTypes: Record<string, TaskTypeDefinition> | undefined;
+
+function readTaskTypes(
+  taskTypes?: Record<string, TaskTypeDefinition>,
+): Record<string, TaskTypeDefinition> {
+  if (taskTypes !== undefined) return taskTypes;
+  if (cachedTaskTypes === undefined) {
+    cachedTaskTypes = loadProcessConfig(packageRoot).taskTypes;
   }
-  const parsed = parseYamlFile(sections.yaml);
-  const meta = asRecordMap(parsed.value) ?? {};
-  const parseError =
-    parsed.error ??
-    (asRecordMap(parsed.value) === undefined
-      ? "frontmatter is not a mapping"
-      : undefined);
-  const slug = asString(meta.slug) ?? fileSlug;
-  const title = asString(meta.title) ?? slug;
-  return {
-    slug,
-    title,
-    deps: asStringArray(meta.deps),
-    relatedIntentSlugs: asStringArray(meta.relatedIntentSlugs),
-    concerns: asStringArray(meta.concerns),
-    fixes: asStringArray(meta.fixes),
-    body: sections.body.trim(),
-    ...(asString(meta.type) === undefined
-      ? {}
-      : { type: asString(meta.type)! }),
-    ...(asString(meta.kind) === undefined
-      ? {}
-      : { kind: asString(meta.kind)! }),
-    ...(asString(meta.epic) === undefined
-      ? {}
-      : { epic: asString(meta.epic)! }),
-    ...(asString(meta.milestone) === undefined
-      ? {}
-      : { milestone: asString(meta.milestone)! }),
-    ...(asString(meta.source) === undefined
-      ? {}
-      : { source: asString(meta.source)! }),
-    ...(asNumber(meta.revision) === undefined
-      ? {}
-      : { revision: asNumber(meta.revision)! }),
-    ...(asString(meta.base) === undefined
-      ? {}
-      : { base: asString(meta.base)! }),
-    ...(asString(meta.tier) === undefined
-      ? {}
-      : { tier: asString(meta.tier)! }),
-    ...(asBoolean(meta.advisory) === undefined
-      ? {}
-      : { advisory: asBoolean(meta.advisory)! }),
-    ...(parseError === undefined ? {} : { parseError }),
-  };
+  return cachedTaskTypes;
 }
 
-function readTaskFiles(goalDir: string): ParsedTaskFile[] {
+function readTaskFile(
+  text: string,
+  fileSlug: string,
+  taskTypes: Record<string, TaskTypeDefinition>,
+): ReadTaskFile {
+  try {
+    const task = parseTaskFile(text, fileSlug, taskTypes);
+    return { slug: fileSlug, task };
+  } catch (err) {
+    if (err instanceof TaskFileError) {
+      return { slug: fileSlug, parseError: err.message };
+    }
+    throw err;
+  }
+}
+
+function readTaskFiles(
+  goalDir: string,
+  taskTypes?: Record<string, TaskTypeDefinition>,
+): ReadTaskFile[] {
+  const resolvedTaskTypes = readTaskTypes(taskTypes);
   const tasksDir = path.join(goalDir, "tasks");
   const files = listDir(tasksDir)
     .filter(
@@ -132,11 +82,13 @@ function readTaskFiles(goalDir: string): ParsedTaskFile[] {
     )
     .map((entry) => entry.name)
     .sort();
-  const parsed: ParsedTaskFile[] = [];
+  const parsed: ReadTaskFile[] = [];
   for (const fileName of files) {
     const text = readTextFile(path.join(tasksDir, fileName));
     if (text === undefined) continue;
-    parsed.push(parseTaskText(text, fileName.replace(/\.md$/, "")));
+    parsed.push(
+      readTaskFile(text, fileName.replace(/\.md$/, ""), resolvedTaskTypes),
+    );
   }
   return parsed;
 }
@@ -182,51 +134,58 @@ function taskCause(value: unknown): TaskView["cause"] {
   };
 }
 
-function taskFileExtras(base: ParsedTaskFile): Partial<TaskView> {
+function taskFileExtras(file: TaskFile | undefined): Partial<TaskView> {
+  if (file === undefined) return {};
   return {
-    type: base.type,
-    kind: base.kind,
-    milestone: base.milestone,
-    source: base.source,
-    revision: base.revision,
-    base: base.base,
-    tier: base.tier,
-    advisory: base.advisory,
-    parseError: base.parseError,
+    type: file.type,
+    kind: file.kind,
+    flow: file.flow,
+    milestone: file.milestone,
+    source: file.source,
+    order: file.order,
+    revision: file.revision,
+    base: file.base,
+    replaces: file.replaces,
+    tier: file.tier,
+    design: file.design,
+    envNotes: file.envNotes,
+    repairTurns: file.repairTurns,
+    turnMinutes: file.turnMinutes,
+    advisory: file.advisory,
   };
 }
 
 function taskRecordExtras(
   entry: StatusEntry | undefined,
   cause: TaskView["cause"],
-  parsed: ParsedTaskFile | undefined,
+  hasFile: boolean,
 ): Partial<TaskView> {
   return {
     ...(cause === undefined ? {} : { cause }),
     ...(entry?.task.commit === undefined ? {} : { commit: entry.task.commit }),
     ...(entry?.task.record === undefined ? {} : { record: entry.task.record }),
-    ...(parsed === undefined ? { missingFile: true } : {}),
+    ...(hasFile ? {} : { missingFile: true }),
   };
 }
 
 function buildTask(
-  parsed: ParsedTaskFile | undefined,
+  parsed: ReadTaskFile | undefined,
   slug: string,
   entry: StatusEntry | undefined,
   slugRecords: readonly RecordView[],
 ): TaskView {
-  const base = parsed ?? {
-    slug,
-    title: entry?.task.title ?? slug,
-    deps: [],
-    relatedIntentSlugs: [],
-    concerns: [],
-    fixes: [],
-    body: "",
+  const file = parsed?.task;
+  const base = {
+    title: file?.title ?? entry?.task.title ?? slug,
+    deps: file?.deps ?? [],
+    relatedIntentSlugs: file?.relatedIntentSlugs ?? [],
+    concerns: file?.concerns ?? [],
+    fixes: file?.fixes ?? [],
+    body: file?.body ?? "",
   };
   const status = entry?.task.status ?? "unknown";
   const group: StatusGroup = entry?.group ?? "unknown";
-  const epic = base.epic ?? entry?.task.epic;
+  const epic = file?.epic ?? entry?.task.epic;
   const summaries: TaskRecordSummary[] = slugRecords.map(taskRecordSummary);
   return {
     slug,
@@ -244,9 +203,16 @@ function buildTask(
     file: `tasks/${slug}.md`,
     body: base.body,
     records: summaries,
-    ...taskFileExtras(base),
+    ...taskFileExtras(file),
+    ...(parsed?.parseError === undefined
+      ? {}
+      : { parseError: parsed.parseError }),
     ...(epic === undefined ? {} : { epic }),
-    ...taskRecordExtras(entry, taskCause(entry?.task.cause), parsed),
+    ...taskRecordExtras(
+      entry,
+      taskCause(entry?.task.cause),
+      parsed !== undefined,
+    ),
   };
 }
 
@@ -272,9 +238,12 @@ function linkTaskDependencies(tasks: TaskView[]): void {
     }
   }
   const slugs = new Set(tasks.map((task) => task.slug));
+  const milestones = milestoneMembers(tasks);
   for (const task of tasks) {
     task.dependents = (dependents.get(task.slug) ?? []).sort();
-    task.missingDeps = task.deps.filter((dep) => !slugs.has(dep));
+    task.missingDeps = task.deps.filter(
+      (dep) => !slugs.has(dep) && !milestones.has(dep),
+    );
   }
 }
 
@@ -282,8 +251,9 @@ function buildAllTasks(
   goalDir: string,
   status: StatusDocument | null,
   records: readonly RecordView[],
+  taskTypes?: Record<string, TaskTypeDefinition>,
 ): AllTasksResult {
-  const taskFiles = readTaskFiles(goalDir);
+  const taskFiles = readTaskFiles(goalDir, taskTypes);
   const byStatus = statusIndex(status);
   const recordsBySlug = groupRecords(records);
   const parsedBySlug = new Map(taskFiles.map((task) => [task.slug, task]));
@@ -386,11 +356,17 @@ interface TasksViewOptions {
   status: StatusDocument | null;
   records: readonly RecordView[];
   query?: string;
+  taskTypes?: Record<string, TaskTypeDefinition>;
 }
 
 /** Builds the full task list, or the matching subset when a query is given. */
 export function buildTasksView(opts: TasksViewOptions): TasksView {
-  const all = buildAllTasks(opts.goalDir, opts.status, opts.records);
+  const all = buildAllTasks(
+    opts.goalDir,
+    opts.status,
+    opts.records,
+    opts.taskTypes,
+  );
   const queryText = opts.query?.trim() ?? "";
   const filtered = filterItems(all.tasks, queryText);
   const allBySlug = new Map(all.tasks.map((task) => [task.slug, task]));
@@ -437,11 +413,17 @@ interface TaskDetailOptions {
   status: StatusDocument | null;
   records: readonly RecordView[];
   slug: string;
+  taskTypes?: Record<string, TaskTypeDefinition>;
 }
 
 /** Builds one task's detail with every record and matching open concerns. */
 export function buildTaskDetail(opts: TaskDetailOptions): TaskDetailView {
-  const all = buildAllTasks(opts.goalDir, opts.status, opts.records);
+  const all = buildAllTasks(
+    opts.goalDir,
+    opts.status,
+    opts.records,
+    opts.taskTypes,
+  );
   const task = all.tasks.find((entry) => entry.slug === opts.slug) ?? null;
   if (task === null) {
     return { goal: opts.goal, task: null, records: [], openConcerns: [] };

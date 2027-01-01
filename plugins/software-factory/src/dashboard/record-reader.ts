@@ -12,6 +12,7 @@ import {
   readYamlFile,
 } from "./read.js";
 import { transcriptIdForPath } from "./transcript-paths.js";
+import { normalizeOutcome } from "../kernel/store.js";
 import type {
   RecordConcern,
   RecordEnding,
@@ -79,19 +80,23 @@ function readEdits(
   };
 }
 
-function readConcerns(value: unknown, recordId: string): RecordConcern[] {
+function readConcerns(value: unknown): RecordConcern[] {
   if (!Array.isArray(value)) return [];
   const concerns: RecordConcern[] = [];
-  for (const [index, entry] of value.entries()) {
+  for (const entry of value) {
     const record = asRecordMap(entry);
+    const id = asString(record?.id);
     const text = asString(record?.text);
-    if (!record || !text) continue;
+    if (!record || !id || !text) continue;
     const evidence = asString(record.evidence);
+    const dismiss = asString(record.dismiss);
     concerns.push({
-      id: asString(record.id) ?? `${recordId}#${index + 1}`,
+      id,
       kind: asString(record.kind) ?? "risk",
       text,
-      ...(evidence === undefined ? {} : { evidence }),
+      ...(evidence ? { evidence } : {}),
+      ...(asBoolean(record.open) === false ? { open: false } : {}),
+      ...(dismiss ? { dismiss } : {}),
     });
   }
   return concerns;
@@ -109,29 +114,25 @@ function readEnding(value: unknown): RecordEnding | undefined {
   return parsed;
 }
 
-function readOutcomeValue(
-  raw: unknown,
-  recordId: string,
-): RecordOutcome | undefined {
-  const record = asRecordMap(raw);
-  if (!record) return undefined;
-  const status = asString(record.status);
-  const ending = readEnding(record.ending);
+function readOutcomeValue(raw: unknown, recordId: string): RecordOutcome {
+  const normalized = normalizeOutcome(raw, recordId);
+  const ending = readEnding(normalized.ending);
+  const status = asString(normalized.status);
   const outcome: RecordOutcome = {
     ...(ending === undefined
       ? { status: status ?? "failed" }
       : { ...(status === undefined ? {} : { status }), ending }),
-    summary: asString(record.summary) ?? "Missing or invalid summary",
-    concerns: readConcerns(record.concerns, recordId),
-    forward: asStringArray(record.forward),
+    summary: asString(normalized.summary) ?? "Missing or invalid summary",
+    concerns: readConcerns(normalized.concerns),
+    forward: asStringArray(normalized.forward),
   };
-  for (const [key, value] of Object.entries(record)) {
+  for (const [key, value] of Object.entries(normalized)) {
     if (key === "status" || key === "ending" || key in outcome) continue;
     outcome[key] = value;
   }
-  const verdict = asString(record.verdict);
-  const changeSummary = asString(record.changeSummary);
-  const decision = asString(record.decision);
+  const verdict = asString(normalized.verdict);
+  const changeSummary = asString(normalized.changeSummary);
+  const decision = asString(normalized.decision);
   if (verdict !== undefined) outcome.verdict = verdict;
   if (changeSummary !== undefined) outcome.changeSummary = changeSummary;
   if (decision !== undefined) outcome.decision = decision;
@@ -200,7 +201,7 @@ export function readRecords(opts: ReadOptions): RecordView[] {
 
 function recordOutcome(
   dir: string,
-  dirName: string,
+  recordId: string,
   started: Record<string, unknown>,
   merged: Record<string, unknown>,
   errors: string[],
@@ -209,14 +210,14 @@ function recordOutcome(
   if (outcomeFile === undefined) {
     return merged.outcome === undefined
       ? undefined
-      : readOutcomeValue(merged.outcome, dirName);
+      : readOutcomeValue(merged.outcome, recordId);
   }
   const parsed = readYamlFile(outcomeFile);
   if (parsed.error !== undefined) {
     errors.push(`outcome: ${parsed.error}`);
     return undefined;
   }
-  return readOutcomeValue(parsed.value, dirName);
+  return readOutcomeValue(parsed.value, recordId);
 }
 
 function readRecordDirectory(

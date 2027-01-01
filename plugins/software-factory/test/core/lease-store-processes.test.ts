@@ -8,6 +8,7 @@ import {
   acquireLease,
   readLeaseStoreStatus,
 } from "../../src/core/lease-store.js";
+import { openLeaseDatabase } from "../../src/core/lease-store-db.js";
 import { hostOs } from "../../src/core/os/index.js";
 import { collectStatus } from "../../src/kernel/status.js";
 import { statusSchema } from "../../src/kernel/status-schema.js";
@@ -368,6 +369,46 @@ describe("lease store with real processes", () => {
           );
         }
       }
+    }
+  });
+});
+
+describe("legacy lease_children migration", () => {
+  it("adds the lifetime column with a default older builds can omit", () => {
+    const dbPath = path.join(makeTempDir(), "legacy-children.sqlite");
+    writeLegacyLeaseSchema(dbPath);
+    const legacy = new Database(dbPath);
+    try {
+      legacy.exec(`
+        CREATE TABLE lease_children (
+          lease_id INTEGER NOT NULL REFERENCES leases(id) ON DELETE CASCADE,
+          child_pid INTEGER NOT NULL,
+          child_start_time TEXT,
+          PRIMARY KEY (lease_id, child_pid)
+        );
+      `);
+    } finally {
+      legacy.close();
+    }
+    const db = openLeaseDatabase(dbPath);
+    try {
+      db.query(
+        `INSERT INTO leases (owner_pid, priority, enqueued_at, state, wait_limit_ms)
+         VALUES (1, 0, 1, 'held', 1)`,
+      ).run();
+      db.query(
+        `INSERT INTO lease_children (lease_id, child_pid, child_start_time)
+         VALUES (1, 2, 's-2')`,
+      ).run();
+      expect(
+        db
+          .query<{ extends_lifetime: number }, []>(
+            "SELECT extends_lifetime FROM lease_children",
+          )
+          .get()?.extends_lifetime,
+      ).toBe(0);
+    } finally {
+      db.close();
     }
   });
 });

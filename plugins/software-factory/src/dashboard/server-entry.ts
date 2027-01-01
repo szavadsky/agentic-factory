@@ -4,6 +4,7 @@
  * access token from stdin so the secret never appears in process arguments.
  */
 
+import type { TaskTypeDefinition } from "../kernel/types.js";
 import { startDashboardServer } from "./server.js";
 import type { DashboardReadyMessage } from "./types.js";
 
@@ -15,6 +16,7 @@ interface ServerCliArgs {
   host?: string;
   portMin?: number;
   portMax?: number;
+  taskTypesJson?: string;
 }
 
 function parsePort(flag: string, value: string): number {
@@ -25,7 +27,8 @@ function parsePort(flag: string, value: string): number {
   return n;
 }
 
-type StringArgKey = "goal" | "goalDir" | "recordsDir" | "sessionsDir" | "host";
+type StringArgKey =
+  "goal" | "goalDir" | "recordsDir" | "sessionsDir" | "host" | "taskTypesJson";
 type PortArgKey = "portMin" | "portMax";
 
 const STRING_FLAGS = new Map<string, StringArgKey>([
@@ -34,6 +37,7 @@ const STRING_FLAGS = new Map<string, StringArgKey>([
   ["--records-dir", "recordsDir"],
   ["--sessions-dir", "sessionsDir"],
   ["--host", "host"],
+  ["--task-types", "taskTypesJson"],
 ]);
 
 const PORT_FLAGS = new Map<string, PortArgKey>([
@@ -85,6 +89,34 @@ async function readStdinToken(): Promise<string | undefined> {
   return text.length > 0 ? text.split(/\r?\n/)[0]?.trim() : undefined;
 }
 
+function parseTaskTypes(text: string): Record<string, TaskTypeDefinition> {
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(text);
+  } catch {
+    throw new Error("--task-types must be valid JSON");
+  }
+  if (parsed === null || typeof parsed !== "object" || Array.isArray(parsed)) {
+    throw new Error("--task-types must be a JSON object");
+  }
+  const result: Record<string, TaskTypeDefinition> = {};
+  for (const [name, value] of Object.entries(parsed)) {
+    if (
+      value === null ||
+      typeof value !== "object" ||
+      Array.isArray(value) ||
+      typeof (value as { flow?: unknown }).flow !== "string" ||
+      typeof (value as { kind?: unknown }).kind !== "string"
+    ) {
+      throw new Error(
+        `--task-types entry "${name}" must be an object with string "flow" and "kind"`,
+      );
+    }
+    result[name] = value as TaskTypeDefinition;
+  }
+  return result;
+}
+
 async function main(): Promise<void> {
   const args = parseArgs(process.argv.slice(2));
   const token = await readStdinToken();
@@ -101,6 +133,9 @@ async function main(): Promise<void> {
       ...(args.portMax !== undefined ? { portMax: args.portMax } : {}),
     },
     ...(token !== undefined ? { token } : {}),
+    ...(args.taskTypesJson === undefined
+      ? {}
+      : { taskTypes: parseTaskTypes(args.taskTypesJson) }),
   });
   const ready: DashboardReadyMessage = {
     type: "ready",

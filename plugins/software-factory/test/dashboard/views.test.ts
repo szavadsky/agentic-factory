@@ -64,7 +64,7 @@ describe("dashboard read-only API lists", () => {
     expect(alpha.statusGroup).toBe("merged");
     expect(alpha.deps).toEqual(["beta", "m2", "external-dep"]);
     expect(alpha.dependents).toEqual(["gamma"]);
-    expect(alpha.missingDeps).toEqual(["m2", "external-dep"]);
+    expect(alpha.missingDeps).toEqual(["external-dep"]);
     expect(alpha.records.map((record) => record.step)).toEqual([
       "implement",
       "review",

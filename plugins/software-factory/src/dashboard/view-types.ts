@@ -21,6 +21,8 @@ export interface RecordConcern {
   kind: string;
   text: string;
   evidence?: string;
+  open?: boolean;
+  dismiss?: string;
 }
 
 export interface RecordEnding {
@@ -150,6 +152,11 @@ export interface TaskView {
   epic?: string;
   milestone?: string;
   source?: string;
+  flow?: string;
+  order?: number;
+  replaces?: string[];
+  design?: string[];
+  envNotes?: string[];
   deps: string[];
   dependents: string[];
   missingDeps: string[];
@@ -162,6 +169,8 @@ export interface TaskView {
   advisory?: boolean;
   round: number;
   turns: number;
+  repairTurns?: number;
+  turnMinutes?: number;
   commit?: string;
   cause?: TaskCause;
   record?: string;
