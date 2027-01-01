@@ -225,7 +225,7 @@ describe("tester beside the iteration loop", () => {
       const harness = harnessHolding(() =>
         until(async () =>
           (await recordsOf(goal)).some(
-            (r) => r.step === "tester" && r.actor === "script" && r.endedAt,
+            (r) => r.step === "tester" && r.actor === "agent",
           ),
         ),
       );
