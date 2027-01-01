@@ -189,7 +189,7 @@ export async function startLaunchDashboard(
     }
   });
   try {
-    child.stdin?.end(`${generateDashboardToken()}\n`);
+    child.stdin?.write(`${generateDashboardToken()}\n`);
   } catch (err) {
     logger.warn(
       `[factory] dashboard server token handoff failed: ${errorMessage(err)}`,
@@ -215,6 +215,7 @@ export async function startLaunchDashboard(
     ...(ready ? { ready } : {}),
     async stop() {
       stopping = true;
+      child.stdin?.end();
       await stopChildProcess(child);
     },
   };
