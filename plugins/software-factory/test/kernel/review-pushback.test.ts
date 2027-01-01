@@ -252,7 +252,7 @@ describe("review pushback dispositions", () => {
           summary: "the window still drops names under load",
           verdict: "changes",
           findings: ["re-test the retry window under load"],
-          concerns: [DISPUTED],
+          concerns: [{ ...DISPUTED, evidence: "src/retry.ts:99" }],
         }),
       }),
     ];

@@ -57,7 +57,9 @@ export function openConcernBrief(
     (concern) =>
       `- ${concern.id} [${concern.kind}]: ${concern.text}${
         concern.evidence ? ` (${concern.evidence})` : ""
-      }\n  raised by ${concern.source}`,
+      }\n  raised by ${concern.source}${
+        concern.earlier ? `; reopened after ${concern.earlier}` : ""
+      }`,
   );
   if (debts.length > 0) {
     lines.push(

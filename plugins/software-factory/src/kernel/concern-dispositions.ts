@@ -9,7 +9,9 @@
  * only on recorded facts: owning task merged, follow-up merged, or failing
  * gate green on a tester run. An architect turn also addresses the non-debt, non-gate
  * concerns its pack showed (see applyArchitectTurn); a later raise
- * with new evidence reopens them. A failing-check concern never
+ * with new evidence reopens them. Every decided concern, addressed or
+ * dismissed, stays in the derivation with its evidence; `concern-state.ts`
+ * states which later raise reopens it. A failing-check concern never
  * exits at an architect turn. Legacy ids from older versions resolve to the
  * new identity, so a HEAD-written store does not resurface disposed concerns.
  */
@@ -24,6 +26,7 @@ import type {
   State,
   UndisposedConcern,
 } from "./concern-disposition-types.js";
+import { applyHolds } from "./concern-hold-decisions.js";
 import {
   buildConcernAliases,
   concernIdentitiesForRecord,
@@ -34,11 +37,16 @@ import {
   taskLandedMaps,
 } from "./concern-identities.js";
 import { applyOutcomeRaises } from "./concern-raises.js";
-import { dispositionLeavesOpen, markAddressed } from "./concern-state.js";
+import {
+  decideAt,
+  dispositionLeavesOpen,
+  markAddressed,
+  markDismissed,
+} from "./concern-state.js";
 import { epicByTask } from "./context-pack/debt.js";
 import { followUpReviewDrops } from "./follow-up-review-verdicts.js";
 import { isCleanupUnresolved } from "./gate-predicates.js";
-import { applyAgreedDismissals, reviewDismissals } from "./review-pushback.js";
+import { applyReviewDismissals, reviewDismissals } from "./review-pushback.js";
 import { TESTER_STEP } from "./tester-types.js";
 import type {
   FlowDefinition,
@@ -109,14 +117,7 @@ function applyPlanCheckEntry(
     state.reopenedSeq = rec.seq;
     reopenedAt.set(id, Math.max(reopenedAt.get(id) ?? -1, rec.seq));
   } else if (entry.action === "dismiss") {
-    state.disposition = {
-      id,
-      kind: "dismissed",
-      seq: rec.seq,
-      reason: entry.reason,
-    };
-    state.holdClosed = true;
-    state.agreementDismissed = false;
+    markDismissed(state, rec.seq, entry.reason);
   } else if (entry.action === "architect") {
     state.disposition = {
       id,
@@ -204,8 +205,7 @@ function applyFolds(
       !state ||
       state.disposition?.kind === "addressed" ||
       state.disposition?.kind === "dismissed" ||
-      state.disposition?.kind === "architect" ||
-      state.agreementDismissed
+      state.disposition?.kind === "architect"
     )
       continue;
     const open = candidates.find((c) => c.landed === undefined);
@@ -222,23 +222,22 @@ function applyFolds(
       (c.landed ?? -1) > (best.landed ?? -1) ? c : best,
     );
     const factSeq = landed.landed!;
-    const snapshot = new Set(
-      state.facts.filter((f) => f.seq <= factSeq).map((f) => f.evidenceKey),
-    );
-    const reopenedByRaise = state.facts.some(
-      (f) => f.seq > factSeq && !snapshot.has(f.evidenceKey),
-    );
-    const gateState = state.derived.gate !== undefined;
-    if (!reopenedByRaise || gateState) {
-      state.disposition = {
+    // A failing check stays closed by its landed owner until a green run or a
+    // later recorded re-raise says otherwise.
+    const gate = state.derived.gate !== undefined;
+    const closed = decideAt(
+      state,
+      {
         id,
         kind: "addressed",
         seq: factSeq,
         factSeq,
         slug: landed.slug,
         mechanical: true,
-      };
-      state.addressedSnapshot = snapshot;
+      },
+      (fact) => gate || fact.seq <= factSeq,
+    );
+    if (closed) {
       state.followUpSlug = undefined;
       state.followUpSeq = undefined;
     }
@@ -277,14 +276,16 @@ function dismissDroppedTaskConcerns(
         state.disposition?.kind === "architect"
       )
         continue;
-      state.disposition = {
-        id,
-        kind: "dismissed",
-        seq: drop.seq,
-        reason: `follow-up "${task.slug}" dropped by plan checker: ${drop.reason}`,
-      };
-      state.holdClosed = true;
-      state.agreementDismissed = false;
+      decideAt(
+        state,
+        {
+          id,
+          kind: "dismissed",
+          seq: drop.seq,
+          reason: `follow-up "${task.slug}" dropped by plan checker: ${drop.reason}`,
+        },
+        (fact) => fact.seq <= drop.seq,
+      );
     }
   }
 }
@@ -314,41 +315,6 @@ function applyFollowUpDrops(
   }
 }
 
-/** PM holds: a closed hold dismisses; a bare pass hold sends it on. */
-function applyHolds(
-  states: Map<string, State>,
-  holds: readonly ConcernHoldRef[],
-  resolve: ResolveRef,
-): void {
-  for (const hold of holds) {
-    for (const id of resolve(hold.steer)) {
-      const state = states.get(id);
-      if (!state) continue;
-      if (hold.closed) {
-        if (
-          state.disposition?.kind === "addressed" ||
-          state.disposition?.kind === "task"
-        )
-          continue;
-        state.disposition = {
-          id,
-          kind: "dismissed",
-          seq: state.derived.lastSeq,
-          reason: hold.closed,
-        };
-        state.holdClosed = true;
-        state.agreementDismissed = false;
-      } else if (!state.disposition) {
-        state.disposition = {
-          id,
-          kind: "architect",
-          seq: state.derived.lastSeq,
-        };
-      }
-    }
-  }
-}
-
 /** A checker reopen after the last raise defeats a fold or a stale close. */
 function applyCheckerReopens(states: Map<string, State>): void {
   for (const state of states.values()) {
@@ -358,11 +324,9 @@ function applyCheckerReopens(states: Map<string, State>): void {
       state.disposition &&
       (state.disposition.kind === "task" ||
         state.disposition.kind === "duplicate" ||
-        (state.disposition.kind === "dismissed" &&
-          (state.holdClosed || state.agreementDismissed)))
+        state.disposition.kind === "dismissed")
     ) {
       state.disposition = undefined;
-      state.agreementDismissed = false;
     }
   }
 }
@@ -389,13 +353,10 @@ export function deriveConcerns(
   const aliases = buildConcernAliases(sorted);
   const resolve: ResolveRef = (ref) => resolveConcernRef(aliases, ref);
   const tasks = opts.tasks ?? [];
-  const { permanent: dismissals, agreedAt } = reviewDismissals(
+  const dismissals = reviewDismissals(
     sorted,
     buildFlowBySlug(tasks, opts.flows),
   );
-  const dismissedNew = new Set<string>();
-  for (const id of dismissals.keys())
-    for (const hit of resolve(id)) dismissedNew.add(hit);
   const bySlug = epicByTask(tasks);
   const closures = continuationClosures(tasks);
   const { landedAt, cancelled } = taskLandedMaps(sorted);
@@ -408,16 +369,22 @@ export function deriveConcerns(
     applyTesterGreen(states, rec);
     applyFollowUpMerge(states, rec, closures);
     if (!rec.outcome) continue;
-    if (!opts.includeRaise || opts.includeRaise(rec))
-      applyOutcomeRaises(states, rec, dismissedNew);
+    const visible = !opts.includeRaise || opts.includeRaise(rec);
+    applyOutcomeRaises(states, rec, visible);
     applyArchitectTurn(states, rec, sorted, bySlug);
     applyPlanCheckEntries(states, rec, resolve, reopenedAt);
     applyDebtClosedEntries(states, rec, resolve);
-    applyAgreedDismissals(states, rec.seq, agreedAt, resolve);
+    applyReviewDismissals(
+      states,
+      rec,
+      dismissals.get(rec.seq) ?? [],
+      resolve,
+      visible,
+    );
   }
   applyFolds(states, tasks, resolve, landedAt, cancelled, droppedSlugs);
   applyFollowUpDrops(states, tasks, resolve, drops, cancelled);
-  applyHolds(states, opts.holds ?? [], resolve);
+  const overtakenCloses = applyHolds(states, opts.holds ?? [], resolve);
   markFollowUpDuplicates([...states.values()], tasks);
   markSecondUpscopeChain([...states.values()], tasks, resolve);
   applyCheckerReopens(states);
@@ -425,22 +392,13 @@ export function deriveConcerns(
   const concerns = new Map<string, DerivedConcern>();
   const dispositions = new Map<string, ConcernDisposition>();
   for (const state of states.values()) {
-    concerns.set(state.derived.id, state.derived);
+    // No raise inside the audience: decided here, but not part of this view.
+    if (state.derived.occurrences > 0)
+      concerns.set(state.derived.id, state.derived);
     if (state.disposition)
       dispositions.set(state.derived.id, state.disposition);
   }
-  for (const [id, seq] of dismissals) {
-    for (const hit of resolve(id)) {
-      if (dispositions.has(hit)) continue;
-      dispositions.set(hit, {
-        id: hit,
-        kind: "dismissed",
-        seq,
-        reason: "immaterial",
-      });
-    }
-  }
-  return { concerns, dispositions, aliases, reopenedAt };
+  return { concerns, dispositions, aliases, reopenedAt, overtakenCloses };
 }
 
 /** Whether the shared derivation dismissed this concern, its own mark included. */

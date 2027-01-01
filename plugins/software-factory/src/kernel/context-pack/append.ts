@@ -68,7 +68,7 @@ export function debtRegisterLine(debt: OpenDebt): string {
   const id = debt.id ? `${debt.id} ` : "";
   return `- ${id}${debt.text}${
     debt.evidence ? ` (${debt.evidence})` : ""
-  } — ${debt.source}`;
+  } — ${debt.source}${debt.earlier ? `; reopened after ${debt.earlier}` : ""}`;
 }
 
 /**

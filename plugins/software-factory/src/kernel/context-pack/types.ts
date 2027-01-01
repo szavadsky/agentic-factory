@@ -39,6 +39,8 @@ export interface ForwardedConcern {
   evidence?: string;
   /** The decision reason an `architect` disposition carries (an explicit checker escalation's reason), so the delivered entry shows why it was sent up. */
   reason?: string;
+  /** The decision new evidence reopened, for whoever judges the concern again. */
+  earlier?: string;
   /** Repeat count for the same fingerprint, e.g. the same risk raised twice. */
   occurrences?: number;
   /** Every older reference (legacy recorded, ingest, gate recorded) resolving onto `id`; a hold written under one still renders as holding this concern. */

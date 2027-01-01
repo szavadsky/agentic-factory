@@ -1,6 +1,7 @@
 import type { StepEnv } from "../acceptance/types.js";
 import yaml from "yaml";
 import { CICD_ESCALATION_STEP } from "../cicd-repair-types.js";
+import type { ConcernHoldRef } from "../concern-disposition-types.js";
 import {
   type DerivedConcern,
   deriveConcerns,
@@ -122,6 +123,33 @@ export async function selfHoldProblem(
   return `steer "${steerId}" hold names task(s) it creates: ${own.join(", ")}; a steer never holds its own task — leave those slugs out of the hold`;
 }
 
+/** Names of PM closes that new evidence overtook: they judge nothing any more. */
+export function overtakenMarks(
+  records: readonly StepRecord[],
+  holds: readonly ConcernHoldRef[],
+  tasks?: readonly TaskFile[],
+  flows?: Readonly<Record<string, FlowDefinition>>,
+): ReadonlySet<string> {
+  if (!holds.some((hold) => hold.closed !== undefined)) return new Set();
+  return deriveConcerns(records, { tasks, holds, flows }).overtakenCloses;
+}
+
+/**
+ * The hold names whose judgement still stands: every hold except an overtaken
+ * close, so the reopened concern is judged again.
+ */
+export function standingMarks(
+  records: readonly StepRecord[],
+  holds: readonly ConcernHoldRef[],
+  tasks?: readonly TaskFile[],
+  flows?: Readonly<Record<string, FlowDefinition>>,
+): Set<string> {
+  const overtaken = overtakenMarks(records, holds, tasks, flows);
+  return new Set(
+    holds.map((hold) => hold.steer).filter((name) => !overtaken.has(name)),
+  );
+}
+
 /**
  * The open concerns the concern turn has not marked yet. A hold file named by
  * the concern's id is its mark — the tasks it blocks, or `slugs: []` when it
@@ -136,23 +164,26 @@ export async function selfHoldProblem(
  * must never re-enter the PM queue where a fold or close could preempt its
  * once-delivery to the architect. A concern raised inside a task flow waits
  * until the last step that filters it answers at the task's current revision
- * (or the task ends); gating problems and `moot` endings go at once.
+ * (or the task ends); gating problems and `moot` endings go at once. `holds`
+ * lets a concern a PM close no longer covers show that close.
  */
 export function concernsToJudge(
   records: readonly StepRecord[],
   judged: ReadonlySet<string>,
   tasks?: readonly TaskFile[],
   flows?: Readonly<Record<string, FlowDefinition>>,
+  holds: readonly ConcernHoldRef[] = [],
 ): ForwardedConcern[] {
   const { aliases, dispositions, concerns } = deriveConcerns(records, {
     tasks,
     flows,
+    holds,
   });
   const readyForPm = createPmConcernGate(records, tasks, flows);
   const resolved = new Set(judged);
   for (const name of judged)
     for (const id of resolveConcernRef(aliases, name)) resolved.add(id);
-  return openConcerns(records, tasks, undefined, undefined, flows).filter(
+  return openConcerns(records, tasks, holds, undefined, flows).filter(
     (concern) =>
       !resolved.has(concern.id) &&
       dispositions.get(concern.id)?.kind !== "plan-checker" &&
@@ -174,6 +205,7 @@ export async function concernHoldProblem(
   concern: ForwardedConcern,
   tasks: readonly TaskFile[],
   cited: ReadonlySet<string>,
+  overtaken: ReadonlySet<string>,
 ): Promise<ConcernHoldProblem | undefined> {
   const hold = await parseHoldFile(runtime, concern.id);
   if (hold.status === "missing") {
@@ -234,6 +266,12 @@ export async function concernHoldProblem(
       unjudged: false,
     };
   }
+  if (overtaken.has(concern.id) && !cited.has(concern.id)) {
+    return {
+      message: `concern ${concern.id} was reopened by new evidence after the close in \`${hold.name}\`; rewrite that hold, without \`closedAt\`, to judge it again`,
+      unjudged: true,
+    };
+  }
   return undefined;
 }
 
@@ -245,8 +283,9 @@ export function debtsToJudge(
   records: readonly StepRecord[],
   judged: ReadonlySet<string>,
   tasks?: readonly TaskFile[],
+  holds: readonly ConcernHoldRef[] = [],
 ): OpenDebt[] {
-  return partitionDebts(records, undefined, tasks).open.filter(
+  return partitionDebts(records, undefined, tasks, holds).open.filter(
     (debt) => !debt.id || !judged.has(debt.id),
   );
 }

@@ -346,7 +346,7 @@ describe("gating concern holds and recorded resolution", () => {
       text: RISK_TEXT,
     };
     expect(
-      await concernHoldProblem(runtime, riskConcern, [], new Set()),
+      await concernHoldProblem(runtime, riskConcern, [], new Set(), new Set()),
     ).toBeUndefined();
     const closedId = recordedConcernId({
       kind: "risk",
@@ -363,6 +363,7 @@ describe("gating concern holds and recorded resolution", () => {
           runtime,
           { ...riskConcern, id: closedId, text: "a closed concern" },
           [],
+          new Set(),
           new Set(),
         )
       )?.message,

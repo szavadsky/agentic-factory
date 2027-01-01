@@ -39,7 +39,8 @@ export function formatOpenConcern(
       : "";
   const holds =
     held.length > 0 ? ` · holds ${[...held].sort().join(", ")}` : "";
+  const earlier = concern.earlier ? ` · reopened after ${concern.earlier}` : "";
   return `- ${concern.id} [${concern.kind}]${repeats}: ${concern.text}${
     concern.evidence ? ` (${concern.evidence})` : ""
-  }${holds} — ${concern.source}`;
+  }${holds}${earlier} — ${concern.source}`;
 }

@@ -1,8 +1,8 @@
 /**
  * Raise facts: outcome concerns and forward lines fold into per-identity state.
- * A later raise with new evidence reopens an addressed concern through the
- * shared addressed snapshot built here; the architect turn reads that same
- * snapshot.
+ * A later raise reopens an addressed or dismissed concern by the rule in
+ * `concern-state.ts`. Every raise counts toward that rule; only raises inside
+ * the audience (`visible`) count toward what the view shows.
  */
 
 import { normalizeConcernText, recordedConcernId } from "../core/concerns.js";
@@ -12,8 +12,8 @@ import {
   failingGateOf,
   forwardConcernId,
 } from "./concern-identities.js";
-import { markAddressed } from "./concern-state.js";
-import type { StepRecord } from "./types.js";
+import { isNewEvidence, markAddressed, reopen } from "./concern-state.js";
+import type { RecordedConcern, StepRecord } from "./types.js";
 
 function evidenceKey(evidence: string | undefined): string {
   return normalizeConcernText(evidence ?? "");
@@ -37,60 +37,62 @@ function addRaiseFact(
   states: Map<string, State>,
   rec: StepRecord,
   fields: RaiseFields,
+  visible: boolean,
 ): void {
   let state = states.get(fields.id);
   const key = evidenceKey(fields.evidence);
-  if (state?.disposition?.kind === "addressed") {
-    const factSeq = state.disposition.factSeq ?? -1;
-    // A gate concern is never architect-addressed, so any later raise reopens
-    // it.
-    const gateReopens = state.derived.gate !== undefined;
-    const reopen =
-      rec.seq > factSeq &&
-      (gateReopens || !(state.addressedSnapshot?.has(key) ?? false));
-    if (reopen) {
-      state.disposition = undefined;
-      state.addressedSnapshot = undefined;
-    }
-  } else if (
-    state?.agreementDismissed &&
-    state.disposition?.kind === "dismissed" &&
-    rec.seq > (state.disposition?.seq ?? -1)
+  const decided = state?.disposition;
+  if (
+    state &&
+    (decided?.kind === "addressed" || decided?.kind === "dismissed")
   ) {
-    state.disposition = undefined;
-    state.agreementDismissed = false;
+    // A failing check raising again is its own new fact, whatever its
+    // evidence says, once a recorded fix or green run closed it.
+    const gateReopens =
+      decided.kind === "addressed" && state.derived.gate !== undefined;
+    if (
+      rec.seq > decided.seq &&
+      (gateReopens || isNewEvidence(key, state.coveredEvidence))
+    )
+      reopen(state, decided);
   }
   if (!state) {
     state = {
       derived: {
         id: fields.id,
         kind: fields.kind,
-        ...(fields.open === false ? { open: false } : {}),
         text: fields.text,
-        evidence: fields.evidence,
-        source: raiseSourceLabel(rec),
+        source: "",
         occurrences: 0,
         raisers: [],
         evidences: [],
         firstSeq: rec.seq,
-        lastSeq: rec.seq,
+        lastSeq: 0,
         ...(fields.gate ? { gate: fields.gate } : {}),
         firstText: fields.text,
-        firstEvidence: fields.evidence,
-        firstSource: raiseSourceLabel(rec),
+        firstSource: "",
         firstIteration: rec.iteration,
-        firstIngestId: fields.ingestId,
       },
       facts: [],
     };
     states.set(fields.id, state);
   }
+  state.facts.push({ seq: rec.seq, record: rec, evidenceKey: key });
+  if (!visible) return;
   const derived = state.derived;
-  if (fields.open !== false && derived.open === false) delete derived.open;
+  if (derived.occurrences === 0) {
+    if (fields.open === false) derived.open = false;
+    derived.firstSeq = rec.seq;
+    derived.firstText = fields.text;
+    derived.firstEvidence = fields.evidence;
+    derived.firstSource = raiseSourceLabel(rec);
+    derived.firstIteration = rec.iteration;
+    derived.firstIngestId = fields.ingestId;
+  } else if (fields.open !== false && derived.open === false)
+    delete derived.open;
   derived.occurrences += 1;
   derived.raisers.push({ slug: rec.slug, seq: rec.seq, step: rec.step });
   derived.lastSeq = rec.seq;
-  state.facts.push({ seq: rec.seq, record: rec, evidenceKey: key });
   if (fields.evidence && !derived.evidences.includes(fields.evidence))
     derived.evidences.push(fields.evidence);
   derived.kind = fields.kind;
@@ -99,21 +101,20 @@ function addRaiseFact(
   derived.source = raiseSourceLabel(rec);
 }
 
-/** One record's raises: its concerns (minus dismissals) and its forward lines. */
-export function applyOutcomeRaises(
+/** Raise one concern: every identity it maps to, whatever the dismissal state. */
+export function raiseConcern(
   states: Map<string, State>,
   rec: StepRecord,
-  dismissedNew: ReadonlySet<string>,
+  concern: RecordedConcern,
+  visible: boolean,
 ): void {
-  const outcome = rec.outcome;
-  if (!outcome) return;
-  for (const concern of outcome.concerns) {
-    if (concern.dismiss === "immaterial") continue;
-    const ids = concernIdentitiesForRecord(rec, concern);
-    const failing = failingGateOf(rec, concern);
-    for (const id of ids) {
-      if (dismissedNew.has(id)) continue;
-      addRaiseFact(states, rec, {
+  const ids = concernIdentitiesForRecord(rec, concern);
+  const failing = failingGateOf(rec, concern);
+  for (const id of ids) {
+    addRaiseFact(
+      states,
+      rec,
+      {
         id,
         kind: concern.kind,
         open: concern.open,
@@ -121,9 +122,26 @@ export function applyOutcomeRaises(
         evidence: concern.evidence,
         gate: failing,
         ingestId: concern.id,
-      });
-    }
+      },
+      visible,
+    );
   }
+}
+
+/**
+ * One record's raises: its concerns (a dismissal mark is a decision, not a
+ * raise) and its forward lines.
+ */
+export function applyOutcomeRaises(
+  states: Map<string, State>,
+  rec: StepRecord,
+  visible: boolean,
+): void {
+  const outcome = rec.outcome;
+  if (!outcome) return;
+  for (const concern of outcome.concerns)
+    if (concern.dismiss !== "immaterial")
+      raiseConcern(states, rec, concern, visible);
   for (const text of outcome.forward) {
     const quoted = /^debt closed:\s*(.+)$/i.exec(text.trim())?.[1]?.trim();
     if (quoted) {
@@ -134,10 +152,15 @@ export function applyOutcomeRaises(
     }
     // A steer answer is protocol, not a concern.
     if (/^steer\s/i.test(text.trim())) continue;
-    addRaiseFact(states, rec, {
-      id: forwardConcernId(text),
-      kind: "forward",
-      text,
-    });
+    addRaiseFact(
+      states,
+      rec,
+      {
+        id: forwardConcernId(text),
+        kind: "forward",
+        text,
+      },
+      visible,
+    );
   }
 }
