@@ -4,6 +4,8 @@
 export interface PoolReset {
   /** Epoch ms at which the pool may serve again; a past time leaves a probe due. */
   resetAt: number;
+  /** Growth step of an unstated probe wait, doubling from minutes up to the pool interval; absent when the latch came from a stated reset. */
+  probeStep?: number;
   /** An admitted probe has not reported yet: the pool serves no one until it does. */
   probing?: true;
 }

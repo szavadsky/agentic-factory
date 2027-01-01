@@ -18,14 +18,12 @@ import { zeroUsage } from "../../harness/usage.js";
 import { tierPoolKey } from "../flow-context.js";
 import type { TierSlotUse } from "../flow-types.js";
 import {
-  latchPool,
+  latchQuotaStop,
   markPoolExhausted,
   type PoolCall,
   type PoolReset,
   poolExhausted,
-  poolResetAt,
-  settlePoolProbe,
-  writePoolResets,
+  settleStoredPoolProbe,
 } from "../quota-pools.js";
 import {
   semaphoresFor,
@@ -61,17 +59,14 @@ function tierPool(
       claim === undefined
         ? !poolExhausted(runtime.exhaustedPools, pool)
         : runtime.exhaustedPools.get(pool) === claim,
-    dead: (stop) =>
-      latchPool(
+    dead: (stop) => {
+      latchQuotaStop(
         runtime.exhaustedPools,
         pool,
-        poolResetAt(
-          runtime.configs.run,
-          Date.now(),
-          stop.kind === "infra" ? stop.details : undefined,
-          pool,
-        ),
-      ),
+        runtime.configs.run,
+        stop.kind === "infra" ? stop.details : undefined,
+      );
+    },
   };
 }
 
@@ -129,23 +124,28 @@ async function markTierQuota(
 ): Promise<void> {
   if (result.stop.kind !== "infra" || result.stop.cause !== "quota") return;
   const pool = tierPoolKey(tier);
+  const latch = latchQuotaStop(
+    runtime.exhaustedPools,
+    pool,
+    runtime.configs.run,
+    result.stop.details,
+  );
   await markPoolExhausted({
     paths: runtime.paths,
     pools: runtime.exhaustedPools,
     pool,
-    resetAt: poolResetAt(
-      runtime.configs.run,
-      Date.now(),
-      result.stop.details,
-      pool,
-    ),
+    resetAt: latch.resetAt,
+    ...(latch.probeStep !== undefined ? { probeStep: latch.probeStep } : {}),
   });
 }
 
 /**
- * Settles a probe: a served one drops the latch from the store too, so the next
- * launch starts on a pool known to work; an inconclusive after a throw leaves
- * the pool due. A quota answer already replaced the claim, so nothing lands.
+ * Settles a probe in memory and in the store: a served one drops the latch
+ * and any stored growth from the store too, so the next launch starts on a
+ * pool known to work; an inconclusive one stores the grown wait instead,
+ * so the next caller still waits and a relaunch keeps the grown wait
+ * rather than resetting it. A quota answer already replaced the claim, so
+ * nothing lands.
  */
 async function settleProbe(
   runtime: KernelRuntime,
@@ -153,9 +153,14 @@ async function settleProbe(
   claim: PoolReset,
   served: boolean,
 ): Promise<void> {
-  const settled = settlePoolProbe(runtime.exhaustedPools, pool, claim, served);
-  if (settled && served)
-    await writePoolResets(runtime.paths, runtime.exhaustedPools);
+  await settleStoredPoolProbe({
+    paths: runtime.paths,
+    pools: runtime.exhaustedPools,
+    pool,
+    claim,
+    served,
+    run: runtime.configs.run,
+  });
 }
 
 /** Per-call tier semaphores for turns without a caller-held lease. */

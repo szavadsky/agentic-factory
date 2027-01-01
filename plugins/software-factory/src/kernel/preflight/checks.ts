@@ -3,6 +3,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import {
+  aliasTiers,
   escalateToCycle,
   fallbackAliasCycle,
   fallbackChangesPrimary,
@@ -328,6 +329,23 @@ export function subscriptionPoolFindings(
           `${key}.fallbacks.${index}`,
         ),
       );
+    }
+    const tiers = aliasTiers(aliases, name);
+    const first = tiers[0];
+    if (tiers.length > 1 && first !== undefined) {
+      const pool = first.subscription ?? `${first.harness}+${first.model}`;
+      if (
+        tiers.every(
+          (tier) =>
+            (tier.subscription ?? `${tier.harness}+${tier.model}`) === pool,
+        )
+      ) {
+        findings.push({
+          file,
+          key: `${key}.fallbacks`,
+          message: `every leg of alias "${name}" draws on pool "${pool}"; a quota stop leaves no live fallback`,
+        });
+      }
     }
   }
   return findings;

@@ -490,6 +490,7 @@
         "test/kernel/quota-persist.test.ts",
         "test/kernel/quota-pool-probe.test.ts",
         "test/kernel/quota-pool-retry.test.ts",
+        "test/kernel/quota-probe-growth.test.ts",
         "test/kernel/record-duplicate-seq.test.ts",
         "test/kernel/record-end-identity.test.ts",
         "test/kernel/record-index.test.ts",

@@ -8,12 +8,12 @@ import { runAgentTurn } from "../../src/kernel/agent.js";
 import { loadConfigs, resolveGoalPaths } from "../../src/kernel/config.js";
 import { resolveTurn } from "../../src/kernel/flow-context.js";
 import {
-  DEFAULT_POOL_RESET_MINUTES,
   loadPoolResets,
   markPoolExhausted,
   poolExhausted,
   poolResetAt,
   quotaPoolsPath,
+  quotaProbesPath,
   takePoolCall,
 } from "../../src/kernel/quota-pools.js";
 import { tempPoolPaths } from "../helpers/tmp.js";
@@ -39,8 +39,6 @@ const implementerVars = {
   baseline_checks: "none",
   findings: "",
 };
-
-const FIVE_HOURS_MS = 300 * 60_000;
 
 // The recorded quota stops: a provider-stated reset in hours/minutes and the
 // millisecond figure a 429 carries.
@@ -80,22 +78,33 @@ describe("pool reset window", () => {
     }
   });
 
-  it("falls back to the configured window when the text names no reset", () => {
+  it("starts an unstated quota stop at the first probe wait in minutes", () => {
     expect(poolResetAt({ quota: { resetMinutes: 45 } }, now)).toBe(
-      now + 45 * 60_000,
+      now + 60_000,
     );
     expect(
       poolResetAt({ quota: { resetMinutes: 45 } }, now, "quota exceeded"),
-    ).toBe(now + 45 * 60_000);
+    ).toBe(now + 60_000);
     expect(
       poolResetAt({ quota: { resetMinutes: 45 } }, now, "Resets in 0m"),
-    ).toBe(now + 45 * 60_000);
+    ).toBe(now + 60_000);
     expect(
       poolResetAt({ quota: { resetMinutes: 45 } }, now, "retry-after-ms=0"),
-    ).toBe(now + 45 * 60_000);
-    expect(poolResetAt({}, now)).toBe(
-      now + DEFAULT_POOL_RESET_MINUTES * 60_000,
-    );
+    ).toBe(now + 60_000);
+    expect(poolResetAt({}, now)).toBe(now + 60_000);
+    expect(
+      poolResetAt(
+        {
+          quota: {
+            resetMinutes: 45,
+            perSubscription: { "pool-a": 0.5 },
+          },
+        },
+        now,
+        undefined,
+        "pool-a",
+      ),
+    ).toBe(now + 30_000);
   });
 });
 describe("exhausted-pool persistence", () => {
@@ -365,10 +374,23 @@ function registerExhaustedPoolPersistencePart1(): void {
       );
       const stored = yaml.parse(fs.readFileSync(file, "utf8"));
       expect(Object.keys(stored.pools)).toEqual(["a+ma"]);
-      // No `quota` in the run config: the 300-minute default applies.
+      expect(Object.keys(stored.pools["a+ma"])).toEqual(["resetAt"]);
+      // No `quota` in the run config: the first probe wait (60 seconds) applies.
       const resetAt = Date.parse(stored.pools["a+ma"].resetAt);
-      expect(resetAt).toBeGreaterThanOrEqual(before + FIVE_HOURS_MS);
-      expect(resetAt).toBeLessThanOrEqual(after + FIVE_HOURS_MS);
+      expect(resetAt).toBeGreaterThanOrEqual(before + 60_000);
+      expect(resetAt).toBeLessThanOrEqual(after + 60_000);
+
+      // The probe step lives in its own file beside the pool latch, starting at 0.
+      const probesFile = quotaProbesPath(runtime.paths);
+      expect(path.relative(runtime.paths.sessionsDir, probesFile)).toBe(
+        "quota-probes.yaml",
+      );
+      expect(path.dirname(probesFile)).toBe(path.dirname(file));
+      const probesStored = yaml.parse(fs.readFileSync(probesFile, "utf8"));
+      expect(probesStored.probes["a+ma"]).toEqual({ step: 0 });
+
+      const resets = await loadPoolResets(runtime.paths);
+      expect(resets.get("a+ma")).toEqual({ resetAt, probeStep: 0 });
     } finally {
       cleanupFlowRepo(repo);
     }

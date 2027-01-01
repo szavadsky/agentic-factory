@@ -15,6 +15,7 @@ import {
   type PoolReset,
   poolExhausted,
   settlePoolProbe,
+  settleStoredPoolProbe,
   takePoolCall,
 } from "../quota-pools.js";
 import type { KernelRuntime } from "../types.js";
@@ -68,6 +69,7 @@ function legGate(
           tierPoolKey(tier),
           call.claim,
           false,
+          runtime.configs.run,
         );
       return isLast ? { kind: "stop" } : { kind: "skip" };
     }
@@ -81,20 +83,22 @@ function legGate(
 }
 
 /** Releases both probe claims when a leg does not run. */
-export function releaseAbandonedProbes(
+export async function releaseAbandonedProbes(
   runtime: KernelRuntime,
   tier: Tier,
   gate: RunLegGate,
-): void {
+): Promise<void> {
   if (gate.tierProbe !== undefined)
     settleTierProbe(runtime, tier, gate.tierProbe, "inconclusive");
   if (gate.call.kind === "probe")
-    settlePoolProbe(
-      runtime.exhaustedPools,
-      tierPoolKey(tier),
-      gate.call.claim,
-      false,
-    );
+    await settleStoredPoolProbe({
+      paths: runtime.paths,
+      pools: runtime.exhaustedPools,
+      pool: tierPoolKey(tier),
+      claim: gate.call.claim,
+      served: false,
+      run: runtime.configs.run,
+    });
 }
 
 /**
@@ -143,7 +147,7 @@ type BusyLeg = { index: number; tier: Tier; gate: RunLegGate };
 type ScanResult = PickedLeg | { kind: "busy"; busy: BusyLeg };
 
 /** One ordered pass over the remaining legs, trying each runnable tier's slot. */
-function scanLegs(
+async function scanLegs(
   runtime: KernelRuntime,
   spec: AgentTurnSpec,
   slots: TierSlotUse,
@@ -152,7 +156,7 @@ function scanLegs(
   entrySession: SessionRef | undefined,
   current: SessionRef | undefined,
   previousRefused: boolean,
-): ScanResult {
+): Promise<ScanResult> {
   const tiers = spec.target.tiers;
   let busy: BusyLeg | undefined;
   for (let index = start; index < tiers.length; index += 1) {
@@ -165,7 +169,7 @@ function scanLegs(
     }
     if (slots.tryUseTier(tier)) {
       if (busy !== undefined)
-        releaseAbandonedProbes(runtime, busy.tier, busy.gate);
+        await releaseAbandonedProbes(runtime, busy.tier, busy.gate);
       return { kind: "run", index, tier, gate };
     }
     if (
@@ -177,7 +181,7 @@ function scanLegs(
       break;
     }
     if (busy === undefined) busy = { index, tier, gate };
-    else releaseAbandonedProbes(runtime, tier, gate);
+    else await releaseAbandonedProbes(runtime, tier, gate);
   }
   return busy === undefined
     ? { kind: "stop", index: tiers.length }
@@ -220,7 +224,7 @@ export async function pickLeg(
     if (start >= spec.target.tiers.length)
       return { kind: "stop", index: start };
     if (waitSignalOf(spec)?.aborted) return { kind: "aborted", index: start };
-    const scan = scanLegs(
+    const scan = await scanLegs(
       runtime,
       spec,
       slots,
@@ -236,17 +240,17 @@ export async function pickLeg(
       await slots.useTier(busy.tier, waitSignalOf(spec));
     } catch (err) {
       if (!(err instanceof AcquireAborted)) throw err;
-      releaseAbandonedProbes(runtime, busy.tier, busy.gate);
+      await releaseAbandonedProbes(runtime, busy.tier, busy.gate);
       slots.releaseAfterCall?.();
       return { kind: "aborted", index: busy.index };
     }
     if (waitSignalOf(spec)?.aborted) {
-      releaseAbandonedProbes(runtime, busy.tier, busy.gate);
+      await releaseAbandonedProbes(runtime, busy.tier, busy.gate);
       slots.releaseAfterCall?.();
       return { kind: "aborted", index: busy.index };
     }
     if (hasStopFile(runtime)) {
-      releaseAbandonedProbes(runtime, busy.tier, busy.gate);
+      await releaseAbandonedProbes(runtime, busy.tier, busy.gate);
       slots.releaseAfterCall?.();
       return { kind: "stop", index: busy.index };
     }
@@ -262,7 +266,7 @@ export async function pickLeg(
       )
     )
       return { kind: "run", ...busy };
-    releaseAbandonedProbes(runtime, busy.tier, busy.gate);
+    await releaseAbandonedProbes(runtime, busy.tier, busy.gate);
     slots.releaseAfterCall?.();
     start = busy.index + 1;
   }
