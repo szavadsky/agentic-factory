@@ -1,7 +1,6 @@
 import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
-import { loadSuites, type TestSuite } from "../../src/core/test-suites.js";
 import { linkDir } from "./dir-link.js";
 import { makeTmp } from "./tmp.js";
 
@@ -116,32 +115,6 @@ export function miniPackage(options: { turbo?: boolean } = {}): string {
     softwarePrompt,
   );
   return pkg;
-}
-
-/** The mini package's manifest, without copying the package: only the suites. */
-export function manifestSuites(): TestSuite[] {
-  const pkg = makeTmp("run-tests-cached-suites-");
-  fs.mkdirSync(path.join(pkg, "config"), { recursive: true });
-  fs.writeFileSync(
-    path.join(pkg, "config", "test-suites.json"),
-    JSON.stringify({
-      suites: [
-        {
-          name: "fast",
-          description: "fast behaviour",
-          hangBoundSec: 60,
-          files: ["test/a.test.ts"],
-        },
-        {
-          name: "other",
-          description: "other behaviour",
-          hangBoundSec: 60,
-          files: ["test/b.test.ts"],
-        },
-      ],
-    }),
-  );
-  return loadSuites(pkg);
 }
 
 export function wrapperArgs(suite: string): string[] {
