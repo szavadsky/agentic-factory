@@ -101,6 +101,14 @@ export function isFixTurn(
   );
 }
 
+/** Whether a step's followUp lets a later turn resume this turn's session. */
+export function followUpAllowsReuse(step: FlowStep): boolean {
+  const followUp = step.followUp ?? { mode: "same-session" };
+  if (followUp.mode === "de-novo") return false;
+  if (followUp.mode === "different-model") return followUp.keepSession === true;
+  return true;
+}
+
 /**
  * Whether this turn repeats its step: the productive step's fix turn, or an
  * acceptance round after the first. The step's follow-up mode applies here; a
@@ -378,20 +386,21 @@ function stepPriorSession(
     isRelaunchStep(records, task.slug, step.id, task.revision) ||
     isFixTurn(flow, state, step.id);
   if (!resumes) return undefined;
-  const followUp = step.followUp ?? { mode: "same-session" };
-  if (followUp.mode === "de-novo") return undefined;
-  if (followUp.mode === "different-model" && followUp.keepSession !== true) {
-    return undefined;
-  }
-  const forStep = (id: string) =>
-    resumePriors(records, task.slug, id)
-      .filter((r) => r.alias === alias)
-      .at(-1)?.session;
-  if (!isSettler) return forStep(step.id);
+  const forStep = (target: FlowStep): SessionRef | undefined => {
+    if (!followUpAllowsReuse(target)) return undefined;
+    const keepsAcrossSwitch =
+      target.followUp?.mode === "different-model" &&
+      target.followUp.keepSession === true;
+    const priors = resumePriors(records, task.slug, target.id);
+    return (
+      keepsAcrossSwitch ? priors : priors.filter((r) => r.alias === alias)
+    ).at(-1)?.session;
+  };
+  if (!isSettler) return forStep(step);
   const review = flow.steps.find((s) => s.review === true);
   return (
-    (review ? forStep(review.id) : undefined) ??
-    forStep(STOPPED_TASK_SETTLER_STEP)
+    (review ? forStep(review) : undefined) ??
+    forStep(findStep(flow, STOPPED_TASK_SETTLER_STEP))
   );
 }
 

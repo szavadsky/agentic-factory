@@ -4,6 +4,7 @@
  * passes around the top turn live in `boundary-saga.ts`; each stage here either
  * returns the iteration's result or leaves the context ready for the next.
  */
+import { architectureReason } from "./architect-reason.js";
 import { missingPlanFinding, snapshotPlan } from "./architect-session.js";
 import { reconcileForeignPlans } from "./boundary-consult.js";
 import { rungTrace, snapshotDiff, taskSnapshot } from "./boundary-context.js";
@@ -282,6 +283,7 @@ async function reviewOnePlan(
         { iteration: context.iteration, step: PLAN_REVIEW_STEP },
         () =>
           runPlanReview(runtime, {
+            reason: architectureReason(context),
             iteration: context.iteration,
             packRel: context.packRel!,
             plan: entry.plan,
@@ -325,6 +327,7 @@ async function reviewOnePlan(
     { iteration: context.iteration, step: PLAN_RETURN_STEP },
     () =>
       runArchitectReturn(runtime, {
+        reason: architectureReason(context),
         iteration: context.iteration,
         packRel: context.packRel!,
         plan: entry.plan,
@@ -393,6 +396,7 @@ export async function runPmStage(
       runScopedPmFlow(
         runtime,
         {
+          reason: architectureReason(context),
           iteration: context.iteration,
           state: context.state,
           cwd: runtime.paths.goalCheckout,

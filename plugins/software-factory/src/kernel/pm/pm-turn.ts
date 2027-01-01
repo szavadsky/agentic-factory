@@ -1,14 +1,14 @@
 import { logger } from "../../core/logger.js";
 import { errorMessage } from "../../core/text.js";
-import type { SessionRef } from "../../harness/types.js";
+import { compactForReuse } from "../agent-session.js";
 import { refreshSteerClaim } from "../acceptance/facts.js";
 import { type AgentTurnResult, runAgentTurn } from "../agent.js";
 import { launchIdentityFor, launchStepDir } from "../agent/launch-folder.js";
-import { compactSession, type TurnTarget } from "../flow-context.js";
+import type { TurnTarget } from "../flow-context.js";
 import type { Steer } from "../mailbox.js";
 import { KERNEL_TURN_STEPS } from "../outcome.js";
 import { kernelStepOutcomeSchema } from "../outcome-schemas.js";
-import type { KernelRuntime, Outcome, State } from "../types.js";
+import type { KernelRuntime, State } from "../types.js";
 import { pmTurnVars } from "./prompts.js";
 import { GOAL_PM_SCOPE, scopeEpic } from "./scope.js";
 import {
@@ -25,21 +25,6 @@ export const NO_TURN_INPUTS = {
   planChecks: "none",
   concerns: "none",
 } as const;
-
-/** A delivered derive turn compacts its session, usage included in its record. */
-async function compactPmTurn(
-  runtime: KernelRuntime,
-  outcome: Outcome | undefined,
-  live: SessionRef | undefined,
-) {
-  if (!live || outcome?.status !== "done") return {};
-  const compacted = await compactSession(runtime, live);
-  if (!compacted) return {};
-  return {
-    session: compacted.session,
-    ...(compacted.usage ? { compactUsage: compacted.usage } : {}),
-  };
-}
 
 /** Runs one PM rung on the shared prompt contract every route uses. */
 export async function runPmTurn(
@@ -84,12 +69,7 @@ export async function runPmTurn(
       ...(input.session ? { session: input.session } : {}),
       ...(input.priorSessionDropped ? { priorSessionDropped: true } : {}),
       ...(input.onLive ? { onLive: input.onLive } : {}),
-      ...(input.compact
-        ? {
-            settle: (_record, outcome, live) =>
-              compactPmTurn(runtime, outcome, live),
-          }
-        : {}),
+      settle: input.compact ? compactForReuse(runtime) : undefined,
     });
   } finally {
     if (pendingKey) {

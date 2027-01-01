@@ -80,6 +80,7 @@ describe("plan review session hygiene", () => {
   it("starts every plan review fresh, discards its writes, and continues the consult after an outage", async () => {
     const { repo, goal } = setupFlowRepo({
       aliases: PLAN_REVIEW_ALIASES,
+      process: { freshSessionWhen: { planreview: [{ newIteration: true }] } },
       onInfra: "stop",
     });
     try {
@@ -321,7 +322,9 @@ async function storesCompactedRefReDerivesAfterPart1(
   const records = await store.listRecords();
   const architect = records.find((r) => r.step === "architect");
   expect(architect?.session?.compacted).toBe(true);
-  expect(first.compactions).toHaveLength(2);
+  expect(
+    first.compactions.filter((ref) => ref.id === architect?.session?.id),
+  ).toHaveLength(1);
   const sessionId = architect!.session!.id;
 
   // A hard kill after the records, before the summary: backfill owns it.

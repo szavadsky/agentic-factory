@@ -124,6 +124,8 @@ export interface ConsultFailure {
 }
 
 export interface EpicConsultOptions {
+  reason?: ArchitectReason;
+  flow?: ArchitectureFlow;
   iteration: number;
   epic: string;
   packRel: string;

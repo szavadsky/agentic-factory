@@ -4,11 +4,11 @@ import { formatStop } from "../cause.js";
 import { boundaryTarget, type TurnTarget } from "../flow-context.js";
 import { hasStopFile } from "../launch-bounds.js";
 import { formatPlanList } from "../plan-file.js";
-import { resolveResumableRef } from "../sessions.js";
 import { parseTaskFile } from "../tasks.js";
 import { absorbOtherWrites, withPmWriter } from "../task-writer.js";
 import type {
   AliasConfig,
+  ArchitectReason,
   KernelRuntime,
   Outcome,
   State,
@@ -43,6 +43,11 @@ import {
 } from "./reconcile.js";
 import { recordPmRejection } from "./reject.js";
 import { pmScopeKey, scopeEpic, scopePlanFile } from "./scope.js";
+import {
+  pmFreshSession,
+  pmSessionReusable,
+  priorPmSession,
+} from "./session.js";
 import type { PmCheck } from "./turn-check-types.js";
 import type {
   PmRun,
@@ -113,7 +118,12 @@ export function failureReasons(
  */
 export async function setupPmTurn(
   runtime: KernelRuntime,
-  opts: { iteration: number; state: State; scope?: PmScope },
+  opts: {
+    iteration: number;
+    state: State;
+    scope?: PmScope;
+    reason?: ArchitectReason;
+  },
 ): Promise<PmTurnSetup> {
   const scope = opts.scope ?? { kind: "goal" };
   const snapshot = await snapshotTurn(
@@ -145,9 +155,13 @@ export async function setupPmTurn(
     snapshot.plans,
     taskSnapshot,
   );
-  const priorSession =
+  const stored =
     previous?.sessions?.[pmScopeKey(scope)] ??
     (scope.kind === "goal" ? previous?.session : undefined);
+  const fresh =
+    stored !== undefined &&
+    (await pmFreshSession(runtime, opts, stored, previous!.iteration));
+  const priorSession = fresh ? undefined : stored;
   const taskBaseline = priorSession
     ? previous?.taskBaselines?.[pmScopeKey(scope)]
     : undefined;
@@ -199,9 +213,11 @@ async function runPmLadder(
     state: State;
     cwd: string;
     scope?: PmScope;
+    reason?: ArchitectReason;
   },
 ): Promise<PmRun> {
   const setup = await setupPmTurn(runtime, opts);
+  const reuseSession = pmSessionReusable(runtime, opts);
   const scope = scopeEpic(setup.scope);
   const priorOpen = openRejectedPmItems(
     (await runtime.store.listRecords()).filter((r) => r.architect === scope),
@@ -247,6 +263,7 @@ async function runPmLadder(
         rung,
         failure,
         repair,
+        reuse: reuseSession,
       }),
     );
     const { findings, introduced, findingSlugs, texts, tasks } =
@@ -334,6 +351,7 @@ async function rungTurnInput(
     rung: PmRungStep;
     failure: string[];
     repair?: string;
+    reuse: boolean;
   },
 ): Promise<PmTurnInput> {
   const { round } = opts.check;
@@ -359,31 +377,9 @@ async function rungTurnInput(
     ...(session && setup.taskBaseline
       ? { taskBaseline: setup.taskBaseline }
       : {}),
-    compact: true,
+    ...(opts.reuse ? { compact: true } : {}),
     ...NO_TURN_INPUTS,
   };
-}
-
-/**
- * The first derive turn of an iteration continues the accepted session of the
- * last derived plan, compacted at that turn's acceptance. Retries start de
- * novo, and a harness that cannot resume the recorded session starts de novo
- * with the plan diff.
- */
-async function priorPmSession(
-  runtime: KernelRuntime,
-  setup: PmTurnSetup,
-  target: TurnTarget,
-): Promise<{ session?: SessionRef; dropped?: SessionRef }> {
-  if (!setup.priorSession) {
-    return {};
-  }
-  return resolveResumableRef(
-    runtime,
-    setup.priorSession,
-    target,
-    `the PM derive turn for iteration ${setup.iteration}`,
-  );
 }
 
 /**

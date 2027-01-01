@@ -5,14 +5,14 @@
  * Built-in ids run the kernel's architect, plan-review and PM stages; any
  * other id runs one agent turn with the prompt and alias it names.
  */
-import type { SessionRef } from "../harness/types.js";
 import { runAgentTurn } from "./agent.js";
+import { agentSession, compactForReuse } from "./agent-session.js";
 import { architectureReason } from "./architect-reason.js";
 import {
   ARCHITECT_COMPACT_STEP,
   lastOwnerSession,
+  ownerCanReuse,
   planOwnerSelector,
-  resolveResumableSession,
 } from "./architect-session.js";
 import { runArchitectStage } from "./boundary-architect.js";
 import { boundaryPassPlan } from "./boundary-context.js";
@@ -31,11 +31,7 @@ import { infraCause } from "./cause.js";
 import { skipCodereview } from "./codereview-skip.js";
 import { reloadConfigsIfChanged } from "./config-reload.js";
 import { assessmentRelPath, contextDataRelPath } from "./context-pack.js";
-import {
-  compactSession,
-  resolveTurn,
-  type TurnTarget,
-} from "./flow-context.js";
+import { compactSession, resolveTurn } from "./flow-context.js";
 import { repairFields } from "./flow-context-targets.js";
 import { runBoundaryTurn } from "./integration-lock.js";
 import { hasStopFile } from "./launch-bounds.js";
@@ -49,6 +45,7 @@ import { aliasEffortLevels, pricedUsage } from "./pricing.js";
 import { scriptMeta } from "./record.js";
 import { recordReviewNotRun } from "./review-not-run.js";
 import { resolveRoleAlias } from "./role-alias.js";
+import { canReuseNextIteration } from "./session-policy.js";
 import { MAIN_ARCHITECT } from "./tasks.js";
 import type {
   ArchitectReason,
@@ -143,44 +140,6 @@ function customStepInfraBlocked(
   });
 }
 
-/** The architect's latest session, when the step continues it. */
-async function sharedSession(
-  context: ConsultContext,
-  step: ArchitectureFlowStep,
-): Promise<{
-  target: TurnTarget;
-  session?: SessionRef;
-  priorSessionDropped?: boolean;
-}> {
-  const { runtime } = context;
-  const select = planOwnerSelector(context.flow, MAIN_ARCHITECT);
-  const records = step.session ? await runtime.store.listRecords() : [];
-  const target = {
-    ...resolveTurn(
-      runtime,
-      step.prompt!,
-      resolveRoleAlias(step, runtime.configs.run.aliases)!,
-      undefined,
-      lastOwnerSession(records, select),
-    ),
-    ...repairFields(step),
-  };
-  const resolved = step.session
-    ? await resolveResumableSession(
-        runtime,
-        records,
-        select,
-        target,
-        `the ${step.id} step`,
-      )
-    : {};
-  return {
-    target,
-    ...(resolved.session ? { session: resolved.session } : {}),
-    ...(resolved.dropped !== undefined ? { priorSessionDropped: true } : {}),
-  };
-}
-
 /** The step's numbered findings, each tagged with the step that raised it. */
 function collectStepFindings(
   context: ConsultContext,
@@ -211,6 +170,13 @@ async function compactDeferredSharedSession(
 ): Promise<void> {
   if (!context.sharedArchitectSession || context.sharedSessionCompacted) return;
   const { runtime } = context;
+  if (
+    !canReuseNextIteration(runtime.configs.process, {
+      step: "architect",
+      iteration: context.iteration,
+    })
+  )
+    return;
   const session = lastOwnerSession(
     await runtime.store.listRecords(),
     planOwnerSelector(context.flow, MAIN_ARCHITECT),
@@ -243,6 +209,25 @@ async function compactDeferredSharedSession(
   );
 }
 
+/** A deferred shared session is compacted only when a later owner turn can reuse it. */
+function compactForCustomStep(
+  context: ConsultContext,
+  fresh: ArchitectureFlowStep,
+  launch: Parameters<typeof agentSession>[1],
+  compactsSharedSession: boolean,
+): boolean {
+  if (!fresh.session)
+    return canReuseNextIteration(context.runtime.configs.process, launch);
+  return (
+    compactsSharedSession &&
+    ownerCanReuse(
+      context.runtime,
+      { ...launch, step: "architect" },
+      context.flow,
+    )
+  );
+}
+
 /**
  * Runs one non-built-in step as an ordinary agent turn. A step sharing the
  * architect's session resumes it; the last such step compacts it, since the
@@ -261,9 +246,32 @@ async function runCustomStep(
   if (fresh.prompt === "codereview" && (await skipCodereview(context)))
     return undefined;
   const preparesPack = fresh.preparesPack === true;
-  const { target, session, priorSessionDropped } = await sharedSession(
+  const launch = {
+    step: fresh.id,
+    iteration: context.iteration,
+    reason: architectureReason(context),
+  };
+  const session = await agentSession(
+    runtime,
+    launch,
+    fresh.session ? await runtime.store.listRecords() : context.records,
+    (prior) => ({
+      ...resolveTurn(
+        runtime,
+        fresh.prompt!,
+        resolveRoleAlias(fresh, runtime.configs.run.aliases)!,
+        undefined,
+        prior,
+      ),
+      ...repairFields(fresh),
+    }),
+    fresh.session ? planOwnerSelector(context.flow, MAIN_ARCHITECT) : undefined,
+  );
+  const compact = compactForCustomStep(
     context,
     fresh,
+    launch,
+    compactsSharedSession,
   );
   const result = await runBoundaryTurn(
     runtime,
@@ -271,25 +279,14 @@ async function runCustomStep(
     () =>
       runWithOutageRetry(runtime, () =>
         runAgentTurn(runtime, {
-          target,
-          session,
-          ...(priorSessionDropped ? { priorSessionDropped: true } : {}),
-          ...(compactsSharedSession
-            ? {
-                settle: async (_record, _outcome, live) => {
-                  if (!live) return {};
-                  const compacted = await compactSession(runtime, live);
+          ...session,
+          settle: compact
+            ? (record, outcome, live) => {
+                if (compactsSharedSession && live && outcome?.status === "done")
                   context.sharedSessionCompacted = true;
-                  if (!compacted) return {};
-                  return {
-                    session: compacted.session,
-                    ...(compacted.usage
-                      ? { compactUsage: compacted.usage }
-                      : {}),
-                  };
-                },
+                return compactForReuse(runtime)(record, outcome, live);
               }
-            : {}),
+            : undefined,
           cwd: runtime.paths.goalCheckout,
           meta: {
             iteration: context.iteration,

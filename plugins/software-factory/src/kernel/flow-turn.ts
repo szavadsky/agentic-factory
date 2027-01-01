@@ -9,7 +9,15 @@ import type { SessionRef } from "../harness/types.js";
 import { runAgentTurn } from "./agent.js";
 import { makeCause } from "./cause.js";
 import { commitStep } from "./flow-commit.js";
-import { compactSession } from "./flow-context.js";
+import { compactSession, followUpAllowsReuse } from "./flow-context.js";
+import { dagUpstream } from "./dag.js";
+import { isStoppedTaskSettlerStep } from "./pending-signal.js";
+import {
+  agentSteps,
+  isAcceptanceStep,
+  isLastReviewCall,
+  launchCounts,
+} from "./review.js";
 import { parkTask, taskMeta, turnParkEvidence } from "./flow-meta.js";
 import {
   abortPendingMerges,
@@ -97,6 +105,39 @@ async function finishResolveMerge(run: StepRun) {
   return { ...settled, outside };
 }
 
+/** A change request replays earlier steps, or only its dependencies in a DAG. */
+function mayReuse(
+  run: StepRun,
+  outcome: NonNullable<StepRecord["outcome"]>,
+): boolean {
+  const { flow, step, state } = run;
+  if (
+    run.lastCall ||
+    (state.gateFix && state.gateLastCall) ||
+    !followUpAllowsReuse(step)
+  )
+    return false;
+  const decision = taskOutputKindForStep(step).decide(outcome);
+  if (!decision || decision.kind === "end") return false;
+  if (
+    isStoppedTaskSettlerStep(step) ||
+    decision.kind === "changes" ||
+    state.gateFix
+  )
+    return true;
+  const steps = agentSteps(flow);
+  const index = steps.findIndex((candidate) => candidate.id === step.id);
+  return steps.some(
+    (candidate, at) =>
+      isAcceptanceStep(candidate) &&
+      !isLastReviewCall(
+        candidate,
+        launchCounts(state.launches, candidate.id).changeRequests,
+      ) &&
+      (flow.dag ? dagUpstream(flow, candidate.id).has(step.id) : at > index),
+  );
+}
+
 /** The turn's commit, compacted where its session ends. */
 async function commitTurn(
   run: StepRun,
@@ -111,7 +152,7 @@ async function commitTurn(
     `factory: ${task.slug} ${step.id} r${state.round}`,
   );
   // An infra/refusal stop delivers no outcome; that session is not kept.
-  if (!outcome || !live) return settled;
+  if (!outcome || !live || !mayReuse(run, outcome)) return settled;
   const compacted = await compactSession(runtime, live, {
     review: step.review === true,
     round: state.round,
