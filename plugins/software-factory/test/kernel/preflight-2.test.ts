@@ -148,8 +148,8 @@ function registerPreFlightPart12(): void {
   it("refuses a model the harness does not list and a missing fallback", async () => {
     const f = await preflightFixture(
       RUN_HEAD_NO_HIGHEST.replace("model: pm", "model: ghost").replace(
-        "model: arch",
-        "model: arch, fallbacks: [{ model: gone/model }]",
+        "model: architect",
+        "model: architect, fallbacks: [{ model: gone/model }]",
       ),
     );
     try {
@@ -175,8 +175,8 @@ function registerPreFlightPart12(): void {
   it("warns about a fallback the harness does not list", async () => {
     const f = await preflightFixture(
       RUN_HEAD_NO_HIGHEST.replace(
-        "model: arch",
-        "model: arch, fallbacks: [{ model: gone/model }]",
+        "model: architect",
+        "model: architect, fallbacks: [{ model: gone/model }]",
       ),
     );
     try {
@@ -197,8 +197,8 @@ function registerPreFlightPart13(): void {
   it("validates a cross-harness fallback against its own harness", async () => {
     const f = await preflightFixture(
       RUN_HEAD_NO_HIGHEST.replace(
-        "implementer: { harness: fake, model: impl }",
-        "implementer: { harness: fake, model: impl, fallbacks: [{ harness: other, model: far }] }",
+        "implementer: { harness: fake, model: implementer }",
+        "implementer: { harness: fake, model: implementer, fallbacks: [{ harness: other, model: far }] }",
       ),
     );
     try {
@@ -229,7 +229,10 @@ function registerPreFlightPart13(): void {
 function registerPreFlightPart17(): void {
   it("refuses an unlisted level on a plain worker model", async () => {
     const f = await preflightFixture(
-      SPLIT_HARNESSES.replace("model: impl }", "model: impl, effort: ultra }"),
+      SPLIT_HARNESSES.replace(
+        "model: implementer }",
+        "model: implementer, effort: ultra }",
+      ),
     );
     try {
       const err = await preflightRefusal({
@@ -252,7 +255,10 @@ function registerPreFlightPart17(): void {
 function registerPreFlightPart18(): void {
   it("validates a literal level on a plain worker model through its probe", async () => {
     const f = await preflightFixture(
-      SPLIT_HARNESSES.replace("model: impl }", "model: impl, effort: max }"),
+      SPLIT_HARNESSES.replace(
+        "model: implementer }",
+        "model: implementer, effort: max }",
+      ),
     );
     try {
       const harnesses = splitHarnesses(f, WORKER_EFFORT);
@@ -264,7 +270,7 @@ function registerPreFlightPart18(): void {
         return probe(model);
       };
       await preflight({ ...f.input, harnesses });
-      expect(seen).toContain("impl");
+      expect(seen).toContain("implementer");
       expect(f.configs.run.aliases.implementer?.effort).toBe("max");
     } finally {
       f.repo.cleanup();
@@ -273,7 +279,10 @@ function registerPreFlightPart18(): void {
 
   it("accepts auto on a plain worker model when the probe reports it", async () => {
     const f = await preflightFixture(
-      SPLIT_HARNESSES.replace("model: impl }", "model: impl, effort: auto }"),
+      SPLIT_HARNESSES.replace(
+        "model: implementer }",
+        "model: implementer, effort: auto }",
+      ),
     );
     try {
       await preflight({
@@ -315,7 +324,7 @@ function registerPreFlightPart19(): void {
         id: "fake",
         probe: { effort: ["low", "high", "max"] },
         auth: (model) =>
-          model.id === "impl-b"
+          model.id === "implementer-b"
             ? { ok: false, details: "401 Unauthorized: invalid api key" }
             : { ok: true },
       });

@@ -93,6 +93,7 @@ flows:
         prompt: resolve
         role: steward
         alias: steward
+    stopped-task-settler: { alias: reviewer, changeRequests: 2 }
   # A spike delivers a report, not a merge: it runs on the researcher alias and
   # retries on other task models instead of the one that failed.
   spike:
@@ -122,6 +123,7 @@ flows:
         schema: implement
         alternates: [implementer, reviewer]
         unfinishedPrompt: unfinished-turn
+    stopped-task-settler: { alias: reviewer, changeRequests: 2 }
   # An analysis is a researcher turn then a review. It may finish with only its
   # report, and then never merges; if it committed, it merges like development.
   analysis:

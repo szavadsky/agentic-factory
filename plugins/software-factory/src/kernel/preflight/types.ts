@@ -152,6 +152,38 @@ export interface LegProbeResult {
   warnings: PreflightWarning[];
 }
 
+/** Where a process-config alias reference lives. */
+export type AliasReferenceKind =
+  | "boundary"
+  | "architecture-reviewer"
+  | "architecture-flow-step"
+  | "pm-step"
+  | "flow-step"
+  | "flow-step-alternates"
+  | "flow-step-escalation"
+  | "flow-step-follow-up"
+  | "flow-settler"
+  | "ingestion-step";
+
+/** One alias reference in the merged process config, with the site naming it. */
+export interface AliasReference {
+  /**
+   * The resolved run-config alias: a step's role when the run config defines
+   * it, else its declared default alias. Undefined when a role has neither a
+   * run entry nor a declared default, or a step names neither.
+   */
+  alias: string | undefined;
+  /** The role on a step-shaped entry, when it declares one. */
+  role?: string;
+  /** Human label of the step, flow or field that references the alias. */
+  ref: string;
+  kind: AliasReferenceKind;
+  /** The task flow owning a flow reference. */
+  flow?: string;
+  /** The boundary entry owning a boundary reference. */
+  boundaryStep?: string;
+}
+
 /** The active flow's static references, before model probes. */
 export interface EffectiveFlow {
   /** Refs needed by the active flow. */

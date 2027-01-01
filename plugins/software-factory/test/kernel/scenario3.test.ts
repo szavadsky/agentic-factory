@@ -5,6 +5,7 @@ import { FakeHarness, fakeTurnResult } from "../../src/harness/fake/index.js";
 import { derive } from "../../src/kernel/derive.js";
 import { createFolderStore } from "../../src/kernel/store.js";
 import type { State, StepRecord } from "../../src/kernel/types.js";
+import { generatedAliasLines } from "../helpers/run-aliases.js";
 import { createTmpRepo, type TmpRepo } from "../helpers/tmp-repo.js";
 import { expectLaunch, recordsDirForGoal } from "./e2e-helpers.js";
 
@@ -52,19 +53,7 @@ function setupRepo(): Scenario {
     ".factory/run.yaml",
     [
       "aliases:",
-      "  architect: { harness: fake, model: fake-architect }",
-      "  pm: { harness: fake, model: fake-pm }",
-      "  digest: { harness: fake, model: fake-digest }",
-      "  implementer: { harness: fake, model: fake-impl }",
-      "  implementer-b: { harness: fake, model: fake-impl-b }",
-      "  researcher: { harness: fake, model: fake-research }",
-      "  reviewer: { harness: fake, model: fake-review }",
-      "  qa: { harness: fake, model: fake-qa }",
-      "  steward: { harness: fake, model: fake-steward }",
-      "  plan-checker: { harness: fake, model: fake-check }",
-      "  intent: { harness: fake, model: fake-intent }",
-      "  plan-reviewer: { harness: fake, model: fake-plan-review }",
-      "  pack-preparer: { harness: fake, model: fake-pack-prep }",
+      ...generatedAliasLines(),
       "limits: { iterations: 1 }",
       `worktreeRoot: ../${base}-wt`,
       `sessions: { dir: ../${base}-sessions, keepRuns: 2, retention: short }`,

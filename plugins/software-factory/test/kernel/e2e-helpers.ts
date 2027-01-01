@@ -17,6 +17,7 @@ import { createFolderStore } from "../../src/kernel/store.js";
 import type { ArtifactStore, State } from "../../src/kernel/types.js";
 import { taskWorktreePath } from "../../src/kernel/worktree/names.js";
 import { testPriceSource } from "../helpers/price-source.js";
+import { requiredAliasNames, testProcess } from "../helpers/run-aliases.js";
 import { createTmpRepo, type TmpRepo } from "../helpers/tmp-repo.js";
 import { scriptKernelRoleFallbacks } from "./fake-defaults.js";
 import { whenTurn } from "./helpers.js";
@@ -39,22 +40,14 @@ export interface GoalOptions {
   onInfra?: "stop" | "wait-and-retry";
 }
 
+const generatedAliasLines = requiredAliasNames(testProcess()).map(
+  (name) => `  ${name}: { harness: fake, model: fake-${name} }`,
+);
+
 /** No steer debounce unless a test sets one: 0.1 ms rounds to 0. */
 export const DEFAULT_RUN_YAML = [
   "aliases:",
-  "  architect: { harness: fake, model: fake-architect }",
-  "  pm: { harness: fake, model: fake-pm }",
-  "  implementer: { harness: fake, model: fake-impl }",
-  "  implementer-b: { harness: fake, model: fake-impl-b }",
-  "  researcher: { harness: fake, model: fake-research }",
-  "  reviewer: { harness: fake, model: fake-review }",
-  "  qa: { harness: fake, model: fake-qa }",
-  "  steward: { harness: fake, model: fake-steward }",
-  "  plan-checker: { harness: fake, model: fake-check }",
-  "  intent: { harness: fake, model: fake-intent }",
-  "  plan-reviewer: { harness: fake, model: fake-plan-review }",
-  "  pack-preparer: { harness: fake, model: fake-pack-prep }",
-  "  digest: { harness: fake, model: fake-digest }",
+  ...generatedAliasLines,
   "semaphores:",
   "  - { name: overall, max: 1 }",
   "limits: { overallSemaphore: overall, iterations: 1, steerDebounceSeconds: 0.0001 }",

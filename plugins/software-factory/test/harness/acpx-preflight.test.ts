@@ -12,6 +12,7 @@ import { loadConfigs, resolveGoalPaths } from "../../src/kernel/config.js";
 import { type PreflightInput, preflight } from "../../src/kernel/preflight.js";
 import { createFolderStore } from "../../src/kernel/store.js";
 import { createTmpRepo } from "../helpers/tmp-repo.js";
+import { generatedAliasLines, testProcess } from "../helpers/run-aliases.js";
 import { createAcpxStub } from "./acpx-stub.js";
 import type { AcpxStub, AcpxStubModel } from "./acpx-stub-types.js";
 import { preflightRefusal } from "../kernel/preflight-helpers.js";
@@ -29,20 +30,24 @@ interface RunSpec {
 
 function runConfig(spec: RunSpec = {}): string {
   const pmModel = spec.pmModel ?? "model-a";
+  const aliasLines = generatedAliasLines(
+    testProcess(),
+    "fake-harness",
+    () => "model-a",
+  ).map((line) => {
+    if (line.trimStart().startsWith("architect:")) {
+      return "  architect: { harness: worker, model: arch, effort: high }";
+    }
+    if (line.trimStart().startsWith("pm:")) {
+      return `  pm: { harness: fake-harness, model: ${pmModel}${spec.pmEffort ? `, effort: ${spec.pmEffort}` : ""} }`;
+    }
+    if (line.trimStart().startsWith("reviewer:")) {
+      return `  reviewer: { harness: fake-harness, model: model-a${spec.reviewerEffort ? `, effort: ${spec.reviewerEffort}` : ""} }`;
+    }
+    return line;
+  });
   return `aliases:
-  architect: { harness: worker, model: arch, effort: high }
-  pm: { harness: fake-harness, model: ${pmModel}${spec.pmEffort ? `, effort: ${spec.pmEffort}` : ""} }
-  digest: { harness: fake-harness, model: model-a }
-  implementer: { harness: fake-harness, model: model-a }
-  implementer-b: { harness: fake-harness, model: model-a }
-  researcher: { harness: fake-harness, model: model-a }
-  reviewer: { harness: fake-harness, model: model-a${spec.reviewerEffort ? `, effort: ${spec.reviewerEffort}` : ""} }
-  qa: { harness: fake-harness, model: model-a }
-  steward: { harness: fake-harness, model: model-a }
-  plan-checker: { harness: fake-harness, model: model-a }
-  intent: { harness: fake-harness, model: model-a }
-  plan-reviewer: { harness: fake-harness, model: model-a }
-  pack-preparer: { harness: fake-harness, model: model-a }
+${aliasLines.join("\n")}
 harnesses:
   worker: { acpx: { agent: worker } }
   fake-harness:
@@ -265,20 +270,17 @@ function acpxLivePreFlightPart4() {
       models: LIVE_MODELS,
       effortConfigId: "effort",
     });
+    const aliasLines = generatedAliasLines(
+      testProcess(),
+      "fake-harness",
+      (name) => (name === "implementer-b" ? "model-b" : "model-a"),
+    ).map((line) =>
+      line.trimStart().startsWith("pm:")
+        ? "  pm: { harness: fake-harness, model: model-a, fallbacks: [{ model: model-b, effort: highest }] }"
+        : line,
+    );
     const text = `aliases:
-  architect: { harness: fake-harness, model: model-a }
-  pm: { harness: fake-harness, model: model-a, fallbacks: [{ model: model-b, effort: highest }] }
-  digest: { harness: fake-harness, model: model-a }
-  implementer: { harness: fake-harness, model: model-a }
-  implementer-b: { harness: fake-harness, model: model-b }
-  researcher: { harness: fake-harness, model: model-a }
-  reviewer: { harness: fake-harness, model: model-a }
-  qa: { harness: fake-harness, model: model-a }
-  steward: { harness: fake-harness, model: model-a }
-  plan-checker: { harness: fake-harness, model: model-a }
-  intent: { harness: fake-harness, model: model-a }
-  plan-reviewer: { harness: fake-harness, model: model-a }
-  pack-preparer: { harness: fake-harness, model: model-a }
+${aliasLines.join("\n")}
 harnesses:
   fake-harness:
     acpx:

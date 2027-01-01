@@ -176,6 +176,21 @@ describe("config reload per turn", () => {
           boundary: {
             architect: { alias: "steward" },
             pm: { alias: "researcher" },
+            front: { alias: "researcher" },
+            tester: { alias: "researcher" },
+          },
+          ingestion: [{ id: "branch" }, { id: "front" }],
+          architecture: {
+            flows: [
+              {
+                when: ["initial"],
+                steps: [
+                  { id: "architect" },
+                  { id: "planreview" },
+                  { id: "pm" },
+                ],
+              },
+            ],
           },
         }),
       );
@@ -289,7 +304,9 @@ describe("config reload per turn", () => {
       const harness = new FakeHarness({ id: "fake" });
       scriptWork(harness);
       const runtime = await makeRuntime(repo, goal, { fake: harness });
-      expect(runtime.configs.run.aliases.implementer?.model).toBe("fake-impl");
+      expect(runtime.configs.run.aliases.implementer?.model).toBe(
+        "fake-implementer",
+      );
       const first = task("a", { flow: "just-implement" });
       const second = task("b", { flow: "just-implement" });
       await writeTask(runtime, first);
@@ -299,7 +316,7 @@ describe("config reload per turn", () => {
       const before = (await runtime.store.listRecords()).filter(
         (record) => record.slug === "a" && record.step === "implement",
       );
-      expect(before.at(-1)?.model?.id).toBe("fake-impl");
+      expect(before.at(-1)?.model?.id).toBe("fake-implementer");
 
       repo.writeFile(
         ".factory/base-run.yaml",

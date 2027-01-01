@@ -8,6 +8,7 @@ import {
   fakeTurnResult,
 } from "../../src/harness/fake/index.js";
 import { contextPackRelPath } from "../../src/kernel/context-pack.js";
+import { generatedAliasLines } from "../helpers/run-aliases.js";
 import {
   cleanup,
   type E2EGoal,
@@ -60,19 +61,7 @@ async function runsTrivialTaskSImplementTurnFrontPart1() {
     runYaml: [
       "aliases:",
       "  front: { harness: fake, model: fake-front }",
-      "  architect: { harness: fake, model: fake-architect }",
-      "  pm: { harness: fake, model: fake-pm }",
-      "  implementer: { harness: fake, model: fake-impl }",
-      "  implementer-b: { harness: fake, model: fake-impl-b }",
-      "  researcher: { harness: fake, model: fake-research }",
-      "  reviewer: { harness: fake, model: fake-review }",
-      "  qa: { harness: fake, model: fake-qa }",
-      "  steward: { harness: fake, model: fake-steward }",
-      "  plan-checker: { harness: fake, model: fake-check }",
-      "  intent: { harness: fake, model: fake-intent }",
-      "  plan-reviewer: { harness: fake, model: fake-plan-review }",
-      "  pack-preparer: { harness: fake, model: fake-pack-prep }",
-      "  digest: { harness: fake, model: fake-digest }",
+      ...generatedAliasLines(),
       "limits: { iterations: 1 }",
       "",
     ].join("\n"),

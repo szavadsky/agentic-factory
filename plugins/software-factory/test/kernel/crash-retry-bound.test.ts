@@ -133,7 +133,8 @@ describe("outage wait-and-retry", () => {
       const harness = new FakeHarness({ id: "fake" });
       scriptWork(harness);
       const runtime = await makeRuntime(repo, goal, { fake: harness });
-      runtime.exhaustedPools.set("fake+fake-impl", {
+      const pool = `fake+${runtime.configs.run.aliases.implementer!.model}`;
+      runtime.exhaustedPools.set(pool, {
         resetAt: Date.now() + 3_600_000,
       });
       runtime.configs.run.onInfra = "wait-and-retry";

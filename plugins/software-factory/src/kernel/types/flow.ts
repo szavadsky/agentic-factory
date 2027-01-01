@@ -309,7 +309,10 @@ interface StepEscalation {
 interface StoppedTaskSettlerConfig {
   /** Change requests the settler turn may issue before its call is the last one. */
   changeRequests: number;
-  /** Own alias for the settler turn; absent borrows the review step's alias. */
+  /**
+   * Own alias for the settler turn; absent borrows the review step's alias,
+   * falling back to the first agent step's alias when there is no review step.
+   */
   alias?: string;
 }
 

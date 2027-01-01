@@ -372,10 +372,10 @@ function registerFactoryValidateCrossLayerAliases(): void {
         `aliases.architect: required by boundary step "architect" but missing`,
       );
       expect(result.err).toContain(file);
-      expect(result.warn).toContain(
+      expect(result.err).toContain(
         `aliases.implementer-b: required by flow "implement-review" step "implement" alternates but missing`,
       );
-      expect(result.warn).toContain(file);
+      expect(result.err).toContain(file);
     }),
   );
 }

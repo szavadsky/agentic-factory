@@ -25,7 +25,7 @@ const PROBE_TIMEOUT_MODEL = "fake-digest";
 const OFF_STEP_MODEL = "fake-tester-off";
 
 const RUN_WITHOUT_PACK_PREPARER = RUN_HEAD_NO_HIGHEST.replace(
-  "  pack-preparer: { harness: fake, model: pack-prep }\n",
+  "  pack-preparer: { harness: fake, model: pack-preparer }\n",
   "",
 );
 
@@ -306,7 +306,7 @@ describe("pre-flight warns instead of refusing", () => {
   it("launches with a warning for a missing pack-preparer alias when every architecture flow prepares its pack", async () => {
     const goal = makeGoal({
       runYaml: DEFAULT_RUN_YAML.replace(
-        "  pack-preparer: { harness: fake, model: fake-pack-prep }\n",
+        "  pack-preparer: { harness: fake, model: fake-pack-preparer }\n",
         "",
       ),
       processYaml: ARCHITECTURE_ALL_PACK_PREP,
@@ -416,7 +416,7 @@ describe("pre-flight warns instead of refusing", () => {
         id: "fake",
         probe: { effort: ["low", "high", "max"] },
         auth: (model) =>
-          model.id === "impl"
+          model.id === "implementer"
             ? {
                 ok: false,
                 details: "No active credential found",

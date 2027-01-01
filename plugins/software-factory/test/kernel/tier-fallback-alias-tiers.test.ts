@@ -10,6 +10,7 @@ import type { KernelRuntime } from "../../src/kernel/types.js";
 import type { TmpRepo } from "../helpers/tmp-repo.js";
 import { causeText, task } from "./helpers.js";
 import {
+  DEFAULT_ALIASES,
   cleanupFlowRepo,
   makeRuntime,
   setupFlowRepo,
@@ -174,12 +175,13 @@ function registerAliasFallbackTiersPart9(): void {
 function registerAliasFallbackTiersPart10(): void {
   it("defers a task whose alias has no live tier and names the cause", async () => {
     const resetAt = Date.now() + 60 * 60_000;
+    const pool = `fake+${DEFAULT_ALIASES.implementer!.model}`;
     await runDispatchScenario({
       repo: { onInfra: "stop" },
       tasks: [task("alpha", { scope: ["alpha-area"] })],
       script: () => {},
       prime: (runtime) => {
-        runtime.exhaustedPools.set("fake+fake-impl", { resetAt });
+        runtime.exhaustedPools.set(pool, { resetAt });
       },
       assert: ({ dispatch, harness }) => {
         expect(dispatch.reason).toBe("infra");
@@ -189,7 +191,7 @@ function registerAliasFallbackTiersPart10(): void {
           'alias "implementer" has no live tier',
         );
         expect(causeText(dispatch.cause)).toContain(
-          `fake+fake-impl resets at ${new Date(resetAt).toISOString()}`,
+          `${pool} resets at ${new Date(resetAt).toISOString()}`,
         );
         expect(harness.calls).toHaveLength(0);
       },

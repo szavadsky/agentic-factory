@@ -11,6 +11,7 @@ import { writePriceCache } from "../../src/kernel/openrouter.js";
 import { matchPrice, type PriceTable } from "../../src/kernel/pricing.js";
 import { createFolderStore } from "../../src/kernel/store.js";
 import { writeIterationSummary } from "../../src/kernel/summary.js";
+import { generatedAliasLines, testProcess } from "../helpers/run-aliases.js";
 import { makeTmp } from "../helpers/tmp.js";
 import { createTmpRepo } from "../helpers/tmp-repo.js";
 import { usage } from "../helpers/usage.js";
@@ -35,19 +36,9 @@ async function wiresPriceCacheIntoSummaryMetricsPart1(
     ".factory/run.yaml",
     [
       "aliases:",
-      "  architect: { harness: fake, model: paid/one }",
-      "  pm: { harness: fake, model: paid/one }",
-      "  digest: { harness: fake, model: paid/one }",
-      "  implementer: { harness: fake, model: paid/one }",
-      "  implementer-b: { harness: fake, model: paid/two }",
-      "  researcher: { harness: fake, model: paid/one }",
-      "  reviewer: { harness: fake, model: paid/one }",
-      "  qa: { harness: fake, model: paid/one }",
-      "  steward: { harness: fake, model: fake-steward }",
-      "  plan-checker: { harness: fake, model: fake-check }",
-      "  intent: { harness: fake, model: fake-intent }",
-      "  plan-reviewer: { harness: fake, model: fake-plan-review }",
-      "  pack-preparer: { harness: fake, model: fake-pack-prep }",
+      ...generatedAliasLines(testProcess(), "fake", (name) =>
+        name === "implementer-b" ? "paid/two" : "paid/one",
+      ),
       "limits: { iterations: 1 }",
       `worktreeRoot: ../${base}-wt`,
       `sessions: { dir: ../${base}-sessions, keepRuns: 2, retention: short }`,

@@ -10,22 +10,10 @@ import {
   RUN_HEAD_NO_HIGHEST,
 } from "./preflight-helpers.js";
 
-const RUN_HEAD_NO_HIGHEST_WITH_HIGHEST = `aliases:
-  architect: { harness: fake, model: arch, effort: highest }
-  pm: { harness: fake, model: pm }
-  digest: { harness: fake, model: digest }
-  implementer: { harness: fake, model: impl }
-  implementer-b: { harness: fake, model: impl-b }
-  researcher: { harness: fake, model: research }
-  reviewer: { harness: fake, model: rev }
-  qa: { harness: fake, model: qa }
-  steward: { harness: fake, model: steward }
-  plan-checker: { harness: fake, model: check }
-  intent: { harness: fake, model: intent }
-  plan-reviewer: { harness: fake, model: plan-review }
-  pack-preparer: { harness: fake, model: pack-prep }
-limits: { iterations: 1 }
-`;
+const RUN_HEAD_NO_HIGHEST_WITH_HIGHEST = RUN_HEAD_NO_HIGHEST.replace(
+  "model: architect, effort: max",
+  "model: architect, effort: highest",
+);
 
 function registerPreFlightPart1(): void {
   it("refuses an effort outside the probe's list", async () => {
@@ -154,8 +142,8 @@ function registerPreFlightPart2(): void {
 
   it("warns on a malformed shape on a needed alias's fallback harness", async () => {
     const runYaml = `${RUN_HEAD_NO_HIGHEST.replace(
-      "architect: { harness: fake, model: arch, effort: max }",
-      "architect: { harness: fake, model: arch, effort: max, fallbacks: [{ harness: worker, model: arch-alt }] }",
+      "architect: { harness: fake, model: architect, effort: max }",
+      "architect: { harness: fake, model: architect, effort: max, fallbacks: [{ harness: worker, model: architect-alt }] }",
     )}harnesses:
   worker:
     acpx: { agent: worker }
@@ -389,14 +377,15 @@ function registerPreFlightPart8(): void {
       f.configs.process.flows["implement-review"]!.steps[0]!.alternates = [
         "implementer-backup",
       ];
-      const result = await preflight(f.input);
-      expect(result.findingWarnings).toContainEqual({
+      const err = await preflightRefusal(f.input);
+      expect(err.findings).toContainEqual({
         file: path.join(f.repo.dir, ".factory/run.yaml"),
         key: "aliases.implementer-backup",
         message:
           'required by flow "implement-review" step "implement" alternates but missing',
-        scope: "warning",
+        scope: "blocking",
       });
+      expect(err.report).toContain("aliases.implementer-backup");
     } finally {
       f.repo.cleanup();
     }
@@ -410,14 +399,15 @@ function registerPreFlightPart8(): void {
         alias: "implementer-backup",
         keepSession: true,
       };
-      const result = await preflight(f.input);
-      expect(result.findingWarnings).toContainEqual({
+      const err = await preflightRefusal(f.input);
+      expect(err.findings).toContainEqual({
         file: path.join(f.repo.dir, ".factory/run.yaml"),
         key: "aliases.implementer-backup",
         message:
           'required by flow "implement-review" step "implement" follow-up but missing',
-        scope: "warning",
+        scope: "blocking",
       });
+      expect(err.report).toContain("aliases.implementer-backup");
     } finally {
       f.repo.cleanup();
     }
@@ -430,14 +420,15 @@ function registerPreFlightPart8(): void {
         afterLaunches: 2,
         alias: "reviewer-strong",
       };
-      const result = await preflight(f.input);
-      expect(result.findingWarnings).toContainEqual({
+      const err = await preflightRefusal(f.input);
+      expect(err.findings).toContainEqual({
         file: path.join(f.repo.dir, ".factory/run.yaml"),
         key: "aliases.reviewer-strong",
         message:
           'required by flow "implement-review" step "review" escalation but missing',
-        scope: "warning",
+        scope: "blocking",
       });
+      expect(err.report).toContain("aliases.reviewer-strong");
     } finally {
       f.repo.cleanup();
     }

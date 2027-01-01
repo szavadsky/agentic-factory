@@ -8,6 +8,7 @@ import {
 import type { GoalMetrics } from "../../src/kernel/metrics.js";
 import { whenTurn } from "./s2-helpers.js";
 import { outcome } from "./test-env.js";
+import { generatedAliasLines } from "../helpers/run-aliases.js";
 
 export const PLAN_1 = `# Milestone 1
 
@@ -139,19 +140,7 @@ export function runYaml(repoDir: string): string {
   const base = path.basename(repoDir);
   return [
     "aliases:",
-    "  architect: { harness: fake, model: fake-architect }",
-    "  pm: { harness: fake, model: fake-pm }",
-    "  implementer: { harness: fake, model: fake-impl }",
-    "  implementer-b: { harness: fake, model: fake-impl-b }",
-    "  researcher: { harness: fake, model: fake-research }",
-    "  reviewer: { harness: fake, model: fake-review }",
-    "  qa: { harness: fake, model: fake-qa }",
-    "  steward: { harness: fake, model: fake-steward }",
-    "  plan-checker: { harness: fake, model: fake-check }",
-    "  intent: { harness: fake, model: fake-intent }",
-    "  plan-reviewer: { harness: fake, model: fake-plan-review }",
-    "  pack-preparer: { harness: fake, model: fake-pack-prep }",
-    "  digest: { harness: fake, model: fake-digest }",
+    ...generatedAliasLines(),
     "limits: { iterations: 1 }",
     `worktreeRoot: ../${base}-wt`,
     `sessions: { dir: ../${base}-sessions, keepRuns: 2, retention: short }`,

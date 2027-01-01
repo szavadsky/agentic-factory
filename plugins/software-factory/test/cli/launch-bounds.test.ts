@@ -14,6 +14,7 @@ import {
   toLimits,
 } from "../../src/kernel/config.js";
 import { testPriceSource } from "../helpers/price-source.js";
+import { generatedAliasLines } from "../helpers/run-aliases.js";
 import { createTmpRepo, type TmpRepo } from "../helpers/tmp-repo.js";
 import { scriptKernelRoleFallbacks } from "../kernel/fake-defaults.js";
 import { PLAN_REVIEW_FLOW } from "../kernel/plan-review-fixtures.js";
@@ -33,21 +34,16 @@ function boundsRunYaml(
   const architectAlias = opts.architectSubscription
     ? "  architect: { harness: fake, model: fake-architect, subscription: pool }"
     : "  architect: { harness: fake, model: fake-architect }";
+  const aliasLines = generatedAliasLines().map((line) =>
+    line.startsWith("  architect:")
+      ? architectAlias
+      : line.startsWith("  implementer:")
+        ? "  implementer: { harness: fake, model: fake-implementer, subscription: pool }"
+        : line,
+  );
   return [
     "aliases:",
-    architectAlias,
-    "  pm: { harness: fake, model: fake-pm }",
-    "  digest: { harness: fake, model: fake-digest }",
-    "  implementer: { harness: fake, model: fake-impl, subscription: pool }",
-    "  implementer-b: { harness: fake, model: fake-impl-b }",
-    "  researcher: { harness: fake, model: fake-research }",
-    "  reviewer: { harness: fake, model: fake-review }",
-    "  qa: { harness: fake, model: fake-qa }",
-    "  steward: { harness: fake, model: fake-steward }",
-    "  plan-checker: { harness: fake, model: fake-check }",
-    "  intent: { harness: fake, model: fake-intent }",
-    "  plan-reviewer: { harness: fake, model: fake-plan-review }",
-    "  pack-preparer: { harness: fake, model: fake-pack-prep }",
+    ...aliasLines,
     "semaphores:",
     "  - { name: overall, max: 1 }",
     "  - { name: pool, max: 1 }",

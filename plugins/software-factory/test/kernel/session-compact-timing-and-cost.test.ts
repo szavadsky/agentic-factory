@@ -169,13 +169,13 @@ async function compactsResumedSessionAtEndRecordsPart1(
 
 async function compactsResumedSessionAtEndRecordsPart2(
   PRICES: {
-    "fake-impl": {
+    "fake-implementer": {
       input: number;
       cachedInput: number;
       output: number;
       reasoning: number;
     };
-    "fake-review": {
+    "fake-reviewer": {
       input: number;
       cachedInput: number;
       output: number;
@@ -431,8 +431,8 @@ function registerReviewSessionResumePart4(): void {
 
 describe("compaction timing and cost", () => {
   const PRICES = {
-    "fake-impl": { input: 1, cachedInput: 0.5, output: 2, reasoning: 2 },
-    "fake-review": { input: 1, cachedInput: 0.5, output: 2, reasoning: 2 },
+    "fake-implementer": { input: 1, cachedInput: 0.5, output: 2, reasoning: 2 },
+    "fake-reviewer": { input: 1, cachedInput: 0.5, output: 2, reasoning: 2 },
   };
 
   it("compacts the resumed session at its end, records the cost, and the fix resumes fewer input tokens", async () => {

@@ -3,8 +3,8 @@ import path from "node:path";
 import { dispatch } from "../../src/cli/dispatch.js";
 import { hostOs } from "../../src/core/os/index.js";
 import { stampScratchOwner } from "../../src/core/scratch-owner.js";
-import { BOUNDARY_STEPS } from "../../src/kernel/types.js";
 import { captureConsole } from "./console-capture.js";
+import { repoProcess, requiredAliasNames, testProcess } from "./run-aliases.js";
 import { disposeTree, tmpBase } from "./tmp.js";
 
 export function taskFile(slug: string, deps: string[]): string {
@@ -67,27 +67,15 @@ export function priorTaskChange(
 
 /**
  * The minimal run config that satisfies `process.yaml`'s defaults: every
- * boundary alias, reviewer and flow alias, no subscription pool needed. The
- * fixture names `process.execPath`, an executable that exists on every
- * host, so pre-flight does not depend on an installed dispatcher (CI runners have
- * none).
+ * alias derived from the merged process config, no subscription pool
+ * needed. The fixture names `process.execPath`, an executable that exists
+ * on every host, so pre-flight does not depend on an installed dispatcher
+ * (CI runners have none).
  */
-export function validRunConfig(): string {
-  const names = new Set<string>([
-    ...BOUNDARY_STEPS,
-    "plan-reviewer",
-    "pack-preparer",
-    "pre-architect-review",
-    "plan-checker",
-    "implementer",
-    "implementer-b",
-    "researcher",
-    "reviewer",
-    "codereviewer",
-    "qa",
-    "steward",
-    "assess",
-  ]);
+export function validRunConfig(root?: string): string {
+  const names = requiredAliasNames(
+    root === undefined ? repoProcess() : testProcess(root),
+  );
   const lines = [...names].map(
     (name) => `  ${name}: { harness: worker, model: ${name}-model }`,
   );

@@ -214,7 +214,7 @@ function registerChangesContinues(): void {
           "write task.txt with the done-when evidence",
         );
         // No reviewer session exists on this flow: a fresh reviewer-alias turn.
-        expect(settlerCalls(harness)[0]!.model.id).toBe("fake-review");
+        expect(settlerCalls(harness)[0]!.model.id).toBe("fake-reviewer");
         expect(state.tasks.task!.status).toBe("merged");
       },
     });

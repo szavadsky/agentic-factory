@@ -256,7 +256,7 @@ function runsConfigOnlyStepOnRole(): void {
       const preassess = harness.calls.find(
         (call) => fakeTurnIdentity(call).step === "preassess",
       );
-      expect(preassess?.model.id).toBe("fake-review");
+      expect(preassess?.model.id).toBe("fake-reviewer");
     } finally {
       cleanupFlowRepo(repo);
     }

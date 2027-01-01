@@ -349,7 +349,7 @@ describe("boundary context pack", () => {
 });
 
 /** The default implementer pool, preset as latched in the aging fixture. */
-const IMPL_POOL = "fake+fake-impl";
+const IMPL_POOL = "fake+fake-implementer";
 
 describe("boundary ready aging", () => {
   it("names a ready spike held by its own steer at the next boundary", async () => {

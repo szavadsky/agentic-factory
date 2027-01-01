@@ -9,6 +9,7 @@ import type { FakeTurnContext } from "../../src/harness/fake/index.js";
 import { FakeHarness, fakeTurnResult } from "../../src/harness/fake/index.js";
 import type { TurnRequest } from "../../src/harness/types.js";
 import { createDrainController } from "../../src/kernel/signals.js";
+import { generatedAliasLines } from "../helpers/run-aliases.js";
 import { createTmpRepo, type TmpRepo } from "../helpers/tmp-repo.js";
 import { workCalls } from "./fake-defaults.js";
 
@@ -29,19 +30,7 @@ function setupRepo(): { repo: TmpRepo; goalDir: string; taskDir: string } {
     ".factory/run.yaml",
     [
       "aliases:",
-      "  architect: { harness: fake, model: fake-architect }",
-      "  pm: { harness: fake, model: fake-pm }",
-      "  digest: { harness: fake, model: fake-digest }",
-      "  implementer: { harness: fake, model: fake-impl }",
-      "  implementer-b: { harness: fake, model: fake-impl-b }",
-      "  researcher: { harness: fake, model: fake-research }",
-      "  reviewer: { harness: fake, model: fake-review }",
-      "  qa: { harness: fake, model: fake-qa }",
-      "  steward: { harness: fake, model: fake-steward }",
-      "  plan-checker: { harness: fake, model: fake-check }",
-      "  intent: { harness: fake, model: fake-intent }",
-      "  plan-reviewer: { harness: fake, model: fake-plan-review }",
-      "  pack-preparer: { harness: fake, model: fake-pack-prep }",
+      ...generatedAliasLines(),
       "limits: { iterations: 1 }",
       `worktreeRoot: ../${base}-wt`,
       `sessions: { dir: ../${base}-sessions, keepRuns: 2, retention: short }`,

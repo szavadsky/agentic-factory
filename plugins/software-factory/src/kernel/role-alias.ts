@@ -20,3 +20,25 @@ export function resolveRoleAlias(
   if (step.role && step.role in aliases) return step.role;
   return step.alias;
 }
+
+/**
+ * Like {@link resolveRoleAlias}, but throws a clear error when the step
+ * resolves to no alias — i.e. it names neither a role nor a default alias,
+ * or only a role that run.yaml does not define.
+ */
+export function requireRoleAlias(
+  step: RoleAliasRef,
+  aliases: Record<string, unknown>,
+): string {
+  const resolved = resolveRoleAlias(step, aliases);
+  if (resolved === undefined) {
+    throw new Error(
+      step.role
+        ? `No alias resolved for step: role ${JSON.stringify(step.role ?? null)} ` +
+            `is not defined in run.yaml aliases and no default alias ` +
+            `(${JSON.stringify(step.alias ?? null)}) is declared.`
+        : "No alias resolved for step: step declares no alias or defined role.",
+    );
+  }
+  return resolved;
+}

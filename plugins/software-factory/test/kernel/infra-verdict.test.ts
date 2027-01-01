@@ -264,7 +264,7 @@ function testFreshWhenUnrecorded() {
         );
         expect(infraCalls).toHaveLength(1);
         expect(infraCalls[0]!.session).toBeUndefined();
-        expect(infraCalls[0]!.model.id).toBe("fake-review");
+        expect(infraCalls[0]!.model.id).toBe("fake-reviewer");
         const freshAsk = freshAsks[0]!;
         expect(freshAsk).toContain("Custom infra for");
         expect(freshAsk).toContain("(timed out, again when run alone");

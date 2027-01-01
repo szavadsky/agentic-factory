@@ -64,8 +64,15 @@ function infraTurnTarget(
     (entry) => entry.id === "infra",
   );
   const prompt = step?.prompt ?? "infra";
-  const alias =
-    resolveRoleAlias(step ?? {}, runtime.configs.run.aliases) ?? "pm";
+  const alias = resolveRoleAlias(
+    step ?? runtime.configs.process.boundary.pm,
+    runtime.configs.run.aliases,
+  );
+  if (alias === undefined) {
+    throw new Error(
+      "infra turn has no role alias: configure the infra step or boundary.pm",
+    );
+  }
   return {
     ...resolveTurn(runtime, prompt, alias, undefined, session),
     deliverable: step?.deliverable ?? "gate commands and incident verdict",

@@ -22,6 +22,7 @@ import { outputKindForName } from "../../src/kernel/output-kind.js";
 import { packPreparerOutcomeSchema } from "../../src/kernel/pack-prep-outcome.js";
 import { type PreflightInput, preflight } from "../../src/kernel/preflight.js";
 import { outcomeSchema } from "../../src/kernel/types.js";
+import { generatedAliasLines } from "../helpers/run-aliases.js";
 import { makeTmp } from "../helpers/tmp.js";
 import { writeFile } from "../helpers/validate.js";
 import { preflightFixture } from "./preflight-helpers.js";
@@ -410,22 +411,7 @@ describe("per-role outcome schemas", () => {
 });
 
 describe("per-role outcome schema preflight warnings", () => {
-  const PREFLIGHT_ALIASES = [
-    "aliases:",
-    "  architect: { harness: fake, model: arch }",
-    "  pm: { harness: fake, model: pm }",
-    "  digest: { harness: fake, model: digest }",
-    "  implementer: { harness: fake, model: impl }",
-    "  implementer-b: { harness: fake, model: impl-b }",
-    "  researcher: { harness: fake, model: research }",
-    "  reviewer: { harness: fake, model: rev }",
-    "  qa: { harness: fake, model: qa }",
-    "  steward: { harness: fake, model: steward }",
-    "  plan-checker: { harness: fake, model: check }",
-    "  intent: { harness: fake, model: intent }",
-    "  plan-reviewer: { harness: fake, model: plan-review }",
-    "  pack-preparer: { harness: fake, model: pack-prep }",
-  ].join("\n");
+  const PREFLIGHT_ALIASES = ["aliases:", ...generatedAliasLines()].join("\n");
 
   it("warns on an unknown step.schema in preflight", async () => {
     const f = await preflightFixture(

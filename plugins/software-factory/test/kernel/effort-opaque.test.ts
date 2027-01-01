@@ -12,6 +12,7 @@ import {
 import { runGoal } from "../../src/kernel/launch.js";
 import { createFolderStore } from "../../src/kernel/store.js";
 import { createTmpRepo, type TmpRepo } from "../helpers/tmp-repo.js";
+import { generatedAliasLines, testProcess } from "../helpers/run-aliases.js";
 import { preflightRefusal } from "./preflight-helpers.js";
 
 interface Fixture {
@@ -58,20 +59,29 @@ class ProbingFakeHarness extends FakeHarness {
 
 /** Every alias on the probing fake; architect and implementer are the caller's. */
 function runConfig(architect: string, implementer: string): string {
+  const generated = generatedAliasLines(testProcess(), "fake", () => NO_EFFORT);
+  const implementerIndex = generated.findIndex((line) =>
+    line.startsWith("  implementer:"),
+  );
+  const before =
+    implementerIndex === -1
+      ? []
+      : generated
+          .slice(0, implementerIndex)
+          .filter((line) => !line.startsWith("  architect:"));
+  const after =
+    implementerIndex === -1
+      ? generated.filter(
+          (line) =>
+            !line.startsWith("  architect:") &&
+            !line.startsWith("  implementer:"),
+        )
+      : generated.slice(implementerIndex + 1);
   return `aliases:
 ${architect}
-  pm: { harness: fake, model: ${NO_EFFORT} }
-  digest: { harness: fake, model: ${NO_EFFORT} }
+${before.join("\n")}
 ${implementer}
-  implementer-b: { harness: fake, model: ${NO_EFFORT} }
-  researcher: { harness: fake, model: ${NO_EFFORT} }
-  reviewer: { harness: fake, model: ${NO_EFFORT} }
-  qa: { harness: fake, model: ${NO_EFFORT} }
-  steward: { harness: fake, model: ${NO_EFFORT} }
-  plan-checker: { harness: fake, model: ${NO_EFFORT} }
-  intent: { harness: fake, model: ${NO_EFFORT} }
-  plan-reviewer: { harness: fake, model: ${NO_EFFORT} }
-  pack-preparer: { harness: fake, model: ${NO_EFFORT} }
+${after.join("\n")}
 worktreeRoot: WORKTREE_ROOT
 sessions: { dir: SESSIONS_DIR, retention: short }
 limits: { iterations: 1 }

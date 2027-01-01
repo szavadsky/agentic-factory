@@ -20,24 +20,29 @@ export function isSyncRefusedEvidence(evidence: string | undefined): boolean {
 /**
  * The stopped-task settler turn is not a configured flow step: a signal raises
  * it, so an explicit `stopped-task-settler.alias` names the settler alias with
- * no borrowed role. Otherwise it reuses the reviewer's prompt role and alias
- * without entering any step sequence. Its verdict makes it a verdict step,
- * never a productive one.
+ * no borrowed role. Otherwise it reuses the review step's prompt role and
+ * alias, or, when the flow has no review step, the first configured agent
+ * step's role and alias, without entering any step sequence. Its verdict
+ * makes it a verdict step, never a productive one.
  */
 export function stoppedTaskSettlerStep(flow: FlowDefinition): FlowStep {
-  const review = flow.steps.find((step) => step.review === true);
+  const configured = (step: FlowStep): boolean =>
+    step.role !== undefined || step.alias !== undefined;
+  const fallback =
+    flow.steps.find((step) => step.review === true && configured(step)) ??
+    flow.steps.find(configured);
   const settlerAlias = flow["stopped-task-settler"]?.alias;
+  const alias = settlerAlias ?? fallback?.alias;
   return {
     id: STOPPED_TASK_SETTLER_STEP,
     prompt: "stopped-task-settler",
     // A configured settler alias resolves the turn directly; otherwise borrow
-    // the reviewer's role so the same choke point (`stepTurn`) resolves it,
-    // with the reviewer's default alias as the fallback.
-    ...(settlerAlias === undefined && review?.role !== undefined
-      ? { role: review.role }
+    // the fallback step's role so the same choke point (`stepTurn`) resolves
+    // it, with the fallback step's alias as the fallback.
+    ...(settlerAlias === undefined && fallback?.role !== undefined
+      ? { role: fallback.role }
       : {}),
-    alias:
-      settlerAlias === undefined ? (review?.alias ?? "reviewer") : settlerAlias,
+    ...(alias !== undefined ? { alias } : {}),
     review: true,
     deliverable: "verdict",
     changeRequests: stoppedTaskSettlerBound(flow),

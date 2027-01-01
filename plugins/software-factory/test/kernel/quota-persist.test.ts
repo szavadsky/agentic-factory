@@ -16,6 +16,7 @@ import {
   quotaProbesPath,
   takePoolCall,
 } from "../../src/kernel/quota-pools.js";
+import { generatedAliasLines } from "../helpers/run-aliases.js";
 import { tempPoolPaths } from "../helpers/tmp.js";
 import {
   cleanup,
@@ -439,19 +440,11 @@ function registerExhaustedPoolPersistencePart3(): void {
     const goal = makeGoal({
       runYaml: [
         "aliases:",
-        "  architect: { harness: fake, model: fake-architect }",
-        "  pm: { harness: fake, model: fake-pm }",
-        "  digest: { harness: fake, model: fake-digest }",
-        "  implementer: { harness: fake, model: fake-impl, fallbacks: [{ model: fake-impl-2 }] }",
-        "  implementer-b: { harness: fake, model: fake-impl-b }",
-        "  researcher: { harness: fake, model: fake-research }",
-        "  reviewer: { harness: fake, model: fake-review }",
-        "  qa: { harness: fake, model: fake-qa }",
-        "  steward: { harness: fake, model: fake-steward }",
-        "  plan-checker: { harness: fake, model: fake-check }",
-        "  intent: { harness: fake, model: fake-intent }",
-        "  plan-reviewer: { harness: fake, model: fake-plan-review }",
-        "  pack-preparer: { harness: fake, model: fake-pack-prep }",
+        ...generatedAliasLines().map((line) =>
+          line.startsWith("  implementer:")
+            ? "  implementer: { harness: fake, model: fake-impl, fallbacks: [{ model: fake-impl-2 }] }"
+            : line,
+        ),
         "limits: { iterations: 1 }",
         "quota: { resetMinutes: 45 }",
         "",

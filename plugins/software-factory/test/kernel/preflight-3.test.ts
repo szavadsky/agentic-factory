@@ -19,7 +19,7 @@ function registerPreFlightPart19(): void {
     const f = await preflightFixture(SPLIT_HARNESSES);
     try {
       const harnesses = splitHarnesses(f, WORKER_EFFORT);
-      harnesses.set("worker", rejectModels("worker", ["impl"]));
+      harnesses.set("worker", rejectModels("worker", ["implementer"]));
       const err = await preflightRefusal({
         ...f.input,
         harnesses,
@@ -28,7 +28,7 @@ function registerPreFlightPart19(): void {
         expect.objectContaining({
           key: "aliases.implementer.model",
           message:
-            'model "impl" is not listed by harness "worker"; available models: none',
+            'model "implementer" is not listed by harness "worker"; available models: none',
         }),
       );
     } finally {
@@ -56,8 +56,8 @@ function registerPreFlightPart23(): void {
   it("refuses a fallback on an unregistered harness", async () => {
     const f = await preflightFixture(
       RUN_HEAD_NO_HIGHEST.replace(
-        "implementer: { harness: fake, model: impl }",
-        "implementer: { harness: fake, model: impl, fallbacks: [{ harness: ghost, model: far }] }",
+        "implementer: { harness: fake, model: implementer }",
+        "implementer: { harness: fake, model: implementer, fallbacks: [{ harness: ghost, model: far }] }",
       ),
     );
     try {
@@ -109,8 +109,8 @@ function registerPreFlightPart25(): void {
   it("validates each fallback effort against its own harness probe, never the alias's", async () => {
     const f = await preflightFixture(
       RUN_HEAD_NO_HIGHEST.replace(
-        "implementer: { harness: fake, model: impl }",
-        "implementer: { harness: fake, model: impl, effort: max, fallbacks: [{ harness: other, model: far, effort: high }, { harness: other, model: near }] }",
+        "implementer: { harness: fake, model: implementer }",
+        "implementer: { harness: fake, model: implementer, effort: max, fallbacks: [{ harness: other, model: far, effort: high }, { harness: other, model: near }] }",
       ),
     );
     try {
@@ -137,8 +137,8 @@ function registerPreFlightPart26(): void {
   it("refuses a configured effort when the harness cannot probe one", async () => {
     const f = await preflightFixture(
       RUN_HEAD_NO_HIGHEST.replace(
-        "implementer: { harness: fake, model: impl }",
-        "implementer: { harness: plain, model: impl, effort: high }",
+        "implementer: { harness: fake, model: implementer }",
+        "implementer: { harness: plain, model: implementer, effort: high }",
       ),
     );
     try {
@@ -149,7 +149,7 @@ function registerPreFlightPart26(): void {
         expect.objectContaining({
           key: "aliases.implementer.effort",
           message:
-            'effort "high" cannot be validated: harness "plain" does not report an effort surface for model "impl"',
+            'effort "high" cannot be validated: harness "plain" does not report an effort surface for model "implementer"',
           scope: "warning",
         }),
       );

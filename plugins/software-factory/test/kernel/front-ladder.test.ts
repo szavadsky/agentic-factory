@@ -119,7 +119,7 @@ function registerFrontLadderPart4(): void {
       );
       // A task-class goal keeps the implementer alias; its review stays the reviewer's.
       expect(implement?.alias).toBe("implementer");
-      expect(implement?.model?.id).toBe("fake-impl");
+      expect(implement?.model?.id).toBe("fake-implementer");
       expect(review?.alias).toBe("reviewer");
       expect(
         records.some(

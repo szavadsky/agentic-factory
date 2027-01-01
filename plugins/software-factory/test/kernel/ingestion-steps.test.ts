@@ -127,6 +127,7 @@ describe("ingestion step schema", () => {
       ingestionStepSchema.safeParse({
         id: "requirements",
         prompt: "front",
+        alias: "pm",
         when: "trivial",
       }).success,
     ).toBe(true);
@@ -134,9 +135,18 @@ describe("ingestion step schema", () => {
       ingestionStepSchema.safeParse({
         id: "requirements",
         prompt: "front",
+        alias: "pm",
         when: ["trivial", "bigger"],
       }).success,
     ).toBe(true);
+  });
+
+  it("rejects an unknown step with a prompt but no alias or role", () => {
+    const result = ingestionStepSchema.safeParse({
+      id: "requirements",
+      prompt: "front",
+    });
+    expect(result.success).toBe(false);
   });
 
   it("rejects a prompt or gate on a built-in step", () => {
@@ -151,14 +161,14 @@ describe("ingestion step schema", () => {
   it("rejects a when clause ahead of the classifier", () => {
     const gated = [
       { id: "branch" },
-      { id: "requirements", prompt: "front", when: ["bigger"] },
+      { id: "requirements", prompt: "front", alias: "pm", when: ["bigger"] },
       { id: "front" },
     ];
     expect(ingestionSchema.safeParse(gated).success).toBe(false);
     expect(
       ingestionSchema.safeParse([
         { id: "branch" },
-        { id: "requirements", prompt: "front" },
+        { id: "requirements", prompt: "front", alias: "pm" },
         { id: "front" },
       ]).success,
     ).toBe(true);
@@ -207,7 +217,7 @@ function registersConfiguredStep(): void {
       const call = harness.calls.find(
         (candidate) => fakeTurnIdentity(candidate).step === "requirements",
       );
-      expect(call?.model.id).toBe("fake-review");
+      expect(call?.model.id).toBe("fake-reviewer");
     } finally {
       cleanupFlowRepo(repo);
     }
