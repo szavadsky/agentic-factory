@@ -140,7 +140,7 @@ describe("raw-run lease invariants", () => {
       heartbeatTtlMs: false,
     });
     for (const suffix of ["", "-wal", "-shm"]) {
-      removeFileSync(`${dbPath}${suffix}`);
+      removeFileSync(`${dbPath}${suffix}`, 60);
     }
     const replacement = await acquireLease(request, {
       dbPath,

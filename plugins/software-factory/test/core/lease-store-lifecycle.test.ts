@@ -57,7 +57,7 @@ function initGitRepo(dir: string): void {
 afterEach(() => {
   while (tempDirs.length > 0) {
     const dir = tempDirs.pop()!;
-    removeTreeSync(dir);
+    removeTreeSync(dir, 60);
   }
 });
 
