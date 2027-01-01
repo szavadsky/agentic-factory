@@ -51,6 +51,8 @@ export class AcpxHarness implements Harness {
   private readonly compactCommand: string;
   private readonly compactVerdict: CompactionVerdictPatterns | undefined;
   private readonly aliases = new Map<string, Promise<AliasResolution>>();
+  // Direct probe/auth callers share one session per model.
+  private readonly probes = new Map<string, Promise<ProbeAnswers>>();
 
   constructor(opts: AcpxHarnessOptions) {
     this.id = opts.id;
@@ -129,16 +131,31 @@ export class AcpxHarness implements Harness {
     };
   }
 
+  /** One shared probe session per model for direct probe/auth callers. */
+  private cachedProbe(model: ModelRef): Promise<ProbeAnswers> {
+    let pending = this.probes.get(model.id);
+    if (!pending) {
+      pending = this.probeLeg(model);
+      this.probes.set(model.id, pending);
+      pending.catch(() => this.probes.delete(model.id));
+    }
+    return pending;
+  }
+
   async probe(model: ModelRef): Promise<ModelProbe> {
-    const answers = await this.probeLeg(model);
+    const answers = await this.cachedProbe(model);
     if (!answers.model.ok) throw new Error(answers.model.error);
     return answers.model.value;
   }
 
   /** Probes whether the model is selectable; makes no live model call. */
   async auth(model: ModelRef): Promise<AuthProbe> {
-    const answers = await this.probeLeg(model);
-    if (!answers.auth.ok) throw new Error(answers.auth.error);
+    const answers = await this.cachedProbe(model);
+    if (!answers.auth.ok) {
+      this.probes.delete(model.id);
+      throw new Error(answers.auth.error);
+    }
+    if (!answers.auth.value.ok) this.probes.delete(model.id);
     return answers.auth.value;
   }
 

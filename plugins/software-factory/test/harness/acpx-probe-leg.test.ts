@@ -52,6 +52,27 @@ describe("acpx merged leg probe", () => {
     }
   });
 
+  it("shares one direct session across probe and auth on failure", async () => {
+    const stub = createAcpxStub({
+      models: [{ id: "model-a", effort: [] }],
+      sessionsNewError:
+        "missing credential for agent fake-harness: no credential configured",
+    });
+    try {
+      const harness = harnessFor(stub);
+      await expect(harness.probe({ id: "model-a" })).rejects.toThrow(
+        "missing credential",
+      );
+      await expect(harness.auth({ id: "model-a" })).resolves.toMatchObject({
+        ok: false,
+        fault: "config",
+      });
+      expect(sessionCalls(stub, "new")).toHaveLength(1);
+    } finally {
+      stub.cleanup();
+    }
+  });
+
   it("answers an unlisted model and its transient auth rejection from one session", async () => {
     const stub = createAcpxStub({
       models: [{ id: "model-a", effort: [] }],
