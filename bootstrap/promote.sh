@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Promote one commit of the factory to the pinned build that launches execute from.
+# Promote one commit of the factory to a pinned recovery build.
 # Gate = every declared gate (typecheck, the no-model suite, format, lint, schema-validation),
 # run on a clean export of that commit, never on a working tree.
 # The gate result is written to <pin>/gate.yaml; only an all-pass pin becomes `current`.
