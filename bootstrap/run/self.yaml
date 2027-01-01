@@ -77,21 +77,24 @@ aliases:
 
   implementer:
     harness: omp
-    model: anthropic/claude-sonnet-5-6
-    effort: high
-    subscription: claude
+    model: "@task"
+    effort: max
+    subscription: opencode-go
+    #model: anthropic/claude-sonnet-5-6
+    #effort: high
+    #subscription: claude
     #harness: agy
     #model: gemini-helium
     #subscription: agy
-    fallbacks:
-      #      - harness: omp
-      #        model: anthropic/claude-sonnet-5-6
-      #        effort: high
-      #        subscription: claude
-      - harness: omp
-        model: "@task"
-        effort: max
-        subscription: opencode-go
+    #fallbacks:
+    #  - harness: omp
+    #    model: anthropic/claude-sonnet-5-6
+    #    effort: high
+    #    subscription: claude
+    #  - harness: omp
+    #    model: "@task"
+    #    effort: max
+    #    subscription: opencode-go
 
   implementer-b: { alias: ember-omp }
   researcher: { alias: ember-omp }
