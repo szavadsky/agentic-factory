@@ -6,6 +6,7 @@ import type { CicdRepairFailure } from "./cicd-repair-types.js";
 import {
   confirmedAdjudicationIdentities,
   confirmedAdjudications,
+  isWrongRuleDisposition,
   parseGateAdjudications,
 } from "./gate-adjudication.js";
 import type { GateFailureIdentity } from "./gate-identity-ledger-types.js";
@@ -37,18 +38,26 @@ function adjudicationTask(
   confirmed: readonly GateAdjudication[],
 ) {
   const first = confirmed[0]!;
-  const adjudications = confirmed.map((adjudication) => {
-    const label = adjudication.test
+  const namedFor = (adjudication: GateAdjudication): string => {
+    const repo = adjudication.repo ? `${adjudication.repo}/` : "";
+    const gate = adjudication.test
       ? `${adjudication.gate}/${adjudication.test}`
       : adjudication.gate;
+    return `${repo}${gate}`;
+  };
+  const adjudications = confirmed.map((adjudication) => {
+    const label = namedFor(adjudication);
     return `${label}: ${adjudication.disposition} — ${adjudication.evidence}`;
   });
   const adjudicationRecord = adjudicationRecordDir(runtime, rec);
-  const named = first.test ? `${first.gate}/${first.test}` : first.gate;
+  const named = namedFor(first);
+  const wrongRuleNote = isWrongRuleDisposition(first.disposition)
+    ? "; narrow the rule"
+    : "";
   return {
     kind:
       first.disposition === "flaky" ? ("flaky" as const) : ("failing" as const),
-    cause: `${named}: ${first.disposition} — ${first.evidence} (confirmed by ${rec.step} on ${slug})`,
+    cause: `${named}: ${first.disposition} — ${first.evidence}${wrongRuleNote} (confirmed by ${rec.step} on ${slug})`,
     tests: [
       ...new Set(
         confirmed.flatMap((adjudication) =>
@@ -56,6 +65,7 @@ function adjudicationTask(
         ),
       ),
     ],
+    ...(first.repo ? { repo: first.repo } : {}),
     evidence: {
       adjudications,
       ...(adjudicationRecord !== undefined ? { adjudicationRecord } : {}),
@@ -70,21 +80,30 @@ function adjudicationRepairFailures(
   const failures: CicdRepairFailure[] = [];
   const seen = new Set<string>();
   const add = (failure: CicdRepairFailure): void => {
-    const key = `${failure.gate}\u0000${failure.test ?? ""}\u0000${failure.fingerprint ?? ""}`;
+    const key = `${failure.repo ?? ""}\u0000${failure.gate}\u0000${failure.test ?? ""}\u0000${failure.fingerprint ?? ""}`;
     if (seen.has(key)) return;
     seen.add(key);
     failures.push(failure);
   };
   for (const adjudication of confirmed) {
     if (adjudication.test !== undefined) {
-      add({ gate: adjudication.gate, test: adjudication.test });
+      add({
+        ...(adjudication.repo ? { repo: adjudication.repo } : {}),
+        gate: adjudication.gate,
+        test: adjudication.test,
+      });
     }
     const found = identities.get(adjudication) ?? [];
     for (const identity of found) {
-      add({ gate: identity.gate, fingerprint: identity.fingerprint });
+      add({
+        ...(identity.repo ? { repo: identity.repo } : {}),
+        gate: identity.gate,
+        fingerprint: identity.fingerprint,
+      });
     }
     if (adjudication.test === undefined && found.length === 0) {
       add({
+        ...(adjudication.repo ? { repo: adjudication.repo } : {}),
         gate: adjudication.gate,
         fingerprint: UNIDENTIFIED_GATE_FAILURE,
       });

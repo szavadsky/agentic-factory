@@ -344,7 +344,11 @@ async function runTester(
               identities: [identity],
               owner: {
                 kind: "concern" as const,
-                id: gateConcernIdentity(gateName, identity.fingerprint),
+                id: gateConcernIdentity(
+                  gateName,
+                  identity.fingerprint,
+                  identity.repo,
+                ),
               },
             }))
           : [];

@@ -7,6 +7,7 @@
     "types": ["bun"]
   },
   "include": [
+    "scripts/spdx-expression-parse.d.ts",
     "src/dashboard/web/**/*.tsx",
     "src/dashboard/search.ts",
     "src/dashboard/view-types.ts",

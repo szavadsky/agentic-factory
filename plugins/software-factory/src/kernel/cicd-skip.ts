@@ -42,35 +42,47 @@ async function writeSkips(
 }
 
 /**
- * Records one skip; a test already listed keeps its first cause and owner,
- * unless `isOwnerClosed` says that owner is closed — then the new entry
- * re-owns the test and the closed owner's copy is dropped.
+ * Records one skip; a test already listed for the same repo keeps its first
+ * cause and owner, unless `isOwnerClosed` says that owner is closed — then
+ * the new entry re-owns the test and the closed owner's copy is dropped.
  */
 export async function addSkip(
   store: ArtifactStore,
   entry: CicdSkipEntry,
   opts?: { isOwnerClosed?: (ownerSlug: string) => boolean },
 ): Promise<void> {
+  const skipKey = (repo: string | undefined, test: string) =>
+    `${repo ?? ""}\u0000${test}`;
   let entries = readSkips(store.goalDir);
   let reclaimed = false;
   const isOwnerClosed = opts?.isOwnerClosed;
   if (isOwnerClosed) {
-    const wanted = new Set(entry.tests);
+    const wanted = new Set(
+      entry.tests.map((test) => skipKey(entry.repo, test)),
+    );
     const kept: CicdSkipEntry[] = [];
     for (const existing of entries) {
       if (!isOwnerClosed(existing.repairSlug)) {
         kept.push(existing);
         continue;
       }
-      const remaining = existing.tests.filter((test) => !wanted.has(test));
+      const remaining = existing.tests.filter(
+        (test) => !wanted.has(skipKey(existing.repo, test)),
+      );
       if (remaining.length !== existing.tests.length) reclaimed = true;
       if (remaining.length > 0) kept.push({ ...existing, tests: remaining });
       else reclaimed = true;
     }
     entries = kept;
   }
-  const listed = new Set(entries.flatMap((existing) => existing.tests));
-  const tests = entry.tests.filter((test) => !listed.has(test));
+  const listed = new Set(
+    entries.flatMap((existing) =>
+      existing.tests.map((test) => skipKey(existing.repo, test)),
+    ),
+  );
+  const tests = entry.tests.filter(
+    (test) => !listed.has(skipKey(entry.repo, test)),
+  );
   if (tests.length === 0) {
     if (reclaimed) await writeSkips(store, entries);
     return;

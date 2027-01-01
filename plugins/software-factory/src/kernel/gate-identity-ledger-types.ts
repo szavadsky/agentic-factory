@@ -36,6 +36,7 @@ const gateLedgerStateSchema = z.enum(["open", "resolved"]);
 const gateLedgerEntrySchema = z.object({
   gate: z.string().min(1),
   fingerprint: z.string().min(1),
+  repo: z.string().optional(),
   state: gateLedgerStateSchema,
   owner: gateLedgerOwnerSchema.optional(),
   /** True when derived from unstructured output/message rather than a stable rule or testId. */
@@ -73,6 +74,7 @@ export type GateIdentityLedger = z.infer<typeof gateIdentityLedgerSchema>;
 export interface GateFailureIdentity {
   gate: string;
   fingerprint: string;
+  repo?: string;
   unstructured: boolean;
   label?: string;
 }

@@ -187,8 +187,9 @@ function cutRedEvidence(records: readonly StepRecord[]): CutRedEvidence {
         incompleteGates.add(c.name);
         continue;
       }
-      for (const id of ledgerCheckIdentities(c))
-        keys.add(ledgerEntryKey(id.gate, id.fingerprint));
+      const repo = c.repo ?? r.repo;
+      for (const id of ledgerCheckIdentities(c, { repo }))
+        keys.add(ledgerEntryKey(id.gate, id.fingerprint, id.repo ?? repo));
     }
   return { keys, incompleteGates };
 }
@@ -348,7 +349,7 @@ function resolveBaselineOwner(
   index: ReconcileIndex,
 ): { open: boolean; owner?: GateLedgerOwner } {
   const cutStillRed = index.cutRedKeys.has(
-    ledgerEntryKey(entry.gate, entry.fingerprint),
+    ledgerEntryKey(entry.gate, entry.fingerprint, entry.repo),
   );
   // An incomplete cut check cannot prove the entry fixed either: its hidden
   // identity may still be red.
@@ -361,27 +362,39 @@ function resolveBaselineOwner(
     cutStillRed || cutUnproven ? keepOpen() : { open: false };
   const base = index.baseState;
   if (!base) return maybeOpen();
-  const reds = base.checks.filter(
-    (check) =>
-      check.name === entry.gate &&
-      (isCleanupUnresolved(check) ||
-        (!check.ok && !isInfraCheck(check) && !isAdvisoryCheck(check))),
+  const repoStates = base.repos?.length
+    ? base.repos.filter((r) => !entry.repo || r.repo === entry.repo)
+    : [{ repo: entry.repo ?? "", checks: base.checks }];
+  const reds = repoStates.flatMap((state) =>
+    state.checks
+      .filter(
+        (check) =>
+          check.name === entry.gate &&
+          (isCleanupUnresolved(check) ||
+            (!check.ok && !isInfraCheck(check) && !isAdvisoryCheck(check))),
+      )
+      .map((check) => ({
+        check,
+        repo: check.repo ?? state.repo ?? undefined,
+      })),
   );
   if (reds.length === 0) return maybeOpen();
   // A partial base identity cannot prove this fingerprint fixed: keep the
   // entry open until a complete run adjudicates it.
   if (
     reds.some(
-      (check) =>
+      ({ check }) =>
         isIncompleteGateEvidence(check) ||
         isStaleGateCheck(check) ||
         isCleanupUnresolved(check),
     )
   )
     return keepOpen();
-  const stillRed = reds.some((check) =>
-    ledgerCheckIdentities(check).some(
-      (id) => id.fingerprint === entry.fingerprint,
+  const stillRed = reds.some(({ check, repo }) =>
+    ledgerCheckIdentities(check, { repo }).some(
+      (id) =>
+        id.fingerprint === entry.fingerprint &&
+        (id.repo ?? repo ?? "") === (entry.repo ?? ""),
     ),
   );
   return stillRed ? keepOpen() : maybeOpen();

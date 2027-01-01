@@ -22,8 +22,9 @@ import {
   runGateCommand,
 } from "./gate-command.js";
 import {
+  hasLedgerPreexistingKey,
+  hasPreexistingKey,
   isKnownRed,
-  ledgerPreexistingKey,
 } from "./gate-identity-ledger-identities.js";
 import { gateLeaseRequest, gateLimitSnapshot } from "./gate-lease-request.js";
 import { GateLeaseWaitError } from "./gate-lease-wait-error.js";
@@ -443,18 +444,28 @@ export function newGateFailures(
     if (isCleanupUnresolved(check) || isIncompleteGateEvidence(check)) {
       return true;
     }
+    const repo = check.repo;
     const identities = gateFailureIdentities(check);
     // A silent red gate offers only its name, exactly as before signature
     // matching: there is no evidence that this run's failure is a new one.
     const rawUnmatched =
       identities.size === 0
-        ? !preexisting.has(
+        ? !hasPreexistingKey(
+            preexisting,
             gateSignatureKey(check.name, UNIDENTIFIED_GATE_FAILURE),
+            repo,
           )
-        : [...identities].some((identity) => !preexisting.has(identity));
+        : [...identities].some(
+            (identity) => !hasPreexistingKey(preexisting, identity, repo),
+          );
     if (!rawUnmatched) return false;
     return !isKnownRed(check, (id) =>
-      preexisting.has(ledgerPreexistingKey(id.gate, id.fingerprint)),
+      hasLedgerPreexistingKey(
+        preexisting,
+        id.gate,
+        id.fingerprint,
+        id.repo ?? repo,
+      ),
     );
   });
 }

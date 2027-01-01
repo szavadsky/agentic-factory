@@ -1,9 +1,10 @@
 import type { CheckResult } from "../core/checks/types.js";
 import {
-  consoleOutputIdentity,
   isFlakyQuarantineEntry,
   ledgerCheckIdentities,
+  ledgerEntriesFor,
   ledgerEntryKey,
+  openConsoleOutput,
   openUnstructuredForGate,
 } from "./gate-identity-ledger-identities.js";
 import {
@@ -71,10 +72,14 @@ function shouldSuppressEntry(
 
 function touchSeenEntry(
   map: Map<string, GateLedgerEntry>,
-  identity: GateFailureIdentity,
+  identity: Pick<GateFailureIdentity, "gate" | "fingerprint" | "repo">,
   now: string,
 ): void {
-  const key = ledgerEntryKey(identity.gate, identity.fingerprint);
+  const key = ledgerEntryKey(
+    identity.gate,
+    identity.fingerprint,
+    identity.repo,
+  );
   const existing = map.get(key);
   if (!existing) return;
   map.set(key, {
@@ -84,11 +89,49 @@ function touchSeenEntry(
   });
 }
 
+function resolveGateEntry(
+  map: Map<string, GateLedgerEntry>,
+  key: string,
+  entry: GateLedgerEntry,
+  gate: string,
+  opts: {
+    now: string;
+    repo?: string;
+    seq?: number;
+    keepFingerprints?: ReadonlySet<string>;
+    ownerKinds?: ReadonlySet<GateLedgerOwner["kind"]>;
+    byPass?: boolean;
+  },
+): boolean {
+  if (entry.gate !== gate) return false;
+  if (opts.repo !== undefined && (entry.repo ?? "") !== opts.repo) return false;
+  if (opts.byPass && entry.state === "resolved" && !entry.resolvedByPass) {
+    map.set(key, { ...entry, resolvedByPass: true });
+    return true;
+  }
+  if (entry.state !== "open" || isFlakyQuarantineEntry(entry)) return false;
+  if (opts.keepFingerprints?.has(entry.fingerprint)) return false;
+  if (
+    opts.ownerKinds &&
+    (!entry.owner || !opts.ownerKinds.has(entry.owner.kind))
+  )
+    return false;
+  map.set(key, {
+    ...entry,
+    state: "resolved",
+    resolvedAt: opts.now,
+    ...(opts.byPass ? { resolvedByPass: true } : {}),
+    ...(opts.seq !== undefined ? { resolvedSeq: opts.seq } : {}),
+  });
+  return true;
+}
+
 function resolveGateEntries(
   map: Map<string, GateLedgerEntry>,
   gate: string,
   opts: {
     now: string;
+    repo?: string;
     seq?: number;
     keepFingerprints?: ReadonlySet<string>;
     ownerKinds?: ReadonlySet<GateLedgerOwner["kind"]>;
@@ -97,52 +140,21 @@ function resolveGateEntries(
 ): boolean {
   let changed = false;
   for (const [key, entry] of map) {
-    if (entry.gate !== gate) continue;
-    if (opts.byPass && entry.state === "resolved" && !entry.resolvedByPass) {
-      map.set(key, { ...entry, resolvedByPass: true });
-      changed = true;
-      continue;
-    }
-    if (entry.state !== "open") continue;
-    if (isFlakyQuarantineEntry(entry)) continue;
-    if (opts.keepFingerprints?.has(entry.fingerprint)) continue;
-    if (
-      opts.ownerKinds &&
-      (!entry.owner || !opts.ownerKinds.has(entry.owner.kind))
-    ) {
-      continue;
-    }
-    map.set(key, {
-      ...entry,
-      state: "resolved",
-      resolvedAt: opts.now,
-      ...(opts.byPass ? { resolvedByPass: true } : {}),
-      ...(opts.seq !== undefined ? { resolvedSeq: opts.seq } : {}),
-    });
-    changed = true;
+    if (resolveGateEntry(map, key, entry, gate, opts)) changed = true;
   }
   return changed;
-}
-
-/** The quarantined whole console output a red repeats, if its entry is open. */
-function openConsoleOutput(
-  map: ReadonlyMap<string, GateLedgerEntry>,
-  check: CheckResult,
-): GateFailureIdentity | undefined {
-  const output = consoleOutputIdentity(ledgerCheckIdentities(check));
-  if (!output) return undefined;
-  const entry = map.get(ledgerEntryKey(output.gate, output.fingerprint));
-  return entry?.state === "open" ? output : undefined;
 }
 
 function processTesterCheck(
   map: Map<string, GateLedgerEntry>,
   check: CheckResult,
-  opts: { now: string; seq?: number; iteration?: number },
+  opts: { now: string; seq?: number; iteration?: number; repo?: string },
 ): { fresh: GateFailureIdentity[]; mutated: boolean } {
+  const repo = opts.repo ?? check.repo;
   if (check.ok) {
     const mutated = resolveGateEntries(map, check.name, {
       now: opts.now,
+      repo,
       seq: opts.seq,
       byPass: true,
     });
@@ -152,9 +164,11 @@ function processTesterCheck(
   // ledger untouched so a later run adjudicates it fresh.
   if (isIncompleteGateEvidence(check)) return { fresh: [], mutated: false };
   const identities = ledgerCheckIdentities(check, {
+    repo,
     openUnstructuredFingerprints: openUnstructuredForGate(
       map.values(),
       check.name,
+      { repo },
     ),
   });
   const failingFingerprints = new Set(
@@ -162,21 +176,28 @@ function processTesterCheck(
   );
   let mutated = resolveGateEntries(map, check.name, {
     now: opts.now,
+    repo,
     seq: opts.seq,
     keepFingerprints: failingFingerprints,
   });
-  const quarantined = openConsoleOutput(map, check);
+  const quarantined = openConsoleOutput(map, check, repo);
   if (quarantined) {
     touchSeenEntry(map, quarantined, opts.now);
     return { fresh: [], mutated: true };
   }
   const fresh: GateFailureIdentity[] = [];
   for (const identity of identities) {
-    const existing = map.get(
-      ledgerEntryKey(identity.gate, identity.fingerprint),
+    const matching = ledgerEntriesFor(
+      map,
+      identity.gate,
+      identity.fingerprint,
+      identity.repo,
     );
-    if (shouldSuppressEntry(existing, opts.iteration)) {
-      touchSeenEntry(map, identity, opts.now);
+    const suppressed = matching.filter((entry) =>
+      shouldSuppressEntry(entry, opts.iteration),
+    );
+    if (suppressed.length > 0) {
+      for (const entry of suppressed) touchSeenEntry(map, entry, opts.now);
       mutated = true;
       continue;
     }
@@ -200,6 +221,7 @@ export async function evaluateTesterChecks(
     seq?: number;
     now?: string;
     gateCatalog?: DevCicdGateCatalog;
+    repo?: string;
   } = {},
 ): Promise<Map<string, GateFailureIdentity[]>> {
   return withGateLedgerLock(store.goalDir, async () => {
@@ -226,6 +248,7 @@ export async function evaluateTesterChecks(
         now,
         seq: opts.seq,
         iteration: opts.iteration,
+        repo: opts.repo,
       });
       if (res.mutated) mutated = true;
       if (res.fresh.length > 0) toRoute.set(check.name, res.fresh);
@@ -277,23 +300,28 @@ function processGoalCheck(
     seq?: number;
     now: string;
     ownerKinds?: ReadonlySet<GateLedgerOwner["kind"]>;
+    repo?: string;
   },
 ): boolean {
+  const repo = opts.repo ?? check.repo;
   if (check.ok) {
     return resolveGateEntries(map, check.name, {
       now: opts.now,
       seq: opts.seq,
       ownerKinds: opts.ownerKinds,
       byPass: true,
+      repo,
     });
   }
   // An incomplete identity cannot prove a failure new or resolved: leave the
   // ledger untouched so a later run adjudicates it fresh.
   if (isIncompleteGateEvidence(check)) return false;
   const identities = ledgerCheckIdentities(check, {
+    repo,
     openUnstructuredFingerprints: openUnstructuredForGate(
       map.values(),
       check.name,
+      { repo },
     ),
   });
   const failingFingerprints = new Set(
@@ -304,11 +332,12 @@ function processGoalCheck(
     seq: opts.seq,
     keepFingerprints: failingFingerprints,
     ownerKinds: opts.ownerKinds,
+    repo,
   });
   if (
     opts.source === "baseline" &&
     opts.ownerId &&
-    !openConsoleOutput(map, check)
+    !openConsoleOutput(map, check, repo)
   ) {
     for (const identity of identities) {
       upsertRoutedEntry(
@@ -337,6 +366,7 @@ export async function recordGoalGateRun(
     seq?: number;
     now?: string;
     gateCatalog?: DevCicdGateCatalog;
+    repo?: string;
   },
 ): Promise<void> {
   await withGateLedgerLock(store.goalDir, async () => {
@@ -375,7 +405,10 @@ export async function recordGoalGateRun(
 /** Resolves specific `(gate, fingerprint)` identities in the persistent ledger. */
 export async function resolveGateLedgerIdentities(
   store: ArtifactStore,
-  identities: readonly Pick<GateFailureIdentity, "gate" | "fingerprint">[],
+  identities: readonly Pick<
+    GateFailureIdentity,
+    "gate" | "fingerprint" | "repo"
+  >[],
   opts: { seq?: number; now?: string } = {},
 ): Promise<void> {
   if (identities.length === 0) return;
@@ -385,7 +418,7 @@ export async function resolveGateLedgerIdentities(
     const map = entryMap(current);
     let changed = false;
     for (const id of identities) {
-      const key = ledgerEntryKey(id.gate, id.fingerprint);
+      const key = ledgerEntryKey(id.gate, id.fingerprint, id.repo);
       const existing = map.get(key);
       if (!existing || existing.state === "resolved") continue;
       if (isFlakyQuarantineEntry(existing)) continue;
@@ -434,7 +467,7 @@ export async function filterNewOrRegressedIdentities(
 
     for (const identity of identities) {
       const existing = map.get(
-        ledgerEntryKey(identity.gate, identity.fingerprint),
+        ledgerEntryKey(identity.gate, identity.fingerprint, identity.repo),
       );
       if (existing && shouldSuppressEntry(existing, opts.iteration)) {
         touchSeenEntry(map, identity, now);

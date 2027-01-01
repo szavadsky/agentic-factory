@@ -20,6 +20,7 @@ import type {
   ArtifactStore,
   CoalescedCicdConcern,
   FlowDefinition,
+  GateAdjudication,
   GoalStatus,
   ReportTask,
   State,
@@ -38,6 +39,22 @@ export interface StatusCost {
   /** OpenRouter list-price equivalent; null when no model is priced. */
   listCostUsd: number | null;
   unpricedTurns: number;
+}
+
+/** One recorded gate judgement: the failure, who judged it, and the reason. */
+export interface StatusGateAdjudication {
+  slug?: string;
+  gate: string;
+  test?: string;
+  repo?: string;
+  disposition: GateAdjudication["disposition"];
+  evidence: string;
+  failure: string;
+  reason: string;
+  /** The step that recorded the judgement. */
+  judge: string;
+  seq: number;
+  record: string;
 }
 
 export interface StatusWork {
@@ -113,6 +130,8 @@ export interface StatusDocument {
   packBytes?: number;
   /** Open concerns: what the dashboard's default view lists. */
   openConcerns: StatusOpenConcern[];
+  /** Recorded gate judgements, each naming the failure, judge and reason. */
+  gateAdjudications?: StatusGateAdjudication[];
   /** Repeats coalesced to owned CI/CD incidents: source and disposition stay visible. */
   cicdCoalesced?: CoalescedCicdConcern[];
   /** Every steer the mailbox or a route record names. */

@@ -57,17 +57,70 @@ function hasMeaningfulText(text: string): boolean {
   return /[a-z0-9]/i.test(text);
 }
 
-/** Pre-existing set key for a ledger entry `(gate, fingerprint)`. */
+/** Pre-existing set key for a ledger entry `(gate, fingerprint)`, scoped to `repo`. */
 export function ledgerPreexistingKey(
   gate: string,
   fingerprint: string,
+  repo = "",
 ): string {
-  return `${LEDGER_PREEXISTING_PREFIX}${gate}\u0000${fingerprint}`;
+  const scope = repo ? `${repo}\u0000` : "";
+  return `${LEDGER_PREEXISTING_PREFIX}${scope}${gate}\u0000${fingerprint}`;
 }
 
-/** Composite map key for `(gate, fingerprint)` within the ledger. */
-export function ledgerEntryKey(gate: string, fingerprint: string): string {
-  return `${gate}\u0000${fingerprint}`;
+/**
+ * Composite map key for `(gate, fingerprint)` within the ledger, scoped to `repo`.
+ */
+export function ledgerEntryKey(
+  gate: string,
+  fingerprint: string,
+  repo = "",
+): string {
+  return repo
+    ? `${repo}\u0000${gate}\u0000${fingerprint}`
+    : `${gate}\u0000${fingerprint}`;
+}
+
+export function repoScopedKey(key: string, repo?: string): string {
+  return repo ? `${repo}\u0000${key}` : key;
+}
+
+export function hasPreexistingKey(
+  preexisting: ReadonlySet<string>,
+  key: string,
+  repo?: string,
+): boolean {
+  const exact = repoScopedKey(key, repo);
+  if (preexisting.has(exact)) return true;
+  for (const candidate of preexisting) {
+    if (
+      repo === undefined &&
+      !candidate.startsWith(LEDGER_PREEXISTING_PREFIX) &&
+      candidate.endsWith(`\u0000${key}`)
+    ) {
+      return true;
+    }
+  }
+  return false;
+}
+
+export function hasLedgerPreexistingKey(
+  preexisting: ReadonlySet<string>,
+  gate: string,
+  fingerprint: string,
+  repo?: string,
+): boolean {
+  const exact = ledgerPreexistingKey(gate, fingerprint, repo ?? "");
+  if (preexisting.has(exact)) return true;
+  for (const candidate of preexisting) {
+    if (
+      repo === undefined &&
+      candidate.startsWith(LEDGER_PREEXISTING_PREFIX) &&
+      candidate.endsWith(`\u0000${gate}\u0000${fingerprint}`)
+    ) {
+      return true;
+    }
+  }
+  return false;
 }
 
 /**
@@ -78,11 +131,12 @@ export function ledgerEntryKey(gate: string, fingerprint: string): string {
 export function openUnstructuredForGate(
   entries: Iterable<GateLedgerEntry>,
   gate: string,
-  opts: { outputs?: boolean } = {},
+  opts: { outputs?: boolean; repo?: string } = {},
 ): Set<string> {
   const out = new Set<string>();
   for (const entry of entries) {
     if (entry.gate !== gate || !entry.unstructured) continue;
+    if (opts.repo !== undefined && (entry.repo ?? "") !== opts.repo) continue;
     if (isOutputIdentity(entry) !== (opts.outputs ?? false)) continue;
     if (entry.state === "open" || !entry.resolvedByPass) {
       out.add(entry.fingerprint);
@@ -165,7 +219,7 @@ function deduplicateIdentities(
   const seen = new Set<string>();
   const out: GateFailureIdentity[] = [];
   for (const item of items) {
-    const key = ledgerEntryKey(item.gate, item.fingerprint);
+    const key = ledgerEntryKey(item.gate, item.fingerprint, item.repo);
     if (seen.has(key)) continue;
     seen.add(key);
     out.push(item);
@@ -173,15 +227,34 @@ function deduplicateIdentities(
   return out;
 }
 
+export function stampRepo(
+  identities: readonly GateFailureIdentity[],
+  repo: string | undefined,
+): GateFailureIdentity[] {
+  return repo ? identities.map((item) => ({ ...item, repo })) : [...identities];
+}
+
+export function ledgerCheckIdentities(
+  check: CheckResult,
+  opts: {
+    openUnstructuredFingerprints?: ReadonlySet<string>;
+    repo?: string;
+  } = {},
+): GateFailureIdentity[] {
+  const repo = opts.repo ?? check.repo;
+  return stampRepo(rawLedgerCheckIdentities(check, opts), repo);
+}
+
 /**
  * Extracts stable `(gate, fingerprint)` failure identities from a failing
  * `CheckResult`. Timestamp-only or per-run-volatile unstructured outputs fall
  * back to `UNIDENTIFIED_GATE_FAILURE`.
  */
-export function ledgerCheckIdentities(
+function rawLedgerCheckIdentities(
   check: CheckResult,
   opts: {
     openUnstructuredFingerprints?: ReadonlySet<string>;
+    repo?: string;
   } = {},
 ): GateFailureIdentity[] {
   const gate = check.name;
@@ -260,6 +333,7 @@ export function applyVolatileFallback(
     return {
       gate,
       fingerprint: UNIDENTIFIED_GATE_FAILURE,
+      ...(item.repo ? { repo: item.repo } : {}),
       unstructured: true,
       label: UNIDENTIFIED_GATE_FAILURE,
     };
@@ -303,9 +377,42 @@ export function consoleOutputIdentity(
   return {
     gate: last.gate,
     fingerprint: gateSignatureKey(last.gate, `${OUTPUT_SIGNATURE}${hash}`),
+    ...(last.repo ? { repo: last.repo } : {}),
     unstructured: true,
     label: `${items.length} output lines, last ${last.label}`,
   };
+}
+
+export function ledgerEntriesFor(
+  map: ReadonlyMap<string, GateLedgerEntry>,
+  gate: string,
+  fingerprint: string,
+  repo?: string,
+): GateLedgerEntry[] {
+  if (repo !== undefined) {
+    const entry = map.get(ledgerEntryKey(gate, fingerprint, repo));
+    return entry ? [entry] : [];
+  }
+  return [...map.values()].filter(
+    (entry) => entry.gate === gate && entry.fingerprint === fingerprint,
+  );
+}
+
+export function openConsoleOutput(
+  map: ReadonlyMap<string, GateLedgerEntry>,
+  check: CheckResult,
+  repo?: string,
+): GateFailureIdentity | undefined {
+  const output = consoleOutputIdentity(ledgerCheckIdentities(check, { repo }));
+  if (!output) return undefined;
+  const entry = ledgerEntriesFor(
+    map,
+    output.gate,
+    output.fingerprint,
+    output.repo,
+  ).find((candidate) => candidate.state === "open");
+  if (!entry) return undefined;
+  return entry.repo ? { ...output, repo: entry.repo } : output;
 }
 
 /**
@@ -322,8 +429,8 @@ export function collapseConsoleLines(
     const output = consoleOutputIdentity(items);
     const routed = items.every(
       (item) =>
-        ledger.get(ledgerEntryKey(item.gate, item.fingerprint))?.state ===
-        "open",
+        ledger.get(ledgerEntryKey(item.gate, item.fingerprint, item.repo))
+          ?.state === "open",
     );
     return output && !routed ? [output] : items;
   });

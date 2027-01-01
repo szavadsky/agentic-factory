@@ -116,11 +116,14 @@ function renderBody(
 function failureKeys(failures: readonly CicdRepairFailure[]): string[] {
   const keys = new Set<string>();
   for (const failure of failures) {
+    const repoPrefix = `${failure.repo ? `${failure.repo}\u0000` : ""}`;
     if (failure.test !== undefined && failure.test.length > 0) {
-      keys.add(`${failure.gate}\u0000test\u0000${failure.test}`);
+      keys.add(`${repoPrefix}${failure.gate}\u0000test\u0000${failure.test}`);
     }
     if (failure.fingerprint !== undefined && failure.fingerprint.length > 0) {
-      keys.add(`${failure.gate}\u0000fingerprint\u0000${failure.fingerprint}`);
+      keys.add(
+        `${repoPrefix}${failure.gate}\u0000fingerprint\u0000${failure.fingerprint}`,
+      );
     }
   }
   return [...keys];
@@ -243,6 +246,7 @@ async function recordSkips(
       cause: request.cause,
       concernSeq: request.concernSeq,
       repairSlug: slug,
+      ...(request.repo ? { repo: request.repo } : {}),
     },
     {
       isOwnerClosed: (owner) => {

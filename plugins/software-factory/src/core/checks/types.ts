@@ -10,6 +10,8 @@ export interface CheckResult {
   summary: string;
   output: string;
   fingerprint: string;
+  /** Repository this check's failures belong to; absent for a combined tree or one-repo project. */
+  repo?: string;
   /**
    * Stamp of who owns the failure, written when the checks record closes. A
    * green check, an infra red (never a verdict on the tree) and a record
