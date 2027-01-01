@@ -102,7 +102,7 @@ aliases:
 
   deliveryreviewer: { alias: omp-only-astra-with-opus-fallback }
 
-  plan-reviewer: { alias: deepseek-omp }
+  plan-reviewer: { alias: astra-with-opus-fallback }
 
   steward: { alias: ember-free }
 
