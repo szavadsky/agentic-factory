@@ -32,25 +32,33 @@ A release packs the plugin into a self-contained tarball with entry
 `bun <plugin-dir>/bin/factory.js`; `factory unpack` copies the shipped default
 config and prompts into `<repo>/.factory/` to edit.
 
-Self-build stays pinned: promote one commit to the pin the runs execute from
-(every declared gate — typecheck, the no-model suite, format, lint and
-schema-validation — on a clean export; the result is written to
-`<pin>/gate.yaml`, and only an all-pass pin becomes `current`):
+Self-build runs from the live checkout: run the factory from the source in
+this worktree, one bounded iteration per launch:
+
+```bash
+bun run plugins/software-factory/bin/factory.ts run \
+  --repo <path-to-this-repo> --goal self \
+  --run-config <path-to-this-repo>/bootstrap/run/self.yaml --iterations 1
+```
+
+Pins are recovery only. Promote one commit to a pin for when the live
+checkout cannot launch (every declared gate — typecheck, the no-model
+suite, format, lint and schema-validation — on a clean export; the result
+is written to `<pin>/gate.yaml`, and only an all-pass pin becomes
+`current`):
 
 ```bash
 ./bootstrap/promote.sh   # promotes HEAD; promotes a rev if given one
 ```
 
-Running the factory from a pin, one bounded iteration per launch:
+To launch from a pin, use
+`$HOME/.local/share/factory/pins/current/bin/factory.ts` in place of the
+checkout entrypoint.
 
-```bash
-bun run $HOME/.local/share/factory/pins/current/bin/factory.ts run \
-  --repo <path-to-this-repo> --goal self \
-  --run-config <path-to-this-repo>/bootstrap/run/self.yaml --iterations 1
-```
-
-A launch reads its own pin's `gate.yaml`: it refuses a pin whose record is
-missing or unreadable, and a red record warns in `factory status`.
+A launch from a pin reads that pin's `gate.yaml`: it refuses a pin whose
+record is missing or unreadable, and a red record warns and the launch
+proceeds. `factory status` warns when the latest promotion under the pins
+root is red.
 
 ## Gates
 
