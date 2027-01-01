@@ -1,6 +1,8 @@
 import path from "node:path";
 import type { GitResult } from "./types.js";
 import { runProcess } from "../proc.js";
+import { canonicalPath } from "../fs.js";
+import { KeyedMutex } from "../mutex.js";
 
 export class GitError extends Error {
   constructor(
@@ -46,6 +48,11 @@ const IDENTITY_KEYS = [
 function hasFullIdentityEnv(env: Record<string, string> | undefined): boolean {
   return IDENTITY_KEYS.every((key) => env?.[key] !== undefined);
 }
+
+// Serializes `git worktree` admin commands (add/remove/list/...) per
+// repository: concurrent ones corrupt the shared admin dir (prune removes an
+// in-flight add's entry, list reads a half-written one).
+const worktreeAdminLocks = new KeyedMutex();
 
 const HARDENED_GIT_ENV: Record<string, string> = {
   GIT_TERMINAL_PROMPT: "0",
@@ -124,8 +131,9 @@ function droppedBytesField(res: { outputDroppedBytes?: number }): {
 
 /**
  * `worktree list` dies when a concurrent `worktree add`, e.g. another goal's
- * launch, removes its temporary `locked` marker between the check and the read;
- * only that failure is run again.
+ * launch, touches its admin entry between the check and the read (a removed
+ * `locked` marker or a not-yet-written `commondir`); only that failure is
+ * run again.
  */
 async function pastWorktreeListRace(
   args: readonly string[],
@@ -133,12 +141,23 @@ async function pastWorktreeListRace(
 ): ReturnType<typeof runProcess> {
   let res = await run();
   if (args[0] !== "worktree" || args[1] !== "list") return res;
-  const raced = /failed to read '[^']*locked'/;
+  const raced =
+    /failed to read ['"]?[^'"\n]*worktrees[\\/][^'"\n]*(?:locked|commondir)/;
   for (let retry = 1; retry <= 5 && raced.test(res.stderr); retry++) {
     await Bun.sleep(retry * 10);
     res = await run();
   }
   return res;
+}
+
+function runGitCommand(
+  cwd: string,
+  args: readonly string[],
+  run: () => ReturnType<typeof runProcess>,
+): ReturnType<typeof runProcess> {
+  return args[0] === "worktree"
+    ? worktreeAdminLocks.runExclusive(canonicalPath(cwd), run)
+    : run();
 }
 
 /**
@@ -183,16 +202,19 @@ export async function git(
     ...(opts?.env ?? {}),
   };
 
-  const res = await pastWorktreeListRace(args, () =>
-    runProcess({
-      cmd: ["git", ...baseArgs],
-      cwd,
-      env: mergedEnv,
-      stdin: opts?.input,
-      timeoutSec: opts?.timeoutSec,
-      maxOutputBytes: opts?.maxOutputBytes,
-    }),
-  );
+  const run = () =>
+    pastWorktreeListRace(args, () =>
+      runProcess({
+        cmd: ["git", ...baseArgs],
+        cwd,
+        env: mergedEnv,
+        stdin: opts?.input,
+        timeoutSec: opts?.timeoutSec,
+        maxOutputBytes: opts?.maxOutputBytes,
+      }),
+    );
+
+  const res = await runGitCommand(cwd, args, run);
 
   const rawStdout = res.stdout;
   const stdout =
