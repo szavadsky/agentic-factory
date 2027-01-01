@@ -2,13 +2,12 @@
 
 import path from "node:path";
 import { resolveAcpxCommand } from "../../harness/acpx/command.js";
-import { acpxOptionProblems } from "../../harness/acpx/options.js";
 import {
   YAML_LSP_COMMAND,
   YAML_LSP_BINARY,
   yamlLspLauncher,
 } from "../artifact-lsp.js";
-import { resolveBaseCommit } from "../goal-base.js";
+import { probeBaseBranch } from "../goal-base.js";
 import { terminalFactFromRecords } from "../derive-task-facts.js";
 import { TERMINAL } from "../worktree/reclaim-state.js";
 import { processFilePath, type configFilePaths } from "../config.js";
@@ -35,66 +34,15 @@ import {
   subscriptionPoolFindings,
   trivialFollowUpFindings,
 } from "./checks.js";
-import { aliasStaticLegs, effectiveFlow } from "./effective.js";
+import { effectiveFlow } from "./effective.js";
 import { requiredAliases, roleAliasFindings } from "./required-aliases.js";
 import { writableRoot } from "./writable.js";
-
-/** Harnesses reachable through the aliases needed by the active flow. */
-function neededHarnessIds(
-  aliases: Record<string, AliasConfig>,
-  needed: ReadonlySet<string>,
-): Set<string> {
-  const harnesses = new Set<string>();
-  for (const alias of needed) {
-    if (!aliases[alias]) continue;
-    for (const harness of aliasStaticLegs(aliases, alias).harnesses) {
-      harnesses.add(harness);
-    }
-  }
-  return harnesses;
-}
-
-/**
- * The acpx adapter reads `options.args`, `options.env` and `options.envAppend`.
- * Unknown keys and problems on entries no needed alias uses are warnings; a
- * malformed shape on an entry a needed alias uses refuses the launch by its
- * config path, before an adapter is constructed or a child is spawned.
- */
-export function acpxOptionFindings(
-  harnesses: Record<string, HarnessConfig> | undefined,
-  aliases: Record<string, AliasConfig>,
-  needed: ReadonlySet<string>,
-  file: string,
-): Finding[] {
-  const neededHarnesses = neededHarnessIds(aliases, needed);
-  const findings: Finding[] = [];
-  for (const [id, entry] of Object.entries(harnesses ?? {})) {
-    if (!entry.acpx) continue;
-    for (const problem of acpxOptionProblems(entry.options)) {
-      const blocking = problem.kind === "shape" && neededHarnesses.has(id);
-      findings.push({
-        file,
-        key: `harnesses.${id}.options.${problem.key}`,
-        message: problem.message,
-        ...(blocking ? {} : { scope: "warning" as const }),
-      });
-    }
-  }
-  return findings;
-}
+import { acpxOptionFindings } from "./acpx-options.js";
 
 function inside(child: string, parent: string): boolean {
   const rel = path.relative(path.resolve(parent), path.resolve(child));
   return rel === "" || (!rel.startsWith("..") && !path.isAbsolute(rel));
 }
-
-/**
- * resolveAcpxCommand's last-resort executable when acpx is not on PATH
- * (`src/harness/acpx/command.ts`): either the literal `bunx` or the absolute
- * bunx path it resolves. Pre-flight receives only the binary, so this basename
- * identifies the on-demand route.
- */
-const ACPX_ON_DEMAND_BINARY = "bunx";
 
 /**
  * One harness executable that pre-flight must find; the key is the run-config
@@ -110,13 +58,11 @@ function binaryFinding(
 ): void {
   if (isExecutable(binary)) return;
   unavailable.add(harness);
-  // resolveAcpxCommand reports `bunx` when acpx is absent; naming only the
-  // shim would hide the dispatcher and the route the operator must provide.
-  const message =
-    binary !== undefined && path.basename(binary) === ACPX_ON_DEMAND_BINARY
-      ? `acpx is not on PATH and the on-demand \`bunx acpx\` route cannot run: binary "bunx" is not executable or not on PATH`
-      : `binary "${binary ?? harness}" is not executable or not on PATH`;
-  findings.push({ file, key, message });
+  findings.push({
+    file,
+    key,
+    message: `binary "${binary ?? harness}" is not executable or not on PATH`,
+  });
 }
 
 function rootFinding(
@@ -126,21 +72,22 @@ function rootFinding(
   dir: string,
   repoRoot: string,
   problem?: string,
-  scope?: "warning",
+  insideScope?: "blocking" | "warning",
+  problemScope?: "blocking" | "warning",
 ): void {
   if (inside(dir, repoRoot)) {
     findings.push({
       file,
       key,
       message: `${key} "${dir}" must be outside the repository (${repoRoot})`,
-      ...(scope ? { scope } : {}),
+      ...(insideScope ? { scope: insideScope } : {}),
     });
   } else if (problem) {
     findings.push({
       file,
       key,
       message: `${key} "${dir}" is not writable: ${problem}`,
-      ...(scope ? { scope } : {}),
+      ...(problemScope ? { scope: problemScope } : {}),
     });
   }
 }
@@ -159,7 +106,7 @@ function requiredAliasFindings(
         file,
         key: `aliases.${alias}`,
         message: `required by ${ref} but missing`,
-        ...(needed.has(alias) ? {} : { scope: "warning" as const }),
+        scope: needed.has(alias) ? "blocking" : "warning",
       });
     }
   }
@@ -255,7 +202,7 @@ export function harnessBinaries(
     const entry = configs.run.harnesses?.[harness];
     if (entry?.acpx?.raw) {
       // A raw agent is still spawned by acpx, so both executables must run:
-      // the dispatcher (config override, else PATH/bunx) and the agent head.
+      // the dispatcher (config override, else PATH or the plugin's installed acpx) and the agent head.
       binaryFinding(
         findings,
         files.run,
@@ -295,14 +242,16 @@ export function harnessBinaries(
       file: files.run,
       key: "lsp",
       message: `lsp is enabled but "${YAML_LSP_COMMAND}" is not on PATH: a harness needs Bun to run the portable "${YAML_LSP_BINARY}" server`,
+      scope: "warning",
     });
   }
   return { findings, unavailable };
 }
 
 /**
- * Writable-root checks: worktreeRoot blocks pre-flight, while sessions.dir and
- * records.dir warn (a misconfigured dir fails only when those paths are used).
+ * Writable-root checks: a worktreeRoot inside the repository warns, while an
+ * unwritable worktreeRoot blocks pre-flight. sessions.dir and records.dir
+ * warn either way (a misconfigured dir fails only when those paths are used).
  */
 export async function rootFindings(
   roots: GoalRoots,
@@ -319,6 +268,8 @@ export async function rootFindings(
     roots.worktreeRoot,
     roots.repoRoot,
     worktreeProblem,
+    "warning",
+    "blocking",
   );
   const sessionsProblem = inside(roots.sessionsDir, roots.repoRoot)
     ? undefined
@@ -330,6 +281,7 @@ export async function rootFindings(
     roots.sessionsDir,
     roots.repoRoot,
     sessionsProblem,
+    "warning",
     "warning",
   );
   const recordsProblem = inside(roots.recordsRoot, roots.repoRoot)
@@ -343,6 +295,7 @@ export async function rootFindings(
     roots.repoRoot,
     recordsProblem,
     "warning",
+    "warning",
   );
   return findings;
 }
@@ -353,20 +306,33 @@ export async function baseBranchFindings(
   files: ReturnType<typeof configFilePaths>,
   scoped = false,
 ): Promise<{ findings: Finding[]; baseCommit?: string }> {
-  const baseCommit = await resolveBaseCommit(
-    paths.repoRoot,
-    configs.repo.baseBranch,
-  );
-  if (baseCommit) return { findings: [], baseCommit };
-  return {
-    findings: [
-      {
-        file: files.repo,
-        key: "baseBranch",
-        message: `branch "${configs.repo.baseBranch}" does not exist${scoped ? ` in ${paths.repoRoot}` : ""}`,
-      },
-    ],
-  };
+  const probe = await probeBaseBranch(paths.repoRoot, configs.repo.baseBranch);
+  switch (probe.kind) {
+    case "found":
+      return { findings: [], baseCommit: probe.commit };
+    case "unknown":
+      return {
+        findings: [
+          {
+            file: files.repo,
+            key: "baseBranch",
+            message: `could not check branch "${configs.repo.baseBranch}"${scoped ? ` in ${paths.repoRoot}` : ""}: ${probe.reason}`,
+            scope: "warning",
+          },
+        ],
+      };
+    case "missing":
+      return {
+        findings: [
+          {
+            file: files.repo,
+            key: "baseBranch",
+            message: `branch "${configs.repo.baseBranch}" does not exist${scoped ? ` in ${paths.repoRoot}` : ""}`,
+            scope: "blocking",
+          },
+        ],
+      };
+  }
 }
 
 export function uniqueFindings(findings: Finding[]): Finding[] {

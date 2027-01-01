@@ -37,8 +37,9 @@ function heldReservations(): ReservedResources {
 }
 
 /**
- * Reports gate resource minimums that this machine can never meet as blocking
- * findings and minimums that only exceed current availability as warnings.
+ * Reports gate resource minimums that this machine can never meet and minimums
+ * that only exceed current availability as warnings. All findings are warnings,
+ * not blocking.
  * Current availability is measured free resources minus live lease reservations.
  */
 export async function resourceMinimumFindings(
@@ -77,6 +78,7 @@ export async function resourceMinimumFindings(
         file: repoFile,
         key: `gates.${gate.id}.minimum.${issue.resource}`,
         message: issue.message,
+        scope: "warning",
       });
     }
     const reasons = resourceWaitReasons(

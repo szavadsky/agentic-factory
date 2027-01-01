@@ -9,7 +9,7 @@ import type { AcpxCommand } from "./types.js";
 
 /**
  * Binary resolution is config-only: a run-config override wins, then PATH, then
- * the plugin's own installed acpx, then the newest published one on demand.
+ * the plugin's own installed acpx, then the bare `acpx` name.
  */
 export function resolveAcpxCommand(
   binary?: string,
@@ -20,7 +20,7 @@ export function resolveAcpxCommand(
     Bun.which("acpx") ??
     (binDir === undefined ? null : Bun.which("acpx", { PATH: binDir }));
   if (found) return { binary: found, prefix: [] };
-  return { binary: Bun.which("bunx") ?? "bunx", prefix: ["acpx@latest"] };
+  return { binary: "acpx", prefix: [] };
 }
 
 /**

@@ -59,7 +59,9 @@ describe("required prompts no value can render", () => {
     for (const file of files) {
       expect(err.findings).toContainEqual(required(file, needle));
     }
-    expect(err.findings.filter((finding) => finding.scope)).toEqual([]);
+    expect(err.findings.every((finding) => finding.scope === "blocking")).toBe(
+      true,
+    );
   });
 
   it.each(

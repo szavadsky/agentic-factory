@@ -71,12 +71,12 @@ function allowancesPart1() {
   it("lets the launch preflight pass whatever the host temp filesystem holds", () => {
     expect(
       tmpHeadroom(os.tmpdir(), fs.statfsSync, Number.MAX_SAFE_INTEGER),
-    ).toEqual({ ok: true });
+    ).toEqual({ status: "fine" });
   });
 
   it("still refuses a temp directory the host cannot stat", () => {
     const missing = path.join(makeTmp("factory-hermetic-tmp-"), "absent");
-    expect(tmpHeadroom(missing, fs.statfsSync, 0).ok).toBe(false);
+    expect(tmpHeadroom(missing, fs.statfsSync, 0).status).toBe("uncertain");
   });
 }
 

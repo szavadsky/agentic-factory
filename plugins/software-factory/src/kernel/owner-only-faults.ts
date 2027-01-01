@@ -270,8 +270,9 @@ export function reclaimStaleLaunchScratchRoots(opts: {
 }
 
 /**
- * Checks tmp headroom and, when it is low, reclaims abandoned factory temp
- * dirs and stale launch scratch roots before checking again.
+ * Checks tmp headroom and, when it is blocked, reclaims abandoned factory
+ * temp dirs and stale launch scratch roots before checking again. An
+ * uncertain check is returned as-is without reclaiming.
  */
 export function reclaimScratchForLaunchHeadroom(opts: {
   tmpdir: string;
@@ -282,7 +283,7 @@ export function reclaimScratchForLaunchHeadroom(opts: {
 }): ReturnType<typeof tmpHeadroom> {
   const statfs = fs.statfsSync;
   const headroom = tmpHeadroom(opts.tmpdir, statfs, opts.minFreeBytes);
-  if (headroom.ok) return headroom;
+  if (headroom.status !== "blocked") return headroom;
   const removed = [
     ...reclaimAbandonedTempDirs(opts.tmpdir, { warn: false }),
     ...reclaimStaleLaunchScratchRoots({
@@ -358,7 +359,8 @@ function uniqueCheckPaths(
  * Handles a full-disk fault: reclaims factory scratch first, then verifies
  * filesystem headroom. If headroom is restored by cleanup, returns `recovered`
  * so dispatch continues; otherwise records the launch-scoped owner-only fault
- * with one message naming what is wrong and what to do.
+ * with one message naming what is wrong and what to do. An uncertain headroom
+ * check only logs a warning and moves on instead of recording a fault.
  */
 export function handleDiskFullFault(
   runtime: KernelRuntime,
@@ -387,7 +389,13 @@ export function handleDiskFullFault(
   const checkPaths = uniqueCheckPaths(tmpdir, runtime, opts.paths);
   for (const target of checkPaths) {
     const headroom = tmpHeadroom(target, statfs, minFreeBytes);
-    if (!headroom.ok) {
+    if (headroom.status === "uncertain") {
+      logger.warn(
+        `[factory] could not verify disk headroom at "${target}" (${headroom.warning}); continuing`,
+      );
+      continue;
+    }
+    if (headroom.status === "blocked") {
       const cleanedNote =
         removed.length > 0
           ? `after cleaning ${removed.length} factory scratch dir(s)`

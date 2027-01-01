@@ -7,8 +7,11 @@ export interface Finding {
   /** Dotted config path; `(root)`, `(file)` and `(yaml)` for non-key failures. */
   key: string;
   message: string;
-  /** Warns at launch instead of refusing it: prompt-contract findings and other tolerated findings. */
-  scope?: "prompt-contract" | "warning";
+  /**
+   * `blocking` findings refuse launch; `prompt-contract` findings and other
+   * tolerated findings warn at launch instead. Defaults to `"warning"` when omitted.
+   */
+  scope?: "blocking" | "prompt-contract" | "warning";
 }
 
 export interface ParseSchemaOptions {

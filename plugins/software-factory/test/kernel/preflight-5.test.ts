@@ -150,17 +150,27 @@ function registerPreFlightPart39(): void {
     }
   });
 
-  it("refuses a worktree root inside the repository", async () => {
+  it("warns about a worktree root inside the repository", async () => {
     const f = await preflightFixture(
       RUN_HEAD_NO_HIGHEST +
         "sessions: { dir: .factory/sessions, keepRuns: 2, retention: short }\nworktreeRoot: .factory/worktrees\nrecords: { dir: RECORDS_DIR }\n",
     );
     try {
-      const err = await preflightRefusal(f.input);
-      const keys = err.findings.map((x) => x.key);
-      expect(keys).toContain("worktreeRoot");
-      expect(keys).not.toContain("sessions.dir");
-      expect(err.report).toContain("must be outside the repository");
+      // Resolving (rather than throwing a refusal) asserts this is a warning only.
+      const result = await preflight(f.input);
+      expect(result.findingWarnings).toContainEqual(
+        expect.objectContaining({
+          key: "worktreeRoot",
+          message: expect.stringContaining("must be outside the repository"),
+          scope: "warning",
+        }),
+      );
+      expect(result.findingWarnings).toContainEqual(
+        expect.objectContaining({
+          key: "sessions.dir",
+          scope: "warning",
+        }),
+      );
     } finally {
       f.repo.cleanup();
     }

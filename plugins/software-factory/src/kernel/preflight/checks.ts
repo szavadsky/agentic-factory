@@ -213,6 +213,7 @@ export function sandboxFindings(
     findings.push({
       file,
       key: "sandbox.binary",
+      scope: "blocking",
       message: `sandbox binary "${sandbox.binary}" is not executable or not on PATH`,
     });
   }

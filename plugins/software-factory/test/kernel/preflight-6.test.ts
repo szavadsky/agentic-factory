@@ -153,12 +153,14 @@ function registerPreFlightPart47(): void {
         key: "aliases.architect.model",
         message:
           'model "arch-ghost" is not listed by harness "fake"; available models: none',
+        scope: "blocking",
       });
       expect(err.findings).toContainEqual({
         file,
         key: "aliases.architect.fallbacks.0.model",
         message:
           'fallback "other-ghost" is not listed by harness "other"; available models: none',
+        scope: "blocking",
       });
 
       const warnedHarnesses = new Map<string, Harness>([

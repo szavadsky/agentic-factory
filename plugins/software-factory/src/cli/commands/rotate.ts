@@ -139,8 +139,8 @@ async function probeRenderedLegs(
       `leg probe warning: alias "${w.alias}" ${w.primary ? "primary" : "fallback"} leg ${w.leg}: ${w.message}`,
     );
   }
-  const blocking = findings.filter((finding) => finding.scope === undefined);
-  const scoped = findings.filter((finding) => finding.scope !== undefined);
+  const blocking = findings.filter((finding) => finding.scope === "blocking");
+  const scoped = findings.filter((finding) => finding.scope !== "blocking");
   for (const { file, key, message } of scoped) {
     logger.warn(`leg probe warning: ${file}: ${key}: ${message}`);
   }

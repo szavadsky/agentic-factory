@@ -1,9 +1,9 @@
 /**
  * The one prompt problem that refuses a launch: a prompt an active configured
  * step needs that no variable value can render, which the prompt library tells
- * without rendering. Everything else warns under `prompt-contract`: a trial
- * render that fails only depends on a value, and prompts of inactive steps are
- * not needed for this launch.
+ * without rendering. Active findings have `scope: "blocking"` and inactive
+ * ones `scope: "prompt-contract"`: a trial render that fails only depends on
+ * a value, and prompts of inactive steps are not needed for this launch.
  */
 
 import { errorMessage } from "../core/text.js";
@@ -149,7 +149,7 @@ function refusal(
   return {
     file,
     key: "required-prompt",
-    ...(!active ? { scope: "prompt-contract" as const } : {}),
+    scope: active ? ("blocking" as const) : ("prompt-contract" as const),
     message: `${ref}: prompt "${identity}" cannot be rendered: ${reason}`,
   };
 }
@@ -157,8 +157,9 @@ function refusal(
 /**
  * The required prompts no layer has, naming `processFile`. Only looks the names
  * up: over shipped templates alone, what they render is the lint gate's to check.
- * Refs outside `activeRefs` warn with `scope: "prompt-contract"` instead of
- * refusing; omitting `activeRefs` treats every configured step as active.
+ * Active findings have `scope: "blocking"` and inactive ones
+ * `scope: "prompt-contract"`; omitting `activeRefs` treats every configured
+ * step as active.
  */
 export function missingPromptFindings(
   process: ProcessConfig,
@@ -185,9 +186,9 @@ export function missingPromptFindings(
 /**
  * Checks every configured step's prompts, and the resumed variants a later
  * turn would use instead. `processFile` is named when no prompt file exists.
- * A prompt that only fails its trial render warns with
- * `scope: "prompt-contract"` instead of refusing, as do steps excluded from
- * `activeRefs`; omitting `activeRefs` treats every configured step as active.
+ * Active findings have `scope: "blocking"` and inactive ones
+ * `scope: "prompt-contract"`, as do prompts that only fail their trial render;
+ * omitting `activeRefs` treats every configured step as active.
  */
 export function requiredPromptFindings(
   configs: ConfigBundle,

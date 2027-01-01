@@ -338,6 +338,7 @@ export function staticRoleFindings(args: {
     findings.push({
       file,
       key: `aliases.${name}`,
+      scope: "blocking",
       message: `role "${name}" has no usable leg (${ref}): ${[...new Set(reasons)].join("; ") || "no configured leg"}`,
     });
   }
@@ -354,18 +355,22 @@ export function classifyBinaryFindings(
   blockedHarnesses: ReadonlySet<string>,
 ): void {
   for (const finding of findings) {
-    if (finding.key === "lsp") {
-      finding.scope = "warning";
+    const harness =
+      binaries === undefined
+        ? undefined
+        : Object.keys(binaries).find(
+            (id) =>
+              finding.key === `harnesses.${id}.binary` ||
+              finding.key === `harnesses.${id}.acpx.agent`,
+          );
+    if (harness !== undefined && blockedHarnesses.has(harness)) {
+      finding.scope = "blocking";
       continue;
     }
-    if (binaries === undefined) continue;
-    const harness = Object.keys(binaries).find(
-      (id) =>
-        finding.key === `harnesses.${id}.binary` ||
-        finding.key === `harnesses.${id}.acpx.agent`,
-    );
-    if (harness !== undefined && blockedHarnesses.has(harness)) continue;
-    if (finding.key.startsWith("harnesses.") && harness !== undefined)
+    if (
+      finding.key === "lsp" ||
+      (finding.key.startsWith("harnesses.") && harness !== undefined)
+    )
       finding.scope = "warning";
   }
 }

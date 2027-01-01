@@ -235,7 +235,7 @@ export function roleAliasFindings(
         message: `${ref}: role "${step.role}" is not defined in run.yaml and the step declares no default alias`,
         ...(activeRefs && !activeRefs.has(ref)
           ? { scope: "warning" as const }
-          : {}),
+          : { scope: "blocking" as const }),
       });
     }
   });

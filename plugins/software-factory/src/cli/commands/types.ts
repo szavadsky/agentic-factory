@@ -18,7 +18,7 @@ export interface StatusResult {
   state: State;
   lastSummary?: string;
   goalDir: string;
-  /** Preflight probe warnings the launches recorded, oldest first. */
+  /** Preflight probe warnings the launches recorded, oldest first; includes recorded refusals until a later launch passes pre-flight. */
   preflightWarnings: string[];
   /** Record-store warnings derived now: one line per seq several records share. */
   recordWarnings: string[];

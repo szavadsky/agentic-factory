@@ -54,16 +54,10 @@ describe("gate resource minimum warnings", () => {
       "gates.busy.minimum.cores",
       "gates.busy.minimum.cpuPercent",
       "gates.busy.minimum.memoryMb",
-    ]);
-    expect(
-      findings
-        .filter((finding) => finding.scope === undefined)
-        .map((finding) => finding.key)
-        .sort(),
-    ).toEqual([
       "gates.impossible.minimum.cores",
       "gates.impossible.minimum.memoryMb",
     ]);
+    expect(findings.every((finding) => finding.scope === "warning")).toBe(true);
   });
 
   it("reports gate minimums this machine can never meet in pre-flight", async () => {
@@ -90,7 +84,7 @@ describe("gate resource minimum warnings", () => {
       "gates.too-big.minimum.cores",
       "gates.too-big.minimum.memoryMb",
     ]);
-    expect(findings.every((f) => f.scope === undefined)).toBe(true);
+    expect(findings.every((f) => f.scope === "warning")).toBe(true);
 
     // Non-model pre-flight integrates the check against the real host capacity.
     const host = readMachineCapacity();
@@ -118,6 +112,6 @@ describe("gate resource minimum warnings", () => {
       f.key.startsWith("gates.huge.minimum."),
     );
     expect(resourceFindings).toHaveLength(2);
-    expect(resourceFindings.every((f) => f.scope === undefined)).toBe(true);
+    expect(resourceFindings.every((f) => f.scope === "warning")).toBe(true);
   });
 });

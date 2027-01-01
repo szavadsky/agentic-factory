@@ -350,7 +350,7 @@ describe("pre-flight warns instead of refusing", () => {
       expect(
         err.findings.find((finding) => finding.key === "aliases.pack-preparer")
           ?.scope,
-      ).toBeUndefined();
+      ).toBe("blocking");
     } finally {
       f.repo.cleanup();
     }

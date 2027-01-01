@@ -69,7 +69,7 @@ describe("pre-flight counts flows named by live legacy task files", () => {
           ),
         }),
       );
-      expect(finding?.scope).toBeUndefined();
+      expect(finding?.scope).toBe("blocking");
     } finally {
       f.repo.cleanup();
     }
@@ -93,7 +93,7 @@ describe("pre-flight counts flows named by live legacy task files", () => {
           message: 'required by flow "custom-only" step "work" but missing',
         }),
       );
-      expect(finding?.scope).toBeUndefined();
+      expect(finding?.scope).toBe("blocking");
     } finally {
       f.repo.cleanup();
     }
@@ -117,7 +117,7 @@ describe("pre-flight counts flows named by live legacy task files", () => {
           message: expect.stringContaining('flow "custom-only" step "work"'),
         }),
       );
-      expect(finding?.scope).toBeUndefined();
+      expect(finding?.scope).toBe("blocking");
     } finally {
       f.repo.cleanup();
     }

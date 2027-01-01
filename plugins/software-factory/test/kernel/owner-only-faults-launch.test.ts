@@ -88,7 +88,7 @@ describe("owner-only faults at launch start", () => {
           priceSource: testPriceSource(goal.repo.dir),
         }),
       ).rejects.toThrow(
-        `temporary directory "${os.tmpdir()}" has insufficient headroom: ${100 * MIB} bytes free, need ${2 * GIB} bytes. operator: purge ${os.tmpdir()}`,
+        `temporary directory "${os.tmpdir()}" has insufficient headroom: ${100 * MIB} bytes free, need ${2 * GIB} bytes. operator: purge ${os.tmpdir()} or lower limits.minTmpFreeBytes`,
       );
       expect(fs.existsSync(stale)).toBe(false);
       expect(fs.readFileSync(path.join(foreign, "user-data.txt"), "utf8")).toBe(

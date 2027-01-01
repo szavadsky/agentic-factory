@@ -55,6 +55,11 @@ import {
   sandboxFindings,
 } from "./preflight.js";
 import { retryPreflightAuthProbes } from "./preflight-fault-retry.js";
+import {
+  reportPreflightPass,
+  reportRefusal,
+  reportWarnings,
+} from "./preflight-records.js";
 import { loadPrompts } from "./prompts.js";
 import { loadPoolResets } from "./quota-pools.js";
 import { scriptMeta } from "./record.js";
@@ -78,26 +83,9 @@ function pinFindingFor(opts: RunGoalOptions): ReturnType<typeof pinFinding> {
   return build === undefined ? undefined : pinFinding(build);
 }
 
-/** Step of the script record that keeps one preflight warning for `factory status`. */
-export const PREFLIGHT_WARNING_STEP = "preflight-warning";
-
 /** The warning text: the alias, the leg and whether it is a primary. */
 function warningText(w: PreflightResult["warnings"][number]): string {
   return `alias "${w.alias}" ${w.primary ? "primary" : "fallback"} leg ${w.leg}: ${w.message}`;
-}
-
-/** Reports preflight warnings to the launch log and the records; the launch goes on. */
-async function reportWarnings(
-  store: KernelRuntime["store"],
-  warnings: readonly string[],
-): Promise<void> {
-  for (const text of warnings) {
-    logger.warn(`[factory] preflight warning: ${text}`);
-    await store.appendRecord(scriptMeta(0, PREFLIGHT_WARNING_STEP), {
-      ok: true,
-      cause: makeCause("note", text),
-    });
-  }
 }
 
 /** Reports healed task worktrees to the launch log and the preflight record. */
@@ -143,8 +131,16 @@ function resolveLaunch(opts: RunGoalOptions): LaunchSetup {
     worktreeRoot: paths.worktreeRoot,
     goal: opts.goal,
   });
-  if (!headroom.ok) throw new LaunchError(headroom.cause);
-  return { target, repoRoot: target.root, configs, paths, repoPaths };
+  if (headroom.status === "blocked") throw new LaunchError(headroom.cause);
+  const warnings = headroom.status === "uncertain" ? [headroom.warning] : [];
+  return {
+    target,
+    repoRoot: target.root,
+    configs,
+    paths,
+    repoPaths,
+    ...(warnings.length > 0 ? { warnings } : {}),
+  };
 }
 
 async function openStore(
@@ -178,9 +174,9 @@ async function buildHarnesses(
   const files = configs.files ?? configFilePaths(setup.target);
   const needed = new Set(effectiveFlow(configs, slowFastMode).needed.keys());
   // The acpx adapter refuses a malformed `args`/`env`/`envAppend` when
-  // constructed, before pre-flight: malformed options on needed entries are
-  // blocking findings so the operator sees the config key instead of a
-  // constructor stack, while unneeded malformed entries are left unregistered.
+  // constructed, before pre-flight: malformed options that stop a needed role
+  // refuse, so the operator sees the config key instead of a constructor
+  // stack, while unneeded malformed entries are left unregistered.
   const optionFindings = acpxOptionFindings(
     configs.run.harnesses,
     configs.run.aliases,
@@ -188,7 +184,7 @@ async function buildHarnesses(
     files.run,
   );
   const blockingFindings = optionFindings.filter(
-    (finding) => finding.scope !== "warning",
+    (finding) => finding.scope === "blocking",
   );
   if (blockingFindings.length > 0) throw new PreflightError(blockingFindings);
   const harnesses = Object.fromEntries(
@@ -403,13 +399,17 @@ async function prepareRun(
   };
   teardown.push(() => uninstall?.());
   teardown.push(() => lock.release());
+  let store: KernelRuntime["store"] | undefined;
   try {
     const files = setup.configs.files ?? configFilePaths(setup.target);
-    const earlyFindings = [...sandboxFindings(setup.configs, files.run)];
+    const opened = await openStore(opts, setup);
+    store = opened;
+    const earlyFindings = sandboxFindings(setup.configs, files.run).filter(
+      (finding) => finding.scope === "blocking",
+    );
     if (earlyFindings.length > 0) throw new PreflightError(earlyFindings);
-    const store = await openStore(opts, setup);
     // Session handles move out of a pre-split goal.
-    await migratePlanBulletSessions(store);
+    await migratePlanBulletSessions(opened);
     const sessions = await createLaunchSessions(
       setup.paths.sessionsDir,
       opts.goal,
@@ -428,9 +428,10 @@ async function prepareRun(
     teardown.push(installRunLogTee(runLog));
     teardown.push(startRunLogHeartbeat(runLog, opts.runLogHeartbeatMs));
     logger.info(`[factory] run log: ${runLog.path}`);
-    if (pin) await reportWarnings(store, [pin.message]);
+    if (pin) await reportWarnings(opened, [pin.message]);
+    if (setup.warnings) await reportWarnings(opened, setup.warnings);
     await reapAcpxSessions(setup.configs.run.sessions, opts);
-    const slowFastMode = await recordSlowFastMode(store, setup.configs.run);
+    const slowFastMode = await recordSlowFastMode(opened, setup.configs.run);
     const harnesses = await buildHarnesses(
       opts,
       setup,
@@ -442,7 +443,7 @@ async function prepareRun(
       target: setup.target,
       paths: setup.paths,
       repoPaths: setup.repoPaths,
-      store,
+      store: opened,
       harnesses: new Map(Object.entries(harnesses)),
       binaries: opts.binaries,
       baseGates: opts.baseGates,
@@ -451,16 +452,17 @@ async function prepareRun(
     });
     if (checked.base) basePromises.push(checked.base);
     if (checked.bases) basePromises.push(checked.bases);
-    await reportWarnings(store, [
+    await reportPreflightPass(opened);
+    await reportWarnings(opened, [
       ...(checked.findingWarnings ?? []).map(findingWarning),
       ...checked.warnings.map(warningText),
       ...(checked.promptFindings ?? []).map(promptWarning),
     ]);
-    await reportHeals(store, checked.healed ?? []);
+    await reportHeals(opened, checked.healed ?? []);
     const runtime = await buildRuntime(
       opts,
       setup,
-      store,
+      opened,
       harnesses,
       slowFastMode,
       signals,
@@ -468,13 +470,22 @@ async function prepareRun(
     await retryPreflightAuthProbes(runtime, checked.warnings);
     return {
       setup,
-      store,
+      store: opened,
       runtime,
       signals,
       slowFastMode,
       finish,
     };
   } catch (err) {
+    if (store !== undefined && err instanceof PreflightError) {
+      try {
+        await reportRefusal(store, err);
+      } catch (refusalError) {
+        logger.warn(
+          `[factory] preflight refusal record failed: ${errorMessage(refusalError)}`,
+        );
+      }
+    }
     try {
       await finish();
     } catch (teardownError) {

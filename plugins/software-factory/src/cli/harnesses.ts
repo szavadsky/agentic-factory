@@ -14,9 +14,8 @@ export function resolveHarnessBinaries(
   const binaries: Record<string, string | undefined> = {};
   for (const [id, entry] of Object.entries(harnessConfigs)) {
     if (!entry.acpx) continue;
-    // A positional agent is served by the acpx dispatcher (bunx when acpx is
-    // absent, which pre-flight can check); a raw route spawns its own binary
-    // (same resolution as AcpxHarness).
+    // A positional agent is served by the acpx dispatcher; a raw route spawns
+    // its own binary (same resolution as AcpxHarness).
     binaries[id] = entry.acpx.raw
       ? resolveRawAgentBinary(entry.acpx)
       : resolveAcpxCommand(entry.binary).binary;

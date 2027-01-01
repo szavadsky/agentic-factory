@@ -9,6 +9,8 @@ export interface LaunchSetup {
   configs: KernelRuntime["configs"];
   paths: KernelRuntime["paths"];
   repoPaths: KernelRuntime["repoPaths"];
+  /** Preflight warnings raised before launch setup, recorded once the store opens. */
+  warnings?: string[];
 }
 
 export interface PreparedLaunch {

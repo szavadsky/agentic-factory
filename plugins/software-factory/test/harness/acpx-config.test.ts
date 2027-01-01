@@ -82,19 +82,16 @@ console.log(JSON.stringify(resolveAcpxCommand()));`,
     }
   });
 
-  it("keeps the bunx acpx fallback when acpx is not on PATH", () => {
+  it("names acpx instead of an unpinned bunx fallback when acpx is not on PATH", () => {
     const dir = tmpDir();
     try {
-      const bunx = executable(dir, "bunx");
+      executable(dir, "bunx");
       const out = probe(
         dir,
         `import { resolveAcpxCommand } from ${JSON.stringify(ACPX_COMMAND)};
 console.log(JSON.stringify(resolveAcpxCommand(undefined, process.cwd())));`,
       );
-      expect(JSON.parse(out)).toEqual({
-        binary: bunx,
-        prefix: ["acpx@latest"],
-      });
+      expect(JSON.parse(out)).toEqual({ binary: "acpx", prefix: [] });
     } finally {
       removeTreeSync(dir);
     }
