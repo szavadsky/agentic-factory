@@ -155,6 +155,63 @@ function contentMerge(
 	return { kind: "merged", newHead };
 }
 
+function forwardCheckout(
+	repo: string,
+	branch: string,
+	remote: string,
+	head: string,
+): boolean {
+	const remoteResult = git(repo, [
+		"rev-parse",
+		`refs/remotes/${remote}/${branch}`,
+	]);
+	if (!ok(remoteResult)) return false;
+	const remoteHead = remoteResult.stdout.trim();
+	if (remoteHead === "" || remoteHead === head) return false;
+	const ancestor = git(repo, ["merge-base", "--is-ancestor", head, remoteHead]);
+	if (!ok(ancestor)) return false;
+
+	const list = git(repo, ["worktree", "list", "--porcelain"]);
+	if (!ok(list)) return false;
+	let worktreePath: string | undefined;
+	let currentPath: string | undefined;
+	for (const line of list.stdout.split("\n")) {
+		if (line === "") {
+			currentPath = undefined;
+			continue;
+		}
+		if (line.startsWith("worktree ")) {
+			currentPath = line.slice("worktree ".length).trim();
+		} else if (
+			line === `branch refs/heads/${branch}` &&
+			currentPath !== undefined
+		) {
+			worktreePath = currentPath;
+			break;
+		}
+	}
+	if (worktreePath === undefined) return false;
+
+	const status = git(worktreePath, ["status", "--porcelain"]);
+	if (!ok(status) || status.stdout.trim() !== "") return false;
+	const currentHead = git(worktreePath, ["rev-parse", "HEAD"]);
+	if (!ok(currentHead) || currentHead.stdout.trim() !== head) return false;
+
+	const merged = git(worktreePath, ["merge", "--ff-only", remoteHead]);
+	if (!ok(merged)) {
+		log(
+			"main-sync",
+			`TROUBLE ff-forward of ${branch} checkout at ${worktreePath} failed: ${lastLine(merged)}`,
+		);
+		return false;
+	}
+	log(
+		"main-sync",
+		`forwarded ${branch} checkout at ${worktreePath} to ${remoteHead}`,
+	);
+	return true;
+}
+
 async function main(): Promise<void> {
 	if (wantsHelp()) {
 		console.log(HELP);
@@ -192,6 +249,11 @@ async function main(): Promise<void> {
 				"--quiet",
 				remote,
 				`refs/heads/${upstream}:refs/remotes/${remote}/${upstream}`,
+				...(branch !== upstream
+					? [
+							`refs/heads/${branch}:refs/remotes/${remote}/${branch}`,
+						]
+					: []),
 			],
 			{ timeout: 30000 },
 		);
@@ -219,6 +281,13 @@ async function main(): Promise<void> {
 		}
 		const head = headResult.stdout.trim();
 		const main = mainResult.stdout.trim();
+		if (
+			branch !== upstream &&
+			forwardCheckout(repo, branch, remote, head)
+		) {
+			await sleepMs(interval * 1000);
+			continue;
+		}
 		const ancestor = git(repo, ["merge-base", "--is-ancestor", main, head]);
 		if (ok(ancestor)) {
 			if (lastAlert !== "") {
