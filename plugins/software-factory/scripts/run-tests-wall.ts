@@ -18,8 +18,9 @@ const GATE_KILL_WAIT_MS = 5_000;
 /**
  * Expected active budget (ms) for retrying one file's timed-out case(s): the
  * larger of the file's normalized expected duration (or unknown default) and
- * the slowest timed-out candidate observed in the sweep, scaled by the suite's
- * safety margin plus startup overhead.
+ * the sum of the timed-out candidate durations observed in the sweep (the
+ * retried cases run sequentially, so their durations add), scaled by the
+ * suite's safety margin plus startup overhead.
  */
 export function retryCaseBoundMs(options: {
   file: string;
@@ -32,17 +33,17 @@ export function retryCaseBoundMs(options: {
     options.durations,
     options.hostSlowdown,
   );
-  let slowestCandidateMs = 0;
+  let candidateTotalMs = 0;
   for (const durationMs of options.candidateDurationsMs) {
     if (
       typeof durationMs === "number" &&
       Number.isFinite(durationMs) &&
-      durationMs > slowestCandidateMs
+      durationMs > 0
     ) {
-      slowestCandidateMs = durationMs;
+      candidateTotalMs += durationMs;
     }
   }
-  const expectedMs = Math.max(expectedFileMs, slowestCandidateMs);
+  const expectedMs = Math.max(expectedFileMs, candidateTotalMs);
   return Math.ceil(expectedMs * SAFETY_MARGIN + SUITE_OVERHEAD_MS);
 }
 
