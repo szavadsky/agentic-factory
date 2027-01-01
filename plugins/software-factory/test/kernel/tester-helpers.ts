@@ -93,5 +93,11 @@ export function harnessHoldingTester(gate: () => Promise<void>): FakeHarness {
 
 export function inbox(goal: E2EGoal): string[] {
   const dir = path.join(goal.goalDir, "mailbox/inbox");
-  return fs.existsSync(dir) ? fs.readdirSync(dir).sort() : [];
+  return fs.existsSync(dir)
+    ? fs
+        .readdirSync(dir, { withFileTypes: true })
+        .filter((entry) => entry.isFile() && !entry.name.startsWith("."))
+        .map((entry) => entry.name)
+        .sort()
+    : [];
 }
