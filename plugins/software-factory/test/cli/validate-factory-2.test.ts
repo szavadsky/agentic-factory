@@ -442,20 +442,29 @@ function registerPreparesPackValidation(): void {
       const accepted = writeFile(
         root,
         outcomePath,
-        "status: done\nsummary: prepared\npackFullSections: [tasks, debts]\n",
+        "status: done\nsummary: prepared\npackSections: [tasks, debts]\n",
       );
       const acceptedRes = await runValidate(accepted);
       expect(acceptedRes.err).toBe("");
       expect(acceptedRes.code).toBe(0);
 
+      const retiredField = writeFile(
+        root,
+        outcomePath,
+        "status: done\nsummary: prepared\npackFullSections: [tasks]\n",
+      );
+      const retiredRes = await runValidate(retiredField);
+      expect(retiredRes.err).toBe("");
+      expect(retiredRes.code).toBe(0);
+
       const unknownSection = writeFile(
         root,
         outcomePath,
-        "status: done\nsummary: prepared\npackFullSections: [nonsense]\n",
+        "status: done\nsummary: prepared\npackSections: [nonsense]\n",
       );
       const rejected = await runValidate(unknownSection);
       expect(rejected.code).toBe(1);
-      expect(rejected.err).toContain("packFullSections");
+      expect(rejected.err).toContain("packSections");
     }),
   );
 }

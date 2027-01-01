@@ -11,7 +11,6 @@ import {
   formatOpenConcern,
   forwardedConcerns,
   openConcerns,
-  PACK_SECTIONS,
   renderContextPack,
 } from "../../src/kernel/context-pack.js";
 import { derive, openDebts } from "../../src/kernel/derive.js";
@@ -198,6 +197,7 @@ function packFor(records: StepRecord[]): string {
     integrationBranch: "factory/demo",
     headHash: "abcdef1234567890",
     tasksDir: "/goal/tasks",
+    dataPath: "/goal/iterations/2/context-data.json",
     tasks,
     state: derive(tasks, records),
     steers: [],
@@ -205,7 +205,6 @@ function packFor(records: StepRecord[]): string {
     gates: [],
     forwarded: forwardedConcerns(records),
     debts: openDebts(records),
-    fullSections: PACK_SECTIONS,
   });
 }
 
@@ -254,13 +253,9 @@ function registerDebtKindPack(): void {
 
     const pack = packFor(records);
     expect(pack).toContain("## Forwarded concerns");
-    expect(pack).toContain("- 00001#1 ");
+    expect(pack).toContain("- 1 open debt: 00001#1");
     expect(pack).not.toContain(DEBT_ID);
-    // Once, in the register; the forwarded section never repeats it.
-    expect(pack.split(DEBT.text)).toHaveLength(2);
-    expect(pack.indexOf(DEBT.text)).toBeGreaterThan(
-      pack.indexOf("## Debt register"),
-    );
+    expect(pack).not.toContain(DEBT.text);
   });
 }
 

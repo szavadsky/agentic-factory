@@ -10,7 +10,6 @@ import {
 } from "../../src/kernel/baseline.js";
 import {
   type ContextPackInput,
-  PACK_SECTIONS,
   renderContextPack,
 } from "../../src/kernel/context-pack.js";
 import { derive } from "../../src/kernel/derive.js";
@@ -267,6 +266,7 @@ function packInput(baseGates: BaseGateState): ContextPackInput {
     integrationBranch: "factory/demo",
     headHash: "abcdef1234567890",
     tasksDir: "/goal/tasks",
+    dataPath: "/goal/iterations/1/context-data.json",
     tasks,
     state: derive(tasks, []),
     steers: [],
@@ -275,7 +275,6 @@ function packInput(baseGates: BaseGateState): ContextPackInput {
     baseGates,
     forwarded: [],
     debts: [],
-    fullSections: PACK_SECTIONS,
   };
 }
 
@@ -286,10 +285,11 @@ describe("the pre-existing mark reaches the pack", () => {
       commit: "abcdef1234567890",
     };
     const pack = renderContextPack(packInput(recorded));
+    expect(pack).toContain("- base abcdef1234: 1 pre-existing failure");
     expect(pack).toContain(
-      "base abcdef1234 was red before any task (pre-existing; not a task finding)",
+      "- full: /goal/iterations/1/context-data.json (#baseGates)",
     );
-    expect(pack).toContain("js: 1 failing: adds");
+    expect(pack).not.toContain("js: 1 failing");
     expect(pack).not.toContain("lint");
     // The reviewer's input renders the same base record, findings and output.
     expect(formatBaseGates(recorded)).toContain("### js: 1 failing: adds");

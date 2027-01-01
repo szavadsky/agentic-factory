@@ -22,7 +22,13 @@ import {
   storeOf,
 } from "./e2e-helpers.js";
 import { approver, epicTask, SAGA_PROCESS } from "./saga-helpers.js";
-import { epicTurn, iterationOf, pmScope, readPack } from "./saga-turns.js";
+import {
+  epicTurn,
+  iterationOf,
+  pmScope,
+  readPack,
+  readPackData,
+} from "./saga-turns.js";
 import { outcome } from "./test-env.js";
 import { promptWithFolder } from "./launch-folder-helpers.js";
 
@@ -304,8 +310,10 @@ function scriptClosingArchitect(ctx: SagaE2ECtx): void {
   ctx.second.script(
     (req, turnedCtx) => {
       const pack = readPack(req);
-      expect(pack).toContain("- `alpha`: done");
-      expect(pack).toContain("- `beta`: done");
+      expect(pack).toContain("; 2 epics (2 done)");
+      const packData = JSON.parse(readPackData(req));
+      expect(packData.epics.alpha.done).toBe(true);
+      expect(packData.epics.beta.done).toBe(true);
       writeFile(ctx.goal.goalDir, "plan.md", CLOSED_PLAN);
       turnedCtx.writeOutcome(
         outcome({ summary: "both epics closed", decision: "done" }),

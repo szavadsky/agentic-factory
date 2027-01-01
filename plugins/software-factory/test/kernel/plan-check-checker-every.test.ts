@@ -167,7 +167,11 @@ function registerCleanCheckerRecord(): void {
       );
       expect(pack).toContain("## Plan check");
       expect(pack).toContain("verdict architect");
-      expect(pack).toMatch(/record: records\/\d+-i\d+-plancheck/);
+
+      const contextData = await runtime.store.readFile(
+        `iterations/${boundary.iteration}/context-data.json`,
+      );
+      expect(contextData).toMatch(/records\/\d+-i\d+-plancheck/);
     } finally {
       cleanupFlowRepo(repo);
     }

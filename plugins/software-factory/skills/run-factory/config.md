@@ -283,9 +283,10 @@ hierarchy:
   plus `deliverable`, `changeRequests`, `repairPrompt`, `unfinishedPrompt`,
   `alternates: [alias…]`, `preparesPack: true` and `followUp`
   (`same-session` default, `de-novo`, `different-model`). `preparesPack: true`
-  makes the step the flow's pack preparer: its outcome's `packFullSections`
-  names the sections the script pastes whole, and the boundary's `packprep`
-  turn does not run for that flow, so the step must sit before the architect.
+  makes the step the flow's pack preparer: its outcome's `packSections`
+  names the sections the script carries as one-line summary entries, and the
+  boundary's `packprep` turn does not run for that flow, so the step must sit
+  before the architect.
   The retry and follow-up behavior is in [kernel.md](kernel.md#flow-execution).
 - A flow step's outcome takes only its schema's fields: an outcome with any
   other field is refused, naming it. The schema is the step's `schema` (a
@@ -298,7 +299,7 @@ hierarchy:
   `upscope`, and on a `general` step the kernel asks for none of them. A named
   schema must take the `verdict` or `qa` its step is gated on. An
   `architecture.flows` custom step takes no `schema`: it delivers the shared
-  base plus `planReview`, or `packFullSections` when it sets `preparesPack`.
+  base plus `planReview`, or `packSections` when it sets `preparesPack`.
 - A review reject is a change request: it spends `changeRequests`, a fix
   round runs before the last call, and the last call parks the task
   `change-requests-exhausted`. There is no separate reject budget.

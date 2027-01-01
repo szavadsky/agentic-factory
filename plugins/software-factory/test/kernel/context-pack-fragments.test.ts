@@ -40,14 +40,24 @@ describe("collapsed pack sections", () => {
     expect(pack).not.toContain("no task file");
   });
 
-  it("pastes a listed section whole and drops its link", () => {
+  it("renders a selected section as only a summary and link, omits unselected sections, and always keeps paths", () => {
     const input = sectionPackInput();
-    const pack = renderContextPack({ ...input, fullSections: ["planCheck"] });
-    expect(pack).toContain("- iteration 1, verdict architect");
+    const pack = renderContextPack({ ...input, packSections: ["planCheck"] });
+    const block = pack
+      .split("\n\n")
+      .find((entry) => entry.startsWith(SECTION_HEADINGS.planCheck));
+    expect((block?.trimEnd() ?? "").split("\n")).toEqual([
+      SECTION_HEADINGS.planCheck,
+      "- iteration 1, verdict architect (1 evidence item)",
+      `- full: ${input.dataPath} (#planCheck)`,
+    ]);
     expect(pack).not.toContain("no task file");
-    expect(pack).not.toContain("(#planCheck)");
-    // The unlisted sections keep their links.
-    expect(pack).toContain(`- full: ${input.dataPath} (#tasks)`);
+    // Unselected sections are omitted entirely, not collapsed to links.
+    expect(pack).not.toContain(SECTION_HEADINGS.tasks);
+    expect(pack).not.toContain(`(#tasks)`);
+    expect(pack).not.toContain(SECTION_HEADINGS.taskFiles);
+    // Paths stays even though it was not selected.
+    expect(pack).toContain(SECTION_HEADINGS.paths);
   });
 
   it("lists each drained epic's cause and latest report beside the goal's own", () => {
@@ -72,18 +82,6 @@ describe("collapsed pack sections", () => {
         { epic: "beta", cause: "steer: s3 marked urgent" },
       ],
     };
-    const pack = renderContextPack({ ...input, fullSections: ["planCheck"] });
-    const block = pack
-      .split("\n\n")
-      .find((entry) => entry.startsWith(SECTION_HEADINGS.planCheck))!;
-    expect(block.split("\n")).toEqual([
-      SECTION_HEADINGS.planCheck,
-      "- iteration 1, verdict architect",
-      "- epic `alpha` drained: steer: s1 marked urgent",
-      "  - iteration 1, verdict architect",
-      "- epic `beta` drained: steer: s3 marked urgent",
-      "  - no plan-check report",
-    ]);
     const collapsed = renderContextPack(input);
     expect(collapsed).toContain(
       "drained epics: alpha iteration 1, verdict architect, beta no report",
@@ -94,7 +92,7 @@ describe("collapsed pack sections", () => {
     expect(data.epicPlanChecks).toHaveLength(2);
   });
 
-  it("drops the pack size when most sections collapse", () => {
+  it("collapses PM steer answers to one summary line and a link", () => {
     const input = sectionPackInput();
     const large = {
       ...input,
@@ -104,12 +102,10 @@ describe("collapsed pack sections", () => {
           `- s${i}: the plan assumes a helper the repo lacks; name it or drop the assumption`,
       ),
     };
-    const collapsed = renderContextPack(large);
-    const expanded = renderContextPack({
-      ...large,
-      fullSections: PACK_SECTIONS,
-    });
-    expect(collapsed.length).toBeLessThan(expanded.length * 0.5);
+    const pack = renderContextPack(large);
+    expect(pack).toContain("- 20 PM steer answers");
+    expect(pack).toContain(`- full: ${input.dataPath} (#pmAnswers)`);
+    expect(pack).not.toContain("the plan assumes a helper the repo lacks");
   });
 
   it("refuses a collapsed section with no status data pointer", () => {
@@ -120,13 +116,12 @@ describe("collapsed pack sections", () => {
     );
   });
 
-  it("keeps the assessment a one-line summary and a path, even when listed", () => {
+  it("keeps the assessment a one-line summary and a path", () => {
     const pack = renderContextPack({
       ...sectionPackInput(),
       assessment:
         "# Run assessment\n\n- gate flaked twice\n- two interventions\n",
       assessmentPath: "/goal/iterations/2/assessment.md",
-      fullSections: ["assessment"],
     });
     expect(pack).toContain("- gate flaked twice (2 lines)");
     expect(pack).toContain("- assessment: /goal/iterations/2/assessment.md");
@@ -165,6 +160,7 @@ function parkedPackInput(): ContextPackInput {
     integrationBranch: "factory/parks",
     headHash: "abcdef1234567890",
     tasksDir: "/goal/tasks",
+    dataPath: "/goal/data.json",
     tasks: parked,
     state: derive(parked, records),
     steers: [],
@@ -186,7 +182,7 @@ function packSection(pack: string, heading: string): string {
 describe("pack park section", () => {
   it("hides a park retired by a base continuation from the markdown and the data", () => {
     const input = parkedPackInput();
-    const pack = renderContextPack({ ...input, fullSections: PACK_SECTIONS });
+    const pack = renderContextPack(input);
     const data = JSON.parse(renderContextData(input));
 
     expect(
@@ -194,21 +190,17 @@ describe("pack park section", () => {
         pack,
         "## Parked by cause (terminal; continue via a new slug)",
       ),
-    ).toBe("\n- live: gates: unit\n");
+    ).toContain("- 1 parked task: live");
+    expect(pack).not.toContain("round limit");
     expect(data.parked).toEqual([
       { slug: "live", cause: cause("gates: unit") },
     ]);
   });
 
   it("counts a retired park out of its epic's open tasks", () => {
-    const pack = renderContextPack({
-      ...parkedPackInput(),
-      fullSections: PACK_SECTIONS,
-    });
+    const pack = renderContextPack(parkedPackInput());
 
-    expect(pack).toContain(
-      "- `auth`: done — subarchitect no turn; 0 open tasks",
-    );
+    expect(pack).toContain("2 epics (1 done)");
   });
 
   it("carries only the live park into the data's task, task file, and epic lists", () => {
@@ -224,13 +216,9 @@ describe("pack park section", () => {
     expect(data.epics.auth!.tasks).toEqual([]);
     expect(data.epics.ops!.tasks).toEqual(["live"]);
 
-    const pack = renderContextPack({ ...input, fullSections: PACK_SECTIONS });
-    const tasks = packSection(pack, SECTION_HEADINGS.tasks);
-    expect(tasks).toContain("| live | parked |");
-    expect(tasks).not.toContain("| base |");
-    const taskFiles = packSection(pack, SECTION_HEADINGS.taskFiles);
-    expect(taskFiles).toContain("- live.md");
-    expect(taskFiles).not.toContain("- base.md");
+    const pack = renderContextPack(input);
+    expect(pack).toContain("(#tasks)");
+    expect(pack).toContain("(#taskFiles)");
   });
 
   it("names only the live park in a collapsed pack's park summary", () => {
@@ -261,7 +249,7 @@ function packInput(): ContextPackInput {
     headHash: "abcdef1234567890",
     tasksDir: "/goal/tasks",
     tasks,
-    fullSections: PACK_SECTIONS,
+    dataPath: "/goal/iterations/3/context-data.json",
     state: derive(tasks, []),
     steers: [],
     setup: [],
@@ -325,11 +313,7 @@ describe("context pack prompt fragments", () => {
 
   it("renders a collapsed section's heading through the supplied prompt library", () => {
     const pack = renderContextPack(
-      {
-        ...packInput(),
-        dataPath: "/goal/data.json",
-        fullSections: PACK_SECTIONS.filter((section) => section !== "debts"),
-      },
+      { ...packInput(), packSections: ["debts"] },
       fixtureLibrary({ "pack-debt-register": "## Custom debt register" }),
     );
     expect(pack).toContain("## Custom debt register");

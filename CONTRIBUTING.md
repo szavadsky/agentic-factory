@@ -120,7 +120,8 @@ Repository conventions win over generic guidance. In this repo:
   weight (delete, don't comment out), no TODOs, stubs, placeholders or fake
   success.
 - Errors fail loudly at the boundary; never swallow (`catch {}` is forbidden).
-- A test reads above `plugins/software-factory` only through a direct `treeFile("…")` call (`scripts/tree-file.ts`) with a literal path under `TREE_INPUTS` (`scripts/run-tests-cached-core.ts`): lint checks no other form, so any other read can replay green from the suite cache.
+- A cached suite (`scripts/run-tests-cached.ts`) reruns only when its dependency tree changes (`scripts/suite-inputs.ts`): its import closure, `test/helpers`, `test/setup`, `test/fixtures`, `config/`, `prompts/`, `schemas/` and the package setup. Anything else a test or the code under it reads by path (a spawned or bundled script, a copied or scanned tree, an asset) is declared under `reads` in `config/test-suites.json`, keyed by the reading file; an undeclared read replays a stale green.
+- A test reads above `plugins/software-factory` only through a direct `treeFile("…")` call (`scripts/tree-file.ts`) with a literal path under `TREE_INPUTS` (`scripts/run-tests-cached-core.ts`): lint checks no other form, so any other read can replay green from the suite cache. Package code that reads above the package names the `TREE_INPUTS` entry in its `reads` declaration.
 - Gates are the repo's own: the fast package scripts above, the `gates.sh`
   package-only fast-gate check (`package-gates`), plus the `.factory/repo.yaml`
   gate list. Document existing commands; do not invent new gates.

@@ -124,6 +124,38 @@
       ],
       "description": "`done` — requested work complete; `blocked` — an unobtainable input is missing: name it and the stage that owns it; `failed` — attempted, not completed: cite evidence"
     },
+    "packSections": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "enum": [
+          "paths",
+          "tasks",
+          "parked",
+          "escalation",
+          "pending",
+          "agedReady",
+          "planCheck",
+          "planReview",
+          "previousWaste",
+          "assessment",
+          "spikeProposals",
+          "forwarded",
+          "debts",
+          "openRecords",
+          "codeMap",
+          "infra",
+          "baseGates",
+          "testRuntimes",
+          "steers",
+          "pmAnswers",
+          "intentChanges",
+          "spikeFindings",
+          "taskFiles"
+        ]
+      },
+      "description": "sections the preparer carries as one-line entries in the index; every named section renders as its heading, one summary line and a pointer into the data file; paths and any escalation or open CI/CD problem always stay"
+    },
     "packFullSections": {
       "type": "array",
       "items": {
@@ -154,7 +186,7 @@
           "taskFiles"
         ]
       },
-      "description": "sections to paste in full this iteration; every section you omit renders as a one-line summary plus a pointer to the data file; name only sections whose full text could change the architect's work now, and return `[]` when nothing needs full detail"
+      "description": "retired: old records named sections to paste in full; still accepted when read, never written"
     }
   },
   "required": [

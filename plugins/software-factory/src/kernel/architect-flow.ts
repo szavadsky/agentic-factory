@@ -44,7 +44,7 @@ import { loadPriceTable } from "./openrouter.js";
 import { runWithOutageRetry } from "./outage-retry.js";
 import { architectStepOutcomeSchema } from "./outcome.js";
 import { ownerOnlyFault, ownerOnlyFaultStop } from "./owner-only-faults.js";
-import { packFullSectionsOf } from "./pack-prep.js";
+import { packSectionsOf } from "./pack-prep.js";
 import { aliasEffortLevels, pricedUsage } from "./pricing.js";
 import { scriptMeta } from "./record.js";
 import { recordReviewNotRun } from "./review-not-run.js";
@@ -301,7 +301,7 @@ async function runCustomStep(
           vars: customStepVars(context),
           expectation: "any",
           outcomeSchema: architectStepOutcomeSchema(fresh),
-          ...(preparesPack ? { exampleFields: ["packFullSections"] } : {}),
+          ...(preparesPack ? { exampleFields: ["packSections"] } : {}),
         }),
       ),
   );
@@ -327,7 +327,7 @@ async function runCustomStep(
   }
   collectStepFindings(context, fresh, result.outcome);
   if (preparesPack && result.outcome?.status === "done") {
-    context.packFullSections = packFullSectionsOf(result.outcome);
+    context.packSections = packSectionsOf(result.outcome);
     await writePack(context, { prepare: false });
   }
   return undefined;

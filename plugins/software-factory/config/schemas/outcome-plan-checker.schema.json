@@ -263,6 +263,39 @@
             ]
           },
           "description": "one entry per listed concern the checker judges; omit the rest — a listed item left out stays open for a later check or the PM"
+        },
+        "followUpReviews": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "slug": {
+                "type": "string",
+                "minLength": 1,
+                "description": "slug of the waiting follow-up task being judged"
+              },
+              "action": {
+                "type": "string",
+                "enum": [
+                  "keep",
+                  "shrink",
+                  "drop"
+                ],
+                "description": "`keep` runs the task as written; `shrink` runs it narrowed to what stays broken; `drop` closes it with its concern and frees dependents"
+              },
+              "reason": {
+                "type": "string",
+                "minLength": 1,
+                "description": "for `keep` or `shrink`, name what stays broken without the task (and the narrower scope for `shrink`); for `drop`, state why it is not needed"
+              }
+            },
+            "required": [
+              "slug",
+              "action",
+              "reason"
+            ]
+          },
+          "description": "one entry per waiting PM follow-up task the checker judged; an omitted slug triggers a reminder and counts as not run if still absent"
         }
       },
       "required": [

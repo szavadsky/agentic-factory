@@ -12,7 +12,6 @@ import {
 import {
   type ContextPackInput,
   contextPackRelPath,
-  PACK_SECTIONS,
   renderContextData,
   renderContextPack,
 } from "../../src/kernel/context-pack.js";
@@ -58,7 +57,7 @@ function packInput(patch: Partial<ContextPackInput> = {}): ContextPackInput {
     gates: [],
     forwarded: [],
     debts: [],
-    fullSections: PACK_SECTIONS,
+    dataPath: "/goal/iterations/2/context-data.json",
     ...patch,
   };
 }
@@ -67,7 +66,7 @@ describe("pack hash header", () => {
   it("names the goal-start, last-iteration and head hashes", () => {
     const pack = renderContextPack(packInput());
     expect(pack).toContain(
-      "- hashes: goal-start 1111111111, last iteration 2222222222, head 3333333333",
+      "- hashes: goal-start 1111111111, last 2222222222, head 3333333333",
     );
   });
 
@@ -80,7 +79,7 @@ describe("pack hash header", () => {
       }),
     );
     expect(pack).toContain(
-      "- hashes: goal-start not recorded, last iteration not recorded, head 3333333333",
+      "- hashes: goal-start not recorded, last not recorded, head 3333333333",
     );
   });
 });
@@ -232,7 +231,7 @@ async function boundaryPackFromRecords() {
   harness.script(
     (req, ctx) => {
       ctx.writeOutcome(
-        outcome({ summary: "pasted the paths", packFullSections: ["paths"] }),
+        outcome({ summary: "selected the paths", packSections: ["paths"] }),
       );
       return fakeTurnResult(req);
     },
@@ -258,7 +257,7 @@ function expectBoundaryPackHashes(
     "utf8",
   );
   expect(pack).toContain(
-    `- hashes: goal-start ${GOAL_START.slice(0, 10)}, last iteration ${LAST_ITERATION.slice(0, 10)}, head ${head.slice(0, 10)}`,
+    `- hashes: goal-start ${GOAL_START.slice(0, 10)}, last ${LAST_ITERATION.slice(0, 10)}, head ${head.slice(0, 10)}`,
   );
   const data = JSON.parse(
     fs.readFileSync(

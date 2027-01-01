@@ -5,10 +5,7 @@ import { removeTree, removeTreeSync } from "../../src/core/fs-retry.js";
 import { FakeHarness, fakeTurnResult } from "../../src/harness/fake/index.js";
 import { countOutcomeRepairs } from "../../src/harness/usage.js";
 import { OUTCOME_SETTLE_MS, runAgentTurn } from "../../src/kernel/agent.js";
-import {
-  PACK_SECTIONS,
-  renderContextPack,
-} from "../../src/kernel/context-pack.js";
+import { renderContextPack } from "../../src/kernel/context-pack.js";
 import { derive } from "../../src/kernel/derive.js";
 import { boundaryTarget, resolveTurn } from "../../src/kernel/flow-context.js";
 import { FOLD_VALIDITY_ASK } from "../../src/kernel/pm/concern-fold.js";
@@ -82,7 +79,7 @@ function packFixture(): string {
     ],
     forwarded: [],
     debts: [],
-    fullSections: PACK_SECTIONS,
+    dataPath: "/goal/iterations/1/context-data.json",
   });
 }
 

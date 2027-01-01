@@ -103,7 +103,7 @@ export type ScaleViewKey = (typeof VIEW_KEYS)[number];
 export interface ScaleFixtureOptions {
   /** Append closed history (closed tasks, disposed concerns, earlier iterations). */
   doubleHistory?: boolean;
-  /** Sections the preparer pastes whole in the preparer-path pack; default every section (`PACK_SECTIONS`: the worst-case preparer). */
+  /** Sections the preparer carries in the index; default every section. */
   preparerSections?: readonly PackSection[];
   /** Distinct base concern identities before dispositions (default 1000); smaller pools leave fewer undisposed decide-now items. */
   distinctConcerns?: number;
@@ -332,15 +332,12 @@ export async function buildScaleFixture(
           return renderContextPack(
             {
               ...architectInput,
-              fullSections: options.preparerSections ?? PACK_SECTIONS,
+              packSections: options.preparerSections ?? PACK_SECTIONS,
             },
             prompts,
           );
         case "architectPackFallback":
-          return renderContextPack(
-            { ...architectInput, fullSections: [] },
-            prompts,
-          );
+          return renderContextPack(architectInput, prompts);
         case "epicPack":
           return renderContextPack(epicInput, prompts);
         case "planCheckerPrompt":

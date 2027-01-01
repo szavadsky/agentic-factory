@@ -24,6 +24,7 @@ import {
   intentPath,
   intentRecord,
   packAt,
+  packDataAt,
   readIntent,
   repoIntentPath,
   scriptArchitect,
@@ -207,10 +208,15 @@ async function carriesSteerIntoRepoIntent(): Promise<void> {
     expect(readIntent(runtime)).toBe(POINTER);
     expect(fs.readFileSync(source, "utf8")).toBe(REPO_EXPORT);
     const pack = packAt(runtime, boundary.packPath);
-    expect(pack).toContain("--- INTENT.md");
-    expect(pack).toContain("+Export is in scope.");
-    expect(pack).toContain("- s1 (mailbox/inbox/s1.md) — intent turn ");
-    expect(pack).toContain("- s1 [intent]");
+    expect(pack).toContain(
+      "## Intent changes (carried by the intent agent; the plan follows the diff)",
+    );
+    expect(pack).toContain("1 intent change: s1");
+    const data = packDataAt(runtime, boundary.packPath);
+    expect(data).toContain("--- INTENT.md");
+    expect(data).toContain("+Export is in scope.");
+    expect(data).toContain("mailbox/inbox/s1.md");
+    expect(data).toContain("- s1 [intent]");
     expect(outboxOf(runtime, "s1")).toContain("repo intent carried");
   } finally {
     cleanupFlowRepo(repo);
@@ -274,10 +280,15 @@ async function carriesSteerIntoLinkedRepoIntent(): Promise<void> {
     expect(fs.readFileSync(central, "utf8")).toBe(LINKED_INTENT);
     expect(fs.readFileSync(linked, "utf8")).toBe(REPO_EXPORT);
     const pack = packAt(runtime, boundary.packPath);
-    expect(pack).toContain("--- intent/core.md");
-    expect(pack).toContain("+Export is in scope.");
-    expect(pack).toContain("- s1 (mailbox/inbox/s1.md) — intent turn ");
-    expect(pack).toContain("- s1 [intent]");
+    expect(pack).toContain(
+      "## Intent changes (carried by the intent agent; the plan follows the diff)",
+    );
+    expect(pack).toContain("1 intent change: s1");
+    const data = packDataAt(runtime, boundary.packPath);
+    expect(data).toContain("--- intent/core.md");
+    expect(data).toContain("+Export is in scope.");
+    expect(data).toContain("mailbox/inbox/s1.md");
+    expect(data).toContain("- s1 [intent]");
     expect(outboxOf(runtime, "s1")).toContain("linked repo intent carried");
   } finally {
     cleanupFlowRepo(repo);
@@ -322,8 +333,11 @@ async function restoresRepoIntentWhenAgentCarriesNothing(): Promise<void> {
     expect(boundary.decision).toBe("continue");
     expect(fs.readFileSync(source, "utf8")).toBe(REPO_BEFORE);
     const pack = packAt(runtime, boundary.packPath);
+    expect(pack).toContain("1 intent change: s1");
     expect(pack).toContain("not carried: blocked:");
     expect(pack).toContain("the steer still needs the architect");
+    const data = packDataAt(runtime, boundary.packPath);
+    expect(data).toContain("blocked:");
     expect(pack).not.toContain("+Export is in scope.");
     expect(outboxOf(runtime, "s1")).toContain("left for the architect");
   } finally {

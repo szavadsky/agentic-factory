@@ -133,7 +133,30 @@ function registerTypeFlags(): void {
     expect(flagged).toContain("fact-finder");
     expect(flagged).toContain("research a library");
     expect(flagged).toContain("nogit");
+    expect(flagged).toContain("may finish with no commit; never merges");
     expect(plain).not.toContain("nogit");
+    expect(plain).not.toContain("never merges");
+  });
+
+  it("renders a nogit development type as merging when it changes the tree", () => {
+    const rendered = taskTypesVar(
+      {
+        analysis: {
+          flow: "implement-review",
+          kind: "development",
+          schema: "outcome",
+          group: "g",
+          nogit: true,
+          useWhen: "analyse a change",
+        },
+      },
+      GROUPS,
+    );
+    expect(rendered).toContain("analysis");
+    expect(rendered).toContain(
+      "may finish with no commit; merges when it changes the tree",
+    );
+    expect(rendered).not.toContain("never merges");
   });
 
   it("marks a promote type in the rendered catalog", () => {
@@ -166,6 +189,9 @@ function registerTypeFlags(): void {
     );
     expect(flagged).toContain("release");
     expect(flagged).toContain("promote");
+    expect(flagged).toContain(
+      "operator barrier: never runs its flow; never merges",
+    );
     expect(plain).not.toContain("promote");
   });
 }
@@ -238,7 +264,7 @@ describe("prompts: configured use-when", () => {
     fs.mkdirSync(path.join(root, ".factory"), { recursive: true });
     fs.writeFileSync(
       path.join(root, ".factory/process.yaml"),
-      "taskTypes:\n  development:\n    flow: implement-review\n    kind: development\n    schema: outcome\n    group: delivery\n    useWhen: touches the billing ledger\n",
+      "taskTypes:\n  development:\n    flow: implement-review\n    kind: development\n    schema: outcome\n    group: delivery\n    nogit: true\n    useWhen: touches the billing ledger\n",
     );
     try {
       const renders = new Map(
@@ -247,13 +273,22 @@ describe("prompts: configured use-when", () => {
           render.text,
         ]),
       );
-      for (const name of ["architect", "pm", "plan-checker"]) {
+      for (const name of [
+        "architect",
+        "pm",
+        "plan-checker",
+        "front",
+        "front-type",
+      ]) {
         const text =
           name === "pm"
             ? `${renders.get(name) ?? ""}\n${renders.get("pm-mode") ?? ""}`
             : renders.get(name);
         expect(text, `dry-run has no render for ${name}`).toContain(
           "touches the billing ledger",
+        );
+        expect(text, `dry-run has no render for ${name}`).toContain(
+          "may finish with no commit; merges when it changes the tree",
         );
       }
     } finally {

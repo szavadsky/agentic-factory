@@ -5,11 +5,12 @@ import {
   recordedConcernId,
 } from "../../src/core/concerns.js";
 import {
+  heldByConcern,
   openConcernIds,
   openConcerns,
   readyAging,
 } from "../../src/kernel/context-pack.js";
-import { appendForwarded } from "../../src/kernel/context-pack/append.js";
+import { forwardedPreviewLine } from "../../src/kernel/context-pack/bounds.js";
 import { activeHolds } from "../../src/kernel/dispatch-holds.js";
 import { openConcernLines } from "../../src/kernel/plan-check-concerns.js";
 import { derive } from "../../src/kernel/derive.js";
@@ -287,12 +288,14 @@ describe("legacy hold blocking", () => {
     const records = [raised()];
     const [concern] = openConcerns(records);
     for (const steer of [legacyId, `separate-${legacyId}`]) {
-      const packLines: string[] = [];
-      appendForwarded(packLines, {
-        forwarded: [concern!],
-        holds: [hold(steer)],
-      } as never);
-      expect(packLines.join("\n")).toContain("· holds alpha");
+      const held = heldByConcern([concern!], [hold(steer) as never]);
+      expect(
+        forwardedPreviewLine(
+          concern!,
+          held.get(concern!.id) ?? [],
+          "/goal/data.json",
+        ),
+      ).toContain("· holds alpha");
       expect(
         openConcernLines(records, [task("alpha")], [hold(steer)]),
       ).toContain("· holds alpha");
@@ -300,12 +303,14 @@ describe("legacy hold blocking", () => {
 
     const ingestRecords = [raised({ id: "ingest:xyz" })];
     const [ingestConcern] = openConcerns(ingestRecords);
-    const ingestLines: string[] = [];
-    appendForwarded(ingestLines, {
-      forwarded: [ingestConcern!],
-      holds: [hold("ingest:xyz")],
-    } as never);
-    expect(ingestLines.join("\n")).toContain("· holds alpha");
+    const held = heldByConcern([ingestConcern!], [hold("ingest:xyz") as never]);
+    expect(
+      forwardedPreviewLine(
+        ingestConcern!,
+        held.get(ingestConcern!.id) ?? [],
+        "/goal/data.json",
+      ),
+    ).toContain("· holds alpha");
   });
 
   it("does not block for a disposed concern's legacy hold", () => {

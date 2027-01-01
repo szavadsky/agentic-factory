@@ -81,12 +81,27 @@ function parseArgs(argv: readonly string[]): ServerCliArgs {
 
 async function readStdinToken(): Promise<string | undefined> {
   if (process.stdin.isTTY) return undefined;
-  const chunks: Buffer[] = [];
-  for await (const chunk of process.stdin) {
-    chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk));
-  }
-  const text = Buffer.concat(chunks).toString("utf8").trim();
-  return text.length > 0 ? text.split(/\r?\n/)[0]?.trim() : undefined;
+  return new Promise<string | undefined>((resolve) => {
+    let buffered = "";
+    const finish = (value: string | undefined): void => {
+      process.stdin.removeListener("data", onData);
+      process.stdin.removeListener("end", onEnd);
+      resolve(value);
+    };
+    const onData = (chunk: Buffer | string): void => {
+      buffered += Buffer.isBuffer(chunk) ? chunk.toString("utf8") : chunk;
+      const newlineIndex = buffered.indexOf("\n");
+      if (newlineIndex === -1) return;
+      const firstLine = buffered.slice(0, newlineIndex).trim();
+      finish(firstLine.length > 0 ? firstLine : undefined);
+    };
+    const onEnd = (): void => {
+      const firstLine = buffered.trim().split(/\r?\n/)[0]?.trim();
+      finish(firstLine ? firstLine : undefined);
+    };
+    process.stdin.on("data", onData);
+    process.stdin.once("end", onEnd);
+  });
 }
 
 function parseTaskTypes(text: string): Record<string, TaskTypeDefinition> {
@@ -119,8 +134,26 @@ function parseTaskTypes(text: string): Record<string, TaskTypeDefinition> {
 
 async function main(): Promise<void> {
   const args = parseArgs(process.argv.slice(2));
+  let handle: Awaited<ReturnType<typeof startDashboardServer>> | undefined;
+  let closing = false;
+  const shutdown = (): void => {
+    if (closing) return;
+    closing = true;
+    if (handle === undefined) {
+      process.exit(0);
+      return;
+    }
+    void handle.stop().finally(() => {
+      process.exit(0);
+    });
+  };
+  if (!process.stdin.isTTY) {
+    // stdin is a lifeline held open by the launcher; its EOF (parent death, even SIGKILL) shuts the server down instead of orphaning it.
+    process.stdin.once("end", shutdown);
+    process.stdin.on("data", () => {});
+  }
   const token = await readStdinToken();
-  const handle = await startDashboardServer({
+  handle = await startDashboardServer({
     goal: args.goal,
     goalDir: args.goalDir,
     recordsDir: args.recordsDir,
@@ -146,14 +179,6 @@ async function main(): Promise<void> {
   };
   process.stdout.write(`${JSON.stringify(ready)}\n`);
 
-  let closing = false;
-  const shutdown = (): void => {
-    if (closing) return;
-    closing = true;
-    void handle.stop().finally(() => {
-      process.exit(0);
-    });
-  };
   process.once("SIGINT", shutdown);
   process.once("SIGTERM", shutdown);
 }

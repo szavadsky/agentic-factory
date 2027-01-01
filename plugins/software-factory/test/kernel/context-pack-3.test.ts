@@ -2,8 +2,8 @@ import { describe, expect, it } from "bun:test";
 import {
   forwardedConcerns,
   goalDebtRecords,
-  PACK_SECTIONS,
   recordsForAudience,
+  renderContextData,
   renderContextPack,
   shallowCodeMap,
 } from "../../src/kernel/context-pack.js";
@@ -63,7 +63,7 @@ function listsEveryOpenDebtIdDropsClosedOnePart2(
 ) {
   const { debts, records } = scope;
   expect(debts).toHaveLength(25);
-  const pack = renderContextPack({
+  const input = {
     goal: "demo",
     iteration: 2,
     intentPath: "/goal/intent.md",
@@ -79,14 +79,25 @@ function listsEveryOpenDebtIdDropsClosedOnePart2(
     gates: [],
     forwarded: forwardedConcerns(records),
     debts,
-    fullSections: PACK_SECTIONS,
-  });
+    dataPath: "/goal/iterations/2/context-data.json",
+  };
+  const pack = renderContextPack(input);
   const register = pack.slice(pack.indexOf("## Debt register"));
   for (const debt of debts) {
-    expect(register).toContain(`${debt.id} ${debt.text}`);
+    expect(register).toContain(`${debt.id}`);
   }
+  expect(register).toContain(
+    "- full: /goal/iterations/2/context-data.json (#debts)",
+  );
   expect(register).not.toContain("retired shim");
   expect(register).not.toContain("00026#1");
+  const dataDebts = (
+    JSON.parse(renderContextData(input)) as {
+      debts: { id: string }[];
+    }
+  ).debts;
+  expect(dataDebts).toHaveLength(25);
+  expect(dataDebts.map((debt) => debt.id)).not.toContain("00026#1");
 }
 
 function routesTaskDebtOnlyEpicSDebtPart1() {
@@ -161,7 +172,7 @@ function routesTaskDebtOnlyEpicSDebtPart2(
       gates: [],
       forwarded: [],
       debts: debtsFor(epic),
-      fullSections: PACK_SECTIONS,
+      dataPath: "/goal/iterations/2/context-data.json",
     });
 
   const top = packFor();
@@ -352,7 +363,7 @@ function keepsEveryTaskReviewDebtListedPart3(
       gates: [],
       forwarded: forwardedConcerns(records),
       debts,
-      fullSections: PACK_SECTIONS,
+      dataPath: "/goal/iterations/2/context-data.json",
     });
     return pack.slice(pack.indexOf("## Debt register"));
   };
@@ -360,8 +371,10 @@ function keepsEveryTaskReviewDebtListedPart3(
   const open = openDebts(records);
   expect(open.map((debt) => debt.id)).toEqual([taskDebt.id, reviewDebt.id]);
   const listed = registerFor(open);
-  expect(listed).toContain(`${taskDebt.id} ${taskDebt.text}`);
-  expect(listed).toContain(`${reviewDebt.id} ${reviewDebt.text}`);
+  expect(listed).toContain(`${taskDebt.id}`);
+  expect(listed).toContain(`${reviewDebt.id}`);
+  expect(listed).not.toContain(taskDebt.text);
+  expect(listed).not.toContain(reviewDebt.text);
 
   const ownById = `- env-allowlist-v2 — Remove the dead allowlist (${taskDebt.id})`;
   const owned = openDebts(records, ownById);

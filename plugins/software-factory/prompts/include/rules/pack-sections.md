@@ -1,1 +1,1 @@
-Select sections whose full detail can change a decision: failed checks, open risks, pending steers, current work. Prefer summaries for settled or stale details. Use `[]` when nothing needs expansion.
+Select the sections whose current state can change a decision: open tasks, failed checks, open risks and pending steers. Every named section renders as its heading, one summary line and a pointer into `DATA`; no section body is pasted. Paths, an escalation and an open goal-branch pipeline problem are always carried. Use `[]` when only those are needed.

@@ -54,7 +54,7 @@ const specialistFallback: FakeTurnHandler = (req, ctx) => {
 // Tests focused on other turns keep the whole pack; the pack tests script
 // this step themselves to exercise the collapsed default.
 const packPrepFallback: FakeTurnHandler = (req, ctx) => {
-  ctx.writeOutcome({ ...EMPTY, packFullSections: PACK_SECTIONS });
+  ctx.writeOutcome({ ...EMPTY, packSections: PACK_SECTIONS });
   return fakeTurnResult(req);
 };
 

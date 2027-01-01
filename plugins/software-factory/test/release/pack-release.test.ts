@@ -210,7 +210,8 @@ describe("packRelease", () => {
     );
     try {
       child.stdin.write("packed-test-token\n");
-      child.stdin.end();
+      // Keep stdin open as the server lifeline: EOF shuts the server down;
+      // the finally kill remains the cleanup.
       const reader = child.stdout.getReader();
       let buf = "";
       while (!buf.includes("\n")) {

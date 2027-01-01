@@ -191,7 +191,7 @@ describe("pack preparer outage", () => {
         ctx.writeOutcome(
           outcome({
             summary: "selected the sections",
-            packFullSections: ["codeMap"],
+            packSections: ["codeMap"],
           }),
         );
         return fakeTurnResult(req);
@@ -203,7 +203,7 @@ describe("pack preparer outage", () => {
         }),
     });
 
-    expect(report).toEqual({ fullSections: ["codeMap"] });
+    expect(report).toEqual({ sections: ["codeMap"] });
     expect(sleeps.length).toBeGreaterThanOrEqual(1);
     const preps = records.filter(
       (record) => record.step === PACK_PREP_STEP && record.actor === "agent",

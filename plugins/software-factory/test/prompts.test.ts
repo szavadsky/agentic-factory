@@ -207,7 +207,7 @@ const NARROWING: [
   [
     "pack-preparer",
     "any",
-    ["packFullSections"],
+    ["packSections"],
     [],
     { schema: packPreparerOutcomeSchema },
   ],

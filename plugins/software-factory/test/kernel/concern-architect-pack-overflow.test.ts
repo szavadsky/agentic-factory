@@ -156,20 +156,37 @@ describe("bounded pack previews carry and retire exactly the exposed concerns", 
         "beta",
         entries.map((entry) => entry.concern),
       );
+      // A selection without "forwarded" shows no concern, so it retires none.
       scriptPackPreparer(harness, []);
       await runPack(runtime, harness, 2);
+      const unshown = await runtime.store.listRecords();
+      expect(
+        unshown.find(
+          (record) => record.step === "architect" && record.iteration === 2,
+        )?.shownConcerns,
+      ).toEqual([]);
+      expect(openGoalIds(unshown)).toHaveLength(entries.length);
+      const unshownData = JSON.parse(
+        fs.readFileSync(
+          path.join(runtime.store.goalDir, contextDataRelPath(2)),
+          "utf8",
+        ),
+      ) as { forwarded: unknown[] };
+      expect(unshownData.forwarded).toHaveLength(entries.length);
+      scriptPackPreparer(harness, ["forwarded"]);
+      await runPack(runtime, harness, 3);
       const records = await runtime.store.listRecords();
       const architect = records.find(
-        (record) => record.step === "architect" && record.iteration === 2,
+        (record) => record.step === "architect" && record.iteration === 3,
       );
       const shown = architect?.shownConcerns ?? [];
       const pack = fs.readFileSync(
-        path.join(runtime.store.goalDir, contextPackRelPath(2)),
+        path.join(runtime.store.goalDir, contextPackRelPath(3)),
         "utf8",
       );
       const data = JSON.parse(
         fs.readFileSync(
-          path.join(runtime.store.goalDir, contextDataRelPath(2)),
+          path.join(runtime.store.goalDir, contextDataRelPath(3)),
           "utf8",
         ),
       ) as { forwarded: { id: string; text: string }[] };
@@ -193,11 +210,11 @@ describe("bounded pack previews carry and retire exactly the exposed concerns", 
         if (shown.includes(entry.id)) expect(remaining).not.toContain(entry.id);
         else expect(remaining).toContain(entry.id);
       }
-      scriptPackPreparer(harness, []);
-      await runPack(runtime, harness, 3);
+      scriptPackPreparer(harness, ["forwarded"]);
+      await runPack(runtime, harness, 4);
       const nextRecords = await runtime.store.listRecords();
       const nextArchitect = nextRecords.find(
-        (record) => record.step === "architect" && record.iteration === 3,
+        (record) => record.step === "architect" && record.iteration === 4,
       );
       const nextShown = nextArchitect?.shownConcerns ?? [];
       expect(nextShown.length).toBeGreaterThan(0);
@@ -392,7 +409,7 @@ describe("bounded pack previews carry and retire exactly the exposed concerns", 
       await writeTask(runtime, task("alpha", { scope: ["alpha.txt"] }));
       await writeTask(runtime, task("beta", { scope: ["beta.txt"] }));
       await appendConcerns(runtime, "beta", [CROSS, STALE]);
-      scriptPackPreparer(harness, []);
+      scriptPackPreparer(harness, ["forwarded"]);
       for (let attempt = 0; attempt < 2; attempt++) {
         harness.script(
           (req) =>

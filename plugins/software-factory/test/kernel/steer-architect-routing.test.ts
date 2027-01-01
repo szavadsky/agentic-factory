@@ -100,8 +100,25 @@ async function stallDrainsGoalThenArchitectPart2(
     path.join(runtime.store.goalDir, boundary.packPath!),
     "utf8",
   );
-  expect(pack).toContain("- s1: mailbox/inbox/s1.md");
-  expect(pack).toContain("- s1 [stall]");
+  expect(pack).toContain("1 pending steer: s1");
+  const data = JSON.parse(
+    fs.readFileSync(
+      path.join(
+        runtime.store.goalDir,
+        path.dirname(boundary.packPath!),
+        "context-data.json",
+      ),
+      "utf8",
+    ),
+  ) as {
+    steers: Array<{ id: string; path: string; holds?: string[] }>;
+    pmAnswers: string[];
+  };
+  expect(data.steers[0]).toMatchObject({
+    id: "s1",
+    path: "mailbox/inbox/s1.md",
+  });
+  expect(data.pmAnswers.join("\n")).toContain("- s1 [stall]");
   expect(outboxOf(runtime, "s1")).toContain("replanned around");
   expect(inboxHas(runtime, "s1")).toBe(false);
 }
@@ -191,11 +208,26 @@ async function architectIntentAmendmentHoldsPart2(
     path.join(runtime.store.goalDir, boundary.packPath!),
     "utf8",
   );
-  expect(pack).toContain("- s1: mailbox/inbox/s1.md");
-  const steerLine = pack.indexOf("- s1: mailbox/inbox/s1.md");
-  const holdsLine = pack.indexOf("holds: beta");
-  expect(holdsLine).toBeGreaterThan(steerLine);
-  expect(pack).toContain("- s1 [architect]");
+  expect(pack).toContain("1 pending steer: s1");
+  const data = JSON.parse(
+    fs.readFileSync(
+      path.join(
+        runtime.store.goalDir,
+        path.dirname(boundary.packPath!),
+        "context-data.json",
+      ),
+      "utf8",
+    ),
+  ) as {
+    steers: Array<{ id: string; path: string; holds?: string[] }>;
+    pmAnswers: string[];
+  };
+  expect(data.steers[0]).toMatchObject({
+    id: "s1",
+    path: "mailbox/inbox/s1.md",
+    holds: ["beta"],
+  });
+  expect(data.pmAnswers.join("\n")).toContain("- s1 [architect]");
   expect(outboxOf(runtime, "s1")).toContain("beta dropped");
   expect(inboxHas(runtime, "s1")).toBe(false);
   expect(fs.existsSync(path.join(holdsDir(runtime.store), "s1.yaml"))).toBe(

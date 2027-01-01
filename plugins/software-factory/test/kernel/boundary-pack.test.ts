@@ -97,17 +97,24 @@ async function listsStartedWithoutEndRecordsAsPart2(
   });
   expect(boundary.decision).toBe("continue");
   const packRel = contextPackRelPath(boundary.iteration);
-  expect(boundary.packPath).toBe(packRel);
+  const data = JSON.parse(
+    fs.readFileSync(
+      path.join(runtime.store.goalDir, contextDataRelPath(boundary.iteration)),
+      "utf8",
+    ),
+  );
+  expect(data.openRecords).toContain(open.dir);
+  expect(data.openRecords).not.toContain(closed.dir);
+  expect(data.paths.runConfig).toBe(runPath);
   const pack = fs.readFileSync(
     path.join(runtime.store.goalDir, packRel),
     "utf8",
   );
-  expect(pack).toContain(`- ${open.dir}`);
-  expect(pack).not.toContain(closed.dir);
-  expect(pack).toContain(`- run config: ${runPath}`);
+  expect(pack).toContain("(#openRecords)");
+  expect(pack).toContain("(#paths)");
 }
 
-async function neverTruncatesStatusTableHundredPart1(
+async function neverTruncatesStatusTableHundred(
   goal: ReturnType<typeof makeGoal>,
 ) {
   const store = storeOf(goal);
@@ -145,30 +152,33 @@ async function neverTruncatesStatusTableHundredPart1(
     path.join(goal.goalDir, contextPackRelPath(architect!.iteration)),
     "utf8",
   );
-  expect(pack.length).toBeGreaterThan(8000);
-  for (const slug of slugs) expect(pack).toContain(`| ${slug} |`);
-  expect(pack).toContain(
-    `- plan (architect edits this): ${path.join(goal.goalDir, "plan.md")}`,
+  expect(Buffer.byteLength(pack, "utf8")).toBeLessThan(32 * 1024);
+  expect(pack).toContain("100 open tasks (100 parked)");
+  expect(pack).toContain("(#tasks)");
+  for (const slug of slugs) expect(pack).not.toContain(`| ${slug} |`);
+  const data = JSON.parse(
+    fs.readFileSync(
+      path.join(goal.goalDir, contextDataRelPath(architect!.iteration)),
+      "utf8",
+    ),
+  );
+  expect(data.tasks).toHaveLength(slugs.length);
+  expect(data.tasks.map((entry: { slug: string }) => entry.slug)).toEqual(
+    slugs,
   );
 
-  return { architect, pack };
-}
-
-async function neverTruncatesStatusTableHundredPart2(
-  goal: ReturnType<typeof makeGoal>,
-  scope: Awaited<ReturnType<typeof neverTruncatesStatusTableHundredPart1>>,
-) {
-  const { pack, architect } = scope;
-  expect(pack).toContain(`- intent: ${path.join(goal.goalDir, "intent.md")}`);
-  expect(pack).toContain(
-    `- previous-launch digest: ${path.join(goal.goalDir, "iterations/2/digest.md")}`,
+  expect(data.paths.intent).toBe(path.join(goal.goalDir, "intent.md"));
+  expect(data.paths.plan).toBe(path.join(goal.goalDir, "plan.md"));
+  expect(data.paths.previousDigest).toBe(
+    path.join(goal.goalDir, "iterations/2/digest.md"),
+  );
+  expect(data.paths.runConfig).toBe(
+    path.join(goal.repo.dir, ".factory/run.yaml"),
   );
   expect(pack).toContain("## Debt register");
   expect(pack).toContain("- none open");
   expect(pack).toContain("## Open records (started, no end)\n- none");
-  expect(pack).toContain(
-    `- run config: ${path.join(goal.repo.dir, ".factory/run.yaml")}`,
-  );
+  expect(pack).toContain("(#paths)");
   expect(architect?.iterationPackBytes).toBe(Buffer.byteLength(pack, "utf8"));
 }
 
@@ -297,8 +307,8 @@ async function hasPreparerReturnFullSectionsPart1(
       );
       ctx.writeOutcome(
         outcome({
-          summary: "prepared the full sections",
-          packFullSections: ["codeMap", "pending"],
+          summary: "selected the index sections",
+          packSections: ["codeMap", "pending"],
         }),
       );
       return fakeTurnResult(req);
@@ -317,15 +327,15 @@ function expectPreparedPack(
   },
 ): void {
   expect(pack).toContain("# Context pack — goal demo, iteration 2");
-  // A pack-* section stays a one-line summary and a pointer even when listed.
+  // A listed section stays a one-line summary and a pointer.
   expect(pack).toContain("## Code map");
   expect(pack).toContain(`- full: ${scope.dataPath} (#codeMap)`);
-  // An expandable listed section is pasted whole, so its pointer disappears.
-  expect(pack).toContain("## Pending\n- alpha: ready");
-  expect(pack).not.toContain("(#pending)");
-  // Every unlisted section keeps its summary and pointer.
+  expect(pack).toContain("## Pending");
+  expect(pack).toContain("1 ready, 0 waiting on deps (1 pending)");
+  expect(pack).toContain(`- full: ${scope.dataPath} (#pending)`);
   expect(pack).toContain(`- full: ${scope.dataPath} (#paths)`);
-  expect(pack).toContain(`- full: ${scope.dataPath} (#tasks)`);
+  expect(pack).not.toContain("(#tasks)");
+  expect(pack).not.toContain("(#taskFiles)");
   expect(pack).not.toContain(scope.divergentPack);
 }
 
@@ -370,9 +380,8 @@ async function hasPreparerReturnFullSectionsPart2(
     "utf8",
   );
   expectPreparedPack(pack, expected);
-  expect(pack).toContain(`- full: ${dataPath} (#previousWaste)`);
   expect(state.prepPrompt).toContain(dataPath);
-  expect(state.prepPrompt).toContain("packFullSections:");
+  expect(state.prepPrompt).toContain("packSections:");
   const records = await runtime.store.listRecords();
   const prep = records.find(
     (record) => record.step === PACK_PREP_STEP && record.actor === "agent",
@@ -467,8 +476,7 @@ function registerBoundaryContextPackPart2(): void {
   it("never truncates the status table with a hundred parked tasks", async () => {
     const goal = makeGoal();
     try {
-      const scope1 = await neverTruncatesStatusTableHundredPart1(goal);
-      await neverTruncatesStatusTableHundredPart2(goal, scope1);
+      await neverTruncatesStatusTableHundred(goal);
     } finally {
       cleanup(goal);
     }

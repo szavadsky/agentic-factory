@@ -2,7 +2,8 @@
 import fs from "node:fs";
 /**
  * Test-suite membership gate: every test file is in exactly one suite of
- * config/test-suites.json, and every manifest entry names a test file.
+ * config/test-suites.json, and every manifest entry names a test file,
+ * and every runtime read the manifest declares (`reads`) names an existing reader and matches a file.
  * Every suite states a positive whole-second `hangBoundSec`.
  * Also validates the quarantine manifest (config/test-quarantine.json)
  * alongside suite membership: every quarantined entry names a test file
@@ -14,6 +15,7 @@ import fs from "node:fs";
  * Usage: bun scripts/check-test-suites.ts [package-dir]
  */
 import path from "node:path";
+import { declaredReadsProblems } from "./suite-inputs.js";
 import {
   loadQuarantine,
   quarantinePath,
@@ -30,7 +32,10 @@ import {
 const pkg = path.resolve(process.argv[2] ?? ".");
 const suites = loadSuites(pkg);
 const onDisk = listTestFiles(pkg);
-const problems = suiteProblems(suites, onDisk);
+const problems = [
+  ...suiteProblems(suites, onDisk),
+  ...declaredReadsProblems(pkg),
+];
 for (const suite of suites) {
   if (!Number.isInteger(suite.hangBoundSec) || suite.hangBoundSec <= 0) {
     problems.push(

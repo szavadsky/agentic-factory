@@ -1,0 +1,1 @@
+- The launch dashboard server now exits when its parent launch dies (stdin lifeline), instead of being orphaned and holding its port indefinitely.

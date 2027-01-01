@@ -104,8 +104,22 @@ async function architectVoidingEveryPendingTaskPart2(
     path.join(runtime.store.goalDir, boundary.packPath!),
     "utf8",
   );
-  expect(pack).toContain("- s1: mailbox/inbox/s1.md");
-  expect(pack).toContain("holds: alpha, beta");
+  expect(pack).toContain("1 pending steer: s1");
+  const data = JSON.parse(
+    fs.readFileSync(
+      path.join(
+        runtime.store.goalDir,
+        `iterations/${boundary.iteration}/context-data.json`,
+      ),
+      "utf8",
+    ),
+  ) as { steers: { id: string; path: string; holds: string[] }[] };
+  expect(data.steers).toHaveLength(1);
+  expect(data.steers[0]).toMatchObject({
+    id: "s1",
+    path: "mailbox/inbox/s1.md",
+    holds: ["alpha", "beta"],
+  });
   expect(outboxOf(runtime, "s1")).toContain("new direction");
 }
 

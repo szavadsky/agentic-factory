@@ -8,10 +8,7 @@
 import { describe, expect, it } from "bun:test";
 import { recordedConcernId } from "../../src/core/concerns.js";
 import { deriveConcerns } from "../../src/kernel/concern-dispositions.js";
-import {
-  forwardedLine,
-  forwardedPreviewLine,
-} from "../../src/kernel/context-pack/bounds.js";
+import { forwardedPreviewLine } from "../../src/kernel/context-pack/bounds.js";
 import { funnelSections } from "../../src/kernel/context-pack/funnel.js";
 import { partitionConcerns } from "../../src/kernel/context-pack/misc.js";
 import type { ConcernScope } from "../../src/kernel/context-pack/types.js";
@@ -299,9 +296,6 @@ describe("explicit referrals reach the architect pack", () => {
     const entry = delivered.find((c) => c.id === idB);
     expect(entry?.reason).toEqual("escalate the third seam");
     if (entry) {
-      expect(forwardedLine(entry, [])).toContain(
-        "decision: escalate the third seam",
-      );
       expect(
         forwardedPreviewLine(entry, [], "/goal/iterations/2/context-data.json"),
       ).toContain("decision: escalate the third seam");

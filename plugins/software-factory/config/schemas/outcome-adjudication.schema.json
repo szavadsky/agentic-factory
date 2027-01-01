@@ -232,15 +232,22 @@
             "minLength": 1,
             "description": "the failing test file or check this covers; absent covers the whole gate"
           },
+          "repo": {
+            "type": "string",
+            "minLength": 1,
+            "description": "the repository this failure belongs to; absent for a one-repo project or a combined-tree gate"
+          },
           "disposition": {
             "type": "string",
             "enum": [
               "flaky",
               "pre-existing",
               "unrelated",
+              "wrong-rule",
+              "rule-wrong",
               "broken-by-task"
             ],
-            "description": "`flaky` (passes on retry or fails only under load) | `pre-existing` (same failure on the base gates) | `unrelated` (fails outside anything the diff touches) | `broken-by-task` (anything the diff can reach); in doubt, `broken-by-task`"
+            "description": "`flaky` (passes on retry or fails only under load) | `pre-existing` (same failure on the base gates) | `unrelated` (fails outside anything the diff touches) | `broken-by-task` (anything the diff can reach); in doubt, `broken-by-task` | `wrong-rule` (the rule itself misfires on correct work, clearing this failure and opening a narrowing repair; a forbidden import or license stays `broken-by-task`)"
           },
           "evidence": {
             "type": "string",

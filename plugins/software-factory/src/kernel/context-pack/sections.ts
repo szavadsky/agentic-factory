@@ -1,12 +1,11 @@
-/** Every section a pack renders: one-line summary plus link unless the preparer lists it full. */
+/** Every section a pack renders: one heading, one summary line and a pointer into the status data. */
 
 import { z } from "zod";
 
 /**
- * Every section rendered in the context pack, in render order. A section not
- * listed in `fullSections` renders as its heading, one deterministic summary
- * line and a pointer into `context-data.json`; the preparer lists the few
- * sections to paste in full.
+ * Every section rendered in the context pack, in render order. The preparer
+ * chooses which sections are carried; each renders as its heading, one
+ * deterministic summary line and a pointer into `context-data.json`.
  */
 export const PACK_SECTIONS = [
   "paths",

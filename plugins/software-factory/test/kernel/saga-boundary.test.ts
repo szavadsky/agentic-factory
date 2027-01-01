@@ -210,8 +210,12 @@ function scriptBoundaryI2Architect(ctx: SagaBoundaryCtx): void {
       expect(pack).not.toContain(ALPHA_RISK);
       expect(pack).not.toContain(BETA_RISK);
       expect(pack).toContain(ALPHA_BRIEF);
-      expect(pack).toContain("- `alpha`: open");
-      expect(pack).toContain("- `beta`: done");
+      expect(pack).toContain("; 2 epics (1 done)");
+      const packData = JSON.parse(readPackData(req)) as {
+        epics: Record<string, { done: boolean }>;
+      };
+      expect(packData.epics.alpha?.done).toBe(false);
+      expect(packData.epics.beta?.done).toBe(true);
       fs.appendFileSync(
         ctx.planPath,
         "\n## Milestone 2\n- keep the cross-epic interface stable.\n",
@@ -315,8 +319,12 @@ function scriptBoundaryArchitectI3(ctx: SagaBoundaryCtx): void {
       expect(ctx.topDonePack).not.toContain(ALPHA_BRIEF);
       expect(ctx.topDonePack).not.toContain(BETA_RISK);
       expect(ctx.topDonePack).not.toContain(ALPHA_RISK);
-      expect(ctx.topDonePack).toContain("- `alpha`: done");
-      expect(ctx.topDonePack).toContain("- `beta`: done");
+      expect(ctx.topDonePack).toContain("; 2 epics (2 done)");
+      const packData = JSON.parse(readPackData(req)) as {
+        epics: Record<string, { done: boolean }>;
+      };
+      expect(packData.epics.alpha?.done).toBe(true);
+      expect(packData.epics.beta?.done).toBe(true);
       turnedCtx.writeOutcome(
         outcome({ summary: "goal complete", decision: "done" }),
       );

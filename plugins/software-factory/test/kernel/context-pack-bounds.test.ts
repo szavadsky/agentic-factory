@@ -7,10 +7,7 @@ import {
   PACK_TOTAL_MAX_BYTES,
 } from "../../src/kernel/context-pack/bounds.js";
 import type { ForwardedConcern } from "../../src/kernel/context-pack/types.js";
-import {
-  PACK_SECTIONS,
-  renderContextData,
-} from "../../src/kernel/context-pack.js";
+import { renderContextData } from "../../src/kernel/context-pack.js";
 import { derive } from "../../src/kernel/derive.js";
 import { script, task } from "./helpers.js";
 import { DATA, packInput, render } from "../helpers/pack-render.js";
@@ -57,7 +54,6 @@ describe("bounded context pack", () => {
       tasks: [...open, ...closed],
       state: derive([...open, ...closed], records),
       forwarded,
-      fullSections: [],
     });
 
     const { pack, calls } = render(input);
@@ -95,16 +91,13 @@ describe("bounded context pack", () => {
     expect(data.forwarded.at(-1)!.text).toBe(forwarded.at(-1)!.text);
     expect(renderContextData(input)).not.toContain("done-0");
   });
-});
 
-describe("bounded context pack", () => {
   it("gives one oversized UTF-8 concern an id, a safe excerpt and an exact pointer", () => {
     const text = "🔧界".repeat(2000);
     const concern = forwardedConcern(0, text);
     concern.id = "c-oversized";
     const input = packInput({
       forwarded: [concern],
-      fullSections: PACK_SECTIONS,
     });
 
     const { pack, calls } = render(input);
@@ -135,7 +128,6 @@ describe("bounded context pack", () => {
     long.reason = longReason;
     const input = packInput({
       forwarded: [withReason, forwardedConcern(1, "held seam risk"), long],
-      fullSections: [],
     });
     const { pack, calls } = render(input);
     expect(calls).toEqual([["c-scale-000", "c-scale-001", "c-scale-002"]]);
@@ -160,7 +152,7 @@ describe("bounded context pack", () => {
     expect(data.forwarded[2]!.reason).toBe(longReason);
   });
 
-  it("caps all-full renders by section and total while preserving required cues", () => {
+  it("keeps every compact section under the byte caps while preserving required cues", () => {
     const tasks = Array.from({ length: 70 }, (_, i) => task(`t-${i}`));
     const waste = [
       "- first waste line",
@@ -182,7 +174,6 @@ describe("bounded context pack", () => {
     const input = packInput({
       tasks,
       state: derive(tasks, []),
-      fullSections: PACK_SECTIONS,
       forwarded: [forwardedConcern(0, "short risk")],
       previousWaste: waste,
       assessment,
@@ -252,17 +243,19 @@ describe("bounded context pack", () => {
         PACK_SECTION_MAX_BYTES,
       );
     }
-    expect(pack).toContain(SECTION_HEADINGS.escalation);
-    expect(pack).toContain("- task: wall");
-    expect(pack).toContain("critical reason remains visible");
-    expect(pack).toContain("## Infra");
-    expect(pack).toContain("- gate test: fast");
-    expect(pack).toContain(`- full: ${DATA} (#previousWaste)`);
-    expect(pack).toContain(`- full: ${DATA} (#assessment)`);
+    const escalation = sectionText(pack, SECTION_HEADINGS.escalation);
+    expect(escalation).toContain(
+      "- decide upscope for task wall: needs architecture; concerns: [risk] critical reason remains visible (wall.txt:1); branch factory-task/demo/wall at abc123",
+    );
+    expect(escalation).toContain(`- full: ${DATA} (#escalation)`);
+    const infra = sectionText(pack, SECTION_HEADINGS.infra);
+    expect(infra).toContain("- 1 setup command, 1 gate");
+    expect(infra).toContain(`- full: ${DATA} (#infra)`);
     expect(pack).not.toContain("UNIQUE_WASTE_LATE");
     expect(pack).not.toContain("UNIQUE_ASSESSMENT_LATE");
-    const late = ["steers", "pmAnswers", "intentChanges", "spikeFindings"];
-    expect(late.some((section) => pack.includes(`(#${section})`))).toBe(true);
+    expect(pack).not.toContain("| t-0 |");
+    expect(pack).toContain(`- full: ${DATA} (#previousWaste)`);
+    expect(pack).toContain(`- full: ${DATA} (#assessment)`);
 
     const data = JSON.parse(renderContextData(input)) as {
       tasks: unknown[];
@@ -274,9 +267,9 @@ describe("bounded context pack", () => {
     expect(data.forwarded[0]!.text).toBe("short risk");
   });
 
-  it("keeps escalation and infra pointers when their full sections exceed the cap", () => {
+  it("keeps escalation and an open CI/CD problem actionable and linked under long detail", () => {
+    const longCicd = `goal gates red ${"r".repeat(8000)}`;
     const input = packInput({
-      fullSections: PACK_SECTIONS,
       escalation: {
         slug: "wall",
         class: "bigger",
@@ -295,7 +288,7 @@ describe("bounded context pack", () => {
         slug: "alpha",
         step: "implement",
         kind: "failing" as const,
-        summary: `goal gates red ${"r".repeat(8000)}`,
+        summary: longCicd,
         evidence: "ci-log.txt",
       },
     });
@@ -305,21 +298,52 @@ describe("bounded context pack", () => {
     expect(Buffer.byteLength(pack, "utf8")).toBeLessThan(PACK_TOTAL_MAX_BYTES);
     const escalation = sectionText(pack, SECTION_HEADINGS.escalation);
     expect(escalation).toContain(`- full: ${DATA} (#escalation)`);
+    expect(escalation).toContain("- decide upscope for task wall:");
     expect(escalation).not.toContain("critical 139");
     expect(Buffer.byteLength(escalation, "utf8")).toBeLessThan(
       PACK_SECTION_MAX_BYTES,
     );
     const infra = sectionText(pack, SECTION_HEADINGS.infra);
     expect(infra).toContain(`- full: ${DATA} (#infra)`);
+    expect(infra).toContain(
+      "- open goal-branch CI/CD concern (failing, blocks new dev turns): goal gates red",
+    );
+    expect(infra).not.toContain(longCicd);
+    expect(Buffer.byteLength(infra, "utf8")).toBeLessThan(
+      PACK_SECTION_MAX_BYTES,
+    );
     const data = JSON.parse(renderContextData(input)) as {
       escalation: { concerns: unknown[] };
       infra: { cicdConcern: { summary: string } };
     };
     expect(data.escalation.concerns).toHaveLength(140);
-    expect(data.infra.cicdConcern.summary).toContain("goal gates red");
+    expect(data.infra.cicdConcern.summary).toBe(longCicd);
+  });
+});
+
+describe("compact pack selection", () => {
+  it("keeps an open CI/CD problem when the preparer selects no infra section", () => {
+    const input = packInput({
+      packSections: ["debts"],
+      cicdConcern: {
+        concernSeq: 7,
+        slug: "alpha",
+        step: "implement",
+        kind: "failing",
+        summary: "goal gates red",
+        evidence: "ci-log.txt",
+      },
+    });
+    const pack = render(input).pack;
+    expect(pack).toContain(SECTION_HEADINGS.infra);
+    expect(pack).toContain("open goal-branch CI/CD concern");
+    expect(pack).toContain("(#paths)");
+    expect(pack).toContain("## Debt register");
+    expect(pack).toContain("(#debts)");
+    expect(pack).not.toContain("## Task status");
   });
 
-  it("preserves normal full rows and collapsed summaries while reporting carried ids", () => {
+  it("preserves compact forwarded previews and collapsed summaries while reporting carried ids", () => {
     const forwarded: ForwardedConcern[] = [
       {
         id: "c-one",
@@ -336,34 +360,25 @@ describe("bounded context pack", () => {
       },
     ];
     const input = packInput({ forwarded });
-    const full = render(input);
-    expect(full.calls).toEqual([["c-one", "c-two"]]);
-    expect(full.pack).toContain("- [risk] short risk one — review r1");
-    expect(full.pack).toContain(
-      "- [debt] short debt two (src/a.ts:1) — review r2",
-    );
-    expect(full.pack).not.toContain("(#forwarded)");
-    expect(full.pack).toContain("| alpha | ready |");
-
-    const collapsed = render({ ...input, fullSections: [] });
-    expect(collapsed.calls).toEqual([["c-one", "c-two"]]);
-    expect(collapsed.pack).toContain("- 2 forwarded concerns");
-    expect(collapsed.pack).toContain(`- full: ${DATA} (#forwarded)`);
-    expect(collapsed.pack).toContain("`c-one`");
-    expect(collapsed.pack).toContain("`c-two`");
-    expect(collapsed.pack).not.toContain("- omitted");
+    const { pack, calls } = render(input);
+    expect(calls).toEqual([["c-one", "c-two"]]);
+    expect(pack).toContain("- 2 forwarded concerns");
+    expect(pack).toContain(`- full: ${DATA} (#forwarded)`);
+    expect(pack).toContain("`c-one`");
+    expect(pack).toContain("`c-two`");
+    expect(pack).not.toContain("- omitted");
+    expect(pack).not.toContain("| alpha | ready |");
+    expect(pack).toContain("- 1 open task (1 ready)");
   });
 
   it("reports an empty carried set and carries previews in epic and fallback packs", () => {
     const empty = render(packInput());
     expect(empty.calls).toEqual([[]]);
-    expect(render({ ...packInput(), fullSections: [] }).calls).toEqual([[]]);
 
     const forwarded = [forwardedConcern(0), forwardedConcern(1)];
     const epic = render(
       packInput({
         epic: "alpha",
-        fullSections: [],
         forwarded,
       }),
     );

@@ -1,7 +1,6 @@
 import { describe, expect, it } from "bun:test";
 import {
   type ContextPackInput,
-  PACK_SECTIONS,
   renderContextData,
   renderContextPack,
 } from "../../src/kernel/context-pack.js";
@@ -47,15 +46,14 @@ describe("tester-joined runtime pointers", () => {
     ];
     const input: ContextPackInput = {
       ...sectionPackInput(),
-      fullSections: PACK_SECTIONS,
       testRuntimes: testRuntimeComparison(records),
     };
-    const goalRecord = recordDirName(1, records[0]!);
     const headRecord = recordDirName(2, records[1]!);
     const testerRecord = recordDirName(3, records[2]!);
     const pack = renderContextPack(input);
+    expect(pack).toContain("total ");
     expect(pack).toContain(
-      `- ... +10 more tests (full list in records ${goalRecord} and ${headRecord} and ${testerRecord})`,
+      "- full: /goal/iterations/2/context-data.json (#testRuntimes)",
     );
     const data = JSON.parse(renderContextData(input));
     expect(data.testRuntimes.current).toMatchObject({
@@ -96,15 +94,12 @@ describe("tester-joined runtime pointers", () => {
     ];
     const input: ContextPackInput = {
       ...sectionPackInput(),
-      fullSections: PACK_SECTIONS,
       testRuntimes: testRuntimeComparison(records),
     };
-    const goalRecord = recordDirName(1, records[0]!);
     const testerRecord = recordDirName(2, records[1]!);
     const pack = renderContextPack(input);
-    expect(pack).toContain(
-      `- ... +10 more tests (full list in records ${goalRecord} and ${testerRecord})`,
-    );
+    expect(pack).toContain("total ");
+    expect(pack).toContain("(#testRuntimes)");
     const data = JSON.parse(renderContextData(input));
     expect(data.testRuntimes.current.record).toBe(testerRecord);
     expect(data.testRuntimes.current.joinedRecord).toBeUndefined();

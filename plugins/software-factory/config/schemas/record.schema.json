@@ -426,6 +426,23 @@
         "relaunch"
       ]
     },
+    "planCheckOrigin": {
+      "type": "string",
+      "enum": [
+        "wave-end",
+        "boundary",
+        "forced",
+        "item-reject",
+        "follow-up-review"
+      ]
+    },
+    "followUpReviewSlugs": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1
+      }
+    },
     "cachedPrefix": {
       "type": "boolean"
     },
@@ -935,6 +952,9 @@
             "type": "string"
           },
           "fingerprint": {
+            "type": "string"
+          },
+          "repo": {
             "type": "string"
           },
           "attribution": {
@@ -1602,6 +1622,35 @@
                   "reason"
                 ]
               }
+            },
+            "followUpReviews": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "slug": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "action": {
+                    "type": "string",
+                    "enum": [
+                      "keep",
+                      "shrink",
+                      "drop"
+                    ]
+                  },
+                  "reason": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                },
+                "required": [
+                  "slug",
+                  "action",
+                  "reason"
+                ]
+              }
             }
           },
           "required": [
@@ -1820,12 +1869,18 @@
                 "type": "string",
                 "minLength": 1
               },
+              "repo": {
+                "type": "string",
+                "minLength": 1
+              },
               "disposition": {
                 "type": "string",
                 "enum": [
                   "flaky",
                   "pre-existing",
                   "unrelated",
+                  "wrong-rule",
+                  "rule-wrong",
                   "broken-by-task"
                 ]
               },
