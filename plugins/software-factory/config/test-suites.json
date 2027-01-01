@@ -53,6 +53,7 @@
         "test/kernel/owner-only-faults-launch.test.ts",
         "test/kernel/owner-only-faults.test.ts",
         "test/kernel/preflight-retry-scope.test.ts",
+        "test/kernel/review-not-run-branches.test.ts",
         "test/kernel/scenario-dag.test.ts",
         "test/kernel/scenario5.test.ts",
         "test/kernel/scenario6.test.ts",
