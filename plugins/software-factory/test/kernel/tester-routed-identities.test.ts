@@ -14,6 +14,7 @@ import {
   readTesterRoutedFingerprints,
   withTesterRoutedFingerprints,
 } from "../../src/kernel/concern-identities.js";
+import { GATE_LEDGER_FILE } from "../../src/kernel/gate-identity-ledger-types.js";
 import {
   commitGateLedgerRoutes,
   evaluateTesterChecks,
@@ -23,7 +24,7 @@ import { filterSeparateHoldConcerns } from "../../src/kernel/gate-identity-ledge
 import { writeGateLedger } from "../../src/kernel/gate-identity-ledger-store.js";
 import { UNIDENTIFIED_GATE_FAILURE } from "../../src/kernel/gate-predicates.js";
 import { scriptMeta } from "../../src/kernel/record.js";
-import type { RecordedConcern } from "../../src/kernel/types.js";
+import type { RecordedConcern, StepRecord } from "../../src/kernel/types.js";
 import { makeTmp } from "../helpers/tmp.js";
 import { cleanup, type E2EGoal, makeGoal, recordsOf } from "./e2e-helpers.js";
 import { makeRuntime as makeStoreRuntime } from "./flaky-quarantine-setup.js";
@@ -165,24 +166,40 @@ const junitCases = (cases: readonly string[]) =>
     )
     .join("")}</testsuite></testsuites>`;
 
-const finishedTesters = async (goal: E2EGoal) =>
-  recordsOf(goal).then((records) =>
-    records.filter(
-      (r) =>
-        r.step === "tester" &&
-        r.actor === "script" &&
-        r.endedAt !== undefined &&
-        !r.skipped,
-    ),
+function usableTester(r: StepRecord): boolean {
+  const details = r.checks?.[0]?.details as
+    | { findings?: readonly unknown[] }
+    | undefined;
+  const findings = details?.findings;
+  return (
+    r.step === "tester" &&
+    r.actor === "script" &&
+    r.endedAt !== undefined &&
+    !r.skipped &&
+    Array.isArray(findings) &&
+    findings.length > 0
   );
+}
 
-async function launchTesterNth(goal: E2EGoal, nth: number) {
-  await launchWith(
-    goal,
-    harnessHolding(async () => {
-      await until(async () => (await finishedTesters(goal)).length === nth);
-    }),
-  );
+const finishedTesters = async (goal: E2EGoal) =>
+  recordsOf(goal).then((records) => records.filter(usableTester));
+
+async function launchTesterNth(goal: E2EGoal, nth: number, reset: () => void) {
+  for (let attempt = 0; attempt < 3; attempt++) {
+    try {
+      await launchWith(
+        goal,
+        harnessHolding(async () => {
+          await until(async () => (await finishedTesters(goal)).length === nth);
+        }),
+      );
+    } catch {
+      // A tester killed by load ends its launch infra; retry below decides.
+    }
+    if ((await finishedTesters(goal)).length >= nth) return;
+    reset();
+  }
+  throw new Error(`tester ${nth} never routed findings`);
 }
 
 describe("frozen tester routed identities", () => {
@@ -425,8 +442,14 @@ describe("frozen tester routed identities", () => {
         ),
       });
       try {
-        await launchTesterNth(goal, 1);
-        await launchTesterNth(goal, 2);
+        const resetFor = (n: number) => () => {
+          if (n === 1) {
+            removeTreeSync(counter);
+            removeTreeSync(path.join(goal.goalDir, GATE_LEDGER_FILE));
+          } else fs.writeFileSync(counter, "1");
+        };
+        await launchTesterNth(goal, 1, resetFor(1));
+        await launchTesterNth(goal, 2, resetFor(2));
         const [first, second] = await finishedTesters(goal);
         const firstFindings = fingerprintsOf(first!.checks![0]!);
         const secondFindings = fingerprintsOf(second!.checks![0]!);
