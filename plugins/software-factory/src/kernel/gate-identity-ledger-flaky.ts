@@ -4,9 +4,13 @@
  * as flaky debt. The open debt owner then shields later verdicts until the debt
  * closes or a repair task claims it.
  */
-import { createHash } from "node:crypto";
 import type { DevCicdGateCatalog } from "./dev-cicd-types.js";
 import { partitionDebts } from "./derive/debt.js";
+import {
+  encodeFlakyKey,
+  keyHash,
+  parseFlakyKey,
+} from "./gate-identity-ledger-flaky-key.js";
 import {
   applyVolatileFallback,
   collapseConsoleLines,
@@ -34,11 +38,11 @@ import type { ArtifactStore, Concern, StepRecord, TaskFile } from "./types.js";
 export { FLIP_QUARANTINE_THRESHOLD };
 
 const DEBT_LABEL_CHARS = 200;
-const FLAKY_KEY_MARKER = "[flaky-key ";
 const READABLE_FINGERPRINT = /^[A-Za-z0-9_.:/-]{1,80}$/;
 
 type FlakyDebtKey = {
   gate: string;
+  repo?: string;
   fingerprint: string;
   episode: number;
   unstructured?: boolean;
@@ -54,13 +58,6 @@ type FlakyDebtMeta = {
   round?: number;
   architect?: string;
 };
-
-function keyHash(gate: string, fingerprint: string): string {
-  return createHash("sha256")
-    .update(ledgerEntryKey(gate, fingerprint), "utf8")
-    .digest("hex")
-    .slice(0, 40);
-}
 
 function recordableIdentity(identity: GateFailureIdentity): boolean {
   // Silent reds share one fingerprint; quarantining it would shield the gate.
@@ -78,51 +75,6 @@ function debtLabel(identity: GateFailureIdentity): string {
     : label;
 }
 
-function encodeFlakyKey(key: FlakyDebtKey): string {
-  const payload = JSON.stringify({
-    h: keyHash(key.gate, key.fingerprint),
-    e: key.episode,
-    ...(key.unstructured ? { u: 1 } : {}),
-  });
-  const hex = Buffer.from(payload, "utf8").toString("hex");
-  return `${FLAKY_KEY_MARKER}${hex}]`;
-}
-
-function parseFlakyKey(text: string): ParsedFlakyDebtKey | undefined {
-  let at = text.lastIndexOf(FLAKY_KEY_MARKER);
-  while (at !== -1) {
-    const rest = text.slice(at + FLAKY_KEY_MARKER.length);
-    const end = rest.indexOf("]");
-    const hex = end > 0 ? rest.slice(0, end) : "";
-    if (/^[0-9a-f]+$/i.test(hex) && hex.length % 2 === 0) {
-      try {
-        const rec = JSON.parse(
-          Buffer.from(hex, "hex").toString("utf8"),
-        ) as Record<string, unknown> | null;
-        const h = rec?.h;
-        const e = rec?.e;
-        if (
-          typeof h === "string" &&
-          /^[0-9a-f]{32,64}$/i.test(h) &&
-          typeof e === "number" &&
-          Number.isInteger(e) &&
-          e >= 1
-        ) {
-          return {
-            hash: h.toLowerCase(),
-            episode: e,
-            ...(rec?.u === 1 ? { unstructured: true } : {}),
-          };
-        }
-      } catch {
-        // Try an earlier marker in case the label quoted one.
-      }
-    }
-    at = text.lastIndexOf(FLAKY_KEY_MARKER, at - 1);
-  }
-  return undefined;
-}
-
 function flakyDebtText(
   identity: GateFailureIdentity,
   flips: number,
@@ -130,6 +82,7 @@ function flakyDebtText(
 ): string {
   const key: FlakyDebtKey = {
     gate: identity.gate,
+    ...(identity.repo ? { repo: identity.repo } : {}),
     fingerprint: identity.fingerprint,
     episode,
     ...(identity.unstructured ? { unstructured: true } : {}),
@@ -156,7 +109,11 @@ function touchFlipEntry(
   identity: GateFailureIdentity,
   now: string,
 ): { flips: number; base: number } {
-  const key = ledgerEntryKey(identity.gate, identity.fingerprint);
+  const key = ledgerEntryKey(
+    identity.gate,
+    identity.fingerprint,
+    identity.repo,
+  );
   const existing = map.get(key);
   const flips = (existing?.flipCount ?? 0) + 1;
   const base = episodeBase(existing);
@@ -180,6 +137,7 @@ function touchFlipEntry(
       : {
           gate: identity.gate,
           fingerprint: identity.fingerprint,
+          ...(identity.repo ? { repo: identity.repo } : {}),
           state: "resolved",
           ...(identity.unstructured ? { unstructured: true } : {}),
           firstSeenAt: now,
@@ -354,25 +312,32 @@ function filteredFlipIdentities(
   active: ReadonlyMap<string, ActiveFlakyDebt>,
   identities: readonly GateFailureIdentity[],
 ): GateFailureIdentity[] {
-  const byGate = Map.groupBy(identities, (identity) => identity.gate);
-  const unique = new Map<string, GateFailureIdentity>();
-  for (const [gate, items] of byGate) {
-    const prior = openUnstructuredForGate(entries, gate, {
+  const ledger = [...entries];
+  const byRepoGate = Map.groupBy(
+    identities,
+    (identity) => `${identity.repo ?? ""}\u0000${identity.gate}`,
+  );
+  const filtered = [...byRepoGate.entries()].flatMap(([entry, items]) => {
+    const [repo = "", gate = ""] = entry.split("\u0000");
+    const prior = openUnstructuredForGate(ledger, gate, {
       outputs: items.some(isOutputIdentity),
+      ...(repo ? { repo } : {}),
     });
     for (const item of items) {
       if (
         item.unstructured &&
-        active.has(keyHash(item.gate, item.fingerprint))
+        active.has(keyHash(item.gate, item.fingerprint, item.repo))
       ) {
         prior.add(item.fingerprint);
       }
     }
-    for (const item of applyVolatileFallback(gate, items, prior)) {
-      if (item.fingerprint === UNIDENTIFIED_GATE_FAILURE) continue;
-      const key = ledgerEntryKey(item.gate, item.fingerprint);
-      if (!unique.has(key)) unique.set(key, item);
-    }
+    return applyVolatileFallback(gate, items, prior);
+  });
+  const unique = new Map<string, GateFailureIdentity>();
+  for (const item of filtered) {
+    if (item.fingerprint === UNIDENTIFIED_GATE_FAILURE) continue;
+    const key = ledgerEntryKey(item.gate, item.fingerprint, item.repo);
+    if (!unique.has(key)) unique.set(key, item);
   }
   return [...unique.values()];
 }
@@ -393,8 +358,12 @@ function collectFlipCandidates(
 ): FlipCandidate[] {
   const candidates: FlipCandidate[] = [];
   for (const identity of unique) {
-    const key = ledgerEntryKey(identity.gate, identity.fingerprint);
-    const hash = keyHash(identity.gate, identity.fingerprint);
+    const key = ledgerEntryKey(
+      identity.gate,
+      identity.fingerprint,
+      identity.repo,
+    );
+    const hash = keyHash(identity.gate, identity.fingerprint, identity.repo);
     const { flips, base } = touchFlipEntry(map, identity, now);
     const existingDebt = active.get(hash);
     if (existingDebt) {
@@ -421,7 +390,11 @@ async function quarantineCandidates(
   if (candidates.length === 0 || !meta) return [];
   const { seq, ids } = await appendFlakyDebt(store, meta, candidates);
   candidates.forEach(({ identity, base, episode }, index) => {
-    const key = ledgerEntryKey(identity.gate, identity.fingerprint);
+    const key = ledgerEntryKey(
+      identity.gate,
+      identity.fingerprint,
+      identity.repo,
+    );
     upsertRoutedEntry(
       map,
       identity,
@@ -467,7 +440,7 @@ export async function recordGateFlips(
     const flips = collapseConsoleLines(recordable, map);
     const debtIndex = scanFlakyDebts(records);
     const rawKeys = new Set(
-      flips.map((flip) => keyHash(flip.gate, flip.fingerprint)),
+      flips.map((flip) => keyHash(flip.gate, flip.fingerprint, flip.repo)),
     );
     const active = activeFlakyDebts(records, tasks, debtIndex, rawKeys);
     const unique = filteredFlipIdentities(map.values(), active, flips);

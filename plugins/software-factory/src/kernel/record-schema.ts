@@ -139,6 +139,7 @@ const checkResultSchema = z.object({
   summary: z.string(),
   output: z.string(),
   fingerprint: z.string(),
+  repo: z.string().optional(),
   attribution: z.enum(["new", "inherited"]).optional(),
   advisory: z.boolean().optional(),
   details: z.unknown().optional(),

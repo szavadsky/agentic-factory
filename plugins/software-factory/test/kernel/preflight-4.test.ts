@@ -95,7 +95,7 @@ function registerPreFlightPart29(): void {
 }
 
 function registerPreFlightPart30(): void {
-  it("names acpx and the bunx route when an acpx alias has no binary", async () => {
+  it("names the missing acpx binary for an acpx alias", async () => {
     const f = await preflightFixture(
       RUN_HEAD_NO_HIGHEST.replace(
         "implementer: { harness: fake, model: impl }",
@@ -105,22 +105,23 @@ function registerPreFlightPart30(): void {
     try {
       const harnesses = new Map(f.input.harnesses);
       harnesses.set("agent-a", new FakeHarness({ id: "agent-a" }));
-      // resolveAcpxCommand falls back to a bunx executable when acpx is absent;
-      // a missing bunx is the host state where that on-demand route cannot run.
       const err = await preflightRefusal({
         ...f.input,
         harnesses,
         binaries: {
           fake: process.execPath,
-          "agent-a": "/nonexistent/bin/bunx",
+          "agent-a": "/nonexistent/bin/acpx",
         },
       });
       const finding = err.findings.find(
         (x) => x.key === "harnesses.agent-a.binary",
       );
-      expect(finding?.message).toContain("acpx");
-      expect(finding?.message).toContain("bunx acpx");
-      expect(err.report).toContain("bunx acpx");
+      expect(finding?.message).toContain(
+        'binary "/nonexistent/bin/acpx" is not executable or not on PATH',
+      );
+      expect(err.report).toContain("harnesses.agent-a.binary");
+      expect(err.report).not.toContain("bunx");
+      expect(err.report).not.toContain("acpx@latest");
     } finally {
       f.repo.cleanup();
     }

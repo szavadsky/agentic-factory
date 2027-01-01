@@ -163,20 +163,22 @@ function collectLegResults(
   const findings: Finding[] = [];
   const warnings: PreflightWarning[] = [];
   const reported = new Set<string>();
-  const report = (key: string, message: string, scope?: "warning"): void => {
+  const report = (
+    key: string,
+    message: string,
+    scope: "blocking" | "warning",
+  ): void => {
     const id = `${key}\u0000${message}`;
     if (reported.has(id)) return;
     reported.add(id);
-    findings.push(
-      scope ? { file, key, message, scope } : { file, key, message },
-    );
+    findings.push({ file, key, message, scope });
   };
   for (const { name, scan } of entries) {
     for (const leg of scan.legs) {
       const warning = legAuthWarning(name, leg);
       if (warning) warnings.push(warning);
       for (const issue of leg.issues) {
-        if (refused.has(name)) report(issue.key, issue.message);
+        if (refused.has(name)) report(issue.key, issue.message, "blocking");
         else if (issue.warn) report(issue.key, issue.message, "warning");
       }
     }
@@ -231,6 +233,7 @@ export async function resolveAliases(
       file: ctx.files.run,
       key: `aliases.${name}`,
       message: `role "${name}" has no usable leg (${ref}): ${live.reasons.join("; ") || "no configured leg"}`,
+      scope: "blocking",
     });
   }
   return { findings, warnings: legResults.warnings };

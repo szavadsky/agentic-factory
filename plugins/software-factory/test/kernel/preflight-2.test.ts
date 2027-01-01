@@ -65,6 +65,7 @@ function registerPreFlightPart10(): void {
           file: path.join(f.repo.dir, ".factory/run.yaml"),
           key: `aliases.${alias}`,
           message: `required by boundary step "${step}" but missing`,
+          scope: "blocking",
         });
         expect(err.report).toContain(`aliases.${alias}`);
         expect(err.report).toContain(`boundary step "${step}"`);
@@ -83,6 +84,7 @@ function registerPreFlightPart10(): void {
         file: path.join(f.repo.dir, ".factory/run.yaml"),
         key: "aliases.plan-reviewer",
         message: "required by architecture reviewer but missing",
+        scope: "blocking",
       });
       expect(err.report).toContain("architecture reviewer");
     } finally {

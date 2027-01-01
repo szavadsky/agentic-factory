@@ -18,6 +18,7 @@ export interface CicdSkipEntry {
   cause: string;
   concernSeq: number;
   repairSlug: string;
+  repo?: string;
 }
 
 /** Evidence a CI/CD repair task body carries beyond its cause and tests. */
@@ -41,11 +42,13 @@ export interface CicdRepairFailure {
   gate: string;
   test?: string;
   fingerprint?: string;
+  repo?: string;
 }
 
 /** What the one repair constructor needs to own or extend a repair. */
 export interface OpenCicdRepairRequest {
   concernSeq: number;
+  repo?: string;
   kind: CicdConcernKind;
   cause: string;
   /** Tests named in the repair brief; defaults to `skipTests`. */

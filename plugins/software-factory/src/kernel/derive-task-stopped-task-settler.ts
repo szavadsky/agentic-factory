@@ -9,6 +9,7 @@ import { startFixRound } from "./derive-task-reject.js";
 import { clearEmptyFixStreak, setPark } from "./derive-task-state.js";
 import { applyAnswer } from "./derive-task-verdict.js";
 import type { ReduceContext, ReduceState } from "./derive-types.js";
+import { gateAdjudicationDecision } from "./gate-adjudication.js";
 import {
   decisionCause,
   type OutputKind,
@@ -54,6 +55,53 @@ export function checkTerminalStatus(
   }
   setPark(state, rec, decisionCause(kind, rec.outcome, decision));
   return true;
+}
+
+function approvalClearsGateRed(
+  context: ReduceContext,
+  rec: StepRecord,
+  signal: NonNullable<ReduceState["pendingSignal"]>,
+): boolean {
+  if (signal.kind !== "gates") return true;
+  const judged = gateAdjudicationDecision(context.owned, rec);
+  return !(
+    judged.hasRed &&
+    judged.adjudications.length > 0 &&
+    !(judged.coverage.covered && !judged.coverage.broken)
+  );
+}
+
+function applySettlerApprove(
+  context: ReduceContext,
+  state: ReduceState,
+  rec: StepRecord,
+  signal: NonNullable<ReduceState["pendingSignal"]>,
+  resume: ReduceState["signalResume"],
+  syncRefused: boolean,
+): void {
+  if (!approvalClearsGateRed(context, rec, signal)) {
+    if (syncRefused) state.syncRetry = true;
+    grantGateFix(context, state, resume);
+    return;
+  }
+  if (syncRefused) state.syncRetry = true;
+  approveSignal(context, state, resume);
+}
+
+function applySettlerChanges(
+  context: ReduceContext,
+  state: ReduceState,
+  rec: StepRecord,
+  signal: NonNullable<ReduceState["pendingSignal"]>,
+  resume: ReduceState["signalResume"],
+  syncRefused: boolean,
+): void {
+  if (syncRefused) state.syncRetry = true;
+  if (signal.kind === "gates") {
+    grantGateFix(context, state, resume);
+    return;
+  }
+  grantFixRound(context, state, rec, resume);
 }
 
 /**
@@ -103,8 +151,7 @@ export function applyStoppedTaskSettlerTurn(
   }
   const decision = kind.decide(outcome);
   if (decision?.kind === "pass") {
-    if (syncRefused) state.syncRetry = true;
-    approveSignal(context, state, resume);
+    applySettlerApprove(context, state, rec, signal, resume, syncRefused);
     return;
   }
   if (decision?.kind === "changes") {
@@ -121,12 +168,7 @@ export function applyStoppedTaskSettlerTurn(
       );
       return;
     }
-    if (syncRefused) state.syncRetry = true;
-    if (signal.kind === "gates") {
-      grantGateFix(context, state, resume);
-      return;
-    }
-    grantFixRound(context, state, rec, resume);
+    applySettlerChanges(context, state, rec, signal, resume, syncRefused);
     return;
   }
   setPark(

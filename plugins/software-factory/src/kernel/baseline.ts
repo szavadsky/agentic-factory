@@ -388,6 +388,7 @@ async function runCheckBase(
     source: "baseline",
     ownerId: target,
     gateCatalog: devCicdGateCatalog({ store, configs }),
+    ...(repo === undefined ? {} : { repo }),
   });
   return {
     commit: target,

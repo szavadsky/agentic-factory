@@ -205,6 +205,7 @@ function pipelineRepairFailures(
       typeof identity.label === "string" ? identity.label : undefined;
     return {
       gate: identity.gate,
+      ...(identity.repo ? { repo: identity.repo } : {}),
       ...(label !== undefined &&
       (tests?.includes(label) || /\.test\.[cm]?[jt]sx?$/.test(label))
         ? { test: label }
@@ -266,10 +267,11 @@ export async function settleDevPipelineLedger(
       : { quarantined: [] };
   if (body.resolvedIdentities.length > 0) {
     const quarantinedKeys = new Set(
-      quarantined.map((id) => ledgerEntryKey(id.gate, id.fingerprint)),
+      quarantined.map((id) => ledgerEntryKey(id.gate, id.fingerprint, id.repo)),
     );
     const toResolve = body.resolvedIdentities.filter(
-      (id) => !quarantinedKeys.has(ledgerEntryKey(id.gate, id.fingerprint)),
+      (id) =>
+        !quarantinedKeys.has(ledgerEntryKey(id.gate, id.fingerprint, id.repo)),
     );
     if (toResolve.length > 0) {
       await resolveGateLedgerIdentities(runtime.store, toResolve, { seq });

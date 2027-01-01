@@ -48,20 +48,25 @@ export function launchBinaries(
   );
 }
 
-/** A launch refuses on `blocking`; `prompt-contract` and `warning` findings only warn. */
+/**
+ * A launch refuses only on explicit `blocking` findings; `prompt-contract`
+ * findings are reported separately and every other finding only warns.
+ */
 export function splitLaunchFindings(findings: readonly Finding[]): {
   blocking: Finding[];
   promptFindings: Finding[];
   findingWarnings: Finding[];
 } {
   return {
-    blocking: findings.filter((f) => f.scope === undefined),
+    blocking: findings.filter((f) => f.scope === "blocking"),
     promptFindings: findings.filter((f) => f.scope === "prompt-contract"),
-    findingWarnings: findings.filter((f) => f.scope === "warning"),
+    findingWarnings: findings.filter(
+      (f) => f.scope !== "blocking" && f.scope !== "prompt-contract",
+    ),
   };
 }
 
-/** The warning line a launch and `factory validate` print for a scoped finding. */
+/** The warning line a launch and `factory validate` print for a non-blocking, non-`prompt-contract` finding. */
 export function findingWarning(finding: Finding): string {
   return `${finding.file}: ${finding.key}: ${finding.message}`;
 }
@@ -72,7 +77,8 @@ export function promptWarning(finding: Finding): string {
 }
 
 /**
- * Everything a launch checks without reading a model; `warning`-scoped findings never refuse.
+ * Everything a launch checks without reading a model; only `blocking`
+ * findings refuse, and unscoped and `warning` findings warn.
  * Model, effort and scout probes, the base branch and the base gates stay with
  * `preflight`; a store, root or harness set the caller omits skips the checks
  * needing it.

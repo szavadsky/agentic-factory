@@ -15,10 +15,12 @@ import {
   DEFAULT_POOL_RESET_MINUTES,
   loadPoolResets,
   markPoolExhausted,
+  type PoolReset,
   poolExhausted,
   poolResetAt,
   poolResetMinutes,
   quotaPoolsPath,
+  quotaProbesPath,
   settlePoolProbe,
   takePoolCall,
 } from "../../src/kernel/quota-pools.js";
@@ -70,15 +72,22 @@ describe("quota config", () => {
 describe("pool retry interval", () => {
   const now = 1_000_000;
 
-  it("gives each pool its own interval, and the stated reset still wins", () => {
+  it("gives each pool its own interval cap, and the stated reset still wins", () => {
     const run = {
-      quota: { resetMinutes: 45, perSubscription: { "pool-a": 10 } },
+      quota: {
+        resetMinutes: 45,
+        perSubscription: { "pool-a": 10, "pool-c": 0.5 },
+      },
     };
     expect(poolResetMinutes(run, "pool-a")).toBe(10);
     expect(poolResetMinutes(run, "pool-b")).toBe(45);
+    expect(poolResetMinutes(run, "pool-c")).toBe(0.5);
     expect(poolResetMinutes({}, "pool-a")).toBe(DEFAULT_POOL_RESET_MINUTES);
-    expect(poolResetAt(run, now, undefined, "pool-a")).toBe(now + 10 * 60_000);
-    expect(poolResetAt(run, now, undefined, "pool-b")).toBe(now + 45 * 60_000);
+    // Unstated: the first probe waits at most a minute, capped by the
+    // pool's interval, with no lower bound.
+    expect(poolResetAt(run, now, undefined, "pool-a")).toBe(now + 60_000);
+    expect(poolResetAt(run, now, undefined, "pool-b")).toBe(now + 60_000);
+    expect(poolResetAt(run, now, undefined, "pool-c")).toBe(now + 0.5 * 60_000);
     // A provider-stated reset overrides the configured interval.
     expect(poolResetAt(run, now, "Resets in 33m53s.", "pool-a")).toBe(
       now + 33 * 60_000,
@@ -127,14 +136,21 @@ describe("pool probe", () => {
     expect(takePoolCall(pools, "pool-a", now)).toEqual({ kind: "free" });
   });
 
-  it("leaves an inconclusive probe due, and a latched pool refuses every call", () => {
-    const pools = new Map([["pool-a", { resetAt: now - 1 }]]);
+  it("latches an inconclusive probe for the grown wait, and a latched pool refuses every call", () => {
+    const pools = new Map<string, PoolReset>([
+      ["pool-a", { resetAt: now - 1 }],
+    ]);
     const call = takePoolCall(pools, "pool-a", now);
     if (call.kind !== "probe") throw new Error("expected a probe");
 
-    settlePoolProbe(pools, "pool-a", call.claim, false);
-    expect(poolExhausted(pools, "pool-a", now)).toBe(false);
-    expect(takePoolCall(pools, "pool-a", now).kind).toBe("probe");
+    settlePoolProbe(pools, "pool-a", call.claim, false, {}, now);
+    expect(poolExhausted(pools, "pool-a", now)).toBe(true);
+    expect(pools.get("pool-a")).toEqual({
+      resetAt: now + 60_000,
+      probeStep: 0,
+    });
+    expect(takePoolCall(pools, "pool-a", now)).toEqual({ kind: "latched" });
+    expect(takePoolCall(pools, "pool-a", now + 60_000).kind).toBe("probe");
 
     const latched = new Map([["pool-b", { resetAt: now + 60_000 }]]);
     expect(takePoolCall(latched, "pool-b", now)).toEqual({ kind: "latched" });
@@ -175,7 +191,7 @@ function registerLatchAcrossGoals(): void {
 }
 
 function registerTwoPoolIntervals(): void {
-  it("resets two pools on their own configured intervals", async () => {
+  it("latches two pools at the first probe wait and stores both growth entries", async () => {
     const { repo, goal } = setupFlowRepo({ aliases: TWO_POOL_ALIASES });
     try {
       const a = new FakeHarness({ id: "a" });
@@ -199,19 +215,31 @@ function registerTwoPoolIntervals(): void {
       const after = Date.now();
 
       expect(result.record.stop).toEqual({ kind: "infra", cause: "quota" });
-      const poolA = runtime.exhaustedPools.get("pool-a")!.resetAt;
-      const poolB = runtime.exhaustedPools.get("pool-b")!.resetAt;
-      // pool-a's own 10-minute interval, pool-b's default 45.
-      expect(poolA).toBeGreaterThanOrEqual(before + 10 * 60_000);
-      expect(poolA).toBeLessThanOrEqual(after + 10 * 60_000);
-      expect(poolB).toBeGreaterThanOrEqual(before + 45 * 60_000);
-      expect(poolB).toBeLessThanOrEqual(after + 45 * 60_000);
+      const poolA = runtime.exhaustedPools.get("pool-a")!;
+      const poolB = runtime.exhaustedPools.get("pool-b")!;
+      // Both pools latch at the first probe wait, not their configured
+      // reset intervals (pool-a's 10 minutes, pool-b's default 45).
+      expect(poolA.resetAt).toBeGreaterThanOrEqual(before + 60_000);
+      expect(poolA.resetAt).toBeLessThanOrEqual(after + 60_000);
+      expect(poolB.resetAt).toBeGreaterThanOrEqual(before + 60_000);
+      expect(poolB.resetAt).toBeLessThanOrEqual(after + 60_000);
+      expect(poolA.probeStep).toBe(0);
+      expect(poolB.probeStep).toBe(0);
 
       const stored = yaml.parse(
         fs.readFileSync(quotaPoolsPath(runtime.paths), "utf8"),
       );
-      expect(Date.parse(stored.pools["pool-a"].resetAt)).toBe(poolA);
-      expect(Date.parse(stored.pools["pool-b"].resetAt)).toBe(poolB);
+      expect(Date.parse(stored.pools["pool-a"].resetAt)).toBe(poolA.resetAt);
+      expect(Date.parse(stored.pools["pool-b"].resetAt)).toBe(poolB.resetAt);
+      const probes = yaml.parse(
+        fs.readFileSync(quotaProbesPath(runtime.paths), "utf8"),
+      );
+      expect(probes).toEqual({
+        probes: {
+          "pool-a": { step: 0 },
+          "pool-b": { step: 0 },
+        },
+      });
     } finally {
       cleanupFlowRepo(repo);
     }
@@ -400,6 +428,10 @@ function registerProbeRelatch(): void {
       expect(resetAt).toBeGreaterThanOrEqual(before + 33 * 60_000);
       expect(resetAt).toBeLessThanOrEqual(Date.now() + 33 * 60_000);
       expect(poolExhausted(runtime.exhaustedPools, "pool-a")).toBe(true);
+      expect(runtime.exhaustedPools.get("pool-a")?.probeStep).toBeUndefined();
+      expect((await loadPoolResets(runtime.paths)).get("pool-a")).toEqual({
+        resetAt,
+      });
     } finally {
       cleanupFlowRepo(repo);
     }

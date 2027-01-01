@@ -18,7 +18,11 @@ import {
 import { summaryRelPath } from "../../kernel/context-pack.js";
 import { derive } from "../../kernel/derive.js";
 import { devCicdGateCatalog } from "../../kernel/dev-cicd-gates.js";
-import { PREFLIGHT_WARNING_STEP } from "../../kernel/launch-setup.js";
+import {
+  PREFLIGHT_PASS_STEP,
+  PREFLIGHT_REFUSAL_STEP,
+  PREFLIGHT_WARNING_STEP,
+} from "../../kernel/preflight-records.js";
 import {
   isSelfBuildRepo,
   redPromotionWarning,
@@ -157,8 +161,18 @@ export async function statusGoal(
   const statusYaml = opts.yaml
     ? await statusYamlFor(store, configs, opts.priceSource, goalLock)
     : undefined;
+  const lastPreflightPass = records.reduce(
+    (seq, record) =>
+      record.step === PREFLIGHT_PASS_STEP ? Math.max(seq, record.seq) : seq,
+    0,
+  );
   const preflightWarnings = records
-    .filter((r) => r.step === PREFLIGHT_WARNING_STEP && r.cause)
+    .filter(
+      (r) =>
+        r.cause &&
+        (r.step === PREFLIGHT_WARNING_STEP ||
+          (r.step === PREFLIGHT_REFUSAL_STEP && r.seq > lastPreflightPass)),
+    )
     .map((r) => r.cause?.detail ?? "");
   const recordWarnings = duplicateSeqs(records).map(
     (dup) =>

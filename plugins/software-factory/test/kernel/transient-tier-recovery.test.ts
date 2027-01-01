@@ -3,6 +3,7 @@ import { fakeTurnResult } from "../../src/harness/fake/index.js";
 import type { TurnRequest } from "../../src/harness/types.js";
 import { runAgentTurn } from "../../src/kernel/agent.js";
 import { resolveTurn } from "../../src/kernel/flow-context.js";
+import { settlePoolProbe, takePoolCall } from "../../src/kernel/quota-pools.js";
 import {
   latchFailedTier,
   settleTierProbe,
@@ -393,7 +394,7 @@ function registerTurnRecovery(): void {
     }
   });
 
-  it("keeps a subscription quota deadline on the quota window, not the infra retry interval", async () => {
+  it("grows a subscription quota deadline to the quota window, not the infra retry interval", async () => {
     const t = await recoveryRuntime();
     try {
       t.runtime.configs.run.quota = { resetMinutes: 360 };
@@ -409,10 +410,30 @@ function registerTurnRecovery(): void {
       const pool = t.runtime.exhaustedPools.get("a+ma");
       expect(pool).toBeDefined();
       const resetAfterMs = pool!.resetAt - before;
-      // 6h from quota.resetMinutes, not INFRA_RETRY_MS (1 h).
-      expect(resetAfterMs).toBeGreaterThan(INFRA_RETRY_MS);
-      expect(resetAfterMs).toBeGreaterThanOrEqual(360 * 60_000);
-      expect(resetAfterMs).toBeLessThan(360 * 60_000 + 60_000);
+      // The first wait is only minutes, not INFRA_RETRY_MS (1 h).
+      expect(resetAfterMs).toBeGreaterThanOrEqual(60_000);
+      expect(resetAfterMs).toBeLessThan(INFRA_RETRY_MS);
+
+      // Inconclusive probes grow the deadline until it reaches the
+      // quota window cap (360 minutes).
+      let lastDelta = 0;
+      for (let i = 0; i < 10; i++) {
+        const current = t.runtime.exhaustedPools.get("a+ma")!;
+        const at = current.resetAt;
+        const probe = takePoolCall(t.runtime.exhaustedPools, "a+ma", at);
+        if (probe.kind !== "probe") throw new Error("expected a probe");
+        settlePoolProbe(
+          t.runtime.exhaustedPools,
+          "a+ma",
+          probe.claim,
+          false,
+          t.runtime.configs.run,
+          at,
+        );
+        const next = t.runtime.exhaustedPools.get("a+ma")!;
+        lastDelta = next.resetAt - at;
+      }
+      expect(lastDelta).toBe(360 * 60_000);
       expect(t.runtime.failedTiers?.size ?? 0).toBe(0);
     } finally {
       cleanupFlowRepo(t.repo);

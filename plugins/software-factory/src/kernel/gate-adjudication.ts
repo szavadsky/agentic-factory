@@ -5,9 +5,19 @@
  * adjudicating record covers that way. Entries the strict schema rejects
  * confirm nothing.
  */
-import type { CheckResult, Finding } from "../core/checks/types.js";
+import type { CheckResult } from "../core/checks/types.js";
 import type { ReduceContext } from "./derive-types.js";
-import type { GateAdjudicationCoverage } from "./gate-adjudication-types.js";
+import type {
+  AdjudicationFailureUnit,
+  GateAdjudicationCoverage,
+} from "./gate-adjudication-types.js";
+import {
+  checkTexts,
+  failureUnits,
+  isForbiddenAdjudication,
+} from "./gate-adjudication-units.js";
+import { isForbiddenFailureUnit } from "./gate-adjudication-forbidden.js";
+
 import { attributedFailures, isInfraCheck } from "./gate-predicates.js";
 import {
   ledgerCheckIdentities,
@@ -35,43 +45,8 @@ export function parseGateAdjudications(rec: StepRecord): GateAdjudication[] {
   return parsed;
 }
 
-function errorFindings(check: CheckResult): Finding[] {
-  const details = check.details;
-  if (!details || typeof details !== "object") return [];
-  const findings = (details as { findings?: unknown }).findings;
-  if (!Array.isArray(findings)) return [];
-  const errors: Finding[] = [];
-  for (const finding of findings) {
-    if (typeof finding !== "object" || finding === null) continue;
-    if ((finding as Partial<Finding>).severity === "error")
-      errors.push(finding as Finding);
-  }
-  return errors;
-}
-
-/** One matchable label per error finding: `file > rule`, or the rule alone. */
-function findingUnits(check: CheckResult): string[] {
-  return errorFindings(check).map((finding) => {
-    const name = finding.rule ?? finding.message;
-    return finding.file ? `${finding.file} > ${name}` : name;
-  });
-}
-
-/**
- * Every text a failing check names its failures with: the findings' file,
- * rule and fingerprint, the summary, any recorded flakes, and the output
- * lines. A `test` judgement matches when one of these texts contains it.
- */
-function checkTexts(check: CheckResult): string[] {
-  const texts: string[] = [];
-  for (const finding of errorFindings(check)) {
-    if (finding.file) texts.push(finding.file);
-    if (finding.rule) texts.push(finding.rule);
-    if (finding.fingerprint) texts.push(finding.fingerprint);
-  }
-  texts.push(check.summary, ...(check.flaky ?? []));
-  texts.push(...check.output.split("\n"));
-  return texts;
+export function isWrongRuleDisposition(disposition: string): boolean {
+  return disposition === "wrong-rule" || disposition === "rule-wrong";
 }
 
 function adjudicationMatchesCheck(
@@ -79,67 +54,97 @@ function adjudicationMatchesCheck(
   check: CheckResult,
 ): boolean {
   if (adjudication.gate !== check.name) return false;
+  if (
+    adjudication.repo !== undefined &&
+    adjudication.repo !== (check.repo ?? "")
+  )
+    return false;
   const test = adjudication.test;
   if (test === undefined) return true;
   return checkTexts(check).some((text) => text.includes(test));
 }
 
-/**
- * Coverage of a charged red set by adjudications, matched by gate id and,
- * when an entry names a `test`, against that check's failing tests and
- * details: every error finding of a check needs a covering entry without a
- * `test` or whose `test` the finding's label contains. A covering
- * broken-by-task entry makes the whole set broken, however flaky the rest.
- */
+function adjudicationKey(adjudication: GateAdjudication): string {
+  return JSON.stringify([
+    adjudication.gate,
+    adjudication.test ?? "",
+    adjudication.repo ?? "",
+    adjudication.disposition,
+    adjudication.evidence,
+  ]);
+}
+
+function matchUnit(
+  candidates: readonly GateAdjudication[],
+  unit: AdjudicationFailureUnit,
+): { matched: boolean; broken: boolean; confirmed: GateAdjudication[] } {
+  const matchers = candidates.filter(
+    (adjudication) =>
+      adjudication.test === undefined || unit.label.includes(adjudication.test),
+  );
+  let broken = false;
+  const confirmed: GateAdjudication[] = [];
+  for (const adjudication of matchers) {
+    if (adjudication.disposition === "broken-by-task") {
+      broken = true;
+      continue;
+    }
+    if (
+      isWrongRuleDisposition(adjudication.disposition) &&
+      isForbiddenFailureUnit(unit)
+    ) {
+      broken = true;
+      continue;
+    }
+    confirmed.push(adjudication);
+  }
+  return { matched: matchers.length > 0, broken, confirmed };
+}
+
+function adjudicateCheck(
+  check: CheckResult,
+  adjudications: readonly GateAdjudication[],
+  seen: Set<string>,
+): { covered: boolean; broken: boolean; confirmed: GateAdjudication[] } {
+  const candidates = adjudications.filter(
+    (adjudication) =>
+      adjudication.gate === check.name &&
+      (adjudication.repo === undefined ||
+        adjudication.repo === (check.repo ?? "")),
+  );
+  let covered = true;
+  let broken = false;
+  const confirmed: GateAdjudication[] = [];
+  for (const unit of failureUnits(check)) {
+    const result = matchUnit(candidates, unit);
+    if (!result.matched) covered = false;
+    if (result.broken) broken = true;
+    for (const adjudication of result.confirmed) {
+      const key = adjudicationKey(adjudication);
+      if (seen.has(key)) continue;
+      seen.add(key);
+      confirmed.push(adjudication);
+    }
+  }
+  return { covered, broken, confirmed };
+}
+
+/** Coverage of charged reds by gate, repo and failing unit; confirmed excludes broken and forbidden wrong-rule entries. */
 export function gateAdjudicationCoverage(
   red: readonly CheckResult[],
   adjudications: readonly GateAdjudication[],
 ): GateAdjudicationCoverage {
-  const covering: GateAdjudication[] = [];
-  let covered = red.length > 0;
-  for (const check of red) {
-    const candidates = adjudications.filter(
-      (adjudication) => adjudication.gate === check.name,
-    );
-    const units = findingUnits(check);
-    if (units.length > 0) {
-      for (const unit of units) {
-        const matchers = candidates.filter(
-          (adjudication) =>
-            adjudication.test === undefined || unit.includes(adjudication.test),
-        );
-        if (matchers.length === 0) covered = false;
-        else covering.push(...matchers);
-      }
-      continue;
-    }
-    const matchers = candidates.filter((adjudication) =>
-      adjudicationMatchesCheck(adjudication, check),
-    );
-    if (matchers.length === 0) covered = false;
-    else covering.push(...matchers);
-  }
   const confirmed: GateAdjudication[] = [];
   const seen = new Set<string>();
-  for (const adjudication of covering) {
-    if (adjudication.disposition === "broken-by-task") continue;
-    const key = JSON.stringify([
-      adjudication.gate,
-      adjudication.test ?? "",
-      adjudication.disposition,
-      adjudication.evidence,
-    ]);
-    if (seen.has(key)) continue;
-    seen.add(key);
-    confirmed.push(adjudication);
+  let covered = red.length > 0;
+  let broken = false;
+  for (const check of red) {
+    const result = adjudicateCheck(check, adjudications, seen);
+    if (!result.covered) covered = false;
+    if (result.broken) broken = true;
+    confirmed.push(...result.confirmed);
   }
-  return {
-    covered,
-    broken: covering.some(
-      (adjudication) => adjudication.disposition === "broken-by-task",
-    ),
-    confirmed,
-  };
+  return { covered, broken, confirmed };
 }
 
 function isAdjudicatingRecord(
@@ -214,9 +219,21 @@ function isReviewOrAdjudicator(
   return /review|adjudicat/.test(stepId);
 }
 
+/** Checks lacking a repo inherit the repo of the record reporting them. */
+function withRecordRepo(
+  rec: StepRecord | undefined,
+  checks: readonly CheckResult[],
+): CheckResult[] {
+  if (rec === undefined) return [];
+  const repo = rec.repo;
+  return checks.map((check) =>
+    check.repo === undefined && repo !== undefined ? { ...check, repo } : check,
+  );
+}
+
 /**
  * The red checks `rec` answers: for a settler record, the attributed
- * failures of the nearest preceding checks record with reds; for a reviewer
+ * failures of the nearest preceding checks or merge record with reds; for a reviewer
  * or adjudicator record, the non-infra failures of the nearest preceding
  * checks record.
  */
@@ -228,22 +245,38 @@ function redChecksOf(
     (prior) =>
       prior.slug === rec.slug && prior.seq < rec.seq && prior.step === "checks",
   );
+  let red: CheckResult[];
   if (isStoppedTaskSettlerStep(rec.step)) {
-    const red = [...priorChecks]
+    const prior = records
+      .filter(
+        (candidate) =>
+          candidate.slug === rec.slug &&
+          candidate.seq < rec.seq &&
+          (candidate.step === "checks" || candidate.step === "merge"),
+      )
       .reverse()
-      .find((prior) => attributedFailures(prior.checks).length > 0);
-    return red ? attributedFailures(red.checks) : [];
+      .find(
+        (candidate) => attributedFailures(candidate.checks ?? []).length > 0,
+      );
+    red = prior
+      ? withRecordRepo(prior, attributedFailures(prior.checks ?? []))
+      : [];
+  } else {
+    const last = priorChecks.at(-1);
+    red = withRecordRepo(
+      last,
+      (last?.checks ?? []).filter((check) => !check.ok && !isInfraCheck(check)),
+    );
   }
-  return (priorChecks.at(-1)?.checks ?? []).filter(
-    (check) => !check.ok && !isInfraCheck(check),
-  );
+  return red;
 }
 
 /**
  * The non-broken adjudications of `rec` that answer a red the task passed:
- * for a settler record, full coverage of the charged reds of the nearest
- * preceding red checks record; for a reviewer or adjudicator record, every
- * judgement matching a red gate of the nearest preceding checks record.
+ * for a settler record, the confirmed adjudications of the charged reds of
+ * the nearest preceding red checks record; for a reviewer or adjudicator
+ * record, every judgement matching a red gate of the nearest preceding
+ * checks record, excluding wrong-rule judgements on forbidden failures.
  */
 export function confirmedAdjudications(
   runtime: KernelRuntime,
@@ -261,21 +294,47 @@ export function confirmedAdjudications(
   if (red.length === 0) return undefined;
   if (isStoppedTaskSettlerStep(rec.step)) {
     const coverage = gateAdjudicationCoverage(red, adjudications);
-    return coverage.covered &&
-      !coverage.broken &&
+    return coverage.confirmed.length > 0 &&
       !redAbsentFromLandedTree(records, rec.slug, rec.seq, coverage.confirmed)
       ? coverage.confirmed
       : undefined;
   }
-  const confirmed = adjudications.filter(
-    (adjudication) =>
-      adjudication.disposition !== "broken-by-task" &&
-      red.some((check) => adjudicationMatchesCheck(adjudication, check)),
-  );
+  const confirmed = adjudications.filter((adjudication) => {
+    if (adjudication.disposition === "broken-by-task") return false;
+    const matched = red.find((check) =>
+      adjudicationMatchesCheck(adjudication, check),
+    );
+    if (!matched) return false;
+    return !(
+      isWrongRuleDisposition(adjudication.disposition) &&
+      isForbiddenAdjudication(matched, adjudication)
+    );
+  });
   return confirmed.length > 0 &&
     !redAbsentFromLandedTree(records, rec.slug, rec.seq, confirmed)
     ? confirmed
     : undefined;
+}
+
+/**
+ * The parsed adjudications of a settler record, their coverage of the reds
+ * `rec` answers, and whether `rec` answers any red at all.
+ */
+export function gateAdjudicationDecision(
+  records: readonly StepRecord[],
+  rec: StepRecord,
+): {
+  adjudications: GateAdjudication[];
+  coverage: GateAdjudicationCoverage;
+  hasRed: boolean;
+} {
+  const adjudications = parseGateAdjudications(rec);
+  const red = redChecksOf(records, rec);
+  return {
+    adjudications,
+    coverage: gateAdjudicationCoverage(red, adjudications),
+    hasRed: red.length > 0,
+  };
 }
 
 /**
@@ -297,7 +356,11 @@ function adjudicationIdentities(
     )
       continue;
     for (const identity of ledgerCheckIdentities(check)) {
-      const key = ledgerEntryKey(identity.gate, identity.fingerprint);
+      const key = ledgerEntryKey(
+        identity.gate,
+        identity.fingerprint,
+        identity.repo,
+      );
       if (seen.has(key)) continue;
       seen.add(key);
       all.push(identity);

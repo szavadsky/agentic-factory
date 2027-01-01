@@ -405,7 +405,6 @@ function brokenConfigFindings(root: string): string[] {
     `${run}: harnesses.agent-a.options.args: Invalid "args" option: expected string array, got number`,
     `${run}: harnesses.agent-a.binary: binary "/nonexistent/acpx" is not executable or not on PATH`,
     `${run}: harnesses.agent-a.acpx.agent: binary "agent-a" is not executable or not on PATH`,
-    `${run}: worktreeRoot: worktreeRoot "${path.join(root, ".worktrees", repositoryId(root))}" must be outside the repository (${root})`,
   ];
 }
 
@@ -425,6 +424,9 @@ describe("factory validate: non-model pre-flight checks", () => {
       );
       expect(result.warn).toContain(
         `${path.join(root, ".factory/run.yaml")}: sessions.dir: sessions.dir "${path.join(root, ".sessions")}" must be outside the repository (${root})`,
+      );
+      expect(result.warn).toContain(
+        `${path.join(root, ".factory/run.yaml")}: worktreeRoot: worktreeRoot "${path.join(root, ".worktrees", repositoryId(root))}" must be outside the repository (${root})`,
       );
       expect(fs.existsSync(paths.recordsRoot)).toBe(false);
       expect(fs.existsSync(brokenRecordsRoot(root))).toBe(false);

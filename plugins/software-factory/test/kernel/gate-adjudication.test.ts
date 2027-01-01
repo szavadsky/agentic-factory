@@ -205,15 +205,20 @@ describe("settleGateAdjudications", () => {
     expect(written).toHaveLength(0);
   });
 
-  it("opens nothing when the adjudications cover only part of the red set", async () => {
+  it("opens one repair for the judged failure while the other stays red", async () => {
     const records = [
       implement(1),
       redFindingsCheck(2, ["unit", "lint"]),
       decideWith(3, "approve", [flakyUnit]),
     ];
     const { runtime, written } = fakeRuntime(records);
-    await settleGateAdjudications(runtime, derive([task("a")], records, FLOWS));
-    expect(written).toHaveLength(0);
+    const snapshot = derive([task("a")], records, FLOWS);
+    expect(snapshot.tasks.a!.phase).toBe("implement");
+    expect(snapshot.tasks.a!.gateFix).toBe(true);
+    await settleGateAdjudications(runtime, snapshot);
+    expect(written).toHaveLength(1);
+    expect(written[0]!.body).toContain(TEST_FILE);
+    expect(written[0]!.body).toContain("unit");
   });
 
   it("opens a failing repair for a reviewer-confirmed pre-existing gate", async () => {

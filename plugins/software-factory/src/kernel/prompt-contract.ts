@@ -147,7 +147,7 @@ function layerHasPromptContent(layer: PromptLayer): boolean {
 }
 
 /**
- * Prompt findings over a config's effective layers, for launch preflight and cross-layer `factory validate`. Findings scoped `prompt-contract` (including inactive-step prompts) warn at launch; unscoped ones (layers that cannot be read, a required active-step prompt certain not to render) refuse it.
+ * Prompt findings over a config's effective layers, for launch preflight and cross-layer `factory validate`. Findings scoped `prompt-contract` warn at launch; findings scoped `blocking` refuse it (read/required failures).
  */
 export function configPromptContractFindings(
   configs: ConfigBundle,
@@ -180,6 +180,7 @@ export function configPromptContractFindings(
           configFiles?.run ??
           path.join(target.configDir, ".factory", "run.yaml"),
         key: "prompt-contract",
+        scope: "blocking",
         message,
       },
     ];
@@ -227,6 +228,7 @@ export function configPromptContractFindings(
           configFiles?.run ??
           path.join(target.configDir, ".factory", "run.yaml"),
         key: "prompt-contract",
+        scope: "blocking",
         message,
       },
     ];

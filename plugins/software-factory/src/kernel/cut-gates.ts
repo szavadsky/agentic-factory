@@ -68,10 +68,13 @@ export function cutPreexisting(
     )
     .sort((a, b) => b.seq - a.seq)[0];
   if (!record) return new Set();
+  const repo = record.repo;
   return preexistingRed({
     commit: record.base ?? "",
     ok: record.ok !== false,
-    checks: record.checks!,
+    checks: repo
+      ? record.checks!.map((check) => ({ ...check, repo: check.repo ?? repo }))
+      : record.checks!,
   });
 }
 

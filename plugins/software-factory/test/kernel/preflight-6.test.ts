@@ -153,12 +153,14 @@ function registerPreFlightPart47(): void {
         key: "aliases.architect.model",
         message:
           'model "arch-ghost" is not listed by harness "fake"; available models: none',
+        scope: "blocking",
       });
       expect(err.findings).toContainEqual({
         file,
         key: "aliases.architect.fallbacks.0.model",
         message:
           'fallback "other-ghost" is not listed by harness "other"; available models: none',
+        scope: "blocking",
       });
 
       const warnedHarnesses = new Map<string, Harness>([
@@ -266,9 +268,48 @@ function poolRun(tier: string): string {
   );
 }
 
+function registerSinglePoolAliasWarning(): void {
+  it("warns that every leg of a single-pool alias draws on the same pool", async () => {
+    const f = await preflightFixture(
+      poolRun("{ model: near, sharesPool: true }"),
+    );
+    try {
+      const result = await preflight(f.input);
+      expect(result.findingWarnings ?? []).toContainEqual(
+        expect.objectContaining({
+          key: "aliases.implementer.fallbacks",
+          message: expect.stringContaining(
+            'every leg of alias "implementer" draws on pool "pool"',
+          ),
+          scope: "warning",
+        }),
+      );
+    } finally {
+      f.repo.cleanup();
+    }
+  });
+
+  it("does not warn about a single pool when a fallback names its own subscription", async () => {
+    const f = await preflightFixture(
+      poolRun("{ model: near, subscription: go }"),
+    );
+    try {
+      const result = await preflight(f.input);
+      expect(
+        (result.findingWarnings ?? []).filter((w) =>
+          w.message.includes("every leg of alias"),
+        ),
+      ).toEqual([]);
+    } finally {
+      f.repo.cleanup();
+    }
+  });
+}
+
 function registerPreFlightPart50(): void {
   registerFallbackPoolRefusal();
   registerFallbackPoolEdges();
+  registerSinglePoolAliasWarning();
 }
 
 function registerFallbackPoolRefusal(): void {

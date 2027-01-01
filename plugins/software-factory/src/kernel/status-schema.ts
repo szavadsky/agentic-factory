@@ -6,6 +6,7 @@
 import { z } from "zod";
 import type { StatusDocument } from "./status-types.js";
 import { causeSchema, steerRouteSchema } from "./types.js";
+import { GATE_ADJUDICATION_DISPOSITIONS } from "./types/gate-adjudication.js";
 import {
   cicdConcernKindSchema,
   devPipelineOutcomeSchema,
@@ -331,6 +332,22 @@ const leaseStoreStatusSchema = z
   })
   .strict();
 
+const statusGateAdjudicationSchema = z
+  .object({
+    slug: z.string().optional(),
+    gate: z.string().min(1),
+    test: z.string().min(1).optional(),
+    repo: z.string().min(1).optional(),
+    disposition: z.enum(GATE_ADJUDICATION_DISPOSITIONS),
+    evidence: z.string().min(1),
+    failure: z.string().min(1),
+    reason: z.string().min(1),
+    judge: z.string().min(1),
+    seq: z.number().int().nonnegative(),
+    record: z.string().min(1),
+  })
+  .strict();
+
 /** The snapshot's published shape; `satisfies` keeps it aligned with the types. */
 export const statusSchema = z
   .object({
@@ -345,6 +362,7 @@ export const statusSchema = z
     recordedConcerns: z.number().int(),
     packBytes: z.number().int().optional(),
     openConcerns: z.array(openConcernSchema),
+    gateAdjudications: z.array(statusGateAdjudicationSchema).optional(),
     cicdCoalesced: z.array(coalescedCicdConcernSchema).optional(),
     steers: z.array(steerSchema),
     origins: originsSchema,

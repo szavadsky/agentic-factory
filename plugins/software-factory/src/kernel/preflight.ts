@@ -9,7 +9,7 @@ export {
   DEFAULT_MIN_TMP_FREE_BYTES,
   tmpHeadroom,
 } from "../core/tmp-headroom.js";
-export { acpxOptionFindings } from "./preflight/config.js";
+export { acpxOptionFindings } from "./preflight/acpx-options.js";
 export { probeLegs } from "./preflight/legs.js";
 export {
   findingWarning,

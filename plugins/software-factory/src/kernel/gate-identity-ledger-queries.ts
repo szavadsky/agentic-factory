@@ -2,6 +2,7 @@ import {
   legacyRecordedConcernId,
   recordedConcernId,
 } from "../core/concerns.js";
+import type { CheckResult } from "../core/checks/types.js";
 import {
   gateConcernCheck,
   gateConcernIdentity,
@@ -107,8 +108,8 @@ function concernEntryPairs(
   if (!check || isIncompleteGateEvidence(check)) return undefined;
   const selected = gateConcernSelectedIdentities(rec, concern) ?? [];
   return selected.map((item) => ({
-    id: gateConcernIdentity(item.gate, item.fingerprint),
-    key: ledgerEntryKey(item.gate, item.fingerprint),
+    id: gateConcernIdentity(item.gate, item.fingerprint, item.repo),
+    key: ledgerEntryKey(item.gate, item.fingerprint, item.repo),
   }));
 }
 
@@ -159,6 +160,57 @@ function taskOwnsLedgerEntry(
   );
 }
 
+function addBaseCheckPreexistingKeys(
+  merged: Set<string>,
+  check: CheckResult,
+  repo: string,
+): void {
+  if (
+    check.ok ||
+    isInfraCheck(check) ||
+    isCleanupUnresolved(check) ||
+    isAdvisoryCheck(check) ||
+    isIncompleteGateEvidence(check)
+  )
+    return;
+  const scope = check.repo || repo || undefined;
+  for (const id of ledgerCheckIdentities(check, { repo: scope })) {
+    merged.add(ledgerPreexistingKey(id.gate, id.fingerprint, id.repo ?? scope));
+  }
+}
+
+function addBasePreexistingKeys(
+  merged: Set<string>,
+  base: BaseGateState | undefined,
+): void {
+  if (!base) return;
+  if (base.repos && base.repos.length > 0) {
+    for (const repoState of base.repos) {
+      for (const check of repoState.checks) {
+        addBaseCheckPreexistingKeys(merged, check, repoState.repo);
+      }
+    }
+    return;
+  }
+  for (const check of base.checks) {
+    addBaseCheckPreexistingKeys(merged, check, "");
+  }
+}
+
+function addOpenLedgerPreexistingKeys(
+  merged: Set<string>,
+  ledger: GateIdentityLedger,
+  opts: { base?: BaseGateState; task?: TaskFile },
+): void {
+  for (const entry of ledger.entries) {
+    if (entry.state !== "open" || !entry.owner) continue;
+    if (entry.fingerprint === UNIDENTIFIED_GATE_FAILURE) continue;
+    if (entry.owner.kind === "baseline" && opts.base === undefined) continue;
+    if (taskOwnsLedgerEntry(opts.task, entry)) continue;
+    merged.add(ledgerPreexistingKey(entry.gate, entry.fingerprint, entry.repo));
+  }
+}
+
 /**
  * Adds open ledger entries (excluding entries owned or fixed by `opts.task`,
  * invalidated `baseline` entries, and identity-less entries) into
@@ -174,26 +226,8 @@ function mergeLedgerPreexisting(
   opts: { base?: BaseGateState; task?: TaskFile } = {},
 ): Set<string> {
   const merged = new Set(baseSet);
-  for (const check of opts.base?.checks ?? []) {
-    if (
-      check.ok ||
-      isInfraCheck(check) ||
-      isCleanupUnresolved(check) ||
-      isAdvisoryCheck(check) ||
-      isIncompleteGateEvidence(check)
-    )
-      continue;
-    for (const id of ledgerCheckIdentities(check)) {
-      merged.add(ledgerPreexistingKey(id.gate, id.fingerprint));
-    }
-  }
-  for (const entry of ledger.entries) {
-    if (entry.state !== "open" || !entry.owner) continue;
-    if (entry.fingerprint === UNIDENTIFIED_GATE_FAILURE) continue;
-    if (entry.owner.kind === "baseline" && opts.base === undefined) continue;
-    if (taskOwnsLedgerEntry(opts.task, entry)) continue;
-    merged.add(ledgerPreexistingKey(entry.gate, entry.fingerprint));
-  }
+  addBasePreexistingKeys(merged, opts.base);
+  addOpenLedgerPreexistingKeys(merged, ledger, opts);
   return merged;
 }
 

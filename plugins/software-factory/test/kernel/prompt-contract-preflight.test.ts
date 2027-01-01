@@ -147,7 +147,9 @@ describe("prompt contract in launch preflight", () => {
         expect.objectContaining({ file, key: "required-prompt" }),
       );
     }
-    expect(err.findings.every((finding) => !finding.scope)).toBe(true);
+    expect(err.findings.every((finding) => finding.scope === "blocking")).toBe(
+      true,
+    );
   });
 
   it("only warns on broken tops the process config turns off", async () => {
@@ -318,6 +320,7 @@ describe("a prompt no layer has in launch preflight", () => {
         ].map(([ref, prompt]) => ({
           file,
           key: "required-prompt",
+          scope: "blocking",
           message: `${ref}: prompt "${prompt}" cannot be rendered: Prompt fragment "${prompt}" not found`,
         })),
       );

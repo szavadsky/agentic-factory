@@ -144,6 +144,7 @@ function registerPreFlightPart2(): void {
         file: path.join(f.repo.dir, ".factory", "run.yaml"),
         key: "harnesses.fake.options.args",
         message: 'Invalid "args" option: expected string array, got string',
+        scope: "blocking",
       });
       expect(err.report).toContain("harnesses.fake.options.args");
     } finally {
@@ -151,7 +152,7 @@ function registerPreFlightPart2(): void {
     }
   });
 
-  it("refuses a malformed shape on a needed alias's fallback harness", async () => {
+  it("warns on a malformed shape on a needed alias's fallback harness", async () => {
     const runYaml = `${RUN_HEAD_NO_HIGHEST.replace(
       "architect: { harness: fake, model: arch, effort: max }",
       "architect: { harness: fake, model: arch, effort: max, fallbacks: [{ harness: worker, model: arch-alt }] }",
@@ -163,15 +164,17 @@ function registerPreFlightPart2(): void {
 `;
     const f = await preflightFixture(runYaml);
     try {
-      const err = await preflightRefusal(f.input);
-      expect(err.findings).toContainEqual(
+      const result = await preflight(f.input);
+      const runFile = path.join(f.repo.dir, ".factory", "run.yaml");
+      expect(result.findingWarnings).toContainEqual(
         expect.objectContaining({
+          file: runFile,
           key: "harnesses.worker.options.envAppend",
+          scope: "warning",
           message:
             'Invalid "envAppend" option: expected string-to-string-array object, got object with non-string-array values',
         }),
       );
-      expect(err.report).toContain("harnesses.worker.options.envAppend");
     } finally {
       f.repo.cleanup();
     }

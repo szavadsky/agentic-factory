@@ -10,6 +10,7 @@ import {
   raisePendingSignal,
 } from "./derive-task-state.js";
 import type { ReduceContext, ReduceState } from "./derive-types.js";
+import { gateAdjudicationDecision } from "./gate-adjudication.js";
 import {
   type Decision,
   type OutputKind,
@@ -292,6 +293,15 @@ function applyVerdict(
     return;
   }
   if (resolved?.kind === "pass") {
+    const judged = gateAdjudicationDecision(context.owned, rec);
+    if (
+      judged.hasRed &&
+      judged.adjudications.length > 0 &&
+      !(judged.coverage.covered && !judged.coverage.broken)
+    ) {
+      startFixRound(context, state, rec);
+      return;
+    }
     advancePastStep(context, state, idx);
     return;
   }

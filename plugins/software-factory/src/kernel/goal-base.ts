@@ -5,11 +5,24 @@ import path from "node:path";
 import { git } from "../core/git/exec.js";
 import { writeTextAtomic } from "../core/atomic-write.js";
 import { readText } from "../core/records/io.js";
-export async function resolveBaseCommit(
+import type { BaseBranchProbe } from "./goal-base-types.js";
+
+/**
+ * Probes whether `baseBranch` exists in `repoRoot`. A missing branch is
+ * distinct from an unknown outcome (missing repo root, empty commit, or a
+ * nonzero git result other than exit code 1 with empty stderr), which carries
+ * a reason instead of being conflated with a missing branch.
+ */
+export async function probeBaseBranch(
   repoRoot: string,
   baseBranch: string,
-): Promise<string | undefined> {
-  if (!fs.existsSync(repoRoot)) return undefined;
+): Promise<BaseBranchProbe> {
+  if (!fs.existsSync(repoRoot)) {
+    return {
+      kind: "unknown",
+      reason: `repo root does not exist: ${repoRoot}`,
+    };
+  }
   const res = await git(
     repoRoot,
     ["rev-parse", "--verify", "--quiet", `refs/heads/${baseBranch}`],
@@ -17,7 +30,34 @@ export async function resolveBaseCommit(
       allowFail: true,
     },
   );
-  return res.code === 0 ? res.stdout.trim() : undefined;
+  if (res.code === 0) {
+    const commit = res.stdout.trim();
+    if (!commit) {
+      return {
+        kind: "unknown",
+        reason: `git rev-parse returned an empty commit for ${baseBranch}`,
+      };
+    }
+    return { kind: "found", commit };
+  }
+  if (res.code === 1 && res.stderr.trim() === "") {
+    return { kind: "missing" };
+  }
+  const stderr = res.stderr.trim();
+  return {
+    kind: "unknown",
+    reason: stderr
+      ? `git rev-parse failed for ${baseBranch} (exit ${res.code}): ${stderr}`
+      : `git rev-parse failed for ${baseBranch} (exit ${res.code})`,
+  };
+}
+
+export async function resolveBaseCommit(
+  repoRoot: string,
+  baseBranch: string,
+): Promise<string | undefined> {
+  const probe = await probeBaseBranch(repoRoot, baseBranch);
+  return probe.kind === "found" ? probe.commit : undefined;
 }
 
 interface CurrentCheckout {

@@ -30,11 +30,13 @@ function slowGateRedText(name: string): string {
  * Identity of one failing-test fingerprint on a gate. A report with no test
  * identities falls back to the gate script itself.
  */
-export function gateConcernIdentity(gate: string, fingerprint: string): string {
-  return failingCheckConcernId(
-    gate,
-    fingerprint === UNIDENTIFIED_GATE_FAILURE ? gate : fingerprint,
-  );
+export function gateConcernIdentity(
+  gate: string,
+  fingerprint: string,
+  repo?: string,
+): string {
+  const name = fingerprint === UNIDENTIFIED_GATE_FAILURE ? gate : fingerprint;
+  return failingCheckConcernId(gate, repo ? `${repo}\u0000${name}` : name);
 }
 
 /** The `details` key freezing the tester's routed fingerprints on a finished check. */
@@ -43,6 +45,7 @@ const TESTER_ROUTED_FINGERPRINTS = "testerRoutedFingerprints";
 interface SelectedGateIdentity {
   gate: string;
   fingerprint: string;
+  repo?: string;
 }
 
 /**
@@ -93,13 +96,17 @@ export function gateConcernCheck(
   rec: StepRecord,
   concern: RecordedConcern,
 ): CheckResult | undefined {
-  return (rec.checks ?? []).find(
+  const check = (rec.checks ?? []).find(
     (c) =>
       !c.ok &&
       !c.skipped &&
       concern.evidence === c.name &&
       concern.text === slowGateRedText(c.name),
   );
+  if (check && !check.repo && rec.repo) {
+    return { ...check, repo: rec.repo };
+  }
+  return check;
 }
 
 /**
@@ -113,14 +120,22 @@ function checkSelectedIdentities(check: CheckResult): SelectedGateIdentity[] {
     return [...new Set(snapshot)].map((fingerprint) => ({
       gate: check.name,
       fingerprint,
+      ...(check.repo ? { repo: check.repo } : {}),
     }));
   }
   if (isIncompleteGateEvidence(check)) {
-    return [{ gate: check.name, fingerprint: UNIDENTIFIED_GATE_FAILURE }];
+    return [
+      {
+        gate: check.name,
+        fingerprint: UNIDENTIFIED_GATE_FAILURE,
+        ...(check.repo ? { repo: check.repo } : {}),
+      },
+    ];
   }
   return ledgerCheckIdentities(check).map((identity) => ({
     gate: identity.gate,
     fingerprint: identity.fingerprint,
+    ...(identity.repo ? { repo: identity.repo } : {}),
   }));
 }
 
@@ -152,11 +167,13 @@ export function concernIdentitiesForRecord(
   // The partial identities of an incomplete check cannot name the concern:
   // key it at the gate until a complete run names the failure.
   if (isIncompleteGateEvidence(check))
-    return [gateConcernIdentity(check.name, UNIDENTIFIED_GATE_FAILURE)];
+    return [
+      gateConcernIdentity(check.name, UNIDENTIFIED_GATE_FAILURE, check.repo),
+    ];
   const selected = checkSelectedIdentities(check);
   if (selected.length === 0) return [recordedConcernId(concern)];
   const ids = selected.map((identity) =>
-    gateConcernIdentity(identity.gate, identity.fingerprint),
+    gateConcernIdentity(identity.gate, identity.fingerprint, identity.repo),
   );
   return [...new Set(ids)];
 }

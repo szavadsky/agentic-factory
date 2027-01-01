@@ -171,6 +171,6 @@ export async function runLeg(
   } finally {
     chain.slots.releaseAfterCall?.();
     // Settling an already-settled claim is a no-op by identity.
-    if (!ran) releaseAbandonedProbes(runtime, tier, gate);
+    if (!ran) await releaseAbandonedProbes(runtime, tier, gate);
   }
 }

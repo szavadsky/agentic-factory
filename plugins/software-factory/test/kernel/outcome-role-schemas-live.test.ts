@@ -169,8 +169,11 @@ describe("kernel step role schemas", () => {
         "invocation schema: $.forward: unexpected field",
       ]);
       expect(
-        records.find((record) => record.step === "plan-return-missing"),
-      ).toBeUndefined();
+        records.filter(
+          (record) =>
+            record.step === PLAN_RETURN_STEP && record.actor === "script",
+        ),
+      ).toEqual([]);
     } finally {
       cleanupFlowRepo(repo);
     }

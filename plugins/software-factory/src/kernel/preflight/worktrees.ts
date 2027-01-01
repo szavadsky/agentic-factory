@@ -25,7 +25,7 @@ import type {
   LaunchTarget,
   TaskFile,
 } from "../types.js";
-import { branchExistsAt } from "../worktree/add.js";
+import { probeBaseBranch } from "../goal-base.js";
 import {
   healDetachedTaskWorktree,
   unhealableMessage,
@@ -51,13 +51,24 @@ async function goalBranchFindings(
 ): Promise<Finding[]> {
   const findings: Finding[] = [];
   for (const repo of repoPaths) {
-    if (await branchExistsAt(repo.repoRoot, repo.integrationBranch)) continue;
     if (!fs.existsSync(repo.goalCheckout) && !seenRepos.has(repo.repoRoot))
       continue;
+    const probe = await probeBaseBranch(repo.repoRoot, repo.integrationBranch);
+    if (probe.kind === "found") continue;
+    if (probe.kind === "unknown") {
+      findings.push({
+        file,
+        key: "baseBranch",
+        message: `could not check branch "${repo.integrationBranch}" in ${repo.repoRoot}: ${probe.reason}`,
+        scope: "warning",
+      });
+      continue;
+    }
     findings.push({
       file,
       key: "baseBranch",
       message: `branch "${repo.integrationBranch}" does not exist in ${repo.repoRoot}`,
+      scope: "blocking",
     });
   }
   return findings;

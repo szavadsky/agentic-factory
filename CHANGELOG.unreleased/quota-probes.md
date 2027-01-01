@@ -1,0 +1,2 @@
+- Quota probes wait minutes first and back off to the pool's retry interval; probe growth survives relaunches and inconclusive probes.
+- Validation warns when every leg of an alias draws on one quota pool.

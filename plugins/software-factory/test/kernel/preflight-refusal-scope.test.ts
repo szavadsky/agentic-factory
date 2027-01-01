@@ -2,10 +2,16 @@ import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
 import { statusGoal } from "../../src/cli/commands.js";
+import { removeTreeSync } from "../../src/core/fs-retry.js";
 import { readMachineCapacity } from "../../src/core/lease-resources.js";
 import { FakeHarness } from "../../src/harness/fake/index.js";
 import { runGoal } from "../../src/kernel/launch.js";
-import { PreflightError, preflight } from "../../src/kernel/preflight.js";
+import { prepareLaunch } from "../../src/kernel/launch-setup.js";
+import {
+  PreflightError,
+  preflight,
+  splitLaunchFindings,
+} from "../../src/kernel/preflight.js";
 import { testPriceSource } from "../helpers/price-source.js";
 import {
   cleanup,
@@ -73,7 +79,7 @@ function deadUnusedLegHarness(): FakeHarness {
 }
 
 describe("pre-flight refusal scope", () => {
-  it("launches with a warning for a gate minimum only currently unavailable, and refuses one never meetable", async () => {
+  it("launches with warnings for gate minimums unavailable or never meetable", async () => {
     const host = readMachineCapacity();
     const current = makeGoal({
       repoYaml: repoWithGateMinimum(host.totalMemoryMb),
@@ -100,22 +106,133 @@ describe("pre-flight refusal scope", () => {
       repoYaml: repoWithGateMinimum(host.totalMemoryMb + 1),
     });
     try {
-      const failed = await runGoal({
+      const result = await runGoal({
         repo: never.repo.dir,
         goal: "demo",
         iterations: 1,
         harnesses: { fake: doneHarness() },
         baseGates: false,
         priceSource: testPriceSource(never.repo.dir),
-      }).catch((err) => err);
-      expect(failed).toBeInstanceOf(PreflightError);
-      expect((failed as PreflightError).findings).toContainEqual(
-        expect.objectContaining({
-          key: "gates.all-memory.minimum.memoryMb",
-        }),
+      });
+      expect(result.stop).toBe("done");
+      const status = await statusGoal(never.repo.dir, "demo");
+      expect(status.preflightWarnings).toContainEqual(
+        expect.stringContaining("gates.all-memory.minimum.memoryMb"),
       );
     } finally {
       cleanup(never);
+    }
+  });
+
+  it("treats unscoped findings as warnings and only explicit blocking ones as refusals", () => {
+    const split = splitLaunchFindings([
+      {
+        key: "unscoped-finding",
+        message: "unscoped finding",
+        file: "run.yaml",
+      },
+      {
+        key: "warning-finding",
+        message: "warning finding",
+        file: "run.yaml",
+        scope: "warning",
+      },
+      {
+        key: "prompt-contract-finding",
+        message: "prompt-contract finding",
+        file: "run.yaml",
+        scope: "prompt-contract",
+      },
+      {
+        key: "blocking-finding",
+        message: "blocking finding",
+        file: "run.yaml",
+        scope: "blocking",
+      },
+    ]);
+    expect(split.blocking.map((finding) => finding.key)).toEqual([
+      "blocking-finding",
+    ]);
+    expect(split.promptFindings.map((finding) => finding.key)).toEqual([
+      "prompt-contract-finding",
+    ]);
+    expect(split.findingWarnings.map((finding) => finding.key)).toEqual([
+      "unscoped-finding",
+      "warning-finding",
+    ]);
+  });
+
+  it("warns instead of refusing when git cannot confirm the base branch", async () => {
+    const f = await preflightFixture();
+    try {
+      removeTreeSync(path.join(f.repo.dir, ".git"));
+      const result = await preflight({ ...f.input, baseGates: false });
+      expect(result.findingWarnings).toContainEqual(
+        expect.objectContaining({
+          key: "baseBranch",
+          scope: "warning",
+          message: expect.stringContaining('could not check branch "main"'),
+        }),
+      );
+    } finally {
+      f.repo.cleanup();
+    }
+  });
+
+  it("records a preflight refusal in status until a later launch passes preflight", async () => {
+    const goal = makeGoal({
+      repoYaml:
+        "baseBranch: ghost\nartifactRoot: .factory/artifacts\nsetup: []\ngates: []\n",
+    });
+    try {
+      let err: PreflightError | undefined;
+      try {
+        await prepareLaunch({
+          repo: goal.repo.dir,
+          goal: "demo",
+          iterations: 1,
+          harnesses: { fake: doneHarness() },
+          baseGates: false,
+          priceSource: testPriceSource(goal.repo.dir),
+        });
+      } catch (caught) {
+        expect(caught).toBeInstanceOf(PreflightError);
+        err = caught as PreflightError;
+      }
+      expect(err).toBeDefined();
+      expect(err!.findings).toContainEqual(
+        expect.objectContaining({
+          key: "baseBranch",
+          message: expect.stringContaining('branch "ghost" does not exist'),
+        }),
+      );
+      const refused = await statusGoal(goal.repo.dir, "demo");
+      expect(refused.preflightWarnings).toContainEqual(
+        expect.stringContaining('branch "ghost" does not exist'),
+      );
+      expect(refused.preflightWarnings).toContainEqual(
+        expect.stringContaining("baseBranch"),
+      );
+
+      goal.repo.writeFile(
+        ".factory/repo.yaml",
+        "baseBranch: main\nartifactRoot: .factory/artifacts\nsetup: []\ngates: []\n",
+      );
+      goal.repo.commit("fix base branch");
+
+      const prepared = await prepareLaunch({
+        repo: goal.repo.dir,
+        goal: "demo",
+        iterations: 1,
+        harnesses: { fake: doneHarness() },
+        baseGates: false,
+        priceSource: testPriceSource(goal.repo.dir),
+      });
+      await prepared.finish();
+      const cleared = await statusGoal(goal.repo.dir, "demo");
+      expect(cleared.preflightWarnings).toEqual([]);
+    } finally {
+      cleanup(goal);
     }
   });
 
@@ -232,6 +349,34 @@ describe("pre-flight refusal scope", () => {
       );
     } finally {
       f.repo.cleanup();
+    }
+  });
+
+  it("launches when a malformed needed harness has another live leg", async () => {
+    const goal = makeGoal({
+      runYaml:
+        DEFAULT_RUN_YAML.replace(
+          /^\s*architect:.*$/m,
+          "  architect: { harness: bad, model: bad-model, fallbacks: [{ harness: fake, model: fake-architect }] }",
+        ) +
+        'harnesses:\n  bad:\n    acpx: { agent: bad }\n    options: { args: "--approve-all" }\n',
+    });
+    try {
+      const prepared = await prepareLaunch({
+        repo: goal.repo.dir,
+        goal: "demo",
+        iterations: 1,
+        harnessFactory: () => ({ fake: doneHarness() }),
+        baseGates: false,
+        priceSource: testPriceSource(goal.repo.dir),
+      });
+      await prepared.finish();
+      const status = await statusGoal(goal.repo.dir, "demo");
+      expect(status.preflightWarnings).toContainEqual(
+        expect.stringContaining("harnesses.bad.options.args"),
+      );
+    } finally {
+      cleanup(goal);
     }
   });
 });

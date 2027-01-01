@@ -332,6 +332,7 @@ describe("sandbox pre-flight", () => {
       expect((failed as PreflightError).findings).toContainEqual({
         file,
         key: "sandbox.binary",
+        scope: "blocking",
         message:
           'sandbox binary "/nonexistent/factory-sandbox" is not executable or not on PATH',
       });

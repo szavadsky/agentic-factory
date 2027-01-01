@@ -70,7 +70,7 @@ export function entryMap(
 ): Map<string, GateLedgerEntry> {
   return new Map(
     ledger.entries.map((entry) => [
-      ledgerEntryKey(entry.gate, entry.fingerprint),
+      ledgerEntryKey(entry.gate, entry.fingerprint, entry.repo),
       entry,
     ]),
   );
@@ -82,7 +82,11 @@ export function upsertRoutedEntry(
   owner: GateLedgerOwner,
   opts: { now: string; seq?: number; iteration?: number },
 ): void {
-  const key = ledgerEntryKey(identity.gate, identity.fingerprint);
+  const key = ledgerEntryKey(
+    identity.gate,
+    identity.fingerprint,
+    identity.repo,
+  );
   const existing = map.get(key);
   if (existing && existing.state === "open") {
     map.set(key, {
@@ -96,6 +100,7 @@ export function upsertRoutedEntry(
   map.set(key, {
     gate: identity.gate,
     fingerprint: identity.fingerprint,
+    ...(identity.repo ? { repo: identity.repo } : {}),
     state: "open",
     owner,
     ...(identity.unstructured ? { unstructured: true } : {}),

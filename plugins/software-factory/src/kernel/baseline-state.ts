@@ -21,8 +21,11 @@ import {
   findingDetails,
 } from "./gate-predicates.js";
 import {
+  hasLedgerPreexistingKey,
+  hasPreexistingKey,
   ledgerCheckIdentities,
   ledgerPreexistingKey,
+  repoScopedKey,
 } from "./gate-identity-ledger-identities.js";
 import type { CheckResult } from "../core/checks/types.js";
 import type { GateConfig, StepRecord } from "./types.js";
@@ -309,17 +312,28 @@ function inheritanceOf(
   cutSet: ReadonlySet<string>,
 ): GateInheritance | undefined {
   if (!isInheritedCandidate(check)) return undefined;
+  const repo = check.repo;
   const keys = identityKeys(check);
-  const rawInBase = keys.some((key) => baseSet.has(key));
-  const rawInCut = keys.some((key) => cutSet.has(key));
   const ledgerIdentities = ledgerCheckIdentities(check);
-  const ledgerKey = (identity: (typeof ledgerIdentities)[number]): string =>
-    ledgerPreexistingKey(identity.gate, identity.fingerprint);
+  const hasRaw = (set: ReadonlySet<string>, key: string) =>
+    hasPreexistingKey(set, key, repo);
+  const hasLedger = (
+    set: ReadonlySet<string>,
+    identity: (typeof ledgerIdentities)[number],
+  ) =>
+    hasLedgerPreexistingKey(
+      set,
+      identity.gate,
+      identity.fingerprint,
+      identity.repo ?? repo,
+    );
+  const rawInBase = keys.some((key) => hasRaw(baseSet, key));
+  const rawInCut = keys.some((key) => hasRaw(cutSet, key));
   const ledgerInBase = ledgerIdentities.some((identity) =>
-    baseSet.has(ledgerKey(identity)),
+    hasLedger(baseSet, identity),
   );
   const ledgerInCut = ledgerIdentities.some((identity) =>
-    cutSet.has(ledgerKey(identity)),
+    hasLedger(cutSet, identity),
   );
   const inBase = rawInBase || ledgerInBase;
   const inCut = rawInCut || ledgerInCut;
@@ -327,11 +341,11 @@ function inheritanceOf(
   return {
     inBase,
     inCut,
-    fresh: keys.filter((key) => !baseSet.has(key) && !cutSet.has(key)),
+    fresh: keys.filter((key) => !hasRaw(baseSet, key) && !hasRaw(cutSet, key)),
     ledgerFresh: ledgerIdentities
       .filter(
         (identity) =>
-          !baseSet.has(ledgerKey(identity)) && !cutSet.has(ledgerKey(identity)),
+          !hasLedger(baseSet, identity) && !hasLedger(cutSet, identity),
       )
       .map((identity) => identity.label ?? identity.fingerprint),
     ledgerOverlap: ledgerInBase || ledgerInCut,
@@ -414,6 +428,44 @@ export function baselineVerdictNote(
   return [...mixed, bypass].filter(Boolean).join("; ");
 }
 
+function addPreexistingCheckKeys(
+  inherited: Set<string>,
+  check: CheckResult,
+  stateRepo: string,
+): void {
+  if (
+    check.ok ||
+    isInfraCheck(check) ||
+    isCleanupUnresolved(check) ||
+    isAdvisoryCheck(check) ||
+    isStaleGateCheck(check) ||
+    isIncompleteGateEvidence(check)
+  )
+    return;
+  const repo = stateRepo || check.repo;
+  const identities = gateFailureIdentities(check);
+  if (identities.size === 0) {
+    inherited.add(
+      repoScopedKey(
+        gateSignatureKey(check.name, UNIDENTIFIED_GATE_FAILURE),
+        repo,
+      ),
+    );
+  } else {
+    for (const identity of identities)
+      inherited.add(repoScopedKey(identity, repo));
+  }
+  for (const identity of ledgerCheckIdentities(check, { repo })) {
+    inherited.add(
+      ledgerPreexistingKey(
+        identity.gate,
+        identity.fingerprint,
+        identity.repo ?? repo,
+      ),
+    );
+  }
+}
+
 /**
  * Inherited red, one key per failing identity. The identity is the finding
  * model's fingerprint when the base check named report failures, else the
@@ -428,24 +480,13 @@ export function baselineVerdictNote(
  */
 export function preexistingRed(base: BaseGateState | undefined): Set<string> {
   const inherited = new Set<string>();
-  for (const check of base?.checks ?? []) {
-    if (
-      check.ok ||
-      isInfraCheck(check) ||
-      isCleanupUnresolved(check) ||
-      isAdvisoryCheck(check) ||
-      isStaleGateCheck(check) ||
-      isIncompleteGateEvidence(check)
-    )
-      continue;
-    const identities = gateFailureIdentities(check);
-    if (identities.size === 0) {
-      inherited.add(gateSignatureKey(check.name, UNIDENTIFIED_GATE_FAILURE));
-    } else {
-      for (const identity of identities) inherited.add(identity);
-    }
-    for (const identity of ledgerCheckIdentities(check)) {
-      inherited.add(ledgerPreexistingKey(identity.gate, identity.fingerprint));
+  const states =
+    base?.repos && base.repos.length > 0
+      ? base.repos
+      : [{ repo: "", checks: base?.checks ?? [] }];
+  for (const state of states) {
+    for (const check of state.checks) {
+      addPreexistingCheckKeys(inherited, check, state.repo);
     }
   }
   return inherited;

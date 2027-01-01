@@ -9,6 +9,7 @@ import { DELIVERY_STATUS_REL, parseDeliveryStatus } from "./delivery-status.js";
 import type { DeliveryRow } from "./delivery-status-types.js";
 import { derive } from "./derive.js";
 import { devCicdGateCatalog } from "./dev-cicd-gates.js";
+import { parseGateAdjudications } from "./gate-adjudication.js";
 import { readHolds, type Hold } from "./mailbox.js";
 import { rolesByStep } from "./metrics.js";
 import { readCachedPriceTable } from "./openrouter.js";
@@ -42,6 +43,7 @@ import {
 } from "./status-summary.js";
 import type {
   StatusDocument,
+  StatusGateAdjudication,
   StatusInput,
   StatusSource,
 } from "./status-types.js";
@@ -98,6 +100,28 @@ function lastPackBytes(records: readonly StepRecord[]): number | undefined {
   return last?.packBytes;
 }
 
+function statusGateAdjudications(
+  records: readonly StepRecord[],
+): StatusGateAdjudication[] {
+  return [...records]
+    .sort((a, b) => a.seq - b.seq)
+    .flatMap((record) =>
+      parseGateAdjudications(record).map((adjudication) => ({
+        ...(record.slug ? { slug: record.slug } : {}),
+        gate: adjudication.gate,
+        ...(adjudication.test ? { test: adjudication.test } : {}),
+        ...(adjudication.repo ? { repo: adjudication.repo } : {}),
+        disposition: adjudication.disposition,
+        evidence: adjudication.evidence,
+        failure: `${adjudication.repo ? `${adjudication.repo}/` : ""}${adjudication.gate}${adjudication.test ? `/${adjudication.test}` : ""}`,
+        reason: `${adjudication.disposition}: ${adjudication.evidence}`,
+        judge: record.step,
+        seq: record.seq,
+        record: recordPath(record),
+      })),
+    );
+}
+
 /** The snapshot as one data object; every field derives from task files and records. */
 export function buildStatus(input: StatusInput): StatusDocument {
   const view = reportView({
@@ -131,6 +155,7 @@ export function buildStatus(input: StatusInput): StatusDocument {
     records: dup.records.map((twin) => recordPath(twin)).sort(),
   }));
   const packBytes = lastPackBytes(input.records);
+  const adjudications = statusGateAdjudications(input.records);
   return {
     goal: input.goal,
     status: input.state.goal,
@@ -158,6 +183,7 @@ export function buildStatus(input: StatusInput): StatusDocument {
       input.holds,
       input.flows,
     ),
+    ...(adjudications.length > 0 ? { gateAdjudications: adjudications } : {}),
     ...(input.state.cicdCoalesced && input.state.cicdCoalesced.length > 0
       ? { cicdCoalesced: input.state.cicdCoalesced }
       : {}),

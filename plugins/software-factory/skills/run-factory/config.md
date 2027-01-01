@@ -584,17 +584,22 @@ sandbox:
   runner caps it at 12 for its sweep and retry, and a gate holding none clears any
   inherited value.
 - `quota`: a quota stop's pool is latched until the provider-stated reset
-  (capped by `maxResetMinutes`), or for the pool's `perSubscription` interval
-  when the stop states none, else `resetMinutes` (default 300). The latches
-  live in `<sessions.dir>/quota-pools.yaml`, outside every goal directory, so
-  another goal on this machine skips the same pool; the latch is visible in
-  memory before the store write. A pool whose interval passes is probed once,
-  and a serving probe frees it; a quota stop again on the retry latches. A
-  quota stop is final for the pool: a stated wait inside the retry window
-  (`maxDelayMs`, 8 s) sleeps in full and retries once, and a stop naming no
-  wait or one beyond the window latches at once after one call. An alias whose
-  every tier is exhausted makes no call and defers its work under a cause
-  naming the dead pools and their reset times.
+  (capped by `maxResetMinutes`) when stated; without one it is probed at growing
+  intervals, one minute first and doubling on each inconclusive probe up to the
+  pool's `perSubscription` interval (else `resetMinutes`, default 300). The
+  latches live in `<sessions.dir>/quota-pools.yaml`, outside every goal
+  directory, so another goal on this machine skips the same pool; the latch is
+  visible in memory before the store write. The growth lives beside them in
+  `<sessions.dir>/quota-probes.yaml` so the older build reading the pool file
+  strictly still loads it; writers merge under a lock so two kernels keep both
+  entries. A pool whose interval passes is probed once; a serving probe frees
+  it and clears growth, a quota stop again latches, and an inconclusive probe
+  latches the next grown wait. A quota stop is final for the pool: a stated
+  wait inside the retry window (`maxDelayMs`, 8 s) sleeps in full and
+  retries once, and a stop naming no wait or one beyond the window latches
+  at once after one call. An alias whose every tier is exhausted makes no
+  call and defers its work under a cause naming the dead pools and their
+  reset times.
 - `prices` maps a model id to USD per million tokens: `input`, `cachedInput`,
   `output` and `reasoning`, all four required. A turn costs its harness's
   non-zero figure, else the table's row; every agent record also carries the
@@ -858,6 +863,8 @@ file and key:
   cycles; and backpressure paths that let a gate wait for turn capacity;
 - every fallback tier that changes the primary without naming its subscription
   pool or `sharesPool`, and a `sharesPool` with no alias subscription to share;
+- every leg of an alias drawing on one quota pool (a quota stop takes the whole
+  ladder down);
 - `aliases.<name>.escalateTo` and `aliases.<name>.fallbacks[<n>].alias` that
   name a run-config alias that does not exist, and escalation and fallback
   chains that cycle;

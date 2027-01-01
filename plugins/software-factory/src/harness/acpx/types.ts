@@ -9,7 +9,7 @@ export interface AcpxHarnessOptions {
   id: string;
   /** Caller-given session store; turn transcripts live here, never in a worktree. */
   sessionDir: string;
-  /** Explicit acpx executable (tests and `harnesses.<id>.binary`); defaults to PATH, then `bunx acpx`. */
+  /** Explicit acpx executable (tests and `harnesses.<id>.binary`); defaults to PATH, then the plugin's installed acpx. */
   binary?: string;
   /** Run-config `acpx` block; a per-turn opaque overrides it. */
   acpx: AcpxConfig;
@@ -30,7 +30,7 @@ export interface AcpxHarnessOptions {
   retention: CacheTtl;
 }
 
-/** Executable plus leading args; `bunx` needs `acpx` before the CLI arguments. */
+/** Executable plus leading arguments before the CLI arguments. */
 export interface AcpxCommand {
   binary: string;
   prefix: string[];
