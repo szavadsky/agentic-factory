@@ -224,6 +224,7 @@ describe("CLI launch bounds parsing and config defaults", () => {
           "  wallMinutes: 30",
           "  usd: 12",
           "  subscriptionUse: 9",
+          "  iterationSubscriptionUse: 8",
           "  infraRetrySeconds: 2",
           "  infraWaitSeconds: 42",
         ].join("\n"),
@@ -242,6 +243,7 @@ describe("CLI launch bounds parsing and config defaults", () => {
         launchWallMs: 30 * 60_000,
         usd: 12,
         subscriptionUse: 9,
+        iterationSubscriptionUse: 8,
         infraRetryMs: 2_000,
         infraWaitMs: 42_000,
       });
@@ -267,6 +269,7 @@ describe("CLI launch bounds parsing and config defaults", () => {
         launchWallMs: 5 * 60_000,
         usd: 3.5,
         subscriptionUse: 4,
+        iterationSubscriptionUse: 8,
       });
     } finally {
       repo.writeFile(".factory/run.yaml", sharedRunYaml);

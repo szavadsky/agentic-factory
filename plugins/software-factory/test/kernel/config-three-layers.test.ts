@@ -212,6 +212,31 @@ function threeConfigLayersPart18() {
     removeTreeSync(root);
   });
 
+  it("maps the optional iteration subscription-use cap and refuses invalid values", () => {
+    const root = tmpRepo();
+    fs.mkdirSync(path.join(root, ".factory"), { recursive: true });
+    const runYaml = path.join(root, ".factory/run.yaml");
+    fs.writeFileSync(
+      runYaml,
+      "limits: { iterations: 1, subscriptionUse: 9, iterationSubscriptionUse: 3 }\n",
+    );
+    const limits = toLimits(loadConfigs(root));
+    expect(limits.subscriptionUse).toBe(9);
+    expect(limits.iterationSubscriptionUse).toBe(3);
+    fs.writeFileSync(runYaml, "limits: { iterations: 1 }\n");
+    expect(
+      toLimits(loadConfigs(root)).iterationSubscriptionUse,
+    ).toBeUndefined();
+    for (const bad of ["0", "-1", "1.5"]) {
+      fs.writeFileSync(
+        runYaml,
+        `limits: { iterations: 1, iterationSubscriptionUse: ${bad} }\n`,
+      );
+      expect(() => loadConfigs(root)).toThrow(/iterationSubscriptionUse/);
+    }
+    removeTreeSync(root);
+  });
+
   it("maps limits.parkAmends and refuses a negative bound", () => {
     const root = tmpRepo();
     fs.mkdirSync(path.join(root, ".factory"), { recursive: true });

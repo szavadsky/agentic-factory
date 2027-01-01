@@ -414,6 +414,7 @@
         "test/kernel/codereview-skip.test.ts",
         "test/kernel/blocked-resume.test.ts",
         "test/kernel/budget-drain.test.ts",
+        "test/kernel/subscription-drain.test.ts",
         "test/kernel/change-summary.test.ts",
         "test/kernel/large-unusual-file-merges.test.ts",
         "test/kernel/verdict-edit-cleanliness.test.ts",

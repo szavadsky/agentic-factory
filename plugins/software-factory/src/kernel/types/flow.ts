@@ -347,10 +347,11 @@ export interface FlowDefinition {
 export interface Limits {
   flows: Record<string, FlowDefinition>;
   iterations: number;
-  /** Optional drain limits for one iteration: new turns, wall clock and USD. */
+  /** Optional drain limits for one iteration: new turns, wall clock, USD and subscription calls. */
   iterationTurns?: number;
   iterationWallMs?: number;
   iterationUsd?: number;
+  iterationSubscriptionUse?: number;
   /** Optional launch-level bounds: wall clock, USD and subscription calls. */
   launchWallMs?: number;
   usd?: number;

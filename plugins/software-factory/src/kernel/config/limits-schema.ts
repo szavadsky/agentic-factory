@@ -35,8 +35,9 @@ export const limitsSchema = z
     usd: z.number().positive().optional(),
     /** Optional USD brake: crossing it drains the iteration. */
     iterationUsd: z.number().positive().optional(),
-    /** Optional launch bound on subscription-backed agent calls. */
+    /** Optional launch and per-iteration bounds on subscription-backed agent calls. */
     subscriptionUse: z.number().int().positive().optional(),
+    iterationSubscriptionUse: z.number().int().positive().optional(),
     turnMinutes: z.number().positive().optional(),
     /** Run-wide tier bounds; override step and alias bounds per tier. */
     timeouts: timeoutsSchema.optional(),

@@ -565,7 +565,7 @@ sandbox:
 - `limits`: `iterations` (default 1; top-architect passes only),
   `overallSemaphore`, `scriptSemaphore`, `planCheckRounds` (default 2), `resumeRepairTurns` (default 2; PM repair turns a resume with an unreadable artifact may spend before the launch stops `launch-bound`),
   `parkAmends`, `turns`, `wallMinutes`, `usd`,
-  `iterationUsd`, `subscriptionUse`, `turnMinutes`, `iterationMinutes`,
+  `iterationUsd`, `subscriptionUse`, `iterationSubscriptionUse`, `turnMinutes`, `iterationMinutes`,
   `infraRetrySeconds` (at least 0.001; also sets the non-quota tier recovery cooldown), `infraWaitSeconds` (total seconds one launch may spend waiting out infrastructure outages across all wait-and-retry pauses; default 600), `steerDebounceSeconds` (also times the PM's mid-iteration concern-disposition turns), `minTmpFreeBytes`. One PM concern-disposition turn lists one batch of unmarked concerns and debts (blocking first, then oldest) with the count left for later turns; a listed item left unjudged stays open for the next turn, and the turn's validated marks and stall routes stand.
   `onInfra` (`wait-and-retry` default, or `stop`) and `stopFile` (default
   `<goal>/STOP`) configure launch infra handling and the graceful stop file. An
@@ -592,6 +592,10 @@ sandbox:
   reaches it: no new task starts, started tasks finish their remaining steps
   and merge, and the summary records the cause and how many turns the brake
   could not price.
+- `limits.subscriptionUse` caps one launch's subscription-backed agent calls
+  and `limits.iterationSubscriptionUse` caps one iteration's, counted the same
+  way across fallback attempts; reaching the iteration cap drains dispatch
+  like the USD brake, and the next iteration starts with a fresh count.
 - `limits.parkAmends` (default 1) bounds how many times one parked slug may be
   amended in a single iteration; the PM's stall brief lists the amends already
   spent (`amends: <used> of <limit>`), and at the limit the park must be

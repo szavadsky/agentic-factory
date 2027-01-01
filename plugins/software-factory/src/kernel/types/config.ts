@@ -303,6 +303,8 @@ export interface RunConfig {
     iterationUsd?: number;
     /** Optional launch bound on subscription-backed agent calls. */
     subscriptionUse?: number;
+    /** Optional per-iteration bound on subscription-backed agent calls; crossing it drains the iteration. */
+    iterationSubscriptionUse?: number;
     /** Per-turn wall bound in minutes; caps the alias wall timeout. */
     turnMinutes?: number;
     /** Run-wide tier bounds; override step and alias bounds per tier. */
