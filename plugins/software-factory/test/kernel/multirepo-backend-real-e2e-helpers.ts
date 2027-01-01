@@ -6,6 +6,7 @@ import yaml from "yaml";
 import { initGoal } from "../../src/cli/commands.js";
 import { removeTreeSync } from "../../src/core/fs-retry.js";
 import { FakeHarness } from "../../src/harness/fake/index.js";
+import { waitForInFlightBaseChecks } from "../../src/kernel/baseline-recheck.js";
 import { loadConfigs, resolveGoalRepos } from "../../src/kernel/config.js";
 import { prepareLaunch } from "../../src/kernel/launch-setup.js";
 import { recoverLaunch } from "../../src/kernel/recovery.js";
@@ -193,6 +194,7 @@ export async function verifySetupAndGoalRefs(
 
   await withPreparedRuntime(fixture, async (runtime) => {
     await recoverLaunch(runtime);
+    await waitForInFlightBaseChecks(runtime.store.goalDir);
     const baselines = (await runtime.store.listRecords()).filter(
       (record) => record.step === "baseline",
     );
