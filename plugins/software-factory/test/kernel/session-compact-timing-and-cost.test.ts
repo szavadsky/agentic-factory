@@ -296,10 +296,10 @@ function registerReviewSessionResumePart1(): void {
 function registerReviewSessionResumePart2(): void {
   it("starts de novo with the reason logged when the alias harness changed", async () => {
     const { repo, goal } = setupFlowRepo();
-    const warnings: string[] = [];
-    const originalWarn = console.warn;
-    console.warn = (...args: unknown[]) => {
-      warnings.push(args.map(String).join(" "));
+    const errors: string[] = [];
+    const originalError = console.error;
+    console.error = (...args: unknown[]) => {
+      errors.push(args.map(String).join(" "));
     };
     try {
       const fake = new FakeHarness({ id: "fake" });
@@ -362,10 +362,10 @@ function registerReviewSessionResumePart2(): void {
       expect(review[1]!.session?.harness).toBe("other");
       expect(review[1]!.session?.id).not.toBe(review[0]!.session?.id);
       expect(review[1]!.cachedPrefix).toBeUndefined();
-      expect(warnings.join("\n")).toContain("starts de novo");
-      expect(warnings.join("\n")).toContain("is not portable to");
+      expect(errors.join("\n")).toContain("starts de novo");
+      expect(errors.join("\n")).toContain("is not portable to");
     } finally {
-      console.warn = originalWarn;
+      console.error = originalError;
       cleanupFlowRepo(repo);
     }
   });
@@ -374,10 +374,10 @@ function registerReviewSessionResumePart2(): void {
 function registerReviewSessionResumePart3(): void {
   it("starts de novo with the reason logged when the harness cannot resume", async () => {
     const { repo, goal } = setupFlowRepo();
-    const warnings: string[] = [];
-    const originalWarn = console.warn;
-    console.warn = (...args: unknown[]) => {
-      warnings.push(args.map(String).join(" "));
+    const errors: string[] = [];
+    const originalError = console.error;
+    console.error = (...args: unknown[]) => {
+      errors.push(args.map(String).join(" "));
     };
     try {
       const harness = new FakeHarness({ id: "fake", caps: { resume: false } });
@@ -392,10 +392,10 @@ function registerReviewSessionResumePart3(): void {
         .sort((a, b) => a.seq - b.seq);
       expect(review[1]!.session?.id).not.toBe(review[0]!.session?.id);
       expect(review[1]!.cachedPrefix).toBeUndefined();
-      expect(warnings.join("\n")).toContain("starts de novo");
-      expect(warnings.join("\n")).toContain("cannot resume");
+      expect(errors.join("\n")).toContain("starts de novo");
+      expect(errors.join("\n")).toContain("cannot resume");
     } finally {
-      console.warn = originalWarn;
+      console.error = originalError;
       cleanupFlowRepo(repo);
     }
   });

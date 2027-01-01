@@ -187,6 +187,22 @@ function registerTreeUnderTestPart2(): void {
       removeTreeSync(path.join(tree, "plugins"));
     }
   });
+
+  it("validates the tree's self-improve process.yaml when present", async () => {
+    const overlayRel = "plugins/self-improve/config/process.yaml";
+    freshTwoRoots({
+      treeMutate: () => writeInto(tree, overlayRel, "projectType: software\n"),
+    });
+    try {
+      expect((await twoRootRun()).code).toBe(0);
+      writeInto(tree, overlayRel, "recordsGrant: assess\n");
+      const bad = await twoRootRun();
+      expect(bad.code).toBe(1);
+      expect(bad.output).toContain(path.join(tree, overlayRel));
+    } finally {
+      removeTreeSync(path.join(tree, "plugins"));
+    }
+  });
 }
 
 describe("direct schema-validation run", () => {

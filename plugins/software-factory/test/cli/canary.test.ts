@@ -101,6 +101,10 @@ describe("factory canary", () => {
 function registerCanaryFactory(): void {
   it("probes through the registered harness factory with the run's config", async () => {
     const repo = canaryRepo();
+    repo.writeFile(
+      ".factory/prompts/top/messages/silence-probe.md",
+      "overlay probe\n",
+    );
     try {
       const harness = passingHarness();
       let seen: HarnessFactoryContext | undefined;
@@ -116,6 +120,10 @@ function registerCanaryFactory(): void {
       expect(result.code).toBe(0);
       expect(result.out).toContain("canary fake/fake-impl: pass");
       expect(promptKinds(harness)).toEqual(["canary trivial", "canary task"]);
+      expect(harness.calls.map((call) => call.silenceProbe?.text)).toEqual([
+        "overlay probe",
+        "overlay probe",
+      ]);
       expect(harness.calls[1]?.outcomePath).toBeDefined();
       expect(seen?.harnesses?.fake?.binary).toBe("/bin/true");
       expect(seen?.retention).toBe("short");

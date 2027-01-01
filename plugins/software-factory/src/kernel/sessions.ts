@@ -127,7 +127,7 @@ export async function resolveResumableRef(
     runtime.paths.goalCheckout,
   );
   if (blocker !== undefined) {
-    logger.warn(`[factory] ${who} starts de novo: ${blocker}`);
+    logger.error(`[factory] ${who} starts de novo: ${blocker}`);
     return { dropped: session };
   }
   return { session };

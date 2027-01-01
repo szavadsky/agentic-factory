@@ -25,7 +25,8 @@ export class SilenceProbe {
   private replyClosesAtMs = Number.POSITIVE_INFINITY;
 
   constructor(
-    private readonly exchange: SilenceProbeExchange,
+    /** Absent when the request carries no probe. */
+    private readonly exchange: SilenceProbeExchange | undefined,
     /** Adds text to the running turn; absent when the run has no session to steer. */
     private readonly steer: ((text: string) => Promise<void>) | undefined,
     private readonly replyBoundMs: number,
@@ -51,7 +52,7 @@ export class SilenceProbe {
     return (
       this.reply !== undefined &&
       /\d$/.test(this.reply) &&
-      this.exchange.parseMinutes(this.reply) !== undefined
+      this.exchange?.parseMinutes(this.reply) !== undefined
     );
   }
 
@@ -61,6 +62,10 @@ export class SilenceProbe {
     this.probedKey = key;
     if (!this.steer) {
       this.engagement = "unprobeable: the run has no session to steer";
+      return "unprobeable";
+    }
+    if (!this.exchange) {
+      this.engagement = "unprobeable: the turn carries no probe";
       return "unprobeable";
     }
     this.state = "sending";
@@ -104,7 +109,7 @@ export class SilenceProbe {
     }
     this.reply = (this.reply + text).slice(-MAX_REPLY_CHARS);
     if (!ended && /\d$/.test(this.reply)) return undefined;
-    const minutes = this.exchange.parseMinutes(this.reply);
+    const minutes = this.exchange?.parseMinutes(this.reply);
     if (minutes === undefined) return undefined;
     this.reply = undefined;
     this.state = "idle";

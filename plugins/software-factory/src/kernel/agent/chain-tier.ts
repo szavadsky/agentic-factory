@@ -31,6 +31,7 @@ import {
   turnBoundSemaphoreNames,
   turnSemaphoreNames,
 } from "../semaphores.js";
+import { silenceProbeExchange } from "../silence-probe.js";
 import { acquireTurnLease, endedByStop } from "../turn-leases.js";
 import type { Timeouts } from "../types/flow.js";
 import type { KernelRuntime } from "../types.js";
@@ -102,6 +103,7 @@ async function runChainTier(
           ),
         },
         timeouts,
+        silenceProbe: silenceProbeExchange(runtime.prompts),
         opaque: tier.opaque,
         pool: tierPool(runtime, tier, call),
         ...(spec.onLive ? { onLive: spec.onLive } : {}),

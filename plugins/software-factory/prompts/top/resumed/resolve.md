@@ -2,6 +2,7 @@ Continue this task-local resolve session for the listed repo worktrees and branc
 
 {% include 'resolve/job' %}
 {% include 'rules/clean-code' %}
+{% include 'rules/build-approach' %}
 {% include 'rules/calibration' %}
 {% include 'output/steward' %}
 

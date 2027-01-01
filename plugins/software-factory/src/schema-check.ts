@@ -145,15 +145,20 @@ function validateHarnessProfiles(gate: GateState, dirs: string[]): void {
  * copies are not the tree's.
  */
 function validateTree(gate: GateState, treeRoot: string): void {
-  const shippedPolicy = path.join(
+  const shippedConfig = path.join(
     treeRoot,
     "plugins",
     "self-improve",
     "config",
-    "rotation-policy.yaml",
   );
-  if (fs.existsSync(shippedPolicy)) {
-    validateYamlFile(gate, shippedPolicy, rotationPolicySchema);
+  for (const [name, schema] of [
+    ["rotation-policy.yaml", rotationPolicySchema],
+    ["process.yaml", processOverrideSchema],
+  ] as const) {
+    const file = path.join(shippedConfig, name);
+    if (fs.existsSync(file)) {
+      validateYamlFile(gate, file, schema);
+    }
   }
   const factoryDir = path.join(treeRoot, ".factory");
   if (!fs.existsSync(factoryDir)) {

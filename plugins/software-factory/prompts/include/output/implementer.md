@@ -1,6 +1,6 @@
 ## Deliverable
 
-Deliver the result described in `I` for `T`. Check the existing work against `T` and finish what remains. Address each finding or reply with evidence when the fix would be wrong, out of scope or a net loss.
+Deliver the result described in `I` for `T` within the design boundaries. Check the existing work against `T`, finish what remains and resolve in-scope issues. Address each finding or reply with evidence when the fix would be wrong, out of scope or a net loss.
 
 {% include 'rules/repo' %}
 

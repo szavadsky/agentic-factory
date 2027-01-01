@@ -150,7 +150,7 @@ async function startsDeNovoReasonLoggedAliasPart1(
 }
 
 async function startsDeNovoReasonLoggedAliasPart2(
-  warnings: string[],
+  errors: string[],
   scope: Awaited<ReturnType<typeof startsDeNovoReasonLoggedAliasPart1>>,
 ) {
   const { runtime, taskFile, fake, records, worktree, movedRecords } = scope;
@@ -190,8 +190,8 @@ async function startsDeNovoReasonLoggedAliasPart2(
       worktree,
     ),
   ).toBeUndefined();
-  expect(warnings.join("\n")).toContain("alias changed");
-  expect(warnings.join("\n")).toContain("does not match worktree");
+  expect(errors.join("\n")).toContain("alias changed");
+  expect(errors.join("\n")).toContain("does not match worktree");
 }
 
 async function startsDeNovoReasonLoggedAliasPart3(
@@ -408,17 +408,17 @@ function registerReviewSessionResumePart6(): void {
 function registerReviewSessionResumePart7(): void {
   it("starts de novo with the reason logged on an alias change or cwd mismatch", async () => {
     const { repo, goal } = setupFlowRepo();
-    const warnings: string[] = [];
-    const originalWarn = console.warn;
-    console.warn = (...args: unknown[]) => {
-      warnings.push(args.map(String).join(" "));
+    const errors: string[] = [];
+    const originalError = console.error;
+    console.error = (...args: unknown[]) => {
+      errors.push(args.map(String).join(" "));
     };
     try {
       const scope1 = await startsDeNovoReasonLoggedAliasPart1(repo, goal);
-      await startsDeNovoReasonLoggedAliasPart2(warnings, scope1);
+      await startsDeNovoReasonLoggedAliasPart2(errors, scope1);
       await startsDeNovoReasonLoggedAliasPart3(scope1);
     } finally {
-      console.warn = originalWarn;
+      console.error = originalError;
       cleanupFlowRepo(repo);
     }
   });
