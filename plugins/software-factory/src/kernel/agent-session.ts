@@ -37,6 +37,7 @@ export async function agentSession(
     record.step === launch.step &&
     (record.architect ?? MAIN_ARCHITECT) === (launch.epic ?? MAIN_ARCHITECT) &&
     (launch.reviewer === undefined || record.alias === launch.reviewer),
+  who = `the ${launch.step} turn`,
 ): Promise<Pick<AgentTurnSpec, "target" | "session" | "priorSessionDropped">> {
   reloadConfigsIfChanged(runtime);
   const prior = lastSessionRecord(records, select);
@@ -50,7 +51,7 @@ export async function agentSession(
     runtime,
     prior.session,
     target,
-    `the ${launch.step} turn`,
+    who,
   );
   return dropped ? { target, priorSessionDropped: true } : { target, session };
 }

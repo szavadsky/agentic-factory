@@ -427,6 +427,7 @@ async function runArchitectReturnTurn(
     records,
     (prior) => architectureTarget(runtime, "planReturn", alias, prior),
     planOwnerSelector(opts.flow, architect),
+    `the plan return for "${plan.rel}"`,
   );
   const numbered = numberedPlanFindings(opts.findings);
   const snapshot = await snapshotTurn(runtime, planSet(runtime, plan));
