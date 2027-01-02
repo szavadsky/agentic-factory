@@ -1,6 +1,7 @@
 import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
+import { packageRoot } from "../../src/core/package-root.js";
 import { shellQuote } from "../../src/core/shell-quote.js";
 import { FakeHarness, fakeTurnResult } from "../../src/harness/fake/index.js";
 import { derive } from "../../src/kernel/derive.js";
@@ -263,19 +264,34 @@ async function conflictFlowRuntime(
   return runtime;
 }
 
+/**
+ * The prompt's validate command names the package path, which can contain
+ * `slow-suite`, so redact the package root before asserting absence.
+ */
+function expectSlowGateAbsentFromPrompt(
+  prompt: string,
+  gate: { id: string; command: string; describe: string },
+): void {
+  const withoutPackagePath = prompt.replaceAll(packageRoot, "<package-root>");
+  expect(withoutPackagePath).not.toContain(gate.id);
+  expect(withoutPackagePath).not.toContain(gate.command);
+  expect(withoutPackagePath).not.toContain(gate.describe);
+}
+
 function registerResolveSlowGate(): void {
   it("keeps the slow suite out of the in-flow resolve while fast gates still guard publication", async () => {
     const slow = makeGateProbe("factory-resolve-slow-");
+    const slowGate = {
+      id: "slow-suite",
+      command: `echo run >> ${shellQuote(slow.count)}; exit 1`,
+      tier: "slow" as const,
+      describe: "slow end-to-end suite",
+    };
     const { repo, goal } = setupFlowRepo({
       aliases: stewardAliases,
       gates: [
         { id: "content", command: "! grep -q broken conflict.txt" },
-        {
-          id: "slow-suite",
-          command: `echo run >> ${shellQuote(slow.count)}; exit 1`,
-          tier: "slow",
-          describe: "slow end-to-end suite",
-        },
+        slowGate,
       ],
     });
     const checkout = goalCheckout(repo, goal);
@@ -291,8 +307,7 @@ function registerResolveSlowGate(): void {
 
       expect(capture.prompt).toContain("task-local");
       expect(capture.prompt).toContain("conflict.txt");
-      expect(capture.prompt).not.toContain("slow-suite");
-      expect(capture.prompt).not.toContain(slow.count);
+      expectSlowGateAbsentFromPrompt(capture.prompt, slowGate);
       expect(gateLines(slow)).toEqual([]);
 
       const records = await runtime.store.listRecords();
@@ -326,16 +341,17 @@ function registerResolveSlowGate(): void {
 
   it("parks a resolve whose fast gate stays red without merging or running the slow suite", async () => {
     const slow = makeGateProbe("factory-resolve-slow-red-");
+    const slowGate = {
+      id: "slow-suite",
+      command: `echo run >> ${shellQuote(slow.count)}; exit 1`,
+      tier: "slow" as const,
+      describe: "slow end-to-end suite",
+    };
     const { repo, goal } = setupFlowRepo({
       aliases: stewardAliases,
       gates: [
         { id: "content", command: "! grep -q broken conflict.txt" },
-        {
-          id: "slow-suite",
-          command: `echo run >> ${shellQuote(slow.count)}; exit 1`,
-          tier: "slow",
-          describe: "slow end-to-end suite",
-        },
+        slowGate,
       ],
     });
     const checkout = goalCheckout(repo, goal);
@@ -350,8 +366,7 @@ function registerResolveSlowGate(): void {
         "boundary",
       );
 
-      expect(capture.prompt).not.toContain("slow-suite");
-      expect(capture.prompt).not.toContain(slow.count);
+      expectSlowGateAbsentFromPrompt(capture.prompt, slowGate);
       expect(gateLines(slow)).toEqual([]);
 
       const records = await runtime.store.listRecords();

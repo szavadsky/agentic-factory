@@ -1,0 +1,1 @@
+- Merge-resolve tests accept checkout paths.
