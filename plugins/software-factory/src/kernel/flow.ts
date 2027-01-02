@@ -25,6 +25,10 @@ import type { TurnLeaseOptions } from "./turn-leases-types.js";
 import { taskLeasePriority } from "./next.js";
 import type { DrainController } from "./signals.js";
 import { appendFinish, appendPark, type SpikeFinishTarget } from "./record.js";
+import {
+  settleStandaloneStopEscalation,
+  settleStandaloneUpscopeEscalation,
+} from "./standalone-escalation.js";
 import type {
   Action,
   KernelRuntime,
@@ -129,6 +133,13 @@ async function endTask(
       task,
       state.commit,
     );
+    if (action.cause?.kind !== "already-done") {
+      settleStandaloneUpscopeEscalation(
+        runtime,
+        task,
+        await runtime.store.listRecords(),
+      );
+    }
     await reclaimTaskTree(runtime, task.slug);
     return {};
   }
@@ -147,6 +158,7 @@ async function endTask(
     action.cause,
     evidence,
   );
+  settleStandaloneStopEscalation(runtime, task, action.cause);
   return {};
 }
 

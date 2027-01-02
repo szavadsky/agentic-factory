@@ -174,7 +174,7 @@ describe("standalone upscope", () => {
         scriptPmNote(harness);
       },
       assert: ({ dispatch, goalDir, records, state }) => {
-        expect(dispatch.reason).toBe("boundary");
+        expect(dispatch).toMatchObject({ reason: "boundary" });
         expect(state.tasks.solo!.status).toBe("merged");
 
         // An upscope is not a park: the reviewed part lands.
@@ -259,7 +259,7 @@ describe("standalone upscope", () => {
       },
       prime: (_runtime, { goalDir }) => writeClass(goalDir, "class: bigger\n"),
       assert: ({ dispatch, goalDir, records, state }) => {
-        expect(dispatch.reason).toBe("boundary");
+        expect(dispatch).toMatchObject({ reason: "boundary" });
         expect(state.tasks.planned!.status).toBe("merged");
 
         // An upscope is not a park: the reviewed part lands.
@@ -376,7 +376,7 @@ describe("standalone reviewer-less upscope", () => {
         ).toBe("");
       },
       assert: ({ dispatch, goalDir, records, state }) => {
-        expect(dispatch.reason).toBe("boundary");
+        expect(dispatch).toMatchObject({ reason: "boundary" });
 
         const pack = path.join(goalDir, "iterations/1/context-pack.md");
         expect(prompt).toContain(pack);
@@ -397,6 +397,98 @@ describe("standalone reviewer-less upscope", () => {
         expect(concerns[0]?.outcome?.concerns[0]?.text).toContain("two seams");
 
         expect(readClass(goalDir)).toEqual({ class: "bigger" });
+      },
+    });
+  });
+
+  it("does not escalate a reviewer-less standalone task when a repair round clears an earlier upscope", async () => {
+    let worktree = "";
+    let attempts = 0;
+    const solo = task("solo", { flow: "just-implement" });
+    await runDispatchScenario({
+      repo: {
+        classYaml: "class: trivial\nslug: solo\n",
+        gates: [
+          {
+            id: "check",
+            command:
+              'test -f fixed.txt && echo ok || (echo "missing fixed.txt"; exit 1)',
+          },
+        ],
+      },
+      tasks: [solo],
+      script: (harness) => {
+        harness.script(
+          (req, ctx) => {
+            attempts += 1;
+            if (attempts === 1) {
+              fs.writeFileSync(path.join(worktree, "task.txt"), "v1\n", "utf8");
+              ctx.writeOutcome({
+                ending: {
+                  ending: "integrate",
+                  upscope: "initial guess: too big",
+                },
+                summary: "initial guess: too big",
+                changeSummary: "add task.txt",
+                concerns: [],
+                forward: [],
+              });
+            } else {
+              fs.writeFileSync(
+                path.join(worktree, "fixed.txt"),
+                "ok\n",
+                "utf8",
+              );
+              ctx.writeOutcome({
+                ending: { ending: "integrate" },
+                summary: "completed inside seam",
+                changeSummary: "add fixed.txt",
+                concerns: [],
+                forward: [],
+              });
+            }
+            return fakeTurnResult(req);
+          },
+          { fallback: true },
+        );
+      },
+      prime: async (runtime, { goalDir }) => {
+        worktree = taskWorktreePath(runtime, "solo");
+        await runtime.store.appendRecord(
+          {
+            iteration: 1,
+            step: "front",
+            round: 1,
+            actor: "agent",
+            alias: "front",
+            model: { id: "fake-front" },
+          },
+          {
+            session: {
+              harness: "fake",
+              id: "front-solo",
+              cwd: goalDir,
+              model: { id: "fake-front" },
+              lastRequestStartedAt: new Date().toISOString(),
+              retentionTier: "short",
+              compacted: false,
+            },
+          },
+        );
+      },
+      assert: ({ dispatch, goalDir, records, state }) => {
+        expect(dispatch).toMatchObject({ reason: "boundary" });
+        expect(attempts).toBe(2);
+        expect(state.tasks.solo?.status).toBe("merged");
+        expect(
+          records.filter(
+            (r) => r.slug === "solo" && r.step === "upscope-concern",
+          ),
+        ).toEqual([]);
+        expect(readClass(goalDir)).toEqual({
+          class: "trivial",
+          slug: "solo",
+        });
       },
     });
   });

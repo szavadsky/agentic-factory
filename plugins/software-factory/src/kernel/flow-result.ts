@@ -6,7 +6,7 @@
  */
 import { CLEANLINESS_STEP } from "./cleanliness.js";
 import { derive } from "./derive.js";
-import { escalateFrontClassToBigger, readFrontClass } from "./flow-context.js";
+import { flowStepById } from "./flow-steps.js";
 import { runTaskGates } from "./flow-gates.js";
 import { taskMeta } from "./flow-meta.js";
 import type { TaskActionResult } from "./flow-state.js";
@@ -37,6 +37,8 @@ import {
   appendPark,
 } from "./record.js";
 import { isLastReviewCall, launchCounts } from "./review.js";
+import { settleStandaloneStopEscalation } from "./standalone-escalation.js";
+import { isStandaloneStopCause } from "./task-ending.js";
 import type {
   FlowDefinition,
   FlowStep,
@@ -138,12 +140,10 @@ export async function handleStepResult(
   if (outcome !== undefined && kind !== undefined) {
     await settleTurnSideEffects(
       runtime,
-      task,
       step,
       state,
       flow,
       meta,
-      record,
       kind,
       outcome,
       decision,
@@ -162,8 +162,20 @@ export async function handleStepResult(
     state.pendingSignal !== undefined &&
     step.id === stoppedTaskSettlerStep(flow).id;
   if (derived?.park !== undefined) {
-    if (!settlerTurn)
+    await settleEndingConcernForPark(
+      runtime,
+      task,
+      flow,
+      state,
+      meta,
+      recs,
+      derived,
+      record,
+    );
+    if (!settlerTurn) {
       await writeDerivedPark(runtime, task, state, meta, derived);
+    }
+    settleStandaloneStopEscalation(runtime, task, derived.park);
   } else if (
     outcome !== undefined &&
     kind !== undefined &&
@@ -193,32 +205,15 @@ export async function handleStepResult(
 /** Outcomes that leave a record of their own beyond the turn itself. */
 async function settleTurnSideEffects(
   runtime: KernelRuntime,
-  task: TaskFile,
   step: FlowStep,
   state: TaskState,
   flow: FlowDefinition,
   meta: TaskMeta,
-  record: StepRecord,
   kind: OutputKind,
   outcome: NonNullable<StepRecord["outcome"]>,
   decision: Decision | undefined,
 ): Promise<void> {
-  if (kind.upscope(outcome) !== undefined) {
-    noteUpscopeRaise(runtime, task);
-  }
-  if (decision?.kind === "end") {
-    await settleEndingConcern(
-      runtime,
-      task,
-      state,
-      meta,
-      record,
-      kind,
-      outcome,
-      decision,
-    );
-    return;
-  }
+  if (decision?.kind === "end") return;
   if (
     state.pendingSignal !== undefined &&
     step.id === stoppedTaskSettlerStep(flow).id
@@ -260,25 +255,37 @@ function endingEvidence(
   ].join("; ");
 }
 
-/** A stopping ending raises its concern once; the engine routes the park. */
-async function settleEndingConcern(
+/** Records the ending concern only when the task's stopping ending actually parks. */
+async function settleEndingConcernForPark(
   runtime: KernelRuntime,
   task: TaskFile,
+  flow: FlowDefinition,
   state: TaskState,
   meta: TaskMeta,
-  record: StepRecord,
-  kind: OutputKind,
-  outcome: StepRecord["outcome"],
-  decision: Extract<Decision, { kind: "end" }>,
+  recs: readonly StepRecord[],
+  derived: TaskState,
+  current: StepRecord,
 ): Promise<void> {
-  if (decision.why === "already-done") return;
-  const concern = kind.endConcern(
+  if (!isStandaloneStopCause(derived.park?.kind)) return;
+  const endRecord =
+    derived.parkEvidence?.seq !== undefined
+      ? (recs.find((rec) => rec.seq === derived.parkEvidence?.seq) ?? current)
+      : current;
+  const endKind =
+    endRecord.outputKind !== undefined
+      ? outputKindForName(endRecord.outputKind)
+      : taskOutputKindForStep(flowStepById(flow, endRecord.step));
+  const concern = endKind.endConcern(
     task.slug,
-    outcome,
-    endingEvidence(runtime, task, record, state.commit),
+    endRecord.outcome,
+    endingEvidence(runtime, task, endRecord, state.commit),
   );
   if (concern !== undefined) {
-    await appendEndingConcern(runtime.store, meta, concern);
+    await appendEndingConcern(
+      runtime.store,
+      { ...meta, round: endRecord.round },
+      concern,
+    );
   }
 }
 
@@ -426,17 +433,4 @@ async function settleGates(
   if (gated.infra) return { infra: gated.infra };
   if (gated.cancelled) return { cancelled: true };
   return {};
-}
-
-/**
- * An upscope is not a park: the delivered part continues through
- * gates/QA/review/merge, and the kernel records the remainder at landing.
- * A standalone task also rewrites the front class to bigger, which admits the
- * architect consult; a missing class or an already-bigger one has nothing to
- * rewrite.
- */
-function noteUpscopeRaise(runtime: KernelRuntime, task: TaskFile): void {
-  const cls = readFrontClass(runtime);
-  if (cls === null || cls.class === "bigger") return;
-  if (cls.slug === task.slug) escalateFrontClassToBigger(runtime);
 }

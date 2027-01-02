@@ -1,5 +1,9 @@
 /** Live dispatch records the task engine consumes. */
 import { describe, expect, it } from "bun:test";
+import {
+  fakeTurnIdentity,
+  fakeTurnResult,
+} from "../../src/harness/fake/index.js";
 import { derive } from "../../src/kernel/derive.js";
 import { ENDING_CONCERN_STEP } from "../../src/kernel/record.js";
 import { task } from "./helpers.js";
@@ -42,6 +46,8 @@ describe("task engine live records and reviewer confirmation", () => {
   });
 
   it("writes a blocked proposal's concern once and parks only after the reviewer agrees", async () => {
+    let concernsBeforeReview = -1;
+    let restartedPhaseBeforeReview = "";
     await runDispatchScenario({
       tasks: [task("target")],
       script: (harness, ctx) => {
@@ -55,11 +61,29 @@ describe("task engine live records and reviewer confirmation", () => {
             note: "needs credentials",
           }),
         );
-        scriptStep(
-          harness,
-          "target",
-          "review",
-          integrate("confirmed", { verdict: "approve" }),
+        harness.script(
+          async (req, turnCtx) => {
+            const soFar = await ctx.runtime!.store.listRecords();
+            concernsBeforeReview = soFar.filter(
+              (record) => record.step === ENDING_CONCERN_STEP,
+            ).length;
+            restartedPhaseBeforeReview =
+              derive(
+                [task("target")],
+                soFar,
+                ctx.runtime!.configs.process.flows,
+              ).tasks.target?.phase ?? "";
+            turnCtx.writeOutcome(
+              integrate("confirmed", { verdict: "approve" }),
+            );
+            return fakeTurnResult(req);
+          },
+          {
+            when: (req) => {
+              const id = fakeTurnIdentity(req);
+              return id.slug === "target" && id.step === "review";
+            },
+          },
         );
         scriptStallLeave(
           harness,
@@ -69,6 +93,8 @@ describe("task engine live records and reviewer confirmation", () => {
         );
       },
       assert: ({ runtime, records, state }) => {
+        expect(concernsBeforeReview).toBe(0);
+        expect(restartedPhaseBeforeReview).toBe("review");
         expect(state.tasks.target?.status).toBe("parked");
         expect(state.tasks.target?.cause?.kind).toBe("blocked");
         expect(records.filter((record) => record.step === "qa")).toEqual([]);
@@ -87,6 +113,106 @@ describe("task engine live records and reviewer confirmation", () => {
         expect(
           records.filter((record) => record.step === ENDING_CONCERN_STEP),
         ).toHaveLength(1);
+      },
+    });
+  });
+
+  it("writes no ending concern when the reviewer overturns a blocked proposal", async () => {
+    await runDispatchScenario({
+      tasks: [task("target", { scope: ["target.txt"] })],
+      script: (harness) => {
+        scriptStep(
+          harness,
+          "target",
+          "implement",
+          taskOutcome({
+            ending: "no-commit",
+            why: "blocked",
+            note: "thought credentials were missing",
+          }),
+          undefined,
+          1,
+        );
+        scriptStep(
+          harness,
+          "target",
+          "review",
+          integrate("credentials exist in env", { verdict: "changes" }),
+          undefined,
+          1,
+        );
+        scriptStep(
+          harness,
+          "target",
+          "implement",
+          integrate("delivered", { changeSummary: "add target.txt" }),
+          { name: "target.txt", content: "done\n" },
+          2,
+        );
+        scriptStep(
+          harness,
+          "target",
+          "review",
+          integrate("approved", { verdict: "approve", changeSummary: "ok" }),
+          undefined,
+          2,
+        );
+        scriptPmNote(harness);
+      },
+      assert: ({ records, state }) => {
+        expect(state.tasks.target?.status).toBe("merged");
+        expect(
+          records.filter((record) => record.step === ENDING_CONCERN_STEP),
+        ).toEqual([]);
+        expect(records.filter((record) => record.step === "park")).toEqual([]);
+      },
+    });
+  });
+
+  it("writes one ending concern when the reviewer directly confirms blocked with its own note", async () => {
+    await runDispatchScenario({
+      tasks: [task("target")],
+      script: (harness, ctx) => {
+        scriptStep(
+          harness,
+          "target",
+          "implement",
+          taskOutcome({
+            ending: "no-commit",
+            why: "blocked",
+            note: "missing API key",
+          }),
+        );
+        scriptStep(
+          harness,
+          "target",
+          "review",
+          taskOutcome({
+            ending: "no-commit",
+            why: "blocked",
+            note: "confirmed missing API key in CI",
+          }),
+        );
+        scriptStallLeave(
+          harness,
+          ["target"],
+          "left for the architect",
+          () => ctx.runtime,
+        );
+      },
+      assert: ({ records, state }) => {
+        expect(state.tasks.target?.status).toBe("parked");
+        expect(state.tasks.target?.cause).toEqual({
+          kind: "blocked",
+          detail: "confirmed missing API key in CI",
+        });
+        const concerns = records.filter(
+          (record) => record.step === ENDING_CONCERN_STEP,
+        );
+        expect(concerns).toHaveLength(1);
+        expect(concerns[0]?.outcome?.concerns[0]?.text).toBe(
+          "target blocked: confirmed missing API key in CI",
+        );
       },
     });
   });

@@ -8,8 +8,8 @@ import { hasArchitectDecision } from "./derive.js";
 import { deriveForRuntime } from "./runtime-derive.js";
 import { runDispatch } from "./dispatch.js";
 import { recordedEpicDrains } from "./epic-drain-roster.js";
-import { readFrontClass } from "./flow-context.js";
 import { type FrontResult, runFront } from "./front.js";
+import { standaloneEscalationReached } from "./standalone-escalation.js";
 import { InfraError, missingGateCause } from "./infra.js";
 import {
   admitBoundary,
@@ -34,7 +34,7 @@ import { collectSteerRoutes, scanInbox, sweepHolds } from "./mailbox.js";
 import { ownerOnlyFault } from "./owner-only-faults.js";
 import { planCheckSummonsArchitect } from "./resume.js";
 import { runResumeRepair } from "./resume-repair.js";
-import type { State } from "./types.js";
+import type { State, StepRecord, TaskFile } from "./types.js";
 
 export async function prepareIteration(
   run: GoalRun,
@@ -139,8 +139,13 @@ async function runFrontPhase(it: IterationRun): Promise<FrontResult> {
   return front;
 }
 
-/** True when a front-path dispatch escalated the class to bigger. */
-function frontEscalated(it: IterationRun): boolean {
+/** True when a front-path dispatch escalated the class to bigger or ended in a standalone escalation. */
+function frontEscalated(
+  it: IterationRun,
+  afterDispatch: State,
+  tasks: readonly TaskFile[],
+  records: readonly StepRecord[],
+): boolean {
   if (
     (it.resume && it.resumePhase === "work") ||
     it.front.action !== "dispatch" ||
@@ -148,11 +153,12 @@ function frontEscalated(it: IterationRun): boolean {
   ) {
     return false;
   }
-  try {
-    return readFrontClass(it.run.runtime)?.class === "bigger";
-  } catch {
-    return false;
-  }
+  return standaloneEscalationReached(
+    it.run.runtime,
+    afterDispatch,
+    tasks,
+    records,
+  );
 }
 
 /** Dispatch, when the boundary did not decide and nothing stopped the launch. */
@@ -268,12 +274,10 @@ async function finishFront(
   )
     return undefined;
   const { runtime, store } = it.run;
-  if (frontEscalated(it)) return "escalated";
-  const afterDispatch = deriveForRuntime(
-    runtime,
-    await store.listTasks(),
-    await store.listRecords(),
-  );
+  const tasks = await store.listTasks();
+  const records = await store.listRecords();
+  const afterDispatch = deriveForRuntime(runtime, tasks, records);
+  if (frontEscalated(it, afterDispatch, tasks, records)) return "escalated";
   const unfinished = unfinishedTasks(afterDispatch);
   const landed =
     Object.keys(afterDispatch.tasks).length > 0 && unfinished.length === 0;

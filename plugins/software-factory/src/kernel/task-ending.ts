@@ -3,6 +3,19 @@
 import { makeCause } from "./cause.js";
 import type { Cause, Concern, Ending } from "./types.js";
 
+/** Stopping task-ending causes that escalate a standalone task to the bigger flow. */
+export const STANDALONE_STOP_CAUSES = [
+  "blocked",
+  "moot",
+  "do-not-integrate",
+] as const;
+
+export function isStandaloneStopCause(
+  kind: Cause["kind"] | undefined,
+): kind is (typeof STANDALONE_STOP_CAUSES)[number] {
+  return kind === "blocked" || kind === "moot" || kind === "do-not-integrate";
+}
+
 /** The typed cause for a stopping task ending. */
 export function endingCause(
   ending:

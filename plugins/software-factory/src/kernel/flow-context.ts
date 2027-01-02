@@ -5,7 +5,6 @@
  */
 
 export {
-  escalateFrontClassToBigger,
   FrontClassError,
   frontTarget,
   readFrontClass,

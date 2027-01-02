@@ -9,11 +9,14 @@
 
 import { git } from "../../core/git/exec.js";
 import { oneLine } from "../../core/text.js";
+import { flowOf } from "../flow-context-step.js";
+import { frontTaskClass } from "../flow-context-front.js";
 import { implementOutput } from "../output-kind.js";
 import { scriptMeta } from "../record.js";
 import { bySeq } from "../record-time.js";
 import { isVerdictStep } from "../review.js";
 import { revisionStart } from "../revision-start.js";
+import { acceptedLastAgentUpscope } from "../standalone-escalation.js";
 import { taskArchitect } from "../tasks.js";
 import type {
   FlowDefinition,
@@ -160,7 +163,15 @@ export async function recordUpscopeRemainder(
   round: number,
 ): Promise<void> {
   const records = await runtime.store.listRecords();
-  const raise = upscopeRaiseOf(records, task.slug, round, task.revision);
+  const raise =
+    frontTaskClass(runtime, task) !== undefined
+      ? acceptedLastAgentUpscope(
+          records,
+          task.slug,
+          flowOf(runtime, task),
+          task.revision,
+        )
+      : upscopeRaiseOf(records, task.slug, round, task.revision);
   if (!raise) return;
   const summary =
     implementOutput.upscope(raise.outcome) ??

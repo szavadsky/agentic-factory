@@ -13,6 +13,7 @@ import { flowRevisionOf } from "../flow-revision.js";
 import { taskMeta } from "../flow-meta.js";
 import { taskLeasePriority } from "../next.js";
 import { appendFinish, finishWithInfraError, scriptMeta } from "../record.js";
+import { settleStandaloneUpscopeEscalation } from "../standalone-escalation.js";
 import { taskArchitect } from "../tasks.js";
 import type {
   Cause,
@@ -266,6 +267,11 @@ async function landingPlanOrSettled(
         ? makeCause("note", planned.mergeNotes.join("; "))
         : undefined,
     );
+    settleStandaloneUpscopeEscalation(
+      runtime,
+      task,
+      await runtime.store.listRecords(),
+    );
     await reclaimTaskTree(runtime, task.slug);
     return undefined;
   }
@@ -302,6 +308,7 @@ async function mergeTaskAttempts(
     ) {
       // Terminal fact landed (or already had): reclaim the tree mid-run; the
       // guard in reclaimTaskTree keeps parked/open-turn trees.
+      settleStandaloneUpscopeEscalation(runtime, task, records);
       await reclaimTaskTree(runtime, task.slug);
       return {};
     }
@@ -315,8 +322,14 @@ async function mergeTaskAttempts(
         records,
         scratchSlot,
       )
-    )
+    ) {
+      settleStandaloneUpscopeEscalation(
+        runtime,
+        task,
+        await runtime.store.listRecords(),
+      );
       return {};
+    }
 
     // A nogit development task that committed nothing ends with its report
     // and no merge; one that committed lands like any development task.
@@ -327,6 +340,7 @@ async function mergeTaskAttempts(
         taskMeta(task, state, iteration, flowOf(runtime, task)),
         task,
       );
+      settleStandaloneUpscopeEscalation(runtime, task, records);
       await reclaimTaskTree(runtime, task.slug);
       return {};
     }
@@ -385,6 +399,7 @@ async function mergeTaskAttempts(
       scratchSlot,
     );
     if (outcome === "stale") continue;
+    settleStandaloneUpscopeEscalation(runtime, task, records);
     return {};
   }
   return {

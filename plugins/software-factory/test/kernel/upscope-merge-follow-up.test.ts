@@ -410,28 +410,88 @@ describe("upscope escalation across iterations", () => {
       state: { tasks: { solo: { commit: "abc123" } } },
     }) as unknown as ConsultContext;
 
-  it("reaches a consult in iteration N+1", () => {
-    const escalation = upscopeEscalation(contextWith([raise]));
-    expect(escalation?.slug).toBe("solo");
-    expect(escalation?.summary).toBe("two seams, not one");
-    expect(escalation?.head).toBe("abc123");
-    expect(escalation?.branch).toBe("factory-task/demo/solo");
-    expect(escalation?.concerns[0]?.text).toBe("split needed");
-  });
-
-  it("is consumed once an architect decision follows the raise", () => {
-    const decision = rec(2, {
-      iteration: 2,
+  const decisionAt = (seq: number, iteration: number, summary: string) =>
+    rec(seq, {
+      iteration,
       slug: undefined,
       step: "architect",
       outcome: {
         status: "done",
-        summary: "planned",
+        summary,
         concerns: [],
         forward: [],
         decision: "continue",
       },
     });
-    expect(upscopeEscalation(contextWith([raise, decision]))).toBeUndefined();
+
+  it("reaches a consult in iteration N+1", () => {
+    expect(upscopeEscalation(contextWith([raise]))).toMatchObject({
+      slug: "solo",
+      summary: "two seams, not one",
+      head: "abc123",
+      branch: "factory-task/demo/solo",
+      concerns: [{ text: "split needed" }],
+    });
+  });
+
+  it("is consumed once an architect decision follows the raise", () => {
+    expect(
+      upscopeEscalation(contextWith([raise, decisionAt(2, 2, "planned")])),
+    ).toBeUndefined();
+  });
+
+  it("escalates a stop park even after an earlier architect decision", () => {
+    const prior = decisionAt(1, 1, "earlier plan");
+    const risk = {
+      kind: "risk" as const,
+      text: "missing seam",
+      evidence: "solo.txt",
+    };
+    const blocked = rec(2, {
+      iteration: 2,
+      slug: "solo",
+      step: "implement",
+      commit: "deadbeef",
+      outcome: {
+        ending: { ending: "no-commit", why: "blocked", note: "missing seam" },
+        summary: "missing seam",
+        concerns: [risk],
+        forward: [],
+      },
+    });
+    const concern = script(3, {
+      iteration: 2,
+      slug: "solo",
+      step: "task-ending-concern",
+      ok: true,
+      outcome: {
+        status: "done",
+        summary: "blocked: missing seam",
+        concerns: [risk],
+        forward: [],
+      },
+    });
+    const park = script(4, {
+      iteration: 2,
+      slug: "solo",
+      step: "park",
+      ok: true,
+      cause: { kind: "blocked", detail: "missing seam" },
+      parkEvidence: { commit: "deadbeef", seq: 2 },
+    });
+    expect(
+      upscopeEscalation(contextWith([prior, blocked, concern, park])),
+    ).toMatchObject({
+      slug: "solo",
+      class: "bigger",
+      branch: "factory-task/demo/solo",
+      head: "deadbeef",
+      summary: "blocked: missing seam",
+      concerns: [risk],
+    });
+    const consumed = decisionAt(5, 3, "replanned after stop");
+    expect(
+      upscopeEscalation(contextWith([prior, blocked, concern, park, consumed])),
+    ).toBeUndefined();
   });
 });
