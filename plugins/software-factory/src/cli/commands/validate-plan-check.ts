@@ -104,5 +104,8 @@ export async function planCheckFindings(
   const taken = new Set(
     Object.keys(state.tasks).concat(tasks.map((task) => task.slug)),
   );
-  return validatePlanCheck(plans, outcome, known, taken);
+  const reviewSlugs = own?.followUpReviewSlugs?.length
+    ? new Set(own.followUpReviewSlugs)
+    : undefined;
+  return validatePlanCheck(plans, outcome, known, taken, reviewSlugs);
 }

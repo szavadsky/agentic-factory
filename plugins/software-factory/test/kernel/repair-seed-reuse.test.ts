@@ -1,11 +1,8 @@
 import { afterEach, describe, expect, it } from "bun:test";
 import {
   openCicdRepair,
-  settleCicdSkips,
   skipAndOpenRepair,
 } from "../../src/kernel/cicd-repair.js";
-import { readSkips } from "../../src/kernel/cicd-skip.js";
-import { scriptMeta } from "../../src/kernel/record.js";
 import { FakeHarness } from "../../src/harness/fake/index.js";
 import {
   cleanupFlowRepo,
@@ -244,71 +241,6 @@ describe("repair seeding after index loss", () => {
       failures: [{ gate: "unit", test: "suite/b.test.ts" }],
     });
     expect(slug).toBe("cicd-repair-2");
-  });
-});
-
-describe("merged repair skip retention", () => {
-  const reposToClean: ReturnType<typeof setupFlowRepo>["repo"][] = [];
-
-  afterEach(() => {
-    while (reposToClean.length > 0) cleanupFlowRepo(reposToClean.pop()!);
-  });
-
-  it("keeps skips requested when reusing a merged repair across settle", async () => {
-    const { repo, goal } = setupFlowRepo({
-      semaphores: [{ name: "overall", max: 2 }],
-      limits: { overallSemaphore: "overall" },
-    });
-    reposToClean.push(repo);
-    const runtime = await makeRuntime(repo, goal, {
-      fake: new FakeHarness({ id: "fake" }),
-    });
-    await writeTask(runtime, task("dev-1"));
-
-    function concern(seq: number): OpenDevCicdConcern {
-      return {
-        concernSeq: seq,
-        slug: "dev-1",
-        step: "implement",
-        kind: "flaky",
-        summary: "flaky",
-      };
-    }
-
-    const first = await skipAndOpenRepair(
-      runtime,
-      concern(1),
-      ["a.test.ts"],
-      "a flakes",
-    );
-    await runtime.store.appendRecord(scriptMeta(1, "merge", { slug: first }), {
-      ok: true,
-    });
-    const state = derive(
-      await runtime.store.listTasks(),
-      await runtime.store.listRecords(),
-      runtime.configs.process.flows,
-    );
-    await settleCicdSkips(runtime, state);
-    expect(readSkips(runtime.store.goalDir)).toEqual([]);
-
-    const again = await skipAndOpenRepair(
-      runtime,
-      concern(2),
-      ["a.test.ts"],
-      "a flakes again",
-    );
-    expect(again).toBe(first);
-    const nextState = derive(
-      await runtime.store.listTasks(),
-      await runtime.store.listRecords(),
-      runtime.configs.process.flows,
-    );
-    await settleCicdSkips(runtime, nextState);
-    const skips = readSkips(runtime.store.goalDir);
-    expect(skips).toHaveLength(1);
-    expect(skips[0]?.tests).toEqual(["a.test.ts"]);
-    expect(skips[0]?.repairSlug).toBe(first);
   });
 });
 

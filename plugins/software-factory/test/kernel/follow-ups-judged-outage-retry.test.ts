@@ -14,7 +14,11 @@ import { deriveConcerns } from "../../src/kernel/concern-dispositions.js";
 import { derive } from "../../src/kernel/derive.js";
 import { runDispatch } from "../../src/kernel/dispatch.js";
 import { followUpReviewVerdicts } from "../../src/kernel/follow-up-review.js";
-import { consultGate, latestPlanCheck } from "../../src/kernel/plan-check.js";
+import {
+  consultGate,
+  latestPlanCheck,
+  planChecksSinceConsult,
+} from "../../src/kernel/plan-check.js";
 import { validatePlanCheck } from "../../src/kernel/plan-check-outcome.js";
 import { amendsUsed } from "../../src/kernel/pm/validation.js";
 import { stepRecordSchema } from "../../src/kernel/record-schema.js";
@@ -270,7 +274,9 @@ describe("follow-up-review origin isolation from boundary routing and evidence",
         new Set(["alpha"]),
         new Set(["f-a"]),
       ),
-    ).toEqual([]);
+    ).toEqual([
+      'follow-up review reports follow-up "extra-gap"; follow-up reviews report no followUps',
+    ]);
 
     const records = [boundaryCheck, followUpReview, boundaryRoutes];
     expect(planCheckRouted(records, followUpReview)).toBe(false);
@@ -373,5 +379,93 @@ describe("follow-up-review origin isolation from boundary routing and evidence",
     ).toMatchObject({
       verdict: "architect",
     });
+  });
+});
+
+describe("follow-ups reported by a background review: rejected", () => {
+  it("fails a follow-up-review report that keeps reporting followUps and releases waiting tasks as not run", async () => {
+    const { repo, goal } = setupFlowRepo({ aliases: ALIASES });
+    const harness = new FakeHarness({ id: "fake" });
+    const runtime = await makeRuntime(repo, goal, { fake: harness });
+    try {
+      await runtime.store.plans.write(
+        { kind: "goal" },
+        "# Plan\n\n## m1 — Milestone one\n\n- alpha — base task\n",
+      );
+      const riskId = await seedConcern(
+        runtime,
+        "seed",
+        "risk",
+        "background review waiting",
+      );
+      await addFollowUp(runtime, "waiting", riskId);
+
+      let checkerCalls = 0;
+      for (let i = 0; i < 4; i++) {
+        harness.script(
+          (req, ctx) => {
+            checkerCalls += 1;
+            ctx.writeOutcome(
+              outcome({
+                planCheck: {
+                  verdict: "progress",
+                  evidence: [],
+                  followUps: [
+                    {
+                      kind: "new",
+                      slug: "extra-gap",
+                      milestone: "m1",
+                      reason: "stays broken",
+                    },
+                  ],
+                  concerns: [],
+                  followUpReviews: [
+                    { slug: "waiting", action: "keep", reason: "real defect" },
+                  ],
+                },
+              }),
+            );
+            return fakeTurnResult(req);
+          },
+          { when: whenTurn({ step: PLAN_CHECK_STEP }) },
+        );
+      }
+
+      const ranSlugs = new Set<string>();
+      harness.script(
+        (req, ctx) => {
+          const id = fakeTurnIdentity(req);
+          if (id.slug) {
+            ranSlugs.add(id.slug);
+          }
+          return writeFileTurn(`${id.slug}.txt`, `done ${id.slug}`)(req, ctx);
+        },
+        { when: whenTurn({ step: "implement" }), fallback: true },
+      );
+
+      const res = await runDispatch(runtime, { iteration: 1 });
+      expect(res).toMatchObject({ reason: "boundary" });
+      expect(checkerCalls).toBeGreaterThanOrEqual(2);
+      expect(ranSlugs.has("waiting")).toBe(true);
+
+      const tasks = await runtime.store.listTasks();
+      const slugs = tasks.map((t) => t.slug);
+      expect(slugs).toContain("waiting");
+      expect(slugs).not.toContain("extra-gap");
+
+      const records = await runtime.store.listRecords();
+      expect(followUpReviewVerdicts(records).get("waiting")?.action).toBe(
+        "not-run",
+      );
+      expect(planChecksSinceConsult(records)).toEqual([]);
+      expect(
+        records.filter((r) => r.step === PLAN_CHECK_ROUTES_STEP),
+      ).toHaveLength(0);
+      expect(
+        records.filter((r) => r.outcome?.planCheck?.verdict === "architect"),
+      ).toHaveLength(0);
+    } finally {
+      cleanupFlowRepo(repo);
+    }
   });
 });

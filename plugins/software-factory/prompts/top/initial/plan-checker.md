@@ -1,4 +1,4 @@
-Assess the plan against the current project. Give a read-only status and actionable follow-ups within the plan's technical direction.
+Assess the plan against the current project. Give a read-only status; on a full check report actionable follow-ups within the plan's technical direction. A follow-up review reports no `followUps`: it judges only the waiting tasks in `FR`.
 
 For each follow-up, name what stays broken without it. Keep real defects, unmet scope or debt; dismiss scope creep. Check task types against the configured criteria in TT.
 

@@ -42,7 +42,9 @@ export function planSlugs(plan: string): Set<string> {
  * name one of the report's own follow-up slugs; a `new` follow-up's cited
  * concerns must name brief concerns too. When the caller has no record tree to
  * resolve ids against, the brief-id checks are skipped like the debt check is;
- * the follow-up and duplicate checks always run. `new` needs no bullet.
+ * the follow-up and duplicate checks always run. `new` needs no bullet. A
+ * follow-up review reports no `followUps`; when `followUpReviewSlugs` is
+ * defined, any follow-up slug it reports is rejected.
  */
 const MISSING_FOLLOW_UP_REVIEW_PREFIX = 'follow-up review missing entry for "';
 
@@ -122,6 +124,12 @@ export function validatePlanCheck(
     ...newFollowUpFindings(check.followUps, plans, taken),
     ...concernFindings(check.concerns ?? [], followUps, knownConcernIds),
     ...citedConcernFindings(check.followUps, knownConcernIds),
+    ...(followUpReviewSlugs === undefined
+      ? []
+      : [...followUps].map(
+          (slug) =>
+            `follow-up review reports follow-up "${slug}"; follow-up reviews report no followUps`,
+        )),
     ...followUpReviewFindings(check.followUpReviews ?? [], followUpReviewSlugs),
   ];
 }

@@ -34,7 +34,8 @@ export interface CicdSkipEntry {
   /**
    * Persists skips requested after the owning repair already merged:
    * the repair is closed and can no longer own or clear them, so the
-   * entry must survive the repair's completion.
+   * entry survives until the merged repair is in every live task tree
+   * and retirement clears them.
    */
   requestedAfterMerge?: true;
 }

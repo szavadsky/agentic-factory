@@ -22,6 +22,14 @@ export async function readYaml<T = unknown>(filePath: string): Promise<T> {
 }
 
 /**
+ * Reads and parses YAML file synchronously.
+ */
+export function readYamlSync<T = unknown>(filePath: string): T {
+  const text = fs.readFileSync(filePath, "utf8");
+  return yaml.parse(text) as T;
+}
+
+/**
  * Reads text file.
  */
 export async function readText(filePath: string): Promise<string> {

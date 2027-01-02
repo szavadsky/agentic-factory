@@ -10,12 +10,12 @@ export {
   recordsGoalDir,
 } from "./store/folder.js";
 export {
-  normalizeOutcome,
   outcomeRecordDir,
   recordPath,
   sealRecord,
   unsealRecord,
 } from "./store/folder-records.js";
+export { normalizeOutcome } from "./store/outcome-normalize.js";
 export {
   RECORD_IDENTITY_KEYS,
   duplicateSeqs,

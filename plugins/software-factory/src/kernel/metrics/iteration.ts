@@ -374,7 +374,7 @@ function iterationFriction(
 } {
   return {
     parks: parkMetrics(all, tasks),
-    zeroEdit: zeroEditCounts(recs, spikeSlugs(all, tasks)),
+    zeroEdit: zeroEditCounts(recs, spikeSlugs(all, tasks), roleByStep),
     zeroEditParks: zeroEditParkMetrics(all, roleByStep),
     askRecoveries: askRecoveryCounts(recs),
   };
