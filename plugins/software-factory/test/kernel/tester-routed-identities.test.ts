@@ -167,8 +167,7 @@ const junitCases = (cases: readonly string[]) =>
     .join("")}</testsuite></testsuites>`;
 
 function usableTester(r: StepRecord): boolean {
-  const check = r.checks?.[0];
-  const details = check?.details as
+  const details = r.checks?.[0]?.details as
     | { findings?: readonly unknown[] }
     | undefined;
   const findings = details?.findings;
@@ -177,8 +176,6 @@ function usableTester(r: StepRecord): boolean {
     r.actor === "script" &&
     r.endedAt !== undefined &&
     !r.skipped &&
-    check !== undefined &&
-    readTesterRoutedFingerprints(check) !== undefined &&
     Array.isArray(findings) &&
     findings.length > 0
   );
