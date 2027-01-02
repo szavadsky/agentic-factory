@@ -263,6 +263,10 @@ export class StatusAccounting {
       return;
     }
     if (rec.endedAt === undefined) return;
+    if (rec.iteration === 0 && rec.actor === "agent") {
+      this.addTurn(rec);
+      return;
+    }
     if (
       rec.iteration === 0 &&
       rec.actor === "script" &&

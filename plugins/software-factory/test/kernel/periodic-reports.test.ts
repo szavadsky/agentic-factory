@@ -12,6 +12,7 @@ import { startPeriodicReports } from "../../src/kernel/reports/periodic.js";
 import { recordPath } from "../../src/kernel/store.js";
 import type { KernelRuntime } from "../../src/kernel/types.js";
 import { makeTmp } from "../helpers/tmp.js";
+import { usageCosting } from "../helpers/usage.js";
 import {
   DEFAULT_RUN_YAML,
   type E2EGoal,
@@ -291,6 +292,30 @@ describe("report timers", () => {
     runtime.now = () => seeded + 30 * MINUTE_MS;
     await startPeriodicReports(runtime).close({ reason: "iteration-limit" });
     expect(mechanical(goalDir)).toHaveLength(2);
+  });
+
+  it("count an iteration-zero agent turn in the report's goal spend", async () => {
+    const runtime = runtimeWith(undefined);
+    const { goalDir } = runtime.paths;
+    await runtime.store.ensureLayout();
+    seedReport(goalDir, Date.now() - 31 * MINUTE_MS);
+    await runtime.store.appendRecord(
+      {
+        iteration: 0,
+        step: "report",
+        round: 1,
+        actor: "agent",
+        alias: "pm",
+        model: { id: "fake" },
+      },
+      { ok: true, usage: usageCosting(0.5, 1000, 200) },
+    );
+    await startPeriodicReports(runtime).close({ reason: "iteration-limit" });
+    const text = readReport(goalDir, mechanical(goalDir)[1]!);
+    expect(text).toContain("turns in the window: 1 (report 1)");
+    expect(text).toContain(
+      "goal spend: list unknown, harness $0.50, unpriced turns 0",
+    );
   });
 
   it("name each trouble, landing and upscope of their window", async () => {
