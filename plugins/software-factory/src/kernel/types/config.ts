@@ -293,7 +293,7 @@ export interface RunConfig {
     /** Semaphore every script-only turn holds; absent uses implicit `script`. */
     scriptSemaphore?: string;
     iterations: number;
-    /** Plan-checker re-runs per iteration; exhausted rounds consult the architect. */
+    /** Tech lead re-runs per iteration; exhausted rounds consult the architect. */
     planCheckRounds: number;
     /** Amends one parked slug may receive per iteration; absent uses the default. */
     parkAmends?: number;

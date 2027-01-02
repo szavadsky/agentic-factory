@@ -17,7 +17,7 @@ import {
 import { derive } from "../../src/kernel/derive.js";
 import { holdsDir, readHolds } from "../../src/kernel/mailbox.js";
 import {
-  PLAN_CHECK_STEP,
+  TECH_LEAD_STEP,
   runPlanCheck,
   validatePlanCheck,
 } from "../../src/kernel/plan-check.js";
@@ -53,7 +53,7 @@ const ALIASES = {
   implementer: { harness: "fake", model: "fake-impl" },
   reviewer: { harness: "fake", model: "fake-review" },
   steward: { harness: "fake", model: "fake-steward" },
-  "plan-checker": { harness: "fake", model: "fake-check" },
+  "tech-lead": { harness: "fake", model: "fake-check" },
   intent: { harness: "fake", model: "fake-intent" },
   "plan-reviewer": { harness: "fake", model: "fake-plan-review" },
   "pack-preparer": { harness: "fake", model: "fake-pack-prep" },
@@ -69,7 +69,7 @@ const A_ID = recordedConcernId(A);
 const B_ID = recordedConcernId(B);
 const C_ID = recordedConcernId(C);
 
-describe("checker concern brief", () => {
+describe("tech lead concern brief", () => {
   const records = [raisedRecord(1, "beta", A, B, C)];
   const tasks = [task("beta"), task("overlap", { concerns: [A_ID] })];
   const holds = [
@@ -114,7 +114,7 @@ describe("checker concern brief", () => {
   });
 });
 
-describe("checker concern entries", () => {
+describe("tech lead concern entries", () => {
   const plan = "# Plan\n\n- beta — Beta.\n";
   const check = (entry: {
     id?: string;
@@ -180,8 +180,8 @@ describe("checker concern entries", () => {
   });
 });
 
-describe("checker turn with PM marks", () => {
-  it("briefs the checker with only undisposed concerns", async () => {
+describe("tech lead turn with PM marks", () => {
+  it("briefs the tech lead with only undisposed concerns", async () => {
     const { repo, goal } = setupFlowRepo({ aliases: ALIASES });
     try {
       const harness = new FakeHarness({ id: "fake" });
@@ -233,7 +233,7 @@ describe("checker turn with PM marks", () => {
           );
           return fakeTurnResult(req);
         },
-        { when: whenTurn({ step: PLAN_CHECK_STEP }) },
+        { when: whenTurn({ step: TECH_LEAD_STEP }) },
       );
       await runPlanCheck(runtime, {
         iteration: 1,
@@ -252,7 +252,7 @@ describe("checker turn with PM marks", () => {
   });
 });
 
-describe("checker concern chain", () => {
+describe("tech lead concern chain", () => {
   async function setup() {
     const { repo, goal } = setupFlowRepo({ aliases: ALIASES });
     const harness = new FakeHarness({ id: "fake" });
@@ -386,12 +386,12 @@ describe("checker concern chain", () => {
         ),
       ).toMatchObject({ slugs: [], goal: false, closed: "fixed on head" });
 
-      // The checker is briefed with only the undisposed concern.
+      // The tech lead is briefed with only the undisposed concern.
       let first = "";
       harness.script(
         checkTurn((text) => (first = text)),
         {
-          when: whenTurn({ step: PLAN_CHECK_STEP }),
+          when: whenTurn({ step: TECH_LEAD_STEP }),
         },
       );
       await runPlanCheck(runtime, {
@@ -452,11 +452,11 @@ describe("checker concern chain", () => {
       expect(await briefOf(runtime)).not.toContain(B_TEXT);
       expect(await briefOf(runtime)).not.toContain("closed as stale");
 
-      // The checker is briefed with only the escalated concern again.
+      // The tech lead is briefed with only the escalated concern again.
       let second = "";
       harness.script(
         checkTurn((text) => (second = text)),
-        { when: whenTurn({ step: PLAN_CHECK_STEP }) },
+        { when: whenTurn({ step: TECH_LEAD_STEP }) },
       );
       const checked = await runPlanCheck(runtime, {
         iteration: 1,

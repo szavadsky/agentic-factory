@@ -9,7 +9,7 @@ import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
 import { FakeHarness, fakeTurnResult } from "../../src/harness/fake/index.js";
-import { PLAN_CHECK_STEP, runPlanCheck } from "../../src/kernel/plan-check.js";
+import { TECH_LEAD_STEP, runPlanCheck } from "../../src/kernel/plan-check.js";
 import { goalPlan } from "../../src/kernel/plan-file.js";
 import {
   PLAN_RETURN_STEP,
@@ -94,7 +94,7 @@ interface Turn {
 const TURNS: Turn[] = [
   {
     name: "plan-check",
-    step: PLAN_CHECK_STEP,
+    step: TECH_LEAD_STEP,
     reconcileStep: "plan-check-reconcile",
     delivered: () =>
       outcome({

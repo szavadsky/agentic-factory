@@ -183,7 +183,7 @@ function offeredFields(offer: OutcomeOffer) {
     forward: false,
     verdict: gated === "verdict" || extra.has("verdict"),
     decision: gated === "decision" || extra.has("decision"),
-    planCheck: offer.prompt === "plan-checker" || extra.has("planCheck"),
+    planCheck: offer.prompt === "tech-lead" || extra.has("planCheck"),
     decisions:
       profile.architect ||
       offer.prompt === "architect" ||

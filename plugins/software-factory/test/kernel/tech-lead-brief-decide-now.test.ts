@@ -12,7 +12,7 @@ import {
 import { raisedRecord } from "./concern-fixtures.js";
 import { task } from "./helpers.js";
 
-describe("checker decide-now brief", () => {
+describe("tech lead decide-now brief", () => {
   const A = {
     kind: "risk",
     text: "auth leaks across layers",
@@ -172,7 +172,7 @@ describe("checker decide-now brief", () => {
     expect(validatePlanCheck([plan], report(blockingId), known)).toEqual([]);
   });
 
-  it("batches an epic checker over its own audience only", () => {
+  it("batches an epic tech lead over its own audience only", () => {
     const auth = [risk("auth crowd one"), risk("auth crowd two")];
     const goal = risk("goal crowd one");
     const billing = Array.from({ length: 30 }, (_, i) =>

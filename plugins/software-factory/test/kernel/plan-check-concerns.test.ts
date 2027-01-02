@@ -15,7 +15,7 @@ import {
 } from "../../src/kernel/context-pack.js";
 import { derive, openDebts } from "../../src/kernel/derive.js";
 import {
-  PLAN_CHECK_STEP,
+  TECH_LEAD_STEP,
   runPlanCheck,
   validatePlanCheck,
 } from "../../src/kernel/plan-check.js";
@@ -38,7 +38,7 @@ const ALIASES = {
   implementer: { harness: "fake", model: "fake-impl" },
   reviewer: { harness: "fake", model: "fake-review" },
   steward: { harness: "fake", model: "fake-steward" },
-  "plan-checker": { harness: "fake", model: "fake-check" },
+  "tech-lead": { harness: "fake", model: "fake-check" },
   intent: { harness: "fake", model: "fake-intent" },
   "plan-reviewer": { harness: "fake", model: "fake-plan-review" },
   "pack-preparer": { harness: "fake", model: "fake-pack-prep" },
@@ -64,7 +64,7 @@ function concernRaised(seq: number) {
   });
 }
 
-/** One checker report answering the concern the way the test names. */
+/** One tech lead report answering the concern the way the test names. */
 function concernAnswered(
   seq: number,
   entry: {
@@ -75,7 +75,7 @@ function concernAnswered(
 ) {
   return rec(seq, {
     slug: undefined,
-    step: PLAN_CHECK_STEP,
+    step: TECH_LEAD_STEP,
     outcome: outcome({
       planCheck: {
         verdict: "architect",
@@ -88,7 +88,7 @@ function concernAnswered(
 }
 
 function registerConcernFiltering(): void {
-  it("keeps a checker-resolved concern out of the pack and an unresolved one once", () => {
+  it("keeps a tech-lead-resolved concern out of the pack and an unresolved one once", () => {
     const open = forwardedConcerns([concernRaised(1), concernRaised(2)]);
     expect(open.map((concern) => concern.id)).toEqual([CONCERN_ID]);
     expect(open[0]?.occurrences).toBe(2);
@@ -123,7 +123,7 @@ function registerConcernFiltering(): void {
     ).toEqual([]);
   });
 
-  it("formats the open concern line with the id the checker names and any PM mark", () => {
+  it("formats the open concern line with the id the tech lead names and any PM mark", () => {
     const [concern] = openConcerns([concernRaised(1)]);
     expect(formatOpenConcern(concern!)).toBe(
       `- ${CONCERN_ID} [risk]: ${CONCERN_TEXT} — beta implement r1`,
@@ -232,7 +232,7 @@ const DEBT_RAISED = rec(1, {
 });
 
 function registerDebtKindPack(): void {
-  it("keeps a debt-kind concern in the debt register and out of the checker's list", () => {
+  it("keeps a debt-kind concern in the debt register and out of the tech lead's list", () => {
     const open = [DEBT_RAISED];
     expect(forwardedConcerns(open).map((concern) => concern.id)).toEqual([
       CONCERN_ID,
@@ -242,10 +242,10 @@ function registerDebtKindPack(): void {
     ]);
     expect(openDebts(open).map((debt) => debt.text)).toEqual([DEBT.text]);
 
-    // A checker answer cannot retire the debt: only the register can close it.
+    // A tech lead answer cannot retire the debt: only the register can close it.
     const answered = rec(2, {
       slug: undefined,
-      step: PLAN_CHECK_STEP,
+      step: TECH_LEAD_STEP,
       outcome: outcome({ planCheck: DEBT_ANSWER }),
     });
     const records = [DEBT_RAISED, answered];
@@ -260,7 +260,7 @@ function registerDebtKindPack(): void {
 }
 
 function registerDebtKindValidation(): void {
-  it("refuses a checker entry naming a debt-kind concern", () => {
+  it("refuses a tech lead entry naming a debt-kind concern", () => {
     const plan = "# Plan\n\n- beta — Beta.\n";
     expect(
       validatePlanCheck(
@@ -374,7 +374,7 @@ async function concernedCheckGoal(
   return { harness, runtime, state };
 }
 
-/** The checker's turn: it reads the concern and answers it in the same report. */
+/** The tech lead's turn: it reads the concern and answers it in the same report. */
 function resolveConcernTurn(
   onPrompt: (prompt: string) => void,
 ): FakeTurnHandler {
@@ -422,7 +422,7 @@ function archCheckTurn(onPrompt: (prompt: string) => void): FakeTurnHandler {
 }
 
 function registerConcernsInCheckTurn(): void {
-  it("briefs the checker with the open concern and accepts its resolution", async () => {
+  it("briefs the tech lead with the open concern and accepts its resolution", async () => {
     const { repo, goal } = setupFlowRepo({ aliases: ALIASES });
     try {
       const { harness, runtime, state } = await concernedCheckGoal(repo, goal);
@@ -430,7 +430,7 @@ function registerConcernsInCheckTurn(): void {
       harness.script(
         resolveConcernTurn((text) => (prompt = text)),
         {
-          when: whenTurn({ step: PLAN_CHECK_STEP }),
+          when: whenTurn({ step: TECH_LEAD_STEP }),
         },
       );
 
@@ -455,7 +455,7 @@ function registerConcernsInCheckTurn(): void {
       let heldPrompt = "";
       harness.script(
         archCheckTurn((text) => (heldPrompt = text)),
-        { when: whenTurn({ step: PLAN_CHECK_STEP }) },
+        { when: whenTurn({ step: TECH_LEAD_STEP }) },
       );
 
       await runPlanCheck(runtime, { iteration: 1, round: 1, state });
@@ -468,7 +468,7 @@ function registerConcernsInCheckTurn(): void {
       let forwardPrompt = "";
       harness.script(
         archCheckTurn((text) => (forwardPrompt = text)),
-        { when: whenTurn({ step: PLAN_CHECK_STEP }) },
+        { when: whenTurn({ step: TECH_LEAD_STEP }) },
       );
 
       await runPlanCheck(runtime, { iteration: 1, round: 2, state });
@@ -481,7 +481,7 @@ function registerConcernsInCheckTurn(): void {
   });
 }
 
-describe("plan checker: concerns", () => {
+describe("tech lead: concerns", () => {
   registerConcernFiltering();
   registerDebtKindConcerns();
   registerConcernValidation();

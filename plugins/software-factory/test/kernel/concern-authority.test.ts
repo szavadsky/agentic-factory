@@ -1,6 +1,6 @@
 /**
  * The open queue and architect delivery are separate views: an undisposed
- * concern is listed for the reviewer, PM or plan checker that must judge it
+ * concern is listed for the reviewer, PM or tech lead that must judge it
  * next, and only an explicit upward referral (a PM forward/block hold, or
  * the kernel's second-upscope send-on) reaches the architect pack.
  */
@@ -12,8 +12,8 @@ import { forwardedPreviewLine } from "../../src/kernel/context-pack/bounds.js";
 import { funnelSections } from "../../src/kernel/context-pack/funnel.js";
 import { partitionConcerns } from "../../src/kernel/context-pack/misc.js";
 import type { ConcernScope } from "../../src/kernel/context-pack/types.js";
-import { PLAN_CHECK_STEP } from "../../src/kernel/plan-check.js";
-import { checkerConcernBatch } from "../../src/kernel/plan-check-concerns.js";
+import { TECH_LEAD_STEP } from "../../src/kernel/plan-check.js";
+import { techLeadConcernBatch } from "../../src/kernel/plan-check-concerns.js";
 import { concernsToJudge } from "../../src/kernel/pm/holds.js";
 import type { Hold } from "../../src/kernel/mailbox/types.js";
 import type { StepRecord, TaskFile } from "../../src/kernel/types.js";
@@ -77,7 +77,7 @@ describe("unjudged concerns stay in the open queue, out of the architect pack", 
         },
       }),
     ];
-    // Still queued for the PM/checker judgment; never delivered raw.
+    // Still queued for the PM/tech lead judgment; never delivered raw.
     expect(partitionConcerns(records, { tasks }).open.map((c) => c.id)).toEqual(
       [RISK_ID],
     );
@@ -126,23 +126,25 @@ describe("unjudged concerns stay in the open queue, out of the architect pack", 
     );
   });
 
-  it("keeps a concern listed for the next check when the checker judgment failed", () => {
+  it("keeps a concern listed for the next check when the tech lead judgment failed", () => {
     const tasks = [task("alpha")];
     const records = [
       raisedRecord(1, "alpha", RISK),
-      rec(2, { slug: undefined, step: PLAN_CHECK_STEP, outcome: undefined }),
+      rec(2, { slug: undefined, step: TECH_LEAD_STEP, outcome: undefined }),
     ];
     expect(forwardedIds(records, tasks)).toEqual([]);
-    expect([...checkerConcernBatch(records, tasks, []).ids]).toEqual([RISK_ID]);
+    expect([...techLeadConcernBatch(records, tasks, []).ids]).toEqual([
+      RISK_ID,
+    ]);
   });
 
-  it("excludes concerns the checker or PM assigned downward to a task", () => {
+  it("excludes concerns the tech lead or PM assigned downward to a task", () => {
     const tasks = [task("alpha")];
     const records = [
       raisedRecord(1, "alpha", RISK),
       rec(2, {
         slug: undefined,
-        step: PLAN_CHECK_STEP,
+        step: TECH_LEAD_STEP,
         outcome: {
           status: "done",
           summary: "x",
@@ -247,7 +249,7 @@ describe("explicit referrals reach the architect pack", () => {
     ).toEqual([OWNER_ID]);
   });
 
-  it("keeps a chained second upscope out of the architect pack until the checker refers or dismisses it", () => {
+  it("keeps a chained second upscope out of the architect pack until the tech lead refers or dismisses it", () => {
     const raiseA = raisedRecord(1, "a", {
       kind: "upscope",
       text: "upscope remainder for a: second seam",
@@ -262,19 +264,22 @@ describe("explicit referrals reach the architect pack", () => {
     });
     const tasks = [task("a"), task("b", { base: "a" })];
     const chained = [raiseA, raiseB];
-    // No checker judgment yet: the chained raise is not sent on past the PM.
+    // No tech lead judgment yet: the chained raise is not sent on past the PM.
     expect(forwardedIds(chained, tasks)).toEqual([]);
-    // A failed checker judgment likewise leaves it out of the architect pack.
-    const checkerFailed = [
+    // A failed tech lead judgment likewise leaves it out of the architect pack.
+    const techLeadFailed = [
       ...chained,
-      rec(3, { slug: undefined, step: PLAN_CHECK_STEP, outcome: undefined }),
+      rec(3, { slug: undefined, step: TECH_LEAD_STEP, outcome: undefined }),
     ];
-    expect(forwardedIds(checkerFailed, tasks)).toEqual([]);
+    expect(forwardedIds(techLeadFailed, tasks)).toEqual([]);
 
-    const judgedByChecker = (action: "architect" | "dismiss", reason: string) =>
+    const judgedByTechLead = (
+      action: "architect" | "dismiss",
+      reason: string,
+    ) =>
       rec(3, {
         slug: undefined,
-        step: PLAN_CHECK_STEP,
+        step: TECH_LEAD_STEP,
         outcome: {
           status: "done",
           summary: "x",
@@ -289,11 +294,11 @@ describe("explicit referrals reach the architect pack", () => {
         },
       });
 
-    // A checker `architect` entry is the explicit referral: delivered once,
-    // with its disposition carrying the checker's reason.
+    // A tech lead `architect` entry is the explicit referral: delivered once,
+    // with its disposition carrying the tech lead's reason.
     const referred = [
       ...chained,
-      judgedByChecker("architect", "escalate the third seam"),
+      judgedByTechLead("architect", "escalate the third seam"),
     ];
     const delivered = funnel(referred, tasks).forwarded;
     expect(delivered.map((c) => c.id)).toEqual([idB]);
@@ -330,11 +335,11 @@ describe("explicit referrals reach the architect pack", () => {
       ),
     ).not.toContain(idB);
 
-    // A checker `dismiss` entry closes it instead: not forwarded, and its
+    // A tech lead `dismiss` entry closes it instead: not forwarded, and its
     // disposition is `dismissed` rather than an upward referral.
     const dismissed = [
       ...chained,
-      judgedByChecker("dismiss", "handled downstream"),
+      judgedByTechLead("dismiss", "handled downstream"),
     ];
     expect(forwardedIds(dismissed, tasks)).toEqual([]);
     expect(
@@ -343,7 +348,7 @@ describe("explicit referrals reach the architect pack", () => {
     expect(
       partitionConcerns(dismissed, { tasks }).dispositions.get(idB)?.kind,
     ).toBe("dismissed");
-    // A citing task cannot fold over either terminal checker judgment.
+    // A citing task cannot fold over either terminal tech lead judgment.
     const citingTasks = [...tasks, task("citer", { concerns: [idB] })];
     expect(
       deriveConcerns(referred, { tasks: citingTasks }).dispositions.get(idB)
@@ -414,7 +419,7 @@ describe("explicit referrals reach the architect pack", () => {
     ).toEqual([OWNER_ID]);
   });
 
-  it("keeps a subarchitect concern the checker assigned downward out of the goal pack", () => {
+  it("keeps a subarchitect concern the tech lead assigned downward out of the goal pack", () => {
     const tasks = [task("alpha", { epic: "e1" })];
     const report = rec(1, {
       slug: undefined,
@@ -430,7 +435,7 @@ describe("explicit referrals reach the architect pack", () => {
     });
     const judged = rec(2, {
       slug: undefined,
-      step: PLAN_CHECK_STEP,
+      step: TECH_LEAD_STEP,
       outcome: {
         status: "done",
         summary: "x",

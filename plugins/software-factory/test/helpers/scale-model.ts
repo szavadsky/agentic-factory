@@ -147,7 +147,7 @@ const OBJECTS = [
   "the plan bullet moves",
   "a hold closes early",
   "the register grows",
-  "the checker answers twice",
+  "the tech lead answers twice",
   "a steer answer is lost",
   "the summary backfills",
   "an epic drains early",

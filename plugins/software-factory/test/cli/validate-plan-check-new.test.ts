@@ -41,8 +41,8 @@ function goalWithTask(root: string): string {
     ".records/demo/goal.yaml",
     `goalDir: ${path.join(root, "artifacts/demo")}\n`,
   );
-  const record = ".records/demo/00012-i1-plancheck-r1";
-  writeFile(root, `${record}/started.yaml`, STARTED("plancheck"));
+  const record = ".records/demo/00012-i1-techlead-r1";
+  writeFile(root, `${record}/started.yaml`, STARTED("techlead"));
   return record;
 }
 
@@ -301,11 +301,11 @@ function planCheckDecision(
   followUpsYaml: string,
   route: string,
 ): () => string {
-  const record = ".records/demo/00011-i1-plancheck-r1";
+  const record = ".records/demo/00011-i1-techlead-r1";
   writeFile(
     root,
     `${record}/started.yaml`,
-    "seq: 11\niteration: 1\nslug: alpha\nstep: plancheck\nround: 1\nactor: agent\n",
+    "seq: 11\niteration: 1\nslug: alpha\nstep: techlead\nround: 1\nactor: agent\n",
   );
   writeFile(
     root,

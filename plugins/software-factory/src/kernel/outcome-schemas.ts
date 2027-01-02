@@ -75,8 +75,8 @@ const pmOutcomeSchema = baseOutcomeSchema
   })
   .strict();
 
-/** Strict plan-checker outcome: base + planCheck report. */
-const planCheckerOutcomeSchema = baseOutcomeSchema
+/** Strict tech-lead outcome: base + planCheck report. */
+const techLeadOutcomeSchema = baseOutcomeSchema
   .extend({
     planCheck: outcomeRoleFields.planCheck,
   })
@@ -110,7 +110,7 @@ export const OUTCOME_SCHEMAS = {
   qa: qaOutcomeSchema,
   architect: architectOutcomeSchema,
   pm: pmOutcomeSchema,
-  "plan-checker": planCheckerOutcomeSchema,
+  "tech-lead": techLeadOutcomeSchema,
   "plan-review": planReviewStepOutcomeSchema,
   planreturn: planReturnOutcomeSchema,
 } as const;
@@ -194,7 +194,7 @@ const KERNEL_STEP_SCHEMAS: Readonly<
   architect: architectOutcomeSchema,
   subarchitect: architectOutcomeSchema,
   pm: pmOutcomeSchema,
-  plancheck: planCheckerOutcomeSchema,
+  techlead: techLeadOutcomeSchema,
   planreview: planReviewStepOutcomeSchema,
   digest: generalOutcomeSchema,
   report: generalOutcomeSchema,

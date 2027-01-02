@@ -278,7 +278,7 @@ function registerFrontClassTypes(): void {
 }
 
 describe("prompts: configured use-when", () => {
-  it("renders a repo's own use-when to the architect, PM and checker", () => {
+  it("renders a repo's own use-when to the architect, PM and tech lead", () => {
     const root = makeTmp("prompts-use-when-");
     fs.mkdirSync(path.join(root, ".factory"), { recursive: true });
     fs.writeFileSync(
@@ -295,7 +295,7 @@ describe("prompts: configured use-when", () => {
       for (const name of [
         "architect",
         "pm",
-        "plan-checker",
+        "tech-lead",
         "front",
         "front-type",
       ]) {

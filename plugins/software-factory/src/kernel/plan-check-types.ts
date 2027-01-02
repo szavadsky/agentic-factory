@@ -1,4 +1,4 @@
-/** The plan checker's turn and round. */
+/** The plan check's turn and round. */
 
 import type { PlanCheckPmResult } from "./pm.js";
 import type { OutageStop } from "./outage-retry.js";
@@ -14,8 +14,8 @@ import type {
   State,
 } from "./types.js";
 
-/** The concerns, debts and held-back count one checker brief lists for an audience. */
-export interface CheckerConcernBatch {
+/** The concerns, debts and held-back count one tech lead brief lists for an audience. */
+export interface TechLeadConcernBatch {
   concerns: ForwardedConcern[];
   debts: OpenDebt[];
   remainder: number;
@@ -31,7 +31,7 @@ export interface PlanCheckTurnOptions {
   packPath?: string;
   /** Rejected PM edits whose single PM answer finished and need a decision. */
   rejectedItems?: readonly PmItemDecision[];
-  /** Waiting PM follow-up task slugs this checker turn must judge. */
+  /** Waiting PM follow-up task slugs this tech lead turn must judge. */
   followUpReviewSlugs?: string[];
   /** Which call site ran this check; only `wave-end` turns that send work back spend a round. */
   origin?: PlanCheckOrigin;
@@ -39,7 +39,7 @@ export interface PlanCheckTurnOptions {
   dagExhausted?: boolean;
 }
 
-/** The result of one plan-checker turn: its verdict, or `not run` when it delivered none. */
+/** The result of one tech-lead turn: its verdict, or `not run` when it delivered none. */
 export type PlanCheckResult = PlanCheckVerdict | "not run";
 
 export interface PlanCheckTurn {
@@ -47,7 +47,7 @@ export interface PlanCheckTurn {
   evidence: PlanCheckEvidence[];
   followUps: PlanCheckFollowUp[];
   outcome?: Outcome;
-  /** Why the checker did not run; set when `verdict` is `not run`. */
+  /** Why the tech lead did not run; set when `verdict` is `not run`. */
   reason?: string;
   /** An owner-only fault the caller must stop on, never a verdict. */
   infra?: OutageStop;
@@ -59,7 +59,7 @@ export interface PlanCheckRound {
   continued: string[];
   /** `checked` when no follow-up PM turn ran; otherwise that ladder's exit. */
   status: PlanCheckPmResult["status"] | "checked";
-  /** The checker or its PM stopped on infrastructure; empty continued, the caller ends as infra. */
+  /** The tech lead or its PM stopped on infrastructure; empty continued, the caller ends as infra. */
   infra?: OutageStop;
   /** Baseline findings the PM could not fix; `architect` only. */
   findings: string[];

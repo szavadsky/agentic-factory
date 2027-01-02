@@ -184,14 +184,14 @@ export function queueTask(
   );
 }
 
-/** The checker's verdict once the resumed dispatch runs out. */
-export function checkerTurn(
+/** The tech lead's verdict once the resumed dispatch runs out. */
+export function techLeadTurn(
   verdict: "architect" | "progress",
 ): FakeTurnHandler {
   return (req, ctx) => {
     ctx.writeOutcome(
       outcome({
-        summary: `checker verdict ${verdict}`,
+        summary: `tech lead verdict ${verdict}`,
         planCheck: { verdict, evidence: [], followUps: [] },
       }),
     );

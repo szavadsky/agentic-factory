@@ -11,7 +11,7 @@ import {
   outcomeSlugSchema,
 } from "../../src/kernel/outcome-schemas.js";
 import {
-  PLAN_CHECK_STEP,
+  TECH_LEAD_STEP,
   type PlanCheckTurn,
   planSlugs,
   runPlanCheck,
@@ -36,7 +36,7 @@ const ALIASES = {
   implementer: { harness: "fake", model: "fake-impl" },
   reviewer: { harness: "fake", model: "fake-review" },
   steward: { harness: "fake", model: "fake-steward" },
-  "plan-checker": { harness: "fake", model: "fake-check" },
+  "tech-lead": { harness: "fake", model: "fake-check" },
   intent: { harness: "fake", model: "fake-intent" },
   "plan-reviewer": { harness: "fake", model: "fake-plan-review" },
   "pack-preparer": { harness: "fake", model: "fake-pack-prep" },
@@ -142,7 +142,7 @@ function registerPlanSlugsTests(): void {
   });
 }
 
-function scriptTickedPlanChecker(harness: FakeHarness): void {
+function scriptTickedTechLead(harness: FakeHarness): void {
   harness.script(
     (req, ctx) => {
       ctx.writeOutcome(
@@ -166,14 +166,14 @@ function scriptTickedPlanChecker(harness: FakeHarness): void {
       );
       return fakeTurnResult(req);
     },
-    { when: whenTurn({ step: PLAN_CHECK_STEP }) },
+    { when: whenTurn({ step: TECH_LEAD_STEP }) },
   );
 }
 
 async function verifyBareOutcomeOnDisk(runtime: KernelRuntime): Promise<void> {
   const records = await runtime.store.listRecords();
   const record = records.find(
-    (r) => r.step === PLAN_CHECK_STEP && r.actor === "agent",
+    (r) => r.step === TECH_LEAD_STEP && r.actor === "agent",
   );
   expect(record).toBeDefined();
   const file = runtime.store.records.file(record!, "outcome.yaml");
@@ -218,7 +218,7 @@ async function testTickedSlugRoundtrip(
     runtime.configs.process.flows,
   );
 
-  scriptTickedPlanChecker(harness);
+  scriptTickedTechLead(harness);
   const checked = await runTickedCheckTurn(runtime, state);
 
   harness.script(
@@ -269,7 +269,7 @@ function scriptUnknownSlugCheckAndRepair(
       );
       return fakeTurnResult(req);
     },
-    { when: whenTurn({ step: PLAN_CHECK_STEP }) },
+    { when: whenTurn({ step: TECH_LEAD_STEP }) },
   );
   harness.script(
     (req, ctx) => {
@@ -288,7 +288,7 @@ function scriptUnknownSlugCheckAndRepair(
       );
       return fakeTurnResult(req);
     },
-    { when: whenTurn({ step: PLAN_CHECK_STEP }) },
+    { when: whenTurn({ step: TECH_LEAD_STEP }) },
   );
 }
 

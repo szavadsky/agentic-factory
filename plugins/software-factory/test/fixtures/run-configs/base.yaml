@@ -51,7 +51,7 @@ aliases:
     harness: fake-acpx
     model: fake-route/primary
     effort: xhigh
-  plan-checker:
+  tech-lead:
     harness: fake-native
     model: fake/check
   pack-preparer:

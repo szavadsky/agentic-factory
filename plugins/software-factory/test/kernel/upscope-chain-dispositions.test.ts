@@ -1,12 +1,12 @@
 /**
- * A second upscope in one chain joins the checker brief without PM judging,
+ * A second upscope in one chain joins the tech lead brief without PM judging,
  * preserving a task follow-up or a PM block hold.
  */
 
 import { describe, expect, it } from "bun:test";
 import { recordedConcernId } from "../../src/core/concerns.js";
 import { deriveConcerns } from "../../src/kernel/concern-dispositions.js";
-import { PLAN_CHECK_STEP } from "../../src/kernel/plan-check.js";
+import { TECH_LEAD_STEP } from "../../src/kernel/plan-check.js";
 import { briefConcernIds } from "../../src/kernel/plan-check-concerns.js";
 import { concernsToJudge } from "../../src/kernel/pm/holds.js";
 import { script, task } from "./helpers.js";
@@ -58,13 +58,13 @@ describe("second upscope in one chain", () => {
   const asIds = (values: Iterable<string | { id: string }>): string[] =>
     [...values].map((value) => (typeof value === "string" ? value : value.id));
 
-  it("sends a base: continuation's upscope to the plan checker", () => {
+  it("sends a base: continuation's upscope to the tech lead", () => {
     const records = [raiseA, raiseB];
     const tasks = [task("a"), task("b", { base: "a" })];
     const { dispositions } = deriveConcerns(records, { tasks });
-    expect(dispositions.get(idB)?.kind).toBe("plan-checker");
-    expect(dispositions.get(idA)?.kind).not.toBe("plan-checker");
-    // The chained raise is briefed to the checker but gets no automatic PM
+    expect(dispositions.get(idB)?.kind).toBe("tech-lead");
+    expect(dispositions.get(idA)?.kind).not.toBe("tech-lead");
+    // The chained raise is briefed to the tech lead but gets no automatic PM
     // judging; the first raise in the chain stays PM-judged.
     expect(asIds(briefConcernIds(records, tasks))).toContain(idB);
     expect(asIds(concernsToJudge(records, new Set(), tasks))).toContain(idA);
@@ -73,21 +73,21 @@ describe("second upscope in one chain", () => {
     );
   });
 
-  it("sends a citing follow-up's upscope to the plan checker", () => {
+  it("sends a citing follow-up's upscope to the tech lead", () => {
     const records = [raiseA, raiseB];
     const tasks = [task("a"), task("b", { concerns: [idA] })];
     const { dispositions } = deriveConcerns(records, { tasks });
-    expect(dispositions.get(idB)?.kind).toBe("plan-checker");
+    expect(dispositions.get(idB)?.kind).toBe("tech-lead");
     expect(asIds(briefConcernIds(records, tasks))).toContain(idB);
     expect(asIds(concernsToJudge(records, new Set(), tasks))).not.toContain(
       idB,
     );
   });
 
-  it("preserves a checker task entry's follow-up disposition", () => {
-    const checker = script(3, {
+  it("preserves a tech lead task entry's follow-up disposition", () => {
+    const techLeadRecord = script(3, {
       slug: undefined,
-      step: PLAN_CHECK_STEP,
+      step: TECH_LEAD_STEP,
       ok: true,
       outcome: {
         status: "done",
@@ -112,14 +112,14 @@ describe("second upscope in one chain", () => {
         },
       },
     });
-    const { dispositions } = deriveConcerns([raiseA, raiseB, checker], {
+    const { dispositions } = deriveConcerns([raiseA, raiseB, techLeadRecord], {
       tasks: [task("a"), task("b", { base: "a" }), task("fix-b")],
     });
     expect(dispositions.get(idB)).toMatchObject({
       kind: "follow-up",
       slug: "fix-b",
     });
-    expect(dispositions.get(idB)?.kind).not.toBe("plan-checker");
+    expect(dispositions.get(idB)?.kind).not.toBe("tech-lead");
   });
 
   it("preserves a bare PM block hold's architect disposition", () => {
@@ -133,7 +133,7 @@ describe("second upscope in one chain", () => {
       tasks,
       holds: [{ steer: idB }],
     });
-    // The send-on must not overwrite the hold to plan-checker: the dependent
+    // The send-on must not overwrite the hold to tech-lead: the dependent
     // task stays held pending the architect.
     expect(dispositions.get(idB)?.kind).toBe("architect");
   });
@@ -150,6 +150,6 @@ describe("second upscope in one chain", () => {
       holds: [{ steer: idB, closed: "not needed" }],
     });
     expect(dispositions.get(idB)?.kind).toBe("dismissed");
-    expect(dispositions.get(idB)?.kind).not.toBe("plan-checker");
+    expect(dispositions.get(idB)?.kind).not.toBe("tech-lead");
   });
 });

@@ -1,7 +1,7 @@
 import type { TaskFile } from "../types.js";
 import type { PmRule, PmRuleId, PmScope, PmTurnMode } from "./types.js";
 
-/** Modes whose turns decide parked or checker-followed slugs. */
+/** Modes whose turns decide parked or tech lead-followed slugs. */
 const DECISION_MODES: readonly PmTurnMode[] = [
   "stall",
   "plan-check",

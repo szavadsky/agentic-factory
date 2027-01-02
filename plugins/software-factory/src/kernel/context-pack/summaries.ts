@@ -288,7 +288,7 @@ const CONCERN_DECISION_ORDER = [
   "follow-up",
   "architect",
   "duplicate",
-  "plan-checker",
+  "tech-lead",
 ];
 
 function summarizeConcernHistory(input: ContextPackInput): string {

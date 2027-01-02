@@ -7,7 +7,7 @@ import {
   fakeTurnResult,
 } from "../../src/harness/fake/index.js";
 import { derive } from "../../src/kernel/derive.js";
-import { PLAN_CHECK_STEP } from "../../src/kernel/plan-check.js";
+import { TECH_LEAD_STEP } from "../../src/kernel/plan-check.js";
 import { PLAN_CHECK_ROUTES_STEP, runPlanCheckPm } from "../../src/kernel/pm.js";
 import { scriptMeta } from "../../src/kernel/record.js";
 import { parseTaskFile, renderTaskFile } from "../../src/kernel/tasks.js";
@@ -30,7 +30,7 @@ const ALIASES = {
   implementer: { harness: "fake", model: "fake-impl" },
   reviewer: { harness: "fake", model: "fake-review" },
   steward: { harness: "fake", model: "fake-steward" },
-  "plan-checker": { harness: "fake", model: "fake-check" },
+  "tech-lead": { harness: "fake", model: "fake-check" },
   intent: { harness: "fake", model: "fake-intent" },
   "plan-reviewer": { harness: "fake", model: "fake-plan-review" },
   "pack-preparer": { harness: "fake", model: "fake-pack-prep" },
@@ -264,7 +264,7 @@ async function stillEscalatesFindingPlanCheckTurnPart4(
   );
 }
 
-function registerPlanCheckerPart10(): void {
+function registerTechLeadPart10(): void {
   it("keeps a clean plan-check turn and routes a pre-existing finding to the architect", async () => {
     const { repo, goal } = setupFlowRepo({ aliases: ALIASES });
     try {
@@ -338,7 +338,7 @@ function registerPlanCheckerPart10(): void {
             );
             return fakeTurnResult(req);
           },
-          { when: whenTurn({ step: PLAN_CHECK_STEP }) },
+          { when: whenTurn({ step: TECH_LEAD_STEP }) },
         );
         // Both ladder rungs answer without routes; the writes roll back.
         scriptStallLeave(harness, ["beta"], undefined, () => ctx.runtime);
@@ -374,6 +374,6 @@ function registerPlanCheckerPart10(): void {
   });
 }
 
-describe("plan checker", () => {
-  registerPlanCheckerPart10();
+describe("tech lead", () => {
+  registerTechLeadPart10();
 });

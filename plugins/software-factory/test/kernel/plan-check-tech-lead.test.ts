@@ -6,7 +6,7 @@ import { runBoundary } from "../../src/kernel/boundary.js";
 import { contextPackRelPath } from "../../src/kernel/context-pack.js";
 import { derive } from "../../src/kernel/derive.js";
 import { runDispatch } from "../../src/kernel/dispatch.js";
-import { PLAN_CHECK_STEP } from "../../src/kernel/plan-check.js";
+import { TECH_LEAD_STEP } from "../../src/kernel/plan-check.js";
 import { appendCancel } from "../../src/kernel/record.js";
 import { renderTaskFile } from "../../src/kernel/tasks.js";
 import { cause, causeText, task } from "./helpers.js";
@@ -27,13 +27,13 @@ const ALIASES = {
   implementer: { harness: "fake", model: "fake-impl" },
   reviewer: { harness: "fake", model: "fake-review" },
   steward: { harness: "fake", model: "fake-steward" },
-  "plan-checker": { harness: "fake", model: "fake-check" },
+  "tech-lead": { harness: "fake", model: "fake-check" },
   intent: { harness: "fake", model: "fake-intent" },
   "plan-reviewer": { harness: "fake", model: "fake-plan-review" },
   "pack-preparer": { harness: "fake", model: "fake-pack-prep" },
 };
 
-async function discardsWhateverCheckerWritesPart1(
+async function discardsWhateverTechLeadWritesPart1(
   repo: ReturnType<typeof setupFlowRepo>["repo"],
   goal: string,
 ) {
@@ -72,8 +72,8 @@ async function discardsWhateverCheckerWritesPart1(
   return { harness, runtime, planPath, betaBefore };
 }
 
-async function discardsWhateverCheckerWritesPart2(
-  scope: Awaited<ReturnType<typeof discardsWhateverCheckerWritesPart1>>,
+async function discardsWhateverTechLeadWritesPart2(
+  scope: Awaited<ReturnType<typeof discardsWhateverTechLeadWritesPart1>>,
 ) {
   const { harness, planPath, runtime, betaBefore } = scope;
   harness.script(
@@ -92,7 +92,7 @@ async function discardsWhateverCheckerWritesPart2(
       );
       return fakeTurnResult(req);
     },
-    { when: whenTurn({ step: PLAN_CHECK_STEP }) },
+    { when: whenTurn({ step: TECH_LEAD_STEP }) },
   );
 
   const result = await runDispatch(runtime, { iteration: 1 });
@@ -141,7 +141,7 @@ async function unblocksTaskWaitingDeadDepThroughPart1(
       );
       return fakeTurnResult(req);
     },
-    { when: whenTurn({ step: PLAN_CHECK_STEP }) },
+    { when: whenTurn({ step: TECH_LEAD_STEP }) },
   );
 
   const runtime = await makeRuntime(repo, goal, { fake: harness });
@@ -217,7 +217,7 @@ async function unblocksTaskWaitingDeadDepThroughPart3(
       );
       return fakeTurnResult(req);
     },
-    { when: whenTurn({ step: PLAN_CHECK_STEP }) },
+    { when: whenTurn({ step: TECH_LEAD_STEP }) },
   );
 
   const result = await runDispatch(runtime, { iteration: 1 });
@@ -267,10 +267,10 @@ async function reChecksRelaunchInsteadTrustingPart2(
   await runtime.store.appendRecord(
     {
       iteration: 1,
-      step: "plancheck",
+      step: "techlead",
       round: 1,
       actor: "agent",
-      alias: "plan-checker",
+      alias: "tech-lead",
       model: { id: "fake-check" },
     },
     {
@@ -317,7 +317,7 @@ async function reChecksRelaunchInsteadTrustingPart3(
       );
       return fakeTurnResult(req);
     },
-    { when: whenTurn({ step: PLAN_CHECK_STEP }) },
+    { when: whenTurn({ step: TECH_LEAD_STEP }) },
   );
   harness.script((req, ctx) => {
     ctx.writeOutcome(outcome({ summary: "debt reviewed", decision: "done" }));
@@ -337,7 +337,7 @@ async function reChecksRelaunchInsteadTrustingPart3(
   // opened the consult.
   expect(
     records.filter(
-      (r) => r.step === PLAN_CHECK_STEP && r.iteration === 2 && r.endedAt,
+      (r) => r.step === TECH_LEAD_STEP && r.iteration === 2 && r.endedAt,
     ),
   ).toHaveLength(1);
 }
@@ -352,11 +352,11 @@ async function reChecksRelaunchInsteadTrustingPart4(
   expect(pack).not.toContain("stale claim from the dead launch");
   const data = await runtime.store.readFile("iterations/2/context-data.json");
   expect(data).toContain("fresh check after the relaunch");
-  expect(data).toMatch(/records\/\d+-i2-plancheck/);
+  expect(data).toMatch(/records\/\d+-i2-techlead/);
   expect(data).not.toContain("stale claim from the dead launch");
 }
 
-function registerPlanCheckerPart2(): void {
+function registerTechLeadPart2(): void {
   it("re-checks a relaunch instead of trusting stale progress evidence, then consults", async () => {
     const { repo, goal } = setupFlowRepo({ aliases: ALIASES });
     try {
@@ -369,11 +369,11 @@ function registerPlanCheckerPart2(): void {
     }
   });
 
-  it("discards whatever the checker writes outside its outcome", async () => {
+  it("discards whatever the tech lead writes outside its outcome", async () => {
     const { repo, goal } = setupFlowRepo({ aliases: ALIASES });
     try {
-      const scope1 = await discardsWhateverCheckerWritesPart1(repo, goal);
-      await discardsWhateverCheckerWritesPart2(scope1);
+      const scope1 = await discardsWhateverTechLeadWritesPart1(repo, goal);
+      await discardsWhateverTechLeadWritesPart2(scope1);
     } finally {
       cleanupFlowRepo(repo);
     }
@@ -391,6 +391,6 @@ function registerPlanCheckerPart2(): void {
   });
 }
 
-describe("plan checker", () => {
-  registerPlanCheckerPart2();
+describe("tech lead", () => {
+  registerTechLeadPart2();
 });

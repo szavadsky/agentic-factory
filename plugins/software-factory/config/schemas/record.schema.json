@@ -2126,7 +2126,7 @@
             "enum": [
               "open",
               "decided",
-              "checker-unavailable",
+              "tech-lead-unavailable",
               "resolved"
             ]
           },

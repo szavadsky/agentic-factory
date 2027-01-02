@@ -14,7 +14,7 @@ const REPLY_STEPS: ReadonlySet<string> = new Set([
   "digest",
   "front",
   "intent",
-  "plancheck",
+  "techlead",
   "planreturn",
   "planreview",
   "pm",

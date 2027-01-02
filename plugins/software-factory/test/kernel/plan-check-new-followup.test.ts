@@ -49,7 +49,7 @@ const ALIASES = {
   pm: { harness: "fake", model: "fake-pm" },
   implementer: { harness: "fake", model: "fake-impl" },
   reviewer: { harness: "fake", model: "fake-review" },
-  "plan-checker": { harness: "fake", model: "fake-check" },
+  "tech-lead": { harness: "fake", model: "fake-check" },
 };
 
 function check(followUps: PlanCheckFollowUp[]): Outcome {
@@ -89,8 +89,8 @@ describe("plan-check new follow-up validation", () => {
     expect(findings[2]).toContain('"old" is already a task');
   });
 
-  it("accepts the plan-checker prompt's rendered outcome examples", () => {
-    const { primary, alternative } = outcomeExamples("plan-checker", "any");
+  it("accepts the tech-lead prompt's rendered outcome examples", () => {
+    const { primary, alternative } = outcomeExamples("tech-lead", "any");
     for (const example of [primary, alternative]) {
       expect(validatePlanCheck([PLAN], example)).toEqual([]);
     }

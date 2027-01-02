@@ -1,5 +1,5 @@
 /**
- * Recording and plan-checker decision settlement for rejected PM task edits.
+ * Recording and tech-lead decision settlement for rejected PM task edits.
  */
 
 import { errorMessage } from "../../core/text.js";
@@ -28,7 +28,7 @@ import { restoreTasks } from "./reconcile.js";
 import { scopeEpic } from "./scope.js";
 import type { PmRung, PmScope, PmTurnSetup } from "./types.js";
 
-/** Script step recording the resolution or checker decision for rejected PM items. */
+/** Script step recording the resolution or tech lead decision for rejected PM items. */
 export const PM_ITEM_DECISION_STEP = "pm-item-decision";
 
 /** Records a per-item PM rejection with `pmItems` marked open. */
@@ -63,7 +63,7 @@ export async function recordItemRejection(
   return detail;
 }
 
-/** Records resolution or checker decision entries on `pm-item-decision`. */
+/** Records resolution or tech lead decision entries on `pm-item-decision`. */
 export async function recordItemDecisions(
   runtime: KernelRuntime,
   opts: {
@@ -90,9 +90,9 @@ export async function recordItemDecisions(
 }
 
 /**
- * Hands rejected PM items (after the PM's one answer) to the plan checker and
- * records its decision. If the checker cannot run (throws, infra stop, no
- * outcome, non-done status, or missing `planCheck`), records `checker-unavailable`
+ * Hands rejected PM items (after the PM's one answer) to the tech lead and
+ * records its decision. If the tech lead cannot run (throws, infra stop, no
+ * outcome, non-done status, or missing `planCheck`), records `tech-lead-unavailable`
  * so the items remain open for the next PM turn.
  */
 export async function decideRejectedItems(
@@ -124,14 +124,14 @@ export async function decideRejectedItems(
     if (turn.infra || turn.verdict === "not run") {
       const reason = turn.infra
         ? infraCause(turn.infra)
-        : (turn.reason ?? turn.outcome?.summary ?? "plan checker did not run");
+        : (turn.reason ?? turn.outcome?.summary ?? "tech lead did not run");
       return await recordUnavailable(runtime, opts, reason);
     }
     const planCheck =
       turn.outcome?.status === "done" ? turn.outcome.planCheck : undefined;
     if (!planCheck) {
       const reason =
-        turn.outcome?.summary || "plan checker returned no valid decision";
+        turn.outcome?.summary || "tech lead returned no valid decision";
       return await recordUnavailable(runtime, opts, reason);
     }
     const decided: PmItemDecision[] = opts.items.map((item) => {
@@ -151,7 +151,7 @@ export async function decideRejectedItems(
       round: opts.round,
       items: decided,
       ok: true,
-      summary: `plan checker decided ${decided.map((i) => `${i.slug}=${i.verdict}`).join(", ")}`,
+      summary: `tech lead decided ${decided.map((i) => `${i.slug}=${i.verdict}`).join(", ")}`,
       scope: opts.scope,
     });
     return decided;
@@ -172,7 +172,7 @@ async function recordUnavailable(
 ): Promise<PmItemDecision[]> {
   const unavailable: PmItemDecision[] = opts.items.map((item) => ({
     ...item,
-    status: "checker-unavailable",
+    status: "tech-lead-unavailable",
     reason,
   }));
   await recordItemDecisions(runtime, {
@@ -180,7 +180,7 @@ async function recordUnavailable(
     round: opts.round,
     items: unavailable,
     ok: false,
-    summary: `plan checker unavailable (${reason}); item(s) remain open for the next PM turn: ${unavailable.map((i) => i.slug).join(", ")}`,
+    summary: `tech lead unavailable (${reason}); item(s) remain open for the next PM turn: ${unavailable.map((i) => i.slug).join(", ")}`,
     scope: opts.scope,
   });
   return unavailable;
@@ -189,7 +189,7 @@ async function recordUnavailable(
 /**
  * Settles the PM's one answer turn against `pending`: items the PM fixed are
  * recorded `resolved`; items still unfixed (or newly rejected on the answer
- * turn) go to the plan checker with `pmAnswer`.
+ * turn) go to the tech lead with `pmAnswer`.
  */
 export async function settleItemAnswer(
   runtime: KernelRuntime,
@@ -370,9 +370,9 @@ export async function settleDeriveItemOutcome(
       }),
     ];
     const carriedSlugs = new Set(carried.map((item) => item.slug));
-    // Carried-over missing bullets (open or checker-decided) keep firing
+    // Carried-over missing bullets (open or tech lead-decided) keep firing
     // missingBulletFindings on the next turn's round 1; settle them with the
-    // checker instead of exhausting the retry ladder. Decided items are
+    // tech lead instead of exhausting the retry ladder. Decided items are
     // re-sent by name.
     const retryOfCarried =
       pendingReject === undefined &&

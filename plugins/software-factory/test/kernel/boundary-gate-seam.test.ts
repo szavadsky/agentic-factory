@@ -7,7 +7,7 @@ import { shippedFlows } from "./shipped-flows.js";
 import { runFront } from "../../src/kernel/front.js";
 import { postSteer } from "../../src/kernel/mailbox.js";
 import { next } from "../../src/kernel/next.js";
-import { PLAN_CHECK_STEP } from "../../src/kernel/plan-check.js";
+import { TECH_LEAD_STEP } from "../../src/kernel/plan-check.js";
 import {
   architectCalled,
   boundaryFixture,
@@ -18,7 +18,7 @@ import { cleanupFlowRepo } from "./s2-helpers.js";
 import { writeHold } from "./steer-helpers.js";
 
 function registerSeamTests(): void {
-  it("front/boundary seam: ready work stays dispatchable with no architect consult when the checker continues nothing", async () => {
+  it("front/boundary seam: ready work stays dispatchable with no architect consult when the tech lead continues nothing", async () => {
     const fx = await boundaryFixture({
       tasks: [task("alpha"), task("beta", { deps: ["alpha"] })],
     });
@@ -42,7 +42,7 @@ function registerSeamTests(): void {
       expect(architectCalled(fx.harness)).toBe(false);
       expect(
         fx.harness.calls.filter(
-          (call) => fakeTurnIdentity(call).step === PLAN_CHECK_STEP,
+          (call) => fakeTurnIdentity(call).step === TECH_LEAD_STEP,
         ),
       ).toHaveLength(1);
 

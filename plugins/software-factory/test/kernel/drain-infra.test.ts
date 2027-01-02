@@ -5,19 +5,19 @@ import {
   fakeTurnIdentity,
   fakeTurnResult,
 } from "../../src/harness/fake/index.js";
-import { PLAN_CHECK_STEP } from "../../src/kernel/plan-check.js";
+import { TECH_LEAD_STEP } from "../../src/kernel/plan-check.js";
 import { task } from "./helpers.js";
 import { runDispatchScenario } from "./scenario-helpers.js";
 import { blocked, outcome } from "./test-env.js";
 
 describe("infra-aware drain", () => {
-  it("skips steward, stall-PM and checker stages when a drain ends in an infra fault", async () => {
+  it("skips steward, stall-PM and tech lead stages when a drain ends in an infra fault", async () => {
     await runDispatchScenario({
       repo: { limits: { usd: 0.5 }, onInfra: "stop" },
       tasks: [
         task("alpha", { scope: ["alpha.txt"] }),
         task("beta", { scope: ["beta.txt"] }),
-        // Open pending task so plancheck would normally run at wave end.
+        // Open pending task so techlead would normally run at wave end.
         task("gamma", { deps: ["ghost"], scope: ["gamma.txt"] }),
       ],
       script: (harness, { goalDir }) => {
@@ -63,7 +63,7 @@ describe("infra-aware drain", () => {
         expect(
           harness.calls.some(
             (call) =>
-              fakeTurnIdentity(call).step === PLAN_CHECK_STEP ||
+              fakeTurnIdentity(call).step === TECH_LEAD_STEP ||
               fakeTurnIdentity(call).step === "pm",
           ),
         ).toBe(false);

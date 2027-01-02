@@ -1,14 +1,14 @@
 /**
- * Background plan-checker trigger for waiting PM follow-up tasks. Runs at most
- * one checker turn at a time beside dispatch admission (other work continues),
- * never overlapping a boundary PM turn so the checker's read-only restore never
+ * Background tech-lead trigger for waiting PM follow-up tasks. Runs at most
+ * one tech lead turn at a time beside dispatch admission (other work continues),
+ * never overlapping a boundary PM turn so the tech lead's read-only restore never
  * fights a PM write. Every waiting slug is stamped into `followUpReviewSlugs`
  * on `started.yaml` so any ending (answer, omission after reminder, or
  * `not run`) releases exactly those tasks and survives restarts.
  */
 
 import { errorMessage } from "../core/text.js";
-import { nextCheckerRound } from "./boundary-checker.js";
+import { nextPlanCheckRound } from "./boundary-plan-check.js";
 import { infraCause } from "./cause.js";
 import { concernPollBlocked } from "./dispatch-concerns.js";
 import type {
@@ -19,7 +19,7 @@ import type {
 import { waitingFollowUpSlugs } from "./follow-up-review.js";
 import { runBoundaryTurn } from "./integration-lock.js";
 import { runPlanCheck } from "./plan-check.js";
-import { PLAN_CHECK_STEP } from "./steps.js";
+import { TECH_LEAD_STEP } from "./steps.js";
 import type { State, StepRecord, TaskFile } from "./types.js";
 
 /**
@@ -62,7 +62,7 @@ export async function awaitFollowUpCheck(
 }
 
 /**
- * Starts one background `follow-up-review` checker turn as soon as at least
+ * Starts one background `follow-up-review` tech lead turn as soon as at least
  * one PM follow-up waits and neither a PM turn nor another follow-up check is
  * running.
  */
@@ -83,11 +83,11 @@ export function pollFollowUpCheck(
   };
   handle.done = runBoundaryTurn(
     state.runtime,
-    { iteration: state.iteration, step: PLAN_CHECK_STEP },
+    { iteration: state.iteration, step: TECH_LEAD_STEP },
     () =>
       runPlanCheck(state.runtime, {
         iteration: state.iteration,
-        round: nextCheckerRound(records),
+        round: nextPlanCheckRound(records),
         state: snapshot,
         origin: "follow-up-review",
         followUpReviewSlugs: slugs,
@@ -95,7 +95,7 @@ export function pollFollowUpCheck(
   )
     .then((turn) => {
       if (turn.infra) {
-        handle.error = `plan checker stopped on infrastructure: ${infraCause(turn.infra)}`;
+        handle.error = `tech lead stopped on infrastructure: ${infraCause(turn.infra)}`;
       }
     })
     .catch((err) => {

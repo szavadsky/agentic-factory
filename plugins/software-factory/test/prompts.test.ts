@@ -68,7 +68,7 @@ const ROLE_OUTPUTS: [string, ExampleOutput][] = [
   ["reviewer", reviewOutput],
   ["qa", qaOutput],
   ["pm", "any"],
-  ["plan-checker", "any"],
+  ["tech-lead", "any"],
   ["review-architect", "any"],
   ["architect-review-return", "any"],
   ["front", "any"],
@@ -188,7 +188,7 @@ const NARROWING: [
     ["intentStatus", "verdict"],
   ],
   ["qa", qaOutput, ["qa"], ["decision", "replies"]],
-  // The plan check itself belongs to the checker, not the PM's routing turn.
+  // The plan check itself belongs to the tech lead, not the PM's routing turn.
   [
     "pm",
     "any",
@@ -201,7 +201,7 @@ const NARROWING: [
     ],
     ["planCheck", "verdict", "forward"],
   ],
-  ["plan-checker", "any", ["planCheck"], []],
+  ["tech-lead", "any", ["planCheck"], []],
   ["review-architect", "any", ["planReview"], ["verdict"]],
   ["architect-review-return", "any", ["planReviewMarks"], []],
   [
@@ -279,9 +279,9 @@ function promptsOutcomeExamplesNested() {
 }
 
 function promptsPlanCheckExampleNoConcerns() {
-  it("the plan-checker example names no concern, so it passes a goal with no open concerns", () => {
+  it("the tech-lead example names no concern, so it passes a goal with no open concerns", () => {
     const outcome = outcomeSchema.parse(
-      outcomeExamples("plan-checker", "any").primary,
+      outcomeExamples("tech-lead", "any").primary,
     );
     expect(outcome.planCheck).toBeDefined();
     const plans = (outcome.planCheck?.followUps ?? []).map(
@@ -436,7 +436,7 @@ const CASES: [prompt: string, output: ExampleOutput, extra: string[]][] = [
   ["reviewer", reviewOutput, ["changeSummary"]],
   ["architect", "architect", []],
   ["pm", "any", []],
-  ["plan-checker", "any", []],
+  ["tech-lead", "any", []],
   ["review-architect", "any", []],
   ["qa", qaOutput, []],
   ["pack-preparer", "any", []],

@@ -127,7 +127,7 @@ function holdBoundaryResult(
   });
 }
 
-/** Re-derives snapshot and active holds after wave-end PM/checker mutations. */
+/** Re-derives snapshot and active holds after wave-end PM/tech lead mutations. */
 export async function refreshedBoundaryView(
   state: DispatchState,
 ): Promise<{ hold: ActiveHolds; snapshot: State; records: StepRecord[] }> {

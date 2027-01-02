@@ -17,7 +17,7 @@ import { validatePlanCheck } from "../../src/kernel/plan-check-outcome.js";
 import { FOLD_VALIDITY_ASK } from "../../src/kernel/pm/concern-fold.js";
 import { concernWrites } from "../../src/kernel/pm/routes/concern-funnel.js";
 import { stepRecordSchema } from "../../src/kernel/record-schema.js";
-import { PLAN_CHECK_STEP } from "../../src/kernel/steps.js";
+import { TECH_LEAD_STEP } from "../../src/kernel/steps.js";
 import { parseTaskFile, renderTaskFile } from "../../src/kernel/tasks.js";
 import type { StepRecord } from "../../src/kernel/types.js";
 import { rec, task } from "./helpers.js";
@@ -42,7 +42,7 @@ function raiseRecord(
   return { record, id };
 }
 
-function checkerRecord(
+function techLeadRecord(
   seq: number,
   slugs: string[],
   reviews: {
@@ -61,7 +61,7 @@ function checkerRecord(
   const outage = opts.outage ?? false;
   return rec(seq, {
     actor: "agent",
-    step: PLAN_CHECK_STEP,
+    step: TECH_LEAD_STEP,
     planCheckOrigin: opts.origin ?? "follow-up-review",
     followUpReviewSlugs: slugs,
     endedAt: ended ? "2026-12-31T10:00:00Z" : undefined,
@@ -109,7 +109,7 @@ describe("simpleUpscope frontmatter", () => {
 });
 
 describe("needsFollowUpReview and exempt tasks", () => {
-  it("holds PM concern follow-ups and exempts simple first upscope, repair, steer, and checker tasks", () => {
+  it("holds PM concern follow-ups and exempts simple first upscope, repair, steer, and tech lead tasks", () => {
     const first = raiseRecord(1, "alpha", "upscope", "extra validation");
     const risk = raiseRecord(2, "beta", "risk", "retry race condition");
     const second = raiseRecord(3, "u-first", "upscope", "second layer cleanup");
@@ -145,7 +145,7 @@ describe("needsFollowUpReview and exempt tasks", () => {
         concerns: [risk.id],
       }),
       task("steer-1", { source: "steer: s1", concerns: [risk.id] }),
-      task("checker-1", { source: "plan-check: 1", concerns: [risk.id] }),
+      task("tech-lead-1", { source: "plan-check: 1", concerns: [risk.id] }),
     ];
     const records = [first.record, risk.record, second.record];
     const bySlug = new Map(tasks.map((t) => [t.slug, t]));
@@ -166,7 +166,7 @@ describe("needsFollowUpReview and exempt tasks", () => {
     expect(needsFollowUpReview(bySlug.get("u-second")!, tasks, records)).toBe(
       true,
     );
-    // A non-upscope concern cannot bypass the checker with simpleUpscope.
+    // A non-upscope concern cannot bypass the tech lead with simpleUpscope.
     expect(
       isFirstSimpleUpscope(bySlug.get("false-simple")!, tasks, records),
     ).toBe(false);
@@ -180,9 +180,9 @@ describe("needsFollowUpReview and exempt tasks", () => {
     expect(needsFollowUpReview(bySlug.get("steer-1")!, tasks, records)).toBe(
       false,
     );
-    expect(needsFollowUpReview(bySlug.get("checker-1")!, tasks, records)).toBe(
-      false,
-    );
+    expect(
+      needsFollowUpReview(bySlug.get("tech-lead-1")!, tasks, records),
+    ).toBe(false);
   });
 
   it("validates simpleUpscope in concernWrites against concern kind and chain", () => {
@@ -242,7 +242,7 @@ describe("needsFollowUpReview and exempt tasks", () => {
 });
 
 describe("follow-up review verdicts, release scoping, and restart safety", () => {
-  it("releases only slugs named on the ended checker record, not later tasks", () => {
+  it("releases only slugs named on the ended tech lead record, not later tasks", () => {
     const risk = raiseRecord(1, "alpha", "risk", "leak on error");
     const tasks = [
       task("alpha"),
@@ -262,7 +262,7 @@ describe("follow-up review verdicts, release scoping, and restart safety", () =>
         concerns: [risk.id],
       }),
     ];
-    const check = checkerRecord(
+    const check = techLeadRecord(
       2,
       ["f-a", "f-b"],
       [
@@ -301,12 +301,12 @@ describe("follow-up review verdicts, release scoping, and restart safety", () =>
         concerns: [risk.id],
       }),
     ];
-    const unended = checkerRecord(2, ["f-wait"], [], { ended: false });
+    const unended = techLeadRecord(2, ["f-wait"], [], { ended: false });
     expect(
       waitingFollowUps(tasks, [risk.record, unended]).map((t) => t.slug),
     ).toEqual(["f-wait"]);
 
-    const notRun = checkerRecord(3, ["f-wait"], [], { outage: true });
+    const notRun = techLeadRecord(3, ["f-wait"], [], { outage: true });
     const afterRestart = [risk.record, notRun];
     expect(followUpReviewVerdicts(afterRestart).get("f-wait")?.action).toBe(
       "not-run",
@@ -331,8 +331,10 @@ describe("follow-up review verdicts, release scoping, and restart safety", () =>
       }),
       task("after-drop", { source: "plan", deps: ["f-drop"] }),
     ];
-    const leg1 = checkerRecord(3, ["f-drop", "f-shrink"], [], { outage: true });
-    const leg2 = checkerRecord(
+    const leg1 = techLeadRecord(3, ["f-drop", "f-shrink"], [], {
+      outage: true,
+    });
+    const leg2 = techLeadRecord(
       4,
       ["f-drop", "f-shrink"],
       [
@@ -386,7 +388,7 @@ describe("follow-up review verdicts, release scoping, and restart safety", () =>
         concerns: [shared.id],
       }),
     ];
-    const drop = checkerRecord(
+    const drop = techLeadRecord(
       3,
       ["dropped"],
       [
@@ -401,7 +403,7 @@ describe("follow-up review verdicts, release scoping, and restart safety", () =>
     const state = derive(tasks, records);
     expect(state.tasks.dropped?.status).toBe("finished");
     expect(state.tasks.dropped?.cause?.detail).toContain(
-      "dropped by plan checker: nothing breaks without it",
+      "dropped by tech lead: nothing breaks without it",
     );
     expect(state.tasks.downstream?.status).toBe("ready");
 
@@ -425,7 +427,7 @@ describe("follow-up review verdicts, release scoping, and restart safety", () =>
     });
     const records = [
       risk.record,
-      checkerRecord(
+      techLeadRecord(
         2,
         ["f-old"],
         [{ slug: "f-old", action: "drop", reason: "already handled" }],

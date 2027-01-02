@@ -9,7 +9,7 @@ import { runDispatch } from "../../src/kernel/dispatch.js";
 import { resolveTurn } from "../../src/kernel/flow-context.js";
 import type { TierSlotUse } from "../../src/kernel/flow-types.js";
 import { holdsDir, postSteer } from "../../src/kernel/mailbox.js";
-import { PLAN_CHECK_STEP } from "../../src/kernel/plan-check.js";
+import { TECH_LEAD_STEP } from "../../src/kernel/plan-check.js";
 import { scriptMeta } from "../../src/kernel/record.js";
 import { semaphoresFor } from "../../src/kernel/semaphores.js";
 import { createDrainController } from "../../src/kernel/signals.js";
@@ -257,7 +257,7 @@ async function abortedArchitectTurnLeavesPendingSteers(): Promise<void> {
   const harness = new FakeHarness({ id: "fake" });
   const runtime = await makeRuntime(repo, goal, { fake: harness });
   await runtime.store.appendRecord(
-    { iteration: 1, step: PLAN_CHECK_STEP, round: 1, actor: "agent" },
+    { iteration: 1, step: TECH_LEAD_STEP, round: 1, actor: "agent" },
     {
       ok: true,
       outcome: outcome({

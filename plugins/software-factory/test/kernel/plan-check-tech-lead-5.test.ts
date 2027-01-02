@@ -2,12 +2,12 @@ import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
 import { FakeHarness, fakeTurnResult } from "../../src/harness/fake/index.js";
-import { nextCheckerRound } from "../../src/kernel/boundary-checker.js";
+import { nextPlanCheckRound } from "../../src/kernel/boundary-plan-check.js";
 import { derive } from "../../src/kernel/derive.js";
 import {
   consultGate,
   latestPlanCheck,
-  PLAN_CHECK_STEP,
+  TECH_LEAD_STEP,
   planCheckBrief,
   planChecksSinceConsult,
   planSlugs,
@@ -36,14 +36,14 @@ const ALIASES = {
   implementer: { harness: "fake", model: "fake-impl" },
   reviewer: { harness: "fake", model: "fake-review" },
   steward: { harness: "fake", model: "fake-steward" },
-  "plan-checker": { harness: "fake", model: "fake-check" },
+  "tech-lead": { harness: "fake", model: "fake-check" },
   intent: { harness: "fake", model: "fake-intent" },
   "plan-reviewer": { harness: "fake", model: "fake-plan-review" },
   "pack-preparer": { harness: "fake", model: "fake-pack-prep" },
 };
 
-function registerPlanCheckerPart11(): void {
-  it("skips the checker when the goal has no plan", async () => {
+function registerTechLeadPart11(): void {
+  it("skips the tech lead when the goal has no plan", async () => {
     await runDispatchScenario({
       repo: { aliases: ALIASES },
       tasks: [
@@ -71,17 +71,17 @@ function registerPlanCheckerPart11(): void {
         scriptStallLeave(harness, ["beta"], undefined, () => ctx.runtime);
       },
       assert: ({ dispatch: result, records }) => {
-        // No plan on disk and no checker script: the front path dispatches
-        // through exhaustion without spending a checker turn.
+        // No plan on disk and no tech lead script: the front path dispatches
+        // through exhaustion without spending a tech lead turn.
         expect(result.reason).toBe("boundary");
-        const checks = records.filter((r) => r.step === "plancheck");
+        const checks = records.filter((r) => r.step === "techlead");
         expect(checks).toHaveLength(0);
       },
     });
   });
 }
 
-function registerPlanCheckerPart12(): void {
+function registerTechLeadPart12(): void {
   it("defaults planCheckRounds to 2 and honours the knob", async () => {
     const plain = setupFlowRepo({ aliases: ALIASES });
     try {
@@ -106,7 +106,7 @@ function registerPlanCheckerPart12(): void {
     }
   });
 
-  it("briefs the checker with parked causes", () => {
+  it("briefs the tech lead with parked causes", () => {
     const tasks = [task("a"), task("b")];
     const state = derive(tasks, [
       rec(1, {
@@ -140,11 +140,11 @@ function registerPlanCheckerPart12(): void {
   });
 }
 
-function registerPlanCheckerPart13(): void {
+function registerTechLeadPart13(): void {
   it("packs the latest reported check", () => {
     const stale = rec(1, {
       slug: undefined,
-      step: "plancheck",
+      step: "techlead",
       outcome: outcome({
         planCheck: {
           verdict: "progress",
@@ -155,7 +155,7 @@ function registerPlanCheckerPart13(): void {
     });
     const fresh = rec(2, {
       slug: undefined,
-      step: "plancheck",
+      step: "techlead",
       outcome: outcome({
         planCheck: {
           verdict: "architect",
@@ -164,7 +164,7 @@ function registerPlanCheckerPart13(): void {
         },
       }),
     });
-    const silent = rec(3, { slug: undefined, step: "plancheck" });
+    const silent = rec(3, { slug: undefined, step: "techlead" });
     expect(latestPlanCheck([stale, silent, fresh])?.verdict).toBe("architect");
     expect(latestPlanCheck([stale, silent, fresh])?.evidence).toEqual([
       { item: "a", status: "done", evidence: "new" },
@@ -173,7 +173,7 @@ function registerPlanCheckerPart13(): void {
     expect(latestPlanCheck([])).toBeUndefined();
     const failed = rec(4, {
       slug: undefined,
-      step: "plancheck",
+      step: "techlead",
       outcome: outcome({
         status: "failed",
         summary: "no outcome after repair",
@@ -188,7 +188,7 @@ function registerPlanCheckerPart13(): void {
   it("scopes the latest reported check to the goal or one epic", () => {
     const goal = rec(1, {
       slug: undefined,
-      step: "plancheck",
+      step: "techlead",
       outcome: outcome({
         planCheck: {
           verdict: "progress",
@@ -199,7 +199,7 @@ function registerPlanCheckerPart13(): void {
     });
     const alpha = rec(2, {
       slug: undefined,
-      step: "plancheck",
+      step: "techlead",
       architect: "alpha",
       outcome: outcome({
         planCheck: {
@@ -213,7 +213,7 @@ function registerPlanCheckerPart13(): void {
     });
     const beta = rec(3, {
       slug: undefined,
-      step: "plancheck",
+      step: "techlead",
       architect: "beta",
       outcome: outcome({
         planCheck: {
@@ -237,7 +237,7 @@ function registerPlanCheckerPart13(): void {
   });
 }
 
-function registerPlanCheckerPart14(): void {
+function registerTechLeadPart14(): void {
   it("bounds follow-up slugs by plan bullets and exempts a dead dep", () => {
     const plan = [
       "# Plan",
@@ -269,7 +269,7 @@ function registerPlanCheckerPart14(): void {
   });
 }
 
-function registerPlanCheckerPart15(): void {
+function registerTechLeadPart15(): void {
   it("accepts a follow-up named by any active plan and rejects one named by none", () => {
     const goal =
       "# Goal\n\n## Architect register\n\n- epic `auth` | architect `subarchitect` | plan `epics/auth.md` | scope `src/auth/**` | opened i1 | active\n";
@@ -290,7 +290,7 @@ function registerPlanCheckerPart15(): void {
   });
 }
 
-/** The checker's first answer: one valid cancel and one slug missing from the plan. */
+/** The tech lead's first answer: one valid cancel and one slug missing from the plan. */
 function scriptOutsideFollowUpCheck(harness: FakeHarness): void {
   harness.script(
     (req, ctx) => {
@@ -309,7 +309,7 @@ function scriptOutsideFollowUpCheck(harness: FakeHarness): void {
       );
       return fakeTurnResult(req);
     },
-    { when: whenTurn({ step: PLAN_CHECK_STEP }) },
+    { when: whenTurn({ step: TECH_LEAD_STEP }) },
   );
 }
 
@@ -335,7 +335,7 @@ function scriptOutsideFollowUpRepair(
       );
       return fakeTurnResult(req);
     },
-    { when: whenTurn({ step: PLAN_CHECK_STEP }) },
+    { when: whenTurn({ step: TECH_LEAD_STEP }) },
   );
 }
 
@@ -361,7 +361,7 @@ function scriptLeaveFollowUpPm(
   );
 }
 
-function registerPlanCheckerPart16(): void {
+function registerTechLeadPart16(): void {
   it("repairs a follow-up outside the plan and briefs the PM with the rest", async () => {
     const { repo, goal } = setupFlowRepo({ aliases: ALIASES });
     try {
@@ -416,7 +416,7 @@ function registerPlanCheckerPart16(): void {
   });
 }
 
-function registerPlanCheckerPart17(): void {
+function registerTechLeadPart17(): void {
   it("does not spend plan-check rounds or pack status on recovery-sealed crashes", () => {
     const orphan = {
       reason: "unended",
@@ -426,7 +426,7 @@ function registerPlanCheckerPart17(): void {
     const crash = (seq: number) =>
       rec(seq, {
         slug: undefined,
-        step: PLAN_CHECK_STEP,
+        step: TECH_LEAD_STEP,
         ok: false,
         stop: { kind: "infra", cause: "crash" },
         orphan,
@@ -434,7 +434,7 @@ function registerPlanCheckerPart17(): void {
     const spent = (seq: number) => [
       rec(seq, {
         slug: undefined,
-        step: PLAN_CHECK_STEP,
+        step: TECH_LEAD_STEP,
         planCheckOrigin: "wave-end",
         outcome: outcome({
           planCheck: {
@@ -455,15 +455,15 @@ function registerPlanCheckerPart17(): void {
     ];
     const crashes = [crash(1), crash(2)];
     expect(planChecksSinceConsult(crashes)).toHaveLength(0);
-    expect(nextCheckerRound(crashes)).toBe(1);
+    expect(nextPlanCheckRound(crashes)).toBe(1);
     expect(consultGate({ plan: true, records: crashes, bound: 2 })).toBe(
       "check",
     );
-    const noOutcome = rec(3, { slug: undefined, step: PLAN_CHECK_STEP });
+    const noOutcome = rec(3, { slug: undefined, step: TECH_LEAD_STEP });
     expect(planChecksSinceConsult([...crashes, noOutcome])).toHaveLength(0);
     const genuine = [...crashes, ...spent(3)];
     expect(planChecksSinceConsult(genuine)).toHaveLength(1);
-    expect(nextCheckerRound(genuine)).toBe(2);
+    expect(nextPlanCheckRound(genuine)).toBe(2);
     expect(consultGate({ plan: true, records: genuine, bound: 1 })).toBe(
       "consult",
     );
@@ -489,12 +489,12 @@ function registerPlanCheckerPart17(): void {
   });
 }
 
-describe("plan checker", () => {
-  registerPlanCheckerPart11();
-  registerPlanCheckerPart12();
-  registerPlanCheckerPart13();
-  registerPlanCheckerPart14();
-  registerPlanCheckerPart15();
-  registerPlanCheckerPart16();
-  registerPlanCheckerPart17();
+describe("tech lead", () => {
+  registerTechLeadPart11();
+  registerTechLeadPart12();
+  registerTechLeadPart13();
+  registerTechLeadPart14();
+  registerTechLeadPart15();
+  registerTechLeadPart16();
+  registerTechLeadPart17();
 });

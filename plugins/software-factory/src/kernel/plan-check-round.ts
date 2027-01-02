@@ -1,4 +1,4 @@
-/** One checker round and, on progress, its follow-up PM turn. */
+/** One plan-check round and, on progress, its follow-up PM turn. */
 
 import { waitForOutageRetry } from "./outage-retry.js";
 import { runPlanCheck } from "./plan-check.js";
@@ -10,7 +10,7 @@ import { runPlanCheckPm } from "./pm/routes/plan-check.js";
 import type { KernelRuntime } from "./types.js";
 
 /**
- * One checker round and, on `progress`, its follow-up PM turn. The round is
+ * One plan-check round and, on `progress`, its follow-up PM turn. The round is
  * shared by the boundary gate and dispatch, so one `planCheckRounds` budget
  * covers both: a round is spent whether the PM continued a slug or left it
  * for the architect. An infra stop is carried in `infra` for the caller to

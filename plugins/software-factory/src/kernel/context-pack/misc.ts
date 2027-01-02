@@ -62,14 +62,14 @@ function refsById(
  * failing checks): the same concern raised every round is one line with a
  * count and its raisers. Legacy fyi entries and debt-kind concerns do not
  * travel here; the debt register owns debt. Disposed concerns never travel:
- * one answered by the checker, folded into an open task, closed by the PM,
+ * one answered by the tech lead, folded into an open task, closed by the PM,
  * mechanically closed by a merged owner or a green goal-head gate is
  * excluded. Legacy exits
  * (evidence-based ids, ingest ids, hold files) resolve to the same
  * identities. Without an audience, every record counts: the depth-1 pack's
  * single architect. The queue is not architect delivery: `funnelSections`
  * admits only explicit referrals from it; the rest stays pending for the
- * reviewer, PM or plan checker named by the funnel order.
+ * reviewer, PM or tech lead named by the funnel order.
  */
 export function partitionConcerns(
   records: readonly StepRecord[],
@@ -112,7 +112,7 @@ export function forwardedConcerns(
 
 /**
  * Every concern that still travels: no standing disposition, or a
- * follow-up/plan-checker/architect/duplicate disposition still open. Debt is
+ * follow-up/tech-lead/architect/duplicate disposition still open. Debt is
  * excluded; its register owns it. A closed hold retires the concern its name
  * carries. With an audience, only the concerns sent to that audience's
  * recipient travel.

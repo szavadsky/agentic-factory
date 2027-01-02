@@ -1,7 +1,7 @@
 /**
  * The boundary's consult gate: the expensive architect consult runs only when
  * dispatchable ready plan work cannot simply proceed. A forced consult reason,
- * a checker routing to the architect, a missing plan, no dispatchable ready
+ * a plan-check routing to the architect, a missing plan, no dispatchable ready
  * work, or remaining work blocked on the architect keeps the consult.
  * Pending work held by a steer or concern waits behind the dispatchable
  * ready queue, so ready work drains first. Otherwise the
@@ -200,11 +200,11 @@ export async function dagExhausted(context: ConsultContext): Promise<boolean> {
 
 /**
  * The gate's one decision over the boundary's prepared context and the
- * checker's routing signal.
+ * tech lead's routing signal.
  */
 export async function boundaryGate(
   context: ConsultContext,
-  opts: { checkerRouted: boolean },
+  opts: { techLeadRouted: boolean },
 ): Promise<GateDecision> {
   const { runtime, opts: boundaryOpts } = context;
   if (boundaryOpts.relaunch) return consult("relaunch");
@@ -212,8 +212,8 @@ export async function boundaryGate(
     return consult("drained epic escalation");
   if (context.steers.some((steer) => steer.urgent))
     return consult("urgent steer");
-  if (opts.checkerRouted)
-    return consult("the plan checker routed to the architect");
+  if (opts.techLeadRouted)
+    return consult("the tech lead routed to the architect");
   if (!(await runtime.store.plans.exists())) return consult("no plan exists");
   if (context.forArchitect.length > 0 || context.forEpicArchitect.size > 0)
     return consult("a pending steer awaits the architect");
@@ -227,8 +227,8 @@ export async function boundaryGate(
   const pending = open.filter(([, task]) => task.status === "pending");
   if (pending.length === 0) {
     // Eligibility is judged here: dispatchable ready work (guaranteed
-    // non-empty above) proceeds without a consult in every checker-budget
-    // state; checker-budget accounting never decides it. The next boundary
+    // non-empty above) proceeds without a consult in every plan-check budget
+    // state; plan-check budget accounting never decides it. The next boundary
     // consults genuinely once no dispatchable ready work remains.
     return skip(
       "dispatchable ready plan work remains with no pending work behind it; consult skipped, dispatch resumes",

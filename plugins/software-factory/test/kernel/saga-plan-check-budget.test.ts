@@ -9,7 +9,7 @@ import {
 } from "../../src/harness/fake/index.js";
 import { runBoundary } from "../../src/kernel/boundary.js";
 import { makeCause } from "../../src/kernel/cause.js";
-import { PLAN_CHECK_STEP } from "../../src/kernel/plan-check.js";
+import { TECH_LEAD_STEP } from "../../src/kernel/plan-check.js";
 import { postSteer } from "../../src/kernel/mailbox.js";
 import { task } from "./helpers.js";
 import {
@@ -55,27 +55,27 @@ function turnStep(req: Parameters<FakeTurnHandler>[0]): string {
   return fakeTurnIdentity(req).step ?? "";
 }
 
-/** The checker prompt's plan list names one epic's plan alone. */
+/** The tech lead prompt's plan list names one epic's plan alone. */
 function epicCheck(req: Parameters<FakeTurnHandler>[0], epic: string): boolean {
   const prompt = promptWithFolder(req);
   return (
-    turnStep(req) === PLAN_CHECK_STEP &&
+    turnStep(req) === TECH_LEAD_STEP &&
     prompt.includes(`epics/${epic}.md`) &&
     !prompt.includes(epic === "alpha" ? "epics/beta.md" : "epics/alpha.md")
   );
 }
 
-/** The goal checker reads every plan. */
+/** The goal tech lead reads every plan. */
 function goalCheck(req: Parameters<FakeTurnHandler>[0]): boolean {
   const prompt = promptWithFolder(req);
   return (
-    turnStep(req) === PLAN_CHECK_STEP &&
+    turnStep(req) === TECH_LEAD_STEP &&
     prompt.includes("epics/alpha.md") &&
     prompt.includes("epics/beta.md")
   );
 }
 
-/** One epic checker round that leaves a dead dep for the PM to escalate. */
+/** One epic plan-check round that leaves a dead dep for the PM to escalate. */
 function scriptAlphaEscalation(harness: FakeHarness): void {
   harness.script(
     (req, ctx) => {
@@ -149,7 +149,7 @@ function scriptSteerRoute(harness: FakeHarness): void {
   );
 }
 
-/** A clean epic checker: no follow-ups, so the boundary keeps going. */
+/** A clean epic tech lead: no follow-ups, so the boundary keeps going. */
 function scriptCleanCheck(harness: FakeHarness): void {
   harness.script(
     (req, ctx) => {
@@ -188,7 +188,7 @@ function scriptReports(harness: FakeHarness, iteration: number): void {
   }
 }
 
-/** Iteration 3's top turn ends the goal after the checker budget skipped alpha. */
+/** Iteration 3's top turn ends the goal after the plan-check budget skipped alpha. */
 function scriptTopDone(
   harness: FakeHarness,
   planPath: string,
@@ -223,7 +223,7 @@ interface BudgetSetup {
   runtime: Awaited<ReturnType<typeof makeRuntime>>;
 }
 
-/** A middle iteration where alpha's checker escalates past its own budget. */
+/** A middle iteration where alpha's tech lead escalates past its own budget. */
 async function setUpBudgetGoal(): Promise<BudgetSetup> {
   const { repo, goal, goalDir } = setupFlowRepo({
     process: PROCESS,
@@ -253,7 +253,7 @@ async function setUpBudgetGoal(): Promise<BudgetSetup> {
     },
   );
 
-  // Iteration 2: alpha's checker escalates through its PM and ends the
+  // Iteration 2: alpha's tech lead escalates through its PM and ends the
   // boundary before the top turn. The gate must still see that round.
   scriptAlphaEscalation(harness);
   scriptPlanCheckLeave(harness);
@@ -275,7 +275,7 @@ function expectBudgetRecords(
     records.filter(
       (record) =>
         record.iteration === iteration &&
-        record.step === PLAN_CHECK_STEP &&
+        record.step === TECH_LEAD_STEP &&
         record.actor === "agent",
     );
   expect(
@@ -317,9 +317,9 @@ function expectBudgetRecords(
   ).toHaveLength(1);
 }
 
-function registerCheckerBudget(): void {
+function registerPlanCheckBudget(): void {
   it.skipIf(process.platform === "win32")(
-    "stops an escalating epic checker at planCheckRounds and still runs the top",
+    "stops an escalating epic tech lead at planCheckRounds and still runs the top",
     async () => {
       const { repo, runtime } = await setUpBudgetGoal();
       try {
@@ -341,7 +341,7 @@ function registerCheckerBudget(): void {
               epic: "alpha",
               cause: makeCause(
                 "blocked",
-                "alpha checker budget spent; alpha.fix left for the architect",
+                "alpha plan-check budget spent; alpha.fix left for the architect",
               ),
             },
           ],
@@ -355,6 +355,6 @@ function registerCheckerBudget(): void {
   );
 }
 
-describe("saga checker budget at depth 2", () => {
-  registerCheckerBudget();
+describe("saga plan-check budget at depth 2", () => {
+  registerPlanCheckBudget();
 });

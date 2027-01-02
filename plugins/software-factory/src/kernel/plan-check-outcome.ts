@@ -11,7 +11,7 @@ import {
   isFollowUpReviewCheck,
 } from "./plan-check-predicates.js";
 import { planBullets } from "./plan-file.js";
-import { PLAN_CHECK_ROUTES_STEP, PLAN_CHECK_STEP } from "./steps.js";
+import { PLAN_CHECK_ROUTES_STEP, TECH_LEAD_STEP } from "./steps.js";
 import { normalizeSlug, type Outcome, type StepRecord } from "./types.js";
 
 export {
@@ -46,7 +46,7 @@ export function planSlugs(plan: string): Set<string> {
  */
 const MISSING_FOLLOW_UP_REVIEW_PREFIX = 'follow-up review missing entry for "';
 
-/** The reminder finding emitted when a checker report omits a waiting follow-up slug. */
+/** The reminder finding emitted when a tech lead report omits a waiting follow-up slug. */
 export function missingFollowUpReviewFinding(slug: string): string {
   return `${MISSING_FOLLOW_UP_REVIEW_PREFIX}${slug}"; add a followUpReviews entry with action keep, shrink, or drop and a reason`;
 }
@@ -153,7 +153,7 @@ export function completedPlanChecksSinceConsult(
     .filter(
       (record) =>
         record.actor === "agent" &&
-        record.step === PLAN_CHECK_STEP &&
+        record.step === TECH_LEAD_STEP &&
         record.architect === architect &&
         !isFollowUpReviewCheck(record) &&
         isCountedRecord(record) &&
@@ -181,7 +181,7 @@ function sentWorkBackAtWaveEnd(
       (record) =>
         record.seq > check.seq &&
         record.actor === "agent" &&
-        (record.step === PLAN_CHECK_STEP ||
+        (record.step === TECH_LEAD_STEP ||
           record.step === "architect" ||
           record.step === "subarchitect"),
     )
@@ -227,10 +227,10 @@ export function planChecksSinceConsult(
 }
 
 /**
- * Whether a boundary spends a checker round before the architect. The
- * checker runs before every consult with a plan, including when nothing is
+ * Whether a boundary spends a plan-check round before the architect. The
+ * tech lead runs before every consult with a plan, including when nothing is
  * open: its clean record is the architect's evidence that the plan still
- * holds. A waiting steer is no exception: the checker still runs before the
+ * holds. A waiting steer is no exception: the tech lead still runs before the
  * consult that answers it. The scope's own exhausted round bound and its
  * last completed `architect` verdict also skip the check: the consult is
  * their resolver.

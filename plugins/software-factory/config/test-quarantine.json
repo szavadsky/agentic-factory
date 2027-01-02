@@ -1056,7 +1056,7 @@
       "owner": "windows-compat"
     },
     {
-      "file": "test/kernel/saga-checker-budget.test.ts",
+      "file": "test/kernel/saga-plan-check-budget.test.ts",
       "reason": "every case is it.skipIf(process.platform === \"win32\") pending Windows compatibility; declared platform-only exclusion, never counted as executed",
       "owner": "windows-compat"
     },

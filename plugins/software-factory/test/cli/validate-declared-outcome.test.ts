@@ -19,7 +19,7 @@ function goal(root: string, record: string): string {
     ".records/demo/goal.yaml",
     `goalDir: ${path.join(root, "artifacts/demo")}\n`,
   );
-  writeFile(root, `.records/demo/${record}/started.yaml`, STARTED("plancheck"));
+  writeFile(root, `.records/demo/${record}/started.yaml`, STARTED("techlead"));
   return `.records/demo/${record}`;
 }
 
@@ -32,11 +32,11 @@ describe("factory validate: declared outcomePath", () => {
   it(
     "validates a declared infra.yaml at the record root as an outcome",
     withTmp(async (root) => {
-      const record = goal(root, "00012-i1-plancheck-r1");
+      const record = goal(root, "00012-i1-techlead-r1");
       writeFile(
         root,
         `${record}/started.yaml`,
-        `${STARTED("plancheck")}outcomePath: infra.yaml\n`,
+        `${STARTED("techlead")}outcomePath: infra.yaml\n`,
       );
       const rejected = await runValidate(
         writeFile(root, `${record}/infra.yaml`, RETIRED),
@@ -56,11 +56,11 @@ describe("factory validate: declared outcomePath", () => {
   it(
     "validates an undeclared notes/infra.yaml as infra config",
     withTmp(async (root) => {
-      const record = goal(root, "00012-i1-plancheck-r1");
+      const record = goal(root, "00012-i1-techlead-r1");
       writeFile(
         root,
         `${record}/started.yaml`,
-        `${STARTED("plancheck")}outcomePath: infra.yaml\n`,
+        `${STARTED("techlead")}outcomePath: infra.yaml\n`,
       );
       const infra = await runValidate(
         writeFile(root, `${record}/notes/infra.yaml`, "gates: []\n"),

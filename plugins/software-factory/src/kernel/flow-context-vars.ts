@@ -397,9 +397,7 @@ export function promptVars(
     ),
   );
   const shrinkNote = followUpShrinkNote(records, task.slug);
-  vars.resume_note = shrinkNote
-    ? `plan checker shrank scope: ${shrinkNote}`
-    : "";
+  vars.resume_note = shrinkNote ? `tech lead shrank scope: ${shrinkNote}` : "";
   defineLazyPromptVar(vars, "base_gates", () =>
     formatBaseGates(
       withUnrunGates(

@@ -1,5 +1,5 @@
 /**
- * The boundary's plan-checker pass: the goal's check plus, at hierarchy depth
+ * The boundary's tech-lead pass: the goal's check plus, at hierarchy depth
  * 2, one check per active epic bottom-to-top. Before a forced consult it runs
  * once status-only and never resumes dispatch; otherwise each round either
  * resumes dispatch through its follow-up PM, closes the boundary with its
@@ -23,14 +23,14 @@ import {
   isCompletedPlanCheck,
   isFollowUpReviewCheck,
 } from "./plan-check-outcome.js";
-import { PLAN_CHECK_ROUTES_STEP, PLAN_CHECK_STEP } from "./steps.js";
+import { PLAN_CHECK_ROUTES_STEP, TECH_LEAD_STEP } from "./steps.js";
 import type { StepRecord } from "./types.js";
 import { DEFAULT_HIERARCHY_DEPTH } from "./types.js";
 
-/** The checker pass's outcome: a closing result, or whether it routed to the architect. */
-interface CheckerPass {
+/** The plan-check pass's outcome: a closing result, or whether it routed to the architect. */
+interface PlanCheckPass {
   result?: BoundaryResult;
-  /** A checker round routed to the architect; the boundary gate must consult. */
+  /** A plan-check round routed to the architect; the boundary gate must consult. */
   consult: boolean;
 }
 
@@ -46,10 +46,10 @@ function isForcedConsult(context: ConsultContext): boolean {
 /** One status-only goal check: its report goes to the architect, no follow-up runs. */
 async function runStatusOnlyGoalCheck(context: ConsultContext) {
   const { runtime } = context;
-  const round = nextCheckerRound(context.records, undefined);
+  const round = nextPlanCheckRound(context.records, undefined);
   return runBoundaryTurn(
     runtime,
-    { iteration: context.iteration, step: PLAN_CHECK_STEP },
+    { iteration: context.iteration, step: TECH_LEAD_STEP },
     () =>
       runPlanCheck(runtime, {
         iteration: context.iteration,
@@ -60,14 +60,14 @@ async function runStatusOnlyGoalCheck(context: ConsultContext) {
   );
 }
 
-/** The result a closed checker round sends the iteration, or undefined to continue. */
+/** The result a closed plan-check round sends the iteration, or undefined to continue. */
 function checkedResult(
   context: ConsultContext,
   checked: Awaited<ReturnType<typeof runPlanCheckRound>>,
 ): ReturnType<typeof boundaryResult> | undefined {
   if (checked.infra) {
     return boundaryResult(context, "blocked", {
-      cause: `plan checker stopped on infrastructure: ${infraCause(checked.infra)}`,
+      cause: `tech lead stopped on infrastructure: ${infraCause(checked.infra)}`,
       stop: checked.infra,
     });
   }
@@ -80,8 +80,8 @@ function checkedResult(
   return undefined;
 }
 
-/** Whether a closed checker round routed a decision to the architect. */
-async function checkerRoundRouted(
+/** Whether a closed plan-check round routed a decision to the architect. */
+async function planCheckRoundRouted(
   context: ConsultContext,
   checked: Awaited<ReturnType<typeof runPlanCheckRound>>,
 ): Promise<boolean> {
@@ -105,11 +105,11 @@ async function checkerRoundRouted(
 }
 
 /**
- * The next checker round number for one scope: its closed rounds since its
+ * The next plan-check round number for one scope: its closed rounds since its
  * last consult, plus one (item 40). The count never resets on dispatch,
  * resume or a skipped consult; only that scope's own consult resets it.
  */
-export function nextCheckerRound(
+export function nextPlanCheckRound(
   records: readonly StepRecord[],
   architect?: string,
 ): number {
@@ -117,7 +117,7 @@ export function nextCheckerRound(
 }
 
 /**
- * Whether one closed checker round's report or routes sent work to the
+ * Whether one closed plan-check round's report or routes sent work to the
  * architect: a non-progress verdict, uncommitted follow-ups, a leave route, or
  * a PM ladder architect exit with baseline findings. A clean progress round
  * whose follow-ups were continued or cancelled is not a routing.
@@ -155,7 +155,7 @@ export function planCheckRouted(
 }
 
 /**
- * Whether any checker round in one scope since the last consult routed to the
+ * Whether any plan-check round in one scope since the last consult routed to the
  * architect. Routing stays sticky across the window: a later clean round does
  * not discard an earlier leave, exhaustion, architect verdict, or PM ladder
  * architect exit.
@@ -169,22 +169,22 @@ export function checksSinceConsultRouted(
   );
 }
 
-/** One checker turn in the goal's or one epic's scope. */
-async function runCheckerRound(
+/** One plan-check turn in the goal's or one epic's scope. */
+async function runScopePlanCheckRound(
   context: ConsultContext,
   architect: string | undefined,
 ) {
   const { runtime } = context;
   // `planCheckRounds` bounds the rounds one scope owns since its last
   // consult, wherever they ran (dispatch, resume, boundary).
-  const round = nextCheckerRound(context.records, architect);
-  const rules = runtime.configs.process.freshSessionWhen?.[PLAN_CHECK_STEP];
+  const round = nextPlanCheckRound(context.records, architect);
+  const rules = runtime.configs.process.freshSessionWhen?.[TECH_LEAD_STEP];
   const exhausted = rules?.some((rule) => rule.dagExhausted !== undefined)
     ? await dagExhausted(context)
     : undefined;
   return runBoundaryTurn(
     runtime,
-    { iteration: context.iteration, step: PLAN_CHECK_STEP },
+    { iteration: context.iteration, step: TECH_LEAD_STEP },
     () =>
       runPlanCheckRound(runtime, {
         iteration: context.iteration,
@@ -201,11 +201,11 @@ async function runCheckerRound(
 async function checkScope(
   context: ConsultContext,
   architect: string | undefined,
-): Promise<CheckerPass> {
-  const checked = await runCheckerRound(context, architect);
+): Promise<PlanCheckPass> {
+  const checked = await runScopePlanCheckRound(context, architect);
   const result = checkedResult(context, checked);
   if (result) return { result, consult: false };
-  return { consult: await checkerRoundRouted(context, checked) };
+  return { consult: await planCheckRoundRouted(context, checked) };
 }
 
 /**
@@ -217,14 +217,14 @@ async function checkScope(
 async function forcedCheck(
   context: ConsultContext,
   plan: boolean,
-): Promise<CheckerPass> {
+): Promise<PlanCheckPass> {
   const { runtime } = context;
   if (hasStopFile(runtime) || !plan) return { consult: false };
   const turn = await runStatusOnlyGoalCheck(context);
   if (turn.infra) {
     return {
       result: boundaryResult(context, "blocked", {
-        cause: `plan checker stopped on infrastructure: ${infraCause(turn.infra)}`,
+        cause: `tech lead stopped on infrastructure: ${infraCause(turn.infra)}`,
         stop: turn.infra,
       }),
       consult: false,
@@ -238,7 +238,7 @@ async function goalCheck(
   context: ConsultContext,
   gate: GateFn,
   routed: boolean,
-): Promise<CheckerPass> {
+): Promise<PlanCheckPass> {
   if (hasStopFile(context.runtime)) return { consult: routed };
   if (gate() !== "check") {
     return {
@@ -256,17 +256,17 @@ async function goalCheck(
 }
 
 /**
- * The plan checker runs before the architect; a follow-up or checker result
- * resumes dispatch, a checker routing to the architect feeds the gate, and a
+ * The tech lead runs before the architect; a follow-up or plan-check result
+ * resumes dispatch, a plan-check routing to the architect feeds the gate, and a
  * clean round leaves the gate to decide. Before a forced consult it runs once
  * status-only at goal scope and the consult always proceeds. Depth 2 checks
  * bottom-to-top: every active epic's plan and tasks, then the goal over every
  * plan. Each epic check records that epic as its architect, so a later consult
  * still recognizes the goal's own check.
  */
-export async function runChecker(
+export async function runBoundaryPlanCheck(
   context: ConsultContext,
-): Promise<CheckerPass> {
+): Promise<PlanCheckPass> {
   const { runtime } = context;
   const plan = await runtime.store.plans.exists();
   // Each scope owns its `planCheckRounds` budget: an epic that spent its
@@ -288,7 +288,7 @@ export async function runChecker(
     state: context.state,
     records: context.records,
   });
-  for (const row of passPlan.checkerEpics) {
+  for (const row of passPlan.planCheckEpics) {
     if (hasStopFile(runtime)) return { consult: routed };
     if (gate(row.epic) !== "check") {
       routed = routed || checksSinceConsultRouted(context.records, row.epic);

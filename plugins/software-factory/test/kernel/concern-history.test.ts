@@ -12,8 +12,8 @@ import {
 } from "../../src/kernel/concern-history.js";
 import { contextPackRelPath } from "../../src/kernel/context-pack.js";
 import { readHolds } from "../../src/kernel/mailbox.js";
-import { PLAN_CHECK_STEP } from "../../src/kernel/plan-check.js";
-import { checkerConcernBatch } from "../../src/kernel/plan-check-concerns.js";
+import { TECH_LEAD_STEP } from "../../src/kernel/plan-check.js";
+import { techLeadConcernBatch } from "../../src/kernel/plan-check-concerns.js";
 import { createFolderStore } from "../../src/kernel/store.js";
 import { scriptBoundaryFollowThrough } from "./boundary-helpers.js";
 import { rec, task } from "./helpers.js";
@@ -90,7 +90,7 @@ describe("concern decision history", () => {
       {
         iteration: 1,
         slug: undefined,
-        step: PLAN_CHECK_STEP,
+        step: TECH_LEAD_STEP,
         round: 1,
         actor: "agent",
       },
@@ -205,7 +205,7 @@ describe("concern decision history", () => {
     });
     const dismissedBeforePlan = rec(2, {
       slug: undefined,
-      step: PLAN_CHECK_STEP,
+      step: TECH_LEAD_STEP,
       outcome: outcome({
         summary: "checked",
         planCheck: {
@@ -218,7 +218,7 @@ describe("concern decision history", () => {
     });
     const dismissedAfterPlan = rec(3, {
       slug: undefined,
-      step: PLAN_CHECK_STEP,
+      step: TECH_LEAD_STEP,
       outcome: outcome({
         summary: "checked",
         planCheck: {
@@ -236,7 +236,7 @@ describe("concern decision history", () => {
       {
         id,
         decision: "dismissed",
-        decider: "plan checker",
+        decider: "tech lead",
         reason: "not reachable",
       },
     ]);
@@ -265,7 +265,7 @@ describe("concern decision history", () => {
   });
 });
 
-describe("concern history pack and checker debt batch", () => {
+describe("concern history pack and tech lead debt batch", () => {
   it("writes the folder and carries its line in the boundary pack", async () => {
     const { repo, goal } = setupFlowRepo();
     try {
@@ -316,7 +316,7 @@ describe("concern history pack and checker debt batch", () => {
         {
           iteration: 1,
           slug: undefined,
-          step: PLAN_CHECK_STEP,
+          step: TECH_LEAD_STEP,
           round: 1,
           actor: "agent",
         },
@@ -363,7 +363,7 @@ describe("concern history pack and checker debt batch", () => {
       );
       expect(concerns).toContain(riskId);
       expect(concerns).toContain("decision: dismissed");
-      expect(concerns).toContain("decided by: plan checker");
+      expect(concerns).toContain("decided by: tech lead");
       expect(concerns).toContain("not reachable from the goal");
       const remarkables = fs.readFileSync(
         path.join(history, "remarkables.md"),
@@ -375,7 +375,7 @@ describe("concern history pack and checker debt batch", () => {
     }
   });
 
-  it("leaves a PM-closed debt out of the checker batch and shows a reopened debt's earlier close", () => {
+  it("leaves a PM-closed debt out of the tech lead batch and shows a reopened debt's earlier close", () => {
     const debt = {
       kind: "debt" as const,
       text: "the shim hides the retry clock",
@@ -397,7 +397,7 @@ describe("concern history pack and checker debt batch", () => {
       closed: "the shim is gone",
       closedAt: new Date(1500).toISOString(),
     };
-    expect(checkerConcernBatch([raisedDebt], [], [held]).debts).toEqual([]);
+    expect(techLeadConcernBatch([raisedDebt], [], [held]).debts).toEqual([]);
     const laterRaise = rec(3, {
       slug: "beta",
       step: "implement",
@@ -409,7 +409,7 @@ describe("concern history pack and checker debt batch", () => {
         concerns: [{ ...debt, evidence: "src/shim.ts:40" }],
       }),
     });
-    const reopened = checkerConcernBatch([raisedDebt, laterRaise], [], [held]);
+    const reopened = techLeadConcernBatch([raisedDebt, laterRaise], [], [held]);
     expect(reopened.debts).toMatchObject([
       { text: debt.text, earlier: "dismissed: the shim is gone" },
     ]);

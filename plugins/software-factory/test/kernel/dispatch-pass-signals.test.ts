@@ -103,14 +103,14 @@ function registerDispatchPassSignalsPart1(): void {
     });
   });
 
-  it("counts only implement, QA and review turns: checks, merge, finish, plancheck and boundary work do not count", async () => {
+  it("counts only implement, QA and review turns: checks, merge, finish, techlead and boundary work do not count", async () => {
     await runDispatchScenario({
       repo: { limits: { planCheckRounds: 1 } },
       tasks: [
         task("alpha", { scope: ["alpha.txt"] }),
         task("probe", { kind: "spike", flow: "spike", scope: ["probe.txt"] }),
         // A pending task behind a missing dep keeps open work at exhaustion, so
-        // the checker has something to judge.
+        // the tech lead has something to judge.
         task("beta", { deps: ["ghost"], scope: ["beta.txt"] }),
       ],
       script: (harness) => scriptWork(harness),
@@ -121,11 +121,11 @@ function registerDispatchPassSignalsPart1(): void {
           records.some(
             (r) => r.step === step && (slug === undefined || r.slug === slug),
           );
-        // Script steps ran for both flows, and the plan checker took a turn.
+        // Script steps ran for both flows, and the tech lead took a turn.
         expect(ran("checks", "alpha")).toBe(true);
         expect(ran("merge", "alpha")).toBe(true);
         expect(ran("finish", "probe")).toBe(true);
-        expect(stepsCalled(harness, "plancheck")).toBe(1);
+        expect(stepsCalled(harness, "techlead")).toBe(1);
         // alpha ran implement, QA and review; the spike ran implement and review.
         expect(
           records.filter(
@@ -152,7 +152,7 @@ function registerDispatchPassSignalsPart1(): void {
 }
 
 function registerDispatchPassSignalsPart2(): void {
-  it("spends no checker turn when every task landed", async () => {
+  it("spends no tech lead turn when every task landed", async () => {
     await runDispatchScenario({
       repo: { limits: { planCheckRounds: 2 } },
       tasks: [task("alpha", { scope: ["alpha.txt"] })],
@@ -160,7 +160,7 @@ function registerDispatchPassSignalsPart2(): void {
       prime: (runtime) => writePlan(runtime, PLAN),
       assert: ({ dispatch, harness }) => {
         expect(dispatch.reason).toBe("boundary");
-        expect(stepsCalled(harness, "plancheck")).toBe(0);
+        expect(stepsCalled(harness, "techlead")).toBe(0);
         expect(dispatch.planCheck).toBeUndefined();
       },
     });
@@ -227,10 +227,10 @@ function registerDispatchPassSignalsPart4(): void {
 }
 
 function registerDispatchPassSignalsPart5(): void {
-  it("carries the iteration's latest plancheck verdict once the rounds are exhausted", async () => {
+  it("carries the iteration's latest techlead verdict once the rounds are exhausted", async () => {
     await runDispatchScenario({
       repo: { limits: { planCheckRounds: 2 } },
-      // Open work: without it the checker is not called and there is no
+      // Open work: without it the tech lead is not called and there is no
       // verdict to carry.
       tasks: [task("beta", { deps: ["ghost"], scope: ["beta.txt"] })],
       script: () => {},
@@ -241,10 +241,10 @@ function registerDispatchPassSignalsPart5(): void {
         await runtime.store.appendRecord(
           {
             iteration: 1,
-            step: "plancheck",
+            step: "techlead",
             round: 1,
             actor: "agent",
-            alias: "plan-checker",
+            alias: "tech-lead",
             model: { id: "fake" },
           },
           {
@@ -259,10 +259,10 @@ function registerDispatchPassSignalsPart5(): void {
           await runtime.store.appendRecord(
             {
               iteration: 1,
-              step: "plancheck",
+              step: "techlead",
               round,
               actor: "agent",
-              alias: "plan-checker",
+              alias: "tech-lead",
               model: { id: "fake" },
               planCheckOrigin: "wave-end",
             },
@@ -295,9 +295,9 @@ function registerDispatchPassSignalsPart5(): void {
           );
         }
       },
-      // No further checker turn ran; the newest record, not the older one, wins.
+      // No further tech lead turn ran; the newest record, not the older one, wins.
       assert: ({ dispatch, harness }) => {
-        expect(stepsCalled(harness, "plancheck")).toBe(0);
+        expect(stepsCalled(harness, "techlead")).toBe(0);
         expect(dispatch.planCheck).toBe("progress");
       },
     });

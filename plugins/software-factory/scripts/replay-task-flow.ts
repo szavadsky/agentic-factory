@@ -6,7 +6,7 @@ import {
   terminalFactFromRecords,
 } from "../src/kernel/derive-task-facts.js";
 import { DEV_PIPELINE_STEP } from "../src/kernel/dev-cicd-types.js";
-import { PLAN_CHECK_STEP } from "../src/kernel/steps.js";
+import { TECH_LEAD_STEP } from "../src/kernel/steps.js";
 import type {
   FlowDefinition,
   StepRecord,
@@ -60,7 +60,7 @@ function replayTask(
     terminalFactFromRecords(owned, task.slug, task.kind),
   );
   for (const record of owned)
-    if (record.step !== PLAN_CHECK_STEP)
+    if (record.step !== TECH_LEAD_STEP)
       state = advance(flow, state, decode(definition, record));
   state = project(
     flow,
@@ -69,7 +69,7 @@ function replayTask(
   );
   // A revision bump keeps the branch and its work: read the whole history.
   const started = records.some(
-    (r) => r.actor === "agent" && r.step !== PLAN_CHECK_STEP,
+    (r) => r.actor === "agent" && r.step !== TECH_LEAD_STEP,
   );
   return { state, result: reduction(state, started) };
 }

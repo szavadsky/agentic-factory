@@ -135,7 +135,7 @@ function dispositionKeepsAuthorConcern(
   if (
     disposition.kind === "addressed" ||
     disposition.kind === "dismissed" ||
-    disposition.kind === "plan-checker" ||
+    disposition.kind === "tech-lead" ||
     disposition.kind === "architect"
   )
     return false;

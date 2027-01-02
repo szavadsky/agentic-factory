@@ -38,7 +38,7 @@ export interface ForwardedConcern {
   kind: string;
   text: string;
   evidence?: string;
-  /** The decision reason an `architect` disposition carries (an explicit checker escalation's reason), so the delivered entry shows why it was sent up. */
+  /** The decision reason an `architect` disposition carries (an explicit tech lead escalation's reason), so the delivered entry shows why it was sent up. */
   reason?: string;
   /** The decision new evidence reopened, for whoever judges the concern again. */
   earlier?: string;
@@ -70,7 +70,7 @@ export interface PlanCheckPack {
   /** Goal-relative record directory of the check turn; the evidence body stays there. */
   record?: string;
   evidence: PlanCheckEvidence[];
-  /** Why the checker could not run; absent when it reported normally. */
+  /** Why the tech lead could not run; absent when it reported normally. */
   reason?: string;
 }
 
@@ -79,7 +79,7 @@ interface EpicPlanCheckPack {
   epic: string;
   /** The drain cause, formatted as the record renders it. */
   cause: string;
-  /** The epic's latest report; absent when the checker never ran. */
+  /** The epic's latest report; absent when the tech lead never ran. */
   check?: PlanCheckPack;
 }
 
@@ -272,7 +272,7 @@ export interface ContextPackInput {
   repoConfigPath?: string;
   /** Records with started.yaml but no end.yaml, as paths the architect can drill into. */
   openRecords?: string[];
-  /** The goal's latest plan-check report; absent when the goal checker never ran. */
+  /** The goal's latest plan-check report; absent when the goal tech lead never ran. */
   planCheck?: PlanCheckPack;
   /** Each drained epic with its cause and latest plan-check report; absent when none drained. */
   epicPlanChecks?: EpicPlanCheckPack[];

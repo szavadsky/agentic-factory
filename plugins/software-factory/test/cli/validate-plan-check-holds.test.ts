@@ -11,7 +11,7 @@ const CONCERN = {
 } as const;
 const ID = recordedConcernId(CONCERN);
 const PRIOR = "00001-i1-alpha-implement-r1";
-const CURRENT = "00002-i1-alpha-plancheck-r1";
+const CURRENT = "00002-i1-alpha-techlead-r1";
 
 const OUTCOME: Outcome = {
   status: "done",
@@ -26,7 +26,7 @@ const OUTCOME: Outcome = {
   },
 };
 
-/** A goal beside a prior record raising CONCERN and a current checker record. */
+/** A goal beside a prior record raising CONCERN and a current tech lead record. */
 function goal(root: string): string {
   const goalDir = `${root}/goal`;
   writeFile(
@@ -61,7 +61,7 @@ function goal(root: string): string {
   writeFile(
     root,
     `goal/records/${CURRENT}/started.yaml`,
-    "seq: 2\niteration: 1\nslug: alpha\nstep: plancheck\nround: 1\n",
+    "seq: 2\niteration: 1\nslug: alpha\nstep: techlead\nround: 1\n",
   );
   return goalDir;
 }

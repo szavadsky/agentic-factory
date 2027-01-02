@@ -40,7 +40,7 @@ const STRICT_ROLE_NAMES = [
   "qa",
   "architect",
   "pm",
-  "plan-checker",
+  "tech-lead",
   "plan-review",
   "general",
 ] as const;
@@ -95,8 +95,8 @@ const STRICT_ROLE_TURNS: Record<StrictRole, StrictRoleTurn> = {
     isTaskStep: false,
     unoffered: { status: "upscope" },
   },
-  "plan-checker": {
-    prompt: "plan-checker",
+  "tech-lead": {
+    prompt: "tech-lead",
     expectation: "any",
     isTaskStep: false,
     unoffered: { status: "upscope" },
@@ -185,7 +185,7 @@ describe("per-role outcome schemas", () => {
         "gateAdjudications",
       ],
       ["pm", "planCheck:\n  verdict: progress", "planCheck"],
-      ["plan-checker", "steerRoutes: []", "steerRoutes"],
+      ["tech-lead", "steerRoutes: []", "steerRoutes"],
       ["plan-review", "planCheck:\n  verdict: progress", "planCheck"],
     ] as const) {
       const text = `${outcomeHeader(role)}\nsummary: ok\n${body}\n`;

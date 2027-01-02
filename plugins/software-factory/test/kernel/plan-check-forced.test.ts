@@ -10,7 +10,7 @@ import { runBoundary } from "../../src/kernel/boundary.js";
 import { contextPackRelPath } from "../../src/kernel/context-pack.js";
 import type { DrainedEpic } from "../../src/kernel/dispatch-types.js";
 import { postSteer } from "../../src/kernel/mailbox.js";
-import { PLAN_CHECK_STEP } from "../../src/kernel/plan-check.js";
+import { TECH_LEAD_STEP } from "../../src/kernel/plan-check.js";
 import { scriptMeta } from "../../src/kernel/record.js";
 import { renderTaskFile } from "../../src/kernel/tasks.js";
 import { cause, task } from "./helpers.js";
@@ -29,16 +29,16 @@ const ALIASES = {
   implementer: { harness: "fake", model: "fake-impl" },
   reviewer: { harness: "fake", model: "fake-review" },
   steward: { harness: "fake", model: "fake-steward" },
-  "plan-checker": { harness: "fake", model: "fake-check" },
+  "tech-lead": { harness: "fake", model: "fake-check" },
   intent: { harness: "fake", model: "fake-intent" },
   "plan-reviewer": { harness: "fake", model: "fake-plan-review" },
   "pack-preparer": { harness: "fake", model: "fake-pack-prep" },
 };
 
 /**
- * A forced consult with a checker that wants progress: the checker runs once
+ * A forced consult with a tech lead that wants progress: the tech lead runs once
  * status-only, dispatches no follow-up, and the architect still consults. The
- * checker's status reaches the architect through the pack.
+ * tech lead's status reaches the architect through the pack.
  */
 async function expectForcedStatusOnly(opts: {
   urgent: boolean;
@@ -85,7 +85,7 @@ async function expectForcedStatusOnly(opts: {
         );
         return fakeTurnResult(req);
       },
-      { when: whenTurn({ step: PLAN_CHECK_STEP }) },
+      { when: whenTurn({ step: TECH_LEAD_STEP }) },
     );
     harness.script(
       (req, ctx) => {
@@ -138,7 +138,7 @@ async function expectForcedStatusOnly(opts: {
     expect(boundary.decision).toBe("done");
     expect(
       harness.calls.filter(
-        (call) => fakeTurnIdentity(call).step === PLAN_CHECK_STEP,
+        (call) => fakeTurnIdentity(call).step === TECH_LEAD_STEP,
       ),
     ).toHaveLength(1);
     expect(
@@ -168,16 +168,16 @@ async function expectForcedStatusOnly(opts: {
   }
 }
 
-describe("plan checker forced consult", () => {
-  it("urgent steer runs the checker once status-only before the consult", async () => {
+describe("tech lead forced consult", () => {
+  it("urgent steer runs the tech lead once status-only before the consult", async () => {
     await expectForcedStatusOnly({ urgent: true, relaunch: false });
   });
 
-  it("relaunch runs the checker once status-only before the consult", async () => {
+  it("relaunch runs the tech lead once status-only before the consult", async () => {
     await expectForcedStatusOnly({ urgent: false, relaunch: true });
   });
 
-  it("drained escalation runs the checker once status-only before the consult", async () => {
+  it("drained escalation runs the tech lead once status-only before the consult", async () => {
     await expectForcedStatusOnly({
       urgent: false,
       relaunch: false,

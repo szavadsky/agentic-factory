@@ -402,7 +402,7 @@ describe("author concern handoff", () => {
       }),
       rec(2, {
         slug: undefined,
-        step: "plancheck",
+        step: "techlead",
         outcome: outcome({
           summary: "resolved and handed off",
           planCheck: {

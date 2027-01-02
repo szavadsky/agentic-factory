@@ -20,7 +20,7 @@ import { runDispatch } from "../../src/kernel/dispatch.js";
 import { admitAction } from "../../src/kernel/dispatch-admit.js";
 import { activeHolds } from "../../src/kernel/dispatch-holds.js";
 import { type Hold, holdsDir } from "../../src/kernel/mailbox.js";
-import { PLAN_CHECK_STEP } from "../../src/kernel/plan-check.js";
+import { TECH_LEAD_STEP } from "../../src/kernel/plan-check.js";
 import { concernHoldProblem } from "../../src/kernel/pm/holds.js";
 import type {
   KernelRuntime,
@@ -65,7 +65,7 @@ function escalationRecord(gating: boolean, text: string): StepRecord {
 function resolveRecord(seq: number, id: string): StepRecord {
   return rec(seq, {
     actor: "script",
-    step: PLAN_CHECK_STEP,
+    step: TECH_LEAD_STEP,
     outcome: outcome({
       summary: "resolved concern",
       planCheck: {

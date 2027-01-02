@@ -166,7 +166,7 @@ describe("factory prompts records paths", () => {
   });
 
   it("keeps the dry-run's records outside the artifact tree", async () => {
-    write(".factory/process.yaml", "recordsGrant: [digest, plancheck]\n");
+    write(".factory/process.yaml", "recordsGrant: [digest, techlead]\n");
     const result = await runPrompts(["--dry-run", "--repo", root]);
 
     expect(result.code).toBe(0);
@@ -180,7 +180,7 @@ describe("factory prompts records paths", () => {
     expect(records.startsWith(`${root}/.factory/artifacts/`)).toBe(false);
 
     const gate = path.join(records, "dry-run-checks");
-    expect(render(result.out, "plan-checker")).toContain(gate);
+    expect(render(result.out, "tech-lead")).toContain(gate);
   });
 
   it("renders a records-granted step against the records root", async () => {

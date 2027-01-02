@@ -10,7 +10,7 @@ import { PACK_SECTIONS } from "../../src/kernel/context-pack.js";
 import { INFRA_FILE } from "../../src/kernel/infra.js";
 import { CODE_MAP_FILE } from "../../src/kernel/ingestion.js";
 import { PACK_PREP_STEP } from "../../src/kernel/pack-prep.js";
-import { PLAN_CHECK_STEP } from "../../src/kernel/plan-check.js";
+import { TECH_LEAD_STEP } from "../../src/kernel/plan-check.js";
 import { PLAN_REVIEW_STEP } from "../../src/kernel/plan-review.js";
 import { STOPPED_TASK_SETTLER_STEP } from "../../src/kernel/pending-signal.js";
 import { goalDirOfOutcome } from "./helpers.js";
@@ -22,7 +22,7 @@ const EMPTY = {
   forward: [],
 };
 const BACKGROUND_STEPS = new Set([
-  PLAN_CHECK_STEP,
+  TECH_LEAD_STEP,
   PLAN_REVIEW_STEP,
   PACK_PREP_STEP,
   "codereview",
@@ -134,7 +134,7 @@ function background(
  * consume another step's scripted turn.
  */
 export function scriptKernelRoleFallbacks(harness: FakeHarness): void {
-  background(harness, PLAN_CHECK_STEP, planCheckFallback);
+  background(harness, TECH_LEAD_STEP, planCheckFallback);
   background(harness, PLAN_REVIEW_STEP, planReviewFallback);
   background(harness, PACK_PREP_STEP, packPrepFallback);
   background(harness, "codereview", specialistFallback);

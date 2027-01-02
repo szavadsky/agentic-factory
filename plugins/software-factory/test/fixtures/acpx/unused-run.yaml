@@ -8,7 +8,7 @@ aliases:
   reviewer: { harness: worker, model: model-a }
   qa: { harness: worker, model: model-a }
   steward: { harness: worker, model: model-a }
-  plan-checker: { harness: worker, model: model-a }
+  tech-lead: { harness: worker, model: model-a }
   intent: { harness: worker, model: model-a }
   plan-reviewer: { harness: worker, model: model-a }
   pack-preparer: { harness: worker, model: model-a }

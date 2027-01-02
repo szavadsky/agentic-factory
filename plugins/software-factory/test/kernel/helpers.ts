@@ -93,9 +93,9 @@ export const TEST_BOUNDARY: Record<BoundaryStep, TurnSpec> = {
     alias: "pack-preparer",
     deliverable: "pack section list",
   },
-  plancheck: {
-    prompt: "plan-checker",
-    alias: "plan-checker",
+  techlead: {
+    prompt: "tech-lead",
+    alias: "tech-lead",
     deliverable: "plan verdict",
   },
   pm: { prompt: "pm", alias: "pm", deliverable: "task files" },

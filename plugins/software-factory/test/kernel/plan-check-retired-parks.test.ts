@@ -3,7 +3,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { fakeTurnIdentity } from "../../src/harness/fake/index.js";
 import { derive } from "../../src/kernel/derive.js";
-import { openWork, PLAN_CHECK_STEP } from "../../src/kernel/plan-check.js";
+import { openWork, TECH_LEAD_STEP } from "../../src/kernel/plan-check.js";
 import { scriptMeta } from "../../src/kernel/record.js";
 import { cause, script, task } from "./helpers.js";
 import { runDispatchScenario } from "./scenario-helpers.js";
@@ -14,7 +14,7 @@ const ALIASES = {
   implementer: { harness: "fake", model: "fake-impl" },
   reviewer: { harness: "fake", model: "fake-review" },
   steward: { harness: "fake", model: "fake-steward" },
-  "plan-checker": { harness: "fake", model: "fake-check" },
+  "tech-lead": { harness: "fake", model: "fake-check" },
   intent: { harness: "fake", model: "fake-intent" },
   "plan-reviewer": { harness: "fake", model: "fake-plan-review" },
   "pack-preparer": { harness: "fake", model: "fake-pack-prep" },
@@ -66,7 +66,7 @@ describe("plan-check openWork with retired parks", () => {
     ]);
   });
 
-  it("does not draw the plan checker at wave end when only a retired park remains", async () => {
+  it("does not draw the tech lead at wave end when only a retired park remains", async () => {
     await runDispatchScenario({
       repo: { aliases: ALIASES },
       tasks: [
@@ -92,7 +92,7 @@ describe("plan-check openWork with retired parks", () => {
       assert: ({ dispatch, harness }) => {
         expect(dispatch.reason).toBe("boundary");
         const checks = harness.calls.filter(
-          (call) => fakeTurnIdentity(call).step === PLAN_CHECK_STEP,
+          (call) => fakeTurnIdentity(call).step === TECH_LEAD_STEP,
         );
         expect(checks).toHaveLength(0);
       },

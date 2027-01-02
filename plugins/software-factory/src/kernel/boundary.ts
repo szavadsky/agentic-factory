@@ -1,5 +1,5 @@
 /**
- * One architect consult: the plan checker, digest, steer partition, pack, the
+ * One architect consult: the tech lead, digest, steer partition, pack, the
  * architect turn, its ownership/steer/decision checks, the epic consults, the
  * plan review and the PM turn. The phases live in `boundary-stage.ts`,
  * `boundary-architect.ts` and `boundary-tail.ts`; this module is the ordered
@@ -8,12 +8,12 @@
 export type { BoundaryOptions, BoundaryResult } from "./boundary-types.js";
 
 import { architectureFlowFor, runArchitectureFlow } from "./architect-flow.js";
-import { runChecker } from "./boundary-checker.js";
+import { runBoundaryPlanCheck } from "./boundary-plan-check.js";
 import { boundaryGate } from "./boundary-gate.js";
 import {
   partitionSteers,
   prepareBoundary,
-  refreshAfterChecker,
+  refreshAfterPlanCheck,
   routeUnroutedSteers,
   writeDigest,
   writePack,
@@ -26,7 +26,7 @@ import type { KernelRuntime } from "./types.js";
 
 /**
  * Called at every iteration start, never mid-iteration. A boundary with open
- * work runs the plan checker first; its result or the gate below lets the
+ * work runs the tech lead first; its result or the gate below lets the
  * iteration resume dispatch without an architect consult, so a consult is not
  * unconditional.
  */
@@ -43,10 +43,10 @@ export async function runBoundary(
       stop,
     });
   if (hasStopFile(runtime)) return stopResult();
-  const checker = await runChecker(context);
-  if (checker?.result) return checker.result;
+  const planCheck = await runBoundaryPlanCheck(context);
+  if (planCheck?.result) return planCheck.result;
   if (hasStopFile(runtime)) return stopResult();
-  await refreshAfterChecker(context);
+  await refreshAfterPlanCheck(context);
   await writeDigest(context);
   if (hasStopFile(runtime)) return stopResult();
   await routeUnroutedSteers(context);
@@ -54,7 +54,7 @@ export async function runBoundary(
   await partitionSteers(context);
   if (context.infraStop) return infraResult(context.infraStop);
   const gate = await boundaryGate(context, {
-    checkerRouted: checker?.consult ?? false,
+    techLeadRouted: planCheck?.consult ?? false,
   });
   if (!gate.consult)
     return boundaryResult(context, "continue", { cause: gate.cause });

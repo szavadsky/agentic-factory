@@ -9,7 +9,7 @@ import {
 import { runBoundary } from "../../src/kernel/boundary.js";
 import { derive } from "../../src/kernel/derive.js";
 import { runDispatch } from "../../src/kernel/dispatch.js";
-import { PLAN_CHECK_STEP, runPlanCheck } from "../../src/kernel/plan-check.js";
+import { TECH_LEAD_STEP, runPlanCheck } from "../../src/kernel/plan-check.js";
 import { scriptMeta } from "../../src/kernel/record.js";
 import { renderTaskFile } from "../../src/kernel/tasks.js";
 import { cause, task } from "./helpers.js";
@@ -30,7 +30,7 @@ const ALIASES = {
   implementer: { harness: "fake", model: "fake-impl" },
   reviewer: { harness: "fake", model: "fake-review" },
   steward: { harness: "fake", model: "fake-steward" },
-  "plan-checker": { harness: "fake", model: "fake-check" },
+  "tech-lead": { harness: "fake", model: "fake-check" },
   intent: { harness: "fake", model: "fake-intent" },
   "plan-reviewer": { harness: "fake", model: "fake-plan-review" },
   "pack-preparer": { harness: "fake", model: "fake-pack-prep" },
@@ -73,7 +73,7 @@ async function checksBeforeArchitectAtBoundaryPart1(
       );
       return fakeTurnResult(req);
     },
-    { when: whenTurn({ step: PLAN_CHECK_STEP }) },
+    { when: whenTurn({ step: TECH_LEAD_STEP }) },
   );
 
   return { harness, runtime };
@@ -113,7 +113,7 @@ async function checksBeforeArchitectAtBoundaryPart2(
   );
 
   scriptStallLeave(harness, ["beta"]);
-  // Boundary 1: the checker runs first; its progress resumes dispatch
+  // Boundary 1: the tech lead runs first; its progress resumes dispatch
   // through the PM without an architect turn.
   const first = await runBoundary(runtime, {
     relaunch: false,
@@ -193,15 +193,15 @@ async function checksBeforeArchitectAtBoundaryPart4(
   expect(
     harness.calls.filter((call) => fakeTurnIdentity(call).step === "architect"),
   ).toHaveLength(1);
-  // Two checker turns: the boundary's and the wave-end's.
+  // Two tech lead turns: the boundary's and the wave-end's.
   expect(
     harness.calls.filter(
-      (call) => fakeTurnIdentity(call).step === PLAN_CHECK_STEP,
+      (call) => fakeTurnIdentity(call).step === TECH_LEAD_STEP,
     ),
   ).toHaveLength(2);
 }
 
-async function handsCheckerLastGateRecordNoGatePart1(
+async function handsTechLeadLastGateRecordNoGatePart1(
   repo: ReturnType<typeof setupFlowRepo>["repo"],
   goal: string,
 ) {
@@ -245,19 +245,19 @@ async function handsCheckerLastGateRecordNoGatePart1(
       );
       return fakeTurnResult(req);
     },
-    { when: whenTurn({ step: PLAN_CHECK_STEP }) },
+    { when: whenTurn({ step: TECH_LEAD_STEP }) },
   );
 
   return { runtime, state, last, probe };
 }
 
-async function handsCheckerLastGateRecordNoGatePart2(
-  scope: Awaited<ReturnType<typeof handsCheckerLastGateRecordNoGatePart1>>,
+async function handsTechLeadLastGateRecordNoGatePart2(
+  scope: Awaited<ReturnType<typeof handsTechLeadLastGateRecordNoGatePart1>>,
 ) {
   const { runtime, state, probe, last } = scope;
   await runPlanCheck(runtime, { iteration: 1, round: 1, state });
 
-  // The checker is outside recordsGrant: it is pointed at a folder copy.
+  // The tech lead is outside recordsGrant: it is pointed at a folder copy.
   expect(probe.prompt).toContain(
     path.join("records", "00002-i1-alpha-merge-checks-r1", "end.yaml"),
   );
@@ -266,7 +266,7 @@ async function handsCheckerLastGateRecordNoGatePart2(
   expect(probe.prompt).not.toContain("test -f README.md");
 }
 
-function registerPlanCheckerPart17(): void {
+function registerTechLeadPart17(): void {
   it("checks before the architect at a boundary, resumes dispatch on progress, and consults on an architect verdict", async () => {
     const { repo, goal } = setupFlowRepo({
       aliases: ALIASES,
@@ -282,17 +282,17 @@ function registerPlanCheckerPart17(): void {
     }
   });
 
-  it("hands the checker the last gate record and no gate command", async () => {
+  it("hands the tech lead the last gate record and no gate command", async () => {
     const { repo, goal } = setupFlowRepo({ aliases: ALIASES });
     try {
-      const scope1 = await handsCheckerLastGateRecordNoGatePart1(repo, goal);
-      await handsCheckerLastGateRecordNoGatePart2(scope1);
+      const scope1 = await handsTechLeadLastGateRecordNoGatePart1(repo, goal);
+      await handsTechLeadLastGateRecordNoGatePart2(scope1);
     } finally {
       cleanupFlowRepo(repo);
     }
   });
 }
 
-describe("plan checker", () => {
-  registerPlanCheckerPart17();
+describe("tech lead", () => {
+  registerTechLeadPart17();
 });

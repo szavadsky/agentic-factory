@@ -99,7 +99,7 @@ export function dispositionLeavesOpen(
   return (
     disposition === undefined ||
     disposition.kind === "follow-up" ||
-    disposition.kind === "plan-checker" ||
+    disposition.kind === "tech-lead" ||
     disposition.kind === "architect" ||
     disposition.kind === "duplicate"
   );

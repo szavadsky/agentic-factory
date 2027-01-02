@@ -2,10 +2,10 @@ import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
 import { FakeHarness, fakeTurnResult } from "../../src/harness/fake/index.js";
-import { nextCheckerRound } from "../../src/kernel/boundary-checker.js";
+import { nextPlanCheckRound } from "../../src/kernel/boundary-plan-check.js";
 import { derive } from "../../src/kernel/derive.js";
 import { postSteer } from "../../src/kernel/mailbox.js";
-import { PLAN_CHECK_STEP } from "../../src/kernel/plan-check.js";
+import { TECH_LEAD_STEP } from "../../src/kernel/plan-check.js";
 import {
   hasUnreadableArtifact,
   planCheckSummonsArchitect,
@@ -57,7 +57,7 @@ describe("planCheckSummonsArchitect", () => {
   ) =>
     script(id, {
       iteration,
-      step: PLAN_CHECK_STEP,
+      step: TECH_LEAD_STEP,
       actor,
       outcome: outcome({
         summary: "plan check",
@@ -74,7 +74,7 @@ describe("planCheckSummonsArchitect", () => {
     expect(planCheckSummonsArchitect([check(1, 1)], 1)).toBe(false);
     expect(
       planCheckSummonsArchitect(
-        [script(1, { iteration: 1, step: PLAN_CHECK_STEP, actor: "agent" })],
+        [script(1, { iteration: 1, step: TECH_LEAD_STEP, actor: "agent" })],
         1,
       ),
     ).toBe(false);
@@ -122,12 +122,12 @@ describe("planCheckSummonsArchitect", () => {
   const pc = (id: number, extra: Parameters<typeof script>[1] = {}) =>
     script(id, {
       iteration: 1,
-      step: PLAN_CHECK_STEP,
+      step: TECH_LEAD_STEP,
       actor: "agent",
       ...extra,
     });
 
-  it("ignores recovery-sealed, silent, and infra plancheck records when deciding whether to summon the architect", () => {
+  it("ignores recovery-sealed, silent, and infra techlead records when deciding whether to summon the architect", () => {
     const orphan = {
       reason: "record left unended by a dead launch",
       closedBy: "recovery" as const,
@@ -161,7 +161,7 @@ describe("resume is normal dispatch — the relaunch runs the next step", () => 
     try {
       const store = goalStore(goalDir);
       await store.appendRecord(
-        { iteration: 1, step: "plancheck", round: 1, actor: "agent" },
+        { iteration: 1, step: "techlead", round: 1, actor: "agent" },
         {
           ok: true,
           outcome: outcome({
@@ -344,7 +344,7 @@ describe("resume is normal dispatch — the relaunch runs the next step", () => 
         .sort((a, b) => a.seq - b.seq)[0];
       expect(firstAgent?.slug).toBe("beta");
       expect(firstAgent?.step).toBe("implement");
-      for (const step of ["digest", "pm", "plancheck", "architect"]) {
+      for (const step of ["digest", "pm", "techlead", "architect"]) {
         expect(
           secondLaunch.some(
             (record) =>
@@ -377,13 +377,13 @@ describe("resume is normal dispatch — the relaunch runs the next step", () => 
     }
   });
 
-  it("two recovery-sealed plancheck crashes leave ready work dispatching and the next checker round at 1", async () => {
+  it("two recovery-sealed techlead crashes leave ready work dispatching and the next plan-check round at 1", async () => {
     const { repo, goalDir } = await drainedAfterAlpha();
     try {
       const store = goalStore(goalDir);
       for (const round of [1, 2]) {
         await store.appendRecord(
-          { iteration: 1, step: "plancheck", round, actor: "agent" },
+          { iteration: 1, step: "techlead", round, actor: "agent" },
           {
             ok: false,
             stop: { kind: "infra", cause: "crash" },
@@ -396,7 +396,7 @@ describe("resume is normal dispatch — the relaunch runs the next step", () => 
           },
         );
       }
-      expect(nextCheckerRound(await store.listRecords(), undefined)).toBe(1);
+      expect(nextPlanCheckRound(await store.listRecords(), undefined)).toBe(1);
 
       const second = new FakeHarness({ id: "fake" });
       second.script((req, ctx) => {
@@ -450,7 +450,7 @@ describe("resume is normal dispatch — the relaunch runs the next step", () => 
       ).toHaveLength(1);
       expect(
         records
-          .filter((r) => r.iteration === 2 && r.step === "plancheck")
+          .filter((r) => r.iteration === 2 && r.step === "techlead")
           .map((r) => r.round),
       ).toEqual([1]);
       expect(

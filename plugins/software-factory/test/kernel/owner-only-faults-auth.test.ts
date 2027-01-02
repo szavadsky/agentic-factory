@@ -7,7 +7,7 @@ import { derive } from "../../src/kernel/derive.js";
 import { runDispatch } from "../../src/kernel/dispatch.js";
 import { runGoal } from "../../src/kernel/launch.js";
 import { ownerOnlyFault } from "../../src/kernel/owner-only-faults.js";
-import { PLAN_CHECK_STEP } from "../../src/kernel/plan-check.js";
+import { TECH_LEAD_STEP } from "../../src/kernel/plan-check.js";
 import { runPlanCheckRound } from "../../src/kernel/plan-check-round.js";
 import { testPriceSource } from "../helpers/price-source.js";
 import { task } from "./helpers.js";
@@ -34,7 +34,7 @@ const TWO_LEG_ALIASES: FlowRepoOptions["aliases"] = {
   researcher: { harness: "fake", model: "fake-research" },
   reviewer: { harness: "fake", model: "fake-review" },
   steward: { harness: "fake", model: "fake-steward" },
-  "plan-checker": { harness: "fake", model: "fake-check" },
+  "tech-lead": { harness: "fake", model: "fake-check" },
   intent: { harness: "fake", model: "fake-intent" },
   "plan-reviewer": { harness: "fake", model: "fake-plan-review" },
   "pack-preparer": { harness: "fake", model: "fake-pack-prep" },
@@ -345,7 +345,7 @@ describe("logged-out owner-only faults during dispatch and launch", () => {
           );
           return fakeTurnResult(req);
         },
-        { when: whenTurn({ step: PLAN_CHECK_STEP }) },
+        { when: whenTurn({ step: TECH_LEAD_STEP }) },
       );
       harness.script(
         (req) =>

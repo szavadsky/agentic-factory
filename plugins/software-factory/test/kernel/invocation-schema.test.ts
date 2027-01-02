@@ -45,7 +45,7 @@ const SHIPPED: readonly [string, string, OfferSpec, Removed][] = [
   ["qa", "qa", "qa", ["forward"]],
   ["architect", "architect", "architect", ["forward"]],
   ["pm", "pm", "any", ["forward"]],
-  ["plan-checker", "plan-checker", "any", ["forward"]],
+  ["tech-lead", "tech-lead", "any", ["forward"]],
   ["plan-review", "review-architect", "any", ["forward"]],
   ["packprep", "pack-preparer", "any", ["forward"]],
   ["planreturn", "architect-review-return", "any", ["forward"]],

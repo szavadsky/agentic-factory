@@ -9,7 +9,7 @@ import {
 import {
   checksSinceConsultRouted,
   planCheckRouted,
-} from "../../src/kernel/boundary-checker.js";
+} from "../../src/kernel/boundary-plan-check.js";
 import { deriveConcerns } from "../../src/kernel/concern-dispositions.js";
 import { derive } from "../../src/kernel/derive.js";
 import { runDispatch } from "../../src/kernel/dispatch.js";
@@ -22,7 +22,7 @@ import { planCheckSummonsArchitect } from "../../src/kernel/resume.js";
 import { spikeReportPath } from "../../src/kernel/spike-report-ref.js";
 import {
   PLAN_CHECK_ROUTES_STEP,
-  PLAN_CHECK_STEP,
+  TECH_LEAD_STEP,
 } from "../../src/kernel/steps.js";
 import {
   addFollowUp,
@@ -89,7 +89,7 @@ describe("follow-ups judged in dispatch: outage retry", () => {
       const retrySleepGate = new Promise<void>((resolve) => {
         releaseRetrySleep = resolve;
       });
-      let checkerLeg = 0;
+      let techLeadLeg = 0;
       let retryLegCompleted = false;
       const startedBeforeRetry = new Set<string>();
       let shrinkPrompt = "";
@@ -101,7 +101,7 @@ describe("follow-ups judged in dispatch: outage retry", () => {
 
       harness.script(
         (req) => {
-          checkerLeg += 1;
+          techLeadLeg += 1;
           return {
             ...fakeTurnResult(req),
             stop: {
@@ -111,11 +111,11 @@ describe("follow-ups judged in dispatch: outage retry", () => {
             },
           };
         },
-        { when: whenTurn({ step: PLAN_CHECK_STEP }) },
+        { when: whenTurn({ step: TECH_LEAD_STEP }) },
       );
       harness.script(
         (req, ctx) => {
-          checkerLeg += 1;
+          techLeadLeg += 1;
           retryLegCompleted = true;
           ctx.writeOutcome(
             outcome({
@@ -141,7 +141,7 @@ describe("follow-ups judged in dispatch: outage retry", () => {
           );
           return fakeTurnResult(req);
         },
-        { when: whenTurn({ step: PLAN_CHECK_STEP }) },
+        { when: whenTurn({ step: TECH_LEAD_STEP }) },
       );
 
       harness.script(
@@ -170,7 +170,7 @@ describe("follow-ups judged in dispatch: outage retry", () => {
 
       const res = await runDispatch(runtime, { iteration: 1 });
       expect(res).toMatchObject({ reason: "boundary" });
-      expect(checkerLeg).toBe(2);
+      expect(techLeadLeg).toBe(2);
       expect(startedBeforeRetry.has("retry-drop")).toBe(false);
       expect(startedBeforeRetry.has("retry-shrink")).toBe(false);
       expect(shrinkPrompt).toContain("only clamp timeout");
@@ -185,7 +185,7 @@ describe("follow-ups judged in dispatch: outage retry", () => {
       expect(dispositions.get(dropRiskId)?.kind).toBe("dismissed");
 
       const checkRecs = records
-        .filter((r) => r.step === PLAN_CHECK_STEP)
+        .filter((r) => r.step === TECH_LEAD_STEP)
         .sort((a, b) => a.seq - b.seq);
       expect(checkRecs).toHaveLength(2);
       const verdicts = followUpReviewVerdicts(records);
@@ -210,7 +210,7 @@ describe("follow-up-review origin isolation from boundary routing and evidence",
     const plan = "# Plan\n\n## m1 — Milestone one\n\n- alpha — base task\n";
     const boundaryCheck = rec(1, {
       actor: "agent",
-      step: PLAN_CHECK_STEP,
+      step: TECH_LEAD_STEP,
       planCheckOrigin: "wave-end",
       endedAt: "2026-12-31T10:00:00Z",
       outcome: outcome({
@@ -226,7 +226,7 @@ describe("follow-up-review origin isolation from boundary routing and evidence",
     });
     const followUpReview = rec(2, {
       actor: "agent",
-      step: PLAN_CHECK_STEP,
+      step: TECH_LEAD_STEP,
       planCheckOrigin: "follow-up-review",
       followUpReviewSlugs: ["f-a"],
       endedAt: "2026-12-31T10:01:00Z",
@@ -284,7 +284,7 @@ describe("follow-up-review origin isolation from boundary routing and evidence",
 
     const followUpArchitect = rec(4, {
       actor: "agent",
-      step: PLAN_CHECK_STEP,
+      step: TECH_LEAD_STEP,
       planCheckOrigin: "follow-up-review",
       followUpReviewSlugs: ["f-b"],
       endedAt: "2026-12-31T10:03:00Z",
@@ -302,7 +302,7 @@ describe("follow-up-review origin isolation from boundary routing and evidence",
     });
     const followUpOutage = rec(5, {
       actor: "agent",
-      step: PLAN_CHECK_STEP,
+      step: TECH_LEAD_STEP,
       planCheckOrigin: "follow-up-review",
       followUpReviewSlugs: ["f-c"],
       endedAt: "2026-12-31T10:04:00Z",
@@ -335,7 +335,7 @@ describe("follow-up-review origin isolation from boundary routing and evidence",
     // A boundary architect verdict is not masked by a later follow-up-review progress record.
     const boundaryArchitect = rec(6, {
       actor: "agent",
-      step: PLAN_CHECK_STEP,
+      step: TECH_LEAD_STEP,
       planCheckOrigin: "wave-end",
       endedAt: "2026-12-31T10:05:00Z",
       outcome: outcome({
@@ -349,7 +349,7 @@ describe("follow-up-review origin isolation from boundary routing and evidence",
     });
     const laterProgressReview = rec(7, {
       actor: "agent",
-      step: PLAN_CHECK_STEP,
+      step: TECH_LEAD_STEP,
       planCheckOrigin: "follow-up-review",
       followUpReviewSlugs: ["f-d"],
       endedAt: "2026-12-31T10:06:00Z",

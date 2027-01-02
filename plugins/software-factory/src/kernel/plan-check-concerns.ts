@@ -13,12 +13,12 @@ import {
   recordsForAudience,
 } from "./context-pack.js";
 import { partitionDebts } from "./derive.js";
-import type { CheckerConcernBatch } from "./plan-check-types.js";
+import type { TechLeadConcernBatch } from "./plan-check-types.js";
 import { concernTurnBatch } from "./pm/holds.js";
 import type { StepRecord, TaskFile } from "./types.js";
 
 /**
- * One checker report's findings about its concern entries: each names a brief
+ * One tech lead report's findings about its concern entries: each names a brief
  * concern once, a `task` names a follow-up the same report carries, and a
  * `resolve`, `reopen`, `dismiss` or `architect` names no slug. Without a
  * record tree the brief-id check is skipped.
@@ -88,21 +88,21 @@ export function citedConcernFindings(
 }
 
 /**
- * One batch selection for a checker audience (goal, or one epic): the open
+ * One batch selection for a tech lead audience (goal, or one epic): the open
  * concerns and debts `concernTurnBatch` takes (blocking first, then oldest,
  * at most `CONCERN_TURN_BATCH` items), plus the held-back remainder count.
- * `lines` and `ids` both come from this selection, so the brief the checker
+ * `lines` and `ids` both come from this selection, so the brief the tech lead
  * reads and the ids its validator accepts cannot disagree. Held-back items
  * stay open and later checks list them. Without a state snapshot no raiser
  * blocks.
  */
-export function checkerConcernBatch(
+export function techLeadConcernBatch(
   records: readonly StepRecord[],
   tasks: readonly TaskFile[],
   holds: readonly Hold[],
   epic?: string,
   state?: Pick<State, "tasks">,
-): CheckerConcernBatch {
+): TechLeadConcernBatch {
   const audience =
     epic === undefined ? undefined : { kind: "epic" as const, epic };
   const { open: concerns, derived } = partitionConcerns(records, {
@@ -150,7 +150,7 @@ export function checkerConcernBatch(
 }
 
 /**
- * Only the items this checker must decide now, or `none`: one batch of the
+ * Only the items this tech lead must decide now, or `none`: one batch of the
  * audience's open concerns and debts, with the held-back remainder as a
  * count. Folded, closed, addressed and dismissed concerns are disposed and
  * leave the prompt; the pack and records keep them.
@@ -162,11 +162,11 @@ export function openConcernLines(
   epic?: string,
   state?: Pick<State, "tasks">,
 ): string {
-  return checkerConcernBatch(records, tasks, holds, epic, state).lines;
+  return techLeadConcernBatch(records, tasks, holds, epic, state).lines;
 }
 
 /**
- * The ids the checker may name: exactly the ids the brief lists, one batch
+ * The ids the tech lead may name: exactly the ids the brief lists, one batch
  * for its audience.
  */
 export function briefConcernIds(
@@ -176,5 +176,5 @@ export function briefConcernIds(
   epic?: string,
   state?: Pick<State, "tasks">,
 ): Set<string> {
-  return checkerConcernBatch(records, tasks, holds, epic, state).ids;
+  return techLeadConcernBatch(records, tasks, holds, epic, state).ids;
 }

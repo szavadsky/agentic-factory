@@ -17,7 +17,7 @@ freshSessionWhen:
   subarchitect: [{ newIteration: true }]
   planreview: [{ newIteration: true }]
   pm: [{ newIteration: true }]
-  plancheck: [{ dagExhausted: true }]
+  techlead: [{ dagExhausted: true }]
 # Software project type: the architect prompt renders the software
 # responsibilities fragment on top of the domain-neutral base.
 projectType: software
@@ -275,11 +275,11 @@ boundary:
       alias: pack-preparer,
       deliverable: "pack section list",
     }
-  plancheck:
+  techlead:
     {
-      prompt: plan-checker,
-      role: plan-checker,
-      alias: plan-checker,
+      prompt: tech-lead,
+      role: tech-lead,
+      alias: tech-lead,
       deliverable: "plan verdict",
     }
   pm: { prompt: pm, role: pm, alias: pm, deliverable: "task files" }

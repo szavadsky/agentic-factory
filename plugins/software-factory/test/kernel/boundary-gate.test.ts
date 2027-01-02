@@ -5,7 +5,7 @@ import { fakeTurnIdentity } from "../../src/harness/fake/index.js";
 import { runBoundary } from "../../src/kernel/boundary.js";
 import { postSteer } from "../../src/kernel/mailbox.js";
 import {
-  PLAN_CHECK_STEP,
+  TECH_LEAD_STEP,
   planChecksSinceConsult,
 } from "../../src/kernel/plan-check.js";
 import { scriptMeta } from "../../src/kernel/record.js";
@@ -14,7 +14,7 @@ import {
   boundaryFixture,
   expectConsult,
   planCheckCalls,
-  scriptCleanChecker,
+  scriptCleanTechLead,
   scriptConsult,
   seedWaveEndSpentRound,
 } from "./boundary-gate-helpers.js";
@@ -25,7 +25,7 @@ import { writeHold } from "./steer-helpers.js";
 import { outcome } from "./test-env.js";
 
 function registerSkipTests(): void {
-  it("skips the consult when ready and productive pending work exist and the checker continues nothing", async () => {
+  it("skips the consult when ready and productive pending work exist and the tech lead continues nothing", async () => {
     const fx = await boundaryFixture({
       tasks: [task("alpha"), task("beta", { deps: ["alpha"] })],
     });
@@ -43,7 +43,7 @@ function registerSkipTests(): void {
       expect(architectCalled(fx.harness)).toBe(false);
       expect(
         fx.harness.calls.filter(
-          (call) => fakeTurnIdentity(call).step === PLAN_CHECK_STEP,
+          (call) => fakeTurnIdentity(call).step === TECH_LEAD_STEP,
         ),
       ).toHaveLength(1);
       const state = await deriveState(fx.runtime);
@@ -67,7 +67,7 @@ function registerSkipTests(): void {
         },
       });
       const first = await runBoundary(fx.runtime, { relaunch: false });
-      scriptCleanChecker(fx.harness);
+      scriptCleanTechLead(fx.harness);
       const second = await runBoundary(fx.runtime, { relaunch: false });
       expect(first.decision).toBe("continue");
       expect(second.decision).toBe("continue");
@@ -75,7 +75,7 @@ function registerSkipTests(): void {
       expect(consulted).toBe(false);
       expect(
         fx.harness.calls.filter(
-          (call) => fakeTurnIdentity(call).step === PLAN_CHECK_STEP,
+          (call) => fakeTurnIdentity(call).step === TECH_LEAD_STEP,
         ),
       ).toHaveLength(2);
     } finally {
@@ -83,7 +83,7 @@ function registerSkipTests(): void {
     }
   });
 
-  it("skips ready-only work when the checker budget is available", async () => {
+  it("skips ready-only work when the plan-check budget is available", async () => {
     const fx = await boundaryFixture({ tasks: [task("alpha")] });
     try {
       let consulted = false;
@@ -124,7 +124,7 @@ function registerSkipTests(): void {
       const records = await fx.runtime.store.listRecords();
       expect(
         records
-          .filter((record) => record.step === PLAN_CHECK_STEP)
+          .filter((record) => record.step === TECH_LEAD_STEP)
           .map((record) => record.planCheckOrigin),
       ).toEqual(["boundary"]);
       expect(planChecksSinceConsult(records)).toHaveLength(0);
@@ -133,7 +133,7 @@ function registerSkipTests(): void {
     }
   });
 
-  it("skips ready-only work when the checker budget is already spent", async () => {
+  it("skips ready-only work when the plan-check budget is already spent", async () => {
     const fx = await boundaryFixture({
       tasks: [task("alpha")],
       planCheckRounds: 1,
@@ -315,7 +315,7 @@ function registerHeldPendingTests(): void {
     }
   });
 
-  it("skips the consult when an open concern holds the pending work behind ready work and this boundary's checker round just spends the budget", async () => {
+  it("skips the consult when an open concern holds the pending work behind ready work and this boundary's plan-check round just spends the budget", async () => {
     const fx = await boundaryFixture({
       tasks: [task("alpha"), task("beta", { deps: ["alpha"] })],
       planCheckRounds: 1,
@@ -342,7 +342,7 @@ function registerHeldPendingTests(): void {
     }
   });
 
-  it("skips the consult when an open concern holds the pending work behind ready work and the checker budget is already spent", async () => {
+  it("skips the consult when an open concern holds the pending work behind ready work and the plan-check budget is already spent", async () => {
     const fx = await boundaryFixture({
       tasks: [task("alpha"), task("beta", { deps: ["alpha"] })],
       planCheckRounds: 1,
@@ -385,7 +385,7 @@ function registerHeldPendingTests(): void {
     }
   });
 
-  it("skips the consult for an open CI/CD concern while the plan checker runs", async () => {
+  it("skips the consult for an open CI/CD concern while the tech lead runs", async () => {
     const fx = await boundaryFixture({
       tasks: [
         task("alpha"),
@@ -429,7 +429,7 @@ function registerHeldPendingTests(): void {
       expect(boundary.stop).toBeUndefined();
       expect(
         fx.harness.calls.filter(
-          (call) => fakeTurnIdentity(call).step === PLAN_CHECK_STEP,
+          (call) => fakeTurnIdentity(call).step === TECH_LEAD_STEP,
         ).length,
       ).toBeGreaterThanOrEqual(1);
     } finally {

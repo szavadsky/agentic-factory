@@ -28,13 +28,13 @@ export function planCheckNotRunReason(record: StepRecord): string | undefined {
     return infraCause(stop);
   if (stop?.kind === "refusal") return stopDetail(stop);
   if (record.outcome?.status === "failed") {
-    return record.outcome.summary || "plan checker returned no report";
+    return record.outcome.summary || "tech lead returned no report";
   }
   if (record.outcome?.status === "blocked") {
-    return record.outcome.summary || "plan checker blocked";
+    return record.outcome.summary || "tech lead blocked";
   }
   if (record.outcome?.status === "done" && !record.outcome.planCheck) {
-    return record.outcome.summary || "plan checker returned no report";
+    return record.outcome.summary || "tech lead returned no report";
   }
   return undefined;
 }

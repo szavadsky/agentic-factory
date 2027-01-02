@@ -32,7 +32,7 @@ describe("saga pass plan", () => {
       epicDone: () => false,
     });
     expect(plan.kind).toBe("first");
-    expect(plan.checkerEpics).toEqual([]);
+    expect(plan.planCheckEpics).toEqual([]);
     expect(plan.reportEpics).toEqual([]);
     expect(plan.direction).toBe(true);
   });
@@ -44,7 +44,10 @@ describe("saga pass plan", () => {
       epicDone: (epic) => epic === "beta",
     });
     expect(plan.kind).toBe("middle");
-    expect(plan.checkerEpics.map((row) => row.epic)).toEqual(["alpha", "beta"]);
+    expect(plan.planCheckEpics.map((row) => row.epic)).toEqual([
+      "alpha",
+      "beta",
+    ]);
     expect(plan.reportEpics.map((row) => row.epic)).toEqual(["alpha"]);
     expect(plan.direction).toBe(true);
   });
@@ -67,7 +70,7 @@ describe("saga pass plan", () => {
       epicDone: () => true,
     });
     expect(plan.kind).toBe("middle");
-    expect(plan.checkerEpics).toEqual([]);
+    expect(plan.planCheckEpics).toEqual([]);
     expect(plan.direction).toBe(true);
   });
 });
@@ -93,14 +96,14 @@ describe("saga pass order by after", () => {
     epicRow("c"),
   ];
 
-  it("orders report and checker passes foundation first", () => {
+  it("orders report and plan-check passes foundation first", () => {
     const plan = sagaPassPlan({
       started: true,
       epics: chain,
       epicDone: () => false,
     });
     expect(plan.reportEpics.map((row) => row.epic)).toEqual(["c", "b", "a"]);
-    expect(plan.checkerEpics.map((row) => row.epic)).toEqual(["c", "b", "a"]);
+    expect(plan.planCheckEpics.map((row) => row.epic)).toEqual(["c", "b", "a"]);
     expect(subarchitectRows(chain).map((row) => row.epic)).toEqual([
       "c",
       "b",

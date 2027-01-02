@@ -31,18 +31,18 @@ import type {
   StepRecord,
   TaskFile,
 } from "../../kernel/types.js";
-import { PLAN_CHECK_STEP } from "../../kernel/steps.js";
+import { TECH_LEAD_STEP } from "../../kernel/steps.js";
 import { parseTaskFile } from "../../kernel/tasks.js";
 import { repoConfigDir } from "./validate-files.js";
 import { recordGoalTree, recordLocation } from "./validate-plan-check.js";
 
-/** The checker follow-ups of the latest plan-check record before this outcome. */
+/** The tech lead follow-ups of the latest plan-check record before this outcome. */
 function latestFollowUps(records: readonly StepRecord[]): PlanCheckFollowUp[] {
   const checks = records
     .filter(
       (record) =>
         record.actor === "agent" &&
-        record.step === PLAN_CHECK_STEP &&
+        record.step === TECH_LEAD_STEP &&
         !isFollowUpReviewCheck(record) &&
         record.outcome?.planCheck,
     )

@@ -8,7 +8,7 @@ import {
 } from "../../src/harness/fake/index.js";
 import { runBoundary } from "../../src/kernel/boundary.js";
 import { contextPackRelPath } from "../../src/kernel/context-pack.js";
-import { PLAN_CHECK_STEP } from "../../src/kernel/plan-check.js";
+import { TECH_LEAD_STEP } from "../../src/kernel/plan-check.js";
 import { scriptMeta } from "../../src/kernel/record.js";
 import type { KernelRuntime } from "../../src/kernel/types.js";
 import { task } from "./helpers.js";
@@ -27,13 +27,13 @@ const ALIASES = {
   implementer: { harness: "fake", model: "fake-impl" },
   reviewer: { harness: "fake", model: "fake-review" },
   steward: { harness: "fake", model: "fake-steward" },
-  "plan-checker": { harness: "fake", model: "fake-check" },
+  "tech-lead": { harness: "fake", model: "fake-check" },
   intent: { harness: "fake", model: "fake-intent" },
   "plan-reviewer": { harness: "fake", model: "fake-plan-review" },
   "pack-preparer": { harness: "fake", model: "fake-pack-prep" },
 };
 
-/** A goal whose only task already merged: nothing is open for the checker. */
+/** A goal whose only task already merged: nothing is open for the tech lead. */
 async function nothingOpenGoal(runtime: KernelRuntime): Promise<void> {
   await writeTask(runtime, task("alpha", { scope: ["alpha.txt"] }));
   await runtime.store.appendRecord(scriptMeta(1, "merge", { slug: "alpha" }), {
@@ -55,7 +55,7 @@ function scriptArchitectDone(harness: FakeHarness): void {
   });
 }
 
-/** The checker's clean report: a plan that still holds, no follow-up. */
+/** The tech lead's clean report: a plan that still holds, no follow-up. */
 function scriptCleanCheck(harness: FakeHarness): void {
   harness.script(
     (req, ctx) => {
@@ -67,12 +67,12 @@ function scriptCleanCheck(harness: FakeHarness): void {
       );
       return fakeTurnResult(req);
     },
-    { when: whenTurn({ step: PLAN_CHECK_STEP }) },
+    { when: whenTurn({ step: TECH_LEAD_STEP }) },
   );
 }
 
-function registerCheckerPrecedesArchitect(): void {
-  it("nothing open → checker turn precedes the architect turn", async () => {
+function registerTechLeadPrecedesArchitect(): void {
+  it("nothing open → tech lead turn precedes the architect turn", async () => {
     const { repo, goal } = setupFlowRepo({ aliases: ALIASES });
     try {
       const harness = new FakeHarness({ id: "fake" });
@@ -87,19 +87,19 @@ function registerCheckerPrecedesArchitect(): void {
       });
       expect(boundary.decision).toBe("done");
       const steps = harness.calls.map((call) => fakeTurnIdentity(call).step);
-      const checkerIdx = steps.indexOf(PLAN_CHECK_STEP);
+      const techLeadIdx = steps.indexOf(TECH_LEAD_STEP);
       const architectIdx = steps.indexOf("architect");
-      expect(checkerIdx).toBeGreaterThanOrEqual(0);
+      expect(techLeadIdx).toBeGreaterThanOrEqual(0);
       expect(architectIdx).toBeGreaterThanOrEqual(0);
-      expect(checkerIdx).toBeLessThan(architectIdx);
+      expect(techLeadIdx).toBeLessThan(architectIdx);
     } finally {
       cleanupFlowRepo(repo);
     }
   });
 }
 
-function registerInfraCheckerReason(): void {
-  it("all checker tiers unavailable → records not run with reason, spends no round, architect proceeds", async () => {
+function registerInfraTechLeadReason(): void {
+  it("all tech lead tiers unavailable → records not run with reason, spends no round, architect proceeds", async () => {
     const { repo, goal } = setupFlowRepo({ aliases: ALIASES });
     try {
       const harness = new FakeHarness({ id: "fake" });
@@ -119,7 +119,7 @@ function registerInfraCheckerReason(): void {
 
       const records = await runtime.store.listRecords();
       const checkRecord = records.find(
-        (r) => r.step === PLAN_CHECK_STEP && r.endedAt,
+        (r) => r.step === TECH_LEAD_STEP && r.endedAt,
       );
       expect(checkRecord).toBeDefined();
       const stop = checkRecord!.stop;
@@ -128,7 +128,7 @@ function registerInfraCheckerReason(): void {
         "unavailable",
       );
       expect(stop?.kind === "infra" ? stop.details : undefined).toContain(
-        'alias "plan-checker" has no live tier',
+        'alias "tech-lead" has no live tier',
       );
 
       const archSteps = harness.calls
@@ -139,15 +139,15 @@ function registerInfraCheckerReason(): void {
         contextPackRelPath(boundary.iteration),
       );
       expect(pack).toContain("verdict not run");
-      expect(pack).toContain('alias "plan-checker" has no live tier');
+      expect(pack).toContain('alias "tech-lead" has no live tier');
     } finally {
       cleanupFlowRepo(repo);
     }
   });
 }
 
-function registerCleanCheckerRecord(): void {
-  it("checker with no findings writes a clean record", async () => {
+function registerCleanTechLeadRecord(): void {
+  it("tech lead with no findings writes a clean record", async () => {
     const { repo, goal } = setupFlowRepo({ aliases: ALIASES });
     try {
       const harness = new FakeHarness({ id: "fake" });
@@ -171,15 +171,15 @@ function registerCleanCheckerRecord(): void {
       const contextData = await runtime.store.readFile(
         `iterations/${boundary.iteration}/context-data.json`,
       );
-      expect(contextData).toMatch(/records\/\d+-i\d+-plancheck/);
+      expect(contextData).toMatch(/records\/\d+-i\d+-techlead/);
     } finally {
       cleanupFlowRepo(repo);
     }
   });
 }
 
-describe("plan checker every consult", () => {
-  registerCheckerPrecedesArchitect();
-  registerInfraCheckerReason();
-  registerCleanCheckerRecord();
+describe("tech lead every consult", () => {
+  registerTechLeadPrecedesArchitect();
+  registerInfraTechLeadReason();
+  registerCleanTechLeadRecord();
 });

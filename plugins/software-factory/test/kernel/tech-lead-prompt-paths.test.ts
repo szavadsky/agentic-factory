@@ -14,7 +14,7 @@ import {
   contextPackRelPath,
   epicContextPackRelPath,
 } from "../../src/kernel/context-pack.js";
-import { PLAN_CHECK_STEP } from "../../src/kernel/plan-check.js";
+import { TECH_LEAD_STEP } from "../../src/kernel/plan-check.js";
 import { parseTaskFile, renderTaskFile } from "../../src/kernel/tasks.js";
 import type { PlanCheck } from "../../src/kernel/types.js";
 import { scriptBoundaryFollowThrough } from "./boundary-helpers.js";
@@ -37,7 +37,7 @@ const ALIASES = {
   implementer: { harness: "fake", model: "fake-impl" },
   reviewer: { harness: "fake", model: "fake-review" },
   steward: { harness: "fake", model: "fake-steward" },
-  "plan-checker": { harness: "fake", model: "fake-check" },
+  "tech-lead": { harness: "fake", model: "fake-check" },
   intent: { harness: "fake", model: "fake-intent" },
   "plan-reviewer": { harness: "fake", model: "fake-plan-review" },
   "pack-preparer": { harness: "fake", model: "fake-pack-prep" },
@@ -78,8 +78,8 @@ function capturePrompt(req: TurnRequest, captured: Captured): void {
   );
 }
 
-/** A checker turn carrying `planCheck`, its prompt captured. */
-function checkerHandler(
+/** A tech lead turn carrying `planCheck`, its prompt captured. */
+function techLeadHandler(
   captured: Captured,
   planCheck: PlanCheck,
 ): FakeTurnHandler {
@@ -104,7 +104,7 @@ const PROGRESS_CHECK: PlanCheck = {
   concerns: [],
 };
 
-/** The checker routes beta's vague brief back to the PM for an amend. */
+/** The tech lead routes beta's vague brief back to the PM for an amend. */
 const AMEND_CHECK: PlanCheck = {
   verdict: "progress",
   evidence: [
@@ -124,7 +124,7 @@ const AMEND_CHECK: PlanCheck = {
   concerns: [],
 };
 
-/** The checker routes beta's dead dependency back to the PM. */
+/** The tech lead routes beta's dead dependency back to the PM. */
 const DEAD_DEP_CHECK: PlanCheck = {
   verdict: "progress",
   evidence: [
@@ -145,7 +145,7 @@ const DEAD_DEP_CHECK: PlanCheck = {
   concerns: [],
 };
 
-/** The PM amends the parked brief and continues the checker's follow-up. */
+/** The PM amends the parked brief and continues the tech lead's follow-up. */
 function amendingPmHandler(
   captured: Captured,
   taskPath: string,
@@ -178,7 +178,7 @@ function amendingPmHandler(
   };
 }
 
-/** The PM leaves the checker's follow-up for the architect. */
+/** The PM leaves the tech lead's follow-up for the architect. */
 function leavingPmHandler(captured: Captured): FakeTurnHandler {
   return (req, ctx) => {
     capturePrompt(req, captured);
@@ -203,7 +203,7 @@ async function setup() {
   const harness = new FakeHarness({ id: "fake" });
   const runtime = await makeRuntime(repo, goal, { fake: harness });
   // A launch materializes the goal schemas before its first turn; mirror it
-  // so every path the checker and PM prompts name starts out existing.
+  // so every path the tech lead and PM prompts name starts out existing.
   await writeArtifactLsp(runtime.store.goalDir, runtime.store.recordsDir);
   fs.writeFileSync(
     path.join(runtime.store.goalDir, "plan.md"),
@@ -230,10 +230,10 @@ async function boundaryAmendCaptures(
   const { repo, harness, runtime } = await setup();
   const stalePack = writePack(runtime, 2);
   tamper?.(runtime);
-  const checker: Captured = { prompt: "", missing: [] };
+  const techLead: Captured = { prompt: "", missing: [] };
   const pm: Captured = { prompt: "", missing: [] };
-  harness.script(checkerHandler(checker, AMEND_CHECK), {
-    when: whenTurn({ step: PLAN_CHECK_STEP }),
+  harness.script(techLeadHandler(techLead, AMEND_CHECK), {
+    when: whenTurn({ step: TECH_LEAD_STEP }),
   });
   harness.script(
     amendingPmHandler(pm, path.join(runtime.store.tasksDir, "beta.md")),
@@ -243,7 +243,7 @@ async function boundaryAmendCaptures(
     iteration: 2,
     relaunch: false,
   });
-  return { repo, runtime, checker, pm, boundary, stalePack };
+  return { repo, runtime, techLead, pm, boundary, stalePack };
 }
 
 /** A depth-2 boundary goal with two epics; the per-epic drain option stays unset. */
@@ -274,12 +274,12 @@ async function boundaryEpicSetup() {
 
 /** Alpha's epic check: its prompt names alpha's plan alone. */
 function alphaEpicCheck(req: TurnRequest): boolean {
-  if (!whenTurn({ step: PLAN_CHECK_STEP })(req)) return false;
+  if (!whenTurn({ step: TECH_LEAD_STEP })(req)) return false;
   const prompt = promptWithFolder(req);
   return prompt.includes("epics/alpha.md") && !prompt.includes("epics/beta.md");
 }
 
-/** The other checker scopes pass without capturing. */
+/** The other tech lead scopes pass without capturing. */
 function cleanCheck(): FakeTurnHandler {
   return (req, ctx) => {
     ctx.writeOutcome(
@@ -290,12 +290,12 @@ function cleanCheck(): FakeTurnHandler {
 }
 
 function scriptAlphaCheck(harness: FakeHarness, captured: Captured): void {
-  harness.script(checkerHandler(captured, PROGRESS_CHECK), {
+  harness.script(techLeadHandler(captured, PROGRESS_CHECK), {
     when: alphaEpicCheck,
   });
   // Beta's epic check, then the goal check.
-  harness.script(cleanCheck(), { when: whenTurn({ step: PLAN_CHECK_STEP }) });
-  harness.script(cleanCheck(), { when: whenTurn({ step: PLAN_CHECK_STEP }) });
+  harness.script(cleanCheck(), { when: whenTurn({ step: TECH_LEAD_STEP }) });
+  harness.script(cleanCheck(), { when: whenTurn({ step: TECH_LEAD_STEP }) });
 }
 
 describe("plan-check prompt paths", () => {
@@ -306,15 +306,15 @@ describe("plan-check prompt paths", () => {
       try {
         const previousPack = writePack(runtime, 1);
         const captured: Captured = { prompt: "", missing: [] };
-        harness.script(checkerHandler(captured, ARCHITECT_CHECK), {
-          when: whenTurn({ step: PLAN_CHECK_STEP }),
+        harness.script(techLeadHandler(captured, ARCHITECT_CHECK), {
+          when: whenTurn({ step: TECH_LEAD_STEP }),
         });
         scriptBoundaryFollowThrough(harness, runtime);
 
         await runBoundary(runtime, { iteration: 2, relaunch: false });
 
         expect(captured.prompt).not.toBe("");
-        // The boundary checker runs before writePack: no current pack path,
+        // The boundary tech lead runs before writePack: no current pack path,
         // and no previous iteration's pack either.
         expect(captured.prompt).not.toContain("context-pack.md");
         expect(captured.prompt).not.toContain(previousPack);
@@ -331,7 +331,7 @@ describe("plan-check prompt paths", () => {
   it.skipIf(process.platform === "win32")(
     "at a boundary its PM rung names no pack left at the iteration's path",
     async () => {
-      const { repo, runtime, checker, pm, boundary, stalePack } =
+      const { repo, runtime, techLead, pm, boundary, stalePack } =
         await boundaryAmendCaptures();
       try {
         expect(boundary.decision).toBe("continue");
@@ -339,7 +339,7 @@ describe("plan-check prompt paths", () => {
           path.join(runtime.store.goalDir, "schemas", "task.schema.json"),
         );
         expect(pm.prompt).toContain(runtime.configs.files!.run);
-        for (const captured of [checker, pm]) {
+        for (const captured of [techLead, pm]) {
           expect(captured.prompt).not.toBe("");
           expect(captured.prompt).not.toContain("context-pack.md");
           expect(captured.prompt).not.toContain(stalePack);
@@ -393,8 +393,8 @@ describe("plan-check prompt paths", () => {
     },
   );
 
-  it("mid-iteration names the current pack for the checker and its PM rung", async () => {
-    const checker: Captured = { prompt: "", missing: [] };
+  it("mid-iteration names the current pack for the tech lead and its PM rung", async () => {
+    const techLead: Captured = { prompt: "", missing: [] };
     const pm: Captured = { prompt: "", missing: [] };
     let currentPack = "";
     await runDispatchScenario({
@@ -411,15 +411,15 @@ describe("plan-check prompt paths", () => {
         writePack(runtime, 2);
       },
       script: (harness) => {
-        harness.script(checkerHandler(checker, DEAD_DEP_CHECK), {
-          when: whenTurn({ step: PLAN_CHECK_STEP }),
+        harness.script(techLeadHandler(techLead, DEAD_DEP_CHECK), {
+          when: whenTurn({ step: TECH_LEAD_STEP }),
         });
         harness.script(leavingPmHandler(pm), {
           when: whenTurn({ step: "pm" }),
         });
       },
       assert: () => {
-        for (const captured of [checker, pm]) {
+        for (const captured of [techLead, pm]) {
           expect(captured.prompt).toContain(currentPack);
           expect(captured.prompt).not.toContain(contextPackRelPath(2));
         }
@@ -427,8 +427,8 @@ describe("plan-check prompt paths", () => {
     });
   });
 
-  it("mid-iteration with no pack written names no pack for the checker and its PM rung", async () => {
-    const checker: Captured = { prompt: "", missing: [] };
+  it("mid-iteration with no pack written names no pack for the tech lead and its PM rung", async () => {
+    const techLead: Captured = { prompt: "", missing: [] };
     const pm: Captured = { prompt: "", missing: [] };
     await runDispatchScenario({
       repo: { aliases: ALIASES, limits: { planCheckRounds: 1 } },
@@ -443,15 +443,15 @@ describe("plan-check prompt paths", () => {
         writePack(runtime, 2);
       },
       script: (harness) => {
-        harness.script(checkerHandler(checker, DEAD_DEP_CHECK), {
-          when: whenTurn({ step: PLAN_CHECK_STEP }),
+        harness.script(techLeadHandler(techLead, DEAD_DEP_CHECK), {
+          when: whenTurn({ step: TECH_LEAD_STEP }),
         });
         harness.script(leavingPmHandler(pm), {
           when: whenTurn({ step: "pm" }),
         });
       },
       assert: () => {
-        for (const captured of [checker, pm]) {
+        for (const captured of [techLead, pm]) {
           expect(captured.prompt).not.toBe("");
           expect(captured.prompt).not.toContain("context-pack.md");
         }
@@ -460,7 +460,7 @@ describe("plan-check prompt paths", () => {
   });
 
   it.skipIf(process.platform === "win32")(
-    "at a boundary the epic checker names its own plan and no pack left at the iteration's path",
+    "at a boundary the epic tech lead names its own plan and no pack left at the iteration's path",
     async () => {
       const { repo, harness, runtime } = await boundaryEpicSetup();
       try {

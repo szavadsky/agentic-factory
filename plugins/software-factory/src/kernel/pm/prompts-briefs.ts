@@ -148,7 +148,7 @@ function slugFactLines(
 }
 
 /**
- * One brief entry per checker follow-up: its kind, slug, dead dep, milestone,
+ * One brief entry per tech-lead follow-up: its kind, slug, dead dep, milestone,
  * cited concerns and reason, plus the slug's facts when the task file exists
  * (cause, record paths, kept branch, spent turns, done-when). A cited concern
  * carries its text with the validity ask, so the continued task's brief can

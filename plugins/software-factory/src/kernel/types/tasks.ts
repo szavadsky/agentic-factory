@@ -117,12 +117,12 @@ export interface TaskFile {
    */
   fixes?: string[];
   /**
-   * PM mark for a simple first upscope in a chain: skips the plan-checker
+   * PM mark for a simple first upscope in a chain: skips the tech-lead
    * follow-up review wait before dispatch. Ignored on non-upscope tasks and
    * second upscopes.
    */
   simpleUpscope?: boolean;
-  /** Plan-checker re-runs per iteration; exhausted rounds consult the architect. */
+  /** Tech lead re-runs per iteration; exhausted rounds consult the architect. */
 }
 
 export interface TaskFileFinding {

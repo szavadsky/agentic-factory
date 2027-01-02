@@ -47,7 +47,7 @@ export interface DispatchResult {
   turns: number;
   /** Started task turns in this iteration. */
   taskTurnsStarted: number;
-  /** The latest plancheck result of the pass, if any. */
+  /** The latest techlead result of the pass, if any. */
   planCheck?: PlanCheckResult;
   allReadyHeld: boolean;
 }
@@ -119,7 +119,7 @@ export interface ActiveHolds {
   goal?: string;
   /** Concern ids whose goal hold gates the development lane; never a steer drain. */
   gates: ReadonlySet<string>;
-  /** PM concern follow-up slugs still waiting for plan-checker review or `not run`. */
+  /** PM concern follow-up slugs still waiting for tech-lead review or `not run`. */
   followUps?: ReadonlySet<string>;
 }
 
@@ -150,7 +150,7 @@ export interface DispatchState {
   concernWindow?: { ids: ReadonlySet<string>; since: number };
   /** The one boundary PM turn (concern or steer) tracked in the background; never two at once. */
   pmTurn?: PmTurnHandle;
-  /** The one background plan-checker turn judging waiting PM follow-up tasks. */
+  /** The one background tech-lead turn judging waiting PM follow-up tasks. */
   followUpCheck?: FollowUpCheckHandle;
   holds: Hold[];
   /** The running PM turn a due steer is injected into instead of a new turn. */
@@ -202,11 +202,11 @@ export interface PmTurnHandle {
   settled: boolean;
 }
 
-/** One tracked background plan-checker turn judging waiting PM follow-ups. */
+/** One tracked background tech-lead turn judging waiting PM follow-ups. */
 export interface FollowUpCheckHandle {
   /** Waiting follow-up slugs this turn was asked to judge. */
   slugs: readonly string[];
-  /** Settles once the checker record is sealed (or captured an owner-only fault). */
+  /** Settles once the tech lead record is sealed (or captured an owner-only fault). */
   done: Promise<void>;
   /** Owner-only fault or unexpected error to surface once settled. */
   error?: string;

@@ -1,6 +1,6 @@
 /**
  * Follow-up review gating: which PM concern follow-ups wait for the plan
- * checker before dispatch, which are exempt, and the brief the checker judges
+ * tech lead before dispatch, which are exempt, and the brief the tech lead judges
  * them from. Waiting and released are derived purely from records so restarts
  * give the exact same result and an outage (`not run`) strands nothing.
  */
@@ -97,9 +97,9 @@ export function isFirstSimpleUpscope(
 }
 
 /**
- * Whether `task` is a PM concern follow-up that must wait for plan-checker
+ * Whether `task` is a PM concern follow-up that must wait for tech-lead
  * judgement (or `not run`) before starting. Exempt: CI/CD repairs, tasks from
- * steers, the checker's own tasks, non-concern tasks, and a first upscope the
+ * steers, the tech lead's own tasks, non-concern tasks, and a first upscope the
  * PM marked as simple.
  */
 export function needsFollowUpReview(
@@ -116,7 +116,7 @@ export function needsFollowUpReview(
 }
 
 /**
- * All unstarted, non-terminal PM follow-up tasks still waiting for a checker
+ * All unstarted, non-terminal PM follow-up tasks still waiting for a tech lead
  * verdict (or `not run`). Sorted by slug so batches are deterministic.
  */
 export function waitingFollowUps(
@@ -141,7 +141,7 @@ export function waitingFollowUps(
     .sort((a, b) => a.slug.localeCompare(b.slug));
 }
 
-/** The set of slugs currently waiting for plan-checker follow-up judgement. */
+/** The set of slugs currently waiting for tech-lead follow-up judgement. */
 export function waitingFollowUpSlugs(
   tasks: readonly TaskFile[],
   records: readonly StepRecord[],
@@ -223,7 +223,7 @@ function formatRelatedFollowUps(
       (ctx.drops.has(other.slug) ? "dropped" : "open");
     const verdict = ctx.verdicts.get(other.slug);
     const verdictText = verdict
-      ? `; checker: ${verdict.action} (${verdict.reason})`
+      ? `; tech lead: ${verdict.action} (${verdict.reason})`
       : "";
     lines.push(`    - ${other.slug} [${status}]${verdictText}`);
   }
@@ -248,9 +248,9 @@ function formatWaitingTaskBrief(task: TaskFile, ctx: BriefContext): string[] {
 }
 
 /**
- * Formats every waiting follow-up task for the checker turn: the task's
+ * Formats every waiting follow-up task for the tech lead turn: the task's
  * metadata and done-when, the concern(s) it came out of, and earlier follow-ups
- * on the same concern/topic with their status and prior checker verdict.
+ * on the same concern/topic with their status and prior tech lead verdict.
  */
 export function followUpReviewBrief(
   waiting: readonly TaskFile[],

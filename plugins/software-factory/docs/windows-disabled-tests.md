@@ -111,12 +111,12 @@ registry below remains for single cases.
 
 - architect session continuity > stores the compacted ref, re-derives it after a restart, and backfills a missing summary
 
-## test/kernel/checker-prompt-paths.test.ts (6)
+## test/kernel/tech-lead-prompt-paths.test.ts (6)
 
 - plan-check prompt paths > at a boundary its PM rung names no pack left at the iteration's path
 - plan-check prompt paths > at a boundary names no pack path and only paths that exist when it runs
-- plan-check prompt paths > mid-iteration epic checker names the written epic pack
-- plan-check prompt paths > mid-iteration epic checker with no epic pack written names none
+- plan-check prompt paths > mid-iteration epic tech lead names the written epic pack
+- plan-check prompt paths > mid-iteration epic tech lead with no epic pack written names none
 - plan-check prompt paths > path check catches a goal schema the PM prompt names when it is absent
 - plan-check prompt paths > path check catches the run config the PM prompt names when it is absent
 
@@ -139,10 +139,10 @@ registry below remains for single cases.
 
 - dispatch admission > runs separate subscriptions in parallel within the overall limit
 
-## test/kernel/epic-drain-checker-round.test.ts (2)
+## test/kernel/epic-drain-plan-check-round.test.ts (2)
 
-- epic drain from an epic checker round > does not drain an epic whose checker stops on infra
-- epic drain from an epic checker round > runs a status-only epic round and drains only the epic it sends to its architect
+- epic drain from an epic plan-check round > does not drain an epic whose tech lead stops on infra
+- epic drain from an epic plan-check round > runs a status-only epic round and drains only the epic it sends to its architect
 
 ## test/kernel/epic-drain-roster-resume.test.ts (1)
 
@@ -314,9 +314,9 @@ registry below remains for single cases.
 
 - resume is normal dispatch — relaunch > reaps the dead launch, commits its tree and relaunches the same turn with work kept
 
-## test/kernel/saga-checker-budget.test.ts (1)
+## test/kernel/saga-plan-check-budget.test.ts (1)
 
-- saga checker budget at depth 2 > stops an escalating epic checker at planCheckRounds and still runs the top
+- saga plan-check budget at depth 2 > stops an escalating epic tech lead at planCheckRounds and still runs the top
 
 ## test/kernel/saga-e2e.test.ts (1)
 
@@ -430,8 +430,8 @@ registry below remains for single cases.
 
 ## test/kernel/turn-outage-retry.test.ts (2)
 
-- dispatch-side checker outage > an exhausted epic checker ends the wave as a resumable infra stop
-- epic checker outage > waits, reruns the epic check, and uses its verdict
+- dispatch-side tech lead outage > an exhausted epic tech lead ends the wave as a resumable infra stop
+- epic tech lead outage > waits, reruns the epic check, and uses its verdict
 
 ## test/kernel/turn-seam-reap.test.ts (3)
 

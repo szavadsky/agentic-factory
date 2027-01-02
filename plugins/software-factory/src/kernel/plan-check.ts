@@ -20,7 +20,7 @@ import {
 import { KERNEL_TURN_STEPS } from "./outcome.js";
 import { kernelStepOutcomeSchema } from "./outcome-schemas.js";
 import { ownerOnlyFault, ownerOnlyFaultStop } from "./owner-only-faults.js";
-import { checkerConcernBatch } from "./plan-check-concerns.js";
+import { techLeadConcernBatch } from "./plan-check-concerns.js";
 import {
   isCompletedPlanCheck,
   isFollowUpReviewCheck,
@@ -35,8 +35,8 @@ import { existingTasks } from "./pm/prompts.js";
 import { restoreTurn, snapshotTurn } from "./pm/reconcile.js";
 import { scriptMeta } from "./record.js";
 import { reportView } from "./report-view.js";
-import { canReuseChecker } from "./session-policy.js";
-import { PLAN_CHECK_STEP } from "./steps.js";
+import { canReuseTechLead } from "./session-policy.js";
+import { TECH_LEAD_STEP } from "./steps.js";
 import { recordPath } from "./store/folder-records.js";
 import { withBoundaryWriter } from "./task-writer.js";
 import {
@@ -51,8 +51,8 @@ import {
 
 export type { PlanCheckTurn } from "./plan-check-types.js";
 
-/** Agent step of a plan-checker turn; slug-less, so it stays out of the item's turn count. */
-export { PLAN_CHECK_STEP };
+/** Agent step of a tech-lead turn; slug-less, so it stays out of the item's turn count. */
+export { TECH_LEAD_STEP };
 
 export {
   completedPlanChecksSinceConsult,
@@ -73,7 +73,7 @@ export function openWork(state: State): string[] {
 /**
  * The last closed record that ran gates, as its `end.yaml` path. A merge
  * record copies the checks it merged from, so only a real run counts. The
- * checker reads this instead of re-running the suite.
+ * tech lead reads this instead of re-running the suite.
  */
 export function lastGateRecord(
   records: StepRecord[],
@@ -92,8 +92,8 @@ export function lastGateRecord(
 }
 
 /**
- * The checker's brief: every task file with status, then parked slugs with
- * the cause that parked them. The causes let the checker tell a mechanical
+ * The tech lead's brief: every task file with status, then parked slugs with
+ * the cause that parked them. The causes let the tech lead tell a mechanical
  * park from a review rejection or a deterministic red, without opening every
  * record first; each is judged, an execution fault a follow-up and a direction
  * problem the architect.
@@ -129,7 +129,7 @@ export function planCheckBrief(
   return lines.join("\n");
 }
 
-/** The PM's holds for the checker brief and offline plan-check validation, empty on read error so a corrupt hold never blocks the check. */
+/** The PM's holds for the tech lead brief and offline plan-check validation, empty on read error so a corrupt hold never blocks the check. */
 export async function checkHolds(
   store: ArtifactStore,
 ): Promise<readonly Hold[]> {
@@ -137,13 +137,13 @@ export async function checkHolds(
     return (await readHolds(store)).holds;
   } catch (err) {
     logger.warn(
-      `[factory] holds unreadable for plan-checker brief: ${(err as Error).message}`,
+      `[factory] holds unreadable for tech-lead brief: ${(err as Error).message}`,
     );
     return [];
   }
 }
 
-/** The template variables of one plan-checker turn. */
+/** The template variables of one tech-lead turn. */
 export function planCheckVars(
   runtime: KernelRuntime,
   opts: {
@@ -179,7 +179,7 @@ export function planCheckVars(
       opts.epic,
       opts.rejectedItems,
     ),
-    open_concerns: checkerConcernBatch(
+    open_concerns: techLeadConcernBatch(
       records,
       tasks,
       holds,
@@ -188,13 +188,13 @@ export function planCheckVars(
     ).lines,
     follow_up_reviews: followUpReviewBrief(waiting, tasks, records, opts.state),
     gate_record_path: gateRecord ?? "none recorded",
-    // The caller decides whether a pack path applies: the boundary checker
+    // The caller decides whether a pack path applies: the boundary tech lead
     // runs before writePack, while a mid-iteration check has one on disk.
     pack_path: opts.packPath ?? "",
   };
 }
 
-/** Records the checker's reads-only breach after restoring its writes. */
+/** Records the tech lead's reads-only breach after restoring its writes. */
 async function recordDiscardedWrites(
   runtime: KernelRuntime,
   opts: { iteration: number; round: number },
@@ -210,14 +210,14 @@ async function recordDiscardedWrites(
       ok: false,
       cause: makeCause(
         "invalid-outcome",
-        `checker writes discarded: ${touched.join(", ")}; the checker is read-only`,
+        `tech lead writes discarded: ${touched.join(", ")}; the tech lead is read-only`,
       ),
     },
   );
 }
 
 /**
- * The turn result: the checker's verdict, or `not run` with the reason it
+ * The turn result: the tech lead's verdict, or `not run` with the reason it
  * could not deliver (outage, missing, or unreadable report). Only a recorded
  * owner-only fault still carries `infra` so the launch stops for the owner.
  */
@@ -258,8 +258,7 @@ function planCheckTurnResult(
       followUps: [],
       outcome: result.outcome,
       reason:
-        planCheckNotRunReason(result.record) ??
-        "plan checker returned no report",
+        planCheckNotRunReason(result.record) ?? "tech lead returned no report",
     };
   }
   return {
@@ -282,12 +281,12 @@ function scopedPlans(
 }
 
 /**
- * One plan-checker turn: a task-tier, read-only check of the plan against
+ * One tech-lead turn: a task-tier, read-only check of the plan against
  * the repo at a boundary or dispatch exhaustion. An epic check reads only that
  * epic's plan and tasks and records the epic as its architect; the goal check
  * keeps every plan. Writes outside the outcome are discarded and recorded; a
  * missing or unreadable report, a refusal, or an outage reports `not run`, so
- * the checker spends no round, causes no consult, and stops nothing. Only an
+ * the tech lead spends no round, causes no consult, and stops nothing. Only an
  * owner-only fault returns `infra` for the caller to stop on.
  */
 export function runPlanCheck(
@@ -316,25 +315,25 @@ async function runPlanCheckTurn(
       ? [...opts.followUpReviewSlugs].sort()
       : undefined;
   const launch = {
-    step: PLAN_CHECK_STEP,
+    step: TECH_LEAD_STEP,
     iteration: opts.iteration,
     epic: opts.epic,
     origin: opts.origin,
     dagExhausted: opts.dagExhausted,
   };
   const session = await agentSession(runtime, launch, records, (prior) =>
-    boundaryTarget(runtime, PLAN_CHECK_STEP, undefined, prior),
+    boundaryTarget(runtime, TECH_LEAD_STEP, undefined, prior),
   );
   const result = await runWithOutageRetry(runtime, () =>
     runAgentTurn(runtime, {
       ...session,
-      settle: canReuseChecker(runtime.configs.process, launch)
+      settle: canReuseTechLead(runtime.configs.process, launch)
         ? compactForReuse(runtime)
         : undefined,
       cwd: runtime.paths.goalCheckout,
       meta: {
         iteration: opts.iteration,
-        step: PLAN_CHECK_STEP,
+        step: TECH_LEAD_STEP,
         round: opts.round,
         ...(opts.epic ? { architect: opts.epic } : {}),
         ...(opts.origin ? { planCheckOrigin: opts.origin } : {}),
@@ -349,13 +348,13 @@ async function runPlanCheckTurn(
         records,
         holds,
       ),
-      expectation: KERNEL_TURN_STEPS[PLAN_CHECK_STEP],
-      outcomeSchema: kernelStepOutcomeSchema(PLAN_CHECK_STEP),
+      expectation: KERNEL_TURN_STEPS[TECH_LEAD_STEP],
+      outcomeSchema: kernelStepOutcomeSchema(TECH_LEAD_STEP),
       checks: [
         {
           kind: "plan-check",
           plans: texts,
-          concernIds: checkerConcernBatch(
+          concernIds: techLeadConcernBatch(
             records,
             tasks,
             holds,
@@ -395,7 +394,7 @@ export function latestPlanCheck(
   const last = records
     .filter(
       (record) =>
-        record.step === PLAN_CHECK_STEP &&
+        record.step === TECH_LEAD_STEP &&
         record.actor === "agent" &&
         record.architect === epic &&
         !isFollowUpReviewCheck(record) &&

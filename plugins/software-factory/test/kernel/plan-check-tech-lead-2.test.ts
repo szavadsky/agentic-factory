@@ -26,7 +26,7 @@ const ALIASES = {
   implementer: { harness: "fake", model: "fake-impl" },
   reviewer: { harness: "fake", model: "fake-review" },
   steward: { harness: "fake", model: "fake-steward" },
-  "plan-checker": { harness: "fake", model: "fake-check" },
+  "tech-lead": { harness: "fake", model: "fake-check" },
   intent: { harness: "fake", model: "fake-intent" },
   "plan-reviewer": { harness: "fake", model: "fake-plan-review" },
   "pack-preparer": { harness: "fake", model: "fake-pack-prep" },
@@ -211,7 +211,7 @@ async function refusesLeaveRouteEditsSlugOrWritesPart3(
   );
 }
 
-function registerPlanCheckerPart3(): void {
+function registerTechLeadPart3(): void {
   it("amends a parked task through a plan-check follow-up", async () => {
     const { repo, goal } = setupFlowRepo({ aliases: ALIASES });
     try {
@@ -224,7 +224,7 @@ function registerPlanCheckerPart3(): void {
   });
 }
 
-function registerPlanCheckerPart4(): void {
+function registerTechLeadPart4(): void {
   it("leaves amend, replace and split follow-ups with no write at rung 1", async () => {
     const { repo, goal } = setupFlowRepo({
       aliases: {
@@ -290,7 +290,7 @@ function registerPlanCheckerPart4(): void {
   });
 }
 
-function registerPlanCheckerPart5(): void {
+function registerTechLeadPart5(): void {
   it("still refuses a continue on amend, replace and split with no write", async () => {
     const { repo, goal } = setupFlowRepo({ aliases: ALIASES });
     try {
@@ -312,7 +312,7 @@ function registerPlanCheckerPart5(): void {
                 planCheckRoutes: ["alpha", "beta", "gamma"].map((slug) => ({
                   slug,
                   action: "continue",
-                  reason: "carry the checker's kind out",
+                  reason: "carry the tech lead's kind out",
                 })),
               }),
             );
@@ -355,7 +355,7 @@ function registerPlanCheckerPart5(): void {
   });
 }
 
-function registerPlanCheckerPart6(): void {
+function registerTechLeadPart6(): void {
   it("refuses a leave route that edits its slug or writes a task for it", async () => {
     const { repo, goal } = setupFlowRepo({ aliases: ALIASES });
     try {
@@ -368,7 +368,7 @@ function registerPlanCheckerPart6(): void {
   });
 }
 
-function registerPlanCheckerPart7(): void {
+function registerTechLeadPart7(): void {
   it("refuses a follow-up that amends merged work", async () => {
     const { repo, goal } = setupFlowRepo({ aliases: ALIASES });
     try {
@@ -430,14 +430,14 @@ function registerPlanCheckerPart7(): void {
   });
 }
 
-describe("plan checker", () => {
-  registerPlanCheckerPart3();
+describe("tech lead", () => {
+  registerTechLeadPart3();
 
-  registerPlanCheckerPart4();
+  registerTechLeadPart4();
 
-  registerPlanCheckerPart5();
+  registerTechLeadPart5();
 
-  registerPlanCheckerPart6();
+  registerTechLeadPart6();
 
-  registerPlanCheckerPart7();
+  registerTechLeadPart7();
 });

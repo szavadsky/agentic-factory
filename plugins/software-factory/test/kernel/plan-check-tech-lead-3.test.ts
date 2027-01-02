@@ -8,7 +8,7 @@ import {
 } from "../../src/harness/fake/index.js";
 import { contextPackRelPath } from "../../src/kernel/context-pack.js";
 import { runGoal } from "../../src/kernel/launch.js";
-import { PLAN_CHECK_STEP } from "../../src/kernel/plan-check.js";
+import { TECH_LEAD_STEP } from "../../src/kernel/plan-check.js";
 import { testPriceSource } from "../helpers/price-source.js";
 import { task } from "./helpers.js";
 import { missingDepFinding } from "./plan-check-helpers.js";
@@ -28,7 +28,7 @@ const ALIASES = {
   implementer: { harness: "fake", model: "fake-impl" },
   reviewer: { harness: "fake", model: "fake-review" },
   steward: { harness: "fake", model: "fake-steward" },
-  "plan-checker": { harness: "fake", model: "fake-check" },
+  "tech-lead": { harness: "fake", model: "fake-check" },
   intent: { harness: "fake", model: "fake-intent" },
   "plan-reviewer": { harness: "fake", model: "fake-plan-review" },
   "pack-preparer": { harness: "fake", model: "fake-pack-prep" },
@@ -42,7 +42,7 @@ const LAUNCH_ALIASES = {
   researcher: { harness: "fake", model: "fake-research" },
 };
 
-/** A checker report that routes beta to the PM over its dead dep. */
+/** A tech lead report that routes beta to the PM over its dead dep. */
 const scriptPlanCheckProgress = (harness: FakeHarness): void => {
   harness.script(
     (req, ctx) => {
@@ -70,7 +70,7 @@ const scriptPlanCheckProgress = (harness: FakeHarness): void => {
       );
       return fakeTurnResult(req);
     },
-    { when: whenTurn({ step: PLAN_CHECK_STEP }) },
+    { when: whenTurn({ step: TECH_LEAD_STEP }) },
   );
 };
 
@@ -96,7 +96,7 @@ const scriptPlanCheckLeave = (harness: FakeHarness): void => {
   );
 };
 
-function registerPlanCheckerPart8(): void {
+function registerTechLeadPart8(): void {
   it("surfaces the architect exit from a dispatch-lane plan check", async () => {
     await runDispatchScenario({
       repo: { aliases: ALIASES, limits: { planCheckRounds: 1 } },
@@ -157,7 +157,7 @@ function scriptBoundaryLaneFinding(
   );
 }
 
-function registerPlanCheckerPart9(): void {
+function registerTechLeadPart9(): void {
   it("carries the boundary lane's architect finding into the next consult", async () => {
     const { repo, goal, goalDir } = setupFlowRepo({
       aliases: LAUNCH_ALIASES,
@@ -198,8 +198,8 @@ function registerPlanCheckerPart9(): void {
   });
 }
 
-describe("plan checker", () => {
-  registerPlanCheckerPart8();
+describe("tech lead", () => {
+  registerTechLeadPart8();
 
-  registerPlanCheckerPart9();
+  registerTechLeadPart9();
 });

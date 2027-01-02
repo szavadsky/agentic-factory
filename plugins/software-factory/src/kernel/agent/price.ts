@@ -137,7 +137,7 @@ export async function finalizeTurn(
   state: AgentTurnState,
 ): Promise<AgentTurnResult> {
   const halted = isHalted(state.stop);
-  // A checker turn whose only remaining findings after reminders are omitted
+  // A tech lead turn whose only remaining findings after reminders are omitted
   // `followUpReviews` entries keeps its judged report so answered tasks keep
   // their verdicts while omitted ones count as `not run`.
   const outcome = state.outcome ?? undefined;

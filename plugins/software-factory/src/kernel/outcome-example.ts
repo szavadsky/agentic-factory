@@ -27,7 +27,7 @@ const BASE_OUTCOME_FIELDS = [
 /**
  * Reporting fields a prompt's turns deliver beyond the base shape and the one
  * field its expectation gates: the PM routes steers, stalls and plan-check
- * follow-ups, and the checker reports a plan check. An ask-only field arrives
+ * follow-ups, and the tech lead reports a plan check. An ask-only field arrives
  * through `extraFields`, so an unasked step's example does not show it.
  */
 const PROMPT_OUTCOME_FIELDS: Record<string, string[]> = {
@@ -42,7 +42,7 @@ const PROMPT_OUTCOME_FIELDS: Record<string, string[]> = {
   implementer: ["replies"],
   "pack-preparer": ["packSections"],
   pm: ["steerRoutes", "stallRoutes", "planCheckRoutes"],
-  "plan-checker": ["planCheck"],
+  "tech-lead": ["planCheck"],
   codereview: ["planReview"],
   "review-architect": ["planReview"],
   reviewer: ["findings", "gateAdjudications"],

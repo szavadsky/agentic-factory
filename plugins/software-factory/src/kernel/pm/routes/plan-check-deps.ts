@@ -89,7 +89,7 @@ export function depFixFindings(
   return { depFixed, findings };
 }
 
-/** A leave route writes nothing whatever the checker asked for. */
+/** A leave route writes nothing whatever the tech lead asked for. */
 
 /**
  * A missing-dep follow-up may also write the dead dep as a new task carrying

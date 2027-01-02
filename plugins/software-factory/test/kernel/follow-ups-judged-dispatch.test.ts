@@ -12,7 +12,7 @@ import { derive } from "../../src/kernel/derive.js";
 import { runDispatch } from "../../src/kernel/dispatch.js";
 import { followUpReviewVerdicts } from "../../src/kernel/follow-up-review.js";
 import { spikeReportPath } from "../../src/kernel/spike-report-ref.js";
-import { PLAN_CHECK_STEP } from "../../src/kernel/steps.js";
+import { TECH_LEAD_STEP } from "../../src/kernel/steps.js";
 import {
   addFollowUp,
   FOLLOW_UP_ALIASES as ALIASES,
@@ -48,7 +48,7 @@ function scriptApproveReview(harness: FakeHarness): void {
 }
 
 describe("follow-ups judged in dispatch: gating and exempt tasks", () => {
-  it("gates waiting follow-ups until checker keeps/shrinks them while exempt work runs concurrently", async () => {
+  it("gates waiting follow-ups until tech lead keeps/shrinks them while exempt work runs concurrently", async () => {
     const { repo, goal } = setupFlowRepo({ aliases: ALIASES });
     const harness = new FakeHarness({ id: "fake" });
     const runtime = await makeRuntime(repo, goal, { fake: harness });
@@ -62,30 +62,30 @@ describe("follow-ups judged in dispatch: gating and exempt tasks", () => {
       );
       await writeTask(
         runtime,
-        task("checker-task", {
+        task("tech-lead-task", {
           kind: "spike",
           flow: "just-implement",
           source: "plan-check: 1",
         }),
       );
 
-      let releaseChecker!: () => void;
-      const checkerGate = new Promise<void>((resolve) => {
-        releaseChecker = resolve;
+      let releaseTechLead!: () => void;
+      const techLeadGate = new Promise<void>((resolve) => {
+        releaseTechLead = resolve;
       });
-      const startedBeforeChecker = new Set<string>();
-      const seenCheckerPrompts: string[] = [];
+      const startedBeforeTechLead = new Set<string>();
+      const seenTechLeadPrompts: string[] = [];
       let shrinkPrompt = "";
-      let checkerReleased = false;
-      let checkerCalls = 0;
+      let techLeadReleased = false;
+      let techLeadCalls = 0;
 
-      // Explicit (non-fallback) script beats makeRuntime's default plancheck fallback.
+      // Explicit (non-fallback) script beats makeRuntime's default techlead fallback.
       harness.script(
         async (req, ctx) => {
-          checkerCalls += 1;
-          seenCheckerPrompts.push(promptWithFolder(req));
-          await checkerGate;
-          checkerReleased = true;
+          techLeadCalls += 1;
+          seenTechLeadPrompts.push(promptWithFolder(req));
+          await techLeadGate;
+          techLeadReleased = true;
           ctx.writeOutcome(
             outcome({
               planCheck: {
@@ -110,26 +110,26 @@ describe("follow-ups judged in dispatch: gating and exempt tasks", () => {
           );
           return fakeTurnResult(req);
         },
-        { when: whenTurn({ step: PLAN_CHECK_STEP }) },
+        { when: whenTurn({ step: TECH_LEAD_STEP }) },
       );
 
       harness.script(
         async (req, ctx) => {
           const id = fakeTurnIdentity(req);
-          if (!checkerReleased && id.slug) {
-            startedBeforeChecker.add(id.slug);
+          if (!techLeadReleased && id.slug) {
+            startedBeforeTechLead.add(id.slug);
             if (
-              startedBeforeChecker.has("repair-task") &&
-              startedBeforeChecker.has("checker-task")
+              startedBeforeTechLead.has("repair-task") &&
+              startedBeforeTechLead.has("tech-lead-task")
             ) {
-              releaseChecker();
+              releaseTechLead();
             }
           }
           if (id.slug === "waiting-shrink") {
             shrinkPrompt = promptWithFolder(req);
           }
           const file =
-            id.slug === "checker-task"
+            id.slug === "tech-lead-task"
               ? spikeReportPath(id.slug)
               : `${id.slug}.txt`;
           fs.mkdirSync(path.dirname(path.join(req.cwd, file)), {
@@ -143,21 +143,21 @@ describe("follow-ups judged in dispatch: gating and exempt tasks", () => {
 
       const res = await runDispatch(runtime, { iteration: 1 });
       expect(res).toMatchObject({ reason: "boundary" });
-      expect(checkerCalls).toBe(1);
-      expect(startedBeforeChecker.has("waiting-keep")).toBe(false);
-      expect(startedBeforeChecker.has("waiting-shrink")).toBe(false);
-      expect(startedBeforeChecker.has("repair-task")).toBe(true);
-      expect(startedBeforeChecker.has("checker-task")).toBe(true);
-      expect(seenCheckerPrompts[0]).toContain("waiting-keep");
-      expect(seenCheckerPrompts[0]).toContain("waiting-shrink");
-      expect(seenCheckerPrompts[0]).toContain(riskId);
+      expect(techLeadCalls).toBe(1);
+      expect(startedBeforeTechLead.has("waiting-keep")).toBe(false);
+      expect(startedBeforeTechLead.has("waiting-shrink")).toBe(false);
+      expect(startedBeforeTechLead.has("repair-task")).toBe(true);
+      expect(startedBeforeTechLead.has("tech-lead-task")).toBe(true);
+      expect(seenTechLeadPrompts[0]).toContain("waiting-keep");
+      expect(seenTechLeadPrompts[0]).toContain("waiting-shrink");
+      expect(seenTechLeadPrompts[0]).toContain(riskId);
       expect(shrinkPrompt).toContain("only guard empty payload");
 
       const records = await runtime.store.listRecords();
       const verdicts = followUpReviewVerdicts(records);
       expect(verdicts.get("waiting-keep")?.action).toBe("keep");
       expect(verdicts.get("waiting-shrink")?.action).toBe("shrink");
-      const checkRec = records.find((r) => r.step === PLAN_CHECK_STEP);
+      const checkRec = records.find((r) => r.step === TECH_LEAD_STEP);
       expect(checkRec?.followUpReviewSlugs).toEqual([
         "waiting-keep",
         "waiting-shrink",
@@ -168,7 +168,7 @@ describe("follow-ups judged in dispatch: gating and exempt tasks", () => {
     }
   });
 
-  it("starts marked simple upscope, steer, repair, and checker tasks immediately with no checker turn", async () => {
+  it("starts marked simple upscope, steer, repair, and tech lead tasks immediately with no tech lead turn", async () => {
     const { repo, goal } = setupFlowRepo({ aliases: ALIASES });
     const harness = new FakeHarness({ id: "fake" });
     const runtime = await makeRuntime(repo, goal, { fake: harness });
@@ -193,7 +193,7 @@ describe("follow-ups judged in dispatch: gating and exempt tasks", () => {
       );
       await writeTask(
         runtime,
-        task("checker-task", {
+        task("tech-lead-task", {
           kind: "spike",
           flow: "just-implement",
           source: "plan-check: 1",
@@ -204,13 +204,13 @@ describe("follow-ups judged in dispatch: gating and exempt tasks", () => {
         task("repair-task", { type: CICD_REPAIR_TYPE, source: "ci-repair" }),
       );
 
-      let checkerCalls = 0;
+      let techLeadCalls = 0;
       harness.script(
         (req) => {
-          checkerCalls += 1;
+          techLeadCalls += 1;
           return fakeTurnResult(req);
         },
-        { when: whenTurn({ step: PLAN_CHECK_STEP }) },
+        { when: whenTurn({ step: TECH_LEAD_STEP }) },
       );
 
       const ranSlugs: string[] = [];
@@ -233,9 +233,9 @@ describe("follow-ups judged in dispatch: gating and exempt tasks", () => {
 
       const res = await runDispatch(runtime, { iteration: 1 });
       expect(res).toMatchObject({ reason: "boundary" });
-      expect(checkerCalls).toBe(0);
+      expect(techLeadCalls).toBe(0);
       expect(ranSlugs.sort()).toEqual([
-        "checker-task",
+        "tech-lead-task",
         "repair-task",
         "simple-u",
         "steer-task",
@@ -275,14 +275,14 @@ describe("follow-ups judged in dispatch: drop, omission, and restart", () => {
         }),
       );
 
-      let checkerAttempts = 0;
-      const checkerPrompts: string[] = [];
+      let techLeadAttempts = 0;
+      const techLeadPrompts: string[] = [];
       const omitOmitMe = (
         req: Parameters<typeof fakeTurnResult>[0],
         ctx: { writeOutcome(value: unknown): void },
       ) => {
-        checkerAttempts += 1;
-        checkerPrompts.push(promptWithFolder(req));
+        techLeadAttempts += 1;
+        techLeadPrompts.push(promptWithFolder(req));
         ctx.writeOutcome(
           outcome({
             planCheck: {
@@ -304,7 +304,7 @@ describe("follow-ups judged in dispatch: drop, omission, and restart", () => {
       };
       for (let i = 0; i < 4; i++) {
         harness.script(omitOmitMe, {
-          when: whenTurn({ step: PLAN_CHECK_STEP }),
+          when: whenTurn({ step: TECH_LEAD_STEP }),
         });
       }
 
@@ -320,8 +320,8 @@ describe("follow-ups judged in dispatch: drop, omission, and restart", () => {
 
       const res = await runDispatch(runtime, { iteration: 1 });
       expect(res).toMatchObject({ reason: "boundary" });
-      expect(checkerAttempts).toBeGreaterThanOrEqual(2);
-      expect(checkerPrompts[1]).toContain("omit-me");
+      expect(techLeadAttempts).toBeGreaterThanOrEqual(2);
+      expect(techLeadPrompts[1]).toContain("omit-me");
       expect(ranSlugs).not.toContain("drop-me");
       expect(ranSlugs).toContain("after-drop");
       expect(ranSlugs).toContain("omit-me");
@@ -342,7 +342,7 @@ describe("follow-ups judged in dispatch: drop, omission, and restart", () => {
     }
   });
 
-  it("after a restart right after not run, starts the released task without re-running the checker", async () => {
+  it("after a restart right after not run, starts the released task without re-running the tech lead", async () => {
     const { repo, goal } = setupFlowRepo({ aliases: ALIASES });
     const harness = new FakeHarness({ id: "fake" });
     const runtime = await makeRuntime(repo, goal, { fake: harness });
@@ -365,7 +365,7 @@ describe("follow-ups judged in dispatch: drop, omission, and restart", () => {
       await runtime.store.appendRecord(
         {
           iteration: 1,
-          step: PLAN_CHECK_STEP,
+          step: TECH_LEAD_STEP,
           round: 1,
           actor: "agent",
           planCheckOrigin: "follow-up-review",
@@ -377,13 +377,13 @@ describe("follow-ups judged in dispatch: drop, omission, and restart", () => {
         },
       );
 
-      let checkerCalls = 0;
+      let techLeadCalls = 0;
       harness.script(
         (req) => {
-          checkerCalls += 1;
+          techLeadCalls += 1;
           return fakeTurnResult(req);
         },
-        { when: whenTurn({ step: PLAN_CHECK_STEP }) },
+        { when: whenTurn({ step: TECH_LEAD_STEP }) },
       );
 
       const ranSlugs: string[] = [];
@@ -398,7 +398,7 @@ describe("follow-ups judged in dispatch: drop, omission, and restart", () => {
 
       const res = await runDispatch(runtime, { iteration: 1 });
       expect(res).toMatchObject({ reason: "boundary" });
-      expect(checkerCalls).toBe(0);
+      expect(techLeadCalls).toBe(0);
       expect(ranSlugs).toContain("survivor");
     } finally {
       cleanupFlowRepo(repo);

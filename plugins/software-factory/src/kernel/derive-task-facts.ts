@@ -52,7 +52,7 @@ export function terminalFactFromRecords(
     if (drop !== undefined) {
       out = {
         status: "finished",
-        cause: makeCause("note", `dropped by plan checker: ${drop.reason}`),
+        cause: makeCause("note", `dropped by tech lead: ${drop.reason}`),
       };
     }
   }

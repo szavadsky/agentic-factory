@@ -63,7 +63,7 @@ export const BOUNDARY_STEPS = [
   "front",
   "intent",
   "packprep",
-  "plancheck",
+  "techlead",
   "pm",
   "report",
   "steward",
@@ -370,7 +370,7 @@ export interface Limits {
   steerDebounceMs?: number;
   /** Test seam overriding the turn-timeout settle grace in memory; absent uses `TIMEOUT_SETTLE_GRACE_MS`. */
   timeoutSettleGraceMs?: number;
-  /** Plan-checker re-runs per iteration; exhausted rounds consult the architect. */
+  /** Tech lead re-runs per iteration; exhausted rounds consult the architect. */
   planCheckRounds: number;
   /** PM repair turns of a problematic resume; default 2. */
   resumeRepairTurns?: number;

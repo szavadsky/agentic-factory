@@ -261,7 +261,7 @@ boundary:                        # kernel turns outside any task flow
   front: { prompt: front, alias: pm, deliverable: "class, task, and pack" }
   intent: { prompt: intent, alias: intent, deliverable: "intent edit" }
   packprep: { prompt: pack-preparer, alias: pack-preparer, deliverable: "pack section list" }
-  plancheck: { prompt: plan-checker, alias: plan-checker, deliverable: "plan verdict" }
+  techlead: { prompt: tech-lead, alias: tech-lead, deliverable: "plan verdict" }
   pm: { prompt: pm, alias: pm, deliverable: "task files" }
   report: { prompt: report, alias: pm, deliverable: "status report" }  # only with reports.agentEveryMinutes
   steward: { prompt: steward, alias: steward, deliverable: "merge resolution" }
@@ -373,13 +373,13 @@ hierarchy:
     planreview:
       - { newIteration: true, scope: epic }
       - { reason: steer, parity: odd }
-    plancheck: [{ dagExhausted: true }]
+    techlead: [{ dagExhausted: true }]
   ```
 
   `newIteration` compares the prior session's iteration with this one, not
   the launch count. `scope` is `goal` or `epic`; `parity` is `odd` or `even`.
   `reason` matches an architecture launch reason below. `reviewer` selects a
-  plan-review alias. For `plancheck`, `dagExhausted` covers natural completion
+  plan-review alias. For `techlead`, `dagExhausted` covers natural completion
   and the case where work remains but none is dispatchable. `origin` can
   select one record source (`boundary`, `wave-end`, `forced`, `item-reject`
   or `follow-up-review`). Forced and in-flight checks are not DAG exhaustion.
@@ -618,8 +618,8 @@ sandbox:
   `<goal>/STOP`) configure launch infra handling and the graceful stop file. An
   outage is a harness-reported quota, rate, network, auth or unavailable stop,
   or a readiness timeout (the harness never became ready): in `wait-and-retry`
-  mode every orchestration step (plan checker and its PM, plan review, pack
-  preparer, intent carry, epic checker, steward, front) waits out the infra
+  mode every orchestration step (tech lead and its PM, plan review, pack
+  preparer, intent carry, epic tech lead, steward, front) waits out the infra
   pause and reruns the same turn, so the step's result is the rerun's; a step
   that never ran keeps its infra record and ends the launch resumably instead
   of recording done. Past `infraWaitSeconds` of total infra waiting per launch,

@@ -76,8 +76,8 @@ const originsSchema = z
   .object({
     "architect-bullet": z.number().int(),
     "pm-follow-up": z.number().int(),
-    "checker-new": z.number().int(),
-    "checker-rework": z.number().int(),
+    "plan-check-new": z.number().int(),
+    "plan-check-rework": z.number().int(),
     stall: z.number().int(),
     steer: z.number().int(),
     "pm-derive": z.number().int(),

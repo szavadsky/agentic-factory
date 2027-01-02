@@ -3,8 +3,10 @@ import fs from "node:fs";
 import path from "node:path";
 import { removeTreeSync } from "../../src/core/fs-retry.js";
 import { writeYamlAtomic } from "../../src/core/records/io.js";
+import { derive } from "../../src/kernel/derive.js";
 import { createFolderStore } from "../../src/kernel/store.js";
 import { makeTmp } from "../helpers/tmp.js";
+import { task } from "./helpers.js";
 import { start } from "./store-fixtures.js";
 
 let goalDir: string;
@@ -77,6 +79,57 @@ describe("record outcome paths", () => {
     expect(record!.outcome).toEqual({ ...legacy, remarkables: [] });
     expect(store.records.file(record!, "outcome.yaml")).toBe(
       path.join(turn.dir, "outcome.yaml"),
+    );
+  });
+
+  it("reads an old plancheck record and derives its dropped follow-up finished", async () => {
+    const store = createFolderStore(goalDir, undefined, {});
+    const dir = path.join(goalDir, "records", "00003-i1-plancheck-r1");
+    fs.mkdirSync(path.join(dir, "outcome"), { recursive: true });
+    await writeYamlAtomic(path.join(dir, "started.yaml"), {
+      seq: 3,
+      iteration: 1,
+      step: "plancheck",
+      round: 1,
+      actor: "agent",
+      alias: "plan-checker",
+      prompt: "plan-checker",
+      planCheckOrigin: "follow-up-review",
+      followUpReviewSlugs: ["dropped"],
+      startedAt: "2026-12-31T09:00:00Z",
+    });
+    await writeYamlAtomic(path.join(dir, "outcome", "plancheck.yaml"), {
+      status: "done",
+      summary: "plan checked",
+      concerns: [],
+      forward: [],
+      planCheck: {
+        verdict: "progress",
+        evidence: [],
+        followUps: [],
+        concerns: [],
+        followUpReviews: [
+          {
+            slug: "dropped",
+            action: "drop",
+            reason: "nothing breaks without it",
+          },
+        ],
+      },
+    });
+    await writeYamlAtomic(path.join(dir, "end.yaml"), {
+      ok: true,
+      stop: { kind: "done" },
+      endedAt: "2026-12-31T09:05:00Z",
+    });
+
+    const records = await store.listRecords();
+    expect(records.map((record) => record.step)).toEqual(["techlead"]);
+    expect(records[0]?.outcome?.summary).toBe("plan checked");
+    const state = derive([task("dropped", { source: "concern: 1" })], records);
+    expect(state.tasks.dropped?.status).toBe("finished");
+    expect(state.tasks.dropped?.cause?.detail).toBe(
+      "dropped by tech lead: nothing breaks without it",
     );
   });
 

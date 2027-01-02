@@ -36,7 +36,7 @@ import {
   PLAN_REVIEW_STEP,
   validatePlanReviewDelivery,
 } from "../../kernel/plan-review.js";
-import { PLAN_CHECK_STEP } from "../../kernel/steps.js";
+import { TECH_LEAD_STEP } from "../../kernel/steps.js";
 import { createFolderStore, recordsGoalDir } from "../../kernel/store.js";
 import type { FlowStep, Outcome, ProcessConfig } from "../../kernel/types.js";
 import { DEFAULT_HIERARCHY_DEPTH } from "../../kernel/types.js";
@@ -340,7 +340,7 @@ async function outcomeResult(
     if (step === PLAN_REVIEW_STEP) {
       delivery.push(...validatePlanReviewDelivery(outcome));
     }
-    if (step === PLAN_CHECK_STEP) {
+    if (step === TECH_LEAD_STEP) {
       delivery.push(...(await planCheckFindings(abs, outcome, proc)));
     }
     delivery.push(

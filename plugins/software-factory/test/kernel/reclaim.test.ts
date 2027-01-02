@@ -17,7 +17,7 @@ import {
   createLaunchScratchRoot,
   removeLaunchScratchRoot,
 } from "../../src/kernel/launch-scratch.js";
-import { PLAN_CHECK_STEP } from "../../src/kernel/plan-check.js";
+import { TECH_LEAD_STEP } from "../../src/kernel/plan-check.js";
 import { goalPlan } from "../../src/kernel/plan-file.js";
 import { cancelPlanNamed } from "../../src/kernel/pm/reconcile.js";
 import { cancelRoutes } from "../../src/kernel/pm/validation.js";
@@ -412,7 +412,7 @@ describe("mid-run reclaim in a multi-iteration launch", () => {
           );
           return fakeTurnResult(req);
         },
-        { when: whenTurn({ step: PLAN_CHECK_STEP }), fallback: true },
+        { when: whenTurn({ step: TECH_LEAD_STEP }), fallback: true },
       );
       harness.script(
         (req, ctx) => {

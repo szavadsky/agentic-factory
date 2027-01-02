@@ -97,7 +97,7 @@ finding.
 3. The boundary runs the kernel turns the iteration needs: front (classify a
    fresh goal), the configured ingestion steps (the shipped `infra` step writes
    `infra.yaml`; its gates drive the task runs when the repo config declares
-   none), plan checker, architect consult, plan review, digest, pack preparer,
+   none), tech lead, architect consult, plan review, digest, pack preparer,
    PM/steward. The architect owns `plan.md`.
 4. Dispatch runs each ready task's flow in its own worktree — one per repo for
    a manifest project — step by step, with real gates that run once over the
@@ -154,7 +154,7 @@ next in the same launch.
 ## Boundary, parks and concern judgment
 
 An iteration is one architect consult plus the task dispatch it starts. When
-open work remains, the boundary runs the plan checker first: a `progress`
+open work remains, the boundary runs the tech lead first: a `progress`
 verdict resumes dispatch without a consult, bounded by
 `limits.planCheckRounds`; the consult runs on `architect`, when nothing is open,
 or when the bound is hit.

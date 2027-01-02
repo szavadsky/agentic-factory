@@ -81,7 +81,7 @@ export async function separateHoldFixture(maxSeparateIterations?: number) {
 export async function resolveSeparateConcern(
   runtime: KernelRuntime,
 ): Promise<void> {
-  await runtime.store.appendRecord(scriptMeta(1, "plancheck"), {
+  await runtime.store.appendRecord(scriptMeta(1, "techlead"), {
     ok: true,
     outcome: outcome({
       planCheck: {

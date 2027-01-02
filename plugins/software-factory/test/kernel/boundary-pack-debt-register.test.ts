@@ -8,7 +8,7 @@ import { runBoundary } from "../../src/kernel/boundary.js";
 import { contextPackRelPath } from "../../src/kernel/context-pack.js";
 import { openDebts } from "../../src/kernel/derive.js";
 import { holdsDir } from "../../src/kernel/mailbox.js";
-import { PLAN_CHECK_STEP } from "../../src/kernel/plan-check.js";
+import { TECH_LEAD_STEP } from "../../src/kernel/plan-check.js";
 import { scriptBoundaryFollowThrough } from "./boundary-helpers.js";
 import { task } from "./helpers.js";
 import {
@@ -48,7 +48,7 @@ const HELD_DEBT = {
 };
 
 describe("boundary debt register", () => {
-  it("drops checker-closed and PM-held debt from the register and omits PM-settled concerns from the pack", async () => {
+  it("drops tech-lead-closed and PM-held debt from the register and omits PM-settled concerns from the pack", async () => {
     const { repo, goal } = setupFlowRepo();
     try {
       const harness = new FakeHarness({ id: "fake" });
@@ -118,7 +118,7 @@ describe("boundary debt register", () => {
           iteration: 1,
           round: 1,
           slug: undefined,
-          step: PLAN_CHECK_STEP,
+          step: TECH_LEAD_STEP,
           actor: "agent",
         },
         {

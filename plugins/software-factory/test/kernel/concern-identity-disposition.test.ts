@@ -13,7 +13,7 @@ import {
   undisposedConcerns,
 } from "../../src/kernel/concern-dispositions.js";
 import { openDebts } from "../../src/kernel/derive.js";
-import { PLAN_CHECK_STEP } from "../../src/kernel/plan-check.js";
+import { TECH_LEAD_STEP } from "../../src/kernel/plan-check.js";
 import type { StepRecord } from "../../src/kernel/types.js";
 import {
   buildScaleFixture,
@@ -112,7 +112,7 @@ describe("dispositions", () => {
     const id = recordedConcernId({ kind: "risk", text: TEXT });
     const resolved = rec(2, {
       slug: undefined,
-      step: PLAN_CHECK_STEP,
+      step: TECH_LEAD_STEP,
       outcome: outcome({
         planCheck: {
           verdict: "architect",
@@ -294,10 +294,10 @@ describe("legacy HEAD-written store", () => {
     expect(
       openConcerns([raise], [], [{ steer: legacyId, closed: "fixed on head" }]),
     ).toEqual([]);
-    // Checker resolve naming the legacy id.
+    // Tech lead resolve naming the legacy id.
     const legacyResolved = rec(2, {
       slug: undefined,
-      step: PLAN_CHECK_STEP,
+      step: TECH_LEAD_STEP,
       outcome: outcome({
         planCheck: {
           verdict: "architect",

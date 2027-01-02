@@ -10,7 +10,7 @@ import {
 import { makeCause } from "../../src/kernel/cause.js";
 import { postSteer } from "../../src/kernel/mailbox.js";
 import {
-  PLAN_CHECK_STEP,
+  TECH_LEAD_STEP,
   planChecksSinceConsult,
 } from "../../src/kernel/plan-check.js";
 import { planCheckNotRunReason } from "../../src/kernel/plan-check-outcome.js";
@@ -91,7 +91,7 @@ function registerForcedTests(): void {
     });
   }
 
-  it("does not consult for an open CI/CD concern; the plan checker still runs", async () => {
+  it("does not consult for an open CI/CD concern; the tech lead still runs", async () => {
     const fx = await boundaryFixture({
       tasks: TWO_TASKS,
       prepare: async (runtime) => {
@@ -134,7 +134,7 @@ function registerForcedTests(): void {
       expect(boundary.stop).toBeUndefined();
       expect(
         fx.harness.calls.filter(
-          (call) => fakeTurnIdentity(call).step === PLAN_CHECK_STEP,
+          (call) => fakeTurnIdentity(call).step === TECH_LEAD_STEP,
         ).length,
       ).toBeGreaterThan(0);
     } finally {
@@ -143,7 +143,7 @@ function registerForcedTests(): void {
   });
 }
 
-function registerCheckerTests(): void {
+function registerTechLeadTests(): void {
   it("does not take a PM turn with no plan checks for the plan-check PM", async () => {
     const fx = await boundaryFixture({ tasks: TWO_TASKS });
     try {
@@ -161,7 +161,7 @@ function registerCheckerTests(): void {
     }
   });
 
-  it("consults when the plan checker routes to the architect even with ready and pending work", async () => {
+  it("consults when the tech lead routes to the architect even with ready and pending work", async () => {
     const fx = await boundaryFixture({
       tasks: TWO_TASKS,
       check: (harness) => {
@@ -180,7 +180,7 @@ function registerCheckerTests(): void {
             );
             return fakeTurnResult(req);
           },
-          { when: whenTurn({ step: PLAN_CHECK_STEP }) },
+          { when: whenTurn({ step: TECH_LEAD_STEP }) },
         );
       },
     });
@@ -191,7 +191,7 @@ function registerCheckerTests(): void {
     }
   });
 
-  it("consults when the checker's PM leaves a follow-up for the architect", async () => {
+  it("consults when the tech lead's PM leaves a follow-up for the architect", async () => {
     const fx = await boundaryFixture({
       tasks: TWO_TASKS,
       check: (harness) => {
@@ -216,7 +216,7 @@ function registerCheckerTests(): void {
             );
             return fakeTurnResult(req);
           },
-          { when: whenTurn({ step: PLAN_CHECK_STEP }) },
+          { when: whenTurn({ step: TECH_LEAD_STEP }) },
         );
       },
     });
@@ -276,7 +276,7 @@ function registerCheckerTests(): void {
             );
             return fakeTurnResult(req);
           },
-          { when: whenTurn({ step: PLAN_CHECK_STEP }) },
+          { when: whenTurn({ step: TECH_LEAD_STEP }) },
         );
       },
     });
@@ -308,12 +308,12 @@ function registerCheckerTests(): void {
     }
   });
 
-  it("records a checker outage as not run without stopping before the gate", async () => {
+  it("records a tech lead outage as not run without stopping before the gate", async () => {
     const fx = await boundaryFixture({ tasks: TWO_TASKS });
     try {
       fx.runtime.configs.run.onInfra = "stop";
       fx.runtime.exhaustedPools.set(
-        `fake+${fx.runtime.configs.run.aliases["plan-checker"]!.model}`,
+        `fake+${fx.runtime.configs.run.aliases["tech-lead"]!.model}`,
         {
           resetAt: Date.now() + 60 * 60_000,
         },
@@ -323,7 +323,7 @@ function registerCheckerTests(): void {
       expect(boundary.stop).toBeUndefined();
       expect(architectCalled(fx.harness)).toBe(false);
       const checks = (await fx.runtime.store.listRecords()).filter(
-        (record) => record.step === PLAN_CHECK_STEP,
+        (record) => record.step === TECH_LEAD_STEP,
       );
       expect(checks).toHaveLength(1);
       expect(checks[0]?.stop).toMatchObject({
@@ -344,7 +344,7 @@ function planCheckPm(req: Parameters<typeof fakeTurnResult>[0]): boolean {
   return planCheckFollowUpAsked(req);
 }
 
-describe("boundary consult gate forced and checker paths", () => {
+describe("boundary consult gate forced and tech lead paths", () => {
   registerForcedTests();
-  registerCheckerTests();
+  registerTechLeadTests();
 });

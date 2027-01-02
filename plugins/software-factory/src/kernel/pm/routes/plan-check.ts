@@ -29,8 +29,8 @@ import type { PlanCheckPmResult, PmScope, PmTurnSetup } from "../types.js";
 import { cancelRoutes } from "../validation.js";
 
 /**
- * PM ladder for a plan-checker's follow-ups at dispatch exhaustion. Each
- * follow-up slug gets one route; `continue` carries out the checker's kind:
+ * PM ladder for a tech-lead's follow-ups at dispatch exhaustion. Each
+ * follow-up slug gets one route; `continue` carries out the tech lead's kind:
  * an `amend` rewrites the parked file and bumps its revision, so dispatch
  * resumes the slug on its kept branch; a `cancel` becomes a kernel cancel
  * record; a `replace` writes one task under a new slug with `base:` naming the

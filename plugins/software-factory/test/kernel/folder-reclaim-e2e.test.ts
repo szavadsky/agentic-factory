@@ -15,7 +15,7 @@ import {
 } from "../../src/kernel/worktree.js";
 import { loadConfigs, resolveGoalPaths } from "../../src/kernel/config.js";
 import { runGoal } from "../../src/kernel/launch.js";
-import { PLAN_CHECK_STEP } from "../../src/kernel/plan-check.js";
+import { TECH_LEAD_STEP } from "../../src/kernel/plan-check.js";
 import { testPriceSource } from "../helpers/price-source.js";
 import {
   type E2EGoal,
@@ -108,7 +108,7 @@ describe("mid-run and goal-end launch folder reclaim in runGoal", () => {
         );
         return fakeTurnResult(req);
       },
-      { when: whenTurn({ step: PLAN_CHECK_STEP }), fallback: true },
+      { when: whenTurn({ step: TECH_LEAD_STEP }), fallback: true },
     );
     harness.script(
       (req, ctx) => {

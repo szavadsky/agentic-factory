@@ -4,7 +4,7 @@ import {
   fakeTurnResult,
 } from "../../src/harness/fake/index.js";
 import { runBoundary } from "../../src/kernel/boundary.js";
-import { PLAN_CHECK_STEP } from "../../src/kernel/plan-check.js";
+import { TECH_LEAD_STEP } from "../../src/kernel/plan-check.js";
 import { PLAN_CHECK_ROUTES_STEP } from "../../src/kernel/steps.js";
 import { scriptMeta } from "../../src/kernel/record.js";
 import {
@@ -17,8 +17,8 @@ import { task } from "./helpers.js";
 import { cleanupFlowRepo, whenTurn } from "./s2-helpers.js";
 import { outcome } from "./test-env.js";
 
-describe("boundary checker sticky routing", () => {
-  it("consults on a clean fresh checker round after an earlier round routed a leave", async () => {
+describe("boundary tech lead sticky routing", () => {
+  it("consults on a clean fresh plan-check round after an earlier round routed a leave", async () => {
     const fx = await boundaryFixture({
       tasks: [task("alpha"), task("beta", { deps: ["alpha"] })],
       prepare: async (runtime) => {
@@ -27,7 +27,7 @@ describe("boundary checker sticky routing", () => {
           { ok: true, outcome: outcome({ summary: "consulted" }) },
         );
         await runtime.store.appendRecord(
-          { iteration: 1, step: PLAN_CHECK_STEP, round: 1, actor: "agent" },
+          { iteration: 1, step: TECH_LEAD_STEP, round: 1, actor: "agent" },
           {
             ok: true,
             outcome: outcome({
@@ -69,7 +69,7 @@ describe("boundary checker sticky routing", () => {
       await expectConsult(fx, { iteration: 2 });
       expect(
         fx.harness.calls.filter(
-          (call) => fakeTurnIdentity(call).step === PLAN_CHECK_STEP,
+          (call) => fakeTurnIdentity(call).step === TECH_LEAD_STEP,
         ),
       ).toHaveLength(1);
     } finally {
@@ -106,7 +106,7 @@ describe("boundary checker sticky routing", () => {
             );
             return fakeTurnResult(req);
           },
-          { when: whenTurn({ step: PLAN_CHECK_STEP }) },
+          { when: whenTurn({ step: TECH_LEAD_STEP }) },
         );
         harness.script(
           (req, ctx) => {
@@ -159,7 +159,7 @@ describe("boundary checker sticky routing", () => {
           );
           return fakeTurnResult(req);
         },
-        { when: whenTurn({ step: PLAN_CHECK_STEP }) },
+        { when: whenTurn({ step: TECH_LEAD_STEP }) },
       );
       const second = await runBoundary(fx.runtime, {
         relaunch: false,
@@ -170,7 +170,7 @@ describe("boundary checker sticky routing", () => {
       expect(architectCalled(fx.harness)).toBe(true);
       expect(
         fx.harness.calls.filter(
-          (call) => fakeTurnIdentity(call).step === PLAN_CHECK_STEP,
+          (call) => fakeTurnIdentity(call).step === TECH_LEAD_STEP,
         ),
       ).toHaveLength(2);
     } finally {

@@ -166,7 +166,7 @@ describe("gate-identity-ledger: persistence, replay dedupe, regression, and new 
   });
 
   it("reconciles resolved planCheck concerns so re-failing routes once", async () => {
-    const root = makeTmp("factory-gate-ledger-plancheck-");
+    const root = makeTmp("factory-gate-ledger-techlead-");
     const goalDir = path.join(root, "goal");
     const recordsDir = path.join(root, "records");
     try {
@@ -206,7 +206,7 @@ describe("gate-identity-ledger: persistence, replay dedupe, regression, and new 
       );
 
       // Plan check resolves the concern; the next failure regresses and routes once.
-      await store.appendRecord(scriptMeta(1, "plancheck"), {
+      await store.appendRecord(scriptMeta(1, "techlead"), {
         ok: true,
         outcome: outcome({
           summary: "resolved",

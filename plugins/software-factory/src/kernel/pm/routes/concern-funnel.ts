@@ -79,7 +79,7 @@ function filedFindings(
       findings.push(
         pmRuleFinding(
           "concern-filed",
-          `concern follow-up "${task.slug}" sets simpleUpscope: true on a second upscope in one chain; remove simpleUpscope so the plan checker reviews it`,
+          `concern follow-up "${task.slug}" sets simpleUpscope: true on a second upscope in one chain; remove simpleUpscope so the tech lead reviews it`,
         ),
       );
     }

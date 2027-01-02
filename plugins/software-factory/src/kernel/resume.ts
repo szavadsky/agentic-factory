@@ -3,7 +3,7 @@ import {
   isCompletedPlanCheck,
   isFollowUpReviewCheck,
 } from "./plan-check-outcome.js";
-import { PLAN_CHECK_STEP } from "./steps.js";
+import { TECH_LEAD_STEP } from "./steps.js";
 import type { StepRecord } from "./types.js";
 
 /** Script records whose finding leaves the resumed iteration's state unreachable to the script. */
@@ -44,7 +44,7 @@ export function planCheckSummonsArchitect(
     .filter(
       (record) =>
         record.iteration === iteration &&
-        record.step === PLAN_CHECK_STEP &&
+        record.step === TECH_LEAD_STEP &&
         record.actor === "agent" &&
         !isFollowUpReviewCheck(record) &&
         !isRecoverySealedCrash(record),

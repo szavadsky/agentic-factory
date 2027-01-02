@@ -77,7 +77,7 @@ describe("Ending schema and expectations", () => {
       "general",
       "architect",
       "pm",
-      "plan-checker",
+      "tech-lead",
       "plan-review",
     ] as const) {
       const schema = OUTCOME_SCHEMAS[name];
