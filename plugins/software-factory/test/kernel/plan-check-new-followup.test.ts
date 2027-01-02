@@ -318,7 +318,6 @@ describe("plan-check new follow-up routing", () => {
       expect(result.status).toBe("routed");
       expect(result.continued).toEqual(["gamma"]);
       expect(prompt).toContain(`concern ${id}: ${concern.text}`);
-      expect(prompt).toContain(FOLD_VALIDITY_ASK);
       const made = parseTaskFile(fs.readFileSync(taskPath, "utf8"), "gamma");
       expect(made.concerns).toEqual([id]);
       expect(made.body).toContain(concern.text);

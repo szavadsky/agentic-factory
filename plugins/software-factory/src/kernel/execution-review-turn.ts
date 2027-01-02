@@ -6,33 +6,27 @@ import type { AgentTurnSpec } from "./agent/types.js";
 import { launchIdentityFor, launchStepDir } from "./agent/launch-folder.js";
 import { agentSession, compactForReuse } from "./agent-session.js";
 import type { StepCheck } from "./acceptance/types.js";
-import { infraCause, makeCause } from "./cause.js";
+import { makeCause } from "./cause.js";
+import { writeConcernHistory } from "./concern-history.js";
 import { storeExecutionReviewFiles } from "./execution-review-apply.js";
 import {
   acceptedExecutionReviewOutcome,
   resolveExecutionReview,
 } from "./execution-review-validation.js";
 import { executionReviewBrief } from "./execution-review-brief.js";
-import {
-  EXECUTION_REVIEW_ORIGIN,
-  executionReviewNotRunReason,
-} from "./execution-review-records.js";
+import { EXECUTION_REVIEW_ORIGIN } from "./execution-review-records.js";
 import type {
   ExecutionReviewTurnOptions,
   ExecutionReviewTurnResult,
 } from "./execution-review-types.js";
 import { boundaryTarget } from "./flow-context.js";
 import { waitingFollowUpSlugs } from "./follow-up-review.js";
-import {
-  classifyTurn,
-  outageStopOf,
-  runWithOutageRetry,
-} from "./outage-retry.js";
+import { runWithOutageRetry } from "./outage-retry.js";
 import { KERNEL_TURN_STEPS } from "./outcome.js";
 import { kernelStepOutcomeSchema } from "./outcome-schemas.js";
 import { ownerOnlyFault, ownerOnlyFaultStop } from "./owner-only-faults.js";
 import { techLeadConcernBatch } from "./plan-check-concerns.js";
-import { checkHolds, concernHistoryPath } from "./plan-check.js";
+import { checkHolds } from "./plan-check.js";
 import { formatPlanList } from "./plan-file.js";
 import { restoreTurn, snapshotTurn } from "./pm/reconcile.js";
 import { scriptMeta } from "./record.js";
@@ -64,56 +58,6 @@ async function recordDiscardedReviewWrites(
       ),
     },
   );
-}
-
-function reviewResult(
-  runtime: KernelRuntime,
-  result: Awaited<ReturnType<typeof runAgentTurn>>,
-): ExecutionReviewTurnResult {
-  const fault = ownerOnlyFault(runtime);
-  if (fault) {
-    return {
-      completed: false,
-      record: result.record,
-      outcome: result.outcome,
-      reason: fault.message,
-      infra: ownerOnlyFaultStop(fault),
-    };
-  }
-  const classified = classifyTurn(result);
-  if (classified.kind === "outage") {
-    const stop = outageStopOf(classified);
-    return {
-      completed: false,
-      record: result.record,
-      outcome: result.outcome,
-      reason: stop
-        ? infraCause(stop)
-        : (executionReviewNotRunReason(result.record) ??
-          "execution review did not run"),
-    };
-  }
-  if (
-    classified.kind === "ran" &&
-    result.outcome?.status === "done" &&
-    result.outcome.executionReview !== undefined
-  ) {
-    return {
-      completed: true,
-      record: result.record,
-      outcome: result.outcome,
-    };
-  }
-  return {
-    completed: false,
-    record: result.record,
-    outcome: result.outcome,
-    reason:
-      executionReviewNotRunReason(result.record) ??
-      (classified.kind === "ran"
-        ? (result.outcome?.summary ?? "tech lead returned no review")
-        : classified.evidence),
-  };
 }
 
 /**
@@ -164,7 +108,12 @@ async function runExecutionReviewTurn(
     plans: formatPlanList(plans),
     checkout: runtime.paths.goalCheckout,
     tasks_dir: runtime.store.tasks.dir,
-    concern_history_path: concernHistoryPath(runtime),
+    concern_history_path: await writeConcernHistory(runtime.store, {
+      records,
+      tasks,
+      holds,
+      flows: runtime.configs.process.flows,
+    }),
     iteration: String(opts.iteration),
     queue_dir: queueDir,
     execution_review: brief,
@@ -197,7 +146,11 @@ async function runExecutionReviewTurn(
       : {};
     if (!outcome || outcome.status !== "done" || !outcome.executionReview)
       return base;
-    const resolution = await resolveExecutionReview(runtime, check, outcome);
+    const resolution = await resolveExecutionReview(
+      runtime,
+      check,
+      outcome.executionReview,
+    );
     await storeExecutionReviewFiles(runtime, record, resolution.files);
     const filtered = acceptedExecutionReviewOutcome(outcome, resolution);
     const advisories = [
@@ -220,6 +173,7 @@ async function runExecutionReviewTurn(
         step: TECH_LEAD_STEP,
         round: 1,
         planCheckOrigin: EXECUTION_REVIEW_ORIGIN,
+        shownConcerns: [...batch.ids],
         ...(followUpSlugs.length > 0
           ? { followUpReviewSlugs: followUpSlugs }
           : {}),
@@ -235,5 +189,10 @@ async function runExecutionReviewTurn(
     opts.iteration,
     await restoreTurn(runtime, snapshot),
   );
-  return reviewResult(runtime, result);
+  const fault = ownerOnlyFault(runtime);
+  return {
+    record: result.record,
+    outcome: result.outcome,
+    ...(fault ? { infra: ownerOnlyFaultStop(fault) } : {}),
+  };
 }

@@ -1,6 +1,6 @@
 import { makeCause } from "../cause.js";
 import { readHolds, scanInbox } from "../mailbox.js";
-import { isFollowUpReviewCheck } from "../plan-check-predicates.js";
+import { isPlanCheck } from "../plan-check-predicates.js";
 import { appendCancel } from "../record.js";
 import { doneWhen } from "../task-material.js";
 import { parseTaskFile } from "../tasks.js";
@@ -17,11 +17,7 @@ import type {
 } from "../types.js";
 import { reclaimTaskTree } from "../worktree.js";
 import { pmRuleFinding } from "./rules.js";
-import {
-  PLAN_CHECK_ROUTES_STEP,
-  TECH_LEAD_STEP,
-  STALL_ROUTES_STEP,
-} from "../steps.js";
+import { PLAN_CHECK_ROUTES_STEP, STALL_ROUTES_STEP } from "../steps.js";
 
 /**
  * Amends one iteration has already spent per slug: an accepted stall route or
@@ -36,7 +32,7 @@ export function amendsUsed(
   let kinds = new Map<string, PlanCheckFollowUp["kind"]>();
   for (const rec of [...records].sort((a, b) => a.seq - b.seq)) {
     if (!rec.endedAt || rec.iteration !== iteration) continue;
-    if (rec.step === TECH_LEAD_STEP && !isFollowUpReviewCheck(rec)) {
+    if (isPlanCheck(rec)) {
       kinds = followUpKinds(rec);
       continue;
     }

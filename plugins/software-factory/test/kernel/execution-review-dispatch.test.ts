@@ -6,7 +6,9 @@ import {
   fakeTurnIdentity,
   fakeTurnResult,
 } from "../../src/harness/fake/index.js";
+import { validateFile } from "../../src/cli/commands/validate.js";
 import { recordedConcernId } from "../../src/core/concerns.js";
+import { ACCEPTANCE_FILE } from "../../src/kernel/acceptance/facts-io.js";
 import { CICD_REPAIR_TYPE } from "../../src/kernel/cicd-repair-types.js";
 import { derive } from "../../src/kernel/derive.js";
 import {
@@ -14,10 +16,7 @@ import {
   readExecutionReviewFiles,
   storeExecutionReviewFiles,
 } from "../../src/kernel/execution-review-apply.js";
-import {
-  EXECUTION_REVIEW_ORIGIN,
-  executionReviewNotRunReason,
-} from "../../src/kernel/execution-review-records.js";
+import { EXECUTION_REVIEW_ORIGIN } from "../../src/kernel/execution-review-records.js";
 import { runExecutionReview } from "../../src/kernel/execution-review-turn.js";
 import { reviewFenceAllows } from "../../src/kernel/dispatch-admit.js";
 import { runDispatch } from "../../src/kernel/dispatch.js";
@@ -27,7 +26,7 @@ import {
   TECH_LEAD_STEP,
 } from "../../src/kernel/steps.js";
 import { renderTaskFile } from "../../src/kernel/tasks.js";
-import type { Outcome } from "../../src/kernel/types.js";
+import type { Outcome, TaskFile } from "../../src/kernel/types.js";
 import { deferred, task, within } from "./helpers.js";
 import { folderOf } from "./launch-folder-helpers.js";
 import { writeFileTurn } from "./plan-check-helpers.js";
@@ -173,36 +172,15 @@ describe("execution review in dispatch", () => {
     expect(applyRecords).toHaveLength(1);
 
     // The fence predicate itself: unstarted blocked, started and CI/CD repairs allowed.
-    const state = derive(
-      await runtime.store.listTasks(),
-      await runtime.store.listRecords(),
-      runtime.configs.process.flows,
-    );
-    const normalTask = await runtime.store.readTask("normal");
-    const repairTask = await runtime.store.readTask("repair");
-    const fenceState = {
-      ...runtime,
-      reviewFence: true,
-      started: new Set<string>(),
-    } as never;
-    expect(
-      reviewFenceAllows(fenceState, normalTask!, {
-        ...state.tasks["normal"]!,
-        started: false,
-      } as never),
-    ).toBe(false);
-    expect(
-      reviewFenceAllows(fenceState, repairTask!, {
-        ...state.tasks["repair"]!,
-        started: false,
-      } as never),
-    ).toBe(true);
-    expect(
-      reviewFenceAllows(fenceState, normalTask!, {
-        ...state.tasks["normal"]!,
-        started: true,
-      } as never),
-    ).toBe(true);
+    const normalTask = (await runtime.store.readTask("normal"))!;
+    const repairTask = (await runtime.store.readTask("repair"))!;
+    const allowed = (of: TaskFile, started = false) =>
+      reviewFenceAllows({ reviewDue: "score 1 of 1", started: new Set() }, of, {
+        started,
+      });
+    expect(allowed(normalTask)).toBe(false);
+    expect(allowed(normalTask, true)).toBe(true);
+    expect(allowed(repairTask)).toBe(true);
   });
 
   it("records a failing review as not run after the next leg, releases waiters and the fence, and does not loop", async () => {
@@ -255,7 +233,7 @@ describe("execution review in dispatch", () => {
         record.planCheckOrigin === EXECUTION_REVIEW_ORIGIN,
     );
     expect(review).toBeDefined();
-    expect(executionReviewNotRunReason(review!)).toBeDefined();
+    expect(review!.outcome?.executionReview).toBeUndefined();
     expect(review?.followUpReviewSlugs).toEqual(["waiting"]);
     const tasks = await runtime.store.listTasks();
     const state = derive(tasks, records, runtime.configs.process.flows);
@@ -288,24 +266,29 @@ describe("execution review in dispatch", () => {
         }),
       },
     );
+    await writeTask(runtime, task("base"));
     let techLeadCalls = 0;
-    const reviewHandler: Parameters<FakeHarness["script"]>[0] = (req, ctx) => {
+    const selfChecks: string[] = [];
+    const reviewHandler: Parameters<FakeHarness["script"]>[0] = async (
+      req,
+      ctx,
+    ) => {
       harness.script(reviewHandler, {
         when: whenTurn({ step: TECH_LEAD_STEP }),
       });
       techLeadCalls += 1;
-      const queue = path.join(
-        folderOf(req.prompt),
-        "steps",
-        TECH_LEAD_STEP,
-        "tasks",
-      );
+      const step = path.join(folderOf(req.prompt), "steps", TECH_LEAD_STEP);
+      const queue = path.join(step, "tasks");
       fs.mkdirSync(queue, { recursive: true });
       fs.writeFileSync(
         path.join(queue, "ok.md"),
-        renderTaskFile(task("ok", { title: "new" })),
+        renderTaskFile(task("ok", { title: "new", deps: ["base"] })),
         "utf8",
       );
+      const { findings } = await validateFile(path.join(queue, "ok.md"), {
+        acceptance: path.join(step, ACCEPTANCE_FILE),
+      });
+      if (techLeadCalls === 1) selfChecks.push(...findings);
       fs.writeFileSync(
         path.join(queue, "started.md"),
         renderTaskFile(task("started", { title: "tampered" })),
@@ -319,8 +302,10 @@ describe("execution review in dispatch", () => {
       iteration: 1,
       cwd: runtime.paths.goalCheckout,
     });
-    expect(turn.completed).toBe(true);
+    expect(turn.outcome?.status).toBe("done");
     expect(techLeadCalls).toBe(2);
+    // His own check of one file sees the live task it builds on.
+    expect(selfChecks).toEqual([]);
     expect(turn.outcome?.executionReview?.decisions.map((d) => d.slug)).toEqual(
       ["ok"],
     );

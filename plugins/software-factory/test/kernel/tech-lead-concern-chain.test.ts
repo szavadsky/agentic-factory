@@ -322,10 +322,8 @@ describe("tech lead concern chain", () => {
       );
       await recordReviewAnswer(runtime, "raiser");
 
-      let pmPrompt = "";
       harness.script(
         (req, ctx) => {
-          pmPrompt = promptWithFolder(req);
           const file = path.join(runtime.store.tasksDir, "overlap.md");
           const current = parseTaskFile(
             fs.readFileSync(file, "utf8"),
@@ -366,7 +364,6 @@ describe("tech lead concern chain", () => {
       });
 
       // The fold lands in the overlapping pending task with text and ask.
-      expect(pmPrompt).toContain(FOLD_VALIDITY_ASK);
       const folded = parseTaskFile(
         fs.readFileSync(
           path.join(runtime.store.tasksDir, "overlap.md"),

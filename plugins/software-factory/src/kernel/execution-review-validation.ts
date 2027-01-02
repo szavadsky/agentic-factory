@@ -7,6 +7,7 @@ import {
   buildItems,
   expandItem,
   itemProblem,
+  readDeliveredFiles,
 } from "./execution-review-items.js";
 import type {
   ExecutionReviewResolution,
@@ -236,9 +237,8 @@ function acceptedFiles(items: Iterable<ReviewItem>): Map<string, string> {
 export async function resolveExecutionReview(
   env: StepEnv,
   check: ReviewCheck,
-  outcome: Outcome | undefined,
+  review: ExecutionReview | undefined,
 ): Promise<ExecutionReviewResolution> {
-  const review = outcome?.executionReview;
   if (review === undefined)
     return { files: new Map(), decisions: [], concerns: [], findings: [] };
   const liveTexts = check.taskTexts;
@@ -276,9 +276,26 @@ export async function resolveExecutionReview(
 export async function executionReviewFindings(
   env: StepEnv,
   check: ReviewCheck,
-  outcome: Outcome | undefined,
+  review: ExecutionReview | undefined,
 ): Promise<string[]> {
-  return (await resolveExecutionReview(env, check, outcome)).findings;
+  return (await resolveExecutionReview(env, check, review)).findings;
+}
+
+/** Findings on the delivered task files before an outcome decides on them. */
+export function queuedTaskFindings(
+  env: StepEnv,
+  check: ReviewCheck,
+): Promise<string[]> {
+  const slugs = [...readDeliveredFiles(check.queueDir).keys()];
+  return executionReviewFindings(env, check, {
+    decisions: slugs.map((slug) => ({
+      slug,
+      decision: check.taskTexts.has(slug) ? "change" : "add",
+      reason: "delivered",
+    })),
+    concerns: [],
+    consult: "none",
+  });
 }
 
 export function acceptedExecutionReviewOutcome(

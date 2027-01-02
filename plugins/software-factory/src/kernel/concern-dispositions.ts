@@ -56,7 +56,6 @@ import type {
   StepRecord,
   TaskFile,
 } from "./types.js";
-import { normalizeSlug } from "./types.js";
 
 export type {
   ConcernDerivation,
@@ -106,7 +105,7 @@ function applyFollowUpMerge(
 type ResolveRef = (ref: string) => string[];
 
 /** One tech lead entry as a disposition for one resolved identity. */
-function applyPlanCheckEntry(
+function applyTechLeadEntry(
   state: State,
   rec: StepRecord,
   id: string,
@@ -140,71 +139,26 @@ function applyPlanCheckEntry(
   }
 }
 
+/** His decisions in one record: of a plan check, or of a completed review. */
+function techLeadEntries(rec: StepRecord): readonly PlanCheckConcern[] {
+  const review = isCompletedExecutionReview(rec)
+    ? rec.outcome?.executionReview
+    : undefined;
+  return rec.outcome?.planCheck?.concerns ?? review?.concerns ?? [];
+}
+
 /** One record's tech lead entries as dispositions. */
-function applyPlanCheckEntries(
+function applyTechLeadEntries(
   states: Map<string, State>,
   rec: StepRecord,
   resolve: ResolveRef,
   reopenedAt: Map<string, number>,
 ): void {
-  const outcome = rec.outcome;
-  if (!outcome) return;
-  for (const entry of outcome.planCheck?.concerns ?? []) {
+  for (const entry of techLeadEntries(rec)) {
     for (const id of resolve(entry.id)) {
       const state = states.get(id);
       if (!state || state.derived.kind === "debt") continue;
-      applyPlanCheckEntry(state, rec, id, entry, reopenedAt);
-    }
-  }
-}
-
-/** One execution review entry as a disposition for one resolved identity. */
-function applyExecutionReviewEntry(
-  state: State,
-  rec: StepRecord,
-  id: string,
-  entry: NonNullable<
-    NonNullable<
-      NonNullable<StepRecord["outcome"]>["executionReview"]
-    >["concerns"]
-  >[number],
-): void {
-  if (entry.action === "resolve") {
-    markAddressed(state, rec.seq, { reason: entry.reason });
-  } else if (entry.action === "dismiss") {
-    markDismissed(state, rec.seq, entry.reason);
-  } else if (entry.action === "architect") {
-    state.disposition = {
-      id,
-      kind: "architect",
-      seq: rec.seq,
-      reason: entry.reason,
-    };
-  } else if (entry.action === "task" && entry.slug) {
-    state.followUpSlug = normalizeSlug(entry.slug);
-    state.followUpSeq = rec.seq;
-    state.disposition = {
-      id,
-      kind: "follow-up",
-      seq: rec.seq,
-      slug: state.followUpSlug,
-      reason: entry.reason,
-    };
-  }
-}
-
-/** One record's execution review entries as dispositions. */
-function applyExecutionReviewEntries(
-  states: Map<string, State>,
-  rec: StepRecord,
-  resolve: ResolveRef,
-): void {
-  if (!isCompletedExecutionReview(rec)) return;
-  for (const entry of rec.outcome?.executionReview?.concerns ?? []) {
-    for (const id of resolve(entry.id)) {
-      const state = states.get(id);
-      if (!state || state.derived.kind === "debt") continue;
-      applyExecutionReviewEntry(state, rec, id, entry);
+      applyTechLeadEntry(state, rec, id, entry, reopenedAt);
     }
   }
 }
@@ -443,8 +397,7 @@ export function deriveConcerns(
     const visible = !opts.includeRaise || opts.includeRaise(rec);
     applyOutcomeRaises(states, rec, visible);
     applyArchitectTurn(states, rec, sorted, bySlug);
-    applyPlanCheckEntries(states, rec, resolve, reopenedAt);
-    applyExecutionReviewEntries(states, rec, resolve);
+    applyTechLeadEntries(states, rec, resolve, reopenedAt);
     applyDebtClosedEntries(states, rec, resolve);
     applyConcernDismissals(states, rec, resolve);
     applyReviewDismissals(

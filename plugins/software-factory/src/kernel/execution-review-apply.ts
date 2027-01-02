@@ -3,11 +3,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { makeCause } from "./cause.js";
-import {
-  executionReviewApplied,
-  isCompletedExecutionReview,
-  lastCompletedExecutionReview,
-} from "./execution-review-records.js";
+import { unappliedReview } from "./execution-review-records.js";
 import { scriptMeta } from "./record.js";
 import { EXECUTION_REVIEW_APPLY_STEP } from "./steps.js";
 import type { KernelRuntime, StepRecord } from "./types.js";
@@ -69,9 +65,8 @@ export async function applyPendingExecutionReview(
   records?: readonly StepRecord[],
 ): Promise<boolean> {
   const all = records ?? (await runtime.store.listRecords());
-  const review = lastCompletedExecutionReview(all);
-  if (review === undefined || !isCompletedExecutionReview(review)) return false;
-  if (executionReviewApplied(all, review)) return false;
+  const review = unappliedReview(all);
+  if (review === undefined) return false;
   const files = readExecutionReviewFiles(runtime, review);
   for (const [slug, text] of [...files.entries()].sort(([a], [b]) =>
     a.localeCompare(b),

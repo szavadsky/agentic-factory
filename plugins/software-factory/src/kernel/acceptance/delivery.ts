@@ -11,6 +11,7 @@ import {
   processStepOutcomeContract,
   type StepOutcomeContract,
 } from "../outcome.js";
+import { queuedTaskFindings } from "../execution-review-validation.js";
 import { generalOutcomeSchema, taskOutcomeSchema } from "../outcome-schemas.js";
 import { outputKindForName } from "../output-kind.js";
 import { resolvePlan } from "../plan-file.js";
@@ -222,4 +223,22 @@ export async function acceptDelivery(
       : []),
   ];
   return { findings, advisories };
+}
+
+/**
+ * A task file in an execution review's queue, judged with the whole queue
+ * against the goal's live tasks and plan; undefined for any other file.
+ */
+export async function acceptQueuedTask(
+  factsFile: string,
+  file: string,
+): Promise<string[] | undefined> {
+  const facts = decodeFacts(fs.readFileSync(factsFile, "utf8"));
+  const check = facts.checks.find((entry) => entry.kind === "execution-review");
+  if (
+    check === undefined ||
+    path.dirname(file) !== path.resolve(check.queueDir)
+  )
+    return undefined;
+  return queuedTaskFindings(factsEnv(facts, facts.goalDir), check);
 }

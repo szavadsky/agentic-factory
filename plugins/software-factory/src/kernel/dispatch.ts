@@ -30,7 +30,7 @@ import {
   awaitExecutionReview,
   pollExecutionReview,
   takeSettledExecutionReview,
-  updateReviewFence,
+  updateReviewDue,
 } from "./dispatch-execution-review.js";
 import { applyPendingExecutionReview } from "./execution-review-apply.js";
 import { drainForPromote } from "./dispatch-boundary.js";
@@ -307,13 +307,7 @@ async function pollStage(
   // re-reads it on the next pass, so this pass prices the read it already did.
   const turnsUsed = settledTurns(read.recordsBefore, state.iteration);
   await updateDrain(state, polled, read.recordsBefore, turnsUsed);
-  updateReviewFence(
-    state,
-    read.snapshot,
-    read.tasks,
-    read.recordsBefore,
-    polled.hold,
-  );
+  updateReviewDue(state, read, polled.hold);
   return {
     polled,
     records: read.recordsBefore,
@@ -350,13 +344,7 @@ async function concernAndWaveEnd(
   heldSince: { value: number | undefined },
   debounceMs: number,
 ): Promise<DispatchResult | "continue"> {
-  pollExecutionReview(
-    state,
-    stage.snapshot,
-    stage.tasks,
-    stage.records,
-    stage.polled.hold,
-  );
+  pollExecutionReview(state, stage.polled.hold.followUps);
   // The debounced/fast-path concern turn is the wave-end stall route in
   // concerns mode, tracked beside admission; wave end waits for any
   // tracked PM turn before finishing.
@@ -473,14 +461,10 @@ export async function runDispatch(
   const recheck: RecheckTracker = {};
   try {
     for (;;) {
-      const settledPm = takeSettledPmTurn(state);
-      if (settledPm?.error !== undefined) {
-        return pollErrorResult(state, settledPm.error);
-      }
-      const settledReview = takeSettledExecutionReview(state);
-      if (settledReview?.error !== undefined) {
-        return pollErrorResult(state, settledReview.error);
-      }
+      const failed =
+        takeSettledPmTurn(state)?.error ??
+        takeSettledExecutionReview(state)?.error;
+      if (failed !== undefined) return pollErrorResult(state, failed);
       const read = await readLoop(state);
       if (await applyPendingExecutionReview(runtime, read.recordsBefore))
         continue;

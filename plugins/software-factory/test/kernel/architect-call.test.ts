@@ -158,7 +158,11 @@ describe("pendingCall", () => {
   const brief = reviewRecord(2, "brief", "which store?");
 
   it("is what the newest accepted review asks until an architect turn is accepted", () => {
-    const call = { consult: "brief" as const, ask: "which store?" };
+    const call = {
+      consult: "brief" as const,
+      ask: "which store?",
+      concerns: [],
+    };
     const failed = architectRecord(3, {
       outcome: outcome({ status: "failed" }),
     });

@@ -164,13 +164,14 @@ export function holdAllows(
   return !hold.slugs.has(slug) && !hold.followUps?.has(slug);
 }
 
+/** From the moment a review is due until its files are applied, only CI/CD repairs and started tasks go on. */
 export function reviewFenceAllows(
-  state: DispatchState,
-  task: TaskFile,
-  taskState: TaskState,
+  state: Pick<DispatchState, "reviewDue" | "executionReview" | "started">,
+  task: Pick<TaskFile, "slug" | "type">,
+  taskState: Pick<TaskState, "started">,
 ): boolean {
   return (
-    !state.reviewFence ||
+    (state.reviewDue === undefined && state.executionReview === undefined) ||
     task.type === CICD_REPAIR_TYPE ||
     taskState.started === true ||
     state.started.has(task.slug)

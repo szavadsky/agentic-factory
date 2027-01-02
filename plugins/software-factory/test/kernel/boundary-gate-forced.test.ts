@@ -13,7 +13,7 @@ import {
   TECH_LEAD_STEP,
   planChecksSinceConsult,
 } from "../../src/kernel/plan-check.js";
-import { planCheckNotRunReason } from "../../src/kernel/plan-check-outcome.js";
+import { techLeadNotRunReason } from "../../src/kernel/plan-check-outcome.js";
 import type { TaskFile } from "../../src/kernel/types.js";
 import {
   architectCalled,
@@ -331,7 +331,7 @@ function registerTechLeadTests(): void {
         cause: "unavailable",
       });
       expect(checks[0]?.planCheckOrigin).toBe("boundary");
-      expect(planCheckNotRunReason(checks[0]!)).toBeDefined();
+      expect(techLeadNotRunReason(checks[0]!)).toBeDefined();
       expect(planChecksSinceConsult(checks)).toHaveLength(0);
     } finally {
       cleanupFlowRepo(fx.repo);

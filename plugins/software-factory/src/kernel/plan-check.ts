@@ -1,4 +1,3 @@
-import fs from "node:fs";
 import { logger } from "../core/logger.js";
 import { runAgentTurn } from "./agent.js";
 import { agentSession, compactForReuse } from "./agent-session.js";
@@ -8,10 +7,9 @@ import {
   isCountedRecord,
   makeCause,
 } from "./cause.js";
-import { CONCERN_HISTORY_DIR } from "./concern-history.js";
+import { writeConcernHistory } from "./concern-history.js";
 import type { PlanCheckPack } from "./context-pack.js";
 import { openTask } from "./derive.js";
-import { isExecutionReviewRecord } from "./execution-review-records.js";
 import { boundaryTarget } from "./flow-context.js";
 import { type Hold, readHolds } from "./mailbox.js";
 import {
@@ -25,8 +23,8 @@ import { ownerOnlyFault, ownerOnlyFaultStop } from "./owner-only-faults.js";
 import { techLeadConcernBatch } from "./plan-check-concerns.js";
 import {
   isCompletedPlanCheck,
-  isFollowUpReviewCheck,
-  planCheckNotRunReason,
+  isPlanCheck,
+  techLeadNotRunReason,
 } from "./plan-check-outcome.js";
 import type {
   PlanCheckTurn,
@@ -63,16 +61,6 @@ export {
   planSlugs,
   validatePlanCheck,
 } from "./plan-check-outcome.js";
-
-export function concernHistoryPath(
-  runtime: Pick<KernelRuntime, "store">,
-): string {
-  const path = runtime.store.pathOf({
-    area: "goal",
-    rel: CONCERN_HISTORY_DIR,
-  });
-  return fs.existsSync(path) ? path : "";
-}
 
 /**
  * Non-terminal task slugs, sorted: the work a boundary still owes the goal.
@@ -175,7 +163,6 @@ export function planCheckVars(
   holds: readonly Hold[],
 ): Record<string, string> {
   return {
-    concern_history_path: concernHistoryPath(runtime),
     iteration: String(opts.iteration),
     intent_path: runtime.store.pathOf({ area: "goal", rel: "intent.md" }),
     plans: formatPlanList(plans),
@@ -265,7 +252,7 @@ function planCheckTurnResult(
       followUps: [],
       outcome: result.outcome,
       reason:
-        planCheckNotRunReason(result.record) ?? "tech lead returned no report",
+        techLeadNotRunReason(result.record) ?? "tech lead returned no report",
     };
   }
   return {
@@ -317,10 +304,12 @@ async function runPlanCheckTurn(
   const records = await runtime.store.listRecords();
   const holds = await checkHolds(runtime.store);
   const gateRecord = lastGateRecord(records, runtime.store);
-  const followUpReviewSlugs =
-    opts.followUpReviewSlugs && opts.followUpReviewSlugs.length > 0
-      ? [...opts.followUpReviewSlugs].sort()
-      : undefined;
+  const historyPath = await writeConcernHistory(runtime.store, {
+    records,
+    tasks,
+    holds,
+    flows: runtime.configs.process.flows,
+  });
   const launch = {
     step: TECH_LEAD_STEP,
     iteration: opts.iteration,
@@ -344,17 +333,19 @@ async function runPlanCheckTurn(
         round: opts.round,
         ...(opts.epic ? { architect: opts.epic } : {}),
         ...(opts.origin ? { planCheckOrigin: opts.origin } : {}),
-        ...(followUpReviewSlugs ? { followUpReviewSlugs } : {}),
       },
-      vars: planCheckVars(
-        runtime,
-        opts,
-        plans,
-        tasks,
-        gateRecord,
-        records,
-        holds,
-      ),
+      vars: {
+        ...planCheckVars(
+          runtime,
+          opts,
+          plans,
+          tasks,
+          gateRecord,
+          records,
+          holds,
+        ),
+        concern_history_path: historyPath,
+      },
       expectation: KERNEL_TURN_STEPS[TECH_LEAD_STEP],
       outcomeSchema: kernelStepOutcomeSchema(TECH_LEAD_STEP),
       extraOutcomeFields: ["planCheck"],
@@ -372,9 +363,6 @@ async function runPlanCheckTurn(
           takenSlugs: new Set(
             Object.keys(opts.state.tasks).concat(tasks.map((t) => t.slug)),
           ),
-          ...(followUpReviewSlugs
-            ? { followUpReviewSlugs: new Set(followUpReviewSlugs) }
-            : {}),
         },
       ],
     }),
@@ -390,10 +378,8 @@ async function runPlanCheckTurn(
 /**
  * The latest plan-check turn carrying a report or `not run` result for one
  * architect scope: the goal's own check when `epic` is absent, else that
- * epic's. Newest record wins within the scope. Background `follow-up-review`
- * turns are excluded so they cannot displace boundary/wave-end evidence. A
- * check that could not deliver carries `not run` and its reason, so the
- * architect reads why it did not run.
+ * epic's. Newest record wins within the scope. A check that could not deliver
+ * carries `not run` and its reason, so the architect reads why it did not run.
  */
 export function latestPlanCheck(
   records: StepRecord[],
@@ -402,14 +388,11 @@ export function latestPlanCheck(
   const last = records
     .filter(
       (record) =>
-        record.step === TECH_LEAD_STEP &&
-        record.actor === "agent" &&
+        isPlanCheck(record) &&
         record.architect === epic &&
-        !isFollowUpReviewCheck(record) &&
-        !isExecutionReviewRecord(record) &&
         isCountedRecord(record) &&
         (isCompletedPlanCheck(record) ||
-          planCheckNotRunReason(record) !== undefined),
+          techLeadNotRunReason(record) !== undefined),
     )
     .sort((a, b) => a.seq - b.seq)
     .at(-1);
@@ -423,7 +406,7 @@ export function latestPlanCheck(
       record: recordPath(last),
     };
   }
-  const reason = planCheckNotRunReason(last);
+  const reason = techLeadNotRunReason(last);
   if (reason !== undefined) {
     return {
       iteration: last.iteration,

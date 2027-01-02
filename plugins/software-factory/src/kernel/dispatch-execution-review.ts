@@ -1,5 +1,6 @@
 /** Background execution-review trigger and fence beside dispatch admission. */
 
+import { logger } from "../core/logger.js";
 import { errorMessage } from "../core/text.js";
 import { infraCause } from "./cause.js";
 import { concernPollBlocked } from "./dispatch-concerns.js";
@@ -8,11 +9,7 @@ import type {
   DispatchState,
   ExecutionReviewHandle,
 } from "./dispatch-types.js";
-import {
-  executionReviewDue,
-  executionReviewFence,
-  type ExecutionReviewDueInput,
-} from "./execution-review-due.js";
+import { executionReviewDue } from "./execution-review-due.js";
 import { runExecutionReview } from "./execution-review-turn.js";
 import { waitingFollowUpSlugs } from "./follow-up-review.js";
 import { runBoundaryTurn } from "./integration-lock.js";
@@ -58,63 +55,47 @@ export async function awaitExecutionReview(
   return { waited: true, ...(handle.error ? { error: handle.error } : {}) };
 }
 
-/** The pure due/fence input for this pass's read. */
-export function executionReviewInput(
+/** Evaluates once per pass whether a review is due; admission and the poll read the answer. */
+export function updateReviewDue(
   state: DispatchState,
-  snapshot: State,
-  tasks: readonly TaskFile[],
-  records: readonly StepRecord[],
-  hold?: ActiveHolds,
-): ExecutionReviewDueInput {
-  const held = new Set<string>();
-  for (const slug of hold?.slugs.keys() ?? []) held.add(slug);
-  return {
-    records,
-    tasks,
-    state: snapshot,
+  read: {
+    snapshot: State;
+    tasks: readonly TaskFile[];
+    recordsBefore: readonly StepRecord[];
+  },
+  hold: ActiveHolds,
+): void {
+  state.reviewDue = executionReviewDue({
+    records: read.recordsBefore,
+    tasks: read.tasks,
+    state: read.snapshot,
     config: state.runtime.configs.process.executionReview,
     holds: state.holds,
     flows: state.runtime.configs.process.flows,
-    held,
-  };
-}
-
-/** Recomputes and stores the fence admission reads for this pass. */
-export function updateReviewFence(
-  state: DispatchState,
-  snapshot: State,
-  tasks: readonly TaskFile[],
-  records: readonly StepRecord[],
-  hold?: ActiveHolds,
-): boolean {
-  const fence = executionReviewFence(
-    executionReviewInput(state, snapshot, tasks, records, hold),
-  );
-  state.reviewFence = fence;
-  return fence;
+    followUps: hold.followUps ?? new Set(),
+    held: hold.slugs,
+    running: state.running.size > 0,
+  }).cause;
 }
 
 /**
- * Starts one background execution-review tech-lead turn when the review is
- * due, neither a PM turn nor another review is running, and the launch is not
+ * Starts one background execution-review tech-lead turn when one is due,
+ * neither a PM turn nor another review is running, and the launch is not
  * draining or stopping.
  */
 export function pollExecutionReview(
   state: DispatchState,
-  snapshot: State,
-  tasks: readonly TaskFile[],
-  records: readonly StepRecord[],
-  hold?: ActiveHolds,
+  followUps: ReadonlySet<string> = new Set(),
 ): boolean {
-  if (state.executionReview !== undefined || state.pmTurn !== undefined)
+  if (
+    state.reviewDue === undefined ||
+    state.executionReview !== undefined ||
+    state.pmTurn !== undefined ||
+    concernPollBlocked(state)
+  )
     return false;
-  if (concernPollBlocked(state)) return false;
-  if (!updateReviewFence(state, snapshot, tasks, records, hold)) return false;
-  const due = executionReviewDue(
-    executionReviewInput(state, snapshot, tasks, records, hold),
-  );
-  if (!due.due) return false;
-  const slugs = [...waitingFollowUpSlugs(tasks, records, snapshot)].sort();
+  logger.info(`execution review: ${state.reviewDue}`);
+  const slugs = [...followUps].sort();
   const handle: ExecutionReviewHandle = {
     slugs,
     done: Promise.resolve(),
@@ -143,6 +124,5 @@ export function pollExecutionReview(
       state.slotWake?.notify();
     });
   state.executionReview = handle;
-  state.reviewFence = true;
   return true;
 }

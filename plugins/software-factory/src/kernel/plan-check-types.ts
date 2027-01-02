@@ -31,8 +31,6 @@ export interface PlanCheckTurnOptions {
   packPath?: string;
   /** Rejected PM edits whose single PM answer finished and need a decision. */
   rejectedItems?: readonly PmItemDecision[];
-  /** Waiting PM follow-up task slugs this tech lead turn must judge. */
-  followUpReviewSlugs?: string[];
   /** Which call site ran this check; only `wave-end` turns that send work back spend a round. */
   origin?: PlanCheckOrigin;
   /** A pre-consult check may still have dispatchable work. */

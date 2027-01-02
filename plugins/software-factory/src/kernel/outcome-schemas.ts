@@ -10,6 +10,7 @@ import {
   type Outcome,
   outcomeRoleFields,
   outcomeSchema,
+  planCheckSchema,
   type TaskFile,
   type TaskTypeDefinition,
   taskOutcomeBaseSchema,
@@ -77,7 +78,7 @@ const pmOutcomeSchema = baseOutcomeSchema
 /** Strict tech-lead outcome: base + the report of the job asked for. */
 const techLeadOutcomeSchema = baseOutcomeSchema
   .extend({
-    planCheck: outcomeRoleFields.planCheck,
+    planCheck: planCheckSchema.omit({ followUpReviews: true }).optional(),
     executionReview: outcomeRoleFields.executionReview,
   })
   .strict();

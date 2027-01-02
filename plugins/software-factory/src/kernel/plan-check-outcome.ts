@@ -6,18 +6,15 @@ import {
   concernFindings,
 } from "./plan-check-concerns.js";
 import { newFollowUpFindings } from "./plan-check-new-findings.js";
-import {
-  isCompletedPlanCheck,
-  isFollowUpReviewCheck,
-} from "./plan-check-predicates.js";
+import { isCompletedPlanCheck, isPlanCheck } from "./plan-check-predicates.js";
 import { planBullets } from "./plan-file.js";
 import { PLAN_CHECK_ROUTES_STEP, TECH_LEAD_STEP } from "./steps.js";
 import { normalizeSlug, type Outcome, type StepRecord } from "./types.js";
 
 export {
   isCompletedPlanCheck,
-  isFollowUpReviewCheck,
-  planCheckNotRunReason,
+  isPlanCheck,
+  techLeadNotRunReason,
 } from "./plan-check-predicates.js";
 
 /**
@@ -44,61 +41,11 @@ export function planSlugs(plan: string): Set<string> {
  * resolve ids against, the brief-id checks are skipped like the debt check is;
  * the follow-up and duplicate checks always run. `new` needs no bullet.
  */
-const MISSING_FOLLOW_UP_REVIEW_PREFIX = 'follow-up review missing entry for "';
-
-/** The reminder finding emitted when a tech lead report omits a waiting follow-up slug. */
-export function missingFollowUpReviewFinding(slug: string): string {
-  return `${MISSING_FOLLOW_UP_REVIEW_PREFIX}${slug}"; add a followUpReviews entry with action keep, shrink, or drop and a reason`;
-}
-
-/** Whether a validation finding is only an omitted `followUpReviews` entry. */
-export function isMissingFollowUpReviewFinding(finding: string): boolean {
-  return finding.startsWith(MISSING_FOLLOW_UP_REVIEW_PREFIX);
-}
-
-/**
- * Findings for `planCheck.followUpReviews`: each entry names one waiting
- * follow-up slug once, and every waiting slug receives a judgement (omitted
- * slugs trigger a reminder and count as `not run` if still absent after it).
- */
-function followUpReviewFindings(
-  entries: readonly { slug: string }[],
-  expected?: ReadonlySet<string>,
-): string[] {
-  const findings: string[] = [];
-  const seen = new Set<string>();
-  const expectedNorm = expected
-    ? new Set([...expected].map((slug) => normalizeSlug(slug)))
-    : undefined;
-  for (const entry of entries) {
-    const slug = normalizeSlug(entry.slug);
-    if (seen.has(slug)) {
-      findings.push(
-        `follow-up review "${slug}" is named twice; one entry per follow-up task`,
-      );
-      continue;
-    }
-    seen.add(slug);
-    if (expectedNorm !== undefined && !expectedNorm.has(slug)) {
-      findings.push(
-        `follow-up review "${slug}" is not in the waiting follow-up list`,
-      );
-    }
-  }
-  if (expectedNorm !== undefined) {
-    for (const slug of [...expectedNorm].sort()) {
-      if (!seen.has(slug)) findings.push(missingFollowUpReviewFinding(slug));
-    }
-  }
-  return findings;
-}
-
 export function validatePlanCheck(
   plans: readonly string[],
   outcome: Outcome,
   knownConcernIds?: ReadonlySet<string>,
   taken: ReadonlySet<string> = new Set(),
-  followUpReviewSlugs?: ReadonlySet<string>,
 ): string[] {
   if (outcome.status !== "done" || !outcome.planCheck) return [];
   const check = outcome.planCheck;
@@ -122,7 +69,6 @@ export function validatePlanCheck(
     ...newFollowUpFindings(check.followUps, plans, taken),
     ...concernFindings(check.concerns ?? [], followUps, knownConcernIds),
     ...citedConcernFindings(check.followUps, knownConcernIds),
-    ...followUpReviewFindings(check.followUpReviews ?? [], followUpReviewSlugs),
   ];
 }
 
@@ -130,8 +76,7 @@ export function validatePlanCheck(
  * Closed plan-check turns that delivered a valid report since the last
  * consult in one architect's scope. Includes boundary, forced, item-reject,
  * and no-work checks so sticky routing and `architect` verdicts stay visible
- * even though those calls spend no round. Background `follow-up-review` turns
- * are excluded because they have no routing step and are not boundary checks.
+ * even though those calls spend no round.
  */
 export function completedPlanChecksSinceConsult(
   records: readonly StepRecord[],
@@ -152,10 +97,8 @@ export function completedPlanChecksSinceConsult(
   return records
     .filter(
       (record) =>
-        record.actor === "agent" &&
-        record.step === TECH_LEAD_STEP &&
+        isPlanCheck(record) &&
         record.architect === architect &&
-        !isFollowUpReviewCheck(record) &&
         isCountedRecord(record) &&
         isCompletedPlanCheck(record) &&
         (lastArchitect === undefined || record.seq > lastArchitect.seq),

@@ -37,6 +37,7 @@ import {
   RISK_TEXT,
   resolveConcern,
 } from "./concern-gating-helpers.js";
+import { reviewOutcome } from "./execution-review-helpers.js";
 import { rec, task, waveDispatchState } from "./helpers.js";
 import { writeHold } from "./steer-helpers.js";
 import { makeTestEnv, outcome } from "./test-env.js";
@@ -369,6 +370,18 @@ describe("gating concern holds and recorded resolution", () => {
       )?.message,
     ).toContain("closed and cannot gate development");
 
+    // The tech lead looked and left both open.
+    await runtime.store.appendRecord(
+      {
+        iteration: 1,
+        step: TECH_LEAD_STEP,
+        round: 1,
+        actor: "agent",
+        planCheckOrigin: "execution-review",
+        shownConcerns: [RISK_ID, OTHER_ID],
+      },
+      { ok: true, stop: { kind: "done" }, outcome: reviewOutcome() },
+    );
     const first = await runDispatch(runtime, { iteration: 1 });
     let records = await runtime.store.listRecords();
     let state = derive(

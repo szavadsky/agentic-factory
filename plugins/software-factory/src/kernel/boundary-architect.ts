@@ -3,7 +3,11 @@ import type { SessionRef } from "../harness/types.js";
 import type { StepCheck } from "./acceptance/types.js";
 import { agentSession, compactForReuse } from "./agent-session.js";
 import { runAgentTurn } from "./agent.js";
-import { ARCHITECT_BRIEF_PROMPT, consultAsk } from "./architect-call.js";
+import {
+  ARCHITECT_BRIEF_PROMPT,
+  consultAsk,
+  pendingCall,
+} from "./architect-call.js";
 import { architectureReason } from "./architect-reason.js";
 import {
   ownerCanReuse,
@@ -53,7 +57,14 @@ async function architectTurn(
           round: 1,
           architect: MAIN_ARCHITECT,
           launchReason: reason,
-          shownConcerns: [...(context.packShownConcerns ?? [])],
+          // A brief consult settles what the tech lead left to him; the rest of the
+          // pack's concerns stay open.
+          shownConcerns:
+            reason === "consult"
+              ? (pendingCall(context.records)?.concerns ?? []).map(
+                  ({ id }) => id,
+                )
+              : [...(context.packShownConcerns ?? [])],
         },
         vars: {
           turn,

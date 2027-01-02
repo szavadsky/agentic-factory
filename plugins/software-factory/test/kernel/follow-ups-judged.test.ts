@@ -4,16 +4,12 @@ import { CICD_REPAIR_TYPE } from "../../src/kernel/cicd-repair-types.js";
 import { deriveConcerns } from "../../src/kernel/concern-dispositions.js";
 import { derive } from "../../src/kernel/derive.js";
 import {
-  followUpReviewBrief,
   followUpReviewVerdicts,
   followUpShrinkNote,
   isFirstSimpleUpscope,
-  isMissingFollowUpReviewFinding,
-  missingFollowUpReviewFinding,
   needsFollowUpReview,
   waitingFollowUps,
 } from "../../src/kernel/follow-up-review.js";
-import { validatePlanCheck } from "../../src/kernel/plan-check-outcome.js";
 import { FOLD_VALIDITY_ASK } from "../../src/kernel/pm/concern-fold.js";
 import { concernWrites } from "../../src/kernel/pm/routes/concern-funnel.js";
 import { stepRecordSchema } from "../../src/kernel/record-schema.js";
@@ -406,62 +402,5 @@ describe("follow-up review verdicts, release scoping, and restart safety", () =>
     expect(dispositions.get(risk.id)?.kind).toBe("dismissed");
     expect(dispositions.get(shared.id)?.kind).toBe("task");
     expect(dispositions.get(shared.id)?.slug).toBe("other-owner");
-  });
-
-  it("builds a brief carrying the source concern and earlier follow-ups on the topic", () => {
-    const risk = raiseRecord(1, "alpha", "risk", "duplicate retry");
-    const earlier = task("f-old", {
-      source: "concern: 1",
-      milestone: "m1",
-      concerns: [risk.id],
-    });
-    const waiting = task("f-new", {
-      source: "concern: 1",
-      milestone: "m1",
-      concerns: [risk.id],
-    });
-    const records = [
-      risk.record,
-      techLeadRecord(
-        2,
-        ["f-old"],
-        [{ slug: "f-old", action: "drop", reason: "already handled" }],
-      ),
-    ];
-    const brief = followUpReviewBrief([waiting], [earlier, waiting], records);
-    expect(brief).toContain("f-new");
-    expect(brief).toContain(risk.id);
-    expect(brief).toContain("duplicate retry");
-    expect(brief).toContain("f-old");
-    expect(brief).toContain("drop");
-    expect(brief).toContain("already handled");
-  });
-
-  it("emits reminder findings for omitted waiting slugs and rejects duplicates or extras", () => {
-    const findings = validatePlanCheck(
-      [],
-      outcome({
-        planCheck: {
-          verdict: "progress",
-          evidence: [],
-          followUps: [],
-          concerns: [],
-          followUpReviews: [
-            { slug: "a", action: "keep", reason: "defect" },
-            { slug: "a", action: "drop", reason: "dup" },
-            { slug: "extra", action: "drop", reason: "not waiting" },
-          ],
-        },
-      }),
-      undefined,
-      new Set(),
-      new Set(["a", "b"]),
-    );
-    expect(findings.some((f) => f.includes("named twice"))).toBe(true);
-    expect(findings.some((f) => f.includes('"extra"'))).toBe(true);
-    expect(findings).toContain(missingFollowUpReviewFinding("b"));
-    expect(
-      isMissingFollowUpReviewFinding(missingFollowUpReviewFinding("b")),
-    ).toBe(true);
   });
 });

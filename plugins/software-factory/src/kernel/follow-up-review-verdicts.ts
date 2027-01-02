@@ -5,26 +5,20 @@
  * with no import cycle.
  */
 
-import {
-  executionReviewNotRunReason,
-  isCompletedExecutionReview,
-  isExecutionReviewRecord,
-} from "./execution-review-records.js";
+import { isCompletedExecutionReview } from "./execution-review-records.js";
 import type { FollowUpReviewVerdict } from "./follow-up-review-types.js";
 import {
   isCompletedPlanCheck,
-  planCheckNotRunReason,
+  techLeadNotRunReason,
 } from "./plan-check-predicates.js";
 import { bySeq } from "./record-time.js";
 import { TECH_LEAD_STEP } from "./steps.js";
 import { normalizeSlug, type StepRecord } from "./types.js";
 
 function fallbackReason(rec: StepRecord): string {
-  return isExecutionReviewRecord(rec)
-    ? isCompletedExecutionReview(rec)
-      ? "released by execution review"
-      : (executionReviewNotRunReason(rec) ?? "execution review did not run")
-    : (planCheckNotRunReason(rec) ?? "tech lead did not run");
+  return isCompletedExecutionReview(rec)
+    ? "released by execution review"
+    : (techLeadNotRunReason(rec) ?? "tech lead did not run");
 }
 
 function settleRecordVerdicts(

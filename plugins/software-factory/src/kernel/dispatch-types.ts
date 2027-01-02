@@ -154,8 +154,8 @@ export interface DispatchState {
   pmTurn?: PmTurnHandle;
   /** The one background tech-lead execution review turn. */
   executionReview?: ExecutionReviewHandle;
-  /** True while an execution review is due or accepted and not yet applied. */
-  reviewFence?: boolean;
+  /** Why an execution review is due in this pass; absent while none is. */
+  reviewDue?: string;
   holds: Hold[];
   /** The running PM turn a due steer is injected into instead of a new turn. */
   liveSteers: LiveSteerSessions;

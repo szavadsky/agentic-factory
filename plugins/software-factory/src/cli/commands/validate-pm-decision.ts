@@ -4,7 +4,7 @@ import { DEFAULT_PARK_AMENDS, loadRunConfig } from "../../kernel/config.js";
 import { openConcernIds } from "../../kernel/context-pack/misc.js";
 import { derive, knownDebtIds } from "../../kernel/derive.js";
 import { planCheckProvenance, stallProvenance } from "../../kernel/mailbox.js";
-import { isFollowUpReviewCheck } from "../../kernel/plan-check-predicates.js";
+import { isPlanCheck } from "../../kernel/plan-check-predicates.js";
 import { concernWrites } from "../../kernel/pm/routes/concern-funnel.js";
 import type { ConcernWrites } from "../../kernel/pm/routes/concern-funnel-types.js";
 import {
@@ -28,7 +28,6 @@ import type {
   StepRecord,
   TaskFile,
 } from "../../kernel/types.js";
-import { TECH_LEAD_STEP } from "../../kernel/steps.js";
 import { parseTaskFile } from "../../kernel/tasks.js";
 import { repoConfigDir } from "./validate-files.js";
 import { recordGoalTree, recordLocation } from "./validate-plan-check.js";
@@ -36,13 +35,7 @@ import { recordGoalTree, recordLocation } from "./validate-plan-check.js";
 /** The tech lead follow-ups of the latest plan-check record before this outcome. */
 function latestFollowUps(records: readonly StepRecord[]): PlanCheckFollowUp[] {
   const checks = records
-    .filter(
-      (record) =>
-        record.actor === "agent" &&
-        record.step === TECH_LEAD_STEP &&
-        !isFollowUpReviewCheck(record) &&
-        record.outcome?.planCheck,
-    )
+    .filter((record) => isPlanCheck(record) && record.outcome?.planCheck)
     .sort((a, b) => a.seq - b.seq);
   return checks.at(-1)?.outcome?.planCheck?.followUps ?? [];
 }

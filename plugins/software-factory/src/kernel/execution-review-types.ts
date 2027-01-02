@@ -7,7 +7,6 @@ import type {
   ExecutionReview,
   ExecutionReviewConfig,
   FlowDefinition,
-  KernelRuntime,
   Outcome,
   State,
   StepRecord,
@@ -21,14 +20,17 @@ export interface ExecutionReviewDueInput {
   config?: ExecutionReviewConfig;
   holds?: readonly Hold[];
   flows?: Readonly<Record<string, FlowDefinition>>;
-  /** Slugs an active steer hold withholds; waiting follow-ups are derived here. */
-  held?: ReadonlySet<string>;
+  /** PM follow-ups that wait for his approval. */
+  followUps: ReadonlySet<string>;
+  /** Slugs an active steer hold withholds. */
+  held?: Pick<ReadonlySet<string>, "has">;
+  /** Whether any task turn runs right now. */
+  running: boolean;
 }
 
 export interface ExecutionReviewDue {
-  due: boolean;
   score: number;
-  /** One line for the log naming why he was called. */
+  /** Why he is called, as one line for the log; absent while no review is due. */
   cause?: string;
 }
 
@@ -47,10 +49,9 @@ export interface ExecutionReviewTurnOptions {
 }
 
 export interface ExecutionReviewTurnResult {
-  completed: boolean;
   record: StepRecord;
   outcome?: Outcome;
-  reason?: string;
+  /** A fault only the owner can fix. */
   infra?: OutageStop;
 }
 
@@ -75,6 +76,3 @@ export interface ExecutionReviewResolution {
   concerns: ExecutionReview["concerns"];
   findings: string[];
 }
-
-/** Review turn options used by the dispatcher; kept for call sites naming the shape. */
-export type ExecutionReviewRuntime = KernelRuntime;

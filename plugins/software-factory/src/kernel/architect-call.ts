@@ -7,21 +7,13 @@
 import type { PendingCall } from "./architect-call-types.js";
 import type { ConsultContext } from "./boundary-types.js";
 import { makeCause } from "./cause.js";
+import { isCompletedExecutionReview } from "./execution-review-records.js";
 import type { Cause, State, StepRecord, TaskFile } from "./types.js";
 
 export type { PendingCall } from "./architect-call-types.js";
 
 /** The architect's prompt for a brief consult. */
 export const ARCHITECT_BRIEF_PROMPT = "architect-brief";
-
-function acceptedReview(record: StepRecord): boolean {
-  return (
-    record.endedAt !== undefined &&
-    record.planCheckOrigin === "execution-review" &&
-    record.outcome?.status === "done" &&
-    record.outcome.executionReview !== undefined
-  );
-}
 
 function acceptedArchitectTurn(record: StepRecord): boolean {
   return (
@@ -41,10 +33,14 @@ export function pendingCall(
 ): PendingCall | undefined {
   const answered = records.findLast(acceptedArchitectTurn)?.seq ?? -1;
   const review = records.findLast(
-    (record) => record.seq > answered && acceptedReview(record),
+    (record) => record.seq > answered && isCompletedExecutionReview(record),
   )?.outcome?.executionReview;
   if (!review || review.consult === "none") return undefined;
-  return { consult: review.consult, ask: review.ask ?? "" };
+  return {
+    consult: review.consult,
+    ask: review.ask ?? "",
+    concerns: review.concerns.filter(({ action }) => action === "architect"),
+  };
 }
 
 /**
@@ -73,8 +69,8 @@ export function pendingCallCause(call: PendingCall): Cause {
 }
 
 /**
- * What waits for the architect: the tech lead's questions and every task on
- * hold with its own; empty without a call.
+ * What waits for the architect: the tech lead's questions, the concerns he left
+ * to him and every task on hold with its question; empty without a call.
  */
 export function consultAsk(
   records: readonly StepRecord[],
@@ -91,6 +87,11 @@ export function consultAsk(
   });
   return [
     call.ask,
+    ...(call.concerns.length > 0
+      ? [
+          `## Concerns\n\n${call.concerns.map(({ id, reason }) => `- ${id}: ${reason}`).join("\n")}`,
+        ]
+      : []),
     ...(held.length > 0 ? [`## Tasks on hold\n\n${held.join("\n")}`] : []),
   ].join("\n\n");
 }

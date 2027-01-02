@@ -7,7 +7,6 @@ import { launchKindOf } from "../launch-kind.js";
 import { loadPriceTable } from "../openrouter.js";
 import { failedOutcome } from "../outcome.js";
 import { outcomeCompleted } from "../output-kind.js";
-import { isMissingFollowUpReviewFinding } from "../plan-check-outcome.js";
 import { isExecutionReviewFinding } from "../execution-review-validation.js";
 import { aliasEffortLevels, pricedRecord, pricedUsage } from "../pricing.js";
 import { finishWithInfraError } from "../record.js";
@@ -139,35 +138,14 @@ export async function finalizeTurn(
   state: AgentTurnState,
 ): Promise<AgentTurnResult> {
   const halted = isHalted(state.stop);
-  // A tech lead turn whose only remaining findings after reminders are omitted
-  // `followUpReviews` entries keeps its judged report so answered tasks keep
-  // their verdicts while omitted ones count as `not run`.
   const outcome = state.outcome ?? undefined;
-  const onlyMissingFollowUpReviews =
-    outcomeCompleted(outcome) &&
-    outcome?.planCheck !== undefined &&
-    state.findings.length > 0 &&
-    state.findings.every(isMissingFollowUpReviewFinding);
-  const onlyExecutionReviewFindings =
+  // Findings on a review's items drop those items when the turn settles.
+  const reviewed =
     outcomeCompleted(outcome) &&
     outcome?.executionReview !== undefined &&
-    state.findings.length > 0 &&
     state.findings.every(isExecutionReviewFinding);
-  if (state.findings.length > 0 && !halted) {
-    if (onlyMissingFollowUpReviews) {
-      state.advisories.push(
-        ...state.findings.map((finding) => `counted as not run: ${finding}`),
-      );
-    } else if (onlyExecutionReviewFindings) {
-      /* dropped item by item in settle */
-    } else if (state.findings.length > 0 || !state.outcome) {
-      state.outcome = failedOutcome(
-        state.findings.length > 0
-          ? state.findings
-          : ["no outcome after repair"],
-      );
-    }
-  }
+  if (state.findings.length > 0 && !halted && !reviewed)
+    state.outcome = failedOutcome(state.findings);
 
   let record: StepRecord;
   try {

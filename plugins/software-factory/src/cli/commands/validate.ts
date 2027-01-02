@@ -3,7 +3,10 @@
 import fs from "node:fs";
 import path from "node:path";
 import { readText } from "../../core/records/io.js";
-import { acceptDelivery } from "../../kernel/acceptance/delivery.js";
+import {
+  acceptDelivery,
+  acceptQueuedTask,
+} from "../../kernel/acceptance/delivery.js";
 import {
   ConfigError,
   findLaunchRoot,
@@ -386,6 +389,10 @@ export async function validateFile(
   }
   const text = await readText(abs);
   if (kind === "outcome") return await outcomeResult(abs, text, opts);
+  if (kind === "task" && opts.acceptance) {
+    const queued = await acceptQueuedTask(path.resolve(opts.acceptance), abs);
+    if (queued) return { findings: queued };
+  }
   const findings = await fileFindings({
     file: abs,
     text,

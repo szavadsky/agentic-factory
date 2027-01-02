@@ -50,7 +50,6 @@ async function stepFindings(
         outcome,
         check.concernIds,
         check.takenSlugs,
-        check.followUpReviewSlugs,
       );
     case "plan-review":
       return validatePlanReviewDelivery(outcome);
@@ -65,7 +64,7 @@ async function stepFindings(
     case "concern-dismissals":
       return concernDismissalFindings(outcome, check.concernIds);
     case "execution-review":
-      return executionReviewFindings(env, check, outcome);
+      return executionReviewFindings(env, check, outcome?.executionReview);
   }
 }
 

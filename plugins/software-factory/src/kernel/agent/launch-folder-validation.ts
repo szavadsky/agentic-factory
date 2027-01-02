@@ -45,7 +45,6 @@ export function deliverableTargetsFor(
   const tasksDir = nonEmptyString(vars, "tasks_dir");
   const holdsDir = nonEmptyString(vars, "holds_dir");
   const infraPath = nonEmptyString(vars, "infra_path");
-  const queueDir = nonEmptyString(vars, "queue_dir");
   if (step === "front") {
     if (classPath) {
       targets.push({ kind: "file", path: classPath, required: true });
@@ -88,13 +87,6 @@ export function deliverableTargetsFor(
       targets.push({ kind: "file", path: infraPath, required: true });
     }
   }
-  if (queueDir !== undefined)
-    targets.push({
-      kind: "dir",
-      path: queueDir,
-      extensions: [".md"],
-      validateDirectoryViaFirstFile: true,
-    });
   return targets;
 }
 

@@ -206,9 +206,9 @@ const planCheckConcernSchema = z.object({
 export type PlanCheckConcern = z.infer<typeof planCheckConcernSchema>;
 
 /**
- * What the tech lead decided about one waiting PM follow-up task: `keep` lets it
- * start as written, `shrink` lets it start narrowed (with `reason` stating the
- * narrower scope), and `drop` closes it with its concern and frees dependents.
+ * What an older follow-up review decided about one waiting follow-up: it
+ * starts as written (`keep`) or narrowed (`shrink`), or is closed with its
+ * concern (`drop`). Read from records only; an execution review decides now.
  */
 const planCheckFollowUpReviewSchema = z.object({
   slug: outcomeSlugSchema,

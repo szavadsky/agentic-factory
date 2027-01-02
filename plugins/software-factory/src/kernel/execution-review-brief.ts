@@ -1,14 +1,16 @@
 /** The prepared brief of one execution review turn. */
 
+import { oneLine } from "../core/text.js";
 import { pendingCall } from "./architect-call.js";
 import { formatCause } from "./cause.js";
 import { deriveConcerns } from "./concern-dispositions.js";
 import { heldByConcern } from "./context-pack/misc.js";
 import {
-  lastCompletedExecutionReview,
-  lastLookSeq,
+  isCompletedExecutionReview,
+  lastLook,
 } from "./execution-review-records.js";
 import { openTask } from "./derive.js";
+import { waitingFollowUpSlugs } from "./follow-up-review.js";
 import { bySeq } from "./record-time.js";
 import type { Hold } from "./mailbox/types.js";
 import { techLeadConcernBatch } from "./plan-check-concerns.js";
@@ -23,13 +25,6 @@ import type {
 import type { ExecutionReviewBriefInput } from "./execution-review-types.js";
 
 export type { ExecutionReviewBriefInput } from "./execution-review-types.js";
-
-const TERMINAL_STATUSES: ReadonlySet<TaskStatus> = new Set([
-  "merged",
-  "finished",
-  "parked",
-  "cancelled",
-]);
 
 interface EndedEvent {
   slug: string;
@@ -88,13 +83,13 @@ function endedEvents(
       rec.step === "park" || rec.step === "cancel" ? rec.cause : undefined;
     const summary = cause
       ? formatCause(cause)
-      : (outcome?.summary ?? "no summary");
+      : (outcome?.summary.split(/\n\s*\n/, 1)[0] ?? "no summary");
     events.push({
       slug,
       ending: endingLabel(rec, state.tasks[slug]?.status),
       milestone: task?.milestone ?? "none",
-      summary,
-      remarkables: outcome?.remarkables ?? [],
+      summary: oneLine(summary),
+      remarkables: (outcome?.remarkables ?? []).map(oneLine),
     });
   }
   return events;
@@ -113,12 +108,17 @@ function endedLines(events: readonly EndedEvent[]): string[] {
   return lines;
 }
 
-function openTaskLine(task: TaskFile, state: Pick<State, "tasks">): string {
+function openTaskLine(
+  task: TaskFile,
+  state: Pick<State, "tasks">,
+  waiting: ReadonlySet<string>,
+): string {
   const taskState = state.tasks[task.slug];
+  const status = taskState?.status ?? "new";
   const deps = task.deps.length > 0 ? task.deps.join(", ") : "none";
   const fields = [
     `title: ${task.title}`,
-    `status: ${taskState?.status ?? "new"}`,
+    `status: ${taskState?.started && status !== "parked" ? "started" : status}`,
     `milestone: ${task.milestone ?? "none"}`,
     `type: ${task.type ?? task.kind}`,
     `tier: ${task.tier ?? "default"}`,
@@ -126,6 +126,7 @@ function openTaskLine(task: TaskFile, state: Pick<State, "tasks">): string {
     `deps: ${deps}`,
     `origin: ${task.source}`,
     `turns: ${taskState?.turns ?? 0}`,
+    ...(waiting.has(task.slug) ? ["waits for your approval"] : []),
   ];
   return `- ${task.slug} — ${fields.join("; ")}`;
 }
@@ -156,7 +157,7 @@ function reviewConcernLines(
 }
 
 function lastReviewLines(records: readonly StepRecord[]): string[] {
-  const review = lastCompletedExecutionReview(records);
+  const review = records.findLast(isCompletedExecutionReview);
   const result = review?.outcome?.executionReview;
   if (!result) return ["none"];
   const lines: string[] = [];
@@ -181,27 +182,25 @@ function standingCallLines(records: readonly StepRecord[]): string[] {
 export function executionReviewBrief(input: ExecutionReviewBriefInput): string {
   const records = [...input.records].sort(bySeq);
   const holds = input.holds ?? [];
-  const lastLook = lastLookSeq(records);
+  const lookSeq = lastLook(records)?.seq ?? 0;
   const bySlug = [...input.tasks].sort((a, b) => a.slug.localeCompare(b.slug));
   const open = bySlug.filter((task) => openTask(input.state.tasks[task.slug]));
-  const unstarted = open.filter((task) => {
-    const status = input.state.tasks[task.slug]?.status;
-    return (
-      input.state.tasks[task.slug]?.started !== true &&
-      (status === undefined || !TERMINAL_STATUSES.has(status))
-    );
+  const unstarted = open.filter(({ slug }) => {
+    const task = input.state.tasks[slug];
+    return task?.started !== true && task?.status !== "parked";
   });
+  const waiting = waitingFollowUpSlugs(input.tasks, records, input.state);
   const onHold = unstarted.filter((task) => task.onHold !== undefined);
   const deferred = unstarted.filter((task) => task.deferred !== undefined);
   const lines = [
     "# Execution review",
     "",
     "## Ended since your last look",
-    ...endedLines(endedEvents(records, input.tasks, input.state, lastLook)),
+    ...endedLines(endedEvents(records, input.tasks, input.state, lookSeq)),
     "",
     "## Open tasks",
     ...(open.length > 0
-      ? open.map((task) => openTaskLine(task, input.state))
+      ? open.map((task) => openTaskLine(task, input.state, waiting))
       : ["none"]),
     "",
     "## On hold",
