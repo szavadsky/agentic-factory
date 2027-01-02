@@ -17,3 +17,6 @@ export const PLAN_CHECK_ROUTES_STEP = "plan-check-routes";
 
 /** Script step applying an execution-review decision. */
 export const EXECUTION_REVIEW_APPLY_STEP = "execution-review-apply";
+
+/** Script step recording a cleanliness finding after a read-write turn commits. */
+export const CLEANLINESS_STEP = "cleanliness";

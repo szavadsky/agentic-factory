@@ -478,6 +478,21 @@
     "base": {
       "type": "string"
     },
+    "startCommit": {
+      "type": "string"
+    },
+    "startTree": {
+      "type": "string"
+    },
+    "startCommits": {
+      "type": "object",
+      "propertyNames": {
+        "type": "string"
+      },
+      "additionalProperties": {
+        "type": "string"
+      }
+    },
     "repo": {
       "type": "string"
     },

@@ -226,12 +226,17 @@ export interface HierarchyConfig {
   subarchitect: PromptSpec;
 }
 
+/** Git access of a flow step: `read` restores the pre-turn commit after the turn; `write` commits it. */
+export type StepGitAccess = "read" | "write";
+
 export interface FlowStep extends RepairSpec {
   id: string;
   /** Non-script steps name their prompt and alias; script steps (`checks`) name neither. */
   prompt?: string;
   alias?: string;
   role?: string;
+  /** Git access: `read` discards worktree edits and local commits; `write` commits them. */
+  git?: StepGitAccess;
   /** Semaphores this agent step's turns hold; absent holds none beyond its tier's. */
   semaphores?: string[];
   /**

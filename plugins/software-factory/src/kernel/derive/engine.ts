@@ -130,6 +130,21 @@ function apply(flow: Flow, state: FlowState, event: FlowEvent) {
       return landing(flow, state, record);
     case "resolved":
       return resolved(flow, state, record);
+    case "cleanliness":
+      if (
+        record.ok === false &&
+        !state.cleanlinessDone &&
+        !state.terminal &&
+        !halted(state) &&
+        !state.signal
+      ) {
+        state.cleanlinessDone = true;
+        state.cleanlinessRevision = true;
+        state.pending = null;
+        state.stepIndex = 0;
+        state.phase = flow.steps[0]?.id ?? "done";
+      }
+      return;
     case "script":
       return scriptFailed(flow, state, record);
     case "turn":
@@ -274,7 +289,7 @@ function boundSettler(flow: Flow, state: FlowState, record: StepRecord) {
 function walkDag(flow: Flow, state: FlowState) {
   if (!flow.definition.dag) return;
   if (halted(state) || state.signal || state.ended) return;
-  if (state.gateFix) return;
+  if (state.gateFix || state.cleanlinessRevision) return;
   const step = nextReadyStep(flow, state);
   const atEnd = state.phase === "merge" || state.phase === "finish";
   const walking =
@@ -332,6 +347,7 @@ export function project(
     state.gateFix = false;
     state.gateLastCall = false;
     state.gatesDue = false;
+    state.cleanlinessRevision = false;
     state.park = undefined;
     state.hold = undefined;
     state.commit = terminal.commit ?? state.commit;
@@ -339,11 +355,27 @@ export function project(
   return state;
 }
 
-function mergeRepairValue(
+function activeReductionFlags(
   state: FlowState,
   terminal: FlowState["terminal"],
-): boolean | undefined {
-  return terminal ? undefined : state.mergeRepair || undefined;
+): Partial<TaskReduction> {
+  if (terminal) return {};
+  return {
+    ...(state.emptyFix ? { emptyFixStreak: 1 } : {}),
+    ...(state.gateFix ? { gateFix: true } : {}),
+    ...(state.gateFix && state.gateLastCall ? { gateLastCall: true } : {}),
+    ...(state.resolving ? { resolving: true } : {}),
+    ...(state.syncRetry && !state.park ? { syncRetry: true } : {}),
+    ...(state.mergeRepair ? { mergeRepair: true } : {}),
+    ...(!state.park && state.signal
+      ? { pendingSignal: state.signal.signal }
+      : {}),
+    ...(state.hold !== undefined ? { hold: state.hold } : {}),
+    ...(state.finishCause !== undefined
+      ? { finishCause: state.finishCause }
+      : {}),
+    ...(state.cleanlinessRevision ? { cleanlinessRevision: true } : {}),
+  };
 }
 
 /** The kernel-facing shape of a projected state. */
@@ -361,21 +393,8 @@ export function reduction(state: FlowState, started: boolean): TaskReduction {
     commit: state.commit,
     park: state.park,
     parkEvidence: terminal ? terminal.parkEvidence : state.parkEvidence,
-    emptyFixStreak: terminal || !state.emptyFix ? undefined : 1,
-    gateFix: terminal ? undefined : state.gateFix || undefined,
-    gateLastCall: terminal
-      ? undefined
-      : (state.gateFix && state.gateLastCall) || undefined,
     verdictEdit: state.verdictEdit,
-    resolving: terminal ? undefined : state.resolving || undefined,
-    syncRetry:
-      terminal || state.park ? undefined : state.syncRetry || undefined,
-    mergeRepair: mergeRepairValue(state, terminal),
-    pendingSignal: terminal || state.park ? undefined : state.signal?.signal,
-    ...(state.hold !== undefined && !terminal ? { hold: state.hold } : {}),
-    ...(state.finishCause !== undefined && !terminal
-      ? { finishCause: state.finishCause }
-      : {}),
     ...(state.gatesDue === true ? { gatesDue: true } : {}),
+    ...activeReductionFlags(state, terminal),
   };
 }

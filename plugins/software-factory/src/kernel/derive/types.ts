@@ -63,6 +63,8 @@ export interface TaskReduction {
   gatesDue?: boolean;
   /** The latest gate repair is re-checking a failed merge landing. */
   mergeRepair?: boolean;
+  /** The next author turn is the one cleanliness follow-up for this revision. */
+  cleanlinessRevision?: boolean;
 }
 
 export interface OrphanReductions {

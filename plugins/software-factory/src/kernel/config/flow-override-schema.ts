@@ -59,6 +59,7 @@ const stepOverrideFields = {
   prompt: z.string().min(1).optional(),
   alias: z.string().min(1).optional(),
   role: z.string().min(1).optional(),
+  git: z.enum(["read", "write"]).optional(),
   schema: z.string().min(1).optional(),
   semaphores: z.array(z.string().min(1)).optional(),
   outcomePath: z.string().min(1).optional(),

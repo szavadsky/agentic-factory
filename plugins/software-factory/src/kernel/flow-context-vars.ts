@@ -13,6 +13,7 @@ import {
   withUnrunGates,
 } from "./baseline.js";
 import { cutPreexisting } from "./cut-gates.js";
+import { cleanlinessRevisionFindings } from "./cleanliness.js";
 import { defineOutcomeSchemaVar } from "./flow-context-outcome-schema.js";
 import { flowStepById } from "./flow-steps.js";
 import { frontPack, standaloneUpscopeAsk } from "./flow-context-front.js";
@@ -239,7 +240,9 @@ function readHandoff(
     (state === undefined &&
       (latest === checks || latest === mergeChecks) &&
       isLastChecksFixCall(flow, countRedGateRequests(records, task.slug)));
-  if (isGateLastCall) {
+  if (state?.cleanlinessRevision === true) {
+    findings = cleanlinessRevisionFindings(records, task, prompts);
+  } else if (isGateLastCall) {
     const ask = prompts.render("gate-last-call").trim();
     findings = combineFindings(ask, findings);
   }
@@ -293,6 +296,7 @@ function commonVars(
   );
   const vars: Record<string, string> = {
     task_path: runtime.store.tasks.path(task.slug),
+    cleanliness_revision: state?.cleanlinessRevision ? "true" : "false",
     worktree,
     worktrees: repoWorktreesText(runtime, task.slug, repos),
     multirepo_note:

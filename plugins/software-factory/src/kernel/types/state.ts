@@ -161,6 +161,8 @@ export interface TaskState {
   mergeRepair?: boolean;
   /** The latest turn is the first zero-edit the debounce reminded. */
   emptyFixStreak?: number;
+  /** The next author turn is the one cleanliness follow-up for this revision. */
+  cleanlinessRevision?: boolean;
 }
 
 export type GoalStatus = "active" | "done" | "blocked";

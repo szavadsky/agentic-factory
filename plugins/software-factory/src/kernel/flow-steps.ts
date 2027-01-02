@@ -1,7 +1,17 @@
 /** Flow step lookup and change-target helpers, free of step-name fallbacks. */
 
 import { DEFAULT_CHANGE_REQUESTS } from "./change-request-default.js";
-import type { FlowDefinition, FlowStep } from "./types.js";
+import type { FlowDefinition, FlowStep, StepGitAccess } from "./types.js";
+
+/** Effective git access of a step: explicit `git`, else `read` for review/adjudicate and `write` otherwise. */
+export function stepGitAccess(
+  step: Pick<FlowStep, "git" | "review" | "qa" | "adjudicate"> | undefined,
+): StepGitAccess {
+  if (step?.git !== undefined) return step.git;
+  if (step?.qa === true) return "write";
+  if (step?.review === true || step?.adjudicate !== undefined) return "read";
+  return "write";
+}
 
 /** A step's change-request bound; the retired `changeRequests` still reads. */
 export function stepChangeMax(step: FlowStep | undefined): number {

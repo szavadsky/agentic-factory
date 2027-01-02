@@ -19,6 +19,7 @@ export type FlowEvent = {
     | "gate"
     | "landing"
     | "resolved"
+    | "cleanliness"
     | "script"
     | "free";
   record: StepRecord;
@@ -70,6 +71,7 @@ export interface FlowState
     | "finishCause"
     | "gatesDue"
     | "mergeRepair"
+    | "cleanlinessRevision"
   > {
   stepIndex: number;
   /** A failure the stuck step could not decide; only the operator moves the task. */
@@ -97,6 +99,10 @@ export interface FlowState
   checkedTree?: string;
   /** The tree and failure a first zero-edit repair left behind. */
   emptyFix?: { tree?: string; failing: string[]; failure?: string };
+  /** Cleanliness check already fired for this revision; it never repeats. */
+  cleanlinessDone?: boolean;
+  /** The next author turn is the one cleanliness follow-up. */
+  cleanlinessRevision?: boolean;
 
   signal: Raised | null;
   /** A settler signal paused while a branch-sync conflict gets its turn. */

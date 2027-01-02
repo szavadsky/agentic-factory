@@ -139,7 +139,8 @@ describe("KERNEL0 scenario 2 — last-call review decisions", () => {
         const commits = records.filter(
           (r) => r.slug === "alpha" && r.step === "commit",
         );
-        expect(commits.length).toBe(4);
+        // Read-only review turns restore instead of committing; only the 2 implement turns commit.
+        expect(commits.length).toBe(2);
         expect(commits.every((r) => r.commit && r.tree)).toBe(true);
         expect(repo.git(["show", "factory/demo:beta.txt"]).stdout.trim()).toBe(
           "beta",

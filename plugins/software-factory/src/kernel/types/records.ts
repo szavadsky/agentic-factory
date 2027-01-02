@@ -172,6 +172,12 @@ export interface StepRecord {
   revision?: number;
   /** Integration head (or parked branch tip) the branch started from. */
   base?: string;
+  /** Pre-turn HEAD commit (primary repo) captured when an agent turn starts. */
+  startCommit?: string;
+  /** Pre-turn HEAD tree (or per-repo tuple) captured when an agent turn starts. */
+  startTree?: string;
+  /** Multi-repo only: repoRoot -> pre-turn HEAD commit captured when an agent turn starts. */
+  startCommits?: Record<string, string>;
   /** The repository this step's work is keyed to; absent for a one-repo project and pre-repo-set records. */
   repo?: string;
   /** The platform gates were judged on; absent means the host default, fixed per store. */
@@ -308,6 +314,12 @@ export interface RecordStart {
   /** The task revision this record belongs to; absent reads as 0. */
   revision?: number;
   base?: string;
+  /** Pre-turn HEAD commit (primary repo) captured when an agent turn starts. */
+  startCommit?: string;
+  /** Pre-turn HEAD tree (or per-repo tuple) captured when an agent turn starts. */
+  startTree?: string;
+  /** Multi-repo only: repoRoot -> pre-turn HEAD commit captured when an agent turn starts. */
+  startCommits?: Record<string, string>;
   /** The repository this step's work is keyed to; absent for a one-repo project and pre-repo-set records. */
   repo?: string;
   /** Gate records only: the platform the gates run on; absent means the host default. */

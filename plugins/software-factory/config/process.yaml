@@ -34,11 +34,13 @@ steps:
     prompt: resolve
     role: steward
     alias: steward
+    git: write
   stopped-task-settler:
     prompt: stopped-task-settler
     role: reviewer
     alias: reviewer
     review: true
+    git: read
     changes: { max: 2 }
     deliverable: verdict
 # Trouble targets: the steps that answer a merge conflict, a red gate and a
@@ -51,6 +53,7 @@ flows:
         prompt: implementer
         role: implementer
         alias: implementer
+        git: write
         schema: implement
         alternates: [implementer-b]
         escalation: { afterLaunches: 2, alias: escalation }
@@ -66,6 +69,7 @@ flows:
         prompt: qa
         role: tester
         alias: qa
+        git: write
         qa: true
         changes: { max: 2, to: implement }
         deliverable: verdict
@@ -73,6 +77,7 @@ flows:
         prompt: reviewer
         role: reviewer
         alias: reviewer
+        git: read
         review: true
         changes: { max: 2, to: implement }
         deliverable: verdict
@@ -134,6 +139,7 @@ flows:
         prompt: implementer
         role: implementer
         alias: implementer
+        git: write
         schema: implement
         alternates: [implementer-b]
         unfinishedPrompt: unfinished-turn
@@ -145,6 +151,7 @@ flows:
         prompt: implementer
         role: researcher
         alias: researcher
+        git: write
         schema: implement
         alternates: [implementer, reviewer]
         unfinishedPrompt: unfinished-turn
@@ -152,6 +159,7 @@ flows:
         prompt: reviewer
         role: reviewer
         alias: reviewer
+        git: read
         review: true
         changes: { max: 0, to: implement }
         deliverable: verdict
@@ -163,6 +171,7 @@ flows:
         prompt: implementer
         role: researcher
         alias: researcher
+        git: write
         schema: implement
         alternates: [implementer, reviewer]
         unfinishedPrompt: unfinished-turn
@@ -176,6 +185,7 @@ flows:
         prompt: implementer
         role: researcher
         alias: researcher
+        git: write
         schema: implement
         alternates: [implementer, reviewer]
         unfinishedPrompt: unfinished-turn
@@ -183,6 +193,7 @@ flows:
         prompt: reviewer
         role: reviewer
         alias: reviewer
+        git: read
         review: true
         changes: { max: 2, to: implement }
         deliverable: verdict
@@ -194,6 +205,7 @@ flows:
         prompt: implementer
         role: implementer
         alias: implementer
+        git: write
         schema: implement
         alternates: [implementer-b]
         escalation: { afterLaunches: 2, alias: escalation }
@@ -202,6 +214,7 @@ flows:
         prompt: reviewer
         role: reviewer
         alias: reviewer
+        git: read
         review: true
         changes: { max: 2, to: implement }
         deliverable: verdict
@@ -213,6 +226,7 @@ flows:
         prompt: implementer
         role: implementer
         alias: implementer
+        git: write
         schema: implement
         alternates: [implementer-b]
         unfinishedPrompt: unfinished-turn
@@ -220,6 +234,7 @@ flows:
         prompt: browser-qa
         role: tester
         alias: qa
+        git: write
         qa: true
         changes: { max: 2, to: implement }
         deliverable: verdict
@@ -227,6 +242,7 @@ flows:
         prompt: qa
         role: tester
         alias: qa
+        git: write
         qa: true
         changes: { max: 2, to: implement }
         deliverable: verdict
@@ -234,6 +250,7 @@ flows:
         prompt: reviewer
         role: reviewer
         alias: reviewer
+        git: read
         review: true
         changes: { max: 2, to: implement }
         deliverable: verdict
@@ -244,6 +261,7 @@ flows:
         prompt: implementer
         role: implementer
         alias: implementer
+        git: write
         schema: implement
         alternates: [implementer-b]
         escalation: { afterLaunches: 2, alias: escalation }
@@ -252,6 +270,7 @@ flows:
         prompt: reviewer
         role: reviewer
         alias: reviewer
+        git: read
         review: true
         changes: { max: 2, to: implement }
         deliverable: verdict

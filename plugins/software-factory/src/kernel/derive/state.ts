@@ -179,6 +179,9 @@ function optionalReductionFlags(reduction: TaskReduction): Partial<TaskState> {
     ...(reduction.syncRetry ? { syncRetry: true } : {}),
     ...(reduction.gatesDue ? { gatesDue: true } : {}),
     ...(reduction.mergeRepair ? { mergeRepair: true } : {}),
+    ...(reduction.cleanlinessRevision && !reduction.terminal
+      ? { cleanlinessRevision: true }
+      : {}),
     ...(reduction.emptyFixStreak !== undefined && !reduction.terminal
       ? { emptyFixStreak: reduction.emptyFixStreak }
       : {}),

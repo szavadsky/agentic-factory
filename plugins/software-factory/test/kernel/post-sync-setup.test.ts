@@ -27,6 +27,7 @@ import {
 import { outcome } from "./test-env.js";
 
 const KERNEL = { name: "Kernel Test", email: "kernel@test" };
+const SETUP_GITIGNORE = ".installed-deps\n.setup-runs\n";
 const done = (summary: string) =>
   outcome({ ending: { ending: "integrate" }, summary, changeSummary: summary });
 
@@ -96,6 +97,7 @@ async function makeSingleRepo(slug: string, setup: string) {
   const runtime = await makeRuntime(repo, goal, { fake: harness });
   const checkout = goalCheckout(repo, goal);
   commitIn(repo, checkout, "bun.lock", "lock-v1\n", "seed lockfile v1");
+  commitIn(repo, checkout, ".gitignore", SETUP_GITIGNORE, "ignore setup");
   const file = task(slug);
   await writeTask(runtime, file);
   return { repo, goal, harness, runtime, checkout, file };
@@ -153,7 +155,7 @@ async function prepareMultiRepoCleanResolve(
   const runtime = await makeRepoSetRuntime(projects, goal);
   await seedRepoFiles(runtime, projects, [
     ["bun.lock", "lock-v1\n"],
-    [".gitignore", ".installed-deps\n.setup-runs\n"],
+    [".gitignore", SETUP_GITIGNORE],
   ]);
   const file = task(slug);
   await writeTask(runtime, file);
@@ -306,11 +308,7 @@ describe("post-sync worktree setup", () => {
       expect(setupFailure?.ok).toBe(false);
       expect(setupFailure?.cause?.kind).toBe("setup");
       // The gate must not run against the stale v1 install.
-      expect(
-        records.filter(
-          (record) => record.slug === "gamma" && record.step === "checks",
-        ),
-      ).toHaveLength(0);
+      expect(await recordsOf(runtime, "gamma", "checks")).toHaveLength(0);
     } finally {
       cleanupFlowRepo(repo);
     }

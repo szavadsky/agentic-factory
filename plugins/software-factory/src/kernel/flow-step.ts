@@ -47,6 +47,7 @@ import { preexistingWithLedger } from "./gate-identity-ledger.js";
 import { abortMerge, prepareResolve } from "./merge-conflict.js";
 import { taskLeasePriority } from "./next.js";
 import { stoppedTaskSettlerStep } from "./pending-signal.js";
+import { stepGitAccess } from "./flow-steps.js";
 import { isAcceptanceStep, isVerdictStep } from "./review.js";
 import type { DrainController } from "./signals.js";
 import type {
@@ -136,7 +137,7 @@ async function initialConflict(
 ): Promise<TaskActionResult | undefined> {
   const conflicts = creationConflicts(run);
   if (run.resolveStep || conflicts.length === 0) return undefined;
-  if (isVerdictStep(run.step)) {
+  if (isVerdictStep(run.step) || stepGitAccess(run.step) === "read") {
     await recordSyncConflict(
       run.runtime,
       taskMeta(run.task, run.state, run.iteration, run.flow),
@@ -171,7 +172,7 @@ async function syncTurn(run: StepRun): Promise<TaskActionResult | undefined> {
     return recordSyncSetupFailure(run.runtime, meta, synced.detail);
   }
   if (synced.kind === "conflict") {
-    if (isVerdictStep(run.step)) {
+    if (isVerdictStep(run.step) || stepGitAccess(run.step) === "read") {
       await recordSyncConflict(run.runtime, meta, synced.paths);
       return {};
     }

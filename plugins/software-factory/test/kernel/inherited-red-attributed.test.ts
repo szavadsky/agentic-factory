@@ -277,7 +277,7 @@ describe("the fix ask reads the close-time attribution", () => {
   });
 });
 
-/** The implement turn of the dispatch scenario: writes a large file in one pass. */
+/** The implement turns of the dispatch scenario: writes a large file, then keeps it through the cleanliness follow-up. */
 function scriptImplementTurns(harness: FakeHarness, prompts: string[]): void {
   harness.script(
     (req, ctx) => {
@@ -297,12 +297,32 @@ function scriptImplementTurns(harness: FakeHarness, prompts: string[]): void {
     },
     { when: whenTurn({ step: "implement" }) },
   );
+  harness.script(
+    (req, ctx) => {
+      prompts.push(promptWithFolder(req));
+      ctx.writeOutcome(
+        outcome({
+          ending: { ending: "integrate" },
+          summary: "kept the benchmark fixture",
+          changeSummary: "keep big.ts fixture",
+        }),
+      );
+      return fakeTurnResult(req);
+    },
+    { when: whenTurn({ step: "implement" }) },
+  );
 }
 
-/** The landed run's shape: one implement turn, inherited red stamped, no park, one merge. */
+/** The landed run's shape: one cleanliness follow-up, inherited red stamped, no park, one merge. */
 function expectLandedRun(prompts: string[], records: StepRecord[]): void {
-  expect(prompts).toHaveLength(1);
+  expect(prompts).toHaveLength(2);
   const taskRecords = records.filter((record) => record.slug === "task");
+  const cleanliness = taskRecords.filter(
+    (record) => record.step === "cleanliness",
+  );
+  expect(cleanliness).toHaveLength(1);
+  expect(cleanliness[0]!.ok).toBe(false);
+  expect(cleanliness[0]!.checks?.[0]?.output).toContain("big.ts");
   const checks = taskRecords.filter((record) => record.step === "checks");
   expect(checks).toHaveLength(1);
   expect(checks[0]!.ok).toBe(true);
@@ -320,7 +340,7 @@ function expectLandedRun(prompts: string[], records: StepRecord[]): void {
 }
 
 describe("inherited red attribution on a dispatch run", () => {
-  it("lands in one turn despite the red base gate and a large file", async () => {
+  it("lands after one cleanliness follow-up despite the red base gate and a large file", async () => {
     const prompts: string[] = [];
     let pre: Awaited<ReturnType<typeof preflight>> | undefined;
     await runDispatchScenario({

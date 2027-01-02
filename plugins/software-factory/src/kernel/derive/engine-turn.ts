@@ -28,6 +28,7 @@ interface Turn {
   priorTree?: string;
   carried: boolean | null;
   answeredReview: boolean;
+  cleanlinessFollowUp: boolean;
 }
 
 const answersStuck = (flow: Flow, state: FlowState, record: StepRecord) =>
@@ -46,11 +47,14 @@ export function foldTurn(flow: Flow, state: FlowState, record: StepRecord) {
   });
   const answered = state.signal?.signal.kind;
   const settledBefore = state.settledTree;
+  const cleanlinessFollowUp = state.cleanlinessRevision === true;
   if (!counted(flow, state, record, kind)) {
     // A turn without a result may still have moved the tree under a verdict.
     trackVerdictTree(flow, state, record, settledBefore, answered);
     return;
   }
+  if (cleanlinessFollowUp && record.step === flow.steps[0]?.id)
+    state.cleanlinessRevision = false;
 
   const priorTree = state.countedTree;
   if (record.tree !== undefined) {
@@ -61,8 +65,14 @@ export function foldTurn(flow: Flow, state: FlowState, record: StepRecord) {
   const { answeredReview, repeat } = fingerprint(flow, state, record, {
     priorTree,
     carried,
+    cleanlinessFollowUp,
   });
-  route(flow, state, record, { priorTree, carried, answeredReview });
+  route(flow, state, record, {
+    priorTree,
+    carried,
+    answeredReview,
+    cleanlinessFollowUp,
+  });
   trackVerdictTree(flow, state, record, settledBefore, answered);
   raiseVerdictEdit(flow, state);
   if (!repeat || state.terminal || halted(state) || state.signal) return;
@@ -167,7 +177,7 @@ function fingerprint(
   flow: Flow,
   state: FlowState,
   record: StepRecord,
-  turn: Pick<Turn, "priorTree" | "carried">,
+  turn: Pick<Turn, "priorTree" | "carried" | "cleanlinessFollowUp">,
 ): {
   answeredReview: boolean;
   repeat?: { step: string; evidence: string };
@@ -194,6 +204,7 @@ function fingerprint(
     !(kind?.review || kind?.adjudicates);
   if (
     answeredReview ||
+    turn.cleanlinessFollowUp ||
     (step && emptyDiff(flow, state, record, turn).kind !== "none") ||
     (state.gateFix &&
       record.tree !== undefined &&
@@ -299,10 +310,11 @@ function emptyDiff(
   flow: Flow,
   state: FlowState,
   record: StepRecord,
-  turn: Pick<Turn, "priorTree" | "carried">,
+  turn: Pick<Turn, "priorTree" | "carried" | "cleanlinessFollowUp">,
 ): EmptyDiff {
   const kind = recordOutputKind(flow, record);
   if (
+    turn.cleanlinessFollowUp ||
     recordedVerdictKind(flow, record) ||
     record.cause?.kind === "upscope" ||
     kind.upscope(record.outcome) !== undefined ||

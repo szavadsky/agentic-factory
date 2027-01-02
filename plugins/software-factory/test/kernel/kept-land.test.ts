@@ -301,7 +301,16 @@ describe("kept-land", () => {
   });
 
   it("refuses a parked branch whose approving review moved the tree", async () => {
-    const { repo, goal } = setupFlowRepo();
+    // Opt review into git: write to keep exercising kept-land's verdict-edit refusal.
+    const { repo, goal } = setupFlowRepo({
+      process: {
+        flows: {
+          "implement-review": {
+            steps: [{ id: "review", git: "write" }],
+          },
+        },
+      },
+    });
     try {
       const harness = new FakeHarness({ id: "fake" });
       harness.script(
