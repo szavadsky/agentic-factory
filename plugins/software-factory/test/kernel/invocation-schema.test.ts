@@ -34,18 +34,24 @@ import {
 type Contract = InvocationSchemaContract;
 type Removed = readonly string[];
 
-const IMPLEMENT_REMOVED = ["forward", "changeSummary", "cicdConcern"];
-const REVIEW_REMOVED = ["forward", "changeSummary"];
+const IMPLEMENT_REMOVED = [
+  "forward",
+  "changeSummary",
+  "cicdConcern",
+  "concernDismissals",
+];
+const REVIEW_REMOVED = ["forward", "changeSummary", "concernDismissals"];
 type OfferSpec = OutcomeExpectation | OutputKindName;
 const SHIPPED: readonly [string, string, OfferSpec, Removed][] = [
   ["general", "general", "any", ["forward"]],
   ["implement", "implementer", "implement", IMPLEMENT_REMOVED],
   ["review", "reviewer", "review", REVIEW_REMOVED],
   ["adjudication", "adjudicator", "adjudication", REVIEW_REMOVED],
-  ["qa", "qa", "qa", ["forward"]],
+  ["qa", "qa", "qa", ["forward", "concernDismissals"]],
   ["architect", "architect", "architect", ["forward"]],
   ["pm", "pm", "any", ["forward"]],
-  ["tech-lead", "tech-lead", "any", ["forward"]],
+  ["tech-lead", "tech-lead", "any", ["forward", "executionReview"]],
+  ["tech-lead", "tech-lead-review", "any", ["forward", "planCheck"]],
   ["plan-review", "review-architect", "any", ["forward"]],
   ["packprep", "pack-preparer", "any", ["forward"]],
   ["planreturn", "architect-review-return", "any", ["forward"]],
@@ -221,9 +227,11 @@ describe("invocationSchemas narrowing", () => {
       verdict: "approve",
       decision: "done",
       planCheck: { verdict: "progress" },
+      executionReview: { decisions: [], concerns: [], consult: "none" },
       decisions: [{ decision: "do", options: ["a"], rationale: "r" }],
       changeSummary: "changed",
       cicdConcern: { kind: "failing", summary: "red" },
+      concernDismissals: [],
     };
     const allFields = Object.keys(removable);
     function without(...fields: string[]): string[] {
@@ -328,7 +336,12 @@ describe("invocationSchemas narrowing", () => {
       contractFor(OUTCOME_SCHEMAS.implement, "implementer", "implement"),
       { isTaskStep: true },
     );
-    check(task, ["forward", "changeSummary", "cicdConcern"]);
+    check(task, [
+      "forward",
+      "changeSummary",
+      "cicdConcern",
+      "concernDismissals",
+    ]);
     check(
       variant(task, {
         taskKind: "development",
@@ -341,7 +354,7 @@ describe("invocationSchemas narrowing", () => {
         isTaskStep: true,
         lastCall: true,
       }),
-      ["forward", "changeSummary"],
+      ["forward", "changeSummary", "concernDismissals"],
     );
     check(
       variant(contractFor(OUTCOME_SCHEMAS.review, "reviewer", "review"), {
@@ -349,14 +362,14 @@ describe("invocationSchemas narrowing", () => {
         lastCall: true,
         extraFields: ["changeSummary"],
       }),
-      ["forward", "upscope"],
+      ["forward", "upscope", "concernDismissals"],
     );
     check(
       variant(contractFor(OUTCOME_SCHEMAS.qa, "qa", "qa"), {
         isTaskStep: true,
         lastCall: true,
       }),
-      ["forward", "upscope"],
+      ["forward", "upscope", "concernDismissals"],
     );
     check(
       variant(contractFor(OUTCOME_SCHEMAS.pm, "pm", "any"), {

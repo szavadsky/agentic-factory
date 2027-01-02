@@ -101,8 +101,6 @@ const SAMPLES_BY_LEVEL = {
     mode: "plan",
     open_concerns_path: "dry-run open_concerns_path",
     open_concerns_summary: "dry-run open_concerns_summary",
-    follow_up_reviews_path: "dry-run follow_up_reviews_path",
-    follow_up_reviews_summary: "dry-run follow_up_reviews_summary",
     execution_review_path: "dry-run execution_review_path",
     execution_review_summary: "dry-run execution_review_summary",
     queue_dir: "dry-run queue_dir",

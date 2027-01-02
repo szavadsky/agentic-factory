@@ -19,6 +19,48 @@ import { bySeq } from "./record-time.js";
 import { TECH_LEAD_STEP } from "./steps.js";
 import { normalizeSlug, type StepRecord } from "./types.js";
 
+function fallbackReason(rec: StepRecord): string {
+  return isExecutionReviewRecord(rec)
+    ? isCompletedExecutionReview(rec)
+      ? "released by execution review"
+      : (executionReviewNotRunReason(rec) ?? "execution review did not run")
+    : (planCheckNotRunReason(rec) ?? "tech lead did not run");
+}
+
+function settleRecordVerdicts(
+  rec: StepRecord,
+  verdicts: Map<string, FollowUpReviewVerdict>,
+): void {
+  const named = rec.followUpReviewSlugs ?? [];
+  const completed = isCompletedPlanCheck(rec);
+  const bySlug = new Map(
+    completed
+      ? (rec.outcome?.planCheck?.followUpReviews ?? []).map((entry) => [
+          normalizeSlug(entry.slug),
+          entry,
+        ])
+      : [],
+  );
+  const fallback = fallbackReason(rec);
+  for (const rawSlug of named) {
+    const slug = normalizeSlug(rawSlug);
+    const entry = bySlug.get(slug);
+    if (entry !== undefined) {
+      verdicts.set(slug, {
+        action: entry.action,
+        reason: entry.reason,
+        seq: rec.seq,
+      });
+    } else {
+      verdicts.set(slug, {
+        action: "not-run",
+        reason: completed ? "omitted from tech lead report" : fallback,
+        seq: rec.seq,
+      });
+    }
+  }
+}
+
 /**
  * The verdict one ended `techlead` record settled for each slug named in its
  * `followUpReviewSlugs`. A completed report contributes `keep`, `shrink`, or
@@ -41,38 +83,7 @@ export function followUpReviewVerdicts(
     )
     .sort(bySeq);
   for (const rec of sorted) {
-    const named = rec.followUpReviewSlugs ?? [];
-    const completed = isCompletedPlanCheck(rec);
-    const bySlug = new Map(
-      completed
-        ? (rec.outcome?.planCheck?.followUpReviews ?? []).map((entry) => [
-            normalizeSlug(entry.slug),
-            entry,
-          ])
-        : [],
-    );
-    const fallbackReason = isExecutionReviewRecord(rec)
-      ? isCompletedExecutionReview(rec)
-        ? "released by execution review"
-        : (executionReviewNotRunReason(rec) ?? "execution review did not run")
-      : (planCheckNotRunReason(rec) ?? "tech lead did not run");
-    for (const rawSlug of named) {
-      const slug = normalizeSlug(rawSlug);
-      const entry = bySlug.get(slug);
-      if (entry !== undefined) {
-        verdicts.set(slug, {
-          action: entry.action,
-          reason: entry.reason,
-          seq: rec.seq,
-        });
-      } else {
-        verdicts.set(slug, {
-          action: "not-run",
-          reason: completed ? "omitted from tech lead report" : fallbackReason,
-          seq: rec.seq,
-        });
-      }
-    }
+    settleRecordVerdicts(rec, verdicts);
   }
   return verdicts;
 }

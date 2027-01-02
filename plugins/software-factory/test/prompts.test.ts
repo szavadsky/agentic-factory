@@ -119,7 +119,9 @@ function promptsOutcomeExamplesCoverage() {
     const rendered = new Set(
       ROLE_OUTPUTS.flatMap(([p, o]) => {
         const extra =
-          p === "implementer" ? ["cicdConcern", "changeSummary"] : [];
+          p === "implementer"
+            ? ["cicdConcern", "changeSummary", "concernDismissals"]
+            : [];
         return Object.keys(outcomeExamples(p, o, schemaFor(o), extra).primary);
       }),
     );

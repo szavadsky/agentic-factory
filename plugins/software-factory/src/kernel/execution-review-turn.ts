@@ -17,13 +17,16 @@ import {
   EXECUTION_REVIEW_ORIGIN,
   executionReviewNotRunReason,
 } from "./execution-review-records.js";
+import type {
+  ExecutionReviewTurnOptions,
+  ExecutionReviewTurnResult,
+} from "./execution-review-types.js";
 import { boundaryTarget } from "./flow-context.js";
 import { waitingFollowUpSlugs } from "./follow-up-review.js";
 import {
   classifyTurn,
   outageStopOf,
   runWithOutageRetry,
-  type OutageStop,
 } from "./outage-retry.js";
 import { KERNEL_TURN_STEPS } from "./outcome.js";
 import { kernelStepOutcomeSchema } from "./outcome-schemas.js";
@@ -37,23 +40,14 @@ import { deriveForRuntime } from "./runtime-derive.js";
 import { canReuseTechLead } from "./session-policy.js";
 import { TECH_LEAD_REVIEW_PROMPT, TECH_LEAD_STEP } from "./steps.js";
 import { withBoundaryWriter } from "./task-writer.js";
-import type { KernelRuntime, Outcome, StepRecord } from "./types.js";
+import type { KernelRuntime } from "./types.js";
 
-export interface ExecutionReviewTurnOptions {
-  iteration: number;
-  cwd: string;
-  followUpReviewSlugs?: readonly string[];
-}
+export type {
+  ExecutionReviewTurnOptions,
+  ExecutionReviewTurnResult,
+} from "./execution-review-types.js";
 
-export interface ExecutionReviewTurnResult {
-  completed: boolean;
-  record: StepRecord;
-  outcome?: Outcome;
-  reason?: string;
-  infra?: OutageStop;
-}
-
-async function recordDiscardedWrites(
+async function recordDiscardedReviewWrites(
   runtime: KernelRuntime,
   iteration: number,
   restored: Awaited<ReturnType<typeof restoreTurn>>,
@@ -236,7 +230,7 @@ async function runExecutionReviewTurn(
       checks: [check],
     }),
   );
-  await recordDiscardedWrites(
+  await recordDiscardedReviewWrites(
     runtime,
     opts.iteration,
     await restoreTurn(runtime, snapshot),

@@ -158,6 +158,41 @@ function applyPlanCheckEntries(
   }
 }
 
+/** One execution review entry as a disposition for one resolved identity. */
+function applyExecutionReviewEntry(
+  state: State,
+  rec: StepRecord,
+  id: string,
+  entry: NonNullable<
+    NonNullable<
+      NonNullable<StepRecord["outcome"]>["executionReview"]
+    >["concerns"]
+  >[number],
+): void {
+  if (entry.action === "resolve") {
+    markAddressed(state, rec.seq, { reason: entry.reason });
+  } else if (entry.action === "dismiss") {
+    markDismissed(state, rec.seq, entry.reason);
+  } else if (entry.action === "architect") {
+    state.disposition = {
+      id,
+      kind: "architect",
+      seq: rec.seq,
+      reason: entry.reason,
+    };
+  } else if (entry.action === "task" && entry.slug) {
+    state.followUpSlug = normalizeSlug(entry.slug);
+    state.followUpSeq = rec.seq;
+    state.disposition = {
+      id,
+      kind: "follow-up",
+      seq: rec.seq,
+      slug: state.followUpSlug,
+      reason: entry.reason,
+    };
+  }
+}
+
 /** One record's execution review entries as dispositions. */
 function applyExecutionReviewEntries(
   states: Map<string, State>,
@@ -169,28 +204,7 @@ function applyExecutionReviewEntries(
     for (const id of resolve(entry.id)) {
       const state = states.get(id);
       if (!state || state.derived.kind === "debt") continue;
-      if (entry.action === "resolve") {
-        markAddressed(state, rec.seq, { reason: entry.reason });
-      } else if (entry.action === "dismiss") {
-        markDismissed(state, rec.seq, entry.reason);
-      } else if (entry.action === "architect") {
-        state.disposition = {
-          id,
-          kind: "architect",
-          seq: rec.seq,
-          reason: entry.reason,
-        };
-      } else if (entry.action === "task" && entry.slug) {
-        state.followUpSlug = normalizeSlug(entry.slug);
-        state.followUpSeq = rec.seq;
-        state.disposition = {
-          id,
-          kind: "follow-up",
-          seq: rec.seq,
-          slug: state.followUpSlug,
-          reason: entry.reason,
-        };
-      }
+      applyExecutionReviewEntry(state, rec, id, entry);
     }
   }
 }

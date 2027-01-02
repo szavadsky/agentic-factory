@@ -16,6 +16,7 @@ export const KERNEL_TURN_PROMPTS: readonly string[] = [
 /** The boundary step that runs a kernel-named prompt beside its configured one. */
 export const KERNEL_PROMPT_STEPS: Readonly<Record<string, string>> = {
   [ARCHITECT_BRIEF_PROMPT]: "architect",
+  [TECH_LEAD_REVIEW_PROMPT]: "techlead",
 };
 
 /** Message templates the kernel renders itself, by bare name. */

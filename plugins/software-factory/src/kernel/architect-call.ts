@@ -4,18 +4,15 @@
  * same call. It stands until an accepted architect turn ends after it.
  */
 
+import type { PendingCall } from "./architect-call-types.js";
 import type { ConsultContext } from "./boundary-types.js";
 import { makeCause } from "./cause.js";
 import type { Cause, State, StepRecord, TaskFile } from "./types.js";
 
+export type { PendingCall } from "./architect-call-types.js";
+
 /** The architect's prompt for a brief consult. */
 export const ARCHITECT_BRIEF_PROMPT = "architect-brief";
-
-export interface PendingCall {
-  /** What he asked for; `isBriefCall` says what he gets. */
-  consult: "brief" | "full";
-  ask: string;
-}
 
 function acceptedReview(record: StepRecord): boolean {
   return (

@@ -1,6 +1,6 @@
 /** The prepared brief of one execution review turn. */
 
-import { activeEpics, pendingCall } from "./architect-call.js";
+import { pendingCall } from "./architect-call.js";
 import { formatCause } from "./cause.js";
 import { deriveConcerns } from "./concern-dispositions.js";
 import { heldByConcern } from "./context-pack/misc.js";
@@ -9,6 +9,7 @@ import {
   lastLookSeq,
 } from "./execution-review-records.js";
 import { openTask } from "./derive.js";
+import { bySeq } from "./record-time.js";
 import type { Hold } from "./mailbox/types.js";
 import { techLeadConcernBatch } from "./plan-check-concerns.js";
 import type {
@@ -19,13 +20,9 @@ import type {
   TaskStatus,
 } from "./types.js";
 
-export interface ExecutionReviewBriefInput {
-  records: readonly StepRecord[];
-  tasks: readonly TaskFile[];
-  state: Pick<State, "tasks" | "epics">;
-  holds?: readonly Hold[];
-  flows?: Readonly<Record<string, FlowDefinition>>;
-}
+import type { ExecutionReviewBriefInput } from "./execution-review-types.js";
+
+export type { ExecutionReviewBriefInput } from "./execution-review-types.js";
 
 const TERMINAL_STATUSES: ReadonlySet<TaskStatus> = new Set([
   "merged",
@@ -33,10 +30,6 @@ const TERMINAL_STATUSES: ReadonlySet<TaskStatus> = new Set([
   "parked",
   "cancelled",
 ]);
-
-function sortedBySeq(records: readonly StepRecord[]): StepRecord[] {
-  return [...records].sort((a, b) => a.seq - b.seq);
-}
 
 interface EndedEvent {
   slug: string;
@@ -120,7 +113,7 @@ function endedLines(events: readonly EndedEvent[]): string[] {
   return lines;
 }
 
-function taskLine(task: TaskFile, state: Pick<State, "tasks">): string {
+function openTaskLine(task: TaskFile, state: Pick<State, "tasks">): string {
   const taskState = state.tasks[task.slug];
   const deps = task.deps.length > 0 ? task.deps.join(", ") : "none";
   const fields = [
@@ -137,7 +130,7 @@ function taskLine(task: TaskFile, state: Pick<State, "tasks">): string {
   return `- ${task.slug} — ${fields.join("; ")}`;
 }
 
-function concernLines(
+function reviewConcernLines(
   records: readonly StepRecord[],
   tasks: readonly TaskFile[],
   holds: readonly Hold[],
@@ -178,18 +171,15 @@ function lastReviewLines(records: readonly StepRecord[]): string[] {
   return lines.length > 0 ? lines : ["none"];
 }
 
-function standingCallLines(
-  records: readonly StepRecord[],
-  state: Pick<State, "tasks" | "epics">,
-): string[] {
-  const call = pendingCall(records, activeEpics(state));
+function standingCallLines(records: readonly StepRecord[]): string[] {
+  const call = pendingCall(records);
   if (!call) return ["none"];
-  return [`- consult: ${call.mode} — ${call.ask}`];
+  return [`- consult: ${call.consult} — ${call.ask}`];
 }
 
 /** Builds the review brief the tech lead reads as `execution_review`. */
 export function executionReviewBrief(input: ExecutionReviewBriefInput): string {
-  const records = sortedBySeq(input.records);
+  const records = [...input.records].sort(bySeq);
   const holds = input.holds ?? [];
   const lastLook = lastLookSeq(records);
   const bySlug = [...input.tasks].sort((a, b) => a.slug.localeCompare(b.slug));
@@ -211,7 +201,7 @@ export function executionReviewBrief(input: ExecutionReviewBriefInput): string {
     "",
     "## Open tasks",
     ...(open.length > 0
-      ? open.map((task) => taskLine(task, input.state))
+      ? open.map((task) => openTaskLine(task, input.state))
       : ["none"]),
     "",
     "## On hold",
@@ -225,13 +215,19 @@ export function executionReviewBrief(input: ExecutionReviewBriefInput): string {
       : ["none"]),
     "",
     "## Concerns passed to you",
-    ...concernLines(records, input.tasks, holds, input.state, input.flows),
+    ...reviewConcernLines(
+      records,
+      input.tasks,
+      holds,
+      input.state,
+      input.flows,
+    ),
     "",
     "## Reasons of your last review",
     ...lastReviewLines(records),
     "",
     "## Standing call for the architect",
-    ...standingCallLines(records, input.state),
+    ...standingCallLines(records),
   ];
   return lines.join("\n");
 }
