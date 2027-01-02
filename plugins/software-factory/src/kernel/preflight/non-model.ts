@@ -4,6 +4,7 @@
  */
 
 import type { Finding } from "../findings.js";
+import { liveTaskFlows } from "../live-task-flows.js";
 import type { AliasConfig } from "../types.js";
 import {
   harnessRegistrationFindings,
@@ -13,7 +14,6 @@ import {
 import {
   configFindings,
   harnessBinaries,
-  liveTaskFlows,
   rootFindings,
   unconfiguredTaskFindings,
   uniqueFindings,

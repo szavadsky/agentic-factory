@@ -26,7 +26,7 @@ import {
   waitInfraBackoff,
 } from "./launch-bounds.js";
 import type { PreflightWarning } from "./preflight-aliases.js";
-import { liveTaskFlows } from "./preflight/config.js";
+import { liveTaskFlows } from "./live-task-flows.js";
 import { effectiveRetryAliases } from "./preflight/effective.js";
 import type { KernelRuntime } from "./types.js";
 

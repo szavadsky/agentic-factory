@@ -12,6 +12,7 @@ import {
 } from "../../src/kernel/config-reload.js";
 import { derive } from "../../src/kernel/derive.js";
 import { boundaryTarget, resolveTurn } from "../../src/kernel/flow-context.js";
+import { scriptMeta } from "../../src/kernel/record.js";
 import { generalOutcomeSchema } from "../../src/kernel/outcome-schemas.js";
 import { NO_TURN_INPUTS } from "../../src/kernel/pm/pm-turn.js";
 import { pmTurnVars } from "../../src/kernel/pm/prompts.js";
@@ -21,12 +22,14 @@ import {
   semaphoreLimits,
 } from "../../src/kernel/semaphores.js";
 import {
+  DEFAULT_ALIASES,
   cleanupFlowRepo,
   goalCheckout,
   makeRuntime,
   setupFlowRepo,
   whenTurn,
 } from "./s2-helpers.js";
+import { cause, task } from "./helpers.js";
 import { outcome } from "./test-env.js";
 
 async function outboxMessages(
@@ -38,6 +41,40 @@ async function outboxMessages(
     if (text !== null) messages.push(text);
   }
   return messages;
+}
+
+const LEGACY_FLOW = {
+  flows: {
+    "custom-only": {
+      steps: [
+        {
+          id: "work",
+          prompt: "implementer",
+          alias: "legacy-only",
+          schema: "implement",
+        },
+      ],
+    },
+  },
+};
+
+function legacyAliases() {
+  return {
+    ...DEFAULT_ALIASES,
+    "legacy-only": { harness: "fake", model: "fake-legacy-only" },
+  };
+}
+
+function dropRunAlias(
+  repo: { dir: string; writeFile(rel: string, text: string): void },
+  alias: string,
+): void {
+  const runFile = path.join(repo.dir, ".factory/run.yaml");
+  const data = yaml.parse(fs.readFileSync(runFile, "utf8")) as {
+    aliases: Record<string, unknown>;
+  };
+  delete data.aliases[alias];
+  repo.writeFile(".factory/run.yaml", yaml.stringify(data));
 }
 
 describe("config reload at target preparation", () => {
@@ -373,6 +410,72 @@ describe("config reload at target preparation", () => {
       );
       expect(acquired).toBeDefined();
       acquired?.releaseSync();
+    } finally {
+      cleanupFlowRepo(repo);
+    }
+  });
+});
+
+describe("config reload counts flows named by live legacy task files", () => {
+  it("blocks a reload that drops an alias a live legacy task file's flow uses", async () => {
+    const { repo, goal } = setupFlowRepo({
+      process: LEGACY_FLOW,
+      aliases: legacyAliases(),
+    });
+    try {
+      const runtime = await makeRuntime(repo, goal, {
+        fake: new FakeHarness({ id: "fake" }),
+      });
+      await runtime.store.writeTask(task("legacy", { flow: "custom-only" }));
+      dropRunAlias(repo, "legacy-only");
+      expect(reloadConfigsIfChanged(runtime)).toBe(false);
+      expect(runtime.configs.run.aliases["legacy-only"]).toBeDefined();
+      const outbox = await outboxMessages(runtime);
+      expect(outbox).toHaveLength(1);
+      expect(outbox[0]).toContain("aliases.legacy-only");
+      expect(outbox[0]).toContain(
+        'required by flow "custom-only" step "work" but missing',
+      );
+      expect(outbox[0]).toContain("keeping running config");
+    } finally {
+      cleanupFlowRepo(repo);
+    }
+  });
+
+  it("allows a reload that drops an alias only a terminal legacy task's flow uses", async () => {
+    const { repo, goal } = setupFlowRepo({
+      process: LEGACY_FLOW,
+      aliases: legacyAliases(),
+    });
+    try {
+      const runtime = await makeRuntime(repo, goal, {
+        fake: new FakeHarness({ id: "fake" }),
+      });
+      await runtime.store.writeTask(task("legacy", { flow: "custom-only" }));
+      await runtime.store.appendRecord(
+        scriptMeta(1, "cancel", { slug: "legacy" }),
+        { ok: true, cause: cause("no longer wanted") },
+      );
+      dropRunAlias(repo, "legacy-only");
+      expect(reloadConfigsIfChanged(runtime)).toBe(true);
+      expect(runtime.configs.run.aliases["legacy-only"]).toBeUndefined();
+    } finally {
+      cleanupFlowRepo(repo);
+    }
+  });
+
+  it("allows a reload that drops an alias of a legacy flow no live task file names", async () => {
+    const { repo, goal } = setupFlowRepo({
+      process: LEGACY_FLOW,
+      aliases: legacyAliases(),
+    });
+    try {
+      const runtime = await makeRuntime(repo, goal, {
+        fake: new FakeHarness({ id: "fake" }),
+      });
+      dropRunAlias(repo, "legacy-only");
+      expect(reloadConfigsIfChanged(runtime)).toBe(true);
+      expect(runtime.configs.run.aliases["legacy-only"]).toBeUndefined();
     } finally {
       cleanupFlowRepo(repo);
     }

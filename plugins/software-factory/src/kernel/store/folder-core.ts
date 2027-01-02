@@ -306,4 +306,14 @@ export abstract class FolderStoreCore {
       throw err;
     }
   }
+
+  /** Reads an absolute path synchronously; null when absent. */
+  protected readOptionalSync(file: string): string | null {
+    try {
+      return fs.readFileSync(file, "utf8");
+    } catch (err) {
+      if (isENOENT(err)) return null;
+      throw err;
+    }
+  }
 }

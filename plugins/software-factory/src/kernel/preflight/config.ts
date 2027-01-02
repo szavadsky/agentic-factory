@@ -8,8 +8,6 @@ import {
   yamlLspLauncher,
 } from "../artifact-lsp.js";
 import { probeBaseBranch } from "../goal-base.js";
-import { terminalFactFromRecords } from "../derive-task-facts.js";
-import { TERMINAL } from "../worktree/reclaim-state.js";
 import { processFilePath, type configFilePaths } from "../config.js";
 import type { Finding } from "../findings.js";
 import { outcomeSchemaFor, outcomeSchemaNames } from "../outcome-schemas.js";
@@ -136,22 +134,6 @@ async function tierFindings(
     });
   }
   return findings;
-}
-
-/** Flows named by live task files (no merged, finished or cancelled terminal fact). */
-export async function liveTaskFlows(
-  store: ArtifactStore,
-): Promise<Set<string>> {
-  const tasks = await store.listTasks();
-  if (tasks.length === 0) return new Set();
-  const records = await store.listRecords();
-  const flows = new Set<string>();
-  for (const task of tasks) {
-    const fact = terminalFactFromRecords(records, task.slug, task.kind);
-    if (fact && TERMINAL.has(fact.status)) continue;
-    flows.add(task.flow);
-  }
-  return flows;
 }
 
 /** Every harness some configured alias or fallback can run. */

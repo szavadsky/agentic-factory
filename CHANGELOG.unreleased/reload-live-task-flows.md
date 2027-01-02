@@ -1,0 +1,1 @@
+- Config reloads now count flows named by live legacy task files, so dropping an alias such a flow needs blocks the reload instead of warning.

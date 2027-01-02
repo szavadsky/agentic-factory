@@ -5,7 +5,11 @@ import path from "node:path";
 import { isENOENT } from "../../core/fs.js";
 import { isJsonObject } from "../../core/json.js";
 import { logger } from "../../core/logger.js";
-import { readYaml, writeYamlAtomic } from "../../core/records/io.js";
+import {
+  readYaml,
+  readYamlSync,
+  writeYamlAtomic,
+} from "../../core/records/io.js";
 import { errorMessage } from "../../core/text.js";
 import { makeCause } from "../cause.js";
 import { withoutTestRuntimes } from "../test-runtimes.js";
@@ -47,6 +51,20 @@ function forgetSealedRecord(dir: string): void {
 export async function readOptionalYaml(file: string): Promise<unknown> {
   try {
     return await readYaml(file);
+  } catch (err) {
+    if (
+      isENOENT(err) ||
+      (err instanceof Error && err.name === "YAMLParseError")
+    )
+      return undefined;
+    throw err;
+  }
+}
+
+/** Synchronous counterpart of {@link readOptionalYaml}. */
+export function readOptionalYamlSync(file: string): unknown {
+  try {
+    return readYamlSync(file);
   } catch (err) {
     if (
       isENOENT(err) ||
