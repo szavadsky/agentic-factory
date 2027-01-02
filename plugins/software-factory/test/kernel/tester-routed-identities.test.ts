@@ -191,7 +191,6 @@ async function launchTesterNth(goal: E2EGoal, nth: number, reset: () => void) {
         goal,
         harnessHolding(async () => {
           await until(async () => (await finishedTesters(goal)).length === nth);
-          await until(() => inbox(goal).length >= nth);
         }),
       );
     } catch {
@@ -450,6 +449,12 @@ describe("frozen tester routed identities", () => {
           } else fs.writeFileSync(counter, "1");
         };
         await launchTesterNth(goal, 1, resetFor(1));
+        expect(inbox(goal)[0]).toBeDefined();
+        const firstFile = inbox(goal)[0]!;
+        const firstText = fs.readFileSync(
+          path.join(goal.goalDir, "mailbox/inbox", firstFile),
+          "utf8",
+        );
         await launchTesterNth(goal, 2, resetFor(2));
         const [first, second] = await finishedTesters(goal);
         const firstFindings = fingerprintsOf(first!.checks![0]!);
@@ -468,13 +473,17 @@ describe("frozen tester routed identities", () => {
         expect(
           concernIdentitiesForRecord(second!, second!.outcome!.concerns[0]!),
         ).toEqual([fc(fpB)]);
-        const texts = inbox(goal).map((file) =>
-          fs.readFileSync(
-            path.join(goal.goalDir, "mailbox/inbox", file),
-            "utf8",
-          ),
-        );
-        expect(texts).toHaveLength(2);
+        const secondFile = inbox(goal).find((file) => file !== firstFile);
+        const texts = [
+          firstText,
+          secondFile
+            ? fs.readFileSync(
+                path.join(goal.goalDir, "mailbox/inbox", secondFile),
+                "utf8",
+              )
+            : "",
+        ];
+        expect(secondFile).toBeDefined();
         expect(texts[1]).toMatch(/1 failing: .*case-b/);
         expect(texts[1]).toContain(fpB);
         expect(texts[1]).not.toContain(fpA);

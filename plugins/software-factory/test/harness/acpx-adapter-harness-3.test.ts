@@ -262,8 +262,9 @@ function acpxHarnessPromptResultPrecedencePart3(
     const stub = createAcpxStub({ steer: "accept" });
     try {
       const noProgressMs = Math.ceil(SPAWN_ALLOWANCE_MS / 2);
+      const abortMs = Math.max(60_000, 4 * noProgressMs);
       const result = await turnOn(stub, "Say [[mode:hang]]", {
-        timeouts: { responseMs: 0, noProgressMs, abortMs: 60_000 },
+        timeouts: { responseMs: 0, noProgressMs, abortMs },
       });
       expect(result.stop).toMatchObject({
         cause: "timeout",

@@ -55,6 +55,42 @@ export class FolderTaskStore extends FolderRecordStore {
     return tasks.sort((a, b) => a.slug.localeCompare(b.slug));
   }
 
+  listTasksSync(): TaskFile[] {
+    const tasks: TaskFile[] = [];
+    for (const [slug, text] of this.taskTextsSync()) {
+      try {
+        tasks.push(parseTaskFile(text, slug, this.taskTypes));
+      } catch (err) {
+        if (!(err instanceof TaskFileError)) throw err;
+      }
+    }
+    return tasks.sort((a, b) => a.slug.localeCompare(b.slug));
+  }
+
+  private taskTextsSync(): Map<string, string> {
+    let names: string[];
+    try {
+      names = fs
+        .readdirSync(this.tasksDir)
+        .filter((name) => name.endsWith(".md"));
+    } catch (err) {
+      if (isENOENT(err)) return new Map<string, string>();
+      throw err;
+    }
+    const texts = new Map<string, string>();
+    for (const name of names) {
+      let text: string;
+      try {
+        text = fs.readFileSync(path.join(this.tasksDir, name), "utf8");
+      } catch (err) {
+        if (isENOENT(err)) continue;
+        throw err;
+      }
+      texts.set(name.slice(0, -".md".length), text);
+    }
+    return texts;
+  }
+
   private async taskTexts(): Promise<Map<string, string>> {
     const names = (await this.listDir("tasks")).filter((name) =>
       name.endsWith(".md"),

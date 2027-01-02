@@ -9,10 +9,11 @@ import { repositoryId } from "../config/paths.js";
 import { configFilePaths, repoTarget, resolveRoots } from "../config.js";
 import type { Finding } from "../findings.js";
 import { resolveBaseCommit, resolveGoalFollowTarget } from "../goal-base.js";
+import { liveTaskFlows } from "../live-task-flows.js";
 import type { ArtifactStore, ConfigBundle, GoalPaths } from "../types.js";
 import { ensureSiblingGoalCheckouts } from "../worktree/sibling-checkout.js";
 import { PreflightError } from "./checks.js";
-import { baseBranchFindings, liveTaskFlows, uniqueFindings } from "./config.js";
+import { baseBranchFindings, uniqueFindings } from "./config.js";
 import { probeLegs } from "./legs.js";
 import {
   launchBinaries,

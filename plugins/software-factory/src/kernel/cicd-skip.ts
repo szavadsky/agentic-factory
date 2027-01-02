@@ -91,6 +91,21 @@ export async function addSkip(
 }
 
 /**
+ * Drops every entry matching `shouldDrop` from the skip list. Returns
+ * whether anything was dropped.
+ */
+async function dropSkips(
+  store: ArtifactStore,
+  shouldDrop: (entry: CicdSkipEntry) => boolean,
+): Promise<boolean> {
+  const entries = readSkips(store.goalDir);
+  const kept = entries.filter((entry) => !shouldDrop(entry));
+  if (kept.length === entries.length) return false;
+  await writeSkips(store, kept);
+  return true;
+}
+
+/**
  * Empties every entry the repair task owns, except entries requested after
  * the owner merged — those stay. Returns whether anything was cleared.
  */
@@ -98,13 +113,21 @@ export async function clearSkipsOf(
   store: ArtifactStore,
   repairSlug: string,
 ): Promise<boolean> {
-  const entries = readSkips(store.goalDir);
-  const kept = entries.filter(
-    (entry) => !(entry.repairSlug === repairSlug && !entry.requestedAfterMerge),
+  return dropSkips(
+    store,
+    (entry) => entry.repairSlug === repairSlug && !entry.requestedAfterMerge,
   );
-  if (kept.length === entries.length) return false;
-  await writeSkips(store, kept);
-  return true;
+}
+
+/**
+ * Empties every entry the repair task owns, including entries requested
+ * after the owner merged. Returns whether anything was cleared.
+ */
+export async function clearAllSkipsOf(
+  store: ArtifactStore,
+  repairSlug: string,
+): Promise<boolean> {
+  return dropSkips(store, (entry) => entry.repairSlug === repairSlug);
 }
 
 /**

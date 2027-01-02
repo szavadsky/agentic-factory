@@ -83,3 +83,30 @@ export function narrowedOffer(
     additionalProperties,
   };
 }
+
+export type Removed = readonly string[];
+
+const ASK_ONLY_REMOVED = ["forward", "concernDismissals"] as const;
+export const IMPLEMENT_REMOVED = [
+  "forward",
+  "changeSummary",
+  "cicdConcern",
+  "concernDismissals",
+];
+const REVIEW_REMOVED = ["forward", "changeSummary", "concernDismissals"];
+export type OfferSpec =
+  "any" | "architect" | "implement" | "review" | "adjudication" | "qa";
+export const SHIPPED: readonly [string, string, OfferSpec, Removed][] = [
+  ["general", "general", "any", ASK_ONLY_REMOVED],
+  ["implement", "implementer", "implement", IMPLEMENT_REMOVED],
+  ["review", "reviewer", "review", REVIEW_REMOVED],
+  ["adjudication", "adjudicator", "adjudication", REVIEW_REMOVED],
+  ["qa", "qa", "qa", ASK_ONLY_REMOVED],
+  ["architect", "architect", "architect", ASK_ONLY_REMOVED],
+  ["pm", "pm", "any", ASK_ONLY_REMOVED],
+  ["tech-lead", "tech-lead", "any", [...ASK_ONLY_REMOVED, "executionReview"]],
+  ["tech-lead", "tech-lead-review", "any", [...ASK_ONLY_REMOVED, "planCheck"]],
+  ["plan-review", "review-architect", "any", ASK_ONLY_REMOVED],
+  ["packprep", "pack-preparer", "any", ASK_ONLY_REMOVED],
+  ["planreturn", "architect-review-return", "any", ASK_ONLY_REMOVED],
+];

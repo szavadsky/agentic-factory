@@ -17,6 +17,7 @@ import {
 import { configContentHashes } from "./config/hash.js";
 import { ConfigError } from "./config/load.js";
 import { packageRoot } from "./config/repo-schema.js";
+import { liveTaskFlowsSync } from "./live-task-flows.js";
 import { effectiveFlow } from "./preflight/effective.js";
 import {
   requiredAliasFindings,
@@ -205,7 +206,11 @@ function reloadNow(runtime: KernelRuntime): SemaphoreMaximaSnapshot {
   const target = reloadTarget(runtime);
   const configs = reloadBundle(runtime, target);
   const files = configs.files ?? configFilePaths(target);
-  const effective = effectiveFlow(configs);
+  const effective = effectiveFlow(
+    configs,
+    runtime.slowFastMode,
+    liveTaskFlowsSync(runtime.store),
+  );
   const aliasFindings = [
     ...requiredAliasFindings(
       configs.process,

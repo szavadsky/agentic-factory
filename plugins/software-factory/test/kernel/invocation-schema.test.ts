@@ -15,11 +15,7 @@ import {
   NARROWED_OUTCOME_SCHEMAS,
   OUTCOME_SCHEMAS,
 } from "../../src/kernel/outcome-schemas.js";
-import type { OutcomeExpectation } from "../../src/kernel/outcome-types.js";
-import {
-  type OutputKindName,
-  outputKindForName,
-} from "../../src/kernel/output-kind.js";
+import { outputKindForName } from "../../src/kernel/output-kind.js";
 import { authoredTaskFrontmatterSchema } from "../../src/kernel/prompt-schema.js";
 import {
   containsRefOrDefs,
@@ -28,34 +24,14 @@ import {
   narrowedOffer,
   offerOf,
   props,
+  IMPLEMENT_REMOVED,
+  SHIPPED,
+  type OfferSpec,
+  type Removed,
   type SchemaObj,
 } from "./invocation-schema-helpers.js";
 
 type Contract = InvocationSchemaContract;
-type Removed = readonly string[];
-
-const IMPLEMENT_REMOVED = [
-  "forward",
-  "changeSummary",
-  "cicdConcern",
-  "concernDismissals",
-];
-const REVIEW_REMOVED = ["forward", "changeSummary", "concernDismissals"];
-type OfferSpec = OutcomeExpectation | OutputKindName;
-const SHIPPED: readonly [string, string, OfferSpec, Removed][] = [
-  ["general", "general", "any", ["forward"]],
-  ["implement", "implementer", "implement", IMPLEMENT_REMOVED],
-  ["review", "reviewer", "review", REVIEW_REMOVED],
-  ["adjudication", "adjudicator", "adjudication", REVIEW_REMOVED],
-  ["qa", "qa", "qa", ["forward", "concernDismissals"]],
-  ["architect", "architect", "architect", ["forward"]],
-  ["pm", "pm", "any", ["forward"]],
-  ["tech-lead", "tech-lead", "any", ["forward", "executionReview"]],
-  ["tech-lead", "tech-lead-review", "any", ["forward", "planCheck"]],
-  ["plan-review", "review-architect", "any", ["forward"]],
-  ["packprep", "pack-preparer", "any", ["forward"]],
-  ["planreturn", "architect-review-return", "any", ["forward"]],
-];
 
 function entryOf(entries: ReturnType<typeof invocationSchemas>, kind: string) {
   const entry = entries.find((candidate) => candidate.kind === kind);
@@ -231,7 +207,6 @@ describe("invocationSchemas narrowing", () => {
       decisions: [{ decision: "do", options: ["a"], rationale: "r" }],
       changeSummary: "changed",
       cicdConcern: { kind: "failing", summary: "red" },
-      concernDismissals: [],
     };
     const allFields = Object.keys(removable);
     function without(...fields: string[]): string[] {
@@ -336,57 +311,49 @@ describe("invocationSchemas narrowing", () => {
       contractFor(OUTCOME_SCHEMAS.implement, "implementer", "implement"),
       { isTaskStep: true },
     );
-    check(task, [
-      "forward",
-      "changeSummary",
-      "cicdConcern",
-      "concernDismissals",
-    ]);
+    check(task, IMPLEMENT_REMOVED);
     check(
       variant(task, {
         taskKind: "development",
         extraFields: ["changeSummary", "cicdConcern"],
       }),
-      without("changeSummary", "cicdConcern"),
+      [...without("changeSummary", "cicdConcern"), "concernDismissals"],
     );
-    check(
-      variant(contractFor(OUTCOME_SCHEMAS.review, "reviewer", "review"), {
-        isTaskStep: true,
-        lastCall: true,
-      }),
-      ["forward", "changeSummary", "concernDismissals"],
+    const reviewLast = variant(
+      contractFor(OUTCOME_SCHEMAS.review, "reviewer", "review"),
+      { isTaskStep: true, lastCall: true },
     );
-    check(
-      variant(contractFor(OUTCOME_SCHEMAS.review, "reviewer", "review"), {
-        isTaskStep: true,
-        lastCall: true,
-        extraFields: ["changeSummary"],
-      }),
-      ["forward", "upscope", "concernDismissals"],
-    );
-    check(
-      variant(contractFor(OUTCOME_SCHEMAS.qa, "qa", "qa"), {
-        isTaskStep: true,
-        lastCall: true,
-      }),
-      ["forward", "upscope", "concernDismissals"],
-    );
+    check(reviewLast, ["forward", "changeSummary", "concernDismissals"]);
+    const reviewLastChange = variant(reviewLast, {
+      extraFields: ["changeSummary"],
+    });
+    check(reviewLastChange, ["forward", "upscope", "concernDismissals"]);
+    const qaLast = variant(contractFor(OUTCOME_SCHEMAS.qa, "qa", "qa"), {
+      isTaskStep: true,
+      lastCall: true,
+    });
+    check(qaLast, ["forward", "upscope", "concernDismissals"]);
     check(
       variant(contractFor(OUTCOME_SCHEMAS.pm, "pm", "any"), {
         epicsAttributable: false,
       }),
-      ["forward"],
+      ["forward", "concernDismissals"],
     );
-    check(
-      contractFor(OUTCOME_SCHEMAS.outcome, "architect", "architect"),
-      without("decision", "decisions"),
+    const architectOutcome = contractFor(
+      OUTCOME_SCHEMAS.outcome,
+      "architect",
+      "architect",
     );
+    check(architectOutcome, [
+      ...without("decision", "decisions"),
+      "concernDismissals",
+    ]);
     const outcome = contractFor(OUTCOME_SCHEMAS.outcome, "pm", "any");
-    check(outcome, allFields);
-    check(
-      variant(outcome, { isTaskStep: true, extraFields: ["upscope"] }),
-      without("upscope"),
-    );
+    check(outcome, [...allFields, "concernDismissals"]);
+    check(variant(outcome, { isTaskStep: true, extraFields: ["upscope"] }), [
+      ...without("upscope"),
+      "concernDismissals",
+    ]);
   });
 
   it("notes an unoffered field even when its value is unusable, in delivered order", () => {

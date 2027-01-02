@@ -34,14 +34,23 @@ const slowGate = (command: string) =>
   gatesYaml(`{ id: e2e, tier: slow, describe: e2e, command: "${command}" }`);
 
 /** A launch whose tier is gates only: no `slow.prompt`, so no agent turn. */
-async function launchGatesOnly(mode: string, command: string) {
+async function launchGatesOnly(
+  mode: string,
+  command: string,
+  expectSteer = false,
+) {
   const goal = makeGoal({
     runYaml: runYaml(mode),
     repoYaml: slowGate(command),
   });
   await launchWith(
     goal,
-    harnessHolding(() => testerEnded(goal)),
+    harnessHolding(async () => {
+      await testerEnded(goal);
+      if (expectSteer) {
+        await until(() => inbox(goal).length >= 1);
+      }
+    }),
   );
   return goal;
 }
@@ -69,7 +78,7 @@ const testerRecord = async (goal: E2EGoal) =>
 
 describe("red slow gate raises a tester concern with no slow prompt", () => {
   it("posts one steer naming the red gate in mode steer", async () => {
-    const goal = await launchGatesOnly("steer", "echo boom; exit 1");
+    const goal = await launchGatesOnly("steer", "echo boom; exit 1", true);
     try {
       const [, ...rest] = inbox(goal);
       expect(rest).toEqual([]);

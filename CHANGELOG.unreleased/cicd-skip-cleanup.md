@@ -1,0 +1,1 @@
+- CI/CD repair skips requested after a repair merged now clear once the fix is in every live tree, and a later recurrence opens a fresh repair and is gated again.

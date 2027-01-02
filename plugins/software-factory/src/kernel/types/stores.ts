@@ -191,6 +191,7 @@ export interface ArtifactStore {
   /** Goal-relative directory listing, sorted; empty when absent. */
   listDir(rel: string): Promise<string[]>;
   listTasks(): Promise<TaskFile[]>;
+  listTasksSync(): TaskFile[];
   scanTaskFindings(): Promise<TaskFileFinding[]>;
   sweepTasks(iteration: number): Promise<void>;
   readTask(slug: string): Promise<TaskFile | null>;
@@ -199,4 +200,5 @@ export interface ArtifactStore {
   appendRecord(meta: RecordStart, end: RecordEnd): Promise<StepRecord>;
   /** Includes unfinished records (started, no end); sorted by seq. */
   listRecords(): Promise<StepRecord[]>;
+  listRecordsSync(): StepRecord[];
 }
