@@ -37,7 +37,6 @@ export type {
   ConcernId,
   Ending,
   Outcome,
-  ExecutionReview,
   PlanCheck,
   PlanCheckConcern,
   PlanCheckEvidence,
@@ -55,6 +54,8 @@ export type {
   StallRouteEntry,
   SteerRoute,
 } from "./types/outcome.js";
+/** @public */
+export type { ExecutionReview } from "./types/outcome.js";
 export type {
   GoalDecision,
   TaskFile,

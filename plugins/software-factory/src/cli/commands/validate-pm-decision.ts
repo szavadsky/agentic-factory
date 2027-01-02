@@ -1,13 +1,10 @@
 /** PM decision-rule validation: `factory validate` on a stall or plan-check PM outcome runs the same decision rules the PM ladder enforces, reconstructed from the goal tree beside the record. */
 
-import path from "node:path";
-import { presentedText } from "../../kernel/agent/launch-folder-records.js";
 import { DEFAULT_PARK_AMENDS, loadRunConfig } from "../../kernel/config.js";
 import { openConcernIds } from "../../kernel/context-pack/misc.js";
 import { derive, knownDebtIds } from "../../kernel/derive.js";
 import { planCheckProvenance, stallProvenance } from "../../kernel/mailbox.js";
 import { isFollowUpReviewCheck } from "../../kernel/plan-check-predicates.js";
-import { concernTexts } from "../../kernel/pm/concern-fold.js";
 import { concernWrites } from "../../kernel/pm/routes/concern-funnel.js";
 import type { ConcernWrites } from "../../kernel/pm/routes/concern-funnel-types.js";
 import {
@@ -115,9 +112,9 @@ function parsedSnapshotTasks(
 
 /**
  * The fold writes judged on the turn snapshot: the same checks the stall
- * ladder runs before it accepts a rung (brief text and validity ask,
- * pending-or-ready unstarted target, fold-only edits), against the open
- * concerns and debts of the records before this outcome.
+ * ladder runs before it accepts a rung (pending-or-ready unstarted target,
+ * fold-only edits), against the open concerns and debts of the records
+ * before this outcome.
  */
 function snapshotFoldWrites(input: {
   iteration: number;
@@ -126,31 +123,18 @@ function snapshotFoldWrites(input: {
   tasks: readonly TaskFile[];
   records: readonly StepRecord[];
   taskTypes: ProcessConfig["taskTypes"];
-  present: (text: string) => string;
 }): ConcernWrites {
   const snapshot = parsedSnapshotTasks(input.before, input.taskTypes);
-  const snapshotBySlug = new Map(snapshot.map((task) => [task.slug, task]));
-  const gained = input.tasks.flatMap((task) =>
-    (task.concerns ?? []).filter(
-      (key) => !(snapshotBySlug.get(task.slug)?.concerns ?? []).includes(key),
-    ),
-  );
   const keys = new Set<string>([
     ...openConcernIds(input.records, snapshot),
     ...knownDebtIds(input.records),
   ]);
-  const texts = concernTexts(
-    input.records,
-    new Set([...keys, ...gained]),
-    input.present,
-  );
   return concernWrites({
     iteration: input.iteration,
     state: input.state,
     before: input.before,
     tasks: input.tasks,
     keys,
-    texts,
     taskTypes: input.taskTypes,
   });
 }
@@ -318,17 +302,6 @@ async function createdAfterTurn(
   );
 }
 
-/** How the PM turn behind a record read the concern texts it folded. */
-function foldTextForm(
-  location: { recordsDir: string; goalDir: string },
-  process: ProcessConfig,
-): (text: string) => string {
-  const parent = path.dirname(location.recordsDir);
-  // Records kept inside the goal have no separate root to withhold.
-  const recordsRoot = parent === location.goalDir ? "" : parent;
-  return presentedText({ configs: { process }, paths: { recordsRoot } }, "pm");
-}
-
 /**
  * The decision findings for one PM outcome, or none when the outcome carries
  * no routes and its turn stored no snapshot (a derive turn), or its record
@@ -397,7 +370,6 @@ export async function pmDecisionFindings(
           tasks: tree.tasks.filter((task) => !createdLater.has(task.slug)),
           records,
           taskTypes: process.taskTypes,
-          present: foldTextForm(location, process),
         });
   const ctx: DecisionContext = {
     iteration: opts.iteration,

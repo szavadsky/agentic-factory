@@ -10,7 +10,7 @@ import path from "node:path";
 import { isENOENT } from "../core/fs.js";
 import { ARCHIVE_TASKS_REL } from "./context-archive.js";
 import { terminalFactFromRecords } from "./derive-task-facts.js";
-import { FOLD_VALIDITY_ASK } from "./pm/concern-fold.js";
+import { FOLD_HEADING, FOLD_VALIDITY_ASK } from "./pm/concern-fold.js";
 import { type PlanFile, resolvePlan } from "./plan-file.js";
 import { STATUS_REL_PATH } from "./status.js";
 import { createFolderStore } from "./store.js";
@@ -157,9 +157,6 @@ export function resolveDesign(
 type CarryDesignResult =
   { ok: true; text: string } | { ok: false; reason: string };
 
-/** Canonical PM fold section heading (`## Concern <id> (folded by the PM; …)`, also filed/follow-up forms). */
-const FOLD_HEADING = /^##\s+(?:Concern|Debt|Debts)\s+\S+.*\([^)]*by the PM;/;
-
 /** Any fold-shaped heading, canonical or not. */
 const LOOSE_FOLD_HEADING = /^##\s+(?:Concern|Debt|Debts)\b/;
 
@@ -168,9 +165,9 @@ const HEADLESS_FOLD_MARKER = /^\s*Folded\s+\S+:/;
 
 /**
  * True when a dropped segment carries a fold validity ask or a headless
- * `Folded <id>:` marker. foldBriefFindings accepts this headless form, so it
- * cannot be told from stale plan text by heading; either marker makes the
- * dropped segment's ownership ambiguous.
+ * `Folded <id>:` marker. A headless `Folded <id>:` marker is accepted by
+ * the old fold form, so it cannot be told from stale plan text by heading;
+ * either marker makes the dropped segment's ownership ambiguous.
  */
 function droppedSegmentHasFold(lines: readonly string[]): boolean {
   const collapsed = lines.join("\n").replace(/\s+/g, " ").trim();
@@ -212,11 +209,6 @@ function foldTail(
   if (droppedSegmentHasFold(lines.slice(0, droppedEnd))) return { ok: false };
   if (canonical === -1) return { ok: true, tail: "" };
   return { ok: true, tail: lines.slice(canonical).join("\n").trim() };
-}
-
-/** True when some line trims to the fixed design heading. */
-export function hasDesignHeading(body: string): boolean {
-  return body.split(/\r?\n/).some((line) => line.trim() === DESIGN_HEADING);
 }
 
 /**

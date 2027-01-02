@@ -77,7 +77,7 @@ export function deriveWithTaskReducer(
   applySubarchitectDecisions(sorted, epics);
   closeEpics(epics, taskStates);
 
-  const goal = settleGoal(sorted, epics);
+  const goal = settleGoal(sorted, epics, taskStates);
   const {
     concern: cicdConcern,
     coalesced: cicdCoalesced,

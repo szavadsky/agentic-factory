@@ -396,6 +396,7 @@
       "hangBoundSec": 1800,
       "files": [
         "test/kernel/archive-budget-report.test.ts",
+        "test/kernel/boundary-gate-deferred.test.ts",
         "test/kernel/boundary-gate-coverage.test.ts",
         "test/kernel/boundary-gate-forced.test.ts",
         "test/kernel/boundary-gate-seam.test.ts",
@@ -738,6 +739,8 @@
         "test/kernel/task-deps.test.ts",
         "test/kernel/task-design-pm.test.ts",
         "test/kernel/task-design.test.ts",
+        "test/kernel/task-expansion.test.ts",
+        "test/kernel/task-holds.test.ts",
         "test/kernel/task-order.test.ts",
         "test/kernel/task-related-intent-slugs.test.ts",
         "test/kernel/tasks-unreadable.test.ts",

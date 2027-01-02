@@ -319,17 +319,24 @@ export function renderContextData(input: ContextPackInput): string {
     paths: contextPaths(input),
     tasks: view.tasks
       .filter((task) => openSlugs.has(task.slug))
-      .map((task) => ({
-        slug: task.slug,
-        title: task.title,
-        status: task.status,
-        kind: task.kind,
-        round: task.round,
-        turns: task.turns,
-        deps: deps.get(task.slug) ?? [],
-        commit: task.commit ?? null,
-        cause: task.cause ?? null,
-      })),
+      .map((task) => {
+        const derived = input.state.tasks[task.slug];
+        return {
+          slug: task.slug,
+          title: task.title,
+          status: task.status,
+          kind: task.kind,
+          round: task.round,
+          turns: task.turns,
+          deps: deps.get(task.slug) ?? [],
+          commit: task.commit ?? null,
+          cause: task.cause ?? null,
+          ...(derived?.onHold !== undefined ? { onHold: derived.onHold } : {}),
+          ...(derived?.deferred !== undefined
+            ? { deferred: derived.deferred }
+            : {}),
+        };
+      }),
     epics: Object.fromEntries(
       Object.entries(input.state.epics).map(([name, epic]) => [
         name,

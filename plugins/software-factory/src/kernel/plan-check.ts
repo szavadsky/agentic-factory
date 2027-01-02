@@ -62,10 +62,13 @@ export {
   validatePlanCheck,
 } from "./plan-check-outcome.js";
 
-/** Non-terminal task slugs, sorted: the work a boundary still owes the goal. */
+/**
+ * Non-terminal task slugs, sorted: the work a boundary still owes the goal.
+ * Deferred tasks are not work left to run.
+ */
 export function openWork(state: State): string[] {
   return Object.entries(state.tasks)
-    .filter(([, task]) => openTask(task))
+    .filter(([, task]) => openTask(task) && task.deferred === undefined)
     .map(([slug]) => slug)
     .sort();
 }

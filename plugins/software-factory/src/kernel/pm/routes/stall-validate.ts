@@ -125,7 +125,6 @@ export async function validateStallTurn(
       ...concerns.map((concern) => concern.id),
       ...history.debtIds,
     ]),
-    texts: new Map(concerns.map((concern) => [concern.id, concern.text])),
     records: history.records,
     taskTypes: runtime.configs.process.taskTypes,
   });

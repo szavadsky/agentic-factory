@@ -111,12 +111,8 @@ const refusals = async (runtime: KernelRuntime) =>
     .filter((record) => record.step === "pm-validate" && !record.ok)
     .map((record) => record.cause?.detail ?? "");
 
-/** One concern turn that writes `write`, quoting what `quoteOf` makes of the shown text. */
-async function concernTurn(
-  write: Write,
-  quoteOf: (shown: string) => string = (shown) => shown,
-  process?: Record<string, unknown>,
-) {
+/** One concern turn that writes `write`, quoting the shown text. */
+async function concernTurn(write: Write, process?: Record<string, unknown>) {
   const fixture = await goal(process);
   const { runtime, harness, state, id } = fixture;
   const seen = {
@@ -129,7 +125,7 @@ async function concernTurn(
     async (req, ctx) => {
       seen.folder = folderOf(req.prompt);
       seen.shown = shownText(seen.folder, "concerns.md", `- ${id} [risk]: `);
-      seen.file = answer(runtime, write, id, quoteOf(seen.shown));
+      seen.file = answer(runtime, write, id, seen.shown);
       const delivered = outcome({ summary: "judged the concern" });
       ctx.writeOutcome(delivered);
       seen.selfCheck = (
@@ -168,17 +164,8 @@ describe("a concern naming the records root", () => {
     },
   );
 
-  it("still refuses a brief missing the text, in the folder as in the kernel", async () => {
-    const turn = await concernTurn("fold", () => "something else");
-    const missing = expect.stringContaining("brief carries no concern text");
-    expect(turn.selfCheck).toContainEqual(missing);
-    expect((await refusals(turn.runtime))[0]).toContain(
-      "brief carries no concern text",
-    );
-  });
-
   it("reaches a PM with a records grant unchanged", async () => {
-    const turn = await concernTurn("fold", undefined, {
+    const turn = await concernTurn("fold", {
       recordsGrant: ["pm"],
     });
     expect(turn.shown.startsWith(turn.text)).toBe(true);

@@ -294,6 +294,7 @@ export const executionReviewSchema = z
       }
     });
   });
+/** @public */
 export type ExecutionReview = z.infer<typeof executionReviewSchema>;
 
 /**

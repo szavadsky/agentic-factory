@@ -36,7 +36,6 @@ export async function validatePlanCheckTurn(
     state: State;
     round: number;
     followUps: PlanCheckFollowUp[];
-    concernTexts: ReadonlyMap<string, string>;
     scope?: PmScope;
   },
   plansBefore: readonly PlanSnapshot[],
@@ -86,7 +85,6 @@ export async function validatePlanCheckTurn(
         followUpOf,
         scan.actionOf,
         history.amendsUsed,
-        opts.concernTexts,
       )),
     );
   }
@@ -152,7 +150,6 @@ async function planCheckWriteFindings(
   followUpOf: ReadonlyMap<string, PlanCheckFollowUp>,
   actionOf: ReadonlyMap<string, PlanCheckRouteEntry["action"]>,
   used: ReadonlyMap<string, number>,
-  citedTexts: ReadonlyMap<string, string>,
 ): Promise<string[]> {
   const bySlug = new Map(tasks.map((task) => [task.slug, task]));
   const depFix = depFixFindings(runtime, opts, taskSnapshot, texts, followUpOf);
@@ -177,12 +174,7 @@ async function planCheckWriteFindings(
   return [
     ...depFix.findings,
     ...rewrite.findings,
-    ...newFollowUpWriteFindings(
-      opts.followUps,
-      actionOf,
-      createdNew,
-      citedTexts,
-    ),
+    ...newFollowUpWriteFindings(opts.followUps, actionOf, createdNew),
     ...planCheckProvenanceFindings(
       [...created, ...createdNew.keys()],
       bySlug,

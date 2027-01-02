@@ -2,6 +2,7 @@
 
 import { artifactSummary } from "../agent/prepared-context.js";
 import type { BaseGateState } from "../baseline-types.js";
+import { openTask } from "../derive.js";
 import type { ReportView } from "../types.js";
 import { depWaiting, recordedHash, short } from "./append.js";
 import {
@@ -43,7 +44,17 @@ function summarizeTasks(input: ContextPackInput, view: ReportView): string {
     .filter(([, count]) => count > 0)
     .map(([status, count]) => `${count} ${status}`)
     .join(", ");
-  return `${plural(open, "open task", "open tasks")} (${breakdown})${epicText}`;
+  const base = `${plural(open, "open task", "open tasks")} (${breakdown})${epicText}`;
+  const notes: string[] = [];
+  for (const task of view.tasks) {
+    if (!openTask(task)) continue;
+    const derived = input.state.tasks[task.slug];
+    if (!derived) continue;
+    if (derived.onHold) notes.push(`${task.slug} on hold: ${derived.onHold}`);
+    if (derived.deferred)
+      notes.push(`${task.slug} deferred: ${derived.deferred}`);
+  }
+  return notes.length > 0 ? `${base}; ${notes.join("; ")}` : base;
 }
 
 function summarizeParked(view: ReportView): string {
