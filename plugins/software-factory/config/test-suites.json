@@ -522,6 +522,7 @@
         "test/kernel/sessions.test.ts",
         "test/kernel/shakedown.test.ts",
         "test/kernel/since.test.ts",
+        "test/kernel/since-roles.test.ts",
         "test/kernel/periodic-reports.test.ts",
         "test/kernel/report-delivery.test.ts",
         "test/kernel/status-cost-split.test.ts",

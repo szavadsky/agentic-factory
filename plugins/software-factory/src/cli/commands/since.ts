@@ -8,6 +8,7 @@ import {
 } from "../../kernel/config.js";
 import { derive } from "../../kernel/derive.js";
 import { devCicdGateCatalog } from "../../kernel/dev-cicd-gates.js";
+import { rolesByStep } from "../../kernel/metrics.js";
 import { parseSinceBound } from "../../kernel/record-window.js";
 import { collectSince } from "../../kernel/since.js";
 import { createArtifactStore } from "../../kernel/store-backend.js";
@@ -38,6 +39,7 @@ export async function sinceGoal(
     bound,
     tasks,
     records,
+    roleByStep: rolesByStep(configs.process.flows),
     state: derive(
       tasks,
       records,

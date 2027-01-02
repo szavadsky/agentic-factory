@@ -2,6 +2,7 @@
 
 import { implementOutput } from "../output-kind.js";
 import type { StepRecord } from "../types.js";
+import { DEFAULT_ROLE_BY_STEP, roleOf } from "./record.js";
 import type {
   AskRecoveryCounts,
   ZeroEditParkCause,
@@ -13,14 +14,20 @@ function ordered(left: StepRecord, right: StepRecord): number {
   return left.seq - right.seq || left.startedAt.localeCompare(right.startedAt);
 }
 
-/** The iteration's implement turns, in record order, settled or not. */
-function implementTurns(records: readonly StepRecord[]): StepRecord[] {
+/** The iteration's implement-role turns, in record order, settled or not. */
+function implementTurns(
+  records: readonly StepRecord[],
+  roleByStep: Record<string, string>,
+): StepRecord[] {
   return records
-    .filter((rec) => rec.step === "implement" && rec.actor === "agent")
+    .filter(
+      (rec) =>
+        rec.actor === "agent" && roleOf(rec, roleByStep) === "implementer",
+    )
     .sort(ordered);
 }
 
-/** The last implement turn for the park's slug at its revision before the park. */
+/** The last implement-role turn for the park's slug at its revision before the park. */
 function lastImplementTurn(
   park: StepRecord,
   turns: readonly StepRecord[],
@@ -67,15 +74,17 @@ function zeroEditParkCause(
 
 /**
  * Parks caused by a failed report, an invalid outcome or an empty diff whose
- * last implement turn committed no files. A park with no implement turn before
- * it, or whose last implement turn made edits, counts nowhere; a turn measured
- * with no diff is not a zero-edit fact. The denominator is every implement turn
- * the iteration dispatched.
+ * last implement-role turn committed no files. A park with no implement-role
+ * turn before it, or whose last implement-role turn made edits, counts nowhere;
+ * a turn measured with no diff is not a zero-edit fact. The denominator is
+ * every implement-role turn the iteration dispatched.
  */
 export function zeroEditParkMetrics(
   records: readonly StepRecord[],
+  roleByStep: Record<string, string> = {},
 ): ZeroEditParkMetrics {
-  const turns = implementTurns(records);
+  const roles = { ...DEFAULT_ROLE_BY_STEP, ...roleByStep };
+  const turns = implementTurns(records, roles);
   const byCause: Record<ZeroEditParkCause, number> = {
     failed: 0,
     "invalid-outcome": 0,

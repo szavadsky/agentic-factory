@@ -238,6 +238,26 @@ function registerZeroEditParkRate(): void {
     expect(one.zeroEditParks.parks).toBe(0);
     expect(one.zeroEditParks.implementTurns).toBe(1);
   });
+
+  it("counts renamed implement-role steps the same as the shipped id", async () => {
+    const shipped = await written(zeroEditParkRateRecords(), []);
+    const renamed = zeroEditParkRateRecords().map((record) =>
+      record.step === "implement" ? { ...record, step: "author" } : record,
+    );
+    const fromConfig = await written(renamed, [], {
+      author: "implementer",
+    });
+    expect(fromConfig.one.zeroEditParks).toEqual(shipped.one.zeroEditParks);
+    const prompted = await written(
+      zeroEditParkRateRecords().map((record) =>
+        record.step === "implement"
+          ? { ...record, step: "author", prompt: "implementer" }
+          : record,
+      ),
+      [],
+    );
+    expect(prompted.one.zeroEditParks).toEqual(shipped.one.zeroEditParks);
+  });
 }
 
 /** Turns the two asks recovered, and the unfinished ask that delivered nothing. */

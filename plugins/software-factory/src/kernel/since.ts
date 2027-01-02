@@ -7,6 +7,7 @@
 
 import { formatCause } from "./cause.js";
 import { launchKindOf } from "./launch-kind.js";
+import { DEFAULT_ROLE_BY_STEP, roleOf } from "./metrics.js";
 import { qaOutput, reviewOutput } from "./output-kind.js";
 import { bySeq } from "./record-time.js";
 import {
@@ -54,6 +55,8 @@ interface SinceInput {
   tasks: readonly TaskFile[];
   records: readonly StepRecord[];
   state: State;
+  /** Step id -> role, from the process flow config. */
+  roleByStep?: Record<string, string>;
 }
 
 /** A seq as the record ids print it: five digits, zero-padded. */
@@ -132,16 +135,20 @@ function debtRecords(window: readonly StepRecord[]): SinceDebtRecord[] {
  * How decisive one prior-round record is for the rework round that follows:
  * QA findings first, then red gates, then a rejecting review.
  */
-function priorScore(record: StepRecord): number {
+function priorScore(
+  record: StepRecord,
+  roleByStep: Record<string, string>,
+): number {
+  const role = roleOf(record, roleByStep);
   if (
-    record.step === "qa" &&
+    role === "qa" &&
     (record.launchKind ?? launchKindOf(record)) === "qa-finding"
   )
     return 0;
   if (GATE_STEPS.has(record.step) && record.ok === false) return 1;
-  if (record.step === "review" && reviewOutput.requestsChanges(record.outcome))
+  if (role === "reviewer" && reviewOutput.requestsChanges(record.outcome))
     return 2;
-  if (record.step === "qa" || record.step === "review") return 3;
+  if (role === "qa" || role === "reviewer") return 3;
   return 4;
 }
 
@@ -150,23 +157,31 @@ function priorRoundSignal(
   sorted: readonly StepRecord[],
   slug: string,
   round: number,
+  roleByStep: Record<string, string>,
 ): StepRecord | undefined {
   let best: StepRecord | undefined;
   for (const record of sorted) {
     if (record.slug !== slug || record.round !== round - 1) continue;
     if (
       best === undefined ||
-      priorScore(record) < priorScore(best) ||
-      (priorScore(record) === priorScore(best) && record.seq > best.seq)
+      priorScore(record, roleByStep) < priorScore(best, roleByStep) ||
+      (priorScore(record, roleByStep) === priorScore(best, roleByStep) &&
+        record.seq > best.seq)
     )
       best = record;
   }
   return best;
 }
 
-function priorCause(prior: StepRecord): string {
+function priorCause(
+  prior: StepRecord,
+  roleByStep: Record<string, string>,
+): string {
   const at = `${prior.step} ${pad(prior.seq)}`;
-  const qa = prior.step === "qa" ? qaOutput.qaReport(prior.outcome) : undefined;
+  const qa =
+    roleOf(prior, roleByStep) === "qa"
+      ? qaOutput.qaReport(prior.outcome)
+      : undefined;
   if (qa !== undefined && qa.findings.length > 0)
     return `${at}: ${qa.findings.length} finding(s)`;
   const verdict = reviewOutput.verdictOf(prior.outcome);
@@ -184,17 +199,26 @@ function priorCause(prior: StepRecord): string {
 function implementRounds(
   sorted: readonly StepRecord[],
   window: readonly StepRecord[],
+  roleByStep: Record<string, string>,
 ): SinceImplementRound[] {
   const rounds: SinceImplementRound[] = [];
   for (const record of window) {
-    if (record.step !== "implement" || record.round < 2) continue;
+    if (roleOf(record, roleByStep) !== "implementer" || record.round < 2)
+      continue;
     if (record.slug === undefined) continue;
-    const prior = priorRoundSignal(sorted, record.slug, record.round);
+    const prior = priorRoundSignal(
+      sorted,
+      record.slug,
+      record.round,
+      roleByStep,
+    );
     rounds.push({
       slug: record.slug,
       round: record.round,
       cause:
-        prior === undefined ? "no earlier round in history" : priorCause(prior),
+        prior === undefined
+          ? "no earlier round in history"
+          : priorCause(prior, roleByStep),
       record: refOf(record),
       ...(prior !== undefined
         ? {
@@ -212,10 +236,14 @@ function implementRounds(
   return rounds;
 }
 
-function qaRelaunches(window: readonly StepRecord[]): SinceQaRelaunch[] {
+function qaRelaunches(
+  window: readonly StepRecord[],
+  roleByStep: Record<string, string>,
+): SinceQaRelaunch[] {
   const relaunches: SinceQaRelaunch[] = [];
   for (const record of window) {
-    if (record.step !== "qa" || record.slug === undefined) continue;
+    if (roleOf(record, roleByStep) !== "qa" || record.slug === undefined)
+      continue;
     if ((record.launchKind ?? launchKindOf(record)) !== "qa-finding") continue;
     const findings = qaOutput.qaReport(record.outcome)?.findings ?? [];
     relaunches.push({
@@ -314,6 +342,7 @@ function landings(window: readonly StepRecord[]): SinceLanding[] {
 export function collectSince(input: SinceInput): SinceReport {
   const sorted = [...input.records].sort(bySeq);
   const window = windowRecords(sorted, input.bound);
+  const roleByStep = { ...DEFAULT_ROLE_BY_STEP, ...(input.roleByStep ?? {}) };
   const rows = landings(window);
   const landed = (step: SinceLanding["step"]): SinceLanding[] =>
     rows.filter((row) => row.step === step);
@@ -330,8 +359,8 @@ export function collectSince(input: SinceInput): SinceReport {
     concerns: concernsRaised(window),
     debtRecords: debtRecords(window),
     rework: {
-      implementRounds: implementRounds(sorted, window),
-      qaRelaunches: qaRelaunches(window),
+      implementRounds: implementRounds(sorted, window, roleByStep),
+      qaRelaunches: qaRelaunches(window, roleByStep),
       failedThenGreen: failedThenGreen(sorted, input.bound),
       baseAdvances: baseAdvances(sorted, window, input.bound),
     },

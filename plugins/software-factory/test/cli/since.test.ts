@@ -247,6 +247,150 @@ describe("factory since", () => {
     }
   });
 
+  it("counts renamed flow steps by role from the repo process config", async () => {
+    const alt = makeTmp("factory-since-renamed-");
+    try {
+      fs.mkdirSync(path.join(alt, ".factory"), { recursive: true });
+      const artifacts = path.join(alt, "artifacts");
+      const goalDir = path.join(artifacts, GOAL);
+      fs.mkdirSync(path.join(goalDir, "tasks"), { recursive: true });
+      fs.writeFileSync(
+        path.join(alt, ".factory", "repo.yaml"),
+        yaml.stringify({ artifactRoot: artifacts }),
+        "utf8",
+      );
+      fs.writeFileSync(
+        path.join(alt, ".factory", "process.yaml"),
+        yaml.stringify({
+          flows: {
+            renamed: {
+              steps: [
+                {
+                  id: "author",
+                  prompt: "implementer",
+                  alias: "implementer",
+                  schema: "implement",
+                },
+                {
+                  id: "acceptance",
+                  prompt: "qa",
+                  alias: "qa",
+                  qa: true,
+                  deliverable: "verdict",
+                },
+                {
+                  id: "critique",
+                  prompt: "reviewer",
+                  alias: "reviewer",
+                  review: true,
+                  deliverable: "verdict",
+                },
+              ],
+            },
+          },
+        }),
+        "utf8",
+      );
+      fs.writeFileSync(
+        path.join(goalDir, "tasks", "alpha.md"),
+        taskMd("Alpha"),
+        "utf8",
+      );
+      const records = path.join(goalDir, "records");
+      writeRecord(records, "00001-i1-alpha-acceptance-r1", {
+        "started.yaml": {
+          seq: 1,
+          iteration: 1,
+          slug: "alpha",
+          step: "acceptance",
+          round: 1,
+          actor: "agent",
+          alias: "qa",
+          startedAt: "2026-11-29T10:00:01Z",
+        },
+        "end.yaml": {
+          launchKind: "qa-finding",
+          endedAt: "2026-11-29T10:00:02Z",
+        },
+        "outcome.yaml": {
+          ending: { ending: "integrate" },
+          summary: "one finding",
+          concerns: [],
+          forward: [],
+          qa: { verdict: "changes", findings: ["gap"] },
+        },
+      });
+      writeRecord(records, "00002-i1-alpha-critique-r1", {
+        "started.yaml": {
+          seq: 2,
+          iteration: 1,
+          slug: "alpha",
+          step: "critique",
+          round: 1,
+          actor: "agent",
+          alias: "reviewer",
+          startedAt: "2026-11-29T10:00:02Z",
+        },
+        "end.yaml": { endedAt: "2026-11-29T10:00:03Z" },
+        "outcome.yaml": {
+          ending: { ending: "integrate" },
+          summary: "changes",
+          concerns: [],
+          forward: [],
+          verdict: "changes",
+        },
+      });
+      writeRecord(records, "00003-i1-alpha-author-r2", {
+        "started.yaml": {
+          seq: 3,
+          iteration: 1,
+          slug: "alpha",
+          step: "author",
+          round: 2,
+          actor: "agent",
+          alias: "implementer",
+          startedAt: "2026-11-29T10:00:03Z",
+        },
+        "end.yaml": { endedAt: "2026-11-29T10:00:04Z" },
+        "outcome.yaml": {
+          ending: { ending: "integrate" },
+          summary: "fixed",
+          concerns: [],
+          forward: [],
+        },
+      });
+      const result = await capture(() =>
+        dispatch([
+          "since",
+          "--repo",
+          alt,
+          "--goal",
+          GOAL,
+          "--since",
+          "1",
+          "--json",
+        ]),
+      );
+      expect(result.code).toBe(0);
+      const report = JSON.parse(result.out) as SinceReport;
+      expect(report.rework.implementRounds).toHaveLength(1);
+      expect(report.rework.implementRounds[0]).toMatchObject({
+        slug: "alpha",
+        round: 2,
+        cause: "acceptance 00001: 1 finding(s)",
+      });
+      expect(report.rework.implementRounds[0]?.prior?.seq).toBe(1);
+      expect(report.rework.qaRelaunches).toHaveLength(1);
+      expect(report.rework.qaRelaunches[0]).toMatchObject({
+        slug: "alpha",
+        findings: 1,
+        firstFinding: "gap",
+      });
+    } finally {
+      removeTreeSync(alt);
+    }
+  });
+
   it("refuses a missing or invalid bound", async () => {
     expect((await runSince([])).code).toBe(1);
     const invalid = await runSince(["--since", "next friday"]);
