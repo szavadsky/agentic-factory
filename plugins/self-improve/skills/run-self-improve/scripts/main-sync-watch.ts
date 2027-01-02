@@ -22,6 +22,7 @@ Environment:
   FACTORY_MAIN_SYNC_INTERVAL  poll interval in seconds (default: 60)
   FACTORY_MAIN_SYNC_AUTO_TOPOLOGY auto-record ancestry-only merges (default: 1; 0 disables)
   FACTORY_MAIN_SYNC_AUTO_MERGE auto-integrate clean content merges (default: 1; 0 disables)
+  FACTORY_MAIN_SYNC_CHECKOUT   worktree checked out on <branch> to reset after a merge (default: none; ref-only merges when unset or not clean)
 
 Outputs: MAIN_ADVANCED / MAIN_INTEGRATED for upstream drift (MAIN_INTEGRATED also reports topology-only ancestry recording), TROUBLE / CLEAR for fetch failures, MAIN_CONFLICT TROUBLE tickets merges needing agentic resolution. Attach the operator notification regex to MAIN_ADVANCED|MAIN_INTEGRATED|TROUBLE.
 `;
@@ -89,8 +90,10 @@ function contentMerge(
 	upstream: string,
 	head: string,
 	main: string,
+	checkout: string | undefined,
 ):
 	| { kind: "merged"; newHead: string }
+	| { kind: "detached"; newHead: string }
 	| { kind: "conflict"; files: string[] }
 	| { kind: "fatal"; error: string }
 	| { kind: "retry" } {
@@ -130,26 +133,29 @@ function contentMerge(
 		return { kind: "fatal", error: lastLine(committed) };
 	}
 	const newHead = committed.stdout.trim();
-	const status = git(repo, ["status", "--porcelain"]);
-	if (!ok(status) || status.stdout.trim() !== "") {
-		return { kind: "retry" };
-	}
-	const currentHead = git(repo, ["rev-parse", "HEAD"]);
-	if (!ok(currentHead) || currentHead.stdout.trim() !== head) {
-		return { kind: "retry" };
-	}
 	const updated = git(repo, ["update-ref", `refs/heads/${branch}`, newHead, head]);
 	if (!ok(updated)) {
 		return { kind: "retry" };
 	}
-	let reset = git(repo, ["reset", "--hard", newHead]);
+	if (checkout === undefined) {
+		return { kind: "detached", newHead };
+	}
+	const status = git(checkout, ["status", "--porcelain"]);
+	if (!ok(status) || status.stdout.trim() !== "") {
+		return { kind: "detached", newHead };
+	}
+	const currentHead = git(checkout, ["rev-parse", "HEAD"]);
+	if (!ok(currentHead) || currentHead.stdout.trim() !== newHead) {
+		return { kind: "detached", newHead };
+	}
+	let reset = git(checkout, ["reset", "--hard", newHead]);
 	if (!ok(reset)) {
-		reset = git(repo, ["reset", "--hard", newHead]);
+		reset = git(checkout, ["reset", "--hard", newHead]);
 	}
 	if (!ok(reset)) {
 		return {
 			kind: "fatal",
-			error: `ref moved to ${newHead} but worktree reset failed: ${lastLine(reset)}`,
+			error: `ref moved to ${newHead} but checkout reset failed: ${lastLine(reset)}`,
 		};
 	}
 	return { kind: "merged", newHead };
@@ -223,6 +229,7 @@ async function main(): Promise<void> {
 	const interval = numberEnv("FACTORY_MAIN_SYNC_INTERVAL", 60);
 	const autoTopology = flagEnv("FACTORY_MAIN_SYNC_AUTO_TOPOLOGY", true);
 	const autoMerge = flagEnv("FACTORY_MAIN_SYNC_AUTO_MERGE", true);
+	const checkout = env("FACTORY_MAIN_SYNC_CHECKOUT")?.trim() || undefined;
 	let branch = env("FACTORY_MAIN_SYNC_BRANCH");
 	if (branch === undefined) {
 		const current = git(repo, ["rev-parse", "--abbrev-ref", "HEAD"]);
@@ -325,8 +332,19 @@ async function main(): Promise<void> {
 					upstream,
 					head,
 					main,
+					checkout,
 				);
-				if (result.kind === "merged") {
+				if (result.kind === "detached") {
+					log(
+						"main-sync",
+						`MAIN_INTEGRATED ${main}: content merge ${result.newHead} recorded in ${branch} (ref only; checkout not reset)`,
+					);
+					lastAlert = "";
+					topologyKey = "";
+					mergeKey = "";
+					await sleepMs(interval * 1000);
+					continue;
+				} else if (result.kind === "merged") {
 					log(
 						"main-sync",
 						`MAIN_INTEGRATED ${main}: content merge ${result.newHead} recorded in ${branch}`,
