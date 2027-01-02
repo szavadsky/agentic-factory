@@ -15,7 +15,6 @@ import type {
   TaskFile,
 } from "../types.js";
 import { integrationHead, taskBranchName } from "../worktree.js";
-import { FOLD_VALIDITY_ASK } from "./concern-fold.js";
 import { amendsUsed } from "./validation.js";
 
 /**
@@ -151,8 +150,7 @@ function slugFactLines(
  * One brief entry per tech-lead follow-up: its kind, slug, dead dep, milestone,
  * cited concerns and reason, plus the slug's facts when the task file exists
  * (cause, record paths, kept branch, spent turns, done-when). A cited concern
- * carries its text with the validity ask, so the continued task's brief can
- * carry both. The integration head lets the PM check a base for conflicts
+ * carries its text. The integration head lets the PM check a base for conflicts
  * before choosing.
  */
 export async function planCheckPmBrief(
@@ -181,7 +179,7 @@ export async function planCheckPmBrief(
     );
     for (const id of followUp.concerns ?? []) {
       lines.push(
-        `  concern ${id}: ${opts.concernTexts.get(id) ?? "(text not in records)"} — carry this text in the brief with the ask: ${FOLD_VALIDITY_ASK}`,
+        `  concern ${id}: ${opts.concernTexts.get(id) ?? "(text not in records)"}`,
       );
     }
     if (facts.bySlug.has(followUp.slug)) {

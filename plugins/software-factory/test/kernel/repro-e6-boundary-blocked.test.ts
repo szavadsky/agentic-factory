@@ -8,6 +8,7 @@ import {
   fakeTurnResult,
 } from "../../src/harness/fake/index.js";
 import type { SessionRef } from "../../src/harness/types.js";
+import { pendingCall } from "../../src/kernel/architect-call.js";
 import { runGoal } from "../../src/kernel/launch.js";
 import { TECH_LEAD_STEP } from "../../src/kernel/plan-check.js";
 import { createFolderStore } from "../../src/kernel/store.js";
@@ -413,10 +414,7 @@ describe("pending call at the iteration bound", () => {
         priceSource: testPriceSource(goal.repo.dir),
       });
       const records = await storeOf(goal).listRecords();
-      const architects = records.filter(
-        (record) => record.step === "architect",
-      );
-      expect(architects.at(-1)?.launchReason).toBe("consult");
+      expect(pendingCall(records)).toBeUndefined();
     } finally {
       cleanup(goal);
     }

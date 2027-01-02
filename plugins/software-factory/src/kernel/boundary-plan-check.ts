@@ -6,7 +6,7 @@
  * result, or leaves the consult to the architect's gate.
  */
 import { boundaryPassPlan } from "./boundary-context.js";
-import { activeEpics, pendingCall } from "./architect-call.js";
+import { isBriefCall, pendingCall } from "./architect-call.js";
 import { dagExhausted } from "./boundary-gate.js";
 import { boundaryResult } from "./boundary-state.js";
 import type { BoundaryResult, ConsultContext } from "./boundary-types.js";
@@ -275,10 +275,10 @@ export async function runBoundaryPlanCheck(
 ): Promise<PlanCheckPass> {
   const { runtime } = context;
   const plan = await runtime.store.plans.exists();
-  const call = pendingCall(context.records, activeEpics(context.state));
+  const call = pendingCall(context.records);
   if (call) {
     if (
-      call.mode === "brief" &&
+      isBriefCall(call, context) &&
       context.forArchitect.length === 0 &&
       !isForcedSteer(context)
     )

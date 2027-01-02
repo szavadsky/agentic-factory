@@ -43,7 +43,6 @@ const SAMPLES_BY_LEVEL = {
     class_path:
       "/home/slava/aiexp/agentic-swarm/.factory/artifacts/dry-run/class.yaml",
     code_map_path: "dry-run code_map_path",
-    consult: "brief",
     consult_ask_path: "dry-run consult_ask_path",
     concern_history_path: "dry-run concern_history_path",
     digest_out_path: "",
@@ -129,8 +128,6 @@ const SAMPLES_BY_LEVEL = {
     technical_findings_path: "dry-run technical_findings_path",
     technical_findings_summary: "dry-run technical_findings_summary",
     turn: "boundary",
-    fold_validity_ask_path: "dry-run fold_validity_ask_path",
-    fold_validity_ask_summary: "dry-run fold_validity_ask_summary",
     outcome_schema_path:
       "/home/slava/aiexp/agentic-swarm/.factory/artifacts/dry-run/schemas/outcome.schema.json",
     repair_path: "dry-run repair_path",

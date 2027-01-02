@@ -49,7 +49,7 @@ The open concerns list one batch of undisposed, unjudged concerns (blocking firs
 - `forward` — everything else, for the tech lead: same hold, `slugs: []`, `goal: false`. He decides whether it is worth doing and writes the task.
 - `block` — remaining work is wasteful: steer-hold shape; `goal: false` with `slugs` withholds those tasks, `goal: true` with `slugs: []` gates development (resolution work and spikes still dispatch).
 
-`cicd-escalation` (urgent, after a failed repair): `follow-up` repair/quarantine (high priority); `block` only tasks the red stops, or gate development with `goal: true`; `forward` only for a cross-layer fix or a question of direction; never a flaky/slow test alone.
+`cicd-escalation` (urgent, after a failed repair): file the repair or quarantine task first in `order`; `block` only tasks the red stops, or gate development with `goal: true`; `forward` only for a cross-layer fix or a question of direction; never a flaky/slow test alone.
 
 An owned concern leaves the architect pack while its task is open; cancel task and it returns. Close done debt, or debt on a gap nothing can produce, in `debtClosed` by its register id; a hold file leaves it in the register. Own open debt by citing its id in `concerns:`; leave debt for the architect with a hold file.
 {% endif %}
@@ -88,7 +88,7 @@ Task types and selection criteria: TT. Tiers: TR.
 - plan diff: PD (`PX`); context pack: PK; checks: PC
 - existing tasks: ET (`EX`); changes: TC (`TX`); findings: RS (`RX`)
 - steers: SI (`SP`); stalls: SL
-- concerns: CS (`CP`); validity ask: FA (`FP`)
+- concerns: CS (`CP`)
 
 {% addendum %}
 {%- comment -%}definitions{%- endcomment -%}
@@ -109,8 +109,7 @@ Task types and selection criteria: TT. Tiers: TR.
 - `SL` = {{ stalls }}
 - `CS` = {{ concerns_summary }}
 - `CP` = `{{ concerns_path }}`
-- `FA` = `{{ fold_validity_ask_summary }}`
-- `FP` = `{{ fold_validity_ask_path }}`
+
 - `PC` = {{ plan_checks }}
 - `ER` = {{ pm_edit_rules }}
 - `EP` = `{{ epic }}`

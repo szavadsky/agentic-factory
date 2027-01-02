@@ -1,1 +1,1 @@
-the question the architect has to settle, or the proposal to defer, set by the tech lead; while set, an unstarted task does not start and what depends on it waits too
+the tech lead's question to the architect, or his proposal to defer; the task and what depends on it wait

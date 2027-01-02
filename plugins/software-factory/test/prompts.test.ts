@@ -63,6 +63,7 @@ type ExampleOutput = OutcomeExpectation | OutputKind;
 /** A role prompt and the output kind or legacy expectation its step enforces. */
 const ROLE_OUTPUTS: [string, ExampleOutput][] = [
   ["architect", "architect"],
+  ["architect-brief", "architect"],
   ["subarchitect", "architect"],
   ["implementer", implementOutput],
   ["reviewer", reviewOutput],
