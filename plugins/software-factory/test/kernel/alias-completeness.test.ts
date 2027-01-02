@@ -17,11 +17,11 @@ describe("alias completeness over merged configs", () => {
         file: path.join(f.repo.dir, ".factory/run.yaml"),
         key: "aliases.stopped-task-settler",
         message:
-          'required by flow "implement-review" stopped-task-settler but missing',
+          'required by flow "implement-review" step "stopped-task-settler" but missing',
         scope: "blocking",
       });
       expect(err.report).toContain(
-        'flow "implement-review" stopped-task-settler',
+        'flow "implement-review" step "stopped-task-settler"',
       );
       f.configs.run.aliases["stopped-task-settler"] = {
         harness: "fake",

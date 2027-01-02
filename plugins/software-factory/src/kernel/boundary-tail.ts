@@ -287,6 +287,7 @@ async function reviewOnePlan(
             iteration: context.iteration,
             packRel: context.packRel!,
             plan: entry.plan,
+            ...(context.flow ? { flow: context.flow } : {}),
             ...(entry.architect ? { architect: entry.architect } : {}),
           }),
       )

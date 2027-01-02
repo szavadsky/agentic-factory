@@ -9,21 +9,29 @@ import {
   type AliasRef,
 } from "../types.js";
 import {
-  architectureOverrideSchema,
   architectureSchema,
   boundaryOverrideSchema,
   boundarySchema,
   DEFAULT_INGESTION_STEPS,
   flowSchema,
-  hierarchyOverrideSchema,
   hierarchySchema,
   ingestionSchema,
-  taskTypeGroupSchema,
-  taskTypeSchema,
   timeoutsSchema,
 } from "./flow-schema.js";
+import {
+  architectureOverrideSchema,
+  flowOverrideSchema,
+  hierarchyOverrideSchema,
+  stepOverrideSchema,
+  targetsOverrideSchema,
+} from "./flow-override-schema.js";
+import { taskTypeGroupSchema, taskTypeSchema } from "./task-type-schema.js";
+import { mergeProcessData } from "./flow-merge.js";
+import { normalizeProcessData } from "./flow-normalize.js";
 import { DEFAULT_PM_FLOW, pmSchema } from "./pm-schema.js";
 import { dashboardConfigSchema } from "./dashboard-schema.js";
+import { reportsConfigSchema } from "./reports-schema.js";
+import { limitsSchema } from "./limits-schema.js";
 import { sessionsConfigSchema } from "./sessions-schema.js";
 import { projectTypeSchema } from "../project-types.js";
 import { slowFastModeSchema } from "../slow-fast-mode.js";
@@ -86,19 +94,24 @@ const processObjectSchema = z
   })
   .strict();
 
+const processConfigBase = processObjectSchema.superRefine((process, ctx) => {
+  for (const [name, type] of Object.entries(process.taskTypes)) {
+    if (type.group in process.taskTypeGroups) continue;
+    ctx.addIssue({
+      code: "custom",
+      message: `task type "${name}" names group "${type.group}", which is not declared in taskTypeGroups`,
+      path: ["taskTypes", name, "group"],
+    });
+  }
+});
+
 /** The group map is invisible to `taskTypeSchema`, so membership is checked on the whole bundle. */
-export const processConfigSchema = processObjectSchema.superRefine(
-  (process, ctx) => {
-    for (const [name, type] of Object.entries(process.taskTypes)) {
-      if (type.group in process.taskTypeGroups) continue;
-      ctx.addIssue({
-        code: "custom",
-        message: `task type "${name}" names group "${type.group}", which is not declared in taskTypeGroups`,
-        path: ["taskTypes", name, "group"],
-      });
-    }
-  },
+export const processConfigSchema = z.preprocess(
+  normalizeProcessData,
+  processConfigBase,
 );
+
+export { mergeProcessData };
 
 /**
  * A repo process override on its own: every top-level block the package
@@ -107,6 +120,9 @@ export const processConfigSchema = processObjectSchema.superRefine(
  * leaves a boundary step out still resolves the package default.
  */
 export const processOverrideSchema = processObjectSchema.extend({
+  flows: z.record(z.string(), flowOverrideSchema).optional(),
+  steps: z.record(z.string(), stepOverrideSchema).optional(),
+  on: targetsOverrideSchema.optional(),
   boundary: boundaryOverrideSchema.optional(),
   architecture: architectureOverrideSchema.optional(),
   pm: pmSchema.optional(),
@@ -321,77 +337,6 @@ const sandboxSchema = z
   })
   .strict();
 
-/** Amends one parked slug may receive per iteration when the run config says nothing. */
-export const DEFAULT_PARK_AMENDS = 1;
-export const DEFAULT_RESUME_REPAIR_TURNS = 2;
-
-export const limitsSchema = z
-  .object({
-    /**
-     * Semaphore every dispatch-admitted agent turn holds; script-only turns
-     * hold the script semaphore instead and never the agentic counts.
-     */
-    overallSemaphore: z.string().min(1).optional(),
-    /**
-     * Semaphore every script-only turn holds; absent uses the implicit
-     * `script` semaphore (max DEFAULT_SCRIPT_SEMAPHORE_MAX) unless a layer
-     * declares that name.
-     */
-    scriptSemaphore: z.string().min(1).optional(),
-    iterations: z.number().int().positive().default(1),
-    /** Plan-checker rounds one consult owns; exhausted rounds consult the architect. */
-    planCheckRounds: z.number().int().positive().default(2),
-    /** PM repair turns a problematic resume may spend before a still-broken artifact stops the launch; absent uses DEFAULT_RESUME_REPAIR_TURNS. */
-    resumeRepairTurns: z.number().int().positive().optional(),
-    /** Amends one parked slug may receive per iteration; a further amend is refused. */
-    parkAmends: z.number().int().nonnegative().optional(),
-    /** Optional drain limits for one iteration. */
-    turns: z.number().int().positive().optional(),
-    /** Optional launch wall bound in minutes. */
-    wallMinutes: z.number().positive().optional(),
-    /** Optional launch USD bound across iterations. */
-    usd: z.number().positive().optional(),
-    /** Optional USD brake: crossing it drains the iteration. */
-    iterationUsd: z.number().positive().optional(),
-    /** Optional launch bound on subscription-backed agent calls. */
-    subscriptionUse: z.number().int().positive().optional(),
-    turnMinutes: z.number().positive().optional(),
-    /** Run-wide tier bounds; override step and alias bounds per tier. */
-    timeouts: timeoutsSchema.optional(),
-    /** Optional per-iteration wall bound in minutes. */
-    iterationMinutes: z.number().positive().optional(),
-    /**
-     * Seconds between retries in wait-and-retry infra mode, and the non-quota
-     * tier recovery cooldown; bounded to stay positive and finite in ms.
-     */
-    infraRetrySeconds: z
-      .number()
-      .min(0.001)
-      .max(Number.MAX_SAFE_INTEGER / 1000)
-      .optional(),
-    /**
-     * Total seconds one launch may spend waiting out infrastructure outages
-     * across all wait-and-retry pauses; past it the launch ends resumable.
-     */
-    infraWaitSeconds: z
-      .number()
-      .min(0.001)
-      .max(Number.MAX_SAFE_INTEGER / 1000)
-      .optional(),
-    /**
-     * How long a stable inbox steer waits before it interrupts a running turn,
-     * in seconds; defaults to 60. The inbox is watched every few seconds, so a
-     * steer dropped during a long turn is answered well inside that turn.
-     */
-    steerDebounceSeconds: z.number().positive().optional(),
-    minTmpFreeBytes: z.number().int().nonnegative().optional(),
-  })
-  .strict()
-  .default(() => ({
-    iterations: 1,
-    planCheckRounds: 2,
-  }));
-
 export const runConfigSchema = z
   .object({
     aliases: aliasMapSchema.default({}),
@@ -484,5 +429,7 @@ export const runConfigSchema = z
       .optional(),
     /** Optional dashboard server settings; absent binds loopback on ports 4340-4399. */
     dashboard: dashboardConfigSchema.optional(),
+    /** Periodic report schedule; the report agent runs only with `agentEveryMinutes`. */
+    reports: reportsConfigSchema.optional(),
   })
   .strict();

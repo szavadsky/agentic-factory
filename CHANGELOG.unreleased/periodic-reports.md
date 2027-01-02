@@ -1,0 +1,1 @@
+A running goal now writes a dated report into its `reports/` folder every 30 minutes, also during a long turn, and sooner after trouble; an optional report agent, off by default, adds written summaries (`reports` in run.yaml).

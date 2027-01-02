@@ -1,12 +1,13 @@
 /** Public shapes served by the read-only dashboard API and rendered by its UI. */
 
 import type { DeliveryRow } from "../kernel/delivery-status-types.js";
-import type { StatusDocument } from "../kernel/status-types.js";
+import type { ReportKind } from "../kernel/reports/types.js";
 import type {
   StatusOpenConcern,
   StatusSteer,
   StatusStop,
 } from "../kernel/status-triage-types.js";
+import type { StatusDocument } from "../kernel/status-types.js";
 
 export type DeliveryState =
   "satisfied" | "planned" | "tbd" | "epic" | "unnamed";
@@ -464,5 +465,31 @@ export interface SteersView {
 }
 
 export interface DeliveryListView extends DeliveryView {
+  query?: string;
+}
+
+export interface ReportView {
+  /** File name under the reports folder. */
+  name: string;
+  /** Which series wrote the report. */
+  kind: ReportKind;
+  /** ISO time the file name states. */
+  at: string;
+  /** Goal-relative path of the report file. */
+  path: string;
+  /** Mechanical trigger line when the report carries one. */
+  trigger?: string;
+  /** Report Markdown as saved. */
+  body: string;
+  /** Task slugs the report names, in mention order. */
+  tasks: string[];
+  /** Concern ids the report names, in mention order. */
+  concerns: string[];
+  /** Record ids of turns the report names, in mention order. */
+  records: string[];
+}
+
+export interface ReportsView {
+  reports: ReportView[];
   query?: string;
 }

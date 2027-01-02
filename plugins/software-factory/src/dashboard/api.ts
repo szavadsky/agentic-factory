@@ -13,7 +13,8 @@ import {
 } from "./goal-views.js";
 import { readTextFile } from "./read.js";
 import { readRecords } from "./record-reader.js";
-import { QueryError, filterItems } from "./search.js";
+import { buildReportsView } from "./reports-view.js";
+import { filterItems, QueryError } from "./search.js";
 import { readStatusDocument } from "./status-document.js";
 import { buildTaskDetail, buildTasksView } from "./tasks-view.js";
 import {
@@ -211,6 +212,17 @@ function registerViewRoutes(app: Hono, ctx: DashboardApiContext): void {
   app.get("/api/metrics", (c) =>
     c.json(buildMetricsView({ goal: ctx.goal, goalDir: ctx.goalDir })),
   );
+  app.get("/api/reports", (c) => {
+    const { status } = readStatusDocument(ctx.goalDir);
+    return c.json(
+      buildReportsView({
+        goalDir: ctx.goalDir,
+        status,
+        records: readRecordsFor(ctx),
+        ...(c.req.query("q") === undefined ? {} : { query: c.req.query("q") }),
+      }),
+    );
+  });
 }
 
 /** Registers `/api/*` GET/HEAD routes and the API error mapper on `app`. */

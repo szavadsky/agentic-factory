@@ -7,6 +7,7 @@ import {
   kernelStepOutcomeContract,
   processStepOutcomeContract,
 } from "../outcome.js";
+import { kernelStepSchemaDeclared } from "../outcome-schemas.js";
 import { outcomeSchema } from "../types.js";
 import type { LaunchFolderSessionOptions } from "./launch-folder-types.js";
 
@@ -15,7 +16,10 @@ export function defaultInvocationContract(
 ): InvocationSchemaContract {
   const isTaskStep = options.identity.kind === "task";
   let resolved: ReturnType<typeof kernelStepOutcomeContract> | undefined;
-  if (Object.hasOwn(KERNEL_TURN_STEPS, options.step)) {
+  if (
+    Object.hasOwn(KERNEL_TURN_STEPS, options.step) &&
+    kernelStepSchemaDeclared(options.step as keyof typeof KERNEL_TURN_STEPS)
+  ) {
     resolved = kernelStepOutcomeContract(
       options.step as keyof typeof KERNEL_TURN_STEPS,
     );

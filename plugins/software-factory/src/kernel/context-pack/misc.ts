@@ -5,6 +5,7 @@ import {
   type DerivedConcern,
 } from "../concern-dispositions.js";
 import type { ConcernDisposition } from "../concern-disposition-types.js";
+import { decisionText } from "../concern-state.js";
 import { separateHoldConcern } from "../mailbox/steer.js";
 import type { FlowDefinition, StepRecord, TaskFile } from "../types.js";
 import { epicByTask, visibleToPackAudience } from "./debt.js";
@@ -35,6 +36,7 @@ function toForwarded(
     ...(disposition?.kind === "architect" && disposition.reason
       ? { reason: disposition.reason }
       : {}),
+    ...(concern.earlier ? { earlier: decisionText(concern.earlier) } : {}),
   };
 }
 

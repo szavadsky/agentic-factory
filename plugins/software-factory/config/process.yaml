@@ -21,6 +21,23 @@ freshSessionWhen:
 # Software project type: the architect prompt renders the software
 # responsibilities fragment on top of the domain-neutral base.
 projectType: software
+# Reusable task-flow trouble steps: a flow target names one of these or a step
+# of the flow itself.
+steps:
+  resolve:
+    prompt: resolve
+    role: steward
+    alias: steward
+  stopped-task-settler:
+    prompt: stopped-task-settler
+    role: reviewer
+    alias: reviewer
+    review: true
+    changes: { max: 2 }
+    deliverable: verdict
+# Trouble targets: the steps that answer a merge conflict, a red gate and a
+# stuck flow. Any step of the flow works as well.
+on: { conflict: resolve, red: implement, stuck: stopped-task-settler }
 flows:
   implement-review:
     steps:
@@ -43,14 +60,14 @@ flows:
         role: tester
         alias: qa
         qa: true
-        changeRequests: 2
+        changes: { max: 2, to: implement }
         deliverable: verdict
       - id: review
         prompt: reviewer
         role: reviewer
         alias: reviewer
         review: true
-        changeRequests: 2
+        changes: { max: 2, to: implement }
         deliverable: verdict
       # Optional review adjudication: a verdict-only step placed directly after
       # a review re-judges the review's change requests and may discard them.
@@ -70,25 +87,13 @@ flows:
       #   prompt: reviewer
       #   alias: reviewer
       #   review: true
-      #   changeRequests: 2
+      #   changes: { max: 2, to: implement }
       #   deliverable: verdict
       # - id: adjudicate
       #   prompt: adjudicator
       #   alias: reviewer
       #   adjudicate: all
       #   iterateAuthor: true
-
-      # Runs only after a merge-step conflict: one task-local turn merges the
-      # head into the task branch and resolves it; the kernel's fast gates then
-      # judge the tree and the merge retries. It is not part of the normal
-      # agent sequence.
-      - id: resolve
-        prompt: resolve
-        role: steward
-        alias: steward
-    # The stopped-task settler's own bound: every stopped-task settler call
-    # counts, so an approve that re-queues a red merge stops at the last call.
-    stopped-task-settler: { changeRequests: 2 }
   just-implement:
     steps:
       - id: implement
@@ -98,11 +103,6 @@ flows:
         schema: implement
         alternates: [implementer-b]
         unfinishedPrompt: unfinished-turn
-      - id: resolve
-        prompt: resolve
-        role: steward
-        alias: steward
-    stopped-task-settler: { alias: reviewer, changeRequests: 2 }
   # A spike delivers a report, not a merge: it runs on the researcher alias and
   # retries on other task models instead of the one that failed.
   spike:
@@ -119,7 +119,7 @@ flows:
         role: reviewer
         alias: reviewer
         review: true
-        changeRequests: 0
+        changes: { max: 0, to: implement }
         deliverable: verdict
   # A fact finder is one researcher turn: it may deliver its finding outside
   # git and never needs a review or a merge.
@@ -132,7 +132,6 @@ flows:
         schema: implement
         alternates: [implementer, reviewer]
         unfinishedPrompt: unfinished-turn
-    stopped-task-settler: { alias: reviewer, changeRequests: 2 }
   # An analysis is a researcher turn then a review. It may finish with only its
   # report, and then never merges; if it committed, it merges like development.
   analysis:
@@ -149,12 +148,8 @@ flows:
         role: reviewer
         alias: reviewer
         review: true
-        changeRequests: 2
+        changes: { max: 2, to: implement }
         deliverable: verdict
-      - id: resolve
-        prompt: resolve
-        role: steward
-        alias: steward
   # A PoC keeps the spike's two-agent acceptance but has no committed report
   # and no merge: its product may live outside git.
   poc:
@@ -171,7 +166,7 @@ flows:
         role: reviewer
         alias: reviewer
         review: true
-        changeRequests: 2
+        changes: { max: 2, to: implement }
         deliverable: verdict
   # The normal delivery flow with one extra QA acceptance turn for browser
   # tests: the browser agent judges the running product before the code QA.
@@ -189,30 +184,23 @@ flows:
         role: tester
         alias: qa
         qa: true
-        changeRequests: 2
+        changes: { max: 2, to: implement }
         deliverable: verdict
       - id: qa
         prompt: qa
         role: tester
         alias: qa
         qa: true
-        changeRequests: 2
+        changes: { max: 2, to: implement }
         deliverable: verdict
       - id: review
         prompt: reviewer
         role: reviewer
         alias: reviewer
         review: true
-        changeRequests: 2
+        changes: { max: 2, to: implement }
         deliverable: verdict
-      - id: resolve
-        prompt: resolve
-        role: steward
-        alias: steward
-    stopped-task-settler: { changeRequests: 2 }
-
-  # Docs-only delivery: implementer and reviewer, then resolve on merge
-  # conflicts, skipping QA.
+  # Docs-only delivery: implementer and reviewer, skipping QA.
   noqa:
     steps:
       - id: implement
@@ -227,12 +215,8 @@ flows:
         role: reviewer
         alias: reviewer
         review: true
-        changeRequests: 2
+        changes: { max: 2, to: implement }
         deliverable: verdict
-      - id: resolve
-        prompt: resolve
-        role: steward
-        alias: steward
 # The goal-start ingestion sequence: `branch` first, then the `front`
 # classifier, then extra prompt steps (e.g. a requirements agent) in list
 # order. `branch` and `front` take only their id; the front's prompt and alias
@@ -267,6 +251,7 @@ boundary:
       prompt: architect,
       role: architect,
       alias: architect,
+      schema: architect,
       repairPrompt: architect-repair,
       deliverable: "plan edit or stop decision",
     }
@@ -280,6 +265,9 @@ boundary:
     }
   intent:
     { prompt: intent, role: intent, alias: intent, deliverable: "intent edit" }
+  # Runs only while run.yaml sets reports.agentEveryMinutes.
+  report:
+    { prompt: report, role: report, alias: pm, deliverable: "status report" }
   packprep:
     {
       prompt: pack-preparer,
@@ -312,11 +300,20 @@ boundary:
 # self-review, or add steps that build on earlier Markdown reports.
 # Plan review is an independent second opinion before the PM derives tasks.
 architecture:
-  planReview: { prompt: review-architect, deliverable: "plan-review findings" }
+  planReview:
+    {
+      prompt: review-architect,
+      schema: plan-review,
+      deliverable: "plan-review findings",
+    }
   reviewers: [plan-reviewer]
   architectReturn: on-technical-concerns
   planReturn:
-    { prompt: architect-review-return, deliverable: "plan edit and marks" }
+    {
+      prompt: architect-review-return,
+      schema: planreturn,
+      deliverable: "plan edit and marks",
+    }
   flows:
     - when: [initial, concerns, iteration-done, steer, relaunch]
       steps:
@@ -332,8 +329,8 @@ architecture:
             role: deliveryreviewer,
             alias: pre-architect-review,
           }
-        - id: architect
-        - id: planreview
+        - { id: architect, schema: architect }
+        - { id: planreview, schema: plan-review }
         - id: pm
 # The PM stage's step list. The built-in `derive` id runs the PM ladder; any
 # other id runs one PM-role agent turn and names its prompt and alias, so a
@@ -350,6 +347,7 @@ hierarchy:
   subarchitect:
     {
       prompt: subarchitect,
+      schema: architect,
       repairPrompt: architect-repair,
       deliverable: "epic plan edit or stop decision",
     }

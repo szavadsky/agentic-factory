@@ -19,7 +19,6 @@
  * concern expires only its own hold, so its lifecycle stays with this sync.
  */
 import path from "node:path";
-import { stat } from "node:fs/promises";
 import yaml from "yaml";
 import { recordedConcernId } from "../core/concerns.js";
 import { makeCause } from "./cause.js";
@@ -233,30 +232,25 @@ async function holdFileName(
 }
 
 /**
- * The close time of a PM hold: its recorded `closedAt`, or the hold file's
- * mtime stamped into `closedAt` at the first sync that sees the close.
+ * Persists a PM close's time (`closedAt`, from `readHolds`) into the hold file
+ * at the first sync that sees the close, so a later copy or touch of the file
+ * cannot move it. Returns the time, and whether the file was written.
  */
 async function closeStampMs(
   runtime: KernelRuntime,
   hold: Hold,
 ): Promise<{ ms: number; stamped: boolean } | undefined> {
-  if (typeof hold.closedAt === "string") {
-    const ms = Date.parse(hold.closedAt);
-    if (!Number.isNaN(ms)) return { ms, stamped: false };
-  }
   const name = await holdFileName(runtime, hold.steer);
-  if (name === undefined) return undefined;
-  const file = path.join(runtime.store.mailbox.holds, name);
-  let mtime: Date;
-  try {
-    mtime = (await stat(file)).mtime;
-  } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === "ENOENT") return undefined;
-    throw error;
-  }
+  if (name === undefined || hold.closedAt === undefined) return undefined;
   const text = await runtime.store.mailbox.read("holds", name);
   if (text === null) return undefined;
-  const parsed = (yaml.parse(text ?? "") ?? {}) as Record<string, unknown>;
+  const parsed = (yaml.parse(text) ?? {}) as Record<string, unknown>;
+  const ms = Date.parse(hold.closedAt);
+  if (
+    parsed.closedAt !== undefined &&
+    !Number.isNaN(Date.parse(String(parsed.closedAt)))
+  )
+    return { ms, stamped: false };
   await runtime.store.mailbox.write(
     "holds",
     name,
@@ -265,10 +259,10 @@ async function closeStampMs(
       goal: parsed.goal,
       closed: parsed.closed,
       closedSeq: parsed.closedSeq,
-      closedAt: mtime.toISOString(),
+      closedAt: hold.closedAt,
     }),
   );
-  return { ms: mtime.getTime(), stamped: true };
+  return { ms, stamped: true };
 }
 
 /**

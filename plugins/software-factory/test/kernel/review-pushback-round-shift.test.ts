@@ -1,7 +1,7 @@
 import { describe, expect, it } from "bun:test";
 import { recordedConcernId } from "../../src/core/concerns.js";
 import { deriveConcerns } from "../../src/kernel/concern-dispositions.js";
-import { DEFAULT_FLOWS } from "../../src/kernel/derive-task.js";
+import { shippedFlow } from "./shipped-flows.js";
 import { promptVars } from "../../src/kernel/flow-context-vars.js";
 import type { StepRecord } from "../../src/kernel/types.js";
 import { promptVarsRuntime, rec, task } from "./helpers.js";
@@ -138,7 +138,7 @@ describe("review pushback answering-turn round shift", () => {
   });
 
   it("keeps the annotated reply when the answering turn round shifts past review.round + 1", () => {
-    const flow = DEFAULT_FLOWS["implement-review"]!;
+    const flow = shippedFlow("implement-review");
     const reviewVars = promptVars(
       promptVarsRuntime(),
       task("alpha", { scope: ["task.txt"] }),
@@ -155,7 +155,7 @@ describe("review pushback answering-turn round shift", () => {
   });
 
   it("does not annotate a QA answer with the earlier review concern after a QA verdict intervenes", () => {
-    const flow = DEFAULT_FLOWS["implement-review"]!;
+    const flow = shippedFlow("implement-review");
     const reviewVars = promptVars(
       promptVarsRuntime(),
       task("alpha", { scope: ["task.txt"] }),

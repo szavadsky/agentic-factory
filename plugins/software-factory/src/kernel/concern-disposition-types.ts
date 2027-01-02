@@ -53,12 +53,16 @@ export interface DerivedConcern {
   firstSource: string;
   firstIteration: number;
   firstIngestId?: string;
+  /** The latest decision new evidence reopened. */
+  earlier?: ConcernDisposition;
 }
 
 /** The minimal hold shape a disposition reads: a closed hold dismisses, a bare one sends it on. */
 export interface ConcernHoldRef {
   steer: string;
   closed?: string;
+  /** When the hold closed its concern; absent covers every raise. */
+  closedAt?: string;
 }
 
 export interface ConcernDerivation {
@@ -66,6 +70,8 @@ export interface ConcernDerivation {
   dispositions: Map<string, ConcernDisposition>;
   aliases: ReadonlyMap<string, readonly string[]>;
   reopenedAt: ReadonlyMap<string, number>;
+  /** Hold names whose close new evidence overtook: they judge nothing any more. */
+  overtakenCloses: ReadonlySet<string>;
 }
 
 export interface DeriveConcernOptions {
@@ -101,11 +107,9 @@ export interface State {
   derived: DerivedConcern;
   facts: RaiseFact[];
   disposition?: ConcernDisposition;
-  /** Evidence keys the addressing disposition covered; a later raise outside it reopens. */
-  addressedSnapshot?: Set<string>;
+  /** Evidence keys the standing addressed/dismissed disposition covered; a later raise outside it reopens. */
+  coveredEvidence?: Set<string>;
   followUpSlug?: string;
   followUpSeq?: number;
   reopenedSeq?: number;
-  holdClosed?: boolean;
-  agreementDismissed?: boolean;
 }

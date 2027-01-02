@@ -4,6 +4,7 @@ import type {
   AuthProbe,
   Harness,
   ModelProbe,
+  ProbeAnswers,
 } from "../../harness/types.js";
 import type { Finding } from "../findings.js";
 import type { ConfigFiles } from "../types.js";
@@ -66,6 +67,7 @@ export interface AliasContext {
   unavailable: ReadonlySet<string>;
   probeCache: Map<string, Promise<ModelProbe>>;
   authCache: Map<string, Promise<AuthProbe>>;
+  legProbeCache: Map<string, Promise<ProbeAnswers>>;
 }
 
 /** The findings and non-fatal warnings produced while resolving an alias. */

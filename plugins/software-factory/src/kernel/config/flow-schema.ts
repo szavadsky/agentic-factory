@@ -5,6 +5,9 @@ import { dagEdges, topoSort } from "../dag.js";
 import type {
   BoundaryStep,
   BuiltinIngestionId,
+  FlowDefinition,
+  FlowStep,
+  FlowTargets,
   IngestionStepConfig,
 } from "../types.js";
 import { BOUNDARY_STEPS, BUILTIN_INGESTION_IDS } from "../types.js";
@@ -97,6 +100,8 @@ export const turnSchema = z
     prompt: z.string().min(1),
     alias: z.string().min(1),
     role: z.string().min(1).optional(),
+    /** Kernel outcome schema name this turn delivers. */
+    schema: z.string().min(1).optional(),
     /** Prompt template for the missing-outcome repair ask; defaults to `delivery-repair`. */
     repairPrompt: z.string().min(1).optional(),
     /** Prompt template for the no-outcome-at-all ask; absent keeps the repair ask. */
@@ -135,6 +140,14 @@ export const timeoutsSchema = z
       : {}),
   }));
 
+/** A step's change-request budget and the step id that answers it. */
+export const changesSchema = z
+  .object({
+    max: z.number().int().nonnegative(),
+    to: z.string().min(1).optional(),
+  })
+  .strict();
+
 /** One flow step; `review` marks the step that consumes a review round. */
 export const flowStepSchema = baseStepSchema
   .extend({
@@ -156,7 +169,9 @@ export const flowStepSchema = baseStepSchema
     adjudicate: z.enum(["last", "all"]).optional(),
     /** Validate-review reaction: re-run the author after adjudication. */
     iterateAuthor: z.boolean().optional(),
-    /** Review, QA and checks steps: change requests honored before the last call. */
+    /** Change requests this step may issue and the step that answers them. */
+    changes: changesSchema.optional(),
+    /** Retired: read as `changes.max`; never written. */
     changeRequests: z.number().int().nonnegative().optional(),
     /** Aliases later attempts run on after failure-kind launches, in order. */
     alternates: z.array(z.string().min(1)).optional(),
@@ -181,19 +196,13 @@ export const flowStepSchema = baseStepSchema
   .strict()
   .refine(
     (step) =>
-      step.id === "checks" ||
-      (step.prompt !== undefined &&
-        (step.alias !== undefined || step.role !== undefined)),
+      step.prompt !== undefined &&
+      (step.alias !== undefined || step.role !== undefined),
     {
-      message: "a step other than checks needs a prompt and an alias",
+      message: "a step needs a prompt and an alias",
       path: ["prompt"],
     },
   )
-  .refine((step) => step.id !== "checks" || step.role === undefined, {
-    message:
-      "a checks step cannot name a role: it runs gates, not an agent turn",
-    path: ["role"],
-  })
   .refine(
     (step) =>
       step.alternates === undefined ||
@@ -224,12 +233,20 @@ export const flowStepSchema = baseStepSchema
     path: ["adjudicate"],
   })
   .refine(
+    (step) => step.changes === undefined || step.changeRequests === undefined,
+    {
+      message: "a step names either changes or changeRequests, not both",
+      path: ["changeRequests"],
+    },
+  )
+  .refine(
     (step) =>
-      step.adjudicate === undefined || step.changeRequests === undefined,
+      step.adjudicate === undefined ||
+      (step.changes === undefined && step.changeRequests === undefined),
     {
       message:
-        "an adjudicate step takes no changeRequests: the review it follows owns the bound",
-      path: ["changeRequests"],
+        "an adjudicate step takes no changes: the review it follows owns the bound",
+      path: ["changes"],
     },
   )
   .refine(
@@ -239,111 +256,146 @@ export const flowStepSchema = baseStepSchema
         "iterateAuthor needs an adjudicate step: it is the validate-review reaction",
       path: ["iterateAuthor"],
     },
-  );
+  )
+  .transform((step) => {
+    const { changeRequests, ...rest } = step;
+    if (changeRequests === undefined) return rest;
+    return { ...rest, changes: { max: changeRequests } };
+  });
 
-/** Step ids the flow vocabulary reserves; never usable as `after` targets. */
-const RESERVED_STEP_IDS = new Set([
-  "checks",
-  "resolve",
-  "stopped-task-settler", // reserved for the stopped-task settler turn
-]);
+/** One trouble target: a step id of the flow, or a target-only step definition. */
+const flowTargetSchema = z.union([z.string().min(1), flowStepSchema]);
 
-/** The stopped-task settler turn's own budget and alias. */
-const stoppedTaskSettlerSchema = z
-  .object({
-    changeRequests: z.number().int().nonnegative(),
-    alias: z.string().min(1).optional(),
-  })
-  .strict();
-
-/** A flow's raw shape: the step list every refinement reads. */
+/** A flow's canonical shape: the normal step list and its trouble targets. */
 const flowBaseSchema = z
   .object({
     steps: z.array(flowStepSchema).min(1),
-    /** Flow-level stopped-task settler bound and alias; absent leaves each step's own limit in place. */
-    "stopped-task-settler": stoppedTaskSettlerSchema.optional(),
+    /** Trouble targets: the steps that answer a conflict, a red gate or a stuck flow. */
+    on: z
+      .object({
+        conflict: flowTargetSchema.optional(),
+        red: flowTargetSchema.optional(),
+        stuck: flowTargetSchema.optional(),
+      })
+      .strict()
+      .optional(),
   })
   .strict();
 
+type FlowTargetInput = z.output<typeof flowBaseSchema>["on"];
+
+/** Resolves target references to the flow's steps, or a target-only step. */
+function resolveFlowTargets(
+  steps: readonly FlowStep[],
+  on: FlowTargetInput,
+): FlowTargets | undefined {
+  if (on === undefined) return undefined;
+  const byId = new Map(steps.map((step) => [step.id, step]));
+  const targets: FlowTargets = {};
+  for (const key of ["conflict", "red", "stuck"] as const) {
+    const target = on[key];
+    if (target === undefined) continue;
+    if (typeof target === "string") {
+      const step = byId.get(target);
+      if (step) targets[key] = step;
+    } else {
+      targets[key] = byId.get(target.id) ?? target;
+    }
+  }
+  return Object.keys(targets).length > 0 ? targets : undefined;
+}
+
 export const flowSchema = flowBaseSchema
-  .refine(
-    (flow) => {
-      const ids = flow.steps.map((step) => step.id);
-      return new Set(ids).size === ids.length;
-    },
-    {
-      message: "a flow's steps must not repeat a step id",
-      path: ["steps"],
-    },
-  )
-  .refine(
-    (flow) => {
-      const steps = flow.steps.filter(
-        (step) => step.id !== "checks" && step.id !== "resolve",
-      );
-      return steps.every(
-        (step, index) =>
-          step.adjudicate === undefined || steps[index - 1]?.review === true,
-      );
-    },
-    {
-      message:
-        "an adjudicate step must directly follow a review step: it adjudicates that review's findings",
-      path: ["steps"],
-    },
-  )
-  .refine(
-    (flow) => {
-      // The ready walk only ever visits agent steps, so a reserved id is
-      // never a usable target and never carries edges of its own.
-      const agentIds = new Set(
-        flow.steps
-          .filter((step) => !RESERVED_STEP_IDS.has(step.id))
-          .map((step) => step.id),
-      );
-      for (const step of flow.steps) {
-        if (step.after === undefined) continue;
-        if (RESERVED_STEP_IDS.has(step.id)) return false;
-        const missing = step.after.filter(
-          (pred) => pred === step.id || !agentIds.has(pred),
-        );
-        if (missing.length > 0) return false;
+  .superRefine((flow, ctx) => {
+    const ids = flow.steps.map((step) => step.id);
+    if (new Set(ids).size !== ids.length) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        message: "a flow's steps must not repeat a step id",
+        path: ["steps"],
+      });
+    }
+    flow.steps.forEach((step, index) => {
+      if (
+        step.adjudicate !== undefined &&
+        flow.steps[index - 1]?.review !== true
+      ) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          message:
+            "an adjudicate step must directly follow a review step: it adjudicates that review's findings",
+          path: ["steps"],
+        });
       }
-      return true;
-    },
-    {
-      message:
-        "a step's after must name agent steps in the flow and exclude the step itself",
-      path: ["steps"],
-    },
-  )
-  .refine(
-    (flow) => {
-      // Cycle detection reads the same edges derive's topological order walks.
-      const agent = flow.steps.filter(
-        (step) => !RESERVED_STEP_IDS.has(step.id),
+      const to = step.changes?.to;
+      if (to === undefined) return;
+      const target = flow.steps.findIndex((other) => other.id === to);
+      if (target < 0) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          message: `changes.to "${to}" names no step`,
+          path: ["steps", index, "changes", "to"],
+        });
+      } else if (target >= index) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          message: `changes.to "${to}" names no earlier step`,
+          path: ["steps", index, "changes", "to"],
+        });
+      }
+    });
+    for (const key of ["conflict", "red", "stuck"] as const) {
+      const target = flow.on?.[key];
+      if (typeof target === "string" && !ids.includes(target)) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          message: `target "${target}" names no step`,
+          path: ["on", key],
+        });
+      }
+    }
+    const agentIds = new Set(ids);
+    for (const step of flow.steps) {
+      if (step.after === undefined) continue;
+      const missing = step.after.filter(
+        (pred) => pred === step.id || !agentIds.has(pred),
       );
-      if (!agent.some((step) => step.after !== undefined)) return true;
-      const graph = dagEdges({ steps: agent });
-      const preds = new Map(agent.map((step, i) => [step.id, graph[i]!]));
-      return (
-        topoSort(
-          agent.map((s) => s.id),
-          (id) => preds.get(id)!,
-        ).length === agent.length
-      );
-    },
-    {
-      message: "a flow's after edges must not cycle",
-      path: ["steps"],
-    },
-  )
-  .transform((flow) => ({
-    ...flow,
-    ...(flow.steps.some((step) => step.after !== undefined)
-      ? { dag: true }
-      : {}),
-  }));
+      if (missing.length > 0) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          message:
+            "a step's after must name agent steps in the flow and exclude the step itself",
+          path: ["steps"],
+        });
+        break;
+      }
+    }
+    if (!flow.steps.some((step) => step.after !== undefined)) return;
+    const graph = dagEdges({ steps: flow.steps });
+    const preds = new Map(flow.steps.map((step, i) => [step.id, graph[i]!]));
+    if (
+      topoSort(
+        flow.steps.map((s) => s.id),
+        (id) => preds.get(id)!,
+      ).length !== flow.steps.length
+    ) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        message: "a flow's after edges must not cycle",
+        path: ["steps"],
+      });
+    }
+  })
+  .transform((flow): FlowDefinition => {
+    const on = resolveFlowTargets(flow.steps, flow.on);
+    return {
+      steps: flow.steps,
+      ...(on !== undefined ? { on } : {}),
+      ...(flow.steps.some((step) => step.after !== undefined)
+        ? { dag: true }
+        : {}),
+    };
+  });
 
 /**
  * One task type: the flow a task runs, whether it is a spike or development
@@ -352,42 +404,8 @@ export const flowSchema = flowBaseSchema
  * cannot pair a spike kind with a review-only flow, and a planner never picks a
  * type from its name alone.
  */
-export const taskTypeSchema = z
-  .object({
-    flow: z.string().min(1),
-    kind: z.enum(["spike", "development"]),
-    schema: z.string().min(1),
-    /**
-     * The type's product may live outside git: the task may finish without a
-     * commit. A spike type then never merges; a development type merges only
-     * when it did commit. A normal type defaults to false.
-     */
-    nogit: z.boolean().default(false),
-    /**
-     * An operator barrier: the task runs no flow; its readiness stops the
-     * launch for promotion, and the stop marks it finished for the relaunch.
-     */
-    promote: z.boolean().default(false),
-    /**
-     * Kernel-authored only: the type is a marker the kernel writes, never one a
-     * planner issues, so the planner-facing type list and the front omit it.
-     */
-    reserved: z.boolean().optional(),
-    /** The `taskTypeGroups` entry this type is rendered under; checked once the process bundle is parsed. */
-    group: z.string().min(1),
-    /** One line naming the work this type fits; rendered to every planner. */
-    useWhen: z.string().min(1),
-  })
-  .strict()
-  .refine((type) => !type.promote || type.kind === "spike", {
-    message: "a promote task type needs kind spike: it never merges",
-    path: ["promote"],
-  });
 
 /** One task type group: the line telling a planner when to issue any of its types. */
-export const taskTypeGroupSchema = z
-  .object({ useWhen: z.string().min(1) })
-  .strict();
 
 /** Every boundary step names its prompt and alias; unknown steps are refused. */
 export const boundarySchema = z
@@ -434,15 +452,6 @@ export const architectureSchema = z
   );
 
 /** A repo override may retarget one architecture key without restating the rest. */
-export const architectureOverrideSchema = z
-  .object({
-    planReview: promptSpecSchema.optional(),
-    reviewers: z.array(z.string().min(1)).min(1).optional(),
-    architectReturn: z.enum(["on-technical-concerns", "never"]).optional(),
-    planReturn: promptSpecSchema.optional(),
-    flows: architectureFlowsSchema.optional(),
-  })
-  .strict();
 
 /**
  * The hierarchy knob: depth 2 is the default, 1 the single-architect opt-out,
@@ -456,9 +465,9 @@ export const hierarchySchema = z
   .strict();
 
 /** A repo override may set the depth without restating the prompt. */
-export const hierarchyOverrideSchema = z
-  .object({
-    depth: z.union([z.literal(1), z.literal(2)]).optional(),
-    subarchitect: promptSpecSchema.optional(),
-  })
-  .strict();
+
+/** A repo override may patch one flow step by id without restating the rest. */
+
+/** A repo override may retarget one trouble target without restating the rest. */
+
+/** A repo override patches flow steps by id and targets without restating the flow. */

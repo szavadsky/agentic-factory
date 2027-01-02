@@ -355,6 +355,7 @@ function registerKERNEL0Scenario4InfraStopsAndItemTurnsPart4(): void {
         flows: {
           "implement-review": {
             steps: [
+              { id: "qa", enabled: false },
               {
                 id: "implement",
                 prompt: "implementer",

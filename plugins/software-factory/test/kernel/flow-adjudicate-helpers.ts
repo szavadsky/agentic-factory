@@ -11,6 +11,7 @@ export function adjudicatedFlow(
   return {
     "implement-review": {
       steps: [
+        { id: "qa", enabled: false },
         {
           id: "implement",
           prompt: "implementer",

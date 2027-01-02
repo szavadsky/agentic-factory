@@ -14,6 +14,7 @@ describe("KERNEL0 scenario 9 — no progress over the item history", () => {
           flows: {
             "implement-review": {
               steps: [
+                { id: "qa", enabled: false },
                 {
                   id: "implement",
                   prompt: "implementer",

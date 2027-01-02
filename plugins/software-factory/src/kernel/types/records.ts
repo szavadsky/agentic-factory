@@ -148,7 +148,7 @@ export interface StepRecord {
   planCheckOrigin?: PlanCheckOrigin;
   /** Plan-checker turns only: waiting follow-up task slugs this turn was asked to judge. Absent on legacy records. */
   followUpReviewSlugs?: string[];
-  /** The pending-signal kind a settler turn answered, when recorded; old records carry none. */
+  /** The pending-signal kind a settler turn answered; marks the record as a settler turn. */
   signalKind?: string;
   /** Resumed turn: unsplit input is priced as the cached prefix. */
   cachedPrefix?: boolean;
@@ -289,6 +289,8 @@ export interface RecordStart {
   /** Agent turns only: field files the effective prompt layers could not render for a schema field. */
   undescribedFields?: string[];
   taskHash?: string;
+  /** Settler turns only; see `StepRecord.signalKind`. */
+  signalKind?: string;
   /** See `StepRecord.standaloneUpscope`. */
   standaloneUpscope?: boolean;
   /** The task revision this record belongs to; absent reads as 0. */

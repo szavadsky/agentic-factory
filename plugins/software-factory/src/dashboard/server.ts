@@ -20,7 +20,11 @@ import {
 } from "./access.js";
 import { registerDashboardApi } from "./api.js";
 import { loadDashboardAssets } from "./assets.js";
-import { dashboardRedirectUrls, writeRedirectPage } from "./redirect.js";
+import {
+  dashboardRedirectUrls,
+  removeRedirectPage,
+  writeRedirectPage,
+} from "./redirect.js";
 import type {
   DashboardApiContext,
   DashboardAssetStore,
@@ -82,7 +86,7 @@ function createDashboardApp(ctx: RequestContext): Hono {
     const url = new URL(c.req.url);
     const extracted = extractRequestToken(c.req.raw, url);
     if (!tokensMatch(ctx.token, extracted.token)) {
-      return refusalResponse(c.req.raw, ctx.goalDir);
+      return refusalResponse(c.req.raw, ctx.goalDir, ctx.goal);
     }
     const method = c.req.method.toUpperCase();
     if (extracted.fromQuery && (method === "GET" || method === "HEAD")) {
@@ -180,6 +184,7 @@ export async function startDashboardServer(
       if (stopped) return;
       stopped = true;
       await server.stop(true);
+      removeRedirectPage(opts.goalDir, url);
     },
   };
 }

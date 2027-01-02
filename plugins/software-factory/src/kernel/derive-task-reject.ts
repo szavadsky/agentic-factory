@@ -5,6 +5,7 @@
 import { makeCause } from "./cause.js";
 import { clearEmptyFixStreak, setPark } from "./derive-task-state.js";
 import type { ReduceContext, ReduceState } from "./derive-types.js";
+import { changeTargetStep } from "./flow-steps.js";
 import { isLastReviewCall, launchCounts } from "./review.js";
 import type { FlowStep, StepRecord } from "./types.js";
 
@@ -12,16 +13,21 @@ export function startFixRound(
   context: ReduceContext,
   state: ReduceState,
   rec: StepRecord,
+  judge?: FlowStep,
 ): void {
   state.validateHasFindings = false;
   state.round = rec.round + 1;
-  state.stepIndex = 0;
+  const target = changeTargetStep(context.flow, judge);
+  const index = target
+    ? context.steps.findIndex((step) => step.id === target.id)
+    : -1;
+  state.stepIndex = Math.max(index, 0);
   state.gateFix = false;
   state.gateLastCall = false;
   clearEmptyFixStreak(state);
   state.mergeFix = false;
   state.verdictCorrection = undefined;
-  state.phase = context.firstStep;
+  state.phase = context.steps[state.stepIndex]?.id ?? context.firstStep;
   state.changesPending = true;
   state.pendingChecks = null;
   // A kernel step (stopped-task settler) replays the whole flow, so it has no single fix source.
@@ -51,5 +57,5 @@ export function applyReject(
     return;
   }
   state.verdict = "changes";
-  startFixRound(context, state, rec);
+  startFixRound(context, state, rec, step);
 }

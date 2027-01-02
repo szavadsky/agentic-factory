@@ -152,6 +152,7 @@ describe("a thrown mechanical commit ends its record and parks", () => {
       runtime,
       task,
       { iteration: 1, slug: SLUG, round: 2, revision: 1 },
+      "resolve",
       repo.dir,
       new Set(),
       [],

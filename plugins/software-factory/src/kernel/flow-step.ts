@@ -46,7 +46,7 @@ import { openTaskWorktree } from "./flow-worktree.js";
 import { preexistingWithLedger } from "./gate-identity-ledger.js";
 import { abortMerge, prepareResolve } from "./merge-conflict.js";
 import { taskLeasePriority } from "./next.js";
-import { isStoppedTaskSettlerStep } from "./pending-signal.js";
+import { stoppedTaskSettlerStep } from "./pending-signal.js";
 import { isAcceptanceStep, isVerdictStep } from "./review.js";
 import type { DrainController } from "./signals.js";
 import type {
@@ -105,7 +105,7 @@ async function openStep(deps: StepDeps): Promise<StepRun | TaskActionResult> {
     records,
     ensured: opened.ensured,
     fix,
-    resolveStep: step.id === "resolve",
+    resolveStep: state.resolving === true,
     amendedFirstTurn,
     relaunch,
     relaunchRemedy: relaunch
@@ -163,7 +163,7 @@ async function syncTurn(run: StepRun): Promise<TaskActionResult | undefined> {
   });
   if (synced.kind === "refused") {
     // The stopped-task settler answers the refusal even while the worktree still refuses.
-    if (isStoppedTaskSettlerStep(run.step)) return undefined;
+    if (isSettlerTurn(run)) return undefined;
     await recordSyncRefusal(run.runtime, meta, synced.detail);
     return {};
   }
@@ -235,7 +235,7 @@ async function prepareResolveStage(
   );
   if (prepared.kind === "error") {
     await parkTask(run.runtime, meta, makeCause("conflict", prepared.cause), {
-      step: "resolve",
+      step: run.step.id,
       ...(run.state.commit ? { commit: run.state.commit } : {}),
     });
     return {};
@@ -244,7 +244,7 @@ async function prepareResolveStage(
   if (siblings.kind === "error") {
     if (prepared.kind === "conflict") await abortMerge(run.ensured.path);
     await parkTask(run.runtime, meta, makeCause("conflict", siblings.cause), {
-      step: "resolve",
+      step: run.step.id,
       ...(run.state.commit ? { commit: run.state.commit } : {}),
     });
     return {};
@@ -256,6 +256,7 @@ async function prepareResolveStage(
       run.runtime,
       run.task,
       meta,
+      run.step.id,
       run.ensured.path,
       run.preexisting,
       run.records,
@@ -264,6 +265,16 @@ async function prepareResolveStage(
   }
   run.resolve = prepared;
   return undefined;
+}
+
+/**
+ * Whether this turn is the flow's stuck handler answering a pending signal.
+ */
+function isSettlerTurn(run: StepRun): boolean {
+  return (
+    run.state.pendingSignal !== undefined &&
+    run.step.id === stoppedTaskSettlerStep(run.flow).id
+  );
 }
 
 /**
@@ -279,7 +290,7 @@ async function chooseSession(
     run.tier === undefined ? fresh : admittedTarget(runtime, fresh, run.tier);
   run.trivial = isTrivialImplementTurn(runtime, task, state, step.id);
   run.turnCwd = ensured.path;
-  if (isStoppedTaskSettlerStep(step)) {
+  if (isSettlerTurn(run)) {
     run.session = await settlerSession(
       runtime,
       task,

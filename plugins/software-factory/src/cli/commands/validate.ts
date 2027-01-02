@@ -31,6 +31,7 @@ import {
   type OutputKind,
   outputKindForName,
 } from "../../kernel/output-kind.js";
+import { turnFlowStep } from "../../kernel/pending-signal.js";
 import {
   PLAN_REVIEW_STEP,
   validatePlanReviewDelivery,
@@ -190,6 +191,7 @@ async function resolveOutcomeContract(
   stepConfig?: FlowStep;
   flowSteps?: readonly FlowStep[];
 }> {
+  const settler = started?.step === step && started.signalKind !== undefined;
   const recordsDir = outcomeRecordsDir(abs);
   const goalDir = recordsDir ? await recordsGoalDir(recordsDir) : undefined;
   if (started?.slug && goalDir) {
@@ -203,15 +205,15 @@ async function resolveOutcomeContract(
     const taskFile = store.tasks.path(started.slug);
     if (fs.existsSync(taskFile)) {
       const task = await store.readTask(started.slug);
-      const stepConfig = task
-        ? process.flows[task.flow]?.steps.find((s) => s.id === step)
-        : undefined;
+      const flow = task ? process.flows[task.flow] : undefined;
+      const stepConfig = flow && turnFlowStep(flow, step, settler);
       if (task && stepConfig) {
         return {
           contract: flowStepOutcomeContract(
             stepConfig,
             task.kind,
             taskOutcomeSchema(task, process.taskTypes),
+            settler ? "settler" : undefined,
           ),
           stepConfig,
           flowSteps: process.flows[task.flow]?.steps,
@@ -219,7 +221,7 @@ async function resolveOutcomeContract(
       }
     }
   }
-  const resolved = processStepOutcomeContract(step, process);
+  const resolved = processStepOutcomeContract(step, process, settler);
   return {
     contract: resolved,
     stepConfig: resolved.step,

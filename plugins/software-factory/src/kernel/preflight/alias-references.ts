@@ -1,6 +1,7 @@
 /** Alias references derived from the fully merged process config. */
 
 import { resolveRoleAlias } from "../role-alias.js";
+import { allFlowSteps } from "../flow-steps.js";
 import { BUILTIN_INGESTION_IDS } from "../types.js";
 import type { Finding } from "../findings.js";
 import type {
@@ -92,7 +93,7 @@ function flowReferences(
 ): AliasReference[] {
   const refs: AliasReference[] = [];
   for (const [name, flow] of Object.entries(process.flows ?? {})) {
-    for (const step of flow.steps ?? []) {
+    for (const step of allFlowSteps(flow)) {
       const ref = `flow "${name}" step "${step.id}"`;
       refs.push(stepReference(step, ref, "flow-step", aliases, { flow: name }));
       for (const alternate of step.alternates ?? []) {
@@ -120,15 +121,6 @@ function flowReferences(
         });
       }
     }
-    const settler = flow["stopped-task-settler"]?.alias;
-    if (settler !== undefined) {
-      refs.push({
-        alias: settler,
-        ref: `flow "${name}" stopped-task-settler`,
-        kind: "flow-settler",
-        flow: name,
-      });
-    }
   }
   return refs;
 }
@@ -155,9 +147,9 @@ function ingestionReferences(
 /**
  * Every alias/role reference in the fully merged process config, each with the
  * step, flow or field that names it: every boundary entry, architecture
- * reviewer, architecture-flow step, PM step, task-flow step, alternate,
- * escalation, different-model follow-up, flow-level stopped-task-settler alias
- * and non-built-in ingestion step.
+ * reviewer, architecture-flow step, PM step, task-flow step and trouble target,
+ * alternate, escalation, different-model follow-up and non-built-in ingestion
+ * step.
  */
 export function aliasReferences(
   process: ProcessConfig,

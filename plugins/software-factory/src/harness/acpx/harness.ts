@@ -13,6 +13,7 @@ import type {
   Harness,
   ModelRef,
   ModelProbe,
+  ProbeAnswers,
   SessionRef,
   TurnRequest,
   TurnResult,
@@ -22,7 +23,7 @@ import { compactionVerdict } from "./compaction.js";
 import type { CompactionVerdictPatterns } from "./compaction-types.js";
 import { packageBinDir, resolveAcpxCommand } from "./command.js";
 import { acpxArgs, acpxEnv, acpxEnvAppend, appendEnvPath } from "./options.js";
-import { probeAcpxAuth, probeAcpxModel } from "./probe.js";
+import { probeAcpxLeg } from "./probe.js";
 import { acpxStateRoot, resolveAcpxAgentRoute } from "./raw-route.js";
 import { preparedConfig } from "./run-config.js";
 import {
@@ -49,10 +50,9 @@ export class AcpxHarness implements Harness {
   private readonly retry: Partial<RetryPolicy>;
   private readonly compactCommand: string;
   private readonly compactVerdict: CompactionVerdictPatterns | undefined;
-  // Probe's session creation proves selectability, so auth reuses that
-  // verdict instead of creating a second session.
-  private readonly authByModel = new Map<string, AuthProbe>();
   private readonly aliases = new Map<string, Promise<AliasResolution>>();
+  // Direct probe/auth callers share one session per model.
+  private readonly probes = new Map<string, Promise<ProbeAnswers>>();
 
   constructor(opts: AcpxHarnessOptions) {
     this.id = opts.id;
@@ -95,37 +95,68 @@ export class AcpxHarness implements Harness {
     });
   }
 
-  /** Opens one no-prompt ACP session and reads that model's live options. */
-  async probe(model: ModelRef): Promise<ModelProbe> {
+  async probeLeg(model: ModelRef): Promise<ProbeAnswers> {
     const resolution = await this.resolveAlias(model);
     if (resolution && "known" in resolution) {
-      return { listed: false, available: resolution.known, effort: null };
+      return {
+        model: {
+          ok: true,
+          value: { listed: false, available: resolution.known, effort: null },
+        },
+        auth: {
+          ok: false,
+          error: `harness "${this.id}" knows no model alias "${model.id}"; known: ${resolution.known.join(", ")}`,
+        },
+      };
     }
     const concrete = resolution?.model ?? model;
-    const result = await probeAcpxModel(
+    const answers = await probeAcpxLeg(
       this.runtime,
       this.runtime.acpx,
       concrete,
     );
-    if (result.listed) this.authByModel.set(model.id, { ok: true });
-    if (!resolution) return result;
+    if (!resolution) return answers;
+    if (!answers.model.ok) return answers;
     logger.info(
       `[factory] harness "${this.id}" serves ${model.id} with ${concrete.id}${concrete.effort ? ` at ${concrete.effort}` : ""}`,
     );
-    return concrete.effort
-      ? { ...result, modelEffort: concrete.effort }
-      : result;
+    return {
+      ...answers,
+      model: {
+        ok: true,
+        value: concrete.effort
+          ? { ...answers.model.value, modelEffort: concrete.effort }
+          : answers.model.value,
+      },
+    };
+  }
+
+  /** One shared probe session per model for direct probe/auth callers. */
+  private cachedProbe(model: ModelRef): Promise<ProbeAnswers> {
+    let pending = this.probes.get(model.id);
+    if (!pending) {
+      pending = this.probeLeg(model);
+      this.probes.set(model.id, pending);
+      pending.catch(() => this.probes.delete(model.id));
+    }
+    return pending;
+  }
+
+  async probe(model: ModelRef): Promise<ModelProbe> {
+    const answers = await this.cachedProbe(model);
+    if (!answers.model.ok) throw new Error(answers.model.error);
+    return answers.model.value;
   }
 
   /** Probes whether the model is selectable; makes no live model call. */
   async auth(model: ModelRef): Promise<AuthProbe> {
-    const memoized = this.authByModel.get(model.id);
-    if (memoized) return memoized;
-    return await probeAcpxAuth(
-      this.runtime,
-      this.runtime.acpx,
-      await this.concreteModel(model),
-    );
+    const answers = await this.cachedProbe(model);
+    if (!answers.auth.ok) {
+      this.probes.delete(model.id);
+      throw new Error(answers.auth.error);
+    }
+    if (!answers.auth.value.ok) this.probes.delete(model.id);
+    return answers.auth.value;
   }
 
   /** The harness's answer for one of its own model names, asked once per launch. */

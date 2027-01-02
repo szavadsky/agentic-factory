@@ -1,12 +1,10 @@
 /**
- * The derive facts: the default flow catalog, the reduction shape, the last
- * terminal fact a slug's records carry, and the small pure predicates a
- * reduction reads (revision start, phase after a step, empty-diff, merge gate
- * names, recovery seals).
+ * The derive facts: the reduction shape, the last terminal fact a slug's
+ * records carry, and the small pure predicates a reduction reads (revision
+ * start, phase after a step, empty-diff, merge gate names, recovery seals).
  */
 import type { CheckResult } from "../core/checks/types.js";
 import { makeCause } from "./cause.js";
-import { DEFAULT_CHANGE_REQUESTS } from "./change-request-default.js";
 import type { TerminalFact } from "./derive-types.js";
 import { followUpReviewDropInRecord } from "./follow-up-review-verdicts.js";
 import {
@@ -26,63 +24,6 @@ import type {
 } from "./types.js";
 
 export { revisionStart } from "./revision-start.js";
-
-export const DEFAULT_FLOWS: Record<string, FlowDefinition> = {
-  "implement-review": {
-    steps: [
-      {
-        id: "implement",
-        prompt: "implementer",
-        alias: "implementer",
-        schema: "implement",
-      },
-      {
-        id: "qa",
-        prompt: "qa",
-        alias: "qa",
-        qa: true,
-        changeRequests: DEFAULT_CHANGE_REQUESTS,
-        deliverable: "verdict",
-      },
-      {
-        id: "review",
-        prompt: "reviewer",
-        alias: "reviewer",
-        review: true,
-        changeRequests: DEFAULT_CHANGE_REQUESTS,
-      },
-      { id: "resolve", prompt: "resolve", alias: "steward" },
-    ],
-  },
-  "just-implement": {
-    steps: [
-      {
-        id: "implement",
-        prompt: "implementer",
-        alias: "implementer",
-        schema: "implement",
-      },
-      { id: "resolve", prompt: "resolve", alias: "steward" },
-    ],
-  },
-  spike: {
-    steps: [
-      {
-        id: "implement",
-        prompt: "implementer",
-        alias: "implementer",
-        schema: "implement",
-      },
-      {
-        id: "review",
-        prompt: "reviewer",
-        alias: "reviewer",
-        review: true,
-        changeRequests: 0,
-      },
-    ],
-  },
-};
 
 /**
  * The last terminal fact a slug's records carry. The single source for

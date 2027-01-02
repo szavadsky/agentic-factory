@@ -7,7 +7,7 @@ import type { Os } from "../core/os/types.js";
 import type { CacheTtl, Harness } from "../harness/types.js";
 import type { PriceSource } from "./openrouter.js";
 import type { DrainController, DrainSignal } from "./signals.js";
-import type { DashboardConfig } from "./types/config.js";
+import type { DashboardConfig } from "./types/services.js";
 import type { HarnessConfig, State, TaskTypeDefinition } from "./types.js";
 
 /** A launch refused before its first turn: configuration, intent or run lock. */

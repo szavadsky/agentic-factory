@@ -7,7 +7,7 @@
 import { DEFAULT_PARK_AMENDS } from "../../config.js";
 import type { ForwardedConcern } from "../../context-pack/types.js";
 import { derive, type OpenDebt } from "../../derive.js";
-import { stallProvenance, steerProvenance } from "../../mailbox.js";
+import { stallProvenance, steerProvenance, readHolds } from "../../mailbox.js";
 import type {
   Outcome,
   StallDecision,
@@ -16,7 +16,7 @@ import type {
   SteerRoute,
   TaskFile,
 } from "../../types.js";
-import { concernHoldProblem, holdPresent } from "../holds.js";
+import { concernHoldProblem, holdPresent, overtakenMarks } from "../holds.js";
 import { reconcileTurn } from "../reconcile.js";
 import type {
   PlanSnapshot,
@@ -44,8 +44,20 @@ async function holdJudgementFindings(
   const cited = new Set(tasks.flatMap((task) => task.concerns ?? []));
   const unjudged: { id: string; message: string }[] = [];
   const findings: string[] = [];
+  const overtaken = overtakenMarks(
+    await runtime.store.listRecords(),
+    (await readHolds(runtime.store)).holds,
+    tasks,
+    runtime.configs.process.flows,
+  );
   for (const concern of concerns) {
-    const problem = await concernHoldProblem(runtime, concern, tasks, cited);
+    const problem = await concernHoldProblem(
+      runtime,
+      concern,
+      tasks,
+      cited,
+      overtaken,
+    );
     if (!problem) continue;
     if (problem.unjudged) {
       unjudged.push({ id: concern.id, message: problem.message });

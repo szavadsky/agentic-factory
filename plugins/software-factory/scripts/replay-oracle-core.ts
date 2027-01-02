@@ -6,7 +6,7 @@
  */
 
 import yaml from "yaml";
-import { DEFAULT_FLOWS } from "../src/kernel/derive-task.js";
+import { loadProcessConfig, packageRoot } from "../src/kernel/config.js";
 import { derive } from "../src/kernel/derive.js";
 import { next } from "../src/kernel/next.js";
 import type {
@@ -27,6 +27,16 @@ import type {
   ReplaySnapshot,
   ReplayTaskSnapshot,
 } from "./replay-oracle-types.js";
+
+let shippedFlowsCache: Record<string, FlowDefinition> | undefined;
+
+/** The shipped package process flows, the fallback when a history names none. */
+export function shippedReplayFlows(): Record<string, FlowDefinition> {
+  if (shippedFlowsCache === undefined) {
+    shippedFlowsCache = loadProcessConfig(packageRoot).flows;
+  }
+  return shippedFlowsCache;
+}
 
 function cloneJson<T>(value: T): T {
   return JSON.parse(JSON.stringify(value)) as T;
@@ -415,7 +425,7 @@ export function replayHistory(
   records: readonly StepRecord[],
   opts: ReplayOptions = {},
 ): ReplayResult {
-  const flows = opts.flows ?? DEFAULT_FLOWS;
+  const flows = opts.flows ?? shippedReplayFlows();
   const baseline = opts.baseline ?? derive;
   const candidate = opts.candidate;
   const checkRestart = opts.checkRestart !== false;

@@ -4,7 +4,6 @@
 
 import { changeSummaryOf } from "../change-summary.js";
 import { renderCommitMessage } from "../commit-message.js";
-import { DEFAULT_FLOWS } from "../derive-task.js";
 import type { KernelRuntime, StepRecord, TaskFile } from "../types.js";
 
 /**
@@ -21,9 +20,7 @@ export async function landingCommitMessage(
     return `factory: merge ${task.slug}`;
   }
   const flows = runtime.configs.process.flows;
-  const flow = flows[task.flow] ??
-    DEFAULT_FLOWS[task.flow] ??
-    DEFAULT_FLOWS["implement-review"] ?? { steps: [] };
+  const flow = flows[task.flow] ?? { steps: [] };
   const taskRecords = records ?? (await runtime.store.listRecords());
   return renderCommitMessage(template, {
     taskSlug: task.slug,

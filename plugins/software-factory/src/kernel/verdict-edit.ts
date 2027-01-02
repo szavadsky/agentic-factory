@@ -13,17 +13,18 @@
  * evidence, so neither sets a delta.
  */
 import { isRecoverySealedCrash } from "./cause.js";
+import { allFlowSteps } from "./flow-steps.js";
 import { outcomeHasAnswer, outcomeVerdictOf } from "./output-kind.js";
-import { isStoppedTaskSettlerStep } from "./pending-signal.js";
+import { isSettlerRecord } from "./pending-signal.js";
 import type { FlowDefinition, FlowStep, StepRecord } from "./types.js";
 import type { VerdictEditDelta } from "./verdict-edit-types.js";
 
 /** Review, adjudicator and settler turns fix no code; QA may author tests. */
 export function isNonAuthoringVerdictStep(
   step: FlowStep | undefined,
-  stepId: string,
+  settler: boolean,
 ): boolean {
-  if (isStoppedTaskSettlerStep(stepId)) return true;
+  if (settler) return true;
   if (step?.qa === true) return false;
   return step?.review === true || step?.adjudicate !== undefined;
 }
@@ -42,6 +43,7 @@ export function transitionVerdictEdit(
   priorTree: string | undefined,
   verdict: boolean,
   answeredSignalKind?: string,
+  settler = isSettlerRecord(rec),
 ): VerdictEditDelta | undefined {
   if (
     rec.actor !== "agent" ||
@@ -61,7 +63,7 @@ export function transitionVerdictEdit(
         priorTree: contested?.priorTree ?? priorTree,
       };
     if (
-      isStoppedTaskSettlerStep(rec.step) &&
+      settler &&
       outcomeVerdictOf(rec.outcome) === "approve" &&
       answeredSignalKind === "verdict-edit"
     )
@@ -107,7 +109,10 @@ export function unresolvedVerdictEdit(
   records: readonly StepRecord[],
   flow: FlowDefinition,
 ): VerdictEditDelta | undefined {
-  const steps = new Map(flow.steps.map((step) => [step.id, step]));
+  const steps = new Map(allFlowSteps(flow).map((step) => [step.id, step]));
+  const conflict = flow.on?.conflict?.id;
+  const conflictTargetOnly =
+    conflict !== undefined && !flow.steps.some((step) => step.id === conflict);
   let countedTree: string | undefined;
   let contested: VerdictEditDelta | undefined;
   const ordered = [...records].sort((a, b) => a.seq - b.seq);
@@ -116,7 +121,7 @@ export function unresolvedVerdictEdit(
     if (
       rec.step === "base-advance" ||
       (rec.step === "commit" && rec.ok === true) ||
-      (rec.step === "resolve" && rec.ok === true)
+      (conflictTargetOnly && rec.step === conflict && rec.ok === true)
     ) {
       countedTree = rec.tree ?? countedTree;
       continue;
@@ -128,12 +133,14 @@ export function unresolvedVerdictEdit(
     if (rec.actor !== "agent" || isRecoverySealedCrash(rec)) continue;
     const priorTree = countedTree;
     if (!uncounted(rec) && rec.tree !== undefined) countedTree = rec.tree;
+    const settler = isSettlerRecord(rec);
     contested = transitionVerdictEdit(
       contested,
       rec,
       priorTree,
-      isNonAuthoringVerdictStep(steps.get(rec.step), rec.step),
+      isNonAuthoringVerdictStep(steps.get(rec.step), settler),
       rec.signalKind,
+      settler,
     );
   }
   return contested;

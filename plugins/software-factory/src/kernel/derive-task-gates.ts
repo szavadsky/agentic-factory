@@ -32,10 +32,11 @@ import {
   latestGateAdjudications,
   legacyGateFixFollows,
 } from "./gate-adjudication.js";
+import { repairStart } from "./flow-steps.js";
 import { attributedFailures, isInfraCheck } from "./gate-predicates.js";
 import { outcomeHasAnswer } from "./output-kind.js";
 import {
-  isStoppedTaskSettlerStep,
+  isSettlerRecord,
   SYNC_REFUSED_EVIDENCE_PREFIX,
 } from "./pending-signal.js";
 import { checksFixLimit, isLastChecksFixCall } from "./review.js";
@@ -218,8 +219,9 @@ function settleRedChecks(
   state.gateRed = failingNames(red);
   // A task-checks reroute ends the merge-fix: this fix goes back to review.
   state.mergeFix = false;
-  state.stepIndex = 0;
-  state.phase = context.firstStep;
+  const start = repairStart(context.flow);
+  state.stepIndex = start.index;
+  state.phase = start.phase ?? context.firstStep;
 }
 
 /**
@@ -270,7 +272,10 @@ export function recordStepCrashRepeat(
   }
   state.turns += 1;
   if (state.infraRepeatCount < 2) return;
-  if (isStoppedTaskSettlerStep(step)) {
+  if (
+    step === state.stuckStepId &&
+    (state.pendingSignal || isSettlerRecord(rec))
+  ) {
     // The deciding agent itself stopped twice: keep the signal it owed for the
     // PM instead of redispatching the same turn forever.
     setPark(
@@ -325,7 +330,7 @@ export function applySyncConflict(
       raisePendingSignal(
         state,
         { kind: "conflict", evidence },
-        isStoppedTaskSettlerStep(state.phase)
+        state.phase === state.stuckStepId && !context.flowIndex.has(state.phase)
           ? { kind: "past-step", index: state.stepIndex }
           : { kind: "retry-step", step: state.phase },
       );
@@ -355,6 +360,7 @@ export function applySyncConflict(
   state.mergeFix = false;
   state.changesPending = false;
   state.pendingChecks = null;
-  state.stepIndex = 0;
-  state.phase = context.firstStep;
+  const start = repairStart(context.flow);
+  state.stepIndex = start.index;
+  state.phase = start.phase ?? context.firstStep;
 }

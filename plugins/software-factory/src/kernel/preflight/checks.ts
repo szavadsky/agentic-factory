@@ -11,7 +11,8 @@ import {
 import { isMultiRepoBackEnd } from "../config.js";
 import type { Finding } from "../findings.js";
 import { formatFindings } from "../findings.js";
-import { FRONT_TRIVIAL_FLOW } from "../front-type.js";
+import { allFlowSteps } from "../flow-steps.js";
+import { isTrivialFlow } from "../front-type.js";
 import {
   outcomeSchemaFor,
   outcomeSchemaNames,
@@ -139,16 +140,21 @@ export function trivialFollowUpFindings(
   process: ProcessConfig,
   file: string,
 ): Finding[] {
-  const flowName = FRONT_TRIVIAL_FLOW;
-  const flow = process.flows[flowName];
-  if (!flow) return [];
-  return flow.steps
-    .filter((step) => step.followUp !== undefined)
-    .map((step) => ({
-      file,
-      key: `flows.${flowName}.steps.${step.id}.followUp`,
-      message: `step "${step.id}" of flow "${flowName}" declares a follow-up, but a trivial task implements in the front's session and never follows up`,
-    }));
+  return Object.entries(process.flows).flatMap(([flowName, flow]) =>
+    isTrivialFlow(flow)
+      ? flow.steps.flatMap((step) =>
+          step.followUp === undefined
+            ? []
+            : [
+                {
+                  file,
+                  key: `flows.${flowName}.steps.${step.id}.followUp`,
+                  message: `step "${step.id}" of flow "${flowName}" declares a follow-up, but a trivial task implements in the front's session and never follows up`,
+                },
+              ],
+        )
+      : [],
+  );
 }
 
 /**
@@ -161,7 +167,7 @@ export function flowStepSchemaFindings(
 ): Finding[] {
   const findings: Finding[] = [];
   for (const [flowName, flow] of Object.entries(process.flows)) {
-    for (const step of flow.steps) {
+    for (const step of allFlowSteps(flow)) {
       if (step.schema === undefined) continue;
       const key = `flows.${flowName}.steps.${step.id}.schema`;
       const schema = outcomeSchemaFor(step.schema);

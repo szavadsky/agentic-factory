@@ -484,6 +484,11 @@ describe("pre-flight acpx credential probes", () => {
           message: expect.stringContaining("missing credential"),
         }),
       );
+      expect(
+        stub
+          .invocations()
+          .filter((args) => args.includes("sessions") && args.includes("new")),
+      ).toHaveLength(1);
     } finally {
       stub.cleanup();
       f.repo.cleanup();

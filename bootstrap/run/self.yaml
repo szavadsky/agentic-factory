@@ -108,7 +108,7 @@ aliases:
 
   pack-preparer: { alias: ember-omp }
 
-  plan-checker: { alias: astra-with-opus-fallback }
+  plan-checker: { alias: deepseek-omp }
 
   assess: { alias: ember-free }
 

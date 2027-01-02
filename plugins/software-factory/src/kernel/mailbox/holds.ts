@@ -1,5 +1,6 @@
 /** Holds: reading, sweeping, expiring and writing the outbox. */
 
+import { stat } from "node:fs/promises";
 import path from "node:path";
 import { makeCause } from "../cause.js";
 import { parseRecord } from "../findings.js";
@@ -28,6 +29,22 @@ export function quarantineDir(store: ArtifactStore): string {
 
 async function listHoldNames(store: ArtifactStore): Promise<string[]> {
   return store.mailbox.files("holds");
+}
+
+/**
+ * Gives a PM close its time, the hold file's write time unless recorded, since
+ * decisions are ordered against records. False when the file was removed.
+ */
+async function timeClose(file: string, hold: Hold): Promise<boolean> {
+  if (hold.closed === undefined) return true;
+  if (!Number.isNaN(Date.parse(hold.closedAt ?? ""))) return true;
+  try {
+    hold.closedAt = (await stat(file)).mtime.toISOString();
+    return true;
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === "ENOENT") return false;
+    throw error;
+  }
 }
 
 /**
@@ -66,6 +83,7 @@ export async function readHolds(
       steer: path.basename(name, path.extname(name)),
       ...parsed.data,
     };
+    if (!(await timeClose(path.join(holdsDir(store), name), hold))) continue;
     const unknown =
       known === undefined ? [] : hold.slugs.filter((slug) => !known.has(slug));
     if (unknown.length > 0) {

@@ -6,7 +6,7 @@
  */
 
 import type { DerivedConcern } from "../concern-disposition-types.js";
-import { DEFAULT_FLOWS, reduceTask } from "../derive-task.js";
+import { reduceTask } from "../derive-task.js";
 import { gatingCicdConcerns } from "../dev-gating.js";
 import { bySeq } from "../record-time.js";
 import { agentSteps } from "../review.js";
@@ -95,7 +95,7 @@ function clearedFilters(
 export function createPmConcernGate(
   records: readonly StepRecord[],
   tasks?: readonly TaskFile[],
-  flows: Readonly<Record<string, FlowDefinition>> = DEFAULT_FLOWS,
+  flows: Readonly<Record<string, FlowDefinition>> = {},
 ): (concern: DerivedConcern | undefined) => boolean {
   if (!tasks || tasks.length === 0) return () => true;
 
@@ -134,7 +134,7 @@ export function createPmConcernGate(
   const raiseReady = (seq: number, slug: string | undefined): boolean => {
     if (slug === undefined) return true;
     const task = tasksBySlug.get(slug);
-    const flow = task && (flows[task.flow] ?? DEFAULT_FLOWS[task.flow]);
+    const flow = task && flows[task.flow];
     const raiseRec = recordsBySeq.get(seq);
     if (!task || !flow || !raiseRec) return true;
     if (raiseRec.actor !== "agent" || isMootEnding(raiseRec)) return true;

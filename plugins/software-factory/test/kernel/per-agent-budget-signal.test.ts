@@ -54,8 +54,8 @@ const RESOLVED_ONTO_SPENT_QA_FLOW: FlowDefinition = {
       review: true,
       changeRequests: 2,
     },
-    RESOLVE,
   ],
+  on: { conflict: RESOLVE },
 };
 
 const resolvedOntoSpentQaRecords = (): StepRecord[] => [
@@ -97,8 +97,8 @@ const RESOLVED_ONTO_SPENT_CALLS_FLOW: FlowDefinition = {
       review: true,
       changeRequests: 2,
     },
-    RESOLVE,
   ],
+  on: { conflict: RESOLVE },
 };
 
 const conflict = (seq: number, round: number): StepRecord =>

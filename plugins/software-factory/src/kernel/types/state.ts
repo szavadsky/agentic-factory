@@ -141,6 +141,8 @@ export interface TaskState {
   gateFix?: boolean;
   /** True when this gate-fix turn is the last allowed fix turn before red gates park. */
   gateLastCall?: boolean;
+  /** The current turn is the flow's conflict handler. */
+  resolving?: boolean;
   /** settler calls this revision ended; the dispatch last-call flag reads it. */
   settlerCalls?: number;
   /** A mechanical signal awaiting its settler turn; the next action is `stopped-task-settler`. */

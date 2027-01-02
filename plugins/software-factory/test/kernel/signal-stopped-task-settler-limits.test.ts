@@ -1,6 +1,6 @@
 import { describe, expect, it } from "bun:test";
 import { derive } from "../../src/kernel/derive.js";
-import { DEFAULT_FLOWS, reduceTask } from "../../src/kernel/derive-task.js";
+import { reduceTask } from "../../src/kernel/derive-task.js";
 import { next } from "../../src/kernel/next.js";
 import { STOPPED_TASK_SETTLER_STEP } from "../../src/kernel/pending-signal.js";
 import type {
@@ -18,9 +18,10 @@ import {
   settlerVerdict,
 } from "./derive-builders.js";
 import { script, task } from "./helpers.js";
+import { shippedFlow } from "./shipped-flows.js";
 
-const FLOW = DEFAULT_FLOWS["implement-review"]!;
-const JUST = DEFAULT_FLOWS["just-implement"]!;
+const FLOW = shippedFlow("implement-review");
+const JUST = shippedFlow("just-implement");
 
 const checks = (seq: number, ok = true): StepRecord =>
   script(seq, {

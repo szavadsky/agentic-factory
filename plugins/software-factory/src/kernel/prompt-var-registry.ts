@@ -64,8 +64,12 @@ const SAMPLES_BY_LEVEL = {
       "- goal: /home/slava/aiexp/agentic-swarm/.factory/artifacts/dry-run/plan.md",
     records_dir:
       "/home/slava/aiexp/.factory-worktrees/agentic-swarm/agentic-swarm-20c98a06/.records/dry-run",
+    reports_dir:
+      "/home/slava/aiexp/agentic-swarm/.factory/artifacts/dry-run/reports",
     schemas_dir:
       "/home/slava/aiexp/agentic-swarm/.factory/artifacts/dry-run/schemas",
+    status_path:
+      "/home/slava/aiexp/agentic-swarm/.factory/artifacts/dry-run/status.json",
     tasks_dir:
       "/home/slava/aiexp/agentic-swarm/.factory/artifacts/dry-run/tasks",
     transcripts_dir:
@@ -174,6 +178,8 @@ const SAMPLES_BY_LEVEL = {
     remedy: "redirect-output",
     reason: "relaunch",
     repair_findings: "- dry-run repair finding",
+    report_out_path:
+      "/home/slava/aiexp/agentic-swarm/.factory/artifacts/dry-run/reports/agent.md",
     report_path: "",
     resume_note: "",
     retry: "true",

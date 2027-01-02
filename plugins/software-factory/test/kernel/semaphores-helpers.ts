@@ -10,6 +10,7 @@ export function oneStepFlow(
             id: "implement",
             prompt: "implementer",
             alias: "researcher",
+            schema: "general",
             semaphores: [...stepSemaphores],
             unfinishedPrompt: "unfinished-turn",
           },

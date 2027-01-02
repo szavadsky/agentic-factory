@@ -15,6 +15,7 @@ export const architectureFlowStepSchema = baseStepSchema
     repairPrompt: z.string().min(1).optional(),
     unfinishedPrompt: z.string().min(1).optional(),
     deliverable: z.string().min(1).optional(),
+    schema: z.string().min(1).optional(),
     preparesPack: z.boolean().optional(),
     session: z.literal("architect").optional(),
   })

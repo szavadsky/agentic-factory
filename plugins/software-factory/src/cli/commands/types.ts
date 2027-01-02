@@ -75,6 +75,8 @@ export interface StartedMeta {
   revision?: number;
   iteration?: number;
   standaloneUpscope?: boolean;
+  /** Set on a settler turn; see `StepRecord.signalKind`. */
+  signalKind?: string;
 }
 
 export interface ValidateFileOptions {

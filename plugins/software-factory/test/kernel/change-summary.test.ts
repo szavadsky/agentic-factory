@@ -43,8 +43,10 @@ const CUSTOM_FLOW: FlowDefinition = {
       alias: "reviewer",
       adjudicate: "last",
     },
-    { id: "resolve", prompt: "steward", alias: "steward" },
   ],
+  on: {
+    conflict: { id: "resolve", prompt: "steward", alias: "steward" },
+  },
 };
 
 function summaryRec(
@@ -90,10 +92,10 @@ describe("changeSummaryOf", () => {
 
   it("falls back to the latest implementer summary for flows without review or when reviewer has none", () => {
     const trivial: FlowDefinition = {
-      steps: [
-        { id: "build", prompt: "implementer", alias: "implementer" },
-        { id: "resolve", prompt: "steward", alias: "steward" },
-      ],
+      steps: [{ id: "build", prompt: "implementer", alias: "implementer" }],
+      on: {
+        conflict: { id: "resolve", prompt: "steward", alias: "steward" },
+      },
     };
     const records = [
       summaryRec(1, "build", "first impl"),

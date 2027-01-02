@@ -391,13 +391,6 @@ function outputRoleOf(step: FlowStep | undefined): OutputKindName {
   if (step.qa) return "qa";
   if (step.adjudicate !== undefined) return "adjudication";
   if (step.review) return "review";
-  if (
-    step.id === "checks" ||
-    step.id === "resolve" ||
-    isStoppedTaskSettlerStep(step)
-  ) {
-    return "general";
-  }
   return "implement";
 }
 
@@ -414,7 +407,6 @@ function schemaOfStep(
     }
     return explicit;
   }
-  if (isStoppedTaskSettlerStep(step)) return OUTCOME_SCHEMAS.review;
   if (step?.qa) return OUTCOME_SCHEMAS.qa;
   if (step?.review || step?.adjudicate !== undefined) {
     return OUTCOME_SCHEMAS.review;
@@ -431,10 +423,16 @@ function schemaOfStep(
 export function taskOutputKindForStep(
   step: FlowStep | undefined,
   fallback: z.ZodType<Outcome> = outcomeSchema,
+  options: { role?: "settler" | "general" } = {},
 ): OutputKind {
-  const schema = schemaOfStep(step, fallback);
-  const stopped = step !== undefined && isStoppedTaskSettlerStep(step);
-  const role = outputRoleOf(step);
+  const stopped =
+    options.role === "settler" ||
+    (step !== undefined && isStoppedTaskSettlerStep(step));
+  // A settler answers with a verdict, whatever its target step otherwise delivers.
+  const schema = stopped
+    ? OUTCOME_SCHEMAS.review
+    : schemaOfStep(step, fallback);
+  const role = options.role === "general" ? "general" : outputRoleOf(step);
   const name: OutputKindName = stopped
     ? "settler"
     : role === "implement" && !outcomeSchemaTakes(schema, "changeSummary")
@@ -443,9 +441,9 @@ export function taskOutputKindForStep(
   const summarizesChanges =
     !stopped &&
     (name === "implement" || name === "review" || name === "adjudication");
-  const options = ROLE_OPTIONS[name];
+  const roleOptions = ROLE_OPTIONS[name];
   return makeTaskKind(name, schema, {
-    ...options,
+    ...roleOptions,
     summarizesChanges,
     ...(stopped ? { label: "settler" } : {}),
   });

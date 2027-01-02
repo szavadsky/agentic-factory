@@ -15,7 +15,7 @@ function tmpRepo(): string {
 }
 
 function threeConfigLayersPart12() {
-  it("parses a step's alternates and refuses them on the checks script step", () => {
+  it("parses a step's alternates and refuses them without a step alias", () => {
     const root = tmpRepo();
     fs.mkdirSync(path.join(root, ".factory"), { recursive: true });
     fs.writeFileSync(
@@ -42,12 +42,14 @@ function threeConfigLayersPart12() {
         "flows:",
         "  custom:",
         "    steps:",
-        "      - id: checks",
+        "      - id: draft",
         "        alternates: [implementer-backup]",
         "",
       ].join("\n"),
     );
-    expect(() => loadConfigs(root)).toThrow(/alternates need a step alias/);
+    expect(() => loadConfigs(root)).toThrow(
+      /a step needs a prompt and an alias/,
+    );
     removeTreeSync(root);
   });
 }
@@ -207,6 +209,31 @@ function threeConfigLayersPart18() {
     expect(toLimits(loadConfigs(root)).iterationUsd).toBeUndefined();
     fs.writeFileSync(runYaml, "limits: { iterations: 1, iterationUsd: 0 }\n");
     expect(() => loadConfigs(root)).toThrow(/iterationUsd/);
+    removeTreeSync(root);
+  });
+
+  it("maps the optional iteration subscription-use cap and refuses invalid values", () => {
+    const root = tmpRepo();
+    fs.mkdirSync(path.join(root, ".factory"), { recursive: true });
+    const runYaml = path.join(root, ".factory/run.yaml");
+    fs.writeFileSync(
+      runYaml,
+      "limits: { iterations: 1, subscriptionUse: 9, iterationSubscriptionUse: 3 }\n",
+    );
+    const limits = toLimits(loadConfigs(root));
+    expect(limits.subscriptionUse).toBe(9);
+    expect(limits.iterationSubscriptionUse).toBe(3);
+    fs.writeFileSync(runYaml, "limits: { iterations: 1 }\n");
+    expect(
+      toLimits(loadConfigs(root)).iterationSubscriptionUse,
+    ).toBeUndefined();
+    for (const bad of ["0", "-1", "1.5"]) {
+      fs.writeFileSync(
+        runYaml,
+        `limits: { iterations: 1, iterationSubscriptionUse: ${bad} }\n`,
+      );
+      expect(() => loadConfigs(root)).toThrow(/iterationSubscriptionUse/);
+    }
     removeTreeSync(root);
   });
 

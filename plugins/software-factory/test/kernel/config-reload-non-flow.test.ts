@@ -141,7 +141,7 @@ describe("config reload at target preparation", () => {
       repo.writeFile(
         ".factory/process.yaml",
         yaml.stringify({
-          flows: { "just-implement": { steps: [{ id: "implement" }] } },
+          flows: { "just-implement": { steps: [{ id: "new-step" }] } },
         }),
       );
 
@@ -217,15 +217,13 @@ describe("config reload at target preparation", () => {
       );
       expect(reloadConfigsIfChanged(runtime)).toBe(false);
       expect(
-        runtime.configs.process.flows["implement-review"]?.[
-          "stopped-task-settler"
-        ]?.alias,
-      ).toBeUndefined();
+        runtime.configs.process.flows["implement-review"]?.on?.stuck?.alias,
+      ).not.toBe("stopped-task-settler");
       const outbox = await outboxMessages(runtime);
       expect(outbox).toHaveLength(1);
       expect(outbox[0]).toContain("aliases.stopped-task-settler");
       expect(outbox[0]).toContain(
-        'flow "implement-review" stopped-task-settler',
+        'flow "implement-review" step "stopped-task-settler"',
       );
     } finally {
       cleanupFlowRepo(repo);
@@ -246,7 +244,7 @@ describe("config reload at target preparation", () => {
       const runtime = await makeRuntime(repo, goal, { fake: harness });
       const runningAlias = runtime.configs.process.boundary.architect.alias;
       const invalid = yaml.stringify({
-        flows: { "just-implement": { steps: [{ id: "implement" }] } },
+        flows: { "just-implement": { steps: [{ id: "new-step" }] } },
       });
 
       repo.writeFile(".factory/process.yaml", invalid);

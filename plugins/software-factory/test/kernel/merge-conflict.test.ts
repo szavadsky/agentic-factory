@@ -426,9 +426,7 @@ function registerLegacyResolveOverride(): void {
       await scriptInFlowResolve(harness, "resolved\n", capture);
       const runtime = await conflictFlowRuntime(repo, goal, harness);
       expect(
-        runtime.configs.process.flows["implement-review"]?.steps.find(
-          (step) => step.id === "resolve",
-        ),
+        runtime.configs.process.flows["implement-review"]?.on?.conflict,
       ).toMatchObject({
         prompt: "resolve",
         role: "steward",

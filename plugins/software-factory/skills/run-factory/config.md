@@ -211,27 +211,33 @@ there is no CLI to edit gates.
 
 The package file is the default; the repo file is an optional override. The
 override merges key by key, so it may retarget one flow, boundary step or
-architecture field without restating the rest. Every step that runs an agent
-turn may name a `role`: the per-agent alias an operator rebinds in run.yaml
-(`aliases.<role>`); when run.yaml does not define the role, the step runs on
-its declared default `alias`. A role with no default and no run.yaml entry
-fails pre-flight. A custom ingestion step needs its prompt and an alias or
-role like a flow step. Script steps (`checks`), built-in flow steps, and prompt-only
-specs (`planReview`, `planReturn`, `subarchitect`) take no `role`: nothing
-resolves one there.
+architecture field without restating the rest. Flow steps merge by id: an
+entry with a known id patches that step, a new id is inserted before the
+next step the override names, and `enabled: false` drops a step. Every step
+that runs an agent turn may name a `role`: the per-agent alias an operator
+rebinds in run.yaml (`aliases.<role>`); when run.yaml does not define the
+role, the step runs on its declared default `alias`. A role with no default
+and no run.yaml entry fails pre-flight. A custom ingestion step needs its
+prompt and an alias or role like a flow step. Script steps (`checks`),
+built-in flow steps, and prompt-only specs (`planReview`, `planReturn`,
+`subarchitect`) take no `role`: nothing resolves one there. An override of a
+step's `alias` keeps its inherited `role`, which wins when run.yaml defines
+it; name `role` too to rebind the step.
 
 `FACTORY_PROCESS_DEFAULT` names another default process file for the run;
 tests point it at their fixture.
 
 ```yaml
+steps:                           # reusable trouble steps a target may name
+  resolve: { prompt: resolve, role: steward, alias: steward }
+  stopped-task-settler: { prompt: stopped-task-settler, role: reviewer, alias: reviewer, review: true, changes: { max: 2 }, deliverable: verdict }
+on: { conflict: resolve, red: implement, stuck: stopped-task-settler }   # trouble targets; a flow may set its own `on`
 flows:
   implement-review:
     steps:
       - { id: implement, prompt: implementer, alias: implementer, schema: implement, alternates: [implementer-b] }
-      - { id: qa, prompt: qa, alias: qa, qa: true, changeRequests: 2, deliverable: verdict }
-      - { id: review, prompt: reviewer, role: reviewer, alias: reviewer, review: true, changeRequests: 2, deliverable: verdict }
-      - { id: resolve, prompt: resolve, alias: steward }   # merge-conflict turn only
-    stopped-task-settler: { changeRequests: 2, alias: stopped-task-settler }        # rework budget for the flow's final decision; alias optionally overrides the borrowed reviewer alias
+      - { id: qa, prompt: qa, alias: qa, qa: true, changes: { max: 2, to: implement }, deliverable: verdict }
+      - { id: review, prompt: reviewer, role: reviewer, alias: reviewer, review: true, changes: { max: 2, to: implement }, deliverable: verdict }
   # A step may name its own tier bounds, each overridable per alias and run limits:
   #   - { id: implement, prompt: implementer, alias: implementer, schema: implement, timeouts: { noProgressMs: 1800000 } }
 taskTypeGroups:                  # render order; each line tells a planner when to issue the group's types
@@ -257,6 +263,7 @@ boundary:                        # kernel turns outside any task flow
   packprep: { prompt: pack-preparer, alias: pack-preparer, deliverable: "pack section list" }
   plancheck: { prompt: plan-checker, alias: plan-checker, deliverable: "plan verdict" }
   pm: { prompt: pm, alias: pm, deliverable: "task files" }
+  report: { prompt: report, alias: pm, deliverable: "status report" }  # only with reports.agentEveryMinutes
   steward: { prompt: steward, alias: steward, deliverable: "merge resolution" }
   tester: { prompt: tester, alias: pm, deliverable: "slow-tier concerns" }
 architecture:                    # plan review, before the PM derives tasks
@@ -280,7 +287,7 @@ hierarchy:
   two consult flows alternate by iteration. An entry without a parity runs on
   either iteration.
 - A flow step names the prompt it renders and the run-config alias it runs on,
-  plus `deliverable`, `changeRequests`, `repairPrompt`, `unfinishedPrompt`,
+  plus `deliverable`, `changes`, `repairPrompt`, `unfinishedPrompt`,
   `alternates: [alias…]`, `preparesPack: true` and `followUp`
   (`same-session` default, `de-novo`, `different-model`). `preparesPack: true`
   makes the step the flow's pack preparer: its outcome's `packSections`
@@ -300,21 +307,33 @@ hierarchy:
   schema must take the `verdict` or `qa` its step is gated on. An
   `architecture.flows` custom step takes no `schema`: it delivers the shared
   base plus `planReview`, or `packSections` when it sets `preparesPack`.
-- A review reject is a change request: it spends `changeRequests`, a fix
+- A review reject is a change request: it spends `changes.max`, a fix
   round runs before the last call, and the last call parks the task
   `change-requests-exhausted`. There is no separate reject budget.
+  `changes.to` names the earlier step that answers the request; without it
+  the flow's first step does.
 - `qa: true` makes the step an acceptance turn with its own verdict schema;
-  `review: true` makes it a review turn. A `resolve` step runs only after a
-  squash merge conflicts. A legacy override that still names `prompt: steward`
-  on a flow step whose id is `resolve` normalizes to the task-local `resolve`
-  prompt; a custom prompt name is kept, and the boundary `steward` override
-  remains the wave-end steward prompt.
-- `stopped-task-settler.changeRequests` (default 2) is the settler turn's own bound: it counts
-  both `approve` and `changes` calls, and its last call refuses `changes`
-  (approve with debt concerns or reject); the `stopped-task-settler` config is not a step in the sequence.
-  `stopped-task-settler.alias`, when set, runs the settler turn on that alias instead of
-  borrowing the review step's role and alias, or the flow's first configured
-  agent step when the flow has no review step.
+  `review: true` makes it a review turn. The boundary `steward` override
+  is the wave-end steward prompt, not the conflict step's.
+- `on` names the step that answers each kind of trouble: `conflict` (a squash
+  merge conflicted), `red` (a gate failed) and `stuck` (the flow cannot go on).
+  Each is independent and names a step of the flow or of the top-level `steps`;
+  a name that matches neither is a config finding. A target that is no step of
+  the flow runs only for its trouble.
+- A target may also be an object. An object naming a step of the flow patches
+  that step, for its ordinary turns too; give a target-only step its own id.
+  An object with no `prompt` naming a library step patches that library step.
+  The `stuck` step always answers with a review verdict, whatever the step
+  delivers on an ordinary turn, so any step of the flow may serve as `stuck`.
+- The `stuck` step's `changes.max` (default 2) bounds its own calls: it counts
+  both `approve` and `changes`, and its last call refuses `changes` (approve
+  with debt concerns or reject).
+- The older `changeRequests`, a `resolve` step in the flow and a flow-level
+  `stopped-task-settler` still load and read as `changes.max`, `on.conflict`
+  and `on.stuck`; a `prompt: steward` on that `resolve` step reads as
+  `resolve`. A flow-level `stopped-task-settler` without `alias` borrows the
+  review step's role and alias, or the flow's first configured agent step's
+  when it has no review step.
 - `nogit: true` marks work whose product may live outside git: a spike type
   finishes without a committed report and never merges; a development type
   finishes with its report when it commits nothing and merges when it does. The
@@ -457,6 +476,7 @@ worktreeRoot: ~/.local/share/factory/worktrees
 promptsDir: ~/.local/share/factory/prompts        # run-layer prompt overlays
 lsp: true
 dashboard: { enabled: true, host: 127.0.0.1, portMin: 4340, portMax: 4399 }  # dashboard bind; see below
+reports: { everyMinutes: 30, troubleMinutes: 5 }  # dated reports; see below
 priceIds: { opencode/beam-free: reflection/beam-1.0-501b-a23b }
 sandbox:
   binary: /usr/bin/bwrap
@@ -548,6 +568,24 @@ sandbox:
   emitted as a `file:` URI; the frontmatter server decodes file URIs with the
   platform API (including Windows drive and UNC paths). A harness whose profile declares no such file
   ignores the flag and keeps the validation command; the shipped omp profile declares one.
+- `reports`: a running launch writes a dated Markdown report into the goal's
+  `reports/` folder every `everyMinutes` (default 30), also while a turn runs,
+  and sooner after trouble — a park, a red gate, a merge conflict or failed
+  merge, an infrastructure fault, a CI/CD concern — once `troubleMinutes`
+  (default 5) have passed since the last report. A launch that ends with
+  unreported trouble writes it at once. `agentEveryMinutes` switches on the
+  report agent, off by default: it writes `<time>-agent.md` beside them on that
+  interval, on the `report` role (the `pm` alias when `report` is not defined).
+  `push.mechanical` and `push.agent` each configure delivery for their series:
+  `command` runs a shell command with the rendered template on stdin (the saved
+  file is in `FACTORY_REPORT_FILE`, beside `FACTORY_REPORT_KIND`,
+  `FACTORY_REPORT_NAME`, `FACTORY_REPORT_PATH` and `FACTORY_REPORT_AT`); `url`
+  receives a POST of the rendered template, with optional `headers`;
+  `template` is a Liquid template over `report`, `kind`, `name`, `path`, `file`
+  and `at` (default `{{ report }}`). In any target string, `${NAME}` reads a
+  value from the environment (so credentials stay out of config), and those
+  values are redacted from delivery errors. A failed push is logged and the
+  saved report stays; report history is on the dashboard's Reports page.
 - `dashboard`: `factory run` starts the dashboard server beside the launch unless
   `enabled: false`; `factory dashboard <goal>` serves the same server on demand.
   `host` is the bind address (`127.0.0.1` by default) and `portMin`–`portMax`
@@ -564,7 +602,7 @@ sandbox:
 - `limits`: `iterations` (default 1; top-architect passes only),
   `overallSemaphore`, `scriptSemaphore`, `planCheckRounds` (default 2), `resumeRepairTurns` (default 2; PM repair turns a resume with an unreadable artifact may spend before the launch stops `launch-bound`),
   `parkAmends`, `turns`, `wallMinutes`, `usd`,
-  `iterationUsd`, `subscriptionUse`, `turnMinutes`, `iterationMinutes`,
+  `iterationUsd`, `subscriptionUse`, `iterationSubscriptionUse`, `turnMinutes`, `iterationMinutes`,
   `infraRetrySeconds` (at least 0.001; also sets the non-quota tier recovery cooldown), `infraWaitSeconds` (total seconds one launch may spend waiting out infrastructure outages across all wait-and-retry pauses; default 600), `steerDebounceSeconds` (also times the PM's mid-iteration concern-disposition turns), `minTmpFreeBytes`. One PM concern-disposition turn lists one batch of unmarked concerns and debts (blocking first, then oldest) with the count left for later turns; a listed item left unjudged stays open for the next turn, and the turn's validated marks and stall routes stand.
   `onInfra` (`wait-and-retry` default, or `stop`) and `stopFile` (default
   `<goal>/STOP`) configure launch infra handling and the graceful stop file. An
@@ -591,6 +629,10 @@ sandbox:
   reaches it: no new task starts, started tasks finish their remaining steps
   and merge, and the summary records the cause and how many turns the brake
   could not price.
+- `limits.subscriptionUse` caps one launch's subscription-backed agent calls
+  and `limits.iterationSubscriptionUse` caps one iteration's, counted the same
+  way across fallback attempts; reaching the iteration cap drains dispatch
+  like the USD brake, and the next iteration starts with a fresh count.
 - `limits.parkAmends` (default 1) bounds how many times one parked slug may be
   amended in a single iteration; the PM's stall brief lists the amends already
   spent (`amends: <used> of <limit>`), and at the limit the park must be
@@ -883,9 +925,9 @@ the three layers exactly as a launch would and reports, naming the owning
 file and key:
 
 - every alias the process layer requires (boundary entries, architecture
-  reviewers and steps, PM and task-flow steps, non-built-in ingestion steps,
-  alternates, escalations, different-model follow-ups, and each flow's
-  stopped-task-settler alias) that the run layer does not define; a missing
+  reviewers and steps, PM and task-flow steps, non-built-in ingestion
+  steps, trouble-target steps, alternates, escalations and different-model
+  follow-ups) that the run layer does not define; a missing
   active reference blocks, an inactive flow's warns; a role with neither a
   run entry nor a declared default fails;
 - every task type that names a flow or a kernel outcome schema the process

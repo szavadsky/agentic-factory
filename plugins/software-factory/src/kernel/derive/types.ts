@@ -13,6 +13,8 @@ export interface OpenDebt {
   source: string;
   iteration: number;
   seq: number;
+  /** The decision new evidence reopened. */
+  earlier?: string;
 }
 
 export type TaskReduction = ReturnType<typeof reduceTask>;

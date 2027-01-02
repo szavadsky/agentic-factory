@@ -149,7 +149,7 @@ describe("multi-repo prompt note", () => {
             flow: "analysis",
             nogit: true,
           }),
-          ["implement", "review", "resolve"],
+          ["implement", "review"],
         ],
       ] as const;
       for (const [researchTask, steps] of research) {

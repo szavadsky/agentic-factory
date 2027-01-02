@@ -17,8 +17,7 @@ import { boundaryTarget } from "./flow-context.js";
 import { runBoundaryTurn } from "./integration-lock.js";
 import { hasStopFile } from "./launch-bounds.js";
 import { formatSteers } from "./mailbox.js";
-import { KERNEL_TURN_STEPS } from "./outcome.js";
-import { kernelStepOutcomeSchema } from "./outcome-schemas.js";
+import { architectureTurnOutcomeSchema, KERNEL_TURN_STEPS } from "./outcome.js";
 import { openRegisterTasks } from "./derive.js";
 import { snapshotPlans } from "./pm.js";
 import { sagaReminderVar } from "./saga-reminder.js";
@@ -82,7 +81,11 @@ async function architectTurn(
           ),
         },
         expectation: KERNEL_TURN_STEPS.architect,
-        outcomeSchema: kernelStepOutcomeSchema("architect"),
+        outcomeSchema: architectureTurnOutcomeSchema(
+          context.runtime.configs.process,
+          "architect",
+          steps.find((step) => step.id === "architect"),
+        ),
         checks: [
           {
             kind: "architect-delivery",

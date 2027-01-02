@@ -4,10 +4,8 @@ import { CICD_REPAIR_TYPE } from "./cicd-repair-types.js";
 import { milestoneMembers } from "./derive/shared.js";
 import { DEV_PIPELINE_RUNNING_KEY } from "./dev-cicd-types.js";
 import { startsAuthorTurn } from "./dev-gating.js";
-import {
-  isStoppedTaskSettlerStep,
-  STOPPED_TASK_SETTLER_STEP,
-} from "./pending-signal.js";
+import { flowStepById, targetOnlySteps } from "./flow-steps.js";
+import { stoppedTaskSettlerStep } from "./pending-signal.js";
 import { agentSteps } from "./review.js";
 import { baseFinding, taskStatuses } from "./tasks.js";
 import type {
@@ -35,8 +33,6 @@ function isTerminalStatus(task: TaskState): boolean {
 function phaseAction(task: TaskState, slug: string): Action | undefined {
   if (task.phase === "checks") return { kind: "checks", slug };
   if (task.phase === "merge") return { kind: "merge", slug };
-  if (task.phase === "resolve")
-    return { kind: "step", slug, step: "resolve", round: task.round };
   if (task.phase === "finish") return { kind: "finish", slug };
   if (task.phase === "done" || task.phase === "parked")
     return park(
@@ -51,7 +47,7 @@ function agentStepAction(
   slug: string,
   flow: FlowDefinition,
 ): Action {
-  const step = agentSteps(flow).find((s) => s.id === task.phase);
+  const step = flowStepById(flow, task.phase);
   if (!step)
     return park(
       slug,
@@ -67,13 +63,6 @@ function readyTaskAction(
   slug: string,
   limits: Limits,
 ): Action {
-  if (task.pendingSignal)
-    return {
-      kind: "step",
-      slug,
-      step: STOPPED_TASK_SETTLER_STEP,
-      round: task.round,
-    };
   if (task.park) return park(slug, task.park);
   const flow = limits.flows[task.flow];
   if (!flow)
@@ -81,6 +70,13 @@ function readyTaskAction(
       slug,
       makeCause("stuck", `flow "${task.flow}" is not configured`),
     );
+  if (task.pendingSignal)
+    return {
+      kind: "step",
+      slug,
+      step: stoppedTaskSettlerStep(flow).id,
+      round: task.round,
+    };
   return phaseAction(task, slug) ?? agentStepAction(task, slug, flow);
 }
 
@@ -114,7 +110,7 @@ function blockedDependents(tasks: State["tasks"]): Map<string, number> {
 
 type MergeSideTask = Pick<
   TaskState,
-  "started" | "phase" | "gateFix" | "pendingSignal" | "base"
+  "started" | "phase" | "gateFix" | "pendingSignal" | "base" | "resolving"
 >;
 
 /**
@@ -129,7 +125,7 @@ function isMergeSideWork(task: MergeSideTask, tasks?: State["tasks"]): boolean {
   if (task.started === true) return true;
   if (
     task.phase === "merge" ||
-    task.phase === "resolve" ||
+    task.resolving === true ||
     task.gateFix === true ||
     task.pendingSignal !== undefined
   ) {
@@ -155,15 +151,19 @@ function flowDepth(
   task: Pick<TaskState, "flow" | "phase">,
   flows: Record<string, FlowDefinition>,
 ): number {
-  const steps = agentSteps(flows[task.flow] ?? { steps: [] });
+  const flow = flows[task.flow];
+  const steps = agentSteps(flow ?? { steps: [] });
   const at = steps.findIndex((step) => step.id === task.phase);
   if (at >= 0) return at;
   if (task.phase === "checks") return 0;
-  if (isStoppedTaskSettlerStep(task.phase)) return steps.length;
+  if (flow && task.phase === stoppedTaskSettlerStep(flow).id) {
+    return steps.length;
+  }
   if (
     task.phase === "merge" ||
-    task.phase === "resolve" ||
-    task.phase === "finish"
+    task.phase === "finish" ||
+    (flow !== undefined &&
+      targetOnlySteps(flow).some((step) => step.id === task.phase))
   ) {
     return steps.length + 1;
   }

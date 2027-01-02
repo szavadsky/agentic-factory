@@ -27,7 +27,11 @@ import { configContentHashes } from "./hash.js";
 import { harnessProfileSchema } from "./harness-entry-schema.js";
 import { harnessProfiles, profilePosition } from "./harness-profiles.js";
 import type { LoadConfigOptions } from "./types.js";
-import { processConfigSchema, runConfigSchema } from "./run-schema.js";
+import {
+  mergeProcessData,
+  processConfigSchema,
+  runConfigSchema,
+} from "./run-schema.js";
 import { expandHome } from "./paths.js";
 import { repoConfigSchema } from "./repo-schema.js";
 
@@ -68,28 +72,6 @@ export function loadProcessConfig(
   return process as ProcessConfig;
 }
 
-/**
- * Legacy process overrides copied the old stock resolve step (`prompt:
- * steward`). Normalize only that stock prompt on task steps whose id is
- * `resolve`, preserving role, alias, intentional custom prompt names and the
- * wave-end `boundary.steward` prompt.
- */
-function normalizeLegacyResolvePrompts(process: ProcessConfig): ProcessConfig {
-  let any = false;
-  const flows: ProcessConfig["flows"] = {};
-  for (const [name, flow] of Object.entries(process.flows)) {
-    let changed = false;
-    const steps = flow.steps.map((step) => {
-      if (step.id !== "resolve" || step.prompt !== "steward") return step;
-      changed = true;
-      return { ...step, prompt: "resolve" };
-    });
-    flows[name] = changed ? { ...flow, steps } : flow;
-    any ||= changed;
-  }
-  return any ? { ...process, flows } : process;
-}
-
 function processLayer(
   files: ConfigFiles,
   findings: Finding[],
@@ -107,12 +89,12 @@ function processLayer(
   };
   const processData = parse(
     processConfigSchema,
-    deepMerge(baseLayer.data ?? {}, overrideLayer.data),
+    mergeProcessData(baseLayer.data ?? {}, overrideLayer.data),
     (issue) => processFileFor(overrideLayer.data, issue, files),
     findings,
   );
   if (!processData) return undefined;
-  return normalizeLegacyResolvePrompts(processData as ProcessConfig);
+  return processData as ProcessConfig;
 }
 
 /**

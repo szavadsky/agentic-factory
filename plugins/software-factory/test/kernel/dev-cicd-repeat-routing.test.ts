@@ -5,7 +5,7 @@ import {
 } from "../../src/kernel/context-pack.js";
 import { derive } from "../../src/kernel/derive.js";
 import { cicdIncidentIdentity } from "../../src/kernel/dev-cicd-incidents.js";
-import { DEFAULT_FLOWS } from "../../src/kernel/derive-task.js";
+import { shippedFlows } from "./shipped-flows.js";
 import { next } from "../../src/kernel/next.js";
 import { buildStatus } from "../../src/kernel/status.js";
 import { statusSchema } from "../../src/kernel/status-schema.js";
@@ -26,7 +26,7 @@ import { sectionPackInput } from "./context-pack-fixtures.js";
 
 const TASKS = [task("dev-1"), task("dev-2")];
 const LIMITS: Limits = {
-  flows: DEFAULT_FLOWS,
+  flows: shippedFlows(),
   iterations: 2,
   planCheckRounds: 2,
 };

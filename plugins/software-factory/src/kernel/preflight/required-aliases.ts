@@ -1,5 +1,6 @@
 /** The prompts process config requires; alias references live in alias-references.ts. */
 
+import { allFlowSteps } from "../flow-steps.js";
 import { addPrompt, DEFAULT_REPAIR_PROMPT } from "../prompt-flow-names.js";
 import {
   KERNEL_MESSAGE_PROMPTS,
@@ -39,7 +40,7 @@ function eachStep(
     visit(step, `pm flow step "${step.id}"`);
   }
   for (const [name, flow] of Object.entries(process.flows ?? {})) {
-    for (const step of flow.steps ?? []) {
+    for (const step of allFlowSteps(flow)) {
       visit(step, `flow "${name}" step "${step.id}"`);
     }
   }

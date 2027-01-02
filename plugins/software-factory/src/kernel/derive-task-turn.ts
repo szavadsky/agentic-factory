@@ -1,7 +1,6 @@
 /**
  * The agent-turn rules of a reduction: infra repeats, turn counting, the
- * empty-diff baseline and fingerprint, and the per-step outcome branches
- * (QA, adjudicator, review, and the productive turn that answers them).
+ * empty-diff baseline and fingerprint, and the per-step outcome branches.
  */
 import { countOutcomeRepairs } from "../harness/usage.js";
 import {
@@ -15,7 +14,9 @@ import {
 } from "./derive-task-empty-diff.js";
 import { committedNothing } from "./derive-task-facts.js";
 import { recordStepCrashRepeat } from "./derive-task-gates.js";
+import { flowStepById, redStep, repairStart } from "./flow-steps.js";
 import {
+  answersSignal,
   clearEmptyFixStreak,
   raiseContainmentSignal,
   raisePendingSignal,
@@ -35,10 +36,9 @@ import {
 } from "./derive-task-verdict.js";
 import type { ReduceContext, ReduceState } from "./derive-types.js";
 import { taskOutputKindForStep } from "./output-kind.js";
-import { isStoppedTaskSettlerStep } from "./pending-signal.js";
 import { stepFingerprint } from "./progress.js";
 import { isVerdictStep } from "./review.js";
-import type { StepRecord } from "./types.js";
+import type { FlowStep, StepRecord } from "./types.js";
 import {
   isNonAuthoringVerdictStep,
   transitionVerdictEdit,
@@ -70,9 +70,16 @@ export function applyAgentTurn(
 ): void {
   const stop = rec.stop;
   const outcome = rec.outcome;
-  const idx = context.flowIndex.get(rec.step);
-  const step = idx === undefined ? undefined : context.steps[idx];
-  const kind = taskOutputKindForStep(step);
+  const step = flowStepById(context.flow, rec.step);
+  const kind = taskOutputKindForStep(
+    step,
+    undefined,
+    state.resolving
+      ? { role: "general" }
+      : state.pendingSignal && rec.step === state.stuckStepId
+        ? { role: "settler" }
+        : {},
+  );
   const hasOutcome = kind.hasAnswer(outcome);
   const isInfra = stop?.kind === "infra";
   const isTimeoutOrCrash = isTimeoutOrCrashStop(stop);
@@ -140,10 +147,8 @@ export function applyAgentTurn(
 }
 
 /**
- * Note whether this record's tree change lands during a verdict step: a
- * non-authoring verdict (or the settler turn) must not change the tree, so an
- * edit landing under one is tracked for the verdict-edit signal. A crash
- * launch recovery sealed reported nothing, so it notes nothing.
+ * Tracks a tree change under a verdict or settler turn for the verdict-edit
+ * signal. A recovery-sealed crash reported nothing, so it notes nothing.
  */
 function noteVerdictEdit(
   context: ReduceContext,
@@ -155,9 +160,10 @@ function noteVerdictEdit(
     | undefined,
 ): void {
   if (isRecoverySealedCrash(rec)) return;
-  const idx = context.flowIndex.get(rec.step);
-  const step = idx === undefined ? undefined : context.steps[idx];
-  const verdict = isNonAuthoringVerdictStep(step, rec.step);
+  const step = flowStepById(context.flow, rec.step);
+  const settler =
+    answeredSignalKind !== undefined && rec.step === state.stuckStepId;
+  const verdict = isNonAuthoringVerdictStep(step, settler);
   const before = state.verdictEdit;
   state.verdictEdit = transitionVerdictEdit(
     state.verdictEdit,
@@ -165,6 +171,7 @@ function noteVerdictEdit(
     priorTree,
     verdict,
     answeredSignalKind,
+    settler,
   );
   if (
     !verdict &&
@@ -191,7 +198,7 @@ function raiseOverflowSignal(
   stop: NonNullable<StepRecord["stop"]>,
 ): void {
   const details = stop.kind === "infra" ? stop.details : undefined;
-  if (isStoppedTaskSettlerStep(rec.step)) {
+  if (rec.step === state.stuckStepId && state.pendingSignal) {
     // The deciding agent itself could not run: keep the signal it owed and let
     // the PM settle it instead of redispatching the same turn forever.
     setPark(
@@ -249,17 +256,59 @@ function routeCountedTurn(
   rec: StepRecord,
   turn: AgentTurn,
 ): void {
-  if (rec.step === "resolve") {
-    // The in-flow resolve turn is a real task turn, not a flow step.
+  if (state.resolving) {
+    // The in-flow conflict turn is a real task turn, not a normal flow step.
     routeResolve(context, state, rec);
     return;
   }
-  if (isStoppedTaskSettlerStep(rec.step)) {
+  if (rec.step === state.stuckStepId && state.pendingSignal) {
     applyStoppedTaskSettlerTurn(context, state, rec);
     return;
   }
-  if (context.flowIndex.has(rec.step))
+  if (context.flowIndex.has(rec.step)) {
     applyFlowStepTurn(context, state, rec, turn);
+    return;
+  }
+  const red = redStep(context.flow);
+  if (red !== undefined && rec.step === red.id) {
+    applyRedTargetTurn(context, state, rec, turn, red);
+  }
+}
+
+/** A red-gate repair turn on a target-only step: gates follow, then the flow resumes. */
+function applyRedTargetTurn(
+  context: ReduceContext,
+  state: ReduceState,
+  rec: StepRecord,
+  turn: AgentTurn,
+  step: FlowStep,
+): void {
+  state.resolveRan = false;
+  state.round = Math.max(state.round, rec.round);
+  state.calls[rec.step] = (state.calls[rec.step] ?? 0) + 1;
+  state.commit = rec.commit ?? state.commit;
+  const kind = taskOutputKindForStep(step);
+  if (checkTerminalStatus(state, rec, kind)) return;
+  restoreSyncSignal(context, state, rec);
+  if (rec.cause?.kind === "containment") {
+    raiseContainmentSignal(state, rec.cause.detail, 0);
+    return;
+  }
+  const empty = settleEmptyDiff(
+    context,
+    state,
+    rec,
+    step,
+    turn.priorTree,
+    turn.carriedWork,
+    turn.replyCount,
+  );
+  if (empty.stopped) return;
+  if (kind.review) {
+    applyReview(context, state, rec, rec.outcome, 0, step);
+    return;
+  }
+  applyAnswer(context, state, 0, turn.answeredReview);
 }
 
 /**
@@ -300,10 +349,14 @@ function trackFingerprint(
   carriedWork: boolean | null,
   replyCount: number,
 ): { answeredReview: boolean; repeat?: StepRepeat } {
-  if (isStoppedTaskSettlerStep(rec.step)) return { answeredReview: false };
+  if (state.resolving) return { answeredReview: false };
+  if (rec.step === state.stuckStepId && state.pendingSignal)
+    return { answeredReview: false };
   const answeredIndex = context.flowIndex.get(rec.step);
   const answeredStep =
-    answeredIndex === undefined ? undefined : context.steps[answeredIndex];
+    answeredIndex === undefined
+      ? flowStepById(context.flow, rec.step)
+      : context.steps[answeredIndex];
   const answeredKind =
     answeredStep === undefined
       ? undefined
@@ -343,7 +396,7 @@ function trackFingerprint(
       (rec.tree === state.verdictCorrection?.tree &&
         state.verdictCorrection?.round === rec.round)) &&
     answeredStep !== undefined &&
-    !isNonAuthoringVerdictStep(answeredStep, rec.step);
+    !isNonAuthoringVerdictStep(answeredStep, answersSignal(state, rec));
   const fp =
     answeredReview ||
     empty.kind !== "none" ||
@@ -379,7 +432,11 @@ function restoreSyncSignal(
   state: ReduceState,
   rec: StepRecord,
 ): void {
-  if (state.syncSignal === undefined || rec.step !== context.firstStep) return;
+  if (
+    state.syncSignal === undefined ||
+    rec.step !== (repairStart(context.flow).phase ?? context.firstStep)
+  )
+    return;
   state.pendingSignal = state.syncSignal.signal;
   state.signalResume = state.syncSignal.resume;
   state.syncSignal = undefined;

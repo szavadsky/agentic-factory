@@ -196,6 +196,7 @@ function kERNEL0Scenario10ReviewReplyRoundPart3() {
           flows: {
             "implement-review": {
               steps: [
+                { id: "qa", enabled: false },
                 {
                   id: "implement",
                   prompt: "implementer",

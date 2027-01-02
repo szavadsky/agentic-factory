@@ -22,8 +22,8 @@ architecture:
             role: deliveryreviewer,
             alias: pre-architect-review,
           }
-        - id: architect
-        - id: planreview
+        - { id: architect, schema: architect }
+        - { id: planreview, schema: plan-review }
         - id: pm
     - when: [concerns, iteration-done, steer, relaunch]
       parity: even
@@ -45,8 +45,8 @@ architecture:
             role: deliveryreviewer,
             alias: pre-architect-review,
           }
-        - id: architect
-        - id: planreview
+        - { id: architect, schema: architect }
+        - { id: planreview, schema: plan-review }
         - id: pm
     # On odd returns, adversarial status and codebase reviews replace the code review.
     - when: [concerns, iteration-done, steer, relaunch]
@@ -73,6 +73,6 @@ architecture:
             role: deliveryreviewer,
             alias: pre-architect-review,
           }
-        - id: architect
-        - id: planreview
+        - { id: architect, schema: architect }
+        - { id: planreview, schema: plan-review }
         - id: pm

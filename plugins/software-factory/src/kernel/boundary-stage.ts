@@ -329,6 +329,7 @@ async function packInput(context: ConsultContext): Promise<ContextPackInput> {
       runtime.paths.repoRoot,
       context.records,
       context.tasks,
+      runtime.configs.process.flows,
     ),
     ...(await contextCodeMapFields(runtime)),
     steers: context.forArchitect,

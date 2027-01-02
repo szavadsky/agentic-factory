@@ -15,7 +15,8 @@ import type { StepRun } from "./flow-state.js";
 import { mergeConflictAsk, resolveVars } from "./merge-conflict.js";
 import {
   isLastStoppedTaskSettlerCall,
-  isStoppedTaskSettlerStep,
+  stoppedTaskSettlerCallLimit,
+  stoppedTaskSettlerStep,
 } from "./pending-signal.js";
 import {
   isAcceptanceStep,
@@ -78,6 +79,7 @@ export async function buildVars(run: StepRun): Promise<void> {
           run.records,
           task,
           await runtime.store.listTasks(),
+          runtime.configs.process.flows,
         );
   vars.milestone_limits = await milestoneLimitsText(runtime, task);
   await setRangeVars(run, vars);
@@ -104,20 +106,35 @@ async function setRangeVars(run: StepRun, vars: Record<string, string>) {
   vars.base_hash = await acceptanceBase(run, run.baseHash, goalHead);
 }
 
-/** The acceptance's round budget and last-call flag, or the gate fix's last call. */
+/** The conflict and settler roles of a turn at a step that may be shared. */
+export function turnRole(run: StepRun): "general" | "settler" | undefined {
+  if (run.state.resolving === true) return "general";
+  return run.state.pendingSignal !== undefined &&
+    run.step.id === stoppedTaskSettlerStep(run.flow).id
+    ? "settler"
+    : undefined;
+}
+
+/** The settler's or acceptance's call budget and last-call flag, or the gate fix's last call. */
 function setLastCallVars(run: StepRun, vars: Record<string, string>): void {
   const { step, state } = run;
-  // The settler turn's last call closes the verdicts; a review turn's counts
-  // its change requests.
+  // A settler turn spends the settler's calls, whatever its step delivers on
+  // an ordinary turn; an acceptance turn counts its own change requests.
+  if (turnRole(run) === "settler") {
+    const priorCalls = state.settlerCalls ?? 0;
+    run.lastCall = isLastStoppedTaskSettlerCall(run.flow, priorCalls);
+    vars.round = String(priorCalls + 1);
+    vars.max_rounds = String(stoppedTaskSettlerCallLimit(run.flow));
+    vars.last_call = String(run.lastCall);
+    return;
+  }
   const acceptance = isAcceptanceStep(step);
   run.lastCall =
     acceptance &&
-    (isStoppedTaskSettlerStep(step)
-      ? isLastStoppedTaskSettlerCall(run.flow, state.settlerCalls ?? 0)
-      : isLastReviewCall(
-          step,
-          launchCounts(state.launches, step.id).changeRequests,
-        ));
+    isLastReviewCall(
+      step,
+      launchCounts(state.launches, step.id).changeRequests,
+    );
   if (acceptance) {
     vars.max_rounds = String(reviewRoundLimit(step));
     vars.last_call = String(run.lastCall);

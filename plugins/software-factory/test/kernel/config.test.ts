@@ -8,6 +8,7 @@ import {
   resolveGoalPaths,
   toLimits,
 } from "../../src/kernel/config.js";
+import { redStep } from "../../src/kernel/flow-steps.js";
 import { FIXTURE_PROCESS_DEFAULT } from "../helpers/fixture-process.js";
 import { makeTmp } from "../helpers/tmp.js";
 
@@ -221,7 +222,7 @@ function threeConfigLayersPart7() {
       ].join("\n"),
     );
     expect(() => loadConfigs(root)).toThrow(
-      /an adjudicate step takes no changeRequests/,
+      /an adjudicate step takes no changes/,
     );
     removeTreeSync(root);
   });
@@ -242,10 +243,15 @@ function threeConfigLayersPart9() {
     const configs = loadConfigs(root, {
       processDefaultPath: FIXTURE_PROCESS_DEFAULT,
     });
-    expect(
-      configs.process.flows["implement-review"]!.steps[1]!.changeRequests,
-    ).toBe(4);
-    expect(configs.process.flows.spike!.steps[1]!.changeRequests).toBe(0);
+    const merged = configs.process.flows["implement-review"]!.steps;
+    expect(merged.map((step) => step.id)).toEqual([
+      "implement",
+      "qa",
+      "review",
+    ]);
+    expect(merged.find((step) => step.id === "review")!.changes?.max).toBe(4);
+    expect(merged.find((step) => step.id === "qa")!.changes?.max).toBe(2);
+    expect(configs.process.flows.spike!.steps[1]!.changes?.max).toBe(0);
     expect(configs.process.reminders).toBe(0);
     expect(configs.process.boundary.architect.alias).toBe("boss");
     // A boundary override retargets one step; the fixture default fills the rest.
@@ -257,7 +263,9 @@ function threeConfigLayersPart9() {
     });
     expect(configs.run.aliases.boss!.model).toBe("big");
     expect(
-      toLimits(configs).flows["implement-review"]!.steps[1]!.changeRequests,
+      toLimits(configs).flows["implement-review"]!.steps.find(
+        (step) => step.id === "review",
+      )!.changes?.max,
     ).toBe(4);
     expect(toLimits(configs).iterations).toBe(2);
     removeTreeSync(root);
@@ -292,13 +300,13 @@ function threeConfigLayersPart10() {
     );
     const configs = loadConfigs(root);
     const steps = configs.process.flows["two-reviews"]!.steps;
-    expect(steps.map((step) => step.changeRequests)).toEqual([undefined, 0, 3]);
+    expect(steps.map((step) => step.changes?.max)).toEqual([undefined, 0, 3]);
     removeTreeSync(root);
   });
 }
 
 function threeConfigLayersPart11() {
-  it("allows a checks step without a prompt or alias and retains changeRequests", () => {
+  it("keeps a legacy promptless checks step readable as the red bound", () => {
     const root = tmpRepo();
     fs.mkdirSync(path.join(root, ".factory"), { recursive: true });
     fs.writeFileSync(
@@ -319,16 +327,33 @@ function threeConfigLayersPart11() {
         "",
       ].join("\n"),
     );
-    const configs = loadConfigs(root);
-    const checks = configs.process.flows.custom!.steps.find(
-      (s) => s.id === "checks",
+    const flow = loadConfigs(root).process.flows.custom!;
+    expect(flow.steps.map((step) => step.id)).toEqual(["implement", "review"]);
+    expect(flow.steps[0]!.changes?.max).toBe(1);
+    expect(redStep(flow)?.id).toBe("implement");
+    removeTreeSync(root);
+  });
+
+  it("requires a prompt and alias on every configured step", () => {
+    const root = tmpRepo();
+    fs.mkdirSync(path.join(root, ".factory"), { recursive: true });
+    fs.writeFileSync(
+      path.join(root, ".factory/process.yaml"),
+      [
+        "flows:",
+        "  custom:",
+        "    steps:",
+        "      - id: implement",
+        "        prompt: implementer",
+        "        alias: implementer",
+        "      - id: draft",
+        "        review: true",
+        "",
+      ].join("\n"),
     );
-    expect(checks).toEqual({
-      id: "checks",
-      review: false,
-      qa: false,
-      changeRequests: 1,
-    });
+    expect(() => loadConfigs(root)).toThrow(
+      /a step needs a prompt and an alias/,
+    );
     removeTreeSync(root);
   });
 }
@@ -353,7 +378,10 @@ function threeConfigLayersPart12() {
     expect(caller.process.flows).not.toHaveProperty("just-implement");
     expect(
       caller.process.flows["caller-implement"]!.steps.map((step) => step.id),
-    ).toEqual(["implement", "resolve"]);
+    ).toEqual(["implement"]);
+    expect(caller.process.flows["caller-implement"]!.on?.conflict?.id).toBe(
+      "resolve",
+    );
     const shipped = loadConfigs(root);
     expect(shipped.process.flows).toHaveProperty("just-implement");
     expect(shipped.process.flows).not.toHaveProperty("caller-implement");

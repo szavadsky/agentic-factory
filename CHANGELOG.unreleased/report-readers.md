@@ -1,0 +1,1 @@
+The dashboard shows both report series with search, filters and links to tasks, concerns and turns; each series can be pushed to a command and/or URL with a Liquid template (`reports.push` in run.yaml), reading credentials from the environment, and a failed push is logged without losing the saved report.

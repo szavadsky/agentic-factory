@@ -30,6 +30,7 @@ export const KERNEL_TURN_STEPS = {
   planreturn: "any",
   planreview: "any",
   pm: "any",
+  report: "any",
   steward: "any",
   subarchitect: "architect",
   tester: "any",

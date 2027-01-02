@@ -399,6 +399,7 @@ describe("acpx auth probe", () => {
       expect(res.ok).toBe(false);
       expect(res.fault).toBe("config");
       expect(res.details).toContain("missing credential");
+      expect(sessionCalls(stub, "new")).toHaveLength(1);
     } finally {
       stub.cleanup();
     }
@@ -453,14 +454,17 @@ describe("acpx auth probe", () => {
     }
   });
 
-  it("reuses the probe session creation for auth", async () => {
+  it("answers model and auth from one probe session", async () => {
     const stub = createAcpxStub({ models: [{ id: "model-a", effort: [] }] });
     try {
       const harness = authHarness(stub);
-      await harness.probe({ id: "model-a" });
-      const res = await harness.auth({ id: "model-a" });
-      expect(res.ok).toBe(true);
+      const res = await harness.probeLeg({ id: "model-a" });
+      expect(res.model).toMatchObject({ ok: true, value: { listed: true } });
+      expect(res.auth).toEqual({ ok: true, value: { ok: true } });
       expect(sessionCalls(stub, "new")).toHaveLength(1);
+      expect(sessionCalls(stub, "show")).toHaveLength(1);
+      expect(sessionCalls(stub, "close")).toHaveLength(1);
+      expect(stub.sessionNames()).toEqual([]);
     } finally {
       stub.cleanup();
     }

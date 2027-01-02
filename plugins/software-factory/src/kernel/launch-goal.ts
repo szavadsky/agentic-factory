@@ -34,6 +34,7 @@ import type { PreparedLaunch } from "./launch-setup.js";
 import { drainHeldNotes } from "./mailbox.js";
 import { landStoreCommits } from "./store-backend.js";
 import { startTester } from "./tester.js";
+import { startPeriodicReports } from "./reports/periodic.js";
 import { statusSource, refreshStatus } from "./status.js";
 import type { StatusStop } from "./status.js";
 import type { LaunchResult, RunGoalOptions } from "./launch-types.js";
@@ -216,6 +217,8 @@ async function runPreparedLaunch(
   prepared: PreparedLaunch,
 ): Promise<LaunchResult> {
   const { setup, store, runtime, signals } = prepared;
+  // Reports run on their own timers from here, recovery's turns included.
+  const reports = startPeriodicReports(runtime);
   try {
     // The artifact folder carries the schemas and one LSP config for editors
     // and any harness rooted there, written before recovery's infra consult
@@ -252,6 +255,7 @@ async function runPreparedLaunch(
         `recovered launch ${setup.paths.goalDir}`,
         statusStop(recovered),
       );
+      await reports.close(statusStop(recovered));
       await landStoreCommits(setup.paths, { store });
       await prepared.finish();
       return recovered;
@@ -294,6 +298,7 @@ async function runPreparedLaunch(
     }
     await drainHeldNotes(store);
     const result = await launchResult(opts, run);
+    await reports.close(statusStop(result));
     // The dashboard reads the stored snapshot, so the final stop is written
     // before the launch's writes settle on the goal branch.
     await refreshStatus(
@@ -309,6 +314,7 @@ async function runPreparedLaunch(
     return result;
   } catch (err) {
     try {
+      await reports.stop();
       await prepared.finish();
     } catch (cleanupError) {
       logger.warn(

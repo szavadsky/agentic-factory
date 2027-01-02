@@ -4,6 +4,7 @@
  * whether the turn stops or advances.
  */
 import { committedNothing } from "./derive-task-facts.js";
+import { repairStart } from "./flow-steps.js";
 import {
   clearEmptyFixStreak,
   raisePendingSignal,
@@ -53,8 +54,9 @@ export function settleEmptyDiff(
       mergeAfter: state.mergeFix,
       emptyFix: { step: rec.step, round: rec.round },
     };
-    state.stepIndex = 0;
-    state.phase = context.firstStep;
+    const start = repairStart(context.flow);
+    state.stepIndex = start.index;
+    state.phase = start.phase ?? context.firstStep;
     return { stopped: true };
   }
   clearEmptyFixStreak(state);

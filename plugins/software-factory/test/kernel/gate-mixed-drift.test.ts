@@ -5,7 +5,7 @@ import {
   preexistingRed,
 } from "../../src/kernel/baseline.js";
 import { cutPreexisting } from "../../src/kernel/cut-gates.js";
-import { DEFAULT_FLOWS } from "../../src/kernel/derive-task.js";
+import { shippedFlow } from "./shipped-flows.js";
 import { promptVars } from "../../src/kernel/flow-context-vars.js";
 import { newGateFailures } from "../../src/kernel/gates.js";
 import type { StepRecord, TaskState } from "../../src/kernel/types.js";
@@ -33,7 +33,7 @@ const varsFor = (records: StepRecord[], state?: TaskState) =>
     "/worktree",
     records,
     1,
-    DEFAULT_FLOWS["implement-review"]!,
+    shippedFlow("implement-review"),
     state,
     "implement",
   );
@@ -145,7 +145,7 @@ describe("mixed gate handoff with ledger drift", () => {
       "/worktree",
       records,
       1,
-      DEFAULT_FLOWS["implement-review"]!,
+      shippedFlow("implement-review"),
       undefined,
       "implement",
     );

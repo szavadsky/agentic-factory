@@ -23,6 +23,7 @@ import {
   concernTurnBatch,
   debtsToJudge,
   ownedDebts,
+  standingMarks,
 } from "../holds.js";
 import { failureReasons, rungSteps, setupPmTurn } from "../ladder.js";
 import { refreshPmClaim, runPmTurn } from "../pm-turn.js";
@@ -48,9 +49,16 @@ import {
 } from "./stall-commit.js";
 import { SteerClaim } from "./steer-claim.js";
 
-async function judgedIds(runtime: KernelRuntime): Promise<Set<string>> {
-  return new Set(
-    (await readHolds(runtime.store)).holds.map((hold) => hold.steer),
+async function judgedIds(
+  runtime: KernelRuntime,
+  records: readonly StepRecord[],
+  tasks: readonly TaskFile[],
+): Promise<Set<string>> {
+  return standingMarks(
+    records,
+    (await readHolds(runtime.store)).holds,
+    tasks,
+    runtime.configs.process.flows,
   );
 }
 
@@ -63,11 +71,14 @@ export async function unmarkedConcerns(
 ): Promise<ForwardedConcern[]> {
   const recs = records ?? (await runtime.store.listRecords());
   const taskFiles = tasks ?? (await runtime.store.listTasks());
+  const { holds } = await readHolds(runtime.store);
+  const flows = runtime.configs.process.flows;
   return concernsToJudge(
     recs,
-    judged ?? (await judgedIds(runtime)),
+    judged ?? standingMarks(recs, holds, taskFiles, flows),
     taskFiles,
-    runtime.configs.process.flows,
+    flows,
+    holds,
   );
 }
 
@@ -80,7 +91,14 @@ export async function unmarkedDebts(
 ): Promise<OpenDebt[]> {
   const recs = records ?? (await runtime.store.listRecords());
   const taskFiles = tasks ?? (await runtime.store.listTasks());
-  return debtsToJudge(recs, judged ?? (await judgedIds(runtime)), taskFiles);
+  const { holds } = await readHolds(runtime.store);
+  return debtsToJudge(
+    recs,
+    judged ??
+      standingMarks(recs, holds, taskFiles, runtime.configs.process.flows),
+    taskFiles,
+    holds,
+  );
 }
 
 /**
@@ -137,8 +155,12 @@ async function runStallLadder(
 ): Promise<StallResult> {
   const left = [...opts.slugs].sort();
   const setup = await setupPmTurn(runtime, opts);
-  const seen = await judgedIds(runtime);
   const records = await runtime.store.listRecords();
+  const seen = await judgedIds(
+    runtime,
+    records,
+    await runtime.store.listTasks(),
+  );
   const owned = await ownedDebts(runtime, records);
   const batch = concernTurnBatch(
     await unmarkedConcerns(runtime, records, undefined, seen),

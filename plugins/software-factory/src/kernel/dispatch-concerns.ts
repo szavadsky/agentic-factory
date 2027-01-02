@@ -52,6 +52,7 @@ import {
   concernsToJudge,
   debtsToJudge,
   isFastPathConcern,
+  standingMarks,
 } from "./pm/holds.js";
 import { runStallPm } from "./pm.js";
 import type {
@@ -215,14 +216,20 @@ function triggerStanding(
   records: readonly StepRecord[],
   hold?: ActiveHolds,
 ): { ids: Set<string>; fast: boolean; canFill: boolean } | undefined {
-  const judged = new Set(state.holds.map((hold) => hold.steer));
+  const judged = standingMarks(
+    records,
+    state.holds,
+    tasks,
+    state.runtime.configs.process.flows,
+  );
   const unmarked = concernsToJudge(
     records,
     judged,
     tasks,
     state.runtime.configs.process.flows,
+    state.holds,
   );
-  const debts = debtsToJudge(records, judged, tasks);
+  const debts = debtsToJudge(records, judged, tasks, state.holds);
   const ids = new Set([
     ...unmarked.map((concern) => concern.id),
     ...debts.map((debt) => debt.id ?? `debt@${debt.seq}`),

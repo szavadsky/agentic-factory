@@ -1,7 +1,5 @@
-import {
-  callLimitForBound,
-  DEFAULT_CHANGE_REQUESTS,
-} from "./change-request-default.js";
+import { callLimitForBound } from "./change-request-default.js";
+import { redStep, stepChangeMax } from "./flow-steps.js";
 import { launchKindOf } from "./launch-kind.js";
 import { revisionStart } from "./revision-start.js";
 import type {
@@ -95,7 +93,7 @@ export function isVerdictStep(step: FlowStep | undefined): boolean {
 
 /** Change requests a step's agent may issue before its call is the last one. */
 function changeRequestBound(step: FlowStep): number {
-  return step.changeRequests ?? DEFAULT_CHANGE_REQUESTS;
+  return stepChangeMax(step);
 }
 
 /** Total acceptance calls the bound allows: one per accepted change request plus the last call. */
@@ -169,24 +167,14 @@ export function adjudicationDue(
   return bound > 0 && round >= bound;
 }
 
-/**
- * Configured flow steps that dispatch to agents, filtering out the script
- * steps. `checks` is the gate phase; `resolve` runs only after a merge
- * conflicts, never in the normal sequence.
- */
+/** Normal flow steps, in their configured order. */
 export function agentSteps(flow: FlowDefinition): FlowStep[] {
-  return flow.steps.filter((s) => s.id !== "checks" && s.id !== "resolve");
+  return flow.steps;
 }
 
-/** Checks step in flow definition, if configured. */
-function checksStep(flow: FlowDefinition): FlowStep | undefined {
-  return flow.steps.find((s) => s.id === "checks");
-}
-
-/** Change requests the checks step may issue before its call is the last one. */
+/** The red-gate repair target's change bound, or the default when absent. */
 function checksChangeRequestBound(flow: FlowDefinition): number {
-  const step = checksStep(flow);
-  return step?.changeRequests ?? DEFAULT_CHANGE_REQUESTS;
+  return stepChangeMax(redStep(flow));
 }
 
 /** Total fix calls the bound allows: one per accepted change request plus the last call. */

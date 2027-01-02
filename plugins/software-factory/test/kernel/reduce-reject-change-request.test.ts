@@ -46,8 +46,10 @@ const adjudicated = (
         alias: "reviewer",
         adjudicate: "all",
       },
-      { id: "resolve", prompt: "steward", alias: "steward" },
     ],
+    on: {
+      conflict: { id: "resolve", prompt: "steward", alias: "steward" },
+    },
   },
 });
 
@@ -86,8 +88,10 @@ const validated = (
         adjudicate: "all",
         iterateAuthor,
       },
-      { id: "resolve", prompt: "steward", alias: "steward" },
     ],
+    on: {
+      conflict: { id: "resolve", prompt: "steward", alias: "steward" },
+    },
   },
 });
 

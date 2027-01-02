@@ -17,6 +17,7 @@ describe("KERNEL0 scenario 2 — last-call review decisions", () => {
           flows: {
             "implement-review": {
               steps: [
+                { id: "qa", enabled: false },
                 {
                   id: "implement",
                   prompt: "implementer",
@@ -173,6 +174,7 @@ describe("KERNEL0 scenario 2 — last-call review decisions", () => {
           flows: {
             "implement-review": {
               steps: [
+                { id: "qa", enabled: false },
                 {
                   id: "implement",
                   prompt: "implementer",

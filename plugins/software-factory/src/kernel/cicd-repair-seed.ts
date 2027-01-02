@@ -157,21 +157,19 @@ function failuresForExistingRepair(
       const adjudications = parseGateAdjudications(rec);
       if (adjudications.length > 0) {
         const atOpen = records.filter((record) => record.seq <= rec.seq);
+        const owner = tasks.find((candidate) => candidate.slug === rec.slug);
         const confirmed = confirmedAdjudications(
           runtime,
-          tasks.find((candidate) => candidate.slug === rec.slug),
+          owner,
           atOpen,
           rec,
           adjudications,
         );
-        if (confirmed && confirmed.length > 0) {
-          const failures = adjudicationRepairFailures(
-            confirmed,
-            confirmedAdjudicationIdentities(atOpen, rec, confirmed),
-          );
-          if (failures.length > 0) return failures;
-        }
-        return [];
+        if (!confirmed) return [];
+        return adjudicationRepairFailures(
+          confirmed,
+          confirmedAdjudicationIdentities(atOpen, rec, confirmed),
+        );
       }
     }
   }

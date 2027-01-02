@@ -1,7 +1,19 @@
 import type { CicdConcernKind } from "./types/outcome.js";
+import type { ProcessConfig, TaskFile } from "./types.js";
 
 /** The reserved task type of the kernel-authored CI/CD repair task. */
 export const CICD_REPAIR_TYPE = "cicd-repair";
+
+/** The kind and flow the process config gives the repair task type. */
+export function repairTaskShape(
+  process: ProcessConfig,
+): Pick<TaskFile, "kind" | "flow"> {
+  const type = process.taskTypes[CICD_REPAIR_TYPE];
+  if (!type) {
+    throw new Error(`task type "${CICD_REPAIR_TYPE}" is not configured`);
+  }
+  return { kind: type.kind ?? "development", flow: type.flow };
+}
 
 /** The workspace-relative file holding the kernel's CI/CD repair failure index. */
 export const CICD_REPAIR_INDEX_FILE = "cicd-repair-index.json";

@@ -30,7 +30,7 @@ describe("kernel step role schemas", () => {
     const { repo, goal } = setupFlowRepo({
       process: {
         flows: {
-          "implement-review": {
+          bare: {
             steps: [
               { id: "implement", prompt: "implementer", alias: "implementer" },
             ],
@@ -41,7 +41,7 @@ describe("kernel step role schemas", () => {
     const harness = new FakeHarness({ id: "fake" });
     const runtime = await makeRuntime(repo, goal, { fake: harness });
     try {
-      const alpha = task("alpha");
+      const alpha = task("alpha", { flow: "bare" });
       await writeTask(runtime, alpha);
       let offered: unknown;
       harness.script((req, ctx) => {
@@ -80,7 +80,7 @@ describe("kernel step role schemas", () => {
     const { repo, goal } = setupFlowRepo({
       process: {
         flows: {
-          "implement-review": {
+          bare: {
             steps: [
               { id: "implement", prompt: "implementer", alias: "implementer" },
             ],
@@ -91,7 +91,7 @@ describe("kernel step role schemas", () => {
     const harness = new FakeHarness({ id: "fake" });
     const runtime = await makeRuntime(repo, goal, { fake: harness });
     try {
-      const alpha = task("alpha");
+      const alpha = task("alpha", { flow: "bare" });
       await writeTask(runtime, alpha);
       harness.script((req, ctx) => {
         fs.writeFileSync(path.join(req.cwd!, "alpha.txt"), "done\n");

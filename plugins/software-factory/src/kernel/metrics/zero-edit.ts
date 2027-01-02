@@ -19,6 +19,7 @@ const REPLY_STEPS: ReadonlySet<string> = new Set([
   "planreview",
   "pm",
   "qa",
+  "report",
   "review",
   "steward",
   "subarchitect",

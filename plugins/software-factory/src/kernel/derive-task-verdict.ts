@@ -4,6 +4,7 @@
  * starts the next fix round below it.
  */
 import { phaseAfter } from "./derive-task-facts.js";
+import { changeTargetStep } from "./flow-steps.js";
 import { applyReject, startFixRound } from "./derive-task-reject.js";
 import {
   clearEmptyFixStreak,
@@ -358,8 +359,13 @@ function applyChanges(
   }
   state.round = rec.round + 1;
   state.fixSource = { round: state.round, step: rec.step };
-  state.stepIndex = 0;
-  state.phase = context.firstStep;
+  const judge = context.steps[idx];
+  const target = changeTargetStep(context.flow, judge);
+  const targetIndex = target
+    ? context.steps.findIndex((step) => step.id === target.id)
+    : -1;
+  state.stepIndex = Math.max(targetIndex, 0);
+  state.phase = context.steps[state.stepIndex]?.id ?? context.firstStep;
 }
 
 function phaseAfterStep(context: ReduceContext, index: number) {
@@ -433,7 +439,7 @@ export function applyQa(
     return;
   }
   if (decision?.kind === "changes") {
-    startFixRound(context, state, rec);
+    startFixRound(context, state, rec, step);
     state.verdict = "changes";
     state.replyOnlyFix = false;
     return;

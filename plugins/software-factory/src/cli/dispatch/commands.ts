@@ -124,7 +124,8 @@ async function runCommand(parsed: ParsedArgs, deps: CliDeps): Promise<number> {
     binaries,
     signals: deps.signals,
     priceSource: deps.priceSource,
-    startDashboard: startLaunchDashboard,
+    startDashboard:
+      deps.startDashboard ?? (injected ? undefined : startLaunchDashboard),
     sleep: deps.sleep,
     now: deps.now,
   });

@@ -27,6 +27,7 @@ import { withScriptSlot } from "./flow.js";
 import { findStep, flowOf, stepTarget } from "./flow-context.js";
 import {
   hasStopFile,
+  iterationSubscriptionUse,
   launchBoundCause,
   stopFileCause,
 } from "./launch-bounds.js";
@@ -93,6 +94,21 @@ export async function updateDrain(
   if (launchBound) {
     state.drain = launchBound;
     return;
+  }
+  const subscriptionLimit = state.runtime.limits.iterationSubscriptionUse;
+  if (subscriptionLimit !== undefined) {
+    const subscriptionUse = iterationSubscriptionUse(
+      records,
+      state.iteration,
+      state.runtime.configs.run.aliases,
+    );
+    if (subscriptionUse >= subscriptionLimit) {
+      state.drain = makeCause(
+        "budget",
+        `iteration subscription-use limit ${subscriptionLimit} reached (used ${subscriptionUse})`,
+      );
+      return;
+    }
   }
   // iterationStart falls back to Date.now() with no records yet, so reading it
   // after the outer Date.now() could yield a negative elapsed: read the start first.

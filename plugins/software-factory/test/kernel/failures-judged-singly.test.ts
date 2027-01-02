@@ -98,7 +98,15 @@ function fakeRuntime(records: StepRecord[], initial: TaskFile[] = [task("a")]) {
         },
       },
     },
-    configs: { repo: { gates: [] }, process: { flows: FLOWS } },
+    configs: {
+      repo: { gates: [] },
+      process: {
+        flows: FLOWS,
+        taskTypes: {
+          [CICD_REPAIR_TYPE]: { flow: "implement-review", kind: "development" },
+        },
+      },
+    },
   } as unknown as KernelRuntime;
   return { runtime, written };
 }

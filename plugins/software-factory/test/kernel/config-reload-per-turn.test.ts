@@ -96,7 +96,7 @@ describe("config reload per turn", () => {
       repo.writeFile(
         ".factory/process.yaml",
         yaml.stringify({
-          flows: { "just-implement": { steps: [{ id: "implement" }] } },
+          flows: { "just-implement": { steps: [{ id: "new-step" }] } },
         }),
       );
 

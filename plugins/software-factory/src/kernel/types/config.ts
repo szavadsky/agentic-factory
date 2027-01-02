@@ -29,6 +29,7 @@ import type { StoredCauseKind } from "./state.js";
 import type { TaskTypeDefinition, TaskTypeGroup } from "./tasks.js";
 import type { InfraHandlingState } from "../infra-types.js";
 import type { SessionStoreConfig } from "../sessions-types.js";
+import type { DashboardConfig, ReportsConfig } from "./services.js";
 import type { SessionPolicies } from "../session-types.js";
 
 export type {
@@ -276,17 +277,6 @@ export interface AliasTier {
   subscription?: string;
 }
 
-export interface DashboardConfig {
-  /** Whether `factory run` starts the dashboard server beside the launch; defaults to true. */
-  enabled: boolean;
-  /** Bind address; loopback (`127.0.0.1`) by default, wider addresses come from config. */
-  host: string;
-  /** Inclusive start of the port range the server tries to bind. */
-  portMin: number;
-  /** Inclusive end of the port range the server tries to bind. */
-  portMax: number;
-}
-
 export interface RunConfig {
   aliases: Record<string, AliasConfig>;
   /** One process-level wrapper for every child this launch starts; args precede the command after `--`. */
@@ -315,6 +305,8 @@ export interface RunConfig {
     iterationUsd?: number;
     /** Optional launch bound on subscription-backed agent calls. */
     subscriptionUse?: number;
+    /** Optional per-iteration bound on subscription-backed agent calls; crossing it drains the iteration. */
+    iterationSubscriptionUse?: number;
     /** Per-turn wall bound in minutes; caps the alias wall timeout. */
     turnMinutes?: number;
     /** Run-wide tier bounds; override step and alias bounds per tier. */
@@ -372,6 +364,8 @@ export interface RunConfig {
   };
   /** Optional dashboard server settings; absent binds loopback on ports 4340-4399. */
   dashboard?: DashboardConfig;
+  /** Periodic reports; absent writes the mechanical report only, on the default schedule. */
+  reports?: ReportsConfig;
 }
 
 /** Whether the factory launches from a git checkout (`repo`) or a workspace folder (`workspace`). */

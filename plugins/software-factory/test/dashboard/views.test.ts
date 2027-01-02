@@ -1,5 +1,9 @@
 import { afterAll, beforeAll, describe, expect, it } from "bun:test";
+import fs from "node:fs";
+import path from "node:path";
 import { removeTreeSync } from "../../src/core/fs-retry.js";
+import { buildReportsView } from "../../src/dashboard/reports-view.js";
+import { makeTmp, writeTmpFile } from "../helpers/tmp.js";
 import {
   type DashboardFixture,
   fetchJson,
@@ -346,5 +350,115 @@ describe("dashboard read-only API lists", () => {
       `/api/transcripts/${encodeURIComponent("launch-1/fake/missing")}`,
       404,
     );
+  });
+});
+
+describe("dashboard reports", () => {
+  it("serves both report series with links to tasks, concerns and turns and filters them", async () => {
+    const body = await fetchJson<{
+      reports: Array<{
+        name: string;
+        kind: string;
+        at: string;
+        path: string;
+        trigger?: string;
+        tasks: string[];
+        concerns: string[];
+        records: string[];
+        body: string;
+      }>;
+    }>(running, "/api/reports");
+    expect(body.reports.map((report) => report.name)).toEqual([
+      "2026-03-04T10-10-00.000Z-agent.md",
+      "2026-03-04T10-00-00.000Z.md",
+      "2026-03-04T09-40-00.000Z.md",
+    ]);
+
+    const [agent, mechanical, trouble] = body.reports;
+    expect(mechanical).toMatchObject({
+      kind: "mechanical",
+      at: "2026-03-04T10:00:00.000Z",
+      path: "reports/2026-03-04T10-00-00.000Z.md",
+      trigger: "schedule",
+      tasks: ["gamma", "omega", "delta", "alpha"],
+      concerns: ["00002-i1-alpha-implement-r1#1"],
+      records: ["00006-i1-delta-review-r1", "00002-i1-alpha-implement-r1"],
+    });
+    expect(agent).toMatchObject({
+      kind: "agent",
+      at: "2026-03-04T10:10:00.000Z",
+      path: "reports/2026-03-04T10-10-00.000Z-agent.md",
+      tasks: ["alpha", "beta"],
+      concerns: ["00001-i1-architect-r1#1"],
+      records: ["00004-i1-alpha-review-r2"],
+    });
+    expect(agent?.trigger).toBeUndefined();
+    expect(trouble).toMatchObject({ trigger: "trouble", tasks: [] });
+
+    const agentsOnly = await fetchJson<{ reports: Array<{ name: string }> }>(
+      running,
+      `/api/reports?q=${encodeURIComponent("kind:agent")}`,
+    );
+    expect(agentsOnly.reports.map((report) => report.name)).toEqual([
+      "2026-03-04T10-10-00.000Z-agent.md",
+    ]);
+
+    const troubleOnly = await fetchJson<{ reports: Array<{ name: string }> }>(
+      running,
+      `/api/reports?q=${encodeURIComponent("trigger:trouble")}`,
+    );
+    expect(troubleOnly.reports.map((report) => report.name)).toEqual([
+      "2026-03-04T09-40-00.000Z.md",
+    ]);
+
+    const textQuery = await fetchJson<{ reports: Array<{ name: string }> }>(
+      running,
+      `/api/reports?q=${encodeURIComponent('"Debt from alpha"')}`,
+    );
+    expect(textQuery.reports.map((report) => report.name)).toEqual([
+      "2026-03-04T10-00-00.000Z.md",
+    ]);
+
+    await fetchJson(running, "/api/reports?q=%2Funclosed", 400);
+  });
+
+  it("reads a goal without reports tolerantly and ignores non-report entries", () => {
+    const root = makeTmp("dashboard-reports-");
+    const goalDir = path.join(root, "goal");
+    writeTmpFile(
+      goalDir,
+      "reports/2026-03-04T09-40-00.000Z.md",
+      "# Report\n\n- trigger: trouble\n\nTrouble line.\n",
+    );
+    writeTmpFile(goalDir, "reports/notes.md", "not a report\n");
+    fs.mkdirSync(path.join(goalDir, "reports/2026-03-04T09-50-00.000Z.md"), {
+      recursive: true,
+    });
+
+    expect(
+      buildReportsView({
+        goalDir: path.join(root, "empty"),
+        status: null,
+        records: [],
+      }),
+    ).toEqual({ reports: [] });
+    writeTmpFile(root, "broken/reports", "not a folder\n");
+    expect(
+      buildReportsView({
+        goalDir: path.join(root, "broken"),
+        status: null,
+        records: [],
+      }),
+    ).toEqual({ reports: [] });
+    const view = buildReportsView({
+      goalDir,
+      status: null,
+      records: [],
+      query: "trigger:trouble",
+    });
+    expect(view.reports.map((report) => report.name)).toEqual([
+      "2026-03-04T09-40-00.000Z.md",
+    ]);
+    expect(view.query).toBe("trigger:trouble");
   });
 });

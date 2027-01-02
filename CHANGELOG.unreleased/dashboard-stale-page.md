@@ -1,0 +1,1 @@
+A dashboard redirect page is removed when its server stops, access denials name the goal being served, and fake-harness launches no longer start a real dashboard server on the default ports, so a stale page cannot land on another goal's dashboard.

@@ -1,6 +1,11 @@
 import { milestoneMembers } from "./derive/shared.js";
 import { spikeFinding } from "./spike-report.js";
-import type { ArtifactStore, StepRecord, TaskFile } from "./types.js";
+import type {
+  ArtifactStore,
+  FlowDefinition,
+  StepRecord,
+  TaskFile,
+} from "./types.js";
 
 /**
  * The findings of a task's finished knowledge deps (spike-kind, so poc,
@@ -15,6 +20,7 @@ export async function depFindingsText(
   records: StepRecord[],
   task: TaskFile,
   tasks: readonly TaskFile[],
+  flows?: Record<string, FlowDefinition>,
 ): Promise<string> {
   const bySlug = new Map(tasks.map((candidate) => [candidate.slug, candidate]));
   const members = milestoneMembers(tasks);
@@ -31,7 +37,14 @@ export async function depFindingsText(
   }
   const lines: string[] = [];
   for (const slug of [...spikes].sort()) {
-    const finding = await spikeFinding(store, repoDir, records, slug);
+    const depTask = bySlug.get(slug);
+    const finding = await spikeFinding(
+      store,
+      repoDir,
+      records,
+      slug,
+      depTask === undefined ? undefined : flows?.[depTask.flow],
+    );
     if (finding) lines.push(`- ${slug}: ${finding}`);
   }
   return lines.join("\n");

@@ -19,57 +19,9 @@ import {
   buildScaleFixture,
   type ScaleFixture,
 } from "../helpers/scale-fixture.js";
+import { raised, reviewDismiss, TEXT } from "./concern-raise-fixtures.js";
 import { rec, script, task } from "./helpers.js";
 import { outcome } from "./test-env.js";
-
-const TEXT = "the retry window drops head names";
-
-function raised(
-  seq: number,
-  slug: string,
-  patch: Record<string, unknown> = {},
-): StepRecord {
-  return rec(seq, {
-    slug,
-    step: "implement",
-    outcome: outcome({
-      ending: { ending: "integrate" },
-      summary: `${slug} shipped`,
-      concerns: [
-        {
-          kind: "risk",
-          text: TEXT,
-          evidence: "src/retry.ts:10",
-          ...patch,
-        },
-      ],
-    }),
-  });
-}
-
-function reviewDismiss(
-  seq: number,
-  slug: string,
-  patch: Record<string, unknown> = {},
-): StepRecord {
-  return rec(seq, {
-    slug,
-    step: "review",
-    outcome: outcome({
-      ending: { ending: "integrate" },
-      summary: "reviewed",
-      verdict: "approve",
-      concerns: [
-        {
-          kind: "risk",
-          text: TEXT,
-          dismiss: "immaterial",
-          ...patch,
-        },
-      ],
-    }),
-  });
-}
 
 describe("concern identity", () => {
   it("counts a re-raise with different evidence and task as one concern with both raisers", () => {
@@ -136,21 +88,6 @@ describe("concern identity", () => {
 });
 
 describe("dispositions", () => {
-  it("keeps a dismissed concern disposed across tasks and re-raises", () => {
-    const records = [
-      raised(1, "alpha"),
-      reviewDismiss(2, "alpha"),
-      raised(3, "beta"),
-      raised(4, "alpha", { evidence: "yet another trace" }),
-    ];
-    expect(openConcerns(records)).toEqual([]);
-    expect(undisposedConcerns(records)).toEqual([]);
-    const { dispositions } = deriveConcerns(records);
-    const id = recordedConcernId({ kind: "risk", text: TEXT });
-    expect(dispositions.get(id)?.kind).toBe("dismissed");
-    expect(dispositions.get(id)?.reason).toBe("immaterial");
-  });
-
   it("closes a folded concern mechanically when its owning task merges, despite an identical re-raise", () => {
     const owner = task("owner", {
       concerns: [recordedConcernId({ kind: "risk", text: TEXT })],

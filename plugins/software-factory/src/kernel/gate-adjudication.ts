@@ -18,7 +18,7 @@ import {
   isForbiddenAdjudication,
 } from "./gate-adjudication-units.js";
 import { isForbiddenFailureUnit } from "./gate-adjudication-forbidden.js";
-
+import { flowStepById } from "./flow-steps.js";
 import {
   UNIDENTIFIED_GATE_FAILURE,
   attributedFailures,
@@ -29,7 +29,7 @@ import {
   ledgerEntryKey,
 } from "./gate-identity-ledger-identities.js";
 import type { GateFailureIdentity } from "./gate-identity-ledger-types.js";
-import { isStoppedTaskSettlerStep } from "./pending-signal.js";
+import { isSettlerRecord } from "./pending-signal.js";
 import {
   type GateAdjudication,
   gateAdjudicationSchema,
@@ -156,9 +156,8 @@ function isAdjudicatingRecord(
   context: ReduceContext,
   rec: StepRecord,
 ): boolean {
-  if (isStoppedTaskSettlerStep(rec.step)) return true;
-  const index = context.flowIndex.get(rec.step);
-  const step = index === undefined ? undefined : context.steps[index];
+  if (isSettlerRecord(rec)) return true;
+  const step = flowStepById(context.flow, rec.step);
   return (
     step?.review === true ||
     step?.adjudicate !== undefined ||
@@ -206,7 +205,7 @@ export function legacyGateFixFollows(
   for (let i = at + 1; i < context.owned.length; i += 1) {
     const next = context.owned[i]!;
     if (next.actor !== "agent") continue;
-    return !isStoppedTaskSettlerStep(next.step);
+    return !isSettlerRecord(next);
   }
   return false;
 }
@@ -251,7 +250,7 @@ function redChecksOf(
       prior.slug === rec.slug && prior.seq < rec.seq && prior.step === "checks",
   );
   let red: CheckResult[];
-  if (isStoppedTaskSettlerStep(rec.step)) {
+  if (isSettlerRecord(rec)) {
     const prior = records
       .filter(
         (candidate) =>
@@ -290,14 +289,12 @@ export function confirmedAdjudications(
   rec: StepRecord,
   adjudications: readonly GateAdjudication[],
 ): GateAdjudication[] | undefined {
-  if (
-    !isStoppedTaskSettlerStep(rec.step) &&
-    !isReviewOrAdjudicator(runtime, task, rec.step)
-  )
+  const settler = isSettlerRecord(rec);
+  if (!settler && !isReviewOrAdjudicator(runtime, task, rec.step))
     return undefined;
   const red = redChecksOf(records, rec);
   if (red.length === 0) return undefined;
-  if (isStoppedTaskSettlerStep(rec.step)) {
+  if (settler) {
     const coverage = gateAdjudicationCoverage(red, adjudications);
     return coverage.confirmed.length > 0 &&
       !redAbsentFromLandedTree(records, rec.slug, rec.seq, coverage.confirmed)

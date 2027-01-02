@@ -8,11 +8,13 @@ import { asLaunchTarget, resolveArtifactRoot, resolveRoots } from "./config.js";
 import { FRONT_TYPE_PROMPT } from "./front-type.js";
 import {
   architectStepOutcomeSchema,
+  architectureTurnOutcomeSchema,
   KERNEL_TURN_STEPS,
   kernelStepOutcomeContract,
   promptFlowStepOutcomeContract,
   type StepOutcomeContract,
 } from "./outcome.js";
+import { allFlowSteps } from "./flow-steps.js";
 import { outcomeExampleVar } from "./outcome-example.js";
 import { goalSchemasDir, outcomeSchemaPathFor } from "./outcome-schemas.js";
 import { outputKindForName } from "./output-kind.js";
@@ -47,7 +49,7 @@ function eachPromptOwner(
     ...Object.values(process.flows),
     ...(process.architecture.flows ?? []),
   ]) {
-    for (const step of flow.steps) visit(step);
+    for (const step of allFlowSteps(flow)) visit(step);
   }
   for (const turn of Object.values(process.boundary)) visit(turn);
   for (const owner of [
@@ -87,7 +89,9 @@ function promptStepOf(configs: ConfigBundle, name: string): string {
   const { process } = configs;
   const owners: [string, PromptOwner | undefined][] = [
     ...Object.values(process.flows).flatMap((flow) =>
-      flow.steps.map((step) => [step.id, step] as [string, PromptOwner]),
+      allFlowSteps(flow).map(
+        (step) => [step.id, step] as [string, PromptOwner],
+      ),
     ),
     ...(process.architecture.flows ?? []).flatMap((flow) =>
       flow.steps.map((step) => [step.id, step] as [string, PromptOwner]),
@@ -149,9 +153,14 @@ function boundaryPromptOutcome(
 ): PromptOutcome | undefined {
   for (const [id, turn] of Object.entries(process.boundary)) {
     if (ownsPrompt(turn, name) && Object.hasOwn(KERNEL_TURN_STEPS, id)) {
-      const contract = kernelStepOutcomeContract(
-        id as keyof typeof KERNEL_TURN_STEPS,
-      );
+      const contract =
+        id === "architect"
+          ? {
+              schema: architectureTurnOutcomeSchema(process, "architect"),
+              expectation: KERNEL_TURN_STEPS.architect,
+              extraFields: [],
+            }
+          : kernelStepOutcomeContract(id as keyof typeof KERNEL_TURN_STEPS);
       return {
         prompt: turn.prompt,
         contract,
@@ -172,10 +181,13 @@ function architecturePromptOutcome(
   ] as const;
   for (const [step, owner] of architecture) {
     if (owner && ownsPrompt(owner, name)) {
-      const contract = kernelStepOutcomeContract(step);
       return {
         prompt: owner.prompt,
-        contract,
+        contract: {
+          schema: architectureTurnOutcomeSchema(process, step),
+          expectation: KERNEL_TURN_STEPS[step],
+          extraFields: [],
+        },
       };
     }
   }

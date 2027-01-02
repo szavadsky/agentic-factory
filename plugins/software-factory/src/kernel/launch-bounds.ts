@@ -184,18 +184,38 @@ function recordSubscriptionUse(
   return tiers[0]?.subscription !== undefined ? 1 : 0;
 }
 
+function matchingSubscriptionUse(
+  records: readonly StepRecord[],
+  aliases: Record<string, AliasConfig>,
+  include: (rec: StepRecord) => boolean,
+): number {
+  let total = 0;
+  for (const rec of records) {
+    if (include(rec)) total += recordSubscriptionUse(rec, aliases);
+  }
+  return total;
+}
+
 /** Total subscription-backed agent calls made during this launch. */
 function launchSubscriptionUse(
   records: readonly StepRecord[],
   afterSeq: number,
   aliases: Record<string, AliasConfig>,
 ): number {
-  let total = 0;
-  for (const rec of records) {
-    if (rec.seq <= afterSeq) continue;
-    total += recordSubscriptionUse(rec, aliases);
-  }
-  return total;
+  return matchingSubscriptionUse(records, aliases, (rec) => rec.seq > afterSeq);
+}
+
+/** Total subscription-backed agent calls recorded in one iteration. */
+export function iterationSubscriptionUse(
+  records: readonly StepRecord[],
+  iteration: number,
+  aliases: Record<string, AliasConfig>,
+): number {
+  return matchingSubscriptionUse(
+    records,
+    aliases,
+    (rec) => rec.iteration === iteration,
+  );
 }
 
 /** First exceeded launch-level bound (wall clock, USD, or subscription use), if any. */

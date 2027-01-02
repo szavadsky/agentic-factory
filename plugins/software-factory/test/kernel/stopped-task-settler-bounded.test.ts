@@ -36,19 +36,20 @@ const IMPLEMENT: FlowStep = {
   alias: "implementer",
 };
 
-/** A checks step with no fix budget: one red gate fix, then the settler turn. */
-const CHECKS: FlowStep = { id: "checks", changeRequests: 0 };
-
-const RESOLVE: FlowStep = {
-  id: "resolve",
-  prompt: "steward",
-  alias: "steward",
-};
-
 function decideFlow(changeRequests: number): FlowDefinition {
   return {
-    steps: [IMPLEMENT, CHECKS, RESOLVE],
-    "stopped-task-settler": { changeRequests },
+    steps: [IMPLEMENT],
+    on: {
+      red: { ...IMPLEMENT, changes: { max: 0 } },
+      stuck: {
+        id: "stopped-task-settler",
+        prompt: "stopped-task-settler",
+        alias: "reviewer",
+        review: true,
+        deliverable: "verdict",
+        changes: { max: changeRequests },
+      },
+    },
   };
 }
 
@@ -451,7 +452,10 @@ describe("change-request bound limits", () => {
   });
 
   it("bounds checks fixes", () => {
-    const flow: FlowDefinition = { steps: [CHECKS] };
+    const flow: FlowDefinition = {
+      steps: [IMPLEMENT],
+      on: { red: { ...IMPLEMENT, changes: { max: 0 } } },
+    };
     expect(checksFixLimit(flow)).toBe(1);
     expect(isLastChecksFixCall(flow, 0)).toBe(false);
     expect(isLastChecksFixCall(flow, 1)).toBe(true);

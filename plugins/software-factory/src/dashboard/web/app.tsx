@@ -7,6 +7,7 @@ import {
   FileTextOutlined,
   MessageOutlined,
   MoonOutlined,
+  ReadOutlined,
   ReloadOutlined,
   RobotOutlined,
   SunOutlined,
@@ -34,6 +35,7 @@ import { MetricsPage } from "./metrics-page.js";
 import { OverviewPage } from "./overview-page.js";
 import { RecordDetailPage, RecordsPage } from "./record-detail-page.js";
 import { RefreshProvider, useTriggerRefresh } from "./refresh.js";
+import { ReportsPage } from "./reports-page.js";
 import { TaskDetailPage } from "./task-detail-page.js";
 import { TasksPage } from "./tasks-page.js";
 import { DashboardThemeProvider, useThemeMode } from "./theme.js";
@@ -65,6 +67,12 @@ const NAV_ITEMS = [
     label: "Metrics",
     href: "#/metrics",
     icon: <BarChartOutlined />,
+  },
+  {
+    key: "reports",
+    label: "Reports",
+    href: "#/reports",
+    icon: <ReadOutlined />,
   },
   {
     key: "concerns",
@@ -206,6 +214,12 @@ function DashboardHeader({
   );
 }
 
+function hashQuery(path: string, key: string): string | undefined {
+  const index = path.indexOf("?");
+  if (index === -1) return undefined;
+  return new URLSearchParams(path.slice(index + 1)).get(key) ?? undefined;
+}
+
 function resolveRoute(path: string, navigate: (to: string) => void) {
   const segments = routeSegments(path);
   const head = segments[0] ?? "";
@@ -239,8 +253,13 @@ function resolveRoute(path: string, navigate: (to: string) => void) {
   if (head === "metrics")
     return { active: "metrics", content: <MetricsPage /> };
   if (head === "concerns") {
-    return { active: "concerns", content: <ConcernsPage /> };
+    return {
+      active: "concerns",
+      content: <ConcernsPage initialQuery={hashQuery(path, "q") ?? ""} />,
+    };
   }
+  if (head === "reports")
+    return { active: "reports", content: <ReportsPage /> };
   if (head === "steers") return { active: "steers", content: <SteersPage /> };
   if (head === "records") {
     return {

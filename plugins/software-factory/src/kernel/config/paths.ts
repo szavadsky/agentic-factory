@@ -22,7 +22,7 @@ import {
   DEFAULT_PARK_AMENDS,
   DEFAULT_RESUME_REPAIR_TURNS,
   type limitsSchema,
-} from "./run-schema.js";
+} from "./limits-schema.js";
 
 function fromRoot(root: string, value: string): string {
   return path.resolve(root, expandHome(value));
@@ -277,6 +277,9 @@ export function toLimits(configs: ConfigBundle): Limits {
         ? Math.round(runLimits.iterationMinutes * 60_000)
         : undefined,
     iterationUsd: runLimits.iterationUsd,
+    ...(runLimits.iterationSubscriptionUse !== undefined
+      ? { iterationSubscriptionUse: runLimits.iterationSubscriptionUse }
+      : {}),
     ...(runLimits.wallMinutes !== undefined
       ? { launchWallMs: Math.round(runLimits.wallMinutes * 60_000) }
       : {}),

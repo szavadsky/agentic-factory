@@ -56,7 +56,7 @@ function writeTasks(taskDir: string): void {
   for (const slug of SLUGS) {
     fs.writeFileSync(
       path.join(taskDir, `${slug}.md`),
-      `---\nslug: ${slug}\ntitle: ${slug}\nscope: [${slug}.txt]\n---\nCreate ${slug}.txt.\n`,
+      `---\nslug: ${slug}\ntitle: ${slug}\ntype: development\nscope: [${slug}.txt]\n---\nCreate ${slug}.txt.\n`,
       "utf8",
     );
   }

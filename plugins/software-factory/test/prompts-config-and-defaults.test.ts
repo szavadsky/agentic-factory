@@ -3,14 +3,11 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { loadConfigs } from "../src/kernel/config.js";
-import {
-  FRONT_TRIVIAL_FLOW,
-  frontClassTypesVar,
-} from "../src/kernel/front-type.js";
+import { frontClassTypesVar } from "../src/kernel/front-type.js";
 import { dryRunPrompts } from "../src/kernel/prompt-dry-run.js";
 import { taskTypesVar, tierNamesVar } from "../src/kernel/prompt-schema.js";
 import { loadPrompts } from "../src/kernel/prompts.js";
-import type { ProcessConfig } from "../src/kernel/types.js";
+import type { FlowDefinition, ProcessConfig } from "../src/kernel/types.js";
 import { disposeTree, makeTmp } from "./helpers/tmp.js";
 import { TEST_BOUNDARY } from "./kernel/helpers.js";
 
@@ -197,37 +194,56 @@ function registerTypeFlags(): void {
 }
 
 function registerFrontClassTypes(): void {
+  const twoSteps: FlowDefinition = {
+    steps: [
+      { id: "implement", prompt: "implementer", alias: "implementer" },
+      { id: "review", prompt: "reviewer", alias: "reviewer", review: true },
+    ],
+  };
+  const oneStep: FlowDefinition = {
+    steps: [{ id: "implement", prompt: "implementer", alias: "implementer" }],
+  };
+  const flows = {
+    feature: twoSteps,
+    "implement-review": twoSteps,
+    "just-implement": oneStep,
+    spike: twoSteps,
+  };
+
   it("renders every configured development type a front class may write", () => {
-    const rendered = frontClassTypesVar({
-      feature: {
-        flow: "feature",
-        kind: "development",
-        schema: "outcome",
-        group: "g",
-        useWhen: "a repo's own delivery shape",
+    const rendered = frontClassTypesVar(
+      {
+        feature: {
+          flow: "feature",
+          kind: "development",
+          schema: "outcome",
+          group: "g",
+          useWhen: "a repo's own delivery shape",
+        },
+        development: {
+          flow: "implement-review",
+          kind: "development",
+          schema: "outcome",
+          group: "g",
+          useWhen: "work that lands after review",
+        },
+        trivial: {
+          flow: "just-implement",
+          kind: "development",
+          schema: "outcome",
+          group: "g",
+          useWhen: "a small fully understood change",
+        },
+        spike: {
+          flow: "spike",
+          kind: "spike",
+          schema: "outcome",
+          group: "g",
+          useWhen: "a question only evidence answers",
+        },
       },
-      development: {
-        flow: "implement-review",
-        kind: "development",
-        schema: "outcome",
-        group: "g",
-        useWhen: "work that lands after review",
-      },
-      trivial: {
-        flow: FRONT_TRIVIAL_FLOW,
-        kind: "development",
-        schema: "outcome",
-        group: "g",
-        useWhen: "a small fully understood change",
-      },
-      spike: {
-        flow: "spike",
-        kind: "spike",
-        schema: "outcome",
-        group: "g",
-        useWhen: "a question only evidence answers",
-      },
-    });
+      flows,
+    );
     for (const value of ["trivial", "feature", "development"]) {
       expect(rendered).toContain(value);
     }
@@ -236,21 +252,24 @@ function registerFrontClassTypes(): void {
       rendered.indexOf(value),
     );
     expect([...order].sort((a, b) => a - b)).toEqual(order);
-    const empty = frontClassTypesVar({});
+    const empty = frontClassTypesVar({}, {});
     expect(empty).toContain("none");
     expect(empty).not.toContain("feature");
   });
 
   it("has no task type for a class whose only development flow is the trivial one", () => {
-    const rendered = frontClassTypesVar({
-      trivial: {
-        flow: FRONT_TRIVIAL_FLOW,
-        kind: "development",
-        schema: "outcome",
-        group: "g",
-        useWhen: "a small fully understood change",
+    const rendered = frontClassTypesVar(
+      {
+        trivial: {
+          flow: "just-implement",
+          kind: "development",
+          schema: "outcome",
+          group: "g",
+          useWhen: "a small fully understood change",
+        },
       },
-    });
+      { "just-implement": oneStep },
+    );
     expect(rendered).toContain("trivial");
     expect(rendered).toContain("none");
     expect(rendered).not.toContain("feature");

@@ -89,3 +89,15 @@ export function RecordLink({
 }) {
   return <a href={`#/records/${encodeURIComponent(id)}`}>{children ?? id}</a>;
 }
+
+export function ConcernLink({
+  id,
+  children,
+}: {
+  id: string;
+  children?: ReactNode;
+}) {
+  return (
+    <a href={`#/concerns?q=${encodeURIComponent(id)}`}>{children ?? id}</a>
+  );
+}

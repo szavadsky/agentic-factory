@@ -14,6 +14,7 @@ import type {
 } from "../../src/kernel/types.js";
 import { CONCERN_ID, CONCERN_TEXT, raisedRecord } from "./concern-fixtures.js";
 import { rec, script, task } from "./helpers.js";
+import { shippedFlows } from "./shipped-flows.js";
 
 const RISK = { kind: "risk", text: CONCERN_TEXT } as const;
 
@@ -66,7 +67,7 @@ function adjRec(
 function judgeIds(
   records: readonly StepRecord[],
   tasks: readonly TaskFile[],
-  flows?: Readonly<Record<string, FlowDefinition>>,
+  flows: Readonly<Record<string, FlowDefinition>> = shippedFlows(),
 ): string[] {
   return concernsToJudge(records, new Set(), tasks, flows).map((c) => c.id);
 }

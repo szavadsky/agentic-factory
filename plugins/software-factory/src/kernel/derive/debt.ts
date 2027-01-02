@@ -1,7 +1,12 @@
 /** Open, closed and plan-owned debt extraction. */
 
 import { deriveConcerns, isConcernDismissed } from "../concern-dispositions.js";
-import type { ConcernDisposition } from "../concern-disposition-types.js";
+import type { DerivedConcern } from "../concern-dispositions.js";
+import type {
+  ConcernDisposition,
+  ConcernHoldRef,
+} from "../concern-disposition-types.js";
+import { decisionText } from "../concern-state.js";
 import { quotes } from "../text-match.js";
 import type { ConcernId, StepRecord, TaskFile } from "../types.js";
 import type { DebtPartition, OpenDebt } from "./types.js";
@@ -72,6 +77,19 @@ function planOwnedDebtTexts(
   return owned;
 }
 
+/** The register entry for a debt concern: its first carrier, and any decision new evidence reopened. */
+function registerEntry(concern: DerivedConcern): OpenDebt {
+  return {
+    ...(concern.firstIngestId ? { id: concern.firstIngestId } : {}),
+    text: concern.firstText,
+    ...(concern.firstEvidence ? { evidence: concern.firstEvidence } : {}),
+    source: concern.firstSource,
+    iteration: concern.firstIteration,
+    seq: concern.firstSeq,
+    ...(concern.earlier ? { earlier: decisionText(concern.earlier) } : {}),
+  };
+}
+
 /**
  * Splits the register into open debt and the debt an open task owns. Debt is
  * a concern kind under the shared disposition derivation: a `debtClosed`
@@ -86,8 +104,9 @@ export function partitionDebts(
   records: readonly StepRecord[],
   plan?: string,
   tasks: readonly TaskFile[] = [],
+  holds: readonly ConcernHoldRef[] = [],
 ): DebtPartition {
-  const { concerns, dispositions } = deriveConcerns(records, { tasks });
+  const { concerns, dispositions } = deriveConcerns(records, { tasks, holds });
   const byId = debtTextsById(records, dispositions);
   const quoted = quotedClosedDebtTexts(records);
   const planOwned = plan ? planOwnedDebtTexts(plan, byId) : new Set<string>();
@@ -101,14 +120,7 @@ export function partitionDebts(
     const disposition = dispositions.get(concern.id);
     if (disposition?.kind === "addressed" || disposition?.kind === "dismissed")
       continue;
-    const debt: OpenDebt = {
-      ...(concern.firstIngestId ? { id: concern.firstIngestId } : {}),
-      text: concern.firstText,
-      ...(concern.firstEvidence ? { evidence: concern.firstEvidence } : {}),
-      source: concern.firstSource,
-      iteration: concern.firstIteration,
-      seq: concern.firstSeq,
-    };
+    const debt = registerEntry(concern);
     if (disposition?.kind === "task" && disposition.slug)
       owned.push({ debt, slug: disposition.slug });
     else open.push(debt);

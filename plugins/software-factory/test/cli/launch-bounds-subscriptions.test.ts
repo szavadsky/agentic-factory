@@ -1,5 +1,8 @@
 import { describe, expect, it } from "bun:test";
-import { launchBoundCause } from "../../src/kernel/launch-bounds.js";
+import {
+  iterationSubscriptionUse,
+  launchBoundCause,
+} from "../../src/kernel/launch-bounds.js";
 import type { AliasConfig, KernelRuntime } from "../../src/kernel/types.js";
 import { attempt } from "../helpers/usage.js";
 import { rec } from "../kernel/helpers.js";
@@ -100,5 +103,33 @@ describe("CLI launch subscription accounting", () => {
       records: live,
     });
     expect(tripped?.detail).toContain("limit 1 reached (used 1)");
+  });
+
+  it("counts one iteration's subscription calls with the launch ladder accounting", () => {
+    const records = [
+      rec(1, {
+        iteration: 1,
+        alias: "implementer",
+        attempts: [
+          attempt("shared", { kind: "done" }),
+          attempt("impl-a", { kind: "done" }),
+          attempt("shared", { kind: "done" }),
+        ],
+      }),
+      rec(2, {
+        iteration: 1,
+        alias: "implementer",
+        endedAt: undefined,
+        attempts: [attempt("shared", { kind: "done" })],
+      }),
+      rec(3, {
+        iteration: 2,
+        alias: "implementer",
+        attempts: [attempt("shared", { kind: "done" })],
+      }),
+    ];
+    expect(iterationSubscriptionUse(records, 1, repeated)).toBe(2);
+    expect(iterationSubscriptionUse(records, 2, repeated)).toBe(1);
+    expect(iterationSubscriptionUse(records, 3, repeated)).toBe(0);
   });
 });

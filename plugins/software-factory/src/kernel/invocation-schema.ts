@@ -191,7 +191,7 @@ function offeredFields(offer: OutcomeOffer) {
     changeSummary: extra.has("changeSummary"),
     cicdConcern:
       extra.has("cicdConcern") ||
-      (offer.taskKind === "development" && offer.prompt === "implementer"),
+      (offer.taskKind === "development" && offer.output === "implement"),
   };
 }
 

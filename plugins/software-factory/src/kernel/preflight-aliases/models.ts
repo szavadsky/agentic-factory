@@ -1,7 +1,12 @@
 /** Model, effort, auth and leg scanning: registry, effort, auth and quota. */
 
 import { isStartupFailure } from "../../harness/prerequisite.js";
-import type { AuthProbe, ModelProbe, ModelRef } from "../../harness/types.js";
+import type {
+  AuthProbe,
+  ModelProbe,
+  ModelRef,
+  ProbeAnswers,
+} from "../../harness/types.js";
 import type { AliasConfig } from "../types.js";
 import type {
   AliasContext,
@@ -11,11 +16,32 @@ import type {
   LegIssue,
 } from "./types.js";
 
+async function liveLeg(
+  ctx: AliasContext,
+  harness: string,
+  model: ModelRef,
+): Promise<ProbeAnswers | undefined> {
+  const found = ctx.harnesses.get(harness);
+  if (!found?.probeLeg) return undefined;
+  const key = `${harness}\u0000${model.id}`;
+  let pending = ctx.legProbeCache.get(key);
+  if (!pending) {
+    pending = found.probeLeg(model);
+    ctx.legProbeCache.set(key, pending);
+  }
+  return pending;
+}
+
 async function liveProbe(
   ctx: AliasContext,
   harness: string,
   model: ModelRef,
 ): Promise<ModelProbe | undefined> {
+  const leg = await liveLeg(ctx, harness, model);
+  if (leg) {
+    if (!leg.model.ok) throw new Error(leg.model.error);
+    return leg.model.value;
+  }
   const found = ctx.harnesses.get(harness);
   if (!found?.probe) return undefined;
   const key = `${harness}\u0000${model.id}`;
@@ -33,6 +59,11 @@ async function liveAuth(
   harness: string,
   model: ModelRef,
 ): Promise<AuthProbe | undefined> {
+  const leg = await liveLeg(ctx, harness, model);
+  if (leg) {
+    if (!leg.auth.ok) throw new Error(leg.auth.error);
+    return leg.auth.value;
+  }
   const found = ctx.harnesses.get(harness);
   if (!found?.auth) return undefined;
   const key = `${harness}\u0000${model.id}`;

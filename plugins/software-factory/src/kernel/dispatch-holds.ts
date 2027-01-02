@@ -7,7 +7,7 @@ import { makeCause } from "./cause.js";
 import { deriveConcerns } from "./concern-dispositions.js";
 import type { ActiveHolds } from "./dispatch-types.js";
 import { type Hold, readHolds } from "./mailbox.js";
-import { debtsToJudge } from "./pm/holds.js";
+import { debtsToJudge, standingMarks } from "./pm/holds.js";
 import { STALL_ROUTES_STEP, unmarkedConcerns } from "./pm.js";
 import { separateHoldConcern } from "./mailbox/steer.js";
 import type {
@@ -240,7 +240,12 @@ export async function stallStageNeeds(
     return { slugs, run };
   }
   const { holds } = await readHolds(runtime.store);
-  const judged = new Set(holds.map((hold) => hold.steer));
+  const judged = standingMarks(
+    records,
+    holds,
+    tasks,
+    runtime.configs.process.flows,
+  );
   const concerns = await unmarkedConcerns(runtime, records, tasks, judged);
   const debts = debtsToJudge(records, judged, tasks);
   if (concerns.length === 0 && debts.length === 0) {

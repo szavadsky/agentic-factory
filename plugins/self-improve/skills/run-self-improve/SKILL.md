@@ -61,13 +61,13 @@ The stage is an owner decision, read from the intent. Do not widen it.
 
 Before anything: no launch live (`pgrep -af "factory.ts run"` prints nothing) and `git -C "$V3" status --short` empty.
 
-1. Launch from the checkout's own factory code — dogfooding runs the live checkout (`bun run "$FACTORY/bin/factory.ts" run …`), not a promoted build. Pinning is for recovery only, rarely used: when the live code is broken and a known-good build is needed to recover, promote a commit (`bootstrap/promote.sh <rev>`) whose gate records every declared gate's verdicts in the pin's `gate.yaml` (a red build stays recorded, never linked as current; launching from a recorded-red pin warns and proceeds) and launch from `$PIN/bin/factory.ts`.
+1. Launch from the checkout's own factory code — dogfooding runs the live checkout (`bun run "$FACTORY/bin/factory.ts" run …`), not a promoted build. Pinning is for recovery only, rarely used: when the live code is broken and a known-good build is needed to recover, promote a commit (`bootstrap/promote.sh <rev>`) whose gate records typecheck and suite verdicts in the pin's `gate.yaml` (a red build stays recorded, never linked as current; `run` refuses a recorded-red pin) and launch from `$PIN/bin/factory.ts`.
 2. Launch one iteration in the background, no deadline. The result arrives on exit; never poll.
 3. On exit, triage the summary (§5) and land what merged: merge the goal branch into the integration branch, run the gates from a clean checkout, then merge into `main`.
 4. Journal the numbers and operator acts, drop steers recorded for the next launch, launch the next iteration.
 5. Report to the owner: merged, parked with cause, cost, and what is next.
 
-Exit codes: `0` done, `1` failure, `2` blocked, `3` normal bounded stop, `130`/`143` signal. A bounded launch stopping with `3` is continued by the same command; a promote stop first needs its build promoted.
+Exit codes: `0` done, `1` failure, `2` blocked, `3` normal bounded stop, `130`/`143` signal. A bounded launch stopping with `3` is continued by the same command; a promote stop (rc 3, reason promote) is continued by relaunching from current W, exercising the new W code; promoting W to main or pinning a build is a separate CI task, never a precondition.
 
 ```bash self-improve-example
 V3=$HOME/src/agentic-swarm
@@ -82,7 +82,7 @@ bun run "$FACTORY/bin/factory.ts" run --repo "$V3" --goal "$GOAL" \
 
 Dogfooding runs the goal's own branch `W` (`factory/<goal>`) as the live integration branch, one bounded iteration at a time. Keep it observable with the Bun scripts under `scripts/`; each takes machine paths from `FACTORY_*` environment variables and prints them with `--help`.
 
-- `dogfood-loop.ts` launches one iteration from the current `W` worktree against the target checkout, relaunching on exit 3 (`iteration-limit`) and stopping on architect `done`, a `STOP` file, or any unexpected exit. It refuses to relaunch while `STOP` is present and logs a graceful `STOP` drain. Because `W` is the goal integration checkout, each iteration starts from the commits the previous one produced. It prints `EXIT` on each launch exit, `DONE` on architect `done`, and `TROUBLE` on any unexpected exit.
+- `dogfood-loop.ts` launches one iteration from the current `W` worktree against the target checkout, relaunching on exit 3 (`iteration-limit` or promote barrier) and stopping on architect `done`, a `STOP` file, or any unexpected exit. It refuses to relaunch while `STOP` is present and logs a graceful `STOP` drain. Because `W` is the goal integration checkout, each iteration starts from the commits the previous one produced. It prints `EXIT` on each launch exit, `DONE` on architect `done`, and `TROUBLE` on any unexpected exit. A promote stop relaunches from current W; never push W to main as promotion.
 - `w-autopush.ts` pushes `W` to its remote whenever the local branch advances, printing `TROUBLE` when a push fails and `CLEAR` when a retry succeeds.
 - `main-sync-watch.ts` watches upstream `main`, printing `MAIN_ADVANCED` when commits are missing from `W`, `MAIN_INTEGRATED` once they are integrated, and `TROUBLE`/`CLEAR` on fetch failure/recovery. With `FACTORY_MAIN_SYNC_AUTO_TOPOLOGY=1`, topology-only merges (those whose resulting tree is identical to `W`) are auto-recorded by the script as `MAIN_INTEGRATED`; content merges still go through operator/subagent integration. When it reports commits missing from `W`, integrate them into `W` between launches: commit a clean merge directly to `W`; hand a conflict or non-trivial integration to a subagent. Push `W` afterwards.
 - `run-watch.ts` tails the newest run log.

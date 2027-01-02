@@ -103,17 +103,22 @@ export function forwardedPreviewLine(
   const reason = concern.reason
     ? truncateUtf8(concern.reason, PACK_FORWARDED_REASON_BYTES)
     : undefined;
+  const earlier = concern.earlier
+    ? truncateUtf8(concern.earlier, PACK_FORWARDED_REASON_BYTES)
+    : undefined;
   const truncated =
     text.truncated ||
     (evidence?.truncated ?? false) ||
     (reason?.truncated ?? false) ||
+    (earlier?.truncated ?? false) ||
     source.truncated;
   const evidencePart = evidence ? ` (${evidence.text})` : "";
   const decisionPart = reason ? ` · decision: ${reason.text}` : "";
+  const earlierPart = earlier ? ` · reopened after ${earlier.text}` : "";
   const pointer = truncated
     ? ` — ${forwardedExactEntryPointer(concern.id, dataPath)}`
     : "";
-  return `- [${concern.kind}]${repeats} \`${concern.id}\` ${text.text}${evidencePart}${holds}${decisionPart} — ${source.text}${pointer}`;
+  return `- [${concern.kind}]${repeats} \`${concern.id}\` ${text.text}${evidencePart}${holds}${decisionPart}${earlierPart} — ${source.text}${pointer}`;
 }
 
 interface ForwardedBoundsOptions {

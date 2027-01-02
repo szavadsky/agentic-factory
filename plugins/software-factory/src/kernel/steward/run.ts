@@ -251,7 +251,13 @@ async function parkUnresolvedConflicts(
   const parked = new Set<string>();
   for (const task of tasks) {
     const s = state.tasks[task.slug];
-    if (s?.status !== "ready" || s.phase !== "resolve") continue;
+    const conflict = runtime.configs.process.flows[task.flow]?.on?.conflict;
+    if (
+      s?.status !== "ready" ||
+      conflict === undefined ||
+      s.phase !== conflict.id
+    )
+      continue;
     const own = records.filter((r) => r.slug === task.slug);
     const merge = own
       .slice(revisionStart(task.revision, own))

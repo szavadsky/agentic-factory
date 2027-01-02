@@ -11,7 +11,7 @@ import {
   isConcernDismissed,
 } from "./concern-dispositions.js";
 import { reviewOutput } from "./output-kind.js";
-import { isStoppedTaskSettlerStep } from "./pending-signal.js";
+import { isSettlerRecord } from "./pending-signal.js";
 import { formatFixDispositions, formatReviewFindings } from "./record.js";
 import { bySeq } from "./record-time.js";
 import {
@@ -157,9 +157,7 @@ export function authorConcerns(
 ): string {
   const authorStepIds = new Set(
     flow.steps
-      .filter(
-        (s) => !s.review && s.adjudicate === undefined && s.id !== "resolve",
-      )
+      .filter((s) => !s.review && s.adjudicate === undefined)
       .map((s) => s.id),
   );
   const authorRecords = records
@@ -214,9 +212,7 @@ export function lastSettler(
   slug: string,
 ): StepRecord | undefined {
   return records
-    .filter(
-      (r) => r.slug === slug && isStoppedTaskSettlerStep(r.step) && r.outcome,
-    )
+    .filter((r) => r.slug === slug && isSettlerRecord(r) && r.outcome)
     .sort(bySeq)
     .at(-1);
 }

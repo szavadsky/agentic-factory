@@ -79,7 +79,6 @@ const FLOW_KINDS: ReadonlySet<AliasReferenceKind> = new Set([
   "flow-step-alternates",
   "flow-step-escalation",
   "flow-step-follow-up",
-  "flow-settler",
 ]);
 
 const SECONDARY_KINDS: ReadonlySet<AliasReferenceKind> = new Set([
@@ -99,6 +98,9 @@ function referenceActive(
     if (reference.boundaryStep === "tester") {
       return testerRuns(configs, slowFastMode);
     }
+    if (reference.boundaryStep === "report") {
+      return configs.run.reports?.agentEveryMinutes !== undefined;
+    }
     if (reference.boundaryStep === "packprep") {
       return packprepRuns(configs.process);
     }
@@ -113,7 +115,7 @@ function referenceActive(
 /**
  * The roles the effective config needs: resolved aliases of active boundary,
  * architecture, PM, task-flow and ingestion references, including flows named
- * by live task files and each active flow's stopped-task-settler alias.
+ * by live task files.
  * Alternates, escalations and follow-ups are active refs but secondary roles.
  */
 export function effectiveFlow(

@@ -48,7 +48,6 @@ function validateFlow(
           adjudicate: "all",
           iterateAuthor,
         },
-        { id: "resolve", prompt: "steward", alias: "steward" },
       ],
     },
   };
@@ -57,6 +56,12 @@ function validateFlow(
 function validateDefinition(iterateAuthor: boolean): FlowDefinition {
   return validateFlow(iterateAuthor)["implement-review"]!;
 }
+
+const validateProcessFlow = (): Record<string, unknown> => ({
+  "implement-review": {
+    steps: [{ id: "qa", enabled: false }, ...validateDefinition(true).steps],
+  },
+});
 
 describe("review findings validate: schemas", () => {
   it("rejects findings on implement and accepts them on review and adjudication", () => {
@@ -86,7 +91,9 @@ describe("review findings validate: dispatch", () => {
   it("never launches the adjudicator when neither review reports findings", async () => {
     let adjudications = 0;
     await runDispatchScenario({
-      repo: { process: { flows: validateFlow(true) } },
+      repo: {
+        process: { flows: validateProcessFlow() },
+      },
       tasks: [task("task", { scope: ["task.txt"] })],
       script: (harness) => {
         harness.script(
@@ -146,7 +153,9 @@ describe("review findings validate: dispatch", () => {
     let adjudications = 0;
     let adjudicatorPrompt = "";
     await runDispatchScenario({
-      repo: { process: { flows: validateFlow(true) } },
+      repo: {
+        process: { flows: validateProcessFlow() },
+      },
       tasks: [task("task", { scope: ["task.txt"] })],
       script: (harness) => {
         harness.script(

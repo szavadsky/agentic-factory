@@ -102,9 +102,10 @@ export async function settleGateAdjudications(
     if (opened.has(source)) continue;
     const parsedAdjudications = parseGateAdjudications(rec);
     if (parsedAdjudications.length === 0) continue;
+    const owner = bySlug.get(slug);
     const confirmed = confirmedAdjudications(
       runtime,
-      bySlug.get(slug),
+      owner,
       records,
       rec,
       parsedAdjudications,

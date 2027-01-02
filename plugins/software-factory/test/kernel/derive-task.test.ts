@@ -1,12 +1,13 @@
 import { describe, expect, it } from "bun:test";
-import { DEFAULT_FLOWS, reduceTask } from "../../src/kernel/derive-task.js";
+import { reduceTask } from "../../src/kernel/derive-task.js";
 import { advance, checks, implement, review } from "./derive-builders.js";
 import { cause, script, task } from "./helpers.js";
+import { shippedFlow } from "./shipped-flows.js";
 
 function continuationCarryPart1() {
   it("carries a no-change first turn past checks to QA when the branch holds work beyond the head", () => {
     const t = task("beta", { base: "alpha" });
-    const flow = DEFAULT_FLOWS["implement-review"]!;
+    const flow = shippedFlow("implement-review");
     const first = reduceTask(
       t,
       [
@@ -38,7 +39,7 @@ function continuationCarryPart2() {
       base: "alpha",
       flow: "just-implement",
     });
-    const flow = DEFAULT_FLOWS["just-implement"]!;
+    const flow = shippedFlow("just-implement");
     const first = reduceTask(
       t,
       [
@@ -67,7 +68,7 @@ function continuationCarryPart2() {
 function continuationCarryPart3() {
   it("raises the empty-diff signal when the kept work is already on the head", () => {
     const t = task("beta", { base: "alpha" });
-    const flow = DEFAULT_FLOWS["implement-review"]!;
+    const flow = shippedFlow("implement-review");
     const reduction = reduceTask(
       t,
       [
@@ -88,7 +89,7 @@ function continuationCarryPart3() {
 function continuationCarryPart4() {
   it("defers a reply-only fix turn in a later round to review instead of parking", () => {
     const t = task("beta", { base: "alpha" });
-    const flow = DEFAULT_FLOWS["implement-review"]!;
+    const flow = shippedFlow("implement-review");
     const reduction = reduceTask(
       t,
       [
@@ -120,7 +121,7 @@ function continuationCarryPart4() {
 function continuationCarryPart5() {
   it("defers a reply-only turn after a reused-worktree sync to review instead of parking", () => {
     const t = task("beta", { base: "alpha" });
-    const flow = DEFAULT_FLOWS["implement-review"]!;
+    const flow = shippedFlow("implement-review");
     const reduction = reduceTask(
       t,
       [
@@ -153,7 +154,7 @@ function continuationCarryPart5() {
 function continuationCarryPart6() {
   it("derives old base-advance records without headTree by re-asking once then raising empty-diff", () => {
     const t = task("beta", { base: "alpha" });
-    const flow = DEFAULT_FLOWS["implement-review"]!;
+    const flow = shippedFlow("implement-review");
     const firstRecords = [
       advance(1, "tree-kept"),
       implement(2, 1, { tree: "tree-kept", commit: "c1", base: "b0" }),
@@ -184,7 +185,7 @@ function continuationCarryPart6() {
 function continuationCarryPart7() {
   it("defers a reply-only fix after a later advance without resetting the first-turn carry", () => {
     const t = task("beta", { base: "alpha" });
-    const flow = DEFAULT_FLOWS["implement-review"]!;
+    const flow = shippedFlow("implement-review");
     const reduction = reduceTask(
       t,
       [
@@ -217,7 +218,7 @@ function continuationCarryPart7() {
 function revisionAdvanceCarryPart1() {
   it("takes the latest first-turn advance when an infra stop repeats the turn", () => {
     const t = task("beta", { revision: 1 });
-    const flow = DEFAULT_FLOWS["implement-review"]!;
+    const flow = shippedFlow("implement-review");
     const reduction = reduceTask(
       t,
       [
@@ -248,7 +249,7 @@ function revisionAdvanceCarryPart1() {
 function revisionAdvanceCarryPart2() {
   it("re-asks once then raises the empty-diff signal for a later empty turn after the first turn carried kept work", () => {
     const t = task("beta", { base: "alpha" });
-    const flow = DEFAULT_FLOWS["implement-review"]!;
+    const flow = shippedFlow("implement-review");
     const firstRecords = [
       advance(1, "tree-kept", "tree-head"),
       implement(2, 1, { tree: "tree-kept", commit: "c1", base: "b0" }),

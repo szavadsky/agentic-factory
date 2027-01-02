@@ -29,6 +29,7 @@ import {
 import {
   CICD_ARCHITECT_OWNER,
   CICD_REPAIR_TYPE,
+  repairTaskShape,
   type CicdRepairEvidence,
   type CicdRepairFailure,
   type CicdRepairIndex,
@@ -298,8 +299,7 @@ async function writeRepairTask(
       slug,
       title: `Repair or quarantine the CI/CD problem (${request.kind})`,
       type: CICD_REPAIR_TYPE,
-      kind: "development",
-      flow: "implement-review",
+      ...repairTaskShape(runtime.configs.process),
       deps: [],
       relatedIntentSlugs: [],
       revision: 0,

@@ -3,6 +3,7 @@
 import type { LogLevel } from "../../core/logger-types.js";
 import type { Harness } from "../../harness/types.js";
 import type { HarnessFactory } from "../../kernel/launch.js";
+import type { LaunchDashboardStarter } from "../../kernel/launch-types.js";
 import type { PriceSource } from "../../kernel/openrouter.js";
 import type { DrainController } from "../../kernel/signals.js";
 
@@ -100,6 +101,8 @@ export interface CliDeps {
   now?: () => number;
   /** Calling process id captured at CLI entry before module loading; `lease acquire` records it as owner. */
   callerPid?: number;
+  /** Dashboard starter for real launches; fake-harness launches skip the real server unless it is passed. */
+  startDashboard?: LaunchDashboardStarter;
 }
 
 /** One value-taking CLI option and how its value lands in ParsedArgs. */

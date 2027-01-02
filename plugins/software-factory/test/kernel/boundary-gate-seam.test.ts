@@ -3,7 +3,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { fakeTurnIdentity } from "../../src/harness/fake/index.js";
 import { runBoundary } from "../../src/kernel/boundary.js";
-import { DEFAULT_FLOWS } from "../../src/kernel/derive-task.js";
+import { shippedFlows } from "./shipped-flows.js";
 import { runFront } from "../../src/kernel/front.js";
 import { postSteer } from "../../src/kernel/mailbox.js";
 import { next } from "../../src/kernel/next.js";
@@ -51,7 +51,7 @@ function registerSeamTests(): void {
       expect(after.tasks.beta?.status).toBe("pending");
       const actions = next(
         after,
-        { ...fx.runtime.limits, flows: DEFAULT_FLOWS },
+        { ...fx.runtime.limits, flows: shippedFlows() },
         new Set(),
       );
       expect(actions).toContainEqual({
@@ -112,7 +112,7 @@ function registerSeamTests(): void {
       const after = await deriveState(fx.runtime);
       const actions = next(
         after,
-        { ...fx.runtime.limits, flows: DEFAULT_FLOWS },
+        { ...fx.runtime.limits, flows: shippedFlows() },
         new Set(),
       );
       expect(actions).toContainEqual({

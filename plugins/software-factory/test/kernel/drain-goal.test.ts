@@ -17,7 +17,7 @@ import { runBoundary } from "../../src/kernel/boundary.js";
 import { makeCause } from "../../src/kernel/cause.js";
 import { hierarchySchema } from "../../src/kernel/config/flow-schema.js";
 import { parseLayerTolerant } from "../../src/kernel/config/load.js";
-import { limitsSchema } from "../../src/kernel/config/run-schema.js";
+import { limitsSchema } from "../../src/kernel/config/limits-schema.js";
 import { runDispatch } from "../../src/kernel/dispatch.js";
 import { drainAllows } from "../../src/kernel/dispatch-admit.js";
 import type { DispatchState } from "../../src/kernel/dispatch-types.js";

@@ -4,7 +4,7 @@ import path from "node:path";
 import { removeFileSync } from "../../src/core/fs-retry.js";
 import { fakeTurnResult } from "../../src/harness/fake/index.js";
 import { derive } from "../../src/kernel/derive.js";
-import { DEFAULT_FLOWS } from "../../src/kernel/derive-task.js";
+import { shippedFlow } from "./shipped-flows.js";
 import type { StepRecord } from "../../src/kernel/types.js";
 import { unresolvedVerdictEdit } from "../../src/kernel/verdict-edit.js";
 import { qaRecord, review, settlerVerdict } from "./derive-builders.js";
@@ -243,8 +243,10 @@ describe("authoring edits are not verdict edits", () => {
         steps: [
           { id: "implement", prompt: "implementer", alias: "implementer" },
           { id: "review", prompt: "reviewer", alias: "reviewer", review: true },
-          { id: "resolve", prompt: "resolve", alias: "steward" },
         ],
+        on: {
+          conflict: { id: "resolve", prompt: "resolve", alias: "steward" },
+        },
       },
     } as any;
     const taskA = { ...task("a"), flow: "implement-review-resolve" };
@@ -294,7 +296,7 @@ describe("authoring edits are not verdict edits", () => {
 });
 
 describe("unresolvedVerdictEdit over records", () => {
-  const flowDef = DEFAULT_FLOWS["implement-review"]!;
+  const flowDef = shippedFlow("implement-review");
 
   it("reports a review delta, and clears on restoration or justification", () => {
     const records = [

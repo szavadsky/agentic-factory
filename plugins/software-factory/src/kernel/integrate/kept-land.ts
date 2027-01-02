@@ -3,7 +3,6 @@
 import { git } from "../../core/git/exec.js";
 import { errorMessage } from "../../core/text.js";
 import { makeCause } from "../cause.js";
-import { DEFAULT_FLOWS } from "../derive-task.js";
 import { reviewOutput } from "../output-kind.js";
 import { scriptMeta } from "../record.js";
 import { bySeq } from "../record-time.js";
@@ -120,10 +119,8 @@ async function qualifiesForKeptLand(
   verdictEdit: TaskState["verdictEdit"],
 ): Promise<boolean> {
   const flows = runtime.configs.process.flows;
-  const flow =
-    flows[task.flow] ??
-    DEFAULT_FLOWS[task.flow] ??
-    DEFAULT_FLOWS["implement-review"]!;
+  const flow = flows[task.flow];
+  if (!flow) return false;
   const ended = records.filter((r) => r.slug === task.slug && r.endedAt);
   // A verdict turn's unjudged delta never qualifies its branch for landing.
   if (verdictEdit) return false;

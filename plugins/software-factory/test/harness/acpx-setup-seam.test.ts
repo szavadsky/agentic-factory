@@ -4,7 +4,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { removeTreeSync } from "../../src/core/fs-retry.js";
 import { AcpxHarness } from "../../src/harness/acpx/harness.js";
-import { probeAcpxAuth } from "../../src/harness/acpx/probe.js";
+import { probeAcpxLeg } from "../../src/harness/acpx/probe.js";
 import type { AcpxRuntime } from "../../src/harness/acpx/turn/types.js";
 import type { TurnRequest } from "../../src/harness/types.js";
 import {
@@ -372,11 +372,11 @@ describe("acpx setup seam", () => {
     try {
       const fake = createSetupFake(dir, false);
       const runtime = runtimeFor(fake, dir);
-      const outcome = await probeAcpxAuth(runtime, runtime.acpx, {
+      const outcome = await probeAcpxLeg(runtime, runtime.acpx, {
         id: "fake-host/fake-model",
       });
 
-      expect(outcome).toEqual({ ok: true });
+      expect(outcome.auth).toEqual({ ok: true, value: { ok: true } });
       pids = await waitForPids(fake.pidFile);
       expect(pids).toHaveLength(2);
       expect(await waitDead(pids)).toEqual([]);

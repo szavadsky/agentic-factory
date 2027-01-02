@@ -11,8 +11,14 @@
 recordsGrant: [assess, digest]
 # the assessor prompt is read from the plugin, not copied
 promptsDir: plugins/self-improve/prompts
+# Local task-flow binding: the settler turn runs on its own stopped-task-settler
+# alias (the run layer binds it to free legs). `role` is named too, or the
+# shipped reviewer role would win over the alias. The rest ships in the package
+# default.
+steps:
+  stopped-task-settler:
+    { role: stopped-task-settler, alias: stopped-task-settler }
 architecture:
-  # a list replaces the default's whole list, so the default steps are restated
   flows:
     - when: [initial]
       steps:
@@ -28,8 +34,8 @@ architecture:
             role: deliveryreviewer,
             alias: pre-architect-review,
           }
-        - id: architect
-        - id: planreview
+        - { id: architect, schema: architect }
+        - { id: planreview, schema: plan-review }
         - id: pm
     - when: [concerns, iteration-done, steer, relaunch]
       steps:
@@ -50,56 +56,6 @@ architecture:
             role: deliveryreviewer,
             alias: pre-architect-review,
           }
-        - id: architect
-        - id: planreview
+        - { id: architect, schema: architect }
+        - { id: planreview, schema: plan-review }
         - id: pm
-
-# Local task-flow bindings: task reviews run on the reviewer alias and the
-# settler turn on its own stopped-task-settler alias (run layer binds it to free legs);
-# codereviewer stays separate for the architect flow's codereview step.
-flows:
-  implement-review:
-    steps:
-      - id: implement
-        prompt: implementer
-        role: implementer
-        alias: implementer
-        schema: implement
-        alternates: [implementer-b]
-        unfinishedPrompt: unfinished-turn
-      - id: qa
-        prompt: qa
-        role: tester
-        alias: qa
-        qa: true
-        changeRequests: 2
-        deliverable: verdict
-      - id: review
-        prompt: reviewer
-        role: reviewer
-        alias: reviewer
-        review: true
-        changeRequests: 2
-        deliverable: verdict
-      - id: resolve
-        prompt: resolve
-        role: steward
-        alias: steward
-    stopped-task-settler: { changeRequests: 2, alias: stopped-task-settler }
-  spike:
-    steps:
-      - id: implement
-        prompt: implementer
-        role: researcher
-        alias: researcher
-        schema: implement
-        alternates: [implementer, reviewer]
-        unfinishedPrompt: unfinished-turn
-      - id: review
-        prompt: reviewer
-        role: reviewer
-        alias: reviewer
-        review: true
-        changeRequests: 0
-        deliverable: verdict
-    stopped-task-settler: { changeRequests: 2, alias: stopped-task-settler }
