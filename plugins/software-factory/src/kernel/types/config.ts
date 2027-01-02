@@ -1,16 +1,20 @@
 /** Repository, run and fallback configuration shapes. */
 
 import type { FindingSeverity } from "../../core/checks/findings.js";
-import type { LeaseResourceMinimum } from "../../core/lease-store-types.js";
-import type { Finding } from "../findings-types.js";
 import type { Repo } from "../../core/git/repo.js";
+import type { LeaseResourceMinimum } from "../../core/lease-store-types.js";
 import type { SandboxCommand } from "../../core/os/index.js";
 import type { SemaphoreDeclaration } from "../../core/semaphores-types.js";
 import type { Harness } from "../../harness/types.js";
+import type { Finding } from "../findings-types.js";
+import type { InfraHandlingState } from "../infra-types.js";
 import type { PriceSource } from "../openrouter.js";
 import type { PromptLibrary } from "../prompts.js";
 import type { PoolReset } from "../quota-pools.js";
+import type { SessionPolicies } from "../session-types.js";
+import type { SessionStoreConfig } from "../sessions-types.js";
 import type { DrainController } from "../signals.js";
+import type { ExecutionReviewConfig } from "./execution-review.js";
 import type {
   ArchitectureConfig,
   BoundaryStep,
@@ -18,19 +22,16 @@ import type {
   HierarchyConfig,
   IngestionStepConfig,
   Limits,
-  PmConfig,
   PartialTimeouts,
+  PmConfig,
   TurnSpec,
 } from "./flow.js";
 import type { HarnessConfig } from "./harness.js";
 import type { StallDecision } from "./outcome.js";
-import type { ArtifactStore } from "./stores.js";
-import type { StoredCauseKind } from "./state.js";
-import type { TaskTypeDefinition, TaskTypeGroup } from "./tasks.js";
-import type { InfraHandlingState } from "../infra-types.js";
-import type { SessionStoreConfig } from "../sessions-types.js";
 import type { DashboardConfig, ReportsConfig } from "./services.js";
-import type { SessionPolicies } from "../session-types.js";
+import type { StoredCauseKind } from "./state.js";
+import type { ArtifactStore } from "./stores.js";
+import type { TaskTypeDefinition, TaskTypeGroup } from "./tasks.js";
 
 export type {
   InfraHandlingState,
@@ -178,25 +179,6 @@ export interface RepoConfig {
    * `{{shortAgenticDescriptionOfChanges}}`, `{{relatedIntentSlugs}}`, and `\n` escapes.
    */
   commitMessageTemplate?: string;
-}
-
-/**
- * The score of events since the tech lead's last look, and the threshold that
- * calls him. Each field but `at` is the weight of one such event.
- */
-export interface ExecutionReviewConfig {
-  /** Score at which the review is due; 0 switches the score off. */
-  at: number;
-  /** A task flow that merged or finished. */
-  ended: number;
-  /** A task flow that parked or ended without landing. */
-  parked: number;
-  /** An upscope or a concern passed to the tech lead. */
-  raised: number;
-  /** A milestone whose last open task ended. */
-  milestone: number;
-  /** A PM turn that derived tasks from a new plan. */
-  derived: number;
 }
 
 export interface ProcessConfig {

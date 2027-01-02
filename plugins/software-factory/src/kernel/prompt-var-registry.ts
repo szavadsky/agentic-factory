@@ -144,6 +144,8 @@ const SAMPLES_BY_LEVEL = {
     prior_concerns_summary: "dry-run prior_concerns_summary",
     prior_findings_path: "dry-run prior_findings_path",
     prior_findings_summary: "dry-run prior_findings_summary",
+    qa_report_path: "dry-run qa_report_path",
+    task_fit_path: "dry-run task_fit_path",
     task_path:
       "/home/slava/aiexp/agentic-swarm/.factory/artifacts/dry-run/tasks/dry-run.md",
     worktrees: "",

@@ -1,4 +1,5 @@
 {% include 'author/implementer/body' %}
+{% include 'turn/qa-tests' %}
 {% include 'turn/qa-acceptance' %}
 {% include 'turn/qa-output' %}
 {% include 'turn/qa' %}
