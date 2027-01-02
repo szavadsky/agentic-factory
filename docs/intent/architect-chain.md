@@ -24,14 +24,20 @@
     ## Decisions
     - choices that still bind, one line each with the reason
 
+    ## Execution
+    - the road from today to the target: what comes first and why, what runs in parallel, foundations that several milestones share, where results are integrated and reviewed; a small diagram where it says more than a list
+    - priorities: what the goal stands or falls with, what can wait, what to give up first
+    - deferred: tasks the goal can do without for now, each with its reason
+
     ## Milestones (most important first)
     ### <name>: <title>
-    - goal slugs it serves
+    - serves: goal slugs; for a foundation, an analysis or a clean-up, what it enables and for which slugs
     - done: deliverables and what a user can demonstrate
     - direction, design topics it builds on, known issues, solution space
+    - outline: the pieces of work (see ExecutionOutline)
     - limits, each with its reason
     - after: what has to land first
-    - tasks: only those he wants to split, emphasize or mark complex, spikes included
+    - tasks: only those whose cut matters to him or that he marks complex, spikes included
 
     ## Subarchitects (saga, see SubarchitectIntentFromPlan)
     Where independent areas need focused ownership:
@@ -51,9 +57,13 @@
     ```
 - [[DirectionNotSpecification]] The plan gives tasks and subarchitects technical direction and leaves them room as competent implementers. A design topic says what a part has to provide, who uses it, and the known pitfalls and edge cases — functional requirements, not a definition: "web and jobs look up a session by token; jobs ask for hundreds at once, so support many, or pages", not a signature. Define a shared contract precisely where needed. A class or implementation sketch for a risky or non-trivial choice illustrates an option, not an instruction to copy it (see ArchitectRole).
     - The implementer builds on it and may deviate where he finds something better. Where others build on the same topic, he records a concern with the reason and the new shape, and the PM passes it on to them (see ConcernsFunnel).
+- [[ExecutionOutline]] The plan outlines the execution; it does not specify it. Most of what a consult costs is reading, so thinking the execution through adds little; what it must not do is close the solution space.
+    - For each milestone the architect outlines the pieces of work: what each achieves and why, what it builds on and who builds on it, order and priority. Where the way is not obvious he adds guidance: the hard part, the options and their price, the traps, what would settle a doubt.
+    - The measure: a competent engineer can start on a piece without asking why, for whom and where it bites, and still chooses the solution. Steps, lists of files or tests, and code are not part of it. E.g. "one reader for both outcome formats, so that resume and status stop disagreeing; the dashboard comes next; old records lack the version field", not "add `readOutcome()` to `store.ts` and call it from A, B and C".
+    - The cut is a proposal: the PM makes tasks of it, the tech lead splits, merges, reorders or retypes them as the execution shows (see ExecutionReview).
 - [[PMIsArchitectIntentExecutor]] The PM extracts from the plan, with no re-interpretation, tasks, dependencies and subarchitects (and which subarchitects are active in the current iteration), and what the architect decided about the concerns that reached him (see ConcernsFunnel). In a saga the PM of the top plan therefore runs before the subarchitects (see SagaArchitectPlanning).
-    - Where a milestone has only a direction, the PM splits it into tasks and words them. Goal, limits, order and design text go over unchanged; design topics are handed over whole, word for word (see PlanToTaskReconciliation).
-    - The PM's reading is reasonable, not technical. It settles formal matters itself — a milestone called by another name, a task without a done-when. The architect is not involved in formal matters: his job is technical tradeoffs, design and execution strategy. A technical uncertainty becomes a concern, and the plan checker, the PM's technical counterpart, resolves it with technical judgement within the scope of the plan (see ConcernsFunnel).
+    - The PM makes the pieces of the outline tasks and words them; where a milestone has only a direction, it splits it. Goal, limits, order and design text go over unchanged; design topics are handed over whole, word for word (see PlanToTaskReconciliation).
+    - The PM's reading is reasonable, not technical. It settles formal matters itself — a milestone called by another name, a task without a done-when. The architect is not involved in formal matters: his job is technical tradeoffs, design and execution strategy. What is technically open stays open in the task: the implementer is competent to interpret it, and the tech lead, the PM's technical counterpart, alters the task where the execution shows the need (see ExecutionReview).
     - Key pitfall to avoid: the PM inventing technical constraints and decisions the architect never intended. It passes a reasonable portion of the plan to the task flow and lets that technically competent chain do the work.
 - [[SubarchitectIntentFromPlan]] A subarchitect gets his intent from the plan:
     - The architect names the goal slugs the epic takes over and writes only what is new: a slug with its text where the goal has none (e.g. a foundation layer), and what is not in the epic. The PM lists the subarchitects; the kernel copies the text of the named slugs word for word and builds the epic's intent file, in the same format as the goal's intent. The epic's plan is checked against it for slugs the same way.
@@ -69,7 +79,7 @@
 
 ## Architect flow ownership
 
-- [[NotwithstandingModelCostOptimization]] The responsibilities below are allocated to one or more architect-grade models in the flow. Context preparation, fact discovery, etc. run on lower-grade models; reasoning and judgement on these responsibilities are always left to the architect-grade model. Task-tier deciders — the plan checker's technical decisions, the PM's park calls, reviewers, a task-tier second opinion (see ContextAndFocus) — act within the architect's direction; only the responsibilities below are reserved for architect grade.
+- [[NotwithstandingModelCostOptimization]] The responsibilities below are allocated to one or more architect-grade models in the flow. Context preparation, fact discovery, etc. run on lower-grade models; reasoning and judgement on these responsibilities are always left to the architect-grade model. Task-tier deciders — the tech lead's technical decisions, the PM's park calls, reviewers, a task-tier second opinion (see ContextAndFocus) — act within the architect's direction; only the responsibilities below are reserved for architect grade.
 - [[ArchitecturalResponsibilitiesPrompt]] The requirements below are traced to the prompts and output shapes of the architect flow's agents.
 - [[ArchitectureRoleAllocation]] Who does what in the architecture group of the shipped config. The architect's prompt always carries every duty below, except the second opinion. Where a separate agent has taken one, the only difference is a line pointing to its report: "Already considered by a peer model in {file}. Build on it; check for yourself what looks wrong, and overrule it where you disagree." Switching the agent on or off is the whole configuration.
     - Architect, always: tradeoff analysis, demarcation, interface direction, decomposition, the plan and the closing report.
@@ -81,16 +91,18 @@
     - The reviewers report findings; the architect judges them and decides. The architect or responsible subarchitect reviews any aspect not covered, including when no reviewer runs.
     - All of them can look up the concerns raised so far and how they were decided, dismissed ones included (see ConcernHistory).
     - All of this is how our flow is structured, not the kernel: none of these agents, steps or their order appears in the kernel or in its tests (see AgentGroups).
+    - A brief consult (see ExecutionReview) carries none of these duties; he looks only as far as the questions need.
 
 ### All projects
 
 - [[ArchDesign]] Decides what the delivery looks like (e.g. software layers, stack, report structure) within the scope of the intent and the project's constraints. Documents tradeoffs in the plan, and highlights tradeoffs, options and rationale to the operator in the plan and in the closing report.
     - Design the product and the work separately. Show how the parts combine, then group demonstrable deliverables into milestones and, where useful, independent epics. Distinguish choices made now from those that need research, a design spike, a PoC or another iteration.
-- [[ArchPlanDeliveryAndMaintenance]] Produces and maintains the plan. He need not define exact tasks: he writes task bullets where he wants to split or emphasize work, and the PM writes the rest (see PMIsArchitectIntentExecutor).
+- [[ArchPlanDeliveryAndMaintenance]] Produces and maintains the plan. He need not define exact tasks: he outlines the work (see ExecutionOutline), writes a task bullet only where its cut matters to him, and the PM writes the tasks (see PMIsArchitectIntentExecutor).
     - The plan says only what holds now. A closed milestone leaves it and its slugs move to State; there are no sections per iteration; history stays in the records and the iteration summaries.
 - [[ArchTraceableDelivery]] Every non-`ctxOnly` goal slug is mentioned in the plan, in prose, and the section it stands in is its status. There is no separate delivery-status file or table.
     - State: done, or done with caveats — with key user-inspectable artifacts (front-facing interfaces, config files, test-case links with explanation) — or to redo, and then planned in a milestone as well.
     - Milestones and Subarchitects: planned. Slugs and plan items are many-to-many: foundational layers and platform code trace many requirements.
+    - The trace may lead through something else: a foundation, an analysis or a clean-up names what it enables and for which slugs ("session store: Login and Audit both need it"). Work that cannot name that is scope creep.
     - Open questions: TBD, pending scope or uncertainty (spikes, foundational layers, the owner).
     - A partly delivered slug stands in more than one section.
     - In a saga the top plan names the slugs an epic took over and summarizes; their status is kept in the epic's plan.

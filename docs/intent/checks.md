@@ -12,6 +12,12 @@
 - [[ArchTest]] Tests: meaningful testing of observable behavior and of non-trivial internal behavior.
 - [[RealInteractionTests]] Tests exercise real system interactions: processes, the file system, version control, local network, databases, and the tools the project drives. A fake stands in only for what a test cannot run or what costs money per call (e.g. model calls, paid services). End-to-end tests cover each main user flow on the real system.
 
+- [[TestsEarnTheirPlace]] A test stays only while it earns its place: it protects behavior or a contract somebody relies on, fails for a plausible defect, and survives a change of the implementation.
+    - A new case first extends the test that covers the area. Near-duplicates are merged; cases that can only fail because the implementation, a mock or incidental wording changed are removed.
+    - It gives the same answer on a busy machine, in any order and beside other tests (see TimeoutDetectsHang).
+    - The suite is judged by the defects it would catch, not by its size. The same protection in fewer lines is progress.
+    - In the task flow this is QA's to uphold (see DefaultTaskFlow).
+
 - [[CiAntiDuplicateAndDeadPromptCheck]] Part of repo CI/CD runs a simple anti-duplicate check (find a reusable TypeScript lib/utility) to prevent duplicates. Deterministic checks prove no fragment, prompt or include is dead: the include graph is identified and unused includes purged, every top-level template lists its valid variables and defaults, and an include variable is valid only if defined in at least one top-level inclusion chain (intersection and superset reported). Prefer existing tools.
 
 - [[TreeKeyedGateCache]] A tree is judged once: a gate result is keyed by the tree it ran on, and the result and log go to the agents that follow.
