@@ -11,8 +11,12 @@ import { deriveConcerns } from "../../src/kernel/concern-dispositions.js";
 import { derive } from "../../src/kernel/derive.js";
 import { runDispatch } from "../../src/kernel/dispatch.js";
 import { followUpReviewVerdicts } from "../../src/kernel/follow-up-review.js";
+import { planChecksSinceConsult } from "../../src/kernel/plan-check.js";
 import { spikeReportPath } from "../../src/kernel/spike-report-ref.js";
-import { PLAN_CHECK_STEP } from "../../src/kernel/steps.js";
+import {
+  PLAN_CHECK_ROUTES_STEP,
+  PLAN_CHECK_STEP,
+} from "../../src/kernel/steps.js";
 import {
   addFollowUp,
   FOLLOW_UP_ALIASES as ALIASES,
@@ -400,6 +404,90 @@ describe("follow-ups judged in dispatch: drop, omission, and restart", () => {
       expect(res).toMatchObject({ reason: "boundary" });
       expect(checkerCalls).toBe(0);
       expect(ranSlugs).toContain("survivor");
+    } finally {
+      cleanupFlowRepo(repo);
+    }
+  });
+});
+
+describe("follow-ups judged in dispatch: follow-up-review followUps rejection", () => {
+  it("rejects followUps from a follow-up-review turn and keeps the reviewed verdict after repair", async () => {
+    const { repo, goal } = setupFlowRepo({ aliases: ALIASES });
+    const harness = new FakeHarness({ id: "fake" });
+    const runtime = await makeRuntime(repo, goal, { fake: harness });
+    try {
+      await runtime.store.plans.write(
+        { kind: "goal" },
+        "# Plan\n\n## m1 — Milestone one\n\n- alpha — base task\n",
+      );
+      const riskId = await seedConcern(runtime, "seed", "risk", "real bug");
+      await addFollowUp(runtime, "waiting", riskId);
+
+      let checkerCalls = 0;
+      for (let i = 0; i < 4; i++) {
+        harness.script(
+          (req, ctx) => {
+            checkerCalls += 1;
+            ctx.writeOutcome(
+              outcome({
+                planCheck: {
+                  verdict: "progress",
+                  evidence: [],
+                  followUps:
+                    checkerCalls === 1
+                      ? [
+                          {
+                            kind: "new",
+                            slug: "extra-gap",
+                            milestone: "m1",
+                            reason: "stays broken",
+                          },
+                        ]
+                      : [],
+                  concerns: [],
+                  followUpReviews: [
+                    { slug: "waiting", action: "keep", reason: "real defect" },
+                  ],
+                },
+              }),
+            );
+            return fakeTurnResult(req);
+          },
+          { when: whenTurn({ step: PLAN_CHECK_STEP }) },
+        );
+      }
+
+      const ranSlugs: string[] = [];
+      harness.script(
+        (req, ctx) => {
+          const id = fakeTurnIdentity(req);
+          if (id.slug) ranSlugs.push(id.slug);
+          return writeFileTurn(`${id.slug}.txt`, `done ${id.slug}`)(req, ctx);
+        },
+        { when: whenTurn({ step: "implement" }), fallback: true },
+      );
+
+      const res = await runDispatch(runtime, { iteration: 1 });
+      expect(res).toMatchObject({ reason: "boundary" });
+      expect(checkerCalls).toBeGreaterThanOrEqual(2);
+      expect(ranSlugs).toContain("waiting");
+      expect(ranSlugs).not.toContain("extra-gap");
+
+      const tasks = await runtime.store.listTasks();
+      expect(tasks.map((t) => t.slug)).not.toContain("extra-gap");
+      const records = await runtime.store.listRecords();
+      expect(followUpReviewVerdicts(records).get("waiting")?.action).toBe(
+        "keep",
+      );
+      expect(planChecksSinceConsult(records)).toEqual([]);
+      expect(records.some((r) => r.step === PLAN_CHECK_ROUTES_STEP)).toBe(
+        false,
+      );
+      expect(records.some((r) => r.step === "architect")).toBe(false);
+      const lastCheck = records
+        .filter((r) => r.step === PLAN_CHECK_STEP)
+        .at(-1);
+      expect(lastCheck?.outcome?.planCheck?.followUps).toEqual([]);
     } finally {
       cleanupFlowRepo(repo);
     }

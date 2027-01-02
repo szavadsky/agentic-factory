@@ -85,4 +85,38 @@ describe("planCheckFindings holds", () => {
       ]);
     }),
   );
+  it(
+    "rejects followUps on a follow-up-review record",
+    withTmp(async (root) => {
+      const goalDir = goal(root);
+      writeFile(
+        root,
+        `goal/records/${CURRENT}/started.yaml`,
+        "seq: 2\niteration: 1\nslug: alpha\nstep: plancheck\nround: 1\nplanCheckOrigin: follow-up-review\nfollowUpReviewSlugs: [f-a]\n",
+      );
+      const abs = `${goalDir}/records/${CURRENT}/outcome.yaml`;
+      const withFollowUp: Outcome = {
+        ...OUTCOME,
+        planCheck: {
+          verdict: "progress",
+          evidence: [],
+          followUps: [
+            {
+              kind: "new",
+              slug: "extra-gap",
+              milestone: "m1",
+              reason: "stays broken",
+            },
+          ],
+          concerns: [],
+          followUpReviews: [{ slug: "f-a", action: "keep", reason: "defect" }],
+        },
+      };
+      expect(
+        await planCheckFindings(abs, withFollowUp, processConfig()),
+      ).toEqual([
+        'follow-up review reports follow-up "extra-gap"; follow-up reviews report no followUps',
+      ]);
+    }),
+  );
 });
