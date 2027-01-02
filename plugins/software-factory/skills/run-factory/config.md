@@ -923,7 +923,8 @@ with a warning, dead legs behind a live one warn, unused aliases and dead
 alternates or escalations warn, uncertain probe errors and timeouts warn,
 missing optional tools warn, and a step switched off by config needs nothing. A gate minimum that is only currently unavailable, a `sessions.dir`/`records.dir` root finding, same-repo artifacts with a multi-repo backend, an unconfigured task type and an unused legacy flow's roles warn too. A missing
 required alias or unresolved role in an active flow blocks, while an inactive
-flow's warns.
+flow's or an optional step escalation alias's warns (the step falls back to
+its alternate or own alias).
 Effort and model alias checks feed the leg verdicts: `effort` must be a level
 the harness probe reports for that model (a model that reports no effort
 negotiates none, so a configured level makes that leg unusable while an absent
@@ -952,7 +953,8 @@ file and key:
   reviewers and steps, PM and task-flow steps, non-built-in ingestion
   steps, trouble-target steps, alternates, escalations and different-model
   follow-ups) that the run layer does not define; a missing
-  active reference blocks, an inactive flow's warns; a role with neither a
+  active reference blocks, an inactive flow's or a missing step escalation
+  alias warns; a role with neither a
   run entry nor a declared default fails;
 - every task type that names a flow or a kernel outcome schema the process
   layer does not define, and every follow-up declared on the trivial flow,

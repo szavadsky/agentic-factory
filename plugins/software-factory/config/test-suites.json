@@ -743,6 +743,7 @@
         "test/kernel/spike-report-check.test.ts",
         "test/kernel/spike-report-owner.test.ts",
         "test/kernel/task-catalogue-analysis.test.ts",
+        "test/kernel/task-catalogue-complex.test.ts",
         "test/kernel/task-catalogue.test.ts",
         "test/kernel/task-deps.test.ts",
         "test/kernel/task-design-pm.test.ts",

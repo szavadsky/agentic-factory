@@ -183,7 +183,7 @@ export function requiredAliases(
   return refs;
 }
 
-/** Aliases the process config names but the run config lacks; only active references block. */
+/** Aliases the process config names but the run config lacks; only active non-escalation references block. */
 export function requiredAliasFindings(
   process: ProcessConfig,
   aliases: Record<string, AliasConfig>,
@@ -193,7 +193,9 @@ export function requiredAliasFindings(
   const missing = new Map<string, { ref: string; active: boolean }>();
   for (const reference of aliasReferences(process, aliases)) {
     if (reference.alias === undefined || aliases[reference.alias]) continue;
-    const active = activeRefs.has(reference.ref);
+    const active =
+      reference.kind !== "flow-step-escalation" &&
+      activeRefs.has(reference.ref);
     const existing = missing.get(reference.alias);
     if (!existing) {
       missing.set(reference.alias, { ref: reference.ref, active });
