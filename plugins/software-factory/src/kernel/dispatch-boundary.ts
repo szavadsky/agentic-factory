@@ -2,11 +2,7 @@
  * Wave-end result shaping: the promote stop, the drained and held-boundary
  * results, and the refreshed boundary view those results read.
  */
-import {
-  activeEpics,
-  pendingCall,
-  pendingCallCause,
-} from "./architect-call.js";
+import { pendingCall, pendingCallCause } from "./architect-call.js";
 import { formatCause, makeCause } from "./cause.js";
 import { unresolvedConcernIds } from "./concern-unresolved.js";
 import { openConcernIds } from "./context-pack/misc.js";
@@ -170,7 +166,7 @@ export function waveBoundaryResult(
   turns: number,
 ): DispatchResult {
   if (state.drain !== undefined) return drainedResult(state, turns);
-  const call = pendingCall(end.records, activeEpics(end.snapshot));
+  const call = pendingCall(end.records);
   return holdBoundaryResult(
     state,
     end.hold,

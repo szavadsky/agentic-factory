@@ -3,7 +3,7 @@ import type { SessionRef } from "../harness/types.js";
 import type { StepCheck } from "./acceptance/types.js";
 import { agentSession, compactForReuse } from "./agent-session.js";
 import { runAgentTurn } from "./agent.js";
-import { consultPromptVars } from "./architect-call.js";
+import { ARCHITECT_BRIEF_PROMPT, consultAsk } from "./architect-call.js";
 import { architectureReason } from "./architect-reason.js";
 import {
   ownerCanReuse,
@@ -34,6 +34,7 @@ async function architectTurn(
   turn: string,
   priorSessionDropped = false,
 ) {
+  const reason = architectureReason(context);
   return runBoundaryTurn(
     context.runtime,
     { iteration: context.iteration, step: "architect" },
@@ -41,19 +42,17 @@ async function architectTurn(
       runAgentTurn(context.runtime, {
         // Resolved per attempt: a quota death exhausts the alias; a resumed
         // session still keeps the harness that owns it.
-        target: boundaryTarget(
-          context.runtime,
-          "architect",
-          undefined,
-          session,
-        ),
+        target: {
+          ...boundaryTarget(context.runtime, "architect", undefined, session),
+          ...(reason === "consult" ? { prompt: ARCHITECT_BRIEF_PROMPT } : {}),
+        },
         cwd: context.runtime.paths.goalCheckout,
         meta: {
           iteration: context.iteration,
           step: "architect",
           round: 1,
           architect: MAIN_ARCHITECT,
-          launchReason: architectureReason(context),
+          launchReason: reason,
           shownConcerns: [...(context.packShownConcerns ?? [])],
         },
         vars: {
@@ -80,12 +79,11 @@ async function architectTurn(
             context.tasks.length,
             context.runtime.configs.process.sagaTaskCount,
           ),
-          ...consultPromptVars({
-            records: context.records,
-            tasks: context.tasks,
-            state: context.state,
-            reason: architectureReason(context),
-          }),
+          consult_ask: consultAsk(
+            context.records,
+            context.tasks,
+            context.state,
+          ),
         },
         expectation: KERNEL_TURN_STEPS.architect,
         outcomeSchema: architectureTurnOutcomeSchema(

@@ -12,7 +12,6 @@ import { formatPlanDiff, type PlanDocument } from "../plan-file.js";
 import { defineLazyPromptVar, type PromptLibrary } from "../prompts.js";
 import { materialHash } from "../task-material.js";
 import type { KernelRuntime, State, TaskFile } from "../types.js";
-import { FOLD_VALIDITY_ASK } from "./concern-fold.js";
 import type {
   PmTaskBaseline,
   PmTaskBaselineRow,
@@ -228,7 +227,6 @@ export function pmTurnVars(
     stalls: input.stalls,
     plan_checks: input.planChecks,
     concerns: input.concerns,
-    fold_validity_ask: FOLD_VALIDITY_ASK,
     pm_edit_rules: pmRulesPrompt(input.mode),
   };
   defineLazyPromptVar(vars, "existing_tasks", () =>

@@ -67,7 +67,7 @@
 - [[TaskInContext]] A task says why it exists and how it fits, so that a competent implementer can choose the solution that serves the whole: what the user or the next task gets from it, what it builds on, who builds on it, what runs beside it.
     - It names its sources, the relevant lines of the plan and the concerns it came out of, and adds a sentence or two where they do not say why. The kernel puts their text into the task when it is created, so a later edit of the plan neither breaks nor silently changes it.
     - What the task graph knows (what it builds on, who waits for it, what runs beside it) is added afresh for each turn. QA and the reviewer get the same.
-    - It is a few lines, not the plan: a task agent stays focused on its task.
+    - It is a prompt (see PromptForModern): a few lines, no steps, no history, not the plan. A task agent stays focused on its task.
 - [[SpikeVsDevTaskContract]] Task types, their agents and prompts come from config, never from the kernel; the kernel knows only spike (no code change expected) vs development. Examples:
     - spike: fact-finding — figure something out (universal, or split into library / codebase / web research / computer-use test / specialized review); PoC;
     - development: normal dev; documentation only; dev with computer use (a separate task type, e.g. for a dashboard: a user tester in the flow tests the integration).

@@ -10,7 +10,7 @@ Rewording an open task's bullet amends its file in place (`revision` bumped by t
 
 Use the configured type that fits the deliverable and the tier the plan names. Put a whole-milestone review outside that milestone with a dependency on it.
 
-- Sources — `design` names the outline piece and every design topic it builds on, whole; the kernel puts their text into the file.
+- Sources — `design` names the outline piece and every design topic it builds on, whole.
 - Order — what has to land first goes into `deps`, on tasks or whole milestones; respect `after:`. A preference goes into `order`. Neither list position nor priority makes a dependency.
 - Waiting — a `deferred: <slug> — reason` line of the plan sets `deferred:` in that task. Take `deferred:` out when the plan or the owner brings the task back, and `onHold:` when the plan has answered its question.
 

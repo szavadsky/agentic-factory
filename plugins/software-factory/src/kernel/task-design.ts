@@ -157,7 +157,7 @@ export function resolveDesign(
 type CarryDesignResult =
   { ok: true; text: string } | { ok: false; reason: string };
 
-/** Any fold-shaped heading, canonical or not. */
+/** A heading that reads like a concern section but names no id: it may be plan text. */
 const LOOSE_FOLD_HEADING = /^##\s+(?:Concern|Debt|Debts)\b/;
 
 /** Headless fold marker (`Folded <id>: …`) with no folded-section heading. */
@@ -264,11 +264,8 @@ export function carryDesign(
       ok: false,
       reason:
         `task body has an ambiguous boundary after the design heading ` +
-        `("${DESIGN_HEADING}"): a fold-shaped heading or a validity-ask-bearing headless append (Folded <id>: …) is not separated by a canonical PM fold heading, so plan text cannot be separated from PM sections; ` +
-        `refused untouched — the PM must move PM sections above the design ` +
-        `heading, or head folded sections ` +
-        `\`## Concern <id> (folded by the PM; …)\` / ` +
-        `\`## Debt <id> (folded by the PM; …)\``,
+        `("${DESIGN_HEADING}"): a fold-shaped heading or a validity-ask-bearing headless append (Folded <id>: …) has no concern heading with an id before it, so plan text cannot be separated from it; ` +
+        `refused untouched — move such sections above the design heading, or head them \`## Concern <id>\``,
     };
   }
   const designBlock =

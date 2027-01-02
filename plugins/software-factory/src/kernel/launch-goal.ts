@@ -24,11 +24,7 @@ import {
   waitForInfraRetry,
 } from "./launch-bounds.js";
 import { safeSummary } from "./launch-facts.js";
-import {
-  activeEpics,
-  pendingCall,
-  pendingCallCause,
-} from "./architect-call.js";
+import { pendingCall, pendingCallCause } from "./architect-call.js";
 import { prepareIteration, runIteration } from "./launch-phases.js";
 import { hasOwnerOnlyFault } from "./owner-only-faults.js";
 import { steersWaiting } from "./launch-resume.js";
@@ -188,7 +184,7 @@ async function launchResult(
   const stop = launchStop(run, state);
   const call =
     stop === "iteration-limit" && run.stopCause === undefined
-      ? pendingCall(records, activeEpics(state))
+      ? pendingCall(records)
       : undefined;
   return {
     goal: opts.goal,

@@ -1,1 +1,1 @@
-the goal intent's `[[Slug]]`s this task serves, without brackets, copied from the plan's `serves` or `reqs`, for a foundation the slugs it enables; never add a slug the plan does not name — a non-deliverable `[[Slug]]` of the goal intent is rejected
+the goal intent's `[[Slug]]`s this task serves, without brackets, as the plan's `serves` or `reqs` names them, for a foundation those it enables; a non-deliverable `[[Slug]]` is rejected

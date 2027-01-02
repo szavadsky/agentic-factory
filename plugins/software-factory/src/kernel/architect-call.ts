@@ -1,31 +1,29 @@
 /**
  * The tech lead's call for the architect: derived from his accepted review
  * records and the architect turns that answered them, so a restart gives the
- * same call. The call survives until an accepted architect turn ends after it.
+ * same call. It stands until an accepted architect turn ends after it.
  */
-import { makeCause } from "./cause.js";
-import type {
-  ArchitectReason,
-  Cause,
-  ExecutionReview,
-  State,
-  StepRecord,
-  TaskFile,
-} from "./types.js";
 
-interface PendingCall {
-  mode: "brief" | "full";
+import type { ConsultContext } from "./boundary-types.js";
+import { makeCause } from "./cause.js";
+import type { Cause, State, StepRecord, TaskFile } from "./types.js";
+
+/** The architect's prompt for a brief consult. */
+export const ARCHITECT_BRIEF_PROMPT = "architect-brief";
+
+export interface PendingCall {
+  /** What he asked for; `isBriefCall` says what he gets. */
+  consult: "brief" | "full";
   ask: string;
 }
 
-function acceptedReview(record: StepRecord): ExecutionReview | undefined {
-  if (
-    record.endedAt === undefined ||
-    record.planCheckOrigin !== "execution-review" ||
-    record.outcome?.status !== "done"
-  )
-    return undefined;
-  return record.outcome.executionReview;
+function acceptedReview(record: StepRecord): boolean {
+  return (
+    record.endedAt !== undefined &&
+    record.planCheckOrigin === "execution-review" &&
+    record.outcome?.status === "done" &&
+    record.outcome.executionReview !== undefined
+  );
 }
 
 function acceptedArchitectTurn(record: StepRecord): boolean {
@@ -36,85 +34,66 @@ function acceptedArchitectTurn(record: StepRecord): boolean {
   );
 }
 
-/** Whether any epic the derived state knows still owes work. */
-export function activeEpics(state: Pick<State, "epics">): boolean {
-  return Object.values(state.epics).some((epic) => !epic.done);
-}
-
 /**
- * The last accepted execution review after the last accepted architect turn
- * decides alone: `none` means no call. Brief unless the tech lead asked for
- * a full consult, a brief consult already ran since the last full one, or
- * epics are active.
+ * What the newest accepted review since the last accepted architect turn asks
+ * of the architect. That review decides alone: its `none` takes an earlier
+ * call back.
  */
 export function pendingCall(
   records: readonly StepRecord[],
-  activeEpics: boolean,
 ): PendingCall | undefined {
-  const lastArchitect = records.findLast(acceptedArchitectTurn);
+  const answered = records.findLast(acceptedArchitectTurn)?.seq ?? -1;
   const review = records.findLast(
-    (record) =>
-      acceptedReview(record) !== undefined &&
-      (lastArchitect === undefined || record.seq > lastArchitect.seq),
-  );
-  const executionReview = review?.outcome?.executionReview;
-  if (!review || !executionReview) return undefined;
-  if (executionReview.consult === "none") return undefined;
-  const full =
-    executionReview.consult === "full" ||
-    lastArchitect?.launchReason === "consult" ||
-    activeEpics;
-  return {
-    mode: full ? "full" : "brief",
-    ask: executionReview.ask ?? "",
-  };
-}
-
-/** The pending call's cause, naming its mode and question. */
-export function pendingCallCause(call: PendingCall): Cause {
-  return makeCause(
-    "boundary",
-    `architect call pending (${call.mode}): ${call.ask}`,
-  );
-}
-
-function unstartedTaskState(
-  taskState: State["tasks"][string] | undefined,
-): boolean {
-  if (taskState === undefined) return true;
-  if (taskState.started === true) return false;
-  return taskState.status === "pending" || taskState.status === "ready";
+    (record) => record.seq > answered && acceptedReview(record),
+  )?.outcome?.executionReview;
+  if (!review || review.consult === "none") return undefined;
+  return { consult: review.consult, ask: review.ask ?? "" };
 }
 
 /**
- * The architect's consult prompt variables: `consult` is `brief` only for a
- * brief call; `consult_ask` carries the call's question and every task on
- * hold with its question whenever a call is pending.
+ * Whether a call gets the brief consult: he asked for no more, the last
+ * consult was a full one, the config has a flow for it, and no epic is active,
+ * because its answer belongs to the architect who owns the epic.
  */
-export function consultPromptVars(opts: {
-  records: readonly StepRecord[];
-  tasks: readonly TaskFile[];
-  state: Pick<State, "epics" | "tasks">;
-  reason: ArchitectReason;
-}): { consult: string; consult_ask: string } {
-  const call = pendingCall(opts.records, activeEpics(opts.state));
-  if (!call) return { consult: "", consult_ask: "" };
-  const held = opts.tasks
-    .filter(
-      (task) =>
-        task.onHold !== undefined &&
-        unstartedTaskState(opts.state.tasks[task.slug]),
-    )
-    .sort((a, b) => a.slug.localeCompare(b.slug));
-  const lines = ["# Questions for the architect", "", call.ask, ""];
-  if (held.length > 0) {
-    lines.push("## Tasks on hold", "");
-    for (const task of held)
-      lines.push(`- \`${task.slug}\` — ${task.title}: ${task.onHold}`);
-    lines.push("");
-  }
-  return {
-    consult: opts.reason === "consult" ? "brief" : "",
-    consult_ask: lines.join("\n"),
-  };
+export function isBriefCall(
+  call: PendingCall,
+  context: Pick<ConsultContext, "records" | "runtime" | "state">,
+): boolean {
+  const { records, runtime, state } = context;
+  return (
+    call.consult === "brief" &&
+    records.findLast(acceptedArchitectTurn)?.launchReason !== "consult" &&
+    (runtime.configs.process.architecture.flows ?? []).some((flow) =>
+      flow.when.includes("consult"),
+    ) &&
+    Object.values(state.epics).every((epic) => epic.done)
+  );
+}
+
+/** The pending call as a stop or status cause. */
+export function pendingCallCause(call: PendingCall): Cause {
+  return makeCause("boundary", `architect call pending: ${call.ask}`);
+}
+
+/**
+ * What waits for the architect: the tech lead's questions and every task on
+ * hold with its own; empty without a call.
+ */
+export function consultAsk(
+  records: readonly StepRecord[],
+  tasks: readonly TaskFile[],
+  state: Pick<State, "tasks">,
+): string {
+  const call = pendingCall(records);
+  if (!call) return "";
+  const held = tasks.flatMap((task) => {
+    const question = state.tasks[task.slug]?.onHold;
+    return question === undefined
+      ? []
+      : [`- \`${task.slug}\` — ${task.title}: ${question}`];
+  });
+  return [
+    call.ask,
+    ...(held.length > 0 ? [`## Tasks on hold\n\n${held.join("\n")}`] : []),
+  ].join("\n\n");
 }

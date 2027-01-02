@@ -214,8 +214,8 @@ describe("design selectors", () => {
     const note = "Why: alpha.";
 
     // (a) A replaced excerpt whose only appended section has a
-    // non-canonical fold heading.
-    const looseOnly = `## Concern c-123 (risk, architect)\n\nthe retry window drops head names\n\njudge whether it is valid; address it or report it invalid with evidence`;
+    // heading that names no id.
+    const looseOnly = `## Concern about the retry window\n\nthe retry window drops head names\n\njudge whether it is valid; address it or report it invalid with evidence`;
     const replacedLooseOnly = carryDesign(
       `${note}\n\n${DESIGN_HEADING}\n\n${DESIGN_TEXT}\n\n${looseOnly}`,
       "## Design\n\nNew text.",
@@ -250,7 +250,7 @@ describe("design selectors", () => {
     }
 
     // (d) A removed excerpt whose only appended section has a
-    // non-canonical fold heading.
+    // heading that names no id.
     const removedLooseOnly = carryDesign(
       `${note}\n\n${DESIGN_HEADING}\n\n${DESIGN_TEXT}\n\n${looseOnly}`,
       "",
@@ -261,7 +261,7 @@ describe("design selectors", () => {
     }
 
     // (e) A shortened prefix excerpt whose only appended section,
-    // after the retained prefix, has a non-canonical fold heading.
+    // after the retained prefix, has a heading that names no id.
     const shortenedPrefixLooseOnly = carryDesign(
       `${note}\n\n${DESIGN_HEADING}\n\n## Design\n\nNew text and more.\n\n${looseOnly}`,
       "## Design\n\nNew text",

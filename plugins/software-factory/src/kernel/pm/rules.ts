@@ -74,7 +74,7 @@ export const PM_RULES = [
   {
     id: "fold-only",
     modes: CONCERN_MODES,
-    text: "A fold adds only the concern or debt key and its text with the validity ask: it never re-derives the brief or changes the task's other fields.",
+    text: "A fold adds only the concern or debt id to `concerns:`; nothing else of the task changes.",
   },
   {
     id: "concern-scope",

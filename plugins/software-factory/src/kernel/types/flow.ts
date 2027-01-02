@@ -174,11 +174,12 @@ export interface ArchitectureConfig {
 
 /**
  * Today's consult as a configured flow: the architect, its plan review and the
- * PM, selected for every reason. A config without `architecture.flows` runs it.
+ * PM, selected for every reason but a brief consult, which needs a flow of its
+ * own. A config without `architecture.flows` runs it.
  */
 export const DEFAULT_ARCHITECTURE_FLOWS: ArchitectureFlow[] = [
   {
-    when: [...ARCHITECT_REASONS],
+    when: ARCHITECT_REASONS.filter((reason) => reason !== "consult"),
     steps: [
       { id: "architect", schema: "architect" },
       { id: "planreview", schema: "plan-review" },

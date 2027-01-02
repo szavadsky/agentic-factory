@@ -38,6 +38,7 @@ const PROMPT_OUTCOME_FIELDS: Record<string, string[]> = {
     "decisions",
     "tradeoffs",
   ],
+  "architect-brief": ["decisions", "tradeoffs"],
   "architect-review-return": ["planReviewMarks"],
   implementer: ["replies"],
   "pack-preparer": ["packSections"],

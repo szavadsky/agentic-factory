@@ -6,7 +6,7 @@
  * other id runs one agent turn with the prompt and alias it names.
  */
 import { runAgentTurn } from "./agent.js";
-import { consultPromptVars } from "./architect-call.js";
+import { consultAsk } from "./architect-call.js";
 import { agentSession, compactForReuse } from "./agent-session.js";
 import { architectureReason } from "./architect-reason.js";
 import {
@@ -118,12 +118,7 @@ function customStepVars(
     depth: String(
       runtime.configs.process.hierarchy?.depth ?? DEFAULT_HIERARCHY_DEPTH,
     ),
-    ...consultPromptVars({
-      records,
-      tasks: context.tasks,
-      state: context.state,
-      reason: architectureReason({ ...context, records }),
-    }),
+    consult_ask: consultAsk(records, context.tasks, context.state),
   };
 }
 

@@ -11,7 +11,7 @@ import { isOutageFault } from "../harness/fallback.js";
 import { infraCause, makeCause } from "./cause.js";
 import { contextPackRelPath } from "./context-pack.js";
 import { deriveForRuntime } from "./runtime-derive.js";
-import { activeEpics, pendingCall } from "./architect-call.js";
+import { pendingCall } from "./architect-call.js";
 import {
   drainedResult,
   promoteResult,
@@ -179,7 +179,7 @@ async function runPlanCheckStage(
   const tasks = await state.runtime.store.listTasks();
   const records = await state.runtime.store.listRecords();
   const snapshot = deriveForRuntime(state.runtime, tasks, records);
-  if (pendingCall(records, activeEpics(snapshot))) return undefined;
+  if (pendingCall(records)) return undefined;
   const checked = planChecksSinceConsult(records);
   if (
     openWork(snapshot).length > 0 &&

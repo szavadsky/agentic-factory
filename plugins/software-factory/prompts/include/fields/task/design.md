@@ -1,1 +1,1 @@
-selectors naming the plan headings this task carries verbatim, optional `#Lstart-Lend`; the kernel copies their text into the file when the task is created, and again only when a selector or `revision` changes; a selector resolving to nothing fails validation; never paraphrase the design
+selectors naming the plan headings this task carries verbatim, optional `#Lstart-Lend`; the kernel puts their text into the body when the task is new and when a selector or `revision` changes; a selector resolving to nothing fails validation

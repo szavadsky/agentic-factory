@@ -251,7 +251,7 @@ describe("PM derive carries selected design text", () => {
     const plan = (design: string) =>
       `# Plan\n\n## Design\n\n${design}\n\n## alpha\nCreate alpha.txt.\n`;
     fs.writeFileSync(planPath, plan("The revised design."), "utf8");
-    const looseHeading = "## Concern c-96e10a1de8 (risk, architect)";
+    const looseHeading = "## Concern about the retry window";
     const looseFold = `${looseHeading}\n\nthe retry window drops head names\n\njudge whether it is valid; address it or report it invalid with evidence`;
     const originalDesign = "## Design\n\nThe original design.";
     fake.script((req, ctx) => {

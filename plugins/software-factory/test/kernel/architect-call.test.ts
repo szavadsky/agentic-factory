@@ -7,7 +7,7 @@ import {
   fakeTurnIdentity,
   fakeTurnResult,
 } from "../../src/harness/fake/index.js";
-import { pendingCall } from "../../src/kernel/architect-call.js";
+import { isBriefCall, pendingCall } from "../../src/kernel/architect-call.js";
 import { runBoundary } from "../../src/kernel/boundary.js";
 import { postSteer } from "../../src/kernel/mailbox.js";
 import { TECH_LEAD_STEP } from "../../src/kernel/plan-check.js";
@@ -81,7 +81,12 @@ function writeArchitectVarsPrompt(repoDir: string): void {
     fs.mkdirSync(dir, { recursive: true });
     fs.writeFileSync(
       path.join(dir, "architect.md"),
-      "C=[{{ consult }}] A=[{{ consult_ask_path }}]\n",
+      "FULL A=[{{ consult_ask_path }}]\n",
+      "utf8",
+    );
+    fs.writeFileSync(
+      path.join(dir, "architect-brief.md"),
+      "BRIEF A=[{{ consult_ask_path }}]\n",
       "utf8",
     );
   }
@@ -150,70 +155,56 @@ function architectRecord(
 }
 
 describe("pendingCall", () => {
-  it("is none without a review, with consult none, or after an accepted architect turn", () => {
-    expect(pendingCall([], false)).toBeUndefined();
-    expect(pendingCall([reviewRecord(1, "none")], false)).toBeUndefined();
-    expect(
-      pendingCall(
-        [reviewRecord(1, "brief", "which?"), architectRecord(2)],
-        false,
-      ),
-    ).toBeUndefined();
-  });
+  const brief = reviewRecord(2, "brief", "which store?");
 
-  it("survives a failed architect turn", () => {
-    const ask = "which store?";
-    const failed = architectRecord(2, {
+  it("is what the newest accepted review asks until an architect turn is accepted", () => {
+    const call = { consult: "brief" as const, ask: "which store?" };
+    const failed = architectRecord(3, {
       outcome: outcome({ status: "failed" }),
     });
-    expect(pendingCall([reviewRecord(1, "brief", ask), failed], false)).toEqual(
-      { mode: "brief", ask },
+    expect(pendingCall([])).toBeUndefined();
+    expect(pendingCall([architectRecord(1), brief])).toEqual(call);
+    expect(pendingCall([brief, failed])).toEqual(call);
+    expect(pendingCall([brief, architectRecord(3)])).toBeUndefined();
+    expect(pendingCall([brief, reviewRecord(3, "none")])).toBeUndefined();
+  });
+
+  it("is brief only when asked so, after a full consult, with a flow for it and no active epic", () => {
+    const isBrief = (
+      opts: {
+        records?: StepRecord[];
+        flows?: typeof CONSULT_FLOWS;
+        epics?: Record<string, { tasks: string[]; done: boolean }>;
+      } = {},
+    ): boolean => {
+      const records = [...(opts.records ?? [architectRecord(1)]), brief];
+      return isBriefCall(pendingCall(records)!, {
+        records,
+        runtime: {
+          configs: {
+            process: {
+              architecture: { flows: opts.flows ?? CONSULT_FLOWS },
+            },
+          },
+        },
+        state: { epics: opts.epics ?? {} },
+      } as unknown as Parameters<typeof isBriefCall>[1]);
+    };
+    const asked = reviewRecord(2, "full", "which store?");
+    expect(isBrief()).toBe(true);
+    expect(isBrief({ epics: { shop: { tasks: [], done: true } } })).toBe(true);
+    expect(isBrief({ epics: { shop: { tasks: [], done: false } } })).toBe(
+      false,
     );
-  });
-
-  it("takes the call back when a later accepted review says none", () => {
+    expect(isBrief({ flows: CONSULT_FLOWS.slice(0, 1) })).toBe(false);
     expect(
-      pendingCall(
-        [reviewRecord(1, "brief", "first"), reviewRecord(2, "none")],
-        false,
-      ),
-    ).toBeUndefined();
-  });
-
-  it("is full when asked, after a brief consult since the last full, or with active epics", () => {
-    const ask = "which?";
-    expect(pendingCall([reviewRecord(1, "full", ask)], false)).toEqual({
-      mode: "full",
-      ask,
-    });
+      isBrief({ records: [architectRecord(1, { launchReason: "consult" })] }),
+    ).toBe(false);
     expect(
-      pendingCall(
-        [
-          architectRecord(1, { launchReason: "initial" }),
-          reviewRecord(2, "brief", "first"),
-          architectRecord(3, { launchReason: "consult" }),
-          reviewRecord(4, "brief", ask),
-        ],
-        false,
-      ),
-    ).toEqual({ mode: "full", ask });
-    expect(
-      pendingCall(
-        [
-          architectRecord(1),
-          reviewRecord(2, "brief", ask),
-          architectRecord(3, { launchReason: "consult" }),
-          reviewRecord(4, "brief", "first"),
-          architectRecord(5, { launchReason: "concerns" }),
-          reviewRecord(6, "brief", ask),
-        ],
-        false,
-      ),
-    ).toEqual({ mode: "brief", ask });
-    expect(pendingCall([reviewRecord(1, "brief", ask)], true)).toEqual({
-      mode: "full",
-      ask,
-    });
+      isBriefCall(pendingCall([asked])!, {
+        records: [asked],
+      } as unknown as Parameters<typeof isBriefCall>[1]),
+    ).toBe(false);
   });
 });
 
@@ -314,13 +305,13 @@ describe("pending architect call consult", () => {
       expect(steps).toContain("architect");
       expect(steps).toContain("pm");
       expect(steps).not.toContain(PLAN_REVIEW_STEP);
-      expect(architectPrompt).toContain("C=[brief]");
+      expect(architectPrompt).toContain("BRIEF");
       expect(architectPrompt).toContain(ask);
       expect(architectPrompt).toContain("which store?");
       expect(architectPrompt).toContain(
         "## steps/architect/context/consult_ask.md",
       );
-      expect(pendingCall(records, false)).toBeUndefined();
+      expect(pendingCall(records)).toBeUndefined();
     } finally {
       cleanupFlowRepo(repo);
     }
@@ -353,13 +344,13 @@ describe("pending architect call consult", () => {
         "concerns",
       );
       expect(steps).toContain(PLAN_REVIEW_STEP);
-      expect(architectPrompt).toContain("C=[]");
+      expect(architectPrompt).toContain("FULL");
       expect(architectPrompt).toContain(ask);
       expect(architectPrompt).toContain("merge or separate?");
       expect(architectPrompt).toContain(
         "## steps/architect/context/consult_ask.md",
       );
-      expect(pendingCall(records, false)).toBeUndefined();
+      expect(pendingCall(records)).toBeUndefined();
     } finally {
       cleanupFlowRepo(repo);
     }
@@ -390,16 +381,16 @@ describe("pending architect call consult", () => {
       expect(records.find((r) => r.step === "architect")?.launchReason).toBe(
         "steer",
       );
-      expect(architectPrompt).toContain("C=[]");
+      expect(architectPrompt).toContain("FULL");
       expect(architectPrompt).toContain(ask);
       expect(architectPrompt).toContain("which store?");
-      expect(pendingCall(records, false)).toBeUndefined();
+      expect(pendingCall(records)).toBeUndefined();
     } finally {
       cleanupFlowRepo(repo);
     }
   });
 
-  it("passes empty consult variables without a call", async () => {
+  it("passes an empty ask without a call", async () => {
     const { repo, harness, runtime } = await consultRuntime({
       consult: "none",
       blocked: true,
@@ -416,7 +407,7 @@ describe("pending architect call consult", () => {
         { when: whenTurn({ step: "architect" }) },
       );
       await runBoundary(runtime, { relaunch: false });
-      expect(architectPrompt).toContain("C=[] A=[]");
+      expect(architectPrompt).toContain("FULL A=[]");
       expect(architectPrompt).not.toContain(
         "steps/architect/context/consult_ask.md",
       );

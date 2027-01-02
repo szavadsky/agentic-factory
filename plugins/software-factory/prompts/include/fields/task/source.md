@@ -1,1 +1,1 @@
-where the task came from: `front`, a plan heading, a steer, a stall, a plan check or the tech lead's review; `stall: <iteration>` or `plan-check: <iteration>` for a follow-up file; `concern: <iteration>` for an upscope; `tech-lead: <iteration>` for a task the tech lead adds
+where the task came from: `front`, a plan heading, a steer, `stall: <iteration>`, `plan-check: <iteration>`, `concern: <iteration>` for an upscope, `tech-lead: <iteration>` for a task the tech lead adds
