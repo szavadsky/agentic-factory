@@ -191,7 +191,6 @@ async function launchTesterNth(goal: E2EGoal, nth: number, reset: () => void) {
         goal,
         harnessHolding(async () => {
           await until(async () => (await finishedTesters(goal)).length === nth);
-          await until(() => inbox(goal).length >= nth);
         }),
       );
     } catch {
@@ -450,6 +449,7 @@ describe("frozen tester routed identities", () => {
           } else fs.writeFileSync(counter, "1");
         };
         await launchTesterNth(goal, 1, resetFor(1));
+        expect(inbox(goal)[0]).toBeDefined();
         const firstFile = inbox(goal)[0]!;
         const firstText = fs.readFileSync(
           path.join(goal.goalDir, "mailbox/inbox", firstFile),
