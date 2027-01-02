@@ -3,7 +3,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { fakeTurnIdentity } from "../../src/harness/fake/index.js";
 import { derive } from "../../src/kernel/derive.js";
-import { openWork, TECH_LEAD_STEP } from "../../src/kernel/plan-check.js";
+import { openWork, TECH_LEAD_STEP } from "../../src/kernel/tech-lead.js";
 import { scriptMeta } from "../../src/kernel/record.js";
 import { cause, script, task } from "./helpers.js";
 import { runDispatchScenario } from "./scenario-helpers.js";

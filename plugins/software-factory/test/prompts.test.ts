@@ -21,7 +21,7 @@ import {
   reviewOutput,
 } from "../src/kernel/output-kind.js";
 import { packPreparerOutcomeSchema } from "../src/kernel/pack-prep-outcome.js";
-import { validatePlanCheck } from "../src/kernel/plan-check.js";
+import { validatePlanCheck } from "../src/kernel/tech-lead.js";
 import { dryRunPrompts } from "../src/kernel/prompt-dry-run.js";
 import { renderSkeleton } from "../src/kernel/prompt-schema.js";
 import { parseTaskFile, taskFrontmatterSchema } from "../src/kernel/tasks.js";

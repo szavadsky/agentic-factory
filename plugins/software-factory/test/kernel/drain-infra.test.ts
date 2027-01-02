@@ -5,7 +5,7 @@ import {
   fakeTurnIdentity,
   fakeTurnResult,
 } from "../../src/harness/fake/index.js";
-import { TECH_LEAD_STEP } from "../../src/kernel/plan-check.js";
+import { TECH_LEAD_STEP } from "../../src/kernel/tech-lead.js";
 import { task } from "./helpers.js";
 import { runDispatchScenario } from "./scenario-helpers.js";
 import { blocked, outcome } from "./test-env.js";

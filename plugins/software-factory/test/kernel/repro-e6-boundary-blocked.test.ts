@@ -10,7 +10,7 @@ import {
 import type { SessionRef } from "../../src/harness/types.js";
 import { pendingCall } from "../../src/kernel/architect-call.js";
 import { runGoal } from "../../src/kernel/launch.js";
-import { TECH_LEAD_STEP } from "../../src/kernel/plan-check.js";
+import { TECH_LEAD_STEP } from "../../src/kernel/tech-lead.js";
 import { createFolderStore } from "../../src/kernel/store.js";
 import { readStatus } from "../../src/kernel/status.js";
 import { testPriceSource } from "../helpers/price-source.js";

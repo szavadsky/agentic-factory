@@ -1,6 +1,6 @@
 /**
  * The boundary's first half: task/state init, the digest, steer partitioning
- * and the scripted pack. The tech-lead pass lives in `boundary-plan-check.ts`,
+ * and the scripted pack. The tech-lead pass lives in `boundary-tech-lead.ts`,
  * the architect turn in `boundary-architect.ts`, and the saga passes in
  * `boundary-saga.ts`; each phase either mutates the shared context or returns
  * the iteration's result.

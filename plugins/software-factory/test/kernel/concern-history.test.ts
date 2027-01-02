@@ -12,8 +12,8 @@ import {
 } from "../../src/kernel/concern-history.js";
 import { contextPackRelPath } from "../../src/kernel/context-pack.js";
 import { readHolds } from "../../src/kernel/mailbox.js";
-import { TECH_LEAD_STEP } from "../../src/kernel/plan-check.js";
-import { techLeadConcernBatch } from "../../src/kernel/plan-check-concerns.js";
+import { TECH_LEAD_STEP } from "../../src/kernel/tech-lead.js";
+import { techLeadConcernBatch } from "../../src/kernel/tech-lead-concerns.js";
 import { createFolderStore } from "../../src/kernel/store.js";
 import { scriptBoundaryFollowThrough } from "./boundary-helpers.js";
 import { rec, task } from "./helpers.js";

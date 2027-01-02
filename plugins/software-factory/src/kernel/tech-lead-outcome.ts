@@ -1,12 +1,9 @@
 /** Plan-check report validation over the active plans and brief concerns. */
 
 import { isCountedRecord } from "./cause.js";
-import {
-  citedConcernFindings,
-  concernFindings,
-} from "./plan-check-concerns.js";
-import { newFollowUpFindings } from "./plan-check-new-findings.js";
-import { isCompletedPlanCheck, isPlanCheck } from "./plan-check-predicates.js";
+import { citedConcernFindings, concernFindings } from "./tech-lead-concerns.js";
+import { newFollowUpFindings } from "./tech-lead-new-findings.js";
+import { isCompletedPlanCheck, isPlanCheck } from "./tech-lead-predicates.js";
 import { planBullets } from "./plan-file.js";
 import { PLAN_CHECK_ROUTES_STEP, TECH_LEAD_STEP } from "./steps.js";
 import { normalizeSlug, type Outcome, type StepRecord } from "./types.js";
@@ -15,7 +12,7 @@ export {
   isCompletedPlanCheck,
   isPlanCheck,
   techLeadNotRunReason,
-} from "./plan-check-predicates.js";
+} from "./tech-lead-predicates.js";
 
 /**
  * The slugs one plan names as task bullets. Prose mentions and nested bullets

@@ -14,7 +14,7 @@ import {
 import { forwardedPreviewLine } from "../../src/kernel/context-pack/bounds.js";
 import { partitionDebts } from "../../src/kernel/derive.js";
 import { holdsDir, readHolds } from "../../src/kernel/mailbox.js";
-import { TECH_LEAD_STEP } from "../../src/kernel/plan-check.js";
+import { TECH_LEAD_STEP } from "../../src/kernel/tech-lead.js";
 import { openConcernBrief } from "../../src/kernel/pm/prompts-briefs.js";
 import {
   concernsToJudge,

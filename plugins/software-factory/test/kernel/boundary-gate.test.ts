@@ -7,7 +7,7 @@ import { postSteer } from "../../src/kernel/mailbox.js";
 import {
   TECH_LEAD_STEP,
   planChecksSinceConsult,
-} from "../../src/kernel/plan-check.js";
+} from "../../src/kernel/tech-lead.js";
 import { scriptMeta } from "../../src/kernel/record.js";
 import {
   architectCalled,

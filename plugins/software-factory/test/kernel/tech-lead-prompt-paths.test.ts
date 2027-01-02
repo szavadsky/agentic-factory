@@ -14,7 +14,7 @@ import {
   contextPackRelPath,
   epicContextPackRelPath,
 } from "../../src/kernel/context-pack.js";
-import { TECH_LEAD_STEP } from "../../src/kernel/plan-check.js";
+import { TECH_LEAD_STEP } from "../../src/kernel/tech-lead.js";
 import { parseTaskFile, renderTaskFile } from "../../src/kernel/tasks.js";
 import type { PlanCheck } from "../../src/kernel/types.js";
 import { scriptBoundaryFollowThrough } from "./boundary-helpers.js";

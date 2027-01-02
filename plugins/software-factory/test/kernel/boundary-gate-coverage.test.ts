@@ -11,7 +11,7 @@ import { runBoundary } from "../../src/kernel/boundary.js";
 import { boundaryGate } from "../../src/kernel/boundary-gate.js";
 import { prepareBoundary } from "../../src/kernel/boundary-stage.js";
 import { postSteer } from "../../src/kernel/mailbox.js";
-import { TECH_LEAD_STEP } from "../../src/kernel/plan-check.js";
+import { TECH_LEAD_STEP } from "../../src/kernel/tech-lead.js";
 import { scriptMeta } from "../../src/kernel/record.js";
 import {
   architectCalled,

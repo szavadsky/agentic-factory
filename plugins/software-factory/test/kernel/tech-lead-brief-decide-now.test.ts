@@ -1,14 +1,14 @@
 import { describe, expect, it } from "bun:test";
 import { recordedConcernId } from "../../src/core/concerns.js";
 import { openConcerns } from "../../src/kernel/context-pack.js";
-import { validatePlanCheck } from "../../src/kernel/plan-check.js";
+import { validatePlanCheck } from "../../src/kernel/tech-lead.js";
 import { CONCERN_TURN_BATCH } from "../../src/kernel/pm/holds.js";
 import type { State } from "../../src/kernel/types.js";
 import { outcome } from "./test-env.js";
 import {
   briefConcernIds,
   openConcernLines,
-} from "../../src/kernel/plan-check-concerns.js";
+} from "../../src/kernel/tech-lead-concerns.js";
 import { raisedRecord } from "./concern-fixtures.js";
 import { task } from "./helpers.js";
 

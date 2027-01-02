@@ -10,7 +10,7 @@ import { PACK_SECTIONS } from "../../src/kernel/context-pack.js";
 import { INFRA_FILE } from "../../src/kernel/infra.js";
 import { CODE_MAP_FILE } from "../../src/kernel/ingestion.js";
 import { PACK_PREP_STEP } from "../../src/kernel/pack-prep.js";
-import { TECH_LEAD_STEP } from "../../src/kernel/plan-check.js";
+import { TECH_LEAD_STEP } from "../../src/kernel/tech-lead.js";
 import { PLAN_REVIEW_STEP } from "../../src/kernel/plan-review.js";
 import { STOPPED_TASK_SETTLER_STEP } from "../../src/kernel/pending-signal.js";
 import { goalDirOfOutcome } from "./helpers.js";

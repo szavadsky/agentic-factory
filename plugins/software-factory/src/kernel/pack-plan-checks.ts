@@ -2,7 +2,7 @@
 import { formatCause } from "./cause.js";
 import type { ContextPackInput } from "./context-pack.js";
 import type { DrainedEpic } from "./dispatch-types.js";
-import { latestPlanCheck } from "./plan-check.js";
+import { latestPlanCheck } from "./tech-lead.js";
 import type { StepRecord } from "./types.js";
 
 export function packPlanChecks(

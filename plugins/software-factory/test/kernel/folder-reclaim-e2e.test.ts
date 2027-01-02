@@ -15,7 +15,7 @@ import {
 } from "../../src/kernel/worktree.js";
 import { loadConfigs, resolveGoalPaths } from "../../src/kernel/config.js";
 import { runGoal } from "../../src/kernel/launch.js";
-import { TECH_LEAD_STEP } from "../../src/kernel/plan-check.js";
+import { TECH_LEAD_STEP } from "../../src/kernel/tech-lead.js";
 import { testPriceSource } from "../helpers/price-source.js";
 import {
   type E2EGoal,

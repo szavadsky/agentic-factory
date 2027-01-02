@@ -12,7 +12,7 @@ import {
   type BoundaryResult,
   runBoundary,
 } from "../../src/kernel/boundary.js";
-import { TECH_LEAD_STEP } from "../../src/kernel/plan-check.js";
+import { TECH_LEAD_STEP } from "../../src/kernel/tech-lead.js";
 import { scriptMeta } from "../../src/kernel/record.js";
 import { PLAN_CHECK_ROUTES_STEP } from "../../src/kernel/steps.js";
 import type { KernelRuntime, TaskFile } from "../../src/kernel/types.js";

@@ -18,7 +18,7 @@ import {
   TECH_LEAD_STEP,
   runPlanCheck,
   validatePlanCheck,
-} from "../../src/kernel/plan-check.js";
+} from "../../src/kernel/tech-lead.js";
 import type { StepRecord } from "../../src/kernel/types.js";
 import { rec, script, task } from "./helpers.js";
 import {

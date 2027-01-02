@@ -1,6 +1,6 @@
 import { makeCause } from "../cause.js";
 import { readHolds, scanInbox } from "../mailbox.js";
-import { isPlanCheck } from "../plan-check-predicates.js";
+import { isPlanCheck } from "../tech-lead-predicates.js";
 import { appendCancel } from "../record.js";
 import { doneWhen } from "../task-material.js";
 import { parseTaskFile } from "../tasks.js";

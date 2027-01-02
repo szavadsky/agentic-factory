@@ -10,7 +10,7 @@ import type { FollowUpReviewVerdict } from "./follow-up-review-types.js";
 import {
   isCompletedPlanCheck,
   techLeadNotRunReason,
-} from "./plan-check-predicates.js";
+} from "./tech-lead-predicates.js";
 import { bySeq } from "./record-time.js";
 import { TECH_LEAD_STEP } from "./steps.js";
 import { normalizeSlug, type StepRecord } from "./types.js";

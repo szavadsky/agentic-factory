@@ -2,7 +2,7 @@
 
 import type { AgentGate } from "./flow-types.js";
 import type { Hold, Steer } from "./mailbox.js";
-import type { PlanCheckResult } from "./plan-check-types.js";
+import type { PlanCheckResult } from "./tech-lead-types.js";
 import type { LiveSteerSessions } from "./sessions.js";
 import type { DrainController } from "./signals.js";
 import type {

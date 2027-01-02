@@ -14,7 +14,7 @@ import {
   type FakeTurnHandler,
 } from "../../src/harness/fake/index.js";
 import { runBoundary } from "../../src/kernel/boundary.js";
-import { planCheckRouted } from "../../src/kernel/boundary-plan-check.js";
+import { planCheckRouted } from "../../src/kernel/boundary-tech-lead.js";
 import { runDispatch } from "../../src/kernel/dispatch.js";
 import { derive } from "../../src/kernel/derive.js";
 import {
@@ -22,7 +22,7 @@ import {
   TECH_LEAD_STEP,
   planChecksSinceConsult,
   runPlanCheck,
-} from "../../src/kernel/plan-check.js";
+} from "../../src/kernel/tech-lead.js";
 import { planCheckSummonsArchitect } from "../../src/kernel/resume.js";
 import { createDrainController } from "../../src/kernel/signals.js";
 import { task } from "./helpers.js";

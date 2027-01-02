@@ -7,12 +7,12 @@ import {
   fakeTurnResult,
 } from "../../src/harness/fake/index.js";
 import { derive } from "../../src/kernel/derive.js";
-import { TECH_LEAD_STEP } from "../../src/kernel/plan-check.js";
+import { TECH_LEAD_STEP } from "../../src/kernel/tech-lead.js";
 import { PLAN_CHECK_ROUTES_STEP, runPlanCheckPm } from "../../src/kernel/pm.js";
 import { scriptMeta } from "../../src/kernel/record.js";
 import { parseTaskFile, renderTaskFile } from "../../src/kernel/tasks.js";
 import { cause, causeText, task } from "./helpers.js";
-import { missingDepFinding, writeFileTurn } from "./plan-check-helpers.js";
+import { missingDepFinding, writeFileTurn } from "./tech-lead-helpers.js";
 import {
   cleanupFlowRepo,
   makeRuntime,

@@ -12,7 +12,7 @@ import {
 } from "../../src/kernel/context-pack.js";
 import { forwardedPreviewLine } from "../../src/kernel/context-pack/bounds.js";
 import { activeHolds } from "../../src/kernel/dispatch-holds.js";
-import { openConcernLines } from "../../src/kernel/plan-check-concerns.js";
+import { openConcernLines } from "../../src/kernel/tech-lead-concerns.js";
 import { derive } from "../../src/kernel/derive.js";
 import {
   forwardConcernId,

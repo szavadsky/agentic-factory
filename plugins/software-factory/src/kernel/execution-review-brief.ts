@@ -13,7 +13,7 @@ import { openTask } from "./derive.js";
 import { waitingFollowUpSlugs } from "./follow-up-review.js";
 import { bySeq } from "./record-time.js";
 import type { Hold } from "./mailbox/types.js";
-import { techLeadConcernBatch } from "./plan-check-concerns.js";
+import { techLeadConcernBatch } from "./tech-lead-concerns.js";
 import type {
   FlowDefinition,
   State,

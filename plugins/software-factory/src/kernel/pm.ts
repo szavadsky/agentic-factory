@@ -19,7 +19,7 @@ export {
   snapshotPlans,
   snapshotTurn,
 } from "./pm/reconcile.js";
-export { runPlanCheckPm } from "./pm/routes/plan-check.js";
+export { runPlanCheckPm } from "./pm/routes/tech-lead.js";
 export {
   runStallPm,
   unmarkedConcerns,

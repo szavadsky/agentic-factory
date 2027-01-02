@@ -8,7 +8,7 @@ import { runBoundary } from "../../src/kernel/boundary.js";
 import { contextPackRelPath } from "../../src/kernel/context-pack.js";
 import { openDebts } from "../../src/kernel/derive.js";
 import { holdsDir } from "../../src/kernel/mailbox.js";
-import { TECH_LEAD_STEP } from "../../src/kernel/plan-check.js";
+import { TECH_LEAD_STEP } from "../../src/kernel/tech-lead.js";
 import { scriptBoundaryFollowThrough } from "./boundary-helpers.js";
 import { task } from "./helpers.js";
 import {

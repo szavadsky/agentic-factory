@@ -157,7 +157,7 @@ const FILES = [
   "src/kernel/context-pack/misc.ts",
   "src/kernel/derive/debt.ts",
   "src/kernel/pm/prompts.ts",
-  "src/kernel/plan-check.ts",
+  "src/kernel/tech-lead.ts",
   "src/kernel/status.ts",
   "src/kernel/summary/write.ts",
   "src/kernel/concern-dispositions.ts",

@@ -42,13 +42,13 @@ import { runKeptLand } from "./integrate.js";
 import { runBoundaryTurn } from "./integration-lock.js";
 import { hasStopFile, stopFileCause } from "./launch-bounds.js";
 import { scanInbox } from "./mailbox.js";
-import { nextPlanCheckRound } from "./boundary-plan-check.js";
+import { nextPlanCheckRound } from "./boundary-tech-lead.js";
 import {
   completedPlanChecksSinceConsult,
   openWork,
   planChecksSinceConsult,
-} from "./plan-check.js";
-import { runPlanCheckRound } from "./plan-check-round.js";
+} from "./tech-lead.js";
+import { runPlanCheckRound } from "./tech-lead-round.js";
 import { runStallPm } from "./pm.js";
 import { TECH_LEAD_STEP } from "./steps.js";
 import { runSteward } from "./steward.js";

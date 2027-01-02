@@ -13,7 +13,7 @@ import {
   undisposedConcerns,
 } from "../../src/kernel/concern-dispositions.js";
 import { openDebts } from "../../src/kernel/derive.js";
-import { TECH_LEAD_STEP } from "../../src/kernel/plan-check.js";
+import { TECH_LEAD_STEP } from "../../src/kernel/tech-lead.js";
 import type { StepRecord } from "../../src/kernel/types.js";
 import {
   buildScaleFixture,

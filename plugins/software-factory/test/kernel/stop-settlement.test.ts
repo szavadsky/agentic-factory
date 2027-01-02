@@ -9,7 +9,7 @@ import { runDispatch } from "../../src/kernel/dispatch.js";
 import { resolveTurn } from "../../src/kernel/flow-context.js";
 import type { TierSlotUse } from "../../src/kernel/flow-types.js";
 import { holdsDir, postSteer } from "../../src/kernel/mailbox.js";
-import { TECH_LEAD_STEP } from "../../src/kernel/plan-check.js";
+import { TECH_LEAD_STEP } from "../../src/kernel/tech-lead.js";
 import { scriptMeta } from "../../src/kernel/record.js";
 import { acquireLease } from "../../src/core/lease-store.js";
 import { queuedRequest, withLeaseDb } from "../helpers/lease-process.js";

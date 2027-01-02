@@ -10,7 +10,7 @@ import {
 import { isBriefCall, pendingCall } from "../../src/kernel/architect-call.js";
 import { runBoundary } from "../../src/kernel/boundary.js";
 import { postSteer } from "../../src/kernel/mailbox.js";
-import { TECH_LEAD_STEP } from "../../src/kernel/plan-check.js";
+import { TECH_LEAD_STEP } from "../../src/kernel/tech-lead.js";
 import { PLAN_REVIEW_STEP } from "../../src/kernel/plan-review.js";
 import type { StepRecord } from "../../src/kernel/types.js";
 import { rec, task } from "./helpers.js";

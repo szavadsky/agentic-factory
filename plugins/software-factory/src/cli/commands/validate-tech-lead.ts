@@ -2,9 +2,9 @@
 
 import fs from "node:fs";
 import path from "node:path";
-import { briefConcernIds } from "../../kernel/plan-check-concerns.js";
+import { briefConcernIds } from "../../kernel/tech-lead-concerns.js";
 import { derive } from "../../kernel/derive.js";
-import { checkHolds, validatePlanCheck } from "../../kernel/plan-check.js";
+import { checkHolds, validatePlanCheck } from "../../kernel/tech-lead.js";
 import { existingPlans, registeredPlans } from "../../kernel/plan-file.js";
 import {
   createFolderStore,

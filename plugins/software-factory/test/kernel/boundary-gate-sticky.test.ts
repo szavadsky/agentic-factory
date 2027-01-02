@@ -4,7 +4,7 @@ import {
   fakeTurnResult,
 } from "../../src/harness/fake/index.js";
 import { runBoundary } from "../../src/kernel/boundary.js";
-import { TECH_LEAD_STEP } from "../../src/kernel/plan-check.js";
+import { TECH_LEAD_STEP } from "../../src/kernel/tech-lead.js";
 import { PLAN_CHECK_ROUTES_STEP } from "../../src/kernel/steps.js";
 import { scriptMeta } from "../../src/kernel/record.js";
 import {

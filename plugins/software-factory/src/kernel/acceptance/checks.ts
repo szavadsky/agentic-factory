@@ -17,7 +17,7 @@ import {
   outputKindForName,
 } from "../output-kind.js";
 import type { OutputKindName } from "../output-kind-types.js";
-import { validatePlanCheck } from "../plan-check-outcome.js";
+import { validatePlanCheck } from "../tech-lead-outcome.js";
 import {
   validatePlanReturnDelivery,
   validatePlanReviewDelivery,

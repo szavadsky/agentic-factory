@@ -24,7 +24,7 @@ import type { DispatchState } from "../../src/kernel/dispatch-types.js";
 import { recordedEpicDrains } from "../../src/kernel/epic-drain-roster.js";
 import type { Finding } from "../../src/kernel/findings.js";
 import { postSteer } from "../../src/kernel/mailbox.js";
-import { TECH_LEAD_STEP } from "../../src/kernel/plan-check.js";
+import { TECH_LEAD_STEP } from "../../src/kernel/tech-lead.js";
 import { appendPark, scriptMeta } from "../../src/kernel/record.js";
 import { LiveSteerSessions } from "../../src/kernel/sessions.js";
 import type { Cause, KernelRuntime } from "../../src/kernel/types.js";

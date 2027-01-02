@@ -9,7 +9,7 @@ import {
 import { runBoundary } from "../../src/kernel/boundary.js";
 import { derive } from "../../src/kernel/derive.js";
 import { runDispatch } from "../../src/kernel/dispatch.js";
-import { TECH_LEAD_STEP, runPlanCheck } from "../../src/kernel/plan-check.js";
+import { TECH_LEAD_STEP, runPlanCheck } from "../../src/kernel/tech-lead.js";
 import { scriptMeta } from "../../src/kernel/record.js";
 import { renderTaskFile } from "../../src/kernel/tasks.js";
 import { cause, task } from "./helpers.js";

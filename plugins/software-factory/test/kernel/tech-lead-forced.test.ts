@@ -10,7 +10,7 @@ import { runBoundary } from "../../src/kernel/boundary.js";
 import { contextPackRelPath } from "../../src/kernel/context-pack.js";
 import type { DrainedEpic } from "../../src/kernel/dispatch-types.js";
 import { postSteer } from "../../src/kernel/mailbox.js";
-import { TECH_LEAD_STEP } from "../../src/kernel/plan-check.js";
+import { TECH_LEAD_STEP } from "../../src/kernel/tech-lead.js";
 import { scriptMeta } from "../../src/kernel/record.js";
 import { renderTaskFile } from "../../src/kernel/tasks.js";
 import { cause, task } from "./helpers.js";

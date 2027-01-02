@@ -8,7 +8,7 @@ import {
   openTaskTexts,
   storePlanBulletBaseline,
 } from "../../src/kernel/pm/plan-bullets.js";
-import { onlyDepsChanged } from "../../src/kernel/pm/routes/plan-check-deps.js";
+import { onlyDepsChanged } from "../../src/kernel/pm/routes/tech-lead-deps.js";
 import { scriptMeta } from "../../src/kernel/record.js";
 import type { BulletBaseline } from "../../src/kernel/pm/plan-sessions-types.js";
 import { FOLD_VALIDITY_ASK } from "../../src/kernel/pm/concern-fold.js";

@@ -12,8 +12,8 @@ import { postSteer } from "../../src/kernel/mailbox.js";
 import {
   TECH_LEAD_STEP,
   planChecksSinceConsult,
-} from "../../src/kernel/plan-check.js";
-import { techLeadNotRunReason } from "../../src/kernel/plan-check-outcome.js";
+} from "../../src/kernel/tech-lead.js";
+import { techLeadNotRunReason } from "../../src/kernel/tech-lead-outcome.js";
 import type { TaskFile } from "../../src/kernel/types.js";
 import {
   architectCalled,

@@ -6,8 +6,8 @@
 import { describe, expect, it } from "bun:test";
 import { recordedConcernId } from "../../src/core/concerns.js";
 import { deriveConcerns } from "../../src/kernel/concern-dispositions.js";
-import { TECH_LEAD_STEP } from "../../src/kernel/plan-check.js";
-import { briefConcernIds } from "../../src/kernel/plan-check-concerns.js";
+import { TECH_LEAD_STEP } from "../../src/kernel/tech-lead.js";
+import { briefConcernIds } from "../../src/kernel/tech-lead-concerns.js";
 import { concernsToJudge } from "../../src/kernel/pm/holds.js";
 import { script, task } from "./helpers.js";
 

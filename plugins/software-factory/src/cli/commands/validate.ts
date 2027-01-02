@@ -54,7 +54,7 @@ import {
   inferValidateKind,
   KNOWN_VALIDATE_KINDS,
 } from "./validate-files.js";
-import { planCheckFindings } from "./validate-plan-check.js";
+import { planCheckFindings } from "./validate-tech-lead.js";
 import { pmDecisionFindings } from "./validate-pm-decision.js";
 import {
   outcomeRecordsDir,

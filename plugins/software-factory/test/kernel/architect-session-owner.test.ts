@@ -4,7 +4,7 @@ import path from "node:path";
 import { FakeHarness, fakeTurnResult } from "../../src/harness/fake/index.js";
 import { planOwnerSelector } from "../../src/kernel/architect-session.js";
 import { runBoundary } from "../../src/kernel/boundary.js";
-import { TECH_LEAD_STEP } from "../../src/kernel/plan-check.js";
+import { TECH_LEAD_STEP } from "../../src/kernel/tech-lead.js";
 import type { ArchitectureFlow, StepRecord } from "../../src/kernel/types.js";
 import { task } from "./helpers.js";
 import {

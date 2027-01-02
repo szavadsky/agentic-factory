@@ -20,7 +20,7 @@ import { runDispatch } from "../../src/kernel/dispatch.js";
 import { admitAction } from "../../src/kernel/dispatch-admit.js";
 import { activeHolds } from "../../src/kernel/dispatch-holds.js";
 import { type Hold, holdsDir } from "../../src/kernel/mailbox.js";
-import { TECH_LEAD_STEP } from "../../src/kernel/plan-check.js";
+import { TECH_LEAD_STEP } from "../../src/kernel/tech-lead.js";
 import { concernHoldProblem } from "../../src/kernel/pm/holds.js";
 import type {
   KernelRuntime,

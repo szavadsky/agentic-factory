@@ -23,11 +23,8 @@ import {
   addCredit,
   depFixFindings,
   depRewriteFindings,
-} from "./plan-check-deps.js";
-import {
-  newFollowUpSlugs,
-  newFollowUpWriteFindings,
-} from "./plan-check-new.js";
+} from "./tech-lead-deps.js";
+import { newFollowUpSlugs, newFollowUpWriteFindings } from "./tech-lead-new.js";
 
 export async function validatePlanCheckTurn(
   runtime: StepEnv,

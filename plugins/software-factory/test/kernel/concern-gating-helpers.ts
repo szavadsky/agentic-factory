@@ -1,7 +1,7 @@
 import path from "node:path";
 import { recordedConcernId } from "../../src/core/concerns.js";
 import { holdsDir } from "../../src/kernel/mailbox.js";
-import { TECH_LEAD_STEP } from "../../src/kernel/plan-check.js";
+import { TECH_LEAD_STEP } from "../../src/kernel/tech-lead.js";
 import { scriptMeta } from "../../src/kernel/record.js";
 import type { KernelRuntime } from "../../src/kernel/types.js";
 import { outcome } from "./test-env.js";

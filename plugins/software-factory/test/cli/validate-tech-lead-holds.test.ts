@@ -1,5 +1,5 @@
 import { describe, expect, it } from "bun:test";
-import { planCheckFindings } from "../../src/cli/commands/validate-plan-check.js";
+import { planCheckFindings } from "../../src/cli/commands/validate-tech-lead.js";
 import { recordedConcernId } from "../../src/core/concerns.js";
 import type { Outcome } from "../../src/kernel/types.js";
 import { processConfig } from "../kernel/helpers.js";

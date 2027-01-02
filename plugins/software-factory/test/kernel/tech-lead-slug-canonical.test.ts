@@ -16,7 +16,7 @@ import {
   planSlugs,
   runPlanCheck,
   validatePlanCheck,
-} from "../../src/kernel/plan-check.js";
+} from "../../src/kernel/tech-lead.js";
 import { runPlanCheckPm } from "../../src/kernel/pm.js";
 import type { KernelRuntime, State } from "../../src/kernel/types.js";
 import { task } from "./helpers.js";

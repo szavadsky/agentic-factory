@@ -8,7 +8,7 @@
 export type { BoundaryOptions, BoundaryResult } from "./boundary-types.js";
 
 import { architectureFlowFor, runArchitectureFlow } from "./architect-flow.js";
-import { runBoundaryPlanCheck } from "./boundary-plan-check.js";
+import { runBoundaryPlanCheck } from "./boundary-tech-lead.js";
 import { boundaryGate } from "./boundary-gate.js";
 import {
   partitionSteers,

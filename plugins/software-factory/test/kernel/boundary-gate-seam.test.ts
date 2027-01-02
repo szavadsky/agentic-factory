@@ -7,7 +7,7 @@ import { shippedFlows } from "./shipped-flows.js";
 import { runFront } from "../../src/kernel/front.js";
 import { postSteer } from "../../src/kernel/mailbox.js";
 import { next } from "../../src/kernel/next.js";
-import { TECH_LEAD_STEP } from "../../src/kernel/plan-check.js";
+import { TECH_LEAD_STEP } from "../../src/kernel/tech-lead.js";
 import {
   architectCalled,
   boundaryFixture,

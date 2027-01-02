@@ -8,7 +8,7 @@ import {
   renderContextPack,
 } from "../../src/kernel/context-pack.js";
 import { derive } from "../../src/kernel/derive.js";
-import { openWork } from "../../src/kernel/plan-check.js";
+import { openWork } from "../../src/kernel/tech-lead.js";
 import { existingTasks } from "../../src/kernel/pm/prompts.js";
 import { createFolderStore } from "../../src/kernel/store.js";
 import { writeIterationSummary } from "../../src/kernel/summary.js";

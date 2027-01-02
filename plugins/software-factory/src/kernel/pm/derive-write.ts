@@ -21,7 +21,7 @@ import { editKeepMap, openTaskTexts } from "./plan-bullets.js";
 import type { BulletBaseline } from "./plan-sessions-types.js";
 import type { PlanText } from "./plan-bullets-types.js";
 import { graphFindingsWithSlugs, introducedFindings } from "./reconcile.js";
-import { onlyDepsChanged } from "./routes/plan-check-deps.js";
+import { onlyDepsChanged } from "./routes/tech-lead-deps.js";
 import { scopeWriteFindings } from "./rules.js";
 import type { PmTurnSetup } from "./types.js";
 

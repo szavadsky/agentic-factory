@@ -11,7 +11,7 @@ import {
   INFRA_REDISPATCH_DELAYS_MS,
   runDispatch,
 } from "../../src/kernel/dispatch.js";
-import { TECH_LEAD_STEP } from "../../src/kernel/plan-check.js";
+import { TECH_LEAD_STEP } from "../../src/kernel/tech-lead.js";
 import { causeText, task } from "./helpers.js";
 import {
   cleanupFlowRepo,

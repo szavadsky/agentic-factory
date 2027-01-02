@@ -8,10 +8,10 @@ import {
 } from "../../src/harness/fake/index.js";
 import { contextPackRelPath } from "../../src/kernel/context-pack.js";
 import { runGoal } from "../../src/kernel/launch.js";
-import { TECH_LEAD_STEP } from "../../src/kernel/plan-check.js";
+import { TECH_LEAD_STEP } from "../../src/kernel/tech-lead.js";
 import { testPriceSource } from "../helpers/price-source.js";
 import { task } from "./helpers.js";
-import { missingDepFinding } from "./plan-check-helpers.js";
+import { missingDepFinding } from "./tech-lead-helpers.js";
 import {
   cleanupFlowRepo,
   makeRuntime,

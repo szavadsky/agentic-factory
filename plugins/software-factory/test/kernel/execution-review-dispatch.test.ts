@@ -29,7 +29,7 @@ import { renderTaskFile } from "../../src/kernel/tasks.js";
 import type { Outcome, TaskFile } from "../../src/kernel/types.js";
 import { deferred, task, within } from "./helpers.js";
 import { folderOf } from "./launch-folder-helpers.js";
-import { writeFileTurn } from "./plan-check-helpers.js";
+import { writeFileTurn } from "./tech-lead-helpers.js";
 import {
   DEFAULT_ALIASES,
   cleanupFlowRepo,
@@ -372,7 +372,7 @@ describe("execution review in dispatch", () => {
     ).toHaveLength(1);
     // The execution review record is not a plan-check round.
     const { planChecksSinceConsult } = await import(
-      "../../src/kernel/plan-check.js"
+      "../../src/kernel/tech-lead.js"
     );
     expect(planChecksSinceConsult(await runtime.store.listRecords())).toEqual(
       [],

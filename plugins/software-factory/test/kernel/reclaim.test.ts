@@ -17,7 +17,7 @@ import {
   createLaunchScratchRoot,
   removeLaunchScratchRoot,
 } from "../../src/kernel/launch-scratch.js";
-import { TECH_LEAD_STEP } from "../../src/kernel/plan-check.js";
+import { TECH_LEAD_STEP } from "../../src/kernel/tech-lead.js";
 import { goalPlan } from "../../src/kernel/plan-file.js";
 import { cancelPlanNamed } from "../../src/kernel/pm/reconcile.js";
 import { cancelRoutes } from "../../src/kernel/pm/validation.js";

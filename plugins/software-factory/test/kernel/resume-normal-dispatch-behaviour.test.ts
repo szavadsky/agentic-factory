@@ -2,10 +2,10 @@ import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
 import { FakeHarness, fakeTurnResult } from "../../src/harness/fake/index.js";
-import { nextPlanCheckRound } from "../../src/kernel/boundary-plan-check.js";
+import { nextPlanCheckRound } from "../../src/kernel/boundary-tech-lead.js";
 import { derive } from "../../src/kernel/derive.js";
 import { postSteer } from "../../src/kernel/mailbox.js";
-import { TECH_LEAD_STEP } from "../../src/kernel/plan-check.js";
+import { TECH_LEAD_STEP } from "../../src/kernel/tech-lead.js";
 import {
   hasUnreadableArtifact,
   planCheckSummonsArchitect,

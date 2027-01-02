@@ -13,7 +13,7 @@ import {
   recordsForAudience,
 } from "./context-pack.js";
 import { partitionDebts } from "./derive.js";
-import type { TechLeadConcernBatch } from "./plan-check-types.js";
+import type { TechLeadConcernBatch } from "./tech-lead-types.js";
 import { concernTurnBatch } from "./pm/holds.js";
 import type { StepRecord, TaskFile } from "./types.js";
 

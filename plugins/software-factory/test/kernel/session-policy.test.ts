@@ -6,7 +6,7 @@ import { runBoundary } from "../../src/kernel/boundary.js";
 import { processOverrideSchema } from "../../src/kernel/config.js";
 import { derive } from "../../src/kernel/derive.js";
 import { boundaryTarget } from "../../src/kernel/flow-context.js";
-import { runPlanCheck } from "../../src/kernel/plan-check.js";
+import { runPlanCheck } from "../../src/kernel/tech-lead.js";
 import type { PlanCheckOrigin } from "../../src/kernel/types.js";
 import {
   boundaryFixture,

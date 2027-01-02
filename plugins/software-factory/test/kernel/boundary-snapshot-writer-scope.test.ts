@@ -9,7 +9,7 @@ import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
 import { FakeHarness, fakeTurnResult } from "../../src/harness/fake/index.js";
-import { TECH_LEAD_STEP, runPlanCheck } from "../../src/kernel/plan-check.js";
+import { TECH_LEAD_STEP, runPlanCheck } from "../../src/kernel/tech-lead.js";
 import { goalPlan } from "../../src/kernel/plan-file.js";
 import {
   PLAN_RETURN_STEP,

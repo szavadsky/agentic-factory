@@ -1,12 +1,12 @@
 /** One plan-check round and, on progress, its follow-up PM turn. */
 
 import { waitForOutageRetry } from "./outage-retry.js";
-import { runPlanCheck } from "./plan-check.js";
+import { runPlanCheck } from "./tech-lead.js";
 import type {
   PlanCheckRound,
   PlanCheckTurnOptions,
-} from "./plan-check-types.js";
-import { runPlanCheckPm } from "./pm/routes/plan-check.js";
+} from "./tech-lead-types.js";
+import { runPlanCheckPm } from "./pm/routes/tech-lead.js";
 import type { KernelRuntime } from "./types.js";
 
 /**

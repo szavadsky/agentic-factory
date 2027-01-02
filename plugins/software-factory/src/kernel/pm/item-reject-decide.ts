@@ -109,7 +109,7 @@ export async function decideRejectedItems(
   const epic = scopeEpic(opts.scope ?? { kind: "goal" });
   try {
     const { planChecksSinceConsult, runPlanCheck } = await import(
-      "../plan-check.js"
+      "../tech-lead.js"
     );
     const records = await runtime.store.listRecords();
     const checkRound = planChecksSinceConsult(records, epic).length + 1;

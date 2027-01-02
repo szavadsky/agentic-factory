@@ -10,7 +10,7 @@ import { recordedConcernId } from "../../src/core/concerns.js";
 import { derive } from "../../src/kernel/derive.js";
 import { outcomeExamples } from "../../src/kernel/outcome-example.js";
 import { FOLD_VALIDITY_ASK } from "../../src/kernel/pm/concern-fold.js";
-import { validatePlanCheck } from "../../src/kernel/plan-check.js";
+import { validatePlanCheck } from "../../src/kernel/tech-lead.js";
 import { runPlanCheckPm } from "../../src/kernel/pm.js";
 import { parseTaskFile, renderTaskFile } from "../../src/kernel/tasks.js";
 import type {

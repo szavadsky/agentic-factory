@@ -20,16 +20,13 @@ import {
 import { KERNEL_TURN_STEPS } from "./outcome.js";
 import { kernelStepOutcomeSchema } from "./outcome-schemas.js";
 import { ownerOnlyFault, ownerOnlyFaultStop } from "./owner-only-faults.js";
-import { techLeadConcernBatch } from "./plan-check-concerns.js";
+import { techLeadConcernBatch } from "./tech-lead-concerns.js";
 import {
   isCompletedPlanCheck,
   isPlanCheck,
   techLeadNotRunReason,
-} from "./plan-check-outcome.js";
-import type {
-  PlanCheckTurn,
-  PlanCheckTurnOptions,
-} from "./plan-check-types.js";
+} from "./tech-lead-outcome.js";
+import type { PlanCheckTurn, PlanCheckTurnOptions } from "./tech-lead-types.js";
 import { formatPlanList } from "./plan-file.js";
 import { existingTasks } from "./pm/prompts.js";
 import { restoreTurn, snapshotTurn } from "./pm/reconcile.js";
@@ -49,7 +46,7 @@ import {
   type TaskFile,
 } from "./types.js";
 
-export type { PlanCheckTurn } from "./plan-check-types.js";
+export type { PlanCheckTurn } from "./tech-lead-types.js";
 
 /** Agent step of a tech-lead turn; slug-less, so it stays out of the item's turn count. */
 export { TECH_LEAD_STEP };
@@ -60,7 +57,7 @@ export {
   planChecksSinceConsult,
   planSlugs,
   validatePlanCheck,
-} from "./plan-check-outcome.js";
+} from "./tech-lead-outcome.js";
 
 /**
  * Non-terminal task slugs, sorted: the work a boundary still owes the goal.

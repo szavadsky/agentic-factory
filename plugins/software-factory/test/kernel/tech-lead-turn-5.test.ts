@@ -2,7 +2,7 @@ import { describe, expect, it } from "bun:test";
 import fs from "node:fs";
 import path from "node:path";
 import { FakeHarness, fakeTurnResult } from "../../src/harness/fake/index.js";
-import { nextPlanCheckRound } from "../../src/kernel/boundary-plan-check.js";
+import { nextPlanCheckRound } from "../../src/kernel/boundary-tech-lead.js";
 import { derive } from "../../src/kernel/derive.js";
 import {
   consultGate,
@@ -13,11 +13,11 @@ import {
   planSlugs,
   runPlanCheck,
   validatePlanCheck,
-} from "../../src/kernel/plan-check.js";
+} from "../../src/kernel/tech-lead.js";
 import { runPlanCheckPm } from "../../src/kernel/pm.js";
 import { PLAN_CHECK_ROUTES_STEP } from "../../src/kernel/steps.js";
 import { cause, rec, script, task } from "./helpers.js";
-import { writeFileTurn } from "./plan-check-helpers.js";
+import { writeFileTurn } from "./tech-lead-helpers.js";
 import {
   cleanupFlowRepo,
   makeRuntime,

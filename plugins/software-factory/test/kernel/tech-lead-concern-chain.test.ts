@@ -20,11 +20,11 @@ import {
   TECH_LEAD_STEP,
   runPlanCheck,
   validatePlanCheck,
-} from "../../src/kernel/plan-check.js";
+} from "../../src/kernel/tech-lead.js";
 import {
   briefConcernIds,
   openConcernLines,
-} from "../../src/kernel/plan-check-concerns.js";
+} from "../../src/kernel/tech-lead-concerns.js";
 import { FOLD_VALIDITY_ASK } from "../../src/kernel/pm/concern-fold.js";
 import { runStallPm } from "../../src/kernel/pm.js";
 import { parseTaskFile, renderTaskFile } from "../../src/kernel/tasks.js";

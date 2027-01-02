@@ -13,7 +13,7 @@ import {
   TECH_LEAD_STEP,
   planChecksSinceConsult,
   runPlanCheck,
-} from "../../src/kernel/plan-check.js";
+} from "../../src/kernel/tech-lead.js";
 import { runPm } from "../../src/kernel/pm.js";
 import { testPriceSource } from "../helpers/price-source.js";
 import {

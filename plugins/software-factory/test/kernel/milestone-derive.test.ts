@@ -5,7 +5,7 @@ import { FakeHarness, fakeTurnResult } from "../../src/harness/fake/index.js";
 import { runBoundary } from "../../src/kernel/boundary.js";
 import { makeCause } from "../../src/kernel/cause.js";
 import { derive as deriveState } from "../../src/kernel/derive.js";
-import { TECH_LEAD_STEP } from "../../src/kernel/plan-check.js";
+import { TECH_LEAD_STEP } from "../../src/kernel/tech-lead.js";
 import { PLAN_RETURN_STEP } from "../../src/kernel/plan-review.js";
 import { parseTaskFile } from "../../src/kernel/tasks.js";
 import { milestoneFindings } from "../../src/kernel/task-milestones.js";

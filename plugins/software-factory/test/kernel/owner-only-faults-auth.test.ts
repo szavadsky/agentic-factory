@@ -7,8 +7,8 @@ import { derive } from "../../src/kernel/derive.js";
 import { runDispatch } from "../../src/kernel/dispatch.js";
 import { runGoal } from "../../src/kernel/launch.js";
 import { ownerOnlyFault } from "../../src/kernel/owner-only-faults.js";
-import { TECH_LEAD_STEP } from "../../src/kernel/plan-check.js";
-import { runPlanCheckRound } from "../../src/kernel/plan-check-round.js";
+import { TECH_LEAD_STEP } from "../../src/kernel/tech-lead.js";
+import { runPlanCheckRound } from "../../src/kernel/tech-lead-round.js";
 import { testPriceSource } from "../helpers/price-source.js";
 import { task } from "./helpers.js";
 import {

@@ -37,7 +37,7 @@ import { readPlanDocuments } from "../../src/kernel/origin-metrics.js";
 import { KERNEL_TURN_STEPS } from "../../src/kernel/outcome.js";
 import { outcomeExampleVar } from "../../src/kernel/outcome-example.js";
 import { kernelStepOutcomeSchema } from "../../src/kernel/outcome-schemas.js";
-import { lastGateRecord, planCheckVars } from "../../src/kernel/plan-check.js";
+import { lastGateRecord, planCheckVars } from "../../src/kernel/tech-lead.js";
 import {
   formatPlanDiff,
   formatPlanList,
