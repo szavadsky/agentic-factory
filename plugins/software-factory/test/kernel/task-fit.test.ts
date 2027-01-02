@@ -303,7 +303,7 @@ describe("qa_report_path", () => {
         laterAccepted,
         "outcome.yaml",
       );
-      expect(expected.endsWith("/outcome/verify.yaml")).toBe(true);
+      expect(expected.endsWith(path.join("outcome", "verify.yaml"))).toBe(true);
       expect(expected).toContain("-verify-");
       for (const stepId of ["review", "adjudicate"]) {
         expect(
