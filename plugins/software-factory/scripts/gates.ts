@@ -270,7 +270,7 @@ async function main(): Promise<number> {
   }
   const commands = gateCommands(gateArg);
   const cwd = process.cwd();
-  process.env.FACTORY_REPO_ROOT = gateArtifactRoot(cwd);
+  process.env.FACTORY_REPO_ROOT = await gateArtifactRoot(cwd);
   process.env.FACTORY_TREE_ROOT = gateTreeRoot(cwd);
 
   const leaseGateId = leaseGateFor(gateArg);

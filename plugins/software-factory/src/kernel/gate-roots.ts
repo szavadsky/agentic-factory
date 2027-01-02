@@ -9,6 +9,7 @@
 import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
+import { git } from "../core/git/exec.js";
 
 /** True for an existing directory; also the shell's `[ -d ]` test. */
 export function isExistingDir(target: string): boolean {
@@ -34,7 +35,7 @@ function worktreeForBranch(
  * checkouts gitignore `.factory/artifacts`, so the base-branch worktree is the
  * schema gate's artifact tree.
  */
-function artifactCheckout(cwd: string): string | undefined {
+async function artifactCheckout(cwd: string): Promise<string | undefined> {
   let config: string;
   try {
     config = fs.readFileSync(path.join(cwd, ".factory/repo.yaml"), "utf8");
@@ -48,13 +49,10 @@ function artifactCheckout(cwd: string): string | undefined {
     .replace(/^baseBranch:[ \t]*/, "")
     .replace(/["'\s]/g, "");
   if (!base) return undefined;
-  const listed = spawnSync("git", ["worktree", "list", "--porcelain"], {
-    windowsHide: true,
-    cwd,
-    encoding: "utf8",
-    stdio: ["ignore", "pipe", "ignore"],
+  const listed = await git(cwd, ["worktree", "list", "--porcelain"], {
+    allowFail: true,
   });
-  if (listed.status !== 0) return undefined;
+  if (listed.code !== 0) return undefined;
   const worktree = worktreeForBranch(listed.stdout, base);
   if (!worktree) return undefined;
   return isExistingDir(path.join(worktree, ".factory/artifacts"))
@@ -87,12 +85,12 @@ export function gateTreeRoot(
  * exported one, `cwd` when it carries `.factory/artifacts`, the base-branch
  * worktree when that carries the artifact tree, else `cwd`.
  */
-export function gateArtifactRoot(
+export async function gateArtifactRoot(
   cwd: string,
   env: NodeJS.ProcessEnv = process.env,
-): string {
+): Promise<string> {
   const configured = env.FACTORY_REPO_ROOT;
   if (configured) return configured;
   if (isExistingDir(path.join(cwd, ".factory/artifacts"))) return cwd;
-  return artifactCheckout(cwd) ?? cwd;
+  return (await artifactCheckout(cwd)) ?? cwd;
 }

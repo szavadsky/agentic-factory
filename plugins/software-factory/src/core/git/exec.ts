@@ -1,8 +1,16 @@
+import os from "node:os";
 import path from "node:path";
-import type { GitResult } from "./types.js";
-import { runProcess } from "../proc.js";
+import {
+  claimLock,
+  type HeldLock,
+  holderGone,
+  processIdentity,
+  releaseLock,
+} from "@osdlc/file-lock";
 import { canonicalPath } from "../fs.js";
 import { KeyedMutex } from "../mutex.js";
+import { runProcess } from "../proc.js";
+import type { GitResult } from "./types.js";
 
 export class GitError extends Error {
   constructor(
@@ -51,8 +59,34 @@ function hasFullIdentityEnv(env: Record<string, string> | undefined): boolean {
 
 // Serializes `git worktree` admin commands (add/remove/list/...) per
 // repository: concurrent ones corrupt the shared admin dir (prune removes an
-// in-flight add's entry, list reads a half-written one).
+// in-flight add's entry, list reads a half-written one). The process-local
+// mutex orders callers here; a lock file in the repo's common git dir extends
+// the exclusion across processes and keys linked worktrees and subdirs like the
+// repository root.
 const worktreeAdminLocks = new KeyedMutex();
+
+const WORKTREE_LOCK_FILE = "factory-worktree-admin.lock";
+const WORKTREE_LOCK_POLL_MS = 20;
+const CORRUPT_LOCK_GRACE_MS = 5_000;
+
+interface WorktreeAdminLock {
+  pid: number;
+  host: string;
+  startedAt?: string;
+}
+
+const worktreeLockHolderGone = holderGone<WorktreeAdminLock>((content) => [
+  { pid: content.pid, startedAt: content.startedAt },
+]);
+
+function worktreeLockIsStale(held: HeldLock<WorktreeAdminLock>): boolean {
+  if (held.content === null) {
+    return Date.now() - held.mtimeMs >= CORRUPT_LOCK_GRACE_MS;
+  }
+  const host = held.content.host;
+  if (typeof host === "string" && host !== os.hostname()) return false;
+  return worktreeLockHolderGone(held);
+}
 
 const HARDENED_GIT_ENV: Record<string, string> = {
   GIT_TERMINAL_PROMPT: "0",
@@ -69,6 +103,11 @@ const HARDENED_GIT_ENV: Record<string, string> = {
 // Cache of repo-identity probes per resolved cwd. A probe costs one
 // `git config` spawn, so resolve once per directory instead of per call.
 const identityCache = new Map<string, boolean>();
+
+// Cache of repo common-dir probes per resolved cwd, shared by concurrent
+// callers in one cwd. A worktree admin call spends one `git rev-parse`
+// spawn to key the lock once per directory.
+const commonDirCache = new Map<string, Promise<string | undefined>>();
 
 /**
  * Checks whether the repo in `cwd` already has user.name and user.email configured.
@@ -130,6 +169,89 @@ function droppedBytesField(res: { outputDroppedBytes?: number }): {
 }
 
 /**
+ * The repository's common git dir for `cwd`, shared by its main checkout,
+ * linked worktrees and subdirectories; undefined outside a repository.
+ */
+async function repoCommonDir(
+  cwd: string,
+  env: Record<string, string>,
+): Promise<string | undefined> {
+  const cacheKey = canonicalPath(cwd);
+  const cached = commonDirCache.get(cacheKey);
+  if (cached !== undefined) {
+    return cached;
+  }
+  const promise = probeRepoCommonDir(cwd, env).then((result) => {
+    if (result === undefined) {
+      commonDirCache.delete(cacheKey);
+    }
+    return result;
+  });
+  commonDirCache.set(cacheKey, promise);
+  return promise;
+}
+
+async function probeRepoCommonDir(
+  cwd: string,
+  env: Record<string, string>,
+): Promise<string | undefined> {
+  const probe = await runProcess({
+    cmd: ["git", "rev-parse", "--git-common-dir"],
+    cwd,
+    env,
+  });
+  if (probe.code !== 0) {
+    return undefined;
+  }
+  const reported = probe.stdout.trim();
+  if (!reported) {
+    return undefined;
+  }
+  return canonicalPath(path.resolve(cwd, reported));
+}
+
+/** Claims the worktree admin lock, waiting out a live holder or taking over a dead one. */
+async function acquireWorktreeLock(lockPath: string): Promise<string> {
+  const startedAt = processIdentity(process.pid);
+  const content: WorktreeAdminLock = {
+    pid: process.pid,
+    host: os.hostname(),
+    ...(startedAt !== null ? { startedAt } : {}),
+  };
+  for (;;) {
+    const claim = claimLock<WorktreeAdminLock>(lockPath, content, {
+      isStale: worktreeLockIsStale,
+    });
+    if (claim.ok) {
+      return claim.token;
+    }
+    await Bun.sleep(WORKTREE_LOCK_POLL_MS);
+  }
+}
+
+/** Holds both the per-process mutex and the shared lock file for one admin command. */
+async function withWorktreeAdminLock(
+  cwd: string,
+  env: Record<string, string>,
+  run: () => ReturnType<typeof runProcess>,
+): ReturnType<typeof runProcess> {
+  const commonDir = await repoCommonDir(cwd, env);
+  const key = commonDir ?? canonicalPath(cwd);
+  return worktreeAdminLocks.runExclusive(key, async () => {
+    if (commonDir === undefined) {
+      return run();
+    }
+    const lockPath = path.join(commonDir, WORKTREE_LOCK_FILE);
+    const token = await acquireWorktreeLock(lockPath);
+    try {
+      return await run();
+    } finally {
+      releaseLock(lockPath, token);
+    }
+  });
+}
+
+/**
  * `worktree list` dies when a concurrent `worktree add`, e.g. another goal's
  * launch, touches its admin entry between the check and the read (a removed
  * `locked` marker or a not-yet-written `commondir`); only that failure is
@@ -153,11 +275,10 @@ async function pastWorktreeListRace(
 function runGitCommand(
   cwd: string,
   args: readonly string[],
+  env: Record<string, string>,
   run: () => ReturnType<typeof runProcess>,
 ): ReturnType<typeof runProcess> {
-  return args[0] === "worktree"
-    ? worktreeAdminLocks.runExclusive(canonicalPath(cwd), run)
-    : run();
+  return args[0] === "worktree" ? withWorktreeAdminLock(cwd, env, run) : run();
 }
 
 /**
@@ -214,7 +335,7 @@ export async function git(
       }),
     );
 
-  const res = await runGitCommand(cwd, args, run);
+  const res = await runGitCommand(cwd, args, mergedEnv, run);
 
   const rawStdout = res.stdout;
   const stdout =
