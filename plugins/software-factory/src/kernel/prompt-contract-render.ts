@@ -13,9 +13,9 @@ import { promptContext } from "./prompts-layers.js";
 import type { PromptLibrary } from "./prompts-types.js";
 
 /**
- * Launch-level variables whose value is stable per config (including the
- * `consult` prompt selector) and therefore allowed before a
- * prefix-friendly top's definitions block.
+ * Variables allowed before a prefix-friendly top's definitions block: their
+ * value is stable per config, or it selects which prompt the turn gets
+ * (`author`, `consult`).
  */
 export const CONFIG_STATIC_PROMPT_VARS: ReadonlySet<string> = new Set([
   "author",

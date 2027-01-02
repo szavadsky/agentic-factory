@@ -1,3 +1,1 @@
-{% if consult_ask_path != "" %}
-Also settle what the tech lead asks in `ASK`.
-{% endif %}
+`ASK`, when not empty, holds what the tech lead asks you: settle that as well.

@@ -3,6 +3,4 @@
 - `SI` = `{{ steers_index }}`
 - `SG` = {{ saga_reminder }}
 - `depth` = `{{ depth }}`
-{%- if consult_ask_path != "" %}
-- `ASK` = `{{ consult_ask_path }}`
-{%- endif %}
+- `ASK` = {% if consult_ask_path != "" %}`{{ consult_ask_path }}`{% endif %}

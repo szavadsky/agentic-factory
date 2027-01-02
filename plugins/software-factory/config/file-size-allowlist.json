@@ -1,7 +1,5 @@
 {
 	"scripts/run-tests-cached.ts": "split-run-tests-cached-ts",
-	"src/kernel/types/config.ts": "split-types-config-ts",
-	"src/kernel/types/outcome.ts": "split-types-outcome-ts",
 	"test/cli/lease.test.ts": "split-lease-test-ts",
 	"test/kernel/tester-routed-identities.test.ts": "split-tester-routed-identities-test-ts"
 }
